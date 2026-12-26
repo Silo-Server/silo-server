@@ -20,10 +20,9 @@ var (
 )
 
 const (
-	maxProvisionBinaryBytes = 256 << 20
-	provisionStageRoot      = "@provision-staging"
-	provisionStagePrefix    = "install-"
-	provisionStageOwner     = ".owner"
+	provisionStageRoot   = "@provision-staging"
+	provisionStagePrefix = "install-"
+	provisionStageOwner  = ".owner"
 )
 
 type ProvisionPackageRequest struct {

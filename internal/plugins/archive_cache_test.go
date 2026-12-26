@@ -158,6 +158,30 @@ func TestArchiveCacheAtOwnRootRehydratesAndRetiresObservedRelease(t *testing.T) 
 	}
 }
 
+// A plugin installed before new packages had size limits must still start on
+// a node that has to restore its files.
+func TestArchiveCacheRestoresAStoredArchiveOverTheInstallLimits(t *testing.T) {
+	archivePath := filepath.Join(t.TempDir(), "plugin.zip")
+	writeTestPluginZip(t, archivePath, nil, append(numberedAssets(4096), testBinaryEntry)...)
+	archiveBytes, err := os.ReadFile(archivePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, manifestBytes, manifest, err := openPluginArchive(archiveBytes)
+	if err != nil {
+		t.Fatal(err)
+	}
+	store := &legacyArchiveStore{archive: &InstallationArchive{
+		InstallationID: 42, ManifestJSON: manifestBytes, Checksum: manifest.GetChecksum(), Bytes: archiveBytes,
+	}}
+	cache := NewArchiveCacheAt(store, t.TempDir())
+	if _, err := cache.Ensure(t.Context(), &Installation{
+		ID: 42, PluginID: manifest.GetPluginId(), Version: manifest.GetVersion(), InstallPath: "/plugins/silo.metadb/0.0.36/install-a/plugin",
+	}); err != nil {
+		t.Fatalf("Ensure returned error: %v", err)
+	}
+}
+
 func TestArchiveCacheRejectsSupersededSameVersionDB(t *testing.T) {
 	ctx := t.Context()
 	store := NewInstallationStore(builtinGuardTestPool(t))

@@ -388,8 +388,7 @@ func (s *CatalogService) resolveOfficialInstall(ctx context.Context, repository 
 	if err != nil {
 		return nil, err
 	}
-	const maxCatalogMetadata = 4 << 20
-	index, err := s.fetchRepositoryIndexLimited(ctx, repository.URL, "the Silo catalog", maxCatalogMetadata)
+	index, err := s.fetchRepositoryIndex(ctx, repository.URL, "the Silo catalog")
 	if err != nil {
 		return nil, err
 	}
@@ -412,7 +411,7 @@ func (s *CatalogService) resolveOfficialInstall(ctx context.Context, repository 
 		return nil, withdrawnCatalogRelease(pluginID, version)
 	}
 	if historical {
-		pkg, err = s.fetchOfficialDescriptor(ctx, repository, pluginID, version, maxCatalogMetadata)
+		pkg, err = s.fetchOfficialDescriptor(ctx, repository, pluginID, version)
 		if err != nil {
 			return nil, err
 		}
@@ -441,12 +440,12 @@ func (s *CatalogService) resolveOfficialInstall(ctx context.Context, repository 
 	return target, nil
 }
 
-func (s *CatalogService) fetchOfficialDescriptor(ctx context.Context, repository *Repository, pluginID, version string, limit int64) (CatalogPackage, error) {
+func (s *CatalogService) fetchOfficialDescriptor(ctx context.Context, repository *Repository, pluginID, version string) (CatalogPackage, error) {
 	descriptorURL, err := resolveRepositoryURL(repository.URL, "releases/"+pluginID+"/"+version+".json")
 	if err != nil {
 		return CatalogPackage{}, err
 	}
-	data, err := s.fetchCatalogMetadata(ctx, descriptorURL, "the official plugin release", limit)
+	data, err := s.fetchCatalogMetadata(ctx, descriptorURL, "the official plugin release", maxCatalogMetadataBytes)
 	if err != nil {
 		return CatalogPackage{}, err
 	}
@@ -491,20 +490,19 @@ func validOfficialPlatformPart(value string) bool {
 	})
 }
 
+// maxCatalogMetadataBytes caps a catalog index or release descriptor. The
+// official catalog's index is far below it.
+const maxCatalogMetadataBytes = 4 << 20
+
 // fetchRepositoryIndex reads a catalog index. subject names the catalog for
 // the admin in the PackageError a failure returns.
 func (s *CatalogService) fetchRepositoryIndex(ctx context.Context, repositoryURL, subject string) (*RepositoryIndex, error) {
-	return s.fetchRepositoryIndexLimited(ctx, repositoryURL, subject, 0)
-}
-
-func (s *CatalogService) fetchRepositoryIndexLimited(ctx context.Context, repositoryURL, subject string, limit int64) (*RepositoryIndex, error) {
 	cached, hasCached := s.indexCache.get(repositoryURL)
 	var validator packageResourceValidator
-	// A cached index over this call's limit must not come back through a 304.
-	if hasCached && (limit <= 0 || int64(len(cached.raw)) <= limit) {
+	if hasCached {
 		validator = cached.validator
 	}
-	res, err := fetchPackageResourceConditional(ctx, s.httpClient, repositoryURL, subject, packageFetchReadIdleTimeout, limit, validator)
+	res, err := fetchPackageResourceConditional(ctx, s.httpClient, repositoryURL, subject, packageFetchReadIdleTimeout, maxCatalogMetadataBytes, validator)
 	if err != nil {
 		return nil, sizeLimitError(err, subject)
 	}
@@ -732,7 +730,8 @@ func (s *CatalogService) installTargetFromPackage(ctx context.Context, repositor
 }
 
 func (s *CatalogService) fetchChecksumForBinary(ctx context.Context, checksumsURL, binaryURL string) (string, error) {
-	data, err := fetchPackageResource(ctx, s.httpClient, checksumsURL, "this plugin's checksum file")
+	const maxPluginChecksumBytes = 1 << 20
+	data, err := s.fetchCatalogMetadata(ctx, checksumsURL, "this plugin's checksum file", maxPluginChecksumBytes)
 	if err != nil {
 		return "", err
 	}

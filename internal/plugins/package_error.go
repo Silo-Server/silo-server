@@ -55,22 +55,37 @@ func AsPackageError(err error) (*PackageError, bool) {
 	return packageErr, true
 }
 
-// fetchPackageResource GETs a catalog index, checksum file or plugin
-// download. subject names it for the admin, such as "the plugin". An
-// unreachable host, 429, 5xx or a cut-off body is a transient PackageError;
-// an address that isn't a valid http or https link, or any other status, is
-// a permanent one. A body that sends nothing for packageFetchReadIdleTimeout
-// counts as cut off. A canceled ctx returns its own error, not a PackageError.
+// maxPluginDownloadBytes caps a downloaded plugin archive or binary, as an
+// upload is.
+const maxPluginDownloadBytes = 256 << 20
+
+// fetchPackageResource GETs a plugin archive of up to maxPluginDownloadBytes.
+// subject names it for the admin, such as "the plugin". An unreachable host,
+// 429, 5xx or a cut-off body is a transient PackageError; an address that
+// isn't a valid http or https link, any other status, or a body over the
+// limit is a permanent one. A body that sends nothing for
+// packageFetchReadIdleTimeout counts as cut off. A canceled ctx returns its
+// own error, not a PackageError.
 func fetchPackageResource(ctx context.Context, client *http.Client, rawURL, subject string) ([]byte, error) {
-	return fetchPackageResourceWithIdle(ctx, client, rawURL, subject, packageFetchReadIdleTimeout, 0)
+	data, err := fetchPackageResourceLimited(ctx, client, rawURL, subject, maxPluginDownloadBytes)
+	return data, pluginDownloadError(err, subject)
+}
+
+// pluginDownloadError names the limit when err is a plugin download over
+// maxPluginDownloadBytes, and is err otherwise.
+func pluginDownloadError(err error, subject string) error {
+	if errors.Is(err, errPackageResourceTooLarge) {
+		return packageError(err, "Silo couldn't download %s because it exceeds the %d MiB limit.", subject, maxPluginDownloadBytes>>20)
+	}
+	return err
 }
 
 // errPackageResourceTooLarge is the cause when a body exceeds the limit given
 // to fetchPackageResourceLimited.
 var errPackageResourceTooLarge = errors.New("response body exceeds the size limit")
 
-// fetchPackageResourceLimited is fetchPackageResource for a small resource:
-// a body longer than maxBytes stops the read and returns
+// fetchPackageResourceLimited is fetchPackageResource with the caller's
+// limit: a body longer than maxBytes stops the read and returns
 // errPackageResourceTooLarge, which the caller turns into its own
 // PackageError.
 func fetchPackageResourceLimited(ctx context.Context, client *http.Client, rawURL, subject string, maxBytes int64) ([]byte, error) {
@@ -139,8 +154,9 @@ func hasNoStore(h http.Header) bool {
 
 // fetchPackageFile downloads rawURL to an unlinked temporary file in dir, so a
 // plugin of any size takes no memory, and returns it with its SHA-256. The
-// caller closes the file, which frees its space. maxBytes > 0 caps the body.
-func fetchPackageFile(ctx context.Context, client *http.Client, rawURL, subject string, maxBytes int64, dir string) (_ *os.File, _ [sha256.Size]byte, err error) {
+// caller closes the file, which frees its space. It caps the body as
+// fetchPackageResource does.
+func fetchPackageFile(ctx context.Context, client *http.Client, rawURL, subject, dir string) (_ *os.File, _ [sha256.Size]byte, err error) {
 	var checksum [sha256.Size]byte
 	if err := os.MkdirAll(dir, 0o750); err != nil {
 		return nil, checksum, fmt.Errorf("create plugin directory %q: %w", dir, err)
@@ -158,8 +174,8 @@ func fetchPackageFile(ctx context.Context, client *http.Client, rawURL, subject 
 		return nil, checksum, fmt.Errorf("unlink plugin download file: %w", err)
 	}
 	hash := sha256.New()
-	if _, err := fetchPackageBody(ctx, client, rawURL, subject, packageFetchReadIdleTimeout, maxBytes, packageResourceValidator{}, io.MultiWriter(file, hash)); err != nil {
-		return nil, checksum, err
+	if _, err := fetchPackageBody(ctx, client, rawURL, subject, packageFetchReadIdleTimeout, maxPluginDownloadBytes, packageResourceValidator{}, io.MultiWriter(file, hash)); err != nil {
+		return nil, checksum, pluginDownloadError(err, subject)
 	}
 	hash.Sum(checksum[:0])
 	return file, checksum, nil
@@ -183,7 +199,7 @@ func (s packageStoreWriter) Write(p []byte) (int, error) {
 	return n, err
 }
 
-// fetchPackageResourceWithIdle fetches rawURL; maxBytes > 0 caps the body.
+// fetchPackageResourceWithIdle fetches rawURL, refusing a body over maxBytes.
 func fetchPackageResourceWithIdle(ctx context.Context, client *http.Client, rawURL, subject string, readIdle time.Duration, maxBytes int64) ([]byte, error) {
 	res, err := fetchPackageResourceConditional(ctx, client, rawURL, subject, readIdle, maxBytes, packageResourceValidator{})
 	if err != nil {
@@ -255,13 +271,12 @@ func fetchPackageBody(ctx context.Context, client *http.Client, rawURL, subject 
 		}
 		return packageResourceFetchResult{}, packageError(statusErr, "Silo couldn't download %s: its host answered HTTP %d.", subject, resp.StatusCode)
 	}
+	if resp.ContentLength > maxBytes {
+		return packageResourceFetchResult{}, fmt.Errorf("read %q: %w (%d bytes)", rawURL, errPackageResourceTooLarge, maxBytes)
+	}
 	body := newIdleTimeoutReader(resp.Body, readIdle, cancel)
 	defer body.stop()
-	var reader io.Reader = body
-	if maxBytes > 0 {
-		reader = io.LimitReader(body, maxBytes+1)
-	}
-	size, err := io.Copy(packageStoreWriter{into}, reader)
+	size, err := io.Copy(packageStoreWriter{into}, io.LimitReader(body, maxBytes+1))
 	if err != nil {
 		if ctx.Err() != nil {
 			return packageResourceFetchResult{}, fmt.Errorf("read %q: %w", rawURL, ctx.Err())
@@ -274,7 +289,7 @@ func fetchPackageBody(ctx context.Context, client *http.Client, rawURL, subject 
 		}
 		return packageResourceFetchResult{}, transientPackageError(fmt.Errorf("read %q: %w", rawURL, err), "The download of %s was interrupted. Try again.", subject)
 	}
-	if maxBytes > 0 && size > maxBytes {
+	if size > maxBytes {
 		return packageResourceFetchResult{}, fmt.Errorf("read %q: %w (%d bytes)", rawURL, errPackageResourceTooLarge, maxBytes)
 	}
 	return packageResourceFetchResult{validator: answered, noStore: hasNoStore(resp.Header)}, nil
