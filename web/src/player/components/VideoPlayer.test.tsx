@@ -1344,13 +1344,18 @@ describe("VideoPlayer session end", () => {
     const missing = { sn: 0, start: 0, end: 2, elementaryStreams: {} };
     const elementaryStreams = { video: { startPTS: 2, endPTS: 4 } };
     const last = { sn: 1, start: 2, end: 4, elementaryStreams };
-    const empty = { sn: 2, start: 4, level: 0, type: "main", gap: true };
+    const stats = { loaded: 376, loading: { first: 1, end: 2 }, aborted: false };
+    const empty = { sn: 2, start: 4, level: 0, type: "main", gap: true, stats };
     hlsJS.latest!.levels = [
       { details: { live: false, edge: 6, fragments: [missing, last, empty] } },
     ];
     act(() => {
       hlsJS.latest!.emit("bufferCreated", { tracks: { video: {} } });
       hlsJS.latest!.emit("fragBuffered", { frag: last });
+      const networkDetails = {
+        getResponseHeader: (name: string) => (name === "X-Silo-Stream-End" ? "1" : null),
+      };
+      hlsJS.latest!.emit("fragLoaded", { frag: empty, networkDetails });
       hlsJS.latest!.emit("error", { fatal: false, details: "fragParsingError", frag: empty });
       hlsJS.latest!.emit("fragBuffered", { frag: empty });
     });

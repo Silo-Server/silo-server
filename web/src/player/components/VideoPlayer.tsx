@@ -3626,7 +3626,9 @@ export function VideoPlayer({
                 done: stats.aborted || stats.loading.end > 0 || failedLoads.has(stats),
               }));
             });
-            hls.on(Hls.Events.FRAG_LOADED, (_event, { frag }) => {
+            hls.on(Hls.Events.FRAG_LOADED, (_event, data) => {
+              currentMediaEnd()?.segmentLoaded(data);
+              const { frag } = data;
               if (destroyed || frag.type === "subtitle") return;
               const { loaded, loading, aborted } = frag.stats;
               meter.received(frag.stats, loaded, loading.first, loading.end);

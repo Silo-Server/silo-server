@@ -1,5 +1,11 @@
 import type HlsType from "hls.js";
-import type { BufferCreatedData, BufferFlushedData, BufferFlushingData, Fragment } from "hls.js";
+import type {
+  BufferCreatedData,
+  BufferFlushedData,
+  BufferFlushingData,
+  FragLoadedData,
+  Fragment,
+} from "hls.js";
 import { expect, it, vi } from "vitest";
 import { createHlsMediaEnd } from "./hlsMediaEnd";
 
@@ -12,6 +18,15 @@ interface StreamOptions {
   live?: boolean;
   fmp4?: boolean;
 }
+
+/** What hls.js reports for a loaded segment whose stream end header is `header`. */
+const response = (frag: Fragment, header: string | null) =>
+  ({
+    frag,
+    networkDetails: {
+      getResponseHeader: (name: string) => (name === "X-Silo-Stream-End" ? header : null),
+    },
+  }) as unknown as FragLoadedData;
 
 /** A stream of two-second segments, listed up to `listed` seconds. */
 function stream({ listed, live = false, fmp4 = false }: StreamOptions) {
@@ -61,7 +76,12 @@ function stream({ listed, live = false, fmp4 = false }: StreamOptions) {
       for (const frag of details.fragments.slice(from, to + 1))
         Object.assign(frag, { elementaryStreams: NO_STREAMS });
     },
-    empty: (sn: number, gap = true) => end.segmentEmpty(Object.assign(fragments[sn]!, { gap })),
+    // An empty segment, marked by the server as past the end unless told not to.
+    empty: (sn: number, { gap = true, header = "1" as string | null } = {}) => {
+      const frag = Object.assign(fragments[sn]!, { gap });
+      end.segmentLoaded(response(frag, header));
+      end.segmentEmpty(frag);
+    },
     lastListed: () => details.fragments.at(-1),
   };
 }
@@ -349,9 +369,58 @@ it("does not end at an empty segment that it had to keep", () => {
 it.each([
   { why: "more than a minute before the listed end", listed: 200, sn: 60 },
   { why: "in a stream that is still growing", listed: 34, live: true, sn: 15 },
-  { why: "that hls.js will load again", listed: 34, sn: 15, gap: false },
-])("keeps the playlist for an empty segment $why", ({ listed, live, sn, gap }) => {
-  const { details, empty } = stream({ listed, live });
-  empty(sn, gap);
+  { why: "that the server did not mark as the end", listed: 34, sn: 15, header: null },
+])("keeps the playlist for an empty segment $why", ({ listed, live, sn, header }) => {
+  const { details, end, video, signalEnd, load, empty } = stream({ listed, live });
+  load(0, sn - 1);
+  empty(sn, { header });
+  video.currentTime = sn * 2 - 1;
+  end.check();
   expect(details.fragments).toHaveLength(listed / 2);
+  expect(signalEnd).not.toHaveBeenCalled();
+});
+
+it("takes the server's mark only for the segment that it came with last", () => {
+  const { details, end, empty } = stream({ listed: 34 });
+  const [gap, last] = [details.fragments[13]!, details.fragments[15]!];
+  // A seek loads another segment before hls.js reports the first one.
+  end.segmentLoaded(response(gap, null));
+  end.segmentLoaded(response(last, "1"));
+  end.segmentEmpty(Object.assign(gap, { gap: true }));
+  // Loaded again, it has no mark any more.
+  empty(15, { header: null });
+  expect(details.fragments).toHaveLength(17);
+  end.segmentLoaded(response(last, "1"));
+  end.segmentLoaded(response({ ...last, type: "audio" } as Fragment, null));
+  end.segmentEmpty(last);
+  expect(details.fragments).toHaveLength(15);
+});
+
+it("plays on past a gap, and ends at the segment the server marked", () => {
+  const { video, end, signalEnd, load, empty, lastListed } = stream({ listed: 34 });
+  video.currentTime = 20;
+  load(9, 11);
+  empty(12, { header: null });
+  load(13, 14);
+  // hls.js marks no second gap so soon after the first.
+  empty(15, { gap: false });
+  end.segmentBuffered(lastListed()!);
+  expect(lastListed()).toMatchObject({ sn: 14 });
+  expect(signalEnd).not.toHaveBeenCalled();
+  video.currentTime = 26.1;
+  end.check();
+  expect(signalEnd).toHaveBeenCalledOnce();
+});
+
+it.each([
+  { why: "before the end is known", order: [13, 14, 15] },
+  { why: "after a seek into the tail", order: [15, 14, 13] },
+])("ends before gaps that lead up to the end, found $why", ({ order }) => {
+  const { video, end, signalEnd, load, empty, lastListed } = stream({ listed: 34 });
+  video.currentTime = 24;
+  load(11, 12);
+  for (const sn of order) empty(sn, { header: sn === 15 ? "1" : null });
+  end.check();
+  expect(lastListed()).toMatchObject({ sn: 12 });
+  expect(signalEnd).toHaveBeenCalledOnce();
 });

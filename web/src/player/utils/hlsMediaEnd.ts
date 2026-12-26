@@ -3,13 +3,18 @@ import type {
   BufferCreatedData,
   BufferFlushedData,
   BufferFlushingData,
+  FragLoadedData,
   Fragment,
   LevelDetails,
 } from "hls.js";
 
-// How much of a playlist's end may turn out to hold no media. An empty segment
-// further from the end is left to hls.js: finishing there would skip a real
-// part of the title and mark it watched.
+// The server sets this to 1 on a segment past the end of the media
+// (StreamEndHeader in internal/playback/past_end_segment.go).
+const STREAM_END_HEADER = "X-Silo-Stream-End";
+
+// How much of a playlist's end may turn out to hold no media. Further from the
+// end the server's mark is left alone: if it were ever wrong, finishing there
+// would skip a real part of the title and mark it watched.
 const MAX_TAIL_SECONDS = 60;
 
 interface Removal {
@@ -26,9 +31,10 @@ const isDone = (removal: Removal, { type, start, end, error }: BufferFlushedData
  * Ends an hls.js stream whose playlist outlasts its media.
  *
  * The server lists segments up to a file's stored duration and answers those
- * past the real end with a segment that holds no media. hls.js never counts
- * such a segment as the end of the stream, so the element would wait at the
- * last frame forever.
+ * past the real end with a segment that holds no media and is marked as the
+ * end. hls.js never counts such a segment as the end of the stream, so the
+ * element would wait at the last frame forever. An empty segment without the
+ * mark is a gap, which hls.js steps over.
  */
 export function createHlsMediaEnd(
   hls: Pick<HlsType, "levels" | "bufferedToEnd">,
@@ -37,6 +43,8 @@ export function createHlsMediaEnd(
   removeFrom: (startOffset: number, type: BufferFlushingData["type"]) => void,
 ) {
   let listedEnd: number | null = null;
+  // The segment last loaded, if the server marked it as past the end.
+  let markedEnd: Fragment | null = null;
   let shortened: LevelDetails | null = null;
   let buffers: string[] = [];
   let removals: Removal[] = [];
@@ -95,24 +103,44 @@ export function createHlsMediaEnd(
       removals = [];
     },
 
+    /** Call it for every loaded segment, before hls.js reports it as empty. */
+    segmentLoaded({ frag, networkDetails }: FragLoadedData): void {
+      if (frag.type !== "main") return;
+      // hls.js loads segments with XMLHttpRequest.
+      const request = networkDetails as Partial<XMLHttpRequest> | null;
+      markedEnd = request?.getResponseHeader?.(STREAM_END_HEADER) === "1" ? frag : null;
+    },
+
     /**
-     * Drops `frag`, which hls.js found empty and marked as a gap, and all after
-     * it from the playlist. hls.js then loads the segment before it if it has
-     * to. It isn't told that this one is the last, because it would signal the
-     * end itself then, also with a removal under way.
+     * Drops `frag`, which hls.js found empty, and all after it from the
+     * playlist if the server marked it as past the end. hls.js then loads the
+     * segment before it if it has to. It isn't told that this one is the last,
+     * because it would signal the end itself then, also with a removal under
+     * way.
      */
     segmentEmpty(frag: Fragment | undefined): void {
-      if (!frag?.gap || frag.type !== "main") return;
+      if (!frag || frag.type !== "main") return;
+      const marked = markedEnd?.sn === frag.sn;
+      // hls.js will load again what it didn't mark as a gap. It doesn't mark
+      // one that soon follows another gap, which can also be the end.
+      if (!frag.gap && !marked) return;
       empty.add(frag);
       const level = hls.levels[frag.level];
       const details = level?.details;
       if (!details || details.live) return;
-      const index = details.fragments.findIndex((listed) => listed.sn === frag.sn);
-      const last = details.fragments[index - 1];
-      if (!last) return;
+      const { fragments } = details;
+      // Once the playlist is cut at the end, a gap that comes last is past the
+      // last media too.
+      if (!marked && (details !== shortened || fragments.at(-1)?.sn !== frag.sn)) return;
       listedEnd ??= details.edge;
-      if (listedEnd - frag.start > MAX_TAIL_SECONDS) return;
-      details.fragments.length = index;
+      const tailStart = listedEnd - MAX_TAIL_SECONDS;
+      if (frag.start < tailStart) return;
+      // A gap right before the end is dropped as well: hls.js can't end on one.
+      const last = fragments
+        .filter((it) => it.start < frag.start && (!empty.has(it) || it.start < tailStart))
+        .at(-1);
+      if (!last) return;
+      fragments.length = fragments.indexOf(last) + 1;
       details.endSN = last.sn;
       shortened = details;
       level.fragmentError = 0;
@@ -122,7 +150,7 @@ export function createHlsMediaEnd(
     /** Call it for every buffered segment: a seek back can reopen the stream. */
     segmentBuffered(frag: Fragment): void {
       // hls.js reports an empty segment as buffered too.
-      if (!frag.gap || !empty.has(frag)) {
+      if (!empty.has(frag)) {
         loaded.add(frag);
         // hls.js counts every gap as an error, and after two it doesn't mark an
         // empty segment as a gap at once. This one has media.
