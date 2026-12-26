@@ -41,6 +41,9 @@ type outboundBundle struct {
 	// secrets are the ones cleared where the live server has no bundle,
 	// with the settings that only name an entry of one.
 	secrets []string
+	// address is the setting that alone makes the live server's connection
+	// where the secret is optional, as a Meilisearch without a key.
+	address string
 	// off are the values a cleared bundle is left with: its switch turned
 	// off, or an AI provider registry with no providers.
 	off map[string]string
@@ -78,7 +81,7 @@ var outboundBundles = func() []outboundBundle {
 			"notifications.push_relay_key_prefix", "notifications.push_relay_expires_at", "notifications.push_relay_reregistration_required"},
 			secrets: []string{settingPushRelayKey}},
 		outboundBundle{name: "the search engine", keys: []string{catalog.SearchSettingMeilisearchURL, catalog.SearchSettingMeilisearchAPIKey},
-			secrets: []string{catalog.SearchSettingMeilisearchAPIKey}},
+			secrets: []string{catalog.SearchSettingMeilisearchAPIKey}, address: catalog.SearchSettingMeilisearchURL},
 		outboundBundle{name: "the Discord application", keys: []string{"discord.client_id", "discord.client_secret", "discord.bot_token"},
 			secrets: []string{"discord.client_secret", "discord.bot_token"}},
 		whole("tmdb.api_key"), whole("mdblist.api_key"), whole("introdb.api_key"),
@@ -214,18 +217,32 @@ func (b outboundBundle) clear(ctx context.Context, tx pgx.Tx, cipher *secret.Cip
 
 // carryOutboundSettings takes the outbound settings from the live server
 // (liveURL, or none for "") and says what it cleared. A cleared bundle
-// with a credential among liveOwn, the server-specific settings the live
-// server supplies afterwards, is the live server's, so it is reported as
-// kept; its other settings alone, such as a push relay's address while it
-// waits to be registered again, connect nowhere.
-func carryOutboundSettings(ctx context.Context, loader DatabaseLoader, dbURL, liveURL string, cipher *secret.Cipher, liveOwn []string, out io.Writer) error {
+// with a credential (or its address) among liveOwn, the server-specific
+// settings the live server supplies afterwards, is the live server's, so it
+// is reported as kept; its other settings alone, such as a push relay's
+// address while it waits to be registered again, connect nowhere. A bundle
+// with a credential among lostOwn, which clearLostSettings already deleted,
+// is reported as cleared too, except for the AI provider list alone: every
+// server stores one, mostly empty, and this key cannot tell. The binding of
+// a provider a job uses still clears that bundle.
+func carryOutboundSettings(ctx context.Context, loader DatabaseLoader, dbURL, liveURL string, cipher *secret.Cipher, liveOwn, lostOwn []string, out io.Writer) error {
 	carried, cleared, err := loader.CarryOutboundSettings(ctx, dbURL, liveURL, cipher)
 	if err != nil {
 		return fmt.Errorf("keeping the live server's connections to outside services: %w", err)
 	}
+	for _, b := range outboundBundles {
+		if slices.ContainsFunc(b.secrets, func(k string) bool { return k != config.AIProvidersSettingKey && slices.Contains(lostOwn, k) }) &&
+			!slices.Contains(carried, b.name) && !slices.Contains(cleared, b.name) {
+			cleared = append(cleared, b.name)
+		}
+	}
 	cleared = slices.DeleteFunc(cleared, func(name string) bool {
 		i := slices.IndexFunc(outboundBundles, func(b outboundBundle) bool { return b.name == name })
-		if i < 0 || !slices.ContainsFunc(outboundBundles[i].secrets, func(k string) bool { return slices.Contains(liveOwn, k) }) {
+		if i < 0 {
+			return false
+		}
+		b := outboundBundles[i]
+		if !slices.Contains(liveOwn, b.address) && !slices.ContainsFunc(b.secrets, func(k string) bool { return slices.Contains(liveOwn, k) }) {
 			return false
 		}
 		carried = append(carried, name)
@@ -235,7 +252,7 @@ func carryOutboundSettings(ctx context.Context, loader DatabaseLoader, dbURL, li
 		_, _ = fmt.Fprintf(out, "Kept this server's connections to outside services in place of the backup's: %s.\n", strings.Join(carried, ", "))
 	}
 	if len(cleared) > 0 {
-		_, _ = fmt.Fprintf(out, "Cleared the backup's credentials for outside services this server does not have, and turned them off; enter them again to use them: %s.\n",
+		_, _ = fmt.Fprintf(out, "Cleared the backup's credentials for outside services this server does not have, and turned them off; set them up again to use them: %s.\n",
 			strings.Join(cleared, ", "))
 	}
 	return nil
@@ -307,8 +324,8 @@ func carriedServerSpecific(key string) bool {
 // ServerSpecificSettingKeys lists, sorted, the server-specific settings
 // liveURL holds that CarryServerSpecificSettings gives a restored database
 // and that supply a connection there (suppliesConnection). cipher (nil for
-// none) opens the encrypted ones. The list is only used to leave settings
-// the live server supplies out of the reports of what a restore lost, so it
+// none) opens the encrypted ones. The list only decides whether the outbound
+// report names a cleared bundle as kept or as one to set up again, so it
 // does not follow CarryServerSpecificSettings's keepBackupIdentity: it names
 // the server identity even where the restore keeps the backup's, which no
 // report lists.

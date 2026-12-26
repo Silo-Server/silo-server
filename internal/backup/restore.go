@@ -312,9 +312,14 @@ type postLoad struct {
 	out     io.Writer
 	// liveOwn are the server-specific settings the live server holds, which
 	// a replace gives the restored database after these steps
-	// (CarryServerSpecificSettings); none for a separate restore. What they
-	// replace is not reported as lost.
+	// (CarryServerSpecificSettings); none for a separate restore. An outbound
+	// unit cleared here that has a credential or its address among them is
+	// reported as kept, not as one to set up again.
 	liveOwn []string
+	// lostOwn are the server-specific settings clearLostSettings cleared
+	// without listing them. An outbound unit with a credential among them is
+	// still reported, by name.
+	lostOwn []string
 }
 
 func newPostLoad(m *Manifest, opts ValidateOptions, out io.Writer) postLoad {
@@ -389,7 +394,7 @@ func (p postLoad) carry(ctx context.Context, loader DatabaseLoader, dbURL, carry
 		return SettledAppKeys{}, err
 	}
 	keysDone := carried.AppKeys
-	if err := p.step("carrying the outbound settings", carryOutboundSettings(ctx, loader, dbURL, carryFrom, cipher, p.liveOwn, p.out)); err != nil {
+	if err := p.step("carrying the outbound settings", carryOutboundSettings(ctx, loader, dbURL, carryFrom, cipher, p.liveOwn, p.lostOwn, p.out)); err != nil {
 		return keysDone, err
 	}
 	releasesRestricted, err := carryPluginReleases(ctx, loader, dbURL, carryFrom, p.out)
@@ -667,21 +672,29 @@ type DatabaseLoader interface {
 // SECRET_KEY and restored with --accept-lost-credentials, the encrypted
 // settings this key cannot read: Silo refuses to start on a setting it
 // cannot decrypt, so they are deleted and listed for the admin to enter
-// again, except those the live server supplies (liveOwn). A backup taken
-// with this key changes nothing.
-func clearLostSettings(ctx context.Context, loader DatabaseLoader, dbURL string, m *Manifest, validate ValidateOptions, cipher *secret.Cipher, liveOwn []string, out io.Writer) error {
+// again. A replace leaves out of that list every server-specific setting
+// CarryServerSpecificSettings then gives the restored database: the live
+// server supplies it, or it has none and neither will the restored server,
+// whether or not this key could read the backup's, as with a web push key
+// pair Silo generates on first use. It returns those, so the outbound report
+// can name the services they belonged to. A backup taken with this key
+// changes nothing.
+func clearLostSettings(ctx context.Context, loader DatabaseLoader, dbURL string, m *Manifest, validate ValidateOptions, cipher *secret.Cipher, replace bool, out io.Writer) (lostOwn []string, err error) {
 	if !validate.AcceptLostCredentials || m.KeyCheck == "" || m.KeyCheck == validate.KeyCheck {
-		return nil
+		return nil, nil
 	}
 	keys, err := loader.ClearUnreadableSettings(ctx, dbURL, cipher)
 	if err != nil {
-		return fmt.Errorf("clearing the settings this SECRET_KEY cannot read: %w", err)
+		return nil, fmt.Errorf("clearing the settings this SECRET_KEY cannot read: %w", err)
 	}
-	keys = slices.DeleteFunc(keys, func(k string) bool { return slices.Contains(liveOwn, k) })
+	if replace {
+		lostOwn = slices.DeleteFunc(slices.Clone(keys), func(k string) bool { return !carriedServerSpecific(k) })
+		keys = slices.DeleteFunc(keys, carriedServerSpecific)
+	}
 	if len(keys) > 0 {
 		_, _ = fmt.Fprintf(out, "Cleared %d encrypted settings this SECRET_KEY cannot read; enter them again after Silo starts: %s\n", len(keys), strings.Join(keys, ", "))
 	}
-	return nil
+	return lostOwn, nil
 }
 
 // dropOmittedSubtitles removes, when the backup left provider subtitles out
@@ -828,7 +841,8 @@ func RestoreSeparate(ctx context.Context, src *Source, loader DatabaseLoader, op
 	if err := post.step(stepSigningKeys, rotateSigningSecrets(ctx, loader, opts.Into, opts.Cipher, out)); err != nil {
 		return RestoreReport{}, err
 	}
-	if err := post.step(stepLostSettings, clearLostSettings(ctx, loader, opts.Into, src.Manifest, opts.Validate, opts.Cipher, nil, out)); err != nil {
+	_, err := clearLostSettings(ctx, loader, opts.Into, src.Manifest, opts.Validate, opts.Cipher, false, out)
+	if err := post.step(stepLostSettings, err); err != nil {
 		return RestoreReport{}, err
 	}
 	// A copy is not the live server: it gets none of the backup's
