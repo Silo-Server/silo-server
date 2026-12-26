@@ -206,7 +206,7 @@ export default function CatchMeUpDialog({
   // the recap or switching to its original language.
   const lostSubtitles =
     (soFarRead?.reason === "no_subtitles" || soFar?.reason === "no_subtitles") &&
-    !hasRecap(previouslyRead) &&
+    !hasRecap(previously) &&
     !hasRecap(lastSeason);
   const premiere = previouslyRead?.state === "empty" && hasRecap(lastSeason);
   // The footer is about a recap, so it needs one that can be read.
@@ -230,7 +230,7 @@ export default function CatchMeUpDialog({
   };
   // Where the viewer stopped: what happened in this title up to there, always open.
   const current =
-    hasRecap(soFarRead) && hasRecap(soFar) ? (
+    hasRecap(soFarRead) && soFar && soFar.state !== "empty" ? (
       <>
         <h3 className="mb-0.5 text-[0.8125rem] font-semibold">{soFarHeading()}</h3>
         {events.length > 0 ? (
@@ -297,7 +297,7 @@ export default function CatchMeUpDialog({
             <div className="px-5">{current}</div>
           ) : (
             <>
-              {hasRecap(previouslyRead) && previously.state !== "ready"
+              {!lostSubtitles && hasRecap(previouslyRead) && previously.state !== "ready"
                 ? notice(previously, "previously")
                 : null}
               <RecapTimeline
