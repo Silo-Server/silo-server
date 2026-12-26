@@ -602,9 +602,8 @@ type PublishResult struct {
 // GuideStore is what the live core reads of the stored guide sources
 // (tv_epg_sources): how to reach one, for the images it names.
 type GuideStore interface {
-	GetGuideSource(ctx context.Context, id string) (GuideSource, error)
-	// Config decrypts a guide source's config, with its generation.
-	Config(ctx context.Context, id string) (GuideSourceConfig, int64, error)
+	// EnabledConfig reads enabled state, credentials and generation together.
+	EnabledConfig(ctx context.Context, id string) (GuideSourceConfig, int64, error)
 }
 
 // GuidePublisher writes programs into tv_epg_programs, the one timeline the

@@ -795,11 +795,22 @@ func (g *GuideStore) DeleteGuideSource(_ context.Context, id string, revision in
 }
 
 func (g *GuideStore) Config(_ context.Context, id string) (livetv.GuideSourceConfig, int64, error) {
+	return g.config(id, false)
+}
+
+func (g *GuideStore) EnabledConfig(_ context.Context, id string) (livetv.GuideSourceConfig, int64, error) {
+	return g.config(id, true)
+}
+
+func (g *GuideStore) config(id string, requireEnabled bool) (livetv.GuideSourceConfig, int64, error) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	source, ok := g.sources[id]
 	if !ok || !source.ConfigPresent {
 		return livetv.GuideSourceConfig{}, 0, livetv.ErrNotFound
+	}
+	if requireEnabled && !source.Enabled {
+		return livetv.GuideSourceConfig{}, 0, livetv.ErrNotAvailable
 	}
 	return g.configs[id], source.ConfigGeneration, nil
 }

@@ -58,11 +58,13 @@ func (s *Store) candidates(ctx context.Context, channelIDs []string, admin bool)
 	// A channel with an uploaded logo shows viewers that one: none of its
 	// source's. A source's stamp is its config generation and the time of its
 	// last refresh, so a failure held against it ends when either changes.
+	// Until a replacement guide publishes, its predecessor's icons must
+	// keep the previous generation and cannot use the new credentials.
 	rows, err := s.db.Query(ctx, `
 		SELECT c.id, c.source_id, COALESCE(l.logo_ciphertext, ''), NOT src.enabled,
 			src.config_generation || '/' || COALESCE(extract(epoch FROM src.last_refresh_at)::bigint, 0),
 			COALESCE(c.guide_source_id, ''), c.guide_channel_key, COALESCE(e.icon_ciphertext, ''), COALESCE(NOT g.enabled, false),
-			COALESCE(g.config_generation || '/' || COALESCE(extract(epoch FROM g.last_refresh_at)::bigint, 0), '')
+			COALESCE(g.published_generation || '/' || COALESCE(extract(epoch FROM g.last_refresh_at)::bigint, 0), '')
 		FROM tv_channels c
 		JOIN tv_sources src ON src.id = c.source_id
 		LEFT JOIN tv_channel_locators l ON l.channel_id = c.id AND l.config_generation = src.config_generation
@@ -144,14 +146,8 @@ func (r SourceRequests) Request(ctx context.Context, c Candidate) (Request, erro
 		// Read afresh, whatever a view of the channel said: a source turned
 		// off is never asked.
 		config, generation, err := store.EnabledConfig(ctx, c.SourceID)
-		switch {
-		case errors.Is(err, livetv.ErrNotAvailable):
-			return Request{}, errSourceOff
-		case err != nil:
+		if err := checkCandidate(c, generation, err); err != nil {
 			return Request{}, err
-		case c.Stamp != "" && !strings.HasPrefix(c.Stamp, strconv.FormatInt(generation, 10)+"/"):
-			// A queued address from before an edit cannot use the new headers.
-			return Request{}, errSourceOff
 		}
 		switch {
 		case config.Playlist != nil:
@@ -174,14 +170,8 @@ func (r SourceRequests) Request(ctx context.Context, c Candidate) (Request, erro
 		if store == nil {
 			return Request{}, errNoStore
 		}
-		switch source, err := store.GetGuideSource(ctx, c.SourceID); {
-		case err != nil:
-			return Request{}, err
-		case !source.Enabled:
-			return Request{}, errSourceOff
-		}
-		config, _, err := store.Config(ctx, c.SourceID)
-		if err != nil {
+		config, generation, err := store.EnabledConfig(ctx, c.SourceID)
+		if err := checkCandidate(c, generation, err); err != nil {
 			return Request{}, err
 		}
 		base := parse(config.Location.URL)
@@ -189,6 +179,19 @@ func (r SourceRequests) Request(ctx context.Context, c Candidate) (Request, erro
 			Origin: base, Headers: config.Headers}, nil
 	}
 	return Request{}, livetv.ErrInvalid
+}
+
+func checkCandidate(c Candidate, generation int64, err error) error {
+	switch {
+	case errors.Is(err, livetv.ErrNotAvailable):
+		return errSourceOff
+	case err != nil:
+		return err
+	case c.Stamp != "" && !strings.HasPrefix(c.Stamp, strconv.FormatInt(generation, 10)+"/"):
+		// A queued address from before an edit cannot use the new headers.
+		return errSourceOff
+	}
+	return nil
 }
 
 // parse is a source's own address, or nil when it has none (a document read

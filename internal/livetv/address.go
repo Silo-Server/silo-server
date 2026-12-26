@@ -18,6 +18,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/Silo-Server/silo-server/internal/buildinfo"
+	"github.com/Silo-Server/silo-server/internal/netguard"
 )
 
 // AddressPolicy says which addresses a source, a guide source or one of
@@ -75,16 +76,6 @@ type AddressPolicy struct {
 	allowLoopback bool
 }
 
-var reservedLocalPorts sync.Map // uint16 -> struct{}
-
-// ReserveLocalPorts records this node's listeners and backing services at
-// startup. Port numbers are compared numerically, including in URLs.
-func ReserveLocalPorts(ports ...uint16) {
-	for _, port := range ports {
-		reservedLocalPorts.Store(port, struct{}{})
-	}
-}
-
 // ForSource binds the same-host exception to the address an administrator
 // supplied. Call only with the configured URL, never a downstream URL.
 func (p AddressPolicy) ForSource(base *url.URL) AddressPolicy {
@@ -109,8 +100,7 @@ func (p AddressPolicy) PermitsLocal(host, port string) bool {
 	case 0, 8080, 8096, 13378, 5432, 6379, 26379, 7700: // standard listeners, PostgreSQL, Redis, Sentinel, Meilisearch
 		return false
 	}
-	_, reserved := reservedLocalPorts.Load(uint16(number))
-	return !reserved
+	return !netguard.LocalPortReserved(uint16(number))
 }
 
 // MaxRedirects is how many redirects a guarded request follows.
