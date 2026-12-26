@@ -31632,6 +31632,17 @@ export interface components {
         | "verification_failed"
         | "commit_failed"
         | "unknown";
+      /**
+       * @description Why the destination check failed; absent when the cause is not one of these. The first three concern a local folder, the others an S3 bucket. Fall back to failure_category.
+       * @enum {string}
+       */
+      failure_reason?:
+        | "not_writable"
+        | "read_only"
+        | "storage_full"
+        | "unreachable"
+        | "access_denied"
+        | "bucket_not_found";
       manual_restart_required: boolean;
       /**
        * @description Safe transition phase. Internal progress messages and storage locations are omitted.

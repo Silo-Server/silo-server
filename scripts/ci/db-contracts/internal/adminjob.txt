@@ -1,0 +1,3 @@
+# A failed storage migration logs its error without credentials and keeps the
+# reason the admin sees.
+./internal/adminjob TestFailedStorageTransitionLogsErrorAndKeepsReasonDB

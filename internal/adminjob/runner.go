@@ -19,6 +19,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/database/workpoll"
 	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/notifications"
+	"github.com/Silo-Server/silo-server/internal/s3client"
 )
 
 type ArtifactStore interface {
@@ -118,11 +119,23 @@ type StorageTransitionProgress struct {
 
 const storageTransitionPhaseRestartPending = "restart_pending"
 
+// Reasons a storage transition's destination check failed. They name no path,
+// bucket or endpoint, so API responses may carry them.
+const (
+	StorageTargetNotWritable    = "not_writable"
+	StorageTargetReadOnly       = "read_only"
+	StorageTargetFull           = "storage_full"
+	StorageTargetUnreachable    = "unreachable"
+	StorageTargetAccessDenied   = "access_denied"
+	StorageTargetBucketNotFound = "bucket_not_found"
+)
+
 type StorageTransitionReceipt struct {
 	Phase                 string `json:"phase"`
 	VerifiedObjects       int    `json:"verified_objects"`
 	ClaimGeneration       int64  `json:"claim_generation,omitzero"`
 	FailureCategory       string `json:"failure_category,omitempty"`
+	FailureReason         string `json:"failure_reason,omitempty"`
 	RestartRequired       bool   `json:"restart_required,omitzero"`
 	ManualRestartRequired bool   `json:"manual_restart_required,omitzero"`
 }
@@ -137,6 +150,11 @@ type storageTransitionCancellationRecorder interface {
 
 type storageTransitionCommitResult interface {
 	StorageTransitionCommitUnknown() bool
+}
+
+type storageTransitionFailure interface {
+	error
+	StorageTransitionFailureReason() string
 }
 
 type storageTransitionRestartResult interface {
@@ -395,9 +413,15 @@ func (r *Runner) executeStorageTransition(job *models.AdminJob) {
 			r.cancelJob(job.ID, current, total, "Storage transition canceled; verified copy checkpoints retained")
 			return
 		}
-		r.failJobWithResult(job.ID, current, total, "Storage transition failed", err.Error(), StorageTransitionReceipt{
+		slog.ErrorContext(ctx, "admin jobs: storage transition failed", "component", "adminjob",
+			"job_id", job.ID, "phase", phase, "policy", req.Policy, "error", s3client.LogText(err))
+		receipt := StorageTransitionReceipt{
 			Phase: "failed", VerifiedObjects: max(current, 0), ClaimGeneration: job.ClaimGeneration, FailureCategory: storageTransitionFailureCategory(phase),
-		})
+		}
+		if failure, ok := errors.AsType[storageTransitionFailure](err); ok {
+			receipt.FailureReason = failure.StorageTransitionFailureReason()
+		}
+		r.failJobWithResult(job.ID, current, total, "Storage transition failed", err.Error(), receipt)
 		return
 	}
 	if total == 0 {
