@@ -17,6 +17,16 @@ type fingerprintInput struct {
 	// Silences are the silences of the window in media seconds, when the
 	// fingerprint pass recorded them.
 	Silences []mediasample.Interval
+	// SilencesRead reports that the pass looked for silences, so an empty
+	// Silences means there were none. It is false for an intro fingerprint
+	// cached before they were stored.
+	SilencesRead bool
+}
+
+// introInput is the comparison input of a candidate's intro fingerprint.
+func introInput(candidate Candidate, fp *Fingerprint) *fingerprintInput {
+	return &fingerprintInput{Candidate: candidate, Points: fp.Points, WindowStart: fp.WindowStartSeconds,
+		Silences: fp.Silences, SilencesRead: fp.FingerprintFormat == chromaprintSilenceFormat}
 }
 
 // Chromaprint points each summarize a window of roughly 2.4 seconds that

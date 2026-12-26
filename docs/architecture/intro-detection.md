@@ -144,7 +144,8 @@ for a single item does not take the lock.
 
    A fingerprint cached before silences were stored is still used. Its file
    is matched the same way without the silence steps, and the opening is not
-   read again.
+   read again. The exception is a file whose
+   [chapter is in question](#openings-read-again).
 3. **Anchor transfer** (`chromaprint:anchor:v5`). An anchor is a file of the
    season group whose intro bounds are already known: a file in the
    comparison whose own chapters mark an intro, taken at the chapter's bounds
@@ -257,6 +258,22 @@ version leaves the library. Clearing the marker would allow a later scan
 to copy the rejected timing again. A fresh probe can still supply a
 usable chapter, and a qualifying direct match can revise the timing.
 Changing the file identity clears either kind of correction.
+
+<a id="openings-read-again"></a>A fingerprint cached before silences were
+stored cannot correct a chapter or revise a correction. Without the silence
+between them, a studio logo and the theme are one match, which starts and
+ends too early and can look like a displaced chapter that in fact fits
+(#6299). When such a match would replace a chapter, the scanner first reads
+the openings of the group's older fingerprints again, stores them with their
+silences and repeats the comparison. It reads the whole group because a theme
+split off its logo is shorter than its partners' unsplit matches and would
+not score 0.90 beside them. If an opening cannot be read, the group is
+partial and is tried again later. Groups with no chapter in question are not
+read.
+
+A correction already stored is checked the same way the next time its group
+is analyzed. When the match then starts within 5 seconds of the file's
+chapter, the chapter fits, and the scanner restores it.
 
 Both fallback and correction replace the observed scanner marker in one
 transaction. Under a row lock the writer checks the
@@ -473,7 +490,8 @@ tombstone is no marker to clients, as a manual clear is.
   so the points are byte for byte what a fingerprint-only run produces and the
   cache key did not change. Rows in the older `chromaprint:raw:uint32le`
   payload still load; their matches skip silence splitting and trimming rather
-  than reading the opening again.
+  than reading the opening again, unless
+  [a chapter is in question](#openings-read-again).
 - `AnalysisBehaviorVersion` is part of the season state key. Bump it to
   re-run every season comparison over cached fingerprints.
 - The intro signature identifies files with a scanner chapter or a copy.
