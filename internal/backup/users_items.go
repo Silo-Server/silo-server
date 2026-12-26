@@ -28,7 +28,7 @@ type itemResolver struct {
 
 // newItemResolver checks in one query which ids the catalog holds, every
 // ref and every extra id a document names, and matches every other ref by
-// its provider ids at once, in batched reads (historyimport.MatchAllOn), so
+// its provider ids at once, in batched reads (historyimport.MatchAllForRestore), so
 // resolving reads nothing per item. Both read through q: the caller's
 // transaction already holds a connection, and a read that waited on the
 // pool for another could wait forever.
@@ -83,7 +83,7 @@ func (r *itemResolver) matchAll(ctx context.Context, q queryer) error {
 	if len(records) == 0 {
 		return nil
 	}
-	matches, err := historyimport.MatchAllOn(ctx, q, records)
+	matches, err := historyimport.MatchAllForRestore(ctx, q, records)
 	if err != nil {
 		return fmt.Errorf("matching items: %w", err)
 	}
