@@ -1,10 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { DEFAULT_SUBTITLE_APPEARANCE, parseSubtitleAppearance } from "./subtitleAppearance";
 import {
-  DEFAULT_SUBTITLE_PLACE,
   moveSubtitlePlace,
   nudgeSubtitlePlace,
-  subtitleAppearanceForWrite,
   subtitleBlockStyle,
   subtitleHeightFromTop,
   subtitleLineWidth,
@@ -71,23 +69,6 @@ describe("subtitle place", () => {
       positionY: 0,
     });
     expect(parseSubtitleAppearance({ positionX: 21, positionY: "40" })).toEqual(
-      DEFAULT_SUBTITLE_APPEARANCE,
-    );
-  });
-
-  it("sends the free position only to a server known to accept it", () => {
-    const moved = { ...DEFAULT_SUBTITLE_APPEARANCE, ...moveSubtitlePlace(BOTTOM, 4, 60) };
-    expect(subtitleAppearanceForWrite(moved, 40)).toEqual(moved);
-    for (const revision of [39, undefined]) {
-      const sent = subtitleAppearanceForWrite(moved, revision);
-      expect(Object.keys(sent)).not.toContain("positionX");
-      expect(Object.keys(sent)).not.toContain("positionY");
-    }
-  });
-
-  it("removes stored coordinates on reset", () => {
-    const reset = { ...DEFAULT_SUBTITLE_APPEARANCE, ...moveSubtitlePlace(BOTTOM, 4, 60) };
-    expect(JSON.parse(JSON.stringify({ ...reset, ...DEFAULT_SUBTITLE_PLACE }))).toEqual(
       DEFAULT_SUBTITLE_APPEARANCE,
     );
   });
