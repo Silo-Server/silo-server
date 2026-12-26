@@ -323,13 +323,13 @@ const (
 // then takes the CRA as an ordinary keyframe.
 //
 // shortcut: the primer holds the screen for 1 ms and shifts the stream that
-// much behind the plan's origin, under a frame, so the timeline ignores it.
+// much behind the copy's origin, under a frame, so the timeline ignores it.
 type remuxIDRPrimer struct {
 	// fileURL names the source in the concat list.
 	fileURL string
 	// firstPTS and anchorPTS are the Matroska cue times of the first
 	// keyframe and of the one the copy starts on, the raw timestamps the
-	// concat demuxer seeks by. anchorSeconds is the plan's origin: that
+	// concat demuxer seeks by. anchorSeconds is the copy's origin: that
 	// keyframe relative to the source start.
 	firstPTS, anchorPTS, anchorSeconds float64
 }
@@ -346,7 +346,7 @@ const (
 	// stalls they all wait on it, and later starts skip the primer at once
 	// rather than queue.
 	maxRemuxIDRPrimerLookups = 8
-	// remuxIDRPrimerOriginTolerance is how far the plan's origin may sit from
+	// remuxIDRPrimerOriginTolerance is how far the copy's origin may sit from
 	// its keyframe's cue time. The origin counts from the source's start
 	// time and the cue from zero; in a file whose first keyframe is at
 	// remuxIDRPrimerMaxFirstKeyframe or earlier they differ by a few
@@ -358,12 +358,12 @@ const (
 
 var remuxIDRPrimerLookups = make(chan struct{}, maxRemuxIDRPrimerLookups)
 
-// lookupRemuxIDRPrimer finds the primer for a copy starting at the plan's
-// origin; tests replace it.
+// lookupRemuxIDRPrimer finds the primer for a copy starting on the keyframe
+// at origin; tests replace it.
 var lookupRemuxIDRPrimer = findRemuxIDRPrimer
 
-// resolveRemuxIDRPrimer returns the primer for a copy whose plan starts it
-// on the keyframe at origin, or nil so the remux serves the plain seeked
+// resolveRemuxIDRPrimer returns the primer for a copy that starts on the
+// keyframe at origin, or nil so the remux serves the plain seeked
 // copy. It runs no FFmpeg and waits at most remuxIDRPrimerBudget.
 func resolveRemuxIDRPrimer(ctx context.Context, filePath string, origin float64) *remuxIDRPrimer {
 	if ctx.Err() != nil {
@@ -399,7 +399,7 @@ func resolveRemuxIDRPrimer(ctx context.Context, filePath string, origin float64)
 
 // findRemuxIDRPrimer reads a primer from the source's Matroska Cues
 // (keyframes.Load, cached per file version) and the headers of two keyframe
-// blocks: the first keyframe must be an IDR, and the one at the plan's origin
+// blocks: the first keyframe must be an IDR, and the one at the copy's origin
 // must not be. A source without usable Cues, such as any MP4 or MPEG-TS
 // file, gets no primer, and neither does a relayed input (a transcode node
 // reading through the core): the concat list would name it outside the
@@ -452,7 +452,7 @@ func (p *remuxIDRPrimer) concatList() string {
 
 // RemuxStreamOriginQueryParam is the query parameter a seeked progressive
 // remux URL carries when its plan asked for the resume leading-picture drop:
-// the plan's stream origin in seconds (RemuxServeOptions.StreamOriginSeconds).
+// the keyframe the copy starts on, in seconds (RemuxServeOptions.StreamOriginSeconds).
 const RemuxStreamOriginQueryParam = "origin"
 
 // RemuxStreamOrigin returns the stream origin a progressive remux URL
@@ -465,14 +465,29 @@ func RemuxStreamOrigin(query url.Values) *float64 {
 	return &origin
 }
 
+// RemuxStartQueryParam is the query parameter a seeked progressive remux URL
+// carries when its plan starts at the requested position instead of the
+// keyframe before it. Its only value is RemuxStartExact; see
+// RemuxServeOptions.ExactStart.
+const (
+	RemuxStartQueryParam = "remux_start"
+	RemuxStartExact      = "exact"
+)
+
+// RemuxStartsExactly reports whether a progressive remux URL asks for an
+// exact start.
+func RemuxStartsExactly(query url.Values) bool {
+	return query.Get(RemuxStartQueryParam) == RemuxStartExact
+}
+
 // buildRemuxArgsWithLeadingPictureDropV3 adds the resume leading-picture drop
 // to the video bitstream filters. It applies only to a seeked copy with video:
 // a start at zero begins on the stream's first keyframe and has no leading
 // pictures to drop. copyAudioCodec is the codec of the source audio track a
 // copy remux carries over. A non-nil primer takes the video from the concat
 // list remuxIDRPrimer.concatList writes to stdin; audio keeps the seeked
-// input.
-func buildRemuxArgsWithLeadingPictureDropV3(filePath, outputFormat string, seekSeconds float64, transcodeAudio bool, audioTrackIndex int, dvProfile int, tagSampleEntry, audioOnly bool, sourceAudioChannels, targetAudioChannels, targetAudioBitrateKbps int, dropLeadingPictures bool, copyAudioCodec string, primer *remuxIDRPrimer) []string {
+// input. exactStart is RemuxServeOptions.ExactStart.
+func buildRemuxArgsWithLeadingPictureDropV3(filePath, outputFormat string, seekSeconds float64, transcodeAudio bool, audioTrackIndex int, dvProfile int, tagSampleEntry, audioOnly bool, sourceAudioChannels, targetAudioChannels, targetAudioBitrateKbps int, dropLeadingPictures bool, copyAudioCodec string, primer *remuxIDRPrimer, exactStart bool) []string {
 	args := []string{
 		"-nostdin",
 		"-hide_banner",
@@ -484,6 +499,9 @@ func buildRemuxArgsWithLeadingPictureDropV3(filePath, outputFormat string, seekS
 	audioInput := 0
 	if primer != nil {
 		args = append(args, inputFlags...)
+		// The concat video starts its clock at the keyframe, before the
+		// requested position the seeked audio input starts at.
+		args = append(args, "-itsoffset", strconv.FormatFloat(primer.anchorSeconds-seekSeconds, 'f', 6, 64))
 		args = append(args, ffmpegProtocolWhitelistArg, "file,pipe", ffmpegFormatWhitelistArg, ffmpegConcatDemuxer, "-f", ffmpegConcatDemuxer, "-safe", "0", "-i", "pipe:0")
 		audioInput = 1
 	}
@@ -500,11 +518,6 @@ func buildRemuxArgsWithLeadingPictureDropV3(filePath, outputFormat string, seekS
 			// keeps both streams aligned at the keyframe boundary.
 			args = append(args, "-noaccurate_seek")
 		}
-	}
-	if primer != nil {
-		// The concat video starts its clock at the keyframe; this seek starts
-		// at the requested position, which lies past it.
-		args = append(args, "-itsoffset", strconv.FormatFloat(seekSeconds-primer.anchorSeconds, 'f', 6, 64))
 	}
 	if transcodeAudio {
 		args = append(args, "-threads", "1")
@@ -597,8 +610,16 @@ func buildRemuxArgsWithLeadingPictureDropV3(filePath, outputFormat string, seekS
 	if audioOnly { // no GOP to wait for; 2 s keeps a long book in fewer fragments
 		fragDuration = "2000000"
 	}
+	negativeTimestamps := "make_zero"
+	if exactStart {
+		// The seek puts time zero at the requested position and the lead-in
+		// from the keyframe before it. Kept there, a track with a lead-in
+		// gets an edit list that starts it at zero, so a browser decodes the
+		// lead-in without showing it.
+		negativeTimestamps = "disabled"
+	}
 	args = append(args,
-		"-avoid_negative_ts", "make_zero",
+		"-avoid_negative_ts", negativeTimestamps,
 		"-f", outputFormat,
 		// delay_moov lets the MP4 muxer inspect the first audio packet before
 		// writing codec configuration. empty_moov fails immediately for copied
@@ -620,10 +641,10 @@ func buildRemuxArgsWithLeadingPictureDropV3(filePath, outputFormat string, seekS
 // v3 callers must pass the configured playback path so the strip capability
 // promised by the planner's probe holds for the binary that actually runs.
 func StartRemuxWithDVMode(ctx context.Context, filePath, outputFormat string, seekSeconds float64, transcodeAudio bool, audioTrackIndex int, dvProfile int, mode RemuxDVMode, ffmpegPath string) (*RemuxSession, error) {
-	return startRemuxWithOptions(ctx, filePath, outputFormat, seekSeconds, transcodeAudio, audioTrackIndex, dvProfile, mode, ffmpegPath, false, 0, 0, 0, false, "", nil)
+	return startRemuxWithOptions(ctx, filePath, outputFormat, seekSeconds, transcodeAudio, audioTrackIndex, dvProfile, mode, ffmpegPath, false, 0, 0, 0, false, "", nil, false)
 }
 
-func startRemuxWithOptions(ctx context.Context, filePath, outputFormat string, seekSeconds float64, transcodeAudio bool, audioTrackIndex int, dvProfile int, mode RemuxDVMode, ffmpegPath string, audioOnly bool, sourceAudioChannels, targetAudioChannels, targetAudioBitrateKbps int, dropLeadingPictures bool, copyAudioCodec string, streamOrigin *float64) (*RemuxSession, error) {
+func startRemuxWithOptions(ctx context.Context, filePath, outputFormat string, seekSeconds float64, transcodeAudio bool, audioTrackIndex int, dvProfile int, mode RemuxDVMode, ffmpegPath string, audioOnly bool, sourceAudioChannels, targetAudioChannels, targetAudioBitrateKbps int, dropLeadingPictures bool, copyAudioCodec string, streamOrigin *float64, exactStart bool) (*RemuxSession, error) {
 	ctx, cancel := context.WithCancel(ctx)
 
 	bin := ResolveFFmpegPath(ffmpegPath)
@@ -684,11 +705,11 @@ func startRemuxWithOptions(ctx context.Context, filePath, outputFormat string, s
 	dropLeadingPictures = dropLeadingPictures && seekSeconds > 0 && !audioOnly && supportsLeadingPictureDropFilter(bin)
 	var primer *remuxIDRPrimer
 	// The copy starts on a keyframe at or before the seek; an origin past
-	// it isn't the plan's.
+	// it isn't that keyframe.
 	if dropLeadingPictures && streamOrigin != nil && *streamOrigin <= seekSeconds {
 		primer = resolveRemuxIDRPrimer(ctx, filePath, *streamOrigin)
 	}
-	args := buildRemuxArgsWithLeadingPictureDropV3(filePath, outputFormat, seekSeconds, transcodeAudio, audioTrackIndex, effectiveProfile, tagSampleEntry, audioOnly, sourceAudioChannels, targetAudioChannels, targetAudioBitrateKbps, dropLeadingPictures, copyAudioCodec, primer)
+	args := buildRemuxArgsWithLeadingPictureDropV3(filePath, outputFormat, seekSeconds, transcodeAudio, audioTrackIndex, effectiveProfile, tagSampleEntry, audioOnly, sourceAudioChannels, targetAudioChannels, targetAudioBitrateKbps, dropLeadingPictures, copyAudioCodec, primer, exactStart && seekSeconds > 0 && !audioOnly)
 	cmd := fspath.CommandContext(ctx, bin, args...)
 	if primer != nil {
 		cmd.Stdin = strings.NewReader(primer.concatList())
@@ -876,12 +897,18 @@ type RemuxServeOptions struct {
 	// best-effort client workaround frozen into the session, so an executor
 	// without the filter, or one that predates the field, serves the plain copy.
 	DropResumeLeadingPictures bool
-	// StreamOriginSeconds is the plan's stream origin, from the URL's
-	// RemuxStreamOriginQueryParam: the keyframe the seeked copy starts on,
-	// relative to the source start. With DropResumeLeadingPictures, a
+	// StreamOriginSeconds is the keyframe the seeked copy starts on, relative
+	// to the source start, from the URL's RemuxStreamOriginQueryParam. With DropResumeLeadingPictures, a
 	// Matroska HEVC copy that starts on a CRA there is led with the source's
 	// first frame (see remuxIDRPrimer). Nil serves the plain copy.
 	StreamOriginSeconds *float64
+	// ExactStart starts playback at the requested position. A copy can only
+	// begin on a keyframe, and a browser can't seek inside this response, so
+	// without it the browser plays from that keyframe. With it the pictures
+	// before the position are still sent, marked in the MP4 as not to be
+	// shown. From the URL's RemuxStartQueryParam. An audio-only remux already
+	// starts at its position and ignores it.
+	ExactStart bool
 	// Abort ends the response early when it is closed. A progressive remux is
 	// one long response, so without it the only thing that can stop the stream
 	// is the client itself — a server-initiated session stop cannot withdraw a
@@ -934,7 +961,7 @@ func ServeRemuxWithOptions(w http.ResponseWriter, r *http.Request, filePath, out
 		return nil
 	}
 
-	session, err := startRemuxWithOptions(r.Context(), filePath, outputFormat, seekSeconds, transcodeAudio, audioTrackIndex, dvProfile, mode, ffmpegPath, opts.AudioOnly, opts.SourceAudioChannels, opts.TargetAudioChannels, opts.TargetAudioBitrateKbps, opts.DropResumeLeadingPictures, opts.CopyAudioCodec, opts.StreamOriginSeconds)
+	session, err := startRemuxWithOptions(r.Context(), filePath, outputFormat, seekSeconds, transcodeAudio, audioTrackIndex, dvProfile, mode, ffmpegPath, opts.AudioOnly, opts.SourceAudioChannels, opts.TargetAudioChannels, opts.TargetAudioBitrateKbps, opts.DropResumeLeadingPictures, opts.CopyAudioCodec, opts.StreamOriginSeconds, opts.ExactStart)
 	if err != nil {
 		http.Error(w, "failed to start remux", http.StatusInternalServerError)
 		return err

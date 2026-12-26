@@ -965,7 +965,7 @@ func TestLocalFFmpegCallersEmitFormatWhitelist(t *testing.T) {
 	t.Run("buildRemuxArgs and primer concat list", func(t *testing.T) {
 		primer := &remuxIDRPrimer{fileURL: "'file:/media/movie.mkv'", firstPTS: 0, anchorPTS: 10, anchorSeconds: 10}
 		args := strings.Join(buildRemuxArgsWithLeadingPictureDropV3(
-			"/media/movie.mkv", "mp4", 10, false, 0, 0, false, false, 2, 2, 128, true, "aac", primer,
+			"/media/movie.mkv", "mp4", 10, false, 0, 0, false, false, 2, 2, 128, true, "aac", primer, false,
 		), " ")
 		if !strings.Contains(args, "-protocol_whitelist file,pipe -format_whitelist concat -f concat -safe 0 -i pipe:0") {
 			t.Fatalf("remux primer args missing concat format_whitelist:\n%s", args)

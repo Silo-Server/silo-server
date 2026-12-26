@@ -242,6 +242,15 @@ func ProgressiveRangeRefusalV3(request StartRequestV3) bool {
 	return deliverySupportsFeatureV3(request, DeliveryClassProgressiveV3, FeatureProgressiveRangeRefusalV3)
 }
 
+// RemuxExactStartV3 reports whether a seeked progressive remux for the request
+// starts at the requested position (RemuxServeOptions.ExactStart). Browsers
+// need it, since they can't seek past the lead-in of a response without
+// ranges, and they honor the edit list it relies on. Native players skip the
+// lead-in themselves and keep the keyframe start.
+func RemuxExactStartV3(request StartRequestV3) bool {
+	return webPlaybackV3(request)
+}
+
 // FeaturePausedTimeoutV3 is the client's statement that it handles the
 // playback_session_paused_timeout problem: a session the server ended after
 // it stayed paused past the administrator's timeout answers progress, replan
@@ -297,6 +306,10 @@ const (
 	// the origin, so the planner publishes the parameter only to one that
 	// advertises this.
 	TransportFeatureRemuxRangeRefusalV1 = "remux_range_refusal_v1"
+	// A proxy or transcode node that honors RemuxStartQueryParam when it runs
+	// a progressive remux. An older one starts the stream at the keyframe, so
+	// the plan's timeline starts there too.
+	TransportFeatureRemuxExactStartV1 = "remux_exact_start_v1"
 	// Theme audio markers: a proxy that serves /stream/theme, and a transcode
 	// node that approves theme files as progressive AAC inputs.
 	TransportFeatureBandwidthProbeV1 = "bandwidth_probe_v1"

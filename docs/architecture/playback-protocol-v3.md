@@ -1005,6 +1005,9 @@ URL carries `remux_range=refuse` (`progressive_range_refusal_v1`) only when its
 proxy advertises it, because an older proxy streams a mid-stream range from the
 origin. The proxy refuses before it relays, so a transcode node needs no marker
 for it.
+Proxies and transcode nodes publish `remux_exact_start_v1`: a web client's remux
+URL carries `remux_start=exact` only when the node that runs FFmpeg advertises
+it.
 The transcode-executed shape also requires the shared node-recipe store. The API
 writes the plan-scoped transport record before publishing the proxy URL; the
 API's resolve checks it before the transcode node starts each progressive
@@ -1029,11 +1032,11 @@ macOS Firefox also shows nothing from a stream whose first picture is a CRA,
 so under the same claim the executor leads a seeked copy that starts on one
 with the source's own first frame, an IDR that shares the file's parameter
 sets (`remuxIDRPrimer`). The video comes from an ffconcat list on stdin (that
-frame, then the source from the copy's first keyframe), audio from the usual
-seeked input shifted by `-itsoffset`. A matching `noise` drop keeps only the
+frame, then the source from the copy's first keyframe), moved before the
+seek position by `-itsoffset`, and audio from the usual seeked input. A matching `noise` drop keeps only the
 primer frame ahead of that keyframe and drops the keyframe's leading pictures.
-The copy must start on the keyframe the plan's timeline starts on, so the plan
-adds its `stream_origin_seconds` to the stream URL as `origin`. The executor
+The plan adds `origin` (in seconds) to the stream URL for the keyframe where the
+copy starts. The executor
 finds that keyframe and the first one in the source's Matroska Cues
 (`keyframes.Load`, cached per file version) and reads the first slice of each
 block to check the first is an IDR and the origin's is not, which skips
@@ -1151,8 +1154,8 @@ parameter, and never carries a parameter across families.
 
 | Route family | Routes | Query parameters |
 | --- | --- | --- |
-| Media | `/stream/{session_id}`, `/playback/transcode/{session_id}/master.m3u8` and its segments, and the same HLS routes under `/playback/transcode/{session_id}/st/{st}/` | `seek` — the progressive-remux start offset in seconds, present only when it is non-zero — `origin` — the plan's `stream_origin_seconds`, alongside `seek` when the plan asked for the resume leading-picture drop (§ resume leading-picture drop) — and `remux_range=refuse` on a progressive remux whose start or replan request listed `progressive_range_refusal_v1` (`seek_reanchor` and `seek_failure_recovery` keep the opt-in of the attempt's stored request; a client that drops the feature on any other replan gets an unmarked URL), plus `silo_rendition=video` or `silo_rendition=subtitles` on the `master.m3u8` URIs that a subtitle rendition's multivariant playlist emits (§8), and `silo_transport` on the HLS URLs (§6, superseded transports) |
-| Media on a designated origin | `{proxy}/stream/v3/{session_id}`, `{proxy}/stream/v3/{session_id}/master.m3u8` and its `segment/{name}` children (§4.1) | `seek` and `remux_range`, with the same meaning, plus `silo_rendition` on the multivariant playlist's own `master.m3u8` URIs and `silo_transport` on the HLS URLs as above; these routes never accept a credential parameter of any kind |
+| Media | `/stream/{session_id}`, `/playback/transcode/{session_id}/master.m3u8` and its segments, and the same HLS routes under `/playback/transcode/{session_id}/st/{st}/` | `seek` — the progressive-remux start offset in seconds, present only when it is non-zero — `origin` — the keyframe the copy starts on, in seconds, alongside `seek` when the plan asked for the resume leading-picture drop (§ resume leading-picture drop) — `remux_start=exact` — alongside `seek` for a web client, when the process that runs FFmpeg supports it (§5) — and `remux_range=refuse` on a progressive remux whose start or replan request listed `progressive_range_refusal_v1` (`seek_reanchor` and `seek_failure_recovery` keep the opt-in of the attempt's stored request; a client that drops the feature on any other replan gets an unmarked URL), plus `silo_rendition=video` or `silo_rendition=subtitles` on the `master.m3u8` URIs that a subtitle rendition's multivariant playlist emits (§8), and `silo_transport` on the HLS URLs (§6, superseded transports) |
+| Media on a designated origin | `{proxy}/stream/v3/{session_id}`, `{proxy}/stream/v3/{session_id}/master.m3u8` and its `segment/{name}` children (§4.1) | `seek`, `origin`, `remux_start` and `remux_range`, with the same meaning, plus `silo_rendition` on the multivariant playlist's own `master.m3u8` URIs and `silo_transport` on the HLS URLs as above; these routes never accept a credential parameter of any kind |
 | Subtitle artifact | `/stream/{session_id}/subtitles/{combined_index}{.ext}`, `/stream/{session_id}/subtitles/{combined_index}/fonts` | `file_id`, always; one identity pin: `embedded_stream_index`, `external_subtitle_key`, or `downloaded_subtitle_id` (§8); `original=1` on an original-SRT `.srt` URL (§8). VTT receivers may explicitly request `timestamp_offset` in seconds |
 
 A plan may also carry `stream.parallel_range_url` beside `stream.url`: a URL
@@ -1454,7 +1457,17 @@ carries, since its origin is read from a served segment.
 
 **Progressive remux** is a freshly generated chunked response with no byte-range
 support, so it uses the same resolved keyframe origin and player pre-roll offset;
-the window is open-ended and seeks go through the server. The response ends
+the window is open-ended and seeks go through the server. A browser cannot seek
+in such a response, so it would ignore `player_start_seconds` and play from the
+keyframe. A web client's remux therefore starts at the requested position
+(`remux_start=exact` on the stream URL). The MP4 keeps the pictures from the
+keyframe onward, and an edit list tells the browser to decode the pictures before
+the requested position without showing them. `stream_origin` and `timeline_offset` then equal the requested
+position and `player_start` is 0. The plan uses this only when the process
+running FFmpeg supports it: this server, or a node that advertises
+`remux_exact_start_v1`. On an older node, or for a position past the end of the
+video track, the plan names the keyframe and playback starts there. The response
+ends
 cleanly only when FFmpeg read the source to its end. If reading the source fails
 partway, or FFmpeg fails, the server aborts the response instead (no final chunk
 on HTTP/1.1, a stream reset on HTTP/2). A client must treat an incomplete
@@ -1783,9 +1796,10 @@ stream from the device profile and the catalog version.
 
 ### 6.2 A lost connection is not a failed route
 
-When a stream that already showed frames stops because the server cannot be
-reached (a network error on the media element, a fatal HLS network error, or a
-recovery replan that gets no answer), the route did not fail and the client must
+When a stream stops because the server cannot be reached (a network error on the
+media element, a fatal HLS network error, or a recovery replan that gets no
+answer), the route has not failed if the stream already showed frames or a
+progressive remux already loaded its metadata. The client must
 not report it with `failure_recovery`: that operation excludes the current
 route, so a direct-play viewer would come back on a transcode. The web player
 (`web/src/player/hooks/usePlaybackSession.ts`) recovers like this instead:
@@ -1815,7 +1829,7 @@ route, so a direct-play viewer would come back on a transcode. The web player
    startup deadline, and the session would loop between the two. Adopting a
    reconnect's plan keeps the attempt's failed plan keys and recovery count, so
    a later `failure_recovery` still excludes the routes that already failed.
-   A reanchored remux starts on the keyframe FFmpeg's input seek lands on,
+   A reanchored remux reads from the keyframe FFmpeg's input seek lands on,
    which with a long GOP is often the one it started on before, and the remux
    writes the same bytes for the same origin, so a browser that cannot read
    past one point in them drops there after every reopen. When the remux a

@@ -342,6 +342,49 @@ describe("VideoPlayer with the playback session: reconnect", () => {
     expect(requests.starts).toHaveLength(1);
   });
 
+  // A seeked remux loads up to a keyframe group before its first picture. A
+  // network drop there must not exclude the route and leave a transcode, or
+  // leave the title paused. A stream that never gets past it has failed.
+  it("reopens a remux that drops while its lead-in loads, once", async () => {
+    const remuxPlan = directPlan({
+      delivery: "server_remux_progressive",
+      timeline: {
+        ...directPlan().timeline,
+        source_start_seconds: 90,
+        stream_origin_seconds: 90,
+        timeline_offset_seconds: 90,
+        player_start_seconds: 0,
+        can_seek_anywhere: false,
+      },
+    });
+    const requests = stubServer({
+      start: () => jsonResponse(playable("session-1", remuxPlan), 201),
+      replan: () => jsonResponse(playable("session-1", { ...remuxPlan, plan_id: "plan:reopened" })),
+    });
+    renderHarness();
+    const video = await waitFor(() => {
+      const element = document.querySelector("video");
+      expect(element?.getAttribute("src")).toBeTruthy();
+      return element!;
+    });
+    Object.defineProperty(video, "readyState", { configurable: true, value: 1 });
+    Object.defineProperty(video, "error", { configurable: true, value: { code: 2, message: "" } });
+    fireEvent.error(video);
+
+    await waitFor(() => expect(sessionRef.current?.plan?.plan_id).toBe("plan:reopened"), {
+      timeout: 4_000,
+    });
+    expect(sessionRef.current?.shouldAutoPlay).toBe(true);
+
+    vi.spyOn(Date, "now").mockReturnValue(Date.now() + 60_000);
+    fireEvent.error(video);
+    await waitFor(() => expect(requests.replans).toHaveLength(2));
+    expect(requests.replans.map(({ body }) => [body.operation, body.position_seconds])).toEqual([
+      ["seek_reanchor", 90],
+      ["failure_recovery", 90],
+    ]);
+  });
+
   it("keeps playing after a reconnect that follows a failed HLS startup", async () => {
     // HLS goes through hls.js: the browser reports no native support.
     vi.spyOn(HTMLMediaElement.prototype, "canPlayType").mockReturnValue("");
