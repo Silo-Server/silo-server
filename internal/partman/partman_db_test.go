@@ -320,10 +320,16 @@ func TestReplaceIndexesLeavesOneConnectionPoolAvailableDB(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer pool.Close()
+	expired := table + "_p_20000101"
 	pair := IndexReplacement{Old: table + "_old", New: table + "_new"}
-	if _, err := admin.Exec(ctx, fmt.Sprintf(`CREATE INDEX %s ON public.%s ("timestamp" DESC);
-		CREATE INDEX %s ON ONLY public.%s ("timestamp")`,
-		quoteIdent(pair.Old), quoteIdent(table), quoteIdent(pair.New), quoteIdent(table))); err != nil {
+	if _, err := admin.Exec(ctx, fmt.Sprintf(`CREATE TABLE public.%s PARTITION OF public.%s
+			FOR VALUES FROM ('2000-01-01 00:00:00+00') TO ('2000-01-02 00:00:00+00');
+		CREATE INDEX %s ON public.%s ("timestamp" DESC);
+		CREATE INDEX %s ON ONLY public.%s ("timestamp");
+		CREATE INDEX %s ON public.%s ("timestamp");
+		ALTER INDEX public.%s ATTACH PARTITION public.%s`,
+		quoteIdent(expired), quoteIdent(table), quoteIdent(pair.Old), quoteIdent(table), quoteIdent(pair.New), quoteIdent(table),
+		quoteIdent(table+"_ready"), quoteIdent(table+"_default"), quoteIdent(pair.New), quoteIdent(table+"_ready"))); err != nil {
 		t.Fatal(err)
 	}
 
@@ -332,23 +338,35 @@ func TestReplaceIndexesLeavesOneConnectionPoolAvailableDB(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() { _ = writer.Rollback(context.WithoutCancel(ctx)) }()
-	if _, err := writer.Exec(ctx, "INSERT INTO public."+quoteIdent(table)+" VALUES (now())"); err != nil {
+	if _, err := writer.Exec(ctx, "INSERT INTO public."+quoteIdent(expired)+" VALUES ('2000-01-01 12:00:00+00')"); err != nil {
 		t.Fatal(err)
 	}
 
+	manager := NewManager(pool, table, Daily, 0)
 	done := make(chan error, 1)
 	go func() {
-		done <- NewManager(pool, table, Daily, 0).ReplaceIndexes(ctx, []IndexReplacement{pair})
+		done <- manager.ReplaceIndexes(ctx, []IndexReplacement{pair})
 	}()
 	waitForSessions(ctx, t, admin, table, blocked, 1)
 	if pool.Stat().AcquiredConns() != 0 {
 		t.Error("index build occupied the only connection while waiting for a writer")
+	}
+	// Retention can catch up with the partition being indexed. The drop
+	// must defer before it ties up the same pool behind the build.
+	cutoff := time.Date(2000, 1, 2, 0, 0, 0, 0, time.UTC)
+	short, stop := context.WithTimeout(ctx, time.Second)
+	defer stop()
+	if _, err := manager.DropExpiredPartitions(short, cutoff); !errors.Is(err, ErrPartitionBusy) {
+		t.Errorf("dropping a partition being indexed: %v, want ErrPartitionBusy", err)
 	}
 	if err := writer.Commit(ctx); err != nil {
 		t.Fatal(err)
 	}
 	if err := <-done; err != nil {
 		t.Fatal(err)
+	}
+	if dropped, err := manager.DropExpiredPartitions(ctx, cutoff); err != nil || len(dropped) != 1 || dropped[0] != expired {
+		t.Fatalf("drop after indexing: %v, %v", dropped, err)
 	}
 }
 

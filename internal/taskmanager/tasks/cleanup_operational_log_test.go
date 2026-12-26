@@ -33,6 +33,9 @@ func (p *slowLogPartitions) ReplaceIndexes(ctx context.Context, _ []partman.Inde
 			return ctx.Err()
 		}
 	}
+	if p.builds == 2 {
+		return nil
+	}
 	<-ctx.Done()
 	p.stopped = true
 	return ctx.Err()
@@ -66,10 +69,14 @@ func TestOperationalLogBuildOutlivesRetentionPass(t *testing.T) {
 			t.Fatal("a 90-second build never completed")
 		}
 		synctest.Wait()
-		stop()
 		if pm.builds != 2 {
 			t.Fatalf("started %d builds, want the first and one coalesced follow-up", pm.builds)
 		}
+		if err := task.Execute(t.Context(), noopProgressReporter{}); err != nil {
+			t.Fatal(err)
+		}
+		synctest.Wait()
+		stop()
 		if !pm.stopped {
 			t.Fatal("follow-up was still running after shutdown")
 		}
