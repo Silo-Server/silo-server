@@ -146,6 +146,9 @@ type FoliateSearchResult = {
 
 type RelocateDetail = {
   cfi?: string;
+  // Why the renderer reported a location. The text renderer says "anchor" when it
+  // laid the same place out again, such as after the window or side panel resized.
+  reason?: string;
   location?: {
     current?: number;
     total?: number;
@@ -297,6 +300,35 @@ export function restoreProgressTarget(
     return { type: "fraction", fraction: clampFraction(progress.progress) };
   }
   return null;
+}
+
+// Mirrors EbookFinishedProgressThreshold on the server, which keeps a finished
+// book's progress at or above it even while the book is read again.
+const FINISHED_PROGRESS = 0.9;
+
+/**
+ * Whether a file can reopen at the exact saved place. A location only resolves in the
+ * file it was saved from, and only if this reader wrote it: other clients save their
+ * own kinds, such as Android's `page:9` for a PDF.
+ */
+function hasExactPlace(saved: EbookReaderProgress, fileID: number): boolean {
+  return saved.file_id === fileID && /^(epubcfi\(|fraction:)/.test(saved.location.trim());
+}
+
+/**
+ * Where to open a file, given the book's saved place. Without an exact place it opens
+ * at the same fraction instead. A finished book's saved fraction can be left over from
+ * an earlier read, so there it uses the one this reader last showed, if any.
+ */
+function openingTarget(
+  saved: EbookReaderProgress | null,
+  fileID: number,
+  readFraction: number | null,
+): RestoreProgressTarget | null {
+  if (!saved) return null;
+  if (hasExactPlace(saved, fileID)) return restoreProgressTarget(saved);
+  const fraction = saved.progress < FINISHED_PROGRESS ? saved.progress : (readFraction ?? 0);
+  return fraction > 0 ? { type: "fraction", fraction } : null;
 }
 
 export function formatReaderProgress(progress: number | null | undefined): string | null {
@@ -505,6 +537,9 @@ const FoliateBookReader = forwardRef<FoliateBookReaderHandle, FoliateBookReaderP
     const containerRef = useRef<HTMLDivElement>(null);
     const viewRef = useRef<FoliateViewElement | null>(null);
     const initializedRef = useRef(false);
+    // How far into the book the reader last was. Unlike the saved progress, it is
+    // right for a finished book that is being read again, so it survives a file switch.
+    const readPlaceRef = useRef<{ contentID: string; fraction: number } | null>(null);
     const saveTimerRef = useRef<number | null>(null);
     const pendingProgressRef = useRef<EbookProgressIntent | null>(null);
     const progressSaveSeqRef = useRef(0);
@@ -737,9 +772,9 @@ const FoliateBookReader = forwardRef<FoliateBookReaderHandle, FoliateBookReaderP
         }
       };
 
-      // Progress is deliberately per-content (one record per book): opening another
-      // format overwrites this position, keeping "your place in the book" shared
-      // across formats.
+      // Progress is deliberately per-content (one record per book): reading on in
+      // another format overwrites this position, keeping "your place in the book"
+      // shared across formats.
       const flushProgress = (options?: { keepalive?: boolean }) => {
         const pending = pendingProgressRef.current;
         if (!pending) return;
@@ -861,18 +896,33 @@ const FoliateBookReader = forwardRef<FoliateBookReaderHandle, FoliateBookReaderP
             attachSelectionListeners();
             drawAnnotations();
           });
+          // Without an exact place the file opens near the saved one at best. Until the
+          // reader moves from there, saving would replace the exact place with that.
+          let atOpening = savedProgress != null && !hasExactPlace(savedProgress, file.file_id);
+          let openedLocation: string | null = null;
           view.addEventListener("relocate", (event: Event) => {
             // Only the run that owns the live view may save progress for its file;
             // a superseded view firing late relocates must not overwrite it.
-            if (!initializedRef.current || viewRef.current !== view) return;
-            const progress = progressFromRelocate(
-              (event as CustomEvent<RelocateDetail>).detail,
-              file.file_id,
-            );
-            if (progress) {
-              onProgressChange?.(progress.progress);
-              scheduleProgressSave(progress);
+            if (viewRef.current !== view) return;
+            const { detail } = event as CustomEvent<RelocateDetail>;
+            const progress = progressFromRelocate(detail, file.file_id);
+            if (!progress) return;
+            if (initializedRef.current) onProgressChange?.(progress.progress);
+            if (atOpening) {
+              // Scrolled PDF and comic pages report where they opened only after
+              // the scroll settles, so there the first report is the opening one.
+              if (
+                !initializedRef.current ||
+                openedLocation === null ||
+                detail.reason === "anchor"
+              ) {
+                openedLocation = progress.location;
+              }
+              if (progress.location === openedLocation) return;
+              atOpening = false;
             }
+            readPlaceRef.current = { contentID, fraction: progress.progress };
+            if (initializedRef.current) scheduleProgressSave(progress);
           });
           await view.open(book);
           if (cancelled) {
@@ -883,13 +933,17 @@ const FoliateBookReader = forwardRef<FoliateBookReaderHandle, FoliateBookReaderP
           applyReaderSettings(settingsRef.current);
           attachSelectionListeners();
           drawAnnotations();
-          const savedFileProgress = savedProgress?.file_id === file.file_id ? savedProgress : null;
-          const restoreTarget = restoreProgressTarget(savedFileProgress);
-          if (savedFileProgress && restoreTarget?.type === "location") {
-            onProgressChange?.(savedFileProgress.progress);
+          const readPlace = readPlaceRef.current;
+          const restoreTarget = openingTarget(
+            savedProgress,
+            file.file_id,
+            readPlace?.contentID === contentID ? readPlace.fraction : null,
+          );
+          if (savedProgress && restoreTarget?.type === "location") {
+            onProgressChange?.(savedProgress.progress);
             await view.init({ lastLocation: restoreTarget.location });
-          } else if (savedFileProgress && restoreTarget?.type === "fraction") {
-            onProgressChange?.(savedFileProgress.progress);
+          } else if (restoreTarget?.type === "fraction") {
+            onProgressChange?.(restoreTarget.fraction);
             await view.goToFraction(restoreTarget.fraction);
           } else {
             await view.goToFraction(0);
