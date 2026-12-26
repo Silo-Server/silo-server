@@ -58,13 +58,13 @@ func (s *Store) candidates(ctx context.Context, channelIDs []string, admin bool)
 	// A channel with an uploaded logo shows viewers that one: none of its
 	// source's. A source's stamp is its config generation and the time of its
 	// last refresh, so a failure held against it ends when either changes.
-	// Until a replacement guide publishes, its predecessor's icons must
-	// keep the previous generation and cannot use the new credentials.
+	// Each icon belongs to the configuration that committed the channel
+	// list, even when the subsequent schedule publication was interrupted.
 	rows, err := s.db.Query(ctx, `
 		SELECT c.id, c.source_id, COALESCE(l.logo_ciphertext, ''), NOT src.enabled,
 			src.config_generation || '/' || COALESCE(extract(epoch FROM src.last_refresh_at)::bigint, 0),
 			COALESCE(c.guide_source_id, ''), c.guide_channel_key, COALESCE(e.icon_ciphertext, ''), COALESCE(NOT g.enabled, false),
-			COALESCE(g.published_generation || '/' || COALESCE(extract(epoch FROM g.last_refresh_at)::bigint, 0), '')
+			COALESCE(g.channels_config_generation || '/' || COALESCE(extract(epoch FROM g.last_refresh_at)::bigint, 0), '')
 		FROM tv_channels c
 		JOIN tv_sources src ON src.id = c.source_id
 		LEFT JOIN tv_channel_locators l ON l.channel_id = c.id AND l.config_generation = src.config_generation

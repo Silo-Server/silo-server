@@ -195,6 +195,11 @@ host and port check applies to all subsequent fetches, including redirects,
 HLS, logos and streams. Loopback, link local, cloud metadata and all other
 denials still apply.
 
+When Redis Sentinel is configured, new same-host admissions check all
+configured Sentinel endpoints under a shared two-second deadline, reserve
+every reported master port even before the first Redis dial, and fail closed
+if any Sentinel is unavailable.
+
 IPv4 embedded in IPv6 is checked as IPv4 for mapped, compatible, translated,
 6to4 and well known NAT64 (`64:ff9b::/96`) forms. Teredo and local NAT64
 are refused. `GuardedClient` checks all resolved addresses and connects
@@ -204,11 +209,13 @@ the permitted headers are `Accept`, `Accept-Encoding`, `Accept-Language`,
 `User-Agent`, `Range`, `If-None-Match` and `If-Modified-Since`. Without
 a configured agent, requests use `buildinfo.UserAgent`.
 
-`CheckAddress` applies the policy without opening a connection. A blocked
-address gives `ErrBlockedAddress`. DNS failure or a lookup past
+`CheckAddress` applies the policy without opening a connection to the
+destination. A same-host check on a Redis Sentinel deployment can query
+Sentinel even for a literal address. A blocked address gives
+`ErrBlockedAddress`. DNS failure, an unavailable Sentinel or a lookup past
 `CheckAddressTimeout` (three seconds) gives `ErrUpstreamUnavailable`.
-Cancellation while resolving yields the context error. A literal address
-can still be judged immediately. Only a successful check admits the
+Cancellation while resolving yields the context error. Non-local literal
+addresses are still judged immediately. Only a successful check admits the
 address, and each actual request checks it again. `RequestFailure` maps
 upstream errors without exposing addresses.
 
@@ -323,6 +330,12 @@ source. Retry a failed status read without submitting another refresh.
   out too, the station keeps its listings. A stale error cannot move the next
   due time. `published_generation` records the generation actually published. A
   store failure gives `store_failed`.
+
+- Guide artwork permissions follow the generation that supplied each image.
+  `channels_config_generation` on `tv_epg_sources` starts at
+  `published_generation` and advances inside `ReplaceGuideChannels` on commit,
+  allowing new guide-channel icons before schedule publication. Program images
+  keep their individual generation.
 
 ### Holds and forced refresh
 
@@ -2091,8 +2104,10 @@ A disabled source or guide can supply an already stored image. The route
 returns `404` if missing and `503` with `Retry-After` for a temporary
 store failure. It never starts an upstream fetch for a disabled source.
 Cold playlist logo requests read the switch and encrypted configuration
-together, verify the locator generation and skip channel totals. Multiple
-requests for the same image share work. The route can serve a stale
+together, verify the locator generation and skip channel totals.
+Queued fetches for the same image share work only within the same digest,
+source, and configuration generation, and a local fetcher runs one writer per
+digest at a time. The route can serve a stale
 image while an enabled source refreshes it after `RefreshAfter` (a week).
 
 ### Object storage

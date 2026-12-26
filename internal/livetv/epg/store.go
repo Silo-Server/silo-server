@@ -452,7 +452,8 @@ func (s *Store) ReplaceGuideChannels(ctx context.Context, id string, generation 
 			[]string{"epg_source_id", "channel_key", "display_names", "icon_ciphertext", "declarations", "declared"}, pgx.CopyFromRows(rows)); err != nil {
 			return err
 		}
-		_, err = tx.Exec(ctx, `UPDATE tv_epg_sources SET channels_generation = channels_generation + 1 WHERE id = $1`, id)
+		_, err = tx.Exec(ctx, `UPDATE tv_epg_sources SET channels_generation = channels_generation + 1,
+			channels_config_generation = $2 WHERE id = $1`, id, generation)
 		return err
 	})
 	return storeError(err)

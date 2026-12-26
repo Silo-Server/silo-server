@@ -814,6 +814,7 @@ func reserveLiveTVPorts(ctx context.Context, cfg *config.Config, db *pgx.ConnCon
 	if opts, failover, err := cfg.Redis.Options(); err == nil {
 		if failover != nil {
 			addresses = append(addresses, failover.SentinelAddrs...)
+			registerSentinelPorts(ctx, failover)
 		} else if opts != nil {
 			addresses = append(addresses, opts.Addr)
 		}
@@ -1261,7 +1262,6 @@ func main() {
 		catalogSearchStartupSettings = catalog.DefaultCatalogSearchSettings()
 	}
 	activeCatalogSearchProvider := catalog.ActiveCatalogSearchProvider(catalogSearchStartupSettings)
-	reserveLiveTVPorts(ctx, cfg, pool.Config().ConnConfig, catalogSearchStartupSettings.MeilisearchURL)
 
 	// Step 8: Validate
 	if err := cfg.Validate(); err != nil {
@@ -1319,6 +1319,7 @@ func main() {
 
 	appCtx, appCancel := context.WithCancel(ctx)
 	defer appCancel()
+	reserveLiveTVPorts(appCtx, cfg, pool.Config().ConnConfig, catalogSearchStartupSettings.MeilisearchURL)
 	stopDebugOnCancel := context.AfterFunc(appCtx, stopDebugListener)
 	defer stopDebugOnCancel()
 	var streamTelemetryRegistry *streamtelemetry.Registry

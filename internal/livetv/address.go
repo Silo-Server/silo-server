@@ -14,6 +14,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 	"unicode/utf8"
 
@@ -101,6 +102,16 @@ func (p AddressPolicy) PermitsLocal(host, port string) bool {
 		return false
 	}
 	return !netguard.LocalPortReserved(uint16(number))
+}
+
+// A deployment with dynamically assigned backing services must refresh
+// their port reservations before admitting a new same-host connection.
+// The application installs this once, before it starts serving requests.
+var localPortRefresh atomic.Pointer[func(context.Context) bool]
+
+func RegisterLocalPortRefresh(ctx context.Context, refresh func(context.Context) bool) {
+	localPortRefresh.Store(&refresh)
+	context.AfterFunc(ctx, func() { localPortRefresh.CompareAndSwap(&refresh, nil) })
 }
 
 // MaxRedirects is how many redirects a guarded request follows.
@@ -305,6 +316,12 @@ func (p AddressPolicy) admitted(ctx context.Context, lookup lookupFunc, host, po
 		return nil, ErrUpstreamUnavailable
 	}
 	own := OwnAddresses()
+	if refresh := localPortRefresh.Load(); refresh != nil && p.PermitsLocal(host, port) {
+		local := slices.ContainsFunc(addrs, func(addr netip.Addr) bool { return slices.Contains(own, addr.Unmap().WithZone("")) })
+		if local && !(*refresh)(ctx) {
+			return nil, ErrUpstreamUnavailable
+		}
+	}
 	for _, addr := range addrs {
 		if !p.allowsEndpoint(addr, own, host, port) && !testServerAllowed(addr, port) {
 			return nil, ErrBlockedAddress
@@ -350,10 +367,8 @@ func (p AddressPolicy) admitted(ctx context.Context, lookup lookupFunc, host, po
 // It is for a caller that must say "the rule refuses this" before, or
 // without, fetching: a source test that reads a lineup and wants to tell the
 // administrator that its stream addresses are out of reach. It sends nothing
-// to the address and opens no connection, so its answer and its timing say
-// nothing of whether a host is up or a port open; the only traffic is the
-// name query, bounded by CheckAddressTimeout for each call, so one slow name
-// costs the next call nothing.
+// to the destination. The host lookup and any same-host reservation check
+// against Redis Sentinel are bounded by CheckAddressTimeout.
 //
 // It is a check at one moment. What a name resolves to can change, so the
 // fetch itself still goes through GuardedClient, which checks again and

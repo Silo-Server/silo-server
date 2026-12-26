@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"net"
 	"net/http"
 	"net/url"
@@ -84,7 +85,9 @@ func TestLiveTVReservesSentinelDataPorts(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	cfg := config.RedisConfig{URL: "redis://" + sentinel.Addr() + "?master_name=live"}
+	sentinel.RequireAuth(t.Name())
+	endpoint := url.URL{Scheme: "redis", User: url.UserPassword("", t.Name()), Host: sentinel.Addr(), RawQuery: "master_name=live"}
+	cfg := config.RedisConfig{URL: endpoint.String()}
 	probe, err := cache.NewDeadlineRedisClientForRole(cfg, "checks")
 	if err != nil {
 		t.Fatal(err)
@@ -97,13 +100,35 @@ func TestLiveTVReservesSentinelDataPorts(t *testing.T) {
 	if !(livetv.AddressPolicy{AllowPrivate: true}).ForSource(base).PermitsLocal(base.Hostname(), base.Port()) {
 		t.Error("an unsaved check reserved a service port")
 	}
+	// A new master must be protected even before this process dials it.
+	reserveLiveTVPorts(t.Context(), &config.Config{Redis: cfg}, &pgx.ConnConfig{}, "")
 	client, err := cache.NewRedisClientForRole(cfg, "api")
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer func() { _ = cache.CloseRedisClient(client) }()
+	var local string
+	for _, addr := range livetv.OwnAddresses() {
+		if addr.IsGlobalUnicast() && (livetv.AddressPolicy{AllowPrivate: true}).Allows(addr, nil) {
+			local = addr.String()
+			break
+		}
+	}
+	if local == "" {
+		t.Skip("requires a non-loopback interface for same-host admission")
+	}
+	check := func(port string) error {
+		endpoint := &url.URL{Scheme: "http", Host: net.JoinHostPort(local, port)}
+		return livetv.CheckAddress(t.Context(), livetv.AddressPolicy{AllowPrivate: true}.ForSource(endpoint), endpoint)
+	}
 	for _, target := range []*miniredis.Miniredis{first, second} {
 		master.Store(target)
+		if err := check(target.Port()); !errors.Is(err, livetv.ErrBlockedAddress) {
+			t.Errorf("master before Redis dial: %v", err)
+		}
+		if err := check("9191"); err != nil {
+			t.Fatalf("unrelated source port: %v", err)
+		}
 		conn, err := client.Options().Dialer(t.Context(), "tcp", "FailoverClient")
 		if err != nil {
 			t.Fatal(err)
@@ -115,4 +140,8 @@ func TestLiveTVReservesSentinelDataPorts(t *testing.T) {
 		assertLocalServiceBlocked(t, target.Addr())
 	}
 	assertLocalServiceBlocked(t, first.Addr())
+	sentinel.Close()
+	if err := check("9191"); !errors.Is(err, livetv.ErrUpstreamUnavailable) {
+		t.Errorf("no Sentinel verdict: %v", err)
+	}
 }

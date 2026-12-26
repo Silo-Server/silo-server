@@ -95,7 +95,7 @@ type Request struct {
 	Headers map[string]livetv.Secret
 }
 
-// job is one fetch of one address, shared by every request for its digest.
+// job is one fetch of one address, shared by requests for its digest and source generation.
 type job struct {
 	digest    string
 	candidate Candidate
@@ -173,9 +173,9 @@ type fetcher struct {
 	clients   map[livetv.AddressPolicy]*http.Client
 
 	mu        sync.Mutex
-	jobs      map[string]*job
+	jobs      map[string]map[fetchSource]*job
 	queue     []*job
-	running   int
+	running   map[string]bool // one writer at a time per cache digest
 	perSource map[string]int
 	perHost   map[string]*hostState
 	failures  map[failKey]*failed
@@ -193,7 +193,8 @@ type hostState struct {
 func newFetcher() *fetcher {
 	return &fetcher{
 		now: time.Now, clients: map[livetv.AddressPolicy]*http.Client{},
-		jobs: map[string]*job{}, perSource: map[string]int{}, perHost: map[string]*hostState{},
+		jobs: map[string]map[fetchSource]*job{}, running: map[string]bool{},
+		perSource: map[string]int{}, perHost: map[string]*hostState{},
 		failures: map[failKey]*failed{}, wake: make(chan struct{}, 1),
 	}
 }
@@ -207,23 +208,24 @@ func (f *fetcher) failedNow(digest string, c Candidate) bool {
 	return ok && f.now().Before(rec.until)
 }
 
-// join adds a waiter to the fetch of digest under way or queued, if there is
-// one. The caller calls leave when it stops waiting.
-func (f *fetcher) join(digest string) (*job, bool) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	j, ok := f.jobs[digest]
-	if ok {
-		j.waiters++
-	}
-	return j, ok
+// Sharing a URL does not let one source generation decide whether
+// another can fetch it. A normal refresh keeps the same authorization.
+type fetchSource struct {
+	origin         Origin
+	id, generation string
 }
 
-// full reports whether the queue takes no more viewers' fetches.
-func (f *fetcher) full() bool {
+func (c Candidate) fetchSource() fetchSource {
+	generation, _, _ := strings.Cut(c.Stamp, "/")
+	return fetchSource{c.Origin, c.SourceID, generation}
+}
+
+// A full queue can still admit a waiter for an existing fetch. Check the
+// source generation in enqueue, after reading the candidate.
+func (f *fetcher) fullFor(digest string) bool {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	return f.fullLocked()
+	return f.fullLocked() && len(f.jobs[digest]) == 0
 }
 
 func (f *fetcher) fullLocked() bool { return len(f.queue)-f.warmQueued >= maxQueued }
@@ -234,7 +236,7 @@ func (f *fetcher) fullLocked() bool { return len(f.queue)-f.warmQueued >= maxQue
 func (f *fetcher) enqueue(digest string, c Candidate, background bool) (*job, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	if j, ok := f.jobs[digest]; ok {
+	if j, ok := f.jobs[digest][c.fetchSource()]; ok {
 		if !background {
 			j.waiters++
 		}
@@ -257,7 +259,7 @@ func (f *fetcher) enqueue(digest string, c Candidate, background bool) (*job, er
 func (f *fetcher) enqueueWarm(digest string, c Candidate) (*job, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	if j, ok := f.jobs[digest]; ok {
+	if j, ok := f.jobs[digest][c.fetchSource()]; ok {
 		return j, nil
 	}
 	if f.warmQueued >= warmStep {
@@ -271,7 +273,10 @@ func (f *fetcher) enqueueWarm(digest string, c Candidate) (*job, error) {
 }
 
 func (f *fetcher) addLocked(j *job) {
-	f.jobs[j.digest] = j
+	if f.jobs[j.digest] == nil {
+		f.jobs[j.digest] = make(map[fetchSource]*job)
+	}
+	f.jobs[j.digest][j.candidate.fetchSource()] = j
 	f.queue = append(f.queue, j)
 	f.signal()
 }
@@ -378,8 +383,8 @@ func (f *fetcher) run(ctx context.Context) {
 // waits for first, and answers how long until one more might start. A
 // fetch nobody waits for (warming, the refresh of a stored logo) takes at
 // most half of each limit, so the other half is always there for a
-// viewer's: a viewer never waits behind one, at most for the host's
-// spacing.
+// viewer's. Generations of one URL share a cache entry, so a later
+// fetch waits until the previous writer finishes.
 func (f *fetcher) dispatch(ctx context.Context) time.Duration {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -390,7 +395,7 @@ func (f *fetcher) dispatch(ctx context.Context) time.Duration {
 	started := map[*job]bool{}
 	for _, waited := range []bool{true, false} {
 		for _, j := range f.queue {
-			if (j.waiters > 0) != waited || started[j] {
+			if (j.waiters > 0) != waited || started[j] || f.running[j.digest] {
 				continue
 			}
 			if now.Sub(j.queued) > maxQueueWait && !j.warm {
@@ -402,15 +407,15 @@ func (f *fetcher) dispatch(ctx context.Context) time.Duration {
 				f.perHost[j.host] = host
 			}
 			switch {
-			case f.running >= maxFetches, f.perSource[j.candidate.SourceID] >= maxPerSource, host.running >= maxPerHost:
+			case len(f.running) >= maxFetches, f.perSource[j.candidate.SourceID] >= maxPerSource, host.running >= maxPerHost:
 				continue
-			case !waited && (f.running >= maxFetches/2 || f.perSource[j.candidate.SourceID] >= maxPerSource/2 || host.running >= maxPerHost/2):
+			case !waited && (len(f.running) >= maxFetches/2 || f.perSource[j.candidate.SourceID] >= maxPerSource/2 || host.running >= maxPerHost/2):
 				continue
 			case now.Before(host.next):
 				wait = min(wait, host.next.Sub(now))
 				continue
 			}
-			f.running++
+			f.running[j.digest] = true
 			f.perSource[j.candidate.SourceID]++
 			host.running++
 			host.next = now.Add(hostSpacing)
@@ -465,7 +470,7 @@ func (f *fetcher) closeIdle() {
 func (f *fetcher) fetch(ctx context.Context, j *job) {
 	err := f.get(ctx, j)
 	f.mu.Lock()
-	f.running--
+	delete(f.running, j.digest)
 	if f.perSource[j.candidate.SourceID]--; f.perSource[j.candidate.SourceID] <= 0 {
 		delete(f.perSource, j.candidate.SourceID)
 	}
@@ -479,8 +484,12 @@ func (f *fetcher) fetch(ctx context.Context, j *job) {
 
 // finishLocked ends j with err, records a failure and wakes its waiters.
 func (f *fetcher) finishLocked(j *job, err error) {
-	if f.jobs[j.digest] == j {
-		delete(f.jobs, j.digest)
+	group := f.jobs[j.digest]
+	if key := j.candidate.fetchSource(); group[key] == j {
+		delete(group, key)
+		if len(group) == 0 {
+			delete(f.jobs, j.digest)
+		}
 	}
 	j.err = err
 	key := failKey{j.digest, j.candidate.SourceID, j.candidate.Stamp}
