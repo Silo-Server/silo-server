@@ -59,6 +59,18 @@ func TestCompatDetailServiceResolvesViewerSubtitleDefaultsPostgres(t *testing.T)
 	t.Cleanup(func() {
 		_, _ = pool.Exec(context.Background(), `DELETE FROM media_items WHERE content_id = $1`, contentID)
 	})
+	var folderID int
+	if err := pool.QueryRow(t.Context(), `
+		WITH folder AS (
+			INSERT INTO media_folders (type, name) VALUES ('movies', $1) RETURNING id
+		)
+		INSERT INTO media_item_libraries (content_id, media_folder_id)
+		SELECT $1, id FROM folder RETURNING media_folder_id`, contentID).Scan(&folderID); err != nil {
+		t.Fatalf("seed movie library: %v", err)
+	}
+	t.Cleanup(func() {
+		_, _ = pool.Exec(context.Background(), `DELETE FROM media_folders WHERE id = $1`, folderID)
+	})
 
 	db, err := sql.Open("sqlite3", ":memory:")
 	if err != nil {
@@ -85,6 +97,7 @@ func TestCompatDetailServiceResolvesViewerSubtitleDefaultsPostgres(t *testing.T)
 	files := compatDetailFiles{{
 		ID:             1,
 		ContentID:      contentID,
+		MediaFolderID:  folderID,
 		FilePath:       "/media/movie.mkv",
 		SubtitleTracks: []models.SubtitleTrack{{Index: 2, Language: "en", Codec: "subrip"}},
 	}}
