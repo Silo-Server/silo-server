@@ -13,21 +13,37 @@ import (
 	"github.com/Silo-Server/silo-server/internal/blobstore"
 )
 
+var errPackingProbeRequired = errors.New("marker packing requires a disk space check")
+var errPackingStaleProbe = errors.New("outdated disk space check")
+
 type packingSpace struct {
+	checkedAt          time.Time
 	available, reserve int64
 	err                error
 }
 
 func measurePackingSpace(path string) packingSpace {
-	if path == "" {
-		// PostgreSQL has no portable free-space query for a remote host.
-		return packingSpace{}
-	}
 	available, reserve, ok, err := blobstore.FreeSpace(path)
 	if !ok && err == nil {
 		err = errors.New("filesystem reports no size")
 	}
-	return packingSpace{available, reserve, err}
+	return packingSpace{available: available, reserve: reserve, err: err}
+}
+
+// Timestamp the start of a probe on the same clock as the shared retry
+// deadline. Never hold a connection or lock across the filesystem call.
+func checkPackingSpace(ctx context.Context, pool *pgxpool.Pool, path string) (packingSpace, error) {
+	if path == "" {
+		// PostgreSQL has no portable free-space query for a remote host.
+		return packingSpace{}, nil
+	}
+	var started time.Time
+	if err := pool.QueryRow(ctx, `SELECT clock_timestamp() FROM marker_packing_cursor`).Scan(&started); err != nil {
+		return packingSpace{}, err
+	}
+	space := measurePackingSpace(path)
+	space.checkedAt = started
+	return space, nil
 }
 
 func (s packingSpace) paused() bool {
@@ -47,19 +63,29 @@ func PackExistingAnalysis(ctx context.Context, pool *pgxpool.Pool, storagePath s
 	var nextReport time.Time
 	var paused bool
 	for ctx.Err() == nil {
-		// Never hold the checkpoint lock or a connection across a filesystem probe.
-		space := measurePackingSpace(storagePath)
 		batchCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
 		var p packingProgress
-		err := pgx.BeginFunc(batchCtx, pool, func(tx pgx.Tx) error {
-			return p.batch(batchCtx, tx, 64, space)
-		})
+		space, err := checkPackingSpace(batchCtx, pool, storagePath)
+		if err == nil {
+			err = pgx.BeginFunc(batchCtx, pool, func(tx pgx.Tx) error {
+				return p.batch(batchCtx, tx, 64, space)
+			})
+		}
 		cancel()
 		delay := 100 * time.Millisecond
 		var pgErr *pgconn.PgError
 		switch {
 		case errors.Is(err, pgx.ErrNoRows), ctx.Err() != nil:
 			return
+		case errors.Is(err, errPackingProbeRequired):
+			log.WarnContext(ctx, "guarded marker analysis packing cannot run on this node without a database volume probe. Start an API or integrated server with SILO_POSTGRES_STORAGE_PATH set to an accessible path on the PostgreSQL volume or use bundled PostgreSQL")
+			return
+		case errors.Is(err, errPackingStaleProbe):
+			if !paused {
+				log.InfoContext(ctx, "marker analysis packing rejected a stale database disk reading because another server paused packing, will retry automatically")
+			}
+			paused = true
+			delay = time.Minute
 		case errors.As(err, &pgErr) && pgErr.Code == "53100":
 			if !paused {
 				log.WarnContext(ctx, "marker analysis packing paused because PostgreSQL reported a full disk, will retry automatically")
@@ -111,13 +137,13 @@ func (p packingProgress) report(ctx context.Context, log *slog.Logger, space pac
 }
 
 func (p *packingProgress) batch(ctx context.Context, tx pgx.Tx, limit int, space packingSpace) error {
-	// Once a node can monitor the volume, nodes without a probe must
-	// stand down. Record this even if the first probe already found the
-	// disk low. Further retries only read the committed totals.
+	// A low reading invalidates probes already in flight on other nodes.
+	// Do not slide the deadline forward when those nodes also see low space.
 	if space.paused() {
 		if _, err := tx.Exec(ctx, `
-			UPDATE marker_packing_cursor SET requires_space_check = true
-			WHERE NOT requires_space_check`); err != nil {
+			UPDATE marker_packing_cursor
+			SET requires_space_check = true, space_retry_at = clock_timestamp() + interval '1 minute'
+			WHERE space_retry_at IS NULL OR space_retry_at <= clock_timestamp()`); err != nil {
 			return err
 		}
 		return tx.QueryRow(ctx, `
@@ -129,14 +155,21 @@ func (p *packingProgress) batch(ctx context.Context, tx pgx.Tx, limit int, space
 	var fileID, through int64
 	var version int
 	var config string
+	var requiresCheck bool
+	var retryAt *time.Time
 	err := tx.QueryRow(ctx, `
 		SELECT last_file_id, last_version, last_config_hash, through_file_id,
-		       rows_scanned, rows_packed, payload_bytes_saved
-		FROM marker_packing_cursor WHERE NOT requires_space_check OR $1
-		FOR UPDATE`, space.reserve > 0).
-		Scan(&fileID, &version, &config, &through, &p.scanned, &p.packed, &p.saved)
+		       rows_scanned, rows_packed, payload_bytes_saved, requires_space_check, space_retry_at
+		FROM marker_packing_cursor FOR UPDATE`).
+		Scan(&fileID, &version, &config, &through, &p.scanned, &p.packed, &p.saved, &requiresCheck, &retryAt)
 	if err != nil {
 		return err
+	}
+	if requiresCheck && space.reserve == 0 {
+		return errPackingProbeRequired
+	}
+	if retryAt != nil && space.checkedAt.Before(*retryAt) {
+		return errPackingStaleProbe
 	}
 
 	// Page by the whole primary key, even through stretches of already

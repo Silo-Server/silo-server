@@ -31,7 +31,7 @@ import "strings"
 var liveTables = []string{"policy_documents", "policy_document_versions"}
 
 // loggedTables are the logs and queues whose rows the dump leaves out:
-// large, rebuildable, or disposable. media_intro_fingerprints is left out
+// large, rebuildable, or disposable. Fingerprints and their packing cursor are left out
 // unless backup.include_intro_fingerprints (excludedTableData).
 var loggedTables = []string{"activity_log", "operational_logs", "policy_decisions", "catalog_search_index_events",
 	// What each account downloaded, kept 90 days.
@@ -40,7 +40,7 @@ var loggedTables = []string{"activity_log", "operational_logs", "policy_decision
 	"download_transfers",
 	// Writes to the live Meilisearch index: a restore forces a rebuild, whose
 	// publish deletes the rows.
-	"catalog_search_unconfirmed_writes", tableIntroFingerprints,
+	"catalog_search_unconfirmed_writes", tableIntroFingerprints, tableMarkerPackingCursor,
 	// Upload sessions: their parts live outside the backup.
 	"backup_uploads", "backup_upload_parts", "backup_upload_attempts",
 	// Leases of task runs in progress, the backup's own among them: a
@@ -83,7 +83,10 @@ var loggedTables = []string{"activity_log", "operational_logs", "policy_decision
 	"dialogue_transcripts", "dialogue_digests", "dialogue_recaps", "dialogue_recap_translations",
 	"dialogue_digest_translations"}
 
-const tableIntroFingerprints = "media_intro_fingerprints"
+const (
+	tableIntroFingerprints   = "media_intro_fingerprints"
+	tableMarkerPackingCursor = "marker_packing_cursor"
+)
 
 // restoredDataTables are the server's data: the library, catalog,
 // metadata, accounts and profiles with their data, and configuration.
@@ -139,7 +142,7 @@ var serverStateTables = strings.Fields(`
 	intro_silence_refinement_attempts item_cowatch library_collection_order_revisions
 	library_collection_poster_variants library_collection_revisions library_collection_smart_collages
 	library_collection_smart_members library_collection_sync_runs
-	library_monitor_status local_artwork_observations local_artwork_replay_state local_sidecar_fingerprints manga_enrichment_state marker_packing_cursor marker_provider_cooldowns
+	library_monitor_status local_artwork_observations local_artwork_replay_state local_sidecar_fingerprints manga_enrichment_state marker_provider_cooldowns
 	matroska_track_backfill_checks media_item_alias_backfill_state media_item_embeddings
 	metadata_enrichment_state metadata_image_cache_jobs metadata_refresh_debt
 	metadata_translation_jobs node_heartbeats notification_backfill_state

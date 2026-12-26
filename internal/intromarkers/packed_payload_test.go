@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"testing"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 
@@ -161,6 +162,10 @@ func TestPackExistingMarkerAnalysisPostgres(t *testing.T) {
 		return p
 	}
 	first := run(packingSpace{}, 2)
+	healthy := packingSpace{available: 30, reserve: 20}
+	if err := tx.QueryRow(ctx, "SELECT clock_timestamp()").Scan(&healthy.checkedAt); err != nil {
+		t.Fatal(err)
+	}
 	unreadable := measurePackingSpace(filepath.Join(t.TempDir(), "missing"))
 	for _, space := range []packingSpace{{available: 10, reserve: 20}, unreadable} {
 		if got := run(space, 1); got != first {
@@ -169,8 +174,14 @@ func TestPackExistingMarkerAnalysisPostgres(t *testing.T) {
 	}
 	// A second API node without a mount must not bypass the pause.
 	var remote packingProgress
-	if err := remote.batch(ctx, tx, 1, packingSpace{}); !errors.Is(err, pgx.ErrNoRows) {
-		t.Fatalf("unmonitored node took a guarded batch: %v", err)
+	if err := remote.batch(ctx, tx, 1, packingSpace{}); !errors.Is(err, errPackingProbeRequired) {
+		t.Errorf("expected a missing probe diagnostic for pending work, got %v", err)
+	}
+	// The other node sampled a healthy volume before the pause and
+	// arrived at the lock afterwards. Only a fresh reading can resume.
+	var stale packingProgress
+	if err := stale.batch(ctx, tx, 1, healthy); !errors.Is(err, errPackingStaleProbe) {
+		t.Errorf("stale probe was not rejected: %v", err)
 	}
 	var nextFormat string
 	if err := tx.QueryRow(ctx, `
@@ -181,7 +192,18 @@ func TestPackExistingMarkerAnalysisPostgres(t *testing.T) {
 	if nextFormat != chromaprintSilenceFormat {
 		t.Error("packed the next row during a disk space pause")
 	}
-	last := run(packingSpace{available: 30, reserve: 20}, len(cases))
+	var retryAt time.Time
+	if err := tx.QueryRow(ctx, "SELECT space_retry_at FROM marker_packing_cursor").Scan(&retryAt); err != nil {
+		t.Fatal(err)
+	}
+	if retryAt.Sub(healthy.checkedAt) < time.Minute {
+		t.Fatal("the cluster pause ended too soon")
+	}
+	healthy.checkedAt = retryAt
+	last := run(healthy, len(cases))
+	if err := remote.batch(ctx, tx, 1, packingSpace{}); !errors.Is(err, pgx.ErrNoRows) {
+		t.Errorf("finished pass should exit quietly: %v", err)
+	}
 	if !last.done || last.scanned != int64(len(cases)) || last.packed != 4 {
 		t.Errorf("unexpected final progress: %+v", last)
 	}

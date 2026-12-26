@@ -847,6 +847,10 @@ consumer and stores the `intro_fingerprint`, `credits_fingerprint`, and
   configured check fails, or PostgreSQL reports a full disk. Once a monitored
   worker records a check, nodes without a probe stand down for the remainder,
   so keep a monitored API or integrated server available.
+  A recorded pause for low or unreadable space is shared across primary nodes,
+  and resuming requires a fresh reading taken after a one-minute retry time
+  measured on PostgreSQL's clock. A node without a volume probe logs a warning
+  when it cannot resume a guarded cursor.
 
 Status rules, applied by `Artifact.State`:
 

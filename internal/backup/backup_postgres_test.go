@@ -247,6 +247,10 @@ func TestBackupRestoreRoundTripDB(t *testing.T) {
 		t.Fatal(err)
 	}
 	seed := seedRoundTrip(t, pool, settings, store)
+	// A backup taken mid-pass must not carry progress for omitted data.
+	dbExec(t, pool, `INSERT INTO marker_packing_cursor
+		(through_file_id, rows_scanned, rows_packed, payload_bytes_saved, requires_space_check)
+		VALUES (100, 64, 50, 4096, true)`)
 
 	serverID := "round-trip-" + randomHex(t, 4)
 	svc := New(Options{
@@ -314,6 +318,10 @@ func TestBackupRestoreRoundTripDB(t *testing.T) {
 		}
 		defer restoredPool.Close()
 		checkRestoredFiles(t, seed, blobsInto, restoredPool)
+		var pending bool
+		if err := restoredPool.QueryRow(ctx, `SELECT EXISTS(SELECT FROM marker_packing_cursor)`).Scan(&pending); err != nil || pending {
+			t.Fatalf("restored marker packing progress without fingerprints: pending=%v err=%v", pending, err)
+		}
 		var keys int
 		if err := restoredPool.QueryRow(ctx, `SELECT (SELECT count(*) FROM auth_person_keys) + (SELECT count(*) FROM auth_device_keys)`).Scan(&keys); err != nil || keys != 0 {
 			t.Fatalf("the separate copy holds %d app keys (%v), want none", keys, err)
