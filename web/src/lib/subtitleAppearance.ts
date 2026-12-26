@@ -232,76 +232,78 @@ function integerIn(value: unknown, min: number, max: number): number | undefined
 }
 
 /**
- * Coerces a stored subtitle appearance into a complete, valid one.
+ * The stored subtitle appearance as it is, to save an edit over: it may leave
+ * fields out, or name a font only another client has.
  *
  * Accepts both shapes the value has had: the canonical settings API stores it
  * as a typed JSON object, while the legacy string-only endpoint stored the same
  * object JSON-encoded into a string. Taking `unknown` means a caller never has
- * to know which surface it read from, and every field still falls back to the
+ * to know which surface it read from.
+ */
+export function storedSubtitleAppearance(value: unknown): Partial<SubtitleAppearance> {
+  try {
+    const stored: unknown = typeof value === "string" ? JSON.parse(value) : value;
+    return stored && typeof stored === "object" && !Array.isArray(stored) ? stored : {};
+  } catch {
+    return {};
+  }
+}
+
+/**
+ * Coerces a stored subtitle appearance into a complete, valid one. Every field
+ * falls back to the
  * default individually, so a partial or corrupt value degrades one field at a
  * time rather than resetting the whole appearance.
  */
 export function parseSubtitleAppearance(value: unknown): SubtitleAppearance {
-  if (value === null || value === undefined || value === "") {
-    return { ...DEFAULT_SUBTITLE_APPEARANCE };
-  }
-  try {
-    const p = (typeof value === "string" ? JSON.parse(value) : value) as Record<string, unknown>;
-    if (typeof p !== "object" || p === null || Array.isArray(p)) {
-      return { ...DEFAULT_SUBTITLE_APPEARANCE };
-    }
-    const positionX = integerIn(p.positionX, -20, 20);
-    const positionY = integerIn(p.positionY, 0, 100);
-    return {
-      fontSize: VALID_FONT_SIZES.has(p.fontSize as string)
-        ? (p.fontSize as SubtitleAppearance["fontSize"])
-        : DEFAULT_SUBTITLE_APPEARANCE.fontSize,
-      fontFamily: VALID_FONT_FAMILIES.has(p.fontFamily as string)
-        ? (p.fontFamily as SubtitleAppearance["fontFamily"])
-        : DEFAULT_SUBTITLE_APPEARANCE.fontFamily,
-      fontColor:
-        typeof p.fontColor === "string" && /^#[0-9a-fA-F]{6}$/.test(p.fontColor)
-          ? p.fontColor
-          : DEFAULT_SUBTITLE_APPEARANCE.fontColor,
-      textOpacity:
-        typeof p.textOpacity === "number" &&
-        Number.isInteger(p.textOpacity) &&
-        p.textOpacity >= 1 &&
-        p.textOpacity <= 100
-          ? p.textOpacity
-          : DEFAULT_SUBTITLE_APPEARANCE.textOpacity,
-      backgroundColor:
-        typeof p.backgroundColor === "string" && /^#[0-9a-fA-F]{6}$/.test(p.backgroundColor)
-          ? p.backgroundColor
-          : DEFAULT_SUBTITLE_APPEARANCE.backgroundColor,
-      backgroundStyle: VALID_BG_STYLES.has(p.backgroundStyle as string)
-        ? (p.backgroundStyle as SubtitleAppearance["backgroundStyle"])
-        : DEFAULT_SUBTITLE_APPEARANCE.backgroundStyle,
-      backgroundOpacity:
-        typeof p.backgroundOpacity === "number" &&
-        p.backgroundOpacity >= 0 &&
-        p.backgroundOpacity <= 100
-          ? p.backgroundOpacity
-          : DEFAULT_SUBTITLE_APPEARANCE.backgroundOpacity,
-      textOutline:
-        typeof p.textOutline === "boolean"
-          ? p.textOutline
-          : DEFAULT_SUBTITLE_APPEARANCE.textOutline,
-      textOutlineColor:
-        typeof p.textOutlineColor === "string" && /^#[0-9a-fA-F]{6}$/.test(p.textOutlineColor)
-          ? p.textOutlineColor
-          : DEFAULT_SUBTITLE_APPEARANCE.textOutlineColor,
-      position: VALID_POSITIONS.has(p.position as string)
-        ? (p.position as SubtitleAppearance["position"])
-        : DEFAULT_SUBTITLE_APPEARANCE.position,
-      // Left out rather than set to a default: no height is itself a choice
-      // (`position` decides), and no shift is the same as 0.
-      ...(positionX ? { positionX } : {}),
-      ...(positionY !== undefined ? { positionY } : {}),
-    };
-  } catch {
-    return { ...DEFAULT_SUBTITLE_APPEARANCE };
-  }
+  const p = storedSubtitleAppearance(value) as Record<string, unknown>;
+  const positionX = integerIn(p.positionX, -20, 20);
+  const positionY = integerIn(p.positionY, 0, 100);
+  return {
+    fontSize: VALID_FONT_SIZES.has(p.fontSize as string)
+      ? (p.fontSize as SubtitleAppearance["fontSize"])
+      : DEFAULT_SUBTITLE_APPEARANCE.fontSize,
+    fontFamily: VALID_FONT_FAMILIES.has(p.fontFamily as string)
+      ? (p.fontFamily as SubtitleAppearance["fontFamily"])
+      : DEFAULT_SUBTITLE_APPEARANCE.fontFamily,
+    fontColor:
+      typeof p.fontColor === "string" && /^#[0-9a-fA-F]{6}$/.test(p.fontColor)
+        ? p.fontColor
+        : DEFAULT_SUBTITLE_APPEARANCE.fontColor,
+    textOpacity:
+      typeof p.textOpacity === "number" &&
+      Number.isInteger(p.textOpacity) &&
+      p.textOpacity >= 1 &&
+      p.textOpacity <= 100
+        ? p.textOpacity
+        : DEFAULT_SUBTITLE_APPEARANCE.textOpacity,
+    backgroundColor:
+      typeof p.backgroundColor === "string" && /^#[0-9a-fA-F]{6}$/.test(p.backgroundColor)
+        ? p.backgroundColor
+        : DEFAULT_SUBTITLE_APPEARANCE.backgroundColor,
+    backgroundStyle: VALID_BG_STYLES.has(p.backgroundStyle as string)
+      ? (p.backgroundStyle as SubtitleAppearance["backgroundStyle"])
+      : DEFAULT_SUBTITLE_APPEARANCE.backgroundStyle,
+    backgroundOpacity:
+      typeof p.backgroundOpacity === "number" &&
+      p.backgroundOpacity >= 0 &&
+      p.backgroundOpacity <= 100
+        ? p.backgroundOpacity
+        : DEFAULT_SUBTITLE_APPEARANCE.backgroundOpacity,
+    textOutline:
+      typeof p.textOutline === "boolean" ? p.textOutline : DEFAULT_SUBTITLE_APPEARANCE.textOutline,
+    textOutlineColor:
+      typeof p.textOutlineColor === "string" && /^#[0-9a-fA-F]{6}$/.test(p.textOutlineColor)
+        ? p.textOutlineColor
+        : DEFAULT_SUBTITLE_APPEARANCE.textOutlineColor,
+    position: VALID_POSITIONS.has(p.position as string)
+      ? (p.position as SubtitleAppearance["position"])
+      : DEFAULT_SUBTITLE_APPEARANCE.position,
+    // Left out rather than set to a default: no height is itself a choice
+    // (`position` decides), and no shift is the same as 0.
+    ...(positionX ? { positionX } : {}),
+    ...(positionY !== undefined ? { positionY } : {}),
+  };
 }
 
 // ─── Style Computation ──────────────────────────────────────────────────────

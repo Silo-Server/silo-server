@@ -136,6 +136,14 @@ function ProfileSubtitleAppearanceSettings() {
   const baselineKey = JSON.stringify(effectiveSettings);
   const settings = draftState.key === baselineKey ? draftState.settings : effectiveSettings;
 
+  // Only what was edited is saved: the stored style can name a font this page can't.
+  const appearancePatch = Object.fromEntries(
+    (Object.keys({ ...effectiveSettings, ...settings }) as (keyof SubtitleAppearance)[])
+      .filter((key) => settings[key] !== effectiveSettings[key])
+      .map((key) => [key, settings[key]]),
+  ) as Partial<SubtitleAppearance>;
+  const hasAppearanceChanges = Object.keys(appearancePatch).length > 0;
+
   function updateAll(patch: Partial<SubtitleAppearance>) {
     setDraftState((prev) => ({
       key: baselineKey,
@@ -158,7 +166,7 @@ function ProfileSubtitleAppearanceSettings() {
   async function handleSave() {
     setPending(true);
     try {
-      if (hasAppearanceChanges) await saveAppearance(settings);
+      if (hasAppearanceChanges) await saveAppearance(appearancePatch);
       if (hasBrightnessChanges) {
         await brightnessSetting.save(brightnessPatch, authority);
         setBrightnessPatch({});
@@ -224,7 +232,6 @@ function ProfileSubtitleAppearanceSettings() {
     });
   }
 
-  const hasAppearanceChanges = JSON.stringify(settings) !== JSON.stringify(effectiveSettings);
   const hasUnsavedChanges = hasAppearanceChanges || hasBrightnessChanges;
 
   return (

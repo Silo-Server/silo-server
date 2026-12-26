@@ -1,21 +1,41 @@
 import { adminAuthorityScope } from "@/api/v2/adminAuthority";
 import { useAutosavedDraft } from "@/hooks/useAutosavedDraft";
-import { parseSubtitleAppearance } from "@/lib/subtitleAppearance";
+import { subtitlePlaceChange } from "@/hooks/useSubtitlePlaceDraft";
+import {
+  parseSubtitleAppearance,
+  storedSubtitleAppearance,
+  type SubtitleAppearance,
+} from "@/lib/subtitleAppearance";
+import { subtitlePlaceOf } from "@/lib/subtitlePosition";
 
 /**
  * Autosaved draft of one device's subtitle appearance. Keyed by the signed-in
  * session and the stored row `target` names, so reopening during a save
  * continues from it, but a later sign-in or another server never joins a save
- * the earlier one started. Steps of the position come faster than saves, so
- * closing the editor still sends the last one.
+ * the earlier one started. Steps of the position come faster than
+ * saves, so closing the editor still sends the last one. Every save is the stored object as it is with
+ * the edited fields over it, so a font this app can't show survives.
  */
 export function useSubtitleAppearanceDraft(
-  value: unknown,
+  stored: unknown,
   target: readonly (string | number | null | undefined)[],
 ) {
-  return useAutosavedDraft(
-    parseSubtitleAppearance(value),
+  const draft = useAutosavedDraft(
+    storedSubtitleAppearance(stored),
     JSON.stringify([adminAuthorityScope(), "appearance", ...target]),
     { sendQueuedOnUnmount: true },
   );
+  const value = parseSubtitleAppearance(draft.value);
+  const edit = (
+    patch: Partial<SubtitleAppearance>,
+    save: (next: Partial<SubtitleAppearance>) => Promise<unknown>,
+  ) => {
+    if ("position" in patch) {
+      const place = subtitlePlaceOf({ ...value, ...patch });
+      draft.edit(subtitlePlaceChange(place), save);
+    } else {
+      draft.edit(patch, save);
+    }
+  };
+  return { ...draft, value, edit };
 }

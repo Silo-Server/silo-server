@@ -44,3 +44,23 @@ it("discards unsaved brightness when the active profile changes with an identica
   fireEvent.click(save);
   expect(v2Mock).not.toHaveBeenCalledWith("PUT /api/v2/settings/values/{key}", expect.anything());
 });
+
+it("keeps a font this page can't name when only the position is saved", async () => {
+  const key = SETTING_KEYS.PLAYBACK_SUBTITLE_APPEARANCE;
+  const row = { key, scope: "profile", profileId: "profile-1" } as const;
+  const stored = fakeSettingsServer(
+    v2Mock,
+    key,
+    [{ ...row, value: { fontFamily: "Avenir Next", positionY: 30 } }],
+    40,
+  );
+  const { wrapper } = createHarness();
+  render(<SubtitleAppearanceSettings />, { wrapper });
+  fireEvent.click(await screen.findByRole("button", { name: "Move up" }));
+  const save = screen.getByRole("button", { name: /^Save/ });
+  await waitFor(() => expect(save).toBeEnabled());
+  fireEvent.click(save);
+  await waitFor(() =>
+    expect(stored[0]!.value).toEqual({ fontFamily: "Avenir Next", positionY: 31 }),
+  );
+});

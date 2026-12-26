@@ -12,6 +12,12 @@ import { isDefaultSubtitlePlace, type SubtitlePlace } from "@/lib/subtitlePositi
 /** How long the text must rest before its place is saved. */
 export const SUBTITLE_PLACE_SAVE_DELAY_MS = 400;
 
+/** What choosing a place writes: a move leaves the preset older apps draw alone. */
+export function subtitlePlaceChange(place: SubtitlePlace): Partial<SubtitlePlace> {
+  const { position, ...coordinates } = place;
+  return isDefaultSubtitlePlace(place) ? { position, ...coordinates } : coordinates;
+}
+
 type SavePlace = (
   change: Partial<SubtitlePlace>,
   authority: ProfileRequestContextSnapshot | null,
@@ -66,6 +72,14 @@ function show(d: Draft, place: SubtitlePlace | null) {
 function wait(d: Draft, ms?: number) {
   clearTimeout(d.timer);
   d.timer = ms === undefined ? undefined : setTimeout(() => send(d), ms);
+}
+
+function moveTo(d: Draft, place: SubtitlePlace, save: SavePlace) {
+  d.unsent = { ...d.unsent, ...subtitlePlaceChange(place) };
+  d.save = save;
+  d.authority = captureProfileRequestContext();
+  show(d, place);
+  wait(d, SUBTITLE_PLACE_SAVE_DELAY_MS);
 }
 
 /** Saves the draft now, or behind the save in flight. */
@@ -130,22 +144,7 @@ export function useSubtitlePlaceDraft(saved: SubtitlePlace, save: SavePlace) {
 
   const flush = useCallback(() => send(d), [d]);
 
-  const move = useCallback(
-    (next: SubtitlePlace) => {
-      const { position, ...coordinates } = next;
-      // A move leaves the preset older apps draw alone; only a reset writes it.
-      d.unsent = {
-        ...d.unsent,
-        ...(isDefaultSubtitlePlace(next) ? { position } : {}),
-        ...coordinates,
-      };
-      d.save = save;
-      d.authority = captureProfileRequestContext();
-      show(d, next);
-      wait(d, SUBTITLE_PLACE_SAVE_DELAY_MS);
-    },
-    [d, save],
-  );
+  const move = useCallback((next: SubtitlePlace) => moveTo(d, next, save), [d, save]);
 
   useEffect(() => {
     // Also repeats a save in flight, which ends with the page.

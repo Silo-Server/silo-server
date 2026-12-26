@@ -51,7 +51,7 @@ import { deviceSettingKeysForRevision } from "@/lib/settingsDisplay";
 import { useLiveBufferDefault, useLiveTVAvailable } from "@/hooks/queries/tv";
 import { SETTING_DEFINITIONS, SETTING_KEYS, type SettingKey } from "@/lib/settingsContract";
 import { useSubtitlePositionGate } from "@/hooks/queries/subtitleAppearance";
-import { parseSubtitleAppearance, type SubtitleAppearance } from "@/lib/subtitleAppearance";
+import { storedSubtitleAppearance, type SubtitleAppearance } from "@/lib/subtitleAppearance";
 import { cn } from "@/lib/utils";
 
 import { DeviceNameEditor } from "./DeviceNameEditor";
@@ -632,7 +632,7 @@ function DeviceDetail({
               setBrightnessOpen(true);
             }
             if (key === SETTING_KEYS.PLAYBACK_SUBTITLE_APPEARANCE) {
-              appearance.reset(parseSubtitleAppearance(appearanceSetting?.value));
+              appearance.reset(storedSubtitleAppearance(appearanceSetting?.value));
               setAppearanceOpen(true);
             }
           }}
@@ -673,7 +673,7 @@ function DeviceDetail({
           }
           const authority = captureProfileRequestContext();
           appearanceAuthority.current = authority;
-          const save = async (next: SubtitleAppearance) => {
+          const save = async (next: Partial<SubtitleAppearance>) => {
             if (authority && !isCapturedProfileAuthorityActive(authority)) {
               throw new Error("profile changed before the save was sent");
             }
@@ -693,7 +693,9 @@ function DeviceDetail({
           };
           appearance.edit(patch, save);
         }}
-        onClose={() => setAppearanceOpen(false)}
+        onClose={() => {
+          setAppearanceOpen(false);
+        }}
         canReset={appearanceChangedHere}
         onReset={() => {
           setAppearanceOpen(false);
@@ -733,7 +735,7 @@ function DeviceDetail({
               }
             },
             () =>
-              parseSubtitleAppearance(
+              storedSubtitleAppearance(
                 queryClient.getQueryData<EffectiveSettingsMap>(effective)?.[
                   SETTING_KEYS.PLAYBACK_SUBTITLE_APPEARANCE
                 ]?.value,
