@@ -526,10 +526,37 @@ describe("EnginePlayer", () => {
       player.destroy();
     });
 
-    it("plays on silently as soon as it is muted", async () => {
+    it("keeps a second play pending until the same audio start fails", async () => {
       const { player, onFailure } = await pressPlay({ isActive: true });
+      await vi.advanceTimersByTimeAsync(2_100);
+      const retry = player.play().then(
+        () => "played",
+        (error: DOMException) => error.name,
+      );
+      await vi.advanceTimersByTimeAsync(3_000);
+      expect(await retry).toBe("NotSupportedError");
+      expect(onFailure).toHaveBeenCalledOnce();
+      player.destroy();
+    });
+
+    it("does not turn a pause into an autoplay refusal for a second play", async () => {
+      const { player, onFailure } = await pressPlay({ isActive: true });
+      const autoplay = player.play().catch((error: DOMException) => error.name);
+      player.pause();
+      await vi.advanceTimersByTimeAsync(5_100);
+      expect(await autoplay).toBeUndefined();
+      expect(player.paused).toBe(true);
+      expect(onFailure).not.toHaveBeenCalled();
+      player.destroy();
+    });
+
+    it("plays on silently as soon as it is muted", async () => {
+      const { player, onFailure, played } = await pressPlay({ isActive: true });
+      const answered = vi.fn();
+      void played.then(answered);
       player.muted = true;
       await vi.advanceTimersByTimeAsync(1_000);
+      expect(answered).toHaveBeenCalledExactlyOnceWith("played");
       expect(player.currentTime).toBeGreaterThan(0.5);
       expect(player.paused).toBe(false);
       expect(onFailure).not.toHaveBeenCalled();

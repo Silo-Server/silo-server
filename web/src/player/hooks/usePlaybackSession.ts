@@ -325,8 +325,8 @@ export interface UsePlaybackSessionResult extends PlaybackSessionState {
    */
   reportFirstFrame: () => void;
   /**
-   * Records a play or pause asked for before the current plan's transport shows
-   * a frame, which the player's own events may not report.
+   * Records a play or pause that the player's events may miss or report too
+   * late for a replacement plan.
    */
   recordPlayIntent: (playing: boolean) => void;
   /**
@@ -2829,10 +2829,10 @@ export function usePlaybackSession(
     }
   }, []);
 
-  // A failed transport reports neither a play nor a pause, so the plan that
-  // replaces it takes the last one asked for.
+  // A pause always takes effect, even if the engine fails before React reports
+  // it. Once a frame is on screen, a play can still be refused by the browser.
   const recordPlayIntent = useCallback((playing: boolean) => {
-    if (planTransportShownRef.current) return;
+    if (playing && planTransportShownRef.current) return;
     playbackPlayingRef.current = playing;
     planAutoPlayRef.current = playing;
   }, []);

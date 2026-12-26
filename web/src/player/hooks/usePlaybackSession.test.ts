@@ -1291,6 +1291,13 @@ describe("usePlaybackSession mid-stream reconnect", () => {
   it.each([
     { name: "plays on", played: true, asked: [], autoPlay: true },
     { name: "stays paused", played: false, asked: [], autoPlay: false },
+    {
+      name: "keeps a pause requested just before the failure",
+      played: true,
+      pauseBeforeFailure: true,
+      asked: [],
+      autoPlay: false,
+    },
     { name: "takes a pause asked for meanwhile", played: true, asked: [false], autoPlay: false },
     { name: "takes the last of two", played: true, asked: [false, true], autoPlay: true },
     {
@@ -1302,7 +1309,7 @@ describe("usePlaybackSession mid-stream reconnect", () => {
     },
   ])(
     "a plan replacing a failed browser engine $name",
-    async ({ played, asked, unreachable, autoPlay }) => {
+    async ({ played, pauseBeforeFailure, asked, unreachable, autoPlay }) => {
       const replacement = () =>
         jsonResponse(playable("session-1", fixturePlanV3({ plan_id: "plan:2222222222222222" })));
       let answer: ((response: Response | Promise<Response>) => void) | undefined;
@@ -1315,6 +1322,7 @@ describe("usePlaybackSession mid-stream reconnect", () => {
       act(() => {
         result.current.reportFirstFrame();
         result.current.updatePlaybackState(120, played);
+        if (pauseBeforeFailure) result.current.recordPlayIntent(false);
       });
 
       act(() =>

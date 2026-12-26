@@ -211,8 +211,8 @@ export class EnginePlayer {
   private silent = false;
   /** The page was hidden or its audio interrupted since the last audio start. */
   private audioStartDisturbed = false;
-  /** The play attempt waiting for AudioContext.resume(), cancelled by a pause. */
-  private resuming: symbol | null = null;
+  /** Concurrent play calls share the audio start, including its cancellation. */
+  private resuming: { result: Promise<boolean>; cancel: () => void } | null = null;
   /** When the worklet last advanced, or started, while it owns the clock. */
   private audioClockAt: number | null = null;
 
@@ -361,7 +361,7 @@ export class EnginePlayer {
     if (!value && this.silent) this.endSilence();
     if (value && this.resuming) {
       // Muted playback goes on without audio, so stop waiting for it.
-      this.resuming = null;
+      this.cancelAudioStart();
       this.silent = true;
       void this.startFlow();
     }
@@ -396,11 +396,17 @@ export class EnginePlayer {
       throw autoplayRefused();
     }
     if (this.endedValue) this.seek(0);
-    if (!this.pausedValue) return;
-    this.pausedValue = false;
-    this.wake();
-    this.dispatch("play");
-    if (!(await this.startFlow())) {
+    if (this.pausedValue) {
+      this.pausedValue = false;
+      this.wake();
+      this.dispatch("play");
+    } else if (!this.resuming) {
+      return;
+    }
+    const started = this.resuming
+      ? (await this.resuming.result) || this.mutedValue
+      : await this.startFlow();
+    if (!started) {
       if (this.stopped) {
         throw new DOMException("The audio output did not start.", "NotSupportedError");
       }
@@ -414,9 +420,14 @@ export class EnginePlayer {
     this.dispatch("timeupdate");
   }
 
+  private cancelAudioStart(): void {
+    this.resuming?.cancel();
+    this.resuming = null;
+  }
+
   private settlePaused(): void {
     this.pausedValue = true;
-    this.resuming = null;
+    this.cancelAudioStart();
     this.audioClockAt = null;
     this.audio?.setPlaying(false);
     this.clock?.setRunning(false);
@@ -496,6 +507,7 @@ export class EnginePlayer {
   destroy(): void {
     if (this.disposed) return;
     this.disposed = true;
+    this.cancelAudioStart();
     this.stopPresentationTimers();
     this.clearReadinessDeadline();
     this.clearDecoderRestart();
@@ -1193,16 +1205,23 @@ export class EnginePlayer {
     if (this.pausedValue || this.stopped) return true;
     const audio = this.audio;
     if (audio && audio.context.state !== "running" && !(this.silent && this.mutedValue)) {
-      const attempt = Symbol();
-      this.resuming = attempt;
       // Read before waiting: a gesture stops counting as recent within seconds.
       // Muted playback goes on without audio, so it never waits longer.
       const allowed = !this.mutedValue && audioStartAllowed(audio.context);
       const startedAt = performance.now();
       this.audioStartDisturbed = document.hidden || audio.context.state === "interrupted";
-      const running =
+      const resume =
         (allowed || hasUserActivation()) &&
-        (await audio.resume(allowed ? ALLOWED_RESUME_TIMEOUT_MS : undefined));
+        audio.resume(allowed ? ALLOWED_RESUME_TIMEOUT_MS : undefined);
+      // A cancelled start is not an autoplay refusal. No caller should retry
+      // it after a pause or keep waiting after muted playback starts.
+      let cancel!: () => void;
+      const cancelled = new Promise<boolean>((resolve) => {
+        cancel = () => resolve(true);
+      });
+      const attempt = { result: Promise.race([resume, cancelled]), cancel };
+      this.resuming = attempt;
+      const running = await attempt.result;
       if (this.stopped || this.resuming !== attempt) return true;
       this.resuming = null;
       if (!running) {
