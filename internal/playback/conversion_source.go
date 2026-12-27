@@ -236,8 +236,6 @@ func (c *conversionSource) confirmUndecodable(ctx context.Context, lookup decode
 	if c.knownUndecodable() {
 		return messages.first, audioUndecodable
 	}
-	ctx, cancel := context.WithTimeout(ctx, audioProfileProbeTimeout)
-	defer cancel()
 	from, failed, answer, err := c.undecodableFrom(ctx, lookup)
 	if err != nil {
 		// Nothing can tell what the run was reading, so stop it without an
@@ -290,6 +288,7 @@ func (c *conversionSource) undecodableFrom(ctx context.Context, lookup decoderLo
 		}
 		return a.failed.Compare(b.failed)
 	})
+	started := time.Now()
 	for _, file := range files {
 		asked := file.failed.After(lookup.retry)
 		if asked && file.failures >= audioLookupTries {
@@ -309,28 +308,43 @@ func (c *conversionSource) undecodableFrom(ctx context.Context, lookup decoderLo
 			answer = max(answer, audioSlow)
 			continue
 		}
-		asking, cancel := ctx, context.CancelFunc(func() {})
-		if !long {
-			asking, cancel = context.WithTimeout(ctx, audioShortAsk)
+		// Every ask gets its whole time, or how it ends tells nothing about the
+		// file. One that comes too late for that waits for the next lookup, in
+		// which the files that answered before it take no time.
+		limit, latest, later := audioShortAsk, audioProfileProbeTimeout-audioShortAsk, audioUnanswered
+		if long {
+			limit, latest, later = audioProfileProbeTimeout, audioShortAsk, audioSlow
 		}
+		if time.Since(started) > latest {
+			answer = max(answer, later)
+			continue
+		}
+		asking, cancel := context.WithTimeout(ctx, limit)
 		xheAAC, err := c.xheAAC(asking, file)
 		fails := false
 		if xheAAC && (file != start || !setup) {
 			from, fails, err = c.failsAlone(asking, file, decoded, reached)
 		}
-		file.slow = err != nil && asking.Err() != nil
+		timedOut := err != nil && asking.Err() != nil
 		cancel()
 		if xheAAC && file == start && setup {
 			if start != &c.files[len(c.files)-1] && reached > start.end {
 				// The message can be about the next file. Without an answer,
 				// only starts in this one are refused.
-				return decoded, c.unsupportedFile(ctx, files, decoded, reached), audioUndecodable, nil
+				rest, cancel := context.WithDeadline(ctx, started.Add(audioProfileProbeTimeout))
+				defer cancel()
+				return decoded, c.unsupportedFile(rest, files, decoded, reached), audioUndecodable, nil
 			}
 			return decoded, start, audioUndecodable, nil
 		}
 		if errors.Is(err, errConversionFileReplaced) {
 			return 0, nil, audioUndecodable, err
 		}
+		if err != nil && ctx.Err() != nil {
+			answer = audioUnanswered // The lookup ended, not the file's time.
+			continue
+		}
+		file.slow = timedOut
 		switch {
 		case err == nil:
 			file.failed, file.failures = time.Time{}, 0

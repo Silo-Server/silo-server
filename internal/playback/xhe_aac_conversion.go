@@ -231,8 +231,9 @@ func (g *audioConversionGuard) check() {
 	}
 }
 
-// decoderLookup is a lookup to do now, which ends at by. A file that had its
-// tries is asked again only if the last one was before retry.
+// decoderLookup is a lookup to do now. It ends at by, also in the middle of an
+// ask, which then does not count. A file that had its tries is asked again only
+// if the last one was before retry.
 type decoderLookup struct {
 	messages  decoderMessages
 	by, retry time.Time
@@ -263,7 +264,7 @@ func (g *audioConversionGuard) nextLookup() (lookup decoderLookup, pause time.Du
 		return decoderLookup{}, 0, false
 	}
 	lookup = decoderLookup{
-		messages: batch.decoderMessages, by: now.Add(audioProfileProbeTimeout), retry: now.Add(-audioLookupPause),
+		messages: batch.decoderMessages, by: now.Add(audioHoldLimit), retry: now.Add(-audioLookupPause),
 		long: g.needsLongLocked(batch),
 	}
 	if g.over.IsZero() {
