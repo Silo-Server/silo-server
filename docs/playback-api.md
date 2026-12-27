@@ -448,9 +448,10 @@ excludes, or one that belongs to another title, answers `404`, as does an `{id}`
 rating ceiling hides. The server answers before it reads or queues any transcript. The
 read sends nothing to an AI provider, and a granted app may use it.
 
-Watch Companion reads text subtitles. When a Matroska file has English subtitles only as pictures
-(PGS), it reads those as English text, where the server has Tesseract, as Silo's images do. Reading
-a file's subtitles for the first time answers `preparing`; pictures can take a minute or more.
+Watch Companion reads text subtitles. If a Matroska file has English subtitles only as pictures
+(PGS) and the server has Tesseract (included in Silo's images), it reads them as English text.
+Reading a file's subtitles for the first time answers `preparing`; pictures can take a minute or
+more.
 
 `language` is the BCP 47 tag of the active subtitle track. The server reads the first of
 these with text subtitles on the file: `language`, the profile's subtitle language, or the

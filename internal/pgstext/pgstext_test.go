@@ -97,6 +97,13 @@ func TestPicturesDrawWhatIsShown(t *testing.T) {
 		t.Errorf("the middle of an object = %d pictures, want its columns 1 and 2", len(got))
 	}
 
+	// The left edge of the crop lies far beyond the width of the picture drawn.
+	far := segment(segmentObject, 0, 1, 0, firstInSequence|0x40, 0, 0, 13, 4, 0, 0, 1, 0, 0xc4, 0, 1, 0, 0)
+	got = draw(packet(0, place([]byte{0, 1, 0, croppedObject, 0, 0, 0, 0, 3, 0xe8, 0, 0, 0, 2, 0, 1}), ink(235, 255), far))
+	if len(got) != 1 || inked(got[0].image, 2, 1)[0] != "##" {
+		t.Errorf("a crop at the right of a wide object = %d pictures, want its two pixels", len(got))
+	}
+
 	got = draw(packet(0, place([]byte{0, 1, 0, 0, 0, 0, 0, 90}, []byte{0, 2, 0, 0, 0, 0, 0, 10}), ink(235, 255), stripe, dot))
 	if len(got) != 1 || inked(got[0].image, 2, 1)[0] != "# " || got[0].image.Bounds().Dy() != 3*margin+3 {
 		t.Errorf("two objects = %d pictures, want one with the higher object on top", len(got))
@@ -188,13 +195,18 @@ n=0; while read -r p; do n=$((n+1)); b=$(basename "$p" .png); printf '5\t%s\t1\t
 // files, and a bad one must cost a subtitle, not the server.
 func FuzzPictures(f *testing.F) {
 	object := segment(segmentObject, 0, 1, 0, firstInSequence, 0, 0, 10, 0, 4, 0, 2, 1, 1, 0, 0x7f, 255, 0, 0xc4, 1, 1, 0)
-	whole := packet(0, show(epochStart, 0, 0), ink(235, 255), object).Data
-	f.Add(whole)
-	for i := range whole {
-		damaged := slices.Clone(whole)
-		damaged[i] ^= 0xff
-		f.Add(damaged)
-		f.Add(whole[:i])
+	cropped := segment(segmentComposition, 7, 128, 4, 56, 16, 0, 0, epochStart, 0, 0, 1, 0, 1, 0, croppedObject, 0, 0, 0, 0, 0, 1, 0, 0, 0, 2, 0, 2)
+	for _, composition := range [][]byte{show(epochStart, 0, 0), cropped} {
+		whole := packet(0, composition, ink(235, 255), object).Data
+		f.Add(whole)
+		for i := range whole {
+			for _, flip := range []byte{0x01, 0x04, 0x80, 0xff} {
+				damaged := slices.Clone(whole)
+				damaged[i] ^= flip
+				f.Add(damaged)
+			}
+			f.Add(whole[:i])
+		}
 	}
 	f.Fuzz(func(t *testing.T, data []byte) {
 		for pic := range pictures([]embeddedsub.Packet{{Data: data}, {PTS: time.Second, Data: data}}) {

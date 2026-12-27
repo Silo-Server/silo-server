@@ -294,9 +294,9 @@ func (p placed) draw(img *image.Gray, top int, tones *palette) {
 		run = min(run, o.width-x)
 		from, to := max(x, p.shown.Min.X), min(x+run, p.shown.Max.X)
 		if tone := tones[color]; tone > 0 && from < to && y >= p.shown.Min.Y && y < p.shown.Max.Y {
-			row := img.Pix[img.PixOffset(margin-p.shown.Min.X, top+y-p.shown.Min.Y):]
-			for j := from; j < to; j++ {
-				row[j] = 255 - tone
+			at := img.PixOffset(margin+from-p.shown.Min.X, top+y-p.shown.Min.Y)
+			for j := range to - from {
+				img.Pix[at+j] = 255 - tone
 			}
 		}
 		x += run

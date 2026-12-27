@@ -139,8 +139,14 @@ func TestAServerWithoutAReaderUsesPicturesAnotherRead(t *testing.T) {
 	if got, err := bare(nil).Languages(t.Context(), files); err != nil || len(got) != 0 {
 		t.Errorf("languages of an unread file = %v (%v), want none", got, err)
 	}
-	store := &recordingStore{row: &stored}
-	if err := NewBuilder(BuilderConfig{Node: "n1", Store: store, Lister: bare(&stored)}).Ensure(t.Context(), w.file, "en"); !errors.Is(err, ErrNoSource) || len(store.claims) != 0 {
+
+	// Text that failed before the pictures were read leaves the row to the
+	// server that read them too.
+	w.addEmbedded(1)
+	text := trackCandidates(w.file, "en", KindEmbedded, usableTrack)[0].Ref
+	afterText := with(stored, func(r *Row) { r.Source.Skipped = []SourceRef{text} })
+	store := &recordingStore{row: &afterText}
+	if err := NewBuilder(BuilderConfig{Node: "n1", Store: store, Lister: bare(&afterText)}).Ensure(t.Context(), w.file, "en"); !errors.Is(err, ErrNoSource) || len(store.claims) != 0 {
 		t.Errorf("Ensure = %v with %d claims, want ErrNoSource and none", err, len(store.claims))
 	}
 }

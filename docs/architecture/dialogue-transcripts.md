@@ -70,11 +70,13 @@ Subtitles with the same text and at most 100 ms between them are one. The build 
 tries the next source, when Tesseract's mean word confidence is under 70 of 100 or the track
 averages less than one subtitle in 45 seconds, as a track of signs and titles does.
 
-While a file's English row is failed on its present tracks and inside its backoff, `Lister.Languages`
-leaves out the English its pictures offered and `Service.Transcript` answers that the file has no
-English subtitles, so every reader goes on to a language the file has as text. A recap already asked
-for in English is given up, and the web app asks once more when it sees the language change. Text
-subtitles never lose their language this way.
+While a file's English row is failed on its present tracks and inside its backoff,
+`Lister.Languages` leaves out the English its pictures offered and `Service.Transcript` answers
+that the file has no English subtitles, so every reader goes on to a language the file has as text.
+The web app asks once for a recap in that language when it sees the change. A "So far" recap
+already asked for in English fails with the pictures. A "Previously on" one reads earlier episodes,
+so it can still finish and be stored beside the new one. Text subtitles never lose their language
+this way.
 
 Pictures are written to a temporary directory as they are drawn and removed after they are read. A
 film takes about 40 seconds of CPU time on a 2024 server core; two processes run at once on a node,

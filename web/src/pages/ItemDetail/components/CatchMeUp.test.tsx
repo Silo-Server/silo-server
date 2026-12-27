@@ -408,6 +408,13 @@ describe("Catch me up on a title page", () => {
     await client.invalidateQueries();
     await waitFor(() => expect(posts(), "requests after the change").toHaveLength(2));
 
+    // Two servers that disagree about the language must not make the page ask for ever.
+    for (const language of ["en", "es", "en"]) {
+      previously = { state: "not_started", language };
+      await act(() => client.invalidateQueries());
+    }
+    expect(posts(), "requests once both languages were asked for").toHaveLength(2);
+
     previously = { ...previouslyReady, language: "es" };
     await client.invalidateQueries();
     expect(await screen.findByText(/The south crew won/)).toBeInTheDocument();

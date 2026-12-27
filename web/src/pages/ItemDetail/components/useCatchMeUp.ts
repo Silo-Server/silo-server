@@ -54,14 +54,17 @@ export function useCatchMeUp(item: Pick<ItemDetail, "content_id" | "type">, file
   const [accepted, setAccepted] = useState<ReadonlyMap<string, number>>(new Map());
   const sending = useRef(new Set<CatchMeUpKind>());
 
-  // What each kind was last asked for (`askedFor`), and in which language.
-  const asked = useRef(new Map<CatchMeUpKind, { target: string; language: string }>());
+  // The title each kind was last asked for, and the languages it was asked for in since.
+  const asked = useRef(new Map<CatchMeUpKind, { target: string; languages: Set<string> }>());
 
   const ask = useCallback(
     (kind: CatchMeUpKind) => {
       if (data?.[kind]?.state !== "not_started" || sending.current.has(kind)) return false;
       sending.current.add(kind);
-      asked.current.set(kind, { target: targetOf(data), language: data[kind].language ?? "" });
+      const target = targetOf(data);
+      const last = asked.current.get(kind);
+      const languages = last?.target === target ? last.languages : new Set<string>();
+      asked.current.set(kind, { target, languages: languages.add(data[kind].language ?? "") });
       const key = askedFor(data, kind);
       requestRecap({ contentId: item.content_id, fileId, kind })
         .then(
@@ -98,7 +101,7 @@ export function useCatchMeUp(item: Pick<ItemDetail, "content_id" | "type">, file
     if (!open || !data) return;
     for (const kind of KINDS) {
       const last = asked.current.get(kind);
-      if (last?.target === targetOf(data) && last.language !== (data[kind]?.language ?? "")) {
+      if (last?.target === targetOf(data) && !last.languages.has(data[kind]?.language ?? "")) {
         ask(kind);
       }
     }
