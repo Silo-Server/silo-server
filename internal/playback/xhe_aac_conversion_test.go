@@ -580,6 +580,20 @@ func TestConversionDoesNotBlameAReplacedFile(t *testing.T) {
 	}
 }
 
+// A damaged file can draw a message for every packet. Decoding the playable file
+// after it for each would hold segments back until their requests time out.
+func TestJoinedConversionDecodesAPlayableStretchOnce(t *testing.T) {
+	ffmpeg, calls := standInConverter(t, strings.Repeat(ffmpegMissingAACDecoder+"sleep 0.1\n", 5))
+	s := startStandInHLS(t, ffmpeg, 54, writeProbeFile(t, "LC"), writeProbeFile(t, "xHE-AAC"))
+
+	if err := awaitExit(t, s); err != nil {
+		t.Errorf("the run ended with %v", err)
+	}
+	if got := strings.Count(strings.Join(calls(), "\n"), "-f null"); got != 1 {
+		t.Errorf("decoded the second file %d times, want 1", got)
+	}
+}
+
 // A file of a joined book can be replaced after a message about the file before
 // it had it checked. The replacement then says nothing about what FFmpeg reads.
 func TestJoinedConversionDoesNotTrustAReplacedFile(t *testing.T) {

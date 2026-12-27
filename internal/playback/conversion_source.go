@@ -94,6 +94,8 @@ type conversionFile struct {
 	start, end float64
 	// xheAAC is ffprobe's answer, once profiled.
 	xheAAC, profiled bool
+	// decodedFrom and decodedTo are the last stretch found to decode.
+	decodedFrom, decodedTo float64
 }
 
 // errConversionFileReplaced reports a file replaced or removed during the run.
@@ -229,14 +231,26 @@ func (c *conversionSource) undecodableFrom(ctx context.Context, since time.Time)
 }
 
 // decodes reports whether FFmpeg can decode the xHE-AAC of file between from
-// and to, on the book's timeline, on its own.
+// and to, on the book's timeline, on its own. It keeps the last stretch that
+// decoded: a damaged file before this one can draw a message for every packet,
+// and segments are held back until all of them are checked.
 func (c *conversionSource) decodes(ctx context.Context, file *conversionFile, from, to float64) (bool, error) {
-	sample := strconv.FormatFloat(from-file.start, 'f', 3, 64)
-	decodes, conclusive := runAudioDecodeProbe(ctx, c.bin, file.path, c.audioIndex, []string{sample}, to-from)
-	if !conclusive {
-		return false, errors.New("could not decode the audio near the message")
+	decodes := from >= file.decodedFrom && to <= file.decodedTo
+	if !decodes {
+		sample := strconv.FormatFloat(from-file.start, 'f', 3, 64)
+		var conclusive bool
+		decodes, conclusive = runAudioDecodeProbe(ctx, c.bin, file.path, c.audioIndex, []string{sample}, to-from)
+		if !conclusive {
+			return false, errors.New("could not decode the audio near the message")
+		}
 	}
-	return decodes, c.unchanged(ctx, file)
+	if err := c.unchanged(ctx, file); err != nil {
+		return false, err
+	}
+	if decodes {
+		file.decodedFrom, file.decodedTo = from, to
+	}
+	return decodes, nil
 }
 
 // unchanged returns an error unless file is still the one the run was started
