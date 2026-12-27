@@ -338,7 +338,7 @@ describe("the sources page", () => {
     // A guide is offered next; its channels are read meanwhile. The dialog has
     // the focus the button had, and its new title.
     const skip = await within(dialog).findByRole("button", { name: "Skip for now" });
-    expect(dialog).toHaveFocus();
+    await waitFor(() => expect(dialog).toHaveFocus());
     expect(dialog).toHaveAccessibleName("Add a guide");
     fireEvent.click(skip);
     await waitFor(() => expect(router.state.location.pathname).toBe("/admin/live/sources/s9"));
