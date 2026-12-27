@@ -9,7 +9,13 @@ import { formatTime } from "../utils/formatTime";
 import { linePlayStart } from "./linePlayStart";
 import { Notice } from "./Notice";
 import { ScrollFade } from "./ScrollFade";
-import { REPLAY_LEAD_SECONDS, type AskResponse, type AskSession, type AskSource } from "./useAsk";
+import {
+  QUESTION_MAX,
+  REPLAY_LEAD_SECONDS,
+  type AskResponse,
+  type AskSession,
+  type AskSource,
+} from "./useAsk";
 
 /** What the Ask tab needs from the player. */
 export interface CompanionAskState {
@@ -156,6 +162,7 @@ export function AskTab({
             className="h-11 min-w-0 flex-1 bg-transparent text-base placeholder:text-[var(--hud-ash)] focus-visible:shadow-none focus-visible:outline-none"
             aria-label={t("web.player.companion.ask.placeholder")}
             placeholder={t("web.player.companion.ask.placeholder")}
+            maxLength={QUESTION_MAX}
             value={session.draft}
             onChange={(event) => session.setDraft(event.target.value)}
           />

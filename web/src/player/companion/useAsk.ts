@@ -31,7 +31,7 @@ const MAX_POLLS = 10;
 const POLL_LAPSE_SECONDS = 20;
 /** The question's length in code points, spaces at both ends aside. */
 const QUESTION_MIN = 3;
-const QUESTION_MAX = 300;
+export const QUESTION_MAX = 300;
 
 export interface AskExchange {
   /** Aborts the question's requests, and tells this question from a later one. */

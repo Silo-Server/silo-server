@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 
+import type { PlayerSeek } from "./useAsk";
 import type { PauseReceipt } from "./usePlayStarted";
 
 /** A pause counts as a sustained pause after this long. */
@@ -41,6 +42,8 @@ interface Tracker {
   lastOwner: number;
   pause: Pause | null;
   point: number | null;
+  /** The last of the viewer's seeks that the pause and its point were checked against. */
+  seek: PlayerSeek | null;
 }
 
 interface PausePointOptions {
@@ -54,7 +57,17 @@ interface PausePointOptions {
   ended: boolean;
   /** The last report the server accepted, when it said the video was paused. */
   receipt: PauseReceipt | null;
+  /** The last seek the viewer made; a replay of the companion's own is not one. */
+  seek: PlayerSeek | null;
+  /**
+   * For a viewer who cannot seek (a Watch Party guest), the playhead: the host's seek back shows
+   * only there. Null for everyone else.
+   */
+  playhead: number | null;
 }
+
+/** A playhead this much before the point was moved back, and is not the video settling. */
+export const MOVED_BACK_SECONDS = 2;
 
 /**
  * The point a viewer paused at, for the pause card and "So far".
@@ -71,8 +84,19 @@ interface PausePointOptions {
  * Reaching the end of the media is not a pause, though the video pauses itself
  * there just before it ends. The end drops that pause and its number, so a seek
  * back that leaves the video paused does not bring it back.
+ *
+ * A viewer's seek to before the point drops the point and the pause in the same
+ * way: what was shown for it tells of things after the new playhead.
  */
-export function usePausePoint({ resetKey, paused, pauseId, ended, receipt }: PausePointOptions): {
+export function usePausePoint({
+  resetKey,
+  paused,
+  pauseId,
+  ended,
+  receipt,
+  seek,
+  playhead,
+}: PausePointOptions): {
   /** Whole seconds from the start of the video; null before the first sustained pause. */
   point: number | null;
   /** True while the pause that set the point goes on. */
@@ -88,6 +112,7 @@ export function usePausePoint({ resetKey, paused, pauseId, ended, receipt }: Pau
     lastOwner: pauseId,
     pause: null,
     point: null,
+    seek,
   });
 
   // Derived during render, so no frame shows a point one step behind the pause.
@@ -100,6 +125,7 @@ export function usePausePoint({ resetKey, paused, pauseId, ended, receipt }: Pau
       lastOwner: pauseId,
       pause: null,
       point: null,
+      seek,
     };
   }
   if (next.wasPaused !== paused) {
@@ -112,6 +138,17 @@ export function usePausePoint({ resetKey, paused, pauseId, ended, receipt }: Pau
   }
   if (ended && (next.pause || pauseId > next.lastOwner)) {
     next = { ...next, lastOwner: pauseId, pause: null };
+  }
+  if (next.seek !== seek) {
+    next = { ...next, seek };
+    if (seek && next.point !== null && seek.to < next.point) next = { ...next, point: null };
+    // A pause whose report is still out has no position yet; a seek ends it all the same.
+    if (seek && next.pause && seek.to < (next.pause.anchor ?? Infinity)) {
+      next = { ...next, lastOwner: pauseId, pause: null };
+    }
+  }
+  if (playhead !== null && next.point !== null && playhead < next.point - MOVED_BACK_SECONDS) {
+    next = { ...next, point: null, lastOwner: pauseId, pause: null };
   }
   if (next.pause && next.pause.owner === null && pauseId > next.lastOwner) {
     next = { ...next, lastOwner: pauseId, pause: { ...next.pause, owner: pauseId } };

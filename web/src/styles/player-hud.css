@@ -1066,6 +1066,12 @@
       }
     }
   }
+  /* A player menu lies within the controls, which are under the companion panel.
+     While one is open the controls come above it, or the panel would cover it. */
+  .player-container:has(.hud-drawer[role="dialog"])
+    .player-controls:has([data-player-menu], .player-menu-surface) {
+    z-index: 40;
+  }
   /* The short landscape drawer has its own width. A transport left in the bottom
      row cannot move aside, so there the drawer ends above the row. */
   @media (orientation: landscape) and (max-height: 32rem) {

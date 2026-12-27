@@ -5,8 +5,18 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { V2ProblemError } from "@/api/v2/request";
 
-import { FILE, LIVE, POST, READ, calls, notAPremiere, type Args } from "./recaps.test-support";
+import {
+  FILE,
+  LIVE,
+  OPEN_BUTTON,
+  POST,
+  READ,
+  calls,
+  notAPremiere,
+  type Args,
+} from "./recaps.test-support";
 import { useCompanion } from "./useCompanion";
+import type { PlayerSeek } from "./useAsk";
 import type { PauseReceipt } from "./usePlayStarted";
 
 const mocks = vi.hoisted(() => ({
@@ -129,6 +139,10 @@ interface HarnessProps {
   splitFilm?: boolean;
   /** True once the server accepted the first report of play: the start of play then asks. */
   playStarted?: boolean;
+  /** The last seek the player started. */
+  seek?: PlayerSeek | null;
+  /** False while the player is minimized. */
+  enabled?: boolean;
 }
 
 function Harness({
@@ -139,6 +153,8 @@ function Harness({
   canReplay = true,
   splitFilm = false,
   playStarted = false,
+  seek = null,
+  enabled = true,
   onReplay,
 }: HarnessProps & { onReplay: (seconds: number) => void }) {
   const companion = useCompanion({
@@ -148,7 +164,8 @@ function Harness({
     subtitleLanguage: "en",
     canReplay,
     onReplay,
-    enabled: true,
+    seek,
+    enabled,
     ...LIVE,
     playStarted,
     paused,
@@ -574,7 +591,7 @@ describe("So far on the pause card", () => {
     expect(onReplay).toHaveBeenCalledWith(250);
 
     // The player now plays from 4:10 and reports it, paused, as it does every ten seconds.
-    update({ ...pausedAt(1, 250), currentTime: 250 });
+    update({ ...pausedAt(1, 250), currentTime: 250, seek: { to: 250 } });
     await advance(3_000);
     update({ ...pausedAt(1, 1213), currentTime: 1213 });
     // The answer to the request for the pause arrives late.
@@ -636,6 +653,74 @@ describe("So far on the pause card", () => {
       pointsRead().filter((at) => at === String(SECOND_PAUSE_AT)),
       "reads of the new point after the answer for the old one",
     ).toHaveLength(1);
+  });
+});
+
+describe("a seek back before the paused point", () => {
+  it("takes the card and the list away, and a late reply does not bring them back", async () => {
+    const late = deferred<unknown>();
+    serve({ read: () => late.promise });
+    const user = userEvent.setup({ advanceTimers: (ms) => vi.advanceTimersByTime(ms) });
+    const { update } = renderCompanion();
+    pause(update, 1, 1213);
+    await advance(2_000);
+    await waitFor(() => expect(pointsRead()).toEqual(["1213"]));
+
+    // Still paused, the viewer drags the playhead to 3:00.
+    update({ ...pausedAt(1, 180), currentTime: 180, seek: { to: 180 } });
+    late.resolve(answer(soFar(1200, [event("Marlow left the harbor.")])));
+    await advance(3_000);
+
+    expect(screen.queryByRole("region", CARD), "the card after a seek back").toBeNull();
+    await user.click(screen.getByRole("button", OPEN_BUTTON));
+    await user.click(await screen.findByRole("tab", { name: "So far" }));
+    expect(screen.queryByText("Marlow left the harbor."), "an event after the playhead").toBeNull();
+  });
+
+  it("reads Just said again at the new place in an open panel", async () => {
+    serve();
+    const user = userEvent.setup({ advanceTimers: (ms) => vi.advanceTimersByTime(ms) });
+    const { update } = renderCompanion();
+    await user.click(await screen.findByRole("button", OPEN_BUTTON));
+    await screen.findByText("The tide turns soon, cast off!");
+
+    update({ currentTime: 180, seek: { to: 180 } });
+
+    await waitFor(() => expect(calls(LINES).at(-1)?.[1].query?.at).toBe(180));
+  });
+});
+
+describe("a Watch Party guest", () => {
+  it("loses So far when the host goes back before it", async () => {
+    serve();
+    const user = userEvent.setup({ advanceTimers: (ms) => vi.advanceTimersByTime(ms) });
+    const { update } = renderCompanion({ canReplay: false });
+    pause(update, 1, 1213, { canReplay: false });
+    await advance(2_000);
+    await user.click(await screen.findByRole("button", { name: /^So far/ }));
+    await screen.findByText("Marlow left the harbor.");
+
+    // The room moves the guest's playhead; the guest's own player started no seek.
+    update({ paused: false, pauseId: 1, currentTime: 180, canReplay: false });
+
+    await waitFor(() => expect(screen.queryByText("Marlow left the harbor.")).toBeNull());
+    expect(calls(LINES).length, "Just said was read").toBeGreaterThan(0);
+  });
+});
+
+describe("a minimized player", () => {
+  it("asks for nothing when the viewer pauses it", async () => {
+    serve({ read: () => answer({ state: "not_started" }) });
+    const { client, update } = renderCompanion();
+    await settled(client);
+
+    update({ enabled: false });
+    pause(update, 1, 1213, { enabled: false });
+    await advance(3_000);
+    await settled(client);
+
+    expect(pointsRead(), "points read while minimized").toEqual([]);
+    expect(soFarAsks(), "recaps asked for while minimized").toHaveLength(0);
   });
 });
 

@@ -10,7 +10,7 @@ import { linePlayStart } from "./linePlayStart";
 import { PauseCard } from "./PauseCard";
 import { StartChip } from "./StartChip";
 import { useAsk, type AskSource, type PlayerSeek } from "./useAsk";
-import { SO_FAR_FLOOR_SECONDS, usePausePoint } from "./usePausePoint";
+import { MOVED_BACK_SECONDS, SO_FAR_FLOOR_SECONDS, usePausePoint } from "./usePausePoint";
 import type { PauseReceipt } from "./usePlayStarted";
 import { recapStartKey } from "./useRecapStart";
 import { useSoFar } from "./useSoFar";
@@ -85,7 +85,8 @@ interface UseCompanionOptions {
  * or the tab is chosen. Replaying a line moves the playhead, and the list
  * stays as it was until the viewer opens the panel or the tab again. The pause
  * card and "So far" belong to the point of the last sustained pause, and stay
- * as they were until the viewer pauses somewhere else.
+ * as they were until the viewer pauses somewhere else. When the viewer seeks
+ * back before either, it goes: nothing shown is from after the playhead.
  */
 export function useCompanion({
   contentId,
@@ -118,7 +119,9 @@ export function useCompanion({
   open: boolean;
 } {
   const capability = useWatchCompanionCapability(enabled && contentId !== undefined);
-  const available = capability.data?.state === "available" && capability.data.allowed;
+  // The query keeps its answer while the player is minimized, when nothing here is shown: a pause
+  // there must not ask for a recap.
+  const available = enabled && capability.data?.state === "available" && capability.data.allowed;
   const recapsOffered = available && capability.data?.recaps === true;
   const askOffered = available && capability.data?.ask === true;
   // The server offers recaps and Ask to the viewer, but a library that is off (or not opted in)
@@ -181,10 +184,30 @@ export function useCompanion({
     );
   };
 
+  // Replaying a line or an event is the companion's own seek, and keeps what it shows. Any other
+  // seek is the viewer's.
+  const [replayTo, setReplayTo] = useState<number | null>(null);
+  const replay = useCallback(
+    (...to: Parameters<typeof onReplay>) => {
+      setReplayTo(to[0]);
+      return onReplay(...to);
+    },
+    [onReplay],
+  );
+  const viewerSeek = seek?.to === replayTo ? null : seek;
+
   const [open, setOpen] = useState(false);
   const [tab, setTab] = useState<CompanionTab>("justSaid");
   const [point, setPoint] = useState(0);
   const [lastSeasonOpen, setLastSeasonOpen] = useState(false);
+  // Just said moves back with the viewer: its lines would be ones still to come.
+  const [checkedSeek, setCheckedSeek] = useState(viewerSeek);
+  if (viewerSeek !== checkedSeek) {
+    setCheckedSeek(viewerSeek);
+    if (viewerSeek && viewerSeek.to < point) setPoint(Math.floor(viewerSeek.to));
+  }
+  // A Watch Party guest's playhead goes back with the host's, by no seek of this player's.
+  if (!canReplay && currentTime < point - MOVED_BACK_SECONDS) setPoint(Math.floor(currentTime));
   // Kept here too: the answer outlives the closed panel and another tab.
   const askSession = useAsk({
     profileId,
@@ -195,10 +218,18 @@ export function useCompanion({
     shown: ask && enabled && open && tab === "ask",
     seek,
     reportCurrentProgress,
-    onSeek: onReplay,
+    onSeek: replay,
   });
 
-  const pause = usePausePoint({ resetKey: fileKey, paused, pauseId, ended, receipt: pauseReceipt });
+  const pause = usePausePoint({
+    resetKey: fileKey,
+    paused,
+    pauseId,
+    ended,
+    receipt: pauseReceipt,
+    seek: viewerSeek,
+    playhead: canReplay ? null : currentTime,
+  });
   const soFar = useSoFar({ contentId, fileId, attemptId, point: pause.point, recaps });
   const [openedFor, setOpenedFor] = useState(fileKey);
   if (openedFor !== fileKey) {
@@ -209,7 +240,11 @@ export function useCompanion({
 
   const close = useCallback(() => setOpen(false), []);
   const toggle = () => {
-    if (!open) setPoint(Math.floor(currentTime));
+    if (!open) {
+      setPoint(Math.floor(currentTime));
+      // A first read that failed left the panel with Just said alone.
+      if (sections.isError) void sections.refetch();
+    }
     setOpen(!open);
   };
   const selectTab = (next: CompanionTab) => {
@@ -240,7 +275,7 @@ export function useCompanion({
     pause.point >= SO_FAR_FLOOR_SECONDS &&
     !open;
 
-  if (!enabled || !available || contentId === undefined || fileId == null) {
+  if (!available || contentId === undefined || fileId == null) {
     return { button: undefined, panel: null, chip: null, card: null, open: false };
   }
   const playEarlier =
@@ -264,7 +299,7 @@ export function useCompanion({
         onClose={close}
         justSaid={{ contentId, fileId, at: point, language: subtitleLanguage }}
         canReplay={canReplay}
-        onReplay={onReplay}
+        onReplay={replay}
         recap={
           recaps
             ? {
