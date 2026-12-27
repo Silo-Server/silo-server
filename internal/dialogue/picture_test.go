@@ -149,6 +149,18 @@ func TestAServerWithoutAReaderUsesPicturesAnotherRead(t *testing.T) {
 	if err := NewBuilder(BuilderConfig{Node: "n1", Store: store, Lister: bare(&afterText)}).Ensure(t.Context(), w.file, "en"); !errors.Is(err, ErrNoSource) || len(store.claims) != 0 {
 		t.Errorf("Ensure = %v with %d claims, want ErrNoSource and none", err, len(store.claims))
 	}
+
+	// Text added since outranks the pictures, and any server can read it.
+	w.addSidecar()
+	store = &recordingStore{row: &afterText}
+	if err := NewBuilder(BuilderConfig{Node: "n1", Store: store, Lister: bare(&afterText)}).Ensure(t.Context(), w.file, "en"); err != nil || len(store.completes) != 1 || store.completes[0].src.Chosen.Kind != KindSidecar {
+		t.Errorf("Ensure with a new sidecar = %v and completed %+v, want the sidecar", err, store.completes)
+	}
+	w.writeSidecar("no cues", time.Unix(1_700_000_100, 0))
+	store = &recordingStore{row: &afterText}
+	if err := NewBuilder(BuilderConfig{Node: "n1", Store: store, Lister: bare(&afterText)}).Ensure(t.Context(), w.file, "en"); err != nil || len(store.failures) != 1 || slices.Contains(store.failures[0].src.Skipped, read) {
+		t.Errorf("Ensure with an unreadable sidecar = %v and failed %+v, want a failure that leaves the pictures out", err, store.failures)
+	}
 }
 
 // TestFailedPicturesAreNoSubtitles: while English pictures wait out a failed

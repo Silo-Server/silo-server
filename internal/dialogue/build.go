@@ -160,11 +160,6 @@ func (b *Builder) Ensure(ctx context.Context, file *models.MediaFile, language s
 		return err
 	}
 	candidates := lists[file.ID]
-	if !b.cfg.Lister.readsPictures(language) && slices.ContainsFunc(candidates, func(c Candidate) bool { return c.Ref.Kind == KindPicture }) {
-		// Pictures are listed here only when the row holds, or will hold, what
-		// another server read from them. It is not this server's to replace.
-		return ErrNoSource
-	}
 	refs := refsOf(candidates)
 	if len(candidates) == 0 {
 		return ErrNoSource
@@ -184,7 +179,18 @@ func (b *Builder) Ensure(ctx context.Context, file *models.MediaFile, language s
 	if stored.Identity == ident && (stored.State == StateComplete || stored.State == StateFailed || stored.State == StateBuilding) {
 		carried = slices.Clone(stored.Source.Skipped)
 	}
-	won, err := b.cfg.Store.Claim(ctx, key, holder, ident, Describe(refs, carried))
+	src := Describe(refs, carried)
+	if !b.cfg.Lister.readsPictures(language) {
+		// Pictures are listed here only when the row holds, or will hold, what
+		// another server read from them. It is not this server's to replace,
+		// and a build of newer text must not record them as failed.
+		if src.Chosen != nil && src.Chosen.Kind == KindPicture {
+			return ErrNoSource
+		}
+		candidates = slices.DeleteFunc(candidates, func(c Candidate) bool { return c.Ref.Kind == KindPicture })
+		refs = refsOf(candidates)
+	}
+	won, err := b.cfg.Store.Claim(ctx, key, holder, ident, src)
 	if err != nil || !won {
 		return err
 	}
