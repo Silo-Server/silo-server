@@ -147,3 +147,15 @@ export function stream({ listed, live = false, fmp4 = false, silent = false }: S
     lastListed: () => details.fragments.at(-1),
   };
 }
+
+/** An fMP4 stream loaded from 0:28 to the end, with nothing in `buffered`. */
+export function tail({ started = false, playhead = 0, startPosition = 28.2, from = 14 } = {}) {
+  const player = stream({ listed: 34, fmp4: true });
+  player.buffer();
+  Object.assign(player.hls, { hasEnoughToStart: started, startPosition });
+  player.video.currentTime = playhead;
+  player.load(from, 14, ONE_TRACK_OF_FMP4);
+  player.empty(15);
+  player.end.check();
+  return player;
+}

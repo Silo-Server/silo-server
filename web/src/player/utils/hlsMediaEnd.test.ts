@@ -1,6 +1,6 @@
 import type { BufferCreatedData, Fragment, InitPTSFoundData } from "hls.js";
 import { describe, expect, it } from "vitest";
-import { ONE_TRACK_OF_FMP4, response, stream } from "./hlsMediaEnd.test-support";
+import { ONE_TRACK_OF_FMP4, response, stream, tail } from "./hlsMediaEnd.test-support";
 
 it("ends at the last segment with media, and again after a seek back", () => {
   const { details, hls, video, end, signalEnd, load, evict, empty, lastListed } = stream({
@@ -388,18 +388,6 @@ describe("the time offset that hls.js takes from a segment", () => {
 });
 
 describe("a start where only one track of an fMP4 stream is left", () => {
-  /** Loaded from 0:28 to the end, with nothing in `buffered`. */
-  const tail = ({ started = false, playhead = 0, startPosition = 28.2, from = 14 } = {}) => {
-    const player = stream({ listed: 34, fmp4: true });
-    player.buffer();
-    Object.assign(player.hls, { hasEnoughToStart: started, startPosition });
-    player.video.currentTime = playhead;
-    player.load(from, 14, ONE_TRACK_OF_FMP4);
-    player.empty(15);
-    player.end.check();
-    return player;
-  };
-
   it("loads what is before it, until there is some of both, and starts where it should", () => {
     const { hls, video, end, signalEnd, buffer, load } = tail();
     expect(hls.startLoad).toHaveBeenCalledExactlyOnceWith(26, true);
@@ -441,13 +429,13 @@ describe("a start where only one track of an fMP4 stream is left", () => {
       startPosition: 20,
     });
     expect(hls.startLoad).not.toHaveBeenCalled();
-    expect(video.currentTime).toBe(26);
+    expect(video.currentTime).toBe(27);
     video.seeking = true;
     load(13, 13, ONE_TRACK_OF_FMP4);
-    expect(video.currentTime).toBe(24);
+    expect(video.currentTime).toBe(25);
     buffer([24, 26]);
     // It may have played on a little already.
-    video.currentTime = 24.1;
+    video.currentTime = 25.1;
     load(12, 12);
     expect(video.currentTime).toBe(28.2);
     expect(signalEnd).toHaveBeenCalledOnce();
@@ -455,7 +443,7 @@ describe("a start where only one track of an fMP4 stream is left", () => {
 
   it("goes by the start position after hls.js recovered from a media error", () => {
     const { video, buffer, load } = tail({ started: true });
-    expect(video.currentTime).toBe(26);
+    expect(video.currentTime).toBe(27);
     buffer([26, 28]);
     load(13, 13);
     expect(video.currentTime).toBe(28.2);
@@ -471,13 +459,13 @@ describe("a start where only one track of an fMP4 stream is left", () => {
 
   it("does not take the viewer back who returned to where it had left the playhead", () => {
     const { video, end, buffer, load } = tail({ started: true, playhead: 28.2 });
-    expect(video.currentTime).toBe(26);
+    expect(video.currentTime).toBe(27);
     video.currentTime = 5;
     end.check();
-    video.currentTime = 26.5;
+    video.currentTime = 27.1;
     buffer([26, 28]);
     load(13, 13);
-    expect(video.currentTime).toBe(26.5);
+    expect(video.currentTime).toBe(27.1);
   });
 
   it("does not take the viewer back who went to 0 before the start", () => {

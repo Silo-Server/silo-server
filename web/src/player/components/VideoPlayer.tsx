@@ -3242,6 +3242,11 @@ export function VideoPlayer({
     let mediaEnd: ReturnType<typeof createHlsMediaEnd> | null = null;
     const currentMediaEnd = () => (!destroyed && hlsRef.current === hls ? mediaEnd : null);
     const checkMediaEnd = () => currentMediaEnd()?.check();
+    // hls.js listens for this too, and drops what it was loading.
+    const onMediaEndSeeking = () => {
+      currentMediaEnd()?.seeking();
+      window.setTimeout(checkMediaEnd);
+    };
 
     // Settles the player into a deliberate paused state: the startup guard is
     // told playback is viable so it does not report a bogus startup timeout,
@@ -3464,6 +3469,7 @@ export function VideoPlayer({
               (removal) => hls?.trigger(Hls.Events.BUFFER_FLUSHING, removal),
             );
             video.addEventListener("timeupdate", checkMediaEnd);
+            video.addEventListener("seeking", onMediaEndSeeking);
             hls.on(Hls.Events.ERROR, (_event, data) => {
               if (data.details === Hls.ErrorDetails.FRAG_PARSING_ERROR)
                 currentMediaEnd()?.segmentEmpty(data.frag);
@@ -3842,6 +3848,7 @@ export function VideoPlayer({
       video.removeEventListener("suspend", endHoldOnceLoaded);
       video.removeEventListener("canplay", endHoldOnceLoaded);
       video.removeEventListener("timeupdate", checkMediaEnd);
+      video.removeEventListener("seeking", onMediaEndSeeking);
       stopDraining();
       if (engineSession) {
         // Restores the element's own media pipeline before it is reset below.

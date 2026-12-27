@@ -1381,6 +1381,10 @@ describe("VideoPlayer session end", () => {
     expect(foundOffset).toEqual(timeOffset);
     // The element can't start on the last segment alone.
     expect(hlsJS.startLoad).toHaveBeenCalledExactlyOnceWith(0, true);
+    // For a seek hls.js stops loading, after the player has heard of it.
+    fireEvent.seeking(video);
+    expect(hlsJS.startLoad).toHaveBeenCalledOnce();
+    await waitFor(() => expect(hlsJS.startLoad).toHaveBeenCalledTimes(2));
     setBuffered(1);
     // A seek past the missing segment loads nothing more, so it has to end it.
     expect(hlsJS.trigger).not.toHaveBeenCalled();
