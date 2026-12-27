@@ -2655,6 +2655,7 @@ func (s *MetadataService) processInternal(ctx context.Context, req ProcessReques
 		// Each provider's seasons and episodes are kept apart until both are
 		// fetched: one provider numbers the series (mergeSeriesStructure).
 		structures := newProviderStructures()
+		failed := make(map[capabilityKey]bool)
 		seasonsComplete := true
 		for i, p := range seasonChain {
 			if seasonProviders[i] == nil {
@@ -2687,6 +2688,7 @@ func (s *MetadataService) processInternal(ctx context.Context, req ProcessReques
 					"provider", p.Slug(), "error", err)
 				if !errors.Is(err, ErrLocalMetadataUnavailable) {
 					structures.of(p.Slug(), isIdentityHinter).failed = true
+					failed[chainProviderKey(p)] = true
 					continue
 				}
 				// A fill-empty pass keeps the seasons the local provider could read.
@@ -2799,6 +2801,7 @@ func (s *MetadataService) processInternal(ctx context.Context, req ProcessReques
 						"provider", p.Slug(), "season", seasonNumber, "error", err)
 					if !errors.Is(err, ErrLocalMetadataUnavailable) {
 						structures.of(p.Slug(), isIdentityHinter).failed = true
+						failed[chainProviderKey(p)] = true
 						continue
 					}
 					// A fill-empty pass keeps the episodes the local provider could read.
@@ -2824,6 +2827,11 @@ func (s *MetadataService) processInternal(ctx context.Context, req ProcessReques
 		if err != nil {
 			return nil, err
 		}
+		chain, err := s.seriesDefaultStructureChain(ctx, req.ContentID, episodeChain)
+		if err != nil {
+			return nil, err
+		}
+		structures.selectDateProviders(chain, failed)
 		var structureSlug string
 		if explicitOrder {
 			allSeasons, allEpisodes, structureSlug = mergeSeriesStructure(structures.list, structures.episodeChain, episodeOrder.Provider, req.Language)
@@ -2851,12 +2859,7 @@ func (s *MetadataService) processInternal(ctx context.Context, req ProcessReques
 			// is TMDB's S1E35), and every numbering is stored. Without an
 			// explicit order, the calendar and air dates follow the
 			// provider that numbers the series.
-			chain := episodeChain
 			if !explicitOrder {
-				chain, err = s.seriesDefaultStructureChain(ctx, req.ContentID, episodeChain)
-				if err != nil {
-					return nil, err
-				}
 				preferred := firstRemoteEpisodeProvider(chain)
 				structure.reviseDates = preferred == "" // Local NFOs are the only source.
 				structure.defaultOrder, structure.defaultListing = defaultOrderMarking(structures, preferred)
@@ -2874,16 +2877,10 @@ func (s *MetadataService) processInternal(ctx context.Context, req ProcessReques
 				structureSlug = listing.provider
 				structure.reviseDates = true
 			}
-			// Resolve the listing's installation in series order, even when
-			// only one library supplied this refresh's episodes.
-			var dateProvider capabilityKey
-			for _, p := range chain {
-				if remoteEpisodeProvider(p) && p.Slug() == structureSlug {
-					dateProvider = chainProviderKey(p)
-					break
-				}
-			}
-			allSeasons, allEpisodes = mergeSeriesByNumber(structures, req.Language, dateProvider)
+			allSeasons, allEpisodes = mergeSeriesByNumber(structures, req.Language, structureSlug)
+		}
+		if structureSlug != "" && s.chainRepo != nil {
+			structure.dateChain = episodeDateChain(chain, structureSlug)
 		}
 		ctx = withEpisodeStructure(ctx, structure)
 	}
@@ -7963,8 +7960,8 @@ func (s *MetadataService) persistSeasonAndEpisodeRows(
 		// an episode. An unreadable NFO may hold a higher-priority date.
 		refreshDates := isCanonicalWrite && structure.reviseDates && localMetadataUnreadableLevels(ctx)&localArtworkEpisode == 0
 		episodeWriteCtx := ctx
-		if refreshDates && mergeMode == MergeFillEmpty && structure.dateFolderID != 0 {
-			episodeWriteCtx = catalog.WithEpisodeDateScope(ctx, structure.dateFolderID)
+		if refreshDates && mergeMode == MergeFillEmpty {
+			episodeWriteCtx = catalog.WithEpisodeDateScope(ctx, structure.dateFolderID, structure.dateChainCurrent())
 		}
 		prepareEpisode := func(ep EpisodeResult, forcePointRead bool) (preparedEpisodeWrite, bool) {
 			existingEpisode, err := loadEpisode(ep, forcePointRead)

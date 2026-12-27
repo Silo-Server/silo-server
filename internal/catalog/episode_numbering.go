@@ -66,13 +66,9 @@ type EpisodeProvider struct {
 	Metadata     json.RawMessage
 }
 
-// ReadSeasonRequestOrder runs the same check before provider work and in the
-// transaction that accepts the request.
-func ReadSeasonRequestOrder(ctx context.Context, db interface {
-	QueryRow(context.Context, string, ...any) pgx.Row
-}, seriesID string) (SeasonRequestOrder, error) {
-	var order SeasonRequestOrder
-	err := db.QueryRow(ctx, `
+// Season requests and episode date writes must see the same enabled
+// installations, including legacy chains and manifest-ranked fallbacks.
+const episodeProviderCandidatesSQL = `
 		WITH folders AS (
 			SELECT f.id, f.episode_order_provider, f.sort_order
 			FROM media_item_libraries mil JOIN media_folders f ON f.id = mil.media_folder_id
@@ -99,7 +95,18 @@ func ReadSeasonRequestOrder(ctx context.Context, db interface {
 			  AND NOT (pi.kind = 'builtin' AND EXISTS (
 			    SELECT 1 FROM entries e WHERE e.media_folder_id = f.id
 			      AND e.plugin_installation_id = pi.id AND e.capability_id = pc.capability_id))
-		)
+		)`
+
+const episodeProviderChainSQL = `COALESCE((SELECT json_agg(c ORDER BY folder, priority, installation, slug)::text
+		              FROM candidates c), '')`
+
+// ReadSeasonRequestOrder runs the same check before provider work and in the
+// transaction that accepts the request.
+func ReadSeasonRequestOrder(ctx context.Context, db interface {
+	QueryRow(context.Context, string, ...any) pgx.Row
+}, seriesID string) (SeasonRequestOrder, error) {
+	var order SeasonRequestOrder
+	err := db.QueryRow(ctx, episodeProviderCandidatesSQL+`
 		SELECT COALESCE((SELECT revision FROM series_episode_orders WHERE series_id = $1), 0),
 		    EXISTS (SELECT 1 FROM series_episode_orders o WHERE o.series_id = $1 AND `+renumberingEpisodeOrder+`)
 		    OR EXISTS (SELECT 1 FROM episodes e WHERE e.series_id = $1 AND NOT e.unlisted
@@ -108,8 +115,7 @@ func ReadSeasonRequestOrder(ctx context.Context, db interface {
 		        (SELECT episode_order_provider FROM folders WHERE episode_order_provider <> ''
 		         ORDER BY sort_order, id LIMIT 1), ''),
 		    EXISTS (SELECT 1 FROM fallback),
-		    COALESCE((SELECT json_agg(c ORDER BY folder, priority, installation, slug)::text
-		              FROM candidates c), '')`, seriesID).Scan(&order.Revision, &order.Renumbered, &order.Provider, &order.UsesFallback, &order.chain)
+		    `+episodeProviderChainSQL, seriesID).Scan(&order.Revision, &order.Renumbered, &order.Provider, &order.UsesFallback, &order.chain)
 	if order.Provider != "" {
 		order.chain = ""
 		order.UsesFallback = false
@@ -125,13 +131,37 @@ func (r *ItemRepository) SeasonRequestOrder(ctx context.Context, seriesID string
 	}
 	// Resolve only what the insert will compare. A second query could see
 	// a temporary chain change that gets reverted before insertion.
-	var candidates []EpisodeProvider
-	if order.chain != "" {
-		if err := json.Unmarshal([]byte(order.chain), &candidates); err != nil {
-			return order, err
-		}
+	candidates, err := episodeProviders(order.chain)
+	if err != nil {
+		return order, err
 	}
 	provider, err := defaultProvider(candidates)
 	order.Renumbered = provider != "" && provider != seasonProviderTMDB
 	return order, err
+}
+
+func episodeProviders(chain string) ([]EpisodeProvider, error) {
+	var candidates []EpisodeProvider
+	if chain != "" {
+		if err := json.Unmarshal([]byte(chain), &candidates); err != nil {
+			return nil, err
+		}
+	}
+	return candidates, nil
+}
+
+// SetChainTx locks the folder even when it replaces an empty chain. Read
+// the candidates in a new statement after any concurrent edit commits.
+func lockEpisodeProviders(ctx context.Context, tx pgx.Tx, seriesID string) ([]EpisodeProvider, error) {
+	if _, err := tx.Exec(ctx, `
+		SELECT f.id FROM media_item_libraries mil
+		JOIN media_folders f ON f.id = mil.media_folder_id
+		WHERE mil.content_id = $1 ORDER BY f.id FOR SHARE OF f, mil`, seriesID); err != nil {
+		return nil, err
+	}
+	var chain string
+	if err := tx.QueryRow(ctx, episodeProviderCandidatesSQL+" SELECT "+episodeProviderChainSQL, seriesID).Scan(&chain); err != nil {
+		return nil, err
+	}
+	return episodeProviders(chain)
 }

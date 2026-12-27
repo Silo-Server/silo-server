@@ -45,6 +45,13 @@ Seasons chain and the files name. A full refresh then still lists the rows at
 its numbers. When a scan finds a file named for an unlisted row's numbers, it
 lists the row again so the file links to it (`relistDefaultOrderEpisodeSlot`).
 
+When libraries use different installations of the same provider, only the
+first installation in the series' combined Episodes chain can supply a
+replacement date for that provider. This applies to saved orders too. A
+failure in a later installation leaves the first one's answer usable. The
+write checks the chain again under the library locks. If the selection
+changed during the refresh, existing dates stay until the next refresh.
+
 One provider numbers a series with an explicit order: its **structure
 provider**. A metadata refresh fetches every remote provider's seasons and
 episodes and keeps them apart until the structure is chosen

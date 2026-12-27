@@ -790,7 +790,7 @@ func (s *MetadataService) seriesShowsOtherNumberingFor(ctx context.Context, seri
 // in chain order: the merge of a series without an explicit order, whose
 // providers all number it in their default order. Only the listing provider
 // and local NFOs can revise a stored air date.
-func mergeSeriesByNumber(structures *providerStructures, language string, dateProvider capabilityKey) ([]SeasonResult, []EpisodeResult) {
+func mergeSeriesByNumber(structures *providerStructures, language, dateProvider string) ([]SeasonResult, []EpisodeResult) {
 	seasonResults := make(map[int]*SeasonResult)
 	for _, p := range structures.list {
 		accumulateSeasonResults(seasonResults, p.seasons, language)
@@ -802,11 +802,8 @@ func mergeSeriesByNumber(structures *providerStructures, language string, datePr
 			continue
 		}
 		p := &structures.list[i]
-		for j := range p.episodes {
-			ep := &p.episodes[j]
-			if p.local || (slug == dateProvider.capabilityID && ep.installationID == dateProvider.installationID) {
-				ep.refreshAirDate = validEpisodeDate(ep.AirDate)
-			}
+		if p.local || slug == dateProvider {
+			p.qualifyAirDates()
 		}
 		accumulateEpisodeResults(episodeResults, p.episodes, language)
 	}

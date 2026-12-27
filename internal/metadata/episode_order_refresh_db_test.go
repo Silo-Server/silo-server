@@ -527,9 +527,33 @@ func TestScheduledSeriesRefreshUpdatesEpisodeAirDatesDB(t *testing.T) {
 			p.installationID = id
 			return p
 		}
-		first, second := plugin(1, ""), plugin(2, "2099-02-09")
+		down := func(id int) *PluginProvider {
+			p := newTestPluginProvider(t, "tvdb", &fakePluginMetadataClient{getEpisodesErr: errors.New("episodes unavailable")})
+			p.installationID = id
+			return p
+		}
+		primaryID := insertTestInstallation(t, pool, "plugin", true)
+		secondaryID := insertTestInstallation(t, pool, "plugin", true)
+		insertTestCapability(t, pool, primaryID, "tvdb", `{}`)
+		insertTestCapability(t, pool, secondaryID, "tvdb", `{}`)
+		first, second := plugin(primaryID, ""), plugin(secondaryID, "2099-02-09")
+		var folder int
+		if err := pool.QueryRow(ctx, `SELECT media_folder_id FROM media_item_libraries WHERE content_id = $1`, fx.series).Scan(&folder); err != nil {
+			t.Fatal(err)
+		}
+		f.service.chainRepo = NewChainRepository(pool)
+		setChain := func(folderID, installationID int) {
+			t.Helper()
+			if err := f.service.chainRepo.SetChain(ctx, folderID, []ChainEntry{{
+				PluginInstallationID: installationID, CapabilityID: "tvdb", ContentLevel: "episode", Enabled: true,
+			}}); err != nil {
+				t.Fatal(err)
+			}
+		}
+		setChain(folder, primaryID)
 		cacheSeriesChains(t, pool, f, fx.series, first)
 		other := insertTestFolder(t, pool, "series")
+		setChain(other, secondaryID)
 		if _, err := pool.Exec(ctx, `INSERT INTO media_item_libraries (content_id, media_folder_id) VALUES ($1, $2)`, fx.series, other); err != nil {
 			t.Fatal(err)
 		}
@@ -544,18 +568,54 @@ func TestScheduledSeriesRefreshUpdatesEpisodeAirDatesDB(t *testing.T) {
 				t.Errorf("E4 date = %v, want %s", ep.AirDate, want)
 			}
 		}
-		if _, err := f.service.ProcessWithProviders(ctx, ProcessRequest{
-			ContentID: fx.series, FolderID: strconv.Itoa(other), Language: "en", Mode: ModeScheduledRefresh,
-		}, []Provider{second}); err != nil {
-			t.Fatal(err)
+		refreshOther := func() {
+			t.Helper()
+			if _, err := f.service.ProcessWithProviders(ctx, ProcessRequest{
+				ContentID: fx.series, FolderID: strconv.Itoa(other), Language: "en", Mode: ModeScheduledRefresh,
+			}, []Provider{second}); err != nil {
+				t.Fatal(err)
+			}
 		}
+		refreshOther()
 		checkDate("2099-01-12")
 		// The same rule applies when both installations answer in one pass.
 		refreshSeriesWith(t, f, fx.series, first, second)
 		checkDate("2099-01-12")
-		refreshSeriesWith(t, f, fx.series, plugin(1, "2099-02-16"), second)
+		refreshSeriesWith(t, f, fx.series, down(primaryID), second)
+		checkDate("2099-01-12")
+		refreshSeriesWith(t, f, fx.series, plugin(primaryID, "2099-02-16"), down(secondaryID))
 		checkDate("2099-02-16")
+
+		// Change the chain after the provider response has been merged.
+		f.service.episodeRepo = changeChainBeforeWrite{f.episodes, func() { setChain(folder, secondaryID) }}
+		refreshSeriesWith(t, f, fx.series, plugin(primaryID, "2099-02-23"), second)
+		checkDate("2099-02-16")
+		f.service.episodeRepo = f.episodes
+		setChain(folder, primaryID)
+
+		// A saved order selects the provider by slug. Only the series'
+		// chosen installation of it can reschedule a fileless episode.
+		if _, err := pool.Exec(ctx, `INSERT INTO series_episode_orders (series_id, provider, order_id, layout)
+			VALUES ($1, 'tvdb', 'dvd', 'seasons')`, fx.series); err != nil {
+			t.Fatal(err)
+		}
+		refreshSeriesWith(t, f, fx.series, plugin(primaryID, "2099-03-02"), second)
+		checkDate("2099-03-02")
+		refreshOther()
+		checkDate("2099-03-02")
+		refreshSeriesWith(t, f, fx.series, first, second)
+		checkDate("2099-03-02")
 	})
+}
+
+type changeChainBeforeWrite struct {
+	metadataEpisodeRepo
+	change func()
+}
+
+func (r changeChainBeforeWrite) BulkUpsert(ctx context.Context, seriesID string, episodes []*models.Episode) error {
+	r.change()
+	return r.metadataEpisodeRepo.BulkUpsert(ctx, seriesID, episodes)
 }
 
 type singleEpisodeFallbackRepo struct{ metadataEpisodeRepo }

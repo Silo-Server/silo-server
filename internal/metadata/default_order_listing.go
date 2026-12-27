@@ -63,6 +63,22 @@ func (s *MetadataService) DefaultEpisodeProvider(rows []catalog.EpisodeProvider)
 	if len(s.staticProviders) != 0 {
 		return firstRemoteEpisodeProvider(s.staticProviders), nil
 	}
+	for _, row := range orderedEpisodeProviders(rows) {
+		if !row.Builtin {
+			return row.Slug, nil
+		}
+		provider, ok := builtinProvider(row.Slug)
+		if !ok {
+			return "", fmt.Errorf("unknown built-in episode provider %q", row.Slug)
+		}
+		if slug := firstRemoteEpisodeProvider([]Provider{provider}); slug != "" {
+			return slug, nil
+		}
+	}
+	return "", nil
+}
+
+func orderedEpisodeProviders(rows []catalog.EpisodeProvider) []catalog.EpisodeProvider {
 	rows = slices.DeleteFunc(rows, func(row catalog.EpisodeProvider) bool {
 		return row.Fallback && !providerEligibleForFallback(row.Metadata, "episode")
 	})
@@ -91,19 +107,45 @@ func (s *MetadataService) DefaultEpisodeProvider(rows []catalog.EpisodeProvider)
 		}
 		return cmp.Compare(a.Priority, b.Priority)
 	})
-	for _, row := range rows {
-		if !row.Builtin {
-			return row.Slug, nil
+	return rows
+}
+
+// Keep the remote chain through the numbering installation. A save can
+// change its priority or replace it without changing the series order.
+func episodeDateChain(chain []Provider, slug string) []capabilityKey {
+	var keys []capabilityKey
+	for _, p := range chain {
+		key := chainProviderKey(p)
+		if key.installationID == 0 {
+			continue
 		}
-		provider, ok := builtinProvider(row.Slug)
-		if !ok {
-			return "", fmt.Errorf("unknown built-in episode provider %q", row.Slug)
-		}
-		if slug := firstRemoteEpisodeProvider([]Provider{provider}); slug != "" {
-			return slug, nil
+		keys = append(keys, key)
+		if p.Slug() == slug {
+			return keys
 		}
 	}
-	return "", nil
+	return nil
+}
+
+func (s episodeStructure) dateChainCurrent() func([]catalog.EpisodeProvider) bool {
+	if len(s.dateChain) == 0 {
+		return nil
+	}
+	return func(rows []catalog.EpisodeProvider) bool {
+		// Like resolveLibrariesChain, keep each installation's first position.
+		var keys []capabilityKey
+		for _, row := range orderedEpisodeProviders(rows) {
+			key := capabilityKey{row.Installation, row.Slug}
+			if row.Builtin || slices.Contains(keys, key) {
+				continue
+			}
+			keys = append(keys, key)
+			if len(keys) == len(s.dateChain) {
+				return slices.Equal(keys, s.dateChain)
+			}
+		}
+		return false
+	}
 }
 
 // artworkOnly reports whether p's seasons and episodes, if any, are only

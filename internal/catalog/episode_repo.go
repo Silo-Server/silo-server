@@ -470,19 +470,38 @@ func renderEpisodeConflictUpdate(list []episodeConflictAssignment) string {
 
 type episodeDateScopeKey struct{}
 
-// WithEpisodeDateScope keeps stored dates for episodes in other libraries.
-// A refresh of one folder may have missed their local metadata.
-func WithEpisodeDateScope(ctx context.Context, folderID int) context.Context {
-	return context.WithValue(ctx, episodeDateScopeKey{}, folderID)
+type episodeDateScope struct {
+	folderID int
+	current  func([]EpisodeProvider) bool
+}
+
+// WithEpisodeDateScope keeps stored dates if a scoped refresh missed another
+// library's local metadata or the numbering installation changed mid-refresh.
+func WithEpisodeDateScope(ctx context.Context, folderID int, current func([]EpisodeProvider) bool) context.Context {
+	if folderID == 0 && current == nil {
+		return ctx
+	}
+	return context.WithValue(ctx, episodeDateScopeKey{}, episodeDateScope{folderID, current})
 }
 
 // Read membership after taking the same series lock as membership writers,
 // in the transaction that will store the dates. Match the upsert's conflict
 // key because a proposed content ID need not be the stored ID.
 func sharedEpisodeDates(ctx context.Context, tx pgx.Tx, seriesID string, locked map[string]struct{}) (map[episodeKey]time.Time, error) {
-	folderID, _ := ctx.Value(episodeDateScopeKey{}).(int)
-	if folderID == 0 || len(locked) == 0 {
+	scope, ok := ctx.Value(episodeDateScopeKey{}).(episodeDateScope)
+	if !ok || len(locked) == 0 {
 		return nil, nil
+	}
+	stale := false
+	if scope.current != nil {
+		providers, err := lockEpisodeProviders(ctx, tx, seriesID)
+		if err != nil {
+			return nil, fmt.Errorf("check episode date provider: %w", err)
+		}
+		stale = !scope.current(providers)
+		if !stale && scope.folderID == 0 {
+			return nil, nil
+		}
 	}
 	if _, err := tx.Exec(ctx, lockSeriesAirDatesSQL, []string{seriesID}); err != nil {
 		return nil, fmt.Errorf("lock series for scoped episode dates: %w", err)
@@ -490,10 +509,10 @@ func sharedEpisodeDates(ctx context.Context, tx pgx.Tx, seriesID string, locked 
 	rows, err := tx.Query(ctx, `
 		SELECT e.season_number, e.episode_number, e.air_date
 		FROM episodes e
-		WHERE e.content_id = ANY($1::text[]) AND e.air_date IS NOT NULL AND EXISTS (
+		WHERE e.content_id = ANY($1::text[]) AND e.air_date IS NOT NULL AND ($3 OR EXISTS (
 			SELECT 1 FROM episode_libraries el
 			WHERE el.episode_id = e.content_id AND el.media_folder_id <> $2
-		)`, slices.Collect(maps.Keys(locked)), folderID)
+		))`, slices.Collect(maps.Keys(locked)), scope.folderID, stale)
 	if err != nil {
 		return nil, fmt.Errorf("read shared episode dates: %w", err)
 	}
