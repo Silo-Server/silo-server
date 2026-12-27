@@ -69,6 +69,7 @@ const reads = (op: string) => vi.mocked(v2).mock.calls.filter(([key]) => key ===
 beforeEach(() => {
   stubRadixDom();
   answers = {
+    "GET /api/v2/request-system/status": () => ({ active: false, approves: [] }),
     "GET /api/v2/admin/tv/settings": () => ({
       enabled: true,
       live_enabled: true,

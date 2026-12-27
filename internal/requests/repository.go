@@ -1243,7 +1243,7 @@ func (r *Repository) updateIntegration(ctx context.Context, exec requestExecutor
 			return nil, fmt.Errorf("lock request integration: %w", err)
 		}
 		if hasKey && !sameIntegrationBaseURL(i.BaseURL, storedBaseURL) {
-			return nil, &ValidationError{FieldErrors: map[string]string{fieldAPIKey: integrationKeyReentry}}
+			return nil, &ValidationError{FieldErrors: map[string]string{integrationKeyField: integrationKeyReentry}}
 		}
 	}
 	row := exec.QueryRow(ctx, `

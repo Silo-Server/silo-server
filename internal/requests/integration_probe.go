@@ -13,8 +13,8 @@ import (
 
 // Editor fields named in validation errors.
 const (
-	fieldBaseURL = "base_url"
-	fieldAPIKey  = "api_key_ref"
+	fieldBaseURL        = "base_url"
+	integrationKeyField = "api_key_ref"
 )
 
 // Host-written messages for a request server the editor cannot use. The
@@ -22,7 +22,7 @@ const (
 // (status lines, dial errors, response bodies) and never reaches the admin;
 // these sentences are chosen by classifying it instead.
 const (
-	integrationAddressMessage = "Enter the server's address, like http://192.168.1.10:8989."
+	integrationAddressMessage = "Enter the server's address, like https://example.com."
 	integrationKeyMissing     = "Enter the server's API key."
 	integrationKeyRejected    = "The server rejected this API key."
 
@@ -181,7 +181,7 @@ func classifyIntegrationError(err error) error {
 	if match := integrationHTTPStatus.FindStringSubmatch(message); match != nil {
 		switch match[1] {
 		case "401", "403":
-			return fieldError(fieldAPIKey, integrationKeyRejected)
+			return fieldError(integrationKeyField, integrationKeyRejected)
 		case "404":
 			return fieldError(fieldBaseURL, integrationNotService)
 		}
@@ -196,7 +196,7 @@ func classifyIntegrationError(err error) error {
 		strings.Contains(lower, "base url is required"):
 		return fieldError(fieldBaseURL, integrationAddressMessage)
 	case strings.Contains(lower, "api key is required"):
-		return fieldError(fieldAPIKey, integrationKeyMissing)
+		return fieldError(integrationKeyField, integrationKeyMissing)
 	}
 
 	detail := ""

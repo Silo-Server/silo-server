@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/Silo-Server/silo-plugin-sdk/pkg/pluginsdk/httpclient"
+
 	"github.com/Silo-Server/silo-server/internal/catalog"
 )
 
