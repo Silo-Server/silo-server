@@ -120,7 +120,7 @@ func TestVersionChoiceDB(t *testing.T) {
 	both, only, cut, wide, split := movie("both"), movie("only"), movie("cut"), movie("wide"), movie("split", elsewhere)
 	both4K, bothHD := version(both, "", f.folderID, 90, "2160p", 3840), version(both, "", f.folderID, 90, "1080p", 1920)
 	only4K := version(only, "", f.folderID, 90, "4K", 3840)
-	// A 4K cut of another length cannot play in the shorter one's slot.
+	// A 4K cut of another length does not play whole in the shorter one's slot.
 	cutHD, cut4K := version(cut, "", f.folderID, 90, "1080p", 1920), version(cut, "", f.folderID, 120, "2160p", 3840)
 	// Its tracks say 4K, as playback reads them, though its label does not.
 	wide4K := version(wide, "", f.folderID, 90, "", 3840)
