@@ -419,7 +419,9 @@ func (r *Repository) layOut(ctx context.Context, rule Rule, content Content, can
 		return nil, false, err
 	}
 	timeline, reached, capped := RebuildRotation(rule, *content.Rotation, candidates, slots, progress, now, window)
-	if !reached.Through.Equal(progress.Through) {
+	// The movies' place also moves without a new slot, when the last one is
+	// drawn anew (redrawMovie): the next build goes on from this timeline.
+	if !reached.Through.Equal(progress.Through) || reached.Movies != progress.Movies {
 		raw, err := json.Marshal(reached)
 		if err != nil {
 			return nil, false, err

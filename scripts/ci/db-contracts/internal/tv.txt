@@ -270,3 +270,4 @@
 # channel that changes them keeps its place.
 ./internal/tv TestVersionChoiceDB
 ./internal/tv TestVersionChoiceKeepsThePlaceDB
+./internal/tv TestVersionChoiceLeavesTheNewGuideAloneDB

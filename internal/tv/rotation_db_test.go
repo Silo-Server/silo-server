@@ -227,3 +227,53 @@ func TestVersionChoiceKeepsThePlaceDB(t *testing.T) {
 		})
 	}
 }
+
+// The guide laid out when the versions change stands: later builds only add to
+// its end. Whether a movie's new place could upset it depends on the draw, so
+// several seeds are tried, which takes the test over a second.
+func TestVersionChoiceLeavesTheNewGuideAloneDB(t *testing.T) {
+	f := newContentFixture(t)
+	ctx := context.Background()
+	genre := "Guide-" + f.prefix
+	version := func(item, episode string, minutes int) {
+		for _, resolution := range []string{"2160p", "1080p"} {
+			id := f.addFile(t, fileSeed{Item: item, Episode: episode, Folder: f.folderID, Minutes: minutes})
+			f.exec(t, `UPDATE media_files SET resolution = $2 WHERE id = $1`, id, resolution)
+		}
+	}
+	for i := range 8 {
+		name := "guide-movie-" + strconv.Itoa(i)
+		version(f.addItem(t, name, "movie", name, genre, f.folderID), "", 90)
+	}
+	for _, name := range []string{"guide-a", "guide-b"} {
+		show := f.addItem(t, name, "series", name, genre, f.folderID)
+		f.exec(t, `INSERT INTO episodes (content_id, series_id, season_number, episode_number, title, unlisted) VALUES ($1 || '-e1', $1, 1, 1, '', false)`, show)
+		version(show, show+"-e1", 30)
+	}
+	selector := func(versions VersionChoice) string {
+		content, err := NormalizeContent(Content{Filter: filterOf(ScopeBoth, catalog.QueryRule{Field: "genre", Op: "is", Value: genre}), Versions: versions, Rotation: &Rotation{}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(MarshalContent(content))
+	}
+	start := time.Now().Truncate(time.Second)
+	for seed := range 12 {
+		channelID := f.addChannel(t, "Guide "+strconv.Itoa(seed), true, selector(VersionsAny))
+		f.exec(t, `UPDATE tv_virtual_rules SET ordering = 'shuffle_shows', anchor_at = $2, seed = $3 WHERE channel_id = $1`, channelID, start, seed)
+		build := func(after time.Duration) MaterializeResult {
+			result, err := f.materializer.Materialize(ctx, channelID, start.Add(after))
+			if err != nil {
+				t.Fatal(err)
+			}
+			return result
+		}
+		build(0)
+		build(7 * time.Hour) // counts what has started, before the versions change
+		f.exec(t, `UPDATE tv_virtual_rules SET selector = $2 WHERE channel_id = $1`, channelID, selector(VersionsSkip4KOnly))
+		build(7 * time.Hour)
+		if later := build(12 * time.Hour); later.Deleted > 0 {
+			t.Errorf("seed %d: a later build replaced %d slots of the guide", seed, later.Deleted)
+		}
+	}
+}
