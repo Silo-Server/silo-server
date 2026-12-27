@@ -1,0 +1,2 @@
+# A fulfilled request stays closed if a later scan removes the movie.
+./internal/requests TestCompletedRequestAfterLibraryRemovalDatabase

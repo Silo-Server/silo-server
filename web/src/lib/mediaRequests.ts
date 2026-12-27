@@ -91,6 +91,8 @@ export function formatRequestDisplayState(state: RequestDisplayState): string {
       return t("web.requests.status.partiallyAvailable");
     case "available":
       return t("web.requests.status.available");
+    case "unavailable":
+      return t("web.requests.status.reason.unavailable");
     default:
       return formatRequestOutcome(state);
   }

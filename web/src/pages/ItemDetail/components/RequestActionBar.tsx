@@ -51,6 +51,7 @@ const STATE_ICONS: Record<RequestDisplayState, LucideIcon> = {
   processing: Hourglass,
   partially_available: Library,
   available: Library,
+  unavailable: Ban,
   declined: Ban,
   cancelled: Ban,
   failed: Ban,

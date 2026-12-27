@@ -1707,7 +1707,7 @@ func requestColumns() string {
 	return `id, provider, media_type, tmdb_id, tvdb_id, imdb_id, title, year,
 	        overview, poster_path, backdrop_path, status, outcome,
 	        requested_by_user_id, requested_by_profile_id, is_anime,
-	        last_error, created_at, updated_at, approved_at, completed_at,
+	        last_error, created_at, updated_at, approved_at, completed_at, fulfilled_notified_at IS NOT NULL,
 	        submit_attempts, submit_lease_until, next_submit_at, outcome_reason, routing_facts, seasons, source, season_details, granted_app_key_id, granted_app_name`
 }
 
@@ -1742,6 +1742,7 @@ func scanRequest(row requestScanner) (*Request, error) {
 		&req.UpdatedAt,
 		&approvedAt,
 		&completedAt,
+		&req.fulfilledNotified,
 		&req.SubmitAttempts,
 		&submitLeaseUntil,
 		&nextSubmitAt,

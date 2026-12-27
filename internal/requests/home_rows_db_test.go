@@ -57,6 +57,55 @@ func newRequestRowsDB(t *testing.T) (pool *pgxpool.Pool, prefix string, account,
 	return pool, prefix, account, other, library
 }
 
+// Read the request back after each catalog change so the test covers both
+// the stored fulfillment marker and the current library match.
+func TestCompletedRequestAfterLibraryRemovalDatabase(t *testing.T) {
+	pool, prefix, account, _, library := newRequestRowsDB(t)
+	ctx := t.Context()
+	repo := NewRepository(pool, nil)
+	svc := NewService(requestsOnStore{repo}, nil,
+		NewCatalogPresence(catalog.NewItemRepository(pool), catalog.NewProviderIDRepository(pool)))
+	id, contentID := prefix+"request", prefix+"movie"
+	tmdbID := 1_500_000_000 + rand.IntN(100_000_000)
+	exec := func(query string, args ...any) {
+		t.Helper()
+		if _, err := pool.Exec(ctx, query, args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	addMovie := func() {
+		t.Helper()
+		exec(`INSERT INTO media_items (content_id, type, title, tmdb_id) VALUES ($1, 'movie', $1, $2)`, contentID, strconv.Itoa(tmdbID))
+		exec(`INSERT INTO media_item_libraries (content_id, media_folder_id) VALUES ($1, $2)`, contentID, library)
+	}
+	check := func(stage string, want State) {
+		t.Helper()
+		rows, err := svc.ListMine(ctx, Viewer{UserID: account, ProfileID: "p1"}, ListFilter{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(rows) != 1 {
+			t.Fatalf("%s: got %d requests, want 1", stage, len(rows))
+		}
+		if got := rows[0].State(); got != want {
+			t.Errorf("%s: got %s, want %s", stage, got, want)
+		}
+	}
+
+	exec(`INSERT INTO media_requests (id, media_type, tmdb_id, title, status, completed_at, requested_by_user_id, requested_by_profile_id)
+		VALUES ($1, 'movie', $2, $1, 'completed', now(), $3, 'p1')`, id, tmdbID, account)
+	check("waiting for first scan", StateProcessing)
+	addMovie()
+	check("imported", StateAvailable)
+	if stamped, err := repo.MarkFulfilledNotified(ctx, id); err != nil || !stamped {
+		t.Fatalf("mark fulfilled: stamped=%v, err=%v", stamped, err)
+	}
+	exec(`DELETE FROM media_items WHERE content_id = $1`, contentID)
+	check("removed", "unavailable")
+	addMovie()
+	check("restored", StateAvailable)
+}
+
 // The request rows list the titles a profile requested that are in the
 // library: not a sibling profile's on the same account, not another
 // account's, not a request still waiting for the library or one that was

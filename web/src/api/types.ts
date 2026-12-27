@@ -1768,6 +1768,7 @@ export type RequestUserState =
   | "processing"
   | "partially_available"
   | "available"
+  | "unavailable"
   | "declined"
   | "cancelled"
   | "failed";

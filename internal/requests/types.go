@@ -314,6 +314,10 @@ type Request struct {
 	// told when the title is available; loaded for the fulfilled notification.
 	Followers []Follower `json:"-"`
 
+	// fulfilledNotified distinguishes a past fulfillment from a download
+	// still waiting for its first library scan.
+	fulfilledNotified bool
+
 	// externalIDsResolved marks a request whose external IDs were just looked
 	// up in this call (CreateRequest), so an immediate submission does not
 	// repeat the provider searches. tvdbLookupFailed records that the latest
@@ -368,6 +372,7 @@ const (
 	// library, not all.
 	StatePartiallyAvailable State = "partially_available"
 	StateAvailable          State = "available"
+	StateUnavailable        State = "unavailable"
 	StateDeclined           State = "declined"
 	StateCancelled          State = "cancelled" //nolint:misspell // matches the outcome spelling
 	StateFailed             State = "failed"
@@ -375,7 +380,8 @@ const (
 
 // State derives the request's user-facing state. A completed request is
 // available once its title is in the library (LibraryContentID attached);
-// until the scan finds it, it is still processing. A season request is
+// before the first scan it is processing, and if it disappears after
+// fulfillment it is unavailable. A season request is
 // available when every requested season is complete (SeasonProgress
 // attached), and partially available while only some of their episodes are
 // in.
@@ -407,6 +413,9 @@ func (r *Request) State() State {
 	case StatusCompleted:
 		if r.LibraryContentID != "" && len(r.Seasons) == 0 {
 			return StateAvailable
+		}
+		if r.fulfilledNotified {
+			return StateUnavailable
 		}
 		return StateProcessing
 	default:

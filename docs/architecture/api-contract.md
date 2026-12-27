@@ -2175,6 +2175,10 @@ profile, filters and ordering; deleting an emitted request or inserting a newer 
 does not shift continuation. Request lists belong to the account; profile gates still
 apply to every call. Provider discovery retains the provider's page numbers.
 
+On a completed request, `state: unavailable` means a scan no longer finds
+the fulfilled media. Show it as a closed request. A download awaiting its
+first scan still reports `processing`. See [Media requests](media-requests.md#state).
+
 `POST /api/v2/requests` is non-retryable after an uncertain response. The database
 prevents concurrent active requests for the same media, but terminal requests no
 longer hold that uniqueness key. Safe automatic retries require a durable client
