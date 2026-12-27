@@ -50949,8 +50949,8 @@ export interface components {
        * @description The administrator's default of the tv.live_buffer_seconds setting: the extra buffer of a profile that has not chosen its own. 0 is Automatic. A client offers the setting only when this is there. Absent when live is not in supported_modes
        */
       live_buffer_default_seconds?: number;
-      /** @description Whether startTVLiveSession takes client_capabilities.direct and gives a live channel that fits it as it came (delivery direct). A client leaves the member out when this is false, or absent as on a server older than it, which refuses it. After a 422 to a start that carried it, read this again. False when live is not in supported_modes */
-      live_direct: boolean;
+      /** @description Whether startTVLiveSession takes client_capabilities.direct and gives a live channel that fits it as it came (delivery direct). Absent where it does not, as on an older server, which refuses the member: leave it out then. After a 422 to a start that carried it, read this again. Absent too when live is not in supported_modes */
+      live_direct?: boolean;
       /** @description Whether startTVLiveSession gives a live channel's HEVC video as it came to a player that declares hevc in client_capabilities.video_codecs, and takes client_capabilities.dynamic_ranges. A client declares neither when this is false, or absent as on a server older than it. It does not say that a channel is HEVC. False when live is not in supported_modes */
       live_hevc: boolean;
       /** @description Whether heartbeatTVLiveSession takes stall_count and stalled_ms. A client sends neither when this is false, or absent as on a server older than it, which refuses them. False when live is not in supported_modes */

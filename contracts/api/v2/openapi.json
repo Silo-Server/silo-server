@@ -77239,7 +77239,7 @@
             "type": "integer"
           },
           "live_direct": {
-            "description": "Whether startTVLiveSession takes client_capabilities.direct and gives a live channel that fits it as it came (delivery direct). A client leaves the member out when this is false, or absent as on a server older than it, which refuses it. After a 422 to a start that carried it, read this again. False when live is not in supported_modes",
+            "description": "Whether startTVLiveSession takes client_capabilities.direct and gives a live channel that fits it as it came (delivery direct). Absent where it does not, as on an older server, which refuses the member: leave it out then. After a 422 to a start that carried it, read this again. Absent too when live is not in supported_modes",
             "type": "boolean"
           },
           "live_hevc": {
@@ -77288,7 +77288,6 @@
           "home_rows",
           "live_stall_reports",
           "live_hevc",
-          "live_direct",
           "revision",
           "state",
           "allowed"
