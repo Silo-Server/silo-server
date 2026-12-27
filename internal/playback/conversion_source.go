@@ -332,8 +332,9 @@ func (c *conversionSource) undecodableFrom(ctx context.Context, lookup decoderLo
 				// The message can be about the next file. Without an answer,
 				// only starts in this one are refused.
 				rest, cancel := context.WithDeadline(ctx, started.Add(audioProfileProbeTimeout))
-				defer cancel()
-				return decoded, c.unsupportedFile(rest, files, decoded, reached), audioUndecodable, nil
+				failed = c.unsupportedFile(rest, files, decoded, reached)
+				cancel()
+				return decoded, failed, audioUndecodable, nil
 			}
 			return decoded, start, audioUndecodable, nil
 		}
