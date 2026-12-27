@@ -442,7 +442,7 @@ func checkHoldWaitingForLock(t *testing.T, scan *Scanner, folderID int, from str
 		t.Fatal(err)
 	}
 	done := make(chan error, 1)
-	go func() { done <- repo.holdMoveSource(ctx, scanStateFromMediaFile(source)) }()
+	go func() { done <- repo.holdMoveSource(ctx, folderID, scanStateFromMediaFile(source)) }()
 	waitForBlockedBy(t, repo.Pool(), backendPID(t, tx))
 	inventoryAt, err := scan.scanInventoryTime(ctx)
 	if err != nil {

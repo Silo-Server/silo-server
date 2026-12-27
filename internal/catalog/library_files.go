@@ -59,6 +59,11 @@ type fileDestination struct {
 	unverified bool
 }
 
+// FileNeedsInventorySQL protects both the file (mf) and its title from
+// folder-wide cleanup after a partial scan. A sighting replaces the evidence.
+// Only a complete inventory begun after the hold can establish absence.
+const FileNeedsInventorySQL = `(mf.identity_json ?| ARRAY['pending_move', 'pending_library_check'])`
+
 // Read ignore rules without holding a connection or any row locks. Prefer
 // the first confirmed destination over one whose rules could not be read.
 func checkFileLibraries(ctx context.Context, choices []fileLibrary) (map[int]fileDestination, error) {
@@ -201,11 +206,13 @@ func transferSharedFiles(ctx context.Context, tx pgx.Tx, folderID int, locked []
 
 	// Advance the sighting so an older scan cannot retire the transferred
 	// row. A departure belongs to the old library's group, but the provider
-	// check follows the file. Only a scan can clear a missing timestamp.
+	// check follows the file. Unreadable rules hide the file without
+	// establishing that it is absent.
 	var items, episodes []string
 	if err := tx.QueryRow(ctx, `WITH moved AS (
 		UPDATE media_files mf SET media_folder_id = dest.folder_id, updated_at = clock_timestamp(),
-			identity_json = mf.identity_json - 'pending_departure',
+			identity_json = (mf.identity_json - 'pending_departure') ||
+				CASE WHEN dest.unverified THEN '{"pending_library_check":true}'::jsonb ELSE '{}'::jsonb END,
 			missing_since = COALESCE(mf.missing_since, CASE WHEN dest.unverified THEN clock_timestamp() END)
 		FROM unnest($2::bigint[], $3::bigint[], $4::boolean[]) dest(id, folder_id, unverified)
 		WHERE mf.media_folder_id = $1 AND mf.id = dest.id

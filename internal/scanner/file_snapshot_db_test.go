@@ -396,7 +396,7 @@ func checkInterruptedGroupChange(t *testing.T, retryMove, withSibling bool) {
 	}
 	held := scanStateFromMediaFile(before)
 	if retryMove {
-		if err := scan.fileRepo.holdMoveSource(ctx, held); err != nil {
+		if err := scan.fileRepo.holdMoveSource(ctx, folder.ID, held); err != nil {
 			t.Fatal(err)
 		}
 	}

@@ -3223,12 +3223,12 @@ func deleteMissingFiles(ctx context.Context, db fileQueryer, folderID int, grace
 			  AND NOT ` + catalog.HasVideoPlaybackSQL + `
 		  )`
 	args := []any{folderID, cutoff}
-	// Only a complete walk can abandon a pending move. A partial scan
-	// can sweep the whole library without ever seeing the destination.
+	// A partial scan can sweep the whole library without visiting a
+	// pending move's destination or checking a transferred file's rules.
 	if inventoryAt.IsZero() || len(protectedRoots) != 0 {
-		query += " AND NOT (mf.identity_json ? 'pending_move')"
+		query += " AND NOT " + catalog.FileNeedsInventorySQL
 	} else {
-		query += " AND (NOT (mf.identity_json ? 'pending_move') OR mf.updated_at < $3)"
+		query += " AND (NOT " + catalog.FileNeedsInventorySQL + " OR mf.updated_at < $3)"
 		args = append(args, inventoryAt)
 	}
 	if scope != nil {
