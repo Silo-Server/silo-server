@@ -93,8 +93,12 @@ func TestJoinedConversionGivesEachFileItsWholeTime(t *testing.T) {
 			}
 			source := transcodeConversionSource(t.Context(), opts)
 			now := time.Now()
-			if test.slow {
-				for i := range source.files {
+			for i := range source.files {
+				if test.cutOff && i == 0 {
+					// The first file is known ordinary AAC. Probing it could
+					// use up the time to start the one we intend to cancel.
+					source.files[i].profiled, source.files[i].opened = true, true
+				} else if test.slow {
 					source.files[i].slow, source.files[i].failed, source.files[i].failures = true, now, audioLookupTries-1
 				}
 			}

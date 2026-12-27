@@ -457,25 +457,32 @@ func TestSegmentWaitOutlastsAStoppedRun(t *testing.T) {
 	})
 }
 
-// A segment can become ready as the run ends or a restart replaces it.
-// In either case the request must try again before reporting the old error.
+// A segment can become ready as the run ends, or be hidden during a restart.
+// Even a rejected restart can hide a good segment from a failed run.
 func TestSegmentWaitOpensWhatAnEndedRunLeft(t *testing.T) {
 	for _, test := range []struct {
 		name       string
 		waitErr    error
 		restart    bool
 		inProgress bool
+		rejected   bool
 	}{
 		{name: "finished"},
 		{name: "failed", waitErr: errAudioUndecodable},
 		{name: "restarting", restart: true, inProgress: true},
 		{name: "restarted", restart: true},
+		{name: "restart rejected", restart: true, rejected: true},
 	} {
 		run := func(t *testing.T) {
 			const name = "seg_00000.m4s"
 			s := &TranscodeSession{outputDir: t.TempDir(), running: true, opts: TranscodeOpts{VideoBitstreamFilter: DV7ToDV81BitstreamFilter}}
 			if test.restart {
 				s.running, s.waitErr = false, errAudioUndecodable
+			}
+			if test.rejected {
+				s.opts.InputPath = writeProbeFile(t, "xHE-AAC")
+				source := transcodeConversionSource(t.Context(), s.opts)
+				source.rememberUndecodable(&source.files[0])
 			}
 			writeRecoverySegmentFile(t, s.outputDir, name, "good")
 			// Without its init.mp4 a Dolby Vision segment is not ready. That is
@@ -505,7 +512,17 @@ func TestSegmentWaitOpensWhatAnEndedRunLeft(t *testing.T) {
 				t.Fatalf("the segment was not missing at first: %v", err)
 			}
 
+			if test.rejected {
+				// Validation ends before the miss reaches the waiter. The
+				// failed run and its good segment are still the current ones.
+				if err := s.Restart(t.Context(), 6, 1); !errors.Is(err, errConversionRefused) {
+					t.Errorf("restart returned %v, want %v", err, errConversionRefused)
+				}
+			}
 			s.mu.Lock()
+			if test.restart && !test.rejected {
+				s.restartAttempts++
+			}
 			if test.inProgress {
 				s.restarting = &restartFlight{done: make(chan struct{})}
 				s.mu.Unlock()
@@ -515,11 +532,13 @@ func TestSegmentWaitOpensWhatAnEndedRunLeft(t *testing.T) {
 				close(s.restarting.done)
 				s.restarting = nil
 			}
-			if test.restart {
+			if test.restart && !test.rejected {
 				s.segmentGeneration++
 			}
 			s.dv81Converted = map[string]uint64{name: s.segmentGeneration + 1} // ready
-			s.running, s.waitErr = false, test.waitErr
+			if !test.rejected {
+				s.running, s.waitErr = false, test.waitErr
+			}
 			s.mu.Unlock()
 			if !test.inProgress {
 				close(handler.release)

@@ -421,6 +421,7 @@ type TranscodeSession struct {
 	outputDir            string
 	running              bool
 	restarting           *restartFlight
+	restartAttempts      uint64 // includes attempts rejected before the segment generation changes
 	waitErr              error
 	stderr               *boundedTailBuffer
 	mu                   sync.Mutex
@@ -6470,6 +6471,7 @@ func (s *TranscodeSession) restart(
 		return errSessionClosing
 	}
 	flight := &restartFlight{done: make(chan struct{}), startSegment: startSegment}
+	s.restartAttempts++
 	s.restarting = flight
 	opts := s.opts
 	scaleFailed := s.gpuSubtitleScaleFailedLocked()
@@ -6838,7 +6840,7 @@ func (s *TranscodeSession) WaitForOpenSegmentContext(ctx context.Context, name s
 		s.mu.Lock()
 		running := s.running
 		restarting := s.restarting != nil
-		generation := s.segmentGeneration
+		attempts := s.restartAttempts
 		s.mu.Unlock()
 
 		segment, err := s.OpenSegment(name)
@@ -6850,10 +6852,10 @@ func (s *TranscodeSession) WaitForOpenSegmentContext(ctx context.Context, name s
 		}
 
 		if !running && !restarting {
-			// OpenSegment can miss because a restart began while we tried.
-			// Even if it finished too, the miss says nothing about the new run.
+			// Even a restart rejected during validation hides the old run's
+			// segments while it is in flight, without changing their generation.
 			s.mu.Lock()
-			restarting = s.restarting != nil || generation != s.segmentGeneration
+			restarting = s.restarting != nil || attempts != s.restartAttempts
 			waitErr, closing := s.waitErr, s.closing
 			s.mu.Unlock()
 			if !restarting {
