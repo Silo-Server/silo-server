@@ -291,6 +291,8 @@ interface VideoPlayerProps {
   replanError?: string | null;
   /** Whether the failure in `replanError` may pass by itself. */
   replanErrorTransient?: boolean;
+  /** The server's reason for the refusal in `replanError`. */
+  replanErrorReason?: string | null;
   /** Title for the replan error, used when surfacing the refusal as a toast. */
   replanErrorTitle?: string | null;
   sessionId: string;
@@ -608,6 +610,7 @@ export function VideoPlayer({
   replacing = false,
   replanError = null,
   replanErrorTransient = false,
+  replanErrorReason = null,
   replanErrorTitle = null,
   sessionId,
   selectedVersion,
@@ -2195,15 +2198,27 @@ export function VideoPlayer({
     to: number;
     line?: number;
     fileId?: number | null;
+    replay?: boolean;
   } | null>(null);
   // Automatic marker skips call handlePlayerSeek directly: only a viewer's own
   // seek is evidence that someone is still watching, or that Ask's answer is
   // behind them.
   const handleViewerSeek = useCallback(
-    (seconds: number, intent?: "skip_intro" | "skip_recap", line?: number) => {
+    (seconds: number, intent?: "skip_intro" | "skip_recap") => {
       resetStillWatchingStreak();
       const accepted = handlePlayerSeek(seconds, intent);
-      if (accepted !== false) setViewerSeek({ to: seconds, line, fileId: activeFileId });
+      if (accepted !== false) setViewerSeek({ to: seconds, fileId: activeFileId });
+      return accepted;
+    },
+    [activeFileId, handlePlayerSeek],
+  );
+  const handleCompanionReplay = useCallback(
+    (seconds: number, line?: number) => {
+      resetStillWatchingStreak();
+      const accepted = handlePlayerSeek(seconds);
+      if (accepted !== false) {
+        setViewerSeek({ to: seconds, line, fileId: activeFileId, replay: true });
+      }
       return accepted;
     },
     [activeFileId, handlePlayerSeek],
@@ -6103,6 +6118,8 @@ export function VideoPlayer({
   // pass, and the host backs off between tries.
   const liveFailureFromReplan = liveFailure === "error" && error === replanError;
   const liveFailureTransient = liveFailureFromReplan ? replanErrorTransient : true;
+  const liveFailureMessage = liveFailureFromReplan ? (replanError ?? undefined) : undefined;
+  const liveFailureReason = liveFailureFromReplan ? (replanErrorReason ?? undefined) : undefined;
   // The host shows its own card for those; this one is for a library title,
   // and for a channel only while it still reconnects.
   const showConnectionCard =
@@ -6114,8 +6131,10 @@ export function VideoPlayer({
     if (liveFailure === null) return;
     liveRef.current?.onPlaybackFailed?.({
       transient: liveFailureTransient,
+      reason: liveFailureReason,
+      message: liveFailureMessage,
     });
-  }, [liveFailure, liveFailureTransient]);
+  }, [liveFailure, liveFailureMessage, liveFailureReason, liveFailureTransient]);
 
   // -- Watch Companion --
   const isPostrollVisible = displayMode === "postroll" && !hasEnded;
@@ -6130,7 +6149,7 @@ export function VideoPlayer({
     currentTime: roomHeldSeek ?? currentTime,
     subtitleLanguage: canonicalLanguageWireValue(activeSubtitle?.language) ?? undefined,
     canReplay: !watchTogether.room || canSeekInParty(watchTogether.room),
-    onReplay: (seconds, line) => handleViewerSeek(seconds, undefined, line),
+    onReplay: handleCompanionReplay,
     seek: viewerSeek,
     enabled: !isDetached,
     attemptId: playbackAttemptId,
@@ -6138,6 +6157,7 @@ export function VideoPlayer({
     overlayShowing: higherPriorityPillActive || markerEditor.editing || isPostrollVisible,
     paused: !playing,
     pauseId: companionPlay.pauseId,
+    ended: hasEnded,
     pauseReceipt: companionPlay.pauseReceipt,
     splitFilm: (companionVersion?.presentation_part_total ?? 0) > 1,
     laterPart:
@@ -6146,6 +6166,7 @@ export function VideoPlayer({
     profileId: playerConfig.getProfileId() ?? "",
     reportCurrentProgress,
     inRoom: Boolean(watchTogetherRoomId) || watchTogetherRoomActive,
+    roomWaiting: roomSyncWaiting,
     earlier: onStartPlayback && {
       place: seriesContext
         ? { season: seriesContext.currentSeason, episode: seriesContext.currentEpisode }

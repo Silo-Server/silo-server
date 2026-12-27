@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/dialogue"
 	"github.com/Silo-Server/silo-server/internal/models"
 )
@@ -62,12 +63,13 @@ type Lines struct {
 // the languages l lists.
 func NewLines(t Transcripts, l FileLanguages) *Lines { return &Lines{transcripts: t, languages: l} }
 
-// Read answers for file at the playhead at, in the asked language, else in
-// profile (the profile's subtitle language), else in the file's recap language
-// (English when the file has English text). The caller has already checked
-// that the viewer may play file. A missing transcript is queued by the read and
-// answers dialogue.FilePreparing; a full queue answers dialogue.ErrBusy.
-func (l *Lines) Read(ctx context.Context, file *models.MediaFile, asked, profile string, at time.Duration) (LinesResult, error) {
+// Read answers for the playing file at the playhead at, in the asked language,
+// else in profile (the profile's subtitle language), else in the file's recap
+// language (recapLanguage). The caller has already checked that the viewer may
+// play it. A missing transcript is queued by the read and answers
+// dialogue.FilePreparing; a full queue answers dialogue.ErrBusy.
+func (l *Lines) Read(ctx context.Context, playing catalog.DialogueFile, asked, profile string, at time.Duration) (LinesResult, error) {
+	file := playing.File
 	res := LinesResult{Status: dialogue.FileNoSubtitles, Lines: []Line{}}
 	var tried []string
 	read := func(key string, fallback bool) (bool, error) {
@@ -108,7 +110,7 @@ func (l *Lines) Read(ctx context.Context, file *models.MediaFile, asked, profile
 	if len(offered[file.ID]) == 0 {
 		return res, nil
 	}
-	if _, err := read(recapLanguage(offered[file.ID]), true); err != nil {
+	if _, err := read(recapLanguage(offered[file.ID], playing.OriginalLanguage), true); err != nil {
 		return LinesResult{}, err
 	}
 	return res, nil

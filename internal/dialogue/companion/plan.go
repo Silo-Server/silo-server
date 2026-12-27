@@ -13,6 +13,7 @@ import (
 
 	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/dialogue"
+	"github.com/Silo-Server/silo-server/internal/mediatrack"
 	"github.com/Silo-Server/silo-server/internal/models"
 )
 
@@ -37,6 +38,19 @@ const (
 	// English or no text at all.
 	defaultLanguage = "en"
 )
+
+// translatableLanguages are the languages a recap is read in, best first, when
+// the playing file has neither English text nor text in the title's original
+// language. All are written in the Latin alphabet, so names keep their spelling,
+// and tell he from she.
+var translatableLanguages = []string{
+	"es", "fr", "de", "pt", "it", "nl", "sv", "no", "nb", "da", "pl", "cs", "sk", "ro", "hr", "sl",
+}
+
+// writtenAs are the tags subtitles in an original language also carry:
+// Cantonese films are subtitled in written Chinese, and Norwegian text names
+// its written form.
+var writtenAs = map[string][]string{"yue": {"zh"}, "no": {"nb", "nn"}}
 
 // EmptyReason says why a plan has no source, in the words the API uses.
 type EmptyReason string
@@ -204,7 +218,7 @@ func BuildPlan(in PlanInput) (RecapPlan, error) {
 		return RecapPlan{}, ErrNotEligible
 	}
 	plan := RecapPlan{
-		kind: in.Kind, language: recapLanguage(in.Languages[playing.ID]), library: playing.MediaFolderID,
+		kind: in.Kind, language: recapLanguage(in.Languages[playing.ID], in.Playing.OriginalLanguage), library: playing.MediaFolderID,
 		appLanguage: in.AppLanguage, original: in.Original,
 	}
 	switch in.Kind {
@@ -335,7 +349,7 @@ func BuildEarlier(in PlanInput) (RecapPlan, error) {
 	if !eligible(playing, in.Access) {
 		return RecapPlan{}, ErrNotEligible
 	}
-	plan := RecapPlan{kind: KindPreviously, language: recapLanguage(in.Languages[playing.ID]), library: playing.MediaFolderID}
+	plan := RecapPlan{kind: KindPreviously, language: recapLanguage(in.Languages[playing.ID], in.Playing.OriginalLanguage), library: playing.MediaFolderID}
 	if in.Playing.EpisodeID == "" {
 		plan.reason = ReasonNotAnEpisode
 		return plan, nil
@@ -450,9 +464,11 @@ func eligible(file *models.MediaFile, access catalog.AccessFilter) bool {
 }
 
 // recapLanguage is the language a recap is written in: English when the
-// playing file has English text (AI translation counts), else the first
-// language it has, else English. Tags compare by dialogue.LanguageKey.
-func recapLanguage(offered []string) string {
+// playing file has English text (AI translation counts) or none at all, else
+// the title's original language, else the first of translatableLanguages the
+// file has, else its first language in alphabetical order. Tags compare by
+// dialogue.LanguageKey.
+func recapLanguage(offered []string, original string) string {
 	var keys []string
 	for _, tag := range offered {
 		if key, err := dialogue.LanguageKey(tag); err == nil && key != "" {
@@ -462,7 +478,18 @@ func recapLanguage(offered []string) string {
 	if len(keys) == 0 || slices.Contains(keys, defaultLanguage) {
 		return defaultLanguage
 	}
-	return slices.Min(keys)
+	slices.Sort(keys)
+	for _, written := range append([]string{original}, writtenAs[original]...) {
+		if i := slices.IndexFunc(keys, func(key string) bool { return mediatrack.LangMatch(key, written) }); i >= 0 {
+			return keys[i]
+		}
+	}
+	for _, language := range translatableLanguages {
+		if slices.Contains(keys, language) {
+			return language
+		}
+	}
+	return keys[0]
 }
 
 func hasLanguage(offered []string, language string) bool {

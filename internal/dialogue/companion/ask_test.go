@@ -278,7 +278,7 @@ func newAskHarness(t *testing.T, shelf *askShelf, reply func(int, providerReques
 
 // ask reads the playing file and asks, as the handler does.
 func (h *askHarness) ask(ctx context.Context, plan AskPlan, question string) (AskResult, error) {
-	playing, err := h.svc.AskPlaying(ctx, plan.playing.file, []string{"en"})
+	playing, err := h.svc.AskPlaying(ctx, catalog.DialogueFile{File: plan.playing.file}, []string{"en"})
 	if err != nil {
 		return AskResult{}, err
 	}
@@ -720,7 +720,7 @@ func TestAskPlayingStates(t *testing.T) {
 	t.Run("preparing", func(t *testing.T) {
 		s, plan := season(t, "preparing")
 		h := newAskHarness(t, s, citeLast)
-		got, err := h.svc.AskPlaying(t.Context(), plan.playing.file, []string{"en"})
+		got, err := h.svc.AskPlaying(t.Context(), catalog.DialogueFile{File: plan.playing.file}, []string{"en"})
 		if err != nil || got.Status != dialogue.FilePreparing || got.Language != "en" {
 			t.Fatalf("AskPlaying = %+v, %v; want preparing", got, err)
 		}
@@ -739,7 +739,7 @@ func TestAskPlayingStates(t *testing.T) {
 		t.Run(tc.state, func(t *testing.T) {
 			s, plan := season(t, tc.state)
 			h := newAskHarness(t, s, citeLast)
-			playing, err := h.svc.AskPlaying(t.Context(), plan.playing.file, []string{"en"})
+			playing, err := h.svc.AskPlaying(t.Context(), catalog.DialogueFile{File: plan.playing.file}, []string{"en"})
 			if err != nil {
 				t.Fatalf("AskPlaying: %v", err)
 			}
@@ -768,7 +768,7 @@ func TestAskPlayingStates(t *testing.T) {
 		s, plan := season(t, "")
 		s.busy = true
 		h := newAskHarness(t, s, citeLast)
-		if _, err := h.svc.AskPlaying(t.Context(), plan.playing.file, []string{"en"}); !errors.Is(err, dialogue.ErrBusy) {
+		if _, err := h.svc.AskPlaying(t.Context(), catalog.DialogueFile{File: plan.playing.file}, []string{"en"}); !errors.Is(err, dialogue.ErrBusy) {
 			t.Errorf("AskPlaying = %v, want dialogue.ErrBusy", err)
 		}
 	})

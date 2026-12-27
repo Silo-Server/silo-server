@@ -315,14 +315,17 @@ The client then starts ordinary playback with `POST /api/v2/playback/start`
   since `server_time`;
 - `progress_persistence: "client"`, so the play writes no resume point or
   history for the profile;
-- `allow_alternate_versions: false`, which pins the file through start and
-  every replan (`StartRequestV3.AllowsAlternateVersions`,
-  `internal/playback/protocol_v3.go`);
 - `origin: "tv"`, an optional field on the start body; omitted means
   `library`. It is a label the client declares and the server does not verify.
   It shows in Activity and in `admin_playback_history`, and nothing may use it
   to hide or exclude a play. `origin: "tv"` requires
   `progress_persistence: "client"`.
+
+The slot's file sets the slot's length, not the version every viewer gets.
+[Playing a tuned channel](../tv-api.md#playing-a-tuned-channel) says how the
+client and the server choose one. The schedule, the guide and tune don't change
+with the version played. A profile that may not play the slot's file itself, by
+library or quality ceiling, still sees unavailable time.
 
 A start body that fails validation answers `422` on
 `POST /api/v2/playback/start`: an unknown `origin`, and `origin: "tv"` without
@@ -418,7 +421,7 @@ length of a single hidden slot between two shown ones; tune's
 per profile.
 
 The capability document's `allowed` is false for a request that names no
-profile and for a child profile that sees no channel.
+profile and for any profile that sees no channel, an administrator's included.
 
 A profile with any maturity limit, and every child profile, gets a live session
 with no timeshift: the playlist it is served holds only the newest segments.

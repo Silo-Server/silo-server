@@ -10800,7 +10800,7 @@ func (s *MetadataService) rebindItemOnto(ctx context.Context, fromContentID, toC
 
 // rebindItemOntoOnce runs one rebindItemOnto transaction.
 func (s *MetadataService) rebindItemOntoOnce(ctx context.Context, fromContentID, toContentID string, markIdentity bool) error {
-	tx, err := s.dbPool.BeginTx(ctx, catalog.MetadataCurationTxOptions(ctx))
+	tx, err := s.dbPool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.ReadCommitted})
 	if err != nil {
 		return fmt.Errorf("begin skeleton rebind transaction: %w", err)
 	}
