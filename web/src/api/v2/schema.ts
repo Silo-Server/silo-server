@@ -34024,7 +34024,7 @@ export interface components {
       candidate_count: number;
       /** @description True when the files are so short that the timeline would stop 20,000 slots ahead, before the end of its 14-day window */
       capped: boolean;
-      /** @description True for an answer to count_only: title_count, movie_count and series_count are set, counting every title the rule selects, one with no file to play included; every other count is 0 and slots is empty */
+      /** @description True for an answer to count_only: title_count, movie_count and series_count are set, counting every title the rule selects, one with no file to play included and whatever versions says; every other count is 0 and slots is empty */
       count_only: boolean;
       /**
        * Format: int64
@@ -34071,7 +34071,7 @@ export interface components {
       to: string;
       /**
        * Format: int64
-       * @description The movies and series the rule selects in all, counted without the 50,000 bound; sent with a truncated preview, and absent from one whose count could not be made. Files past the bound are not counted
+       * @description The movies and series the rule selects in all, counted without the 50,000 bound and whatever versions says; sent with a truncated preview, and absent from one whose count could not be made. Files past the bound are not counted
        */
       total_title_count?: number;
       /** @description True when the rule matches more than 50,000 files; the rest would be left out, and the other counts are of the 50,000 */
@@ -34088,7 +34088,7 @@ export interface components {
        * @example 1
        */
       channel_id?: string;
-      /** @description Count the titles the rule selects and lay nothing out: one catalog statement, for a count that follows a form as it is edited. Send one at a time */
+      /** @description Count the titles the rule selects, whatever versions says, and lay nothing out: one catalog statement, for a count that follows a form as it is edited. Send one at a time */
       count_only?: boolean;
       /** @description Which episodes of the series play; omitted, all */
       episodes?: components["schemas"]["AdminTVScheduleEpisodes"];
@@ -34118,7 +34118,7 @@ export interface components {
        * @description Omitted, the rule keeps its seed; a channel's first rule gets a random one. A new seed reshuffles
        */
       seed?: number;
-      /** @description Deprecated: the earlier shape, still stored and played as it was. Refused together with sources or filter */
+      /** @description Deprecated: the earlier shape, still stored and played as it was. Refused together with sources, filter, episodes, versions or rotation */
       selector?: components["schemas"]["AdminTVScheduleSelector"];
       /** @description Where the titles come from; omitted, the whole catalog */
       sources?: components["schemas"]["AdminTVScheduleSources"];
@@ -34251,7 +34251,7 @@ export interface components {
        * @description Omitted, the rule keeps its seed; a channel's first rule gets a random one. A new seed reshuffles
        */
       seed?: number;
-      /** @description Deprecated: the earlier shape, still stored and played as it was. Refused together with sources or filter */
+      /** @description Deprecated: the earlier shape, still stored and played as it was. Refused together with sources, filter, episodes, versions or rotation */
       selector?: components["schemas"]["AdminTVScheduleSelector"];
       /** @description Where the titles come from; omitted, the whole catalog */
       sources?: components["schemas"]["AdminTVScheduleSources"];
