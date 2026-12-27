@@ -469,8 +469,8 @@ func TestLibraryPathReplacementPrunesRemovedPathSnapshotsDB(t *testing.T) {
 			t.Fatal(err)
 		}
 		var id int
-		if err := pool.QueryRow(ctx, `INSERT INTO media_files (media_folder_id, content_id, file_path)
-			VALUES ($1, $2, $3) RETURNING id`, child, item, path).Scan(&id); err != nil {
+		if err := pool.QueryRow(ctx, `INSERT INTO media_files (media_folder_id, content_id, file_path, file_size)
+			VALUES ($1, $2, $3, $4) RETURNING id`, child, item, path, 256<<10).Scan(&id); err != nil {
 			t.Fatal(err)
 		}
 		if _, err := pool.Exec(ctx, `INSERT INTO downloaded_subtitles (media_file_id, provider, language, format, s3_key)
