@@ -514,8 +514,12 @@ func sharedEpisodeDates(ctx context.Context, tx pgx.Tx, seriesID string, locked 
 // (series_id, season_number, episode_number) natural key already exists. The
 // stored content ID is preserved on update and written back to ep.ContentID.
 func (r *EpisodeRepository) Upsert(ctx context.Context, ep *models.Episode) error {
-	return upsertEpisode(ctx, r.pool, ep, func(attempt func(pgx.Tx) error) error {
-		return pgx.BeginTxFunc(ctx, r.pool, artworkUpsertTxOptions, attempt)
+	return upsertEpisode(ctx, ep, func(attempt func(pgx.Tx) error) error {
+		// Two ID transfers can touch the same episodes in opposite order.
+		// Only the pool-backed writer owns the entire transaction to retry.
+		return retryOnDeadlock(ctx, func() error {
+			return pgx.BeginTxFunc(ctx, r.pool, artworkUpsertTxOptions, attempt)
+		})
 	})
 }
 
@@ -524,16 +528,16 @@ func (r *EpisodeRepository) Upsert(ctx context.Context, ep *models.Episode) erro
 // its snapshot after the artwork row lock. Each attempt runs in a savepoint, so
 // a retried attempt leaves nothing behind.
 func (r *EpisodeRepository) UpsertTx(ctx context.Context, tx pgx.Tx, ep *models.Episode) error {
-	return upsertEpisode(ctx, tx, ep, func(attempt func(pgx.Tx) error) error {
+	return upsertEpisode(ctx, ep, func(attempt func(pgx.Tx) error) error {
 		return pgx.BeginFunc(ctx, tx, attempt)
 	})
 }
 
-// upsertEpisode runs Upsert on db. inAttempt runs each artwork-locked upsert
-// attempt in a transaction of its own, or a savepoint of db's.
+// inAttempt runs each artwork-locked upsert in its own transaction or a
+// savepoint of the caller's transaction.
 //
-//nolint:funlen // Upsert's body, moved as is so UpsertTx can share it
-func upsertEpisode(ctx context.Context, db itemExecer, ep *models.Episode, inAttempt func(func(pgx.Tx) error) error) error {
+//nolint:funlen // Upsert and UpsertTx share the same sequence of writes.
+func upsertEpisode(ctx context.Context, ep *models.Episode, inAttempt func(func(pgx.Tx) error) error) error {
 	var seasonID *string
 	if ep.SeasonID != "" {
 		seasonID = &ep.SeasonID
@@ -552,16 +556,6 @@ func upsertEpisode(ctx context.Context, db itemExecer, ep *models.Episode, inAtt
 		WHERE series_id = $1
 		  AND (season_number, episode_number) <> ($5, $6)
 		  AND (($2 <> '' AND imdb_id = $2) OR ($3 <> '' AND tmdb_id = $3) OR ($4 <> '' AND tvdb_id = $4))`
-	if _, err := db.Exec(ctx, clearQuery,
-		ep.SeriesID,
-		ep.ImdbID,
-		ep.TmdbID,
-		ep.TvdbID,
-		ep.SeasonNumber,
-		ep.EpisodeNumber,
-	); err != nil {
-		return fmt.Errorf("clearing stale episode external IDs: %w", err)
-	}
 
 	query := `
 		INSERT INTO episodes (
@@ -585,6 +579,11 @@ func upsertEpisode(ctx context.Context, db itemExecer, ep *models.Episode, inAtt
 	var storedContentID string
 	err := retryArtworkUpsert(func() error {
 		return inAttempt(func(tx pgx.Tx) error {
+			// A failed upsert must leave each ID on its previous episode.
+			if _, err := tx.Exec(ctx, clearQuery, ep.SeriesID, ep.ImdbID, ep.TmdbID, ep.TvdbID,
+				ep.SeasonNumber, ep.EpisodeNumber); err != nil {
+				return fmt.Errorf("clearing stale episode external IDs: %w", err)
+			}
 			locked, err := lockArtworkRowsForUpsert(ctx, tx, `
 			SELECT content_id FROM episodes
 			WHERE series_id = $1 AND season_number = $2 AND episode_number = $3

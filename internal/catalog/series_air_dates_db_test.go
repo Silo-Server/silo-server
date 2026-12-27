@@ -186,11 +186,21 @@ func TestSeriesAirDatesFollowEpisodesAndCalendarDB(t *testing.T) {
 		assertAirDates(t, seriesID, day(-7), day(7))
 	})
 
-	t.Run("cancelling the series update rolls back the episode date", func(t *testing.T) {
+	t.Run("cancelling the series update rolls back the episode date and provider ID transfer", func(t *testing.T) {
 		seriesID, seasonID := seedSeries(t, "cancel")
-		ep := episodes(seriesID, seasonID, day(14))[0]
-		if err := repo.Upsert(ctx, ep); err != nil {
+		eps := episodes(seriesID, seasonID, day(14), day(21))
+		ep, previous := eps[0], eps[1]
+		previous.TvdbID = seriesID + "-tvdb"
+		if err := repo.BulkUpsert(ctx, seriesID, eps); err != nil {
 			t.Fatal(err)
+		}
+		assertOwner := func(want string) {
+			t.Helper()
+			var owner string
+			if err := pool.QueryRow(ctx, `SELECT content_id FROM episodes WHERE series_id = $1 AND tvdb_id = $2`,
+				seriesID, previous.TvdbID).Scan(&owner); err != nil || owner != want {
+				t.Errorf("TVDB ID owner = %q, want %q: %v", owner, want, err)
+			}
 		}
 
 		// Block the summary update after the unscoped write changes the episode.
@@ -205,6 +215,7 @@ func TestSeriesAirDatesFollowEpisodesAndCalendarDB(t *testing.T) {
 		writeCtx, cancel := context.WithCancel(t.Context())
 		defer cancel()
 		ep.AirDate = day(7)
+		ep.TvdbID = previous.TvdbID
 		done := make(chan error, 1)
 		go func() { done <- repo.Upsert(writeCtx, ep) }()
 		waitForLockWaiter(t, pool, holder.Conn().PgConn().PID())
@@ -220,7 +231,17 @@ func TestSeriesAirDatesFollowEpisodesAndCalendarDB(t *testing.T) {
 		if format(stored.AirDate) != format(day(14)) {
 			t.Errorf("episode date = %s, want %s", format(stored.AirDate), format(day(14)))
 		}
+		assertOwner(previous.ContentID)
 		assertAirDates(t, seriesID, nil, day(14))
+
+		if err := holder.Rollback(ctx); err != nil {
+			t.Fatal(err)
+		}
+		if err := repo.Upsert(ctx, ep); err != nil {
+			t.Fatal(err)
+		}
+		assertOwner(ep.ContentID)
+		assertAirDates(t, seriesID, nil, day(7))
 	})
 
 	t.Run("specials do not extend the last aired date", func(t *testing.T) {
