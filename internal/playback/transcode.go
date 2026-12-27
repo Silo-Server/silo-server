@@ -6833,6 +6833,15 @@ func (s *TranscodeSession) WaitForSegment(name string, timeout time.Duration) (s
 func (s *TranscodeSession) WaitForOpenSegmentContext(ctx context.Context, name string, timeout time.Duration) (*SegmentLease, error) {
 	deadline := time.After(timeout)
 	for {
+		// Read before the try: a run can write or let go its last segment and
+		// end during it. Only a try after the end proves the segment missing.
+		s.mu.Lock()
+		running := s.running
+		restarting := s.restarting != nil
+		waitErr := s.waitErr
+		closing := s.closing
+		s.mu.Unlock()
+
 		segment, err := s.OpenSegment(name)
 		if err == nil {
 			return segment, nil
@@ -6840,13 +6849,6 @@ func (s *TranscodeSession) WaitForOpenSegmentContext(ctx context.Context, name s
 		if !errors.Is(err, ErrSegmentNotFound) {
 			return nil, err
 		}
-
-		s.mu.Lock()
-		running := s.running
-		restarting := s.restarting != nil
-		waitErr := s.waitErr
-		closing := s.closing
-		s.mu.Unlock()
 
 		if restarting {
 			select {

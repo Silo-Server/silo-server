@@ -1,6 +1,8 @@
 package playback
 
 import (
+	"log"
+	"log/slog"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -135,4 +137,58 @@ func TestSegmentWaitOutlastsTheAudioCheck(t *testing.T) {
 		t.Fatalf("the segment did not open: %v", err)
 	}
 	_ = lease.Close()
+}
+
+// A segment can become ready, and the run end, just after a request found it
+// missing. The segment stays, even if the run failed, so the request gets it.
+func TestSegmentWaitOpensWhatAnEndedRunLeft(t *testing.T) {
+	for _, test := range []struct {
+		name    string
+		waitErr error
+	}{
+		{name: "finished"},
+		{name: "failed", waitErr: errAudioUndecodable},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			const name = "seg_00000.m4s"
+			s := &TranscodeSession{outputDir: t.TempDir(), running: true, opts: TranscodeOpts{VideoBitstreamFilter: DV7ToDV81BitstreamFilter}}
+			writeRecoverySegmentFile(t, s.outputDir, name, "good")
+			// Without its init.mp4 a Dolby Vision segment is not ready. That is
+			// logged on the way out, so the log can stop the request there.
+			handler := &blockingLog{
+				Handler: slog.DiscardHandler, message: "playback: dolby vision 8.1 init segment not convertible yet",
+				reached: make(chan struct{}), release: make(chan struct{}),
+			}
+			logger, writer, flags := slog.Default(), log.Writer(), log.Flags()
+			slog.SetDefault(slog.New(handler))
+			t.Cleanup(func() {
+				slog.SetDefault(logger)
+				log.SetOutput(writer)
+				log.SetFlags(flags)
+			})
+			opened := make(chan error, 1)
+			go func() {
+				lease, err := s.WaitForOpenSegmentContext(t.Context(), name, 20*time.Second)
+				if err == nil {
+					_ = lease.Close()
+				}
+				opened <- err
+			}()
+			select {
+			case <-handler.reached:
+			case err := <-opened:
+				t.Fatalf("the segment was not missing at first: %v", err)
+			}
+
+			s.dv81Converted = map[string]uint64{name: 1} // ready
+			s.mu.Lock()
+			s.running, s.waitErr = false, test.waitErr
+			s.mu.Unlock()
+			close(handler.release)
+
+			if err := <-opened; err != nil {
+				t.Errorf("the segment did not open: %v", err)
+			}
+		})
+	}
 }
