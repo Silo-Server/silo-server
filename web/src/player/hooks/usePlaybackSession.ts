@@ -1826,6 +1826,11 @@ export function usePlaybackSession(
           (isPendingOutputChange && !hasQueuedFailureRecovery && !hasQueuedUserIntent) ||
           (options.operation === "seek_reanchor" && !hasQueuedFailureRecovery);
         if (shouldQueue) {
+          // The in-flight replan can belong to the previous session. Count
+          // this request on its own load sequence while it waits, so a tier
+          // change cannot displace a pick when the replacement start lands.
+          const loadSequence = loadSequenceRef.current;
+          beginAdoption(loadSequence);
           const displaced = pendingReplanRef.current;
           pendingReplanRef.current = null;
           displaced?.onFailure?.();
@@ -1833,7 +1838,7 @@ export function usePlaybackSession(
           return new Promise<boolean>((resolve) => {
             pendingReplanRef.current = {
               options,
-              loadSequence: loadSequenceRef.current,
+              loadSequence,
               failurePolicy,
               resolve,
               planId: plan.plan_id,
@@ -1843,7 +1848,7 @@ export function usePlaybackSession(
               onFailure,
               qualityIntent,
             };
-          });
+          }).finally(() => endAdoption(loadSequence));
         }
         onFailure?.();
         return false;

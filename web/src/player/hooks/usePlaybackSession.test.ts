@@ -523,10 +523,10 @@ describe("usePlaybackSession quality changes", () => {
       unmount();
     });
 
-    it("applies Auto to the new session when picked during a version switch", async () => {
-      const { result, requestFrom, fetchMock, sent, unmount } = await playCapped();
-      await requestFrom(() => result.current.changeQuality("2160p-low", 30));
-
+    async function holdVersionSwitch({
+      result,
+      fetchMock,
+    }: Awaited<ReturnType<typeof playCapped>>) {
       const replacement = fixturePlanV3({
         session_id: "session-2",
         requested_media_file_id: 8,
@@ -535,7 +535,8 @@ describe("usePlaybackSession quality changes", () => {
       });
       const starting = deferred<void>();
       const start = deferred<Response>();
-      const auto = deferred<Response>();
+      const pick = deferred<Response>();
+      const playableReply = () => jsonResponse(playable("session-2", replacement));
       const requests: Record<string, unknown>[] = [];
       vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
         const url = String(input);
@@ -545,16 +546,32 @@ describe("usePlaybackSession quality changes", () => {
         }
         if (url.endsWith("/session-2/replan")) {
           requests.push(JSON.parse(String(init?.body)));
-          if (requests.length === 1) return auto.promise;
-          return jsonResponse(playable("session-2", replacement));
+          if (requests.length === 1) return pick.promise;
+          return playableReply();
         }
         return fetchMock(input, init);
       });
       act(() => result.current.switchVersion(8, 50));
       await starting.promise;
+      return {
+        requests,
+        releaseStart: async () => {
+          await act(async () => start.resolve(playableReply()));
+          await waitFor(() => expect(result.current.sessionId).toBe("session-2"));
+        },
+        releasePick: async (reply = playableReply()) => {
+          await act(async () => pick.resolve(reply));
+        },
+      };
+    }
+
+    it("applies Auto to the new session when picked during a version switch", async () => {
+      const session = await playCapped();
+      const { result, requestFrom, sent, unmount } = session;
+      await requestFrom(() => result.current.changeQuality("2160p-low", 30));
+      const { releaseStart, releasePick, requests } = await holdVersionSwitch(session);
       await act(async () => result.current.changeQuality("auto", 51));
-      await act(async () => start.resolve(jsonResponse(playable("session-2", replacement))));
-      await waitFor(() => expect(result.current.sessionId).toBe("session-2"));
+      await releaseStart();
       expect(result.current.qualityPreference).toBe("auto");
       expect(result.current.savedCapIgnored).toBe(true);
       expect(sent()).toHaveLength(2);
@@ -563,11 +580,55 @@ describe("usePlaybackSession quality changes", () => {
         { operation: "quality_change", quality_preference: "auto", bandwidth_cap_kbps: 2_000 },
       ]);
 
-      await act(async () => auto.resolve(jsonResponse(playable("session-2", replacement))));
+      await releasePick();
       await waitFor(() => expect(result.current.savedCapIgnored).toBe(false));
       act(() => result.current.switchAudioTrack(1, 60));
       await waitFor(() => expect(requests).toHaveLength(2));
       expect(requests[1]).toMatchObject({ quality_preference: "auto", bandwidth_cap_kbps: 2_000 });
+      unmount();
+    });
+
+    it.each([
+      { outcome: "accepted", cap: 1_000 },
+      { outcome: "superseded", cap: 1_000 },
+      { outcome: "refused", cap: 1_500 },
+    ])("defers a tier change behind a queued pick ($outcome)", async ({ outcome, cap }) => {
+      const audio = deferred<Response>();
+      const session = await playCapped([() => audio.promise]);
+      const { result, sent, rerender, unmount } = session;
+      act(() => result.current.switchAudioTrack(1, 40));
+      await waitFor(() => expect(sent()).toHaveLength(2));
+
+      const { releaseStart, releasePick, requests } = await holdVersionSwitch(session);
+      act(() => result.current.changeQuality("2160p-low", 51));
+      rerender({ request: "request-1", cap, tier: "low_data" });
+      await releaseStart();
+      if (outcome === "superseded") {
+        expect(result.current.qualityPreference).toBe("2160p-low");
+        act(() => result.current.changeQuality("1080p-medium", 52));
+      }
+      const latest = outcome === "superseded" ? "1080p-medium" : "2160p-low";
+      await act(async () => audio.resolve(jsonResponse(playable("session-1"))));
+      await waitFor(() => expect(requests).toHaveLength(1));
+      expect(requests[0]).toMatchObject({
+        operation: "quality_change",
+        quality_preference: latest,
+      });
+      expect(requests[0]).not.toHaveProperty("bandwidth_cap_kbps");
+      expect(result.current.savedCapIgnored).toBe(false);
+
+      if (outcome === "refused") {
+        await releasePick(jsonResponse({ message: "conflict" }, { status: 409 }));
+        await waitFor(() => expect(requests).toHaveLength(2));
+        expect(requests[1]).toMatchObject({ quality_preference: "auto", bandwidth_cap_kbps: cap });
+        await waitFor(() => expect(result.current.networkTierRevision).toBe(1));
+        expect(result.current.savedCapIgnored).toBe(false);
+      } else {
+        await releasePick();
+        await waitFor(() => expect(result.current.savedCapIgnored).toBe(true));
+        expect(result.current.qualityPreference).toBe(latest);
+        expect(requests).toHaveLength(1);
+      }
       unmount();
     });
 
