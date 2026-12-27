@@ -1394,17 +1394,24 @@ describe("VideoPlayer session end", () => {
     hlsJS.latest!.emit("fragBuffered", { frag: last });
     expect(hlsJS.trigger).toHaveBeenCalledTimes(2);
 
-    // Nor does it end while hls.js still removes media.
+    // Nor does it end while hls.js still removes media. One more removal, of
+    // nothing, tells when that is done.
+    const nothing = { type: "video", startOffset: Infinity, endOffset: Infinity };
     hlsJS.latest!.emit("bufferFlushing", { type: null, startOffset: 0, endOffset: 2 });
-    fireEvent.timeUpdate(video);
-    expect(hlsJS.trigger).toHaveBeenCalledTimes(2);
-    hlsJS.latest!.emit("bufferFlushed", { type: "video", start: 0, end: 2 });
     expect(hlsJS.trigger).toHaveBeenCalledTimes(3);
+    expect(hlsJS.trigger).toHaveBeenLastCalledWith("bufferFlushing", nothing);
+    hlsJS.latest!.emit("bufferFlushing", nothing);
+    hlsJS.latest!.emit("bufferFlushed", { type: "video", start: 0, end: 2 });
+    fireEvent.timeUpdate(video);
+    expect(hlsJS.trigger).toHaveBeenCalledTimes(3);
+    hlsJS.latest!.emit("bufferFlushed", { type: "video", start: Infinity, end: Infinity });
+    expect(hlsJS.trigger).toHaveBeenCalledTimes(4);
+    expect(hlsJS.trigger).toHaveBeenLastCalledWith("bufferEos", { type: null });
 
     unmount();
     hlsJS.latest!.emit("fragBuffered", { frag: last });
     fireEvent.timeUpdate(video);
-    expect(hlsJS.trigger).toHaveBeenCalledTimes(3);
+    expect(hlsJS.trigger).toHaveBeenCalledTimes(4);
   });
 
   // The server ends the session while a minimize is still finishing: the

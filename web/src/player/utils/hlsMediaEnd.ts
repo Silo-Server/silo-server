@@ -26,15 +26,11 @@ const MAX_GAP_RELOADS = 10;
 type TimeOffset = InitPTSFoundData["timestampOffsets"][number];
 const seconds = ({ baseTime, timescale }: TimeOffset) => baseTime / timescale;
 
-interface Removal {
-  type: string;
-  start: number;
-  end: number;
-}
+type SourceBufferName = NonNullable<BufferFlushingData["type"]>;
 
-// hls.js reports a failed removal without its range. It does one at a time.
-const isDone = (removal: Removal, { type, start, end, error }: BufferFlushedData) =>
-  removal.type === type && (!!error || (removal.start === start && removal.end === end));
+// Where a removal starts that takes nothing: hls.js reports one past the end of
+// the media as done without touching the buffer.
+const NOWHERE = Infinity;
 
 /**
  * Ends an hls.js stream whose playlist outlasts its media.
@@ -52,6 +48,7 @@ export function createHlsMediaEnd(
   >,
   video: Pick<HTMLVideoElement, "buffered" | "currentTime" | "seeking">,
   signalEnd: () => void,
+  queueRemoval: (removal: BufferFlushingData) => void,
 ) {
   let listedEnd: number | null = null;
   // Where the playlist had each segment before hls.js moved any.
@@ -60,10 +57,9 @@ export function createHlsMediaEnd(
   // The segment last loaded, if the server marked it as past the end.
   let markedEnd: Fragment | null = null;
   let shortened: LevelDetails | null = null;
-  let buffers: string[] = [];
-  let removals: Removal[] = [];
-  // The latest report for each buffer that no removal here was waiting for.
-  const unmatched = new Map<string, BufferFlushedData>();
+  let buffers: SourceBufferName[] = [];
+  // How many removals each buffer still has queued.
+  const removals = new Map<SourceBufferName, number>();
   // The element's `buffered` can't tell what is loaded: it holds only what sound
   // and picture both cover, and either can end first.
   const loaded = new Set<Fragment>();
@@ -176,7 +172,7 @@ export function createHlsMediaEnd(
   const check = (): void => {
     // A signal given before a queued removal would take effect after it, when
     // the buffer may have a hole.
-    if (!shortened || removals.length > 0) return;
+    if (!shortened || removals.size > 0) return;
     const { fragments } = shortened;
     if (hls.bufferedToEnd) return skipGap(fragments);
     const last = fragments.at(-1);
@@ -196,8 +192,8 @@ export function createHlsMediaEnd(
   return {
     /** Call it when hls.js has made its source buffers, which start empty. */
     buffersCreated({ tracks }: BufferCreatedData): void {
-      buffers = Object.keys(tracks);
-      removals = [];
+      buffers = Object.keys(tracks) as SourceBufferName[];
+      removals.clear();
     },
 
     /**
@@ -291,40 +287,40 @@ export function createHlsMediaEnd(
       check();
     },
 
-    /** Call it when hls.js queues a removal, from one source buffer or all. */
-    bufferFlushing({ type, startOffset, endOffset }: BufferFlushingData): void {
-      for (const name of type ? [type] : buffers) {
-        const removal = { type: name, start: startOffset, end: endOffset };
-        // One that hls.js refused at once was reported just before this event. A
-        // report is used up here: the next removal in this turn has its own.
-        const report = unmatched.get(name);
-        unmatched.delete(name);
-        if (!report || !isDone(removal, report)) removals.push(removal);
-      }
+    /**
+     * Call it when hls.js queues a removal, from one source buffer or all.
+     *
+     * The report that a removal is done can't be told from others: hls.js and
+     * the browser also make room by themselves, maybe in the same range, and a
+     * failure comes without a range. So one that takes nothing is queued right
+     * behind it. Each buffer does its operations in order, and hls.js puts its
+     * own removals first, so once that one is reported the real one is over.
+     */
+    bufferFlushing({ type, startOffset }: BufferFlushingData): void {
+      if (startOffset === NOWHERE) return;
+      const names = type ? [type] : buffers;
+      // hls.js may report the first at once, before the second is queued.
+      for (const name of names) removals.set(name, (removals.get(name) ?? 0) + 1);
+      for (const name of names)
+        queueRemoval({ type: name, startOffset: NOWHERE, endOffset: NOWHERE });
     },
 
-    /**
-     * Call it when a removal is done or has failed, which hls.js reports for
-     * each source buffer. A browser can remove media by itself as well.
-     */
-    bufferFlushed(report: BufferFlushedData): void {
-      forget(report.start, report.end);
-      reloadGaps();
-      const done = removals.findIndex((removal) => isDone(removal, report));
-      if (done >= 0) {
-        removals.splice(done, 1);
-        check();
+    /** Call it when hls.js reports a removal, also one that failed. */
+    bufferFlushed({ type, start, end }: BufferFlushedData): void {
+      if (start !== NOWHERE) {
+        forget(start, end);
+        reloadGaps();
         return;
       }
-      // Not the time to check: if this one was refused at once, its event is
-      // still to come and can bring a removal from the other buffer.
-      unmatched.set(report.type, report);
-      queueMicrotask(() => unmatched.clear());
+      const left = (removals.get(type) ?? 0) - 1;
+      if (left > 0) removals.set(type, left);
+      else removals.delete(type);
+      check();
     },
 
     /** The buffer is gone, as when hls.js recovers from a media error. */
     mediaDetached(): void {
-      removals = [];
+      removals.clear();
       loaded.forEach(remove);
       reloadGaps();
     },

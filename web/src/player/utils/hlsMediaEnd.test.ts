@@ -10,6 +10,8 @@ import type {
 import { describe, expect, it, vi } from "vitest";
 import { createHlsMediaEnd } from "./hlsMediaEnd";
 
+type SourceBufferName = BufferFlushedData["type"];
+
 const NO_STREAMS = { audio: null, video: null, audiovideo: null };
 // hls.js marks an fMP4 segment as a gap when only one of its tracks has media.
 const ONE_TRACK_OF_FMP4 = { gap: true, elementaryStreams: NO_STREAMS };
@@ -61,9 +63,34 @@ function stream({ listed, live = false, fmp4 = false }: StreamOptions) {
     startPosition: 0,
     startLoad: vi.fn(),
   };
-  const end = createHlsMediaEnd(hls as unknown as HlsType, video, signalEnd);
-  const tracks = fmp4 ? { audiovideo: {} } : { audio: {}, video: {} };
+  // hls.js does the operations of each source buffer in order. A removal that
+  // starts past the end of the media takes nothing, and one that takes media
+  // goes on until the test says that it is `flushed`.
+  const queues: Record<string, BufferFlushingData[]> = {};
+  const takeNothing = (type: SourceBufferName) => {
+    const queue = (queues[type] ??= []);
+    while (queue[0] && queue[0].startOffset > listed) {
+      const { startOffset, endOffset } = queue.shift()!;
+      end.bufferFlushed({ type, start: startOffset, end: endOffset });
+    }
+  };
+  const queueRemoval = (data: BufferFlushingData) => {
+    const names = data.type ? [data.type] : bufferNames;
+    for (const name of names) (queues[name] ??= []).push(data);
+    names.forEach(takeNothing);
+    end.bufferFlushing(data);
+  };
+  const end = createHlsMediaEnd(hls as unknown as HlsType, video, signalEnd, queueRemoval);
+  const bufferNames: SourceBufferName[] = fmp4 ? ["audiovideo"] : ["audio", "video"];
+  const tracks = Object.fromEntries(bufferNames.map((name) => [name, {}]));
   end.buffersCreated({ tracks } as BufferCreatedData);
+  const failed = (type: SourceBufferName) =>
+    end.bufferFlushed({ type, start: 0, end: 0, error: new Error() });
+  const finish = (type: SourceBufferName, report: () => void) => {
+    report();
+    queues[type]!.shift();
+    takeNothing(type);
+  };
   return {
     details,
     level,
@@ -82,11 +109,22 @@ function stream({ listed, live = false, fmp4 = false }: StreamOptions) {
       }
     },
     flush: (type: BufferFlushingData["type"], startOffset: number, endOffset = Infinity) =>
-      end.bufferFlushing({ type, startOffset, endOffset }),
-    flushed: (type: BufferFlushedData["type"], start: number, to = Infinity) =>
+      queueRemoval({ type, startOffset, endOffset }),
+    flushed: (type: SourceBufferName, start: number, to = Infinity) =>
+      finish(type, () => end.bufferFlushed({ type, start, end: to })),
+    flushFailed: (type: SourceBufferName) => finish(type, () => failed(type)),
+    /** hls.js reports a failure at once, before its event for the start gets here. */
+    flushRefused: (type: BufferFlushingData["type"], refusedBy: SourceBufferName) => {
+      failed(refusedBy);
+      for (const name of type ? [type] : bufferNames)
+        if (name !== refusedBy) (queues[name] ??= []).push({ type, startOffset: 0, endOffset: 1 });
+      end.bufferFlushing({ type, startOffset: 29.5, endOffset: Infinity });
+    },
+    /** hls.js or the browser makes room by itself, ahead of what is queued. */
+    makeRoom: (type: SourceBufferName, start: number, to: number) =>
       end.bufferFlushed({ type, start, end: to }),
-    flushFailed: (type: BufferFlushedData["type"]) =>
-      end.bufferFlushed({ type, start: 0, end: 0, error: new Error() }),
+    makeRoomFailed: failed,
+    queues,
     // hls.js forgets what a segment held once some of it left the buffer.
     evict: (from: number, to: number) => {
       for (const frag of details.fragments.slice(from, to + 1))
@@ -165,7 +203,7 @@ it("waits until both tracks of a removal are done, and what they took is back", 
 });
 
 it("waits for every removal queued on one track", () => {
-  const { video, signalEnd, load, evict, empty, flush, flushed, flushFailed } = stream({
+  const { queues, video, end, signalEnd, load, evict, empty, flush, flushed } = stream({
     listed: 34,
   });
   load(0, 14);
@@ -173,11 +211,11 @@ it("waits for every removal queued on one track", () => {
   video.currentTime = 22.5;
   flush("video", 0, 2);
   flush("video", 20.05);
+  // Any removal of sound would have hls.js append sound that it holds back.
+  expect(queues).not.toHaveProperty("audio");
   evict(0, 0);
   flushed("video", 0, 2);
-  // Neither is one of those: the browser made room by itself, and the other track.
-  flushed("video", 2, 4);
-  flushFailed("audio");
+  end.check();
   expect(signalEnd).not.toHaveBeenCalled();
   evict(10, 14);
   flushed("video", 20.05);
@@ -187,49 +225,68 @@ it("waits for every removal queued on one track", () => {
   expect(signalEnd).toHaveBeenCalledOnce();
 });
 
-it("does not wait for a removal that hls.js refused at once", async () => {
-  const { video, end, signalEnd, load, empty, flush, flushed, flushFailed } = stream({
-    listed: 34,
-  });
-  load(9, 14);
-  empty(15);
-  video.currentTime = 20;
-  // hls.js is done with both before its event for the start gets here.
-  flushed("video", 90);
-  flush("video", 90);
-  flushFailed("audio");
-  flush("audio", 25, 24);
-  signalEnd.mockClear();
-  end.check();
-  expect(signalEnd).toHaveBeenCalledOnce();
-
-  // The browser made room by itself. hls.js removes more, and later the same.
-  flushed("video", 0, 2);
-  flush("video", 0, 4);
-  end.check();
-  expect(signalEnd).toHaveBeenCalledOnce();
-  flushed("video", 0, 4);
-  expect(signalEnd).toHaveBeenCalledTimes(2);
-  flushed("video", 0, 2);
-  await Promise.resolve();
-  flush("video", 0, 2);
-  end.check();
-  expect(signalEnd).toHaveBeenCalledTimes(2);
-});
-
-it("waits for a removal that follows one hls.js refused at once", () => {
-  const { video, end, signalEnd, load, evict, empty, flush, flushed, flushFailed } = stream({
-    listed: 34,
-  });
+it("is not misled by the room that hls.js and the browser make by themselves", () => {
+  const player = stream({ listed: 34 });
+  const { video, end, signalEnd, load, evict, empty, flush, flushed, flushFailed } = player;
   load(9, 14);
   empty(15);
   video.currentTime = 28.5;
-  // All in one turn, and hls.js takes only the second.
-  flushFailed("audio");
-  flush("audio", 25, 24);
+  flush("audio", 0, 2);
   flush("audio", 29.5);
-  flushed("video", 90);
+  // The source buffer was full, so hls.js removes some before those two. That
+  // can fail, and can be the same range.
+  player.makeRoomFailed("audio");
+  player.makeRoom("audio", 0, 2);
+  player.makeRoom("audio", 29.5, Infinity);
+  end.check();
+  flushed("audio", 0, 2);
+  player.makeRoomFailed("audio");
+  player.makeRoomFailed("video");
+  end.check();
+  expect(signalEnd).not.toHaveBeenCalled();
+  evict(14, 14);
+  flushed("audio", 29.5);
+  expect(signalEnd).not.toHaveBeenCalled();
+  load(14, 14);
+  expect(signalEnd).toHaveBeenCalledOnce();
+
+  // Nothing else has it end a paused video, also if hls.js's own removal and
+  // then the queued one fail.
+  flush("audio", 0, 2);
+  player.makeRoomFailed("audio");
+  expect(signalEnd).toHaveBeenCalledOnce();
+  flushed("audio", 0, 2);
+  expect(signalEnd).toHaveBeenCalledTimes(2);
+  flush("audio", 0, 2);
+  player.makeRoomFailed("audio");
+  flushFailed("audio");
+  expect(signalEnd).toHaveBeenCalledTimes(3);
+});
+
+it("does not wait for a removal that hls.js is done with at once", () => {
+  const { video, end, signalEnd, load, empty, flush, flushRefused } = stream({ listed: 34 });
+  load(9, 14);
+  empty(15);
+  video.currentTime = 20;
+  flush(null, 90);
+  expect(signalEnd).toHaveBeenCalledOnce();
+  flushRefused("audio", "audio");
+  expect(signalEnd).toHaveBeenCalledTimes(2);
+  end.check();
+  expect(signalEnd).toHaveBeenCalledTimes(3);
+});
+
+it("waits for a removal that follows one hls.js refused at once", () => {
+  const { video, end, signalEnd, load, evict, empty, flush, flushed, flushRefused } = stream({
+    listed: 34,
+  });
+  load(9, 14);
+  video.currentTime = 28.5;
+  // All in one turn, and hls.js takes only the second.
+  flushRefused("audio", "audio");
+  flush("audio", 29.5);
   flush("video", 90);
+  empty(15);
   end.check();
   expect(signalEnd).not.toHaveBeenCalled();
   evict(14, 14);
@@ -239,14 +296,11 @@ it("waits for a removal that follows one hls.js refused at once", () => {
 });
 
 it("waits for one track of a removal that hls.js refused at once for the other", () => {
-  const { video, end, signalEnd, load, empty, flush, flushed, flushFailed } = stream({
-    listed: 34,
-  });
+  const { video, end, signalEnd, load, empty, flushed, flushRefused } = stream({ listed: 34 });
   load(9, 14);
   empty(15);
   video.currentTime = 28.5;
-  flushFailed("video");
-  flush(null, 29.5);
+  flushRefused(null, "video");
   end.check();
   expect(signalEnd).not.toHaveBeenCalled();
   flushed("audio", 29.5);
@@ -565,6 +619,13 @@ it("loads everything again after the buffer is gone", () => {
   expect(signalEnd).not.toHaveBeenCalled();
   load(1, 1);
   expect(signalEnd).toHaveBeenCalledOnce();
+
+  // Without source buffers it takes no removals either.
+  end.mediaDetached();
+  flush(null, 0);
+  end.buffersCreated({ tracks: { audio: {}, video: {} } } as BufferCreatedData);
+  load(0, 1);
+  expect(signalEnd).toHaveBeenCalledTimes(2);
 });
 
 it("leaves the segment before an empty one to hls.js when it was not loaded", () => {
