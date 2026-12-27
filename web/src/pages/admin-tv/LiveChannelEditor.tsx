@@ -48,7 +48,7 @@ import { liveStateText } from "./tvText";
 import { useChannelEditor } from "./useChannelEditor";
 import { rebase, useSingleFlight } from "./useGuardedEditor";
 
-const LIST = "/admin/tv/channels";
+const LIST = "/admin/live/channels";
 /** The fields of a live channel this page edits; the others are the source's or not its. */
 const PLACED = ["name", "number", "callsign", "program_kind", "color", "image"];
 

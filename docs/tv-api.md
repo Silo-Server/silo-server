@@ -49,10 +49,10 @@ a profile switch.
 - `state` is `available` when the administrator enables TV channels and
   `disabled` when the switch is off, including on a new server. A server
   without a configured TV service returns `not_configured`.
-- `allowed` is false unless TV is available. A child profile must have at
-  least one visible channel. In `restricted` mode the same requirement
-  applies to every profile on an account without administrator privileges.
-  Other profiles can use TV even when their lineup is empty.
+- `allowed` is true when the profile sees at least one channel. This applies to
+  every profile in both access modes, administrators included. It can be true
+  while `state` is `disabled`, so show TV only when `state` is `available` and
+  `allowed` is true.
 - `supported_modes` lists `scheduled` on a configured server. It also lists
   `live` when `live_enabled` is true and the live playback service is ready.
   The list describes support independently of the main TV switch and the
@@ -1650,9 +1650,34 @@ After `on_air`, call `POST /api/v2/playback/start`
 - `start_position`: `start_position_seconds` plus the time that passed since
   `server_time`;
 - `progress_persistence: "client"`;
-- `allow_alternate_versions: false`, so the play stays on the tuned file,
-  whose length the schedule was built from;
 - `origin: "tv"`.
+
+Choose the version as for a library play. `file_id` is the file the schedule was
+built from. It fixes how long the slot is, not what every viewer has to play.
+The catalog item `media_item_id` lists the title's versions. Apply the viewer's
+saved quality to the single-file ones of the same edition whose length is within
+5 seconds of `file_id`'s, and start that one, or `file_id` when none fits. Leave
+`allow_alternate_versions` out, so the server can play another version when the
+device can't play the one asked for. With `origin: "tv"` it tries versions
+within 5 seconds of the requested file's length first, then the others. As for a
+library play, a version that keeps the viewer's subtitle comes before one that
+drops it, whatever their lengths. A client that sends `allow_alternate_versions:
+false` stays on the file it names.
+
+Every version ends with the slot, so a longer one joins further in and skips
+some of its beginning. When you start another version than `file_id`, add its
+length minus `file_id`'s to `start_position`, and use 0 if that is negative.
+When the server plays another version than the one you asked for, or a replan
+changes it, the server moves the position the same way:
+`timeline.source_start_seconds` in the plan is where it starts. Move your own
+channel position with it, for "go to live" and the seek limit. `slot_end_at` and
+the next tune don't change. A shorter version joined before its beginning is due
+starts at 0 and ends early. Keep your channel position that far ahead while it
+plays, and wait for `slot_end_at` when it ends.
+
+When the start is refused, show the reason in `terminal` as for a library play.
+`no_alternate_version` means 4K transcoding is off and no version plays without it.
+The channel goes on with the next program.
 
 Playback start checks the profile's access to the file again, and every
 playback rule (stream limits, quality, transcoding) applies as for a library
@@ -1661,17 +1686,20 @@ play.
 A start with `origin: "tv"` can answer `503` with `Retry-After` when the server
 cannot find the file and its storage may be offline: a library folder that is
 unreachable or empty, or a link to nothing. The file stays in the guide and the
-start is worth trying again. (A library play answers `404` there; see
-[missing files](architecture/missing-files.md).) A start that answers `404` for the file means the server found
-the storage and not the file; the file is then marked missing, the slot reads
-as unavailable for every profile, and the next tune answers `no_program`.
+start is worth trying again. (A library play answers `404` there; see [missing
+files](architecture/missing-files.md).) A start that answers `404` for the file
+means the server found the storage and not the file, which is then marked
+missing. If that was another version, start `file_id`. If it was `file_id`, the
+slot reads as unavailable for every profile, and the next tune answers
+`no_program`.
 
-`origin` is a label the client declares; the server does not verify it and
-nothing but the admin session rows and playback history reads it. Omitted, it
-is `library`. `origin: "tv"` without `progress_persistence: "client"` answers
-`422 validation_failed`, and so does a value other than `library` or `tv`.
-With client-owned progress the play writes no resume point and no profile
-history, so a channel never moves where a title resumes.
+`origin` is a label the client declares; the server does not verify it. It shows
+in the admin session rows and playback history. Beyond that it orders versions,
+moves the position when their lengths differ, and allows the `503`, as described
+above. Omitted, it is `library`. `origin: "tv"` without `progress_persistence:
+"client"` answers `422 validation_failed`, and so does a value other than
+`library` or `tv`. With client-owned progress the play writes no resume point
+and no profile history, so a channel never moves where a title resumes.
 
 Tune again at `slot_end_at`, after the device slept, and after the events
 socket reconnected. While the answer is `unavailable`, wait
@@ -1812,7 +1840,7 @@ its own [live sessions](#heartbeat-state-and-the-end) ended.
 | Frame | What the client does |
 | --- | --- |
 | Subscribe snapshot, a reconnect included | Compare the revision (reload on `null`). Drop cached guide pages and re-tune whatever the revision: it does not say whether a schedule changed while the client was away. |
-| `tv.guide_changed` | If the revision differs or is `null`, reload channels and collections and drop guide cursors. Drop cached guide pages, read on-now again and re-tune even when it is the same. |
+| `tv.guide_changed` | Read the [capability](#capability) again: the profile may have gained its first channel or lost its last. If the revision differs or is `null`, reload channels and collections and drop guide cursors. Drop cached guide pages, read on-now again and re-tune even when it is the same. |
 | `tv.collections_changed` | If the revision differs, reload channels and collections, read on-now again and drop guide pages and cursors. |
 | `tv.session_ended` | If `session_id` is the session this player holds, stop it and act on `reason` as on `end_reason`. Otherwise ignore it. |
 
@@ -2725,7 +2753,8 @@ holds it keeps who gave it and when. A duplicate or unknown profile or a
 grant that would put any profile over 200 allowances returns `422` at
 `body.profiles` and changes nothing. This operation takes no `If-Match`.
 Each profile whose grants change gets a `profile.updated` audit row with
-`tv_collection_grants`, and its connections receive `tv.collections_changed`.
+`tv_collection_grants`, and its connections receive `tv.collections_changed`,
+or `tv.guide_changed` when this gives it its first channel or takes its last.
 
 **Live sources and guide sources.** Use `/api/v2/admin/tv/sources` for
 tuners and playlists and `/api/v2/admin/tv/guide-sources` for XMLTV.

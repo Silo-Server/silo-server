@@ -291,6 +291,8 @@ interface VideoPlayerProps {
   replanError?: string | null;
   /** Whether the failure in `replanError` may pass by itself. */
   replanErrorTransient?: boolean;
+  /** The server's reason for the refusal in `replanError`. */
+  replanErrorReason?: string | null;
   /** Title for the replan error, used when surfacing the refusal as a toast. */
   replanErrorTitle?: string | null;
   sessionId: string;
@@ -608,6 +610,7 @@ export function VideoPlayer({
   replacing = false,
   replanError = null,
   replanErrorTransient = false,
+  replanErrorReason = null,
   replanErrorTitle = null,
   sessionId,
   selectedVersion,
@@ -6103,6 +6106,8 @@ export function VideoPlayer({
   // pass, and the host backs off between tries.
   const liveFailureFromReplan = liveFailure === "error" && error === replanError;
   const liveFailureTransient = liveFailureFromReplan ? replanErrorTransient : true;
+  const liveFailureMessage = liveFailureFromReplan ? (replanError ?? undefined) : undefined;
+  const liveFailureReason = liveFailureFromReplan ? (replanErrorReason ?? undefined) : undefined;
   // The host shows its own card for those; this one is for a library title,
   // and for a channel only while it still reconnects.
   const showConnectionCard =
@@ -6114,8 +6119,10 @@ export function VideoPlayer({
     if (liveFailure === null) return;
     liveRef.current?.onPlaybackFailed?.({
       transient: liveFailureTransient,
+      reason: liveFailureReason,
+      message: liveFailureMessage,
     });
-  }, [liveFailure, liveFailureTransient]);
+  }, [liveFailure, liveFailureMessage, liveFailureReason, liveFailureTransient]);
 
   // -- Watch Companion --
   const isPostrollVisible = displayMode === "postroll" && !hasEnded;
@@ -6581,7 +6588,9 @@ export function VideoPlayer({
               <span
                 key={i}
                 className="inline-block rounded px-3 py-1 text-center leading-snug"
-                style={{ ...scaledCueStyle, whiteSpace: "pre-line" }}
+                // Each line takes its direction from its own text, so a Hebrew or
+                // Arabic line keeps its full stop at its left end.
+                style={{ ...scaledCueStyle, whiteSpace: "pre-line", unicodeBidi: "plaintext" }}
               >
                 {text}
               </span>

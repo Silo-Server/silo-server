@@ -10,10 +10,9 @@ import (
 // postgresCursorConfig names the meaning of the relevance keys a cursor
 // carries. Change it whenever a key's meaning changes, so a cursor issued
 // before the change is rejected rather than seeking with keys it cannot match.
-// v4: name_prefix narrows a search's ranked rows. Before, it took part in
-// matching when the search had rule groups and was ignored otherwise, so a
-// prefixed cursor's keys and consumed count refer to other rows.
-const postgresCursorConfig = "postgres-relevance-v4"
+// v5: a lone three-letter word matches as a complete word and carries a title
+// prefix rank. Before, it matched whole titles only, with that rank at 0.
+const postgresCursorConfig = "postgres-relevance-v5"
 
 func (p *PostgresSearchProvider) searchCursorPage(ctx context.Context, req CatalogSearchRequest) (*CatalogSearchResult, error) {
 	options := SearchCursorOptions{Definition: req.Definition, GroupByWork: req.GroupByWork}

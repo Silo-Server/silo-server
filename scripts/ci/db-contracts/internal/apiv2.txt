@@ -4,6 +4,8 @@
 ./internal/apiv2 TestAMovieTitlePageSoFarIsWrittenAtTheResumePointDB
 # A movie's title page targets the movie, its file and the resume point, and reading it repairs no probe and queues no chapter thumbnail.
 ./internal/apiv2 TestAMovieTitlePageTargetIsTheFilePlayStartsDB
+# A movie without text subtitles has an empty So far section and a direct request starts no job.
+./internal/apiv2 TestAMovieTitlePageWithoutTextSubtitlesDB
 # A profile in the recap's own language under another region, pt-BR on a Portuguese recap, gets the recap as written with no request, and a profile's app language translates the recap when the client reports none and wins over the one a request reports.
 ./internal/apiv2 TestAProfileInTheRecapsLanguageGetsTheOriginalDB
 ./internal/apiv2 TestAProfilesAppLanguageTranslatesTheRecapDB

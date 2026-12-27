@@ -104,23 +104,27 @@ describe("the two views", () => {
     };
   }
 
-  it("lands on On Now, and remembers Full Guide once the viewer picks it", async () => {
+  it("lands on Full Guide, and remembers On Now once the viewer picks it", async () => {
+    localStorage.clear();
     server.guide = guideOf(Date.now());
     const first = renderPage();
-    await card("The Glass Horizon");
-    expect(screen.getByRole("button", { name: "On Now" })).toHaveAttribute("aria-pressed", "true");
-    expect(screen.queryByRole("grid")).toBeNull();
-
-    fireEvent.click(screen.getByRole("button", { name: "Full Guide" }));
     expect(await screen.findByRole("grid")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Full Guide" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
 
-    // A later visit in the same browser opens on the grid, and has the way back.
-    first.unmount();
-    renderPage();
-    expect(await screen.findByRole("grid")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "On Now" }));
     await card("The Glass Horizon");
     expect(screen.queryByRole("grid")).toBeNull();
+
+    // A later visit in the same browser opens on On Now, and has the way back.
+    first.unmount();
+    renderPage();
+    await card("The Glass Horizon");
+    expect(screen.queryByRole("grid")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Full Guide" }));
+    expect(await screen.findByRole("grid")).toBeInTheDocument();
   });
 
   it("switches views in a browser that keeps nothing", async () => {
@@ -132,11 +136,12 @@ describe("the two views", () => {
       throw new Error("storage is off");
     });
     renderPage();
-    await card("The Glass Horizon");
-
-    fireEvent.click(screen.getByRole("button", { name: "Full Guide" }));
-
     expect(await screen.findByRole("grid")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "On Now" }));
+
+    await card("The Glass Horizon");
+    expect(screen.queryByRole("grid")).toBeNull();
   });
 
   /** The Full Guide at a fixed time, with the next program near enough to be drawn. */

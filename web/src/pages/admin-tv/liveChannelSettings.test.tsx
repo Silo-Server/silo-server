@@ -106,8 +106,8 @@ function serve(channel: AdminTvChannel, channels: AdminTvChannel[] = [channel]) 
 function open(entry: string) {
   const router = createMemoryRouter(
     [
-      { path: "/admin/tv/channels", element: <AdminTvChannels /> },
-      { path: "/admin/tv/channels/:id", element: <AdminTvChannelEditor /> },
+      { path: "/admin/live/channels", element: <AdminTvChannels /> },
+      { path: "/admin/live/channels/:id", element: <AdminTvChannelEditor /> },
     ],
     { initialEntries: [entry] },
   );
@@ -156,7 +156,7 @@ describe("a live channel in admin Channels", () => {
       ),
       tvChannel({ id: "s-1", name: "Movie Night" }),
     ]);
-    open("/admin/tv/channels");
+    open("/admin/live/channels");
 
     await screen.findByText("World News", { selector: "[data-testid=channel-name]" });
     const row = channelRow("World News");
@@ -179,7 +179,7 @@ describe("a live channel in admin Channels", () => {
 
   it("leaves live channels out of the channels with nothing to play", async () => {
     serve(live(), [live(), tvChannel({ id: "s-1", name: "Movie Night" })]);
-    open("/admin/tv/channels");
+    open("/admin/live/channels");
 
     await screen.findByText("World News", { selector: "[data-testid=channel-name]" });
     fireEvent.click(screen.getByRole("button", { name: "No schedule" }));
@@ -196,7 +196,7 @@ describe("a live channel in admin Channels", () => {
 
   it("offers live channel branding without a schedule", async () => {
     serve(live());
-    open("/admin/tv/channels/live-1");
+    open("/admin/live/channels/live-1");
 
     expect(await screen.findByLabelText("Name")).toHaveValue("World News");
     expect(screen.getByLabelText("Channel number")).toHaveValue("40");
@@ -208,7 +208,7 @@ describe("a live channel in admin Channels", () => {
     expect(screen.getByText("Logo")).toBeVisible();
     expect(screen.getByRole("link", { name: "Made-up list" })).toHaveAttribute(
       "href",
-      "/admin/tv/sources/src-1",
+      "/admin/live/sources/src-1",
     );
     expect(screen.queryByText("Identity and guide")).toBeNull();
     expect(screen.queryByText("No schedule")).toBeNull();
@@ -245,7 +245,7 @@ describe("a live channel in admin Channels", () => {
       throw new Error(op);
     }) as never);
     watching(0);
-    open("/admin/tv/channels/live-1");
+    open("/admin/live/channels/live-1");
     fireEvent.click(await screen.findByRole("switch", { name: "Enabled" }));
     fireEvent.click(await screen.findByRole("checkbox", { name: /Weekend/ }));
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
@@ -258,7 +258,7 @@ describe("a live channel in admin Channels", () => {
   it("asks before it turns off a channel someone is watching", async () => {
     serve(live());
     watching(2);
-    open("/admin/tv/channels/live-1");
+    open("/admin/live/channels/live-1");
 
     fireEvent.click(await screen.findByRole("switch", { name: "Enabled" }));
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
@@ -277,7 +277,7 @@ describe("a live channel in admin Channels", () => {
 
   it("gives the name and number back to the source", async () => {
     serve(live());
-    open("/admin/tv/channels/live-1");
+    open("/admin/live/channels/live-1");
 
     expect(await screen.findByText("Source name: News")).toBeVisible();
     fireEvent.click(screen.getByRole("button", { name: "Use source name" }));
@@ -295,7 +295,7 @@ describe("a live channel in admin Channels", () => {
         { source: { id: "src-1", name: "Made-up list", enabled: true, number_mode: "list_order" } },
       ),
     );
-    open("/admin/tv/channels/live-1");
+    open("/admin/live/channels/live-1");
 
     fireEvent.click(await screen.findByRole("button", { name: "Reset to list order" }));
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
@@ -305,7 +305,7 @@ describe("a live channel in admin Channels", () => {
 
   it("sets one program type for the channel, and hands it back to automatic", async () => {
     serve(live());
-    open("/admin/tv/channels/live-1");
+    open("/admin/live/channels/live-1");
     const choose = async (name: string) => {
       fireEvent.click(await screen.findByRole("combobox", { name: "Program type" }));
       fireEvent.click(await screen.findByRole("option", { name }));
@@ -327,7 +327,7 @@ describe("a live channel in admin Channels", () => {
         { name_overridden: false, number_overridden: false, source_logo_url: "/source.png" },
       ),
     );
-    open("/admin/tv/channels/live-1");
+    open("/admin/live/channels/live-1");
 
     fireEvent.click(await screen.findByText("Appearance"));
     expect(screen.getByText("Using custom uploaded logo.")).toBeVisible();
@@ -343,7 +343,7 @@ describe("a live channel in admin Channels", () => {
   it("keeps the name and pending logo change across a conflict while taking the latest number", async () => {
     const original = live({ logo_url: "/uploaded.png" }, { source_logo_url: "/source.png" });
     serve(original);
-    open("/admin/tv/channels/live-1");
+    open("/admin/live/channels/live-1");
 
     fireEvent.change(await screen.findByLabelText("Name"), { target: { value: "Local News" } });
     fireEvent.click(screen.getByRole("button", { name: "Use source logo" }));
@@ -366,7 +366,7 @@ describe("a live channel in admin Channels", () => {
 
   it("drops a failed save's error once the edit is taken back, and keeps a failed reload's", async () => {
     serve(live());
-    open("/admin/tv/channels/live-1");
+    open("/admin/live/channels/live-1");
     const name = await screen.findByLabelText("Name");
     const failedSave = async (failure: Error) => {
       fireEvent.change(name, { target: { value: "Local News" } });
@@ -414,7 +414,7 @@ describe("a live channel in admin Channels", () => {
         return new Promise((resolve) => (land = () => resolve(station(1))));
       return answer(op as never, options as never);
     }) as never);
-    open("/admin/tv/channels/live-1");
+    open("/admin/live/channels/live-1");
 
     fireEvent.click(await screen.findByRole("button", { name: /Select guide for World News$/ }));
     fireEvent.click(await screen.findByRole("button", { name: /News Guide/ }));
@@ -433,7 +433,7 @@ describe("a live channel in admin Channels", () => {
   it("asks for a reload when the logo is gone but the channel cannot be read again", async () => {
     serve(live({ logo_url: "/uploaded.png" }, { source_logo_url: "/source.png" }));
     readFailsAfterLogo = true;
-    open("/admin/tv/channels/live-1");
+    open("/admin/live/channels/live-1");
 
     fireEvent.click(await screen.findByRole("button", { name: "Use source logo" }));
     fireEvent.click(screen.getByRole("button", { name: "Save" }));

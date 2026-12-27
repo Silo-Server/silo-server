@@ -76,7 +76,7 @@ const bodies = (op: string) =>
 
 function open(entry: string) {
   const router = createMemoryRouter(
-    [{ path: "/admin/tv/channels/:id", element: <AdminTvChannelEditor /> }],
+    [{ path: "/admin/live/channels/:id", element: <AdminTvChannelEditor /> }],
     { initialEntries: [entry] },
   );
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -104,7 +104,7 @@ async function stageScreenImage() {
 
 it("turns the on-screen logo on with a look that can be stored, and saves it whole", async () => {
   serve({ channel: tvChannel() });
-  open("/admin/tv/channels/7");
+  open("/admin/live/channels/7");
 
   fireEvent.click(await screen.findByRole("switch", { name: "Show while watching" }));
   expect(screen.getByText(/This channel has no logo yet/)).toBeInTheDocument();
@@ -126,7 +126,7 @@ it("saves an image just for the screen on its own, and shows it in place of the 
       on_screen_logo: DEFAULT_ON_SCREEN_LOGO,
     }),
   });
-  open("/admin/tv/channels/7");
+  open("/admin/live/channels/7");
 
   expect(
     await screen.findByText("Using channel’s logo. Upload a different image here."),
@@ -154,7 +154,7 @@ it("says that an on-screen image changed by another admin would be replaced by t
     refuse: { [SCREEN_LOGO]: v2Problem(412, "precondition_failed", "stale") },
     elsewhere: () => (changed ? stored("/on-screen/second?sig=2") : undefined),
   });
-  open("/admin/tv/channels/7");
+  open("/admin/live/channels/7");
   await stageScreenImage();
   fireEvent.click(within(saveBar()).getByRole("button", { name: "Save" }));
   changed = true;
@@ -172,7 +172,7 @@ it("says why an on-screen image was refused after the logo was turned off", asyn
     channel: tvChannel({ on_screen_logo: DEFAULT_ON_SCREEN_LOGO }),
     refuse: { [SCREEN_LOGO]: refused },
   });
-  open("/admin/tv/channels/7");
+  open("/admin/live/channels/7");
   await stageScreenImage();
   fireEvent.click(screen.getByRole("switch", { name: "Show while watching" }));
   fireEvent.click(within(saveBar()).getByRole("button", { name: "Save" }));
@@ -182,7 +182,7 @@ it("says why an on-screen image was refused after the logo was turned off", asyn
 
 it("keeps a logo set up and left off, and names that part of the page as unsaved", async () => {
   serve({ channel: tvChannel() });
-  open("/admin/tv/channels/7");
+  open("/admin/live/channels/7");
 
   const shown = await screen.findByRole("switch", { name: "Show while watching" });
   fireEvent.click(shown);
@@ -207,7 +207,7 @@ it("does not say the logo is gone when the on-screen image was removed and the r
     }),
     refuse,
   });
-  open("/admin/tv/channels/7");
+  open("/admin/live/channels/7");
   fireEvent.click(await screen.findByRole("button", { name: "Use channel’s logo" }));
   refuse[CHANNEL] = v2Problem(500, "internal_error", "The read broke.");
   fireEvent.click(within(saveBar()).getByRole("button", { name: "Save" }));

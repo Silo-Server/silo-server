@@ -67,7 +67,7 @@ describe("whether a source's programs get a type worked out", () => {
       [GET_SOURCE]: () => source(),
       [PATCH_SOURCE]: () => source({ infer_program_kinds: false, etag: '"s2"' }),
     });
-    open("/admin/tv/sources/s1");
+    open("/admin/live/sources/s1");
     fireEvent.click(await screen.findByText("Source settings"));
     const detect = await screen.findByRole("switch", {
       name: "Detect program types automatically",
@@ -89,7 +89,7 @@ describe("what a source does with channels it stops listing", () => {
       [PATCH_SOURCE]: () =>
         source({ remove_unlisted_after_days: 0, changes_heavily: true, etag: '"s2"' }),
     });
-    open("/admin/tv/sources/s1");
+    open("/admin/live/sources/s1");
     fireEvent.click(await screen.findByText("Source settings"));
 
     const days = await screen.findByLabelText(DAYS);
@@ -107,7 +107,7 @@ describe("what a source does with channels it stops listing", () => {
 
   it("refuses days outside 0 to 365, and sends nothing", async () => {
     serve({ [GET_SOURCE]: () => source() });
-    open("/admin/tv/sources/s1");
+    open("/admin/live/sources/s1");
     fireEvent.click(await screen.findByText("Source settings"));
 
     fireEvent.change(await screen.findByLabelText(DAYS), { target: { value: "366" } });
@@ -125,7 +125,7 @@ describe("what a source does with channels it stops listing", () => {
           channel(2, { present: false, removal_in_seconds: 0 }),
         ]),
     });
-    open("/admin/tv/sources/s1");
+    open("/admin/live/sources/s1");
 
     expect(await screen.findByText("Unlisted (removes in 5 days)")).toBeVisible();
     expect(screen.getByText("Unlisted (due for removal)")).toBeVisible();
@@ -136,7 +136,7 @@ describe("what a source does with channels it stops listing", () => {
       [GET_SOURCE]: () => source({ enabled: false }),
       [CHANNELS]: () => page([channel(1, { present: false, removal_in_seconds: 0 })]),
     });
-    open("/admin/tv/sources/s1");
+    open("/admin/live/sources/s1");
 
     expect(await screen.findByText("Unlisted (kept while source is disabled)")).toBeVisible();
     expect(screen.queryByText(/Unlisted \((removes|due)/)).toBeNull();
@@ -144,7 +144,7 @@ describe("what a source does with channels it stops listing", () => {
 
   it("warns, as a source is turned on, of the channels it no longer lists whose days are up", async () => {
     serve({ [SOURCES]: () => page([source({ enabled_count: 2, removal_due_count: 3 })]) });
-    open("/admin/tv/sources");
+    open("/admin/live/sources");
 
     fireEvent.click(await screen.findByRole("switch", { name: "Enable Example provider" }));
     const confirm = await screen.findByRole("alertdialog");
@@ -172,7 +172,7 @@ describe("what a source does with channels it stops listing", () => {
           }),
         [REFRESH]: () => ({}),
       });
-      open("/admin/tv/sources/s1");
+      open("/admin/live/sources/s1");
       fireEvent.click(await screen.findByRole("button", { name: "Apply anyway" }));
       const dialog = await screen.findByRole("alertdialog");
       expect(within(dialog).getByText(/No channels are removed immediately/)).toBeVisible();
@@ -187,7 +187,7 @@ describe("what a source does with channels it stops listing", () => {
       [REMOVAL_DUE]: () => ({ removal_due_count: 4 }),
       [PATCH_SOURCE]: () => source({ enabled: true, remove_unlisted_after_days: 2, etag: '"s2"' }),
     });
-    open("/admin/tv/sources/s1");
+    open("/admin/live/sources/s1");
 
     fireEvent.change(await screen.findByLabelText(DAYS), { target: { value: "2" } });
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
@@ -212,7 +212,7 @@ describe("what a source does with channels it stops listing", () => {
       [GET_SOURCE]: () => source({ enabled: true }),
       [REMOVAL_DUE]: () => ({ removal_due_count: 1 }),
     });
-    open("/admin/tv/sources/s1");
+    open("/admin/live/sources/s1");
 
     fireEvent.change(await screen.findByLabelText(DAYS), { target: { value: "0" } });
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
@@ -233,7 +233,7 @@ describe("what a source does with channels it stops listing", () => {
       [GET_SOURCE]: () => source({ enabled: true }),
       [REMOVAL_DUE]: () => new Promise((resolve) => (answer = resolve)),
     });
-    open("/admin/tv/sources/s1");
+    open("/admin/live/sources/s1");
 
     fireEvent.change(await screen.findByLabelText(DAYS), { target: { value: "2" } });
     const save = screen.getByRole("button", { name: "Save" });
@@ -248,7 +248,7 @@ describe("what a source does with channels it stops listing", () => {
 
   it("says when channels it no longer lists are not being removed because its refreshes fail", async () => {
     serve({ [GET_SOURCE]: () => source({ enabled: true, removal_stalled: true }) });
-    open("/admin/tv/sources/s1");
+    open("/admin/live/sources/s1");
 
     expect(
       await screen.findByText(
@@ -259,7 +259,7 @@ describe("what a source does with channels it stops listing", () => {
 
     vi.mocked(v2).mockReset();
     serve({ [GET_SOURCE]: () => source({ enabled: true }) });
-    open("/admin/tv/sources/s1");
+    open("/admin/live/sources/s1");
     await screen.findByLabelText(DAYS);
     expect(screen.queryByText(/cleanup is paused/)).toBeNull();
   });
@@ -270,7 +270,7 @@ describe("what a source does with channels it stops listing", () => {
       [REMOVAL_DUE]: () => ({ removal_due_count: 0 }),
       [PATCH_SOURCE]: () => source({ remove_unlisted_after_days: 3, etag: '"s2"' }),
     });
-    open("/admin/tv/sources/s1");
+    open("/admin/live/sources/s1");
 
     fireEvent.change(await screen.findByLabelText(DAYS), { target: { value: "3" } });
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
@@ -283,7 +283,7 @@ describe("what a source does with channels it stops listing", () => {
       [GET_SOURCE]: () => source(),
       [PATCH_SOURCE]: () => source({ remove_unlisted_after_days: 30, etag: '"s2"' }),
     });
-    open("/admin/tv/sources/s1");
+    open("/admin/live/sources/s1");
     fireEvent.change(await screen.findByLabelText(DAYS), { target: { value: "30" } });
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
     await waitFor(() => expect(calls(PATCH_SOURCE)).toHaveLength(1));
@@ -297,7 +297,7 @@ describe("what a source does with channels it stops listing", () => {
         throw refusal("body.remove_unlisted_after_days", "is not a window this server keeps");
       },
     });
-    open("/admin/tv/sources/s1");
+    open("/admin/live/sources/s1");
 
     fireEvent.change(await screen.findByLabelText(DAYS), { target: { value: "366" } });
     expect(await screen.findByText("Unsaved: Details")).toBeVisible();
@@ -309,7 +309,7 @@ describe("what a source does with channels it stops listing", () => {
 
   it("clears the days error when the edit is discarded", async () => {
     serve({ [GET_SOURCE]: () => source() });
-    open("/admin/tv/sources/s1");
+    open("/admin/live/sources/s1");
     fireEvent.click(await screen.findByText("Source settings"));
 
     const days = await screen.findByLabelText(DAYS);

@@ -410,6 +410,49 @@ func TestASlowLeaseWriteStopsNobodyDB(t *testing.T) {
 	f.eventually("the lease renewed", func() bool { return coordinator.current().until.After(held) })
 }
 
+// While no server holds the lease, as for up to liveLeaseTTL after a crash,
+// a profile whose channels are all live may not use TV. Every connection is
+// told to look again once a server holds it.
+func TestLiveChannelsComingBackIsToldDB(t *testing.T) {
+	t.Setenv("SILO_TEST_DATABASE_URL", dbtest.Own(t))
+	f := newLiveRoute(t, true)
+	allowed := func() bool {
+		var capabilities apiv2.TVCapabilities
+		if status := f.call(http.MethodGet, "/tv/capabilities", "", &capabilities); status != http.StatusOK || capabilities.Allowed == nil {
+			t.Fatalf("capability: %d, %+v", status, capabilities)
+		}
+		return *capabilities.Allowed
+	}
+	f.eventually("Live TV allowed", allowed)
+	f.exec("UPDATE tv_live_coordinator SET owner_id='another', expires_at=clock_timestamp() + interval '1 hour'")
+	liveTVOfProcess.coordinator.nudge()
+	f.eventually("Live TV not allowed", func() bool { return !allowed() })
+	for len(f.envelopes) > 0 {
+		<-f.envelopes
+	}
+	f.exec("UPDATE tv_live_coordinator SET expires_at=clock_timestamp()")
+	liveTVOfProcess.coordinator.nudge()
+	f.eventually("Live TV allowed again", allowed)
+	told := func() bool {
+		for len(f.envelopes) > 0 {
+			var cue tv.Cue
+			if e := <-f.envelopes; e.Event == tv.EventGuideChanged && json.Unmarshal(e.Data, &cue) == nil && cue.Everyone {
+				return true
+			}
+		}
+		return false
+	}
+	f.eventually("the cue to look again", told)
+
+	// A server that stalls past its own deadline had no renewal fail first.
+	coordinator := liveTVOfProcess.coordinator
+	expired := *coordinator.owner.Load()
+	expired.until = time.Now()
+	coordinator.owner.Store(&expired)
+	coordinator.nudge()
+	f.eventually("the cue to look again after a stall", told)
+}
+
 // A process that cannot renew its lease must close its feeds before another
 // API can claim them: at its own deadline, or at once when the lease names
 // another server. Exercise the same refresh used at boot and by the lease
