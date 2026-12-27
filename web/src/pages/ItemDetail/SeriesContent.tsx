@@ -49,6 +49,7 @@ import { ItemMetadataDialogLoader } from "@/components/admin/libraries/metadata/
 import { HeroBackdropArtwork } from "@/components/HeroBackdropArtwork";
 import { useEpisodeSpoilerPrefs } from "@/hooks/useEpisodeSpoilerPrefs";
 import { isEpisodeUnwatched, isEpisodeStill } from "@/lib/episodeSpoilers";
+import { countRegularSeasons } from "@/lib/seasonLabels";
 import CrewList from "@/components/CrewList";
 import MediaLocations from "@/components/MediaLocations";
 
@@ -143,6 +144,7 @@ export default function SeriesContent({
     : "";
 
   const firstNetwork = (item.networks ?? [])[0];
+  const seasonCount = countRegularSeasons(seasons);
   const episodeCount = seasons.reduce((sum, s) => sum + s.episode_count, 0);
   const episode = selection?.type === "episode" ? selection : undefined;
   const switchingEpisode = pendingEpisodeId !== undefined;
@@ -307,7 +309,7 @@ export default function SeriesContent({
                             showAdvisoryAge ? (item.advisory_age ?? undefined) : undefined
                           }
                           advisorySource={item.advisory_source || undefined}
-                          seasonCount={seasons.length || undefined}
+                          seasonCount={seasonCount || undefined}
                           episodeCount={episodeCount || undefined}
                         />
                       }
