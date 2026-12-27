@@ -72,6 +72,34 @@ func TestParseVariantHintsEditionScopingAndPrecedence(t *testing.T) {
 	})
 }
 
+func TestParseVariantHintsEditionTagBrackets(t *testing.T) {
+	tag := func(name, fileName, wantKey, wantSource string) editionHintCase {
+		return editionHintCase{
+			name:        name,
+			filePath:    "/movies/Alien (1979)/" + fileName + ".mkv",
+			libraryType: "movies",
+			roots:       []string{"/movies"},
+			wantKey:     wantKey,
+			wantSource:  wantSource,
+		}
+	}
+	runEditionHintCases(t, []editionHintCase{
+		tag("square brackets", "Alien (1979) [edition-4K Remux]", "4k_remux", "plex_tag_file"),
+		tag("parentheses", "Alien (1979) (Edition-4K Remux)", "4k_remux", "plex_tag_file"),
+		tag("parentheses inside a parenthesized tag", "Alien (1979) (edition-Fan Edit (2007))", "fan_edit_(2007)", "plex_tag_file"),
+		tag("mismatched brackets are not a tag", "Alien (1979) [edition-4K Remux}", "", ""),
+		tag("first named tag wins across styles", "Alien (1979) [edition- ] (edition-Fan Restoration) {edition-Theatrical}", "fan_restoration", "plex_tag_file"),
+		{
+			name:        "square bracket folder tag",
+			filePath:    "/movies/Alien (1979) [edition-4K Remux]/Alien (1979).mkv",
+			libraryType: "movies",
+			roots:       []string{"/movies"},
+			wantKey:     "4k_remux",
+			wantSource:  "plex_tag_folder",
+		},
+	})
+}
+
 // The item folder is the movie or show folder, above any disc or season folder.
 func TestParseVariantHintsEditionItemFolder(t *testing.T) {
 	runEditionHintCases(t, []editionHintCase{
