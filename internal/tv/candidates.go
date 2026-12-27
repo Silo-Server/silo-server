@@ -161,9 +161,10 @@ func versionSQL(choice VersionChoice) (columns, where, order string) {
 		// A version as long as one in 4K, so the 4K one plays whole in the slot,
 		// and a smaller one if there is, for the profiles that may not play
 		// 4K. Playback takes versions within 5 seconds as equally long
-		// (scheduleLengthToleranceSeconds).
+		// (scheduleLengthToleranceSeconds), and never swaps one edition for
+		// another.
 		return ", " + is4KSQL + " AS is_4k, bool_or(" + is4KSQL + `) OVER (
-				ORDER BY mf.duration RANGE BETWEEN 5 PRECEDING AND 5 FOLLOWING) AS fits_4k`,
+				PARTITION BY mf.edition_key ORDER BY mf.duration RANGE BETWEEN 5 PRECEDING AND 5 FOLLOWING) AS fits_4k`,
 			"WHERE v.fits_4k", "v.is_4k, "
 	}
 	return "", "", ""

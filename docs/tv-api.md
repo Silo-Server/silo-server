@@ -2544,7 +2544,7 @@ omits it for `any`.
 | --- | --- |
 | `any` (the default) | Every movie and episode, also those only in 4K. |
 | `skip_4k_only` | Those with a version below 4K. The slot is built from that version, so a profile limited to 1080p sees the program. |
-| `has_4k` | Those with a version in 4K. The slot is built from a smaller version as long as the 4K one when there is one, else from the 4K version. |
+| `has_4k` | Those with a version in 4K. The slot is built from a smaller version of the same edition and length as the 4K one when there is one, else from the 4K version. |
 
 It chooses the programs, not the version a viewer gets:
 [Playing a tuned channel](#playing-a-tuned-channel) says how that is picked. By

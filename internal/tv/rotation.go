@@ -412,6 +412,9 @@ func RebuildRotation(rule Rule, rotation Rotation, candidates []Candidate, store
 	byFile := make(map[int]*Candidate, len(candidates))
 	for i := range candidates {
 		byFile[candidates[i].FileID] = &candidates[i]
+		for _, id := range candidates[i].Aired {
+			byFile[id] = &candidates[i]
+		}
 	}
 	for _, slot := range stored {
 		// One counted elsewhere that this rule no longer plays has nothing left

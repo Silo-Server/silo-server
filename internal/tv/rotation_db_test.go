@@ -117,7 +117,7 @@ func TestVersionChoiceDB(t *testing.T) {
 	movie := func(name string, folders ...int) string {
 		return f.addItem(t, name, "movie", name, "Versions-"+f.prefix, append(folders, f.folderID)...)
 	}
-	both, only, cut, wide, split := movie("both"), movie("only"), movie("cut"), movie("wide"), movie("split", elsewhere)
+	both, only, cut, wide, split, edition := movie("both"), movie("only"), movie("cut"), movie("wide"), movie("split", elsewhere), movie("edition")
 	both4K, bothHD := version(both, "", f.folderID, 90, "2160p", 3840), version(both, "", f.folderID, 90, "1080p", 1920)
 	only4K := version(only, "", f.folderID, 90, "4K", 3840)
 	// A 4K cut of another length does not play whole in the shorter one's slot.
@@ -125,6 +125,9 @@ func TestVersionChoiceDB(t *testing.T) {
 	// Its tracks say 4K, as playback reads them, though its label does not.
 	wide4K := version(wide, "", f.folderID, 90, "", 3840)
 	splitHD, split4K := version(split, "", f.folderID, 90, "1080p", 1920), version(split, "", elsewhere, 90, "2160p", 3840)
+	// Playback never swaps one edition for another, however long they are.
+	editionHD, edition4K := version(edition, "", f.folderID, 90, "1080p", 1920), version(edition, "", f.folderID, 90, "2160p", 3840)
+	f.exec(t, `UPDATE media_files SET edition_key = 'remastered' WHERE id = $1`, edition4K)
 	show := f.addItem(t, "versions-show", "series", "Versions", "Versions-"+f.prefix, f.folderID)
 	f.exec(t, `INSERT INTO episodes (content_id, series_id, season_number, episode_number, title, unlisted) VALUES
 		($1 || '-e1', $1, 1, 1, 'One', false), ($1 || '-e2', $1, 1, 2, 'Two', false)`, show)
@@ -136,10 +139,10 @@ func TestVersionChoiceDB(t *testing.T) {
 		libraries []int
 		want      []int
 	}{
-		{"any plays the oldest", VersionsAny, nil, []int{both4K, only4K, cutHD, wide4K, splitHD, episode4K, episodeHD}},
-		{"skip 4K-only", VersionsSkip4KOnly, nil, []int{bothHD, cutHD, splitHD, episodeHD}},
-		{"has 4K", VersionsHas4K, nil, []int{bothHD, only4K, cut4K, wide4K, splitHD, episode4K}},
-		{"has 4K in one library", VersionsHas4K, []int{f.folderID}, []int{bothHD, only4K, cut4K, wide4K, episode4K}},
+		{"any plays the oldest", VersionsAny, nil, []int{both4K, only4K, cutHD, wide4K, splitHD, editionHD, episode4K, episodeHD}},
+		{"skip 4K-only", VersionsSkip4KOnly, nil, []int{bothHD, cutHD, splitHD, editionHD, episodeHD}},
+		{"has 4K", VersionsHas4K, nil, []int{bothHD, only4K, cut4K, wide4K, splitHD, edition4K, episode4K}},
+		{"has 4K in one library", VersionsHas4K, []int{f.folderID}, []int{bothHD, only4K, cut4K, wide4K, edition4K, episode4K}},
 		{"skip 4K-only in the other", VersionsSkip4KOnly, []int{elsewhere}, nil},
 		{"any in the other", VersionsAny, []int{elsewhere}, []int{split4K}},
 	} {
@@ -158,6 +161,68 @@ func TestVersionChoiceDB(t *testing.T) {
 			slices.Sort(test.want)
 			if !slices.Equal(got, test.want) {
 				t.Errorf("files %v, want %v", got, test.want)
+			}
+		})
+	}
+}
+
+// A channel that starts to play other versions of its episodes goes on with
+// the episode after the one on air, though every file of it is another.
+func TestVersionChoiceKeepsThePlaceDB(t *testing.T) {
+	for name, rule := range map[string]struct {
+		ordering string
+		rotation *Rotation
+	}{
+		"in order":            {"oldest_first", nil},
+		"a rotation of shows": {"shuffle_shows", &Rotation{}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newContentFixture(t)
+			ctx := context.Background()
+			show := f.addItem(t, "place-show", "series", "Place", "Place-"+f.prefix, f.folderID)
+			for i := 1; i <= 6; i++ {
+				episode := show + "-e" + strconv.Itoa(i)
+				f.exec(t, `INSERT INTO episodes (content_id, series_id, season_number, episode_number, title, unlisted) VALUES ($1, $2, 1, $3, '', false)`, episode, show, i)
+				for _, resolution := range []string{"2160p", "1080p"} {
+					id := f.addFile(t, fileSeed{Item: show, Episode: episode, Folder: f.folderID, Minutes: 30})
+					f.exec(t, `UPDATE media_files SET resolution = $2 WHERE id = $1`, id, resolution)
+				}
+			}
+			selector := func(versions VersionChoice) string {
+				content, err := NormalizeContent(Content{Sources: ContentSources{SeriesIDs: []string{show}}, Versions: versions, Rotation: rule.rotation})
+				if err != nil {
+					t.Fatal(err)
+				}
+				return string(MarshalContent(content))
+			}
+			start := time.Now().Truncate(time.Second)
+			channelID := f.addChannel(t, "Place", true, selector(VersionsAny))
+			f.exec(t, `UPDATE tv_virtual_rules SET ordering = $2, anchor_at = $3 WHERE channel_id = $1`, channelID, rule.ordering, start)
+			if _, err := f.materializer.Materialize(ctx, channelID, start); err != nil {
+				t.Fatal(err)
+			}
+
+			f.exec(t, `UPDATE tv_virtual_rules SET selector = $2 WHERE channel_id = $1`, channelID, selector(VersionsSkip4KOnly))
+			thirdOnAir := start.Add(70 * time.Minute)
+			stored, err := f.repo.GetRule(ctx, channelID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			preview, err := f.materializer.Preview(ctx, stored, thirdOnAir, PreviewOptions{ChannelID: channelID})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(preview.Entries) < 2 || *preview.Entries[0].EpisodeNumber != 3 || *preview.Entries[1].EpisodeNumber != 4 {
+				t.Errorf("the preview goes on with %+v, want episode 4 after episode 3", preview.Entries[:min(2, len(preview.Entries))])
+			}
+			if _, err := f.materializer.Materialize(ctx, channelID, thirdOnAir); err != nil {
+				t.Fatal(err)
+			}
+			slots := f.channelSlots(t, channelID)
+			for i, want := range []int{1, 2, 3, 4, 5, 6, 1} {
+				if got := *slots[i].EpisodeNumber; got != want {
+					t.Errorf("slot %d plays episode %d, want %d", i, got, want)
+				}
 			}
 		})
 	}
