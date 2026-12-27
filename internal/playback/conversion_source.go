@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"math"
 	"os"
 	"slices"
 	"strconv"
@@ -52,9 +53,9 @@ type conversionSource struct {
 }
 
 // audiobookFailures remembers how far a failed conversion rules out others of
-// the same audiobook. The key is a conversionSource's, and the value the last
-// position on the book's timeline from which a run is refused: one that starts
-// past the file that failed never reads it.
+// the same audiobook. The key is a conversionSource's, and the value the
+// position on the book's timeline before which a run is refused: one that starts
+// where the file that failed ends, or later, never reads it.
 type audiobookFailures struct {
 	mu    sync.Mutex
 	until map[string]float64
@@ -66,7 +67,7 @@ func (f *audiobookFailures) cover(key string, startSeconds float64) bool {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	until, failed := f.until[key]
-	return failed && startSeconds <= until
+	return failed && startSeconds < until
 }
 
 func (f *audiobookFailures) remember(key string, until float64) {
@@ -262,20 +263,21 @@ func (c *conversionSource) filesRead(since time.Time) (read []conversionFile, de
 	return append(read, earlier...), decoded
 }
 
-// failsUntil returns the last position from which another run would read the
-// audio this one failed on. file is the xHE-AAC file it was traced to, and
-// decoded is how far the run got before. As for a file on its own, one
-// unsupported part rules out all of that file.
+// failsUntil returns the position before which another run would read the audio
+// this one failed on. file is the xHE-AAC file it was traced to, and decoded is
+// how far the run got before. As for a file on its own, one unsupported part
+// rules out all of that file, down to a last segment it shares with the next
+// file. Past the last file there is nothing to play.
 func (c *conversionSource) failsUntil(file conversionFile, decoded float64) float64 {
 	from := max(decoded, file.start)
 	for _, failed := range c.files[:len(c.files)-1] {
-		if failed.end() > from {
-			// Runs start with a segment, and the file's last one can hold the
-			// start of the next file.
-			return max(decoded, failed.end()-c.segmentSeconds)
+		// In milliseconds, like the start buildAudiobookHLSArgs gives FFmpeg.
+		// Summed lengths can land just past the second they mean.
+		if end := math.Round(failed.end()*1000) / 1000; end > from {
+			return end
 		}
 	}
-	return max(decoded, c.files[len(c.files)-1].end())
+	return math.Inf(1)
 }
 
 // audioTrackProfile returns the profile ffprobe reports for one audio track.

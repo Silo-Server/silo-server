@@ -344,18 +344,34 @@ func TestAudiobookResumesPastTheFileThatFailed(t *testing.T) {
 		// decoded is the last segment, of ten a file, finished before the
 		// message. FFmpeg can finish another as it logs it.
 		name, decoded, next string
+		// length is the first file's, in seconds.
+		length float64
 		// fails and plays are the segments runs start at after the failure.
 		fails, plays []int
 	}{
-		{name: "first file failed", decoded: "seg_00007.ts", next: "seg_00008.ts", fails: []int{0, 9}, plays: []int{10, 15}},
-		{name: "second file failed", decoded: "seg_00009.ts", next: "seg_00010.ts", fails: []int{0, 10, 19}},
+		{name: "first file failed", decoded: "seg_00007.ts", next: "seg_00008.ts", length: 60, fails: []int{0, 9}, plays: []int{10, 15}},
+		{name: "first file failed and ends inside a segment", decoded: "seg_00007.ts", next: "seg_00008.ts", length: 61, fails: []int{0, 10}, plays: []int{11, 15}},
+		{name: "first file failed and its length was rounded up", decoded: "seg_00007.ts", next: "seg_00008.ts", length: 60.0004, fails: []int{0, 9}, plays: []int{10, 15}},
+		{name: "second file failed", decoded: "seg_00009.ts", next: "seg_00010.ts", length: 60, fails: []int{0, 10, 19}},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			ffmpeg, calls := standInConverter(t, "case \"$*\" in\n*'-start_number 10 '*) echo good >seg_00010.ts; exit 0;;\n*'-start_number 15 '*) echo good >seg_00015.ts; exit 0;;\nesac\n"+
+			ffmpeg, calls := standInConverter(t, "for segment in 10 11 15; do case \"$*\" in *\"-start_number $segment \"*) echo good >seg_000$segment.ts; exit 0;; esac; done\n"+
 				"echo good >"+test.decoded+"\nsleep 0.2\necho late >"+test.next+"\n"+ffmpegMissingAACDecoder)
 			paths := []string{writeProbeFile(t, "xHE-AAC"), writeProbeFile(t, "xHE-AAC")}
+			start := func(segment int) (*TranscodeSession, error) {
+				opts := standInHLSOpts(t, ffmpeg, float64(6*segment), paths...)
+				opts.AudiobookFiles[0].Duration = test.length
+				s, err := StartTranscode(t.Context(), opts)
+				if err == nil {
+					t.Cleanup(func() { _ = s.Close() })
+				}
+				return s, err
+			}
 			// The run that fails finds segment 15 there from before the seek.
-			failed := startStandInHLS(t, ffmpeg, 90, paths...)
+			failed, err := start(15)
+			if err != nil {
+				t.Fatal(err)
+			}
 			if err := awaitExit(t, failed); err != nil {
 				t.Fatal(err)
 			}
@@ -367,7 +383,7 @@ func TestAudiobookResumesPastTheFileThatFailed(t *testing.T) {
 			}
 
 			for _, segment := range test.fails {
-				if _, err := StartTranscode(t.Context(), standInHLSOpts(t, ffmpeg, float64(6*segment), paths...)); !errors.Is(err, errAudioUndecodable) {
+				if _, err := start(segment); !errors.Is(err, errAudioUndecodable) {
 					t.Errorf("start at segment %d: %v, want %v", segment, err, errAudioUndecodable)
 				}
 			}
@@ -375,12 +391,16 @@ func TestAudiobookResumesPastTheFileThatFailed(t *testing.T) {
 				t.Errorf("%d conversions ran before the resume, want 2", got)
 			}
 			for _, segment := range test.plays {
-				if err := awaitExit(t, startStandInHLS(t, ffmpeg, float64(6*segment), paths...)); err != nil {
+				resumed, err := start(segment)
+				if err == nil {
+					err = awaitExit(t, resumed)
+				}
+				if err != nil {
 					t.Errorf("start at segment %d: %v", segment, err)
 				}
 			}
 			if test.plays != nil {
-				if err := openWithRecovery(t, failed, "seg_00010.ts"); err != nil {
+				if err := openWithRecovery(t, failed, fmt.Sprintf("seg_%05d.ts", test.plays[0])); err != nil {
 					t.Errorf("seek past the file in the failed session: %v", err)
 				}
 			}
