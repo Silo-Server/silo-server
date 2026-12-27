@@ -14,6 +14,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 )
 
@@ -510,18 +511,64 @@ func TestConversionBoundsTheWaitingChecks(t *testing.T) {
 }
 
 // FFmpeg may not log again after a check that failed, so the same message is
-// checked again.
+// checked again. A run that got no answer twice still checks its later messages.
 func TestConversionAsksFFprobeAgain(t *testing.T) {
-	ffmpeg, _ := standInConverter(t, ffmpegMissingAACDecoder+"sleep 0.1\necho late >seg_00000.ts\nsleep 0.2\n")
-	writeProbeScript(t, ffmpeg, "dir=${0%/*}\n[ -e \"$dir/tried\" ] || { : >\"$dir/tried\"; exit 1; }\n")
-	s := startStandInHLS(t, ffmpeg, 0, writeProbeFile(t, "xHE-AAC"))
+	for _, test := range []struct {
+		name, body string
+		failures   int
+	}{
+		{name: "for the same message", failures: 1, body: ffmpegMissingAACDecoder},
+		{name: "for a later message", failures: 2, body: ffmpegMissingAACDecoder + "sleep 0.5\n" + ffmpegMissingAACDecoder},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			ffmpeg, _ := standInConverter(t, test.body+"sleep 0.1\necho late >seg_00000.ts\nsleep 0.2\n")
+			writeProbeScript(t, ffmpeg, fmt.Sprintf("tries=${0%%/*}/tries\necho >>\"$tries\"\n[ $(wc -l <\"$tries\") -gt %d ] || exit 1\n", test.failures))
+			s := startStandInHLS(t, ffmpeg, 0, writeProbeFile(t, "xHE-AAC"))
 
-	if err := awaitExit(t, s); !errors.Is(err, errAudioUndecodable) {
-		t.Errorf("the run ended with %v, want %v", err, errAudioUndecodable)
+			if err := awaitExit(t, s); !errors.Is(err, errAudioUndecodable) {
+				t.Errorf("the run ended with %v, want %v", err, errAudioUndecodable)
+			}
+			if err := openWithRecovery(t, s, "seg_00000.ts"); !errors.Is(err, ErrTranscodeFailed) {
+				t.Errorf("segment after the message: %v, want %v", err, ErrTranscodeFailed)
+			}
+		})
 	}
-	if err := openWithRecovery(t, s, "seg_00000.ts"); !errors.Is(err, ErrTranscodeFailed) {
-		t.Errorf("segment after the message: %v, want %v", err, ErrTranscodeFailed)
-	}
+}
+
+// A mount that hangs for a while must not end the watch. The audio is let
+// through for ten seconds. Then what FFmpeg logged meanwhile is checked, even if
+// it logs nothing more because the throttler stopped it.
+func TestConversionChecksMessagesAfterAPause(t *testing.T) {
+	ffmpeg, _ := standInConverter(t, "")
+	ready := filepath.Join(t.TempDir(), "ready")
+	writeProbeScript(t, ffmpeg, "[ -e '"+ready+"' ] || exit 1\n")
+	source := writeProbeFile(t, "xHE-AAC")
+	synctest.Test(t, func(t *testing.T) {
+		cmd := exec.CommandContext(t.Context(), "true")
+		if err := cmd.Run(); err != nil {
+			t.Fatal(err)
+		}
+		guard := &audioConversionGuard{ctx: t.Context(), cmd: cmd, source: newConversionSource(t.Context(), ffmpeg, source, 0)}
+		guard.suspect(time.Now())
+		if guard.failed() {
+			t.Fatal("failed without an answer")
+		}
+
+		damaged := time.Now()
+		guard.suspect(damaged)
+		if guard.suspected() || guard.withholds(damaged) {
+			t.Error("a message right after two failed checks holds back segments")
+		}
+		if err := os.WriteFile(ready, nil, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		time.Sleep(2 * audioProfileProbeTimeout) //nolint:forbidigo // Advances synctest's fake clock.
+		synctest.Wait()
+
+		if !guard.failed() || !guard.withholds(damaged) {
+			t.Error("the message was not checked after the pause")
+		}
+	})
 }
 
 // With an ffprobe that never answers, every message must not cost the listener
@@ -543,8 +590,9 @@ func TestConversionStopsAskingAnFFprobeThatFails(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := strings.Count(string(calls), "\n"); got != 2 {
-		t.Errorf("asked ffprobe %d times, want 2", got)
+	// Twice for the first message, and once for the others when the run ended.
+	if got := strings.Count(string(calls), "\n"); got != 3 {
+		t.Errorf("asked ffprobe %d times, want 3", got)
 	}
 }
 

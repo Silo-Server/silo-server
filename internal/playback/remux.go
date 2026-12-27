@@ -774,7 +774,7 @@ func (s *RemuxSession) finishOutput(readErr error) error {
 	if s.contextEnded {
 		return nil
 	}
-	if s.audioGuard.failed() {
+	if s.audioGuard.verdict() {
 		return errAudioUndecodable
 	}
 	if readErr != nil && !errors.Is(readErr, io.EOF) {

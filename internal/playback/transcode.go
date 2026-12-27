@@ -930,7 +930,7 @@ func (s *TranscodeSession) monitorFFmpeg(ctx context.Context, cmd *exec.Cmd, don
 	}
 	waitErr := cmd.Wait()
 	audioGuard := s.currentAudioGuard()
-	audioUndecodable := audioGuard.failed()
+	audioUndecodable := audioGuard.verdict()
 	if audioUndecodable {
 		// The guard killed FFmpeg, or it finished first and exited 0.
 		waitErr = errAudioUndecodable
