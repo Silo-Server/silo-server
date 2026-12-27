@@ -60178,7 +60178,7 @@
             "type": "string"
           },
           "state": {
-            "description": "The one state to show a user: pending, approved, processing, partially_available (some requested seasons are in the library), available (in the library), unavailable (fulfilled but no longer in the library), declined, cancelled or failed",
+            "description": "The one state to show a user: pending, approved, processing, partially_available (some requested seasons are in the library), available (in the library), declined, cancelled or failed",
             "examples": [
               "pending"
             ],
@@ -60226,6 +60226,10 @@
             "pattern": "^(?:[1-9][0-9]{3}|0[1-9][0-9]{2}|00[1-9][0-9]|000[2-9])-",
             "patternDescription": "a non-zero RFC 3339 instant",
             "type": "string"
+          },
+          "was_available": {
+            "description": "The completed request has matched the library before. When status is completed and state is processing, true means the media is no longer available.",
+            "type": "boolean"
           },
           "year": {
             "examples": [

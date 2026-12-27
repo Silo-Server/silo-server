@@ -56,6 +56,9 @@ func TestNotifyFulfilledAnnouncesOnceAfterTheStamp(t *testing.T) {
 	svc.SetFulfillmentNotifier(notifier)
 
 	svc.notifyFulfilledPending(context.Background())
+	if !store.requests["req1"].WasAvailable {
+		t.Fatal("a failed notification stamp lost the confirmed library match")
+	}
 	if len(notifier.requestIDs) != 1 || len(notifier.announced) != 0 {
 		t.Fatalf("after a failed stamp: delivered %v, announced %v; want delivered and not announced", notifier.requestIDs, notifier.announced)
 	}

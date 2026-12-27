@@ -43487,7 +43487,7 @@ export interface components {
        */
       source: string;
       /**
-       * @description The one state to show a user: pending, approved, processing, partially_available (some requested seasons are in the library), available (in the library), unavailable (fulfilled but no longer in the library), declined, cancelled or failed
+       * @description The one state to show a user: pending, approved, processing, partially_available (some requested seasons are in the library), available (in the library), declined, cancelled or failed
        * @example pending
        */
       state: string;
@@ -43517,6 +43517,8 @@ export interface components {
        * @example 2026-01-02T03:04:05.000Z
        */
       updated_at: string;
+      /** @description The completed request has matched the library before. When status is completed and state is processing, true means the media is no longer available. */
+      was_available?: boolean;
       /**
        * Format: int64
        * @example 1995

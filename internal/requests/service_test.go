@@ -660,6 +660,17 @@ func (f *fakeStore) ListFulfilledUnnotified(context.Context, int) ([]*Request, e
 	return out, nil
 }
 
+func (f *fakeStore) MarkWasAvailable(_ context.Context, ids []string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	for _, id := range ids {
+		if req := f.lookupLocked(id); req != nil {
+			req.WasAvailable = true
+		}
+	}
+	return nil
+}
+
 func (f *fakeStore) MarkFulfilledNotified(_ context.Context, id string) (bool, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -871,15 +882,19 @@ func (f *fakeStore) MarkAvailable(_ context.Context, id string, _ Viewer) (*Requ
 		return nil, ErrInvalidState
 	}
 	req.Status = StatusCompleted
+	req.WasAvailable = true
 	req.Outcome = OutcomeActive
 	req.LastError = ""
 	copy := *req
 	return &copy, nil
 }
 
-func (f *fakeStore) MarkReconciled(_ context.Context, id string) error {
+func (f *fakeStore) MarkReconciled(_ context.Context, id string, present bool) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	if req := f.requests[id]; present && req != nil && req.Status == StatusCompleted && req.Outcome == OutcomeActive {
+		req.WasAvailable = true
+	}
 	return nil
 }
 

@@ -78,7 +78,7 @@ func TestCompletedRequestAfterLibraryRemovalDatabase(t *testing.T) {
 		exec(`INSERT INTO media_items (content_id, type, title, tmdb_id) VALUES ($1, 'movie', $1, $2)`, contentID, strconv.Itoa(tmdbID))
 		exec(`INSERT INTO media_item_libraries (content_id, media_folder_id) VALUES ($1, $2)`, contentID, library)
 	}
-	check := func(stage string, want State) {
+	check := func(stage string, want State, wasAvailable bool) {
 		t.Helper()
 		rows, err := svc.ListMine(ctx, Viewer{UserID: account, ProfileID: "p1"}, ListFilter{})
 		if err != nil {
@@ -87,23 +87,21 @@ func TestCompletedRequestAfterLibraryRemovalDatabase(t *testing.T) {
 		if len(rows) != 1 {
 			t.Fatalf("%s: got %d requests, want 1", stage, len(rows))
 		}
-		if got := rows[0].State(); got != want {
-			t.Errorf("%s: got %s, want %s", stage, got, want)
+		if got := rows[0]; got.State() != want || got.WasAvailable != wasAvailable {
+			t.Errorf("%s: got (%s, %t), want (%s, %t)", stage, got.State(), got.WasAvailable, want, wasAvailable)
 		}
 	}
 
 	exec(`INSERT INTO media_requests (id, media_type, tmdb_id, title, status, completed_at, requested_by_user_id, requested_by_profile_id)
-		VALUES ($1, 'movie', $2, $1, 'completed', now(), $3, 'p1')`, id, tmdbID, account)
-	check("waiting for first scan", StateProcessing)
+		VALUES ($1, 'movie', $2, $1, 'completed', now() - interval '31 days', $3, 'p1')`, id, tmdbID, account)
+	check("waiting for first scan", StateProcessing, false)
+	// This import arrives after the notification poller's 30-day cutoff.
 	addMovie()
-	check("imported", StateAvailable)
-	if stamped, err := repo.MarkFulfilledNotified(ctx, id); err != nil || !stamped {
-		t.Fatalf("mark fulfilled: stamped=%v, err=%v", stamped, err)
-	}
+	check("imported", StateAvailable, true)
 	exec(`DELETE FROM media_items WHERE content_id = $1`, contentID)
-	check("removed", "unavailable")
+	check("removed", StateProcessing, true)
 	addMovie()
-	check("restored", StateAvailable)
+	check("restored", StateAvailable, true)
 }
 
 // The request rows list the titles a profile requested that are in the

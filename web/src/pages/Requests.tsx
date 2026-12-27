@@ -40,9 +40,9 @@ import {
   formatRequestDate,
   formatSeasonList,
   formatSeasonProgress,
+  mediaRequestDisplayState,
   requestDetailHref,
   requestDiscoverSectionHref,
-  requestDisplayState,
   requestSearchHref,
   tmdbImageURL,
   type RequestDisplayState,
@@ -460,7 +460,7 @@ function RequestRow({
   isRemoving: boolean;
 }) {
   const t = useT();
-  const state = requestDisplayState(request.status, request.outcome, request.state);
+  const state = mediaRequestDisplayState(request);
   const href = requestDetailHref(request.media_type, request.tmdb_id);
   const poster = tmdbImageURL(request.poster_path, "w154");
   const MediaIcon = request.media_type === "series" ? Tv : Film;
@@ -680,7 +680,7 @@ function normalizeRequestTab(value: string | null): RequestTab {
 }
 
 function requestGroup(request: MediaRequest): RequestGroupKey {
-  switch (requestDisplayState(request.status, request.outcome, request.state)) {
+  switch (mediaRequestDisplayState(request)) {
     case "declined":
     case "failed":
       return "attention";

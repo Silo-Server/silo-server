@@ -1093,16 +1093,31 @@ func (s *Service) attachLibraryContent(ctx context.Context, reqs ...*Request) er
 		}
 	}
 	resolver, ok := s.presence.(SeasonPresenceResolver)
-	if !ok || len(seasonRequests) == 0 {
-		return nil
+	if ok && len(seasonRequests) > 0 {
+		bySeries, err := resolver.SeasonAvailability(ctx, slices.Collect(maps.Keys(seasonRequests)))
+		if err != nil {
+			return err
+		}
+		for series, reqs := range seasonRequests {
+			for _, req := range reqs {
+				req.SeasonProgress = seasonProgress(req.Seasons, bySeries[series])
+			}
+		}
 	}
-	bySeries, err := resolver.SeasonAvailability(ctx, slices.Collect(maps.Keys(seasonRequests)))
-	if err != nil {
-		return err
-	}
-	for series, reqs := range seasonRequests {
+	// A request page may see an import before the notification pass or
+	// after its 30-day cutoff. Keep Home reads free of backfill writes.
+	if presenceBackfillAllowed(ctx) {
+		var ids []string
 		for _, req := range reqs {
-			req.SeasonProgress = seasonProgress(req.Seasons, bySeries[series])
+			if req != nil && req.Status == StatusCompleted && !req.WasAvailable && req.State() == StateAvailable {
+				req.WasAvailable = true
+				ids = append(ids, req.ID)
+			}
+		}
+		if len(ids) > 0 {
+			if err := s.store.MarkWasAvailable(ctx, ids); err != nil {
+				slog.WarnContext(ctx, "requests: record library matches failed", "component", "requests", "err", err)
+			}
 		}
 	}
 	return nil
@@ -1307,7 +1322,7 @@ func (s *Service) ReconcileRequests(ctx context.Context, limit int) (ReconcileRe
 		change, err := s.reconcileRequest(ctx, *req, fc, present[req.ID])
 		// Stamp every candidate, including ones that errored, so the next pass
 		// starts with the requests this one did not reach.
-		if markErr := s.store.MarkReconciled(ctx, req.ID); markErr != nil {
+		if markErr := s.store.MarkReconciled(ctx, req.ID, present[req.ID]); markErr != nil {
 			slog.WarnContext(ctx, "request reconcile stamp failed", "component", "requests", "request_id", req.ID, "err", markErr)
 		}
 		if err != nil {
@@ -2983,7 +2998,7 @@ func (s *Service) completeWaitingFromLibrary(ctx context.Context, limit int, res
 				result.Errors++
 			}
 		}
-		if err := s.store.MarkReconciled(ctx, req.ID); err != nil {
+		if err := s.store.MarkReconciled(ctx, req.ID, present[req.ID]); err != nil {
 			slog.WarnContext(ctx, "request reconcile stamp failed", "component", "requests", "request_id", req.ID, "err", err)
 		}
 	}

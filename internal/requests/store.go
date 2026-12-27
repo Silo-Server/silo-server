@@ -33,6 +33,8 @@ type Store interface {
 	// ListFulfilledUnnotified returns completed requests whose fulfillment
 	// notification has not fired yet (presence-gated notify pass).
 	ListFulfilledUnnotified(ctx context.Context, limit int) ([]*Request, error)
+	// MarkWasAvailable remembers completed requests confirmed in the library.
+	MarkWasAvailable(ctx context.Context, ids []string) error
 	// MarkFulfilledNotified stamps a request's fulfillment-notification
 	// marker so the notify pass stops considering it. Idempotent; stamped
 	// reports whether this call set it.
@@ -79,8 +81,9 @@ type Store interface {
 	// writes nothing.
 	RecordSubmission(ctx context.Context, id string, leaseUntil time.Time, targets []Target, actor Viewer) (*Request, error)
 	// MarkReconciled stamps last_reconciled_at so the reconcile pass rotates
-	// through every candidate.
-	MarkReconciled(ctx context.Context, id string) error
+	// through every candidate. If a router completed a request this pass,
+	// remember whether the library already has its media.
+	MarkReconciled(ctx context.Context, id string, present bool) error
 	// MarkAvailable completes a request whose media is already in the library:
 	// a pending one (no approval needed once the title exists), an in-flight
 	// one, or a failed one none of whose targets completed. It refuses

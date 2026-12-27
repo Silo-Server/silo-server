@@ -3,11 +3,36 @@ package apiv2
 import (
 	"cmp"
 	"context"
+	"encoding/json"
 	"slices"
+	"testing"
 	"time"
 
 	mediarequests "github.com/Silo-Server/silo-server/internal/requests"
 )
+
+// An older web tab indexes the badge styles by state and cannot render
+// a new value. Only clients that understand the extra field should change.
+func TestRemovedRequestPreservesLegacyState(t *testing.T) {
+	req := &mediarequests.Request{
+		Status: mediarequests.StatusCompleted, Outcome: mediarequests.OutcomeActive, WasAvailable: true,
+		CreatedAt: fixedTime(), UpdatedAt: fixedTime(),
+	}
+	data, err := json.Marshal(mediaRequestOf(req, mediarequests.Viewer{}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var record struct {
+		State        string `json:"state"`
+		WasAvailable bool   `json:"was_available"`
+	}
+	if err := json.Unmarshal(data, &record); err != nil {
+		t.Fatal(err)
+	}
+	if record.State != "processing" || !record.WasAvailable {
+		t.Fatalf("removed request: got %+v, want legacy processing with fulfillment history", record)
+	}
+}
 
 // fakeRequests is a MediaRequestService over a fixed request list and
 // canned provider answers; it records the last call it saw.

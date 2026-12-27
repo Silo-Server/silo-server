@@ -18,12 +18,17 @@ A request row carries two fields:
 - `status`: `pending → approved → queued → downloading → completed`.
 - `outcome`: `active`, or the terminal `declined`, `cancelled`, `failed`.
 
-For a completed request, the v2 `state` follows current library presence.
-While the first scan is pending it reads `processing`. Once fulfillment has
-been recorded (`fulfilled_notified_at`), losing the title changes the state
-to `unavailable`. Restoring the title makes it `available` again. A season
-request with some of its episodes still present keeps `partially_available`.
-These changes leave the stored status and outcome alone.
+For a completed request, `was_available` records whether Silo has seen
+the requested media in the library. A request page can confirm an import
+even after the notification polling window ends. The notification pass
+records the match before delivery, and an existing notification stamp
+also counts as a past match.
+
+The web app shows a completed request with `state: processing` and
+`was_available: true` as Unavailable. Restoring the title makes it Available
+again. A completed season request stays Available while every requested
+season has at least one episode. If only some seasons have episodes, it
+shows Partially available.
 
 It also records its `source`: `direct` when someone requested the title, or
 `watchlist` when a watchlist add made the request (see

@@ -293,6 +293,9 @@ type Request struct {
 	UpdatedAt        time.Time  `json:"updated_at"`
 	ApprovedAt       *time.Time `json:"approved_at,omitempty"`
 	CompletedAt      *time.Time `json:"completed_at,omitempty"`
+	// WasAvailable records that the completed request has matched the
+	// library, independent of whether its notifications were delivered.
+	WasAvailable bool `json:"-"`
 	// SubmitAttempts counts router submissions claimed for the current
 	// approval. SubmitLeaseUntil is set while a claimed submission is in
 	// flight; NextSubmitAt is the backoff after a failed attempt.
@@ -313,10 +316,6 @@ type Request struct {
 	// Followers are the profiles, other than the requester's, that asked to be
 	// told when the title is available; loaded for the fulfilled notification.
 	Followers []Follower `json:"-"`
-
-	// fulfilledNotified distinguishes a past fulfillment from a download
-	// still waiting for its first library scan.
-	fulfilledNotified bool
 
 	// externalIDsResolved marks a request whose external IDs were just looked
 	// up in this call (CreateRequest), so an immediate submission does not
@@ -372,19 +371,15 @@ const (
 	// library, not all.
 	StatePartiallyAvailable State = "partially_available"
 	StateAvailable          State = "available"
-	StateUnavailable        State = "unavailable"
 	StateDeclined           State = "declined"
 	StateCancelled          State = "cancelled" //nolint:misspell // matches the outcome spelling
 	StateFailed             State = "failed"
 )
 
-// State derives the request's user-facing state. A completed request is
-// available once its title is in the library (LibraryContentID attached);
-// before the first scan it is processing, and if it disappears after
-// fulfillment it is unavailable. A season request is
-// available when every requested season is complete (SeasonProgress
-// attached), and partially available while only some of their episodes are
-// in.
+// State preserves the original wire states. A completed request without
+// its media reports processing. WasAvailable distinguishes a past fulfillment
+// from a download awaiting its first scan. For completed season requests,
+// one episode per requested season suffices (see seasonDelivered).
 func (r *Request) State() State {
 	switch r.Outcome {
 	case OutcomeDeclined:
@@ -413,9 +408,6 @@ func (r *Request) State() State {
 	case StatusCompleted:
 		if r.LibraryContentID != "" && len(r.Seasons) == 0 {
 			return StateAvailable
-		}
-		if r.fulfilledNotified {
-			return StateUnavailable
 		}
 		return StateProcessing
 	default:

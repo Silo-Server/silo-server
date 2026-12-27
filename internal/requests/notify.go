@@ -85,7 +85,7 @@ const notifyFulfilledLimit = 100
 // markNotifyChecked stamps a completed request the fulfilled pass checked
 // without notifying, which rotates it behind the others.
 func (s *Service) markNotifyChecked(ctx context.Context, id string) {
-	if err := s.store.MarkReconciled(ctx, id); err != nil {
+	if err := s.store.MarkReconciled(ctx, id, false); err != nil {
 		slog.WarnContext(ctx, "request fulfill-notify: stamp check failed", "component", "requests",
 			"request_id", id, "err", err)
 	}
@@ -132,6 +132,15 @@ func (s *Service) notifyFulfilledPending(ctx context.Context) {
 			// next run, after the requests not checked as recently.
 			s.markNotifyChecked(ctx, req.ID)
 			continue
+		}
+		// A failed follower lookup, delivery or cleanup must not erase the
+		// fact that this request was fulfilled.
+		if !req.WasAvailable {
+			if err := s.store.MarkWasAvailable(ctx, []string{req.ID}); err != nil {
+				slog.WarnContext(ctx, "request fulfill-notify: record library match failed", "component", "requests",
+					"request_id", req.ID, "err", err)
+				continue
+			}
 		}
 		followers, err := s.store.ListRequestFollowers(ctx, *req)
 		if err != nil {
