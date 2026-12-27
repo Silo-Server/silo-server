@@ -54149,6 +54149,18 @@
       "value": " παρακολούθησης σε συνεδρίες που ξεκίνησαν σε αυτό το χρονικό διάστημα."
     }
   ],
+  "web.admin.insights.wrapped.cardEpisodePlays": [
+    {
+      "type": 0,
+      "value": "Αναπαραγωγές επεισοδίων"
+    }
+  ],
+  "web.admin.insights.wrapped.cardMoviePlays": [
+    {
+      "type": 0,
+      "value": "Αναπαραγωγές ταινιών"
+    }
+  ],
   "web.admin.insights.wrapped.episodePlays": [
     {
       "type": 6,
@@ -54179,6 +54191,32 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.insights.wrapped.inviteDescription": [
+    {
+      "type": 0,
+      "value": "Ξαναζήστε τη δραστηριότητα προβολής της χρονιάς σε όλα τα προφίλ αυτού του διακομιστή."
+    }
+  ],
+  "web.admin.insights.wrapped.inviteTitle": [
+    {
+      "type": 0,
+      "value": "Το Server Wrapped "
+    },
+    {
+      "type": 1,
+      "value": "year"
+    },
+    {
+      "type": 0,
+      "value": " είναι εδώ"
+    }
+  ],
+  "web.admin.insights.wrapped.inviteWatch": [
+    {
+      "type": 0,
+      "value": "Προβολή του Server Wrapped"
     }
   ],
   "web.admin.insights.wrapped.mix": [
@@ -94436,6 +94474,12 @@
       "value": "Εκκαθάριση εικόνων αφαιρεμένων πολυμέσων"
     }
   ],
+  "web.admin.tasks.task.cleanup_scan_runs.name": [
+    {
+      "type": 0,
+      "value": "Εκκαθάριση εκτελέσεων σάρωσης"
+    }
+  ],
   "web.admin.tasks.task.cleanup_task_history.description": [
     {
       "type": 0,
@@ -94463,7 +94507,7 @@
   "web.admin.tasks.task.database_maintenance.description": [
     {
       "type": 0,
-      "value": "Διαγράφει τα ληγμένα αρχεία καταγραφής δραστηριότητας και πολιτικής, το ιστορικό εργασιών, τα συμβάντα Autoscan, τις περιόδους σύνδεσης, τα αιτήματα σύνδεσης συσκευών, τις διαδικασίες σύνδεσης OAuth, τα συμβάντα ευρετηρίου αναζήτησης και τις ειδοποιήσεις, και προετοιμάζει τα επόμενα διαμερίσματα αρχείων καταγραφής"
+      "value": "Διαγράφει τα ληγμένα αρχεία καταγραφής δραστηριότητας και πολιτικής, το ιστορικό εργασιών, τα συμβάντα Autoscan, τις εκτελέσεις σάρωσης, τις περιόδους σύνδεσης, τα αιτήματα σύνδεσης συσκευών, τις διαδικασίες σύνδεσης OAuth, τα συμβάντα ευρετηρίου αναζήτησης και τις ειδοποιήσεις, και προετοιμάζει τα επόμενα διαμερίσματα αρχείων καταγραφής"
     }
   ],
   "web.admin.tasks.task.database_maintenance.name": [
@@ -99916,6 +99960,48 @@
     {
       "type": 0,
       "value": "Διαφέρει ανά θεατή ή περιέχει μεμονωμένα επεισόδια"
+    }
+  ],
+  "web.admin.tv.builder.versions.any": [
+    {
+      "type": 0,
+      "value": "Οποιαδήποτε έκδοση"
+    }
+  ],
+  "web.admin.tv.builder.versions.anyHelp": [
+    {
+      "type": 0,
+      "value": "Προγραμματίζει κάθε ταινία και επεισόδιο που ταιριάζει, ακόμη και όσα υπάρχουν μόνο σε 4K."
+    }
+  ],
+  "web.admin.tv.builder.versions.has4k": [
+    {
+      "type": 0,
+      "value": "Με 4K"
+    }
+  ],
+  "web.admin.tv.builder.versions.has4kHelp": [
+    {
+      "type": 0,
+      "value": "Προγραμματίζει μόνο ταινίες και επεισόδια με έκδοση 4K. Οι θεατές μπορούν και πάλι να λάβουν έκδοση χαμηλότερης ανάλυσης, όταν υπάρχει."
+    }
+  ],
+  "web.admin.tv.builder.versions.skip4k": [
+    {
+      "type": 0,
+      "value": "Χωρίς αμιγώς 4K"
+    }
+  ],
+  "web.admin.tv.builder.versions.skip4kHelp": [
+    {
+      "type": 0,
+      "value": "Παραλείπει ταινίες και επεισόδια που υπάρχουν μόνο σε 4K. Οι θεατές μπορούν και πάλι να παρακολουθήσουν σε 4K, όταν υπάρχει έκδοση 4K."
+    }
+  ],
+  "web.admin.tv.builder.versions.title": [
+    {
+      "type": 0,
+      "value": "Διαθέσιμες εκδόσεις"
     }
   ],
   "web.admin.tv.builder.what.filters": [
@@ -190930,6 +191016,24 @@
       "pluralType": "cardinal"
     }
   ],
+  "web.wrapped.cardDays": [
+    {
+      "type": 0,
+      "value": "Ημέρες προβολής"
+    }
+  ],
+  "web.wrapped.cardError": [
+    {
+      "type": 0,
+      "value": "Δεν ήταν δυνατή η δημιουργία της εικόνας σύνοψης."
+    }
+  ],
+  "web.wrapped.cardPrivacy": [
+    {
+      "type": 0,
+      "value": "Περιλαμβάνει μόνο το έτος και τους αριθμούς της σύνοψης, χωρίς ονόματα προφίλ, τίτλους ή ημερομηνίες προβολής."
+    }
+  ],
   "web.wrapped.consecutive": [
     {
       "type": 6,
@@ -191094,6 +191198,44 @@
       "value": "provider"
     }
   ],
+  "web.wrapped.inviteDescription": [
+    {
+      "type": 0,
+      "value": "Ξαναζήστε τις ταινίες, τις σειρές και τις στιγμές που σημάδεψαν τη χρονιά σας."
+    }
+  ],
+  "web.wrapped.inviteDismiss": [
+    {
+      "type": 0,
+      "value": "Απόκρυψη της υπενθύμισης Wrapped έως την επόμενη χρονιά"
+    }
+  ],
+  "web.wrapped.inviteLater": [
+    {
+      "type": 0,
+      "value": "Ίσως αργότερα"
+    }
+  ],
+  "web.wrapped.inviteTitle": [
+    {
+      "type": 0,
+      "value": "Το Silo Wrapped "
+    },
+    {
+      "type": 1,
+      "value": "year"
+    },
+    {
+      "type": 0,
+      "value": " σας είναι εδώ"
+    }
+  ],
+  "web.wrapped.inviteWatch": [
+    {
+      "type": 0,
+      "value": "Προβολή του Wrapped μου"
+    }
+  ],
   "web.wrapped.latestTitle": [
     {
       "type": 0,
@@ -191256,6 +191398,24 @@
     {
       "type": 0,
       "value": "Η χρονιά σας, μήνα προς μήνα"
+    }
+  ],
+  "web.wrapped.saveCard": [
+    {
+      "type": 0,
+      "value": "Αποθήκευση PNG"
+    }
+  ],
+  "web.wrapped.shareCard": [
+    {
+      "type": 0,
+      "value": "Κοινοποίηση εικόνας"
+    }
+  ],
+  "web.wrapped.shareError": [
+    {
+      "type": 0,
+      "value": "Δεν ήταν δυνατή η κοινοποίηση της εικόνας σύνοψης. Χρησιμοποιήστε την επιλογή «Αποθήκευση PNG» για τη λήψη της."
     }
   ],
   "web.wrapped.step": [

@@ -48522,6 +48522,18 @@
       "value": "。"
     }
   ],
+  "web.admin.insights.wrapped.cardEpisodePlays": [
+    {
+      "type": 0,
+      "value": "單集播放次數"
+    }
+  ],
+  "web.admin.insights.wrapped.cardMoviePlays": [
+    {
+      "type": 0,
+      "value": "電影播放次數"
+    }
+  ],
   "web.admin.insights.wrapped.episodePlays": [
     {
       "type": 6,
@@ -48541,6 +48553,28 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.insights.wrapped.inviteDescription": [
+    {
+      "type": 0,
+      "value": "回顧此伺服器上所有個人檔案的年度觀看活動。"
+    }
+  ],
+  "web.admin.insights.wrapped.inviteTitle": [
+    {
+      "type": 1,
+      "value": "year"
+    },
+    {
+      "type": 0,
+      "value": " 伺服器 Wrapped 來了"
+    }
+  ],
+  "web.admin.insights.wrapped.inviteWatch": [
+    {
+      "type": 0,
+      "value": "觀看伺服器 Wrapped"
     }
   ],
   "web.admin.insights.wrapped.mix": [
@@ -87038,6 +87072,12 @@
       "value": "清理已移除媒體的圖片"
     }
   ],
+  "web.admin.tasks.task.cleanup_scan_runs.name": [
+    {
+      "type": 0,
+      "value": "清理掃描執行記錄"
+    }
+  ],
   "web.admin.tasks.task.cleanup_task_history.description": [
     {
       "type": 0,
@@ -87065,7 +87105,7 @@
   "web.admin.tasks.task.database_maintenance.description": [
     {
       "type": 0,
-      "value": "清除過期的活動與原則記錄、任務歷史記錄、Autoscan 事件、登入工作階段、裝置登入請求、OAuth 登入流程、搜尋索引事件和通知，並準備即將使用的記錄分割區"
+      "value": "清除過期的活動與原則記錄、任務歷史記錄、Autoscan 事件、掃描執行記錄、登入工作階段、裝置登入請求、OAuth 登入流程、搜尋索引事件和通知，並準備即將使用的記錄分割區"
     }
   ],
   "web.admin.tasks.task.database_maintenance.name": [
@@ -91894,6 +91934,48 @@
     {
       "type": 0,
       "value": "因觀眾而異，或包含個別集數"
+    }
+  ],
+  "web.admin.tv.builder.versions.any": [
+    {
+      "type": 0,
+      "value": "任何版本"
+    }
+  ],
+  "web.admin.tv.builder.versions.anyHelp": [
+    {
+      "type": 0,
+      "value": "排入所有相符的電影和單集，包括只有 4K 版本的內容。"
+    }
+  ],
+  "web.admin.tv.builder.versions.has4k": [
+    {
+      "type": 0,
+      "value": "有 4K 版本"
+    }
+  ],
+  "web.admin.tv.builder.versions.has4kHelp": [
+    {
+      "type": 0,
+      "value": "只排入有 4K 版本的電影和單集。若有較低解析度的版本，觀眾仍可觀看該版本。"
+    }
+  ],
+  "web.admin.tv.builder.versions.skip4k": [
+    {
+      "type": 0,
+      "value": "略過僅 4K"
+    }
+  ],
+  "web.admin.tv.builder.versions.skip4kHelp": [
+    {
+      "type": 0,
+      "value": "排除只有 4K 版本的電影和單集。若有 4K 版本，觀眾仍可以 4K 觀看。"
+    }
+  ],
+  "web.admin.tv.builder.versions.title": [
+    {
+      "type": 0,
+      "value": "可用版本"
     }
   ],
   "web.admin.tv.builder.what.filters": [
@@ -176107,6 +176189,24 @@
       "pluralType": "cardinal"
     }
   ],
+  "web.wrapped.cardDays": [
+    {
+      "type": 0,
+      "value": "觀看天數"
+    }
+  ],
+  "web.wrapped.cardError": [
+    {
+      "type": 0,
+      "value": "無法建立摘要圖片。"
+    }
+  ],
+  "web.wrapped.cardPrivacy": [
+    {
+      "type": 0,
+      "value": "僅包含年份與摘要統計數字，不含個人檔案名稱、片名或觀看日期。"
+    }
+  ],
   "web.wrapped.consecutive": [
     {
       "type": 6,
@@ -176244,6 +176344,44 @@
     {
       "type": 0,
       "value": " 匯入的記錄"
+    }
+  ],
+  "web.wrapped.inviteDescription": [
+    {
+      "type": 0,
+      "value": "回顧陪你走過這一年的電影、影集與精彩時刻。"
+    }
+  ],
+  "web.wrapped.inviteDismiss": [
+    {
+      "type": 0,
+      "value": "隱藏 Wrapped 提醒，直到明年"
+    }
+  ],
+  "web.wrapped.inviteLater": [
+    {
+      "type": 0,
+      "value": "稍後再說"
+    }
+  ],
+  "web.wrapped.inviteTitle": [
+    {
+      "type": 0,
+      "value": "你的 "
+    },
+    {
+      "type": 1,
+      "value": "year"
+    },
+    {
+      "type": 0,
+      "value": " Silo Wrapped 來了"
+    }
+  ],
+  "web.wrapped.inviteWatch": [
+    {
+      "type": 0,
+      "value": "觀看我的 Wrapped"
     }
   ],
   "web.wrapped.latestTitle": [
@@ -176393,6 +176531,24 @@
     {
       "type": 0,
       "value": "你這一年的每月觀看"
+    }
+  ],
+  "web.wrapped.saveCard": [
+    {
+      "type": 0,
+      "value": "儲存 PNG"
+    }
+  ],
+  "web.wrapped.shareCard": [
+    {
+      "type": 0,
+      "value": "分享圖片"
+    }
+  ],
+  "web.wrapped.shareError": [
+    {
+      "type": 0,
+      "value": "無法分享摘要圖片。請使用「儲存 PNG」下載。"
     }
   ],
   "web.wrapped.step": [

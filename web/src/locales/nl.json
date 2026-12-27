@@ -53661,6 +53661,18 @@
       "value": " gekeken in sessies die in dit tijdvak zijn begonnen."
     }
   ],
+  "web.admin.insights.wrapped.cardEpisodePlays": [
+    {
+      "type": 0,
+      "value": "Weergaven van afleveringen"
+    }
+  ],
+  "web.admin.insights.wrapped.cardMoviePlays": [
+    {
+      "type": 0,
+      "value": "Weergaven van films"
+    }
+  ],
   "web.admin.insights.wrapped.episodePlays": [
     {
       "type": 6,
@@ -53691,6 +53703,32 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.insights.wrapped.inviteDescription": [
+    {
+      "type": 0,
+      "value": "Blik terug op een jaar kijkactiviteit van alle profielen op deze server."
+    }
+  ],
+  "web.admin.insights.wrapped.inviteTitle": [
+    {
+      "type": 0,
+      "value": "Server Wrapped "
+    },
+    {
+      "type": 1,
+      "value": "year"
+    },
+    {
+      "type": 0,
+      "value": " is er"
+    }
+  ],
+  "web.admin.insights.wrapped.inviteWatch": [
+    {
+      "type": 0,
+      "value": "Server Wrapped bekijken"
     }
   ],
   "web.admin.insights.wrapped.mix": [
@@ -93708,6 +93746,12 @@
       "value": "Afbeeldingen van verwijderde media opschonen"
     }
   ],
+  "web.admin.tasks.task.cleanup_scan_runs.name": [
+    {
+      "type": 0,
+      "value": "Scanruns opschonen"
+    }
+  ],
   "web.admin.tasks.task.cleanup_task_history.description": [
     {
       "type": 0,
@@ -93735,7 +93779,7 @@
   "web.admin.tasks.task.database_maintenance.description": [
     {
       "type": 0,
-      "value": "Verwijdert verlopen activiteiten- en beleidslogs, taakgeschiedenis, Autoscan-gebeurtenissen, aanmeldsessies, aanmeldverzoeken van apparaten, OAuth-aanmeldflows, zoekindexgebeurtenissen en meldingen, en bereidt komende logpartities voor"
+      "value": "Verwijdert verlopen activiteiten- en beleidslogs, taakgeschiedenis, Autoscan-gebeurtenissen, scanruns, aanmeldsessies, aanmeldverzoeken van apparaten, OAuth-aanmeldflows, zoekindexgebeurtenissen en meldingen, en bereidt komende logpartities voor"
     }
   ],
   "web.admin.tasks.task.database_maintenance.name": [
@@ -99108,6 +99152,48 @@
     {
       "type": 0,
       "value": "Verschilt per kijker of bevat losse afleveringen"
+    }
+  ],
+  "web.admin.tv.builder.versions.any": [
+    {
+      "type": 0,
+      "value": "Elke versie"
+    }
+  ],
+  "web.admin.tv.builder.versions.anyHelp": [
+    {
+      "type": 0,
+      "value": "Plant elke overeenkomende film en aflevering, ook die alleen in 4K beschikbaar zijn."
+    }
+  ],
+  "web.admin.tv.builder.versions.has4k": [
+    {
+      "type": 0,
+      "value": "Met 4K"
+    }
+  ],
+  "web.admin.tv.builder.versions.has4kHelp": [
+    {
+      "type": 0,
+      "value": "Plant alleen films en afleveringen met een 4K-versie. Kijkers kunnen nog steeds een versie met een lagere resolutie krijgen als die er is."
+    }
+  ],
+  "web.admin.tv.builder.versions.skip4k": [
+    {
+      "type": 0,
+      "value": "Niet alleen 4K"
+    }
+  ],
+  "web.admin.tv.builder.versions.skip4kHelp": [
+    {
+      "type": 0,
+      "value": "Laat films en afleveringen weg die alleen in 4K bestaan. Kijkers kunnen nog steeds in 4K kijken als er een 4K-versie is."
+    }
+  ],
+  "web.admin.tv.builder.versions.title": [
+    {
+      "type": 0,
+      "value": "Beschikbare versies"
     }
   ],
   "web.admin.tv.builder.what.filters": [
@@ -188906,6 +188992,24 @@
       "pluralType": "cardinal"
     }
   ],
+  "web.wrapped.cardDays": [
+    {
+      "type": 0,
+      "value": "Kijkdagen"
+    }
+  ],
+  "web.wrapped.cardError": [
+    {
+      "type": 0,
+      "value": "Kan de samenvattingsafbeelding niet maken."
+    }
+  ],
+  "web.wrapped.cardPrivacy": [
+    {
+      "type": 0,
+      "value": "Bevat alleen het jaar en de totalen, zonder profielnamen, titels of kijkdatums."
+    }
+  ],
   "web.wrapped.consecutive": [
     {
       "type": 6,
@@ -189070,6 +189174,44 @@
       "value": "provider"
     }
   ],
+  "web.wrapped.inviteDescription": [
+    {
+      "type": 0,
+      "value": "Blik terug op de films, series en momenten die jouw jaar bijzonder maakten."
+    }
+  ],
+  "web.wrapped.inviteDismiss": [
+    {
+      "type": 0,
+      "value": "Wrapped-herinnering verbergen tot volgend jaar"
+    }
+  ],
+  "web.wrapped.inviteLater": [
+    {
+      "type": 0,
+      "value": "Misschien later"
+    }
+  ],
+  "web.wrapped.inviteTitle": [
+    {
+      "type": 0,
+      "value": "Je Silo Wrapped "
+    },
+    {
+      "type": 1,
+      "value": "year"
+    },
+    {
+      "type": 0,
+      "value": " is er"
+    }
+  ],
+  "web.wrapped.inviteWatch": [
+    {
+      "type": 0,
+      "value": "Mijn Wrapped bekijken"
+    }
+  ],
   "web.wrapped.latestTitle": [
     {
       "type": 0,
@@ -189228,6 +189370,24 @@
     {
       "type": 0,
       "value": "Jouw jaar, maand voor maand"
+    }
+  ],
+  "web.wrapped.saveCard": [
+    {
+      "type": 0,
+      "value": "PNG opslaan"
+    }
+  ],
+  "web.wrapped.shareCard": [
+    {
+      "type": 0,
+      "value": "Afbeelding delen"
+    }
+  ],
+  "web.wrapped.shareError": [
+    {
+      "type": 0,
+      "value": "Kan de samenvattingsafbeelding niet delen. Gebruik PNG opslaan om deze te downloaden."
     }
   ],
   "web.wrapped.step": [

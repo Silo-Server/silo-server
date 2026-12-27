@@ -53949,6 +53949,18 @@
       "value": " istunnoissa, jotka alkoivat tässä aikaikkunassa."
     }
   ],
+  "web.admin.insights.wrapped.cardEpisodePlays": [
+    {
+      "type": 0,
+      "value": "Jaksojen toistot"
+    }
+  ],
+  "web.admin.insights.wrapped.cardMoviePlays": [
+    {
+      "type": 0,
+      "value": "Elokuvien toistot"
+    }
+  ],
   "web.admin.insights.wrapped.episodePlays": [
     {
       "type": 6,
@@ -53979,6 +53991,32 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.insights.wrapped.inviteDescription": [
+    {
+      "type": 0,
+      "value": "Muistele vuoden katselua kaikissa tämän palvelimen profiileissa."
+    }
+  ],
+  "web.admin.insights.wrapped.inviteTitle": [
+    {
+      "type": 0,
+      "value": "Vuoden "
+    },
+    {
+      "type": 1,
+      "value": "year"
+    },
+    {
+      "type": 0,
+      "value": " Server Wrapped on täällä"
+    }
+  ],
+  "web.admin.insights.wrapped.inviteWatch": [
+    {
+      "type": 0,
+      "value": "Katso Server Wrapped"
     }
   ],
   "web.admin.insights.wrapped.mix": [
@@ -94148,6 +94186,12 @@
       "value": "Poistetun median kuvien siivous"
     }
   ],
+  "web.admin.tasks.task.cleanup_scan_runs.name": [
+    {
+      "type": 0,
+      "value": "Skannausajojen siivous"
+    }
+  ],
   "web.admin.tasks.task.cleanup_task_history.description": [
     {
       "type": 0,
@@ -94175,7 +94219,7 @@
   "web.admin.tasks.task.database_maintenance.description": [
     {
       "type": 0,
-      "value": "Karsii vanhentuneet toiminta- ja käytäntölokit, tehtävähistorian, Autoscan-tapahtumat, kirjautumisistunnot, laitteiden kirjautumispyynnöt, OAuth-kirjautumisprosessit, hakuindeksin tapahtumat ja ilmoitukset sekä valmistelee tulevat lokipartitiot"
+      "value": "Karsii vanhentuneet toiminta- ja käytäntölokit, tehtävähistorian, Autoscan-tapahtumat, skannausajot, kirjautumisistunnot, laitteiden kirjautumispyynnöt, OAuth-kirjautumisprosessit, hakuindeksin tapahtumat ja ilmoitukset sekä valmistelee tulevat lokipartitiot"
     }
   ],
   "web.admin.tasks.task.database_maintenance.name": [
@@ -99540,6 +99584,48 @@
     {
       "type": 0,
       "value": "Vaihtelee katsojan mukaan tai sisältää yksittäisiä jaksoja"
+    }
+  ],
+  "web.admin.tv.builder.versions.any": [
+    {
+      "type": 0,
+      "value": "Kaikki versiot"
+    }
+  ],
+  "web.admin.tv.builder.versions.anyHelp": [
+    {
+      "type": 0,
+      "value": "Ajoittaa kaikki ehtoja vastaavat elokuvat ja jaksot, myös ne, joista on vain 4K-versio."
+    }
+  ],
+  "web.admin.tv.builder.versions.has4k": [
+    {
+      "type": 0,
+      "value": "4K saatavilla"
+    }
+  ],
+  "web.admin.tv.builder.versions.has4kHelp": [
+    {
+      "type": 0,
+      "value": "Ajoittaa vain elokuvat ja jaksot, joista on 4K-versio. Katsojat voivat silti saada pienemmän resoluution version, jos sellainen on."
+    }
+  ],
+  "web.admin.tv.builder.versions.skip4k": [
+    {
+      "type": 0,
+      "value": "Ohita pelkkä 4K"
+    }
+  ],
+  "web.admin.tv.builder.versions.skip4kHelp": [
+    {
+      "type": 0,
+      "value": "Jättää pois elokuvat ja jaksot, joista on vain 4K-versio. Katsojat voivat silti katsoa 4K-laatuisena, kun 4K-versio on saatavilla."
+    }
+  ],
+  "web.admin.tv.builder.versions.title": [
+    {
+      "type": 0,
+      "value": "Saatavilla olevat versiot"
     }
   ],
   "web.admin.tv.builder.what.filters": [
@@ -190392,6 +190478,24 @@
       "pluralType": "cardinal"
     }
   ],
+  "web.wrapped.cardDays": [
+    {
+      "type": 0,
+      "value": "Katselupäivät"
+    }
+  ],
+  "web.wrapped.cardError": [
+    {
+      "type": 0,
+      "value": "Yhteenvetokuvan luominen epäonnistui."
+    }
+  ],
+  "web.wrapped.cardPrivacy": [
+    {
+      "type": 0,
+      "value": "Sisältää vain vuoden ja yhteenvetoluvut, ei profiilien nimiä, nimikkeitä eikä katselupäivämääriä."
+    }
+  ],
   "web.wrapped.consecutive": [
     {
       "type": 6,
@@ -190556,6 +190660,44 @@
       "value": "provider"
     }
   ],
+  "web.wrapped.inviteDescription": [
+    {
+      "type": 0,
+      "value": "Muistele elokuvia, sarjoja ja hetkiä, joista vuotesi koostui."
+    }
+  ],
+  "web.wrapped.inviteDismiss": [
+    {
+      "type": 0,
+      "value": "Piilota Wrapped-muistutus ensi vuoteen asti"
+    }
+  ],
+  "web.wrapped.inviteLater": [
+    {
+      "type": 0,
+      "value": "Ehkä myöhemmin"
+    }
+  ],
+  "web.wrapped.inviteTitle": [
+    {
+      "type": 0,
+      "value": "Oma Silo Wrapped "
+    },
+    {
+      "type": 1,
+      "value": "year"
+    },
+    {
+      "type": 0,
+      "value": " on täällä"
+    }
+  ],
+  "web.wrapped.inviteWatch": [
+    {
+      "type": 0,
+      "value": "Katso oma Wrapped"
+    }
+  ],
   "web.wrapped.latestTitle": [
     {
       "type": 0,
@@ -190718,6 +190860,24 @@
     {
       "type": 0,
       "value": "Vuotesi kuukausi kuukaudelta"
+    }
+  ],
+  "web.wrapped.saveCard": [
+    {
+      "type": 0,
+      "value": "Tallenna PNG"
+    }
+  ],
+  "web.wrapped.shareCard": [
+    {
+      "type": 0,
+      "value": "Jaa kuva"
+    }
+  ],
+  "web.wrapped.shareError": [
+    {
+      "type": 0,
+      "value": "Yhteenvetokuvan jakaminen epäonnistui. Lataa kuva valitsemalla Tallenna PNG."
     }
   ],
   "web.wrapped.step": [

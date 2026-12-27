@@ -60061,6 +60061,18 @@
       "value": " en sessions que van començar en aquesta franja horària."
     }
   ],
+  "web.admin.insights.wrapped.cardEpisodePlays": [
+    {
+      "type": 0,
+      "value": "Reproduccions d’episodis"
+    }
+  ],
+  "web.admin.insights.wrapped.cardMoviePlays": [
+    {
+      "type": 0,
+      "value": "Reproduccions de pel·lícules"
+    }
+  ],
   "web.admin.insights.wrapped.episodePlays": [
     {
       "type": 6,
@@ -60102,6 +60114,28 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.insights.wrapped.inviteDescription": [
+    {
+      "type": 0,
+      "value": "Torna a viure l’activitat de visualització de l’any de tots els perfils d’aquest servidor."
+    }
+  ],
+  "web.admin.insights.wrapped.inviteTitle": [
+    {
+      "type": 0,
+      "value": "Ja ha arribat el Server Wrapped "
+    },
+    {
+      "type": 1,
+      "value": "year"
+    }
+  ],
+  "web.admin.insights.wrapped.inviteWatch": [
+    {
+      "type": 0,
+      "value": "Mira el Server Wrapped"
     }
   ],
   "web.admin.insights.wrapped.mix": [
@@ -102153,6 +102187,12 @@
       "value": "Neteja d’imatges de contingut eliminat"
     }
   ],
+  "web.admin.tasks.task.cleanup_scan_runs.name": [
+    {
+      "type": 0,
+      "value": "Neteja d’execucions d’escaneig"
+    }
+  ],
   "web.admin.tasks.task.cleanup_task_history.description": [
     {
       "type": 0,
@@ -102180,7 +102220,7 @@
   "web.admin.tasks.task.database_maintenance.description": [
     {
       "type": 0,
-      "value": "Elimina els registres d’activitat i de polítiques, l’historial de tasques, els esdeveniments d’Autoscan, les sessions d’inici de sessió, les sol·licituds d’inici de sessió de dispositius, els fluxos d’inici de sessió OAuth, els esdeveniments de l’índex de cerca i les notificacions que han caducat, i prepara les properes particions dels registres"
+      "value": "Elimina els registres d’activitat i de polítiques, l’historial de tasques, els esdeveniments d’Autoscan, les execucions d’escaneig, les sessions d’inici de sessió, les sol·licituds d’inici de sessió de dispositius, els fluxos d’inici de sessió OAuth, els esdeveniments de l’índex de cerca i les notificacions que han caducat, i prepara les properes particions dels registres"
     }
   ],
   "web.admin.tasks.task.database_maintenance.name": [
@@ -108245,6 +108285,48 @@
     {
       "type": 0,
       "value": "Varia segons l’espectador o conté episodis solts"
+    }
+  ],
+  "web.admin.tv.builder.versions.any": [
+    {
+      "type": 0,
+      "value": "Qualsevol versió"
+    }
+  ],
+  "web.admin.tv.builder.versions.anyHelp": [
+    {
+      "type": 0,
+      "value": "Programa totes les pel·lícules i tots els episodis que coincideixen, inclosos els que només són en 4K."
+    }
+  ],
+  "web.admin.tv.builder.versions.has4k": [
+    {
+      "type": 0,
+      "value": "Amb 4K"
+    }
+  ],
+  "web.admin.tv.builder.versions.has4kHelp": [
+    {
+      "type": 0,
+      "value": "Només programa pel·lícules i episodis amb una versió en 4K. Els espectadors encara poden obtenir una versió de resolució més baixa si n’hi ha."
+    }
+  ],
+  "web.admin.tv.builder.versions.skip4k": [
+    {
+      "type": 0,
+      "value": "Omet només 4K"
+    }
+  ],
+  "web.admin.tv.builder.versions.skip4kHelp": [
+    {
+      "type": 0,
+      "value": "Exclou les pel·lícules i els episodis que només existeixen en 4K. Els espectadors encara poden veure en 4K quan hi ha una versió en 4K."
+    }
+  ],
+  "web.admin.tv.builder.versions.title": [
+    {
+      "type": 0,
+      "value": "Versions disponibles"
     }
   ],
   "web.admin.tv.builder.what.filters": [
@@ -206161,6 +206243,24 @@
       "pluralType": "cardinal"
     }
   ],
+  "web.wrapped.cardDays": [
+    {
+      "type": 0,
+      "value": "Dies de visualització"
+    }
+  ],
+  "web.wrapped.cardError": [
+    {
+      "type": 0,
+      "value": "No s’ha pogut crear la imatge del resum."
+    }
+  ],
+  "web.wrapped.cardPrivacy": [
+    {
+      "type": 0,
+      "value": "Inclou només l’any i els recomptes del resum, sense noms de perfils, títols ni dates de visualització."
+    }
+  ],
   "web.wrapped.consecutive": [
     {
       "type": 6,
@@ -206358,6 +206458,40 @@
       "value": "provider"
     }
   ],
+  "web.wrapped.inviteDescription": [
+    {
+      "type": 0,
+      "value": "Torna a viure les pel·lícules, les sèries i els moments que han marcat el teu any."
+    }
+  ],
+  "web.wrapped.inviteDismiss": [
+    {
+      "type": 0,
+      "value": "Amaga el recordatori del Wrapped fins a l’any vinent"
+    }
+  ],
+  "web.wrapped.inviteLater": [
+    {
+      "type": 0,
+      "value": "Potser més tard"
+    }
+  ],
+  "web.wrapped.inviteTitle": [
+    {
+      "type": 0,
+      "value": "Ja ha arribat el teu Silo Wrapped "
+    },
+    {
+      "type": 1,
+      "value": "year"
+    }
+  ],
+  "web.wrapped.inviteWatch": [
+    {
+      "type": 0,
+      "value": "Mira el meu Wrapped"
+    }
+  ],
   "web.wrapped.latestTitle": [
     {
       "type": 0,
@@ -206531,6 +206665,24 @@
     {
       "type": 0,
       "value": "El teu any, mes a mes"
+    }
+  ],
+  "web.wrapped.saveCard": [
+    {
+      "type": 0,
+      "value": "Desa el PNG"
+    }
+  ],
+  "web.wrapped.shareCard": [
+    {
+      "type": 0,
+      "value": "Comparteix la imatge"
+    }
+  ],
+  "web.wrapped.shareError": [
+    {
+      "type": 0,
+      "value": "No s’ha pogut compartir la imatge del resum. Utilitza Desa el PNG per baixar-la."
     }
   ],
   "web.wrapped.step": [

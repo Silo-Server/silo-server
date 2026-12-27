@@ -65924,6 +65924,18 @@
       "value": " переглянуто в сеансах, що почалися в цьому часовому проміжку."
     }
   ],
+  "web.admin.insights.wrapped.cardEpisodePlays": [
+    {
+      "type": 0,
+      "value": "Відтворення епізодів"
+    }
+  ],
+  "web.admin.insights.wrapped.cardMoviePlays": [
+    {
+      "type": 0,
+      "value": "Відтворення фільмів"
+    }
+  ],
   "web.admin.insights.wrapped.episodePlays": [
     {
       "type": 6,
@@ -65976,6 +65988,32 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.insights.wrapped.inviteDescription": [
+    {
+      "type": 0,
+      "value": "Згадайте, що дивилися протягом року в усіх профілях цього сервера."
+    }
+  ],
+  "web.admin.insights.wrapped.inviteTitle": [
+    {
+      "type": 0,
+      "value": "Server Wrapped "
+    },
+    {
+      "type": 1,
+      "value": "year"
+    },
+    {
+      "type": 0,
+      "value": " уже тут"
+    }
+  ],
+  "web.admin.insights.wrapped.inviteWatch": [
+    {
+      "type": 0,
+      "value": "Переглянути Server Wrapped"
     }
   ],
   "web.admin.insights.wrapped.mix": [
@@ -110191,6 +110229,12 @@
       "value": "Очищення зображень вилучених медіа"
     }
   ],
+  "web.admin.tasks.task.cleanup_scan_runs.name": [
+    {
+      "type": 0,
+      "value": "Очищення запусків сканування"
+    }
+  ],
   "web.admin.tasks.task.cleanup_task_history.description": [
     {
       "type": 0,
@@ -110218,7 +110262,7 @@
   "web.admin.tasks.task.database_maintenance.description": [
     {
       "type": 0,
-      "value": "Видаляє застарілі журнали активності й політик, історію завдань, події Autoscan, сеанси входу, запити на вхід із пристроїв, процеси входу через OAuth, події пошукового індексу й сповіщення, а також готує майбутні партиції журналів"
+      "value": "Видаляє застарілі журнали активності й політик, історію завдань, події Autoscan, запуски сканування, сеанси входу, запити на вхід із пристроїв, процеси входу через OAuth, події пошукового індексу й сповіщення, а також готує майбутні партиції журналів"
     }
   ],
   "web.admin.tasks.task.database_maintenance.name": [
@@ -116839,6 +116883,48 @@
     {
       "type": 0,
       "value": "Залежить від глядача або містить окремі епізоди"
+    }
+  ],
+  "web.admin.tv.builder.versions.any": [
+    {
+      "type": 0,
+      "value": "Будь-яка версія"
+    }
+  ],
+  "web.admin.tv.builder.versions.anyHelp": [
+    {
+      "type": 0,
+      "value": "Додає до розкладу всі відповідні фільми й епізоди, зокрема ті, що є лише в 4K."
+    }
+  ],
+  "web.admin.tv.builder.versions.has4k": [
+    {
+      "type": 0,
+      "value": "Є 4K"
+    }
+  ],
+  "web.admin.tv.builder.versions.has4kHelp": [
+    {
+      "type": 0,
+      "value": "Додає до розкладу лише фільми й епізоди, що мають версію 4K. Глядачі все одно можуть отримати версію з нижчою роздільністю, якщо вона є."
+    }
+  ],
+  "web.admin.tv.builder.versions.skip4k": [
+    {
+      "type": 0,
+      "value": "Не лише 4K"
+    }
+  ],
+  "web.admin.tv.builder.versions.skip4kHelp": [
+    {
+      "type": 0,
+      "value": "Не додає фільми й епізоди, що існують лише в 4K. Глядачі все одно можуть дивитися в 4K, якщо є версія 4K."
+    }
+  ],
+  "web.admin.tv.builder.versions.title": [
+    {
+      "type": 0,
+      "value": "Доступні версії"
     }
   ],
   "web.admin.tv.builder.what.filters": [
@@ -221892,6 +221978,24 @@
       "pluralType": "cardinal"
     }
   ],
+  "web.wrapped.cardDays": [
+    {
+      "type": 0,
+      "value": "Дні перегляду"
+    }
+  ],
+  "web.wrapped.cardError": [
+    {
+      "type": 0,
+      "value": "Не вдалося створити зображення з підсумками."
+    }
+  ],
+  "web.wrapped.cardPrivacy": [
+    {
+      "type": 0,
+      "value": "Містить лише рік і підсумкові показники – без імен профілів, назв і дат перегляду."
+    }
+  ],
   "web.wrapped.consecutive": [
     {
       "type": 6,
@@ -222122,6 +222226,44 @@
       "value": "provider"
     }
   ],
+  "web.wrapped.inviteDescription": [
+    {
+      "type": 0,
+      "value": "Згадайте фільми, серіали й моменти, якими запам’ятався ваш рік."
+    }
+  ],
+  "web.wrapped.inviteDismiss": [
+    {
+      "type": 0,
+      "value": "Сховати нагадування про Wrapped до наступного року"
+    }
+  ],
+  "web.wrapped.inviteLater": [
+    {
+      "type": 0,
+      "value": "Можливо, пізніше"
+    }
+  ],
+  "web.wrapped.inviteTitle": [
+    {
+      "type": 0,
+      "value": "Silo Wrapped "
+    },
+    {
+      "type": 1,
+      "value": "year"
+    },
+    {
+      "type": 0,
+      "value": " для вас уже тут"
+    }
+  ],
+  "web.wrapped.inviteWatch": [
+    {
+      "type": 0,
+      "value": "Переглянути Wrapped"
+    }
+  ],
   "web.wrapped.latestTitle": [
     {
       "type": 0,
@@ -222306,6 +222448,24 @@
     {
       "type": 0,
       "value": "Ваш рік місяць за місяцем"
+    }
+  ],
+  "web.wrapped.saveCard": [
+    {
+      "type": 0,
+      "value": "Зберегти PNG"
+    }
+  ],
+  "web.wrapped.shareCard": [
+    {
+      "type": 0,
+      "value": "Поділитися зображенням"
+    }
+  ],
+  "web.wrapped.shareError": [
+    {
+      "type": 0,
+      "value": "Не вдалося поширити зображення з підсумками. Щоб завантажити його, виберіть «Зберегти PNG»."
     }
   ],
   "web.wrapped.step": [

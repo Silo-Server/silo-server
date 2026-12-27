@@ -54381,6 +54381,18 @@
       "value": "."
     }
   ],
+  "web.admin.insights.wrapped.cardEpisodePlays": [
+    {
+      "type": 0,
+      "value": "Osade esitused"
+    }
+  ],
+  "web.admin.insights.wrapped.cardMoviePlays": [
+    {
+      "type": 0,
+      "value": "Filmide esitused"
+    }
+  ],
   "web.admin.insights.wrapped.episodePlays": [
     {
       "type": 6,
@@ -54411,6 +54423,32 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.insights.wrapped.inviteDescription": [
+    {
+      "type": 0,
+      "value": "Meenutage aasta vaatamistegevust kõigis selle serveri profiilides."
+    }
+  ],
+  "web.admin.insights.wrapped.inviteTitle": [
+    {
+      "type": 0,
+      "value": "Server Wrapped "
+    },
+    {
+      "type": 1,
+      "value": "year"
+    },
+    {
+      "type": 0,
+      "value": " on saadaval"
+    }
+  ],
+  "web.admin.insights.wrapped.inviteWatch": [
+    {
+      "type": 0,
+      "value": "Vaata Server Wrappedit"
     }
   ],
   "web.admin.insights.wrapped.mix": [
@@ -94780,6 +94818,12 @@
       "value": "Eemaldatud meedia piltide puhastamine"
     }
   ],
+  "web.admin.tasks.task.cleanup_scan_runs.name": [
+    {
+      "type": 0,
+      "value": "Skannimiskäivituste puhastamine"
+    }
+  ],
   "web.admin.tasks.task.cleanup_task_history.description": [
     {
       "type": 0,
@@ -94807,7 +94851,7 @@
   "web.admin.tasks.task.database_maintenance.description": [
     {
       "type": 0,
-      "value": "Eemaldab aegunud tegevus- ja poliitikalogid, ülesannete ajaloo, Autoscani sündmused, sisselogimisseansid, seadmete sisselogimistaotlused, OAuth-sisselogimisvood, otsinguindeksi sündmused ja teavitused ning valmistab ette tulevased logipartitsioonid"
+      "value": "Eemaldab aegunud tegevus- ja poliitikalogid, ülesannete ajaloo, Autoscani sündmused, skannimiskäivitused, sisselogimisseansid, seadmete sisselogimistaotlused, OAuth-sisselogimisvood, otsinguindeksi sündmused ja teavitused ning valmistab ette tulevased logipartitsioonid"
     }
   ],
   "web.admin.tasks.task.database_maintenance.name": [
@@ -100240,6 +100284,48 @@
     {
       "type": 0,
       "value": "Erineb vaatajati või sisaldab üksikuid osi"
+    }
+  ],
+  "web.admin.tv.builder.versions.any": [
+    {
+      "type": 0,
+      "value": "Mis tahes versioon"
+    }
+  ],
+  "web.admin.tv.builder.versions.anyHelp": [
+    {
+      "type": 0,
+      "value": "Ajastab kõik sobivad filmid ja osad, sealhulgas need, mis on saadaval ainult 4K-s."
+    }
+  ],
+  "web.admin.tv.builder.versions.has4k": [
+    {
+      "type": 0,
+      "value": "4K olemas"
+    }
+  ],
+  "web.admin.tv.builder.versions.has4kHelp": [
+    {
+      "type": 0,
+      "value": "Ajastab ainult filmid ja osad, millel on 4K-versioon. Vaatajad saavad siiski madalama eraldusvõimega versiooni, kui see on olemas."
+    }
+  ],
+  "web.admin.tv.builder.versions.skip4k": [
+    {
+      "type": 0,
+      "value": "Välista ainult 4K-s"
+    }
+  ],
+  "web.admin.tv.builder.versions.skip4kHelp": [
+    {
+      "type": 0,
+      "value": "Jätab välja filmid ja osad, mis on olemas ainult 4K-s. Vaatajad saavad siiski vaadata 4K-s, kui 4K-versioon on olemas."
+    }
+  ],
+  "web.admin.tv.builder.versions.title": [
+    {
+      "type": 0,
+      "value": "Saadaolevad versioonid"
     }
   ],
   "web.admin.tv.builder.what.filters": [
@@ -191222,6 +191308,24 @@
       "pluralType": "cardinal"
     }
   ],
+  "web.wrapped.cardDays": [
+    {
+      "type": 0,
+      "value": "Vaatamispäevad"
+    }
+  ],
+  "web.wrapped.cardError": [
+    {
+      "type": 0,
+      "value": "Kokkuvõttepilti ei õnnestunud luua."
+    }
+  ],
+  "web.wrapped.cardPrivacy": [
+    {
+      "type": 0,
+      "value": "Sisaldab ainult aastat ja koondarve, ilma profiilinimede, pealkirjade ja vaatamiskuupäevadeta."
+    }
+  ],
   "web.wrapped.consecutive": [
     {
       "type": 6,
@@ -191386,6 +191490,44 @@
       "value": "provider"
     }
   ],
+  "web.wrapped.inviteDescription": [
+    {
+      "type": 0,
+      "value": "Meenutage filme, sarju ja hetki, mis teie aasta eriliseks tegid."
+    }
+  ],
+  "web.wrapped.inviteDismiss": [
+    {
+      "type": 0,
+      "value": "Peida Wrappedi meeldetuletus järgmise aastani"
+    }
+  ],
+  "web.wrapped.inviteLater": [
+    {
+      "type": 0,
+      "value": "Võib-olla hiljem"
+    }
+  ],
+  "web.wrapped.inviteTitle": [
+    {
+      "type": 0,
+      "value": "Teie Silo Wrapped "
+    },
+    {
+      "type": 1,
+      "value": "year"
+    },
+    {
+      "type": 0,
+      "value": " on saadaval"
+    }
+  ],
+  "web.wrapped.inviteWatch": [
+    {
+      "type": 0,
+      "value": "Vaata oma Wrappedit"
+    }
+  ],
   "web.wrapped.latestTitle": [
     {
       "type": 0,
@@ -191548,6 +191690,24 @@
     {
       "type": 0,
       "value": "Teie aasta kuude kaupa"
+    }
+  ],
+  "web.wrapped.saveCard": [
+    {
+      "type": 0,
+      "value": "Salvesta PNG"
+    }
+  ],
+  "web.wrapped.shareCard": [
+    {
+      "type": 0,
+      "value": "Jaga pilti"
+    }
+  ],
+  "web.wrapped.shareError": [
+    {
+      "type": 0,
+      "value": "Kokkuvõtte pilti ei õnnestunud jagada. Kasutage selle allalaadimiseks nuppu „Salvesta PNG“."
     }
   ],
   "web.wrapped.step": [

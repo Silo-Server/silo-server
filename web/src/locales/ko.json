@@ -48540,6 +48540,18 @@
       "value": " 시청했어요."
     }
   ],
+  "web.admin.insights.wrapped.cardEpisodePlays": [
+    {
+      "type": 0,
+      "value": "에피소드 재생 수"
+    }
+  ],
+  "web.admin.insights.wrapped.cardMoviePlays": [
+    {
+      "type": 0,
+      "value": "영화 재생 수"
+    }
+  ],
   "web.admin.insights.wrapped.episodePlays": [
     {
       "type": 6,
@@ -48563,6 +48575,28 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.insights.wrapped.inviteDescription": [
+    {
+      "type": 0,
+      "value": "이 서버의 모든 프로필에서 한 해 동안 시청한 활동을 돌아보세요."
+    }
+  ],
+  "web.admin.insights.wrapped.inviteTitle": [
+    {
+      "type": 1,
+      "value": "year"
+    },
+    {
+      "type": 0,
+      "value": " 서버 Wrapped가 준비됐어요"
+    }
+  ],
+  "web.admin.insights.wrapped.inviteWatch": [
+    {
+      "type": 0,
+      "value": "서버 Wrapped 보기"
     }
   ],
   "web.admin.insights.wrapped.mix": [
@@ -86848,6 +86882,12 @@
       "value": "제거된 미디어 이미지 정리"
     }
   ],
+  "web.admin.tasks.task.cleanup_scan_runs.name": [
+    {
+      "type": 0,
+      "value": "스캔 실행 기록 정리"
+    }
+  ],
   "web.admin.tasks.task.cleanup_task_history.description": [
     {
       "type": 0,
@@ -86875,7 +86915,7 @@
   "web.admin.tasks.task.database_maintenance.description": [
     {
       "type": 0,
-      "value": "만료된 활동 및 정책 로그, 작업 기록, Autoscan 이벤트, 로그인 세션, 기기 로그인 요청, OAuth 로그인 흐름, 검색 인덱스 이벤트, 알림을 정리하고 다가오는 로그 파티션을 준비해요."
+      "value": "만료된 활동 및 정책 로그, 작업 기록, Autoscan 이벤트, 스캔 실행 기록, 로그인 세션, 기기 로그인 요청, OAuth 로그인 흐름, 검색 인덱스 이벤트, 알림을 정리하고 다가오는 로그 파티션을 준비해요."
     }
   ],
   "web.admin.tasks.task.database_maintenance.name": [
@@ -91672,6 +91712,48 @@
     {
       "type": 0,
       "value": "시청자마다 다르거나 개별 에피소드가 포함됨"
+    }
+  ],
+  "web.admin.tv.builder.versions.any": [
+    {
+      "type": 0,
+      "value": "모든 버전"
+    }
+  ],
+  "web.admin.tv.builder.versions.anyHelp": [
+    {
+      "type": 0,
+      "value": "4K로만 있는 항목을 포함해 조건에 맞는 모든 영화와 에피소드를 편성해요."
+    }
+  ],
+  "web.admin.tv.builder.versions.has4k": [
+    {
+      "type": 0,
+      "value": "4K 있음"
+    }
+  ],
+  "web.admin.tv.builder.versions.has4kHelp": [
+    {
+      "type": 0,
+      "value": "4K 버전이 있는 영화와 에피소드만 편성해요. 더 낮은 해상도 버전이 있으면 시청자는 그 버전으로도 볼 수 있어요."
+    }
+  ],
+  "web.admin.tv.builder.versions.skip4k": [
+    {
+      "type": 0,
+      "value": "4K 전용 제외"
+    }
+  ],
+  "web.admin.tv.builder.versions.skip4kHelp": [
+    {
+      "type": 0,
+      "value": "4K로만 있는 영화와 에피소드는 제외해요. 4K 버전이 있으면 시청자는 계속 4K로 시청할 수 있어요."
+    }
+  ],
+  "web.admin.tv.builder.versions.title": [
+    {
+      "type": 0,
+      "value": "사용 가능한 버전"
     }
   ],
   "web.admin.tv.builder.what.filters": [
@@ -175191,6 +175273,24 @@
       "pluralType": "cardinal"
     }
   ],
+  "web.wrapped.cardDays": [
+    {
+      "type": 0,
+      "value": "시청 일수"
+    }
+  ],
+  "web.wrapped.cardError": [
+    {
+      "type": 0,
+      "value": "요약 이미지를 만들 수 없어요."
+    }
+  ],
+  "web.wrapped.cardPrivacy": [
+    {
+      "type": 0,
+      "value": "연도와 요약 수치만 포함되며, 프로필 이름, 제목, 시청 날짜는 포함되지 않아요."
+    }
+  ],
   "web.wrapped.consecutive": [
     {
       "type": 6,
@@ -175328,6 +175428,40 @@
     {
       "type": 0,
       "value": "에서 처음 가져온 기록"
+    }
+  ],
+  "web.wrapped.inviteDescription": [
+    {
+      "type": 0,
+      "value": "올해를 채운 영화와 시리즈, 특별한 순간을 다시 돌아보세요."
+    }
+  ],
+  "web.wrapped.inviteDismiss": [
+    {
+      "type": 0,
+      "value": "내년까지 Wrapped 알림 숨기기"
+    }
+  ],
+  "web.wrapped.inviteLater": [
+    {
+      "type": 0,
+      "value": "나중에"
+    }
+  ],
+  "web.wrapped.inviteTitle": [
+    {
+      "type": 1,
+      "value": "year"
+    },
+    {
+      "type": 0,
+      "value": " Silo Wrapped가 준비됐어요"
+    }
+  ],
+  "web.wrapped.inviteWatch": [
+    {
+      "type": 0,
+      "value": "내 Wrapped 보기"
     }
   ],
   "web.wrapped.latestTitle": [
@@ -175473,6 +175607,24 @@
     {
       "type": 0,
       "value": "월별로 보는 한 해"
+    }
+  ],
+  "web.wrapped.saveCard": [
+    {
+      "type": 0,
+      "value": "PNG 저장"
+    }
+  ],
+  "web.wrapped.shareCard": [
+    {
+      "type": 0,
+      "value": "이미지 공유"
+    }
+  ],
+  "web.wrapped.shareError": [
+    {
+      "type": 0,
+      "value": "요약 이미지를 공유할 수 없어요. PNG 저장 버튼으로 다운로드하세요."
     }
   ],
   "web.wrapped.step": [

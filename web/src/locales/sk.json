@@ -66201,6 +66201,18 @@
       "value": "."
     }
   ],
+  "web.admin.insights.wrapped.cardEpisodePlays": [
+    {
+      "type": 0,
+      "value": "Prehrania epizód"
+    }
+  ],
+  "web.admin.insights.wrapped.cardMoviePlays": [
+    {
+      "type": 0,
+      "value": "Prehrania filmov"
+    }
+  ],
   "web.admin.insights.wrapped.episodePlays": [
     {
       "type": 6,
@@ -66253,6 +66265,32 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.insights.wrapped.inviteDescription": [
+    {
+      "type": 0,
+      "value": "Pripomeňte si celoročnú aktivitu sledovania vo všetkých profiloch na tomto serveri."
+    }
+  ],
+  "web.admin.insights.wrapped.inviteTitle": [
+    {
+      "type": 0,
+      "value": "Server Wrapped "
+    },
+    {
+      "type": 1,
+      "value": "year"
+    },
+    {
+      "type": 0,
+      "value": " je tu"
+    }
+  ],
+  "web.admin.insights.wrapped.inviteWatch": [
+    {
+      "type": 0,
+      "value": "Pozrieť Server Wrapped"
     }
   ],
   "web.admin.insights.wrapped.mix": [
@@ -110530,6 +110568,12 @@
       "value": "Vyčistenie obrázkov odstránených médií"
     }
   ],
+  "web.admin.tasks.task.cleanup_scan_runs.name": [
+    {
+      "type": 0,
+      "value": "Vyčistenie spustení skenovania"
+    }
+  ],
   "web.admin.tasks.task.cleanup_task_history.description": [
     {
       "type": 0,
@@ -110557,7 +110601,7 @@
   "web.admin.tasks.task.database_maintenance.description": [
     {
       "type": 0,
-      "value": "Odstraňuje expirované denníky aktivity a pravidiel, históriu úloh, udalosti Autoscan, prihlasovacie relácie, žiadosti o prihlásenie zariadení, prihlasovacie toky OAuth, udalosti indexu vyhľadávania a upozornenia a pripravuje nadchádzajúce partície denníkov"
+      "value": "Odstraňuje expirované denníky aktivity a pravidiel, históriu úloh, udalosti Autoscan, spustenia skenovania, prihlasovacie relácie, žiadosti o prihlásenie zariadení, prihlasovacie toky OAuth, udalosti indexu vyhľadávania a upozornenia a pripravuje nadchádzajúce partície denníkov"
     }
   ],
   "web.admin.tasks.task.database_maintenance.name": [
@@ -117198,6 +117242,48 @@
     {
       "type": 0,
       "value": "Líši sa podľa diváka alebo obsahuje jednotlivé epizódy"
+    }
+  ],
+  "web.admin.tv.builder.versions.any": [
+    {
+      "type": 0,
+      "value": "Ľubovoľná verzia"
+    }
+  ],
+  "web.admin.tv.builder.versions.anyHelp": [
+    {
+      "type": 0,
+      "value": "Naplánuje všetky zodpovedajúce filmy a epizódy vrátane tých, ktoré sú dostupné iba v 4K."
+    }
+  ],
+  "web.admin.tv.builder.versions.has4k": [
+    {
+      "type": 0,
+      "value": "Má 4K"
+    }
+  ],
+  "web.admin.tv.builder.versions.has4kHelp": [
+    {
+      "type": 0,
+      "value": "Naplánuje iba filmy a epizódy s verziou 4K. Diváci môžu stále dostať verziu s nižším rozlíšením, ak existuje."
+    }
+  ],
+  "web.admin.tv.builder.versions.skip4k": [
+    {
+      "type": 0,
+      "value": "Vynechať výhradne 4K"
+    }
+  ],
+  "web.admin.tv.builder.versions.skip4kHelp": [
+    {
+      "type": 0,
+      "value": "Vynechá filmy a epizódy, ktoré existujú iba v 4K. Diváci môžu stále sledovať v 4K, ak existuje verzia 4K."
+    }
+  ],
+  "web.admin.tv.builder.versions.title": [
+    {
+      "type": 0,
+      "value": "Dostupné verzie"
     }
   ],
   "web.admin.tv.builder.what.filters": [
@@ -222772,6 +222858,24 @@
       "pluralType": "cardinal"
     }
   ],
+  "web.wrapped.cardDays": [
+    {
+      "type": 0,
+      "value": "Dni sledovania"
+    }
+  ],
+  "web.wrapped.cardError": [
+    {
+      "type": 0,
+      "value": "Nepodarilo sa vytvoriť súhrnný obrázok."
+    }
+  ],
+  "web.wrapped.cardPrivacy": [
+    {
+      "type": 0,
+      "value": "Obsahuje iba rok a súhrnné počty, bez názvov profilov, titulov ani dátumov sledovania."
+    }
+  ],
   "web.wrapped.consecutive": [
     {
       "type": 6,
@@ -223002,6 +223106,40 @@
       "value": "provider"
     }
   ],
+  "web.wrapped.inviteDescription": [
+    {
+      "type": 0,
+      "value": "Pripomeňte si filmy, seriály a momenty, ktoré tvorili váš rok."
+    }
+  ],
+  "web.wrapped.inviteDismiss": [
+    {
+      "type": 0,
+      "value": "Skryť pripomienku Wrapped do budúceho roka"
+    }
+  ],
+  "web.wrapped.inviteLater": [
+    {
+      "type": 0,
+      "value": "Možno neskôr"
+    }
+  ],
+  "web.wrapped.inviteTitle": [
+    {
+      "type": 0,
+      "value": "Je tu vaše Silo Wrapped "
+    },
+    {
+      "type": 1,
+      "value": "year"
+    }
+  ],
+  "web.wrapped.inviteWatch": [
+    {
+      "type": 0,
+      "value": "Pozrieť moje Wrapped"
+    }
+  ],
   "web.wrapped.latestTitle": [
     {
       "type": 0,
@@ -223186,6 +223324,24 @@
     {
       "type": 0,
       "value": "Váš rok mesiac po mesiaci"
+    }
+  ],
+  "web.wrapped.saveCard": [
+    {
+      "type": 0,
+      "value": "Uložiť PNG"
+    }
+  ],
+  "web.wrapped.shareCard": [
+    {
+      "type": 0,
+      "value": "Zdieľať obrázok"
+    }
+  ],
+  "web.wrapped.shareError": [
+    {
+      "type": 0,
+      "value": "Nepodarilo sa zdieľať obrázok so zhrnutím. Stiahnite si ho tlačidlom Uložiť PNG."
     }
   ],
   "web.wrapped.step": [

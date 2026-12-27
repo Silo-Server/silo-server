@@ -48140,6 +48140,18 @@
       "value": "視聴されました。"
     }
   ],
+  "web.admin.insights.wrapped.cardEpisodePlays": [
+    {
+      "type": 0,
+      "value": "エピソードの再生回数"
+    }
+  ],
+  "web.admin.insights.wrapped.cardMoviePlays": [
+    {
+      "type": 0,
+      "value": "映画の再生回数"
+    }
+  ],
   "web.admin.insights.wrapped.episodePlays": [
     {
       "type": 6,
@@ -48163,6 +48175,28 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.insights.wrapped.inviteDescription": [
+    {
+      "type": 0,
+      "value": "このサーバーのすべてのプロフィールの1年間の視聴アクティビティを振り返りましょう。"
+    }
+  ],
+  "web.admin.insights.wrapped.inviteTitle": [
+    {
+      "type": 1,
+      "value": "year"
+    },
+    {
+      "type": 0,
+      "value": " Server Wrappedが登場しました"
+    }
+  ],
+  "web.admin.insights.wrapped.inviteWatch": [
+    {
+      "type": 0,
+      "value": "Server Wrappedを見る"
     }
   ],
   "web.admin.insights.wrapped.mix": [
@@ -86344,6 +86378,12 @@
       "value": "削除済みメディアの画像のクリーンアップ"
     }
   ],
+  "web.admin.tasks.task.cleanup_scan_runs.name": [
+    {
+      "type": 0,
+      "value": "スキャン実行のクリーンアップ"
+    }
+  ],
   "web.admin.tasks.task.cleanup_task_history.description": [
     {
       "type": 0,
@@ -86371,7 +86411,7 @@
   "web.admin.tasks.task.database_maintenance.description": [
     {
       "type": 0,
-      "value": "期限切れのアクティビティログとポリシーログ、タスク履歴、Autoscanイベント、ログインセッション、デバイスのサインインリクエスト、OAuthサインインフロー、検索インデックスイベント、通知を削除し、今後のログパーティションを準備します"
+      "value": "期限切れのアクティビティログとポリシーログ、タスク履歴、Autoscanイベント、スキャン実行、ログインセッション、デバイスのサインインリクエスト、OAuthサインインフロー、検索インデックスイベント、通知を削除し、今後のログパーティションを準備します"
     }
   ],
   "web.admin.tasks.task.database_maintenance.name": [
@@ -91096,6 +91136,48 @@
     {
       "type": 0,
       "value": "視聴者によって内容が異なるか、個別のエピソードを含みます"
+    }
+  ],
+  "web.admin.tv.builder.versions.any": [
+    {
+      "type": 0,
+      "value": "すべてのバージョン"
+    }
+  ],
+  "web.admin.tv.builder.versions.anyHelp": [
+    {
+      "type": 0,
+      "value": "条件に一致するすべての映画とエピソードをスケジュールします。4Kのみのものも含まれます。"
+    }
+  ],
+  "web.admin.tv.builder.versions.has4k": [
+    {
+      "type": 0,
+      "value": "4Kあり"
+    }
+  ],
+  "web.admin.tv.builder.versions.has4kHelp": [
+    {
+      "type": 0,
+      "value": "4Kバージョンがある映画とエピソードのみをスケジュールします。低解像度のバージョンがある場合、視聴者は引き続きそちらで視聴できます。"
+    }
+  ],
+  "web.admin.tv.builder.versions.skip4k": [
+    {
+      "type": 0,
+      "value": "4Kのみを除外"
+    }
+  ],
+  "web.admin.tv.builder.versions.skip4kHelp": [
+    {
+      "type": 0,
+      "value": "4Kしかない映画とエピソードを除外します。4Kバージョンがある場合、視聴者は引き続き4Kで視聴できます。"
+    }
+  ],
+  "web.admin.tv.builder.versions.title": [
+    {
+      "type": 0,
+      "value": "利用可能なバージョン"
     }
   ],
   "web.admin.tv.builder.what.filters": [
@@ -173709,6 +173791,24 @@
       "pluralType": "cardinal"
     }
   ],
+  "web.wrapped.cardDays": [
+    {
+      "type": 0,
+      "value": "視聴日数"
+    }
+  ],
+  "web.wrapped.cardError": [
+    {
+      "type": 0,
+      "value": "まとめ画像を作成できませんでした。"
+    }
+  ],
+  "web.wrapped.cardPrivacy": [
+    {
+      "type": 0,
+      "value": "年と集計数のみが含まれます。プロフィール名、タイトル、視聴日は含まれません。"
+    }
+  ],
   "web.wrapped.consecutive": [
     {
       "type": 6,
@@ -173846,6 +173946,40 @@
     {
       "type": 0,
       "value": "からインポートされた最初の履歴"
+    }
+  ],
+  "web.wrapped.inviteDescription": [
+    {
+      "type": 0,
+      "value": "この1年を彩った映画、シリーズ、思い出の瞬間を振り返りましょう。"
+    }
+  ],
+  "web.wrapped.inviteDismiss": [
+    {
+      "type": 0,
+      "value": "Wrappedのリマインダーを来年まで非表示"
+    }
+  ],
+  "web.wrapped.inviteLater": [
+    {
+      "type": 0,
+      "value": "後で"
+    }
+  ],
+  "web.wrapped.inviteTitle": [
+    {
+      "type": 1,
+      "value": "year"
+    },
+    {
+      "type": 0,
+      "value": " Silo Wrappedが登場しました"
+    }
+  ],
+  "web.wrapped.inviteWatch": [
+    {
+      "type": 0,
+      "value": "自分のWrappedを見る"
     }
   ],
   "web.wrapped.latestTitle": [
@@ -173999,6 +174133,24 @@
     {
       "type": 0,
       "value": "月ごとに振り返る1年"
+    }
+  ],
+  "web.wrapped.saveCard": [
+    {
+      "type": 0,
+      "value": "PNGを保存"
+    }
+  ],
+  "web.wrapped.shareCard": [
+    {
+      "type": 0,
+      "value": "画像を共有"
+    }
+  ],
+  "web.wrapped.shareError": [
+    {
+      "type": 0,
+      "value": "概要画像を共有できませんでした。「PNGを保存」を使用してダウンロードしてください。"
     }
   ],
   "web.wrapped.step": [

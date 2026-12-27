@@ -48008,6 +48008,18 @@
       "value": " ditonton dalam sesi yang bermula dalam slot masa ini."
     }
   ],
+  "web.admin.insights.wrapped.cardEpisodePlays": [
+    {
+      "type": 0,
+      "value": "Tontonan episod"
+    }
+  ],
+  "web.admin.insights.wrapped.cardMoviePlays": [
+    {
+      "type": 0,
+      "value": "Tontonan filem"
+    }
+  ],
   "web.admin.insights.wrapped.episodePlays": [
     {
       "type": 6,
@@ -48027,6 +48039,32 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.insights.wrapped.inviteDescription": [
+    {
+      "type": 0,
+      "value": "Imbas kembali aktiviti tontonan sepanjang tahun merentasi semua profil di pelayan ini."
+    }
+  ],
+  "web.admin.insights.wrapped.inviteTitle": [
+    {
+      "type": 0,
+      "value": "Server Wrapped "
+    },
+    {
+      "type": 1,
+      "value": "year"
+    },
+    {
+      "type": 0,
+      "value": " sudah tiba"
+    }
+  ],
+  "web.admin.insights.wrapped.inviteWatch": [
+    {
+      "type": 0,
+      "value": "Tonton Server Wrapped"
     }
   ],
   "web.admin.insights.wrapped.mix": [
@@ -86156,6 +86194,12 @@
       "value": "Bersihkan imej media yang dialih keluar"
     }
   ],
+  "web.admin.tasks.task.cleanup_scan_runs.name": [
+    {
+      "type": 0,
+      "value": "Bersihkan larian imbasan"
+    }
+  ],
   "web.admin.tasks.task.cleanup_task_history.description": [
     {
       "type": 0,
@@ -86183,7 +86227,7 @@
   "web.admin.tasks.task.database_maintenance.description": [
     {
       "type": 0,
-      "value": "Memangkas log aktiviti dan dasar, sejarah tugas, peristiwa Autoscan, sesi log masuk, permintaan log masuk peranti, aliran log masuk OAuth, peristiwa indeks carian dan pemberitahuan yang telah tamat tempoh, serta menyediakan partisi log yang akan datang"
+      "value": "Memangkas log aktiviti dan dasar, sejarah tugas, peristiwa Autoscan, larian imbasan, sesi log masuk, permintaan log masuk peranti, aliran log masuk OAuth, peristiwa indeks carian dan pemberitahuan yang telah tamat tempoh, serta menyediakan partisi log yang akan datang"
     }
   ],
   "web.admin.tasks.task.database_maintenance.name": [
@@ -90988,6 +91032,48 @@
     {
       "type": 0,
       "value": "Berbeza mengikut penonton atau mengandungi episod tunggal"
+    }
+  ],
+  "web.admin.tv.builder.versions.any": [
+    {
+      "type": 0,
+      "value": "Sebarang versi"
+    }
+  ],
+  "web.admin.tv.builder.versions.anyHelp": [
+    {
+      "type": 0,
+      "value": "Menjadualkan setiap filem dan episod yang sepadan, termasuk yang hanya ada dalam 4K."
+    }
+  ],
+  "web.admin.tv.builder.versions.has4k": [
+    {
+      "type": 0,
+      "value": "Ada 4K"
+    }
+  ],
+  "web.admin.tv.builder.versions.has4kHelp": [
+    {
+      "type": 0,
+      "value": "Menjadualkan hanya filem dan episod yang mempunyai versi 4K. Penonton masih boleh mendapat versi yang lebih kecil jika ada."
+    }
+  ],
+  "web.admin.tv.builder.versions.skip4k": [
+    {
+      "type": 0,
+      "value": "Langkau yang hanya 4K"
+    }
+  ],
+  "web.admin.tv.builder.versions.skip4kHelp": [
+    {
+      "type": 0,
+      "value": "Mengecualikan filem dan episod yang hanya wujud dalam 4K. Penonton masih boleh menonton dalam 4K jika ada versi 4K."
+    }
+  ],
+  "web.admin.tv.builder.versions.title": [
+    {
+      "type": 0,
+      "value": "Versi tersedia"
     }
   ],
   "web.admin.tv.builder.what.filters": [
@@ -174167,6 +174253,24 @@
       "pluralType": "cardinal"
     }
   ],
+  "web.wrapped.cardDays": [
+    {
+      "type": 0,
+      "value": "Hari tontonan"
+    }
+  ],
+  "web.wrapped.cardError": [
+    {
+      "type": 0,
+      "value": "Tidak dapat mencipta imej ringkasan."
+    }
+  ],
+  "web.wrapped.cardPrivacy": [
+    {
+      "type": 0,
+      "value": "Mengandungi tahun dan kiraan ringkasan sahaja, tanpa nama profil, tajuk atau tarikh tontonan."
+    }
+  ],
   "web.wrapped.consecutive": [
     {
       "type": 6,
@@ -174296,6 +174400,44 @@
     {
       "type": 1,
       "value": "provider"
+    }
+  ],
+  "web.wrapped.inviteDescription": [
+    {
+      "type": 0,
+      "value": "Imbas kembali filem, siri dan detik yang mewarnai tahun anda."
+    }
+  ],
+  "web.wrapped.inviteDismiss": [
+    {
+      "type": 0,
+      "value": "Sembunyikan peringatan Wrapped sehingga tahun depan"
+    }
+  ],
+  "web.wrapped.inviteLater": [
+    {
+      "type": 0,
+      "value": "Mungkin nanti"
+    }
+  ],
+  "web.wrapped.inviteTitle": [
+    {
+      "type": 0,
+      "value": "Silo Wrapped "
+    },
+    {
+      "type": 1,
+      "value": "year"
+    },
+    {
+      "type": 0,
+      "value": " anda sudah tiba"
+    }
+  ],
+  "web.wrapped.inviteWatch": [
+    {
+      "type": 0,
+      "value": "Tonton Wrapped saya"
     }
   ],
   "web.wrapped.latestTitle": [
@@ -174449,6 +174591,24 @@
     {
       "type": 0,
       "value": "Tahun anda, bulan demi bulan"
+    }
+  ],
+  "web.wrapped.saveCard": [
+    {
+      "type": 0,
+      "value": "Simpan PNG"
+    }
+  ],
+  "web.wrapped.shareCard": [
+    {
+      "type": 0,
+      "value": "Kongsi imej"
+    }
+  ],
+  "web.wrapped.shareError": [
+    {
+      "type": 0,
+      "value": "Tidak dapat berkongsi imej ringkasan. Gunakan Simpan PNG untuk memuat turunnya."
     }
   ],
   "web.wrapped.step": [

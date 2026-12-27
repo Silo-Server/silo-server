@@ -58925,6 +58925,18 @@
       "value": " ŵåţçĥéđ îñ šéššîöñš ţĥåţ šţåŕţéđ îñ ţĥîš ţîɱé šļöţ.~~~~~~~~~~~~~~~~~~~~~⟧"
     }
   ],
+  "web.admin.insights.wrapped.cardEpisodePlays": [
+    {
+      "type": 0,
+      "value": "⟦Éþîšöđé þļåýš~~~~~~⟧"
+    }
+  ],
+  "web.admin.insights.wrapped.cardMoviePlays": [
+    {
+      "type": 0,
+      "value": "⟦Ṁöṽîé þļåýš~~~~~⟧"
+    }
+  ],
   "web.admin.insights.wrapped.episodePlays": [
     {
       "type": 6,
@@ -58963,6 +58975,32 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.insights.wrapped.inviteDescription": [
+    {
+      "type": 0,
+      "value": "⟦Ŕéṽîšîţ ţĥé ýéåŕ’š ṽîéŵîñĝ åçţîṽîţý åçŕöšš åļļ þŕöƒîļéš öñ ţĥîš šéŕṽéŕ.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.insights.wrapped.inviteTitle": [
+    {
+      "type": 0,
+      "value": "⟦"
+    },
+    {
+      "type": 1,
+      "value": "year"
+    },
+    {
+      "type": 0,
+      "value": " Šéŕṽéŕ Ŵŕåþþéđ îš ĥéŕé~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.insights.wrapped.inviteWatch": [
+    {
+      "type": 0,
+      "value": "⟦Ŵåţçĥ Šéŕṽéŕ Ŵŕåþþéđ~~~~~~~~⟧"
     }
   ],
   "web.admin.insights.wrapped.mix": [
@@ -102036,6 +102074,12 @@
       "value": "⟦Çļéåñ Ŕéɱöṽéđ Ṁéđîå Îɱåĝéš~~~~~~~~~~~⟧"
     }
   ],
+  "web.admin.tasks.task.cleanup_scan_runs.name": [
+    {
+      "type": 0,
+      "value": "⟦Çļéåñûþ Šçåñ Ŕûñš~~~~~~~⟧"
+    }
+  ],
   "web.admin.tasks.task.cleanup_task_history.description": [
     {
       "type": 0,
@@ -102063,7 +102107,7 @@
   "web.admin.tasks.task.database_maintenance.description": [
     {
       "type": 0,
-      "value": "⟦Þŕûñéš éẋþîŕéđ åçţîṽîţý åñđ þöļîçý ļöĝš, ţåšķ ĥîšţöŕý, åûţöšçåñ éṽéñţš, ļöĝîñ šéššîöñš, đéṽîçé šîĝñ-îñ ŕéǫûéšţš, ÖÅûţĥ šîĝñ-îñ ƒļöŵš, šéåŕçĥ îñđéẋ éṽéñţš, åñđ ñöţîƒîçåţîöñš, åñđ þŕéþåŕéš ûþçöɱîñĝ ļöĝ þåŕţîţîöñš~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+      "value": "⟦Þŕûñéš éẋþîŕéđ åçţîṽîţý åñđ þöļîçý ļöĝš, ţåšķ ĥîšţöŕý, åûţöšçåñ éṽéñţš, šçåñ ŕûñš, ļöĝîñ šéššîöñš, đéṽîçé šîĝñ-îñ ŕéǫûéšţš, ÖÅûţĥ šîĝñ-îñ ƒļöŵš, šéåŕçĥ îñđéẋ éṽéñţš, åñđ ñöţîƒîçåţîöñš, åñđ þŕéþåŕéš ûþçöɱîñĝ ļöĝ þåŕţîţîöñš~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
     }
   ],
   "web.admin.tasks.task.database_maintenance.name": [
@@ -107860,6 +107904,48 @@
     {
       "type": 0,
       "value": "⟦Đîƒƒéŕš ƀý ṽîéŵéŕ öŕ ĥöļđš šîñĝļé éþîšöđéš~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.tv.builder.versions.any": [
+    {
+      "type": 0,
+      "value": "⟦Åñý ṽéŕšîöñ~~~~~⟧"
+    }
+  ],
+  "web.admin.tv.builder.versions.anyHelp": [
+    {
+      "type": 0,
+      "value": "⟦Šçĥéđûļéš éṽéŕý ɱöṽîé åñđ éþîšöđé ţĥåţ ɱåţçĥéš, îñçļûđîñĝ ţĥöšé öñļý îñ 4Ķ.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.tv.builder.versions.has4k": [
+    {
+      "type": 0,
+      "value": "⟦Ĥåš 4Ķ~~~⟧"
+    }
+  ],
+  "web.admin.tv.builder.versions.has4kHelp": [
+    {
+      "type": 0,
+      "value": "⟦Šçĥéđûļéš öñļý ɱöṽîéš åñđ éþîšöđéš ŵîţĥ å 4Ķ ṽéŕšîöñ. Ṽîéŵéŕš çåñ šţîļļ ĝéţ å šɱåļļéŕ ṽéŕšîöñ ŵĥéñ ţĥéŕé îš öñé.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.tv.builder.versions.skip4k": [
+    {
+      "type": 0,
+      "value": "⟦Šķîþ 4Ķ-öñļý~~~~~⟧"
+    }
+  ],
+  "web.admin.tv.builder.versions.skip4kHelp": [
+    {
+      "type": 0,
+      "value": "⟦Ļéåṽéš öûţ ɱöṽîéš åñđ éþîšöđéš ţĥåţ éẋîšţ öñļý îñ 4Ķ. Ṽîéŵéŕš çåñ šţîļļ ŵåţçĥ îñ 4Ķ ŵĥéñ ţĥéŕé’š å 4Ķ ṽéŕšîöñ.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.tv.builder.versions.title": [
+    {
+      "type": 0,
+      "value": "⟦Åṽåîļåƀļé ṽéŕšîöñš~~~~~~~~⟧"
     }
   ],
   "web.admin.tv.builder.what.filters": [
@@ -205920,6 +206006,24 @@
       "pluralType": "cardinal"
     }
   ],
+  "web.wrapped.cardDays": [
+    {
+      "type": 0,
+      "value": "⟦Ṽîéŵîñĝ đåýš~~~~~⟧"
+    }
+  ],
+  "web.wrapped.cardError": [
+    {
+      "type": 0,
+      "value": "⟦Çöûļđñ’ţ çŕéåţé ţĥé šûɱɱåŕý îɱåĝé.~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.wrapped.cardPrivacy": [
+    {
+      "type": 0,
+      "value": "⟦Îñçļûđéš öñļý ţĥé ýéåŕ åñđ šûɱɱåŕý çöûñţš, ŵîţĥ ñö þŕöƒîļé ñåɱéš, ţîţļéš, öŕ ṽîéŵîñĝ đåţéš.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
   "web.wrapped.consecutive": [
     {
       "type": 6,
@@ -206116,6 +206220,44 @@
       "value": "~~~~~~~~~~~~~~~⟧"
     }
   ],
+  "web.wrapped.inviteDescription": [
+    {
+      "type": 0,
+      "value": "⟦Ŕéṽîšîţ ţĥé ɱöṽîéš, šéŕîéš, åñđ ɱöɱéñţš ţĥåţ ɱåđé ýöûŕ ýéåŕ.~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.wrapped.inviteDismiss": [
+    {
+      "type": 0,
+      "value": "⟦Ĥîđé Ŵŕåþþéđ ŕéɱîñđéŕ ûñţîļ ñéẋţ ýéåŕ~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.wrapped.inviteLater": [
+    {
+      "type": 0,
+      "value": "⟦Ṁåýƀé ļåţéŕ~~~~~⟧"
+    }
+  ],
+  "web.wrapped.inviteTitle": [
+    {
+      "type": 0,
+      "value": "⟦Ýöûŕ "
+    },
+    {
+      "type": 1,
+      "value": "year"
+    },
+    {
+      "type": 0,
+      "value": " Šîļö Ŵŕåþþéđ îš ĥéŕé~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.wrapped.inviteWatch": [
+    {
+      "type": 0,
+      "value": "⟦Ŵåţçĥ ɱý Ŵŕåþþéđ~~~~~~~⟧"
+    }
+  ],
   "web.wrapped.latestTitle": [
     {
       "type": 0,
@@ -206294,6 +206436,24 @@
     {
       "type": 0,
       "value": "⟦Ýöûŕ ýéåŕ, ɱöñţĥ ƀý ɱöñţĥ~~~~~~~~~~⟧"
+    }
+  ],
+  "web.wrapped.saveCard": [
+    {
+      "type": 0,
+      "value": "⟦Šåṽé ÞÑĜ~~~~⟧"
+    }
+  ],
+  "web.wrapped.shareCard": [
+    {
+      "type": 0,
+      "value": "⟦Šĥåŕé îɱåĝé~~~~~⟧"
+    }
+  ],
+  "web.wrapped.shareError": [
+    {
+      "type": 0,
+      "value": "⟦Çöûļđñ’ţ šĥåŕé ţĥé šûɱɱåŕý îɱåĝé. Ûšé Šåṽé ÞÑĜ ţö đöŵñļöåđ îţ.~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
     }
   ],
   "web.wrapped.step": [

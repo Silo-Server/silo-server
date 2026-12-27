@@ -60089,6 +60089,18 @@
       "value": " assistidos em sessões iniciadas neste horário."
     }
   ],
+  "web.admin.insights.wrapped.cardEpisodePlays": [
+    {
+      "type": 0,
+      "value": "Reproduções de episódios"
+    }
+  ],
+  "web.admin.insights.wrapped.cardMoviePlays": [
+    {
+      "type": 0,
+      "value": "Reproduções de filmes"
+    }
+  ],
   "web.admin.insights.wrapped.episodePlays": [
     {
       "type": 6,
@@ -60130,6 +60142,32 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.insights.wrapped.inviteDescription": [
+    {
+      "type": 0,
+      "value": "Reveja a atividade de exibição do ano em todos os perfis deste servidor."
+    }
+  ],
+  "web.admin.insights.wrapped.inviteTitle": [
+    {
+      "type": 0,
+      "value": "O Server Wrapped de "
+    },
+    {
+      "type": 1,
+      "value": "year"
+    },
+    {
+      "type": 0,
+      "value": " chegou"
+    }
+  ],
+  "web.admin.insights.wrapped.inviteWatch": [
+    {
+      "type": 0,
+      "value": "Assistir ao Server Wrapped"
     }
   ],
   "web.admin.insights.wrapped.mix": [
@@ -102065,6 +102103,12 @@
       "value": "Limpar imagens de mídia removida"
     }
   ],
+  "web.admin.tasks.task.cleanup_scan_runs.name": [
+    {
+      "type": 0,
+      "value": "Limpar execuções de verificação"
+    }
+  ],
   "web.admin.tasks.task.cleanup_task_history.description": [
     {
       "type": 0,
@@ -102092,7 +102136,7 @@
   "web.admin.tasks.task.database_maintenance.description": [
     {
       "type": 0,
-      "value": "Remove logs de atividades e de políticas expirados, histórico de tarefas, eventos do Autoscan, sessões de login, solicitações de login de dispositivos, fluxos de login OAuth, eventos do índice de pesquisa e notificações, e prepara as próximas partições de log"
+      "value": "Remove logs de atividades e de políticas expirados, histórico de tarefas, eventos do Autoscan, execuções de verificação, sessões de login, solicitações de login de dispositivos, fluxos de login OAuth, eventos do índice de pesquisa e notificações, e prepara as próximas partições de log"
     }
   ],
   "web.admin.tasks.task.database_maintenance.name": [
@@ -108101,6 +108145,48 @@
     {
       "type": 0,
       "value": "Varia conforme o espectador ou contém episódios avulsos"
+    }
+  ],
+  "web.admin.tv.builder.versions.any": [
+    {
+      "type": 0,
+      "value": "Qualquer versão"
+    }
+  ],
+  "web.admin.tv.builder.versions.anyHelp": [
+    {
+      "type": 0,
+      "value": "Agenda todos os filmes e episódios correspondentes, inclusive os que só existem em 4K."
+    }
+  ],
+  "web.admin.tv.builder.versions.has4k": [
+    {
+      "type": 0,
+      "value": "Com 4K"
+    }
+  ],
+  "web.admin.tv.builder.versions.has4kHelp": [
+    {
+      "type": 0,
+      "value": "Agenda somente filmes e episódios com versão em 4K. Os espectadores ainda podem receber uma versão de resolução menor, quando houver."
+    }
+  ],
+  "web.admin.tv.builder.versions.skip4k": [
+    {
+      "type": 0,
+      "value": "Excluir só em 4K"
+    }
+  ],
+  "web.admin.tv.builder.versions.skip4kHelp": [
+    {
+      "type": 0,
+      "value": "Deixa de fora filmes e episódios que só existem em 4K. Os espectadores ainda podem assistir em 4K quando houver uma versão em 4K."
+    }
+  ],
+  "web.admin.tv.builder.versions.title": [
+    {
+      "type": 0,
+      "value": "Versões disponíveis"
     }
   ],
   "web.admin.tv.builder.what.filters": [
@@ -205433,6 +205519,24 @@
       "pluralType": "cardinal"
     }
   ],
+  "web.wrapped.cardDays": [
+    {
+      "type": 0,
+      "value": "Dias de exibição"
+    }
+  ],
+  "web.wrapped.cardError": [
+    {
+      "type": 0,
+      "value": "Não foi possível criar a imagem do resumo."
+    }
+  ],
+  "web.wrapped.cardPrivacy": [
+    {
+      "type": 0,
+      "value": "Inclui apenas o ano e os totais do resumo, sem nomes de perfis, títulos ou datas de visualização."
+    }
+  ],
   "web.wrapped.consecutive": [
     {
       "type": 6,
@@ -205630,6 +205734,44 @@
       "value": "provider"
     }
   ],
+  "web.wrapped.inviteDescription": [
+    {
+      "type": 0,
+      "value": "Reveja os filmes, as séries e os momentos que marcaram o seu ano."
+    }
+  ],
+  "web.wrapped.inviteDismiss": [
+    {
+      "type": 0,
+      "value": "Ocultar o lembrete do Wrapped até o próximo ano"
+    }
+  ],
+  "web.wrapped.inviteLater": [
+    {
+      "type": 0,
+      "value": "Talvez mais tarde"
+    }
+  ],
+  "web.wrapped.inviteTitle": [
+    {
+      "type": 0,
+      "value": "Seu Silo Wrapped de "
+    },
+    {
+      "type": 1,
+      "value": "year"
+    },
+    {
+      "type": 0,
+      "value": " chegou"
+    }
+  ],
+  "web.wrapped.inviteWatch": [
+    {
+      "type": 0,
+      "value": "Assistir ao meu Wrapped"
+    }
+  ],
   "web.wrapped.latestTitle": [
     {
       "type": 0,
@@ -205799,6 +205941,24 @@
     {
       "type": 0,
       "value": "Seu ano, mês a mês"
+    }
+  ],
+  "web.wrapped.saveCard": [
+    {
+      "type": 0,
+      "value": "Salvar PNG"
+    }
+  ],
+  "web.wrapped.shareCard": [
+    {
+      "type": 0,
+      "value": "Compartilhar imagem"
+    }
+  ],
+  "web.wrapped.shareError": [
+    {
+      "type": 0,
+      "value": "Não foi possível compartilhar a imagem do resumo. Use “Salvar PNG” para baixá-la."
     }
   ],
   "web.wrapped.step": [

@@ -66209,6 +66209,18 @@
       "value": " sledování v relacích, které začaly v tomto časovém úseku."
     }
   ],
+  "web.admin.insights.wrapped.cardEpisodePlays": [
+    {
+      "type": 0,
+      "value": "Přehrání dílů"
+    }
+  ],
+  "web.admin.insights.wrapped.cardMoviePlays": [
+    {
+      "type": 0,
+      "value": "Přehrání filmů"
+    }
+  ],
   "web.admin.insights.wrapped.episodePlays": [
     {
       "type": 6,
@@ -66261,6 +66273,32 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.insights.wrapped.inviteDescription": [
+    {
+      "type": 0,
+      "value": "Připomeňte si aktivitu sledování za celý rok ve všech profilech na tomto serveru."
+    }
+  ],
+  "web.admin.insights.wrapped.inviteTitle": [
+    {
+      "type": 0,
+      "value": "Server Wrapped "
+    },
+    {
+      "type": 1,
+      "value": "year"
+    },
+    {
+      "type": 0,
+      "value": " je tady"
+    }
+  ],
+  "web.admin.insights.wrapped.inviteWatch": [
+    {
+      "type": 0,
+      "value": "Zobrazit Server Wrapped"
     }
   ],
   "web.admin.insights.wrapped.mix": [
@@ -110406,6 +110444,12 @@
       "value": "Vyčistit obrázky odebraných médií"
     }
   ],
+  "web.admin.tasks.task.cleanup_scan_runs.name": [
+    {
+      "type": 0,
+      "value": "Vyčištění běhů skenování"
+    }
+  ],
   "web.admin.tasks.task.cleanup_task_history.description": [
     {
       "type": 0,
@@ -110433,7 +110477,7 @@
   "web.admin.tasks.task.database_maintenance.description": [
     {
       "type": 0,
-      "value": "Odstraňuje prošlé protokoly aktivit a zásad, historii úloh, události Autoscan, přihlašovací relace, žádosti o přihlášení zařízení, přihlašovací toky OAuth, události indexu vyhledávání a oznámení a připravuje nadcházející oddíly protokolů"
+      "value": "Odstraňuje prošlé protokoly aktivit a zásad, historii úloh, události Autoscan, běhy skenování, přihlašovací relace, žádosti o přihlášení zařízení, přihlašovací toky OAuth, události indexu vyhledávání a oznámení a připravuje nadcházející oddíly protokolů"
     }
   ],
   "web.admin.tasks.task.database_maintenance.name": [
@@ -117082,6 +117126,48 @@
     {
       "type": 0,
       "value": "Liší se podle diváka nebo obsahuje jednotlivé díly"
+    }
+  ],
+  "web.admin.tv.builder.versions.any": [
+    {
+      "type": 0,
+      "value": "Libovolná verze"
+    }
+  ],
+  "web.admin.tv.builder.versions.anyHelp": [
+    {
+      "type": 0,
+      "value": "Naplánuje všechny odpovídající filmy a díly, včetně těch, které jsou jen ve 4K."
+    }
+  ],
+  "web.admin.tv.builder.versions.has4k": [
+    {
+      "type": 0,
+      "value": "Má 4K"
+    }
+  ],
+  "web.admin.tv.builder.versions.has4kHelp": [
+    {
+      "type": 0,
+      "value": "Naplánuje jen filmy a díly s verzí 4K. Pokud existuje verze s nižším rozlišením, diváci ji mohou dostat i nadále."
+    }
+  ],
+  "web.admin.tv.builder.versions.skip4k": [
+    {
+      "type": 0,
+      "value": "Vynechat jen 4K"
+    }
+  ],
+  "web.admin.tv.builder.versions.skip4kHelp": [
+    {
+      "type": 0,
+      "value": "Vynechá filmy a díly, které existují jen ve 4K. Pokud existuje verze 4K, diváci mohou dál sledovat ve 4K."
+    }
+  ],
+  "web.admin.tv.builder.versions.title": [
+    {
+      "type": 0,
+      "value": "Dostupné verze"
     }
   ],
   "web.admin.tv.builder.what.filters": [
@@ -222376,6 +222462,24 @@
       "pluralType": "cardinal"
     }
   ],
+  "web.wrapped.cardDays": [
+    {
+      "type": 0,
+      "value": "Dny sledování"
+    }
+  ],
+  "web.wrapped.cardError": [
+    {
+      "type": 0,
+      "value": "Obrázek se souhrnem se nepodařilo vytvořit."
+    }
+  ],
+  "web.wrapped.cardPrivacy": [
+    {
+      "type": 0,
+      "value": "Obsahuje jen rok a souhrnné počty, bez názvů profilů, titulů a dat sledování."
+    }
+  ],
   "web.wrapped.consecutive": [
     {
       "type": 6,
@@ -222606,6 +222710,44 @@
       "value": "provider"
     }
   ],
+  "web.wrapped.inviteDescription": [
+    {
+      "type": 0,
+      "value": "Připomeňte si filmy, seriály a okamžiky, které utvářely váš rok."
+    }
+  ],
+  "web.wrapped.inviteDismiss": [
+    {
+      "type": 0,
+      "value": "Skrýt připomínku Wrapped do příštího roku"
+    }
+  ],
+  "web.wrapped.inviteLater": [
+    {
+      "type": 0,
+      "value": "Možná později"
+    }
+  ],
+  "web.wrapped.inviteTitle": [
+    {
+      "type": 0,
+      "value": "Váš Silo Wrapped "
+    },
+    {
+      "type": 1,
+      "value": "year"
+    },
+    {
+      "type": 0,
+      "value": " je tady"
+    }
+  ],
+  "web.wrapped.inviteWatch": [
+    {
+      "type": 0,
+      "value": "Zobrazit můj Wrapped"
+    }
+  ],
   "web.wrapped.latestTitle": [
     {
       "type": 0,
@@ -222790,6 +222932,24 @@
     {
       "type": 0,
       "value": "Váš rok měsíc po měsíci"
+    }
+  ],
+  "web.wrapped.saveCard": [
+    {
+      "type": 0,
+      "value": "Uložit PNG"
+    }
+  ],
+  "web.wrapped.shareCard": [
+    {
+      "type": 0,
+      "value": "Sdílet obrázek"
+    }
+  ],
+  "web.wrapped.shareError": [
+    {
+      "type": 0,
+      "value": "Obrázek se shrnutím se nepodařilo sdílet. Stáhněte ho tlačítkem Uložit PNG."
     }
   ],
   "web.wrapped.step": [

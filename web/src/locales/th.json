@@ -48916,6 +48916,18 @@
       "value": " ในเซสชันที่เริ่มในช่วงเวลานี้"
     }
   ],
+  "web.admin.insights.wrapped.cardEpisodePlays": [
+    {
+      "type": 0,
+      "value": "การเล่นตอน"
+    }
+  ],
+  "web.admin.insights.wrapped.cardMoviePlays": [
+    {
+      "type": 0,
+      "value": "การเล่นภาพยนตร์"
+    }
+  ],
   "web.admin.insights.wrapped.episodePlays": [
     {
       "type": 6,
@@ -48939,6 +48951,32 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.insights.wrapped.inviteDescription": [
+    {
+      "type": 0,
+      "value": "ย้อนดูกิจกรรมการรับชมตลอดทั้งปีของทุกโปรไฟล์ในเซิร์ฟเวอร์นี้"
+    }
+  ],
+  "web.admin.insights.wrapped.inviteTitle": [
+    {
+      "type": 0,
+      "value": "Server Wrapped ปี "
+    },
+    {
+      "type": 1,
+      "value": "year"
+    },
+    {
+      "type": 0,
+      "value": " มาแล้ว"
+    }
+  ],
+  "web.admin.insights.wrapped.inviteWatch": [
+    {
+      "type": 0,
+      "value": "ดู Server Wrapped"
     }
   ],
   "web.admin.insights.wrapped.mix": [
@@ -87408,6 +87446,12 @@
       "value": "ล้างภาพของสื่อที่นำออกแล้ว"
     }
   ],
+  "web.admin.tasks.task.cleanup_scan_runs.name": [
+    {
+      "type": 0,
+      "value": "ล้างรอบการสแกน"
+    }
+  ],
   "web.admin.tasks.task.cleanup_task_history.description": [
     {
       "type": 0,
@@ -87435,7 +87479,7 @@
   "web.admin.tasks.task.database_maintenance.description": [
     {
       "type": 0,
-      "value": "ล้างล็อกกิจกรรมและล็อกนโยบาย ประวัติงาน เหตุการณ์ Autoscan เซสชันการเข้าสู่ระบบ คำขอลงชื่อเข้าใช้ของอุปกรณ์ โฟลว์การลงชื่อเข้าใช้ OAuth เหตุการณ์ดัชนีการค้นหา และการแจ้งเตือนที่หมดอายุ จากนั้นเตรียมพาร์ทิชันล็อกที่จะใช้ต่อไป"
+      "value": "ล้างล็อกกิจกรรมและล็อกนโยบาย ประวัติงาน เหตุการณ์ Autoscan รอบการสแกน เซสชันการเข้าสู่ระบบ คำขอลงชื่อเข้าใช้ของอุปกรณ์ โฟลว์การลงชื่อเข้าใช้ OAuth เหตุการณ์ดัชนีการค้นหา และการแจ้งเตือนที่หมดอายุ จากนั้นเตรียมพาร์ทิชันล็อกที่จะใช้ต่อไป"
     }
   ],
   "web.admin.tasks.task.database_maintenance.name": [
@@ -92296,6 +92340,48 @@
     {
       "type": 0,
       "value": "แตกต่างกันตามผู้ชม หรือมีเฉพาะตอนเดี่ยว"
+    }
+  ],
+  "web.admin.tv.builder.versions.any": [
+    {
+      "type": 0,
+      "value": "ทุกเวอร์ชัน"
+    }
+  ],
+  "web.admin.tv.builder.versions.anyHelp": [
+    {
+      "type": 0,
+      "value": "ลงกำหนดการภาพยนตร์และตอนทุกรายการที่ตรงกัน รวมถึงรายการที่มีเฉพาะเวอร์ชัน 4K"
+    }
+  ],
+  "web.admin.tv.builder.versions.has4k": [
+    {
+      "type": 0,
+      "value": "มี 4K"
+    }
+  ],
+  "web.admin.tv.builder.versions.has4kHelp": [
+    {
+      "type": 0,
+      "value": "ลงกำหนดการเฉพาะภาพยนตร์และตอนที่มีเวอร์ชัน 4K เท่านั้น ผู้ชมยังดูเวอร์ชันความละเอียดต่ำกว่าได้หากมี"
+    }
+  ],
+  "web.admin.tv.builder.versions.skip4k": [
+    {
+      "type": 0,
+      "value": "ข้ามที่มีแค่ 4K"
+    }
+  ],
+  "web.admin.tv.builder.versions.skip4kHelp": [
+    {
+      "type": 0,
+      "value": "ไม่รวมภาพยนตร์และตอนที่มีเฉพาะเวอร์ชัน 4K ผู้ชมยังดูแบบ 4K ได้เมื่อมีเวอร์ชัน 4K"
+    }
+  ],
+  "web.admin.tv.builder.versions.title": [
+    {
+      "type": 0,
+      "value": "เวอร์ชันที่มี"
     }
   ],
   "web.admin.tv.builder.what.filters": [
@@ -176307,6 +176393,24 @@
       "pluralType": "cardinal"
     }
   ],
+  "web.wrapped.cardDays": [
+    {
+      "type": 0,
+      "value": "วันที่รับชม"
+    }
+  ],
+  "web.wrapped.cardError": [
+    {
+      "type": 0,
+      "value": "สร้างภาพสรุปไม่ได้"
+    }
+  ],
+  "web.wrapped.cardPrivacy": [
+    {
+      "type": 0,
+      "value": "มีเพียงปีและตัวเลขสรุปเท่านั้น โดยไม่มีชื่อโปรไฟล์ ชื่อเรื่อง หรือวันที่รับชม"
+    }
+  ],
   "web.wrapped.consecutive": [
     {
       "type": 6,
@@ -176440,6 +176544,44 @@
     {
       "type": 1,
       "value": "provider"
+    }
+  ],
+  "web.wrapped.inviteDescription": [
+    {
+      "type": 0,
+      "value": "ย้อนดูภาพยนตร์ ซีรีส์ และช่วงเวลาสำคัญแห่งปีของคุณ"
+    }
+  ],
+  "web.wrapped.inviteDismiss": [
+    {
+      "type": 0,
+      "value": "ซ่อนการเตือน Wrapped จนถึงปีหน้า"
+    }
+  ],
+  "web.wrapped.inviteLater": [
+    {
+      "type": 0,
+      "value": "ไว้ภายหลัง"
+    }
+  ],
+  "web.wrapped.inviteTitle": [
+    {
+      "type": 0,
+      "value": "Silo Wrapped ปี "
+    },
+    {
+      "type": 1,
+      "value": "year"
+    },
+    {
+      "type": 0,
+      "value": " ของคุณมาแล้ว"
+    }
+  ],
+  "web.wrapped.inviteWatch": [
+    {
+      "type": 0,
+      "value": "ดู Wrapped ของฉัน"
     }
   ],
   "web.wrapped.latestTitle": [
@@ -176593,6 +176735,24 @@
     {
       "type": 0,
       "value": "ปีของคุณในแต่ละเดือน"
+    }
+  ],
+  "web.wrapped.saveCard": [
+    {
+      "type": 0,
+      "value": "บันทึก PNG"
+    }
+  ],
+  "web.wrapped.shareCard": [
+    {
+      "type": 0,
+      "value": "แชร์รูปภาพ"
+    }
+  ],
+  "web.wrapped.shareError": [
+    {
+      "type": 0,
+      "value": "แชร์ภาพสรุปไม่ได้ เลือก “บันทึก PNG” เพื่อดาวน์โหลดภาพ"
     }
   ],
   "web.wrapped.step": [

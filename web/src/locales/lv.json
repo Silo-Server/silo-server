@@ -60904,6 +60904,18 @@
       "value": "."
     }
   ],
+  "web.admin.insights.wrapped.cardEpisodePlays": [
+    {
+      "type": 0,
+      "value": "Epizožu atskaņojumi"
+    }
+  ],
+  "web.admin.insights.wrapped.cardMoviePlays": [
+    {
+      "type": 0,
+      "value": "Filmu atskaņojumi"
+    }
+  ],
   "web.admin.insights.wrapped.episodePlays": [
     {
       "type": 6,
@@ -60945,6 +60957,32 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.insights.wrapped.inviteDescription": [
+    {
+      "type": 0,
+      "value": "Atskatieties uz visu šī servera profilu skatīšanās aktivitāti gada garumā."
+    }
+  ],
+  "web.admin.insights.wrapped.inviteTitle": [
+    {
+      "type": 0,
+      "value": "Server Wrapped "
+    },
+    {
+      "type": 1,
+      "value": "year"
+    },
+    {
+      "type": 0,
+      "value": " ir klāt"
+    }
+  ],
+  "web.admin.insights.wrapped.inviteWatch": [
+    {
+      "type": 0,
+      "value": "Skatīt Server Wrapped"
     }
   ],
   "web.admin.insights.wrapped.mix": [
@@ -103366,6 +103404,12 @@
       "value": "Noņemtās multivides attēlu tīrīšana"
     }
   ],
+  "web.admin.tasks.task.cleanup_scan_runs.name": [
+    {
+      "type": 0,
+      "value": "Skenēšanas izpilžu tīrīšana"
+    }
+  ],
   "web.admin.tasks.task.cleanup_task_history.description": [
     {
       "type": 0,
@@ -103393,7 +103437,7 @@
   "web.admin.tasks.task.database_maintenance.description": [
     {
       "type": 0,
-      "value": "Dzēš novecojušos darbību un politiku žurnālus, uzdevumu vēsturi, Autoscan notikumus, pierakstīšanās sesijas, ierīču pierakstīšanās pieprasījumus, OAuth pierakstīšanās plūsmas, meklēšanas indeksa notikumus un paziņojumus, kā arī sagatavo nākamos žurnālu nodalījumus"
+      "value": "Dzēš novecojušos darbību un politiku žurnālus, uzdevumu vēsturi, Autoscan notikumus, skenēšanas izpildes, pierakstīšanās sesijas, ierīču pierakstīšanās pieprasījumus, OAuth pierakstīšanās plūsmas, meklēšanas indeksa notikumus un paziņojumus, kā arī sagatavo nākamos žurnālu nodalījumus"
     }
   ],
   "web.admin.tasks.task.database_maintenance.name": [
@@ -109438,6 +109482,48 @@
     {
       "type": 0,
       "value": "Atšķiras atkarībā no skatītāja vai satur atsevišķas epizodes"
+    }
+  ],
+  "web.admin.tv.builder.versions.any": [
+    {
+      "type": 0,
+      "value": "Jebkura versija"
+    }
+  ],
+  "web.admin.tv.builder.versions.anyHelp": [
+    {
+      "type": 0,
+      "value": "Ieplāno visas atbilstošās filmas un epizodes, arī tās, kas pieejamas tikai 4K kvalitātē."
+    }
+  ],
+  "web.admin.tv.builder.versions.has4k": [
+    {
+      "type": 0,
+      "value": "Ir 4K"
+    }
+  ],
+  "web.admin.tv.builder.versions.has4kHelp": [
+    {
+      "type": 0,
+      "value": "Ieplāno tikai filmas un epizodes, kurām ir 4K versija. Skatītāji joprojām var saņemt versiju ar mazāku izšķirtspēju, ja tāda ir."
+    }
+  ],
+  "web.admin.tv.builder.versions.skip4k": [
+    {
+      "type": 0,
+      "value": "Izlaist, ja tikai 4K"
+    }
+  ],
+  "web.admin.tv.builder.versions.skip4kHelp": [
+    {
+      "type": 0,
+      "value": "Izlaiž filmas un epizodes, kas pieejamas tikai 4K kvalitātē. Skatītāji joprojām var skatīties 4K kvalitātē, ja ir 4K versija."
+    }
+  ],
+  "web.admin.tv.builder.versions.title": [
+    {
+      "type": 0,
+      "value": "Pieejamās versijas"
     }
   ],
   "web.admin.tv.builder.what.filters": [
@@ -208711,6 +208797,24 @@
       "pluralType": "cardinal"
     }
   ],
+  "web.wrapped.cardDays": [
+    {
+      "type": 0,
+      "value": "Skatīšanās dienas"
+    }
+  ],
+  "web.wrapped.cardError": [
+    {
+      "type": 0,
+      "value": "Neizdevās izveidot kopsavilkuma attēlu."
+    }
+  ],
+  "web.wrapped.cardPrivacy": [
+    {
+      "type": 0,
+      "value": "Ietver tikai gadu un kopsavilkuma skaitļus, bez profilu vārdiem, satura nosaukumiem vai skatīšanās datumiem."
+    }
+  ],
   "web.wrapped.consecutive": [
     {
       "type": 6,
@@ -208908,6 +209012,44 @@
       "value": "provider"
     }
   ],
+  "web.wrapped.inviteDescription": [
+    {
+      "type": 0,
+      "value": "Atskatieties uz filmām, seriāliem un mirkļiem, kas veidoja jūsu gadu."
+    }
+  ],
+  "web.wrapped.inviteDismiss": [
+    {
+      "type": 0,
+      "value": "Paslēpt Wrapped atgādinājumu līdz nākamajam gadam"
+    }
+  ],
+  "web.wrapped.inviteLater": [
+    {
+      "type": 0,
+      "value": "Varbūt vēlāk"
+    }
+  ],
+  "web.wrapped.inviteTitle": [
+    {
+      "type": 0,
+      "value": "Jūsu Silo Wrapped "
+    },
+    {
+      "type": 1,
+      "value": "year"
+    },
+    {
+      "type": 0,
+      "value": " ir klāt"
+    }
+  ],
+  "web.wrapped.inviteWatch": [
+    {
+      "type": 0,
+      "value": "Skatīt manu Wrapped"
+    }
+  ],
   "web.wrapped.latestTitle": [
     {
       "type": 0,
@@ -209077,6 +209219,24 @@
     {
       "type": 0,
       "value": "Jūsu gads pa mēnešiem"
+    }
+  ],
+  "web.wrapped.saveCard": [
+    {
+      "type": 0,
+      "value": "Saglabāt PNG"
+    }
+  ],
+  "web.wrapped.shareCard": [
+    {
+      "type": 0,
+      "value": "Kopīgot attēlu"
+    }
+  ],
+  "web.wrapped.shareError": [
+    {
+      "type": 0,
+      "value": "Neizdevās kopīgot kopsavilkuma attēlu. Izmantojiet pogu „Saglabāt PNG”, lai to lejupielādētu."
     }
   ],
   "web.wrapped.step": [

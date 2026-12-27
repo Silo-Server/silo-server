@@ -53929,6 +53929,18 @@
       "value": " set i sessioner, der startede i dette tidsrum."
     }
   ],
+  "web.admin.insights.wrapped.cardEpisodePlays": [
+    {
+      "type": 0,
+      "value": "Afspilninger af afsnit"
+    }
+  ],
+  "web.admin.insights.wrapped.cardMoviePlays": [
+    {
+      "type": 0,
+      "value": "Afspilninger af film"
+    }
+  ],
   "web.admin.insights.wrapped.episodePlays": [
     {
       "type": 6,
@@ -53959,6 +53971,32 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.insights.wrapped.inviteDescription": [
+    {
+      "type": 0,
+      "value": "Genoplev årets visningsaktivitet på tværs af alle profiler på denne server."
+    }
+  ],
+  "web.admin.insights.wrapped.inviteTitle": [
+    {
+      "type": 0,
+      "value": "Server Wrapped "
+    },
+    {
+      "type": 1,
+      "value": "year"
+    },
+    {
+      "type": 0,
+      "value": " er her"
+    }
+  ],
+  "web.admin.insights.wrapped.inviteWatch": [
+    {
+      "type": 0,
+      "value": "Se Server Wrapped"
     }
   ],
   "web.admin.insights.wrapped.mix": [
@@ -94000,6 +94038,12 @@
       "value": "Ryd billeder fra fjernede medier"
     }
   ],
+  "web.admin.tasks.task.cleanup_scan_runs.name": [
+    {
+      "type": 0,
+      "value": "Ryd op i scanningskørsler"
+    }
+  ],
   "web.admin.tasks.task.cleanup_task_history.description": [
     {
       "type": 0,
@@ -94027,7 +94071,7 @@
   "web.admin.tasks.task.database_maintenance.description": [
     {
       "type": 0,
-      "value": "Rydder udløbne aktivitets- og politiklogge, opgavehistorik, Autoscan-hændelser, loginsessioner, loginanmodninger fra enheder, OAuth-loginforløb, hændelser for søgeindeks og notifikationer og forbereder kommende logpartitioner"
+      "value": "Rydder udløbne aktivitets- og politiklogge, opgavehistorik, Autoscan-hændelser, scanningskørsler, loginsessioner, loginanmodninger fra enheder, OAuth-loginforløb, hændelser for søgeindeks og notifikationer og forbereder kommende logpartitioner"
     }
   ],
   "web.admin.tasks.task.database_maintenance.name": [
@@ -99408,6 +99452,48 @@
     {
       "type": 0,
       "value": "Varierer efter seer eller indeholder enkelte afsnit"
+    }
+  ],
+  "web.admin.tv.builder.versions.any": [
+    {
+      "type": 0,
+      "value": "Alle versioner"
+    }
+  ],
+  "web.admin.tv.builder.versions.anyHelp": [
+    {
+      "type": 0,
+      "value": "Planlægger alle film og afsnit, der matcher, også dem, der kun findes i 4K."
+    }
+  ],
+  "web.admin.tv.builder.versions.has4k": [
+    {
+      "type": 0,
+      "value": "Har 4K"
+    }
+  ],
+  "web.admin.tv.builder.versions.has4kHelp": [
+    {
+      "type": 0,
+      "value": "Planlægger kun film og afsnit med en 4K-version. Seerne kan stadig få en version i lavere opløsning, når der findes en."
+    }
+  ],
+  "web.admin.tv.builder.versions.skip4k": [
+    {
+      "type": 0,
+      "value": "Ikke kun 4K"
+    }
+  ],
+  "web.admin.tv.builder.versions.skip4kHelp": [
+    {
+      "type": 0,
+      "value": "Udelader film og afsnit, der kun findes i 4K. Seerne kan stadig se i 4K, når der findes en 4K-version."
+    }
+  ],
+  "web.admin.tv.builder.versions.title": [
+    {
+      "type": 0,
+      "value": "Tilgængelige versioner"
     }
   ],
   "web.admin.tv.builder.what.filters": [
@@ -189754,6 +189840,24 @@
       "pluralType": "cardinal"
     }
   ],
+  "web.wrapped.cardDays": [
+    {
+      "type": 0,
+      "value": "Visningsdage"
+    }
+  ],
+  "web.wrapped.cardError": [
+    {
+      "type": 0,
+      "value": "Kunne ikke oprette opsummeringsbilledet."
+    }
+  ],
+  "web.wrapped.cardPrivacy": [
+    {
+      "type": 0,
+      "value": "Indeholder kun året og de opsummerede tal, uden profilnavne, titler eller visningsdatoer."
+    }
+  ],
   "web.wrapped.consecutive": [
     {
       "type": 6,
@@ -189918,6 +190022,44 @@
       "value": "provider"
     }
   ],
+  "web.wrapped.inviteDescription": [
+    {
+      "type": 0,
+      "value": "Genoplev de film, serier og øjeblikke, der prægede dit år."
+    }
+  ],
+  "web.wrapped.inviteDismiss": [
+    {
+      "type": 0,
+      "value": "Skjul Wrapped-påmindelsen indtil næste år"
+    }
+  ],
+  "web.wrapped.inviteLater": [
+    {
+      "type": 0,
+      "value": "Måske senere"
+    }
+  ],
+  "web.wrapped.inviteTitle": [
+    {
+      "type": 0,
+      "value": "Din Silo Wrapped "
+    },
+    {
+      "type": 1,
+      "value": "year"
+    },
+    {
+      "type": 0,
+      "value": " er her"
+    }
+  ],
+  "web.wrapped.inviteWatch": [
+    {
+      "type": 0,
+      "value": "Se min Wrapped"
+    }
+  ],
   "web.wrapped.latestTitle": [
     {
       "type": 0,
@@ -190076,6 +190218,24 @@
     {
       "type": 0,
       "value": "Dit år, måned for måned"
+    }
+  ],
+  "web.wrapped.saveCard": [
+    {
+      "type": 0,
+      "value": "Gem PNG"
+    }
+  ],
+  "web.wrapped.shareCard": [
+    {
+      "type": 0,
+      "value": "Del billede"
+    }
+  ],
+  "web.wrapped.shareError": [
+    {
+      "type": 0,
+      "value": "Kunne ikke dele oversigtsbilledet. Brug Gem PNG for at downloade det."
     }
   ],
   "web.wrapped.step": [

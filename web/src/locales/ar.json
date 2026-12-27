@@ -76568,6 +76568,18 @@
       "value": " من المشاهدة في الجلسات التي بدأت في هذه الفترة الزمنية."
     }
   ],
+  "web.admin.insights.wrapped.cardEpisodePlays": [
+    {
+      "type": 0,
+      "value": "مرات تشغيل الحلقات"
+    }
+  ],
+  "web.admin.insights.wrapped.cardMoviePlays": [
+    {
+      "type": 0,
+      "value": "مرات تشغيل الأفلام"
+    }
+  ],
   "web.admin.insights.wrapped.episodePlays": [
     {
       "type": 6,
@@ -76633,6 +76645,28 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.insights.wrapped.inviteDescription": [
+    {
+      "type": 0,
+      "value": "استرجع نشاط المشاهدة خلال العام عبر جميع الملفات الشخصية على هذا الخادم."
+    }
+  ],
+  "web.admin.insights.wrapped.inviteTitle": [
+    {
+      "type": 0,
+      "value": "وصل Wrapped الخادم لعام "
+    },
+    {
+      "type": 1,
+      "value": "year"
+    }
+  ],
+  "web.admin.insights.wrapped.inviteWatch": [
+    {
+      "type": 0,
+      "value": "مشاهدة Wrapped الخادم"
     }
   ],
   "web.admin.insights.wrapped.mix": [
@@ -123723,6 +123757,12 @@
       "value": "تنظيف صور الوسائط المُزالة"
     }
   ],
+  "web.admin.tasks.task.cleanup_scan_runs.name": [
+    {
+      "type": 0,
+      "value": "تنظيف عمليات الفحص"
+    }
+  ],
   "web.admin.tasks.task.cleanup_task_history.description": [
     {
       "type": 0,
@@ -123750,7 +123790,7 @@
   "web.admin.tasks.task.database_maintenance.description": [
     {
       "type": 0,
-      "value": "يحذف سجلات النشاط والسياسات المنتهية الصلاحية، وسجل المهام، وأحداث Autoscan، وجلسات تسجيل الدخول، وطلبات تسجيل الدخول من الأجهزة، وتدفقات تسجيل الدخول عبر OAuth، وأحداث فهرس البحث، والإشعارات، ويجهّز تقسيمات السجل القادمة"
+      "value": "يحذف سجلات النشاط والسياسات المنتهية الصلاحية، وسجل المهام، وأحداث Autoscan، وعمليات الفحص، وجلسات تسجيل الدخول، وطلبات تسجيل الدخول من الأجهزة، وتدفقات تسجيل الدخول عبر OAuth، وأحداث فهرس البحث، والإشعارات، ويجهّز تقسيمات السجل القادمة"
     }
   ],
   "web.admin.tasks.task.database_maintenance.name": [
@@ -131175,6 +131215,48 @@
     {
       "type": 0,
       "value": "يختلف حسب المشاهد أو يضم حلقات منفردة"
+    }
+  ],
+  "web.admin.tv.builder.versions.any": [
+    {
+      "type": 0,
+      "value": "أي إصدار"
+    }
+  ],
+  "web.admin.tv.builder.versions.anyHelp": [
+    {
+      "type": 0,
+      "value": "يُجدوِل كل فيلم وحلقة مطابقين، بما في ذلك ما يتوفر بدقة 4K فقط."
+    }
+  ],
+  "web.admin.tv.builder.versions.has4k": [
+    {
+      "type": 0,
+      "value": "يتوفر بدقة 4K"
+    }
+  ],
+  "web.admin.tv.builder.versions.has4kHelp": [
+    {
+      "type": 0,
+      "value": "يُجدوِل فقط الأفلام والحلقات التي لها إصدار بدقة 4K. ولا يزال بإمكان المشاهدين الحصول على إصدار بدقة أقل عند توفره."
+    }
+  ],
+  "web.admin.tv.builder.versions.skip4k": [
+    {
+      "type": 0,
+      "value": "تخطي ما يقتصر على 4K"
+    }
+  ],
+  "web.admin.tv.builder.versions.skip4kHelp": [
+    {
+      "type": 0,
+      "value": "يستبعد الأفلام والحلقات المتوفرة بدقة 4K فقط. ولا يزال بإمكان المشاهدين المشاهدة بدقة 4K عند توفر إصدار بهذه الدقة."
+    }
+  ],
+  "web.admin.tv.builder.versions.title": [
+    {
+      "type": 0,
+      "value": "الإصدارات المتاحة"
     }
   ],
   "web.admin.tv.builder.what.filters": [
@@ -247361,6 +247443,24 @@
       "pluralType": "cardinal"
     }
   ],
+  "web.wrapped.cardDays": [
+    {
+      "type": 0,
+      "value": "أيام المشاهدة"
+    }
+  ],
+  "web.wrapped.cardError": [
+    {
+      "type": 0,
+      "value": "تعذّر إنشاء صورة الملخص."
+    }
+  ],
+  "web.wrapped.cardPrivacy": [
+    {
+      "type": 0,
+      "value": "تتضمن السنة وأعداد الملخص فقط، دون أسماء الملفات الشخصية أو العناوين أو تواريخ المشاهدة."
+    }
+  ],
   "web.wrapped.consecutive": [
     {
       "type": 6,
@@ -247630,6 +247730,40 @@
       "value": "provider"
     }
   ],
+  "web.wrapped.inviteDescription": [
+    {
+      "type": 0,
+      "value": "استرجع الأفلام والمسلسلات واللحظات التي صنعت عامك."
+    }
+  ],
+  "web.wrapped.inviteDismiss": [
+    {
+      "type": 0,
+      "value": "إخفاء تذكير Wrapped حتى العام المقبل"
+    }
+  ],
+  "web.wrapped.inviteLater": [
+    {
+      "type": 0,
+      "value": "ربما لاحقًا"
+    }
+  ],
+  "web.wrapped.inviteTitle": [
+    {
+      "type": 0,
+      "value": "وصل Silo Wrapped الخاص بك لعام "
+    },
+    {
+      "type": 1,
+      "value": "year"
+    }
+  ],
+  "web.wrapped.inviteWatch": [
+    {
+      "type": 0,
+      "value": "مشاهدة Wrapped الخاص بي"
+    }
+  ],
   "web.wrapped.latestTitle": [
     {
       "type": 0,
@@ -247827,6 +247961,24 @@
     {
       "type": 0,
       "value": "عامك شهرًا بشهر"
+    }
+  ],
+  "web.wrapped.saveCard": [
+    {
+      "type": 0,
+      "value": "حفظ بصيغة PNG"
+    }
+  ],
+  "web.wrapped.shareCard": [
+    {
+      "type": 0,
+      "value": "مشاركة الصورة"
+    }
+  ],
+  "web.wrapped.shareError": [
+    {
+      "type": 0,
+      "value": "تعذّرت مشاركة صورة الملخص. استخدم «حفظ بصيغة PNG» لتنزيلها."
     }
   ],
   "web.wrapped.step": [

@@ -53977,6 +53977,18 @@
       "value": " sett i økter som startet i dette tidsrommet."
     }
   ],
+  "web.admin.insights.wrapped.cardEpisodePlays": [
+    {
+      "type": 0,
+      "value": "Episodeavspillinger"
+    }
+  ],
+  "web.admin.insights.wrapped.cardMoviePlays": [
+    {
+      "type": 0,
+      "value": "Filmavspillinger"
+    }
+  ],
   "web.admin.insights.wrapped.episodePlays": [
     {
       "type": 6,
@@ -54007,6 +54019,32 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.insights.wrapped.inviteDescription": [
+    {
+      "type": 0,
+      "value": "Se tilbake på årets seeraktivitet for alle profiler på denne serveren."
+    }
+  ],
+  "web.admin.insights.wrapped.inviteTitle": [
+    {
+      "type": 0,
+      "value": "Server Wrapped "
+    },
+    {
+      "type": 1,
+      "value": "year"
+    },
+    {
+      "type": 0,
+      "value": " er her"
+    }
+  ],
+  "web.admin.insights.wrapped.inviteWatch": [
+    {
+      "type": 0,
+      "value": "Se Server Wrapped"
     }
   ],
   "web.admin.insights.wrapped.mix": [
@@ -94052,6 +94090,12 @@
       "value": "Rydd opp i bilder for fjernede medier"
     }
   ],
+  "web.admin.tasks.task.cleanup_scan_runs.name": [
+    {
+      "type": 0,
+      "value": "Rydd opp i skannekjøringer"
+    }
+  ],
   "web.admin.tasks.task.cleanup_task_history.description": [
     {
       "type": 0,
@@ -94079,7 +94123,7 @@
   "web.admin.tasks.task.database_maintenance.description": [
     {
       "type": 0,
-      "value": "Fjerner utløpte aktivitets- og policylogger, oppgavehistorikk, Autoscan-hendelser, påloggingsøkter, påloggingsforespørsler fra enheter, OAuth-påloggingsflyter, hendelser for søkeindeksen og varsler, og forbereder kommende loggpartisjoner"
+      "value": "Fjerner utløpte aktivitets- og policylogger, oppgavehistorikk, Autoscan-hendelser, skannekjøringer, påloggingsøkter, påloggingsforespørsler fra enheter, OAuth-påloggingsflyter, hendelser for søkeindeksen og varsler, og forbereder kommende loggpartisjoner"
     }
   ],
   "web.admin.tasks.task.database_maintenance.name": [
@@ -99472,6 +99516,48 @@
     {
       "type": 0,
       "value": "Varierer etter seer eller inneholder enkeltepisoder"
+    }
+  ],
+  "web.admin.tv.builder.versions.any": [
+    {
+      "type": 0,
+      "value": "Alle versjoner"
+    }
+  ],
+  "web.admin.tv.builder.versions.anyHelp": [
+    {
+      "type": 0,
+      "value": "Planlegger alle filmer og episoder som samsvarer, også de som bare finnes i 4K."
+    }
+  ],
+  "web.admin.tv.builder.versions.has4k": [
+    {
+      "type": 0,
+      "value": "Har 4K"
+    }
+  ],
+  "web.admin.tv.builder.versions.has4kHelp": [
+    {
+      "type": 0,
+      "value": "Planlegger bare filmer og episoder som har en 4K-versjon. Seere kan fortsatt få en versjon med lavere oppløsning når det finnes en."
+    }
+  ],
+  "web.admin.tv.builder.versions.skip4k": [
+    {
+      "type": 0,
+      "value": "Ikke bare 4K"
+    }
+  ],
+  "web.admin.tv.builder.versions.skip4kHelp": [
+    {
+      "type": 0,
+      "value": "Utelater filmer og episoder som bare finnes i 4K. Seere kan fortsatt se i 4K når det finnes en 4K-versjon."
+    }
+  ],
+  "web.admin.tv.builder.versions.title": [
+    {
+      "type": 0,
+      "value": "Tilgjengelige versjoner"
     }
   ],
   "web.admin.tv.builder.what.filters": [
@@ -189900,6 +189986,24 @@
       "pluralType": "cardinal"
     }
   ],
+  "web.wrapped.cardDays": [
+    {
+      "type": 0,
+      "value": "Visningsdager"
+    }
+  ],
+  "web.wrapped.cardError": [
+    {
+      "type": 0,
+      "value": "Kunne ikke lage sammendragsbildet."
+    }
+  ],
+  "web.wrapped.cardPrivacy": [
+    {
+      "type": 0,
+      "value": "Inneholder bare året og antallene i sammendraget, uten profilnavn, titler eller visningsdatoer."
+    }
+  ],
   "web.wrapped.consecutive": [
     {
       "type": 6,
@@ -190064,6 +190168,44 @@
       "value": "provider"
     }
   ],
+  "web.wrapped.inviteDescription": [
+    {
+      "type": 0,
+      "value": "Se tilbake på filmene, seriene og øyeblikkene som preget året ditt."
+    }
+  ],
+  "web.wrapped.inviteDismiss": [
+    {
+      "type": 0,
+      "value": "Skjul Wrapped-påminnelsen til neste år"
+    }
+  ],
+  "web.wrapped.inviteLater": [
+    {
+      "type": 0,
+      "value": "Kanskje senere"
+    }
+  ],
+  "web.wrapped.inviteTitle": [
+    {
+      "type": 0,
+      "value": "Din Silo Wrapped "
+    },
+    {
+      "type": 1,
+      "value": "year"
+    },
+    {
+      "type": 0,
+      "value": " er her"
+    }
+  ],
+  "web.wrapped.inviteWatch": [
+    {
+      "type": 0,
+      "value": "Se min Wrapped"
+    }
+  ],
   "web.wrapped.latestTitle": [
     {
       "type": 0,
@@ -190222,6 +190364,24 @@
     {
       "type": 0,
       "value": "Året ditt, måned for måned"
+    }
+  ],
+  "web.wrapped.saveCard": [
+    {
+      "type": 0,
+      "value": "Lagre PNG"
+    }
+  ],
+  "web.wrapped.shareCard": [
+    {
+      "type": 0,
+      "value": "Del bilde"
+    }
+  ],
+  "web.wrapped.shareError": [
+    {
+      "type": 0,
+      "value": "Kunne ikke dele sammendragsbildet. Bruk Lagre PNG for å laste det ned."
     }
   ],
   "web.wrapped.step": [

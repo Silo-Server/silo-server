@@ -60025,6 +60025,18 @@
       "value": " gledanja u sesijama koje su započele u ovom terminu."
     }
   ],
+  "web.admin.insights.wrapped.cardEpisodePlays": [
+    {
+      "type": 0,
+      "value": "Reprodukcije epizoda"
+    }
+  ],
+  "web.admin.insights.wrapped.cardMoviePlays": [
+    {
+      "type": 0,
+      "value": "Reprodukcije filmova"
+    }
+  ],
   "web.admin.insights.wrapped.episodePlays": [
     {
       "type": 6,
@@ -60066,6 +60078,28 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.insights.wrapped.inviteDescription": [
+    {
+      "type": 0,
+      "value": "Prisjetite se aktivnosti gledanja svih profila na ovom poslužitelju tijekom godine."
+    }
+  ],
+  "web.admin.insights.wrapped.inviteTitle": [
+    {
+      "type": 0,
+      "value": "Stigao je Server Wrapped "
+    },
+    {
+      "type": 1,
+      "value": "year"
+    }
+  ],
+  "web.admin.insights.wrapped.inviteWatch": [
+    {
+      "type": 0,
+      "value": "Pogledaj Server Wrapped"
     }
   ],
   "web.admin.insights.wrapped.mix": [
@@ -102174,6 +102208,12 @@
       "value": "Čišćenje slika uklonjenih medija"
     }
   ],
+  "web.admin.tasks.task.cleanup_scan_runs.name": [
+    {
+      "type": 0,
+      "value": "Čišćenje izvođenja skeniranja"
+    }
+  ],
   "web.admin.tasks.task.cleanup_task_history.description": [
     {
       "type": 0,
@@ -102201,7 +102241,7 @@
   "web.admin.tasks.task.database_maintenance.description": [
     {
       "type": 0,
-      "value": "Briše istekle zapisnike aktivnosti i pravila, povijest zadataka, Autoscan događaje, sesije prijave, zahtjeve za prijavu uređaja, OAuth tokove prijave, događaje indeksa pretraživanja i obavijesti te priprema nadolazeće particije zapisnika"
+      "value": "Briše istekle zapisnike aktivnosti i pravila, povijest zadataka, Autoscan događaje, izvođenja skeniranja, sesije prijave, zahtjeve za prijavu uređaja, OAuth tokove prijave, događaje indeksa pretraživanja i obavijesti te priprema nadolazeće particije zapisnika"
     }
   ],
   "web.admin.tasks.task.database_maintenance.name": [
@@ -108246,6 +108286,48 @@
     {
       "type": 0,
       "value": "Razlikuje se ovisno o gledatelju ili sadrži pojedinačne epizode"
+    }
+  ],
+  "web.admin.tv.builder.versions.any": [
+    {
+      "type": 0,
+      "value": "Bilo koja verzija"
+    }
+  ],
+  "web.admin.tv.builder.versions.anyHelp": [
+    {
+      "type": 0,
+      "value": "Zakazuje svaki odgovarajući film i epizodu, uključujući one koji postoje samo u 4K."
+    }
+  ],
+  "web.admin.tv.builder.versions.has4k": [
+    {
+      "type": 0,
+      "value": "Ima 4K"
+    }
+  ],
+  "web.admin.tv.builder.versions.has4kHelp": [
+    {
+      "type": 0,
+      "value": "Zakazuje samo filmove i epizode koji imaju 4K verziju. Gledatelji i dalje mogu dobiti verziju niže razlučivosti ako postoji."
+    }
+  ],
+  "web.admin.tv.builder.versions.skip4k": [
+    {
+      "type": 0,
+      "value": "Preskoči samo-4K"
+    }
+  ],
+  "web.admin.tv.builder.versions.skip4kHelp": [
+    {
+      "type": 0,
+      "value": "Izostavlja filmove i epizode koji postoje samo u 4K. Gledatelji i dalje mogu gledati u 4K kada postoji 4K verzija."
+    }
+  ],
+  "web.admin.tv.builder.versions.title": [
+    {
+      "type": 0,
+      "value": "Dostupne verzije"
     }
   ],
   "web.admin.tv.builder.what.filters": [
@@ -206204,6 +206286,24 @@
       "pluralType": "cardinal"
     }
   ],
+  "web.wrapped.cardDays": [
+    {
+      "type": 0,
+      "value": "Dani gledanja"
+    }
+  ],
+  "web.wrapped.cardError": [
+    {
+      "type": 0,
+      "value": "Nije moguće izraditi sliku sažetka."
+    }
+  ],
+  "web.wrapped.cardPrivacy": [
+    {
+      "type": 0,
+      "value": "Sadrži samo godinu i ukupne brojke, bez imena profila, naslova i datuma gledanja."
+    }
+  ],
   "web.wrapped.consecutive": [
     {
       "type": 6,
@@ -206401,6 +206501,40 @@
       "value": "provider"
     }
   ],
+  "web.wrapped.inviteDescription": [
+    {
+      "type": 0,
+      "value": "Prisjetite se filmova, serija i trenutaka koji su obilježili vašu godinu."
+    }
+  ],
+  "web.wrapped.inviteDismiss": [
+    {
+      "type": 0,
+      "value": "Sakrij podsjetnik za Wrapped do sljedeće godine"
+    }
+  ],
+  "web.wrapped.inviteLater": [
+    {
+      "type": 0,
+      "value": "Možda kasnije"
+    }
+  ],
+  "web.wrapped.inviteTitle": [
+    {
+      "type": 0,
+      "value": "Stigao je vaš Silo Wrapped "
+    },
+    {
+      "type": 1,
+      "value": "year"
+    }
+  ],
+  "web.wrapped.inviteWatch": [
+    {
+      "type": 0,
+      "value": "Pogledaj moj Wrapped"
+    }
+  ],
   "web.wrapped.latestTitle": [
     {
       "type": 0,
@@ -206570,6 +206704,24 @@
     {
       "type": 0,
       "value": "Vaša godina, mjesec po mjesec"
+    }
+  ],
+  "web.wrapped.saveCard": [
+    {
+      "type": 0,
+      "value": "Spremi PNG"
+    }
+  ],
+  "web.wrapped.shareCard": [
+    {
+      "type": 0,
+      "value": "Podijeli sliku"
+    }
+  ],
+  "web.wrapped.shareError": [
+    {
+      "type": 0,
+      "value": "Nije moguće podijeliti sliku sažetka. Odaberite „Spremi PNG“ da biste je preuzeli."
     }
   ],
   "web.wrapped.step": [

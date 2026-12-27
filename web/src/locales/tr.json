@@ -53397,6 +53397,18 @@
       "value": " izlendi."
     }
   ],
+  "web.admin.insights.wrapped.cardEpisodePlays": [
+    {
+      "type": 0,
+      "value": "Bölüm oynatmaları"
+    }
+  ],
+  "web.admin.insights.wrapped.cardMoviePlays": [
+    {
+      "type": 0,
+      "value": "Film oynatmaları"
+    }
+  ],
   "web.admin.insights.wrapped.episodePlays": [
     {
       "type": 6,
@@ -53427,6 +53439,28 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.insights.wrapped.inviteDescription": [
+    {
+      "type": 0,
+      "value": "Bu sunucudaki tüm profillerin yıl boyunca izleme etkinliğine yeniden göz atın."
+    }
+  ],
+  "web.admin.insights.wrapped.inviteTitle": [
+    {
+      "type": 1,
+      "value": "year"
+    },
+    {
+      "type": 0,
+      "value": " Server Wrapped özeti hazır"
+    }
+  ],
+  "web.admin.insights.wrapped.inviteWatch": [
+    {
+      "type": 0,
+      "value": "Server Wrapped özetini izle"
     }
   ],
   "web.admin.insights.wrapped.mix": [
@@ -93372,6 +93406,12 @@
       "value": "Kaldırılan medya görsellerini temizle"
     }
   ],
+  "web.admin.tasks.task.cleanup_scan_runs.name": [
+    {
+      "type": 0,
+      "value": "Tarama çalıştırmalarını temizle"
+    }
+  ],
   "web.admin.tasks.task.cleanup_task_history.description": [
     {
       "type": 0,
@@ -93399,7 +93439,7 @@
   "web.admin.tasks.task.database_maintenance.description": [
     {
       "type": 0,
-      "value": "Süresi dolmuş etkinlik ve ilke günlüklerini, görev geçmişini, Autoscan olaylarını, giriş oturumlarını, cihaz oturum açma isteklerini, OAuth oturum açma süreçlerini, arama dizini olaylarını ve bildirimleri temizler; yaklaşan günlük bölümlemelerini hazırlar"
+      "value": "Süresi dolmuş etkinlik ve ilke günlüklerini, görev geçmişini, Autoscan olaylarını, tarama çalıştırmalarını, giriş oturumlarını, cihaz oturum açma isteklerini, OAuth oturum açma süreçlerini, arama dizini olaylarını ve bildirimleri temizler; yaklaşan günlük bölümlemelerini hazırlar"
     }
   ],
   "web.admin.tasks.task.database_maintenance.name": [
@@ -98716,6 +98756,48 @@
     {
       "type": 0,
       "value": "İzleyiciye göre değişiyor veya tek tek bölümler içeriyor"
+    }
+  ],
+  "web.admin.tv.builder.versions.any": [
+    {
+      "type": 0,
+      "value": "Her sürüm"
+    }
+  ],
+  "web.admin.tv.builder.versions.anyHelp": [
+    {
+      "type": 0,
+      "value": "Yalnızca 4K olanlar dahil, eşleşen tüm filmleri ve bölümleri zamanlar."
+    }
+  ],
+  "web.admin.tv.builder.versions.has4k": [
+    {
+      "type": 0,
+      "value": "4K olanlar"
+    }
+  ],
+  "web.admin.tv.builder.versions.has4kHelp": [
+    {
+      "type": 0,
+      "value": "Yalnızca 4K sürümü olan filmleri ve bölümleri zamanlar. Daha düşük çözünürlüklü bir sürüm varsa izleyiciler yine de onu alabilir."
+    }
+  ],
+  "web.admin.tv.builder.versions.skip4k": [
+    {
+      "type": 0,
+      "value": "Yalnız 4K olanları atla"
+    }
+  ],
+  "web.admin.tv.builder.versions.skip4kHelp": [
+    {
+      "type": 0,
+      "value": "Yalnızca 4K olarak bulunan filmleri ve bölümleri dışarıda bırakır. 4K sürümü varsa izleyiciler yine de 4K izleyebilir."
+    }
+  ],
+  "web.admin.tv.builder.versions.title": [
+    {
+      "type": 0,
+      "value": "Mevcut sürümler"
     }
   ],
   "web.admin.tv.builder.what.filters": [
@@ -187842,6 +187924,24 @@
       "pluralType": "cardinal"
     }
   ],
+  "web.wrapped.cardDays": [
+    {
+      "type": 0,
+      "value": "İzleme günleri"
+    }
+  ],
+  "web.wrapped.cardError": [
+    {
+      "type": 0,
+      "value": "Özet görseli oluşturulamadı."
+    }
+  ],
+  "web.wrapped.cardPrivacy": [
+    {
+      "type": 0,
+      "value": "Yalnızca yılı ve özet sayıları içerir; profil adları, başlıklar veya izleme tarihleri yer almaz."
+    }
+  ],
   "web.wrapped.consecutive": [
     {
       "type": 6,
@@ -188014,6 +188114,40 @@
       "value": " hizmetinden içe aktarılan ilk kayıtlı geçmiş"
     }
   ],
+  "web.wrapped.inviteDescription": [
+    {
+      "type": 0,
+      "value": "Yılınıza damgasını vuran filmlere, dizilere ve anlara yeniden göz atın."
+    }
+  ],
+  "web.wrapped.inviteDismiss": [
+    {
+      "type": 0,
+      "value": "Wrapped hatırlatıcısını gelecek yıla kadar gizle"
+    }
+  ],
+  "web.wrapped.inviteLater": [
+    {
+      "type": 0,
+      "value": "Daha sonra"
+    }
+  ],
+  "web.wrapped.inviteTitle": [
+    {
+      "type": 1,
+      "value": "year"
+    },
+    {
+      "type": 0,
+      "value": " Silo Wrapped özetiniz hazır"
+    }
+  ],
+  "web.wrapped.inviteWatch": [
+    {
+      "type": 0,
+      "value": "Wrapped özetimi izle"
+    }
+  ],
   "web.wrapped.latestTitle": [
     {
       "type": 0,
@@ -188172,6 +188306,24 @@
     {
       "type": 0,
       "value": "Ay ay yılınız"
+    }
+  ],
+  "web.wrapped.saveCard": [
+    {
+      "type": 0,
+      "value": "PNG olarak kaydet"
+    }
+  ],
+  "web.wrapped.shareCard": [
+    {
+      "type": 0,
+      "value": "Görseli paylaş"
+    }
+  ],
+  "web.wrapped.shareError": [
+    {
+      "type": 0,
+      "value": "Özet görseli paylaşılamadı. İndirmek için “PNG olarak kaydet” düğmesini kullanın."
     }
   ],
   "web.wrapped.step": [

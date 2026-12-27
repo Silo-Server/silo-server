@@ -54081,6 +54081,18 @@
       "value": " trong các phiên bắt đầu vào khung giờ này."
     }
   ],
+  "web.admin.insights.wrapped.cardEpisodePlays": [
+    {
+      "type": 0,
+      "value": "Lượt phát tập"
+    }
+  ],
+  "web.admin.insights.wrapped.cardMoviePlays": [
+    {
+      "type": 0,
+      "value": "Lượt phát phim"
+    }
+  ],
   "web.admin.insights.wrapped.episodePlays": [
     {
       "type": 6,
@@ -54111,6 +54123,28 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.insights.wrapped.inviteDescription": [
+    {
+      "type": 0,
+      "value": "Nhìn lại hoạt động xem trong năm của tất cả hồ sơ trên máy chủ này."
+    }
+  ],
+  "web.admin.insights.wrapped.inviteTitle": [
+    {
+      "type": 0,
+      "value": "Đã có Server Wrapped "
+    },
+    {
+      "type": 1,
+      "value": "year"
+    }
+  ],
+  "web.admin.insights.wrapped.inviteWatch": [
+    {
+      "type": 0,
+      "value": "Xem Server Wrapped"
     }
   ],
   "web.admin.insights.wrapped.mix": [
@@ -94404,6 +94438,12 @@
       "value": "Dọn dẹp hình ảnh của nội dung đã xóa"
     }
   ],
+  "web.admin.tasks.task.cleanup_scan_runs.name": [
+    {
+      "type": 0,
+      "value": "Dọn dẹp lượt quét"
+    }
+  ],
   "web.admin.tasks.task.cleanup_task_history.description": [
     {
       "type": 0,
@@ -94431,7 +94471,7 @@
   "web.admin.tasks.task.database_maintenance.description": [
     {
       "type": 0,
-      "value": "Xóa bớt nhật ký hoạt động và chính sách, lịch sử tác vụ, sự kiện Autoscan, phiên đăng nhập, yêu cầu đăng nhập thiết bị, quy trình đăng nhập OAuth, sự kiện chỉ mục tìm kiếm và thông báo đã hết hạn, đồng thời chuẩn bị các phân vùng nhật ký sắp tới"
+      "value": "Xóa bớt nhật ký hoạt động và chính sách, lịch sử tác vụ, sự kiện Autoscan, lượt quét, phiên đăng nhập, yêu cầu đăng nhập thiết bị, quy trình đăng nhập OAuth, sự kiện chỉ mục tìm kiếm và thông báo đã hết hạn, đồng thời chuẩn bị các phân vùng nhật ký sắp tới"
     }
   ],
   "web.admin.tasks.task.database_maintenance.name": [
@@ -99852,6 +99892,48 @@
     {
       "type": 0,
       "value": "Khác nhau theo người xem hoặc chứa từng tập riêng lẻ"
+    }
+  ],
+  "web.admin.tv.builder.versions.any": [
+    {
+      "type": 0,
+      "value": "Mọi phiên bản"
+    }
+  ],
+  "web.admin.tv.builder.versions.anyHelp": [
+    {
+      "type": 0,
+      "value": "Lên lịch mọi phim và tập phù hợp, kể cả những nội dung chỉ có bản 4K."
+    }
+  ],
+  "web.admin.tv.builder.versions.has4k": [
+    {
+      "type": 0,
+      "value": "Có bản 4K"
+    }
+  ],
+  "web.admin.tv.builder.versions.has4kHelp": [
+    {
+      "type": 0,
+      "value": "Chỉ lên lịch phim và tập có phiên bản 4K. Người xem vẫn có thể nhận phiên bản có độ phân giải thấp hơn nếu có."
+    }
+  ],
+  "web.admin.tv.builder.versions.skip4k": [
+    {
+      "type": 0,
+      "value": "Bỏ qua mục chỉ có 4K"
+    }
+  ],
+  "web.admin.tv.builder.versions.skip4kHelp": [
+    {
+      "type": 0,
+      "value": "Bỏ qua phim và tập chỉ có bản 4K. Người xem vẫn có thể xem ở chất lượng 4K khi có phiên bản 4K."
+    }
+  ],
+  "web.admin.tv.builder.versions.title": [
+    {
+      "type": 0,
+      "value": "Phiên bản có sẵn"
     }
   ],
   "web.admin.tv.builder.what.filters": [
@@ -190494,6 +190576,24 @@
       "pluralType": "cardinal"
     }
   ],
+  "web.wrapped.cardDays": [
+    {
+      "type": 0,
+      "value": "Ngày xem"
+    }
+  ],
+  "web.wrapped.cardError": [
+    {
+      "type": 0,
+      "value": "Không thể tạo hình ảnh tóm tắt."
+    }
+  ],
+  "web.wrapped.cardPrivacy": [
+    {
+      "type": 0,
+      "value": "Chỉ bao gồm năm và các số liệu tóm tắt, không có tên hồ sơ, tên nội dung hay ngày xem."
+    }
+  ],
   "web.wrapped.consecutive": [
     {
       "type": 6,
@@ -190658,6 +190758,44 @@
       "value": "provider"
     }
   ],
+  "web.wrapped.inviteDescription": [
+    {
+      "type": 0,
+      "value": "Nhìn lại những bộ phim, phim bộ và khoảnh khắc đã làm nên năm của bạn."
+    }
+  ],
+  "web.wrapped.inviteDismiss": [
+    {
+      "type": 0,
+      "value": "Ẩn lời nhắc Wrapped đến năm sau"
+    }
+  ],
+  "web.wrapped.inviteLater": [
+    {
+      "type": 0,
+      "value": "Để sau"
+    }
+  ],
+  "web.wrapped.inviteTitle": [
+    {
+      "type": 0,
+      "value": "Đã có Silo Wrapped "
+    },
+    {
+      "type": 1,
+      "value": "year"
+    },
+    {
+      "type": 0,
+      "value": " của bạn"
+    }
+  ],
+  "web.wrapped.inviteWatch": [
+    {
+      "type": 0,
+      "value": "Xem Wrapped của tôi"
+    }
+  ],
   "web.wrapped.latestTitle": [
     {
       "type": 0,
@@ -190820,6 +190958,24 @@
     {
       "type": 0,
       "value": "Năm của bạn, theo từng tháng"
+    }
+  ],
+  "web.wrapped.saveCard": [
+    {
+      "type": 0,
+      "value": "Lưu PNG"
+    }
+  ],
+  "web.wrapped.shareCard": [
+    {
+      "type": 0,
+      "value": "Chia sẻ hình ảnh"
+    }
+  ],
+  "web.wrapped.shareError": [
+    {
+      "type": 0,
+      "value": "Không thể chia sẻ ảnh tóm tắt. Dùng Lưu PNG để tải ảnh xuống."
     }
   ],
   "web.wrapped.step": [

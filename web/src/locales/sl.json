@@ -65916,6 +65916,18 @@
       "value": "."
     }
   ],
+  "web.admin.insights.wrapped.cardEpisodePlays": [
+    {
+      "type": 0,
+      "value": "Predvajanja epizod"
+    }
+  ],
+  "web.admin.insights.wrapped.cardMoviePlays": [
+    {
+      "type": 0,
+      "value": "Predvajanja filmov"
+    }
+  ],
   "web.admin.insights.wrapped.episodePlays": [
     {
       "type": 6,
@@ -65968,6 +65980,32 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.insights.wrapped.inviteDescription": [
+    {
+      "type": 0,
+      "value": "Ponovno si oglejte letno dejavnost ogledovanja vseh profilov na tem strežniku."
+    }
+  ],
+  "web.admin.insights.wrapped.inviteTitle": [
+    {
+      "type": 0,
+      "value": "Server Wrapped za leto "
+    },
+    {
+      "type": 1,
+      "value": "year"
+    },
+    {
+      "type": 0,
+      "value": " je na voljo"
+    }
+  ],
+  "web.admin.insights.wrapped.inviteWatch": [
+    {
+      "type": 0,
+      "value": "Oglej si Server Wrapped"
     }
   ],
   "web.admin.insights.wrapped.mix": [
@@ -110234,6 +110272,12 @@
       "value": "Čiščenje slik odstranjenih medijev"
     }
   ],
+  "web.admin.tasks.task.cleanup_scan_runs.name": [
+    {
+      "type": 0,
+      "value": "Čiščenje zagonov pregledov"
+    }
+  ],
   "web.admin.tasks.task.cleanup_task_history.description": [
     {
       "type": 0,
@@ -110261,7 +110305,7 @@
   "web.admin.tasks.task.database_maintenance.description": [
     {
       "type": 0,
-      "value": "Odstrani pretečene dnevnike dejavnosti in pravilnikov, zgodovino opravil, dogodke Autoscan, seje prijave, zahteve za prijavo naprav, postopke prijave OAuth, dogodke indeksa iskanja in obvestila ter pripravi prihodnje particije dnevnikov"
+      "value": "Odstrani pretečene dnevnike dejavnosti in pravilnikov, zgodovino opravil, dogodke Autoscan, zagone pregledov, seje prijave, zahteve za prijavo naprav, postopke prijave OAuth, dogodke indeksa iskanja in obvestila ter pripravi prihodnje particije dnevnikov"
     }
   ],
   "web.admin.tasks.task.database_maintenance.name": [
@@ -116902,6 +116946,48 @@
     {
       "type": 0,
       "value": "Razlikuje se glede na gledalca ali vsebuje posamezne epizode"
+    }
+  ],
+  "web.admin.tv.builder.versions.any": [
+    {
+      "type": 0,
+      "value": "Poljubna različica"
+    }
+  ],
+  "web.admin.tv.builder.versions.anyHelp": [
+    {
+      "type": 0,
+      "value": "Načrtuje vse ustrezne filme in epizode, tudi tiste, ki so na voljo samo v 4K."
+    }
+  ],
+  "web.admin.tv.builder.versions.has4k": [
+    {
+      "type": 0,
+      "value": "Ima 4K"
+    }
+  ],
+  "web.admin.tv.builder.versions.has4kHelp": [
+    {
+      "type": 0,
+      "value": "Načrtuje samo filme in epizode z različico 4K. Gledalci lahko še vedno dobijo različico z nižjo ločljivostjo, če obstaja."
+    }
+  ],
+  "web.admin.tv.builder.versions.skip4k": [
+    {
+      "type": 0,
+      "value": "Brez izključno 4K"
+    }
+  ],
+  "web.admin.tv.builder.versions.skip4kHelp": [
+    {
+      "type": 0,
+      "value": "Izpusti filme in epizode, ki obstajajo samo v 4K. Gledalci lahko še vedno gledajo v 4K, če obstaja različica 4K."
+    }
+  ],
+  "web.admin.tv.builder.versions.title": [
+    {
+      "type": 0,
+      "value": "Razpoložljive različice"
     }
   ],
   "web.admin.tv.builder.what.filters": [
@@ -221907,6 +221993,24 @@
       "pluralType": "cardinal"
     }
   ],
+  "web.wrapped.cardDays": [
+    {
+      "type": 0,
+      "value": "Dnevi ogledovanja"
+    }
+  ],
+  "web.wrapped.cardError": [
+    {
+      "type": 0,
+      "value": "Ni bilo mogoče ustvariti slike s povzetkom."
+    }
+  ],
+  "web.wrapped.cardPrivacy": [
+    {
+      "type": 0,
+      "value": "Vsebuje samo leto in skupne številke, brez imen profilov, naslovov ali datumov ogledov."
+    }
+  ],
   "web.wrapped.consecutive": [
     {
       "type": 6,
@@ -222137,6 +222241,44 @@
       "value": "provider"
     }
   ],
+  "web.wrapped.inviteDescription": [
+    {
+      "type": 0,
+      "value": "Ponovno si oglejte filme, serije in trenutke, ki so zaznamovali vaše leto."
+    }
+  ],
+  "web.wrapped.inviteDismiss": [
+    {
+      "type": 0,
+      "value": "Skrij opomnik za Wrapped do naslednjega leta"
+    }
+  ],
+  "web.wrapped.inviteLater": [
+    {
+      "type": 0,
+      "value": "Morda pozneje"
+    }
+  ],
+  "web.wrapped.inviteTitle": [
+    {
+      "type": 0,
+      "value": "Vaš Silo Wrapped za leto "
+    },
+    {
+      "type": 1,
+      "value": "year"
+    },
+    {
+      "type": 0,
+      "value": " je na voljo"
+    }
+  ],
+  "web.wrapped.inviteWatch": [
+    {
+      "type": 0,
+      "value": "Oglej si moj Wrapped"
+    }
+  ],
   "web.wrapped.latestTitle": [
     {
       "type": 0,
@@ -222321,6 +222463,24 @@
     {
       "type": 0,
       "value": "Vaše leto po mesecih"
+    }
+  ],
+  "web.wrapped.saveCard": [
+    {
+      "type": 0,
+      "value": "Shrani PNG"
+    }
+  ],
+  "web.wrapped.shareCard": [
+    {
+      "type": 0,
+      "value": "Deli sliko"
+    }
+  ],
+  "web.wrapped.shareError": [
+    {
+      "type": 0,
+      "value": "Slike s povzetkom ni bilo mogoče deliti. Če jo želite prenesti, uporabite „Shrani PNG“."
     }
   ],
   "web.wrapped.step": [

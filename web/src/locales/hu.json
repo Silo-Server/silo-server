@@ -53753,6 +53753,18 @@
       "value": "."
     }
   ],
+  "web.admin.insights.wrapped.cardEpisodePlays": [
+    {
+      "type": 0,
+      "value": "Epizódlejátszások"
+    }
+  ],
+  "web.admin.insights.wrapped.cardMoviePlays": [
+    {
+      "type": 0,
+      "value": "Filmlejátszások"
+    }
+  ],
   "web.admin.insights.wrapped.episodePlays": [
     {
       "type": 6,
@@ -53783,6 +53795,28 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.insights.wrapped.inviteDescription": [
+    {
+      "type": 0,
+      "value": "Idézze fel az év megtekintési tevékenységét az összes profilban ezen a szerveren."
+    }
+  ],
+  "web.admin.insights.wrapped.inviteTitle": [
+    {
+      "type": 0,
+      "value": "Itt a Server Wrapped "
+    },
+    {
+      "type": 1,
+      "value": "year"
+    }
+  ],
+  "web.admin.insights.wrapped.inviteWatch": [
+    {
+      "type": 0,
+      "value": "Server Wrapped megtekintése"
     }
   ],
   "web.admin.insights.wrapped.mix": [
@@ -93868,6 +93902,12 @@
       "value": "Eltávolított média képeinek tisztítása"
     }
   ],
+  "web.admin.tasks.task.cleanup_scan_runs.name": [
+    {
+      "type": 0,
+      "value": "Beolvasási futtatások tisztítása"
+    }
+  ],
   "web.admin.tasks.task.cleanup_task_history.description": [
     {
       "type": 0,
@@ -93895,7 +93935,7 @@
   "web.admin.tasks.task.database_maintenance.description": [
     {
       "type": 0,
-      "value": "Törli a lejárt tevékenység- és szabályzati naplókat, feladatelőzményeket, Autoscan-eseményeket, bejelentkezési munkameneteket, eszközbejelentkezési kéréseket, OAuth-bejelentkezési folyamatokat, keresésiindex-eseményeket és értesítéseket, valamint előkészíti a következő naplópartíciókat"
+      "value": "Törli a lejárt tevékenység- és szabályzati naplókat, feladatelőzményeket, Autoscan-eseményeket, beolvasási futtatásokat, bejelentkezési munkameneteket, eszközbejelentkezési kéréseket, OAuth-bejelentkezési folyamatokat, keresésiindex-eseményeket és értesítéseket, valamint előkészíti a következő naplópartíciókat"
     }
   ],
   "web.admin.tasks.task.database_maintenance.name": [
@@ -99276,6 +99316,48 @@
     {
       "type": 0,
       "value": "Nézőnként eltér, vagy egyes epizódokat tartalmaz"
+    }
+  ],
+  "web.admin.tv.builder.versions.any": [
+    {
+      "type": 0,
+      "value": "Bármely verzió"
+    }
+  ],
+  "web.admin.tv.builder.versions.anyHelp": [
+    {
+      "type": 0,
+      "value": "Minden egyező filmet és epizódot ütemez, azokat is, amelyek csak 4K-ban érhetők el."
+    }
+  ],
+  "web.admin.tv.builder.versions.has4k": [
+    {
+      "type": 0,
+      "value": "4K-s verzióval"
+    }
+  ],
+  "web.admin.tv.builder.versions.has4kHelp": [
+    {
+      "type": 0,
+      "value": "Csak a 4K-s verzióval rendelkező filmeket és epizódokat ütemezi. A nézők továbbra is kaphatnak kisebb felbontású verziót, ha van ilyen."
+    }
+  ],
+  "web.admin.tv.builder.versions.skip4k": [
+    {
+      "type": 0,
+      "value": "Csak 4K-sok kihagyása"
+    }
+  ],
+  "web.admin.tv.builder.versions.skip4kHelp": [
+    {
+      "type": 0,
+      "value": "Kihagyja azokat a filmeket és epizódokat, amelyek csak 4K-ban léteznek. A nézők továbbra is nézhetik 4K-ban, ha van 4K-s verzió."
+    }
+  ],
+  "web.admin.tv.builder.versions.title": [
+    {
+      "type": 0,
+      "value": "Elérhető verziók"
     }
   ],
   "web.admin.tv.builder.what.filters": [
@@ -189360,6 +189442,24 @@
       "pluralType": "cardinal"
     }
   ],
+  "web.wrapped.cardDays": [
+    {
+      "type": 0,
+      "value": "Megtekintési napok"
+    }
+  ],
+  "web.wrapped.cardError": [
+    {
+      "type": 0,
+      "value": "Nem sikerült létrehozni az összefoglaló képet."
+    }
+  ],
+  "web.wrapped.cardPrivacy": [
+    {
+      "type": 0,
+      "value": "Csak az évet és az összesített számokat tartalmazza, profilnevek, címek és megtekintési dátumok nélkül."
+    }
+  ],
   "web.wrapped.consecutive": [
     {
       "type": 6,
@@ -189524,6 +189624,44 @@
       "value": "provider"
     }
   ],
+  "web.wrapped.inviteDescription": [
+    {
+      "type": 0,
+      "value": "Idézze fel a filmeket, sorozatokat és pillanatokat, amelyek meghatározták az évét."
+    }
+  ],
+  "web.wrapped.inviteDismiss": [
+    {
+      "type": 0,
+      "value": "Wrapped-emlékeztető elrejtése jövő évig"
+    }
+  ],
+  "web.wrapped.inviteLater": [
+    {
+      "type": 0,
+      "value": "Talán később"
+    }
+  ],
+  "web.wrapped.inviteTitle": [
+    {
+      "type": 0,
+      "value": "Itt az Ön Silo Wrapped "
+    },
+    {
+      "type": 1,
+      "value": "year"
+    },
+    {
+      "type": 0,
+      "value": " összefoglalója"
+    }
+  ],
+  "web.wrapped.inviteWatch": [
+    {
+      "type": 0,
+      "value": "Saját Wrapped megtekintése"
+    }
+  ],
   "web.wrapped.latestTitle": [
     {
       "type": 0,
@@ -189686,6 +189824,24 @@
     {
       "type": 0,
       "value": "Az Ön éve hónapról hónapra"
+    }
+  ],
+  "web.wrapped.saveCard": [
+    {
+      "type": 0,
+      "value": "PNG mentése"
+    }
+  ],
+  "web.wrapped.shareCard": [
+    {
+      "type": 0,
+      "value": "Kép megosztása"
+    }
+  ],
+  "web.wrapped.shareError": [
+    {
+      "type": 0,
+      "value": "Nem sikerült megosztani az összefoglaló képet. A letöltéshez használja a PNG mentése gombot."
     }
   ],
   "web.wrapped.step": [

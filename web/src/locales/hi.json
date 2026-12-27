@@ -53533,6 +53533,18 @@
       "value": " देखा गया।"
     }
   ],
+  "web.admin.insights.wrapped.cardEpisodePlays": [
+    {
+      "type": 0,
+      "value": "एपिसोड प्ले"
+    }
+  ],
+  "web.admin.insights.wrapped.cardMoviePlays": [
+    {
+      "type": 0,
+      "value": "फ़िल्म प्ले"
+    }
+  ],
   "web.admin.insights.wrapped.episodePlays": [
     {
       "type": 6,
@@ -53563,6 +53575,28 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.insights.wrapped.inviteDescription": [
+    {
+      "type": 0,
+      "value": "इस सर्वर की सभी प्रोफ़ाइलों में साल भर की देखने की गतिविधि पर फिर से नज़र डालें।"
+    }
+  ],
+  "web.admin.insights.wrapped.inviteTitle": [
+    {
+      "type": 1,
+      "value": "year"
+    },
+    {
+      "type": 0,
+      "value": " Server Wrapped आ गया है"
+    }
+  ],
+  "web.admin.insights.wrapped.inviteWatch": [
+    {
+      "type": 0,
+      "value": "Server Wrapped देखें"
     }
   ],
   "web.admin.insights.wrapped.mix": [
@@ -93716,6 +93750,12 @@
       "value": "हटाए गए मीडिया की इमेज की सफ़ाई"
     }
   ],
+  "web.admin.tasks.task.cleanup_scan_runs.name": [
+    {
+      "type": 0,
+      "value": "स्कैन रन की सफ़ाई"
+    }
+  ],
   "web.admin.tasks.task.cleanup_task_history.description": [
     {
       "type": 0,
@@ -93743,7 +93783,7 @@
   "web.admin.tasks.task.database_maintenance.description": [
     {
       "type": 0,
-      "value": "समय-सीमा पार कर चुके गतिविधि और नीति लॉग, टास्क इतिहास, Autoscan इवेंट, लॉगिन सेशन, डिवाइस साइन-इन अनुरोध, OAuth साइन-इन फ़्लो, खोज इंडेक्स इवेंट और सूचनाएँ हटाता है, और आने वाले लॉग पार्टिशन तैयार करता है"
+      "value": "समय-सीमा पार कर चुके गतिविधि और नीति लॉग, टास्क इतिहास, Autoscan इवेंट, स्कैन रन, लॉगिन सेशन, डिवाइस साइन-इन अनुरोध, OAuth साइन-इन फ़्लो, खोज इंडेक्स इवेंट और सूचनाएँ हटाता है, और आने वाले लॉग पार्टिशन तैयार करता है"
     }
   ],
   "web.admin.tasks.task.database_maintenance.name": [
@@ -99104,6 +99144,48 @@
     {
       "type": 0,
       "value": "हर दर्शक के लिए अलग है या इसमें अलग-अलग एपिसोड हैं"
+    }
+  ],
+  "web.admin.tv.builder.versions.any": [
+    {
+      "type": 0,
+      "value": "कोई भी वर्शन"
+    }
+  ],
+  "web.admin.tv.builder.versions.anyHelp": [
+    {
+      "type": 0,
+      "value": "मेल खाने वाली हर फ़िल्म और हर एपिसोड शेड्यूल किया जाता है, इनमें सिर्फ़ 4K वाले भी शामिल हैं।"
+    }
+  ],
+  "web.admin.tv.builder.versions.has4k": [
+    {
+      "type": 0,
+      "value": "4K वाले"
+    }
+  ],
+  "web.admin.tv.builder.versions.has4kHelp": [
+    {
+      "type": 0,
+      "value": "सिर्फ़ वे फ़िल्में और एपिसोड शेड्यूल किए जाते हैं जिनका 4K वर्शन है। कम रिज़ॉल्यूशन वाला वर्शन होने पर दर्शकों को फिर भी वह मिल सकता है।"
+    }
+  ],
+  "web.admin.tv.builder.versions.skip4k": [
+    {
+      "type": 0,
+      "value": "सिर्फ़ 4K वाले छोड़ें"
+    }
+  ],
+  "web.admin.tv.builder.versions.skip4kHelp": [
+    {
+      "type": 0,
+      "value": "वे फ़िल्में और एपिसोड छोड़ दिए जाते हैं जो सिर्फ़ 4K में हैं। 4K वर्शन होने पर दर्शक फिर भी 4K में देख सकते हैं।"
+    }
+  ],
+  "web.admin.tv.builder.versions.title": [
+    {
+      "type": 0,
+      "value": "उपलब्ध वर्शन"
     }
   ],
   "web.admin.tv.builder.what.filters": [
@@ -188988,6 +189070,24 @@
       "pluralType": "cardinal"
     }
   ],
+  "web.wrapped.cardDays": [
+    {
+      "type": 0,
+      "value": "देखने के दिन"
+    }
+  ],
+  "web.wrapped.cardError": [
+    {
+      "type": 0,
+      "value": "सारांश इमेज नहीं बनाई जा सकी।"
+    }
+  ],
+  "web.wrapped.cardPrivacy": [
+    {
+      "type": 0,
+      "value": "इसमें सिर्फ़ साल और सारांश के आँकड़े शामिल हैं, प्रोफ़ाइलों के नाम, टाइटल या देखने की तारीख़ें नहीं।"
+    }
+  ],
   "web.wrapped.consecutive": [
     {
       "type": 6,
@@ -189168,6 +189268,44 @@
       "value": " से इंपोर्ट किया गया पहला दर्ज इतिहास"
     }
   ],
+  "web.wrapped.inviteDescription": [
+    {
+      "type": 0,
+      "value": "उन फ़िल्मों, सीरीज़ और पलों पर फिर से नज़र डालें जिन्होंने आपके साल को खास बनाया।"
+    }
+  ],
+  "web.wrapped.inviteDismiss": [
+    {
+      "type": 0,
+      "value": "Wrapped रिमाइंडर अगले साल तक छिपाएँ"
+    }
+  ],
+  "web.wrapped.inviteLater": [
+    {
+      "type": 0,
+      "value": "शायद बाद में"
+    }
+  ],
+  "web.wrapped.inviteTitle": [
+    {
+      "type": 0,
+      "value": "आपका "
+    },
+    {
+      "type": 1,
+      "value": "year"
+    },
+    {
+      "type": 0,
+      "value": " Silo Wrapped आ गया है"
+    }
+  ],
+  "web.wrapped.inviteWatch": [
+    {
+      "type": 0,
+      "value": "मेरा Wrapped देखें"
+    }
+  ],
   "web.wrapped.latestTitle": [
     {
       "type": 0,
@@ -189326,6 +189464,24 @@
     {
       "type": 0,
       "value": "आपका साल, महीने-दर-महीने"
+    }
+  ],
+  "web.wrapped.saveCard": [
+    {
+      "type": 0,
+      "value": "PNG सेव करें"
+    }
+  ],
+  "web.wrapped.shareCard": [
+    {
+      "type": 0,
+      "value": "इमेज शेयर करें"
+    }
+  ],
+  "web.wrapped.shareError": [
+    {
+      "type": 0,
+      "value": "सारांश इमेज शेयर नहीं की जा सकी। इसे डाउनलोड करने के लिए “PNG सेव करें” चुनें।"
     }
   ],
   "web.wrapped.step": [

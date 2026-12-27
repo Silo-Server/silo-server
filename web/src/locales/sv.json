@@ -53869,6 +53869,18 @@
       "value": " visningstid från sessioner som började under det här tidsintervallet."
     }
   ],
+  "web.admin.insights.wrapped.cardEpisodePlays": [
+    {
+      "type": 0,
+      "value": "Avsnittsuppspelningar"
+    }
+  ],
+  "web.admin.insights.wrapped.cardMoviePlays": [
+    {
+      "type": 0,
+      "value": "Filmuppspelningar"
+    }
+  ],
   "web.admin.insights.wrapped.episodePlays": [
     {
       "type": 6,
@@ -53899,6 +53911,32 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.insights.wrapped.inviteDescription": [
+    {
+      "type": 0,
+      "value": "Se tillbaka på årets visningsaktivitet för alla profiler på den här servern."
+    }
+  ],
+  "web.admin.insights.wrapped.inviteTitle": [
+    {
+      "type": 0,
+      "value": "Server Wrapped "
+    },
+    {
+      "type": 1,
+      "value": "year"
+    },
+    {
+      "type": 0,
+      "value": " är här"
+    }
+  ],
+  "web.admin.insights.wrapped.inviteWatch": [
+    {
+      "type": 0,
+      "value": "Titta på Server Wrapped"
     }
   ],
   "web.admin.insights.wrapped.mix": [
@@ -93940,6 +93978,12 @@
       "value": "Rensa bilder för borttagna medier"
     }
   ],
+  "web.admin.tasks.task.cleanup_scan_runs.name": [
+    {
+      "type": 0,
+      "value": "Rensa skanningskörningar"
+    }
+  ],
   "web.admin.tasks.task.cleanup_task_history.description": [
     {
       "type": 0,
@@ -93967,7 +94011,7 @@
   "web.admin.tasks.task.database_maintenance.description": [
     {
       "type": 0,
-      "value": "Rensar utgångna aktivitets- och policyloggar, uppgiftshistorik, Autoscan-händelser, inloggningssessioner, inloggningsförfrågningar från enheter, OAuth-inloggningsflöden, sökindexhändelser och aviseringar, och förbereder kommande loggpartitioner"
+      "value": "Rensar utgångna aktivitets- och policyloggar, uppgiftshistorik, Autoscan-händelser, skanningskörningar, inloggningssessioner, inloggningsförfrågningar från enheter, OAuth-inloggningsflöden, sökindexhändelser och aviseringar, och förbereder kommande loggpartitioner"
     }
   ],
   "web.admin.tasks.task.database_maintenance.name": [
@@ -99360,6 +99404,48 @@
     {
       "type": 0,
       "value": "Skiljer sig mellan tittare eller innehåller enskilda avsnitt"
+    }
+  ],
+  "web.admin.tv.builder.versions.any": [
+    {
+      "type": 0,
+      "value": "Valfri version"
+    }
+  ],
+  "web.admin.tv.builder.versions.anyHelp": [
+    {
+      "type": 0,
+      "value": "Schemalägger alla filmer och avsnitt som matchar, även de som bara finns i 4K."
+    }
+  ],
+  "web.admin.tv.builder.versions.has4k": [
+    {
+      "type": 0,
+      "value": "Har 4K"
+    }
+  ],
+  "web.admin.tv.builder.versions.has4kHelp": [
+    {
+      "type": 0,
+      "value": "Schemalägger bara filmer och avsnitt som har en 4K-version. Tittare kan fortfarande få en version med lägre upplösning när en sådan finns."
+    }
+  ],
+  "web.admin.tv.builder.versions.skip4k": [
+    {
+      "type": 0,
+      "value": "Uteslut enbart 4K"
+    }
+  ],
+  "web.admin.tv.builder.versions.skip4kHelp": [
+    {
+      "type": 0,
+      "value": "Utesluter filmer och avsnitt som bara finns i 4K. Tittare kan fortfarande titta i 4K när det finns en 4K-version."
+    }
+  ],
+  "web.admin.tv.builder.versions.title": [
+    {
+      "type": 0,
+      "value": "Tillgängliga versioner"
     }
   ],
   "web.admin.tv.builder.what.filters": [
@@ -189778,6 +189864,24 @@
       "pluralType": "cardinal"
     }
   ],
+  "web.wrapped.cardDays": [
+    {
+      "type": 0,
+      "value": "Visningsdagar"
+    }
+  ],
+  "web.wrapped.cardError": [
+    {
+      "type": 0,
+      "value": "Det gick inte att skapa sammanfattningsbilden."
+    }
+  ],
+  "web.wrapped.cardPrivacy": [
+    {
+      "type": 0,
+      "value": "Innehåller bara året och sammanfattande antal, utan profilnamn, titlar eller visningsdatum."
+    }
+  ],
   "web.wrapped.consecutive": [
     {
       "type": 6,
@@ -189942,6 +190046,44 @@
       "value": "provider"
     }
   ],
+  "web.wrapped.inviteDescription": [
+    {
+      "type": 0,
+      "value": "Se tillbaka på filmerna, serierna och stunderna som präglade ditt år."
+    }
+  ],
+  "web.wrapped.inviteDismiss": [
+    {
+      "type": 0,
+      "value": "Dölj Wrapped-påminnelsen till nästa år"
+    }
+  ],
+  "web.wrapped.inviteLater": [
+    {
+      "type": 0,
+      "value": "Kanske senare"
+    }
+  ],
+  "web.wrapped.inviteTitle": [
+    {
+      "type": 0,
+      "value": "Din Silo Wrapped "
+    },
+    {
+      "type": 1,
+      "value": "year"
+    },
+    {
+      "type": 0,
+      "value": " är här"
+    }
+  ],
+  "web.wrapped.inviteWatch": [
+    {
+      "type": 0,
+      "value": "Titta på min Wrapped"
+    }
+  ],
   "web.wrapped.latestTitle": [
     {
       "type": 0,
@@ -190100,6 +190242,24 @@
     {
       "type": 0,
       "value": "Ditt år, månad för månad"
+    }
+  ],
+  "web.wrapped.saveCard": [
+    {
+      "type": 0,
+      "value": "Spara PNG"
+    }
+  ],
+  "web.wrapped.shareCard": [
+    {
+      "type": 0,
+      "value": "Dela bild"
+    }
+  ],
+  "web.wrapped.shareError": [
+    {
+      "type": 0,
+      "value": "Det gick inte att dela sammanfattningsbilden. Använd Spara PNG för att ladda ned den."
     }
   ],
   "web.wrapped.step": [

@@ -66942,6 +66942,18 @@
       "value": "."
     }
   ],
+  "web.admin.insights.wrapped.cardEpisodePlays": [
+    {
+      "type": 0,
+      "value": "Воспроизведения серий"
+    }
+  ],
+  "web.admin.insights.wrapped.cardMoviePlays": [
+    {
+      "type": 0,
+      "value": "Воспроизведения фильмов"
+    }
+  ],
   "web.admin.insights.wrapped.episodePlays": [
     {
       "type": 6,
@@ -66994,6 +67006,32 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.insights.wrapped.inviteDescription": [
+    {
+      "type": 0,
+      "value": "Вспомните, что смотрели за год во всех профилях на этом сервере."
+    }
+  ],
+  "web.admin.insights.wrapped.inviteTitle": [
+    {
+      "type": 0,
+      "value": "Server Wrapped "
+    },
+    {
+      "type": 1,
+      "value": "year"
+    },
+    {
+      "type": 0,
+      "value": " уже здесь"
+    }
+  ],
+  "web.admin.insights.wrapped.inviteWatch": [
+    {
+      "type": 0,
+      "value": "Смотреть Server Wrapped"
     }
   ],
   "web.admin.insights.wrapped.mix": [
@@ -111421,6 +111459,12 @@
       "value": "Очистка изображений удалённых медиа"
     }
   ],
+  "web.admin.tasks.task.cleanup_scan_runs.name": [
+    {
+      "type": 0,
+      "value": "Очистка запусков сканирования"
+    }
+  ],
   "web.admin.tasks.task.cleanup_task_history.description": [
     {
       "type": 0,
@@ -111448,7 +111492,7 @@
   "web.admin.tasks.task.database_maintenance.description": [
     {
       "type": 0,
-      "value": "Удаляет просроченные журналы активности и политик, историю задач, события Autoscan, сеансы входа, запросы на вход с устройств, процессы входа через OAuth, события индекса поиска и уведомления, а также подготавливает партиции журналов на будущее"
+      "value": "Удаляет просроченные журналы активности и политик, историю задач, события Autoscan, запуски сканирования, сеансы входа, запросы на вход с устройств, процессы входа через OAuth, события индекса поиска и уведомления, а также подготавливает партиции журналов на будущее"
     }
   ],
   "web.admin.tasks.task.database_maintenance.name": [
@@ -118085,6 +118129,48 @@
     {
       "type": 0,
       "value": "Зависит от зрителя или содержит отдельные серии"
+    }
+  ],
+  "web.admin.tv.builder.versions.any": [
+    {
+      "type": 0,
+      "value": "Любая версия"
+    }
+  ],
+  "web.admin.tv.builder.versions.anyHelp": [
+    {
+      "type": 0,
+      "value": "В расписание попадают все подходящие фильмы и серии, включая те, что есть только в 4K."
+    }
+  ],
+  "web.admin.tv.builder.versions.has4k": [
+    {
+      "type": 0,
+      "value": "Есть 4K"
+    }
+  ],
+  "web.admin.tv.builder.versions.has4kHelp": [
+    {
+      "type": 0,
+      "value": "В расписание попадают только фильмы и серии, у которых есть версия в 4K. Зрители по-прежнему могут получить версию с меньшим разрешением, если она есть."
+    }
+  ],
+  "web.admin.tv.builder.versions.skip4k": [
+    {
+      "type": 0,
+      "value": "Без «только 4K»"
+    }
+  ],
+  "web.admin.tv.builder.versions.skip4kHelp": [
+    {
+      "type": 0,
+      "value": "Фильмы и серии, которые есть только в 4K, не попадают в расписание. Зрители по-прежнему могут смотреть в 4K, если есть версия в 4K."
+    }
+  ],
+  "web.admin.tv.builder.versions.title": [
+    {
+      "type": 0,
+      "value": "Доступные версии"
     }
   ],
   "web.admin.tv.builder.what.filters": [
@@ -223659,6 +223745,24 @@
       "pluralType": "cardinal"
     }
   ],
+  "web.wrapped.cardDays": [
+    {
+      "type": 0,
+      "value": "Дни просмотра"
+    }
+  ],
+  "web.wrapped.cardError": [
+    {
+      "type": 0,
+      "value": "Не удалось создать итоговое изображение."
+    }
+  ],
+  "web.wrapped.cardPrivacy": [
+    {
+      "type": 0,
+      "value": "Содержит только год и итоговые показатели — без имён профилей, названий и дат просмотра."
+    }
+  ],
   "web.wrapped.consecutive": [
     {
       "type": 6,
@@ -223893,6 +223997,44 @@
       "value": ")"
     }
   ],
+  "web.wrapped.inviteDescription": [
+    {
+      "type": 0,
+      "value": "Вспомните фильмы, сериалы и моменты, которыми запомнился ваш год."
+    }
+  ],
+  "web.wrapped.inviteDismiss": [
+    {
+      "type": 0,
+      "value": "Скрыть напоминание о Wrapped до следующего года"
+    }
+  ],
+  "web.wrapped.inviteLater": [
+    {
+      "type": 0,
+      "value": "Позже"
+    }
+  ],
+  "web.wrapped.inviteTitle": [
+    {
+      "type": 0,
+      "value": "Silo Wrapped "
+    },
+    {
+      "type": 1,
+      "value": "year"
+    },
+    {
+      "type": 0,
+      "value": " уже ждёт вас"
+    }
+  ],
+  "web.wrapped.inviteWatch": [
+    {
+      "type": 0,
+      "value": "Смотреть мой Wrapped"
+    }
+  ],
   "web.wrapped.latestTitle": [
     {
       "type": 0,
@@ -224077,6 +224219,24 @@
     {
       "type": 0,
       "value": "Ваш год по месяцам"
+    }
+  ],
+  "web.wrapped.saveCard": [
+    {
+      "type": 0,
+      "value": "Сохранить PNG"
+    }
+  ],
+  "web.wrapped.shareCard": [
+    {
+      "type": 0,
+      "value": "Поделиться изображением"
+    }
+  ],
+  "web.wrapped.shareError": [
+    {
+      "type": 0,
+      "value": "Не удалось поделиться изображением с итогами. Нажмите «Сохранить PNG», чтобы скачать его."
     }
   ],
   "web.wrapped.step": [

@@ -59977,6 +59977,18 @@
       "value": "."
     }
   ],
+  "web.admin.insights.wrapped.cardEpisodePlays": [
+    {
+      "type": 0,
+      "value": "Redări de episoade"
+    }
+  ],
+  "web.admin.insights.wrapped.cardMoviePlays": [
+    {
+      "type": 0,
+      "value": "Redări de filme"
+    }
+  ],
   "web.admin.insights.wrapped.episodePlays": [
     {
       "type": 6,
@@ -60018,6 +60030,28 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.insights.wrapped.inviteDescription": [
+    {
+      "type": 0,
+      "value": "Revedeți activitatea de vizionare a anului pentru toate profilurile de pe acest server."
+    }
+  ],
+  "web.admin.insights.wrapped.inviteTitle": [
+    {
+      "type": 0,
+      "value": "A sosit Server Wrapped "
+    },
+    {
+      "type": 1,
+      "value": "year"
+    }
+  ],
+  "web.admin.insights.wrapped.inviteWatch": [
+    {
+      "type": 0,
+      "value": "Vizionați Server Wrapped"
     }
   ],
   "web.admin.insights.wrapped.mix": [
@@ -102197,6 +102231,12 @@
       "value": "Curățare imagini media eliminate"
     }
   ],
+  "web.admin.tasks.task.cleanup_scan_runs.name": [
+    {
+      "type": 0,
+      "value": "Curățare rulări de scanare"
+    }
+  ],
   "web.admin.tasks.task.cleanup_task_history.description": [
     {
       "type": 0,
@@ -102224,7 +102264,7 @@
   "web.admin.tasks.task.database_maintenance.description": [
     {
       "type": 0,
-      "value": "Elimină jurnalele expirate de activitate și de politici, istoricul sarcinilor, evenimentele Autoscan, sesiunile de conectare, cererile de conectare de pe dispozitive, fluxurile de conectare OAuth, evenimentele indexului de căutare și notificările, apoi pregătește partițiile de jurnal următoare"
+      "value": "Elimină jurnalele expirate de activitate și de politici, istoricul sarcinilor, evenimentele Autoscan, rulările de scanare, sesiunile de conectare, cererile de conectare de pe dispozitive, fluxurile de conectare OAuth, evenimentele indexului de căutare și notificările, apoi pregătește partițiile de jurnal următoare"
     }
   ],
   "web.admin.tasks.task.database_maintenance.name": [
@@ -108269,6 +108309,48 @@
     {
       "type": 0,
       "value": "Diferă în funcție de spectator sau conține episoade individuale"
+    }
+  ],
+  "web.admin.tv.builder.versions.any": [
+    {
+      "type": 0,
+      "value": "Orice versiune"
+    }
+  ],
+  "web.admin.tv.builder.versions.anyHelp": [
+    {
+      "type": 0,
+      "value": "Programează fiecare film și episod care se potrivește, inclusiv pe cele disponibile doar în 4K."
+    }
+  ],
+  "web.admin.tv.builder.versions.has4k": [
+    {
+      "type": 0,
+      "value": "Cu 4K"
+    }
+  ],
+  "web.admin.tv.builder.versions.has4kHelp": [
+    {
+      "type": 0,
+      "value": "Programează doar filmele și episoadele care au o versiune 4K. Spectatorii pot primi în continuare o versiune cu rezoluție mai mică, atunci când există una."
+    }
+  ],
+  "web.admin.tv.builder.versions.skip4k": [
+    {
+      "type": 0,
+      "value": "Fără titluri doar 4K"
+    }
+  ],
+  "web.admin.tv.builder.versions.skip4kHelp": [
+    {
+      "type": 0,
+      "value": "Exclude filmele și episoadele care există doar în 4K. Spectatorii pot viziona în continuare în 4K atunci când există o versiune 4K."
+    }
+  ],
+  "web.admin.tv.builder.versions.title": [
+    {
+      "type": 0,
+      "value": "Versiuni disponibile"
     }
   ],
   "web.admin.tv.builder.what.filters": [
@@ -206277,6 +206359,24 @@
       "pluralType": "cardinal"
     }
   ],
+  "web.wrapped.cardDays": [
+    {
+      "type": 0,
+      "value": "Zile de vizionare"
+    }
+  ],
+  "web.wrapped.cardError": [
+    {
+      "type": 0,
+      "value": "Nu s-a putut crea imaginea rezumatului."
+    }
+  ],
+  "web.wrapped.cardPrivacy": [
+    {
+      "type": 0,
+      "value": "Include doar anul și totalurile din rezumat, fără nume de profiluri, titluri sau date de vizionare."
+    }
+  ],
   "web.wrapped.consecutive": [
     {
       "type": 6,
@@ -206474,6 +206574,44 @@
       "value": "provider"
     }
   ],
+  "web.wrapped.inviteDescription": [
+    {
+      "type": 0,
+      "value": "Revedeți filmele, serialele și momentele care v-au marcat anul."
+    }
+  ],
+  "web.wrapped.inviteDismiss": [
+    {
+      "type": 0,
+      "value": "Ascundeți mementoul Wrapped până anul viitor"
+    }
+  ],
+  "web.wrapped.inviteLater": [
+    {
+      "type": 0,
+      "value": "Poate mai târziu"
+    }
+  ],
+  "web.wrapped.inviteTitle": [
+    {
+      "type": 0,
+      "value": "A sosit Silo Wrapped "
+    },
+    {
+      "type": 1,
+      "value": "year"
+    },
+    {
+      "type": 0,
+      "value": " al dvs."
+    }
+  ],
+  "web.wrapped.inviteWatch": [
+    {
+      "type": 0,
+      "value": "Vizionați Wrapped-ul dvs."
+    }
+  ],
   "web.wrapped.latestTitle": [
     {
       "type": 0,
@@ -206647,6 +206785,24 @@
     {
       "type": 0,
       "value": "Anul dvs., lună de lună"
+    }
+  ],
+  "web.wrapped.saveCard": [
+    {
+      "type": 0,
+      "value": "Salvați PNG"
+    }
+  ],
+  "web.wrapped.shareCard": [
+    {
+      "type": 0,
+      "value": "Distribuiți imaginea"
+    }
+  ],
+  "web.wrapped.shareError": [
+    {
+      "type": 0,
+      "value": "Nu s-a putut partaja imaginea rezumatului. Folosiți „Salvați PNG” pentru a o descărca."
     }
   ],
   "web.wrapped.step": [
