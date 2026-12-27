@@ -134,12 +134,17 @@ export function createHlsMediaEnd(
   const settledFrom = (position: number, fragments: Fragment[]) =>
     fragments.every((frag) => frag.end <= position || isSettled(frag));
 
+  /** Whether the playhead is right where it was moved, and no later seek changed that. */
+  const isMoved = () =>
+    detour !== null && detour.moved && Math.abs(video.currentTime - detour.from) < 0.001;
+
   /** Where playback is to go on: at the playhead, unless it isn't there yet. */
   const target = () => {
     const { currentTime, seeking } = video;
     if (detour) {
-      // It may have played on a little. Anything else was the viewer.
-      const left = Math.abs(currentTime - detour.from) < 0.5 && (detour.moved || !seeking);
+      // It may have played on a little, but not during a seek. Anything else was
+      // the viewer.
+      const left = seeking ? isMoved() : Math.abs(currentTime - detour.from) < 0.5;
       if (left) return detour.to;
       detour = null;
     }
@@ -161,9 +166,9 @@ export function createHlsMediaEnd(
     const earlier = fragments[Math.max(0, last - back)]!;
     if (isSettled(earlier) || detour?.loading === earlier.sn) return;
     // hls.js then loads what is at the playhead. Before, it has to be told. The
-    // middle of a segment is not a place that a viewer goes to, as 0:00 is.
+    // place is an odd one, so that it tells this seek from the viewer's.
     const moved = hls.hasEnoughToStart;
-    if (moved) video.currentTime = (earlier.start + earlier.end) / 2;
+    if (moved) video.currentTime = (earlier.start + earlier.end) / 2 + 0.0137;
     else hls.startLoad(earlier.start, true);
     detour = { loading: earlier.sn, from: video.currentTime, to, moved };
   };
@@ -368,11 +373,12 @@ export function createHlsMediaEnd(
     },
 
     /**
-     * Call it when a seek starts, and `check` once hls.js has dealt with it. As
-     * long as the playhead wasn't moved here, it is the viewer who seeks.
+     * Call it when a seek starts, and `check` once hls.js has dealt with it. The
+     * event comes late, so one for an earlier seek of the viewer can find the
+     * playhead already moved here. Only the place tells whose seek counts.
      */
     seeking(): void {
-      if (!detour?.moved) detour = null;
+      if (!isMoved()) detour = null;
     },
 
     check,

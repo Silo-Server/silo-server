@@ -76,7 +76,7 @@ describe("what happens while an earlier segment is loaded for a start in the tai
       end.seeking();
       load(sn, sn, ONE_TRACK_OF_FMP4);
     }
-    expect(video.currentTime).toBe(1);
+    expect(video.currentTime).toBeCloseTo(1, 1);
     end.seeking();
     if (viewer !== null) {
       video.currentTime = viewer;
@@ -85,6 +85,57 @@ describe("what happens while an earlier segment is loaded for a start in the tai
     buffer([0, 0.5]);
     load(0, 0);
     expect(video.currentTime).toBe(at);
+  });
+
+  // The helper has put the playhead into 0:26, near the middle, while that loads.
+  describe("with the playhead moved there", () => {
+    it.each([26.55, 26.8, 27, 27.2, 27.45])("leaves a seek of the viewer to %d alone", (to) => {
+      const { video, end, signalEnd, buffer, load } = tail({ started: true, playhead: 28.2 });
+      video.seeking = true;
+      end.seeking();
+      video.currentTime = to;
+      end.seeking();
+      // The seek can be over before the next check, so its event has to tell.
+      video.seeking = false;
+      buffer([26, 28]);
+      load(13, 13);
+      expect(video.currentTime).toBe(to);
+      expect(signalEnd).toHaveBeenCalledOnce();
+    });
+
+    it("leaves it alone before the browser reports it", () => {
+      const { video, end, buffer, load } = tail({ started: true, playhead: 28.2 });
+      end.seeking();
+      Object.assign(video, { currentTime: 26.8, seeking: true });
+      buffer([26, 28]);
+      load(13, 13);
+      expect(video.currentTime).toBe(26.8);
+    });
+
+    it("goes back to where the viewer went if 0:26 has only one track", () => {
+      const { video, end, buffer, load } = tail({ started: true, playhead: 28.2 });
+      end.seeking();
+      Object.assign(video, { currentTime: 26.8, seeking: true });
+      end.seeking();
+      load(13, 13, ONE_TRACK_OF_FMP4);
+      expect(video.currentTime).toBeCloseTo(25, 1);
+      end.seeking();
+      buffer([24, 26]);
+      load(12, 12);
+      expect(video.currentTime).toBe(26.8);
+    });
+
+    it("tells its own seek from the one before it, which the browser may report later", () => {
+      const { video, end, buffer, load } = tail({ started: true, playhead: 28.2 });
+      video.seeking = true;
+      // One for the viewer's seek to 28.2, one for its own. Both come when the
+      // playhead is where the second put it.
+      end.seeking();
+      end.seeking();
+      buffer([26, 28]);
+      load(13, 13);
+      expect(video.currentTime).toBe(28.2);
+    });
   });
 
   it("asks again after a seek in the tail, for which hls.js drops what it was loading", () => {
