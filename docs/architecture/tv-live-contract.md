@@ -1028,7 +1028,8 @@ again.
 `Packager.Start` uses the ingest's lifetime context. Each epoch runs one
 FFmpeg process group with the ring on standard input and only the pipe
 protocol permitted for input. `Ready` closes after two playable segments
-or an earlier termination. Always read `Rendition.Err` after the signal.
+or an earlier termination, and `QuickRendition.Opened` after the first part
+([Starting on parts](#starting-on-parts)). Always read `Rendition.Err` after the signal.
 The hub bounds startup to 30 seconds. A nil master means the channel
 is starting. The first output segment supplies the actual resolution
 for the current epoch's master.
@@ -1043,15 +1044,15 @@ the discontinuities that have left the playlist. A folder goes once its run
 is over and none of its segments is served. A run that does not fit begins
 a new epoch, and the one before is retired.
 
-Transcoding requests a keyframe every two seconds. A copy cuts on input
-keyframes at or after each multiple of two seconds. Its target duration
-comes from the first finished segment and observed spacing. The target
-is constant within an epoch, at most six seconds for a copy. A later run
-whose first segment fits it keeps it, though it would have learned a longer
-one by then, so a drop does not cost the rewind window. A segment
-past the target starts another epoch at the cap. A recurring overrun
-within ten minutes or an initial measured gap past six seconds can
-force a transcode. Longer copied segments require client validation.
+Transcoding requests a keyframe every two seconds. A copy cuts at the first
+input keyframe at or after each multiple of two seconds. Its target duration
+comes from the first finished segment and observed spacing. The target is
+constant within an epoch, at most six seconds for a copy. A later run whose
+first segment fits it keeps it, though it would have learned a longer one by
+then, so a drop does not cost the rewind window. A segment past the target
+starts another epoch at the cap. A recurring overrun within ten minutes or an
+initial measured gap past six seconds can force a transcode. Longer copied
+segments require client validation.
 
 A clock jump, discontinuity, lapped reader, process exit or failure to
 finish segments on flowing input starts a new run. The HLS package
@@ -1169,10 +1170,11 @@ seconds. In the first 20 seconds of a run the burst it opened with counts as
 well, and what was measured before stands. An outage that a transcode rides
 through starts the measurement again. When that gap plus two target durations
 is more than a player's usual three targets, the playlist gives the sum in
-whole seconds as `#EXT-X-START:TIME-OFFSET`. It never gives more than the
-playlist holds. `Playlist.StartOffset` carries the number, and the session's
-`live_offset_seconds` comes from the same rendered playlist. Players must not
-add a distance of their own.
+whole seconds as `#EXT-X-START:TIME-OFFSET`, never more than it holds; a
+playlist with parts (`quick_start`) that holds less can then name a fraction,
+such as `6.6`. `Playlist.StartOffset` carries the number, and the session's
+`live_offset_seconds` is that number rounded up to whole seconds from the same
+rendered playlist. Players must not add a distance of their own.
 
 **`#EXT-X-SERVER-CONTROL:HOLD-BACK` must never change its value at one playlist
 address.** AVPlayer ends the item when it does, however much it has loaded
@@ -1241,6 +1243,193 @@ What the copy of an HEVC channel finds holds for both outputs, also while the
 copy runs. What a conversion finds holds for conversions only: a slow one leaves gaps the
 source does not have, and players of the copy would wait eight seconds for
 nothing. What one found that ended with `ErrConversionTooSlow` is not kept at all.
+
+#### Starting on parts
+
+A source streaming at playback speed needs four seconds or more for two
+segments. A player that declares `quick_start` skips that wait: it begins on the
+first third of a second of the first segment and receives the rest in parts as
+FFmpeg writes them (`livetv.QuickRendition`, `hls/quick.go`). The remaining wait
+is the time to the source's next keyframe, which the server cannot shorten
+unless the channel is already open.
+
+Every player shares the same epoch; the playlists differ for `quick_start`. Its
+media playlist is a low-latency playlist (RFC 8216bis) with `EXT-X-PART` for the
+segment being written and the newest segments before it, `EXT-X-PRELOAD-HINT`,
+and `CAN-BLOCK-RELOAD=YES`. Delivery holds a media playlist request with
+`_HLS_msn` (and optionally `_HLS_part`) until the requested segment and part are
+available, for at most three fifths of the target duration (hls.js gives up
+after four fifths), or up to six seconds for passed-on HEVC, which uses whole
+segments; a request for the part after a finished segment's last one is held for
+the first part of the next segment (RFC 8216bis, 6.2.5.2). Delivery also holds
+requests for the hinted part, and for the master playlist once a `quick_start`
+session has been `ready` and the channel is being set up anew (hls.js waits
+longer after each `503`), for up to six seconds (`livetv.QuickWait`). Before a
+session is `ready`, a master request gets `503` at once. A session can have four
+playlist requests held at once; another is answered immediately.
+
+The quick playlist follows five rules required by hls.js 1.7:
+
+- **The first segment is listed as several short segments**, one for each of its
+  parts. Players show nothing until they have a whole segment, and hls.js loads
+  parts only when the playlist holds more media behind live than the unfinished
+  segment alone.
+- **Segments are numbered from 1.** hls.js fails to notice when it has loaded a
+  part of segment 0 and stalls waiting for it. A quick playlist therefore keeps
+  its own segment numbers, also skipping too-short segments, while reusing the
+  shared file names.
+- **No part is shorter than 0.2 seconds**, including the last part of a segment,
+  and parts stay within 0.5 seconds except where pictures are far apart,
+  missing, or come at a low frame rate; `PART-TARGET` always names the longest
+  part listed. If a part is shorter than the lag between audio and video, hls.js
+  checks its position two parts back, finds both loaded, and loads nothing more.
+  The cutter therefore delays closing a part while the next keyframe could
+  arrive too soon. It still cuts segments where FFmpeg would cut them,
+  regardless of who watches: cutting differently for part players could make a
+  segment too long to copy and end the copy for everyone. A keyframe right after
+  the previous one therefore makes a segment under 0.2 seconds. Whole-segment
+  players get it as a segment of its own; a quick playlist omits it, because
+  listing a segment that short ahead of parts stalls hls.js for about three
+  seconds. Instead, its bytes are also put at the start of the next segment's
+  file, which the quick playlist lists as longer by it: its parts begin with
+  those bytes, and once whole it is named `part_000003.ts` where everyone else
+  has `seg_000003.ts`, while `OpenSegment` serves everyone else that segment
+  without the leading bytes. On purpose, this departs from RFC 8216bis section
+  4.4.4.9, which asks for every part except the last of a segment to last at
+  least 85% of `PART-TARGET`: ours usually last 0.25 to 0.35 seconds against a
+  0.5-second `PART-TARGET`, because a segment's end is known only at its
+  keyframe, the last part cannot be under 0.2 seconds for hls.js, and satisfying
+  both rules would require parts longer than a second. A player that refuses
+  such a playlist must not declare `quick_start`; hls.js does not mind.
+- **A player is never told to start without a keyframe.** Only the first part of
+  the first segment is guaranteed to begin with a keyframe. If a player's start
+  position would fall on a later part of that segment, the playlist moves
+  `EXT-X-START` back to the first part, and the quick master playlist omits
+  `EXT-X-INDEPENDENT-SEGMENTS` for the whole epoch.
+- **Parts are listed further back than the target duration** (and for at least
+  the two newest finished segments). A player that runs low on whole segments
+  returns to parts, and hls.js does so only when its loaded media extends past
+  the first listed part by more than the unfinished segment's duration, which
+  can grow up to the target duration.
+
+Parts that were listed keep their numbers and their bytes. When an FFmpeg run
+ends, a segment whose parts players were given is closed at its last part, and
+the next run continues numbering from there. Only the quick playlist lists that
+closed segment; the whole-segment playlist omits and does not count it, so
+whole-segment players get the same playlist and rewind window they would without
+part players. When a restart opens the ring at its newest keyframe, as after
+FFmpeg exits, the next run can begin with pictures the closed segment already
+has, so part players can see up to one keyframe gap of video again. If the
+closed segment is longer than the quick playlist's own target duration (seven
+seconds for a copy), it cannot be listed as a segment: its parts stay listed
+until the next run produces a segment and starts a new epoch. Parts that nobody
+was given are dropped with the run.
+
+If an unfinished segment grows past 20 seconds of media without another
+keyframe, the packager restarts the run even when input pauses would otherwise
+reset the stall timer.
+
+A run that follows another, after a loss or a clock jump, normally continues the
+epoch once its first whole segment finishes. If a player asked for a quick
+playlist within the last 15 seconds, the new run continues on its first part
+instead, provided the format matches and recent keyframe spacing fits any target
+duration already sent to whole-segment players: part players have only a second
+or two buffered, and waiting for a whole segment would wait until the next
+keyframe. If the run's first whole segment turns out longer than the epoch's
+target duration after all (within the six-second cap), the run leaves the epoch
+and starts the next one with that segment, as it would without part players.
+Players that left change nothing for the others. `Rendition.Ready` (for
+whole-segment players) still waits for whole segments, one of them from the
+current run: segments closed at their last part when earlier runs ended do not
+count. Until the epoch has had a segment that ended at a keyframe, a
+whole-segment playlist returns not found, because the target duration it names
+may not change.
+
+A viewer let in on the first parts can leave before the channel is ready for
+whole-segment players. With no other viewer attached, the channel counts as
+unwatched: it enters its grace period, gives its place to a start that needs it,
+and is not redialed if its source drops.
+
+A copy is cut where FFmpeg's HLS muxer would cut it: at the first keyframe at or
+after each multiple of two seconds. The multiples count from the run's first
+media packet, as that muxer counts them: usually its first sound, which begins
+before the first picture (often by up to one audio frame), so a keyframe early
+by up to that difference still ends its segment. With evenly spaced keyframes,
+the first segment is the longest and sets the target duration. Because the
+target duration cannot change and is not known until the first segment finishes,
+a quick playlist for a copy declares seven seconds: the six-second cap plus room
+for a too-short segment put in front. Until the channel is ready for
+whole-segment players, unevenly spaced keyframes raise the epoch's own target,
+up to six seconds, to leave room for the widest gap measured so far. A later,
+longer segment raises the target too, up to six seconds, while no whole-segment
+player has received a playlist; once one has, or past six seconds, that segment
+starts a new epoch. If a run ends before its first segment reaches a keyframe,
+what is left of it does not set the target; the next run's first whole segment
+does.
+
+A session with a delay from live or extra buffer does not get parts, even if the
+player declared `quick_start`: it has to wait for that buffer anyway. On a
+channel known to arrive unevenly, no player starts until the channel holds
+enough media to cover its gap. Whole segments arrive as far apart as their
+duration, so measuring segment arrival alone would make a channel with
+six-second keyframe spacing look uneven. The packager therefore measures arrival
+timing from parts and records a segment gap only when parts also had a gap.
+
+The HEVC output has whole segments only. A player that declared `quick_start`
+starts on the first segment and still has its playlist requests held; if it set
+`max_bitrate`, it waits until the channel's bitrate is known. Other players wait
+for about four seconds of media, as before; when HEVC keyframes are unevenly
+spaced, they are told a target duration with room for the widest gap measured so
+far, so the first long segment does not begin a new epoch. A channel packaged on
+another node also has whole segments only and starts the same as for any other
+player. In both cases the session reports `quick_start: false`, and updates that
+field if the viewer moves to another output. A node reports an epoch only once
+that epoch has a whole segment, because an epoch with parts alone can begin
+again if the source drops and the server ends a rendition whose epoch goes back.
+
+The web player follows each playlist it loads rather than staying on the
+session's first answer. When a stream is set up anew (`410 tv_epoch_retired`),
+it sets hls.js for parts until the new playlist is read: if that playlist
+carries `EXT-X-PART-INF` it takes parts, and otherwise it switches to whole
+segments and drops played media as usual. A viewer moved between the H.264 and
+HEVC outputs, or between a node and this server, therefore gets what fits
+without a new player.
+
+A player starts with little buffered. The web player holds the first picture for
+up to half a second, plays at 0.95 speed until it reaches the playlist's target
+distance behind live, and loads parts until it has buffered two seconds more
+than the longest segment (counting the one still being written) and at least
+five seconds (`lib/tv/liveStart.ts`). Until then it sends about eight requests a
+second, one after the other. It therefore declares `quick_start` only when the
+server's API answered one of its recent requests within 100 ms (or no timing is
+available). It switches to whole segments if it stays on parts for five minutes
+straight, or if it is at least a second behind the playlist and within three
+seconds makes up less than a second, measured against the playlist's end or
+against playing speed, whichever is easier: a source that sends several seconds
+at once when opened grows the playlist faster than any player loads it and does
+not count as falling behind. That fallback lasts until the stream is set up anew
+(`410 tv_epoch_retired` and the master playlist reloaded), when the player
+starts on parts again.
+
+The web player works around four hls.js 1.7 behaviors:
+
+- hls.js marks a segment as unloaded each time it appends a part. If played
+  media is evicted in that window, hls.js forgets the segment's other parts and
+  stalls until two more segments arrive, so the web player evicts nothing while
+  loading parts.
+- hls.js does not mark a segment's parts as loaded when it fetches the segment
+  whole, and can stall waiting for one of them. `countPartsOf`
+  (`components/tv/liveHls.ts`) marks them itself.
+- After `lowLatencyMode` is turned back on, hls.js returns to parts only after
+  loading another whole segment, and asks for the next playlist only when one is
+  due, up to a segment's length later. `goByParts` sets its loader to parts
+  directly and asks for the next playlist itself.
+- When a held playlist request returns nothing new because the source stands
+  still, hls.js waits half the target duration (3.5 seconds for a copy) before
+  asking again. While loading parts, `asksAgain` asks for the next part at once
+  so the request waits at the server instead, pacing those re-asks to at most
+  one a second so an unheld reply (a session can hold four requests) falls back
+  to hls.js's own timing.
 
 #### Dates
 

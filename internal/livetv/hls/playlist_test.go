@@ -69,6 +69,20 @@ func TestWindowsAreCutFromTheLiveEdge(t *testing.T) {
 	}
 }
 
+// Players count discontinuities. A run that is left out between two segments has one too,
+// or the count is another once the segments before it have left.
+func TestARunLeftOutIsADiscontinuityToo(t *testing.T) {
+	segs := []segment{{seq: 4, name: "a", duration: 2, splice: 1}, {seq: 6, name: "b", duration: 2, splice: 3, tails: 1}}
+	for from, want := range []string{
+		"#EXT-X-MEDIA-SEQUENCE:4\n#EXT-X-DISCONTINUITY-SEQUENCE:1\n#EXTINF:2.000,\na\n#EXT-X-DISCONTINUITY\n#EXT-X-DISCONTINUITY\n#EXTINF:2.000,\nb\n",
+		"#EXT-X-MEDIA-SEQUENCE:5\n#EXT-X-DISCONTINUITY-SEQUENCE:3\n#EXTINF:2.000,\nb\n",
+	} {
+		if body := string(renderPlaylist(segs[from:], 2, 0)); !strings.HasSuffix(body, want) {
+			t.Errorf("from segment %d on:\n%s\nwant\n%s", from, body, want)
+		}
+	}
+}
+
 func TestMasterDeclaresCaptionsOnlyWhenThereAreSome(t *testing.T) {
 	var plan livetv.RenditionPlan
 	with := string(masterPlaylist(3, segmentFormat{codecs: "avc1.640028,mp4a.40.2", width: 1920, height: 1080, rate: 29.97}, 8_192_000, plan, []string{"CC1"}))

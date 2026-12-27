@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"time"
 	"unicode/utf8"
 
 	"github.com/Silo-Server/silo-server/internal/livetv"
@@ -22,14 +23,21 @@ const (
 	// is not one the server can use.
 	probeMapBytes = 2 << 20
 	// probeHeaderBytes is how much more is read, once the map is known, for
-	// the video's sequence header (its size and scan type). The stream is
-	// valid without it; the info is then partial.
-	probeHeaderBytes = 1 << 20
-	// probeHEVCHeaderBytes is probeHeaderBytes for H.265, whose size decides
-	// who is given the stream as it is. At broadcast rates it is several
-	// seconds of 2160p, more than a group of pictures. Nothing can be shown
-	// before the picture that brings the header, so nobody waits longer.
-	probeHEVCHeaderBytes = 16 << 20
+	// the video's sequence header (its size and scan type). It is more than a
+	// group of pictures at any rate channels are sent at. A stream that is
+	// valid but whose header was not seen is converted, for nobody can say that
+	// a copy would play; and nothing can be shown before the picture that
+	// brings the header, so nobody waits longer.
+	probeHeaderBytes = 16 << 20
+	// probeHeaderWait is how long that takes at most. It leaves the open time to
+	// go on with what is known, before the open itself is given up.
+	probeHeaderWait = 8 * time.Second
+	// probeHastyBytes is how much a hasty start reads for the header of H.264 or
+	// MPEG video (prober.hasty).
+	probeHastyBytes = 1 << 20
+	// probeScrambledBytes is how much is read of video that is all scrambled,
+	// which has no header to wait for.
+	probeScrambledBytes = 1 << 20
 )
 
 // Codec names, as FFmpeg gives them.
@@ -88,7 +96,8 @@ type probe struct {
 // while. A body that ends or fails first is livetv.ErrUpstreamUnavailable.
 // The caller bounds the time it takes.
 func probeStream(ctx context.Context, r io.Reader) (probe, error) {
-	p := &prober{ctx: ctx, r: r}
+	run, _ := ctx.Value(hlsFeedKey{}).(*feedRun)
+	p := &prober{ctx: ctx, r: r, hasty: run != nil && !run.ran && !run.target.Quick}
 	return p.run()
 }
 
@@ -97,6 +106,11 @@ type prober struct {
 	ctx context.Context //nolint:containedctx // one probe's lifetime
 	r   io.Reader
 	buf []byte
+	// hasty is a channel's start for a player that needs two whole segments. Where
+	// the next keyframe is far off, a copy's segments are as long as the way to it,
+	// and those of a conversion two seconds. So the header is given up on early, and
+	// the video converted.
+	hasty bool
 	// start is the offset of the first packet in buf, once sync is found.
 	start int
 
@@ -122,9 +136,10 @@ type prober struct {
 	// es reads the video's headers as its bytes arrive.
 	es       esScanner
 	captions mpegts.CaptionReader
-	// mapOffset is how far past the first packet the program map was read;
-	// the header search is bounded from there.
+	// mapOffset is how far past the first packet the program map was read, at
+	// mappedAt; the header search is bounded from there.
 	mapOffset int
+	mappedAt  time.Time
 }
 
 func (p *prober) fill(want int) error {
@@ -132,7 +147,7 @@ func (p *prober) fill(want int) error {
 		p.scratch = make([]byte, 32<<10)
 	}
 	for len(p.buf) < want {
-		n, err := p.r.Read(p.scratch)
+		n, err := p.read()
 		p.buf = append(p.buf, p.scratch[:n]...)
 		if err != nil {
 			if len(p.buf) >= want {
@@ -145,6 +160,15 @@ func (p *prober) fill(want int) error {
 		}
 	}
 	return nil
+}
+
+// read reads on, no longer than the streams' headers are waited for.
+func (p *prober) read() (int, error) {
+	late, ok := p.r.(*lateReader)
+	if !ok || !p.mapped {
+		return p.r.Read(p.scratch)
+	}
+	return late.readWithin(p.scratch, probeHeaderWait-time.Since(p.mappedAt))
 }
 
 func (p *prober) run() (probe, error) {
@@ -407,7 +431,7 @@ func (p *prober) packet(pkt []byte) error {
 		// Private AAC framing is not read. Its unknown layout and profile
 		// make the planner transcode it.
 		p.audioDone = p.info.AudioCodec == "" || (p.info.AudioCodec == codecAAC && p.info.AudioType != mpegts.ADTS)
-		p.mapOffset = len(p.buf) - p.start
+		p.mapOffset, p.mappedAt = len(p.buf)-p.start, time.Now()
 	case pid == p.info.VideoPID && !p.videoDone:
 		p.clear = true
 		p.videoPayload(pusi, payload)
@@ -449,8 +473,18 @@ func (p *prober) videoPayload(pusi bool, payload []byte) {
 // headerBytes is how much is read for the video's header. Video that is all
 // scrambled so far has none to wait for.
 func (p *prober) headerBytes() int {
-	if p.info.VideoCodec == codecHEVC && (p.clear || !p.scrambled) {
-		return probeHEVCHeaderBytes
+	switch waited := time.Since(p.mappedAt); {
+	case p.scrambled && !p.clear:
+		return probeScrambledBytes
+	case waited >= probeHeaderWait:
+		return 0
+	case p.videoDone && p.info.VideoCodec != codecHEVC && p.videoDoneAt <= p.mapOffset+probeHastyBytes:
+		// What is left to know is the sound, which is not worth reading further for.
+		return probeHastyBytes
+	case p.videoDone:
+		return probeHeaderBytes
+	case p.hasty && p.info.VideoCodec != codecHEVC:
+		return probeHastyBytes
 	}
 	return probeHeaderBytes
 }

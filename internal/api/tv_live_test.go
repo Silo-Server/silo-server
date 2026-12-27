@@ -301,7 +301,7 @@ func (viewerSessions) StartTVLiveSession(context.Context, access.Scope, livetv.S
 	return livetv.Session{}, livetv.ErrNotAvailable
 }
 
-func (viewerSessions) TVLiveSession(context.Context, access.Scope, string) (livetv.Session, error) {
+func (viewerSessions) TVLiveSession(context.Context, access.Scope, string, time.Duration) (livetv.Session, error) {
 	return livetv.Session{}, livetv.ErrNotAvailable
 }
 

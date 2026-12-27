@@ -218,6 +218,8 @@ type FeedTarget struct {
 	Source    SourceRef
 	Kind      tv.SourceKind
 	ChannelID string
+	// Quick is a feed begun for a player that takes parts of segments.
+	Quick bool
 }
 
 // BlockWriter takes transport stream blocks: whole packets, in order. It

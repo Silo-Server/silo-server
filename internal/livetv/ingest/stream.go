@@ -155,7 +155,10 @@ func openStream(ctx context.Context, client *http.Client, req func(context.Conte
 		}
 		return fail(err)
 	}
-	p, err := probeStream(streamCtx, body)
+	// A source can go quiet before the probe is through, which is then left to go
+	// on with what it has.
+	reader := &lateReader{ReadCloser: body}
+	p, err := probeStream(streamCtx, reader)
 	if segments, ok := body.(*hlsReader); ok && err != nil && !errors.Is(err, livetv.ErrUnsupportedSource) {
 		// The reading failed before the stream was valid: its own reason
 		// (a refused redirect, a status) is the open's.
@@ -182,7 +185,7 @@ func openStream(ctx context.Context, client *http.Client, req func(context.Conte
 		// first host's connection, idle since its redirect, is let go.
 		client.CloseIdleConnections()
 	}
-	s := newTSStream(body, cancel, p)
+	s := newTSStream(reader.rest(), cancel, p)
 	s.idle = client.CloseIdleConnections
 	return s, nil
 }

@@ -138,6 +138,7 @@ type Handler struct {
 
 	mu       sync.Mutex
 	inFlight map[string]int // segment fetches by session id
+	held     map[string]int // playlist requests that wait for more, by session id
 	// shown is the oldest segment of the last media playlists each session
 	// was given (shownPlaylist).
 	shown     map[playlistOf]shownPlaylist
@@ -168,7 +169,7 @@ const shownFor = time.Minute
 
 // remember notes the oldest segment of a media playlist given to a session.
 func (h *Handler) remember(session livetv.Session, epoch int64, sound bool, body []byte) {
-	first, ok := mediaSequence(body)
+	first, ok := firstSegment(body)
 	if !ok {
 		return
 	}
@@ -205,29 +206,45 @@ func (h *Handler) wasShown(session livetv.Session, epoch int64, sound bool, name
 	return ok && s.epoch == epoch && s.window == session.Timeshift && time.Since(s.at) <= shownFor && seq >= s.first
 }
 
-// mediaSequence is a media playlist's first segment number.
-func mediaSequence(body []byte) (int64, bool) {
-	const tag = "#EXT-X-MEDIA-SEQUENCE:"
-	i := bytes.Index(body, []byte(tag))
-	if i < 0 {
-		return 0, false
+// firstSegment is the number in the name of a media playlist's first segment. The
+// playlist of a player that takes parts counts its own way.
+func firstSegment(body []byte) (int64, bool) {
+	for line := range bytes.Lines(body) {
+		if line = bytes.TrimSpace(line); len(line) > 0 && line[0] != '#' {
+			name := string(line)
+			if picture, sound := livetv.SoundOf(name); sound {
+				name = picture
+			}
+			return segmentSequence(name)
+		}
 	}
-	line := body[i+len(tag):]
-	if j := bytes.IndexAny(line, "\r\n"); j >= 0 {
-		line = line[:j]
-	}
-	n, err := strconv.ParseInt(string(line), 10, 64)
-	return n, err == nil
+	return 0, false
 }
 
-// segmentSequence is the number in a segment's name (seg_000001.ts, or .m4s).
+// hinted waits for a part that the session's playlist said comes next.
+func hinted(ctx context.Context, rendition livetv.Rendition, epoch int64, name string) bool {
+	quick, ok := rendition.(livetv.QuickRendition)
+	return ok && isPart(name) && quick.AwaitPart(ctx, epoch, name)
+}
+
+// partPrefix begins the name of a part of a segment (part_000001_02.ts).
+const partPrefix = "part_"
+
+func isPart(name string) bool { return strings.HasPrefix(name, partPrefix) }
+
+// segmentSequence is the number in a segment's name (seg_000001.ts, or .m4s),
+// or of the segment a part belongs to.
 func segmentSequence(name string) (int64, bool) {
-	digits, ok := strings.CutPrefix(name, "seg_")
-	if !ok {
+	name, extension, _ := strings.Cut(name, ".")
+	if extension != "ts" && extension != "m4s" {
 		return 0, false
 	}
-	digits, extension, _ := strings.Cut(digits, ".")
-	if extension != "ts" && extension != "m4s" {
+	kind, digits, _ := strings.Cut(name, "_")
+	switch kind {
+	case "seg":
+	case "part":
+		digits, _, _ = strings.Cut(digits, "_")
+	default:
 		return 0, false
 	}
 	n, err := strconv.ParseInt(digits, 10, 64)
@@ -256,6 +273,33 @@ func (h *Handler) leave(sessionID string) {
 		delete(h.inFlight, sessionID)
 	}
 }
+
+// hold takes one of the playlist requests that a session may have waiting for more
+// (maxHeld), or reports that all of them are taken: another is answered at once.
+func (h *Handler) hold(sessionID string) bool {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.held[sessionID] >= maxHeld {
+		return false
+	}
+	if h.held == nil {
+		h.held = map[string]int{}
+	}
+	h.held[sessionID]++
+	return true
+}
+
+func (h *Handler) release(sessionID string) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.held[sessionID]--; h.held[sessionID] <= 0 {
+		delete(h.held, sessionID)
+	}
+}
+
+// maxHeld is more than a player has: one for its picture and one for its sound, and
+// those of a connection it has just left.
+const maxHeld = 4
 
 // request is a delivery path, parsed.
 type request struct {
@@ -334,8 +378,10 @@ func validName(name string) bool {
 	return true
 }
 
-// listed reports whether name is a URI line of a media playlist.
+// listed reports whether name is a URI line of a media playlist, or a part that
+// is there. One that is only hinted at is still to come.
 func listed(playlist []byte, name string) bool {
+	part, uri := []byte("#EXT-X-PART:"), []byte(`,URI="`+name+`"`)
 	for len(playlist) > 0 {
 		line := playlist
 		if i := bytes.IndexByte(playlist, '\n'); i >= 0 {
@@ -344,7 +390,7 @@ func listed(playlist []byte, name string) bool {
 			playlist = nil
 		}
 		line = bytes.TrimSuffix(line, []byte{'\r'})
-		if len(line) == len(name) && string(line) == name {
+		if len(line) == len(name) && string(line) == name || isPart(name) && bytes.HasPrefix(line, part) && bytes.Contains(line, uri) {
 			return true
 		}
 	}
@@ -395,6 +441,10 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		h.refuse(w, r, answerStarting)
 		return
 	}
+	if req.master && session.Quick && h.hold(session.ID) {
+		awaitBegun(r.Context(), hub, session)
+		h.release(session.ID)
+	}
 	rendition, err := hub.SessionRendition(session.ID)
 	switch {
 	case errors.Is(err, livetv.ErrOutputStarting) && !req.master:
@@ -423,38 +473,81 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+const (
+	// masterWait is how long the master playlist of a player that takes parts is
+	// held for a stream that is being set up. hls.js would ask again after half a
+	// second, then one, then two, and stand still for most of that.
+	masterWait = livetv.QuickWait
+	masterPoll = 50 * time.Millisecond
+)
+
+// awaitBegun waits until the session's player can begin on the channel, the
+// session is over, or masterWait is.
+func awaitBegun(ctx context.Context, hub livetv.Hub, session livetv.Session) {
+	ctx, cancel := context.WithTimeout(ctx, masterWait)
+	defer cancel()
+	poll := time.NewTicker(masterPoll)
+	defer poll.Stop()
+	for {
+		rendition, err := hub.SessionRendition(session.ID)
+		if err != nil && !errors.Is(err, livetv.ErrOutputStarting) || err == nil && begun(rendition, session) && session.Master(rendition) != nil {
+			return
+		}
+		select {
+		case <-poll.C:
+		case <-ctx.Done():
+			return
+		}
+	}
+}
+
+// begun reports whether a session's player can begin on a rendition now.
+func begun(rendition livetv.Rendition, session livetv.Session) bool {
+	select {
+	case <-rendition.Done():
+		return false
+	default:
+	}
+	select {
+	case <-session.BeginsOn(rendition):
+		return true
+	default:
+		return false
+	}
+}
+
 // master answers the master playlist once the rendition is ready, has
 // written its first segment and has not ended. A rendition that ended while
 // the session lives is one the hub is replacing (its stream changed): the
 // player asks again.
 func (h *Handler) master(w http.ResponseWriter, r *http.Request, rendition livetv.Rendition, session livetv.Session) {
-	select {
-	case <-rendition.Done():
-		h.refuse(w, r, answerStarting)
-		return
-	default:
+	var body []byte
+	if begun(rendition, session) {
+		body = session.Master(rendition)
 	}
-	select {
-	case <-rendition.Ready():
-	default:
-		h.refuse(w, r, answerStarting)
-		return
-	}
-	body := rendition.Master()
 	if body == nil {
 		h.refuse(w, r, answerStarting)
 		return
 	}
 	// Without the media playlist, which the player loads next, there is no
-	// start position to name.
-	if playlist, err := session.Playlist(r.Context(), rendition, rendition.Epoch()); err == nil {
+	// start position to name. One with parts says its own hold-back.
+	inParts := session.Quick && livetv.InParts(rendition)
+	if playlist, err := session.Playlist(r.Context(), rendition, rendition.Epoch(), livetv.Await{}); err == nil && !inParts {
 		body = livetv.HoldBackAt(body, playlist.StartOffset)
 	}
 	writePlaylist(w, r, body)
 }
 
 func (h *Handler) media(w http.ResponseWriter, r *http.Request, rendition livetv.Rendition, req request, session livetv.Session) {
-	playlist, err := session.Playlist(r.Context(), rendition, req.epoch)
+	at := livetv.AwaitOf(r.URL.Query())
+	if at.Set {
+		if h.hold(session.ID) {
+			defer h.release(session.ID)
+		} else {
+			at = livetv.Await{}
+		}
+	}
+	playlist, err := session.Playlist(r.Context(), rendition, req.epoch, at)
 	if answer, failed := h.readFailed(r.Context(), session.ID, err); failed {
 		h.refuse(w, r, answer)
 		return
@@ -473,7 +566,7 @@ func (h *Handler) segment(w http.ResponseWriter, r *http.Request, rendition live
 		return
 	}
 	defer h.leave(session.ID)
-	playlist, err := rendition.Playlist(r.Context(), req.epoch, session.Timeshift)
+	playlist, err := session.Listing(r.Context(), rendition, req.epoch)
 	if answer, failed := h.readFailed(r.Context(), session.ID, err); failed {
 		h.refuse(w, r, answer)
 		return
@@ -487,7 +580,9 @@ func (h *Handler) segment(w http.ResponseWriter, r *http.Request, rendition live
 		name = picture
 	}
 	init := strings.HasPrefix(name, initPrefix)
-	if !init && !listed(playlist.Body, name) && !h.wasShown(session, req.epoch, sound, name) {
+	// Parts are for the players that are given them, whatever the rendition has.
+	given := !isPart(name) || session.Quick && livetv.InParts(rendition)
+	if !given || !init && !listed(playlist.Body, name) && !hinted(r.Context(), rendition, req.epoch, name) && !h.wasShown(session, req.epoch, sound, name) {
 		h.refuse(w, r, answerNotFound)
 		return
 	}

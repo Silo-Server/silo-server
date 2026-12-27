@@ -107,13 +107,12 @@ func TestRealFFmpegUnevenKeyframesKeepTheirEpoch(t *testing.T) {
 					done = true
 				case <-time.After(50 * time.Millisecond):
 				}
-				if epoch := r.Epoch(); epoch > 0 {
+				epoch := r.Epoch()
+				if target, ok := servedTarget(t, r, epoch); ok {
 					if firstSegment == 0 {
 						firstSegment = time.Since(began)
 					}
-					if target, ok := servedTarget(t, r, epoch); ok {
-						targets[epoch] = target
-					}
+					targets[epoch] = target
 				}
 			}
 			// What FFmpeg still holds of the stream's end is not waited for.

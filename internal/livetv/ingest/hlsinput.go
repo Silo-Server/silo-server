@@ -333,7 +333,8 @@ func sameOrigin(origin, u *url.URL) bool {
 	return strings.EqualFold(origin.Scheme, u.Scheme) && livetv.SameHost(origin, u)
 }
 
-// hlsFeedKey identifies the feed responsible for child HTTP requests.
+// hlsFeedKey identifies the feed a stream is opened for, which is responsible for
+// child HTTP requests.
 type hlsFeedKey struct{}
 
 // clientName is the one configured header that goes to another host, as it

@@ -4,6 +4,7 @@ import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
+import { V2ProblemError } from "@/api/v2/request";
 import type { TVLiveSession, TVLiveSessionStart } from "@/api/v2/tvLive";
 import type { PlayerConfig } from "@/player/context/PlayerConfigContext";
 
@@ -21,10 +22,20 @@ const api = vi.hoisted(() => ({
   said: [] as unknown[],
   /** The server's word on HEVC, and how often it was asked. */
   liveHevc: true as boolean | undefined,
+  /** The server's word on a quick start. */
+  quickStart: undefined as boolean | undefined,
+  /** What the next start is answered with, and how long each read of a session may be held. */
+  answersWith: {} as Partial<TVLiveSession>,
+  waits: [] as (number | undefined)[],
   capabilityReads: 0,
   /** What the next start is refused with. */
   refuse: null as unknown,
   stops: [] as { id: string; accessToken?: string; profileId?: string; keepalive?: boolean }[],
+}));
+// The player's own suites, which may run in the same VM, have hls.js stood in for.
+vi.mock("@/components/tv/liveHls", async (original) => ({
+  ...(await original<typeof import("@/components/tv/liveHls")>()),
+  loadHls: async () => undefined,
 }));
 vi.mock("@/api/client", async (original) => ({
   ...(await original<typeof import("@/api/client")>()),
@@ -58,7 +69,12 @@ vi.mock("@/api/v2/tvLive", async (original) => ({
       ...(started as TVLiveSession),
       id: `session-${api.starts.length}`,
       playback: { video: { codec } } as TVLiveSession["playback"],
+      ...api.answersWith,
     };
+  },
+  readTVLiveSession: async (id: string, waitSeconds?: number) => {
+    api.waits.push(waitSeconds);
+    return { ...(started as TVLiveSession), id, state: "ready" };
   },
   stopTVLiveSession: async (
     id: string,
@@ -76,7 +92,7 @@ vi.mock("@/api/v2/tv", async (original) => ({
   ...(await original<typeof import("@/api/v2/tv")>()),
   readTVCapabilities: async () => {
     api.capabilityReads += 1;
-    return { live_hevc: api.liveHevc };
+    return { live_hevc: api.liveHevc, live_quick_start: api.quickStart };
   },
 }));
 vi.mock("@/player/start-v2", () => ({
@@ -102,6 +118,9 @@ beforeEach(() => {
   api.stops.length = 0;
   api.said.length = 0;
   api.liveHevc = true;
+  api.quickStart = undefined;
+  api.answersWith = {};
+  api.waits.length = 0;
   api.capabilityReads = 0;
 });
 afterEach(() => {
@@ -219,4 +238,53 @@ it("asks for HEVC again on the viewer's next try when the server won't convert t
   act(() => hook.result.current.controller.retry());
   await waitFor(() => expect(hook.result.current.state.status).toBe("playing"));
   expect(api.said).toEqual([HEVC, {}, HEVC]);
+});
+
+it("asks for a quick start, and for an answer once there is one, only of a server that has them", async () => {
+  browser();
+  api.liveHevc = false;
+  api.answersWith = { state: "starting" };
+  for (const [quickStart, said, wait] of [
+    [true, { quick_start: true }, 10],
+    [undefined, {}, undefined],
+  ] as const) {
+    api.quickStart = quickStart;
+    api.said.length = 0;
+    api.waits.length = 0;
+    const hook = watching(`ch-quick-${quickStart}`);
+    await waitFor(() => expect(hook.result.current.state.status).toBe("playing"), {
+      timeout: 3_000,
+    });
+    expect(api.said).toEqual([said]);
+    expect(api.waits).toEqual([wait]);
+    hook.unmount();
+  }
+});
+
+// While a cluster is upgraded, the server that answers can be newer than the one that has
+// the channel's stream, which it hands the start to.
+it("starts without a quick start where the stream's server does not know of them", async () => {
+  browser();
+  api.liveHevc = false;
+  api.quickStart = true;
+  const refusal = (location: string) =>
+    new V2ProblemError("test", {
+      type: "https://siloserver.org/docs/api/v2/problems/validation_failed",
+      title: "Validation failed",
+      status: 422,
+      detail: "unexpected property",
+      instance: "urn:silo:request:test",
+      errors: [{ location, detail: "unexpected property", code: "unknown_field" }],
+    } as never);
+  api.refuse = refusal("body.client_capabilities.quick_start");
+  const hook = watching("ch-older");
+  await waitFor(() => expect(hook.result.current.state.status).toBe("playing"));
+  expect(api.said).toEqual([{ quick_start: true }, {}]);
+  hook.unmount();
+
+  api.said.length = 0;
+  api.refuse = refusal("body.attempt_id");
+  const other = watching("ch-refused");
+  await waitFor(() => expect(other.result.current.state.status).toBe("refused"));
+  expect(api.said).toEqual([{ quick_start: true }]);
 });

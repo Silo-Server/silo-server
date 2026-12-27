@@ -65,7 +65,9 @@ import {
   RESTARTS,
   START_DEADLINE_MS,
   START_GIVE_UP_MS,
+  HELD_READ_MS,
   START_POLL_MS,
+  START_WAIT_SECONDS,
   SUSPENDED_CHECK_MS,
   type Timer,
   UNAVAILABLE_GIVE_UP_MS,
@@ -491,7 +493,14 @@ export class LiveSessionController {
       this.refuse(channelId, notStarting(this.deps.now(), this.unavailableFailures), mine.hevc);
       return;
     }
-    this.timers.poll = setTimeout(() => this.readAgain(mine), START_POLL_MS);
+    const wait = this.isHeld(mine) && !mine.notHeld ? 0 : START_POLL_MS;
+    this.timers.poll = setTimeout(() => this.readAgain(mine), wait);
+  }
+
+  /** Whether the server is asked to answer the next read of it only once there is something to tell. */
+  private isHeld(mine: Held) {
+    const isAsked = !mine.refusesHeld && mine.session.state === "starting";
+    return isAsked && (this.deps.holdsReads?.() ?? false);
   }
 
   /** Reads a session that is not ready, now: a read that is waiting, or on its way, is not heard. */
@@ -503,15 +512,26 @@ export class LiveSessionController {
       generation === this.generation &&
       read === mine.reads &&
       (mine === this.opening || mine === this.held);
-    this.deps.read(mine.session.id).then(
+    const askedAtMs = this.deps.now();
+    const isHeld = this.isHeld(mine);
+    // The answer of the one before, when it still waits for one, is not heard any more.
+    mine.reading?.abort();
+    mine.reading = new AbortController();
+    const wait = isHeld ? START_WAIT_SECONDS : undefined;
+    this.deps.read(mine.session.id, wait, mine.reading.signal).then(
       (next) => {
         if (!current()) return;
+        // Nothing is asked in a loop: one that answers at once is asked every second.
+        mine.notHeld = this.deps.now() - askedAtMs < HELD_READ_MS;
         mine.session = next;
         this.follow(mine);
       },
       () => {
         // A read that failed in passing is made again; the give-up time still counts.
-        if (current()) this.follow(mine);
+        if (!current()) return;
+        // A server older than the one that said so refuses a read that is to be held: every one.
+        if (isHeld) mine.refusesHeld = true;
+        this.follow(mine);
       },
     );
   }
@@ -613,6 +633,7 @@ export class LiveSessionController {
   private drop(mine: Held | null) {
     if (mine?.heartbeat) clearTimeout(mine.heartbeat);
     if (mine) mine.heartbeat = null;
+    mine?.reading?.abort();
   }
 
   private async beat(mine: Held) {

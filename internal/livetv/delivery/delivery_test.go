@@ -1119,3 +1119,266 @@ func TestAPlaylistAddressKeepsItsHoldBack(t *testing.T) {
 		})
 	}
 }
+
+// quickSegments is a rendition that is given in parts: the second part of
+// segment 9 is made, and the third is once it is let.
+type quickSegments struct {
+	livetv.Rendition
+	opened, third chan struct{}
+}
+
+func (q quickSegments) Opened() <-chan struct{} { return q.opened }
+func (q quickSegments) QuickMaster() []byte     { return q.Master() }
+
+func (q quickSegments) QuickPlaylist(context.Context, int64, time.Duration, livetv.Await) (livetv.Playlist, error) {
+	return livetv.Playlist{Body: []byte("#EXTM3U\n#EXTINF:2.0,\nseg_000008.ts\n#EXT-X-PART:DURATION=0.25,URI=\"part_000009_01.ts\"\n#EXT-X-PRELOAD-HINT:TYPE=PART,URI=\"part_000009_02.ts\"\n")}, nil
+}
+
+func (q quickSegments) AwaitPart(ctx context.Context, _ int64, name string) bool {
+	select {
+	case <-q.third:
+		return name == "part_000009_02.ts"
+	case <-ctx.Done():
+		return false
+	}
+}
+
+func (q quickSegments) OpenSegment(_ context.Context, _ int64, name string) (livetv.Segment, error) {
+	made := name == "part_000009_01.ts"
+	select {
+	case <-q.third:
+		made = made || name == "part_000009_02.ts"
+	default:
+	}
+	if !made {
+		return livetv.Segment{}, livetv.ErrNotFound
+	}
+	return livetv.Segment{ReadSeekCloser: zeros{io.NewSectionReader(strings.NewReader(name), 0, int64(len(name))), new(atomic.Int32)}, Size: int64(len(name)), ContentType: livetv.ContentTypeTS}, nil
+}
+
+// quickHub gives sessions such a rendition, once the channel is set up.
+type quickHub struct {
+	*livetvfake.Hub
+	segments quickSegments
+	setUp    chan struct{}
+}
+
+func (h quickHub) SessionRendition(sessionID string) (livetv.Rendition, error) {
+	select {
+	case <-h.setUp:
+	default:
+		return nil, livetv.ErrOutputStarting
+	}
+	r, err := h.Hub.SessionRendition(sessionID)
+	h.segments.Rendition = r
+	return h.segments, err
+}
+
+func (w *world) startQuick(quick bool) (quickHub, string) {
+	w.t.Helper()
+	hub := quickHub{Hub: w.hub, segments: quickSegments{opened: make(chan struct{}), third: make(chan struct{})}, setUp: make(chan struct{})}
+	w.parts.Hub = hub
+	started, err := w.sessions.Start(w.t.Context(), livetv.StartRequest{Viewer: viewer, ChannelID: "ch-1", InstallationID: installation,
+		AttemptID: "a1", Capabilities: livetv.ClientCapabilities{QuickStart: quick}})
+	if err != nil {
+		w.t.Fatal(err)
+	}
+	return hub, started.MasterPath.Reveal()
+}
+
+// A channel can be set up anew under a player, when what it copied turns out not
+// to play. hls.js asks for the master again after a while, and then after a longer
+// one, so one that takes parts is answered when there is something to begin on.
+func TestTheMasterIsHeldForAPlayerThatTakesParts(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		w := newWorld(t)
+		hub, master := w.startQuick(true)
+		go func() {
+			time.Sleep(time.Second) //nolint:forbidigo // in a made-up clock
+			close(hub.setUp)
+			time.Sleep(time.Second) //nolint:forbidigo // in a made-up clock
+			close(hub.segments.opened)
+		}()
+		asked := time.Now()
+		code := w.status(master)
+		if waited := time.Since(asked); code != http.StatusOK || waited < 2*time.Second || waited > 2100*time.Millisecond {
+			t.Errorf("answered %d after %v, want 200 once it can begin", code, waited)
+		}
+	})
+	for name, quick := range map[string]bool{"a channel that does not come": true, "another player": false} {
+		t.Run(name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				w := newWorld(t)
+				_, master := w.startQuick(quick)
+				want := time.Duration(0)
+				if quick {
+					want = livetv.QuickWait
+				}
+				asked := time.Now()
+				code := w.status(master)
+				if waited := time.Since(asked); code != http.StatusServiceUnavailable || waited != want {
+					t.Errorf("answered %d after %v, want 503 after %v", code, waited, want)
+				}
+			})
+		})
+	}
+}
+
+// A player that takes parts may be given a channel that has none, one packaged on
+// another server or passed on as H.265. It is then told what every player is: how
+// far behind to stay, once.
+func TestAChannelWithoutPartsKeepsItsHoldBack(t *testing.T) {
+	for name, hub := range map[string]func(w *world) livetv.Hub{
+		"packaged elsewhere": func(w *world) livetv.Hub { return w.hub },
+		"H.265":              func(w *world) livetv.Hub { return heldHub{w.hub} },
+	} {
+		t.Run(name, func(t *testing.T) {
+			w := newWorld(t)
+			w.access.set(func(a *allowed) { a.timeshift = time.Hour })
+			w.parts.Hub = hub(w)
+			started, err := w.sessions.Start(t.Context(), livetv.StartRequest{Viewer: viewer, ChannelID: "ch-1", InstallationID: installation,
+				AttemptID: "a1", Capabilities: livetv.ClientCapabilities{QuickStart: true}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			running, err := w.hub.Rendition(started.IngestID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			running.(*livetvfake.Rendition).Start = 8 * time.Second
+			master := started.MasterPath.Reveal()
+			lines := strings.Fields(w.fetch(http.MethodGet, master).Body.String())
+			body := w.fetch(http.MethodGet, strings.TrimSuffix(master, livetv.MasterName)+lines[len(lines)-1]).Body.String()
+			if strings.Count(body, "#EXT-X-SERVER-CONTROL:") != 1 || !strings.Contains(body, "#EXT-X-SERVER-CONTROL:HOLD-BACK=8.0") {
+				t.Errorf("the playlist says:\n%s", body)
+			}
+		})
+	}
+}
+
+// heldHub gives sessions a copy of H.265, whose playlist can be held and lists no
+// parts.
+type heldHub struct{ *livetvfake.Hub }
+
+type heldRendition struct{ livetv.Rendition }
+
+func (h heldHub) SessionRendition(sessionID string) (livetv.Rendition, error) {
+	r, err := h.Hub.SessionRendition(sessionID)
+	return heldRendition{r}, err
+}
+
+func (r heldRendition) Plan() livetv.RenditionPlan {
+	return livetv.RenditionPlan{VideoCodec: livetv.VideoHEVC, VideoCopy: true}
+}
+func (r heldRendition) Opened() <-chan struct{}                       { return r.Ready() }
+func (r heldRendition) QuickMaster() []byte                           { return r.Master() }
+func (r heldRendition) AwaitPart(context.Context, int64, string) bool { return false }
+
+func (r heldRendition) QuickPlaylist(ctx context.Context, epoch int64, window time.Duration, _ livetv.Await) (livetv.Playlist, error) {
+	out, err := r.Playlist(ctx, epoch, window)
+	out.Body = bytes.Replace(out.Body, []byte("#EXT-X-TARGETDURATION"), []byte("#EXT-X-SERVER-CONTROL:CAN-BLOCK-RELOAD=YES\n#EXT-X-TARGETDURATION"), 1)
+	return out, err
+}
+
+// A part is served to the players that take parts, when their playlist lists it
+// or says that it comes next. Any other name is as unknown as ever.
+func TestPartsAreServedToThoseWhoAreGivenThem(t *testing.T) {
+	for _, quick := range []bool{true, false} {
+		w := newWorld(t)
+		hub, master := w.startQuick(quick)
+		close(hub.setUp)
+		close(hub.segments.opened)
+		close(hub.segments.third)
+		base := strings.TrimSuffix(master, livetv.MasterName) + "e/1/"
+		// What was in the last playlist is served for a while after it.
+		if code := w.status(base + livetv.MediaName); code != http.StatusOK {
+			t.Fatalf("the playlist: %d", code)
+		}
+		for name, given := range map[string]bool{"part_000009_01.ts": true, "part_000009_02.ts": true, "part_000009_03.ts": false, "part_000001_00.ts": false} {
+			want := http.StatusNotFound
+			if quick && given {
+				want = http.StatusOK
+			}
+			if code := w.status(base + name); code != want {
+				t.Errorf("%s to a player that takes parts %t: %d, want %d", name, quick, code, want)
+			}
+		}
+	}
+}
+
+// A part that is hinted at is asked for before it is there, and answered when it is.
+func TestAHintedPartIsAnsweredWhenItIsThere(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		w := newWorld(t)
+		hub, master := w.startQuick(true)
+		close(hub.setUp)
+		close(hub.segments.opened)
+		go func() {
+			time.Sleep(time.Second) //nolint:forbidigo // in a made-up clock
+			close(hub.segments.third)
+		}()
+		asked := time.Now()
+		code := w.status(strings.TrimSuffix(master, livetv.MasterName) + "e/1/part_000009_02.ts")
+		if waited := time.Since(asked); code != http.StatusOK || waited != time.Second {
+			t.Errorf("answered %d after %v, want 200 when the part is there", code, waited)
+		}
+	})
+}
+
+// waitingSegments holds every playlist that asks for more until it is let go.
+type waitingSegments struct {
+	quickSegments
+	waiting *atomic.Int32
+}
+
+func (q waitingSegments) QuickPlaylist(ctx context.Context, epoch int64, window time.Duration, at livetv.Await) (livetv.Playlist, error) {
+	if at.Set {
+		q.waiting.Add(1)
+		<-q.third
+	}
+	return q.quickSegments.QuickPlaylist(ctx, epoch, window, at)
+}
+
+type waitingHub struct {
+	quickHub
+	waiting *atomic.Int32
+}
+
+func (h waitingHub) SessionRendition(sessionID string) (livetv.Rendition, error) {
+	r, err := h.quickHub.SessionRendition(sessionID)
+	if err != nil {
+		return nil, err
+	}
+	return waitingSegments{r.(quickSegments), h.waiting}, nil
+}
+
+// A session's requests that are held take connections, and a grant can be held by
+// many: past a few, one is answered at once.
+func TestASessionsHeldPlaylistsAreBounded(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		w := newWorld(t)
+		hub, master := w.startQuick(true)
+		close(hub.setUp)
+		close(hub.segments.opened)
+		held := waitingHub{hub, new(atomic.Int32)}
+		w.parts.Hub = held
+		path := strings.TrimSuffix(master, livetv.MasterName) + "e/1/" + livetv.MediaName + "?_HLS_msn=9&_HLS_part=2"
+		var answered atomic.Int32
+		for range 20 {
+			go func() {
+				if w.status(path) == http.StatusOK {
+					answered.Add(1)
+				}
+			}()
+		}
+		synctest.Wait()
+		if waiting, now := held.waiting.Load(), answered.Load(); waiting < 2 || waiting > 6 || waiting+now != 20 {
+			t.Errorf("%d are held, and %d of 20 answered", waiting, now)
+		}
+		close(hub.segments.third)
+		synctest.Wait()
+		if got := answered.Load(); got != 20 {
+			t.Errorf("%d of 20 were answered in the end", got)
+		}
+	})
+}

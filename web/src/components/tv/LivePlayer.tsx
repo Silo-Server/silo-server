@@ -31,6 +31,7 @@ import {
   type LivePlaylist,
   type LivePosition,
 } from "@/lib/tv/liveTimeline";
+import { LiveParts, LiveStart, longestSegment } from "@/lib/tv/liveStart";
 import { LiveRefill, type Stalled } from "@/lib/tv/liveRefill";
 import { SETTLED_MS, START_GIVE_UP_MS } from "@/lib/tv/liveSessionRules";
 import { markPlayable } from "@/lib/tv/unplayable";
@@ -38,7 +39,17 @@ import { keepLastFrame } from "@/lib/tv/lastFrame";
 import { cn } from "@/lib/utils";
 import { ChannelOverlay } from "./ChannelOverlay";
 import { type Failed, decoderRecovery } from "./decoderRecovery";
-import { GONE, backBufferSeconds, liveHlsConfig, loadHls, saysSessionOver } from "./liveHls";
+import {
+  BACK_BUFFER_SECONDS,
+  GONE,
+  asksAgain,
+  backBufferSeconds,
+  countPartsOf,
+  goByParts,
+  liveHlsConfig,
+  loadHls,
+  saysSessionOver,
+} from "./liveHls";
 import { LiveCaptions } from "./LiveCaptions";
 import { LiveControls } from "./LiveControls";
 import type { LivePlayerMedia } from "./LivePlaybackInfo";
@@ -120,6 +131,7 @@ export function LivePlayer({
   skipSeconds = DEFAULT_SKIP,
   captions,
   hevc = false,
+  quick: beginsQuick = false,
   left,
   reconnecting,
   header,
@@ -160,6 +172,8 @@ export function LivePlayer({
   captions: boolean;
   /** The stream is the source's own HEVC, which this browser may turn out not to play. */
   hevc?: boolean;
+  /** The channel begins in parts, with next to nothing in hand. Its playlists say how it goes on. */
+  quick?: boolean;
   /** Where the viewer has gone back to: told by a player of HEVC, for the one that takes over from it. */
   left?: LeftPlace;
   /** The server is redialing the channel's source. */
@@ -243,6 +257,16 @@ export function LivePlayer({
   const nudge = useRef<"none" | "slow" | "fast">("none");
   // The picture ran out of video, and is held until a few seconds are loaded.
   const [refill] = useState(() => new LiveRefill());
+  // What it begins as: a stream set up anew under it is loaded in the same player.
+  const [quick] = useState(beginsQuick);
+  // Whether the stream is given in parts, as its playlist has it. One set up anew can differ.
+  const inParts = useRef(quick);
+  // The first frame stands until a little is loaded, of a channel that is given in
+  // parts, or as HEVC in segments that are short at first.
+  const [opening] = useState(() => new LiveStart());
+  const [parts] = useState(() => new LiveParts());
+  // How much behind the picture is kept once it goes by whole segments.
+  const keptBehind = useRef(BACK_BUFFER_SECONDS);
   // How much further from the playlist's end than it asks for the picture
   // plays since: what "at live" is for a viewer whose channel stalled, until
   // they go to live themselves.
@@ -252,7 +276,7 @@ export function LivePlayer({
     const video = videoRef.current;
     if (!video) return false;
     const { ahead, isPastHole } = loadedFrom(video);
-    return refill.holds(clock(), ahead, isPastHole);
+    return refill.holds(clock(), ahead, isPastHole) || opening.holds(clock(), ahead);
   };
   /** Counts what the picture has stood still, and lets go of it. */
   const endStall = () => {
@@ -400,9 +424,21 @@ export function LivePlayer({
           setPlayBlocked(true);
         }
       });
+    /** The first frame is there, with too little behind it to play on. */
+    const onFirstFrame = () => {
+      if (cancelled || failedRef.current || pausedRef.current || blocked.current) return;
+      if (!inParts.current && !hevcRef.current) return;
+      opening.shown(clock());
+      if (!actions.current.isHeld()) return;
+      video.playbackRate = 0;
+      showsPicture();
+    };
     const onPlaying = () => {
       if (cancelled || failedRef.current) return;
       blocked.current = false;
+      showsPicture();
+    };
+    const showsPicture = () => {
       markPlayable(channel.id);
       onRunningRef.current?.();
       // Some of what it waits for came, and the picture is held for the rest.
@@ -450,6 +486,7 @@ export function LivePlayer({
     };
     video.addEventListener("error", onError);
     video.addEventListener("playing", onPlaying);
+    video.addEventListener("loadeddata", onFirstFrame);
     delete video.dataset.firstFrameMs;
 
     const notLoaded = () => fail();
@@ -475,20 +512,33 @@ export function LivePlayer({
         void play();
         return;
       }
-      hls = new Hls(liveHlsConfig());
+      hls = new Hls(liveHlsConfig(quick));
       hlsRef.current = hls;
       recovery = decoderRecovery(video, hls, goOn, () => hevcRef.current);
       hls.on(Hls.Events.MANIFEST_PARSED, (_event, data) => {
-        if (hls) hls.config.backBufferLength = backBufferSeconds(data.levels?.[0]?.bitrate);
+        keptBehind.current = backBufferSeconds(data.levels?.[0]?.bitrate);
+        if (hls && !inParts.current) hls.config.backBufferLength = keptBehind.current;
         // A viewer who paused before the stream was set up anew stays paused.
         if (!(reloads.length > 0 && pausedRef.current)) void play();
       });
+      /** Has hls.js take the stream in parts, or in whole segments. */
+      const take = (parted: boolean) => {
+        inParts.current = parted;
+        if (!hls) return;
+        hls.lowLatencyMode = parted;
+        hls.config.backBufferLength = parted ? Infinity : keptBehind.current;
+      };
+      hls.on(Hls.Events.FRAG_PARSED, (_event, data) => hls && countPartsOf(hls, data));
+      hls.on(Hls.Events.LEVEL_UPDATED, asksAgain(hls));
       hls.on(Hls.Events.LEVEL_UPDATED, (_event, data) => {
-        const { fragments, targetduration, startTimeOffset } = data.details;
+        const { fragments, startTimeOffset } = data.details;
+        const parted = Boolean(data.details.partTarget);
+        if (parted !== inParts.current) take(parted);
+        const longest = longestSegment(data.details);
         playlist.current = {
           start: fragments[0]?.start ?? 0,
           end: data.details.edge,
-          segment: targetduration > 0 ? targetduration : 2,
+          segment: longest > 0 ? longest : 2,
           // Its own HOLD-BACK stays what it was when the channel was loaded; this one moves.
           holdBack: startTimeOffset ? -startTimeOffset : undefined,
         };
@@ -521,6 +571,10 @@ export function LivePlayer({
             followLive.current = true;
           }
           recovery?.reloaded();
+          opening.again();
+          parts.again();
+          // Until its playlist says otherwise: hls.js asks for the next one by then.
+          take(true);
           hls?.loadSource(src);
           return;
         }
@@ -558,6 +612,7 @@ export function LivePlayer({
     return () => {
       cancelled = true;
       video.removeEventListener("playing", onPlaying);
+      video.removeEventListener("loadeddata", onFirstFrame);
       video.removeEventListener("error", onError);
       hlsRef.current = null;
       playlist.current = null;
@@ -570,7 +625,7 @@ export function LivePlayer({
         video.load();
       }
     };
-  }, [src, edge, channel.id, refill]);
+  }, [src, edge, channel.id, refill, quick, opening, parts]);
 
   // What the channel shows stays behind the next one while it loads: copied
   // while it plays, so a cover drawn as the player goes has it at once, and
@@ -597,7 +652,13 @@ export function LivePlayer({
     video.addEventListener("seeked", resetPosition);
     /** Lets a held picture go once enough is loaded. Returns whether it is still held. */
     const goOnWhenFilled = (): boolean => {
-      if (!refill.active) return false;
+      if (!refill.active) {
+        // The first frame stood long enough.
+        if (video.playbackRate !== 0) return false;
+        const isHeld = actions.current.isHeld();
+        if (!isHeld) video.playbackRate = 1;
+        return isHeld;
+      }
       if (isMending.current()) {
         actions.current.endStall();
         return false;
@@ -655,6 +716,21 @@ export function LivePlayer({
         onFailedRef.current();
         return;
       }
+      const player = hlsRef.current;
+      if (inParts.current && player && playlist.current) {
+        const wasByParts = player.lowLatencyMode;
+        const { end, segment } = playlist.current;
+        const { ahead } = loadedFrom(video);
+        const byParts = parts.needed(wasByParts, sampled, {
+          at: video.currentTime,
+          ahead,
+          end,
+          segment,
+        });
+        // The last part it asked for may still be on its way: what is behind is dropped from the next look on.
+        player.config.backBufferLength = wasByParts || byParts ? Infinity : keptBehind.current;
+        if (wasByParts !== byParts) goByParts(player, byParts);
+      }
       if (++ticks % FRAME_COPY_TICKS === 0 && !video.paused) keepLastFrame(video);
       const held = goOnWhenFilled();
       if (nativeHls.current && video.readyState > 0) actions.current.returnToPlace();
@@ -708,6 +784,9 @@ export function LivePlayer({
           if (behindEnd <= band.fastUntil) nudge.current = "none";
         } else if (behindEnd < band.slowBelow && loadedFrom(video).ahead < band.slowFloor)
           nudge.current = "slow";
+        // Nor does it stay on parts, close to the end as it may be: they take many
+        // requests, and nothing that was played is dropped meanwhile.
+        else if (behindEnd < band.fastUntil && player?.lowLatencyMode) nudge.current = "slow";
         else if (behindEnd > band.fastAbove) nudge.current = "fast";
       } else nudge.current = "none";
       const rate = held
@@ -724,7 +803,7 @@ export function LivePlayer({
       clearInterval(refillTimer);
       video.removeEventListener("seeked", resetPosition);
     };
-  }, [refill]);
+  }, [refill, parts]);
 
   // The server can shrink the window under a running session (a rating
   // limit set meanwhile). A picture further behind than it now allows is not

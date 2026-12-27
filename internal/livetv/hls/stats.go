@@ -156,15 +156,15 @@ func (r *rendition) tookSegmentsLocked(ep *epochState, fresh []segment) {
 		r.stats.rate = ep.rate
 	}
 	if ep.arrivals.settled(now) {
-		gap := min(ep.arrivals.measured(), maxHoldGap)
-		if now.Sub(ep.arrivals.began) >= arrivalsKept {
+		gap, falls := ep.measured()
+		if ep.arrivals.lasted(now) >= arrivalsKept {
 			// The channel as it is now. A single long gap has passed from
 			// what counts, and the next start need not wait for it.
 			r.stats.gap, r.stats.gapSure = gap, true
 		} else {
 			r.stats.gap = max(r.stats.gap, gap)
 		}
-		r.stats.gapFalls = max(r.stats.gapFalls, ep.arrivals.falls(livetv.UnevenGap.Seconds()))
+		r.stats.gapFalls = max(r.stats.gapFalls, falls)
 	}
 }
 

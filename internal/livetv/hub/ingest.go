@@ -234,16 +234,33 @@ func (r *runner) start(ctx context.Context) bool {
 		case err != nil:
 			return fail(r.startError(err))
 		}
-		select {
-		case <-r.rendition.Ready():
-		case <-timeout.C:
-			return fail(r.timedOut())
-		case <-ctx.Done():
-			return fail(livetv.ErrUpstreamUnavailable)
+		var opened <-chan struct{}
+		if quick, ok := r.rendition.(livetv.QuickRendition); ok {
+			opened = quick.Opened()
+		}
+		for ready := false; !ready; {
+			select {
+			case <-opened:
+				opened = nil
+				h.mu.Lock()
+				if !o.ended && r.rendition.Err() == nil {
+					o.openedLocked()
+				}
+				h.mu.Unlock()
+			case <-r.rendition.Ready():
+				ready = true
+			case <-timeout.C:
+				return fail(r.timedOut())
+			case <-ctx.Done():
+				return fail(livetv.ErrUpstreamUnavailable)
+			}
 		}
 		// Ready also closes for a rendition that ended first.
 		if err := r.renditionError(); err != nil {
 			if errors.Is(err, livetv.ErrStreamChanged) && r.replanAllowed() {
+				h.mu.Lock()
+				o.reopenLocked()
+				h.mu.Unlock()
 				continue
 			}
 			return fail(r.startError(err))
@@ -257,8 +274,8 @@ func (r *runner) start(ctx context.Context) bool {
 		if measured && o.kind == livetv.OutputHEVC {
 			h.rememberRateLocked(in, stats.OutputBitrate)
 		}
-		o.startClosed, in.startClosed = true, true
-		close(o.started)
+		in.startClosed = true
+		o.startedLocked()
 		if len(in.viewers) == 0 && in.grace == nil {
 			// Every viewer that waited gave up: nobody is watching.
 			h.startGraceLocked(in)
@@ -404,7 +421,7 @@ func (r *runner) startRendition(ctx context.Context, timeout <-chan time.Time) e
 	if left = left && len(o.viewers) == 0 && len(in.viewers) > 0; left {
 		h.endOutputLocked(in, o, nil)
 	}
-	info, holds, previous, running := in.latest, in.encoder == o, o.plan, o.startClosed || o.admit
+	info, holds, previous, running := in.latest, in.encoder == o, o.plan, o.startClosed || o.admit || h.watchedLocked(in, o)
 	opening := !in.startClosed && (in.info == (livetv.StreamInfo{}) || info == in.info)
 	h.mu.Unlock()
 	h.tell(context.Background(), refused)
@@ -780,7 +797,7 @@ func (h *Hub) finish(in *ingest, feed *feedRun) {
 // watches.
 func (h *Hub) endUnwatched(in *ingest) {
 	h.mu.Lock()
-	ended := !in.ended && in.startClosed && len(in.viewers) == 0
+	ended := !in.ended && in.openLocked() && len(in.viewers) == 0
 	if ended {
 		h.endLocked(in, nil)
 	}

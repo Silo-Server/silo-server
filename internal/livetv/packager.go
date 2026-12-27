@@ -58,6 +58,9 @@ type ClientCapabilities struct {
 	// connection takes; 0 means no limit.
 	MaxWidth, MaxHeight int
 	MaxBitrate          int64
+	// QuickStart is a player that begins on a fraction of a second and takes
+	// parts of segments as they are made (QuickRendition).
+	QuickStart bool
 }
 
 // RenditionPlan is how one output of a channel is packaged: one rendition,
@@ -179,8 +182,8 @@ type Playlist struct {
 	// came, by the server's clock. Body itself carries no dates.
 	WindowStart, LiveEdge time.Time
 	// StartOffset is how far from its end Body tells a player to begin, in
-	// whole seconds; 0 when it leaves that to the player, as for a source
-	// that sends evenly.
+	// whole seconds but for one with parts; 0 when it leaves that to the
+	// player, as for a source that sends evenly.
 	StartOffset time.Duration
 	// Hold is how far from live a player should be to last the channel's gaps,
 	// also while Body holds less than that; 0 for a source that sends evenly.
@@ -209,7 +212,8 @@ type Rendition interface {
 	ID() string
 	Plan() RenditionPlan
 	Inventory() Inventory
-	// Epoch is the current epoch; 0 until the first segment exists.
+	// Epoch is the current epoch; 0 until the first segment exists, or a part
+	// of it that a player may begin on (QuickRendition).
 	Epoch() int64
 	// Ready is closed once the first epoch holds ReadySegments segments
 	// and a media playlist a player can begin on (PackageRequest.Gap), or

@@ -351,6 +351,42 @@ func TestAWorkerTooSlowToConvertSaysSo(t *testing.T) {
 	}
 }
 
+// The server takes an epoch that goes back for a worker gone wrong. A rendition can be
+// begun on before it has a whole segment, and begin its epoch again when its source drops
+// before then: that is no epoch yet.
+func TestAWorkerNamesNoEpochBeforeItsFirstSegment(t *testing.T) {
+	rendition := &opening{Rendition: livetvfake.NewRendition("r1")}
+	job := &liveJob{rendition: rendition, planner: hls.NewPlanner(), scratch: hls.NewScratch(t.TempDir(), nil, nil)}
+	if st := job.progress(); st.Epoch != 0 {
+		t.Errorf("epoch %d with nothing to play", st.Epoch)
+	}
+	rendition.whole = true
+	if st := job.progress(); st.Epoch != 1 || len(st.Master) == 0 {
+		t.Errorf("epoch %d, master %q, with a segment", st.Epoch, st.Master)
+	}
+	// Nor does it go back at the end, which has nothing to play either: the server
+	// would not hear why it ended.
+	rendition.whole = false
+	if st := job.progress(); st.Epoch != 1 {
+		t.Errorf("epoch %d once it ended", st.Epoch)
+	}
+}
+
+// opening is a rendition in its first epoch, which has a master playlist while it has a
+// whole segment.
+type opening struct {
+	*livetvfake.Rendition
+	whole bool
+}
+
+func (*opening) Epoch() int64 { return 1 }
+func (r *opening) Master() []byte {
+	if !r.whole {
+		return nil
+	}
+	return r.Rendition.Master()
+}
+
 // tooSlow is a rendition that ended for being too slow.
 type tooSlow struct{ *livetvfake.Rendition }
 

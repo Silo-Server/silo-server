@@ -12,6 +12,7 @@ import (
 	"strings"
 	"testing"
 	"testing/iotest"
+	"testing/synctest"
 	"time"
 
 	"github.com/Silo-Server/silo-server/internal/livetv"
@@ -100,7 +101,7 @@ func scrambledFirst(spec tsStreamSpec, packets int) []byte {
 // play, which keeps the channel closed for a day. Anything else may pass.
 func TestProbeRefusesWhatCannotBePlayed(t *testing.T) {
 	// The window begins where the map was read, up to one read further on.
-	throughout := (probeHeaderBytes + 64<<10) / tsBytes
+	throughout := (probeScrambledBytes + 64<<10) / tsBytes
 	for name, c := range map[string]struct {
 		body []byte
 		want error
@@ -108,7 +109,7 @@ func TestProbeRefusesWhatCannotBePlayed(t *testing.T) {
 		"ac4":       {makeTS(tsStreamSpec{videoType: streamH264, audioType: streamPrivate, audioDesc: []byte{descExtension, 1, extensionAC4}, sps: spsProgressive720()}), livetv.ErrUnsupportedSource},
 		"encrypted": {makeTS(tsStreamSpec{videoType: streamH264, programDesc: []byte{descCA, 4, 0, 1, 0xE0, 0x20}, sps: spsProgressive720()}), livetv.ErrUnsupportedSource},
 		"scrambled": {scrambledStream(throughout), livetv.ErrUnsupportedSource},
-		// H.265 is read further for its header, but not while there is none.
+		// Clear video is read further for its header.
 		"scrambled hevc": {scrambledFirst(tsStreamSpec{videoType: streamHEVC}, throughout), livetv.ErrUnsupportedSource},
 		"playlist":       {[]byte("#EXTM3U\n#EXT-X-VERSION:3\n"), livetv.ErrStreamUnreadable},
 		"mp4":            {append([]byte{0, 0, 0, 0x18}, []byte("ftypisom0000000000000000")...), livetv.ErrStreamUnreadable},
@@ -221,6 +222,127 @@ func TestProbeIsLinearOnHostileVideo(t *testing.T) {
 	if err != nil || p.info.VideoCodec != "h264" || p.info.Width != 0 {
 		t.Errorf("a valid map with an unreadable header is a valid stream with partial info: %+v %v", p.info, err)
 	}
+}
+
+// farHeader is a stream that is dialed right after a keyframe, with so many bytes
+// before the next.
+func farHeader(before int) []byte {
+	return farHeaderOf(tsStreamSpec{videoType: streamH264, sps: spsProgressive720()}, before, before)
+}
+
+// farHeaderOf is so many bytes long at least, and has its headers so far in.
+func farHeaderOf(spec tsStreamSpec, before, length int) []byte {
+	w := &packetWriter{cc: map[uint16]byte{}}
+	w.packet(pidPAT, true, false, psi(0x00, 1, patBody()))
+	w.packet(testPMTPID, true, false, psi(0x02, 1, pmtBody(spec)))
+	picturesUntil := func(end int) {
+		for len(w.out) < end {
+			w.packet(testVideoPID, true, false, pes(append([]byte{0, 0, 0, 1, 0x41}, bytes.Repeat([]byte{0x9A}, 20_000)...)))
+		}
+	}
+	picturesUntil(before)
+	w.packet(testVideoPID, true, false, pes(videoES(spec)))
+	w.packet(testVideoPID, true, false, pes(videoES(spec)))
+	picturesUntil(length)
+	return w.out
+}
+
+// pacedReader sends so many bytes a second.
+type pacedReader struct {
+	io.Reader
+	rate int
+}
+
+func (p pacedReader) Read(b []byte) (int, error) {
+	n, err := p.Reader.Read(b[:min(len(b), 8<<10)])
+	time.Sleep(time.Duration(n) * time.Second / time.Duration(p.rate)) //nolint:forbidigo // in a made-up clock
+	return n, err
+}
+
+// A channel is dialed at any moment, and the next picture that says its size can
+// be a whole group of pictures away: at six megabits a second and two seconds that
+// is more than a megabyte. Without the size a channel that could be passed on is
+// converted. That is what a player that waits for two whole segments is better off
+// with: a copy of a channel with four seconds between its keyframes has them after
+// eight, and a conversion after four. That holds for one that begins with a burst
+// too, for how long that goes on is not known. And nobody waits for it past the time
+// an open has.
+func TestProbeReadsOnToTheNextGroupOfPictures(t *testing.T) {
+	const slowRate, liveRate, burstRate = 200_000, 750_000, 20_000_000
+	target := livetv.FeedTarget{ChannelID: "ch-1"}
+	quick := livetv.FeedTarget{ChannelID: "ch-1", Quick: true}
+	for name, tc := range map[string]struct {
+		run   *feedRun
+		rate  int
+		reads bool
+	}{
+		"a player that takes parts":                      {&feedRun{target: quick}, liveRate, true},
+		"a player that takes parts, of a slow source":    {&feedRun{target: quick}, slowRate, false},
+		"another player":                                 {&feedRun{target: target}, liveRate, false},
+		"another player, of a source that sends at once": {&feedRun{target: target}, burstRate, false},
+		"another player, when the source is back":        {&feedRun{target: target, ran: true}, liveRate, true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				ctx := context.WithValue(t.Context(), hlsFeedKey{}, tc.run)
+				p, err := probeStream(ctx, pacedReader{bytes.NewReader(farHeader(3 << 20)), tc.rate})
+				if err != nil || p.info.VideoCodec != codecH264 {
+					t.Fatalf("%+v, %v", p.info, err)
+				}
+				if read := p.info.Width == 1280 && p.info.BitDepth == 8; read != tc.reads {
+					t.Errorf("the size three megabytes on was read: %v, want %v", read, tc.reads)
+				}
+			})
+		})
+	}
+}
+
+// A source that sends what it had and then nothing for a while is not waited for
+// past the time a header has, and nothing it sends later is lost.
+func TestProbeLeavesASourceThatGoesQuiet(t *testing.T) {
+	const silence = 12 * time.Second
+	anyone, quick := livetv.FeedTarget{ChannelID: "ch-1"}, livetv.FeedTarget{ChannelID: "ch-1", Quick: true}
+	// Its video says what it is so far in, and its sound does not come.
+	silent := func(before int) []byte {
+		return farHeaderOf(tsStreamSpec{videoType: streamH264, audioType: streamADTS, sps: spsProgressive720()}, before, 3<<20)
+	}
+	for name, tc := range map[string]struct {
+		target livetv.FeedTarget
+		sent   []byte
+		had    int
+		after  time.Duration
+	}{
+		"a player that takes parts":           {quick, farHeader(3 << 20), 1_200_000, probeHeaderWait},
+		"another player":                      {anyone, farHeader(3 << 20), 900_000, probeHeaderWait},
+		"another player, after a megabyte":    {anyone, farHeader(3 << 20), 1_200_000, 0},
+		"without its sound":                   {quick, silent(500_000), 600_000, probeHeaderWait},
+		"without its sound, after a megabyte": {quick, silent(985_000), 1_200_000, 0},
+	} {
+		t.Run(name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				sent := tc.sent
+				body := io.MultiReader(bytes.NewReader(sent[:tc.had]), quietReader(silence), bytes.NewReader(sent[tc.had:]))
+				reader := &lateReader{ReadCloser: io.NopCloser(body)}
+				from := time.Now()
+				p, err := probeStream(context.WithValue(t.Context(), hlsFeedKey{}, &feedRun{target: tc.target}), reader)
+				if took := time.Since(from); err != nil || p.info.VideoCodec != codecH264 || took != tc.after {
+					t.Fatalf("%+v, %v after %v, want an answer after %v", p.info, err, took, tc.after)
+				}
+				rest, err := io.ReadAll(reader)
+				if got := append(p.buffered, rest...); err != nil || !bytes.Equal(got, sent) {
+					t.Errorf("%d bytes of %d came through, %v", len(got), len(sent), err)
+				}
+			})
+		})
+	}
+}
+
+// quietReader brings nothing, after so long.
+type quietReader time.Duration
+
+func (q quietReader) Read([]byte) (int, error) {
+	time.Sleep(time.Duration(q)) //nolint:forbidigo // the bubble's clock
+	return 0, io.EOF
 }
 
 // A probe whose context ends stops between packets with the open's budget

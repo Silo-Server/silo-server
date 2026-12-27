@@ -319,9 +319,15 @@ var (
 	// firstSegmentTimeout is how long an epoch may run on flowing input
 	// without finishing a segment, the first or any later one.
 	firstSegmentTimeout = 20 * time.Second
-	// pollInterval is how often FFmpeg's playlist is read: a stat and a
-	// small read, and the delay between a segment and a viewer seeing it.
+	// cutEvery is the shortest a cutter makes a segment, in seconds.
+	cutEvery = float64(copyCut)
+	// pollInterval is how often a run is looked at, whether it makes something
+	// and keeps up.
 	pollInterval = 200 * time.Millisecond
+	// playlistInterval is how often that is where FFmpeg makes the segments,
+	// and its playlist is read for them: a small read, and the delay between a
+	// segment and a viewer seeing it.
+	playlistInterval = 50 * time.Millisecond
 	// idleInput is how long the ring may send nothing before the stall
 	// clock stops: an upstream being redialed is the feed's to time out.
 	idleInput = 2 * time.Second

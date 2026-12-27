@@ -277,6 +277,10 @@ func TestAnUnevenCopyKeepsItsRewindAtEveryDrop(t *testing.T) {
 				_ = ring.WriteBlocks(src.block(false))
 				return servedRun(r) == 1
 			})
+			// A player is told the target duration.
+			if _, err := r.Playlist(t.Context(), 1, time.Hour); err != nil {
+				t.Fatal(err)
+			}
 			// Keyframes one and three seconds apart, which a segment of five
 			// would hold.
 			idr, at := h264AccessUnit(spsFrames, true, false), int64(pcrHz)

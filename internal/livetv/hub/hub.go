@@ -198,6 +198,9 @@ type ingest struct {
 	placed      bool
 	startClosed bool
 	startErr    error
+	// answered is set once a viewer was let in, which one whose player takes parts is
+	// before an output started.
+	answered bool
 	// done is closed once the ingest's claim is given back; feedClosed
 	// once its feed returned, its upstream connection closed (connClosed
 	// set under h.mu), which may be well before (its packager stopping).
@@ -524,7 +527,7 @@ func (h *Hub) claimLocked(ctx context.Context, req livetv.JoinRequest, source li
 	in := h.newIngestLocked(id, req, source, settings)
 	h.attachLocked(in, req)
 	target := livetv.FeedTarget{Source: livetv.SourceRef{ID: source.ID, ConfigGeneration: source.ConfigGeneration},
-		Kind: source.Kind, ChannelID: req.ChannelID}
+		Kind: source.Kind, ChannelID: req.ChannelID, Quick: req.Capabilities.QuickStart}
 	h.running.Add(1)
 	// The ingest outlives the request that started it: its context is the
 	// hub's, and ending the ingest cancels it.
@@ -565,10 +568,12 @@ func (h *Hub) finishJoin(ctx context.Context, in *ingest, req livetv.JoinRequest
 			h.mu.Unlock()
 			return livetv.Attachment{}, err
 		}
-		if !o.startClosed || h.tooFastLocked(in, req.SessionID, o) {
+		if !h.begunLocked(in, in.viewers[req.SessionID], o) || h.tooFastLocked(in, req.SessionID, o) {
 			// It moved to the other output meanwhile, or has to now.
 			v := in.viewers[req.SessionID]
-			wait, moved = v.on.started, v.moved
+			if wait, moved = v.on.started, v.moved; v.quick && !v.on.openClosed {
+				wait = v.on.opened
+			}
 			h.mu.Unlock()
 			continue
 		}
@@ -576,8 +581,10 @@ func (h *Hub) finishJoin(ctx context.Context, in *ingest, req livetv.JoinRequest
 		out.IngestID, out.RenditionID, out.State = in.id, o.rendition.ID(), h.viewerStateLocked(in, v)
 		out.StartedTranscode = in.encoder == o && !o.charged && (o.starter == "" || o.starter == req.SessionID)
 		o.charged = o.charged || out.StartedTranscode
+		out.InParts = v.quick && livetv.InParts(o.rendition)
 		out.ReleasedFirst = out.ReleasedFirst || (o.starter == req.SessionID && o.releasedFirst)
 		v.answered, v.replace = true, ""
+		in.answered = true
 		h.mu.Unlock()
 		return out, nil
 	}
@@ -625,7 +632,8 @@ func (h *Hub) tooFastLocked(in *ingest, id string, o *output) bool {
 // is known.
 func (h *Hub) attachLocked(in *ingest, req livetv.JoinRequest) {
 	id := req.SessionID
-	in.viewers[id] = &viewer{who: h.watcherLocked(req), caps: req.Capabilities, check: req.MayTranscode, replace: req.ReplaceSessionID, moved: make(chan struct{})}
+	in.viewers[id] = &viewer{who: h.watcherLocked(req), caps: req.Capabilities, check: req.MayTranscode, replace: req.ReplaceSessionID,
+		quick: req.Capabilities.QuickStart, moved: make(chan struct{})}
 	h.sessions[id] = in
 	if in.grace != nil {
 		in.grace.Stop()
@@ -659,7 +667,7 @@ func (h *Hub) detachLocked(sessionID string) {
 		v.on.quit(sessionID)
 		h.settleChargeLocked(in, v.on)
 	}
-	if len(in.viewers) == 0 && in.startClosed && !in.ended {
+	if len(in.viewers) == 0 && in.openLocked() && !in.ended {
 		h.startGraceLocked(in)
 		return
 	}
@@ -760,12 +768,16 @@ func (h *Hub) endLocked(in *ingest, startErr error) []parting {
 	return left
 }
 
+// openLocked reports whether the ingest is past its start for a viewer: an output
+// started, or somebody was let in on the first parts of one.
+func (in *ingest) openLocked() bool { return in.startClosed || in.answered }
+
 // stateLocked is the ingest's state as an administrator sees it.
 func (in *ingest) stateLocked() livetv.IngestState {
 	switch {
 	case in.ended:
 		return livetv.IngestEnded
-	case !in.startClosed:
+	case !in.openLocked():
 		return livetv.IngestStarting
 	case len(in.viewers) == 0:
 		return livetv.IngestGrace
@@ -793,17 +805,34 @@ func (o *output) readyLocked() bool {
 	}
 }
 
+// openLocked reports an output that players which take parts can fetch.
+func (o *output) openLocked() bool {
+	if o.ended || o.rendition == nil {
+		return false
+	}
+	quick, ok := o.rendition.(livetv.QuickRendition)
+	if !ok {
+		return false
+	}
+	select {
+	case <-quick.Opened():
+		return true
+	default:
+		return false
+	}
+}
+
 // viewerStateLocked is the ingest's state for one viewer: that of the output
 // they are on.
 func (h *Hub) viewerStateLocked(in *ingest, v *viewer) livetv.IngestState {
 	switch {
 	case in.ended:
 		return livetv.IngestEnded
-	case v.on == nil || !v.on.startClosed:
+	case v.on == nil || !h.begunLocked(in, v, v.on):
 		return livetv.IngestStarting
 	case in.reconnecting:
 		return livetv.IngestReconnecting
-	case v.on.readyLocked():
+	case v.on.readyLocked(), v.quick && v.on.openLocked():
 		return livetv.IngestReady
 	}
 	return livetv.IngestStarting

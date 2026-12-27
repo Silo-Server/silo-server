@@ -178,13 +178,18 @@ func TestRealFFmpegMakesTheRenditionEveryClientPlays(t *testing.T) {
 				stream = stream[2000*188:]
 			}
 			info := inputInfo(t, stream)
+			if tc.late {
+				// As when the header is further on than the probe reads.
+				info = livetv.StreamInfo{ProgramNumber: info.ProgramNumber, VideoPID: info.VideoPID, AudioPID: info.AudioPID, AudioType: info.AudioType,
+					VideoCodec: info.VideoCodec, AudioCodec: info.AudioCodec}
+			}
 			plan, err := NewPlanner().Plan(info)
 			if err != nil {
 				t.Fatal(err)
 			}
 			p, _ := testPackager(t, ffmpeg, 0)
 			ring := newBoundedRing(len(stream) + 1)
-			if plan.VideoCopy != tc.copy || (tc.late && info.Width != 0) {
+			if plan.VideoCopy != tc.copy {
 				t.Fatalf("unexpected plan %+v for %+v", plan, info)
 			}
 			got, err := p.Start(t.Context(), livetv.PackageRequest{IngestID: "ingest1", Plan: plan, Info: info, Input: ring.Reader, Window: time.Hour})
@@ -240,6 +245,43 @@ func h264Stream(t *testing.T, ffmpeg, seconds string) []byte {
 	t.Helper()
 	return syntheticStream(t, ffmpeg, "-f", "lavfi", "-i", "testsrc2=size=320x240:rate=25", "-f", "lavfi", "-i", "sine=sample_rate=48000", "-t", seconds,
 		"-c:v", "libx264", "-preset", "veryfast", "-g", "50", "-keyint_min", "50", "-sc_threshold", "0", "-pix_fmt", "yuv420p", "-c:a", "aac", "-ac", "2")
+}
+
+// FFmpeg gathers sound that is a few bytes a frame, as silence is. A part that
+// has pictures and no sound is the last that hls.js plays.
+func TestRealFFmpegEveryPartHasItsSound(t *testing.T) {
+	ffmpeg, ffprobe := requireFFmpeg(t)
+	stream := syntheticStream(t, ffmpeg, "-f", "lavfi", "-i", "testsrc2=size=320x240:rate=25", "-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo", "-t", "9",
+		"-c:v", "libx264", "-preset", "veryfast", "-g", "50", "-keyint_min", "50", "-sc_threshold", "0", "-pix_fmt", "yuv420p", "-c:a", "aac", "-ac", "2")
+	r, ring := packageAsPlanned(t, ffmpeg, stream)
+	writePaced(t, ring, stream, 9, 6)
+	waitSegments(t, r, 1, 2)
+	r.mu.Lock()
+	segs := slices.Clone(r.cur.segs)
+	r.mu.Unlock()
+	for _, s := range segs {
+		for i := range s.parts {
+			seg, err := r.OpenSegment(t.Context(), 1, partName(s.seq, i))
+			if err != nil {
+				t.Fatal(err)
+			}
+			cmd := exec.CommandContext(t.Context(), ffprobe, "-v", "error", "-f", "mpegts", "-show_entries", "packet=codec_type,dts_time", "-of", "csv=p=0", "-i", "pipe:0")
+			cmd.Stdin = seg
+			out, err := cmd.Output()
+			_ = seg.Close()
+			if err != nil {
+				t.Fatal(err)
+			}
+			last := map[string]float64{}
+			for line := range strings.Lines(string(out)) {
+				kind, at, _ := strings.Cut(strings.TrimSpace(line), ",")
+				last[kind], _ = strconv.ParseFloat(strings.Trim(at, ","), 64)
+			}
+			if behind := last["video"] - last["audio"]; last["audio"] == 0 || behind > 0.15 {
+				t.Errorf("the sound of part %d of segment %d ends %.2f s before its picture", i, s.seq, behind)
+			}
+		}
+	}
 }
 
 // packageAsPlanned starts what the planner makes of a stream for every player.
@@ -437,14 +479,11 @@ func TestRealFFmpegLeavesOutPicturesThatLackAnother(t *testing.T) {
 	const seconds, video = 20, 0x100
 	stream := h264Stream(t, ffmpeg, strconv.Itoa(seconds))
 	second := len(stream) / 188 / seconds
-	keyframe := func(pkt []byte) bool {
-		return int(pkt[1]&0x1F)<<8|int(pkt[2]) == video && pkt[3]&0x20 != 0 && pkt[4] > 0 && pkt[5]&0x40 != 0
-	}
 	fifth, keys := 0, 0
 	anew, by := slices.Clone(stream), byte(0)
 	for at := range len(stream) / 188 {
 		pkt := anew[at*188 : at*188+188]
-		if keyframe(pkt) {
+		if beginsKeyframe(pkt) {
 			if by, keys = by+5, keys+1; keys == 5 {
 				fifth = at
 			}

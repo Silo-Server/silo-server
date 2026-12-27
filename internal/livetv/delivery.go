@@ -141,6 +141,7 @@ const HoldBackParam = "behind"
 const (
 	playlistSuffix = ".m3u8"
 	startTag       = "#EXT-X-START:"
+	controlTag     = "#EXT-X-SERVER-CONTROL:"
 	// maxHoldBack is longer than any the packager gives.
 	maxHoldBack = 60
 )
@@ -172,7 +173,13 @@ func WithHoldBack(playlist []byte, query url.Values) []byte {
 	if err != nil || seconds <= 0 || seconds > maxHoldBack {
 		return playlist
 	}
-	return bytes.Replace(playlist, []byte(startTag), fmt.Appendf(nil, "#EXT-X-SERVER-CONTROL:HOLD-BACK=%d.0\n%s", seconds, startTag), 1)
+	if !bytes.Contains(playlist, []byte(startTag)) {
+		return playlist
+	}
+	if bytes.Contains(playlist, []byte(controlTag)) { // a playlist has one
+		return bytes.Replace(playlist, []byte(controlTag), fmt.Appendf(nil, "%sHOLD-BACK=%d.0,", controlTag, seconds), 1)
+	}
+	return bytes.Replace(playlist, []byte(startTag), fmt.Appendf(nil, "%sHOLD-BACK=%d.0\n%s", controlTag, seconds, startTag), 1)
 }
 
 func init() { auditmutation.AddPathScrubber(ScrubDeliveryPath) }

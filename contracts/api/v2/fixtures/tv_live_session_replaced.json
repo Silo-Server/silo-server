@@ -8,6 +8,7 @@
   "heartbeat_interval_seconds": 15,
   "master_url": "",
   "timeshift_window_seconds": 0,
+  "quick_start": false,
   "inventory": {
     "captions": []
   }

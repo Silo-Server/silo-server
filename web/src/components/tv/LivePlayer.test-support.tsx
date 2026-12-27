@@ -12,6 +12,7 @@ export class FakeHls {
     MANIFEST_PARSED: "manifestParsed",
     ERROR: "error",
     LEVEL_UPDATED: "levelUpdated",
+    FRAG_PARSED: "fragParsed",
   };
   static ErrorTypes = { MEDIA_ERROR: "mediaError", NETWORK_ERROR: "networkError" };
   static ErrorDetails = {
@@ -30,11 +31,19 @@ export class FakeHls {
   startPosition = -1;
   /** The playlist as last read, for a player that asks where its segments begin. */
   latestLevelDetails: { fragments: { start: number; end: number }[] } | null = null;
+  /** How long the playlist says its parts are; 0 for one without any. */
+  partTarget = 0;
   /** What setting the decoder up anew does to the video element. */
   onReset = () => {};
   constructor(config: Record<string, unknown>) {
     this.config = config;
     FakeHls.instances.push(this);
+  }
+  get lowLatencyMode() {
+    return this.config.lowLatencyMode as boolean;
+  }
+  set lowLatencyMode(on: boolean) {
+    this.config.lowLatencyMode = on;
   }
   on(event: string, handler: (event: string, data: unknown) => void) {
     (this.handlers[event] ??= []).push(handler);
@@ -97,9 +106,15 @@ export function stream(
   const fragments = Array.from({ length: Math.ceil((end - start) / segment) }, (_, i) => ({
     start: start + i * segment,
     end: start + (i + 1) * segment,
+    duration: segment,
   }));
-  const details = { fragments, edge: end, targetduration: segment };
   const player = hls.instances.at(-1)!;
+  const details = {
+    fragments,
+    edge: end,
+    targetduration: segment,
+    partTarget: player.partTarget,
+  };
   player.latestLevelDetails = details;
   player.emit("levelUpdated", { details });
   // The picture is loaded: a media element with nothing loaded is not moved about.
