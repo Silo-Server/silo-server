@@ -72,19 +72,30 @@ func TestPictureTracksRankAfterText(t *testing.T) {
 		t.Fatalf("candidates = %v, want %v", got, want)
 	}
 	// The build is queued by the source it reads first: the download here, and
-	// the pictures once it is gone.
-	queued := func(w *world) bool {
+	// the pictures once it is gone, at a retry too.
+	queued := func(w *world, row *Row) bool {
 		t.Helper()
 		queue := &fileQueue{}
-		if _, err := NewService(rowOf{}, pictureLister(w, nil), queue).Transcript(t.Context(), w.file, "en"); err != nil || len(queue.files) != 1 {
+		if _, err := NewService(rowOf{row: row}, pictureLister(w, row), queue).Transcript(t.Context(), w.file, "en"); err != nil || len(queue.files) != 1 {
 			t.Fatalf("queued %v (%v), want one build", queue.files, err)
 		}
 		return queue.pictures
 	}
 	bare := newWorld(t)
 	bare.file.Container, bare.file.SubtitleTracks = "mkv", w.file.SubtitleTracks
-	if queued(w) || !queued(bare) {
-		t.Fatalf("queued as pictures: with a download %v, without %v; want false and true", queued(w), queued(bare))
+	due := time.Now().Add(-time.Hour)
+	failed := func(w *world) *Row {
+		lists, err := pictureLister(w, nil).Candidates(t.Context(), []*models.MediaFile{w.file}, "en", nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return &Row{State: StateFailed, Version: PayloadVersion, Identity: IdentityOf(w.file), Source: Source{Skipped: refsOf(lists[describeFileID])}, RetryAfter: &due}
+	}
+	if queued(w, nil) || queued(w, failed(w)) {
+		t.Error("a file with a download is queued as pictures")
+	}
+	if !queued(bare, nil) || !queued(bare, failed(bare)) {
+		t.Error("a file with pictures alone, or its retry, is queued as text")
 	}
 	if got := list(pictureLister(w, nil), "fr"); got != nil {
 		t.Fatalf("French candidates = %v, want none", got)

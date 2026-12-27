@@ -3,7 +3,6 @@ package dialogue
 import (
 	"context"
 	"log/slog"
-	"slices"
 	"time"
 
 	"github.com/Silo-Server/silo-server/internal/models"
@@ -102,17 +101,27 @@ func (s *Service) Transcript(ctx context.Context, file *models.MediaFile, langua
 	case stateFailed:
 		// Pictures that cannot be read are no subtitles in the language, so a
 		// reader goes on to one the file has as text.
-		if cur.Chosen == nil && !slices.ContainsFunc(cur.Skipped, func(r SourceRef) bool { return r.Kind != KindPicture }) {
+		if cur.Chosen == nil && startsWithPictures(cur) {
 			return FileTranscript{Status: FileNoSubtitles}, nil
 		}
 		return FileTranscript{Status: FileFailed}, nil
 	default:
-		pictures := cur.Chosen != nil && cur.Chosen.Kind == KindPicture
-		if err := s.queue.Enqueue(file, language, pictures); err != nil {
+		if err := s.queue.Enqueue(file, language, startsWithPictures(cur)); err != nil {
 			return FileTranscript{}, err
 		}
 		return FileTranscript{Status: FilePreparing}, nil
 	}
+}
+
+// startsWithPictures reports whether the first source a build of src reads is a
+// picture track: the one chosen or, for a retry, which reads every skipped
+// source again, the first of those. Text ranks before pictures, so a retry that
+// starts with them has no text.
+func startsWithPictures(src Source) bool {
+	if src.Chosen != nil {
+		return src.Chosen.Kind == KindPicture
+	}
+	return len(src.Skipped) > 0 && src.Skipped[0].Kind == KindPicture
 }
 
 // readFile decodes the stored transcript of file. A row rewritten since the
