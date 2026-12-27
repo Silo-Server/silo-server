@@ -181,3 +181,44 @@ func TestSeasonEpisodeEditsKeepTitleDetailsDB(t *testing.T) {
 		}
 	}
 }
+
+// An unchanged season is absent from INSERT ... RETURNING. It must still
+// supply its stored ID, even among changes to other seasons numbered alike.
+func TestSeasonRefreshKeepsUnchangedRowsDB(t *testing.T) {
+	ctx := t.Context()
+	first := newArtworkLockFixture(t, "same-season")
+	second := newArtworkLockFixture(t, "other-season")
+	first.edit(t, []int{fieldNameLocked, fieldOverviewLocked, fieldReleaseDatesLocked})
+	season := *first.season
+	season.ContentID = "candidate-" + first.seriesID
+	season.Title = "Ignored provider title"
+	batchEquivExec(t, first.pool, `UPDATE seasons SET updated_at = '2000-06-01' WHERE content_id = $1`, first.season.ContentID)
+	check := func() {
+		t.Helper()
+		stored, err := first.seasons.GetBySeriesAndNumber(ctx, first.seriesID, 1)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if season.ContentID != stored.ContentID || stored.Title != lockTestEditedTitle || stored.UpdatedAt.Year() != 2000 {
+			t.Errorf("refreshed ID %q, stored %q, title %q, updated %v", season.ContentID, stored.ContentID, stored.Title, stored.UpdatedAt)
+		}
+	}
+	if err := first.seasons.Upsert(ctx, &season); err != nil {
+		t.Fatal(err)
+	}
+	check()
+	season.ContentID = "candidate-" + first.seriesID
+	other := second.providerSeason()
+	other.ContentID = "candidate-" + second.seriesID
+	if err := first.seasons.BulkUpsert(ctx, []*models.Season{&season, other}); err != nil {
+		t.Fatal(err)
+	}
+	check()
+	got, err := second.seasons.GetBySeriesAndNumber(ctx, second.seriesID, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if other.ContentID != second.season.ContentID || got.Title != other.Title {
+		t.Errorf("changed season ID %q, title %q", other.ContentID, got.Title)
+	}
+}
