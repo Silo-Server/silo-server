@@ -762,36 +762,6 @@ func TestAudiobookResumesPastTheFileThatFailed(t *testing.T) {
 	}
 }
 
-// FFmpeg keeps reading the file it opened when another one takes its place, so
-// what it reports says nothing about the new file, even one that a copy tool
-// gave the old one's size and modification time.
-func TestConversionDoesNotBlameAReplacedFile(t *testing.T) {
-	ffmpeg, _ := standInConverter(t, "until [ -e replaced.ts ]; do sleep 0.01; done\n"+ffmpegMissingAACDecoder+"exec sleep 60\n")
-	source, replacement := writeProbeFile(t, "xHE-AAC"), writeProbeFile(t, "xHE-AAC")
-	info, err := os.Stat(source)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := os.Chtimes(replacement, info.ModTime(), info.ModTime()); err != nil {
-		t.Fatal(err)
-	}
-	s := startStandInHLS(t, ffmpeg, 0, source)
-	if err := os.Rename(replacement, source); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(s.Opts().OutputDir, "replaced.ts"), nil, 0o600); err != nil {
-		t.Fatal(err)
-	}
-
-	if err := awaitExit(t, s); !errors.Is(err, errAudioUndecodable) {
-		t.Errorf("the run ended with %v, want %v", err, errAudioUndecodable)
-	}
-
-	if !AudioTrackDecodes(t.Context(), ffmpeg, source, 0, 60, 0) {
-		t.Error("the replacement is refused for what FFmpeg found in the old file")
-	}
-}
-
 // A damaged file can draw a message for every packet. Decoding the playable file
 // after it for each would hold segments back until their requests time out.
 func TestJoinedConversionDecodesAPlayableStretchOnce(t *testing.T) {
@@ -803,31 +773,6 @@ func TestJoinedConversionDecodesAPlayableStretchOnce(t *testing.T) {
 	}
 	if got := strings.Count(strings.Join(calls(), "\n"), "-f null"); got != 1 {
 		t.Errorf("decoded the second file %d times, want 1", got)
-	}
-}
-
-// A file of a joined book can be replaced after a message about the file before
-// it had it checked. The replacement then says nothing about what FFmpeg reads.
-func TestJoinedConversionDoesNotTrustAReplacedFile(t *testing.T) {
-	ffmpeg, calls := standInConverter(t, ffmpegMissingAACDecoder+"echo >started.ts\nuntil [ -e replaced.ts ]; do sleep 0.01; done\n"+ffmpegMissingAACDecoder)
-	second, replacement := writeProbeFile(t, "xHE-AAC"), writeProbeFile(t, "xHE-AAC")
-	s := startStandInHLS(t, ffmpeg, 54, writeProbeFile(t, "LC"), second)
-	awaitFile(t, s, "started.ts")
-	for deadline := time.Now().Add(20 * time.Second); s.currentAudioGuard().suspected() || !strings.Contains(strings.Join(calls(), "\n"), "-f null"); {
-		if time.Now().After(deadline) {
-			t.Fatal("the first message was not checked")
-		}
-		time.Sleep(5 * time.Millisecond) //nolint:forbidigo // Polls observable state: the check runs in processes of its own.
-	}
-	if err := os.Rename(replacement, second); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(s.Opts().OutputDir, "replaced.ts"), nil, 0o600); err != nil {
-		t.Fatal(err)
-	}
-
-	if err := awaitExit(t, s); !errors.Is(err, errAudioUndecodable) {
-		t.Errorf("the run ended with %v, want %v", err, errAudioUndecodable)
 	}
 }
 

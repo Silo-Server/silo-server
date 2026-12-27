@@ -327,7 +327,12 @@ func (c *conversionSource) rememberUndecodable(failed *conversionFile) {
 // because a damaged file can draw many messages.
 func (c *conversionSource) xheAAC(ctx context.Context, file *conversionFile) (bool, error) {
 	if file.profiled {
-		return file.xheAAC, nil
+		if file == &c.files[c.startFile()] {
+			// FFmpeg opened this one before it logged anything, so it does not
+			// read a file that replaced it since.
+			return file.xheAAC, nil
+		}
+		return file.xheAAC, c.unchanged(ctx, file)
 	}
 	profile, err := audioTrackProfile(ctx, c.bin, file.path, c.audioIndex)
 	if changed := c.unchanged(ctx, file); changed != nil {

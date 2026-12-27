@@ -1,0 +1,80 @@
+package playback
+
+import (
+	"errors"
+	"os"
+	"path/filepath"
+	"testing"
+	"time"
+)
+
+// FFmpeg keeps reading the file it opened when another one takes its place, so
+// what it reports says nothing about the new file, even one that a copy tool
+// gave the old one's size and modification time.
+func TestConversionDoesNotBlameAReplacedFile(t *testing.T) {
+	ffmpeg, _ := standInConverter(t, "until [ -e replaced.ts ]; do sleep 0.01; done\n"+ffmpegMissingAACDecoder+"exec sleep 60\n")
+	source, replacement := writeProbeFile(t, "xHE-AAC"), writeProbeFile(t, "xHE-AAC")
+	info, err := os.Stat(source)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chtimes(replacement, info.ModTime(), info.ModTime()); err != nil {
+		t.Fatal(err)
+	}
+	s := startStandInHLS(t, ffmpeg, 0, source)
+	if err := os.Rename(replacement, source); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(s.Opts().OutputDir, "replaced.ts"), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := awaitExit(t, s); !errors.Is(err, errAudioUndecodable) {
+		t.Errorf("the run ended with %v, want %v", err, errAudioUndecodable)
+	}
+
+	if !AudioTrackDecodes(t.Context(), ffmpeg, source, 0, 60, 0) {
+		t.Error("the replacement is refused for what FFmpeg found in the old file")
+	}
+}
+
+// A file of a joined book can be replaced after a message about the file before
+// it had it checked. What the check found then says nothing about what FFmpeg
+// reads. The file the run started in is open already, so it can be replaced.
+func TestJoinedConversionDoesNotTrustAReplacedFile(t *testing.T) {
+	for _, test := range []struct {
+		name   string
+		files  [2]string
+		number int // of the file replaced by one with xHE-AAC
+		want   error
+	}{
+		{name: "found to decode", files: [2]string{"LC", "xHE-AAC"}, number: 1, want: errAudioUndecodable},
+		{name: "found to be ordinary AAC", files: [2]string{"LC", "LC"}, number: 1, want: errAudioUndecodable},
+		{name: "open already", files: [2]string{"LC", "LC"}, number: 0},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			ffmpeg, _ := standInConverter(t, ffmpegMissingAACDecoder+"until [ -e replaced.ts ]; do sleep 0.01; done\n"+ffmpegMissingAACDecoder)
+			writeProbeScript(t, ffmpeg, ": >\"$input.asked\"\n")
+			files := []string{writeProbeFile(t, test.files[0]), writeProbeFile(t, test.files[1])}
+			replacement := writeProbeFile(t, "xHE-AAC")
+			s := startStandInHLS(t, ffmpeg, 54, files...)
+			asked := func() bool { _, err := os.Stat(files[1] + ".asked"); return err == nil }
+			for deadline := time.Now().Add(20 * time.Second); !asked() || s.currentAudioGuard().suspected(); {
+				if time.Now().After(deadline) {
+					t.Fatal("the first message was not checked")
+				}
+				time.Sleep(5 * time.Millisecond) //nolint:forbidigo // Polls observable state: the check runs in processes of its own.
+			}
+			if err := os.Rename(replacement, files[test.number]); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(filepath.Join(s.Opts().OutputDir, "replaced.ts"), nil, 0o600); err != nil {
+				t.Fatal(err)
+			}
+
+			if err := awaitExit(t, s); !errors.Is(err, test.want) {
+				t.Errorf("the run ended with %v, want %v", err, test.want)
+			}
+		})
+	}
+}
