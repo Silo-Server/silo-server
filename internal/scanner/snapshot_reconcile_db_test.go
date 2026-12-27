@@ -504,6 +504,59 @@ func TestLibraryPathReplacementPrunesRemovedPathSnapshotsDB(t *testing.T) {
 		}
 	})
 
+	for _, confirmed := range []bool{false, true} {
+		t.Run(fmt.Sprintf("transfer_commits_after_inventory/confirmed=%t", confirmed), func(t *testing.T) {
+			ctx := t.Context()
+			root := t.TempDir()
+			pool, source, scan := snapshotReconcileLibrary(t, root)
+			owner := seedDeadRootTestFolder(t, pool, "movies", "Parent")
+			var id int
+			if err := pool.QueryRow(ctx, `INSERT INTO media_files (media_folder_id, file_path, file_size)
+				VALUES ($1, $2, 1024) RETURNING id`, source.ID, filepath.Join(root, "Alpha.mkv")).Scan(&id); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := pool.Exec(ctx, `INSERT INTO downloaded_subtitles (media_file_id, provider, language, format, s3_key)
+				VALUES ($1, 'test', 'en', 'srt', $2)`, id, fmt.Sprintf("transfer-%d.srt", id)); err != nil {
+				t.Fatal(err)
+			}
+			// The transfer's timestamp predates the scan, but the scan still
+			// sees the old owner until the other connection commits.
+			tx, err := pool.Begin(ctx)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer func() { _ = tx.Rollback(ctx) }()
+			if _, err := tx.Exec(ctx, `UPDATE media_files SET media_folder_id = $1, updated_at = clock_timestamp() WHERE id = $2`, owner, id); err != nil {
+				t.Fatal(err)
+			}
+			at, err := scan.scanInventoryTime(ctx)
+			if err != nil {
+				t.Fatal(err)
+			}
+			scope, err := scan.scanScope(ctx, source, source.Paths, source.Paths)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(scope.unseenExisting) != 1 || scope.unseenExisting[0].ID != id {
+				t.Fatalf("old inventory did not see file %d", id)
+			}
+			if err := tx.Commit(ctx); err != nil {
+				t.Fatal(err)
+			}
+			if err := scan.applyScopedScan(ctx, source, scope, confirmed, nil, at); err != nil {
+				t.Fatal(err)
+			}
+			var kept bool
+			if err := pool.QueryRow(ctx, `SELECT EXISTS (
+				SELECT 1 FROM media_files mf JOIN downloaded_subtitles ds ON ds.media_file_id = mf.id
+				WHERE mf.id = $1 AND mf.media_folder_id = $2 AND mf.missing_since IS NULL
+			)`, id, owner).Scan(&kept); err != nil || !kept || scope.result.Missing != 0 || scope.result.FilesDeleted != 0 {
+				t.Fatalf("transferred file and subtitle kept = %t, missing = %d, deleted = %d: %v",
+					kept, scope.result.Missing, scope.result.FilesDeleted, err)
+			}
+		})
+	}
+
 	t.Run("unverified_transfer_survives_unrelated_trash_sweep", func(t *testing.T) {
 		ctx := t.Context()
 		root, otherRoot := t.TempDir(), t.TempDir()
@@ -545,18 +598,19 @@ func TestLibraryPathReplacementPrunesRemovedPathSnapshotsDB(t *testing.T) {
 		}
 		check := func(missing bool) {
 			t.Helper()
-			var kept bool
-			if err := pool.QueryRow(ctx, `SELECT EXISTS (
-				SELECT 1 FROM media_files mf
+			// The previous scanner only knows the pending_move hold. A
+			// rollback must not let its partial sweep discard the transfer.
+			var held bool
+			if err := pool.QueryRow(ctx, `SELECT mf.identity_json ? 'pending_move' FROM media_files mf
 				JOIN media_items mi ON mi.content_id = mf.content_id AND mi.type = 'movie'
 				JOIN downloaded_subtitles ds ON ds.media_file_id = mf.id
 				WHERE mf.id = $1 AND mf.media_folder_id = $2 AND mf.content_id = $3
-				  AND mf.file_path = $4 AND (mf.missing_since IS NOT NULL) = $5
-			)`, id, parent.ID, item, path, missing).Scan(&kept); err != nil {
-				t.Fatal(err)
+				  AND mf.file_path = $4 AND (mf.missing_since IS NOT NULL) = $5`,
+				id, parent.ID, item, path, missing).Scan(&held); err != nil {
+				t.Fatalf("expected transferred file %d with its movie and subtitle, missing=%v: %v", id, missing, err)
 			}
-			if !kept {
-				t.Fatalf("expected transferred file %d with its movie and subtitle, missing=%v", id, missing)
+			if held != missing {
+				t.Errorf("previous scanner sees transfer hold = %t, want %t", held, missing)
 			}
 		}
 		check(true)

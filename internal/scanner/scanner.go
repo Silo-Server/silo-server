@@ -2344,7 +2344,7 @@ func (s *Scanner) applyScopedScan(
 	}
 	logProtectedMissingSkips(ctx, folder.ID, scope.result.MissingSkippedProtected, protectedRoots)
 	s.finishDepartures(ctx, folder, departureCleanup{ids: ids, idsBefore: inventoryAt, idsSpareHeld: len(protectedRoots) != 0})
-	deleted, missing, contentIDs, err := s.fileRepo.deleteEmptyRootFiles(ctx, ids, inventoryAt, len(protectedRoots) != 0)
+	deleted, missing, contentIDs, err := s.fileRepo.deleteEmptyRootFiles(ctx, folder.ID, ids, inventoryAt, len(protectedRoots) != 0)
 	if err != nil {
 		return fmt.Errorf("deleting stale files for scope %q: %w", scope.reconcileRoots[0], err)
 	}
@@ -2402,6 +2402,9 @@ func (s *Scanner) markMissingExcludingProtected(
 	result *ScanResult,
 ) {
 	now := time.Now().UTC()
+	// A subtree or incomplete inventory may miss a move's destination.
+	protectMoves := inventoryAt.IsZero() || len(protectedRoots) != 0
+	before := optionalTime(inventoryAt)
 	for _, existing := range existingFiles {
 		if seenPaths[existing.FilePath] {
 			continue
@@ -2415,13 +2418,7 @@ func (s *Scanner) markMissingExcludingProtected(
 		if existing.MissingSince != nil {
 			continue
 		}
-		var err error
-		if inventoryAt.IsZero() {
-			err = s.fileRepo.markMissing(ctx, folderID, existing.ID, existing.FilePath, now, true)
-		} else {
-			// A scoped scan can restore the same path while other roots walk.
-			err = s.fileRepo.markMissingWrittenBefore(ctx, existing.ID, existing.FilePath, now, inventoryAt, len(protectedRoots) != 0)
-		}
+		err := s.fileRepo.markMissing(ctx, folderID, existing.ID, existing.FilePath, now, before, protectMoves)
 		if err != nil {
 			if errors.Is(err, ErrFileNotFound) {
 				// The row was moved, protected or deleted after the walk.
@@ -3406,7 +3403,7 @@ func (s *Scanner) markVanishedFile(ctx context.Context, folder *models.MediaFold
 				return vanishedFileNeedsSweep, fmt.Errorf("media file %s not found, but its library root is unreachable or empty (lost mount?): %s; the file stays listed until the root is back, or until its cleanup is confirmed after a library scan",
 					filePath, strings.Join(offlineRoots, ", "))
 			}
-			err = s.fileRepo.MarkMissingWrittenBefore(ctx, file.ID, file.FilePath, time.Now().UTC(), checkedAt)
+			err = s.fileRepo.MarkMissingWrittenBefore(ctx, folder.ID, file.ID, file.FilePath, time.Now().UTC(), checkedAt)
 			if errors.Is(err, ErrFileNotFound) {
 				continue
 			}

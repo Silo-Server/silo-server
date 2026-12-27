@@ -523,7 +523,7 @@ func TestDelayedSubtreeConfirmationDoesNotHideDeletionDB(t *testing.T) {
 			if inventoryAt.IsZero() {
 				t.Fatal("did not start a later inventory")
 			}
-			if err := scan.fileRepo.MarkMissingWrittenBefore(ctx, row.ID, path, time.Now(), inventoryAt); err != nil {
+			if err := scan.fileRepo.MarkMissingWrittenBefore(ctx, folder.ID, row.ID, path, time.Now(), inventoryAt); err != nil {
 				t.Fatalf("older scoped sighting hid a deletion from a newer inventory: %v", err)
 			}
 		})

@@ -392,6 +392,10 @@ one must finish. They need no migration.
   scan instead of taking a new row, and that walk keeps every held source.
   A move that keeps its group records no departure, so the location it left
   is repaired after the relink, once per location in a directory scan.
+  A library transfer uses the same hold if the scanner cannot read the
+  destination's ignore rules. The file stays hidden until a scan finds it
+  again or a complete inventory confirms its absence. Scanners that already
+  understand move holds keep the file during partial sweeps after a rollback.
 - **`pending_departure`** records the group a file left when a single-file
   scan or relink wrote its new group key but could not finish the old
   group's snapshot repair. **`pending_provider_check`** records that the new
@@ -404,6 +408,9 @@ one must finish. They need no migration.
 
 A full video scan defers its missing pass until every root is walked, so a
 file restored meanwhile needs a newer sighting than the scan's inventory time.
+Both the missing pass and confirmed empty-root deletion check the file's owner
+when they write. A transfer can take its timestamp before the inventory starts
+and commit after the walk has read the previous owner.
 The full scan holds a shared advisory lock for its library
 (`FileRepository.holdFullScanInventory`) from before it reads that time until
 its last cleanup, on a session outside the query pool so that a

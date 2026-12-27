@@ -3136,41 +3136,24 @@ func claimRepresentativeWindow(limit int) int {
 // move still protects its row from cleanup. A transfer, relink or deletion
 // that won the race returns ErrFileNotFound.
 func (r *FileRepository) MarkMissing(ctx context.Context, folderID, id int, filePath string, since time.Time) error {
-	return r.markMissing(ctx, folderID, id, filePath, since, false)
+	return r.markMissing(ctx, folderID, id, filePath, since, nil, false)
 }
 
-// A subtree walk can miss a move to another directory in the same library.
-func (r *FileRepository) markMissing(ctx context.Context, folderID, id int, filePath string, since time.Time, protectMoves bool) error {
+// MarkMissingWrittenBefore leaves a file alone if a later scan has seen it
+// since this inventory began. As with a transfer, it returns ErrFileNotFound.
+func (r *FileRepository) MarkMissingWrittenBefore(ctx context.Context, folderID, id int, filePath string, since, before time.Time) error {
+	return r.markMissing(ctx, folderID, id, filePath, since, &before, false)
+}
+
+// A transfer can keep the path and take its timestamp before the scan,
+// yet commit after the walk reads the old owner. Check ownership at write time.
+func (r *FileRepository) markMissing(ctx context.Context, folderID, id int, filePath string, since time.Time, before *time.Time, protectMoves bool) error {
 	tag, err := r.pool.Exec(ctx,
 		`UPDATE media_files SET missing_since = $1, updated_at = GREATEST(updated_at, NOW())
 		 WHERE id = $2 AND file_path = $3 AND media_folder_id = $4
-		   AND NOT ($5 AND identity_json ? 'pending_move')`,
-		since, id, filePath, folderID, protectMoves,
-	)
-	if err != nil {
-		return fmt.Errorf("marking file missing: %w", err)
-	}
-	if tag.RowsAffected() == 0 {
-		return ErrFileNotFound
-	}
-	return nil
-}
-
-// MarkMissingWrittenBefore is MarkMissing for a row last written before
-// before. A row another scan wrote since then is left alone and reported as
-// ErrFileNotFound, so a scan cannot hide a file a later scan just indexed.
-func (r *FileRepository) MarkMissingWrittenBefore(ctx context.Context, id int, filePath string, since, before time.Time) error {
-	return r.markMissingWrittenBefore(ctx, id, filePath, since, before, false)
-}
-
-// An incomplete inventory may have missed the destination of an earlier
-// move, even when the source's root was fully readable.
-func (r *FileRepository) markMissingWrittenBefore(ctx context.Context, id int, filePath string, since, before time.Time, protectMoves bool) error {
-	tag, err := r.pool.Exec(ctx,
-		`UPDATE media_files SET missing_since = $1, updated_at = NOW()
-		 WHERE id = $2 AND file_path = $3 AND updated_at < $4
-		   AND NOT ($5 AND identity_json ? 'pending_move')`,
-		since, id, filePath, before, protectMoves,
+		   AND ($5::timestamptz IS NULL OR updated_at < $5)
+		   AND NOT ($6 AND identity_json ? 'pending_move')`,
+		since, id, filePath, folderID, before, protectMoves,
 	)
 	if err != nil {
 		return fmt.Errorf("marking file missing: %w", err)
@@ -3366,20 +3349,20 @@ func (r *FileRepository) ListRootsWithOnlyMissingFiles(ctx context.Context, fold
 // Confirming an empty root allows cleanup there. A partial inventory still
 // cannot settle a pending move or an unverified library transfer.
 // Count newly missing files from the same rows the database actually deleted.
-func (r *FileRepository) deleteEmptyRootFiles(ctx context.Context, ids []int, inventoryAt time.Time, partial bool) (deleted, missing int, contentIDs []string, err error) {
+func (r *FileRepository) deleteEmptyRootFiles(ctx context.Context, folderID int, ids []int, inventoryAt time.Time, partial bool) (deleted, missing int, contentIDs []string, err error) {
 	if len(ids) == 0 {
 		return 0, 0, nil, nil
 	}
 	err = r.pool.QueryRow(ctx, `WITH deleted AS (
-		DELETE FROM media_files mf WHERE id = ANY($1) AND updated_at < $2
-		  AND NOT ($3 AND `+catalog.FileNeedsInventorySQL+`)
+		DELETE FROM media_files mf WHERE media_folder_id = $1 AND id = ANY($2) AND updated_at < $3
+		  AND NOT ($4 AND `+catalog.FileNeedsInventorySQL+`)
 		  AND NOT (identity_json ? 'pending_departure')
 		RETURNING id, extra_id, missing_since, content_id
 	)`+catalog.ClearEmptiedExtraStillsCTE+`
 	SELECT count(*), count(*) FILTER (WHERE missing_since IS NULL),
 	       array_agg(DISTINCT content_id) FILTER (WHERE content_id IS NOT NULL AND missing_since IS NOT NULL)
 	FROM deleted`,
-		ids, inventoryAt, partial,
+		folderID, ids, inventoryAt, partial,
 	).Scan(&deleted, &missing, &contentIDs)
 	return deleted, missing, contentIDs, err
 }
