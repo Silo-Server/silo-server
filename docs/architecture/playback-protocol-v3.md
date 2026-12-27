@@ -1994,13 +1994,24 @@ seconds from its start, its middle, and the position playback starts from. A
 conversion that still reaches a part FFmpeg cannot decode stops there: the
 progressive response breaks off, and HLS segments from that point on fail,
 while the earlier ones stay playable. Segments finished while the server checks
-FFmpeg's message wait for the outcome. The server that ran the conversion
-remembers the track as it was when FFmpeg opened it: a repeated request fails
-at once without another conversion, its next plan gives this refusal, and a
-file that replaces it is checked afresh. For an Audiobookshelf book that joins
-several files, it remembers that list, the length played of each file, and the
-file that failed. It refuses a start in or before that file, still converts from
-a later one, and refuses none of them alone.
+FFmpeg's message wait for the outcome. The server process that ran the
+conversion remembers the track as it was when FFmpeg opened it, until it
+restarts: a repeated request there fails at once without another conversion,
+and a file that replaces it is checked afresh. For an Audiobookshelf book that
+joins several files, it remembers that list, the length played of each file, and
+the file that failed. It refuses a start before the end of that file, still
+converts from a later one, and refuses none of them alone.
+
+The next plan gives this refusal only when the process that plans also ran the
+conversion. The finding is not sent to other processes. When a transcode node or
+another replica ran it, the planner has only its own samples, which can all
+decode, and can offer a conversion again. That node then refuses it at once, and
+a node that has not met the failure converts up to the same part. Within an
+attempt, `attempted_plan_keys` and `attempt_count` bound the recovery: a plan
+that failed is not offered again, and the attempt ends in a terminal, which can
+be another one than `audio_conversion_unsupported`. A new attempt can start the
+conversion once more.
+
 `source_metadata_incomplete` is retryable:
 the file has not been probed yet or lacks a field a route needs.
 `source_unreadable` is not: ffprobe rejected the effective file (empty,
