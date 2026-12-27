@@ -943,15 +943,21 @@ func (r *rendition) runEpoch(ep *epochState, reader livetv.RingReader, carry []b
 	if !res.fromFeed {
 		<-fed
 	}
-	// Which of its ends was seen first says nothing about the disk.
-	cut.stop()
-	if stderr.diskFull() || cut.diskFull() {
-		res.out = outDiskFull
-	}
+	res.out = endOf(res.out, cut, stderr)
 	r.mu.Lock()
 	res.segments = ep.read > 0 // not those of a run it went on after
 	r.mu.Unlock()
 	return res
+}
+
+// endOf is what a run ended for, once nothing of it is left. Which of its ends was seen
+// first says nothing about the disk.
+func endOf(seen outcome, cut *cutting, stderr *stderrLog) outcome {
+	cut.stop()
+	if stderr.diskFull() || cut.diskFull() {
+		return outDiskFull
+	}
+	return seen
 }
 
 func (r *rendition) waitExited(exited <-chan error) {

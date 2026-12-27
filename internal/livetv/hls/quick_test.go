@@ -965,32 +965,64 @@ func TestAWindowIsOfWhatIsListed(t *testing.T) {
 	}
 }
 
-// A full disk ends the cutter, and with it the process that writes to it. Whichever is
-// seen first, also the end of the input, the disk is what the run ended for.
-func TestAFullDiskIsWhatARunEndsFor(t *testing.T) {
+// A full disk ends the cutter, and the run with it.
+func TestAFullDiskEndsARun(t *testing.T) {
 	ffmpeg := useFakeFFmpeg(t, "through")
 	p, _ := testPackager(t, ffmpeg.path, 0)
-	for name, over := range map[string]bool{"the input over": true, "the input going on": false} {
-		full, err := os.OpenFile("/dev/full", os.O_WRONLY, 0)
-		if err != nil {
-			t.Skip("this system has no device that is always full")
+	from := &passedPictures{ring: newBoundedRing(1 << 20), all: stampedPictures(400, 80, stampHz), at: 2 * 188}
+	from.pass(200)
+	r := newRendition(t.Context(), p, livetv.PackageRequest{IngestID: "ingest1", Plan: copyPlan(), Input: from.ring.Reader})
+	run, err := r.newEpoch()
+	if err != nil {
+		t.Fatal(err)
+	}
+	run.cut.file = fullDisk(t)
+	if got := r.runEpoch(run, r.req.Input(), nil); got.out != outDiskFull {
+		t.Errorf("the run ended for %v (%v)", got.out, got.err)
+	}
+	r.finish(nil)
+}
+
+// Other ends of the run can be seen before that one, such as the end of its input. The disk
+// is what it ended for all the same.
+func TestAFullDiskIsWhatARunEndsFor(t *testing.T) {
+	for _, full := range []bool{true, false} {
+		c, _ := cutStream(t, nil, nil)
+		if full {
+			c.file = fullDisk(t)
 		}
-		from := &passedPictures{ring: newBoundedRing(1 << 20), all: stampedPictures(400, 80, stampHz), at: 2 * 188}
-		from.pass(200)
-		if over {
-			from.ring.Close()
-		}
-		r := newRendition(t.Context(), p, livetv.PackageRequest{IngestID: "ingest1", Plan: copyPlan(), Input: from.ring.Reader})
-		run, err := r.newEpoch()
+		cut, err := c.begin()
 		if err != nil {
 			t.Fatal(err)
 		}
-		run.cut.file = full
-		if got := r.runEpoch(run, r.req.Input(), nil); got.out != outDiskFull {
-			t.Errorf("%s: the run ended for %v (%v)", name, got.out, got.err)
+		if _, err := cut.to.Write(stampedPictures(10, 80, stampHz)); err != nil {
+			t.Fatal(err)
 		}
-		r.finish(nil)
+		cut.started() // the process has ended: what it wrote is all there is
+		<-cut.done
+		stderr := newStderrLog(nil)
+		for _, seen := range []outcome{outEOF, outExited, outStalled, outLapped} {
+			want := seen
+			if full {
+				want = outDiskFull
+			}
+			if got := endOf(seen, cut, stderr); got != want {
+				t.Errorf("the disk full %t: ended for %v, and %v was seen; want %v", full, got, seen, want)
+			}
+		}
+		stderr.close()
 	}
+}
+
+// fullDisk is a file on a disk that is full.
+func fullDisk(t *testing.T) *os.File {
+	t.Helper()
+	full, err := os.OpenFile("/dev/full", os.O_WRONLY, 0)
+	if err != nil {
+		t.Skip("this system has no device that is always full")
+	}
+	t.Cleanup(func() { _ = full.Close() })
+	return full
 }
 
 // A source can break off within every segment. What that leaves is kept until there is a
