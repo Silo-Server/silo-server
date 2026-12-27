@@ -433,9 +433,14 @@ func (r *Repository) recomputeAggregate(ctx context.Context, exec requestExecuto
 			break
 		}
 	}
+	// A season target can complete only after the library check passes
+	// (completionCheck or retireStalledTargets). Keep that proof in the
+	// same transaction, including when download refresh finishes the last
+	// target. A router alone can complete a movie or whole series.
 	req, err := scanRequest(exec.QueryRow(ctx, `
 		UPDATE media_requests
 		SET status=$2, outcome=$3,
+		    was_available = was_available OR ($2 = 'completed' AND media_type = 'series' AND cardinality(seasons) > 0),
 		    last_error = CASE WHEN $3 = 'failed' THEN $4 ELSE '' END,
 		    completed_at = CASE WHEN $2 = 'completed' AND completed_at IS NULL THEN now() ELSE completed_at END,
 		    updated_at = now()

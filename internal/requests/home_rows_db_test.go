@@ -113,6 +113,64 @@ func TestCompletedRequestAfterLibraryRemovalDatabase(t *testing.T) {
 	check("restored", StateAvailable, true)
 }
 
+// Refresh can finish the last target between reconcile passes. Remove the
+// episodes before a notification or request read can observe the match.
+func TestDownloadRefreshRemembersConfirmedSeasonsDatabase(t *testing.T) {
+	pool, prefix, account, _, _ := newRequestRowsDB(t)
+	ctx := t.Context()
+	repo := NewRepository(pool, nil)
+	installation := 1
+	fc := &fulfillContext{
+		integrations: []Integration{{ID: "router", Enabled: true, InstallationID: &installation, CapabilityID: "check"}},
+		features:     map[routerCapabilityKey]RouterFeatures{{installation, "check"}: {APIKeyOptional: true, ReportsDownloadProgress: true}},
+	}
+	for _, tc := range []struct {
+		mediaType MediaType
+		seasons   []int
+		confirmed bool
+	}{
+		{MediaTypeSeries, []int{1}, true},
+		{MediaTypeMovie, []int{}, false},
+	} {
+		t.Run(string(tc.mediaType), func(t *testing.T) {
+			id := prefix + string(tc.mediaType)
+			tmdbID := 1_500_000_000 + rand.IntN(100_000_000)
+			if _, err := pool.Exec(ctx, `INSERT INTO media_requests
+				(id, media_type, tmdb_id, title, status, seasons, requested_by_user_id, requested_by_profile_id)
+				VALUES ($1, $2, $3, $1, 'downloading', $4, $5, 'p1')`, id, tc.mediaType, tmdbID, tc.seasons, account); err != nil {
+				t.Fatal(err)
+			}
+			req, err := repo.GetRequest(ctx, id)
+			if err != nil {
+				t.Fatal(err)
+			}
+			target, err := repo.CreateTarget(ctx, Target{RequestID: id, Quality: Quality1080p, Status: StatusDownloading})
+			if err != nil {
+				t.Fatal(err)
+			}
+			target.IntegrationID, target.Download = "router", &DownloadProgress{}
+			presence := &fakePresence{
+				available: map[MediaType]map[int]bool{MediaTypeSeries: {tmdbID: true}},
+				seasons:   map[string]map[int]SeasonCounts{fakePresenceContentID(MediaTypeSeries, tmdbID): {1: {Aired: 2, Have: 2}}},
+			}
+			svc := NewService(requestsOnStore{repo}, nil, presence)
+			svc.SetRouterProvider(&fakeRouterProvider{statuses: []RouterTargetStatus{{Quality: Quality1080p, Status: StatusCompleted}}})
+			change, _, err := svc.refreshRequestDownloads(ctx, ctx, fc, *req, []Target{target})
+			if err != nil || change != reconcileCompleted {
+				t.Fatalf("refresh = %v, %v, want completed", change, err)
+			}
+			presence.seasons = nil
+			got, err := svc.GetRequest(ctx, Viewer{UserID: account, ProfileID: "p1"}, id)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got.Status != StatusCompleted || got.State() != StateProcessing || got.WasAvailable != tc.confirmed {
+				t.Errorf("after refresh = (%s, %s, %t), want (completed, processing, %t)", got.Status, got.State(), got.WasAvailable, tc.confirmed)
+			}
+		})
+	}
+}
+
 // The request rows list the titles a profile requested that are in the
 // library: not a sibling profile's on the same account, not another
 // account's, not a request still waiting for the library or one that was

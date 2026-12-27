@@ -21,10 +21,14 @@ A request row carries two fields:
 For a completed request, `was_available` records whether Silo has seen
 the requested media in the library. A request page can confirm an import
 even after the notification polling window ends. The notification pass
-records the match before delivery. Upgrades retain past catalog matches
-from request events, targets closed by a presence check, and fulfillment
-deliveries. A notification stamp later than completion also counts. Stamps
-copied from the completion time to suppress old notifications do not.
+records the match before delivery. When download refresh completes a
+season request, it saves the confirmed match with the request status.
+A router can complete a movie or whole series before a scan finds it.
+
+On upgrade, Silo recovers past matches from request events, targets closed
+by a presence check and fulfillment deliveries. A notification stamp later
+than completion also counts. Stamps copied from the completion time to
+suppress old notifications do not.
 
 The web app shows a completed request with `state: processing` and
 `was_available: true` as Unavailable. Restoring the title makes it Available
