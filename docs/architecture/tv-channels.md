@@ -424,7 +424,7 @@ length of a single hidden slot between two shown ones; tune's
 per profile.
 
 The capability document's `allowed` is false for a request that names no
-profile and for a child profile that sees no channel.
+profile and for any profile that sees no channel, an administrator's included.
 
 A profile with any maturity limit, and every child profile, gets a live session
 with no timeshift: the playlist it is served holds only the newest segments.

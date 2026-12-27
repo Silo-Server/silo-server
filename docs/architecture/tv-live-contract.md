@@ -1596,12 +1596,12 @@ listed. A session is judged by the slot on air.
 
 In both modes a direct profile collection allowance also makes the
 collection available even if `default_visible` is false. An allowance of
-the group or account reaches channels only. A child, or a profile limited
-by restricted access, needs at least one visible channel for
-`ProfileCapability.allowed`. A profile without access receives empty
-lists and `404` for inaccessible IDs. It cannot write favorites, hidden
-collections or Home rows. Losing access ends live viewing on recheck.
-An already playing scheduled file continues under library playback policy.
+the group or account reaches channels only. Every profile needs at least
+one visible channel for `ProfileCapability.allowed`. A profile without
+access receives empty lists and `404` for inaccessible IDs. It cannot write
+favorites, hidden collections or Home rows. Losing access ends live viewing
+on recheck. An already playing scheduled file continues under library
+playback policy.
 
 #### Allowances and grants
 
