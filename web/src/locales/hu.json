@@ -84620,6 +84620,18 @@
       "value": "Valaki más módosította ezt. Ellenőrizze a beállításokat, és próbálja újra."
     }
   ],
+  "web.admin.settings.requests.system.importExisting": [
+    {
+      "type": 0,
+      "value": "Meglévő beállítások importálása"
+    }
+  ],
+  "web.admin.settings.requests.system.importExistingHelp": [
+    {
+      "type": 0,
+      "value": "Átmásolja a Silo ehhez a bővítményhez engedélyezett szervereit az API-kulcsaikkal együtt, valamint a használatban lévő kompatibilis útválasztási szabályokat, az eredetiek módosítása nélkül."
+    }
+  ],
   "web.admin.settings.requests.system.label": [
     {
       "type": 0,
@@ -189407,7 +189419,7 @@
   "web.wrapped.actor": [
     {
       "type": 0,
-      "value": "Visszatérő színész"
+      "value": "Leggyakrabban a képernyőjén"
     }
   ],
   "web.wrapped.actorTitles": [
@@ -189422,7 +189434,7 @@
             },
             {
               "type": 0,
-              "value": " különböző cím"
+              "value": " megnézett címben szerepelt"
             }
           ]
         },
@@ -189433,7 +189445,7 @@
             },
             {
               "type": 0,
-              "value": " különböző cím"
+              "value": " megnézett címben szerepelt"
             }
           ]
         }
@@ -189614,6 +189626,258 @@
       "value": "Az év első megtekintett címe"
     }
   ],
+  "web.wrapped.habits.heading": [
+    {
+      "type": 0,
+      "value": "Idei szokásai"
+    }
+  ],
+  "web.wrapped.habits.premiere.label": [
+    {
+      "type": 0,
+      "value": "Megnézve az adás napján"
+    }
+  ],
+  "web.wrapped.habits.premiere.line": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "A(z) "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " című sorozat "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " epizódját az adás napján nézte meg."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "A(z) "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " című sorozat "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " epizódját az adás napján nézte meg."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.habits.sampler.label": [
+    {
+      "type": 0,
+      "value": "Egy-egy epizód"
+    }
+  ],
+  "web.wrapped.habits.sampler.line": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Idén "
+            },
+            {
+              "type": 1,
+              "value": "total"
+            },
+            {
+              "type": 0,
+              "value": " sorozat közül "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " sorozatnak csak egy epizódját nézte meg."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Idén "
+            },
+            {
+              "type": 1,
+              "value": "total"
+            },
+            {
+              "type": 0,
+              "value": " sorozat közül "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " sorozatnak csak egy-egy epizódját nézte meg."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.habits.season.label": [
+    {
+      "type": 0,
+      "value": "Teljes évad egyhuzamban"
+    }
+  ],
+  "web.wrapped.habits.season.line": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "A(z) "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " című sorozat "
+            },
+            {
+              "type": 1,
+              "value": "season"
+            },
+            {
+              "type": 0,
+              "value": ". évadát ("
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " epizód) "
+            },
+            {
+              "type": 1,
+              "value": "days"
+            },
+            {
+              "type": 0,
+              "value": " alatt fejezte be."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "A(z) "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " című sorozat "
+            },
+            {
+              "type": 1,
+              "value": "season"
+            },
+            {
+              "type": 0,
+              "value": ". évadát ("
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " epizód) "
+            },
+            {
+              "type": 1,
+              "value": "days"
+            },
+            {
+              "type": 0,
+              "value": " alatt fejezte be."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.habits.weekday.label": [
+    {
+      "type": 0,
+      "value": "A legtöbb nézés napja"
+    }
+  ],
+  "web.wrapped.habits.weekday.line": [
+    {
+      "type": 0,
+      "value": "A legerősebb napja: "
+    },
+    {
+      "type": 1,
+      "value": "day"
+    },
+    {
+      "type": 0,
+      "value": ", az év során összesen "
+    },
+    {
+      "type": 1,
+      "value": "duration"
+    },
+    {
+      "type": 0,
+      "value": " nézéssel."
+    }
+  ],
   "web.wrapped.imported": [
     {
       "type": 0,
@@ -189628,12 +189892,6 @@
     {
       "type": 0,
       "value": "Idézze fel a történeteket, amelyek megtöltötték az évét, és nézze meg, mit árulnak el Önről."
-    }
-  ],
-  "web.wrapped.inviteDismiss": [
-    {
-      "type": 0,
-      "value": "Wrapped-emlékeztető elrejtése jövő évig"
     }
   ],
   "web.wrapped.inviteLater": [
@@ -189844,142 +190102,6 @@
       "value": "Nem sikerült megosztani az összefoglaló képet. A letöltéshez használja a PNG mentése gombot."
     }
   ],
-  "web.wrapped.signs.binger.name": [
-    {
-      "type": 0,
-      "value": "Az üstökös"
-    }
-  ],
-  "web.wrapped.signs.binger.reading": [
-    {
-      "type": 0,
-      "value": "Ha egy sorozat magával ragadja, egyenesen végigszáguld a történeten. A stáblistánál megállni Önnek csupán választható lehetőség."
-    }
-  ],
-  "web.wrapped.signs.card": [
-    {
-      "type": 0,
-      "value": "Az idei jegyem: "
-    },
-    {
-      "type": 1,
-      "value": "sign"
-    }
-  ],
-  "web.wrapped.signs.cardPrivacy": [
-    {
-      "type": 0,
-      "value": "Csak az évet, az összesített számokat, egy havi diagramot és a jegyét tartalmazza. Profilneveket, címeket és megtekintési dátumokat nem tartalmaz."
-    }
-  ],
-  "web.wrapped.signs.cinephile.name": [
-    {
-      "type": 0,
-      "value": "A bársonyfüggöny"
-    }
-  ],
-  "web.wrapped.signs.cinephile.reading": [
-    {
-      "type": 0,
-      "value": "Önhöz egy kerek, lezárt történet illik a legjobban. Szereti azokat a filmeket, amelyek egy egész világot felépítenek, és mégis tudják, mikor kell összehúzni a függönyt."
-    }
-  ],
-  "web.wrapped.signs.explorer.name": [
-    {
-      "type": 0,
-      "value": "A nyitott térkép"
-    }
-  ],
-  "web.wrapped.signs.explorer.reading": [
-    {
-      "type": 0,
-      "value": "A kíváncsiság minden irányba elviszi. Bejárja az egész könyvtárat, és mindenki csak találgatja, mi jön legközelebb."
-    }
-  ],
-  "web.wrapped.signs.footnote": [
-    {
-      "type": 0,
-      "value": "A megtekintési előzményei alapján. Egyetlen bolygót sem kérdeztünk meg."
-    }
-  ],
-  "web.wrapped.signs.heading": [
-    {
-      "type": 0,
-      "value": "Az idei jegye"
-    }
-  ],
-  "web.wrapped.signs.loyalist.name": [
-    {
-      "type": 0,
-      "value": "A horgony"
-    }
-  ],
-  "web.wrapped.signs.loyalist.reading": [
-    {
-      "type": 0,
-      "value": "A többi sorozat udvariasan kivárja a sorát. Ön horgonyt vet egy kedvenc sorozatban, és addig marad, amíg minden zuga ismerőssé nem válik."
-    }
-  ],
-  "web.wrapped.signs.moon.dawn": [
-    {
-      "type": 0,
-      "value": "Reggeli hold: szereti úgy kezdeni a napot, hogy egy történet már javában zajlik."
-    }
-  ],
-  "web.wrapped.signs.moon.day": [
-    {
-      "type": 0,
-      "value": "Nappali hold: egy jó történethez sosem várja meg az estét."
-    }
-  ],
-  "web.wrapped.signs.moon.evening": [
-    {
-      "type": 0,
-      "value": "Esti hold: a klasszikus órát kedveli, amikor a nap lelassul, és felragyog a képernyő."
-    }
-  ],
-  "web.wrapped.signs.moon.night": [
-    {
-      "type": 0,
-      "value": "Éjszakai hold: kedvenc történetei akkor ragyognak a legfényesebben, amikor elcsendesedik a világ."
-    }
-  ],
-  "web.wrapped.signs.oldSoul.name": [
-    {
-      "type": 0,
-      "value": "A borostyánlámpás"
-    }
-  ],
-  "web.wrapped.signs.oldSoul.reading": [
-    {
-      "type": 0,
-      "value": "Mindenki más a legújabb megjelenéseket hajszolja, Ön pedig nyugodtan a klasszikusokat választja. A nagy történetek sosem fakulnak meg, és ezt Ön is tudja."
-    }
-  ],
-  "web.wrapped.signs.rewatcher.name": [
-    {
-      "type": 0,
-      "value": "A visszatérő csillag"
-    }
-  ],
-  "web.wrapped.signs.rewatcher.reading": [
-    {
-      "type": 0,
-      "value": "Már tudja, hogyan ér véget, mégis megnyomja a lejátszás gombot. Ott is új részleteket vesz észre, ahol mások már befejezettnek hiszik a történetet."
-    }
-  ],
-  "web.wrapped.signs.ritual.name": [
-    {
-      "type": 0,
-      "value": "Az állandó dagály"
-    }
-  ],
-  "web.wrapped.signs.ritual.reading": [
-    {
-      "type": 0,
-      "value": "Akár az ár-apály, Ön is természetes ritmust tart. Napról napra helyet szorít egy történetnek, és a naptára már szinte számít rá."
-    }
-  ],
   "web.wrapped.step": [
     {
       "type": 1,
@@ -190002,6 +190124,578 @@
     {
       "type": 0,
       "value": "Leghosszabb megtekintési széria"
+    }
+  ],
+  "web.wrapped.streakTitle": [
+    {
+      "type": 0,
+      "value": "Ezekben a napokban a legtöbbet nézett: "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "web.wrapped.style.binger.name": [
+    {
+      "type": 0,
+      "value": "Csak még egy epizód"
+    }
+  ],
+  "web.wrapped.style.binger.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "A(z) "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " című sorozat "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " epizódját egyetlen nap alatt nézte meg."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "A(z) "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " című sorozat "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " epizódját egyetlen nap alatt nézte meg."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.binger.tease": [
+    {
+      "type": 0,
+      "value": "Senki sem hiszi el, amikor azt mondja, hogy csak egy epizódot néz meg."
+    }
+  ],
+  "web.wrapped.style.card": [
+    {
+      "type": 0,
+      "value": "Nézési stílusom: "
+    },
+    {
+      "type": 1,
+      "value": "style"
+    }
+  ],
+  "web.wrapped.style.cardPrivacy": [
+    {
+      "type": 0,
+      "value": "Csak az évet, az összesített számokat, egy havi diagramot és a nézési stílusát tartalmazza. Nem tartalmaz profilneveket, címeket és megtekintési dátumokat."
+    }
+  ],
+  "web.wrapped.style.cinephile.name": [
+    {
+      "type": 0,
+      "value": "A film az első"
+    }
+  ],
+  "web.wrapped.style.cinephile.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Idén "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " filmet nézett meg."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Idén "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " filmet nézett meg."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.cinephile.tease": [
+    {
+      "type": 0,
+      "value": "Ha egy sorozat több évadot kíván, udvariasan inkább egy filmet választ."
+    }
+  ],
+  "web.wrapped.style.explorer.name": [
+    {
+      "type": 0,
+      "value": "Egy kicsit mindenből"
+    }
+  ],
+  "web.wrapped.style.explorer.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " filmet vagy epizódot nézett meg, és egyik szokás sem kerekedett felül."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " különböző filmet és epizódot nézett meg, és egyik szokás sem kerekedett felül."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.explorer.tease": [
+    {
+      "type": 0,
+      "value": "Az előzményei alapján senki sem tudja kitalálni, mit indít el legközelebb."
+    }
+  ],
+  "web.wrapped.style.heading": [
+    {
+      "type": 0,
+      "value": "Nézési stílusa"
+    }
+  ],
+  "web.wrapped.style.loyalist.name": [
+    {
+      "type": 0,
+      "value": "Egész évben egy sorozat"
+    }
+  ],
+  "web.wrapped.style.loyalist.proof": [
+    {
+      "type": 0,
+      "value": "Idén összesen "
+    },
+    {
+      "type": 1,
+      "value": "duration"
+    },
+    {
+      "type": 0,
+      "value": " időt töltött a(z) "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": " című sorozat nézésével."
+    }
+  ],
+  "web.wrapped.style.loyalist.tease": [
+    {
+      "type": 0,
+      "value": "Valószínűleg már észre sem veszi, amikor a főcímdalt dúdolja."
+    }
+  ],
+  "web.wrapped.style.oldSoul.name": [
+    {
+      "type": 0,
+      "value": "Az újdonságok várhatnak"
+    }
+  ],
+  "web.wrapped.style.oldSoul.proof": [
+    {
+      "type": 0,
+      "value": "A legtöbb időt ebből az évtizedből származó címekkel töltötte: "
+    },
+    {
+      "type": 1,
+      "value": "decade"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.wrapped.style.oldSoul.tease": [
+    {
+      "type": 0,
+      "value": "Hagyja, hogy mások teszteljék az újdonságokat, Ön pedig egyenesen a klasszikusokhoz nyúl."
+    }
+  ],
+  "web.wrapped.style.premiere.name": [
+    {
+      "type": 0,
+      "value": "Elsőként indítja el"
+    }
+  ],
+  "web.wrapped.style.premiere.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " epizódot az adás napján nézett meg."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " epizódot az adás napján nézett meg."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.premiere.tease": [
+    {
+      "type": 0,
+      "value": "Senkinek sincs esélye lelőni Önnek egy új epizód poénját."
+    }
+  ],
+  "web.wrapped.style.rewatcher.name": [
+    {
+      "type": 0,
+      "value": "A kedvenc újra és újra"
+    }
+  ],
+  "web.wrapped.style.rewatcher.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "A(z) "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " című filmet "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " alkalommal nézte meg az elejétől a végéig."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "A(z) "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " című filmet "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " alkalommal nézte meg az elejétől a végéig."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.rewatcher.tease": [
+    {
+      "type": 0,
+      "value": "Egy egész könyvtárnyi film vár, amelyet még sosem látott, és Ön mégis ezt választotta."
+    }
+  ],
+  "web.wrapped.style.ritual.name": [
+    {
+      "type": 0,
+      "value": "Mint az óramű"
+    }
+  ],
+  "web.wrapped.style.ritual.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "A leghosszabb szériája "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " nap volt."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "A leghosszabb szériája "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " egymást követő nap volt."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.ritual.tease": [
+    {
+      "type": 0,
+      "value": "Minden nap megbízhatóbban indít lejátszást, mint ahogy a legtöbb vonat befut."
+    }
+  ],
+  "web.wrapped.style.sampler.name": [
+    {
+      "type": 0,
+      "value": "Minden sorozatba belekóstol"
+    }
+  ],
+  "web.wrapped.style.sampler.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Idén "
+            },
+            {
+              "type": 1,
+              "value": "total"
+            },
+            {
+              "type": 0,
+              "value": " sorozat közül "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " sorozatnak egy epizódját nézte meg."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Idén "
+            },
+            {
+              "type": 1,
+              "value": "total"
+            },
+            {
+              "type": 0,
+              "value": " sorozat közül "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " sorozatnak egy-egy epizódját nézte meg."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.sampler.tease": [
+    {
+      "type": 0,
+      "value": "Sok sorozatnak ad esélyt, mielőtt eldönti, melyikhez tér vissza."
+    }
+  ],
+  "web.wrapped.style.season.name": [
+    {
+      "type": 0,
+      "value": "Teljes évad egy lendülettel"
+    }
+  ],
+  "web.wrapped.style.season.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "A(z) "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " című sorozat egy teljes évadát ("
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " epizód) "
+            },
+            {
+              "type": 1,
+              "value": "days"
+            },
+            {
+              "type": 0,
+              "value": " alatt fejezte be."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "A(z) "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " című sorozat egy teljes évadát ("
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " epizód) "
+            },
+            {
+              "type": 1,
+              "value": "days"
+            },
+            {
+              "type": 0,
+              "value": " alatt fejezte be."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.season.tease": [
+    {
+      "type": 0,
+      "value": "Ha egy teljes évad készen áll, nem látja értelmét, hogy hónapokra széthúzza."
     }
   ],
   "web.wrapped.taste": [

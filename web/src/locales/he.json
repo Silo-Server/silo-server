@@ -91732,6 +91732,18 @@
       "value": "מישהו אחר שינה את זה. יש לבדוק את ההגדרות ולנסות שוב."
     }
   ],
+  "web.admin.settings.requests.system.importExisting": [
+    {
+      "type": 0,
+      "value": "ייבוא ההגדרות הקיימות"
+    }
+  ],
+  "web.admin.settings.requests.system.importExistingHelp": [
+    {
+      "type": 0,
+      "value": "העתקה של השרתים המופעלים שמוגדרים ב-Silo עבור התוסף הזה, כולל מפתחות ה-API שלהם, ושל כללי הניתוב התואמים שבשימוש, בלי לשנות את המקוריים."
+    }
+  ],
   "web.admin.settings.requests.system.label": [
     {
       "type": 0,
@@ -204175,7 +204187,7 @@
   "web.wrapped.actor": [
     {
       "type": 0,
-      "value": "שחקן חוזר"
+      "value": "הכי הרבה על המסך שלך"
     }
   ],
   "web.wrapped.actorTitles": [
@@ -204187,29 +204199,37 @@
           "value": [
             {
               "type": 0,
-              "value": "כותר אחד"
+              "value": "הופעה בכותר אחד שצפית בו"
             }
           ]
         },
         "two": {
           "value": [
             {
+              "type": 0,
+              "value": "הופעה ב-"
+            },
+            {
               "type": 7
             },
             {
               "type": 0,
-              "value": " כותרים שונים"
+              "value": " כותרים שצפית בהם"
             }
           ]
         },
         "other": {
           "value": [
             {
+              "type": 0,
+              "value": "הופעה ב-"
+            },
+            {
               "type": 7
             },
             {
               "type": 0,
-              "value": " כותרים שונים"
+              "value": " כותרים שצפית בהם"
             }
           ]
         }
@@ -204408,6 +204428,322 @@
       "value": "הכותר הראשון של השנה"
     }
   ],
+  "web.wrapped.habits.heading": [
+    {
+      "type": 0,
+      "value": "ההרגלים שלך השנה"
+    }
+  ],
+  "web.wrapped.habits.premiere.label": [
+    {
+      "type": 0,
+      "value": "צפייה ביום השידור"
+    }
+  ],
+  "web.wrapped.habits.premiere.line": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "צפית בפרק אחד מהסדרה "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " ביום שידורו."
+            }
+          ]
+        },
+        "two": {
+          "value": [
+            {
+              "type": 0,
+              "value": "צפית ב-"
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " פרקים מהסדרה "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " ביום שידורם."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "צפית ב-"
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " פרקים מהסדרה "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " ביום שידורם."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.habits.sampler.label": [
+    {
+      "type": 0,
+      "value": "פרק אחד מכל סדרה"
+    }
+  ],
+  "web.wrapped.habits.sampler.line": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "השנה צפית בפרק אחד בלבד מסדרה אחת מתוך "
+            },
+            {
+              "type": 1,
+              "value": "total"
+            },
+            {
+              "type": 0,
+              "value": "."
+            }
+          ]
+        },
+        "two": {
+          "value": [
+            {
+              "type": 0,
+              "value": "השנה צפית בפרק אחד בלבד מכל אחת מ-"
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " סדרות מתוך "
+            },
+            {
+              "type": 1,
+              "value": "total"
+            },
+            {
+              "type": 0,
+              "value": "."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "השנה צפית בפרק אחד בלבד מכל אחת מ-"
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " סדרות מתוך "
+            },
+            {
+              "type": 1,
+              "value": "total"
+            },
+            {
+              "type": 0,
+              "value": "."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.habits.season.label": [
+    {
+      "type": 0,
+      "value": "עונה שלמה ברצף"
+    }
+  ],
+  "web.wrapped.habits.season.line": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "סיימת את עונה "
+            },
+            {
+              "type": 1,
+              "value": "season"
+            },
+            {
+              "type": 0,
+              "value": " של הסדרה "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " (פרק אחד) תוך "
+            },
+            {
+              "type": 1,
+              "value": "days"
+            },
+            {
+              "type": 0,
+              "value": "."
+            }
+          ]
+        },
+        "two": {
+          "value": [
+            {
+              "type": 0,
+              "value": "סיימת את עונה "
+            },
+            {
+              "type": 1,
+              "value": "season"
+            },
+            {
+              "type": 0,
+              "value": " של הסדרה "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " ("
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " פרקים) תוך "
+            },
+            {
+              "type": 1,
+              "value": "days"
+            },
+            {
+              "type": 0,
+              "value": "."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "סיימת את עונה "
+            },
+            {
+              "type": 1,
+              "value": "season"
+            },
+            {
+              "type": 0,
+              "value": " של הסדרה "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " ("
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " פרקים) תוך "
+            },
+            {
+              "type": 1,
+              "value": "days"
+            },
+            {
+              "type": 0,
+              "value": "."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.habits.weekday.label": [
+    {
+      "type": 0,
+      "value": "יום הצפייה העמוס ביותר"
+    }
+  ],
+  "web.wrapped.habits.weekday.line": [
+    {
+      "type": 0,
+      "value": "היום העמוס ביותר שלך היה "
+    },
+    {
+      "type": 1,
+      "value": "day"
+    },
+    {
+      "type": 0,
+      "value": ", עם "
+    },
+    {
+      "type": 1,
+      "value": "duration"
+    },
+    {
+      "type": 0,
+      "value": " של צפייה לאורך השנה."
+    }
+  ],
   "web.wrapped.imported": [
     {
       "type": 0,
@@ -204422,12 +204758,6 @@
     {
       "type": 0,
       "value": "אפשר לחזור לסיפורים שמילאו את השנה שלך ולגלות מה הם מספרים עליך."
-    }
-  ],
-  "web.wrapped.inviteDismiss": [
-    {
-      "type": 0,
-      "value": "הסתרת התזכורת ל-Wrapped עד השנה הבאה"
     }
   ],
   "web.wrapped.inviteLater": [
@@ -204646,142 +204976,6 @@
       "value": "לא ניתן היה לשתף את תמונת הסיכום. אפשר להוריד אותה באמצעות האפשרות ”שמירה כ-PNG”."
     }
   ],
-  "web.wrapped.signs.binger.name": [
-    {
-      "type": 0,
-      "value": "השביט"
-    }
-  ],
-  "web.wrapped.signs.binger.reading": [
-    {
-      "type": 0,
-      "value": "כשסדרה שואבת אותך פנימה, הסיפור עובר בטיסה ישירה עד הסוף. מבחינתך, עצירה בכתוביות הסיום היא לגמרי אופציונלית."
-    }
-  ],
-  "web.wrapped.signs.card": [
-    {
-      "type": 0,
-      "value": "המזל שלי השנה: "
-    },
-    {
-      "type": 1,
-      "value": "sign"
-    }
-  ],
-  "web.wrapped.signs.cardPrivacy": [
-    {
-      "type": 0,
-      "value": "התמונה כוללת רק את השנה, נתוני סיכום, תרשים חודשי והמזל שלך. היא לא כוללת שמות פרופילים, שמות של סרטים וסדרות ותאריכי צפייה."
-    }
-  ],
-  "web.wrapped.signs.cinephile.name": [
-    {
-      "type": 0,
-      "value": "מסך הקטיפה"
-    }
-  ],
-  "web.wrapped.signs.cinephile.reading": [
-    {
-      "type": 0,
-      "value": "סיפור שלם מתאים לך יותר מכול. סרט שבונה עולם שלם ועדיין יודע מתי להוריד את המסך כובש את ליבך."
-    }
-  ],
-  "web.wrapped.signs.explorer.name": [
-    {
-      "type": 0,
-      "value": "המפה הפתוחה"
-    }
-  ],
-  "web.wrapped.signs.explorer.reading": [
-    {
-      "type": 0,
-      "value": "הסקרנות מובילה אותך לכל הכיוונים. המסע שלך עובר בכל פינות הספרייה, ואף אחד לא יכול לנחש מה יבוא אחר כך."
-    }
-  ],
-  "web.wrapped.signs.footnote": [
-    {
-      "type": 0,
-      "value": "על סמך היסטוריית הצפייה שלך. אף כוכב לכת לא נשאל."
-    }
-  ],
-  "web.wrapped.signs.heading": [
-    {
-      "type": 0,
-      "value": "המזל שלך השנה"
-    }
-  ],
-  "web.wrapped.signs.loyalist.name": [
-    {
-      "type": 0,
-      "value": "העוגן"
-    }
-  ],
-  "web.wrapped.signs.loyalist.reading": [
-    {
-      "type": 0,
-      "value": "סדרות אחרות מחכות בנימוס לתורן. העוגן שלך יורד בסדרה אהובה ונשאר שם עד שכל פינה בה מרגישה מוכרת."
-    }
-  ],
-  "web.wrapped.signs.moon.dawn": [
-    {
-      "type": 0,
-      "value": "ירח של בוקר: היום שלך מתחיל הכי טוב עם סיפור שכבר בעיצומו."
-    }
-  ],
-  "web.wrapped.signs.moon.day": [
-    {
-      "type": 0,
-      "value": "ירח של אור יום: מבחינתך, סיפור טוב לא מחכה לערב."
-    }
-  ],
-  "web.wrapped.signs.moon.evening": [
-    {
-      "type": 0,
-      "value": "ירח של ערב: השעה הקלאסית היא המועדפת עליך, כשהיום נרגע והמסך זוהר."
-    }
-  ],
-  "web.wrapped.signs.moon.night": [
-    {
-      "type": 0,
-      "value": "ירח של לילה: הסיפורים האהובים עליך זוהרים במיוחד כשהעולם משתתק."
-    }
-  ],
-  "web.wrapped.signs.oldSoul.name": [
-    {
-      "type": 0,
-      "value": "פנס הענבר"
-    }
-  ],
-  "web.wrapped.signs.oldSoul.reading": [
-    {
-      "type": 0,
-      "value": "כולם רודפים אחרי הסרט החדש ביותר, והבחירה שלך נופלת בשלווה על הקלאסיקות. סיפורים גדולים לא דוהים לעולם, וזה ידוע לך."
-    }
-  ],
-  "web.wrapped.signs.rewatcher.name": [
-    {
-      "type": 0,
-      "value": "הכוכב החוזר"
-    }
-  ],
-  "web.wrapped.signs.rewatcher.reading": [
-    {
-      "type": 0,
-      "value": "הסוף כבר ידוע לך, ובכל זאת האצבע שוב לוחצת על הפעלה. במקום שבו אחרים רואים סיפור גמור, העין שלך קולטת פרטים חדשים."
-    }
-  ],
-  "web.wrapped.signs.ritual.name": [
-    {
-      "type": 0,
-      "value": "הגאות היציבה"
-    }
-  ],
-  "web.wrapped.signs.ritual.reading": [
-    {
-      "type": 0,
-      "value": "כמו הגאות והשפל, יש לך קצב טבעי. יום אחרי יום יש אצלך מקום לסיפור, ולוח השנה שלך כמעט מצפה לזה."
-    }
-  ],
   "web.wrapped.step": [
     {
       "type": 0,
@@ -204804,6 +204998,684 @@
     {
       "type": 0,
       "value": "רצף הצפייה הארוך ביותר"
+    }
+  ],
+  "web.wrapped.streakTitle": [
+    {
+      "type": 0,
+      "value": "הנצפה ביותר באותם ימים: "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "web.wrapped.style.binger.name": [
+    {
+      "type": 0,
+      "value": "רק עוד פרק אחד"
+    }
+  ],
+  "web.wrapped.style.binger.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "צפית בפרק אחד של הסדרה "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " ביום אחד."
+            }
+          ]
+        },
+        "two": {
+          "value": [
+            {
+              "type": 0,
+              "value": "צפית ב-"
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " פרקים של הסדרה "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " ביום אחד."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "צפית ב-"
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " פרקים של הסדרה "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " ביום אחד."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.binger.tease": [
+    {
+      "type": 0,
+      "value": "ה”רק פרק אחד” שלך כבר לא משכנע אף אחד."
+    }
+  ],
+  "web.wrapped.style.card": [
+    {
+      "type": 0,
+      "value": "סגנון הצפייה שלי: "
+    },
+    {
+      "type": 1,
+      "value": "style"
+    }
+  ],
+  "web.wrapped.style.cardPrivacy": [
+    {
+      "type": 0,
+      "value": "כולל רק את השנה, נתוני סיכום, תרשים חודשי וסגנון הצפייה שלך. לא כולל שמות פרופילים, שמות כותרים ותאריכי צפייה."
+    }
+  ],
+  "web.wrapped.style.cinephile.name": [
+    {
+      "type": 0,
+      "value": "קודם כול סרטים"
+    }
+  ],
+  "web.wrapped.style.cinephile.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "צפית השנה בסרט אחד."
+            }
+          ]
+        },
+        "two": {
+          "value": [
+            {
+              "type": 0,
+              "value": "צפית השנה ב-"
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " סרטים."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "צפית השנה ב-"
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " סרטים."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.cinephile.tease": [
+    {
+      "type": 0,
+      "value": "כשסדרה מבקשת כמה עונות, התשובה שלך היא בנימוס: סרט."
+    }
+  ],
+  "web.wrapped.style.explorer.name": [
+    {
+      "type": 0,
+      "value": "קצת מהכול"
+    }
+  ],
+  "web.wrapped.style.explorer.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "צפית בסרט או בפרק אחד, ואף דפוס לא ניצח."
+            }
+          ]
+        },
+        "two": {
+          "value": [
+            {
+              "type": 0,
+              "value": "צפית ב-"
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " סרטים ופרקים שונים, ואף דפוס לא ניצח."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "צפית ב-"
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " סרטים ופרקים שונים, ואף דפוס לא ניצח."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.explorer.tease": [
+    {
+      "type": 0,
+      "value": "אף אחד לא יכול לנחש מהיסטוריית הצפייה שלך מה יגיע בהמשך."
+    }
+  ],
+  "web.wrapped.style.heading": [
+    {
+      "type": 0,
+      "value": "סגנון הצפייה שלך"
+    }
+  ],
+  "web.wrapped.style.loyalist.name": [
+    {
+      "type": 0,
+      "value": "סדרה אחת כל השנה"
+    }
+  ],
+  "web.wrapped.style.loyalist.proof": [
+    {
+      "type": 0,
+      "value": "השנה צפית בסדרה "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": " במשך "
+    },
+    {
+      "type": 1,
+      "value": "duration"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.wrapped.style.loyalist.tease": [
+    {
+      "type": 0,
+      "value": "כנראה זמזמת את שיר הפתיחה בלי לשים לב בכלל."
+    }
+  ],
+  "web.wrapped.style.oldSoul.name": [
+    {
+      "type": 0,
+      "value": "החדשים יכולים לחכות"
+    }
+  ],
+  "web.wrapped.style.oldSoul.proof": [
+    {
+      "type": 0,
+      "value": "הקדשת יותר זמן לכותרים מהעשור "
+    },
+    {
+      "type": 1,
+      "value": "decade"
+    },
+    {
+      "type": 0,
+      "value": " מאשר לכל עשור אחר."
+    }
+  ],
+  "web.wrapped.style.oldSoul.tease": [
+    {
+      "type": 0,
+      "value": "השארת לאחרים לבדוק את החידושים, והלכת ישר לקלאסיקות."
+    }
+  ],
+  "web.wrapped.style.premiere.name": [
+    {
+      "type": 0,
+      "value": "הפעלה ביום הראשון"
+    }
+  ],
+  "web.wrapped.style.premiere.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "צפית בפרק אחד ביום שידורו."
+            }
+          ]
+        },
+        "two": {
+          "value": [
+            {
+              "type": 0,
+              "value": "צפית ב-"
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " פרקים ביום שידורם."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "צפית ב-"
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " פרקים ביום שידורם."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.premiere.tease": [
+    {
+      "type": 0,
+      "value": "לאף אחד אין הזדמנות לעשות לך ספוילר לפרק חדש."
+    }
+  ],
+  "web.wrapped.style.rewatcher.name": [
+    {
+      "type": 0,
+      "value": "האהוב שוב ושוב"
+    }
+  ],
+  "web.wrapped.style.rewatcher.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "צפית בסרט "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " מההתחלה ועד הסוף פעם אחת."
+            }
+          ]
+        },
+        "two": {
+          "value": [
+            {
+              "type": 0,
+              "value": "צפית בסרט "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " מההתחלה ועד הסוף פעמיים."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "צפית בסרט "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " מההתחלה ועד הסוף "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " פעמים."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.rewatcher.tease": [
+    {
+      "type": 0,
+      "value": "יש לך ספרייה שלמה של סרטים שעוד לא ראית, ובכל זאת בחרת בזה."
+    }
+  ],
+  "web.wrapped.style.ritual.name": [
+    {
+      "type": 0,
+      "value": "כמו שעון"
+    }
+  ],
+  "web.wrapped.style.ritual.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "הרצף הארוך ביותר שלך היה יום אחד."
+            }
+          ]
+        },
+        "two": {
+          "value": [
+            {
+              "type": 0,
+              "value": "הרצף הארוך ביותר שלך היה יומיים ברציפות."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "הרצף הארוך ביותר שלך היה "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " ימים ברציפות."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.ritual.tease": [
+    {
+      "type": 0,
+      "value": "לחצת על הפעלה כל יום באמינות רבה יותר מרוב הרכבות."
+    }
+  ],
+  "web.wrapped.style.sampler.name": [
+    {
+      "type": 0,
+      "value": "טעימה מכל סדרה"
+    }
+  ],
+  "web.wrapped.style.sampler.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "השנה צפית בפרק אחד מסדרה אחת מתוך "
+            },
+            {
+              "type": 1,
+              "value": "total"
+            },
+            {
+              "type": 0,
+              "value": "."
+            }
+          ]
+        },
+        "two": {
+          "value": [
+            {
+              "type": 0,
+              "value": "השנה צפית בפרק אחד מכל אחת מ-"
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " סדרות מתוך "
+            },
+            {
+              "type": 1,
+              "value": "total"
+            },
+            {
+              "type": 0,
+              "value": "."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "השנה צפית בפרק אחד מכל אחת מ-"
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " סדרות מתוך "
+            },
+            {
+              "type": 1,
+              "value": "total"
+            },
+            {
+              "type": 0,
+              "value": "."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.sampler.tease": [
+    {
+      "type": 0,
+      "value": "נתת להרבה סדרות הזדמנות לפני שהחלטת אילו מהן שוות ביקור שני."
+    }
+  ],
+  "web.wrapped.style.season.name": [
+    {
+      "type": 0,
+      "value": "עונה שלמה ברצף אחד"
+    }
+  ],
+  "web.wrapped.style.season.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "סיימת עונה שלמה של הסדרה "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " (פרק אחד) תוך "
+            },
+            {
+              "type": 1,
+              "value": "days"
+            },
+            {
+              "type": 0,
+              "value": "."
+            }
+          ]
+        },
+        "two": {
+          "value": [
+            {
+              "type": 0,
+              "value": "סיימת עונה שלמה של הסדרה "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " ("
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " פרקים) תוך "
+            },
+            {
+              "type": 1,
+              "value": "days"
+            },
+            {
+              "type": 0,
+              "value": "."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "סיימת עונה שלמה של הסדרה "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " ("
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " פרקים) תוך "
+            },
+            {
+              "type": 1,
+              "value": "days"
+            },
+            {
+              "type": 0,
+              "value": "."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.season.tease": [
+    {
+      "type": 0,
+      "value": "כשעונה שלמה מוכנה, אין סיבה למרוח אותה על פני חודשים."
     }
   ],
   "web.wrapped.taste": [

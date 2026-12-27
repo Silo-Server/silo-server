@@ -84884,6 +84884,18 @@
       "value": "Joku muu muutti tätä. Tarkista asetukset ja yritä uudelleen."
     }
   ],
+  "web.admin.settings.requests.system.importExisting": [
+    {
+      "type": 0,
+      "value": "Nykyisten asetusten tuonti"
+    }
+  ],
+  "web.admin.settings.requests.system.importExistingHelp": [
+    {
+      "type": 0,
+      "value": "Kopioi tälle laajennukselle Silon käyttöön otetut palvelimet API-avaimineen sekä käytössä olevat yhteensopivat reitityssäännöt muuttamatta alkuperäisiä."
+    }
+  ],
   "web.admin.settings.requests.system.label": [
     {
       "type": 0,
@@ -190443,7 +190455,7 @@
   "web.wrapped.actor": [
     {
       "type": 0,
-      "value": "Toistuva näyttelijä"
+      "value": "Useimmin ruudullasi"
     }
   ],
   "web.wrapped.actorTitles": [
@@ -190454,22 +190466,30 @@
         "one": {
           "value": [
             {
+              "type": 0,
+              "value": "Esiintyi "
+            },
+            {
               "type": 7
             },
             {
               "type": 0,
-              "value": " eri nimike"
+              "value": " katsomassasi nimikkeessä"
             }
           ]
         },
         "other": {
           "value": [
             {
+              "type": 0,
+              "value": "Esiintyi "
+            },
+            {
               "type": 7
             },
             {
               "type": 0,
-              "value": " eri nimikettä"
+              "value": " katsomassasi nimikkeessä"
             }
           ]
         }
@@ -190650,6 +190670,254 @@
       "value": "Vuoden ensimmäinen nimike"
     }
   ],
+  "web.wrapped.habits.heading": [
+    {
+      "type": 0,
+      "value": "Katselutapasi tänä vuonna"
+    }
+  ],
+  "web.wrapped.habits.premiere.label": [
+    {
+      "type": 0,
+      "value": "Katsottu esityspäivänä"
+    }
+  ],
+  "web.wrapped.habits.premiere.line": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Katsoit "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " jakson sarjasta "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " sen esityspäivänä."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Katsoit "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " jaksoa sarjasta "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " niiden esityspäivänä."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.habits.sampler.label": [
+    {
+      "type": 0,
+      "value": "Yksi jakso kustakin"
+    }
+  ],
+  "web.wrapped.habits.sampler.line": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Tänä vuonna katsoit vain yhden jakson "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " sarjasta (sarjoja yhteensä "
+            },
+            {
+              "type": 1,
+              "value": "total"
+            },
+            {
+              "type": 0,
+              "value": ")."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Tänä vuonna katsoit vain yhden jakson kustakin "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " sarjasta (sarjoja yhteensä "
+            },
+            {
+              "type": 1,
+              "value": "total"
+            },
+            {
+              "type": 0,
+              "value": ")."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.habits.season.label": [
+    {
+      "type": 0,
+      "value": "Koko kausi putkeen"
+    }
+  ],
+  "web.wrapped.habits.season.line": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Katsoit sarjan "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " kauden "
+            },
+            {
+              "type": 1,
+              "value": "season"
+            },
+            {
+              "type": 0,
+              "value": " ("
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " jakso) loppuun, aikaa kului "
+            },
+            {
+              "type": 1,
+              "value": "days"
+            },
+            {
+              "type": 0,
+              "value": "."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Katsoit sarjan "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " kauden "
+            },
+            {
+              "type": 1,
+              "value": "season"
+            },
+            {
+              "type": 0,
+              "value": " ("
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " jaksoa) loppuun, aikaa kului "
+            },
+            {
+              "type": 1,
+              "value": "days"
+            },
+            {
+              "type": 0,
+              "value": "."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.habits.weekday.label": [
+    {
+      "type": 0,
+      "value": "Ahkerin katselupäivä"
+    }
+  ],
+  "web.wrapped.habits.weekday.line": [
+    {
+      "type": 1,
+      "value": "day"
+    },
+    {
+      "type": 0,
+      "value": " oli suurin katselupäiväsi: vuoden aikana yhteensä "
+    },
+    {
+      "type": 1,
+      "value": "duration"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
   "web.wrapped.imported": [
     {
       "type": 0,
@@ -190664,12 +190932,6 @@
     {
       "type": 0,
       "value": "Palaa tarinoihin, jotka täyttivät vuotesi, ja katso, mitä ne kertovat sinusta."
-    }
-  ],
-  "web.wrapped.inviteDismiss": [
-    {
-      "type": 0,
-      "value": "Piilota Wrapped-muistutus ensi vuoteen asti"
     }
   ],
   "web.wrapped.inviteLater": [
@@ -190880,142 +191142,6 @@
       "value": "Yhteenvetokuvan jakaminen epäonnistui. Lataa kuva valitsemalla Tallenna PNG."
     }
   ],
-  "web.wrapped.signs.binger.name": [
-    {
-      "type": 0,
-      "value": "Komeetta"
-    }
-  ],
-  "web.wrapped.signs.binger.reading": [
-    {
-      "type": 0,
-      "value": "Kun sarja tempaa sinut mukaansa, kiidät tarinan läpi vauhdilla. Lopputeksteihin pysähtyminen on sinulle täysin vapaaehtoista."
-    }
-  ],
-  "web.wrapped.signs.card": [
-    {
-      "type": 0,
-      "value": "Tähtimerkkini tänä vuonna: "
-    },
-    {
-      "type": 1,
-      "value": "sign"
-    }
-  ],
-  "web.wrapped.signs.cardPrivacy": [
-    {
-      "type": 0,
-      "value": "Sisältää vain vuoden, yhteenvetoluvut, kuukausikaavion ja tähtimerkkisi. Ei sisällä profiilien nimiä, nimikkeitä eikä katselupäiviä."
-    }
-  ],
-  "web.wrapped.signs.cinephile.name": [
-    {
-      "type": 0,
-      "value": "Samettiesirippu"
-    }
-  ],
-  "web.wrapped.signs.cinephile.reading": [
-    {
-      "type": 0,
-      "value": "Kokonainen tarina sopii sinulle parhaiten. Rakastat elokuvaa, joka rakentaa kokonaisen maailman ja tietää silti, milloin esirippu lasketaan."
-    }
-  ],
-  "web.wrapped.signs.explorer.name": [
-    {
-      "type": 0,
-      "value": "Avoin kartta"
-    }
-  ],
-  "web.wrapped.signs.explorer.reading": [
-    {
-      "type": 0,
-      "value": "Uteliaisuus vie sinua joka suuntaan. Vaellat koko kirjaston halki ja pidät kaikki arvailemassa, mitä seuraavaksi tulee."
-    }
-  ],
-  "web.wrapped.signs.footnote": [
-    {
-      "type": 0,
-      "value": "Perustuu katseluhistoriaasi. Planeetoilta ei kysytty neuvoa."
-    }
-  ],
-  "web.wrapped.signs.heading": [
-    {
-      "type": 0,
-      "value": "Tähtimerkkisi tänä vuonna"
-    }
-  ],
-  "web.wrapped.signs.loyalist.name": [
-    {
-      "type": 0,
-      "value": "Ankkuri"
-    }
-  ],
-  "web.wrapped.signs.loyalist.reading": [
-    {
-      "type": 0,
-      "value": "Muut sarjat odottavat kohteliaasti vuoroaan. Lasket ankkurin suosikkisarjaasi ja viivyt, kunnes jokainen nurkka tuntuu tutulta."
-    }
-  ],
-  "web.wrapped.signs.moon.dawn": [
-    {
-      "type": 0,
-      "value": "Aamukuu: aloitat päivän mielelläsi tarinalla, joka on jo käynnissä."
-    }
-  ],
-  "web.wrapped.signs.moon.day": [
-    {
-      "type": 0,
-      "value": "Päiväkuu: et koskaan odota iltaan nauttiaksesi hyvästä tarinasta."
-    }
-  ],
-  "web.wrapped.signs.moon.evening": [
-    {
-      "type": 0,
-      "value": "Iltakuu: suosit klassista hetkeä, kun päivä hidastuu ja ruutu hehkuu."
-    }
-  ],
-  "web.wrapped.signs.moon.night": [
-    {
-      "type": 0,
-      "value": "Yökuu: suosikkitarinasi loistavat kirkkaimmin, kun maailma hiljenee."
-    }
-  ],
-  "web.wrapped.signs.oldSoul.name": [
-    {
-      "type": 0,
-      "value": "Meripihkalyhty"
-    }
-  ],
-  "web.wrapped.signs.oldSoul.reading": [
-    {
-      "type": 0,
-      "value": "Muut jahtaavat uusinta julkaisua, kun sinä valitset rauhallisesti klassikot. Hyvät tarinat eivät koskaan haalistu, ja sinä tiedät sen."
-    }
-  ],
-  "web.wrapped.signs.rewatcher.name": [
-    {
-      "type": 0,
-      "value": "Palaava tähti"
-    }
-  ],
-  "web.wrapped.signs.rewatcher.reading": [
-    {
-      "type": 0,
-      "value": "Tiedät jo, miten se päättyy, mutta painat silti toistoa. Huomaat uusia yksityiskohtia, kun muut pitävät tarinaa jo loppuun kerrottuna."
-    }
-  ],
-  "web.wrapped.signs.ritual.name": [
-    {
-      "type": 0,
-      "value": "Tasainen vuorovesi"
-    }
-  ],
-  "web.wrapped.signs.ritual.reading": [
-    {
-      "type": 0,
-      "value": "Vuoroveden tavoin kuljet omassa luonnollisessa rytmissäsi. Teet tilaa tarinalle päivästä toiseen, ja kalenterisikin melkein odottaa sitä."
-    }
-  ],
   "web.wrapped.step": [
     {
       "type": 0,
@@ -191038,6 +191164,594 @@
     {
       "type": 0,
       "value": "Pisin katseluputki"
+    }
+  ],
+  "web.wrapped.streakTitle": [
+    {
+      "type": 0,
+      "value": "Eniten katsottu näinä päivinä: "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "web.wrapped.style.binger.name": [
+    {
+      "type": 0,
+      "value": "Vielä yksi jakso"
+    }
+  ],
+  "web.wrapped.style.binger.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Katsoit "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " jakson sarjasta "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " yhden päivän aikana."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Katsoit "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " jaksoa sarjasta "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " yhden päivän aikana."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.binger.tease": [
+    {
+      "type": 0,
+      "value": "Kukaan ei usko, kun sanot katsovasi vain yhden jakson."
+    }
+  ],
+  "web.wrapped.style.card": [
+    {
+      "type": 0,
+      "value": "Katselutyylini: "
+    },
+    {
+      "type": 1,
+      "value": "style"
+    }
+  ],
+  "web.wrapped.style.cardPrivacy": [
+    {
+      "type": 0,
+      "value": "Sisältää vain vuoden, yhteenvetoluvut, kuukausikaavion ja katselutyylisi. Ei sisällä profiilien nimiä, nimikkeitä eikä katselupäiviä."
+    }
+  ],
+  "web.wrapped.style.cinephile.name": [
+    {
+      "type": 0,
+      "value": "Elokuvat ensin"
+    }
+  ],
+  "web.wrapped.style.cinephile.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Katsoit tänä vuonna "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " elokuvan."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Katsoit tänä vuonna "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " elokuvaa."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.cinephile.tease": [
+    {
+      "type": 0,
+      "value": "Kun sarja vaatii useita kausia, valitset kohteliaasti mieluummin elokuvan."
+    }
+  ],
+  "web.wrapped.style.explorer.name": [
+    {
+      "type": 0,
+      "value": "Vähän kaikkea"
+    }
+  ],
+  "web.wrapped.style.explorer.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Katsoit "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " elokuvan tai jakson, eikä mikään tapa noussut muiden ylitse."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Katsoit yhteensä "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " eri elokuvaa ja jaksoa, eikä mikään tapa noussut muiden ylitse."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.explorer.tease": [
+    {
+      "type": 0,
+      "value": "Kukaan ei arvaa katseluhistoriastasi, mitä toistat seuraavaksi."
+    }
+  ],
+  "web.wrapped.style.heading": [
+    {
+      "type": 0,
+      "value": "Katselutyylisi"
+    }
+  ],
+  "web.wrapped.style.loyalist.name": [
+    {
+      "type": 0,
+      "value": "Yksi sarja koko vuoden"
+    }
+  ],
+  "web.wrapped.style.loyalist.proof": [
+    {
+      "type": 0,
+      "value": "Katsoit tänä vuonna sarjaa "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": " yhteensä "
+    },
+    {
+      "type": 1,
+      "value": "duration"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.wrapped.style.loyalist.tease": [
+    {
+      "type": 0,
+      "value": "Hyräilet tunnusmusiikkia luultavasti jo täysin huomaamattasi."
+    }
+  ],
+  "web.wrapped.style.oldSoul.name": [
+    {
+      "type": 0,
+      "value": "Uutuudet saavat odottaa"
+    }
+  ],
+  "web.wrapped.style.oldSoul.proof": [
+    {
+      "type": 0,
+      "value": "Eniten katseluaikaa keräsivät nimikkeet vuosikymmeneltä "
+    },
+    {
+      "type": 1,
+      "value": "decade"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.wrapped.style.oldSoul.tease": [
+    {
+      "type": 0,
+      "value": "Annat muiden testata uutuudet ja siirryt itse suoraan klassikoihin."
+    }
+  ],
+  "web.wrapped.style.premiere.name": [
+    {
+      "type": 0,
+      "value": "Ensimmäisenä katsomassa"
+    }
+  ],
+  "web.wrapped.style.premiere.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Katsoit "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " jakson sen esityspäivänä."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Katsoit "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " jaksoa niiden esityspäivänä."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.premiere.tease": [
+    {
+      "type": 0,
+      "value": "Kukaan ei ehdi paljastaa sinulle uuden jakson juonenkäänteitä."
+    }
+  ],
+  "web.wrapped.style.rewatcher.name": [
+    {
+      "type": 0,
+      "value": "Suosikki toistolla"
+    }
+  ],
+  "web.wrapped.style.rewatcher.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Katsoit elokuvan "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " alusta loppuun "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " kerran."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Katsoit elokuvan "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " alusta loppuun "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " kertaa."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.rewatcher.tease": [
+    {
+      "type": 0,
+      "value": "Kirjastossasi on kokonainen joukko elokuvia, joita et ole koskaan nähnyt, ja valitsit silti tämän."
+    }
+  ],
+  "web.wrapped.style.ritual.name": [
+    {
+      "type": 0,
+      "value": "Täsmällisesti aikataulussa"
+    }
+  ],
+  "web.wrapped.style.ritual.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Pisin putkesi oli "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " päivä."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Pisin putkesi oli "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " päivää peräkkäin."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.ritual.tease": [
+    {
+      "type": 0,
+      "value": "Painat toistoa joka päivä luotettavammin kuin useimmat junat saapuvat ajallaan."
+    }
+  ],
+  "web.wrapped.style.sampler.name": [
+    {
+      "type": 0,
+      "value": "Kaikkia sarjoja kokeilemassa"
+    }
+  ],
+  "web.wrapped.style.sampler.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Tänä vuonna katsoit yhden jakson "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " sarjasta (sarjoja yhteensä "
+            },
+            {
+              "type": 1,
+              "value": "total"
+            },
+            {
+              "type": 0,
+              "value": ")."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Tänä vuonna katsoit yhden jakson kustakin "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " sarjasta (sarjoja yhteensä "
+            },
+            {
+              "type": 1,
+              "value": "total"
+            },
+            {
+              "type": 0,
+              "value": ")."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.sampler.tease": [
+    {
+      "type": 0,
+      "value": "Annat monelle sarjalle mahdollisuuden ennen kuin päätät, mitkä ansaitsevat toisen kierroksen."
+    }
+  ],
+  "web.wrapped.style.season.name": [
+    {
+      "type": 0,
+      "value": "Koko kausi putkeen"
+    }
+  ],
+  "web.wrapped.style.season.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Katsoit sarjan "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " kokonaisen kauden ("
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " jakso) loppuun, aikaa kului "
+            },
+            {
+              "type": 1,
+              "value": "days"
+            },
+            {
+              "type": 0,
+              "value": "."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Katsoit sarjan "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " kokonaisen kauden ("
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " jaksoa) loppuun, aikaa kului "
+            },
+            {
+              "type": 1,
+              "value": "days"
+            },
+            {
+              "type": 0,
+              "value": "."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.season.tease": [
+    {
+      "type": 0,
+      "value": "Kun koko kausi on valmiina, et näe syytä venyttää sitä kuukausien ajalle."
     }
   ],
   "web.wrapped.taste": [

@@ -100628,6 +100628,18 @@
       "value": "Niekto iný to medzitým zmenil. Skontrolujte nastavenia a skúste to znova."
     }
   ],
+  "web.admin.settings.requests.system.importExisting": [
+    {
+      "type": 0,
+      "value": "Importovať existujúce nastavenia"
+    }
+  ],
+  "web.admin.settings.requests.system.importExistingHelp": [
+    {
+      "type": 0,
+      "value": "Skopíruje servery povolené v aplikácii Silo pre tento doplnok vrátane ich kľúčov API, ako aj používané kompatibilné pravidlá smerovania, pričom originály nezmení."
+    }
+  ],
   "web.admin.settings.requests.system.label": [
     {
       "type": 0,
@@ -222801,7 +222813,7 @@
   "web.wrapped.actor": [
     {
       "type": 0,
-      "value": "Najčastejší herec"
+      "value": "Najčastejšie na vašej obrazovke"
     }
   ],
   "web.wrapped.actorTitles": [
@@ -222812,44 +222824,60 @@
         "one": {
           "value": [
             {
+              "type": 0,
+              "value": "Objavuje sa v "
+            },
+            {
               "type": 7
             },
             {
               "type": 0,
-              "value": " rôzny titul"
+              "value": " titule, ktorý ste pozerali"
             }
           ]
         },
         "few": {
           "value": [
             {
+              "type": 0,
+              "value": "Objavuje sa v "
+            },
+            {
               "type": 7
             },
             {
               "type": 0,
-              "value": " rôzne tituly"
+              "value": " tituloch, ktoré ste pozerali"
             }
           ]
         },
         "many": {
           "value": [
             {
+              "type": 0,
+              "value": "Objavuje sa v "
+            },
+            {
               "type": 7
             },
             {
               "type": 0,
-              "value": " rôzneho titulu"
+              "value": " titulu, ktoré ste pozerali"
             }
           ]
         },
         "other": {
           "value": [
             {
+              "type": 0,
+              "value": "Objavuje sa v "
+            },
+            {
               "type": 7
             },
             {
               "type": 0,
-              "value": " rôznych titulov"
+              "value": " tituloch, ktoré ste pozerali"
             }
           ]
         }
@@ -223096,6 +223124,428 @@
       "value": "Prvý titul roka"
     }
   ],
+  "web.wrapped.habits.heading": [
+    {
+      "type": 0,
+      "value": "Vaše zvyky za tento rok"
+    }
+  ],
+  "web.wrapped.habits.premiere.label": [
+    {
+      "type": 0,
+      "value": "Pozreté v deň vysielania"
+    }
+  ],
+  "web.wrapped.habits.premiere.line": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "V deň vysielania ste pozreli "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " epizódu seriálu "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": "."
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": "V deň vysielania ste pozreli "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " epizódy seriálu "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": "."
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "V deň vysielania ste pozreli "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " epizódy seriálu "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": "."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "V deň vysielania ste pozreli "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " epizód seriálu "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": "."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.habits.sampler.label": [
+    {
+      "type": 0,
+      "value": "Po jednej epizóde"
+    }
+  ],
+  "web.wrapped.habits.sampler.line": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Pri "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " seriáli z celkového počtu "
+            },
+            {
+              "type": 1,
+              "value": "total"
+            },
+            {
+              "type": 0,
+              "value": " ste tento rok pozreli iba jednu epizódu."
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Pri "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " seriáloch z celkového počtu "
+            },
+            {
+              "type": 1,
+              "value": "total"
+            },
+            {
+              "type": 0,
+              "value": " ste tento rok pozreli vždy iba jednu epizódu."
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Pri "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " seriálu z celkového počtu "
+            },
+            {
+              "type": 1,
+              "value": "total"
+            },
+            {
+              "type": 0,
+              "value": " ste tento rok pozreli vždy iba jednu epizódu."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Pri "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " seriáloch z celkového počtu "
+            },
+            {
+              "type": 1,
+              "value": "total"
+            },
+            {
+              "type": 0,
+              "value": " ste tento rok pozreli vždy iba jednu epizódu."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.habits.season.label": [
+    {
+      "type": 0,
+      "value": "Celá séria naraz"
+    }
+  ],
+  "web.wrapped.habits.season.line": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Sériu "
+            },
+            {
+              "type": 1,
+              "value": "season"
+            },
+            {
+              "type": 0,
+              "value": " seriálu "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " ("
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " epizóda) ste dokončili za "
+            },
+            {
+              "type": 1,
+              "value": "days"
+            },
+            {
+              "type": 0,
+              "value": "."
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Sériu "
+            },
+            {
+              "type": 1,
+              "value": "season"
+            },
+            {
+              "type": 0,
+              "value": " seriálu "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " ("
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " epizódy) ste dokončili za "
+            },
+            {
+              "type": 1,
+              "value": "days"
+            },
+            {
+              "type": 0,
+              "value": "."
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Sériu "
+            },
+            {
+              "type": 1,
+              "value": "season"
+            },
+            {
+              "type": 0,
+              "value": " seriálu "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " ("
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " epizódy) ste dokončili za "
+            },
+            {
+              "type": 1,
+              "value": "days"
+            },
+            {
+              "type": 0,
+              "value": "."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Sériu "
+            },
+            {
+              "type": 1,
+              "value": "season"
+            },
+            {
+              "type": 0,
+              "value": " seriálu "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " ("
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " epizód) ste dokončili za "
+            },
+            {
+              "type": 1,
+              "value": "days"
+            },
+            {
+              "type": 0,
+              "value": "."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.habits.weekday.label": [
+    {
+      "type": 0,
+      "value": "Najsledovanejší deň"
+    }
+  ],
+  "web.wrapped.habits.weekday.line": [
+    {
+      "type": 0,
+      "value": "Váš najsilnejší deň: "
+    },
+    {
+      "type": 1,
+      "value": "day"
+    },
+    {
+      "type": 0,
+      "value": ", za celý rok spolu "
+    },
+    {
+      "type": 1,
+      "value": "duration"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
   "web.wrapped.imported": [
     {
       "type": 0,
@@ -223110,12 +223560,6 @@
     {
       "type": 0,
       "value": "Pripomeňte si príbehy, ktoré naplnili váš rok, a zistite, čo o vás prezrádzajú."
-    }
-  ],
-  "web.wrapped.inviteDismiss": [
-    {
-      "type": 0,
-      "value": "Skryť pripomienku Wrapped do budúceho roka"
     }
   ],
   "web.wrapped.inviteLater": [
@@ -223344,142 +223788,6 @@
       "value": "Nepodarilo sa zdieľať obrázok so zhrnutím. Stiahnite si ho tlačidlom Uložiť PNG."
     }
   ],
-  "web.wrapped.signs.binger.name": [
-    {
-      "type": 0,
-      "value": "Kométa"
-    }
-  ],
-  "web.wrapped.signs.binger.reading": [
-    {
-      "type": 0,
-      "value": "Keď vás seriál vtiahne, preletíte príbehom bez zastavenia. Zastaviť sa pri záverečných titulkoch je pre vás čisto dobrovoľné."
-    }
-  ],
-  "web.wrapped.signs.card": [
-    {
-      "type": 0,
-      "value": "Moje znamenie v tomto roku: "
-    },
-    {
-      "type": 1,
-      "value": "sign"
-    }
-  ],
-  "web.wrapped.signs.cardPrivacy": [
-    {
-      "type": 0,
-      "value": "Obsahuje iba rok, súhrnné počty, mesačný graf a vaše znamenie. Neobsahuje názvy profilov, názvy titulov ani dátumy pozerania."
-    }
-  ],
-  "web.wrapped.signs.cinephile.name": [
-    {
-      "type": 0,
-      "value": "Zamatová opona"
-    }
-  ],
-  "web.wrapped.signs.cinephile.reading": [
-    {
-      "type": 0,
-      "value": "Najlepšie vám sedí ucelený príbeh. Milujete filmy, ktoré vybudujú celý svet a aj tak vedia, kedy spustiť oponu."
-    }
-  ],
-  "web.wrapped.signs.explorer.name": [
-    {
-      "type": 0,
-      "value": "Otvorená mapa"
-    }
-  ],
-  "web.wrapped.signs.explorer.reading": [
-    {
-      "type": 0,
-      "value": "Zvedavosť vás ženie všetkými smermi. Túlate sa naprieč celou knižnicou a všetci len hádajú, čo príde ďalej."
-    }
-  ],
-  "web.wrapped.signs.footnote": [
-    {
-      "type": 0,
-      "value": "Na základe vašej histórie pozerania. Planét sme sa na radu nepýtali."
-    }
-  ],
-  "web.wrapped.signs.heading": [
-    {
-      "type": 0,
-      "value": "Vaše znamenie v tomto roku"
-    }
-  ],
-  "web.wrapped.signs.loyalist.name": [
-    {
-      "type": 0,
-      "value": "Kotva"
-    }
-  ],
-  "web.wrapped.signs.loyalist.reading": [
-    {
-      "type": 0,
-      "value": "Ostatné seriály zdvorilo čakajú, kým na ne príde rad. Vy zakotvíte v obľúbenom seriáli a zostanete, kým vám nebude známy každý kútik."
-    }
-  ],
-  "web.wrapped.signs.moon.dawn": [
-    {
-      "type": 0,
-      "value": "Ranný Mesiac: deň radi začínate s príbehom, ktorý sa už rozbehol."
-    }
-  ],
-  "web.wrapped.signs.moon.day": [
-    {
-      "type": 0,
-      "value": "Denný Mesiac: na dobrý príbeh nikdy nečakáte až do večera."
-    }
-  ],
-  "web.wrapped.signs.moon.evening": [
-    {
-      "type": 0,
-      "value": "Večerný Mesiac: uprednostňujete klasickú hodinu, keď sa deň spomalí a obrazovka sa rozžiari."
-    }
-  ],
-  "web.wrapped.signs.moon.night": [
-    {
-      "type": 0,
-      "value": "Nočný Mesiac: vaše obľúbené príbehy žiaria najjasnejšie, keď svet stíchne."
-    }
-  ],
-  "web.wrapped.signs.oldSoul.name": [
-    {
-      "type": 0,
-      "value": "Jantárový lampáš"
-    }
-  ],
-  "web.wrapped.signs.oldSoul.reading": [
-    {
-      "type": 0,
-      "value": "Všetci ostatní sa naháňajú za najnovšími premiérami, kým vy si pokojne vyberáte klasiku. Skvelé príbehy nikdy nevyblednú a vy to viete."
-    }
-  ],
-  "web.wrapped.signs.rewatcher.name": [
-    {
-      "type": 0,
-      "value": "Vracajúca sa hviezda"
-    }
-  ],
-  "web.wrapped.signs.rewatcher.reading": [
-    {
-      "type": 0,
-      "value": "Viete, ako to skončí, a aj tak spustíte prehrávanie. Všímate si nové detaily tam, kde iní považujú príbeh za uzavretý."
-    }
-  ],
-  "web.wrapped.signs.ritual.name": [
-    {
-      "type": 0,
-      "value": "Stály príliv"
-    }
-  ],
-  "web.wrapped.signs.ritual.reading": [
-    {
-      "type": 0,
-      "value": "Ako príliv aj vy máte prirodzený rytmus. Deň čo deň si nájdete čas na príbeh a váš kalendár s tým už takmer počíta."
-    }
-  ],
   "web.wrapped.step": [
     {
       "type": 0,
@@ -223502,6 +223810,914 @@
     {
       "type": 0,
       "value": "Najviac dní sledovania po sebe"
+    }
+  ],
+  "web.wrapped.streakTitle": [
+    {
+      "type": 0,
+      "value": "Najviac pozerané počas týchto dní: "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "web.wrapped.style.binger.name": [
+    {
+      "type": 0,
+      "value": "Už len jednu epizódu"
+    }
+  ],
+  "web.wrapped.style.binger.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Za jeden deň ste pozreli "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " epizódu seriálu "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": "."
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Za jeden deň ste pozreli "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " epizódy seriálu "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": "."
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Za jeden deň ste pozreli "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " epizódy seriálu "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": "."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Za jeden deň ste pozreli "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " epizód seriálu "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": "."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.binger.tease": [
+    {
+      "type": 0,
+      "value": "Keď poviete, že pozriete iba jednu epizódu, nikto vám neverí."
+    }
+  ],
+  "web.wrapped.style.card": [
+    {
+      "type": 0,
+      "value": "Môj štýl pozerania: "
+    },
+    {
+      "type": 1,
+      "value": "style"
+    }
+  ],
+  "web.wrapped.style.cardPrivacy": [
+    {
+      "type": 0,
+      "value": "Obsahuje iba rok, súhrnné počty, mesačný graf a váš štýl pozerania. Neobsahuje názvy profilov, tituly ani dátumy pozerania."
+    }
+  ],
+  "web.wrapped.style.cinephile.name": [
+    {
+      "type": 0,
+      "value": "Filmy na prvom mieste"
+    }
+  ],
+  "web.wrapped.style.cinephile.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Tento rok ste pozreli "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " film."
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Tento rok ste pozreli "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " filmy."
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Tento rok ste pozreli "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " filmu."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Tento rok ste pozreli "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " filmov."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.cinephile.tease": [
+    {
+      "type": 0,
+      "value": "Keď si seriál pýta niekoľko sérií, zdvorilo si namiesto neho vyberiete film."
+    }
+  ],
+  "web.wrapped.style.explorer.name": [
+    {
+      "type": 0,
+      "value": "Od všetkého trochu"
+    }
+  ],
+  "web.wrapped.style.explorer.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Pozreli ste "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " film alebo epizódu a žiadny zvyk neprevládol."
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Pozreli ste "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " rôzne filmy a epizódy a žiadny zvyk neprevládol."
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Pozreli ste "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " rôzneho filmu a epizódy a žiadny zvyk neprevládol."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Pozreli ste "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " rôznych filmov a epizód a žiadny zvyk neprevládol."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.explorer.tease": [
+    {
+      "type": 0,
+      "value": "Podľa vašej histórie nikto neuhádne, čo si pustíte ďalej."
+    }
+  ],
+  "web.wrapped.style.heading": [
+    {
+      "type": 0,
+      "value": "Váš štýl pozerania"
+    }
+  ],
+  "web.wrapped.style.loyalist.name": [
+    {
+      "type": 0,
+      "value": "Jeden seriál celý rok"
+    }
+  ],
+  "web.wrapped.style.loyalist.proof": [
+    {
+      "type": 0,
+      "value": "Tento rok ste pozeraním seriálu "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": " strávili "
+    },
+    {
+      "type": 1,
+      "value": "duration"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.wrapped.style.loyalist.tease": [
+    {
+      "type": 0,
+      "value": "Úvodnú znelku si asi pospevujete bez toho, aby ste si to všimli."
+    }
+  ],
+  "web.wrapped.style.oldSoul.name": [
+    {
+      "type": 0,
+      "value": "Novinky počkajú"
+    }
+  ],
+  "web.wrapped.style.oldSoul.proof": [
+    {
+      "type": 0,
+      "value": "S titulmi z obdobia "
+    },
+    {
+      "type": 1,
+      "value": "decade"
+    },
+    {
+      "type": 0,
+      "value": " ste strávili viac času než s ktorýmkoľvek iným desaťročím."
+    }
+  ],
+  "web.wrapped.style.oldSoul.tease": [
+    {
+      "type": 0,
+      "value": "Novinky necháte otestovať ostatných a vy idete rovno ku klasike."
+    }
+  ],
+  "web.wrapped.style.premiere.name": [
+    {
+      "type": 0,
+      "value": "Hneď v deň premiéry"
+    }
+  ],
+  "web.wrapped.style.premiere.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "V deň vysielania ste pozreli "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " epizódu."
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": "V deň vysielania ste pozreli "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " epizódy."
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "V deň vysielania ste pozreli "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " epizódy."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "V deň vysielania ste pozreli "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " epizód."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.premiere.tease": [
+    {
+      "type": 0,
+      "value": "Novú epizódu vám nikto nestihne prezradiť."
+    }
+  ],
+  "web.wrapped.style.rewatcher.name": [
+    {
+      "type": 0,
+      "value": "Obľúbený film dookola"
+    }
+  ],
+  "web.wrapped.style.rewatcher.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Film "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " ste od začiatku do konca pozreli "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "-krát."
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Film "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " ste od začiatku do konca pozreli "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "-krát."
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Film "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " ste od začiatku do konca pozreli "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "-krát."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Film "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " ste od začiatku do konca pozreli "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "-krát."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.rewatcher.tease": [
+    {
+      "type": 0,
+      "value": "Máte celú knižnicu filmov, ktoré ste nikdy nevideli, a aj tak ste si vybrali tento."
+    }
+  ],
+  "web.wrapped.style.ritual.name": [
+    {
+      "type": 0,
+      "value": "Presne podľa plánu"
+    }
+  ],
+  "web.wrapped.style.ritual.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Najdlhšie ste pozerali "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " deň."
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Najdlhšie ste pozerali "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " dni po sebe."
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Najdlhšie ste pozerali "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " dňa po sebe."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Najdlhšie ste pozerali "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " dní po sebe."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.ritual.tease": [
+    {
+      "type": 0,
+      "value": "Prehrávanie spúšťate každý deň spoľahlivejšie, než prichádza väčšina vlakov."
+    }
+  ],
+  "web.wrapped.style.sampler.name": [
+    {
+      "type": 0,
+      "value": "Každý seriál na skúšku"
+    }
+  ],
+  "web.wrapped.style.sampler.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Pri "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " seriáli z celkového počtu "
+            },
+            {
+              "type": 1,
+              "value": "total"
+            },
+            {
+              "type": 0,
+              "value": " ste tento rok pozreli jednu epizódu."
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Pri "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " seriáloch z celkového počtu "
+            },
+            {
+              "type": 1,
+              "value": "total"
+            },
+            {
+              "type": 0,
+              "value": " ste tento rok pozreli vždy jednu epizódu."
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Pri "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " seriálu z celkového počtu "
+            },
+            {
+              "type": 1,
+              "value": "total"
+            },
+            {
+              "type": 0,
+              "value": " ste tento rok pozreli vždy jednu epizódu."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Pri "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " seriáloch z celkového počtu "
+            },
+            {
+              "type": 1,
+              "value": "total"
+            },
+            {
+              "type": 0,
+              "value": " ste tento rok pozreli vždy jednu epizódu."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.sampler.tease": [
+    {
+      "type": 0,
+      "value": "Mnohým seriálom dáte šancu a až potom sa rozhodnete, ktoré si zaslúžia ďalšiu návštevu."
+    }
+  ],
+  "web.wrapped.style.season.name": [
+    {
+      "type": 0,
+      "value": "Celá séria v kuse"
+    }
+  ],
+  "web.wrapped.style.season.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Celú sériu seriálu "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " ("
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " epizóda) ste dokončili za "
+            },
+            {
+              "type": 1,
+              "value": "days"
+            },
+            {
+              "type": 0,
+              "value": "."
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Celú sériu seriálu "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " ("
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " epizódy) ste dokončili za "
+            },
+            {
+              "type": 1,
+              "value": "days"
+            },
+            {
+              "type": 0,
+              "value": "."
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Celú sériu seriálu "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " ("
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " epizódy) ste dokončili za "
+            },
+            {
+              "type": 1,
+              "value": "days"
+            },
+            {
+              "type": 0,
+              "value": "."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Celú sériu seriálu "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " ("
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " epizód) ste dokončili za "
+            },
+            {
+              "type": 1,
+              "value": "days"
+            },
+            {
+              "type": 0,
+              "value": "."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.season.tease": [
+    {
+      "type": 0,
+      "value": "Keď je celá séria k dispozícii, nevidíte dôvod rozťahovať ju na mesiace."
     }
   ],
   "web.wrapped.taste": [

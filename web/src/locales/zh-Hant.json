@@ -78063,6 +78063,18 @@
       "value": "其他人已變更此設定。請檢查設定，然後再試一次。"
     }
   ],
+  "web.admin.settings.requests.system.importExisting": [
+    {
+      "type": 0,
+      "value": "匯入現有設定"
+    }
+  ],
+  "web.admin.settings.requests.system.importExistingHelp": [
+    {
+      "type": 0,
+      "value": "複製 Silo 中此外掛程式已啟用的伺服器（包括其 API 金鑰）及使用中的相容路由規則，不會變更原始設定。"
+    }
+  ],
   "web.admin.settings.requests.system.label": [
     {
       "type": 0,
@@ -176165,7 +176177,7 @@
   "web.wrapped.actor": [
     {
       "type": 0,
-      "value": "最常出現的演員"
+      "value": "最常出現在你螢幕上的演員"
     }
   ],
   "web.wrapped.actorTitles": [
@@ -176176,11 +176188,15 @@
         "other": {
           "value": [
             {
+              "type": 0,
+              "value": "出現在你看過的 "
+            },
+            {
               "type": 7
             },
             {
               "type": 0,
-              "value": " 部不同作品"
+              "value": " 部作品中"
             }
           ]
         }
@@ -176332,6 +176348,169 @@
       "value": "年度第一部作品"
     }
   ],
+  "web.wrapped.habits.heading": [
+    {
+      "type": 0,
+      "value": "你今年的觀看習慣"
+    }
+  ],
+  "web.wrapped.habits.premiere.label": [
+    {
+      "type": 0,
+      "value": "播出當天就看"
+    }
+  ],
+  "web.wrapped.habits.premiere.line": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "你在播出當天看了 "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " 集《"
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": "》。"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.habits.sampler.label": [
+    {
+      "type": 0,
+      "value": "每部各看一集"
+    }
+  ],
+  "web.wrapped.habits.sampler.line": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "今年你看過的 "
+            },
+            {
+              "type": 1,
+              "value": "total"
+            },
+            {
+              "type": 0,
+              "value": " 部影集中，有 "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " 部只看了一集。"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.habits.season.label": [
+    {
+      "type": 0,
+      "value": "一口氣看完一季"
+    }
+  ],
+  "web.wrapped.habits.season.line": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "你在 "
+            },
+            {
+              "type": 1,
+              "value": "days"
+            },
+            {
+              "type": 0,
+              "value": " 內看完了《"
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": "》第 "
+            },
+            {
+              "type": 1,
+              "value": "season"
+            },
+            {
+              "type": 0,
+              "value": " 季（共 "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " 集）。"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.habits.weekday.label": [
+    {
+      "type": 0,
+      "value": "看最多的日子"
+    }
+  ],
+  "web.wrapped.habits.weekday.line": [
+    {
+      "type": 1,
+      "value": "day"
+    },
+    {
+      "type": 0,
+      "value": " 是你看最多的一天，全年共看了 "
+    },
+    {
+      "type": 1,
+      "value": "duration"
+    },
+    {
+      "type": 0,
+      "value": "。"
+    }
+  ],
   "web.wrapped.imported": [
     {
       "type": 0,
@@ -176350,12 +176529,6 @@
     {
       "type": 0,
       "value": "重溫陪你走過這一年的故事，看看它們透露了你的哪些面向。"
-    }
-  ],
-  "web.wrapped.inviteDismiss": [
-    {
-      "type": 0,
-      "value": "隱藏 Wrapped 提醒，直到明年"
     }
   ],
   "web.wrapped.inviteLater": [
@@ -176551,142 +176724,6 @@
       "value": "無法分享摘要圖片。請使用「儲存 PNG」下載。"
     }
   ],
-  "web.wrapped.signs.binger.name": [
-    {
-      "type": 0,
-      "value": "彗星"
-    }
-  ],
-  "web.wrapped.signs.binger.reading": [
-    {
-      "type": 0,
-      "value": "一旦被某部影集吸引，你就會一路飛越整個故事。對你來說，看到片尾字幕就停下來純屬自由選擇。"
-    }
-  ],
-  "web.wrapped.signs.card": [
-    {
-      "type": 0,
-      "value": "我今年的星座："
-    },
-    {
-      "type": 1,
-      "value": "sign"
-    }
-  ],
-  "web.wrapped.signs.cardPrivacy": [
-    {
-      "type": 0,
-      "value": "僅包含年份、統計摘要、每月圖表和你的星座。不包含個人檔案名稱、片名和觀看日期。"
-    }
-  ],
-  "web.wrapped.signs.cinephile.name": [
-    {
-      "type": 0,
-      "value": "絲絨帷幕"
-    }
-  ],
-  "web.wrapped.signs.cinephile.reading": [
-    {
-      "type": 0,
-      "value": "完整的故事最適合你。你喜愛能建構出完整世界、又懂得適時落幕的電影。"
-    }
-  ],
-  "web.wrapped.signs.explorer.name": [
-    {
-      "type": 0,
-      "value": "展開的地圖"
-    }
-  ],
-  "web.wrapped.signs.explorer.reading": [
-    {
-      "type": 0,
-      "value": "好奇心帶你四處探索。你在整個媒體庫中自在漫遊，讓大家永遠猜不到你下一部會看什麼。"
-    }
-  ],
-  "web.wrapped.signs.footnote": [
-    {
-      "type": 0,
-      "value": "根據你的觀看記錄推算。過程中未諮詢任何行星。"
-    }
-  ],
-  "web.wrapped.signs.heading": [
-    {
-      "type": 0,
-      "value": "你今年的星座"
-    }
-  ],
-  "web.wrapped.signs.loyalist.name": [
-    {
-      "type": 0,
-      "value": "船錨"
-    }
-  ],
-  "web.wrapped.signs.loyalist.reading": [
-    {
-      "type": 0,
-      "value": "其他影集都很有禮貌地排隊等候。你在最愛的影集裡下錨停泊，直到每個角落都熟悉無比。"
-    }
-  ],
-  "web.wrapped.signs.moon.dawn": [
-    {
-      "type": 0,
-      "value": "晨之月：你喜歡讓一天從正在上演的故事開始。"
-    }
-  ],
-  "web.wrapped.signs.moon.day": [
-    {
-      "type": 0,
-      "value": "晝之月：想享受好故事，你從不等到晚上。"
-    }
-  ],
-  "web.wrapped.signs.moon.evening": [
-    {
-      "type": 0,
-      "value": "暮之月：當一天慢下腳步、螢幕亮起，你偏愛這個經典時段。"
-    }
-  ],
-  "web.wrapped.signs.moon.night": [
-    {
-      "type": 0,
-      "value": "夜之月：當世界安靜下來，你最愛的故事便最為閃耀。"
-    }
-  ],
-  "web.wrapped.signs.oldSoul.name": [
-    {
-      "type": 0,
-      "value": "琥珀提燈"
-    }
-  ],
-  "web.wrapped.signs.oldSoul.reading": [
-    {
-      "type": 0,
-      "value": "當其他人追逐最新上映的作品，你從容地挑選經典。好故事永不褪色，而你深知這一點。"
-    }
-  ],
-  "web.wrapped.signs.rewatcher.name": [
-    {
-      "type": 0,
-      "value": "重返之星"
-    }
-  ],
-  "web.wrapped.signs.rewatcher.reading": [
-    {
-      "type": 0,
-      "value": "你早就知道結局，卻還是按下播放。別人以為故事已經結束，你卻總能發現新的細節。"
-    }
-  ],
-  "web.wrapped.signs.ritual.name": [
-    {
-      "type": 0,
-      "value": "恆常潮汐"
-    }
-  ],
-  "web.wrapped.signs.ritual.reading": [
-    {
-      "type": 0,
-      "value": "就像潮汐，你保有自然的節奏。你日復一日為故事留出時間，連你的行事曆都快習以為常了。"
-    }
-  ],
   "web.wrapped.step": [
     {
       "type": 0,
@@ -176713,6 +176750,434 @@
     {
       "type": 0,
       "value": "最長連續觀看紀錄"
+    }
+  ],
+  "web.wrapped.streakTitle": [
+    {
+      "type": 0,
+      "value": "這段期間最常看的是："
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "web.wrapped.style.binger.name": [
+    {
+      "type": 0,
+      "value": "再看一集就好"
+    }
+  ],
+  "web.wrapped.style.binger.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "你一天內看了 "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " 集《"
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": "》。"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.binger.tease": [
+    {
+      "type": 0,
+      "value": "你說只看一集的時候，沒有人會相信。"
+    }
+  ],
+  "web.wrapped.style.card": [
+    {
+      "type": 0,
+      "value": "我的觀看風格："
+    },
+    {
+      "type": 1,
+      "value": "style"
+    }
+  ],
+  "web.wrapped.style.cardPrivacy": [
+    {
+      "type": 0,
+      "value": "只包含年份、摘要統計數字、每月圖表和你的觀看風格。不包含個人檔案名稱、片名和觀看日期。"
+    }
+  ],
+  "web.wrapped.style.cinephile.name": [
+    {
+      "type": 0,
+      "value": "電影優先"
+    }
+  ],
+  "web.wrapped.style.cinephile.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "你今年看了 "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " 部電影。"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.cinephile.tease": [
+    {
+      "type": 0,
+      "value": "當一部影集要你追好幾季，你會客氣地改選一部電影。"
+    }
+  ],
+  "web.wrapped.style.explorer.name": [
+    {
+      "type": 0,
+      "value": "什麼都看一點"
+    }
+  ],
+  "web.wrapped.style.explorer.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "你看了 "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " 部不同的電影和單集，沒有哪種習慣特別突出。"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.explorer.tease": [
+    {
+      "type": 0,
+      "value": "看過你觀看記錄的人，都猜不到你下一部會播什麼。"
+    }
+  ],
+  "web.wrapped.style.heading": [
+    {
+      "type": 0,
+      "value": "你的觀看風格"
+    }
+  ],
+  "web.wrapped.style.loyalist.name": [
+    {
+      "type": 0,
+      "value": "一整年都看同一部"
+    }
+  ],
+  "web.wrapped.style.loyalist.proof": [
+    {
+      "type": 0,
+      "value": "你今年花了 "
+    },
+    {
+      "type": 1,
+      "value": "duration"
+    },
+    {
+      "type": 0,
+      "value": " 看《"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "》。"
+    }
+  ],
+  "web.wrapped.style.loyalist.tease": [
+    {
+      "type": 0,
+      "value": "你可能會不知不覺哼起主題曲。"
+    }
+  ],
+  "web.wrapped.style.oldSoul.name": [
+    {
+      "type": 0,
+      "value": "新片不急著看"
+    }
+  ],
+  "web.wrapped.style.oldSoul.proof": [
+    {
+      "type": 0,
+      "value": "你看 "
+    },
+    {
+      "type": 1,
+      "value": "decade"
+    },
+    {
+      "type": 0,
+      "value": " 作品的時間，比其他任何年代都多。"
+    }
+  ],
+  "web.wrapped.style.oldSoul.tease": [
+    {
+      "type": 0,
+      "value": "你讓大家先去試新片，自己直接看經典作品。"
+    }
+  ],
+  "web.wrapped.style.premiere.name": [
+    {
+      "type": 0,
+      "value": "搶先按下播放"
+    }
+  ],
+  "web.wrapped.style.premiere.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "你在播出當天看了 "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " 集。"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.premiere.tease": [
+    {
+      "type": 0,
+      "value": "新的一集，誰都沒機會對你爆雷。"
+    }
+  ],
+  "web.wrapped.style.rewatcher.name": [
+    {
+      "type": 0,
+      "value": "最愛一看再看"
+    }
+  ],
+  "web.wrapped.style.rewatcher.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "你從頭到尾看了《"
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": "》"
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " 次。"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.rewatcher.tease": [
+    {
+      "type": 0,
+      "value": "你的媒體庫裡有一大堆沒看過的電影，你還是選了這部。"
+    }
+  ],
+  "web.wrapped.style.ritual.name": [
+    {
+      "type": 0,
+      "value": "每天準時報到"
+    }
+  ],
+  "web.wrapped.style.ritual.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "你最長連續觀看了 "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " 天。"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.ritual.tease": [
+    {
+      "type": 0,
+      "value": "你每天按下播放的準時程度，比大多數火車還可靠。"
+    }
+  ],
+  "web.wrapped.style.sampler.name": [
+    {
+      "type": 0,
+      "value": "每部影集都試試"
+    }
+  ],
+  "web.wrapped.style.sampler.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "今年你看過的 "
+            },
+            {
+              "type": 1,
+              "value": "total"
+            },
+            {
+              "type": 0,
+              "value": " 部影集中，有 "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " 部各看了一集。"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.sampler.tease": [
+    {
+      "type": 0,
+      "value": "你會先給很多影集機會，再決定哪些值得繼續看。"
+    }
+  ],
+  "web.wrapped.style.season.name": [
+    {
+      "type": 0,
+      "value": "一口氣看完整季"
+    }
+  ],
+  "web.wrapped.style.season.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "你在 "
+            },
+            {
+              "type": 1,
+              "value": "days"
+            },
+            {
+              "type": 0,
+              "value": " 內看完了《"
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": "》整季（共 "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " 集）。"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.season.tease": [
+    {
+      "type": 0,
+      "value": "整季都已經上架了，你覺得沒必要分好幾個月慢慢看。"
     }
   ],
   "web.wrapped.taste": [

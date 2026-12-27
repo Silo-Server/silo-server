@@ -70285,7 +70285,7 @@
   "web.admin.settings.ai.features.watchCompanionDescription": [
     {
       "type": 0,
-      "value": "Geeft kijkers “Net gezegd” in de speler voor de laatst uitgesproken regels, zonder AI. Samenvattingen en vragen in “Ask” vereisen daarnaast het tekstmodel en dat “Dialogen verwerken” aan staat in de instellingen van elke bibliotheek."
+      "value": "Geeft kijkers “Net gezegd” in de speler voor de laatst uitgesproken regels, zonder AI. Samenvattingen en vragen via “Vragen” vereisen daarnaast het tekstmodel en dat “Dialogen verwerken” aan staat in de instellingen van elke bibliotheek."
     }
   ],
   "web.admin.settings.ai.jobs.embeddings": [
@@ -84466,6 +84466,18 @@
     {
       "type": 0,
       "value": "Iemand anders heeft dit gewijzigd. Controleer de instellingen en probeer het opnieuw."
+    }
+  ],
+  "web.admin.settings.requests.system.importExisting": [
+    {
+      "type": 0,
+      "value": "Bestaande instellingen importeren"
+    }
+  ],
+  "web.admin.settings.requests.system.importExistingHelp": [
+    {
+      "type": 0,
+      "value": "Kopieert de ingeschakelde servers van Silo voor deze plug-in, inclusief hun API-sleutels, en de compatibele routeringsregels die in gebruik zijn, zonder de originelen te wijzigen."
     }
   ],
   "web.admin.settings.requests.system.label": [
@@ -157624,7 +157636,7 @@
   "web.player.companion.ask.off": [
     {
       "type": 0,
-      "value": "Ask is nu niet beschikbaar. Een beheerder kan de AI- en bibliotheekinstellingen controleren."
+      "value": "Vragen stellen is nu niet beschikbaar. Een beheerder kan de AI- en bibliotheekinstellingen controleren."
     }
   ],
   "web.player.companion.ask.pinAria": [
@@ -158863,7 +158875,7 @@
   "web.player.companion.tabs.ask": [
     {
       "type": 0,
-      "value": "Ask"
+      "value": "Vragen"
     }
   ],
   "web.player.companion.tabs.justSaid": [
@@ -188957,7 +188969,7 @@
   "web.wrapped.actor": [
     {
       "type": 0,
-      "value": "Terugkerende acteur"
+      "value": "Het vaakst op je scherm"
     }
   ],
   "web.wrapped.actorTitles": [
@@ -188968,22 +188980,30 @@
         "one": {
           "value": [
             {
+              "type": 0,
+              "value": "Te zien in "
+            },
+            {
               "type": 7
             },
             {
               "type": 0,
-              "value": " verschillende titel"
+              "value": " titel die je hebt gekeken"
             }
           ]
         },
         "other": {
           "value": [
             {
+              "type": 0,
+              "value": "Te zien in "
+            },
+            {
               "type": 7
             },
             {
               "type": 0,
-              "value": " verschillende titels"
+              "value": " titels die je hebt gekeken"
             }
           ]
         }
@@ -189164,6 +189184,254 @@
       "value": "Eerste titel van het jaar"
     }
   ],
+  "web.wrapped.habits.heading": [
+    {
+      "type": 0,
+      "value": "Je gewoontes dit jaar"
+    }
+  ],
+  "web.wrapped.habits.premiere.label": [
+    {
+      "type": 0,
+      "value": "Gekeken op de dag van uitzending"
+    }
+  ],
+  "web.wrapped.habits.premiere.line": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Je keek "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " aflevering van "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " op de dag van uitzending."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Je keek "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " afleveringen van "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " op de dag van uitzending."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.habits.sampler.label": [
+    {
+      "type": 0,
+      "value": "Eén aflevering per serie"
+    }
+  ],
+  "web.wrapped.habits.sampler.line": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Van "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " van de "
+            },
+            {
+              "type": 1,
+              "value": "total"
+            },
+            {
+              "type": 0,
+              "value": " series keek je dit jaar maar één aflevering."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Van "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " van de "
+            },
+            {
+              "type": 1,
+              "value": "total"
+            },
+            {
+              "type": 0,
+              "value": " series keek je dit jaar telkens maar één aflevering."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.habits.season.label": [
+    {
+      "type": 0,
+      "value": "Heel seizoen achter elkaar"
+    }
+  ],
+  "web.wrapped.habits.season.line": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Je keek "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " seizoen "
+            },
+            {
+              "type": 1,
+              "value": "season"
+            },
+            {
+              "type": 0,
+              "value": " ("
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " aflevering) uit in "
+            },
+            {
+              "type": 1,
+              "value": "days"
+            },
+            {
+              "type": 0,
+              "value": "."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Je keek "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " seizoen "
+            },
+            {
+              "type": 1,
+              "value": "season"
+            },
+            {
+              "type": 0,
+              "value": " ("
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " afleveringen) uit in "
+            },
+            {
+              "type": 1,
+              "value": "days"
+            },
+            {
+              "type": 0,
+              "value": "."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.habits.weekday.label": [
+    {
+      "type": 0,
+      "value": "Je grootste kijkdag"
+    }
+  ],
+  "web.wrapped.habits.weekday.line": [
+    {
+      "type": 1,
+      "value": "day"
+    },
+    {
+      "type": 0,
+      "value": " was je grootste kijkdag, met "
+    },
+    {
+      "type": 1,
+      "value": "duration"
+    },
+    {
+      "type": 0,
+      "value": " over het hele jaar."
+    }
+  ],
   "web.wrapped.imported": [
     {
       "type": 0,
@@ -189178,12 +189446,6 @@
     {
       "type": 0,
       "value": "Beleef de verhalen die je jaar vulden opnieuw en ontdek wat ze over jou zeggen."
-    }
-  ],
-  "web.wrapped.inviteDismiss": [
-    {
-      "type": 0,
-      "value": "Wrapped-herinnering verbergen tot volgend jaar"
     }
   ],
   "web.wrapped.inviteLater": [
@@ -189390,142 +189652,6 @@
       "value": "Kan de samenvattingsafbeelding niet delen. Gebruik PNG opslaan om deze te downloaden."
     }
   ],
-  "web.wrapped.signs.binger.name": [
-    {
-      "type": 0,
-      "value": "De komeet"
-    }
-  ],
-  "web.wrapped.signs.binger.reading": [
-    {
-      "type": 0,
-      "value": "Zodra een serie je grijpt, vlieg je dwars door het verhaal. Stoppen bij de aftiteling is voor jou puur optioneel."
-    }
-  ],
-  "web.wrapped.signs.card": [
-    {
-      "type": 0,
-      "value": "Mijn sterrenbeeld dit jaar: "
-    },
-    {
-      "type": 1,
-      "value": "sign"
-    }
-  ],
-  "web.wrapped.signs.cardPrivacy": [
-    {
-      "type": 0,
-      "value": "Bevat alleen het jaar, de totalen, een grafiek per maand en je sterrenbeeld. Profielnamen, titels en kijkdatums staan er niet in."
-    }
-  ],
-  "web.wrapped.signs.cinephile.name": [
-    {
-      "type": 0,
-      "value": "Het fluwelen doek"
-    }
-  ],
-  "web.wrapped.signs.cinephile.reading": [
-    {
-      "type": 0,
-      "value": "Een afgerond verhaal past het best bij je. Je houdt van een film die een hele wereld bouwt en toch weet wanneer het doek moet vallen."
-    }
-  ],
-  "web.wrapped.signs.explorer.name": [
-    {
-      "type": 0,
-      "value": "De open kaart"
-    }
-  ],
-  "web.wrapped.signs.explorer.reading": [
-    {
-      "type": 0,
-      "value": "Nieuwsgierigheid stuurt je alle kanten op. Je zwerft door de hele bibliotheek en laat iedereen raden wat er nu komt."
-    }
-  ],
-  "web.wrapped.signs.footnote": [
-    {
-      "type": 0,
-      "value": "Gebaseerd op je kijkgeschiedenis. Er zijn geen planeten geraadpleegd."
-    }
-  ],
-  "web.wrapped.signs.heading": [
-    {
-      "type": 0,
-      "value": "Jouw sterrenbeeld dit jaar"
-    }
-  ],
-  "web.wrapped.signs.loyalist.name": [
-    {
-      "type": 0,
-      "value": "Het anker"
-    }
-  ],
-  "web.wrapped.signs.loyalist.reading": [
-    {
-      "type": 0,
-      "value": "Andere series wachten beleefd op hun beurt. Jij gooit het anker uit bij een favoriete serie en blijft tot elk hoekje vertrouwd voelt."
-    }
-  ],
-  "web.wrapped.signs.moon.dawn": [
-    {
-      "type": 0,
-      "value": "Ochtendmaan: je begint de dag graag met een verhaal dat al op gang is."
-    }
-  ],
-  "web.wrapped.signs.moon.day": [
-    {
-      "type": 0,
-      "value": "Daglichtmaan: je wacht nooit tot de avond om van een goed verhaal te genieten."
-    }
-  ],
-  "web.wrapped.signs.moon.evening": [
-    {
-      "type": 0,
-      "value": "Avondmaan: je kiest het klassieke uur, als de dag tot rust komt en het scherm oplicht."
-    }
-  ],
-  "web.wrapped.signs.moon.night": [
-    {
-      "type": 0,
-      "value": "Nachtmaan: je favoriete verhalen stralen het helderst zodra de wereld stil wordt."
-    }
-  ],
-  "web.wrapped.signs.oldSoul.name": [
-    {
-      "type": 0,
-      "value": "De amberen lantaarn"
-    }
-  ],
-  "web.wrapped.signs.oldSoul.reading": [
-    {
-      "type": 0,
-      "value": "Iedereen jaagt op de nieuwste release, terwijl jij rustig de klassiekers kiest. Grote verhalen vervagen nooit, en dat weet jij."
-    }
-  ],
-  "web.wrapped.signs.rewatcher.name": [
-    {
-      "type": 0,
-      "value": "De terugkerende ster"
-    }
-  ],
-  "web.wrapped.signs.rewatcher.reading": [
-    {
-      "type": 0,
-      "value": "Je weet al hoe het afloopt, en toch druk je op afspelen. Jij ziet nieuwe details waar anderen denken dat het verhaal klaar is."
-    }
-  ],
-  "web.wrapped.signs.ritual.name": [
-    {
-      "type": 0,
-      "value": "Het trouwe tij"
-    }
-  ],
-  "web.wrapped.signs.ritual.reading": [
-    {
-      "type": 0,
-      "value": "Net als het tij houd je een natuurlijk ritme aan. Dag na dag maak je tijd voor een verhaal, en je agenda rekent er bijna op."
-    }
-  ],
   "web.wrapped.step": [
     {
       "type": 0,
@@ -189548,6 +189674,594 @@
     {
       "type": 0,
       "value": "Langste kijkreeks"
+    }
+  ],
+  "web.wrapped.streakTitle": [
+    {
+      "type": 0,
+      "value": "Het meest gekeken in die dagen: "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "web.wrapped.style.binger.name": [
+    {
+      "type": 0,
+      "value": "Nog één aflevering"
+    }
+  ],
+  "web.wrapped.style.binger.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Je keek "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " aflevering van "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " op één dag."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Je keek "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " afleveringen van "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " op één dag."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.binger.tease": [
+    {
+      "type": 0,
+      "value": "Niemand gelooft je nog als je zegt dat je maar één aflevering kijkt."
+    }
+  ],
+  "web.wrapped.style.card": [
+    {
+      "type": 0,
+      "value": "Mijn kijkstijl: "
+    },
+    {
+      "type": 1,
+      "value": "style"
+    }
+  ],
+  "web.wrapped.style.cardPrivacy": [
+    {
+      "type": 0,
+      "value": "Bevat alleen het jaar, totalen, een maandgrafiek en je kijkstijl. Profielnamen, titels en kijkdatums staan er niet in."
+    }
+  ],
+  "web.wrapped.style.cinephile.name": [
+    {
+      "type": 0,
+      "value": "Films eerst"
+    }
+  ],
+  "web.wrapped.style.cinephile.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Je keek dit jaar "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " film."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Je keek dit jaar "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " films."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.cinephile.tease": [
+    {
+      "type": 0,
+      "value": "Vraagt een serie om meerdere seizoenen, dan kies je beleefd toch een film."
+    }
+  ],
+  "web.wrapped.style.explorer.name": [
+    {
+      "type": 0,
+      "value": "Van alles een beetje"
+    }
+  ],
+  "web.wrapped.style.explorer.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Je keek "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " film of aflevering, en geen enkel patroon sprong eruit."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Je keek "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " verschillende films en afleveringen, en geen enkel patroon sprong eruit."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.explorer.tease": [
+    {
+      "type": 0,
+      "value": "Wie je geschiedenis bekijkt, kan niet raden wat je hierna afspeelt."
+    }
+  ],
+  "web.wrapped.style.heading": [
+    {
+      "type": 0,
+      "value": "Je kijkstijl"
+    }
+  ],
+  "web.wrapped.style.loyalist.name": [
+    {
+      "type": 0,
+      "value": "Het hele jaar één serie"
+    }
+  ],
+  "web.wrapped.style.loyalist.proof": [
+    {
+      "type": 0,
+      "value": "Je hebt dit jaar "
+    },
+    {
+      "type": 1,
+      "value": "duration"
+    },
+    {
+      "type": 0,
+      "value": " naar "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": " gekeken."
+    }
+  ],
+  "web.wrapped.style.loyalist.tease": [
+    {
+      "type": 0,
+      "value": "Je neuriet de herkenningsmelodie waarschijnlijk zonder het zelf te merken."
+    }
+  ],
+  "web.wrapped.style.oldSoul.name": [
+    {
+      "type": 0,
+      "value": "Nieuwe releases kunnen wachten"
+    }
+  ],
+  "web.wrapped.style.oldSoul.proof": [
+    {
+      "type": 0,
+      "value": "Je keek meer naar titels uit de "
+    },
+    {
+      "type": 1,
+      "value": "decade"
+    },
+    {
+      "type": 0,
+      "value": " dan uit enig ander decennium."
+    }
+  ],
+  "web.wrapped.style.oldSoul.tease": [
+    {
+      "type": 0,
+      "value": "Jij laat iedereen eerst de nieuwe releases testen en gaat zelf meteen naar de klassiekers."
+    }
+  ],
+  "web.wrapped.style.premiere.name": [
+    {
+      "type": 0,
+      "value": "Als eerste op play"
+    }
+  ],
+  "web.wrapped.style.premiere.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Je keek "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " aflevering op de dag van uitzending."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Je keek "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " afleveringen op de dag van uitzending."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.premiere.tease": [
+    {
+      "type": 0,
+      "value": "Niemand krijgt de kans om een nieuwe aflevering voor je te verklappen."
+    }
+  ],
+  "web.wrapped.style.rewatcher.name": [
+    {
+      "type": 0,
+      "value": "Favoriet op herhaling"
+    }
+  ],
+  "web.wrapped.style.rewatcher.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Je keek "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " keer van begin tot eind."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Je keek "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " keer van begin tot eind."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.rewatcher.tease": [
+    {
+      "type": 0,
+      "value": "Je hebt een hele bibliotheek vol films die je nog nooit hebt gezien, en toch koos je weer deze."
+    }
+  ],
+  "web.wrapped.style.ritual.name": [
+    {
+      "type": 0,
+      "value": "Precies op schema"
+    }
+  ],
+  "web.wrapped.style.ritual.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Je langste reeks was "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " dag."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Je langste reeks was "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " dagen op rij."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.ritual.tease": [
+    {
+      "type": 0,
+      "value": "Jij drukt elke dag trouwer op play dan de meeste treinen op tijd rijden."
+    }
+  ],
+  "web.wrapped.style.sampler.name": [
+    {
+      "type": 0,
+      "value": "Elke serie even proberen"
+    }
+  ],
+  "web.wrapped.style.sampler.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Van "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " van de "
+            },
+            {
+              "type": 1,
+              "value": "total"
+            },
+            {
+              "type": 0,
+              "value": " series keek je dit jaar één aflevering."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Van "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " van de "
+            },
+            {
+              "type": 1,
+              "value": "total"
+            },
+            {
+              "type": 0,
+              "value": " series keek je dit jaar telkens één aflevering."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.sampler.tease": [
+    {
+      "type": 0,
+      "value": "Je geeft heel wat series een kans voordat je beslist welke een tweede bezoek verdienen."
+    }
+  ],
+  "web.wrapped.style.season.name": [
+    {
+      "type": 0,
+      "value": "Een heel seizoen in één keer"
+    }
+  ],
+  "web.wrapped.style.season.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Je keek een heel seizoen van "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " ("
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " aflevering) uit in "
+            },
+            {
+              "type": 1,
+              "value": "days"
+            },
+            {
+              "type": 0,
+              "value": "."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Je keek een heel seizoen van "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " ("
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " afleveringen) uit in "
+            },
+            {
+              "type": 1,
+              "value": "days"
+            },
+            {
+              "type": 0,
+              "value": "."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.season.tease": [
+    {
+      "type": 0,
+      "value": "Staat er een heel seizoen klaar, dan zie je geen reden om het over maanden uit te smeren."
     }
   ],
   "web.wrapped.taste": [

@@ -92488,6 +92488,18 @@
       "value": "Alguien más cambió esto. Revisa la configuración y vuelve a intentarlo."
     }
   ],
+  "web.admin.settings.requests.system.importExisting": [
+    {
+      "type": 0,
+      "value": "Importar la configuración existente"
+    }
+  ],
+  "web.admin.settings.requests.system.importExistingHelp": [
+    {
+      "type": 0,
+      "value": "Copia los servidores activados de Silo para este complemento, incluidas sus claves de API, y las reglas de enrutamiento compatibles en uso, sin cambiar los originales."
+    }
+  ],
   "web.admin.settings.requests.system.label": [
     {
       "type": 0,
@@ -205700,7 +205712,7 @@
   "web.wrapped.actor": [
     {
       "type": 0,
-      "value": "Intérprete recurrente"
+      "value": "Quien más aparece en tu pantalla"
     }
   ],
   "web.wrapped.actorTitles": [
@@ -205711,33 +205723,45 @@
         "one": {
           "value": [
             {
+              "type": 0,
+              "value": "Apareció en "
+            },
+            {
               "type": 7
             },
             {
               "type": 0,
-              "value": " título distinto"
+              "value": " título que viste"
             }
           ]
         },
         "many": {
           "value": [
             {
+              "type": 0,
+              "value": "Apareció en "
+            },
+            {
               "type": 7
             },
             {
               "type": 0,
-              "value": " de títulos distintos"
+              "value": " de títulos que viste"
             }
           ]
         },
         "other": {
           "value": [
             {
+              "type": 0,
+              "value": "Apareció en "
+            },
+            {
               "type": 7
             },
             {
               "type": 0,
-              "value": " títulos distintos"
+              "value": " títulos que viste"
             }
           ]
         }
@@ -205951,6 +205975,343 @@
       "value": "Primer título del año"
     }
   ],
+  "web.wrapped.habits.heading": [
+    {
+      "type": 0,
+      "value": "Tus hábitos este año"
+    }
+  ],
+  "web.wrapped.habits.premiere.label": [
+    {
+      "type": 0,
+      "value": "Visto el día de emisión"
+    }
+  ],
+  "web.wrapped.habits.premiere.line": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Viste "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " episodio de "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " el mismo día de su emisión."
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Viste "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " de episodios de "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " el mismo día de su emisión."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Viste "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " episodios de "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " el mismo día de su emisión."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.habits.sampler.label": [
+    {
+      "type": 0,
+      "value": "Un episodio de cada serie"
+    }
+  ],
+  "web.wrapped.habits.sampler.line": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Este año viste solo un episodio de "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " serie, de un total de "
+            },
+            {
+              "type": 1,
+              "value": "total"
+            },
+            {
+              "type": 0,
+              "value": "."
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Este año viste solo un episodio de cada una de "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " de series, de un total de "
+            },
+            {
+              "type": 1,
+              "value": "total"
+            },
+            {
+              "type": 0,
+              "value": "."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Este año viste solo un episodio de cada una de "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " series, de un total de "
+            },
+            {
+              "type": 1,
+              "value": "total"
+            },
+            {
+              "type": 0,
+              "value": "."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.habits.season.label": [
+    {
+      "type": 0,
+      "value": "Temporada completa"
+    }
+  ],
+  "web.wrapped.habits.season.line": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Terminaste la temporada "
+            },
+            {
+              "type": 1,
+              "value": "season"
+            },
+            {
+              "type": 0,
+              "value": " de "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " ("
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " episodio) en "
+            },
+            {
+              "type": 1,
+              "value": "days"
+            },
+            {
+              "type": 0,
+              "value": "."
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Terminaste la temporada "
+            },
+            {
+              "type": 1,
+              "value": "season"
+            },
+            {
+              "type": 0,
+              "value": " de "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " ("
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " de episodios) en "
+            },
+            {
+              "type": 1,
+              "value": "days"
+            },
+            {
+              "type": 0,
+              "value": "."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Terminaste la temporada "
+            },
+            {
+              "type": 1,
+              "value": "season"
+            },
+            {
+              "type": 0,
+              "value": " de "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " ("
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " episodios) en "
+            },
+            {
+              "type": 1,
+              "value": "days"
+            },
+            {
+              "type": 0,
+              "value": "."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.habits.weekday.label": [
+    {
+      "type": 0,
+      "value": "Tu día más activo"
+    }
+  ],
+  "web.wrapped.habits.weekday.line": [
+    {
+      "type": 0,
+      "value": "Tu día más activo fue el "
+    },
+    {
+      "type": 1,
+      "value": "day"
+    },
+    {
+      "type": 0,
+      "value": ", con "
+    },
+    {
+      "type": 1,
+      "value": "duration"
+    },
+    {
+      "type": 0,
+      "value": " en todo el año."
+    }
+  ],
   "web.wrapped.imported": [
     {
       "type": 0,
@@ -205965,12 +206326,6 @@
     {
       "type": 0,
       "value": "Revive las historias que llenaron tu año y descubre lo que dicen de ti."
-    }
-  ],
-  "web.wrapped.inviteDismiss": [
-    {
-      "type": 0,
-      "value": "Ocultar el recordatorio de Wrapped hasta el próximo año"
     }
   ],
   "web.wrapped.inviteLater": [
@@ -206184,142 +206539,6 @@
       "value": "No se pudo compartir la imagen del resumen. Usa Guardar PNG para descargarla."
     }
   ],
-  "web.wrapped.signs.binger.name": [
-    {
-      "type": 0,
-      "value": "El cometa"
-    }
-  ],
-  "web.wrapped.signs.binger.reading": [
-    {
-      "type": 0,
-      "value": "Cuando una serie te atrapa, atraviesas la historia a toda velocidad. Para ti, detenerte en los créditos es totalmente opcional."
-    }
-  ],
-  "web.wrapped.signs.card": [
-    {
-      "type": 0,
-      "value": "Mi signo este año: "
-    },
-    {
-      "type": 1,
-      "value": "sign"
-    }
-  ],
-  "web.wrapped.signs.cardPrivacy": [
-    {
-      "type": 0,
-      "value": "Incluye solo el año, los totales del resumen, un gráfico mensual y tu signo. No incluye nombres de perfiles, títulos ni fechas de visualización."
-    }
-  ],
-  "web.wrapped.signs.cinephile.name": [
-    {
-      "type": 0,
-      "value": "El telón de terciopelo"
-    }
-  ],
-  "web.wrapped.signs.cinephile.reading": [
-    {
-      "type": 0,
-      "value": "Lo tuyo son las historias completas. Te encantan las películas que construyen un mundo entero y aun así saben cuándo bajar el telón."
-    }
-  ],
-  "web.wrapped.signs.explorer.name": [
-    {
-      "type": 0,
-      "value": "El mapa abierto"
-    }
-  ],
-  "web.wrapped.signs.explorer.reading": [
-    {
-      "type": 0,
-      "value": "La curiosidad te lleva en todas direcciones. Recorres toda la biblioteca y nadie adivina qué verás después."
-    }
-  ],
-  "web.wrapped.signs.footnote": [
-    {
-      "type": 0,
-      "value": "Basado en tu historial de visualización. No se consultó a ningún planeta."
-    }
-  ],
-  "web.wrapped.signs.heading": [
-    {
-      "type": 0,
-      "value": "Tu signo este año"
-    }
-  ],
-  "web.wrapped.signs.loyalist.name": [
-    {
-      "type": 0,
-      "value": "El ancla"
-    }
-  ],
-  "web.wrapped.signs.loyalist.reading": [
-    {
-      "type": 0,
-      "value": "Las demás series esperan su turno con educación. Tú echas el ancla en tu serie favorita y te quedas hasta que cada rincón te resulta familiar."
-    }
-  ],
-  "web.wrapped.signs.moon.dawn": [
-    {
-      "type": 0,
-      "value": "Luna matutina: te gusta empezar el día con una historia ya en marcha."
-    }
-  ],
-  "web.wrapped.signs.moon.day": [
-    {
-      "type": 0,
-      "value": "Luna diurna: nunca esperas a la noche para disfrutar de una buena historia."
-    }
-  ],
-  "web.wrapped.signs.moon.evening": [
-    {
-      "type": 0,
-      "value": "Luna vespertina: prefieres la hora clásica, cuando el día se calma y la pantalla se ilumina."
-    }
-  ],
-  "web.wrapped.signs.moon.night": [
-    {
-      "type": 0,
-      "value": "Luna nocturna: tus historias favoritas brillan más cuando el mundo se queda en silencio."
-    }
-  ],
-  "web.wrapped.signs.oldSoul.name": [
-    {
-      "type": 0,
-      "value": "La linterna ámbar"
-    }
-  ],
-  "web.wrapped.signs.oldSoul.reading": [
-    {
-      "type": 0,
-      "value": "Mientras los demás persiguen el último estreno, tú eliges los clásicos con calma. Las grandes historias nunca pasan de moda, y lo sabes."
-    }
-  ],
-  "web.wrapped.signs.rewatcher.name": [
-    {
-      "type": 0,
-      "value": "La estrella que vuelve"
-    }
-  ],
-  "web.wrapped.signs.rewatcher.reading": [
-    {
-      "type": 0,
-      "value": "Ya sabes cómo acaba y aun así le das a reproducir. Descubres detalles nuevos donde otros creen que la historia ya terminó."
-    }
-  ],
-  "web.wrapped.signs.ritual.name": [
-    {
-      "type": 0,
-      "value": "La marea constante"
-    }
-  ],
-  "web.wrapped.signs.ritual.reading": [
-    {
-      "type": 0,
-      "value": "Como la marea, mantienes un ritmo natural. Reservas tiempo para una historia día tras día, y tu calendario casi lo espera."
-    }
-  ],
   "web.wrapped.step": [
     {
       "type": 0,
@@ -206342,6 +206561,754 @@
     {
       "type": 0,
       "value": "Racha de visualización más larga"
+    }
+  ],
+  "web.wrapped.streakTitle": [
+    {
+      "type": 0,
+      "value": "Lo más visto en esos días: "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "web.wrapped.style.binger.name": [
+    {
+      "type": 0,
+      "value": "Solo un episodio más"
+    }
+  ],
+  "web.wrapped.style.binger.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Viste "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " episodio de "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " en un solo día."
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Viste "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " de episodios de "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " en un solo día."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Viste "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " episodios de "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " en un solo día."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.binger.tease": [
+    {
+      "type": 0,
+      "value": "Nadie te cree cuando dices que solo vas a ver un episodio."
+    }
+  ],
+  "web.wrapped.style.card": [
+    {
+      "type": 0,
+      "value": "Mi forma de ver: "
+    },
+    {
+      "type": 1,
+      "value": "style"
+    }
+  ],
+  "web.wrapped.style.cardPrivacy": [
+    {
+      "type": 0,
+      "value": "Incluye solo el año, los totales del resumen, un gráfico mensual y tu forma de ver. No incluye nombres de perfiles, títulos ni fechas de visualización."
+    }
+  ],
+  "web.wrapped.style.cinephile.name": [
+    {
+      "type": 0,
+      "value": "Películas ante todo"
+    }
+  ],
+  "web.wrapped.style.cinephile.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Este año viste "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " película."
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Este año viste "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " de películas."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Este año viste "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " películas."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.cinephile.tease": [
+    {
+      "type": 0,
+      "value": "Cuando una serie te pide varias temporadas, eliges amablemente una película."
+    }
+  ],
+  "web.wrapped.style.explorer.name": [
+    {
+      "type": 0,
+      "value": "Un poco de todo"
+    }
+  ],
+  "web.wrapped.style.explorer.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Viste "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " película o episodio, y ningún patrón se impuso."
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Viste "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " de películas y episodios distintos, y ningún patrón se impuso."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Viste "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " películas y episodios distintos, y ningún patrón se impuso."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.explorer.tease": [
+    {
+      "type": 0,
+      "value": "Nadie que mire tu historial puede adivinar qué vas a reproducir después."
+    }
+  ],
+  "web.wrapped.style.heading": [
+    {
+      "type": 0,
+      "value": "Tu forma de ver"
+    }
+  ],
+  "web.wrapped.style.loyalist.name": [
+    {
+      "type": 0,
+      "value": "Una serie todo el año"
+    }
+  ],
+  "web.wrapped.style.loyalist.proof": [
+    {
+      "type": 0,
+      "value": "Este año pasaste "
+    },
+    {
+      "type": 1,
+      "value": "duration"
+    },
+    {
+      "type": 0,
+      "value": " viendo "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.wrapped.style.loyalist.tease": [
+    {
+      "type": 0,
+      "value": "Seguramente tarareas el tema de apertura sin darte cuenta."
+    }
+  ],
+  "web.wrapped.style.oldSoul.name": [
+    {
+      "type": 0,
+      "value": "Los estrenos pueden esperar"
+    }
+  ],
+  "web.wrapped.style.oldSoul.proof": [
+    {
+      "type": 0,
+      "value": "Pasaste más tiempo con títulos de "
+    },
+    {
+      "type": 1,
+      "value": "decade"
+    },
+    {
+      "type": 0,
+      "value": " que de cualquier otra década."
+    }
+  ],
+  "web.wrapped.style.oldSoul.tease": [
+    {
+      "type": 0,
+      "value": "Dejas que los demás prueben los estrenos mientras tú vas directo a los clásicos."
+    }
+  ],
+  "web.wrapped.style.premiere.name": [
+    {
+      "type": 0,
+      "value": "Al día con los estrenos"
+    }
+  ],
+  "web.wrapped.style.premiere.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Viste "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " episodio el mismo día de su emisión."
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Viste "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " de episodios el mismo día de su emisión."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Viste "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " episodios el mismo día de su emisión."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.premiere.tease": [
+    {
+      "type": 0,
+      "value": "Nadie tiene tiempo de arruinarte un episodio nuevo con spoilers."
+    }
+  ],
+  "web.wrapped.style.rewatcher.name": [
+    {
+      "type": 0,
+      "value": "Favorita en bucle"
+    }
+  ],
+  "web.wrapped.style.rewatcher.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Viste "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " de principio a fin "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " vez."
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Viste "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " de principio a fin "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " de veces."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Viste "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " de principio a fin "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " veces."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.rewatcher.tease": [
+    {
+      "type": 0,
+      "value": "Tienes toda una biblioteca de películas que nunca has visto, y aun así elegiste esta."
+    }
+  ],
+  "web.wrapped.style.ritual.name": [
+    {
+      "type": 0,
+      "value": "Como un reloj"
+    }
+  ],
+  "web.wrapped.style.ritual.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Tu racha más larga fue de "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " día."
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Tu racha más larga fue de "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " de días seguidos."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Tu racha más larga fue de "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " días seguidos."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.ritual.tease": [
+    {
+      "type": 0,
+      "value": "Le das a reproducir cada día con más puntualidad que la mayoría de los trenes."
+    }
+  ],
+  "web.wrapped.style.sampler.name": [
+    {
+      "type": 0,
+      "value": "Probando todas las series"
+    }
+  ],
+  "web.wrapped.style.sampler.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Este año viste un episodio de "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " serie, de un total de "
+            },
+            {
+              "type": 1,
+              "value": "total"
+            },
+            {
+              "type": 0,
+              "value": "."
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Este año viste un episodio de cada una de "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " de series, de un total de "
+            },
+            {
+              "type": 1,
+              "value": "total"
+            },
+            {
+              "type": 0,
+              "value": "."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Este año viste un episodio de cada una de "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " series, de un total de "
+            },
+            {
+              "type": 1,
+              "value": "total"
+            },
+            {
+              "type": 0,
+              "value": "."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.sampler.tease": [
+    {
+      "type": 0,
+      "value": "Les das una oportunidad a muchas series antes de decidir cuáles merecen una segunda visita."
+    }
+  ],
+  "web.wrapped.style.season.name": [
+    {
+      "type": 0,
+      "value": "Toda la temporada seguida"
+    }
+  ],
+  "web.wrapped.style.season.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Terminaste una temporada completa de "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " ("
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " episodio) en "
+            },
+            {
+              "type": 1,
+              "value": "days"
+            },
+            {
+              "type": 0,
+              "value": "."
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Terminaste una temporada completa de "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " ("
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " de episodios) en "
+            },
+            {
+              "type": 1,
+              "value": "days"
+            },
+            {
+              "type": 0,
+              "value": "."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Terminaste una temporada completa de "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " ("
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " episodios) en "
+            },
+            {
+              "type": 1,
+              "value": "days"
+            },
+            {
+              "type": 0,
+              "value": "."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.season.tease": [
+    {
+      "type": 0,
+      "value": "Cuando una temporada entera está disponible, no ves motivo para repartirla en meses."
     }
   ],
   "web.wrapped.taste": [
