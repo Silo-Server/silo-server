@@ -104,6 +104,11 @@ func OpenSegmentWithRecovery(
 	if decision.Wait {
 		decisionLogger.InfoContext(ctx, "transcode segment wait")
 		lease, err = session.WaitForOpenSegmentContext(ctx, segmentName, decision.WaitTimeout)
+		if errors.Is(err, ErrSegmentNotFound) && !decision.RestartOnTimeout && session.shortAudioPauses() {
+			// FFmpeg may be stuck in its second read of the file, which is
+			// known only later than this. The request must not fail before.
+			lease, err = session.WaitForOpenSegmentContext(ctx, segmentName, shortAudioWarmupTimeout)
+		}
 		if !errors.Is(err, ErrSegmentNotFound) {
 			return lease, err
 		}

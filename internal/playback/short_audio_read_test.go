@@ -36,18 +36,18 @@ func TestFailedReadDoesNotSilenceShortAudio(t *testing.T) {
 		{"MKV, stalled after the sound", "source.mkv", func(data []byte) http.HandlerFunc { return serveStalled(data, 75) }},
 	}
 	for _, tc := range tests {
-		for _, slow := range []bool{false, true} {
-			t.Run(fmt.Sprintf("%s, slow encode %v", tc.name, slow), func(t *testing.T) {
+		for _, pace := range []string{"", slowEncode} {
+			t.Run(fmt.Sprintf("%s, slow encode %v", tc.name, pace != ""), func(t *testing.T) {
 				t.Parallel()
 				ctx, cancel := context.WithTimeout(t.Context(), 2*time.Minute)
 				defer cancel()
-				opts := failingShortAudio(ctx, t, ffmpeg, ffprobe, tc.file, slow, tc.serve)
+				opts := failingShortAudio(ctx, t, ffmpeg, ffprobe, tc.file, pace, tc.serve)
 				session, err := StartTranscode(ctx, opts)
 				if err != nil {
 					t.Fatal(err)
 				}
 				t.Cleanup(func() { _ = session.Close() })
-				if !slow {
+				if pace == "" {
 					select {
 					case <-session.Done():
 					case <-ctx.Done():
@@ -79,7 +79,7 @@ func TestFailedReadDoesNotPreventStartup(t *testing.T) {
 			t.Parallel()
 			ctx, cancel := context.WithTimeout(t.Context(), 2*time.Minute)
 			defer cancel()
-			opts := failingShortAudio(ctx, t, ffmpeg, ffprobe, "source.mkv", false, tc.serve)
+			opts := failingShortAudio(ctx, t, ffmpeg, ffprobe, "source.mkv", "", tc.serve)
 			opts.FastStart = true
 			session, err := StartReadyTranscode(ctx, NewAutoTranscodePipeline(ctx, opts), TranscodeStartup{})
 			if err != nil {
@@ -98,7 +98,7 @@ func TestFailedReadDoesNotPreventSeek(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Minute)
 	defer cancel()
 	var busy atomic.Bool
-	opts := failingShortAudio(ctx, t, ffmpeg, ffprobe, "source.mkv", false, func(data []byte) http.HandlerFunc {
+	opts := failingShortAudio(ctx, t, ffmpeg, ffprobe, "source.mkv", "", func(data []byte) http.HandlerFunc {
 		return func(w http.ResponseWriter, r *http.Request) {
 			if busy.Load() {
 				serveBusy(w, r)
@@ -140,7 +140,7 @@ func TestSeekKeepsNoSilenceOfAFailedRead(t *testing.T) {
 	ffmpeg, ffprobe := realFFmpeg(t)
 	ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
 	defer cancel()
-	session, err := StartTranscode(ctx, failingShortAudio(ctx, t, ffmpeg, ffprobe, "source.mkv", true, serveCutOff))
+	session, err := StartTranscode(ctx, failingShortAudio(ctx, t, ffmpeg, ffprobe, "source.mkv", slowEncode, serveCutOff))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -178,7 +178,7 @@ func TestRestartKeepsTheDropOfTheRunItReplaces(t *testing.T) {
 	defer cancel()
 	fail := make(chan struct{})
 	var requests atomic.Int32
-	opts := failingShortAudio(ctx, t, ffmpeg, ffprobe, "source.mkv", false, func(data []byte) http.HandlerFunc {
+	opts := failingShortAudio(ctx, t, ffmpeg, ffprobe, "source.mkv", "", func(data []byte) http.HandlerFunc {
 		return func(w http.ResponseWriter, r *http.Request) {
 			requests.Add(1)
 			w.Header().Set("Content-Length", strconv.Itoa(len(data)))
@@ -247,7 +247,7 @@ func TestStalledReadDoesNotPreventSeekPastTheSound(t *testing.T) {
 			t.Parallel()
 			ctx, cancel := context.WithTimeout(t.Context(), 2*time.Minute)
 			defer cancel()
-			opts := failingShortAudio(ctx, t, ffmpeg, ffprobe, file, false, func(data []byte) http.HandlerFunc { return serveStalled(data, 0) })
+			opts := failingShortAudio(ctx, t, ffmpeg, ffprobe, file, "", func(data []byte) http.HandlerFunc { return serveStalled(data, 0) })
 			opts.SeekSeconds, opts.StartSegmentNumber = 20, 10
 			session, err := StartTranscode(ctx, opts)
 			if err != nil {
@@ -259,10 +259,43 @@ func TestStalledReadDoesNotPreventSeekPastTheSound(t *testing.T) {
 	}
 }
 
+// A stall is known only when the pictures have stopped too. With a slow encode
+// that is later than a request for a segment waits otherwise. The first request
+// must still get its segment.
+func TestSegmentRequestOutlastsAStalledRead(t *testing.T) {
+	ffmpeg, ffprobe := realFFmpeg(t)
+	for _, tc := range []struct {
+		name, pace    string
+		percent, last int
+	}{
+		{"in the sound", "-readrate 1", 25, 3},
+		{"before the first picture", "-readrate 0.2", 4, 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			ctx, cancel := context.WithTimeout(t.Context(), 2*time.Minute)
+			defer cancel()
+			opts := failingShortAudio(ctx, t, ffmpeg, ffprobe, "source.mkv", tc.pace, func(data []byte) http.HandlerFunc { return serveStalled(data, tc.percent) })
+			session, err := StartTranscode(ctx, opts)
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { _ = session.Close() })
+			playSegments(ctx, t, session, 0, tc.last+1)
+			if drops := session.shortAudioDropCount(); drops != 1 {
+				t.Errorf("%d runs were thrown away, want 1", drops)
+			}
+		})
+	}
+}
+
+// slowEncode still takes only a few seconds for the whole file.
+const slowEncode = "-readrate 12"
+
 // failingShortAudio returns options for a 30-second file whose second audio
 // track has 15 seconds of sound. FFmpeg reads the file normally the first time
-// it is an input, and from the handler the second time.
-func failingShortAudio(ctx context.Context, t *testing.T, ffmpeg, ffprobe, file string, slow bool, serve func([]byte) http.HandlerFunc) TranscodeOpts {
+// it is an input, at the given pace, and from the handler the second time.
+func failingShortAudio(ctx context.Context, t *testing.T, ffmpeg, ffprobe, file, pace string, serve func([]byte) http.HandlerFunc) TranscodeOpts {
 	t.Helper()
 	source := filepath.Join(t.TempDir(), file)
 	var muxer []string
@@ -280,10 +313,6 @@ func failingShortAudio(ctx context.Context, t *testing.T, ffmpeg, ffprobe, file 
 	bin := t.TempDir()
 	if err := os.Symlink(ffprobe, filepath.Join(bin, "ffprobe")); err != nil {
 		t.Fatal(err)
-	}
-	pace := ""
-	if slow {
-		pace = "-readrate 12"
 	}
 	wrapper := fmt.Sprintf(`#!/bin/sh
 last= seen=

@@ -26,9 +26,9 @@ const (
 	// taken as such. Reports arrive through a pipe, segments through the disk.
 	shortAudioReportGrace = time.Second
 	// shortAudioStallTimeout is how long a run may take to open its inputs, or
-	// go on without reading the second one or encoding a picture. It is below
-	// activeSegmentWait, so the request that waits gets the next run's segment,
-	// and leaves most of ManifestStartupTimeout for another attempt.
+	// go on without reading the second one or encoding a picture. It leaves most
+	// of ManifestStartupTimeout for another attempt. A request for a segment can
+	// begin to wait well before the pause does (shortAudioPauses).
 	shortAudioStallTimeout = 10 * time.Second
 	// shortAudioWarmupTimeout replaces it until the first picture is encoded:
 	// after a seek FFmpeg can have a lot to decode before that.
@@ -63,6 +63,7 @@ type shortAudioRead struct {
 	started    bool      // all inputs are open
 	pictures   int
 	movedAt    time.Time // last packet, picture, or moment that the throttler held FFmpeg or a look got on
+	over       bool      // past the second input
 	cut        bool      // stopped by watch
 	dropped    bool
 	retried    bool
@@ -241,6 +242,7 @@ func (r *shortAudioRead) check(outputDir string, throttled bool) shortAudioVerdi
 	if r.silencedLocked(outputDir) {
 		switch {
 		case r.doneLocked():
+			r.over = true
 			return shortAudioOver
 		case r.unsureLocked():
 			return shortAudioLook
@@ -428,6 +430,21 @@ func (s *TranscodeSession) shortAudioDropCount() int {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.shortAudioDrops
+}
+
+// shortAudioPauses reports whether the run has read none of the short track for
+// a while, so that it may yet turn out to be stuck there. A run that is held up
+// by the video instead reads on with every picture or two.
+func (s *TranscodeSession) shortAudioPauses() bool {
+	s.mu.Lock()
+	r, running := s.shortAudioRead, s.running || s.restarting != nil
+	s.mu.Unlock()
+	if r == nil || !running {
+		return false
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return !r.over && time.Since(r.reportedAt) >= shortAudioLookAfter
 }
 
 // isRetried reports whether the run was a start that is being made again.

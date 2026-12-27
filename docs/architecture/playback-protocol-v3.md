@@ -1354,6 +1354,11 @@ therefore looks itself, as above, and as long as `ffprobe` gets on through a par
 without the sound, that time does not count either. Once a segment of silence is
 written and the track is over, the run is no longer watched.
 
+With a slow encode, pictures come out for a while after the input stopped, so all
+this can take longer than a segment request waits for a run (12 seconds). If the
+run has read none of the track for five seconds by then, the request waits up to
+20 seconds more for the segment, or for the run to be stopped.
+
 When this happens before the first playlist, the start runs once more without the
 silent input, within the same startup wait, before it reports a failure. A restart
 that was already under way when the run it replaces ended this way starts without
