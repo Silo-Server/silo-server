@@ -13,7 +13,6 @@ import {
   useWrappedAccess,
   type WrappedAccess,
 } from "./wrappedAccess";
-
 import type { ServerInvitationCopy } from "./SeasonalWrapped";
 
 interface Props {
@@ -95,16 +94,14 @@ function Offer(props: Props & WrappedAccess) {
   });
   const state = invitation.data?.state;
   const readyToShow = useReadyForInvitation(state === "prompt");
-  if (!playing && (!state || state === "hidden")) return null;
-  const title = admin
-    ? admin.title(numberText(year))
-    : t("web.wrapped.inviteTitle", { year: numberText(year) });
-  const description = admin?.description ?? t("web.wrapped.inviteDescription");
-  const watch = admin?.watch ?? t("web.wrapped.inviteWatch");
   function onWatch() {
     setPlaying(year);
     onReadingChange(year);
     dismissWrapped(client, props, server, year);
+  }
+  function close() {
+    setPlaying(null);
+    onReadingChange(null);
   }
   function onLater() {
     client.setQueryData(queryKey, { state: "reminder" });
@@ -114,7 +111,6 @@ function Offer(props: Props & WrappedAccess) {
     if (!document.querySelector('[role="dialog"][data-state="open"]'))
       document.getElementById("main-content")?.focus({ preventScroll: true });
   }
-  const copy = { title, description, watch, server, onWatch };
   if (playing !== null) {
     return (
       <Dialog
@@ -137,10 +133,15 @@ function Offer(props: Props & WrappedAccess) {
       </Dialog>
     );
   }
-  function close() {
-    setPlaying(null);
-    onReadingChange(null);
-  }
+  if (!state || state === "hidden") return null;
+  const yearLabel = numberText(year);
+  const copy = {
+    title: admin ? admin.title(yearLabel) : t("web.wrapped.inviteTitle", { year: yearLabel }),
+    description: admin?.description ?? t("web.wrapped.inviteDescription"),
+    watch: admin?.watch ?? t("web.wrapped.inviteWatch"),
+    server,
+    onWatch,
+  };
   if (state === "prompt") {
     if (!readyToShow) return null;
     return (

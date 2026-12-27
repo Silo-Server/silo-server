@@ -1,4 +1,4 @@
-import { Suspense, useState, type ComponentProps } from "react";
+import { Suspense, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Clapperboard } from "lucide-react";
 import { dismissWrapped, useWrappedAccess, type WrappedAccess } from "./wrappedAccess";
@@ -14,15 +14,9 @@ import {
 import { useAuth } from "@/hooks/useAuth";
 import { lazyWithExtraMessages, useT } from "@/i18n";
 import { deviceTimeZone } from "@/lib/datetime";
-import type WrappedStory from "./WrappedStory";
 
 const PersonalWrapped = lazyWithExtraMessages(() => import("./PersonalWrapped"));
 const ServerWrapped = lazyWithExtraMessages(() => import("@/pages/admin-insights/ServerWrapped"));
-
-export type WrappedControls = Omit<
-  ComponentProps<typeof WrappedStory>,
-  "report" | "server" | "error" | "onRetry"
->;
 
 export function WrappedLauncher({
   serverTitle,

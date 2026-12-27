@@ -1,7 +1,9 @@
 import { useState } from "react";
 import type { V2Result } from "@/api/v2/request";
-import type { WrappedControls } from "@/components/wrapped/WrappedLauncher";
-import WrappedStory, { type WrappedReport } from "@/components/wrapped/WrappedStory";
+import WrappedStory, {
+  type WrappedControls,
+  type WrappedReport,
+} from "@/components/wrapped/WrappedStory";
 import {
   type AdminInsightsActivity,
   type AdminInsightsTitles,
@@ -72,7 +74,6 @@ export default function ServerWrapped(controls: WrappedControls) {
       watch_seconds: summary.watch_seconds,
       estimated: summary.measured_watch_seconds < summary.watch_seconds,
       months,
-      active_profiles: snapshot.people.active_profiles,
       profiles: (snapshot.people.top_profiles ?? []).slice(0, 5),
       peopleHref: insightsHrefWith(new URLSearchParams(), {
         tab: "people",

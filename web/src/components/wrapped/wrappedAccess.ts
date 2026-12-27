@@ -9,6 +9,19 @@ import { v2 } from "@/api/v2/request";
 import { deviceTimeZone } from "@/lib/datetime";
 import { wrappedSeason } from "./wrappedSeason";
 
+// Refuse to start a read for a profile that is no longer active, and discard
+// a response that arrives after the profile changed.
+export async function readAsProfile<T>(
+  context: ProfileRequestContextSnapshot | null,
+  read: (profileContext: ProfileRequestContextSnapshot) => Promise<T>,
+) {
+  if (!context || !isCapturedProfileAuthorityActive(context))
+    throw new StaleApiRequestContextError();
+  const value = await read(context);
+  if (!isCapturedProfileAuthorityActive(context)) throw new StaleApiRequestContextError();
+  return value;
+}
+
 export function useWrappedAccess(profileId: string | undefined, server: boolean) {
   const context = captureProfileRequestContext();
   const scope = JSON.stringify([
@@ -21,16 +34,10 @@ export function useWrappedAccess(profileId: string | undefined, server: boolean)
   const capability = useQuery({
     queryKey: ["wrapped-capabilities", scope],
     enabled: !server && active,
-    queryFn: async ({ signal }) => {
-      if (!context || !isCapturedProfileAuthorityActive(context))
-        throw new StaleApiRequestContextError();
-      const value = await v2("GET /api/v2/history/wrapped/capabilities", {
-        profileContext: context,
-        signal,
-      });
-      if (!isCapturedProfileAuthorityActive(context)) throw new StaleApiRequestContextError();
-      return value;
-    },
+    queryFn: ({ signal }) =>
+      readAsProfile(context, (profileContext) =>
+        v2("GET /api/v2/history/wrapped/capabilities", { profileContext, signal }),
+      ),
     retry: false,
   });
   if (

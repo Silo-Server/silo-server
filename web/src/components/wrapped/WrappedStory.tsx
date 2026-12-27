@@ -16,29 +16,35 @@ import "./wrapped.css";
 type Personal = V2Result<"GET /api/v2/history/wrapped"> & { kind: "personal" };
 type Server = Pick<Personal, "watch_seconds" | "months" | "estimated"> & {
   kind: "server";
-  active_profiles: number;
   profiles: { profile_name: string; username: string; watch_seconds: number }[];
   peopleHref: string;
 };
 export type WrappedReport = Personal | Server;
 
-interface StoryProps {
-  server?: {
-    title: string;
-    coverage: string;
-    time: string;
-    rhythm: string;
-    profiles: string;
-    audience: string;
-    people: string;
-    stats?: CardStats;
-    scenes?: Partial<Record<"mix" | "topMovies" | "topShows" | "peak" | "busiest", ReactNode>>;
-  };
+const serverSceneIds = ["mix", "topMovies", "topShows", "peak", "busiest"] as const;
+
+export interface ServerStory {
+  title: string;
+  coverage: string;
+  time: string;
+  rhythm: string;
+  profiles: string;
+  audience: string;
+  people: string;
+  stats?: CardStats;
+  scenes?: Partial<Record<(typeof serverSceneIds)[number], ReactNode>>;
+}
+
+export interface WrappedControls {
   year: number;
   currentYear: number;
   tz: string;
   onYearChange: (year: number) => void;
   onClose: () => void;
+}
+
+interface StoryProps extends WrappedControls {
+  server?: ServerStory;
   report?: WrappedReport;
   error: boolean;
   onRetry: () => void;
@@ -74,7 +80,7 @@ function Origins({ report }: { report: Personal }) {
   );
 }
 
-function Time({ report, server }: { report: WrappedReport; server: StoryProps["server"] }) {
+function Time({ report, server }: { report: WrappedReport; server?: ServerStory }) {
   const t = useT();
   return (
     <>
@@ -106,7 +112,7 @@ function Audience({
   onClose,
 }: {
   report: Server;
-  server: NonNullable<StoryProps["server"]>;
+  server: ServerStory;
   onClose: () => void;
 }) {
   return (
@@ -128,131 +134,139 @@ function Audience({
   );
 }
 
+type AddScene = (id: string, body: ReactNode) => void;
+
+function personalStats(report: Personal, t: Translate): CardStats {
+  return {
+    movies: { value: numberText(report.movies), label: t("web.catalog.mediaType.movies") },
+    episodes: { value: numberText(report.episodes), label: t("web.catalog.mediaType.episodes") },
+    activity: { value: numberText(report.active_days), label: t("web.wrapped.cardDays") },
+    record: report.longest_streak
+      ? {
+          value: new Intl.NumberFormat(formatLocale(), {
+            style: "unit",
+            unit: "day",
+            unitDisplay: "long",
+          }).format(report.longest_streak),
+          label: t("web.wrapped.streak"),
+        }
+      : undefined,
+  };
+}
+
+function addPersonalScenes(add: AddScene, report: Personal, t: Translate) {
+  const movies = report.movies ? t("web.wrapped.movies", { count: report.movies }) : "";
+  const episodes = report.episodes ? t("web.wrapped.episodes", { count: report.episodes }) : "";
+  const { first_title: first, latest_title: latest, episode_run: run, rewatch } = report;
+  if (first)
+    add(
+      "firstTitle",
+      <TitleFeature heading={t("web.wrapped.firstTitle")} item={first}>
+        {first.day && <p>{formatDate(first.day, "medium")}</p>}
+      </TitleFeature>,
+    );
+  if (movies || episodes)
+    add(
+      "mix",
+      <HighlightPair
+        heading={t("web.wrapped.mix")}
+        first={movies}
+        second={episodes}
+        note={t("web.wrapped.mixNote")}
+      />,
+    );
+  if (report.top_series?.length)
+    add("topShows", <TitleList heading={t("web.wrapped.topShows")} items={report.top_series} />);
+  if (report.top_movies?.length)
+    add("topMovies", <TitleList heading={t("web.wrapped.topMovies")} items={report.top_movies} />);
+  if (run?.episodes)
+    add(
+      "episodeRun",
+      <TitleFeature heading={t("web.wrapped.episodeRun")} item={run}>
+        <p>{t("web.wrapped.episodes", { count: run.episodes })}</p>
+        {run.day && <p>{formatDate(run.day, "medium")}</p>}
+      </TitleFeature>,
+    );
+  if (rewatch?.watches)
+    add(
+      "rewatch",
+      <TitleFeature heading={t("web.wrapped.rewatch")} item={rewatch}>
+        <p>{t("web.wrapped.watches", { count: rewatch.watches })}</p>
+      </TitleFeature>,
+    );
+  if (report.actor && report.actor_titles)
+    add(
+      "actor",
+      <>
+        <div className="wr-spotlight" aria-hidden="true" />
+        <h2>{t("web.wrapped.actor")}</h2>
+        <strong className="wr-stat">
+          <bdi>{report.actor}</bdi>
+        </strong>
+        <p>{t("web.wrapped.actorTitles", { count: report.actor_titles })}</p>
+      </>,
+    );
+  if (report.genre || report.decade)
+    add(
+      "taste",
+      <HighlightPair
+        heading={t("web.wrapped.taste")}
+        first={report.genre ?? ""}
+        second={report.decade ? t("web.wrapped.decade", { year: numberText(report.decade) }) : ""}
+      />,
+    );
+  if ((report.longest_streak ?? 0) > 1) add("streak", <Streak report={report} />);
+  add(
+    "rhythm",
+    <Rhythm
+      months={report.months}
+      winners={report.monthly_winners}
+      heading={t("web.wrapped.rhythm")}
+      busiestDay={report.busiest_day}
+      busiestSeconds={report.busiest_day_seconds}
+    />,
+  );
+  if (
+    latest &&
+    (!first ||
+      latest.day !== first.day ||
+      latest.title !== first.title ||
+      latest.year !== first.year ||
+      latest.kind !== first.kind)
+  )
+    add(
+      "latestTitle",
+      <TitleFeature heading={t("web.wrapped.latestTitle")} item={latest}>
+        {latest.day && <p>{formatDate(latest.day, "medium")}</p>}
+      </TitleFeature>,
+    );
+}
+
+function addServerScenes(add: AddScene, report: Server, server: ServerStory, onClose: () => void) {
+  if (report.profiles.length)
+    add("audience", <Audience report={report} server={server} onClose={onClose} />);
+  for (const id of serverSceneIds) add(id, server.scenes?.[id]);
+  add("rhythm", <Rhythm months={report.months} heading={server.rhythm} />);
+}
+
 function scenesFor(
   { report, server, year, onClose }: Pick<StoryProps, "report" | "server" | "year" | "onClose">,
   t: Translate,
 ) {
   const scenes: { id: string; body: ReactNode }[] = [];
   if (!report) return scenes;
-  function add(id: string, body: ReactNode) {
+  const add: AddScene = (id, body) => {
     if (body) scenes.push({ id, body });
-  }
+  };
   add("time", <Time report={report} server={server} />);
   if (report.kind === "personal" && (report.first_watched_at || report.imports.length))
     add("origins", <Origins report={report} />);
   if (report.watch_seconds <= 0) return scenes;
 
-  let stats = server?.stats;
-  if (report.kind === "personal") {
-    stats = {
-      movies: { value: numberText(report.movies), label: t("web.catalog.mediaType.movies") },
-      episodes: { value: numberText(report.episodes), label: t("web.catalog.mediaType.episodes") },
-      activity: { value: numberText(report.active_days), label: t("web.wrapped.cardDays") },
-      record: report.longest_streak
-        ? {
-            value: new Intl.NumberFormat(formatLocale(), {
-              style: "unit",
-              unit: "day",
-              unitDisplay: "long",
-            }).format(report.longest_streak),
-            label: t("web.wrapped.streak"),
-          }
-        : undefined,
-    };
-    const movies = report.movies ? t("web.wrapped.movies", { count: report.movies }) : "";
-    const episodes = report.episodes ? t("web.wrapped.episodes", { count: report.episodes }) : "";
-    const { first_title: first, latest_title: latest, episode_run: run, rewatch } = report;
-    if (first)
-      add(
-        "firstTitle",
-        <TitleFeature heading={t("web.wrapped.firstTitle")} item={first}>
-          {first.day && <p>{formatDate(first.day, "medium")}</p>}
-        </TitleFeature>,
-      );
-    if (movies || episodes)
-      add(
-        "mix",
-        <HighlightPair
-          heading={t("web.wrapped.mix")}
-          first={movies}
-          second={episodes}
-          note={t("web.wrapped.mixNote")}
-        />,
-      );
-    if (report.top_series?.length)
-      add("topShows", <TitleList heading={t("web.wrapped.topShows")} items={report.top_series} />);
-    if (report.top_movies?.length)
-      add(
-        "topMovies",
-        <TitleList heading={t("web.wrapped.topMovies")} items={report.top_movies} />,
-      );
-    if (run?.episodes)
-      add(
-        "episodeRun",
-        <TitleFeature heading={t("web.wrapped.episodeRun")} item={run}>
-          <p>{t("web.wrapped.episodes", { count: run.episodes })}</p>
-          {run.day && <p>{formatDate(run.day, "medium")}</p>}
-        </TitleFeature>,
-      );
-    if (rewatch?.watches)
-      add(
-        "rewatch",
-        <TitleFeature heading={t("web.wrapped.rewatch")} item={rewatch}>
-          <p>{t("web.wrapped.watches", { count: rewatch.watches })}</p>
-        </TitleFeature>,
-      );
-    if (report.actor && report.actor_titles)
-      add(
-        "actor",
-        <>
-          <div className="wr-spotlight" aria-hidden="true" />
-          <h2>{t("web.wrapped.actor")}</h2>
-          <strong className="wr-stat">
-            <bdi>{report.actor}</bdi>
-          </strong>
-          <p>{t("web.wrapped.actorTitles", { count: report.actor_titles })}</p>
-        </>,
-      );
-    if (report.genre || report.decade)
-      add(
-        "taste",
-        <HighlightPair
-          heading={t("web.wrapped.taste")}
-          first={report.genre ?? ""}
-          second={report.decade ? t("web.wrapped.decade", { year: numberText(report.decade) }) : ""}
-        />,
-      );
-    if ((report.longest_streak ?? 0) > 1) add("streak", <Streak report={report} />);
-    add(
-      "rhythm",
-      <Rhythm
-        months={report.months}
-        winners={report.monthly_winners}
-        heading={t("web.wrapped.rhythm")}
-        busiestDay={report.busiest_day}
-        busiestSeconds={report.busiest_day_seconds}
-      />,
-    );
-    if (
-      latest &&
-      (!first ||
-        latest.day !== first.day ||
-        latest.title !== first.title ||
-        latest.year !== first.year ||
-        latest.kind !== first.kind)
-    )
-      add(
-        "latestTitle",
-        <TitleFeature heading={t("web.wrapped.latestTitle")} item={latest}>
-          {latest.day && <p>{formatDate(latest.day, "medium")}</p>}
-        </TitleFeature>,
-      );
-  } else if (server) {
-    if (report.profiles.length) add("audience", <Audience {...{ report, server, onClose }} />);
-    for (const id of ["mix", "topMovies", "topShows", "peak", "busiest"] as const)
-      add(id, server.scenes?.[id]);
-    add("rhythm", <Rhythm months={report.months} heading={server.rhythm} />);
-  }
+  if (report.kind === "personal") addPersonalScenes(add, report, t);
+  else if (server) addServerScenes(add, report, server, onClose);
+
+  const stats = report.kind === "personal" ? personalStats(report, t) : server?.stats;
   add(
     "finale",
     stats && (

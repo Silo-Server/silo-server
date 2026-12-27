@@ -1,13 +1,10 @@
-import type { ComponentProps } from "react";
 import { duration } from "@/components/wrapped/wrappedFormat";
 import { TitleList, HighlightPair } from "@/components/wrapped/WrappedHighlights";
-import type WrappedStory from "@/components/wrapped/WrappedStory";
+import type { ServerStory } from "@/components/wrapped/WrappedStory";
 import type { AdminInsightsActivity, AdminInsightsTitles } from "@/hooks/queries/admin/insights";
 import { numberText, type Translate } from "@/i18n";
 import { joinList } from "@/lib/appLocale";
 import { formatDate, formatTime } from "@/lib/datetime";
-
-type ServerCopy = NonNullable<ComponentProps<typeof WrappedStory>["server"]>;
 
 function rankedTitles(rows: AdminInsightsTitles["movies"] = []) {
   return rows
@@ -27,7 +24,7 @@ export function serverWrappedScenes(
   activeProfiles: number,
   t: Translate,
 ) {
-  const scenes: NonNullable<ServerCopy["scenes"]> = {};
+  const scenes: NonNullable<ServerStory["scenes"]> = {};
   const { summary } = activity;
   const movies = summary.movies
     ? t("web.admin.insights.wrapped.moviePlays", { count: summary.movies })
