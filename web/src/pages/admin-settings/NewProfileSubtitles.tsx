@@ -6,10 +6,7 @@ import {
   SubtitlePreview,
   SubtitleTextFields,
 } from "@/components/settings/SubtitleFields";
-import {
-  settingsCapabilitiesSupportKey,
-  useSettingsCapabilities,
-} from "@/hooks/queries/settingValues";
+import { useFallbackSubtitleLanguageSupported } from "@/hooks/useFallbackSubtitleLanguage";
 import type { useSettingsForm } from "@/hooks/useSettingsForm";
 import { useT } from "@/i18n";
 import { SETTING_DEFINITIONS, SETTING_KEYS } from "@/lib/settingsContract";
@@ -48,10 +45,7 @@ function readDefaults(raw: string): Defaults {
 
 export function NewProfileSubtitles({ form }: { form: ReturnType<typeof useSettingsForm> }) {
   const t = useT();
-  const fallbackSupported = settingsCapabilitiesSupportKey(
-    useSettingsCapabilities().data,
-    SETTING_KEYS.PLAYBACK_SUBTITLE_FALLBACK_LANGUAGE,
-  );
+  const fallbackSupported = useFallbackSubtitleLanguageSupported();
   const raw = form.getValue(KEY);
   // Older servers omit this key from the effective settings snapshot.
   if (!raw) return null;

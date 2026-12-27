@@ -305,6 +305,10 @@ func compatDetailSubtitleStreamIndex(detail *upstreamItemDetail, version catalog
 	}
 	audioLanguage := compatAudioTrack(version, audioIndex).Language
 	if language := compatFallbackSubtitleLanguage(candidates, detail.SubtitleLanguage, detail.SubtitleFallbackLanguage, mode, audioLanguage); language != "" {
+		// The viewer's own pick for the series beats the fallback in every mode.
+		if index := compatSignatureSubtitleIndex(candidates, detail.SubtitleTrackSignature); index != nil {
+			return index
+		}
 		preferred = []string{language}
 	}
 	return compatDefaultSubtitleStreamIndex(candidates, preferred, mode, audioLanguage)
@@ -340,7 +344,8 @@ func compatFallbackSubtitleLanguage(candidates []compatSubtitleCandidate, prefer
 		return variant
 	}
 	if mode == compatSubtitleSmart && compatLanguageMatchRank(audioLanguage, fallback) >= 0 {
-		return ""
+		// Selecting by the audio's language makes Smart show only forced tracks.
+		return lang.PrimaryLanguage(fallback)
 	}
 	for _, language := range []string{fallback, lang.PrimaryLanguage(fallback)} {
 		if available(language) {

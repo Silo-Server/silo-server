@@ -44,3 +44,27 @@ it("discards unsaved brightness when the active profile changes with an identica
   fireEvent.click(save);
   expect(v2Mock).not.toHaveBeenCalledWith("PUT /api/v2/settings/values/{key}", expect.anything());
 });
+
+// A server rejects a whole settings read that names a key it doesn't define.
+it.each([39, 40])(
+  "asks for the fallback language only from revision 40 (server %i)",
+  async (revision) => {
+    fakeSettingsServer(v2Mock, SETTING_KEYS.PLAYBACK_SUBTITLE_FALLBACK_LANGUAGE, [], revision);
+    const { wrapper } = createHarness();
+    render(<SubtitleAppearanceSettings />, { wrapper });
+    const requested = () =>
+      v2Mock.mock.calls
+        .filter(([operation]) => operation === "GET /api/v2/settings/values/effective")
+        .flatMap(([, options]) => options.query.keys as string[]);
+    const label = "Fallback subtitle language";
+
+    if (revision >= 40) {
+      expect(await screen.findByLabelText(label, {}, { timeout: 10_000 })).toBeInTheDocument();
+      return;
+    }
+    // The brightness controls enable once the capabilities have been read.
+    await waitFor(() => expect(requested()).toContain(SETTING_KEYS.PLAYBACK_SUBTITLE_BRIGHTNESS));
+    expect(requested()).not.toContain(SETTING_KEYS.PLAYBACK_SUBTITLE_FALLBACK_LANGUAGE);
+    expect(screen.queryByLabelText(label)).not.toBeInTheDocument();
+  },
+);

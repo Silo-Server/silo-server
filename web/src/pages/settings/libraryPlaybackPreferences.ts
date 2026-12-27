@@ -34,11 +34,14 @@ function noSubtitleLanguageLabel() {
  * The playback preferences a library can override. All are declared
  * at profile_library in the manifest, resolving above the device and profile
  * rows and below a per-series choice.
+ *
+ * The fallback subtitle language is overridable too, but it is newer than the
+ * others and an older server rejects it, so useWithFallbackSubtitleLanguage
+ * reads it separately.
  */
 export const LIBRARY_PLAYBACK_KEYS: SettingKey[] = [
   SETTING_KEYS.PLAYBACK_AUDIO_LANGUAGE,
   SETTING_KEYS.PLAYBACK_SUBTITLE_LANGUAGE,
-  SETTING_KEYS.PLAYBACK_SUBTITLE_FALLBACK_LANGUAGE,
   SETTING_KEYS.PLAYBACK_SUBTITLE_MODE,
   SETTING_KEYS.PLAYBACK_SHOW_FORCED_SUBTITLES,
 ];

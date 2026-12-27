@@ -138,6 +138,7 @@ func TestDefaultSubtitleStreamUsesFallbackLanguageInOrder(t *testing.T) {
 		"fallback when preferred is missing":            {"auto", "nl", "en", "kor", []catalog.VersionSubtitleTrack{english}, false, 2},
 		"no fallback set":                               {"auto", "nl", "", "kor", []catalog.VersionSubtitleTrack{english}, false, 0},
 		"auto with fallback audio":                      {"auto", "nl", "en", "eng", []catalog.VersionSubtitleTrack{english}, false, 0},
+		"auto with fallback audio keeps forced":         {"auto", "nl", "en", "eng", []catalog.VersionSubtitleTrack{english, track(4, "eng", true)}, false, 4},
 		"auto with preferred audio":                     {"auto", "nl", "en", "dut", []catalog.VersionSubtitleTrack{english}, false, 0},
 		"always with fallback audio":                    {"always", "nl", "en", "eng", []catalog.VersionSubtitleTrack{english}, false, 2},
 		"off":                                           {"off", "nl", "en", "kor", []catalog.VersionSubtitleTrack{english}, false, 0},

@@ -24,11 +24,8 @@ import {
 } from "@/components/settings/SubtitleFields";
 import { useSubtitleAppearanceSetting } from "@/hooks/queries/subtitleAppearance";
 import { useSubtitleSyncSetting } from "@/hooks/queries/subtitleSync";
-import {
-  settingsCapabilitiesSupportKey,
-  useEffectiveSettings,
-  useSettingsCapabilities,
-} from "@/hooks/queries/settingValues";
+import { useEffectiveSettings } from "@/hooks/queries/settingValues";
+import { useWithFallbackSubtitleLanguage } from "@/hooks/useFallbackSubtitleLanguage";
 import { useProfileDefaultWriter } from "@/hooks/queries/profileDefaults";
 import { useOptionalAuth } from "@/hooks/useAuth";
 import { SETTING_DEFINITIONS, SETTING_KEYS, type SettingKey } from "@/lib/settingsContract";
@@ -53,7 +50,6 @@ const PROFILE_KEYS: SettingKey[] = [
   SETTING_KEYS.CATALOG_METADATA_LANGUAGE,
   SETTING_KEYS.CATALOG_METADATA_LANGUAGE_OVERRIDES,
   SETTING_KEYS.PLAYBACK_SUBTITLE_LANGUAGE,
-  SETTING_KEYS.PLAYBACK_SUBTITLE_FALLBACK_LANGUAGE,
   SETTING_KEYS.PLAYBACK_SUBTITLE_MODE,
   SETTING_KEYS.PLAYBACK_SHOW_FORCED_SUBTITLES,
 ];
@@ -87,7 +83,8 @@ function ProfileSubtitleAppearanceSettings() {
   const [pending, setPending] = useState(false);
   const saving = pending || isSaving || brightnessSetting.isSaving;
   const subtitleSync = useSubtitleSyncSetting();
-  const { data: profileValues } = useEffectiveSettings({ keys: PROFILE_KEYS });
+  const { data: loadedValues } = useEffectiveSettings({ keys: PROFILE_KEYS });
+  const profileValues = useWithFallbackSubtitleLanguage(loadedValues);
   const {
     save: saveProfileDefault,
     reset: resetProfileDefault,
@@ -119,12 +116,10 @@ function ProfileSubtitleAppearanceSettings() {
       | string
       | null
       | undefined) ?? "";
-  const fallbackSupported = settingsCapabilitiesSupportKey(
-    useSettingsCapabilities().data,
-    SETTING_KEYS.PLAYBACK_SUBTITLE_FALLBACK_LANGUAGE,
-  );
-  const fallbackLanguage = fallbackSupported
-    ? (read<string | null>(SETTING_KEYS.PLAYBACK_SUBTITLE_FALLBACK_LANGUAGE) ?? "")
+  // Absent until the server is known to have the setting, which hides its row.
+  const fallbackSetting = profileValues?.[SETTING_KEYS.PLAYBACK_SUBTITLE_FALLBACK_LANGUAGE];
+  const fallbackLanguage = fallbackSetting
+    ? ((fallbackSetting.value as string | null) ?? "")
     : undefined;
   const subtitleMode =
     (profileValues?.[SETTING_KEYS.PLAYBACK_SUBTITLE_MODE]?.value as string | undefined) ?? "auto";

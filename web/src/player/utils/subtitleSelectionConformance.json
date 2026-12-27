@@ -487,15 +487,15 @@
       "expected_index": null
     },
     {
-      "name": "fallback_same_as_preferred_has_no_effect",
+      "name": "fallback_regional_variant_of_preferred_has_no_effect",
       "mode": "auto",
-      "preferred_language": "nl",
-      "fallback_language": "nl",
-      "show_forced": true,
+      "preferred_language": "pt-BR",
+      "fallback_language": "pt-PT",
+      "show_forced": false,
       "audio_language": "ko",
       "tracks": [
-        { "index": 0, "language": "en", "codec": "srt", "source": "embedded" },
-        { "index": 1, "language": "ko", "codec": "srt", "source": "embedded", "forced": true }
+        { "index": 0, "language": "pt-PT", "codec": "srt", "source": "embedded" },
+        { "index": 1, "language": "pt", "codec": "srt", "source": "embedded" }
       ],
       "expected_index": 1
     },
@@ -520,6 +520,45 @@
         { "index": 2, "language": "fr", "codec": "srt", "source": "embedded", "title": "French" }
       ],
       "expected_index": 2
+    },
+    {
+      "name": "fallback_auto_preferred_track_wins_over_fallback_language_audio",
+      "mode": "auto",
+      "preferred_language": "nl",
+      "fallback_language": "en",
+      "show_forced": false,
+      "audio_language": "en",
+      "tracks": [
+        { "index": 0, "language": "en", "codec": "srt", "source": "embedded" },
+        { "index": 1, "language": "nl", "codec": "srt", "source": "embedded" }
+      ],
+      "expected_index": 1
+    },
+    {
+      "name": "fallback_auto_regional_preference_matches_sibling_before_fallback",
+      "mode": "auto",
+      "preferred_language": "pt-BR",
+      "fallback_language": "en",
+      "show_forced": false,
+      "audio_language": "ko",
+      "tracks": [
+        { "index": 0, "language": "en", "codec": "srt", "source": "embedded" },
+        { "index": 1, "language": "pt-PT", "codec": "srt", "source": "embedded" }
+      ],
+      "expected_index": 1
+    },
+    {
+      "name": "fallback_auto_regional_fallback_matches_sibling",
+      "mode": "auto",
+      "preferred_language": "nl",
+      "fallback_language": "en-GB",
+      "show_forced": false,
+      "audio_language": "ko",
+      "tracks": [
+        { "index": 0, "language": "ko", "codec": "srt", "source": "embedded" },
+        { "index": 1, "language": "en-US", "codec": "srt", "source": "embedded" }
+      ],
+      "expected_index": 1
     }
   ]
 }

@@ -838,18 +838,14 @@ func (d ItemDetail) MarshalJSON() ([]byte, error) {
 	type itemDetailAlias ItemDetail
 	payload := struct {
 		itemDetailAlias
-		EffectiveSubtitleLanguage         *string `json:"effective_subtitle_language,omitempty"`
-		EffectiveSubtitleFallbackLanguage *string `json:"effective_subtitle_fallback_language,omitempty"`
-		EffectiveSubtitleMode             *string `json:"effective_subtitle_mode,omitempty"`
-		EffectiveShowForcedSubtitles      *bool   `json:"effective_show_forced_subtitles,omitempty"`
+		EffectiveSubtitleLanguage    *string `json:"effective_subtitle_language,omitempty"`
+		EffectiveSubtitleMode        *string `json:"effective_subtitle_mode,omitempty"`
+		EffectiveShowForcedSubtitles *bool   `json:"effective_show_forced_subtitles,omitempty"`
 	}{
 		itemDetailAlias: itemDetailAlias(d),
 	}
 	if d.HasEffectiveSubtitleLang {
 		payload.EffectiveSubtitleLanguage = &d.EffectiveSubtitleLanguage
-	}
-	if d.HasEffectiveSubtitleFallbackLang {
-		payload.EffectiveSubtitleFallbackLanguage = &d.EffectiveSubtitleFallbackLanguage
 	}
 	if d.HasEffectiveSubtitleMode {
 		payload.EffectiveSubtitleMode = &d.EffectiveSubtitleMode
@@ -864,18 +860,14 @@ func (d WatchDetail) MarshalJSON() ([]byte, error) {
 	type watchDetailAlias WatchDetail
 	payload := struct {
 		watchDetailAlias
-		EffectiveSubtitleLanguage         *string `json:"effective_subtitle_language,omitempty"`
-		EffectiveSubtitleFallbackLanguage *string `json:"effective_subtitle_fallback_language,omitempty"`
-		EffectiveSubtitleMode             *string `json:"effective_subtitle_mode,omitempty"`
-		EffectiveShowForcedSubtitles      *bool   `json:"effective_show_forced_subtitles,omitempty"`
+		EffectiveSubtitleLanguage    *string `json:"effective_subtitle_language,omitempty"`
+		EffectiveSubtitleMode        *string `json:"effective_subtitle_mode,omitempty"`
+		EffectiveShowForcedSubtitles *bool   `json:"effective_show_forced_subtitles,omitempty"`
 	}{
 		watchDetailAlias: watchDetailAlias(d),
 	}
 	if d.HasEffectiveSubtitleLang {
 		payload.EffectiveSubtitleLanguage = &d.EffectiveSubtitleLanguage
-	}
-	if d.HasEffectiveSubtitleFallbackLang {
-		payload.EffectiveSubtitleFallbackLanguage = &d.EffectiveSubtitleFallbackLanguage
 	}
 	if d.HasEffectiveSubtitleMode {
 		payload.EffectiveSubtitleMode = &d.EffectiveSubtitleMode

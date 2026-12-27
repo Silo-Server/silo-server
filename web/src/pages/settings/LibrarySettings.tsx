@@ -24,13 +24,12 @@ import {
 } from "@/hooks/queries/libraries";
 import {
   isSettingValueMissing,
-  settingsCapabilitiesSupportKey,
   useClearSettingValue,
   useEffectiveSettings,
   useSetSettingValue,
-  useSettingsCapabilities,
 } from "@/hooks/queries/settingValues";
 import type { SettingIdentity } from "@/hooks/queries/settingValues";
+import { useWithFallbackSubtitleLanguage } from "@/hooks/useFallbackSubtitleLanguage";
 import { libraryTypeLabel } from "@/components/admin/libraries/libraryTypes";
 import { useSortableAccessibility } from "@/hooks/useSortableAccessibility";
 import { useT } from "@/i18n";
@@ -274,10 +273,11 @@ function LibraryCard({
   const controlId = useId();
   // Resolved with this library in context, so each key reports whether the
   // answer came from the library's own row or from a wider scope.
-  const { data: effective } = useEffectiveSettings({
+  const { data: loadedSettings } = useEffectiveSettings({
     keys: LIBRARY_PLAYBACK_KEYS,
     libraryIds: [library.id],
   });
+  const effective = useWithFallbackSubtitleLanguage(loadedSettings, { libraryIds: [library.id] });
   const setValue = useSetSettingValue();
   const clearValue = useClearSettingValue();
   const [expanded, setExpanded] = useState(false);
@@ -308,10 +308,8 @@ function LibraryCard({
   );
 
   const fallbackDefinition = SETTING_DEFINITIONS[SETTING_KEYS.PLAYBACK_SUBTITLE_FALLBACK_LANGUAGE];
-  const fallbackSupported = settingsCapabilitiesSupportKey(
-    useSettingsCapabilities().data,
-    SETTING_KEYS.PLAYBACK_SUBTITLE_FALLBACK_LANGUAGE,
-  );
+  const fallbackSupported =
+    effective?.[SETTING_KEYS.PLAYBACK_SUBTITLE_FALLBACK_LANGUAGE] !== undefined;
   const fallbackLanguageOptions = namedLanguageOptionsFor(
     SETTING_KEYS.PLAYBACK_SUBTITLE_FALLBACK_LANGUAGE,
     editorState.fallbackSubtitleLanguage === INHERIT_VALUE ||
@@ -364,7 +362,10 @@ function LibraryCard({
     // Another client may have added overrides since this card loaded.
     void savePlaybackState(
       createLibraryPlaybackEditorState(undefined),
-      LIBRARY_PLAYBACK_KEYS.map((key) => ({ key })),
+      [
+        ...LIBRARY_PLAYBACK_KEYS,
+        ...(fallbackSupported ? [SETTING_KEYS.PLAYBACK_SUBTITLE_FALLBACK_LANGUAGE] : []),
+      ].map((key) => ({ key })),
     );
   }
 
@@ -547,10 +548,11 @@ export default function LibrarySettings() {
   // Resolved with no library in context, so these are exactly the values a
   // library inherits when it holds no override of its own — which is what the
   // "Profile default" hints on each card have to name.
-  const { data: profileDefaultSettings, isLoading: playbackPrefsLoading } = useEffectiveSettings({
+  const { data: loadedDefaults, isLoading: playbackPrefsLoading } = useEffectiveSettings({
     keys: LIBRARY_PLAYBACK_KEYS,
     enabled: !!currentProfile,
   });
+  const profileDefaultSettings = useWithFallbackSubtitleLanguage(loadedDefaults);
   const setSetting = useSetSettingValue();
   const [disabledLibraryIDs, setDisabledLibraryIDs] = useState<number[]>([]);
   const [orderedLibraries, setOrderedLibraries] = useState<UserLibrary[]>([]);
