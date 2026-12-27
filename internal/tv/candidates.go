@@ -158,9 +158,9 @@ func versionSQL(choice VersionChoice) (columns, where, order string) {
 		// program in the slot.
 		return ", " + is4KSQL + " AS is_4k", "WHERE NOT v.is_4k", ""
 	case VersionsHas4K:
-		// A version as long as one in 4K, so the 4K one plays whole in the slot,
-		// and a smaller one if there is, for the profiles that may not play
-		// 4K. Playback takes versions within 5 seconds as equally long
+		// A version about as long as one in 4K, so the 4K one fills the slot, and
+		// a smaller one if there is, for the profiles that may not play 4K.
+		// Playback takes versions within 5 seconds as equally long
 		// (scheduleLengthToleranceSeconds), and never swaps one edition for
 		// another.
 		return ", " + is4KSQL + " AS is_4k, bool_or(" + is4KSQL + `) OVER (
