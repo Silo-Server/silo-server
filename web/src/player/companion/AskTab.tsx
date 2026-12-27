@@ -162,9 +162,8 @@ export function AskTab({
             className="h-11 min-w-0 flex-1 bg-transparent text-base placeholder:text-[var(--hud-ash)] focus-visible:shadow-none focus-visible:outline-none"
             aria-label={t("web.player.companion.ask.placeholder")}
             placeholder={t("web.player.companion.ask.placeholder")}
-            maxLength={QUESTION_MAX}
             value={session.draft}
-            onChange={(event) => session.setDraft(event.target.value)}
+            onChange={(event) => session.setDraft(withinLimit(event.target.value))}
           />
           <button
             type="submit"
@@ -178,6 +177,12 @@ export function AskTab({
       </div>
     </>
   );
+}
+
+/** The text, cut where it passes the longest question the server takes, which counts code points. */
+function withinLimit(text: string): string {
+  const points = Array.from(text);
+  return points.length > QUESTION_MAX ? points.slice(0, QUESTION_MAX).join("") : text;
 }
 
 /** Why there is no answer. The typed question stays in the field, to send again. */

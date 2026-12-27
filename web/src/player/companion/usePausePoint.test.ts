@@ -23,7 +23,8 @@ it("takes no point from the end of the media, nor from a seek back that leaves t
     ended: false,
     receipt: null,
     seek: null,
-    playhead: null,
+    currentTime: 1298,
+    enabled: true,
   };
   const { result, rerender } = renderHook(usePausePoint, { initialProps: playing });
   const atEnd = { ...playing, paused: true, pauseId: 1, receipt: { pauseId: 1, position: 1298 } };

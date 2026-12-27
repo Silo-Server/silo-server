@@ -203,14 +203,11 @@ export default function CatchMeUpDialog({
   const previously = shown.previously;
   const events = soFar?.events ?? [];
   // One recap can be translated while the other still is not, or could not be: each says so.
-  const translations = [previouslyRead, soFarRead];
-  const translationRows = [
-    translations.find(
-      (section) =>
-        section?.translation?.state === "preparing" || section?.translation?.state === "failed",
-    ),
-    translations.find((section) => section?.translation?.state === "ready"),
-  ].filter((section) => section !== undefined);
+  const translationRows = (["preparing", "failed", "ready"] as const)
+    .map((state) =>
+      [previouslyRead, soFarRead].find((section) => section?.translation?.state === state),
+    )
+    .filter((section) => section !== undefined);
   // The file can lose its text track between opening the menu and requesting
   // the recap or switching to its original language.
   const lostSubtitles =

@@ -66,6 +66,8 @@ export interface AskExchange {
 /** A seek the player started, and where it is headed. Each seek is a new object. */
 export interface PlayerSeek {
   to: number;
+  /** True when the companion made it, to replay a line or an event it shows. */
+  replay?: boolean;
 }
 
 interface AskState {

@@ -6,11 +6,12 @@ import type { AcceptedProgressReport } from "../hooks/useWatchProgress";
 import type { PlayerPlace } from "../types";
 import { CompanionButton } from "./CompanionButton";
 import { CompanionPanel, type CompanionTab } from "./CompanionPanel";
+import { followPlayhead, playheadAt } from "./followPlayhead";
 import { linePlayStart } from "./linePlayStart";
 import { PauseCard } from "./PauseCard";
 import { StartChip } from "./StartChip";
 import { useAsk, type AskSource, type PlayerSeek } from "./useAsk";
-import { MOVED_BACK_SECONDS, SO_FAR_FLOOR_SECONDS, usePausePoint } from "./usePausePoint";
+import { SO_FAR_FLOOR_SECONDS, usePausePoint } from "./usePausePoint";
 import type { PauseReceipt } from "./usePlayStarted";
 import { recapStartKey } from "./useRecapStart";
 import { useSoFar } from "./useSoFar";
@@ -85,7 +86,7 @@ interface UseCompanionOptions {
  * or the tab is chosen. Replaying a line moves the playhead, and the list
  * stays as it was until the viewer opens the panel or the tab again. The pause
  * card and "So far" belong to the point of the last sustained pause, and stay
- * as they were until the viewer pauses somewhere else. When the viewer seeks
+ * as they were until the viewer pauses somewhere else. When the playhead goes
  * back before either, it goes: nothing shown is from after the playhead.
  */
 export function useCompanion({
@@ -184,30 +185,15 @@ export function useCompanion({
     );
   };
 
-  // Replaying a line or an event is the companion's own seek, and keeps what it shows. Any other
-  // seek is the viewer's.
-  const [replayTo, setReplayTo] = useState<number | null>(null);
-  const replay = useCallback(
-    (...to: Parameters<typeof onReplay>) => {
-      setReplayTo(to[0]);
-      return onReplay(...to);
-    },
-    [onReplay],
-  );
-  const viewerSeek = seek?.to === replayTo ? null : seek;
-
   const [open, setOpen] = useState(false);
   const [tab, setTab] = useState<CompanionTab>("justSaid");
-  const [point, setPoint] = useState(0);
+  // The place "Just said" is for. It moves back with the playhead: its lines would be ones to come.
+  const [said, setSaid] = useState(() => ({ point: 0, playhead: playheadAt(0, seek) }));
+  const followed = followPlayhead(said.playhead, said.point, currentTime, seek);
+  const point = followed.behind ? Math.floor(followed.playhead.seen) : said.point;
+  if (followed.playhead !== said.playhead) setSaid({ point, playhead: followed.playhead });
+  const setPoint = (at: number) => setSaid({ point: at, playhead: playheadAt(at, seek) });
   const [lastSeasonOpen, setLastSeasonOpen] = useState(false);
-  // Just said moves back with the viewer: its lines would be ones still to come.
-  const [checkedSeek, setCheckedSeek] = useState(viewerSeek);
-  if (viewerSeek !== checkedSeek) {
-    setCheckedSeek(viewerSeek);
-    if (viewerSeek && viewerSeek.to < point) setPoint(Math.floor(viewerSeek.to));
-  }
-  // A Watch Party guest's playhead goes back with the host's, by no seek of this player's.
-  if (!canReplay && currentTime < point - MOVED_BACK_SECONDS) setPoint(Math.floor(currentTime));
   // Kept here too: the answer outlives the closed panel and another tab.
   const askSession = useAsk({
     profileId,
@@ -218,7 +204,7 @@ export function useCompanion({
     shown: ask && enabled && open && tab === "ask",
     seek,
     reportCurrentProgress,
-    onSeek: replay,
+    onSeek: onReplay,
   });
 
   const pause = usePausePoint({
@@ -227,8 +213,9 @@ export function useCompanion({
     pauseId,
     ended,
     receipt: pauseReceipt,
-    seek: viewerSeek,
-    playhead: canReplay ? null : currentTime,
+    seek,
+    currentTime,
+    enabled,
   });
   const soFar = useSoFar({ contentId, fileId, attemptId, point: pause.point, recaps });
   const [openedFor, setOpenedFor] = useState(fileKey);
@@ -299,7 +286,7 @@ export function useCompanion({
         onClose={close}
         justSaid={{ contentId, fileId, at: point, language: subtitleLanguage }}
         canReplay={canReplay}
-        onReplay={replay}
+        onReplay={onReplay}
         recap={
           recaps
             ? {

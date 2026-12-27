@@ -591,7 +591,7 @@ describe("So far on the pause card", () => {
     expect(onReplay).toHaveBeenCalledWith(250);
 
     // The player now plays from 4:10 and reports it, paused, as it does every ten seconds.
-    update({ ...pausedAt(1, 250), currentTime: 250, seek: { to: 250 } });
+    update({ ...pausedAt(1, 250), currentTime: 250, seek: { to: 250, replay: true } });
     await advance(3_000);
     update({ ...pausedAt(1, 1213), currentTime: 1213 });
     // The answer to the request for the pause arrives late.
@@ -677,6 +677,66 @@ describe("a seek back before the paused point", () => {
     expect(screen.queryByText("Marlow left the harbor."), "an event after the playhead").toBeNull();
   });
 
+  it("counts at a place the companion replayed from before", async () => {
+    serve();
+    const { update } = renderCompanion();
+    pause(update, 1, 1213);
+    await advance(2_000);
+    await screen.findByRole("region", CARD);
+    update({ ...pausedAt(1, 250), currentTime: 250, seek: { to: 250, replay: true } });
+    const back = { to: 1213 };
+    update({ ...pausedAt(1, 1213), currentTime: 1213, seek: back });
+    expect(screen.getByRole("region", CARD), "the card after a replay").toBeInTheDocument();
+
+    update({ ...pausedAt(1, 250), currentTime: 250, seek: { to: 250 } });
+
+    await waitFor(() => expect(screen.queryByRole("region", CARD)).toBeNull());
+  });
+
+  it("leaves a pause alone when the seek before its report was forward", async () => {
+    serve();
+    const { update } = renderCompanion();
+    update({ paused: true, pauseId: 1, receipt: null });
+    update({ paused: true, pauseId: 1, receipt: null, currentTime: 1220, seek: { to: 1220 } });
+    update({ ...pausedAt(1, 1213), currentTime: 1220 });
+    await advance(2_000);
+
+    expect(await screen.findByRole("region", CARD)).toBeInTheDocument();
+  });
+
+  it("reads the point again when the viewer comes back to it after its request was answered", async () => {
+    const sent = deferred<unknown>();
+    let written = false;
+    serve({
+      read: () =>
+        written
+          ? answer(soFar(1200, [event("Marlow left the harbor.")]))
+          : answer({ state: "not_started" }),
+      post: () => sent.promise,
+    });
+    // The app's client keeps an answer fresh for minutes.
+    const { update } = renderCompanion(
+      {},
+      new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: 120_000 } } }),
+    );
+    pause(update, 1, 1213);
+    await advance(2_000);
+    await waitFor(() => expect(soFarAsks()).toHaveLength(1));
+
+    const seek = { to: 1100 };
+    update({ paused: false, pauseId: 1, currentTime: 1100, seek });
+    written = true;
+    sent.resolve({ state: "preparing" });
+    await advance(0);
+    update({ paused: false, pauseId: 1, currentTime: 1213, seek });
+    pause(update, 2, 1213, { seek });
+    await advance(2_000);
+
+    expect(
+      await screen.findByRole("button", { name: /Marlow left the harbor/ }),
+    ).toBeInTheDocument();
+  });
+
   it("reads Just said again at the new place in an open panel", async () => {
     serve();
     const user = userEvent.setup({ advanceTimers: (ms) => vi.advanceTimersByTime(ms) });
@@ -690,21 +750,22 @@ describe("a seek back before the paused point", () => {
   });
 });
 
-describe("a Watch Party guest", () => {
-  it("loses So far when the host goes back before it", async () => {
+describe("a seek back by someone else in a Watch Party", () => {
+  it.each([true, false])("takes So far away (may seek: %s)", async (canReplay) => {
     serve();
     const user = userEvent.setup({ advanceTimers: (ms) => vi.advanceTimersByTime(ms) });
-    const { update } = renderCompanion({ canReplay: false });
-    pause(update, 1, 1213, { canReplay: false });
+    const { update } = renderCompanion({ canReplay });
+    pause(update, 1, 1213, { canReplay });
     await advance(2_000);
     await user.click(await screen.findByRole("button", { name: /^So far/ }));
     await screen.findByText("Marlow left the harbor.");
 
-    // The room moves the guest's playhead; the guest's own player started no seek.
-    update({ paused: false, pauseId: 1, currentTime: 180, canReplay: false });
+    // The room moves the playhead; this player started no seek.
+    update({ paused: false, pauseId: 1, currentTime: 180, canReplay });
 
     await waitFor(() => expect(screen.queryByText("Marlow left the harbor.")).toBeNull());
-    expect(calls(LINES).length, "Just said was read").toBeGreaterThan(0);
+    await user.click(screen.getByRole("tab", { name: "Just said" }));
+    await waitFor(() => expect(calls(LINES).at(-1)?.[1].query?.at).toBe(180));
   });
 });
 
@@ -721,6 +782,13 @@ describe("a minimized player", () => {
 
     expect(pointsRead(), "points read while minimized").toEqual([]);
     expect(soFarAsks(), "recaps asked for while minimized").toHaveLength(0);
+
+    // The viewer plays on and brings the player back: that pause is over.
+    update({ enabled: false, paused: false, pauseId: 1 });
+    update({ paused: false, pauseId: 1, currentTime: 1225 });
+    await advance(3_000);
+    await settled(client);
+    expect(soFarAsks(), "recaps asked for after the player came back").toHaveLength(0);
   });
 });
 
@@ -808,7 +876,7 @@ describe("rows of the pause card", () => {
     pause(update, 1, 1213);
     await advance(2_000);
     const row = await screen.findByRole("button", { name: /^Just said/ });
-    update({ ...pausedAt(1, 250), currentTime: 250 });
+    update({ ...pausedAt(1, 1290), currentTime: 1290 });
 
     await user.click(row);
     await screen.findByRole("heading", { name: "Just said" });
