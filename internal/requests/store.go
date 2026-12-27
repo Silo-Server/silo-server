@@ -141,6 +141,9 @@ type Store interface {
 	// answers ErrInvalidState for one that already completed or failed. It
 	// also clears the target's download progress when it completes or fails.
 	UpdateTargetStatus(ctx context.Context, targetID int64, status Status, externalID, externalStatus, lastErr string, actor Viewer) (*Request, error)
+	// CompleteTargetByPresence records a stalled target's library match
+	// in the same transaction as its completion.
+	CompleteTargetByPresence(ctx context.Context, targetID int64) (*Request, error)
 	// UpdateTargetDownload stores a target's download progress, or clears it
 	// when progress is nil, only while the target is queued or downloading. It
 	// leaves updated_at, the request aggregate and the request's history alone.

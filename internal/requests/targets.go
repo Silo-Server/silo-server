@@ -13,7 +13,7 @@ const targetColumns = `t.id, t.request_id, t.integration_id, t.integration_kind,
 	COALESCE(ri.name, ''), t.quality, t.is_anime, t.external_id, t.external_status,
 	t.status, t.last_error, t.created_at, t.updated_at, COALESCE(t.route_id, ''), t.route_name,
 	t.download_phase, t.download_bytes_total, t.download_bytes_left, t.download_eta,
-	t.download_count, t.download_updated_at`
+	t.download_count, t.download_updated_at, t.completed_by_presence`
 
 // clearTargetDownload empties a target's download progress columns.
 const clearTargetDownload = `download_phase = NULL, download_bytes_total = NULL,
@@ -68,7 +68,7 @@ func scanTarget(row requestScanner) (Target, error) {
 	if err := row.Scan(&t.ID, &t.RequestID, &integrationID, &t.IntegrationKind,
 		&t.InstanceName, &t.Quality, &t.IsAnime, &t.ExternalID, &t.ExternalStatus,
 		&t.Status, &t.LastError, &t.CreatedAt, &t.UpdatedAt, &t.RouteID, &t.RouteName,
-		&downloadPhase, &bytesTotal, &bytesLeft, &downloadETA, &downloadCount, &downloadUpdatedAt); err != nil {
+		&downloadPhase, &bytesTotal, &bytesLeft, &downloadETA, &downloadCount, &downloadUpdatedAt, &t.completedByPresence); err != nil {
 		return Target{}, err
 	}
 	if integrationID != nil {
@@ -293,6 +293,15 @@ func (r *Repository) DeleteUnwantedTargets(ctx context.Context, requestID string
 // failed target again while a retry is resending it.
 func (r *Repository) UpdateTargetStatus(ctx context.Context, targetID int64, status Status,
 	externalID, externalStatus, lastErr string, actor Viewer) (*Request, error) {
+	return r.updateTargetStatus(ctx, targetID, status, externalID, externalStatus, lastErr, actor, false)
+}
+
+func (r *Repository) CompleteTargetByPresence(ctx context.Context, targetID int64) (*Request, error) {
+	return r.updateTargetStatus(ctx, targetID, StatusCompleted, "", ExternalStatusPresenceConfirmed, "", Viewer{}, true)
+}
+
+func (r *Repository) updateTargetStatus(ctx context.Context, targetID int64, status Status,
+	externalID, externalStatus, lastErr string, actor Viewer, byPresence bool) (*Request, error) {
 	tx, err := r.pool.Begin(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("begin target update: %w", err)
@@ -305,9 +314,9 @@ func (r *Repository) UpdateTargetStatus(ctx context.Context, targetID int64, sta
 		SET status=$2,
 		    external_id = CASE WHEN $3 = '' THEN external_id ELSE $3 END,
 		    external_status = CASE WHEN $4 = '' THEN external_status ELSE $4 END,
-		    last_error=$5, updated_at=now()
+		    last_error=$5, completed_by_presence=$6, updated_at=now()
 		WHERE id=$1 AND status IN ('queued', 'downloading') RETURNING request_id`,
-		targetID, status, externalID, externalStatus, lastErr).Scan(&requestID); err != nil {
+		targetID, status, externalID, externalStatus, lastErr, byPresence).Scan(&requestID); err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			var exists bool
 			if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM media_request_targets WHERE id = $1)`, targetID).Scan(&exists); err != nil {
@@ -407,7 +416,7 @@ func (r *Repository) recomputeAggregate(ctx context.Context, exec requestExecuto
 		}
 		return req, nil
 	}
-	rows, err := exec.Query(ctx, `SELECT status, external_status FROM media_request_targets WHERE request_id = $1`, requestID)
+	rows, err := exec.Query(ctx, `SELECT status, completed_by_presence FROM media_request_targets WHERE request_id = $1`, requestID)
 	if err != nil {
 		return nil, fmt.Errorf("load target statuses: %w", err)
 	}
@@ -415,11 +424,11 @@ func (r *Repository) recomputeAggregate(ctx context.Context, exec requestExecuto
 	var presenceConfirmed bool
 	for rows.Next() {
 		var t Target
-		if err := rows.Scan(&t.Status, &t.ExternalStatus); err != nil {
+		if err := rows.Scan(&t.Status, &t.completedByPresence); err != nil {
 			rows.Close()
 			return nil, err
 		}
-		if t.Status == StatusCompleted && t.ExternalStatus == ExternalStatusPresenceConfirmed {
+		if t.Status == StatusCompleted && t.completedByPresence {
 			presenceConfirmed = true
 		}
 		targets = append(targets, t)

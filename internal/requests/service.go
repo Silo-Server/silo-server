@@ -1108,15 +1108,20 @@ func (s *Service) attachLibraryContent(ctx context.Context, reqs ...*Request) er
 	// after its 30-day cutoff. Keep Home reads free of backfill writes.
 	if presenceBackfillAllowed(ctx) {
 		var ids []string
+		var matches []*Request
 		for _, req := range reqs {
 			if req != nil && req.Status == StatusCompleted && !req.WasAvailable && req.State() == StateAvailable {
-				req.WasAvailable = true
 				ids = append(ids, req.ID)
+				matches = append(matches, req)
 			}
 		}
 		if len(ids) > 0 {
 			if err := s.store.MarkWasAvailable(ctx, ids); err != nil {
 				slog.WarnContext(ctx, "requests: record library matches failed", "component", "requests", "err", err)
+				return nil
+			}
+			for _, req := range matches {
+				req.WasAvailable = true
 			}
 		}
 	}
@@ -3518,9 +3523,8 @@ const stalledTargetHorizon = 24 * time.Hour
 // the file is imported.
 const stalledDownloadHorizon = 72 * time.Hour
 
-// ExternalStatusPresenceConfirmed marks a target closed out by the presence
-// backstop rather than by a router-reported completion. Exported so clients can
-// distinguish "the arr said it finished" from "we found the media ourselves".
+// ExternalStatusPresenceConfirmed is the display status for a target closed
+// by the presence backstop. A router can report the same text.
 const ExternalStatusPresenceConfirmed = "presence_confirmed"
 
 // retireStalledTargets is the backstop for a router that never reports
@@ -3566,7 +3570,7 @@ func (s *Service) retireStalledTargets(ctx context.Context, req Request, targets
 		default:
 			continue
 		}
-		next, err := s.store.UpdateTargetStatus(ctx, t.ID, StatusCompleted, "", ExternalStatusPresenceConfirmed, "", Viewer{})
+		next, err := s.store.CompleteTargetByPresence(ctx, t.ID)
 		if errors.Is(err, ErrInvalidState) {
 			// Another pass finished the target since it was read.
 			continue
@@ -3606,7 +3610,7 @@ func downloadRetirable(req Request, t Target, all []Target, cutoff time.Time) bo
 		// quality no server could take is recorded as one (recordTargets).
 		// A target this backstop completed proved no file of its own either:
 		// presence closed it out on the title alone.
-		if other.Quality == t.Quality || other.Status == StatusFailed || other.ExternalStatus == ExternalStatusPresenceConfirmed {
+		if other.Quality == t.Quality || other.Status == StatusFailed || other.completedByPresence {
 			continue
 		}
 		return false

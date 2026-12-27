@@ -129,11 +129,14 @@ func TestDownloadRefreshRemembersLibraryMatchesDatabase(t *testing.T) {
 		mediaType MediaType
 		seasons   []int
 		stalled4K bool
+		rawStatus string
 		confirmed bool
 	}{
-		{"season", MediaTypeSeries, []int{1}, false, true},
-		{"movie", MediaTypeMovie, []int{}, false, false},
-		{"movie-with-confirmed-sibling", MediaTypeMovie, []int{}, true, true},
+		{"season", MediaTypeSeries, []int{1}, false, "imported", true},
+		{"movie", MediaTypeMovie, []int{}, false, "imported", false},
+		{"movie-with-confirmed-sibling", MediaTypeMovie, []int{}, true, "imported", true},
+		{"movie-router-marker", MediaTypeMovie, []int{}, false, ExternalStatusPresenceConfirmed, false},
+		{"whole-series-router-marker", MediaTypeSeries, []int{}, false, ExternalStatusPresenceConfirmed, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			id := prefix + tc.name
@@ -153,11 +156,13 @@ func TestDownloadRefreshRemembersLibraryMatchesDatabase(t *testing.T) {
 			}
 			target.IntegrationID, target.Download = "router", &DownloadProgress{}
 			presence := &fakePresence{
-				available: map[MediaType]map[int]bool{MediaTypeSeries: {tmdbID: true}},
+				available: map[MediaType]map[int]bool{MediaTypeSeries: {tmdbID: len(tc.seasons) > 0}},
 				seasons:   map[string]map[int]SeasonCounts{fakePresenceContentID(MediaTypeSeries, tmdbID): {1: {Aired: 2, Have: 2}}},
 			}
 			svc := NewService(requestsOnStore{repo}, nil, presence)
-			svc.SetRouterProvider(&fakeRouterProvider{statuses: []RouterTargetStatus{{Quality: Quality1080p, Status: StatusCompleted}}})
+			svc.SetRouterProvider(&fakeRouterProvider{statuses: []RouterTargetStatus{{
+				Quality: Quality1080p, Status: StatusCompleted, ExternalStatus: tc.rawStatus,
+			}}})
 			if tc.stalled4K {
 				presence.available[MediaTypeMovie] = map[int]bool{tmdbID: true}
 				stalled, err := repo.CreateTarget(ctx, Target{RequestID: id, Quality: Quality2160p, Status: StatusQueued})
@@ -185,6 +190,11 @@ func TestDownloadRefreshRemembersLibraryMatchesDatabase(t *testing.T) {
 			}
 			if got.Status != StatusCompleted || got.State() != StateProcessing || got.WasAvailable != tc.confirmed {
 				t.Errorf("after refresh = (%s, %s, %t), want (completed, processing, %t)", got.Status, got.State(), got.WasAvailable, tc.confirmed)
+			}
+			for _, target := range got.Targets {
+				if target.completedByPresence != (target.Quality == Quality2160p) {
+					t.Errorf("unexpected completion source for %s: by presence = %t", target.Quality, target.completedByPresence)
+				}
 			}
 		})
 	}
