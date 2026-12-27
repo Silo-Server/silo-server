@@ -94,6 +94,9 @@ type conversionFile struct {
 	start, end float64
 	// xheAAC is ffprobe's answer, once profiled.
 	xheAAC, profiled bool
+	// opened is set once the file FFmpeg opened is known to be the one profiled.
+	// A file that replaces it later is not what the run reads.
+	opened bool
 	// decodedFrom and decodedTo are the last stretch found to decode.
 	decodedFrom, decodedTo float64
 }
@@ -140,7 +143,7 @@ func (c *conversionSource) identify(ctx context.Context) {
 	complete := true
 	for i := range c.files {
 		file := &c.files[i]
-		file.key = audioTrackProbeKey(ctx, c.bin, file.path, c.audioIndex)
+		file.key, _ = audioTrackProbeKey(ctx, c.bin, file.path, c.audioIndex)
 		complete = complete && file.key != ""
 		_, _ = list.Write([]byte(file.key + "|" + formatConcatDuration(file.end-file.start) + "\n"))
 	}
@@ -287,13 +290,19 @@ func (c *conversionSource) decodes(ctx context.Context, file *conversionFile, fr
 }
 
 // unchanged returns an error unless file is still the one the run was started
-// for. Asked after a probe, it vouches for what the probe read.
+// for. Asked after a probe, it vouches for what the probe read. A stat that
+// fails, for example on a mount that is coming back, tells nothing about the
+// file unless it is gone.
 func (c *conversionSource) unchanged(ctx context.Context, file *conversionFile) error {
-	current := audioTrackProbeKey(ctx, c.bin, file.path, c.audioIndex)
-	if ctx.Err() != nil {
+	current, err := audioTrackProbeKey(ctx, c.bin, file.path, c.audioIndex)
+	switch {
+	case ctx.Err() != nil:
 		return ctx.Err()
-	}
-	if file.key != "" && current != file.key {
+	case file.key == "":
+		return nil // nothing to compare with
+	case err != nil && !errors.Is(err, os.ErrNotExist):
+		return err
+	case current != file.key:
 		return errConversionFileReplaced
 	}
 	return nil
@@ -326,23 +335,47 @@ func (c *conversionSource) rememberUndecodable(failed *conversionFile) {
 // xheAAC reports whether a file of this source is xHE-AAC. It keeps an answer,
 // because a damaged file can draw many messages.
 func (c *conversionSource) xheAAC(ctx context.Context, file *conversionFile) (bool, error) {
-	if file.profiled {
-		if file == &c.files[c.startFile()] {
-			// FFmpeg opened this one before it logged anything, so it does not
-			// read a file that replaced it since.
-			return file.xheAAC, nil
-		}
-		return file.xheAAC, c.unchanged(ctx, file)
+	if file.opened {
+		return file.xheAAC, nil
 	}
-	profile, err := audioTrackProfile(ctx, c.bin, file.path, c.audioIndex)
+	// Ask before the check that it is unchanged, which then holds for the file
+	// FFmpeg opened.
+	opened := c.hasOpened(file)
+	var profile string
+	var err error
+	if !file.profiled {
+		profile, err = audioTrackProfile(ctx, c.bin, file.path, c.audioIndex)
+	}
 	if changed := c.unchanged(ctx, file); changed != nil {
 		return false, changed
 	}
 	if err != nil {
 		return false, err
 	}
-	file.xheAAC, file.profiled = strings.EqualFold(profile, audioProfileXHEAAC), true
+	if !file.profiled {
+		file.xheAAC, file.profiled = strings.EqualFold(profile, audioProfileXHEAAC), true
+	}
+	file.opened = opened
 	return file.xheAAC, nil
+}
+
+// hasOpened reports whether FFmpeg is sure to have opened file. It opens the
+// first of a joined book before it logs anything, also if the run starts in a
+// later one. That one is open once a segment is written.
+func (c *conversionSource) hasOpened(file *conversionFile) bool {
+	started := c.startFile()
+	if file != &c.files[started] {
+		return false
+	}
+	if started == 0 {
+		return true
+	}
+	for number, written := range c.segments() {
+		if !written.Equal(c.inherited[number]) {
+			return true
+		}
+	}
+	return false
 }
 
 // segments returns when each segment in outputDir was written, by number.

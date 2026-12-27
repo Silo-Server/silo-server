@@ -109,17 +109,17 @@ func (c *sourceProbeCache) rememberLocked(key string, ok bool) {
 // well as its path so a file replaced in place is re-probed rather than
 // inheriting the old verdict, even when a copy kept the size and modification
 // time, and on the binary because a different ffmpeg build can read a
-// different set of files. It reports false for a file that cannot be stat'd.
-func sourceProbeKey(ctx context.Context, bin, inputPath string) (string, bool) {
+// different set of files. The error is that of a file that cannot be stat'd.
+func sourceProbeKey(ctx context.Context, bin, inputPath string) (string, error) {
 	info, err := fspath.StatContext(ctx, inputPath)
 	if err != nil {
-		return "", false
+		return "", err
 	}
 	revision, _, ok := fspath.FileRevision(nil, info)
 	if !ok && !fspath.IsRelayed(inputPath) { // a relay URL serves one revision only
 		// Windows needs an open file for it.
 		if revision, err = fspath.CurrentFileRevision(ctx, inputPath); err != nil {
-			return "", false
+			return "", err
 		}
 	}
 	return strings.Join([]string{
@@ -128,5 +128,5 @@ func sourceProbeKey(ctx context.Context, bin, inputPath string) (string, bool) {
 		strconv.FormatInt(info.Size(), 10),
 		strconv.FormatInt(info.ModTime().UnixNano(), 10),
 		revision, // empty on a platform without one
-	}, "|"), true
+	}, "|"), nil
 }

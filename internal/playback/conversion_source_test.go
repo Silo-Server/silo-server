@@ -38,26 +38,52 @@ func TestConversionDoesNotBlameAReplacedFile(t *testing.T) {
 	}
 }
 
+// A folder that cannot be read for a moment says nothing about the file in it.
+func TestConversionDoesNotTakeAnUnreadableFileForAReplacedOne(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root can read any folder")
+	}
+	ffmpeg, _ := standInConverter(t, "until [ -e locked.ts ]; do sleep 0.01; done\n"+ffmpegMissingAACDecoder+"sleep 0.2\n")
+	source := writeProbeFile(t, "LC")
+	s := startStandInHLS(t, ffmpeg, 0, source)
+	if err := os.Chmod(filepath.Dir(source), 0); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(filepath.Dir(source), 0o700) })
+	if err := os.WriteFile(filepath.Join(s.Opts().OutputDir, "locked.ts"), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := awaitExit(t, s); err != nil {
+		t.Errorf("the run ended with %v", err)
+	}
+}
+
 // A file of a joined book can be replaced after a message about the file before
 // it had it checked. What the check found then says nothing about what FFmpeg
-// reads. The file the run started in is open already, so it can be replaced.
+// reads. Once FFmpeg has opened the file the run starts in, that one can be
+// replaced. A run that starts in the second file opens the first before it.
 func TestJoinedConversionDoesNotTrustAReplacedFile(t *testing.T) {
 	for _, test := range []struct {
 		name   string
 		files  [2]string
-		number int // of the file replaced by one with xHE-AAC
+		number int     // of the file replaced by one with xHE-AAC
+		seek   float64 // where the run starts, in seconds
+		wrote  string  // what FFmpeg does before the first message
 		want   error
 	}{
-		{name: "found to decode", files: [2]string{"LC", "xHE-AAC"}, number: 1, want: errAudioUndecodable},
-		{name: "found to be ordinary AAC", files: [2]string{"LC", "LC"}, number: 1, want: errAudioUndecodable},
-		{name: "open already", files: [2]string{"LC", "LC"}, number: 0},
+		{name: "found to decode", files: [2]string{"LC", "xHE-AAC"}, number: 1, seek: 54, want: errAudioUndecodable},
+		{name: "found to be ordinary AAC", files: [2]string{"LC", "LC"}, number: 1, seek: 54, want: errAudioUndecodable},
+		{name: "open already", files: [2]string{"LC", "LC"}, number: 0, seek: 54},
+		{name: "starts there but not open yet", files: [2]string{"LC", "LC"}, number: 1, seek: 72, want: errAudioUndecodable},
+		{name: "starts there and open already", files: [2]string{"LC", "LC"}, number: 1, seek: 72, wrote: "echo good >seg_00012.ts\nsleep 0.1\n"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			ffmpeg, _ := standInConverter(t, ffmpegMissingAACDecoder+"until [ -e replaced.ts ]; do sleep 0.01; done\n"+ffmpegMissingAACDecoder)
+			ffmpeg, _ := standInConverter(t, test.wrote+ffmpegMissingAACDecoder+"until [ -e replaced.ts ]; do sleep 0.01; done\n"+ffmpegMissingAACDecoder)
 			writeProbeScript(t, ffmpeg, ": >\"$input.asked\"\n")
 			files := []string{writeProbeFile(t, test.files[0]), writeProbeFile(t, test.files[1])}
 			replacement := writeProbeFile(t, "xHE-AAC")
-			s := startStandInHLS(t, ffmpeg, 54, files...)
+			s := startStandInHLS(t, ffmpeg, test.seek, files...)
 			asked := func() bool { _, err := os.Stat(files[1] + ".asked"); return err == nil }
 			for deadline := time.Now().Add(20 * time.Second); !asked() || s.currentAudioGuard().suspected(); {
 				if time.Now().After(deadline) {
