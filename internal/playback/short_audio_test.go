@@ -162,7 +162,7 @@ func TestShortAudioAtALowFrameRate(t *testing.T) {
 					case <-ctx.Done():
 						t.Fatal("transcode did not finish")
 					}
-					if drops := session.shortAudioDropCount(); drops != 0 {
+					if session.lastDroppedAudioRead() != nil {
 						t.Fatal("a healthy run was thrown away")
 					}
 					end := packetSpans(ctx, t, mediaprobe.FFprobePathFromFFmpeg(ffmpeg), filepath.Join(session.Opts().OutputDir, "seg_00014.ts"))

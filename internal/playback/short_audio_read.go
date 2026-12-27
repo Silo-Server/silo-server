@@ -3,6 +3,7 @@ package playback
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"math"
@@ -388,27 +389,34 @@ func (r *shortAudioRead) silencedLocked(outputDir string) bool {
 // drop reports whether a run that was not stopped by the session failed to read
 // the track to its end, and remembers it for the requests that wait for the run.
 // A run that failed before it read any of the track counts too, whatever failed:
-// if it was something else, the next run fails for that.
+// if it was something else, the next run fails for that. After the end of the
+// track there is nothing to read, so there pictures show that the input opened.
 func (r *shortAudioRead) drop(waitErr error, demuxError bool) bool {
 	if r == nil {
 		return false
 	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	r.dropped = demuxError || r.cut || !r.doneLocked() && (waitErr == nil || !r.reported)
+	done := r.doneLocked()
+	unread := !r.reported && (!done || r.pictures == 0)
+	r.dropped = demuxError || r.cut || waitErr == nil && !done || waitErr != nil && unread
 	return r.dropped
 }
 
 // retryDroppedStart starts FFmpeg again, without silence, when the run that a
 // caller waits on was dropped before it was ready. It reports whether there is
 // something to wait for. A run without silence is never dropped, so there is one
-// such attempt.
+// such attempt. It goes on by itself: checking the source and stopping the old
+// run can take longer than the caller has, and others may wait for it too.
 func (s *TranscodeSession) retryDroppedStart(ctx context.Context) bool {
 	s.mu.Lock()
 	read, opts, closing := s.shortAudioRead, s.opts, s.closing
 	s.mu.Unlock()
 	if !read.wasDropped() || closing {
 		return false
+	}
+	if ctx.Err() != nil {
+		return true // the caller sees that itself
 	}
 	read.mu.Lock()
 	claimed := !read.retried
@@ -417,23 +425,45 @@ func (s *TranscodeSession) retryDroppedStart(ctx context.Context) bool {
 	if !claimed {
 		return true // another caller's attempt
 	}
-	err := s.restart(ctx, opts.SeekSeconds, opts.StartSegmentNumber, opts.StreamOriginSeconds, opts.CopySeekAnchorResolved)
-	if err != nil {
+	go func() {
+		err := s.restart(context.WithoutCancel(ctx), opts.SeekSeconds, opts.StartSegmentNumber, opts.StreamOriginSeconds, opts.CopySeekAnchorResolved, read)
+		if err == nil || errors.Is(err, errRunReplaced) || errors.Is(err, errSessionClosing) {
+			return
+		}
+		slog.WarnContext(ctx, "transcode not started again", "component", "playback", "playback_session_id", opts.LogSessionID(), "error", err)
 		s.mu.Lock()
 		if s.shortAudioRead == read {
-			s.shortAudioRead = nil // ends the other callers' wait
+			s.shortAudioRead = nil // ends the callers' wait
 		}
 		s.mu.Unlock()
-	}
-	return err == nil
+	}()
+	return true
 }
 
-// shortAudioDropCount lets a request that waits for a segment see that the run
+// lastDroppedAudioRead lets a request that waits for a segment see that the run
 // it waited for was dropped, also when another request has replaced it since.
-func (s *TranscodeSession) shortAudioDropCount() int {
+func (s *TranscodeSession) lastDroppedAudioRead() *shortAudioRead {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return s.shortAudioDrops
+	return s.droppedAudioRead
+}
+
+// errRunReplaced refuses to restart FFmpeg in place of a dropped run that
+// another restart has already replaced.
+var errRunReplaced = errors.New("another run has replaced the dropped one")
+
+type droppedRunKey struct{}
+
+// withDroppedRun marks a restart that is made only because the run of dropped
+// failed. It goes through the caller's restart function to RestartSegmentSince,
+// which must not end any other run for it.
+func withDroppedRun(ctx context.Context, dropped *shortAudioRead) context.Context {
+	return context.WithValue(ctx, droppedRunKey{}, dropped)
+}
+
+func droppedRunOf(ctx context.Context) *shortAudioRead {
+	dropped, _ := ctx.Value(droppedRunKey{}).(*shortAudioRead)
+	return dropped
 }
 
 // shortAudioPauses reports whether the run has read none of the short track for

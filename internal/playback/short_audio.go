@@ -6,7 +6,9 @@ import (
 	"encoding/json"
 	"fmt"
 	"log/slog"
+	"os"
 	"os/exec"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
@@ -336,11 +338,15 @@ func (s *TranscodeSession) learnShortAudioEnd(read *shortAudioRead) {
 // dropCutShortAudio cleans up after a filled run that did not read the track to
 // its end. The next request restarts FFmpeg, as after any failed read, without
 // silence: a file that always fails there would stop every run before it gets
-// past the point. None of the run's segments stay. Must hold s.mu.
-func (s *TranscodeSession) dropCutShortAudio(ctx context.Context, run TranscodeOpts) {
-	s.cleanStaleSegments(run.StartSegmentNumber)
+// past the point. The segments that were served or could have been stay, from
+// this run and from earlier ones. Its playlist goes, since it also lists the
+// others. Must hold s.mu.
+func (s *TranscodeSession) dropCutShortAudio(ctx context.Context, read *shortAudioRead) {
+	run := read.run
+	read.removeSilenced(run.OutputDir)
+	_ = os.Remove(filepath.Join(run.OutputDir, "stream.m3u8"))
 	s.opts.shortAudio = &shortAudio{track: run.shortAudio.track}
-	s.shortAudioDrops++
+	s.droppedAudioRead = read
 	slog.WarnContext(ctx, "audio track not read to its end; audio that ends before the video is no longer filled with silence",
 		"component", "playback", "playback_session_id", run.LogSessionID())
 }

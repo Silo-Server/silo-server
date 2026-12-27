@@ -54,6 +54,7 @@ func TestShortAudioReadDropsRuns(t *testing.T) {
 	read, end := "#tb 0: 1/1000\n0, 111000, 111000, 10, 9, 0x0\n", "#tb 0: 1/1000\n0, 112968, 112968, 32, 9, 0x0\n"
 	tests := []struct {
 		name, report string
+		over         bool // the track, before the run
 		waitErr      error
 		demuxError   bool
 		want         bool
@@ -64,10 +65,18 @@ func TestShortAudioReadDropsRuns(t *testing.T) {
 		{name: "never opened", waitErr: failed, want: true},
 		{name: "failed while it encoded", report: read, waitErr: failed},
 		{name: "failed after the end of the track", report: end, waitErr: failed},
+		{name: "after the track", over: true, report: "frame=40\n"},
+		{name: "after the track, never opened", over: true, waitErr: failed, want: true},
+		{name: "after the track, failed before the first picture", over: true, report: "frame=0\n", waitErr: failed, want: true},
+		{name: "after the track, failed while it encoded", over: true, report: "frame=40\n", waitErr: failed},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			r := newShortAudioRead(reportedRun(shortAudio{audioEnd: 113}), t.TempDir())
+			short := shortAudio{audioEnd: 113}
+			if tc.over {
+				short.audioEnd = 105
+			}
+			r := newShortAudioRead(reportedRun(short), t.TempDir())
 			if _, err := r.Write([]byte(tc.report)); err != nil {
 				t.Fatal(err)
 			}
@@ -213,6 +222,46 @@ func TestShortAudioReadIsOverWithTheSilence(t *testing.T) {
 	}
 	if got := r.check(dir, false); got != shortAudioOver {
 		t.Fatalf("verdict %d, want over", got)
+	}
+}
+
+// A dropped run takes away only what may hold silence in place of sound.
+func TestDroppedRunLeavesGoodSegments(t *testing.T) {
+	dir, run := t.TempDir(), reportedRun(shortAudio{audioEnd: 120})
+	run.OutputDir = dir
+	path := func(number int) string { return filepath.Join(dir, segmentFilename(number, run)) }
+	write := func(path, content string) {
+		if err := os.WriteFile(path+".tmp", []byte(content), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Rename(path+".tmp", path); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, number := range []int{4, 5, 6, 9} {
+		write(path(number), "earlier")
+	}
+	read := newShortAudioRead(run, dir)
+	if _, err := read.Write([]byte("#tb 0: 1/1000\n0, 111990, 111990, 10, 9, 0x0\n")); err != nil {
+		t.Fatal(err)
+	}
+	for _, number := range []int{5, 6, 7} { // the sound of 5 was read
+		write(path(number), "this run")
+	}
+	playlist := filepath.Join(dir, "stream.m3u8")
+	write(playlist, "#EXTM3U\n")
+	session := &TranscodeSession{outputDir: dir, opts: run, shortAudioRead: read}
+	if !read.drop(nil, false) {
+		t.Fatal("not dropped")
+	}
+	session.dropCutShortAudio(t.Context(), read)
+	for number, want := range map[int]string{4: "earlier", 5: "this run", 6: "", 7: "", 9: "earlier"} {
+		if got, _ := os.ReadFile(path(number)); string(got) != want {
+			t.Errorf("segment %d holds %q, want %q", number, got, want)
+		}
+	}
+	if _, err := os.Stat(playlist); !os.IsNotExist(err) {
+		t.Error("the playlist still lists the segments that are gone")
 	}
 }
 

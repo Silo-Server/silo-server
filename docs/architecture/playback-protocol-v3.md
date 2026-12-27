@@ -1336,11 +1336,15 @@ instead: FFmpeg 8.1 can lock up when it copies a second stream of that input, an
 did so in about one of five runs at a low frame rate.
 
 A run that ends without getting there, writes a segment of silence before the
-track is over, or logs `Error during demuxing` is stopped and its segments are
-deleted. The segment requests that wait for it restart FFmpeg, and the session
-plays on without the silent input. That includes a request that restarted FFmpeg
-itself, for a seek, and got such a run: it restarts FFmpeg once more. A seek that
-stops the run first deletes the segments that were not handed out.
+track is over, or logs `Error during demuxing` is stopped, and its segments that
+could not be handed out are deleted. Those that could stay, and so do those of
+earlier runs. The segment requests that wait for it restart FFmpeg, and the
+session plays on without the silent input. That includes a request that restarted
+FFmpeg itself, for a seek, and got such a run: it restarts FFmpeg once more. Such
+a request replaces only the run that failed. If another seek has started one
+since, the request waits for that run when it will write the segment, and is
+answered with `404` otherwise. A seek that stops the run first deletes the
+segments that were not handed out.
 
 A second input that cannot be opened ends the run the same way, and so does one
 that stops delivering, at its start or anywhere in the file. FFmpeg does not go on

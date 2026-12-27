@@ -80,7 +80,7 @@ func OpenSegmentWithRecovery(
 	stopAwaiting := session.awaitSegment(segNum)
 	defer stopAwaiting()
 	now := time.Now()
-	drops := session.shortAudioDropCount()
+	dropped := session.lastDroppedAudioRead()
 	decision := session.SegmentRecoveryDecision(segNum, now)
 	session.noteSegmentRequest(segNum)
 	lastProducedAgeMS := int64(-1)
@@ -124,13 +124,15 @@ func OpenSegmentWithRecovery(
 	// If the segment is still missing (timed out, or outside the active encode
 	// range), either restart at the exact manifest-derived timeline position or
 	// return ErrSegmentNotFound for copy-mode segments outside the current
-	// manifest window.
-	if !decision.RestartOnTimeout && session.shortAudioDropCount() == drops || opts.Restart == nil {
+	// manifest window. A request that was only to wait may restart FFmpeg when a
+	// run was dropped meanwhile, but only in place of that run.
+	droppedBefore := dropped
+	dropped = session.lastDroppedAudioRead()
+	if !decision.RestartOnTimeout && dropped == droppedBefore || opts.Restart == nil {
 		return nil, err
 	}
 
-	restart := func() (SegmentRecoveryTarget, bool, error) {
-		drops = session.shortAudioDropCount()
+	restart := func(ctx context.Context) (SegmentRecoveryTarget, bool, error) {
 		target, ok, err := opts.Restart(ctx, segNum, decision.Progress.GenerationStartedAt)
 		// A restart skipped because the request ended is not a failure.
 		if err != nil && !errors.Is(err, ErrManifestNotReady) && !errors.Is(err, ErrPastEndOfStream) && !errors.Is(err, ctx.Err()) {
@@ -138,7 +140,11 @@ func OpenSegmentWithRecovery(
 		}
 		return target, ok, err
 	}
-	target, ok, restartErr := restart()
+	restartCtx := ctx
+	if !decision.RestartOnTimeout {
+		restartCtx = withDroppedRun(ctx, dropped)
+	}
+	target, ok, restartErr := restart(restartCtx)
 	if restartErr != nil {
 		return nil, restartErr
 	}
@@ -162,12 +168,14 @@ func OpenSegmentWithRecovery(
 
 	// Throttler + exit monitor re-arm via the session's restart hook.
 	lease, err = session.WaitForOpenSegmentContext(ctx, segmentName, postRestartSegmentWaitTimeout)
-	if errors.Is(err, ErrSegmentNotFound) && session.shortAudioDropCount() != drops {
+	if again := session.lastDroppedAudioRead(); errors.Is(err, ErrSegmentNotFound) && again != dropped {
 		// The run waited for could not read the short audio. The next one
 		// leaves the silence out, so it cannot fail that way: one more restart
 		// is enough. Another request may have made it already.
-		if _, _, restartErr := restart(); restartErr != nil {
+		if _, ok, restartErr := restart(withDroppedRun(ctx, again)); restartErr != nil {
 			return nil, restartErr
+		} else if !ok {
+			return nil, err
 		}
 		lease, err = session.WaitForOpenSegmentContext(ctx, segmentName, postRestartSegmentWaitTimeout)
 	}

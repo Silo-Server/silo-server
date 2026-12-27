@@ -467,9 +467,9 @@ type TranscodeSession struct {
 	stderrWriter       *ffmpegStderrWriter
 	// shortAudioRead is the last run's, or nil when it fills no short audio.
 	shortAudioRead *shortAudioRead
-	// shortAudioDrops counts the runs that dropCutShortAudio ended.
-	shortAudioDrops int
-	restartHook     func(context.Context)
+	// droppedAudioRead is that of the last run that dropCutShortAudio ended.
+	droppedAudioRead *shortAudioRead
+	restartHook      func(context.Context)
 	// generationStartedAt is when the currently-owning ffmpeg process was
 	// spawned. Output in the shared directory older than this timestamp was
 	// written by a previous generation (or a previous session sharing the
@@ -1002,7 +1002,7 @@ func (s *TranscodeSession) monitorFFmpeg(ctx context.Context, cmd *exec.Cmd, don
 	// ffmpegDemuxErrorLine before an exit 0 that only looks clean.
 	endedCleanly := waitErr == nil && !demuxError && ctx.Err() == nil
 	if ctx.Err() == nil && soundRead.drop(waitErr, demuxError) {
-		s.dropCutShortAudio(ctx, run)
+		s.dropCutShortAudio(ctx, soundRead)
 		waitErr = nil // the kill, if any
 		endedCleanly = false
 	} else {
@@ -6300,7 +6300,7 @@ func (s *TranscodeSession) cleanSegmentsForAudioSwitch(next TranscodeOpts) bool 
 // restart point (see cleanStaleOutputForRestart), and an encoded session's
 // audio switch cleans every segment (see cleanSegmentsForAudioSwitch).
 func (s *TranscodeSession) Restart(ctx context.Context, seekSeconds float64, startSegment int) error {
-	return s.restart(ctx, seekSeconds, startSegment, 0, false)
+	return s.restart(ctx, seekSeconds, startSegment, 0, false, nil)
 }
 
 // RestartWithCopySeekAnchor restarts a copy-video stream with the keyframe
@@ -6312,7 +6312,7 @@ func (s *TranscodeSession) RestartWithCopySeekAnchor(
 	startSegment int,
 	streamOriginSeconds float64,
 ) error {
-	return s.restart(ctx, seekSeconds, startSegment, streamOriginSeconds, true)
+	return s.restart(ctx, seekSeconds, startSegment, streamOriginSeconds, true, nil)
 }
 
 // RestartSegment resolves and applies one missing-segment recovery as a single
@@ -6366,6 +6366,19 @@ func (s *TranscodeSession) RestartSegmentSince(ctx context.Context, segNum int, 
 		// Assembled while this request waited to restart: the FFmpeg that
 		// wrote it is the one a restart would replace.
 		return target, true, nil
+	}
+	if dropped := droppedRunOf(ctx); dropped != nil {
+		err = s.restart(ctx, target.SeekSeconds, target.StartSegmentNumber, 0, false, dropped)
+		if errors.Is(err, errRunReplaced) {
+			// Another restart came first, such as a seek elsewhere. This
+			// request can wait for its run, but must not end it.
+			if s.encodedRunCoversSince(segNum, seenGeneration) {
+				return SegmentRecoveryTarget{StartSegmentNumber: segNum, Joined: true}, true, nil
+			}
+			return SegmentRecoveryTarget{}, false, nil
+		}
+		s.noteSegmentRequest(segNum)
+		return target, true, err
 	}
 	// The restart reset the request frontier to the requests waiting on its
 	// run; this request is the new run's.
@@ -6468,12 +6481,15 @@ var restartToneMapValidationTimeout = 20 * time.Second
 // waits on it, as the throttler's settings read does when the database stalls.
 var restartHookTimeout = 5 * time.Second
 
+// restart is behind every restart. With dropped set it replaces only that run,
+// and returns errRunReplaced when another one already has.
 func (s *TranscodeSession) restart(
 	ctx context.Context,
 	seekSeconds float64,
 	startSegment int,
 	streamOriginSeconds float64,
 	copySeekAnchorResolved bool,
+	dropped *shortAudioRead,
 ) error {
 	s.mu.Lock()
 	// Single-flight: a second caller arriving while a restart is in
@@ -6489,6 +6505,10 @@ func (s *TranscodeSession) restart(
 	if s.closing {
 		s.mu.Unlock()
 		return errSessionClosing
+	}
+	if dropped != nil && s.shortAudioRead != dropped {
+		s.mu.Unlock()
+		return errRunReplaced
 	}
 	flight := &restartFlight{done: make(chan struct{}), startSegment: startSegment}
 	s.restarting = flight

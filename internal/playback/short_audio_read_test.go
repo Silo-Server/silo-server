@@ -202,25 +202,23 @@ func TestRestartKeepsTheDropOfTheRunItReplaces(t *testing.T) {
 		_ = segment.Close()
 	}
 
-	// The restart stops the throttler between the two, and waits for it here.
-	throttler := NewTranscodeThrottler(session, nil, minThresholdSeconds, 2)
-	throttler.mu.Lock()
+	// The restart stops the run once it has the options, and then waits for it.
+	// Here the run goes on until its read fails, and the restart waits for that.
+	oldRun, stopping, ended := session.Done(), make(chan struct{}), make(chan struct{})
+	release := sync.OnceFunc(func() { close(ended) })
+	t.Cleanup(release)
 	session.mu.Lock()
-	session.throttler = throttler
+	stop := session.cancel
+	session.cancel, session.done = sync.OnceFunc(func() { close(stopping) }), ended
 	session.mu.Unlock()
+	t.Cleanup(stop)
 	restarted := make(chan error, 1)
 	go func() { restarted <- session.Restart(ctx, 0, 0) }()
-	for taken := false; !taken; {
-		select {
-		case <-ctx.Done():
-			t.Fatal("the restart did not stop the throttler")
-		case <-time.After(outputPollInterval):
-		}
-		session.mu.Lock()
-		taken = session.throttler == nil
-		session.mu.Unlock()
+	select {
+	case <-stopping:
+	case <-ctx.Done():
+		t.Fatal("the restart did not stop the run")
 	}
-	oldRun := session.Done()
 	close(fail)
 	select {
 	case <-oldRun:
@@ -228,13 +226,175 @@ func TestRestartKeepsTheDropOfTheRunItReplaces(t *testing.T) {
 		t.Fatal("the failed read did not end the run")
 	}
 	before := requests.Load()
-	throttler.mu.Unlock()
+	release()
 	if err := <-restarted; err != nil {
 		t.Fatal(err)
 	}
 	checkRunSound(ctx, t, session, 0, 30, 15, 15)
 	if again := requests.Load() - before; again != 0 {
 		t.Errorf("the restart went back to the failed read: %d requests", again)
+	}
+}
+
+// switchedShortAudio starts a healthy run at the given segment and waits for its
+// end. After that every second read of the file is refused, half a second late,
+// so that a request can begin to wait for the run.
+func switchedShortAudio(ctx context.Context, t *testing.T, startSegment int) *TranscodeSession {
+	t.Helper()
+	ffmpeg, ffprobe := realFFmpeg(t)
+	var busy atomic.Bool
+	opts := failingShortAudio(ctx, t, ffmpeg, ffprobe, "source.mkv", "", func(data []byte) http.HandlerFunc {
+		return func(w http.ResponseWriter, r *http.Request) {
+			if busy.Load() {
+				time.Sleep(500 * time.Millisecond) //nolint:forbidigo // The slow server is the input; the tests wait on what the session does.
+				serveBusy(w, r)
+				return
+			}
+			http.ServeContent(w, r, "", time.Time{}, bytes.NewReader(data))
+		}
+	})
+	opts.SeekSeconds, opts.StartSegmentNumber = float64(2*startSegment), startSegment
+	session, err := StartTranscode(ctx, opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = session.Close() })
+	waitForRun(ctx, t, session)
+	busy.Store(true)
+	return session
+}
+
+func waitForRun(ctx context.Context, t *testing.T, session *TranscodeSession) {
+	t.Helper()
+	select {
+	case <-session.Done():
+	case <-ctx.Done():
+		t.Fatal("transcode did not finish")
+	}
+}
+
+// What earlier runs wrote is still good when the read of a later one fails, and
+// the player may have been promised it.
+func TestFailedReadKeepsEarlierSegments(t *testing.T) {
+	ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
+	defer cancel()
+	session := switchedShortAudio(ctx, t, 0)
+	if err := session.Restart(ctx, 4, 2); err != nil {
+		t.Fatal(err)
+	}
+	waitForRun(ctx, t, session)
+	if !session.shortAudioRead.wasDropped() {
+		t.Fatal("the refused read did not end the run")
+	}
+	for number := range 15 {
+		segment, err := session.OpenSegment(fmt.Sprintf("seg_%05d.ts", number))
+		if err != nil {
+			t.Errorf("segment %d is gone: %v", number, err)
+			continue
+		}
+		_ = segment.Close()
+	}
+}
+
+// Where the end of the track is known, a run after it needs no sound. If its
+// second input cannot be opened, it still cannot start.
+func TestFailedReadDoesNotPreventSeekPastTheKnownEnd(t *testing.T) {
+	ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
+	defer cancel()
+	session := switchedShortAudio(ctx, t, 0)
+	if end := session.Opts().shortAudio.audioEnd; end == 0 {
+		t.Fatal("the first run did not find the end of the track")
+	}
+	session.cleanStaleSegments(10)
+	playSegments(ctx, t, session, 12, 15)
+}
+
+// A request that only waited may start FFmpeg again when the run it waited for
+// was dropped, but not once a seek has put another run in its place.
+func TestFailedReadDoesNotInterruptALaterSeek(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		// waits is whether the request waits for a run that is under way, and
+		// seekBefore is the restart that a seek elsewhere gets ahead of.
+		waits      bool
+		seekBefore int
+	}{
+		{"waited only", true, 1},
+		{"restarted once itself", false, 2},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
+			defer cancel()
+			session := switchedShortAudio(ctx, t, 8)
+			if tc.waits {
+				session.cleanStaleSegments(0) // nothing there tells the request not to wait
+				if err := session.Restart(ctx, 4, 2); err != nil {
+					t.Fatal(err)
+				}
+			}
+			var seekErr error
+			restarts, seekStart := 0, time.Time{}
+			_, err := fetchSegment(ctx, session, 2, func(ctx context.Context, segNum int, seenGeneration time.Time) (SegmentRecoveryTarget, bool, error) {
+				if restarts++; restarts == tc.seekBefore {
+					seekErr = session.Restart(ctx, 12, 6)
+					seekStart = session.SegmentProgress(time.Now()).GenerationStartedAt
+				}
+				return session.RestartSegmentSince(ctx, segNum, seenGeneration)
+			})
+			if restarts != tc.seekBefore || seekErr != nil {
+				t.Fatalf("%d restarts, want %d; the seek: %v", restarts, tc.seekBefore, seekErr)
+			}
+			if !errors.Is(err, ErrSegmentNotFound) {
+				t.Errorf("the request for a segment before the seek got %v", err)
+			}
+			if now := session.SegmentProgress(time.Now()); !now.GenerationStartedAt.Equal(seekStart) || now.StartSegmentNumber != 6 {
+				t.Errorf("the seek's run was replaced by one from segment %d", now.StartSegmentNumber)
+			}
+		})
+	}
+}
+
+// The second attempt at a start can take long to get going. A request that waits
+// for the playlist still ends on time, and leaves the attempt to the others.
+func TestManifestWaitEndsWhileADroppedStartIsRetried(t *testing.T) {
+	ffmpeg, ffprobe := realFFmpeg(t)
+	ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
+	defer cancel()
+	session, err := StartTranscode(ctx, failingShortAudio(ctx, t, ffmpeg, ffprobe, "source.mkv", "", func([]byte) http.HandlerFunc { return serveBusy }))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = session.Close() })
+	waitForRun(ctx, t, session)
+
+	held := make(chan struct{}) // the new run waits for the end of the old one
+	release := sync.OnceFunc(func() { close(held) })
+	t.Cleanup(release)
+	session.mu.Lock()
+	session.done = held
+	session.mu.Unlock()
+	stuck := time.AfterFunc(10*time.Second, release)
+	defer stuck.Stop()
+
+	began := time.Now()
+	canceled, stop := context.WithTimeout(ctx, 200*time.Millisecond)
+	defer stop()
+	if _, err := session.WaitForGenerationManifestContext(canceled, time.Minute); !errors.Is(err, context.DeadlineExceeded) {
+		t.Errorf("a canceled request got %v", err)
+	}
+	if _, err := session.WaitForGenerationManifestContext(ctx, 200*time.Millisecond); err == nil {
+		t.Error("a request got a playlist from a run that had not begun")
+	}
+	if took := time.Since(began); took > 5*time.Second {
+		t.Errorf("the requests waited %s for the new run", took)
+	}
+	release()
+	if _, err := session.WaitForGenerationManifestContext(ctx, 30*time.Second); err != nil {
+		t.Fatal(err)
+	}
+	if session.restartCount != 1 {
+		t.Errorf("FFmpeg was started again %d times, want 1", session.restartCount)
 	}
 }
 
@@ -282,8 +442,8 @@ func TestSegmentRequestOutlastsAStalledRead(t *testing.T) {
 			}
 			t.Cleanup(func() { _ = session.Close() })
 			playSegments(ctx, t, session, 0, tc.last+1)
-			if drops := session.shortAudioDropCount(); drops != 1 {
-				t.Errorf("%d runs were thrown away, want 1", drops)
+			if session.lastDroppedAudioRead() == nil {
+				t.Error("the stalled run was not thrown away")
 			}
 		})
 	}
