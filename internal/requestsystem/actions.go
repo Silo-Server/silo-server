@@ -164,8 +164,8 @@ type ActionStart struct {
 	// plugin's commit is tied to this person and action; nothing they or the
 	// plugin choose is.
 	Token string
-	// Earlier uncommitted creates for this title, by token hash. Act lets
-	// them finish before the plugin evaluates what can still be requested.
+	// Earlier uncommitted creates and retries for this title, by token hash.
+	// Act lets them finish before the plugin decides what can be requested.
 	prior [][]byte
 }
 
@@ -193,27 +193,18 @@ func (s *Store) StartAction(ctx context.Context, owner Owner, req *pluginv1.Requ
 		return ActionStart{}, fmt.Errorf("starting a request action: %w", err)
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
-	if next.kind == kindCreate {
-		// Register creates in order on the same sorted keys as FindRecords.
-		// Release the locks before waiting or calling the plugin.
-		if _, err := tx.Exec(ctx, `
-			SELECT pg_advisory_xact_lock(hashtextextended('request_create:' || k, 0))
-			FROM unnest($1::text[]) AS k`, next.titleKeys); err != nil {
-			return ActionStart{}, fmt.Errorf("locking request title: %w", err)
-		}
-	}
 	start, err := startAction(ctx, tx, owner, key, next, lease)
 	if err != nil {
 		return ActionStart{}, err
 	}
-	if next.kind == kindCreate && start.Status == ActionRun {
+	if start.Status == ActionRun && (next.kind == kindCreate || next.kind == kindRetry) {
 		if err := tx.QueryRow(ctx, `
 			SELECT array_agg(token_hash) FROM request_system_actions
-			WHERE plugin_id = $1 AND capability_id = $2 AND kind = 'create'
+			WHERE plugin_id = $1 AND capability_id = $2 AND kind IN ('create', 'retry')
 			  AND token_hash IS NOT NULL AND token_hash <> $3 AND committed_ids IS NULL
 			  AND title_keys && $4`,
 			owner.PluginID, owner.CapabilityID, tokenHash(start.Token), next.titleKeys).Scan(&start.prior); err != nil {
-			return ActionStart{}, fmt.Errorf("reading earlier creates: %w", err)
+			return ActionStart{}, fmt.Errorf("reading earlier actions for this title: %w", err)
 		}
 	}
 	if err := tx.Commit(ctx); err != nil {
@@ -333,6 +324,15 @@ func startAction(ctx context.Context, tx pgx.Tx, owner Owner, key string, next *
 		}
 		if next.recordRevision <= 0 || next.recordRevision > current {
 			next.recordRevision = current
+		}
+	}
+	if next.kind == kindCreate || next.kind == kindRetry {
+		// Order creates and retries on the same sorted keys as FindRecords.
+		// Release the locks before waiting or calling the plugin.
+		if _, err := tx.Exec(ctx, `
+			SELECT pg_advisory_xact_lock(hashtextextended('request_create:' || k, 0))
+			FROM unnest($1::text[]) AS k`, next.titleKeys); err != nil {
+			return ActionStart{}, fmt.Errorf("locking request title: %w", err)
 		}
 	}
 	token := rand.Text()

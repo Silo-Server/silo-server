@@ -54,24 +54,52 @@ func TestTitleRaceDB(t *testing.T) {
 	// A season and the whole series have different keys. Only the plugin
 	// knows they overlap, so it must see the first order when deciding the
 	// second, even on another node with just one of the same title IDs.
+	for _, tc := range []struct {
+		name          string
+		first, second pluginv1.RequestActionKind
+	}{
+		{"create-create", create, create},
+		{"retry-create", retry, create},
+		{"create-retry", create, retry},
+		{"retry-retry", retry, retry},
+	} {
+		t.Run(tc.name, func(t *testing.T) { checkTitleOrder(t, tc.first, tc.second) })
+	}
+}
+
+func checkTitleOrder(t *testing.T, first, second pluginv1.RequestActionKind) {
+	w := newWorld(t)
+	one, two := w.person(basic()), w.person(basic())
 	series := &pluginv1.RequestTitle{MediaType: "series", ExternalIds: map[string]string{"tmdb": "11", "tvdb": "12"}, Name: "Series"}
 	whole := unique(about(request(waiting), series), "whole")
-	first := w.create(one, whole)
+	write := creating(whole)
+	if first == retry {
+		whole = w.new(one, with(whole, ended))
+		write = updating(with(whole, waiting))
+	}
+	part := unique(about(request(waiting), &pluginv1.RequestTitle{MediaType: "series", ExternalIds: map[string]string{"tvdb": "12"}, Name: "Series"}), "season")
+	part.Seasons = []int32{1}
+	if second == retry {
+		part = w.new(two, with(part, ended))
+	}
+	season := action(two, second, part, "second")
+	if second == create {
+		season.Seasons = part.Seasons
+	}
+	token := w.act(one, first, whole)
 	held := w.hold()
 	var both sync.WaitGroup
 	both.Go(func() {
-		if code := first(w.store); code != committed {
-			t.Errorf("whole series: %v", code)
+		if response, err := w.commit(token, write); err != nil || response.GetProblem() != nil {
+			t.Errorf("whole series: %v, %v", response, err)
 		}
 	})
 	w.reached(held, "")
 
 	_, other := w.server()
-	season := action(two, create, about(request(waiting), &pluginv1.RequestTitle{MediaType: "series", ExternalIds: map[string]string{"tvdb": "12"}, Name: "Series"}), "second")
-	season.Seasons = []int32{1}
 	checked := &pause{entered: make(chan struct{})}
-	plugin := titleCheck{read: func(ctx context.Context, req *pluginv1.RequestActionRequest) {
-		records, _, err := other.FindRecords(ctx, w.owner, &pluginv1.FindRequestRecordsRequest{By: &pluginv1.FindRequestRecordsRequest_Title{Title: req.GetTitle()}, OpenOnly: true})
+	plugin := titleCheck{read: func(ctx context.Context) {
+		records, _, err := other.FindRecords(ctx, w.owner, &pluginv1.FindRequestRecordsRequest{By: &pluginv1.FindRequestRecordsRequest_Title{Title: part.GetTitle()}, OpenOnly: true})
 		close(checked.entered)
 		if err != nil || len(records) != 1 || len(records[0].GetSeasons()) != 0 {
 			t.Errorf("season request found %d open records, want the whole series: %v", len(records), err)
@@ -89,11 +117,11 @@ func TestTitleRaceDB(t *testing.T) {
 
 type titleCheck struct {
 	requestsystem.Plugin
-	read func(context.Context, *pluginv1.RequestActionRequest)
+	read func(context.Context)
 }
 
-func (p titleCheck) Act(ctx context.Context, req *pluginv1.RequestActionRequest) (*pluginv1.RequestActionResponse, error) {
-	p.read(ctx, req)
+func (p titleCheck) Act(ctx context.Context, _ *pluginv1.RequestActionRequest) (*pluginv1.RequestActionResponse, error) {
+	p.read(ctx)
 	return refusal(), nil
 }
 

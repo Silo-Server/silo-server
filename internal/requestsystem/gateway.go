@@ -92,9 +92,9 @@ func (s *Store) Act(ctx context.Context, owner Owner, plugin Plugin, req *plugin
 }
 
 // Only the plugin knows whether two different choices overlap. Let it
-// see earlier creates for the same title before it decides. Only a live,
-// uncommitted token can still add a record.
-func (s *Store) waitForCreates(ctx context.Context, prior [][]byte) error {
+// see earlier creates and retries for the same title before it decides.
+// Only a live, uncommitted token can still add or reopen a record.
+func (s *Store) waitForTitle(ctx context.Context, prior [][]byte) error {
 	for delay := 20 * time.Millisecond; ; delay = min(2*delay, 500*time.Millisecond) {
 		// Lock before checking expiry: a commit already holding the action
 		// can finish after the lease expires.
@@ -125,7 +125,7 @@ func (s *Store) callAct(ctx context.Context, plugin Plugin, req *pluginv1.Reques
 	ctx, cancel := context.WithTimeout(ctx, ActTimeout)
 	defer cancel()
 	if len(start.prior) != 0 {
-		if err := s.waitForCreates(ctx, start.prior); err != nil {
+		if err := s.waitForTitle(ctx, start.prior); err != nil {
 			return nil, err
 		}
 	}

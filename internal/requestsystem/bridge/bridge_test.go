@@ -73,6 +73,12 @@ func (b *both) RequestedBefore(_ context.Context, _ mediarequests.Viewer, titles
 	}
 	return out, nil
 }
+func (b *both) RequestFromWatchlist(_ context.Context, _ mediarequests.Viewer, added mediarequests.WatchlistTitle) (mediarequests.RequestState, error) {
+	if !added.FollowOnly {
+		b.asked = append(b.asked, "create")
+	}
+	return mediarequests.RequestState{Following: true}, nil
+}
 func (b *both) RequestQueuedWatchlistTitles(_ context.Context, _ mediarequests.Viewer, titles []mediarequests.WatchlistTitle) error {
 	for _, title := range titles {
 		b.asked = append(b.asked, strconv.Itoa(title.TMDBID))
@@ -424,6 +430,12 @@ func TestWatchlistImportRespectsRequestHistory(t *testing.T) {
 	if _, err := b.service().RequestFromWatchlist(t.Context(), me, title); err != nil || len(b.acted) != 0 {
 		t.Fatalf("automatic import made %d requests, error %v", len(b.acted), err)
 	}
+	// Switching back to built-in requests still allows a follow, never a new order.
+	b.inactive = true
+	if state, err := b.service().RequestFromWatchlist(t.Context(), me, title); err != nil || !state.Following || len(b.asked) != 0 {
+		t.Errorf("after switching back: state %+v, calls %v, error %v", state, b.asked, err)
+	}
+	b.inactive = false
 	title.Synced = false
 	if _, err := b.service().RequestFromWatchlist(t.Context(), me, title); err != nil || len(b.acted) != 1 {
 		t.Errorf("manual add made %d requests, error %v", len(b.acted), err)

@@ -594,9 +594,12 @@ func (s *Service) WatchlistRequestStates(ctx context.Context, viewer mediareques
 // the entry and only shows in the state.
 func (s *Service) RequestFromWatchlist(ctx context.Context, viewer mediarequests.Viewer, added mediarequests.WatchlistTitle) (mediarequests.RequestState, error) {
 	if added.Synced {
-		if fresh, err := s.neverAsked(ctx, viewer, []mediarequests.WatchlistTitle{added}); err != nil || len(fresh) == 0 {
+		fresh, err := s.neverAsked(ctx, viewer, []mediarequests.WatchlistTitle{added})
+		if err != nil {
 			return mediarequests.RequestState{}, err
 		}
+		// Built-in requests can still follow someone else's open request.
+		added.FollowOnly = len(fresh) == 0
 	}
 	active, err := s.system.Active(ctx)
 	if err != nil {
@@ -614,7 +617,7 @@ func (s *Service) RequestFromWatchlist(ctx context.Context, viewer mediarequests
 	if err != nil {
 		return mediarequests.RequestState{}, err
 	}
-	if !enabled || !before[key].Requestable {
+	if !enabled || added.FollowOnly || !before[key].Requestable {
 		return before[key], nil
 	}
 	if _, err := s.create(ctx, viewer, added.MediaType, added.TMDBID, nil, string(mediarequests.SourceWatchlist)); err != nil {

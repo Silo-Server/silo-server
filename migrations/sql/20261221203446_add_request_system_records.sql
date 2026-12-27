@@ -115,7 +115,7 @@ CREATE TABLE request_system_usage (
         REFERENCES user_profiles (user_id, id) ON DELETE SET NULL (profile_id)
 );
 CREATE INDEX request_system_usage_person_idx
-    ON request_system_usage (user_id, plugin_id, capability_id, media_type, permission, used_at);
+    ON request_system_usage (user_id, plugin_id, capability_id, permission, used_at, media_type);
 
 -- Actions people took, by the person and their idempotency key: the first
 -- result, which a repeated key gets again until expires_at. Who is acting

@@ -5,9 +5,9 @@
 //
 // # Lock order
 //
-// All transactions run at read committed. Create admission first takes
-// transaction advisory locks in title-key order to check for another live
-// create. These locks last only until a call is registered. The plugin
+// All transactions run at read committed. Creates and retries first take
+// transaction advisory locks in title-key order to check for an earlier
+// create or retry. These locks last only until a call is registered. The plugin
 // runs without them. A record commit takes its locks in this order:
 //
 //  1. an advisory lock per account, in account order, then the account rows
