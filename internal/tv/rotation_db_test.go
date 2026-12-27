@@ -247,8 +247,11 @@ func TestVersionChoiceLeavesTheNewGuideAloneDB(t *testing.T) {
 	}
 	for _, name := range []string{"guide-a", "guide-b"} {
 		show := f.addItem(t, name, "series", name, genre, f.folderID)
-		f.exec(t, `INSERT INTO episodes (content_id, series_id, season_number, episode_number, title, unlisted) VALUES ($1 || '-e1', $1, 1, 1, '', false)`, show)
-		version(show, show+"-e1", 30)
+		for i := 1; i <= 12; i++ {
+			episode := show + "-e" + strconv.Itoa(i)
+			f.exec(t, `INSERT INTO episodes (content_id, series_id, season_number, episode_number, title, unlisted) VALUES ($1, $2, 1, $3, '', false)`, episode, show, i)
+			version(show, episode, 30)
+		}
 	}
 	selector := func(versions VersionChoice) string {
 		content, err := NormalizeContent(Content{Filter: filterOf(ScopeBoth, catalog.QueryRule{Field: "genre", Op: "is", Value: genre}), Versions: versions, Rotation: &Rotation{}})
@@ -271,7 +274,18 @@ func TestVersionChoiceLeavesTheNewGuideAloneDB(t *testing.T) {
 		build(0)
 		build(7 * time.Hour) // counts what has started, before the versions change
 		f.exec(t, `UPDATE tv_virtual_rules SET selector = $2 WHERE channel_id = $1`, channelID, selector(VersionsSkip4KOnly))
-		build(7 * time.Hour)
+		onAt := func() (file int) {
+			if err := f.pool.QueryRow(ctx, `SELECT COALESCE((SELECT file_id FROM tv_epg_programs WHERE channel_id = $1 AND start_at = $2), 0)`, channelID, start.Add(7*time.Hour)).Scan(&file); err != nil {
+				t.Fatal(err)
+			}
+			return file
+		}
+		// By this server's slower clock, a slot counted above has not started.
+		counted := onAt()
+		build(7*time.Hour - time.Second)
+		if got := onAt(); got != counted {
+			t.Errorf("seed %d: the counted slot plays file %d, want %d", seed, got, counted)
+		}
 		if later := build(12 * time.Hour); later.Deleted > 0 {
 			t.Errorf("seed %d: a later build replaced %d slots of the guide", seed, later.Deleted)
 		}
