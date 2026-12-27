@@ -2417,7 +2417,7 @@ func (s *Scanner) markMissingExcludingProtected(
 		}
 		var err error
 		if inventoryAt.IsZero() {
-			err = s.fileRepo.markMissing(ctx, existing.ID, existing.FilePath, now, &folderID)
+			err = s.fileRepo.markMissing(ctx, folderID, existing.ID, existing.FilePath, now, true)
 		} else {
 			// A scoped scan can restore the same path while other roots walk.
 			err = s.fileRepo.markMissingWrittenBefore(ctx, existing.ID, existing.FilePath, now, inventoryAt, len(protectedRoots) != 0)

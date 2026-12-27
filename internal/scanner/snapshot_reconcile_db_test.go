@@ -506,9 +506,9 @@ func TestLibraryPathReplacementPrunesRemovedPathSnapshotsDB(t *testing.T) {
 
 	t.Run("unverified_transfer_survives_unrelated_trash_sweep", func(t *testing.T) {
 		ctx := t.Context()
-		root := t.TempDir()
-		other := snapshotReconcileMovie(t, root, "Beta (2021)", 2)
-		pool, parent, scan := snapshotReconcileLibrary(t, root)
+		root, otherRoot := t.TempDir(), t.TempDir()
+		other := snapshotReconcileMovie(t, otherRoot, "Beta (2021)", 2)
+		pool, parent, scan := snapshotReconcileLibrary(t, root, otherRoot)
 		child := seedDeadRootTestFolder(t, pool, "movies", "Kids")
 		// A regular file blocks ignore lookups under Kids even when running as root.
 		kids := filepath.Join(root, "Kids")
@@ -539,7 +539,6 @@ func TestLibraryPathReplacementPrunesRemovedPathSnapshotsDB(t *testing.T) {
 		if err := os.Remove(kids); err != nil {
 			t.Fatal(err)
 		}
-		snapshotReconcileMovie(t, kids, "Alpha (2020)", 1)
 		sweeper := NewScanner(scan.fileRepo, "", nil, 2, true, time.Hour)
 		if _, err := sweeper.ScanSubtree(ctx, parent, other); err != nil {
 			t.Fatal(err)
@@ -548,7 +547,9 @@ func TestLibraryPathReplacementPrunesRemovedPathSnapshotsDB(t *testing.T) {
 			t.Helper()
 			var kept bool
 			if err := pool.QueryRow(ctx, `SELECT EXISTS (
-				SELECT 1 FROM media_files mf JOIN downloaded_subtitles ds ON ds.media_file_id = mf.id
+				SELECT 1 FROM media_files mf
+				JOIN media_items mi ON mi.content_id = mf.content_id AND mi.type = 'movie'
+				JOIN downloaded_subtitles ds ON ds.media_file_id = mf.id
 				WHERE mf.id = $1 AND mf.media_folder_id = $2 AND mf.content_id = $3
 				  AND mf.file_path = $4 AND (mf.missing_since IS NOT NULL) = $5
 			)`, id, parent.ID, item, path, missing).Scan(&kept); err != nil {
@@ -559,6 +560,26 @@ func TestLibraryPathReplacementPrunesRemovedPathSnapshotsDB(t *testing.T) {
 			}
 		}
 		check(true)
+
+		// Confirming the empty root does not complete the inventory while
+		// the other root is offline. Keep the transfer until a full scan.
+		aside := filepath.Join(t.TempDir(), "offline")
+		if err := os.Rename(otherRoot, aside); err != nil {
+			t.Fatal(err)
+		}
+		if err := scan.folderRepo.AllowEmptyCleanupOnce(ctx, parent.ID); err != nil {
+			t.Fatal(err)
+		}
+		result := snapshotReconcileScan(t, sweeper, parent)
+		if result.EmptyRootGuarded || !slices.Equal(result.UnreachableRoots, []string{otherRoot}) {
+			t.Fatalf("empty root guarded = %v, offline roots = %v", result.EmptyRootGuarded, result.UnreachableRoots)
+		}
+		check(true)
+
+		if err := os.Rename(aside, otherRoot); err != nil {
+			t.Fatal(err)
+		}
+		snapshotReconcileMovie(t, kids, "Alpha (2020)", 1)
 		snapshotReconcileScan(t, sweeper, parent)
 		check(false)
 	})
@@ -707,7 +728,7 @@ func checkRenewedMove(t *testing.T, empty bool) {
 	if err := os.Rename(path, filepath.Join(t.TempDir(), "moved.mkv")); err != nil {
 		t.Fatal(err)
 	}
-	if err := scan.fileRepo.MarkMissing(ctx, file.ID, path, time.Now().Add(-2*time.Hour)); err != nil {
+	if err := scan.fileRepo.MarkMissing(ctx, folder.ID, file.ID, path, time.Now().Add(-2*time.Hour)); err != nil {
 		t.Fatal(err)
 	}
 
@@ -798,7 +819,7 @@ func TestFullScanKeepsHeldMoveWhenCandidateLookupFailsDB(t *testing.T) {
 		t.Fatal(err)
 	}
 	// An earlier move attempt held the source after it was already missing.
-	if err := scan.fileRepo.MarkMissing(ctx, file.ID, source, time.Now().Add(-2*time.Hour)); err != nil {
+	if err := scan.fileRepo.MarkMissing(ctx, folder.ID, file.ID, source, time.Now().Add(-2*time.Hour)); err != nil {
 		t.Fatal(err)
 	}
 	if file, err = scan.fileRepo.GetByPath(ctx, source); err != nil {

@@ -3132,21 +3132,20 @@ func claimRepresentativeWindow(limit int) int {
 	return window
 }
 
-// MarkMissing hides a file confirmed absent at this path, even if a pending
-// move still protects its row from cleanup. A relink or deletion that won
-// the race returns ErrFileNotFound.
-func (r *FileRepository) MarkMissing(ctx context.Context, id int, filePath string, since time.Time) error {
-	return r.markMissing(ctx, id, filePath, since, nil)
+// MarkMissing hides a file confirmed absent in this library, even if a pending
+// move still protects its row from cleanup. A transfer, relink or deletion
+// that won the race returns ErrFileNotFound.
+func (r *FileRepository) MarkMissing(ctx context.Context, folderID, id int, filePath string, since time.Time) error {
+	return r.markMissing(ctx, folderID, id, filePath, since, false)
 }
 
-// A subtree walk can miss a move to another directory or a transfer to
-// another library at the same path. Check both while updating the row.
-func (r *FileRepository) markMissing(ctx context.Context, id int, filePath string, since time.Time, subtreeFolderID *int) error {
+// A subtree walk can miss a move to another directory in the same library.
+func (r *FileRepository) markMissing(ctx context.Context, folderID, id int, filePath string, since time.Time, protectMoves bool) error {
 	tag, err := r.pool.Exec(ctx,
 		`UPDATE media_files SET missing_since = $1, updated_at = GREATEST(updated_at, NOW())
-		 WHERE id = $2 AND file_path = $3
-		   AND ($4::bigint IS NULL OR (media_folder_id = $4 AND NOT (identity_json ? 'pending_move')))`,
-		since, id, filePath, subtreeFolderID,
+		 WHERE id = $2 AND file_path = $3 AND media_folder_id = $4
+		   AND NOT ($5 AND identity_json ? 'pending_move')`,
+		since, id, filePath, folderID, protectMoves,
 	)
 	if err != nil {
 		return fmt.Errorf("marking file missing: %w", err)
@@ -3364,23 +3363,23 @@ func (r *FileRepository) ListRootsWithOnlyMissingFiles(ctx context.Context, fold
 	return suspect, nil
 }
 
-// Confirming an empty root allows cleanup there. It cannot confirm that a
-// move was abandoned when the walk could not see every destination.
+// Confirming an empty root allows cleanup there. A partial inventory still
+// cannot settle a pending move or an unverified library transfer.
 // Count newly missing files from the same rows the database actually deleted.
-func (r *FileRepository) deleteEmptyRootFiles(ctx context.Context, ids []int, inventoryAt time.Time, protectMoves bool) (deleted, missing int, contentIDs []string, err error) {
+func (r *FileRepository) deleteEmptyRootFiles(ctx context.Context, ids []int, inventoryAt time.Time, partial bool) (deleted, missing int, contentIDs []string, err error) {
 	if len(ids) == 0 {
 		return 0, 0, nil, nil
 	}
 	err = r.pool.QueryRow(ctx, `WITH deleted AS (
-		DELETE FROM media_files WHERE id = ANY($1) AND updated_at < $2
-		  AND NOT ($3 AND identity_json ? 'pending_move')
+		DELETE FROM media_files mf WHERE id = ANY($1) AND updated_at < $2
+		  AND NOT ($3 AND `+catalog.FileNeedsInventorySQL+`)
 		  AND NOT (identity_json ? 'pending_departure')
 		RETURNING id, extra_id, missing_since, content_id
 	)`+catalog.ClearEmptiedExtraStillsCTE+`
 	SELECT count(*), count(*) FILTER (WHERE missing_since IS NULL),
 	       array_agg(DISTINCT content_id) FILTER (WHERE content_id IS NOT NULL AND missing_since IS NOT NULL)
 	FROM deleted`,
-		ids, inventoryAt, protectMoves,
+		ids, inventoryAt, partial,
 	).Scan(&deleted, &missing, &contentIDs)
 	return deleted, missing, contentIDs, err
 }
