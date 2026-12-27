@@ -72,8 +72,11 @@ export function createHlsMediaEnd(
   // How often each was given to hls.js again since the end was last signalled.
   const reloads = new Map<Fragment["sn"], number>();
   // The earlier segment being loaded so that playback can start at `to`, and
-  // where the playhead was left meanwhile.
-  let detour: { sn: Fragment["sn"]; from: number; to: number } | null = null;
+  // where the playhead was left meanwhile. It is `moved` there, or hls.js was
+  // told to load.
+  let detour: { sn: Fragment["sn"]; from: number; to: number; moved: boolean } | null = null;
+  // Whether `buffered` has held anything since the source buffers were made.
+  let started = false;
 
   /** Forgets segments that left the buffer, given the range a flush removed. */
   const forget = (start = 0, end = 0) => {
@@ -123,27 +126,40 @@ export function createHlsMediaEnd(
   const isSettled = (frag: Fragment) =>
     loaded.has(frag) || empty.has(frag) || removedGaps.has(frag);
 
+  const settledFrom = (position: number, fragments: Fragment[]) =>
+    fragments.every((frag) => frag.end <= position || isSettled(frag));
+
+  /** Where playback is to go on: at the playhead, unless it isn't there yet. */
+  const target = () => {
+    const { currentTime, seeking } = video;
+    if (detour) {
+      // It may have played on a little. Anything else was the viewer.
+      const left = Math.abs(currentTime - detour.from) < 1 && (detour.moved || !seeking);
+      if (left) return detour.to;
+      detour = null;
+    }
+    // The playhead is at 0 until hls.js has made its first seek, also after it
+    // recovered from a media error.
+    return started || currentTime > 0 ? currentTime : hls.startPosition;
+  };
+
   /**
-   * Has hls.js load an earlier segment, for a start where only picture or only
-   * sound is left. With nothing of the other in an fMP4 stream's one source
-   * buffer, `buffered` stays empty and the element never starts. Once it holds
-   * any of both, the browser stretches the shorter one to the end.
+   * Has hls.js load an earlier segment, for a start at `to` where only picture
+   * or only sound is left. With nothing of the other in an fMP4 stream's one
+   * source buffer, `buffered` stays empty and the element never starts. Once it
+   * holds any of both, the browser stretches the shorter one to the end.
    */
-  const loadEarlier = (fragments: Fragment[]) => {
+  const loadEarlier = (fragments: Fragment[], to: number) => {
     const last = fragments.length - 1;
     let back = 1;
     while (back < last && isSettled(fragments[last - back]!)) back *= 2;
     const earlier = fragments[Math.max(0, last - back)]!;
     if (isSettled(earlier) || detour?.sn === earlier.sn) return;
-    const from = video.currentTime;
-    // The playhead is at 0 until hls.js has made its first seek, also after it
-    // recovered from a media error.
-    const started = hls.hasEnoughToStart && from > 0;
-    const to = detour?.from === from ? detour.to : started ? from : hls.startPosition;
     // hls.js then loads what is at the playhead. Before, it has to be told.
-    if (hls.hasEnoughToStart) video.currentTime = earlier.start;
+    const moved = hls.hasEnoughToStart;
+    if (moved) video.currentTime = earlier.start;
     else hls.startLoad(earlier.start, true);
-    detour = { sn: earlier.sn, from: video.currentTime, to };
+    detour = { sn: earlier.sn, from: video.currentTime, to, moved };
   };
 
   /**
@@ -170,6 +186,8 @@ export function createHlsMediaEnd(
    * playhead moves, since a seek can skip the segments that were still missing.
    */
   const check = (): void => {
+    const nothingBuffered = video.buffered.length === 0;
+    if (!nothingBuffered) started = true;
     // A signal given before a queued removal would take effect after it, when
     // the buffer may have a hole.
     if (!shortened || removals.size > 0) return;
@@ -177,13 +195,15 @@ export function createHlsMediaEnd(
     if (hls.bufferedToEnd) return skipGap(fragments);
     const last = fragments.at(-1);
     if (!last || !(loaded.has(last) || removedGaps.has(last))) return;
-    if (video.buffered.length === 0) return loadEarlier(fragments);
-    // Back to where playback was to go on, unless the viewer went elsewhere.
-    if (detour && Math.abs(video.currentTime - detour.from) < 1)
-      video.currentTime = Math.min(detour.to, last.end);
+    const position = target();
+    if (nothingBuffered) {
+      // Otherwise hls.js still loads what is missing there, as after a seek back.
+      if (settledFrom(position, fragments)) loadEarlier(fragments, position);
+      return;
+    }
+    if (detour) video.currentTime = Math.min(position, last.end);
     detour = null;
-    const position = video.currentTime;
-    if (!fragments.every((frag) => frag.end <= position || isSettled(frag))) return;
+    if (!settledFrom(position, fragments)) return;
     // hls.js has nothing left to load, so these didn't lead to more removals.
     for (const { sn } of loaded) reloads.delete(sn);
     signalEnd();
@@ -194,6 +214,7 @@ export function createHlsMediaEnd(
     buffersCreated({ tracks }: BufferCreatedData): void {
       buffers = Object.keys(tracks) as SourceBufferName[];
       removals.clear();
+      started = false;
     },
 
     /**

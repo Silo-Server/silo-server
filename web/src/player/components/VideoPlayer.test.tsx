@@ -1350,6 +1350,7 @@ describe("VideoPlayer session end", () => {
     hlsJS.latest!.levels = [
       { details: { live: false, edge: 6, fragments: [missing, last, empty] } },
     ];
+    Object.assign(hlsJS.latest!, { startPosition: 2.5 });
     const setBuffered = (length: number) =>
       Object.defineProperty(video, "buffered", {
         configurable: true,

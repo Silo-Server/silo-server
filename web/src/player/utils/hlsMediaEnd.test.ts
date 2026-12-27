@@ -442,6 +442,7 @@ describe("a start where only one track of an fMP4 stream is left", () => {
     });
     expect(hls.startLoad).not.toHaveBeenCalled();
     expect(video.currentTime).toBe(26);
+    video.seeking = true;
     load(13, 13, ONE_TRACK_OF_FMP4);
     expect(video.currentTime).toBe(24);
     buffer([24, 26]);
@@ -466,6 +467,94 @@ describe("a start where only one track of an fMP4 stream is left", () => {
     buffer([4, 6]);
     load(13, 13);
     expect(video.currentTime).toBe(5);
+  });
+
+  it("does not take the viewer back who returned to where it had left the playhead", () => {
+    const { video, end, buffer, load } = tail({ started: true, playhead: 28.2 });
+    expect(video.currentTime).toBe(26);
+    video.currentTime = 5;
+    end.check();
+    video.currentTime = 26.5;
+    buffer([26, 28]);
+    load(13, 13);
+    expect(video.currentTime).toBe(26.5);
+  });
+
+  it("does not take the viewer back who went to 0 before the start", () => {
+    const { hls, video, signalEnd, buffer, load } = tail();
+    expect(hls.startLoad).toHaveBeenCalledOnce();
+    // hls.js then starts there. The seek lasts until something is loaded.
+    video.seeking = true;
+    hls.startPosition = 0;
+    load(13, 13, ONE_TRACK_OF_FMP4);
+    expect(hls.startLoad).toHaveBeenCalledOnce();
+    buffer([0, 2]);
+    load(0, 0);
+    expect(video.currentTime).toBe(0);
+    expect(signalEnd).not.toHaveBeenCalled();
+  });
+
+  it.each([1, 0])("leaves a seek back to %d alone when a removal leaves only one", (position) => {
+    const { hls, video, end, signalEnd, buffer, load, evict, empty, flush, flushed } = stream({
+      listed: 34,
+      fmp4: true,
+    });
+    // hls.js keeps it as it was if the viewer goes to a place in the buffer.
+    hls.startPosition = 28.2;
+    video.currentTime = 20;
+    load(0, 13);
+    load(14, 14, ONE_TRACK_OF_FMP4);
+    empty(15);
+    end.check();
+    expect(signalEnd).toHaveBeenCalledOnce();
+    video.currentTime = position;
+    flush(null, 0, 27);
+    evict(0, 13);
+    buffer();
+    flushed("audiovideo", 0, 27);
+    expect(video.currentTime).toBe(position);
+    load(0, 0, ONE_TRACK_OF_FMP4);
+    expect(video.currentTime).toBe(position);
+    buffer([0, 28]);
+    load(0, 13);
+    expect(video.currentTime).toBe(position);
+    expect(signalEnd).toHaveBeenCalledTimes(2);
+  });
+
+  it("leaves a seek back alone when the last segment is a gap that is gone too", () => {
+    const { video, end, signalEnd, buffer, load, evict, empty, flush, flushed } = stream({
+      listed: 34,
+    });
+    video.currentTime = 20;
+    load(0, 13);
+    load(14, 14, { gap: true });
+    empty(15);
+    end.check();
+    expect(signalEnd).toHaveBeenCalledOnce();
+    video.currentTime = 5;
+    flush(null, 0);
+    evict(0, 13);
+    buffer();
+    flushed("audio", 0);
+    flushed("video", 0);
+    expect(video.currentTime).toBe(5);
+    buffer([4, 28]);
+    load(2, 13);
+    expect(signalEnd).toHaveBeenCalledTimes(2);
+  });
+
+  it("goes by the start position again once hls.js has made new source buffers", () => {
+    const { hls, video, end, buffer, load } = tail();
+    buffer([26, 28]);
+    load(13, 13);
+    expect(video.currentTime).toBe(28.2);
+    end.mediaDetached();
+    end.buffersCreated({ tracks: { audiovideo: {} } } as unknown as BufferCreatedData);
+    Object.assign(hls, { startPosition: 28.4 });
+    Object.assign(video, { currentTime: 0 });
+    buffer();
+    load(14, 14, ONE_TRACK_OF_FMP4);
+    expect(hls.startLoad).toHaveBeenCalledTimes(2);
   });
 
   it("starts no later than the end", () => {
