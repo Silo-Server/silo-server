@@ -3853,6 +3853,10 @@ func watchActivityQuery(s ResolvedSection, libraryID *int, libraryIDs []int, fil
 	args = append(args, scope.interval)
 	argIdx++
 	conditions = append(conditions, catalog.HistoryCountsAsWatchedSQL("uwh"))
+	if scope.rank == rankByViewers || scope.rank == rankByPlays {
+		// Match the dashboard's play filter. The profile feed still includes marks and imports.
+		conditions = append(conditions, "uwh.completed AND COALESCE(uwh.source, 'legacy') IN ('legacy', 'playback')")
+	}
 
 	if scope.userID > 0 {
 		conditions = append(conditions, fmt.Sprintf("uwh.user_id = $%d", argIdx))
