@@ -1214,6 +1214,13 @@ Response (`200`):
 Each result carries its request `index`. A failed item has `"status": "failure"`
 and a `failure` object instead.
 
+V2 progress uploads, including offline and forced writes, require access to open
+the item. When both library membership and file rows are gone, a profile with
+unrestricted library access can update a movie or show only if its own History
+still shows that title. Episodes follow their show. Another profile's history or
+progress alone does not qualify. Rejected entries return "Catalog item not
+found." and others proceed.
+
 Server behavior:
 
 - An `updated_at` more than 2 minutes ahead of server time is replaced with the

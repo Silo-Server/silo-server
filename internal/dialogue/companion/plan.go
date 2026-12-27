@@ -45,6 +45,7 @@ const (
 	ReasonNothingEarlier EmptyReason = "nothing_earlier"
 	ReasonNotAnEpisode   EmptyReason = "not_an_episode"
 	ReasonNotAPremiere   EmptyReason = "not_a_premiere"
+	ReasonNoSubtitles    EmptyReason = "no_subtitles"
 )
 
 // ErrNotEligible means the playing file is one a recap may not read: the
@@ -210,6 +211,12 @@ func BuildPlan(in PlanInput) (RecapPlan, error) {
 	case KindSoFar:
 		plan.anchor = anchor{episodeID: in.Playing.EpisodeID, fileID: playing.ID}
 		plan.point = soFarPoint(in.At, playing.Duration)
+		// So far needs dialogue from this file. A synopsis could give away
+		// what happens after the pause.
+		if len(in.Languages[playing.ID]) == 0 {
+			plan.reason = ReasonNoSubtitles
+			return plan, nil
+		}
 		plan.sources = []Source{{
 			Episode: catalog.RecapEpisode{ContentID: in.Playing.EpisodeID, Season: in.Playing.Season, Number: in.Playing.Episode},
 			File:    playing,
@@ -408,10 +415,15 @@ func (in PlanInput) sources(window []catalog.RecapEpisode, language string) []So
 // special, an unlisted one or one before the window).
 func (in PlanInput) usable(f *models.MediaFile, window []string) bool {
 	served := in.Serves[f.ID]
-	return eligible(f, in.Access) &&
-		f.MediaFolderID == in.Playing.File.MediaFolderID &&
+	return in.readable(f) &&
 		len(served) > 0 &&
 		!slices.ContainsFunc(served, func(id string) bool { return !slices.Contains(window, id) })
+}
+
+// readable reports whether f may be read beside the playing file: the viewer
+// may play it and it is in the playing file's library.
+func (in PlanInput) readable(f *models.MediaFile) bool {
+	return eligible(f, in.Access) && f.MediaFolderID == in.Playing.File.MediaFolderID
 }
 
 // prefers reports whether a beats b for one episode: a file with text in the

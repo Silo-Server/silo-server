@@ -2593,6 +2593,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v2/admin/insights/wrapped/invitation": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Claim or dismiss the acting administrator's Server Wrapped invitation. */
+    post: operations["updateAdminWrappedInvitation"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v2/admin/invitations": {
     parameters: {
       query?: never;
@@ -7496,7 +7513,7 @@ export interface paths {
     /** List the server's live sources: tuners and playlists. The built-in source of scheduled channels is not one of them. A server holds at most 20. */
     get: operations["listAdminTVSources"];
     put?: never;
-    /** Add a live source: a network tuner, or a playlist that lists the address of each channel, a transport stream or an HLS playlist. It is created turned off and with no channels: test it, refresh it to read its lineup, then turn it on. The address is stored encrypted and never returned. A playlist or guide address may not be this server, a loopback or a link-local address, and may be on a private network only with allow_private; a tuner is on the server's network by nature. A second source for one tuner device, and a twenty-first source, answer 409. */
+    /** Add a network tuner or a playlist of transport stream or HLS channels. It starts off with no channels. Test it, refresh it, then turn it on. Addresses are encrypted and never returned. Tuners use private addresses on their device. Playlists need allow_private for private networks. A manual tuner, or a URL playlist with allow_private, may reach this server only on its configured host and explicit port, excluding blocked local ports. Loopback, link-local and metadata stay refused. Duplicate tuners or a twenty-first source answer 409. */
     post: operations["createAdminTVSource"];
     delete?: never;
     options?: never;
@@ -12764,6 +12781,57 @@ export interface paths {
     put?: never;
     /** Hide the targets' watches from the acting profile's history; the server chooses the cutoff when this request runs. */
     post: operations["removeHistoryEntries"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v2/history/wrapped": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Read the active profile's year of streaming and recorded milestones. */
+    get: operations["getWrapped"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v2/history/wrapped/capabilities": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Check whether this profile can open Silo Wrapped. */
+    get: operations["getWrappedCapabilities"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v2/history/wrapped/invitation": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Claim or dismiss this profile's Silo Wrapped invitation. */
+    post: operations["updateWrappedInvitation"];
     delete?: never;
     options?: never;
     head?: never;
@@ -18061,6 +18129,23 @@ export interface paths {
     get: operations["getWatchCompanion"];
     put?: never;
     post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v2/watch/{id}/companion/ask": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Ask a question about the story up to the playhead. Sends the question and subtitle text up to that point, of this file and the episodes or parts before it, to the server's AI provider. Neither the question nor the answer is stored. */
+    post: operations["askWatchCompanion"];
     delete?: never;
     options?: never;
     head?: never;
@@ -24302,6 +24387,7 @@ export interface components {
         | "transcription"
         | "embeddings"
         | "dialogue_recap"
+        | "dialogue_ask"
         | "other";
       /**
        * Format: int64
@@ -24587,6 +24673,8 @@ export interface components {
       client_build?: boolean;
       /** @description True while the server records media sent outside a playback session: listAdminMediaTransfers is served, with its time window, account and at_playback_speed filters */
       downloads?: boolean;
+      /** @description True when this interactive login session can claim or dismiss the invitation for the active profile */
+      invitations?: boolean;
       /** @description The Library read (getAdminInsightsLibrary) is served */
       library: boolean;
       /** @description Long-term per-node daily egress archive survives past the 31-day minute-sample window */
@@ -33840,7 +33928,7 @@ export interface components {
       since: string;
     };
     AdminTVPlaylistConfig: {
-      /** @description Let the source reach addresses on private networks: any private address, not only the one named, since a redirect may lead to another. Without it only public addresses are reached. This server itself, loopback, link-local and cloud metadata addresses are refused either way */
+      /** @description Allow private networks, including other private hosts reached via redirects or DNS. Without it, only public addresses are reached. For URL sources, not files, this also permits this server on the configured host and explicit port. Loopback, link-local and metadata stay refused */
       allow_private?: boolean;
       /** @description A file in the server's TV import directory, by its path relative to that directory */
       file?: string;
@@ -34835,7 +34923,7 @@ export interface components {
     AdminTVTunerConfig: {
       /**
        * Format: uri
-       * @description The device's origin, for one discovery does not find. Write-only
+       * @description Tuner base URL when discovery misses. Keeps a path prefix like /hdhr for discover.json and fallback lineup.json, and honors same-device LineupURL. Use an explicit port on this host. Write-only
        */
       base_url?: string;
       /** @description A device discoverAdminTVTuners found; the server looks its address up itself */
@@ -42086,7 +42174,7 @@ export interface components {
        */
       chapter_thumbnails_supported: boolean;
       /**
-       * @description Watch Companion for this library: its subtitle dialogue may be sent to the server's AI provider to write recaps. Takes effect only while the server's SILO_DIALOGUE_ENABLED variable is on. Servers that predate it omit this, which reads as false
+       * @description Watch Companion for this library: its subtitle dialogue may be sent to the server's AI provider to write recaps and answer viewers' questions. Takes effect only while the server's SILO_DIALOGUE_ENABLED variable is on. Servers that predate it omit this, which reads as false
        * @example false
        */
       dialogue_processing_enabled?: boolean;
@@ -42324,7 +42412,7 @@ export interface components {
        */
       chapter_thumbnails_enabled?: boolean;
       /**
-       * @description Watch Companion for this library: its subtitle dialogue may be sent to the server's AI provider to write recaps; omitted means false
+       * @description Watch Companion for this library: its subtitle dialogue may be sent to the server's AI provider to write recaps and answer viewers' questions; omitted means false
        * @example false
        */
       dialogue_processing_enabled?: boolean;
@@ -42704,7 +42792,7 @@ export interface components {
       /** @example false */
       chapter_thumbnails_enabled?: boolean;
       /**
-       * @description Watch Companion for this library: its subtitle dialogue may be sent to the server's AI provider to write recaps. Turning it off needs no AI provider
+       * @description Watch Companion for this library: its subtitle dialogue may be sent to the server's AI provider to write recaps and answer viewers' questions. Turning it off needs no AI provider
        * @example false
        */
       dialogue_processing_enabled?: boolean;
@@ -46160,7 +46248,7 @@ export interface components {
        */
       observed_throughput_kbps?: number;
       /**
-       * @description What the play came from: library, or tv for a play started from a TV channel after tuneTVChannel. Omitted means library. It labels the play in the admin session and history views and changes nothing about what the caller may play or how. tv requires progress_persistence client, so the play writes no resume point.
+       * @description What the play came from: library, or tv for a play started from a TV channel after tuneTVChannel. Omitted means library. It labels the play in the admin session and history views and changes nothing about what the caller may play. With tv, a fallback to another version prefers one as long as the requested file, and moves start_position so that both would end together, or to 0 when that is before its beginning, and it then ends early. tv requires progress_persistence client, so the play writes no resume point.
        * @enum {string}
        */
       origin?: "library" | "tv";
@@ -51932,7 +52020,7 @@ export interface components {
     };
     TVTune: {
       /**
-       * @description The library file the channel is playing. Start it with startPlayback, sending start_position_seconds as start_position, progress_persistence client, allow_alternate_versions false and origin tv. Playback start checks the profile's access to the file again
+       * @description The library file the channel is playing. Start it, or a single-file version of the same edition within 5 seconds of its length, with startPlayback, sending start_position_seconds plus its length minus this file's, or 0 when that is negative, as start_position, progress_persistence client and origin tv. Playback start checks the profile's access to the file again
        * @example 1
        */
       file_id?: string;
@@ -52286,6 +52374,112 @@ export interface components {
       /** Format: int64 */
       width?: number;
     };
+    WatchAsk: {
+      /** @description The answer in the question's language, citing sources as [1], [2] before closing punctuation; null when nothing could be read or the lines do not say */
+      answer: string | null;
+      coverage: components["schemas"]["WatchAskCoverage"];
+      /**
+       * Format: int64
+       * @description Seconds before asking again while preparing, else null
+       * @example 3
+       */
+      retry_after_seconds: number | null;
+      /** @description One entry per cited line, in the order first cited. Empty, never null */
+      sources: components["schemas"]["WatchAskSource"][];
+      /**
+       * @description preparing: the playing file's subtitles are being read and nothing was sent to the AI provider, ask again in retry_after_seconds
+       * @enum {string}
+       */
+      state: "ready" | "preparing";
+    };
+    WatchAskCoverage: {
+      /**
+       * Format: int64
+       * @description Of those, how many had at least one line or stored summary offered to the AI provider for this question
+       * @example 9
+       */
+      episodes_read: number;
+      /**
+       * Format: int64
+       * @description Earlier episodes in reach that have a file the viewer may play in this library; for a split movie its earlier parts; 0 for a movie in one file, and while state is preparing
+       * @example 14
+       */
+      episodes_total: number;
+      /** @description Whether episodes_read is below episodes_total */
+      partial: boolean;
+      /**
+       * @description The playing file's subtitles. ready: read; preparing: being read; none: it has no text subtitles; failed: they could not be read. With none or failed the answer comes from earlier episodes alone
+       * @enum {string}
+       */
+      playing_subtitles: "ready" | "preparing" | "none" | "failed";
+    };
+    WatchAskRequestBody: {
+      /**
+       * Format: double
+       * @description The playhead the question is about, in seconds from the start of the video. It must not be ahead of the attempt's last progress report, nor more than 30 seconds behind it
+       * @example 862.4
+       */
+      at_seconds: number;
+      /**
+       * @description The file playing; it must be one the viewer may play under the item
+       * @example 48213
+       */
+      file_id: string;
+      /** @description The viewer's live playback attempt at file_id */
+      playback_attempt_id: string;
+      /**
+       * @description 3 to 300 characters (Unicode code points), not counting spaces at either end; valid UTF-8
+       * @example Why did they leave the city?
+       */
+      question: string;
+    };
+    WatchAskSource: {
+      /**
+       * @description The episode the file plays, or the movie
+       * @example episode:example-s03e14
+       */
+      content_id: string;
+      /**
+       * Format: int64
+       * @description The episode's number; absent for a movie
+       * @example 14
+       */
+      episode?: number;
+      /**
+       * @description The file the line is in
+       * @example 48213
+       */
+      file_id: string;
+      /**
+       * Format: int64
+       * @description The pin number in answer
+       * @example 1
+       */
+      n: number;
+      /**
+       * Format: int64
+       * @description The part of a split movie the file plays; absent unless the movie is split
+       * @example 1
+       */
+      part?: number;
+      /**
+       * Format: int64
+       * @description The episode's season; absent for a movie
+       * @example 3
+       */
+      season?: number;
+      /**
+       * Format: double
+       * @description When the line appears, in seconds from the start of the file
+       * @example 1119.8
+       */
+      start_seconds: number;
+      /**
+       * @description The line as it was offered to the AI provider, markup removed
+       * @example So that's it, we're stranded?
+       */
+      text: string;
+    };
     WatchAudioTrack: {
       /** Format: int64 */
       bit_depth?: number;
@@ -52339,6 +52533,8 @@ export interface components {
     WatchCompanionCapability: {
       /** @description Whether the current principal may use the capability */
       allowed: boolean;
+      /** @description Whether the viewer can ask a question about the story: the capability is available, a text provider is set and working, and the session is not a granted app */
+      ask?: boolean;
       /** @description Whether the Just said read answers: the capability is available. It needs no AI provider */
       just_said: boolean;
       /** @description Whether the viewer can ask for recaps: the capability is available, a text provider is set and working, and the session is not a granted app */
@@ -52351,7 +52547,7 @@ export interface components {
        */
       state: "available" | "disabled" | "not_configured" | "unsupported";
       /**
-       * @description Whether the server has an AI text provider, for the disclosure of what recaps send. none: the settings were read and name no usable text provider (none is selected, or the selected one lacks a model or endpoint), so no subtitle text is sent. set: a provider is selected, including a ChatGPT account that is usage-paused, needs sign-in or is plan-ineligible; recaps send subtitle text to it once it works, and recaps may be false meanwhile. unknown: the provider settings could not be read; show the disclosure that a provider may be set
+       * @description Whether the server has an AI text provider, for the disclosure of what recaps and questions send. none: the settings were read and name no usable text provider (none is selected, or the selected one lacks a model or endpoint), so no subtitle text is sent. set: a provider is selected, including a ChatGPT account that is usage-paused, needs sign-in or is plan-ineligible; recaps and questions send subtitle text to it once it works, and recaps and ask may be false meanwhile. unknown: the provider settings could not be read; show the disclosure that a provider may be set
        * @enum {string}
        */
       text_provider: "none" | "set" | "unknown";
@@ -53073,14 +53269,14 @@ export interface components {
        * @description Why an empty section is empty
        * @enum {string}
        */
-      reason?: "nothing_earlier" | "not_an_episode" | "not_a_premiere";
+      reason?: "nothing_earlier" | "not_an_episode" | "not_a_premiere" | "no_subtitles";
       /**
        * Format: int64
        * @description Seconds until a failed recap is tried again
        */
       retry_after_seconds?: number;
       /**
-       * @description not_started: nothing is stored for the viewer's sources and none is being written; preparing: a recap is being written, ask again soon; ready: bullets (events on So far) holds the recap; empty: the playing file has no earlier episode to recap, see reason; failed: the last attempt failed and the server waits retry_after_seconds before trying again; off: the library is disabled or not opted in, or no AI provider can write recaps because none is set or the selected ChatGPT account is usage-paused, needs sign-in or is plan-ineligible. On So far it is the state of the point asked for, which events may stand in for with an earlier stored point
+       * @description not_started: nothing is stored for the viewer's sources and none is being written; preparing: a recap is being written, ask again soon; ready: bullets (events on So far) holds the recap; empty: the playing file has no earlier episode to recap, or on So far has no listed text subtitles, see reason; failed: the last attempt failed and the server waits retry_after_seconds before trying again; off: the library is disabled or not opted in, or no AI provider can write recaps because none is set or the selected ChatGPT account is usage-paused, needs sign-in or is plan-ineligible. On So far it is the state of the point asked for, which events may stand in for with an earlier stored point
        * @enum {string}
        */
       state: "not_started" | "preparing" | "ready" | "empty" | "failed" | "off";
@@ -53088,7 +53284,7 @@ export interface components {
       translation?: components["schemas"]["WatchTranslation"];
       /**
        * Format: int64
-       * @description On So far: the point events stand for, in seconds, a multiple of 30; absent while nothing is stored for the file
+       * @description On So far, the point represented by displayed events, in seconds and a multiple of 30. Absent when there are no events, including empty responses even if a recap was stored before the subtitle was removed.
        * @example 1200
        */
       up_to_seconds?: number;
@@ -54294,6 +54490,194 @@ export interface components {
       message?: string;
       name: string;
       path?: string;
+    };
+    WrappedCapabilities: {
+      /** @description Whether the current principal may use the capability */
+      allowed: boolean;
+      /** @description True when this interactive login session can claim or dismiss the invitation for the active profile */
+      invitations?: boolean;
+      /** @description Opaque revision of this document */
+      revision: string;
+      /**
+       * @description Support and configuration state, not health
+       * @enum {string}
+       */
+      state: "available" | "disabled" | "not_configured" | "unsupported";
+    };
+    WrappedImport: {
+      /**
+       * Format: date-time
+       * @description Completion time of the first recorded successful import from this service that added watch history
+       */
+      completed_at: string;
+      /** @description Service that supplied the history */
+      source: string;
+    };
+    WrappedInvitation: {
+      /**
+       * @description Show the invitation now, or hide it. A profile gets prompt at most once per edition and year
+       * @enum {string}
+       */
+      state: "prompt" | "hidden";
+    };
+    WrappedInvitationCommand: {
+      /** @enum {string} */
+      action: "claim" | "dismiss";
+      /** @description IANA time zone for the invitation window */
+      tz: string;
+      /**
+       * Format: int64
+       * @description Calendar year of the recap
+       */
+      year: number;
+    };
+    WrappedReport: {
+      /** Format: int64 */
+      active_days: number;
+      actor?: string;
+      /** Format: uri-reference */
+      actor_photo_url?: string;
+      /**
+       * Format: int64
+       * @description Distinct movies and series featuring this actor
+       */
+      actor_titles?: number;
+      /** @description Watched titles featuring this actor, by watch time, highest first */
+      actor_works?: components["schemas"]["WrappedTitle"][];
+      /**
+       * Format: date
+       * @description Local date with the most watch time, earliest on ties
+       */
+      busiest_day?: string;
+      /** Format: double */
+      busiest_day_seconds: number;
+      /**
+       * Format: int64
+       * @description First year of the release decade with the most watch time
+       */
+      decade?: number;
+      /** @description Most watched title from the leading release decade */
+      decade_title?: components["schemas"]["WrappedTitle"];
+      /** @description Most distinct episodes of one series in a local day, starting at three */
+      episode_run?: components["schemas"]["WrappedTitle"];
+      /**
+       * Format: int64
+       * @description Distinct episodes counted by the same rule as movies
+       */
+      episodes: number;
+      /** @description At least one counted session in the selected year uses estimated watch time because it predates measurement or lacked progress samples */
+      estimated: boolean;
+      /** @description First qualifying movie or series in the selected year */
+      first_title?: components["schemas"]["WrappedTitle"];
+      /**
+       * Format: date-time
+       * @description Start of the earliest visible movie or episode stream with recorded watch time across all years
+       */
+      first_watched_at?: string;
+      /** @description Genre with the most watch time */
+      genre?: string;
+      /** @description Most watched title in the leading genre */
+      genre_title?: components["schemas"]["WrappedTitle"];
+      /** @description First recorded imports by service across all years, earliest first */
+      imports: components["schemas"]["WrappedImport"][];
+      /** @description Most recent qualifying movie or series in the selected year */
+      latest_title?: components["schemas"]["WrappedTitle"];
+      /**
+       * Format: int64
+       * @description Most consecutive local viewing days
+       */
+      longest_streak?: number;
+      /** @description Leading movie or series by watch time in each qualifying month, in calendar order */
+      monthly_winners?: components["schemas"]["WrappedTitle"][];
+      /** @description Watch seconds from January through December, including zeroes */
+      months: number[];
+      /**
+       * Format: int64
+       * @description Distinct movies completed or streamed for at least 30 seconds in the year
+       */
+      movies: number;
+      /** @description Title of the stream at first_watched_at */
+      origin_title?: components["schemas"]["WrappedTitle"];
+      /**
+       * Format: int64
+       * @description Episodes of any series that first qualified on the local date they aired, excluding any that qualified in an earlier year
+       */
+      premiere_episodes?: number;
+      /** @description Series with the most of those premiere episodes, counted in its episodes field */
+      premiere_title?: components["schemas"]["WrappedTitle"];
+      /** @description Movie with the most verified separate viewings, starting at two measured sessions that reach at least 90% from near the start */
+      rewatch?: components["schemas"]["WrappedTitle"];
+      /**
+       * Format: int64
+       * @description Local dates from the first to the last completed episode of that season, inclusive
+       */
+      season_days?: number;
+      /** Format: int64 */
+      season_number?: number;
+      /** @description Series with the longest season, of at least six episodes, completed for the first time within seven local dates. Its episodes field counts the season's episodes the profile can access */
+      season_title?: components["schemas"]["WrappedTitle"];
+      /**
+       * Format: int64
+       * @description Distinct series with a qualifying episode in the year
+       */
+      series?: number;
+      /**
+       * Format: int64
+       * @description Those series with exactly one qualifying episode in the year
+       */
+      series_sampled?: number;
+      /** Format: date */
+      streak_start?: string;
+      /** @description Most watched title during the longest streak */
+      streak_title?: components["schemas"]["WrappedTitle"];
+      /** @description Movies by watch time, highest first */
+      top_movies?: components["schemas"]["WrappedTitle"][];
+      /** @description Series by watch time, highest first */
+      top_series?: components["schemas"]["WrappedTitle"][];
+      tz: string;
+      /**
+       * Format: int64
+       * @description Local hour with the most session starts, earliest on ties
+       */
+      usual_hour?: number;
+      /**
+       * Format: double
+       * @description Seconds streamed in visible movie and episode sessions that started in the selected year
+       */
+      watch_seconds: number;
+      /**
+       * Format: int64
+       * @description ISO weekday with the most watch time, from 1 for Monday to 7 for Sunday
+       */
+      weekday?: number;
+      /** Format: double */
+      weekday_seconds?: number;
+      /** Format: int64 */
+      year: number;
+    };
+    WrappedTitle: {
+      /** Format: uri-reference */
+      backdrop_url?: string;
+      /** Format: date */
+      day?: string;
+      /** Format: int64 */
+      episodes?: number;
+      /** @enum {string} */
+      kind: "movie" | "series";
+      /**
+       * Format: int64
+       * @description Calendar month from 1 to 12
+       */
+      month?: number;
+      /** Format: uri-reference */
+      poster_url?: string;
+      title: string;
+      /** Format: double */
+      watch_seconds?: number;
+      /** Format: int64 */
+      watches?: number;
+      /** Format: int64 */
+      year?: number;
     };
   };
   responses: never;
@@ -77948,6 +78332,144 @@ export interface operations {
       };
       /** @description Not Acceptable */
       406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  updateAdminWrappedInvitation: {
+    parameters: {
+      query?: never;
+      header: {
+        /** @description Verified primary profile ID of the authenticated admin account */
+        "X-Profile-Id": string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["WrappedInvitationCommand"];
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          "Cache-Control"?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["WrappedInvitation"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Request Timeout */
+      408: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Request Entity Too Large */
+      413: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unsupported Media Type */
+      415: {
         headers: {
           [name: string]: unknown;
         };
@@ -168499,6 +169021,388 @@ export interface operations {
       };
     };
   };
+  getWrapped: {
+    parameters: {
+      query: {
+        /** @description IANA time zone for the calendar year and viewing days */
+        tz?: string;
+        /** @description Calendar year in the selected time zone, up to the current year */
+        year: number;
+      };
+      header: {
+        /** @description The household profile acting for this request; it must belong to the authenticated account. */
+        "X-Profile-Id": string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          "Cache-Control"?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["WrappedReport"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  getWrappedCapabilities: {
+    parameters: {
+      query?: never;
+      header: {
+        /** @description Optional first precondition, evaluated before If-None-Match: a tag that does not match the current representation is 412 precondition_failed. */
+        "If-Match"?: string;
+        "If-None-Match"?: string;
+        /** @description The household profile acting for this request; it must belong to the authenticated account. */
+        "X-Profile-Id": string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          "Cache-Control"?: string;
+          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
+          ETag?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["WrappedCapabilities"];
+        };
+      };
+      /** @description The representation named by If-None-Match is current; no body. */
+      304: {
+        headers: {
+          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
+          ETag?: string;
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Precondition Failed */
+      412: {
+        headers: {
+          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
+          ETag?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  updateWrappedInvitation: {
+    parameters: {
+      query?: never;
+      header: {
+        /** @description The household profile acting for this request; it must belong to the authenticated account. */
+        "X-Profile-Id": string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["WrappedInvitationCommand"];
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          "Cache-Control"?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["WrappedInvitation"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Request Timeout */
+      408: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Request Entity Too Large */
+      413: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unsupported Media Type */
+      415: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
   getHomeCapabilities: {
     parameters: {
       query?: never;
@@ -213722,6 +214626,155 @@ export interface operations {
       };
       /** @description Conflict */
       409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  askWatchCompanion: {
+    parameters: {
+      query?: never;
+      header: {
+        /** @description The household profile acting for this request; it must belong to the authenticated account. */
+        "X-Profile-Id": string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+      };
+      path: {
+        /** @description The movie or episode playing, or the series it belongs to */
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["WatchAskRequestBody"];
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["WatchAsk"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Request Timeout */
+      408: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Request Entity Too Large */
+      413: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unsupported Media Type */
+      415: {
         headers: {
           [name: string]: unknown;
         };

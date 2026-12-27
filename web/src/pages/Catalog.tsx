@@ -24,6 +24,7 @@ import { useRequestFeatureStatus } from "@/hooks/queries/useRequests";
 import { useWatchlistTitles } from "@/hooks/queries/watchlistTitles";
 import WatchlistTabs, { WatchlistTabPanel } from "@/components/watchlist/WatchlistTabs";
 import WatchlistTitlesTab from "@/components/watchlist/WatchlistTitlesTab";
+import { WrappedLauncher } from "@/components/wrapped/WrappedLauncher";
 import {
   parseWatchlistTab,
   WATCHLIST_NOT_IN_LIBRARY_TAB,
@@ -353,6 +354,7 @@ function CatalogResults({
         <PageHeader
           className="mb-6"
           title={title}
+          actions={isHistorySource ? <WrappedLauncher /> : null}
           // Holds its line until the count is known, so the grid doesn't move.
           subtitle={
             requestTotal ? (

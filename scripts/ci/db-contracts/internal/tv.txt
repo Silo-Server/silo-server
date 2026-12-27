@@ -256,6 +256,7 @@
 ./internal/tv TestLiveAccessFollowsGrantsDB
 ./internal/tv TestLiveAccessRatingRuleDB
 ./internal/tv TestLiveChannelsFollowTheSwitchDB
+./internal/tv TestLosingTheLastChannelOfAnUnlistedCollectionIsToldDB
 ./internal/tv TestNoCollectionOutgrowsItsEditorDB
 ./internal/tv TestProgramsComingUpKeepToTheirRoomDB
 ./internal/tv TestRatingsThatCannotBeReadDB

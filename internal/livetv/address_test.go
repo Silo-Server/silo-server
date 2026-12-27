@@ -129,6 +129,36 @@ func TestAddressPolicy(t *testing.T) {
 	}
 }
 
+// A server using host networking shares the playlist service's interface.
+// Only an administrator's explicit endpoint can admit a local connection.
+func TestSameHostSourceValidation(t *testing.T) {
+	for _, addr := range OwnAddresses() {
+		if !addr.IsGlobalUnicast() || !(AddressPolicy{AllowPrivate: true}).Allows(addr, nil) {
+			continue
+		}
+		for _, tc := range []struct {
+			port             string
+			private, allowed bool
+		}{
+			{"9191", true, true}, {"9191", false, false}, {"", true, false},
+			{"8080", true, false}, {"08080", true, false}, {"8096", true, false}, {"13378", true, false},
+			{"5432", true, false}, {"6379", true, false},
+		} {
+			host := net.JoinHostPort(addr.String(), tc.port)
+			if tc.port == "" {
+				host = strings.TrimSuffix(host, ":")
+			}
+			location := Location{URL: NewSecret("http://" + host + "/output/m3u")}
+			err := ValidateLocation("playlist.", location, nil, tc.private)
+			if (err == nil) != tc.allowed {
+				t.Errorf("port %q, private %t: %v, want allowed %t", tc.port, tc.private, err, tc.allowed)
+			}
+		}
+		return
+	}
+	t.Skip("requires a non-loopback network interface")
+}
+
 // TestGuardedClient pins the client: it refuses a loopback address even for
 // a source that allows private ones, reaches what the policy allows, checks
 // the address of every redirect again, and its errors carry no address.

@@ -127,9 +127,13 @@ func programRow(p livetv.GuideProgram, sourceID string, generation int64) row {
 			Language: p.Language, Credits: p.Credits, ExternalIDs: p.ExternalIDs, Icon: p.Icon.Reveal()})}
 }
 
-// sameRow reports whether stored already says what r says. The generation is
-// not compared: a guide read under new settings that says the same changes
-// nothing a viewer sees.
+// An unchanged image may only use the new guide settings if the new
+// document also supplied it. Retained rows keep their old generation.
+func renewIcon(stored, r row) bool {
+	return stored.Generation != r.Generation && r.fields().Icon != ""
+}
+
+// sameRow compares what the viewer sees, independent of the generation.
 func sameRow(stored, r row) bool {
 	return stored.End.Equal(r.End) && stored.Title == r.Title && stored.Subtitle == r.Subtitle && stored.Description == r.Description &&
 		equalInt(stored.Season, r.Season) && equalInt(stored.Episode, r.Episode) && slices.Equal(stored.Categories, r.Categories) &&
@@ -509,12 +513,13 @@ func readTimelines(ctx context.Context, tx pgx.Tx, ids []string, from time.Time,
 
 // plan is the writes that make a channel's stored rows a timeline.
 type plan struct {
-	deletes []string
+	deletes    []string
+	renewIcons []string
 	// updates keep their row's id; inserts get a new one.
 	updates, inserts []row
 }
 
-func (p plan) empty() bool { return len(p.deletes)+len(p.updates)+len(p.inserts) == 0 }
+func (p plan) changesSchedule() bool { return len(p.deletes)+len(p.updates)+len(p.inserts) != 0 }
 
 // planPublication plans one channel's publication of rows over stored (see
 // Publish for the rule).
@@ -545,6 +550,8 @@ func planPublication(stored, rows []row, now time.Time) plan {
 		if !sameRow(stored[i], r) {
 			r.ID = stored[i].ID
 			out.updates = append(out.updates, r)
+		} else if renewIcon(stored[i], r) {
+			out.renewIcons = append(out.renewIcons, stored[i].ID)
 		}
 	}
 	for i, s := range stored {
@@ -572,7 +579,7 @@ func planPublication(stored, rows []row, now time.Time) plan {
 // samePrograms skips the edit plan when the schedule already matches.
 func samePrograms(stored, rows []row) bool {
 	for _, s := range stored {
-		if len(rows) == 0 || !s.Start.Equal(rows[0].Start) || !sameRow(s, rows[0]) {
+		if len(rows) == 0 || !s.Start.Equal(rows[0].Start) || !sameRow(s, rows[0]) || renewIcon(s, rows[0]) {
 			return false
 		}
 		rows = rows[1:]
@@ -597,7 +604,12 @@ func firstOverlap(rows []row, s span) (span, bool) {
 
 // apply writes the plan: deletes, then updates, then inserts, so no
 // statement meets a start another one is about to give up.
-func (p plan) apply(ctx context.Context, tx pgx.Tx) error {
+func (p plan) apply(ctx context.Context, tx pgx.Tx, generation int64) error {
+	if len(p.renewIcons) > 0 {
+		if _, err := tx.Exec(ctx, `UPDATE tv_epg_programs SET epg_generation = $1 WHERE id = ANY($2)`, generation, p.renewIcons); err != nil {
+			return storeError(err)
+		}
+	}
 	for batch := range slices.Chunk(p.deletes, 1000) {
 		if _, err := tx.Exec(ctx, `DELETE FROM tv_epg_programs WHERE id = ANY($1)`, batch); err != nil {
 			return storeError(err)

@@ -100,7 +100,7 @@ func TestVAAPIToneMapsHDROnVulkan(t *testing.T) {
 			t.Fatalf("%s text burn-in graph does not render on the CPU and upload to VAAPI: %s", kind, text)
 		}
 		bitmap := argsFor(kind, false, "dvd_subtitle")
-		wantBitmap := "[0:v:0]" + tonemap.VulkanDownloadFilter(kind, tonemap.VulkanSize{}) + "[vmain];[vmain][0:s:0]overlay=eof_action=pass,scale=-2:1080,format=nv12," +
+		wantBitmap := "[0:V:0]" + tonemap.VulkanDownloadFilter(kind, tonemap.VulkanSize{}) + "[vmain];[vmain][0:s:0]overlay=eof_action=pass,scale=-2:1080,format=nv12," +
 			tonemap.VAAPIDerivedUploadFilter + "," + metadata + "[vout]"
 		if !strings.Contains(bitmap, "-filter_complex "+wantBitmap+" ") {
 			t.Fatalf("%s bitmap burn-in graph:\n got %s\nwant %s", kind, bitmap, wantBitmap)
@@ -136,7 +136,7 @@ func TestQSVToneMapBitmapSubtitlesCompositeOnOpenCL(t *testing.T) {
 		return args[slices.Index(args, "-filter_complex")+1]
 	}
 
-	wantPGS := "[0:v:0]" + tonemap.IntelOpenCLToneMapFilter(tonemap.HardwareFilterOpenCL, tonemap.SourcePQ, 1080) + ",split=3[bsmain][bsref1][bsref2];" +
+	wantPGS := "[0:V:0]" + tonemap.IntelOpenCLToneMapFilter(tonemap.HardwareFilterOpenCL, tonemap.SourcePQ, 1080) + ",split=3[bsmain][bsref1][bsref2];" +
 		gpuPGSFitSubgraph(0, openCLBitmapSubtitleUploadFilter) +
 		"[bsmain][sub]overlay_opencl=eof_action=pass," +
 		tonemap.IntelOpenCLReturnFilter() + "," + tonemap.QSVInteropFilter() + "," + tonemap.HDRMetadataRemovalFilter() + "[vout]"
@@ -144,7 +144,7 @@ func TestQSVToneMapBitmapSubtitlesCompositeOnOpenCL(t *testing.T) {
 		t.Fatalf("QSV HDR PGS bitmap burn-in graph:\n got %s\nwant %s", got, wantPGS)
 	}
 
-	wantVobSub := "[0:v:0]" + tonemap.IntelOpenCLToneMapFilter(tonemap.HardwareFilterOpenCL, tonemap.SourcePQ, 0) + "[vmain];" +
+	wantVobSub := "[0:V:0]" + tonemap.IntelOpenCLToneMapFilter(tonemap.HardwareFilterOpenCL, tonemap.SourcePQ, 0) + "[vmain];" +
 		"[0:s:0]scale=out_color_matrix=bt709:out_range=tv,format=yuva420p,hwupload=derive_device=opencl[sub];" +
 		"[vmain][sub]overlay_opencl=eof_action=pass,scale_opencl=w=-2:h=1080," +
 		tonemap.IntelOpenCLReturnFilter() + "," + tonemap.QSVInteropFilter() + "," + tonemap.HDRMetadataRemovalFilter() + "[vout]"
@@ -157,7 +157,7 @@ func TestQSVToneMapBitmapSubtitlesCompositeOnOpenCL(t *testing.T) {
 			for _, softwareDecode := range []bool{false, true} {
 				t.Run(fmt.Sprintf("%s %q software decode %t", kind, resolution, softwareDecode), func(t *testing.T) {
 					pgsGraph := graphFor(kind, resolution, "hdmv_pgs_subtitle", softwareDecode)
-					if strings.HasPrefix(pgsGraph, "[0:v:0]format=p010le,hwupload,") != softwareDecode {
+					if strings.HasPrefix(pgsGraph, "[0:V:0]format=p010le,hwupload,") != softwareDecode {
 						t.Fatalf("software-decode upload prefix is wrong: %s", pgsGraph)
 					}
 					toneMap := strings.Index(pgsGraph, tonemap.HardwareFilterOpenCL)
@@ -597,8 +597,8 @@ var buildFFmpegArgsEmitsRecipeTokensCases = []ffmpegArgsTokenCase{
 			TargetCodecVideo: "h264", TargetCodecAudio: "aac", SegmentDuration: 2, HWAccel: "none", TargetResolution: "1080p",
 			SubtitleTrackIndex: 2, SubtitleBurnIn: true, SubtitleCodec: "hdmv_pgs_subtitle",
 		},
-		want:   []string{"-filter_complex [0:v:0]bwdif=mode=send_frame:deint=interlaced[vdeint];[vdeint]scale=-2:1080[vmain];" + pgsComposite(2) + "[vout]", "-map [vout]", "-c:v libx264"},
-		forbid: []string{"-map 0:v:0", "-vf ", "subtitles="},
+		want:   []string{"-filter_complex [0:V:0]bwdif=mode=send_frame:deint=interlaced[vdeint];[vdeint]scale=-2:1080[vmain];" + pgsComposite(2) + "[vout]", "-map [vout]", "-c:v libx264"},
+		forbid: []string{"-map 0:v:0", "-map 0:V:0", "-vf ", "subtitles="},
 	},
 	{
 		// VobSub keeps the plain overlay at the source size, then scales.
@@ -608,7 +608,7 @@ var buildFFmpegArgsEmitsRecipeTokensCases = []ffmpegArgsTokenCase{
 			TargetCodecVideo: "h264", TargetCodecAudio: "aac", SegmentDuration: 2, HWAccel: "none", TargetResolution: "1080p",
 			SubtitleTrackIndex: 2, SubtitleBurnIn: true, SubtitleCodec: "dvd_subtitle",
 		},
-		want:   []string{"-filter_complex [0:v:0]bwdif=mode=send_frame:deint=interlaced[vdeint];[vdeint]null[vmain];[vmain][0:s:2]overlay=eof_action=pass,scale=-2:1080[vout]"},
+		want:   []string{"-filter_complex [0:V:0]bwdif=mode=send_frame:deint=interlaced[vdeint];[vdeint]null[vmain];[vmain][0:s:2]overlay=eof_action=pass,scale=-2:1080[vout]"},
 		forbid: []string{"split[bsmain]"},
 	},
 	{
@@ -621,7 +621,7 @@ var buildFFmpegArgsEmitsRecipeTokensCases = []ffmpegArgsTokenCase{
 			SubtitleTrackIndex: 1, SubtitleBurnIn: true, SubtitleCodec: "hdmv_pgs_subtitle",
 		},
 		want: []string{
-			"-filter_complex [0:v:0]deinterlace_vaapi=rate=frame:auto=1[vdeint];[vdeint]scale_vaapi=w=-2:h=720:format=nv12,split=3[bsmain][bsref1][bsref2];" +
+			"-filter_complex [0:V:0]deinterlace_vaapi=rate=frame:auto=1[vdeint];[vdeint]scale_vaapi=w=-2:h=720:format=nv12,split=3[bsmain][bsref1][bsref2];" +
 				gpuPGSFitSubgraph(1, vaapiBitmapSubtitleUploadFilter) +
 				"[bsmain][sub]overlay_vaapi=eof_action=pass,scale_vaapi=format=nv12[vout]",
 			"-map [vout]", "-c:v h264_vaapi",
@@ -636,7 +636,7 @@ var buildFFmpegArgsEmitsRecipeTokensCases = []ffmpegArgsTokenCase{
 			TargetCodecVideo: "h264", TargetCodecAudio: "aac", SegmentDuration: 2, HWAccel: "qsv", TargetResolution: "720p",
 			SubtitleTrackIndex: 1, SubtitleBurnIn: true, SubtitleCodec: "dvd_subtitle",
 		},
-		want:   []string{"-filter_complex [0:s:1]format=bgra,hwupload[sub];[0:v:0]deinterlace_vaapi=rate=frame:auto=1[vdeint];[vdeint][sub]overlay_vaapi=eof_action=pass,scale_vaapi=w=-2:h=720:format=nv12,hwmap=derive_device=qsv,format=qsv[vout]", "-c:v h264_qsv"},
+		want:   []string{"-filter_complex [0:s:1]format=bgra,hwupload[sub];[0:V:0]deinterlace_vaapi=rate=frame:auto=1[vdeint];[vdeint][sub]overlay_vaapi=eof_action=pass,scale_vaapi=w=-2:h=720:format=nv12,hwmap=derive_device=qsv,format=qsv[vout]", "-c:v h264_qsv"},
 		forbid: []string{"hwdownload", "-vf ", "split=3"},
 	},
 	{
@@ -651,7 +651,7 @@ var buildFFmpegArgsEmitsRecipeTokensCases = []ffmpegArgsTokenCase{
 		},
 		want: []string{
 			"-init_hw_device cuda=cu:1 -filter_hw_device cu -hwaccel cuda -hwaccel_device cu -hwaccel_output_format cuda -noautorotate",
-			"-filter_complex [0:v:0]bwdif_cuda=mode=send_frame:deint=interlaced[vdeint];[vdeint]scale_cuda=w=-2:h=720:format=nv12,split=3[bsmain][bsref1][bsref2];" +
+			"-filter_complex [0:V:0]bwdif_cuda=mode=send_frame:deint=interlaced[vdeint];[vdeint]scale_cuda=w=-2:h=720:format=nv12,split=3[bsmain][bsref1][bsref2];" +
 				gpuPGSFitSubgraph(0, cudaBitmapSubtitleUploadFilter) +
 				"[bsmain]scale_cuda=format=yuv420p:passthrough=0[bsdraw];[bsdraw][sub]overlay_cuda=eof_action=pass,scale_cuda=format=nv12[vout]",
 			"-map [vout]", "-c:v h264_nvenc",
@@ -673,7 +673,7 @@ var buildFFmpegArgsEmitsRecipeTokensCases = []ffmpegArgsTokenCase{
 		},
 		want: []string{
 			"-init_hw_device cuda=cu:GPU-test-uuid -filter_hw_device cu -hwaccel cuda -hwaccel_device cu -hwaccel_output_format cuda -noautorotate",
-			"-filter_complex [0:v:0]" + tonemap.SourceParameters(tonemap.SourcePQ) + "," + tonemap.CUDAFilter(tonemap.SourcePQ) +
+			"-filter_complex [0:V:0]" + tonemap.SourceParameters(tonemap.SourcePQ) + "," + tonemap.CUDAFilter(tonemap.SourcePQ) +
 				",scale_cuda=w=-2:h=1080:format=nv12,split=3[bsmain][bsref1][bsref2];" +
 				gpuPGSFitSubgraph(0, cudaBitmapSubtitleUploadFilter) +
 				"[bsmain]scale_cuda=format=yuv420p:passthrough=0[bsdraw];[bsdraw][sub]overlay_cuda=eof_action=pass,scale_cuda=format=nv12," + tonemap.HDRMetadataRemovalFilter() + "[vout]",
@@ -797,7 +797,7 @@ var buildFFmpegArgsEmitsRecipeTokensCases = []ffmpegArgsTokenCase{
 		name:   "NVENC mixed stage bitmap burn-in uploads without download",
 		opts:   nvencMixedOpts("1", "hdmv_pgs_subtitle"),
 		stage:  nvencMixedStageOpts,
-		want:   []string{"-filter_complex [0:v:0]bwdif=mode=send_frame:deint=interlaced[vdeint];[vdeint]format=yuv420p,scale=-2:720[vmain];" + pgsComposite(1) + ",format=nv12,hwupload[vout]", "-init_hw_device cuda=cu:1 -filter_hw_device cu", "-c:v h264_nvenc"},
+		want:   []string{"-filter_complex [0:V:0]bwdif=mode=send_frame:deint=interlaced[vdeint];[vdeint]format=yuv420p,scale=-2:720[vmain];" + pgsComposite(1) + ",format=nv12,hwupload[vout]", "-init_hw_device cuda=cu:1 -filter_hw_device cu", "-c:v h264_nvenc"},
 		forbid: []string{"hwdownload", "hwupload_cuda"},
 	},
 }
@@ -894,7 +894,7 @@ func TestNVENCBitmapBurnInFallsBackToCPUWhenOverlayCUDAUnavailable(t *testing.T)
 		SubtitleTrackIndex: 0, SubtitleBurnIn: true, SubtitleCodec: "hdmv_pgs_subtitle",
 	}
 	sdrJoined := strings.Join(buildFFmpegArgs(sdrOpts), " ")
-	wantSDR := "-filter_complex [0:v:0]hwdownload,format=p010le,format=yuv420p,bwdif=mode=send_frame:deint=interlaced,scale=-2:720[vmain];" + pgsComposite(0) + ",format=nv12,hwupload[vout]"
+	wantSDR := "-filter_complex [0:V:0]hwdownload,format=p010le,format=yuv420p,bwdif=mode=send_frame:deint=interlaced,scale=-2:720[vmain];" + pgsComposite(0) + ",format=nv12,hwupload[vout]"
 	if !strings.Contains(sdrJoined, wantSDR) {
 		t.Fatalf("NVENC SDR fallback missing CPU roundtrip %q:\n%s", wantSDR, sdrJoined)
 	}
@@ -915,7 +915,7 @@ func TestNVENCBitmapBurnInFallsBackToCPUWhenOverlayCUDAUnavailable(t *testing.T)
 		SubtitleTrackIndex:   0, SubtitleBurnIn: true, SubtitleCodec: "hdmv_pgs_subtitle",
 	}
 	hdrJoined := strings.Join(buildFFmpegArgs(hdrOpts), " ")
-	wantHDR := "-filter_complex [0:v:0]" + tonemap.SourceParameters(tonemap.SourcePQ) + "," +
+	wantHDR := "-filter_complex [0:V:0]" + tonemap.SourceParameters(tonemap.SourcePQ) + "," +
 		tonemap.CUDAFilter(tonemap.SourcePQ) + ",scale_cuda=w=-2:h=1080:format=nv12,hwdownload,format=nv12[vmain];" +
 		pgsComposite(0) + ",format=nv12,hwupload," + tonemap.HDRMetadataRemovalFilter() + "[vout]"
 	if !strings.Contains(hdrJoined, wantHDR) {

@@ -50,12 +50,7 @@ const describe_ = (cell: GuideCell) =>
 function body(cell: GuideCell, compact: boolean, visibleWidth = 400) {
   const content = describe_(cell);
   const view = render(
-    <GuideCellBody
-      content={content}
-      visibleWidth={visibleWidth}
-      compact={compact}
-      thumbnails={false}
-    />,
+    <GuideCellBody content={content} visibleWidth={visibleWidth} compact={compact} />,
   );
   return { content, text: view.container.textContent ?? "", view };
 }

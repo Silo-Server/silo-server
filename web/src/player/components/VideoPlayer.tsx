@@ -43,6 +43,7 @@ import { BufferingQualityPill } from "./BufferingQualityPill";
 import { MarkerEditPanel } from "./MarkerEditPanel";
 import { usePlaybackRealtime } from "../hooks/usePlaybackRealtime";
 import { useWatchProgress } from "../hooks/useWatchProgress";
+import { BackChip } from "../companion/BackChip";
 import { useCompanion } from "../companion/useCompanion";
 import { usePlayStarted } from "../companion/usePlayStarted";
 import { canonicalLanguageWireValue } from "@/lib/languageTags";
@@ -131,8 +132,10 @@ import type {
   SubtitleMode,
   VideoFitMode,
   PlayerBackdrop,
+  PlayerReturnTarget,
 } from "../types";
 import type { PlayerTrickplay } from "../trickplay";
+import type { WatchPlaybackStartInput } from "@/pages/watchRouteHelpers";
 import type { FailureV3, PlanV3, SubtitleInventoryItemV3 } from "../protocol-v3";
 import {
   bufferedAheadSeconds,
@@ -288,6 +291,8 @@ interface VideoPlayerProps {
   replanError?: string | null;
   /** Whether the failure in `replanError` may pass by itself. */
   replanErrorTransient?: boolean;
+  /** The server's reason for the refusal in `replanError`. */
+  replanErrorReason?: string | null;
   /** Title for the replan error, used when surfacing the refusal as a toast. */
   replanErrorTitle?: string | null;
   sessionId: string;
@@ -401,6 +406,18 @@ interface VideoPlayerProps {
   credits: PlayerTimeRange | null;
   recap?: PlayerTimeRange | null;
   autoSkipRecap?: boolean;
+  /**
+   * The line a jump was started for. The recap or intro that holds it is not
+   * auto-skipped, once: the viewer asked to hear that line.
+   */
+  lineSeconds?: number;
+  /** The file that line is in: in another version or part it names nothing. */
+  lineFileId?: number;
+  /** The way back from a cited line; the top bar offers it while set. */
+  returnTarget?: PlayerReturnTarget;
+  onDropReturnTarget?: () => void;
+  /** Starts another file in place of this one; the way back and an answer's Play both use it. */
+  onStartPlayback?: (start: WatchPlaybackStartInput) => void;
   preview?: PlayerTimeRange | null;
   markerSegments?: PlayerMarkerSegment[];
   canEditMarkers?: boolean;
@@ -597,6 +614,7 @@ export function VideoPlayer({
   replacing = false,
   replanError = null,
   replanErrorTransient = false,
+  replanErrorReason = null,
   replanErrorTitle = null,
   sessionId,
   selectedVersion,
@@ -642,6 +660,11 @@ export function VideoPlayer({
   credits,
   recap = null,
   autoSkipRecap = false,
+  lineSeconds,
+  lineFileId,
+  returnTarget,
+  onDropReturnTarget,
+  onStartPlayback,
   preview = null,
   markerSegments,
   canEditMarkers = true,
@@ -2162,7 +2185,6 @@ export function VideoPlayer({
       watchTogetherSync,
     ],
   );
-
   useEffect(() => {
     performPlayerSeekRef.current = performPlayerSeek;
   }, [performPlayerSeek]);
@@ -2174,14 +2196,37 @@ export function VideoPlayer({
   // scrub instead of snapping back to where the element still is. In a room,
   // the viewer's held request comes first: the room's seeks for earlier skips
   // in a burst move the element without answering it.
+  // The viewer's last seek. Ask is told of each, since a small one does not show in the playhead.
+  // The room's own commands, which also resynchronize a stalled viewer, are not seeks here.
+  // Ask's Replay also names the line it plays, in seconds of the file then playing.
+  const [viewerSeek, setViewerSeek] = useState<{
+    to: number;
+    line?: number;
+    fileId?: number | null;
+    replay?: boolean;
+  } | null>(null);
   // Automatic marker skips call handlePlayerSeek directly: only a viewer's own
-  // seek is evidence that someone is still watching.
+  // seek is evidence that someone is still watching, or that Ask's answer is
+  // behind them.
   const handleViewerSeek = useCallback(
     (seconds: number, intent?: "skip_intro" | "skip_recap") => {
       resetStillWatchingStreak();
-      return handlePlayerSeek(seconds, intent);
+      const accepted = handlePlayerSeek(seconds, intent);
+      if (accepted !== false) setViewerSeek({ to: seconds, fileId: activeFileId });
+      return accepted;
     },
-    [handlePlayerSeek],
+    [activeFileId, handlePlayerSeek],
+  );
+  const handleCompanionReplay = useCallback(
+    (seconds: number, line?: number) => {
+      resetStillWatchingStreak();
+      const accepted = handlePlayerSeek(seconds);
+      if (accepted !== false) {
+        setViewerSeek({ to: seconds, line, fileId: activeFileId, replay: true });
+      }
+      return accepted;
+    },
+    [activeFileId, handlePlayerSeek],
   );
 
   const handleSkip = useCallback(
@@ -2302,7 +2347,7 @@ export function VideoPlayer({
     watchTogetherSync.attachedSessionId,
   ]);
   const companionPlay = usePlayStarted(sessionId);
-  const flushWatchProgress = useWatchProgress(
+  const { flushProgress: flushWatchProgress, reportCurrentProgress } = useWatchProgress(
     pendingActivation ? null : sessionId,
     videoRef,
     timelineOffsetRef,
@@ -3026,6 +3071,17 @@ export function VideoPlayer({
   }, [flushWatchProgress]);
 
   // -- Intro/recap skip --
+  // The viewer asked to hear the line a jump was started for, and the line Ask's Replay plays
+  // until their next seek. An intro or recap that holds one is not skipped on its own.
+  const jumpedLine = lineFileId === activeFileId ? lineSeconds : undefined;
+  const replayedLine = viewerSeek?.fileId === activeFileId ? viewerSeek?.line : undefined;
+  const askedLineIn = (region: PlayerTimeRange | null) =>
+    region === null
+      ? undefined
+      : [jumpedLine, replayedLine].find(
+          (line) => line !== undefined && line >= region.start && line < region.end,
+        );
+  const recapHeld = askedLineIn(activeRecap) !== undefined;
   const activeSkipMarker = [activeRecap, activeCredits, activePreview].find(
     (region) => region !== null && currentTime >= region.start && currentTime < region.end,
   );
@@ -3057,6 +3113,7 @@ export function VideoPlayer({
     mode: roomPlaybackActive && introSkipMode === "always" ? "ask" : (introSkipMode ?? "ask"),
     intro: activeIntro,
     introKey,
+    holdAutoSkipFor: askedLineIn(activeIntro),
     currentTime,
     playing,
     controlsVisible,
@@ -3068,7 +3125,8 @@ export function VideoPlayer({
       // An unknown mode neither prompts nor skips. The mode above is only the
       // placeholder that keeps the hook's contract total while this is false.
       introSkipMode !== null,
-    onSeek: (seconds) => handlePlayerSeek(seconds, "skip_intro"),
+    onSeek: (seconds) => handleViewerSeek(seconds, "skip_intro"),
+    onAutoSkip: (seconds) => handlePlayerSeek(seconds, "skip_intro"),
   });
 
   useEffect(() => {
@@ -3085,6 +3143,9 @@ export function VideoPlayer({
       return;
     }
     autoSkippedRecapKeyRef.current = recapKey;
+    // The recap that holds an asked line stays: the key is spent, as a skip
+    // would spend it, so it is not skipped later either.
+    if (recapHeld) return;
     handlePlayerSeek(activeRecap.end);
   }, [
     activeFileId,
@@ -3094,6 +3155,7 @@ export function VideoPlayer({
     handlePlayerSeek,
     isPlayerReady,
     activeRecap,
+    recapHeld,
     roomPlaybackActive,
     sessionId,
   ]);
@@ -4217,8 +4279,6 @@ export function VideoPlayer({
 
   const selectIntroPrompt = useCallback(() => {
     if (!selectActiveIntroPrompt()) return false;
-    // A press on the prompt is the viewer's seek; automatic skips are not.
-    resetStillWatchingStreak();
     focusTransport();
     return true;
   }, [focusTransport, selectActiveIntroPrompt]);
@@ -5838,7 +5898,7 @@ export function VideoPlayer({
           if (position === null) {
             throw new Error("missing_seek_position");
           }
-          performPlayerSeek(position);
+          if (performPlayerSeek(position) !== false) setViewerSeek({ to: position });
           return;
         }
         case "set_volume": {
@@ -6064,6 +6124,8 @@ export function VideoPlayer({
   // pass, and the host backs off between tries.
   const liveFailureFromReplan = liveFailure === "error" && error === replanError;
   const liveFailureTransient = liveFailureFromReplan ? replanErrorTransient : true;
+  const liveFailureMessage = liveFailureFromReplan ? (replanError ?? undefined) : undefined;
+  const liveFailureReason = liveFailureFromReplan ? (replanErrorReason ?? undefined) : undefined;
   // The host shows its own card for those; this one is for a library title,
   // and for a channel only while it still reconnects.
   const showConnectionCard =
@@ -6075,8 +6137,10 @@ export function VideoPlayer({
     if (liveFailure === null) return;
     liveRef.current?.onPlaybackFailed?.({
       transient: liveFailureTransient,
+      reason: liveFailureReason,
+      message: liveFailureMessage,
     });
-  }, [liveFailure, liveFailureTransient]);
+  }, [liveFailure, liveFailureMessage, liveFailureReason, liveFailureTransient]);
 
   // -- Watch Companion --
   const isPostrollVisible = displayMode === "postroll" && !hasEnded;
@@ -6091,15 +6155,30 @@ export function VideoPlayer({
     currentTime: roomHeldSeek ?? currentTime,
     subtitleLanguage: canonicalLanguageWireValue(activeSubtitle?.language) ?? undefined,
     canReplay: !watchTogether.room || canSeekInParty(watchTogether.room),
-    onReplay: handleViewerSeek,
+    onReplay: handleCompanionReplay,
+    seek: viewerSeek,
     enabled: !isDetached,
     attemptId: playbackAttemptId,
     playStarted: companionPlay.playStarted,
     overlayShowing: higherPriorityPillActive || markerEditor.editing || isPostrollVisible,
     paused: !playing,
     pauseId: companionPlay.pauseId,
+    ended: hasEnded,
     pauseReceipt: companionPlay.pauseReceipt,
     splitFilm: (companionVersion?.presentation_part_total ?? 0) > 1,
+    laterPart:
+      (companionVersion?.presentation_part_total ?? 0) > 1 &&
+      (companionVersion?.presentation_part_index ?? 1) > 1,
+    profileId: playerConfig.getProfileId() ?? "",
+    reportCurrentProgress,
+    inRoom: Boolean(watchTogetherRoomId) || watchTogetherRoomActive,
+    roomWaiting: roomSyncWaiting,
+    earlier: onStartPlayback && {
+      place: seriesContext
+        ? { season: seriesContext.currentSeason, episode: seriesContext.currentEpisode }
+        : { part: companionVersion?.presentation_part_index ?? 1 },
+      start: onStartPlayback,
+    },
   });
 
   // -- Render --
@@ -6208,6 +6287,13 @@ export function VideoPlayer({
             <X aria-hidden="true" />
             <span className={live ? "max-md:sr-only" : undefined}>{t("web.player.exit")}</span>
           </button>
+          {returnTarget && onStartPlayback ? (
+            <BackChip
+              target={returnTarget}
+              onStart={onStartPlayback}
+              onDismiss={() => onDropReturnTarget?.()}
+            />
+          ) : null}
           {/* Title + episode info have moved to the bottom HUD in the
               redesigned player — the top-left chrome now carries only the
               minimize and exit affordances. Keep a screen-reader-only label
@@ -6522,7 +6608,9 @@ export function VideoPlayer({
               <span
                 key={i}
                 className="inline-block rounded px-3 py-1 text-center leading-snug"
-                style={{ ...scaledCueStyle, whiteSpace: "pre-line" }}
+                // Each line takes its direction from its own text, so a Hebrew or
+                // Arabic line keeps its full stop at its left end.
+                style={{ ...scaledCueStyle, whiteSpace: "pre-line", unicodeBidi: "plaintext" }}
               >
                 {text}
               </span>

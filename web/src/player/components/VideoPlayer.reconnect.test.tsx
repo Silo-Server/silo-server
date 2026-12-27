@@ -31,7 +31,10 @@ vi.mock("../hooks/usePlaybackRealtime", () => ({
   usePlaybackRealtime: () => ({ connectionState: "connected" }),
 }));
 vi.mock("../hooks/useWatchProgress", () => ({
-  useWatchProgress: () => vi.fn().mockResolvedValue(undefined),
+  useWatchProgress: () => ({
+    flushProgress: vi.fn().mockResolvedValue(undefined),
+    reportCurrentProgress: vi.fn(),
+  }),
 }));
 vi.mock("../hooks/useKeyboardShortcuts", () => ({ useKeyboardShortcuts: vi.fn() }));
 // No Watch Companion here: the server's capability is never asked for.

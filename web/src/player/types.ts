@@ -1,9 +1,10 @@
 /**
- * Self-contained types for the player module.
- * Zero imports from app-specific code.
+ * Types for the player module. From app code it takes only the request that starts another file.
  */
 
 import type { ReactNode } from "react";
+
+import type { WatchPlaybackStartInput } from "@/pages/watchRouteHelpers";
 import type { PlaybackNetworkTier } from "./bandwidth-probe";
 import type { BufferingMode } from "./buffering-quality";
 
@@ -306,6 +307,20 @@ export interface PlayerBackdrop {
   thumbhash?: string;
 }
 
+/** Where a file sits in its title, as the way back to it names it. */
+export type PlayerPlace = { part: number } | { season: number; episode: number };
+
+/**
+ * The title, file and moment a question was asked at, while the player plays an earlier line its
+ * answer cited.
+ */
+export type PlayerReturnTarget = PlayerPlace & {
+  contentId: string;
+  fileId: number;
+  /** Seconds from the start of the file. */
+  seconds: number;
+};
+
 /** Why a channel's play did not start, or stopped. */
 export interface PlayerStartFailure {
   /**
@@ -313,6 +328,10 @@ export interface PlayerStartFailure {
    * failed, or it said its refusal is worth repeating (`retryable`).
    */
   transient: boolean;
+  /** The server's reason for refusing the plan, when it refused one. */
+  reason?: string;
+  /** Why, in words for the viewer, as a library title's error card says it. */
+  message?: string;
   /** How long the server asked to wait first (`Retry-After`), when it said. */
   retryAfterSeconds?: number;
 }
@@ -408,6 +427,14 @@ export interface WatchPageProps {
   subtitles: PlayerSubtitleInfo[];
   initialPosition?: number;
   forceInitialPosition?: boolean;
+  /** The line a jump was started for; the recap or intro holding it is not auto-skipped. */
+  lineSeconds?: number;
+  /** Set while this play came from a cited line: the player offers the way back. */
+  returnTarget?: PlayerReturnTarget;
+  /** Forgets `returnTarget`: the viewer dismissed the way back. */
+  onDropReturnTarget?: () => void;
+  /** Starts another file from the player, as the viewer's own start. */
+  onStartPlayback?: (start: WatchPlaybackStartInput) => void;
   qualityPreference?: string | null;
   /** Bandwidth cap in kbps from playback.max_bitrate_kbps; null/undefined is uncapped. */
   maxBitrateKbps?: number | null;

@@ -84,7 +84,7 @@ import { ReloadNotice, TvWarnings, TvWriteError, type ReloadOutcome } from "./tv
 import { scheduleFacts } from "./tvText";
 import { rebase, useSingleFlight } from "./useGuardedEditor";
 
-const LIST = "/admin/tv/channels";
+const LIST = "/admin/live/channels";
 const channelPath = (id: string) => `${LIST}/${encodeURIComponent(id)}`;
 
 const LOAD_TEXT: LoadedRecordText = {
@@ -118,7 +118,7 @@ const RULE_FIELD = /^(schedule_rule\.)?(sources|filter|episodes|rotation|orderin
 const SCREEN_LOGO_FIELD = /^on_screen_logo/;
 
 /**
- * The channel builder, at `/admin/tv/channels/new` and at a channel's own
+ * The channel builder, at `/admin/live/channels/new` and at a channel's own
  * address. A channel created here stays on the page it was built on: the
  * address moves to the channel's once everything is saved.
  */
