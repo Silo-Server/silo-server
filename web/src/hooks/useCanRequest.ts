@@ -76,14 +76,16 @@ export function useRequestsEntryShown(): boolean {
   // A profile blocked from requests keeps the hub only to see and cancel the
   // requests it made itself, so the entry shows only when it has some. For
   // such a profile the server lists only its own requests.
+  const blockedProfile = access === "blocked";
   const ownRequests = useMyMediaRequests(HUB_REQUESTS, {
-    enabled: access === "blocked",
+    blockedProfile,
+    enabled: blockedProfile,
     pollDownloads: false,
     refetchOnWindowFocus: true,
   }).data;
 
   let answer: boolean | undefined;
-  if (access === "blocked") answer = ownRequests && ownRequests.length > 0;
+  if (blockedProfile) answer = ownRequests && ownRequests.length > 0;
   else if (access !== "unknown") answer = access === "allowed";
 
   useEffect(() => {

@@ -412,14 +412,22 @@ export const HUB_REQUESTS: RequestListParams = { limit: 100 };
 
 export function useMyMediaRequests(
   params: RequestListParams = {},
-  options: { enabled?: boolean; pollDownloads?: boolean; refetchOnWindowFocus?: boolean } = {},
+  options: {
+    blockedProfile?: boolean;
+    enabled?: boolean;
+    pollDownloads?: boolean;
+    refetchOnWindowFocus?: boolean;
+  } = {},
 ) {
   const person = useRequestsPerson();
   const key = listParamsKey(params);
-  const { enabled = true, pollDownloads = true, ...refetch } = options;
+  const { blockedProfile = false, enabled = true, pollDownloads = true, ...refetch } = options;
   return useQuery({
-    queryKey: requestKeys.mine(person, key),
-    queryFn: () => listMyMediaRequestsV2(params),
+    // The blocked hub and sidebar share a list scoped to the current block.
+    // Once both stop reading it, a future block must confirm the list again.
+    queryKey: requestKeys.mine(person, blockedProfile ? { ...key, blockedProfile } : key),
+    ...(blockedProfile && { gcTime: 0 }),
+    queryFn: (query) => listMyMediaRequestsV2(params, blockedProfile ? query.signal : undefined),
     enabled,
     staleTime: REQUESTS_STALE_TIME,
     ...refetch,

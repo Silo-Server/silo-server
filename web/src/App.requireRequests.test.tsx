@@ -42,7 +42,9 @@ import { useUpdateAdminUserProfile } from "@/hooks/queries/admin/userProfiles";
 import { profileKeys, requestKeys } from "@/hooks/queries/keys";
 import { useProfiles, useUpdateProfile } from "@/hooks/queries/profiles";
 import { useCanRequest, useRequestsEntryShown } from "@/hooks/useCanRequest";
+import { personId } from "@/lib/pageOwner";
 import Requests from "@/pages/Requests";
+import { requestsEntryHint } from "@/utils/storage";
 
 const STATUS = "GET /api/v2/requests/status";
 const PROFILES = "GET /api/v2/profiles";
@@ -318,6 +320,58 @@ describe("Requests while access is checked", () => {
     expect(screen.queryByText(from)).not.toBeInTheDocument();
   });
 
+  it("keeps the entry until a blocked profile's own list confirms it is empty", async () => {
+    const { user, profile } = person(1, "p-1");
+    const personKey = personId(user, profile);
+    answer(MINE, { items: [] });
+    const app = load("/real-hub");
+    const mineQueries = { queryKey: requestKeys.mineAll(), type: "active" } as const;
+    const ownList = () => app.queryClient.getQueryCache().findAll(mineQueries)[0]?.state;
+    await waitFor(() => expect(ownList()?.data).toEqual([]));
+    // Simulate a profile block while the Requests hub has an empty list cached.
+    const mine = hold(MINE);
+    answer(STATUS, profileBlocked);
+    act(() => invalidateAccessDependentState(app.queryClient, { allowDashboardRefetch: true }));
+    await screen.findByText(BLOCKED_HUB);
+    expect(ownList()?.fetchStatus).toBe("fetching");
+    expect(entry()).toBeInTheDocument();
+
+    mine.fail();
+    await waitFor(() => expect(ownList()?.status).toBe("error"));
+    expect(entry()).toBeInTheDocument();
+    expect(requestsEntryHint.get(personKey)).toBe(true);
+
+    answer(MINE, { items: [] });
+    fireEvent.click(await screen.findByRole("button", { name: "Retry" }));
+    await waitFor(() => expect(entry()).not.toBeInTheDocument());
+    expect(requestsEntryHint.get(personKey)).toBe(false);
+
+    const previousRefresh = hold(MINE);
+    act(() => void app.queryClient.invalidateQueries(mineQueries));
+    await waitFor(() => expect(ownList()?.fetchStatus).toBe("fetching"));
+
+    const refreshAccess = () =>
+      app.queryClient.invalidateQueries({ queryKey: requestKeys.statusFor(personKey) });
+    answer(MINE, { items: [] });
+    answer(STATUS, allowed);
+    act(() => void refreshAccess());
+    await screen.findByText("Discover");
+    expect(entry()).toBeInTheDocument();
+
+    // An earlier block's empty result cannot settle a later block either.
+    const nextMine = hold(MINE);
+    answer(STATUS, profileBlocked);
+    act(() => void refreshAccess());
+    await screen.findByText(BLOCKED_HUB);
+    expect(ownList()?.fetchStatus).toBe("fetching");
+    expect(entry()).toBeInTheDocument();
+
+    previousRefresh.answer({ items: [] });
+    nextMine.answer({ items: listMyRequestsOk.items });
+    await waitFor(() => expect(ownList()?.data).toHaveLength(listMyRequestsOk.items.length));
+    expect(entry()).toBeInTheDocument();
+  });
+
   describe.each([
     ["the household manager", useUpdateProfile, "PATCH /api/v2/profiles/{id}"],
     [
@@ -360,9 +414,9 @@ describe("Requests while access is checked", () => {
     const app = load("/");
     const cache = app.queryClient.getQueryCache();
     await waitFor(() =>
-      expect(cache.find({ queryKey: requestKeys.mineAll(), exact: false })?.state.status).toBe(
-        "error",
-      ),
+      expect(
+        cache.findAll({ queryKey: requestKeys.mineAll(), type: "active" })[0]?.state.status,
+      ).toBe("error"),
     );
     expect(entry()).toBeInTheDocument();
 

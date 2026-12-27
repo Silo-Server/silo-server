@@ -119,7 +119,7 @@ function RequestsHub() {
  */
 function BlockedProfileRequests() {
   const t = useT();
-  const mine = useMyMediaRequests(HUB_REQUESTS);
+  const mine = useMyMediaRequests(HUB_REQUESTS, { blockedProfile: true });
   return (
     <div className="pb-10">
       <FullBleedPageHeader

@@ -92,6 +92,7 @@ export function unfollowRequestMediaV2(
 // larger window (the Requests page shows up to 100) walk the pages.
 export async function listMyMediaRequestsV2(
   params: RequestListParams = {},
+  signal?: AbortSignal,
 ): Promise<MediaRequest[]> {
   const wanted =
     params.limit != null && Number.isFinite(params.limit) && params.limit > 0
@@ -104,6 +105,7 @@ export async function listMyMediaRequestsV2(
   while (out.length < wanted) {
     const page = await v2("GET /api/v2/requests/mine", {
       query: { status, outcome, limit: Math.min(50, wanted - out.length), cursor },
+      signal,
     });
     out.push(...page.items.map(mediaRequestFromV2));
     if (!page.page?.has_more || !page.page.next_cursor) break;
