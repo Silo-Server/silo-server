@@ -28,32 +28,9 @@ import (
 	"github.com/Silo-Server/silo-server/internal/naming"
 	"github.com/Silo-Server/silo-server/internal/pathscope"
 	"github.com/Silo-Server/silo-server/internal/rootcheck"
+	"github.com/Silo-Server/silo-server/internal/scanignore"
 	"github.com/Silo-Server/silo-server/internal/themesongs"
 )
-
-// ignoredDirNames holds the NAS and OS housekeeping directory names skipped
-// during scanning, lower case. Hidden directories are skipped by their dot
-// prefix (SkippedDirName), so none are listed here.
-var ignoredDirNames = map[string]bool{
-	"@recycle":     true,
-	"@eadir":       true,
-	"#recycle":     true,
-	"$recycle.bin": true,
-	// Left by unzipping an archive made on macOS.
-	"__macosx": true,
-}
-
-// ignoredMovieSupplementalDirNames holds movie-library directory names whose
-// contents are never playable content (noise). Extras-shaped directories
-// (Trailers/, Featurettes/, ...) are NOT in this set: they are walked and
-// classified via extrasDirKinds instead of discarded. Subtitle discovery
-// reads the subtitle folders (subtitleDirLabels) on its own.
-var ignoredMovieSupplementalDirNames = map[string]bool{
-	"sample":    true,
-	"samples":   true,
-	"subs":      true,
-	"subtitles": true,
-}
 
 // extraDirLabel and extrasDirLabel are the normalized names of an Extras/
 // folder, the one extras folder where an episode code can keep a file an
@@ -95,38 +72,16 @@ var extrasDirKinds = map[string]models.ExtraKind{
 	"shorts":            models.ExtraKindOther,
 }
 
-var scannerDirSeparators = strings.NewReplacer(".", " ", "_", " ", "-", " ")
-
 func normalizeScannerDirLabel(name string) string {
-	surface := strings.ToLower(strings.TrimSpace(name))
-	surface = scannerDirSeparators.Replace(surface)
-	return strings.Join(strings.Fields(surface), " ")
+	return scanignore.NormalizeDirLabel(name)
 }
 
 func shouldSkipMovieSupplementalDir(path string) bool {
-	label := normalizeScannerDirLabel(filepath.Base(path))
-	if label == "" {
-		return false
-	}
-	return ignoredMovieSupplementalDirNames[label]
+	return scanignore.MovieSupplementalDir(path)
 }
 
 func shouldSkipMovieSupplementalFile(path string) bool {
-	baseNoExt := strings.TrimSuffix(filepath.Base(path), filepath.Ext(path))
-	surface := normalizeScannerDirLabel(baseNoExt)
-	if surface == "" {
-		return false
-	}
-	if surface != "sample" && !strings.HasPrefix(surface, "sample ") && !strings.HasSuffix(surface, " sample") {
-		return false
-	}
-
-	parentTitle, parentYear, trusted := naming.ParseInferFolderTitleYear(filepath.Base(filepath.Dir(path)))
-	if !trusted {
-		return true
-	}
-	stem := naming.ParseInferMovieStem(baseNoExt, parentTitle, parentYear)
-	return stem.Title == "" || !naming.InferTitlesCoherent(parentTitle, stem.Title)
+	return scanignore.MovieSupplementalFile(path)
 }
 
 // Scanner discovers and indexes media files in media folders.
@@ -528,7 +483,7 @@ func canonicalWalkPath(path string) (string, error) {
 // directory, as in Jellyfin, or a NAS or OS housekeeping folder. A configured
 // library root is walked whatever its name.
 func SkippedDirName(name string) bool {
-	return strings.HasPrefix(name, ".") || ignoredDirNames[strings.ToLower(name)]
+	return scanignore.SkippedDirName(name)
 }
 
 // SkippedFileName reports whether scans skip a file with this name (a base
@@ -536,7 +491,7 @@ func SkippedDirName(name string) bool {
 // covers the AppleDouble "._" file macOS writes beside every file it copies
 // to a network share, which keeps the original's extension.
 func SkippedFileName(name string) bool {
-	return strings.HasPrefix(filepath.Base(name), ".")
+	return scanignore.SkippedFileName(name)
 }
 
 // recordWalkFailure counts an entry the walk could not read or resolve.

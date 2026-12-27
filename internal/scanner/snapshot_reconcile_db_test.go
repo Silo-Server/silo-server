@@ -379,6 +379,63 @@ func TestLibraryPathReplacementPrunesRemovedPathSnapshotsDB(t *testing.T) {
 		}
 	})
 
+	t.Run("removed_path_still_covered_by_parent_library", func(t *testing.T) {
+		ctx := t.Context()
+		parentRoot, otherRoot, _ := roots()
+		childRoot := filepath.Join(parentRoot, "Kids")
+		movieDir := snapshotReconcileMovie(t, childRoot, "Alpha (2020)", 1)
+		path := filepath.Join(movieDir, "Alpha (2020).mkv")
+		snapshotReconcileMovie(t, otherRoot, "Beta (2021)", 2)
+		pool, parent, scan := snapshotReconcileLibrary(t, parentRoot)
+		snapshotReconcileScan(t, scan, parent)
+		fileID := snapshotReconcileFileIDs(t, scan, parent.ID, childRoot, 1)[0]
+		item := fmt.Sprintf("overlap-movie-%d", fileID)
+		if _, err := pool.Exec(ctx, `INSERT INTO media_items (content_id, type, title, status)
+			VALUES ($1, 'movie', 'Alpha', 'released')`, item); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() {
+			_, _ = pool.Exec(context.Background(), `DELETE FROM media_items WHERE content_id = $1`, item)
+		})
+		if err := scan.fileRepo.UpdateContentID(ctx, fileID, path, item); err != nil {
+			t.Fatal(err)
+		}
+		if err := scan.libraryRepo.UpsertForMovieFile(ctx, item, parent.ID, fileID); err != nil {
+			t.Fatal(err)
+		}
+
+		// Scanning the nested root last hands the same file row to the child.
+		child := &models.MediaFolder{ID: seedDeadRootTestFolder(t, pool, "movies", "Kids"), Type: "movies"}
+		snapshotReconcileSetPaths(t, pool, child, []string{childRoot, otherRoot})
+		snapshotReconcileScan(t, scan, child)
+		if got := snapshotReconcileFileIDs(t, scan, child.ID, childRoot, 1)[0]; got != fileID {
+			t.Fatalf("child scan got file %d, want %d", got, fileID)
+		}
+		snapshotReconcileRead(t, pool, child.ID, movieDir, 3)
+		snapshotReconcileSetPaths(t, pool, child, []string{otherRoot})
+		result := snapshotReconcileScan(t, scan, child)
+		if result.FilesDeleted != 0 {
+			t.Errorf("deleted %d files, want none", result.FilesDeleted)
+		}
+		snapshotReconcileRead(t, pool, child.ID, movieDir, 0)
+		var stale bool
+		if err := pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM media_item_libraries
+			WHERE media_folder_id = $1 AND content_id = $2)`, child.ID, item).Scan(&stale); err != nil {
+			t.Fatal(err)
+		}
+		if stale {
+			t.Error("removed root still supplies a movie membership")
+		}
+		file, err := scan.fileRepo.GetByPath(ctx, path)
+		if err != nil {
+			t.Fatalf("shared file after removing child root: %v", err)
+		}
+		if file.ID != fileID || file.MediaFolderID != parent.ID || file.ContentID != item || file.MissingSince != nil {
+			t.Errorf("file %d in library %d, item %q, missing since %v, want present file %d in library %d for %q",
+				file.ID, file.MediaFolderID, file.ContentID, file.MissingSince, fileID, parent.ID, item)
+		}
+	})
+
 	t.Run("stale_scan_keeps_new_path_rows", func(t *testing.T) {
 		aRoot, bRoot, cRoot := roots()
 		snapshotReconcileMovie(t, aRoot, "Alpha (2020)", 1)

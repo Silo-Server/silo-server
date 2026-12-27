@@ -1271,7 +1271,6 @@
 ./internal/scanner TestScanFileRetriesInterruptedRenameDB
 ./internal/scanner TestIdleSubtreeRescanLeavesUnchangedRowsDB
 ./internal/scanner TestCompleteRescanPrunesUnseenSnapshotsDB
-./internal/scanner TestLibraryPathReplacementPrunesRemovedPathSnapshotsDB
 ./internal/scanner TestFullScanReportsOfflineNestedRootsDB
 ./internal/scanner TestFullScanPreservesCatalogItemForRenewedMoveDB
 ./internal/scanner TestFullScanKeepsHeldMoveWhenCandidateLookupFailsDB

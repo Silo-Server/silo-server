@@ -1,4 +1,5 @@
-package scanner
+// Package scanignore applies the filesystem rules shared by scans and library cleanup.
+package scanignore
 
 import (
 	"errors"
@@ -11,105 +12,32 @@ import (
 	"github.com/Silo-Server/silo-server/internal/fspath"
 )
 
-// scopeLibraryRoot returns the most specific configured library root that
-// contains path, or "" when none does.
-func scopeLibraryRoot(path string, libraryRoots []string) string {
-	root := ""
-	for _, candidate := range libraryRoots {
-		candidate = filepath.Clean(candidate)
-		if pathWithinAnyRoot(path, []string{candidate}) && len(candidate) > len(root) {
-			root = candidate
-		}
-	}
-	return root
+// ignoredDirNames holds the NAS and OS housekeeping directory names skipped
+// during scanning, lower case. Hidden directories are skipped by their dot
+// prefix (SkippedDirName), so none are listed here.
+var ignoredDirNames = map[string]bool{
+	"@recycle":     true,
+	"@eadir":       true,
+	"#recycle":     true,
+	"$recycle.bin": true,
+	// Left by unzipping an archive made on macOS.
+	"__macosx": true,
 }
 
-// scanRootIgnoreRules loads the rules above a scoped folder walk, stopping at
-// the outermost configured library root that contains it: a full scan walks a
-// root nested in another as part of the outer one (compactScanRoots), so the
-// outer root's rules apply below it. Rules outside that root cannot affect a
-// library.
-// A failed ancestor read makes the scope incomplete, so callers must protect it
-// from missing-file reconciliation. The scope is also ignored when it, or a
-// directory between it and the root, has a name the walk skips
-// (SkippedDirName), so a scoped scan never reads what a full scan passes over.
-func scanRootIgnoreRules(path string, libraryRoots []string) ([]ignoreRules, bool, error) {
-	return ancestorIgnoreRules(path, libraryRoots, fspath.ReadDir, false, nil)
+// SkippedDirName reports whether scans skip a directory with this name below
+// a library root, together with everything under it: a hidden (dot-prefixed)
+// directory, as in Jellyfin, or a NAS or OS housekeeping folder. A configured
+// library root is walked whatever its name.
+func SkippedDirName(name string) bool {
+	return strings.HasPrefix(name, ".") || ignoredDirNames[strings.ToLower(name)]
 }
 
-// ancestorIgnoreRules is scanRootIgnoreRules with the directory listing it
-// reads each ancestor's ignore files from. file says path is a regular file,
-// so it is matched as one even if it has vanished since the caller saw it.
-// visit, when set, sees each ancestor the walk enters, outermost first, with
-// the rules that apply to its entries. Returning true ends the pass there: the
-// result is the rules inherited from above that ancestor, which a walk rooted
-// at it starts from, and it is not ignored.
-func ancestorIgnoreRules(path string, libraryRoots []string, listDir func(string) ([]fs.DirEntry, error), file bool, visit func(dir string, rules []ignoreRules, entries []fs.DirEntry) bool) ([]ignoreRules, bool, error) {
-	path = filepath.Clean(path)
-	root := ""
-	for _, candidate := range compactScanRoots(libraryRoots) {
-		if pathWithinAnyRoot(path, []string{candidate}) {
-			root = candidate
-			break
-		}
-	}
-	if root == "" || root == path {
-		return nil, false, nil
-	}
-	var parents []string
-	for dir := filepath.Dir(path); ; dir = filepath.Dir(dir) {
-		parents = append(parents, dir)
-		if dir == root {
-			break
-		}
-	}
-	var rules []ignoreRules
-	for i := len(parents) - 1; i >= 0; i-- {
-		dir := parents[i]
-		if dir != root && SkippedDirName(filepath.Base(dir)) {
-			return rules, true, nil
-		}
-		if ignoreRulesMatch(rules, dir, true) {
-			return rules, true, nil
-		}
-		entries, err := listDir(dir)
-		if err != nil {
-			return nil, false, fmt.Errorf("read ignore ancestor %s: %w", dir, err)
-		}
-		inherited := rules
-		var skip bool
-		rules, skip, err = dirIgnoreRules(rules, dir, dir, entries)
-		if err != nil {
-			return nil, false, err
-		}
-		if skip {
-			return rules, true, nil
-		}
-		if visit != nil && visit(dir, rules, entries) {
-			return inherited, false, nil
-		}
-	}
-	// A scope is a directory unless the filesystem says otherwise.
-	isDir := !file
-	if !file {
-		if info, err := fspath.Stat(path); err == nil {
-			isDir = info.IsDir()
-		}
-	}
-	if isDir && SkippedDirName(filepath.Base(path)) {
-		return rules, true, nil
-	}
-	return rules, ignoreRulesMatch(rules, path, isDir), nil
-}
-
-// FileIgnored reports whether a library walk skips file: ignore files from
-// its configured library root down exclude it or a directory above it, or one
-// of those directories has a name the walk passes over (SkippedDirName). An
-// error means an ignore file or directory on the way could not be read, which
-// a walk records as a failure there.
-func FileIgnored(file string, libraryRoots []string) (bool, error) {
-	_, ignored, err := ancestorIgnoreRules(file, libraryRoots, ignoreFileEntries, true, nil)
-	return ignored, err
+// SkippedFileName reports whether scans skip a file with this name (a base
+// name or a full path): a hidden (dot-prefixed) file, as in Jellyfin. That
+// covers the AppleDouble "._" file macOS writes beside every file it copies
+// to a network share, which keeps the original's extension.
+func SkippedFileName(name string) bool {
+	return strings.HasPrefix(filepath.Base(name), ".")
 }
 
 // ignoreFileEntries lists only the ignore files in dir. FileIgnored runs for
@@ -117,7 +45,7 @@ func FileIgnored(file string, libraryRoots []string) (bool, error) {
 // of files for each of them would cost far more than three lookups.
 func ignoreFileEntries(dir string) ([]fs.DirEntry, error) {
 	entries := make([]fs.DirEntry, 0, 3)
-	for _, name := range []string{ignoreMarkerNoMedia, ignoreFileName, siloIgnoreFileName} {
+	for _, name := range []string{IgnoreMarkerNoMedia, IgnoreFileName, siloIgnoreFileName} {
 		info, err := fspath.Lstat(filepath.Join(dir, name))
 		switch {
 		case err == nil:
@@ -129,18 +57,93 @@ func ignoreFileEntries(dir string) ([]fs.DirEntry, error) {
 	return entries, nil
 }
 
-// libraryRootSkipped reports whether root's own ignore files exclude the whole
-// root. It checks only the two marker names instead of listing the root, which
-// can hold many thousands of entries.
-func libraryRootSkipped(root string) (bool, error) {
-	entries := make([]fs.DirEntry, 0, 2)
-	for _, name := range []string{ignoreFileName, ignoreMarkerNoMedia} {
-		if info, err := fspath.Lstat(filepath.Join(root, name)); err == nil {
-			entries = append(entries, fs.FileInfoToDirEntry(info))
+// Ancestors loads rules from root through the parent of path. The caller
+// supplies a cleaned path and the outermost library root containing it.
+func Ancestors(path, root string, listDir func(string) ([]fs.DirEntry, error), file bool, visit func(dir string, rules []Rules, entries []fs.DirEntry) bool) ([]Rules, bool, error) {
+	return ancestors(path, root, listDir, file, visit, nil)
+}
+
+func ancestors(path, root string, listDir func(string) ([]fs.DirEntry, error), file bool, visit func(dir string, rules []Rules, entries []fs.DirEntry) bool, cache FileFilter) ([]Rules, bool, error) {
+	var parents []string
+	for dir := filepath.Dir(path); ; dir = filepath.Dir(dir) {
+		if dir != root && filepath.Dir(dir) == dir {
+			return nil, false, fmt.Errorf("%s is outside library root %s", path, root)
+		}
+		parents = append(parents, dir)
+		if dir == root {
+			break
 		}
 	}
-	_, skip, err := dirIgnoreRules(nil, root, root, entries)
-	return skip, err
+	var rules []Rules
+	for i := len(parents) - 1; i >= 0; i-- {
+		dir := parents[i]
+		key := directory{root, dir}
+		if state, ok := cache[key]; ok {
+			if state.ignored {
+				return state.rules, true, nil
+			}
+			rules = state.rules
+			continue
+		}
+		if dir != root && SkippedDirName(filepath.Base(dir)) {
+			return rules, true, nil
+		}
+		if Match(rules, dir, true) {
+			return rules, true, nil
+		}
+		entries, err := listDir(dir)
+		if err != nil {
+			return nil, false, fmt.Errorf("read ignore ancestor %s: %w", dir, err)
+		}
+		inherited := rules
+		var skip bool
+		rules, skip, err = Directory(rules, dir, dir, entries)
+		if err != nil {
+			return nil, false, err
+		}
+		if cache != nil {
+			// Each child must append to its own copy of these rules.
+			rules = rules[:len(rules):len(rules)]
+			cache[key] = fileRules{rules, skip}
+		}
+		if skip {
+			return rules, true, nil
+		}
+		if visit != nil && visit(dir, rules, entries) {
+			return inherited, false, nil
+		}
+	}
+
+	// A scope is a directory unless the filesystem says otherwise.
+	isDir := !file
+	if !file {
+		if info, err := fspath.Stat(path); err == nil {
+			isDir = info.IsDir()
+		}
+	}
+	if isDir && SkippedDirName(filepath.Base(path)) {
+		return rules, true, nil
+	}
+	return rules, Match(rules, path, isDir), nil
+}
+
+// FileFilter reuses the inherited rules for files in the same directory
+// during one batch. A nested library can have different rules for that
+// directory, so the configured root is part of the key.
+type FileFilter map[directory]fileRules
+
+type directory struct{ root, dir string }
+type fileRules struct {
+	rules   []Rules
+	ignored bool
+}
+
+func (f FileFilter) FileIgnored(file, root string) (bool, error) {
+	if file == root {
+		return false, nil
+	}
+	_, ignored, err := ancestors(file, root, ignoreFileEntries, true, nil, f)
+	return ignored, err
 }
 
 // Filesystem ignore conventions honored during scans:
@@ -158,29 +161,22 @@ func libraryRootSkipped(root string) (bool, error) {
 //     whole subtree.
 
 const (
-	ignoreFileName      = ".ignore"
-	ignoreMarkerNoMedia = ".nomedia"
+	IgnoreFileName      = ".ignore"
+	IgnoreMarkerNoMedia = ".nomedia"
 	siloIgnoreFileName  = ".siloignore"
 )
 
 // IsIgnoreFile reports whether name (a base name) is one of the ignore files
 // above. They are hidden files the scan reads as rules rather than skipping.
 func IsIgnoreFile(name string) bool {
-	return name == ignoreFileName || name == ignoreMarkerNoMedia || name == siloIgnoreFileName
+	return name == IgnoreFileName || name == IgnoreMarkerNoMedia || name == siloIgnoreFileName
 }
 
-// HiddenFile reports whether a change to path concerns a hidden file scans
-// skip (SkippedFileName), so it needs no scan. Ignore files are hidden too,
-// but scans read them, so a change to one is not a hidden-file change.
-func HiddenFile(path string) bool {
-	return SkippedFileName(path) && !IsIgnoreFile(filepath.Base(path))
-}
-
-// ignoreRules is one parsed ignore file: the logical path of the directory it
+// Rules is one parsed ignore file: the logical path of the directory it
 // lives in plus its patterns. A .siloignore holds glob patterns
 // (filepath.Match semantics, so `*` matches within one path segment and `/`
 // is literal); an .ignore holds gitignore patterns.
-type ignoreRules struct {
+type Rules struct {
 	basePath    string
 	patterns    []string
 	gitPatterns []gitIgnorePattern
@@ -194,23 +190,23 @@ type gitIgnorePattern struct {
 	anchored bool     // a "/" before the end matches from the file's directory
 }
 
-// dirIgnoreRules applies a directory's own ignore files. skip reports that the
+// Directory applies a directory's own ignore files. skip reports that the
 // directory is excluded entirely, together with everything under it: it holds
 // .nomedia, or an .ignore without a valid pattern. Otherwise rules is the rule
 // set its children inherit. Only regular files count as ignore files. One the
 // listing names but that cannot be read is an error: treating it as absent
 // would import what it excludes, then retire all of it once it reads again.
 // One removed since the listing is absent.
-func dirIgnoreRules(inherited []ignoreRules, dirLogicalPath, dirPhysicalPath string, entries []fs.DirEntry) (rules []ignoreRules, skip bool, err error) {
+func Directory(inherited []Rules, dirLogicalPath, dirPhysicalPath string, entries []fs.DirEntry) (rules []Rules, skip bool, err error) {
 	var hasIgnore, hasSiloIgnore bool
 	for _, entry := range entries {
 		if !entry.Type().IsRegular() {
 			continue
 		}
 		switch entry.Name() {
-		case ignoreMarkerNoMedia:
+		case IgnoreMarkerNoMedia:
 			return inherited, true, nil
-		case ignoreFileName:
+		case IgnoreFileName:
 			hasIgnore = true
 		case siloIgnoreFileName:
 			hasSiloIgnore = true
@@ -218,7 +214,7 @@ func dirIgnoreRules(inherited []ignoreRules, dirLogicalPath, dirPhysicalPath str
 	}
 	rules = inherited
 	if hasIgnore {
-		content, ok, err := readIgnoreFile(dirPhysicalPath, ignoreFileName)
+		content, ok, err := readIgnoreFile(dirPhysicalPath, IgnoreFileName)
 		if err != nil {
 			return inherited, false, err
 		}
@@ -227,7 +223,7 @@ func dirIgnoreRules(inherited []ignoreRules, dirLogicalPath, dirPhysicalPath str
 			if len(patterns) == 0 {
 				return inherited, true, nil
 			}
-			rules = append(rules, ignoreRules{basePath: dirLogicalPath, gitPatterns: patterns})
+			rules = append(rules, Rules{basePath: dirLogicalPath, gitPatterns: patterns})
 		}
 	}
 	if hasSiloIgnore {
@@ -236,7 +232,7 @@ func dirIgnoreRules(inherited []ignoreRules, dirLogicalPath, dirPhysicalPath str
 			return inherited, false, err
 		}
 		if patterns := parseIgnorePatterns(content); len(patterns) > 0 {
-			rules = append(rules, ignoreRules{basePath: dirLogicalPath, patterns: patterns})
+			rules = append(rules, Rules{basePath: dirLogicalPath, patterns: patterns})
 		}
 	}
 	return rules, false, nil
@@ -253,17 +249,6 @@ func readIgnoreFile(dir, name string) (content string, ok bool, err error) {
 		return "", false, fmt.Errorf("read ignore file: %w", err)
 	}
 	return ignoreFileText(data), true, nil
-}
-
-// DirSkipped reports whether a directory's own ignore files exclude it and
-// everything under it: it holds .nomedia, or an .ignore without a valid
-// pattern. entries is the directory's listing. Real-time library monitoring
-// uses it, so it skips exactly the directories a scan skips. It returns an
-// error when an ignore file in the listing cannot be read; a scan records a
-// walk failure there.
-func DirSkipped(dir string, entries []fs.DirEntry) (bool, error) {
-	_, skip, err := dirIgnoreRules(nil, dir, dir, entries)
-	return skip, err
 }
 
 // ignoreFileText returns ignore-file content in fspath encoding, the form the
@@ -449,12 +434,12 @@ func matchGlobSegments(pattern, name []string) bool {
 	return len(name) == 0
 }
 
-// ignoreRulesMatch reports whether logicalPath matches the inherited rules.
+// Match reports whether logicalPath matches the inherited rules.
 // Patterns apply to the entry's own path relative to each rule's directory;
 // matching directories are pruned by the caller, which is what excludes whole
 // subtrees. Any .siloignore match excludes the entry. Among .ignore patterns
 // the last match wins, so a deeper file or a later "!" line can re-include it.
-func ignoreRulesMatch(rules []ignoreRules, logicalPath string, isDir bool) bool {
+func Match(rules []Rules, logicalPath string, isDir bool) bool {
 	gitIgnored := false
 	for _, rule := range rules {
 		rel, err := filepath.Rel(rule.basePath, logicalPath)

@@ -5,6 +5,8 @@
 # A provider's answer, a reset or an Identify replaces the work id a book's own
 # files name.
 ./internal/catalog TestFileWorkIDOutranksProviderDB
+# Deleting the last library to scan a shared movie loses its playable file and subtitles.
+./internal/catalog TestFolderDeleteKeepsOverlappingLibraryFilesDB
 # The History page loses removed titles or shows them to a restricted profile.
 ./internal/catalog TestHistoryWithoutLibraryDB
 # A viewer sees the title of a collection that holds only titles their limits
