@@ -1991,12 +1991,14 @@ another track is the remedy. The same applies to an xHE-AAC track the client
 cannot play when FFmpeg lacks a decoder for part of it. FFmpeg decodes some
 xHE-AAC files and not others, so before converting one the server decodes ten
 seconds from its start, its middle, and the position playback starts from. A
+server process decodes for four plans at once. A plan that has no result within
+six seconds, waiting included, converts the track without one. A
 conversion that still reaches a part FFmpeg cannot decode stops there: the
 progressive response breaks off, and HLS segments from that point on fail,
 while the earlier ones stay playable. Segments finished while the server checks
 FFmpeg's message wait for the outcome, for ten seconds at most. If the check gets
 no answer, it is repeated without holding anything back, until it has one or the
-conversion ends. The server process that ran the conversion remembers the track
+conversion ends. Later messages are checked meanwhile. The server process that ran the conversion remembers the track
 as it was when FFmpeg opened it. While it does, a repeated request there fails at
 once without another conversion, and a file that replaces it is checked afresh. It forgets the track when it restarts, and can
 forget it earlier because it keeps a limited number of results. The next request

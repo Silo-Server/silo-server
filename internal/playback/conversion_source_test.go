@@ -1,6 +1,7 @@
 package playback
 
 import (
+	"context"
 	"errors"
 	"os"
 	"path/filepath"
@@ -56,6 +57,43 @@ func TestConversionDoesNotTakeAnUnreadableFileForAReplacedOne(t *testing.T) {
 
 	if err := awaitExit(t, s); err != nil {
 		t.Errorf("the run ended with %v", err)
+	}
+}
+
+// A file on a disk that hangs uses up a lookup. The next one must still get to
+// the files after it.
+func TestJoinedConversionAsksAHangingFileLast(t *testing.T) {
+	ffmpeg, _ := standInConverter(t, "")
+	writeProbeScript(t, ffmpeg, "if grep -q hangs \"$input\"; then : >\"$input.asked\"; exec sleep 60; fi\n")
+	failSample(t, ffmpeg, 0, 6)
+	hangs := writeProbeFile(t, "hangs")
+	source := transcodeConversionSource(t.Context(), standInHLSOpts(t, ffmpeg, 54, hangs, writeProbeFile(t, "xHE-AAC")))
+	now := time.Now()
+	lookup := func() (undecodable, answered bool) {
+		ctx, cancel := context.WithCancel(t.Context())
+		defer cancel()
+		ended := make(chan struct{})
+		go func() {
+			defer close(ended)
+			_, undecodable, answered = source.confirmUndecodable(ctx, decoderMessages{first: now, last: now})
+		}()
+		for {
+			select {
+			case <-ended:
+				return undecodable, answered
+			case <-time.After(5 * time.Millisecond):
+				if os.Remove(hangs+".asked") == nil {
+					cancel() // stands in for the timeout
+				}
+			}
+		}
+	}
+
+	if _, answered := lookup(); answered {
+		t.Fatal("the file that hangs has an answer")
+	}
+	if undecodable, _ := lookup(); !undecodable {
+		t.Error("the second lookup did not check the next file")
 	}
 }
 

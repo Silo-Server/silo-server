@@ -497,7 +497,8 @@ func TestJoinedConversionKeepsSegmentsFromDuringACheck(t *testing.T) {
 func TestConversionBoundsTheWaitingChecks(t *testing.T) {
 	ffmpeg, _ := standInConverter(t, "")
 	release := holdProbe(t, ffmpeg)
-	guard := &audioConversionGuard{ctx: t.Context(), source: newConversionSource(t.Context(), ffmpeg, writeProbeFile(t, "LC"), 0)}
+	source := transcodeConversionSource(t.Context(), standInHLSOpts(t, ffmpeg, 0, writeProbeFile(t, "LC"), writeProbeFile(t, "LC")))
+	guard := &audioConversionGuard{ctx: t.Context(), source: source}
 	started := time.Now()
 	for i := range 1000 {
 		guard.suspect(started.Add(time.Duration(i) * 2 * decoderMessageLag))
@@ -510,7 +511,7 @@ func TestConversionBoundsTheWaitingChecks(t *testing.T) {
 	if waiting > 10 {
 		t.Errorf("%d checks wait", waiting)
 	}
-	if guard.failed() || unchecked(guard) {
+	if guard.verdict() {
 		t.Error("damaged packets of ordinary AAC count as undecodable")
 	}
 }
@@ -524,12 +525,15 @@ func TestConversionAsksFFprobeAgain(t *testing.T) {
 		failures   int
 	}{
 		{name: "at once", failures: 1, body: ffmpegMissingAACDecoder},
-		{name: "when the run ends", failures: 2, body: ffmpegMissingAACDecoder + ffmpegRepeatedAACDecoder + "sleep 0.5\n"},
+		{name: "when the run ends", failures: 2, body: ffmpegMissingAACDecoder + ffmpegRepeatedAACDecoder + "until [ -e asked.ts ]; do sleep 0.01; done\n"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			ffmpeg, _ := standInConverter(t, test.body+"sleep 0.1\necho late >seg_00000.ts\nsleep 0.2\n")
 			writeProbeScript(t, ffmpeg, fmt.Sprintf("tries=${0%%/*}/tries\necho >>\"$tries\"\n[ $(wc -l <\"$tries\") -gt %d ] || exit 1\n", test.failures))
 			s := startStandInHLS(t, ffmpeg, 0, writeProbeFile(t, "xHE-AAC"))
+			if test.failures >= audioLookupTries {
+				awaitLetGo(t, s)
+			}
 
 			if err := awaitExit(t, s); !errors.Is(err, errAudioUndecodable) {
 				t.Errorf("the run ended with %v, want %v", err, errAudioUndecodable)
@@ -544,10 +548,11 @@ func TestConversionAsksFFprobeAgain(t *testing.T) {
 // With an ffprobe that never answers, every message must not cost the listener
 // another wait.
 func TestConversionStopsAskingAnFFprobeThatFails(t *testing.T) {
-	ffmpeg, _ := standInConverter(t, strings.Repeat(ffmpegMissingAACDecoder+"sleep 0.1\n", 5)+"echo good >seg_00000.ts\n")
+	ffmpeg, _ := standInConverter(t, strings.Repeat(ffmpegMissingAACDecoder+"sleep 0.1\n", 5)+"until [ -e asked.ts ]; do sleep 0.01; done\necho good >seg_00000.ts\n")
 	asked := filepath.Join(filepath.Dir(ffmpeg), "asked")
 	writeProbeScript(t, ffmpeg, "echo >>'"+asked+"'\nexit 1\n")
 	s := startStandInHLS(t, ffmpeg, 0, writeProbeFile(t, "xHE-AAC"))
+	awaitLetGo(t, s)
 
 	if err := awaitExit(t, s); err != nil {
 		t.Errorf("the run ended with %v", err)
@@ -586,9 +591,12 @@ func TestJoinedConversionChecksTheFilesItRead(t *testing.T) {
 		{name: "xHE-AAC before the seek", first: "xHE-AAC", second: "LC", seekSeconds: 72},
 		{name: "xHE-AAC first", first: "xHE-AAC", second: "LC", want: errAudioUndecodable},
 		{name: "xHE-AAC not reached", first: "LC", second: "xHE-AAC"},
+		{name: "unsupported xHE-AAC after an unreadable file", first: "unreadable", second: "xHE-AAC", seekSeconds: 54, unsupported: [2]int{0, 6}, want: errAudioUndecodable},
+		{name: "playable xHE-AAC after an unreadable file", first: "unreadable", second: "xHE-AAC", seekSeconds: 54},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			ffmpeg, _ := standInConverter(t, ffmpegMissingAACDecoder)
+			writeProbeScript(t, ffmpeg, "grep -q unreadable \"$input\" && exit 1\n")
 			if test.unsupported != [2]int{} {
 				failSample(t, ffmpeg, test.unsupported[0], test.unsupported[1])
 			}

@@ -97,6 +97,8 @@ type conversionFile struct {
 	// opened is set once the file FFmpeg opened is known to be the one profiled.
 	// A file that replaces it later is not what the run reads.
 	opened bool
+	// unanswered is set while the last lookup that asked about the file failed.
+	unanswered bool
 	// decodedFrom and decodedTo are the last stretch found to decode.
 	decodedFrom, decodedTo float64
 }
@@ -218,52 +220,82 @@ func (c *conversionSource) confirmUndecodable(ctx context.Context, messages deco
 // damaged packet of ordinary AAC. So can the first ones after a seek, because
 // FFmpeg may read the book from its beginning to get there. Then only an
 // xHE-AAC file near the message that fails on its own proves anything.
+//
+// A file that gives no answer does not keep the others from being checked, but
+// leaves the messages unanswered if none of those failed.
 func (c *conversionSource) undecodableFrom(ctx context.Context, messages decoderMessages) (from float64, failed *conversionFile, found bool, err error) {
 	decoded, reached := c.messageWindow(messages)
-	if started := c.startFile(); started == 0 || decoded > c.seekSeconds {
-		file := &c.files[started]
-		xheAAC, err := c.xheAAC(ctx, file)
-		if err != nil {
-			return 0, nil, false, err
+	start := &c.files[c.startFile()]
+	setup := start == &c.files[0] || decoded > c.seekSeconds
+	var files, last []*conversionFile
+	for i := range c.files[c.startFile():] {
+		file := &c.files[c.startFile()+i]
+		switch {
+		case (file != start || !setup) && max(decoded, file.start) >= min(reached, file.end):
+		case file.unanswered:
+			// It can hang again and use up the time of this lookup too.
+			last = append(last, file)
+		default:
+			files = append(files, file)
 		}
-		if xheAAC {
-			if started < len(c.files)-1 && reached > file.end {
+	}
+	files = append(files, last...)
+	var unanswered error
+	for _, file := range files {
+		xheAAC, err := c.xheAAC(ctx, file)
+		if xheAAC && file == start && setup {
+			if start != &c.files[len(c.files)-1] && reached > start.end {
 				// The message can be about the next file. Without an answer,
 				// only starts in this one are refused.
-				_, file, _, _ = c.unsupportedFile(ctx, decoded, reached)
+				return decoded, c.unsupportedFile(ctx, files, decoded, reached), true, nil
 			}
-			return decoded, file, true, nil
+			return decoded, start, true, nil
+		}
+		fails := false
+		if xheAAC {
+			from, fails, err = c.failsAlone(ctx, file, decoded, reached)
+		}
+		file.unanswered = err != nil
+		switch {
+		case fails:
+			for _, other := range files {
+				if other.unanswered {
+					// The messages can be about this one just as well.
+					from = min(from, max(decoded, other.start))
+				}
+			}
+			return from, file, true, nil
+		case err != nil && (ctx.Err() != nil || errors.Is(err, errConversionFileReplaced)):
+			return 0, nil, false, err
+		case err != nil:
+			unanswered = err
 		}
 	}
-	return c.unsupportedFile(ctx, decoded, reached)
+	return 0, nil, false, unanswered
 }
 
-// unsupportedFile looks between two positions on the book's timeline for an
-// xHE-AAC file that fails on its own, and returns where in it that starts.
-func (c *conversionSource) unsupportedFile(ctx context.Context, decoded, reached float64) (from float64, failed *conversionFile, found bool, err error) {
-	started := c.startFile()
-	for i := range c.files[started:] {
-		file := &c.files[started+i]
-		from, to := max(decoded, file.start), min(reached, file.end)
-		if from >= to {
-			continue
-		}
-		xheAAC, err := c.xheAAC(ctx, file)
-		if err != nil {
-			return 0, nil, false, err
-		}
-		if !xheAAC {
-			continue
-		}
-		decodes, err := c.decodes(ctx, file, from, to)
-		if err != nil {
-			return 0, nil, false, err
-		}
-		if !decodes {
-			return from, file, true, nil
+// unsupportedFile returns the first of files that is xHE-AAC and fails on its
+// own between two positions on the book's timeline, or nil.
+func (c *conversionSource) unsupportedFile(ctx context.Context, files []*conversionFile, decoded, reached float64) *conversionFile {
+	for _, file := range files {
+		if xheAAC, _ := c.xheAAC(ctx, file); xheAAC {
+			if _, fails, _ := c.failsAlone(ctx, file, decoded, reached); fails {
+				return file
+			}
 		}
 	}
-	return 0, nil, false, nil
+	return nil
+}
+
+// failsAlone reports whether an xHE-AAC file fails on its own between two
+// positions on the book's timeline, and where in it that starts.
+func (c *conversionSource) failsAlone(ctx context.Context, file *conversionFile, decoded, reached float64) (from float64, fails bool, err error) {
+	from, to := max(decoded, file.start), min(reached, file.end)
+	if from >= to {
+		return 0, false, nil
+	}
+	decodes, err := c.decodes(ctx, file, from, to)
+	return from, err == nil && !decodes, err
 }
 
 // decodes reports whether FFmpeg can decode the xHE-AAC of file between from
