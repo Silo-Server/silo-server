@@ -46610,7 +46610,7 @@ export interface components {
        */
       observed_throughput_kbps?: number;
       /**
-       * @description What the play came from: library, or tv for a play started from a TV channel after tuneTVChannel. Omitted means library. It labels the play in the admin session and history views and changes nothing about what the caller may play or how. tv requires progress_persistence client, so the play writes no resume point.
+       * @description What the play came from: library, or tv for a play started from a TV channel after tuneTVChannel. Omitted means library. It labels the play in the admin session and history views and changes nothing about what the caller may play. With tv, a fallback to another version prefers one as long as the requested file, and moves start_position so that both would end together, or to 0 when that is before its beginning, and it then ends early. tv requires progress_persistence client, so the play writes no resume point.
        * @enum {string}
        */
       origin?: "library" | "tv";
@@ -52746,7 +52746,7 @@ export interface components {
     };
     TVTune: {
       /**
-       * @description The library file the channel is playing. Start it with startPlayback, sending start_position_seconds as start_position, progress_persistence client, allow_alternate_versions false and origin tv. Playback start checks the profile's access to the file again
+       * @description The library file the channel is playing. Start it, or a single-file version of the same edition within 5 seconds of its length, with startPlayback, sending start_position_seconds plus its length minus this file's, or 0 when that is negative, as start_position, progress_persistence client and origin tv. Playback start checks the profile's access to the file again
        * @example 1
        */
       file_id?: string;
