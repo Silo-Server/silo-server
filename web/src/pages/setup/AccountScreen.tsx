@@ -1,6 +1,7 @@
 import { useId, useState } from "react";
 import type { ReactNode } from "react";
 
+import { v2ErrorText } from "@/api/v2/request";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -197,7 +198,7 @@ export function CreateProfileScreen({ onCreated }: { onCreated: () => void }) {
       onCreated();
     } catch (err) {
       setBusy(false);
-      setError(err instanceof Error ? err.message : t("web.setup.account.createProfileFailed"));
+      setError(v2ErrorText(err, t("web.setup.account.createProfileFailed")));
     }
   }
 

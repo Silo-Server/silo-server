@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from "react";
 
-import { V2ProblemError } from "@/api/v2/request";
+import { V2ProblemError, v2ErrorText } from "@/api/v2/request";
 import { MobilePushPrivacyDisclosure } from "@/components/notifications/MobilePushPrivacyDisclosure";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -74,15 +74,21 @@ export function ChoicesScreen({ onBack }: { onBack: () => void }) {
     try {
       // One request, so setup never ends without the choices, or keeps the
       // choices without ending. Online marker lookups wait for setup.completed.
-      await form.apply({
+      const saved = await form.apply({
         ...Object.fromEntries(form.dirtyKeys.map((key) => [key, form.getValue(key)])),
         [SHARE_KEY]: String(share),
         "setup.completed": "true",
       });
+      // The wizard moves on when the settings it reads again say so. If that
+      // read failed, setup is over all the same: offer the read, not the save.
+      if (!saved.settingsSnapshot) {
+        setBusy(false);
+        setError({ message: t("web.setup.choices.loadFailed"), stale: true });
+      }
     } catch (err) {
       setBusy(false);
       setError({
-        message: err instanceof Error ? err.message : t("web.setup.choices.saveFailed"),
+        message: v2ErrorText(err, t("web.setup.choices.saveFailed")),
         // Another admin, or another tab, saved settings since these loaded.
         stale: err instanceof V2ProblemError && (err.status === 412 || err.status === 409),
       });

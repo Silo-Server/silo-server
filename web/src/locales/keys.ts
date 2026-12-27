@@ -20381,7 +20381,8 @@ export type MessageKey =
   | "web.setup.ready.nextGraphicsDetail"
   | "web.admin.common.setupBanner.title"
   | "web.admin.common.setupBanner.description"
-  | "web.admin.common.setupBanner.action";
+  | "web.admin.common.setupBanner.action"
+  | "web.setup.media.librariesFailed";
 
 export interface AppLocale {
   tag: string;

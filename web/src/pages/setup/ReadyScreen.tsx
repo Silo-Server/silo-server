@@ -8,6 +8,7 @@ import {
   UserPlus,
   type LucideIcon,
 } from "lucide-react";
+import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link, Navigate } from "react-router";
 import { toast } from "sonner";
@@ -32,22 +33,37 @@ import { formatLocale } from "@/lib/appLocale";
 import { copyTextToClipboard } from "@/lib/clipboard";
 import { hardwareVerified } from "@/pages/admin-settings/playbackSettings.utils";
 
-import { SetupHeading, SetupPage } from "./SetupFrame";
+import { SetupHeading, SetupPage, SetupProblem } from "./SetupFrame";
 
 const POSTERS = 12;
 const REFRESH_MS = 4_000;
-// Matching goes on after a scan ends. Give it a few minutes, not forever: a
-// small library never fills the wall.
-const MATCHING_READS = 45;
+// The live channel takes a moment to report the scans adding a library queued.
+const SCAN_REPORT_MS = 10_000;
+// Matching brings titles and posters after a scan ends. A few minutes, not
+// forever: a small library never fills the wall.
+const MATCHING_MS = 180_000;
+
+/** Whether `active` holds, or held in the last `ms`; the first render counts. */
+function useRecently(active: boolean, ms: number): boolean {
+  const [recent, setRecent] = useState(true);
+  useEffect(() => {
+    // Runs when the active stretch ends, before the timer below starts.
+    if (active) return () => setRecent(true);
+    const timer = window.setTimeout(() => setRecent(false), ms);
+    return () => window.clearTimeout(timer);
+  }, [active, ms]);
+  return active || recent;
+}
 
 /** Titles that already have artwork; a match can take a while to bring it. */
 function withPosters<T extends { poster_url?: string }>(items: T[] | undefined): T[] {
   return (items ?? []).filter((item) => item.poster_url);
 }
 
-/** The newest titles, read again while a scan may still add some. */
-function useNewestTitles(refresh: boolean) {
+/** The newest titles, read again while a scan or its matching may add some. */
+function useNewestTitles(enabled: boolean, scanning: boolean) {
   const { profile } = useAuth();
+  const matching = useRecently(scanning, MATCHING_MS);
   return useQuery({
     queryKey: ["setup", "newest-titles", profile?.id],
     queryFn: ({ signal }) =>
@@ -55,10 +71,9 @@ function useNewestTitles(refresh: boolean) {
         query: { sort: "-added_at", limit: 2 * POSTERS, skip_total: true, poster_width: 300 },
         signal,
       }),
+    enabled,
     refetchInterval: (query) =>
-      refresh ||
-      (withPosters(query.state.data?.items).length < POSTERS &&
-        query.state.dataUpdateCount < MATCHING_READS)
+      scanning || (matching && withPosters(query.state.data?.items).length < POSTERS)
         ? REFRESH_MS
         : false,
   });
@@ -66,32 +81,49 @@ function useNewestTitles(refresh: boolean) {
 
 export function ReadyScreen() {
   const t = useT();
+  const settings = useAdminServerSettings();
+  if (settings.data) {
+    // Opened by address before setup ended.
+    if (settings.data["setup.completed"] !== "true") return <Navigate to="/setup" replace />;
+    return <Ready settings={settings.data} />;
+  }
+  if (settings.isError) {
+    return (
+      <SetupProblem
+        step="choices"
+        title={t("web.setup.choices.loadFailed")}
+        onRetry={() => void settings.refetch()}
+      />
+    );
+  }
+  return null;
+}
+
+function Ready({ settings }: { settings: Record<string, string> }) {
+  const t = useT();
   useEventChannel("scans");
   const { data: activeScans = [] } = useActiveScans();
-  const settings = useAdminServerSettings();
   const librariesQuery = useAdminLibraries();
   const libraries = librariesQuery.data ?? [];
-  const scanning = activeScans.length > 0;
-  const titles = useNewestTitles(scanning);
-  const posters = withPosters(titles.data?.items);
-
-  // Opened by address before setup ended.
-  if (settings.data && settings.data["setup.completed"] !== "true") {
-    return <Navigate to="/setup" replace />;
-  }
-
-  const hasTitles = (titles.data?.items.length ?? 0) > 0;
   const noLibraries = librariesQuery.data !== undefined && libraries.length === 0;
-  const waiting = scanning || libraries.some((library) => library.last_scanned_at === null);
-  let lede: MessageKey = "web.setup.ready.ledeNothingFound";
+  const scanning = activeScans.length > 0;
+  const waiting = useRecently(scanning, SCAN_REPORT_MS);
+  const titles = useNewestTitles(!noLibraries, scanning);
+  const posters = withPosters(titles.data?.items);
+  const hasTitles = (titles.data?.items.length ?? 0) > 0;
+
+  let lede: MessageKey | undefined;
   if (noLibraries) lede = "web.setup.ready.ledeNoLibraries";
-  else if (waiting) lede = "web.setup.ready.ledeScanning";
+  else if (scanning) lede = "web.setup.ready.ledeScanning";
   else if (hasTitles) lede = "web.setup.ready.ledeDone";
+  else if (waiting) lede = "web.setup.ready.ledeScanning";
+  // Nothing found is only news once the titles were read.
+  else if (titles.isSuccess) lede = "web.setup.ready.ledeNothingFound";
 
   return (
     <SetupPage wide>
       <div className="setup-ready-top">
-        <SetupHeading title={t("web.setup.done.title")} lede={t(lede)} />
+        <SetupHeading title={t("web.setup.done.title")} lede={lede ? t(lede) : undefined} />
         <Button asChild size="lg">
           {noLibraries ? (
             <Link to="/admin/libraries">{t("web.setup.ready.addLibrary")}</Link>
@@ -142,7 +174,7 @@ export function ReadyScreen() {
           ) : null}
           <Devices />
         </div>
-        <NextSteps settings={settings.data} />
+        <NextSteps settings={settings} />
       </div>
     </SetupPage>
   );
@@ -298,12 +330,11 @@ const GRAPHICS_STEP: NextStep = {
   detail: "web.setup.ready.nextGraphicsDetail",
 };
 
-function NextSteps({ settings }: { settings: Record<string, string> | undefined }) {
+function NextSteps({ settings }: { settings: Record<string, string> }) {
   const t = useT();
   // Only a server left on automatic is worth telling: one with transcoding or
   // acceleration turned off was set that way.
   const automatic =
-    settings !== undefined &&
     settings["playback.transcode_enabled"] !== "false" &&
     (settings["playback.hw_accel"] || "auto") === "auto";
   const hardware = useHWAccelDetection(automatic);
@@ -320,7 +351,7 @@ function NextSteps({ settings }: { settings: Record<string, string> | undefined 
             <Link to={step.to} className="setup-next">
               <step.icon className="text-muted-foreground size-5 shrink-0" aria-hidden="true" />
               <span className="min-w-0 flex-1">
-                <span className="block font-medium">{t(step.title)}</span>
+                <span className="setup-next-title block font-medium">{t(step.title)}</span>
                 <span className="text-muted-foreground block text-sm">{t(step.detail)}</span>
               </span>
               <ChevronRight className="text-muted-foreground size-4 shrink-0" aria-hidden="true" />

@@ -1,9 +1,15 @@
-import { useMemo, useState, type ReactNode } from "react";
+import { useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { Folder, FolderSearch, Trash2 } from "lucide-react";
-import { useQueryClient } from "@tanstack/react-query";
+import { useQueries, useQueryClient } from "@tanstack/react-query";
 import { Link } from "react-router";
 
+import {
+  captureProfileRequestContext,
+  isCapturedProfileAuthorityActive,
+  type ProfileRequestContextSnapshot,
+} from "@/api/client";
 import type { Library } from "@/api/types";
+import { V2ProblemError, v2ErrorText } from "@/api/v2/request";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import FolderBrowser from "@/components/FolderBrowser";
 import { LIBRARY_TYPES, libraryTypeMeta } from "@/components/admin/libraries/libraryTypes";
@@ -23,11 +29,12 @@ import { Skeleton } from "@/components/ui/skeleton";
 import {
   createLibrary,
   fetchFilesystemBrowse,
+  libraryProviderDefaultsQuery,
   useAdminLibraries,
   useDeleteLibrary,
-  useLibraryProviderDefaults,
 } from "@/hooks/queries/admin/libraries";
 import { adminKeys } from "@/hooks/queries/keys";
+import { useMounted } from "@/hooks/useMounted";
 import { numberText, useAppLanguage, useT } from "@/i18n";
 import { SETTINGS_BUTTON } from "@/pages/admin-settings/SettingField";
 import { languageOptions } from "@/player/utils/languageNames";
@@ -45,6 +52,15 @@ import {
 import { SetupForm, SetupHeading, SetupPage, SetupProblem } from "./SetupFrame";
 import { useMediaRoot } from "./useMediaRoot";
 import { useStorageReady } from "./useStorageReady";
+
+/** A path inside a sentence, which stays left to right in every language. */
+function LtrPath({ path }: { path: string }) {
+  return (
+    <span dir="ltr">
+      <PathText path={path} />
+    </span>
+  );
+}
 
 interface FolderDraft {
   checked: boolean;
@@ -69,8 +85,14 @@ export function MediaScreen({ onDone }: { onDone: () => void }) {
   const [drafts, setDrafts] = useState<Record<string, FolderDraft>>({});
   // Folders picked in the browser, beside the ones found.
   const [picked, setPicked] = useState<string[]>([]);
-  const [errors, setErrors] = useState<Record<string, string>>({});
+  const [errors, setErrors] = useState<Record<string, ReactNode>>({});
+  // Folders whose library exists although the list may not say so yet.
+  const [created, setCreated] = useState<string[]>([]);
+  const [pickProblem, setPickProblem] = useState<ReactNode>(null);
   const [busy, setBusy] = useState(false);
+  // Set at once, so a second press before the next render adds nothing twice.
+  const adding = useRef(false);
+  const mounted = useMounted();
   const [browsing, setBrowsing] = useState(false);
   const [removing, setRemoving] = useState<Library | null>(null);
 
@@ -90,19 +112,24 @@ export function MediaScreen({ onDone }: { onDone: () => void }) {
 
   const added = libraries.data ?? [];
   const found = root.data?.state === "found" ? root.data.folders : [];
-  const folders = withoutAddedFolders([...new Set([...picked, ...sortFolders(found)])], added);
+  const folders = withoutAddedFolders(
+    [...new Set([...picked, ...sortFolders(found)])],
+    [...added.flatMap((library) => library.paths), ...created],
+  );
   const draftOf = (path: string) => drafts[path] ?? draftFor(path, typeForFolder(path) !== "");
   const chosen = folders.filter((path) => draftOf(path).checked);
 
-  // Whether an online provider answers for the first type being added. Local
-  // metadata files alone give a library no posters or descriptions.
-  const providerType = chosen.map((path) => draftOf(path).type).find(Boolean) ?? "movies";
-  const providers = useLibraryProviderDefaults(providerType);
-  const noProviders =
-    providers.data !== undefined &&
-    !Object.values(providers.data.levels).some((level) =>
-      level.some((entry) => entry.enabled && !entry.local),
-    );
+  // The chosen types no online provider answers for. Local metadata files
+  // alone give a library no posters or descriptions.
+  const types = [...new Set(chosen.map((path) => draftOf(path).type).filter(Boolean))];
+  const providers = useQueries({ queries: types.map(libraryProviderDefaultsQuery) });
+  const noProviders = providers.some(
+    ({ data }) =>
+      data !== undefined &&
+      !Object.values(data.levels).some((level) =>
+        level.some((entry) => entry.enabled && !entry.local),
+      ),
+  );
 
   function change(path: string, patch: Partial<FolderDraft>) {
     setDrafts((prev) => ({ ...prev, [path]: { ...draftOf(path), ...patch } }));
@@ -113,7 +140,15 @@ export function MediaScreen({ onDone }: { onDone: () => void }) {
     });
   }
 
+  function overlapText(path: string): ReactNode {
+    return t("web.setup.media.overlaps", { path: <LtrPath path={path} /> });
+  }
+
   function pick(paths: string[]) {
+    // A folder in or around a library is one Silo has already.
+    const taken = added.flatMap((library) => library.paths);
+    const clash = taken.find((other) => paths.some((path) => foldersOverlap(other, path)));
+    setPickProblem(clash ? overlapText(clash) : null);
     setPicked((prev) => [...new Set([...prev, ...paths])]);
     setDrafts((prev) => ({
       ...prev,
@@ -121,73 +156,90 @@ export function MediaScreen({ onDone }: { onDone: () => void }) {
     }));
   }
 
-  function problemWith(path: string): string | undefined {
+  function problemWith(path: string): ReactNode {
     const draft = draftOf(path);
     if (draft.type === "") return t("web.setup.media.typeMissing");
     if (draft.name.trim() === "") return t("web.setup.media.nameMissing");
     const other = chosen.find((entry) => entry !== path && foldersOverlap(entry, path));
-    return other ? t("web.setup.media.overlaps", { path: other }) : undefined;
+    return other ? overlapText(other) : null;
+  }
+
+  /** Adds one library; resolves to what went wrong, or null once it exists. */
+  async function addFolder(
+    path: string,
+    profileContext: ProfileRequestContextSnapshot,
+  ): Promise<ReactNode> {
+    try {
+      // Creating a library doesn't check its folder, and one Silo can't read
+      // would scan as empty.
+      await fetchFilesystemBrowse(path);
+    } catch (err) {
+      return err instanceof V2ProblemError && err.status === 400
+        ? t("web.setup.media.folderUnreadable")
+        : v2ErrorText(err, t("web.setup.media.addFailed"));
+    }
+    try {
+      await createLibrary(libraryRequest({ path, ...draftOf(path), language }), profileContext);
+    } catch (err) {
+      // 409: a library has this folder, such as one whose answer was lost.
+      if (!(err instanceof V2ProblemError && err.status === 409)) {
+        return v2ErrorText(err, t("web.setup.media.addFailed"));
+      }
+    }
+    return null;
   }
 
   async function addChosen() {
-    const problems = Object.fromEntries(
-      chosen.flatMap((path) => {
-        const problem = problemWith(path);
-        return problem ? [[path, problem]] : [];
-      }),
-    );
+    const profileContext = captureProfileRequestContext();
+    if (adding.current || !canAdd || !profileContext) return;
+    const problems: Record<string, ReactNode> = {};
+    for (const path of chosen) {
+      const problem = problemWith(path);
+      if (problem) problems[path] = problem;
+    }
     setErrors(problems);
     if (Object.keys(problems).length > 0) return;
 
+    adding.current = true;
     setBusy(true);
-    const failed: Record<string, string> = {};
+    const failed: Record<string, ReactNode> = {};
+    const done: string[] = [];
     // One at a time: each is its own request, and one that fails leaves the
-    // others added.
+    // others added. Leaving the screen, or the session, ends the rest.
+    const current = () => mounted.current && isCapturedProfileAuthorityActive(profileContext);
     for (const path of chosen) {
-      try {
-        // Creating a library doesn't check its folder, and one Silo can't
-        // read would scan as empty.
-        await fetchFilesystemBrowse(path);
-      } catch {
-        failed[path] = t("web.setup.media.folderUnreadable");
-        continue;
-      }
-      try {
-        await createLibrary(libraryRequest({ path, ...draftOf(path), language }));
-      } catch (err) {
-        failed[path] = err instanceof Error ? err.message : t("web.setup.media.addFailed");
-      }
+      if (!current()) break;
+      const problem = await addFolder(path, profileContext);
+      if (problem) failed[path] = problem;
+      else done.push(path);
     }
-    // Before the screen moves on: a request whose answer was lost may have
-    // added its library, and then the folder leaves the list here.
     await queryClient.invalidateQueries({ queryKey: adminKeys.libraries() });
+    adding.current = false;
+    if (!current()) return;
+    setCreated((prev) => [...prev, ...done]);
     setBusy(false);
     setErrors(failed);
     if (Object.keys(failed).length === 0) onDone();
   }
+
+  const canAdd = storage.state === "ready" && libraries.data !== undefined;
 
   // Without the list a folder already in a library would be offered again.
   if (libraries.isError && !libraries.data) {
     return (
       <SetupProblem
         step="media"
-        title={t("web.setup.choices.loadFailed")}
+        title={t("web.setup.media.librariesFailed")}
         onRetry={() => void libraries.refetch()}
       />
     );
   }
 
-  const adding = chosen.length > 0;
-
   let actions;
-  if (adding) {
+  if (chosen.length > 0) {
     actions = (
       <>
-        <Button
-          type="submit"
-          size="lg"
-          disabled={busy || storage.state !== "ready" || !libraries.data}
-        >
+        <Button type="submit" size="lg" disabled={busy || !canAdd}>
           {busy ? t("web.setup.media.adding") : t("web.setup.media.add", { count: chosen.length })}
         </Button>
         <Button type="button" size="lg" variant="ghost" onClick={onDone} disabled={busy}>
@@ -260,11 +312,7 @@ export function MediaScreen({ onDone }: { onDone: () => void }) {
             {root.data?.state === "found" ? (
               <h2 id="setup-found" className="setup-subheading">
                 {t("web.setup.media.foundIn", {
-                  path: (
-                    <span dir="ltr">
-                      <PathText path={root.data.path} />
-                    </span>
-                  ),
+                  path: <LtrPath path={root.data.path} />,
                 })}
               </h2>
             ) : (
@@ -300,8 +348,13 @@ export function MediaScreen({ onDone }: { onDone: () => void }) {
         >
           <FolderSearch /> {t("web.setup.media.chooseFolder")}
         </Button>
+        {pickProblem ? (
+          <p role="alert" className="text-destructive text-sm">
+            {pickProblem}
+          </p>
+        ) : null}
 
-        {adding ? (
+        {chosen.length > 0 ? (
           <div className="setup-language">
             <div>
               <Label htmlFor="setup-language">{t("web.setup.media.language")}</Label>
@@ -328,7 +381,7 @@ export function MediaScreen({ onDone }: { onDone: () => void }) {
           </div>
         ) : null}
 
-        {adding && noProviders ? (
+        {noProviders ? (
           <div className="setup-notice" data-tone="warn" role="status">
             <p>{t("web.setup.media.metadataMissing")}</p>
             <Button
@@ -336,8 +389,8 @@ export function MediaScreen({ onDone }: { onDone: () => void }) {
               size="sm"
               variant="outline"
               className={SETTINGS_BUTTON}
-              disabled={providers.isFetching}
-              onClick={() => void providers.refetch()}
+              disabled={providers.some((query) => query.isFetching)}
+              onClick={() => providers.forEach((query) => void query.refetch())}
             >
               {t("web.setup.media.checkAgain")}
             </Button>
@@ -347,16 +400,24 @@ export function MediaScreen({ onDone }: { onDone: () => void }) {
         <StorageNotice storage={storage} />
       </SetupForm>
 
-      <FolderBrowser
-        open={browsing}
-        onOpenChange={setBrowsing}
-        initialPath={root.data && root.data.state !== "missing" ? root.data.path : undefined}
-        onSelect={(paths) => {
-          pick(paths);
-          setBrowsing(false);
-        }}
-        existingPaths={added.flatMap((library) => library.paths)}
-      />
+      {/* Mounted when opened: it takes its first folder once, and the media
+          folder is only known after a moment. */}
+      {browsing ? (
+        <FolderBrowser
+          open
+          onOpenChange={setBrowsing}
+          initialPath={
+            root.data?.state === "found" || root.data?.state === "empty"
+              ? root.data.path
+              : undefined
+          }
+          onSelect={(paths) => {
+            pick(paths);
+            setBrowsing(false);
+          }}
+          existingPaths={added.flatMap((library) => library.paths)}
+        />
+      ) : null}
       <ConfirmDialog
         open={removing !== null}
         onOpenChange={(open) => {
@@ -372,7 +433,14 @@ export function MediaScreen({ onDone }: { onDone: () => void }) {
         variant="destructive"
         isPending={deleteLibrary.isPending}
         onConfirm={() => {
-          if (removing) deleteLibrary.mutate(removing.id, { onSuccess: () => setRemoving(null) });
+          if (!removing) return;
+          const { id, paths } = removing;
+          deleteLibrary.mutate(id, {
+            onSuccess: () => {
+              setCreated((prev) => prev.filter((path) => !paths.includes(path)));
+              setRemoving(null);
+            },
+          });
         }}
       />
     </SetupPage>
@@ -388,20 +456,21 @@ function FolderRow({
 }: {
   path: string;
   draft: FolderDraft;
-  error?: string;
+  error?: ReactNode;
   disabled: boolean;
   onChange: (patch: Partial<FolderDraft>) => void;
 }) {
   const t = useT();
   const folder = folderName(path);
-  const errorId = `setup-error-${path}`;
+  const errorId = useId();
+  const describedBy = error ? errorId : undefined;
   return (
     <li className="setup-folder" data-checked={draft.checked || undefined}>
       <Checkbox
         checked={draft.checked}
         disabled={disabled}
         aria-label={t("web.setup.media.includeFolder", { folder })}
-        aria-describedby={error ? errorId : undefined}
+        aria-describedby={describedBy}
         onCheckedChange={(checked) => onChange({ checked: checked === true })}
       />
       <div className="setup-folder-name">
@@ -410,6 +479,8 @@ function FolderRow({
             value={draft.name}
             dir="auto"
             aria-label={t("web.setup.media.nameLabel", { folder })}
+            aria-describedby={describedBy}
+            aria-invalid={error && draft.name.trim() === "" ? true : undefined}
             onChange={(event) => onChange({ name: event.target.value })}
           />
         ) : (
@@ -429,6 +500,7 @@ function FolderRow({
           <SelectTrigger
             className="setup-folder-type"
             aria-label={t("web.setup.media.typeLabel", { folder })}
+            aria-describedby={describedBy}
             aria-invalid={error && draft.type === "" ? true : undefined}
           >
             <SelectValue placeholder={t("web.setup.media.typePlaceholder")} />
@@ -499,11 +571,7 @@ function FoundFolders({
     title = t("web.setup.media.missingTitle");
     body = t("web.setup.media.missingBody");
   } else {
-    const path = (
-      <span dir="ltr">
-        <PathText path={root.data.path} />
-      </span>
-    );
+    const path = <LtrPath path={root.data.path} />;
     const unreadable = root.data.state === "unreadable";
     title = unreadable
       ? t("web.setup.media.unreadableTitle", { path })
@@ -518,7 +586,7 @@ function FoundFolders({
       <div className="flex flex-wrap gap-2">
         {emptyRoot ? (
           <Button type="button" size="sm" onClick={() => onUseRoot(emptyRoot)}>
-            {t("web.setup.media.useRoot", { path: emptyRoot })}
+            {t("web.setup.media.useRoot", { path: <LtrPath path={emptyRoot} /> })}
           </Button>
         ) : null}
         {checkAgain}

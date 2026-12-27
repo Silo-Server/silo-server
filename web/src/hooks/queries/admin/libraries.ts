@@ -1,4 +1,5 @@
 export { useScanLibrary, useCancelLibraryScans } from "./scanControls";
+import type { ProfileRequestContextSnapshot } from "@/api/client";
 import { adminTaskJobFromV2 } from "@/api/v2/adminTasks";
 import { useAdminTaskJobs } from "@/hooks/queries/admin/taskJobs";
 import { useInfiniteQuery, useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
@@ -367,14 +368,19 @@ export function flattenStaleMediaIDs(
 }
 
 /** Creates a library, which starts its first scan. Leaves reporting and caches to the caller. */
-export function createLibrary(body: CreateLibraryRequest): Promise<Library> {
-  return v2("POST /api/v2/libraries", { body: libraryCreateToV2(body) }).then(libraryFromV2);
+export function createLibrary(
+  body: CreateLibraryRequest,
+  profileContext?: ProfileRequestContextSnapshot,
+): Promise<Library> {
+  return v2("POST /api/v2/libraries", { body: libraryCreateToV2(body), profileContext }).then(
+    libraryFromV2,
+  );
 }
 
 export function useCreateLibrary() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: createLibrary,
+    mutationFn: (body: CreateLibraryRequest) => createLibrary(body),
     onSuccess: (_created, body) => {
       toast.success(t("web.admin.libraries.toast.libraryCreated"));
       queryClient.invalidateQueries({ queryKey: adminKeys.libraries() });
@@ -614,7 +620,7 @@ export function useRetryLibraryMetadataMatchQueue() {
 export function useLibraryProviders(libraryId: number | null) {
   return useQuery({
     queryKey: adminKeys.libraryProviders(libraryId ?? 0),
-    queryFn: ({ signal }): Promise<LibraryProviderChainResponse> =>
+    queryFn: ({ signal }: { signal: AbortSignal }): Promise<LibraryProviderChainResponse> =>
       v2("GET /api/v2/libraries/{id}/providers", {
         path: { id: String(libraryId) },
         signal,
@@ -628,16 +634,20 @@ export function useLibraryProviders(libraryId: number | null) {
 // for a new library of the given type — the single source of truth the create
 // form renders instead of re-deriving defaults from plugin manifests.
 export function useLibraryProviderDefaults(libraryType: string) {
-  return useQuery({
+  return useQuery(libraryProviderDefaultsQuery(libraryType));
+}
+
+export function libraryProviderDefaultsQuery(libraryType: string) {
+  return {
     queryKey: adminKeys.libraryProviderDefaults(libraryType),
-    queryFn: ({ signal }): Promise<LibraryProviderChainResponse> =>
+    queryFn: ({ signal }: { signal: AbortSignal }): Promise<LibraryProviderChainResponse> =>
       v2("GET /api/v2/libraries/provider-defaults", {
         query: { library_type: libraryType },
         signal,
       }).then((d) => providerChainFromV2(d.levels)),
     enabled: libraryType !== "",
     staleTime: ADMIN_STALE_TIME,
-  });
+  };
 }
 
 export function useSetLibraryProviders() {

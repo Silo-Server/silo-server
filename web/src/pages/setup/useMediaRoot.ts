@@ -6,6 +6,7 @@ import { adminKeys } from "@/hooks/queries/keys";
 import { isMediaCandidate, MEDIA_ROOTS } from "./mediaFolders";
 
 const FOLDER_LIMIT = 50;
+const MAX_PAGES = 4;
 
 export type MediaRoot =
   | { state: "found"; path: string; folders: string[]; more: boolean }
@@ -18,12 +19,19 @@ export type MediaRoot =
 async function findMediaRoot(signal: AbortSignal): Promise<MediaRoot> {
   let empty: MediaRoot | undefined;
   for (const path of MEDIA_ROOTS) {
-    let page;
+    let folders: string[] = [];
+    let cursor: string | undefined;
     try {
-      page = await v2("GET /api/v2/admin/filesystem/browse", {
-        query: { path, limit: FOLDER_LIMIT },
-        signal,
-      });
+      // A page can hold nothing but system folders, with media on the next.
+      for (let page = 0; page < MAX_PAGES && folders.length === 0; page++) {
+        const result = await v2("GET /api/v2/admin/filesystem/browse", {
+          query: { path, limit: FOLDER_LIMIT, cursor },
+          signal,
+        });
+        folders = result.items.map((entry) => entry.path).filter(isMediaCandidate);
+        cursor = result.page?.has_more ? result.page.next_cursor : undefined;
+        if (!cursor) break;
+      }
     } catch (err) {
       if (err instanceof V2ProblemError && err.status === 404) continue;
       // The server answers 400 for a folder that exists and won't open. Stop
@@ -31,10 +39,7 @@ async function findMediaRoot(signal: AbortSignal): Promise<MediaRoot> {
       if (err instanceof V2ProblemError && err.status === 400) return { state: "unreadable", path };
       throw err;
     }
-    const folders = page.items.map((entry) => entry.path).filter(isMediaCandidate);
-    if (folders.length > 0) {
-      return { state: "found", path, folders, more: page.page?.has_more === true };
-    }
+    if (folders.length > 0) return { state: "found", path, folders, more: cursor !== undefined };
     empty ??= { state: "empty", path };
   }
   return empty ?? { state: "missing" };

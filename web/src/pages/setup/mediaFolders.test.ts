@@ -1,7 +1,5 @@
 import { describe, expect, it } from "vitest";
 
-import type { Library } from "@/api/types";
-
 import {
   foldersOverlap,
   isMediaCandidate,
@@ -29,11 +27,11 @@ describe("suggested folders", () => {
   });
 
   it("drops a folder that is in a library, holds one or sits inside one", () => {
-    const library = { paths: ["/mnt/media/movies", "/mnt/media/tv/kids/"] } as Library;
+    const added = ["/mnt/media/movies", "/mnt/media/tv/kids/"];
     expect(
       withoutAddedFolders(
         ["/mnt/media/movies", "/mnt/media/tv", "/mnt/media/movies-4k", "/mnt/media/anime"],
-        [library],
+        added,
       ),
     ).toEqual(["/mnt/media/movies-4k", "/mnt/media/anime"]);
     expect(foldersOverlap("/", "/mnt/media")).toBe(true);

@@ -191993,13 +191993,19 @@
   "web.admin.common.setupBanner.description": [
     {
       "type": 0,
-      "value": "Online skip-time lookups stay off until you finish it."
+      "value": "Silo won’t look up intro and credits skip times online until setup is complete."
     }
   ],
   "web.admin.common.setupBanner.action": [
     {
       "type": 0,
       "value": "Finish setup"
+    }
+  ],
+  "web.setup.media.librariesFailed": [
+    {
+      "type": 0,
+      "value": "Couldn’t load your libraries."
     }
   ]
 }

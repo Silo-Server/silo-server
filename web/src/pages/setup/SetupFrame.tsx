@@ -29,7 +29,7 @@ export function SetupPage({
   const t = useT();
   const current = STEPS.findIndex((entry) => entry.id === step);
   return (
-    <div className="setup-page">
+    <div className="setup-page" data-step={step}>
       <AuthLanguagePicker />
       <div className="setup-column" data-wide={wide || undefined}>
         <header className="setup-top">

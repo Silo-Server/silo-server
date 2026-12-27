@@ -669,8 +669,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     async function loadSetupStatus() {
       try {
         // Independent reads: a failed provider list must not blank the setup
-        // status, or an admin visiting /setup during that outage would see
-        // the finished wizard again.
+        // status, or a new server would open on sign-in.
         const [status] = await Promise.allSettled([
           v2("GET /api/v2/system/setup"),
           queryClient.fetchQuery(authProviderQueryOptions()),
@@ -886,8 +885,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const tokens = await v2("POST /api/v2/auth/setup", {
         body: { username, email, password, create_default_profile: true },
       });
-      // Signing out before a reload must lead to sign-in, not to this form again.
-      setSetupRequired(false);
       const session = sessionFromTokenPair(tokens);
       // The default profile is created with the account. Select it in the
       // same batch as the user so profile-scoped work (the wizard's settings

@@ -1,4 +1,4 @@
-import type { CreateLibraryRequest, Library } from "@/api/types";
+import type { CreateLibraryRequest } from "@/api/types";
 import { librarySettingSupport } from "@/components/admin/libraries/libraryTypes";
 import { PROVIDER_TRAILER_KINDS } from "@/lib/extraKinds";
 
@@ -105,8 +105,7 @@ export function foldersOverlap(a: string, b: string): boolean {
 }
 
 /** The folders not already part of a library. */
-export function withoutAddedFolders(folders: string[], libraries: Library[]): string[] {
-  const added = libraries.flatMap((library) => library.paths);
+export function withoutAddedFolders(folders: string[], added: string[]): string[] {
   return folders.filter((folder) => !added.some((path) => foldersOverlap(path, folder)));
 }
 
