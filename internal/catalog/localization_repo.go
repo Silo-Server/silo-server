@@ -39,10 +39,11 @@ func (r *MediaItemLocalizationRepository) Upsert(ctx context.Context, loc *model
 	if loc == nil || loc.ContentID == "" || loc.Language == "" {
 		return fmt.Errorf("invalid media item localization")
 	}
-	_, err := r.pool.Exec(ctx, fmt.Sprintf(itemLocalizationUpsertSQL, `VALUES (
+	const query = itemLocalizationInsert + ` VALUES (
 			$1, $2, $3, $4, $5, $6,
 			$7, $8, $9, $10, $11, $12, $13, $14
-		)`), itemLocalizationUpsertArgs(loc)...)
+		)` + itemLocalizationConflict
+	_, err := r.pool.Exec(ctx, query, itemLocalizationUpsertArgs(loc)...)
 	if err != nil {
 		return fmt.Errorf("upserting media item localization: %w", err)
 	}
@@ -65,16 +66,23 @@ func (r *MediaItemLocalizationRepository) UpsertForIdentity(ctx context.Context,
 		return false, errors.New("invalid media item localization")
 	}
 	args := append(itemLocalizationUpsertArgs(loc), identity.Tmdb, identity.Tvdb, identity.Imdb)
-	tag, err := r.pool.Exec(ctx, fmt.Sprintf(itemLocalizationUpsertSQL, `SELECT
-			$1, $2, $3, $4, $5, $6,
-			$7, $8, $9, $10, $11, $12, $13, $14
-		FROM media_items
+	// The image queue still needs a matching identity when the row is
+	// unchanged. Check the locked input, since a skipped update writes no row.
+	const query = `WITH matched AS (
+		SELECT content_id FROM media_items
 		WHERE content_id = $1 AND tmdb_id = $15 AND tvdb_id = $16 AND imdb_id = $17
-		FOR SHARE`), args...)
-	if err != nil {
+		FOR SHARE
+	), saved AS (` + itemLocalizationInsert + ` SELECT
+			content_id, $2, $3, $4, $5, $6,
+			$7, $8, $9, $10, $11, $12, $13, $14
+		FROM matched` + itemLocalizationConflict + `
+	)
+	SELECT EXISTS (SELECT FROM matched)`
+	var matched bool
+	if err := r.pool.QueryRow(ctx, query, args...).Scan(&matched); err != nil {
 		return false, fmt.Errorf("upserting media item localization: %w", err)
 	}
-	return tag.RowsAffected() > 0, nil
+	return matched, nil
 }
 
 func itemLocalizationUpsertArgs(loc *models.MediaItemLocalization) []any {
@@ -84,49 +92,56 @@ func itemLocalizationUpsertArgs(loc *models.MediaItemLocalization) []any {
 		loc.LogoPath, loc.LogoSourcePath}
 }
 
-// itemLocalizationUpsertSQL takes the row source: a VALUES list, or a SELECT
-// that yields the row only under a condition.
-const itemLocalizationUpsertSQL = `
-		INSERT INTO media_item_localizations (
+// Compare and write the same values after applying manual overrides,
+// base-text fallback, and provider provenance.
+const itemLocalizationValues = `(
+			EXCLUDED.title, EXCLUDED.sort_title,
+			CASE
+				WHEN loc.overview_source = 'provider' AND EXCLUDED.overview = ''
+					AND loc.overview = (SELECT mi.overview FROM media_items mi WHERE mi.content_id = EXCLUDED.content_id)
+					THEN ''
+				WHEN loc.overview_source = 'manual' OR EXCLUDED.overview = ''
+					THEN loc.overview
+				ELSE EXCLUDED.overview END,
+			CASE
+				WHEN loc.overview_source = 'manual' OR EXCLUDED.overview = ''
+					THEN loc.overview_source
+				ELSE 'provider' END,
+			CASE
+				WHEN loc.tagline_source = 'provider' AND EXCLUDED.tagline = ''
+					AND loc.tagline = (SELECT mi.tagline FROM media_items mi WHERE mi.content_id = EXCLUDED.content_id)
+					THEN ''
+				WHEN loc.tagline_source = 'manual' OR EXCLUDED.tagline = ''
+					THEN loc.tagline
+				ELSE EXCLUDED.tagline END,
+			CASE
+				WHEN loc.tagline_source = 'manual' OR EXCLUDED.tagline = ''
+					THEN loc.tagline_source
+				ELSE 'provider' END,
+			EXCLUDED.poster_path, EXCLUDED.poster_source_path, EXCLUDED.poster_thumbhash,
+			EXCLUDED.backdrop_path, EXCLUDED.backdrop_source_path, EXCLUDED.backdrop_thumbhash,
+			EXCLUDED.logo_path, EXCLUDED.logo_source_path
+		)`
+
+const itemLocalizationInsert = `
+		INSERT INTO media_item_localizations AS loc (
 			content_id, language, title, sort_title, overview, tagline,
 			poster_path, poster_source_path, poster_thumbhash,
 			backdrop_path, backdrop_source_path, backdrop_thumbhash,
 			logo_path, logo_source_path
-		) %s
+		)`
+
+const itemLocalizationConflict = `
 		ON CONFLICT (content_id, language) DO UPDATE SET
-			title = EXCLUDED.title,
-			sort_title = EXCLUDED.sort_title,
-			overview = CASE
-				WHEN media_item_localizations.overview_source = 'provider' AND EXCLUDED.overview = ''
-					AND media_item_localizations.overview = (SELECT mi.overview FROM media_items mi WHERE mi.content_id = EXCLUDED.content_id)
-					THEN ''
-				WHEN media_item_localizations.overview_source = 'manual' OR EXCLUDED.overview = ''
-					THEN media_item_localizations.overview
-				ELSE EXCLUDED.overview END,
-			overview_source = CASE
-				WHEN media_item_localizations.overview_source = 'manual' OR EXCLUDED.overview = ''
-					THEN media_item_localizations.overview_source
-				ELSE 'provider' END,
-			tagline = CASE
-				WHEN media_item_localizations.tagline_source = 'provider' AND EXCLUDED.tagline = ''
-					AND media_item_localizations.tagline = (SELECT mi.tagline FROM media_items mi WHERE mi.content_id = EXCLUDED.content_id)
-					THEN ''
-				WHEN media_item_localizations.tagline_source = 'manual' OR EXCLUDED.tagline = ''
-					THEN media_item_localizations.tagline
-				ELSE EXCLUDED.tagline END,
-			tagline_source = CASE
-				WHEN media_item_localizations.tagline_source = 'manual' OR EXCLUDED.tagline = ''
-					THEN media_item_localizations.tagline_source
-				ELSE 'provider' END,
-			poster_path = EXCLUDED.poster_path,
-			poster_source_path = EXCLUDED.poster_source_path,
-			poster_thumbhash = EXCLUDED.poster_thumbhash,
-			backdrop_path = EXCLUDED.backdrop_path,
-			backdrop_source_path = EXCLUDED.backdrop_source_path,
-			backdrop_thumbhash = EXCLUDED.backdrop_thumbhash,
-			logo_path = EXCLUDED.logo_path,
-			logo_source_path = EXCLUDED.logo_source_path,
-			updated_at = NOW()`
+			(title, sort_title, overview, overview_source, tagline, tagline_source,
+			 poster_path, poster_source_path, poster_thumbhash,
+			 backdrop_path, backdrop_source_path, backdrop_thumbhash,
+			 logo_path, logo_source_path) = ` + itemLocalizationValues + `,
+			updated_at = NOW()
+		WHERE (loc.title, loc.sort_title, loc.overview, loc.overview_source, loc.tagline, loc.tagline_source,
+			   loc.poster_path, loc.poster_source_path, loc.poster_thumbhash,
+			   loc.backdrop_path, loc.backdrop_source_path, loc.backdrop_thumbhash,
+			   loc.logo_path, loc.logo_source_path) IS DISTINCT FROM ` + itemLocalizationValues
 
 // LocalizedTitle is an item's title in one language. Replace overwrites a
 // stored title; without it only an empty one is filled.

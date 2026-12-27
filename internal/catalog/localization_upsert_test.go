@@ -95,6 +95,59 @@ func TestClearMatchTextDB(t *testing.T) {
 	}
 }
 
+// An unchanged refresh still matches the provider IDs and can enqueue image
+// work. Only a correction between fetch and write should reject the result.
+func TestItemLocalizationRefreshIdentityDB(t *testing.T) {
+	pool := localizationTestPool(t)
+	ctx := t.Context()
+	if _, err := pool.Exec(ctx, `
+		CREATE TEMP TABLE media_items (LIKE public.media_items INCLUDING DEFAULTS);
+		CREATE TEMP TABLE media_item_localizations (LIKE public.media_item_localizations INCLUDING DEFAULTS INCLUDING INDEXES);
+		INSERT INTO media_items (content_id, type, title, status, genres, tmdb_id, tvdb_id, imdb_id, overview)
+		VALUES ('item', 'movie', 'Film', 'matched', '{}', '42', '', '', 'Source');
+	`); err != nil {
+		t.Fatal(err)
+	}
+	repo := NewMediaItemLocalizationRepository(pool)
+	loc := &models.MediaItemLocalization{ContentID: "item", Language: "de", Overview: "Source", Tagline: "Manual"}
+	if err := repo.Upsert(ctx, loc); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `UPDATE media_item_localizations
+		SET tagline_source = 'manual', overview_source = 'ai'`); err != nil {
+		t.Fatal(err)
+	}
+	refresh := func(id string, want bool) *models.MediaItemLocalization {
+		t.Helper()
+		matched, err := repo.UpsertForIdentity(ctx, loc, ItemIdentity{Tmdb: id})
+		if err != nil || matched != want {
+			t.Fatalf("refresh for %q matched %t, want %t, err %v", id, matched, want, err)
+		}
+		stored, err := repo.Get(ctx, loc.ContentID, loc.Language)
+		if err != nil || stored == nil {
+			t.Fatalf("reading localization: %v", err)
+		}
+		return stored
+	}
+	if got := refresh("42", true); got.OverviewSource != "provider" {
+		t.Errorf("same text kept source %q, want provider", got.OverviewSource)
+	}
+	if _, err := pool.Exec(ctx, `UPDATE media_item_localizations SET updated_at = '2000-06-01'`); err != nil {
+		t.Fatal(err)
+	}
+	loc.Tagline = "Provider"
+	if got := refresh("42", true); got.UpdatedAt.Year() != 2000 || got.Tagline != "Manual" {
+		t.Errorf("unchanged refresh wrote the manual row: %+v", got)
+	}
+	loc.Overview = ""
+	if got := refresh("99", false); got.Overview != "Source" {
+		t.Errorf("stale refresh changed the overview to %q", got.Overview)
+	}
+	if got := refresh("42", true); got.Overview != "" || got.Tagline != "Manual" {
+		t.Errorf("base copy should clear, manual text should stay: %+v", got)
+	}
+}
+
 // Titles the providers sent in other languages fill the item's rows without
 // touching what else a row holds, and never against a locked title or for a
 // match the item no longer has. A title locked later shows in every language.
