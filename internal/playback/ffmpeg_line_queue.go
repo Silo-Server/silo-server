@@ -1,7 +1,10 @@
 package playback
 
 import (
+	"bytes"
 	"context"
+	"fmt"
+	"io"
 	"strings"
 	"sync"
 	"time"
@@ -80,6 +83,58 @@ func (s *TranscodeSession) deliverFFmpegLines() {
 		q.mu.Unlock()
 		s.logFFmpegLine(line, dropped)
 	}
+}
+
+// repeatedLines passes on the stderr of an FFmpeg run that logs its repeats
+// (buildAudiobookHLSArgs), and counts the repeats of a line as FFmpeg would.
+// Otherwise one damaged file could fill the session's log. It must not block.
+type repeatedLines struct {
+	next    io.Writer
+	partial []byte
+	last    []byte
+	repeats int
+}
+
+func (r *repeatedLines) Write(p []byte) (int, error) {
+	r.partial = append(r.partial, p...)
+	for {
+		end := bytes.IndexByte(r.partial, '\n') + 1
+		if end == 0 {
+			return len(p), nil
+		}
+		line := r.partial[:end]
+		r.partial = r.partial[end:]
+		if bytes.Equal(line, r.last) {
+			r.repeats++
+			continue
+		}
+		if err := r.count(); err != nil {
+			return 0, err
+		}
+		r.last = append(r.last[:0], line...)
+		if _, err := r.next.Write(line); err != nil {
+			return 0, err
+		}
+	}
+}
+
+func (r *repeatedLines) count() error {
+	if r.repeats == 0 {
+		return nil
+	}
+	_, err := fmt.Fprintf(r.next, "    Last message repeated %d times\n", r.repeats)
+	r.repeats = 0
+	return err
+}
+
+// finish passes on what is left once FFmpeg has exited. A nil r has nothing.
+func (r *repeatedLines) finish() {
+	if r == nil {
+		return
+	}
+	_ = r.count()
+	_, _ = r.next.Write(r.partial)
+	r.partial = nil
 }
 
 // awaitFFmpegLines waits up to limit for the sink to take the queued lines.

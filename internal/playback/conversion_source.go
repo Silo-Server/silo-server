@@ -169,32 +169,37 @@ func (c *conversionSource) knownUndecodable() bool {
 	}
 }
 
-// confirmUndecodable reports whether a message about a missing AAC decoder,
-// read at since, means this source cannot be converted, and records that so the
-// next plan or run refuses it. A damaged packet of ordinary AAC can draw the
-// same message, and playback should carry on past that, so only xHE-AAC counts.
-// answered is false when a file could not be checked. Only one call runs at a
-// time.
-func (c *conversionSource) confirmUndecodable(ctx context.Context, since time.Time) (undecodable, answered bool) {
+// confirmUndecodable reports whether messages about a missing AAC decoder mean
+// that this source cannot be converted, and records that so the next plan or run
+// refuses it. Segments finished from since on can then hold damaged sound. A
+// damaged packet of ordinary AAC can draw the same message, and playback should
+// carry on past that, so only xHE-AAC counts. answered is false when a file could
+// not be checked. Only one call runs at a time.
+func (c *conversionSource) confirmUndecodable(ctx context.Context, messages decoderMessages) (since time.Time, undecodable, answered bool) {
 	if c.knownUndecodable() {
-		return true, true
+		return messages.first, true, true
 	}
 	ctx, cancel := context.WithTimeout(ctx, audioProfileProbeTimeout)
 	defer cancel()
-	from, found, err := c.undecodableFrom(ctx, since)
+	from, found, err := c.undecodableFrom(ctx, messages)
 	if errors.Is(err, errConversionFileReplaced) {
 		// Nothing can tell what the run was reading, so stop it without an
 		// answer about either file.
-		return true, true
+		return messages.first, true, true
 	}
-	if found {
-		c.rememberUndecodable(from)
+	if !found {
+		return time.Time{}, false, err == nil
 	}
-	return found, err == nil
+	c.rememberUndecodable(from)
+	since = messages.first
+	if finished := c.finishedBefore(from); finished.After(since) {
+		since = finished
+	}
+	return since, true, true
 }
 
-// undecodableFrom looks for xHE-AAC that explains a message read at since, and
-// returns the position on the book's timeline from which it failed.
+// undecodableFrom looks for xHE-AAC that explains some messages, and returns the
+// position on the book's timeline from which it failed.
 //
 // FFmpeg does not say which file of a joined book a message is about. It keeps
 // the decoder setup of the file the run started in: if that is xHE-AAC, every
@@ -202,8 +207,8 @@ func (c *conversionSource) confirmUndecodable(ctx context.Context, since time.Ti
 // damaged packet of ordinary AAC. So can the first ones after a seek, because
 // FFmpeg may read the book from its beginning to get there. Then only an
 // xHE-AAC file near the message that fails on its own proves anything.
-func (c *conversionSource) undecodableFrom(ctx context.Context, since time.Time) (from float64, found bool, err error) {
-	decoded, reached := c.messageWindow(since)
+func (c *conversionSource) undecodableFrom(ctx context.Context, messages decoderMessages) (from float64, found bool, err error) {
+	decoded, reached := c.messageWindow(messages)
 	started := c.startFile()
 	if started == 0 || decoded > c.seekSeconds {
 		if xheAAC, err := c.xheAAC(ctx, &c.files[started]); xheAAC || err != nil {
@@ -318,27 +323,45 @@ func (c *conversionSource) noteInherited() {
 	}
 }
 
-// messageWindow returns the part of a joined book that a message read at since
-// can be about, in seconds: from what the run had finished before it, to what
-// FFmpeg can have read. For a single file, that is not needed.
-func (c *conversionSource) messageWindow(since time.Time) (decoded, reached float64) {
+// messageWindow returns the part of a joined book that messages can be about, in
+// seconds: from what the run had finished before the first, to what FFmpeg can
+// have read by the last. For a single file, that is not needed.
+func (c *conversionSource) messageWindow(messages decoderMessages) (decoded, reached float64) {
 	if len(c.files) == 1 {
 		return c.seekSeconds, c.seekSeconds
 	}
 	head, before := c.startSegment-1, c.startSegment-1
 	for number, written := range c.segments() {
-		// Segments after the message count for a later one: a message can
-		// wait for a lookup while the run goes on.
-		if written.Equal(c.inherited[number]) || written.After(since) {
+		// Segments after the messages count for later ones: messages can wait
+		// for a lookup while the run goes on.
+		if written.Equal(c.inherited[number]) || written.After(messages.last) {
 			continue
 		}
 		head = max(head, number)
-		if written.Before(since.Add(-decoderMessageLag)) {
+		if written.Before(messages.first.Add(-decoderMessageLag)) {
 			before = max(before, number)
 		}
 	}
-	position := func(segment int) float64 { return max(c.seekSeconds, float64(segment+1)*c.segmentSeconds) }
-	return position(before), position(head) + joinedReadAheadSegments*c.segmentSeconds
+	return c.segmentEnd(before), c.segmentEnd(head) + joinedReadAheadSegments*c.segmentSeconds
+}
+
+// segmentEnd is where a segment ends on the book's timeline, give or take an
+// audio frame.
+func (c *conversionSource) segmentEnd(number int) float64 {
+	return max(c.seekSeconds, float64(number+1)*c.segmentSeconds)
+}
+
+// finishedBefore returns when the run finished the last segment that ends by
+// position, or the zero time if there is none. FFmpeg finishes them in order, so
+// audio after position is in this one or in those finished since. It keeps good
+// segments that came between two messages checked together.
+func (c *conversionSource) finishedBefore(position float64) (finished time.Time) {
+	for number, written := range c.segments() {
+		if !written.Equal(c.inherited[number]) && c.segmentEnd(number) <= position && written.After(finished) {
+			finished = written
+		}
+	}
+	return finished
 }
 
 // startFile is the file the run starts in.

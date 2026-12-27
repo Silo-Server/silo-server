@@ -7392,6 +7392,8 @@ type ffmpegStderrWriter struct {
 	demuxError bool
 	// audioGuard watches the same run's stderr; nil when it copies the audio.
 	audioGuard *audioConversionGuard
+	// repeats comes before this writer when FFmpeg logs repeated lines.
+	repeats *repeatedLines
 }
 
 func (w *ffmpegStderrWriter) line(line string) {
@@ -7463,6 +7465,7 @@ func (w *ffmpegStderrWriter) finish() (string, bool) {
 	if w == nil {
 		return "", false
 	}
+	w.repeats.finish()
 	line := strings.TrimRight(string(w.partial), "\r")
 	w.partial = nil
 	return line, w.demuxError || strings.Contains(line, ffmpegDemuxErrorLine)
@@ -7482,6 +7485,10 @@ func (s *TranscodeSession) newStderrWriter(ctx context.Context, cmd *exec.Cmd, r
 	}
 	s.stderrWriter = lineWriter
 	stderr := io.MultiWriter(s.stderr, lineWriter)
+	if audiobookHLS(run) {
+		lineWriter.repeats = &repeatedLines{next: stderr}
+		stderr = lineWriter.repeats
+	}
 	if source != nil {
 		lineWriter.audioGuard = &audioConversionGuard{ctx: ctx, cmd: cmd, source: source, next: stderr}
 		return lineWriter.audioGuard

@@ -21,6 +21,10 @@ import (
 // packet its AAC decoder has no support for.
 const ffmpegMissingAACDecoder = "echo '[aist#0:0/aac @ 0x1] [dec:aac @ 0x2] Error submitting packet to decoder: Not yet implemented in FFmpeg, patches welcome' >&2\n"
 
+// ffmpegRepeatedAACDecoder is the same message again. Unless FFmpeg is asked for
+// every message, it counts those and says so when it exits.
+const ffmpegRepeatedAACDecoder = "case \"$*\" in *'-loglevel repeat+error '*) " + ffmpegMissingAACDecoder + ";; *) trap \"echo '    Last message repeated 1 times' >&2\" EXIT;; esac\n"
+
 // standInConverter is standInFFmpeg running body for a conversion, with an
 // ffprobe beside it that reports a file's contents as its audio profile. The
 // samples AudioTrackDecodes takes find nothing wrong, so it refuses a file
@@ -403,37 +407,26 @@ func TestRestartWaitsForTheAudioCheck(t *testing.T) {
 }
 
 // A message that proved nothing must not hide the one about audio FFmpeg cannot
-// decode, whether it was found harmless, could not be checked, or is still being
-// checked.
+// decode, whether it was found harmless or is still being checked.
 func TestConversionChecksLaterMessages(t *testing.T) {
-	const failsOnce = "dir=${0%/*}\n[ -e \"$dir/tried\" ] || { : >\"$dir/tried\"; exit 1; }\n"
 	for _, test := range []struct {
-		name  string
-		files []string
 		// probe runs before ffprobe answers.
-		probe string
-		later string
+		name, probe, later string
 	}{
-		{name: "damaged packet in an earlier file", files: []string{"LC", "xHE-AAC"}, later: ffmpegMissingAACDecoder},
-		{name: "FFmpeg counts the repeats", files: []string{"LC", "xHE-AAC"}, later: "echo '    Last message repeated 3 times' >&2\n"},
-		{name: "damaged packet still being checked", files: []string{"LC", "xHE-AAC"}, probe: "until [ -e \"$input.checked\" ]; do sleep 0.01; done\n", later: ffmpegMissingAACDecoder + "touch \"$first.checked\"\n"},
-		{name: "ffprobe failed", files: []string{"xHE-AAC"}, probe: failsOnce, later: ffmpegMissingAACDecoder},
+		{name: "damaged packet in an earlier file", later: ffmpegMissingAACDecoder},
+		{name: "the same message again", later: ffmpegRepeatedAACDecoder},
+		{name: "damaged packet still being checked", probe: "until [ -e \"$input.checked\" ]; do sleep 0.01; done\n", later: ffmpegMissingAACDecoder + "touch \"$first.checked\"\n"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			var paths []string
-			for _, profile := range test.files {
-				paths = append(paths, writeProbeFile(t, profile))
-			}
+			first, second := writeProbeFile(t, "LC"), writeProbeFile(t, "xHE-AAC")
 			// The second message comes once ten segments, the first file, are done.
-			ffmpeg, _ := standInConverter(t, "first='"+paths[0]+"'\n"+ffmpegMissingAACDecoder+"sleep 0.2\necho good >seg_00009.ts\necho good >seg_00010.ts\nsleep 0.2\n"+test.later+"sleep 0.1\necho late >seg_00011.ts\n")
+			ffmpeg, _ := standInConverter(t, "first='"+first+"'\n"+ffmpegMissingAACDecoder+"sleep 0.2\necho good >seg_00009.ts\necho good >seg_00010.ts\nsleep 0.2\n"+test.later+"sleep 0.1\necho late >seg_00011.ts\nsleep 0.2\n")
 			writeProbeScript(t, ffmpeg, test.probe)
 			failSample(t, ffmpeg, 6, 12) // of the second file, from segment 11 on
-			if test.files[len(test.files)-1] != test.files[0] {
-				if err := os.WriteFile(paths[1]+".checked", nil, 0o600); err != nil {
-					t.Fatal(err)
-				}
+			if err := os.WriteFile(second+".checked", nil, 0o600); err != nil {
+				t.Fatal(err)
 			}
-			s := startStandInHLS(t, ffmpeg, 0, paths...)
+			s := startStandInHLS(t, ffmpeg, 0, first, second)
 
 			if err := awaitExit(t, s); !errors.Is(err, errAudioUndecodable) {
 				t.Fatalf("the run ended with %v, want %v", err, errAudioUndecodable)
@@ -445,6 +438,89 @@ func TestConversionChecksLaterMessages(t *testing.T) {
 				t.Errorf("segment after the second message: %v, want %v", err, ErrTranscodeFailed)
 			}
 		})
+	}
+}
+
+// FFmpeg can read a damaged file before the one it starts in. A count of its
+// messages that comes once the start is long done must not be taken for one
+// about the playable file.
+func TestJoinedConversionPlaysPastRepeatedMessages(t *testing.T) {
+	ffmpeg, _ := standInConverter(t, ffmpegMissingAACDecoder+ffmpegRepeatedAACDecoder+"sleep 0.2\necho good >seg_00012.ts\nsleep 0.2\necho good >seg_00013.ts\n")
+	first, second := writeProbeFile(t, "LC"), writeProbeFile(t, "xHE-AAC")
+	for _, run := range []string{"first", "second"} {
+		s, err := StartTranscode(t.Context(), standInHLSOpts(t, ffmpeg, 72, first, second))
+		if err != nil {
+			t.Fatalf("%s start: %v", run, err)
+		}
+		t.Cleanup(func() { _ = s.Close() })
+		if err := awaitExit(t, s); err != nil {
+			t.Errorf("the %s run ended with %v", run, err)
+		}
+		if err := openWithRecovery(t, s, "seg_00013.ts"); err != nil {
+			t.Errorf("the last segment of the %s run: %v", run, err)
+		}
+	}
+}
+
+// While a slow disk holds up a check, a damaged file can log up to the start of
+// the unsupported one. The segments between stay playable.
+func TestJoinedConversionKeepsSegmentsFromDuringACheck(t *testing.T) {
+	messages := "for i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15; do " + ffmpegMissingAACDecoder + "sleep 0.01; done\n"
+	ffmpeg, _ := standInConverter(t, messages+"echo good >seg_00007.ts\n"+messages+"echo good >seg_00008.ts\n"+messages+"echo good >seg_00009.ts\n"+messages+"echo late >seg_00010.ts\nexec sleep 60\n")
+	if err := os.WriteFile(filepath.Join(filepath.Dir(ffmpeg), "unsupported"), []byte("-f null"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	release := holdProbe(t, ffmpeg)
+	s := startStandInHLS(t, ffmpeg, 0, writeProbeFile(t, "LC"), writeProbeFile(t, "xHE-AAC"))
+	awaitFile(t, s, "seg_00010.ts")
+	release()
+
+	if err := awaitExit(t, s); !errors.Is(err, errAudioUndecodable) {
+		t.Fatalf("the run ended with %v, want %v", err, errAudioUndecodable)
+	}
+	if err := openWithRecovery(t, s, "seg_00008.ts"); err != nil {
+		t.Errorf("segment of the playable file: %v", err)
+	}
+	if err := openWithRecovery(t, s, "seg_00010.ts"); !errors.Is(err, ErrTranscodeFailed) {
+		t.Errorf("segment of the unsupported file: %v, want %v", err, ErrTranscodeFailed)
+	}
+}
+
+// A damaged file can log for as long as FFmpeg reads it. The checks that wait
+// hold back segments, so they must not pile up.
+func TestConversionBoundsTheWaitingChecks(t *testing.T) {
+	ffmpeg, _ := standInConverter(t, "")
+	release := holdProbe(t, ffmpeg)
+	guard := &audioConversionGuard{ctx: t.Context(), source: newConversionSource(t.Context(), ffmpeg, writeProbeFile(t, "LC"), 0)}
+	started := time.Now()
+	for i := range 1000 {
+		guard.suspect(started.Add(time.Duration(i) * 2 * decoderMessageLag))
+	}
+	guard.mu.Lock()
+	waiting := len(guard.messages)
+	guard.mu.Unlock()
+	release()
+
+	if waiting > 10 {
+		t.Errorf("%d checks wait", waiting)
+	}
+	if guard.failed() || guard.suspected() {
+		t.Error("damaged packets of ordinary AAC count as undecodable")
+	}
+}
+
+// FFmpeg may not log again after a check that failed, so the same message is
+// checked again.
+func TestConversionAsksFFprobeAgain(t *testing.T) {
+	ffmpeg, _ := standInConverter(t, ffmpegMissingAACDecoder+"sleep 0.1\necho late >seg_00000.ts\nsleep 0.2\n")
+	writeProbeScript(t, ffmpeg, "dir=${0%/*}\n[ -e \"$dir/tried\" ] || { : >\"$dir/tried\"; exit 1; }\n")
+	s := startStandInHLS(t, ffmpeg, 0, writeProbeFile(t, "xHE-AAC"))
+
+	if err := awaitExit(t, s); !errors.Is(err, errAudioUndecodable) {
+		t.Errorf("the run ended with %v, want %v", err, errAudioUndecodable)
+	}
+	if err := openWithRecovery(t, s, "seg_00000.ts"); !errors.Is(err, ErrTranscodeFailed) {
+		t.Errorf("segment after the message: %v, want %v", err, ErrTranscodeFailed)
 	}
 }
 
@@ -779,6 +855,34 @@ func TestFFmpegLinesKeepTheirRunAcrossARestart(t *testing.T) {
 		case <-time.After(20 * time.Second):
 			t.Fatalf("not logged: %q", want)
 		}
+	}
+}
+
+// A joined book asks FFmpeg for every message. A damaged file must not use up
+// the lines a session may log.
+func TestJoinedConversionLogsRepeatedLinesOnce(t *testing.T) {
+	ffmpeg, _ := standInConverter(t, "for i in 1 2 3 4 5; do echo damaged >&2; done\necho other >&2\necho last >&2\necho last >&2\nprintf unfinished >&2\n")
+	opts := standInHLSOpts(t, ffmpeg, 0, writeProbeFile(t, "LC"))
+	sink := &runLineSink{release: make(chan struct{}), lines: make(chan string, 20)}
+	close(sink.release)
+	opts.FFmpegLogSink = sink
+	s, err := StartTranscode(t.Context(), opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = s.Close() })
+	if err := awaitExit(t, s); err != nil {
+		t.Fatal(err)
+	}
+
+	var logged []string
+	for len(sink.lines) > 0 {
+		line, _, _ := strings.Cut(<-sink.lines, ":")
+		logged = append(logged, strings.TrimSpace(line))
+	}
+	want := "damaged, Last message repeated 4 times, other, last, Last message repeated 1 times, unfinished"
+	if got := strings.Join(logged, ", "); got != want {
+		t.Errorf("logged %q, want %q", got, want)
 	}
 }
 

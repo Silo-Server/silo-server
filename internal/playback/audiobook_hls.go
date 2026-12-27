@@ -92,7 +92,9 @@ func writeAudiobookConcatList(opts TranscodeOpts) error {
 // whole milliseconds, like the start buildAudiobookHLSArgs gives FFmpeg. A file
 // that ended a fraction of one after the second a run starts at would still be
 // the file FFmpeg starts in, and it decodes the whole run with that file's
-// setup. Every file keeps at least a millisecond.
+// setup. It can still start there when that file's own timestamps begin below
+// zero, as an edit list for encoder delay makes them. Every file keeps at least
+// a millisecond.
 func audiobookFileEnds(files []AudiobookFile) []float64 {
 	ends := make([]float64, len(files))
 	total, last := 0.0, 0.0
@@ -138,10 +140,14 @@ func audiobookRelayed(opts TranscodeOpts) bool {
 // names, playlist and timestamp policy as an encoded transcode, so segment
 // recovery, pruning, throttling and the learned stream end work unchanged.
 // A seek is a position in the book.
+//
+// FFmpeg logs repeats as they come, not as a count when another line follows or
+// it exits: audioConversionGuard tells from a message's time which file it is
+// about. repeatedLines keeps them out of the session's log.
 func buildAudiobookHLSArgs(opts TranscodeOpts) []string {
 	args := []string{
 		ffmpegHideBannerArg,
-		ffmpegLogLevelArg, ffmpegErrorLogLevel,
+		ffmpegLogLevelArg, "repeat+" + ffmpegErrorLogLevel,
 		"-fflags", "+genpts+fastseek",
 	}
 	if opts.SeekSeconds > 0 {
