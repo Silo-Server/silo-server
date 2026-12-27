@@ -91742,6 +91742,48 @@
       "value": "因观众而异或包含单集"
     }
   ],
+  "web.admin.tv.builder.versions.any": [
+    {
+      "type": 0,
+      "value": "任意版本"
+    }
+  ],
+  "web.admin.tv.builder.versions.anyHelp": [
+    {
+      "type": 0,
+      "value": "排入所有匹配的电影和各集，包括仅有4K版本的内容。"
+    }
+  ],
+  "web.admin.tv.builder.versions.has4k": [
+    {
+      "type": 0,
+      "value": "有4K版本"
+    }
+  ],
+  "web.admin.tv.builder.versions.has4kHelp": [
+    {
+      "type": 0,
+      "value": "仅排入有4K版本的电影和各集。如有分辨率较低的版本，观众仍可观看该版本。"
+    }
+  ],
+  "web.admin.tv.builder.versions.skip4k": [
+    {
+      "type": 0,
+      "value": "跳过仅4K"
+    }
+  ],
+  "web.admin.tv.builder.versions.skip4kHelp": [
+    {
+      "type": 0,
+      "value": "排除仅有4K版本的电影和各集。如有4K版本，观众仍可观看4K。"
+    }
+  ],
+  "web.admin.tv.builder.versions.title": [
+    {
+      "type": 0,
+      "value": "可用版本"
+    }
+  ],
   "web.admin.tv.builder.what.filters": [
     {
       "type": 0,
@@ -172198,6 +172240,12 @@
       "value": "频道将从下一个节目继续播放。"
     }
   ],
+  "web.tv.player.startFailed.only4K": [
+    {
+      "type": 0,
+      "value": "此节目仅提供4K版本，需要转码才能在此设备上播放，但此服务器已关闭4K转码。"
+    }
+  ],
   "web.tv.player.startFailed.retrying": [
     {
       "type": 0,
@@ -175783,7 +175831,7 @@
   "web.wrapped.inviteDescription": [
     {
       "type": 0,
-      "value": "回顾成就你这一年的电影、剧集和精彩时刻。"
+      "value": "重温填满你这一年的故事，看看它们透露了你的哪些特质。"
     }
   ],
   "web.wrapped.inviteDismiss": [
@@ -175983,6 +176031,142 @@
     {
       "type": 0,
       "value": "无法分享摘要图片。请使用“保存PNG”下载。"
+    }
+  ],
+  "web.wrapped.signs.binger.name": [
+    {
+      "type": 0,
+      "value": "彗星"
+    }
+  ],
+  "web.wrapped.signs.binger.reading": [
+    {
+      "type": 0,
+      "value": "一旦被某部剧集吸引，你就会在故事里一路飞驰。至于在片尾字幕处停下？完全随你心意。"
+    }
+  ],
+  "web.wrapped.signs.card": [
+    {
+      "type": 0,
+      "value": "我今年的星座："
+    },
+    {
+      "type": 1,
+      "value": "sign"
+    }
+  ],
+  "web.wrapped.signs.cardPrivacy": [
+    {
+      "type": 0,
+      "value": "仅包含年份、汇总数据、每月图表和你的星座。不包含个人资料名称、片名和观看日期。"
+    }
+  ],
+  "web.wrapped.signs.cinephile.name": [
+    {
+      "type": 0,
+      "value": "丝绒幕布"
+    }
+  ],
+  "web.wrapped.signs.cinephile.reading": [
+    {
+      "type": 0,
+      "value": "完整的故事最适合你。你钟爱那些构建起整个世界、又懂得适时落幕的电影。"
+    }
+  ],
+  "web.wrapped.signs.explorer.name": [
+    {
+      "type": 0,
+      "value": "展开的地图"
+    }
+  ],
+  "web.wrapped.signs.explorer.reading": [
+    {
+      "type": 0,
+      "value": "好奇心带你奔向四面八方。你在整个媒体库中自在漫游，总让大家猜不到你下一部看什么。"
+    }
+  ],
+  "web.wrapped.signs.footnote": [
+    {
+      "type": 0,
+      "value": "根据你的观看记录得出。全程未请教任何星球。"
+    }
+  ],
+  "web.wrapped.signs.heading": [
+    {
+      "type": 0,
+      "value": "你今年的星座"
+    }
+  ],
+  "web.wrapped.signs.loyalist.name": [
+    {
+      "type": 0,
+      "value": "船锚"
+    }
+  ],
+  "web.wrapped.signs.loyalist.reading": [
+    {
+      "type": 0,
+      "value": "其他剧集都在礼貌地排队等候。你在心爱的剧集里抛下锚，一直待到每个角落都熟悉无比。"
+    }
+  ],
+  "web.wrapped.signs.moon.dawn": [
+    {
+      "type": 0,
+      "value": "晨间月亮：你喜欢伴着一段正在上演的故事开启新的一天。"
+    }
+  ],
+  "web.wrapped.signs.moon.day": [
+    {
+      "type": 0,
+      "value": "日间月亮：想享受好故事，你从不等到晚上。"
+    }
+  ],
+  "web.wrapped.signs.moon.evening": [
+    {
+      "type": 0,
+      "value": "傍晚月亮：你偏爱经典时段——白日渐缓，屏幕亮起。"
+    }
+  ],
+  "web.wrapped.signs.moon.night": [
+    {
+      "type": 0,
+      "value": "夜间月亮：当世界安静下来，你最爱的故事最为闪耀。"
+    }
+  ],
+  "web.wrapped.signs.oldSoul.name": [
+    {
+      "type": 0,
+      "value": "琥珀灯笼"
+    }
+  ],
+  "web.wrapped.signs.oldSoul.reading": [
+    {
+      "type": 0,
+      "value": "别人都在追逐最新上映的作品，你却从容地挑选经典。好故事永不褪色，你深知这一点。"
+    }
+  ],
+  "web.wrapped.signs.rewatcher.name": [
+    {
+      "type": 0,
+      "value": "归来之星"
+    }
+  ],
+  "web.wrapped.signs.rewatcher.reading": [
+    {
+      "type": 0,
+      "value": "明明知道结局，你还是会按下播放。在别人以为故事已经讲完的地方，你总能发现新的细节。"
+    }
+  ],
+  "web.wrapped.signs.ritual.name": [
+    {
+      "type": 0,
+      "value": "恒定潮汐"
+    }
+  ],
+  "web.wrapped.signs.ritual.reading": [
+    {
+      "type": 0,
+      "value": "像潮汐一样，你保持着自然的节奏。你日复一日为故事留出时间，连日历都快习以为常了。"
     }
   ],
   "web.wrapped.step": [

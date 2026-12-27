@@ -91058,6 +91058,48 @@
       "value": "Berbeda untuk setiap penonton atau berisi episode tunggal"
     }
   ],
+  "web.admin.tv.builder.versions.any": [
+    {
+      "type": 0,
+      "value": "Versi apa pun"
+    }
+  ],
+  "web.admin.tv.builder.versions.anyHelp": [
+    {
+      "type": 0,
+      "value": "Menjadwalkan setiap film dan episode yang cocok, termasuk yang hanya tersedia dalam 4K."
+    }
+  ],
+  "web.admin.tv.builder.versions.has4k": [
+    {
+      "type": 0,
+      "value": "Ada 4K"
+    }
+  ],
+  "web.admin.tv.builder.versions.has4kHelp": [
+    {
+      "type": 0,
+      "value": "Hanya menjadwalkan film dan episode yang memiliki versi 4K. Penonton tetap dapat menonton versi beresolusi lebih rendah jika tersedia."
+    }
+  ],
+  "web.admin.tv.builder.versions.skip4k": [
+    {
+      "type": 0,
+      "value": "Lewati khusus 4K"
+    }
+  ],
+  "web.admin.tv.builder.versions.skip4kHelp": [
+    {
+      "type": 0,
+      "value": "Tidak menyertakan film dan episode yang hanya tersedia dalam 4K. Penonton tetap dapat menonton dalam 4K jika ada versi 4K."
+    }
+  ],
+  "web.admin.tv.builder.versions.title": [
+    {
+      "type": 0,
+      "value": "Versi yang tersedia"
+    }
+  ],
   "web.admin.tv.builder.what.filters": [
     {
       "type": 0,
@@ -170982,6 +171024,12 @@
       "value": "Saluran berlanjut dengan acara berikutnya."
     }
   ],
+  "web.tv.player.startFailed.only4K": [
+    {
+      "type": 0,
+      "value": "Acara ini hanya tersedia dalam 4K dan perlu ditranskode untuk perangkat ini, tetapi transkode 4K dinonaktifkan di server ini."
+    }
+  ],
   "web.tv.player.startFailed.retrying": [
     {
       "type": 0,
@@ -174519,7 +174567,7 @@
   "web.wrapped.inviteDescription": [
     {
       "type": 0,
-      "value": "Lihat kembali film, serial, dan momen yang mewarnai tahun Anda."
+      "value": "Kenang kembali cerita yang mewarnai tahun Anda dan lihat apa yang diungkapkannya tentang diri Anda."
     }
   ],
   "web.wrapped.inviteDismiss": [
@@ -174723,6 +174771,142 @@
     {
       "type": 0,
       "value": "Tidak dapat membagikan gambar ringkasan. Gunakan Simpan PNG untuk mengunduhnya."
+    }
+  ],
+  "web.wrapped.signs.binger.name": [
+    {
+      "type": 0,
+      "value": "Komet"
+    }
+  ],
+  "web.wrapped.signs.binger.reading": [
+    {
+      "type": 0,
+      "value": "Begitu serial memikat Anda, Anda langsung melesat menembus ceritanya. Berhenti saat kredit akhir sepenuhnya opsional bagi Anda."
+    }
+  ],
+  "web.wrapped.signs.card": [
+    {
+      "type": 0,
+      "value": "Zodiak saya tahun ini: "
+    },
+    {
+      "type": 1,
+      "value": "sign"
+    }
+  ],
+  "web.wrapped.signs.cardPrivacy": [
+    {
+      "type": 0,
+      "value": "Hanya berisi tahun, ringkasan jumlah, grafik bulanan, dan zodiak Anda. Tidak mencakup nama profil, judul, atau tanggal menonton."
+    }
+  ],
+  "web.wrapped.signs.cinephile.name": [
+    {
+      "type": 0,
+      "value": "Tirai Beludru"
+    }
+  ],
+  "web.wrapped.signs.cinephile.reading": [
+    {
+      "type": 0,
+      "value": "Cerita yang utuh paling cocok untuk Anda. Anda menyukai film yang membangun seluruh dunia dan tetap tahu kapan harus menutup tirai."
+    }
+  ],
+  "web.wrapped.signs.explorer.name": [
+    {
+      "type": 0,
+      "value": "Peta Terbuka"
+    }
+  ],
+  "web.wrapped.signs.explorer.reading": [
+    {
+      "type": 0,
+      "value": "Rasa ingin tahu membawa Anda ke segala arah. Anda menjelajahi seluruh perpustakaan dan membuat semua orang menebak-nebak apa yang berikutnya."
+    }
+  ],
+  "web.wrapped.signs.footnote": [
+    {
+      "type": 0,
+      "value": "Berdasarkan riwayat tontonan Anda. Tidak ada planet yang dimintai pendapat."
+    }
+  ],
+  "web.wrapped.signs.heading": [
+    {
+      "type": 0,
+      "value": "Zodiak Anda tahun ini"
+    }
+  ],
+  "web.wrapped.signs.loyalist.name": [
+    {
+      "type": 0,
+      "value": "Jangkar"
+    }
+  ],
+  "web.wrapped.signs.loyalist.reading": [
+    {
+      "type": 0,
+      "value": "Serial lain menunggu giliran dengan sopan. Anda membuang jangkar di serial favorit dan bertahan sampai setiap sudutnya terasa akrab."
+    }
+  ],
+  "web.wrapped.signs.moon.dawn": [
+    {
+      "type": 0,
+      "value": "Bulan pagi: Anda suka memulai hari dengan cerita yang sudah bergulir."
+    }
+  ],
+  "web.wrapped.signs.moon.day": [
+    {
+      "type": 0,
+      "value": "Bulan siang: Anda tidak pernah menunggu malam untuk menikmati cerita yang bagus."
+    }
+  ],
+  "web.wrapped.signs.moon.evening": [
+    {
+      "type": 0,
+      "value": "Bulan petang: Anda memilih jam klasik, saat hari melambat dan layar berpendar."
+    }
+  ],
+  "web.wrapped.signs.moon.night": [
+    {
+      "type": 0,
+      "value": "Bulan malam: cerita favorit Anda bersinar paling terang begitu dunia menjadi sunyi."
+    }
+  ],
+  "web.wrapped.signs.oldSoul.name": [
+    {
+      "type": 0,
+      "value": "Lentera Amber"
+    }
+  ],
+  "web.wrapped.signs.oldSoul.reading": [
+    {
+      "type": 0,
+      "value": "Semua orang mengejar rilisan terbaru, sementara Anda dengan tenang memilih yang klasik. Cerita hebat tidak pernah pudar, dan Anda tahu itu."
+    }
+  ],
+  "web.wrapped.signs.rewatcher.name": [
+    {
+      "type": 0,
+      "value": "Bintang yang Kembali"
+    }
+  ],
+  "web.wrapped.signs.rewatcher.reading": [
+    {
+      "type": 0,
+      "value": "Anda sudah tahu akhirnya, tetapi tetap menekan putar. Anda menemukan detail baru saat orang lain mengira ceritanya sudah selesai."
+    }
+  ],
+  "web.wrapped.signs.ritual.name": [
+    {
+      "type": 0,
+      "value": "Pasang yang Tenang"
+    }
+  ],
+  "web.wrapped.signs.ritual.reading": [
+    {
+      "type": 0,
+      "value": "Seperti pasang laut, Anda menjaga ritme alami. Anda menyisihkan waktu untuk cerita hari demi hari, dan kalender Anda seolah sudah menantikannya."
     }
   ],
   "web.wrapped.step": [

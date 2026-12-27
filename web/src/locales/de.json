@@ -99350,6 +99350,48 @@
       "value": "Unterscheidet sich je nach Person oder enthält einzelne Folgen"
     }
   ],
+  "web.admin.tv.builder.versions.any": [
+    {
+      "type": 0,
+      "value": "Jede Version"
+    }
+  ],
+  "web.admin.tv.builder.versions.anyHelp": [
+    {
+      "type": 0,
+      "value": "Plant jeden passenden Film und jede passende Folge ein, auch solche, die nur in 4K vorliegen."
+    }
+  ],
+  "web.admin.tv.builder.versions.has4k": [
+    {
+      "type": 0,
+      "value": "Mit 4K"
+    }
+  ],
+  "web.admin.tv.builder.versions.has4kHelp": [
+    {
+      "type": 0,
+      "value": "Plant nur Filme und Folgen mit einer 4K-Version ein. Wer zuschaut, kann weiterhin eine Version mit geringerer Auflösung bekommen, sofern es eine gibt."
+    }
+  ],
+  "web.admin.tv.builder.versions.skip4k": [
+    {
+      "type": 0,
+      "value": "Nur-4K auslassen"
+    }
+  ],
+  "web.admin.tv.builder.versions.skip4kHelp": [
+    {
+      "type": 0,
+      "value": "Lässt Filme und Folgen aus, die nur in 4K vorliegen. Wer zuschaut, kann weiterhin in 4K schauen, wenn es eine 4K-Version gibt."
+    }
+  ],
+  "web.admin.tv.builder.versions.title": [
+    {
+      "type": 0,
+      "value": "Verfügbare Versionen"
+    }
+  ],
   "web.admin.tv.builder.what.filters": [
     {
       "type": 0,
@@ -185525,6 +185567,12 @@
       "value": "Der Sender macht mit der nächsten Sendung weiter."
     }
   ],
+  "web.tv.player.startFailed.only4K": [
+    {
+      "type": 0,
+      "value": "Diese Sendung ist nur in 4K verfügbar und muss für dieses Gerät transkodiert werden, aber die 4K-Transkodierung ist auf diesem Server ausgeschaltet."
+    }
+  ],
   "web.tv.player.startFailed.retrying": [
     {
       "type": 0,
@@ -189496,7 +189544,7 @@
   "web.wrapped.inviteDescription": [
     {
       "type": 0,
-      "value": "Lass die Filme, Serien und Momente Revue passieren, die dein Jahr geprägt haben."
+      "value": "Lass die Geschichten Revue passieren, die dein Jahr geprägt haben, und finde heraus, was sie über dich verraten."
     }
   ],
   "web.wrapped.inviteDismiss": [
@@ -189707,6 +189755,142 @@
     {
       "type": 0,
       "value": "Das Übersichtsbild konnte nicht geteilt werden. Verwende „PNG speichern“, um es herunterzuladen."
+    }
+  ],
+  "web.wrapped.signs.binger.name": [
+    {
+      "type": 0,
+      "value": "Der Komet"
+    }
+  ],
+  "web.wrapped.signs.binger.reading": [
+    {
+      "type": 0,
+      "value": "Hat dich eine Serie erst einmal gepackt, fliegst du direkt durch die Geschichte. Beim Abspann anzuhalten ist für dich völlig optional."
+    }
+  ],
+  "web.wrapped.signs.card": [
+    {
+      "type": 0,
+      "value": "Mein Sternzeichen dieses Jahr: "
+    },
+    {
+      "type": 1,
+      "value": "sign"
+    }
+  ],
+  "web.wrapped.signs.cardPrivacy": [
+    {
+      "type": 0,
+      "value": "Enthält nur das Jahr, zusammengefasste Zahlen, ein Monatsdiagramm und dein Sternzeichen. Profilnamen, Titel und Wiedergabedaten sind nicht enthalten."
+    }
+  ],
+  "web.wrapped.signs.cinephile.name": [
+    {
+      "type": 0,
+      "value": "Der Samtvorhang"
+    }
+  ],
+  "web.wrapped.signs.cinephile.reading": [
+    {
+      "type": 0,
+      "value": "Eine abgeschlossene Geschichte steht dir am besten. Du liebst Filme, die eine ganze Welt erschaffen und trotzdem wissen, wann der Vorhang fällt."
+    }
+  ],
+  "web.wrapped.signs.explorer.name": [
+    {
+      "type": 0,
+      "value": "Die offene Karte"
+    }
+  ],
+  "web.wrapped.signs.explorer.reading": [
+    {
+      "type": 0,
+      "value": "Deine Neugier führt dich in alle Richtungen. Du streifst durch die ganze Mediathek und lässt alle rätseln, was als Nächstes kommt."
+    }
+  ],
+  "web.wrapped.signs.footnote": [
+    {
+      "type": 0,
+      "value": "Basiert auf deinem Wiedergabeverlauf. Es wurden keine Planeten befragt."
+    }
+  ],
+  "web.wrapped.signs.heading": [
+    {
+      "type": 0,
+      "value": "Dein Sternzeichen dieses Jahr"
+    }
+  ],
+  "web.wrapped.signs.loyalist.name": [
+    {
+      "type": 0,
+      "value": "Der Anker"
+    }
+  ],
+  "web.wrapped.signs.loyalist.reading": [
+    {
+      "type": 0,
+      "value": "Andere Serien warten höflich, bis sie dran sind. Du gehst bei deiner Lieblingsserie vor Anker und bleibst, bis dir jeder Winkel vertraut ist."
+    }
+  ],
+  "web.wrapped.signs.moon.dawn": [
+    {
+      "type": 0,
+      "value": "Morgenmond: Du beginnst den Tag gern mit einer Geschichte, die schon in Fahrt ist."
+    }
+  ],
+  "web.wrapped.signs.moon.day": [
+    {
+      "type": 0,
+      "value": "Tageslichtmond: Für eine gute Geschichte wartest du nie bis zum Abend."
+    }
+  ],
+  "web.wrapped.signs.moon.evening": [
+    {
+      "type": 0,
+      "value": "Abendmond: Du magst die klassische Stunde, wenn der Tag zur Ruhe kommt und der Bildschirm leuchtet."
+    }
+  ],
+  "web.wrapped.signs.moon.night": [
+    {
+      "type": 0,
+      "value": "Nachtmond: Deine Lieblingsgeschichten leuchten am hellsten, sobald die Welt still wird."
+    }
+  ],
+  "web.wrapped.signs.oldSoul.name": [
+    {
+      "type": 0,
+      "value": "Die Bernsteinlaterne"
+    }
+  ],
+  "web.wrapped.signs.oldSoul.reading": [
+    {
+      "type": 0,
+      "value": "Alle anderen jagen der neuesten Veröffentlichung hinterher, während du in aller Ruhe die Klassiker wählst. Große Geschichten verblassen nie, und das weißt du."
+    }
+  ],
+  "web.wrapped.signs.rewatcher.name": [
+    {
+      "type": 0,
+      "value": "Der wiederkehrende Stern"
+    }
+  ],
+  "web.wrapped.signs.rewatcher.reading": [
+    {
+      "type": 0,
+      "value": "Du weißt längst, wie es ausgeht, und drückst trotzdem auf Play. Du entdeckst neue Details, wo andere die Geschichte für beendet halten."
+    }
+  ],
+  "web.wrapped.signs.ritual.name": [
+    {
+      "type": 0,
+      "value": "Die stete Flut"
+    }
+  ],
+  "web.wrapped.signs.ritual.reading": [
+    {
+      "type": 0,
+      "value": "Wie die Gezeiten folgst du deinem natürlichen Rhythmus. Tag für Tag machst du Platz für eine Geschichte, und dein Kalender rechnet schon fast damit."
     }
   ],
   "web.wrapped.step": [

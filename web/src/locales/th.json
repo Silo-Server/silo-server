@@ -92342,6 +92342,48 @@
       "value": "แตกต่างกันตามผู้ชม หรือมีเฉพาะตอนเดี่ยว"
     }
   ],
+  "web.admin.tv.builder.versions.any": [
+    {
+      "type": 0,
+      "value": "ทุกเวอร์ชัน"
+    }
+  ],
+  "web.admin.tv.builder.versions.anyHelp": [
+    {
+      "type": 0,
+      "value": "ลงกำหนดการภาพยนตร์และตอนทุกรายการที่ตรงกัน รวมถึงรายการที่มีเฉพาะเวอร์ชัน 4K"
+    }
+  ],
+  "web.admin.tv.builder.versions.has4k": [
+    {
+      "type": 0,
+      "value": "มี 4K"
+    }
+  ],
+  "web.admin.tv.builder.versions.has4kHelp": [
+    {
+      "type": 0,
+      "value": "ลงกำหนดการเฉพาะภาพยนตร์และตอนที่มีเวอร์ชัน 4K เท่านั้น ผู้ชมยังดูเวอร์ชันความละเอียดต่ำกว่าได้หากมี"
+    }
+  ],
+  "web.admin.tv.builder.versions.skip4k": [
+    {
+      "type": 0,
+      "value": "ข้ามที่มีแค่ 4K"
+    }
+  ],
+  "web.admin.tv.builder.versions.skip4kHelp": [
+    {
+      "type": 0,
+      "value": "ไม่รวมภาพยนตร์และตอนที่มีเฉพาะเวอร์ชัน 4K ผู้ชมยังดูแบบ 4K ได้เมื่อมีเวอร์ชัน 4K"
+    }
+  ],
+  "web.admin.tv.builder.versions.title": [
+    {
+      "type": 0,
+      "value": "เวอร์ชันที่มี"
+    }
+  ],
   "web.admin.tv.builder.what.filters": [
     {
       "type": 0,
@@ -172924,6 +172966,12 @@
       "value": "ช่องจะเล่นต่อด้วยรายการถัดไป"
     }
   ],
+  "web.tv.player.startFailed.only4K": [
+    {
+      "type": 0,
+      "value": "รายการนี้มีในแบบ 4K เท่านั้น และต้องแปลงรหัสสำหรับอุปกรณ์นี้ แต่การแปลงรหัส 4K ปิดอยู่ในเซิร์ฟเวอร์นี้"
+    }
+  ],
   "web.tv.player.startFailed.retrying": [
     {
       "type": 0,
@@ -176501,7 +176549,7 @@
   "web.wrapped.inviteDescription": [
     {
       "type": 0,
-      "value": "ย้อนดูภาพยนตร์ ซีรีส์ และช่วงเวลาสำคัญแห่งปีของคุณ"
+      "value": "ย้อนดูเรื่องราวที่เติมเต็มปีของคุณ แล้วดูว่าเรื่องเหล่านั้นบอกอะไรเกี่ยวกับตัวคุณ"
     }
   ],
   "web.wrapped.inviteDismiss": [
@@ -176705,6 +176753,142 @@
     {
       "type": 0,
       "value": "แชร์ภาพสรุปไม่ได้ เลือก “บันทึก PNG” เพื่อดาวน์โหลดภาพ"
+    }
+  ],
+  "web.wrapped.signs.binger.name": [
+    {
+      "type": 0,
+      "value": "ดาวหาง"
+    }
+  ],
+  "web.wrapped.signs.binger.reading": [
+    {
+      "type": 0,
+      "value": "เมื่อซีรีส์เรื่องไหนดึงคุณเข้าไปได้ คุณจะพุ่งผ่านเรื่องราวไปรวดเดียว สำหรับคุณ การหยุดตอนเครดิตขึ้นเป็นแค่ทางเลือก"
+    }
+  ],
+  "web.wrapped.signs.card": [
+    {
+      "type": 0,
+      "value": "ราศีของฉันในปีนี้: "
+    },
+    {
+      "type": 1,
+      "value": "sign"
+    }
+  ],
+  "web.wrapped.signs.cardPrivacy": [
+    {
+      "type": 0,
+      "value": "รวมเฉพาะปี ยอดสรุป แผนภูมิรายเดือน และราศีของคุณเท่านั้น ไม่รวมชื่อโปรไฟล์ ชื่อเรื่อง หรือวันที่ดู"
+    }
+  ],
+  "web.wrapped.signs.cinephile.name": [
+    {
+      "type": 0,
+      "value": "ม่านกำมะหยี่"
+    }
+  ],
+  "web.wrapped.signs.cinephile.reading": [
+    {
+      "type": 0,
+      "value": "เรื่องราวที่จบในตัวเหมาะกับคุณที่สุด คุณชอบภาพยนตร์ที่สร้างโลกขึ้นมาได้ทั้งใบ และยังรู้ว่าควรปิดม่านเมื่อไร"
+    }
+  ],
+  "web.wrapped.signs.explorer.name": [
+    {
+      "type": 0,
+      "value": "แผนที่เปิดกว้าง"
+    }
+  ],
+  "web.wrapped.signs.explorer.reading": [
+    {
+      "type": 0,
+      "value": "ความอยากรู้พาคุณไปทุกทิศทาง คุณท่องไปทั่วทั้งคลัง และทำให้ทุกคนต้องเดาว่าคุณจะดูอะไรต่อไป"
+    }
+  ],
+  "web.wrapped.signs.footnote": [
+    {
+      "type": 0,
+      "value": "อิงจากประวัติการดูของคุณ ไม่ได้ปรึกษาดาวเคราะห์ดวงใด"
+    }
+  ],
+  "web.wrapped.signs.heading": [
+    {
+      "type": 0,
+      "value": "ราศีของคุณในปีนี้"
+    }
+  ],
+  "web.wrapped.signs.loyalist.name": [
+    {
+      "type": 0,
+      "value": "สมอเรือ"
+    }
+  ],
+  "web.wrapped.signs.loyalist.reading": [
+    {
+      "type": 0,
+      "value": "เรื่องอื่น ๆ รอคิวของตัวเองอย่างสุภาพ คุณทอดสมอในซีรีส์เรื่องโปรด และอยู่ต่อจนคุ้นเคยทุกซอกทุกมุม"
+    }
+  ],
+  "web.wrapped.signs.moon.dawn": [
+    {
+      "type": 0,
+      "value": "จันทร์ยามเช้า: คุณชอบเริ่มวันด้วยเรื่องราวที่กำลังดำเนินอยู่"
+    }
+  ],
+  "web.wrapped.signs.moon.day": [
+    {
+      "type": 0,
+      "value": "จันทร์ยามกลางวัน: คุณไม่เคยรอถึงตอนค่ำเพื่อดื่มด่ำกับเรื่องราวดี ๆ"
+    }
+  ],
+  "web.wrapped.signs.moon.evening": [
+    {
+      "type": 0,
+      "value": "จันทร์ยามเย็น: คุณชอบช่วงเวลาคลาสสิกที่วันเริ่มช้าลงและจอเริ่มเปล่งแสง"
+    }
+  ],
+  "web.wrapped.signs.moon.night": [
+    {
+      "type": 0,
+      "value": "จันทร์ยามค่ำคืน: เรื่องราวโปรดของคุณเปล่งประกายที่สุดเมื่อโลกเงียบสงบลง"
+    }
+  ],
+  "web.wrapped.signs.oldSoul.name": [
+    {
+      "type": 0,
+      "value": "ตะเกียงอำพัน"
+    }
+  ],
+  "web.wrapped.signs.oldSoul.reading": [
+    {
+      "type": 0,
+      "value": "ขณะที่คนอื่นไล่ตามเรื่องที่เพิ่งออกใหม่ คุณกลับเลือกเรื่องคลาสสิกอย่างใจเย็น เรื่องราวดี ๆ ไม่มีวันจางหาย และคุณรู้ดี"
+    }
+  ],
+  "web.wrapped.signs.rewatcher.name": [
+    {
+      "type": 0,
+      "value": "ดาวที่หวนคืน"
+    }
+  ],
+  "web.wrapped.signs.rewatcher.reading": [
+    {
+      "type": 0,
+      "value": "คุณรู้ตอนจบอยู่แล้ว แต่ก็ยังกดเล่นอีก คุณสังเกตเห็นรายละเอียดใหม่ ๆ ในจุดที่คนอื่นคิดว่าเรื่องจบไปแล้ว"
+    }
+  ],
+  "web.wrapped.signs.ritual.name": [
+    {
+      "type": 0,
+      "value": "กระแสน้ำที่มั่นคง"
+    }
+  ],
+  "web.wrapped.signs.ritual.reading": [
+    {
+      "type": 0,
+      "value": "คุณมีจังหวะที่เป็นธรรมชาติเหมือนน้ำขึ้นน้ำลง คุณเว้นที่ให้เรื่องราววันแล้ววันเล่า จนปฏิทินของคุณแทบจะรู้ล่วงหน้า"
     }
   ],
   "web.wrapped.step": [

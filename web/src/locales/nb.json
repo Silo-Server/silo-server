@@ -99518,6 +99518,48 @@
       "value": "Varierer etter seer eller inneholder enkeltepisoder"
     }
   ],
+  "web.admin.tv.builder.versions.any": [
+    {
+      "type": 0,
+      "value": "Alle versjoner"
+    }
+  ],
+  "web.admin.tv.builder.versions.anyHelp": [
+    {
+      "type": 0,
+      "value": "Planlegger alle filmer og episoder som samsvarer, også de som bare finnes i 4K."
+    }
+  ],
+  "web.admin.tv.builder.versions.has4k": [
+    {
+      "type": 0,
+      "value": "Har 4K"
+    }
+  ],
+  "web.admin.tv.builder.versions.has4kHelp": [
+    {
+      "type": 0,
+      "value": "Planlegger bare filmer og episoder som har en 4K-versjon. Seere kan fortsatt få en versjon med lavere oppløsning når det finnes en."
+    }
+  ],
+  "web.admin.tv.builder.versions.skip4k": [
+    {
+      "type": 0,
+      "value": "Ikke bare 4K"
+    }
+  ],
+  "web.admin.tv.builder.versions.skip4kHelp": [
+    {
+      "type": 0,
+      "value": "Utelater filmer og episoder som bare finnes i 4K. Seere kan fortsatt se i 4K når det finnes en 4K-versjon."
+    }
+  ],
+  "web.admin.tv.builder.versions.title": [
+    {
+      "type": 0,
+      "value": "Tilgjengelige versjoner"
+    }
+  ],
   "web.admin.tv.builder.what.filters": [
     {
       "type": 0,
@@ -186180,6 +186222,12 @@
       "value": "Kanalen fortsetter med neste program."
     }
   ],
+  "web.tv.player.startFailed.only4K": [
+    {
+      "type": 0,
+      "value": "Dette programmet er bare tilgjengelig i 4K og må transkodes for denne enheten, men 4K-transkoding er slått av på denne serveren."
+    }
+  ],
   "web.tv.player.startFailed.retrying": [
     {
       "type": 0,
@@ -190123,7 +190171,7 @@
   "web.wrapped.inviteDescription": [
     {
       "type": 0,
-      "value": "Se tilbake på filmene, seriene og øyeblikkene som preget året ditt."
+      "value": "Gjenoppdag historiene som fylte året ditt, og finn ut hva de sier om deg."
     }
   ],
   "web.wrapped.inviteDismiss": [
@@ -190334,6 +190382,142 @@
     {
       "type": 0,
       "value": "Kunne ikke dele sammendragsbildet. Bruk Lagre PNG for å laste det ned."
+    }
+  ],
+  "web.wrapped.signs.binger.name": [
+    {
+      "type": 0,
+      "value": "Kometen"
+    }
+  ],
+  "web.wrapped.signs.binger.reading": [
+    {
+      "type": 0,
+      "value": "Når en serie først griper deg, suser du rett gjennom historien. Å stoppe ved rulleteksten er helt valgfritt for deg."
+    }
+  ],
+  "web.wrapped.signs.card": [
+    {
+      "type": 0,
+      "value": "Stjernetegnet mitt i år: "
+    },
+    {
+      "type": 1,
+      "value": "sign"
+    }
+  ],
+  "web.wrapped.signs.cardPrivacy": [
+    {
+      "type": 0,
+      "value": "Inneholder bare året, oppsummerte tall, et månedsdiagram og stjernetegnet ditt. Utelater profilnavn, titler og visningsdatoer."
+    }
+  ],
+  "web.wrapped.signs.cinephile.name": [
+    {
+      "type": 0,
+      "value": "Fløyelsteppet"
+    }
+  ],
+  "web.wrapped.signs.cinephile.reading": [
+    {
+      "type": 0,
+      "value": "En avsluttet historie passer deg best. Du elsker en film som bygger en hel verden og likevel vet når teppet skal gå ned."
+    }
+  ],
+  "web.wrapped.signs.explorer.name": [
+    {
+      "type": 0,
+      "value": "Det åpne kartet"
+    }
+  ],
+  "web.wrapped.signs.explorer.reading": [
+    {
+      "type": 0,
+      "value": "Nysgjerrigheten leder deg i alle retninger. Du streifer gjennom hele biblioteket, og ingen kan gjette hva du finner på neste gang."
+    }
+  ],
+  "web.wrapped.signs.footnote": [
+    {
+      "type": 0,
+      "value": "Basert på seerhistorikken din. Ingen planeter ble spurt til råds."
+    }
+  ],
+  "web.wrapped.signs.heading": [
+    {
+      "type": 0,
+      "value": "Stjernetegnet ditt i år"
+    }
+  ],
+  "web.wrapped.signs.loyalist.name": [
+    {
+      "type": 0,
+      "value": "Ankeret"
+    }
+  ],
+  "web.wrapped.signs.loyalist.reading": [
+    {
+      "type": 0,
+      "value": "Andre serier venter høflig på tur. Du kaster anker i en favorittserie og blir til hver krok føles kjent."
+    }
+  ],
+  "web.wrapped.signs.moon.dawn": [
+    {
+      "type": 0,
+      "value": "Morgenmåne: du liker å starte dagen med en historie som allerede er i gang."
+    }
+  ],
+  "web.wrapped.signs.moon.day": [
+    {
+      "type": 0,
+      "value": "Dagslysmåne: du venter aldri til kvelden med å nyte en god historie."
+    }
+  ],
+  "web.wrapped.signs.moon.evening": [
+    {
+      "type": 0,
+      "value": "Kveldsmåne: du foretrekker den klassiske timen når dagen roer seg og skjermen gløder."
+    }
+  ],
+  "web.wrapped.signs.moon.night": [
+    {
+      "type": 0,
+      "value": "Nattmåne: favoritthistoriene dine skinner klarest når verden blir stille."
+    }
+  ],
+  "web.wrapped.signs.oldSoul.name": [
+    {
+      "type": 0,
+      "value": "Ravlykten"
+    }
+  ],
+  "web.wrapped.signs.oldSoul.reading": [
+    {
+      "type": 0,
+      "value": "Alle andre jager den nyeste utgivelsen, mens du rolig velger klassikerne. Gode historier falmer aldri, og det vet du."
+    }
+  ],
+  "web.wrapped.signs.rewatcher.name": [
+    {
+      "type": 0,
+      "value": "Den tilbakevendende stjernen"
+    }
+  ],
+  "web.wrapped.signs.rewatcher.reading": [
+    {
+      "type": 0,
+      "value": "Du vet allerede hvordan det ender, men trykker likevel på Spill av. Du legger merke til nye detaljer der andre tror historien er ferdig."
+    }
+  ],
+  "web.wrapped.signs.ritual.name": [
+    {
+      "type": 0,
+      "value": "Det stødige tidevannet"
+    }
+  ],
+  "web.wrapped.signs.ritual.reading": [
+    {
+      "type": 0,
+      "value": "Som tidevannet holder du en naturlig rytme. Du gjør plass til en historie dag etter dag, og kalenderen din regner nesten med det."
     }
   ],
   "web.wrapped.step": [

@@ -1,0 +1,45 @@
+.wr-story[data-scene="sign"] .wr-frame :is(h2, .wr-stat, p, small) {
+  max-width: min(58%, 26em);
+}
+.wr-story[data-scene="sign"] h2 {
+  font-size: clamp(1.5rem, 3vw, 3.6rem);
+}
+.wr-story[data-scene="sign"] .wr-stat {
+  font-size: clamp(2.6rem, min(6.6vw, 11dvh), 7.5rem);
+}
+.wr-story[data-scene="sign"] .wr-frame .wr-moon {
+  margin-top: 1.25rem;
+  color: var(--wr-blue-text);
+}
+.wr-story[data-scene="sign"] svg.wr-constellation {
+  position: absolute;
+  z-index: -1;
+  width: min(40vw, 66dvh);
+  height: auto;
+  inset-inline-end: 0;
+  top: 50%;
+  transform: translateY(-50%);
+  overflow: visible;
+}
+.wr-constellation polyline {
+  fill: none;
+  stroke: var(--wr-blue-text);
+  stroke-width: 0.35;
+  stroke-opacity: 0.55;
+}
+.wr-constellation circle {
+  fill: var(--foreground);
+  filter: drop-shadow(0 0 1.5px var(--wr-blue-text));
+}
+@media (max-width: 700px) {
+  .wr-story[data-scene="sign"] .wr-frame :is(h2, .wr-stat, p, small) {
+    max-width: none;
+  }
+  .wr-story[data-scene="sign"] svg.wr-constellation {
+    position: static;
+    display: block;
+    width: min(56vw, 18dvh);
+    margin: 0 auto 1rem;
+    transform: none;
+  }
+}

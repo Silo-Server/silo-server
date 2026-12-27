@@ -19,11 +19,13 @@ export interface CardTotals {
   months: number[];
   stats: CardStats;
   estimate?: string;
+  sign?: string;
 }
 export interface CardText extends CardTotals {
   brand: string;
   yearLabel: string;
   peak: string;
+  signLine?: string;
 }
 
 function reel(ctx: CanvasRenderingContext2D, cx: number, cy: number, radius: number) {
@@ -200,7 +202,8 @@ export async function renderCard(card: CardText, portrait: boolean) {
     block(x, top + 14, 20, 13, "#394a60");
     block(x, bottom - 27, 20, 13, "#394a60");
   }
-  if (card.peak) write(card.peak, center, top + 78, body - 110, 42, ink);
+  if (card.signLine) write(card.signLine, center, top + 78, body - 110, 50, stock);
+  else if (card.peak) write(card.peak, center, top + 78, body - 110, 42, ink);
   const max = Math.max(...card.months);
   const baseline = bottom - 94;
   const chartHeight = portrait ? 152 : 162;

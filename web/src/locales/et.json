@@ -100286,6 +100286,48 @@
       "value": "Erineb vaatajati või sisaldab üksikuid osi"
     }
   ],
+  "web.admin.tv.builder.versions.any": [
+    {
+      "type": 0,
+      "value": "Mis tahes versioon"
+    }
+  ],
+  "web.admin.tv.builder.versions.anyHelp": [
+    {
+      "type": 0,
+      "value": "Ajastab kõik sobivad filmid ja osad, sealhulgas need, mis on saadaval ainult 4K-s."
+    }
+  ],
+  "web.admin.tv.builder.versions.has4k": [
+    {
+      "type": 0,
+      "value": "4K olemas"
+    }
+  ],
+  "web.admin.tv.builder.versions.has4kHelp": [
+    {
+      "type": 0,
+      "value": "Ajastab ainult filmid ja osad, millel on 4K-versioon. Vaatajad saavad siiski madalama eraldusvõimega versiooni, kui see on olemas."
+    }
+  ],
+  "web.admin.tv.builder.versions.skip4k": [
+    {
+      "type": 0,
+      "value": "Välista ainult 4K-s"
+    }
+  ],
+  "web.admin.tv.builder.versions.skip4kHelp": [
+    {
+      "type": 0,
+      "value": "Jätab välja filmid ja osad, mis on olemas ainult 4K-s. Vaatajad saavad siiski vaadata 4K-s, kui 4K-versioon on olemas."
+    }
+  ],
+  "web.admin.tv.builder.versions.title": [
+    {
+      "type": 0,
+      "value": "Saadaolevad versioonid"
+    }
+  ],
   "web.admin.tv.builder.what.filters": [
     {
       "type": 0,
@@ -187518,6 +187560,12 @@
       "value": "Kanal jätkab järgmise saatega."
     }
   ],
+  "web.tv.player.startFailed.only4K": [
+    {
+      "type": 0,
+      "value": "See saade on saadaval ainult 4K-s ja tuleb selle seadme jaoks transkodeerida, kuid 4K-transkodeerimine on selles serveris välja lülitatud."
+    }
+  ],
   "web.tv.player.startFailed.retrying": [
     {
       "type": 0,
@@ -191445,7 +191493,7 @@
   "web.wrapped.inviteDescription": [
     {
       "type": 0,
-      "value": "Meenutage filme, sarju ja hetki, mis teie aasta eriliseks tegid."
+      "value": "Meenutage lugusid, mis teie aasta täitsid, ja vaadake, mida need teie kohta ütlevad."
     }
   ],
   "web.wrapped.inviteDismiss": [
@@ -191660,6 +191708,142 @@
     {
       "type": 0,
       "value": "Kokkuvõtte pilti ei õnnestunud jagada. Kasutage selle allalaadimiseks nuppu „Salvesta PNG“."
+    }
+  ],
+  "web.wrapped.signs.binger.name": [
+    {
+      "type": 0,
+      "value": "Komeet"
+    }
+  ],
+  "web.wrapped.signs.binger.reading": [
+    {
+      "type": 0,
+      "value": "Kui sari teid kord haarab, lendate loost otse läbi. Lõputiitrite juures peatumine on teie jaoks täiesti vabatahtlik."
+    }
+  ],
+  "web.wrapped.signs.card": [
+    {
+      "type": 0,
+      "value": "Minu tähemärk sel aastal: "
+    },
+    {
+      "type": 1,
+      "value": "sign"
+    }
+  ],
+  "web.wrapped.signs.cardPrivacy": [
+    {
+      "type": 0,
+      "value": "Sisaldab ainult aastat, kokkuvõtlikke arve, igakuist diagrammi ja teie tähemärki. Ei sisalda profiilide nimesid, pealkirju ega vaatamiskuupäevi."
+    }
+  ],
+  "web.wrapped.signs.cinephile.name": [
+    {
+      "type": 0,
+      "value": "Sameteesriie"
+    }
+  ],
+  "web.wrapped.signs.cinephile.reading": [
+    {
+      "type": 0,
+      "value": "Teile sobib kõige paremini terviklik lugu. Armastate filmi, mis loob terve maailma ja teab siiski, millal eesriie langetada."
+    }
+  ],
+  "web.wrapped.signs.explorer.name": [
+    {
+      "type": 0,
+      "value": "Avatud kaart"
+    }
+  ],
+  "web.wrapped.signs.explorer.reading": [
+    {
+      "type": 0,
+      "value": "Uudishimu juhib teid igas suunas. Rändate läbi kogu meediakogu ja panete kõik arvama, mis järgmiseks tuleb."
+    }
+  ],
+  "web.wrapped.signs.footnote": [
+    {
+      "type": 0,
+      "value": "Põhineb teie vaatamisajalool. Planeetidega ei konsulteeritud."
+    }
+  ],
+  "web.wrapped.signs.heading": [
+    {
+      "type": 0,
+      "value": "Teie tähemärk sel aastal"
+    }
+  ],
+  "web.wrapped.signs.loyalist.name": [
+    {
+      "type": 0,
+      "value": "Ankur"
+    }
+  ],
+  "web.wrapped.signs.loyalist.reading": [
+    {
+      "type": 0,
+      "value": "Teised sarjad ootavad viisakalt oma järge. Te heidate ankru lemmiksarja juures ja jääte, kuni iga nurgake tundub tuttav."
+    }
+  ],
+  "web.wrapped.signs.moon.dawn": [
+    {
+      "type": 0,
+      "value": "Hommikukuu: teile meeldib alustada päeva looga, mis on juba käimas."
+    }
+  ],
+  "web.wrapped.signs.moon.day": [
+    {
+      "type": 0,
+      "value": "Päevakuu: te ei oota kunagi õhtut, et head lugu nautida."
+    }
+  ],
+  "web.wrapped.signs.moon.evening": [
+    {
+      "type": 0,
+      "value": "Õhtukuu: eelistate klassikalist tundi, kui päev aeglustub ja ekraan helendab."
+    }
+  ],
+  "web.wrapped.signs.moon.night": [
+    {
+      "type": 0,
+      "value": "Öökuu: teie lemmiklood säravad kõige eredamalt, kui maailm vaikseks jääb."
+    }
+  ],
+  "web.wrapped.signs.oldSoul.name": [
+    {
+      "type": 0,
+      "value": "Merevaigune latern"
+    }
+  ],
+  "web.wrapped.signs.oldSoul.reading": [
+    {
+      "type": 0,
+      "value": "Kõik teised püüavad uusimaid väljalaskeid, teie aga valite rahulikult klassikat. Suurepärased lood ei tuhmu kunagi ja te teate seda."
+    }
+  ],
+  "web.wrapped.signs.rewatcher.name": [
+    {
+      "type": 0,
+      "value": "Naasev täht"
+    }
+  ],
+  "web.wrapped.signs.rewatcher.reading": [
+    {
+      "type": 0,
+      "value": "Teate juba, kuidas see lõpeb, kuid vajutate ikkagi esitusnuppu. Märkate värskeid üksikasju seal, kus teised peavad lugu lõppenuks."
+    }
+  ],
+  "web.wrapped.signs.ritual.name": [
+    {
+      "type": 0,
+      "value": "Püsiv tõus ja mõõn"
+    }
+  ],
+  "web.wrapped.signs.ritual.reading": [
+    {
+      "type": 0,
+      "value": "Nagu tõus ja mõõn, hoiate loomulikku rütmi. Leiate loole aega päevast päeva ja teie kalender lausa ootab seda."
     }
   ],
   "web.wrapped.step": [

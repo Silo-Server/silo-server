@@ -23,6 +23,7 @@ export function WrappedFinale(totals: CardTotals) {
           duration: duration(max),
         })
       : "";
+  const signLine = totals.sign && t("web.wrapped.signs.card", { sign: totals.sign });
   const brand = t("web.wrapped.title");
   const yearLabel = numberText(totals.year);
   const { movies, episodes, activity, record } = totals.stats;
@@ -32,6 +33,7 @@ export function WrappedFinale(totals: CardTotals) {
     totals.heading,
     totals.runtime,
     totals.estimate,
+    signLine,
     peak,
     ...[movies, episodes, activity, record].map(
       (stat) => stat && [stat.label, stat.value].join(" "),
@@ -39,7 +41,7 @@ export function WrappedFinale(totals: CardTotals) {
   ]
     .filter(Boolean)
     .join(" · ");
-  const card = { ...totals, brand, yearLabel, peak };
+  const card = { ...totals, brand, yearLabel, peak, signLine };
   // A different recap or language must never reuse the previous download.
   return (
     <ExportCard
@@ -114,7 +116,7 @@ function ExportCard({
         <div>
           <h2>{t("web.wrapped.finale")}</h2>
           {image ? (
-            <p>{t("web.wrapped.cardPrivacy")}</p>
+            <p>{t(card.signLine ? "web.wrapped.signs.cardPrivacy" : "web.wrapped.cardPrivacy")}</p>
           ) : (
             <p role="status">{image === null ? t("web.wrapped.cardError") : t("web.ui.loading")}</p>
           )}

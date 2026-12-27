@@ -108287,6 +108287,48 @@
       "value": "Varia segons l’espectador o conté episodis solts"
     }
   ],
+  "web.admin.tv.builder.versions.any": [
+    {
+      "type": 0,
+      "value": "Qualsevol versió"
+    }
+  ],
+  "web.admin.tv.builder.versions.anyHelp": [
+    {
+      "type": 0,
+      "value": "Programa totes les pel·lícules i tots els episodis que coincideixen, inclosos els que només són en 4K."
+    }
+  ],
+  "web.admin.tv.builder.versions.has4k": [
+    {
+      "type": 0,
+      "value": "Amb 4K"
+    }
+  ],
+  "web.admin.tv.builder.versions.has4kHelp": [
+    {
+      "type": 0,
+      "value": "Només programa pel·lícules i episodis amb una versió en 4K. Els espectadors encara poden obtenir una versió de resolució més baixa si n’hi ha."
+    }
+  ],
+  "web.admin.tv.builder.versions.skip4k": [
+    {
+      "type": 0,
+      "value": "Omet només 4K"
+    }
+  ],
+  "web.admin.tv.builder.versions.skip4kHelp": [
+    {
+      "type": 0,
+      "value": "Exclou les pel·lícules i els episodis que només existeixen en 4K. Els espectadors encara poden veure en 4K quan hi ha una versió en 4K."
+    }
+  ],
+  "web.admin.tv.builder.versions.title": [
+    {
+      "type": 0,
+      "value": "Versions disponibles"
+    }
+  ],
   "web.admin.tv.builder.what.filters": [
     {
       "type": 0,
@@ -202100,6 +202142,12 @@
       "value": "El canal continua amb el programa següent."
     }
   ],
+  "web.tv.player.startFailed.only4K": [
+    {
+      "type": 0,
+      "value": "Aquest programa només està disponible en 4K i s’ha de transcodificar per a aquest dispositiu, però la transcodificació 4K està desactivada en aquest servidor."
+    }
+  ],
   "web.tv.player.startFailed.retrying": [
     {
       "type": 0,
@@ -206413,7 +206461,7 @@
   "web.wrapped.inviteDescription": [
     {
       "type": 0,
-      "value": "Torna a viure les pel·lícules, les sèries i els moments que han marcat el teu any."
+      "value": "Torna a viure les històries que han omplert el teu any i descobreix què diuen de tu."
     }
   ],
   "web.wrapped.inviteDismiss": [
@@ -206635,6 +206683,142 @@
     {
       "type": 0,
       "value": "No s’ha pogut compartir la imatge del resum. Utilitza Desa el PNG per baixar-la."
+    }
+  ],
+  "web.wrapped.signs.binger.name": [
+    {
+      "type": 0,
+      "value": "El Cometa"
+    }
+  ],
+  "web.wrapped.signs.binger.reading": [
+    {
+      "type": 0,
+      "value": "Quan una sèrie t’atrapa, travesses la història volant. Aturar-te als crèdits, per a tu, és purament opcional."
+    }
+  ],
+  "web.wrapped.signs.card": [
+    {
+      "type": 0,
+      "value": "El meu signe d’aquest any: "
+    },
+    {
+      "type": 1,
+      "value": "sign"
+    }
+  ],
+  "web.wrapped.signs.cardPrivacy": [
+    {
+      "type": 0,
+      "value": "Inclou només l’any, els recomptes del resum, un gràfic mensual i el teu signe. Exclou els noms dels perfils, els títols i les dates de visualització."
+    }
+  ],
+  "web.wrapped.signs.cinephile.name": [
+    {
+      "type": 0,
+      "value": "El Teló de Vellut"
+    }
+  ],
+  "web.wrapped.signs.cinephile.reading": [
+    {
+      "type": 0,
+      "value": "Una història completa és el que millor et va. T’encanta una pel·lícula que construeix tot un món i que encara sap quan abaixar el teló."
+    }
+  ],
+  "web.wrapped.signs.explorer.name": [
+    {
+      "type": 0,
+      "value": "El Mapa Obert"
+    }
+  ],
+  "web.wrapped.signs.explorer.reading": [
+    {
+      "type": 0,
+      "value": "La curiositat et porta en totes direccions. Recorres tota la biblioteca i ningú no endevina què vindrà després."
+    }
+  ],
+  "web.wrapped.signs.footnote": [
+    {
+      "type": 0,
+      "value": "Basat en el teu historial de visualització. No s’ha consultat cap planeta."
+    }
+  ],
+  "web.wrapped.signs.heading": [
+    {
+      "type": 0,
+      "value": "El teu signe d’aquest any"
+    }
+  ],
+  "web.wrapped.signs.loyalist.name": [
+    {
+      "type": 0,
+      "value": "L’Àncora"
+    }
+  ],
+  "web.wrapped.signs.loyalist.reading": [
+    {
+      "type": 0,
+      "value": "Les altres sèries esperen el seu torn amb educació. Tu llances l’àncora a la teva sèrie preferida i t’hi quedes fins que cada racó et resulta familiar."
+    }
+  ],
+  "web.wrapped.signs.moon.dawn": [
+    {
+      "type": 0,
+      "value": "Lluna del matí: t’agrada començar el dia amb una història ja en marxa."
+    }
+  ],
+  "web.wrapped.signs.moon.day": [
+    {
+      "type": 0,
+      "value": "Lluna de dia: mai no esperes el vespre per gaudir d’una bona història."
+    }
+  ],
+  "web.wrapped.signs.moon.evening": [
+    {
+      "type": 0,
+      "value": "Lluna del vespre: prefereixes l’hora clàssica, quan el dia s’alenteix i la pantalla brilla."
+    }
+  ],
+  "web.wrapped.signs.moon.night": [
+    {
+      "type": 0,
+      "value": "Lluna de nit: les teves històries preferides brillen més quan el món fa silenci."
+    }
+  ],
+  "web.wrapped.signs.oldSoul.name": [
+    {
+      "type": 0,
+      "value": "El Fanal d’Ambre"
+    }
+  ],
+  "web.wrapped.signs.oldSoul.reading": [
+    {
+      "type": 0,
+      "value": "Tothom persegueix l’última estrena mentre tu tries els clàssics amb calma. Les grans històries no s’apaguen mai, i tu ho saps."
+    }
+  ],
+  "web.wrapped.signs.rewatcher.name": [
+    {
+      "type": 0,
+      "value": "L’Estel del Retorn"
+    }
+  ],
+  "web.wrapped.signs.rewatcher.reading": [
+    {
+      "type": 0,
+      "value": "Ja saps com acaba, però igualment hi tornes a donar al play. Descobreixes detalls nous on altres creuen que la història ja s’ha acabat."
+    }
+  ],
+  "web.wrapped.signs.ritual.name": [
+    {
+      "type": 0,
+      "value": "La Marea Constant"
+    }
+  ],
+  "web.wrapped.signs.ritual.reading": [
+    {
+      "type": 0,
+      "value": "Com la marea, mantens un ritme natural. Fas lloc per a una història dia rere dia, i el teu calendari gairebé ja ho espera."
     }
   ],
   "web.wrapped.step": [

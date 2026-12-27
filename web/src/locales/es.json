@@ -108151,6 +108151,48 @@
       "value": "Varía según el espectador o contiene episodios sueltos"
     }
   ],
+  "web.admin.tv.builder.versions.any": [
+    {
+      "type": 0,
+      "value": "Cualquier versión"
+    }
+  ],
+  "web.admin.tv.builder.versions.anyHelp": [
+    {
+      "type": 0,
+      "value": "Programa todas las películas y episodios que coinciden, incluidos los que solo están en 4K."
+    }
+  ],
+  "web.admin.tv.builder.versions.has4k": [
+    {
+      "type": 0,
+      "value": "Con 4K"
+    }
+  ],
+  "web.admin.tv.builder.versions.has4kHelp": [
+    {
+      "type": 0,
+      "value": "Programa solo películas y episodios con una versión 4K. Los espectadores pueden seguir recibiendo una versión de menor resolución cuando la haya."
+    }
+  ],
+  "web.admin.tv.builder.versions.skip4k": [
+    {
+      "type": 0,
+      "value": "Omitir solo 4K"
+    }
+  ],
+  "web.admin.tv.builder.versions.skip4kHelp": [
+    {
+      "type": 0,
+      "value": "Excluye las películas y episodios que solo existen en 4K. Los espectadores pueden seguir viendo en 4K cuando haya una versión 4K."
+    }
+  ],
+  "web.admin.tv.builder.versions.title": [
+    {
+      "type": 0,
+      "value": "Versiones disponibles"
+    }
+  ],
   "web.admin.tv.builder.what.filters": [
     {
       "type": 0,
@@ -201583,6 +201625,12 @@
       "value": "El canal continúa con el siguiente programa."
     }
   ],
+  "web.tv.player.startFailed.only4K": [
+    {
+      "type": 0,
+      "value": "Este programa solo está disponible en 4K y hay que transcodificarlo para este dispositivo, pero la transcodificación 4K está desactivada en este servidor."
+    }
+  ],
   "web.tv.player.startFailed.retrying": [
     {
       "type": 0,
@@ -205916,7 +205964,7 @@
   "web.wrapped.inviteDescription": [
     {
       "type": 0,
-      "value": "Repasa las películas, las series y los momentos que marcaron tu año."
+      "value": "Revive las historias que llenaron tu año y descubre lo que dicen de ti."
     }
   ],
   "web.wrapped.inviteDismiss": [
@@ -206134,6 +206182,142 @@
     {
       "type": 0,
       "value": "No se pudo compartir la imagen del resumen. Usa Guardar PNG para descargarla."
+    }
+  ],
+  "web.wrapped.signs.binger.name": [
+    {
+      "type": 0,
+      "value": "El cometa"
+    }
+  ],
+  "web.wrapped.signs.binger.reading": [
+    {
+      "type": 0,
+      "value": "Cuando una serie te atrapa, atraviesas la historia a toda velocidad. Para ti, detenerte en los créditos es totalmente opcional."
+    }
+  ],
+  "web.wrapped.signs.card": [
+    {
+      "type": 0,
+      "value": "Mi signo este año: "
+    },
+    {
+      "type": 1,
+      "value": "sign"
+    }
+  ],
+  "web.wrapped.signs.cardPrivacy": [
+    {
+      "type": 0,
+      "value": "Incluye solo el año, los totales del resumen, un gráfico mensual y tu signo. No incluye nombres de perfiles, títulos ni fechas de visualización."
+    }
+  ],
+  "web.wrapped.signs.cinephile.name": [
+    {
+      "type": 0,
+      "value": "El telón de terciopelo"
+    }
+  ],
+  "web.wrapped.signs.cinephile.reading": [
+    {
+      "type": 0,
+      "value": "Lo tuyo son las historias completas. Te encantan las películas que construyen un mundo entero y aun así saben cuándo bajar el telón."
+    }
+  ],
+  "web.wrapped.signs.explorer.name": [
+    {
+      "type": 0,
+      "value": "El mapa abierto"
+    }
+  ],
+  "web.wrapped.signs.explorer.reading": [
+    {
+      "type": 0,
+      "value": "La curiosidad te lleva en todas direcciones. Recorres toda la biblioteca y nadie adivina qué verás después."
+    }
+  ],
+  "web.wrapped.signs.footnote": [
+    {
+      "type": 0,
+      "value": "Basado en tu historial de visualización. No se consultó a ningún planeta."
+    }
+  ],
+  "web.wrapped.signs.heading": [
+    {
+      "type": 0,
+      "value": "Tu signo este año"
+    }
+  ],
+  "web.wrapped.signs.loyalist.name": [
+    {
+      "type": 0,
+      "value": "El ancla"
+    }
+  ],
+  "web.wrapped.signs.loyalist.reading": [
+    {
+      "type": 0,
+      "value": "Las demás series esperan su turno con educación. Tú echas el ancla en tu serie favorita y te quedas hasta que cada rincón te resulta familiar."
+    }
+  ],
+  "web.wrapped.signs.moon.dawn": [
+    {
+      "type": 0,
+      "value": "Luna matutina: te gusta empezar el día con una historia ya en marcha."
+    }
+  ],
+  "web.wrapped.signs.moon.day": [
+    {
+      "type": 0,
+      "value": "Luna diurna: nunca esperas a la noche para disfrutar de una buena historia."
+    }
+  ],
+  "web.wrapped.signs.moon.evening": [
+    {
+      "type": 0,
+      "value": "Luna vespertina: prefieres la hora clásica, cuando el día se calma y la pantalla se ilumina."
+    }
+  ],
+  "web.wrapped.signs.moon.night": [
+    {
+      "type": 0,
+      "value": "Luna nocturna: tus historias favoritas brillan más cuando el mundo se queda en silencio."
+    }
+  ],
+  "web.wrapped.signs.oldSoul.name": [
+    {
+      "type": 0,
+      "value": "La linterna ámbar"
+    }
+  ],
+  "web.wrapped.signs.oldSoul.reading": [
+    {
+      "type": 0,
+      "value": "Mientras los demás persiguen el último estreno, tú eliges los clásicos con calma. Las grandes historias nunca pasan de moda, y lo sabes."
+    }
+  ],
+  "web.wrapped.signs.rewatcher.name": [
+    {
+      "type": 0,
+      "value": "La estrella que vuelve"
+    }
+  ],
+  "web.wrapped.signs.rewatcher.reading": [
+    {
+      "type": 0,
+      "value": "Ya sabes cómo acaba y aun así le das a reproducir. Descubres detalles nuevos donde otros creen que la historia ya terminó."
+    }
+  ],
+  "web.wrapped.signs.ritual.name": [
+    {
+      "type": 0,
+      "value": "La marea constante"
+    }
+  ],
+  "web.wrapped.signs.ritual.reading": [
+    {
+      "type": 0,
+      "value": "Como la marea, mantienes un ritmo natural. Reservas tiempo para una historia día tras día, y tu calendario casi lo espera."
     }
   ],
   "web.wrapped.step": [

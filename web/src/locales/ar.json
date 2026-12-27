@@ -131217,6 +131217,48 @@
       "value": "يختلف حسب المشاهد أو يضم حلقات منفردة"
     }
   ],
+  "web.admin.tv.builder.versions.any": [
+    {
+      "type": 0,
+      "value": "أي إصدار"
+    }
+  ],
+  "web.admin.tv.builder.versions.anyHelp": [
+    {
+      "type": 0,
+      "value": "يُجدوِل كل فيلم وحلقة مطابقين، بما في ذلك ما يتوفر بدقة 4K فقط."
+    }
+  ],
+  "web.admin.tv.builder.versions.has4k": [
+    {
+      "type": 0,
+      "value": "يتوفر بدقة 4K"
+    }
+  ],
+  "web.admin.tv.builder.versions.has4kHelp": [
+    {
+      "type": 0,
+      "value": "يُجدوِل فقط الأفلام والحلقات التي لها إصدار بدقة 4K. ولا يزال بإمكان المشاهدين الحصول على إصدار بدقة أقل عند توفره."
+    }
+  ],
+  "web.admin.tv.builder.versions.skip4k": [
+    {
+      "type": 0,
+      "value": "تخطي ما يقتصر على 4K"
+    }
+  ],
+  "web.admin.tv.builder.versions.skip4kHelp": [
+    {
+      "type": 0,
+      "value": "يستبعد الأفلام والحلقات المتوفرة بدقة 4K فقط. ولا يزال بإمكان المشاهدين المشاهدة بدقة 4K عند توفر إصدار بهذه الدقة."
+    }
+  ],
+  "web.admin.tv.builder.versions.title": [
+    {
+      "type": 0,
+      "value": "الإصدارات المتاحة"
+    }
+  ],
   "web.admin.tv.builder.what.filters": [
     {
       "type": 0,
@@ -242282,6 +242324,12 @@
       "value": "تستمر القناة مع البرنامج التالي."
     }
   ],
+  "web.tv.player.startFailed.only4K": [
+    {
+      "type": 0,
+      "value": "هذا البرنامج متاح بدقة 4K فقط ويجب تحويل ترميزه لهذا الجهاز، لكن تحويل ترميز 4K معطّل على هذا الخادم."
+    }
+  ],
   "web.tv.player.startFailed.retrying": [
     {
       "type": 0,
@@ -247685,7 +247733,7 @@
   "web.wrapped.inviteDescription": [
     {
       "type": 0,
-      "value": "استرجع الأفلام والمسلسلات واللحظات التي صنعت عامك."
+      "value": "استعد القصص التي ملأت عامك، واكتشف ما تقوله عنك."
     }
   ],
   "web.wrapped.inviteDismiss": [
@@ -247931,6 +247979,142 @@
     {
       "type": 0,
       "value": "تعذّرت مشاركة صورة الملخص. استخدم «حفظ بصيغة PNG» لتنزيلها."
+    }
+  ],
+  "web.wrapped.signs.binger.name": [
+    {
+      "type": 0,
+      "value": "المذنّب"
+    }
+  ],
+  "web.wrapped.signs.binger.reading": [
+    {
+      "type": 0,
+      "value": "ما إن يجذبك مسلسل حتى تحلّق عبر القصة دون توقف. أما التوقف عند شارة النهاية فأمر اختياري تمامًا بالنسبة إليك."
+    }
+  ],
+  "web.wrapped.signs.card": [
+    {
+      "type": 0,
+      "value": "برجي هذا العام: "
+    },
+    {
+      "type": 1,
+      "value": "sign"
+    }
+  ],
+  "web.wrapped.signs.cardPrivacy": [
+    {
+      "type": 0,
+      "value": "تتضمن السنة والأعداد الإجمالية ومخططًا شهريًا وبرجك فقط. ولا تتضمن أسماء الملفات الشخصية أو العناوين أو تواريخ المشاهدة."
+    }
+  ],
+  "web.wrapped.signs.cinephile.name": [
+    {
+      "type": 0,
+      "value": "الستارة المخملية"
+    }
+  ],
+  "web.wrapped.signs.cinephile.reading": [
+    {
+      "type": 0,
+      "value": "تناسبك القصة المكتملة أكثر من غيرها. تحب الفيلم الذي يبني عالمًا كاملًا ويعرف مع ذلك متى يُسدل الستار."
+    }
+  ],
+  "web.wrapped.signs.explorer.name": [
+    {
+      "type": 0,
+      "value": "الخريطة المفتوحة"
+    }
+  ],
+  "web.wrapped.signs.explorer.reading": [
+    {
+      "type": 0,
+      "value": "يقودك الفضول في كل اتجاه. تتجول في أرجاء المكتبة كلها وتترك الجميع يخمّنون ما ستختاره بعد ذلك."
+    }
+  ],
+  "web.wrapped.signs.footnote": [
+    {
+      "type": 0,
+      "value": "بناءً على سجل مشاهدتك. لم نستشر أي كوكب."
+    }
+  ],
+  "web.wrapped.signs.heading": [
+    {
+      "type": 0,
+      "value": "برجك هذا العام"
+    }
+  ],
+  "web.wrapped.signs.loyalist.name": [
+    {
+      "type": 0,
+      "value": "المرساة"
+    }
+  ],
+  "web.wrapped.signs.loyalist.reading": [
+    {
+      "type": 0,
+      "value": "تنتظر المسلسلات الأخرى دورها بأدب. أما أنت فتُلقي مرساتك في مسلسلك المفضل وتبقى حتى يصبح كل ركن فيه مألوفًا."
+    }
+  ],
+  "web.wrapped.signs.moon.dawn": [
+    {
+      "type": 0,
+      "value": "قمر الصباح: تحب أن تبدأ يومك بقصة انطلقت أحداثها بالفعل."
+    }
+  ],
+  "web.wrapped.signs.moon.day": [
+    {
+      "type": 0,
+      "value": "قمر النهار: لا تنتظر المساء أبدًا لتستمتع بقصة جيدة."
+    }
+  ],
+  "web.wrapped.signs.moon.evening": [
+    {
+      "type": 0,
+      "value": "قمر المساء: تفضّل الساعة الكلاسيكية حين يهدأ النهار وتتوهج الشاشة."
+    }
+  ],
+  "web.wrapped.signs.moon.night": [
+    {
+      "type": 0,
+      "value": "قمر الليل: تتألق قصصك المفضلة أكثر حين يعمّ الهدوء العالم."
+    }
+  ],
+  "web.wrapped.signs.oldSoul.name": [
+    {
+      "type": 0,
+      "value": "الفانوس الكهرماني"
+    }
+  ],
+  "web.wrapped.signs.oldSoul.reading": [
+    {
+      "type": 0,
+      "value": "يلاحق الجميع أحدث الإصدارات بينما تختار أنت الكلاسيكيات بهدوء. القصص العظيمة لا تخبو أبدًا، وأنت تعرف ذلك."
+    }
+  ],
+  "web.wrapped.signs.rewatcher.name": [
+    {
+      "type": 0,
+      "value": "النجم العائد"
+    }
+  ],
+  "web.wrapped.signs.rewatcher.reading": [
+    {
+      "type": 0,
+      "value": "تعرف مسبقًا كيف تنتهي القصة، ومع ذلك تضغط على زر التشغيل. تلاحظ تفاصيل جديدة حيث يظن الآخرون أن القصة انتهت."
+    }
+  ],
+  "web.wrapped.signs.ritual.name": [
+    {
+      "type": 0,
+      "value": "المدّ الثابت"
+    }
+  ],
+  "web.wrapped.signs.ritual.reading": [
+    {
+      "type": 0,
+      "value": "كالمدّ، تحافظ على إيقاع طبيعي. تُفسح مكانًا لقصة يومًا بعد يوم، حتى إن تقويمك يكاد يتوقعها."
     }
   ],
   "web.wrapped.step": [

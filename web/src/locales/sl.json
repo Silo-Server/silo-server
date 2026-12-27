@@ -116948,6 +116948,48 @@
       "value": "Razlikuje se glede na gledalca ali vsebuje posamezne epizode"
     }
   ],
+  "web.admin.tv.builder.versions.any": [
+    {
+      "type": 0,
+      "value": "Poljubna različica"
+    }
+  ],
+  "web.admin.tv.builder.versions.anyHelp": [
+    {
+      "type": 0,
+      "value": "Načrtuje vse ustrezne filme in epizode, tudi tiste, ki so na voljo samo v 4K."
+    }
+  ],
+  "web.admin.tv.builder.versions.has4k": [
+    {
+      "type": 0,
+      "value": "Ima 4K"
+    }
+  ],
+  "web.admin.tv.builder.versions.has4kHelp": [
+    {
+      "type": 0,
+      "value": "Načrtuje samo filme in epizode z različico 4K. Gledalci lahko še vedno dobijo različico z nižjo ločljivostjo, če obstaja."
+    }
+  ],
+  "web.admin.tv.builder.versions.skip4k": [
+    {
+      "type": 0,
+      "value": "Brez izključno 4K"
+    }
+  ],
+  "web.admin.tv.builder.versions.skip4kHelp": [
+    {
+      "type": 0,
+      "value": "Izpusti filme in epizode, ki obstajajo samo v 4K. Gledalci lahko še vedno gledajo v 4K, če obstaja različica 4K."
+    }
+  ],
+  "web.admin.tv.builder.versions.title": [
+    {
+      "type": 0,
+      "value": "Razpoložljive različice"
+    }
+  ],
   "web.admin.tv.builder.what.filters": [
     {
       "type": 0,
@@ -217493,6 +217535,12 @@
       "value": "Kanal se nadaljuje z naslednjo oddajo."
     }
   ],
+  "web.tv.player.startFailed.only4K": [
+    {
+      "type": 0,
+      "value": "Ta oddaja je na voljo samo v 4K in jo je treba za to napravo prekodirati, vendar je prekodiranje 4K na tem strežniku izklopljeno."
+    }
+  ],
   "web.tv.player.startFailed.retrying": [
     {
       "type": 0,
@@ -222196,7 +222244,7 @@
   "web.wrapped.inviteDescription": [
     {
       "type": 0,
-      "value": "Ponovno si oglejte filme, serije in trenutke, ki so zaznamovali vaše leto."
+      "value": "Znova doživite zgodbe, ki so napolnile vaše leto, in odkrijte, kaj povedo o vas."
     }
   ],
   "web.wrapped.inviteDismiss": [
@@ -222433,6 +222481,142 @@
     {
       "type": 0,
       "value": "Slike s povzetkom ni bilo mogoče deliti. Če jo želite prenesti, uporabite „Shrani PNG“."
+    }
+  ],
+  "web.wrapped.signs.binger.name": [
+    {
+      "type": 0,
+      "value": "Komet"
+    }
+  ],
+  "web.wrapped.signs.binger.reading": [
+    {
+      "type": 0,
+      "value": "Ko vas serija posrka vase, poletite naravnost skozi zgodbo. Ustavljanje pri odjavni špici je za vas povsem neobvezno."
+    }
+  ],
+  "web.wrapped.signs.card": [
+    {
+      "type": 0,
+      "value": "Moje letošnje znamenje: "
+    },
+    {
+      "type": 1,
+      "value": "sign"
+    }
+  ],
+  "web.wrapped.signs.cardPrivacy": [
+    {
+      "type": 0,
+      "value": "Vključuje samo leto, skupna števila, mesečni grafikon in vaše znamenje. Imena profilov, naslovi in datumi ogledov niso vključeni."
+    }
+  ],
+  "web.wrapped.signs.cinephile.name": [
+    {
+      "type": 0,
+      "value": "Žametna zavesa"
+    }
+  ],
+  "web.wrapped.signs.cinephile.reading": [
+    {
+      "type": 0,
+      "value": "Najbolj vam ustreza zaokrožena zgodba. Radi imate film, ki zgradi cel svet in vseeno ve, kdaj spustiti zaveso."
+    }
+  ],
+  "web.wrapped.signs.explorer.name": [
+    {
+      "type": 0,
+      "value": "Odprti zemljevid"
+    }
+  ],
+  "web.wrapped.signs.explorer.reading": [
+    {
+      "type": 0,
+      "value": "Radovednost vas vodi v vse smeri. Potujete po celotni knjižnici, vsi drugi pa le ugibajo, kaj bo sledilo."
+    }
+  ],
+  "web.wrapped.signs.footnote": [
+    {
+      "type": 0,
+      "value": "Na podlagi vaše zgodovine ogledov. Planetov nismo spraševali za mnenje."
+    }
+  ],
+  "web.wrapped.signs.heading": [
+    {
+      "type": 0,
+      "value": "Vaše letošnje znamenje"
+    }
+  ],
+  "web.wrapped.signs.loyalist.name": [
+    {
+      "type": 0,
+      "value": "Sidro"
+    }
+  ],
+  "web.wrapped.signs.loyalist.reading": [
+    {
+      "type": 0,
+      "value": "Druge serije vljudno čakajo, da pridejo na vrsto. Vi spustite sidro v priljubljeni seriji in ostanete, dokler vam ni domač vsak kotiček."
+    }
+  ],
+  "web.wrapped.signs.moon.dawn": [
+    {
+      "type": 0,
+      "value": "Jutranja luna: dan radi začnete z zgodbo, ki je že v teku."
+    }
+  ],
+  "web.wrapped.signs.moon.day": [
+    {
+      "type": 0,
+      "value": "Dnevna luna: za dobro zgodbo nikoli ne čakate na večer."
+    }
+  ],
+  "web.wrapped.signs.moon.evening": [
+    {
+      "type": 0,
+      "value": "Večerna luna: najraje imate klasično uro, ko se dan umiri in zaslon zažari."
+    }
+  ],
+  "web.wrapped.signs.moon.night": [
+    {
+      "type": 0,
+      "value": "Nočna luna: vaše najljubše zgodbe najsvetleje zasijejo, ko svet utihne."
+    }
+  ],
+  "web.wrapped.signs.oldSoul.name": [
+    {
+      "type": 0,
+      "value": "Jantarna svetilka"
+    }
+  ],
+  "web.wrapped.signs.oldSoul.reading": [
+    {
+      "type": 0,
+      "value": "Vsi drugi se podijo za najnovejšimi izidi, vi pa mirno izbirate klasike. Odlične zgodbe nikoli ne zbledijo in to dobro veste."
+    }
+  ],
+  "web.wrapped.signs.rewatcher.name": [
+    {
+      "type": 0,
+      "value": "Zvezda povratnica"
+    }
+  ],
+  "web.wrapped.signs.rewatcher.reading": [
+    {
+      "type": 0,
+      "value": "Že veste, kako se konča, pa vseeno zaženete predvajanje. Opazite nove podrobnosti tam, kjer drugi mislijo, da je zgodba končana."
+    }
+  ],
+  "web.wrapped.signs.ritual.name": [
+    {
+      "type": 0,
+      "value": "Vztrajna plima"
+    }
+  ],
+  "web.wrapped.signs.ritual.reading": [
+    {
+      "type": 0,
+      "value": "Kot plima ohranjate naraven ritem. Dan za dnem si vzamete čas za zgodbo in vaš koledar to že skoraj pričakuje."
     }
   ],
   "web.wrapped.step": [

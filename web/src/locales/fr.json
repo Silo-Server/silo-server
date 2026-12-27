@@ -107755,6 +107755,48 @@
       "value": "Varie selon la personne qui regarde ou contient des épisodes isolés"
     }
   ],
+  "web.admin.tv.builder.versions.any": [
+    {
+      "type": 0,
+      "value": "Toutes versions"
+    }
+  ],
+  "web.admin.tv.builder.versions.anyHelp": [
+    {
+      "type": 0,
+      "value": "Planifie tous les films et épisodes correspondants, y compris ceux disponibles uniquement en 4K."
+    }
+  ],
+  "web.admin.tv.builder.versions.has4k": [
+    {
+      "type": 0,
+      "value": "Avec 4K"
+    }
+  ],
+  "web.admin.tv.builder.versions.has4kHelp": [
+    {
+      "type": 0,
+      "value": "Planifie uniquement les films et épisodes disposant d’une version 4K. Le public peut toujours obtenir une version de résolution inférieure lorsqu’elle existe."
+    }
+  ],
+  "web.admin.tv.builder.versions.skip4k": [
+    {
+      "type": 0,
+      "value": "Exclure 4K seul"
+    }
+  ],
+  "web.admin.tv.builder.versions.skip4kHelp": [
+    {
+      "type": 0,
+      "value": "Exclut les films et épisodes disponibles uniquement en 4K. Le public peut toujours regarder en 4K lorsqu’une version 4K existe."
+    }
+  ],
+  "web.admin.tv.builder.versions.title": [
+    {
+      "type": 0,
+      "value": "Versions disponibles"
+    }
+  ],
   "web.admin.tv.builder.what.filters": [
     {
       "type": 0,
@@ -200950,6 +200992,12 @@
       "value": "La chaîne reprendra avec le programme suivant."
     }
   ],
+  "web.tv.player.startFailed.only4K": [
+    {
+      "type": 0,
+      "value": "Ce programme n’est disponible qu’en 4K et doit être transcodé pour cet appareil, mais le transcodage 4K est désactivé sur ce serveur."
+    }
+  ],
   "web.tv.player.startFailed.retrying": [
     {
       "type": 0,
@@ -205291,7 +205339,7 @@
   "web.wrapped.inviteDescription": [
     {
       "type": 0,
-      "value": "Revivez les films, les séries et les moments qui ont marqué votre année."
+      "value": "Revivez les histoires qui ont rempli votre année et découvrez ce qu’elles disent de vous."
     }
   ],
   "web.wrapped.inviteDismiss": [
@@ -205513,6 +205561,142 @@
     {
       "type": 0,
       "value": "Impossible de partager l’image récapitulative. Utilisez « Enregistrer le PNG » pour la télécharger."
+    }
+  ],
+  "web.wrapped.signs.binger.name": [
+    {
+      "type": 0,
+      "value": "La Comète"
+    }
+  ],
+  "web.wrapped.signs.binger.reading": [
+    {
+      "type": 0,
+      "value": "Dès qu’une série vous happe, vous filez droit à travers l’histoire. S’arrêter au générique reste pour vous purement facultatif."
+    }
+  ],
+  "web.wrapped.signs.card": [
+    {
+      "type": 0,
+      "value": "Mon signe cette année : "
+    },
+    {
+      "type": 1,
+      "value": "sign"
+    }
+  ],
+  "web.wrapped.signs.cardPrivacy": [
+    {
+      "type": 0,
+      "value": "Comprend uniquement l’année, les totaux récapitulatifs, un graphique mensuel et votre signe. Exclut les noms de profil, les titres et les dates de visionnage."
+    }
+  ],
+  "web.wrapped.signs.cinephile.name": [
+    {
+      "type": 0,
+      "value": "Le Rideau de velours"
+    }
+  ],
+  "web.wrapped.signs.cinephile.reading": [
+    {
+      "type": 0,
+      "value": "Une histoire complète vous va à merveille. Vous aimez les films qui bâtissent tout un monde et savent pourtant quand baisser le rideau."
+    }
+  ],
+  "web.wrapped.signs.explorer.name": [
+    {
+      "type": 0,
+      "value": "La Carte ouverte"
+    }
+  ],
+  "web.wrapped.signs.explorer.reading": [
+    {
+      "type": 0,
+      "value": "La curiosité vous mène dans toutes les directions. Vous parcourez toute la bibliothèque, et personne ne devine ce que vous choisirez ensuite."
+    }
+  ],
+  "web.wrapped.signs.footnote": [
+    {
+      "type": 0,
+      "value": "D’après votre historique de visionnage. Aucune planète n’a été consultée."
+    }
+  ],
+  "web.wrapped.signs.heading": [
+    {
+      "type": 0,
+      "value": "Votre signe cette année"
+    }
+  ],
+  "web.wrapped.signs.loyalist.name": [
+    {
+      "type": 0,
+      "value": "L’Ancre"
+    }
+  ],
+  "web.wrapped.signs.loyalist.reading": [
+    {
+      "type": 0,
+      "value": "Les autres séries attendent poliment leur tour. Vous jetez l’ancre dans une série favorite et y restez jusqu’à en connaître chaque recoin."
+    }
+  ],
+  "web.wrapped.signs.moon.dawn": [
+    {
+      "type": 0,
+      "value": "Lune du matin : vous aimez commencer la journée avec une histoire déjà en marche."
+    }
+  ],
+  "web.wrapped.signs.moon.day": [
+    {
+      "type": 0,
+      "value": "Lune de jour : vous n’attendez jamais le soir pour savourer une bonne histoire."
+    }
+  ],
+  "web.wrapped.signs.moon.evening": [
+    {
+      "type": 0,
+      "value": "Lune du soir : vous préférez l’heure classique, quand la journée ralentit et que l’écran s’illumine."
+    }
+  ],
+  "web.wrapped.signs.moon.night": [
+    {
+      "type": 0,
+      "value": "Lune de nuit : vos histoires préférées brillent de tout leur éclat quand le monde s’apaise."
+    }
+  ],
+  "web.wrapped.signs.oldSoul.name": [
+    {
+      "type": 0,
+      "value": "La Lanterne d’ambre"
+    }
+  ],
+  "web.wrapped.signs.oldSoul.reading": [
+    {
+      "type": 0,
+      "value": "Tout le monde court après la dernière sortie, tandis que vous choisissez sereinement les classiques. Les grandes histoires ne se démodent jamais, et vous le savez."
+    }
+  ],
+  "web.wrapped.signs.rewatcher.name": [
+    {
+      "type": 0,
+      "value": "L’Étoile du retour"
+    }
+  ],
+  "web.wrapped.signs.rewatcher.reading": [
+    {
+      "type": 0,
+      "value": "Vous connaissez déjà la fin, et pourtant vous lancez la lecture. Vous remarquez de nouveaux détails là où d’autres pensent que l’histoire est terminée."
+    }
+  ],
+  "web.wrapped.signs.ritual.name": [
+    {
+      "type": 0,
+      "value": "La Marée constante"
+    }
+  ],
+  "web.wrapped.signs.ritual.reading": [
+    {
+      "type": 0,
+      "value": "Comme la marée, vous suivez un rythme naturel. Vous faites place à une histoire jour après jour, et votre agenda s’y attend presque."
     }
   ],
   "web.wrapped.step": [

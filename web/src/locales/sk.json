@@ -117244,6 +117244,48 @@
       "value": "Líši sa podľa diváka alebo obsahuje jednotlivé epizódy"
     }
   ],
+  "web.admin.tv.builder.versions.any": [
+    {
+      "type": 0,
+      "value": "Ľubovoľná verzia"
+    }
+  ],
+  "web.admin.tv.builder.versions.anyHelp": [
+    {
+      "type": 0,
+      "value": "Naplánuje všetky zodpovedajúce filmy a epizódy vrátane tých, ktoré sú dostupné iba v 4K."
+    }
+  ],
+  "web.admin.tv.builder.versions.has4k": [
+    {
+      "type": 0,
+      "value": "Má 4K"
+    }
+  ],
+  "web.admin.tv.builder.versions.has4kHelp": [
+    {
+      "type": 0,
+      "value": "Naplánuje iba filmy a epizódy s verziou 4K. Diváci môžu stále dostať verziu s nižším rozlíšením, ak existuje."
+    }
+  ],
+  "web.admin.tv.builder.versions.skip4k": [
+    {
+      "type": 0,
+      "value": "Vynechať výhradne 4K"
+    }
+  ],
+  "web.admin.tv.builder.versions.skip4kHelp": [
+    {
+      "type": 0,
+      "value": "Vynechá filmy a epizódy, ktoré existujú iba v 4K. Diváci môžu stále sledovať v 4K, ak existuje verzia 4K."
+    }
+  ],
+  "web.admin.tv.builder.versions.title": [
+    {
+      "type": 0,
+      "value": "Dostupné verzie"
+    }
+  ],
   "web.admin.tv.builder.what.filters": [
     {
       "type": 0,
@@ -218334,6 +218376,12 @@
       "value": "Kanál pokračuje ďalším programom."
     }
   ],
+  "web.tv.player.startFailed.only4K": [
+    {
+      "type": 0,
+      "value": "Tento program je dostupný iba v rozlíšení 4K a pre toto zariadenie ho treba prekódovať, ale prekódovanie 4K je na tomto serveri vypnuté."
+    }
+  ],
   "web.tv.player.startFailed.retrying": [
     {
       "type": 0,
@@ -223061,7 +223109,7 @@
   "web.wrapped.inviteDescription": [
     {
       "type": 0,
-      "value": "Pripomeňte si filmy, seriály a momenty, ktoré tvorili váš rok."
+      "value": "Pripomeňte si príbehy, ktoré naplnili váš rok, a zistite, čo o vás prezrádzajú."
     }
   ],
   "web.wrapped.inviteDismiss": [
@@ -223294,6 +223342,142 @@
     {
       "type": 0,
       "value": "Nepodarilo sa zdieľať obrázok so zhrnutím. Stiahnite si ho tlačidlom Uložiť PNG."
+    }
+  ],
+  "web.wrapped.signs.binger.name": [
+    {
+      "type": 0,
+      "value": "Kométa"
+    }
+  ],
+  "web.wrapped.signs.binger.reading": [
+    {
+      "type": 0,
+      "value": "Keď vás seriál vtiahne, preletíte príbehom bez zastavenia. Zastaviť sa pri záverečných titulkoch je pre vás čisto dobrovoľné."
+    }
+  ],
+  "web.wrapped.signs.card": [
+    {
+      "type": 0,
+      "value": "Moje znamenie v tomto roku: "
+    },
+    {
+      "type": 1,
+      "value": "sign"
+    }
+  ],
+  "web.wrapped.signs.cardPrivacy": [
+    {
+      "type": 0,
+      "value": "Obsahuje iba rok, súhrnné počty, mesačný graf a vaše znamenie. Neobsahuje názvy profilov, názvy titulov ani dátumy pozerania."
+    }
+  ],
+  "web.wrapped.signs.cinephile.name": [
+    {
+      "type": 0,
+      "value": "Zamatová opona"
+    }
+  ],
+  "web.wrapped.signs.cinephile.reading": [
+    {
+      "type": 0,
+      "value": "Najlepšie vám sedí ucelený príbeh. Milujete filmy, ktoré vybudujú celý svet a aj tak vedia, kedy spustiť oponu."
+    }
+  ],
+  "web.wrapped.signs.explorer.name": [
+    {
+      "type": 0,
+      "value": "Otvorená mapa"
+    }
+  ],
+  "web.wrapped.signs.explorer.reading": [
+    {
+      "type": 0,
+      "value": "Zvedavosť vás ženie všetkými smermi. Túlate sa naprieč celou knižnicou a všetci len hádajú, čo príde ďalej."
+    }
+  ],
+  "web.wrapped.signs.footnote": [
+    {
+      "type": 0,
+      "value": "Na základe vašej histórie pozerania. Planét sme sa na radu nepýtali."
+    }
+  ],
+  "web.wrapped.signs.heading": [
+    {
+      "type": 0,
+      "value": "Vaše znamenie v tomto roku"
+    }
+  ],
+  "web.wrapped.signs.loyalist.name": [
+    {
+      "type": 0,
+      "value": "Kotva"
+    }
+  ],
+  "web.wrapped.signs.loyalist.reading": [
+    {
+      "type": 0,
+      "value": "Ostatné seriály zdvorilo čakajú, kým na ne príde rad. Vy zakotvíte v obľúbenom seriáli a zostanete, kým vám nebude známy každý kútik."
+    }
+  ],
+  "web.wrapped.signs.moon.dawn": [
+    {
+      "type": 0,
+      "value": "Ranný Mesiac: deň radi začínate s príbehom, ktorý sa už rozbehol."
+    }
+  ],
+  "web.wrapped.signs.moon.day": [
+    {
+      "type": 0,
+      "value": "Denný Mesiac: na dobrý príbeh nikdy nečakáte až do večera."
+    }
+  ],
+  "web.wrapped.signs.moon.evening": [
+    {
+      "type": 0,
+      "value": "Večerný Mesiac: uprednostňujete klasickú hodinu, keď sa deň spomalí a obrazovka sa rozžiari."
+    }
+  ],
+  "web.wrapped.signs.moon.night": [
+    {
+      "type": 0,
+      "value": "Nočný Mesiac: vaše obľúbené príbehy žiaria najjasnejšie, keď svet stíchne."
+    }
+  ],
+  "web.wrapped.signs.oldSoul.name": [
+    {
+      "type": 0,
+      "value": "Jantárový lampáš"
+    }
+  ],
+  "web.wrapped.signs.oldSoul.reading": [
+    {
+      "type": 0,
+      "value": "Všetci ostatní sa naháňajú za najnovšími premiérami, kým vy si pokojne vyberáte klasiku. Skvelé príbehy nikdy nevyblednú a vy to viete."
+    }
+  ],
+  "web.wrapped.signs.rewatcher.name": [
+    {
+      "type": 0,
+      "value": "Vracajúca sa hviezda"
+    }
+  ],
+  "web.wrapped.signs.rewatcher.reading": [
+    {
+      "type": 0,
+      "value": "Viete, ako to skončí, a aj tak spustíte prehrávanie. Všímate si nové detaily tam, kde iní považujú príbeh za uzavretý."
+    }
+  ],
+  "web.wrapped.signs.ritual.name": [
+    {
+      "type": 0,
+      "value": "Stály príliv"
+    }
+  ],
+  "web.wrapped.signs.ritual.reading": [
+    {
+      "type": 0,
+      "value": "Ako príliv aj vy máte prirodzený rytmus. Deň čo deň si nájdete čas na príbeh a váš kalendár s tým už takmer počíta."
     }
   ],
   "web.wrapped.step": [
