@@ -2,11 +2,13 @@ package playback
 
 import (
 	"errors"
+	"fmt"
 	"log"
 	"log/slog"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"testing/synctest"
@@ -66,32 +68,77 @@ func TestConversionChecksAMessageAfterAPause(t *testing.T) {
 }
 
 // The checks belong to a run. One that outlives it would judge the segments of
-// the next run.
+// the next run. A file that hangs is asked once more, not once for each message:
+// that would use up the time in which others can be found to be about another
+// file.
 func TestConversionEndsItsChecksWithTheRun(t *testing.T) {
+	for _, joined := range []bool{false, true} {
+		t.Run(fmt.Sprintf("joined=%v", joined), func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				guard, asked := unansweredGuard(t, "/nonexistent")
+				if joined {
+					guard.source = transcodeConversionSource(t.Context(), standInHLSOpts(t, guard.source.bin, 0, writeProbeFile(t, "LC"), writeProbeFile(t, "LC")))
+				}
+				guard.suspect(time.Now())
+				if guard.failed() {
+					t.Fatal("failed without an answer")
+				}
+				for range 3 {
+					time.Sleep(time.Second) //nolint:forbidigo // Advances synctest's fake clock.
+					guard.suspect(time.Now())
+				}
+
+				if guard.verdict() {
+					t.Error("failed without an answer")
+				}
+				ended := asked()
+				guard.suspect(time.Now()) // from a copy of stderr that takes long
+				time.Sleep(time.Minute)   //nolint:forbidigo // Advances synctest's fake clock.
+				synctest.Wait()
+
+				if ended != 3 {
+					t.Errorf("asked ffprobe %d times by the end of the run, want 3", ended)
+				}
+				if later := asked() - ended; later != 0 {
+					t.Errorf("asked ffprobe %d times after the run", later)
+				}
+			})
+		})
+	}
+}
+
+// FFmpeg can end before the first file had its tries. It must not get another
+// one while messages about later files wait for their first.
+func TestConversionChecksEveryMessageBeforeAnyTwice(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		guard, asked := unansweredGuard(t, "/nonexistent")
-		guard.suspect(time.Now())
-		if guard.failed() {
-			t.Fatal("failed without an answer")
-		}
-		for range 3 {
-			time.Sleep(time.Second) //nolint:forbidigo // Advances synctest's fake clock.
-			guard.suspect(time.Now())
+		guard.source = transcodeConversionSource(t.Context(), standInHLSOpts(t, guard.source.bin, 0, writeProbeFile(t, "LC"), writeProbeFile(t, "LC")))
+		now := time.Now()
+		guard.settled, guard.checking, guard.over = make(chan struct{}), make(chan struct{}), now
+		for i := range 3 {
+			at := now.Add(time.Duration(i-3) * time.Second)
+			guard.messages = append(guard.messages, &decoderMessageBatch{decoderMessages: decoderMessages{first: at, last: at}, due: at})
 		}
 
-		if guard.verdict() {
-			t.Error("failed without an answer")
+		var turns []time.Time
+		var asks []int
+		for {
+			lookup, _, more := guard.nextLookup()
+			if !more {
+				break
+			}
+			_, answer := guard.source.confirmUndecodable(t.Context(), lookup)
+			turns, asks = append(turns, lookup.messages.first), append(asks, asked())
+			guard.settle(time.Time{}, answer)
+			time.Sleep(time.Millisecond) //nolint:forbidigo // Advances synctest's fake clock.
 		}
-		ended := asked()
-		guard.suspect(time.Now()) // from a copy of stderr that takes long
-		time.Sleep(time.Minute)   //nolint:forbidigo // Advances synctest's fake clock.
-		synctest.Wait()
 
-		if ended != 3 {
-			t.Errorf("asked ffprobe %d times by the end of the run, want 3", ended)
+		first, second, third := now.Add(-3*time.Second), now.Add(-2*time.Second), now.Add(-time.Second)
+		if want := []time.Time{first, second, third, first, second, third}; !slices.Equal(turns, want) {
+			t.Errorf("looked up %v, want %v", turns, want)
 		}
-		if later := asked() - ended; later != 0 {
-			t.Errorf("asked ffprobe %d times after the run", later)
+		if want := []int{1, 1, 1, 2, 2, 2}; !slices.Equal(asks, want) {
+			t.Errorf("asked ffprobe %v times by each turn, want %v", asks, want)
 		}
 	})
 }
@@ -119,18 +166,26 @@ func TestConversionHoldsAudioForTenSeconds(t *testing.T) {
 	})
 }
 
-// awaitLetGo waits until a run of s lets audio through without an answer about
-// its first message, and tells the stand-in FFmpeg, which waits for asked.ts.
-func awaitLetGo(t *testing.T, s *TranscodeSession) {
+// awaitLetGo waits until a run of s has some batches of messages without an
+// answer and holds back audio for none of them. Then it tells the stand-in
+// FFmpeg, which waits for asked.ts.
+func awaitLetGo(t *testing.T, s *TranscodeSession, batches int) {
 	t.Helper()
 	letGo := func(guard *audioConversionGuard) bool {
 		guard.mu.Lock()
 		defer guard.mu.Unlock()
-		return guard.unanswered >= audioLookupTries
+		return len(guard.messages) >= batches && !slices.ContainsFunc(guard.messages, func(batch *decoderMessageBatch) bool { return !batch.letGo })
 	}
-	for deadline := time.Now().Add(20 * time.Second); !letGo(s.currentAudioGuard()); {
+	for deadline := time.Now().Add(20 * time.Second); ; {
+		guard := s.currentAudioGuard()
+		if guard == nil {
+			t.Fatal("the stand-in FFmpeg ended early")
+		}
+		if letGo(guard) {
+			break
+		}
 		if time.Now().After(deadline) {
-			t.Fatal("the message still holds back audio")
+			t.Fatal("the messages still hold back audio")
 		}
 		time.Sleep(5 * time.Millisecond) //nolint:forbidigo // Polls observable state: the check runs in processes of its own.
 	}
@@ -147,7 +202,7 @@ func TestConversionChecksLaterMessagesDespiteAnUnansweredOne(t *testing.T) {
 	writeProbeScript(t, ffmpeg, "grep -q unreadable \"$input\" && exit 1\n")
 	failSample(t, ffmpeg, 6, 12) // of the second file, from segment 11 on
 	s := startStandInHLS(t, ffmpeg, 0, writeProbeFile(t, "unreadable"), writeProbeFile(t, "xHE-AAC"))
-	awaitLetGo(t, s)
+	awaitLetGo(t, s, 1)
 
 	if err := awaitExit(t, s); !errors.Is(err, errAudioUndecodable) {
 		t.Errorf("the run ended with %v, want %v", err, errAudioUndecodable)
@@ -157,6 +212,37 @@ func TestConversionChecksLaterMessagesDespiteAnUnansweredOne(t *testing.T) {
 	}
 	if err := openWithRecovery(t, s, "seg_00010.ts"); err != nil {
 		t.Errorf("segment from before the second message: %v", err)
+	}
+}
+
+// FFmpeg can log every packet of a file ffprobe cannot read, up to the start of
+// one whose audio it does not support. The messages about that one must be
+// checked at once, however many wait already.
+func TestConversionChecksMessagesBehindAQueue(t *testing.T) {
+	for _, test := range []struct {
+		name, pause string
+		batches     int
+	}{
+		{name: "without a pause", pause: "0.02", batches: 1},
+		{name: "in bursts", pause: "0.1", batches: maxDecoderMessageBatches},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			ffmpeg, _ := standInConverter(t, "until [ -e asked.ts ]; do "+ffmpegMissingAACDecoder+"sleep "+test.pause+"; done\n"+
+				"echo good >seg_00009.ts\n"+ffmpegMissingAACDecoder+"sleep 0.1\necho late >seg_00010.ts\nexec sleep 60\n")
+			writeProbeScript(t, ffmpeg, "grep -q unreadable \"$input\" && exit 1\n")
+			failEverySample(t, ffmpeg)
+			s := startStandInHLS(t, ffmpeg, 0, writeProbeFile(t, "unreadable"), writeProbeFile(t, "xHE-AAC"))
+			awaitLetGo(t, s, test.batches)
+
+			// Not with a recovery, which could end the run before the segment.
+			lease, err := s.WaitForOpenSegmentContext(t.Context(), "seg_00010.ts", 20*time.Second)
+			if err == nil {
+				_ = lease.Close()
+			}
+			if !errors.Is(err, ErrTranscodeFailed) {
+				t.Errorf("segment of the unsupported file: %v, want %v", err, ErrTranscodeFailed)
+			}
+		})
 	}
 }
 
@@ -178,16 +264,18 @@ func TestConversionKeepsEveryUnansweredMessage(t *testing.T) {
 				if guard.failed() {
 					t.Fatal("failed without an answer")
 				}
-				time.Sleep(time.Second) //nolint:forbidigo // Advances synctest's fake clock.
-				guard.suspect(time.Now())
-				if guard.withholds(first) {
-					t.Error("the second message holds back the audio before it")
+				for range maxDecoderMessageBatches + 2 {
+					time.Sleep(2 * decoderMessageLag) //nolint:forbidigo // Advances synctest's fake clock.
+					guard.suspect(time.Now())
+					if guard.withholds(first) {
+						t.Fatal("a later message holds back the audio before it")
+					}
+					if guard.failed() { // waits for the later message's lookup
+						t.Fatal("failed without an answer")
+					}
 				}
-				if guard.failed() { // waits for the second message's lookup
-					t.Fatal("failed without an answer")
-				}
-				if got := asked(); got != 3 {
-					t.Errorf("asked ffprobe %d times before audio went on, want 3", got)
+				if got := asked(); got != audioLookupTries {
+					t.Errorf("asked ffprobe %d times about one file, want %d", got, audioLookupTries)
 				}
 
 				if err := os.WriteFile(ready, nil, 0o600); err != nil {
@@ -209,19 +297,60 @@ func TestConversionKeepsEveryUnansweredMessage(t *testing.T) {
 }
 
 // A request can time out while its segment is held back. Restarting FFmpeg for
-// it would only write it again.
+// it would only write it again, and a check that fails is an error of the run,
+// not a missing segment.
 func TestSegmentWaitOutlastsTheAudioCheck(t *testing.T) {
-	ffmpeg, _ := standInConverter(t, ffmpegMissingAACDecoder+"echo good >seg_00000.ts\nexec sleep 60\n")
-	release := holdProbe(t, ffmpeg)
-	s := startStandInHLS(t, ffmpeg, 0, writeProbeFile(t, "LC"))
-	awaitFile(t, s, "seg_00000.ts")
-	time.AfterFunc(300*time.Millisecond, release)
+	for _, test := range []struct {
+		profile string
+		want    error
+	}{{profile: "LC"}, {profile: "xHE-AAC", want: errConversionRefused}} {
+		t.Run(test.profile, func(t *testing.T) {
+			ffmpeg, _ := standInConverter(t, ffmpegMissingAACDecoder+"until [ -e read.ts ]; do sleep 0.01; done\necho good >seg_00000.ts\nexec sleep 60\n")
+			release := holdProbe(t, ffmpeg)
+			s := startStandInHLS(t, ffmpeg, 0, writeProbeFile(t, test.profile))
+			for deadline := time.Now().Add(20 * time.Second); !unchecked(s.currentAudioGuard()); {
+				if time.Now().After(deadline) {
+					t.Fatal("the message was not read")
+				}
+				time.Sleep(5 * time.Millisecond) //nolint:forbidigo // Polls observable state: the stand-in FFmpeg logs from its own process.
+			}
+			if err := os.WriteFile(filepath.Join(s.Opts().OutputDir, "read.ts"), nil, 0o600); err != nil {
+				t.Fatal(err)
+			}
+			awaitFile(t, s, "seg_00000.ts")
+			time.AfterFunc(300*time.Millisecond, release)
 
-	lease, err := s.WaitForOpenSegmentContext(t.Context(), "seg_00000.ts", 50*time.Millisecond)
-	if err != nil {
-		t.Fatalf("the segment did not open: %v", err)
+			lease, err := s.WaitForOpenSegmentContext(t.Context(), "seg_00000.ts", 50*time.Millisecond)
+			if err == nil {
+				_ = lease.Close()
+			}
+			if test.want == nil && err != nil {
+				t.Errorf("the segment did not open: %v", err)
+			}
+			if test.want != nil && (!errors.Is(err, ErrTranscodeFailed) || !errors.Is(err, errAudioUndecodable)) {
+				t.Errorf("the request ended with %v, want %v", err, test.want)
+			}
+		})
 	}
-	_ = lease.Close()
+}
+
+// A run stopped for its audio deletes the damaged segments before it counts as
+// ended. A request that times out in between still gets the run's error.
+func TestSegmentWaitOutlastsAStoppedRun(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		s := &TranscodeSession{outputDir: t.TempDir(), running: true, stderrWriter: &ffmpegStderrWriter{audioGuard: &audioConversionGuard{undecodable: true}}}
+		time.AfterFunc(time.Second, func() {
+			s.mu.Lock()
+			defer s.mu.Unlock()
+			s.running, s.waitErr = false, errAudioUndecodable
+		})
+
+		_, err := s.WaitForOpenSegmentContext(t.Context(), "seg_00000.ts", 100*time.Millisecond)
+
+		if !errors.Is(err, ErrTranscodeFailed) || !errors.Is(err, errAudioUndecodable) {
+			t.Errorf("the request ended with %v, want %v", err, errConversionRefused)
+		}
+	})
 }
 
 // A segment can become ready, and the run end, just after a request found it

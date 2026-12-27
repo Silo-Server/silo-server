@@ -6832,7 +6832,7 @@ func (s *TranscodeSession) WaitForSegment(name string, timeout time.Duration) (s
 // written, and a restart would only write it again.
 func (s *TranscodeSession) WaitForOpenSegmentContext(ctx context.Context, name string, timeout time.Duration) (*SegmentLease, error) {
 	deadline := time.After(timeout)
-	for {
+	for expired := false; ; {
 		// Read before the try: a run can write or let go its last segment and
 		// end during it. Only a try after the end proves the segment missing.
 		s.mu.Lock()
@@ -6868,7 +6868,7 @@ func (s *TranscodeSession) WaitForOpenSegmentContext(ctx context.Context, name s
 		if !running && waitErr != nil {
 			return nil, fmt.Errorf("%w: %w", ErrTranscodeFailed, waitErr)
 		}
-		if !running {
+		if !running || expired {
 			return nil, ErrSegmentNotFound
 		}
 
@@ -6876,10 +6876,9 @@ func (s *TranscodeSession) WaitForOpenSegmentContext(ctx context.Context, name s
 		case <-ctx.Done():
 			return nil, ctx.Err()
 		case <-deadline:
-			if !s.awaitsAudioCheck(name) {
-				// It can have been let go since the last try.
-				return s.OpenSegment(name)
-			}
+			// It can have been let go, or the run have failed, since the last
+			// try: go round once more.
+			expired = !s.awaitsAudioCheck(name)
 			deadline = time.After(outputPollInterval)
 		case <-time.After(outputPollInterval):
 		}

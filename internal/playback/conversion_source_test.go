@@ -3,6 +3,7 @@ package playback
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"testing"
@@ -60,40 +61,49 @@ func TestConversionDoesNotTakeAnUnreadableFileForAReplacedOne(t *testing.T) {
 	}
 }
 
-// A file on a disk that hangs uses up a lookup. The next one must still get to
-// the files after it.
+// A file on a disk that hangs uses up a lookup. The next ones must still get to
+// the file after it, also if that one gives no answer at first.
 func TestJoinedConversionAsksAHangingFileLast(t *testing.T) {
-	ffmpeg, _ := standInConverter(t, "")
-	writeProbeScript(t, ffmpeg, "if grep -q hangs \"$input\"; then : >\"$input.asked\"; exec sleep 60; fi\n")
-	failSample(t, ffmpeg, 0, 6)
-	hangs := writeProbeFile(t, "hangs")
-	source := transcodeConversionSource(t.Context(), standInHLSOpts(t, ffmpeg, 54, hangs, writeProbeFile(t, "xHE-AAC")))
-	now := time.Now()
-	lookup := func() (undecodable, answered bool) {
-		ctx, cancel := context.WithCancel(t.Context())
-		defer cancel()
-		ended := make(chan struct{})
-		go func() {
-			defer close(ended)
-			_, undecodable, answered = source.confirmUndecodable(ctx, decoderMessages{first: now, last: now})
-		}()
-		for {
-			select {
-			case <-ended:
-				return undecodable, answered
-			case <-time.After(5 * time.Millisecond):
-				if os.Remove(hangs+".asked") == nil {
-					cancel() // stands in for the timeout
+	for _, test := range []struct {
+		name     string
+		failures int // of the second file before it answers
+	}{{name: "next file answers"}, {name: "next file fails once", failures: 1}} {
+		t.Run(test.name, func(t *testing.T) {
+			ffmpeg, _ := standInConverter(t, "")
+			writeProbeScript(t, ffmpeg, fmt.Sprintf("if grep -q hangs \"$input\"; then : >\"$input.asked\"; exec sleep 60; fi\necho >>\"$input.tries\"\n[ $(wc -l <\"$input.tries\") -gt %d ] || exit 1\n", test.failures))
+			failSample(t, ffmpeg, 0, 6)
+			hangs := writeProbeFile(t, "hangs")
+			source := transcodeConversionSource(t.Context(), standInHLSOpts(t, ffmpeg, 54, hangs, writeProbeFile(t, "xHE-AAC")))
+			now := time.Now()
+			lookup := func() (answer decoderAnswer) {
+				ctx, cancel := context.WithCancel(t.Context())
+				defer cancel()
+				ended := make(chan struct{})
+				go func() {
+					defer close(ended)
+					_, answer = source.confirmUndecodable(ctx, decoderLookup{messages: decoderMessages{first: now, last: now}, retry: now, tries: audioLookupTries})
+				}()
+				for {
+					select {
+					case <-ended:
+						return answer
+					case <-time.After(5 * time.Millisecond):
+						if os.Remove(hangs+".asked") == nil {
+							cancel() // stands in for the timeout
+						}
+					}
 				}
 			}
-		}
-	}
 
-	if _, answered := lookup(); answered {
-		t.Fatal("the file that hangs has an answer")
-	}
-	if undecodable, _ := lookup(); !undecodable {
-		t.Error("the second lookup did not check the next file")
+			for range 1 + test.failures {
+				if answer := lookup(); answer != audioUnanswered {
+					t.Fatalf("an early lookup answers %v, want %v", answer, audioUnanswered)
+				}
+			}
+			if answer := lookup(); answer != audioUndecodable {
+				t.Errorf("the next lookup answers %v, want %v", answer, audioUndecodable)
+			}
+		})
 	}
 }
 

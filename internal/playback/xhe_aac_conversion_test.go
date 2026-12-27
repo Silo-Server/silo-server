@@ -532,7 +532,7 @@ func TestConversionAsksFFprobeAgain(t *testing.T) {
 			writeProbeScript(t, ffmpeg, fmt.Sprintf("tries=${0%%/*}/tries\necho >>\"$tries\"\n[ $(wc -l <\"$tries\") -gt %d ] || exit 1\n", test.failures))
 			s := startStandInHLS(t, ffmpeg, 0, writeProbeFile(t, "xHE-AAC"))
 			if test.failures >= audioLookupTries {
-				awaitLetGo(t, s)
+				awaitLetGo(t, s, 1)
 			}
 
 			if err := awaitExit(t, s); !errors.Is(err, errAudioUndecodable) {
@@ -552,7 +552,7 @@ func TestConversionStopsAskingAnFFprobeThatFails(t *testing.T) {
 	asked := filepath.Join(filepath.Dir(ffmpeg), "asked")
 	writeProbeScript(t, ffmpeg, "echo >>'"+asked+"'\nexit 1\n")
 	s := startStandInHLS(t, ffmpeg, 0, writeProbeFile(t, "xHE-AAC"))
-	awaitLetGo(t, s)
+	awaitLetGo(t, s, 1)
 
 	if err := awaitExit(t, s); err != nil {
 		t.Errorf("the run ended with %v", err)

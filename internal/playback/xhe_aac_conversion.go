@@ -36,17 +36,16 @@ const (
 	// the moment Silo reads the message about audio in it: the message
 	// crosses a pipe, and the kernel stamps files from a coarse clock.
 	decoderMessageLag = 50 * time.Millisecond
-	// audioLookupTries is how many lookups in a row may fail, for example on a
-	// hung mount, before audio is let through. The messages they were about are
-	// looked up again every audioLookupPause, but hold back nothing any more.
-	// Until a lookup has an answer, new messages get one try each before that.
+	// audioLookupTries is how often in a row a file may give no answer, for
+	// example on a hung mount, before audio is let through. From then on it is
+	// asked every audioLookupPause, which holds back nothing any more. Messages
+	// that can be about another file as well still ask that one at once.
 	audioLookupTries = 2
 	audioLookupPause = 10 * time.Second
 	// audioHoldLimit is how long after a message its lookups can hold back
 	// audio, and how long they can go on after the run.
 	audioHoldLimit = audioLookupTries * audioProfileProbeTimeout
-	// maxDecoderMessageBatches bounds the lookups that can queue up, and how
-	// often a disk that stays away can hold back audio.
+	// maxDecoderMessageBatches bounds the lookups that can queue up.
 	maxDecoderMessageBatches = 8
 )
 
@@ -58,10 +57,13 @@ type decoderMessages struct{ first, last time.Time }
 // decoderMessageBatch are messages that wait for an answer.
 type decoderMessageBatch struct {
 	decoderMessages
-	// asked is when the last lookup for them began.
-	asked time.Time
+	// asked is when the last lookup for them began, and due when the next can. A
+	// batch without an answer goes behind those that came in meanwhile.
+	asked, due time.Time
 	// letGo is set once audio no longer waits for their answer.
 	letGo bool
+	// outOfTries is set if the last lookup had no file left to ask at once.
+	outOfTries bool
 }
 
 // audioConversionGuard passes on the stderr of an FFmpeg run that converts
@@ -92,8 +94,6 @@ type audioConversionGuard struct {
 	checking, wake chan struct{}
 	// settled is closed, and replaced, after each lookup.
 	settled chan struct{}
-	// unanswered counts lookups that failed since the last answer.
-	unanswered int
 	// over is when the run ended, and zero while FFmpeg runs.
 	over time.Time
 	// closed drops messages that arrive after the verdict.
@@ -140,21 +140,22 @@ func (g *audioConversionGuard) suspect(now time.Time) {
 		return
 	}
 	if waiting := len(g.messages); waiting > 0 {
-		full := waiting == maxDecoderMessageBatches
-		batch := g.messages[waiting-1]
-		if full && batch == g.asking {
-			batch = g.messages[waiting-2]
-		}
-		// Join the last batch if it still waits, unless nothing was logged for a
-		// while: the messages can then be about different files, and a batch that
-		// fails costs the good segments between its messages. All messages of a
-		// single file get the same answer.
-		if full || len(g.source.files) == 1 || batch != g.asking && now.Sub(batch.last) < decoderMessageLag {
-			batch.last = now
+		// Join the last batch if it still waits for its first answer, unless
+		// nothing was logged for a while: the messages can then be about different
+		// files, and a batch that fails costs the good segments between its
+		// messages. One that was let go holds back nothing, but FFmpeg can have
+		// gone on to another file. All messages of a single file get the same
+		// answer.
+		last := g.messages[waiting-1]
+		if len(g.source.files) == 1 || last != g.asking && !last.letGo && now.Sub(last.last) < decoderMessageLag {
+			last.last = now
 			return
 		}
+		if waiting == maxDecoderMessageBatches {
+			g.mergeLocked()
+		}
 	}
-	g.messages = append(g.messages, &decoderMessageBatch{decoderMessages: decoderMessages{first: now, last: now}})
+	g.messages = append(g.messages, &decoderMessageBatch{decoderMessages: decoderMessages{first: now, last: now}, due: now})
 	if g.checking != nil {
 		g.wakeLocked() // not to wait behind messages without an answer
 		return
@@ -165,6 +166,29 @@ func (g *audioConversionGuard) suspect(now time.Time) {
 	}
 	// Not here: Wait gives up on a copy of stderr that takes long.
 	go g.check()
+}
+
+// mergeLocked makes one batch of the two oldest that were let go, or else of the
+// two oldest that were not. Audio that was let go is not held back again. The
+// caller holds g.mu, and the queue is full.
+func (g *audioConversionGuard) mergeLocked() {
+	for _, letGo := range []bool{true, false} {
+		var older *decoderMessageBatch
+		for i, batch := range g.messages {
+			switch {
+			case batch == g.asking || batch.letGo != letGo:
+			case older == nil:
+				older = batch
+			default:
+				older.last = batch.last
+				if batch.due.Before(older.due) {
+					older.asked, older.due, older.outOfTries = batch.asked, batch.due, batch.outOfTries
+				}
+				g.messages = slices.Delete(g.messages, i, i+1)
+				return
+			}
+		}
+	}
 }
 
 // wakeLocked ends a pause of check. The caller holds g.mu.
@@ -179,7 +203,7 @@ func (g *audioConversionGuard) wakeLocked() {
 // cannot be decoded.
 func (g *audioConversionGuard) check() {
 	for {
-		messages, by, pause, more := g.nextLookup()
+		lookup, pause, more := g.nextLookup()
 		if !more {
 			return
 		}
@@ -193,11 +217,11 @@ func (g *audioConversionGuard) check() {
 		}
 		// A seek or a stop can end the run first. The verdict still decides
 		// which segments stay and whether another run may start.
-		ctx, cancel := context.WithDeadline(context.WithoutCancel(g.ctx), by)
-		since, undecodable, answered := g.source.confirmUndecodable(ctx, messages)
+		ctx, cancel := context.WithDeadline(context.WithoutCancel(g.ctx), lookup.by)
+		since, answer := g.source.confirmUndecodable(ctx, lookup)
 		cancel()
-		g.settle(since, undecodable, answered)
-		if undecodable {
+		g.settle(since, answer)
+		if answer == audioUndecodable {
 			_ = killUnreapedFFmpeg(g.cmd)
 			slog.WarnContext(g.ctx, "ffmpeg cannot decode part of this xHE-AAC track; stopped the conversion",
 				"component", "playback", "input", fspath.RedactRelayed(g.source.files[0].path),
@@ -206,80 +230,113 @@ func (g *audioConversionGuard) check() {
 	}
 }
 
-// nextLookup returns the messages to look up, and until when, or how long to wait
-// first. Messages that hold back audio come first. Those let go take turns: a
-// batch without an answer stays, because FFmpeg may not log another message
-// about the same audio. Once the run is over, each of them gets one more lookup
-// within audioHoldLimit. If more is false, check is done.
-func (g *audioConversionGuard) nextLookup() (messages decoderMessages, by time.Time, pause time.Duration, more bool) {
+// decoderLookup is a lookup to do now, which ends at by. It skips a file that
+// gave no answer tries times in a row, the last time after retry.
+type decoderLookup struct {
+	messages  decoderMessages
+	by, retry time.Time
+	tries     int
+}
+
+// nextLookup returns the lookup to do, or how long to wait first. If more is
+// false, check is done.
+//
+// Messages without an answer stay, because FFmpeg may not log another one about
+// the same audio. Once the run is over, each file they can be about is asked
+// once more, or up to audioLookupTries times in a row, all within
+// audioHoldLimit.
+func (g *audioConversionGuard) nextLookup() (lookup decoderLookup, pause time.Duration, more bool) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	now := time.Now()
 	if g.over.IsZero() && g.ctx.Err() != nil {
 		g.over = now // Stopped, and its owner may not ask for a verdict.
 	}
-	var batch *decoderMessageBatch
-	for _, waiting := range g.messages {
-		if !waiting.letGo {
-			batch = waiting
-			break
-		}
-		if batch == nil || waiting.asked.Before(batch.asked) {
-			batch = waiting
-		}
-	}
-	by = now.Add(audioProfileProbeTimeout)
-	switch giveUp := g.over.Add(audioHoldLimit); {
-	case batch == nil:
-	case g.undecodable:
-		batch = nil
-	case g.over.IsZero():
-		// While FFmpeg logs every packet of a damaged file, look at the output
-		// once per decoderMessageLag, not without a pause.
-		pause = g.asked.Add(decoderMessageLag).Sub(now)
-		if batch.letGo {
-			pause = max(pause, batch.asked.Add(audioLookupPause).Sub(now))
-		}
-	case batch.letGo && !batch.asked.Before(g.over), !now.Before(giveUp):
-		batch = nil
-	case giveUp.Before(by):
-		by = giveUp
-	}
-	switch {
-	case batch == nil:
+	batch := g.nextBatchLocked()
+	giveUp := g.over.Add(audioHoldLimit)
+	if batch == nil || g.undecodable || !g.over.IsZero() && !now.Before(giveUp) {
 		g.messages = nil
 		close(g.checking)
 		g.checking = nil
-		return decoderMessages{}, time.Time{}, 0, false
-	case pause > 0:
-		return decoderMessages{}, time.Time{}, pause, true
+		return decoderLookup{}, 0, false
+	}
+	lookup = decoderLookup{messages: batch.decoderMessages, by: now.Add(audioProfileProbeTimeout), retry: now.Add(-audioLookupPause), tries: 1}
+	if g.hadTurnLocked(batch) {
+		// Before that, a file that hangs must not use up the time in which the
+		// next messages can be found to be about another one.
+		lookup.tries = audioLookupTries
+	}
+	if g.over.IsZero() {
+		// While FFmpeg logs every packet of a damaged file, look at the output
+		// once per decoderMessageLag, not without a pause.
+		if pause := max(g.asked.Add(decoderMessageLag).Sub(now), batch.due.Sub(now)); pause > 0 {
+			return decoderLookup{}, pause, true
+		}
+	} else {
+		lookup.retry = g.over.Add(-1)
+		if giveUp.Before(lookup.by) {
+			lookup.by = giveUp
+		}
 	}
 	batch.asked, g.asked, g.asking = now, now, batch
-	return batch.decoderMessages, by, 0, true
+	return lookup, 0, true
+}
+
+// hadTurnLocked reports whether batch was looked up before, and once the run is
+// over, whether that was since. The caller holds g.mu.
+func (g *audioConversionGuard) hadTurnLocked(batch *decoderMessageBatch) bool {
+	return !batch.asked.IsZero() && !batch.asked.Before(g.over)
+}
+
+// nextBatchLocked returns the batch whose turn it is, or nil: one that holds
+// back audio, or else one that was let go. Once the run is over, each gets a
+// turn before any gets a second. The caller holds g.mu.
+func (g *audioConversionGuard) nextBatchLocked() (next *decoderMessageBatch) {
+	nextRank := 0
+	for _, batch := range g.messages {
+		rank := 0
+		if batch.letGo {
+			rank = 1
+		}
+		if !g.over.IsZero() && g.hadTurnLocked(batch) {
+			if batch.outOfTries {
+				continue // That was its last.
+			}
+			rank += 2
+		}
+		if next == nil || rank < nextRank || rank == nextRank && batch.due.Before(next.due) {
+			next, nextRank = batch, rank
+		}
+	}
+	return next
 }
 
 // settle takes the outcome of the lookup for g.asking.
-func (g *audioConversionGuard) settle(since time.Time, undecodable, answered bool) {
+func (g *audioConversionGuard) settle(since time.Time, answer decoderAnswer) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	close(g.settled)
 	g.settled = make(chan struct{})
 	batch := g.asking
 	g.asking = nil
-	switch {
-	case undecodable:
+	switch answer {
+	case audioUndecodable:
 		g.undecodable, g.since = true, since
 		if g.source.files[g.source.startFile()].xheAAC {
 			// Then every message was about audio FFmpeg cannot decode, also one
 			// that was let go.
 			g.since = g.messages[0].first
 		}
-	case answered:
+	case audioHarmless:
 		g.messages = slices.DeleteFunc(g.messages, func(other *decoderMessageBatch) bool { return other == batch })
-		g.unanswered = 0
-	default:
-		g.unanswered++
-		batch.letGo = batch.letGo || g.unanswered >= audioLookupTries
+	case audioUnanswered, audioOutOfTries:
+		batch.due, batch.outOfTries = time.Now(), answer == audioOutOfTries
+		if batch.outOfTries {
+			batch.due = batch.due.Add(audioLookupPause)
+		}
+		// Past the limit it holds back nothing, and must not keep newer messages
+		// waiting either.
+		batch.letGo = batch.letGo || batch.outOfTries || time.Since(batch.first) >= audioHoldLimit
 	}
 }
 
@@ -347,6 +404,13 @@ func (g *audioConversionGuard) withholds(modTime time.Time) bool {
 	return g.undecodable && !modTime.Before(g.since.Add(-decoderMessageLag)) || g.holdLocked(modTime) > 0
 }
 
+// stopping reports whether the run is known to be undecodable.
+func (g *audioConversionGuard) stopping() bool {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	return g.undecodable
+}
+
 // killUnreapedFFmpeg kills cmd's process group on something its stderr said.
 // It reports false when FFmpeg had already ended.
 func killUnreapedFFmpeg(cmd *exec.Cmd) bool {
@@ -380,11 +444,16 @@ func (s *TranscodeSession) currentAudioGuardLocked() *audioConversionGuard {
 }
 
 // awaitsAudioCheck reports whether a segment is written but held back by the
-// guard of the run in progress. It is let go or the run ends, both soon.
+// guard of the run in progress. It is let go or the run ends, both soon. If the
+// run is being stopped for its audio, that goes for every segment: its error is
+// the answer to all requests, also while the damaged segments are deleted.
 func (s *TranscodeSession) awaitsAudioCheck(name string) bool {
 	guard := s.currentAudioGuard()
 	if guard == nil {
 		return false
+	}
+	if guard.stopping() {
+		return true
 	}
 	if _, err := ParseSegmentNumber(name); err != nil {
 		return false

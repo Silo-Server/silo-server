@@ -7,6 +7,7 @@ import (
 	"errors"
 	"math"
 	"os"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -24,6 +25,9 @@ const (
 	// joinedReadAheadSegments is more than FFmpeg reads past the last segment
 	// it finished: the segment it is writing, and what its queues hold.
 	joinedReadAheadSegments = 2
+	// audioLongStretchSeconds is more than messages looked up in time are about.
+	// Old ones that were merged can be about any length.
+	audioLongStretchSeconds = 120
 )
 
 // conversionSource is the audio one FFmpeg run converts, described before
@@ -97,14 +101,44 @@ type conversionFile struct {
 	// opened is set once the file FFmpeg opened is known to be the one profiled.
 	// A file that replaces it later is not what the run reads.
 	opened bool
-	// unanswered is set while the last lookup that asked about the file failed.
-	unanswered bool
+	// failures counts the times in a row that the file gave no answer, and failed
+	// is when the last one ended. Both are zero after an answer.
+	failures int
+	failed   time.Time
 	// decodedFrom and decodedTo are the last stretch found to decode.
 	decodedFrom, decodedTo float64
 }
 
-// errConversionFileReplaced reports a file replaced or removed during the run.
-var errConversionFileReplaced = errors.New("conversion source was replaced")
+// decoderAnswer is what a lookup found out about messages of a missing decoder.
+type decoderAnswer int
+
+const (
+	// audioHarmless is an answer from every file the messages can be about.
+	audioHarmless decoderAnswer = iota
+	// audioOutOfTries means that files gave no answer and had their tries.
+	audioOutOfTries
+	// audioUnanswered means that another lookup can ask a file at once.
+	audioUnanswered
+	// audioUndecodable means that the run has to stop.
+	audioUndecodable
+)
+
+// noAnswer is what a lookup says about messages that can be about f, if f gave
+// no answer.
+func (f *conversionFile) noAnswer() decoderAnswer {
+	if f.failures < audioLookupTries {
+		return audioUnanswered
+	}
+	return audioOutOfTries
+}
+
+var (
+	// errConversionFileReplaced reports a file replaced or removed during the run.
+	errConversionFileReplaced = errors.New("conversion source was replaced")
+	// errAudioStretchTooLong reports audio not decoded in time that can have been
+	// too much, which says nothing about how the disk or the file is doing.
+	errAudioStretchTooLong = errors.New("too much audio to decode near the messages")
+)
 
 // newConversionSource describes a run over a single file.
 func newConversionSource(ctx context.Context, bin, inputPath string, audioIndex int) *conversionSource {
@@ -185,29 +219,29 @@ func (c *conversionSource) setupKey() string {
 // that this source cannot be converted, and records that so the next plan or run
 // refuses it. Segments finished from since on can then hold damaged sound. A
 // damaged packet of ordinary AAC can draw the same message, and playback should
-// carry on past that, so only xHE-AAC counts. answered is false when a file could
-// not be checked. Only one call runs at a time.
-func (c *conversionSource) confirmUndecodable(ctx context.Context, messages decoderMessages) (since time.Time, undecodable, answered bool) {
+// carry on past that, so only xHE-AAC counts. Only one call runs at a time.
+func (c *conversionSource) confirmUndecodable(ctx context.Context, lookup decoderLookup) (since time.Time, answer decoderAnswer) {
+	messages := lookup.messages
 	if c.knownUndecodable() {
-		return messages.first, true, true
+		return messages.first, audioUndecodable
 	}
 	ctx, cancel := context.WithTimeout(ctx, audioProfileProbeTimeout)
 	defer cancel()
-	from, failed, found, err := c.undecodableFrom(ctx, messages)
-	if errors.Is(err, errConversionFileReplaced) {
+	from, failed, answer, err := c.undecodableFrom(ctx, lookup)
+	if err != nil {
 		// Nothing can tell what the run was reading, so stop it without an
 		// answer about either file.
-		return messages.first, true, true
+		return messages.first, audioUndecodable
 	}
-	if !found {
-		return time.Time{}, false, err == nil
+	if answer != audioUndecodable {
+		return time.Time{}, answer
 	}
 	c.rememberUndecodable(failed)
 	since = messages.first
 	if finished := c.finishedBefore(from); finished.After(since) {
 		since = finished
 	}
-	return since, true, true
+	return since, answer
 }
 
 // undecodableFrom looks for xHE-AAC that explains some messages, and returns the
@@ -222,56 +256,74 @@ func (c *conversionSource) confirmUndecodable(ctx context.Context, messages deco
 // xHE-AAC file near the message that fails on its own proves anything.
 //
 // A file that gives no answer does not keep the others from being checked, but
-// leaves the messages unanswered if none of those failed.
-func (c *conversionSource) undecodableFrom(ctx context.Context, messages decoderMessages) (from float64, failed *conversionFile, found bool, err error) {
-	decoded, reached := c.messageWindow(messages)
+// leaves the messages unanswered if none of those failed. The only error is
+// errConversionFileReplaced.
+func (c *conversionSource) undecodableFrom(ctx context.Context, lookup decoderLookup) (from float64, failed *conversionFile, answer decoderAnswer, err error) {
+	decoded, reached := c.messageWindow(lookup.messages)
 	start := &c.files[c.startFile()]
 	setup := start == &c.files[0] || decoded > c.seekSeconds
-	var files, last []*conversionFile
+	var files []*conversionFile
 	for i := range c.files[c.startFile():] {
 		file := &c.files[c.startFile()+i]
-		switch {
-		case (file != start || !setup) && max(decoded, file.start) >= min(reached, file.end):
-		case file.unanswered:
-			// It can hang again and use up the time of this lookup too.
-			last = append(last, file)
-		default:
+		if file == start && setup || max(decoded, file.start) < min(reached, file.end) {
 			files = append(files, file)
 		}
 	}
-	files = append(files, last...)
-	var unanswered error
+	// One that hangs uses up the time of a lookup, so those without an answer
+	// come last and take turns.
+	slices.SortStableFunc(files, func(a, b *conversionFile) int { return a.failed.Compare(b.failed) })
 	for _, file := range files {
+		if file.failures >= lookup.tries && file.failed.After(lookup.retry) {
+			answer = max(answer, file.noAnswer())
+			continue
+		}
+		if ctx.Err() != nil {
+			answer = audioUnanswered
+			continue
+		}
 		xheAAC, err := c.xheAAC(ctx, file)
 		if xheAAC && file == start && setup {
 			if start != &c.files[len(c.files)-1] && reached > start.end {
 				// The message can be about the next file. Without an answer,
 				// only starts in this one are refused.
-				return decoded, c.unsupportedFile(ctx, files, decoded, reached), true, nil
+				return decoded, c.unsupportedFile(ctx, files, decoded, reached), audioUndecodable, nil
 			}
-			return decoded, start, true, nil
+			return decoded, start, audioUndecodable, nil
 		}
 		fails := false
 		if xheAAC {
 			from, fails, err = c.failsAlone(ctx, file, decoded, reached)
 		}
-		file.unanswered = err != nil
+		if errors.Is(err, errConversionFileReplaced) {
+			return 0, nil, audioUndecodable, err
+		}
 		switch {
-		case fails:
+		case err == nil:
+			file.failed, file.failures = time.Time{}, 0
+		case errors.Is(err, errAudioStretchTooLong):
+			// Newer messages, about less, can still ask it at once. These get
+			// a second turn.
+			file.failed = time.Now()
+			if lookup.tries < audioLookupTries {
+				answer = audioUnanswered
+			}
+			answer = max(answer, audioOutOfTries)
+		default:
+			file.failed = time.Now()
+			file.failures++
+			answer = max(answer, file.noAnswer())
+		}
+		if fails {
 			for _, other := range files {
-				if other.unanswered {
+				if !other.failed.IsZero() {
 					// The messages can be about this one just as well.
 					from = min(from, max(decoded, other.start))
 				}
 			}
-			return from, file, true, nil
-		case err != nil && (ctx.Err() != nil || errors.Is(err, errConversionFileReplaced)):
-			return 0, nil, false, err
-		case err != nil:
-			unanswered = err
+			return from, file, audioUndecodable, nil
 		}
 	}
-	return 0, nil, false, unanswered
+	return 0, nil, answer, nil
 }
 
 // unsupportedFile returns the first of files that is xHE-AAC and fails on its
@@ -308,7 +360,11 @@ func (c *conversionSource) decodes(ctx context.Context, file *conversionFile, fr
 		sample := strconv.FormatFloat(from-file.start, 'f', 3, 64)
 		var conclusive bool
 		decodes, conclusive = runAudioDecodeProbe(ctx, c.bin, file.path, c.audioIndex, []string{sample}, to-from)
-		if !conclusive {
+		switch {
+		case conclusive:
+		case to-from > audioLongStretchSeconds:
+			return false, errAudioStretchTooLong
+		default:
 			return false, errors.New("could not decode the audio near the message")
 		}
 	}
