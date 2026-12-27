@@ -70393,7 +70393,7 @@
   "web.admin.settings.ai.features.watchCompanionDescription": [
     {
       "type": 0,
-      "value": "Bietet Zuschauenden im Player „Gerade gesagt“ für die zuletzt gesprochenen Zeilen, ohne KI. Zusammenfassungen und Fragen unter „Ask“ erfordern zusätzlich das Textmodell und die aktivierte Option „Dialoge verarbeiten“ in den Einstellungen jeder Mediathek."
+      "value": "Bietet Zuschauenden im Player „Gerade gesagt“ für die zuletzt gesprochenen Zeilen, ohne KI. Zusammenfassungen und der Bereich „Fragen“ erfordern zusätzlich das Textmodell und die aktivierte Option „Dialoge verarbeiten“ in den Einstellungen jeder Mediathek."
     }
   ],
   "web.admin.settings.ai.jobs.embeddings": [
@@ -157866,7 +157866,7 @@
   "web.player.companion.ask.off": [
     {
       "type": 0,
-      "value": "„Ask“ ist gerade nicht verfügbar. Ein Admin kann die KI- und Mediathek-Einstellungen prüfen."
+      "value": "„Fragen“ ist gerade nicht verfügbar. Admins können die Einstellungen für KI und Mediatheken prüfen."
     }
   ],
   "web.player.companion.ask.pinAria": [
@@ -159109,7 +159109,7 @@
   "web.player.companion.tabs.ask": [
     {
       "type": 0,
-      "value": "Ask"
+      "value": "Fragen"
     }
   ],
   "web.player.companion.tabs.justSaid": [
