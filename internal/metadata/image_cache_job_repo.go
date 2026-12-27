@@ -1120,14 +1120,38 @@ func itemOnlyArtworkRepairBranches() string {
 	return b.String()
 }
 
+// Walk the retention index in completion order. Once a retention period has
+// passed, revisit earlier jobs whose targets may have changed or disappeared.
+// Even a slow pass must reach every job already finished when it started.
+// New completions cannot keep that pass open forever.
+const imageCacheRetentionCursorSQL = `
+	SELECT c.*,
+	       c.cycle_started_at < $1 AND NOT EXISTS (
+	           SELECT 1 FROM metadata_image_cache_jobs
+	           WHERE status = 'succeeded' AND completed_at < c.cycle_started_at
+	             AND (completed_at, id) > (c.after_completed_at, c.after_id)
+	       ) AS restart
+	FROM metadata_image_cache_retention_cursor c`
+
+const imageCacheRetentionPageSQL = `
+	SELECT id, completed_at, target_type, target_content_id COLLATE "C" AS target_content_id,
+	       image_type, target_language, source_path, provider_id
+	FROM metadata_image_cache_jobs
+	WHERE status = 'succeeded' AND completed_at < $1
+	  AND (completed_at, id) > (
+	      SELECT CASE WHEN restart THEN '-infinity' ELSE after_completed_at END, after_id
+	      FROM sweep
+	  )`
+
 // HasDrainWork reports whether any job is due, running (its lease may need
-// recovery) or finished before succeededBefore.
+// recovery) or due for a retention check. Only the drain checks the targets.
 func (r *ImageCacheJobRepository) HasDrainWork(ctx context.Context, succeededBefore time.Time) (bool, error) {
 	var found bool
 	err := r.pool.QueryRow(ctx, `
+		WITH sweep AS (`+imageCacheRetentionCursorSQL+`)
 		SELECT EXISTS (SELECT 1 FROM metadata_image_cache_jobs WHERE status = 'queued' AND next_attempt_at <= NOW())
 			OR EXISTS (SELECT 1 FROM metadata_image_cache_jobs WHERE status = 'running')
-			OR EXISTS (SELECT 1 FROM metadata_image_cache_jobs WHERE status = 'succeeded' AND completed_at < $1)`,
+			OR EXISTS (`+imageCacheRetentionPageSQL+`)`,
 		succeededBefore).Scan(&found)
 	if err != nil {
 		return false, fmt.Errorf("checking for metadata image cache work: %w", err)
@@ -1135,23 +1159,84 @@ func (r *ImageCacheJobRepository) HasDrainWork(ctx context.Context, succeededBef
 	return found, nil
 }
 
+// A slot can already name a new source while still serving the previous
+// image. Only a succeeded job for that source proves that its copy landed.
+// Use reconciliation's key columns and stored-path checks. CASE probes just
+// the job's slot, and OFFSET 0 keeps each lookup on the target's primary key
+// instead of letting PostgreSQL hash the catalog for a small batch.
+func imageCacheJobStillStoredSQL() string {
+	var b strings.Builder
+	// Book enrichment can replace a cached cover with its original URL
+	// without requeuing a succeeded job. Preserve its existing expiry.
+	b.WriteString("CASE WHEN d.provider_id IN ('ebook-metadata', 'audiobook-metadata') THEN false")
+	for _, slot := range artworkSweepSurfaces() {
+		var target string
+		image := strings.TrimSuffix(slot.pathCol, "_path")
+		switch slot.table {
+		case "media_items":
+			target = ImageCacheTargetItem
+		case "media_item_localizations":
+			target = ImageCacheTargetItemLocalization
+		case "media_item_backdrops":
+			// Reconciliation clears local-only backdrops instead of
+			// resetting them to a provider URL, so it omits the source.
+			target, image, slot.sourceCol = ImageCacheTargetItemBackdrop, ImageCacheImageBackdrop, "source_path"
+		case "seasons":
+			target = ImageCacheTargetSeason
+		case "season_localizations":
+			target = ImageCacheTargetSeasonLocalization
+		case "episodes":
+			target = ImageCacheTargetEpisode
+		case "people":
+			target, image = ImageCacheTargetPerson, ImageCacheImageProfile
+		default:
+			continue
+		}
+		key := "d.target_content_id"
+		if slot.keyCols[0].kind == artworkSweepKeyInt64 {
+			key += "::bigint"
+		}
+		match := slot.keyCols[0].column + " = " + key
+		if len(slot.keyCols) == 2 {
+			match += " AND " + slot.keyCols[1].column + " = d.target_language"
+		}
+		fmt.Fprintf(&b, `
+			WHEN d.target_type = '%s' AND d.image_type = '%s' THEN EXISTS (
+				SELECT 1 FROM %s WHERE %s AND %s = d.source_path AND %s OFFSET 0
+			)`, target, image, slot.table, match, slot.sourceCol, slot.cachedPredicate())
+	}
+	b.WriteString(" ELSE false END")
+	return b.String()
+}
+
+// Locking the cursor serializes drains. Locking the page prevents deletion
+// of a job a refresh has just requeued. Advance past the whole page, including
+// retained jobs, without rewriting their completion times.
+var pruneSucceededJobsSQL = `
+	WITH sweep AS (` + imageCacheRetentionCursorSQL + `
+		FOR UPDATE OF c SKIP LOCKED
+	), due AS (` + imageCacheRetentionPageSQL + `
+		ORDER BY completed_at, id
+		LIMIT $2
+		FOR UPDATE SKIP LOCKED
+	), advanced AS (
+		UPDATE metadata_image_cache_retention_cursor c
+		SET after_completed_at = tail.completed_at, after_id = tail.id,
+		    cycle_started_at = CASE WHEN sweep.restart THEN $3 ELSE sweep.cycle_started_at END
+		FROM sweep, (SELECT completed_at, id FROM due ORDER BY completed_at DESC, id DESC LIMIT 1) tail
+		WHERE c.singleton = sweep.singleton
+	)
+	DELETE FROM metadata_image_cache_jobs j
+	USING due d
+	WHERE j.id = d.id AND NOT (` + imageCacheJobStillStoredSQL() + `)`
+
+// DeleteSucceededBefore checks at most limit old jobs and returns the number
+// deleted. Use the same clock as the cutoff for the next retention check.
 func (r *ImageCacheJobRepository) DeleteSucceededBefore(ctx context.Context, before time.Time, limit int) (int, error) {
 	if r == nil || r.pool == nil || limit <= 0 {
 		return 0, nil
 	}
-	tag, err := r.pool.Exec(ctx, `
-		WITH doomed AS (
-			SELECT id
-			FROM metadata_image_cache_jobs
-			WHERE status = 'succeeded'
-			  AND completed_at < $1
-			ORDER BY completed_at ASC, id ASC
-			LIMIT $2
-		)
-		DELETE FROM metadata_image_cache_jobs j
-		USING doomed
-		WHERE j.id = doomed.id
-	`, before, limit)
+	tag, err := r.pool.Exec(ctx, pruneSucceededJobsSQL, before, limit, before.Add(imageCacheSucceededRetention))
 	if err != nil {
 		return 0, fmt.Errorf("deleting old succeeded metadata image cache jobs: %w", err)
 	}
