@@ -758,6 +758,10 @@ export function usePlaybackSession(
   const userPickedQualityRef = useRef(false);
   const pendingManualQualityRef = useRef(false);
   const inFlightQualityRef = useRef<QualityIntent | null>(null);
+  const startingRef = useRef<{
+    qualitySeq: number;
+    pendingQuality?: { send: () => void; onFailure: () => void };
+  } | null>(null);
   const latestQualitySettingsRef = useRef({
     qualityPreference: normalizeQualityPreferenceV3(qualityPreference),
     maxBitrateKbps: maxBitrateKbps ?? null,
@@ -1141,7 +1145,13 @@ export function usePlaybackSession(
         activeQualityCapRef.current = requestedCapRef.current;
         activePlanTierRef.current = requestedTierRef.current;
         adoptedQualityRef.current = requestedQualityRef.current;
-        if (pendingReplanRef.current?.options.operation !== "quality_change") {
+        // The playing plan owns its cap, but a newer pick owns the menu
+        // and the next request, even while a replacement start is adopting.
+        if (
+          (!startingRef.current ||
+            startingRef.current.qualitySeq === activeQualityOwnerSeqRef.current) &&
+          pendingReplanRef.current?.options.operation !== "quality_change"
+        ) {
           qualityRef.current = requestedQualityRef.current;
         }
       }
@@ -1374,6 +1384,9 @@ export function usePlaybackSession(
       activeQualityOwnerSeqRef.current = qualitySelectionSeq;
       const startQuality = qualityRef.current;
       const adoptedManualPick = pendingManualQualityRef.current;
+      // A superseding start already includes the latest selection.
+      startingRef.current?.pendingQuality?.onFailure();
+      startingRef.current = { qualitySeq: qualitySelectionSeq };
       const previousAttempt = {
         playbackAttemptId: playbackAttemptIdRef.current,
         planAttemptId: planAttemptIdRef.current,
@@ -1618,6 +1631,13 @@ export function usePlaybackSession(
         );
         return { kind: "failed", error: err };
       } finally {
+        if (startingRef.current?.qualitySeq === qualitySelectionSeq) {
+          const pending = startingRef.current.pendingQuality;
+          startingRef.current = null;
+          // Dispatch before waking tier changes so they see the whole chain.
+          if (loadSequence === loadSequenceRef.current) pending?.send();
+          else pending?.onFailure();
+        }
         endAdoption(loadSequence);
       }
     },
@@ -2239,7 +2259,7 @@ export function usePlaybackSession(
 
       // An entry picked in the menu ignores the saved cap on every network.
       // Auto and the saved quality take the cap of the network they are on.
-      const nextSelection = userPickedQualityRef.current
+      const nextSelection: QualitySelection = userPickedQualityRef.current
         ? adoptedQualityRef.current
         : { quality: latestQualitySettingsRef.current.qualityPreference };
       const nextQuality = nextSelection.quality;
@@ -2258,6 +2278,7 @@ export function usePlaybackSession(
         (activePlanTierRef.current === "low_data" && activeNetworkTierRef.current === "metered");
       const reselectSiblingOnRelaxedTier =
         tierRelaxed &&
+        !nextSelection.uncapped &&
         planRef.current.effective_media_file_id !== planRef.current.requested_media_file_id;
       const clearMeteredEstimate = leavingMetered && keptEstimateRef.current !== undefined;
       if (
@@ -2373,7 +2394,10 @@ export function usePlaybackSession(
       if (
         buffering &&
         buffering.learned_limit !== "clear" &&
-        (replanInFlightRef.current || !planRef.current || !sessionIdRef.current)
+        (startingRef.current ||
+          replanInFlightRef.current ||
+          !planRef.current ||
+          !sessionIdRef.current)
       ) {
         onAdopt?.(undefined, false);
         return;
@@ -2430,7 +2454,7 @@ export function usePlaybackSession(
       // refusal or displacement runs handleFailure synchronously before any
       // queued replan reads qualityRef.
       const send = () =>
-        void replan(
+        void issueReplanRef.current(
           {
             operation: "quality_change",
             positionSeconds: currentPosition,
@@ -2459,19 +2483,23 @@ export function usePlaybackSession(
           handleFailure,
           { selection, manual: !buffering, seq: qualitySelectionSeq },
         );
-      // A Restore sent during a start would replan the plan that start
-      // replaces, so it goes out against the plan the start leaves.
-      const sendAfterStarts = () => {
-        const settling =
-          buffering?.learned_limit === "clear" && !replanInFlightRef.current
-            ? awaitAdoptionSettled()
-            : null;
-        if (settling) void settling.then(sendAfterStarts);
-        else send();
-      };
-      sendAfterStarts();
+      // Replanning the outgoing session would lose the pick when the start
+      // lands. Keep only the latest pick and apply it to the replacement.
+      const starting = startingRef.current;
+      if (starting) {
+        starting.pendingQuality?.onFailure();
+        starting.pendingQuality = {
+          send,
+          onFailure: () => {
+            if (buffering?.learned_limit === "clear") clearOwedRef.current = true;
+            handleFailure();
+          },
+        };
+      } else {
+        send();
+      }
     },
-    [awaitAdoptionSettled, replan],
+    [],
   );
 
   const recoverFromFailure = useCallback(

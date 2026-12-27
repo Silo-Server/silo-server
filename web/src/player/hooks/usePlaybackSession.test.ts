@@ -71,6 +71,14 @@ function jsonResponse(body: unknown, init: ResponseInit = {}) {
   });
 }
 
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  const promise = new Promise<T>((settle) => {
+    resolve = settle;
+  });
+  return { promise, resolve };
+}
+
 const OUTPUT_CHANGE = ["playback_plan_v3", "output_change_v1"];
 
 /** A playable start reply; `serverFeatures` defaults to plain plan v3. */
@@ -477,7 +485,7 @@ describe("usePlaybackSession quality changes", () => {
       };
       await waitFor(() => expect(rendered.result.current.plan).not.toBeNull());
       expect(sent()).toEqual([["auto", 2_000]]);
-      return { ...rendered, sent, requestFrom };
+      return { ...rendered, sent, requestFrom, fetchMock };
     }
 
     it("sends no cap with a picked rung until the viewer goes back to Auto", async () => {
@@ -512,6 +520,82 @@ describe("usePlaybackSession quality changes", () => {
         await requestFrom(() => rerender({ request: "request-2", cap: 1_000, tier: "low_data" })),
       ).toEqual(["auto", 1_000]);
 
+      unmount();
+    });
+
+    it("applies Auto to the new session when picked during a version switch", async () => {
+      const { result, requestFrom, fetchMock, sent, unmount } = await playCapped();
+      await requestFrom(() => result.current.changeQuality("2160p-low", 30));
+
+      const replacement = fixturePlanV3({
+        session_id: "session-2",
+        requested_media_file_id: 8,
+        effective_media_file_id: 8,
+        available_qualities: menu,
+      });
+      const starting = deferred<void>();
+      const start = deferred<Response>();
+      const auto = deferred<Response>();
+      const requests: Record<string, unknown>[] = [];
+      vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input);
+        if (url.endsWith("/playback/start")) {
+          starting.resolve();
+          return start.promise;
+        }
+        if (url.endsWith("/session-2/replan")) {
+          requests.push(JSON.parse(String(init?.body)));
+          if (requests.length === 1) return auto.promise;
+          return jsonResponse(playable("session-2", replacement));
+        }
+        return fetchMock(input, init);
+      });
+      act(() => result.current.switchVersion(8, 50));
+      await starting.promise;
+      await act(async () => result.current.changeQuality("auto", 51));
+      await act(async () => start.resolve(jsonResponse(playable("session-2", replacement))));
+      await waitFor(() => expect(result.current.sessionId).toBe("session-2"));
+      expect(result.current.qualityPreference).toBe("auto");
+      expect(result.current.savedCapIgnored).toBe(true);
+      expect(sent()).toHaveLength(2);
+      await waitFor(() => expect(requests).toHaveLength(1));
+      expect(requests).toMatchObject([
+        { operation: "quality_change", quality_preference: "auto", bandwidth_cap_kbps: 2_000 },
+      ]);
+
+      await act(async () => auto.resolve(jsonResponse(playable("session-2", replacement))));
+      await waitFor(() => expect(result.current.savedCapIgnored).toBe(false));
+      act(() => result.current.switchAudioTrack(1, 60));
+      await waitFor(() => expect(requests).toHaveLength(2));
+      expect(requests[1]).toMatchObject({ quality_preference: "auto", bandwidth_cap_kbps: 2_000 });
+      unmount();
+    });
+
+    it("rechecks an alternate file on a relaxed tier only when the saved cap applies", async () => {
+      const alternate = () =>
+        jsonResponse(
+          playable(
+            "session-1",
+            fixturePlanV3({ effective_media_file_id: 8, available_qualities: menu }),
+          ),
+        );
+      const { result, rerender, requestFrom, sent, unmount } = await playCapped([
+        alternate,
+        alternate,
+      ]);
+      await requestFrom(() => result.current.changeQuality("2160p-low", 30));
+      const revision = result.current.planRevision;
+      await act(async () => rerender({ request: "request-1", cap: 2_000, tier: "unmetered" }));
+      expect(sent()).toHaveLength(2);
+      expect(result.current.planRevision).toBe(revision);
+      expect(result.current.networkTierRevision).toBe(0);
+
+      rerender({ request: "request-1", cap: 2_000, tier: "metered" });
+      await requestFrom(() => result.current.changeQuality("auto", 40));
+      expect(
+        await requestFrom(() => rerender({ request: "request-1", cap: 2_000, tier: "unmetered" })),
+      ).toEqual(["auto", 2_000]);
+      expect(result.current.networkTierRevision).toBe(1);
       unmount();
     });
 
@@ -1245,14 +1329,6 @@ describe("usePlaybackSession server-invalidated plans", () => {
 
     unmount();
   });
-
-  function deferred<T>() {
-    let resolve!: (value: T) => void;
-    const promise = new Promise<T>((settle) => {
-      resolve = settle;
-    });
-    return { promise, resolve };
-  }
 
   /**
    * A start and a replan whose response is held open, so a test can act while
