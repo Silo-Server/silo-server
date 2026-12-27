@@ -343,17 +343,16 @@ func (r *Repository) playableSlots(ctx context.Context, stored []Program, byFile
 		}
 		slots = append(slots, slot)
 	}
-	return slots, r.matchAired(ctx, slots, byFile)
+	return slots, r.matchAired(ctx, slots, byFile, now)
 }
 
-// matchAired adds the files of slots that are no candidates to the candidates of
-// the same movie or episode. A rule that changes which version it schedules
-// would lose its place without it. Slots still to start are matched too: another
-// server can have counted one already (RebuildRotation).
-func (r *Repository) matchAired(ctx context.Context, slots []Slot, byFile map[int]*Candidate) error {
+// matchAired adds the files of started slots that are no candidates to the
+// candidates of the same movie or episode. A rule that changes which version it
+// schedules would lose its place without it.
+func (r *Repository) matchAired(ctx context.Context, slots []Slot, byFile map[int]*Candidate, now time.Time) error {
 	var gone []int
 	for _, slot := range slots {
-		if byFile[slot.FileID] == nil {
+		if !slot.StartAt.After(now) && byFile[slot.FileID] == nil {
 			gone = append(gone, slot.FileID)
 		}
 	}

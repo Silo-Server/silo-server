@@ -127,8 +127,8 @@ func validSelectorText(value string) bool {
 // rest labels the slot.
 type Candidate struct {
 	FileID int
-	// Aired are other versions of the same movie or episode that stored slots
-	// play: a timeline goes on from one as from FileID.
+	// Aired are other versions of the same movie or episode that slots already
+	// aired: a timeline goes on from one as from FileID.
 	Aired []int
 	// Duration is the file's play time. A candidate shorter than a second is
 	// never scheduled.

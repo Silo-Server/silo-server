@@ -419,12 +419,14 @@ func RebuildRotation(rule Rule, rotation Rotation, candidates []Candidate, store
 	for _, slot := range stored {
 		// One counted elsewhere that this rule no longer plays has nothing left
 		// to label it with, and by this clock has not started: it is given up.
-		if slot.StartAt.After(now) && (slot.StartAt.After(progress.Through) || byFile[slot.FileID] == nil) {
+		// Another version of its program (Candidate.Aired) does not keep it.
+		c := byFile[slot.FileID]
+		if slot.StartAt.After(now) && (slot.StartAt.After(progress.Through) || c == nil || c.FileID != slot.FileID) {
 			break // stored is in start order: nothing after it has started
 		}
 		if slot.StartAt.After(r.progress.Through) {
 			r.progress.Through, r.progress.Last = slot.StartAt, slot.Turn
-			if c := byFile[slot.FileID]; c != nil {
+			if c != nil {
 				r.observe(*c)
 			}
 		}

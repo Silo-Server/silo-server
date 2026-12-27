@@ -262,6 +262,17 @@ func TestASlowerClockDropsACountedSlotTheRuleLeftOut(t *testing.T) {
 			t.Fatalf("the slot at %v plays file %d, which the rule left out", slot.StartAt, slot.FileID)
 		}
 	}
+	// So is one that the rule now plays from another version.
+	others := slices.Clone(candidates)
+	for i := range others {
+		others[i].FileID, others[i].Aired = others[i].FileID+1000, []int{others[i].FileID}
+	}
+	after, _, _ = RebuildRotation(rule, rotation, others, stored[1:], progress, starts.Add(-2*time.Second), WindowAt(starts))
+	for _, slot := range after {
+		if slot.FileID <= 1000 {
+			t.Fatalf("the slot at %v plays file %d, whose place another version took", slot.StartAt, slot.FileID)
+		}
+	}
 }
 
 // With no slot left, after a restore or days without a build, the rounds go
