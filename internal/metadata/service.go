@@ -7952,22 +7952,10 @@ func (s *MetadataService) persistSeasonAndEpisodeRows(
 		// Only a canonical refresh that knows the numbering can reschedule
 		// an episode. An unreadable NFO may hold a higher-priority date.
 		refreshDates := isCanonicalWrite && structure.reviseDates && localMetadataUnreadableLevels(ctx)&localArtworkEpisode == 0
-		// Fileless episodes have no membership. Look up other libraries only
-		// if a scoped refresh actually proposes moving a stored date.
-		otherLibraries := sync.OnceValue(func() map[string]bool {
-			var ids []string
-			if err := s.dbPool.QueryRow(ctx, `SELECT array_agg(DISTINCT el.episode_id)
-				FROM episodes e JOIN episode_libraries el ON el.episode_id = e.content_id
-				WHERE e.series_id = $1 AND el.media_folder_id <> $2`, seriesID, structure.dateFolderID).Scan(&ids); err != nil {
-				slog.WarnContext(ctx, "metadata: keeping episode dates after library lookup failed", "series_id", seriesID, "error", err)
-				return nil
-			}
-			held := make(map[string]bool, len(ids))
-			for _, id := range ids {
-				held[id] = true
-			}
-			return held
-		})
+		episodeWriteCtx := ctx
+		if refreshDates && mergeMode == MergeFillEmpty && structure.dateFolderID != 0 {
+			episodeWriteCtx = catalog.WithEpisodeDateScope(ctx, structure.dateFolderID)
+		}
 		prepareEpisode := func(ep EpisodeResult, forcePointRead bool) (preparedEpisodeWrite, bool) {
 			existingEpisode, err := loadEpisode(ep, forcePointRead)
 			if err != nil && !errors.Is(err, catalog.ErrEpisodeNotFound) {
@@ -8093,17 +8081,15 @@ func (s *MetadataService) persistSeasonAndEpisodeRows(
 				case dbEp.AirDate != nil:
 					airDate = ""
 					if refreshDates && ep.refreshAirDate != "" && ep.refreshAirDate != dbEp.AirDate.Format(time.DateOnly) {
-						if structure.dateFolderID == 0 || s.dbPool == nil {
-							airDate = ep.refreshAirDate
-						} else if held := otherLibraries(); held != nil && !held[existingEpisode.ContentID] {
-							airDate = ep.refreshAirDate
-						}
+						airDate = ep.refreshAirDate
 					}
 				}
 			}
 			if airDate != "" {
 				if t, parseErr := time.Parse(time.DateOnly, airDate); parseErr == nil && t.Year() > 0 {
 					dbEp.AirDate = &t
+				} else if existingEpisode != nil {
+					dbEp.AirDate = existingEpisode.AirDate
 				}
 			}
 			if providerEpisode.Ratings.TMDB > 0 {
@@ -8146,7 +8132,7 @@ func (s *MetadataService) persistSeasonAndEpisodeRows(
 			}
 		}
 		upsertEpisodeModel := func(write preparedEpisodeWrite) bool {
-			if err := s.episodeRepo.Upsert(ctx, write.model); err != nil {
+			if err := s.episodeRepo.Upsert(episodeWriteCtx, write.model); err != nil {
 				slog.WarnContext(ctx, "metadata: failed to upsert episode", "component", "metadata",
 					"series_id", seriesID, "season", write.model.SeasonNumber,
 					"episode", write.model.EpisodeNumber, "error", err)
@@ -8255,7 +8241,7 @@ func (s *MetadataService) persistSeasonAndEpisodeRows(
 			if len(modelsToPersist) > 0 {
 				successfulWrites := bulkUpsertWithFallback(writes,
 					func([]preparedEpisodeWrite) error {
-						return s.episodeRepo.BulkUpsert(ctx, seriesID, modelsToPersist)
+						return s.episodeRepo.BulkUpsert(episodeWriteCtx, seriesID, modelsToPersist)
 					},
 					func(err error) {
 						slog.WarnContext(ctx, "metadata: failed to bulk upsert episodes; falling back to single-row writes",

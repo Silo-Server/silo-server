@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 	"time"
@@ -467,6 +468,48 @@ func renderEpisodeConflictUpdate(list []episodeConflictAssignment) string {
 		"\n\t\tWHERE (" + strings.Join(stored, ", ") + ")\n\t\t\tIS DISTINCT FROM (" + strings.Join(written, ", ") + ")"
 }
 
+type episodeDateScopeKey struct{}
+
+// WithEpisodeDateScope keeps stored dates for episodes in other libraries.
+// A refresh of one folder may have missed their local metadata.
+func WithEpisodeDateScope(ctx context.Context, folderID int) context.Context {
+	return context.WithValue(ctx, episodeDateScopeKey{}, folderID)
+}
+
+// Read membership after taking the same series lock as membership writers,
+// in the transaction that will store the dates. Match the upsert's conflict
+// key because a proposed content ID need not be the stored ID.
+func sharedEpisodeDates(ctx context.Context, tx pgx.Tx, seriesID string, locked map[string]struct{}) (map[episodeKey]time.Time, error) {
+	folderID, _ := ctx.Value(episodeDateScopeKey{}).(int)
+	if folderID == 0 || len(locked) == 0 {
+		return nil, nil
+	}
+	if _, err := tx.Exec(ctx, lockSeriesAirDatesSQL, []string{seriesID}); err != nil {
+		return nil, fmt.Errorf("lock series for scoped episode dates: %w", err)
+	}
+	rows, err := tx.Query(ctx, `
+		SELECT e.season_number, e.episode_number, e.air_date
+		FROM episodes e
+		WHERE e.content_id = ANY($1::text[]) AND e.air_date IS NOT NULL AND EXISTS (
+			SELECT 1 FROM episode_libraries el
+			WHERE el.episode_id = e.content_id AND el.media_folder_id <> $2
+		)`, slices.Collect(maps.Keys(locked)), folderID)
+	if err != nil {
+		return nil, fmt.Errorf("read shared episode dates: %w", err)
+	}
+	defer rows.Close()
+	dates := make(map[episodeKey]time.Time)
+	for rows.Next() {
+		var key episodeKey
+		var date time.Time
+		if err := rows.Scan(&key.sn, &key.en, &date); err != nil {
+			return nil, err
+		}
+		dates[key] = date
+	}
+	return dates, rows.Err()
+}
+
 // Upsert inserts a new episode or updates all mutable fields if the
 // (series_id, season_number, episode_number) natural key already exists. The
 // stored content ID is preserved on update and written back to ep.ContentID.
@@ -555,6 +598,14 @@ func upsertEpisode(ctx context.Context, db episodeUpsertDB, ep *models.Episode, 
 			if err != nil {
 				return err
 			}
+			shared, err := sharedEpisodeDates(ctx, tx, ep.SeriesID, locked)
+			if err != nil {
+				return err
+			}
+			airDate := ep.AirDate
+			if date, ok := shared[episodeKey{ep.SeasonNumber, ep.EpisodeNumber}]; ok {
+				airDate = &date
+			}
 			var inserted bool
 			err = tx.QueryRow(ctx, query,
 				ep.ContentID,
@@ -565,7 +616,7 @@ func upsertEpisode(ctx context.Context, db episodeUpsertDB, ep *models.Episode, 
 				ep.Title,
 				ep.DefaultMetadataLanguage,
 				ep.Overview,
-				ep.AirDate,
+				airDate,
 				ep.Runtime,
 				ep.RatingIMDB,
 				ep.RatingTMDB,
@@ -835,6 +886,17 @@ func (r *EpisodeRepository) bulkUpsertOnce(ctx context.Context, seriesID string,
 	FOR NO KEY UPDATE OF episodes`, seriesID, seasonNums, episodeNums)
 	if err != nil {
 		return err
+	}
+	shared, err := sharedEpisodeDates(ctx, tx, seriesID, locked)
+	if err != nil {
+		return err
+	}
+	if len(shared) != 0 {
+		for i, ep := range episodes {
+			if date, ok := shared[episodeKey{ep.SeasonNumber, ep.EpisodeNumber}]; ok {
+				airDates[i] = &date
+			}
+		}
 	}
 	rows, err := tx.Query(ctx, query,
 		contentIDs, epSeriesIDs, seasonIDs, seasonNums, episodeNums,

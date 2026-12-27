@@ -498,6 +498,79 @@ func TestScheduledSeriesRefreshUpdatesEpisodeAirDatesDB(t *testing.T) {
 	episodes[2].AirDate = "2099-02-02" // E6 is locked.
 	refreshSeriesWith(t, f, fx.series, tvdb, tmdb)
 	checkUpcoming("2099-01-12")
+
+	series, err := f.items.GetByID(ctx, fx.series)
+	if err != nil {
+		t.Fatal(err)
+	}
+	episodes[0].AirDate, episodes[1].AirDate = "2099/13/45", "0000-01-01"
+	if _, _, err := f.service.persistSeasonAndEpisodeRows(ctx, series, map[string]string{"tvdb": fx.tvdbID}, "en", "en",
+		tvdb.seasons["en"], episodes, MergeReplaceUnlocked); err != nil {
+		t.Fatal(err)
+	}
+	checkUpcoming("2099-01-12")
+}
+
+// Restore another library's membership after metadata preparation, just
+// before the catalog write. Exercise the single-row fallback at the same point.
+type membershipRestoreRepo struct {
+	metadataEpisodeRepo
+	restore func()
+	single  bool
+}
+
+func (r membershipRestoreRepo) BulkUpsert(ctx context.Context, seriesID string, episodes []*models.Episode) error {
+	r.restore()
+	if r.single {
+		return errors.New("exercise single-row fallback")
+	}
+	return r.metadataEpisodeRepo.BulkUpsert(ctx, seriesID, episodes)
+}
+
+func TestScopedRefreshKeepsRestoredLibraryDateDB(t *testing.T) {
+	pool := chainBuiltinTestPool(t)
+	for _, single := range []bool{false, true} {
+		t.Run(fmt.Sprintf("single=%t", single), func(t *testing.T) {
+			f := newIdentifyLockFixture(pool)
+			fx := seedDefaultOrderAnimeSeries(t, pool, f)
+			ctx := t.Context()
+			series, err := f.items.GetByID(ctx, fx.series)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var folder int
+			if err := pool.QueryRow(ctx, `SELECT media_folder_id FROM media_item_libraries WHERE content_id = $1`, fx.series).Scan(&folder); err != nil {
+				t.Fatal(err)
+			}
+			other := insertTestFolder(t, pool, "series")
+			if _, err := pool.Exec(ctx, `UPDATE episodes SET air_date = '2099-01-05' WHERE series_id = $1`, fx.series); err != nil {
+				t.Fatal(err)
+			}
+			f.service.episodeRepo = membershipRestoreRepo{metadataEpisodeRepo: f.episodes, single: single, restore: func() {
+				if _, err := pool.Exec(ctx, `INSERT INTO episode_libraries (episode_id, media_folder_id) VALUES ($1, $2)`, fx.epS1E3Linked, other); err != nil {
+					t.Fatal(err)
+				}
+			}}
+			ctx = withEpisodeStructure(ctx, episodeStructure{dateFolderID: folder, reviseDates: true})
+			episodes := []EpisodeResult{
+				{SeasonNumber: 1, EpisodeNumber: 1, refreshAirDate: "2099-01-12"},
+				{SeasonNumber: 1, EpisodeNumber: 3, refreshAirDate: "2099-01-12"},
+			}
+			if _, _, err := f.service.persistSeasonAndEpisodeRows(ctx, series, map[string]string{"tvdb": fx.tvdbID}, "en", "en",
+				[]SeasonResult{{SeasonNumber: 1}}, episodes, MergeFillEmpty); err != nil {
+				t.Fatal(err)
+			}
+			for number, want := range map[int]string{1: "2099-01-12", 3: "2099-01-05"} {
+				ep, err := f.episodes.GetBySeriesAndNumber(ctx, fx.series, 1, number)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if ep.AirDate == nil || ep.AirDate.Format(time.DateOnly) != want {
+					t.Errorf("episode %d date = %v, want %s", number, ep.AirDate, want)
+				}
+			}
+		})
+	}
 }
 
 // A refresh of one episode queues one of its season when the provider that
