@@ -580,6 +580,31 @@ func TestConversionDoesNotBlameAReplacedFile(t *testing.T) {
 	}
 }
 
+// A file of a joined book can be replaced after a message about the file before
+// it had it checked. The replacement then says nothing about what FFmpeg reads.
+func TestJoinedConversionDoesNotTrustAReplacedFile(t *testing.T) {
+	ffmpeg, calls := standInConverter(t, ffmpegMissingAACDecoder+"echo >started.ts\nuntil [ -e replaced.ts ]; do sleep 0.01; done\n"+ffmpegMissingAACDecoder)
+	second, replacement := writeProbeFile(t, "xHE-AAC"), writeProbeFile(t, "xHE-AAC")
+	s := startStandInHLS(t, ffmpeg, 54, writeProbeFile(t, "LC"), second)
+	awaitFile(t, s, "started.ts")
+	for deadline := time.Now().Add(20 * time.Second); s.currentAudioGuard().suspected() || !strings.Contains(strings.Join(calls(), "\n"), "-f null"); {
+		if time.Now().After(deadline) {
+			t.Fatal("the first message was not checked")
+		}
+		time.Sleep(5 * time.Millisecond) //nolint:forbidigo // Polls observable state: the check runs in processes of its own.
+	}
+	if err := os.Rename(replacement, second); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(s.Opts().OutputDir, "replaced.ts"), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := awaitExit(t, s); !errors.Is(err, errAudioUndecodable) {
+		t.Errorf("the run ended with %v, want %v", err, errAudioUndecodable)
+	}
+}
+
 // blockingLineSink holds every line until release is closed.
 type blockingLineSink struct {
 	release chan struct{}

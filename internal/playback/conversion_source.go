@@ -221,16 +221,35 @@ func (c *conversionSource) undecodableFrom(ctx context.Context, since time.Time)
 		if !xheAAC {
 			continue
 		}
-		sample := strconv.FormatFloat(from-file.start, 'f', 3, 64)
-		decodes, conclusive := runAudioDecodeProbe(ctx, c.bin, file.path, c.audioIndex, []string{sample}, to-from)
-		if !decodes {
-			return from, true, nil
-		}
-		if !conclusive {
-			return 0, false, errors.New("could not decode the audio near the message")
+		if decodes, err := c.decodes(ctx, file, from, to); !decodes || err != nil {
+			return from, err == nil, err
 		}
 	}
 	return 0, false, nil
+}
+
+// decodes reports whether FFmpeg can decode the xHE-AAC of file between from
+// and to, on the book's timeline, on its own.
+func (c *conversionSource) decodes(ctx context.Context, file *conversionFile, from, to float64) (bool, error) {
+	sample := strconv.FormatFloat(from-file.start, 'f', 3, 64)
+	decodes, conclusive := runAudioDecodeProbe(ctx, c.bin, file.path, c.audioIndex, []string{sample}, to-from)
+	if !conclusive {
+		return false, errors.New("could not decode the audio near the message")
+	}
+	return decodes, c.unchanged(ctx, file)
+}
+
+// unchanged returns an error unless file is still the one the run was started
+// for. Asked after a probe, it vouches for what the probe read.
+func (c *conversionSource) unchanged(ctx context.Context, file *conversionFile) error {
+	current := audioTrackProbeKey(ctx, c.bin, file.path, c.audioIndex)
+	if ctx.Err() != nil {
+		return ctx.Err()
+	}
+	if file.key != "" && current != file.key {
+		return errConversionFileReplaced
+	}
+	return nil
 }
 
 func (c *conversionSource) rememberUndecodable(from float64) {
@@ -253,15 +272,10 @@ func (c *conversionSource) xheAAC(ctx context.Context, file *conversionFile) (bo
 		return file.xheAAC, nil
 	}
 	profile, err := audioTrackProfile(ctx, c.bin, file.path, c.audioIndex)
-	// Checked after the probe, so an unchanged key vouches for what the probe
-	// read.
-	current := audioTrackProbeKey(ctx, c.bin, file.path, c.audioIndex)
-	switch {
-	case ctx.Err() != nil:
-		return false, ctx.Err()
-	case file.key != "" && current != file.key:
-		return false, errConversionFileReplaced
-	case err != nil:
+	if changed := c.unchanged(ctx, file); changed != nil {
+		return false, changed
+	}
+	if err != nil {
 		return false, err
 	}
 	file.xheAAC, file.profiled = strings.EqualFold(profile, audioProfileXHEAAC), true
