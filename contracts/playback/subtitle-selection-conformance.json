@@ -341,10 +341,136 @@
       "expected_index": 1
     },
     {
-      "name": "fallback_auto_forced_only_preferred_track_still_counts",
+      "name": "fallback_auto_full_track_replaces_forced_only_preferred",
       "mode": "auto",
       "preferred_language": "nl",
       "fallback_language": "en",
+      "show_forced": false,
+      "audio_language": "ko",
+      "tracks": [
+        { "index": 0, "language": "en", "codec": "srt", "source": "embedded", "forced": true },
+        { "index": 1, "language": "nl", "codec": "srt", "source": "embedded", "forced": true },
+        { "index": 2, "language": "en", "codec": "srt", "source": "embedded" }
+      ],
+      "expected_index": 2
+    },
+    {
+      "name": "fallback_always_full_track_replaces_forced_only_preferred",
+      "mode": "always",
+      "preferred_language": "nl",
+      "fallback_language": "en",
+      "show_forced": false,
+      "audio_language": "en",
+      "tracks": [
+        { "index": 0, "language": "nl", "codec": "srt", "source": "embedded", "forced": true },
+        { "index": 1, "language": "en", "codec": "srt", "source": "embedded" }
+      ],
+      "expected_index": 1
+    },
+    {
+      "name": "fallback_sdh_track_replaces_forced_only_preferred",
+      "mode": "auto",
+      "preferred_language": "nl",
+      "fallback_language": "en",
+      "show_forced": false,
+      "audio_language": "ko",
+      "tracks": [
+        { "index": 0, "language": "nl", "codec": "srt", "source": "embedded", "forced": true },
+        {
+          "index": 1,
+          "language": "en",
+          "codec": "srt",
+          "source": "embedded",
+          "hearing_impaired": true
+        }
+      ],
+      "expected_index": 1
+    },
+    {
+      "name": "fallback_full_track_replaces_forced_only_preferred_variant",
+      "mode": "auto",
+      "preferred_language": "pt-BR",
+      "fallback_language": "en",
+      "show_forced": false,
+      "audio_language": "ko",
+      "tracks": [
+        { "index": 0, "language": "pt-PT", "codec": "srt", "source": "embedded", "forced": true },
+        { "index": 1, "language": "en", "codec": "srt", "source": "embedded" }
+      ],
+      "expected_index": 1
+    },
+    {
+      "name": "fallback_forced_only_in_both_languages_keeps_preferred",
+      "mode": "auto",
+      "preferred_language": "nl",
+      "fallback_language": "en",
+      "show_forced": false,
+      "audio_language": "ko",
+      "tracks": [
+        { "index": 0, "language": "en", "codec": "srt", "source": "embedded", "forced": true },
+        { "index": 1, "language": "nl", "codec": "srt", "source": "embedded", "forced": true }
+      ],
+      "expected_index": 1
+    },
+    {
+      "name": "fallback_missing_keeps_forced_only_preferred",
+      "mode": "always",
+      "preferred_language": "nl",
+      "fallback_language": "en",
+      "show_forced": false,
+      "audio_language": "ko",
+      "tracks": [
+        { "index": 0, "language": "fr", "codec": "srt", "source": "embedded" },
+        { "index": 1, "language": "nl", "codec": "srt", "source": "embedded", "forced": true }
+      ],
+      "expected_index": 1
+    },
+    {
+      "name": "fallback_auto_audio_in_fallback_language_keeps_forced_only_preferred",
+      "mode": "auto",
+      "preferred_language": "nl",
+      "fallback_language": "en",
+      "show_forced": false,
+      "audio_language": "en",
+      "tracks": [
+        { "index": 0, "language": "en", "codec": "srt", "source": "embedded" },
+        { "index": 1, "language": "nl", "codec": "srt", "source": "embedded", "forced": true }
+      ],
+      "expected_index": 1
+    },
+    {
+      "name": "fallback_exact_forced_track_signature_wins_over_full_fallback",
+      "mode": "auto",
+      "preferred_language": "nl",
+      "fallback_language": "en",
+      "show_forced": false,
+      "audio_language": "ko",
+      "track_signature": {
+        "source": "embedded",
+        "language": "nl",
+        "codec": "srt",
+        "label": "Dutch (Forced)",
+        "forced": true,
+        "hearing_impaired": false
+      },
+      "tracks": [
+        { "index": 0, "language": "en", "codec": "srt", "source": "embedded", "title": "English" },
+        {
+          "index": 1,
+          "language": "nl",
+          "codec": "srt",
+          "source": "embedded",
+          "title": "Dutch (Forced)",
+          "forced": true
+        }
+      ],
+      "expected_index": 1
+    },
+    {
+      "name": "fallback_null_keeps_forced_only_preferred",
+      "mode": "auto",
+      "preferred_language": "nl",
+      "fallback_language": null,
       "show_forced": false,
       "audio_language": "ko",
       "tracks": [

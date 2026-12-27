@@ -1266,7 +1266,7 @@ How each client matches, loads and applies the language is in
 ## Fallback subtitle language
 
 Revision 40 adds `playback.subtitle_fallback_language`, the language to use when a title has no
-playable subtitle track in `playback.subtitle_language`. It is a nullable `language_tag` with the
+playable subtitle track in `playback.subtitle_language`, or only forced ones. It is a nullable `language_tag` with the
 same scopes, resolution order and suggested options as the preferred language, and it resolves
 separately: a library can override one and inherit the other. The default `null` means no fallback.
 
@@ -1281,6 +1281,9 @@ separately: a library can override one and inherit the other. The default `null`
   audio is already in the fallback language, it shows no full subtitles.
 - In `always`, the client tries the preferred language and then the fallback, whatever the audio
   language.
+- When the preferred language has only forced tracks, a full track in the fallback language replaces
+  them; an SDH track counts as full. Without one, or in `auto` with audio already in the fallback
+  language, the preferred language's forced track stays.
 - In `off`, the fallback does nothing. Forced subtitles follow `playback.show_forced_subtitles` as
   before.
 

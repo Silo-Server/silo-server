@@ -128,29 +128,37 @@ func TestDefaultSubtitleStreamUsesFallbackLanguageInOrder(t *testing.T) {
 		return catalog.VersionSubtitleTrack{Index: index, Codec: "subrip", Language: language, Forced: forced}
 	}
 	english, dutch := track(2, "eng", false), track(3, "dut", false)
+	defaultForcedEnglish := track(5, "eng", true)
+	defaultForcedEnglish.Default = true
 	for name, tc := range map[string]struct {
 		mode, preferred, fallback, audio string
 		tracks                           []catalog.VersionSubtitleTrack
 		hideForced                       bool
 		want                             int // 0 for none
 	}{
-		"preferred wins over an earlier fallback track": {"auto", "nl", "en", "kor", []catalog.VersionSubtitleTrack{english, dutch}, false, 3},
-		"fallback when preferred is missing":            {"auto", "nl", "en", "kor", []catalog.VersionSubtitleTrack{english}, false, 2},
-		"no fallback set":                               {"auto", "nl", "", "kor", []catalog.VersionSubtitleTrack{english}, false, 0},
-		"auto with fallback audio":                      {"auto", "nl", "en", "eng", []catalog.VersionSubtitleTrack{english}, false, 0},
-		"auto with fallback audio keeps forced":         {"auto", "nl", "en", "eng", []catalog.VersionSubtitleTrack{english, track(4, "eng", true)}, false, 4},
-		"auto with preferred audio":                     {"auto", "nl", "en", "dut", []catalog.VersionSubtitleTrack{english}, false, 0},
-		"always with fallback audio":                    {"always", "nl", "en", "eng", []catalog.VersionSubtitleTrack{english}, false, 2},
-		"off":                                           {"off", "nl", "en", "kor", []catalog.VersionSubtitleTrack{english}, false, 0},
-		"no preferred language":                         {"always", "", "nl", "kor", []catalog.VersionSubtitleTrack{english, dutch}, false, 2},
-		"preferred variant before fallback":             {"auto", "pt-BR", "en", "kor", []catalog.VersionSubtitleTrack{english, track(4, "pt-PT", false)}, false, 4},
-		"fallback variant":                              {"auto", "nl", "en-GB", "kor", []catalog.VersionSubtitleTrack{track(4, "en-US", false)}, false, 4},
-		"hidden forced preferred track":                 {"always", "nl", "en", "kor", []catalog.VersionSubtitleTrack{english, track(4, "dut", true)}, true, 2},
+		"preferred wins over an earlier fallback track":   {"auto", "nl", "en", "kor", []catalog.VersionSubtitleTrack{english, dutch}, false, 3},
+		"fallback when preferred is missing":              {"auto", "nl", "en", "kor", []catalog.VersionSubtitleTrack{english}, false, 2},
+		"no fallback set":                                 {"auto", "nl", "", "kor", []catalog.VersionSubtitleTrack{english}, false, 0},
+		"auto with fallback audio":                        {"auto", "nl", "en", "eng", []catalog.VersionSubtitleTrack{english}, false, 0},
+		"auto with fallback audio keeps forced":           {"auto", "nl", "en", "eng", []catalog.VersionSubtitleTrack{english, track(4, "eng", true)}, false, 4},
+		"auto with preferred audio":                       {"auto", "nl", "en", "dut", []catalog.VersionSubtitleTrack{english}, false, 0},
+		"always with fallback audio":                      {"always", "nl", "en", "eng", []catalog.VersionSubtitleTrack{english}, false, 2},
+		"off":                                             {"off", "nl", "en", "kor", []catalog.VersionSubtitleTrack{english}, false, 0},
+		"no preferred language":                           {"always", "", "nl", "kor", []catalog.VersionSubtitleTrack{english, dutch}, false, 2},
+		"preferred variant before fallback":               {"auto", "pt-BR", "en", "kor", []catalog.VersionSubtitleTrack{english, track(4, "pt-PT", false)}, false, 4},
+		"fallback variant":                                {"auto", "nl", "en-GB", "kor", []catalog.VersionSubtitleTrack{track(4, "en-US", false)}, false, 4},
+		"full fallback replaces forced preferred":         {"auto", "nl", "en", "kor", []catalog.VersionSubtitleTrack{defaultForcedEnglish, english, track(4, "dut", true)}, false, 2},
+		"always: full fallback replaces forced preferred": {"always", "nl", "en", "eng", []catalog.VersionSubtitleTrack{defaultForcedEnglish, english, track(4, "dut", true)}, false, 2},
+		"forced preferred without a full fallback":        {"auto", "nl", "en", "kor", []catalog.VersionSubtitleTrack{track(5, "eng", true), track(4, "dut", true)}, false, 4},
+		"forced preferred with fallback audio":            {"auto", "nl", "en", "eng", []catalog.VersionSubtitleTrack{english, track(4, "dut", true)}, false, 4},
+		"forced preferred with no fallback set":           {"auto", "nl", "", "kor", []catalog.VersionSubtitleTrack{english, track(4, "dut", true)}, false, 4},
+		"default mode can't start the full fallback":      {"", "nl", "en", "kor", []catalog.VersionSubtitleTrack{english, track(4, "dut", true)}, false, 4},
+		"hidden forced preferred track":                   {"always", "nl", "en", "kor", []catalog.VersionSubtitleTrack{english, track(4, "dut", true)}, true, 2},
 	} {
 		t.Run(name, func(t *testing.T) {
 			got := compatDetailSubtitleStreamIndex(&upstreamItemDetail{
 				SubtitleLanguage: tc.preferred, SubtitleFallbackLanguage: tc.fallback,
-				SubtitleMode: tc.mode, SubtitleModeSet: true, ShowForcedSubtitles: !tc.hideForced,
+				SubtitleMode: tc.mode, SubtitleModeSet: tc.mode != "", ShowForcedSubtitles: !tc.hideForced,
 			}, catalog.FileVersion{
 				VideoTracks:    []models.VideoTrack{{Codec: "h264"}},
 				AudioTracks:    []models.AudioTrack{{Language: tc.audio, Codec: "aac", Default: true}},

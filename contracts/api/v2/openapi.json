@@ -44748,7 +44748,7 @@
             "type": "boolean"
           },
           "effective_subtitle_fallback_language": {
-            "description": "The fallback subtitle language the viewer's preferences resolve to for this item, used when no playable track matches effective_subtitle_language: BCP 47 tag; absent when no fallback is stored, empty when the stored choice is None",
+            "description": "The fallback subtitle language the viewer's preferences resolve to for this item, used when effective_subtitle_language has no playable track, or only forced ones: BCP 47 tag; absent when no fallback is stored, empty when the stored choice is None",
             "pattern": "^(?:[a-z]{2,3}(?:-[0-9A-Za-z]{1,8})*|x(?:-[0-9A-Za-z]{1,8})+)?$",
             "type": "string"
           },
@@ -81331,7 +81331,7 @@
             "type": "boolean"
           },
           "effective_subtitle_fallback_language": {
-            "description": "The fallback subtitle language the profile's preferences resolve to, used when no playable track matches effective_subtitle_language: BCP 47 tag; absent when no fallback is stored, empty when the stored choice is None",
+            "description": "The fallback subtitle language the profile's preferences resolve to, used when effective_subtitle_language has no playable track, or only forced ones: BCP 47 tag; absent when no fallback is stored, empty when the stored choice is None",
             "pattern": "^(?:[a-z]{2,3}(?:-[0-9A-Za-z]{1,8})*|x(?:-[0-9A-Za-z]{1,8})+)?$",
             "type": "string"
           },

@@ -53,7 +53,7 @@ type WatchDetail struct {
 	SeasonNumber                      int                     `json:"season_number,omitempty"`
 	EpisodeNumber                     int                     `json:"episode_number,omitempty"`
 	EffectiveSubtitleLanguage         *string                 `json:"effective_subtitle_language,omitempty" pattern:"^(?:[a-z]{2,3}(?:-[0-9A-Za-z]{1,8})*|x(?:-[0-9A-Za-z]{1,8})+)?$" doc:"The subtitle language the profile's preferences resolve to: BCP 47 tag; empty when the preference is None"`
-	EffectiveSubtitleFallbackLanguage *string                 `json:"effective_subtitle_fallback_language,omitempty" pattern:"^(?:[a-z]{2,3}(?:-[0-9A-Za-z]{1,8})*|x(?:-[0-9A-Za-z]{1,8})+)?$" doc:"The fallback subtitle language the profile's preferences resolve to, used when no playable track matches effective_subtitle_language: BCP 47 tag; absent when no fallback is stored, empty when the stored choice is None"`
+	EffectiveSubtitleFallbackLanguage *string                 `json:"effective_subtitle_fallback_language,omitempty" pattern:"^(?:[a-z]{2,3}(?:-[0-9A-Za-z]{1,8})*|x(?:-[0-9A-Za-z]{1,8})+)?$" doc:"The fallback subtitle language the profile's preferences resolve to, used when effective_subtitle_language has no playable track, or only forced ones: BCP 47 tag; absent when no fallback is stored, empty when the stored choice is None"`
 	EffectiveSubtitleMode             *string                 `json:"effective_subtitle_mode,omitempty"`
 	EffectiveShowForcedSubtitles      *bool                   `json:"effective_show_forced_subtitles,omitempty"`
 	EffectiveSubtitleTrackSignature   *WatchSubtitleSignature `json:"effective_subtitle_track_signature,omitempty" doc:"The subtitle track the profile last chose on this item"`
