@@ -38,14 +38,15 @@ export function SeasonalWrapped({
   admin?: ServerInvitationCopy;
 }) {
   const season = useSyncExternalStore(subscribe, wrappedSeason);
-  // A recap already on screen can finish after the invitation window closes.
-  const [reading, setReading] = useState<number | null>(null);
-  const year = reading ?? (ready ? season : null);
+  // An open invitation or recap stays until the viewer closes it, even if the
+  // page behind it reloads or the invitation window ends.
+  const [openYear, setOpenYear] = useState<number | null>(null);
+  const year = openYear ?? (ready ? season : null);
   if (!year) return null;
   return (
     <LocalErrorBoundary>
       <Suspense fallback={null}>
-        <Invitation year={year} admin={admin} onReadingChange={setReading} />
+        <Invitation year={year} admin={admin} onOpenYearChange={setOpenYear} />
       </Suspense>
     </LocalErrorBoundary>
   );

@@ -129,6 +129,46 @@ it("claims once after onboarding and waits for Watch to fetch the previous year 
   expect(actions).toEqual(["claim-2026"]);
 });
 
+it.each(["during the claim", "while the prompt is open"])(
+  "keeps the only prompt when Home reloads %s",
+  async (moment) => {
+    startSession();
+    const client = new QueryClient();
+    let answer = () => {};
+    const claim = vi.fn(async () => {
+      if (claim.mock.calls.length > 1) return Response.json({ state: "hidden" });
+      await new Promise<void>((resolve) => (answer = resolve));
+      return Response.json({ state: "prompt" });
+    });
+    vi.stubGlobal("fetch", claim);
+    const admin = {
+      title: (year: string) => year,
+      description: "",
+      watch: "Watch",
+      storyTitle: "",
+    };
+    const view = (ready: boolean) => (
+      <QueryClientProvider client={client}>
+        <SeasonalWrapped ready={ready} admin={admin} />
+      </QueryClientProvider>
+    );
+    const { rerender } = render(view(true));
+    await waitFor(() => expect(claim).toHaveBeenCalledTimes(1));
+    const reload = () => {
+      rerender(view(false));
+      rerender(view(true));
+    };
+    if (moment === "during the claim") reload();
+    answer();
+    const dialog = await screen.findByRole("dialog");
+    if (moment === "while the prompt is open") reload();
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(screen.getByRole("dialog")).toBeTruthy();
+    if (moment === "while the prompt is open") expect(screen.getByRole("dialog")).toBe(dialog);
+    expect(claim).toHaveBeenCalledTimes(1);
+  },
+);
+
 it.each(["Maybe later", "Close"])("leaves nothing on the page after %s", async (name) => {
   startSession();
   const send = vi.fn(async () => Response.json({ state: "prompt" }));

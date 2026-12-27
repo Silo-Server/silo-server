@@ -17,7 +17,7 @@ import type { ServerInvitationCopy } from "./SeasonalWrapped";
 interface Props {
   year: number;
   admin?: ServerInvitationCopy;
-  onReadingChange: (year: number | null) => void;
+  onOpenYearChange: (year: number | null) => void;
 }
 
 export default function WrappedInvitation(props: Props) {
@@ -75,7 +75,7 @@ function useReadyForInvitation(enabled = true) {
   return ready;
 }
 
-function Offer({ year, admin, context, scope, onReadingChange }: Props & WrappedAccess) {
+function Offer({ year, admin, context, scope, onOpenYearChange }: Props & WrappedAccess) {
   const server = !!admin;
   const client = useQueryClient();
   const t = useT();
@@ -86,23 +86,31 @@ function Offer({ year, admin, context, scope, onReadingChange }: Props & Wrapped
     queryKey,
     enabled: readyToClaim,
     queryFn: () => invitationRequest(context, server, year, "claim"),
+    // The server awards one prompt. Keep it if the page behind remounts this,
+    // because asking again would hide the invitation for good.
     staleTime: "static",
-    gcTime: 0,
+    gcTime: Infinity,
     retry: false,
   });
   const state = invitation.data?.state;
   const readyToShow = useReadyForInvitation(state === "prompt");
+  useEffect(() => {
+    if (state === "prompt") onOpenYearChange(year);
+  }, [state, year, onOpenYearChange]);
   function hide() {
     client.setQueryData(queryKey, { state: "hidden" });
   }
   function onWatch() {
     setPlaying(year);
-    onReadingChange(year);
     hide();
   }
   function close() {
     setPlaying(null);
-    onReadingChange(null);
+    onOpenYearChange(null);
+  }
+  function later() {
+    hide();
+    onOpenYearChange(null);
   }
   function restoreFocus(event: Event) {
     event.preventDefault();
@@ -137,7 +145,7 @@ function Offer({ year, admin, context, scope, onReadingChange }: Props & Wrapped
     <Dialog
       open
       onOpenChange={(open) => {
-        if (!open) hide();
+        if (!open) later();
       }}
     >
       <InvitationCard
@@ -146,7 +154,7 @@ function Offer({ year, admin, context, scope, onReadingChange }: Props & Wrapped
         watch={admin?.watch ?? t("web.wrapped.inviteWatch")}
         server={server}
         onWatch={onWatch}
-        onLater={hide}
+        onLater={later}
         onCloseAutoFocus={restoreFocus}
       />
     </Dialog>
