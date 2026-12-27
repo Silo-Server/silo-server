@@ -298,7 +298,9 @@ export function createHlsMediaEnd(
      */
     bufferFlushing({ type, startOffset }: BufferFlushingData): void {
       if (startOffset === NOWHERE) return;
-      const names = type ? [type] : buffers;
+      // A removal from a buffer the stream doesn't have, such as sound in a file
+      // without any, fails at once, and so would the one queued behind it.
+      const names = type ? buffers.filter((name) => name === type) : buffers;
       // hls.js may report the first at once, before the second is queued.
       for (const name of names) removals.set(name, (removals.get(name) ?? 0) + 1);
       for (const name of names)

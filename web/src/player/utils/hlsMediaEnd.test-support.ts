@@ -19,6 +19,7 @@ interface StreamOptions {
   listed: number;
   live?: boolean;
   fmp4?: boolean;
+  silent?: boolean;
 }
 
 const ranges = (...covered: [number, number][]) =>
@@ -38,7 +39,7 @@ export const response = (frag: Fragment, header: string | null) =>
   }) as unknown as FragLoadedData;
 
 /** A stream of two-second segments, listed up to `listed` seconds. */
-export function stream({ listed, live = false, fmp4 = false }: StreamOptions) {
+export function stream({ listed, live = false, fmp4 = false, silent = false }: StreamOptions) {
   const fragments = Array.from(
     { length: listed / 2 },
     (_, sn) =>
@@ -64,7 +65,8 @@ export function stream({ listed, live = false, fmp4 = false }: StreamOptions) {
   };
   // hls.js does the operations of each source buffer in order. A removal that
   // starts past the end of the media takes nothing, and one that takes media
-  // goes on until the test says that it is `flushed`.
+  // goes on until the test says that it is `flushed`. Any removal from a buffer
+  // that the stream doesn't have fails at once.
   const queues: Record<string, BufferFlushingData[]> = {};
   const takeNothing = (type: SourceBufferName) => {
     const queue = (queues[type] ??= []);
@@ -75,12 +77,19 @@ export function stream({ listed, live = false, fmp4 = false }: StreamOptions) {
   };
   const queueRemoval = (data: BufferFlushingData) => {
     const names = data.type ? [data.type] : bufferNames;
-    for (const name of names) (queues[name] ??= []).push(data);
+    for (const name of names) {
+      if (bufferNames.includes(name)) (queues[name] ??= []).push(data);
+      else failed(name);
+    }
     names.forEach(takeNothing);
     end.bufferFlushing(data);
   };
   const end = createHlsMediaEnd(hls as unknown as HlsType, video, signalEnd, queueRemoval);
-  const bufferNames: SourceBufferName[] = fmp4 ? ["audiovideo"] : ["audio", "video"];
+  const bufferNames: SourceBufferName[] = fmp4
+    ? ["audiovideo"]
+    : silent
+      ? ["video"]
+      : ["audio", "video"];
   const tracks = Object.fromEntries(bufferNames.map((name) => [name, {}]));
   end.buffersCreated({ tracks } as BufferCreatedData);
   const failed = (type: SourceBufferName) =>

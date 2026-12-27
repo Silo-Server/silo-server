@@ -138,6 +138,19 @@ it("does not wait for a removal that hls.js is done with at once", () => {
   expect(signalEnd).toHaveBeenCalledTimes(3);
 });
 
+it.each([
+  { what: "a stream without sound", options: { silent: true } },
+  { what: "an fMP4 stream", options: { fmp4: true } },
+])("does not wait for a removal of sound from $what", ({ options }) => {
+  const { video, end, signalEnd, load, empty, flush } = stream({ listed: 34, ...options });
+  video.currentTime = 20;
+  load(9, 14);
+  flush("audio", 0, 2);
+  empty(15);
+  end.check();
+  expect(signalEnd).toHaveBeenCalledOnce();
+});
+
 it("waits for a removal that follows one hls.js refused at once", () => {
   const { video, end, signalEnd, load, evict, empty, flush, flushed, flushRefused } = stream({
     listed: 34,
