@@ -261,6 +261,13 @@ func (s *Service) routedConnection(ctx context.Context, fc *fulfillContext, d Ro
 		config[configIsDefault] = q == Quality1080p
 		config[configIsDefault4K] = q == Quality2160p
 		config[configIs4K] = q == Quality2160p
+		// Old tiered routers apply a second set of settings after routing.
+		// Standard series still need their anime episode numbering. Never
+		// let the old settings override the destination selected above.
+		config["anime_enabled"] = d.RouteID == standardRouteID(MediaTypeSeries)
+		delete(config, "anime_root_folder")
+		delete(config, "anime_quality_profile_id")
+		delete(config, "anime_tags")
 	}
 	return ResolvedRouterConnection{
 		ID:      in.ID,

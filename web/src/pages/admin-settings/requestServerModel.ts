@@ -12,7 +12,15 @@ import type { Tier } from "./requestRoutingModel";
 export const REQUEST_ROUTER_CAPABILITY = "request_router.v1";
 
 /** Compatibility fields owned by the built-in router. */
-export const ROUTING_OWNED_CONFIG_KEYS = ["is_default", "is_default_4k", "is_4k"];
+export const ROUTING_OWNED_CONFIG_KEYS = [
+  "is_default",
+  "is_default_4k",
+  "is_4k",
+  "anime_enabled",
+  "anime_root_folder",
+  "anime_quality_profile_id",
+  "anime_tags",
+];
 export const SERVICE_KIND_KEY = "service_kind";
 
 export interface RequestRouterInstallation {

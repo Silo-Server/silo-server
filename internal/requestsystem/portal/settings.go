@@ -224,8 +224,9 @@ func (m *Manager) choose(ctx context.Context, active *requestsystem.Owner, share
 			UPDATE request_system_settings SET plugin_id = $1, capability_id = $2, share_requester_email = $3,
 				media_types = $4, ready = $5, problem = $6, described_at = $8, revision = revision + 1, updated_at = now()
 			WHERE id AND ($7::bigint = -1 OR revision = $7)
+				AND (NOT $9 OR NOT EXISTS (SELECT FROM request_integrations))
 			RETURNING `+settingsColumns,
-			plugin, capability, shareEmail, mediaTypes(description), description.GetReady(), description.GetProblem(), expected, asked))
+			plugin, capability, shareEmail, mediaTypes(description), description.GetReady(), description.GetProblem(), expected, asked, automatic))
 		if errors.Is(err, pgx.ErrNoRows) {
 			return ErrStaleSettings
 		}
@@ -256,7 +257,10 @@ func (m *Manager) UseInstalled(ctx context.Context) error {
 		SELECT plugin_id IS NULL AND revision = 1
 			AND NOT EXISTS (SELECT FROM request_integrations)
 			AND (now() >= $1::timestamptz + make_interval(secs => $2)
-				OR EXISTS (SELECT FROM plugin_installations WHERE enabled AND updated_at > $1))
+				OR EXISTS (
+					SELECT FROM plugin_installations i
+					LEFT JOIN plugin_runtime_configs c ON c.plugin_installation_id = i.id
+					WHERE i.enabled AND greatest(i.updated_at, c.updated_at) > $1))
 		FROM request_system_settings WHERE id`, m.unreadyAt, describeEvery.Seconds()).Scan(&untouched); err != nil {
 		return fmt.Errorf("looking for a chosen request system: %w", err)
 	}
@@ -270,7 +274,8 @@ func (m *Manager) UseInstalled(ctx context.Context) error {
 	ctx, cancel := context.WithTimeout(ctx, refreshTimeout)
 	defer cancel()
 	owner := requestsystem.Owner{PluginID: installed[0].PluginID, CapabilityID: installed[0].CapabilityID}
-	// The administrator may choose meanwhile, which changes the revision.
+	// While the plugin answers, an administrator may choose a system or
+	// add a built-in connection. Only the former changes the revision.
 	if _, err := m.choose(ctx, &owner, false, 1, true); err != nil && !errors.Is(err, ErrStaleSettings) {
 		return err
 	}

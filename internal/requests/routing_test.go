@@ -64,7 +64,7 @@ func TestSubmitRoutedSendsEachTierToItsServer(t *testing.T) {
 	hd, uhd := router.fulfillLog[0], router.fulfillLog[1]
 	hdConn := hd.conns[0]
 	if hd.qualities[0] != Quality1080p || hdConn.ID != "radarr-anime" || hdConn.Config["root_folder"] != "/anime" ||
-		hdConn.Config["is_default"] != true || hdConn.Config["is_default_4k"] != false || hdConn.Config["anime_enabled"] != true {
+		hdConn.Config["is_default"] != true || hdConn.Config["is_default_4k"] != false || hdConn.Config["anime_enabled"] != false {
 		t.Fatalf("HD call = %+v, want the Anime route's server as the HD default with only the requested overrides", hd)
 	}
 	uhdConn := uhd.conns[0]
@@ -103,5 +103,25 @@ func TestRoutingUsesDeclaredMediaNotServiceNames(t *testing.T) {
 	rules := standardRoutes([]Integration{in}, layout, MediaTypeSeries)
 	if len(rules) != 1 || len(rules[0].HD.Overrides) != 0 {
 		t.Fatalf("host supplied plugin settings: %v", rules)
+	}
+}
+
+// Standard keeps the legacy router's episode numbering but must never use
+// folders, profiles or tags that were superseded by explicit rules.
+func TestStandardSeriesKeepsOnlyLegacyAnimeDetection(t *testing.T) {
+	in := routerInst("main")
+	in.SupportedMediaTypes = []string{"series"}
+	in.PluginConfig = map[string]any{
+		"service_kind": "legacy", "root_folder": "/series", "anime_enabled": false,
+		"anime_root_folder": "/old", "anime_quality_profile_id": 2, "anime_tags": []int{1},
+	}
+	fc := &fulfillContext{integrations: []Integration{in}}
+	d := RouteDecision{RouteID: standardRouteID(MediaTypeSeries), IntegrationID: in.ID}
+	conn, _, _, err := (&Service{}).routedConnection(t.Context(), fc, d, MediaTypeSeries, Quality1080p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if conn.Config["anime_enabled"] != true || conn.Config["root_folder"] != "/series" || conn.Config["anime_root_folder"] != nil || conn.Config["anime_quality_profile_id"] != nil || conn.Config["anime_tags"] != nil || conn.Config["series_type"] != nil {
+		t.Fatalf("Standard sent unexpected settings: %v", conn.Config)
 	}
 }

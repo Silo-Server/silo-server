@@ -116,8 +116,15 @@ connections without `service_kind` self-route and choose their own destination.
 Legacy `is_4k` and `is_default_4k` flags mark a connection as 4K. The host
 clones the server's saved plugin config, merges only the route's explicit
 overrides, and sets the tier default flags (`is_default`, `is_default_4k`, and
-`is_4k`) on tiered connections alone. The plugin handles its own anime settings
-and service kinds, and the host never forces a series type. If the chosen server
+`is_4k`) on tiered connections alone. On existing `request_router.v1` tiered connections, the host disables legacy
+anime overlays so a route's explicit overrides stay intact. For Standard series
+submissions on those connections, it enables only legacy anime detection and
+omits old folder, profile, and tag overrides, keeping prior anime episode
+numbering behavior in the plugin. Third-party `request_system.v1` plugins are
+unaffected. A migration populates `supported_media_types` from the legacy
+`service_kind` on API-saved connections that stored an empty list, and the web
+admin lets an administrator select the media type manually for legacy routers
+that omit those declarations. If the chosen server
 is missing, disabled, unbound, missing a required key, or no longer takes the
 media type, submission retries with backoff when nothing has been sent yet and
 fails that tier when another tier already succeeded. Status checks run through

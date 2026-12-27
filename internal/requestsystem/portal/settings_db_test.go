@@ -192,8 +192,12 @@ func TestInstalledRequestSystemStartsDB(t *testing.T) {
 	active("no plugin", false)
 	s.exec(`UPDATE plugin_installations SET enabled = true WHERE id = $1`, s.install)
 
-	s.exec(`INSERT INTO request_integrations (id, name, base_url, capability_id) VALUES ('used', 'Provider', 'https://provider.example', 'router')`)
+	s.asked = func() {
+		s.exec(`INSERT INTO request_integrations (id, name, base_url, capability_id) VALUES ('used', 'Provider', 'https://provider.example', 'router')`)
+	}
 	t.Cleanup(func() { s.exec(`DELETE FROM request_integrations WHERE id = 'used'`) })
+	active("a server was added while the plugin was answering", false)
+	s.asked = nil
 	active("the built-in system has a server", false)
 	s.exec(`DELETE FROM request_integrations WHERE id = 'used'`)
 
@@ -204,8 +208,11 @@ func TestInstalledRequestSystemStartsDB(t *testing.T) {
 	s.says.Ready, s.says.Problem = false, "Set up a server."
 	active("a plugin still needs setup", false)
 	s.says.Ready, s.says.Problem = true, ""
-	s.exec(`UPDATE plugin_installations SET updated_at = clock_timestamp() WHERE id = $1`, s.install)
-	active("setup finished", true)
+	// A plugin's own setup page can write its settings without changing its installation.
+	if err := plugins.NewRuntimeConfigStore(s.pool).PutGlobalConfig(ctx, s.install, "server", map[string]any{"configured": true}); err != nil {
+		t.Fatal(err)
+	}
+	active("the plugin saved its settings", true)
 	if _, err := m.Update(ctx, nil, false, -1); err != nil {
 		t.Fatal(err)
 	}

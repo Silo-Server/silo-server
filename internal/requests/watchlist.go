@@ -183,6 +183,9 @@ type WatchlistTitle struct {
 	// Synced marks an automatic import. A provider can list a title again
 	// after its request was declined, withdrawn or removed.
 	Synced bool
+	// FollowOnly allows following an open request without creating another
+	// when the profile has requested this title before.
+	FollowOnly bool
 }
 
 // tmdbIDs returns the title's current TMDB ID followed by its former ones.
@@ -338,6 +341,9 @@ func (s *Service) applyWatchlistRequest(ctx context.Context, viewer Viewer, titl
 	}
 	if req := title.requestOf(active); req != nil {
 		s.followFromWatchlist(ctx, viewer, title, req)
+		return "", nil
+	}
+	if title.FollowOnly {
 		return "", nil
 	}
 	input := CreateRequestInput{

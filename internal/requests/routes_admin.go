@@ -39,6 +39,7 @@ const (
 // route cannot override them.
 var routingOwnedConfigKeys = []string{
 	configServiceKind, configIsDefault, configIsDefault4K, configIs4K,
+	"anime_enabled", "anime_root_folder", "anime_quality_profile_id", "anime_tags",
 }
 
 // RoutePreview is how the routes would send one title right now.
