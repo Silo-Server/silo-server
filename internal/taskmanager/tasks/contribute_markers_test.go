@@ -13,10 +13,12 @@ import (
 
 type limitedMarkerRunner struct {
 	ContributionCandidateSource
-	retryAfter time.Duration
-	mixed      bool
-	intros     int
-	attempts   []int
+	retryAfter     time.Duration
+	mixed          bool
+	intros         int
+	attempts       []int
+	queriedCredits bool
+	blockCredits   bool
 }
 
 func (r *limitedMarkerRunner) AutoContributors(context.Context) ([]markers.AutoContributor, error) {
@@ -45,6 +47,7 @@ func (r *limitedMarkerRunner) CandidateLocalMarkerFiles(_ context.Context, kind 
 		}
 		return files, nil
 	}
+	r.queriedCredits = true
 	return []markers.ContributionCandidate{{FileID: r.intros + 1}}, nil
 }
 
@@ -59,7 +62,10 @@ func (r *limitedMarkerRunner) GetByIDs(_ context.Context, ids []int) ([]*models.
 func (r *limitedMarkerRunner) ContributeFile(_ context.Context, file *models.MediaFile, opts markers.ContributeOptions) ([]markers.ContributionOutcome, error) {
 	r.attempts = append(r.attempts, file.ID)
 	outcome := markers.ContributionOutcome{Provider: "limited", Segment: opts.Segments[0], Status: markers.SubmissionStatusAccepted}
-	if outcome.Segment == markers.MarkerKindIntro && (r.retryAfter > 2*time.Minute || len(r.attempts) == 1) {
+	if opts.Manual {
+		outcome.Provider = opts.Provider
+	}
+	if (outcome.Segment == markers.MarkerKindIntro || r.blockCredits) && (r.retryAfter > 2*time.Minute || len(r.attempts) == 1) {
 		outcome.Status, outcome.RetryAfter = markers.OutcomeStatusRateLimited, r.retryAfter
 		if r.mixed {
 			return []markers.ContributionOutcome{{Provider: "other", Segment: outcome.Segment, Status: markers.SubmissionStatusAccepted}, outcome}, nil
@@ -112,7 +118,7 @@ func TestContributeMarkersRateLimits(t *testing.T) {
 }
 
 func TestContributeMarkersRepeatedBlocksStopRun(t *testing.T) {
-	runner := &limitedMarkerRunner{retryAfter: 5 * time.Minute, intros: 10}
+	runner := &limitedMarkerRunner{retryAfter: 5 * time.Minute, intros: 9}
 	task := NewContributeMarkersTask(runner, runner, runner)
 	var waits []time.Duration
 	task.wait = func(_ context.Context, d time.Duration) error {
@@ -123,6 +129,10 @@ func TestContributeMarkersRepeatedBlocksStopRun(t *testing.T) {
 	if err := task.Execute(t.Context(), progress); err == nil {
 		t.Fatal("all submissions failed but the run succeeded")
 	}
+	if runner.queriedCredits {
+		t.Fatal("started the credits pass after the last intro hit the failure limit")
+	}
+	checkOutstandingDelay(t, progress, 9)
 	// The provider delay sets the minimum until the normal backoff exceeds it.
 	want := []time.Duration{
 		5 * time.Minute, 5 * time.Minute, 5 * time.Minute, 5 * time.Minute,
@@ -130,5 +140,70 @@ func TestContributeMarkersRepeatedBlocksStopRun(t *testing.T) {
 	}
 	if len(runner.attempts) != 9 || !slices.Equal(waits, want) {
 		t.Fatalf("files %v, waits %v, want nine attempts with waits %v", runner.attempts, waits, want)
+	}
+}
+
+func TestContributeMarkersLastFileBlocked(t *testing.T) {
+	runner := &limitedMarkerRunner{retryAfter: 5 * time.Minute, blockCredits: true}
+	task := NewContributeMarkersTask(runner, runner, runner)
+	task.wait = func(context.Context, time.Duration) error {
+		t.Fatal("waited without another file to submit")
+		return nil
+	}
+	progress := &fakeProgress{}
+	if err := task.Execute(t.Context(), progress); err == nil {
+		t.Fatal("the only submission failed but the run succeeded")
+	}
+	checkOutstandingDelay(t, progress, 1)
+}
+
+func checkOutstandingDelay(t *testing.T, progress *fakeProgress, failures int) {
+	t.Helper()
+	var counts map[string]int
+	if err := json.Unmarshal(progress.resultData, &counts); err != nil {
+		t.Fatal(err)
+	}
+	if counts["failed"] != failures || counts["retry_after_seconds"] != 300 {
+		t.Fatalf("result %v, want %d failed and a five-minute provider delay", counts, failures)
+	}
+}
+
+type resendingMarkerRunner struct{ limitedMarkerRunner }
+
+func (*resendingMarkerRunner) FailedSubmissionContributors(context.Context) ([]markers.FailedSubmissionContributor, error) {
+	return []markers.FailedSubmissionContributor{{Provider: "first"}, {Provider: "limited"}}, nil
+}
+
+func (*resendingMarkerRunner) CandidateFailedManualSubmissions(_ context.Context, providers []markers.FailedSubmissionContributor, after *markers.ContributionCandidate, _ int) ([]markers.ContributionCandidate, error) {
+	if after != nil {
+		return nil, nil
+	}
+	// The first provider runs out of resends. The second hits the cap on its last one.
+	n := 8
+	if providers[0].Provider == "limited" {
+		n = 9
+	}
+	files := make([]markers.ContributionCandidate, n)
+	for i := range files {
+		files[i] = markers.ContributionCandidate{FileID: i + 1, Provider: providers[0].Provider, Segment: markers.MarkerKindIntro}
+	}
+	return files, nil
+}
+
+func TestContributeMarkersResendFailureStreaks(t *testing.T) {
+	runner := &resendingMarkerRunner{limitedMarkerRunner{retryAfter: 5 * time.Minute}}
+	task := NewContributeMarkersTask(runner, runner, runner)
+	var waits []time.Duration
+	task.wait = func(_ context.Context, d time.Duration) error {
+		waits = append(waits, d)
+		return nil
+	}
+	if err := task.Execute(t.Context(), &fakeProgress{}); err != nil {
+		t.Fatal(err)
+	}
+	// Each provider gets a fresh streak, but the next submission still owes
+	// the previous wait, including the automatic credit after the last resend.
+	if len(waits) != 17 || waits[7] != 10*time.Minute || waits[8] != 5*time.Minute || waits[16] != 10*time.Minute {
+		t.Fatalf("expected independent backoff for eight and nine resends, got %v", waits)
 	}
 }

@@ -124,13 +124,18 @@ same marker, up to 20 consecutive waits. For a delay over two minutes and
 up to ten minutes, the task counts the submission as failed and waits at
 least that long before the next file. The next run can retry the marker.
 A longer delay or a rate limit without a positive delay ends the run.
+If the task finishes before waiting out a provider delay, it reports the
+requested delay in `retry_after_seconds` along with the submission counts.
 
 When every submission for a file fails, the task waits 30 seconds before
 the next file. The wait doubles with each consecutive failure, up to ten
 minutes. A provider delay that makes the task move on to the next file
 counts toward this streak even if another provider accepted the marker.
 The longer wait applies. Otherwise a provider answer, including a permanent
-refusal, resets the streak. The run stops after nine consecutive failures.
+refusal, resets the streak. Nine consecutive failures stop the run, except
+when resending failed manual submissions to a provider without amend support.
+Each such provider has its own failure streak. The ninth failure stops only
+that provider's resends, and the next pass still honors the pending wait.
 
 Contribution is off for a new provider unless its plugin manifest asks
 otherwise. The capability metadata keys `default_contribute_enabled`,

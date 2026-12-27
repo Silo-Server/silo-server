@@ -62,8 +62,7 @@ const (
 	// A provider delay beyond contributionMaxErrorBackoff ends the run.
 	contributionErrorBackoff    = 30 * time.Second
 	contributionMaxErrorBackoff = 10 * time.Minute
-	// contributionMaxErrorWaits caps those waits: one more failed file ends
-	// the run, and the next scheduled run tries again.
+	// One more failure ends the run, or just this provider's manual resends.
 	contributionMaxErrorWaits = 8
 )
 
@@ -153,6 +152,10 @@ func (t *ContributeMarkersTask) Execute(ctx context.Context, progress taskmanage
 	resendOpts := func(c markers.ContributionCandidate) markers.ContributeOptions {
 		return markers.ContributeOptions{Manual: true, Provider: c.Provider, Segments: []markers.MarkerKind{c.Segment}}
 	}
+	if len(resenders) > 0 {
+		// Corrections went to different providers that support amend.
+		state.errorStreak = 0
+	}
 	for _, resender := range resenders {
 		owedTo := []markers.FailedSubmissionContributor{resender}
 		resends := func(after *markers.ContributionCandidate) ([]markers.ContributionCandidate, error) {
@@ -162,15 +165,12 @@ func (t *ContributeMarkersTask) Execute(ctx context.Context, progress taskmanage
 		if err != nil {
 			return err
 		}
-		if !stopped {
-			continue
-		}
-		if !state.failing {
+		if stopped && !state.failing {
 			return state.counts.failedRun()
 		}
-		// The same provider may also take automatic submissions. Keep any
-		// delay it requested even when we stop its manual resends.
-		state.failing, state.errorStreak, state.backoff = false, 0, 0
+		// The next pass gets its own failure streak, but still owes the
+		// longer of the provider delay and the backoff for the last file.
+		state.failing, state.errorStreak = false, 0
 	}
 	// One pass per kind, intros first, so a pass asks each file for the one
 	// segment it was selected for.
@@ -193,7 +193,7 @@ func (t *ContributeMarkersTask) Execute(ctx context.Context, progress taskmanage
 	}
 
 	counts := state.counts
-	counts.write(progress, 0)
+	counts.write(progress, state.retryAfter)
 	progress.Report(100, fmt.Sprintf("Contributed %d, skipped %d, invalid %d, failed %d", counts.submitted, counts.skipped, counts.invalid, counts.failed))
 	return counts.failedRun()
 }
@@ -304,7 +304,7 @@ func (t *ContributeMarkersTask) contributeCandidates(
 			state.noteFile(failed, tallied)
 			// Stop the pass that failed, even if this was its last file.
 			if state.errorStreak > contributionMaxErrorWaits {
-				counts.write(progress, 0)
+				counts.write(progress, state.retryAfter)
 				progress.Report(100, fmt.Sprintf("Contribution unavailable after %d failed files in a row; the next scheduled run retries", state.errorStreak))
 				state.failing = true
 				return true, nil
