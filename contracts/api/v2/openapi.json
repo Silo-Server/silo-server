@@ -36124,6 +36124,14 @@
           "client_version": {
             "type": "string"
           },
+          "delivery": {
+            "description": "What the player is given, once the session is ready. hls: the channel packaged as playlists. direct: the source's own transport stream, as it came",
+            "enum": [
+              "hls",
+              "direct"
+            ],
+            "type": "string"
+          },
           "device_platform": {
             "type": "string"
           },
@@ -36137,6 +36145,10 @@
           },
           "paused": {
             "type": "boolean"
+          },
+          "playback": {
+            "$ref": "#/components/schemas/TVLivePlayback",
+            "description": "What the server does with the stream for this viewer and why, and how it runs. Two viewers of a channel can be given it in different forms, so read this rather than the ingest's. Absent until the session has one"
           },
           "profile_id": {
             "description": "Opaque identifier",
@@ -36180,12 +36192,24 @@
             "minimum": 0,
             "type": "integer"
           },
+          "start_buffer_ms": {
+            "description": "For direct: how much of the channel the player was given ahead of playing when it opened the stream, in milliseconds. Absent until measured, and for hls, whose players choose their own",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
           "started_at": {
             "description": "RFC 3339 instant in UTC with millisecond precision",
             "format": "date-time",
             "pattern": "^(?:[1-9][0-9]{3}|0[1-9][0-9]{2}|00[1-9][0-9]|000[2-9])-",
             "patternDescription": "a non-zero RFC 3339 instant",
             "type": "string"
+          },
+          "startup_ms": {
+            "description": "How long the server took to have the channel ready for this session, in milliseconds. The player's own time to its first picture comes on top. Absent until it is ready",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
           },
           "state": {
             "enum": [

@@ -241,3 +241,23 @@ func TestARedialWakesADirectReader(t *testing.T) {
 		t.Fatal("it still waits")
 	}
 }
+
+// What a player is given at once, less what it can have played, is its buffer.
+func TestADirectReaderTellsHowFarAheadItsPlayerGot(t *testing.T) {
+	r := NewRingOf(livetv.RingBytes)
+	groups(t, r, 0, 20)
+	rr := direct(r, 8*time.Second).(*directReader)
+	if rr.Lead() != 0 {
+		t.Fatalf("a lead of %v before anything was read", rr.Lead())
+	}
+	_, _ = drain(t, rr)
+	if lead := rr.Lead(); lead < 7500*time.Millisecond || lead > 9*time.Second {
+		t.Errorf("a lead of %v, want about the 8 s it began back", lead)
+	}
+	// A source still sending what it had adds to it; time alone does not.
+	groups(t, r, 20, 23)
+	_, _ = drain(t, rr)
+	if lead := rr.Lead(); lead < 10500*time.Millisecond || lead > 12*time.Second {
+		t.Errorf("a lead of %v after three seconds more", lead)
+	}
+}

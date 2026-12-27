@@ -112,7 +112,7 @@ func (h *Hub) endMisfits(in *ingest) {
 
 // directReportUnlock is the report of a session that is given the stream as it
 // came. The caller holds h.mu, which it lets go.
-func (h *Hub) directReportUnlock(in *ingest) (livetv.PlaybackReport, bool) {
+func (h *Hub) directReportUnlock(in *ingest, reading livetv.RingReader) (livetv.PlaybackReport, bool) {
 	now := time.Now()
 	info, meter := in.latest, in.health.meter
 	health := livetv.IngestHealth{Redials: in.health.redials, OutageSeconds: in.health.outage.Seconds()}
@@ -130,6 +130,10 @@ func (h *Hub) directReportUnlock(in *ingest) (livetv.PlaybackReport, bool) {
 	}
 	plan := livetv.RenditionPlan{VideoPID: info.VideoPID, AudioPID: info.AudioPID, VideoCopy: true, AudioCopy: true, VideoCodec: info.VideoCodec,
 		Width: info.Width, Height: info.Height, FrameRate: info.FrameRate, AudioCodec: info.AudioCodec, AudioChannels: info.AudioChannels}
-	return livetv.PlaybackReport{IngestID: in.id, Health: health, At: now,
+	var lead time.Duration
+	if reader, ok := reading.(*directReader); ok {
+		lead = reader.Lead()
+	}
+	return livetv.PlaybackReport{IngestID: in.id, Health: health, At: now, Lead: lead,
 		Decision: livetv.Decision{Source: info, Plan: plan, InputBitrate: health.InputBitrate}}, true
 }

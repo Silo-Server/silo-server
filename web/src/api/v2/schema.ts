@@ -33743,6 +33743,11 @@ export interface components {
       /** @description What the player said it is when the session started (X-Silo-Client) */
       client_name?: string;
       client_version?: string;
+      /**
+       * @description What the player is given, once the session is ready. hls: the channel packaged as playlists. direct: the source's own transport stream, as it came
+       * @enum {string}
+       */
+      delivery?: "hls" | "direct";
       device_platform?: string;
       /**
        * @description Opaque identifier
@@ -33750,6 +33755,8 @@ export interface components {
        */
       ingest_id?: string;
       paused: boolean;
+      /** @description What the server does with the stream for this viewer and why, and how it runs. Two viewers of a channel can be given it in different forms, so read this rather than the ingest's. Absent until the session has one */
+      playback?: components["schemas"]["TVLivePlayback"];
       /**
        * @description Opaque identifier
        * @example 1
@@ -33778,10 +33785,20 @@ export interface components {
        */
       stalled_ms: number;
       /**
+       * Format: int64
+       * @description For direct: how much of the channel the player was given ahead of playing when it opened the stream, in milliseconds. Absent until measured, and for hls, whose players choose their own
+       */
+      start_buffer_ms?: number;
+      /**
        * Format: date-time
        * @description RFC 3339 instant in UTC with millisecond precision
        */
       started_at: string;
+      /**
+       * Format: int64
+       * @description How long the server took to have the channel ready for this session, in milliseconds. The player's own time to its first picture comes on top. Absent until it is ready
+       */
+      startup_ms?: number;
       /** @enum {string} */
       state: "starting" | "ready" | "reconnecting" | "ended";
       /**

@@ -5,6 +5,7 @@ import (
 	"io"
 	"slices"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/Silo-Server/silo-server/internal/livetv"
@@ -204,7 +205,34 @@ type directReader struct {
 	// Only Next, which one goroutine calls, touches these.
 	stretch *stretch
 	from    ringReader
+	// begun is when it was given its first block, from startAt on the clock.
+	begun   time.Time
+	startAt time.Duration
+
+	// lead is how far ahead of playing the player got (Lead).
+	lead atomic.Int64
 }
+
+// leadSpan is how long after its beginning a reader's lead is measured: a source
+// may still be sending what it had.
+const leadSpan = 10 * time.Second
+
+// noteLeadLocked measures the lead of a reader that has read all there is. The
+// caller holds the ring's lock.
+func (d *directReader) noteLeadLocked() {
+	since := time.Since(d.begun)
+	if since > leadSpan {
+		return
+	}
+	given := time.Duration(d.ring.direct.passed)*time.Second/pcrHz - d.startAt
+	if lead := int64(given - since); lead > d.lead.Load() {
+		d.lead.Store(lead)
+	}
+}
+
+// Lead is how much more of the stream the player was given than it can have played
+// since it began, at the most, over the first seconds.
+func (d *directReader) Lead() time.Duration { return time.Duration(d.lead.Load()) }
 
 func (d *directReader) Next(ctx context.Context) ([]byte, error) {
 	r := d.ring
@@ -234,6 +262,7 @@ func (d *directReader) Next(ctx context.Context) ([]byte, error) {
 				}
 				d.stretch, d.from.ring = r.direct.present, r
 				d.from.beginAtLocked(at.start)
+				d.begun, d.startAt = time.Now(), at.at
 			}
 		}
 		if d.stretch != nil {
@@ -255,6 +284,8 @@ func (d *directReader) Next(ctx context.Context) ([]byte, error) {
 				d.from.next++
 				r.mu.Unlock()
 				return block, nil
+			case !d.stretch.ended:
+				d.noteLeadLocked()
 			}
 		}
 		wake := r.wake
