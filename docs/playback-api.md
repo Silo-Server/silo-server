@@ -491,7 +491,7 @@ app language; see "Translation" below.
 | `not_started` | Nothing is stored for the viewer's sources and none is being written |
 | `preparing` | A recap is being written; ask again soon |
 | `ready` | `bullets` holds four to six `{text, episode, line}`; `line` is absent for a bullet that rests on an episode synopsis |
-| `empty` | The playing file has no earlier episode to recap; `reason` is `nothing_earlier`, `not_an_episode` or `not_a_premiere` |
+| `empty` | The playing file has no earlier episode to recap, or on `so_far` has no listed text subtitles. `reason` is `nothing_earlier`, `not_an_episode`, `not_a_premiere` or `no_subtitles` |
 | `failed` | The last attempt failed; the server tries again after `retry_after_seconds` |
 | `off` | The library is disabled or not opted in, no AI provider is set, or the selected ChatGPT account is usage-paused, needs sign-in or is plan-ineligible |
 
@@ -550,14 +550,17 @@ section as described below: `202` with `state` `preparing` while the point is wr
 events come with a later read), else `200`.
 
 `GET .../companion` with `at` (seconds, whole or with up to three decimals) adds `so_far`:
-`{state, retry_after_seconds, language, up_to_seconds, exact, events}`. `state` is the state
+`{state, reason, retry_after_seconds, language, up_to_seconds, exact, events}`. `state` is the state
 of the point asked for, with the values of the table above. `events` holds `{text, line}`
 with `line` `{text, start_seconds}`. When that point is stored, `events` shows it, `up_to_seconds`
 is the point and `exact` is `true`. Otherwise the nearest earlier stored point of the same file
 and language, written from the file's current subtitles, stands in: `up_to_seconds` is that
 earlier point, `exact` is `false`, and `state` stays the state of the point asked for
-(`preparing`, `not_started` or `failed`). With nothing stored for the file, `events`,
-`up_to_seconds` and `exact` are absent.
+(`preparing`, `not_started` or `failed`). When the playing file has no listed text subtitles,
+including image-only files, `state` is `empty` with `reason` `no_subtitles`, and `POST` answers
+`200` without starting a recap or cooldown. Temporary read failures on listed text subtitles still
+follow the normal failure path. With nothing stored for the file, or when `state` is `empty`,
+`events`, `up_to_seconds` and `exact` are absent.
 
 ### Title Page
 
@@ -828,27 +831,27 @@ and cannot be relaxed by a replan. A multipart resume can open another part of t
 same version ([multipart video](progress-api.md#multipart-video)).
 
 The optional start field `origin` says what the play came from: `library`, or
-`tv` for a play a client started from a TV channel after
-`POST /api/v2/tv/channels/{channel_id}/tune`. Omitted means `library`, and a
-start that omits it is stored exactly as it was before the field existed. It
-is a label. The admin session rows and playback history carry it as `origin`,
-and nothing else reads it: the file's access check, the stream limits, the
-quality and transcode decisions and the plan are those of the same start
-without it, so a client that sends `origin: "tv"` for a file it did not tune
-gets nothing it would not otherwise get. A value other than `library` or `tv`
-is refused. The value is what the client declared and the server does not
-verify it, so nothing may use it to exclude or hide a play (in Insights or a
-parental view, for example) without a source the server verified.
+`tv` for a play a client started from a TV channel after `POST
+/api/v2/tv/channels/{channel_id}/tune`. Omitted means `library`, and a start
+that omits it is stored exactly as it was before the field existed. It is a
+label. The admin session rows and playback history carry it as `origin`. The
+file's access check, the stream limits and the quality and transcode decisions
+are those of the same start without it. The search for another version reads it
+([how](tv-api.md#playing-a-tuned-channel)), and a start whose file may only be
+out of reach answers a retryable `503`, so a client that sends `origin: "tv"`
+for a file it did not tune gets nothing it would not otherwise get. A value
+other than `library` or `tv` is refused. The value is what the client declared
+and the server does not verify it, so nothing may use it to exclude or hide a
+play (in Insights or a parental view, for example) without a source the server
+verified.
 
 `origin: "tv"` requires `progress_persistence: "client"`, and therefore a
 `start_position`. A channel plays a file from wherever its schedule is, so the
 position it stops at is not a resume point, and the start is refused rather
 than allowed to write one. `StartPlaybackV2` reports both refusals as a bad
 request; `/api/v2/playback/start` answers `422 validation_failed`, as it does
-for its other validation failures. A TV client also sends
-`allow_alternate_versions: false`, so the play stays on the tuned file, whose
-length the schedule was built from. A server that serves the TV capability
-accepts the field.
+for its other validation failures. [Playing a tuned channel](tv-api.md#playing-a-tuned-channel)
+says which version a TV client asks for.
 
 When an administrator sets a positive bitrate limit for the stream's location
 (local or remote), a new start allows the original file only when its probed

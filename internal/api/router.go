@@ -3314,6 +3314,9 @@ func newChiRouter(deps Dependencies) chi.Router {
 
 	if personalDataHandler != nil {
 		v2deps.History = personalDataHandler
+		v2deps.Wrapped = &handlers.WrappedService{
+			Pool: deps.DB, Stores: deps.UserStoreProvider, Details: detailSvc,
+		}
 	}
 	if itemsHandler != nil {
 		v2deps.Watch = itemsHandler

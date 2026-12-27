@@ -60,7 +60,7 @@ describe("the guide of a source's channel", () => {
           }),
         ]),
     });
-    open("/admin/tv/sources/s1");
+    open("/admin/live/sources/s1");
 
     const labels = await screen.findAllByText("Shared guide ID");
     expect(labels.length).toBeGreaterThan(0);
@@ -85,7 +85,7 @@ describe("the guide of a source's channel", () => {
           }),
         ]),
     });
-    open("/admin/tv/sources/s1");
+    open("/admin/live/sources/s1");
 
     expect((await screen.findAllByText("No match")).length).toBeGreaterThan(0);
   });
@@ -107,7 +107,7 @@ describe("the guide of a source's channel", () => {
       "GET /api/v2/admin/tv/guide-sources": () => page([guideSource()]),
       "GET /api/v2/admin/tv/guide-sources/{guide_source_id}/channels": () => page([]),
     });
-    open("/admin/tv/sources/s1");
+    open("/admin/live/sources/s1");
 
     fireEvent.click(await screen.findByRole("button", { name: "Edit Channel 1" }));
     const dialog = await screen.findByRole("dialog");
@@ -131,7 +131,7 @@ describe("the guide of a source's channel", () => {
         ]),
       [guide]: () => channel(1),
     });
-    open("/admin/tv/sources/s1");
+    open("/admin/live/sources/s1");
 
     fireEvent.click(await screen.findByRole("button", { name: "Edit Channel 1" }));
     const dialog = await screen.findByRole("dialog");
@@ -174,7 +174,7 @@ describe("the guide of a source's channel", () => {
         return page([]);
       },
     });
-    open("/admin/tv/sources/s1");
+    open("/admin/live/sources/s1");
 
     fireEvent.click(await screen.findByRole("button", { name: "Edit Channel 1" }));
     const dialog = await screen.findByRole("dialog");
@@ -208,7 +208,7 @@ describe("the guide of a source's channel", () => {
         return channel(1);
       },
     });
-    open("/admin/tv/sources/s1");
+    open("/admin/live/sources/s1");
 
     fireEvent.click(await screen.findByRole("button", { name: "Edit Channel 1" }));
     const dialog = await screen.findByRole("dialog");
@@ -230,7 +230,7 @@ describe("the guide of a source's channel", () => {
       [BULK]: () => page([{ id: "ch-1", etag: '"renamed"', warnings: [] }]),
       [guide]: () => channel(1),
     });
-    open("/admin/tv/sources/s1");
+    open("/admin/live/sources/s1");
 
     fireEvent.click(await screen.findByRole("button", { name: "Edit Channel 1" }));
     const dialog = await screen.findByRole("dialog");

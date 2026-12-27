@@ -196,7 +196,7 @@ func (a *applier) applyAccount(ctx context.Context, tx pgx.Tx, sel UserSelection
 	report.LocalID = plan.localID
 	r := &accountRestore{a: a, tx: tx, doc: doc, plan: &plan, report: report, sameServer: planner.sameServer,
 		profiles: map[string]string{}, changed: report.Created}
-	if r.items, err = newItemResolver(ctx, tx, doc.Items, documentItems(doc)); err != nil {
+	if r.items, err = newItemResolver(ctx, tx, doc.Items, documentItems(doc), includeRetainedItems); err != nil {
 		return applied{}, err
 	}
 	// Profiles of this account here, by source id: matched ones, and the

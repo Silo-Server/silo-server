@@ -22,6 +22,31 @@ func multipartSeekPastEnd(file *models.MediaFile, position *float64) bool {
 	return parttimeline.IsVideoPart(file) && position != nil && *position > 0 && *position >= float64(file.Duration)
 }
 
+// scheduleLengthToleranceSeconds is how far apart the lengths of two versions
+// can be for either to fill the other's slot on a TV channel. Edition aliases
+// allow the same difference.
+const scheduleLengthToleranceSeconds = 5
+
+// fillsSlotV3 reports whether candidate is as long as base, so that it shows
+// the whole program. Only a play that follows a schedule asks for it.
+func fillsSlotV3(req playback.StartRequestV3, base, candidate *models.MediaFile) bool {
+	if !req.FollowsSchedule() {
+		return true
+	}
+	difference := candidate.Duration - base.Duration
+	return base.Duration > 0 && candidate.Duration > 0 &&
+		max(difference, -difference) <= scheduleLengthToleranceSeconds
+}
+
+// alignEndV3 moves req's position from one version to another so that both end
+// together, for a play that follows a schedule: the program then ends with its
+// slot. A shorter version that has not begun by then starts at its beginning.
+func alignEndV3(req *playback.StartRequestV3, from, to *models.MediaFile) {
+	if req.FollowsSchedule() && req.StartPosition != nil && from.Duration > 0 && to.Duration > 0 {
+		req.StartPosition = new(max(0, *req.StartPosition+float64(to.Duration-from.Duration)))
+	}
+}
+
 // itemFilesV3 returns every file of file's item, in every library. An episode's
 // files share their series' content ID, so only the episode finds its parts.
 func (h *PlaybackHandler) itemFilesV3(ctx context.Context, file *models.MediaFile) ([]*models.MediaFile, error) {
