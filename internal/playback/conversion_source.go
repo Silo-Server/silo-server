@@ -7,7 +7,6 @@ import (
 	"errors"
 	"math"
 	"os"
-	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -38,8 +37,8 @@ type conversionSource struct {
 	// key names the whole source. For a whole file it is the file's own
 	// audioTrackProbeKey, which AudioTrackDecodes asks sharedAudioDecodeProbe
 	// for. For an audiobook, in sharedAudiobookFailures, it names the list with
-	// the length played of each file: FFmpeg decodes every file with the first
-	// one's setup, so a file can fail there and still decode on its own, and a
+	// the length played of each file: FFmpeg decodes every file with the setup of
+	// the one it started in,so a file can fail there and still decode on its own, and a
 	// shorter length can leave out the part that failed. It is empty when a
 	// file could not be stat'd.
 	key string
@@ -93,9 +92,8 @@ func (f *audiobookFailures) remember(key string, until float64) {
 type conversionFile struct {
 	path, key       string
 	start, duration float64
-	// profile is ffprobe's answer, once profiled.
-	profile  string
-	profiled bool
+	// xheAAC is ffprobe's answer, once profiled.
+	xheAAC, profiled bool
 }
 
 // errConversionFileReplaced reports a file replaced or removed during the run.
@@ -183,43 +181,78 @@ func (c *conversionSource) confirmUndecodable(ctx context.Context, since time.Ti
 	}
 	ctx, cancel := context.WithTimeout(ctx, audioProfileProbeTimeout)
 	defer cancel()
-	files, decoded := c.filesRead(since)
-	answered = true
-	for _, file := range files {
-		profile, err := c.profile(ctx, file)
-		switch {
-		case errors.Is(err, errConversionFileReplaced):
-			// Nothing can tell what the run was reading, so stop it without an
-			// answer about either file.
-			return true, true
-		case err != nil:
-			answered = false
-		case strings.EqualFold(profile, audioProfileXHEAAC):
-			c.rememberUndecodable(file, decoded)
-			return true, true
-		}
+	from, found, err := c.undecodableFrom(ctx, since)
+	if errors.Is(err, errConversionFileReplaced) {
+		// Nothing can tell what the run was reading, so stop it without an
+		// answer about either file.
+		return true, true
 	}
-	return false, answered
+	if found {
+		c.rememberUndecodable(from)
+	}
+	return found, err == nil
 }
 
-func (c *conversionSource) rememberUndecodable(file *conversionFile, decoded float64) {
+// undecodableFrom looks for xHE-AAC that explains a message read at since, and
+// returns the position on the book's timeline from which it failed.
+//
+// FFmpeg does not say which file of a joined book a message is about. It keeps
+// the decoder setup of the file the run started in: if that is xHE-AAC, every
+// file it goes on to needs that decoder. Otherwise the message can be about a
+// damaged packet of ordinary AAC. So can the first ones after a seek, because
+// FFmpeg may read the book from its beginning to get there. Then only an
+// xHE-AAC file near the message that fails on its own proves anything.
+func (c *conversionSource) undecodableFrom(ctx context.Context, since time.Time) (from float64, found bool, err error) {
+	decoded, reached := c.messageWindow(since)
+	started := c.startFile()
+	if started == 0 || decoded > c.seekSeconds {
+		if xheAAC, err := c.xheAAC(ctx, &c.files[started]); xheAAC || err != nil {
+			return decoded, xheAAC, err
+		}
+	}
+	for i := range c.files[started:] {
+		file := &c.files[started+i]
+		from, to := max(decoded, file.start), min(reached, file.end())
+		if from >= to {
+			continue
+		}
+		xheAAC, err := c.xheAAC(ctx, file)
+		if err != nil {
+			return 0, false, err
+		}
+		if !xheAAC {
+			continue
+		}
+		sample := strconv.FormatFloat(from-file.start, 'f', 3, 64)
+		decodes, conclusive := runAudioDecodeProbe(ctx, c.bin, file.path, c.audioIndex, []string{sample}, to-from)
+		if !decodes {
+			return from, true, nil
+		}
+		if !conclusive {
+			return 0, false, errors.New("could not decode the audio near the message")
+		}
+	}
+	return 0, false, nil
+}
+
+func (c *conversionSource) rememberUndecodable(from float64) {
 	if c.key == "" {
 		return
 	}
 	if c.audiobook() {
-		sharedAudiobookFailures.remember(c.key, c.failsUntil(file, decoded))
+		sharedAudiobookFailures.remember(c.key, c.failsUntil(from))
 	}
 	if len(c.files) == 1 {
 		// Decoded with its own setup, so the whole file fails too.
-		sharedAudioDecodeProbe.remember(file.key, false)
+		sharedAudioDecodeProbe.remember(c.files[0].key, false)
 	}
 }
 
-// profile returns the audio profile of a file of this source. It keeps an
-// answer, because a damaged file can draw many messages.
-func (c *conversionSource) profile(ctx context.Context, file *conversionFile) (string, error) {
+// xheAAC reports whether a file of this source is xHE-AAC. It keeps an answer,
+// because a damaged file can draw many messages.
+func (c *conversionSource) xheAAC(ctx context.Context, file *conversionFile) (bool, error) {
 	if file.profiled {
-		return file.profile, nil
+		return file.xheAAC, nil
 	}
 	profile, err := audioTrackProfile(ctx, c.bin, file.path, c.audioIndex)
 	// Checked after the probe, so an unchanged key vouches for what the probe
@@ -227,14 +260,14 @@ func (c *conversionSource) profile(ctx context.Context, file *conversionFile) (s
 	current := audioTrackProbeKey(ctx, c.bin, file.path, c.audioIndex)
 	switch {
 	case ctx.Err() != nil:
-		return "", ctx.Err()
+		return false, ctx.Err()
 	case file.key != "" && current != file.key:
-		return "", errConversionFileReplaced
+		return false, errConversionFileReplaced
 	case err != nil:
-		return "", err
+		return false, err
 	}
-	file.profile, file.profiled = profile, true
-	return profile, nil
+	file.xheAAC, file.profiled = strings.EqualFold(profile, audioProfileXHEAAC), true
+	return file.xheAAC, nil
 }
 
 // segments returns when each segment in outputDir was written, by number.
@@ -259,19 +292,18 @@ func (c *conversionSource) noteInherited() {
 	}
 }
 
-// filesRead returns the files the run can have read when FFmpeg logged a
-// message at since, and the position it had decoded without one. FFmpeg does
-// not say which file of a joined book the message is about. The files that
-// reach past that position come first, in order, then the ones before it,
-// which can still have given FFmpeg its decoder setup. Files before the seek
-// are never read.
-func (c *conversionSource) filesRead(since time.Time) (read []*conversionFile, decoded float64) {
+// messageWindow returns the part of a joined book that a message read at since
+// can be about, in seconds: from what the run had finished before it, to what
+// FFmpeg can have read. For a single file, that is not needed.
+func (c *conversionSource) messageWindow(since time.Time) (decoded, reached float64) {
 	if len(c.files) == 1 {
-		return []*conversionFile{&c.files[0]}, c.seekSeconds
+		return c.seekSeconds, c.seekSeconds
 	}
 	head, before := c.startSegment-1, c.startSegment-1
 	for number, written := range c.segments() {
-		if written.Equal(c.inherited[number]) {
+		// Segments after the message count for a later one: a message can
+		// wait for a lookup while the run goes on.
+		if written.Equal(c.inherited[number]) || written.After(since) {
 			continue
 		}
 		head = max(head, number)
@@ -279,30 +311,25 @@ func (c *conversionSource) filesRead(since time.Time) (read []*conversionFile, d
 			before = max(before, number)
 		}
 	}
-	decoded = max(c.seekSeconds, float64(before+1)*c.segmentSeconds)
-	reached := max(c.seekSeconds, float64(head+1)*c.segmentSeconds) + joinedReadAheadSegments*c.segmentSeconds
-	var earlier []*conversionFile
-	for i := range c.files {
-		file := &c.files[i]
-		switch {
-		case file.end() <= c.seekSeconds || file.start >= reached:
-		case file.end() <= decoded:
-			earlier = append(earlier, file)
-		default:
-			read = append(read, file)
+	position := func(segment int) float64 { return max(c.seekSeconds, float64(segment+1)*c.segmentSeconds) }
+	return position(before), position(head) + joinedReadAheadSegments*c.segmentSeconds
+}
+
+// startFile is the file the run starts in.
+func (c *conversionSource) startFile() int {
+	for i := range c.files[:len(c.files)-1] {
+		if c.files[i].end() > c.seekSeconds {
+			return i
 		}
 	}
-	slices.Reverse(earlier)
-	return append(read, earlier...), decoded
+	return len(c.files) - 1
 }
 
 // failsUntil returns the position before which another run would read the audio
-// this one failed on. file is the xHE-AAC file it was traced to, and decoded is
-// how far the run got before. As for a file on its own, one unsupported part
+// this one failed on, at from. As for a file on its own, one unsupported part
 // rules out all of that file, down to a last segment it shares with the next
 // file. Past the last file there is nothing to play.
-func (c *conversionSource) failsUntil(file *conversionFile, decoded float64) float64 {
-	from := max(decoded, file.start)
+func (c *conversionSource) failsUntil(from float64) float64 {
 	for _, failed := range c.files[:len(c.files)-1] {
 		// In milliseconds, like the start buildAudiobookHLSArgs gives FFmpeg.
 		// Summed lengths can land just past the second they mean.

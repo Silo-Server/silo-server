@@ -26,9 +26,19 @@ const ffmpegMissingAACDecoder = "echo '[aist#0:0/aac @ 0x1] [dec:aac @ 0x2] Erro
 // only once a conversion has.
 func standInConverter(t *testing.T, body string) (string, func() []string) {
 	t.Helper()
-	ffmpeg, calls := standInFFmpeg(t, "case \"$*\" in *-bsfs* | *'-f null'*) exit 0;; esac\n"+body)
+	ffmpeg, calls := standInFFmpeg(t, "case \"$*\" in *-bsfs*) exit 0;;\n*'-f null'*) sample=$(cat \"${0%/*}/unsupported\" 2>/dev/null) && case \"$*\" in *\"$sample\"*) "+ffmpegMissingAACDecoder+";; esac\nexit 0;; esac\n"+body)
 	writeProbeScript(t, ffmpeg, "")
 	return ffmpeg, calls
+}
+
+// failSample makes one sample of a standInConverter meet a missing decoder:
+// seconds from start, in a file decoded on its own.
+func failSample(t *testing.T, ffmpeg string, start, seconds int) {
+	t.Helper()
+	sample := fmt.Sprintf("-ss %d.000 -t %d ", start, seconds)
+	if err := os.WriteFile(filepath.Join(filepath.Dir(ffmpeg), "unsupported"), []byte(sample), 0o600); err != nil {
+		t.Fatal(err)
+	}
 }
 
 // writeProbeScript writes the ffprobe beside ffmpeg, which runs body before it
@@ -300,6 +310,7 @@ func TestConversionChecksLaterMessages(t *testing.T) {
 			// The second message comes once ten segments, the first file, are done.
 			ffmpeg, _ := standInConverter(t, "first='"+paths[0]+"'\n"+ffmpegMissingAACDecoder+"sleep 0.2\necho good >seg_00009.ts\necho good >seg_00010.ts\nsleep 0.2\n"+test.later+"sleep 0.1\necho late >seg_00011.ts\n")
 			writeProbeScript(t, ffmpeg, test.probe)
+			failSample(t, ffmpeg, 6, 12) // of the second file, from segment 11 on
 			if test.files[len(test.files)-1] != test.files[0] {
 				if err := os.WriteFile(paths[1]+".checked", nil, 0o600); err != nil {
 					t.Fatal(err)
@@ -339,28 +350,37 @@ func TestConversionStopsAskingAnFFprobeThatFails(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := strings.Count(string(calls), "\n"); got != audioLookupTries {
-		t.Errorf("asked ffprobe %d times, want %d", got, audioLookupTries)
+	if got := strings.Count(string(calls), "\n"); got != 2 {
+		t.Errorf("asked ffprobe %d times, want 2", got)
 	}
 }
 
 // A book's files are one FFmpeg input, and FFmpeg does not say which of them
-// it failed on. The profile that counts is that of a file the run has read,
-// and no file may end up refused on its own.
+// it failed on. A damaged packet of ordinary AAC must not stop a book whose
+// xHE-AAC can be played, and no file may end up refused on its own.
 func TestJoinedConversionChecksTheFilesItRead(t *testing.T) {
 	for _, test := range []struct {
 		name          string
 		first, second string
 		seekSeconds   float64
-		want          error
+		// unsupported is a sample of the second file that fails on its own:
+		// its start and length.
+		unsupported [2]int
+		want        error
 	}{
-		{name: "xHE-AAC after the seek", first: "LC", second: "xHE-AAC", seekSeconds: 72, want: errAudioUndecodable},
+		{name: "unsupported xHE-AAC after the seek", first: "LC", second: "xHE-AAC", seekSeconds: 72, unsupported: [2]int{12, 12}, want: errAudioUndecodable},
+		{name: "playable xHE-AAC after the seek", first: "LC", second: "xHE-AAC", seekSeconds: 72},
+		{name: "unsupported xHE-AAC next", first: "LC", second: "xHE-AAC", seekSeconds: 54, unsupported: [2]int{0, 6}, want: errAudioUndecodable},
+		{name: "playable xHE-AAC next", first: "LC", second: "xHE-AAC", seekSeconds: 54},
 		{name: "xHE-AAC before the seek", first: "xHE-AAC", second: "LC", seekSeconds: 72},
 		{name: "xHE-AAC first", first: "xHE-AAC", second: "LC", want: errAudioUndecodable},
 		{name: "xHE-AAC not reached", first: "LC", second: "xHE-AAC"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			ffmpeg, _ := standInConverter(t, ffmpegMissingAACDecoder)
+			if test.unsupported != [2]int{} {
+				failSample(t, ffmpeg, test.unsupported[0], test.unsupported[1])
+			}
 			first, second := writeProbeFile(t, test.first), writeProbeFile(t, test.second)
 
 			if err := awaitExit(t, startStandInHLS(t, ffmpeg, test.seekSeconds, first, second)); !errors.Is(err, test.want) {
@@ -388,7 +408,8 @@ func TestJoinedConversionChecksTheFilesItRead(t *testing.T) {
 func TestAudiobookFailureHoldsForTheLengthsPlayed(t *testing.T) {
 	for _, files := range [][]string{{"xHE-AAC"}, {"LC", "xHE-AAC"}} {
 		t.Run(strings.Join(files, " and "), func(t *testing.T) {
-			ffmpeg, _ := standInConverter(t, "grep -q 'outpoint 45' audiobook.ffconcat && exit 0\necho late >seg_00010.ts\n"+ffmpegMissingAACDecoder)
+			ffmpeg, _ := standInConverter(t, "grep -q 'outpoint 45' audiobook.ffconcat && exit 0\necho good >seg_00010.ts\nsleep 0.2\n"+ffmpegMissingAACDecoder)
+			failSample(t, ffmpeg, 6, 12) // of the second file, from segment 11 on
 			opts := standInHLSOpts(t, ffmpeg, 0)
 			for _, profile := range files {
 				opts.AudiobookFiles = append(opts.AudiobookFiles, AudiobookFile{Path: writeProbeFile(t, profile), Duration: 60})

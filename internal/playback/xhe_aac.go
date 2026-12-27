@@ -120,7 +120,7 @@ func AudioTrackDecodes(ctx context.Context, ffmpegPath, inputPath string, audioI
 	report := func() {}
 	decodable := sharedAudioDecodeProbe.ask(ctx, track+"|"+strings.Join(samples, ","), func(probeCtx context.Context) (bool, bool) {
 		started := time.Now()
-		decodes, conclusive := runAudioDecodeProbe(probeCtx, bin, inputPath, audioIndex, samples)
+		decodes, conclusive := runAudioDecodeProbe(probeCtx, bin, inputPath, audioIndex, samples, audioDecodeProbeSeconds)
 		took := time.Since(started)
 		if !decodes {
 			sharedAudioDecodeProbe.remember(track, false)
@@ -176,14 +176,15 @@ func audioDecodeSamples(durationSeconds, startSeconds float64) []string {
 	return samples
 }
 
-func runAudioDecodeProbe(ctx context.Context, bin, inputPath string, audioIndex int, samples []string) (decodes, conclusive bool) {
+// runAudioDecodeProbe decodes the given seconds from the start of each sample.
+func runAudioDecodeProbe(ctx context.Context, bin, inputPath string, audioIndex int, samples []string, seconds float64) (decodes, conclusive bool) {
 	probeCtx, cancel := context.WithTimeout(ctx, audioDecodeProbeTimeout)
 	defer cancel()
 
 	args := []string{"-hide_banner", "-nostats", "-nostdin", "-v", "error"}
 	var mapping []string
 	for i, start := range samples {
-		args = append(args, "-ss", start, "-t", strconv.Itoa(audioDecodeProbeSeconds), "-i", inputPath)
+		args = append(args, "-ss", start, "-t", strconv.FormatFloat(seconds, 'f', -1, 64), "-i", inputPath)
 		mapping = append(mapping, "-map", strconv.Itoa(i)+":a:"+strconv.Itoa(audioIndex))
 	}
 	args = append(append(args, mapping...), "-f", "null", "-")
