@@ -12,9 +12,9 @@ import (
 
 var (
 	// Plex writes {edition-Name}. Square brackets and parentheses are accepted
-	// too, as they are for provider ID tags. Those two may hold one inner pair,
-	// as in (edition-Fan Edit (v2)), so an unclosed tag cannot take the bracket
-	// of the next one.
+	// too, as they are for provider ID tags. Those two may hold inner pairs one
+	// level deep, as in (edition-Fan Edit (v2)), so an unclosed tag cannot take
+	// the bracket of the next one.
 	editionTagRe          = regexp.MustCompile(`(?i)\{edition-([^}]+)\}|\[edition-((?:[^\[\]]|\[[^\[\]]*\])+)\]|\(edition-((?:[^()]|\([^()]*\))+)\)`)
 	presentationPartRe    = regexp.MustCompile(`(?i)(?:^|[.\-_\s])(cd|disc|part|pt)(?:\s*|[._-]?)(\d{1,2})(?:$|[.\-_\s])`)
 	variantReleaseGroupRe = regexp.MustCompile(`(?i)(?:^|[.\s_-])(?:remux|web[ ._-]?dl|webrip|bluray|bdrip|brrip|hdr|dv|2160p|1080p|720p|x264|x265|h\.?264|h\.?265|hevc|av1|aac|ac3|eac3|dts|truehd|atmos).*-([a-z0-9][a-z0-9-]{1,31})$`)
@@ -251,7 +251,7 @@ func parseEditionTag(name string) (string, string) {
 		// The edition rules already read well-known names in square brackets
 		// and parentheses. Keep their keys, which saved preferences refer to.
 		if match[1] == "" {
-			if known, knownKey := parseEditionHeuristic(raw, "", 0); normalizeEditionKey(known) == key {
+			if known, knownKey := parseEditionHeuristic(raw, "", 0); normalizeEditionKey(known) == normalizeEditionKey(collapseWhitespace(raw)) {
 				key = knownKey
 			}
 		}
