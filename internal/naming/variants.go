@@ -12,9 +12,10 @@ import (
 
 var (
 	// Plex writes {edition-Name}. Square brackets and parentheses are accepted
-	// too, as they are for provider ID tags. A name in parentheses may hold its
-	// own pair: (edition-Fan Edit (v2)).
-	editionTagRe          = regexp.MustCompile(`(?i)\{edition-([^}]+)\}|\[edition-([^\]]+)\]|\(edition-((?:[^()]|\([^()]*\))+)\)`)
+	// too, as they are for provider ID tags. Those two may hold one inner pair,
+	// as in (edition-Fan Edit (v2)), so an unclosed tag cannot take the bracket
+	// of the next one.
+	editionTagRe          = regexp.MustCompile(`(?i)\{edition-([^}]+)\}|\[edition-((?:[^\[\]]|\[[^\[\]]*\])+)\]|\(edition-((?:[^()]|\([^()]*\))+)\)`)
 	presentationPartRe    = regexp.MustCompile(`(?i)(?:^|[.\-_\s])(cd|disc|part|pt)(?:\s*|[._-]?)(\d{1,2})(?:$|[.\-_\s])`)
 	variantReleaseGroupRe = regexp.MustCompile(`(?i)(?:^|[.\s_-])(?:remux|web[ ._-]?dl|webrip|bluray|bdrip|brrip|hdr|dv|2160p|1080p|720p|x264|x265|h\.?264|h\.?265|hevc|av1|aac|ac3|eac3|dts|truehd|atmos).*-([a-z0-9][a-z0-9-]{1,31})$`)
 	editionApostrophes    = strings.NewReplacer("’", "'", "‘", "'", "ʼ", "'")
@@ -243,9 +244,18 @@ func parseEditionTag(name string) (string, string) {
 	for _, match := range editionTagRe.FindAllStringSubmatch(name, -1) {
 		// Only the group for the matched bracket style is set.
 		raw := strings.TrimSpace(match[1] + match[2] + match[3])
-		if key := normalizeEditionKey(raw); key != "" {
-			return raw, key
+		key := normalizeEditionKey(raw)
+		if key == "" {
+			continue
 		}
+		// The edition rules already read well-known names in square brackets
+		// and parentheses. Keep their keys, which saved preferences refer to.
+		if match[1] == "" {
+			if known, knownKey := parseEditionHeuristic(raw, "", 0); normalizeEditionKey(known) == key {
+				key = knownKey
+			}
+		}
+		return raw, key
 	}
 	return "", ""
 }

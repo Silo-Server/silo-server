@@ -85,8 +85,11 @@ func TestParseVariantHintsEditionTagBrackets(t *testing.T) {
 	}
 	runEditionHintCases(t, []editionHintCase{
 		tag("square brackets", "Alien (1979) [edition-4K Remux]", "4k_remux", "plex_tag_file"),
-		tag("parentheses", "Alien (1979) (Edition-4K Remux)", "4k_remux", "plex_tag_file"),
+		tag("parentheses", "Alien (1979) (Edition-4K Remux) (1080p)", "4k_remux", "plex_tag_file"),
 		tag("parentheses inside a parenthesized tag", "Alien (1979) (edition-Fan Edit (2007))", "fan_edit_(2007)", "plex_tag_file"),
+		tag("unclosed tag does not take the next bracket", "Alien (1979) [edition-Fan Restoration [1080p]", "", ""),
+		tag("well-known name keeps its rule key", "Alien (1979) [edition-Director's Cut]", "director_cut", "plex_tag_file"),
+		tag("custom name around a well-known one", "Alien (1979) (edition-Bob's Extended Cut)", "bobs_extended_cut", "plex_tag_file"),
 		tag("mismatched brackets are not a tag", "Alien (1979) [edition-4K Remux}", "", ""),
 		tag("first named tag wins across styles", "Alien (1979) [edition- ] (edition-Fan Restoration) {edition-Theatrical}", "fan_restoration", "plex_tag_file"),
 		{
