@@ -114,11 +114,13 @@ func TestApplyEpisodeRenumberDB(t *testing.T) {
 }
 
 // Bleach after the blend: the old TMDB-numbered S1E21 row is the same
-// episode as TVDB's S2E1 row. Merging moves the duplicate's watch progress
-// and file onto the TVDB row and removes the duplicate.
+// episode as TVDB's S2E1 row. The provider merge moves the duplicate first,
+// then the file relink retires a placeholder on a second copy. Exercise both
+// against a stop and a show removal in the same renumber transaction.
 func TestApplyEpisodeMergesDB(t *testing.T) {
 	pool := chainBuiltinTestPool(t)
-	ctx := t.Context()
+	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
+	defer cancel()
 	episodes := catalog.NewEpisodeRepository(pool)
 	seasons := catalog.NewSeasonRepository(pool)
 
@@ -133,27 +135,34 @@ func TestApplyEpisodeMergesDB(t *testing.T) {
 	}
 	keep, _ := contentid.ForEpisode(series, 2, 1)
 	duplicate, _ := contentid.ForEpisode(series, 1, 21)
+	placeholder, _ := contentid.ForEpisode(series, 2, 22)
 	for _, e := range []struct {
-		id             string
-		season, number int
-		tvdbID, tmdbID string
-	}{{keep, 2, 1, "t21" + tvdb, ""}, {duplicate, 1, 21, "", "m21" + tvdb}} {
+		id                     string
+		season, number         int
+		tvdbID, tmdbID, source string
+	}{{keep, 2, 1, "t21" + tvdb, "", "provider"}, {duplicate, 1, 21, "", "m21" + tvdb, "provider"},
+		{placeholder, 2, 22, "", "", "scanner_fallback"}} {
 		if err := episodes.Upsert(ctx, &models.Episode{
 			ContentID: e.id, SeriesID: series, SeasonNumber: e.season, EpisodeNumber: e.number,
-			TvdbID: e.tvdbID, TmdbID: e.tmdbID, Title: "Enter!", DefaultMetadataLanguage: "en", MetadataSource: "provider",
+			TvdbID: e.tvdbID, TmdbID: e.tmdbID, Title: "Enter!", DefaultMetadataLanguage: "en", MetadataSource: e.source,
 		}); err != nil {
 			t.Fatal(err)
 		}
 	}
 	folder := insertTestFolder(t, pool, "series")
-	var fileID int
-	if err := pool.QueryRow(ctx, `
-		INSERT INTO media_files (media_folder_id, file_path, file_size, content_id, episode_id, season_number, episode_number)
-		VALUES ($1, $2, 1, $3, $4, 1, 21) RETURNING id`,
-		folder, fmt.Sprintf("/tv/Bleach-%d/Bleach - S01E21.mkv", nonce), series, duplicate).Scan(&fileID); err != nil {
-		t.Fatal(err)
+	fileOn := func(ep string) int {
+		t.Helper()
+		var id int
+		if err := pool.QueryRow(ctx, `
+			INSERT INTO media_files (media_folder_id, file_path, file_size, content_id, episode_id, season_number, episode_number)
+			VALUES ($1, $2, 1, $3, $4, 1, 21) RETURNING id`,
+			folder, fmt.Sprintf("/tv/Bleach-%d/%s/Bleach - S01E21.mkv", nonce, ep), series, ep).Scan(&id); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _, _ = pool.Exec(context.Background(), `DELETE FROM media_files WHERE id = $1`, id) })
+		return id
 	}
-	t.Cleanup(func() { _, _ = pool.Exec(context.Background(), `DELETE FROM media_files WHERE id = $1`, fileID) })
+	fileID, otherFile := fileOn(duplicate), fileOn(placeholder)
 
 	userID := insertRenumberTestProgress(t, pool, "merge", nonce, duplicate, 700, 1440)
 	// An admin's German description on the duplicate goes with it.
@@ -162,18 +171,103 @@ func TestApplyEpisodeMergesDB(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	tx, err := pool.Begin(ctx)
+	// Stop one play while another is already in the log. A stop holds
+	// the file for share until it has written its session.
+	const record = `INSERT INTO admin_playback_history
+		(session_id, user_id, profile_id, media_item_id, media_file_id, play_method, started_at, ended_at)
+		VALUES ($1, $2, 'viewer', (SELECT episode_id FROM media_files WHERE id = $3 FOR SHARE),
+			$3, 'direct_play', now() - interval '1 hour', now())`
+	t.Cleanup(func() {
+		_, _ = pool.Exec(context.Background(), `DELETE FROM admin_playback_history WHERE user_id = $1`, userID)
+	})
+	if _, err := pool.Exec(ctx, record, duplicate, userID, fileID); err != nil {
+		t.Fatal(err)
+	}
+	first := "a-" + placeholder
+	if _, err := pool.Exec(ctx, record, first, userID, otherFile); err != nil {
+		t.Fatal(err)
+	}
+	// Before per-file cutoffs, the linked episode alone hid a play
+	// recorded against the series. Both links are about to change.
+	if _, err := pool.Exec(ctx, `
+		WITH cutoffs AS (
+			INSERT INTO user_history_hidden_items (user_id, profile_id, media_item_id, hidden_before)
+			VALUES ($1, 'old', $2, now() - interval '30 minutes'), ($1, 'old', $3, now() - interval '30 minutes')
+		)
+		INSERT INTO admin_playback_history (session_id, user_id, profile_id, media_item_id, media_file_id, play_method, started_at, ended_at)
+		VALUES ('old-' || $2, $1, 'old', $4, $5, 'direct_play', now() - interval '1 hour', now()),
+		       ('old-' || $3, $1, 'old', $4, $6, 'direct_play', now() - interval '1 hour', now()),
+		       ('new-' || $3, $1, 'old', $4, $6, 'direct_play', now() - interval '1 minute', now())`,
+		userID, duplicate, placeholder, series, fileID, otherFile); err != nil {
+		t.Fatal(err)
+	}
+	removal, err := pool.Begin(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer func() { _ = tx.Rollback(ctx) }()
-	if err := applyEpisodeMerges(ctx, tx, series, []episodeMerge{{From: duplicate, Into: keep}}); err != nil {
-		t.Fatalf("applyEpisodeMerges = %v", err)
+	defer func() { _ = removal.Rollback(context.Background()) }()
+	if _, err := removal.Exec(ctx, `SELECT 1 FROM admin_playback_history WHERE session_id = $1 FOR NO KEY UPDATE`, first); err != nil {
+		t.Fatal(err)
 	}
-	if err := tx.Commit(ctx); err != nil {
+	stop, err := pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = stop.Rollback(context.Background()) }()
+	if _, err := stop.Exec(ctx, record, "late-"+duplicate, userID, fileID); err != nil {
+		t.Fatal(err)
+	}
+	merged := make(chan error, 1)
+	go func() {
+		svc := &MetadataService{dbPool: pool, folderRepo: catalog.NewFolderRepository(pool)}
+		order := withEpisodeStructure(ctx, episodeStructure{provider: "tvdb", fileNumbers: true})
+		merged <- svc.renumberSeriesEpisodes(order, series, nil, []EpisodeResult{{
+			SeasonNumber: 2, EpisodeNumber: 1, FileNumbered: true, FileSeasonNumber: 1, FileEpisodeNumber: 21,
+			ProviderIDs: map[string]string{"tvdb": "t21" + tvdb, "tmdb": "m21" + tvdb},
+		}}, "tvdb")
+	}()
+	waitForMerge := func(blocker pgx.Tx) {
+		t.Helper()
+		for waiting := false; !waiting; {
+			if err := pool.QueryRow(ctx, `SELECT EXISTS (SELECT FROM pg_stat_activity
+				WHERE $1 = ANY(pg_blocking_pids(pid)))`, blocker.Conn().PgConn().PID()).Scan(&waiting); err != nil {
+				t.Fatal(err)
+			}
+			select {
+			case err := <-merged:
+				t.Fatalf("merge finished before the blocker committed: %v", err)
+			case <-time.After(10 * time.Millisecond):
+			}
+		}
+	}
+	// A repeated stop must be able to lock its session while holding the
+	// file. Skip a locked session here instead of causing a deadlock.
+	// The whole-show removal holds the earliest session on the placeholder.
+	// It too must still be able to lock this later session on the duplicate.
+	for _, blocker := range []pgx.Tx{stop, removal} {
+		waitForMerge(blocker)
+		if tag, err := blocker.Exec(ctx, `SELECT 1 FROM admin_playback_history
+			WHERE session_id = $1 FOR UPDATE SKIP LOCKED`, duplicate); err != nil || tag.RowsAffected() != 1 {
+			t.Errorf("could not lock the duplicate's session: %v", err)
+		}
+		if err := blocker.Commit(ctx); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := <-merged; err != nil {
 		t.Fatal(err)
 	}
 
+	var plays int
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM admin_playback_history WHERE user_id = $1 AND media_item_id = $2`,
+		userID, keep).Scan(&plays); err != nil || plays != 3 {
+		t.Errorf("plays on %s = %d (%v), want the placeholder and both stops", keep, plays, err)
+	}
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM admin_playback_history
+		WHERE user_id = $1 AND media_item_id = $2 AND history_removed = (session_id LIKE 'old-%')`,
+		userID, series).Scan(&plays); err != nil || plays != 3 {
+		t.Errorf("series plays with correct removal state = %d (%v), want both removals and the later play", plays, err)
+	}
 	var gone int
 	if err := pool.QueryRow(ctx, `SELECT count(*) FROM episodes WHERE content_id = $1`, duplicate).Scan(&gone); err != nil || gone != 0 {
 		t.Fatalf("duplicate rows left = %d (%v), want 0", gone, err)
@@ -353,7 +447,7 @@ func TestRelinkSeriesFilesDB(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
-	relinked, retired, err := svc.relinkSeriesFiles(ctx, tx, series)
+	relinked, retired, err := svc.relinkSeriesFiles(ctx, tx, series, false)
 	if err != nil {
 		t.Fatalf("relinkSeriesFiles = %v", err)
 	}
