@@ -190,19 +190,18 @@ func TestSoundIsOver(t *testing.T) {
 			t.Fatalf("%s: audio not found to be short", file)
 		}
 		for _, tc := range []struct {
-			name       string
-			from       float64
-			over, move bool
+			name string
+			from float64
+			over bool
 		}{
 			{name: "in the sound", from: 2},
-			{name: "in a pause", from: 4.1, move: true},
-			{name: "after the last sound", from: 15.1, over: true, move: true},
+			{name: "in a pause", from: 4.1},
+			{name: "after the last sound", from: 15.1, over: true},
 			{name: "at the end", from: 29.9, over: true},
 		} {
-			moved := false
-			over, err := soundIsOver(ctx, opts, opts.shortAudio.fileStart+tc.from, func() { moved = true })
-			if err != nil || over != tc.over || moved != tc.move {
-				t.Errorf("%s, %s: over = %v, moved = %v, %v", file, tc.name, over, moved, err)
+			over, err := soundIsOver(ctx, opts, opts.shortAudio.fileStart+tc.from)
+			if err != nil || over != tc.over {
+				t.Errorf("%s, %s: over = %v, %v", file, tc.name, over, err)
 			}
 		}
 		data, err := os.ReadFile(source)
@@ -212,7 +211,7 @@ func TestSoundIsOver(t *testing.T) {
 		if err := os.WriteFile(source, data[:len(data)*3/4], 0o600); err != nil {
 			t.Fatal(err)
 		}
-		if over, err := soundIsOver(ctx, opts, opts.shortAudio.fileStart+15.1, func() {}); over || err == nil {
+		if over, err := soundIsOver(ctx, opts, opts.shortAudio.fileStart+15.1); over || err == nil {
 			t.Errorf("%s, cut off: over = %v, %v", file, over, err)
 		}
 	}

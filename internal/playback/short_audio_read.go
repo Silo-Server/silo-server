@@ -62,7 +62,7 @@ type shortAudioRead struct {
 	reportedAt time.Time // or when the run began
 	started    bool      // all inputs are open
 	pictures   int
-	movedAt    time.Time // last packet, picture, or moment that the throttler held FFmpeg or a look got on
+	movedAt    time.Time // last packet, picture, or moment that the throttler held FFmpeg; later by the time looks took
 	over       bool      // past the second input
 	cut        bool      // stopped by watch
 	dropped    bool
@@ -70,7 +70,6 @@ type shortAudioRead struct {
 
 	looked     chan struct{} // closed when the last look is over; nil before the first
 	lookedFrom float64
-	lookMoves  bool // since the last check
 	ended      bool // a look found no sound after what was read
 	stopLook   context.CancelFunc
 }
@@ -255,9 +254,8 @@ func (r *shortAudioRead) check(outputDir string, throttled bool) shortAudioVerdi
 	if throttled {
 		r.movedAt = time.Now()
 	}
-	if r.lookMoves {
-		// The rest of the file takes that long to read, for FFmpeg as well.
-		r.lookMoves, r.movedAt = false, time.Now()
+	if r.lookingLocked() {
+		return shortAudioGoOn // for as long as the look gets on
 	}
 	if r.stalledLocked() {
 		r.cut = true
@@ -288,7 +286,7 @@ func (r *shortAudioRead) unsureLocked() bool {
 // what FFmpeg has just read or is about to, so mostly from memory.
 func (r *shortAudioRead) look(ctx context.Context) {
 	ctx, cancel := context.WithCancel(ctx)
-	looked := make(chan struct{})
+	looked, began := make(chan struct{}), time.Now()
 	r.mu.Lock()
 	from := r.audio
 	r.looked, r.lookedFrom, r.stopLook = looked, from, cancel
@@ -296,18 +294,24 @@ func (r *shortAudioRead) look(ctx context.Context) {
 	go func() {
 		defer close(looked)
 		defer cancel()
-		ended, err := soundIsOver(ctx, r.run, from, func() {
-			r.mu.Lock()
-			r.lookMoves = true
-			r.mu.Unlock()
-		})
+		ended, err := soundIsOver(ctx, r.run, from)
 		if err != nil && ctx.Err() == nil {
 			slog.WarnContext(ctx, "end of the audio not found", "component", "playback", "playback_session_id", r.run.LogSessionID(), "error", err)
 		}
-		r.mu.Lock()
-		r.ended = r.ended || ended
-		r.mu.Unlock()
+		r.sawRest(began, ended, err)
 	}()
+}
+
+// sawRest takes the result of a look. FFmpeg needs as long for the part of the
+// file that the look got through, so a pause does not count that time. The time
+// of a look that got stuck does count: FFmpeg is probably stuck as well.
+func (r *shortAudioRead) sawRest(began time.Time, ended bool, err error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.ended = r.ended || ended
+	if err == nil && r.movedAt.Before(began) {
+		r.movedAt = r.movedAt.Add(time.Since(began))
+	}
 }
 
 // settle ends the looks of a run whose FFmpeg is gone. If that ended by itself,
@@ -357,8 +361,8 @@ func (r *shortAudioRead) foundEnd() float64 {
 // FFmpeg also leaves the input alone for as long as it is ahead of the video.
 // Pictures come out all that time, unless the first one is still being decoded.
 // No picture and no packet means that it is stuck, or that it reads through a
-// part of the file without the sound. For as long as the server's own look at
-// that part gets on, it is not taken for stuck.
+// part of the file without the sound. While the server looks at that part itself,
+// and that look gets on, it is not taken for stuck.
 func (r *shortAudioRead) stalledLocked() bool {
 	timeout := shortAudioStallTimeout
 	if r.started && r.pictures == 0 && (r.reported || r.doneLocked()) {

@@ -88,10 +88,12 @@ func TestShortAudioReadStalls(t *testing.T) {
 		short        shortAudio
 		quiet        time.Duration
 		// then is reported, or the throttler holds FFmpeg, or a look at the
-		// file gets on, before the check.
-		then             string
-		throttled, looks bool
-		want             bool
+		// file that began so long ago is over, before the check.
+		then            string
+		throttled       bool
+		looking, looked time.Duration
+		lookErr         error
+		want            bool
 	}{
 		{name: "inputs not open", quiet: 11 * time.Second, want: true},
 		{name: "inputs not open, after the end of the track", short: shortAudio{audioEnd: 105}, quiet: 11 * time.Second, want: true},
@@ -101,7 +103,11 @@ func TestShortAudioReadStalls(t *testing.T) {
 		{name: "short pause", report: sound + "frame=40\n", quiet: 9 * time.Second},
 		{name: "ahead of a slow encode", report: sound + "frame=40\n", quiet: 11 * time.Second, then: "frame=41\n"},
 		{name: "the same count again", report: sound + "frame=40\n", quiet: 11 * time.Second, then: "frame=40\nprogress=continue\n", want: true},
-		{name: "reading on after the sound", short: over, report: sound + "frame=40\n", quiet: 11 * time.Second, looks: true},
+		{name: "long look at the rest of the file", report: sound + "frame=40\n", quiet: 45 * time.Second, looking: 40 * time.Second},
+		{name: "just after it", report: sound + "frame=40\n", quiet: 45 * time.Second, looked: 40 * time.Second},
+		{name: "well after it", report: sound + "frame=40\n", quiet: 45 * time.Second, looked: 30 * time.Second, want: true},
+		{name: "after a look that got stuck", report: sound + "frame=40\n", quiet: 15 * time.Second, looked: 10 * time.Second, lookErr: os.ErrProcessDone, want: true},
+		{name: "after a look, with pictures since", report: sound + "frame=40\n", quiet: time.Second, looked: 40 * time.Second},
 		{name: "before the first picture", report: sound + "frame=0\n", quiet: 11 * time.Second},
 		{name: "no first picture", report: sound + "frame=0\n", quiet: 21 * time.Second, want: true},
 		{name: "held by the throttler", report: sound + "frame=40\n", quiet: time.Hour, throttled: true},
@@ -118,7 +124,15 @@ func TestShortAudioReadStalls(t *testing.T) {
 			write(tc.report)
 			r.movedAt = r.movedAt.Add(-tc.quiet)
 			write(tc.then)
-			r.lookMoves = tc.looks
+			if tc.looking > 0 {
+				r.looked = make(chan struct{})
+			}
+			if tc.looked > 0 {
+				r.sawRest(time.Now().Add(-tc.looked), false, tc.lookErr)
+				if r.movedAt.After(time.Now()) {
+					t.Fatal("the pause begins in the future")
+				}
+			}
 			if tc.throttled && r.check(dir, true) == shortAudioCut {
 				t.Fatal("cut while the throttler holds FFmpeg")
 			}

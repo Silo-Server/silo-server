@@ -1350,9 +1350,10 @@ packet or a picture, or twenty before the first picture. Time that the throttler
 holds FFmpeg does not count. While FFmpeg leaves the input alone because the video
 is behind, pictures still come out. FFmpeg can also be reading the long rest of a
 file after the last sound, or a long pause. After five seconds the server
-therefore looks itself, as above, and as long as `ffprobe` gets on through a part
-without the sound, that time does not count either. Once a segment of silence is
-written and the track is over, the run is no longer watched.
+therefore looks itself, as above, and the time that takes does not count either.
+If `ffprobe` gets nothing out of the file for ten seconds, it is given up and the
+run is stopped. Once a segment of silence is written and the track is over, the
+run is no longer watched.
 
 With a slow encode, pictures come out for a while after the input stopped, so all
 this can take longer than a segment request waits for a run (12 seconds). If the

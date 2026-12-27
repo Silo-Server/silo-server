@@ -183,10 +183,10 @@ func shortAudioProbe(ctx context.Context, opts TranscodeOpts, format, interval, 
 }
 
 // soundIsOver reads the file from where a run found no more of the short track,
-// and reports whether that is so up to the end of the video. It calls moves
-// while it gets on through a part without the sound. A read that does not get
-// to the end of the video proves nothing, and one that gets stuck is given up.
-func soundIsOver(ctx context.Context, opts TranscodeOpts, from float64, moves func()) (bool, error) {
+// and reports whether that is so up to the end of the video. A read that does
+// not get to the end of the video proves nothing, and one that gets stuck is
+// given up.
+func soundIsOver(ctx context.Context, opts TranscodeOpts, from float64) (bool, error) {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	stuck := time.AfterFunc(shortAudioStallTimeout, cancel)
@@ -225,9 +225,6 @@ func soundIsOver(ctx context.Context, opts TranscodeOpts, from float64, moves fu
 			more = end > from+shortAudioEndTolerance
 		case short.video:
 			seen = max(seen, end)
-			if seen > from+shortAudioSeconds {
-				moves()
-			}
 		}
 	}
 	if more {
