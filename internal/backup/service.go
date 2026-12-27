@@ -310,7 +310,8 @@ func (s *Service) RunTask(ctx context.Context, progress func(float64, string)) (
 
 // Backup takes one backup under held, the subsystem lock the caller holds; a
 // restore calls this directly for its before-restore copy. id may be empty.
-// On success rotation and the sweep run; a failed backup deletes nothing. The
+// On success rotation and the sweep run; a failed backup deletes no other
+// backup, only incomplete folders over a day old (sweepBeforeBackup). The
 // run is published as the active operation and then as the latest run. It
 // records no nightly slot: only a scheduled run (RunTask) has one.
 func (s *Service) Backup(ctx context.Context, held Held, kind Kind, id string, progress func(float64, string)) (RunResult, error) {
@@ -458,6 +459,9 @@ func (s *Service) backup(ctx context.Context, prep backupPrep, kind Kind, starte
 	if err != nil {
 		return RunResult{}, err
 	}
+	// Sweep before the free-space check: what earlier failed backups left can
+	// be what fails it, and rotate's sweep runs only after a backup succeeds.
+	swept := sweepBeforeBackup(ctx, prep, s.opts.Now())
 	t, err := prepareTarget(ctx, prep.t, prep.folders)
 	if err != nil {
 		return RunResult{}, err
@@ -548,6 +552,7 @@ func (s *Service) backup(ctx context.Context, prep backupPrep, kind Kind, starte
 		result.Omitted = restoreSet.Omitted
 	}
 	result.Rotated, result.Swept, result.Warnings = s.rotate(ctx, prep.held, t, serverID, pinned, withBlobs)
+	result.Swept = append(swept, result.Swept...)
 	if manifest.MissingBlobsTotal > 0 {
 		result.Warnings = append(result.Warnings, fmt.Sprintf("%d stored files were missing; the manifest lists the first %d", manifest.MissingBlobsTotal, len(manifest.MissingBlobs)))
 	}
@@ -866,13 +871,8 @@ func (s *Service) rotate(ctx context.Context, held Held, t target, serverID stri
 		}
 		rotated = append(rotated, id)
 	}
-	for _, id := range planSweep(folders, now) {
-		if err := deleteBackupFolder(ctx, t, folderPrefix(serverID, id)); err != nil {
-			warnings = append(warnings, fmt.Sprintf("could not delete incomplete %s: %v", id, err))
-			continue
-		}
-		swept = append(swept, id)
-	}
+	swept, sweepWarnings := sweepIncomplete(ctx, t, serverID, folders, now)
+	warnings = append(warnings, sweepWarnings...)
 	if sweepUploads {
 		uploads, uploadWarnings := s.sweepUploads(ctx, true, held)
 		swept, warnings = append(swept, uploads...), append(warnings, uploadWarnings...)

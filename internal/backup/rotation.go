@@ -3,6 +3,7 @@ package backup
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"sort"
 	"strings"
@@ -45,8 +46,9 @@ type folder struct {
 	// SECRET_KEY, or the service checks none (tests).
 	verified bool
 	size     int64
-	// newest is the latest modification time of any object in the folder.
-	newest time.Time
+	// newest is only conclusive if every object had a modification time.
+	newest         time.Time
+	unknownModTime bool
 }
 
 // cleanCopy reports whether f is a copy rotation protects: complete, with
@@ -137,7 +139,7 @@ func planRotation(folders []folder, keep int, now time.Time, pinned map[string]b
 func planSweep(folders []folder, now time.Time) []string {
 	var deletes []string
 	for _, f := range folders {
-		if !f.noManifest {
+		if !f.noManifest || f.unknownModTime {
 			continue
 		}
 		if now.Sub(f.at) > incompleteSweepAge && now.Sub(f.newest) > incompleteSweepAge {
@@ -146,6 +148,34 @@ func planSweep(folders []folder, now time.Time) []string {
 	}
 	sort.Strings(deletes)
 	return deletes
+}
+
+// sweepIncomplete deletes the folders planSweep picks from folders, a
+// complete listing made under the subsystem lock the caller still holds. A
+// folder it cannot delete is a warning.
+func sweepIncomplete(ctx context.Context, t target, serverID string, folders []folder, now time.Time) (swept, warnings []string) {
+	for _, id := range planSweep(folders, now) {
+		if err := deleteBackupFolder(ctx, t, folderPrefix(serverID, id)); err != nil {
+			warnings = append(warnings, fmt.Sprintf("could not delete incomplete %s: %v", id, err))
+			continue
+		}
+		swept = append(swept, id)
+	}
+	return swept, warnings
+}
+
+// sweepBeforeBackup sweeps the incomplete folders prep listed and returns
+// those it deleted. It only logs: a backup that then fails returns no result,
+// and after one that succeeds rotate sweeps again and reports what is left.
+func sweepBeforeBackup(ctx context.Context, prep backupPrep, now time.Time) []string {
+	swept, warnings := sweepIncomplete(ctx, prep.t, prep.serverID, prep.folders, now)
+	if len(swept) > 0 {
+		slog.InfoContext(ctx, "deleted incomplete backup folders over a day old", "component", "backup", "ids", swept)
+	}
+	for _, w := range warnings {
+		slog.WarnContext(ctx, "sweep before the backup", "component", "backup", "warning", w)
+	}
+	return swept
 }
 
 // folders lists this server's backup folders at t, reading each manifest
@@ -187,7 +217,9 @@ func (s *Service) readFolders(ctx context.Context, t target, serverID string, ca
 		var manifestObject blobstore.ObjectInfo
 		for _, obj := range l.objects {
 			f.size += obj.Size
-			if obj.ModTime.After(f.newest) {
+			if obj.ModTime.IsZero() {
+				f.unknownModTime = true
+			} else if obj.ModTime.After(f.newest) {
 				f.newest = obj.ModTime
 			}
 			name := strings.TrimPrefix(obj.Key, folderPrefix(serverID, l.id))

@@ -159,8 +159,13 @@ go there) and the user store is PostgreSQL (a restore's own backup needs it).
   missing when copied (`missing_blobs` lists them), or the restore set left
   items out (`restore_set_omitted`).
 - `in_progress`: no manifest yet, and `active` is this backup.
-- `incomplete`: no manifest and nothing running. Deleted automatically after
-  24 hours.
+- `incomplete`: no backup is writing the folder. The manifest is missing,
+  or a file it lists is missing or has the wrong size. Silo keeps folders
+  that still have a manifest. A later backup can delete a folder only if
+  a complete listing shows no manifest and both the timestamp in the folder
+  name and every file’s modification time are more than 24 hours old.
+  If any timestamp is missing, the folder stays. Cleanup runs before the
+  free-space check and again after the new backup writes its manifest.
 
 ### Back up now
 

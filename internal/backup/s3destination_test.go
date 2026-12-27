@@ -5,14 +5,19 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
+	"os"
+	"path/filepath"
 	"strings"
 	"sync"
+	"syscall"
 	"testing"
 	"time"
 
 	"github.com/Silo-Server/silo-server/internal/blobstore"
 	"github.com/Silo-Server/silo-server/internal/config"
+	"github.com/Silo-Server/silo-server/internal/ctxerr"
 	"github.com/Silo-Server/silo-server/internal/s3client/s3test"
 )
 
@@ -127,6 +132,171 @@ func TestBackupFoldersAreDeletedManifestFirst(t *testing.T) {
 				t.Fatalf("after a partial delete: folders %+v, %v; want one incomplete folder of 3 objects", folders, err)
 			}
 		})
+	}
+}
+
+// dumpTools are shell scripts standing in for pg_dump and pg_restore.
+func dumpTools(t *testing.T, pgDump, pgRestore string) Tools {
+	t.Helper()
+	dir := t.TempDir()
+	script := func(name, body string) string {
+		path := filepath.Join(dir, name)
+		// No process may fork while the script is open for writing: the child
+		// would hold it open, and running it would fail with "text file busy".
+		syscall.ForkLock.Lock()
+		err := os.WriteFile(path, []byte("#!/bin/sh\n"+body+"\n"), 0o700)
+		syscall.ForkLock.Unlock()
+		if err != nil {
+			t.Fatal(err)
+		}
+		return path
+	}
+	return Tools{PgDump: script("pg_dump", pgDump), PgRestore: script("pg_restore", pgRestore)}
+}
+
+// refusedUpload reads what it is sent until pg_restore signals, then fails the
+// write as a bucket that refuses it would.
+type refusedUpload struct {
+	Destination
+	reading string
+}
+
+var errUploadRefused = errors.New("access denied")
+
+func (d refusedUpload) Put(ctx context.Context, _ string, r io.Reader) error {
+	go func() { _, _ = io.Copy(io.Discard, r) }()
+	if err := waitForRestore(ctx, d.reading); err != nil {
+		return err
+	}
+	return errUploadRefused
+}
+
+// Open both ends so even a pg_restore that never starts cannot block the
+// open. Wait for one byte, with a deadline in case the script exits early.
+func waitForRestore(ctx context.Context, path string) error {
+	pipe, err := os.OpenFile(path, os.O_RDWR|syscall.O_NONBLOCK, 0)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = pipe.Close() }()
+	if err := pipe.SetReadDeadline(time.Now().Add(5 * time.Second)); err != nil {
+		return err
+	}
+	stop := context.AfterFunc(ctx, func() { _ = pipe.Close() })
+	defer stop()
+	var signal [1]byte
+	if _, err := io.ReadFull(pipe, signal[:]); err != nil {
+		return fmt.Errorf("waiting for pg_restore to read the dump: %w", err)
+	}
+	return nil
+}
+
+// TestFailedDumpIsNotStored: pg_dump that dies partway ends its output like
+// one that finished. The cut-off dump is never stored, at a local destination
+// or, encrypted, in a bucket. The error is pg_dump's when it failed, and
+// otherwise what killed it: the server stopping, a lost lock, or a destination
+// that refused the write.
+func TestFailedDumpIsNotStored(t *testing.T) {
+	dir := t.TempDir()
+	local, err := blobstore.NewFilesystem(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	prefix := folderPrefix("server", "20261031T040000.000Z-nightly")
+	for name, tgt := range map[string]target{
+		"local":  {Destination: NewStoreDestination(local)},
+		"bucket": {Destination: NewS3Destination(s3TestConfig(s3test.New(t, testBucket))), key: testArchiveKey(t, "server-a")},
+	} {
+		dump := func(t *testing.T, ctx context.Context, tools Tools) error {
+			t.Helper()
+			svc := New(Options{DatabaseURL: "postgres://silo@db/silo"})
+			_, _, err := svc.dump(ctx, tgt, tools, "snapshot", nil, prefix+tgt.name(DumpName))
+			if stored, listErr := hasObjects(t.Context(), tgt, prefix); listErr != nil || stored {
+				t.Fatalf("the cut-off dump was stored: %v, %v", stored, listErr)
+			}
+			if name == "local" {
+				if _, statErr := os.Stat(filepath.Join(dir, prefix)); !os.IsNotExist(statErr) {
+					t.Fatalf("failed dump left a directory behind: %v", statErr)
+				}
+			}
+			return err
+		}
+		t.Run(name+" pg_dump fails", func(t *testing.T) {
+			err := dump(t, t.Context(), dumpTools(t, "echo partial; echo 'invalid page in block 7' >&2; exit 1", "exec cat"))
+			if err == nil || !strings.HasPrefix(err.Error(), "pg_dump failed") || !strings.Contains(err.Error(), "invalid page in block 7") {
+				t.Fatalf("dump = %v, want pg_dump's failure", err)
+			}
+		})
+		// waiting returns a pg_dump that waits after its first output, and a
+		// pipe pg_restore signals once it has been fed that output.
+		waiting := func(t *testing.T) (Tools, string) {
+			t.Helper()
+			reading := filepath.Join(t.TempDir(), "reading")
+			if err := syscall.Mkfifo(reading, 0o600); err != nil {
+				t.Fatal(err)
+			}
+			return dumpTools(t, "echo partial; exec sleep 60", "read -r line && echo y >'"+reading+"'; exec cat"), reading
+		}
+		t.Run(name+" upload refused", func(t *testing.T) {
+			tools, reading := waiting(t)
+			// A checker that opens the FIFO after the read deadline can
+			// block waiting for a reader. Bound the subprocesses too.
+			ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+			defer cancel()
+			refused := target{Destination: refusedUpload{tgt.Destination, reading}, key: tgt.key}
+			_, _, err := New(Options{DatabaseURL: "postgres://silo@db/silo"}).dump(ctx, refused, tools, "snapshot", nil, prefix+tgt.name(DumpName))
+			if !errors.Is(err, errUploadRefused) {
+				t.Fatalf("dump = %v, want %v", err, errUploadRefused)
+			}
+		})
+		// stopped ends the context with cause while the dump waits for more
+		// output, and returns the context and the dump's error.
+		stopped := func(t *testing.T, cause error) (context.Context, error) {
+			t.Helper()
+			ctx, cancel := context.WithCancelCause(t.Context())
+			defer cancel(nil)
+			tools, reading := waiting(t)
+			go func() {
+				if err := waitForRestore(ctx, reading); err != nil {
+					cancel(err)
+					return
+				}
+				cancel(cause)
+			}()
+			return ctx, dump(t, ctx, tools)
+		}
+		t.Run(name+" server stops", func(t *testing.T) {
+			if ctx, err := stopped(t, nil); !ctxerr.Abandoned(ctx, err) {
+				t.Fatalf("dump = %v, want only the cancellation", err)
+			}
+		})
+		t.Run(name+" lock lost", func(t *testing.T) {
+			if _, err := stopped(t, errLockLost); !errors.Is(err, errLockLost) {
+				t.Fatalf("dump = %v, want %v", err, errLockLost)
+			}
+		})
+	}
+}
+
+// An S3 listing can omit LastModified on one object in an otherwise old folder.
+type missingObjectTime struct{ Destination }
+
+func (missingObjectTime) ListPage(_ context.Context, prefix, _ string, _ int) ([]blobstore.ObjectInfo, string, error) {
+	old := time.Date(2026, 10, 1, 4, 0, 0, 0, time.UTC)
+	folder := prefix + FolderName(old, KindNightly) + "/"
+	return []blobstore.ObjectInfo{
+		{Key: folder + BlobsName},
+		{Key: folder + DumpName, ModTime: old},
+	}, "", nil
+}
+
+func TestSweepKeepsFolderWithUnknownObjectAge(t *testing.T) {
+	folders, err := New(Options{}).folders(t.Context(), target{Destination: missingObjectTime{}}, "server")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if swept := planSweep(folders, time.Date(2026, 10, 3, 4, 0, 0, 0, time.UTC)); len(swept) != 0 {
+		t.Fatalf("sweeping folders with no modification time on one object: %v", swept)
 	}
 }
 

@@ -11,6 +11,7 @@ import (
 	"os/exec"
 	"strings"
 	"sync"
+	"sync/atomic"
 )
 
 // TOC check modes recorded in the manifest.
@@ -25,7 +26,8 @@ const (
 // of contents. pg_restore reads a custom-format
 // archive's table of contents from a pipe and exits without reading the data
 // that follows; the tee then drops its copy and the upload continues. When
-// the piped check fails, the check reads the stored object back instead.
+// the piped check fails, the check reads the stored object back instead. A
+// dump pg_dump did not finish is not stored (dumpOutput).
 func (s *Service) dump(ctx context.Context, t target, tools Tools, snapshot string, excluded []string, key string) (ObjectEntry, string, error) {
 	conn, err := newLibpqConn(s.opts.DatabaseURL)
 	if err != nil {
@@ -64,15 +66,19 @@ func (s *Service) dump(ctx context.Context, t target, tools Tools, snapshot stri
 	if err := check.Start(); err != nil {
 		tee.drop()
 	}
-	entry, putErr := t.put(ctx, key, io.TeeReader(stdout, tee))
+	out := &dumpOutput{ctx: ctx, stdout: stdout, wait: sync.OnceValue(cmd.Wait)}
+	entry, putErr := t.put(ctx, key, io.TeeReader(out, tee))
+	// Decided before the kill below: an encrypting upload may still be reading
+	// the dump, and would take the kill for pg_dump's own failure.
+	uploadFailed := putErr != nil && !out.failed.Load()
 	if putErr != nil && cmd.Process != nil {
 		_ = cmd.Process.Kill()
 	}
-	waitErr := cmd.Wait()
+	waitErr := out.wait()
 	_ = checkIn.Close()
 	piped := check.Process != nil && check.Wait() == nil && strings.TrimSpace(checkOut.String()) != ""
 	switch {
-	case putErr != nil:
+	case uploadFailed:
 		return ObjectEntry{}, "", fmt.Errorf("writing db.dump: %w", putErr)
 	case waitErr != nil:
 		return ObjectEntry{}, "", fmt.Errorf("pg_dump failed: %w: %s", waitErr, strings.TrimSpace(stderr.String()))
@@ -85,6 +91,41 @@ func (s *Service) dump(ctx context.Context, t target, tools Tools, snapshot stri
 		return ObjectEntry{}, "", err
 	}
 	return entry, tocCheckReadBack, nil
+}
+
+// dumpOutput is pg_dump's stdout, which ends the same way whether pg_dump
+// finished or died partway. At its end it waits for the exit status, and a
+// failure fails the read, so the destination discards the write instead of
+// storing a dump that is cut off. If shutdown or lock loss canceled the dump,
+// report that cause even if pg_dump exited before CommandContext killed it.
+type dumpOutput struct {
+	ctx    context.Context //nolint:containedctx // scoped to one dump
+	stdout io.Reader
+	wait   func() error
+	// failed is set once a read returned pg_dump's failure.
+	failed atomic.Bool
+	// err is the first read error, which every later read returns: waiting
+	// closes stdout, so reading it again would not report the end.
+	err error
+}
+
+func (o *dumpOutput) Read(p []byte) (int, error) {
+	if o.err != nil {
+		return 0, o.err
+	}
+	n, err := o.stdout.Read(p)
+	if errors.Is(err, io.EOF) {
+		if waitErr := o.wait(); waitErr != nil {
+			if cause := context.Cause(o.ctx); cause != nil {
+				err = cause
+			} else {
+				err = waitErr
+				o.failed.Store(true)
+			}
+		}
+	}
+	o.err = err
+	return n, err
 }
 
 func readBackTOC(ctx context.Context, t target, tools Tools, key string) error {
