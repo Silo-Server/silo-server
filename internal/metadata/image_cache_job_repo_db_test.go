@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Silo-Server/silo-server/internal/catalog"
@@ -49,6 +50,23 @@ func TestImageCacheRefreshAfterCleanupDB(t *testing.T) {
 	ctx := context.Background()
 	// HasDrainWork checks the whole queue, including jobs left by other tests.
 	if _, err := pool.Exec(ctx, `DELETE FROM metadata_image_cache_jobs`); err != nil {
+		t.Fatal(err)
+	}
+	// A previous sweep may already have passed the backdated jobs below.
+	var completed, started pgtype.Timestamptz
+	var afterID int64
+	if err := pool.QueryRow(ctx, `SELECT after_completed_at, after_id, cycle_started_at
+		FROM metadata_image_cache_retention_cursor`).Scan(&completed, &afterID, &started); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if _, err := pool.Exec(ctx, `UPDATE metadata_image_cache_retention_cursor
+			SET after_completed_at = $1, after_id = $2, cycle_started_at = $3`, completed, afterID, started); err != nil {
+			t.Errorf("restore retention cursor: %v", err)
+		}
+	})
+	if _, err := pool.Exec(ctx, `UPDATE metadata_image_cache_retention_cursor
+		SET after_completed_at = DEFAULT, after_id = DEFAULT, cycle_started_at = DEFAULT`); err != nil {
 		t.Fatal(err)
 	}
 	id := fmt.Sprintf("artwork-retention-%d", time.Now().UnixNano())
