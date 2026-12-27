@@ -91732,6 +91732,18 @@
       "value": "מישהו אחר שינה את זה. יש לבדוק את ההגדרות ולנסות שוב."
     }
   ],
+  "web.admin.settings.requests.system.importExisting": [
+    {
+      "type": 0,
+      "value": "ייבוא ההגדרות הקיימות"
+    }
+  ],
+  "web.admin.settings.requests.system.importExistingHelp": [
+    {
+      "type": 0,
+      "value": "העתקה של השרתים המופעלים שמוגדרים ב-Silo עבור התוסף הזה, כולל מפתחות ה-API שלהם, ושל כללי הניתוב התואמים שבשימוש, בלי לשנות את המקוריים."
+    }
+  ],
   "web.admin.settings.requests.system.label": [
     {
       "type": 0,

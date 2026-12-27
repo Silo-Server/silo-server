@@ -92488,6 +92488,18 @@
       "value": "Alguien más cambió esto. Revisa la configuración y vuelve a intentarlo."
     }
   ],
+  "web.admin.settings.requests.system.importExisting": [
+    {
+      "type": 0,
+      "value": "Importar la configuración existente"
+    }
+  ],
+  "web.admin.settings.requests.system.importExistingHelp": [
+    {
+      "type": 0,
+      "value": "Copia los servidores activados de Silo para este complemento, incluidas sus claves de API, y las reglas de enrutamiento compatibles en uso, sin cambiar los originales."
+    }
+  ],
   "web.admin.settings.requests.system.label": [
     {
       "type": 0,

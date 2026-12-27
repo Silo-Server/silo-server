@@ -1,0 +1,369 @@
+/* ================================================================
+   First-run setup
+   ================================================================
+   One centred column on the theme's own background. Nothing competes
+   with the question on screen; colour arrives with the posters on the
+   last one.
+   ================================================================ */
+
+.setup-page {
+  min-height: 100dvh;
+  display: flex;
+  justify-content: center;
+  position: relative;
+  background: var(--background);
+  color: var(--foreground);
+  padding: 1.25rem 1rem 4rem;
+}
+
+.setup-column {
+  width: 100%;
+  max-width: 36rem;
+}
+
+.setup-column[data-wide] {
+  max-width: 68rem;
+}
+
+.setup-top {
+  display: flex;
+  align-items: center;
+  gap: 1.25rem;
+  min-height: 2.25rem;
+  /* Clear of the language picker, which the first screen puts in the corner. */
+  padding-inline-end: 3rem;
+}
+
+.setup-progress {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1.25rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 0.875rem;
+  color: var(--muted-foreground);
+}
+
+.setup-progress li {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+}
+
+.setup-progress li[data-state="current"] {
+  color: var(--foreground);
+  font-weight: var(--font-weight-semibold, 600);
+}
+
+.setup-main {
+  padding-top: 2.5rem;
+  animation: fade-in var(--duration-normal) var(--ease-out) both;
+}
+
+@media (min-width: 48rem) {
+  .setup-page {
+    padding: 2.5rem 2rem 5rem;
+  }
+  .setup-main {
+    padding-top: 4.5rem;
+  }
+}
+
+.setup-heading h1 {
+  font-family: var(--font-family-display);
+  font-size: clamp(2rem, 1.6rem + 1.8vw, 2.75rem);
+  line-height: 1.08;
+  font-weight: var(--font-weight-bold, 700);
+  letter-spacing: -0.03em;
+  text-wrap: balance;
+}
+
+.setup-heading p {
+  margin-top: 0.75rem;
+  max-width: 34rem;
+  font-size: 1.0625rem;
+  line-height: 1.5;
+  color: var(--muted-foreground);
+  text-wrap: pretty;
+}
+
+.setup-form {
+  display: flex;
+  flex-direction: column;
+  gap: 2rem;
+  margin-top: 2.25rem;
+}
+
+.setup-fields {
+  display: grid;
+  gap: 1.25rem;
+}
+
+.setup-field {
+  display: grid;
+  gap: 0.5rem;
+}
+
+.setup-field input {
+  height: 2.75rem;
+}
+
+.setup-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  margin-top: 0.5rem;
+}
+
+.setup-heading + .setup-actions {
+  margin-top: 2rem;
+}
+
+.setup-subheading {
+  font-size: 1rem;
+  font-weight: var(--font-weight-semibold, 600);
+  margin-bottom: 0.75rem;
+}
+
+.setup-note {
+  font-size: 0.875rem;
+  line-height: 1.5;
+  color: var(--muted-foreground);
+}
+
+.setup-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border-block: 1px solid var(--border);
+}
+
+.setup-list > li + li {
+  border-top: 1px solid var(--border);
+}
+
+.setup-list + .setup-note {
+  margin-top: 0.75rem;
+}
+
+/* ── Media ────────────────────────────────────────────────────── */
+
+.setup-folder {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 0.5rem 0.875rem;
+  padding-block: 0.875rem;
+}
+
+/* The box grows to a comfortable tap target without growing the row. */
+.setup-folder > [role="checkbox"] {
+  position: relative;
+  width: 1.25rem;
+  height: 1.25rem;
+}
+
+.setup-folder > [role="checkbox"]::after {
+  content: "";
+  position: absolute;
+  inset: -0.75rem;
+}
+
+.setup-folder-name {
+  min-width: 0;
+}
+
+.setup-folder-type,
+.setup-folder-error {
+  grid-column: 2;
+}
+
+.setup-folder-type {
+  width: 100%;
+}
+
+@media (min-width: 40rem) {
+  .setup-folder[data-checked] {
+    grid-template-columns: auto minmax(0, 1fr) 10rem;
+  }
+  .setup-folder-type {
+    grid-column: 3;
+    align-self: start;
+  }
+}
+
+.setup-folder[data-checked] > [role="checkbox"] {
+  align-self: start;
+  margin-top: 0.5rem;
+}
+
+.setup-path {
+  margin-top: 0.25rem;
+  font-size: 0.8125rem;
+  color: var(--muted-foreground);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.setup-folder-error {
+  font-size: 0.8125rem;
+  color: var(--destructive);
+}
+
+.setup-library {
+  display: flex;
+  align-items: center;
+  gap: 0.875rem;
+  padding-block: 0.875rem;
+}
+
+.setup-language {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.75rem 1.5rem;
+}
+
+.setup-language > div {
+  flex: 1 1 16rem;
+  display: grid;
+  gap: 0.375rem;
+}
+
+.setup-notice {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  overflow-wrap: anywhere;
+  justify-items: start;
+  gap: 0.625rem;
+  padding: 1.125rem 1.25rem;
+  border-radius: var(--radius-xl);
+  background: var(--surface-raised);
+  font-size: 0.9375rem;
+  line-height: 1.5;
+}
+
+.setup-notice[data-tone="warn"] {
+  background: color-mix(in srgb, var(--warning) 12%, var(--background));
+}
+
+.setup-notice h2 {
+  font-size: 1rem;
+  font-weight: var(--font-weight-semibold, 600);
+}
+
+.setup-notice p {
+  color: var(--muted-foreground);
+}
+
+/* ── Choices ──────────────────────────────────────────────────── */
+
+.setup-choice {
+  display: flex;
+  align-items: flex-start;
+  gap: 1.5rem;
+  padding-block: 1.25rem;
+}
+
+.setup-choice-about {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  overflow-wrap: anywhere;
+  gap: 0.5rem;
+  margin-top: 0.375rem;
+  font-size: 0.875rem;
+  line-height: 1.5;
+  color: var(--muted-foreground);
+}
+
+/* ── Ready ────────────────────────────────────────────────────── */
+
+.setup-ready-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 1.5rem;
+}
+
+.setup-posters {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.625rem;
+  margin-block: 2.5rem 3rem;
+}
+
+@media (min-width: 48rem) {
+  .setup-posters {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    gap: 1rem;
+  }
+}
+
+.setup-poster {
+  aspect-ratio: 2 / 3;
+  border-radius: 0.625rem;
+  animation: fade-in var(--duration-slow) var(--ease-out) both;
+}
+
+.setup-poster[data-empty] {
+  background: color-mix(in srgb, var(--foreground) 5%, transparent);
+  animation: none;
+}
+
+.setup-posters-note {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 1rem;
+  text-align: center;
+  color: var(--muted-foreground);
+}
+
+.setup-ready-columns {
+  display: grid;
+  gap: 2.5rem 4rem;
+}
+
+@media (min-width: 56rem) {
+  .setup-ready-columns {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.setup-address {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.setup-address code {
+  font-family: inherit;
+  font-size: 1.125rem;
+  font-weight: var(--font-weight-semibold, 600);
+  overflow-wrap: anywhere;
+}
+
+.setup-next {
+  display: flex;
+  align-items: center;
+  gap: 0.875rem;
+  padding-block: 0.875rem;
+  border-radius: 0.375rem;
+}
+
+.setup-next:hover span:first-child > span:first-child {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.setup-next:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}

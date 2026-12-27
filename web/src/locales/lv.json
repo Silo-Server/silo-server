@@ -93773,6 +93773,18 @@
       "value": "Kāds cits to mainīja. Pārbaudiet iestatījumus un mēģiniet vēlreiz."
     }
   ],
+  "web.admin.settings.requests.system.importExisting": [
+    {
+      "type": 0,
+      "value": "Importēt esošos iestatījumus"
+    }
+  ],
+  "web.admin.settings.requests.system.importExistingHelp": [
+    {
+      "type": 0,
+      "value": "Kopē šim spraudnim iespējotos Silo serverus, tostarp to API atslēgas, un izmantotās saderīgās maršrutēšanas kārtulas, nemainot oriģinālus."
+    }
+  ],
   "web.admin.settings.requests.system.label": [
     {
       "type": 0,

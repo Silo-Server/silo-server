@@ -92622,6 +92622,18 @@
       "value": "Netko je drugi ovo promijenio. Provjerite postavke i pokušajte ponovno."
     }
   ],
+  "web.admin.settings.requests.system.importExisting": [
+    {
+      "type": 0,
+      "value": "Uvezi postojeće postavke"
+    }
+  ],
+  "web.admin.settings.requests.system.importExistingHelp": [
+    {
+      "type": 0,
+      "value": "Kopira omogućene poslužitelje iz Sila za ovaj dodatak, uključujući njihove API ključeve, te kompatibilna pravila usmjeravanja koja se koriste, bez mijenjanja izvornika."
+    }
+  ],
   "web.admin.settings.requests.system.label": [
     {
       "type": 0,

@@ -101134,6 +101134,18 @@
       "value": "Ktoś inny to zmienił. Sprawdź ustawienia i spróbuj ponownie."
     }
   ],
+  "web.admin.settings.requests.system.importExisting": [
+    {
+      "type": 0,
+      "value": "Importuj istniejące ustawienia"
+    }
+  ],
+  "web.admin.settings.requests.system.importExistingHelp": [
+    {
+      "type": 0,
+      "value": "Kopiuje serwery włączone w Silo dla tej wtyczki, wraz z ich kluczami API, oraz używane zgodne reguły routingu, bez zmieniania oryginałów."
+    }
+  ],
   "web.admin.settings.requests.system.label": [
     {
       "type": 0,

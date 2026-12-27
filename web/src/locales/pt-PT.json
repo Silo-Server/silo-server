@@ -92816,6 +92816,18 @@
       "value": "Outra pessoa alterou isto. Verifique as definições e tente novamente."
     }
   ],
+  "web.admin.settings.requests.system.importExisting": [
+    {
+      "type": 0,
+      "value": "Importar definições existentes"
+    }
+  ],
+  "web.admin.settings.requests.system.importExistingHelp": [
+    {
+      "type": 0,
+      "value": "Copia os servidores ativados do Silo para este plugin, incluindo as respetivas chaves de API, e as regras de encaminhamento compatíveis em uso, sem alterar os originais."
+    }
+  ],
   "web.admin.settings.requests.system.label": [
     {
       "type": 0,

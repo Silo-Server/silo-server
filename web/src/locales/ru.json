@@ -101515,6 +101515,18 @@
       "value": "Эти параметры изменил кто-то другой. Проверьте настройки и повторите попытку."
     }
   ],
+  "web.admin.settings.requests.system.importExisting": [
+    {
+      "type": 0,
+      "value": "Импортировать текущие настройки"
+    }
+  ],
+  "web.admin.settings.requests.system.importExistingHelp": [
+    {
+      "type": 0,
+      "value": "Копирует включённые в Silo серверы для этого плагина вместе с их API-ключами, а также используемые совместимые правила маршрутизации. Исходные настройки не изменяются."
+    }
+  ],
   "web.admin.settings.requests.system.label": [
     {
       "type": 0,

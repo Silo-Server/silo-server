@@ -84468,6 +84468,18 @@
       "value": "Iemand anders heeft dit gewijzigd. Controleer de instellingen en probeer het opnieuw."
     }
   ],
+  "web.admin.settings.requests.system.importExisting": [
+    {
+      "type": 0,
+      "value": "Bestaande instellingen importeren"
+    }
+  ],
+  "web.admin.settings.requests.system.importExistingHelp": [
+    {
+      "type": 0,
+      "value": "Kopieert de ingeschakelde servers van Silo voor deze plug-in, inclusief hun API-sleutels, en de compatibele routeringsregels die in gebruik zijn, zonder de originelen te wijzigen."
+    }
+  ],
   "web.admin.settings.requests.system.label": [
     {
       "type": 0,

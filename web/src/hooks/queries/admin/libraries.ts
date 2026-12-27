@@ -366,11 +366,15 @@ export function flattenStaleMediaIDs(
   return data?.pages.flatMap((page) => page.staleIDs) ?? [];
 }
 
+/** Creates a library, which starts its first scan. Leaves reporting and caches to the caller. */
+export function createLibrary(body: CreateLibraryRequest): Promise<Library> {
+  return v2("POST /api/v2/libraries", { body: libraryCreateToV2(body) }).then(libraryFromV2);
+}
+
 export function useCreateLibrary() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (body: CreateLibraryRequest): Promise<Library> =>
-      v2("POST /api/v2/libraries", { body: libraryCreateToV2(body) }).then(libraryFromV2),
+    mutationFn: createLibrary,
     onSuccess: (_created, body) => {
       toast.success(t("web.admin.libraries.toast.libraryCreated"));
       queryClient.invalidateQueries({ queryKey: adminKeys.libraries() });

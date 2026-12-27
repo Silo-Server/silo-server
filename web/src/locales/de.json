@@ -84648,6 +84648,18 @@
       "value": "Jemand anderes hat dies geändert. Prüfe die Einstellungen und versuche es erneut."
     }
   ],
+  "web.admin.settings.requests.system.importExisting": [
+    {
+      "type": 0,
+      "value": "Vorhandene Einstellungen importieren"
+    }
+  ],
+  "web.admin.settings.requests.system.importExistingHelp": [
+    {
+      "type": 0,
+      "value": "Kopiert die aktivierten Server von Silo für dieses Plugin samt ihren API-Schlüsseln sowie die verwendeten kompatiblen Routing-Regeln, ohne die Originale zu ändern."
+    }
+  ],
   "web.admin.settings.requests.system.label": [
     {
       "type": 0,

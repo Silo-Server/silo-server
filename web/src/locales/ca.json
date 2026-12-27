@@ -92600,6 +92600,18 @@
       "value": "Algú altre ho ha canviat. Comprova la configuració i torna-ho a provar."
     }
   ],
+  "web.admin.settings.requests.system.importExisting": [
+    {
+      "type": 0,
+      "value": "Importa la configuració existent"
+    }
+  ],
+  "web.admin.settings.requests.system.importExistingHelp": [
+    {
+      "type": 0,
+      "value": "Copia els servidors de Silo activats per a aquest connector, incloses les seves claus d’API, i les regles d’encaminament compatibles en ús, sense canviar els originals."
+    }
+  ],
   "web.admin.settings.requests.system.label": [
     {
       "type": 0,

@@ -1,120 +1,95 @@
-import { Navigate } from "react-router";
+import type { ReactNode } from "react";
+import { Navigate, useSearchParams } from "react-router";
 
-import { SiloBrand } from "@/components/SiloBrand";
+import { useAdminServerSettings } from "@/hooks/queries/admin/settings";
 import { useAuth } from "@/hooks/useAuth";
 import { useDocumentTitle } from "@/hooks/useDocumentTitle";
-import { useHasUnsavedChanges } from "@/hooks/useUnsavedChanges";
 import { useAdminMessages, useT } from "@/i18n";
-import "@/styles/admin-settings.css";
-import "@/styles/setup-wizard.css";
 
-import { WizardProvider, useWizardContext } from "./setup-wizard/WizardContext";
-import { useWizardSteps } from "./setup-wizard/useWizardSteps";
-import type { WizardStepId } from "./setup-wizard/useWizardSteps";
-import type { SkippableStep } from "./setup-wizard/setupStorage";
-import { StepRail } from "./setup-wizard/StepRail";
-import { AccountStep } from "./setup-wizard/steps/AccountStep";
-import { ServerStep } from "./setup-wizard/steps/ServerStep";
-import { PlaybackStep } from "./setup-wizard/steps/PlaybackStep";
-import { StorageStep } from "./setup-wizard/steps/StorageStep";
-import { LibraryStep } from "./setup-wizard/steps/LibraryStep";
-import { SubtitlesStep } from "./setup-wizard/steps/SubtitlesStep";
-import { ConnectStep } from "./setup-wizard/steps/ConnectStep";
-import { FeaturesStep } from "./setup-wizard/steps/FeaturesStep";
-import { DoneStep } from "./setup-wizard/steps/DoneStep";
+import { AccountScreen, CreateProfileScreen } from "./setup/AccountScreen";
+import { ChoicesScreen } from "./setup/ChoicesScreen";
+import { MediaScreen } from "./setup/MediaScreen";
+import { ReadyScreen } from "./setup/ReadyScreen";
+import { SetupProblem } from "./setup/SetupFrame";
+import { useSetupProfile } from "./setup/useSetupProfile";
 
-function StepContent({ step }: { step: WizardStepId }) {
-  switch (step) {
-    case "account":
-      return <AccountStep />;
-    case "server":
-      return <ServerStep />;
-    case "playback":
-      return <PlaybackStep />;
-    case "storage":
-      return <StorageStep />;
-    case "library":
-      return <LibraryStep />;
-    case "subtitles":
-      return <SubtitlesStep />;
-    case "connect":
-      return <ConnectStep />;
-    case "features":
-      return <FeaturesStep />;
-    case "done":
-      return <DoneStep />;
-  }
-}
-
-function WizardContent() {
-  const { summaries, visit } = useWizardContext();
-  const { steps, currentStep } = useWizardSteps();
+function Loading() {
   const t = useT();
-  // The setup route mounts no router guard, so unsaved edits on the current
-  // step would be lost silently on a rail click. Ask first, the way the admin
-  // pages do through their guard.
-  const hasUnsavedChanges = useHasUnsavedChanges();
-  function visitStep(id: SkippableStep) {
-    if (hasUnsavedChanges && !window.confirm(t("web.setup.wizard.leaveConfirm"))) {
-      return;
-    }
-    visit(id);
-  }
-
   return (
-    <div className="setup-shell">
-      <div className="setup-frame">
-        <aside className="setup-side">
-          <div className="setup-brand">
-            <SiloBrand variant="mark" className="size-9" />
-            <span>
-              {/* eslint-disable-next-line formatjs/no-literal-string-in-jsx -- brand wordmark */}
-              <span className="setup-brand-name">Silo</span>
-              <span className="setup-brand-sub">{t("web.setup.wizard.brandSubtitle")}</span>
-            </span>
-          </div>
-          <StepRail steps={steps} summaries={summaries} onVisit={visitStep} />
-        </aside>
-        <main className="setup-panel">
-          {/* Keyed on the step so the entrance runs once per step change. */}
-          <div key={currentStep} className="setup-panel-enter">
-            <StepContent step={currentStep} />
-          </div>
-        </main>
-      </div>
+    <div role="status" className="text-muted-foreground p-8 text-sm">
+      {t("web.ui.loading")}
     </div>
   );
 }
 
-export default function SetupWizard() {
-  const { user, loading, setupLoading, setupRequired, setupCompleted } = useAuth();
+/**
+ * Lets the account's main profile through, and settles everything that stands
+ * in the way of having one: no session, another role, no profile, a PIN.
+ */
+function SetupAdmin({ children }: { children: ReactNode }) {
+  const t = useT();
+  const { user } = useAuth();
+  const profile = useSetupProfile();
+  if (user && user.role !== "admin") return <Navigate to="/profiles" replace />;
+  switch (profile.state) {
+    case "loading":
+      return <Loading />;
+    case "error":
+      return (
+        <SetupProblem
+          step="account"
+          title={t("web.setup.account.profileLoadFailedTitle")}
+          body={t("web.setup.account.profileLoadFailedLede")}
+          onRetry={profile.retry}
+        />
+      );
+    case "missing":
+      return <CreateProfileScreen onCreated={profile.retry} />;
+    case "locked":
+      // The picker owns PIN entry; it comes back here afterwards.
+      return <Navigate to="/profiles?redirect=%2Fsetup" replace />;
+    case "ready":
+      return children;
+  }
+}
+
+/**
+ * Where setup is comes from the server: an account or none, and whether
+ * setup.completed was saved. The one step in the address is the second of the
+ * two signed-in screens, so a reload and the Back button both work.
+ */
+function SetupSteps() {
+  const t = useT();
+  const settings = useAdminServerSettings();
+  const [params, setParams] = useSearchParams();
+
+  // A failed read must not reopen a finished setup, or hide an open one.
+  if (settings.isError && !settings.data) {
+    return (
+      <SetupProblem
+        step="media"
+        title={t("web.setup.choices.loadFailed")}
+        onRetry={() => void settings.refetch()}
+      />
+    );
+  }
+  if (!settings.data) return <Loading />;
+  if (settings.data["setup.completed"] === "true") return <Navigate to="/setup/ready" replace />;
+
+  if (params.get("step") === "choices") {
+    return <ChoicesScreen onBack={() => setParams({})} />;
+  }
+  return <MediaScreen onDone={() => setParams({ step: "choices" })} />;
+}
+
+export default function SetupWizard({ ready = false }: { ready?: boolean }) {
+  const { user, loading, setupLoading, setupRequired } = useAuth();
   const t = useT();
   useDocumentTitle(t("web.setup.wizard.documentTitle"));
-  // The steps reuse admin settings, library and provider forms.
-  const adminMessagesReady = useAdminMessages();
+  // The screens reuse admin settings and library text.
+  const messagesReady = useAdminMessages();
 
-  if (loading || setupLoading || !adminMessagesReady) {
-    return <div className="text-muted-foreground p-8 text-sm">{t("web.ui.loading")}</div>;
-  }
-
-  if (!setupRequired && !user) {
-    return <Navigate to="/login" replace />;
-  }
-
-  if (user && user.role !== "admin") {
-    return <Navigate to="/profiles" replace />;
-  }
-
-  // The wizard is a one-time entrance. Once the server has recorded it as
-  // finished, the same settings live in the admin area and this route stays
-  // closed even to an admin who types it in.
-  if (setupCompleted) {
-    return <Navigate to="/admin/settings/general" replace />;
-  }
-
-  return (
-    <WizardProvider>
-      <WizardContent />
-    </WizardProvider>
-  );
+  if (loading || setupLoading || !messagesReady) return <Loading />;
+  if (!user) return setupRequired ? <AccountScreen /> : <Navigate to="/login" replace />;
+  return <SetupAdmin>{ready ? <ReadyScreen /> : <SetupSteps />}</SetupAdmin>;
 }

@@ -77225,6 +77225,18 @@
       "value": "Orang lain telah mengubah ini. Periksa pengaturan dan coba lagi."
     }
   ],
+  "web.admin.settings.requests.system.importExisting": [
+    {
+      "type": 0,
+      "value": "Impor pengaturan yang ada"
+    }
+  ],
+  "web.admin.settings.requests.system.importExistingHelp": [
+    {
+      "type": 0,
+      "value": "Menyalin server Silo yang diaktifkan untuk plugin ini, termasuk kunci API-nya, serta aturan perutean kompatibel yang sedang digunakan, tanpa mengubah aslinya."
+    }
+  ],
   "web.admin.settings.requests.system.label": [
     {
       "type": 0,

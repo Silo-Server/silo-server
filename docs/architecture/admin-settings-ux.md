@@ -43,8 +43,7 @@ A setting lives on the page whose name covers it. Public signups and
 self-service password reset only work with Silo passwords, so they sit with
 password sign-in on Sign-in. Logging holds every log setting, the server log
 and the activity log retention alike. General holds what the whole server runs
-on: its name and address, the trusted proxies beside the public URL (as the
-setup wizard presents them), the database pool, and Redis. Storage holds where
+on: its name and address, the trusted proxies beside the public URL, the database pool, and Redis. Storage holds where
 files go, including whether provider artwork is copied there. Its bucket
 sections show for S3 and Automatic. Local disk keeps avatars, diagnostics, and
 catalog artifacts in the local path, so it hides both, keeping private storage
@@ -75,6 +74,33 @@ Dashboard, so a server that deliberately runs without mail does not carry a
 dot forever. A healthy item is never shown. Hovering or focusing a settings
 page in the sidebar prefetches its code and values, so a click lands on a
 filled form rather than a skeleton.
+
+## First-run setup
+
+Setup (`web/src/pages/setup/`, `/setup`) is three screens, Account, Media and
+Choices, and a last page at `/setup/ready`. It is not a tour of the settings. A
+setting belongs in it only when one of these holds, however useful it is:
+
+1. Silo can't be used without it: the account, a library.
+2. It sends data out, so the admin gets a say first: online marker lookups,
+   marker sharing, the mobile push relay.
+3. It is costly to change after the first scan: the metadata language, and where
+   artwork is stored, which is one line that links to the Storage page.
+4. Most admins change it, and it needs no outside account or address: the server
+   name.
+
+Everything else has a default that works, and a page in the admin area. What
+people often want next (watch history, invitations, subtitles, downloads, an
+address outside the network) is a link on the last page. The graphics card is
+there only when Silo found none.
+
+Where setup is comes from the server, never from browser storage: whether an
+account exists, and `setup.completed`. The choices and `setup.completed` save in
+one request. Until then a banner on every admin page leads back
+(`SetupBanner`). Setup runs as the account's main profile, the only one with
+admin powers. Adding a library starts its scan, so what must be settled first
+sits on that screen, and only a folder whose name has one meaning starts
+chosen (`mediaFolders.ts`).
 
 ## User settings
 

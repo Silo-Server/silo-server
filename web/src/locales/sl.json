@@ -100361,6 +100361,18 @@
       "value": "Nekdo drug je to spremenil. Preverite nastavitve in poskusite znova."
     }
   ],
+  "web.admin.settings.requests.system.importExisting": [
+    {
+      "type": 0,
+      "value": "Uvozi obstoječe nastavitve"
+    }
+  ],
+  "web.admin.settings.requests.system.importExistingHelp": [
+    {
+      "type": 0,
+      "value": "Kopira omogočene strežnike aplikacije Silo za ta vtičnik, vključno z njihovimi ključi API, in združljiva pravila usmerjanja, ki so v uporabi, izvirnikov pa ne spremeni."
+    }
+  ],
   "web.admin.settings.requests.system.label": [
     {
       "type": 0,

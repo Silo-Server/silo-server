@@ -85464,6 +85464,18 @@
       "value": "Keegi teine muutis seda. Kontrollige seadistusi ja proovige uuesti."
     }
   ],
+  "web.admin.settings.requests.system.importExisting": [
+    {
+      "type": 0,
+      "value": "Impordi olemasolevad seadistused"
+    }
+  ],
+  "web.admin.settings.requests.system.importExistingHelp": [
+    {
+      "type": 0,
+      "value": "Kopeerib Silo lubatud serverid selle pistikprogrammi jaoks koos nende API-võtmetega ning kasutusel olevad ühilduvad suunamisreeglid, ilma originaale muutmata."
+    }
+  ],
   "web.admin.settings.requests.system.label": [
     {
       "type": 0,

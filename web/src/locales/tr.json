@@ -84176,6 +84176,18 @@
       "value": "Bunu başka biri değiştirdi. Ayarları kontrol edip tekrar deneyin."
     }
   ],
+  "web.admin.settings.requests.system.importExisting": [
+    {
+      "type": 0,
+      "value": "Mevcut ayarları içe aktar"
+    }
+  ],
+  "web.admin.settings.requests.system.importExistingHelp": [
+    {
+      "type": 0,
+      "value": "Silo’da bu eklenti için etkin olan sunucuları (API anahtarları dahil) ve kullanımdaki uyumlu yönlendirme kurallarını, asıllarını değiştirmeden kopyalar."
+    }
+  ],
   "web.admin.settings.requests.system.label": [
     {
       "type": 0,

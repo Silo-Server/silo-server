@@ -78063,6 +78063,18 @@
       "value": "其他人已變更此設定。請檢查設定，然後再試一次。"
     }
   ],
+  "web.admin.settings.requests.system.importExisting": [
+    {
+      "type": 0,
+      "value": "匯入現有設定"
+    }
+  ],
+  "web.admin.settings.requests.system.importExistingHelp": [
+    {
+      "type": 0,
+      "value": "複製 Silo 中此外掛程式已啟用的伺服器（包括其 API 金鑰）及使用中的相容路由規則，不會變更原始設定。"
+    }
+  ],
   "web.admin.settings.requests.system.label": [
     {
       "type": 0,

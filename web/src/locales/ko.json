@@ -77917,6 +77917,18 @@
       "value": "다른 사용자가 이 설정을 변경했어요. 설정을 확인하고 다시 시도해 주세요."
     }
   ],
+  "web.admin.settings.requests.system.importExisting": [
+    {
+      "type": 0,
+      "value": "기존 설정 가져오기"
+    }
+  ],
+  "web.admin.settings.requests.system.importExistingHelp": [
+    {
+      "type": 0,
+      "value": "이 플러그인용으로 활성화된 Silo 서버(API 키 포함)와 사용 중인 호환 라우팅 규칙을 복사해요. 원본은 변경되지 않아요."
+    }
+  ],
   "web.admin.settings.requests.system.label": [
     {
       "type": 0,

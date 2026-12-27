@@ -100628,6 +100628,18 @@
       "value": "Niekto iný to medzitým zmenil. Skontrolujte nastavenia a skúste to znova."
     }
   ],
+  "web.admin.settings.requests.system.importExisting": [
+    {
+      "type": 0,
+      "value": "Importovať existujúce nastavenia"
+    }
+  ],
+  "web.admin.settings.requests.system.importExistingHelp": [
+    {
+      "type": 0,
+      "value": "Skopíruje servery povolené v aplikácii Silo pre tento doplnok vrátane ich kľúčov API, ako aj používané kompatibilné pravidlá smerovania, pričom originály nezmení."
+    }
+  ],
   "web.admin.settings.requests.system.label": [
     {
       "type": 0,

@@ -92320,6 +92320,18 @@
       "value": "Un’altra persona ha modificato questa opzione. Controlla le impostazioni e riprova."
     }
   ],
+  "web.admin.settings.requests.system.importExisting": [
+    {
+      "type": 0,
+      "value": "Importa impostazioni esistenti"
+    }
+  ],
+  "web.admin.settings.requests.system.importExistingHelp": [
+    {
+      "type": 0,
+      "value": "Copia i server attivi di Silo per questo plugin, incluse le relative chiavi API, e le regole di instradamento compatibili in uso, senza modificare gli originali."
+    }
+  ],
   "web.admin.settings.requests.system.label": [
     {
       "type": 0,

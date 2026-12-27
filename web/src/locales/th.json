@@ -78385,6 +78385,18 @@
       "value": "มีผู้อื่นเปลี่ยนแปลงสิ่งนี้แล้ว โปรดตรวจสอบการตั้งค่าแล้วลองอีกครั้ง"
     }
   ],
+  "web.admin.settings.requests.system.importExisting": [
+    {
+      "type": 0,
+      "value": "นำเข้าการตั้งค่าที่มีอยู่"
+    }
+  ],
+  "web.admin.settings.requests.system.importExistingHelp": [
+    {
+      "type": 0,
+      "value": "คัดลอกเซิร์ฟเวอร์ที่เปิดใช้ใน Silo สำหรับปลั๊กอินนี้ รวมถึงคีย์ API ของเซิร์ฟเวอร์เหล่านั้น และกฎการกำหนดเส้นทางที่เข้ากันได้ซึ่งใช้งานอยู่ โดยไม่เปลี่ยนแปลงต้นฉบับ"
+    }
+  ],
   "web.admin.settings.requests.system.label": [
     {
       "type": 0,

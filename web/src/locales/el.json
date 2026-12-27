@@ -85140,6 +85140,18 @@
       "value": "Κάποιος άλλος άλλαξε αυτή τη ρύθμιση. Ελέγξτε τις ρυθμίσεις και δοκιμάστε ξανά."
     }
   ],
+  "web.admin.settings.requests.system.importExisting": [
+    {
+      "type": 0,
+      "value": "Εισαγωγή υπαρχουσών ρυθμίσεων"
+    }
+  ],
+  "web.admin.settings.requests.system.importExistingHelp": [
+    {
+      "type": 0,
+      "value": "Αντιγράφει τους ενεργοποιημένους διακομιστές του Silo για αυτό το πρόσθετο, μαζί με τα κλειδιά API τους, καθώς και τους συμβατούς κανόνες δρομολόγησης που χρησιμοποιούνται, χωρίς να αλλάζει τα πρωτότυπα."
+    }
+  ],
   "web.admin.settings.requests.system.label": [
     {
       "type": 0,

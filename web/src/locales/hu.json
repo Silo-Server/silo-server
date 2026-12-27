@@ -84620,6 +84620,18 @@
       "value": "Valaki más módosította ezt. Ellenőrizze a beállításokat, és próbálja újra."
     }
   ],
+  "web.admin.settings.requests.system.importExisting": [
+    {
+      "type": 0,
+      "value": "Meglévő beállítások importálása"
+    }
+  ],
+  "web.admin.settings.requests.system.importExistingHelp": [
+    {
+      "type": 0,
+      "value": "Átmásolja a Silo ehhez a bővítményhez engedélyezett szervereit az API-kulcsaikkal együtt, valamint a használatban lévő kompatibilis útválasztási szabályokat, az eredetiek módosítása nélkül."
+    }
+  ],
   "web.admin.settings.requests.system.label": [
     {
       "type": 0,

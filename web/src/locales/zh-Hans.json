@@ -77877,6 +77877,18 @@
       "value": "其他人更改了此设置。请检查设置，然后重试。"
     }
   ],
+  "web.admin.settings.requests.system.importExisting": [
+    {
+      "type": 0,
+      "value": "导入现有设置"
+    }
+  ],
+  "web.admin.settings.requests.system.importExistingHelp": [
+    {
+      "type": 0,
+      "value": "复制Silo中为此插件启用的服务器（包括其API密钥）以及正在使用的兼容路由规则，不会更改原有设置。"
+    }
+  ],
   "web.admin.settings.requests.system.label": [
     {
       "type": 0,

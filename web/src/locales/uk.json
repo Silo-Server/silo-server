@@ -100349,6 +100349,18 @@
       "value": "Хтось інший змінив це. Перевірте налаштування й спробуйте ще раз."
     }
   ],
+  "web.admin.settings.requests.system.importExisting": [
+    {
+      "type": 0,
+      "value": "Імпортувати наявні налаштування"
+    }
+  ],
+  "web.admin.settings.requests.system.importExistingHelp": [
+    {
+      "type": 0,
+      "value": "Копіює ввімкнені сервери Silo для цього плагіна разом з їхніми ключами API, а також сумісні правила маршрутизації, що використовуються, не змінюючи оригіналів."
+    }
+  ],
   "web.admin.settings.requests.system.label": [
     {
       "type": 0,

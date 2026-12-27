@@ -209,8 +209,8 @@ export function FolderFields({ form }: { form: LibraryFormController }) {
 
 /**
  * The library's real-time monitoring switch and the server's status line for
- * it. It stays out of FolderFields, which the setup wizard also renders, so
- * only the admin library editor fetches the monitoring status.
+ * it. It stays out of FolderFields, so the folder list never waits on the
+ * monitoring status.
  */
 export function RealtimeMonitoringFields({ form }: { form: LibraryFormController }) {
   const t = useT();

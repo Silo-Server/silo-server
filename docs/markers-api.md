@@ -14,8 +14,9 @@ exempt.
 
 New installations include TheIntroDB and default to online markers with local
 detection as a fallback (`markers.mode=both`). Online markers are saved to the
-library by default. The setup wizard offers separate controls for online lookup
-and local detection before automatic lookup begins. New TV and mixed libraries
+library by default. First-run setup asks about online lookup, which sends title
+IDs to other services, before any lookup begins; local detection is on Playback
+settings. New TV and mixed libraries
 created in the web UI enable local detection by default; new movie libraries
 leave it off, since movie credits are best effort. Existing library choices are
 preserved. Local detection only runs in libraries where it is enabled.
@@ -133,8 +134,8 @@ admin changes stick, and a reinstall starts from the defaults again.
 whose manifest turns sharing on. The server setting `markers.share_by_default`
 (`true` or `false`) decides whether those defaults apply; they apply only when
 it is `true`. A new server leaves it unset until the admin saves the setup
-wizard's Features step, which shows sharing as on, so a server whose admin
-never saves that step starts every provider with sharing off. A migration
+wizard's Choices screen, which shows sharing as on, so a server whose admin
+never saves that screen starts every provider with sharing off. A migration
 stored `true` on servers set up before the wizard saved the choice. Changing it
 to `false` also turns contribution and automatic sharing off for existing
 providers whose manifest turns sharing on. That change commits

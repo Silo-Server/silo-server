@@ -24,6 +24,8 @@ interface FolderBrowserProps {
   onOpenChange: (open: boolean) => void;
   onSelect: (paths: string[]) => void;
   existingPaths?: string[];
+  /** The folder to open in; the file system root without one. */
+  initialPath?: string;
 }
 
 const ROOT_PATH = "/";
@@ -35,10 +37,11 @@ export default function FolderBrowser({
   onOpenChange,
   onSelect,
   existingPaths = [],
+  initialPath = ROOT_PATH,
 }: FolderBrowserProps) {
   const t = useT();
-  const [currentPath, setCurrentPath] = useState(ROOT_PATH);
-  const [draftPath, setDraftPath] = useState(ROOT_PATH);
+  const [currentPath, setCurrentPath] = useState(initialPath);
+  const [draftPath, setDraftPath] = useState(initialPath);
   // A validation failure: the server's text, or a catalog message of the dialog's own.
   const [validationError, setValidationError] = useState<string | { key: MessageKey }>("");
   const [selectedPaths, setSelectedPaths] = useState<Set<string>>(new Set());

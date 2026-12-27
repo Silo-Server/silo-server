@@ -92188,6 +92188,18 @@
       "value": "Quelqu’un d’autre a modifié ce paramètre. Vérifiez les paramètres et réessayez."
     }
   ],
+  "web.admin.settings.requests.system.importExisting": [
+    {
+      "type": 0,
+      "value": "Importer les paramètres existants"
+    }
+  ],
+  "web.admin.settings.requests.system.importExistingHelp": [
+    {
+      "type": 0,
+      "value": "Copie les serveurs activés de Silo pour cette extension, y compris leurs clés API, ainsi que les règles de routage compatibles en cours d’utilisation, sans modifier les originaux."
+    }
+  ],
   "web.admin.settings.requests.system.label": [
     {
       "type": 0,

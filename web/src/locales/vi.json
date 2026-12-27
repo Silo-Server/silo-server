@@ -85108,6 +85108,18 @@
       "value": "Người khác đã thay đổi mục này. Kiểm tra cài đặt và thử lại."
     }
   ],
+  "web.admin.settings.requests.system.importExisting": [
+    {
+      "type": 0,
+      "value": "Nhập cài đặt hiện có"
+    }
+  ],
+  "web.admin.settings.requests.system.importExistingHelp": [
+    {
+      "type": 0,
+      "value": "Sao chép các máy chủ đang bật của Silo cho plugin này, bao gồm khóa API của chúng, cùng các quy tắc định tuyến tương thích đang dùng mà không thay đổi bản gốc."
+    }
+  ],
   "web.admin.settings.requests.system.label": [
     {
       "type": 0,

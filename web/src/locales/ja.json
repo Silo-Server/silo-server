@@ -77413,6 +77413,18 @@
       "value": "他のユーザーがこの設定を変更しました。設定を確認して、もう一度お試しください。"
     }
   ],
+  "web.admin.settings.requests.system.importExisting": [
+    {
+      "type": 0,
+      "value": "既存の設定をインポート"
+    }
+  ],
+  "web.admin.settings.requests.system.importExistingHelp": [
+    {
+      "type": 0,
+      "value": "このプラグイン用にSiloで有効になっているサーバー（APIキーを含む）と、使用中の互換性のあるルーティングルールをコピーします。元の設定は変更されません。"
+    }
+  ],
   "web.admin.settings.requests.system.label": [
     {
       "type": 0,

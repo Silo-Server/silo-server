@@ -92620,6 +92620,18 @@
       "value": "Altcineva a modificat această setare. Verificați setările și încercați din nou."
     }
   ],
+  "web.admin.settings.requests.system.importExisting": [
+    {
+      "type": 0,
+      "value": "Importarea setărilor existente"
+    }
+  ],
+  "web.admin.settings.requests.system.importExistingHelp": [
+    {
+      "type": 0,
+      "value": "Copiază serverele activate din Silo pentru acest plugin, inclusiv cheile lor API, precum și regulile de rutare compatibile aflate în uz, fără a modifica originalele."
+    }
+  ],
   "web.admin.settings.requests.system.label": [
     {
       "type": 0,

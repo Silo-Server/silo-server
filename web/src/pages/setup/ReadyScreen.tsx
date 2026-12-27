@@ -1,0 +1,333 @@
+import {
+  ChevronRight,
+  Captions,
+  Cpu,
+  Download,
+  Globe,
+  History,
+  UserPlus,
+  type LucideIcon,
+} from "lucide-react";
+import { useQuery } from "@tanstack/react-query";
+import { Link, Navigate } from "react-router";
+import { toast } from "sonner";
+
+import type { Library, ScanRun } from "@/api/types";
+import { v2 } from "@/api/v2/request";
+import { libraryScanProgressPercent } from "@/components/admin/libraries/libraryActivityHelpers";
+import { libraryTypeMeta } from "@/components/admin/libraries/libraryTypes";
+import { appCodesAvailable } from "@/components/appKeys/appCodeAvailability";
+import { OpenInSiloSection } from "@/components/appKeys/OpenInSiloSection";
+import { PosterArt } from "@/components/calm/PosterTile";
+import { useEventChannel } from "@/components/realtimeEventsContext";
+import { Button } from "@/components/ui/button";
+import { useAppKeyCapability } from "@/hooks/queries/appKeySession";
+import { useAdminLibraries, useScanLibrary } from "@/hooks/queries/admin/libraries";
+import { useActiveScans } from "@/hooks/queries/admin/scans";
+import { useAdminServerSettings } from "@/hooks/queries/admin/settings";
+import { useHWAccelDetection } from "@/hooks/queries/admin/system";
+import { useAuth } from "@/hooks/useAuth";
+import { useT, type MessageKey } from "@/i18n";
+import { formatLocale } from "@/lib/appLocale";
+import { copyTextToClipboard } from "@/lib/clipboard";
+import { hardwareVerified } from "@/pages/admin-settings/playbackSettings.utils";
+
+import { SetupHeading, SetupPage } from "./SetupFrame";
+
+const POSTERS = 12;
+const REFRESH_MS = 4_000;
+// Matching goes on after a scan ends. Give it a few minutes, not forever: a
+// small library never fills the wall.
+const MATCHING_READS = 45;
+
+/** Titles that already have artwork; a match can take a while to bring it. */
+function withPosters<T extends { poster_url?: string }>(items: T[] | undefined): T[] {
+  return (items ?? []).filter((item) => item.poster_url);
+}
+
+/** The newest titles, read again while a scan may still add some. */
+function useNewestTitles(refresh: boolean) {
+  const { profile } = useAuth();
+  return useQuery({
+    queryKey: ["setup", "newest-titles", profile?.id],
+    queryFn: ({ signal }) =>
+      v2("GET /api/v2/catalog", {
+        query: { sort: "-added_at", limit: 2 * POSTERS, skip_total: true, poster_width: 300 },
+        signal,
+      }),
+    refetchInterval: (query) =>
+      refresh ||
+      (withPosters(query.state.data?.items).length < POSTERS &&
+        query.state.dataUpdateCount < MATCHING_READS)
+        ? REFRESH_MS
+        : false,
+  });
+}
+
+export function ReadyScreen() {
+  const t = useT();
+  useEventChannel("scans");
+  const { data: activeScans = [] } = useActiveScans();
+  const settings = useAdminServerSettings();
+  const librariesQuery = useAdminLibraries();
+  const libraries = librariesQuery.data ?? [];
+  const scanning = activeScans.length > 0;
+  const titles = useNewestTitles(scanning);
+  const posters = withPosters(titles.data?.items);
+
+  // Opened by address before setup ended.
+  if (settings.data && settings.data["setup.completed"] !== "true") {
+    return <Navigate to="/setup" replace />;
+  }
+
+  const hasTitles = (titles.data?.items.length ?? 0) > 0;
+  const noLibraries = librariesQuery.data !== undefined && libraries.length === 0;
+  const waiting = scanning || libraries.some((library) => library.last_scanned_at === null);
+  let lede: MessageKey = "web.setup.ready.ledeNothingFound";
+  if (noLibraries) lede = "web.setup.ready.ledeNoLibraries";
+  else if (waiting) lede = "web.setup.ready.ledeScanning";
+  else if (hasTitles) lede = "web.setup.ready.ledeDone";
+
+  return (
+    <SetupPage wide>
+      <div className="setup-ready-top">
+        <SetupHeading title={t("web.setup.done.title")} lede={t(lede)} />
+        <Button asChild size="lg">
+          {noLibraries ? (
+            <Link to="/admin/libraries">{t("web.setup.ready.addLibrary")}</Link>
+          ) : (
+            <Link to="/">{t(hasTitles ? "web.setup.ready.watch" : "web.setup.ready.goHome")}</Link>
+          )}
+        </Button>
+      </div>
+
+      {noLibraries ? null : (
+        <div className="setup-posters" aria-hidden={hasTitles || undefined}>
+          {Array.from({ length: POSTERS }, (_, index) => {
+            const item = posters[index];
+            return item ? (
+              <PosterArt
+                key={item.content_id}
+                posterUrl={item.poster_url}
+                thumbhash={item.poster_thumbhash}
+                className="setup-poster"
+              />
+            ) : (
+              <div key={index} className="setup-poster" data-empty="true" />
+            );
+          })}
+          {!hasTitles && waiting ? (
+            <p className="setup-posters-note">{t("web.setup.ready.waitingForPosters")}</p>
+          ) : null}
+        </div>
+      )}
+
+      <div className="setup-ready-columns">
+        <div className="space-y-10">
+          {libraries.length > 0 ? (
+            <section aria-labelledby="setup-scans">
+              <h2 id="setup-scans" className="setup-subheading">
+                {t("web.setup.ready.librariesTitle")}
+              </h2>
+              <ul className="setup-list">
+                {libraries.map((library) => (
+                  <LibraryScan
+                    key={library.id}
+                    library={library}
+                    scans={activeScans.filter((scan) => scan.library_id === library.id)}
+                  />
+                ))}
+              </ul>
+            </section>
+          ) : null}
+          <Devices />
+        </div>
+        <NextSteps settings={settings.data} />
+      </div>
+    </SetupPage>
+  );
+}
+
+function LibraryScan({ library, scans }: { library: Library; scans: ScanRun[] }) {
+  const t = useT();
+  const scan = useScanLibrary();
+  const meta = libraryTypeMeta(library.type);
+  const percent = libraryScanProgressPercent(scans);
+  let state: string;
+  if (scans.some((entry) => entry.status === "running")) {
+    state =
+      percent === null
+        ? t("web.setup.ready.scanRunning")
+        : t("web.setup.ready.scanPercent", {
+            percent: new Intl.NumberFormat(formatLocale(), { style: "percent" }).format(
+              percent / 100,
+            ),
+          });
+  } else if (scans.length > 0) state = t("web.setup.ready.scanQueued");
+  else if (library.last_scanned_at) state = t("web.setup.ready.scanDone");
+  else state = t("web.setup.ready.scanNone");
+
+  return (
+    <li className="setup-library">
+      <meta.icon className="text-muted-foreground size-5" aria-hidden="true" />
+      <div className="min-w-0 flex-1">
+        <p dir="auto" className="align-with-page truncate font-medium">
+          {library.name}
+        </p>
+        <p className="text-muted-foreground text-sm">{state}</p>
+        {library.scan_warning_message ? (
+          <p className="text-warning text-sm">{library.scan_warning_message}</p>
+        ) : null}
+      </div>
+      {scans.length === 0 && (!library.last_scanned_at || library.scan_warning_message) ? (
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          disabled={scan.isPending}
+          onClick={() => scan.mutate(library.id)}
+        >
+          {t("web.setup.ready.scanNow")}
+        </Button>
+      ) : null}
+    </li>
+  );
+}
+
+function isThisDevice(hostname: string): boolean {
+  return (
+    hostname === "localhost" ||
+    hostname.endsWith(".localhost") ||
+    hostname === "[::1]" ||
+    hostname.startsWith("127.")
+  );
+}
+
+/**
+ * How to reach the server from another device. The address always shows: app
+ * codes are off on most servers, and a code made on localhost names an
+ * address no other device can open.
+ */
+function Devices() {
+  const t = useT();
+  const capability = useAppKeyCapability();
+  const { origin, hostname, port, protocol } = window.location;
+  const local = isThisDevice(hostname);
+  return (
+    <section aria-labelledby="setup-devices" className="space-y-3">
+      <h2 id="setup-devices" className="setup-subheading">
+        {t("web.setup.ready.deviceTitle")}
+      </h2>
+      {local ? (
+        <p className="setup-note">
+          {t("web.setup.ready.deviceLocalhost", {
+            port: port || (protocol === "https:" ? "443" : "80"),
+          })}
+        </p>
+      ) : (
+        <>
+          <p className="setup-note">{t("web.setup.ready.deviceBody")}</p>
+          <div className="setup-address">
+            <code dir="ltr">{origin}</code>
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              onClick={() =>
+                void copyTextToClipboard(origin).then(
+                  () => toast.success(t("web.setup.ready.copied")),
+                  () => {},
+                )
+              }
+            >
+              {t("web.setup.ready.copyAddress")}
+            </Button>
+          </div>
+          {appCodesAvailable(capability) ? <OpenInSiloSection /> : null}
+        </>
+      )}
+    </section>
+  );
+}
+
+interface NextStep {
+  to: string;
+  icon: LucideIcon;
+  title: MessageKey;
+  detail: MessageKey;
+}
+
+const NEXT_STEPS: NextStep[] = [
+  {
+    to: "/admin/history-import",
+    icon: History,
+    title: "web.setup.ready.nextHistory",
+    detail: "web.setup.ready.nextHistoryDetail",
+  },
+  // Before inviting people: an invitation link needs the public address.
+  {
+    to: "/admin/settings/general",
+    icon: Globe,
+    title: "web.setup.ready.nextRemote",
+    detail: "web.setup.ready.nextRemoteDetail",
+  },
+  {
+    to: "/admin/users",
+    icon: UserPlus,
+    title: "web.setup.ready.nextInvite",
+    detail: "web.setup.ready.nextInviteDetail",
+  },
+  {
+    to: "/admin/settings/providers",
+    icon: Captions,
+    title: "web.setup.ready.nextSubtitles",
+    detail: "web.setup.ready.nextSubtitlesDetail",
+  },
+  {
+    to: "/admin/settings/downloads",
+    icon: Download,
+    title: "web.setup.ready.nextDownloads",
+    detail: "web.setup.ready.nextDownloadsDetail",
+  },
+];
+
+const GRAPHICS_STEP: NextStep = {
+  to: "/admin/settings/playback",
+  icon: Cpu,
+  title: "web.setup.ready.nextGraphics",
+  detail: "web.setup.ready.nextGraphicsDetail",
+};
+
+function NextSteps({ settings }: { settings: Record<string, string> | undefined }) {
+  const t = useT();
+  // Only a server left on automatic is worth telling: one with transcoding or
+  // acceleration turned off was set that way.
+  const automatic =
+    settings !== undefined &&
+    settings["playback.transcode_enabled"] !== "false" &&
+    (settings["playback.hw_accel"] || "auto") === "auto";
+  const hardware = useHWAccelDetection(automatic);
+  const noHardware = automatic && hardware.data !== undefined && !hardwareVerified(hardware.data);
+  const steps = noHardware ? [...NEXT_STEPS, GRAPHICS_STEP] : NEXT_STEPS;
+  return (
+    <section aria-labelledby="setup-next">
+      <h2 id="setup-next" className="setup-subheading">
+        {t("web.setup.ready.nextTitle")}
+      </h2>
+      <ul className="setup-list">
+        {steps.map((step) => (
+          <li key={step.to}>
+            <Link to={step.to} className="setup-next">
+              <step.icon className="text-muted-foreground size-5 shrink-0" aria-hidden="true" />
+              <span className="min-w-0 flex-1">
+                <span className="block font-medium">{t(step.title)}</span>
+                <span className="text-muted-foreground block text-sm">{t(step.detail)}</span>
+              </span>
+              <ChevronRight className="text-muted-foreground size-4 shrink-0" aria-hidden="true" />
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}

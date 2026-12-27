@@ -84488,6 +84488,18 @@
       "value": "किसी और ने इसे बदल दिया है। सेटिंग जाँचें और फिर से कोशिश करें।"
     }
   ],
+  "web.admin.settings.requests.system.importExisting": [
+    {
+      "type": 0,
+      "value": "मौजूदा सेटिंग इंपोर्ट करें"
+    }
+  ],
+  "web.admin.settings.requests.system.importExistingHelp": [
+    {
+      "type": 0,
+      "value": "मूल सेटिंग बदले बिना, इस प्लगइन के लिए Silo के चालू सर्वर, उनकी API कुंजियों समेत, और इस्तेमाल हो रहे कंपैटिबल रूटिंग नियम कॉपी करता है।"
+    }
+  ],
   "web.admin.settings.requests.system.label": [
     {
       "type": 0,

@@ -84756,6 +84756,18 @@
       "value": "En anden har ændret dette. Tjek indstillingerne, og prøv igen."
     }
   ],
+  "web.admin.settings.requests.system.importExisting": [
+    {
+      "type": 0,
+      "value": "Importér eksisterende indstillinger"
+    }
+  ],
+  "web.admin.settings.requests.system.importExistingHelp": [
+    {
+      "type": 0,
+      "value": "Kopierer Silos aktiverede servere for dette plugin, inklusive deres API-nøgler, og kompatible routingregler i brug uden at ændre originalerne."
+    }
+  ],
   "web.admin.settings.requests.system.label": [
     {
       "type": 0,

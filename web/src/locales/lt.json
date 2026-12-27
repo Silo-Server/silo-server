@@ -101301,6 +101301,18 @@
       "value": "Kažkas kitas tai pakeitė. Patikrinkite nustatymus ir bandykite dar kartą."
     }
   ],
+  "web.admin.settings.requests.system.importExisting": [
+    {
+      "type": 0,
+      "value": "Importuoti esamus nustatymus"
+    }
+  ],
+  "web.admin.settings.requests.system.importExistingHelp": [
+    {
+      "type": 0,
+      "value": "Nukopijuoja šiam papildiniui įjungtus „Silo“ serverius kartu su jų API raktais ir naudojamas suderinamas maršruto parinkimo taisykles. Originalai nekeičiami."
+    }
+  ],
   "web.admin.settings.requests.system.label": [
     {
       "type": 0,

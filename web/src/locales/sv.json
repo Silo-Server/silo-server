@@ -84700,6 +84700,18 @@
       "value": "Någon annan har ändrat detta. Kontrollera inställningarna och försök igen."
     }
   ],
+  "web.admin.settings.requests.system.importExisting": [
+    {
+      "type": 0,
+      "value": "Importera befintliga inställningar"
+    }
+  ],
+  "web.admin.settings.requests.system.importExistingHelp": [
+    {
+      "type": 0,
+      "value": "Kopierar Silos aktiverade servrar för det här pluginet, inklusive deras API-nycklar, och kompatibla routningsregler som används, utan att ändra originalen."
+    }
+  ],
   "web.admin.settings.requests.system.label": [
     {
       "type": 0,

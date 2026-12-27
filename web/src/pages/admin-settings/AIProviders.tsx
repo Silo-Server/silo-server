@@ -292,7 +292,7 @@ const CHATGPT_TYPE = "chatgpt";
  * key. `types` is never empty while the dialog is open. `capability` is what a
  * new custom endpoint is assumed to serve until the administrator says
  * otherwise. It stays open while Add is pending, so a caller staging the new
- * provider from `onCreated` (the setup wizard) gets it before moving on.
+ * provider from `onCreated` gets it before moving on.
  */
 function AddAIProviderDialog({
   open,

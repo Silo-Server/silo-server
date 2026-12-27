@@ -77213,6 +77213,18 @@
       "value": "Orang lain telah mengubah ini. Semak tetapan dan cuba lagi."
     }
   ],
+  "web.admin.settings.requests.system.importExisting": [
+    {
+      "type": 0,
+      "value": "Import tetapan sedia ada"
+    }
+  ],
+  "web.admin.settings.requests.system.importExistingHelp": [
+    {
+      "type": 0,
+      "value": "Menyalin pelayan Silo yang didayakan untuk pemalam ini, termasuk kunci API pelayan itu, serta peraturan penghalaan serasi yang sedang digunakan, tanpa mengubah yang asal."
+    }
+  ],
   "web.admin.settings.requests.system.label": [
     {
       "type": 0,

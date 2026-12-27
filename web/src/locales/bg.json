@@ -85068,6 +85068,18 @@
       "value": "Някой друг е променил това. Проверете настройките и опитайте отново."
     }
   ],
+  "web.admin.settings.requests.system.importExisting": [
+    {
+      "type": 0,
+      "value": "Импортиране на съществуващите настройки"
+    }
+  ],
+  "web.admin.settings.requests.system.importExistingHelp": [
+    {
+      "type": 0,
+      "value": "Копира включените сървъри на Silo за този плъгин, заедно с API ключовете им, както и използваните съвместими правила за маршрутизиране, без да променя оригиналите."
+    }
+  ],
   "web.admin.settings.requests.system.label": [
     {
       "type": 0,

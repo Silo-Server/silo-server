@@ -41,7 +41,6 @@ export interface UseLibraryFormOptions {
   library: Library | null;
   onClose?: () => void;
   onSaved?: (library: Library) => void;
-  resetAfterCreate?: boolean;
 }
 
 function contentLevelsForType(libraryType: string): string[] {
@@ -176,12 +175,7 @@ function buildProviderChainBody(activeLevelChains: Record<string, LevelChainItem
   };
 }
 
-export function useLibraryForm({
-  library,
-  onClose,
-  onSaved,
-  resetAfterCreate = false,
-}: UseLibraryFormOptions) {
+export function useLibraryForm({ library, onClose, onSaved }: UseLibraryFormOptions) {
   const t = useT();
   const [name, setName] = useState(library?.name ?? "");
   const [paths, setPaths] = useState<string[]>(library?.paths?.length ? library.paths : [""]);
@@ -334,13 +328,7 @@ export function useLibraryForm({
 
   function finishCreate(created: Library) {
     onSaved?.(created);
-    if (resetAfterCreate) {
-      setName("");
-      setPaths([""]);
-      setSubmitAttempted(false);
-    } else {
-      onClose?.();
-    }
+    onClose?.();
   }
 
   function submit(): { ok: boolean; errors: LibraryFormErrors } {

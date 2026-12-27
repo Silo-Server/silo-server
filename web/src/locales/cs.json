@@ -100524,6 +100524,18 @@
       "value": "Někdo jiný toto nastavení změnil. Zkontrolujte nastavení a zkuste to znovu."
     }
   ],
+  "web.admin.settings.requests.system.importExisting": [
+    {
+      "type": 0,
+      "value": "Importovat stávající nastavení"
+    }
+  ],
+  "web.admin.settings.requests.system.importExistingHelp": [
+    {
+      "type": 0,
+      "value": "Zkopíruje servery Silo povolené pro tento plugin včetně jejich klíčů API a používaná kompatibilní pravidla směrování. Originály zůstanou beze změny."
+    }
+  ],
   "web.admin.settings.requests.system.label": [
     {
       "type": 0,

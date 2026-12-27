@@ -332,7 +332,9 @@ for the operational location. Endpoint scheme and host and bucket names compare
 case-insensitively, and prefixes ignore slashes, so an edit that only restyles
 a value saves directly. For a locked location, the admin settings page opens a
 managed transition when the backend, local path, public S3 location, or private
-S3 location changes. The setup wizard keeps locked location fields read-only.
+S3 location changes. First-run setup has no storage fields: it links to that page
+until the location locks, and holds its Add button while a saved change waits for
+a restart or the lock state is unknown.
 Independently of the lock, an explicit `s3` backend without a public bucket is
 rejected as invalid, since the store could not open on restart.
 

@@ -764,7 +764,7 @@ export function useRemoveJellyfinCompatWeb() {
   };
 }
 
-/** Reads one stored setting for the setup wizard. Protected/empty values stay absent. */
+/** Reads one stored setting. Protected/empty values stay absent. */
 export function useAdminSettingValue(key: string) {
   const profileContext = captureProfileRequestContext();
   return useQuery({

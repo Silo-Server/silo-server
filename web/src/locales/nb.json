@@ -84816,6 +84816,18 @@
       "value": "Noen andre har endret dette. Sjekk innstillingene og prøv igjen."
     }
   ],
+  "web.admin.settings.requests.system.importExisting": [
+    {
+      "type": 0,
+      "value": "Importer eksisterende innstillinger"
+    }
+  ],
+  "web.admin.settings.requests.system.importExistingHelp": [
+    {
+      "type": 0,
+      "value": "Kopierer Silos aktiverte servere for dette programtillegget, inkludert API-nøklene deres, og kompatible rutingsregler som er i bruk, uten å endre originalene."
+    }
+  ],
   "web.admin.settings.requests.system.label": [
     {
       "type": 0,

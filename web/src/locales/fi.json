@@ -84884,6 +84884,18 @@
       "value": "Joku muu muutti tätä. Tarkista asetukset ja yritä uudelleen."
     }
   ],
+  "web.admin.settings.requests.system.importExisting": [
+    {
+      "type": 0,
+      "value": "Nykyisten asetusten tuonti"
+    }
+  ],
+  "web.admin.settings.requests.system.importExistingHelp": [
+    {
+      "type": 0,
+      "value": "Kopioi tälle laajennukselle Silon käyttöön otetut palvelimet API-avaimineen sekä käytössä olevat yhteensopivat reitityssäännöt muuttamatta alkuperäisiä."
+    }
+  ],
   "web.admin.settings.requests.system.label": [
     {
       "type": 0,

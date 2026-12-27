@@ -113379,6 +113379,18 @@
       "value": "غيّر شخص آخر هذا. تحقق من الإعدادات وحاول مرة أخرى."
     }
   ],
+  "web.admin.settings.requests.system.importExisting": [
+    {
+      "type": 0,
+      "value": "استيراد الإعدادات الحالية"
+    }
+  ],
+  "web.admin.settings.requests.system.importExistingHelp": [
+    {
+      "type": 0,
+      "value": "ينسخ خوادم Silo المفعّلة لهذا المكون الإضافي، بما في ذلك مفاتيح API الخاصة بها، وقواعد التوجيه المتوافقة المستخدمة حاليًا، دون تغيير النسخ الأصلية."
+    }
+  ],
   "web.admin.settings.requests.system.label": [
     {
       "type": 0,

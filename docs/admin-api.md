@@ -3690,13 +3690,14 @@ otherwise identical configuration.
 ## Setup completion marker
 
 `setup.completed` is an ordinary boolean server setting. The web setup wizard
-writes it as `true` from its final screen, and the public `GET
+writes it as `true` in the same request as its last choices, and the public `GET
 /api/v2/system/setup` response reports it as `wizard_completed` (only once
-`needs_setup` is false). The web client redirects `/setup` to the admin area
-whenever it is true. The migration that introduced the key set it for every
+`needs_setup` is false). While it is false, every web admin page shows a banner
+that leads back to `/setup`; once it is true, `/setup` opens its last screen,
+`/setup/ready`. The migration that introduced the key set it for every
 install that already had an account, since those had finished or abandoned
 setup on a build that could not record it. Clearing it through the settings
-API reopens the wizard for the next admin visit; nothing else reads it.
+API reopens setup and pauses online marker lookups, which wait for it.
 
 ## Profile custom sections
 
