@@ -31,7 +31,7 @@ func NewProfileSubtitles(raw string) (map[string]json.RawMessage, error) {
 	}
 	for key, value := range values {
 		switch key {
-		case settingskeys.PlaybackSubtitleLanguage, settingskeys.PlaybackSubtitleMode,
+		case settingskeys.PlaybackSubtitleLanguage, settingskeys.PlaybackSubtitleFallbackLanguage, settingskeys.PlaybackSubtitleMode,
 			settingskeys.PlaybackShowForcedSubtitles, settingskeys.PlaybackSubtitleAppearance:
 		default:
 			return nil, fmt.Errorf("unsupported subtitle setting %q", key)

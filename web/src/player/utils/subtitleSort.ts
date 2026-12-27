@@ -204,6 +204,11 @@ export interface SubtitleAutoSelectOptions {
   tracks: PlayerSubtitleInfo[];
   /** Effective subtitle language: null for none set, "" for "no subtitles". */
   preferredLanguage: string | null;
+  /**
+   * Effective fallback subtitle language, used when no playable track is in the
+   * preferred language. null, "" and und mean none.
+   */
+  fallbackLanguage?: string | null;
   preferredTrackSignature?: PlayerSubtitleTrackSignature | null;
   /** The track already chosen; it wins when several match the signature. */
   currentTrackIndex?: number | null;
@@ -234,6 +239,10 @@ function findForcedSubtitleIndex(
  * track, when forced subtitles are on); any other audio gets the subtitle
  * language's best full track. With no subtitle language set, Auto shows no full
  * subtitles. Unknown audio never counts as a match.
+ *
+ * A fallback language is tried when the preferred language has no playable
+ * track. In Auto, audio already in the fallback language needs no full
+ * subtitles either; Always ignores the audio.
  */
 export function resolveSubtitleAutoSelect(options: SubtitleAutoSelectOptions): number | null {
   const {
@@ -250,6 +259,12 @@ export function resolveSubtitleAutoSelect(options: SubtitleAutoSelectOptions): n
   if (playable.length === 0) return null;
   const preferredSubtitleLang = normalizeConcreteLanguage(preferredLanguage);
   const audioLang = normalizeConcreteLanguage(options.audioLanguage);
+  // A regional variant of the preferred language was already tried with it.
+  const fallbackCandidate = normalizeConcreteLanguage(options.fallbackLanguage);
+  const fallbackLang =
+    preferredSubtitleLang && !sameLanguageCode(fallbackCandidate, preferredSubtitleLang)
+      ? fallbackCandidate
+      : null;
   const forcedForAudio = () =>
     showForcedSubtitles ? findForcedSubtitleIndex(playable, audioLang) : null;
 
@@ -262,7 +277,10 @@ export function resolveSubtitleAutoSelect(options: SubtitleAutoSelectOptions): n
       if (exactMatch !== null) return exactMatch;
       if (!preferredLanguage) return null;
       const match = findPreferredSubtitleIndexWithSignature(playable, preferredLanguage, signature);
-      return match >= 0 ? match : null;
+      if (match >= 0) return match;
+      if (!fallbackLang) return null;
+      const fallback = findPreferredSubtitleIndexWithSignature(playable, fallbackLang, signature);
+      return fallback >= 0 ? fallback : null;
     }
 
     case "auto": {
@@ -278,6 +296,10 @@ export function resolveSubtitleAutoSelect(options: SubtitleAutoSelectOptions): n
         signature,
       );
       if (match >= 0) return match;
+      if (fallbackLang && !sameLanguageCode(audioLang, fallbackLang)) {
+        const fallback = findPreferredSubtitleIndexWithSignature(playable, fallbackLang, signature);
+        if (fallback >= 0) return fallback;
+      }
       return forcedForAudio();
     }
 

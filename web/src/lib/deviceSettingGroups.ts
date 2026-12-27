@@ -62,6 +62,7 @@ const EXPLICIT_GROUPS: Partial<Record<string, DeviceSettingGroupId>> = {
   "ui.theme_music_loop": "sound",
   "playback.audio_language": "sound",
   "playback.subtitle_language": "subtitles",
+  "playback.subtitle_fallback_language": "subtitles",
   "playback.subtitle_mode": "subtitles",
   "playback.show_forced_subtitles": "subtitles",
   "playback.subtitle_appearance": "subtitles",

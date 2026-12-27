@@ -22,6 +22,7 @@ interface ConformanceCase {
   name: string;
   mode: SubtitleMode;
   preferred_language: string | null;
+  fallback_language?: string | null;
   show_forced: boolean;
   audio_language: string | null;
   track_signature?: PlayerSubtitleTrackSignature;
@@ -51,6 +52,7 @@ describe("resolveSubtitleAutoSelect conformance", () => {
         mode: tc.mode,
         tracks,
         preferredLanguage: tc.preferred_language,
+        fallbackLanguage: tc.fallback_language,
         preferredTrackSignature: tc.track_signature ?? null,
         audioLanguage: tc.audio_language,
         showForcedSubtitles: tc.show_forced,

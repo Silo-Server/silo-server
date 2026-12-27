@@ -1262,6 +1262,32 @@ not extend the Jellyfin protocol.
 How each client matches, loads and applies the language is in
 [the client translation architecture](architecture/i18n.md).
 
+## Fallback subtitle language
+
+Revision 40 adds `playback.subtitle_fallback_language`, the language to use when a title has no
+playable subtitle track in `playback.subtitle_language`. It is a nullable `language_tag` with the
+same scopes, resolution order and suggested options as the preferred language, and it resolves
+separately: a library can override one and inherit the other. The default `null` means no fallback.
+
+`getCatalogItem` and `getWatchState` return the resolved value as
+`effective_subtitle_fallback_language`. Clients choose the track:
+
+- A saved track that matches exactly still wins over both languages.
+- With no preferred language, or the same language in both settings, the fallback is ignored. A
+  regional variant counts as the same language.
+- In `auto`, audio in the preferred language needs no full subtitles. Otherwise the client tries
+  the preferred language and then the fallback. When the preferred language is missing and the
+  audio is already in the fallback language, it shows no full subtitles.
+- In `always`, the client tries the preferred language and then the fallback, whatever the audio
+  language.
+- In `off`, the fallback does nothing. Forced subtitles follow `playback.show_forced_subtitles` as
+  before.
+
+The shared cases are in `contracts/playback/subtitle-selection-conformance.json`; a case's optional
+`fallback_language` is this setting. The server applies the same order when it picks the default
+subtitle track for Jellyfin apps. Jellyfin's own user configuration holds one subtitle language, so
+the fallback is set in Silo, and saving that configuration leaves it alone.
+
 ## Next Up
 
 Two settings decide when the Next Up card opens near the end of an episode. Both are stored at

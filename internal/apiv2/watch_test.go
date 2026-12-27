@@ -46,6 +46,7 @@ func (f *fakeWatch) WatchDetail(_ context.Context, userID int, profileID, conten
 		detail := &catalogpkg.WatchDetail{
 			ContentID: contentID, Type: "movie", Title: "Heat", Year: 1995,
 			EffectiveSubtitleLanguage: "eng", HasEffectiveSubtitleLang: true,
+			EffectiveSubtitleFallbackLanguage: "fr", HasEffectiveSubtitleFallbackLang: true,
 			PosterURL: "/api/images/poster/heat.jpg?size=medium", PosterThumbhash: "poster-hash",
 			BackdropURL: "/api/images/backdrop/heat.jpg?size=medium", BackdropThumbhash: "backdrop-hash",
 			Versions: []catalogpkg.FileVersion{{

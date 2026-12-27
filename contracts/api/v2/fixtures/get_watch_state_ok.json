@@ -96,6 +96,7 @@
     "last_file_id": "3"
   },
   "effective_subtitle_language": "eng",
+  "effective_subtitle_fallback_language": "fr",
   "poster_url": "/api/images/poster/heat.jpg?size=medium",
   "poster_thumbhash": "poster-hash",
   "backdrop_url": "/api/images/backdrop/heat.jpg?size=medium",

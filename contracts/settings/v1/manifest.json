@@ -1,6 +1,6 @@
 {
   "api_version": 1,
-  "revision": 39,
+  "revision": 40,
   "option_sets": {
     "playback_audio_languages": {
       "type": "language_tag",
@@ -437,6 +437,28 @@
       "suggested_options": "playback_subtitle_languages",
       "unset_label": "None",
       "notes": "Migrates user_profiles.subtitle_language, LibraryPlaybackPreference.subtitle_language, and SubtitlePreference.subtitle_language. SubtitlePreference.subtitle_track_index, external_subtitle_path, and track_signature stay specialized."
+    },
+    {
+      "key": "playback.subtitle_fallback_language",
+      "introduced_in": 40,
+      "persistence": "remote",
+      "allowed_scopes": ["profile", "profile_device", "profile_library", "profile_series"],
+      "resolution_order": [
+        "profile_series",
+        "profile_library",
+        "profile_device",
+        "profile",
+        "default"
+      ],
+      "value_schema": { "type": "language_tag", "nullable": true },
+      "default_value": null,
+      "category": "playback",
+      "label": "Fallback subtitle language",
+      "description": "Used when a title has no subtitles in your preferred language.",
+      "recommended_control": "select",
+      "suggested_options": "playback_subtitle_languages",
+      "unset_label": "None",
+      "notes": "Resolves separately from playback.subtitle_language. Ignored when no preferred language is set or both name the same language."
     },
     {
       "key": "playback.subtitle_mode",
