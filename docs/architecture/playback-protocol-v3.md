@@ -1544,7 +1544,8 @@ every route reaches a terminal instead of cycling forever.
 A plan key does not stop another container from carrying the same audio. When a
 client reports `decoder_error` or `decoder_failure` on a plan that copied an xHE-AAC track, in a `failure_recovery` or a
 `seek_failure_recovery`, the server treats every delivery as if it sent
-`aac_without_xhe_v1`. That lasts for the rest of the attempt or until a replan
+`aac_without_xhe_v1`, also when the replan ends in a terminal and the current
+plan stays. That lasts for the rest of the attempt or until a replan
 sends a different `output_context_id`, when the new request's own features apply
 again. A failure reported in the same request as a different ID belongs to the
 old output and does not restrict the new one. An `output_change` with the same

@@ -6214,7 +6214,7 @@ func (h *PlaybackHandler) runOwnedReplanV3(r *http.Request, sessionID string, re
 		}
 		response := playback.NewTerminalResponseV3(replanErr.reason, replanErr.message, replanErr.retryable)
 		encoded, _ := json.Marshal(response)
-		terminalRecord := *record
+		terminalRecord := updated
 		terminalRecord.CurrentReplanRequestID = req.ReplanRequestID
 		// A terminal replan serves no plan; it still moves the revision the
 		// stored attribution is current through.
@@ -6622,8 +6622,27 @@ func (h *PlaybackHandler) executeReplanWithRetryV3(r *http.Request, record *play
 	return h.executeReplanV3(r.WithContext(ctx), record, req)
 }
 
+// withDecoderFindingV3 returns the record with what req's failure shows about
+// the client's xHE-AAC decoder. The finding is part of the stored request, whose
+// output is the one that failed. The plan and its route stay as they are, so a
+// replan that ends in a terminal can store the record too.
+func (h *PlaybackHandler) withDecoderFindingV3(ctx context.Context, record *playback.AttemptRecordV3, req playback.ReplanRequestV3) *playback.AttemptRecordV3 {
+	if req.Failure.Classification == "" || req.EffectiveOperation() == playback.ReplanOperationSeekReanchorV3 {
+		return record
+	}
+	file, err := h.loadFileByPreferredID(ctx, record.EffectiveMediaFileID, 0)
+	if err != nil || !playback.XHEAACDecodeFailedV3(record.CurrentPlan, file, req.Failure.Classification) {
+		return record
+	}
+	learned := *record
+	learned.NormalizedRequest.ClientPlaybackContext = playback.WithoutXHEAACV3(record.NormalizedRequest.ClientPlaybackContext)
+	return &learned
+}
+
 // executeReplanV3 prepares an atomic replacement for a failed playback route.
+// With an error, the record it returns is the one a terminal stores.
 func (h *PlaybackHandler) executeReplanV3(r *http.Request, record *playback.AttemptRecordV3, req playback.ReplanRequestV3) (playback.DecisionResponseV3, playback.AttemptRecordV3, *preparedTransportV3, *transportErrorV3) {
+	record = h.withDecoderFindingV3(r.Context(), record, req)
 	r = r.WithContext(withPlaybackRoutingPolicySnapshotV3(r.Context(), h.playbackRoutingPolicyV3()))
 	r = r.WithContext(withServerBitrateCapV3(r.Context(), record.ServerBitrateCapKbps))
 	r = r.WithContext(withCueIndexReadsV3(r.Context()))
@@ -6830,15 +6849,13 @@ func (h *PlaybackHandler) executeReplanV3(r *http.Request, record *playback.Atte
 		return playback.DecisionResponseV3{}, *record, nil, &transportErrorV3{reason: "source_unavailable", message: "The effective media source is unavailable."}
 	}
 	// Keep a decoder that failed on xHE-AAC from getting it again in another
-	// container: the finding is stored with the normalized request, and a later
-	// replan resends the client's own lists. A new or stored failure counts only
-	// for the output it happened on: another one can decode differently, and the
-	// request that names it describes it. An output_change can also refresh the
-	// same output. A seek reanchor replays its frozen recipe and reports no
-	// failure.
+	// container: the finding is stored with the normalized request
+	// (withDecoderFindingV3), and a later replan resends the client's own lists.
+	// It counts only for the output it happened on: another one can decode
+	// differently, and the request that names it describes it. An output_change
+	// can also refresh the same output. A seek reanchor replays its frozen recipe.
 	sameOutput := start.ClientPlaybackContext.Output.OutputContextID == record.NormalizedRequest.ClientPlaybackContext.Output.OutputContextID
-	if !seekReanchor && sameOutput && (playback.RefusesXHEAACV3(record.NormalizedRequest.ClientPlaybackContext) ||
-		playback.XHEAACDecodeFailedV3(record.CurrentPlan, currentEffectiveFile, req.Failure.Classification)) {
+	if !seekReanchor && sameOutput && playback.RefusesXHEAACV3(record.NormalizedRequest.ClientPlaybackContext) {
 		start.ClientPlaybackContext = playback.WithoutXHEAACV3(start.ClientPlaybackContext)
 	}
 	// An implicit resume can move playback to another part. Keep the

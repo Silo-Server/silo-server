@@ -1,6 +1,7 @@
 package handlers
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -73,7 +74,8 @@ func (a *xheAACAttempt) replan(t *testing.T, operation playback.ReplanOperationV
 		Capabilities: a.start.Capabilities, ClientPlaybackContext: a.start.ClientPlaybackContext,
 	})
 	got := audioRefusedV3
-	if a.plan = decision.PlaybackPlan; a.plan != nil {
+	if decision.PlaybackPlan != nil { // a refusal leaves the current plan in place
+		a.plan = decision.PlaybackPlan
 		got = a.plan.Claims.Audio.Reason
 	}
 	if got != want {
@@ -115,6 +117,57 @@ func TestReplanPlaybackV2KeepsAnOldOutputsDecoderErrorOffTheNewOne(t *testing.T)
 	attempt := startXHEAACAttempt(t)
 	attempt.replan(t, playback.ReplanOperationFailureRecoveryV3, "decoder_error", "route-2", audioCopiedV3)
 	attempt.replan(t, playback.ReplanOperationFailureRecoveryV3, "decoder_error", "route-2", audioConvertedV3)
+}
+
+// busySessions has no room for a conversion.
+type busySessions struct{ SessionManagerInterface }
+
+func (busySessions) CheckReplacementAllowed(context.Context, string, playback.PlayMethod, bool) error {
+	return playback.ErrTooManyTranscodes
+}
+
+// The decoder's failure outlives a recovery that found nothing to play, whether
+// the planner refused or its plan could not start. A refresh of the same output
+// must not send the original again.
+func TestReplanPlaybackV2RemembersADecoderErrorThroughATerminal(t *testing.T) {
+	for _, test := range []struct {
+		name string
+		// refuse makes the recovery end in a terminal, until allow.
+		refuse func(handler *PlaybackHandler) (allow func())
+		// want is the audio once a replan can be planned again.
+		want string
+	}{
+		{name: "planner", want: audioRefusedV3, refuse: func(handler *PlaybackHandler) func() {
+			handler.sessionMgr.(*playback.SessionManager).SetLimitProvider(func(context.Context, int) (playback.SessionLimits, error) {
+				return playback.SessionLimits{TranscodingDisabled: true, AudioTranscodingDisabled: true}, nil
+			})
+			return func() {}
+		}},
+		{name: "admission", want: audioConvertedV3, refuse: func(handler *PlaybackHandler) func() {
+			sessions := handler.sessionMgr
+			handler.sessionMgr = busySessions{sessions}
+			return func() { handler.sessionMgr = sessions }
+		}},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			attempt := startXHEAACAttempt(t)
+			original := *attempt.plan
+			allow := test.refuse(attempt.handler)
+
+			attempt.replan(t, playback.ReplanOperationFailureRecoveryV3, "decoder_error", "route-1", audioRefusedV3)
+
+			record, err := attempt.handler.PlanStoreV3.GetAttempt(t.Context(), attempt.sessionID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if record.CurrentPlanID != original.PlanID || record.CurrentPlan.Stream.URL != original.Stream.URL {
+				t.Errorf("the refused recovery changed the current plan to %s", record.CurrentPlanID)
+			}
+			allow()
+			attempt.replan(t, playback.ReplanOperationOutputChangeV3, "", "route-1", test.want)
+			attempt.replan(t, playback.ReplanOperationOutputChangeV3, "", "route-2", audioCopiedV3)
+		})
+	}
 }
 
 // Each candidate start track gets its own decode check, not the one for the
