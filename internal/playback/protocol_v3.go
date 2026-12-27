@@ -976,7 +976,7 @@ type StartRequestV3 struct {
 	ProgressPersistence        ProgressPersistenceV3 `json:"progress_persistence,omitempty"`
 	// Origin says what the play came from: library, or tv for a play a
 	// client started from a TV channel. Omitted means library. It is a label
-	// for the admin session and history views and decides nothing.
+	// for the admin views, except as FollowsSchedule says.
 	Origin                  PlayOriginV3 `json:"origin,omitempty"`
 	AudioTrackID            string       `json:"audio_track_id,omitempty"`
 	AudioTrackIndex         *int         `json:"audio_track_index,omitempty"`
@@ -999,10 +999,18 @@ func (r StartRequestV3) AllowsAlternateVersions() bool {
 	return r.AllowAlternateVersions == nil || *r.AllowAlternateVersions
 }
 
+// FollowsSchedule reports a play that a TV channel's schedule places: the slot
+// was laid out for the length of the file the start names, so another version
+// stands in best when it is as long.
+func (r StartRequestV3) FollowsSchedule() bool {
+	return r.Origin == PlayOriginTVV3
+}
+
 // PlayOriginV3 is what a client says a play came from. It labels the session
 // for an administrator. No access, concurrency, quality or transcode decision
-// reads it: a client that claims tv for any file gets what it would have got
-// without the claim.
+// reads it. The search for another version does, only to prefer versions as
+// long as the requested one and to move the position so that the others end when
+// it would. A client that claims tv for any file gains nothing by it.
 //
 // The value is declared by the client and never verified: the server does
 // not check that a tune preceded a start that says tv, or that none preceded
