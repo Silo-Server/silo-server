@@ -1274,7 +1274,6 @@
 ./internal/scanner TestFullScanReportsOfflineNestedRootsDB
 ./internal/scanner TestFullScanPreservesCatalogItemForRenewedMoveDB
 ./internal/scanner TestFullScanKeepsHeldMoveWhenCandidateLookupFailsDB
-./internal/scanner TestFullScanStopsCleanupWhenInventoryLockDropsDB
 ./internal/scanner TestDelayedSubtreeConfirmationDoesNotHideDeletionDB
 
 # A scan-warning clear writes only when it changes a column, and a library scan

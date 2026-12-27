@@ -929,8 +929,12 @@ func TestFullScanStopsCleanupWhenInventoryLockDropsDB(t *testing.T) {
 			return
 		}
 		dropped.Do(func() {
+			// Parallel CI workers can hold the same folder's lock in separate
+			// databases. Only drop this database's single-key advisory lock.
 			if _, err := pool.Exec(ctx, `SELECT pg_terminate_backend(pid) FROM pg_locks
 				WHERE locktype = 'advisory' AND mode = 'ShareLock' AND granted
+					AND database = (SELECT oid FROM pg_database WHERE datname = current_database())
+					AND objsubid = 1
 					AND ((classid::bigint << 32) | objid::bigint) = $1`, fullScanInventoryKey(folder.ID)); err != nil {
 				t.Error(err)
 			}
