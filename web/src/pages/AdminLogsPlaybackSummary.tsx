@@ -11,15 +11,19 @@ export function PlaybackSessionSummary({
   onFilterFFmpeg,
 }: {
   playbackSessionID: string;
-  appRows: OperationalLogEntry[];
-  auditRows: AuditLogEntry[];
+  // undefined means that list has not loaded yet, which differs from an empty list.
+  appRows: OperationalLogEntry[] | undefined;
+  auditRows: AuditLogEntry[] | undefined;
   component: string;
   onFilterFFmpeg: () => void;
 }) {
   const t = useT();
+  const notLoaded = t("web.admin.common.diagnosticsSection.countNotLoaded");
   const { appCount, ffmpegCount, auditCount, firstSeen, lastSeen, nodes } = useMemo(() => {
-    const matchingAppRows = appRows.filter((row) => matchesPlaybackSession(row, playbackSessionID));
-    const matchingAuditRows = auditRows.filter((row) =>
+    const matchingAppRows = (appRows ?? []).filter((row) =>
+      matchesPlaybackSession(row, playbackSessionID),
+    );
+    const matchingAuditRows = (auditRows ?? []).filter((row) =>
       matchesPlaybackSession(row, playbackSessionID),
     );
     const timestamps = [...matchingAppRows, ...matchingAuditRows]
@@ -27,9 +31,11 @@ export function PlaybackSessionSummary({
       .sort();
 
     return {
-      appCount: matchingAppRows.length,
-      ffmpegCount: matchingAppRows.filter((row) => row.component === "ffmpeg").length,
-      auditCount: matchingAuditRows.length,
+      appCount: appRows ? matchingAppRows.length : undefined,
+      ffmpegCount: appRows
+        ? matchingAppRows.filter((row) => row.component === "ffmpeg").length
+        : undefined,
+      auditCount: auditRows ? matchingAuditRows.length : undefined,
       firstSeen: timestamps[0],
       lastSeen: timestamps[timestamps.length - 1],
       nodes: new Set(
@@ -49,13 +55,16 @@ export function PlaybackSessionSummary({
           />
           <SummaryMetric
             label={t("web.admin.logs.summary.applicationLogs")}
-            value={String(appCount)}
+            value={appCount === undefined ? notLoaded : String(appCount)}
           />
           <SummaryMetric
             label={t("web.admin.logs.summary.ffmpegLogs")}
-            value={String(ffmpegCount)}
+            value={ffmpegCount === undefined ? notLoaded : String(ffmpegCount)}
           />
-          <SummaryMetric label={t("web.admin.logs.summary.auditLogs")} value={String(auditCount)} />
+          <SummaryMetric
+            label={t("web.admin.logs.summary.auditLogs")}
+            value={auditCount === undefined ? notLoaded : String(auditCount)}
+          />
           <SummaryMetric
             label={t("web.admin.logs.summary.firstSeen")}
             value={firstSeen ? formatDateTime(firstSeen) : "-"}
