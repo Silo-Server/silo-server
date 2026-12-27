@@ -275,8 +275,8 @@ func TestHLSWithholdsDamagedSegmentsItCannotDelete(t *testing.T) {
 	if os.Geteuid() == 0 {
 		t.Skip("root can delete from a read-only directory")
 	}
-	ffmpeg, _ := standInConverter(t, "case \"$*\" in *'-start_number 10 '*) sleep 0.2; chmod 700 .; echo good >new; touch -r seg_00010.ts new; mv -f new seg_00010.ts; exit 0;; esac\n"+
-		"echo good >seg_00007.ts\nsleep 0.2\n"+ffmpegMissingAACDecoder+"echo damaged >seg_00010.ts\nchmod 500 .\n")
+	ffmpeg, calls := standInConverter(t, "case \"$*\" in *'-start_number 10 '*) sleep 0.2; chmod 700 .; echo good >new; touch -r seg_00010.ts new; mv -f new seg_00010.ts; exit 0;; esac\n"+
+		"echo good >seg_00007.ts\nsleep 0.2\n"+ffmpegMissingAACDecoder+"echo damaged >seg_00010.ts\nprintf '#EXTM3U\\n#EXT-X-TARGETDURATION:6\\n#EXT-X-MEDIA-SEQUENCE:10\\n#EXTINF:6.0,\\nseg_00010.ts\\n' >stream.m3u8\nchmod 500 .\n")
 	opts := standInHLSOpts(t, ffmpeg, 0, writeProbeFile(t, "xHE-AAC"), writeProbeFile(t, "xHE-AAC"))
 	dir := opts.OutputDir
 	// The check that fails the run ends after the directory turned read-only.
@@ -302,13 +302,25 @@ func TestHLSWithholdsDamagedSegmentsItCannotDelete(t *testing.T) {
 	if err := openWithRecovery(t, s, "seg_00007.ts"); err != nil {
 		t.Errorf("segment from before the message: %v", err)
 	}
-	lease, err := OpenSegmentWithRecovery(t.Context(), s, "seg_00010.ts", SegmentRecoveryOptions{Restart: s.RestartSegmentSince})
+	// The player asks again once the later run has started. The old playlist
+	// still lists the damaged segment, but that is not the later run's progress.
+	restart := func(ctx context.Context, segment int, seen time.Time) (SegmentRecoveryTarget, bool, error) {
+		target, ok, err := s.RestartSegmentSince(ctx, segment, seen)
+		if err := openWithRecovery(t, s, "seg_00010.ts"); err != nil {
+			t.Errorf("a second request: %v", err)
+		}
+		return target, ok, err
+	}
+	lease, err := OpenSegmentWithRecovery(t.Context(), s, "seg_00010.ts", SegmentRecoveryOptions{Restart: restart})
 	if err != nil {
 		t.Fatalf("the same segment from a run past the file that failed: %v", err)
 	}
 	defer func() { _ = lease.Close() }()
 	if data, err := io.ReadAll(lease.File); err != nil || string(data) != "good\n" {
 		t.Errorf("served %q, %v; want the segment of the later run", data, err)
+	}
+	if got := hlsConversions(calls); got != 2 {
+		t.Errorf("%d conversions ran, want 2", got)
 	}
 }
 

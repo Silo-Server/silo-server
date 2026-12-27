@@ -5506,7 +5506,7 @@ func (s *TranscodeSession) SegmentProgress(time.Time) SegmentProgress {
 	for i := len(timeline.entries) - 1; i >= 0; i-- {
 		number := timeline.entries[i].number
 		info, err := os.Stat(filepath.Join(s.outputDir, segmentFilename(number, opts)))
-		if err != nil || info.Size() <= 0 {
+		if err != nil || info.Size() <= 0 || s.leftDamaged(info) {
 			continue
 		}
 		progress.ProducedHead = max(progress.ProducedHead, number)
