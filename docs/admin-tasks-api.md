@@ -107,6 +107,9 @@ request sends, so a task stops wherever it stops on cancel and keeps the
 progress it saved. Unlike a cancel request, the task stays `running` until it
 returns. The run is then recorded as `cancelled` with an `error_message` naming
 the limit, including when an administrator cancelled it after the limit passed.
+Its `stop_reason` is `max_runtime` and its `max_runtime_ms` is the limit, so a
+client can say so in its own language; `error_message` is the English fallback.
+Both fields are absent from every other run.
 Runs that no trigger started, such as manual runs, are not bounded, and a value
 too large to represent as a duration counts as no limit.
 

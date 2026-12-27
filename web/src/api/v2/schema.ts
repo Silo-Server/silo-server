@@ -31530,6 +31530,11 @@ export interface components {
        * @example 1
        */
       id: string;
+      /**
+       * Format: int64
+       * @description The limit the run reached. Present when stop_reason is max_runtime.
+       */
+      max_runtime_ms?: number;
       result_data?: components["schemas"]["AdminTaskMarkerResult"];
       /**
        * Format: date-time
@@ -31540,6 +31545,11 @@ export interface components {
       status: "completed" | "failed" | "cancelled";
       /** @description Per-step outcomes for tasks that run several steps, such as database_maintenance. */
       steps?: components["schemas"]["AdminTaskStepResult"][];
+      /**
+       * @description Why the task runner itself stopped a cancelled run. Absent for other runs, including those an administrator cancelled before the limit.
+       * @enum {string}
+       */
+      stop_reason?: "max_runtime";
       task_key: string;
     };
     AdminTaskExecutionSummary: {
@@ -31551,6 +31561,11 @@ export interface components {
       /** Format: int64 */
       duration_ms: number;
       error_message?: string;
+      /**
+       * Format: int64
+       * @description The limit the run reached. Present when stop_reason is max_runtime.
+       */
+      max_runtime_ms?: number;
       result_data?: components["schemas"]["AdminTaskMarkerResult"];
       /**
        * Format: date-time
@@ -31561,6 +31576,11 @@ export interface components {
       status: "completed" | "failed" | "cancelled";
       /** @description Per-step outcomes for tasks that run several steps, such as database_maintenance. */
       steps?: components["schemas"]["AdminTaskStepResult"][];
+      /**
+       * @description Why the task runner itself stopped a cancelled run. Absent for other runs, including those an administrator cancelled before the limit.
+       * @enum {string}
+       */
+      stop_reason?: "max_runtime";
       task_key: string;
     };
     AdminTaskJob: {
