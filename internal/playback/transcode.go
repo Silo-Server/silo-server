@@ -5555,11 +5555,8 @@ func (s *TranscodeSession) SegmentRecoveryDecision(segNum int, now time.Time) Se
 		RestartOnTimeout: true,
 		Progress:         progress,
 	}
-	if !progress.Restarting && s.currentAudioGuard().suspected() {
-		// The segment may be on disk and withheld. Either the run fails
-		// within the wait or its segments open.
+	if !progress.Restarting && s.awaitsAudioCheck(segmentFilename(segNum, s.Opts())) {
 		decision.Wait = true
-		decision.WaitTimeout = audioLookupTries*audioProfileProbeTimeout + time.Second
 		decision.Reason = "audio_decode_check"
 		return decision
 	}
@@ -6831,7 +6828,8 @@ func (s *TranscodeSession) WaitForSegment(name string, timeout time.Duration) (s
 // It closes the stat-to-open race for HTTP serving while preserving the same
 // restart and ffmpeg-exit error contract. It returns ctx.Err() as soon as ctx
 // ends, so a request the client abandoned stops polling, and does not stop
-// FFmpeg.
+// FFmpeg. A segment held back while its audio is checked extends the wait: it is
+// written, and a restart would only write it again.
 func (s *TranscodeSession) WaitForOpenSegmentContext(ctx context.Context, name string, timeout time.Duration) (*SegmentLease, error) {
 	deadline := time.After(timeout)
 	for {
@@ -6876,7 +6874,11 @@ func (s *TranscodeSession) WaitForOpenSegmentContext(ctx context.Context, name s
 		case <-ctx.Done():
 			return nil, ctx.Err()
 		case <-deadline:
-			return nil, ErrSegmentNotFound
+			if !s.awaitsAudioCheck(name) {
+				// It can have been let go since the last try.
+				return s.OpenSegment(name)
+			}
+			deadline = time.After(outputPollInterval)
 		case <-time.After(outputPollInterval):
 		}
 	}

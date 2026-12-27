@@ -85,7 +85,7 @@ func TestJoinedConversionDoesNotTrustAReplacedFile(t *testing.T) {
 			replacement := writeProbeFile(t, "xHE-AAC")
 			s := startStandInHLS(t, ffmpeg, test.seek, files...)
 			asked := func() bool { _, err := os.Stat(files[1] + ".asked"); return err == nil }
-			for deadline := time.Now().Add(20 * time.Second); !asked() || s.currentAudioGuard().suspected(); {
+			for deadline := time.Now().Add(20 * time.Second); !asked() || unchecked(s.currentAudioGuard()); {
 				if time.Now().After(deadline) {
 					t.Fatal("the first message was not checked")
 				}

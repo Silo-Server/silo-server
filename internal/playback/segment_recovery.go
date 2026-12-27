@@ -107,6 +107,10 @@ func OpenSegmentWithRecovery(
 			return lease, err
 		}
 		decisionLogger.InfoContext(ctx, "transcode segment wait timeout")
+	} else if lease, err = session.OpenSegment(segmentName); !errors.Is(err, ErrSegmentNotFound) {
+		// Written, or let go by the audio check, since the first try. The
+		// decision took it for one FFmpeg no longer writes.
+		return lease, err
 	}
 
 	// Past the media's end (FFmpeg finished there, perhaps during the wait)
