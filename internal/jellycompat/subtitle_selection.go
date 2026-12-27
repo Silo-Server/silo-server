@@ -309,13 +309,16 @@ func compatDetailSubtitleStreamIndex(detail *upstreamItemDetail, version catalog
 	}
 	if language != "" {
 		// The viewer's own pick for the series beats the fallback in every mode.
-		if index := compatSignatureSubtitleIndex(candidates, detail.SubtitleTrackSignature); index != nil {
+		if index := compatSignatureSubtitleIndex(visible, detail.SubtitleTrackSignature); index != nil {
 			return index
 		}
 		preferred = []string{language}
 	}
 	if fullOnly {
-		visible = compatWithoutForcedSubtitles(visible)
+		// Default mode would otherwise start any language's default track.
+		visible = slices.DeleteFunc(slices.Clone(visible), func(c compatSubtitleCandidate) bool {
+			return c.Forced || !compatContainsLanguage(preferred, c.Language)
+		})
 	}
 	return compatDefaultSubtitleStreamIndex(visible, preferred, mode, audioLanguage)
 }

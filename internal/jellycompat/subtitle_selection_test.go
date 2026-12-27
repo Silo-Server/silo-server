@@ -130,6 +130,8 @@ func TestDefaultSubtitleStreamUsesFallbackLanguageInOrder(t *testing.T) {
 	english, dutch := track(2, "eng", false), track(3, "dut", false)
 	defaultForcedEnglish := track(5, "eng", true)
 	defaultForcedEnglish.Default = true
+	defaultFrench, externalEnglish := track(6, "fre", false), track(7, "eng", false)
+	defaultFrench.Default, externalEnglish.External = true, true
 	for name, tc := range map[string]struct {
 		mode, preferred, fallback, audio string
 		tracks                           []catalog.VersionSubtitleTrack
@@ -153,6 +155,7 @@ func TestDefaultSubtitleStreamUsesFallbackLanguageInOrder(t *testing.T) {
 		"forced preferred with fallback audio":            {"auto", "nl", "en", "eng", []catalog.VersionSubtitleTrack{english, track(4, "dut", true)}, false, 4},
 		"forced preferred with no fallback set":           {"auto", "nl", "", "kor", []catalog.VersionSubtitleTrack{english, track(4, "dut", true)}, false, 4},
 		"default mode can't start the full fallback":      {"", "nl", "en", "kor", []catalog.VersionSubtitleTrack{english, track(4, "dut", true)}, false, 4},
+		"default mode starts an external full fallback":   {"", "nl", "en", "kor", []catalog.VersionSubtitleTrack{defaultFrench, track(4, "dut", true), externalEnglish}, false, 7},
 		"hidden forced preferred track":                   {"always", "nl", "en", "kor", []catalog.VersionSubtitleTrack{english, track(4, "dut", true)}, true, 2},
 	} {
 		t.Run(name, func(t *testing.T) {
