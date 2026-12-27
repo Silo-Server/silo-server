@@ -7,10 +7,10 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
-	"slices"
 	"sync"
 	"syscall"
 	"time"
@@ -243,63 +243,126 @@ func (s *TranscodeSession) currentAudioGuardLocked() *audioConversionGuard {
 	return s.stderrWriter.audioGuard
 }
 
-// segmentTimes is a span of segment modification times, both ends included.
-type segmentTimes struct{ from, to time.Time }
-
-func (t segmentTimes) contain(modTime time.Time) bool {
-	return !modTime.Before(t.from) && !modTime.After(t.to)
+// damagedSegments are the segments of failed runs that could not be deleted.
+type damagedSegments struct {
+	// since blocks every segment finished from then on. It is zero unless the
+	// last run failed and no other has started, so nothing else writes any.
+	since time.Time
+	// left are, by name, those still there when another run started. That run
+	// can write the same names, even within one tick of the file clock, or on
+	// an inode freed since, so a segment is one of them only if both match.
+	left map[string]os.FileInfo
 }
 
-// withholdsLocked reports whether a segment finished at modTime can hold
-// damaged sound, from this run or a failed one before it. The caller holds s.mu.
-func (s *TranscodeSession) withholdsLocked(modTime time.Time) bool {
-	return s.currentAudioGuardLocked().withholds(modTime) || s.leftDamagedLocked(modTime)
+func (d damagedSegments) contain(segment os.FileInfo) bool {
+	if !d.since.IsZero() && !segment.ModTime().Before(d.since) {
+		return true
+	}
+	left := d.left[segment.Name()]
+	return left != nil && os.SameFile(left, segment) && left.ModTime().Equal(segment.ModTime())
 }
 
-// leftDamaged reports whether a segment finished at modTime is one a failed run
-// left behind. Only another run can replace it.
-func (s *TranscodeSession) leftDamaged(modTime time.Time) bool {
+// withholdsLocked reports whether a segment can hold damaged sound, from this
+// run or a failed one before it. The caller holds s.mu.
+func (s *TranscodeSession) withholdsLocked(segment os.FileInfo) bool {
+	return s.currentAudioGuardLocked().withholds(segment.ModTime()) || s.damaged.contain(segment)
+}
+
+// leftDamaged reports whether a segment is one a failed run left behind. Only
+// another run can replace it.
+func (s *TranscodeSession) leftDamaged(segment os.FileInfo) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return s.leftDamagedLocked(modTime)
-}
-
-func (s *TranscodeSession) leftDamagedLocked(modTime time.Time) bool {
-	return slices.ContainsFunc(s.damaged, func(times segmentTimes) bool { return times.contain(modTime) })
+	return s.damaged.contain(segment)
 }
 
 // removeWithheldSegments deletes the segments that can hold damaged sound,
-// after a failed run that exited at exitedAt. A request for one then fails like
-// one FFmpeg never wrote. Earlier segments keep playing. If one cannot be
-// deleted, the session goes on refusing what the run wrote since the failure,
-// but not a segment a later run writes in its place.
-func (s *TranscodeSession) removeWithheldSegments(guard *audioConversionGuard, exitedAt time.Time) {
-	if err := s.deleteWithheldSegments(guard); err != nil {
-		s.mu.Lock()
-		s.damaged = append(s.damaged, segmentTimes{from: guard.messages[0].Add(-decoderMessageLag), to: exitedAt}) // final once the guard failed
-		s.mu.Unlock()
-		slog.WarnContext(guard.ctx, "could not delete the segments after undecodable audio; they stay blocked",
-			"component", "playback", "error", err)
+// after a failed run whose output is complete. A request for one then fails
+// like one FFmpeg never wrote. Earlier segments keep playing. If one cannot be
+// deleted, the session goes on refusing what the run wrote since the failure.
+func (s *TranscodeSession) removeWithheldSegments(guard *audioConversionGuard) {
+	since := guard.messages[0].Add(-decoderMessageLag) // final once the guard failed
+	_, _, err := s.deleteSegmentsSince(since)
+	if err == nil {
+		return
 	}
+	s.mu.Lock()
+	if s.damaged.since.IsZero() {
+		s.damaged.since = since
+	}
+	s.mu.Unlock()
+	slog.WarnContext(guard.ctx, "could not delete the segments after undecodable audio; they stay blocked",
+		"component", "playback", "error", err)
 }
 
-func (s *TranscodeSession) deleteWithheldSegments(guard *audioConversionGuard) error {
+// settleDamagedSegments tries again to delete what a failed run left, and tells
+// what stays from what the next run writes. Call it between the two. If the
+// directory cannot be read, the next run's segments are refused as well.
+func (s *TranscodeSession) settleDamagedSegments() {
+	s.mu.Lock()
+	since := s.damaged.since
+	s.mu.Unlock()
+	if since.IsZero() {
+		return
+	}
+	left, complete, _ := s.deleteSegmentsSince(since)
+	if !complete {
+		return
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.damaged.left == nil {
+		s.damaged.left = left
+	}
+	maps.Copy(s.damaged.left, left)
+	s.damaged.since = time.Time{}
+}
+
+// deleteSegmentsSince deletes the segments finished at since or later. left are
+// those it could not delete, by name, and complete is false if there can be
+// others.
+func (s *TranscodeSession) deleteSegmentsSince(since time.Time) (left map[string]os.FileInfo, complete bool, err error) {
+	left = make(map[string]os.FileInfo)
 	entries, err := os.ReadDir(s.outputDir)
 	if errors.Is(err, os.ErrNotExist) {
-		return nil
+		return left, true, nil
 	}
+	complete = err == nil
 	errs := []error{err}
 	for _, entry := range entries {
-		if _, err := ParseSegmentNumber(entry.Name()); err != nil {
+		number, err := ParseSegmentNumber(entry.Name())
+		if err != nil {
 			continue
 		}
 		info, err := entry.Info()
-		if err == nil && guard.withholds(info.ModTime()) {
+		if err == nil {
+			if info.ModTime().Before(since) {
+				continue
+			}
+			if s.copyGroups != nil {
+				s.copyGroups.discard(number)
+			}
 			err = os.Remove(filepath.Join(s.outputDir, entry.Name()))
 		}
-		if !errors.Is(err, os.ErrNotExist) {
-			errs = append(errs, err)
+		if err == nil || errors.Is(err, os.ErrNotExist) {
+			continue
 		}
+		errs = append(errs, err)
+		if info == nil {
+			complete = false
+			continue
+		}
+		left[entry.Name()] = info
 	}
-	return errors.Join(errs...)
+	return left, complete, errors.Join(errs...)
+}
+
+// discard marks segment n as not assembled, whether or not its file is gone:
+// the session refuses to serve it, and only another run can replace it.
+func (a *copyGroupAssembler) discard(n int) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if n >= 0 && n < len(a.assembled) {
+		a.assembled[n] = false
+	}
 }

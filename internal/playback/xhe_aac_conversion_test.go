@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -269,12 +270,12 @@ func TestHLSWithholdsSegmentsUntilTheAudioIsChecked(t *testing.T) {
 
 // A segment with damaged sound can outlive the run that failed, when the output
 // directory turns read-only. It must not be served, unlike the one a later run
-// writes in its place.
+// writes in its place, even one the file clock gives the same time.
 func TestHLSWithholdsDamagedSegmentsItCannotDelete(t *testing.T) {
 	if os.Geteuid() == 0 {
 		t.Skip("root can delete from a read-only directory")
 	}
-	ffmpeg, _ := standInConverter(t, "case \"$*\" in *'-start_number 10 '*) echo good >seg_00010.ts; exit 0;; esac\n"+
+	ffmpeg, _ := standInConverter(t, "case \"$*\" in *'-start_number 10 '*) sleep 0.2; chmod 700 .; echo good >new; touch -r seg_00010.ts new; mv -f new seg_00010.ts; exit 0;; esac\n"+
 		"echo good >seg_00007.ts\nsleep 0.2\n"+ffmpegMissingAACDecoder+"echo damaged >seg_00010.ts\nchmod 500 .\n")
 	opts := standInHLSOpts(t, ffmpeg, 0, writeProbeFile(t, "xHE-AAC"), writeProbeFile(t, "xHE-AAC"))
 	dir := opts.OutputDir
@@ -301,11 +302,73 @@ func TestHLSWithholdsDamagedSegmentsItCannotDelete(t *testing.T) {
 	if err := openWithRecovery(t, s, "seg_00007.ts"); err != nil {
 		t.Errorf("segment from before the message: %v", err)
 	}
-	if err := os.Chmod(dir, 0o700); err != nil {
+	lease, err := OpenSegmentWithRecovery(t.Context(), s, "seg_00010.ts", SegmentRecoveryOptions{Restart: s.RestartSegmentSince})
+	if err != nil {
+		t.Fatalf("the same segment from a run past the file that failed: %v", err)
+	}
+	defer func() { _ = lease.Close() }()
+	if data, err := io.ReadAll(lease.File); err != nil || string(data) != "good\n" {
+		t.Errorf("served %q, %v; want the segment of the later run", data, err)
+	}
+}
+
+// slowGroupReader reads no group until FFmpeg has exited, and makes the output
+// directory read-only at the third.
+type slowGroupReader struct {
+	copyGroupReader
+	dir    string
+	exited <-chan struct{}
+}
+
+func (r slowGroupReader) start(group []byte) (float64, error) {
+	<-r.exited
+	at, err := r.copyGroupReader.start(group)
+	if err == nil && at == 4 {
+		err = os.Chmod(r.dir, 0o500)
+	}
+	return at, err
+}
+
+// A planned copy assembles its last segments after FFmpeg exits. They hold
+// damaged sound too, and an error in assembling them does not turn undecodable
+// audio into a crash that a restart could fix.
+func TestPlannedCopyWithholdsSegmentsAssembledAfterTheFailure(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root can delete from a read-only directory")
+	}
+	dir := t.TempDir()
+	t.Cleanup(func() { _ = os.Chmod(dir, 0o700) })
+	ffmpeg, _ := standInConverter(t, "")
+	writeProbeScript(t, ffmpeg, "sleep 0.1\n")
+	plan := &copySegmentPlan{durations: []float64{2, 2, 2}, keyframes: []float64{0, 2, 4}, firstKey: []int{0, 1, 2}}
+	a := newCopyGroupAssembler(dir, plan)
+	prefix := a.startRun(0, "aac", 0)
+	if err := os.WriteFile(filepath.Join(dir, "init.mp4"), testInit(), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if err := openWithRecovery(t, s, "seg_00010.ts"); err != nil {
-		t.Errorf("the same segment from a run past the file that failed: %v", err)
+	writeCopyGroups(t, dir, prefix, 3)
+	exited := make(chan struct{})
+	a.run.reader = slowGroupReader{a.run.reader, dir, exited}
+	s := &TranscodeSession{outputDir: dir, opts: plannedOpts(), copyPlan: plan, copyGroups: a, running: true, done: make(chan struct{})}
+	cmd := exec.CommandContext(t.Context(), "sh", "-c", ffmpegMissingAACDecoder)
+	cmd.Stderr = s.newStderrWriter(t.Context(), cmd, s.opts, newConversionSource(t.Context(), ffmpeg, writeProbeFile(t, "xHE-AAC"), 0))
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+
+	s.monitorFFmpeg(t.Context(), cmd, s.done, func() { close(exited) }, s.opts, nil, time.Now())
+
+	if err := s.WaitError(); !errors.Is(err, errAudioUndecodable) {
+		t.Errorf("the run ended with %v, want %v", err, errAudioUndecodable)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "seg_00001.m4s")); err != nil {
+		t.Fatalf("the damaged segment is gone: %v", err)
+	}
+	if lease, err := s.OpenSegment("seg_00001.m4s"); !errors.Is(err, ErrSegmentNotFound) {
+		t.Errorf("the damaged segment opened: %v, %v", lease, err)
+	}
+	if decision := s.SegmentRecoveryDecision(1, time.Now()); decision.Wait {
+		t.Errorf("a request for it waits: %s", decision.Reason)
 	}
 }
 

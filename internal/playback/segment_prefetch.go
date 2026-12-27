@@ -163,7 +163,7 @@ func (s *TranscodeSession) belowRestartStart(segNum int) bool {
 // writes it soon enough that the request waits for it, as a request deciding
 // now would.
 func (s *TranscodeSession) encodedRunCoversSince(segNum int, seenGeneration time.Time) bool {
-	if info, err := os.Stat(filepath.Join(s.outputDir, segmentFilename(segNum, s.Opts()))); err == nil && info.Size() > 0 && !s.leftDamaged(info.ModTime()) {
+	if info, err := os.Stat(filepath.Join(s.outputDir, segmentFilename(segNum, s.Opts()))); err == nil && info.Size() > 0 && !s.leftDamaged(info) {
 		return true
 	}
 	decision := s.SegmentRecoveryDecision(segNum, time.Now())

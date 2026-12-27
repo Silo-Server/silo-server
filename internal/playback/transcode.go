@@ -462,9 +462,9 @@ type TranscodeSession struct {
 	stderrLineIndex    int
 	stderrLines        ffmpegLineQueue
 	stderrWriter       *ffmpegStderrWriter
-	// damaged are the times of failed runs whose segments could not all be
-	// deleted (removeWithheldSegments). openSegment refuses segments from then.
-	damaged     []segmentTimes
+	// damaged are the segments openSegment refuses because a failed run left
+	// them and they could not be deleted (removeWithheldSegments).
+	damaged     damagedSegments
 	restartHook func(context.Context)
 	// generationStartedAt is when the currently-owning ffmpeg process was
 	// spawned. Output in the shared directory older than this timestamp was
@@ -929,7 +929,6 @@ func (s *TranscodeSession) monitorFFmpeg(ctx context.Context, cmd *exec.Cmd, don
 		}()
 	}
 	waitErr := cmd.Wait()
-	exitedAt := time.Now()
 	audioGuard := s.currentAudioGuard()
 	audioUndecodable := audioGuard.failed()
 	if audioUndecodable {
@@ -958,9 +957,10 @@ func (s *TranscodeSession) monitorFFmpeg(ctx context.Context, cmd *exec.Cmd, don
 		// until the watcher has finished its final scan and stopped.
 		close(processExited)
 		<-assemblyFinished
-		if assemblyErr != nil {
+		if assemblyErr != nil && !audioUndecodable {
 			// The session failed even if FFmpeg was only stopped for it, so
-			// waiters get the transcode error rather than wait on.
+			// waiters get the transcode error rather than wait on. Audio that
+			// cannot be decoded stays the reason: it is no crash to retry.
 			waitErr = fmt.Errorf("keyframe playlist: %w", assemblyErr)
 		}
 	}
@@ -973,7 +973,7 @@ func (s *TranscodeSession) monitorFFmpeg(ctx context.Context, cmd *exec.Cmd, don
 		groups.finishRun()
 	}
 	if audioUndecodable {
-		s.removeWithheldSegments(audioGuard, exitedAt)
+		s.removeWithheldSegments(audioGuard)
 	}
 	processmetrics.Record(processmetrics.Transcode, cmd.ProcessState, waitErr, ctx.Err())
 	// Record the exit before delivering the last log line. A slow
@@ -5904,7 +5904,7 @@ func (s *TranscodeSession) openSegment(name string) (lease *SegmentLease, dv81 b
 		_ = segment.Close()
 		return nil, false, "", ErrSegmentNotFound
 	}
-	if _, err := ParseSegmentNumber(name); err == nil && s.withholdsLocked(info.ModTime()) {
+	if _, err := ParseSegmentNumber(name); err == nil && s.withholdsLocked(info) {
 		// A lease outlives the file, so deleting it later is too late.
 		_ = segment.Close()
 		return nil, false, "", ErrSegmentNotFound
@@ -6614,6 +6614,8 @@ func (s *TranscodeSession) restart(
 		opts.subtitleCueFile = subtitleCueFileName(s.subtitleCueBase + s.segmentGeneration)
 		s.mu.Unlock()
 	}
+
+	s.settleDamagedSegments()
 
 	// Old segments are only reusable when this generation emits the same recipe
 	// as the previous one; otherwise they, and the manifest describing them,
