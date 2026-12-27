@@ -1995,12 +1995,17 @@ conversion that still reaches a part FFmpeg cannot decode stops there: the
 progressive response breaks off, and HLS segments from that point on fail,
 while the earlier ones stay playable. Segments finished while the server checks
 FFmpeg's message wait for the outcome. The server process that ran the
-conversion remembers the track as it was when FFmpeg opened it, until it
-restarts: a repeated request there fails at once without another conversion,
-and a file that replaces it is checked afresh. For an Audiobookshelf book that
-joins several files, it remembers that list, the length played of each file, and
-the file that failed. It refuses a start before the end of that file, still
-converts from a later one, and refuses none of them alone.
+conversion remembers the track as it was when FFmpeg opened it. While it does, a
+repeated request there fails at once without another conversion, and a file that
+replaces it is checked afresh. It forgets the track when it restarts, and can
+forget it earlier because it keeps a limited number of results. The next request
+then converts up to the same part again. For an Audiobookshelf book that joins
+several files, it remembers that list, the length played of each file, and the
+file that failed. It refuses a start before the end of that file, still converts
+from a later one, and refuses none of them alone. FFmpeg decodes a joined book
+with the setup of the file it starts in, so audio that failed can still decode
+with the setup of its own file. The server then refuses only starts in the file
+where the failed conversion started.
 
 The next plan gives this refusal only when the process that plans also ran the
 conversion. The finding is not sent to other processes. When a transcode node or
