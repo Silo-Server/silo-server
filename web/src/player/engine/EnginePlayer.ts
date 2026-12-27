@@ -1,8 +1,9 @@
 import type { FailureV3 } from "../protocol-v3";
 import type { VideoFitMode } from "../types";
-import { EngineAudioOutput } from "./audioOutput";
+import { ALLOWED_RESUME_TIMEOUT_MS, EngineAudioOutput } from "./audioOutput";
 import { EngineClock } from "./clock";
 import {
+  ENGINE_DECODER_NAME,
   ENGINE_READ_FAILED,
   ENGINE_STARTUP_TIMEOUT,
   ENGINE_VIDEO_DECODE_FAILED,
@@ -69,6 +70,20 @@ function hasUserActivation(): boolean {
     .userActivation;
   // Browsers without the API decide in AudioContext.resume() instead.
   return activation ? activation.hasBeenActive : true;
+}
+
+/**
+ * Whether autoplay policy surely lets `context` start now, so one that stays
+ * suspended likely has no working output. Firefox answers for the context
+ * itself. Elsewhere an earlier gesture is not enough: Safari wants a recent one.
+ */
+function audioStartAllowed(context: AudioContext): boolean {
+  const { userActivation, getAutoplayPolicy } = navigator as Navigator & {
+    userActivation?: { isActive: boolean };
+    getAutoplayPolicy?: (context: AudioContext) => string;
+  };
+  if (getAutoplayPolicy) return getAutoplayPolicy.call(navigator, context) === "allowed";
+  return userActivation?.isActive === true;
 }
 
 function autoplayRefused(): DOMException {
@@ -194,8 +209,10 @@ export class EnginePlayer {
    * until a user gesture, as a media element may autoplay muted.
    */
   private silent = false;
-  /** The play attempt waiting for AudioContext.resume(), cancelled by a pause. */
-  private resuming: symbol | null = null;
+  /** The page was hidden or its audio interrupted since the last audio start. */
+  private audioStartDisturbed = false;
+  /** Concurrent play calls share the audio start, including its cancellation. */
+  private resuming: { result: Promise<boolean>; cancel: () => void } | null = null;
   /** When the worklet last advanced, or started, while it owns the clock. */
   private audioClockAt: number | null = null;
 
@@ -342,6 +359,12 @@ export class EnginePlayer {
     this.audio?.setVolume(this.volumeValue, this.mutedValue);
     this.dispatch("volumechange");
     if (!value && this.silent) this.endSilence();
+    if (value && this.resuming) {
+      // Muted playback goes on without audio, so stop waiting for it.
+      this.cancelAudioStart();
+      this.silent = true;
+      void this.startFlow();
+    }
   }
 
   get playbackRate(): number {
@@ -373,11 +396,22 @@ export class EnginePlayer {
       throw autoplayRefused();
     }
     if (this.endedValue) this.seek(0);
-    if (!this.pausedValue) return;
-    this.pausedValue = false;
-    this.wake();
-    this.dispatch("play");
-    if (!(await this.startFlow())) throw autoplayRefused();
+    if (this.pausedValue) {
+      this.pausedValue = false;
+      this.wake();
+      this.dispatch("play");
+    } else if (!this.resuming) {
+      return;
+    }
+    const started = this.resuming
+      ? (await this.resuming.result) || this.mutedValue
+      : await this.startFlow();
+    if (!started) {
+      if (this.stopped) {
+        throw new DOMException("The audio output did not start.", "NotSupportedError");
+      }
+      throw autoplayRefused();
+    }
   }
 
   pause(): void {
@@ -386,9 +420,14 @@ export class EnginePlayer {
     this.dispatch("timeupdate");
   }
 
+  private cancelAudioStart(): void {
+    this.resuming?.cancel();
+    this.resuming = null;
+  }
+
   private settlePaused(): void {
     this.pausedValue = true;
-    this.resuming = null;
+    this.cancelAudioStart();
     this.audioClockAt = null;
     this.audio?.setPlaying(false);
     this.clock?.setRunning(false);
@@ -468,6 +507,7 @@ export class EnginePlayer {
   destroy(): void {
     if (this.disposed) return;
     this.disposed = true;
+    this.cancelAudioStart();
     this.stopPresentationTimers();
     this.clearReadinessDeadline();
     this.clearDecoderRestart();
@@ -544,7 +584,7 @@ export class EnginePlayer {
     // Report while `paused` still says whether it was playing: the player
     // reads it to decide whether a reconnect resumes. Then, since the player
     // follows media events, a playing engine says it stopped.
-    this.onFailure({ classification, message, decoder_name: "silo-web-engine" });
+    this.onFailure({ classification, message, decoder_name: ENGINE_DECODER_NAME });
     if (wasPlaying && !this.disposed && !this.pausedValue) this.settlePaused();
   }
 
@@ -689,7 +729,11 @@ export class EnginePlayer {
       }
       // An OS interruption holds the audio without stopping the page. Give
       // the worklet time to report again in whatever state follows it.
-      this.audio.context.onstatechange = () => this.restartStallTimers();
+      const { context } = this.audio;
+      context.onstatechange = () => {
+        if (context.state === "interrupted") this.audioStartDisturbed = true;
+        this.restartStallTimers();
+      };
       this.audio.setVolume(this.volumeValue, this.mutedValue);
       this.audio.setRate(this.rateValue);
       const port = this.audio.connect();
@@ -1155,19 +1199,43 @@ export class EnginePlayer {
   }
 
   /** Try to resume audio during the play gesture, even before readiness.
-   * False means the browser refused unmuted playback. */
+   * False means unmuted playback did not start: the browser refused it, or
+   * the audio output never opened and the engine failed. */
   private async startFlow(): Promise<boolean> {
     if (this.pausedValue || this.stopped) return true;
     const audio = this.audio;
     if (audio && audio.context.state !== "running" && !(this.silent && this.mutedValue)) {
-      const attempt = Symbol();
+      // Read before waiting: a gesture stops counting as recent within seconds.
+      // Muted playback goes on without audio, so it never waits longer.
+      const allowed = !this.mutedValue && audioStartAllowed(audio.context);
+      const startedAt = performance.now();
+      this.audioStartDisturbed = document.hidden || audio.context.state === "interrupted";
+      const resume =
+        (allowed || hasUserActivation()) &&
+        audio.resume(allowed ? ALLOWED_RESUME_TIMEOUT_MS : undefined);
+      // A cancelled start is not an autoplay refusal. No caller should retry
+      // it after a pause or keep waiting after muted playback starts.
+      let cancel!: () => void;
+      const cancelled = new Promise<boolean>((resolve) => {
+        cancel = () => resolve(true);
+      });
+      const attempt = { result: Promise.race([resume, cancelled]), cancel };
       this.resuming = attempt;
-      const running = hasUserActivation() && (await audio.resume());
+      const running = await attempt.result;
       if (this.stopped || this.resuming !== attempt) return true;
       this.resuming = null;
       if (!running) {
         if (!this.mutedValue) {
-          this.settlePaused();
+          // Browsers also hold audio during an OS interruption, in a
+          // background tab or while the computer sleeps. None of these says
+          // the output is broken, so the viewer can press play again.
+          const disturbed =
+            this.audioStartDisturbed || performance.now() - startedAt > PAGE_SUSPENDED_MS;
+          if (allowed && !disturbed) {
+            this.fail(ENGINE_PAGE_FAILURES.audioOutput, "The browser audio output did not start.");
+          } else {
+            this.settlePaused();
+          }
           return false;
         }
         this.silent = true;
@@ -1307,6 +1375,7 @@ export class EnginePlayer {
   private readonly onVisibilityChange = (): void => {
     if (this.stopped) return;
     if (document.hidden) {
+      this.audioStartDisturbed = true;
       if (this.hiddenTimer === null) {
         this.hiddenTimer = setInterval(() => {
           if (!this.idle()) this.advance(false);

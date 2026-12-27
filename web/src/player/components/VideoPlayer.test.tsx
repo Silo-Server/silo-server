@@ -1323,6 +1323,57 @@ describe("VideoPlayer session end", () => {
     },
   );
 
+  // Either result keeps the session open. Only completion tells the server
+  // to show the session as playing.
+  it.each([
+    { deadline: undefined, before: 2_900 },
+    { deadline: 1_800, before: 1_700 },
+  ])("rejects a still-pending remote resume before $before ms", async ({ deadline, before }) => {
+    const { container } = renderPlayer();
+    const play = vi.spyOn(container.querySelector("video")!, "play");
+    play.mockReturnValue(new Promise(() => {}));
+    const answered = vi.fn();
+    vi.useFakeTimers();
+    try {
+      void Promise.resolve(
+        realtimeOptions.current!.onCommand({
+          type: "command",
+          session_id: "session-1",
+          command_id: "resume-1",
+          name: "unpause",
+          deadline_ms: deadline,
+        }),
+      ).then(
+        () => answered("completed"),
+        () => answered("rejected"),
+      );
+      expect(play).toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(before);
+      expect(answered).toHaveBeenCalledExactlyOnceWith("rejected");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("does not confirm a remote resume that settles after a newer pause", async () => {
+    const { container } = renderPlayer();
+    const video = container.querySelector("video")!;
+    const paused = vi.spyOn(video, "paused", "get").mockReturnValue(false);
+    vi.spyOn(video, "pause").mockImplementation(() => {
+      paused.mockReturnValue(true);
+    });
+    let finishStart!: () => void;
+    vi.spyOn(video, "play").mockReturnValue(
+      new Promise<void>((resolve) => (finishStart = resolve)),
+    );
+    const { onCommand } = realtimeOptions.current!;
+    const command = { type: "command", session_id: "session-1" } as const;
+    const resumed = onCommand({ ...command, command_id: "resume-1", name: "unpause" });
+    await onCommand({ ...command, command_id: "pause-2", name: "pause" });
+    finishStart();
+    await expect(resumed).rejects.toThrow();
+  });
+
   // The server ends the session while a minimize is still finishing: the
   // minimized player must still leave once the minimize is done.
   it("leaves when the session ends while the player is minimizing", async () => {

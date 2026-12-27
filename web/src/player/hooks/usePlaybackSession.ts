@@ -28,6 +28,7 @@ import {
 import { useCodecDetection } from "./useCodecDetection";
 import { useBrowserEngineCapabilities } from "./useBrowserEngine";
 import type { EngineCapabilities } from "../engine/capabilities";
+import { ENGINE_DECODER_NAME } from "../engine/protocol";
 import type { NativeOriginalSupport } from "../engine/routing";
 import {
   buildClientCapabilitiesV3,
@@ -323,6 +324,11 @@ export interface UsePlaybackSessionResult extends PlaybackSessionState {
    * request when one timed it; later transports of the attempt are ignored.
    */
   reportFirstFrame: () => void;
+  /**
+   * Records a play or pause that the player's events may miss or report too
+   * late for a replacement plan.
+   */
+  recordPlayIntent: (playing: boolean) => void;
   /**
    * The player sets it to a function that sends the playing plan's
    * `plan_summary` at once. Every start calls it first, so the summary that
@@ -1990,7 +1996,9 @@ export function usePlaybackSession(
           // it, or no longer has its session: the connection failed, not
           // necessarily the route. Reconnect rather than strand the viewer on
           // an error.
-          beginReconnectRef.current(options.positionSeconds, playIntent, false);
+          // One asked for since then counts, until a transport shows a frame.
+          const resume = planTransportShownRef.current ? playIntent : planAutoPlayRef.current;
+          beginReconnectRef.current(options.positionSeconds, resume, false);
           return false;
         }
         const nextError = describePlaybackSessionError(
@@ -2424,6 +2432,13 @@ export function usePlaybackSession(
         failureClassification: failure.classification,
         ...(failure.message ? { diagnostics: { message: failure.message } } : {}),
       });
+      if (failure.decoder_name === ENGINE_DECODER_NAME) {
+        // A failed browser engine pauses itself, and that pause is not the
+        // viewer's. Until the replacement shows a frame, keep the intent at
+        // the failure.
+        if (planTransportShownRef.current) planAutoPlayRef.current = playbackPlayingRef.current;
+        planTransportShownRef.current = false;
+      }
       void replan(
         { operation: "failure_recovery", positionSeconds: currentPosition, failure },
         failurePolicy,
@@ -2814,6 +2829,14 @@ export function usePlaybackSession(
     }
   }, []);
 
+  // A pause always takes effect, even if the engine fails before React reports
+  // it. Once a frame is on screen, a play can still be refused by the browser.
+  const recordPlayIntent = useCallback((playing: boolean) => {
+    if (playing && planTransportShownRef.current) return;
+    playbackPlayingRef.current = playing;
+    planAutoPlayRef.current = playing;
+  }, []);
+
   const reportFirstFrame = useCallback(() => {
     // The current plan's transport is on screen: from here its reported state
     // is the viewer's intent.
@@ -2896,6 +2919,7 @@ export function usePlaybackSession(
     applySubtitleTrack,
     updatePlaybackState,
     reportFirstFrame,
+    recordPlayIntent,
     reportEvent,
     planSummaryFlushRef,
   };

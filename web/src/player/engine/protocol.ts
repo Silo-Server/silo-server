@@ -1,6 +1,9 @@
 import type { PictureColor } from "./pictureColor";
 import type { EngineSourceSpec, EngineTransfer } from "./source";
 
+/** `decoder_name` of every failure the engine reports. */
+export const ENGINE_DECODER_NAME = "silo-web-engine";
+
 /**
  * Classification of a read that failed after retries. Once the stream has
  * played it means the connection went away, not that the route cannot work.

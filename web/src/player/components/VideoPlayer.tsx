@@ -446,6 +446,8 @@ interface VideoPlayerProps {
   onPlaybackTransportReady?: (transport: PlayerPlaybackTransport | null) => void;
   /** Called each time a newly loaded transport shows its first frame. */
   onFirstFrame?: () => void;
+  /** The viewer or a remote command asked to play or pause, whatever the player does with it. */
+  onPlayIntent?: (playing: boolean) => void;
   onReturnFromPostRoll?: () => void;
   onRealtimeEvent?: (event: PlaybackRealtimeEventEnvelope) => void;
   onRealtimeConnectionStateChange?: (state: "disconnected" | "connecting" | "connected") => void;
@@ -502,6 +504,7 @@ const PROGRESSIVE_REMUX_IDLE_REOPEN_MS = 60_000;
 // paused player with working controls instead of retrying forever.
 const AUTOPLAY_RETRY_DELAY_MS = 400;
 const MAX_AUTOPLAY_ATTEMPTS = 4;
+const REMOTE_PLAY_ANSWER_MS = 2_000;
 // A viewer who reports this many sustained stalls to a room within the window
 // cannot keep up at its current quality and is offered a lower one.
 const ROOM_STALLS_BEFORE_LOWER_QUALITY = 2;
@@ -560,6 +563,30 @@ function roomReconnectingNotice(t: Translate): PlaybackNoticeState {
     ...watchTogetherNotice(t, t("web.player.room.reconnecting"), "warning"),
     kind: "room_reconnecting",
   };
+}
+
+/**
+ * Either result keeps the session open, but only a completed resume tells the
+ * server the player is playing. Leave a third of the deadline for delivery.
+ * A pending start can still recover and report progress after this reply.
+ */
+async function playForCommand(video: HTMLVideoElement, deadlineMs?: number): Promise<void> {
+  const timeoutMs = deadlineMs
+    ? Math.min(REMOTE_PLAY_ANSWER_MS, (deadlineMs * 2) / 3)
+    : REMOTE_PLAY_ANSWER_MS;
+  let timer: number | undefined;
+  try {
+    await Promise.race([
+      video.play(),
+      new Promise<never>((_, reject) => {
+        timer = window.setTimeout(() => reject(new Error("play_pending")), timeoutMs);
+      }),
+    ]);
+    // The browser engine can resolve a play cancelled by a later pause.
+    if (video.paused) throw new Error("play_cancelled");
+  } finally {
+    window.clearTimeout(timer);
+  }
 }
 
 function isAutoplayPolicyRejection(error: unknown): boolean {
@@ -684,6 +711,7 @@ export function VideoPlayer({
   onPlaybackStateChange,
   onPlaybackTransportReady,
   onFirstFrame,
+  onPlayIntent,
   onReturnFromPostRoll,
   onRealtimeEvent,
   onRealtimeConnectionStateChange,
@@ -3183,6 +3211,7 @@ export function VideoPlayer({
 
     let hls: HlsType | null = null;
     let engineSession: BrowserEngineSession | null = null;
+    let engineFailureReported = false;
     let destroyed = false;
     // Set when startup recovery loads a failed manifest again, so the reload's
     // own failure is not swallowed by the recovery cooldown.
@@ -3318,6 +3347,8 @@ export function VideoPlayer({
           // The element is paused now, whatever happens next, so the transport
           // reflects that immediately.
           setPlaying(false);
+          // The start failed this transport, and its replacement starts itself.
+          if (engineFailureReported) return;
           if (roomPlaybackActiveRef.current && isAutoplayPolicyRejection(error)) {
             // The room's start needs a click in this browser, as when the
             // room's own play is refused.
@@ -3733,7 +3764,8 @@ export function VideoPlayer({
               onFailure: (failure) => {
                 if (destroyed) return;
                 const fail = () => {
-                  if (!reportCurrentPlanFailure(failure)) {
+                  engineFailureReported = reportCurrentPlanFailure(failure);
+                  if (!engineFailureReported) {
                     setError(
                       tRef.current("web.player.error.playbackError", {
                         message: failure.message ?? failure.classification,
@@ -4825,6 +4857,7 @@ export function VideoPlayer({
         return;
       }
 
+      onPlayIntent?.(shouldPlay);
       if (shouldPlay) {
         video.play().catch(() => {});
         return;
@@ -4832,7 +4865,14 @@ export function VideoPlayer({
 
       video.pause();
     },
-    [sessionId, showWatchTogetherNotice, watchTogether, watchTogetherRoomId, watchTogetherSync],
+    [
+      onPlayIntent,
+      sessionId,
+      showWatchTogetherNotice,
+      watchTogether,
+      watchTogetherRoomId,
+      watchTogetherSync,
+    ],
   );
 
   // Zero-argument form for button and keyboard handlers, which pass the
@@ -5236,6 +5276,8 @@ export function VideoPlayer({
             // which aborts a pending play() for a reason that is gone a moment
             // later; the replacement transport's own startup resumes playback.
             if (!isAutoplayPolicyRejection(error)) {
+              // A failed transport's replacement starts with the room by itself.
+              if (transportFailedForPlanRevisionRef.current !== null) return;
               window.setTimeout(() => {
                 if (!isMountedRef.current || lastRoomCommandIdRef.current !== command.command_id)
                   return;
@@ -5868,16 +5910,19 @@ export function VideoPlayer({
 
       switch (command.name) {
         case "pause":
+          onPlayIntent?.(false);
           video?.pause();
           return;
         case "unpause":
           if (!video) return;
-          await video.play();
+          onPlayIntent?.(true);
+          await playForCommand(video, command.deadline_ms);
           return;
         case "play_pause":
           if (!video) return;
+          onPlayIntent?.(video.paused);
           if (video.paused) {
-            await video.play();
+            await playForCommand(video, command.deadline_ms);
           } else {
             video.pause();
           }
@@ -5996,6 +6041,7 @@ export function VideoPlayer({
       handleExit,
       handleVolumeChange,
       onPlanInvalidated,
+      onPlayIntent,
       performPlayerSeek,
       replanPosition,
       showServerNotice,
