@@ -1,7 +1,7 @@
 import type { V2Result } from "@/api/v2/request";
 import { useT } from "@/i18n";
 import { watchingMoon, type WatchingSign } from "./wrappedSign";
-import "./wrappedSign.css";
+import "./watchingSignScene.css";
 
 // Lines between stars on a 100 by 100 sky, drawn after each sign's name.
 const constellations: Record<WatchingSign, string[]> = {
@@ -30,7 +30,7 @@ const constellations: Record<WatchingSign, string[]> = {
   ],
 };
 
-export function WrappedSign({
+export function WatchingSignScene({
   sign,
   report,
 }: {

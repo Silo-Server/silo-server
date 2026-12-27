@@ -10,7 +10,7 @@ import { WrappedFinale } from "./WrappedFinale";
 import type { CardStats } from "./wrappedCard";
 import { TitleList, HighlightPair, TitleFeature, Streak, Rhythm } from "./WrappedHighlights";
 import { Reel } from "./WrappedReel";
-import { WrappedSign } from "./WrappedSign";
+import { WatchingSignScene } from "./WatchingSign";
 import { watchingSign } from "./wrappedSign";
 import "./wrappedBrand.css";
 import "./wrapped.css";
@@ -269,7 +269,8 @@ function scenesFor(
   else if (server) addServerScenes(add, report, server, onClose);
 
   const sign = report.kind === "personal" ? watchingSign(report) : null;
-  if (report.kind === "personal" && sign) add("sign", <WrappedSign sign={sign} report={report} />);
+  if (report.kind === "personal" && sign)
+    add("sign", <WatchingSignScene sign={sign} report={report} />);
   const stats = report.kind === "personal" ? personalStats(report, t) : server?.stats;
   add(
     "finale",
