@@ -237,16 +237,23 @@ func TestRestartKeepsTheDropOfTheRunItReplaces(t *testing.T) {
 }
 
 // switchedShortAudio starts a healthy run at the given segment and waits for its
-// end. After that every second read of the file is refused, half a second late,
-// so that a request can begin to wait for the run.
-func switchedShortAudio(ctx context.Context, t *testing.T, startSegment int) *TranscodeSession {
+// end. After that every second read is refused, once refuse is closed if set.
+func switchedShortAudio(ctx context.Context, t *testing.T, startSegment int, refuse <-chan struct{}) *TranscodeSession {
 	t.Helper()
 	ffmpeg, ffprobe := realFFmpeg(t)
 	var busy atomic.Bool
 	opts := failingShortAudio(ctx, t, ffmpeg, ffprobe, "source.mkv", "", func(data []byte) http.HandlerFunc {
 		return func(w http.ResponseWriter, r *http.Request) {
 			if busy.Load() {
-				time.Sleep(500 * time.Millisecond) //nolint:forbidigo // The slow server is the input; the tests wait on what the session does.
+				if refuse != nil {
+					select {
+					case <-refuse:
+					case <-ctx.Done():
+						return
+					case <-r.Context().Done():
+						return
+					}
+				}
 				serveBusy(w, r)
 				return
 			}
@@ -278,7 +285,7 @@ func waitForRun(ctx context.Context, t *testing.T, session *TranscodeSession) {
 func TestFailedReadKeepsEarlierSegments(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
 	defer cancel()
-	session := switchedShortAudio(ctx, t, 0)
+	session := switchedShortAudio(ctx, t, 0, nil)
 	if err := session.Restart(ctx, 4, 2); err != nil {
 		t.Fatal(err)
 	}
@@ -301,7 +308,7 @@ func TestFailedReadKeepsEarlierSegments(t *testing.T) {
 func TestFailedReadDoesNotPreventSeekPastTheKnownEnd(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
 	defer cancel()
-	session := switchedShortAudio(ctx, t, 0)
+	session := switchedShortAudio(ctx, t, 0, nil)
 	if end := session.Opts().shortAudio.audioEnd; end == 0 {
 		t.Fatal("the first run did not find the end of the track")
 	}
@@ -326,7 +333,8 @@ func TestFailedReadDoesNotInterruptALaterSeek(t *testing.T) {
 			t.Parallel()
 			ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
 			defer cancel()
-			session := switchedShortAudio(ctx, t, 8)
+			refuse := make(chan struct{})
+			session := switchedShortAudio(ctx, t, 8, refuse)
 			if tc.waits {
 				session.cleanStaleSegments(0) // nothing there tells the request not to wait
 				if err := session.Restart(ctx, 4, 2); err != nil {
@@ -335,13 +343,25 @@ func TestFailedReadDoesNotInterruptALaterSeek(t *testing.T) {
 			}
 			var seekErr error
 			restarts, seekStart := 0, time.Time{}
-			_, err := fetchSegment(ctx, session, 2, func(ctx context.Context, segNum int, seenGeneration time.Time) (SegmentRecoveryTarget, bool, error) {
+			restart := func(ctx context.Context, segNum int, seenGeneration time.Time) (SegmentRecoveryTarget, bool, error) {
 				if restarts++; restarts == tc.seekBefore {
 					seekErr = session.Restart(ctx, 12, 6)
 					seekStart = session.SegmentProgress(time.Now()).GenerationStartedAt
 				}
 				return session.RestartSegmentSince(ctx, segNum, seenGeneration)
-			})
+			}
+			result := make(chan error, 1)
+			go func() {
+				_, err := fetchSegment(ctx, session, 2, restart)
+				result <- err
+			}()
+			if tc.waits {
+				// noteSegmentRequest advances the frontier only after the
+				// request has decided whether to wait for the running encoder.
+				until(ctx, t, session, func() bool { return session.requestFrontier >= 2 })
+			}
+			close(refuse)
+			err := <-result
 			if restarts != tc.seekBefore || seekErr != nil {
 				t.Fatalf("%d restarts, want %d; the seek: %v", restarts, tc.seekBefore, seekErr)
 			}
@@ -374,20 +394,27 @@ func TestManifestWaitEndsWhileADroppedStartIsRetried(t *testing.T) {
 	session.mu.Lock()
 	session.done = held
 	session.mu.Unlock()
-	stuck := time.AfterFunc(10*time.Second, release)
-	defer stuck.Stop()
-
-	began := time.Now()
-	canceled, stop := context.WithTimeout(ctx, 200*time.Millisecond)
+	canceled, stop := context.WithCancel(ctx)
 	defer stop()
-	if _, err := session.WaitForGenerationManifestContext(canceled, time.Minute); !errors.Is(err, context.DeadlineExceeded) {
-		t.Errorf("a canceled request got %v", err)
+	result := make(chan error, 1)
+	go func() {
+		_, err := session.WaitForGenerationManifestContext(canceled, time.Minute)
+		result <- err
+	}()
+	until(ctx, t, session, func() bool { return session.restarting != nil })
+	stop()
+	select {
+	case err := <-result:
+		if !errors.Is(err, context.Canceled) {
+			t.Errorf("a canceled request got %v", err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("the canceled request is still waiting for the restart")
 	}
-	if _, err := session.WaitForGenerationManifestContext(ctx, 200*time.Millisecond); err == nil {
-		t.Error("a request got a playlist from a run that had not begun")
-	}
-	if took := time.Since(began); took > 5*time.Second {
-		t.Errorf("the requests waited %s for the new run", took)
+	waiter, cancelWait := context.WithTimeout(ctx, 5*time.Second)
+	defer cancelWait()
+	if _, err := session.WaitForGenerationManifestContext(waiter, 200*time.Millisecond); !errors.Is(err, ErrManifestNotReady) {
+		t.Errorf("a request whose manifest deadline expired got %v", err)
 	}
 	release()
 	if _, err := session.WaitForGenerationManifestContext(ctx, 30*time.Second); err != nil {
