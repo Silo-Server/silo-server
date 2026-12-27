@@ -449,9 +449,9 @@ rating ceiling hides. The server answers before it reads or queues any transcrip
 read sends nothing to an AI provider, and a granted app may use it.
 
 `language` is the BCP 47 tag of the active subtitle track. The server reads the first of
-these the file has text subtitles in: `language`, the profile's subtitle language, then the
-file's recap language: English when the file has English text, else the title's original
-language, else the language the file has that translates best.
+these with text subtitles on the file: `language`, the profile's subtitle language, or the
+file's recap language. Among the file's text subtitles, the recap language is English, else
+the title's original language, else the language that translates best.
 `language` in the body names the one read, and `fallback` is `true` when it is not the viewer's
 own first choice: the profile's language after an asked one with no subtitles, or the recap
 language when neither has any. A client that shows the language, such as "From English
