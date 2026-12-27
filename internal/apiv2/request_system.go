@@ -54,8 +54,8 @@ type RequestSystemService interface {
 type RequestSystemStatus struct {
 	Capability
 	Active         bool              `json:"active" doc:"Whether a plugin runs requests on this server. When false, the /requests operations are the request system and the others here answer 409 capability_disabled"`
-	Name           string            `json:"name" doc:"The active request system's name" example:"Sonarr & Radarr Requests"`
-	PluginID       string            `json:"plugin_id,omitempty" doc:"With capability_id, names the active request system to the request permission operations" example:"silo.requests.arr"`
+	Name           string            `json:"name" doc:"The active request system's name" example:"Example Requests"`
+	PluginID       string            `json:"plugin_id,omitempty" doc:"With capability_id, names the active request system to the request permission operations" example:"silo.requests.example"`
 	CapabilityID   string            `json:"capability_id,omitempty" example:"requests"`
 	Vocabulary     int               `json:"vocabulary" doc:"Newest form vocabulary this server speaks" example:"1"`
 	MediaTypes     []string          `json:"media_types" doc:"Kinds of title that can be requested: movie, series, and any other the request system takes, such as audiobook. Find titles of the others with searchRequestSystemTitles"`

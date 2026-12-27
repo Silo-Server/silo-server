@@ -30808,7 +30808,7 @@ export interface components {
       active: {
         /** @example requests */
         capability_id: string;
-        /** @example silo.requests */
+        /** @example silo.requests.example */
         plugin_id: string;
       } | null;
       /** @description Installed plugins that can run requests */
@@ -30825,7 +30825,7 @@ export interface components {
       active: {
         /** @example requests */
         capability_id: string;
-        /** @example silo.requests */
+        /** @example silo.requests.example */
         plugin_id: string;
       } | null;
       share_requester_email: boolean;
@@ -30840,7 +30840,7 @@ export interface components {
        */
       installation_id: string;
       name: string;
-      /** @example silo.requests */
+      /** @example silo.requests.example */
       plugin_id: string;
       /** @description The plugin matches people to accounts on another service by email address, once share_requester_email allows it */
       uses_requester_email: boolean;
@@ -30848,7 +30848,7 @@ export interface components {
     AdminRequestSystemRef: {
       /** @example requests */
       capability_id: string;
-      /** @example silo.requests */
+      /** @example silo.requests.example */
       plugin_id: string;
     };
     AdminRequestUserLimit: {
@@ -43796,7 +43796,7 @@ export interface components {
       imdb_id?: string;
       /**
        * @description Admins only: the download server's kind
-       * @example radarr
+       * @example download
        */
       integration_kind?: string;
       is_anime: boolean;
@@ -49311,12 +49311,12 @@ export interface components {
       media_types: string[];
       /**
        * @description The active request system's name
-       * @example Sonarr & Radarr Requests
+       * @example Example Requests
        */
       name: string;
       /**
        * @description With capability_id, names the active request system to the request permission operations
-       * @example silo.requests.arr
+       * @example silo.requests.example
        */
       plugin_id?: string;
       /** @description False while the plugin is not set up or not running. Requests can still be read */
@@ -49402,7 +49402,7 @@ export interface components {
       integration_id?: string;
       /**
        * @description Admins only: the download server's kind
-       * @example radarr
+       * @example download
        */
       integration_kind?: string;
       is_anime: boolean;

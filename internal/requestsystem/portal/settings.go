@@ -61,6 +61,10 @@ type Manager struct {
 	// those were saved.
 	sentTo int
 	sent   time.Time
+
+	// The runner waits for a settings change or the next periodic check
+	// before asking an unconfigured plugin again.
+	unreadyAt time.Time
 }
 
 // NewManager builds the manager.
@@ -183,6 +187,10 @@ func (m *Manager) Available(ctx context.Context) ([]Available, error) {
 // or always for -1. A plugin has to answer before it can be made active. The
 // requests of the system that was active stay where they are.
 func (m *Manager) Update(ctx context.Context, active *requestsystem.Owner, shareEmail bool, expected int64) (*Settings, error) {
+	return m.choose(ctx, active, shareEmail, expected, false)
+}
+
+func (m *Manager) choose(ctx context.Context, active *requestsystem.Owner, shareEmail bool, expected int64, automatic bool) (*Settings, error) {
 	var plugin, capability *string
 	description := &pluginv1.DescribeRequestSystemResponse{}
 	asked, err := m.now(ctx)
@@ -192,6 +200,10 @@ func (m *Manager) Update(ctx context.Context, active *requestsystem.Owner, share
 	if active != nil {
 		if description, err = m.describe(ctx, *active); err != nil {
 			return nil, err
+		}
+		if automatic && !description.GetReady() {
+			m.unreadyAt = asked
+			return nil, nil
 		}
 		plugin, capability = &active.PluginID, &active.CapabilityID
 	}
@@ -225,17 +237,17 @@ func mediaTypes(description *pluginv1.DescribeRequestSystemResponse) []string {
 	return []string{}
 }
 
-// UseInstalled makes the installed request system active on a server that has
-// none, so that installing one is enough. An administrator's choice, a server
-// the built-in system sends requests to, or a second plugin to choose from
-// leaves it to them. Requests nothing was sent for do not: the built-in system
-// finishes those.
+// UseInstalled lets a single ready plugin take over from manual requests
+// unless the administrator already chose a system or configured a server.
+// Only the runner calls it.
 func (m *Manager) UseInstalled(ctx context.Context) error {
 	var untouched bool
 	if err := m.pool.QueryRow(ctx, `
 		SELECT plugin_id IS NULL AND revision = 1
 			AND NOT EXISTS (SELECT FROM request_integrations)
-		FROM request_system_settings WHERE id`).Scan(&untouched); err != nil {
+			AND (now() >= $1::timestamptz + make_interval(secs => $2)
+				OR EXISTS (SELECT FROM plugin_installations WHERE enabled AND updated_at > $1))
+		FROM request_system_settings WHERE id`, m.unreadyAt, describeEvery.Seconds()).Scan(&untouched); err != nil {
 		return fmt.Errorf("looking for a chosen request system: %w", err)
 	}
 	if !untouched {
@@ -249,7 +261,7 @@ func (m *Manager) UseInstalled(ctx context.Context) error {
 	defer cancel()
 	owner := requestsystem.Owner{PluginID: installed[0].PluginID, CapabilityID: installed[0].CapabilityID}
 	// The administrator may choose meanwhile, which changes the revision.
-	if _, err := m.Update(ctx, &owner, false, 1); err != nil && !errors.Is(err, ErrStaleSettings) {
+	if _, err := m.choose(ctx, &owner, false, 1, true); err != nil && !errors.Is(err, ErrStaleSettings) {
 		return err
 	}
 	return nil

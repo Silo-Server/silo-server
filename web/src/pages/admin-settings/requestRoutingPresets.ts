@@ -53,7 +53,9 @@ export function rulePreset(
         id,
         name: t("web.admin.settings.requests.presets.anime.name"),
         ruleName: englishText("web.admin.settings.requests.presets.anime.name"),
-        description: t("web.admin.settings.requests.presets.anime.description", values),
+        description: t("web.admin.settings.requests.presets.anime.description", {
+          media_type: "other",
+        }),
         conditions: { anime: true },
         noun: t("web.admin.settings.requests.presets.anime.noun", values),
         matches: t("web.admin.settings.requests.presets.anime.matches", values),

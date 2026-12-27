@@ -2079,7 +2079,7 @@ export interface RequestIntegration {
   api_key_ref?: string;
   has_api_key?: boolean;
   // Two-tier plugin-driven connection model. Generic fields above are owned by
-  // the host; the arr-specific config now lives in plugin_config. Optional for
+  // the host; the plugin's settings live in plugin_config. Optional for
   // backward-compatible reads of legacy rows that predate the refactor.
   capability_id?: string;
   installation_id?: number;
@@ -2094,14 +2094,11 @@ export interface RequestIntegration {
 export type RequestIntegrationOptions = Record<string, SchemaOption[]>;
 
 export interface LoadRequestIntegrationOptionsRequest {
-  // Vestigial: the backend resolves the plugin via installation_id +
-  // plugin_config and ignores this. Optional and no longer sent by the client.
-  kind?: "radarr" | "sonarr";
   base_url: string;
   api_key_ref?: string;
   // For unsaved connections the host cannot backfill from a stored row, so the
   // body must carry enough to resolve the plugin (installation + capability +
-  // arr-specific config) when testing the connection.
+  // config) when testing the connection.
   capability_id?: string;
   installation_id?: number;
   plugin_config?: Record<string, unknown>;

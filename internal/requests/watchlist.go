@@ -180,6 +180,9 @@ type WatchlistTitle struct {
 	// FormerTMDBIDs are IDs TMDB replaced; a request made under one of them
 	// is still the title's request.
 	FormerTMDBIDs []int
+	// Synced marks an automatic import. A provider can list a title again
+	// after its request was declined, withdrawn or removed.
+	Synced bool
 }
 
 // tmdbIDs returns the title's current TMDB ID followed by its former ones.

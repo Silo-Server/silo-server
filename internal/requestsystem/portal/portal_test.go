@@ -202,6 +202,7 @@ func newDesk() (*desk, *portal.Service) {
 		Actions: []*pluginv1.RequestAction{
 			{Id: "approve", Kind: approve}, {Id: "cancel", Kind: cancel}, {Id: "retry", Kind: retry},
 			{Id: "vote", Kind: other, Permission: "vote"}, {Id: "upgrade", Kind: other, Permission: "request.4k"}, {Id: "unguarded", Kind: other},
+			{Id: "approve_extra", Kind: approve, Permission: "vote"}, {Id: "cancel_extra", Kind: cancel, Permission: "request.4k"},
 		},
 	}}
 	return d, portal.New(d, d, d, d, d, func() {})
@@ -220,7 +221,6 @@ func app(account int, profile string) portal.Viewer {
 // Each person sees and may take the actions that are theirs, and what they
 // are not shown they cannot take either.
 func TestActionsByPerson(t *testing.T) {
-	all := []string{"approve", "cancel", "retry", "vote", "upgrade", "unguarded"}
 	for name, tc := range map[string]struct {
 		who  portal.Viewer
 		sees bool
@@ -230,7 +230,7 @@ func TestActionsByPerson(t *testing.T) {
 		"another profile, same account": {viewer(requester, "two"), true, []string{"cancel", "retry", "vote"}},
 		"stranger":                      {viewer(stranger, "one"), false, nil},
 		"approver, not an admin":        {viewer(approver, "one"), true, []string{"approve", "cancel", "retry"}},
-		"admin":                         {viewer(admin, "one"), true, []string{"approve", "cancel", "retry", "vote", "upgrade"}},
+		"admin":                         {viewer(admin, "one"), true, []string{"approve", "cancel", "retry", "vote", "upgrade", "approve_extra", "cancel_extra"}},
 		"app of the requester":          {app(requester, "one"), true, []string{"cancel", "retry", "vote"}},
 		"app of another profile":        {app(requester, "two"), false, nil},
 		"app of an admin":               {app(admin, "one"), false, nil},
@@ -257,8 +257,8 @@ func TestActionsByPerson(t *testing.T) {
 			if !slices.Equal(shown, tc.may) {
 				t.Errorf("shown %v, want %v", shown, tc.may)
 			}
-			for _, id := range all {
-				kind := d.records[0].GetActions()[slices.Index(all, id)].GetKind()
+			for _, action := range d.records[0].GetActions() {
+				id, kind := action.GetId(), action.GetKind()
 				before := len(d.acted)
 				_, err := s.Act(t.Context(), tc.who, portal.Action{SubmissionID: "submission", ID: id, Kind: kind, RecordID: "r1", RecordRevision: 3})
 				if forwarded := len(d.acted) > before; forwarded != slices.Contains(tc.may, id) || forwarded != (err == nil) {
@@ -490,21 +490,14 @@ func TestRepeatBesideTheFirstGetsItsAnswer(t *testing.T) {
 	}
 }
 
-func TestHasRoom(t *testing.T) {
+func TestTitleLimitReached(t *testing.T) {
 	d, s := newDesk()
-	for left, want := range map[int32]bool{0: false, 1: true} {
-		d.left = &left
-		if got, err := s.HasRoom(t.Context(), viewer(requester, "one"), "movie"); err != nil || got != want {
-			t.Errorf("with %d left = %v, %v", left, got, err)
-		}
+	for _, left := range []*int32{nil, new(int32(0)), new(int32(1))} {
+		d.left = left
 		titles, err := s.Titles(t.Context(), viewer(requester, "one"), []*pluginv1.RequestTitle{{MediaType: "movie", ExternalIds: map[string]string{"tmdb": "1"}}})
-		if err != nil || titles[0].LimitReached == want {
-			t.Errorf("a title with %d left = %+v, %v", left, titles, err)
+		if want := left != nil && *left == 0; err != nil || titles[0].LimitReached != want {
+			t.Errorf("title limit reached = %+v, %v, want %v", titles, err, want)
 		}
-	}
-	d.left = nil
-	if got, err := s.HasRoom(t.Context(), viewer(requester, "one"), "movie"); err != nil || !got {
-		t.Errorf("without a limit = %v, %v", got, err)
 	}
 }
 

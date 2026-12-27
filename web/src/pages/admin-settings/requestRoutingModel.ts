@@ -695,37 +695,15 @@ export function autoRuleName(
 /* Destinations                                                              */
 /* ------------------------------------------------------------------------ */
 
-const OVERRIDE_LABELS: Record<string, MessageKey> = {
-  root_folder: "web.admin.settings.requests.model.override.rootFolder",
-  quality_profile_id: "web.admin.settings.requests.model.override.qualityProfile",
-  tags: "web.admin.settings.requests.model.override.tags",
-  series_type: "web.admin.settings.requests.model.override.seriesType",
-  minimum_availability: "web.admin.settings.requests.model.override.minimumAvailability",
-  search_on_add: "web.admin.settings.requests.model.override.searchOnAdd",
-  season_folder: "web.admin.settings.requests.model.override.seasonFolder",
-};
-
-/** The overrides shown on a destination's own rows; the rest go under More settings. */
-const INLINE_OVERRIDES: readonly string[] = ["root_folder", "quality_profile_id", "tags"];
-
-/**
- * Overrides whose value already reads as a name. A root folder's option label
- * adds the free space to the path, which is noise in a summary.
- */
-const SELF_NAMED_OVERRIDES = new Set(["root_folder"]);
-
-/**
- * Override keys whose values are IDs on the server (a quality profile, tags, a
- * Sonarr metadata language), so naming them takes the server's options.
- */
-export const SERVER_NAMED_OVERRIDES: ReadonlySet<string> = new Set([
-  "quality_profile_id",
-  "tags",
-  "metadata_language",
-]);
+export function needsOverrideOptions(
+  fields: readonly PluginAdminFormField[],
+  overrides: Record<string, unknown> | undefined,
+): boolean {
+  return fields.some((field) => field.dynamic_options && overrides?.[field.key] !== undefined);
+}
 
 export interface OverrideNames {
-  /** The server's loaded options (root folders, quality profiles, tags), by field key. */
+  /** The server's loaded options by field key. */
   options?: Readonly<Record<string, readonly { value: string; label: string }[]>>;
   /** The server's plugin form, for field labels and fixed choices. */
   fields?: readonly PluginAdminFormField[];
@@ -741,51 +719,11 @@ function overrideValueLabel(key: string, value: unknown, names: OverrideNames): 
     );
   }
   const raw = String(value);
-  if (SELF_NAMED_OVERRIDES.has(key)) return raw;
   const choices = names.options?.[key] ?? names.fields?.find((f) => f.key === key)?.options;
   return choices?.find((choice) => choice.value === raw)?.label ?? raw;
 }
 
-export function overrideLabel(key: string, names: OverrideNames = {}): string {
-  const own = OVERRIDE_LABELS[key];
-  if (own) return t(own);
-  return names.fields?.find((field) => field.key === key)?.label ?? key;
-}
-
-function presentOverrides(overrides: Record<string, unknown> | undefined): [string, unknown][] {
-  const entries = Object.entries(overrides ?? {}).filter(
-    ([, value]) =>
-      value !== undefined && value !== null && !(Array.isArray(value) && value.length === 0),
-  );
-  const rank = (key: string) => {
-    const i = INLINE_OVERRIDES.indexOf(key);
-    return i === -1 ? INLINE_OVERRIDES.length : i;
-  };
-  return entries.sort(([a], [b]) => rank(a) - rank(b));
-}
-
-/**
- * "Folder /anime · Quality HD-1080p · Tags anime". Values are named from the
- * server's options when they are loaded, and shown as the stored IDs when not.
- */
-export function overridesSummary(
-  overrides: Record<string, unknown> | undefined,
-  names: OverrideNames = {},
-): string {
-  return presentOverrides(overrides)
-    .map(([key, value]) =>
-      t("web.admin.settings.requests.model.overrideSummaryItem", {
-        setting: overrideLabel(key, names),
-        value: overrideValueLabel(key, value, names),
-      }),
-    )
-    .join(" · ");
-}
-
-/**
- * Where a destination sends a copy, naming only what it overrides:
- * "Sonarr Anime · /tv/anime · Anime 1080p · anime · Series type: Anime".
- */
+/** Show the server and the plugin's labels for each override, with stored values as fallbacks. */
 export function destinationSentence(
   dest: RequestRouteDestination,
   servers: readonly Pick<RequestIntegration, "id" | "name">[],
@@ -793,15 +731,13 @@ export function destinationSentence(
 ): string {
   const server = servers.find((candidate) => candidate.id === dest.integration_id);
   const parts = [server?.name ?? t("web.admin.settings.requests.model.missingServer")];
-  for (const [key, value] of presentOverrides(dest.overrides)) {
-    const label = overrideValueLabel(key, value, names);
+  for (const [key, value] of Object.entries(dest.overrides ?? {})) {
+    if (value == null || (Array.isArray(value) && value.length === 0)) continue;
     parts.push(
-      INLINE_OVERRIDES.includes(key)
-        ? label
-        : t("web.admin.settings.requests.model.overrideSetting", {
-            setting: overrideLabel(key, names),
-            value: label,
-          }),
+      t("web.admin.settings.requests.model.overrideSetting", {
+        setting: names.fields?.find((field) => field.key === key)?.label || key,
+        value: overrideValueLabel(key, value, names),
+      }),
     );
   }
   return parts.join(" · ");
@@ -865,8 +801,7 @@ const OVERRIDABLE_CONTROLS = new Set(["SELECT", "MULTI_SELECT", "SWITCH"]);
 /**
  * The plugin fields a route can override on this server: the server's own
  * form minus the keys routing sets and the service kind, and minus fields the
- * form would not show for this server (Radarr's minimum availability on a
- * Sonarr server).
+ * form would not show for this server.
  */
 function overrideFields(
   descriptor: PluginAdminForm | undefined,
@@ -889,24 +824,6 @@ export function serverOverrideFields(
 ): PluginAdminFormField[] {
   const entry = serverInstallation(installations, server.installation_id, server.capability_id);
   return overrideFields(serverConfigSchema(entry).descriptor, server.plugin_config ?? {});
-}
-
-/** A destination's fields: Folder, Quality and Tags on their own rows, the rest under More settings. */
-export function splitOverrideFields(fields: readonly PluginAdminFormField[]): {
-  inline: PluginAdminFormField[];
-  more: PluginAdminFormField[];
-} {
-  const inline = INLINE_OVERRIDES.flatMap((key) => fields.filter((field) => field.key === key));
-  const more = fields.filter((field) => !INLINE_OVERRIDES.includes(field.key));
-  return { inline, more };
-}
-
-/** Whether a server's form offers Sonarr's Anime series type. */
-export function offersAnimeSeriesType(fields: readonly PluginAdminFormField[]): boolean {
-  return fields.some(
-    (field) =>
-      field.key === "series_type" && (field.options ?? []).some((opt) => opt.value === "anime"),
-  );
 }
 
 /* ------------------------------------------------------------------------ */

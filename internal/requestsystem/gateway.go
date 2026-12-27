@@ -49,7 +49,7 @@ type Plugin interface {
 func (s *Store) Act(ctx context.Context, owner Owner, plugin Plugin, req *pluginv1.RequestActionRequest, source Source) (*pluginv1.RequestActionResponse, error) {
 	if req.GetPreview() {
 		// Without a token the plugin can neither create nor approve.
-		response, err := callAct(ctx, plugin, req, "")
+		response, err := s.callAct(ctx, plugin, req, ActionStart{})
 		if err != nil {
 			return nil, err
 		}
@@ -71,7 +71,7 @@ func (s *Store) Act(ctx context.Context, owner Owner, plugin Plugin, req *plugin
 	}
 
 	ctx = context.WithoutCancel(ctx)
-	response, callErr := callAct(ctx, plugin, req, start.Token)
+	response, callErr := s.callAct(ctx, plugin, req, start)
 	// A form or a wrong value is not the action's result: the person goes on.
 	result := response
 	if response.GetForm() != nil || response.GetInvalid() != nil {
@@ -91,11 +91,46 @@ func (s *Store) Act(ctx context.Context, owner Owner, plugin Plugin, req *plugin
 	return response, nil
 }
 
-func callAct(ctx context.Context, plugin Plugin, req *pluginv1.RequestActionRequest, token string) (*pluginv1.RequestActionResponse, error) {
-	call := proto.CloneOf(req)
-	call.ActToken = token
+// Only the plugin knows whether two different choices overlap. Let it
+// see earlier creates for the same title before it decides. Only a live,
+// uncommitted token can still add a record.
+func (s *Store) waitForCreates(ctx context.Context, prior [][]byte) error {
+	for delay := 20 * time.Millisecond; ; delay = min(2*delay, 500*time.Millisecond) {
+		// Lock before checking expiry: a commit already holding the action
+		// can finish after the lease expires.
+		var busy bool
+		err := s.pool.QueryRow(ctx, `
+			WITH pending AS MATERIALIZED (
+				SELECT lease_until FROM request_system_actions
+				WHERE token_hash = ANY($1::bytea[]) AND committed_ids IS NULL
+				FOR SHARE
+			)
+			SELECT EXISTS (SELECT 1 FROM pending WHERE lease_until > clock_timestamp())`, prior).Scan(&busy)
+		if ctx.Err() != nil {
+			return ErrActionRunning
+		}
+		if err != nil || !busy {
+			return err
+		}
+		select {
+		case <-ctx.Done():
+			return ErrActionRunning
+		case <-time.After(delay):
+		}
+	}
+}
+
+func (s *Store) callAct(ctx context.Context, plugin Plugin, req *pluginv1.RequestActionRequest, start ActionStart) (*pluginv1.RequestActionResponse, error) {
+	// Waiting and the RPC share one deadline, shorter than the token lease.
 	ctx, cancel := context.WithTimeout(ctx, ActTimeout)
 	defer cancel()
+	if len(start.prior) != 0 {
+		if err := s.waitForCreates(ctx, start.prior); err != nil {
+			return nil, err
+		}
+	}
+	call := proto.CloneOf(req)
+	call.ActToken = start.Token
 	response, err := plugin.Act(ctx, call)
 	if err == nil {
 		err = contract.ValidateActionResponse(response)

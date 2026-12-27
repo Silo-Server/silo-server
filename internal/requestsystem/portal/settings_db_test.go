@@ -169,8 +169,8 @@ func TestChoosingARequestSystemDB(t *testing.T) {
 	}
 }
 
-// Installing a request plugin is enough on a server that never used requests.
-// Any use of the built-in system, or an administrator's choice, keeps it.
+// A ready plugin can take over from manual requests, unless an administrator
+// chose a system or configured a server for the built-in one.
 func TestInstalledRequestSystemStartsDB(t *testing.T) {
 	s, m := newShop(t)
 	ctx := t.Context()
@@ -192,7 +192,7 @@ func TestInstalledRequestSystemStartsDB(t *testing.T) {
 	active("no plugin", false)
 	s.exec(`UPDATE plugin_installations SET enabled = true WHERE id = $1`, s.install)
 
-	s.exec(`INSERT INTO request_integrations (id, name, base_url, capability_id) VALUES ('used', 'Radarr', 'http://radarr', 'arr')`)
+	s.exec(`INSERT INTO request_integrations (id, name, base_url, capability_id) VALUES ('used', 'Provider', 'https://provider.example', 'router')`)
 	t.Cleanup(func() { s.exec(`DELETE FROM request_integrations WHERE id = 'used'`) })
 	active("the built-in system has a server", false)
 	s.exec(`DELETE FROM request_integrations WHERE id = 'used'`)
@@ -201,7 +201,11 @@ func TestInstalledRequestSystemStartsDB(t *testing.T) {
 	s.exec(`INSERT INTO media_requests (id, media_type, tmdb_id, title, requested_by_user_id, status, outcome)
 		SELECT 'by hand', 'movie', 1, 'Film', id, 'approved', 'active' FROM users LIMIT 1`)
 	t.Cleanup(func() { s.exec(`DELETE FROM media_requests WHERE id = 'by hand'`) })
-	active("a plugin was installed", true)
+	s.says.Ready, s.says.Problem = false, "Set up a server."
+	active("a plugin still needs setup", false)
+	s.says.Ready, s.says.Problem = true, ""
+	s.exec(`UPDATE plugin_installations SET updated_at = clock_timestamp() WHERE id = $1`, s.install)
+	active("setup finished", true)
 	if _, err := m.Update(ctx, nil, false, -1); err != nil {
 		t.Fatal(err)
 	}

@@ -21,7 +21,7 @@ type RequestSystemSettingsService interface {
 // AdminRequestSystemRef names a request system by its plugin, which survives a
 // reinstall.
 type AdminRequestSystemRef struct {
-	PluginID     string `json:"plugin_id" minLength:"1" maxLength:"255" example:"silo.requests"`
+	PluginID     string `json:"plugin_id" minLength:"1" maxLength:"255" example:"silo.requests.example"`
 	CapabilityID string `json:"capability_id" minLength:"1" maxLength:"255" example:"requests"`
 }
 

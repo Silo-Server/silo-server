@@ -534,7 +534,7 @@ export const adminKeys = {
   // and settings write invalidates that root. Only adding or deleting a server
   // changes a route (it can set or clear Everything else), and those writes
   // refresh the routes themselves; reading the routes is one GET per route; the
-  // options each call out to the server's Sonarr or Radarr.
+  // options each call out to the request plugin.
   requestRoutes: () => ["admin", "requestRoutes"] as const,
   // Under requestRoutes: switching it changes the routes (Everything else can
   // be filled in) and what a preview answers.

@@ -29857,7 +29857,7 @@
               },
               "plugin_id": {
                 "examples": [
-                  "silo.requests"
+                  "silo.requests.example"
                 ],
                 "maxLength": 255,
                 "minLength": 1,
@@ -29918,7 +29918,7 @@
               },
               "plugin_id": {
                 "examples": [
-                  "silo.requests"
+                  "silo.requests.example"
                 ],
                 "maxLength": 255,
                 "minLength": 1,
@@ -29971,7 +29971,7 @@
           },
           "plugin_id": {
             "examples": [
-              "silo.requests"
+              "silo.requests.example"
             ],
             "maxLength": 255,
             "minLength": 1,
@@ -30005,7 +30005,7 @@
           },
           "plugin_id": {
             "examples": [
-              "silo.requests"
+              "silo.requests.example"
             ],
             "maxLength": 255,
             "minLength": 1,
@@ -60496,7 +60496,7 @@
           "integration_kind": {
             "description": "Admins only: the download server's kind",
             "examples": [
-              "radarr"
+              "download"
             ],
             "type": "string"
           },
@@ -73563,14 +73563,14 @@
           "name": {
             "description": "The active request system's name",
             "examples": [
-              "Sonarr \u0026 Radarr Requests"
+              "Example Requests"
             ],
             "type": "string"
           },
           "plugin_id": {
             "description": "With capability_id, names the active request system to the request permission operations",
             "examples": [
-              "silo.requests.arr"
+              "silo.requests.example"
             ],
             "type": "string"
           },
@@ -73767,7 +73767,7 @@
           "integration_kind": {
             "description": "Admins only: the download server's kind",
             "examples": [
-              "radarr"
+              "download"
             ],
             "type": "string"
           },

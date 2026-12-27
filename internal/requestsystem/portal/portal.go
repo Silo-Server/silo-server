@@ -394,32 +394,20 @@ func (s *Service) show(own reach, grants held, record *pluginv1.RequestRecord) *
 // mayAct applies the rule of an action's kind, and the permission it names.
 func mayAct(own reach, grants held, record *pluginv1.RequestRecord, action *pluginv1.RequestAction) bool {
 	mediaType := record.GetTitle().GetMediaType()
+	if key := action.GetPermission(); key != "" && !grants.has(mediaType, key) {
+		return false
+	}
 	approver := mayApprove(grants, mediaType)
 	switch action.GetKind() {
 	case kindApprove, kindDecline:
 		return approver
-	case kindCancel:
-		return own.owns(record) || approver
-	case kindRetry, kindOther:
+	case kindCancel, kindRetry, kindOther:
 		if action.GetKind() == kindOther && action.GetPermission() == "" {
 			return false
 		}
-		return (own.owns(record) || approver) && (action.GetPermission() == "" || grants.has(mediaType, action.GetPermission()))
+		return own.owns(record) || approver
 	}
 	return false
-}
-
-// HasRoom reports whether the viewer has a request left of their limits.
-func (s *Service) HasRoom(ctx context.Context, viewer Viewer, mediaType string) (bool, error) {
-	system, err := s.active(ctx)
-	if err != nil {
-		return false, err
-	}
-	grants, err := s.grants(ctx, system, viewer)
-	if err != nil {
-		return false, err
-	}
-	return !grants.limitReached(mediaType), nil
 }
 
 // View is a list of requests.

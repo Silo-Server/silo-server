@@ -36,6 +36,7 @@ var me = mediarequests.Viewer{UserID: 1, ProfileID: "one"}
 type both struct {
 	BuiltIn
 	inactive  bool
+	system    portal.System
 	old       map[int]mediarequests.RequestState // open built-in requests by TMDB ID
 	oldList   []*mediarequests.Request
 	library   map[int]string // content IDs by TMDB ID
@@ -45,6 +46,7 @@ type both struct {
 	asked     []string // calls that reached the built-in system
 	left      []int    // titles reported as off the watchlist
 	watchlist bool
+	lookups   int             // reads of the active system for a page or a single title
 	room      int             // requests the profile has left
 	full      string          // a media type with no room of its own
 	before    map[int]bool    // titles the profile asked the built-in system for
@@ -71,9 +73,6 @@ func (b *both) RequestedBefore(_ context.Context, _ mediarequests.Viewer, titles
 	}
 	return out, nil
 }
-func (b *both) HasRoom(_ context.Context, _ portal.Viewer, mediaType string) (bool, error) {
-	return len(b.acted) < b.room && mediaType != b.full, nil
-}
 func (b *both) RequestQueuedWatchlistTitles(_ context.Context, _ mediarequests.Viewer, titles []mediarequests.WatchlistTitle) error {
 	for _, title := range titles {
 		b.asked = append(b.asked, strconv.Itoa(title.TMDBID))
@@ -85,16 +84,17 @@ func (b *both) Active(context.Context) (*portal.System, error) {
 	if b.inactive {
 		return nil, nil
 	}
-	return &portal.System{}, nil
+	return &b.system, nil
 }
 func (b *both) Titles(_ context.Context, _ portal.Viewer, titles []*pluginv1.RequestTitle) ([]portal.Title, error) {
+	b.lookups++
 	if len(titles) > requestsystem.MaxTitles {
 		return nil, requestsystem.ErrTooMany
 	}
 	out := make([]portal.Title, len(titles))
 	for i, title := range titles {
 		id, _ := strconv.Atoi(title.GetExternalIds()["tmdb"])
-		out[i] = portal.Title{Records: b.records[id], Requestable: id != 666, LimitReached: title.GetMediaType() == b.full}
+		out[i] = portal.Title{Records: b.records[id], Requestable: id != 666, LimitReached: title.GetMediaType() == b.full || b.room > 0 && len(b.acted) >= b.room}
 	}
 	return out, nil
 }
@@ -228,7 +228,7 @@ func TestOlderClientsReadStates(t *testing.T) {
 // A filter finds a request however many others are newer.
 func TestFilteredListReadsFarBack(t *testing.T) {
 	b := &both{records: map[int][]*portal.Record{1: {record(1, waiting, pending)}}}
-	for id := range 900 {
+	for id := range 4000 {
 		b.records[id+2] = []*portal.Record{record(id+2, phaseDone, granted)}
 	}
 	got, err := b.service().ListMine(t.Context(), me, mediarequests.ListFilter{Limit: 20, Status: mediarequests.StatusPending})
@@ -385,10 +385,13 @@ func TestWatchlistNeverUndoesADecision(t *testing.T) {
 	}
 
 	// Movies with no room left of their own do not hold back a series.
-	b.room, b.full, b.acted = 9, "movie", nil
+	b.room, b.full, b.acted, b.lookups = 9, "movie", nil, 0
 	mixed := append(slices.Clone(queue), mediarequests.WatchlistTitle{MediaType: mediarequests.MediaTypeSeries, TMDBID: 20})
 	if err := b.service().RequestQueuedWatchlistTitles(t.Context(), me, mixed); err != nil || len(b.acted) != 1 || b.acted[0].TMDBID != 20 {
 		t.Fatalf("with no movies left: asked for %v, %v; want the series", b.acted, err)
+	}
+	if b.lookups > 3 {
+		t.Errorf("exhausted movies caused extra reads: %d, want at most the page and two reads for the series", b.lookups)
 	}
 	b.full = ""
 
@@ -411,6 +414,45 @@ func TestWatchlistNeverUndoesADecision(t *testing.T) {
 	if err := b.service().WithdrawWatchlistRequest(t.Context(), me, movie, 3); err != nil || !slices.Equal(b.left, []int{3}) || !slices.Equal(b.asked, []string{"withdraw"}) {
 		t.Errorf("removal = %v; plugin told %v, built-in %v", err, b.left, b.asked)
 	}
+}
+
+// The provider can import a title again after its library copy was removed.
+// Only someone adding the title themselves may ask for it again.
+func TestWatchlistImportRespectsRequestHistory(t *testing.T) {
+	b := &both{watchlist: true, room: 1, response: done(recordID(1)), ofPlugins: map[string]bool{"movie:tmdb:1": true}}
+	title := mediarequests.WatchlistTitle{MediaType: movie, TMDBID: 1, Synced: true}
+	if _, err := b.service().RequestFromWatchlist(t.Context(), me, title); err != nil || len(b.acted) != 0 {
+		t.Fatalf("automatic import made %d requests, error %v", len(b.acted), err)
+	}
+	title.Synced = false
+	if _, err := b.service().RequestFromWatchlist(t.Context(), me, title); err != nil || len(b.acted) != 1 {
+		t.Errorf("manual add made %d requests, error %v", len(b.acted), err)
+	}
+}
+
+type manualStore struct{ mediarequests.Store }
+
+func (manualStore) GetSettings(context.Context) (mediarequests.Settings, error) {
+	return mediarequests.Settings{RequestsEnabled: true}, nil
+}
+
+func TestSeasonSupportFollowsTheSystemThatTakesRequests(t *testing.T) {
+	b := &both{system: portal.System{Ready: true, MediaTypes: []string{"movie"}}}
+	service := New(mediarequests.NewService(manualStore{}, nil, nil), b, b)
+	check := func(want bool) {
+		t.Helper()
+		status, err := service.GetFeatureStatus(t.Context(), me)
+		if err != nil || status.MissingSeasonsRequestable != want {
+			t.Fatalf("can request missing seasons = %t, %v, want %t", status.MissingSeasonsRequestable, err, want)
+		}
+	}
+	check(false)
+	b.system.MediaTypes = []string{"series"}
+	check(true)
+	b.system.Ready = false
+	check(false)
+	b.inactive = true
+	check(true)
 }
 
 func TestUsageIsOfTheSystemThatTakesRequests(t *testing.T) {
