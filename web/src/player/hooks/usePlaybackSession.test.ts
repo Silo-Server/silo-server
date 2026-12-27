@@ -561,17 +561,24 @@ describe("usePlaybackSession quality changes", () => {
           result.current.changeQuality("1080p-medium", 50, undefined, undefined, true),
         ),
       ).toEqual(["1080p-medium", 2_000]);
+      expect(result.current.savedCapIgnored).toBe(false);
+
+      // Picking the marked row in the menu changes its cap policy.
+      expect(await requestFrom(() => result.current.changeQuality("1080p-medium", 55))).toEqual([
+        "1080p-medium",
+        null,
+      ]);
+      expect(result.current.savedCapIgnored).toBe(true);
 
       // Neither does a buffering step-down put it back on a pick.
-      await requestFrom(() => result.current.changeQuality("2160p-low", 60));
       expect(
         await requestFrom(() =>
-          result.current.changeQuality("1080p-medium", 70, {
+          result.current.changeQuality("720p-low", 70, {
             operation: "quality_change",
-            quality_preference: "1080p-medium",
+            quality_preference: "720p-low",
           }),
         ),
-      ).toEqual(["1080p-medium", null]);
+      ).toEqual(["720p-low", null]);
 
       unmount();
     });

@@ -6716,11 +6716,14 @@ export function VideoPlayer({
           isTranscoding={replanning}
           qualityError={replanError}
           onQualitySelect={(id) => {
-            // Picking the quality already playing changes nothing. Any pill
-            // goes as the pick is made, but a pick the session refuses is no
-            // quality change: it counts once its plan is adopted, which the
-            // session tells before it renders.
-            if (id === activeQualityId) return;
+            // A capped rung may already be marked after a lower-quality offer.
+            // Picking it in the menu still changes its cap policy.
+            if (
+              id === activeQualityId &&
+              (id === "auto" || bandwidthCapIgnored || pendingPickRef.current !== null)
+            ) {
+              return;
+            }
             sendBufferingPick((onAdopt) => handleQualitySelect(id, onAdopt));
           }}
           versionLocked={!!watchTogetherRoomId}
