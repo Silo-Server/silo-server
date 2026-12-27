@@ -114,8 +114,8 @@ func TestCompletedRequestAfterLibraryRemovalDatabase(t *testing.T) {
 }
 
 // Refresh can finish the last target between reconcile passes. Remove the
-// episodes before a notification or request read can observe the match.
-func TestDownloadRefreshRemembersConfirmedSeasonsDatabase(t *testing.T) {
+// media before a notification or request read can observe the match.
+func TestDownloadRefreshRemembersLibraryMatchesDatabase(t *testing.T) {
 	pool, prefix, account, _, _ := newRequestRowsDB(t)
 	ctx := t.Context()
 	repo := NewRepository(pool, nil)
@@ -125,15 +125,18 @@ func TestDownloadRefreshRemembersConfirmedSeasonsDatabase(t *testing.T) {
 		features:     map[routerCapabilityKey]RouterFeatures{{installation, "check"}: {APIKeyOptional: true, ReportsDownloadProgress: true}},
 	}
 	for _, tc := range []struct {
+		name      string
 		mediaType MediaType
 		seasons   []int
+		stalled4K bool
 		confirmed bool
 	}{
-		{MediaTypeSeries, []int{1}, true},
-		{MediaTypeMovie, []int{}, false},
+		{"season", MediaTypeSeries, []int{1}, false, true},
+		{"movie", MediaTypeMovie, []int{}, false, false},
+		{"movie-with-confirmed-sibling", MediaTypeMovie, []int{}, true, true},
 	} {
-		t.Run(string(tc.mediaType), func(t *testing.T) {
-			id := prefix + string(tc.mediaType)
+		t.Run(tc.name, func(t *testing.T) {
+			id := prefix + tc.name
 			tmdbID := 1_500_000_000 + rand.IntN(100_000_000)
 			if _, err := pool.Exec(ctx, `INSERT INTO media_requests
 				(id, media_type, tmdb_id, title, status, seasons, requested_by_user_id, requested_by_profile_id)
@@ -155,11 +158,27 @@ func TestDownloadRefreshRemembersConfirmedSeasonsDatabase(t *testing.T) {
 			}
 			svc := NewService(requestsOnStore{repo}, nil, presence)
 			svc.SetRouterProvider(&fakeRouterProvider{statuses: []RouterTargetStatus{{Quality: Quality1080p, Status: StatusCompleted}}})
+			if tc.stalled4K {
+				presence.available[MediaTypeMovie] = map[int]bool{tmdbID: true}
+				stalled, err := repo.CreateTarget(ctx, Target{RequestID: id, Quality: Quality2160p, Status: StatusQueued})
+				if err != nil {
+					t.Fatal(err)
+				}
+				stalled.UpdatedAt = svc.now().Add(-2 * stalledTargetHorizon)
+				next, retired, err := svc.retireStalledTargets(ctx, *req, []Target{stalled, target})
+				if err != nil || !retired || next == nil || next.Status != StatusDownloading {
+					t.Fatalf("retire 2160p = %v, %t, %v, want 1080p still downloading", next, retired, err)
+				}
+				if err := repo.MarkReconciled(ctx, id, true); err != nil {
+					t.Fatal(err)
+				}
+			}
 			change, _, err := svc.refreshRequestDownloads(ctx, ctx, fc, *req, []Target{target})
 			if err != nil || change != reconcileCompleted {
 				t.Fatalf("refresh = %v, %v, want completed", change, err)
 			}
 			presence.seasons = nil
+			delete(presence.available, MediaTypeMovie)
 			got, err := svc.GetRequest(ctx, Viewer{UserID: account, ProfileID: "p1"}, id)
 			if err != nil {
 				t.Fatal(err)

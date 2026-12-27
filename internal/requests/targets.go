@@ -407,16 +407,20 @@ func (r *Repository) recomputeAggregate(ctx context.Context, exec requestExecuto
 		}
 		return req, nil
 	}
-	rows, err := exec.Query(ctx, `SELECT status FROM media_request_targets WHERE request_id = $1`, requestID)
+	rows, err := exec.Query(ctx, `SELECT status, external_status FROM media_request_targets WHERE request_id = $1`, requestID)
 	if err != nil {
 		return nil, fmt.Errorf("load target statuses: %w", err)
 	}
 	var targets []Target
+	var presenceConfirmed bool
 	for rows.Next() {
 		var t Target
-		if err := rows.Scan(&t.Status); err != nil {
+		if err := rows.Scan(&t.Status, &t.ExternalStatus); err != nil {
 			rows.Close()
 			return nil, err
+		}
+		if t.Status == StatusCompleted && t.ExternalStatus == ExternalStatusPresenceConfirmed {
+			presenceConfirmed = true
 		}
 		targets = append(targets, t)
 	}
@@ -433,18 +437,18 @@ func (r *Repository) recomputeAggregate(ctx context.Context, exec requestExecuto
 			break
 		}
 	}
-	// A season target can complete only after the library check passes
-	// (completionCheck or retireStalledTargets). Keep that proof in the
-	// same transaction, including when download refresh finishes the last
-	// target. A router alone can complete a movie or whole series.
+	// A season target always requires a library check. For other requests
+	// a presence check may have closed an earlier quality while the last
+	// one kept downloading. Save either match with the final status.
 	req, err := scanRequest(exec.QueryRow(ctx, `
 		UPDATE media_requests
 		SET status=$2, outcome=$3,
-		    was_available = was_available OR ($2 = 'completed' AND media_type = 'series' AND cardinality(seasons) > 0),
+		    was_available = was_available OR ($2 = 'completed' AND
+		        ($5 OR (media_type = 'series' AND cardinality(seasons) > 0))),
 		    last_error = CASE WHEN $3 = 'failed' THEN $4 ELSE '' END,
 		    completed_at = CASE WHEN $2 = 'completed' AND completed_at IS NULL THEN now() ELSE completed_at END,
 		    updated_at = now()
-		WHERE id=$1 RETURNING `+requestColumns(), requestID, status, outcome, lastErr))
+		WHERE id=$1 RETURNING `+requestColumns(), requestID, status, outcome, lastErr, presenceConfirmed))
 	if err != nil {
 		return nil, fmt.Errorf("recompute aggregate: %w", err)
 	}

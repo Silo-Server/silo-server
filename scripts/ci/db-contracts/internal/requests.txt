@@ -1,5 +1,5 @@
 # A fulfilled request stays closed if a later scan removes the movie.
 ./internal/requests TestCompletedRequestAfterLibraryRemovalDatabase
 
-# Download refresh confirms requested seasons but trusts a movie router.
-./internal/requests TestDownloadRefreshRemembersConfirmedSeasonsDatabase
+# Refresh keeps confirmed seasons and earlier presence-confirmed qualities.
+./internal/requests TestDownloadRefreshRemembersLibraryMatchesDatabase

@@ -24,6 +24,8 @@ even after the notification polling window ends. The notification pass
 records the match before delivery. When download refresh completes a
 season request, it saves the confirmed match with the request status.
 A router can complete a movie or whole series before a scan finds it.
+If a library check already closed one quality, Silo remembers that match
+when the last quality finishes downloading.
 
 On upgrade, Silo recovers past matches from request events, targets closed
 by a presence check and fulfillment deliveries. A notification stamp later
