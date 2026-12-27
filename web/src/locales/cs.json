@@ -110621,7 +110621,7 @@
   "web.admin.tasks.task.reconcile_requests.description": [
     {
       "type": 0,
-      "value": "Kontroluje schválené a aktivní žádosti o média oproti Radarr, Sonarr a katalogu Silo"
+      "value": "Kontroluje schválené a aktivní žádosti o média oproti pluginům pro žádosti a katalogu Silo"
     }
   ],
   "web.admin.tasks.task.reconcile_requests.name": [
@@ -110693,7 +110693,7 @@
   "web.admin.tasks.task.refresh_request_downloads.description": [
     {
       "type": 0,
-      "value": "Obnovuje průběh stahování žádostí o média, které stahuje Radarr, Sonarr nebo jiný plugin pro žádosti"
+      "value": "Obnovuje průběh stahování žádostí o média, které stahuje plugin pro žádosti"
     }
   ],
   "web.admin.tasks.task.refresh_request_downloads.name": [
@@ -222405,7 +222405,7 @@
   "web.wrapped.actor": [
     {
       "type": 0,
-      "value": "Nejčastější herec"
+      "value": "Nejčastěji na vaší obrazovce"
     }
   ],
   "web.wrapped.actorTitles": [
@@ -222416,44 +222416,60 @@
         "one": {
           "value": [
             {
+              "type": 0,
+              "value": "Objevuje se v "
+            },
+            {
               "type": 7
             },
             {
               "type": 0,
-              "value": " různý titul"
+              "value": " vámi zhlédnutém titulu"
             }
           ]
         },
         "few": {
           "value": [
             {
+              "type": 0,
+              "value": "Objevuje se v "
+            },
+            {
               "type": 7
             },
             {
               "type": 0,
-              "value": " různé tituly"
+              "value": " vámi zhlédnutých titulech"
             }
           ]
         },
         "many": {
           "value": [
             {
+              "type": 0,
+              "value": "Objevuje se v "
+            },
+            {
               "type": 7
             },
             {
               "type": 0,
-              "value": " různého titulu"
+              "value": " vámi zhlédnutého titulu"
             }
           ]
         },
         "other": {
           "value": [
             {
+              "type": 0,
+              "value": "Objevuje se v "
+            },
+            {
               "type": 7
             },
             {
               "type": 0,
-              "value": " různých titulů"
+              "value": " vámi zhlédnutých titulech"
             }
           ]
         }
@@ -222700,6 +222716,428 @@
       "value": "První titul roku"
     }
   ],
+  "web.wrapped.habits.heading": [
+    {
+      "type": 0,
+      "value": "Vaše letošní zvyky"
+    }
+  ],
+  "web.wrapped.habits.premiere.label": [
+    {
+      "type": 0,
+      "value": "Zhlédnuto v den vysílání"
+    }
+  ],
+  "web.wrapped.habits.premiere.line": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "V den vysílání zhlédnuto: "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " díl seriálu "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": "."
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": "V den vysílání zhlédnuto: "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " díly seriálu "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": "."
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "V den vysílání zhlédnuto: "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " dílu seriálu "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": "."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "V den vysílání zhlédnuto: "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " dílů seriálu "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": "."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.habits.sampler.label": [
+    {
+      "type": 0,
+      "value": "Po jednom dílu"
+    }
+  ],
+  "web.wrapped.habits.sampler.line": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Letos jen po jednom dílu: "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " seriál z celkem "
+            },
+            {
+              "type": 1,
+              "value": "total"
+            },
+            {
+              "type": 0,
+              "value": "."
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Letos jen po jednom dílu: "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " seriály z celkem "
+            },
+            {
+              "type": 1,
+              "value": "total"
+            },
+            {
+              "type": 0,
+              "value": "."
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Letos jen po jednom dílu: "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " seriálu z celkem "
+            },
+            {
+              "type": 1,
+              "value": "total"
+            },
+            {
+              "type": 0,
+              "value": "."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Letos jen po jednom dílu: "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " seriálů z celkem "
+            },
+            {
+              "type": 1,
+              "value": "total"
+            },
+            {
+              "type": 0,
+              "value": "."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.habits.season.label": [
+    {
+      "type": 0,
+      "value": "Celá řada v kuse"
+    }
+  ],
+  "web.wrapped.habits.season.line": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Řada "
+            },
+            {
+              "type": 1,
+              "value": "season"
+            },
+            {
+              "type": 0,
+              "value": " seriálu "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " ("
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " díl) dokončena za "
+            },
+            {
+              "type": 1,
+              "value": "days"
+            },
+            {
+              "type": 0,
+              "value": "."
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Řada "
+            },
+            {
+              "type": 1,
+              "value": "season"
+            },
+            {
+              "type": 0,
+              "value": " seriálu "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " ("
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " díly) dokončena za "
+            },
+            {
+              "type": 1,
+              "value": "days"
+            },
+            {
+              "type": 0,
+              "value": "."
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Řada "
+            },
+            {
+              "type": 1,
+              "value": "season"
+            },
+            {
+              "type": 0,
+              "value": " seriálu "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " ("
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " dílu) dokončena za "
+            },
+            {
+              "type": 1,
+              "value": "days"
+            },
+            {
+              "type": 0,
+              "value": "."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Řada "
+            },
+            {
+              "type": 1,
+              "value": "season"
+            },
+            {
+              "type": 0,
+              "value": " seriálu "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " ("
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " dílů) dokončena za "
+            },
+            {
+              "type": 1,
+              "value": "days"
+            },
+            {
+              "type": 0,
+              "value": "."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.habits.weekday.label": [
+    {
+      "type": 0,
+      "value": "Nejsledovanější den"
+    }
+  ],
+  "web.wrapped.habits.weekday.line": [
+    {
+      "type": 0,
+      "value": "Váš nejsilnější den: "
+    },
+    {
+      "type": 1,
+      "value": "day"
+    },
+    {
+      "type": 0,
+      "value": " – za celý rok "
+    },
+    {
+      "type": 1,
+      "value": "duration"
+    },
+    {
+      "type": 0,
+      "value": " sledování."
+    }
+  ],
   "web.wrapped.imported": [
     {
       "type": 0,
@@ -222713,13 +223151,7 @@
   "web.wrapped.inviteDescription": [
     {
       "type": 0,
-      "value": "Připomeňte si filmy, seriály a okamžiky, které utvářely váš rok."
-    }
-  ],
-  "web.wrapped.inviteDismiss": [
-    {
-      "type": 0,
-      "value": "Skrýt připomínku Wrapped do příštího roku"
+      "value": "Vraťte se k příběhům, které naplnily váš rok, a zjistěte, co o vás prozrazují."
     }
   ],
   "web.wrapped.inviteLater": [
@@ -222974,6 +223406,914 @@
     {
       "type": 0,
       "value": "Nejdelší nepřerušené sledování"
+    }
+  ],
+  "web.wrapped.streakTitle": [
+    {
+      "type": 0,
+      "value": "Během těchto dnů nejčastěji: "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "web.wrapped.style.binger.name": [
+    {
+      "type": 0,
+      "value": "Ještě jeden díl"
+    }
+  ],
+  "web.wrapped.style.binger.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Za jeden den zhlédnuto: "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " díl seriálu "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": "."
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Za jeden den zhlédnuto: "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " díly seriálu "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": "."
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Za jeden den zhlédnuto: "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " dílu seriálu "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": "."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Za jeden den zhlédnuto: "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " dílů seriálu "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": "."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.binger.tease": [
+    {
+      "type": 0,
+      "value": "Když říkáte, že se díváte jen na jeden díl, nikdo vám to nevěří."
+    }
+  ],
+  "web.wrapped.style.card": [
+    {
+      "type": 0,
+      "value": "Můj styl sledování: "
+    },
+    {
+      "type": 1,
+      "value": "style"
+    }
+  ],
+  "web.wrapped.style.cardPrivacy": [
+    {
+      "type": 0,
+      "value": "Obsahuje jen rok, souhrnné počty, měsíční graf a váš styl sledování. Neobsahuje názvy profilů, tituly ani data sledování."
+    }
+  ],
+  "web.wrapped.style.cinephile.name": [
+    {
+      "type": 0,
+      "value": "Filmy na prvním místě"
+    }
+  ],
+  "web.wrapped.style.cinephile.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Letos zhlédnuto: "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " film."
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Letos zhlédnuto: "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " filmy."
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Letos zhlédnuto: "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " filmu."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Letos zhlédnuto: "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " filmů."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.cinephile.tease": [
+    {
+      "type": 0,
+      "value": "Když si seriál řekne o několik řad, zdvořile sáhnete po filmu."
+    }
+  ],
+  "web.wrapped.style.explorer.name": [
+    {
+      "type": 0,
+      "value": "Od všeho trochu"
+    }
+  ],
+  "web.wrapped.style.explorer.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Zhlédnuto: "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " film nebo díl a žádný vzorec nezvítězil."
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Zhlédnuto: "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " různé filmy a díly a žádný vzorec nezvítězil."
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Zhlédnuto: "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " různého filmu či dílu a žádný vzorec nezvítězil."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Zhlédnuto: "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " různých filmů a dílů a žádný vzorec nezvítězil."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.explorer.tease": [
+    {
+      "type": 0,
+      "value": "Podle vaší historie nikdo neuhodne, co pustíte příště."
+    }
+  ],
+  "web.wrapped.style.heading": [
+    {
+      "type": 0,
+      "value": "Váš styl sledování"
+    }
+  ],
+  "web.wrapped.style.loyalist.name": [
+    {
+      "type": 0,
+      "value": "Jeden seriál celý rok"
+    }
+  ],
+  "web.wrapped.style.loyalist.proof": [
+    {
+      "type": 0,
+      "value": "Letos strávený čas se seriálem "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": ": "
+    },
+    {
+      "type": 1,
+      "value": "duration"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.wrapped.style.loyalist.tease": [
+    {
+      "type": 0,
+      "value": "Úvodní znělku si nejspíš broukáte, aniž byste o tom věděli."
+    }
+  ],
+  "web.wrapped.style.oldSoul.name": [
+    {
+      "type": 0,
+      "value": "Novinky počkají"
+    }
+  ],
+  "web.wrapped.style.oldSoul.proof": [
+    {
+      "type": 0,
+      "value": "Nejvíc času patřilo titulům z období "
+    },
+    {
+      "type": 1,
+      "value": "decade"
+    },
+    {
+      "type": 0,
+      "value": ", víc než kterémukoli jinému desetiletí."
+    }
+  ],
+  "web.wrapped.style.oldSoul.tease": [
+    {
+      "type": 0,
+      "value": "Novinky ať testují ostatní, vy míříte rovnou ke klasice."
+    }
+  ],
+  "web.wrapped.style.premiere.name": [
+    {
+      "type": 0,
+      "value": "Hned v den premiéry"
+    }
+  ],
+  "web.wrapped.style.premiere.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "V den vysílání zhlédnuto: "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " díl."
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": "V den vysílání zhlédnuto: "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " díly."
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "V den vysílání zhlédnuto: "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " dílu."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "V den vysílání zhlédnuto: "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " dílů."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.premiere.tease": [
+    {
+      "type": 0,
+      "value": "Nový díl vám nikdo nestihne vyzradit."
+    }
+  ],
+  "web.wrapped.style.rewatcher.name": [
+    {
+      "type": 0,
+      "value": "Oblíbený film stále dokola"
+    }
+  ],
+  "web.wrapped.style.rewatcher.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Film "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " od začátku do konce: "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " zhlédnutí."
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Film "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " od začátku do konce: "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " zhlédnutí."
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Film "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " od začátku do konce: "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " zhlédnutí."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Film "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " od začátku do konce: "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " zhlédnutí."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.rewatcher.tease": [
+    {
+      "type": 0,
+      "value": "Máte celou knihovnu nezhlédnutých filmů, a stejně sáhnete po tomhle."
+    }
+  ],
+  "web.wrapped.style.ritual.name": [
+    {
+      "type": 0,
+      "value": "Jako hodinky"
+    }
+  ],
+  "web.wrapped.style.ritual.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Nejdelší šňůra: "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " den."
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Nejdelší šňůra: "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " dny v řadě."
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Nejdelší šňůra: "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " dne v řadě."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Nejdelší šňůra: "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " dní v řadě."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.ritual.tease": [
+    {
+      "type": 0,
+      "value": "Přehrávání spouštíte každý den spolehlivěji, než jezdí většina vlaků."
+    }
+  ],
+  "web.wrapped.style.sampler.name": [
+    {
+      "type": 0,
+      "value": "Ochutnávka seriálů"
+    }
+  ],
+  "web.wrapped.style.sampler.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Letos po jednom dílu: "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " seriál z celkem "
+            },
+            {
+              "type": 1,
+              "value": "total"
+            },
+            {
+              "type": 0,
+              "value": "."
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Letos po jednom dílu: "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " seriály z celkem "
+            },
+            {
+              "type": 1,
+              "value": "total"
+            },
+            {
+              "type": 0,
+              "value": "."
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Letos po jednom dílu: "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " seriálu z celkem "
+            },
+            {
+              "type": 1,
+              "value": "total"
+            },
+            {
+              "type": 0,
+              "value": "."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Letos po jednom dílu: "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " seriálů z celkem "
+            },
+            {
+              "type": 1,
+              "value": "total"
+            },
+            {
+              "type": 0,
+              "value": "."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.sampler.tease": [
+    {
+      "type": 0,
+      "value": "Spoustě seriálů dáte šanci, než se rozhodnete, které si zaslouží další návštěvu."
+    }
+  ],
+  "web.wrapped.style.season.name": [
+    {
+      "type": 0,
+      "value": "Celá řada v jednom zátahu"
+    }
+  ],
+  "web.wrapped.style.season.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Celá řada seriálu "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " ("
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " díl) dokončena za "
+            },
+            {
+              "type": 1,
+              "value": "days"
+            },
+            {
+              "type": 0,
+              "value": "."
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Celá řada seriálu "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " ("
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " díly) dokončena za "
+            },
+            {
+              "type": 1,
+              "value": "days"
+            },
+            {
+              "type": 0,
+              "value": "."
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Celá řada seriálu "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " ("
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " dílu) dokončena za "
+            },
+            {
+              "type": 1,
+              "value": "days"
+            },
+            {
+              "type": 0,
+              "value": "."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Celá řada seriálu "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " ("
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " dílů) dokončena za "
+            },
+            {
+              "type": 1,
+              "value": "days"
+            },
+            {
+              "type": 0,
+              "value": "."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.season.tease": [
+    {
+      "type": 0,
+      "value": "Když je celá řada k dispozici, nevidíte důvod ji rozkládat na měsíce."
     }
   ],
   "web.wrapped.taste": [

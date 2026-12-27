@@ -94155,7 +94155,7 @@
   "web.admin.tasks.task.reconcile_requests.description": [
     {
       "type": 0,
-      "value": "Kontrollerar godkända och aktiva medieförfrågningar mot Radarr, Sonarr och Silos katalog"
+      "value": "Kontrollerar godkända och aktiva medieförfrågningar mot plugins för förfrågningar och Silos katalog"
     }
   ],
   "web.admin.tasks.task.reconcile_requests.name": [
@@ -94227,7 +94227,7 @@
   "web.admin.tasks.task.refresh_request_downloads.description": [
     {
       "type": 0,
-      "value": "Uppdaterar nedladdningsförloppet för medieförfrågningar som Radarr, Sonarr eller ett annat plugin för förfrågningar laddar ned"
+      "value": "Uppdaterar nedladdningsförloppet för medieförfrågningar som ett plugin för förfrågningar laddar ned"
     }
   ],
   "web.admin.tasks.task.refresh_request_downloads.name": [
@@ -189829,7 +189829,7 @@
   "web.wrapped.actor": [
     {
       "type": 0,
-      "value": "Återkommande skådespelare"
+      "value": "Oftast på din skärm"
     }
   ],
   "web.wrapped.actorTitles": [
@@ -189840,22 +189840,30 @@
         "one": {
           "value": [
             {
+              "type": 0,
+              "value": "Medverkade i "
+            },
+            {
               "type": 7
             },
             {
               "type": 0,
-              "value": " unik titel"
+              "value": " titel du såg"
             }
           ]
         },
         "other": {
           "value": [
             {
+              "type": 0,
+              "value": "Medverkade i "
+            },
+            {
               "type": 7
             },
             {
               "type": 0,
-              "value": " unika titlar"
+              "value": " titlar du såg"
             }
           ]
         }
@@ -190036,6 +190044,258 @@
       "value": "Årets första titel"
     }
   ],
+  "web.wrapped.habits.heading": [
+    {
+      "type": 0,
+      "value": "Dina vanor i år"
+    }
+  ],
+  "web.wrapped.habits.premiere.label": [
+    {
+      "type": 0,
+      "value": "Sett på sändningsdagen"
+    }
+  ],
+  "web.wrapped.habits.premiere.line": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Du såg "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " avsnitt av "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " samma dag som det sändes."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Du såg "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " avsnitt av "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " samma dag som de sändes."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.habits.sampler.label": [
+    {
+      "type": 0,
+      "value": "Ett avsnitt var"
+    }
+  ],
+  "web.wrapped.habits.sampler.line": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "I "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " av "
+            },
+            {
+              "type": 1,
+              "value": "total"
+            },
+            {
+              "type": 0,
+              "value": " serier såg du bara ett enda avsnitt i år."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "I "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " av "
+            },
+            {
+              "type": 1,
+              "value": "total"
+            },
+            {
+              "type": 0,
+              "value": " serier såg du bara ett enda avsnitt i år."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.habits.season.label": [
+    {
+      "type": 0,
+      "value": "Hel säsong i ett svep"
+    }
+  ],
+  "web.wrapped.habits.season.line": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Du såg klart "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " säsong "
+            },
+            {
+              "type": 1,
+              "value": "season"
+            },
+            {
+              "type": 0,
+              "value": " ("
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " avsnitt) på "
+            },
+            {
+              "type": 1,
+              "value": "days"
+            },
+            {
+              "type": 0,
+              "value": "."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Du såg klart "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " säsong "
+            },
+            {
+              "type": 1,
+              "value": "season"
+            },
+            {
+              "type": 0,
+              "value": " ("
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " avsnitt) på "
+            },
+            {
+              "type": 1,
+              "value": "days"
+            },
+            {
+              "type": 0,
+              "value": "."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.habits.weekday.label": [
+    {
+      "type": 0,
+      "value": "Din största tittardag"
+    }
+  ],
+  "web.wrapped.habits.weekday.line": [
+    {
+      "type": 0,
+      "value": "Din största dag var "
+    },
+    {
+      "type": 1,
+      "value": "day"
+    },
+    {
+      "type": 0,
+      "value": ", med "
+    },
+    {
+      "type": 1,
+      "value": "duration"
+    },
+    {
+      "type": 0,
+      "value": " under året."
+    }
+  ],
   "web.wrapped.imported": [
     {
       "type": 0,
@@ -190049,13 +190309,7 @@
   "web.wrapped.inviteDescription": [
     {
       "type": 0,
-      "value": "Se tillbaka på filmerna, serierna och stunderna som präglade ditt år."
-    }
-  ],
-  "web.wrapped.inviteDismiss": [
-    {
-      "type": 0,
-      "value": "Dölj Wrapped-påminnelsen till nästa år"
+      "value": "Återupplev berättelserna som fyllde ditt år och se vad de säger om dig."
     }
   ],
   "web.wrapped.inviteLater": [
@@ -190284,6 +190538,594 @@
     {
       "type": 0,
       "value": "Längsta tittarsvit"
+    }
+  ],
+  "web.wrapped.streakTitle": [
+    {
+      "type": 0,
+      "value": "Mest sedd under de dagarna: "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "web.wrapped.style.binger.name": [
+    {
+      "type": 0,
+      "value": "Bara ett avsnitt till"
+    }
+  ],
+  "web.wrapped.style.binger.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Du såg "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " avsnitt av "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " på en dag."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Du såg "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " avsnitt av "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " på en dag."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.binger.tease": [
+    {
+      "type": 0,
+      "value": "Ingen tror dig när du säger att du bara ska se ett avsnitt."
+    }
+  ],
+  "web.wrapped.style.card": [
+    {
+      "type": 0,
+      "value": "Min tittarstil: "
+    },
+    {
+      "type": 1,
+      "value": "style"
+    }
+  ],
+  "web.wrapped.style.cardPrivacy": [
+    {
+      "type": 0,
+      "value": "Innehåller bara året, sammanfattande siffror, ett månadsdiagram och din tittarstil. Utelämnar profilnamn, titlar och tittardatum."
+    }
+  ],
+  "web.wrapped.style.cinephile.name": [
+    {
+      "type": 0,
+      "value": "Film först"
+    }
+  ],
+  "web.wrapped.style.cinephile.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Du såg "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " film i år."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Du såg "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " filmer i år."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.cinephile.tease": [
+    {
+      "type": 0,
+      "value": "När en serie kräver flera säsonger väljer du artigt en film i stället."
+    }
+  ],
+  "web.wrapped.style.explorer.name": [
+    {
+      "type": 0,
+      "value": "Lite av allt"
+    }
+  ],
+  "web.wrapped.style.explorer.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Du såg "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " film eller avsnitt, och inget mönster vann."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Du såg "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " olika filmer och avsnitt, och inget mönster vann."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.explorer.tease": [
+    {
+      "type": 0,
+      "value": "Ingen som tittar på din historik kan gissa vad du sätter på härnäst."
+    }
+  ],
+  "web.wrapped.style.heading": [
+    {
+      "type": 0,
+      "value": "Din tittarstil"
+    }
+  ],
+  "web.wrapped.style.loyalist.name": [
+    {
+      "type": 0,
+      "value": "En serie hela året"
+    }
+  ],
+  "web.wrapped.style.loyalist.proof": [
+    {
+      "type": 0,
+      "value": "Du tittade på "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": " i "
+    },
+    {
+      "type": 1,
+      "value": "duration"
+    },
+    {
+      "type": 0,
+      "value": " i år."
+    }
+  ],
+  "web.wrapped.style.loyalist.tease": [
+    {
+      "type": 0,
+      "value": "Du nynnar nog på signaturmelodin utan att ens märka det."
+    }
+  ],
+  "web.wrapped.style.oldSoul.name": [
+    {
+      "type": 0,
+      "value": "Nyheterna kan vänta"
+    }
+  ],
+  "web.wrapped.style.oldSoul.proof": [
+    {
+      "type": 0,
+      "value": "Du ägnade mer tid åt titlar från "
+    },
+    {
+      "type": 1,
+      "value": "decade"
+    },
+    {
+      "type": 0,
+      "value": " än från något annat decennium."
+    }
+  ],
+  "web.wrapped.style.oldSoul.tease": [
+    {
+      "type": 0,
+      "value": "Du låter alla andra testa nyheterna medan du går direkt på klassikerna."
+    }
+  ],
+  "web.wrapped.style.premiere.name": [
+    {
+      "type": 0,
+      "value": "Först att trycka på play"
+    }
+  ],
+  "web.wrapped.style.premiere.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Du såg "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " avsnitt samma dag som det sändes."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Du såg "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " avsnitt samma dag som de sändes."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.premiere.tease": [
+    {
+      "type": 0,
+      "value": "Ingen hinner spoila ett nytt avsnitt för dig."
+    }
+  ],
+  "web.wrapped.style.rewatcher.name": [
+    {
+      "type": 0,
+      "value": "Favorit på repeat"
+    }
+  ],
+  "web.wrapped.style.rewatcher.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Du såg "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " från början till slut "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " gång."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Du såg "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " från början till slut "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " gånger."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.rewatcher.tease": [
+    {
+      "type": 0,
+      "value": "Du har ett helt bibliotek med filmer du aldrig sett, och ändå valde du den här."
+    }
+  ],
+  "web.wrapped.style.ritual.name": [
+    {
+      "type": 0,
+      "value": "Som en klocka"
+    }
+  ],
+  "web.wrapped.style.ritual.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Din längsta svit var "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " dag."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Din längsta svit var "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " dagar i rad."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.ritual.tease": [
+    {
+      "type": 0,
+      "value": "Du trycker på play varje dag, mer pålitligt än de flesta tåg kommer i tid."
+    }
+  ],
+  "web.wrapped.style.sampler.name": [
+    {
+      "type": 0,
+      "value": "Testar alla serier"
+    }
+  ],
+  "web.wrapped.style.sampler.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "I "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " av "
+            },
+            {
+              "type": 1,
+              "value": "total"
+            },
+            {
+              "type": 0,
+              "value": " serier såg du ett enda avsnitt i år."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "I "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " av "
+            },
+            {
+              "type": 1,
+              "value": "total"
+            },
+            {
+              "type": 0,
+              "value": " serier såg du ett enda avsnitt i år."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.sampler.tease": [
+    {
+      "type": 0,
+      "value": "Du ger många serier en chans innan du bestämmer vilka som förtjänar ett återbesök."
+    }
+  ],
+  "web.wrapped.style.season.name": [
+    {
+      "type": 0,
+      "value": "Hela säsongen i ett svep"
+    }
+  ],
+  "web.wrapped.style.season.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Du såg en hel säsong av "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " ("
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " avsnitt) på "
+            },
+            {
+              "type": 1,
+              "value": "days"
+            },
+            {
+              "type": 0,
+              "value": "."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Du såg en hel säsong av "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " ("
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " avsnitt) på "
+            },
+            {
+              "type": 1,
+              "value": "days"
+            },
+            {
+              "type": 0,
+              "value": "."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.season.tease": [
+    {
+      "type": 0,
+      "value": "När en hel säsong finns ute ser du ingen anledning att sprida ut den över flera månader."
     }
   ],
   "web.wrapped.taste": [

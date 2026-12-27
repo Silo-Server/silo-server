@@ -110406,7 +110406,7 @@
   "web.admin.tasks.task.reconcile_requests.description": [
     {
       "type": 0,
-      "value": "Звіряє схвалені й активні медіазапити з Radarr, Sonarr і каталогом Silo"
+      "value": "Звіряє схвалені й активні медіазапити з плагінами запитів і каталогом Silo"
     }
   ],
   "web.admin.tasks.task.reconcile_requests.name": [
@@ -110478,7 +110478,7 @@
   "web.admin.tasks.task.refresh_request_downloads.description": [
     {
       "type": 0,
-      "value": "Оновлює прогрес завантаження медіазапитів, які завантажує Radarr, Sonarr або інший плагін запитів"
+      "value": "Оновлює прогрес завантаження медіазапитів, які завантажує плагін запитів"
     }
   ],
   "web.admin.tasks.task.refresh_request_downloads.name": [
@@ -221921,7 +221921,7 @@
   "web.wrapped.actor": [
     {
       "type": 0,
-      "value": "Найчастіше в акторському складі"
+      "value": "Найчастіше на вашому екрані"
     }
   ],
   "web.wrapped.actorTitles": [
@@ -221932,44 +221932,60 @@
         "one": {
           "value": [
             {
+              "type": 0,
+              "value": "З’являється в "
+            },
+            {
               "type": 7
             },
             {
               "type": 0,
-              "value": " фільм чи серіал"
+              "value": " фільмі чи серіалі, які ви дивилися"
             }
           ]
         },
         "few": {
           "value": [
             {
+              "type": 0,
+              "value": "З’являється в "
+            },
+            {
               "type": 7
             },
             {
               "type": 0,
-              "value": " фільми чи серіали"
+              "value": " фільмах і серіалах, які ви дивилися"
             }
           ]
         },
         "many": {
           "value": [
             {
+              "type": 0,
+              "value": "З’являється в "
+            },
+            {
               "type": 7
             },
             {
               "type": 0,
-              "value": " фільмів чи серіалів"
+              "value": " фільмах і серіалах, які ви дивилися"
             }
           ]
         },
         "other": {
           "value": [
             {
+              "type": 0,
+              "value": "З’являється в "
+            },
+            {
               "type": 7
             },
             {
               "type": 0,
-              "value": " фільму чи серіалу"
+              "value": " фільму чи серіалу, які ви дивилися"
             }
           ]
         }
@@ -222216,6 +222232,428 @@
       "value": "Перший перегляд року"
     }
   ],
+  "web.wrapped.habits.heading": [
+    {
+      "type": 0,
+      "value": "Ваші звички цього року"
+    }
+  ],
+  "web.wrapped.habits.premiere.label": [
+    {
+      "type": 0,
+      "value": "Переглянуто в день виходу"
+    }
+  ],
+  "web.wrapped.habits.premiere.line": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Ви подивилися "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " епізод серіалу "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " у день виходу в ефір."
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Ви подивилися "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " епізоди серіалу "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " у день виходу в ефір."
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Ви подивилися "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " епізодів серіалу "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " у день виходу в ефір."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Ви подивилися "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " епізоду серіалу "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " у день виходу в ефір."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.habits.sampler.label": [
+    {
+      "type": 0,
+      "value": "По одному епізоду"
+    }
+  ],
+  "web.wrapped.habits.sampler.line": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Цього року в "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " серіалі з "
+            },
+            {
+              "type": 1,
+              "value": "total"
+            },
+            {
+              "type": 0,
+              "value": " ви подивилися лише по одному епізоду."
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Цього року в "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " серіалах з "
+            },
+            {
+              "type": 1,
+              "value": "total"
+            },
+            {
+              "type": 0,
+              "value": " ви подивилися лише по одному епізоду."
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Цього року в "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " серіалах з "
+            },
+            {
+              "type": 1,
+              "value": "total"
+            },
+            {
+              "type": 0,
+              "value": " ви подивилися лише по одному епізоду."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Цього року в "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " серіалу з "
+            },
+            {
+              "type": 1,
+              "value": "total"
+            },
+            {
+              "type": 0,
+              "value": " ви подивилися лише по одному епізоду."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.habits.season.label": [
+    {
+      "type": 0,
+      "value": "Увесь сезон поспіль"
+    }
+  ],
+  "web.wrapped.habits.season.line": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Ви додивилися сезон "
+            },
+            {
+              "type": 1,
+              "value": "season"
+            },
+            {
+              "type": 0,
+              "value": " серіалу "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " ("
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " епізод) за "
+            },
+            {
+              "type": 1,
+              "value": "days"
+            },
+            {
+              "type": 0,
+              "value": "."
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Ви додивилися сезон "
+            },
+            {
+              "type": 1,
+              "value": "season"
+            },
+            {
+              "type": 0,
+              "value": " серіалу "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " ("
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " епізоди) за "
+            },
+            {
+              "type": 1,
+              "value": "days"
+            },
+            {
+              "type": 0,
+              "value": "."
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Ви додивилися сезон "
+            },
+            {
+              "type": 1,
+              "value": "season"
+            },
+            {
+              "type": 0,
+              "value": " серіалу "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " ("
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " епізодів) за "
+            },
+            {
+              "type": 1,
+              "value": "days"
+            },
+            {
+              "type": 0,
+              "value": "."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Ви додивилися сезон "
+            },
+            {
+              "type": 1,
+              "value": "season"
+            },
+            {
+              "type": 0,
+              "value": " серіалу "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " ("
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " епізоду) за "
+            },
+            {
+              "type": 1,
+              "value": "days"
+            },
+            {
+              "type": 0,
+              "value": "."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.habits.weekday.label": [
+    {
+      "type": 0,
+      "value": "Найактивніший день тижня"
+    }
+  ],
+  "web.wrapped.habits.weekday.line": [
+    {
+      "type": 0,
+      "value": "Ваш найактивніший день – "
+    },
+    {
+      "type": 1,
+      "value": "day"
+    },
+    {
+      "type": 0,
+      "value": ": "
+    },
+    {
+      "type": 1,
+      "value": "duration"
+    },
+    {
+      "type": 0,
+      "value": " за рік."
+    }
+  ],
   "web.wrapped.imported": [
     {
       "type": 0,
@@ -222229,13 +222667,7 @@
   "web.wrapped.inviteDescription": [
     {
       "type": 0,
-      "value": "Згадайте фільми, серіали й моменти, якими запам’ятався ваш рік."
-    }
-  ],
-  "web.wrapped.inviteDismiss": [
-    {
-      "type": 0,
-      "value": "Сховати нагадування про Wrapped до наступного року"
+      "value": "Згадайте історії, якими був сповнений ваш рік, і дізнайтеся, що вони розповідають про вас."
     }
   ],
   "web.wrapped.inviteLater": [
@@ -222490,6 +222922,914 @@
     {
       "type": 0,
       "value": "Найдовша серія переглядів"
+    }
+  ],
+  "web.wrapped.streakTitle": [
+    {
+      "type": 0,
+      "value": "Найчастіше в ці дні: "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "web.wrapped.style.binger.name": [
+    {
+      "type": 0,
+      "value": "Ще один епізод"
+    }
+  ],
+  "web.wrapped.style.binger.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "За один день ви подивилися "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " епізод серіалу "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": "."
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": "За один день ви подивилися "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " епізоди серіалу "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": "."
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "За один день ви подивилися "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " епізодів серіалу "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": "."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "За один день ви подивилися "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " епізоду серіалу "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": "."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.binger.tease": [
+    {
+      "type": 0,
+      "value": "Коли ви кажете, що подивитеся лише один епізод, вам ніхто не вірить."
+    }
+  ],
+  "web.wrapped.style.card": [
+    {
+      "type": 0,
+      "value": "Мій стиль перегляду: "
+    },
+    {
+      "type": 1,
+      "value": "style"
+    }
+  ],
+  "web.wrapped.style.cardPrivacy": [
+    {
+      "type": 0,
+      "value": "Містить лише рік, підсумкові числа, графік за місяцями та ваш стиль перегляду. Не містить імен профілів, назв і дат перегляду."
+    }
+  ],
+  "web.wrapped.style.cinephile.name": [
+    {
+      "type": 0,
+      "value": "Спершу фільми"
+    }
+  ],
+  "web.wrapped.style.cinephile.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Цього року ви подивилися "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " фільм."
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Цього року ви подивилися "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " фільми."
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Цього року ви подивилися "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " фільмів."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Цього року ви подивилися "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " фільму."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.cinephile.tease": [
+    {
+      "type": 0,
+      "value": "Коли серіал вимагає кількох сезонів, ви ввічливо обираєте фільм."
+    }
+  ],
+  "web.wrapped.style.explorer.name": [
+    {
+      "type": 0,
+      "value": "Усього потроху"
+    }
+  ],
+  "web.wrapped.style.explorer.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Ви подивилися "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " фільм чи епізод, і жодна звичка не переважила."
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Ви подивилися "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " різні фільми й епізоди, і жодна звичка не переважила."
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Ви подивилися "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " різних фільмів і епізодів, і жодна звичка не переважила."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Ви подивилися "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " різного фільму чи епізоду, і жодна звичка не переважила."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.explorer.tease": [
+    {
+      "type": 0,
+      "value": "Ніхто, хто гляне на вашу історію, не вгадає, що ви ввімкнете далі."
+    }
+  ],
+  "web.wrapped.style.heading": [
+    {
+      "type": 0,
+      "value": "Ваш стиль перегляду"
+    }
+  ],
+  "web.wrapped.style.loyalist.name": [
+    {
+      "type": 0,
+      "value": "Один серіал на весь рік"
+    }
+  ],
+  "web.wrapped.style.loyalist.proof": [
+    {
+      "type": 0,
+      "value": "Цього року ви провели "
+    },
+    {
+      "type": 1,
+      "value": "duration"
+    },
+    {
+      "type": 0,
+      "value": " за переглядом серіалу "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.wrapped.style.loyalist.tease": [
+    {
+      "type": 0,
+      "value": "Ви, мабуть, наспівуєте мелодію із заставки, навіть не помічаючи цього."
+    }
+  ],
+  "web.wrapped.style.oldSoul.name": [
+    {
+      "type": 0,
+      "value": "Новинки зачекають"
+    }
+  ],
+  "web.wrapped.style.oldSoul.proof": [
+    {
+      "type": 0,
+      "value": "Найбільше часу ви провели за фільмами й серіалами одного десятиліття – "
+    },
+    {
+      "type": 1,
+      "value": "decade"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.wrapped.style.oldSoul.tease": [
+    {
+      "type": 0,
+      "value": "Новинки нехай випробовують інші, а ви одразу берете класику."
+    }
+  ],
+  "web.wrapped.style.premiere.name": [
+    {
+      "type": 0,
+      "value": "Одразу в день виходу"
+    }
+  ],
+  "web.wrapped.style.premiere.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Ви подивилися "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " епізод у день виходу в ефір."
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Ви подивилися "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " епізоди в день виходу в ефір."
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Ви подивилися "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " епізодів у день виходу в ефір."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Ви подивилися "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " епізоду в день виходу в ефір."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.premiere.tease": [
+    {
+      "type": 0,
+      "value": "Ніхто не встигає проспойлерити вам новий епізод."
+    }
+  ],
+  "web.wrapped.style.rewatcher.name": [
+    {
+      "type": 0,
+      "value": "Улюблене на повторі"
+    }
+  ],
+  "web.wrapped.style.rewatcher.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Ви подивилися "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " від початку до кінця "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " раз."
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Ви подивилися "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " від початку до кінця "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " рази."
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Ви подивилися "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " від початку до кінця "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " разів."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Ви подивилися "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " від початку до кінця "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " раза."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.rewatcher.tease": [
+    {
+      "type": 0,
+      "value": "У вас ціла бібліотека непереглянутих фільмів, а ви знову обрали цей."
+    }
+  ],
+  "web.wrapped.style.ritual.name": [
+    {
+      "type": 0,
+      "value": "Чітко за розкладом"
+    }
+  ],
+  "web.wrapped.style.ritual.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Ваш рекорд – "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " день поспіль."
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Ваш рекорд – "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " дні поспіль."
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Ваш рекорд – "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " днів поспіль."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Ваш рекорд – "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " дня поспіль."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.ritual.tease": [
+    {
+      "type": 0,
+      "value": "Ви щодня вмикаєте перегляд точніше, ніж ходить більшість потягів."
+    }
+  ],
+  "web.wrapped.style.sampler.name": [
+    {
+      "type": 0,
+      "value": "Кожен серіал на пробу"
+    }
+  ],
+  "web.wrapped.style.sampler.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Цього року в "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " серіалі з "
+            },
+            {
+              "type": 1,
+              "value": "total"
+            },
+            {
+              "type": 0,
+              "value": " ви подивилися по одному епізоду."
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Цього року в "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " серіалах з "
+            },
+            {
+              "type": 1,
+              "value": "total"
+            },
+            {
+              "type": 0,
+              "value": " ви подивилися по одному епізоду."
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Цього року в "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " серіалах з "
+            },
+            {
+              "type": 1,
+              "value": "total"
+            },
+            {
+              "type": 0,
+              "value": " ви подивилися по одному епізоду."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Цього року в "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " серіалу з "
+            },
+            {
+              "type": 1,
+              "value": "total"
+            },
+            {
+              "type": 0,
+              "value": " ви подивилися по одному епізоду."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.sampler.tease": [
+    {
+      "type": 0,
+      "value": "Ви даєте шанс багатьом серіалам, перш ніж вирішити, до яких повернутися."
+    }
+  ],
+  "web.wrapped.style.season.name": [
+    {
+      "type": 0,
+      "value": "Цілий сезон на одному диханні"
+    }
+  ],
+  "web.wrapped.style.season.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Ви подивилися цілий сезон серіалу "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " ("
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " епізод) за "
+            },
+            {
+              "type": 1,
+              "value": "days"
+            },
+            {
+              "type": 0,
+              "value": "."
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Ви подивилися цілий сезон серіалу "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " ("
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " епізоди) за "
+            },
+            {
+              "type": 1,
+              "value": "days"
+            },
+            {
+              "type": 0,
+              "value": "."
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Ви подивилися цілий сезон серіалу "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " ("
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " епізодів) за "
+            },
+            {
+              "type": 1,
+              "value": "days"
+            },
+            {
+              "type": 0,
+              "value": "."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Ви подивилися цілий сезон серіалу "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " ("
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " епізоду) за "
+            },
+            {
+              "type": 1,
+              "value": "days"
+            },
+            {
+              "type": 0,
+              "value": "."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.season.tease": [
+    {
+      "type": 0,
+      "value": "Коли весь сезон уже вийшов, ви не бачите сенсу розтягувати його на місяці."
     }
   ],
   "web.wrapped.taste": [
