@@ -598,7 +598,7 @@ var buildFFmpegArgsEmitsRecipeTokensCases = []ffmpegArgsTokenCase{
 			SubtitleTrackIndex: 2, SubtitleBurnIn: true, SubtitleCodec: "hdmv_pgs_subtitle",
 		},
 		want:   []string{"-filter_complex [0:V:0]bwdif=mode=send_frame:deint=interlaced[vdeint];[vdeint]scale=-2:1080[vmain];" + pgsComposite(2) + "[vout]", "-map [vout]", "-c:v libx264"},
-		forbid: []string{"-map 0:V:0", "-vf ", "subtitles="},
+		forbid: []string{"-map 0:v:0", "-map 0:V:0", "-vf ", "subtitles="},
 	},
 	{
 		// VobSub keeps the plain overlay at the source size, then scales.
