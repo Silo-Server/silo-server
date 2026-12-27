@@ -1419,6 +1419,53 @@ describe("VideoPlayer session end", () => {
     expect(hlsJS.trigger).toHaveBeenCalledTimes(4);
   });
 
+  it("tells the host whether the server confirmed the end of the stream", async () => {
+    hlsJS.supported = true;
+    vi.spyOn(HTMLMediaElement.prototype, "canPlayType").mockReturnValue("");
+    const onEnded = vi.fn();
+    const { container, rerenderPlayer } = renderPlayer({
+      plan: fixturePlanV3({
+        stream: { ...directPlan.stream, protocol: "hls", url: "/stream/master.m3u8" },
+        timeline: { ...directPlan.timeline, can_seek_anywhere: false },
+      }),
+      onReanchorSeek: () => Promise.resolve(false),
+      onEnded,
+    });
+    await waitFor(() => expect(hlsJS.latest).not.toBeNull());
+    const original = hlsJS.latest!;
+    const video = container.querySelector("video")!;
+    const buffered = { length: 1, start: () => 0, end: () => 2 } as unknown as TimeRanges;
+    Object.defineProperty(video, "buffered", { configurable: true, value: buffered });
+    const last = { sn: 0, start: 0, end: 2, elementaryStreams: { video: {} } };
+    const empty = { sn: 1, start: 2, level: 0, type: "main", stats: null };
+    original.levels = [{ details: { live: false, edge: 30, fragments: [last, empty] } }];
+    act(() => {
+      original.emit("bufferCreated", { tracks: { video: {} } });
+      original.emit("fragBuffered", { frag: last });
+      original.emit("fragLoaded", {
+        frag: { ...empty, stats: { loaded: 376, loading: { first: 1, end: 2 }, aborted: false } },
+        networkDetails: { getResponseHeader: () => "1" },
+      });
+      original.emit("error", { fatal: false, details: "fragParsingError", frag: empty });
+      original.emit("fragBuffered", { frag: empty });
+    });
+    expect(hlsJS.trigger).toHaveBeenLastCalledWith("bufferEos", { type: null });
+    fireEvent.ended(video);
+    expect(onEnded).toHaveBeenCalledExactlyOnceWith(true);
+
+    // The server refuses a seek from there, which restores the end.
+    await act(async () => {
+      await controls.current?.onSeek(30);
+    });
+    expect(onEnded.mock.calls).toEqual([[true], [true]]);
+
+    // It says nothing about the next stream, which stops short of its end.
+    rerenderPlayer({ sessionId: "session-2", planRevision: 2 });
+    await waitFor(() => expect(hlsJS.latest).not.toBe(original));
+    fireEvent.ended(video);
+    expect(onEnded.mock.calls).toEqual([[true], [true], [false]]);
+  });
+
   // The server ends the session while a minimize is still finishing: the
   // minimized player must still leave once the minimize is done.
   it("leaves when the session ends while the player is minimizing", async () => {

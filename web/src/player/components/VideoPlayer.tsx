@@ -437,7 +437,8 @@ interface VideoPlayerProps {
   onSubtitleChanged?: (index: number | null, inventoryTrack?: SubtitleInventoryItemV3) => void;
   onExit: (state?: PlaybackExitState) => void | Promise<void>;
   onMinimize?: (state?: PlaybackExitState) => void | Promise<void>;
-  onEnded?: () => void;
+  /** `mediaEndConfirmed` is as in `PlaybackExitState`. */
+  onEnded?: (mediaEndConfirmed: boolean) => void;
   /** Profile rewind/fast-forward intervals; the host resolves contract defaults for old servers. */
   seekIntervals: { back: number; forward: number };
   displayMode?: PlayerDisplayMode;
@@ -814,6 +815,8 @@ export function VideoPlayer({
   const endStateRef = useRef<"playing" | "ended" | { revision: number }>("playing");
   const [refusedEndSeek, setRefusedEndSeek] = useState<{ revision: number } | null>(null);
   const [hasEnded, setHasEnded] = useState(false);
+  // Whether the server marked where the current stream's media ends.
+  const mediaEndConfirmedRef = useRef(false);
   const onEndedRef = useRef(onEnded);
   const currentTimeRef = useRef(0);
   const durationRef = useRef(propDuration ?? 0);
@@ -2917,7 +2920,7 @@ export function VideoPlayer({
     if (endStateRef.current !== refusedEndSeek) return;
     endStateRef.current = "ended";
     setHasEnded(true);
-    onEndedRef.current?.();
+    onEndedRef.current?.(mediaEndConfirmedRef.current);
   }, [refusedEndSeek, replanSeekChangeInFlight, planRevision, resumeAfterEnd]);
 
   const onFirstFrameRef = useRef(onFirstFrame);
@@ -3239,6 +3242,7 @@ export function VideoPlayer({
     video.addEventListener("suspend", endHoldOnceLoaded);
     video.addEventListener("canplay", endHoldOnceLoaded);
 
+    mediaEndConfirmedRef.current = false;
     let mediaEnd: ReturnType<typeof createHlsMediaEnd> | null = null;
     const currentMediaEnd = () => (!destroyed && hlsRef.current === hls ? mediaEnd : null);
     const checkMediaEnd = () => currentMediaEnd()?.check();
@@ -3465,7 +3469,10 @@ export function VideoPlayer({
             mediaEnd = createHlsMediaEnd(
               hls,
               video,
-              () => hls?.trigger(Hls.Events.BUFFER_EOS, { type: null }),
+              () => {
+                mediaEndConfirmedRef.current = true;
+                hls?.trigger(Hls.Events.BUFFER_EOS, { type: null });
+              },
               (removal) => hls?.trigger(Hls.Events.BUFFER_FLUSHING, removal),
             );
             video.addEventListener("timeupdate", checkMediaEnd);
@@ -4113,7 +4120,7 @@ export function VideoPlayer({
       flushWatchProgressRef.current().catch(() => {});
       // Use ref to get the latest callback, avoiding stale closure issues
       // since this effect's dependency array is intentionally minimal.
-      onEndedRef.current?.();
+      onEndedRef.current?.(mediaEndConfirmedRef.current);
     };
 
     video.addEventListener("play", onPlay);
