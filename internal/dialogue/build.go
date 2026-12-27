@@ -160,6 +160,10 @@ func (b *Builder) Ensure(ctx context.Context, file *models.MediaFile, language s
 		return err
 	}
 	candidates := lists[file.ID]
+	if !b.cfg.Lister.readsPictures(language) {
+		// Listed for the transcript another server read from them.
+		candidates = slices.DeleteFunc(candidates, func(c Candidate) bool { return c.Ref.Kind == KindPicture })
+	}
 	refs := refsOf(candidates)
 	if len(candidates) == 0 {
 		return ErrNoSource

@@ -59,17 +59,21 @@ install. A PGS track is a candidate when all of these hold:
 - the file is Matroska, where the index finds PGS packets;
 - this server has `tesseract` and its English model. It checks once, when first asked.
 
-Every API server of a cluster should have it, as the same image gives them. Servers that differ
-offer different languages for a file and write a recap for each.
+Every API server of a cluster should have it, as the same image gives them. A server without it
+uses a transcript another server read, or is reading, from pictures, and never claims that row. Until
+one has, it offers only the languages the file has as text, so it may write a recap in one of them.
 
-A display set becomes one picture, dark text on white, shown until the next set. A set that only
-changes the palette is a fade of the same subtitle, drawn in its brightest palette. Subtitles with
-the same text and at most 100 ms between them are one. The build fails the track, and tries the
-next source, when Tesseract's mean word confidence is under 70 of 100 or the track averages less
-than one subtitle in 45 seconds, as a track of signs and titles does.
+A display set becomes one picture, dark text on white, shown until the next set. It holds the part
+of each object the set shows, at most two, and an object larger than a 4096x2304 frame is dropped. A
+set that only changes the palette is a fade of the same subtitle, drawn in its brightest palette.
+Subtitles with the same text and at most 100 ms between them are one. The build fails the track, and
+tries the next source, when Tesseract's mean word confidence is under 70 of 100 or the track
+averages less than one subtitle in 45 seconds, as a track of signs and titles does.
 
-While a file's English row is failed and inside its backoff, `Lister.Languages` leaves out the
-English its pictures offered, so a recap is written from a language the file has as text. Text
+While a file's English row is failed on its present tracks and inside its backoff, `Lister.Languages`
+leaves out the English its pictures offered and `Service.Transcript` answers that the file has no
+English subtitles, so every reader goes on to a language the file has as text. A recap already asked
+for in English is given up, and the web app asks once more when it sees the language change. Text
 subtitles never lose their language this way.
 
 Pictures are written to a temporary directory as they are drawn and removed after they are read. A

@@ -20,15 +20,15 @@ const (
 	segmentComposition = embeddedsub.PGSSegmentPCS
 	segmentEnd         = 0x80
 
-	epochStart        = 0x80
 	paletteUpdateOnly = 0x80
 	firstInSequence   = 0x80
 	croppedObject     = 0x80
 )
 
 const (
-	// maxObjectPixels bounds one object: a full 4096x2304 frame.
-	maxObjectPixels = 4096 * 2304
+	// maxWidth and maxHeight bound an object to a 4K frame, and so the picture
+	// drawn from maxPlaced of them.
+	maxWidth, maxHeight = 4096, 2304
 	// maxPlaced is how many objects one subtitle places; the format allows 2.
 	maxPlaced = 2
 	// margin is the white border drawn around and between a subtitle's
@@ -54,6 +54,7 @@ type palette [256]uint8
 type placed struct {
 	object *object
 	y      int
+	shown  image.Rectangle
 }
 
 // decoder follows the segments of one track. A display set defines palettes
@@ -79,6 +80,8 @@ type decoder struct {
 type placement struct {
 	id uint16
 	y  int
+	// crop is the part of the object shown; empty shows all of it.
+	crop image.Rectangle
 }
 
 // pictures yields the subtitles in packets, in order. A subtitle ends where
@@ -139,19 +142,25 @@ func (d *decoder) composition(s []byte, at time.Duration) {
 	if len(s) < 11 {
 		return
 	}
-	if s[7]&epochStart != 0 {
+	// Such a set brings every palette and object it shows.
+	if embeddedsub.PGSDecoderReset(s) {
 		clear(d.objects)
 		clear(d.palettes)
 	}
 	d.open, d.at, d.paletteOnly, d.paletteID = true, at, s[8]&paletteUpdateOnly != 0, s[9]
 	d.places = d.places[:0]
 	for rest := s[11:]; len(rest) >= 8 && len(d.places) < min(int(s[10]), maxPlaced); {
-		d.places = append(d.places, placement{id: binary.BigEndian.Uint16(rest), y: int(binary.BigEndian.Uint16(rest[6:]))})
+		p := placement{id: binary.BigEndian.Uint16(rest), y: int(binary.BigEndian.Uint16(rest[6:]))}
 		step := 8
 		if rest[3]&croppedObject != 0 {
-			step = 16
+			if step = 16; len(rest) < step {
+				break
+			}
+			x, y := int(binary.BigEndian.Uint16(rest[8:])), int(binary.BigEndian.Uint16(rest[10:]))
+			p.crop = image.Rect(x, y, x+int(binary.BigEndian.Uint16(rest[12:])), y+int(binary.BigEndian.Uint16(rest[14:])))
 		}
-		rest = rest[min(step, len(rest)):]
+		d.places = append(d.places, p)
+		rest = rest[step:]
 	}
 }
 
@@ -172,7 +181,7 @@ func (d *decoder) object(s []byte) {
 		return
 	}
 	o := &object{width: int(binary.BigEndian.Uint16(s[7:])), height: int(binary.BigEndian.Uint16(s[9:])), rle: slices.Clone(s[11:])}
-	if o.width > 0 && o.height > 0 && o.width*o.height <= maxObjectPixels {
+	if o.width > 0 && o.height > 0 && o.width <= maxWidth && o.height <= maxHeight {
 		d.objects[id] = o
 	}
 }
@@ -195,8 +204,16 @@ func (d *decoder) finishSet() (picture, bool) {
 	done, ok := d.hide(d.at)
 	var shown []placed
 	for _, p := range d.places {
-		if o := d.objects[p.id]; o != nil {
-			shown = append(shown, placed{object: o, y: p.y})
+		o := d.objects[p.id]
+		if o == nil {
+			continue
+		}
+		part := image.Rect(0, 0, o.width, o.height)
+		if !p.crop.Empty() {
+			part = part.Intersect(p.crop)
+		}
+		if !part.Empty() {
+			shown = append(shown, placed{object: o, y: p.y, shown: part})
 		}
 	}
 	if len(shown) > 0 && tones != nil {
@@ -228,8 +245,8 @@ func brightness(p *palette) int {
 func draw(objects []placed, tones *palette) *image.Gray {
 	width, height := 0, margin
 	for _, p := range objects {
-		width = max(width, p.object.width)
-		height += p.object.height + margin
+		width = max(width, p.shown.Dx())
+		height += p.shown.Dy() + margin
 	}
 	img := image.NewGray(image.Rect(0, 0, width+2*margin, height))
 	for i := range img.Pix {
@@ -237,17 +254,19 @@ func draw(objects []placed, tones *palette) *image.Gray {
 	}
 	top := margin
 	for _, p := range objects {
-		p.object.drawAt(img, top, tones)
-		top += p.object.height + margin
+		p.draw(img, top, tones)
+		top += p.shown.Dy() + margin
 	}
 	return img
 }
 
-// drawAt expands the object's run-length coding onto img from row top. A byte
+// draw expands the object's run-length coding and puts the part of it shown on
+// img from row top. A byte
 // other than 0 is one pixel of that colour. After a 0 comes a flag byte: 0
 // ends the row, else its low 6 bits, extended by a byte when 0x40 is set, are
 // the run's length, and 0x80 says a colour follows.
-func (o *object) drawAt(img *image.Gray, top int, tones *palette) {
+func (p placed) draw(img *image.Gray, top int, tones *palette) {
+	o := p.object
 	x, y := 0, 0
 	for i := 0; i < len(o.rle) && y < o.height; {
 		color, run := o.rle[i], 1
@@ -273,10 +292,11 @@ func (o *object) drawAt(img *image.Gray, top int, tones *palette) {
 			}
 		}
 		run = min(run, o.width-x)
-		if tone := tones[color]; tone > 0 {
-			row := img.PixOffset(margin+x, top+y)
-			for j := range run {
-				img.Pix[row+j] = 255 - tone
+		from, to := max(x, p.shown.Min.X), min(x+run, p.shown.Max.X)
+		if tone := tones[color]; tone > 0 && from < to && y >= p.shown.Min.Y && y < p.shown.Max.Y {
+			row := img.Pix[img.PixOffset(margin-p.shown.Min.X, top+y-p.shown.Min.Y):]
+			for j := from; j < to; j++ {
+				row[j] = 255 - tone
 			}
 		}
 		x += run

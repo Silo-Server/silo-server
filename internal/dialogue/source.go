@@ -291,7 +291,7 @@ func (l *Lister) listFile(ctx context.Context, in fileReads, f *models.MediaFile
 		}
 	}
 	if more {
-		for _, c := range l.pictureCandidates(f, language) {
+		for _, c := range l.pictureCandidates(f, language, row) {
 			if !add(c) {
 				break
 			}
@@ -377,16 +377,9 @@ func (l *Lister) Languages(ctx context.Context, files []*models.MediaFile) (map[
 	if err != nil {
 		return nil, fmt.Errorf("list downloaded subtitles: %w", err)
 	}
-	pictured, err := l.pictured(ctx, files)
-	if err != nil {
-		return nil, err
-	}
 	out := make(map[int][]string, len(files))
 	for _, f := range files {
 		set := map[string]struct{}{}
-		if pictured[f.ID] {
-			set[pictureLanguage] = struct{}{}
-		}
 		add := func(tag string) {
 			if key, err := LanguageKey(tag); err == nil && key != "" {
 				set[key] = struct{}{}
@@ -411,32 +404,47 @@ func (l *Lister) Languages(ctx context.Context, files []*models.MediaFile) (map[
 			out[f.ID] = slices.Sorted(maps.Keys(set))
 		}
 	}
+	pictured, err := l.pictured(ctx, files, out)
+	if err != nil {
+		return nil, err
+	}
+	for _, id := range pictured {
+		out[id] = append(out[id], pictureLanguage)
+		slices.Sort(out[id])
+	}
 	return out, nil
 }
 
 // pictureLanguage is the one language picture tracks are offered in.
 const pictureLanguage = "en"
 
-// pictured returns the files whose picture tracks have been read or may yet be.
-func (l *Lister) pictured(ctx context.Context, files []*models.MediaFile) (map[int]bool, error) {
-	out := map[int]bool{}
-	var ids []int
+// pictured returns the files that offer pictureLanguage through picture tracks
+// alone: offered holds the languages of each file's text. A file whose last
+// read of its present tracks failed is left out until its backoff ends.
+func (l *Lister) pictured(ctx context.Context, files []*models.MediaFile, offered map[int][]string) ([]int, error) {
+	var (
+		tracked []*models.MediaFile
+		ids     []int
+	)
 	for _, f := range files {
-		if len(l.pictureCandidates(f, pictureLanguage)) > 0 {
-			ids, out[f.ID] = append(ids, f.ID), true
+		if !slices.Contains(offered[f.ID], pictureLanguage) && len(pictureTracks(f, pictureLanguage)) > 0 {
+			tracked, ids = append(tracked, f), append(ids, f.ID)
 		}
 	}
-	if len(ids) == 0 {
+	if len(ids) == 0 || l.Rows == nil {
 		return nil, nil
 	}
 	rows, now, err := l.Rows.Status(ctx, ids, pictureLanguage)
 	if err != nil {
 		return nil, fmt.Errorf("read transcripts of picture subtitles: %w", err)
 	}
-	for _, f := range files {
-		if row, ok := rows[f.ID]; ok && row.State == StateFailed && row.Identity == IdentityOf(f) &&
-			row.RetryAfter != nil && row.RetryAfter.After(now) {
-			delete(out, f.ID)
+	var out []int
+	for _, f := range tracked {
+		row, found := rows[f.ID]
+		refs := refsOf(l.pictureCandidates(f, pictureLanguage, row.Source))
+		if len(refs) > 0 && !slices.Contains(out, f.ID) &&
+			classify(row, found, now, IdentityOf(f), Describe(refs, row.Source.Skipped), PayloadVersion) != stateFailed {
+			out = append(out, f.ID)
 		}
 	}
 	return out, nil
@@ -467,13 +475,34 @@ func trackCandidates(file *models.MediaFile, language, kind string, usable func(
 	return out
 }
 
-// pictureCandidates are the file's PGS tracks in language when this server
-// reads them. The index finds PGS packets in Matroska only.
-func (l *Lister) pictureCandidates(file *models.MediaFile, language string) []Candidate {
-	if l.Pictures == nil || !l.Pictures.Reads(language) || file.Container != "mkv" {
+// pictureTracks are the file's PGS tracks in language. The index finds PGS
+// packets in Matroska only.
+func pictureTracks(file *models.MediaFile, language string) []Candidate {
+	if file.Container != "mkv" {
 		return nil
 	}
 	return trackCandidates(file, language, KindPicture, usablePicture)
+}
+
+// pictureCandidates are the picture tracks this server can use: all of them
+// when it reads pictures in language. A server that doesn't still uses the
+// transcript another server read, or is reading, from one, so for it they are
+// the tracks that row, the stored descriptor, names.
+func (l *Lister) pictureCandidates(file *models.MediaFile, language string, row Source) []Candidate {
+	tracks := pictureTracks(file, language)
+	if l.readsPictures(language) {
+		return tracks
+	}
+	if row.Chosen == nil || row.Chosen.Kind != KindPicture {
+		return nil
+	}
+	return slices.DeleteFunc(tracks, func(c Candidate) bool {
+		return c.Ref != *row.Chosen && !slices.Contains(row.Skipped, c.Ref)
+	})
+}
+
+func (l *Lister) readsPictures(language string) bool {
+	return l.Pictures != nil && l.Pictures.Reads(language)
 }
 
 // sidecarCandidates passes add the file's text sidecars that still exist, one

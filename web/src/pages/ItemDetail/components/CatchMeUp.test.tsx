@@ -393,6 +393,27 @@ describe("Catch me up on a title page", () => {
     expect(posts(), "requests sent for recaps already stored or being written").toHaveLength(0);
   });
 
+  // The English pictures it meant to read cannot be read, so the server names the Spanish text.
+  it("asks again when the server turns to another language, and only for a recap that was asked for", async () => {
+    let previously: unknown = { state: "not_started", language: "en" };
+    let last_season: unknown = nothing;
+    serve({ read: () => titleRead({ previously, last_season }) });
+    const user = userEvent.setup();
+    const { client } = renderBars([series()]);
+    await user.click(await screen.findByRole("button", BUTTON));
+    await waitFor(() => expect(posts()).toHaveLength(1));
+
+    previously = { state: "not_started", language: "es" };
+    last_season = { state: "not_started", language: "es" };
+    await client.invalidateQueries();
+    await waitFor(() => expect(posts(), "requests after the change").toHaveLength(2));
+
+    previously = { ...previouslyReady, language: "es" };
+    await client.invalidateQueries();
+    expect(await screen.findByText(/The south crew won/)).toBeInTheDocument();
+    expect(posts().map(([, args]) => args.body?.kind)).toEqual(["previously", "previously"]);
+  });
+
   it("says the recap could not be written when the server refuses the request", async () => {
     serve({
       recap: () => {

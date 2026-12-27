@@ -91,6 +91,8 @@ func (r *Reader) ReadCues(ctx context.Context, packets []embeddedsub.Packet, lan
 	}
 	defer func() { _ = os.RemoveAll(dir) }()
 
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
 	var (
 		group, gctx = errgroup.WithContext(ctx)
 		mu          sync.Mutex
@@ -105,7 +107,7 @@ func (r *Reader) ReadCues(ctx context.Context, packets []embeddedsub.Packet, lan
 		select {
 		case r.slots <- struct{}{}:
 		case <-gctx.Done():
-			return gctx.Err()
+			return context.Cause(gctx)
 		}
 		first, batch := len(times)-len(names), names
 		names = nil
@@ -123,6 +125,10 @@ func (r *Reader) ReadCues(ctx context.Context, packets []embeddedsub.Packet, lan
 		return nil
 	}
 	for pic := range pictures(packets) {
+		// The cause is the error of the process that failed, if one did.
+		if err = context.Cause(gctx); err != nil {
+			break
+		}
 		name := filepath.Join(dir, fmt.Sprintf("%d.png", len(times)))
 		if err = writePicture(name, pic.image); err != nil {
 			break
@@ -137,11 +143,12 @@ func (r *Reader) ReadCues(ctx context.Context, packets []embeddedsub.Packet, lan
 	if err == nil && len(names) > 0 {
 		err = flush()
 	}
-	// A failed process ends gctx, so its error comes before err.
-	if groupErr := group.Wait(); groupErr != nil {
-		return nil, groupErr
-	}
 	if err != nil {
+		cancel()
+		_ = group.Wait()
+		return nil, err
+	}
+	if err := group.Wait(); err != nil {
 		return nil, err
 	}
 	return assemble(times, read)

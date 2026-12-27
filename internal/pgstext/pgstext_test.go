@@ -1,8 +1,13 @@
 package pgstext
 
 import (
+	"context"
 	"encoding/binary"
 	"errors"
+	"fmt"
+	"image"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -11,6 +16,8 @@ import (
 	"github.com/Silo-Server/silo-server/internal/embeddedsub"
 	"github.com/Silo-Server/silo-server/internal/subtitles"
 )
+
+const epochStart, acquisitionPoint = 0x80, 0x40
 
 func segment(kind byte, payload ...byte) []byte {
 	return append(binary.BigEndian.AppendUint16([]byte{kind}, uint16(len(payload))), payload...)
@@ -55,18 +62,126 @@ func TestPicturesFollowTheDisplaySets(t *testing.T) {
 	if got[0].start != 1*s || got[0].end != 4*s || got[1].start != 6*s || got[1].end != 6*s+lastShows {
 		t.Fatalf("times = %v-%v, %v-%v, want 1s-4s and 6s to the end", got[0].start, got[0].end, got[1].start, got[1].end)
 	}
-	img := got[0].image
-	var rows []string
-	for y := range 2 {
-		var row strings.Builder
-		for x := range 4 {
-			row.WriteByte(" #"[min(1, (255-int(img.GrayAt(margin+x, margin+y).Y))/200)])
-		}
-		rows = append(rows, row.String())
-	}
-	if want := []string{"##  ", "####"}; !slices.Equal(rows, want) {
+	if rows, want := inked(got[0].image, 4, 2), []string{"##  ", "####"}; !slices.Equal(rows, want) {
 		t.Fatalf("drawn at its brightest = %q, want %q", rows, want)
 	}
+}
+
+// inked is the top left of a picture inside its margin, # where text is.
+func inked(img *image.Gray, width, height int) []string {
+	rows := make([]string, height)
+	for y := range rows {
+		for x := range width {
+			rows[y] += string(" #"[min(1, (255-int(img.GrayAt(margin+x, margin+y).Y))/200)])
+		}
+	}
+	return rows
+}
+
+// TestPicturesDrawWhatIsShown: a set may show part of an object, place two,
+// which are drawn in the order they stand on screen, and come one segment to a
+// packet; an object no frame can hold is dropped before it is drawn.
+func TestPicturesDrawWhatIsShown(t *testing.T) {
+	whole := func(id, width, height byte, rle ...byte) []byte {
+		return segment(segmentObject, append([]byte{0, id, 0, firstInSequence | 0x40, 0, 0, 9, 0, width, 0, height}, rle...)...)
+	}
+	place := func(objects ...[]byte) []byte {
+		return segment(segmentComposition, append([]byte{7, 128, 4, 56, 16, 0, 0, acquisitionPoint, 0, 0, byte(len(objects))}, slices.Concat(objects...)...)...)
+	}
+	stripe := whole(1, 4, 2, 1, 1, 0, 2, 0, 0, 0, 0x84, 1, 0, 0)
+	dot := whole(2, 1, 1, 1, 0, 0)
+	draw := func(packets ...embeddedsub.Packet) []picture { return slices.Collect(pictures(packets)) }
+
+	got := draw(packet(0, place([]byte{0, 1, 0, croppedObject, 0, 0, 0, 0, 0, 1, 0, 0, 0, 2, 0, 2}), ink(235, 255), stripe))
+	if len(got) != 1 || !slices.Equal(inked(got[0].image, 2, 2), []string{"# ", "##"}) {
+		t.Errorf("the middle of an object = %d pictures, want its columns 1 and 2", len(got))
+	}
+
+	got = draw(packet(0, place([]byte{0, 1, 0, 0, 0, 0, 0, 90}, []byte{0, 2, 0, 0, 0, 0, 0, 10}), ink(235, 255), stripe, dot))
+	if len(got) != 1 || inked(got[0].image, 2, 1)[0] != "# " || got[0].image.Bounds().Dy() != 3*margin+3 {
+		t.Errorf("two objects = %d pictures, want one with the higher object on top", len(got))
+	}
+
+	var split []embeddedsub.Packet
+	for _, s := range [][]byte{place([]byte{0, 1, 0, 0, 0, 0, 0, 0}), ink(235, 255), stripe, segment(segmentEnd)} {
+		split = append(split, embeddedsub.Packet{Data: s})
+	}
+	if got = draw(split...); len(got) != 1 {
+		t.Errorf("a set split over packets = %d pictures, want 1", len(got))
+	}
+
+	wide := segment(segmentObject, 0, 1, 0, firstInSequence|0x40, 0, 0, 9, 0xff, 0xff, 0, 1, 1, 0, 0)
+	tall := segment(segmentObject, 0, 2, 0, firstInSequence|0x40, 0, 0, 9, 0, 1, 0xff, 0xff, 1, 0, 0)
+	if got = draw(packet(0, place([]byte{0, 1, 0, 0, 0, 0, 0, 0}, []byte{0, 2, 0, 0, 0, 0, 0, 0}), ink(235, 255), wide, tall)); len(got) != 0 {
+		t.Errorf("objects larger than a frame were drawn at %v", got[0].image.Bounds())
+	}
+}
+
+// fakeTesseract puts a tesseract on PATH that runs script, and points
+// temporary files at the directory it returns.
+func fakeTesseract(t *testing.T, script string) string {
+	t.Helper()
+	bin, tmp := t.TempDir(), t.TempDir()
+	if err := os.WriteFile(filepath.Join(bin, "tesseract"), []byte("#!/bin/sh\n"+script), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	t.Setenv("TMPDIR", tmp)
+	return tmp
+}
+
+// track is n subtitles, a second each.
+func track(n int) []embeddedsub.Packet {
+	object := segment(segmentObject, 0, 1, 0, firstInSequence|0x40, 0, 0, 5, 0, 1, 0, 1, 1, 0, 0)
+	packets := make([]embeddedsub.Packet, n)
+	for i := range packets {
+		packets[i] = packet(time.Duration(i)*time.Second, show(epochStart, 0, 0), ink(235, 255), object)
+	}
+	return packets
+}
+
+// TestReadCuesRunsTesseract reads a track over several processes: every
+// picture's text comes back at its own time whichever ends first, an error or
+// a cancelled read ends the rest, and no picture is left on disk.
+func TestReadCuesRunsTesseract(t *testing.T) {
+	const words = `[ "$1" = --list-langs ] && { echo eng; exit; }
+n=0; while read -r p; do n=$((n+1)); b=$(basename "$p" .png); printf '5\t%s\t1\t1\t1\t1\t0\t0\t9\t9\t95\tLine%s\n' $n $b; done < "$1"`
+	empty := func(dir string) {
+		t.Helper()
+		if left, err := os.ReadDir(dir); err != nil || len(left) != 0 {
+			t.Errorf("left on disk: %v (%v)", left, err)
+		}
+	}
+
+	tmp := fakeTesseract(t, words)
+	r := NewReader()
+	if !r.Reads("en") || r.Reads("es") {
+		t.Fatalf("reads en %v, es %v, want English alone", r.Reads("en"), r.Reads("es"))
+	}
+	cues, err := r.ReadCues(t.Context(), track(2*batchSize+5), "en")
+	if err != nil || len(cues) != 2*batchSize+5 {
+		t.Fatalf("read %d cues (%v), want %d", len(cues), err, 2*batchSize+5)
+	}
+	for i, cue := range cues {
+		if cue.Start != time.Duration(i)*time.Second || cue.Lines[0] != fmt.Sprintf("Line%d", i) {
+			t.Fatalf("cue %d = %+v", i, cue)
+		}
+	}
+	empty(tmp)
+
+	tmp = fakeTesseract(t, "echo broken >&2; exit 1")
+	if _, err := r.ReadCues(t.Context(), track(10*batchSize), "en"); err == nil || !strings.Contains(err.Error(), "broken") {
+		t.Errorf("a failing process gave %v, want its message", err)
+	}
+	empty(tmp)
+
+	tmp = fakeTesseract(t, "sleep 60")
+	ctx, cancel := context.WithTimeout(t.Context(), 200*time.Millisecond)
+	defer cancel()
+	if _, err := r.ReadCues(ctx, track(10*batchSize), "en"); !errors.Is(err, context.DeadlineExceeded) {
+		t.Errorf("a read out of time gave %v, want the deadline", err)
+	}
+	empty(tmp)
 }
 
 // FuzzPictures feeds the decoder damaged tracks: the packets come from media

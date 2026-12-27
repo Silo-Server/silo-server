@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import type { ItemDetail } from "@/api/types";
 import { useCatalogItemDetail } from "@/hooks/queries/catalogRead";
@@ -30,7 +30,9 @@ export function hasRecap(section: RecapSection | undefined): section is RecapSec
  * opens the dialog and, for each recap the server holds none of and is not
  * writing, asks for it once: the request names the version the page will play
  * (`fileId`, the page's selected version, which only the browser knows) and no
- * attempt or point, because the server keeps the profile's resume point. Any
+ * attempt or point, because the server keeps the profile's resume point. While
+ * the dialog is open, a recap asked for that moves to another language, because
+ * the server could not read the subtitles it meant to use, is asked for again. Any
  * other page (a season, a show's extra) reads nothing and has no button.
  */
 export function useCatchMeUp(item: Pick<ItemDetail, "content_id" | "type">, fileId?: number) {
@@ -52,31 +54,55 @@ export function useCatchMeUp(item: Pick<ItemDetail, "content_id" | "type">, file
   const [accepted, setAccepted] = useState<ReadonlyMap<string, number>>(new Map());
   const sending = useRef(new Set<CatchMeUpKind>());
 
-  const tap = useCallback(() => {
-    setOpen(true);
-    if (!data) return;
-    for (const kind of KINDS) {
-      if (data[kind]?.state !== "not_started" || sending.current.has(kind)) continue;
+  // What each kind was last asked for (`askedFor`), and in which language.
+  const asked = useRef(new Map<CatchMeUpKind, { target: string; language: string }>());
+
+  const ask = useCallback(
+    (kind: CatchMeUpKind) => {
+      if (data?.[kind]?.state !== "not_started" || sending.current.has(kind)) return false;
       sending.current.add(kind);
-      setRefused((current) => without(current, kind));
+      asked.current.set(kind, { target: targetOf(data), language: data[kind].language ?? "" });
       const key = askedFor(data, kind);
-      setAccepted((current) => {
-        const next = new Map(current);
-        next.delete(key);
-        return next;
-      });
       requestRecap({ contentId: item.content_id, fileId, kind })
         .then(
           async () => {
             const acceptedAt = Date.now();
+            setRefused((current) => without(current, kind));
             await refetch();
             setAccepted((current) => new Map(current).set(key, acceptedAt));
           },
           () => setRefused((current) => new Set(current).add(kind)),
         )
         .finally(() => sending.current.delete(kind));
+      return true;
+    },
+    [data, fileId, item.content_id, refetch],
+  );
+
+  const tap = useCallback(() => {
+    setOpen(true);
+    if (!data) return;
+    for (const kind of KINDS) {
+      if (!ask(kind)) continue;
+      // A tap asks again for a recap that was refused or lost, so its row says "writing" until answered.
+      setRefused((current) => without(current, kind));
+      setAccepted((current) => {
+        const next = new Map(current);
+        next.delete(askedFor(data, kind));
+        return next;
+      });
     }
-  }, [data, fileId, item.content_id, refetch]);
+  }, [ask, data]);
+
+  useEffect(() => {
+    if (!open || !data) return;
+    for (const kind of KINDS) {
+      const last = asked.current.get(kind);
+      if (last?.target === targetOf(data) && last.language !== (data[kind]?.language ?? "")) {
+        ask(kind);
+      }
+    }
+  }, [ask, data, open]);
 
   // The recaps that will not be written: refused, or accepted and their writer then lost.
   const lost = KINDS.filter(
@@ -131,11 +157,16 @@ export function useCatchUpLine({ available, isMovie, read }: CatchMeUp): string 
 }
 
 /**
- * Names a recap by the title Play starts, which watch state moves: what was accepted for one
- * episode says nothing about the next.
+ * Names the title Play starts, which watch state moves: what was accepted for one episode says
+ * nothing about the next.
  */
+function targetOf(read: CompanionRead): string {
+  return `${read.target?.content_id ?? ""}:${read.target?.file_id ?? ""}`;
+}
+
+/** Names one recap: the title it is for, its kind and the language it is written in. */
 function askedFor(read: CompanionRead, kind: CatchMeUpKind): string {
-  return `${read.target?.content_id ?? ""}:${read.target?.file_id ?? ""}:${kind}`;
+  return `${targetOf(read)}:${kind}:${read[kind]?.language ?? ""}`;
 }
 
 function without(set: ReadonlySet<CatchMeUpKind>, kind: CatchMeUpKind): ReadonlySet<CatchMeUpKind> {

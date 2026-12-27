@@ -2,6 +2,7 @@ package dialogue
 
 import (
 	"context"
+	"errors"
 	"slices"
 	"testing"
 	"time"
@@ -91,7 +92,8 @@ func TestLanguagesOfferPicturesUntilTheyFail(t *testing.T) {
 	w.file.Container = "mkv"
 	w.file.SubtitleTracks = []models.SubtitleTrack{pgs(0, "eng"), {Index: 1, ContainerTrackID: "2", Language: "spa", Codec: "subrip"}}
 	later, earlier := time.Now().Add(time.Hour), time.Now().Add(-time.Hour)
-	failed := Row{State: StateFailed, Identity: IdentityOf(w.file), RetryAfter: &later}
+	read := pictureTracks(w.file, "en")[0].Ref
+	failed := Row{State: StateFailed, Version: PayloadVersion, Identity: IdentityOf(w.file), Source: Source{Skipped: []SourceRef{read}}, RetryAfter: &later}
 	for _, tc := range []struct {
 		name string
 		row  *Row
@@ -101,6 +103,9 @@ func TestLanguagesOfferPicturesUntilTheyFail(t *testing.T) {
 		{"failed", &failed, []string{"es"}},
 		{"failed, and due again", new(with(failed, func(r *Row) { r.RetryAfter = &earlier })), []string{"en", "es"}},
 		{"failed before the file changed", new(with(failed, func(r *Row) { r.Identity.FileHash = "old" })), []string{"en", "es"}},
+		{"failed on a track since replaced", new(with(failed, func(r *Row) {
+			r.Source.Skipped = []SourceRef{with(read, func(ref *SourceRef) { ref.FileModifiedAt-- })}
+		})), []string{"en", "es"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			got, err := pictureLister(w, tc.row).Languages(t.Context(), []*models.MediaFile{w.file})
@@ -108,6 +113,61 @@ func TestLanguagesOfferPicturesUntilTheyFail(t *testing.T) {
 				t.Fatalf("languages = %v (%v), want %v", got[describeFileID], err, tc.want)
 			}
 		})
+	}
+}
+
+// TestAServerWithoutAReaderUsesPicturesAnotherRead: on a cluster where one
+// server lacks Tesseract, that server shows the transcript another one read
+// from pictures and never takes the row from it. It offers no pictures nobody
+// has read, and builds none.
+func TestAServerWithoutAReaderUsesPicturesAnotherRead(t *testing.T) {
+	w := newWorld(t)
+	w.file.Container = "mkv"
+	w.file.SubtitleTracks = []models.SubtitleTrack{pgs(0, "eng")}
+	files := []*models.MediaFile{w.file}
+	read := pictureTracks(w.file, "en")[0].Ref
+	stored := Row{State: StateComplete, Version: PayloadVersion, Identity: IdentityOf(w.file), Source: Source{Chosen: &read}}
+	bare := func(row *Row) *Lister { return &Lister{Reads: w.reads, Rows: rowOf{row: row}} }
+
+	current, _, err := bare(&stored).Current(t.Context(), files, "en", map[int]Source{describeFileID: stored.Source})
+	if err != nil || !current[describeFileID].Equal(stored.Source) {
+		t.Errorf("current source = %+v (%v), want the stored one", current[describeFileID], err)
+	}
+	if got, err := bare(&stored).Languages(t.Context(), files); err != nil || !slices.Equal(got[describeFileID], []string{"en"}) {
+		t.Errorf("languages of a read file = %v (%v), want en", got, err)
+	}
+	if got, err := bare(nil).Languages(t.Context(), files); err != nil || len(got) != 0 {
+		t.Errorf("languages of an unread file = %v (%v), want none", got, err)
+	}
+	store := &recordingStore{row: &stored}
+	if err := NewBuilder(BuilderConfig{Node: "n1", Store: store, Lister: bare(&stored)}).Ensure(t.Context(), w.file, "en"); !errors.Is(err, ErrNoSource) || len(store.claims) != 0 {
+		t.Errorf("Ensure = %v with %d claims, want ErrNoSource and none", err, len(store.claims))
+	}
+}
+
+// TestFailedPicturesAreNoSubtitles: while English pictures wait out a failed
+// read, a reader that asks for English is told there is none and goes on to
+// the file's text; a failed text source still reads failed.
+func TestFailedPicturesAreNoSubtitles(t *testing.T) {
+	w := newWorld(t)
+	w.file.Container = "mkv"
+	w.file.SubtitleTracks = []models.SubtitleTrack{pgs(0, "eng")}
+	later := time.Now().Add(time.Hour)
+	status := func(file *models.MediaFile, tracks []Candidate) FileStatus {
+		t.Helper()
+		row := &Row{State: StateFailed, Version: PayloadVersion, Identity: IdentityOf(file), Source: Source{Skipped: refsOf(tracks)}, RetryAfter: &later}
+		got, err := NewService(rowOf{row: row}, pictureLister(w, row), nil).Transcript(t.Context(), file, "en")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return got.Status
+	}
+	if got := status(w.file, pictureTracks(w.file, "en")); got != FileNoSubtitles {
+		t.Errorf("failed pictures read %s, want %s", got, FileNoSubtitles)
+	}
+	text := newWorld(t).addEmbedded(0).file
+	if got := status(text, trackCandidates(text, "en", KindEmbedded, usableTrack)); got != FileFailed {
+		t.Errorf("a failed text track reads %s, want %s", got, FileFailed)
 	}
 }
 
