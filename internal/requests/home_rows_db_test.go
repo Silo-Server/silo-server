@@ -95,6 +95,15 @@ func TestCompletedRequestAfterLibraryRemovalDatabase(t *testing.T) {
 	exec(`INSERT INTO media_requests (id, media_type, tmdb_id, title, status, completed_at, requested_by_user_id, requested_by_profile_id)
 		VALUES ($1, 'movie', $2, $1, 'completed', now() - interval '31 days', $3, 'p1')`, id, tmdbID, account)
 	check("waiting for first scan", StateProcessing, false)
+	// The original notification migration marked historical completions
+	// with their completion time, or now() if that time was missing.
+	exec(`UPDATE media_requests SET fulfilled_notified_at = completed_at WHERE id = $1`, id)
+	check("historical suppression stamp", StateProcessing, false)
+	exec(`UPDATE media_requests SET completed_at = NULL, fulfilled_notified_at = now() WHERE id = $1`, id)
+	check("historical suppression without completion time", StateProcessing, false)
+	exec(`UPDATE media_requests SET completed_at = now() - interval '31 days', fulfilled_notified_at = now() WHERE id = $1`, id)
+	check("previous notification after completion", StateProcessing, true)
+	exec(`UPDATE media_requests SET fulfilled_notified_at = NULL WHERE id = $1`, id)
 	// This import arrives after the notification poller's 30-day cutoff.
 	addMovie()
 	check("imported", StateAvailable, true)

@@ -1719,11 +1719,14 @@ func requestSelectSQL() string {
 }
 
 func requestColumns() string {
+	// The notification migration stamped old requests with completed_at
+	// (or now() if it was null) to suppress a flood. Only a later stamp
+	// proves a previous server actually confirmed the media.
 	return `id, provider, media_type, tmdb_id, tvdb_id, imdb_id, title, year,
 	        overview, poster_path, backdrop_path, status, outcome,
 	        requested_by_user_id, requested_by_profile_id, is_anime,
 	        last_error, created_at, updated_at, approved_at, completed_at,
-	        (was_available OR fulfilled_notified_at IS NOT NULL),
+	        (was_available OR COALESCE(fulfilled_notified_at > completed_at, false)),
 	        submit_attempts, submit_lease_until, next_submit_at, outcome_reason, routing_facts, seasons, source, season_details, granted_app_key_id, granted_app_name`
 }
 

@@ -9,3 +9,6 @@
 ./migrations TestFreeHEVCLiveChannelsMigrationPostgres
 ./migrations TestTVEPGProgramsGuideFieldsCheckIsValidatedApartPostgres
 ./migrations TestTVSourceSchedulesMoveOnlyFromTheOldDefaultPostgres
+
+# A past catalog match survives an upgrade even if notification delivery failed.
+./migrations TestRequestAvailabilityUpgradePostgres
