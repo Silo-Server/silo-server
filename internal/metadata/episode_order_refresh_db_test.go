@@ -14,6 +14,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/contentid"
 	"github.com/Silo-Server/silo-server/internal/models"
 )
@@ -434,6 +435,69 @@ func checkSeasonRefreshListing(t *testing.T, pool *pgxpool.Pool, f *identifyLock
 		t.Fatalf("season 1 refresh in two languages: %v", err)
 	}
 	checkUnlisted(1, 7, true, "TMDB S1E7 a French season refresh created")
+}
+
+// A scheduled refresh of the whole series must move a fileless episode on the
+// calendar when its provider reschedules it. A fallback provider may number
+// the series differently, so its date during an outage cannot move the episode.
+func TestScheduledSeriesRefreshUpdatesEpisodeAirDatesDB(t *testing.T) {
+	pool := chainBuiltinTestPool(t)
+	f := newIdentifyLockFixture(pool)
+	ctx := t.Context()
+	fx := seedDefaultOrderAnimeSeries(t, pool, f)
+	episodes := []EpisodeResult{
+		{SeasonNumber: 1, EpisodeNumber: 4, Title: "Return", AirDate: "2099-01-05", ProviderIDs: map[string]string{"tvdb": "t4" + fx.tvdbID}},
+		{SeasonNumber: 1, EpisodeNumber: 5, Title: "Reunion", AirDate: "2099-01-19", ProviderIDs: map[string]string{"tvdb": "t5" + fx.tvdbID}},
+		{SeasonNumber: 1, EpisodeNumber: 6, Title: "Finale", AirDate: "2099-01-26", ProviderIDs: map[string]string{"tvdb": "t6" + fx.tvdbID}},
+	}
+	tvdb := &languageTextProvider{
+		slug: "tvdb", types: []string{"series"},
+		items:    map[string]*MetadataResult{"en": {Title: "Blue Box", ProviderIDs: map[string]string{"tvdb": fx.tvdbID}}},
+		seasons:  map[string][]SeasonResult{"en": {{SeasonNumber: 1, Title: "Season 1"}}},
+		episodes: map[string][]EpisodeResult{"en": episodes},
+	}
+	tmdb := &languageTextProvider{
+		slug: "tmdb", types: []string{"series"}, seasons: tvdb.seasons,
+		episodes: map[string][]EpisodeResult{"en": {
+			{SeasonNumber: 1, EpisodeNumber: 4, Title: "Return", AirDate: "2099-01-08", ProviderIDs: map[string]string{"tmdb": "m4" + fx.tvdbID}},
+		}},
+	}
+	refreshSeriesWith(t, f, fx.series, tvdb, tmdb)
+	finale, err := f.episodes.GetBySeriesAndNumber(ctx, fx.series, 1, 6)
+	if err != nil {
+		t.Fatal(err)
+	}
+	locks := []int{int(FieldReleaseDates)}
+	if err := f.episodes.UpdateMetadata(ctx, finale.ContentID, &catalog.MetadataUpdate{LockedFields: &locks}); err != nil {
+		t.Fatal(err)
+	}
+	checkUpcoming := func(wantDate string) {
+		t.Helper()
+		since := time.Date(2099, 1, 1, 0, 0, 0, 0, time.UTC)
+		upcoming, _, err := f.episodes.ListUpcoming(ctx, since, fx.series, "", 0, 10, 0, catalog.AccessFilter{}, false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var got []string
+		for _, ep := range upcoming {
+			got = append(got, fmt.Sprintf("E%d %s", ep.EpisodeNumber, ep.AirDate.Format(time.DateOnly)))
+		}
+		want := []string{"E4 " + wantDate, "E5 2099-01-19", "E6 2099-01-26"}
+		if !slices.Equal(got, want) {
+			t.Errorf("upcoming episodes = %v, want %v", got, want)
+		}
+	}
+	checkUpcoming("2099-01-05")
+
+	down := episodeFailingProvider{languageTextProvider: tvdb, err: errors.New("tvdb: HTTP 503: unavailable")}
+	refreshSeriesWith(t, f, fx.series, down, tmdb)
+	checkUpcoming("2099-01-05")
+
+	episodes[0].AirDate = "2099-01-12"
+	episodes[1].AirDate = ""           // No new date for E5.
+	episodes[2].AirDate = "2099-02-02" // E6 is locked.
+	refreshSeriesWith(t, f, fx.series, tvdb, tmdb)
+	checkUpcoming("2099-01-12")
 }
 
 // A refresh of one episode queues one of its season when the provider that

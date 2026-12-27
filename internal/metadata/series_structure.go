@@ -83,6 +83,11 @@ func mergeSeriesStructure(providers []providerStructure, episodeChain []string, 
 	}
 
 	structureEpisodes := flattenEpisodePointers(episodeResults)
+	// Keep the structure's dates before bridged providers fill gaps. They
+	// travel with the episodes through file matching and any layout change.
+	for _, episode := range structureEpisodes {
+		episode.refreshAirDate = validEpisodeDate(episode.AirDate)
+	}
 	for i := range providers {
 		p := &providers[i]
 		if p.local || p == structure {
@@ -133,6 +138,7 @@ func mergeLocalEpisodes(episodes []EpisodeResult, providers []providerStructure,
 			continue
 		}
 		for _, local := range p.episodes {
+			local.refreshAirDate = validEpisodeDate(local.AirDate)
 			slot := episodeSlot{local.SeasonNumber, local.EpisodeNumber}
 			i, ok := bySlot[slot]
 			if !ok {
@@ -207,6 +213,9 @@ type episodeStructure struct {
 	fileNumbers bool
 	order       episodeOrderSettings
 	orderRead   bool
+	// A scoped fetch may have missed sidecars in another library.
+	dateFolderID int
+	reviseDates  bool
 	// defaultOrder marks a series without an explicit order, and
 	// defaultListing is what its numbering provider lists, when known; a
 	// canonical write marks the series' rows by it
@@ -215,6 +224,10 @@ type episodeStructure struct {
 	defaultOrder      bool
 	defaultListing    *defaultOrderListing
 	canonicalFallback *defaultOrderListing
+}
+
+func (s episodeStructure) canonicalListing() *defaultOrderListing {
+	return cmp.Or(s.canonicalFallback, s.defaultListing)
 }
 
 func withEpisodeStructure(ctx context.Context, structure episodeStructure) context.Context {
@@ -589,6 +602,14 @@ func flattenEpisodePointers(accumulator map[episodeResultKey]*EpisodeResult) []*
 	}
 	sort.Slice(out, func(i, j int) bool { return episodeBefore(out[i], out[j]) })
 	return out
+}
+
+// An invalid NFO date must not mask a valid date from the numbering provider.
+func validEpisodeDate(value string) string {
+	if date, err := time.Parse(time.DateOnly, value); err == nil && date.Year() > 0 {
+		return value
+	}
+	return ""
 }
 
 // episodeAirDate is the date part of a provider air date, empty when unknown.

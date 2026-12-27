@@ -680,6 +680,9 @@ type EpisodeResult struct {
 	ProviderSeasonNumber  int
 	ProviderEpisodeNumber int
 
+	// refreshAirDate is the date from the numbering provider or local NFO.
+	// AirDate may also come from a provider that numbers the show differently.
+	refreshAirDate string
 	// stillFallback is the remote still a local one displaced while results
 	// merged; the episode shows it until the local copy is cached.
 	stillFallback string
