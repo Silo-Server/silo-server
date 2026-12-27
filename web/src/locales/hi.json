@@ -93927,7 +93927,7 @@
   "web.admin.tasks.task.reconcile_requests.description": [
     {
       "type": 0,
-      "value": "स्वीकार किए गए और सक्रिय मीडिया अनुरोधों की Radarr, Sonarr और Silo कैटलॉग से जाँच करता है"
+      "value": "स्वीकार किए गए और सक्रिय मीडिया अनुरोधों की अनुरोध प्लगइन और Silo कैटलॉग से जाँच करता है"
     }
   ],
   "web.admin.tasks.task.reconcile_requests.name": [
@@ -93999,7 +93999,7 @@
   "web.admin.tasks.task.refresh_request_downloads.description": [
     {
       "type": 0,
-      "value": "Radarr, Sonarr या कोई दूसरा अनुरोध प्लगइन जिन मीडिया अनुरोधों को डाउनलोड कर रहा है, उनकी डाउनलोड प्रगति रीफ़्रेश करता है"
+      "value": "कोई अनुरोध प्लगइन जिन मीडिया अनुरोधों को डाउनलोड कर रहा है, उनकी डाउनलोड प्रगति रीफ़्रेश करता है"
     }
   ],
   "web.admin.tasks.task.refresh_request_downloads.name": [
@@ -189035,7 +189035,7 @@
   "web.wrapped.actor": [
     {
       "type": 0,
-      "value": "बार-बार दिखे कलाकार"
+      "value": "आपकी स्क्रीन पर सबसे ज़्यादा बार"
     }
   ],
   "web.wrapped.actorTitles": [
@@ -189046,22 +189046,30 @@
         "one": {
           "value": [
             {
+              "type": 0,
+              "value": "आपके देखे "
+            },
+            {
               "type": 7
             },
             {
               "type": 0,
-              "value": " अलग टाइटल"
+              "value": " टाइटल में मौजूद"
             }
           ]
         },
         "other": {
           "value": [
             {
+              "type": 0,
+              "value": "आपके देखे "
+            },
+            {
               "type": 7
             },
             {
               "type": 0,
-              "value": " अलग-अलग टाइटल"
+              "value": " टाइटलों में मौजूद"
             }
           ]
         }
@@ -189258,6 +189266,258 @@
       "value": "साल का पहला टाइटल"
     }
   ],
+  "web.wrapped.habits.heading": [
+    {
+      "type": 0,
+      "value": "इस साल की आपकी आदतें"
+    }
+  ],
+  "web.wrapped.habits.premiere.label": [
+    {
+      "type": 0,
+      "value": "प्रसारण के दिन ही देखे"
+    }
+  ],
+  "web.wrapped.habits.premiere.line": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "आपने "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " का "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " एपिसोड उसके प्रसारण के दिन ही देखा।"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "आपने "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " के "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " एपिसोड उनके प्रसारण के दिन ही देखे।"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.habits.sampler.label": [
+    {
+      "type": 0,
+      "value": "हर सीरीज़ का एक एपिसोड"
+    }
+  ],
+  "web.wrapped.habits.sampler.line": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "इस साल देखी गई "
+            },
+            {
+              "type": 1,
+              "value": "total"
+            },
+            {
+              "type": 0,
+              "value": " सीरीज़ में से "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " सीरीज़ का आपने सिर्फ़ एक एपिसोड देखा।"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "इस साल देखी गई "
+            },
+            {
+              "type": 1,
+              "value": "total"
+            },
+            {
+              "type": 0,
+              "value": " सीरीज़ में से "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " सीरीज़ का आपने सिर्फ़ एक-एक एपिसोड देखा।"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.habits.season.label": [
+    {
+      "type": 0,
+      "value": "पूरा सीज़न लगातार"
+    }
+  ],
+  "web.wrapped.habits.season.line": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "आपने "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " का सीज़न "
+            },
+            {
+              "type": 1,
+              "value": "season"
+            },
+            {
+              "type": 0,
+              "value": " ("
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " एपिसोड) "
+            },
+            {
+              "type": 1,
+              "value": "days"
+            },
+            {
+              "type": 0,
+              "value": " में पूरा कर लिया।"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "आपने "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " का सीज़न "
+            },
+            {
+              "type": 1,
+              "value": "season"
+            },
+            {
+              "type": 0,
+              "value": " ("
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " एपिसोड) "
+            },
+            {
+              "type": 1,
+              "value": "days"
+            },
+            {
+              "type": 0,
+              "value": " में पूरा कर लिया।"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.habits.weekday.label": [
+    {
+      "type": 0,
+      "value": "सबसे ज़्यादा देखने का दिन"
+    }
+  ],
+  "web.wrapped.habits.weekday.line": [
+    {
+      "type": 0,
+      "value": "पूरे साल में "
+    },
+    {
+      "type": 1,
+      "value": "duration"
+    },
+    {
+      "type": 0,
+      "value": " के साथ "
+    },
+    {
+      "type": 1,
+      "value": "day"
+    },
+    {
+      "type": 0,
+      "value": " आपका सबसे बड़ा दिन रहा।"
+    }
+  ],
   "web.wrapped.imported": [
     {
       "type": 1,
@@ -189271,13 +189531,7 @@
   "web.wrapped.inviteDescription": [
     {
       "type": 0,
-      "value": "उन फ़िल्मों, सीरीज़ और पलों पर फिर से नज़र डालें जिन्होंने आपके साल को खास बनाया।"
-    }
-  ],
-  "web.wrapped.inviteDismiss": [
-    {
-      "type": 0,
-      "value": "Wrapped रिमाइंडर अगले साल तक छिपाएँ"
+      "value": "उन कहानियों को फिर से देखें जिनसे आपका साल भरा रहा, और जानें कि वे आपके बारे में क्या कहती हैं।"
     }
   ],
   "web.wrapped.inviteLater": [
@@ -189502,6 +189756,594 @@
     {
       "type": 0,
       "value": "देखने का सबसे लंबा सिलसिला"
+    }
+  ],
+  "web.wrapped.streakTitle": [
+    {
+      "type": 0,
+      "value": "इन दिनों सबसे ज़्यादा देखा गया टाइटल: "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "web.wrapped.style.binger.name": [
+    {
+      "type": 0,
+      "value": "बस एक और एपिसोड"
+    }
+  ],
+  "web.wrapped.style.binger.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "आपने एक ही दिन में "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " का "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " एपिसोड देखा।"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "आपने एक ही दिन में "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " के "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " एपिसोड देखे।"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.binger.tease": [
+    {
+      "type": 0,
+      "value": "“बस एक एपिसोड” कहने पर अब कोई आपका यकीन नहीं करता।"
+    }
+  ],
+  "web.wrapped.style.card": [
+    {
+      "type": 0,
+      "value": "मेरा देखने का अंदाज़: "
+    },
+    {
+      "type": 1,
+      "value": "style"
+    }
+  ],
+  "web.wrapped.style.cardPrivacy": [
+    {
+      "type": 0,
+      "value": "इसमें सिर्फ़ साल, कुल संख्याएँ, हर महीने का चार्ट और आपका देखने का अंदाज़ शामिल है। प्रोफ़ाइलों के नाम, टाइटल और देखने की तारीखें शामिल नहीं हैं।"
+    }
+  ],
+  "web.wrapped.style.cinephile.name": [
+    {
+      "type": 0,
+      "value": "फ़िल्में पहले"
+    }
+  ],
+  "web.wrapped.style.cinephile.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "इस साल आपने "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " फ़िल्म देखी।"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "इस साल आपने "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " फ़िल्में देखीं।"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.cinephile.tease": [
+    {
+      "type": 0,
+      "value": "जब कोई सीरीज़ कई सीज़न माँगती है, तो आपकी विनम्र पसंद एक फ़िल्म होती है।"
+    }
+  ],
+  "web.wrapped.style.explorer.name": [
+    {
+      "type": 0,
+      "value": "थोड़ा-थोड़ा सब कुछ"
+    }
+  ],
+  "web.wrapped.style.explorer.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "आपने "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " फ़िल्म या एपिसोड देखा, और कोई एक पैटर्न हावी नहीं रहा।"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "आपने "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " अलग-अलग फ़िल्में और एपिसोड देखे, और कोई एक पैटर्न हावी नहीं रहा।"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.explorer.tease": [
+    {
+      "type": 0,
+      "value": "आपका इतिहास देखकर कोई अंदाज़ा नहीं लगा सकता कि आपका अगला टाइटल क्या होगा।"
+    }
+  ],
+  "web.wrapped.style.heading": [
+    {
+      "type": 0,
+      "value": "आपका देखने का अंदाज़"
+    }
+  ],
+  "web.wrapped.style.loyalist.name": [
+    {
+      "type": 0,
+      "value": "पूरे साल एक ही सीरीज़"
+    }
+  ],
+  "web.wrapped.style.loyalist.proof": [
+    {
+      "type": 0,
+      "value": "इस साल आपने "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": " देखने में "
+    },
+    {
+      "type": 1,
+      "value": "duration"
+    },
+    {
+      "type": 0,
+      "value": " बिताए।"
+    }
+  ],
+  "web.wrapped.style.loyalist.tease": [
+    {
+      "type": 0,
+      "value": "शायद उसका थीम सॉन्ग अब बिना ध्यान दिए ही आपके होंठों पर आ जाता है।"
+    }
+  ],
+  "web.wrapped.style.oldSoul.name": [
+    {
+      "type": 0,
+      "value": "नई रिलीज़ बाद में"
+    }
+  ],
+  "web.wrapped.style.oldSoul.proof": [
+    {
+      "type": 0,
+      "value": "आपने किसी भी और दशक से ज़्यादा समय "
+    },
+    {
+      "type": 1,
+      "value": "decade"
+    },
+    {
+      "type": 0,
+      "value": " के टाइटलों के साथ बिताया।"
+    }
+  ],
+  "web.wrapped.style.oldSoul.tease": [
+    {
+      "type": 0,
+      "value": "नई रिलीज़ को परखने का काम बाकी सबका, और आपका रास्ता सीधे क्लासिक्स की ओर।"
+    }
+  ],
+  "web.wrapped.style.premiere.name": [
+    {
+      "type": 0,
+      "value": "सबसे पहला प्ले"
+    }
+  ],
+  "web.wrapped.style.premiere.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "आपने "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " एपिसोड उसके प्रसारण के दिन ही देखा।"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "आपने "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " एपिसोड उनके प्रसारण के दिन ही देखे।"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.premiere.tease": [
+    {
+      "type": 0,
+      "value": "किसी को भी आपके लिए नए एपिसोड का स्पॉइलर देने का मौका नहीं मिलता।"
+    }
+  ],
+  "web.wrapped.style.rewatcher.name": [
+    {
+      "type": 0,
+      "value": "पसंदीदा बार-बार"
+    }
+  ],
+  "web.wrapped.style.rewatcher.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "आपने "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " को शुरू से आखिर तक "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " बार देखा।"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "आपने "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " को शुरू से आखिर तक "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " बार देखा।"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.rewatcher.tease": [
+    {
+      "type": 0,
+      "value": "आपकी लाइब्रेरी अनदेखी फ़िल्मों से भरी है, फिर भी आपकी पसंद यही रही।"
+    }
+  ],
+  "web.wrapped.style.ritual.name": [
+    {
+      "type": 0,
+      "value": "बिल्कुल समय पर"
+    }
+  ],
+  "web.wrapped.style.ritual.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "आपकी सबसे लंबी स्ट्रीक "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " दिन की रही।"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "आपकी सबसे लंबी स्ट्रीक लगातार "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " दिन की रही।"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.ritual.tease": [
+    {
+      "type": 0,
+      "value": "ज़्यादातर ट्रेनें भी उतनी समय की पाबंद नहीं, जितना आपका रोज़ का प्ले।"
+    }
+  ],
+  "web.wrapped.style.sampler.name": [
+    {
+      "type": 0,
+      "value": "हर सीरीज़ को एक मौका"
+    }
+  ],
+  "web.wrapped.style.sampler.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "इस साल देखी गई "
+            },
+            {
+              "type": 1,
+              "value": "total"
+            },
+            {
+              "type": 0,
+              "value": " सीरीज़ में से "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " सीरीज़ का आपने एक एपिसोड देखा।"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "इस साल देखी गई "
+            },
+            {
+              "type": 1,
+              "value": "total"
+            },
+            {
+              "type": 0,
+              "value": " सीरीज़ में से "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " सीरीज़ का आपने एक-एक एपिसोड देखा।"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.sampler.tease": [
+    {
+      "type": 0,
+      "value": "बहुत-सी सीरीज़ को आपकी ओर से एक मौका मिलता है, फिर तय होता है कि किसे दूसरा मौका मिलेगा।"
+    }
+  ],
+  "web.wrapped.style.season.name": [
+    {
+      "type": 0,
+      "value": "एक ही बार में पूरा सीज़न"
+    }
+  ],
+  "web.wrapped.style.season.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "आपने "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " का पूरा सीज़न ("
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " एपिसोड) "
+            },
+            {
+              "type": 1,
+              "value": "days"
+            },
+            {
+              "type": 0,
+              "value": " में खत्म कर लिया।"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "आपने "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " का पूरा सीज़न ("
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " एपिसोड) "
+            },
+            {
+              "type": 1,
+              "value": "days"
+            },
+            {
+              "type": 0,
+              "value": " में खत्म कर लिया।"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.season.tease": [
+    {
+      "type": 0,
+      "value": "जब पूरा सीज़न तैयार हो, तो उसे महीनों तक खींचने की कोई वजह आपको नहीं दिखती।"
     }
   ],
   "web.wrapped.taste": [

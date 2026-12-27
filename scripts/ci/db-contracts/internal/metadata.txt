@@ -1,3 +1,5 @@
+# Merging duplicate provider IDs brings a removed play back into the profile's recap.
+./internal/metadata TestCanonicalizePreservesHistoryRemovalPostgres
 # Merging two books keeps the work id the moved files name over the one a
 # provider gave the surviving book.
 ./internal/metadata TestMergeKeepsFileWorkIDDB
