@@ -6349,11 +6349,19 @@ func (s *TranscodeSession) RestartSegmentSince(ctx context.Context, segNum int, 
 		return SegmentRecoveryTarget{}, false, pastEndOfStreamError(segNum)
 	}
 	restartAt := segNum
+	dropped := droppedRunOf(ctx)
 	if !s.IsCopyVideo() {
 		if !seenGeneration.IsZero() && s.encodedRunCoversSince(segNum, seenGeneration) {
 			return SegmentRecoveryTarget{StartSegmentNumber: segNum, Joined: true}, true, nil
 		}
 		restartAt = s.lowestWaitingSegment(segNum)
+	}
+	if dropped != nil {
+		start, ok := s.startInPlaceOf(dropped, segNum)
+		if !ok {
+			return SegmentRecoveryTarget{}, false, nil
+		}
+		restartAt = start
 	}
 	target, ok, err := s.ResolveSegmentRecoveryTarget(ctx, restartAt)
 	if err != nil || !ok {
@@ -6367,7 +6375,7 @@ func (s *TranscodeSession) RestartSegmentSince(ctx context.Context, segNum int, 
 		// wrote it is the one a restart would replace.
 		return target, true, nil
 	}
-	if dropped := droppedRunOf(ctx); dropped != nil {
+	if dropped != nil {
 		err = s.restart(ctx, target.SeekSeconds, target.StartSegmentNumber, 0, false, dropped)
 		if errors.Is(err, errRunReplaced) {
 			// Another restart came first, such as a seek elsewhere. This
@@ -6409,6 +6417,9 @@ type restartFlight struct {
 	err  error
 	// startSegment is the first segment the replacement FFmpeg writes.
 	startSegment int
+	// replaces is the short audio read of the run in place when the restart
+	// began. A restart that fails leaves it there.
+	replaces *shortAudioRead
 }
 
 // ffmpegFilterSetupFailure is the line FFmpeg prints when it cannot configure
@@ -6495,11 +6506,16 @@ func (s *TranscodeSession) restart(
 	// Single-flight: a second caller arriving while a restart is in
 	// progress must not kill the process the first restart just started.
 	// It waits for the in-flight restart's outcome and returns it, so a
-	// failed validation is never reported as a successful restart.
+	// failed validation is never reported as a successful restart. A caller
+	// that may replace only a dropped run asked for no other: once that run is
+	// gone, the outcome of a restart elsewhere is not its own.
 	if s.restarting != nil {
 		flight := s.restarting
 		s.mu.Unlock()
 		<-flight.done
+		if dropped != nil && (flight.err == nil || flight.replaces != dropped) {
+			return errRunReplaced
+		}
 		return flight.err
 	}
 	if s.closing {
@@ -6510,7 +6526,7 @@ func (s *TranscodeSession) restart(
 		s.mu.Unlock()
 		return errRunReplaced
 	}
-	flight := &restartFlight{done: make(chan struct{}), startSegment: startSegment}
+	flight := &restartFlight{done: make(chan struct{}), startSegment: startSegment, replaces: s.shortAudioRead}
 	s.restarting = flight
 	opts := s.opts
 	scaleFailed := s.gpuSubtitleScaleFailedLocked()

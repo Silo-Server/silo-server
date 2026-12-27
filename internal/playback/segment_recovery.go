@@ -125,7 +125,8 @@ func OpenSegmentWithRecovery(
 	// range), either restart at the exact manifest-derived timeline position or
 	// return ErrSegmentNotFound for copy-mode segments outside the current
 	// manifest window. A request that was only to wait may restart FFmpeg when a
-	// run was dropped meanwhile, but only in place of that run.
+	// run was dropped meanwhile, but only in place of that run, and only if that
+	// run was about to write the segment (see startInPlaceOf).
 	droppedBefore := dropped
 	dropped = session.lastDroppedAudioRead()
 	if !decision.RestartOnTimeout && dropped == droppedBefore || opts.Restart == nil {

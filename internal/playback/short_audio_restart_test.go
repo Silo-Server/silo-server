@@ -1,0 +1,250 @@
+package playback
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"testing"
+	"testing/synctest"
+	"time"
+)
+
+// droppedRunSession is encodedFakeFFmpegSession for a file with short audio,
+// with a run from the given segment. The runs that fill the audio write nothing
+// and fail once the returned func is called. Those without the silence go on.
+func droppedRunSession(t *testing.T, start int) (*TranscodeSession, func()) {
+	t.Helper()
+	s := encodedFakeFFmpegSession(t)
+	failed := filepath.Join(s.outputDir, "failed")
+	script := "#!/bin/sh\ncase \"$*\" in *'" + shortAudioPad + "'*)\n\twhile [ ! -e '" + failed + "' ]; do sleep 0.01; done\n\texit 1 ;;\nesac\nexec sleep 30\n"
+	if err := os.WriteFile(s.opts.FFmpegPath, []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	s.opts.TargetCodecAudio = audioCodecAACV3
+	s.opts.shortAudio = &shortAudio{audio: 1, audioEnd: 100, videoEnd: 120}
+	if err := s.Restart(t.Context(), float64(2*start), start); err != nil {
+		t.Fatal(err)
+	}
+	return s, func() { writeRecoverySegmentFile(t, s.outputDir, "failed", "") }
+}
+
+func until(ctx context.Context, t *testing.T, s *TranscodeSession, reached func() bool) {
+	t.Helper()
+	for {
+		s.mu.Lock()
+		done := reached()
+		s.mu.Unlock()
+		if done {
+			return
+		}
+		select {
+		case <-ctx.Done():
+			t.Fatal("the session did not get there")
+		case <-time.After(time.Millisecond):
+		}
+	}
+}
+
+// requestSegment asks for a segment as a player does. before is called ahead of
+// each restart that the request makes, and after once it is made. The run that
+// replaces a dropped one writes five segments.
+func requestSegment(ctx context.Context, t *testing.T, s *TranscodeSession, number int, before, after func(restarts int)) <-chan error {
+	t.Helper()
+	result := make(chan error, 1)
+	go func() {
+		restarts := 0
+		_, err := fetchSegment(ctx, s, number, func(ctx context.Context, segNum int, seen time.Time) (SegmentRecoveryTarget, bool, error) {
+			restarts++
+			before(restarts)
+			target, ok, err := s.RestartSegmentSince(ctx, segNum, seen)
+			if err == nil && ok && !target.Joined && s.lastDroppedAudioRead() != nil {
+				for written := range 5 {
+					name := fmt.Sprintf("seg_%05d.ts", target.StartSegmentNumber+written)
+					if err := os.WriteFile(filepath.Join(s.outputDir, name), []byte("x"), 0o644); err != nil {
+						t.Error(err)
+					}
+				}
+			}
+			after(restarts)
+			return target, ok, err
+		})
+		result <- err
+	}()
+	return result
+}
+
+// When a seek's run is dropped, all requests that still wait see it at the same
+// moment. In each case the one that is not the seek's gets to go first.
+func TestDroppedSeekIsRestartedWhereItWas(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		// first is where the run before the seek starts, other the segment of
+		// the other request, and seek that of the seek.
+		first, other, seek int
+		restarts           int  // that the other request makes before the seek
+		joins              bool // the other request comes after the seek, and waits for its run
+	}{
+		{name: "request that waited for the run before", first: 0, other: 1, seek: 10},
+		{name: "seek overtaken by the next", first: 0, other: 4, seek: 20, restarts: 1},
+		{name: "request from before a seek back", first: 20, other: 21, seek: 10},
+		{name: "request further on in the same run", first: 0, other: 14, seek: 10, joins: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
+			defer cancel()
+			s, fail := droppedRunSession(t, tc.first)
+			nothing := func(int) {}
+			var other <-chan error
+			if !tc.joins {
+				other = requestSegment(ctx, t, s, tc.other, nothing, nothing)
+				until(ctx, t, s, func() bool {
+					return s.restartCount == 1+tc.restarts && s.restarting == nil && s.requestFrontier >= tc.other
+				})
+			}
+			sought, otherDone := make(chan struct{}), make(chan struct{})
+			seek := requestSegment(ctx, t, s, tc.seek, func(restarts int) {
+				if restarts == 2 {
+					<-otherDone
+				}
+			}, func(restarts int) {
+				if restarts == 1 {
+					close(sought)
+				}
+			})
+			select {
+			case <-sought:
+			case <-ctx.Done():
+				t.Fatal("the seek did not restart FFmpeg")
+			}
+			if tc.joins {
+				s.noteSegmentRequest(tc.other - 1) // which the player has given up since
+				other = requestSegment(ctx, t, s, tc.other, nothing, nothing)
+				until(ctx, t, s, func() bool { return s.requestFrontier >= tc.other })
+			}
+
+			fail()
+			err := <-other
+			close(otherDone)
+			if tc.joins && err != nil {
+				t.Errorf("the request further on got %v", err)
+			}
+			if !tc.joins && !errors.Is(err, ErrSegmentNotFound) {
+				t.Errorf("the request from before the seek got %v, want ErrSegmentNotFound", err)
+			}
+			if err := <-seek; err != nil {
+				t.Errorf("the seek got %v", err)
+			}
+			if start := s.Opts().StartSegmentNumber; start != tc.seek {
+				t.Errorf("FFmpeg runs from segment %d, want %d", start, tc.seek)
+			}
+			if want := 3 + tc.restarts; s.restartCount != want {
+				t.Errorf("FFmpeg was started %d times, want %d", s.restartCount, want)
+			}
+		})
+	}
+}
+
+// A request goes on waiting when another run takes over at the same place, as
+// after a change of the audio track. If that one is dropped, it is the request's.
+func TestDroppedRunIsRestartedForARequestFromBeforeIt(t *testing.T) {
+	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
+	defer cancel()
+	s, fail := droppedRunSession(t, 0)
+	nothing := func(int) {}
+	request := requestSegment(ctx, t, s, 1, nothing, nothing)
+	until(ctx, t, s, func() bool { return s.requestFrontier >= 1 })
+	if err := s.Restart(ctx, 0, 0); err != nil {
+		t.Fatal(err)
+	}
+	fail()
+	if err := <-request; err != nil {
+		t.Fatal(err)
+	}
+}
+
+// A restart in place of a dropped run can find another one under way. It waits
+// for that, and then answers for its own run: replaced, or still to be replaced.
+func TestDroppedRunRestartWaitsForAnother(t *testing.T) {
+	failure := errors.New("the source has changed")
+	for _, tc := range []struct {
+		name string
+		// gone is whether the dropped run was replaced already before the
+		// restart under way began, which starts at segment start or fails.
+		gone  bool
+		start int
+		err   error
+
+		joined  bool
+		wantErr error
+	}{
+		{name: "restart at the segment", start: 1, joined: true},
+		{name: "restart elsewhere", start: 20},
+		{name: "failed", err: failure, wantErr: failure},
+		{name: "failed after the run was replaced", gone: true, err: failure},
+	} {
+		for _, retry := range []bool{false, true} {
+			if retry && tc.gone {
+				continue // a start that was replaced is not tried again
+			}
+			name := tc.name
+			if retry {
+				name += ", with a second attempt at the start"
+			}
+			t.Run(name, func(t *testing.T) {
+				synctest.Test(t, func(t *testing.T) {
+					opts := TranscodeOpts{TargetCodecVideo: "h264", TargetCodecAudio: audioCodecAACV3, SegmentDuration: 2, OutputDir: t.TempDir(),
+						shortAudio: &shortAudio{audio: 1, audioEnd: 100, videoEnd: 120}}
+					dropped := newShortAudioRead(opts, opts.OutputDir)
+					dropped.dropped = true
+					s := &TranscodeSession{opts: opts, outputDir: opts.OutputDir, requestFrontier: 1, shortAudioRead: dropped}
+					if tc.gone {
+						s.shortAudioRead = nil
+					}
+					flight := &restartFlight{done: make(chan struct{}), startSegment: tc.start, replaces: s.shortAudioRead}
+					s.restarting = flight
+
+					if retry {
+						if !s.retryDroppedStart(t.Context()) {
+							t.Fatal("no second attempt")
+						}
+						synctest.Wait()
+					}
+					var target SegmentRecoveryTarget
+					var ok bool
+					var err error
+					returned := make(chan struct{})
+					go func() {
+						defer close(returned)
+						target, ok, err = s.RestartSegmentSince(withDroppedRun(t.Context(), dropped), 1, time.Time{})
+					}()
+					synctest.Wait()
+					select {
+					case <-returned:
+						t.Fatalf("did not wait for the restart under way: %+v, %v, %v", target, ok, err)
+					default:
+					}
+
+					s.mu.Lock()
+					s.restarting = nil
+					if flight.err = tc.err; tc.err == nil {
+						s.opts.StartSegmentNumber, s.opts.shortAudio, s.shortAudioRead = tc.start, nil, nil
+						s.running, s.generationStartedAt = true, time.Now()
+					}
+					s.mu.Unlock()
+					close(flight.done)
+					<-returned
+					synctest.Wait()
+
+					if !errors.Is(err, tc.wantErr) || tc.wantErr == nil && (ok != tc.joined || target.Joined != tc.joined) {
+						t.Errorf("RestartSegmentSince = %+v, %v, %v; want joined %v, error %v", target, ok, err, tc.joined, tc.wantErr)
+					}
+					if s.restartCount != 0 {
+						t.Errorf("FFmpeg was started %d times more", s.restartCount)
+					}
+				})
+			})
+		}
+	}
+}

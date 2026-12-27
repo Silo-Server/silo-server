@@ -1341,10 +1341,13 @@ could not be handed out are deleted. Those that could stay, and so do those of
 earlier runs. The segment requests that wait for it restart FFmpeg, and the
 session plays on without the silent input. That includes a request that restarted
 FFmpeg itself, for a seek, and got such a run: it restarts FFmpeg once more. Such
-a request replaces only the run that failed. If another seek has started one
-since, the request waits for that run when it will write the segment, and is
-answered with `404` otherwise. A seek that stops the run first deletes the
-segments that were not handed out.
+a request replaces only the run that failed, and only if that run was about to
+write its segment. A request from before a seek therefore can't take the place of
+the seek's run. The new run starts at the lowest segment that a request still
+waits for from the failed one. If another run has taken its place already, the
+request waits for that run when it will write the segment, and is answered with
+`404` otherwise. A seek that stops the run first deletes the segments that were
+not handed out.
 
 A second input that cannot be opened ends the run the same way, and so does one
 that stops delivering, at its start or anywhere in the file. FFmpeg does not go on
