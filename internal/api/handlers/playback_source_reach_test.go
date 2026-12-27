@@ -28,8 +28,8 @@ func TestPlaybackPreflightKeepsTransferredFileDB(t *testing.T) {
 		return id
 	}
 	file := &models.MediaFile{MediaFolderID: folder("Kids"), FilePath: filepath.Join(t.TempDir(), "missing.mkv"), ContentID: "transferred-movie"}
-	if err := pool.QueryRow(ctx, `INSERT INTO media_files (media_folder_id, file_path, content_id)
-		VALUES ($1, $2, $3) RETURNING id`, file.MediaFolderID, file.FilePath, file.ContentID).Scan(&file.ID); err != nil {
+	if err := pool.QueryRow(ctx, `INSERT INTO media_files (media_folder_id, file_path, content_id, file_size)
+		VALUES ($1, $2, $3, 1024) RETURNING id`, file.MediaFolderID, file.FilePath, file.ContentID).Scan(&file.ID); err != nil {
 		t.Fatal(err)
 	}
 	owner := folder("Movies")
@@ -62,6 +62,11 @@ func TestPlaybackPreflightKeepsTransferredFileDB(t *testing.T) {
 	}
 	if stored, err := repo.GetByID(ctx, file.ID); err != nil || stored.MissingSince == nil {
 		t.Fatalf("current owner did not mark the file missing: %v", err)
+	}
+	select {
+	case <-updates:
+	default:
+		t.Error("current owner's playback request did not publish a catalog update")
 	}
 }
 
