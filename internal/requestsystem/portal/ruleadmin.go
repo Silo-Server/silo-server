@@ -277,6 +277,10 @@ func (a *RuleAdmin) form(ctx context.Context, system *System, req *pluginv1.Requ
 	if err != nil {
 		return nil, err
 	}
+	return askRuleForm(ctx, plugin, req)
+}
+
+func askRuleForm(ctx context.Context, plugin RulePlugin, req *pluginv1.RequestRuleFormRequest) (*pluginv1.RequestRuleFormResponse, error) {
 	ctx, cancel := context.WithTimeout(ctx, ruleFormTimeout)
 	defer cancel()
 	response, err := plugin.RuleForm(ctx, req)
@@ -294,6 +298,12 @@ func (a *RuleAdmin) form(ctx context.Context, system *System, req *pluginv1.Requ
 // about the saved values: a rule can be renamed or turned off while a server it
 // names is down or gone.
 func (a *RuleAdmin) check(ctx context.Context, system *System, rule *rules.Rule, saved map[string]any, locale string) error {
+	return checkRule(ctx, system, rule, saved, locale, a.form)
+}
+
+type ruleForm func(context.Context, *System, *pluginv1.RequestRuleFormRequest) (*pluginv1.RequestRuleFormResponse, error)
+
+func checkRule(ctx context.Context, system *System, rule *rules.Rule, saved map[string]any, locale string, form ruleForm) error {
 	fields := map[string]string{}
 	rule.Name = strings.TrimSpace(rule.Name)
 	if rule.Name == "" {
@@ -306,7 +316,7 @@ func (a *RuleAdmin) check(ctx context.Context, system *System, rule *rules.Rule,
 	if rule.Conditions.Empty() {
 		fields["conditions"] = "Add at least one condition."
 	}
-	if err := a.checkValues(ctx, system, rule, saved, locale, fields); err != nil {
+	if err := checkValues(ctx, system, rule, saved, locale, fields, form); err != nil {
 		return err
 	}
 	if len(fields) > 0 {
@@ -315,7 +325,7 @@ func (a *RuleAdmin) check(ctx context.Context, system *System, rule *rules.Rule,
 	return nil
 }
 
-func (a *RuleAdmin) checkValues(ctx context.Context, system *System, rule *rules.Rule, saved map[string]any, locale string, fields map[string]string) error {
+func checkValues(ctx context.Context, system *System, rule *rules.Rule, saved map[string]any, locale string, fields map[string]string, form ruleForm) error {
 	const values = "values"
 	kept := map[string]any{}
 	for id, value := range rule.Values {
@@ -340,7 +350,7 @@ func (a *RuleAdmin) checkValues(ctx context.Context, system *System, rule *rules
 		fields[values] = problem
 		return nil
 	}
-	answer, err := a.form(ctx, system, &pluginv1.RequestRuleFormRequest{MediaType: rule.MediaType, Values: sent, BeforeSave: true, Locale: locale})
+	answer, err := form(ctx, system, &pluginv1.RequestRuleFormRequest{MediaType: rule.MediaType, Values: sent, BeforeSave: true, Locale: locale})
 	if err != nil {
 		return err
 	}

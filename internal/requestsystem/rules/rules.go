@@ -124,32 +124,59 @@ func lockOrder(ctx context.Context, tx pgx.Tx, owner requestsystem.Owner, mediaT
 
 // Create adds a rule after the media type's others.
 func (s *Store) Create(ctx context.Context, owner requestsystem.Owner, rule Rule) (*Rule, error) {
+	var out *Rule
+	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		var err error
+		out, err = create(ctx, tx, owner, rule)
+		return err
+	})
+	return out, err
+}
+
+// Import initializes an empty rule list together with its plugin settings.
+// Lock both built-in media types, including ones with no rules to copy.
+func Import(ctx context.Context, tx pgx.Tx, owner requestsystem.Owner, rules []Rule) error {
+	for _, media := range []string{"movie", "series"} {
+		if err := lockOrder(ctx, tx, owner, media); err != nil {
+			return err
+		}
+	}
+	var exists bool
+	if err := tx.QueryRow(ctx, `SELECT EXISTS(SELECT FROM request_system_rules WHERE plugin_id=$1 AND capability_id=$2)`, owner.PluginID, owner.CapabilityID).Scan(&exists); err != nil {
+		return err
+	}
+	if exists {
+		return ErrStale
+	}
+	for _, rule := range rules {
+		if _, err := create(ctx, tx, owner, rule); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func create(ctx context.Context, tx pgx.Tx, owner requestsystem.Owner, rule Rule) (*Rule, error) {
 	id, err := idgen.NextID()
 	if err != nil {
 		return nil, err
 	}
-	var out *Rule
-	err = pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
-		if err := lockOrder(ctx, tx, owner, rule.MediaType); err != nil {
-			return err
-		}
-		var count, next int
-		if err := tx.QueryRow(ctx, `
+	if err := lockOrder(ctx, tx, owner, rule.MediaType); err != nil {
+		return nil, err
+	}
+	var count, next int
+	if err := tx.QueryRow(ctx, `
 			SELECT count(*), coalesce(max(position) + 1, 0) FROM request_system_rules
 			WHERE plugin_id = $1 AND capability_id = $2 AND media_type = $3`, owner.PluginID, owner.CapabilityID, rule.MediaType).Scan(&count, &next); err != nil {
-			return fmt.Errorf("counting request rules: %w", err)
-		}
-		if count >= contract.MaxRules {
-			return ErrTooMany
-		}
-		var err error
-		out, err = one(ctx, tx, `
+		return nil, fmt.Errorf("counting request rules: %w", err)
+	}
+	if count >= contract.MaxRules {
+		return nil, ErrTooMany
+	}
+	return one(ctx, tx, `
 			INSERT INTO request_system_rules (id, plugin_id, capability_id, media_type, position, name, enabled, conditions, settings)
 			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING `+columns,
-			id, owner.PluginID, owner.CapabilityID, rule.MediaType, next, rule.Name, rule.Enabled, rule.Conditions, rule.Values)
-		return err
-	})
-	return out, err
+		id, owner.PluginID, owner.CapabilityID, rule.MediaType, next, rule.Name, rule.Enabled, rule.Conditions, rule.Values)
 }
 
 // Update replaces what an administrator edits of a rule: its name, conditions,

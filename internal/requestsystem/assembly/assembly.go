@@ -43,6 +43,7 @@ type Assembly struct {
 	facts       atomic.Pointer[library.Facts]
 	notifier    atomic.Pointer[notices.Notifier]
 	ratings     atomic.Pointer[mediarequests.Service]
+	source      *mediarequests.Repository
 	manager     *portal.Manager
 	runner      *portal.Runner
 }
@@ -53,7 +54,7 @@ func New(pool *pgxpool.Pool, cipher *secret.Cipher) *Assembly {
 	held := permissions.NewStore(pool)
 	records := requestsystem.NewStore(pool, cipher, held)
 	records.UseLibrary(library.Complete)
-	return &Assembly{pool: pool, records: records, permissions: held, rules: rules.NewStore(pool), outbox: events.NewOutbox(pool)}
+	return &Assembly{pool: pool, source: mediarequests.NewRepository(pool, cipher), records: records, permissions: held, rules: rules.NewStore(pool), outbox: events.NewOutbox(pool)}
 }
 
 // HostServices is what request plugins may call.
@@ -81,7 +82,7 @@ func (a *Assembly) NotifyRequest(ctx context.Context, owner requestsystem.Owner,
 
 // UsePlugins connects the installed plugins.
 func (a *Assembly) UsePlugins(installed portal.Plugins) {
-	a.manager = portal.NewManager(a.pool, installed, permissions.Observe)
+	a.manager = portal.NewManager(a.pool, installed, a.source, permissions.Observe)
 	a.runner = portal.NewRunner(a.manager, a.records, outbox{a.outbox}, library.NewWatcher(a.pool), library.SweepInterval)
 }
 

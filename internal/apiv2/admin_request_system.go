@@ -12,6 +12,7 @@ import (
 // RequestSystemSettingsService is the slice of *portal.Manager the operations
 // use.
 type RequestSystemSettingsService interface {
+	ImportAndChoose(ctx context.Context, owner requestsystem.Owner, shareEmail bool, expected int64) (*portal.Settings, error)
 	Settings(ctx context.Context) (*portal.Settings, error)
 	Available(ctx context.Context) ([]portal.Available, error)
 	Active(ctx context.Context) (*portal.System, error)
@@ -30,6 +31,7 @@ type AdminRequestSystemOption struct {
 	InstallationID     ID     `json:"installation_id"`
 	Name               string `json:"name"`
 	Description        string `json:"description"`
+	CanImport          bool   `json:"can_import,omitempty" doc:"Setup can copy enabled built-in connections and compatible rules for this plugin"`
 	UsesRequesterEmail bool   `json:"uses_requester_email" doc:"The plugin matches people to accounts on another service by email address, once share_requester_email allows it"`
 }
 
@@ -50,6 +52,7 @@ type AdminRequestSystemInput struct {
 	IfMatch     string `header:"If-Match"`
 	IfNoneMatch string `header:"If-None-Match"`
 	Body        struct {
+		ImportExisting      bool                                  `json:"import_existing,omitempty" doc:"Copy this plugin's enabled built-in servers, credentials, and compatible rules when switching to a plugin with no settings yet"`
 		Active              NullableObject[AdminRequestSystemRef] `json:"active" doc:"null returns to the built-in request system. Requests made so far stay with the system that has them"`
 		ShareRequesterEmail bool                                  `json:"share_requester_email"`
 	}
@@ -110,7 +113,7 @@ func adminRequestSystemOf(ctx context.Context, svc RequestSystemSettingsService,
 		body.Available = append(body.Available, AdminRequestSystemOption{
 			AdminRequestSystemRef: AdminRequestSystemRef{PluginID: system.PluginID, CapabilityID: system.CapabilityID},
 			InstallationID:        IDFromInt(int64(system.InstallationID)), Name: system.DisplayName, Description: system.Description,
-			UsesRequesterEmail: system.UsesRequesterEmail,
+			UsesRequesterEmail: system.UsesRequesterEmail, CanImport: system.CanImport,
 		})
 	}
 	return &AdminRequestSystemOutput{ETag: requestSystemSettingsTag(settings.Revision).String(), Body: body}, nil
@@ -132,8 +135,19 @@ func (reg *Registry) updateAdminRequestSystem(ctx context.Context, in *AdminRequ
 	if chosen := in.Body.Active.Value; chosen != nil {
 		active = &requestsystem.Owner{PluginID: chosen.PluginID, CapabilityID: chosen.CapabilityID}
 	}
-	settings, err := svc.Update(ctx, active, in.Body.ShareRequesterEmail, current.Revision)
+	var settings *portal.Settings
+	if in.Body.ImportExisting {
+		if active == nil || current.Active != nil && *active == *current.Active {
+			return nil, NewProblem(TypeValidationFailed, "Choose a plugin to switch to before importing settings.")
+		}
+		settings, err = svc.ImportAndChoose(ctx, *active, in.Body.ShareRequesterEmail, current.Revision)
+	} else {
+		settings, err = svc.Update(ctx, active, in.Body.ShareRequesterEmail, current.Revision)
+	}
+	var problem *portal.ImportProblem
 	switch {
+	case errors.As(err, &problem):
+		return nil, NewProblem(TypeValidationFailed, problem.Error())
 	case errors.Is(err, portal.ErrStaleSettings):
 		latest, err := svc.Settings(ctx)
 		if err != nil {

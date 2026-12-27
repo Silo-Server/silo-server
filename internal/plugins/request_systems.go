@@ -21,7 +21,10 @@ type RequestSystem struct {
 	// UsesRequesterEmail says the plugin matches people by email address.
 	UsesRequesterEmail bool
 	// SupportsRules says administrators can make rules for the plugin.
-	SupportsRules bool
+	SupportsRules    bool
+	WholeSeriesOnly  bool
+	ImportFromRouter string
+	runtime          installationRuntime // package and generation that offered the import
 }
 
 // ErrRequestSystemUnavailable means no enabled installation provides the
@@ -68,6 +71,9 @@ func (s *Service) RequestSystems(ctx context.Context) ([]RequestSystem, error) {
 				DisplayName: descriptor.GetDisplayName(), Description: descriptor.GetDescription(),
 				UsesRequesterEmail: descriptor.GetRequestSystem().GetUsesRequesterEmail(),
 				SupportsRules:      descriptor.GetRequestSystem().GetSupportsRules(),
+				WholeSeriesOnly:    descriptor.GetRequestSystem().GetWholeSeriesOnly(),
+				ImportFromRouter:   descriptor.GetRequestSystem().GetImportFromRouter(),
+				runtime:            runtimeOf(installation),
 			})
 			break // a manifest declares one
 		}

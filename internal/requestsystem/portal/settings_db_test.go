@@ -16,6 +16,7 @@ import (
 
 	"github.com/Silo-Server/silo-server/internal/pluginhost"
 	"github.com/Silo-Server/silo-server/internal/plugins"
+	mediarequests "github.com/Silo-Server/silo-server/internal/requests"
 	"github.com/Silo-Server/silo-server/internal/requestsystem"
 	"github.com/Silo-Server/silo-server/internal/requestsystem/portal"
 )
@@ -24,6 +25,7 @@ type rpc = pluginv1.RequestSystemClient
 
 // shop is an installed request plugin and the database that knows of it.
 type shop struct {
+	importFrom string
 	rpc
 	t        *testing.T
 	pool     *pgxpool.Pool
@@ -51,14 +53,14 @@ func (s *shop) RequestSystems(ctx context.Context) ([]plugins.RequestSystem, err
 	if err := s.pool.QueryRow(ctx, `SELECT enabled FROM plugin_installations WHERE id = $1`, s.install).Scan(&enabled); err != nil || !enabled {
 		return nil, err
 	}
-	return []plugins.RequestSystem{{InstallationID: s.install, PluginID: s.owner.PluginID, CapabilityID: s.owner.CapabilityID, DisplayName: "Shop", UsesRequesterEmail: true}}, nil
+	return []plugins.RequestSystem{{InstallationID: s.install, PluginID: s.owner.PluginID, CapabilityID: s.owner.CapabilityID, DisplayName: "Shop", UsesRequesterEmail: true, ImportFromRouter: s.importFrom}}, nil
 }
 
 func (s *shop) RequestSystemClient(_ context.Context, pluginID, capabilityID string) (*pluginhost.RequestSystemClient, error) {
 	if (requestsystem.Owner{PluginID: pluginID, CapabilityID: capabilityID}) != s.owner {
 		return nil, plugins.ErrRequestSystemUnavailable
 	}
-	return pluginhost.NewRequestSystemClient(s, nil, capabilityID), nil
+	return pluginhost.NewRequestSystemClient(s, nil, s, capabilityID), nil
 }
 
 func (s *shop) SendSettings(_ context.Context, installation int) (bool, error) {
@@ -100,7 +102,7 @@ func newShop(t *testing.T) (*shop, *portal.Manager) {
 		s.exec(`DELETE FROM plugin_installations WHERE id = $1`, s.install)
 		s.exec(`UPDATE request_system_settings SET plugin_id = NULL, capability_id = NULL, share_requester_email = false, ready = false, problem = '', media_types = '{}'`)
 	})
-	return s, portal.NewManager(pool, s, func(_ context.Context, _ pgx.Tx, _ requestsystem.Owner, description *pluginv1.DescribeRequestSystemResponse) error {
+	return s, portal.NewManager(pool, s, mediarequests.NewRepository(pool, nil), func(_ context.Context, _ pgx.Tx, _ requestsystem.Owner, description *pluginv1.DescribeRequestSystemResponse) error {
 		if s.refuses != nil {
 			return s.refuses
 		}
@@ -387,5 +389,60 @@ func TestAccountsDB(t *testing.T) {
 	names, err := people.Names(ctx, []requestsystem.Person{parent, child, gone, child})
 	if err != nil || len(names) != 2 || names[parent] != name || names[child] != "Sam ("+name+")" {
 		t.Fatalf("names = %v, %v", names, err)
+	}
+}
+
+func (s *shop) PlanImport(_ context.Context, req *pluginv1.PlanRequestImportRequest, _ ...grpc.CallOption) (*pluginv1.PlanRequestImportResponse, error) {
+	if len(req.Connections) != 1 || req.Connections[0].Id != "chosen" {
+		s.t.Fatal("the planner must only see its own enabled connection")
+	}
+	return &pluginv1.PlanRequestImportResponse{Connections: []*pluginv1.ImportedConnection{{ConnectionId: "chosen", Key: "main"}}}, nil
+}
+
+// Only the plugin calls are faked. Use the real transaction for an edit made
+// while the plugin is checking settings and for the administrator's retry.
+func (s *shop) ImportRequestConfig(ctx context.Context, target plugins.RequestSystem, entries map[string]map[string]any, check func(*pluginhost.RequestSystemClient) error, save func(pgx.Tx) error) error {
+	if entries["main"]["url"] != "https://provider.example" {
+		s.t.Fatal("lost the connection address")
+	}
+	if err := check(pluginhost.NewRequestSystemClient(s, nil, s, target.CapabilityID)); err != nil {
+		return err
+	}
+	return pgx.BeginFunc(ctx, s.pool, save)
+}
+
+func TestRequestImportRechecksSourceAndSelectionDB(t *testing.T) {
+	s, m := newShop(t)
+	ctx := t.Context()
+	s.importFrom = "router"
+	before, err := m.Settings(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.exec(`INSERT INTO request_integrations (id,name,enabled,base_url,capability_id,installation_id) VALUES
+ ('chosen','First',true,'https://provider.example','router',$1),
+ ('disabled','Second',false,'https://other.example','router',$1),
+ ('foreign','Other',true,'https://other.example','different',$1)`, s.install)
+	t.Cleanup(func() { s.exec(`DELETE FROM request_integrations WHERE installation_id=$1`, s.install) })
+	offered, err := m.Available(ctx)
+	if err != nil || len(offered) != 1 || !offered[0].CanImport {
+		t.Fatalf("import unavailable: %v", err)
+	}
+	s.exec(`INSERT INTO plugin_provision_ownership (plugin_installation_id,config_fields) VALUES ($1,'{"main":["url"]}')`, s.install)
+	if offered, err = m.Available(ctx); err != nil || len(offered) != 1 || offered[0].CanImport {
+		t.Fatalf("import offered for provisioned settings: %v", err)
+	}
+	s.exec(`DELETE FROM plugin_provision_ownership WHERE plugin_installation_id=$1`, s.install)
+	s.asked = func() { s.exec(`UPDATE request_integrations SET name='Changed' WHERE id='chosen'`) }
+	if _, err = m.ImportAndChoose(ctx, s.owner, false, before.Revision); !errors.Is(err, portal.ErrStaleSettings) {
+		t.Fatalf("import saved a stale source: %v", err)
+	}
+	s.asked = nil
+	if _, err = m.ImportAndChoose(ctx, s.owner, false, before.Revision+1); !errors.Is(err, portal.ErrStaleSettings) {
+		t.Fatalf("import accepted a different selection revision: %v", err)
+	}
+	got, err := m.ImportAndChoose(ctx, s.owner, false, before.Revision)
+	if err != nil || got.Active == nil || *got.Active != s.owner || got.ShareEmail || got.Revision != before.Revision+1 {
+		t.Fatalf("retry: %+v, %v", got, err)
 	}
 }

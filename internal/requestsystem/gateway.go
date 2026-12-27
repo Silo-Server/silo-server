@@ -144,7 +144,7 @@ func (s *Store) callAct(ctx context.Context, plugin Plugin, req *pluginv1.Reques
 // DeliverDue hands the plugin a batch of records whose time has come and
 // reports how many. What it does not acknowledge within timeout, or loses by
 // crashing, comes back later. Several servers can call it at once.
-func (s *Store) DeliverDue(ctx context.Context, owner Owner, plugin Plugin, timeout time.Duration) (int, error) {
+func (s *Store) DeliverDue(ctx context.Context, owner Owner, plugin Plugin, shareEmail bool, timeout time.Duration) (int, error) {
 	// The claim outlives the call: a plugin that ran out of time may still be
 	// at work on the record.
 	due, err := s.ClaimDue(ctx, owner, dueBatch, timeout+timeout/4)
@@ -158,6 +158,11 @@ func (s *Store) DeliverDue(ctx context.Context, owner Owner, plugin Plugin, time
 			Event: &pluginv1.RequestEvent_RecordDue{RecordDue: &pluginv1.RequestRecordRef{
 				Id: record.ID, Revision: record.Revision,
 			}},
+		}
+	}
+	if shareEmail {
+		if err := s.addRequesterEmails(ctx, owner, events); err != nil {
+			return len(due), err
 		}
 	}
 	callCtx, cancel := context.WithTimeout(ctx, timeout)
@@ -176,4 +181,33 @@ func (s *Store) DeliverDue(ctx context.Context, owner Owner, plugin Plugin, time
 		return len(due), nil
 	}
 	return len(due), s.FinishDue(ctx, owner, handled)
+}
+
+// addRequesterEmails runs only for a plugin declaring uses_requester_email.
+// Read consent again at delivery. A delayed order needs the original account's
+// current address, never the approver's or an address stored in a record.
+func (s *Store) addRequesterEmails(ctx context.Context, owner Owner, events []*pluginv1.RequestEvent) error {
+	ids := make([]string, len(events))
+	for i, event := range events {
+		ids[i] = event.GetRecordDue().GetId()
+	}
+	rows, err := s.pool.Query(ctx, `SELECT r.id, coalesce(u.email,'') FROM request_system_records r
+ JOIN users u ON u.id=r.user_id
+ JOIN request_system_settings s ON s.plugin_id=r.plugin_id AND s.capability_id=r.capability_id
+ WHERE s.share_requester_email AND r.plugin_id=$1 AND r.capability_id=$2 AND r.id=ANY($3)
+ AND r.approval IN ('not_needed','granted') AND r.phase IN ('waiting','working','attention')`, owner.PluginID, owner.CapabilityID, ids)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id, email string
+		if err := rows.Scan(&id, &email); err != nil {
+			return err
+		}
+		if i := slices.Index(ids, id); i >= 0 {
+			events[i].RequesterEmail = email
+		}
+	}
+	return rows.Err()
 }

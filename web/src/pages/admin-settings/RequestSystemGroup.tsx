@@ -1,11 +1,16 @@
-import { useRef, useState } from "react";
+import { useId, useRef, useState } from "react";
 import { Link } from "react-router";
 import { toast } from "sonner";
-import type { AdminRequestSystem, RequestSystemRef } from "@/api/adminRequestSystem";
+import type {
+  AdminRequestSystem,
+  RequestSystemOption,
+  RequestSystemRef,
+} from "@/api/adminRequestSystem";
 import { isRequestEditorConflict } from "@/api/v2/adminRequests";
-import { v2ErrorText } from "@/api/v2/request";
+import { V2ProblemError, v2ErrorText } from "@/api/v2/request";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import { useUpdateAdminRequestSystem } from "@/hooks/queries/admin/requestSystem";
 import { useT, type MessageKey } from "@/i18n";
 import { FieldGroup } from "./FieldGroup";
@@ -32,7 +37,9 @@ export function RequestSystemGroup({
   const t = useT();
   const update = useUpdateAdminRequestSystem();
   // undefined while nothing is asked; null asks about the built-in system.
-  const [asked, setAsked] = useState<RequestSystemRef | null | undefined>(undefined);
+  const [asked, setAsked] = useState<RequestSystemOption | null | undefined>(undefined);
+  const [importExisting, setImportExisting] = useState(false);
+  const importHelp = useId();
   const [error, setError] = useState<string | null>(null);
   // Set as the confirm button is pressed, which would also close the dialog.
   const switching = useRef(false);
@@ -51,7 +58,8 @@ export function RequestSystemGroup({
       : v2ErrorText(cause, t(otherwise));
   }
 
-  async function switchTo(next: RequestSystemRef | null) {
+  async function switchTo(next: RequestSystemOption | null) {
+    const importing = next?.can_import && importExisting;
     setError(null);
     switching.current = true;
     try {
@@ -61,12 +69,21 @@ export function RequestSystemGroup({
         change: {
           active: next && { plugin_id: next.plugin_id, capability_id: next.capability_id },
           share_requester_email: false,
+          ...(importing && { import_existing: true }),
         },
       });
       setAsked(undefined);
       toast.success(t("web.admin.settings.requests.system.saved"));
     } catch (cause) {
-      setError(failure(cause, "web.admin.settings.requests.system.saveFailed"));
+      // The plugin can explain which settings need attention. A generic
+      // validation message would hide that guidance in translated interfaces.
+      const refusal =
+        importing &&
+        cause instanceof V2ProblemError &&
+        cause.problemType === "validation_failed" &&
+        !cause.problem.errors?.length &&
+        cause.problem.detail;
+      setError(refusal || failure(cause, "web.admin.settings.requests.system.saveFailed"));
     } finally {
       switching.current = false;
     }
@@ -109,6 +126,7 @@ export function RequestSystemGroup({
         onChange={(value) => {
           if (value === refValue(active)) return;
           setError(null);
+          setImportExisting(false);
           setAsked(available.find((option) => refValue(option) === value) ?? null);
         }}
         disabled={update.isPending}
@@ -163,6 +181,29 @@ export function RequestSystemGroup({
             {active
               ? t("web.admin.settings.requests.system.confirmStayPlugin", { name: nameOf(active) })
               : t("web.admin.settings.requests.system.confirmStayBuiltIn")}
+            {asked?.can_import ? (
+              <span className="mt-4 flex items-start gap-2 text-start">
+                <Checkbox
+                  id={`${importHelp}-option`}
+                  aria-describedby={importHelp}
+                  className="mt-0.5"
+                  checked={importExisting}
+                  disabled={update.isPending}
+                  onCheckedChange={(value) => {
+                    setImportExisting(value === true);
+                    setError(null);
+                  }}
+                />
+                <span className="min-w-0">
+                  <label htmlFor={`${importHelp}-option`} className="text-foreground font-medium">
+                    {t("web.admin.settings.requests.system.importExisting")}
+                  </label>
+                  <span id={importHelp} className="mt-1 block">
+                    {t("web.admin.settings.requests.system.importExistingHelp")}
+                  </span>
+                </span>
+              </span>
+            ) : null}
           </>
         }
         confirmLabel={t("web.admin.settings.requests.system.confirm")}

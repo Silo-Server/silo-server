@@ -28,7 +28,7 @@ const (
 // Due hands out requests whose time has come. *requestsystem.Store implements
 // it.
 type Due interface {
-	DeliverDue(ctx context.Context, owner requestsystem.Owner, plugin requestsystem.Plugin, timeout time.Duration) (int, error)
+	DeliverDue(ctx context.Context, owner requestsystem.Owner, plugin requestsystem.Plugin, shareEmail bool, timeout time.Duration) (int, error)
 }
 
 // Events delivers what changed around the requests. *events.Outbox implements
@@ -143,7 +143,7 @@ func (r *Runner) work(ctx context.Context) {
 		r.report(ctx, "delivering request events", err)
 	}
 	// Started only when needed: an idle server has no plugin running.
-	handed, err := r.due.DeliverDue(ctx, system.Owner, &lazyPlugin{open: open}, handleTimeout)
+	handed, err := r.due.DeliverDue(ctx, system.Owner, &lazyPlugin{open: open}, system.ShareEmail, handleTimeout)
 	if err != nil {
 		r.backoff = min(max(r.backoff*2, minBackoff), maxBackoff)
 		r.resume = time.Now().Add(r.backoff)

@@ -111,7 +111,7 @@ func New(builtIn *mediarequests.Service, system System, records Records) *Servic
 		if err != nil || active == nil {
 			return false, false, err
 		}
-		return active.Ready && slices.Contains(active.MediaTypes, string(mediarequests.MediaTypeSeries)), true, nil
+		return active.Ready && !active.WholeSeriesOnly && slices.Contains(active.MediaTypes, string(mediarequests.MediaTypeSeries)), true, nil
 	})
 	return s
 }

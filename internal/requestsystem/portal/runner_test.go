@@ -95,7 +95,7 @@ func (d *day) Sweep(context.Context, requestsystem.Owner) (int, error) {
 	d.note("sweep")
 	return 0, nil
 }
-func (d *day) DeliverDue(_ context.Context, owner requestsystem.Owner, _ requestsystem.Plugin, _ time.Duration) (int, error) {
+func (d *day) DeliverDue(_ context.Context, owner requestsystem.Owner, _ requestsystem.Plugin, _ bool, _ time.Duration) (int, error) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	d.note("due")

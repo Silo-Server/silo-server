@@ -30387,6 +30387,10 @@
               "null"
             ]
           },
+          "import_existing": {
+            "description": "Copy this plugin's enabled built-in servers, credentials, and compatible rules when switching to a plugin with no settings yet",
+            "type": "boolean"
+          },
           "share_requester_email": {
             "type": "boolean"
           }
@@ -30400,6 +30404,10 @@
       "AdminRequestSystemOption": {
         "additionalProperties": false,
         "properties": {
+          "can_import": {
+            "description": "Setup can copy enabled built-in connections and compatible rules for this plugin",
+            "type": "boolean"
+          },
           "capability_id": {
             "examples": [
               "requests"

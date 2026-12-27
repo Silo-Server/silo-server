@@ -193,9 +193,27 @@ func (s *Service) checkGlobalConfig(
 		return nil, err
 	}
 
+	var options map[string][]ConfigOption
+	err = s.withStagedPlugin(ctx, installation, manifest, configEntries, func(client pluginClient) error {
+		var checkErr error
+		options, checkErr = runPluginConnectionCheck(ctx, client, manifest, configEntries, staged)
+		return checkErr
+	})
+	return options, err
+}
+
+// withStagedPlugin runs checks in a temporary process configured with the
+// complete set of prospective settings. It cannot write request records.
+func (s *Service) withStagedPlugin(
+	ctx context.Context,
+	installation *Installation,
+	manifest *pluginv1.PluginManifest,
+	configEntries []*pluginv1.ConfigEntry,
+	check func(pluginClient) error,
+) error {
 	binaryPath, err := s.localInstallPath(installation)
 	if err != nil {
-		return nil, err
+		return err
 	}
 	testInstallationID := -int(s.testConfigSeq.Add(1))
 	client, err := s.host.Start(ctx, pluginhost.StartRequest{
@@ -205,7 +223,7 @@ func (s *Service) checkGlobalConfig(
 		Config:         configEntries,
 	})
 	if err != nil {
-		return nil, &ConnectionTestError{
+		return &ConnectionTestError{
 			Message: fmt.Sprintf("Failed to start the plugin with the test configuration: %v", err),
 			Cause:   err,
 		}
@@ -222,7 +240,7 @@ func (s *Service) checkGlobalConfig(
 		}
 	}()
 
-	return runPluginConnectionCheck(ctx, client, manifest, configEntries, staged)
+	return check(client)
 }
 
 // prepareStagedGlobalConfig applies one staged global config entry the way

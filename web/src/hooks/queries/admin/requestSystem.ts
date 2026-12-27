@@ -38,9 +38,13 @@ export function useUpdateAdminRequestSystem() {
       change,
     }: {
       current: AdminRequestSystem;
-      change: Pick<AdminRequestSystem, "active" | "share_requester_email">;
+      change: Parameters<typeof updateAdminRequestSystem>[1];
     }) => updateAdminRequestSystem(current, change),
-    onSuccess: (saved) => {
+    onSuccess: async (saved, { change }) => {
+      if (change.import_existing) {
+        // Load the imported servers before the new system's settings form opens.
+        await queryClient.invalidateQueries({ queryKey: adminKeys.pluginInstallations() });
+      }
       queryClient.setQueryData(adminKeys.requestSystem(), saved);
       // Every request screen reads from the system that runs now.
       void queryClient.invalidateQueries({ queryKey: requestKeys.all });

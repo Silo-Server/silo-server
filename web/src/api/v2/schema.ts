@@ -31116,9 +31116,13 @@ export interface components {
         /** @example silo.requests.example */
         plugin_id: string;
       } | null;
+      /** @description Copy this plugin's enabled built-in servers, credentials, and compatible rules when switching to a plugin with no settings yet */
+      import_existing?: boolean;
       share_requester_email: boolean;
     };
     AdminRequestSystemOption: {
+      /** @description Setup can copy enabled built-in connections and compatible rules for this plugin */
+      can_import?: boolean;
       /** @example requests */
       capability_id: string;
       description: string;

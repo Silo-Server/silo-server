@@ -137,7 +137,7 @@ func TestRequestServerProcess(t *testing.T) {
 		}
 		client, err := plugin()
 		if err == nil {
-			_, err = store.DeliverDue(t.Context(), requestOwner, client, 2*time.Second)
+			_, err = store.DeliverDue(t.Context(), requestOwner, client, false, 2*time.Second)
 		}
 		if err != nil && t.Context().Err() == nil {
 			fmt.Fprintln(os.Stderr, "deliver:", err)

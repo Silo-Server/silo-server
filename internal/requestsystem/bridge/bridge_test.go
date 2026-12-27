@@ -461,6 +461,9 @@ func TestSeasonSupportFollowsTheSystemThatTakesRequests(t *testing.T) {
 	check(false)
 	b.system.MediaTypes = []string{"series"}
 	check(true)
+	b.system.WholeSeriesOnly = true
+	check(false)
+	b.system.WholeSeriesOnly = false
 	b.system.Ready = false
 	check(false)
 	b.inactive = true

@@ -658,3 +658,40 @@ func TestRecordsRememberTheAppDB(t *testing.T) {
 		t.Errorf("ListRecords = %v, %v", ids(records), err)
 	}
 }
+
+type dueViewer struct {
+	requestsystem.Plugin
+	email string
+}
+
+func (v *dueViewer) Handle(_ context.Context, events []*pluginv1.RequestEvent) (*pluginv1.HandleRequestEventsResponse, error) {
+	v.email = events[0].GetRequesterEmail()
+	return &pluginv1.HandleRequestEventsResponse{HandledIds: []string{events[0].GetId()}}, nil
+}
+
+func TestDueRequesterEmailRequiresCurrentConsentDB(t *testing.T) {
+	w := newWorld(t)
+	who := w.person(basic())
+	w.exec(`UPDATE users SET email='current@example.test' WHERE id=$1`, who.AccountID)
+	w.exec(`UPDATE request_system_settings SET plugin_id=$1,capability_id=$2,share_requester_email=true`, w.owner.PluginID, w.owner.CapabilityID)
+	t.Cleanup(func() {
+		if _, err := w.pool.Exec(context.Background(), `UPDATE request_system_settings SET plugin_id=NULL, capability_id=NULL, share_requester_email=false WHERE plugin_id=$1`, w.owner.PluginID); err != nil {
+			t.Error(err)
+		}
+	})
+	deliver := func(title string, optedIn bool, want string) {
+		t.Helper()
+		r := about(request(working), movie(title))
+		r.DueAt = past()
+		w.new(who, r)
+		v := new(dueViewer)
+		n, err := w.store.DeliverDue(t.Context(), w.owner, v, optedIn, lease)
+		if err != nil || n != 1 || v.email != want {
+			t.Fatalf("delivered %d, correct requester email = %t, error %v", n, v.email == want, err)
+		}
+	}
+	deliver("11", false, "")
+	deliver("12", true, "current@example.test")
+	w.exec(`UPDATE request_system_settings SET share_requester_email=false`)
+	deliver("13", true, "")
+}

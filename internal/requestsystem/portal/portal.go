@@ -64,7 +64,8 @@ type System struct {
 	// and an administrator allowed it.
 	ShareEmail bool
 	// SupportsRules is set while administrators can make rules for the plugin.
-	SupportsRules bool
+	SupportsRules   bool
+	WholeSeriesOnly bool
 }
 
 // Systems finds the active request system.

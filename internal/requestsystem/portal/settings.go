@@ -14,6 +14,7 @@ import (
 
 	"github.com/Silo-Server/silo-server/internal/pluginhost"
 	"github.com/Silo-Server/silo-server/internal/plugins"
+	mediarequests "github.com/Silo-Server/silo-server/internal/requests"
 	"github.com/Silo-Server/silo-server/internal/requestsystem"
 )
 
@@ -29,6 +30,7 @@ const notInstalled = "The request plugin is not installed or is turned off."
 
 // Plugins finds installed request systems. *plugins.Service implements it.
 type Plugins interface {
+	ImportRequestConfig(ctx context.Context, target plugins.RequestSystem, entries map[string]map[string]any, check func(*pluginhost.RequestSystemClient) error, save func(pgx.Tx) error) error
 	RequestSystems(ctx context.Context) ([]plugins.RequestSystem, error)
 	RequestSystemClient(ctx context.Context, pluginID, capabilityID string) (*pluginhost.RequestSystemClient, error)
 	SendSettings(ctx context.Context, installationID int) (bool, error)
@@ -56,6 +58,7 @@ type Manager struct {
 	pool    *pgxpool.Pool
 	plugins Plugins
 	declare Declare
+	source  *mediarequests.Repository
 
 	// The installation Changed last gave its settings on this server, and when
 	// those were saved.
@@ -68,8 +71,8 @@ type Manager struct {
 }
 
 // NewManager builds the manager.
-func NewManager(pool *pgxpool.Pool, installed Plugins, declare Declare) *Manager {
-	return &Manager{pool: pool, plugins: installed, declare: declare}
+func NewManager(pool *pgxpool.Pool, installed Plugins, source *mediarequests.Repository, declare Declare) *Manager {
+	return &Manager{pool: pool, plugins: installed, source: source, declare: declare}
 }
 
 const settingsColumns = `plugin_id, capability_id, share_requester_email, revision, media_types, ready, problem,
@@ -112,6 +115,7 @@ func (m *Manager) Active(ctx context.Context) (*System, error) {
 	}
 	out.Name, out.ShareEmail = installed.DisplayName, settings.ShareEmail && installed.UsesRequesterEmail
 	out.SupportsRules = installed.SupportsRules
+	out.WholeSeriesOnly = installed.WholeSeriesOnly
 	return out, nil
 }
 
@@ -172,7 +176,8 @@ func (m *Manager) describe(ctx context.Context, owner requestsystem.Owner) (*plu
 // Available is an installed request system an administrator can choose.
 type Available struct {
 	plugins.RequestSystem
-	Active bool
+	Active    bool
+	CanImport bool
 }
 
 // Available lists the installed request systems.
@@ -189,6 +194,12 @@ func (m *Manager) Available(ctx context.Context) ([]Available, error) {
 	for i, system := range installed {
 		out[i] = Available{RequestSystem: system, Active: settings.Active != nil &&
 			*settings.Active == requestsystem.Owner{PluginID: system.PluginID, CapabilityID: system.CapabilityID}}
+		if !out[i].Active && system.ImportFromRouter != "" {
+			out[i].CanImport, err = m.canImport(ctx, system)
+			if err != nil {
+				return nil, err
+			}
+		}
 	}
 	return out, nil
 }
@@ -201,7 +212,6 @@ func (m *Manager) Update(ctx context.Context, active *requestsystem.Owner, share
 }
 
 func (m *Manager) choose(ctx context.Context, active *requestsystem.Owner, shareEmail bool, expected int64, automatic bool) (*Settings, error) {
-	var plugin, capability *string
 	description := &pluginv1.DescribeRequestSystemResponse{}
 	asked, err := m.now(ctx)
 	if err != nil {
@@ -215,30 +225,40 @@ func (m *Manager) choose(ctx context.Context, active *requestsystem.Owner, share
 			m.unreadyAt = asked
 			return nil, nil
 		}
-		plugin, capability = &active.PluginID, &active.CapabilityID
 	}
 	var out *Settings
 	err = pgx.BeginFunc(ctx, m.pool, func(tx pgx.Tx) error {
 		var err error
-		out, err = scanSettings(tx.QueryRow(ctx, `
-			UPDATE request_system_settings SET plugin_id = $1, capability_id = $2, share_requester_email = $3,
-				media_types = $4, ready = $5, problem = $6, described_at = $8, revision = revision + 1, updated_at = now()
-			WHERE id AND ($7::bigint = -1 OR revision = $7)
-				AND (NOT $9 OR NOT EXISTS (SELECT FROM request_integrations))
-			RETURNING `+settingsColumns,
-			plugin, capability, shareEmail, mediaTypes(description), description.GetReady(), description.GetProblem(), expected, asked, automatic))
-		if errors.Is(err, pgx.ErrNoRows) {
-			return ErrStaleSettings
-		}
-		if err != nil || active == nil {
-			return err
-		}
-		return m.declare(ctx, tx, *active, description)
+		out, err = m.saveChoice(ctx, tx, active, shareEmail, expected, automatic, asked, description)
+		return err
 	})
 	if err != nil {
 		return nil, err
 	}
 	return out, nil
+}
+
+// saveChoice keeps the selection and permission declarations in the same
+// transaction as any settings imported with this choice.
+func (m *Manager) saveChoice(ctx context.Context, tx pgx.Tx, active *requestsystem.Owner, shareEmail bool, expected int64, automatic bool, asked time.Time, description *pluginv1.DescribeRequestSystemResponse) (*Settings, error) {
+	var plugin, capability *string
+	if active != nil {
+		plugin, capability = &active.PluginID, &active.CapabilityID
+	}
+	out, err := scanSettings(tx.QueryRow(ctx, `
+			UPDATE request_system_settings SET plugin_id = $1, capability_id = $2, share_requester_email = $3,
+				media_types = $4, ready = $5, problem = $6, described_at = $8, revision = revision + 1, updated_at = now()
+			WHERE id AND ($7::bigint = -1 OR revision = $7)
+				AND (NOT $9 OR NOT EXISTS (SELECT FROM request_integrations))
+			RETURNING `+settingsColumns,
+		plugin, capability, shareEmail, mediaTypes(description), description.GetReady(), description.GetProblem(), expected, asked, automatic))
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, ErrStaleSettings
+	}
+	if err != nil || active == nil {
+		return out, err
+	}
+	return out, m.declare(ctx, tx, *active, description)
 }
 
 func mediaTypes(description *pluginv1.DescribeRequestSystemResponse) []string {

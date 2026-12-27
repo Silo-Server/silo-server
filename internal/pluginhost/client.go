@@ -99,6 +99,7 @@ type IssueTrackerClient struct {
 type RequestSystemClient struct {
 	client       pluginv1.RequestSystemClient
 	rules        pluginv1.RequestRulesClient
+	importer     pluginv1.RequestImportClient
 	capabilityID string
 	timeout      time.Duration
 }
@@ -280,13 +281,13 @@ func (c *Client) RequestSystem(capabilityID string) (*RequestSystemClient, error
 	if err := c.requireCapability(RequestSystemCapability, capabilityID); err != nil {
 		return nil, err
 	}
-	return NewRequestSystemClient(c.rpc.RequestSystem(), c.rpc.RequestRules(), capabilityID), nil
+	return NewRequestSystemClient(c.rpc.RequestSystem(), c.rpc.RequestRules(), c.rpc.RequestImport(), capabilityID), nil
 }
 
 // NewRequestSystemClient calls one capability through client, and its rules
 // through rules.
-func NewRequestSystemClient(client pluginv1.RequestSystemClient, rules pluginv1.RequestRulesClient, capabilityID string) *RequestSystemClient {
-	return &RequestSystemClient{client: client, rules: rules, capabilityID: capabilityID, timeout: DefaultControlTimeout}
+func NewRequestSystemClient(client pluginv1.RequestSystemClient, rules pluginv1.RequestRulesClient, importer pluginv1.RequestImportClient, capabilityID string) *RequestSystemClient {
+	return &RequestSystemClient{client: client, rules: rules, importer: importer, capabilityID: capabilityID, timeout: DefaultControlTimeout}
 }
 
 func (c *Client) AuthProvider(capabilityID string) (*AuthProviderClient, error) {
@@ -581,6 +582,14 @@ func (c *RequestSystemClient) FindTitles(ctx context.Context, req *pluginv1.Find
 	callCtx, cancel := ensureDeadline(ctx, c.timeout)
 	defer cancel()
 	return c.client.FindTitles(callCtx, req)
+}
+
+// PlanImport maps this installation's router settings into plugin settings.
+func (c *RequestSystemClient) PlanImport(ctx context.Context, req *pluginv1.PlanRequestImportRequest) (*pluginv1.PlanRequestImportResponse, error) {
+	req.CapabilityId = c.capabilityID
+	callCtx, cancel := context.WithTimeout(ctx, c.timeout)
+	defer cancel()
+	return c.importer.PlanImport(callCtx, req)
 }
 
 // RuleForm asks what a rule can set. The caller sets the deadline.

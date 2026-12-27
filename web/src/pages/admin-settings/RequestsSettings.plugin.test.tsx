@@ -141,6 +141,7 @@ describe("Requests settings and the request system", () => {
     const user = open();
     await choose("Run requests with", "The Plugin");
     const dialog = await screen.findByRole("alertdialog");
+    expect(within(dialog).queryByRole("checkbox")).toBeNull();
     expect(server.sent("PUT /admin/request-system")).toEqual([]);
 
     await user.click(within(dialog).getByRole("button", { name: "Switch" }));
@@ -162,6 +163,43 @@ describe("Requests settings and the request system", () => {
     expect(await screen.findByText("Extra permission")).toBeInTheDocument();
     expect(screen.queryByText("Servers")).toBeNull();
     expect(screen.getByRole("switch", { name: "Allow requests" })).toBeInTheDocument();
+  });
+
+  it("only imports servers with consent for this switch and lets an admin retry without it", async () => {
+    const server = serve(
+      {
+        ...builtInSystem,
+        available: [{ ...option, can_import: true, uses_requester_email: true }],
+      },
+      {
+        "PUT /admin/request-system": () =>
+          problem("validation_failed", 422, { detail: "Check the saved servers." }),
+      },
+    );
+    const user = open();
+    const ask = async () => {
+      await choose("Run requests with", "The Plugin");
+      const dialog = within(await screen.findByRole("alertdialog"));
+      const consent = dialog.getByRole("checkbox");
+      expect(consent).not.toBeChecked();
+      await user.click(consent);
+      return dialog;
+    };
+    const cancelled = await ask();
+    await user.click(cancelled.getByRole("button", { name: "Cancel" }));
+    expect(server.sent("PUT /admin/request-system")).toEqual([]);
+
+    const dialog = await ask();
+    const confirm = dialog.getByRole("button", { name: "Switch" });
+    await user.click(confirm);
+    expect(await dialog.findByRole("alert")).toHaveTextContent("Check the saved servers.");
+    await user.click(dialog.getByRole("checkbox"));
+    await user.click(confirm);
+    await dialog.findByRole("alert");
+    expect(server.sent("PUT /admin/request-system")).toEqual([
+      { active: plugin, share_requester_email: false, import_existing: true },
+      { active: plugin, share_requester_email: false },
+    ]);
   });
 
   it("lets one media type differ from the general settings, and says what the others come to", async () => {

@@ -163,6 +163,10 @@ func (f *fakeRequestSystemSettings) Active(context.Context) (*portal.System, err
 	return &portal.System{Name: "Example Requests", Problem: "Add a server first."}, nil
 }
 
+func (f *fakeRequestSystemSettings) ImportAndChoose(ctx context.Context, owner requestsystem.Owner, share bool, expected int64) (*portal.Settings, error) {
+	return nil, &portal.ImportProblem{Message: "Cannot map the saved settings."}
+}
+
 func (f *fakeRequestSystemSettings) Update(_ context.Context, active *requestsystem.Owner, share bool, expected int64) (*portal.Settings, error) {
 	if f.err != nil {
 		return nil, f.err
@@ -344,6 +348,13 @@ func TestRequestSystemChoiceIsGuarded(t *testing.T) {
 	requireProblem(t, do(t, h, http.MethodPut, requestSystemPath, body, requestViewer), TypePermissionDenied)
 	tag := do(t, h, http.MethodGet, requestSystemPath, "", actingRequestAdmin).Header().Get("ETag")
 	guarded := with(actingRequestAdmin, "If-Match", tag)
+
+	importing := `{"active":{"plugin_id":"next","capability_id":"requests"},"share_requester_email":false,"import_existing":true}`
+	refused := do(t, h, http.MethodPut, requestSystemPath, importing, guarded)
+	requireProblem(t, refused, TypeValidationFailed)
+	if !strings.Contains(refused.Body.String(), "Cannot map the saved settings.") || settings.settings.Revision != 5 {
+		t.Fatal("a refused import must explain why and keep the original choice")
+	}
 
 	settings.err = portal.ErrUnavailable
 	requireProblem(t, do(t, h, http.MethodPut, requestSystemPath, body, guarded), TypeDependencyUnavailable)
