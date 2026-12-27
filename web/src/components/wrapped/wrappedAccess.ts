@@ -99,6 +99,6 @@ export function dismissWrapped(
   const queryKey = invitationKey(scope, server, year);
   void client.cancelQueries({ queryKey });
   client.setQueriesData({ queryKey }, { state: "hidden" });
-  // This is a convenience. A failed save can leave a reminder on the next visit.
+  // This is a convenience. A failed save can leave the invitation for the next visit.
   void invitationRequest(context, server, year, "dismiss").catch(() => {});
 }

@@ -54,39 +54,29 @@ func (s *WrappedService) invitationAt(ctx context.Context, viewer PersonalListVi
 		ProfileID: viewer.ProfileID, TourID: scope + strconv.Itoa(year),
 		UpdatedAt: now.UTC().Format(time.RFC3339Nano),
 	}
-	for range 2 {
-		current, err := progress.ReadOnboardingProgress(ctx, state.ProfileID, state.TourID)
-		if err != nil || current.SkippedAt != "" || current.CompletedAt != "" {
-			return wrappedHidden, err
-		}
-		if action == "claim" {
-			eligible, err := s.invitationEligible(ctx, viewer, win, server)
-			if err != nil || !eligible {
-				return wrappedHidden, err
-			}
-			if current.Revision != 0 {
-				return "reminder", nil
-			}
-			state.LastStep = "invited"
-		} else {
-			state.SkippedAt = state.UpdatedAt
-		}
-
-		_, err = progress.SaveOnboardingProgress(ctx, state, current.Revision)
-		if errors.Is(err, userstore.ErrOnboardingRevision) {
-			// Another device won the first claim. A simultaneous dismissal
-			// must still hide the reminder, so retry it against that claim.
-			if action == "dismiss" && current.Revision == 0 {
-				continue
-			}
-			return wrappedHidden, nil
-		}
-		if err != nil || action == "dismiss" {
-			return wrappedHidden, err
-		}
-		return "prompt", nil
+	// The first claim or dismissal ends the invitation for the year. A prompt
+	// that is ignored or whose response is lost never returns.
+	current, err := progress.ReadOnboardingProgress(ctx, state.ProfileID, state.TourID)
+	if err != nil || current.Revision != 0 {
+		return wrappedHidden, err
 	}
-	return wrappedHidden, nil
+	if action == "claim" {
+		eligible, err := s.invitationEligible(ctx, viewer, win, server)
+		if err != nil || !eligible {
+			return wrappedHidden, err
+		}
+		state.LastStep = "invited"
+	} else {
+		state.SkippedAt = state.UpdatedAt
+	}
+	_, err = progress.SaveOnboardingProgress(ctx, state, current.Revision)
+	if errors.Is(err, userstore.ErrOnboardingRevision) {
+		return wrappedHidden, nil // Another device got there first.
+	}
+	if err != nil || action == "dismiss" {
+		return wrappedHidden, err
+	}
+	return "prompt", nil
 }
 
 func (s *WrappedService) invitationEligible(ctx context.Context, viewer PersonalListViewer, win resolvedInsightsWindow, server bool) (bool, error) {

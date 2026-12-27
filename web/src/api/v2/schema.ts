@@ -54515,10 +54515,10 @@ export interface components {
     };
     WrappedInvitation: {
       /**
-       * @description Show the prompt once, keep a reminder, or hide the invitation
+       * @description Show the invitation now, or hide it. A profile gets prompt at most once per edition and year
        * @enum {string}
        */
-      state: "prompt" | "reminder" | "hidden";
+      state: "prompt" | "hidden";
     };
     WrappedInvitationCommand: {
       /** @enum {string} */

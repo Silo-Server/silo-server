@@ -62,16 +62,28 @@ it("rejects a replaced profile proof and never retries a refused claim", async (
   expect(send).toHaveBeenCalledTimes(1);
 });
 
-it("claims once after onboarding, keeps a reminder, and waits for Watch to fetch the previous year in January", async () => {
+it("uses the rotated access token while the same profile is active", async () => {
+  startSession();
+  const credentials: (string | null)[] = [];
+  vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
+    if (String(input).includes("/auth/refresh"))
+      return Response.json({ access_token: "second", refresh_token: "next-refresh" });
+    credentials.push(new Headers(init?.headers).get("Authorization"));
+    return Response.json({ state: "hidden" });
+  });
+  const context = captureProfileRequestContext()!;
+  expect(await refreshAuthentication()).toBe(true);
+  await invitationRequest(context, false, 2026, "dismiss");
+  expect(credentials).toEqual(["Bearer second"]);
+});
+
+it("claims once after onboarding and waits for Watch to fetch the previous year in January", async () => {
   startSession(new Date(2027, 0, 10, 12));
   const actions: string[] = [];
-  const credentials: (string | null)[] = [];
   const reports: string[] = [];
   const client = new QueryClient();
   vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = new URL(String(input), location.href);
-    if (url.pathname.endsWith("/auth/refresh"))
-      return Response.json({ access_token: "second", refresh_token: "next-refresh" });
     if (url.pathname.endsWith("/onboarding/state"))
       return Response.json({ state: { done: false } }, { headers: { ETag: '"initial"' } });
     if (url.pathname.endsWith("/capabilities"))
@@ -79,7 +91,6 @@ it("claims once after onboarding, keeps a reminder, and waits for Watch to fetch
     if (url.pathname.endsWith("/invitation")) {
       const body = JSON.parse(String(init?.body));
       actions.push(body.action + "-" + body.year);
-      credentials.push(new Headers(init?.headers).get("Authorization"));
       return Response.json({ state: body.action === "claim" ? "prompt" : "hidden" });
     }
     reports.push(url.searchParams.get("year") ?? "");
@@ -106,16 +117,39 @@ it("claims once after onboarding, keeps a reminder, and waits for Watch to fetch
   );
   expect(actions).toEqual([]);
   client.setQueriesData({ queryKey: ["onboarding"] }, { done: true });
-  fireEvent.click(await screen.findByRole("button", { name: "Maybe later" }));
+  const watch = await screen.findByRole("button", { name: "Watch my Wrapped" });
   expect(actions).toEqual(["claim-2026"]);
   expect(reports).toEqual([]);
-  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-  expect(await refreshAuthentication()).toBe(true);
-  fireEvent.click(screen.getByRole("button", { name: "Watch my Wrapped" }));
-  expect(actions).toEqual(["claim-2026", "dismiss-2026"]);
-  expect(credentials).toEqual(["Bearer first", "Bearer second"]);
+  fireEvent.click(watch);
   await screen.findByRole("button", { name: "Next scene" });
   expect(new Set(reports)).toEqual(new Set(["2026"]));
+  fireEvent.click(screen.getByRole("button", { name: "Close" }));
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  expect(screen.queryByRole("button", { name: "Watch my Wrapped" })).toBeNull();
+  expect(actions).toEqual(["claim-2026"]);
+});
+
+it.each(["Maybe later", "Close"])("leaves nothing on the page after %s", async (name) => {
+  startSession();
+  const send = vi.fn(async () => Response.json({ state: "prompt" }));
+  vi.stubGlobal("fetch", send);
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <SeasonalWrapped
+        ready
+        admin={{
+          title: (year) => year,
+          description: "Server",
+          watch: "Watch",
+          storyTitle: "Story",
+        }}
+      />
+    </QueryClientProvider>,
+  );
+  fireEvent.click(await screen.findByRole("button", { name }));
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  expect(screen.queryByRole("button")).toBeNull();
+  expect(send).toHaveBeenCalledTimes(1);
 });
 
 it.each(["another dialog", "a hidden tab"])(

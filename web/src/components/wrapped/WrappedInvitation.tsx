@@ -4,10 +4,9 @@ import { Dialog } from "@/components/ui/dialog";
 import { useOnboardingState } from "@/hooks/queries/onboarding";
 import { useOptionalAuth } from "@/hooks/useAuth";
 import { useT, numberText } from "@/i18n";
-import { InvitationCard, InvitationReminder } from "./InvitationCard";
+import { InvitationCard } from "./InvitationCard";
 import { WrappedContent } from "./WrappedLauncher";
 import {
-  dismissWrapped,
   invitationKey,
   invitationRequest,
   useWrappedAccess,
@@ -76,8 +75,7 @@ function useReadyForInvitation(enabled = true) {
   return ready;
 }
 
-function Offer(props: Props & WrappedAccess) {
-  const { year, admin, context, scope, onReadingChange } = props;
+function Offer({ year, admin, context, scope, onReadingChange }: Props & WrappedAccess) {
   const server = !!admin;
   const client = useQueryClient();
   const t = useT();
@@ -94,20 +92,20 @@ function Offer(props: Props & WrappedAccess) {
   });
   const state = invitation.data?.state;
   const readyToShow = useReadyForInvitation(state === "prompt");
+  function hide() {
+    client.setQueryData(queryKey, { state: "hidden" });
+  }
   function onWatch() {
     setPlaying(year);
     onReadingChange(year);
-    dismissWrapped(client, props, server, year);
+    hide();
   }
   function close() {
     setPlaying(null);
     onReadingChange(null);
   }
-  function onLater() {
-    client.setQueryData(queryKey, { state: "reminder" });
-  }
-  function restoreFocus(event?: Event) {
-    event?.preventDefault();
+  function restoreFocus(event: Event) {
+    event.preventDefault();
     if (!document.querySelector('[role="dialog"][data-state="open"]'))
       document.getElementById("main-content")?.focus({ preventScroll: true });
   }
@@ -133,36 +131,24 @@ function Offer(props: Props & WrappedAccess) {
       </Dialog>
     );
   }
-  if (!state || state === "hidden") return null;
+  if (state !== "prompt" || !readyToShow) return null;
   const yearLabel = numberText(year);
-  const copy = {
-    title: admin ? admin.title(yearLabel) : t("web.wrapped.inviteTitle", { year: yearLabel }),
-    description: admin?.description ?? t("web.wrapped.inviteDescription"),
-    watch: admin?.watch ?? t("web.wrapped.inviteWatch"),
-    server,
-    onWatch,
-  };
-  if (state === "prompt") {
-    if (!readyToShow) return null;
-    return (
-      <Dialog
-        open
-        onOpenChange={(open) => {
-          if (!open) onLater();
-        }}
-      >
-        <InvitationCard {...copy} onLater={onLater} onCloseAutoFocus={restoreFocus} />
-      </Dialog>
-    );
-  }
-  const reminder = (
-    <InvitationReminder
-      {...copy}
-      onLater={() => {
-        dismissWrapped(client, props, server, year);
-        restoreFocus();
+  return (
+    <Dialog
+      open
+      onOpenChange={(open) => {
+        if (!open) hide();
       }}
-    />
+    >
+      <InvitationCard
+        title={admin ? admin.title(yearLabel) : t("web.wrapped.inviteTitle", { year: yearLabel })}
+        description={admin?.description ?? t("web.wrapped.inviteDescription")}
+        watch={admin?.watch ?? t("web.wrapped.inviteWatch")}
+        server={server}
+        onWatch={onWatch}
+        onLater={hide}
+        onCloseAutoFocus={restoreFocus}
+      />
+    </Dialog>
   );
-  return server ? reminder : <div className="page-shell clear-activity-button">{reminder}</div>;
 }

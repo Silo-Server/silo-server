@@ -499,7 +499,8 @@ func checkWrappedInvitation(t *testing.T, svc *WrappedService) {
 	check(start.Add(-time.Second), 2024, "claim", false, "hidden")
 	check(start, 2023, "claim", false, "hidden")
 	check(start, 2024, "claim", false, "prompt")
-	check(end.Add(-time.Second), 2024, "claim", false, "reminder")
+	// Ignoring the prompt is enough: it never returns that year.
+	check(end.Add(-time.Second), 2024, "claim", false, "hidden")
 	check(end, 2024, "claim", false, "hidden")
 	viewer.Access.AllowedLibraryIDs = []int{}
 	check(start, 2024, "claim", false, "hidden")
@@ -508,7 +509,7 @@ func checkWrappedInvitation(t *testing.T, svc *WrappedService) {
 	check(start, 2024, "claim", false, "hidden")
 	check(start.AddDate(-4, 0, 0), 2020, "claim", true, "hidden")
 	check(start, 2024, "claim", true, "prompt")
-	check(start, 2024, "claim", true, "reminder")
+	check(start, 2024, "claim", true, "hidden")
 
 	// Opening the recap manually can dismiss the invitation on another
 	// account with the same profile ID before any automatic prompt.

@@ -257,7 +257,7 @@ export default function AdminInsights() {
 
   return (
     <InsightsDashboardPinsProvider>
-      <div className="space-y-6 pb-4 sm:pb-6 has-[.wr-reminder]:[&_.wr-launch]:hidden">
+      <div className="space-y-6 pb-4 sm:pb-6">
         <PageHeader
           title={t("web.admin.insights.title")}
           subtitle={t("web.admin.insights.subtitle")}

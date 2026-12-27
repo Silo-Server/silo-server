@@ -108,41 +108,9 @@
 .wr-invite-card .wr-invite-close:hover {
   background: var(--surface-hover);
 }
-.wr-reminder {
-  display: grid;
-  container-type: inline-size;
-  grid-template-columns: auto 1fr auto auto;
-  align-items: center;
-  gap: 0.85rem;
-  padding: 0.8rem;
-  border-radius: var(--radius);
-  overflow: clip;
-}
-.wr-reminder .wr-reel {
-  width: 3.5rem;
-}
-.wr-reminder strong {
-  font-size: 1.15rem;
-  font-weight: 800;
-  line-height: 1.25;
-  letter-spacing: -0.035em;
-  text-wrap: balance;
-}
 .wr-invite:dir(rtl) * {
   letter-spacing: normal;
   word-spacing: normal;
-}
-@container (width < 38rem) {
-  .wr-reminder .wr-reel {
-    display: none;
-  }
-  .wr-reminder strong {
-    grid-column: 1/4;
-    padding-inline-start: 0.5rem;
-  }
-  .wr-reminder .wr-invite-watch {
-    grid-area: 2 / 1 / auto / -1;
-  }
 }
 @media (max-width: 43rem) and (height > 27rem), (width < 34rem) {
   .wr-invite.wr-invite-card {

@@ -103,7 +103,7 @@ type WrappedInvitationInput struct {
 }
 
 type WrappedInvitation struct {
-	State string `json:"state" enum:"prompt,reminder,hidden" doc:"Show the prompt once, keep a reminder, or hide the invitation"`
+	State string `json:"state" enum:"prompt,hidden" doc:"Show the invitation now, or hide it. A profile gets prompt at most once per edition and year"`
 }
 
 type WrappedInvitationOutput struct {

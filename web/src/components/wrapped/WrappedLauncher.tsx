@@ -57,7 +57,7 @@ function WrappedDialog(props: WrappedAccess & { serverTitle?: string; invitation
           type="button"
           variant="outline"
           size="sm"
-          className="wr-launch h-auto min-h-9 max-w-full whitespace-normal"
+          className="h-auto min-h-9 max-w-full whitespace-normal"
         >
           <Clapperboard aria-hidden />
           {props.serverTitle ?? t("web.wrapped.title")}
