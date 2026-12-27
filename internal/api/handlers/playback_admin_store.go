@@ -217,13 +217,17 @@ func historyBatch(entry AdminPlaybackHistoryEntry) *pgx.Batch {
 	// an earlier plan with a later replan.
 	const rowRouteFactsAt = `COALESCE(admin_playback_history.route_facts_at, admin_playback_history.ended_at)`
 	const routeSnapshotReplace = `(EXCLUDED.route_facts_recorded AND (NOT admin_playback_history.route_facts_recorded OR EXCLUDED.route_facts_at >= ` + rowRouteFactsAt + `))`
-	// Repeat playbackProgressTarget under a lock on the requested file. A
-	// remap either sees this play in its sweep or commits first and gives
-	// this insert the new ID. Keep the lookup result if the file is gone.
+	// Repeat loadFileByPreferredID under a lock. If the requested version
+	// disappeared, lock the streamed file instead. A merge either sees
+	// this play or commits first and gives it the new item. Keep the
+	// requested ID in media_file_id for History removals.
 	// A second finalization never changes an existing session's identity.
 	const target = `COALESCE((
 		SELECT COALESCE(NULLIF(episode_id, ''), content_id, '')
 		FROM media_files WHERE id = $6 AND $5::text <> '' FOR SHARE
+	), (
+		SELECT COALESCE(NULLIF(episode_id, ''), content_id, '')
+		FROM media_files WHERE id = $46 AND $46 <> $6 AND $5::text <> '' FOR SHARE
 	), $5)`
 	batch := &pgx.Batch{}
 	batch.Queue(`

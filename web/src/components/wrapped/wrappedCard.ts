@@ -45,6 +45,28 @@ function reel(ctx: CanvasRenderingContext2D, cx: number, cy: number, radius: num
   ctx.restore();
 }
 
+export async function loadCardMark() {
+  const mark = new Image();
+  mark.src = "/silo-mark.svg";
+  // Save and Share both need the PNG, even if the logo request never finishes.
+  let timer: number | undefined;
+  try {
+    return await Promise.race([
+      mark.decode().then(() => mark),
+      new Promise<null>((resolve) => {
+        timer = window.setTimeout(() => {
+          mark.removeAttribute("src");
+          resolve(null);
+        }, 1500);
+      }),
+    ]);
+  } catch {
+    return null;
+  } finally {
+    window.clearTimeout(timer);
+  }
+}
+
 export async function renderCard(card: CardText, portrait: boolean) {
   const canvas = document.createElement("canvas");
   const width = (canvas.width = portrait ? 1080 : 2000);
@@ -63,12 +85,7 @@ export async function renderCard(card: CardText, portrait: boolean) {
   const blue = "#0034fb";
   const red = "#f50b4f";
   const orange = "#fa7604";
-  const mark = new Image();
-  mark.src = "/silo-mark.svg";
-  const loaded = await mark.decode().then(
-    () => true,
-    () => false,
-  );
+  const mark = await loadCardMark();
 
   // The detachable stub runs down the outside edge on desktop, across
   // the bottom on a phone. Mirror positions, but never flip the type.
@@ -105,13 +122,13 @@ export async function renderCard(card: CardText, portrait: boolean) {
 
   const mast = portrait ? 100 : 138;
   const markHeight = portrait ? 88 : 102;
-  const markWidth = loaded ? (markHeight * mark.naturalWidth) / mark.naturalHeight : 0;
-  const gap = loaded ? markWidth + 24 : 0;
+  const markWidth = mark ? (markHeight * mark.naturalWidth) / mark.naturalHeight : 0;
+  const gap = mark ? markWidth + 24 : 0;
   const titleSize = portrait ? 70 : 78;
   ctx.font = font(titleSize);
   const titleWidth = Math.min(body * 0.72, ctx.measureText(card.brand).width);
   const markX = center - (titleWidth + gap) / 2;
-  if (loaded) {
+  if (mark) {
     // Move the logo for RTL, but keep the play triangle pointing right.
     ctx.drawImage(
       mark,
@@ -122,7 +139,7 @@ export async function renderCard(card: CardText, portrait: boolean) {
     );
   }
   write(card.brand, center + gap / 2, mast, titleWidth, titleSize);
-  const stripe = ctx.createLinearGradient(edge, 0, edge + body, 0);
+  const stripe = ctx.createLinearGradient(start(edge), 0, start(edge + body), 0);
   stripe.addColorStop(0, paper);
   stripe.addColorStop(0.25, blue);
   stripe.addColorStop(0.55, red);

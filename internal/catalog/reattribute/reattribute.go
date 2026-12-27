@@ -123,6 +123,29 @@ func Run(ctx context.Context, tx pgx.Tx, opts Options) (*Report, error) {
 		return nil, fmt.Errorf("reattribute: invalid history mode %q", opts.Mode)
 	}
 
+	// Lock the series and episode sessions together when the move will
+	// update them in separate batches. A split that moves personal history
+	// also needs these locks before classification, while the evidence still
+	// points to the source. A removal locks sessions before personal history.
+	if len(opts.EpisodePairs) > 0 || (!opts.WholeItem && opts.Mode != HistoryModeKeep) {
+		wholeIDs := make([]string, 0, len(opts.EpisodePairs)+1)
+		for _, pair := range opts.EpisodePairs {
+			wholeIDs = append(wholeIDs, pair.From)
+		}
+		// Move-all can also mark removed sessions on files left behind.
+		if opts.WholeItem || opts.Mode == HistoryModeMoveAll {
+			wholeIDs = append(wholeIDs, opts.FromContentID)
+		}
+		if _, err := tx.Exec(ctx, `
+			SELECT 1 FROM admin_playback_history
+			WHERE media_item_id = ANY($1::text[])
+			   OR (media_item_id = $2 AND media_file_id = ANY($3::bigint[]))
+			ORDER BY session_id FOR NO KEY UPDATE
+		`, wholeIDs, opts.FromContentID, opts.MovedFileIDs); err != nil {
+			return nil, fmt.Errorf("reattribute: locking playback history: %w", err)
+		}
+	}
+
 	report := &Report{}
 
 	if opts.WholeItem {
@@ -158,19 +181,24 @@ const pairsCTE = `(SELECT unnest($1::text[]) AS from_id, unnest($2::text[]) AS t
 // MovePlaybackHistory retains a removal on its individual sessions, without
 // hiding unrelated plays at the destination. Read the source cutoff in the
 // same statement that changes the item ID: a late stop may have committed
-// after the split classified the profile's history. A nil file list moves all.
+// after the split classified the profile's history. Lock sessions in the same
+// order as a History removal. A nil file list moves all.
 func MovePlaybackHistory(ctx context.Context, tx pgx.Tx, fromIDs, toIDs []string, fileIDs []int) (int, error) {
 	tag, err := tx.Exec(ctx, `
+		WITH moving AS (
+			SELECT h.session_id, p.to_id
+			FROM admin_playback_history h JOIN `+pairsCTE+` ON h.media_item_id = p.from_id
+			WHERE $3::bigint[] IS NULL OR h.media_file_id = ANY($3)
+			ORDER BY h.session_id FOR NO KEY UPDATE OF h
+		)
 		UPDATE admin_playback_history h
-		SET media_item_id = p.to_id, history_removed = h.history_removed OR EXISTS (
+		SET media_item_id = m.to_id, history_removed = h.history_removed OR EXISTS (
 		    SELECT 1 FROM user_history_hidden_items c
 		    WHERE c.user_id = h.user_id AND c.profile_id = h.profile_id
 		      AND c.media_item_id = h.media_item_id
 		      AND h.started_at <= COALESCE(c.removed_before, c.hidden_before)
 		)
-		FROM `+pairsCTE+`
-		WHERE h.media_item_id = p.from_id
-		  AND ($3::bigint[] IS NULL OR h.media_file_id = ANY($3))
+		FROM moving m WHERE h.session_id = m.session_id
 	`, fromIDs, toIDs, fileIDs)
 	if err != nil {
 		return 0, fmt.Errorf("reattribute: moving playback history: %w", err)
@@ -512,11 +540,16 @@ func lockProgress(ctx context.Context, tx pgx.Tx, fromIDs, toIDs []string, fileI
 // collision the destination row wins and the source duplicate is dropped.
 func moveIntentPairs(ctx context.Context, tx pgx.Tx, table, idColumn string, keyCols []string, fromIDs, toIDs []string) (int, error) {
 	merged := 0
+	set := idColumn + " = p.to_id"
 	if table == historyCutoffTable {
 		var err error
 		if merged, err = MergeHistoryCutoffPairs(ctx, tx, fromIDs, toIDs); err != nil {
 			return 0, err
 		}
+		// With no destination cutoff, carry only the watched-state cutoff.
+		// Removed sessions already have their own flag. The source's listing
+		// cutoff would also hide unrelated plays at the destination.
+		set += ", removed_before = '-infinity'"
 	}
 	join := ""
 	for _, col := range keyCols {
@@ -531,7 +564,7 @@ func moveIntentPairs(ctx context.Context, tx pgx.Tx, table, idColumn string, key
 		return 0, fmt.Errorf("reattribute: %s dedupe: %w", table, err)
 	}
 	tag, err := tx.Exec(ctx, `
-		UPDATE `+table+` t SET `+idColumn+` = p.to_id
+		UPDATE `+table+` t SET `+set+`
 		FROM `+pairsCTE+` WHERE t.`+idColumn+` = p.from_id
 	`, fromIDs, toIDs)
 	if err != nil {
@@ -575,11 +608,7 @@ func moveFileSubset(ctx context.Context, tx pgx.Tx, opts Options, report *Report
 		return fmt.Errorf("reattribute: file-subset move requires moved file ids")
 	}
 
-	// History classification MUST run before the session log is re-pointed:
-	// its evidence query reads admin_playback_history rows still keyed to the
-	// source item. Moving the log first would erase exactly the evidence that
-	// proves a profile's plays were all on moved files, leaving that profile's
-	// history behind as "ambiguous".
+	// Classify while the session log still points at the source item.
 	if err := moveHistorySubset(ctx, tx, opts, report); err != nil {
 		return err
 	}

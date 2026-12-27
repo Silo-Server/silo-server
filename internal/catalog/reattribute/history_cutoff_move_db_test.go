@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"testing"
 	"time"
+
+	"github.com/jackc/pgx/v5"
 )
 
 // TestMovedHistoryKeepsItsCutoffsDB checks that history moving to another item
@@ -133,4 +135,101 @@ func TestMovedHistoryKeepsItsCutoffsDB(t *testing.T) {
 			t.Fatalf("got %d plays, %d removed, original removed %v; want all 3 plays and only the original removed", all, removed, original)
 		}
 	})
+	episode := fmt.Sprintf("reattr-episode-%d", env.suffix)
+	for _, move := range []struct {
+		name string
+		opts Options
+	}{
+		{"evidence", Options{Mode: HistoryModeEvidence, MovedFileIDs: []int{1}}},
+		{"move all", Options{Mode: HistoryModeMoveAll, MovedFileIDs: []int{1}}},
+		{"keep", Options{Mode: HistoryModeKeep, MovedFileIDs: []int{1}}},
+		{"merge", Options{WholeItem: true}},
+		{"series and episode", Options{WholeItem: true, EpisodePairs: []IDPair{{From: episode, To: episode + "-target"}}}},
+	} {
+		t.Run("overlap "+move.name, func(t *testing.T) {
+			opts := move.opts
+			opts.FromContentID = fmt.Sprintf("reattr-remove-%s-%d", move.name, env.suffix)
+			opts.ToContentID = opts.FromContentID + "-target"
+			testMoveDuringRemoval(t, env, opts)
+			if opts.Mode != HistoryModeKeep {
+				if hidden, removed := read(t, opts.ToContentID); hidden.IsZero() || removed != nil {
+					t.Fatalf("destination cutoffs = %v, %v; want the watched-state cutoff and no listing cutoff", hidden, removed)
+				}
+			}
+		})
+	}
+}
+
+// A removal marks sessions in ID order before deleting personal history.
+// Insert them in reverse order, then start the move after marking the first.
+func testMoveDuringRemoval(t *testing.T, env *testEnv, opts Options) {
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+	from, to := opts.FromContentID, opts.ToContentID
+	first, target := from, to
+	if len(opts.EpisodePairs) > 0 {
+		first, target = opts.EpisodePairs[0].From, opts.EpisodePairs[0].To
+	}
+	if _, err := env.pool.Exec(ctx, `
+		WITH play AS (
+			INSERT INTO user_watch_history (id, user_id, profile_id, media_item_id, watched_at, completed)
+			VALUES ($3, $1, $2, $3, now(), true)
+		)
+		INSERT INTO admin_playback_history (session_id, user_id, profile_id, media_item_id, media_file_id, play_method, started_at, ended_at)
+		VALUES ($3 || '-second', $1, $2, $3, 1, 'direct_play', now(), now()),
+		       ($3, $1, $2, $5, 1, 'direct_play', now() - interval '1 hour', now() - interval '1 hour'),
+		       ($4, $1, $2, $4, 2, 'direct_play', now(), now())`, env.userID, env.profileID, from, to, first); err != nil {
+		t.Fatal(err)
+	}
+	remove, err := env.pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = remove.Rollback(context.Background()) }()
+	if _, err := remove.Exec(ctx, `UPDATE admin_playback_history SET history_removed = true WHERE session_id = $1`, from); err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan error, 1)
+	go func() {
+		done <- pgx.BeginFunc(ctx, env.pool, func(tx pgx.Tx) error {
+			_, err := Run(ctx, tx, opts)
+			return err
+		})
+	}()
+	for waiting := false; !waiting; {
+		if err := env.pool.QueryRow(ctx, `
+			SELECT EXISTS (SELECT 1 FROM pg_stat_activity WHERE datname = current_database()
+				AND $1 = ANY(pg_blocking_pids(pid)))`, remove.Conn().PgConn().PID()).Scan(&waiting); err != nil {
+			t.Fatal(err)
+		}
+		select {
+		case err := <-done:
+			t.Fatalf("move finished before the removal committed: %v", err)
+		case <-time.After(10 * time.Millisecond):
+		}
+	}
+	if _, err := remove.Exec(ctx, `
+		WITH marked AS (
+			UPDATE admin_playback_history SET history_removed = true WHERE session_id = $3 || '-second'
+		)
+		INSERT INTO user_history_hidden_items (user_id, profile_id, media_item_id, hidden_before, removed_before)
+		VALUES ($1, $2, $3, now(), now())`, env.userID, env.profileID, from); err != nil {
+		t.Fatal(err)
+	}
+	deleted, err := remove.Exec(ctx, `DELETE FROM user_watch_history
+		WHERE user_id = $1 AND profile_id = $2 AND media_item_id = $3`, env.userID, env.profileID, from)
+	if err != nil || deleted.RowsAffected() != 1 {
+		t.Fatalf("removed %d plays, %v; want 1", deleted.RowsAffected(), err)
+	}
+	if err := remove.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	var correct bool
+	if err := env.pool.QueryRow(ctx, `SELECT count(*) = 3 AND bool_and(history_removed = (session_id <> $1))
+		FROM admin_playback_history WHERE media_item_id IN ($1, $2)`, to, target).Scan(&correct); err != nil || !correct {
+		t.Fatalf("want only the two moved sessions removed at %s: %v", to, err)
+	}
 }

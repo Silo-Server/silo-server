@@ -300,6 +300,44 @@ func checkWrappedEpisodeLink(t *testing.T, svc *WrappedService) {
 	exec(`INSERT INTO user_history_hidden_items (user_id, profile_id, media_item_id, hidden_before)
 		VALUES (6, 'default', 'ep', '2024-02-01Z')`)
 	check(0, 0, false)
+
+	// Remove a show before the first episode is listed. One file links
+	// between target resolution and the cutoff write, the other afterwards.
+	exec(`
+		CREATE TABLE user_watch_history (LIKE public.user_watch_history INCLUDING ALL);
+		CREATE TABLE user_watch_progress (LIKE public.user_watch_progress INCLUDING ALL);
+		CREATE TABLE watch_together_history (LIKE public.watch_together_history INCLUDING ALL);
+		CREATE TABLE watch_together_dismissals (LIKE public.watch_together_dismissals INCLUDING ALL);
+		INSERT INTO media_items (content_id, type, title) VALUES ('split', 'series', 'Split');
+		INSERT INTO media_item_libraries (content_id, media_folder_id) VALUES ('split', 1);
+		INSERT INTO media_files (id, content_id, media_folder_id, file_path)
+		    VALUES (64, 'split', 1, '/split.mkv'), (65, 'split', 1, '/split-alt.mkv');
+	`)
+	stop(64)
+	h := NewPersonalDataHandler(svc.Stores, catalog.NewItemRepository(svc.Pool))
+	h.SetEpisodeRepo(catalog.NewEpisodeRepository(svc.Pool))
+	target := HistoryRemovalTarget{ContentID: "split", Scope: "show"}
+	ids, _, err := h.resolveHistoryRemovalMediaItemIDs(ctx, target, viewer.Access)
+	if err != nil {
+		t.Fatal(err)
+	}
+	exec(`
+		INSERT INTO episodes (content_id, series_id, title, season_number, episode_number)
+		    VALUES ('linked', 'split', 'Linked', 1, 1);
+		INSERT INTO episode_libraries (episode_id, media_folder_id) VALUES ('linked', 1);
+		UPDATE media_files SET episode_id = 'linked' WHERE id = 65;
+	`)
+	store, err := svc.Stores.ForUser(ctx, viewer.UserID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := store.RemoveHistoryItems(ctx, viewer.ProfileID, ids, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	exec(`UPDATE media_files SET episode_id = 'linked' WHERE id = 64`)
+	stop(64)
+	stop(65)
+	check(0, 0, false)
 }
 
 // The recording crosses the spring clock change. The two full watches

@@ -12,6 +12,8 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/Silo-Server/silo-server/internal/userstore/pgstore"
 )
 
 // beginMergeTestTx opens a transaction on SILO_TEST_DATABASE_URL that rolls
@@ -89,15 +91,17 @@ func TestCanonicalizeMediaItemReferencesMergesNotificationMutesPostgres(t *testi
 
 // A stop can still arrive for the old ID while a provider merge is in
 // progress. The source's removal must follow that session without hiding
-// an unrelated play on the canonical item.
+// an unrelated play on the canonical item. Three full provider merges on
+// separate connections can take over a second on a remote database.
 func TestCanonicalizePreservesHistoryRemovalPostgres(t *testing.T) {
 	t.Run("choose owner", func(t *testing.T) { testProviderMergeStop(t, true) })
 	t.Run("known owner", func(t *testing.T) { testProviderMergeStop(t, false) })
+	t.Run("during removal", testProviderMergeRemoval)
 }
 
-func testProviderMergeStop(t *testing.T, chooseOwner bool) {
+func seedProviderMergeHistory(t *testing.T, stop *pgxpool.Pool) (string, string, int) {
+	t.Helper()
 	ctx := t.Context()
-	stop := chainBuiltinTestPool(t)
 	source, canonical := "source-"+uuid.NewString(), "canonical-"+uuid.NewString()
 	var userID int
 	if err := stop.QueryRow(ctx, `INSERT INTO users(username, role) VALUES ($1, 'user') RETURNING id`, source).Scan(&userID); err != nil {
@@ -113,6 +117,13 @@ func testProviderMergeStop(t *testing.T, chooseOwner bool) {
 		VALUES ($1, 'movie', 'Source', 'pending', now()), ($2, 'movie', 'Canonical', 'pending', now() - interval '1 day')`, source, canonical); err != nil {
 		t.Fatal(err)
 	}
+	return source, canonical, userID
+}
+
+func testProviderMergeStop(t *testing.T, chooseOwner bool) {
+	ctx := t.Context()
+	stop := chainBuiltinTestPool(t)
+	source, canonical, userID := seedProviderMergeHistory(t, stop)
 	if _, err := stop.Exec(ctx, `
 		INSERT INTO user_history_hidden_items (user_id, profile_id, media_item_id, hidden_before)
 		VALUES ($1, 'viewer', $2, now())`, userID, source); err != nil {
@@ -153,6 +164,54 @@ func testProviderMergeStop(t *testing.T, chooseOwner bool) {
 	}
 	if total != 2 || !correct {
 		t.Errorf("got %d plays, removal preserved %v; want both and only the source play removed", total, correct)
+	}
+}
+
+// A removal holds the session while it deletes the profile's history.
+// Let the merge reach that session before the delete can run.
+func testProviderMergeRemoval(t *testing.T) {
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+	pool := chainBuiltinTestPool(t)
+	source, canonical, userID := seedProviderMergeHistory(t, pool)
+	if _, err := pool.Exec(ctx, `
+		WITH play AS (
+			INSERT INTO user_watch_history (id, user_id, profile_id, media_item_id, watched_at)
+			VALUES ($1, $2, 'viewer', $1, now() - interval '1 hour')
+		)
+		INSERT INTO admin_playback_history (session_id, user_id, profile_id, media_item_id, media_file_id, play_method, started_at, ended_at)
+		VALUES ($1, $2, 'viewer', $1, 1, 'direct_play', now() - interval '1 hour', now())`, source, userID); err != nil {
+		t.Fatal(err)
+	}
+	merged := make(chan error, 1)
+	remove := smallPool(t, 1, queryHook(func(sql string, _ []any) {
+		if !strings.Contains(sql, "DELETE FROM user_watch_history") {
+			return
+		}
+		go func() {
+			_, err := canonicalizeProviderIDDuplicateInto(ctx, pool, nil, source, canonical, false, conflictMerge{})
+			merged <- err
+		}()
+		waitForMediaItemLockWait(t, pool, merged)
+	}))
+	store, err := pgstore.NewPostgresProvider(remove).ForUser(ctx, userID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := store.RemoveHistoryItems(ctx, "viewer", []string{source}, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case err := <-merged:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-ctx.Done():
+		t.Fatal(ctx.Err())
+	}
+	var removed bool
+	if err := pool.QueryRow(ctx, `SELECT history_removed FROM admin_playback_history WHERE session_id = $1 AND media_item_id = $2`, source, canonical).Scan(&removed); err != nil || !removed {
+		t.Fatalf("moved session removed = %v, %v, want true", removed, err)
 	}
 }
 

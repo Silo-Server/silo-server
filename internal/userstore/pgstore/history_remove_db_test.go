@@ -82,7 +82,8 @@ func TestPostgresRemoveHistoryItemsDeletesTheirPlaysDB(t *testing.T) {
 		add(from, "p1", from, watched.Add(time.Hour))
 		if _, err := pool.Exec(ctx, `
 			INSERT INTO admin_playback_history (session_id, user_id, profile_id, media_item_id, media_file_id, play_method, started_at, ended_at)
-			VALUES ($2, $1, 'p1', $2, 1, 'direct_play', $4, $4),
+			VALUES ($2 || '-second', $1, 'p1', $2, 1, 'direct_play', $4, $4),
+			       ($2, $1, 'p1', $2, 1, 'direct_play', $4, $4),
 			       ($3, $1, 'p1', $3, 2, 'direct_play', $4, $4),
 			       ($2 || '-other', $1, 'p2', $2, 1, 'direct_play', $4, $4),
 			       ($2 || '-later', $1, 'p1', $2, 1, 'direct_play', $5, $5)`,
@@ -101,9 +102,10 @@ func TestPostgresRemoveHistoryItemsDeletesTheirPlaysDB(t *testing.T) {
 			VALUES ($1, 'p1', $2, $3, '-infinity')`, userID, from, watched); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := reattribute.Run(ctx, split, reattribute.Options{
-			FromContentID: from, ToContentID: to, MovedFileIDs: []int{1}, Mode: reattribute.HistoryModeKeep,
-		}); err != nil {
+		// Pause the split on the first session in ID order. A concurrent
+		// removal must wait here before locking the second session.
+		if _, err := split.Exec(ctx, `SELECT 1 FROM admin_playback_history
+			WHERE session_id = $1 FOR NO KEY UPDATE`, from); err != nil {
 			t.Fatal(err)
 		}
 		ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
@@ -122,6 +124,15 @@ func TestPostgresRemoveHistoryItemsDeletesTheirPlaysDB(t *testing.T) {
 			case <-time.After(10 * time.Millisecond):
 			}
 		}
+		if tag, err := split.Exec(ctx, `SELECT 1 FROM admin_playback_history
+			WHERE session_id = $1 FOR NO KEY UPDATE SKIP LOCKED`, from+"-second"); err != nil || tag.RowsAffected() != 1 {
+			t.Fatalf("removal blocked the split's second session: %v", err)
+		}
+		if _, err := reattribute.Run(ctx, split, reattribute.Options{
+			FromContentID: from, ToContentID: to, MovedFileIDs: []int{1}, Mode: reattribute.HistoryModeKeep,
+		}); err != nil {
+			t.Fatal(err)
+		}
 		if err := split.Commit(ctx); err != nil {
 			t.Fatal(err)
 		}
@@ -130,12 +141,12 @@ func TestPostgresRemoveHistoryItemsDeletesTheirPlaysDB(t *testing.T) {
 		}
 		var all int
 		var correct bool
-		if err := pool.QueryRow(ctx, `SELECT count(*), bool_and(history_removed = (session_id = $2))
+		if err := pool.QueryRow(ctx, `SELECT count(*), bool_and(history_removed = (session_id IN ($2, $2 || '-second')))
 			FROM admin_playback_history WHERE media_item_id = $1`, to, from).Scan(&all, &correct); err != nil {
 			t.Fatal(err)
 		}
-		if all != 4 || !correct || count("p1", from) != 0 {
-			t.Fatalf("got %d target sessions, removal preserved %v; want all 4 and only the original session removed", all, correct)
+		if all != 5 || !correct || count("p1", from) != 0 {
+			t.Fatalf("got %d target sessions, removal preserved %v; want all 5 and only the original two sessions removed", all, correct)
 		}
 	})
 }
