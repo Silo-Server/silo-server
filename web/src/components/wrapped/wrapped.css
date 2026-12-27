@@ -752,7 +752,7 @@
   color: var(--muted-foreground);
 }
 .wr-poster:has(svg) {
-  background: linear-gradient(150deg, var(--wr-line), var(--wr-navy));
+  background: linear-gradient(150deg, var(--wr-line), transparent), var(--wr-navy);
 }
 .wr-release {
   display: inline-block;
