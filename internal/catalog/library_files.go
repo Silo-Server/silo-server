@@ -26,7 +26,7 @@ type fileLibrary struct {
 	kind     string
 }
 
-func fileLibraries(ctx context.Context, db rowQuerier, filter string, args []any, lock bool) ([]fileLibrary, error) {
+func fileLibraries(ctx context.Context, db rowQuerier, filter string, args []any, lock string) ([]fileLibrary, error) {
 	query := `
 		SELECT mf.id, mf.file_path, mil.media_folder_id, p.path, lib.type
 		FROM (SELECT id, file_path, content_id, extra_id, media_folder_id
@@ -38,10 +38,7 @@ func fileLibraries(ctx context.Context, db rowQuerier, filter string, args []any
 		WHERE mil.media_folder_id <> mf.media_folder_id
 		  AND p.path NOT IN ('', '.')
 		  AND (mf.file_path = p.path OR starts_with(mf.file_path, rtrim(p.path, '/') || '/'))
-		ORDER BY mf.id, lib.enabled DESC, mil.media_folder_id, length(p.path)`
-	if lock {
-		query += " FOR SHARE OF mil, p"
-	}
+		ORDER BY mf.id, lib.enabled DESC, mil.media_folder_id, length(p.path)` + lock
 	rows, err := db.Query(ctx, query, args...)
 	if err != nil {
 		return nil, err
@@ -57,45 +54,37 @@ func fileLibraries(ctx context.Context, db rowQuerier, filter string, args []any
 	}), err
 }
 
-// Check ignore rules outside the transaction.
-func checkFileLibraries(ctx context.Context, choices []fileLibrary) (map[fileLibrary]bool, error) {
+type fileDestination struct {
+	folderID   int
+	unverified bool
+}
+
+// Read ignore rules without holding a connection or any row locks. Prefer
+// the first confirmed destination over one whose rules could not be read.
+func checkFileLibraries(ctx context.Context, choices []fileLibrary) (map[int]fileDestination, error) {
 	rules := make(scanignore.FileFilter)
-	allowed := make(map[fileLibrary]bool, len(choices))
+	destinations := make(map[int]fileDestination, len(choices))
 	for _, c := range choices {
 		if err := ctx.Err(); err != nil {
 			return nil, err
 		}
+		dest, found := destinations[c.id]
+		if found && !dest.unverified {
+			continue
+		}
 		root := filepath.Clean(c.root)
 		if scanignore.SkippedFileName(c.path) || (librarykind.IsMovie(c.kind) && scanignore.MovieSupplementalPath(c.path, root)) {
-			allowed[c] = false
 			continue
 		}
 		ignored, err := rules.FileIgnored(c.path, root)
-		// An unavailable mount cannot prove the surviving library excludes
-		// this path. Keep the row until a successful scan can decide.
-		allowed[c] = err != nil || !ignored
-	}
-	return allowed, ctx.Err()
-}
-
-// Use only rows still locked by this cleanup. A concurrent scan that took
-// a file has already preserved it. Only a newly eligible destination needs
-// a fresh check of the filesystem.
-func chooseFileLibraries(current []fileLibrary, allowed map[fileLibrary]bool) (moved, owners []int, err error) {
-	for _, c := range current {
-		if len(moved) > 0 && moved[len(moved)-1] == c.id {
-			continue
-		}
-		keep, checked := allowed[c]
-		if !checked {
-			return nil, nil, errFileLibrariesChanged
-		}
-		if keep {
-			moved = append(moved, c.id)
-			owners = append(owners, c.folderID)
+		switch {
+		case err != nil && !found:
+			destinations[c.id] = fileDestination{folderID: c.folderID, unverified: true}
+		case err == nil && !ignored:
+			destinations[c.id] = fileDestination{folderID: c.folderID}
 		}
 	}
-	return moved, owners, nil
+	return destinations, ctx.Err()
 }
 
 var errFileLibrariesChanged = errors.New("overlapping library paths changed during cleanup")
@@ -119,48 +108,34 @@ func RemoveLibraryFiles(ctx context.Context, pool *pgxpool.Pool, folderID int, i
 func removeLibraryFileBatch(ctx context.Context, pool *pgxpool.Pool, folderID int, ids []int, filter string, args []any) (int, error) {
 	lockArgs := append([]any{folderID}, args...)
 	lockArgs = append(lockArgs, ids)
+	sourceRemains := len(args) != 0
 	for range 3 {
-		// Read ignore files without holding a connection or any row locks.
-		choices, err := fileLibraries(ctx, pool, filter, lockArgs, false)
-		if err != nil {
-			return 0, err
-		}
-		allowed, err := checkFileLibraries(ctx, choices)
-		if err != nil {
-			return 0, err
-		}
-
 		var deleted int
-		err = retryOnDeadlock(ctx, func() error {
+		err := retryOnDeadlock(ctx, func() error {
 			deleted = 0
-			return pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
-				// Library edits replace the path rows. Hold the scan's source
-				// paths until both the transfer and the delete have committed.
-				if len(args) != 0 {
-					if _, err := tx.Exec(ctx, `SELECT 1 FROM media_folder_paths WHERE media_folder_id = $1 FOR SHARE`, folderID); err != nil {
-						return err
-					}
-				}
-				// A concurrent scan can take ownership or move the file. Lock
-				// only rows still in scope, then read their current links in a
-				// fresh snapshot after any wait for the file locks.
-				rows, err := tx.Query(ctx, "SELECT id FROM media_files WHERE "+filter+" ORDER BY id FOR UPDATE", lockArgs...)
-				if err != nil {
-					return err
-				}
-				locked, err := pgx.CollectRows(rows, pgx.RowTo[int])
+			choices, err := fileLibraries(ctx, pool, filter, lockArgs, "")
+			if err != nil {
+				return err
+			}
+			destinations, err := checkFileLibraries(ctx, choices)
+			if err != nil {
+				return err
+			}
+			err = pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
+				locked, current, err := lockLibraryFiles(ctx, tx, folderID, filter, lockArgs, sourceRemains, " NOWAIT")
 				if err != nil || len(locked) == 0 {
 					return err
 				}
-				current, err := fileLibraries(ctx, tx, "media_folder_id = $1 AND id = ANY($2)", []any{folderID, locked}, true)
-				if err != nil {
-					return err
+				// A scan may already have taken a file. For the rows we still
+				// own, losing a destination is as significant as gaining one.
+				choices = slices.DeleteFunc(choices, func(c fileLibrary) bool {
+					_, held := slices.BinarySearch(locked, c.id)
+					return !held
+				})
+				if !slices.Equal(choices, current) {
+					return errFileLibrariesChanged
 				}
-				moved, owners, err := chooseFileLibraries(current, allowed)
-				if err != nil {
-					return err
-				}
-				if err := transferSharedFiles(ctx, tx, folderID, moved, owners, len(args) != 0); err != nil {
+				if err := transferSharedFiles(ctx, tx, folderID, locked, destinations, sourceRemains); err != nil {
 					return err
 				}
 				return tx.QueryRow(ctx, `WITH deleted AS (
@@ -168,6 +143,17 @@ func removeLibraryFileBatch(ctx context.Context, pool *pgxpool.Pool, folderID in
 					RETURNING id, extra_id
 				)`+ClearEmptiedExtraStillsCTE+`
 				SELECT count(*) FROM deleted`, folderID, locked).Scan(&deleted)
+			})
+			if !isLockNotAvailable(err) {
+				return err
+			}
+			// A path edit can replace a row while a locking read waits.
+			// Wait without writing, then refresh both paths and ignore rules.
+			return pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
+				if _, _, err := lockLibraryFiles(ctx, tx, folderID, filter, lockArgs, sourceRemains, ""); err != nil {
+					return err
+				}
+				return errFileLibrariesChanged
 			})
 		})
 		if errors.Is(err, errFileLibrariesChanged) {
@@ -181,23 +167,53 @@ func removeLibraryFileBatch(ctx context.Context, pool *pgxpool.Pool, folderID in
 	return 0, errFileLibrariesChanged
 }
 
-func transferSharedFiles(ctx context.Context, tx pgx.Tx, folderID int, moved, owners []int, sourceRemains bool) error {
+func lockLibraryFiles(ctx context.Context, tx pgx.Tx, folderID int, filter string, args []any, sourceRemains bool, waitClause string) ([]int, []fileLibrary, error) {
+	if sourceRemains {
+		if _, err := tx.Exec(ctx, `SELECT 1 FROM media_folder_paths WHERE media_folder_id = $1 FOR SHARE`+waitClause, folderID); err != nil {
+			return nil, nil, err
+		}
+	}
+	rows, err := tx.Query(ctx, "SELECT id FROM media_files WHERE "+filter+" ORDER BY id FOR UPDATE"+waitClause, args...)
+	if err != nil {
+		return nil, nil, err
+	}
+	locked, err := pgx.CollectRows(rows, pgx.RowTo[int])
+	if err != nil || len(locked) == 0 {
+		return nil, nil, err
+	}
+	current, err := fileLibraries(ctx, tx, "media_folder_id = $1 AND id = ANY($2)", []any{folderID, locked}, " FOR SHARE OF mil, p"+waitClause)
+	return locked, current, err
+}
+
+func transferSharedFiles(ctx context.Context, tx pgx.Tx, folderID int, locked []int, destinations map[int]fileDestination, sourceRemains bool) error {
+	var moved, owners []int
+	var unverified []bool
+	for _, id := range locked {
+		if dest, ok := destinations[id]; ok {
+			moved = append(moved, id)
+			owners = append(owners, dest.folderID)
+			unverified = append(unverified, dest.unverified)
+		}
+	}
 	if len(moved) == 0 {
 		return nil
 	}
 
-	// Advance the sighting so an older scan's missing pass cannot retire
-	// the row under its new owner.
+	// Advance the sighting so an older scan cannot retire the transferred
+	// row. A departure belongs to the old library's group, but the provider
+	// check follows the file. Only a scan can clear a missing timestamp.
 	var items, episodes []string
 	if err := tx.QueryRow(ctx, `WITH moved AS (
-		UPDATE media_files mf SET media_folder_id = dest.folder_id, updated_at = clock_timestamp()
-		FROM unnest($2::bigint[], $3::bigint[]) dest(id, folder_id)
+		UPDATE media_files mf SET media_folder_id = dest.folder_id, updated_at = clock_timestamp(),
+			identity_json = mf.identity_json - 'pending_departure',
+			missing_since = COALESCE(mf.missing_since, CASE WHEN dest.unverified THEN clock_timestamp() END)
+		FROM unnest($2::bigint[], $3::bigint[], $4::boolean[]) dest(id, folder_id, unverified)
 		WHERE mf.media_folder_id = $1 AND mf.id = dest.id
 		RETURNING mf.content_id, mf.episode_id
 	)
 	SELECT array_agg(DISTINCT content_id) FILTER (WHERE content_id IS NOT NULL),
 	       array_agg(DISTINCT episode_id) FILTER (WHERE episode_id IS NOT NULL)
-	FROM moved`, folderID, moved, owners).Scan(&items, &episodes); err != nil {
+	FROM moved`, folderID, moved, owners, unverified).Scan(&items, &episodes); err != nil {
 		return err
 	}
 	// A scan has already reconciled the source library. Revisit only links

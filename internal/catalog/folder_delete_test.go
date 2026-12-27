@@ -152,6 +152,11 @@ func TestFolderDeleteKeepsMultiLibraryCollectionsDB(t *testing.T) {
 // The parent scanned last, so it owns the file row even though both libraries
 // list the movie. The child's rules exclude one of the editions.
 func TestFolderDeleteKeepsOverlappingLibraryFilesDB(t *testing.T) {
+	t.Run("destination path replaced", func(t *testing.T) { deleteOverlappingLibrary(t, true) })
+	t.Run("ignore rules changed during lock wait", func(t *testing.T) { deleteOverlappingLibrary(t, false) })
+}
+
+func deleteOverlappingLibrary(t *testing.T, replacePath bool) {
 	ctx := t.Context()
 	pool := newTestPool(t)
 	prefix := fmt.Sprintf("folder-delete-overlap-%d", time.Now().UnixNano())
@@ -163,7 +168,8 @@ func TestFolderDeleteKeepsOverlappingLibraryFilesDB(t *testing.T) {
 	if err := os.Mkdir(kids, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(kids+"/.ignore", []byte("Ignored.mkv\n"), 0o600); err != nil {
+	// A regular file in place of a directory makes rule lookup fail even as root.
+	if err := os.WriteFile(kids+"/Unavailable", nil, 0o600); err != nil {
 		t.Fatal(err)
 	}
 	batchEquivExec(t, pool, `INSERT INTO media_folder_paths (media_folder_id, path) VALUES ($1,$2), ($3,$4)`,
@@ -172,8 +178,9 @@ func TestFolderDeleteKeepsOverlappingLibraryFilesDB(t *testing.T) {
 
 	path := kids + "/Shared.mkv"
 	var fileID int
-	if err := pool.QueryRow(ctx, `INSERT INTO media_files (media_folder_id, content_id, file_path)
-		VALUES ($1,$2,$3) RETURNING id`, parent, shared, path).Scan(&fileID); err != nil {
+	if err := pool.QueryRow(ctx, `INSERT INTO media_files (media_folder_id, content_id, file_path, identity_json)
+		VALUES ($1,$2,$3,'{"pending_departure":{"key":"old","version":1,"root":"old","scan_id":"old"},"pending_provider_check":true}')
+		RETURNING id`, parent, shared, path).Scan(&fileID); err != nil {
 		t.Fatal(err)
 	}
 	batchEquivExec(t, pool, `INSERT INTO downloaded_subtitles (media_file_id, provider, language, format, s3_key)
@@ -189,8 +196,44 @@ func TestFolderDeleteKeepsOverlappingLibraryFilesDB(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	stats, err := NewFolderRepository(pool).DeleteWithStats(ctx, parent, nil)
+	var unverifiedID int
+	if err := pool.QueryRow(ctx, `INSERT INTO media_files (media_folder_id, content_id, file_path)
+		VALUES ($1,$2,$3) RETURNING id`, parent, shared, kids+"/Unavailable/Movie.mkv").Scan(&unverifiedID); err != nil {
+		t.Fatal(err)
+	}
+
+	// Hold the destination path until cleanup has read the old rules and
+	// is waiting on the path. Folder edits replace even unchanged paths.
+	edit, err := pool.Begin(ctx)
 	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = edit.Rollback(context.Background()) }()
+	if replacePath {
+		if _, err := edit.Exec(ctx, `DELETE FROM media_folder_paths WHERE media_folder_id = $1`, child); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := edit.Exec(ctx, `INSERT INTO media_folder_paths (media_folder_id, path) VALUES ($1,$2)`, child, kids); err != nil {
+			t.Fatal(err)
+		}
+	} else if _, err := edit.Exec(ctx, `SELECT 1 FROM media_folder_paths WHERE media_folder_id = $1 FOR UPDATE`, child); err != nil {
+		t.Fatal(err)
+	}
+	var stats *DeleteFolderStats
+	done := make(chan error, 1)
+	go func() {
+		var deleteErr error
+		stats, deleteErr = NewFolderRepository(pool).DeleteWithStats(ctx, parent, nil)
+		done <- deleteErr
+	}()
+	waitForLockWaiter(t, pool, edit.Conn().PgConn().PID())
+	if err := os.WriteFile(kids+"/.ignore", []byte("Ignored.mkv\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := edit.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := <-done; err != nil {
 		t.Fatal(err)
 	}
 	if stats.MediaFiles != 3 || stats.MediaItemLinks != 2 || stats.OrphanedItems != 1 {
@@ -208,6 +251,20 @@ func TestFolderDeleteKeepsOverlappingLibraryFilesDB(t *testing.T) {
 	}
 	if !kept {
 		t.Errorf("library %d lost shared file %d, its movie membership or its downloaded subtitle", child, fileID)
+	}
+	if err := pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM media_files
+		WHERE id = $1 AND identity_json = '{"pending_provider_check":true}'::jsonb)`, fileID).Scan(&kept); err != nil {
+		t.Fatal(err)
+	}
+	if !kept {
+		t.Error("expected only the source library's pending departure to be retired")
+	}
+	if err := pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM media_files
+		WHERE id = $1 AND media_folder_id = $2 AND missing_since IS NOT NULL)`, unverifiedID, child).Scan(&kept); err != nil {
+		t.Fatal(err)
+	}
+	if !kept {
+		t.Error("file with unreadable rules must keep its ID and stay unavailable until scanned")
 	}
 	if err := pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM media_files
 		WHERE id = $1 AND media_folder_id = $2 AND missing_since IS NOT NULL)`, missingID, child).Scan(&kept); err != nil {
