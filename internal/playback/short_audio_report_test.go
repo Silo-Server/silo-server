@@ -19,14 +19,14 @@ func TestShortAudioReadReleasesSegments(t *testing.T) {
 		short shortAudio
 		// The pipe can split a line anywhere.
 		report []string
+		ended  bool // as far as a look at the file can tell
 		// last is the last segment released, and 99 stands for all of them.
 		last int
 	}{
 		{name: "nothing read", last: 4},
 		{name: "one packet short of a segment", report: []string{"#tb 0: 1/1000\n0, 111900, 111900, 99, 9, 0x0\n"}, last: 4},
-		{name: "split lines", report: []string{"#tb 0: 1/10", "00\n#tb 1: 1/90000\n0, 113900, 11", "3990, 10, 9, 0x0\n0, 1140"}, last: 6},
-		{name: "video alone releases nothing", report: []string{"#tb 0: 1/1000\n#tb 1: 1/10\n0, 111000, 111000, 10, 9, 0x0\n1, 1280, 1280, 1, 9, 0x0\n"}, last: 4},
-		{name: "end of the file", report: []string{"#tb 0: 1/1000\n#tb 1: 1/10\n0, 111000, 111000, 10, 9, 0x0\n1, NOPTS, 1299, 1, 9, 0x0, F=0x0\n"}, last: 99},
+		{name: "split lines", report: []string{"#tb 0: 1/10", "00\nframe=1\n0, 113900, 11", "3990, 10, 9, 0x0\n0, 1140"}, last: 6},
+		{name: "no more sound in the file", report: []string{"#tb 0: 1/1000\n0, 111000, 111000, 10, 9, 0x0\n"}, ended: true, last: 99},
 		{name: "end of the track, known from the probe", short: shortAudio{audioEnd: 113}, report: []string{"#tb 0: 1/1000\n0, 112968, 112968, 32, 9, 0x0\n"}, last: 99},
 		{name: "track over before the run", short: shortAudio{audioEnd: 105}, last: 99},
 	}
@@ -38,6 +38,7 @@ func TestShortAudioReadReleasesSegments(t *testing.T) {
 					t.Fatal(n, err)
 				}
 			}
+			read.ended = tc.ended
 			for number := range 30 {
 				if got, want := read.reaches(number), number <= tc.last; got != want && number >= 5 {
 					t.Errorf("segment %d released: %v, want %v", number, got, want)
@@ -80,25 +81,27 @@ func TestShortAudioReadDropsRuns(t *testing.T) {
 // A run is stuck when FFmpeg neither reads the second input nor encodes, for a
 // reason of its own. Each case is a run that said the last thing a while ago.
 func TestShortAudioReadStalls(t *testing.T) {
-	sound := "#tb 0: 1/1000\n#tb 1: 1/10\n0, 111000, 111000, 10, 9, 0x0\n"
+	sound := "#tb 0: 1/1000\n0, 111000, 111000, 10, 9, 0x0\n"
+	over := shortAudio{audioEnd: 111}
 	tests := []struct {
 		name, report string
 		short        shortAudio
 		quiet        time.Duration
-		// then is reported, or the throttler holds FFmpeg, before the check.
-		then      string
-		throttled bool
-		want      bool
+		// then is reported, or the throttler holds FFmpeg, or a look at the
+		// file gets on, before the check.
+		then             string
+		throttled, looks bool
+		want             bool
 	}{
 		{name: "inputs not open", quiet: 11 * time.Second, want: true},
 		{name: "inputs not open, after the end of the track", short: shortAudio{audioEnd: 105}, quiet: 11 * time.Second, want: true},
 		{name: "nothing read since they opened", report: "frame=0\n", quiet: 11 * time.Second, want: true},
 		{name: "stopped in the sound", report: sound + "frame=40\n", quiet: 11 * time.Second, want: true},
-		{name: "stopped after the sound", short: shortAudio{audioEnd: 111}, report: sound + "1, 1200, 1200, 1, 9, 0x0\nframe=40\n", quiet: 11 * time.Second, want: true},
+		{name: "stopped after the sound", short: over, report: sound + "frame=40\n", quiet: 11 * time.Second, want: true},
 		{name: "short pause", report: sound + "frame=40\n", quiet: 9 * time.Second},
 		{name: "ahead of a slow encode", report: sound + "frame=40\n", quiet: 11 * time.Second, then: "frame=41\n"},
 		{name: "the same count again", report: sound + "frame=40\n", quiet: 11 * time.Second, then: "frame=40\nprogress=continue\n", want: true},
-		{name: "reading on after the sound", short: shortAudio{audioEnd: 111}, report: sound + "frame=40\n", quiet: 11 * time.Second, then: "1, 1201, 1201, 1, 9, 0x0\n"},
+		{name: "reading on after the sound", short: over, report: sound + "frame=40\n", quiet: 11 * time.Second, looks: true},
 		{name: "before the first picture", report: sound + "frame=0\n", quiet: 11 * time.Second},
 		{name: "no first picture", report: sound + "frame=0\n", quiet: 21 * time.Second, want: true},
 		{name: "held by the throttler", report: sound + "frame=40\n", quiet: time.Hour, throttled: true},
@@ -115,14 +118,65 @@ func TestShortAudioReadStalls(t *testing.T) {
 			write(tc.report)
 			r.movedAt = r.movedAt.Add(-tc.quiet)
 			write(tc.then)
-			if tc.throttled {
-				if cut, _ := r.check(dir, true); cut {
-					t.Fatal("cut while the throttler holds FFmpeg")
-				}
+			r.lookMoves = tc.looks
+			if tc.throttled && r.check(dir, true) == shortAudioCut {
+				t.Fatal("cut while the throttler holds FFmpeg")
 			}
 			// The time FFmpeg was held does not count after it is let go.
-			if cut, _ := r.check(dir, false); cut != tc.want {
+			if cut := r.check(dir, false) == shortAudioCut; cut != tc.want {
 				t.Fatalf("cut = %v, want %v", cut, tc.want)
+			}
+		})
+	}
+}
+
+// The server reads the file itself only for silence that nothing accounts for,
+// and in a long pause. It does so once for each point the sound has got to.
+func TestShortAudioReadLooksAtTheFile(t *testing.T) {
+	const more = "0, 111500, 111500, 10, 9, 0x0\n"
+	over := make(chan struct{})
+	close(over)
+	tests := []struct {
+		name    string
+		short   shortAudio
+		quiet   time.Duration
+		silence bool
+		looked  chan struct{} // closed when the look at the sound so far is over
+		then    string        // reported after that look
+		want    shortAudioVerdict
+	}{
+		{name: "sound goes on", want: shortAudioGoOn},
+		{name: "pause", quiet: 6 * time.Second, want: shortAudioLook},
+		{name: "pause in a track whose end is known", short: shortAudio{audioEnd: 120}, quiet: 6 * time.Second, want: shortAudioGoOn},
+		{name: "pause after the known end", short: shortAudio{audioEnd: 111}, quiet: 6 * time.Second, want: shortAudioLook},
+		{name: "same pause", quiet: 6 * time.Second, looked: over, want: shortAudioGoOn},
+		{name: "silence", silence: true, want: shortAudioLook},
+		{name: "silence in a track whose end is known", short: shortAudio{audioEnd: 120}, silence: true, want: shortAudioCut},
+		{name: "silence, still looking", silence: true, looked: make(chan struct{}), want: shortAudioGoOn},
+		{name: "silence in place of sound", silence: true, looked: over, want: shortAudioCut},
+		{name: "silence after more sound", silence: true, looked: over, then: more, want: shortAudioLook},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			dir, run := t.TempDir(), reportedRun(tc.short)
+			r := newShortAudioRead(run, dir)
+			write := func(report string) {
+				if _, err := r.Write([]byte(report)); err != nil {
+					t.Fatal(err)
+				}
+			}
+			write("#tb 0: 1/1000\n0, 111000, 111000, 10, 9, 0x0\nframe=40\n")
+			r.looked, r.lookedFrom = tc.looked, r.audio
+			write(tc.then)
+			r.movedAt = r.movedAt.Add(-tc.quiet)
+			r.reportedAt = r.reportedAt.Add(-time.Minute)
+			if tc.silence {
+				if err := os.WriteFile(filepath.Join(dir, segmentFilename(6, run)), []byte("silence"), 0o600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if got := r.check(dir, false); got != tc.want {
+				t.Fatalf("verdict %d, want %d", got, tc.want)
 			}
 		})
 	}
@@ -137,21 +191,21 @@ func TestShortAudioReadIsOverWithTheSilence(t *testing.T) {
 		t.Fatal(err)
 	}
 	r.reportedAt = r.reportedAt.Add(-time.Minute)
-	if _, over := r.check(dir, false); over {
+	if r.check(dir, false) == shortAudioOver {
 		t.Fatal("over before any silence")
 	}
 	if err := os.WriteFile(filepath.Join(dir, segmentFilename(6, run)), []byte("silence"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if cut, over := r.check(dir, false); cut || !over {
-		t.Fatalf("cut = %v, over = %v", cut, over)
+	if got := r.check(dir, false); got != shortAudioOver {
+		t.Fatalf("verdict %d, want over", got)
 	}
 }
 
 // Segments that an earlier run wrote are not this run's silence, until it
 // replaces them.
 func TestShortAudioReadKeepsEarlierSegments(t *testing.T) {
-	dir, run := t.TempDir(), reportedRun(shortAudio{})
+	dir, run := t.TempDir(), reportedRun(shortAudio{audioEnd: 120})
 	write := func(number int, content string) string {
 		path := filepath.Join(dir, segmentFilename(number, run))
 		if err := os.WriteFile(path+".tmp", []byte(content), 0o600); err != nil {
@@ -172,11 +226,11 @@ func TestShortAudioReadKeepsEarlierSegments(t *testing.T) {
 	before, replaced := write(4, "earlier"), write(6, "earlier")
 	read := newShortAudioRead(run, dir)
 	read.reportedAt = time.Now().Add(-time.Minute)
-	if cut, _ := read.check(dir, false); cut || !released(read, before, 4) || !released(read, replaced, 6) {
+	if read.check(dir, false) == shortAudioCut || !released(read, before, 4) || !released(read, replaced, 6) {
 		t.Fatal("an earlier run's segment counts as this run's")
 	}
 	write(6, "silence")
-	if cut, _ := read.check(dir, false); !cut || released(read, replaced, 6) || !read.drop(os.ErrProcessDone, false) {
+	if read.check(dir, false) != shortAudioCut || released(read, replaced, 6) || !read.drop(os.ErrProcessDone, false) {
 		t.Fatal("silence is not noticed")
 	}
 	read.removeSilenced(dir)

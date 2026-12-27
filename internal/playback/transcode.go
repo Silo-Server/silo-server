@@ -944,12 +944,16 @@ func (s *TranscodeSession) monitorFFmpeg(ctx context.Context, cmd *exec.Cmd, don
 		}()
 	}
 	soundRead, _ := cmd.Stdout.(*shortAudioRead)
-	exited := make(chan struct{})
-	if soundRead != nil {
-		go soundRead.watch(run.OutputDir, exited, s.throttled, func() { killFFmpeg(cmd) })
-	}
+	exited, watched := make(chan struct{}), make(chan struct{})
+	go func() {
+		defer close(watched)
+		if soundRead != nil {
+			soundRead.watch(ctx, run.OutputDir, exited, s.throttled, func() { killFFmpeg(cmd) })
+		}
+	}()
 	waitErr := cmd.Wait()
 	close(exited)
+	<-watched
 	if groups := s.copyGroups; groups != nil {
 		// A short read can exit zero. A later seek that cancels this
 		// run must not make its incomplete last segment reusable.
@@ -966,6 +970,7 @@ func (s *TranscodeSession) monitorFFmpeg(ctx context.Context, cmd *exec.Cmd, don
 	// flushing/logging so slow diagnostics cannot make the allocator count a
 	// process that has already exited.
 	releaseHWDevice()
+	soundRead.settle(ctx, waitErr == nil && ctx.Err() == nil)
 	if processExited != nil {
 		// The final groups remain to be assembled after FFmpeg exits. Keep
 		// waiters alive and prevent another run from replacing these groups
@@ -1002,6 +1007,7 @@ func (s *TranscodeSession) monitorFFmpeg(ctx context.Context, cmd *exec.Cmd, don
 		endedCleanly = false
 	} else {
 		soundRead.removeSilenced(run.OutputDir)
+		s.learnShortAudioEnd(soundRead)
 	}
 	s.running = false
 	s.waitErr = waitErr

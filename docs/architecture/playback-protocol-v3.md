@@ -1322,14 +1322,21 @@ is read through before the encode goes on.
 
 A failed read looks like the end of the sound to FFmpeg, which goes on with
 silence in its place and, when the file is cut off there, need not log anything. So
-the run also lists on stdout, as `framecrc` lines, the packets it reads from the
-second input. The server hands out a segment only when the sound up to the
-segment's end has been read, or when the read got to the end of the track: to the
-last packet that the look at the end of the file found or, if it found none, to the
-end of the video. Until then the segment counts as not yet written.
+the run also lists on stdout, as `framecrc` lines, the packets of the track that
+it reads from the second input. The server hands out a segment only when the sound
+up to the segment's end has been read, or when the read got to the end of the
+track. Until then the segment counts as not yet written.
 
-A run that ends without getting there, writes a segment that starts after the last
-sound it read, or logs `Error during demuxing` is stopped and its segments are
+The end of the track is the last packet that the look at the end of the file
+found. If it found none, the server looks once more when the run writes silence or
+ends: `ffprobe` reads the packets from the last sound that the run got, and the
+track is over when none of it follows up to the end of the video. The session
+keeps that end for later runs. The run can't list the video of its second input
+instead: FFmpeg 8.1 can lock up when it copies a second stream of that input, and
+did so in about one of five runs at a low frame rate.
+
+A run that ends without getting there, writes a segment of silence before the
+track is over, or logs `Error during demuxing` is stopped and its segments are
 deleted. The segment requests that wait for it restart FFmpeg, and the session
 plays on without the silent input. That includes a request that restarted FFmpeg
 itself, for a seek, and got such a run: it restarts FFmpeg once more. A seek that
@@ -1341,11 +1348,11 @@ without that input and reports no error. The run therefore also writes how many
 pictures it has encoded to stdout, and is stopped after ten seconds without a
 packet or a picture, or twenty before the first picture. Time that the throttler
 holds FFmpeg does not count. While FFmpeg leaves the input alone because the video
-is behind, pictures still come out. In the files that FFmpeg reads as a whole for
-one track, which is all but MP4, the run lists the video's packets too, so reading
-the long rest of a file after the last sound is not taken for a stop. Once a
-segment of silence is written the second input is over, and the run is no longer
-watched.
+is behind, pictures still come out. FFmpeg can also be reading the long rest of a
+file after the last sound, or a long pause. After five seconds the server
+therefore looks itself, as above, and as long as `ffprobe` gets on through a part
+without the sound, that time does not count either. Once a segment of silence is
+written and the track is over, the run is no longer watched.
 
 When this happens before the first playlist, the start runs once more without the
 silent input, within the same startup wait, before it reports a failure. A restart

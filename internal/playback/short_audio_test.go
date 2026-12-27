@@ -133,6 +133,91 @@ func TestTranscodeCarriesAudioToTheEndOfTheVideo(t *testing.T) {
 	}
 }
 
+// FFmpeg 8.1 locked up in one of five runs like these when the run also listed
+// the second input's video. They are repeated because one run proves little.
+func TestShortAudioAtALowFrameRate(t *testing.T) {
+	ffmpeg, _ := realFFmpeg(t)
+	for _, rate := range []string{"0.5", "2", "5"} {
+		t.Run(rate, func(t *testing.T) {
+			source := filepath.Join(t.TempDir(), "source.mkv")
+			if output, err := exec.CommandContext(t.Context(), ffmpeg, "-v", "error", "-f", "lavfi", "-i", "testsrc2=size=64x64:duration=30:rate="+rate,
+				"-f", "lavfi", "-i", "sine=frequency=440:sample_rate=48000:duration=10", "-c:v", "libx264", "-preset", "ultrafast", "-g", "1", "-c:a", "ac3", source).CombinedOutput(); err != nil {
+				t.Fatalf("fixture: %v: %s", err, output)
+			}
+			for run := range 10 {
+				t.Run(strconv.Itoa(run), func(t *testing.T) {
+					t.Parallel()
+					ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
+					defer cancel()
+					session, err := StartTranscode(ctx, TranscodeOpts{
+						InputPath: source, OutputDir: t.TempDir(), FFmpegPath: ffmpeg, HWAccel: HWAccelNone, SourceVideoCodec: "h264",
+						TargetCodecVideo: "h264", TargetCodecAudio: audioCodecAACV3, TotalDuration: 30, SegmentDuration: 2,
+					})
+					if err != nil {
+						t.Fatal(err)
+					}
+					t.Cleanup(func() { _ = session.Close() })
+					select {
+					case <-session.Done():
+					case <-ctx.Done():
+						t.Fatal("transcode did not finish")
+					}
+					if drops := session.shortAudioDropCount(); drops != 0 {
+						t.Fatal("a healthy run was thrown away")
+					}
+					end := packetSpans(ctx, t, mediaprobe.FFprobePathFromFFmpeg(ffmpeg), filepath.Join(session.Opts().OutputDir, "seg_00014.ts"))
+					if end["audio"][1] < 29.8 {
+						t.Errorf("sound ends at %.2f s, want the video's end", end["audio"][1])
+					}
+				})
+			}
+		})
+	}
+}
+
+// Only a read that gets to the end of the video tells that the sound is over.
+func TestSoundIsOver(t *testing.T) {
+	ffmpeg, _ := realFFmpeg(t)
+	ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
+	defer cancel()
+	for _, file := range []string{"source.mkv", "source.mp4", "source.ts"} {
+		source := filepath.Join(t.TempDir(), file)
+		makeSoundSource(ctx, t, ffmpeg, source, []soundSpan{{0, 4}, {12, 15}})
+		opts := resolveShortAudio(ctx, TranscodeOpts{
+			InputPath: source, FFmpegPath: ffmpeg, TargetCodecVideo: "h264", TargetCodecAudio: audioCodecAACV3, AudioTrackIndex: 1, TotalDuration: 30,
+		})
+		if !fillsShortAudio(opts) {
+			t.Fatalf("%s: audio not found to be short", file)
+		}
+		for _, tc := range []struct {
+			name       string
+			from       float64
+			over, move bool
+		}{
+			{name: "in the sound", from: 2},
+			{name: "in a pause", from: 4.1, move: true},
+			{name: "after the last sound", from: 15.1, over: true, move: true},
+			{name: "at the end", from: 29.9, over: true},
+		} {
+			moved := false
+			over, err := soundIsOver(ctx, opts, opts.shortAudio.fileStart+tc.from, func() { moved = true })
+			if err != nil || over != tc.over || moved != tc.move {
+				t.Errorf("%s, %s: over = %v, moved = %v, %v", file, tc.name, over, moved, err)
+			}
+		}
+		data, err := os.ReadFile(source)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(source, data[:len(data)*3/4], 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if over, err := soundIsOver(ctx, opts, opts.shortAudio.fileStart+15.1, func() {}); over || err == nil {
+			t.Errorf("%s, cut off: over = %v, %v", file, over, err)
+		}
+	}
+}
+
 func realFFmpeg(t *testing.T) (ffmpeg, ffprobe string) {
 	t.Helper()
 	if testing.Short() {

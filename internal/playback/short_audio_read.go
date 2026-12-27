@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"fmt"
+	"log/slog"
 	"math"
 	"os"
 	"path/filepath"
@@ -32,6 +33,9 @@ const (
 	// shortAudioWarmupTimeout replaces it until the first picture is encoded:
 	// after a seek FFmpeg can have a lot to decode before that.
 	shortAudioWarmupTimeout = 2 * shortAudioStallTimeout
+	// shortAudioLookAfter is how long such a pause lasts before the server looks
+	// whether FFmpeg reads through a part of the file without the sound.
+	shortAudioLookAfter = shortAudioStallTimeout / 2
 )
 
 // shortAudioRead follows how far one filled run has read the short track. The
@@ -41,7 +45,8 @@ const (
 // FFmpeg takes the end of that input for the end of the sound, and need not say
 // anything when a file is cut off there: it writes silence and exits 0. So a
 // segment counts as written only once all sound up to its end was read, or once
-// the read got to the end of the track.
+// the read got to the end of the track. Where that is, the probe has seen, or
+// the server looks for itself after the last sound that was read (look).
 type shortAudioRead struct {
 	run   TranscodeOpts
 	start float64 // of the run, on the file's clock
@@ -49,18 +54,24 @@ type shortAudioRead struct {
 	// segment that is still the same file is not this run's.
 	kept map[int]os.FileInfo
 
-	mu           sync.Mutex
-	partial      []byte
-	ticks        [2]float64 // seconds per timestamp tick, for each reported stream
-	audio, video float64    // end of what was read
-	reported     bool
-	reportedAt   time.Time // or when the run began
-	started      bool      // all inputs are open
-	pictures     int
-	movedAt      time.Time // last packet, picture, or moment that the throttler held FFmpeg
-	cut          bool      // stopped by watch
-	dropped      bool
-	retried      bool
+	mu         sync.Mutex
+	partial    []byte
+	tick       float64 // seconds per timestamp tick
+	audio      float64 // end of the sound read
+	reported   bool
+	reportedAt time.Time // or when the run began
+	started    bool      // all inputs are open
+	pictures   int
+	movedAt    time.Time // last packet, picture, or moment that the throttler held FFmpeg or a look got on
+	cut        bool      // stopped by watch
+	dropped    bool
+	retried    bool
+
+	looked     chan struct{} // closed when the last look is over; nil before the first
+	lookedFrom float64
+	lookMoves  bool // since the last check
+	ended      bool // a look found no sound after what was read
+	stopLook   context.CancelFunc
 }
 
 // newShortAudioRead returns nil for a run that fills no short audio.
@@ -92,9 +103,9 @@ func (r *shortAudioRead) eachSegment(outputDir string, visit func(number int, in
 	}
 }
 
-// Write takes FFmpeg's framecrc output: "#tb 0: 1/1000" for each stream, then
-// "0, dts, pts, duration, ..." for each packet. Stream 0 is the short track.
-// Between them come the blocks of -progress, with "frame=123" among others.
+// Write takes FFmpeg's framecrc output for the short track: "#tb 0: 1/1000",
+// then "0, dts, pts, duration, ..." for each packet. Between them come the
+// blocks of -progress, with "frame=123" among others.
 func (r *shortAudioRead) Write(p []byte) (int, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -118,18 +129,13 @@ func (r *shortAudioRead) reportLocked(line string) {
 		}
 		return
 	}
-	var stream int
 	var num, den float64
-	if n, _ := fmt.Sscanf(line, "#tb %d: %f/%f", &stream, &num, &den); n == 3 && stream >= 0 && stream < len(r.ticks) && den > 0 {
-		r.ticks[stream] = num / den
+	if n, _ := fmt.Sscanf(line, "#tb 0: %f/%f", &num, &den); n == 2 && den > 0 {
+		r.tick = num / den
 		return
 	}
 	fields := strings.Split(line, ",")
-	if len(fields) < 4 {
-		return
-	}
-	stream, err := strconv.Atoi(strings.TrimSpace(fields[0]))
-	if err != nil || stream < 0 || stream >= len(r.ticks) {
+	if len(fields) < 4 || fields[0] != "0" {
 		return
 	}
 	r.started, r.reported, r.reportedAt = true, true, time.Now()
@@ -139,22 +145,13 @@ func (r *shortAudioRead) reportLocked(line string) {
 		return
 	}
 	duration, _ := strconv.ParseInt(strings.TrimSpace(fields[3]), 10, 64)
-	end := float64(pts+duration) * r.ticks[stream]
-	if stream == 0 {
-		r.audio = max(r.audio, end)
-	} else {
-		r.video = max(r.video, end)
-	}
+	r.audio = max(r.audio, float64(pts+duration)*r.tick)
 }
 
-// doneLocked reports whether the read got to the end of the track. If the probe
-// saw no sound at the end of the file, only the video there can tell.
+// doneLocked reports whether the read got to the end of the track.
 func (r *shortAudioRead) doneLocked() bool {
-	short := r.run.shortAudio
-	if short.audioEnd > 0 {
-		return r.audio >= short.audioEnd-shortAudioEndTolerance
-	}
-	return r.video >= short.videoEnd-shortAudioSeconds
+	known := r.run.shortAudio.audioEnd
+	return r.ended || known > 0 && r.audio >= known-shortAudioEndTolerance
 }
 
 // segmentStart is where the run cuts the segment, on the file's clock.
@@ -203,38 +200,152 @@ func (r *shortAudioRead) removeSilenced(outputDir string) {
 // watch calls stop when FFmpeg gets nothing more from the second input, or
 // writes silence in place of sound that it did not read. The segments are held
 // back anyway; this keeps a player from waiting for them until the run is over.
-func (r *shortAudioRead) watch(outputDir string, exited <-chan struct{}, throttled func() bool, stop func()) {
+func (r *shortAudioRead) watch(ctx context.Context, outputDir string, exited <-chan struct{}, throttled func() bool, stop func()) {
 	ticker := time.NewTicker(shortAudioWatchInterval)
 	defer ticker.Stop()
-	for over := false; !over; {
+	for {
 		select {
 		case <-exited:
 			return
 		case <-ticker.C:
 		}
-		var cut bool
-		if cut, over = r.check(outputDir, throttled()); cut {
+		switch r.check(outputDir, throttled()) {
+		case shortAudioCut:
 			stop()
 			return
+		case shortAudioOver:
+			return
+		case shortAudioLook:
+			r.look(ctx)
+		case shortAudioGoOn:
 		}
 	}
 }
 
-// check reports whether the run must be stopped, and whether it is past the
-// second input, so that nothing can go wrong with that any more.
-func (r *shortAudioRead) check(outputDir string, throttled bool) (cut, over bool) {
+type shortAudioVerdict int
+
+const (
+	shortAudioGoOn shortAudioVerdict = iota
+	// shortAudioCut: the run must be stopped.
+	shortAudioCut
+	// shortAudioOver: the run is past the second input, so that nothing can go
+	// wrong with that any more.
+	shortAudioOver
+	// shortAudioLook: only a look at the file can tell.
+	shortAudioLook
+)
+
+func (r *shortAudioRead) check(outputDir string, throttled bool) shortAudioVerdict {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if r.silencedLocked(outputDir) {
-		over = r.doneLocked()
-		r.cut = !over
-		return r.cut, over
+		switch {
+		case r.doneLocked():
+			return shortAudioOver
+		case r.unsureLocked():
+			return shortAudioLook
+		case r.run.shortAudio.audioEnd == 0 && r.lookingLocked():
+			return shortAudioGoOn
+		}
+		r.cut = true
+		return shortAudioCut
 	}
 	if throttled {
 		r.movedAt = time.Now()
 	}
-	r.cut = r.stalledLocked()
-	return r.cut, false
+	if r.lookMoves {
+		// The rest of the file takes that long to read, for FFmpeg as well.
+		r.lookMoves, r.movedAt = false, time.Now()
+	}
+	if r.stalledLocked() {
+		r.cut = true
+		return shortAudioCut
+	}
+	if r.started && time.Since(r.movedAt) >= shortAudioLookAfter && (r.unsureLocked() || r.doneLocked() && r.looked == nil) {
+		return shortAudioLook
+	}
+	return shortAudioGoOn
+}
+
+func (r *shortAudioRead) lookingLocked() bool {
+	select {
+	case <-r.looked:
+		return false
+	default:
+		return r.looked != nil
+	}
+}
+
+// unsureLocked reports whether a look has yet to tell if the sound read so far
+// is all there is.
+func (r *shortAudioRead) unsureLocked() bool {
+	return !r.doneLocked() && r.run.shortAudio.audioEnd == 0 && !r.lookingLocked() && (r.looked == nil || r.lookedFrom != r.audio)
+}
+
+// look starts to read the file after the last sound that the run got. It reads
+// what FFmpeg has just read or is about to, so mostly from memory.
+func (r *shortAudioRead) look(ctx context.Context) {
+	ctx, cancel := context.WithCancel(ctx)
+	looked := make(chan struct{})
+	r.mu.Lock()
+	from := r.audio
+	r.looked, r.lookedFrom, r.stopLook = looked, from, cancel
+	r.mu.Unlock()
+	go func() {
+		defer close(looked)
+		defer cancel()
+		ended, err := soundIsOver(ctx, r.run, from, func() {
+			r.mu.Lock()
+			r.lookMoves = true
+			r.mu.Unlock()
+		})
+		if err != nil && ctx.Err() == nil {
+			slog.WarnContext(ctx, "end of the audio not found", "component", "playback", "playback_session_id", r.run.LogSessionID(), "error", err)
+		}
+		r.mu.Lock()
+		r.ended = r.ended || ended
+		r.mu.Unlock()
+	}()
+}
+
+// settle ends the looks of a run whose FFmpeg is gone. If that ended by itself,
+// it can have written silence just before, so a look must tell first.
+func (r *shortAudioRead) settle(ctx context.Context, endedByItself bool) {
+	if r == nil {
+		return
+	}
+	for {
+		r.mu.Lock()
+		looked, stop := r.looked, r.stopLook
+		r.mu.Unlock()
+		if looked != nil {
+			if !endedByItself {
+				stop()
+			}
+			<-looked
+		}
+		r.mu.Lock()
+		unsure := r.unsureLocked()
+		r.mu.Unlock()
+		if !endedByItself || !unsure {
+			return
+		}
+		r.look(ctx)
+	}
+}
+
+// foundEnd is where the run found the end of the track, or 0. A run that began
+// after it cannot tell where it is.
+func (r *shortAudioRead) foundEnd() float64 {
+	if r == nil {
+		return 0
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if !r.ended || r.audio <= r.start {
+		return 0
+	}
+	return r.audio
 }
 
 // stalledLocked reports whether FFmpeg waits for the second input. A source can
@@ -243,8 +354,9 @@ func (r *shortAudioRead) check(outputDir string, throttled bool) (cut, over bool
 //
 // FFmpeg also leaves the input alone for as long as it is ahead of the video.
 // Pictures come out all that time, unless the first one is still being decoded.
-// No picture and no packet means that it is stuck. The input being read to the
-// end of the file does not look like that either: all of it is reported.
+// No picture and no packet means that it is stuck, or that it reads through a
+// part of the file without the sound. For as long as the server's own look at
+// that part gets on, it is not taken for stuck.
 func (r *shortAudioRead) stalledLocked() bool {
 	timeout := shortAudioStallTimeout
 	if r.started && r.pictures == 0 && (r.reported || r.doneLocked()) {
