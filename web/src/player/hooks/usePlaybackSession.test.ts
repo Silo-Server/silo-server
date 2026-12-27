@@ -589,6 +589,49 @@ describe("usePlaybackSession quality changes", () => {
     });
 
     it.each([
+      { failure: "before", first: "start" },
+      { failure: "during", first: "start" },
+      { failure: "during", first: "audio" },
+    ])(
+      "keeps a pick when the old decoder fails $failure a switch ($first finishes first)",
+      async ({ failure, first }) => {
+        const audio = deferred<Response>();
+        const session = await playCapped([() => audio.promise]);
+        const { result, sent, unmount } = session;
+        act(() => result.current.switchAudioTrack(1, 40));
+        await waitFor(() => expect(sent()).toHaveLength(2));
+
+        const failDecoder = () =>
+          act(() => result.current.recoverFromFailure({ classification: "decoder_error" }, 45));
+        if (failure === "before") {
+          failDecoder();
+          // Recovery still takes priority on the session that failed.
+          const blocked = vi.fn();
+          act(() => result.current.changeQuality("1080p-medium", 46, undefined, blocked));
+          expect(blocked).toHaveBeenCalledWith(undefined);
+          expect(result.current.qualityPreference).toBe("auto");
+        }
+        const { releaseStart, releasePick, requests } = await holdVersionSwitch(session);
+        if (failure === "during") failDecoder();
+        act(() => result.current.changeQuality("2160p-low", 51));
+        if (first === "start") await releaseStart();
+        await act(async () => audio.resolve(jsonResponse(playable("session-1"))));
+        if (first === "audio") await releaseStart();
+
+        await waitFor(() => expect(requests).toHaveLength(1));
+        expect(requests[0]).toMatchObject({
+          operation: "quality_change",
+          quality_preference: "2160p-low",
+        });
+        expect(requests[0]).not.toHaveProperty("bandwidth_cap_kbps");
+        await releasePick();
+        await waitFor(() => expect(result.current.savedCapIgnored).toBe(true));
+        expect(sent()).toHaveLength(2);
+        unmount();
+      },
+    );
+
+    it.each([
       { outcome: "accepted", cap: 1_000 },
       { outcome: "superseded", cap: 1_000 },
       { outcome: "refused", cap: 1_500 },

@@ -759,6 +759,7 @@ export function usePlaybackSession(
   const pendingManualQualityRef = useRef(false);
   const inFlightQualityRef = useRef<QualityIntent | null>(null);
   const startingRef = useRef<{
+    previousSessionId: string | null;
     qualitySeq: number;
     pendingQuality?: { send: () => void; onFailure: () => void };
   } | null>(null);
@@ -919,6 +920,13 @@ export function usePlaybackSession(
       reconnect.timer = null;
     }
     if (recovered) reconnect.recoveredAt = Date.now();
+  }, []);
+
+  const discardQueuedReplan = useCallback(() => {
+    const displaced = pendingReplanRef.current;
+    pendingReplanRef.current = null;
+    displaced?.onFailure?.();
+    displaced?.resolve(false);
   }, []);
 
   const beginAdoption = useCallback((loadSequence: number) => {
@@ -1386,7 +1394,11 @@ export function usePlaybackSession(
       const adoptedManualPick = pendingManualQualityRef.current;
       // A superseding start already includes the latest selection.
       startingRef.current?.pendingQuality?.onFailure();
-      startingRef.current = { qualitySeq: qualitySelectionSeq };
+      startingRef.current = { previousSessionId, qualitySeq: qualitySelectionSeq };
+      // The old queue can no longer dispatch on this load. In particular,
+      // its recovery must not outrank a pick for the replacement session.
+      discardQueuedReplan();
+      subtitleRefreshOwedRef.current = false;
       const previousAttempt = {
         playbackAttemptId: playbackAttemptIdRef.current,
         planAttemptId: planAttemptIdRef.current,
@@ -1644,6 +1656,7 @@ export function usePlaybackSession(
     [
       adoptDecision,
       beginAdoption,
+      discardQueuedReplan,
       endAdoption,
       endReconnect,
       explicitAudioTrackIndex,
@@ -1774,10 +1787,15 @@ export function usePlaybackSession(
       const plan = planRef.current;
       const sessionId = sessionIdRef.current;
       const playbackAttemptId = playbackAttemptIdRef.current;
-      if (
-        options.operation === "failure_recovery" ||
-        options.operation === "seek_failure_recovery"
-      ) {
+      const isFailureRecovery =
+        options.operation === "failure_recovery" || options.operation === "seek_failure_recovery";
+      if (isFailureRecovery) {
+        // A late failure from the outgoing transport cannot be recovered
+        // with the replacement's attempt id, even if the old audio finishes first.
+        if (startingRef.current?.previousSessionId === sessionId) {
+          onFailure?.();
+          return false;
+        }
         failedTransportRevisionRef.current = planRevisionRef.current;
       }
       if (!plan || !sessionId || !playbackAttemptId) {
@@ -1791,8 +1809,6 @@ export function usePlaybackSession(
         // Whatever happens to a Restore here, its `clear` is owed to the next
         // request that goes out.
         if (options.learnedLimit === "clear") clearOwedRef.current = true;
-        const isPendingFailureRecovery =
-          options.operation === "failure_recovery" || options.operation === "seek_failure_recovery";
         const isPendingOutputChange = options.operation === "output_change";
         const queuedOperation = pendingReplanRef.current?.options.operation;
         const hasQueuedFailureRecovery =
@@ -1821,7 +1837,7 @@ export function usePlaybackSession(
           return false;
         }
         const shouldQueue =
-          isPendingFailureRecovery ||
+          isFailureRecovery ||
           (isPendingUserIntent && !hasQueuedFailureRecovery) ||
           (isPendingOutputChange && !hasQueuedFailureRecovery && !hasQueuedUserIntent) ||
           (options.operation === "seek_reanchor" && !hasQueuedFailureRecovery);
@@ -1831,10 +1847,7 @@ export function usePlaybackSession(
           // change cannot displace a pick when the replacement start lands.
           const loadSequence = loadSequenceRef.current;
           beginAdoption(loadSequence);
-          const displaced = pendingReplanRef.current;
-          pendingReplanRef.current = null;
-          displaced?.onFailure?.();
-          displaced?.resolve(false);
+          discardQueuedReplan();
           return new Promise<boolean>((resolve) => {
             pendingReplanRef.current = {
               options,
@@ -1854,8 +1867,6 @@ export function usePlaybackSession(
         return false;
       }
 
-      const isFailureRecovery =
-        options.operation === "failure_recovery" || options.operation === "seek_failure_recovery";
       if (isFailureRecovery && attemptCountRef.current > MAX_ATTEMPT_COUNT_V3) {
         setState((current) => ({
           ...current,
@@ -2167,6 +2178,7 @@ export function usePlaybackSession(
       clientCapabilities,
       clientPlaybackContext,
       config,
+      discardQueuedReplan,
       endAdoption,
       maxBitrateKbps,
       bufferingMode,
