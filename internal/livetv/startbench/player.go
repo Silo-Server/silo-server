@@ -115,8 +115,13 @@ const (
 const (
 	startHold   = 500 * time.Millisecond
 	startEnough = 2.0
+)
 
-	slowBelow, slowUntil, slowRate = 1.5, 3.5, 0.95
+// paceEvery and nudge are the web app's SAMPLE_MS and NUDGE: how often it looks how far
+// from live the picture is, and how much slower or faster it then plays.
+const (
+	paceEvery = 500 * time.Millisecond
+	nudge     = 0.05
 )
 
 // stallCounts is the web app's STALL_COUNTS_MS: nobody sees a picture stop for less.
@@ -288,7 +293,12 @@ type player struct {
 	// that is held. stopped is when the last stall that counts began.
 	played, had         float64
 	moved, dry, stopped time.Time
-	held, slow          bool
+	held                bool
+	// list is the picture's playlist as last read, nudged how much slower or faster than
+	// usual it plays for it, and paced when it is next looked at.
+	list   mediaPlaylist
+	nudged float64
+	paced  time.Time
 	// low is hls.js's lowLatencyMode: off while the web app goes by whole segments.
 	low bool
 }
@@ -661,8 +671,10 @@ func (p *player) loadMaster(ctx context.Context) error {
 	fresh := func(picture bool) track {
 		return track{picture: picture, inits: map[string]bool{}, loaded: p.played, last: -1, parted: true}
 	}
+	p.mu.Lock()
 	p.video, p.sound = fresh(true), fresh(false)
-	p.low = p.parts
+	p.list, p.low = mediaPlaylist{}, p.parts
+	p.mu.Unlock()
 	seen := make(chan struct{})
 	p.seen, p.see = seen, sync.OnceFunc(func() { close(seen) })
 	for line := range strings.SplitSeq(string(body), "\n") {
@@ -866,8 +878,14 @@ func (p *player) reload(ctx context.Context, t *track, newest chan mediaPlaylist
 		if err != nil {
 			return fmt.Errorf("playlist: %w", err)
 		}
-		if t == &p.video && p.out.Media == 0 {
-			p.out.Media, p.out.Listed, p.out.Target = p.since(time.Now()), len(m.segments), m.target
+		if t == &p.video {
+			p.mu.Lock()
+			p.advance()
+			p.list = m
+			if p.out.Media == 0 {
+				p.out.Media, p.out.Listed, p.out.Target = p.since(time.Now()), len(m.segments), m.target
+			}
+			p.mu.Unlock()
 		}
 		select {
 		case <-newest: // nobody took it
@@ -902,13 +920,18 @@ func (p *player) behind(m mediaPlaylist) float64 {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	p.advance()
-	behind := p.video.loaded - p.played
+	return p.fromEnd(m)
+}
+
+// fromEnd is behind, of a clock that is up to date. mu is held.
+func (p *player) fromEnd(m mediaPlaylist) float64 {
+	end := p.video.loaded - p.played
 	for _, s := range m.segments {
 		if s.seq > p.video.last {
-			behind += s.seconds
+			end += s.seconds
 		}
 	}
-	return behind
+	return end
 }
 
 // loadListed loads what the newest playlist of a track lists.
@@ -998,6 +1021,10 @@ func (p *player) waits(now time.Time) bool {
 // goOn ends the stall. mu is held.
 func (p *player) goOn(at time.Time) {
 	p.stalled(at)
+	if p.held {
+		p.nudged = 0
+	}
+	p.paced = at
 	p.dry, p.held, p.moved = time.Time{}, false, at
 }
 
@@ -1037,27 +1064,53 @@ func (p *player) advance() time.Time {
 		p.moved = from
 		p.out.Moving = p.since(from)
 	}
-	// Close to live with little in hand, the web app plays a little slower
-	// until it has more.
-	switch ahead := p.had - p.played; {
-	case ahead < slowBelow:
-		p.slow = true
-	case ahead > slowUntil:
-		p.slow = false
-	}
-	rate := 1.0
-	if p.slow && p.parts {
-		rate = slowRate
-	}
-	p.played += now.Sub(p.moved).Seconds() * rate
-	p.moved = now
-	if p.played > p.had {
-		// It ran dry when what it had was shown.
-		p.dry = now.Add(-seconds((p.played - p.had) / rate))
-		p.played = p.had
-		p.held = !p.stopped.IsZero() && p.dry.Sub(p.stopped) <= againWithin
+	for p.moved.Before(now) && p.dry.IsZero() {
+		if !p.moved.Before(p.paced) {
+			p.pace()
+			p.paced = p.moved.Add(paceEvery)
+		}
+		step, rate := min(now.Sub(p.moved), p.paced.Sub(p.moved)), 1+p.nudged
+		p.played, p.moved = p.played+step.Seconds()*rate, p.moved.Add(step)
+		if p.played > p.had {
+			// It ran dry when what it had was shown.
+			p.dry = p.moved.Add(-seconds((p.played - p.had) / rate))
+			p.played = p.had
+			p.held = !p.stopped.IsZero() && p.dry.Sub(p.stopped) <= againWithin
+		}
 	}
 	return now
+}
+
+// pace sets how fast the picture plays: a little slower close to the playlist's end with
+// little in hand, or while it goes by parts, and a little faster far from it. The distances
+// are those of the web app's liveFollow, which grow with the segments. mu is held.
+func (p *player) pace() {
+	long := max(p.list.longest, 2)
+	usual := 3 * long
+	delay := usual
+	if start := p.list.start; start != nil && *start != 0 {
+		delay = max(long+1, -*start)
+	}
+	slowBelow := delay - long - 0.5
+	slowUntil := slowBelow + max(3, long+1)
+	fastAbove := max(12, delay+long+2+max(0, delay-usual))
+	fastUntil := fastAbove - max(3.5, long+1.5)
+
+	behind, ahead := p.fromEnd(p.list), p.had-p.played
+	switch {
+	case p.nudged < 0:
+		if behind >= slowUntil {
+			p.nudged = 0
+		}
+	case p.nudged > 0:
+		if behind <= fastUntil {
+			p.nudged = 0
+		}
+	case behind < slowBelow && ahead < max(1.5, long/2), p.low && behind < fastUntil:
+		p.nudged = -nudge
+	case behind > fastAbove:
+		p.nudged = nudge
+	}
 }
 
 // finish counts what the clock has still to count.

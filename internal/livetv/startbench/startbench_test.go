@@ -343,14 +343,14 @@ func TestSoundLoadsBesideThePicture(t *testing.T) {
 
 func TestWatchEndsOnTime(t *testing.T) {
 	// What is shown of the five seconds, before the second segment that is still on
-	// its way when they are over: two seconds, or one that a player with little in
-	// hand begins half a second later and plays slower.
+	// its way when they are over: two seconds, the last of them slower, or one that a
+	// player with little in hand begins half a second later and plays slower.
 	for _, c := range []struct {
 		takes   Takes
 		list    string
 		stalled float64
 	}{
-		{Takes{}, twoSegments, 3000},
+		{Takes{}, twoSegments, 2947},
 		{Takes{Parts: true}, strings.ReplaceAll(twoSegments, "#EXTINF:2", "#EXTINF:1"), 3447},
 	} {
 		synctest.Test(t, func(t *testing.T) {
@@ -371,8 +371,44 @@ func TestWatchEndsOnTime(t *testing.T) {
 	}
 }
 
+func TestPaceIsTheWebApps(t *testing.T) {
+	// What liveFollow in web/src/lib/tv/liveTimeline.ts says for these segments and starts.
+	at := func(seconds float64) *float64 { return &seconds }
+	for _, c := range []struct {
+		longest       float64
+		start         *float64
+		parts         bool
+		nudged        float64
+		ahead, behind float64
+		want          float64
+	}{
+		{longest: 2, ahead: 1.4, behind: 3.4, want: 0.95},
+		{longest: 2, ahead: 1.6, behind: 3.4, want: 1},
+		{longest: 2, ahead: 1.4, behind: 3.6, want: 1},
+		{longest: 2, nudged: -nudge, ahead: 6.4, behind: 6.4, want: 0.95},
+		{longest: 2, nudged: -nudge, ahead: 6.6, behind: 6.6, want: 1},
+		{longest: 2, ahead: 11, behind: 12.1, want: 1.05},
+		{longest: 2, nudged: nudge, ahead: 8.6, behind: 8.6, want: 1.05},
+		{longest: 2, nudged: nudge, ahead: 8.4, behind: 8.4, want: 1},
+		{longest: 2, parts: true, ahead: 5, behind: 8.4, want: 0.95},
+		{longest: 2, parts: true, ahead: 5, behind: 8.6, want: 1},
+		{longest: 6, ahead: 2.9, behind: 11.4, want: 0.95},
+		{longest: 6, ahead: 3.1, behind: 11.4, want: 1},
+		{longest: 2, start: at(-20), ahead: 1.4, behind: 17.4, want: 0.95},
+		{longest: 2, start: at(-20), ahead: 1.6, behind: 37.9, want: 1},
+	} {
+		p := &player{low: c.parts, nudged: c.nudged, had: c.ahead, video: track{loaded: c.ahead},
+			list: mediaPlaylist{longest: c.longest, start: c.start, segments: []listed{{seq: 1, seconds: c.behind - c.ahead}}}}
+		if p.pace(); 1+p.nudged != c.want {
+			t.Errorf("%+v: plays at %v", c, 1+p.nudged)
+		}
+	}
+}
+
 func TestPictureThatStopsAgainIsHeld(t *testing.T) {
 	const ms, late = time.Millisecond, time.Hour
+	// The last second in hand is played slower, so a stall begins that much later.
+	const slower = 1000/0.95 - 1000
 	// Each segment lasts two seconds. The first is there after one, and what is given is how
 	// long each of the others takes. The picture goes on with the first bit after a stall
 	// that is the first. After another it waits for five seconds of video, or until five
@@ -382,12 +418,12 @@ func TestPictureThatStopsAgainIsHeld(t *testing.T) {
 		stalls  int
 		stalled float64
 	}{
-		{[]time.Duration{2500 * ms, 2500 * ms, 2000 * ms, 1000 * ms}, 2, 500 + 3500},
+		{[]time.Duration{2500 * ms, 2500 * ms, 2000 * ms, 1000 * ms}, 2, 500 + 3500 - slower},
 		// What came is shown then, by half a second before the end.
-		{[]time.Duration{2500 * ms, 2500 * ms, late}, 3, 500 + 5000 + 500},
-		{[]time.Duration{2500 * ms, 8000 * ms, late}, 2, 500 + 6000},
-		// Nobody sees the first.
-		{[]time.Duration{2200 * ms, 2500 * ms, late}, 2, 500 + 5300},
+		{[]time.Duration{2500 * ms, 2500 * ms, late}, 3, 500 + 5000 + 500 - 2*slower},
+		{[]time.Duration{2500 * ms, 8000 * ms, late}, 2, 500 + 6000 - slower},
+		// Nobody sees the first, and the picture goes on as slow as it was.
+		{[]time.Duration{2200 * ms, 2500 * ms, late}, 2, 500 + 5300 - 3*slower},
 	} {
 		synctest.Test(t, func(t *testing.T) {
 			silo := site{"/live/grant/master.m3u8": {body: pictureOnly}}
@@ -399,7 +435,7 @@ func TestPictureThatStopsAgainIsHeld(t *testing.T) {
 			}
 			silo["/live/grant/video.m3u8"] = answered{body: list}
 			start := silo.watch(t, Takes{}, 12*time.Second)
-			if start.Stalls != c.stalls || math.Round(start.Stalled) != c.stalled || start.Error != "" {
+			if start.Stalls != c.stalls || math.Abs(start.Stalled-c.stalled) > 0.1 || start.Error != "" {
 				t.Errorf("%v: %d stalls of %v ms, error %q; want %d of %v ms", c.takes, start.Stalls, start.Stalled, start.Error, c.stalls, c.stalled)
 			}
 		})
