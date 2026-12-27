@@ -124,8 +124,13 @@ same marker, up to 20 consecutive waits. For a delay over two minutes and
 up to ten minutes, the task counts the submission as failed and waits at
 least that long before the next file. The next run can retry the marker.
 A longer delay or a rate limit without a positive delay ends the run.
-If the task finishes before waiting out a provider delay, it reports the
-requested delay in `retry_after_seconds` along with the submission counts.
+If the task ends before the wait finishes, even on cancellation or a lookup
+error, it reports the requested delay in `retry_after_seconds` alongside
+the submission counts.
+
+The run fails if every attempted submission fails. Skipping a marker that
+another provider already holds does not change that result. A provider
+conflict counts as a reply even though the task includes it in `skipped`.
 
 When every submission for a file fails, the task waits 30 seconds before
 the next file. The wait doubles with each consecutive failure, up to ten

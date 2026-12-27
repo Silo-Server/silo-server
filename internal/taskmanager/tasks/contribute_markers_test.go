@@ -3,6 +3,7 @@ package tasks
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"slices"
 	"testing"
 	"time"
@@ -14,7 +15,7 @@ import (
 type limitedMarkerRunner struct {
 	ContributionCandidateSource
 	retryAfter     time.Duration
-	mixed          bool
+	otherStatus    string
 	intros         int
 	attempts       []int
 	queriedCredits bool
@@ -22,7 +23,7 @@ type limitedMarkerRunner struct {
 }
 
 func (r *limitedMarkerRunner) AutoContributors(context.Context) ([]markers.AutoContributor, error) {
-	if r.mixed {
+	if r.otherStatus != "" {
 		return []markers.AutoContributor{{Provider: "other"}, {Provider: "limited"}}, nil
 	}
 	return []markers.AutoContributor{{Provider: "limited"}}, nil
@@ -67,8 +68,8 @@ func (r *limitedMarkerRunner) ContributeFile(_ context.Context, file *models.Med
 	}
 	if (outcome.Segment == markers.MarkerKindIntro || r.blockCredits) && (r.retryAfter > 2*time.Minute || len(r.attempts) == 1) {
 		outcome.Status, outcome.RetryAfter = markers.OutcomeStatusRateLimited, r.retryAfter
-		if r.mixed {
-			return []markers.ContributionOutcome{{Provider: "other", Segment: outcome.Segment, Status: markers.SubmissionStatusAccepted}, outcome}, nil
+		if r.otherStatus != "" {
+			return []markers.ContributionOutcome{{Provider: "other", Segment: outcome.Segment, Status: r.otherStatus}, outcome}, nil
 		}
 	}
 	return []markers.ContributionOutcome{outcome}, nil
@@ -78,18 +79,18 @@ func TestContributeMarkersRateLimits(t *testing.T) {
 	for _, tc := range []struct {
 		name                            string
 		retryAfter                      time.Duration
-		mixed                           bool
+		otherStatus                     string
 		attempts                        []int
 		wait                            time.Duration
 		submitted, failed, retrySeconds int
 	}{
-		{"short wait retries the intro", 2 * time.Minute, false, []int{1, 1, 2}, 2 * time.Minute, 2, 0, 0},
-		{"blocked intro does not hold up credits", 5 * time.Minute, false, []int{1, 2}, 5 * time.Minute, 1, 1, 0},
-		{"another provider accepted the intro", 10 * time.Minute, true, []int{1, 2}, 10 * time.Minute, 2, 1, 0},
-		{"daily limit ends the run", time.Hour, false, []int{1}, 0, 0, 0, 3600},
+		{"short wait retries the intro", 2 * time.Minute, "", []int{1, 1, 2}, 2 * time.Minute, 2, 0, 0},
+		{"blocked intro does not hold up credits", 5 * time.Minute, "", []int{1, 2}, 5 * time.Minute, 1, 1, 0},
+		{"another provider accepted the intro", 10 * time.Minute, markers.SubmissionStatusAccepted, []int{1, 2}, 10 * time.Minute, 2, 1, 0},
+		{"daily limit ends the run", time.Hour, "", []int{1}, 0, 0, 0, 3600},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			runner := &limitedMarkerRunner{retryAfter: tc.retryAfter, mixed: tc.mixed, intros: 1}
+			runner := &limitedMarkerRunner{retryAfter: tc.retryAfter, otherStatus: tc.otherStatus, intros: 1}
 			task := NewContributeMarkersTask(runner, runner, runner)
 			var waited time.Duration
 			task.wait = func(_ context.Context, d time.Duration) error {
@@ -144,20 +145,56 @@ func TestContributeMarkersRepeatedBlocksStopRun(t *testing.T) {
 }
 
 func TestContributeMarkersLastFileBlocked(t *testing.T) {
-	runner := &limitedMarkerRunner{retryAfter: 5 * time.Minute, blockCredits: true}
+	for _, tc := range []struct {
+		name, otherStatus string
+		wantFailure       bool
+		skipped           int
+	}{
+		{"only provider", "", true, 0},
+		{"already shared", markers.OutcomeStatusSkipped, true, 1},
+		{"provider reported conflict", markers.OutcomeStatusConflict, false, 1},
+		{"another provider accepted", markers.SubmissionStatusAccepted, false, 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			runner := &limitedMarkerRunner{retryAfter: 5 * time.Minute, blockCredits: true, otherStatus: tc.otherStatus}
+			task := NewContributeMarkersTask(runner, runner, runner)
+			task.wait = func(context.Context, time.Duration) error {
+				t.Fatal("waited without another file to submit")
+				return nil
+			}
+			progress := &fakeProgress{}
+			err := task.Execute(t.Context(), progress)
+			if (err != nil) != tc.wantFailure {
+				t.Fatalf("run error %v, want failure %t", err, tc.wantFailure)
+			}
+			counts := checkOutstandingDelay(t, progress, 1)
+			if counts["skipped"] != tc.skipped {
+				t.Fatalf("result %v, want %d skipped", counts, tc.skipped)
+			}
+		})
+	}
+}
+
+func TestContributeMarkersCanceledWait(t *testing.T) {
+	runner := &limitedMarkerRunner{retryAfter: 5 * time.Minute, intros: 1}
 	task := NewContributeMarkersTask(runner, runner, runner)
-	task.wait = func(context.Context, time.Duration) error {
-		t.Fatal("waited without another file to submit")
-		return nil
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	task.wait = func(ctx context.Context, _ time.Duration) error {
+		cancel()
+		return ctx.Err()
 	}
 	progress := &fakeProgress{}
-	if err := task.Execute(t.Context(), progress); err == nil {
-		t.Fatal("the only submission failed but the run succeeded")
+	if err := task.Execute(ctx, progress); !errors.Is(err, context.Canceled) {
+		t.Fatalf("run error %v, want cancellation", err)
+	}
+	if !slices.Equal(runner.attempts, []int{1}) {
+		t.Fatalf("attempted files %v, want only the blocked intro", runner.attempts)
 	}
 	checkOutstandingDelay(t, progress, 1)
 }
 
-func checkOutstandingDelay(t *testing.T, progress *fakeProgress, failures int) {
+func checkOutstandingDelay(t *testing.T, progress *fakeProgress, failures int) map[string]int {
 	t.Helper()
 	var counts map[string]int
 	if err := json.Unmarshal(progress.resultData, &counts); err != nil {
@@ -166,6 +203,7 @@ func checkOutstandingDelay(t *testing.T, progress *fakeProgress, failures int) {
 	if counts["failed"] != failures || counts["retry_after_seconds"] != 300 {
 		t.Fatalf("result %v, want %d failed and a five-minute provider delay", counts, failures)
 	}
+	return counts
 }
 
 type resendingMarkerRunner struct{ limitedMarkerRunner }

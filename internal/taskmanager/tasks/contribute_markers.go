@@ -3,6 +3,7 @@ package tasks
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log/slog"
 	"time"
@@ -127,6 +128,10 @@ func (t *ContributeMarkersTask) Execute(ctx context.Context, progress taskmanage
 	}
 
 	var state contributionState
+	// A canceled wait or a failed lookup can leave a provider delay pending.
+	// Publish the final counts and any outstanding delay on every exit.
+	defer state.writeResult(progress)
+
 	// Manual markers first: there are fewer of them, and a backlog of local
 	// markers must not hold them back when a provider's daily limit ends the
 	// run. A provider that supports amend takes a correction of its earlier
@@ -193,22 +198,21 @@ func (t *ContributeMarkersTask) Execute(ctx context.Context, progress taskmanage
 	}
 
 	counts := state.counts
-	counts.write(progress, state.retryAfter)
-	progress.Report(100, fmt.Sprintf("Contributed %d, skipped %d, invalid %d, failed %d", counts.submitted, counts.skipped, counts.invalid, counts.failed))
+	progress.Report(100, fmt.Sprintf("Contributed %d, skipped %d, invalid %d, failed %d", counts.submitted, counts.skipped(), counts.invalid, counts.failed))
 	return counts.failedRun()
 }
 
-// failedRun reports a run where every attempt failed, which must not read as
-// a success. Skipped (already submitted) and invalid outcomes are answers
-// from the provider, so a run that saw any is not a total failure.
+// failedRun ignores local skips when deciding whether every attempt failed.
+// Conflicts and invalid markers are definitive answers from a provider.
 func (c contributionCounts) failedRun() error {
-	if c.submitted != 0 || c.skipped != 0 || c.invalid != 0 || c.failed == 0 {
+	if c.submitted != 0 || c.conflicts != 0 || c.invalid != 0 || c.failed == 0 {
 		return nil
 	}
+	msg := fmt.Sprintf("no markers shared (%d failed, %d skipped)", c.failed, c.localSkips)
 	if c.lastErr != nil {
-		return fmt.Errorf("all %d contribution attempts failed, e.g. %w", c.failed, c.lastErr)
+		return fmt.Errorf("%s: %w", msg, c.lastErr)
 	}
-	return fmt.Errorf("all %d contribution attempts failed", c.failed)
+	return errors.New(msg)
 }
 
 // contributionState is one run's tallies and waits, carried across its
@@ -290,8 +294,8 @@ func (t *ContributeMarkersTask) contributeCandidates(
 					state.rateLimitWaits = 0
 					break
 				}
+				state.retryAfter = retryAfter
 				if retryAfter <= 0 || retryAfter > contributionMaxInlineWait || state.rateLimitWaits >= contributionMaxRateLimitWaits {
-					counts.write(progress, retryAfter)
 					progress.Report(100, fmt.Sprintf("Contribution usage-limited; retry after %s", formatRetryAfter(retryAfter)))
 					return true, nil
 				}
@@ -300,11 +304,11 @@ func (t *ContributeMarkersTask) contributeCandidates(
 				if err := t.wait(ctx, retryAfter); err != nil {
 					return false, err
 				}
+				state.retryAfter = 0
 			}
 			state.noteFile(failed, tallied)
 			// Stop the pass that failed, even if this was its last file.
 			if state.errorStreak > contributionMaxErrorWaits {
-				counts.write(progress, state.retryAfter)
 				progress.Report(100, fmt.Sprintf("Contribution unavailable after %d failed files in a row; the next scheduled run retries", state.errorStreak))
 				state.failing = true
 				return true, nil
@@ -351,10 +355,13 @@ func contributionErrorWait(n int) time.Duration {
 }
 
 type contributionCounts struct {
-	submitted, skipped, invalid, failed int
+	submitted, localSkips, conflicts, invalid, failed int
 	// lastErr is the most recent failure, reported when every attempt failed.
 	lastErr error
 }
+
+// The task result groups provider conflicts with local skips.
+func (c contributionCounts) skipped() int { return c.localSkips + c.conflicts }
 
 // add tallies one file's outcomes, once per provider and segment across the
 // file's retries (tallied holds the status counted for each). An error
@@ -382,8 +389,10 @@ func (s *contributionState) add(outcomes []markers.ContributionOutcome, tallied 
 		}
 		tallied[key] = o.Status
 		switch o.Status {
-		case markers.OutcomeStatusSkipped, markers.OutcomeStatusConflict:
-			c.skipped++
+		case markers.OutcomeStatusSkipped:
+			c.localSkips++
+		case markers.OutcomeStatusConflict:
+			c.conflicts++
 		case markers.OutcomeStatusInvalid:
 			c.invalid++
 		case markers.OutcomeStatusError:
@@ -396,14 +405,11 @@ func (s *contributionState) add(outcomes []markers.ContributionOutcome, tallied 
 	return 0, false
 }
 
-func (c contributionCounts) write(progress taskmanager.ProgressReporter, retryAfter time.Duration) {
-	writeContributionTaskResult(progress, c.submitted, c.skipped, c.invalid, c.failed, retryAfter)
-}
-
-func writeContributionTaskResult(progress taskmanager.ProgressReporter, submitted, skipped, invalid, failed int, retryAfter time.Duration) {
-	result := map[string]int{"submitted": submitted, "skipped": skipped, "invalid": invalid, "failed": failed}
-	if retryAfter > 0 {
-		result["retry_after_seconds"] = int(retryAfter.Seconds())
+func (s *contributionState) writeResult(progress taskmanager.ProgressReporter) {
+	c := s.counts
+	result := map[string]int{"submitted": c.submitted, "skipped": c.skipped(), "invalid": c.invalid, "failed": c.failed}
+	if s.retryAfter > 0 {
+		result["retry_after_seconds"] = int(s.retryAfter.Seconds())
 	}
 	if data, err := json.Marshal(result); err == nil {
 		progress.SetResultData(data)
