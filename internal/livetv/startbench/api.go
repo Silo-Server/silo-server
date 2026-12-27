@@ -85,6 +85,10 @@ func SignIn(ctx context.Context, base, user, password string) (_ *Server, err er
 
 const signOutPath = "/auth/logout"
 
+// answerIn is longer than any answer takes. A server that takes a connection and never
+// answers would have the run wait for good.
+const answerIn = 2 * time.Minute
+
 // SignOut ends the login, which would last for weeks. It does so for a run that was
 // stopped too.
 func (s *Server) SignOut() error {
@@ -166,6 +170,8 @@ func (s *Server) call(ctx context.Context, method, path string, body any, match 
 		}
 		sent = bytes.NewReader(raw)
 	}
+	ctx, cancel := context.WithTimeout(ctx, answerIn)
+	defer cancel()
 	req, err := http.NewRequestWithContext(ctx, method, s.Base+"/api/v2"+path, sent)
 	if err != nil {
 		return "", withoutURL(err)

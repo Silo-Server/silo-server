@@ -14,8 +14,13 @@ Results therefore report two numbers: total wait time, and **Server adds**, the
 time elapsed after the source's first complete keyframe. Only **Server adds** is
 under the server's control.
 
-Run it only against a disposable development server: it enables live TV and
-creates sources named `bench …` without cleaning them up.
+Run it only against a disposable development server on a network nobody else
+uses during a run: it enables live TV, creates sources named `bench …` with
+`allow_private` on (allowing private addresses), and leaves them behind. Over
+`http://`, the administrator's password and token cross the network unencrypted
+(use `https://` for `-server` if others can listen). Anyone who can reach
+`-advertise` can also open its streams; doing so or editing a `bench …` source
+during a run can spoil the measurements.
 
 ## Run it
 

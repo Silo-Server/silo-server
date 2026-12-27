@@ -121,14 +121,14 @@ func (o *Origin) turn(ch Channel) {
 	delete(o.began, name)
 }
 
-// away reports an HLS channel that nobody has asked for in a while: who comes
-// now begins to watch.
-func (o *Origin) away(ch Channel) bool {
+// away reports an HLS channel that nobody has asked for in a while, longer than a player
+// takes from one segment to the next: who comes now begins to watch.
+func (o *Origin) away(ch Channel, segment float64) bool {
 	o.mu.Lock()
 	defer o.mu.Unlock()
 	last := o.asked[ch.Name()]
 	o.asked[ch.Name()] = time.Now()
-	return time.Since(last) > 8*time.Second
+	return time.Since(last) > 8*time.Second+seconds(segment)
 }
 
 // Dialed is what the origin saw since the channel was prepared.
@@ -345,10 +345,14 @@ func (o *Origin) segmented(w http.ResponseWriter, r *http.Request, ch Channel, n
 		return
 	}
 	clip := o.clips[ch.Format.Name]
-	if o.away(ch) {
+	segments := clip.segments(ch.Delivery.Segment)
+	target := 1.0
+	for _, s := range segments {
+		target = max(target, s.seconds)
+	}
+	if o.away(ch, target) {
 		o.turn(ch)
 	}
-	segments := clip.segments(ch.Delivery.Segment)
 	from := o.startOf(ch, clip)
 	if !strings.HasSuffix(name, ".m3u8") {
 		i, err := strconv.Atoi(strings.TrimSuffix(name, ".ts"))
@@ -380,12 +384,10 @@ func (o *Origin) segmented(w http.ResponseWriter, r *http.Request, ch Channel, n
 	live := from + time.Since(o.began[ch.Name()]).Seconds()
 	o.mu.Unlock()
 	last := -1
-	target := 1.0
 	for i, s := range segments {
 		if s.until.seconds <= live {
 			last = i
 		}
-		target = max(target, s.seconds)
 	}
 	first := max(0, last-listedSegments+1)
 	list := fmt.Sprintf("#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:%d\n#EXT-X-MEDIA-SEQUENCE:%d\n", int(target+0.999), first)

@@ -317,10 +317,13 @@ type track struct {
 	// segment.
 	parted bool
 	inits  map[string]bool
-	// loaded is the media fetched, in seconds, and last the segment that came last.
-	loaded float64
-	last   int64
+	// loaded is the media fetched, in seconds, last the segment that came last, and
+	// lastPart the last of its parts that did: allParts when it came whole.
+	loaded         float64
+	last, lastPart int64
 }
+
+const allParts = math.MaxInt64
 
 type listed struct {
 	seq int64
@@ -923,12 +926,22 @@ func (p *player) behind(m mediaPlaylist) float64 {
 	return p.fromEnd(m)
 }
 
-// fromEnd is behind, of a clock that is up to date. mu is held.
+// fromEnd is behind, of a clock that is up to date: what is loaded, and what is listed
+// after that. mu is held.
 func (p *player) fromEnd(m mediaPlaylist) float64 {
-	end := p.video.loaded - p.played
+	t, whole := &p.video, int64(-1)
+	end := t.loaded - p.played
 	for _, s := range m.segments {
-		if s.seq > p.video.last {
+		whole = s.seq
+		if s.seq > t.last {
 			end += s.seconds
+		}
+	}
+	for _, l := range m.pieces {
+		rest := l.seq == t.last && l.part > t.lastPart
+		written := l.seq > t.last && l.seq > whole
+		if l.part >= 0 && (rest || written) {
+			end += l.seconds
 		}
 	}
 	return end
@@ -994,7 +1007,10 @@ func (p *player) took(t *track, l listed) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	now := p.advance()
-	t.loaded, t.last = t.loaded+l.seconds, l.seq
+	t.loaded, t.last, t.lastPart = t.loaded+l.seconds, l.seq, l.part
+	if l.part < 0 {
+		t.lastPart = allParts
+	}
 	p.had = p.video.loaded
 	if p.sound.address != "" {
 		p.had = min(p.had, p.sound.loaded)

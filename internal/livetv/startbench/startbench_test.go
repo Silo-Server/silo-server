@@ -405,6 +405,72 @@ func TestPaceIsTheWebApps(t *testing.T) {
 	}
 }
 
+func TestDistanceFromLiveCountsParts(t *testing.T) {
+	// Two seconds in four parts, and then six tenths that are still written.
+	list := `#EXT-X-MEDIA-SEQUENCE:1
+#EXT-X-PART:DURATION=0.5,URI="part_000001_00.ts"
+#EXT-X-PART:DURATION=0.5,URI="part_000001_01.ts"
+#EXT-X-PART:DURATION=0.5,URI="part_000001_02.ts"
+#EXT-X-PART:DURATION=0.5,URI="part_000001_03.ts"
+#EXTINF:2.0,
+seg_000001.ts
+#EXT-X-PART:DURATION=0.3,URI="part_000002_00.ts"
+#EXT-X-PART:DURATION=0.3,URI="part_000002_01.ts"
+`
+	for loads, pieces := range map[string][]listed{
+		"nothing":                 nil,
+		"a part":                  {{seq: 1, part: 0, seconds: 0.5}},
+		"the segment":             {{seq: 1, part: -1, seconds: 2}},
+		"the segment, and a part": {{seq: 1, part: -1, seconds: 2}, {seq: 2, part: 0, seconds: 0.3}},
+		"all there is":            {{seq: 1, part: -1, seconds: 2}, {seq: 2, part: 0, seconds: 0.3}, {seq: 2, part: 1, seconds: 0.3}},
+	} {
+		p := &player{out: &Start{}, video: track{last: -1, lastPart: -1}, dark: time.NewTimer(time.Hour), watch: time.Hour, over: func() {}}
+		for _, l := range pieces {
+			p.took(&p.video, l)
+		}
+		p.played = 0
+		if got := p.fromEnd(parseMedia([]byte(list))); math.Abs(got-2.6) > 1e-9 {
+			t.Errorf("with %s loaded: %.2f s from the end, want 2.6", loads, got)
+		}
+	}
+}
+
+func TestHLSSourceGoesOnBetweenReloads(t *testing.T) {
+	// A player of segments of eight seconds comes back after each, and one that has left
+	// for longer than that begins again.
+	synctest.Test(t, func(t *testing.T) {
+		ch := Channel{Format: Format{Name: "f"}, Delivery: Delivery{Segment: 8}}
+		o := NewOrigin("http://source", []Channel{ch}, nil)
+		if !o.away(ch, 8) {
+			t.Error("the first is taken for one that was there")
+		}
+		for range 3 {
+			time.Sleep(9 * time.Second) //nolint:forbidigo // the bubble's clock
+			if o.away(ch, 8) {
+				t.Error("a player that comes for the next segment is taken for another")
+			}
+		}
+		time.Sleep(20 * time.Second) //nolint:forbidigo // the bubble's clock
+		if !o.away(ch, 8) {
+			t.Error("one that comes after 20 seconds is taken for the same")
+		}
+	})
+}
+
+func TestServerThatNeverAnswersIsGivenUp(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		silent := answering(func(r *http.Request) (*http.Response, error) {
+			<-r.Context().Done()
+			return nil, r.Context().Err()
+		})
+		began := time.Now()
+		_, err := server(silent).TakesParts(context.Background())
+		if took := time.Since(began); !errors.Is(err, context.DeadlineExceeded) || took != answerIn {
+			t.Errorf("gave up after %v with %v, want %v", took, err, answerIn)
+		}
+	})
+}
+
 func TestPictureThatStopsAgainIsHeld(t *testing.T) {
 	const ms, late = time.Millisecond, time.Hour
 	// The last second in hand is played slower, so a stall begins that much later.
