@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"math"
 	"os"
 	"slices"
@@ -92,7 +93,13 @@ func (f *audiobookFailures) remember(key string, until float64) {
 type conversionFile struct {
 	path, key       string
 	start, duration float64
+	// profile is ffprobe's answer, once profiled.
+	profile  string
+	profiled bool
 }
+
+// errConversionFileReplaced reports a file replaced or removed during the run.
+var errConversionFileReplaced = errors.New("conversion source was replaced")
 
 func (f conversionFile) end() float64 { return f.start + f.duration }
 
@@ -168,41 +175,66 @@ func (c *conversionSource) knownUndecodable() bool {
 // read at since, means this source cannot be converted, and records that so the
 // next plan or run refuses it. A damaged packet of ordinary AAC can draw the
 // same message, and playback should carry on past that, so only xHE-AAC counts.
-func (c *conversionSource) confirmUndecodable(ctx context.Context, since time.Time) bool {
+// answered is false when a file could not be checked. Only one call runs at a
+// time.
+func (c *conversionSource) confirmUndecodable(ctx context.Context, since time.Time) (undecodable, answered bool) {
 	if c.knownUndecodable() {
-		return true
+		return true, true
 	}
 	ctx, cancel := context.WithTimeout(ctx, audioProfileProbeTimeout)
 	defer cancel()
 	files, decoded := c.filesRead(since)
+	answered = true
 	for _, file := range files {
-		profile, err := audioTrackProfile(ctx, c.bin, file.path, c.audioIndex)
-		// Checked after the probe, so an unchanged key vouches for what the
-		// probe read.
-		current := audioTrackProbeKey(ctx, c.bin, file.path, c.audioIndex)
-		if ctx.Err() != nil {
-			return false
-		}
-		if file.key != "" && current != file.key {
-			// Replaced or removed. Nothing can tell what the run was reading,
-			// so stop it without an answer about either file.
-			return true
-		}
-		if err == nil && strings.EqualFold(profile, audioProfileXHEAAC) {
-			if c.key == "" {
-				return true
-			}
-			if c.audiobook() {
-				sharedAudiobookFailures.remember(c.key, c.failsUntil(file, decoded))
-			}
-			if len(c.files) == 1 {
-				// Decoded with its own setup, so the whole file fails too.
-				sharedAudioDecodeProbe.remember(file.key, false)
-			}
-			return true
+		profile, err := c.profile(ctx, file)
+		switch {
+		case errors.Is(err, errConversionFileReplaced):
+			// Nothing can tell what the run was reading, so stop it without an
+			// answer about either file.
+			return true, true
+		case err != nil:
+			answered = false
+		case strings.EqualFold(profile, audioProfileXHEAAC):
+			c.rememberUndecodable(file, decoded)
+			return true, true
 		}
 	}
-	return false
+	return false, answered
+}
+
+func (c *conversionSource) rememberUndecodable(file *conversionFile, decoded float64) {
+	if c.key == "" {
+		return
+	}
+	if c.audiobook() {
+		sharedAudiobookFailures.remember(c.key, c.failsUntil(file, decoded))
+	}
+	if len(c.files) == 1 {
+		// Decoded with its own setup, so the whole file fails too.
+		sharedAudioDecodeProbe.remember(file.key, false)
+	}
+}
+
+// profile returns the audio profile of a file of this source. It keeps an
+// answer, because a damaged file can draw many messages.
+func (c *conversionSource) profile(ctx context.Context, file *conversionFile) (string, error) {
+	if file.profiled {
+		return file.profile, nil
+	}
+	profile, err := audioTrackProfile(ctx, c.bin, file.path, c.audioIndex)
+	// Checked after the probe, so an unchanged key vouches for what the probe
+	// read.
+	current := audioTrackProbeKey(ctx, c.bin, file.path, c.audioIndex)
+	switch {
+	case ctx.Err() != nil:
+		return "", ctx.Err()
+	case file.key != "" && current != file.key:
+		return "", errConversionFileReplaced
+	case err != nil:
+		return "", err
+	}
+	file.profile, file.profiled = profile, true
+	return profile, nil
 }
 
 // segments returns when each segment in outputDir was written, by number.
@@ -233,9 +265,9 @@ func (c *conversionSource) noteInherited() {
 // reach past that position come first, in order, then the ones before it,
 // which can still have given FFmpeg its decoder setup. Files before the seek
 // are never read.
-func (c *conversionSource) filesRead(since time.Time) (read []conversionFile, decoded float64) {
+func (c *conversionSource) filesRead(since time.Time) (read []*conversionFile, decoded float64) {
 	if len(c.files) == 1 {
-		return c.files, c.seekSeconds
+		return []*conversionFile{&c.files[0]}, c.seekSeconds
 	}
 	head, before := c.startSegment-1, c.startSegment-1
 	for number, written := range c.segments() {
@@ -249,8 +281,9 @@ func (c *conversionSource) filesRead(since time.Time) (read []conversionFile, de
 	}
 	decoded = max(c.seekSeconds, float64(before+1)*c.segmentSeconds)
 	reached := max(c.seekSeconds, float64(head+1)*c.segmentSeconds) + joinedReadAheadSegments*c.segmentSeconds
-	var earlier []conversionFile
-	for _, file := range c.files {
+	var earlier []*conversionFile
+	for i := range c.files {
+		file := &c.files[i]
 		switch {
 		case file.end() <= c.seekSeconds || file.start >= reached:
 		case file.end() <= decoded:
@@ -268,7 +301,7 @@ func (c *conversionSource) filesRead(since time.Time) (read []conversionFile, de
 // how far the run got before. As for a file on its own, one unsupported part
 // rules out all of that file, down to a last segment it shares with the next
 // file. Past the last file there is nothing to play.
-func (c *conversionSource) failsUntil(file conversionFile, decoded float64) float64 {
+func (c *conversionSource) failsUntil(file *conversionFile, decoded float64) float64 {
 	from := max(decoded, file.start)
 	for _, failed := range c.files[:len(c.files)-1] {
 		// In milliseconds, like the start buildAudiobookHLSArgs gives FFmpeg.

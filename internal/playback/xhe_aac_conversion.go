@@ -30,10 +30,16 @@ const (
 	// ffmpegAACDecoderLog marks the lines FFmpeg logs about packets its AAC
 	// decoder rejected. Other lines can echo an input path.
 	ffmpegAACDecoderLog = "[dec:aac @"
+	// ffmpegRepeatedLog is what FFmpeg prints for repeats of its last line,
+	// once another line follows.
+	ffmpegRepeatedLog = "    Last message repeated "
 	// decoderMessageLag is how far a segment's modification time can trail
 	// the moment Silo reads the message about audio in it: the message
 	// crosses a pipe, and the kernel stamps files from a coarse clock.
 	decoderMessageLag = 50 * time.Millisecond
+	// audioLookupTries is how many of a run's lookups may fail, for example on
+	// a hung mount. Each holds back segments for up to audioProfileProbeTimeout.
+	audioLookupTries = 2
 )
 
 // audioConversionGuard passes on the stderr of an FFmpeg run that converts
@@ -48,16 +54,23 @@ type audioConversionGuard struct {
 	// not block, or the message about a missing decoder waits behind it while
 	// FFmpeg finishes segments.
 	next io.Writer
-	// partial is an unfinished line. Only Write uses it.
-	partial []byte
+	// partial is an unfinished line, and reported whether the last finished one
+	// is about a missing decoder. Only Write uses them.
+	partial  []byte
+	reported bool
 
 	mu sync.Mutex
-	// lookup is closed once the run's first message about a missing decoder
-	// has been checked. It is nil before that message.
+	// messages are when FFmpeg reported a missing decoder. One lookup at a
+	// time checks the first and drops it if it is harmless: a joined book can
+	// have a damaged packet in one file and an unsupported part in a later one.
+	messages []time.Time
+	// lookup is closed once messages are all checked, and nil while there are
+	// none.
 	lookup chan struct{}
-	// since is when FFmpeg reported a part it cannot decode. It is zero
-	// before that, and again if the lookup finds ordinary AAC.
-	since       time.Time
+	// unanswered counts lookups that failed, and ends them at
+	// audioLookupTries.
+	unanswered int
+	// undecodable is final. messages then starts with the one that proved it.
 	undecodable bool
 }
 
@@ -66,13 +79,9 @@ func (g *audioConversionGuard) Write(p []byte) (int, error) {
 	return g.next.Write(p)
 }
 
-// watch looks for the message about a missing decoder in p. One lookup settles
-// the run, so only the first message counts.
+// watch looks for messages about a missing decoder in p.
 func (g *audioConversionGuard) watch(p []byte) {
-	if g.lookup != nil { // set below only, so no lock
-		return
-	}
-	since := time.Now()
+	now := time.Now()
 	g.partial = append(g.partial, p...)
 	for {
 		line, rest, complete := bytes.Cut(g.partial, []byte("\n"))
@@ -84,76 +93,121 @@ func (g *audioConversionGuard) watch(p []byte) {
 			return
 		}
 		g.partial = rest
-		if bytes.Contains(line, []byte(ffmpegAACDecoderLog)) && bytes.Contains(bytes.ToLower(line), []byte(ffmpegNotImplemented)) {
-			g.partial = nil
-			g.mu.Lock()
-			g.since, g.lookup = since, make(chan struct{})
-			g.mu.Unlock()
-			// Not here: Wait gives up on a copy of stderr that takes long.
-			go g.confirm()
-			return
+		if !bytes.Contains(line, []byte(ffmpegRepeatedLog)) {
+			g.reported = bytes.Contains(line, []byte(ffmpegAACDecoderLog)) && bytes.Contains(bytes.ToLower(line), []byte(ffmpegNotImplemented))
+		}
+		if g.reported {
+			g.suspect(now)
 		}
 	}
 }
 
-// confirm checks the message against the source, and stops the run if its
+// suspect queues a message read at now for a lookup.
+func (g *audioConversionGuard) suspect(now time.Time) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if g.undecodable || g.unanswered >= audioLookupTries {
+		return
+	}
+	// FFmpeg can log every packet. One waiting message stands for those right
+	// after it, but not the message under lookup, whose answer may be out.
+	if last := len(g.messages) - 1; last > 0 && now.Sub(g.messages[last]) < decoderMessageLag {
+		return
+	}
+	g.messages = append(g.messages, now)
+	if g.lookup == nil {
+		g.lookup = make(chan struct{})
+		// Not here: Wait gives up on a copy of stderr that takes long.
+		go g.confirm()
+	}
+}
+
+// confirm checks the messages against the source, and stops the run if its
 // audio cannot be decoded.
 func (g *audioConversionGuard) confirm() {
 	// A seek or a stop can end the run first. The verdict still decides which
 	// segments stay and whether another run may start.
-	undecodable := g.source.confirmUndecodable(context.WithoutCancel(g.ctx), g.since) // set before this goroutine
-	g.mu.Lock()
-	g.undecodable = undecodable
-	if !undecodable {
-		g.since = time.Time{}
+	ctx := context.WithoutCancel(g.ctx)
+	for {
+		g.mu.Lock()
+		since := g.messages[0]
+		g.mu.Unlock()
+		undecodable, answered := g.source.confirmUndecodable(ctx, since)
+		if undecodable {
+			break
+		}
+		if g.harmless(answered) {
+			return
+		}
 	}
+	g.mu.Lock()
+	g.undecodable = true
 	close(g.lookup)
 	g.mu.Unlock()
-	if !undecodable {
-		return
-	}
 	_ = killUnreapedFFmpeg(g.cmd)
 	slog.WarnContext(g.ctx, "ffmpeg cannot decode part of this xHE-AAC track; stopped the conversion",
 		"component", "playback", "input", fspath.RedactRelayed(g.source.files[0].path),
 		"files", len(g.source.files), "audio_track", g.source.audioIndex)
 }
 
-// failed reports whether FFmpeg cannot decode the audio, waiting for a lookup
+// harmless drops the message just checked and reports whether it was the last.
+// A lookup without an answer lets the audio through, like AudioTrackDecodes,
+// and the next message gets another one.
+func (g *audioConversionGuard) harmless(answered bool) (last bool) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	g.messages = g.messages[1:]
+	if !answered {
+		g.unanswered++
+	}
+	if g.unanswered >= audioLookupTries {
+		g.messages = nil
+	}
+	if len(g.messages) > 0 {
+		return false
+	}
+	close(g.lookup)
+	g.lookup = nil
+	return true
+}
+
+// failed reports whether FFmpeg cannot decode the audio, waiting for lookups
 // under way. A nil guard never fails.
 func (g *audioConversionGuard) failed() bool {
 	if g == nil {
 		return false
 	}
-	g.mu.Lock()
-	lookup := g.lookup
-	g.mu.Unlock()
-	if lookup == nil {
-		return false
+	for {
+		g.mu.Lock()
+		lookup, undecodable := g.lookup, g.undecodable
+		g.mu.Unlock()
+		if undecodable || lookup == nil {
+			return undecodable
+		}
+		<-lookup
 	}
-	<-lookup
-	return g.undecodable // final once lookup is closed
 }
 
-// suspected reports whether FFmpeg logged a missing decoder and the lookup has
-// not found that harmless. It does not wait for the lookup.
+// suspected reports whether FFmpeg logged a missing decoder and no lookup has
+// found that harmless. It does not wait for one.
 func (g *audioConversionGuard) suspected() bool {
 	if g == nil {
 		return false
 	}
 	g.mu.Lock()
 	defer g.mu.Unlock()
-	return !g.since.IsZero()
+	return len(g.messages) > 0
 }
 
 // withholds reports whether a segment finished at modTime can hold damaged
-// sound. While the lookup runs, that is every one since the message.
+// sound. While a lookup runs, that is every one since the message it checks.
 func (g *audioConversionGuard) withholds(modTime time.Time) bool {
 	if g == nil {
 		return false
 	}
 	g.mu.Lock()
 	defer g.mu.Unlock()
-	return !g.since.IsZero() && !modTime.Before(g.since.Add(-decoderMessageLag))
+	return len(g.messages) > 0 && !modTime.Before(g.messages[0].Add(-decoderMessageLag))
 }
 
 // killUnreapedFFmpeg kills cmd's process group on something its stderr said.

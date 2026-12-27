@@ -27,11 +27,18 @@ const ffmpegMissingAACDecoder = "echo '[aist#0:0/aac @ 0x1] [dec:aac @ 0x2] Erro
 func standInConverter(t *testing.T, body string) (string, func() []string) {
 	t.Helper()
 	ffmpeg, calls := standInFFmpeg(t, "case \"$*\" in *-bsfs* | *'-f null'*) exit 0;; esac\n"+body)
-	probe := "#!/bin/sh\nfor input; do :; done\ncat \"$input\"\n"
+	writeProbeScript(t, ffmpeg, "")
+	return ffmpeg, calls
+}
+
+// writeProbeScript writes the ffprobe beside ffmpeg, which runs body before it
+// answers.
+func writeProbeScript(t *testing.T, ffmpeg, body string) {
+	t.Helper()
+	probe := "#!/bin/sh\nfor input; do :; done\n" + body + "cat \"$input\"\n"
 	if err := os.WriteFile(filepath.Join(filepath.Dir(ffmpeg), "ffprobe"), []byte(probe), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	return ffmpeg, calls
 }
 
 // holdProbe makes the ffprobe beside ffmpeg wait for the returned function.
@@ -265,6 +272,75 @@ func TestRestartWaitsForTheAudioCheck(t *testing.T) {
 
 	if got := hlsConversions(calls); got != 1 {
 		t.Errorf("%d conversions ran, want 1", got)
+	}
+}
+
+// A message that proved nothing must not hide the one about audio FFmpeg cannot
+// decode, whether it was found harmless, could not be checked, or is still being
+// checked.
+func TestConversionChecksLaterMessages(t *testing.T) {
+	const failsOnce = "dir=${0%/*}\n[ -e \"$dir/tried\" ] || { : >\"$dir/tried\"; exit 1; }\n"
+	for _, test := range []struct {
+		name  string
+		files []string
+		// probe runs before ffprobe answers.
+		probe string
+		later string
+	}{
+		{name: "damaged packet in an earlier file", files: []string{"LC", "xHE-AAC"}, later: ffmpegMissingAACDecoder},
+		{name: "FFmpeg counts the repeats", files: []string{"LC", "xHE-AAC"}, later: "echo '    Last message repeated 3 times' >&2\n"},
+		{name: "damaged packet still being checked", files: []string{"LC", "xHE-AAC"}, probe: "until [ -e \"$input.checked\" ]; do sleep 0.01; done\n", later: ffmpegMissingAACDecoder + "touch \"$first.checked\"\n"},
+		{name: "ffprobe failed", files: []string{"xHE-AAC"}, probe: failsOnce, later: ffmpegMissingAACDecoder},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			var paths []string
+			for _, profile := range test.files {
+				paths = append(paths, writeProbeFile(t, profile))
+			}
+			// The second message comes once ten segments, the first file, are done.
+			ffmpeg, _ := standInConverter(t, "first='"+paths[0]+"'\n"+ffmpegMissingAACDecoder+"sleep 0.2\necho good >seg_00009.ts\necho good >seg_00010.ts\nsleep 0.2\n"+test.later+"sleep 0.1\necho late >seg_00011.ts\n")
+			writeProbeScript(t, ffmpeg, test.probe)
+			if test.files[len(test.files)-1] != test.files[0] {
+				if err := os.WriteFile(paths[1]+".checked", nil, 0o600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			s := startStandInHLS(t, ffmpeg, 0, paths...)
+
+			if err := awaitExit(t, s); !errors.Is(err, errAudioUndecodable) {
+				t.Fatalf("the run ended with %v, want %v", err, errAudioUndecodable)
+			}
+			if err := openWithRecovery(t, s, "seg_00010.ts"); err != nil {
+				t.Errorf("segment from before the second message: %v", err)
+			}
+			if err := openWithRecovery(t, s, "seg_00011.ts"); !errors.Is(err, ErrTranscodeFailed) {
+				t.Errorf("segment after the second message: %v, want %v", err, ErrTranscodeFailed)
+			}
+		})
+	}
+}
+
+// With an ffprobe that never answers, every message must not cost the listener
+// another wait.
+func TestConversionStopsAskingAnFFprobeThatFails(t *testing.T) {
+	ffmpeg, _ := standInConverter(t, strings.Repeat(ffmpegMissingAACDecoder+"sleep 0.1\n", 5)+"echo good >seg_00000.ts\n")
+	asked := filepath.Join(filepath.Dir(ffmpeg), "asked")
+	writeProbeScript(t, ffmpeg, "echo >>'"+asked+"'\nexit 1\n")
+	s := startStandInHLS(t, ffmpeg, 0, writeProbeFile(t, "xHE-AAC"))
+
+	if err := awaitExit(t, s); err != nil {
+		t.Errorf("the run ended with %v", err)
+	}
+	if err := openWithRecovery(t, s, "seg_00000.ts"); err != nil {
+		t.Errorf("segment: %v", err)
+	}
+
+	calls, err := os.ReadFile(asked)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.Count(string(calls), "\n"); got != audioLookupTries {
+		t.Errorf("asked ffprobe %d times, want %d", got, audioLookupTries)
 	}
 }
 

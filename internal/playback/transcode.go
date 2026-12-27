@@ -5555,7 +5555,7 @@ func (s *TranscodeSession) SegmentRecoveryDecision(segNum int, now time.Time) Se
 		// The segment may be on disk and withheld. Either the run fails
 		// within the wait or its segments open.
 		decision.Wait = true
-		decision.WaitTimeout = audioProfileProbeTimeout + time.Second
+		decision.WaitTimeout = audioLookupTries*audioProfileProbeTimeout + time.Second
 		decision.Reason = "audio_decode_check"
 		return decision
 	}
