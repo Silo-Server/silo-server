@@ -47,6 +47,14 @@ func failSample(t *testing.T, ffmpeg string, start, seconds int) {
 	}
 }
 
+// failEverySample is failSample for all of them.
+func failEverySample(t *testing.T, ffmpeg string) {
+	t.Helper()
+	if err := os.WriteFile(filepath.Join(filepath.Dir(ffmpeg), "unsupported"), []byte("-f null"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
+
 // writeProbeScript writes the ffprobe beside ffmpeg, which runs body before it
 // answers.
 func writeProbeScript(t *testing.T, ffmpeg, body string) {
@@ -468,9 +476,7 @@ func TestJoinedConversionPlaysPastRepeatedMessages(t *testing.T) {
 func TestJoinedConversionKeepsSegmentsFromDuringACheck(t *testing.T) {
 	messages := "for i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15; do " + ffmpegMissingAACDecoder + "sleep 0.01; done\n"
 	ffmpeg, _ := standInConverter(t, messages+"echo good >seg_00007.ts\n"+messages+"echo good >seg_00008.ts\n"+messages+"echo good >seg_00009.ts\n"+messages+"echo late >seg_00010.ts\nexec sleep 60\n")
-	if err := os.WriteFile(filepath.Join(filepath.Dir(ffmpeg), "unsupported"), []byte("-f null"), 0o600); err != nil {
-		t.Fatal(err)
-	}
+	failEverySample(t, ffmpeg)
 	release := holdProbe(t, ffmpeg)
 	s := startStandInHLS(t, ffmpeg, 0, writeProbeFile(t, "LC"), writeProbeFile(t, "xHE-AAC"))
 	awaitFile(t, s, "seg_00010.ts")
@@ -684,13 +690,17 @@ func TestAudiobookResumesPastTheFileThatFailed(t *testing.T) {
 		name, decoded, next string
 		// length is the first file's, in seconds.
 		length float64
+		// unsupported files fail on their own too, not only with the setup of
+		// the file before them.
+		unsupported bool
 		// fails and plays are the segments runs start at after the failure.
 		fails, plays []int
 	}{
 		{name: "first file failed", decoded: "seg_00007.ts", next: "seg_00008.ts", length: 60, fails: []int{0, 9}, plays: []int{10, 15}},
 		{name: "first file failed and ends inside a segment", decoded: "seg_00007.ts", next: "seg_00008.ts", length: 61, fails: []int{0, 10}, plays: []int{11, 15}},
 		{name: "first file failed and its length was rounded up", decoded: "seg_00007.ts", next: "seg_00008.ts", length: 60.0004, fails: []int{0, 9}, plays: []int{10, 15}},
-		{name: "second file failed", decoded: "seg_00009.ts", next: "seg_00010.ts", length: 60, fails: []int{0, 10, 19}},
+		{name: "second file failed", decoded: "seg_00009.ts", next: "seg_00010.ts", length: 60, unsupported: true, fails: []int{0, 10, 19}},
+		{name: "second file failed with the setup of the first", decoded: "seg_00009.ts", next: "seg_00010.ts", length: 60, fails: []int{0, 9}, plays: []int{10, 15}},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			// Like FFmpeg, a run starts in the first file if the list has that
@@ -698,6 +708,9 @@ func TestAudiobookResumesPastTheFileThatFailed(t *testing.T) {
 			inFirst := "awk -v at=$((segment * 6)) '$1 == \"duration\" { exit $2 <= at }' audiobook.ffconcat && " + ffmpegMissingAACDecoder
 			ffmpeg, calls := standInConverter(t, "for segment in 10 11 15; do case \"$*\" in *\"-start_number $segment \"*) "+inFirst+"echo good >seg_000$segment.ts; exit 0;; esac; done\n"+
 				"echo good >"+test.decoded+"\nsleep 0.2\necho late >"+test.next+"\n"+ffmpegMissingAACDecoder)
+			if test.unsupported {
+				failEverySample(t, ffmpeg)
+			}
 			paths := []string{writeProbeFile(t, "xHE-AAC"), writeProbeFile(t, "xHE-AAC")}
 			start := func(segment int) (*TranscodeSession, error) {
 				opts := standInHLSOpts(t, ffmpeg, float64(6*segment), paths...)
