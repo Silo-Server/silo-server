@@ -93923,7 +93923,7 @@
   "web.admin.tasks.task.reconcile_requests.description": [
     {
       "type": 0,
-      "value": "Controleert goedgekeurde en actieve media-aanvragen bij Radarr, Sonarr en de Silo-catalogus"
+      "value": "Controleert goedgekeurde en actieve media-aanvragen bij aanvraagplug-ins en de Silo-catalogus"
     }
   ],
   "web.admin.tasks.task.reconcile_requests.name": [
@@ -93995,7 +93995,7 @@
   "web.admin.tasks.task.refresh_request_downloads.description": [
     {
       "type": 0,
-      "value": "Vernieuwt de downloadvoortgang van media-aanvragen die Radarr, Sonarr of een andere aanvraagplug-in downloadt"
+      "value": "Vernieuwt de downloadvoortgang van media-aanvragen die een aanvraagplug-in aan het downloaden is"
     }
   ],
   "web.admin.tasks.task.refresh_request_downloads.name": [
@@ -189177,7 +189177,7 @@
   "web.wrapped.inviteDescription": [
     {
       "type": 0,
-      "value": "Blik terug op de films, series en momenten die jouw jaar bijzonder maakten."
+      "value": "Beleef de verhalen die je jaar vulden opnieuw en ontdek wat ze over jou zeggen."
     }
   ],
   "web.wrapped.inviteDismiss": [
@@ -189388,6 +189388,142 @@
     {
       "type": 0,
       "value": "Kan de samenvattingsafbeelding niet delen. Gebruik PNG opslaan om deze te downloaden."
+    }
+  ],
+  "web.wrapped.signs.binger.name": [
+    {
+      "type": 0,
+      "value": "De komeet"
+    }
+  ],
+  "web.wrapped.signs.binger.reading": [
+    {
+      "type": 0,
+      "value": "Zodra een serie je grijpt, vlieg je dwars door het verhaal. Stoppen bij de aftiteling is voor jou puur optioneel."
+    }
+  ],
+  "web.wrapped.signs.card": [
+    {
+      "type": 0,
+      "value": "Mijn sterrenbeeld dit jaar: "
+    },
+    {
+      "type": 1,
+      "value": "sign"
+    }
+  ],
+  "web.wrapped.signs.cardPrivacy": [
+    {
+      "type": 0,
+      "value": "Bevat alleen het jaar, de totalen, een grafiek per maand en je sterrenbeeld. Profielnamen, titels en kijkdatums staan er niet in."
+    }
+  ],
+  "web.wrapped.signs.cinephile.name": [
+    {
+      "type": 0,
+      "value": "Het fluwelen doek"
+    }
+  ],
+  "web.wrapped.signs.cinephile.reading": [
+    {
+      "type": 0,
+      "value": "Een afgerond verhaal past het best bij je. Je houdt van een film die een hele wereld bouwt en toch weet wanneer het doek moet vallen."
+    }
+  ],
+  "web.wrapped.signs.explorer.name": [
+    {
+      "type": 0,
+      "value": "De open kaart"
+    }
+  ],
+  "web.wrapped.signs.explorer.reading": [
+    {
+      "type": 0,
+      "value": "Nieuwsgierigheid stuurt je alle kanten op. Je zwerft door de hele bibliotheek en laat iedereen raden wat er nu komt."
+    }
+  ],
+  "web.wrapped.signs.footnote": [
+    {
+      "type": 0,
+      "value": "Gebaseerd op je kijkgeschiedenis. Er zijn geen planeten geraadpleegd."
+    }
+  ],
+  "web.wrapped.signs.heading": [
+    {
+      "type": 0,
+      "value": "Jouw sterrenbeeld dit jaar"
+    }
+  ],
+  "web.wrapped.signs.loyalist.name": [
+    {
+      "type": 0,
+      "value": "Het anker"
+    }
+  ],
+  "web.wrapped.signs.loyalist.reading": [
+    {
+      "type": 0,
+      "value": "Andere series wachten beleefd op hun beurt. Jij gooit het anker uit bij een favoriete serie en blijft tot elk hoekje vertrouwd voelt."
+    }
+  ],
+  "web.wrapped.signs.moon.dawn": [
+    {
+      "type": 0,
+      "value": "Ochtendmaan: je begint de dag graag met een verhaal dat al op gang is."
+    }
+  ],
+  "web.wrapped.signs.moon.day": [
+    {
+      "type": 0,
+      "value": "Daglichtmaan: je wacht nooit tot de avond om van een goed verhaal te genieten."
+    }
+  ],
+  "web.wrapped.signs.moon.evening": [
+    {
+      "type": 0,
+      "value": "Avondmaan: je kiest het klassieke uur, als de dag tot rust komt en het scherm oplicht."
+    }
+  ],
+  "web.wrapped.signs.moon.night": [
+    {
+      "type": 0,
+      "value": "Nachtmaan: je favoriete verhalen stralen het helderst zodra de wereld stil wordt."
+    }
+  ],
+  "web.wrapped.signs.oldSoul.name": [
+    {
+      "type": 0,
+      "value": "De amberen lantaarn"
+    }
+  ],
+  "web.wrapped.signs.oldSoul.reading": [
+    {
+      "type": 0,
+      "value": "Iedereen jaagt op de nieuwste release, terwijl jij rustig de klassiekers kiest. Grote verhalen vervagen nooit, en dat weet jij."
+    }
+  ],
+  "web.wrapped.signs.rewatcher.name": [
+    {
+      "type": 0,
+      "value": "De terugkerende ster"
+    }
+  ],
+  "web.wrapped.signs.rewatcher.reading": [
+    {
+      "type": 0,
+      "value": "Je weet al hoe het afloopt, en toch druk je op afspelen. Jij ziet nieuwe details waar anderen denken dat het verhaal klaar is."
+    }
+  ],
+  "web.wrapped.signs.ritual.name": [
+    {
+      "type": 0,
+      "value": "Het trouwe tij"
+    }
+  ],
+  "web.wrapped.signs.ritual.reading": [
+    {
+      "type": 0,
+      "value": "Net als het tij houd je een natuurlijk ritme aan. Dag na dag maak je tijd voor een verhaal, en je agenda rekent er bijna op."
     }
   ],
   "web.wrapped.step": [

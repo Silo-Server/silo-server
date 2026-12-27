@@ -111458,7 +111458,7 @@
   "web.admin.tasks.task.reconcile_requests.description": [
     {
       "type": 0,
-      "value": "Tikrina patvirtintas ir aktyvias medijos užklausas pagal „Radarr“, „Sonarr“ ir „Silo“ katalogą"
+      "value": "Tikrina patvirtintas ir aktyvias medijos užklausas pagal užklausų papildinius ir „Silo“ katalogą"
     }
   ],
   "web.admin.tasks.task.reconcile_requests.name": [
@@ -111530,7 +111530,7 @@
   "web.admin.tasks.task.refresh_request_downloads.description": [
     {
       "type": 0,
-      "value": "Atnaujina medijos užklausų, kurias atsisiunčia „Radarr“, „Sonarr“ ar kitas užklausų papildinys, atsisiuntimo eigą"
+      "value": "Atnaujina medijos užklausų, kurias atsisiunčia užklausų papildinys, atsisiuntimo eigą"
     }
   ],
   "web.admin.tasks.task.refresh_request_downloads.name": [
@@ -224762,7 +224762,7 @@
   "web.wrapped.inviteDescription": [
     {
       "type": 0,
-      "value": "Prisiminkite filmus, serialus ir akimirkas, kurie paženklino jūsų metus."
+      "value": "Prisiminkite istorijas, kurios užpildė jūsų metus, ir sužinokite, ką jos pasakoja apie jus."
     }
   ],
   "web.wrapped.inviteDismiss": [
@@ -224995,6 +224995,142 @@
     {
       "type": 0,
       "value": "Nepavyko bendrinti santraukos vaizdo. Naudokite mygtuką „Išsaugoti PNG“, kad jį atsisiųstumėte."
+    }
+  ],
+  "web.wrapped.signs.binger.name": [
+    {
+      "type": 0,
+      "value": "Kometa"
+    }
+  ],
+  "web.wrapped.signs.binger.reading": [
+    {
+      "type": 0,
+      "value": "Kai serialas jus įtraukia, skriejate tiesiai per visą istoriją. Sustoti ties titrais jums – visiškai neprivaloma."
+    }
+  ],
+  "web.wrapped.signs.card": [
+    {
+      "type": 0,
+      "value": "Mano ženklas šiais metais: "
+    },
+    {
+      "type": 1,
+      "value": "sign"
+    }
+  ],
+  "web.wrapped.signs.cardPrivacy": [
+    {
+      "type": 0,
+      "value": "Įtraukiami tik metai, suvestiniai skaičiai, mėnesių diagrama ir jūsų ženklas. Neįtraukiami profilių vardai, kūrinių pavadinimai ir žiūrėjimo datos."
+    }
+  ],
+  "web.wrapped.signs.cinephile.name": [
+    {
+      "type": 0,
+      "value": "Aksominė uždanga"
+    }
+  ],
+  "web.wrapped.signs.cinephile.reading": [
+    {
+      "type": 0,
+      "value": "Jums labiausiai tinka užbaigta istorija. Mėgstate filmą, kuris sukuria ištisą pasaulį ir vis dėlto žino, kada nuleisti uždangą."
+    }
+  ],
+  "web.wrapped.signs.explorer.name": [
+    {
+      "type": 0,
+      "value": "Atvirasis žemėlapis"
+    }
+  ],
+  "web.wrapped.signs.explorer.reading": [
+    {
+      "type": 0,
+      "value": "Smalsumas veda jus į visas puses. Klajojate po visą biblioteką, o visi kiti tik spėlioja, kas bus toliau."
+    }
+  ],
+  "web.wrapped.signs.footnote": [
+    {
+      "type": 0,
+      "value": "Remiantis jūsų žiūrėjimo istorija. Planetų niekas neklausė."
+    }
+  ],
+  "web.wrapped.signs.heading": [
+    {
+      "type": 0,
+      "value": "Jūsų ženklas šiais metais"
+    }
+  ],
+  "web.wrapped.signs.loyalist.name": [
+    {
+      "type": 0,
+      "value": "Inkaras"
+    }
+  ],
+  "web.wrapped.signs.loyalist.reading": [
+    {
+      "type": 0,
+      "value": "Kiti serialai mandagiai laukia savo eilės. Jūs nuleidžiate inkarą mėgstamame seriale ir pasiliekate, kol kiekvienas kampelis tampa pažįstamas."
+    }
+  ],
+  "web.wrapped.signs.moon.dawn": [
+    {
+      "type": 0,
+      "value": "Rytinis mėnulis: mėgstate pradėti dieną su jau įsibėgėjusia istorija."
+    }
+  ],
+  "web.wrapped.signs.moon.day": [
+    {
+      "type": 0,
+      "value": "Dienos mėnulis: niekada nelaukiate vakaro, kad mėgautumėtės gera istorija."
+    }
+  ],
+  "web.wrapped.signs.moon.evening": [
+    {
+      "type": 0,
+      "value": "Vakarinis mėnulis: renkatės klasikinę valandą, kai diena lėtėja, o ekranas švyti."
+    }
+  ],
+  "web.wrapped.signs.moon.night": [
+    {
+      "type": 0,
+      "value": "Naktinis mėnulis: mėgstamiausios istorijos ryškiausiai sužiba, kai pasaulis nurimsta."
+    }
+  ],
+  "web.wrapped.signs.oldSoul.name": [
+    {
+      "type": 0,
+      "value": "Gintarinis žibintas"
+    }
+  ],
+  "web.wrapped.signs.oldSoul.reading": [
+    {
+      "type": 0,
+      "value": "Visi kiti vaikosi naujausių premjerų, o jūs ramiai renkatės klasiką. Puikios istorijos niekada neišblėsta, ir jūs tai žinote."
+    }
+  ],
+  "web.wrapped.signs.rewatcher.name": [
+    {
+      "type": 0,
+      "value": "Grįžtančioji žvaigždė"
+    }
+  ],
+  "web.wrapped.signs.rewatcher.reading": [
+    {
+      "type": 0,
+      "value": "Jau žinote, kuo viskas baigsis, bet vis tiek spaudžiate „Leisti“. Pastebite naujų detalių ten, kur kitiems atrodo, kad istorija baigta."
+    }
+  ],
+  "web.wrapped.signs.ritual.name": [
+    {
+      "type": 0,
+      "value": "Pastovusis potvynis"
+    }
+  ],
+  "web.wrapped.signs.ritual.reading": [
+    {
+      "type": 0,
+      "value": "Kaip potvynis, laikotės natūralaus ritmo. Diena iš dienos randate laiko istorijai, o jūsų kalendorius to beveik tikisi."
     }
   ],
   "web.wrapped.step": [

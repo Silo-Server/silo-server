@@ -102408,7 +102408,7 @@
   "web.admin.tasks.task.reconcile_requests.description": [
     {
       "type": 0,
-      "value": "Verifică cererile de conținut aprobate și active față de Radarr, Sonarr și catalogul Silo"
+      "value": "Verifică cererile de conținut aprobate și active față de pluginurile de cereri și catalogul Silo"
     }
   ],
   "web.admin.tasks.task.reconcile_requests.name": [
@@ -102480,7 +102480,7 @@
   "web.admin.tasks.task.refresh_request_downloads.description": [
     {
       "type": 0,
-      "value": "Reîmprospătează progresul descărcării pentru cererile de conținut pe care le descarcă Radarr, Sonarr sau alt plugin de cereri"
+      "value": "Reîmprospătează progresul descărcării pentru cererile de conținut pe care le descarcă un plugin de cereri"
     }
   ],
   "web.admin.tasks.task.refresh_request_downloads.name": [
@@ -206577,7 +206577,7 @@
   "web.wrapped.inviteDescription": [
     {
       "type": 0,
-      "value": "Revedeți filmele, serialele și momentele care v-au marcat anul."
+      "value": "Revedeți poveștile care v-au umplut anul și descoperiți ce spun ele despre dvs."
     }
   ],
   "web.wrapped.inviteDismiss": [
@@ -206803,6 +206803,142 @@
     {
       "type": 0,
       "value": "Nu s-a putut partaja imaginea rezumatului. Folosiți „Salvați PNG” pentru a o descărca."
+    }
+  ],
+  "web.wrapped.signs.binger.name": [
+    {
+      "type": 0,
+      "value": "Cometa"
+    }
+  ],
+  "web.wrapped.signs.binger.reading": [
+    {
+      "type": 0,
+      "value": "Odată ce un serial vă captivează, zburați direct prin poveste. Oprirea la generic este, pentru dvs., pur opțională."
+    }
+  ],
+  "web.wrapped.signs.card": [
+    {
+      "type": 0,
+      "value": "Zodia mea anul acesta: "
+    },
+    {
+      "type": 1,
+      "value": "sign"
+    }
+  ],
+  "web.wrapped.signs.cardPrivacy": [
+    {
+      "type": 0,
+      "value": "Include doar anul, totalurile rezumative, un grafic lunar și zodia dvs. Exclude numele profilurilor, titlurile și datele de vizionare."
+    }
+  ],
+  "web.wrapped.signs.cinephile.name": [
+    {
+      "type": 0,
+      "value": "Cortina de catifea"
+    }
+  ],
+  "web.wrapped.signs.cinephile.reading": [
+    {
+      "type": 0,
+      "value": "O poveste completă vi se potrivește cel mai bine. Iubiți filmele care construiesc o lume întreagă și știu totuși când să lase cortina."
+    }
+  ],
+  "web.wrapped.signs.explorer.name": [
+    {
+      "type": 0,
+      "value": "Harta deschisă"
+    }
+  ],
+  "web.wrapped.signs.explorer.reading": [
+    {
+      "type": 0,
+      "value": "Curiozitatea vă poartă în toate direcțiile. Străbateți întreaga bibliotecă și îi lăsați pe toți să ghicească ce urmează."
+    }
+  ],
+  "web.wrapped.signs.footnote": [
+    {
+      "type": 0,
+      "value": "Pe baza istoricului dvs. de vizionare. Nicio planetă nu a fost consultată."
+    }
+  ],
+  "web.wrapped.signs.heading": [
+    {
+      "type": 0,
+      "value": "Zodia dvs. anul acesta"
+    }
+  ],
+  "web.wrapped.signs.loyalist.name": [
+    {
+      "type": 0,
+      "value": "Ancora"
+    }
+  ],
+  "web.wrapped.signs.loyalist.reading": [
+    {
+      "type": 0,
+      "value": "Celelalte seriale își așteaptă politicos rândul. Aruncați ancora într-un serial preferat și rămâneți până când fiecare colț vi se pare familiar."
+    }
+  ],
+  "web.wrapped.signs.moon.dawn": [
+    {
+      "type": 0,
+      "value": "Lună de dimineață: vă place să începeți ziua cu o poveste deja în desfășurare."
+    }
+  ],
+  "web.wrapped.signs.moon.day": [
+    {
+      "type": 0,
+      "value": "Lună de zi: nu așteptați niciodată seara ca să vă bucurați de o poveste bună."
+    }
+  ],
+  "web.wrapped.signs.moon.evening": [
+    {
+      "type": 0,
+      "value": "Lună de seară: preferați ora clasică, când ziua încetinește și ecranul strălucește."
+    }
+  ],
+  "web.wrapped.signs.moon.night": [
+    {
+      "type": 0,
+      "value": "Lună de noapte: poveștile preferate strălucesc cel mai puternic când lumea se liniștește."
+    }
+  ],
+  "web.wrapped.signs.oldSoul.name": [
+    {
+      "type": 0,
+      "value": "Felinarul de chihlimbar"
+    }
+  ],
+  "web.wrapped.signs.oldSoul.reading": [
+    {
+      "type": 0,
+      "value": "Toți ceilalți aleargă după cea mai nouă lansare, în timp ce dvs. alegeți cu calm clasicii. Poveștile mari nu pălesc niciodată, iar dvs. știți asta."
+    }
+  ],
+  "web.wrapped.signs.rewatcher.name": [
+    {
+      "type": 0,
+      "value": "Steaua care revine"
+    }
+  ],
+  "web.wrapped.signs.rewatcher.reading": [
+    {
+      "type": 0,
+      "value": "Știți deja cum se termină, dar porniți totuși redarea. Observați detalii noi acolo unde alții cred că povestea s-a încheiat."
+    }
+  ],
+  "web.wrapped.signs.ritual.name": [
+    {
+      "type": 0,
+      "value": "Mareea statornică"
+    }
+  ],
+  "web.wrapped.signs.ritual.reading": [
+    {
+      "type": 0,
+      "value": "Asemenea mareei, păstrați un ritm firesc. Faceți loc unei povești zi de zi, iar calendarul dvs. aproape că se așteaptă la asta."
     }
   ],
   "web.wrapped.step": [

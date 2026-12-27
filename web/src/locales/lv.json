@@ -103581,7 +103581,7 @@
   "web.admin.tasks.task.reconcile_requests.description": [
     {
       "type": 0,
-      "value": "Pārbauda apstiprinātos un aktīvos multivides pieprasījumus, salīdzinot ar Radarr, Sonarr un Silo katalogu"
+      "value": "Pārbauda apstiprinātos un aktīvos multivides pieprasījumus, salīdzinot ar pieprasījumu spraudņiem un Silo katalogu"
     }
   ],
   "web.admin.tasks.task.reconcile_requests.name": [
@@ -103653,7 +103653,7 @@
   "web.admin.tasks.task.refresh_request_downloads.description": [
     {
       "type": 0,
-      "value": "Atsvaidzina lejupielādes progresu multivides pieprasījumiem, kurus lejupielādē Radarr, Sonarr vai cits pieprasījumu spraudnis"
+      "value": "Atsvaidzina lejupielādes progresu multivides pieprasījumiem, kurus lejupielādē pieprasījumu spraudnis"
     }
   ],
   "web.admin.tasks.task.refresh_request_downloads.name": [
@@ -209015,7 +209015,7 @@
   "web.wrapped.inviteDescription": [
     {
       "type": 0,
-      "value": "Atskatieties uz filmām, seriāliem un mirkļiem, kas veidoja jūsu gadu."
+      "value": "Atskatieties uz stāstiem, kas piepildīja jūsu gadu, un uzziniet, ko tie stāsta par jums."
     }
   ],
   "web.wrapped.inviteDismiss": [
@@ -209237,6 +209237,142 @@
     {
       "type": 0,
       "value": "Neizdevās kopīgot kopsavilkuma attēlu. Izmantojiet pogu „Saglabāt PNG”, lai to lejupielādētu."
+    }
+  ],
+  "web.wrapped.signs.binger.name": [
+    {
+      "type": 0,
+      "value": "Komēta"
+    }
+  ],
+  "web.wrapped.signs.binger.reading": [
+    {
+      "type": 0,
+      "value": "Kad seriāls jūs ierauj, jūs izlidojat stāstam cauri bez apstājas. Apstāties pie beigu titriem jums ir pilnīgi brīvprātīgi."
+    }
+  ],
+  "web.wrapped.signs.card": [
+    {
+      "type": 0,
+      "value": "Mana zīme šogad: "
+    },
+    {
+      "type": 1,
+      "value": "sign"
+    }
+  ],
+  "web.wrapped.signs.cardPrivacy": [
+    {
+      "type": 0,
+      "value": "Attēlā ir tikai gads, kopsavilkuma skaitļi, mēnešu diagramma un jūsu zīme. Tajā nav profilu vārdu, nosaukumu un skatīšanās datumu."
+    }
+  ],
+  "web.wrapped.signs.cinephile.name": [
+    {
+      "type": 0,
+      "value": "Samta priekškars"
+    }
+  ],
+  "web.wrapped.signs.cinephile.reading": [
+    {
+      "type": 0,
+      "value": "Jums vislabāk piestāv pabeigts stāsts. Jūs mīlat filmu, kas uzbūvē veselu pasauli un tomēr zina, kad aizvilkt priekškaru."
+    }
+  ],
+  "web.wrapped.signs.explorer.name": [
+    {
+      "type": 0,
+      "value": "Atvērtā karte"
+    }
+  ],
+  "web.wrapped.signs.explorer.reading": [
+    {
+      "type": 0,
+      "value": "Ziņkāre jūs ved uz visām pusēm. Jūs klejojat pa visu bibliotēku un liekat visiem minēt, kas būs nākamais."
+    }
+  ],
+  "web.wrapped.signs.footnote": [
+    {
+      "type": 0,
+      "value": "Pamatā – jūsu skatīšanās vēsture. Planētām neviens nejautāja."
+    }
+  ],
+  "web.wrapped.signs.heading": [
+    {
+      "type": 0,
+      "value": "Jūsu zīme šogad"
+    }
+  ],
+  "web.wrapped.signs.loyalist.name": [
+    {
+      "type": 0,
+      "value": "Enkurs"
+    }
+  ],
+  "web.wrapped.signs.loyalist.reading": [
+    {
+      "type": 0,
+      "value": "Citi seriāli pieklājīgi gaida savu kārtu. Jūs izmetat enkuru iecienītā seriālā un paliekat, līdz katrs stūrītis kļūst pazīstams."
+    }
+  ],
+  "web.wrapped.signs.moon.dawn": [
+    {
+      "type": 0,
+      "value": "Rīta mēness: jums patīk sākt dienu ar stāstu, kas jau rit pilnā sparā."
+    }
+  ],
+  "web.wrapped.signs.moon.day": [
+    {
+      "type": 0,
+      "value": "Dienas mēness: jūs nekad negaidāt vakaru, lai izbaudītu labu stāstu."
+    }
+  ],
+  "web.wrapped.signs.moon.evening": [
+    {
+      "type": 0,
+      "value": "Vakara mēness: jūs dodat priekšroku klasiskajai stundai, kad diena norimst un ekrāns iemirdzas."
+    }
+  ],
+  "web.wrapped.signs.moon.night": [
+    {
+      "type": 0,
+      "value": "Nakts mēness: jūsu mīļākie stāsti mirdz visspožāk, kad pasaule apklust."
+    }
+  ],
+  "web.wrapped.signs.oldSoul.name": [
+    {
+      "type": 0,
+      "value": "Dzintara laterna"
+    }
+  ],
+  "web.wrapped.signs.oldSoul.reading": [
+    {
+      "type": 0,
+      "value": "Visi citi dzenas pēc jaunākajiem iznākumiem, bet jūs mierīgi izvēlaties klasiku. Lieliski stāsti nekad neizbalē, un jūs to zināt."
+    }
+  ],
+  "web.wrapped.signs.rewatcher.name": [
+    {
+      "type": 0,
+      "value": "Atgriešanās zvaigzne"
+    }
+  ],
+  "web.wrapped.signs.rewatcher.reading": [
+    {
+      "type": 0,
+      "value": "Jūs jau zināt, kā tas beigsies, tomēr vienalga nospiežat pogu „Atskaņot”. Jūs pamanāt jaunas detaļas tur, kur citiem stāsts šķiet galā."
+    }
+  ],
+  "web.wrapped.signs.ritual.name": [
+    {
+      "type": 0,
+      "value": "Vienmērīgais paisums"
+    }
+  ],
+  "web.wrapped.signs.ritual.reading": [
+    {
+      "type": 0,
+      "value": "Gluži kā paisumam, jums ir dabisks ritms. Jūs atrodat laiku stāstam dienu no dienas, un jūsu kalendārs to jau gandrīz gaida."
     }
   ],
   "web.wrapped.step": [

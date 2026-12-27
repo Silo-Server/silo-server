@@ -102280,7 +102280,7 @@
   "web.admin.tasks.task.reconcile_requests.description": [
     {
       "type": 0,
-      "value": "Verifica as solicitações de mídia aprovadas e ativas em relação ao Radarr, ao Sonarr e ao catálogo do Silo"
+      "value": "Verifica as solicitações de mídia aprovadas e ativas em relação aos plugins de solicitações e ao catálogo do Silo"
     }
   ],
   "web.admin.tasks.task.reconcile_requests.name": [
@@ -102352,7 +102352,7 @@
   "web.admin.tasks.task.refresh_request_downloads.description": [
     {
       "type": 0,
-      "value": "Atualiza o progresso de download das solicitações de mídia que o Radarr, o Sonarr ou outro plugin de solicitações está baixando"
+      "value": "Atualiza o progresso de download das solicitações de mídia que um plugin de solicitações está baixando"
     }
   ],
   "web.admin.tasks.task.refresh_request_downloads.name": [
@@ -205737,7 +205737,7 @@
   "web.wrapped.inviteDescription": [
     {
       "type": 0,
-      "value": "Reveja os filmes, as séries e os momentos que marcaram o seu ano."
+      "value": "Reveja as histórias que marcaram o seu ano e descubra o que elas dizem sobre você."
     }
   ],
   "web.wrapped.inviteDismiss": [
@@ -205959,6 +205959,142 @@
     {
       "type": 0,
       "value": "Não foi possível compartilhar a imagem do resumo. Use “Salvar PNG” para baixá-la."
+    }
+  ],
+  "web.wrapped.signs.binger.name": [
+    {
+      "type": 0,
+      "value": "O Cometa"
+    }
+  ],
+  "web.wrapped.signs.binger.reading": [
+    {
+      "type": 0,
+      "value": "Quando uma série fisga você, você voa direto pela história. Parar nos créditos é totalmente opcional."
+    }
+  ],
+  "web.wrapped.signs.card": [
+    {
+      "type": 0,
+      "value": "Meu signo do ano: "
+    },
+    {
+      "type": 1,
+      "value": "sign"
+    }
+  ],
+  "web.wrapped.signs.cardPrivacy": [
+    {
+      "type": 0,
+      "value": "Inclui apenas o ano, os totais resumidos, um gráfico mensal e o seu signo. Não inclui nomes de perfis, títulos nem datas de visualização."
+    }
+  ],
+  "web.wrapped.signs.cinephile.name": [
+    {
+      "type": 0,
+      "value": "A Cortina de Veludo"
+    }
+  ],
+  "web.wrapped.signs.cinephile.reading": [
+    {
+      "type": 0,
+      "value": "Uma história completa combina mais com você. Você adora um filme que constrói um mundo inteiro e ainda sabe a hora de fechar a cortina."
+    }
+  ],
+  "web.wrapped.signs.explorer.name": [
+    {
+      "type": 0,
+      "value": "O Mapa Aberto"
+    }
+  ],
+  "web.wrapped.signs.explorer.reading": [
+    {
+      "type": 0,
+      "value": "A curiosidade leva você para todos os lados. Você percorre a biblioteca inteira e deixa todo mundo tentando adivinhar o que vem depois."
+    }
+  ],
+  "web.wrapped.signs.footnote": [
+    {
+      "type": 0,
+      "value": "Com base no seu histórico de exibição. Nenhum planeta foi consultado."
+    }
+  ],
+  "web.wrapped.signs.heading": [
+    {
+      "type": 0,
+      "value": "Seu signo do ano"
+    }
+  ],
+  "web.wrapped.signs.loyalist.name": [
+    {
+      "type": 0,
+      "value": "A Âncora"
+    }
+  ],
+  "web.wrapped.signs.loyalist.reading": [
+    {
+      "type": 0,
+      "value": "As outras séries esperam a vez com toda a educação. Você lança âncora na sua série favorita e fica até conhecer cada cantinho."
+    }
+  ],
+  "web.wrapped.signs.moon.dawn": [
+    {
+      "type": 0,
+      "value": "Lua da manhã: você gosta de começar o dia com uma história já em andamento."
+    }
+  ],
+  "web.wrapped.signs.moon.day": [
+    {
+      "type": 0,
+      "value": "Lua diurna: você nunca espera a noite para curtir uma boa história."
+    }
+  ],
+  "web.wrapped.signs.moon.evening": [
+    {
+      "type": 0,
+      "value": "Lua do anoitecer: você prefere o horário clássico, quando o dia desacelera e a tela se acende."
+    }
+  ],
+  "web.wrapped.signs.moon.night": [
+    {
+      "type": 0,
+      "value": "Lua da noite: suas histórias favoritas brilham mais quando o mundo fica em silêncio."
+    }
+  ],
+  "web.wrapped.signs.oldSoul.name": [
+    {
+      "type": 0,
+      "value": "A Lanterna Âmbar"
+    }
+  ],
+  "web.wrapped.signs.oldSoul.reading": [
+    {
+      "type": 0,
+      "value": "Enquanto todo mundo corre atrás do lançamento mais recente, você escolhe os clássicos com calma. Grandes histórias nunca perdem o brilho, e você sabe disso."
+    }
+  ],
+  "web.wrapped.signs.rewatcher.name": [
+    {
+      "type": 0,
+      "value": "A Estrela que Retorna"
+    }
+  ],
+  "web.wrapped.signs.rewatcher.reading": [
+    {
+      "type": 0,
+      "value": "Você já sabe como termina, mas aperta o play mesmo assim. Você nota detalhes novos onde outros acham que a história acabou."
+    }
+  ],
+  "web.wrapped.signs.ritual.name": [
+    {
+      "type": 0,
+      "value": "A Maré Constante"
+    }
+  ],
+  "web.wrapped.signs.ritual.reading": [
+    {
+      "type": 0,
+      "value": "Como a maré, você mantém um ritmo natural. Você abre espaço para uma história dia após dia, e sua agenda quase conta com isso."
     }
   ],
   "web.wrapped.step": [

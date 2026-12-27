@@ -101490,7 +101490,7 @@
   "web.admin.tasks.task.reconcile_requests.description": [
     {
       "type": 0,
-      "value": "בדיקת בקשות מדיה שאושרו ופעילות מול Radarr, Sonarr והקטלוג של Silo"
+      "value": "בדיקת בקשות מדיה שאושרו ובקשות מדיה פעילות מול תוספי הבקשות והקטלוג של Silo"
     }
   ],
   "web.admin.tasks.task.reconcile_requests.name": [
@@ -101562,7 +101562,7 @@
   "web.admin.tasks.task.refresh_request_downloads.description": [
     {
       "type": 0,
-      "value": "רענון התקדמות ההורדה של בקשות מדיה ש-Radarr, Sonarr או תוסף בקשות אחר מוריד"
+      "value": "רענון התקדמות ההורדה של בקשות מדיה שתוסף בקשות מוריד"
     }
   ],
   "web.admin.tasks.task.refresh_request_downloads.name": [
@@ -204421,7 +204421,7 @@
   "web.wrapped.inviteDescription": [
     {
       "type": 0,
-      "value": "אפשר לחזור לסרטים, לסדרות ולרגעים שעיצבו את השנה שלך."
+      "value": "אפשר לחזור לסיפורים שמילאו את השנה שלך ולגלות מה הם מספרים עליך."
     }
   ],
   "web.wrapped.inviteDismiss": [
@@ -204644,6 +204644,142 @@
     {
       "type": 0,
       "value": "לא ניתן היה לשתף את תמונת הסיכום. אפשר להוריד אותה באמצעות האפשרות ”שמירה כ-PNG”."
+    }
+  ],
+  "web.wrapped.signs.binger.name": [
+    {
+      "type": 0,
+      "value": "השביט"
+    }
+  ],
+  "web.wrapped.signs.binger.reading": [
+    {
+      "type": 0,
+      "value": "כשסדרה שואבת אותך פנימה, הסיפור עובר בטיסה ישירה עד הסוף. מבחינתך, עצירה בכתוביות הסיום היא לגמרי אופציונלית."
+    }
+  ],
+  "web.wrapped.signs.card": [
+    {
+      "type": 0,
+      "value": "המזל שלי השנה: "
+    },
+    {
+      "type": 1,
+      "value": "sign"
+    }
+  ],
+  "web.wrapped.signs.cardPrivacy": [
+    {
+      "type": 0,
+      "value": "התמונה כוללת רק את השנה, נתוני סיכום, תרשים חודשי והמזל שלך. היא לא כוללת שמות פרופילים, שמות של סרטים וסדרות ותאריכי צפייה."
+    }
+  ],
+  "web.wrapped.signs.cinephile.name": [
+    {
+      "type": 0,
+      "value": "מסך הקטיפה"
+    }
+  ],
+  "web.wrapped.signs.cinephile.reading": [
+    {
+      "type": 0,
+      "value": "סיפור שלם מתאים לך יותר מכול. סרט שבונה עולם שלם ועדיין יודע מתי להוריד את המסך כובש את ליבך."
+    }
+  ],
+  "web.wrapped.signs.explorer.name": [
+    {
+      "type": 0,
+      "value": "המפה הפתוחה"
+    }
+  ],
+  "web.wrapped.signs.explorer.reading": [
+    {
+      "type": 0,
+      "value": "הסקרנות מובילה אותך לכל הכיוונים. המסע שלך עובר בכל פינות הספרייה, ואף אחד לא יכול לנחש מה יבוא אחר כך."
+    }
+  ],
+  "web.wrapped.signs.footnote": [
+    {
+      "type": 0,
+      "value": "על סמך היסטוריית הצפייה שלך. אף כוכב לכת לא נשאל."
+    }
+  ],
+  "web.wrapped.signs.heading": [
+    {
+      "type": 0,
+      "value": "המזל שלך השנה"
+    }
+  ],
+  "web.wrapped.signs.loyalist.name": [
+    {
+      "type": 0,
+      "value": "העוגן"
+    }
+  ],
+  "web.wrapped.signs.loyalist.reading": [
+    {
+      "type": 0,
+      "value": "סדרות אחרות מחכות בנימוס לתורן. העוגן שלך יורד בסדרה אהובה ונשאר שם עד שכל פינה בה מרגישה מוכרת."
+    }
+  ],
+  "web.wrapped.signs.moon.dawn": [
+    {
+      "type": 0,
+      "value": "ירח של בוקר: היום שלך מתחיל הכי טוב עם סיפור שכבר בעיצומו."
+    }
+  ],
+  "web.wrapped.signs.moon.day": [
+    {
+      "type": 0,
+      "value": "ירח של אור יום: מבחינתך, סיפור טוב לא מחכה לערב."
+    }
+  ],
+  "web.wrapped.signs.moon.evening": [
+    {
+      "type": 0,
+      "value": "ירח של ערב: השעה הקלאסית היא המועדפת עליך, כשהיום נרגע והמסך זוהר."
+    }
+  ],
+  "web.wrapped.signs.moon.night": [
+    {
+      "type": 0,
+      "value": "ירח של לילה: הסיפורים האהובים עליך זוהרים במיוחד כשהעולם משתתק."
+    }
+  ],
+  "web.wrapped.signs.oldSoul.name": [
+    {
+      "type": 0,
+      "value": "פנס הענבר"
+    }
+  ],
+  "web.wrapped.signs.oldSoul.reading": [
+    {
+      "type": 0,
+      "value": "כולם רודפים אחרי הסרט החדש ביותר, והבחירה שלך נופלת בשלווה על הקלאסיקות. סיפורים גדולים לא דוהים לעולם, וזה ידוע לך."
+    }
+  ],
+  "web.wrapped.signs.rewatcher.name": [
+    {
+      "type": 0,
+      "value": "הכוכב החוזר"
+    }
+  ],
+  "web.wrapped.signs.rewatcher.reading": [
+    {
+      "type": 0,
+      "value": "הסוף כבר ידוע לך, ובכל זאת האצבע שוב לוחצת על הפעלה. במקום שבו אחרים רואים סיפור גמור, העין שלך קולטת פרטים חדשים."
+    }
+  ],
+  "web.wrapped.signs.ritual.name": [
+    {
+      "type": 0,
+      "value": "הגאות היציבה"
+    }
+  ],
+  "web.wrapped.signs.ritual.reading": [
+    {
+      "type": 0,
+      "value": "כמו הגאות והשפל, יש לך קצב טבעי. יום אחרי יום יש אצלך מקום לסיפור, ולוח השנה שלך כמעט מצפה לזה."
     }
   ],
   "web.wrapped.step": [

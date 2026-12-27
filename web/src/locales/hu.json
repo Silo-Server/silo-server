@@ -94079,7 +94079,7 @@
   "web.admin.tasks.task.reconcile_requests.description": [
     {
       "type": 0,
-      "value": "Összeveti a jóváhagyott és aktív médiakéréseket a Radarrral, a Sonarrral és a Silo katalógusával"
+      "value": "Összeveti a jóváhagyott és aktív médiakéréseket a kérésbővítményekkel és a Silo katalógusával"
     }
   ],
   "web.admin.tasks.task.reconcile_requests.name": [
@@ -94151,7 +94151,7 @@
   "web.admin.tasks.task.refresh_request_downloads.description": [
     {
       "type": 0,
-      "value": "Frissíti azoknak a médiakéréseknek a letöltési állapotát, amelyeket a Radarr, a Sonarr vagy egy másik kérésbővítmény tölt le"
+      "value": "Frissíti azoknak a médiakéréseknek a letöltési állapotát, amelyeket egy kérésbővítmény tölt le"
     }
   ],
   "web.admin.tasks.task.refresh_request_downloads.name": [
@@ -189627,7 +189627,7 @@
   "web.wrapped.inviteDescription": [
     {
       "type": 0,
-      "value": "Idézze fel a filmeket, sorozatokat és pillanatokat, amelyek meghatározták az évét."
+      "value": "Idézze fel a történeteket, amelyek megtöltötték az évét, és nézze meg, mit árulnak el Önről."
     }
   ],
   "web.wrapped.inviteDismiss": [
@@ -189842,6 +189842,142 @@
     {
       "type": 0,
       "value": "Nem sikerült megosztani az összefoglaló képet. A letöltéshez használja a PNG mentése gombot."
+    }
+  ],
+  "web.wrapped.signs.binger.name": [
+    {
+      "type": 0,
+      "value": "Az üstökös"
+    }
+  ],
+  "web.wrapped.signs.binger.reading": [
+    {
+      "type": 0,
+      "value": "Ha egy sorozat magával ragadja, egyenesen végigszáguld a történeten. A stáblistánál megállni Önnek csupán választható lehetőség."
+    }
+  ],
+  "web.wrapped.signs.card": [
+    {
+      "type": 0,
+      "value": "Az idei jegyem: "
+    },
+    {
+      "type": 1,
+      "value": "sign"
+    }
+  ],
+  "web.wrapped.signs.cardPrivacy": [
+    {
+      "type": 0,
+      "value": "Csak az évet, az összesített számokat, egy havi diagramot és a jegyét tartalmazza. Profilneveket, címeket és megtekintési dátumokat nem tartalmaz."
+    }
+  ],
+  "web.wrapped.signs.cinephile.name": [
+    {
+      "type": 0,
+      "value": "A bársonyfüggöny"
+    }
+  ],
+  "web.wrapped.signs.cinephile.reading": [
+    {
+      "type": 0,
+      "value": "Önhöz egy kerek, lezárt történet illik a legjobban. Szereti azokat a filmeket, amelyek egy egész világot felépítenek, és mégis tudják, mikor kell összehúzni a függönyt."
+    }
+  ],
+  "web.wrapped.signs.explorer.name": [
+    {
+      "type": 0,
+      "value": "A nyitott térkép"
+    }
+  ],
+  "web.wrapped.signs.explorer.reading": [
+    {
+      "type": 0,
+      "value": "A kíváncsiság minden irányba elviszi. Bejárja az egész könyvtárat, és mindenki csak találgatja, mi jön legközelebb."
+    }
+  ],
+  "web.wrapped.signs.footnote": [
+    {
+      "type": 0,
+      "value": "A megtekintési előzményei alapján. Egyetlen bolygót sem kérdeztünk meg."
+    }
+  ],
+  "web.wrapped.signs.heading": [
+    {
+      "type": 0,
+      "value": "Az idei jegye"
+    }
+  ],
+  "web.wrapped.signs.loyalist.name": [
+    {
+      "type": 0,
+      "value": "A horgony"
+    }
+  ],
+  "web.wrapped.signs.loyalist.reading": [
+    {
+      "type": 0,
+      "value": "A többi sorozat udvariasan kivárja a sorát. Ön horgonyt vet egy kedvenc sorozatban, és addig marad, amíg minden zuga ismerőssé nem válik."
+    }
+  ],
+  "web.wrapped.signs.moon.dawn": [
+    {
+      "type": 0,
+      "value": "Reggeli hold: szereti úgy kezdeni a napot, hogy egy történet már javában zajlik."
+    }
+  ],
+  "web.wrapped.signs.moon.day": [
+    {
+      "type": 0,
+      "value": "Nappali hold: egy jó történethez sosem várja meg az estét."
+    }
+  ],
+  "web.wrapped.signs.moon.evening": [
+    {
+      "type": 0,
+      "value": "Esti hold: a klasszikus órát kedveli, amikor a nap lelassul, és felragyog a képernyő."
+    }
+  ],
+  "web.wrapped.signs.moon.night": [
+    {
+      "type": 0,
+      "value": "Éjszakai hold: kedvenc történetei akkor ragyognak a legfényesebben, amikor elcsendesedik a világ."
+    }
+  ],
+  "web.wrapped.signs.oldSoul.name": [
+    {
+      "type": 0,
+      "value": "A borostyánlámpás"
+    }
+  ],
+  "web.wrapped.signs.oldSoul.reading": [
+    {
+      "type": 0,
+      "value": "Mindenki más a legújabb megjelenéseket hajszolja, Ön pedig nyugodtan a klasszikusokat választja. A nagy történetek sosem fakulnak meg, és ezt Ön is tudja."
+    }
+  ],
+  "web.wrapped.signs.rewatcher.name": [
+    {
+      "type": 0,
+      "value": "A visszatérő csillag"
+    }
+  ],
+  "web.wrapped.signs.rewatcher.reading": [
+    {
+      "type": 0,
+      "value": "Már tudja, hogyan ér véget, mégis megnyomja a lejátszás gombot. Ott is új részleteket vesz észre, ahol mások már befejezettnek hiszik a történetet."
+    }
+  ],
+  "web.wrapped.signs.ritual.name": [
+    {
+      "type": 0,
+      "value": "Az állandó dagály"
+    }
+  ],
+  "web.wrapped.signs.ritual.reading": [
+    {
+      "type": 0,
+      "value": "Akár az ár-apály, Ön is természetes ritmust tart. Napról napra helyet szorít egy történetnek, és a naptára már szinte számít rá."
     }
   ],
   "web.wrapped.step": [

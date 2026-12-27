@@ -93583,7 +93583,7 @@
   "web.admin.tasks.task.reconcile_requests.description": [
     {
       "type": 0,
-      "value": "Onaylanmış ve etkin medya isteklerini Radarr, Sonarr ve Silo kataloğuyla karşılaştırır"
+      "value": "Onaylanmış ve etkin medya isteklerini istek eklentileri ve Silo kataloğuyla karşılaştırır"
     }
   ],
   "web.admin.tasks.task.reconcile_requests.name": [
@@ -93655,7 +93655,7 @@
   "web.admin.tasks.task.refresh_request_downloads.description": [
     {
       "type": 0,
-      "value": "Radarr, Sonarr veya başka bir istek eklentisinin indirdiği medya isteklerinin indirme ilerlemesini yeniler"
+      "value": "Bir istek eklentisinin indirdiği medya isteklerinin indirme ilerlemesini yeniler"
     }
   ],
   "web.admin.tasks.task.refresh_request_downloads.name": [
@@ -188117,7 +188117,7 @@
   "web.wrapped.inviteDescription": [
     {
       "type": 0,
-      "value": "Yılınıza damgasını vuran filmlere, dizilere ve anlara yeniden göz atın."
+      "value": "Yılınızı dolduran hikâyelere yeniden göz atın ve sizin hakkınızda neler söylediklerini görün."
     }
   ],
   "web.wrapped.inviteDismiss": [
@@ -188324,6 +188324,142 @@
     {
       "type": 0,
       "value": "Özet görseli paylaşılamadı. İndirmek için “PNG olarak kaydet” düğmesini kullanın."
+    }
+  ],
+  "web.wrapped.signs.binger.name": [
+    {
+      "type": 0,
+      "value": "Kuyruklu Yıldız"
+    }
+  ],
+  "web.wrapped.signs.binger.reading": [
+    {
+      "type": 0,
+      "value": "Bir dizi sizi içine çektiğinde hikâyenin içinden hızla geçip gidersiniz. Jenerikte durmak sizin için tamamen isteğe bağlıdır."
+    }
+  ],
+  "web.wrapped.signs.card": [
+    {
+      "type": 0,
+      "value": "Bu yılki burcum: "
+    },
+    {
+      "type": 1,
+      "value": "sign"
+    }
+  ],
+  "web.wrapped.signs.cardPrivacy": [
+    {
+      "type": 0,
+      "value": "Yalnızca yılı, özet sayıları, aylık grafiği ve burcunuzu içerir. Profil adları, içerik adları ve izleme tarihleri yer almaz."
+    }
+  ],
+  "web.wrapped.signs.cinephile.name": [
+    {
+      "type": 0,
+      "value": "Kadife Perde"
+    }
+  ],
+  "web.wrapped.signs.cinephile.reading": [
+    {
+      "type": 0,
+      "value": "Size en çok eksiksiz bir hikâye yakışır. Koca bir dünya kuran ama perdeyi ne zaman kapatacağını da bilen filmlere bayılırsınız."
+    }
+  ],
+  "web.wrapped.signs.explorer.name": [
+    {
+      "type": 0,
+      "value": "Açık Harita"
+    }
+  ],
+  "web.wrapped.signs.explorer.reading": [
+    {
+      "type": 0,
+      "value": "Merakınız sizi her yöne sürükler. Tüm kitaplıkta dolaşır, sırada ne izleyeceğinizi herkese merak ettirirsiniz."
+    }
+  ],
+  "web.wrapped.signs.footnote": [
+    {
+      "type": 0,
+      "value": "İzleme geçmişinize dayanır. Hiçbir gezegene danışılmadı."
+    }
+  ],
+  "web.wrapped.signs.heading": [
+    {
+      "type": 0,
+      "value": "Bu yılki burcunuz"
+    }
+  ],
+  "web.wrapped.signs.loyalist.name": [
+    {
+      "type": 0,
+      "value": "Çapa"
+    }
+  ],
+  "web.wrapped.signs.loyalist.reading": [
+    {
+      "type": 0,
+      "value": "Diğer diziler sıralarını kibarca bekler. Siz sevdiğiniz bir dizide demir atar, her köşesi tanıdık gelene kadar orada kalırsınız."
+    }
+  ],
+  "web.wrapped.signs.moon.dawn": [
+    {
+      "type": 0,
+      "value": "Sabah ayı: güne çoktan başlamış bir hikâyeyle başlamayı seversiniz."
+    }
+  ],
+  "web.wrapped.signs.moon.day": [
+    {
+      "type": 0,
+      "value": "Gündüz ayı: güzel bir hikâyenin tadını çıkarmak için asla akşamı beklemezsiniz."
+    }
+  ],
+  "web.wrapped.signs.moon.evening": [
+    {
+      "type": 0,
+      "value": "Akşam ayı: gün yavaşlayıp ekran ışıldarken o klasik saati tercih edersiniz."
+    }
+  ],
+  "web.wrapped.signs.moon.night": [
+    {
+      "type": 0,
+      "value": "Gece ayı: en sevdiğiniz hikâyeler, dünya sessizleşince en parlak hâlini alır."
+    }
+  ],
+  "web.wrapped.signs.oldSoul.name": [
+    {
+      "type": 0,
+      "value": "Kehribar Fener"
+    }
+  ],
+  "web.wrapped.signs.oldSoul.reading": [
+    {
+      "type": 0,
+      "value": "Herkes en yeni çıkanların peşinden koşarken siz sakin sakin klasikleri seçersiniz. Harika hikâyeler asla solmaz, bunu siz de bilirsiniz."
+    }
+  ],
+  "web.wrapped.signs.rewatcher.name": [
+    {
+      "type": 0,
+      "value": "Geri Dönen Yıldız"
+    }
+  ],
+  "web.wrapped.signs.rewatcher.reading": [
+    {
+      "type": 0,
+      "value": "Sonunu zaten bilirsiniz ama yine de oynatırsınız. Başkalarının hikâye bitti sandığı yerde yeni ayrıntılar fark edersiniz."
+    }
+  ],
+  "web.wrapped.signs.ritual.name": [
+    {
+      "type": 0,
+      "value": "Şaşmaz Gelgit"
+    }
+  ],
+  "web.wrapped.signs.ritual.reading": [
+    {
+      "type": 0,
+      "value": "Gelgit gibi doğal bir ritminiz var. Her gün bir hikâyeye yer açarsınız; takviminiz bile neredeyse bunu bekler."
     }
   ],
   "web.wrapped.step": [

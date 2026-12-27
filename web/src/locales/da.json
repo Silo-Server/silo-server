@@ -94215,7 +94215,7 @@
   "web.admin.tasks.task.reconcile_requests.description": [
     {
       "type": 0,
-      "value": "Kontrollerer godkendte og aktive medieanmodninger mod Radarr, Sonarr og Silo-kataloget"
+      "value": "Kontrollerer godkendte og aktive medieanmodninger mod anmodningsplugins og Silo-kataloget"
     }
   ],
   "web.admin.tasks.task.reconcile_requests.name": [
@@ -94287,7 +94287,7 @@
   "web.admin.tasks.task.refresh_request_downloads.description": [
     {
       "type": 0,
-      "value": "Opdaterer downloadstatus for medieanmodninger, som Radarr, Sonarr eller et andet anmodningsplugin downloader"
+      "value": "Opdaterer downloadstatus for medieanmodninger, som et anmodningsplugin downloader"
     }
   ],
   "web.admin.tasks.task.refresh_request_downloads.name": [
@@ -190025,7 +190025,7 @@
   "web.wrapped.inviteDescription": [
     {
       "type": 0,
-      "value": "Genoplev de film, serier og øjeblikke, der prægede dit år."
+      "value": "Genoplev de historier, der fyldte dit år, og se, hvad de siger om dig."
     }
   ],
   "web.wrapped.inviteDismiss": [
@@ -190236,6 +190236,142 @@
     {
       "type": 0,
       "value": "Kunne ikke dele oversigtsbilledet. Brug Gem PNG for at downloade det."
+    }
+  ],
+  "web.wrapped.signs.binger.name": [
+    {
+      "type": 0,
+      "value": "Kometen"
+    }
+  ],
+  "web.wrapped.signs.binger.reading": [
+    {
+      "type": 0,
+      "value": "Når en serie først har fanget dig, flyver du lige gennem historien. At stoppe ved rulleteksterne er helt valgfrit for dig."
+    }
+  ],
+  "web.wrapped.signs.card": [
+    {
+      "type": 0,
+      "value": "Mit tegn i år: "
+    },
+    {
+      "type": 1,
+      "value": "sign"
+    }
+  ],
+  "web.wrapped.signs.cardPrivacy": [
+    {
+      "type": 0,
+      "value": "Indeholder kun året, samlede antal, et månedligt diagram og dit tegn. Udelader profilnavne, titler og visningsdatoer."
+    }
+  ],
+  "web.wrapped.signs.cinephile.name": [
+    {
+      "type": 0,
+      "value": "Fløjlstæppet"
+    }
+  ],
+  "web.wrapped.signs.cinephile.reading": [
+    {
+      "type": 0,
+      "value": "En afsluttet historie passer dig bedst. Du elsker en film, der bygger en hel verden op og stadig ved, hvornår tæppet skal gå ned."
+    }
+  ],
+  "web.wrapped.signs.explorer.name": [
+    {
+      "type": 0,
+      "value": "Det åbne kort"
+    }
+  ],
+  "web.wrapped.signs.explorer.reading": [
+    {
+      "type": 0,
+      "value": "Nysgerrigheden fører dig i alle retninger. Du strejfer rundt i hele biblioteket og holder alle i spænding om, hvad der kommer næste gang."
+    }
+  ],
+  "web.wrapped.signs.footnote": [
+    {
+      "type": 0,
+      "value": "Baseret på din visningshistorik. Ingen planeter blev spurgt til råds."
+    }
+  ],
+  "web.wrapped.signs.heading": [
+    {
+      "type": 0,
+      "value": "Dit tegn i år"
+    }
+  ],
+  "web.wrapped.signs.loyalist.name": [
+    {
+      "type": 0,
+      "value": "Ankeret"
+    }
+  ],
+  "web.wrapped.signs.loyalist.reading": [
+    {
+      "type": 0,
+      "value": "Andre serier venter høfligt på deres tur. Du kaster anker i en yndlingsserie og bliver, til hvert et hjørne føles velkendt."
+    }
+  ],
+  "web.wrapped.signs.moon.dawn": [
+    {
+      "type": 0,
+      "value": "Morgenmåne: du kan lide at starte dagen med en historie, der allerede er i gang."
+    }
+  ],
+  "web.wrapped.signs.moon.day": [
+    {
+      "type": 0,
+      "value": "Dagsmåne: du venter aldrig til aftenen med at nyde en god historie."
+    }
+  ],
+  "web.wrapped.signs.moon.evening": [
+    {
+      "type": 0,
+      "value": "Aftenmåne: du foretrækker den klassiske time, når dagen falder til ro, og skærmen gløder."
+    }
+  ],
+  "web.wrapped.signs.moon.night": [
+    {
+      "type": 0,
+      "value": "Natmåne: dine yndlingshistorier stråler klarest, når verden bliver stille."
+    }
+  ],
+  "web.wrapped.signs.oldSoul.name": [
+    {
+      "type": 0,
+      "value": "Ravlygten"
+    }
+  ],
+  "web.wrapped.signs.oldSoul.reading": [
+    {
+      "type": 0,
+      "value": "Alle andre jagter den nyeste udgivelse, mens du roligt vælger klassikerne. Gode historier falmer aldrig, og det ved du."
+    }
+  ],
+  "web.wrapped.signs.rewatcher.name": [
+    {
+      "type": 0,
+      "value": "Den tilbagevendende stjerne"
+    }
+  ],
+  "web.wrapped.signs.rewatcher.reading": [
+    {
+      "type": 0,
+      "value": "Du ved allerede, hvordan den ender, men trykker alligevel på afspil. Du opdager nye detaljer, hvor andre tror, historien er slut."
+    }
+  ],
+  "web.wrapped.signs.ritual.name": [
+    {
+      "type": 0,
+      "value": "Det faste tidevand"
+    }
+  ],
+  "web.wrapped.signs.ritual.reading": [
+    {
+      "type": 0,
+      "value": "Som tidevandet holder du en naturlig rytme. Du gør plads til en historie dag efter dag, og din kalender forventer det næsten."
     }
   ],
   "web.wrapped.step": [

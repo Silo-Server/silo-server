@@ -94363,7 +94363,7 @@
   "web.admin.tasks.task.reconcile_requests.description": [
     {
       "type": 0,
-      "value": "Tarkistaa hyväksytyt ja aktiiviset mediapyynnöt Radarria, Sonarria ja Silon katalogia vasten"
+      "value": "Tarkistaa hyväksytyt ja aktiiviset mediapyynnöt pyyntölaajennuksia ja Silon katalogia vasten"
     }
   ],
   "web.admin.tasks.task.reconcile_requests.name": [
@@ -94435,7 +94435,7 @@
   "web.admin.tasks.task.refresh_request_downloads.description": [
     {
       "type": 0,
-      "value": "Päivittää niiden mediapyyntöjen latauksen edistymisen, joita Radarr, Sonarr tai jokin muu pyyntölaajennus lataa"
+      "value": "Päivittää latauksen edistymisen niille mediapyynnöille, joita jokin pyyntölaajennus lataa"
     }
   ],
   "web.admin.tasks.task.refresh_request_downloads.name": [
@@ -190663,7 +190663,7 @@
   "web.wrapped.inviteDescription": [
     {
       "type": 0,
-      "value": "Muistele elokuvia, sarjoja ja hetkiä, joista vuotesi koostui."
+      "value": "Palaa tarinoihin, jotka täyttivät vuotesi, ja katso, mitä ne kertovat sinusta."
     }
   ],
   "web.wrapped.inviteDismiss": [
@@ -190878,6 +190878,142 @@
     {
       "type": 0,
       "value": "Yhteenvetokuvan jakaminen epäonnistui. Lataa kuva valitsemalla Tallenna PNG."
+    }
+  ],
+  "web.wrapped.signs.binger.name": [
+    {
+      "type": 0,
+      "value": "Komeetta"
+    }
+  ],
+  "web.wrapped.signs.binger.reading": [
+    {
+      "type": 0,
+      "value": "Kun sarja tempaa sinut mukaansa, kiidät tarinan läpi vauhdilla. Lopputeksteihin pysähtyminen on sinulle täysin vapaaehtoista."
+    }
+  ],
+  "web.wrapped.signs.card": [
+    {
+      "type": 0,
+      "value": "Tähtimerkkini tänä vuonna: "
+    },
+    {
+      "type": 1,
+      "value": "sign"
+    }
+  ],
+  "web.wrapped.signs.cardPrivacy": [
+    {
+      "type": 0,
+      "value": "Sisältää vain vuoden, yhteenvetoluvut, kuukausikaavion ja tähtimerkkisi. Ei sisällä profiilien nimiä, nimikkeitä eikä katselupäiviä."
+    }
+  ],
+  "web.wrapped.signs.cinephile.name": [
+    {
+      "type": 0,
+      "value": "Samettiesirippu"
+    }
+  ],
+  "web.wrapped.signs.cinephile.reading": [
+    {
+      "type": 0,
+      "value": "Kokonainen tarina sopii sinulle parhaiten. Rakastat elokuvaa, joka rakentaa kokonaisen maailman ja tietää silti, milloin esirippu lasketaan."
+    }
+  ],
+  "web.wrapped.signs.explorer.name": [
+    {
+      "type": 0,
+      "value": "Avoin kartta"
+    }
+  ],
+  "web.wrapped.signs.explorer.reading": [
+    {
+      "type": 0,
+      "value": "Uteliaisuus vie sinua joka suuntaan. Vaellat koko kirjaston halki ja pidät kaikki arvailemassa, mitä seuraavaksi tulee."
+    }
+  ],
+  "web.wrapped.signs.footnote": [
+    {
+      "type": 0,
+      "value": "Perustuu katseluhistoriaasi. Planeetoilta ei kysytty neuvoa."
+    }
+  ],
+  "web.wrapped.signs.heading": [
+    {
+      "type": 0,
+      "value": "Tähtimerkkisi tänä vuonna"
+    }
+  ],
+  "web.wrapped.signs.loyalist.name": [
+    {
+      "type": 0,
+      "value": "Ankkuri"
+    }
+  ],
+  "web.wrapped.signs.loyalist.reading": [
+    {
+      "type": 0,
+      "value": "Muut sarjat odottavat kohteliaasti vuoroaan. Lasket ankkurin suosikkisarjaasi ja viivyt, kunnes jokainen nurkka tuntuu tutulta."
+    }
+  ],
+  "web.wrapped.signs.moon.dawn": [
+    {
+      "type": 0,
+      "value": "Aamukuu: aloitat päivän mielelläsi tarinalla, joka on jo käynnissä."
+    }
+  ],
+  "web.wrapped.signs.moon.day": [
+    {
+      "type": 0,
+      "value": "Päiväkuu: et koskaan odota iltaan nauttiaksesi hyvästä tarinasta."
+    }
+  ],
+  "web.wrapped.signs.moon.evening": [
+    {
+      "type": 0,
+      "value": "Iltakuu: suosit klassista hetkeä, kun päivä hidastuu ja ruutu hehkuu."
+    }
+  ],
+  "web.wrapped.signs.moon.night": [
+    {
+      "type": 0,
+      "value": "Yökuu: suosikkitarinasi loistavat kirkkaimmin, kun maailma hiljenee."
+    }
+  ],
+  "web.wrapped.signs.oldSoul.name": [
+    {
+      "type": 0,
+      "value": "Meripihkalyhty"
+    }
+  ],
+  "web.wrapped.signs.oldSoul.reading": [
+    {
+      "type": 0,
+      "value": "Muut jahtaavat uusinta julkaisua, kun sinä valitset rauhallisesti klassikot. Hyvät tarinat eivät koskaan haalistu, ja sinä tiedät sen."
+    }
+  ],
+  "web.wrapped.signs.rewatcher.name": [
+    {
+      "type": 0,
+      "value": "Palaava tähti"
+    }
+  ],
+  "web.wrapped.signs.rewatcher.reading": [
+    {
+      "type": 0,
+      "value": "Tiedät jo, miten se päättyy, mutta painat silti toistoa. Huomaat uusia yksityiskohtia, kun muut pitävät tarinaa jo loppuun kerrottuna."
+    }
+  ],
+  "web.wrapped.signs.ritual.name": [
+    {
+      "type": 0,
+      "value": "Tasainen vuorovesi"
+    }
+  ],
+  "web.wrapped.signs.ritual.reading": [
+    {
+      "type": 0,
+      "value": "Vuoroveden tavoin kuljet omassa luonnollisessa rytmissäsi. Teet tilaa tarinalle päivästä toiseen, ja kalenterisikin melkein odottaa sitä."
     }
   ],
   "web.wrapped.step": [

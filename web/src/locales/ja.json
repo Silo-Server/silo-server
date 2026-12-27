@@ -86555,7 +86555,7 @@
   "web.admin.tasks.task.reconcile_requests.description": [
     {
       "type": 0,
-      "value": "承認済みおよび処理中のメディアリクエストをRadarr、Sonarr、Siloのカタログと照合します"
+      "value": "承認済みおよび処理中のメディアリクエストを、リクエストプラグインとSiloのカタログと照合します"
     }
   ],
   "web.admin.tasks.task.reconcile_requests.name": [
@@ -86627,7 +86627,7 @@
   "web.admin.tasks.task.refresh_request_downloads.description": [
     {
       "type": 0,
-      "value": "Radarr、Sonarr、またはほかのリクエストプラグインがダウンロード中のメディアリクエストについて、ダウンロードの進捗を更新します"
+      "value": "リクエストプラグインがダウンロード中のメディアリクエストについて、ダウンロードの進捗を更新します"
     }
   ],
   "web.admin.tasks.task.refresh_request_downloads.name": [
@@ -173951,7 +173951,7 @@
   "web.wrapped.inviteDescription": [
     {
       "type": 0,
-      "value": "この1年を彩った映画、シリーズ、思い出の瞬間を振り返りましょう。"
+      "value": "この1年を彩った物語を振り返って、そこに映る自分らしさを見つけましょう。"
     }
   ],
   "web.wrapped.inviteDismiss": [
@@ -174151,6 +174151,142 @@
     {
       "type": 0,
       "value": "概要画像を共有できませんでした。「PNGを保存」を使用してダウンロードしてください。"
+    }
+  ],
+  "web.wrapped.signs.binger.name": [
+    {
+      "type": 0,
+      "value": "彗星"
+    }
+  ],
+  "web.wrapped.signs.binger.reading": [
+    {
+      "type": 0,
+      "value": "シリーズに引き込まれたら、物語を一気に駆け抜けます。エンドロールで止まるかどうかは、完全に気分しだいです。"
+    }
+  ],
+  "web.wrapped.signs.card": [
+    {
+      "type": 0,
+      "value": "今年の私の星座："
+    },
+    {
+      "type": 1,
+      "value": "sign"
+    }
+  ],
+  "web.wrapped.signs.cardPrivacy": [
+    {
+      "type": 0,
+      "value": "含まれるのは年、集計数、月別グラフ、星座のみです。プロフィール名、タイトル、視聴日は含まれません。"
+    }
+  ],
+  "web.wrapped.signs.cinephile.name": [
+    {
+      "type": 0,
+      "value": "ベルベットの幕"
+    }
+  ],
+  "web.wrapped.signs.cinephile.reading": [
+    {
+      "type": 0,
+      "value": "完結した物語こそ、いちばんしっくりきます。ひとつの世界をまるごと築き上げ、それでいて幕を引くべき時を心得ている映画が大好きです。"
+    }
+  ],
+  "web.wrapped.signs.explorer.name": [
+    {
+      "type": 0,
+      "value": "開かれた地図"
+    }
+  ],
+  "web.wrapped.signs.explorer.reading": [
+    {
+      "type": 0,
+      "value": "好奇心の向くまま、どの方向へも進みます。ライブラリ全体を自由に巡り、次に何を選ぶのか誰にも予想させません。"
+    }
+  ],
+  "web.wrapped.signs.footnote": [
+    {
+      "type": 0,
+      "value": "視聴履歴にもとづいています。惑星には相談していません。"
+    }
+  ],
+  "web.wrapped.signs.heading": [
+    {
+      "type": 0,
+      "value": "今年の星座"
+    }
+  ],
+  "web.wrapped.signs.loyalist.name": [
+    {
+      "type": 0,
+      "value": "錨"
+    }
+  ],
+  "web.wrapped.signs.loyalist.reading": [
+    {
+      "type": 0,
+      "value": "ほかの番組は行儀よく順番を待っています。お気に入りのシリーズに錨を下ろし、すみずみまでなじむまで離れません。"
+    }
+  ],
+  "web.wrapped.signs.moon.dawn": [
+    {
+      "type": 0,
+      "value": "朝の月：1日の始まりには、もう物語が動き出しているのがお好みです。"
+    }
+  ],
+  "web.wrapped.signs.moon.day": [
+    {
+      "type": 0,
+      "value": "昼の月：おもしろい物語を楽しむのに、夜まで待つことはありません。"
+    }
+  ],
+  "web.wrapped.signs.moon.evening": [
+    {
+      "type": 0,
+      "value": "夕べの月：1日がゆるやかに暮れ、画面が灯る定番の時間がお気に入りです。"
+    }
+  ],
+  "web.wrapped.signs.moon.night": [
+    {
+      "type": 0,
+      "value": "夜の月：お気に入りの物語は、世界が静まってからいちばん輝きます。"
+    }
+  ],
+  "web.wrapped.signs.oldSoul.name": [
+    {
+      "type": 0,
+      "value": "琥珀のランタン"
+    }
+  ],
+  "web.wrapped.signs.oldSoul.reading": [
+    {
+      "type": 0,
+      "value": "誰もが最新作を追いかけるなか、落ち着いて名作を選びます。すぐれた物語は色あせないと知っているからです。"
+    }
+  ],
+  "web.wrapped.signs.rewatcher.name": [
+    {
+      "type": 0,
+      "value": "めぐり来る星"
+    }
+  ],
+  "web.wrapped.signs.rewatcher.reading": [
+    {
+      "type": 0,
+      "value": "結末は知っているのに、それでも再生してしまいます。物語は終わったとほかの人が思うところに、新しい発見を見つけます。"
+    }
+  ],
+  "web.wrapped.signs.ritual.name": [
+    {
+      "type": 0,
+      "value": "たゆまぬ潮"
+    }
+  ],
+  "web.wrapped.signs.ritual.reading": [
+    {
+      "type": 0,
+      "value": "潮のように、自然なリズムを刻んでいます。毎日欠かさず物語の時間をつくるので、カレンダーのほうがそれを待っているほどです。"
     }
   ],
   "web.wrapped.step": [
