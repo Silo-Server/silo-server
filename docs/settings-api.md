@@ -1283,6 +1283,9 @@ separately: a library can override one and inherit the other. The default `null`
 - In `off`, the fallback does nothing. Forced subtitles follow `playback.show_forced_subtitles` as
   before.
 
+Deleting a series or library playback preference (`deleteSubtitlePreference`,
+`deleteLibraryPlaybackPreference`) also clears the fallback stored at that scope.
+
 The shared cases are in `contracts/playback/subtitle-selection-conformance.json`; a case's optional
 `fallback_language` is this setting. The server applies the same order when it picks the default
 subtitle track for Jellyfin apps. Jellyfin's own user configuration holds one subtitle language, so

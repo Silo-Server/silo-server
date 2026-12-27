@@ -24,7 +24,11 @@ import {
 } from "@/components/settings/SubtitleFields";
 import { useSubtitleAppearanceSetting } from "@/hooks/queries/subtitleAppearance";
 import { useSubtitleSyncSetting } from "@/hooks/queries/subtitleSync";
-import { useEffectiveSettings } from "@/hooks/queries/settingValues";
+import {
+  settingsCapabilitiesSupportKey,
+  useEffectiveSettings,
+  useSettingsCapabilities,
+} from "@/hooks/queries/settingValues";
 import { useProfileDefaultWriter } from "@/hooks/queries/profileDefaults";
 import { useOptionalAuth } from "@/hooks/useAuth";
 import { SETTING_DEFINITIONS, SETTING_KEYS, type SettingKey } from "@/lib/settingsContract";
@@ -49,6 +53,7 @@ const PROFILE_KEYS: SettingKey[] = [
   SETTING_KEYS.CATALOG_METADATA_LANGUAGE,
   SETTING_KEYS.CATALOG_METADATA_LANGUAGE_OVERRIDES,
   SETTING_KEYS.PLAYBACK_SUBTITLE_LANGUAGE,
+  SETTING_KEYS.PLAYBACK_SUBTITLE_FALLBACK_LANGUAGE,
   SETTING_KEYS.PLAYBACK_SUBTITLE_MODE,
   SETTING_KEYS.PLAYBACK_SHOW_FORCED_SUBTITLES,
 ];
@@ -114,6 +119,13 @@ function ProfileSubtitleAppearanceSettings() {
       | string
       | null
       | undefined) ?? "";
+  const fallbackSupported = settingsCapabilitiesSupportKey(
+    useSettingsCapabilities().data,
+    SETTING_KEYS.PLAYBACK_SUBTITLE_FALLBACK_LANGUAGE,
+  );
+  const fallbackLanguage = fallbackSupported
+    ? (read<string | null>(SETTING_KEYS.PLAYBACK_SUBTITLE_FALLBACK_LANGUAGE) ?? "")
+    : undefined;
   const subtitleMode =
     (profileValues?.[SETTING_KEYS.PLAYBACK_SUBTITLE_MODE]?.value as string | undefined) ?? "auto";
   const originalLanguageLabel = settingUnsetLabel(
@@ -281,6 +293,7 @@ function ProfileSubtitleAppearanceSettings() {
       >
         <SubtitleBehaviorFields
           subtitleLanguage={subtitleLanguage}
+          fallbackLanguage={fallbackLanguage}
           subtitleMode={subtitleMode}
           showForcedSubtitles={showForcedSubtitles}
           suggestedLanguages={

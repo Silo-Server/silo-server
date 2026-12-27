@@ -303,7 +303,51 @@ func compatDetailSubtitleStreamIndex(detail *upstreamItemDetail, version catalog
 	if !detail.ShowForcedSubtitles {
 		candidates = compatWithoutForcedSubtitles(candidates)
 	}
-	return compatDefaultSubtitleStreamIndex(candidates, preferred, mode, compatAudioTrack(version, audioIndex).Language)
+	audioLanguage := compatAudioTrack(version, audioIndex).Language
+	if language := compatFallbackSubtitleLanguage(candidates, detail.SubtitleLanguage, detail.SubtitleFallbackLanguage, mode, audioLanguage); language != "" {
+		preferred = []string{language}
+	}
+	return compatDefaultSubtitleStreamIndex(candidates, preferred, mode, audioLanguage)
+}
+
+// compatFallbackSubtitleLanguage returns the language to select by instead of
+// preferred when the viewer set a fallback and no candidate matches preferred,
+// or "" to keep preferred. Jellyfin has one subtitle language and treats a list
+// as equals, so the order is settled here: the preferred language, its other
+// regional variants, then the fallback and its variants, as Silo clients do.
+//
+// Smart shows no full subtitles for audio already in either language. A forced
+// track hidden by the viewer's settings is not a candidate, so it doesn't hold
+// back the fallback.
+func compatFallbackSubtitleLanguage(candidates []compatSubtitleCandidate, preferred, fallback, mode, audioLanguage string) string {
+	if mode == compatSubtitleNone || mode == compatSubtitleOnlyForced ||
+		compatLanguageUndefined(preferred) || compatLanguageUndefined(fallback) ||
+		compatLanguageMatchRank(fallback, preferred) >= 0 {
+		return ""
+	}
+	if mode == compatSubtitleSmart && compatLanguageMatchRank(audioLanguage, preferred) >= 0 {
+		return ""
+	}
+	available := func(language string) bool {
+		return slices.ContainsFunc(candidates, func(c compatSubtitleCandidate) bool {
+			return compatContainsLanguage([]string{language}, c.Language)
+		})
+	}
+	if available(preferred) {
+		return ""
+	}
+	if variant := lang.PrimaryLanguage(preferred); available(variant) {
+		return variant
+	}
+	if mode == compatSubtitleSmart && compatLanguageMatchRank(audioLanguage, fallback) >= 0 {
+		return ""
+	}
+	for _, language := range []string{fallback, lang.PrimaryLanguage(fallback)} {
+		if available(language) {
+			return language
+		}
+	}
+	return ""
 }
 
 // compatSignatureSubtitleIndex returns the first candidate matching every

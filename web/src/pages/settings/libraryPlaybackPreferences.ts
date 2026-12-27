@@ -31,13 +31,14 @@ function noSubtitleLanguageLabel() {
 }
 
 /**
- * The four playback preferences a library can override. All four are declared
+ * The playback preferences a library can override. All are declared
  * at profile_library in the manifest, resolving above the device and profile
  * rows and below a per-series choice.
  */
 export const LIBRARY_PLAYBACK_KEYS: SettingKey[] = [
   SETTING_KEYS.PLAYBACK_AUDIO_LANGUAGE,
   SETTING_KEYS.PLAYBACK_SUBTITLE_LANGUAGE,
+  SETTING_KEYS.PLAYBACK_SUBTITLE_FALLBACK_LANGUAGE,
   SETTING_KEYS.PLAYBACK_SUBTITLE_MODE,
   SETTING_KEYS.PLAYBACK_SHOW_FORCED_SUBTITLES,
 ];
@@ -50,6 +51,7 @@ export function libraryScope(libraryId: number): SettingIdentity {
 export type LibraryPlaybackEditorState = {
   audioLanguage: string;
   subtitleLanguage: string;
+  fallbackSubtitleLanguage: string;
   subtitleMode: string;
   showForcedSubtitles: string;
 };
@@ -102,6 +104,16 @@ export function buildLibraryPlaybackSummaryFromState(state: LibraryPlaybackEdito
       }),
     );
   }
+  if (state.fallbackSubtitleLanguage !== INHERIT_VALUE) {
+    parts.push(
+      t("web.settings.library.summary.fallbackSubtitles", {
+        language:
+          state.fallbackSubtitleLanguage === NONE_VALUE
+            ? noSubtitleLanguageLabel()
+            : getLanguageLabel(state.fallbackSubtitleLanguage),
+      }),
+    );
+  }
   if (state.subtitleMode !== INHERIT_VALUE) {
     parts.push(
       t("web.settings.library.summary.behavior", {
@@ -143,6 +155,7 @@ export function createLibraryPlaybackEditorState(
     audio?.value as string | null | undefined,
   );
   const subtitleLanguage = overridden(SETTING_KEYS.PLAYBACK_SUBTITLE_LANGUAGE);
+  const fallbackLanguage = overridden(SETTING_KEYS.PLAYBACK_SUBTITLE_FALLBACK_LANGUAGE);
   const subtitleMode = overridden(SETTING_KEYS.PLAYBACK_SUBTITLE_MODE);
   const forced = overridden(SETTING_KEYS.PLAYBACK_SHOW_FORCED_SUBTITLES);
 
@@ -150,6 +163,8 @@ export function createLibraryPlaybackEditorState(
     audioLanguage: audioValue ?? (audio ? NONE_VALUE : INHERIT_VALUE),
     subtitleLanguage:
       (subtitleLanguage?.value as string | null) ?? (subtitleLanguage ? NONE_VALUE : INHERIT_VALUE),
+    fallbackSubtitleLanguage:
+      (fallbackLanguage?.value as string | null) ?? (fallbackLanguage ? NONE_VALUE : INHERIT_VALUE),
     subtitleMode: (subtitleMode?.value as string | undefined) ?? INHERIT_VALUE,
     showForcedSubtitles:
       forced === undefined ? INHERIT_VALUE : (forced.value as boolean) ? "on" : "off",
@@ -160,6 +175,7 @@ export function hasLibraryPlaybackOverride(state: LibraryPlaybackEditorState) {
   return (
     state.audioLanguage !== INHERIT_VALUE ||
     state.subtitleLanguage !== INHERIT_VALUE ||
+    state.fallbackSubtitleLanguage !== INHERIT_VALUE ||
     state.subtitleMode !== INHERIT_VALUE ||
     state.showForcedSubtitles !== INHERIT_VALUE
   );
@@ -179,6 +195,14 @@ export function buildLibraryPlaybackMutations(
   }
   if (state.subtitleLanguage !== previous.subtitleLanguage) {
     mutations.push(planLanguage(SETTING_KEYS.PLAYBACK_SUBTITLE_LANGUAGE, state.subtitleLanguage));
+  }
+  if (state.fallbackSubtitleLanguage !== previous.fallbackSubtitleLanguage) {
+    mutations.push(
+      planLanguage(
+        SETTING_KEYS.PLAYBACK_SUBTITLE_FALLBACK_LANGUAGE,
+        state.fallbackSubtitleLanguage,
+      ),
+    );
   }
   if (state.subtitleMode !== previous.subtitleMode) {
     mutations.push({

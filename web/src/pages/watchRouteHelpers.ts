@@ -249,6 +249,7 @@ function buildInitialSubtitleTrackIndexes({
   audioTrackIndex,
   subtitleMode,
   preferredSubtitleLanguage,
+  fallbackSubtitleLanguage,
   preferredSubtitleTrackSignature,
   pickedSubtitleTrack,
   showForcedSubtitles,
@@ -257,6 +258,7 @@ function buildInitialSubtitleTrackIndexes({
   audioTrackIndex?: number;
   subtitleMode: SubtitleMode;
   preferredSubtitleLanguage: string | null;
+  fallbackSubtitleLanguage: string | null;
   preferredSubtitleTrackSignature: PlayerSubtitleTrackSignature | null;
   /** The track picked on the item page: its file and catalog index. */
   pickedSubtitleTrack?: { fileId?: number; index?: number };
@@ -316,6 +318,7 @@ function buildInitialSubtitleTrackIndexes({
       mode: subtitleMode,
       tracks,
       preferredLanguage: preferredSubtitleLanguage,
+      fallbackLanguage: fallbackSubtitleLanguage,
       preferredTrackSignature: preferredSubtitleTrackSignature,
       currentTrackIndex: pickedOn(version.file_id)
         ? tracks.find(
@@ -368,6 +371,7 @@ export function buildWatchPageProps({
     item.effective_subtitle_language !== undefined
       ? item.effective_subtitle_language
       : currentProfile?.subtitle_language || null;
+  const fallbackSubtitleLanguage = item.effective_subtitle_fallback_language || null;
   const baseSubtitleMode = (item.effective_subtitle_mode ??
     currentProfile?.subtitle_mode ??
     "auto") as SubtitleMode;
@@ -434,6 +438,7 @@ export function buildWatchPageProps({
     audioTrackIndex: request.audioTrackIndex,
     subtitleMode,
     preferredSubtitleLanguage,
+    fallbackSubtitleLanguage,
     preferredSubtitleTrackSignature: effectivePreferredSubtitleTrackSignature,
     pickedSubtitleTrack:
       request.prePlaySubtitleMode === "explicit"
@@ -523,6 +528,7 @@ export function buildWatchPageProps({
     initialSubtitleTrackIndexByFileId: initialSubtitleTrackIndexes.start,
     initialBitmapSubtitleTrackIndexByFileId: initialSubtitleTrackIndexes.bitmap,
     preferredSubtitleLanguage,
+    fallbackSubtitleLanguage,
     preferredSubtitleTrackSignature: effectivePreferredSubtitleTrackSignature,
     subtitleMode,
     showForcedSubtitles,

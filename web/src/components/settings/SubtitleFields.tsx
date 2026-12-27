@@ -14,7 +14,7 @@ import {
 import { SETTING_DEFINITIONS, SETTING_KEYS, type SettingKey } from "@/lib/settingsContract";
 import { useT } from "@/i18n";
 import { optionsFor } from "@/lib/settingsDisplay";
-import { settingLabel, settingUnsetLabel } from "@/lib/settingsText";
+import { settingDescription, settingLabel, settingUnsetLabel } from "@/lib/settingsText";
 import {
   BACKGROUND_STYLE_OPTIONS,
   BG_COLOR_PALETTE,
@@ -112,6 +112,7 @@ export function SettingRow({
 
 export function SubtitleBehaviorFields({
   subtitleLanguage,
+  fallbackLanguage,
   subtitleMode,
   showForcedSubtitles,
   suggestedLanguages,
@@ -119,6 +120,8 @@ export function SubtitleBehaviorFields({
   onChange,
 }: {
   subtitleLanguage: string;
+  /** "" for none; undefined hides the row, for a server without the setting. */
+  fallbackLanguage?: string;
   subtitleMode: string;
   showForcedSubtitles: boolean;
   suggestedLanguages?: readonly string[];
@@ -131,6 +134,8 @@ export function SubtitleBehaviorFields({
     subtitleLanguage,
     suggestedLanguages,
   );
+  const fallbackDefinition = SETTING_DEFINITIONS[SETTING_KEYS.PLAYBACK_SUBTITLE_FALLBACK_LANGUAGE];
+  const noFallbackLanguage = settingUnsetLabel(fallbackDefinition);
   const subtitleModes = optionsFor(SETTING_DEFINITIONS[SETTING_KEYS.PLAYBACK_SUBTITLE_MODE]);
   const noSubtitleLanguage = settingUnsetLabel(
     SETTING_DEFINITIONS[SETTING_KEYS.PLAYBACK_SUBTITLE_LANGUAGE],
@@ -163,6 +168,38 @@ export function SubtitleBehaviorFields({
           </div>
         )}
       </SettingRow>
+      {fallbackLanguage !== undefined && (
+        <SettingRow
+          label={settingLabel(fallbackDefinition)}
+          description={settingDescription(fallbackDefinition)}
+        >
+          {({ id, descriptionId }) => (
+            <div className="w-full sm:w-[220px]">
+              <LanguageSelect
+                id={id}
+                aria-describedby={descriptionId}
+                value={fallbackLanguage || "none"}
+                options={namedLanguageOptionsFor(
+                  SETTING_KEYS.PLAYBACK_SUBTITLE_FALLBACK_LANGUAGE,
+                  fallbackLanguage,
+                  suggestedLanguages,
+                )}
+                disabled={disabled}
+                placeholder={noFallbackLanguage}
+                className="w-full"
+                onValueChange={(value) =>
+                  onChange(
+                    SETTING_KEYS.PLAYBACK_SUBTITLE_FALLBACK_LANGUAGE,
+                    value === "none" ? null : value,
+                  )
+                }
+              >
+                <SelectItem value="none">{noFallbackLanguage}</SelectItem>
+              </LanguageSelect>
+            </div>
+          )}
+        </SettingRow>
+      )}
       <SettingRow
         label={t("web.settings.subtitleAppearance.subtitles.behaviorLabel")}
         description={t("web.settings.subtitleAppearance.subtitles.behaviorDescription")}

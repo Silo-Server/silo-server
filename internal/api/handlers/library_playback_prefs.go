@@ -361,6 +361,7 @@ func (h *LibraryPlaybackPrefHandler) DeleteLibraryPlaybackPreference(ctx context
 		profileID, libraryID, []profileSettingSync{
 			{key: settingskeys.PlaybackAudioLanguage},
 			{key: settingskeys.PlaybackSubtitleLanguage},
+			{key: settingskeys.PlaybackSubtitleFallbackLanguage},
 			{key: settingskeys.PlaybackSubtitleMode},
 			{key: settingskeys.PlaybackShowForcedSubtitles},
 		}, func(tx userstore.PreferenceSettingsWriter) error {

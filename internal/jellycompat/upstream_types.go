@@ -137,10 +137,12 @@ type upstreamItemDetail struct {
 	DownloadFileID int `json:"-"`
 	// Effective subtitle defaults for this viewer (profile, library and series
 	// scopes). ModeSet is false when no scope stores a subtitle mode.
-	SubtitleLanguage    string `json:"-"`
-	SubtitleMode        string `json:"-"`
-	SubtitleModeSet     bool   `json:"-"`
-	ShowForcedSubtitles bool   `json:"-"`
+	SubtitleLanguage string `json:"-"`
+	// SubtitleFallbackLanguage is tried when no track is in SubtitleLanguage.
+	SubtitleFallbackLanguage string `json:"-"`
+	SubtitleMode             string `json:"-"`
+	SubtitleModeSet          bool   `json:"-"`
+	ShowForcedSubtitles      bool   `json:"-"`
 	// SubtitleTrackSignature is the track the viewer last picked for this
 	// series, or nil.
 	SubtitleTrackSignature *userstore.SubtitleTrackSignature `json:"-"`

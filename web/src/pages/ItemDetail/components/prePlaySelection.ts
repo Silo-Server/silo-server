@@ -236,6 +236,7 @@ export function buildPrePlaySubtitleCandidates(
 export function resolveAutoSubtitleSelection(options: {
   candidates: PrePlaySubtitleCandidate[];
   preferredSubtitleLanguage?: string | null;
+  fallbackSubtitleLanguage?: string | null;
   preferredSubtitleTrackSignature?: PlayerSubtitleTrackSignature | null;
   subtitleMode?: SubtitleMode;
   showForcedSubtitles?: boolean;
@@ -244,6 +245,7 @@ export function resolveAutoSubtitleSelection(options: {
   const {
     candidates,
     preferredSubtitleLanguage,
+    fallbackSubtitleLanguage,
     preferredSubtitleTrackSignature,
     subtitleMode,
     showForcedSubtitles = true,
@@ -282,6 +284,7 @@ export function resolveAutoSubtitleSelection(options: {
     mode: normalizeSubtitleMode(subtitleMode),
     tracks,
     preferredLanguage: preferredSubtitleLanguage ?? null,
+    fallbackLanguage: fallbackSubtitleLanguage,
     preferredTrackSignature: preferredSubtitleTrackSignature ?? null,
     audioLanguage: audioLanguage ?? null,
     showForcedSubtitles,

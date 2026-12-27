@@ -24,16 +24,18 @@ import {
 } from "@/hooks/queries/libraries";
 import {
   isSettingValueMissing,
+  settingsCapabilitiesSupportKey,
   useClearSettingValue,
   useEffectiveSettings,
   useSetSettingValue,
+  useSettingsCapabilities,
 } from "@/hooks/queries/settingValues";
 import type { SettingIdentity } from "@/hooks/queries/settingValues";
 import { libraryTypeLabel } from "@/components/admin/libraries/libraryTypes";
 import { useSortableAccessibility } from "@/hooks/useSortableAccessibility";
 import { useT } from "@/i18n";
 import { SETTING_DEFINITIONS, SETTING_KEYS, type SettingKey } from "@/lib/settingsContract";
-import { settingUnsetLabel } from "@/lib/settingsText";
+import { settingLabel, settingUnsetLabel } from "@/lib/settingsText";
 import {
   buildInheritedLanguageLabel,
   buildInheritedShowForcedSubtitlesLabel,
@@ -262,6 +264,7 @@ function LibraryCard({
   profileDefaults: {
     audioLanguage: string | null;
     subtitleLanguage: string | null;
+    fallbackSubtitleLanguage: string | null;
     subtitleMode: string;
     showForcedSubtitles: boolean;
   };
@@ -302,6 +305,20 @@ function LibraryCard({
       ? undefined
       : editorState.subtitleLanguage,
     effective?.[SETTING_KEYS.PLAYBACK_SUBTITLE_LANGUAGE]?.suggested_values,
+  );
+
+  const fallbackDefinition = SETTING_DEFINITIONS[SETTING_KEYS.PLAYBACK_SUBTITLE_FALLBACK_LANGUAGE];
+  const fallbackSupported = settingsCapabilitiesSupportKey(
+    useSettingsCapabilities().data,
+    SETTING_KEYS.PLAYBACK_SUBTITLE_FALLBACK_LANGUAGE,
+  );
+  const fallbackLanguageOptions = namedLanguageOptionsFor(
+    SETTING_KEYS.PLAYBACK_SUBTITLE_FALLBACK_LANGUAGE,
+    editorState.fallbackSubtitleLanguage === INHERIT_VALUE ||
+      editorState.fallbackSubtitleLanguage === NONE_VALUE
+      ? undefined
+      : editorState.fallbackSubtitleLanguage,
+    effective?.[SETTING_KEYS.PLAYBACK_SUBTITLE_FALLBACK_LANGUAGE]?.suggested_values,
   );
 
   async function savePlaybackState(
@@ -441,6 +458,26 @@ function LibraryCard({
                 {settingUnsetLabel(SETTING_DEFINITIONS[SETTING_KEYS.PLAYBACK_SUBTITLE_LANGUAGE])}
               </SelectItem>
             </LanguageField>
+
+            {fallbackSupported && (
+              <LanguageField
+                label={settingLabel(fallbackDefinition)}
+                value={editorState.fallbackSubtitleLanguage}
+                options={fallbackLanguageOptions}
+                disabled={playbackPending}
+                hint={getProfileDefaultSubtitleLanguageHint(
+                  profileDefaults.fallbackSubtitleLanguage,
+                )}
+                onChange={(value) => handlePlaybackChange("fallbackSubtitleLanguage", value)}
+              >
+                <SelectItem value={INHERIT_VALUE}>
+                  {buildInheritedSubtitleLanguageLabel(
+                    profileDefaults.fallbackSubtitleLanguage ?? "",
+                  )}
+                </SelectItem>
+                <SelectItem value={NONE_VALUE}>{settingUnsetLabel(fallbackDefinition)}</SelectItem>
+              </LanguageField>
+            )}
 
             <PlaybackField
               label={t("web.settings.library.subtitleBehavior")}
@@ -651,6 +688,10 @@ export default function LibrarySettings() {
     subtitleLanguage:
       (profileDefaultSettings?.[SETTING_KEYS.PLAYBACK_SUBTITLE_LANGUAGE]?.value as string | null) ??
       null,
+    fallbackSubtitleLanguage:
+      (profileDefaultSettings?.[SETTING_KEYS.PLAYBACK_SUBTITLE_FALLBACK_LANGUAGE]?.value as
+        | string
+        | null) ?? null,
     subtitleMode:
       (profileDefaultSettings?.[SETTING_KEYS.PLAYBACK_SUBTITLE_MODE]?.value as
         | string

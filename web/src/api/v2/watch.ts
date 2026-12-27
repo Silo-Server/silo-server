@@ -154,6 +154,7 @@ export function watchDetailFromV2(detail: WatchDetailV2): WatchDetail {
     season_number: detail.season_number,
     episode_number: detail.episode_number,
     effective_subtitle_language: detail.effective_subtitle_language,
+    effective_subtitle_fallback_language: detail.effective_subtitle_fallback_language,
     effective_subtitle_mode: detail.effective_subtitle_mode,
     effective_show_forced_subtitles: detail.effective_show_forced_subtitles,
     effective_subtitle_track_signature: detail.effective_subtitle_track_signature,

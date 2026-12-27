@@ -203,6 +203,7 @@ func (h *SubtitlePrefHandler) DeleteSubtitlePreference(ctx context.Context, user
 	if err := h.applySeriesSubtitleSync(ctx, store, userID, profileID, seriesID,
 		[]profileSettingSync{
 			{key: settingskeys.PlaybackSubtitleLanguage},
+			{key: settingskeys.PlaybackSubtitleFallbackLanguage},
 			{key: settingskeys.PlaybackSubtitleMode},
 			{key: settingskeys.PlaybackShowForcedSubtitles},
 		}, func(tx userstore.PreferenceSettingsWriter) error {
