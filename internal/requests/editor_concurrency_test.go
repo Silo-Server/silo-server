@@ -87,7 +87,7 @@ func TestIntegrationKeyStaysWithItsAddressDatabase(t *testing.T) {
 	}
 	refused := func(err error) bool {
 		var ve *ValidationError
-		return errors.As(err, &ve) && ve.FieldErrors[fieldAPIKey] == integrationKeyReentry
+		return errors.As(err, &ve) && ve.FieldErrors[integrationKeyField] == integrationKeyReentry
 	}
 
 	// The same address, written another way, keeps the key.

@@ -1620,7 +1620,7 @@ func (s *Service) validateViaPlugin(ctx context.Context, in Integration) error {
 			// A cleared URL is a change too, since the save stores it blank. A
 			// server saved without a key has none to protect.
 			if strings.TrimSpace(stored.APIKeyRef) != "" && !sameIntegrationBaseURL(in.BaseURL, stored.BaseURL) {
-				return &ValidationError{FieldErrors: map[string]string{fieldAPIKey: integrationKeyReentry}}
+				return &ValidationError{FieldErrors: map[string]string{integrationKeyField: integrationKeyReentry}}
 			}
 			in.APIKeyRef = stored.APIKeyRef
 			if in.PluginConfig == nil {
@@ -1736,7 +1736,7 @@ func (s *Service) LoadIntegrationOptions(ctx context.Context, viewer Viewer, int
 		return nil, err
 	}
 	if missing {
-		return nil, probeValidation(&ValidationError{FieldErrors: map[string]string{fieldAPIKey: integrationKeyMissing}})
+		return nil, probeValidation(&ValidationError{FieldErrors: map[string]string{integrationKeyField: integrationKeyMissing}})
 	}
 	if s.router == nil || integration.InstallationID == nil {
 		return nil, fmt.Errorf("no fulfillment backend configured")
