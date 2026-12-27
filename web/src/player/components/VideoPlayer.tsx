@@ -6166,6 +6166,7 @@ export function VideoPlayer({
     profileId: playerConfig.getProfileId() ?? "",
     reportCurrentProgress,
     inRoom: Boolean(watchTogetherRoomId) || watchTogetherRoomActive,
+    roomWaiting: roomSyncWaiting,
     earlier: onStartPlayback && {
       place: seriesContext
         ? { season: seriesContext.currentSeason, episode: seriesContext.currentEpisode }

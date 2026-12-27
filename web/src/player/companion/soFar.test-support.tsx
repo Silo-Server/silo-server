@@ -129,6 +129,10 @@ export interface HarnessProps {
   seek?: PlayerSeek | null;
   /** False while the player is minimized. */
   enabled?: boolean;
+  /** True in a Watch Party room. */
+  inRoom?: boolean;
+  /** True while the room holds everyone until all are ready. */
+  roomWaiting?: boolean;
 }
 
 export function Harness({
@@ -141,6 +145,8 @@ export function Harness({
   playStarted = false,
   seek = null,
   enabled = true,
+  inRoom = false,
+  roomWaiting = false,
   onReplay,
 }: HarnessProps & { onReplay: (seconds: number) => void }) {
   const companion = useCompanion({
@@ -152,6 +158,8 @@ export function Harness({
     onReplay,
     seek,
     enabled,
+    inRoom,
+    roomWaiting,
     ...LIVE,
     playStarted,
     paused,

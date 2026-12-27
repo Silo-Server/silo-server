@@ -22,16 +22,18 @@ export const playheadAt = (at: number, seek: PlayerSeek | null): Playhead => ({
 
 /**
  * Whether the playhead went back before `upTo`, the place a text is shown for: the text would then
- * tell of things to come. The viewer's own seek there counts whatever its size. A move back that no
- * seek of this player explains is someone else's in a Watch Party. A replay the companion started
- * keeps the text. Returns the same playhead when nothing changes, as it does while the video plays
- * on past `upTo`.
+ * tell of things to come. The viewer's own seek there counts whatever its size. In a Watch Party a
+ * move back that no seek of this player explains is someone else's; elsewhere it is a stream that
+ * starts again, which shows its beginning for a moment. A replay the companion started keeps the
+ * text. Returns the same playhead when nothing changes, as it does while the video plays on past
+ * `upTo`.
  */
 export function followPlayhead(
   last: Playhead,
   upTo: number,
   currentTime: number,
   seek: PlayerSeek | null,
+  inRoom: boolean,
 ): { playhead: Playhead; behind: boolean } {
   let { replayTo } = last;
   if (seek !== last.seek && seek) {
@@ -39,6 +41,9 @@ export function followPlayhead(
       return { playhead: playheadAt(seek.to, seek), behind: true };
     }
     replayTo = seek.replay ? seek.to : null;
+  }
+  if (!inRoom || !Number.isFinite(currentTime)) {
+    return { playhead: seek === last.seek ? last : { ...last, seek, replayTo }, behind: false };
   }
   const at = Math.min(currentTime, upTo);
   const furthest = Math.min(last.seen, upTo);

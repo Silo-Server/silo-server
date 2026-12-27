@@ -64,6 +64,8 @@ interface UseCompanionOptions {
   reportCurrentProgress: () => Promise<AcceptedProgressReport>;
   /** True in a Watch Party room, hosting or not: an earlier line is then text, without Play. */
   inRoom?: boolean;
+  /** True while the room holds everyone paused until all are ready. */
+  roomWaiting?: boolean;
   /** What Play on a line of an earlier episode or part needs; without it the line is text. */
   earlier?: {
     /** Where the file playing sits, which the way back names. */
@@ -110,6 +112,7 @@ export function useCompanion({
   profileId,
   reportCurrentProgress,
   inRoom = false,
+  roomWaiting = false,
   earlier,
 }: UseCompanionOptions): {
   button: ReactNode;
@@ -189,7 +192,7 @@ export function useCompanion({
   const [tab, setTab] = useState<CompanionTab>("justSaid");
   // The place "Just said" is for. It moves back with the playhead: its lines would be ones to come.
   const [said, setSaid] = useState(() => ({ point: 0, playhead: playheadAt(0, seek) }));
-  const followed = followPlayhead(said.playhead, said.point, currentTime, seek);
+  const followed = followPlayhead(said.playhead, said.point, currentTime, seek, inRoom);
   const point = followed.behind ? Math.floor(followed.playhead.seen) : said.point;
   if (followed.playhead !== said.playhead) setSaid({ point, playhead: followed.playhead });
   const setPoint = (at: number) => setSaid({ point: at, playhead: playheadAt(at, seek) });
@@ -215,7 +218,8 @@ export function useCompanion({
     receipt: pauseReceipt,
     seek,
     currentTime,
-    enabled,
+    inRoom,
+    enabled: enabled && !roomWaiting,
   });
   const soFar = useSoFar({ contentId, fileId, attemptId, point: pause.point, recaps });
   const [openedFor, setOpenedFor] = useState(fileKey);

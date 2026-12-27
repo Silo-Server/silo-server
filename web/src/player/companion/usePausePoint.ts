@@ -64,7 +64,11 @@ interface PausePointOptions {
   seek: PlayerSeek | null;
   /** The playhead, in seconds from the start of the video. */
   currentTime: number;
-  /** False while the player is minimized: a pause made there is for nothing the viewer sees. */
+  inRoom: boolean;
+  /**
+   * False while the player is minimized, where nothing is shown for a pause, and while a Watch Party
+   * waits for everyone, which pauses the video by itself.
+   */
   enabled: boolean;
 }
 
@@ -86,7 +90,7 @@ interface PausePointOptions {
  *
  * Going back before the point drops the point and the pause in the same way (see
  * `followPlayhead`): what was shown for it tells of things after the new playhead.
- * So does minimizing the player before the pause has a point.
+ * So does minimizing the player, or a wait of the Watch Party, before the pause has a point.
  */
 export function usePausePoint({
   resetKey,
@@ -96,6 +100,7 @@ export function usePausePoint({
   receipt,
   seek,
   currentTime,
+  inRoom,
   enabled,
 }: PausePointOptions): {
   /** Whole seconds from the start of the video; null before the first sustained pause. */
@@ -141,10 +146,15 @@ export function usePausePoint({
     next = { ...next, lastOwner: pauseId, pause: null };
   }
   // The place of what is shown, or about to be: the pause's own report may still be out.
-  const upTo = Math.max(next.point ?? 0, next.pause ? (next.pause.anchor ?? next.pause.from) : 0);
-  const { playhead, behind } = followPlayhead(next.playhead, upTo, currentTime, seek);
+  const pausedAt = next.pause ? (next.pause.anchor ?? next.pause.from) : 0;
+  const upTo = Math.max(next.point ?? 0, pausedAt);
+  const { playhead, behind } = followPlayhead(next.playhead, upTo, currentTime, seek, inRoom);
   if (playhead !== next.playhead) next = { ...next, playhead };
-  if (behind) next = { ...next, pause: null, point: null };
+  if (behind) {
+    // The last point can still be behind the playhead when a later pause is not.
+    if (pausedAt > playhead.seen) next = { ...next, pause: null };
+    if (next.point !== null && next.point > playhead.seen) next = { ...next, point: null };
+  }
   if (!enabled && next.pause && !(next.pause.held && next.pause.anchor !== null)) {
     next = { ...next, pause: null };
   }

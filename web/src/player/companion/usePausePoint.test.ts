@@ -24,6 +24,7 @@ it("takes no point from the end of the media, nor from a seek back that leaves t
     receipt: null,
     seek: null,
     currentTime: 1298,
+    inRoom: false,
     enabled: true,
   };
   const { result, rerender } = renderHook(usePausePoint, { initialProps: playing });

@@ -137,18 +137,66 @@ describe("a seek back by someone else in a Watch Party", () => {
   it.each([true, false])("takes So far away (may seek: %s)", async (canReplay) => {
     serve();
     const user = userEvent.setup({ advanceTimers: (ms) => vi.advanceTimersByTime(ms) });
-    const { update } = renderCompanion({ canReplay });
-    pause(update, 1, 1213, { canReplay });
+    const { update } = renderCompanion({ canReplay, inRoom: true });
+    pause(update, 1, 1213, { canReplay, inRoom: true });
     await advance(2_000);
     await user.click(await screen.findByRole("button", { name: /^So far/ }));
     await screen.findByText("Marlow left the harbor.");
 
     // The room moves the playhead; this player started no seek.
-    update({ paused: false, pauseId: 1, currentTime: 180, canReplay });
+    update({ paused: false, pauseId: 1, currentTime: 180, canReplay, inRoom: true });
 
     await waitFor(() => expect(screen.queryByText("Marlow left the harbor.")).toBeNull());
     await user.click(screen.getByRole("tab", { name: "Just said" }));
     await waitFor(() => expect(calls(LINES).at(-1)?.[1].query?.at).toBe(180));
+  });
+});
+
+describe("what is not a seek back", () => {
+  it("is a stream that starts again from nothing", async () => {
+    serve();
+    const { update } = renderCompanion();
+    pause(update, 1, 1213);
+    await advance(2_000);
+    await screen.findByRole("region", CARD);
+
+    update({ ...pausedAt(1, 1213), currentTime: 0 });
+    update({ ...pausedAt(1, 1213), currentTime: 1213 });
+
+    expect(screen.getByRole("region", CARD)).toBeInTheDocument();
+  });
+
+  it("is a short pause further on, for the point before it", async () => {
+    serve();
+    const user = userEvent.setup({ advanceTimers: (ms) => vi.advanceTimersByTime(ms) });
+    const { update } = renderCompanion();
+    pause(update, 1, 1213);
+    await advance(2_000);
+    await user.click(await screen.findByRole("button", { name: /^So far/ }));
+    update({ paused: false, pauseId: 1, currentTime: 1500 });
+    pause(update, 2, 1500, { currentTime: 1500 });
+    update({ ...pausedAt(2, 1500), currentTime: 1400, seek: { to: 1400 } });
+
+    expect(screen.getByText("Marlow left the harbor.")).toBeInTheDocument();
+  });
+
+  it("is the pause a Watch Party makes until everyone is ready", async () => {
+    serve();
+    const { client, update } = renderCompanion({ inRoom: true });
+    pause(update, 1, 1213, { inRoom: true });
+    await advance(2_000);
+    await waitFor(() => expect(pointsRead()).toEqual(["1213"]));
+    const seek = { to: 250, replay: true };
+    update({ paused: false, pauseId: 1, currentTime: 250, inRoom: true, seek });
+
+    const waiting = { inRoom: true, roomWaiting: true, currentTime: 250, seek };
+    pause(update, 2, 250, waiting);
+    await advance(3_000);
+    update({ ...pausedAt(2, 250), ...waiting, roomWaiting: false });
+    await advance(3_000);
+    await settled(client);
+
+    expect(pointsRead(), "points read for the room's own pause").toEqual(["1213"]);
   });
 });
 
