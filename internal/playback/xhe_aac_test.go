@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"testing/synctest"
+	"time"
 )
 
 // The decode check's stand-in FFmpeg prints what a real one does. FFmpeg exits
@@ -59,6 +61,34 @@ func TestAudioTrackDecodesReadsFFmpegsErrors(t *testing.T) {
 			}
 		})
 	}
+}
+
+// Plans need no playback session, so many at once could keep every core and the
+// disk busy. One that gets no turn goes ahead without an answer.
+func TestAudioTrackDecodesWaitsItsTurn(t *testing.T) {
+	ffmpeg, _ := standInFFmpeg(t, ffmpegMissingDecoder)
+	file := writeProbeFile(t, "audio")
+	slots := audioDecodeProbeSlots
+	defer func() { audioDecodeProbeSlots = slots }()
+	synctest.Test(t, func(t *testing.T) {
+		audioDecodeProbeSlots = make(chan struct{}, 1)
+		audioDecodeProbeSlots <- struct{}{}
+		started := time.Now()
+
+		if !AudioTrackDecodes(t.Context(), ffmpeg, file, 0, 3600, 0) {
+			t.Error("a probe ran without a free slot")
+		}
+		if waited := time.Since(started); waited != audioDecodeProbeTimeout {
+			t.Errorf("the plan waited for %v, want %v", waited, audioDecodeProbeTimeout)
+		}
+		<-audioDecodeProbeSlots
+		if AudioTrackDecodes(t.Context(), ffmpeg, file, 0, 3600, 0) {
+			t.Error("no probe ran with a free slot")
+		}
+		if len(audioDecodeProbeSlots) != 0 {
+			t.Error("the probe kept its slot")
+		}
+	})
 }
 
 // The pipe can hand over FFmpeg's message in two reads.

@@ -31,6 +31,7 @@ const (
 	// Decoding the samples takes well under a second. As for
 	// dvRPUProbeTimeout, the timeout only covers a cold disk or mount.
 	audioDecodeProbeTimeout = 6 * time.Second
+	maxAudioDecodeProbes    = 4
 	// ffmpegNotImplemented is FFmpeg's text for AVERROR_PATCHWELCOME, its
 	// answer to a stream feature it knows of and has no decoder for. Damaged
 	// data gets other errors, which say nothing about the rest of the file.
@@ -97,7 +98,12 @@ func planCopiesAACV3(plan PlanV3) bool {
 		})
 }
 
-var sharedAudioDecodeProbe sourceProbeCache
+var sharedAudioDecodeProbe = sourceProbeCache{endAbandoned: true}
+
+// audioDecodeProbeSlots bounds the probes that plans run at once. A plan needs no
+// playback session, so nothing else does. The checks of running conversions are
+// not counted: there is one at most for each.
+var audioDecodeProbeSlots = make(chan struct{}, maxAudioDecodeProbes)
 
 // AudioTrackDecodes reports whether FFmpeg has the decoders this file's audio
 // track needs, by decoding short samples: the start, the middle, and where
@@ -117,22 +123,36 @@ func AudioTrackDecodes(ctx context.Context, ffmpegPath, inputPath string, audioI
 		return false
 	}
 	samples := audioDecodeSamples(durationSeconds, startSeconds)
-	report := func() {}
-	decodable := sharedAudioDecodeProbe.ask(ctx, track+"|"+strings.Join(samples, ","), func(probeCtx context.Context) (bool, bool) {
+	return sharedAudioDecodeProbe.ask(ctx, track+"|"+strings.Join(samples, ","), func(probeCtx context.Context) (decodes, conclusive bool, report func()) {
 		started := time.Now()
-		decodes, conclusive := runAudioDecodeProbe(probeCtx, bin, inputPath, audioIndex, samples, audioDecodeProbeSeconds)
+		decodes, conclusive = runPlanningDecodeProbe(probeCtx, bin, inputPath, track, audioIndex, samples)
 		took := time.Since(started)
 		if !decodes {
 			sharedAudioDecodeProbe.remember(track, false)
 		}
-		report = func() {
+		return decodes, conclusive, func() {
 			slog.InfoContext(ctx, "audio decode probed", "component", "playback", "input", inputPath, "audio_track", audioIndex,
 				"samples", samples, "decodes", decodes, "conclusive", conclusive, "took_ms", took.Milliseconds())
 		}
-		return decodes, conclusive
 	})
-	report() // after the callers waiting on this probe have the verdict
-	return decodable
+}
+
+// runPlanningDecodeProbe is runAudioDecodeProbe once it is this probe's turn.
+// Waiting counts towards the timeout: without an answer the plan goes ahead, and
+// the conversion watches for the missing decoder itself.
+func runPlanningDecodeProbe(ctx context.Context, bin, inputPath, track string, audioIndex int, samples []string) (decodes, conclusive bool) {
+	ctx, cancel := context.WithTimeout(ctx, audioDecodeProbeTimeout)
+	defer cancel()
+	select {
+	case audioDecodeProbeSlots <- struct{}{}:
+		defer func() { <-audioDecodeProbeSlots }()
+	case <-ctx.Done():
+		return true, false
+	}
+	if knownUndecodable(track) { // from another start, meanwhile
+		return false, true
+	}
+	return runAudioDecodeProbe(ctx, bin, inputPath, audioIndex, samples, audioDecodeProbeSeconds)
 }
 
 // audioTrackProbeKey names one audio track of a file, as the file is now, in

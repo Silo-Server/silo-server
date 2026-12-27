@@ -17,6 +17,10 @@ const maxSourceProbeEntries = 4096
 // and lets concurrent callers share one running probe. The zero value is
 // ready to use.
 type sourceProbeCache struct {
+	// endAbandoned stops a probe once no caller waits for it. Otherwise it runs
+	// on, for the next start.
+	endAbandoned bool
+
 	mu       sync.Mutex
 	results  map[string]bool
 	order    []string
@@ -26,52 +30,77 @@ type sourceProbeCache struct {
 // sourceProbeCall is one in-flight probe that concurrent callers for the same
 // source share instead of each spawning their own ffmpeg.
 type sourceProbeCall struct {
-	done chan struct{}
-	ok   bool
+	done    chan struct{}
+	ok      bool
+	callers int // still waiting
+	cancel  context.CancelFunc
 }
 
 // ask answers for key, calling run if no answer is cached. It fails open: a
 // run that is not conclusive answers true and is not cached, because a probe
-// that timed out on a cold mount says nothing about the file. Other callers
-// wait for run to return, so it must not write to a log, which can block.
-func (c *sourceProbeCache) ask(ctx context.Context, key string, run func(context.Context) (ok, conclusive bool)) bool {
+// that timed out on a cold mount says nothing about the file. The callers wait
+// for run to return, so it must not write to a log, which can block. The report
+// it returns can: that is called once they have the answer.
+func (c *sourceProbeCache) ask(ctx context.Context, key string, run func(context.Context) (ok, conclusive bool, report func())) bool {
 	c.mu.Lock()
 	if ok, cached := c.results[key]; cached {
 		c.mu.Unlock()
 		return ok
 	}
-	if call, running := c.inflight[key]; running {
-		c.mu.Unlock()
-		select {
-		case <-call.done:
-			return call.ok
-		case <-ctx.Done():
-			return true
+	call, running := c.inflight[key]
+	if !running {
+		if c.results == nil {
+			c.results = make(map[string]bool)
 		}
+		if c.inflight == nil {
+			c.inflight = make(map[string]*sourceProbeCall)
+		}
+		// Detached from the caller: the probe runs on behalf of every caller
+		// that joins it, so the first one's client giving up must not turn a
+		// verdict the others are waiting on into an inconclusive fail-open. run
+		// bounds itself with a timeout.
+		probeCtx, cancel := context.WithCancel(context.WithoutCancel(ctx))
+		call = &sourceProbeCall{done: make(chan struct{}), ok: true, cancel: cancel}
+		c.inflight[key] = call
+		go c.probe(probeCtx, key, call, run)
 	}
-	if c.results == nil {
-		c.results, c.inflight = make(map[string]bool), make(map[string]*sourceProbeCall)
-	}
-	call := &sourceProbeCall{done: make(chan struct{}), ok: true}
-	c.inflight[key] = call
+	call.callers++
 	c.mu.Unlock()
 
-	// Detached from the caller: the leader is probing on behalf of every
-	// follower queued behind it, so its own client giving up must not turn a
-	// verdict the others are waiting on into an inconclusive fail-open. A
-	// verdict reached after the leader has left is still worth caching for the
-	// next start. run bounds itself with a timeout.
-	ok, conclusive := run(context.WithoutCancel(ctx))
+	select {
+	case <-call.done:
+		return call.ok
+	case <-ctx.Done():
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if call.callers--; call.callers == 0 && c.endAbandoned {
+		call.cancel()
+		c.forgetCallLocked(key, call) // a later caller needs a probe that runs
+	}
+	return true
+}
+
+func (c *sourceProbeCache) probe(ctx context.Context, key string, call *sourceProbeCall, run func(context.Context) (ok, conclusive bool, report func())) {
+	defer call.cancel()
+	ok, conclusive, report := run(ctx)
 	call.ok = ok || !conclusive
 
 	c.mu.Lock()
-	delete(c.inflight, key)
+	c.forgetCallLocked(key, call)
 	if conclusive {
 		c.rememberLocked(key, call.ok)
 	}
 	c.mu.Unlock()
 	close(call.done)
-	return call.ok
+	report()
+}
+
+// forgetCallLocked ends the sharing of call, unless another one took its place.
+func (c *sourceProbeCache) forgetCallLocked(key string, call *sourceProbeCall) {
+	if c.inflight[key] == call {
+		delete(c.inflight, key)
+	}
 }
 
 // known returns the cached answer for key, if there is one.
@@ -91,7 +120,7 @@ func (c *sourceProbeCache) remember(key string, ok bool) {
 
 func (c *sourceProbeCache) rememberLocked(key string, ok bool) {
 	if c.results == nil {
-		c.results, c.inflight = make(map[string]bool), make(map[string]*sourceProbeCall)
+		c.results = make(map[string]bool)
 	}
 	if _, exists := c.results[key]; !exists {
 		c.order = append(c.order, key)

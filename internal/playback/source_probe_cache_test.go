@@ -5,6 +5,7 @@ import (
 	"log"
 	"log/slog"
 	"testing"
+	"testing/synctest"
 	"time"
 )
 
@@ -25,6 +26,57 @@ func (h *blockingLog) Handle(_ context.Context, record slog.Record) error {
 		<-h.release
 	}
 	return nil
+}
+
+// The viewers of one file share a probe. It must outlast the one who started it,
+// but not all of them.
+func TestSharedProbeEndsWithItsLastCaller(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		cache := sourceProbeCache{endAbandoned: true}
+		var probes, stopped int
+		answer := make(chan struct{})
+		probe := func(ctx context.Context) (ok, conclusive bool, report func()) {
+			probes++
+			select {
+			case <-answer:
+				return false, true, func() {}
+			case <-ctx.Done():
+				stopped++
+				return true, false, func() {}
+			}
+		}
+		ask := func() (leave context.CancelFunc, got chan bool) {
+			ctx, leave := context.WithCancel(t.Context())
+			got = make(chan bool, 1)
+			go func() { got <- cache.ask(ctx, "file", probe) }()
+			synctest.Wait()
+			return leave, got
+		}
+
+		leaveFirst, first := ask()
+		leaveSecond, second := ask()
+		leaveFirst()
+		if !<-first {
+			t.Error("the caller who left got an answer")
+		}
+		synctest.Wait()
+		if probes != 1 || stopped != 0 {
+			t.Fatalf("%d probes ran and %d stopped with a caller left, want 1 and 0", probes, stopped)
+		}
+		leaveSecond()
+		<-second
+		synctest.Wait()
+		if stopped != 1 {
+			t.Error("the probe runs on without a caller")
+		}
+
+		leaveThird, third := ask()
+		defer leaveThird()
+		close(answer)
+		if <-third || probes != 2 {
+			t.Errorf("a later caller did not get the answer of a second probe, but of probe %d", probes)
+		}
+	})
 }
 
 // Playback starts that wait for the same probe must get its answer even while
