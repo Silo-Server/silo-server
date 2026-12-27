@@ -71,14 +71,13 @@ func TestJoinedConversionGivesEachFileItsWholeTime(t *testing.T) {
 		// slow is set if short asks of all files timed out before, and long if
 		// they can now be asked for longer.
 		slow, long bool
-		ends       time.Duration // the time the lookup has, if limited
 		want       decoderAnswer
-		asked      bool
+		cutOff     bool // cancel while the last file is being probed
 	}{
 		{name: "long ask after another", files: []string{"slow", "slow"}, slow: true, long: true, want: audioSlow},
 		{name: "short ask after many", files: []string{"hangs", "hangs", "hangs", "hangs", "LC"}, want: audioUnanswered},
-		{name: "short ask cut off", files: []string{"LC", "hangs"}, ends: 500 * time.Millisecond, want: audioUnanswered, asked: true},
-		{name: "long ask cut off", files: []string{"LC", "hangs"}, slow: true, long: true, ends: 500 * time.Millisecond, want: audioUnanswered, asked: true},
+		{name: "short ask cut off", files: []string{"LC", "hangs"}, want: audioUnanswered, cutOff: true},
+		{name: "long ask cut off", files: []string{"LC", "hangs"}, slow: true, long: true, want: audioUnanswered, cutOff: true},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			t.Parallel()
@@ -101,25 +100,56 @@ func TestJoinedConversionGivesEachFileItsWholeTime(t *testing.T) {
 			}
 			file := &source.files[len(source.files)-1]
 			before := *file
-			ctx := t.Context()
-			if test.ends > 0 {
-				var cancel context.CancelFunc
-				ctx, cancel = context.WithTimeout(ctx, test.ends)
-				defer cancel()
+			lookup := decoderLookup{messages: decoderMessages{first: now, last: now}, retry: now.Add(-time.Second), long: test.long}
+			var answer decoderAnswer
+			if test.cutOff {
+				answer = cancelDuringProbe(t, source, lookup, file.path)
+			} else {
+				_, answer = source.confirmUndecodable(t.Context(), lookup)
+				if _, err := os.Stat(file.path + ".asked"); !os.IsNotExist(err) {
+					t.Errorf("expected no probe of the last file, stat returned %v", err)
+				}
 			}
-
-			_, answer := source.confirmUndecodable(ctx, decoderLookup{messages: decoderMessages{first: now, last: now}, retry: now.Add(-time.Second), long: test.long})
-
 			if answer != test.want {
 				t.Errorf("the lookup answers %v, want %v", answer, test.want)
-			}
-			if _, err := os.Stat(file.path + ".asked"); (err == nil) != test.asked {
-				t.Errorf("the last file was asked: %v, want %v", err == nil, test.asked)
 			}
 			if file.failures != before.failures || file.slow != before.slow || !file.failed.Equal(before.failed) {
 				t.Errorf("the last file has %d failures, slow %v, last at %v, want %d, %v, %v", file.failures, file.slow, file.failed, before.failures, before.slow, before.failed)
 			}
 		})
+	}
+}
+
+// Cancel only once the stand-in ffprobe is reading the target file.
+func cancelDuringProbe(t *testing.T, source *conversionSource, lookup decoderLookup, path string) decoderAnswer {
+	t.Helper()
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	result := make(chan decoderAnswer, 1)
+	go func() {
+		_, answer := source.confirmUndecodable(ctx, lookup)
+		result <- answer
+	}()
+	deadline := time.After(20 * time.Second)
+	for {
+		if _, err := os.Stat(path + ".asked"); err == nil {
+			break
+		}
+		select {
+		case <-deadline:
+			t.Fatal("the last probe did not start")
+		case <-result:
+			t.Fatal("the lookup ended before cancellation")
+		case <-time.After(5 * time.Millisecond):
+		}
+	}
+	cancel()
+	select {
+	case answer := <-result:
+		return answer
+	case <-deadline:
+		t.Fatal("the lookup did not stop after cancellation")
+		return audioUnanswered
 	}
 }
 

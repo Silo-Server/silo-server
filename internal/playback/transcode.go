@@ -6838,8 +6838,7 @@ func (s *TranscodeSession) WaitForOpenSegmentContext(ctx context.Context, name s
 		s.mu.Lock()
 		running := s.running
 		restarting := s.restarting != nil
-		waitErr := s.waitErr
-		closing := s.closing
+		generation := s.segmentGeneration
 		s.mu.Unlock()
 
 		segment, err := s.OpenSegment(name)
@@ -6850,6 +6849,21 @@ func (s *TranscodeSession) WaitForOpenSegmentContext(ctx context.Context, name s
 			return nil, err
 		}
 
+		if !running && !restarting {
+			// OpenSegment can miss because a restart began while we tried.
+			// Even if it finished too, the miss says nothing about the new run.
+			s.mu.Lock()
+			restarting = s.restarting != nil || generation != s.segmentGeneration
+			waitErr, closing := s.waitErr, s.closing
+			s.mu.Unlock()
+			if !restarting {
+				// A session being stopped killed its own FFmpeg.
+				if !closing && waitErr != nil {
+					return nil, fmt.Errorf("%w: %w", ErrTranscodeFailed, waitErr)
+				}
+				return nil, ErrSegmentNotFound
+			}
+		}
 		if restarting {
 			select {
 			case <-ctx.Done():
@@ -6860,15 +6874,7 @@ func (s *TranscodeSession) WaitForOpenSegmentContext(ctx context.Context, name s
 				continue
 			}
 		}
-		// A session being stopped killed its own FFmpeg: the segment won't
-		// come, but nothing failed.
-		if !running && closing {
-			return nil, ErrSegmentNotFound
-		}
-		if !running && waitErr != nil {
-			return nil, fmt.Errorf("%w: %w", ErrTranscodeFailed, waitErr)
-		}
-		if !running || expired {
+		if expired {
 			return nil, ErrSegmentNotFound
 		}
 

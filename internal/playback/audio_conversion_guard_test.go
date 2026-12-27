@@ -457,19 +457,26 @@ func TestSegmentWaitOutlastsAStoppedRun(t *testing.T) {
 	})
 }
 
-// A segment can become ready, and the run end, just after a request found it
-// missing. The segment stays, even if the run failed, so the request gets it.
+// A segment can become ready as the run ends or a restart replaces it.
+// In either case the request must try again before reporting the old error.
 func TestSegmentWaitOpensWhatAnEndedRunLeft(t *testing.T) {
 	for _, test := range []struct {
-		name    string
-		waitErr error
+		name       string
+		waitErr    error
+		restart    bool
+		inProgress bool
 	}{
 		{name: "finished"},
 		{name: "failed", waitErr: errAudioUndecodable},
+		{name: "restarting", restart: true, inProgress: true},
+		{name: "restarted", restart: true},
 	} {
-		t.Run(test.name, func(t *testing.T) {
+		run := func(t *testing.T) {
 			const name = "seg_00000.m4s"
 			s := &TranscodeSession{outputDir: t.TempDir(), running: true, opts: TranscodeOpts{VideoBitstreamFilter: DV7ToDV81BitstreamFilter}}
+			if test.restart {
+				s.running, s.waitErr = false, errAudioUndecodable
+			}
 			writeRecoverySegmentFile(t, s.outputDir, name, "good")
 			// Without its init.mp4 a Dolby Vision segment is not ready. That is
 			// logged on the way out, so the log can stop the request there.
@@ -498,15 +505,30 @@ func TestSegmentWaitOpensWhatAnEndedRunLeft(t *testing.T) {
 				t.Fatalf("the segment was not missing at first: %v", err)
 			}
 
-			s.dv81Converted = map[string]uint64{name: 1} // ready
 			s.mu.Lock()
+			if test.inProgress {
+				s.restarting = &restartFlight{done: make(chan struct{})}
+				s.mu.Unlock()
+				close(handler.release)
+				synctest.Wait() // The request has now seen the restart.
+				s.mu.Lock()
+				close(s.restarting.done)
+				s.restarting = nil
+			}
+			if test.restart {
+				s.segmentGeneration++
+			}
+			s.dv81Converted = map[string]uint64{name: s.segmentGeneration + 1} // ready
 			s.running, s.waitErr = false, test.waitErr
 			s.mu.Unlock()
-			close(handler.release)
+			if !test.inProgress {
+				close(handler.release)
+			}
 
 			if err := <-opened; err != nil {
 				t.Errorf("the segment did not open: %v", err)
 			}
-		})
+		}
+		t.Run(test.name, func(t *testing.T) { synctest.Test(t, run) })
 	}
 }
