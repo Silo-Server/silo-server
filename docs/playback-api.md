@@ -672,7 +672,7 @@ playback_attempt_id, at_seconds, question}`, and every member is required:
 | `file_id` | The file playing, one the viewer may play under `{id}` by the access rule of `just_said` |
 | `playback_attempt_id` | The viewer's own live playback attempt at `file_id`, one that has reported progress; 1 to 200 characters |
 | `at_seconds` | The playhead in seconds, 0 to 1000000. It must not be ahead of the last progress report the attempt accepted, nor more than 30 seconds behind it |
-| `question` | 3 to 300 characters (Unicode code points), not counting spaces at either end; valid UTF-8 |
+| `question` | 3 to 300 characters (Unicode code points), not counting spaces at either end; valid UTF-8. A control character, line breaks included, counts as a space |
 
 A client that asks at the current position reports progress there first, because a playhead even
 slightly ahead of the last report is refused. The rule holds for a repeated request too: after
