@@ -38,9 +38,9 @@ type conversionSource struct {
 	// audioTrackProbeKey, which AudioTrackDecodes asks sharedAudioDecodeProbe
 	// for. For an audiobook, in sharedAudiobookFailures, it names the list with
 	// the length played of each file: FFmpeg decodes every file with the setup of
-	// the one it started in,so a file can fail there and still decode on its own, and a
-	// shorter length can leave out the part that failed. It is empty when a
-	// file could not be stat'd.
+	// the one it started in, so a file can fail there and still decode on its
+	// own, and a shorter length can leave out the part that failed. It is empty
+	// when a file could not be stat'd.
 	key string
 
 	// Where a joined run started and writes, to tell which files it has read.
@@ -86,20 +86,18 @@ func (f *audiobookFailures) remember(key string, until float64) {
 	f.until[key] = max(f.until[key], until)
 }
 
-// conversionFile is one file of a conversionSource. start and duration place it
-// on an audiobook's timeline, and FFmpeg reads no further than duration. Both
+// conversionFile is one file of a conversionSource. start and end place it on an
+// audiobook's timeline (audiobookFileEnds), and FFmpeg reads no further. Both
 // are zero for a whole file.
 type conversionFile struct {
-	path, key       string
-	start, duration float64
+	path, key  string
+	start, end float64
 	// xheAAC is ffprobe's answer, once profiled.
 	xheAAC, profiled bool
 }
 
 // errConversionFileReplaced reports a file replaced or removed during the run.
 var errConversionFileReplaced = errors.New("conversion source was replaced")
-
-func (f conversionFile) end() float64 { return f.start + f.duration }
 
 // newConversionSource describes a run over a single file.
 func newConversionSource(ctx context.Context, bin, inputPath string, audioIndex int) *conversionSource {
@@ -119,15 +117,15 @@ func transcodeConversionSource(ctx context.Context, opts TranscodeOpts) *convers
 	}
 	c := &conversionSource{
 		bin:            ResolveFFmpegPath(opts.FFmpegPath), // buildAudiobookHLSArgs maps the first audio track
-		seekSeconds:    opts.SeekSeconds,
+		seekSeconds:    roundToMillisecond(opts.SeekSeconds),
 		segmentSeconds: float64(opts.SegmentDuration),
 		startSegment:   opts.StartSegmentNumber,
 		outputDir:      opts.OutputDir,
 	}
-	at := 0.0
-	for _, file := range opts.AudiobookFiles {
-		c.files = append(c.files, conversionFile{path: file.Path, start: at, duration: file.Duration})
-		at += file.Duration
+	start := 0.0
+	for i, end := range audiobookFileEnds(opts.AudiobookFiles) {
+		c.files = append(c.files, conversionFile{path: opts.AudiobookFiles[i].Path, start: start, end: end})
+		start = end
 	}
 	c.identify(ctx)
 	return c
@@ -142,7 +140,7 @@ func (c *conversionSource) identify(ctx context.Context) {
 		file := &c.files[i]
 		file.key = audioTrackProbeKey(ctx, c.bin, file.path, c.audioIndex)
 		complete = complete && file.key != ""
-		_, _ = list.Write([]byte(file.key + "|" + formatConcatDuration(file.duration) + "\n"))
+		_, _ = list.Write([]byte(file.key + "|" + formatConcatDuration(file.end-file.start) + "\n"))
 	}
 	switch {
 	case !complete:
@@ -154,7 +152,7 @@ func (c *conversionSource) identify(ctx context.Context) {
 }
 
 // audiobook reports whether the run reads a list of files with their lengths.
-func (c *conversionSource) audiobook() bool { return c.files[0].duration > 0 }
+func (c *conversionSource) audiobook() bool { return c.files[0].end > 0 }
 
 // knownUndecodable reports whether FFmpeg already failed on audio this run
 // would read. A nil source, whose audio is copied, never did.
@@ -212,7 +210,7 @@ func (c *conversionSource) undecodableFrom(ctx context.Context, since time.Time)
 	}
 	for i := range c.files[started:] {
 		file := &c.files[started+i]
-		from, to := max(decoded, file.start), min(reached, file.end())
+		from, to := max(decoded, file.start), min(reached, file.end)
 		if from >= to {
 			continue
 		}
@@ -318,7 +316,7 @@ func (c *conversionSource) messageWindow(since time.Time) (decoded, reached floa
 // startFile is the file the run starts in.
 func (c *conversionSource) startFile() int {
 	for i := range c.files[:len(c.files)-1] {
-		if c.files[i].end() > c.seekSeconds {
+		if c.files[i].end > c.seekSeconds {
 			return i
 		}
 	}
@@ -331,10 +329,8 @@ func (c *conversionSource) startFile() int {
 // file. Past the last file there is nothing to play.
 func (c *conversionSource) failsUntil(from float64) float64 {
 	for _, failed := range c.files[:len(c.files)-1] {
-		// In milliseconds, like the start buildAudiobookHLSArgs gives FFmpeg.
-		// Summed lengths can land just past the second they mean.
-		if end := math.Round(failed.end()*1000) / 1000; end > from {
-			return end
+		if failed.end > from {
+			return failed.end
 		}
 	}
 	return math.Inf(1)

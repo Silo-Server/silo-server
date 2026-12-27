@@ -494,7 +494,10 @@ func TestAudiobookResumesPastTheFileThatFailed(t *testing.T) {
 		{name: "second file failed", decoded: "seg_00009.ts", next: "seg_00010.ts", length: 60, fails: []int{0, 10, 19}},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			ffmpeg, calls := standInConverter(t, "for segment in 10 11 15; do case \"$*\" in *\"-start_number $segment \"*) echo good >seg_000$segment.ts; exit 0;; esac; done\n"+
+			// Like FFmpeg, a run starts in the first file if the list has that
+			// end even a fraction of a millisecond later.
+			inFirst := "awk -v at=$((segment * 6)) '$1 == \"duration\" { exit $2 <= at }' audiobook.ffconcat && " + ffmpegMissingAACDecoder
+			ffmpeg, calls := standInConverter(t, "for segment in 10 11 15; do case \"$*\" in *\"-start_number $segment \"*) "+inFirst+"echo good >seg_000$segment.ts; exit 0;; esac; done\n"+
 				"echo good >"+test.decoded+"\nsleep 0.2\necho late >"+test.next+"\n"+ffmpegMissingAACDecoder)
 			paths := []string{writeProbeFile(t, "xHE-AAC"), writeProbeFile(t, "xHE-AAC")}
 			start := func(segment int) (*TranscodeSession, error) {
