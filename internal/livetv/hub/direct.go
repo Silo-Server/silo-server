@@ -1,0 +1,122 @@
+package hub
+
+import (
+	"context"
+	"time"
+
+	"github.com/Silo-Server/silo-server/internal/livetv"
+	"github.com/Silo-Server/silo-server/internal/livetv/internal/mpegts"
+)
+
+// fitsDirect reports whether a viewer is given the stream as it came. One
+// that has changed since its source was dialed is packaged for everyone, until it
+// is dialed again: the packager reads what it has become.
+func fitsDirect(in *ingest, v *viewer) bool {
+	_, ok := directRing(in, v)
+	return ok
+}
+
+// directRing is the ring a viewer is given the stream from as it came.
+func directRing(in *ingest, v *viewer) (*Ring, bool) {
+	ring, ok := in.ring.(*Ring)
+	return ring, ok && v.caps.TakesDirect(in.latest) && !ring.reformed()
+}
+
+// SessionReader is livetv.Hub.SessionReader.
+func (h *Hub) SessionReader(ctx context.Context, sessionID string, behind, most time.Duration) (livetv.RingReader, error) {
+	h.mu.Lock()
+	in := h.sessions[sessionID]
+	if in == nil || in.ended {
+		h.mu.Unlock()
+		return nil, livetv.ErrIngestEnded
+	}
+	v := in.viewers[sessionID]
+	if !v.direct {
+		h.mu.Unlock()
+		return nil, livetv.ErrInvalid
+	}
+	if ring, ok := directRing(in, v); ok {
+		defer h.mu.Unlock()
+		// Whatever the player asked for before, it reads this one now.
+		v.stopReading()
+		// The probe and the first map in the ring can already differ.
+		latest := in.latest
+		accepts := func(p mpegts.Program) bool {
+			return p.Video.Codec == latest.VideoCodec && p.Audio.Codec == latest.AudioCodec && !p.Others && !p.Encrypted
+		}
+		v.reading = ring.DirectReader(min(max(behind, h.gapLocked(in)), most), most, accepts)
+		return v.reading, nil
+	}
+	h.detachLocked(sessionID)
+	gone := h.partLocked([]parting{{id: sessionID, in: in, direct: true, started: true}}, livetv.EndSourceChanged)
+	h.mu.Unlock()
+	h.capacity.Poke()
+	h.tell(ctx, gone)
+	return nil, livetv.ErrIngestEnded
+}
+
+func (v *viewer) stopReading() {
+	if v.reading != nil {
+		v.reading.Close()
+	}
+}
+
+// gapLocked is the longest gap a copy of the channel was found to have, and two
+// seconds more.
+func (h *Hub) gapLocked(in *ingest) time.Duration {
+	var longest time.Duration
+	for _, kind := range []livetv.Output{livetv.OutputCommon, livetv.OutputHEVC} {
+		if seen := h.gaps[restKey{in.channelID, kind}]; h.cfg.Now().Before(seen.Until) {
+			longest = max(longest, seen.Gap+2*time.Second)
+		}
+	}
+	return longest
+}
+
+// endMisfits ends the sessions that were given the stream as it came once it has
+// become one their players do not take. They start again and are given another
+// form: what a session is given never changes.
+func (h *Hub) endMisfits(in *ingest) {
+	h.mu.Lock()
+	var left []parting
+	if in.placed {
+		for id, v := range in.viewers {
+			if v.direct && !fitsDirect(in, v) {
+				left = append(left, parting{id: id, in: in, direct: true, started: v.answered})
+			}
+		}
+	}
+	for _, p := range left {
+		h.detachLocked(p.id)
+	}
+	gone := h.partLocked(watching(left), livetv.EndSourceChanged)
+	h.mu.Unlock()
+	if len(left) > 0 {
+		h.capacity.Poke()
+		h.tell(context.Background(), gone)
+	}
+}
+
+// directReportUnlock is the report of a session that is given the stream as it
+// came. The caller holds h.mu, which it lets go.
+func (h *Hub) directReportUnlock(in *ingest) (livetv.PlaybackReport, bool) {
+	now := time.Now()
+	info, meter := in.latest, in.health.meter
+	health := livetv.IngestHealth{Redials: in.health.redials, OutageSeconds: in.health.outage.Seconds()}
+	if !in.health.outageFrom.IsZero() {
+		health.OutageSeconds += now.Sub(in.health.outageFrom).Seconds()
+	}
+	for _, v := range in.viewers {
+		if v.direct {
+			health.Viewers++
+		}
+	}
+	h.mu.Unlock()
+	if meter != nil {
+		health.InputBitrate = meter.rate(now)
+	}
+	plan := livetv.RenditionPlan{VideoPID: info.VideoPID, AudioPID: info.AudioPID, VideoCopy: true, AudioCopy: true, VideoCodec: info.VideoCodec,
+		Width: info.Width, Height: info.Height, FrameRate: info.FrameRate, AudioCodec: info.AudioCodec, AudioChannels: info.AudioChannels}
+	return livetv.PlaybackReport{IngestID: in.id, Health: health, At: now,
+		Decision: livetv.Decision{Source: info, Plan: plan, InputBitrate: health.InputBitrate}}, true
+}

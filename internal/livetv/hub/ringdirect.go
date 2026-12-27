@@ -1,0 +1,278 @@
+package hub
+
+import (
+	"context"
+	"io"
+	"slices"
+	"sync"
+	"time"
+
+	"github.com/Silo-Server/silo-server/internal/livetv"
+	"github.com/Silo-Server/silo-server/internal/livetv/internal/mpegts"
+)
+
+// A viewer who is given the stream as it came reads the ring over its own
+// connection. Its player shows the first picture it gets, and what lies between
+// that and the newest is its buffer. So the ring keeps every start it still
+// holds, and such a reader begins at one some seconds old.
+//
+// Nothing repairs the stream for that player. Its reader ends where the packager
+// would begin a new run: at a redial, a jump of the program's clock, another
+// program or another picture, and when the writer has lapped it. The player
+// opens the stream again and is given a safe start.
+
+const (
+	pcrHz   = 90_000
+	pcrWrap = int64(1) << 33
+	// pcrAhead and pcrBack are how far the clock may move between two samples,
+	// as the packager judges it.
+	pcrAhead = pcrHz
+	pcrBack  = pcrHz / 2
+	// maxDirectStarts bounds the starts kept, whatever a stream sends, and
+	// directSpacing is how close in time two may be.
+	maxDirectStarts = 512
+	directSpacing   = 250 * time.Millisecond
+)
+
+// stretch is a part of the stream that plays on without a break.
+type stretch struct {
+	// end is the first block that is no longer of it, once ended is set.
+	end   uint64
+	ended bool
+}
+
+// directStart is a start in the present stretch.
+type directStart struct {
+	start
+	// at is the program's clock there, counted from the stretch's beginning.
+	at time.Duration
+	// pos counts the bytes written before it.
+	pos int64
+}
+
+// directIndex is what the ring keeps for direct readers. Ring.mu guards it.
+type directIndex struct {
+	starts  []directStart
+	present *stretch
+	// from is where the stretch began, in bytes written.
+	from int64
+	// written counts the bytes written so far, ahead of the block being read.
+	written int64
+	// clock is the last program clock sample, -1 before there is one, and
+	// passed the time it has counted in this stretch.
+	clock  int64
+	passed int64
+	// program is the newest map's. reformed is set once the program, a track or
+	// the picture has become another since the source was dialed: what was found of
+	// the stream then no longer describes it.
+	program  mpegts.Program
+	reformed bool
+}
+
+func newDirectIndex() directIndex { return directIndex{present: &stretch{}, clock: -1} }
+
+// cut begins a new stretch at pos, in block seq.
+func (d *directIndex) cut(seq uint64, pos int64) {
+	d.present.end, d.present.ended = seq, true
+	d.starts, d.present, d.from, d.clock, d.passed = nil, &stretch{}, pos, -1, 0
+}
+
+// sample counts the program clock on, and reports a jump.
+func (d *directIndex) sample(p []byte) (jumped bool) {
+	pcr, ok := programClock(p)
+	if !ok {
+		return false
+	}
+	last := d.clock
+	d.clock = pcr
+	if last < 0 {
+		return false
+	}
+	delta := (pcr - last + pcrWrap) % pcrWrap
+	if delta > pcrWrap/2 {
+		delta -= pcrWrap
+	}
+	if delta > pcrAhead || delta < -pcrBack {
+		return true
+	}
+	d.passed += delta
+	return false
+}
+
+func programClock(p []byte) (int64, bool) {
+	if p[3]&0x20 == 0 || p[4] < 7 || p[5]&0x10 == 0 {
+		return 0, false
+	}
+	return int64(p[6])<<25 | int64(p[7])<<17 | int64(p[8])<<9 | int64(p[9])<<1 | int64(p[10])>>7, true
+}
+
+// add keeps a start that lies in the present stretch, but for one close behind
+// another: in time, and in bytes for a stream that carries no clock. limit is the
+// ring's.
+func (d *directIndex) add(at start, pos int64, limit int) {
+	if pos < d.from {
+		return
+	}
+	now := time.Duration(d.passed) * time.Second / pcrHz
+	if n := len(d.starts); n > 0 && now-d.starts[n-1].at < directSpacing && pos-d.starts[n-1].pos < int64(limit/maxDirectStarts) {
+		return
+	}
+	d.starts = append(d.starts, directStart{start: at, at: now, pos: pos})
+	if len(d.starts) > maxDirectStarts {
+		d.starts = slices.Delete(d.starts, 0, 1)
+	}
+}
+
+// drop lets go of the starts before block first.
+func (d *directIndex) drop(first uint64) {
+	n := 0
+	for n < len(d.starts) && d.starts[n].seq < first {
+		n++
+	}
+	d.starts = append(d.starts[:0], d.starts[n:]...)
+}
+
+// pick is the newest start that is behind old, or else the oldest. None is older
+// than most, nor further back than half the ring: the writer would soon lap its
+// reader.
+func (d *directIndex) pick(behind, most time.Duration, limit int) (directStart, bool) {
+	now := time.Duration(d.passed) * time.Second / pcrHz
+	var best directStart
+	found := false
+	for i := len(d.starts) - 1; i >= 0; i-- {
+		s := d.starts[i]
+		if d.written-s.pos > int64(limit/2) || now-s.at > most {
+			break
+		}
+		best, found = s, true
+		if now-s.at >= behind {
+			break
+		}
+	}
+	return best, found
+}
+
+// readDirect takes the packet at offset in block seq, just scanned, into the
+// index. found is the start the scanner concluded there, if any.
+func (r *Ring) readDirect(seq uint64, offset int, p []byte, at start, found bool) {
+	d := &r.direct
+	position := func(s start) int64 {
+		if s.seq == seq {
+			return d.written + int64(s.offset)
+		}
+		return r.blocks[s.seq-r.first].pos + int64(s.offset)
+	}
+	held := func(s start) bool { return s.seq >= r.first }
+	if found && held(at) {
+		d.add(at, position(at), r.limit)
+	}
+	program := r.scanner.tables.Current
+	other := program != d.program && program.Number != 0
+	if other && d.program.Number != 0 || r.scanner.resized {
+		d.reformed = true
+	}
+	if r.scanner.resized = false; other {
+		d.program = program
+	}
+	pcrPID := program.PCRPID
+	jumped := pcrPID != 0 && uint16(p[1]&0x1f)<<8|uint16(p[2]) == pcrPID && d.sample(p)
+	switch unit := r.scanner.unitStart; {
+	case r.scanner.changed && r.scanner.unit && held(unit):
+		// The picture being read brought the change: the new stretch has it.
+		d.cut(unit.seq, position(unit))
+	case r.scanner.changed, other, jumped:
+		d.cut(seq, d.written+int64(offset))
+	}
+}
+
+// DirectReader reads the stream as it came, from a start behind the newest
+// picture, or as far back as this stretch of the stream is held, but never more
+// than most. With no such start it waits for one. It ends with io.EOF where the
+// stream breaks, when it is not the stream that accepts takes, and when it has
+// fallen behind by most.
+func (r *Ring) DirectReader(behind, most time.Duration, accepts func(mpegts.Program) bool) livetv.RingReader {
+	return &directReader{ring: r, behind: behind, most: most, accepts: accepts, done: make(chan struct{})}
+}
+
+type directReader struct {
+	ring         *Ring
+	behind, most time.Duration
+	accepts      func(mpegts.Program) bool
+	done         chan struct{}
+	close        sync.Once
+
+	// Only Next, which one goroutine calls, touches these.
+	stretch *stretch
+	from    ringReader
+}
+
+func (d *directReader) Next(ctx context.Context) ([]byte, error) {
+	r := d.ring
+	for {
+		// A reader far behind never waits below, so it is asked here too.
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+		select {
+		case <-d.done:
+			return nil, io.EOF
+		default:
+		}
+		r.mu.Lock()
+		if r.closed {
+			r.mu.Unlock()
+			return nil, io.EOF
+		}
+		if d.stretch == nil {
+			if at, ok := r.direct.pick(d.behind, d.most, r.limit); ok {
+				if !d.accepts(r.direct.program) {
+					r.direct.reformed = true
+				}
+				if r.direct.reformed {
+					r.mu.Unlock()
+					return nil, io.EOF
+				}
+				d.stretch, d.from.ring = r.direct.present, r
+				d.from.beginAtLocked(at.start)
+			}
+		}
+		if d.stretch != nil {
+			next := d.from.next
+			switch block := d.from.firstBlock; {
+			case block != nil:
+				d.from.firstBlock = nil
+				r.mu.Unlock()
+				return block, nil
+			case d.stretch.ended && next >= d.stretch.end, next < r.first:
+				r.mu.Unlock()
+				return nil, io.EOF
+			case next < r.first+uint64(len(r.blocks)):
+				if time.Since(r.blocks[next-r.first].came) > d.most {
+					r.mu.Unlock()
+					return nil, io.EOF
+				}
+				block = r.blocks[next-r.first].data
+				d.from.next++
+				r.mu.Unlock()
+				return block, nil
+			}
+		}
+		wake := r.wake
+		r.mu.Unlock()
+		select {
+		case <-wake:
+		case <-d.done:
+		case <-ctx.Done():
+		}
+	}
+}
+
+func (d *directReader) Close() { d.close.Do(func() { close(d.done) }) }
+
+// reformed reports that the stream is no longer what was found when its source
+// was dialed.
+func (r *Ring) reformed() bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.direct.reformed
+}

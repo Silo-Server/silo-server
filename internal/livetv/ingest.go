@@ -61,6 +61,8 @@ type StreamInfo struct {
 	// from AAC with private framing.
 	ProgramNumber, VideoPID, AudioPID uint16
 	AudioType                         byte
+	// OtherPrograms reports that the stream carries more than the one played.
+	OtherPrograms bool
 	// VideoCodec and AudioCodec as FFmpeg names them: h264, mpeg2video,
 	// hevc; aac (ADTS), aac_latm (the multiplexed framing), ac3, eac3, mp2.
 	// Empty audio means a stream with none.

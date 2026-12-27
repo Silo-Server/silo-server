@@ -405,6 +405,11 @@ func (s *Sessions) Authorize(ctx context.Context, sessionID string) (livetv.Sess
 	})
 }
 
+// Recheck is Authorize: the fake has no long answer to check.
+func (s *Sessions) Recheck(ctx context.Context, sessionID string) (livetv.Session, error) {
+	return s.Authorize(ctx, sessionID)
+}
+
 // Delivery serves the delivery paths from a Hub's renditions, with the
 // documented statuses.
 type Delivery struct {

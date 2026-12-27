@@ -74,6 +74,14 @@ func (s *esScanner) scan(es []byte, unit func(u []byte) bool) bool {
 	}
 }
 
+// forget lets go of what was scanned of es, and gives the rest.
+func (s *esScanner) forget(es []byte) []byte {
+	rest := append(es[:0], es[s.from:]...)
+	s.next = max(0, s.next-s.from)
+	s.from = 0
+	return rest
+}
+
 var startCode = []byte{0, 0, 1}
 
 // h264Unit reads the sequence parameter set of an H.264

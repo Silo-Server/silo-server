@@ -101,7 +101,7 @@ func (f *controlledFeeder) Feed(ctx context.Context, target livetv.FeedTarget, w
 	info := livetv.StreamInfo{VideoCodec: "h264", BitDepth: 8, Chroma: livetv.Chroma420, AudioCodec: "aac", AudioProfile: livetv.AudioProfileLC, AudioChannels: 2}
 	switch target.ChannelID[0] {
 	case 't':
-		info.VideoCodec = "mpeg2video"
+		info.VideoCodec, info.Width, info.Height = "mpeg2video", 720, 480
 	case 'h':
 		info.VideoCodec = livetv.VideoHEVC
 	}

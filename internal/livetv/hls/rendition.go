@@ -730,6 +730,7 @@ func (j clockJump) attrs() []any {
 // in the ring can already name a different program than the probe saw.
 func (r *rendition) programChange(prog mpegts.Program) error {
 	info := prog.Update(r.req.Info)
+	info.OtherPrograms = r.req.Info.OtherPrograms // only a direct viewer minds them
 	plan := r.req.Plan
 	switch {
 	case info.VideoCodec == "" && !prog.Encrypted:

@@ -331,7 +331,20 @@ func (s *Service) current(ctx context.Context, session livetv.Session) livetv.Se
 	if err != nil {
 		return session
 	}
-	rendition, err := hub.SessionRendition(session.ID)
+	var rendition livetv.Rendition
+	if session.Direct {
+		ingest, known := hub.SessionState(session.ID)
+		if known {
+			session.State = sessionState(ingest)
+			if report, reported := hub.SessionReport(session.ID); reported {
+				session.Playback = &report
+			}
+			return session
+		}
+		err = livetv.ErrIngestEnded
+	} else {
+		rendition, err = hub.SessionRendition(session.ID)
+	}
 	if errors.Is(err, livetv.ErrOutputStarting) {
 		session.State = livetv.SessionStarting
 		return session
@@ -528,10 +541,11 @@ type playbackReports map[playedOutput]*livetv.PlaybackReport
 type playedOutput struct {
 	ingestID string
 	output   livetv.Output
+	direct   bool
 }
 
 func (r playbackReports) of(hub livetv.Hub, session livetv.Session) *livetv.PlaybackReport {
-	played := playedOutput{ingestID: session.IngestID}
+	played := playedOutput{ingestID: session.IngestID, direct: session.Direct}
 	played.output, _ = hub.SessionOutput(session.ID)
 	report, read := r[played]
 	if !read {

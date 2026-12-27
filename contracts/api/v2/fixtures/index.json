@@ -18961,7 +18961,7 @@
       "response_headers": {
         "Cache-Control": "private, no-cache",
         "Content-Type": "application/json",
-        "ETag": "W/\"d754da69fcbd084ef642a5406282942bff1f8a4ab4481d24677f286b566d6661\""
+        "ETag": "W/\"b06c2789f8a0be788992a07bb7627eb677723833c6ece6266beb62a5d136b93d\""
       },
       "response_media_type": "application/json",
       "schema": "#/components/schemas/TVCapabilities",
@@ -18983,7 +18983,7 @@
       "response_headers": {
         "Cache-Control": "private, no-cache",
         "Content-Type": "application/json",
-        "ETag": "W/\"a1b52ada2d10aac79aa446eb81d0b5802168c56128b42209506f98e119fb6086\""
+        "ETag": "W/\"8b99f3508b555dff5c8cd29c1df5660fbb4e14e33190e6b646d65251d3db401f\""
       },
       "response_media_type": "application/json",
       "schema": "#/components/schemas/TVCapabilities",
@@ -19610,6 +19610,26 @@
       "response_media_type": "application/problem+json",
       "schema": "#/components/schemas/Problem",
       "body_file": "tv_live_session_channel_not_found.json"
+    },
+    {
+      "name": "tv_live_session_direct",
+      "operation_id": "getTVLiveSession",
+      "scenario": "A session that is ready and was given the channel as its source sends it: the stream to play, no master playlist, and nothing changed about the stream.",
+      "request": {
+        "method": "GET",
+        "path": "/api/v2/tv/sessions/session-7",
+        "headers": {
+          "Authorization": "Bearer tok-member",
+          "X-Profile-Id": "p-owner"
+        }
+      },
+      "expected_status": 200,
+      "response_headers": {
+        "Content-Type": "application/json"
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/TVLiveSession",
+      "body_file": "tv_live_session_direct.json"
     },
     {
       "name": "tv_live_session_heartbeat_unknown",

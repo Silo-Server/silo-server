@@ -212,7 +212,7 @@ func hostileVideo(size int) []byte {
 // Validation reads each byte of the video once: a stream made to be costly
 // to scan is as quick to probe as any other.
 func TestProbeIsLinearOnHostileVideo(t *testing.T) {
-	stream := hostileVideo(2 * probeHeaderBytes)
+	stream := hostileVideo(2 * probeKeyframeBytes)
 	start := time.Now()
 	p, err := probeStream(t.Context(), bytes.NewReader(stream))
 	if elapsed := time.Since(start); elapsed > 2*time.Second {
@@ -220,6 +220,73 @@ func TestProbeIsLinearOnHostileVideo(t *testing.T) {
 	}
 	if err != nil || p.info.VideoCodec != "h264" || p.info.Width != 0 {
 		t.Errorf("a valid map with an unreadable header is a valid stream with partial info: %+v %v", p.info, err)
+	}
+}
+
+// lateHeader is H.264 joined just after a keyframe: size bytes of pictures that
+// refer to it, and then the next one with its header.
+func lateHeader(size int) []byte {
+	spec := tsStreamSpec{videoType: streamH264, audioType: streamADTS, sps: spsProgressive720(), audioES: adtsFrame(1, 2)}
+	w := &packetWriter{cc: map[uint16]byte{}}
+	w.packet(pidPAT, true, false, psi(0x00, 1, patBody()))
+	w.packet(testPMTPID, true, false, psi(0x02, 1, pmtBody(spec)))
+	w.packet(testAudioPID, true, false, audioPES(spec.audioES))
+	picture := append([]byte{0, 0, 1, 0x41}, bytes.Repeat([]byte{0x9a}, 20<<10)...)
+	for len(w.out) < size {
+		w.packet(testVideoPID, true, false, pes(picture))
+	}
+	return append(w.out, makeTS(spec)...)
+}
+
+// A channel is joined anywhere between two keyframes. Its header, seconds
+// later, says whether it can be passed on: without it the channel would be
+// converted for as long as it plays.
+func TestProbeReadsToTheNextKeyframe(t *testing.T) {
+	stream := lateHeader(4 * probeHeaderBytes)
+	p, err := probeStream(t.Context(), bytes.NewReader(stream))
+	if err != nil || p.info.Width != 1280 || p.info.Height != 720 || p.info.BitDepth != 8 || p.info.Chroma != livetv.Chroma420 {
+		t.Errorf("read %+v %v", p.info, err)
+	}
+
+	reading := &prober{ctx: t.Context(), r: bytes.NewReader(stream), now: time.Now}
+	if _, err := reading.run(); err != nil || cap(reading.video) > probeHeaderBytes {
+		t.Errorf("%d bytes of video kept, %v", cap(reading.video), err)
+	}
+
+	// A stream that does not bring it in time is valid, its info partial. So is
+	// one whose map came late in the open's time.
+	began := time.Now()
+	clock := began
+	late := &prober{ctx: t.Context(), r: bytes.NewReader(stream), now: func() time.Time {
+		at := clock
+		clock = began.Add(probeH264Wait)
+		return at
+	}}
+	nearlyOver, cancel := context.WithTimeout(t.Context(), probeReserve)
+	defer cancel()
+	slow := &prober{ctx: nearlyOver, r: bytes.NewReader(stream), now: time.Now}
+	for name, probe := range map[string]*prober{"no header in time": late, "a late map": slow} {
+		p, err := probe.run()
+		if err != nil || p.info.VideoCodec != codecH264 || p.info.Width != 0 || len(p.buffered) > 2*probeHeaderBytes {
+			t.Errorf("%s: read %d bytes, %+v %v", name, len(p.buffered), p.info, err)
+		}
+	}
+}
+
+// Video that only begins past the first window says nothing of the channel:
+// one scrambled packet there must not have it marked as one nobody can play.
+func TestProbeDoesNotJudgeVideoThatBeginsLate(t *testing.T) {
+	spec := tsStreamSpec{videoType: streamH264, audioType: streamADTS, sps: spsProgressive720()}
+	w := &packetWriter{cc: map[uint16]byte{}}
+	w.packet(pidPAT, true, false, psi(0x00, 1, patBody()))
+	w.packet(testPMTPID, true, false, psi(0x02, 1, pmtBody(spec)))
+	for len(w.out) < probeHeaderBytes+64<<10 {
+		w.packet(0x1FFF, false, false, nil)
+	}
+	w.packet(testVideoPID, true, true, make([]byte, 100))
+	p, err := probeStream(t.Context(), bytes.NewReader(append(w.out, makeTS(spec)...)))
+	if err != nil || p.info.VideoCodec != codecH264 {
+		t.Errorf("read %+v %v", p.info, err)
 	}
 }
 

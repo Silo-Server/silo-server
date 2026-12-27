@@ -1085,3 +1085,55 @@ func TestOutputsUnderConcurrentViewers(t *testing.T) {
 	}
 	t.Logf("joined %d, refused %d, copies %d", joined.Load(), refused.Load(), running.copies.Load())
 }
+
+// A copy that failed rests. Until it is over the players that take H.265 are
+// given the other output, in the same start, and the copy again afterwards.
+func TestWhileTheCopyRestsItsPlayersAreGivenTheOtherOutput(t *testing.T) {
+	var off atomic.Bool
+	f := newHEVCFixture(t, Config{Grace: 20 * time.Millisecond, MayConvert: func(context.Context, livetv.StreamInfo, livetv.RenditionPlan) error {
+		if off.Load() {
+			return &livetv.LimitError{Scope: livetv.LimitConversionOff}
+		}
+		return nil
+	}})
+	now := time.Now()
+	f.hub.cfg.Now = func() time.Time { return now }
+	browser := f.watch(t, "browser", livetv.ClientCapabilities{})
+	f.watch(t, "tv", takesHEVC).end(livetv.ErrPackagerFailed)
+	if told := <-f.ended; !slices.Equal(told.ids, []string{"tv"}) {
+		t.Fatalf("told %+v", told)
+	}
+	if got := f.watch(t, "tv again", takesHEVC); got != browser {
+		t.Fatal("while the copy rests, its player was not given the common output")
+	}
+	for _, id := range []string{"browser", "tv again"} {
+		if err := f.hub.Leave(t.Context(), id); err != nil {
+			t.Fatal(err)
+		}
+	}
+	waitFor(t, func() bool { return f.hub.conversions() == 0 })
+
+	// Where the server does not convert, the copy is worth waiting for.
+	off.Store(true)
+	_, err := f.tune(t.Context(), "tv later", "c1", takesHEVC)
+	if rest, ok := errors.AsType[*CooldownError](err); !ok || rest.After <= 0 {
+		t.Fatalf("answered %v, want when to come back", err)
+	}
+	if _, err := f.tune(t.Context(), "browser later", "c1", livetv.ClientCapabilities{}); !livetv.ConversionRefused(err) {
+		t.Fatalf("a player that takes no copy was answered %v", err)
+	}
+	// When both rest, the one that is back first is named.
+	off.Store(false)
+	f.hub.mu.Lock()
+	hevc := f.hub.cooldowns[restKey{"c1", livetv.OutputHEVC}].until
+	f.hub.cooldowns[restKey{"c1", livetv.OutputCommon}] = &cooldown{last: now.Add(time.Minute), revision: 1 << 30, until: hevc.Add(time.Hour), reason: livetv.RestPackagerFailed, sourceID: f.source}
+	f.hub.mu.Unlock()
+	_, err = f.tune(t.Context(), "tv between", "c1", takesHEVC)
+	if rest, ok := errors.AsType[*CooldownError](err); !ok || !rest.Until.Equal(hevc) {
+		t.Fatalf("both rest: answered %v", err)
+	}
+	now = now.Add(time.Hour)
+	if got := f.watch(t, "tv at last", takesHEVC); got.plan.Output() != livetv.OutputHEVC {
+		t.Fatal("after its rest the copy is not given")
+	}
+}

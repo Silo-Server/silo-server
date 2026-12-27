@@ -148,7 +148,17 @@ func (c *liveCoordinator) forward(w http.ResponseWriter, r *http.Request) (bool,
 		// Testing a guide or source can include a bounded download.
 		timeout = 6 * time.Minute
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), timeout)
+	stream := strings.HasPrefix(r.URL.Path, livetv.DeliveryPrefix) && strings.HasSuffix(r.URL.Path, "/"+livetv.StreamName)
+	var (
+		ctx    context.Context
+		cancel context.CancelFunc
+	)
+	answered := func() {}
+	if stream {
+		ctx, answered, cancel = c.untilStopped(r.Context(), timeout)
+	} else {
+		ctx, cancel = context.WithTimeout(r.Context(), timeout)
+	}
 	defer cancel()
 	out, err := http.NewRequestWithContext(ctx, r.Method, o.peer, r.Body)
 	if err != nil {
@@ -170,9 +180,10 @@ func (c *liveCoordinator) forward(w http.ResponseWriter, r *http.Request) (bool,
 	if err != nil {
 		return false, err
 	}
+	answered()
 	defer func() { _ = response.Body.Close() }()
 	for _, header := range []string{"Content-Type", "Content-Length", "Content-Range", "Accept-Ranges",
-		"Cache-Control", "Retry-After", "Location", "ETag", "Last-Modified", "WWW-Authenticate"} {
+		"Cache-Control", "X-Accel-Buffering", "Retry-After", "Location", "ETag", "Last-Modified", "WWW-Authenticate"} {
 		if value := response.Header.Get(header); value != "" {
 			w.Header().Set(header, value)
 		}
@@ -183,6 +194,10 @@ func (c *liveCoordinator) forward(w http.ResponseWriter, r *http.Request) (bool,
 		_ = http.NewResponseController(w).SetWriteDeadline(time.Now().Add(delivery.DefaultSegmentWriteTimeout))
 	}
 	w.WriteHeader(response.StatusCode)
+	if stream && r.Method != http.MethodHead && response.StatusCode == http.StatusOK {
+		delivery.Pass(w, response.Body)
+		return true, nil
+	}
 	if r.Method != http.MethodHead {
 		if _, err := io.Copy(w, response.Body); err != nil {
 			// Never issue a second response or report a truncated segment
@@ -191,6 +206,22 @@ func (c *liveCoordinator) forward(w http.ResponseWriter, r *http.Request) (bool,
 		}
 	}
 	return true, nil
+}
+
+// untilStopped is the context of an answer without an end: it lasts as long as
+// the request and this server do. Until answered is called it has the timeout.
+func (c *liveCoordinator) untilStopped(request context.Context, timeout time.Duration) (_ context.Context, answered, _ func()) {
+	ctx, cancel := context.WithCancel(request)
+	waiting := time.AfterFunc(timeout, cancel)
+	go func() {
+		defer waiting.Stop()
+		select {
+		case <-c.done:
+			cancel()
+		case <-ctx.Done():
+		}
+	}()
+	return ctx, func() { waiting.Stop() }, cancel
 }
 
 // ownerless is the refusal of a request with no owner to go to. A fault of

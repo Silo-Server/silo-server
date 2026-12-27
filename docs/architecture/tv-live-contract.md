@@ -1023,6 +1023,34 @@ A client declares what its player shows on the output it plays to now. The
 server does not follow a change of that output: the client starts the channel
 again.
 
+### Direct viewers
+
+A viewer whose player takes the source's transport stream (`TakesDirect`) is on the
+ingest and on no output. Ranking, limits, the grace period and the source's
+connection count them as any other viewer. There is no packager, no scratch space and
+no conversion charge, and a start needs no output that rests or may not convert.
+
+The ring indexes every start it holds by the program's clock (`hub/ringdirect.go`).
+`Hub.SessionReader` begins eight seconds back, further on a channel known to arrive
+unevenly, and never further than half the ring. A viewer who joins a running channel
+has that much in hand at once. A profile without rewind is given nothing older than 20
+seconds, even when that means waiting for the next picture, and its reader ends when it
+falls that far behind.
+
+The reader ends at a redial, a jump of the clock, another program or picture, and when
+the writer has lapped it. Nothing is repaired for these viewers: their players open the
+stream again. Only a stream of one program is given, since every packet is passed on.
+Once a stream has another map or picture than its probe found (`Ring.reformed`), nobody
+is given it as it comes until it is dialed again. Its direct sessions end as
+`source_changed`, and their next start is packaged.
+
+`delivery/stream.go` holds one response a session. It checks the session, its
+credential and its access every four seconds from the request on, also while it waits
+for a picture (`FetchGuard.Recheck`). That extends nothing, and a check that is not
+passed or cannot be made ends the response. The end of the session closes the reader,
+and so does a newer request. Each write has 15 seconds. A server that does not own the
+channel passes the response on for as long as it runs itself.
+
 ### Epochs and recovery
 
 `Packager.Start` uses the ingest's lifetime context. Each epoch runs one

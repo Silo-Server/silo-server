@@ -1,0 +1,243 @@
+package hub
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"io"
+	"testing"
+	"time"
+
+	"github.com/Silo-Server/silo-server/internal/livetv"
+	"github.com/Silo-Server/silo-server/internal/livetv/internal/mpegts"
+)
+
+// clocked is a packet of the video's PID that carries only the program clock.
+func clocked(seconds float64) []byte {
+	p := bytes.Repeat([]byte{0xff}, livetv.TSPacketBytes)
+	pcr := int64(seconds*pcrHz) % pcrWrap
+	copy(p, []byte{tsSync, byte(videoPID >> 8), byte(videoPID & 0xff), 0x20, 183, 0x10,
+		byte(pcr >> 25), byte(pcr >> 17), byte(pcr >> 9), byte(pcr >> 1), byte(pcr<<7) | 0x7e, 0})
+	return p
+}
+
+// groups writes a group of pictures for each second from..to, a block each.
+func groups(t *testing.T, r *Ring, from, to int) [][]byte {
+	t.Helper()
+	var out [][]byte
+	for s := from; s < to; s++ {
+		out = append(out, writeAll(t, r, cat(tables(streamTypeH264), clocked(float64(s)), idrUnit(), clocked(float64(s)+0.5), pUnit(), pUnit()))...)
+	}
+	return out
+}
+
+func drain(t *testing.T, rr livetv.RingReader) (all []byte, err error) {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(t.Context(), 100*time.Millisecond)
+	defer cancel()
+	for {
+		block, err := rr.Next(ctx)
+		if err != nil {
+			return all, err
+		}
+		all = append(all, block...)
+	}
+}
+
+func direct(r *Ring, behind time.Duration) livetv.RingReader {
+	return r.DirectReader(behind, time.Hour, func(mpegts.Program) bool { return true })
+}
+
+// pictures counts the keyframes given.
+func pictures(b []byte) int { return bytes.Count(b, idrSlice) }
+
+// A viewer who joins a running channel begins some seconds back, however soon
+// the source sent them: they are its buffer.
+func TestADirectReaderBeginsSomeSecondsBack(t *testing.T) {
+	r := NewRingOf(livetv.RingBytes)
+	groups(t, r, 0, 20)
+	got, err := drain(t, direct(r, 8*time.Second))
+	if n := pictures(got); !errors.Is(err, context.DeadlineExceeded) || n != 9 {
+		t.Errorf("8 s back: %d groups, %v", n, err)
+	}
+	if !bytes.HasPrefix(got, cat(tables(streamTypeH264), idrUnit())) {
+		t.Error("it does not begin with the program's tables and a picture")
+	}
+	if got, _ := drain(t, direct(r, time.Hour)); pictures(got) != 20 {
+		t.Errorf("further back than there is: %d groups, want all", pictures(got))
+	}
+	// The clock counts across its wrap.
+	r = NewRingOf(livetv.RingBytes)
+	wrap := int(pcrWrap / pcrHz)
+	groups(t, r, wrap-10, wrap+10)
+	if got, _ := drain(t, direct(r, 8*time.Second)); pictures(got) != 9 {
+		t.Errorf("across the wrap: %d groups", pictures(got))
+	}
+}
+
+// It leaves the writer half the ring to go before it is lapped.
+func TestADirectReaderKeepsClearOfTheWriter(t *testing.T) {
+	size := len(cat(tables(streamTypeH264), clocked(0), idrUnit(), clocked(0), pUnit(), pUnit()))
+	r := NewRingOf(20 * size)
+	groups(t, r, 0, 40)
+	rr := direct(r, time.Hour)
+	first, err := rr.Next(t.Context())
+	if err != nil || pictures(first) != 1 {
+		t.Fatal(err)
+	}
+	if got, _ := drain(t, rr); pictures(got) > 10 {
+		t.Errorf("it began %d groups back in a ring of 20", pictures(got)+1)
+	}
+	groups(t, r, 40, 80)
+	if got, err := drain(t, rr); !errors.Is(err, io.EOF) || len(got) > 0 {
+		t.Errorf("lapped: %d bytes, %v", len(got), err)
+	}
+}
+
+// The stream ends for a direct player where it breaks, and begins anew behind
+// the break.
+func TestADirectReaderEndsWhereTheStreamBreaks(t *testing.T) {
+	other := func(r *Ring) {
+		writeAll(t, r, tables(streamTypeMPEG2), mpeg2Unit(1, true), mpeg2Unit(2, false))
+	}
+	for name, tc := range map[string]struct {
+		breaks func(*Ring)
+		after  int
+	}{
+		"redial":          {func(r *Ring) { r.resetStart(); groups(t, r, 5, 8) }, 3},
+		"clock ahead":     {func(r *Ring) { groups(t, r, 60, 63) }, 3},
+		"clock back":      {func(r *Ring) { groups(t, r, 0, 3) }, 3},
+		"another program": {other, 0},
+	} {
+		r := NewRingOf(livetv.RingBytes)
+		groups(t, r, 0, 5)
+		rr := direct(r, time.Hour)
+		if _, err := rr.Next(t.Context()); err != nil {
+			t.Fatal(name, err)
+		}
+		tc.breaks(r)
+		if got, err := drain(t, rr); !errors.Is(err, io.EOF) || pictures(got) != 4 {
+			t.Errorf("%s: %d groups after the first, %v; want the 4 before it", name, pictures(got), err)
+		}
+		if got, _ := drain(t, direct(r, time.Hour)); pictures(got) != tc.after || (len(got) > 0) == r.reformed() {
+			t.Errorf("%s: %d groups in %d bytes for a new reader, want %d", name, pictures(got), len(got), tc.after)
+		}
+	}
+}
+
+// A reader that opens before the source has sent a picture waits for one, and
+// ends when it is closed.
+func TestADirectReaderWaitsForAPicture(t *testing.T) {
+	r := NewRingOf(livetv.RingBytes)
+	rr := direct(r, 8*time.Second)
+	if got, err := drain(t, rr); len(got) > 0 || !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("an empty ring: %d bytes, %v", len(got), err)
+	}
+	groups(t, r, 0, 2)
+	if got, _ := drain(t, rr); pictures(got) != 2 {
+		t.Errorf("%d groups, want both", pictures(got))
+	}
+	rr.Close()
+	if _, err := rr.Next(t.Context()); !errors.Is(err, io.EOF) {
+		t.Errorf("closed: %v", err)
+	}
+}
+
+// Tiny pictures, a start each, do not fill the memory with starts.
+func TestDirectStartsStayBounded(t *testing.T) {
+	r := NewRingOf(livetv.RingBytes)
+	tiny := pes(videoPID, cat(aud, sps, pps, idrSlice), false)
+	writeAll(t, r, tables(streamTypeH264))
+	for range 2 * livetv.RingBytes / (500 * len(tiny)) {
+		writeAll(t, r, bytes.Repeat(tiny, 500))
+	}
+	if n := len(r.direct.starts); n == 0 || n > maxDirectStarts {
+		t.Errorf("%d starts kept", n)
+	}
+}
+
+// A profile that may only watch live is never given an older picture, however few
+// there are, and a reader far behind is let go.
+func TestADirectReaderKeepsToItsLimit(t *testing.T) {
+	r := NewRingOf(livetv.RingBytes)
+	all := func(mpegts.Program) bool { return true }
+	groups(t, r, 0, 2)
+	for s := 2; s < 33; s++ { // no picture to begin with for half a minute
+		writeAll(t, r, cat(clocked(float64(s)), pUnit()))
+	}
+	rr := r.DirectReader(8*time.Second, 20*time.Second, all)
+	if got, err := drain(t, rr); len(got) > 0 || !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("given %d bytes of an old picture, %v", len(got), err)
+	}
+	groups(t, r, 33, 35)
+	if got, _ := drain(t, rr); pictures(got) != 2 {
+		t.Errorf("%d groups once there are new ones", pictures(got))
+	}
+	slow := r.DirectReader(time.Second, 50*time.Millisecond, all)
+	if _, err := slow.Next(t.Context()); err != nil {
+		// Its first block was written long enough ago already.
+		return
+	}
+	groups(t, r, 35, 36)
+	time.Sleep(80 * time.Millisecond) //nolint:forbidigo // the blocks have to age
+	if _, err := slow.Next(t.Context()); !errors.Is(err, io.EOF) {
+		t.Errorf("a reader past its limit: %v", err)
+	}
+}
+
+// What the source turns into while it is open may not be what its viewers' players
+// take, nor theirs to see.
+func TestADirectReaderEndsWithTheStreamThatWasFound(t *testing.T) {
+	twoPrograms := []byte{0x00, 0xb0, 17, 0, 1, 0xc1, 0, 0, 0, 1, 0xe0 | pmtPIDTest>>8, 0, 0, 2, 0xe0 | 0x1f, 0, 0, 0, 0, 0}
+	larger := bytes.Replace(mpeg2Unit(1, true), []byte{0x78, 0x04, 0x38}, []byte{0xf0, 0x08, 0x70}, 1)
+	for name, change := range map[string]func(r *Ring){
+		"another program joins": func(r *Ring) {
+			writeAll(t, r, cat(psi(patPID, twoPrograms), clocked(5.5), mpeg2Unit(1, true)))
+		},
+		"a larger picture": func(r *Ring) { writeAll(t, r, larger, mpeg2Unit(2, false)) },
+	} {
+		r := NewRingOf(livetv.RingBytes)
+		writeAll(t, r, cat(tables(streamTypeMPEG2), clocked(5)), mpeg2Unit(1, true), mpeg2Unit(1, true))
+		rr := direct(r, time.Hour)
+		if _, err := rr.Next(t.Context()); err != nil || r.reformed() {
+			t.Fatal(name, err, r.reformed())
+		}
+		change(r)
+		if _, err := drain(t, rr); !errors.Is(err, io.EOF) || !r.reformed() {
+			t.Errorf("%s: %v, noticed %v", name, err, r.reformed())
+		}
+		r.resetStart()
+		if r.reformed() {
+			t.Errorf("%s: still after a redial, whose probe finds it", name)
+		}
+	}
+	// The first map is not what the probe found.
+	r := NewRingOf(livetv.RingBytes)
+	groups(t, r, 0, 2)
+	rr := r.DirectReader(0, time.Hour, func(p mpegts.Program) bool { return p.Video.Codec == livetv.VideoHEVC })
+	if _, err := rr.Next(t.Context()); !errors.Is(err, io.EOF) || !r.reformed() {
+		t.Errorf("another stream than was found: %v, noticed %v", err, r.reformed())
+	}
+}
+
+// A redial ends a reader that waits, not only one that reads on.
+func TestARedialWakesADirectReader(t *testing.T) {
+	r := NewRingOf(livetv.RingBytes)
+	groups(t, r, 0, 1)
+	rr := direct(r, 0)
+	if _, err := rr.Next(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	ended := make(chan error, 1)
+	go func() { _, err := rr.Next(context.Background()); ended <- err }()
+	time.Sleep(20 * time.Millisecond) //nolint:forbidigo // it has to be waiting
+	r.resetStart()
+	select {
+	case err := <-ended:
+		if !errors.Is(err, io.EOF) {
+			t.Error(err)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("it still waits")
+	}
+}

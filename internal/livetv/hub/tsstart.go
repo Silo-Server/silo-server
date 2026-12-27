@@ -33,6 +33,9 @@ type startScanner struct {
 	audioOnly bool
 	// A new program or track invalidates starts held under the old map.
 	changed bool
+	// resized is set by a picture of another size or format, until the ring
+	// takes it.
+	resized bool
 
 	// The access unit being read on the video stream.
 	unit      bool
@@ -281,6 +284,7 @@ func (s *startScanner) header(b byte) {
 		switch b {
 		case 0xB3:
 			s.sequence = true
+			s.code, s.nal, s.nalType, s.nalMax = codeNAL, s.nal[:0], 0, maxNALBytes
 		case 0x00:
 			s.picHeader, s.picture = 2, true
 		}
@@ -329,11 +333,23 @@ func (s *startScanner) hevcHeader(b byte) {
 func (s *startScanner) hevcSet(set []byte) {
 	same := func(held []byte) bool { return bytes.Equal(held, set) }
 	if s.lastSets != nil && !slices.ContainsFunc(s.lastSets, same) {
-		s.changed, s.lastSets = true, nil
+		s.changed, s.resized, s.lastSets = true, true, nil
 	}
 	if len(s.sets) <= maxHEVCSets && !slices.ContainsFunc(s.sets, same) {
 		s.sets = append(s.sets, bytes.Clone(set))
 	}
+}
+
+// mpeg2Size reads the picture's size, which a sequence header begins with.
+func (s *startScanner) mpeg2Size(header []byte) {
+	if len(header) < 3 {
+		return
+	}
+	width, height := int(header[0])<<4|int(header[1])>>4, int(header[1]&0xf)<<8|int(header[2])
+	if s.width != 0 && (s.width != width || s.height != height) {
+		s.changed, s.resized = true, true
+	}
+	s.width, s.height = width, height
 }
 
 // endCode ends the unit after a start code: an SEI read so far is checked
@@ -351,13 +367,18 @@ func (s *startScanner) endCode() {
 			s.nal = s.nal[:0]
 			break
 		}
+		if s.videoType != streamTypeH264 {
+			s.mpeg2Size(s.nal)
+			s.nal = s.nal[:0]
+			break
+		}
 		// The packager can detect a new size before the first picture
 		// using it is complete. Drop the old start as soon as it does.
 		if s.nalType == 7 {
 			var picture livetv.StreamInfo
 			if mpegts.ParseSPS(s.nal, &picture) == nil {
 				if s.width != 0 && (s.width != picture.Width || s.height != picture.Height) {
-					s.changed = true
+					s.changed, s.resized = true, true
 				}
 				s.width, s.height = picture.Width, picture.Height
 			}

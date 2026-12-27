@@ -1,0 +1,148 @@
+package hub
+
+import (
+	"context"
+	"errors"
+	"slices"
+	"testing"
+	"time"
+
+	"github.com/Silo-Server/silo-server/internal/livetv"
+)
+
+// broadcast is a stream that has to be converted for every player but one that
+// takes it as it came.
+var broadcast = livetv.StreamInfo{VideoCodec: "mpeg2video", AudioCodec: "ac3", Width: 1920, Height: 1080, Interlaced: true,
+	BitDepth: 8, Chroma: livetv.Chroma420}
+
+var takesDirect = livetv.ClientCapabilities{Direct: &livetv.DirectCapabilities{
+	VideoCodecs: []string{"h264", "mpeg2video", livetv.VideoHEVC}, AudioCodecs: []string{"aac", "ac3"}, Interlaced: true}}
+
+func TestWhoTakesAStreamAsItCame(t *testing.T) {
+	if !takesDirect.TakesDirect(broadcast) || (livetv.ClientCapabilities{}).TakesDirect(broadcast) {
+		t.Fatal("the declaration does not decide")
+	}
+	for name, change := range map[string]func(*livetv.StreamInfo, *livetv.ClientCapabilities){
+		"other programs":      func(i *livetv.StreamInfo, _ *livetv.ClientCapabilities) { i.OtherPrograms = true },
+		"unknown picture":     func(i *livetv.StreamInfo, _ *livetv.ClientCapabilities) { i.BitDepth, i.Chroma = 0, "" },
+		"another audio codec": func(i *livetv.StreamInfo, _ *livetv.ClientCapabilities) { i.AudioCodec = "mp2" },
+		"HDR it shows in playlists only": func(i *livetv.StreamInfo, c *livetv.ClientCapabilities) {
+			i.VideoCodec, i.Interlaced, i.BitDepth, i.DynamicRange = livetv.VideoHEVC, false, 10, livetv.DynamicRangeHDR10
+			c.DynamicRanges = []string{livetv.DynamicRangeHDR10} // In playlists alone.
+		},
+		"HEVC of a profile few decode": func(i *livetv.StreamInfo, _ *livetv.ClientCapabilities) {
+			i.VideoCodec, i.Interlaced, i.VideoProfile = livetv.VideoHEVC, false, "range_extensions"
+		},
+		"too large":       func(_ *livetv.StreamInfo, c *livetv.ClientCapabilities) { c.MaxHeight = 720 },
+		"a bitrate limit": func(_ *livetv.StreamInfo, c *livetv.ClientCapabilities) { c.MaxBitrate = 50_000_000 },
+	} {
+		info, caps := broadcast, takesDirect
+		if change(&info, &caps); caps.TakesDirect(info) {
+			t.Errorf("%s: given as it came", name)
+		}
+	}
+}
+
+func newDirectFixture(t *testing.T, cfg Config) *hevcFixture {
+	t.Helper()
+	f := newHEVCFixture(t, cfg)
+	f.feeder.info = broadcast
+	return f
+}
+
+// A direct viewer needs no packager, also where the server may not convert, and
+// shares the source with those who do. The channel lives as long as one of them.
+func TestADirectViewerNeedsNoPackager(t *testing.T) {
+	off := &livetv.LimitError{Scope: livetv.LimitConversionOff}
+	f := newDirectFixture(t, Config{Grace: 20 * time.Millisecond, MayConvert: func(context.Context, livetv.StreamInfo, livetv.RenditionPlan) error { return off }})
+	for _, id := range []string{"tv", "tablet"} {
+		out, err := f.tune(t.Context(), id, "c1", takesDirect)
+		if err != nil || !out.Direct || out.State != livetv.IngestReady || out.StartedTranscode {
+			t.Fatalf("%s: %+v, %v", id, out, err)
+		}
+	}
+	if f.p.count() != 0 || f.hub.conversions() != 0 {
+		t.Fatalf("%d packagers for direct viewers", f.p.count())
+	}
+	if _, err := f.tune(t.Context(), "browser", "c1", livetv.ClientCapabilities{}); !livetv.ConversionRefused(err) {
+		t.Fatalf("a player that needs a conversion was answered %v", err)
+	}
+	f.onlyFeed(t)
+	if state, ok := f.hub.SessionState("tv"); !ok || state != livetv.IngestReady {
+		t.Fatalf("another viewer's refusal changed the state to %v", state)
+	}
+	report, ok := f.hub.SessionReport("tv")
+	if !ok || livetv.MethodOf(report.Decision.Plan) != livetv.PlayMethodCopy || report.Health.Viewers != 2 {
+		t.Errorf("reported %+v", report)
+	}
+	_ = f.hub.Leave(t.Context(), "tv")
+	time.Sleep(60 * time.Millisecond) //nolint:forbidigo // longer than the grace period
+	if !f.hub.IsAttached("tablet") || len(f.hub.Ingests()) != 1 {
+		t.Fatal("the channel ended with a viewer on it")
+	}
+	_ = f.hub.Leave(t.Context(), "tablet")
+	waitFor(t, func() bool { return len(f.hub.Ingests()) == 0 })
+}
+
+// One viewer reads the stream, another a rendition of it.
+func TestADirectViewerBesideAPackagedOne(t *testing.T) {
+	f := newDirectFixture(t, Config{})
+	converted := f.watch(t, "browser", livetv.ClientCapabilities{})
+	if out, err := f.tune(t.Context(), "tv", "c1", takesDirect); err != nil || !out.Direct || !out.Shared {
+		t.Fatalf("%+v, %v", out, err)
+	}
+	if _, err := f.hub.SessionReader(t.Context(), "browser", 0, time.Hour); err == nil {
+		t.Error("a packaged viewer was given the stream")
+	}
+	if rr, err := f.hub.SessionReader(t.Context(), "tv", 0, time.Hour); err != nil {
+		t.Error(err)
+	} else {
+		rr.Close()
+	}
+	converted.end(livetv.ErrPackagerFailed)
+	if told := <-f.ended; !slices.Equal(told.ids, []string{"browser"}) {
+		t.Fatalf("told %+v", told)
+	}
+	if !f.hub.IsAttached("tv") {
+		t.Fatal("the packager's end took the direct viewer with it")
+	}
+}
+
+// What a session is given never changes: once its player does not take the
+// stream any more it ends, and the next start is given another form.
+func TestADirectSessionEndsWithTheStreamItsPlayerTakes(t *testing.T) {
+	f := newDirectFixture(t, Config{})
+	if _, err := f.tune(t.Context(), "tv", "c1", takesDirect); err != nil {
+		t.Fatal(err)
+	}
+	f.hub.mu.Lock()
+	in := f.hub.byChannel["c1"]
+	f.hub.mu.Unlock()
+	other := broadcast
+	other.AudioCodec = "mp2"
+	f.hub.feedState(in, livetv.FeedReady, other, make(chan struct{}, 1))
+	if told := <-f.ended; !slices.Equal(told.ids, []string{"tv"}) || told.reason != livetv.EndSourceChanged {
+		t.Fatalf("told %+v", told)
+	}
+	if _, err := f.hub.SessionReader(t.Context(), "tv", 0, time.Hour); !errors.Is(err, livetv.ErrIngestEnded) {
+		t.Errorf("read after its end: %v", err)
+	}
+	if out, err := f.tune(t.Context(), "tv again", "c1", takesDirect); err != nil || out.Direct {
+		t.Fatalf("%+v, %v", out, err)
+	}
+}
+
+// An encoder whose viewers left in the grace period is not kept running by a
+// direct viewer who comes.
+func TestADirectViewerDoesNotKeepAnIdleEncoder(t *testing.T) {
+	f := newDirectFixture(t, Config{Grace: 100 * time.Millisecond})
+	converted := f.watch(t, "browser", livetv.ClientCapabilities{})
+	_ = f.hub.Leave(t.Context(), "browser")
+	if out, err := f.tune(t.Context(), "tv", "c1", takesDirect); err != nil || !out.Direct {
+		t.Fatalf("%+v, %v", out, err)
+	}
+	waitFor(t, func() bool { return !converted.running() })
+	if !f.hub.IsAttached("tv") {
+		t.Fatal("the direct viewer went with it")
+	}
+}

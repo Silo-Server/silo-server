@@ -1,5 +1,5 @@
 {
-  "revision": "4eece1c0861d52e0045f97a197cee6f21442c474e4c52d61deeb63b391fd3303",
+  "revision": "5c0608261558266c533e5a3f13ce74a93fea4786ec0507b6eb54b9065e3539cc",
   "state": "available",
   "allowed": true,
   "supported_modes": [
@@ -8,5 +8,6 @@
   "timeshift_window_seconds": 1800,
   "home_rows": false,
   "live_stall_reports": false,
-  "live_hevc": false
+  "live_hevc": false,
+  "live_direct": false
 }

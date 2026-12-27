@@ -1173,6 +1173,11 @@ func tvClientReadFixtureCases(viewer map[string]string) []fixtureCase {
 					Plan:    livetv.RenditionPlan{VideoCodec: "h264", Width: 1920, Height: 1080, FrameRate: 29.97, Deinterlace: true, AudioCodec: "aac", AudioChannels: 2},
 					Reasons: []livetv.PlanReason{{Code: "video_codec_not_h264", Value: "mpeg2video"}, {Code: "interlaced"}, {Code: "audio_codec", Value: "ac3"}}},
 					Stats: livetv.RenditionStats{Epochs: 1, Speed: 1, OutputBitrate: 8_000_000}}}),
+		session("tv_live_session_direct", "A session that is ready and was given the channel as its source sends it: the stream to play, no master playlist, and nothing changed about the stream.",
+			livetv.Session{State: livetv.SessionReady, Direct: true, MasterPath: livetv.MasterPath("grant-session-7"), Timeshift: 30 * time.Minute,
+				Playback: &livetv.PlaybackReport{At: fakeTVTime, Decision: livetv.Decision{
+					Source: livetv.StreamInfo{Input: "ts", VideoCodec: "mpeg2video", Width: 1920, Height: 1080, FrameRate: 29.97, Interlaced: true, AudioCodec: "ac3", AudioChannels: 6},
+					Plan:   livetv.RenditionPlan{VideoCopy: true, AudioCopy: true, VideoCodec: "mpeg2video", Width: 1920, Height: 1080, FrameRate: 29.97, AudioCodec: "ac3", AudioChannels: 6}}}}),
 		session("tv_live_session_replaced", "A session that ended because the same player started another channel: no master playlist, and end_reason says why.",
 			livetv.Session{State: livetv.SessionEnded, EndReason: livetv.EndReplaced, EndedAt: fakeTVTime}),
 		{name: "tv_home_rows_list", operationID: "listTVHomeRows", method: http.MethodGet, path: Prefix + "/tv/home-rows", headers: viewer,

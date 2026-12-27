@@ -1328,6 +1328,8 @@ GET /api/v2/tv/live/s/{token}/e/{epoch}/{segment}	non-media
 HEAD /api/v2/tv/live/s/{token}/e/{epoch}/{segment}	non-media
 GET /api/v2/tv/live/s/{token}/master.m3u8	non-media
 HEAD /api/v2/tv/live/s/{token}/master.m3u8	non-media
+GET /api/v2/tv/live/s/{token}/stream.ts	non-media
+HEAD /api/v2/tv/live/s/{token}/stream.ts	non-media
 GET /api/v2/tv/on-now	non-media
 GET /api/v2/tv/program-images/{program_id}/{digest}	non-media
 HEAD /api/v2/tv/program-images/{program_id}/{digest}	non-media
@@ -2728,6 +2730,8 @@ GET /api/v2/tv/live/s/{token}/e/{epoch}/{segment}	non-media
 HEAD /api/v2/tv/live/s/{token}/e/{epoch}/{segment}	non-media
 GET /api/v2/tv/live/s/{token}/master.m3u8	non-media
 HEAD /api/v2/tv/live/s/{token}/master.m3u8	non-media
+GET /api/v2/tv/live/s/{token}/stream.ts	non-media
+HEAD /api/v2/tv/live/s/{token}/stream.ts	non-media
 GET /api/v2/tv/on-now	non-media
 GET /api/v2/tv/program-images/{program_id}/{digest}	non-media
 HEAD /api/v2/tv/program-images/{program_id}/{digest}	non-media

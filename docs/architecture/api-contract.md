@@ -626,9 +626,10 @@ value it admits or emits has one shape; members that also accept language names,
 values older than canonicalization, carry none.
 
 Enums are lowercase strings, never numbers. Request enums are closed and reject unknown values
-with `422`; response enums are additive and clients retain an unknown/raw fallback. One request
-list is open on purpose: `client_capabilities.dynamic_ranges` of `startTVLiveSession` names what a
-player can show, so a value the server does not know is ignored and the player gets SDR. Existing
+with `422`; response enums are additive and clients retain an unknown/raw fallback. Three request
+lists are open on purpose, all in `client_capabilities` of `startTVLiveSession`: `dynamic_ranges`,
+`direct.video_codecs` and `direct.audio_codecs` name what a player can show or decode, so a value
+the server does not know is ignored and the player gets a form that every player takes. Existing
 values are never renamed or repurposed. A nullable enum lists `null` among its values, because
 JSON Schema applies `type` and `enum` separately: the generator adds it, and the spec lint fails a
 nullable enum anywhere in a component schema without it. Polymorphic objects use a required string

@@ -13,7 +13,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/ratelimit"
 )
 
-// registerTVLiveDelivery registers the three paths a player fetches a live
+// registerTVLiveDelivery registers the four paths a player fetches a live
 // channel from. They are raw routes: the bytes and the statuses are the
 // delivery handler's (livetv.Delivery), which the server asks for on each
 // request (Dependencies.TVLiveDelivery). With none in the build they answer
@@ -41,6 +41,8 @@ func registerTVLiveDelivery(reg *Registry) {
 			"The rolling media playlist of one epoch of a live session. 410 tv_epoch_retired for an epoch the server has left: load the master playlist again.", []*huma.Param{token, epoch, behind}},
 		{base + "/e/{epoch}/{segment}", "TVLiveSegment", livetv.ContentTypeTS,
 			"One segment of a live session, by the name its playlist gives. For a channel passed on as HEVC also its init files, and sound.m3u8, the playlist of its sound, whose address keeps to a hold-back as index.m3u8 does. 410 tv_epoch_retired for a segment of an epoch the server has left.", []*huma.Param{token, epoch, segment, behind}},
+		{base + "/" + livetv.StreamName, "TVLiveStream", livetv.ContentTypeTS,
+			"The channel's MPEG transport stream as its source sends it, for a session with delivery direct. It begins at a picture, some seconds back when the server holds them, and goes on without a length. The body ends where the stream breaks, when the player reads too slowly, and when it opens another: ask again while the session lives, and begin anew with what comes. 503 with Retry-After while there is no picture to begin with; 410 tv_session_ended once the session has ended. A request extends the session, but reading on does not: send heartbeats.", []*huma.Param{token}},
 	} {
 		for _, method := range []string{http.MethodGet, http.MethodHead} {
 			id, summary := "get"+route.id, route.summary

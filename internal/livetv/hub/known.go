@@ -68,12 +68,15 @@ func (h *Hub) rememberTooLarge(in *ingest) {
 
 // expectedLocked is the output a join would be given, by what its channel's
 // stream was last: the common one for a channel not seen yet.
-func (h *Hub) expectedLocked(req livetv.JoinRequest) livetv.Output {
+func (h *Hub) expectedLocked(req livetv.JoinRequest, source livetv.Source) livetv.Output {
 	known, held := h.known[req.ChannelID]
 	if !held {
 		return livetv.OutputCommon
 	}
 	kind, _ := h.wants(known.info, req.Capabilities, known.hevcBitrate)
+	if kind == livetv.OutputHEVC && h.hevcRestLocked(req.ChannelID, source) != nil {
+		return livetv.OutputCommon
+	}
 	return kind
 }
 
@@ -87,16 +90,36 @@ func (h *Hub) notGivenHEVC(req livetv.JoinRequest) string {
 	return why
 }
 
+// hevcRest is the rest of the channel's H.265 copy, for a join that would be given
+// it but for that; nil for any other. A join that is given nothing else comes back
+// for it.
+func (h *Hub) hevcRest(ctx context.Context, req livetv.JoinRequest) *CooldownError {
+	h.mu.Lock()
+	known := h.known[req.ChannelID]
+	kind, _ := h.wants(known.info, req.Capabilities, known.hevcBitrate)
+	h.mu.Unlock()
+	if kind != livetv.OutputHEVC {
+		return nil
+	}
+	source, err := h.cfg.Parts.Sources.GetPlaybackSource(ctx, req.SourceID)
+	if err != nil {
+		return nil // the refusal stands
+	}
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return h.hevcRestLocked(req.ChannelID, source)
+}
+
 // mayTranscode refuses a join whose channel is known to need a transcode
 // that the server or the account may not start now.
 func (h *Hub) mayTranscode(ctx context.Context, req livetv.JoinRequest, source livetv.Source) error {
 	h.mu.Lock()
 	known, held := h.known[req.ChannelID]
-	expected := h.expectedLocked(req)
+	expected := h.expectedLocked(req, source)
 	h.mu.Unlock()
 	stale := h.cfg.Now().Sub(known.at) > knownFor || known.revision != source.Revision ||
 		(source.LastRefreshAt != nil && source.LastRefreshAt.After(known.at))
-	if !held || stale || expected != livetv.OutputCommon {
+	if !held || stale || expected != livetv.OutputCommon || req.Capabilities.TakesDirect(known.info) {
 		return nil
 	}
 	plan, err := h.cfg.Parts.Planner.Plan(known.info)

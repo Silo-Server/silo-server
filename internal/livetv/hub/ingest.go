@@ -92,7 +92,7 @@ func (h *Hub) place(in *ingest) {
 		ids = slices.Insert(slices.Delete(ids, i, i+1), 0, in.opener)
 	}
 	for _, id := range ids {
-		if err := h.moveLocked(in, id, h.wantsLocked(in, in.viewers[id])); err != nil {
+		if err := h.settleLocked(in, id); err != nil {
 			in.refused[id] = err
 			h.detachLocked(id)
 		}
@@ -156,6 +156,7 @@ func (h *Hub) feedState(in *ingest, state livetv.FeedState, info livetv.StreamIn
 		h.endUnwatched(in)
 	case livetv.FeedReady:
 		h.setReconnecting(in, false, info)
+		h.endMisfits(in)
 		wake(ready)
 		h.mu.Lock()
 		defer h.mu.Unlock()
@@ -257,7 +258,7 @@ func (r *runner) start(ctx context.Context) bool {
 		if measured && o.kind == livetv.OutputHEVC {
 			h.rememberRateLocked(in, stats.OutputBitrate)
 		}
-		o.startClosed, in.startClosed = true, true
+		o.startClosed, in.startClosed, in.packaged = true, true, true
 		close(o.started)
 		if len(in.viewers) == 0 && in.grace == nil {
 			// Every viewer that waited gave up: nobody is watching.
@@ -405,7 +406,7 @@ func (r *runner) startRendition(ctx context.Context, timeout <-chan time.Time) e
 		h.endOutputLocked(in, o, nil)
 	}
 	info, holds, previous, running := in.latest, in.encoder == o, o.plan, o.startClosed || o.admit
-	opening := !in.startClosed && (in.info == (livetv.StreamInfo{}) || info == in.info)
+	opening := !in.packaged && (in.info == (livetv.StreamInfo{}) || info == in.info)
 	h.mu.Unlock()
 	h.tell(context.Background(), refused)
 	if left {
