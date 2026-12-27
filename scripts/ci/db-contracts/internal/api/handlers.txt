@@ -1,0 +1,190 @@
+# A library's Watch Companion opt-in is off for a new library, create and update save it, an update that leaves it out keeps it, and the library list shows what was saved.
+./internal/api/handlers TestLibraryDialogueProcessingPersistsDB
+
+# A removed title must not come back in progress because History kept it.
+./internal/api/handlers TestProgressListOmitsRemovedTitlesDB
+
+# Hidden and removed titles must not take up places in Recently Added.
+./internal/api/handlers TestRecentlyAddedItemsKeepsTheViewersLibrariesDB
+
+# A scheduled slot follows the catalog's policy for its file (library, rating,
+# unrated content, advisory age, title allowance, quality ceiling, missing
+# file, an episode by its series, never an extra), the guide and a tune agree
+# on every slot, and a slot the profile may not play reads exactly as time
+# with nothing scheduled. TV and playback start decide every file that is not
+# an extra's the same way, over every kind of limit a scope carries.
+./internal/api/handlers TestTVSlotsAndPlaybackStartAgreeDB
+
+# What is on now is the tune's answer and the guide's next program for every
+# kind of profile, at the same statement count for a channel of films and one
+# of one-minute clips. A program summary says to a profile only what the
+# catalog item read says, for any number of items at one statement count. A
+# channel's colour and logo are stored, move the lineup revision, and the
+# logo's objects follow the channel.
+./internal/api/handlers TestTVProgramSummariesCarryTheCatalogsCardDB
+./internal/api/handlers TestTVProgramSummariesCostTheSameForAnyNumberOfItemsDB
+./internal/api/handlers TestTVProgramSummariesSayOnlyWhatTheCatalogShowsDB
+
+# A guide row's blocks of short programs are the same blocks through any
+# window, page and limit; they hold only programs the profile may play, and
+# a program it may not play parts the run; tune, on-now and the program read
+# still answer single programs at the guide page's statement count; a channel
+# written before the setting has the default; a day of a clips channel is a
+# block a half-hour.
+./internal/api/handlers TestTVAdminGuideMinimumDB
+
+# What is on one channel and what follows: single programs, never blocks,
+# with a withheld program in no list; for exactly the channels the channel
+# read answers, an unlisted one included, at the channel read's cost when
+# there is none; a read that counts no tune and changes nothing.
+./internal/api/handlers TestTVChannelLogoDB
+./internal/api/handlers TestTVChannelLogoIsJPEGPNGOrWebPDB
+./internal/api/handlers TestTVChannelLogoObjectsFollowTheChannelDB
+./internal/api/handlers TestTVChannelLogoUploadLosingToAChannelDeleteStoresNothingDB
+./internal/api/handlers TestTVChannelLogoUploadThatFailsPartwayStoresNothingDB
+./internal/api/handlers TestTVOnNowOfOneChannelIsNotATuneDB
+
+# The origin a client declares on playback start is synced, listed, read back
+# for a rebuilt session and kept in history; a start that names none stores
+# NULL in both tables and reads as a library play.
+./internal/api/handlers TestPlaybackOriginIsStoredAndReadDB
+
+# The admin's TV lineup writes: deleting a channel or a collection takes its
+# rule, slots, memberships, favorites, grants and hidden marks with it and
+# nothing else's; a bulk channel edit applies whole or not at all; a rule
+# edit keeps the slot on air and rebuilds every later one at once, and is
+# refused for a selector the catalog cannot answer; turning a channel on
+# builds its timeline; a grant shows a child profile exactly that
+# collection's channels and is refused for another account's profile; every
+# write leaves its audit row; the lineup has a ceiling; the admin lists page
+# without gaps.
+./internal/api/handlers TestTVAdminBulkEditIsAllOrNothingDB
+./internal/api/handlers TestTVAdminChannelDeleteCascadesDB
+./internal/api/handlers TestTVAdminChannelWritesAreAuditedDB
+./internal/api/handlers TestTVAdminCollectionAndGrantWritesAreAuditedDB
+./internal/api/handlers TestTVAdminCollectionChannelsDB
+./internal/api/handlers TestTVAdminCollectionDeleteCascadesDB
+./internal/api/handlers TestTVAdminGrantShowsAChildExactlyThatCollectionDB
+./internal/api/handlers TestTVAdminLineupLimitsDB
+./internal/api/handlers TestTVAdminRuleEditKeepsTheSlotOnAirDB
+./internal/api/handlers TestTVAdminRuleRefusesWhatTheCatalogLacksDB
+./internal/api/handlers TestTVAdminTurningAChannelOnBuildsItsTimelineDB
+./internal/api/handlers TestTVAdminWritesValidateAndTakeOnlyAuthoredFieldsDB
+
+# TV events: a scan that changed a scheduled file's length, or found the
+# file gone, rebuilds the channel's upcoming slots and keeps the slot on air;
+# the schedule task names the channels whose guide a run changed and each
+# admin write names what it changed; and over real sockets a profile is sent
+# a tv event only for a change its own projection shows, carrying its lineup
+# revision and no id: a cue the hub dropped is told on the connection's own
+# timer, a child flag is told to its profile, and no edit a profile cannot
+# see announces either.
+./internal/api/handlers TestAChildFlagChangeIsToldToItsProfileAndByNoUnseenEditDB
+./internal/api/handlers TestADroppedCueIsToldOnTheConnectionsOwnTimerDB
+./internal/api/handlers TestAdminTVWritesCueWhatTheyChangedDB
+./internal/api/handlers TestProfileSetChildChangeRefreshesTVGuideDB
+./internal/api/handlers TestTVEventsReachOnlyTheProfilesThatSeeTheChangeDB
+
+# The admin's TV lineup under load and off the request path: the channel
+# ceiling holds under concurrent creations; a collection's refill and the
+# delete of a channel it lists do not deadlock, the delete gives the
+# collection a new revision and waits for a build of the channel's timeline;
+# a build records when it ran and what its rule
+# matched, and a pass over every channel stops when TV channels are turned
+# off; a write that does not rebuild a timeline in the request says so and
+# asks for a background build, within one budget for an edit that turns
+# several channels on; a rule write whose channel was deleted meanwhile is
+# not found; both cuts of a timeline are reported; a rule preview writes
+# nothing; a collection lists who it is granted to.
+./internal/api/handlers TestTVAdminAutomaticNumbersDoNotCollideDB
+./internal/api/handlers TestTVAdminBulkCreateDB
+./internal/api/handlers TestTVAdminBulkCreateDryRunDB
+./internal/api/handlers TestTVAdminBulkCreateIsAtomicDB
+./internal/api/handlers TestTVAdminBulkDryRunChecksTheLimitDB
+./internal/api/handlers TestTVAdminBulkDryRunWaitsForACountDB
+./internal/api/handlers TestTVAdminChannelCollectionsDB
+./internal/api/handlers TestTVAdminCollectionListsWhoItIsGrantedToDB
+./internal/api/handlers TestTVAdminCollectionProfilesDB
+./internal/api/handlers TestTVAdminCreateInOneWriteDB
+./internal/api/handlers TestTVAdminDuplicateDB
+./internal/api/handlers TestTVAdminNoAutomaticNumberPastTheLargestDB
+./internal/api/handlers TestTVAdminNumbersCanBeEnteredDB
+./internal/api/handlers TestTVAdminNumbersStayBesideALiveLineupDB
+./internal/api/handlers TestTVAdminRebuildLeftToTheBackgroundDB
+./internal/api/handlers TestTVAdminRulePreviewBlocksAndCountDB
+./internal/api/handlers TestTVAdminRulePreviewDB
+./internal/api/handlers TestTVAdminRuleWriteOnAChannelDeletedMeanwhileDB
+./internal/api/handlers TestTVAdminRuleWriteSaysWhatWasCutDB
+./internal/api/handlers TestTVAdminSetReplacementsDoNotMergeDB
+./internal/api/handlers TestTVAdminTurningChannelsOnSharesOneBudgetDB
+
+# Live TV guide: a guide source's address is stored encrypted and its
+# channels are listed a page at a time; a publication keeps every program's
+# id, never shows a dropped program's time with two rows, and follows the
+# mapping; a channel missing from one file keeps its listings; a refresh
+# maps by every rule, a failed one keeps the guide, and the viewer's reads
+# take the live rows; the admin guide routes through the complete listener.
+./internal/api/handlers TestAFailedGuideSourceIsTriedAgainSoonDB
+./internal/api/handlers TestAHandMappingRefreshesItsGuideSourceDB
+./internal/api/handlers TestChannelsTurnedOnAskForTheirGuideDB
+./internal/api/handlers TestChannelsTurnedOnAskOnlyGuidesThatCouldCarryThemDB
+./internal/api/handlers TestDeletingABigGuideSourceIsOneCueDB
+./internal/api/handlers TestHandMappingsKeepTheRequestFloorDB
+./internal/api/handlers TestOffAndAutomaticClearAChannelAtOnceDB
+
+# Live TV sources: the store, the admin service and its scheduled refresh,
+# the routes end to end, and the redaction gate for source addresses.
+./internal/api/handlers TestANumberEditWaitsForItsSourceDB
+./internal/api/handlers TestARefreshThatAddsChannelsAsksForTheGuideDB
+./internal/api/handlers TestLiveSourceAdminEndsStreamsDB
+./internal/api/handlers TestLiveSourceAdminResolvesTunersDB
+./internal/api/handlers TestLiveSourceRefreshTaskPicksItsSourcesDB
+./internal/api/handlers TestLiveSourceRefreshThatCannotBeStoredDB
+
+# Live TV streams, channel removal, guide matching and viewing history.
+./internal/api/handlers TestADeletedSourcesUploadedLogosGoToTheCollectorDB
+./internal/api/handlers TestAFailedForcedRefreshLeavesNothingArmedDB
+./internal/api/handlers TestAForcedGuideRefreshIsAForcedJobDB
+./internal/api/handlers TestAForcedRefreshDoesNotJoinARunningOneDB
+./internal/api/handlers TestAHeldRefreshIsAJobThatSaysSoDB
+./internal/api/handlers TestAProgramsOwnReadCarriesItsImageDB
+./internal/api/handlers TestARemovedChannelIsNotListedRestingDB
+./internal/api/handlers TestARemovedChannelsUploadedLogoGoesToTheCollectorDB
+./internal/api/handlers TestASourceThatChangesHeavilyStillFailsAnEmptyOrUnreadableListDB
+./internal/api/handlers TestAStoppedStreamIsAuditedDB
+./internal/api/handlers TestChannelsTurnedOnByTheSourceAreHandedOnDB
+./internal/api/handlers TestLiveStreamsGivesEachViewersChannelItsLogoDB
+./internal/api/handlers TestLiveStreamsNamesEachViewersOwnProfileDB
+./internal/api/handlers TestTwoStopsOfOneStreamAreOneStopDB
+
+# Live TV source refresh, guide, access and playback.
+./internal/api/handlers TestALargeCollectionIsEditableThroughTheHandlerDB
+./internal/api/handlers TestARefreshByHandLiftsTheMarksDB
+./internal/api/handlers TestAdminChannelListBeforeTheCueDB
+./internal/api/handlers TestAdminChannelListIsReadAfterWriteDB
+./internal/api/handlers TestAdminChannelListIsToldWhileTVIsOffDB
+./internal/api/handlers TestAnAllowanceWriteWaitsBehindAnOwnershipTransferDB
+./internal/api/handlers TestAnOnNowRowsChannelsAreSeenAsTVSeesThemDB
+./internal/api/handlers TestEveryWayToStoreAnOnNowRowChecksWhatTheProfileIsShownDB
+./internal/api/handlers TestExplainAdminTVAccessUnknownIsNotFoundDB
+./internal/api/handlers TestSourceActivationMatchesNewChannelsByNameDB
+./internal/api/handlers TestSourceConfigEditQueuesANewGenerationDB
+./internal/api/handlers TestTVAccessEventsReachOnlyTheProfilesItChangesDB
+./internal/api/handlers TestTVAccessWritesAreAuditedDB
+./internal/api/handlers TestTVAdminActivateDuplicateDB
+./internal/api/handlers TestTVAdminSwitchByFilterDB
+./internal/api/handlers TestTVAdminSwitchCountsWhatItCouldNotDoDB
+./internal/api/handlers TestTVAdminSwitchInBatchesDB
+./internal/api/handlers TestTVAdminSwitchLeavesSchedulesToTheBackgroundDB
+./internal/api/handlers TestTVAdminSwitchOfAWholeSourceCountsWhatARefreshAddedDB
+./internal/api/handlers TestTVAdminSwitchOfWhatIsOffInASourceIsOneWriteDB
+./internal/api/handlers TestTVAdminSwitchOutOfTimeCountsOnceDB
+./internal/api/handlers TestTVAdminSwitchOutlivesItsRequestDB
+./internal/api/handlers TestTVAdminSwitchPassesOverWhatChangedMeanwhileDB
+./internal/api/handlers TestTVAdminSwitchRunsOneAtATimeDB
+./internal/api/handlers TestTVAdminSwitchThroughTheRealSourcesDB
+./internal/api/handlers TestTVAdminSwitchTriesAFailedBatchAChannelAtATimeDB
+./internal/api/handlers TestTurningASourceOnHandsItsChannelsOnDB
+
+# Showing or hiding time without a listing drops the cached lineups.
+./internal/api/handlers TestShowingTimeWithoutAListingDropsCachedLineupsDB

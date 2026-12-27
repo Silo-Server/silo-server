@@ -135,7 +135,8 @@ func (r *ItemAliasRepository) writeProviderAliases(
 // request-scope tracking, and a scoped replacement adopts only the legacy rows
 // the old contract could authoritatively replace, since other localized legacy
 // aliases may belong to an independent library-language refresh. A row the
-// response still names is kept, so an unchanged alias is not rewritten. The
+// response still names is kept, so an unchanged alias is not rewritten, and so
+// is a title some viewers see, so they can still search for it. The
 // deleted and upserted keys are disjoint, so the two never touch the same row.
 const writeProviderAliasesSQL = `
 	WITH incoming AS (
@@ -155,6 +156,11 @@ const writeProviderAliasesSQL = `
 				WHERE a.normalized_title = normalize_search_text(i.title)
 				  AND a.language = i.language AND a.kind = i.kind
 		  ))
+		  AND NOT EXISTS (
+				SELECT 1 FROM media_item_localizations l
+				WHERE l.content_id = a.content_id AND COALESCE(l.title, '') <> ''
+				  AND normalize_search_text(l.title) = a.normalized_title
+		  )
 	)
 	INSERT INTO media_item_aliases (content_id, title, language, kind, provider, snapshot_language)
 	SELECT $1, i.title, i.language, i.kind, $2, $6 FROM incoming i

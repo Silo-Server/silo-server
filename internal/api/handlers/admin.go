@@ -43,6 +43,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/settingscontract"
 	"github.com/Silo-Server/silo-server/internal/settingsmigrate"
 	subtitleai "github.com/Silo-Server/silo-server/internal/subtitles/ai"
+	"github.com/Silo-Server/silo-server/internal/tv"
 	"github.com/Silo-Server/silo-server/internal/userstore"
 	"github.com/Silo-Server/silo-server/internal/userstore/pgstore"
 )
@@ -159,6 +160,9 @@ type ImpersonationService interface {
 // AdminHandler handles admin-only HTTP endpoints for user management,
 // session listing, unmatched files, and system stats.
 type AdminHandler struct {
+	// TVAccess is told when an account's access group or role changes,
+	// which changes the Live TV allowances its profiles hold. Optional.
+	TVAccess TVAccessNotifier
 	// BaseContext is the server's lifetime context for background work the
 	// handler starts, such as a Jellyfin Web install. Nil means
 	// context.Background().
@@ -285,6 +289,9 @@ type AdminUserView struct {
 	LibraryIDs                 []int               `json:"library_ids"`
 	MaxPlaybackQuality         *string             `json:"max_playback_quality"`
 	MaxStreams                 *int                `json:"max_streams"`
+	ReservedLiveStreams        int                 `json:"reserved_live_streams"`
+	ConditionalLiveStreams     *int                `json:"conditional_live_streams"`
+	LiveStreamPriority         int                 `json:"live_stream_priority"`
 	MaxTranscodes              *int                `json:"max_transcodes"`
 	MaxRemoteStreamBitrateKbps *int                `json:"-"`
 	MaxLocalStreamBitrateKbps  *int                `json:"-"`
@@ -318,6 +325,7 @@ type EffectivePolicyView struct {
 	LibraryIDs                 []int    `json:"library_ids"`
 	MaxPlaybackQuality         string   `json:"max_playback_quality"`
 	MaxStreams                 int      `json:"max_streams"`
+	ConditionalLiveStreams     int      `json:"conditional_live_streams"`
 	MaxTranscodes              int      `json:"max_transcodes"`
 	MaxRemoteStreamBitrateKbps int      `json:"-"`
 	MaxLocalStreamBitrateKbps  int      `json:"-"`
@@ -355,6 +363,9 @@ func toAdminUserResponse(u *models.User, group *access.GroupPolicy) AdminUserVie
 		LibraryIDs:                 cloneIntSlice(u.LibraryIDs),
 		MaxPlaybackQuality:         normalizedQualityPtr(u.MaxPlaybackQuality),
 		MaxStreams:                 clonePtr(u.MaxStreams),
+		ReservedLiveStreams:        u.ReservedLiveStreams,
+		ConditionalLiveStreams:     clonePtr(u.ConditionalLiveStreams),
+		LiveStreamPriority:         u.LiveStreamPriority,
 		MaxTranscodes:              clonePtr(u.MaxTranscodes),
 		MaxRemoteStreamBitrateKbps: clonePtr(u.MaxRemoteStreamBitrateKbps),
 		MaxLocalStreamBitrateKbps:  clonePtr(u.MaxLocalStreamBitrateKbps),
@@ -374,6 +385,7 @@ func toAdminUserResponse(u *models.User, group *access.GroupPolicy) AdminUserVie
 			LibraryIDs:                 effective.LibraryIDs,
 			MaxPlaybackQuality:         effective.MaxPlaybackQuality,
 			MaxStreams:                 effective.MaxStreams,
+			ConditionalLiveStreams:     effective.ConditionalLiveStreams,
 			MaxTranscodes:              effective.MaxTranscodes,
 			MaxRemoteStreamBitrateKbps: effective.MaxRemoteStreamBitrateKbps,
 			MaxLocalStreamBitrateKbps:  effective.MaxLocalStreamBitrateKbps,
@@ -1300,10 +1312,6 @@ type updateSettingRequest struct {
 	Value string `json:"value"`
 }
 
-type updateSettingsRequest struct {
-	Values map[string]string `json:"values"`
-}
-
 type updateSettingsResponse struct {
 	// CommittedSnapshot is captured under the settings write lock and never serialized.
 	CommittedSnapshot *AdminSettingsSnapshot `json:"-"`
@@ -1321,6 +1329,9 @@ func (h *AdminHandler) normalizeBatchSetting(
 ) (string, string, error) {
 	if strings.HasPrefix(key, "ratelimit.") {
 		return "", "bad_request", fmt.Errorf("%s is managed by /admin/rate-limits/config", key)
+	}
+	if strings.HasPrefix(key, tv.SettingPrefix) {
+		return "", "bad_request", fmt.Errorf("%s is managed by /admin/tv/settings", key)
 	}
 	normalized, err := config.NormalizeAdminSetting(key, value)
 	if err != nil {
@@ -1772,6 +1783,9 @@ func (h *AdminHandler) settingLeadingChecks(key, value string) error {
 	}
 	if strings.HasPrefix(key, "ratelimit.") {
 		return &APIError{Status: http.StatusBadRequest, Code: "bad_request", Message: key + " is managed by /admin/rate-limits/config"}
+	}
+	if strings.HasPrefix(key, tv.SettingPrefix) {
+		return &APIError{Status: http.StatusBadRequest, Code: "bad_request", Message: key + " is managed by /admin/tv/settings"}
 	}
 	return nil
 }

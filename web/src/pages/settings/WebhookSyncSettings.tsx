@@ -49,7 +49,7 @@ import {
 import { copyTextToClipboard } from "@/lib/clipboard";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
-import { v2ErrorText } from "@/api/v2/request";
+import { readableErrorText, v2ErrorText } from "@/api/v2/request";
 import type {
   WebhookSyncConnection,
   WebhookSyncDiscoveredUser,
@@ -461,7 +461,7 @@ export default function WebhookSyncSettings() {
         setPlexServers([]);
         setSelectedServerId("");
         setPlexAuthError(
-          error instanceof Error ? error.message : t("web.settings.webhooks.plexAuth.finishFailed"),
+          readableErrorText(error, t("web.settings.webhooks.plexAuth.finishFailed")),
         );
       } finally {
         if (!cancelled) {
@@ -522,9 +522,7 @@ export default function WebhookSyncSettings() {
       window.location.assign(buildPlexAuthURL(pin.code, forwardURL.toString()));
     } catch (error) {
       setPlexAuthPending(false);
-      setPlexAuthError(
-        error instanceof Error ? error.message : t("web.settings.webhooks.plexAuth.startFailed"),
-      );
+      setPlexAuthError(readableErrorText(error, t("web.settings.webhooks.plexAuth.startFailed")));
     }
   }
 

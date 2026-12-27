@@ -233,11 +233,6 @@ func NormalizeProbeRequestTimeout(millis int64, fallback time.Duration) time.Dur
 	return time.Duration(millis) * time.Millisecond
 }
 
-// DetectHWAccel probes this host's GPU hardware and returns structured info.
-func DetectHWAccel() HWAccelInfo {
-	return DetectHWAccelWithFFmpeg(hwAccelAuto, "", "")
-}
-
 // DetectHWAccelWithFFmpeg probes this host's GPU hardware and configured FFmpeg.
 func DetectHWAccelWithFFmpeg(hwAccel, ffmpegPath, hwDevice string) HWAccelInfo {
 	return DetectHWAccelWithFFmpegContext(context.Background(), hwAccel, ffmpegPath, hwDevice)
@@ -1397,14 +1392,11 @@ func StartupRetryHWAccel(opts TranscodeOpts) string {
 }
 
 // probeExecFFmpegPath returns the binary a capability probe must execute for
-// the configured path: the configured spelling verbatim (relative paths
-// included), or the process-global discovery when unset.
+// the configured path: the one playback runs (ResolveFFmpegPath), so the
+// configured spelling verbatim (relative paths included), discovery when it
+// is unset, and discovery when it names an install default that is absent.
 func probeExecFFmpegPath(ffmpegPath string) string {
-	ffmpegPath = strings.TrimSpace(ffmpegPath)
-	if ffmpegPath == "" {
-		return ffmpegBinary()
-	}
-	return ffmpegPath
+	return ResolveFFmpegPath(ffmpegPath)
 }
 
 // probeFFmpegVideoToolbox verifies the configured FFmpeg exposes VideoToolbox
@@ -1469,10 +1461,7 @@ func probeFFmpegVideoToolboxContext(ctx context.Context, ffmpegPath string, comm
 }
 
 func normalizeFFmpegPath(ffmpegPath string) string {
-	ffmpegPath = strings.TrimSpace(ffmpegPath)
-	if ffmpegPath == "" {
-		ffmpegPath = ffmpegBinary()
-	}
+	ffmpegPath = ResolveFFmpegPath(ffmpegPath)
 	if strings.ContainsRune(ffmpegPath, os.PathSeparator) {
 		return filepath.Clean(ffmpegPath)
 	}

@@ -66,7 +66,6 @@ func (t *AutoscanEventCleanupTask) Execute(ctx context.Context, progress taskman
 	progress.Report(0, "Pruning autoscan events")
 	days, err := autoscan.LoadEventsRetentionDays(ctx, t.store)
 	if err != nil {
-		slog.WarnContext(ctx, "autoscan event cleanup skipped; retention setting unreadable", "component", "taskmanager", "task", t.Key(), "error", err)
 		progress.Report(100, "Autoscan event cleanup skipped: the retention setting could not be read")
 		return err
 	}
@@ -75,9 +74,8 @@ func (t *AutoscanEventCleanupTask) Execute(ctx context.Context, progress taskman
 	data, _ := json.Marshal(result)
 	progress.SetResultData(data)
 	if err != nil {
-		slog.WarnContext(ctx, "autoscan event cleanup failed", "component", "taskmanager", "task", t.Key(), "deleted", result.Deleted, "error", err)
 		progress.Report(100, fmt.Sprintf("Autoscan event cleanup failed after deleting %d events", result.Deleted))
-		return err
+		return fmt.Errorf("pruning autoscan events (deleted %d): %w", result.Deleted, err)
 	}
 	if result.LimitReached {
 		slog.WarnContext(ctx, "autoscan event cleanup reached per-run limit",

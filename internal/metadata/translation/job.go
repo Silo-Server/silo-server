@@ -133,6 +133,9 @@ type ItemText struct {
 	Overview        string
 	Tagline         string
 	DefaultLanguage string
+	// OverviewLocked is the admin's lock on the overview and tagline, which
+	// then show over a provider's text in every language.
+	OverviewLocked bool
 }
 
 // ChildText is the translatable base-row text of a season or episode.

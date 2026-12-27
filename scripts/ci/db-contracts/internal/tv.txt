@@ -1,0 +1,266 @@
+# A media file that leaves the library takes its TV channel slots with it and
+# leaves the channel and its rule.
+./internal/tv TestChannelUpdatesInATransactionDB
+./internal/tv TestDeletingAMediaFileRemovesItsSlotsDB
+
+# Replacing a TV collection's channels stores the list whole at dense
+# positions or not at all, and a deleted profile's TV favorites, hidden
+# collections and grants go with it while another profile's stay.
+./internal/tv TestAdminChannelSaysWhereALiveChannelComesFromDB
+./internal/tv TestDeletingAProfileRemovesItsTVStateDB
+./internal/tv TestListingWithoutIDsListsNothingDB
+./internal/tv TestLiveChannelEditsRecordOverridesDB
+./internal/tv TestLiveKeysFitTheirIndexesDB
+./internal/tv TestReplacingACollectionsChannelsDB
+./internal/tv TestTimeWithoutAListingIsOneSlotDB
+
+# A second firing of the TV schedule task leaves every slot the first wrote,
+# with the same id, and writes nothing while TV channels are off. A file
+# marked missing loses its slots on the next run, and the time is refilled
+# from where the slot on air began.
+./internal/tv TestMissingFileLeavesNoGapDB
+./internal/tv TestScheduleFiringsWriteTheSameRowsDB
+
+# A selector schedules one present, whole file per movie and listed episode,
+# from the libraries it names. A run that loses a file to a delete starts
+# over; runs for one channel take turns; a slot that starts while a run waits
+# its turn stays on air; a run finishes on a pool of one connection; a
+# selection over the limit keeps the oldest titles' files; a run rewrites only
+# slots that differ and relabels the rest in place. The pass over every channel
+# skips disabled channels, survives one channel's failure and prunes ended slots.
+# Oldest first places a file without a date of its own by its title's first
+# air date or year, and only a title the catalog cannot date goes last.
+./internal/tv TestACutSelectionKeepsTheOldestTitlesDB
+./internal/tv TestARunNeedsOneConnectionDB
+./internal/tv TestCandidatesPickOneFilePerTitleDB
+./internal/tv TestFileRemovedDuringARunDB
+./internal/tv TestMaterializeAllDB
+./internal/tv TestOldestFirstPlacesATitleByItsYearDB
+./internal/tv TestRunsForOneChannelTakeTurnsDB
+./internal/tv TestRunsWriteOnlyWhatDiffersDB
+./internal/tv TestSlotStartingWhileARunWaitsStaysOnAirDB
+
+# A TV projection is one profile's: a child profile has no channel, guide row
+# or tune without a collection grant and exactly the granted collection's
+# with one; a profile id of another account gets nothing; one profile's
+# favorites and hidden collections do not show on another's. A disabled or
+# absent channel, and a channel of a disabled source, is in no projection.
+./internal/tv TestChildGuideFollowsGrantsDB
+./internal/tv TestDisabledChannelsAreNotProjectedDB
+./internal/tv TestProjectionIsPerProfileDB
+
+# A scheduled slot follows the catalog's policy for its file (library, rating,
+# unrated content, advisory age, title allowance, quality ceiling, missing
+# file, an episode by its series, never an extra), the guide and a tune agree
+# on every slot, and a slot the profile may not play reads exactly as time
+# with nothing scheduled. TV and playback start decide every file that is not
+# an extra's the same way, over every kind of limit a scope carries.
+./internal/tv TestDeniedSlotLooksLikeNoSlotDB
+./internal/tv TestSlotsFollowTheCatalogDB
+
+# What a TV projection gives away and holds together: slot ids carry no
+# schedule order; a profile's lineup revision does not move for a channel it
+# cannot see; a child profile is allowed TV only while it sees a channel; a
+# hidden collection unlists its channels and a collection the profile is not
+# shown lists none; and a projection reads one snapshot, so a grant taken back
+# while a collection is refilled shows no channel that was never granted.
+./internal/tv TestChannelListFollowsTheProfilesCollectionsDB
+./internal/tv TestChildWithNothingToSeeIsNotAllowedDB
+./internal/tv TestLineupRevisionIgnoresUnseenChannelsDB
+./internal/tv TestProjectionReadsOneSnapshotDB
+./internal/tv TestSlotIDsCarryNoOrderDB
+
+# The TV viewer reads: guide pages hold every channel a profile lists exactly
+# once, in the list's order, and a child profile with no grant has none; a
+# program the profile may not play, or on a channel it does not see, reads as
+# one that does not exist and costs the database the same statements.
+./internal/tv TestGuidePagesCoverTheListedChannelsOnceDB
+./internal/tv TestOnlyAScheduledSlotNamesItsCatalogItemDB
+./internal/tv TestWithheldProgramReadsAsMissingDB
+
+# A tune names the catalog item of the slot on air exactly when the program
+# read names it for the same profile; the guide read of one channel is that
+# channel's row of the guide, read for an unlisted channel too, and a channel
+# outside the projection costs the database what the channel read costs.
+./internal/tv TestGuideOfAChannelOutsideTheProjectionCostsTheChannelReadDB
+./internal/tv TestGuideOfOneChannelFollowsTheChannelReadDB
+./internal/tv TestTuneNamesTheItemTheProgramReadNamesDB
+
+# What is on now is the tune's answer and the guide's next program for every
+# kind of profile, at the same statement count for a channel of films and one
+# of one-minute clips. A program summary says to a profile only what the
+# catalog item read says, for any number of items at one statement count. A
+# channel's colour and logo are stored, move the lineup revision, and the
+# logo's objects follow the channel.
+./internal/tv TestChannelBrandingIsStoredAndMovesTheLineupDB
+./internal/tv TestOnNowAgreesWithTheTuneOnALongTimelineDB
+./internal/tv TestOnNowCostsTheSameForShortClipsDB
+./internal/tv TestOnNowLeavesOutWhatTheProfileMayNotPlayDB
+./internal/tv TestOnNowShowsWhatTheTuneAndTheGuideShowDB
+
+# A guide row's blocks of short programs are the same blocks through any
+# window, page and limit; they hold only programs the profile may play, and
+# a program it may not play parts the run; tune, on-now and the program read
+# still answer single programs at the guide page's statement count; a channel
+# written before the setting has the default; a day of a clips channel is a
+# block a half-hour.
+./internal/tv TestChannelGuideMinimumDefaultsInTheStoreDB
+./internal/tv TestGuideBlocksAreWholeAtTheEdgeOfTheReadDB
+./internal/tv TestGuideBlocksDoNotDependOnTheWindowDB
+./internal/tv TestGuideBlocksLeaveTheProgramOnAirAloneDB
+./internal/tv TestGuideBlocksShowOnlyWhatTheProfileMayPlayDB
+
+# What is on one channel and what follows: single programs, never blocks,
+# with a withheld program in no list; for exactly the channels the channel
+# read answers, an unlisted one included, at the channel read's cost when
+# there is none; a read that counts no tune and changes nothing.
+./internal/tv TestOnNowNextDoesNotDependOnTheListDB
+./internal/tv TestOnNowOfOneChannelFollowsTheChannelReadDB
+./internal/tv TestOnNowOfOneChannelNamesRealProgramsDB
+./internal/tv TestOnNowUsesEverySlotItReadDB
+
+# Tune: the slot changes exactly at its end instant; a slot whose file the
+# profile may not play, or whose file went missing, offers no file and waits
+# no longer than the guide's own cell; a channel outside the projection is
+# not found.
+./internal/tv TestConcurrentMarksOfOneThingAllSucceedDB
+./internal/tv TestOnlyTheProfileItselfWritesItsTVStateDB
+./internal/tv TestProfileMarksOnlyWhatItSeesDB
+./internal/tv TestProfileTakesBackAMarkOnWhatItLostDB
+./internal/tv TestProfileWritesAreIdempotentAndMoveOnlyItsRevisionDB
+./internal/tv TestTuneChangesSlotExactlyAtItsEndDB
+./internal/tv TestTuneOffersNoFileTheProfileMayNotPlayDB
+./internal/tv TestTuneStopsWhereAShortenedFileEndsDB
+
+# A hidden mark counts only while its collection is offered to the profile:
+# once it is not, the collection's channels are listed again and what joins it
+# moves nothing the profile reads. Hidden collections are listed only when
+# asked for. A mark on something deleted between check and write is not
+# found. A file with no known length plays to its slot's end.
+./internal/tv TestAMarkOnACollectionNoLongerOfferedCountsForNothingDB
+./internal/tv TestAMarkOnSomethingDeletedMeanwhileIsNotFoundDB
+./internal/tv TestHiddenCollectionsAreListedOnlyWhenAskedDB
+./internal/tv TestTunePlaysAFileOfUnknownLengthToItsSlotsEndDB
+
+# The admin's TV lineup writes: deleting a channel or a collection takes its
+# rule, slots, memberships, favorites, grants and hidden marks with it and
+# nothing else's; a bulk channel edit applies whole or not at all; a rule
+# edit keeps the slot on air and rebuilds every later one at once, and is
+# refused for a selector the catalog cannot answer; turning a channel on
+# builds its timeline; a grant shows a child profile exactly that
+# collection's channels and is refused for another account's profile; every
+# write leaves its audit row; the lineup has a ceiling; the admin lists page
+# without gaps.
+./internal/tv TestAdminListsPageWithoutGapsDB
+
+# TV events: a scan that changed a scheduled file's length, or found the
+# file gone, rebuilds the channel's upcoming slots and keeps the slot on air;
+# the schedule task names the channels whose guide a run changed and each
+# admin write names what it changed; and over real sockets a profile is sent
+# a tv event only for a change its own projection shows, carrying its lineup
+# revision and no id: a cue the hub dropped is told on the connection's own
+# timer, a child flag is told to its profile, and no edit a profile cannot
+# see announces either.
+./internal/tv TestScanChangingAFilesLengthRebuildsUpcomingSlotsDB
+./internal/tv TestScanFindingAFileGoneRebuildsUpcomingSlotsDB
+./internal/tv TestScheduleTaskTellsWhichGuidesChangedDB
+
+# The admin's TV lineup under load and off the request path: the channel
+# ceiling holds under concurrent creations; a collection's refill and the
+# delete of a channel it lists do not deadlock, the delete gives the
+# collection a new revision and waits for a build of the channel's timeline;
+# a build records when it ran and what its rule
+# matched, and a pass over every channel stops when TV channels are turned
+# off; a write that does not rebuild a timeline in the request says so and
+# asks for a background build, within one budget for an edit that turns
+# several channels on; a rule write whose channel was deleted meanwhile is
+# not found; both cuts of a timeline are reported; a rule preview writes
+# nothing; a collection lists who it is granted to.
+./internal/tv TestBuildFactsFollowTheRuleDB
+./internal/tv TestBuildOfEveryChannelStopsWhenTVIsTurnedOffDB
+./internal/tv TestChannelDeleteWaitsForItsScheduleBuildDB
+./internal/tv TestChannelFollowsCollectionSyncDB
+./internal/tv TestCollectionRefillAndChannelDeleteDoNotDeadlockDB
+./internal/tv TestContentReferencesDB
+./internal/tv TestContentSelectsTitlesDB
+./internal/tv TestDeletingAChannelMovesItsCollectionsRevisionDB
+./internal/tv TestPreviewCountsPastTheBoundDB
+./internal/tv TestRuleOrderingsMigrationRoundTripDB
+./internal/tv TestScheduledChannelLimitHoldsUnderConcurrentCreatesDB
+./internal/tv TestStoredSelectorsKeepTheirLineupDB
+
+# Live TV sessions through the router: start, heartbeat, stop and the
+# refusals, against the real session service and store.
+./internal/tv TestTheTVSettingsDecryptNoOtherRowDB
+
+# Live TV sources: the store, the admin service and its scheduled refresh,
+# the routes end to end, and the redaction gate for source addresses.
+./internal/tv TestAGrantedProfileReadsItsOwnBaseDB
+./internal/tv TestALineupReadsTheLiveSwitchOnceDB
+./internal/tv TestCachedLineupsAreEachProfilesOwnDB
+./internal/tv TestPagesOfAColdLineupShareOneBuildDB
+./internal/tv TestSharedAndOwnLineupsAgreeDB
+
+# Live TV streams, channel removal, guide matching and viewing history.
+./internal/tv TestChannelSearchFollowsTheProfileDB
+
+# Live TV source refresh, guide, access and playback.
+./internal/tv TestAChannelWithNothingUnderALimitIsLeftOutDB
+./internal/tv TestACollectionFollowsASourceGroupDB
+./internal/tv TestACollectionOfItsOwnStartsInTheOrderViewersSawDB
+./internal/tv TestACopyOrUnlinkWaitsForADeleteOfItsChannelsDB
+./internal/tv TestADeniedChannelReadsAsMissingDB
+./internal/tv TestADroppedLineupTakesItsIndexesDB
+./internal/tv TestAFollowedGroupThatVanishesLeavesAnEmptyCollectionDB
+./internal/tv TestAFullCollectionTakesNoMoreChannelsDB
+./internal/tv TestALostAllowanceEndsLiveAccessDB
+./internal/tv TestALostAllowanceLeavesTheCacheWithinItsBoundDB
+./internal/tv TestAMarkReadsNoChannelListDB
+./internal/tv TestASearchFindsWhatIsComingUpDB
+./internal/tv TestASearchFindsWhatIsOnAirDB
+./internal/tv TestAStaleCollectionUpdateIsStaleDB
+./internal/tv TestATuneAndOnNowEndTheSameSlotDB
+./internal/tv TestAccessAdminEdgesDB
+./internal/tv TestAccessIsTheUnionOfGroupUserAndProfileDB
+./internal/tv TestAccessMatrixDB
+./internal/tv TestAdminChannelListByIDsDB
+./internal/tv TestAdminChannelListByIDsIsPagedDB
+./internal/tv TestAdminChannelListContinuesFromWhereItWasCutDB
+./internal/tv TestAdminChannelListDoesNotWalkAStaleIndexDB
+./internal/tv TestAdminChannelListFiltersDB
+./internal/tv TestAdminChannelListIsInLineupOrderDB
+./internal/tv TestAdminChannelListJudgesEveryFilterAgainDB
+./internal/tv TestAdminChannelListOrdersDB
+./internal/tv TestAdminChannelListSearchIsTheViewersDB
+./internal/tv TestAdminChannelListShowsWhatIsStoredNowDB
+./internal/tv TestAdminChannelListSurvivesARebuildDB
+./internal/tv TestAdminChannelSearchOfNothingKeepsNothingBackDB
+./internal/tv TestAdminChannelSwitchTargetsDB
+./internal/tv TestAllowanceWritesAreCheckedDB
+./internal/tv TestAllowancesGoWithWhatTheyNameDB
+./internal/tv TestAnAdminReadCountsALinkedCollectionDB
+./internal/tv TestAnAllowanceOfEveryChannelStillNeedsAChannelDB
+./internal/tv TestAnUnchangedLineupIsReadOnceDB
+./internal/tv TestEveryoneModeIgnoresAllowancesDB
+./internal/tv TestGrantsTableFollowsProfileCollectionAllowancesDB
+./internal/tv TestGuideRatedLiveChannelsAreCountedDB
+./internal/tv TestHomeRowsAnchorsAreFoundOnRemappedSectionsDB
+./internal/tv TestHomeRowsAnchorsAreFoundOnlyWhenOneSectionAnswersDB
+./internal/tv TestHomeRowsBackupCarriesEverythingAndRestoresInItsTransactionDB
+./internal/tv TestHomeRowsBoundsAreOneSetDB
+./internal/tv TestHomeRowsExportImportDB
+./internal/tv TestHomeRowsImportTakesItsLockFirstDB
+./internal/tv TestHomeRowsStoreDB
+./internal/tv TestLimitedProfilesShareOneReadOfTheRatingsDB
+./internal/tv TestLiveAccessCacheKeysEveryLimitDB
+./internal/tv TestLiveAccessFollowsGrantsDB
+./internal/tv TestLiveAccessRatingRuleDB
+./internal/tv TestLiveChannelsFollowTheSwitchDB
+./internal/tv TestNoCollectionOutgrowsItsEditorDB
+./internal/tv TestProgramsComingUpKeepToTheirRoomDB
+./internal/tv TestRatingsThatCannotBeReadDB
+./internal/tv TestRestrictedWithNoAllowanceFailsClosedDB
+./internal/tv TestSlotStartingDuringABuildStaysOnAirDB
+./internal/tv TestTVAccessUpgradeCopiesPendingGrantDB
+./internal/tv TestUnratedLiveChannelsAreCountedDB
+./internal/tv TestWhoReachesASourceOrACollectionDB

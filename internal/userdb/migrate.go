@@ -458,8 +458,8 @@ WHERE key = 'ui.card_presentation'
 // applyCollectionLoginSharing applies the #1615 rule: a shared collection
 // is shown to every profile on the login, so it stays shared only when its
 // allow list already covers every profile (its creator implied). Shared with
-// some profiles, or with nobody but its creator, it becomes private. The allow-list table stays, no
-// longer read, because the bridge importer's source contract names it.
+// some profiles, or with nobody but its creator, it becomes private. The
+// allow-list table stays, no longer read.
 func applyCollectionLoginSharing(tx *sql.Tx) error {
 	_, err := tx.Exec(`
 		UPDATE personal_collections

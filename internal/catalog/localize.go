@@ -56,19 +56,24 @@ func applyItemLocalization(item *models.MediaItem, loc *models.MediaItemLocaliza
 	}
 	// The markers describe this localization only, never a previous one.
 	localized.MachineTranslatedFields = nil
-	if loc.Title != "" {
-		localized.Title = loc.Title
+	// A locked title is the admin's, shown in every language as a season's or
+	// an episode's is.
+	if !slices.Contains(item.LockedFields, fieldNameLocked) {
+		if loc.Title != "" {
+			localized.Title = loc.Title
+		}
+		if loc.SortTitle != "" {
+			localized.SortTitle = loc.SortTitle
+		}
 	}
-	if loc.SortTitle != "" {
-		localized.SortTitle = loc.SortTitle
-	}
-	if loc.Overview != "" {
+	if loc.Overview != "" && overviewApplies(item.LockedFields, loc.OverviewSource) {
 		localized.Overview = loc.Overview
 		if loc.OverviewSource == models.LocalizationSourceAI {
 			localized.MachineTranslatedFields = append(localized.MachineTranslatedFields, MachineTranslatedOverview)
 		}
 	}
-	if loc.Tagline != "" {
+	// The overview's lock covers the tagline.
+	if loc.Tagline != "" && overviewApplies(item.LockedFields, loc.TaglineSource) {
 		localized.Tagline = loc.Tagline
 		if loc.TaglineSource == models.LocalizationSourceAI {
 			localized.MachineTranslatedFields = append(localized.MachineTranslatedFields, MachineTranslatedTagline)
@@ -113,7 +118,7 @@ func applySeasonLocalization(season *models.Season, loc *models.SeasonLocalizati
 	if loc.Title != "" && !slices.Contains(season.LockedFields, fieldNameLocked) {
 		localized.Title = loc.Title
 	}
-	if loc.Overview != "" && childOverviewApplies(season.LockedFields, loc.OverviewSource) {
+	if loc.Overview != "" && overviewApplies(season.LockedFields, loc.OverviewSource) {
 		localized.Overview = loc.Overview
 		if loc.OverviewSource == models.LocalizationSourceAI {
 			localized.MachineTranslatedFields = append(localized.MachineTranslatedFields, MachineTranslatedOverview)
@@ -140,7 +145,7 @@ func applyEpisodeLocalization(episode *models.Episode, loc *models.EpisodeLocali
 	if loc.Title != "" && !slices.Contains(episode.LockedFields, fieldNameLocked) {
 		localized.Title = loc.Title
 	}
-	if loc.Overview != "" && childOverviewApplies(episode.LockedFields, loc.OverviewSource) {
+	if loc.Overview != "" && overviewApplies(episode.LockedFields, loc.OverviewSource) {
 		localized.Overview = loc.Overview
 		if loc.OverviewSource == models.LocalizationSourceAI {
 			localized.MachineTranslatedFields = append(localized.MachineTranslatedFields, MachineTranslatedOverview)

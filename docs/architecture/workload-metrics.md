@@ -37,7 +37,7 @@ recoveries, not heartbeat requests. Progress counters exclude heartbeat loops.
 | Plugin tasks | Task manager + plugin SDK RPC | Bounded `plugin` task attempts; host RPC names come from the pinned SDK. Plugin internal heaps/spans require plugin/SDK support. |
 | Literary enrichment | Ebook/audiobook/manga/podcast scheduled tasks and domain eligibility/claim state | Metadata task attempts/progress and dependencies. Domain eligibility is not a universal queue table and is not counted as one. |
 | Maintenance | Retention, repairs, collection sync and other fixed scheduled tasks | Shared `maintenance` category; no unbounded task-name dimension. Administrative task history supplies item-level evidence. |
-| Playback/streaming | Playback lifecycle, streamtelemetry and direct-play owners | Existing byte/range/outcome metrics and node dependency timing. Child completions add CPU/peak RSS. Server timing cannot establish displayed frames or client rebuffering. |
+| Playback/streaming | Playback lifecycle, streamtelemetry and direct-play owners | Existing byte/range/outcome metrics and node dependency timing. Child completions add CPU and, when measurable, peak RSS. Server timing cannot establish displayed frames or client rebuffering. |
 
 The seven `silo_work_*` families cover active attempts, completions, duration,
 queue wait, progress count/timestamp and recoveries. Histograms use fixed buckets

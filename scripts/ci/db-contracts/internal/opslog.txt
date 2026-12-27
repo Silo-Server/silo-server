@@ -1,0 +1,2 @@
+# A log over its limits loses warnings and sign-in records before request lines, or two servers clean it at once.
+./internal/opslog TestCleanupOnceDeletesRequestLinesFirstDB

@@ -81,6 +81,7 @@ type BrowseFilters struct {
 	// Jellyfin-compat Filters2 languages must agree with its language filters.
 	ScopeFacetFilesToAccess bool
 	// Internal source scope stays in SQL instead of materializing an ID allowlist.
+	historySource     bool
 	contentSourceSQL  string
 	contentSourceArgs []any
 }
@@ -101,6 +102,8 @@ type BrowseRepository struct {
 	// technicalFacets caches the resolution and track language lists of
 	// scopes; see technicalFacetCache.
 	technicalFacets *technicalFacetCache
+	// bookmarks, when set, resume pages past the first; see PageBookmarks.
+	bookmarks *PageBookmarks
 }
 
 // NewBrowseRepository creates a new BrowseRepository.
@@ -110,6 +113,12 @@ func NewBrowseRepository(pool *pgxpool.Pool) *BrowseRepository {
 		facetValues:     newFacetValueCache(facetValueCacheTTL, facetValueCacheBudget),
 		technicalFacets: newTechnicalFacetCache(),
 	}
+}
+
+// WithPageBookmarks makes later pages of a browse resume from bookmarks.
+func (r *BrowseRepository) WithPageBookmarks(bookmarks *PageBookmarks) *BrowseRepository {
+	r.bookmarks = bookmarks
+	return r
 }
 
 // facetFetcher returns the production facetFetcher over this repository.
@@ -140,18 +149,34 @@ func (r *BrowseRepository) browse(ctx context.Context, filters BrowseFilters, in
 		return &BrowseResult{Items: []*models.MediaItem{}, Total: 0, HasMore: false}, nil
 	}
 
-	dataQuery, queryArgs := plan.pagedSQL(false)
-	rows, err := r.pool.Query(ctx, dataQuery, queryArgs...)
-	if err != nil {
-		return nil, fmt.Errorf("browsing media items: %w", err)
+	var list *bookmarkedList
+	if plan.groupByClause == "" {
+		list = r.bookmarks.open(filters, plan.fromClause+" "+plan.whereClause, strings.TrimPrefix(plan.orderBy, "ORDER BY "), plan.args, plan.offset, plan.limit)
+		plan.selectClause += list.keyColumns(func(expression string) string { return expression })
 	}
-	defer rows.Close()
-
 	var (
 		items []*models.MediaItem
 		total int
 	)
-	items, err = scanBrowseItems(rows)
+	read := func(page browseQueryPlan, resumed bool) (int, error) {
+		dataQuery, queryArgs := page.pagedSQL(false)
+		if resumed {
+			queryArgs = database.PlanPerRunArgs(r.pool, queryArgs)
+		}
+		rows, err := r.pool.Query(ctx, dataQuery, queryArgs...)
+		if err != nil {
+			return 0, fmt.Errorf("browsing media items: %w", err)
+		}
+		defer rows.Close()
+		items, err = scanBrowseItems(list.keyedRows(rows))
+		return len(items), err
+	}
+	resumed, err := list.resume(plan.limitArgIdx, func(seek string, args []any, skip int) (int, error) {
+		return read(plan.after(seek, args, skip), true)
+	})
+	if err == nil && !resumed {
+		_, err = read(plan, false)
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -161,6 +186,7 @@ func (r *BrowseRepository) browse(ctx context.Context, filters BrowseFilters, in
 	if hasExtraRow {
 		items = items[:plan.limit]
 	}
+	list.remember(hasExtraRow)
 	if includeTotal {
 		switch {
 		case plan.offset == 0 && len(items) == 0:
@@ -169,7 +195,7 @@ func (r *BrowseRepository) browse(ctx context.Context, filters BrowseFilters, in
 			total = plan.offset + len(items)
 		default:
 			countSQL, countArgs := plan.countSQL()
-			if err := r.pool.QueryRow(ctx, countSQL, countArgs...).Scan(&total); err != nil {
+			if total, err = list.total(ctx, r.pool, hasExtraRow, countSQL, countArgs); err != nil {
 				return nil, fmt.Errorf("count browse page: %w", err)
 			}
 		}
@@ -205,6 +231,28 @@ func (r *BrowseRepository) BrowseCount(ctx context.Context, filters BrowseFilter
 		return 0, fmt.Errorf("count browse: %w", err)
 	}
 	return total, nil
+}
+
+// BrowseContentIDs returns the content ids of the items a browse of filters
+// lists, in one statement and without their rows, for a caller that needs the
+// whole listing rather than a page of it. It returns at most limit ids, the
+// items the catalog has had longest first (created_at, then content_id), and
+// does not use the filters' Sort, Order, Limit and Offset.
+//
+// The read runs on db, the pool or a transaction, so a caller that already
+// holds a transaction does not take a second connection for it.
+func (r *BrowseRepository) BrowseContentIDs(ctx context.Context, db RowQuerier, filters BrowseFilters, limit int) ([]string, error) {
+	plan, earlyEmpty, err := r.buildBrowsePlan(filters)
+	if err != nil || earlyEmpty {
+		return nil, err
+	}
+	query, args := plan.contentIDsSQL(limit)
+	rows, _ := db.Query(ctx, query, args...)
+	ids, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		return nil, fmt.Errorf("browse content ids: %w", err)
+	}
+	return ids, nil
 }
 
 // BrowseRecentlyAddedAcrossLibraries serves a recently_added browse spanning
@@ -386,6 +434,10 @@ type browseQueryPlan struct {
 	limit       int
 	offset      int
 	limitArgIdx int // 1-based bound-arg index for the LIMIT param
+	// itemJoin joins a page's items back by ID for pages past the first (see
+	// pagedSQL). It is empty for the first page and when the plan groups its
+	// rows.
+	itemJoin string
 }
 
 // countSQL renders a count-only query that returns the total number of rows
@@ -407,10 +459,38 @@ func (p browseQueryPlan) countSQL() (string, []any) {
 	return sql, args
 }
 
+// contentIDsSQL renders the id-only query over the plan's FROM and WHERE. It
+// groups by the primary key alone, which removes the rows a library join
+// repeats without carrying the item columns through the grouping and the sort.
+func (p browseQueryPlan) contentIDsSQL(limit int) (string, []any) {
+	args := append([]any{}, p.args...)
+	sql := fmt.Sprintf(
+		"SELECT mi.content_id FROM %s %s GROUP BY mi.content_id ORDER BY mi.created_at, mi.content_id LIMIT $%d",
+		p.fromClause, p.whereClause, len(args)+1,
+	)
+	return sql, append(args, limit)
+}
+
+// after returns the plan for the rows that seek keeps, less the first skip of
+// them. The plan must have no order args; args bind seek's placeholders.
+func (p browseQueryPlan) after(seek string, args []any, skip int) browseQueryPlan {
+	p.whereClause = andWhere(p.whereClause, seek)
+	p.args = append(slices.Clone(p.args), args...)
+	p.limitArgIdx += len(args)
+	p.offset = skip
+	return p
+}
+
 // pagedSQL renders the final paged SELECT and returns it together with the
 // fully-bound arg list. The query always asks for one extra row so callers can
 // detect whether more pages exist without coupling the sorted page fetch to an
 // exact count.
+//
+// OFFSET reads and sorts every row it skips. Past the first page the query
+// therefore picks the page's IDs first and reads the wide item columns only for
+// those, so a client paging through a large library doesn't fetch and sort every
+// earlier item in full on each request. A grouped plan keeps one step: its
+// select list aggregates the joined rows.
 func (p browseQueryPlan) pagedSQL(_ bool) (string, []any) {
 	queryLimit := p.limit
 	queryLimit++
@@ -422,13 +502,22 @@ func (p browseQueryPlan) pagedSQL(_ bool) (string, []any) {
 	args = append(args, queryLimit, p.offset)
 	offsetArgIdx := p.limitArgIdx + 1
 
-	selectList := p.selectClause
-	sql := fmt.Sprintf(
-		"SELECT %s FROM %s %s %s %s LIMIT $%d OFFSET $%d",
-		selectList, p.fromClause, p.whereClause, p.groupByClause, p.orderBy,
-		p.limitArgIdx, offsetArgIdx,
-	)
-	return sql, args
+	pageSQL := func(selectList string) string {
+		return fmt.Sprintf(
+			"SELECT %s FROM %s %s %s %s LIMIT $%d OFFSET $%d",
+			selectList, p.fromClause, p.whereClause, p.groupByClause, p.orderBy,
+			p.limitArgIdx, offsetArgIdx,
+		)
+	}
+	if p.itemJoin == "" {
+		return pageSQL(p.selectClause), args
+	}
+	// ARRAY(subquery) keeps the subquery's order, and WITH ORDINALITY carries
+	// it to the outer query without repeating the sort expressions.
+	return fmt.Sprintf(
+		"SELECT %s FROM unnest(ARRAY(%s)) WITH ORDINALITY AS page(content_id, position) JOIN %s ORDER BY page.position",
+		p.selectClause, pageSQL("mi.content_id"), p.itemJoin,
+	), args
 }
 
 // buildBrowsePlan assembles the WHERE clause, FROM clause, args, ORDER BY, and
@@ -572,6 +661,7 @@ func (r *BrowseRepository) buildBrowsePlan(filters BrowseFilters) (browseQueryPl
 		argIdx++
 	}
 
+	libraryArgIdx := argIdx // meaningful only when filters.LibraryID is set
 	if filters.LibraryID > 0 {
 		conditions = append(conditions, fmt.Sprintf("mil.media_folder_id = $%d", argIdx))
 		args = append(args, filters.LibraryID)
@@ -685,6 +775,15 @@ func (r *BrowseRepository) buildBrowsePlan(filters BrowseFilters) (browseQueryPl
 		selectClause += ", mi.created_at"
 	}
 
+	itemJoin := ""
+	if filters.Offset > 0 && groupByClause == "" {
+		itemJoin = "media_items mi ON mi.content_id = page.content_id"
+		if singleLibraryNoDedup {
+			// The select list reads the item's first_seen_at in this library.
+			itemJoin += fmt.Sprintf(" JOIN media_item_libraries mil ON mil.content_id = mi.content_id AND mil.media_folder_id = $%d", libraryArgIdx)
+		}
+	}
+
 	return browseQueryPlan{
 		selectClause:  selectClause,
 		fromClause:    fromClause,
@@ -696,6 +795,7 @@ func (r *BrowseRepository) buildBrowsePlan(filters BrowseFilters) (browseQueryPl
 		limit:         filters.Limit,
 		offset:        filters.Offset,
 		limitArgIdx:   argIdx,
+		itemJoin:      itemJoin,
 	}, false, nil
 }
 
@@ -793,10 +893,13 @@ func filterWhereClauseForSource(filters BrowseFilters, baseRelation string, medi
 		))
 	}
 
-	// With no library named, an item must still belong to one (see
-	// InSomeLibraryWhere), so a filter value never comes only from an item the
-	// listing leaves out. The membership table follows the scope here.
-	if len(positiveLibraryConditions) == 0 && (len(filters.DisabledLibraryIDs) > 0 || !isEpisodeCatalogScope(mediaScope)) {
+	// History facets must cover the same removed videos as the page.
+	// A disabled-only scope still requires positive membership.
+	if len(positiveLibraryConditions) == 0 && !isEpisodeCatalogScope(mediaScope) {
+		conditions = append(conditions, listingMembershipWhere(filters.historySource && len(filters.DisabledLibraryIDs) == 0))
+	} else if len(positiveLibraryConditions) == 0 && filters.historySource && len(filters.DisabledLibraryIDs) == 0 {
+		baseRelation = episodeHistoryBaseRelation
+	} else if len(positiveLibraryConditions) == 0 && len(filters.DisabledLibraryIDs) > 0 {
 		conditions = append(conditions, fmt.Sprintf(
 			"EXISTS (SELECT 1 FROM %s mil_scope_any WHERE mil_scope_any.%s = %s)",
 			membershipTable,
@@ -1433,7 +1536,7 @@ func browseItemColumns(alias string) string {
 		columnStudios, columnNetworks, columnCountries, columnOriginalLanguage, releaseDateTextColumn, columnFirstAirDate, columnLastAirDate,
 		"show_status",
 		episodeLabelsColumn,
-		"matched_at", "episode_metadata_incomplete", "episode_metadata_last_checked_at", "status", "created_at", "updated_at",
+		"matched_at", "episode_metadata_incomplete", "episode_metadata_last_checked_at", "locked_fields", "status", "created_at", "updated_at",
 		advisoryAgeColumn, advisorySourceColumn,
 	}
 	prefixed := make([]string, len(cols))
@@ -1526,7 +1629,7 @@ func browseGroupByColumns(alias string) string {
 		columnStudios, columnNetworks, columnCountries, columnOriginalLanguage, releaseDateTextColumn, columnFirstAirDate, columnLastAirDate,
 		"show_status",
 		episodeLabelsColumn,
-		"matched_at", "episode_metadata_incomplete", "episode_metadata_last_checked_at", "status", "created_at", "updated_at",
+		"matched_at", "episode_metadata_incomplete", "episode_metadata_last_checked_at", "locked_fields", "status", "created_at", "updated_at",
 		advisoryAgeColumn, advisorySourceColumn,
 	}
 	prefixed := make([]string, len(cols))
@@ -1601,6 +1704,7 @@ func scanBrowseItems(rows pgx.Rows) ([]*models.MediaItem, error) {
 			&item.MatchedAt,
 			&item.EpisodeMetadataIncomplete,
 			&item.EpisodeMetadataLastCheckedAt,
+			&item.LockedFields,
 			&item.Status,
 			&item.CreatedAt,
 			&item.UpdatedAt,
@@ -1791,7 +1895,9 @@ func appendCompatBrowsePredicates(filters BrowseFilters, conditions *[]string, a
 		add(sortTitleKeyExpr+" >= LOWER($%d)", value)
 	}
 	if len(filters.ExcludeContentIDs) > 0 {
-		add("NOT (mi.content_id = ANY($%d::text[]))", filters.ExcludeContentIDs)
+		// A subquery is hashed under a generic plan too. <> ALL($n) is not, and
+		// a long list, such as a profile's favorites, then takes seconds.
+		add("mi.content_id NOT IN (SELECT unnest($%d::text[]))", filters.ExcludeContentIDs)
 	}
 	if len(filters.Studios) > 0 {
 		add("mi.studios && $%d::text[]", filters.Studios)

@@ -245,40 +245,6 @@ func TestShutdownDuringStoreKeepsTheEvent(t *testing.T) {
 	}
 }
 
-// TestDeliveryClaimedByDeadServerIsDeliveredByAnother: a server claims a
-// delivery and dies before it records the outcome. Once the lease runs out
-// another server delivers it, and the dead server's claim can no longer
-// remove the row.
-func TestDeliveryClaimedByDeadServerIsDeliveredByAnother(t *testing.T) {
-	ctx := t.Context()
-	client := &flakyClient{}
-	d, deliveries := newDeliveryFixture(client)
-	d.store(ctx, hubEvent(scanCompleted()))
-
-	dead, err := deliveries.Claim(ctx, 10, eventDeliveryLease)
-	if err != nil || len(dead) != 1 {
-		t.Fatalf("dead server claim = %+v, %v; want one delivery", dead, err)
-	}
-	d.claimAndDeliver(ctx)
-	d.inflight.Wait()
-	if got := len(client.get()); got != 0 {
-		t.Fatalf("deliveries while the lease holds = %d, want 0", got)
-	}
-
-	deliveries.advance(eventDeliveryLease)
-	d.claimAndDeliver(ctx)
-	d.inflight.Wait()
-	if got := len(client.get()); got != 1 {
-		t.Fatalf("deliveries after the lease ran out = %d, want 1", got)
-	}
-	if err := deliveries.Delete(ctx, dead[0].ID, dead[0].Attempts); err != nil {
-		t.Fatal(err)
-	}
-	if pending := deliveries.pending(); len(pending) != 0 {
-		t.Fatalf("outbox = %+v, want empty", pending)
-	}
-}
-
 // TestDeliveryErrorIsSanitized: a plugin's error text can carry credentials,
 // and the outbox keeps the last one.
 func TestDeliveryErrorIsSanitized(t *testing.T) {

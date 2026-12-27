@@ -41,6 +41,21 @@
   }
 }
 
+@keyframes hud-fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes hud-glide {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(250%);
+  }
+}
+
 @keyframes hud-spin {
   to {
     transform: rotate(360deg);
@@ -587,24 +602,6 @@
     -webkit-backdrop-filter: blur(24px) saturate(1.4);
     backdrop-filter: blur(24px) saturate(1.4);
   }
-  /* A landscape phone keeps the picture: the sheet becomes a side drawer. */
-  @media (orientation: landscape) and (max-height: 32rem) {
-    .hud-sheet {
-      top: 0;
-      inset-inline-start: auto;
-      width: min(24rem, 55vw);
-      max-height: none;
-      border-radius: 0;
-      border-start-start-radius: 1.25rem;
-      border-end-start-radius: 1.25rem;
-      border-top: none;
-      border-inline-start: 1px solid var(--hud-hairline);
-      padding-top: max(0.5rem, env(safe-area-inset-top));
-    }
-    .hud-sheet .hud-sheet-handle {
-      display: none;
-    }
-  }
   .hud-sheet-handle {
     align-self: center;
     width: 2.5rem;
@@ -788,6 +785,60 @@
     border-color: rgb(255 255 255 / 0.16);
     border-top-color: var(--hud-lamp);
   }
+  /* ── Live channel cover ─────────────────────────────────────
+     From the press to the first frame. The last channel's picture,
+     blurred and dimmed; or, on a first tune, the channel's own color
+     as a soft glow on black. */
+  .hud-cover-frame {
+    filter: blur(1.5rem) saturate(1.15) brightness(0.32);
+    transform: scale(1.12);
+  }
+  .hud-cover-ground {
+    background:
+      radial-gradient(
+        ellipse 70% 55% at 50% 42%,
+        color-mix(in srgb, var(--channel-tile, rgb(255 255 255 / 0.5)) 28%, transparent),
+        transparent 70%
+      ),
+      #000;
+  }
+  /* Progress with no figure: a short light gliding along a hairline. Held
+     still under reduced motion, where the status line alone says it. */
+  .hud-cover-progress-slot {
+    display: block;
+    width: 7.5rem;
+    height: 0.1875rem;
+  }
+  .hud-cover-progress {
+    position: relative;
+    display: block;
+    height: 100%;
+    overflow: hidden;
+    border-radius: 9999px;
+    background: rgb(255 255 255 / 0.16);
+    animation: hud-fade-in 400ms var(--hud-ease) both;
+  }
+  .hud-cover-progress > span {
+    position: absolute;
+    inset-block: 0;
+    /* Physical, not logical: the glide is the same in either reading direction. */
+    left: 0;
+    width: 40%;
+    border-radius: inherit;
+    background: var(--hud-paper);
+    animation: hud-glide 1.6s var(--hud-ease) infinite;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .hud-cover-progress,
+    .hud-cover-progress > span {
+      animation: none;
+    }
+    .hud-cover-progress > span {
+      transform: translateX(75%);
+      opacity: 0.6;
+    }
+  }
+
   /* Loading covers show the title's backdrop dimmed well under the spinner. */
   .hud-loading-backdrop {
     opacity: 0.22;
@@ -816,7 +867,8 @@
 /* ── Compact layouts ─────────────────────────────────────────────
    Narrow desktop windows keep the transport in the bottom row, centred;
    only phone-sized players move it over the picture, where touch
-   controls already live.                                          */
+   controls already live. The Companion button takes room in that row,
+   so with it the move comes sooner (data-companion-crowded).        */
 @layer utilities {
   /* A touch sheet owns the screen while it is up: the player's top bar
      steps back instead of drawing over the sheet's header. In this layer
@@ -826,21 +878,206 @@
     pointer-events: none;
   }
 
+  /* A short landscape screen keeps the picture: a sheet and the companion
+     panel become a side drawer. In this layer so it outranks the panel's own
+     offset utilities. */
+  @media (orientation: landscape) and (max-height: 32rem) {
+    .hud-sheet,
+    .hud-panel.hud-drawer {
+      top: 0;
+      bottom: 0;
+      inset-inline-start: auto;
+      inset-inline-end: 0;
+      height: auto;
+      width: min(24rem, 55vw);
+      max-height: none;
+      border-radius: 0;
+      border-start-start-radius: 1.25rem;
+      border-end-start-radius: 1.25rem;
+      border-top: none;
+      border-inline-start: 1px solid var(--hud-hairline);
+      padding-top: max(0.5rem, env(safe-area-inset-top));
+    }
+    .hud-panel.hud-drawer {
+      padding-bottom: max(0.375rem, env(safe-area-inset-bottom));
+    }
+    .hud-sheet .hud-sheet-handle,
+    .hud-drawer .hud-sheet-handle {
+      display: none;
+    }
+    /* The start chip and the pause button take the free end of the top row, at
+       the top bar's own insets: under that bar they cover the transport at large
+       text sizes. A Watch Party panel holds that corner, so a party leaves them
+       under the bar. */
+    .player-container:not(:has(.hud-party-panel)) .hud-companion-pill {
+      top: max(1rem, env(safe-area-inset-top));
+      inset-inline: auto max(1rem, env(safe-area-inset-right));
+    }
+    :root[dir="rtl"] .player-container:not(:has(.hud-party-panel)) .hud-companion-pill {
+      inset-inline-end: max(1rem, env(safe-area-inset-left));
+    }
+    @media (min-width: 40rem) {
+      .player-container:not(:has(.hud-party-panel)) .hud-companion-pill {
+        top: max(1.5rem, env(safe-area-inset-top));
+        inset-inline-end: max(2rem, env(safe-area-inset-right));
+      }
+      :root[dir="rtl"] .player-container:not(:has(.hud-party-panel)) .hud-companion-pill {
+        inset-inline-end: max(2rem, env(safe-area-inset-left));
+      }
+    }
+    /* The open drawer runs to the top edge, so the top bar steps back. */
+    .player-container:has(.hud-drawer[role="dialog"]) .hud-top-chrome {
+      opacity: 0;
+      pointer-events: none;
+    }
+  }
+
+  /* The way back from a cited line: one pill of two buttons in the top bar,
+     after Exit. A label too long for the row wraps inside the pill, which
+     keeps its height. */
+  .hud-back-chip {
+    flex-shrink: 1;
+    min-width: 0;
+    gap: 0;
+  }
+  .hud-back-chip > button {
+    display: inline-flex;
+    align-items: center;
+    height: 100%;
+    border-radius: 9999px;
+  }
+  .hud-back-chip > button:hover {
+    background: var(--hud-hover);
+  }
+  .hud-back-chip-go {
+    min-width: 0;
+    gap: 0.5rem;
+    padding-inline: 0.875rem 0.375rem;
+    font-size: 0.875rem;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    line-height: 1.15;
+    text-align: start;
+  }
+  .hud-back-chip-x {
+    flex-shrink: 0;
+    justify-content: center;
+    width: 2.75rem;
+  }
+  .hud-back-chip > button > svg {
+    flex-shrink: 0;
+    width: 1.25rem;
+    height: 1.25rem;
+    stroke-width: 1.9;
+  }
+  .hud-top-chrome:has(.hud-back-chip) {
+    max-width: calc(
+      100% - max(1rem, env(safe-area-inset-left)) - max(1rem, env(safe-area-inset-right))
+    );
+  }
+  @media (min-width: 40rem) {
+    .hud-top-chrome:has(.hud-back-chip) {
+      max-width: calc(
+        100% - max(2rem, env(safe-area-inset-left)) - max(2rem, env(safe-area-inset-right))
+      );
+    }
+  }
+  /* A narrow screen gives the chip a second row under Minimize and Exit... */
+  @media (width < 40rem) {
+    .hud-top-chrome:has(.hud-back-chip) {
+      display: grid;
+      grid-template-columns: auto auto minmax(0, 1fr);
+    }
+    .hud-top-chrome .hud-back-chip {
+      grid-column: 1 / -1;
+      justify-self: start;
+    }
+  }
+  /* ...but a short landscape one keeps a single row: a second would cover the
+     play controls. */
+  @media (orientation: landscape) and (max-height: 32rem) {
+    .hud-top-chrome:has(.hud-back-chip) {
+      display: flex;
+    }
+  }
+  /* On both, the chip takes the place of the start chip and the pause card,
+     which stay mounted: the start chip also asks for the recap. */
+  @media (width < 40rem), (orientation: landscape) and (max-height: 32rem) {
+    .player-container:has(.hud-back-chip) :is(.hud-companion-pill, .hud-companion-card) {
+      display: none;
+    }
+  }
+
   @container player-controls (min-width: 48rem) {
-    .player-controls[data-compact="true"][data-touch="false"] .player-compact-transport {
+    .player-controls[data-compact="true"][data-touch="false"][data-companion-crowded="false"]
+      .player-compact-transport {
       top: auto;
       bottom: max(1.25rem, env(safe-area-inset-bottom));
       height: 3.75rem;
     }
-    .player-controls[data-compact="true"][data-touch="false"] .player-hud {
+    .player-controls[data-compact="true"][data-touch="false"][data-companion-crowded="false"]
+      .player-hud {
       z-index: auto;
     }
-    .player-controls[data-compact="true"][data-touch="false"] .player-compact-row {
+    .player-controls[data-compact="true"][data-touch="false"][data-companion-crowded="false"]
+      .player-compact-row {
       min-height: 3.75rem;
     }
-    .player-controls[data-compact="true"][data-touch="false"] .player-compact-metadata {
+    .player-controls[data-compact="true"][data-touch="false"][data-companion-crowded="false"]
+      .player-compact-metadata {
       max-width: calc(50% - 11rem);
       margin-inline-end: auto;
+    }
+  }
+
+  /* An open companion panel beside the picture takes the end of the player. The
+     floating transport centres in what is left, tightening its gaps, and below
+     42rem its buttons, so that all of it fits. */
+  @media (min-width: 40rem), (orientation: landscape) and (max-height: 32rem) {
+    .player-container:has(.hud-drawer[role="dialog"])
+      .player-controls:is([data-touch="true"], [data-companion-crowded="true"])
+      .player-compact-transport {
+      /* The panel's 23.25rem and its 0.75rem inset. */
+      --hud-drawer-span: 24rem;
+      padding-inline-end: var(--hud-drawer-span);
+    }
+    .player-container:has(.hud-drawer[role="dialog"])
+      .player-controls:is([data-touch="true"], [data-companion-crowded="true"])
+      .player-compact-transport
+      > div {
+      /* 16.5rem: five buttons, and the padding at the start. */
+      gap: clamp(0.375rem, (100cqw - var(--hud-drawer-span) - 16.5rem) / 4, 1.25rem);
+    }
+    @container player-controls (width < 42rem) {
+      .player-container:has(.hud-drawer[role="dialog"])
+        .player-controls:is([data-touch="true"], [data-companion-crowded="true"])
+        .player-compact-transport
+        :is(.hud-transport-btn, .hud-play-btn) {
+        width: 2.75rem;
+        height: 2.75rem;
+      }
+      .player-container:has(.hud-drawer[role="dialog"])
+        .player-controls:is([data-touch="true"], [data-companion-crowded="true"])
+        .player-compact-transport
+        .hud-play-btn
+        > svg {
+        width: 1.375rem;
+        height: 1.375rem;
+      }
+    }
+  }
+  /* The short landscape drawer has its own width. A transport left in the bottom
+     row cannot move aside, so there the drawer ends above the row. */
+  @media (orientation: landscape) and (max-height: 32rem) {
+    .player-container:has(.hud-drawer[role="dialog"])
+      .player-controls:is([data-touch="true"], [data-companion-crowded="true"])
+      .player-compact-transport {
+      --hud-drawer-span: min(24rem, 55vw);
+    }
+    .player-container:has(.player-controls[data-touch="false"][data-companion-crowded="false"])
+      .hud-panel.hud-drawer {
+      bottom: max(6rem, var(--player-dock-clearance, 0px));
+      border-bottom: 1px solid var(--hud-hairline);
     }
   }
 
@@ -953,5 +1190,30 @@
   :root[dir="rtl"] .player-controls[data-compact="true"] .player-menu-surface {
     right: auto;
     left: max(0.75rem, env(safe-area-inset-left));
+  }
+}
+
+/* Live TV uses the same six touch targets in both playback modes. */
+.hud-channel-action,
+.hud-channel-exit {
+  font-size: 0.875rem;
+  font-weight: var(--font-weight-semibold, 600);
+}
+@media (width >= 48rem) {
+  .hud-channel-action,
+  .hud-channel-exit {
+    padding-inline: 0.875rem;
+  }
+  .hud-channel-action > span,
+  .hud-channel-exit > span {
+    max-width: 16vw;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    overflow: hidden;
+  }
+}
+@media (width < 20rem) {
+  .hud-channel-overlay > div:last-child {
+    top: max(4.5rem, calc(env(safe-area-inset-top) + 3.5rem));
   }
 }

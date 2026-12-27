@@ -1,6 +1,9 @@
 package bookid
 
-import "strings"
+import (
+	"regexp"
+	"strings"
+)
 
 // Work-level identifier keys. A value under one of them names the book an
 // edition belongs to, not the edition itself, so every edition of a book can
@@ -19,6 +22,15 @@ const (
 	EvidenceUnknown     = "unknown"
 )
 
+// SourceFile is the source of a claim read from the book's own files: an info
+// file, an embedded identifier, or a tag in its folder or file name.
+// EvidenceFile is the evidence such a claim carries. Only the scanner writes
+// them; a metadata answer never replaces or deletes the claim.
+const (
+	SourceFile   = "file"
+	EvidenceFile = "file"
+)
+
 // catalogWorkKeys maps the catalog a plugin names in work_lookup_failed, when
 // it could not ask that catalog, to the work key the catalog supplies.
 var catalogWorkKeys = map[string]string{
@@ -31,6 +43,56 @@ var catalogWorkKeys = map[string]string{
 func WorkKey(provider string) (string, bool) {
 	key := strings.ToLower(strings.TrimSpace(provider))
 	return key, key == KeyOpenLibraryWork || key == KeyHardcover
+}
+
+var (
+	openLibraryWorkRE = regexp.MustCompile(`(?i)^(?:(?:https?://)?(?:www\.)?openlibrary\.org)?(?:/?works/)?(OL[1-9][0-9]{0,11}W)(?:[/?#].*)?$`)
+	hardcoverBookRE   = regexp.MustCompile(`^[1-9][0-9]{0,11}$`)
+	workTagRE         = regexp.MustCompile(`(?i)\s*\{(openlibrary|hardcover)-([^{}]*)\}`)
+)
+
+// OpenLibraryWork returns the OpenLibrary work id in raw, written as the id
+// ("OL45804W") or its /works/ path or address, in the form "OL45804W". An
+// edition ("OL...M") or author ("OL...A") key is not a work id.
+func OpenLibraryWork(raw string) (string, bool) {
+	m := openLibraryWorkRE.FindStringSubmatch(strings.TrimSpace(raw))
+	if m == nil {
+		return "", false
+	}
+	return strings.ToUpper(m[1]), true
+}
+
+// HardcoverBook returns the Hardcover book id in raw, which is a number. A
+// slug ("the-hobbit") is not an id.
+func HardcoverBook(raw string) (string, bool) {
+	raw = strings.TrimSpace(raw)
+	return raw, hardcoverBookRE.MatchString(raw)
+}
+
+// CutWorkTags removes the work id tags from a folder or file name,
+// "{openlibrary-OL45804W}" and "{hardcover-123}", and returns the ids they
+// hold by work key. A tag whose value is not a work id is removed too. The
+// first valid tag of a kind wins. A name that is only tags is returned whole,
+// so it can still serve as a title.
+func CutWorkTags(name string) (rest string, ids map[string]string) {
+	for _, m := range workTagRE.FindAllStringSubmatch(name, -1) {
+		key, parse := KeyHardcover, HardcoverBook
+		if strings.EqualFold(m[1], "openlibrary") {
+			key, parse = KeyOpenLibraryWork, OpenLibraryWork
+		}
+		id, ok := parse(m[2])
+		if !ok || ids[key] != "" {
+			continue
+		}
+		if ids == nil {
+			ids = make(map[string]string)
+		}
+		ids[key] = id
+	}
+	if rest = strings.TrimSpace(workTagRE.ReplaceAllString(name, "")); rest == "" {
+		rest = name
+	}
+	return rest, ids
 }
 
 // HasWorkIDs reports whether items of itemType keep work-level keys apart
@@ -72,7 +134,7 @@ func (c WorkClaims) KeptKeys() []string {
 	return keys
 }
 
-// NormalizeEvidence returns evidence when it is a known value, else
+// NormalizeEvidence returns evidence when it is a value a plugin may give, else
 // EvidenceUnknown.
 func NormalizeEvidence(evidence string) string {
 	switch evidence = strings.ToLower(strings.TrimSpace(evidence)); evidence {

@@ -714,6 +714,11 @@ resolver (`TestPluginContentMountsAllReachTheContentHandler`,
 - creating and editing the active profile's personal collections, including
   artwork, item order, deletion, TMDB and MDBList imports and schedules.
   Shared collections belonging to other profiles are read only
+- reading the acting profile's TV guide, tuning scheduled channels and
+  managing TV favorites. Only the person's own apps can change the TV home
+  rows or hide collections across devices. Live TV sessions belong to the
+  profile across its devices, so only the person's own apps can start or
+  control them. A granted app sees only scheduled playback in TV capabilities.
 - starting playback and playing its own streams, including theme songs and
   shuffles (a shuffle is the profile's; its id is random and not listed);
 - the profile's own state: progress, watched, favorites, watchlist (a title

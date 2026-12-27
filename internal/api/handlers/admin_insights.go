@@ -872,6 +872,33 @@ func pickInsightsBucketUnit(span time.Duration) string {
 	}
 }
 
+// ResolveInsightsPeriod is an Insights window as the instants it spans,
+// [from, to): the same window, in the same timezone, every Insights tab reads.
+// All time starts at the Unix epoch.
+func ResolveInsightsPeriod(nowUTC time.Time, rangeRaw, fromDateRaw, toDateRaw, tzRaw string) (from, to time.Time, err error) {
+	w, err := resolveInsightsWindow(nowUTC, rangeRaw, fromDateRaw, toDateRaw, tzRaw)
+	if err != nil {
+		return time.Time{}, time.Time{}, err
+	}
+	if w.AllTime {
+		return time.Unix(0, 0).UTC(), w.To, nil
+	}
+	return w.From, w.To, nil
+}
+
+// InsightsPeriod is the time an Insights range covers: started at or after from,
+// and before to when to is set. A zero from is all time.
+func InsightsPeriod(now time.Time, rangeRaw, fromDate, toDate, tz string) (from, to time.Time, err error) {
+	win, err := resolveInsightsWindow(now.UTC(), rangeRaw, fromDate, toDate, tz)
+	if err != nil {
+		return time.Time{}, time.Time{}, err
+	}
+	if win.Range == InsightsRangeCustom {
+		to = win.To
+	}
+	return win.From, to, nil
+}
+
 func resolveInsightsWindow(nowUTC time.Time, rangeRaw, fromDateRaw, toDateRaw, tzRaw string) (resolvedInsightsWindow, error) {
 	tz := normalizeInsightsTZ(tzRaw)
 	loc, err := time.LoadLocation(tz)

@@ -127,15 +127,6 @@ func TestEbookProgressEventsPostgres(t *testing.T) {
 	if err != nil || got.Location != "new" || got.Progress != 0.4 {
 		t.Fatalf("profile isolation: %+v %v", got, err)
 	}
-	// V1 retains its unconditional server-time writes and legacy response.
-	legacy := event
-	legacy.UpdatedAt = time.Time{}
-	legacy.Location = "legacy"
-	got, err = handler.SaveReaderProgress(ctx, legacy, filter)
-	if err != nil || got.Location != "legacy" || got.UpdatedAt.IsZero() {
-		t.Fatalf("legacy: %+v %v", got, err)
-	}
-
 	// Hiding history excludes the real stored row until new reading activity.
 	if _, err := pool.Exec(ctx, `CREATE TABLE user_history_hidden_items (
  user_id integer, profile_id text, media_item_id text, hidden_before timestamptz)`); err != nil {
@@ -143,7 +134,7 @@ func TestEbookProgressEventsPostgres(t *testing.T) {
 	}
 	got, err = store.Get(ctx, 1, "one", "book")
 	if err != nil || got == nil {
-		t.Fatalf("stored legacy progress: %+v %v", got, err)
+		t.Fatalf("stored progress: %+v %v", got, err)
 	}
 	hiddenAt := got.UpdatedAt
 	if _, err := pool.Exec(ctx, `INSERT INTO user_history_hidden_items VALUES (1, 'one', 'book', $1)`, hiddenAt); err != nil {

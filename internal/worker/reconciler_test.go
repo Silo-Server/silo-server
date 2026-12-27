@@ -2,9 +2,52 @@ package worker
 
 import (
 	"context"
+	"errors"
 	"testing"
+	"testing/synctest"
 	"time"
 )
+
+// Stop returns only once no session sync can still write: it cancels and joins
+// the one in flight, drops the pass queued behind it, and refuses later ones,
+// so shutdown cannot remove this node's rows and have a sync write them back
+// (#5861).
+func TestReconcilerStopDrainsSessionSync(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		started, release := make(chan struct{}), make(chan struct{})
+		captures := 0
+		r := NewReconciler(newUndialedPool(t, nil), "test-node", func() []SessionSync {
+			if captures++; captures == 1 {
+				close(started)
+				<-release
+			}
+			return nil
+		})
+		var syncErr error
+		go func() { syncErr = r.SyncNow(context.Background()) }()
+		<-started
+		_ = r.SyncNow(t.Context()) // queues a follow-up pass
+
+		stopped := make(chan struct{})
+		go func() {
+			r.Stop()
+			close(stopped)
+		}()
+		synctest.Wait()
+		select {
+		case <-stopped:
+			t.Error("Stop returned while a sync was still in flight")
+		default:
+		}
+		close(release)
+		<-stopped
+		_ = r.SyncNow(t.Context())
+		synctest.Wait()
+		if captures != 1 || !errors.Is(syncErr, context.Canceled) {
+			t.Errorf("captured %d snapshots, sync error %v; want 1, %v", captures, syncErr, context.Canceled)
+		}
+	})
+}
 
 // TestSyncNowCoalescesPendingPass guards the follow-up contract: a SyncNow
 // call that arrives while a sync is in flight returns immediately, and the

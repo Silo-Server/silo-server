@@ -11,8 +11,12 @@ import (
 )
 
 // TestCommittedArtifactPassesLint is the spec-lint gate over the committed
-// artifact.
+// artifact and its breaking-change approvals, which the compatibility check
+// reads only when a change touches either.
 func TestCommittedArtifactPassesLint(t *testing.T) {
+	if _, err := LoadApprovals(contracts.FS); err != nil {
+		t.Errorf("committed breaking-change approvals: %v", err)
+	}
 	if findings := Lint(contracts.OpenAPI); len(findings) != 0 {
 		t.Fatalf("committed openapi.json fails lint:\n  %s", strings.Join(findings, "\n  "))
 	}

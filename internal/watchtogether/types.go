@@ -132,11 +132,6 @@ type Snapshot struct {
 	Members                 []MemberSummary    `json:"members,omitempty"`
 }
 
-type RoomJoinResult struct {
-	Snapshot    Snapshot
-	AccessToken string
-}
-
 type CreateRoomInput struct {
 	HostUserID    int
 	HostProfileID string

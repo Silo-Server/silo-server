@@ -110,3 +110,16 @@ func TestMarkerServiceValidatesWholeChangeBeforeWriting(t *testing.T) {
 		})
 	}
 }
+
+// A long movie's end credits can start before the 15-minute window automatic
+// sources keep to (issue #5798): here 27½ minutes before the end of 3:48:11.
+func TestMarkerServiceAcceptsLongMovieCredits(t *testing.T) {
+	h, w, _ := markerServiceFixture()
+	file := &models.MediaFile{ID: 5, ContentID: "item", Duration: 13691}
+	files := fakeMarkerFiles{file: file, contentFiles: []*models.MediaFile{file}}
+	h.Files, h.Authorizer.FileResolver = files, files
+	_, err := h.SetMarkers(t.Context(), catalog.AccessFilter{}, MarkerTarget{FileID: 5}, MarkerChanges{"credits": {Start: new(12038.0)}})
+	if err != nil || w.calls != 1 {
+		t.Fatalf("err=%v writes=%d, want the credits saved", err, w.calls)
+	}
+}

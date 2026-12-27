@@ -44,15 +44,16 @@ A cluster-wide lock lets one server back up; the others record a skip. See
 by default: processed search index events, activity log, task history, autoscan
 events, expired login sessions, device sign-in requests, OAuth sign-in flows, policy
 decision log, and notifications. The log steps also
-create upcoming partitions, which startup creates as well. Every server fires
-the same trigger, so a PostgreSQL advisory lock lets one server run the steps;
-the others record a completed run that did nothing. Each step keeps its
-own retention settings. A failing step does not stop the later ones; the run
-fails if any step failed. Its history entries carry a `steps` array with each
-step's `key`, `name`, and `status`; error text stays in the server log, like
+create upcoming partitions, which startup and an hourly check on each server
+create as well. Every server fires the same trigger, so a PostgreSQL advisory
+lock lets one server run the steps; the others record a completed run that did
+nothing. Each step keeps its own retention settings. A failing step does not
+stop the later ones; the run fails if any step failed. Its history entries carry
+a `steps` array with each step's `key`, `name`, and `status`; error text stays in the server log, like
 other task failures.
 Operational log and client diagnostics cleanup stay separate tasks because
-their caps need a 15-minute cadence.
+their caps need a 15-minute cadence. The hourly check creates operational log
+partitions too, whatever that task's schedule.
 
 `bulk_metadata_enrichment` looks movies and series up with enrichment-only
 metadata providers that batch their requests, such as MDBList, many titles at a
@@ -127,12 +128,15 @@ expand into a whole-history read. Live last-execution summaries have no saved ID
 persisted history entries have opaque string IDs.
 
 History holds finished runs only. While a run is in progress its server holds
-a lease on it in `task_execution_leases` and renews it every 30 seconds. When a
-lease goes three minutes without renewal by the database clock (the server
-crashed or was killed), any API server records the run as `failed` with the
-message `Interrupted: the server stopped before the task finished`, ending at
-its last renewal. A graceful shutdown cancels runs in progress, records them
-the same way, and waits up to five seconds for those writes. The admin API
+a lease on it in `task_execution_leases` and renews it every 30 seconds. When no
+renewal reaches the database for three minutes by its clock, usually because
+the server crashed or was killed, any API server records the run as `failed`
+with the message `Interrupted: the server stopped before the task finished`,
+ending at its last renewal. A server that only lost database access keeps
+running the task, and its real outcome is recorded too when it finishes, so
+that run has two entries. A graceful shutdown cancels runs in progress and
+records each one that stops on the cancellation the same way; a task that
+returns its own error keeps it. It waits up to five seconds for those writes. The admin API
 reports these as ordinary failures. A task's interval counts from its last run
 that wasn't interrupted, so a run cut off by a restart runs again once due.
 Plugin tasks and `sync_watch_providers` run each firing on at most one server,

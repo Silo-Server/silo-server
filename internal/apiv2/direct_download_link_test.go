@@ -73,7 +73,7 @@ type linkTokens struct {
 }
 
 func (l linkTokens) ValidateToken(tok string) (*auth.Claims, error) {
-	if c, ok := l.fake.claims[tok]; ok {
+	if c, err := l.fake.ValidateToken(tok); err == nil {
 		return c, nil
 	}
 	return l.jwt.ValidateToken(tok)

@@ -20,11 +20,8 @@ import {
 } from "@/pages/admin-insights/insightsHelpers";
 import { adminKeys } from "../keys";
 
-export type AdminInsightsCapabilities = V2Result<"GET /api/v2/admin/insights/capabilities">;
 export type AdminInsightsActivity = V2Result<"GET /api/v2/admin/insights/activity">;
-export type AdminInsightsPeople = V2Result<"GET /api/v2/admin/insights/people">;
 export type AdminInsightsDevices = V2Result<"GET /api/v2/admin/insights/devices">;
-export type AdminInsightsBandwidth = V2Result<"GET /api/v2/admin/insights/bandwidth">;
 export type AdminInsightsAI = V2Result<"GET /api/v2/admin/insights/ai">;
 export type AdminInsightsTitles = V2Result<"GET /api/v2/admin/insights/titles">;
 export type AdminInsightsTitle = V2Result<"GET /api/v2/admin/insights/titles/{content_id}">;
@@ -37,6 +34,8 @@ export type AdminInsightsPeopleQuery = V2Query<"GET /api/v2/admin/insights/peopl
 export type AdminInsightsDevicesQuery = V2Query<"GET /api/v2/admin/insights/devices">;
 export type AdminInsightsBandwidthQuery = V2Query<"GET /api/v2/admin/insights/bandwidth">;
 export type AdminInsightsAIQuery = V2Query<"GET /api/v2/admin/insights/ai">;
+export type AdminInsightsDownloadsQuery = V2Query<"GET /api/v2/admin/media-transfers">;
+export type AdminInsightsDownload = V2Result<"GET /api/v2/admin/media-transfers">["items"][number];
 export type AdminInsightsTitlesQuery = V2Query<"GET /api/v2/admin/insights/titles">;
 export type AdminInsightsTitleQuery = V2Query<"GET /api/v2/admin/insights/titles/{content_id}">;
 export type AdminInsightsLibraryQuery = V2Query<"GET /api/v2/admin/insights/library">;
@@ -252,22 +251,6 @@ export function useAdminInsightsActivity(
   );
 }
 
-export function useAdminInsightsPeople(
-  query: AdminInsightsPeopleQuery,
-  options: InsightTabQueryOptions = {},
-) {
-  return useAdminInsightQuery(
-    adminKeys.insightsPeople(query as Record<string, unknown>),
-    (profileContext, signal) =>
-      v2("GET /api/v2/admin/insights/people", {
-        query: withRefreshFlag(query),
-        profileContext,
-        signal,
-      }),
-    options,
-  );
-}
-
 const INSIGHTS_PEOPLE_PAGE_SIZE = 50;
 
 export function useAdminInsightsPeopleInfinite(
@@ -335,6 +318,32 @@ export function useAdminInsightsBandwidth(
       }),
     options,
   );
+}
+
+const INSIGHTS_DOWNLOADS_PAGE_SIZE = 50;
+
+/** Media sent outside playback sessions, newest first. Never cached, so it takes no refresh flag. */
+export function useAdminInsightsDownloads(
+  query: Omit<AdminInsightsDownloadsQuery, "limit" | "cursor">,
+) {
+  const scope = insightsScope();
+  return useInfiniteQuery({
+    queryKey: [...adminKeys.insightsDownloads(query), "infinite", scope],
+    initialPageParam: undefined as string | undefined,
+    queryFn: ({ pageParam, signal }) =>
+      readInsight(scope, (profileContext) =>
+        v2("GET /api/v2/admin/media-transfers", {
+          query: { ...query, limit: INSIGHTS_DOWNLOADS_PAGE_SIZE, cursor: pageParam },
+          profileContext,
+          signal,
+        }),
+      ),
+    getNextPageParam: ({ page }) => (page?.has_more ? page.next_cursor : undefined),
+    staleTime: INSIGHTS_STALE_TIME,
+    placeholderData: (previous, previousQuery) =>
+      readInScope(previousQuery, scope) ? previous : undefined,
+    retry: false,
+  });
 }
 
 export function useAdminInsightsAI(

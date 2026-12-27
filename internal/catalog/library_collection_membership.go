@@ -143,7 +143,7 @@ func previewLiveLibraryCollection(ctx context.Context, pool *pgxpool.Pool, m Lib
 	executor := &QueryExecutor{Pool: pool, Scope: m.Query.MediaScope}
 	def := m.Query
 	if m.Sort != def.Sort {
-		predicate, args, err := collectionDefinitionPredicate(executor, def, access)
+		predicate, args, err := listedDefinitionPredicate(ctx, executor, def, access)
 		if err != nil {
 			return nil, 0, err
 		}

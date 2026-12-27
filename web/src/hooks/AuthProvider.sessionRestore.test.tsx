@@ -5,7 +5,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import authenticationRequired from "../../../contracts/api/v2/fixtures/authentication_required.json";
 
-import { getAccessToken, setAccessToken } from "@/api/client";
+import { getAccessToken, refreshAuthentication, setAccessToken } from "@/api/client";
+import { wasSignedOut } from "@/lib/externalSignIn";
 import {
   clearStoredImpersonationAdminSession,
   loadStoredImpersonationAdminSession,
@@ -156,8 +157,8 @@ describe("AuthProvider session restore", () => {
       refresh_token: "refresh-sam",
       expires_in: 3600,
       next: "/",
+      user: sam,
     });
-    await server.answer(await server.held("GET /api/v2/account/me", "Bearer access-sam"), 200, sam);
     await waitFor(() => expect(screen.getByTestId("auth")).toHaveTextContent(/:sam$/));
 
     await server.answer(lauraRead, lateAnswer.status, lateAnswer.body);
@@ -228,6 +229,48 @@ describe("AuthProvider session restore", () => {
     );
     await waitFor(() => expect(screen.getByTestId("auth")).toHaveTextContent("restored:laura"));
     expect(screen.getByTestId("outage")).toHaveTextContent("false");
+  });
+
+  it("follows another account's sign-in from another tab at the next refresh", async () => {
+    const tokenFor = (userId: number) =>
+      `token.${btoa(JSON.stringify({ user_id: userId, session_id: `session-${userId}` }))}.sig`;
+    render(<Harness oauthPage={false} />);
+    await server.answer(await server.held("POST /api/v2/auth/refresh"), 200, {
+      access_token: tokenFor(1),
+      refresh_token: tokenFor(1),
+      expires_in: 3600,
+    });
+    await server.answer(await server.held("GET /api/v2/account/me"), 200, laura);
+    await waitFor(() => expect(screen.getByTestId("auth")).toHaveTextContent("restored:laura"));
+
+    storage.set(storage.KEYS.REFRESH_TOKEN, tokenFor(2));
+    await act(async () => {
+      expect(await refreshAuthentication()).toBe(false);
+    });
+    const refresh = await server.held("POST /api/v2/auth/refresh");
+    expect(refresh.body).toEqual({ refresh_token: tokenFor(2) });
+    await server.answer(refresh, 200, {
+      access_token: "access-sam",
+      refresh_token: "refresh-sam",
+      expires_in: 3600,
+    });
+    await server.answer(await server.held("GET /api/v2/account/me", "Bearer access-sam"), 200, sam);
+    await waitFor(() => expect(screen.getByTestId("auth")).toHaveTextContent("restored:sam"));
+  });
+
+  it("does not undo a sign-out made in another tab during the boot refresh", async () => {
+    render(<Harness oauthPage={false} />);
+    const refresh = await server.held("POST /api/v2/auth/refresh");
+    localStorage.removeItem(storage.KEYS.REFRESH_TOKEN);
+    await server.answer(refresh, 200, {
+      access_token: "access-laura",
+      refresh_token: "refresh-laura-2",
+      expires_in: 3600,
+    });
+    await waitFor(() => expect(screen.getByTestId("auth")).toHaveTextContent("restored:none"));
+    expect(storage.get(storage.KEYS.REFRESH_TOKEN)).toBeNull();
+    // The login page must not go straight to the only provider and sign in again.
+    expect(wasSignedOut()).toBe(true);
   });
 
   it("discards the stored session when the boot refresh is refused", async () => {

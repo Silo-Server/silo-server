@@ -14,11 +14,13 @@ pre-submission gate are in [CONTRIBUTING.md](CONTRIBUTING.md).
 - PostgreSQL 18 with pgvector, and the PostgreSQL 18 client tools (`pg_dump`, `pg_restore`)
   for backups, including the one taken before startup migrations
 - Redis
-- FFmpeg (transcoding). On macOS, install Homebrew's keg-only full build so
-  text-subtitle burn-in and the complete filter set are available alongside
-  VideoToolbox: `brew install ffmpeg-full`. Silo discovers the Apple Silicon
-  and Intel keg paths automatically when the FFmpeg Path setting is blank; a
-  custom build can be selected explicitly in Admin Settings.
+- FFmpeg (transcoding). `Dockerfile` and `Dockerfile.dev` pin Silo FFmpeg
+  and list its Debian Trixie dependencies. When the FFmpeg Path setting is
+  blank, Silo looks for `/opt/silo-ffmpeg/bin/ffmpeg`, the older Jellyfin
+  install and finally `ffmpeg` on PATH. On macOS, a node checks for its
+  bundled Silo FFmpeg first. It also checks Homebrew's `ffmpeg-full` on
+  Apple Silicon and Intel Macs after the Silo installs. Use
+  `brew install ffmpeg-full` for subtitle and VideoToolbox support.
 - A C compiler and build toolchain (CGO dependencies)
 - pkg-config and the libvips development headers (image processing through bimg)
 
@@ -63,8 +65,11 @@ make dev-backend
 When a migration is pending, the backend backs up the database before applying
 it and refuses to start if it cannot, for example when `pg_dump` 18 is not
 installed (the dev Compose file runs PostgreSQL in a container, so the host may
-have no client). For local development, add `SILO_SKIP_BACKUP_BEFORE_MIGRATE=true`
-to `.env`, or turn off backups (`backup.enabled=false`) on the Backups page. See
+have no client). For local development, add `SILO_BACKUP_BEFORE_UPGRADE=false`
+to `.env`, or turn off **Back up before upgrades** on the Backups page.
+To skip it for one start only, run
+`SILO_SKIP_BACKUP_BEFORE_MIGRATE=true make dev-backend`; in `.env` it would
+skip the backup on every start. See
 [backups](docs/architecture/backups.md#before-upgrades).
 
 The source-built backend listens on `:8080`, while the Vite proxy defaults to
@@ -182,7 +187,7 @@ that can hold millions of rows. Keep locks on existing tables short:
 While iterating:
 
 ```sh
-go test ./internal/<package>/...                 # DB-backed tests skip without a test database URL
+go test -trimpath -count=1 ./internal/<package>/...  # DB-backed tests skip without a test database URL
 cd web && pnpm exec vitest run path/to/test.tsx
 ```
 

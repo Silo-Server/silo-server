@@ -85,6 +85,9 @@ func TestBeforeUpgradeFailsClosedOrSkipsDB(t *testing.T) {
 		"unreadable backup.enabled": func(o *Options) {
 			o.Settings = unreadableSettings{&mapSettings{values: map[string]string{}}, config.BackupEnabledSettingKey}
 		},
+		"unreadable backup.before_upgrade": func(o *Options) {
+			o.Settings = unreadableSettings{&mapSettings{values: map[string]string{}}, config.BackupBeforeUpgradeSettingKey}
+		},
 		"unreadable key acknowledgement": func(o *Options) {
 			o.Settings = unreadableSettings{unconfirmedS3(o), config.BackupS3KeyAcknowledgedSettingKey}
 		},
@@ -118,6 +121,9 @@ func TestBeforeUpgradeFailsClosedOrSkipsDB(t *testing.T) {
 		SkipBeforeUpgradeEnv: func(_ *Options, u *UpgradeOptions) { u.Skip = true },
 		"backups off": func(o *Options, _ *UpgradeOptions) {
 			o.Settings = &mapSettings{values: map[string]string{config.BackupEnabledSettingKey: "false"}}
+		},
+		"backup before upgrades off": func(o *Options, _ *UpgradeOptions) {
+			o.Settings = &mapSettings{values: map[string]string{config.BackupBeforeUpgradeSettingKey: "false"}}
 		},
 		"SQLite user store":    func(o *Options, _ *UpgradeOptions) { o.UserStoreBackend = func() string { return "sqlite" } },
 		"no destination":       func(o *Options, _ *UpgradeOptions) { o.Destination = nil },

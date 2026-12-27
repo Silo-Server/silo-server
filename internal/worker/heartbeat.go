@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"sync"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -21,6 +22,8 @@ type HeartbeatWriter struct {
 	nodeURL  string
 	interval time.Duration
 	stop     chan struct{}
+	stopOnce sync.Once
+	loop     sync.WaitGroup
 }
 
 // NewHeartbeatWriter creates a HeartbeatWriter for the given node identity.
@@ -67,7 +70,7 @@ func (hw *HeartbeatWriter) Beat(ctx context.Context) error {
 
 // Start begins the background heartbeat loop. Runs until Stop is called.
 func (hw *HeartbeatWriter) Start() {
-	go func() {
+	hw.loop.Go(func() {
 		// Beat immediately on start so the node is visible right away.
 		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		if err := hw.Beat(ctx); err != nil {
@@ -90,12 +93,15 @@ func (hw *HeartbeatWriter) Start() {
 				cancel()
 			}
 		}
-	}()
+	})
 }
 
-// Stop signals the heartbeat loop to stop.
+// Stop waits for the heartbeat loop and any in-flight heartbeat to finish.
 func (hw *HeartbeatWriter) Stop() {
-	close(hw.stop)
+	hw.stopOnce.Do(func() {
+		close(hw.stop)
+	})
+	hw.loop.Wait()
 }
 
 // CleanupSelf removes this node's heartbeat row and all its sessions from

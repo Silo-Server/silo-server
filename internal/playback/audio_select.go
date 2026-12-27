@@ -1,8 +1,6 @@
 package playback
 
 import (
-	"strings"
-
 	"github.com/Silo-Server/silo-server/internal/mediatrack"
 	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/userstore"
@@ -83,15 +81,4 @@ func AudioTrackSignatureFromTrack(track models.AudioTrack) *userstore.AudioTrack
 // Atmos (JOC is the E-AC-3 carriage).
 func AtmosAudioTrack(track models.AudioTrack) bool {
 	return mediatrack.AtmosAudioTrack(track)
-}
-
-// BrowserSupportsAudioCodec returns true if the given audio codec can be
-// played natively by web browsers without transcoding.
-func BrowserSupportsAudioCodec(codec string) bool {
-	switch strings.ToLower(codec) {
-	case "aac", "mp3", "opus", "vorbis", "flac":
-		return true
-	default:
-		return false
-	}
 }

@@ -33,11 +33,6 @@ type ForYouRow struct {
 	personalKey string
 }
 
-// ForYouResponse is the grouped response of the For You rows endpoint.
-type ForYouResponse struct {
-	Rows []ForYouRow `json:"rows"`
-}
-
 // TasteCluster represents a sub-profile cluster from k-means.
 type TasteCluster struct {
 	UserID         int       `json:"-"`
@@ -57,15 +52,6 @@ type CowatchPair struct {
 	SimilarItemID string  `json:"similar_item_id"`
 	JaccardScore  float64 `json:"jaccard_score"`
 	CowatchCount  int     `json:"cowatch_count"`
-}
-
-// WatchSignal holds computed watch progress signal data for a single item.
-type WatchSignal struct {
-	MediaItemID   string
-	ProgressPct   float64
-	Completed     bool
-	RewatchCount  int
-	LastWatchedAt time.Time
 }
 
 // Recommender provides recommendation operations. The profile-scoped reads
