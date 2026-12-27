@@ -220,6 +220,11 @@ type FeedTarget struct {
 	Source    SourceRef
 	Kind      tv.SourceKind
 	ChannelID string
+	// Enough, when set, is asked at the feed's first open once the video is
+	// known: true when nobody waits for more, so that the audio's details, of
+	// which only the codec is known by then, hold nothing up. It is called from
+	// the feed's goroutine, for each packet read until it says so.
+	Enough func(StreamInfo) bool
 }
 
 // BlockWriter takes transport stream blocks: whole packets, in order. It

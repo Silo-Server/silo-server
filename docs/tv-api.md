@@ -1480,7 +1480,7 @@ the server a conversion.
 | --- | --- |
 | `video_codecs` | `h264` (8-bit 4:2:0), `hevc` (Main and Main 10), `mpeg2video`. |
 | `audio_codecs` | `aac`, `aac_latm`, `ac3`, `eac3`, `mp2`. |
-| `dynamic_ranges` | The HDR it shows in this form: `hdr10`, `hlg`. Left out, only SDR is given, whatever the player shows in playlists. |
+| `dynamic_ranges` | The HDR it shows in this form: `hdr10`, `hlg`. Left out, only SDR is given, whatever the player shows in playlists. An HDR channel is given this way only with 10-bit video. |
 | `interlaced` | The player deinterlaces H.264 and MPEG-2. |
 
 A list that is left out is empty: without `audio_codecs` only a channel without sound

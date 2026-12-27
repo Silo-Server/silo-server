@@ -537,7 +537,7 @@ func (h *Hub) claimLocked(ctx context.Context, req livetv.JoinRequest, source li
 	in := h.newIngestLocked(id, req, source, settings)
 	h.attachLocked(in, req)
 	target := livetv.FeedTarget{Source: livetv.SourceRef{ID: source.ID, ConfigGeneration: source.ConfigGeneration},
-		Kind: source.Kind, ChannelID: req.ChannelID}
+		Kind: source.Kind, ChannelID: req.ChannelID, Enough: func(info livetv.StreamInfo) bool { return h.allTakeDirect(in, info) }}
 	h.running.Add(1)
 	// The ingest outlives the request that started it: its context is the
 	// hub's, and ending the ingest cancels it.

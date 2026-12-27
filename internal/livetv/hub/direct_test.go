@@ -30,6 +30,12 @@ func TestWhoTakesAStreamAsItCame(t *testing.T) {
 			i.VideoCodec, i.Interlaced, i.BitDepth, i.DynamicRange = livetv.VideoHEVC, false, 10, livetv.DynamicRangeHDR10
 			c.DynamicRanges = []string{livetv.DynamicRangeHDR10} // In playlists alone.
 		},
+		"HDR of 8 bits, which is mislabeled": func(i *livetv.StreamInfo, c *livetv.ClientCapabilities) {
+			i.VideoCodec, i.Interlaced, i.DynamicRange = livetv.VideoHEVC, false, livetv.DynamicRangeHLG
+			direct := *c.Direct
+			direct.DynamicRanges = []string{livetv.DynamicRangeHLG}
+			c.Direct = &direct
+		},
 		"HEVC of a profile few decode": func(i *livetv.StreamInfo, _ *livetv.ClientCapabilities) {
 			i.VideoCodec, i.Interlaced, i.VideoProfile = livetv.VideoHEVC, false, "range_extensions"
 		},
@@ -39,6 +45,48 @@ func TestWhoTakesAStreamAsItCame(t *testing.T) {
 		info, caps := broadcast, takesDirect
 		if change(&info, &caps); caps.TakesDirect(info) {
 			t.Errorf("%s: given as it came", name)
+		}
+	}
+}
+
+func TestHDRIsGivenAsItCameToWhoShowsIt(t *testing.T) {
+	hdr := livetv.StreamInfo{VideoCodec: livetv.VideoHEVC, VideoProfile: "main10", AudioCodec: "ac3", Width: 3840, Height: 2160,
+		BitDepth: 10, Chroma: livetv.Chroma420, DynamicRange: livetv.DynamicRangeHLG}
+	direct := *takesDirect.Direct
+	direct.DynamicRanges = []string{livetv.DynamicRangeHDR10}
+	caps := livetv.ClientCapabilities{Direct: &direct}
+	if caps.TakesDirect(hdr) {
+		t.Error("a range the player does not name")
+	}
+	if hdr.DynamicRange = livetv.DynamicRangeHDR10; !caps.TakesDirect(hdr) {
+		t.Error("the range it names was refused")
+	}
+}
+
+// The open waits for the audio's details as long as one who waits for it needs
+// them: a packager copies the audio only when it knows them.
+func TestTheOpenWaitsForAudioAPackagerNeeds(t *testing.T) {
+	f := newDirectFixture(t, Config{})
+	f.feeder.ready = make(chan struct{})
+	enough := func() bool {
+		f.feeder.mu.Lock()
+		ask := f.feeder.target.Enough
+		f.feeder.mu.Unlock()
+		return ask != nil && ask(broadcast)
+	}
+	joined := make(chan error, 2)
+	join := func(id string, caps livetv.ClientCapabilities) {
+		_, err := f.tune(t.Context(), id, "c1", caps)
+		joined <- err
+	}
+	go join("tv", takesDirect)
+	waitFor(t, enough)
+	go join("browser", livetv.ClientCapabilities{})
+	waitFor(t, func() bool { return !enough() })
+	close(f.feeder.ready)
+	for range 2 {
+		if err := <-joined; err != nil {
+			t.Error(err)
 		}
 	}
 }

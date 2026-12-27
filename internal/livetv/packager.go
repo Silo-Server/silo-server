@@ -85,7 +85,7 @@ func (c ClientCapabilities) TakesDirect(info StreamInfo) bool {
 	case info.BitDepth != 8 && (info.VideoCodec != VideoHEVC || info.BitDepth != 10):
 	case info.VideoCodec == VideoHEVC && info.VideoProfile != "main" && info.VideoProfile != "main10":
 	case info.Interlaced && (!d.Interlaced || info.VideoCodec == VideoHEVC):
-	case info.DynamicRange != "" && !slices.Contains(d.DynamicRanges, info.DynamicRange):
+	case info.DynamicRange != "" && (info.BitDepth != 10 || !slices.Contains(d.DynamicRanges, info.DynamicRange)):
 	case c.MaxWidth > 0 && info.Width > c.MaxWidth, c.MaxHeight > 0 && info.Height > c.MaxHeight:
 	default:
 		return info.AudioCodec == "" || slices.Contains(d.AudioCodecs, info.AudioCodec)

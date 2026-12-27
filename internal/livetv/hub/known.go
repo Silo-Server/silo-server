@@ -45,11 +45,21 @@ func (h *Hub) rememberLocked(in *ingest) {
 	if held.at.IsZero() && len(h.known) >= maxKnown {
 		clear(h.known)
 	}
-	if held.info != in.latest {
+	if !sameVideo(held.info, in.latest) {
 		held.hevcBitrate, held.tooLarge = 0, time.Time{}
 	}
 	held.info, held.at, held.revision = in.latest, h.cfg.Now(), in.source.Revision
 	h.known[in.channelID] = held
+}
+
+// sameVideo reports two finds of a channel with the same video, which is what a
+// copy's rate and a conversion's size are about. The audio's details are not
+// always waited for (livetv.FeedTarget.Enough).
+func sameVideo(a, b livetv.StreamInfo) bool {
+	for _, info := range []*livetv.StreamInfo{&a, &b} {
+		info.AudioChannels, info.AudioSampleRate, info.AudioProfile, info.AudioCoreProfile = 0, 0, "", ""
+	}
+	return a == b
 }
 
 func (h *Hub) rememberRateLocked(in *ingest, bitrate int64) {

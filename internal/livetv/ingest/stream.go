@@ -157,7 +157,7 @@ func openStream(ctx context.Context, client *http.Client, req func(context.Conte
 		}
 		return fail(err)
 	}
-	p, err := probeStream(probeCtx, body)
+	p, err := probeStream(probeCtx, body, enoughAtFirst(ctx))
 	if segments, ok := body.(*hlsReader); ok && err != nil && !errors.Is(err, livetv.ErrUnsupportedSource) {
 		// The reading failed before the stream was valid: its own reason
 		// (a refused redirect, a status) is the open's.

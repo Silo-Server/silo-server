@@ -96,8 +96,11 @@ type probe struct {
 // livetv.ErrStreamUnreadable: a source sends such in a channel's place, for a
 // while. A body that ends or fails first is livetv.ErrUpstreamUnavailable.
 // The caller bounds the time it takes.
-func probeStream(ctx context.Context, r io.Reader) (probe, error) {
-	p := &prober{ctx: ctx, r: r, now: time.Now}
+//
+// enough, when not nil, ends the wait for the audio's details
+// (livetv.FeedTarget.Enough).
+func probeStream(ctx context.Context, r io.Reader, enough func(livetv.StreamInfo) bool) (probe, error) {
+	p := &prober{ctx: ctx, r: r, now: time.Now, enough: enough}
 	return p.run()
 }
 
@@ -139,6 +142,7 @@ type prober struct {
 	// waitsUntil is how long H.264 is read for past probeHeaderBytes, by now.
 	waitsUntil time.Time
 	now        func() time.Time
+	enough     func(livetv.StreamInfo) bool
 }
 
 func (p *prober) fill(want int) error {
@@ -167,6 +171,9 @@ func (p *prober) run() (probe, error) {
 	}
 	at := p.start
 	for !p.mapped || !p.videoDone || !p.audioDone {
+		if p.mapped && p.videoDone && p.enough != nil && p.enough(p.info) {
+			break
+		}
 		if p.videoDone && p.videoDoneAt == 0 {
 			p.videoDoneAt = max(len(p.buf)-p.start, 1)
 		}

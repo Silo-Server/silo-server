@@ -22,6 +22,19 @@ func directRing(in *ingest, v *viewer) (*Ring, bool) {
 	return ring, ok && v.caps.TakesDirect(in.latest) && !ring.reformed()
 }
 
+// allTakeDirect reports that everyone who waits for the stream is given it as it
+// came: a packager would want to know more of its audio.
+func (h *Hub) allTakeDirect(in *ingest, info livetv.StreamInfo) bool {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	for _, v := range in.viewers {
+		if !v.caps.TakesDirect(info) {
+			return false
+		}
+	}
+	return len(in.viewers) > 0
+}
+
 // SessionReader is livetv.Hub.SessionReader.
 func (h *Hub) SessionReader(ctx context.Context, sessionID string, behind, most time.Duration) (livetv.RingReader, error) {
 	h.mu.Lock()
