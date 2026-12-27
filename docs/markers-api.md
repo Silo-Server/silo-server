@@ -118,11 +118,18 @@ The daily **Share detected markers** task is scheduled at 04:00 in server-local
 time by default, after local detection at 03:30. Each scheduled run starts at a
 random point in the four hours after its configured time, so servers in one
 time zone do not reach a shared provider together; a manual run starts at once.
-A run waits out a provider's short rate limit and ends at a longer one. When
+A run waits out a provider's rate limit of up to 2 minutes and sends the marker
+again. It ends at a limit of more than 10 minutes, or one without a time. When
 every submission for a file fails, the run waits 30 seconds before the next
 file, doubling for each further failed file in a row up to 10 minutes. Any
 provider answer, a refusal included, resets the wait. After the ninth failed
 file in a row the run ends, and the next scheduled run tries again.
+
+A limit between 2 and 10 minutes also fails the marker, so that one a provider
+keeps answering this way does not hold back the ones after it. So does a
+shorter limit after 20 waits in a row. The run then waits at least as long as
+the provider asked before the next file, even if another provider took this
+one. It ends at the ninth such file in a row for that provider.
 
 Contribution is off for a new provider unless its plugin manifest asks
 otherwise. The capability metadata keys `default_contribute_enabled`,

@@ -1,0 +1,2 @@
+# One marker a provider refuses every day keeps the rest from being shared.
+./internal/taskmanager/tasks TestContributeMarkersGetsPastARefusedMarkerDB
