@@ -12,6 +12,8 @@ export function supportedMediaTypesForConfig(
   if (options.supported_media_types?.length && (!detected || detected === kind)) {
     return options.supported_media_types.map((option) => option.value);
   }
-  if (source && serverKind(source) === kind) return source.supported_media_types ?? [];
+  if (source?.supported_media_types?.length && serverKind(source) === kind) {
+    return source.supported_media_types;
+  }
   return kind ? undefined : [];
 }

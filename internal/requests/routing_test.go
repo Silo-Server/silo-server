@@ -90,6 +90,14 @@ func TestRoutingUsesDeclaredMediaNotServiceNames(t *testing.T) {
 	in := routerInst("a")
 	in.SupportedMediaTypes = []string{"series"}
 	in.PluginConfig = map[string]any{"service_kind": "custom", "is_4k": false}
+	if err := validateInstance(&in); err != nil {
+		t.Fatalf("declared series: %v", err)
+	}
+	empty := in
+	empty.SupportedMediaTypes = nil
+	if err := validateInstance(&empty); err == nil {
+		t.Fatal("tiered router with no declared media could be saved as both")
+	}
 	layout, problem := standardLayout([]Integration{in})
 	if problem != "" || len(layout) != 1 || layout[0].MediaType != MediaTypeSeries {
 		t.Fatalf("layout = %v (%s), want only series", layout, problem)

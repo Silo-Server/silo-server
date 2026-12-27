@@ -83,6 +83,9 @@ it("takes a connection's media types from its plugin and keeps older connections
   expect(serverServesMediaType(saved, "series")).toBe(false);
   expect(supportedMediaTypesForConfig(config, saved)).toEqual(["movie"]);
   expect(supportedMediaTypesForConfig(config, null)).toBeUndefined();
+  expect(
+    supportedMediaTypesForConfig(config, { ...saved, supported_media_types: [] }),
+  ).toBeUndefined();
   expect(supportedMediaTypesForConfig({ service_kind: "new" }, saved, options)).toBeUndefined();
   expect(supportedMediaTypesForConfig({}, null)).toEqual([]);
 });

@@ -1687,6 +1687,9 @@ func validateInstance(in *Integration) error {
 	if in.InstallationID == nil {
 		return fmt.Errorf("%w: installation_id is required", ErrInvalidInput)
 	}
+	if !selfRouted(*in) && len(in.SupportedMediaTypes) == 0 {
+		return &ValidationError{FieldErrors: map[string]string{"supported_media_types": "Choose movies, series, or both for this connection."}}
+	}
 	// The is_default/is_4k/is_default_4k cross-field consistency check is owned by
 	// the request_router plugin's Validate RPC, which surfaces it as an inline
 	// field error (better UX than a generic host 400). See validateViaPlugin.
@@ -2594,12 +2597,6 @@ func (s *Service) ensureRoutingFacts(ctx context.Context, req *Request, routes [
 	}
 	detail := s.requestDetail(ctx, req.MediaType, req.TMDBID)
 	if detail == nil {
-		if isStandardRouting(routes, req.MediaType) {
-			// Standard's only condition is anime, which the request's stored
-			// anime flag already answers, so it is sent without the facts.
-			req.RoutingFacts.Anime = req.IsAnime
-			return nil
-		}
 		if !routesUseConditions(routes, req.MediaType) {
 			// Only Everything else decides: the facts would
 			// not change where the request goes, so it is sent without them.
