@@ -94155,7 +94155,7 @@
   "web.admin.tasks.task.reconcile_requests.description": [
     {
       "type": 0,
-      "value": "Kontrollerar godkända och aktiva medieförfrågningar mot Radarr, Sonarr och Silos katalog"
+      "value": "Kontrollerar godkända och aktiva medieförfrågningar mot plugins för förfrågningar och Silos katalog"
     }
   ],
   "web.admin.tasks.task.reconcile_requests.name": [
@@ -94227,7 +94227,7 @@
   "web.admin.tasks.task.refresh_request_downloads.description": [
     {
       "type": 0,
-      "value": "Uppdaterar nedladdningsförloppet för medieförfrågningar som Radarr, Sonarr eller ett annat plugin för förfrågningar laddar ned"
+      "value": "Uppdaterar nedladdningsförloppet för medieförfrågningar som ett plugin för förfrågningar laddar ned"
     }
   ],
   "web.admin.tasks.task.refresh_request_downloads.name": [
@@ -190049,7 +190049,7 @@
   "web.wrapped.inviteDescription": [
     {
       "type": 0,
-      "value": "Se tillbaka på filmerna, serierna och stunderna som präglade ditt år."
+      "value": "Återupplev berättelserna som fyllde ditt år och se vad de säger om dig."
     }
   ],
   "web.wrapped.inviteDismiss": [
@@ -190260,6 +190260,142 @@
     {
       "type": 0,
       "value": "Det gick inte att dela sammanfattningsbilden. Använd Spara PNG för att ladda ned den."
+    }
+  ],
+  "web.wrapped.signs.binger.name": [
+    {
+      "type": 0,
+      "value": "Kometen"
+    }
+  ],
+  "web.wrapped.signs.binger.reading": [
+    {
+      "type": 0,
+      "value": "När en serie väl har fångat dig flyger du rakt igenom berättelsen. Att stanna vid eftertexterna är helt frivilligt för dig."
+    }
+  ],
+  "web.wrapped.signs.card": [
+    {
+      "type": 0,
+      "value": "Mitt tecken i år: "
+    },
+    {
+      "type": 1,
+      "value": "sign"
+    }
+  ],
+  "web.wrapped.signs.cardPrivacy": [
+    {
+      "type": 0,
+      "value": "Innehåller bara året, sammanfattande antal, ett månadsdiagram och ditt tecken. Utelämnar profilnamn, titlar och visningsdatum."
+    }
+  ],
+  "web.wrapped.signs.cinephile.name": [
+    {
+      "type": 0,
+      "value": "Sammetsridån"
+    }
+  ],
+  "web.wrapped.signs.cinephile.reading": [
+    {
+      "type": 0,
+      "value": "En avslutad berättelse passar dig bäst. Du älskar en film som bygger upp en hel värld och ändå vet när ridån ska gå ned."
+    }
+  ],
+  "web.wrapped.signs.explorer.name": [
+    {
+      "type": 0,
+      "value": "Den öppna kartan"
+    }
+  ],
+  "web.wrapped.signs.explorer.reading": [
+    {
+      "type": 0,
+      "value": "Nyfikenheten styr dig åt alla håll. Du strövar genom hela biblioteket och får alla att gissa vad som kommer härnäst."
+    }
+  ],
+  "web.wrapped.signs.footnote": [
+    {
+      "type": 0,
+      "value": "Baserat på din visningshistorik. Inga planeter rådfrågades."
+    }
+  ],
+  "web.wrapped.signs.heading": [
+    {
+      "type": 0,
+      "value": "Ditt tecken i år"
+    }
+  ],
+  "web.wrapped.signs.loyalist.name": [
+    {
+      "type": 0,
+      "value": "Ankaret"
+    }
+  ],
+  "web.wrapped.signs.loyalist.reading": [
+    {
+      "type": 0,
+      "value": "Andra serier väntar artigt på sin tur. Du kastar ankar i en favoritserie och stannar tills varje vrå känns bekant."
+    }
+  ],
+  "web.wrapped.signs.moon.dawn": [
+    {
+      "type": 0,
+      "value": "Morgonmåne: du börjar gärna dagen med en berättelse som redan är i full gång."
+    }
+  ],
+  "web.wrapped.signs.moon.day": [
+    {
+      "type": 0,
+      "value": "Dagsljusmåne: du väntar aldrig på kvällen för att njuta av en bra berättelse."
+    }
+  ],
+  "web.wrapped.signs.moon.evening": [
+    {
+      "type": 0,
+      "value": "Kvällsmåne: du föredrar den klassiska stunden när dagen saktar in och skärmen lyser."
+    }
+  ],
+  "web.wrapped.signs.moon.night": [
+    {
+      "type": 0,
+      "value": "Nattmåne: dina favoritberättelser lyser som starkast när världen har tystnat."
+    }
+  ],
+  "web.wrapped.signs.oldSoul.name": [
+    {
+      "type": 0,
+      "value": "Bärnstenslyktan"
+    }
+  ],
+  "web.wrapped.signs.oldSoul.reading": [
+    {
+      "type": 0,
+      "value": "Alla andra jagar den senaste releasen medan du lugnt väljer klassikerna. Bra berättelser bleknar aldrig, och det vet du."
+    }
+  ],
+  "web.wrapped.signs.rewatcher.name": [
+    {
+      "type": 0,
+      "value": "Den återvändande stjärnan"
+    }
+  ],
+  "web.wrapped.signs.rewatcher.reading": [
+    {
+      "type": 0,
+      "value": "Du vet redan hur det slutar, men du trycker på play ändå. Du ser nya detaljer där andra tycker att berättelsen är slut."
+    }
+  ],
+  "web.wrapped.signs.ritual.name": [
+    {
+      "type": 0,
+      "value": "Det stadiga tidvattnet"
+    }
+  ],
+  "web.wrapped.signs.ritual.reading": [
+    {
+      "type": 0,
+      "value": "Som tidvattnet håller du en naturlig rytm. Du gör plats för en berättelse dag efter dag, och din kalender räknar nästan med det."
     }
   ],
   "web.wrapped.step": [

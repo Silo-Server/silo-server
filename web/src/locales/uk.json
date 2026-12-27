@@ -110406,7 +110406,7 @@
   "web.admin.tasks.task.reconcile_requests.description": [
     {
       "type": 0,
-      "value": "Звіряє схвалені й активні медіазапити з Radarr, Sonarr і каталогом Silo"
+      "value": "Звіряє схвалені й активні медіазапити з плагінами запитів і каталогом Silo"
     }
   ],
   "web.admin.tasks.task.reconcile_requests.name": [
@@ -110478,7 +110478,7 @@
   "web.admin.tasks.task.refresh_request_downloads.description": [
     {
       "type": 0,
-      "value": "Оновлює прогрес завантаження медіазапитів, які завантажує Radarr, Sonarr або інший плагін запитів"
+      "value": "Оновлює прогрес завантаження медіазапитів, які завантажує плагін запитів"
     }
   ],
   "web.admin.tasks.task.refresh_request_downloads.name": [
@@ -222229,7 +222229,7 @@
   "web.wrapped.inviteDescription": [
     {
       "type": 0,
-      "value": "Згадайте фільми, серіали й моменти, якими запам’ятався ваш рік."
+      "value": "Згадайте історії, якими був сповнений ваш рік, і дізнайтеся, що вони розповідають про вас."
     }
   ],
   "web.wrapped.inviteDismiss": [
@@ -222466,6 +222466,142 @@
     {
       "type": 0,
       "value": "Не вдалося поширити зображення з підсумками. Щоб завантажити його, виберіть «Зберегти PNG»."
+    }
+  ],
+  "web.wrapped.signs.binger.name": [
+    {
+      "type": 0,
+      "value": "Комета"
+    }
+  ],
+  "web.wrapped.signs.binger.reading": [
+    {
+      "type": 0,
+      "value": "Щойно серіал вас захопить, ви мчите сюжетом без зупинок. Зупинятися на титрах для вас – суто за бажанням."
+    }
+  ],
+  "web.wrapped.signs.card": [
+    {
+      "type": 0,
+      "value": "Мій знак цього року: "
+    },
+    {
+      "type": 1,
+      "value": "sign"
+    }
+  ],
+  "web.wrapped.signs.cardPrivacy": [
+    {
+      "type": 0,
+      "value": "Містить лише рік, загальні підсумки, щомісячну діаграму та ваш знак. Не містить імен профілів, назв і дат переглядів."
+    }
+  ],
+  "web.wrapped.signs.cinephile.name": [
+    {
+      "type": 0,
+      "value": "Оксамитова завіса"
+    }
+  ],
+  "web.wrapped.signs.cinephile.reading": [
+    {
+      "type": 0,
+      "value": "Вам найбільше пасує завершена історія. Ви любите фільми, що вибудовують цілий світ і все ж знають, коли опустити завісу."
+    }
+  ],
+  "web.wrapped.signs.explorer.name": [
+    {
+      "type": 0,
+      "value": "Відкрита мапа"
+    }
+  ],
+  "web.wrapped.signs.explorer.reading": [
+    {
+      "type": 0,
+      "value": "Цікавість веде вас у всіх напрямках. Ви мандруєте всією бібліотекою, і ніхто не може вгадати, що буде далі."
+    }
+  ],
+  "web.wrapped.signs.footnote": [
+    {
+      "type": 0,
+      "value": "На основі вашої історії переглядів. Планет ніхто не питав."
+    }
+  ],
+  "web.wrapped.signs.heading": [
+    {
+      "type": 0,
+      "value": "Ваш знак цього року"
+    }
+  ],
+  "web.wrapped.signs.loyalist.name": [
+    {
+      "type": 0,
+      "value": "Якір"
+    }
+  ],
+  "web.wrapped.signs.loyalist.reading": [
+    {
+      "type": 0,
+      "value": "Інші серіали чемно чекають своєї черги. Ви кидаєте якір в улюбленому серіалі й лишаєтеся, доки кожен куточок не стане рідним."
+    }
+  ],
+  "web.wrapped.signs.moon.dawn": [
+    {
+      "type": 0,
+      "value": "Ранковий Місяць: ви любите починати день з історії, що вже розгортається."
+    }
+  ],
+  "web.wrapped.signs.moon.day": [
+    {
+      "type": 0,
+      "value": "Денний Місяць: ви ніколи не чекаєте вечора, щоб насолодитися гарною історією."
+    }
+  ],
+  "web.wrapped.signs.moon.evening": [
+    {
+      "type": 0,
+      "value": "Вечірній Місяць: ви обираєте класичну годину, коли день сповільнюється, а екран світиться."
+    }
+  ],
+  "web.wrapped.signs.moon.night": [
+    {
+      "type": 0,
+      "value": "Нічний Місяць: ваші улюблені історії сяють найяскравіше, коли світ затихає."
+    }
+  ],
+  "web.wrapped.signs.oldSoul.name": [
+    {
+      "type": 0,
+      "value": "Бурштиновий ліхтар"
+    }
+  ],
+  "web.wrapped.signs.oldSoul.reading": [
+    {
+      "type": 0,
+      "value": "Усі женуться за новинками, а ви спокійно обираєте класику. Великі історії не тьмяніють, і ви це знаєте."
+    }
+  ],
+  "web.wrapped.signs.rewatcher.name": [
+    {
+      "type": 0,
+      "value": "Зірка, що повертається"
+    }
+  ],
+  "web.wrapped.signs.rewatcher.reading": [
+    {
+      "type": 0,
+      "value": "Ви вже знаєте, чим усе закінчиться, але все одно вмикаєте знову. Ви помічаєте нові деталі там, де інші вважають історію завершеною."
+    }
+  ],
+  "web.wrapped.signs.ritual.name": [
+    {
+      "type": 0,
+      "value": "Сталий приплив"
+    }
+  ],
+  "web.wrapped.signs.ritual.reading": [
+    {
+      "type": 0,
+      "value": "Як приплив, ви тримаєте природний ритм. День у день ви знаходите час для історії, і ваш календар уже майже на це чекає."
     }
   ],
   "web.wrapped.step": [

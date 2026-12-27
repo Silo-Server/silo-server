@@ -102112,7 +102112,7 @@
   "web.admin.tasks.task.reconcile_requests.description": [
     {
       "type": 0,
-      "value": "Confronta le richieste di contenuti approvate e attive con Radarr, Sonarr e il catalogo di Silo"
+      "value": "Confronta le richieste di contenuti approvate e attive con i plugin di richieste e il catalogo di Silo"
     }
   ],
   "web.admin.tasks.task.reconcile_requests.name": [
@@ -102184,7 +102184,7 @@
   "web.admin.tasks.task.refresh_request_downloads.description": [
     {
       "type": 0,
-      "value": "Aggiorna l’avanzamento del download delle richieste di contenuti che Radarr, Sonarr o un altro plugin di richieste sta scaricando"
+      "value": "Aggiorna l’avanzamento del download delle richieste di contenuti che un plugin di richieste sta scaricando"
     }
   ],
   "web.admin.tasks.task.refresh_request_downloads.name": [
@@ -205761,7 +205761,7 @@
   "web.wrapped.inviteDescription": [
     {
       "type": 0,
-      "value": "Ripercorri i film, le serie e i momenti che hanno segnato il tuo anno."
+      "value": "Ripercorri le storie che hanno riempito il tuo anno e scopri cosa dicono di te."
     }
   ],
   "web.wrapped.inviteDismiss": [
@@ -205979,6 +205979,142 @@
     {
       "type": 0,
       "value": "Impossibile condividere l’immagine di riepilogo. Usa Salva PNG per scaricarla."
+    }
+  ],
+  "web.wrapped.signs.binger.name": [
+    {
+      "type": 0,
+      "value": "La cometa"
+    }
+  ],
+  "web.wrapped.signs.binger.reading": [
+    {
+      "type": 0,
+      "value": "Quando una serie ti conquista, attraversi la storia tutta d’un fiato. Fermarti ai titoli di coda, per te, è del tutto facoltativo."
+    }
+  ],
+  "web.wrapped.signs.card": [
+    {
+      "type": 0,
+      "value": "Il mio segno quest’anno: "
+    },
+    {
+      "type": 1,
+      "value": "sign"
+    }
+  ],
+  "web.wrapped.signs.cardPrivacy": [
+    {
+      "type": 0,
+      "value": "Include solo l’anno, i conteggi riepilogativi, un grafico mensile e il tuo segno. Esclude i nomi dei profili, i titoli e le date di visione."
+    }
+  ],
+  "web.wrapped.signs.cinephile.name": [
+    {
+      "type": 0,
+      "value": "Il sipario di velluto"
+    }
+  ],
+  "web.wrapped.signs.cinephile.reading": [
+    {
+      "type": 0,
+      "value": "Una storia completa è ciò che fa per te. Ami i film che costruiscono un mondo intero e sanno ancora quando chiudere il sipario."
+    }
+  ],
+  "web.wrapped.signs.explorer.name": [
+    {
+      "type": 0,
+      "value": "La mappa aperta"
+    }
+  ],
+  "web.wrapped.signs.explorer.reading": [
+    {
+      "type": 0,
+      "value": "La curiosità ti porta in ogni direzione. Esplori tutta la libreria e nessuno indovina mai cosa sceglierai dopo."
+    }
+  ],
+  "web.wrapped.signs.footnote": [
+    {
+      "type": 0,
+      "value": "Basato sulla tua cronologia di visione. Nessun pianeta è stato consultato."
+    }
+  ],
+  "web.wrapped.signs.heading": [
+    {
+      "type": 0,
+      "value": "Il tuo segno quest’anno"
+    }
+  ],
+  "web.wrapped.signs.loyalist.name": [
+    {
+      "type": 0,
+      "value": "L’ancora"
+    }
+  ],
+  "web.wrapped.signs.loyalist.reading": [
+    {
+      "type": 0,
+      "value": "Le altre serie aspettano educatamente il loro turno. Tu getti l’ancora nella tua serie preferita e resti finché ogni angolo ti è familiare."
+    }
+  ],
+  "web.wrapped.signs.moon.dawn": [
+    {
+      "type": 0,
+      "value": "Luna del mattino: ti piace iniziare la giornata con una storia già in corso."
+    }
+  ],
+  "web.wrapped.signs.moon.day": [
+    {
+      "type": 0,
+      "value": "Luna diurna: non aspetti mai la sera per goderti una bella storia."
+    }
+  ],
+  "web.wrapped.signs.moon.evening": [
+    {
+      "type": 0,
+      "value": "Luna della sera: preferisci l’ora classica, quando il giorno rallenta e lo schermo si illumina."
+    }
+  ],
+  "web.wrapped.signs.moon.night": [
+    {
+      "type": 0,
+      "value": "Luna della notte: le tue storie preferite brillano di più quando il mondo si fa silenzioso."
+    }
+  ],
+  "web.wrapped.signs.oldSoul.name": [
+    {
+      "type": 0,
+      "value": "La lanterna d’ambra"
+    }
+  ],
+  "web.wrapped.signs.oldSoul.reading": [
+    {
+      "type": 0,
+      "value": "Mentre tutti inseguono l’ultima uscita, tu scegli i classici con calma. Le grandi storie non sbiadiscono mai, e lo sai bene."
+    }
+  ],
+  "web.wrapped.signs.rewatcher.name": [
+    {
+      "type": 0,
+      "value": "La stella che ritorna"
+    }
+  ],
+  "web.wrapped.signs.rewatcher.reading": [
+    {
+      "type": 0,
+      "value": "Sai già come va a finire, eppure premi play lo stesso. Noti nuovi dettagli dove gli altri pensano che la storia sia finita."
+    }
+  ],
+  "web.wrapped.signs.ritual.name": [
+    {
+      "type": 0,
+      "value": "La marea costante"
+    }
+  ],
+  "web.wrapped.signs.ritual.reading": [
+    {
+      "type": 0,
+      "value": "Come la marea, segui un ritmo naturale. Fai spazio a una storia giorno dopo giorno, e il tuo calendario quasi se lo aspetta."
     }
   ],
   "web.wrapped.step": [

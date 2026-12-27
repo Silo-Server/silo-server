@@ -102385,7 +102385,7 @@
   "web.admin.tasks.task.reconcile_requests.description": [
     {
       "type": 0,
-      "value": "Provjerava odobrene i aktivne zahtjeve za medije u odnosu na Radarr, Sonarr i katalog Silo"
+      "value": "Provjerava odobrene i aktivne zahtjeve za medije u odnosu na dodatke za zahtjeve i katalog Silo"
     }
   ],
   "web.admin.tasks.task.reconcile_requests.name": [
@@ -102457,7 +102457,7 @@
   "web.admin.tasks.task.refresh_request_downloads.description": [
     {
       "type": 0,
-      "value": "Osvježava napredak preuzimanja zahtjeva za medije koje preuzima Radarr, Sonarr ili drugi dodatak za zahtjeve"
+      "value": "Osvježava napredak preuzimanja zahtjeva za medije koje preuzima dodatak za zahtjeve"
     }
   ],
   "web.admin.tasks.task.refresh_request_downloads.name": [
@@ -206504,7 +206504,7 @@
   "web.wrapped.inviteDescription": [
     {
       "type": 0,
-      "value": "Prisjetite se filmova, serija i trenutaka koji su obilježili vašu godinu."
+      "value": "Prisjetite se priča koje su ispunile vašu godinu i otkrijte što govore o vama."
     }
   ],
   "web.wrapped.inviteDismiss": [
@@ -206722,6 +206722,142 @@
     {
       "type": 0,
       "value": "Nije moguće podijeliti sliku sažetka. Odaberite „Spremi PNG“ da biste je preuzeli."
+    }
+  ],
+  "web.wrapped.signs.binger.name": [
+    {
+      "type": 0,
+      "value": "Komet"
+    }
+  ],
+  "web.wrapped.signs.binger.reading": [
+    {
+      "type": 0,
+      "value": "Kad vas serija uvuče, priču proletite u jednom dahu. Zaustavljanje na odjavnoj špici za vas je potpuno neobavezno."
+    }
+  ],
+  "web.wrapped.signs.card": [
+    {
+      "type": 0,
+      "value": "Moj znak ove godine: "
+    },
+    {
+      "type": 1,
+      "value": "sign"
+    }
+  ],
+  "web.wrapped.signs.cardPrivacy": [
+    {
+      "type": 0,
+      "value": "Uključuje samo godinu, zbirne brojke, mjesečni grafikon i vaš znak. Ne uključuje imena profila, naslove ni datume gledanja."
+    }
+  ],
+  "web.wrapped.signs.cinephile.name": [
+    {
+      "type": 0,
+      "value": "Baršunasti zastor"
+    }
+  ],
+  "web.wrapped.signs.cinephile.reading": [
+    {
+      "type": 0,
+      "value": "Najbolje vam pristaje cjelovita priča. Volite film koji izgradi cijeli svijet, a ipak zna kada spustiti zastor."
+    }
+  ],
+  "web.wrapped.signs.explorer.name": [
+    {
+      "type": 0,
+      "value": "Otvorena karta"
+    }
+  ],
+  "web.wrapped.signs.explorer.reading": [
+    {
+      "type": 0,
+      "value": "Znatiželja vas vodi na sve strane. Lutate cijelom medijatekom, a nitko ne može pogoditi što slijedi."
+    }
+  ],
+  "web.wrapped.signs.footnote": [
+    {
+      "type": 0,
+      "value": "Na temelju vaše povijesti gledanja. Planeti nisu konzultirani."
+    }
+  ],
+  "web.wrapped.signs.heading": [
+    {
+      "type": 0,
+      "value": "Vaš znak ove godine"
+    }
+  ],
+  "web.wrapped.signs.loyalist.name": [
+    {
+      "type": 0,
+      "value": "Sidro"
+    }
+  ],
+  "web.wrapped.signs.loyalist.reading": [
+    {
+      "type": 0,
+      "value": "Ostale serije pristojno čekaju svoj red. Vi bacite sidro u omiljenoj seriji i ostajete dok vam svaki kutak ne postane poznat."
+    }
+  ],
+  "web.wrapped.signs.moon.dawn": [
+    {
+      "type": 0,
+      "value": "Jutarnji mjesec: volite započeti dan pričom koja je već u tijeku."
+    }
+  ],
+  "web.wrapped.signs.moon.day": [
+    {
+      "type": 0,
+      "value": "Dnevni mjesec: nikad ne čekate večer da biste uživali u dobroj priči."
+    }
+  ],
+  "web.wrapped.signs.moon.evening": [
+    {
+      "type": 0,
+      "value": "Večernji mjesec: najdraži vam je klasični termin, kad dan usporava, a zaslon svijetli."
+    }
+  ],
+  "web.wrapped.signs.moon.night": [
+    {
+      "type": 0,
+      "value": "Noćni mjesec: vaše omiljene priče najjače sjaje kad svijet utihne."
+    }
+  ],
+  "web.wrapped.signs.oldSoul.name": [
+    {
+      "type": 0,
+      "value": "Jantarna svjetiljka"
+    }
+  ],
+  "web.wrapped.signs.oldSoul.reading": [
+    {
+      "type": 0,
+      "value": "Svi ostali jure za najnovijim izdanjima, a vi mirno birate klasike. Sjajne priče nikad ne blijede i vi to znate."
+    }
+  ],
+  "web.wrapped.signs.rewatcher.name": [
+    {
+      "type": 0,
+      "value": "Zvijezda povratnica"
+    }
+  ],
+  "web.wrapped.signs.rewatcher.reading": [
+    {
+      "type": 0,
+      "value": "Već znate kako završava, ali ipak pokrenete reprodukciju. Primjećujete nove detalje ondje gdje drugi misle da je priča završena."
+    }
+  ],
+  "web.wrapped.signs.ritual.name": [
+    {
+      "type": 0,
+      "value": "Postojana plima"
+    }
+  ],
+  "web.wrapped.signs.ritual.reading": [
+    {
+      "type": 0,
+      "value": "Poput plime, držite se prirodnog ritma. Dan za danom odvojite vrijeme za priču, a vaš kalendar to gotovo i očekuje."
     }
   ],
   "web.wrapped.step": [

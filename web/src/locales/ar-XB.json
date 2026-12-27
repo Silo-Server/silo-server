@@ -98983,7 +98983,7 @@
   "web.admin.tasks.task.reconcile_requests.description": [
     {
       "type": 0,
-      "value": "\u200F\u202EChecks approved and active media requests against Radarr, Sonarr, and the Silo catalog\u202C"
+      "value": "\u200F\u202EChecks approved and active media requests against request plugins and the Silo catalog\u202C"
     }
   ],
   "web.admin.tasks.task.reconcile_requests.name": [
@@ -99055,7 +99055,7 @@
   "web.admin.tasks.task.refresh_request_downloads.description": [
     {
       "type": 0,
-      "value": "\u200F\u202ERefreshes the download progress of media requests that Radarr, Sonarr, or another request plugin is downloading\u202C"
+      "value": "\u200F\u202ERefreshes download progress for media requests that a request plugin is downloading\u202C"
     }
   ],
   "web.admin.tasks.task.refresh_request_downloads.name": [
@@ -199419,7 +199419,7 @@
   "web.wrapped.inviteDescription": [
     {
       "type": 0,
-      "value": "\u200F\u202ERevisit the movies, series, and moments that made your year.\u202C"
+      "value": "\u200F\u202ERevisit the stories that filled your year and see what they say about you.\u202C"
     }
   ],
   "web.wrapped.inviteDismiss": [
@@ -199646,6 +199646,142 @@
     {
       "type": 0,
       "value": "\u200F\u202ECouldn’t share the summary image. Use Save PNG to download it.\u202C"
+    }
+  ],
+  "web.wrapped.signs.binger.name": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EThe Comet\u202C"
+    }
+  ],
+  "web.wrapped.signs.binger.reading": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EOnce a series pulls you in, you fly straight through the story. Stopping at the credits is purely optional for you.\u202C"
+    }
+  ],
+  "web.wrapped.signs.card": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EMy sign this year: \u202C"
+    },
+    {
+      "type": 1,
+      "value": "sign"
+    }
+  ],
+  "web.wrapped.signs.cardPrivacy": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EIncludes only the year, summary counts, a monthly chart, and your sign. Excludes profile names, titles, and viewing dates.\u202C"
+    }
+  ],
+  "web.wrapped.signs.cinephile.name": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EThe Velvet Curtain\u202C"
+    }
+  ],
+  "web.wrapped.signs.cinephile.reading": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EA complete story suits you best. You love a film that builds a whole world and still knows when to close the curtain.\u202C"
+    }
+  ],
+  "web.wrapped.signs.explorer.name": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EThe Open Map\u202C"
+    }
+  ],
+  "web.wrapped.signs.explorer.reading": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ECuriosity steers you in every direction. You roam across the entire library and keep everyone guessing what comes next.\u202C"
+    }
+  ],
+  "web.wrapped.signs.footnote": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EBased on your watch history. No planets were consulted.\u202C"
+    }
+  ],
+  "web.wrapped.signs.heading": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EYour sign this year\u202C"
+    }
+  ],
+  "web.wrapped.signs.loyalist.name": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EThe Anchor\u202C"
+    }
+  ],
+  "web.wrapped.signs.loyalist.reading": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EOther shows wait politely for their turn. You drop anchor in a favorite series and stay until every corner feels familiar.\u202C"
+    }
+  ],
+  "web.wrapped.signs.moon.dawn": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EMorning moon: you like to start the day with a story already in motion.\u202C"
+    }
+  ],
+  "web.wrapped.signs.moon.day": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EDaylight moon: you never wait for evening to enjoy a good story.\u202C"
+    }
+  ],
+  "web.wrapped.signs.moon.evening": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EEvening moon: you favor the classic hour as the day slows and the screen glows.\u202C"
+    }
+  ],
+  "web.wrapped.signs.moon.night": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ENight moon: your favorite stories shine brightest once the world grows quiet.\u202C"
+    }
+  ],
+  "web.wrapped.signs.oldSoul.name": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EThe Amber Lantern\u202C"
+    }
+  ],
+  "web.wrapped.signs.oldSoul.reading": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EEveryone else chases the newest release while you calmly pick the classics. Great stories never fade, and you know it.\u202C"
+    }
+  ],
+  "web.wrapped.signs.rewatcher.name": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EThe Returning Star\u202C"
+    }
+  ],
+  "web.wrapped.signs.rewatcher.reading": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EYou already know how it ends, yet you press play anyway. You notice fresh details where others think the story is finished.\u202C"
+    }
+  ],
+  "web.wrapped.signs.ritual.name": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EThe Steady Tide\u202C"
+    }
+  ],
+  "web.wrapped.signs.ritual.reading": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ELike the tide, you keep a natural rhythm. You make room for a story day after day, and your calendar almost expects it.\u202C"
     }
   ],
   "web.wrapped.step": [

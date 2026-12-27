@@ -87249,7 +87249,7 @@
   "web.admin.tasks.task.reconcile_requests.description": [
     {
       "type": 0,
-      "value": "將已核准和進行中的媒體請求與 Radarr、Sonarr 及 Silo 目錄進行核對"
+      "value": "將已核准和進行中的媒體請求與請求外掛程式及 Silo 目錄進行核對"
     }
   ],
   "web.admin.tasks.task.reconcile_requests.name": [
@@ -87321,7 +87321,7 @@
   "web.admin.tasks.task.refresh_request_downloads.description": [
     {
       "type": 0,
-      "value": "重新整理 Radarr、Sonarr 或其他請求外掛程式正在下載之媒體請求的下載進度"
+      "value": "重新整理請求外掛程式正在下載之媒體請求的下載進度"
     }
   ],
   "web.admin.tasks.task.refresh_request_downloads.name": [
@@ -176349,7 +176349,7 @@
   "web.wrapped.inviteDescription": [
     {
       "type": 0,
-      "value": "回顧陪你走過這一年的電影、影集與精彩時刻。"
+      "value": "重溫陪你走過這一年的故事，看看它們透露了你的哪些面向。"
     }
   ],
   "web.wrapped.inviteDismiss": [
@@ -176549,6 +176549,142 @@
     {
       "type": 0,
       "value": "無法分享摘要圖片。請使用「儲存 PNG」下載。"
+    }
+  ],
+  "web.wrapped.signs.binger.name": [
+    {
+      "type": 0,
+      "value": "彗星"
+    }
+  ],
+  "web.wrapped.signs.binger.reading": [
+    {
+      "type": 0,
+      "value": "一旦被某部影集吸引，你就會一路飛越整個故事。對你來說，看到片尾字幕就停下來純屬自由選擇。"
+    }
+  ],
+  "web.wrapped.signs.card": [
+    {
+      "type": 0,
+      "value": "我今年的星座："
+    },
+    {
+      "type": 1,
+      "value": "sign"
+    }
+  ],
+  "web.wrapped.signs.cardPrivacy": [
+    {
+      "type": 0,
+      "value": "僅包含年份、統計摘要、每月圖表和你的星座。不包含個人檔案名稱、片名和觀看日期。"
+    }
+  ],
+  "web.wrapped.signs.cinephile.name": [
+    {
+      "type": 0,
+      "value": "絲絨帷幕"
+    }
+  ],
+  "web.wrapped.signs.cinephile.reading": [
+    {
+      "type": 0,
+      "value": "完整的故事最適合你。你喜愛能建構出完整世界、又懂得適時落幕的電影。"
+    }
+  ],
+  "web.wrapped.signs.explorer.name": [
+    {
+      "type": 0,
+      "value": "展開的地圖"
+    }
+  ],
+  "web.wrapped.signs.explorer.reading": [
+    {
+      "type": 0,
+      "value": "好奇心帶你四處探索。你在整個媒體庫中自在漫遊，讓大家永遠猜不到你下一部會看什麼。"
+    }
+  ],
+  "web.wrapped.signs.footnote": [
+    {
+      "type": 0,
+      "value": "根據你的觀看記錄推算。過程中未諮詢任何行星。"
+    }
+  ],
+  "web.wrapped.signs.heading": [
+    {
+      "type": 0,
+      "value": "你今年的星座"
+    }
+  ],
+  "web.wrapped.signs.loyalist.name": [
+    {
+      "type": 0,
+      "value": "船錨"
+    }
+  ],
+  "web.wrapped.signs.loyalist.reading": [
+    {
+      "type": 0,
+      "value": "其他影集都很有禮貌地排隊等候。你在最愛的影集裡下錨停泊，直到每個角落都熟悉無比。"
+    }
+  ],
+  "web.wrapped.signs.moon.dawn": [
+    {
+      "type": 0,
+      "value": "晨之月：你喜歡讓一天從正在上演的故事開始。"
+    }
+  ],
+  "web.wrapped.signs.moon.day": [
+    {
+      "type": 0,
+      "value": "晝之月：想享受好故事，你從不等到晚上。"
+    }
+  ],
+  "web.wrapped.signs.moon.evening": [
+    {
+      "type": 0,
+      "value": "暮之月：當一天慢下腳步、螢幕亮起，你偏愛這個經典時段。"
+    }
+  ],
+  "web.wrapped.signs.moon.night": [
+    {
+      "type": 0,
+      "value": "夜之月：當世界安靜下來，你最愛的故事便最為閃耀。"
+    }
+  ],
+  "web.wrapped.signs.oldSoul.name": [
+    {
+      "type": 0,
+      "value": "琥珀提燈"
+    }
+  ],
+  "web.wrapped.signs.oldSoul.reading": [
+    {
+      "type": 0,
+      "value": "當其他人追逐最新上映的作品，你從容地挑選經典。好故事永不褪色，而你深知這一點。"
+    }
+  ],
+  "web.wrapped.signs.rewatcher.name": [
+    {
+      "type": 0,
+      "value": "重返之星"
+    }
+  ],
+  "web.wrapped.signs.rewatcher.reading": [
+    {
+      "type": 0,
+      "value": "你早就知道結局，卻還是按下播放。別人以為故事已經結束，你卻總能發現新的細節。"
+    }
+  ],
+  "web.wrapped.signs.ritual.name": [
+    {
+      "type": 0,
+      "value": "恆常潮汐"
+    }
+  ],
+  "web.wrapped.signs.ritual.reading": [
+    {
+      "type": 0,
+      "value": "就像潮汐，你保有自然的節奏。你日復一日為故事留出時間，連你的行事曆都快習以為常了。"
     }
   ],
   "web.wrapped.step": [

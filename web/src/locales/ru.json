@@ -111636,7 +111636,7 @@
   "web.admin.tasks.task.reconcile_requests.description": [
     {
       "type": 0,
-      "value": "Сверяет одобренные и активные запросы медиа с Radarr, Sonarr и каталогом Silo"
+      "value": "Сверяет одобренные и активные запросы медиа с плагинами запросов и каталогом Silo"
     }
   ],
   "web.admin.tasks.task.reconcile_requests.name": [
@@ -111708,7 +111708,7 @@
   "web.admin.tasks.task.refresh_request_downloads.description": [
     {
       "type": 0,
-      "value": "Обновляет прогресс скачивания запросов медиа, которые скачивает Radarr, Sonarr или другой плагин запросов"
+      "value": "Обновляет прогресс скачивания запросов медиа, которые скачивает плагин запросов"
     }
   ],
   "web.admin.tasks.task.refresh_request_downloads.name": [
@@ -224000,7 +224000,7 @@
   "web.wrapped.inviteDescription": [
     {
       "type": 0,
-      "value": "Вспомните фильмы, сериалы и моменты, которыми запомнился ваш год."
+      "value": "Вспомните истории, которыми был наполнен ваш год, и узнайте, что они говорят о вас."
     }
   ],
   "web.wrapped.inviteDismiss": [
@@ -224237,6 +224237,142 @@
     {
       "type": 0,
       "value": "Не удалось поделиться изображением с итогами. Нажмите «Сохранить PNG», чтобы скачать его."
+    }
+  ],
+  "web.wrapped.signs.binger.name": [
+    {
+      "type": 0,
+      "value": "Комета"
+    }
+  ],
+  "web.wrapped.signs.binger.reading": [
+    {
+      "type": 0,
+      "value": "Если сериал вас затянул, вы проноситесь по сюжету без остановки. Остановиться на титрах — для вас дело сугубо добровольное."
+    }
+  ],
+  "web.wrapped.signs.card": [
+    {
+      "type": 0,
+      "value": "Мой знак в этом году: "
+    },
+    {
+      "type": 1,
+      "value": "sign"
+    }
+  ],
+  "web.wrapped.signs.cardPrivacy": [
+    {
+      "type": 0,
+      "value": "Содержит только год, общую статистику, диаграмму по месяцам и ваш знак. Не содержит имён профилей, названий и дат просмотра."
+    }
+  ],
+  "web.wrapped.signs.cinephile.name": [
+    {
+      "type": 0,
+      "value": "Бархатный занавес"
+    }
+  ],
+  "web.wrapped.signs.cinephile.reading": [
+    {
+      "type": 0,
+      "value": "Вам ближе всего законченная история. Вы любите фильмы, которые создают целый мир и всё же знают, когда опустить занавес."
+    }
+  ],
+  "web.wrapped.signs.explorer.name": [
+    {
+      "type": 0,
+      "value": "Открытая карта"
+    }
+  ],
+  "web.wrapped.signs.explorer.reading": [
+    {
+      "type": 0,
+      "value": "Любопытство ведёт вас во все стороны. Вы путешествуете по всей медиатеке, и никто не угадает, что вы выберете дальше."
+    }
+  ],
+  "web.wrapped.signs.footnote": [
+    {
+      "type": 0,
+      "value": "Основано на вашей истории просмотра. С планетами не советовались."
+    }
+  ],
+  "web.wrapped.signs.heading": [
+    {
+      "type": 0,
+      "value": "Ваш знак в этом году"
+    }
+  ],
+  "web.wrapped.signs.loyalist.name": [
+    {
+      "type": 0,
+      "value": "Якорь"
+    }
+  ],
+  "web.wrapped.signs.loyalist.reading": [
+    {
+      "type": 0,
+      "value": "Другие сериалы вежливо ждут своей очереди. Вы бросаете якорь в любимом сериале и остаётесь, пока каждый уголок не станет родным."
+    }
+  ],
+  "web.wrapped.signs.moon.dawn": [
+    {
+      "type": 0,
+      "value": "Утренняя луна: вы любите начинать день с истории, которая уже в разгаре."
+    }
+  ],
+  "web.wrapped.signs.moon.day": [
+    {
+      "type": 0,
+      "value": "Дневная луна: вы никогда не ждёте вечера, чтобы насладиться хорошей историей."
+    }
+  ],
+  "web.wrapped.signs.moon.evening": [
+    {
+      "type": 0,
+      "value": "Вечерняя луна: вы выбираете классический час, когда день затихает и загорается экран."
+    }
+  ],
+  "web.wrapped.signs.moon.night": [
+    {
+      "type": 0,
+      "value": "Ночная луна: ваши любимые истории сияют ярче всего, когда мир затихает."
+    }
+  ],
+  "web.wrapped.signs.oldSoul.name": [
+    {
+      "type": 0,
+      "value": "Янтарный фонарь"
+    }
+  ],
+  "web.wrapped.signs.oldSoul.reading": [
+    {
+      "type": 0,
+      "value": "Все гонятся за новинками, а вы спокойно выбираете классику. Великие истории не тускнеют, и вы это знаете."
+    }
+  ],
+  "web.wrapped.signs.rewatcher.name": [
+    {
+      "type": 0,
+      "value": "Возвращающаяся звезда"
+    }
+  ],
+  "web.wrapped.signs.rewatcher.reading": [
+    {
+      "type": 0,
+      "value": "Вы уже знаете, чем всё закончится, но всё равно включаете снова. Вы замечаете новые детали там, где другие считают историю законченной."
+    }
+  ],
+  "web.wrapped.signs.ritual.name": [
+    {
+      "type": 0,
+      "value": "Размеренный прилив"
+    }
+  ],
+  "web.wrapped.signs.ritual.reading": [
+    {
+      "type": 0,
+      "value": "Как прилив, вы живёте в естественном ритме. Вы находите время для истории день за днём, и ваш календарь уже почти этого ждёт."
     }
   ],
   "web.wrapped.step": [
