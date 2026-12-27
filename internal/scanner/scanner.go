@@ -1220,26 +1220,6 @@ func (s *Scanner) scanPaths(
 	}
 	pruneUnseen := len(walkFailures) == 0 && !anyPathWithinRoots(protectedRoots, reconcileRoots)
 
-	allowEmptyCleanup := false
-	if allowEmptyRootGuard && len(filePaths) == 0 && len(existingFiles) > 0 {
-		var err error
-		allowEmptyCleanup, err = s.folderRepo.ConsumeEmptyCleanupAllowance(ctx, folder.ID)
-		if err != nil {
-			return nil, fmt.Errorf("checking empty cleanup confirmation for folder %d: %w", folder.ID, err)
-		}
-		if !allowEmptyCleanup {
-			result.EmptyRootGuarded = true
-			if err := s.folderRepo.SetScanWarning(ctx, folder.ID,
-				"empty_root",
-				"Scan found 0 media files; cleanup was skipped until deletion is confirmed.",
-				time.Now().UTC(),
-			); err != nil {
-				return nil, fmt.Errorf("recording empty-root warning for folder %d: %w", folder.ID, err)
-			}
-			return result, nil
-		}
-	}
-
 	// Phase 2: Process files concurrently with a worker pool.
 	ctx, stopWrites := s.batchScanWrites(ctx)
 	defer stopWrites()
@@ -1465,15 +1445,10 @@ func (s *Scanner) scanPaths(
 	// directory is never scanned again, so its missing rows would otherwise
 	// wait for a full library scan. Protected roots are still exempt, and the
 	// reconcile above already checked the items of every missing row.
-	staleFileIDs := collectStaleRemovedPathFileIDs(existingPresence, seenPaths, reconcileRoots)
-	if len(filePaths) == 0 && allowEmptyCleanup {
-		staleFileIDs = make([]int, 0, len(existingFiles))
-		for _, existing := range existingFiles {
-			staleFileIDs = append(staleFileIDs, existing.ID)
-		}
-	}
-	s.finishDepartures(ctx, folder, departureCleanup{ids: staleFileIDs, sweep: s.emptyTrashAfterScan})
+	// Only a full scan reconciles removed roots and confirmed empty roots.
+	// A subtree's saved file IDs can already belong to another library.
 	if s.emptyTrashAfterScan {
+		s.finishDepartures(ctx, folder, departureCleanup{sweep: true})
 		trashed, err := s.fileRepo.DeleteMissingByFolder(ctx, folder.ID, s.fileRemovalGrace, protectedRoots)
 		if err != nil {
 			return nil, fmt.Errorf("emptying trash for folder %d: %w", folder.ID, err)
@@ -1483,12 +1458,6 @@ func (s *Scanner) scanPaths(
 		}
 		result.FilesDeleted += trashed
 	}
-
-	deletedFiles, err := s.fileRepo.DeleteByIDs(ctx, staleFileIDs)
-	if err != nil {
-		return nil, fmt.Errorf("deleting stale files for folder %d: %w", folder.ID, err)
-	}
-	result.FilesDeleted += deletedFiles
 
 	if s.seriesQueueSyncer != nil {
 		if allowEmptyRootGuard {
@@ -2448,7 +2417,7 @@ func (s *Scanner) markMissingExcludingProtected(
 		}
 		var err error
 		if inventoryAt.IsZero() {
-			err = s.fileRepo.markMissing(ctx, existing.ID, existing.FilePath, now, true)
+			err = s.fileRepo.markMissing(ctx, existing.ID, existing.FilePath, now, &folderID)
 		} else {
 			// A scoped scan can restore the same path while other roots walk.
 			err = s.fileRepo.markMissingWrittenBefore(ctx, existing.ID, existing.FilePath, now, inventoryAt, len(protectedRoots) != 0)
@@ -3014,20 +2983,6 @@ func (s *Scanner) sweepMissingWithProtectedRoots(ctx context.Context, folder *mo
 		}
 	}
 	return trashed, removedMemberships, deletedItems, nil
-}
-
-func collectStaleRemovedPathFileIDs(existingFiles []scanPresence, seenPaths map[string]bool, roots []string) []int {
-	ids := make([]int, 0)
-	for _, existing := range existingFiles {
-		if seenPaths[existing.FilePath] {
-			continue
-		}
-		if pathWithinAnyRoot(existing.FilePath, roots) {
-			continue
-		}
-		ids = append(ids, existing.ID)
-	}
-	return ids
 }
 
 func collectScanStateContentIDs(files []*scanStateFile) []string {

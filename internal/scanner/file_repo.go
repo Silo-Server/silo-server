@@ -3136,16 +3136,17 @@ func claimRepresentativeWindow(limit int) int {
 // move still protects its row from cleanup. A relink or deletion that won
 // the race returns ErrFileNotFound.
 func (r *FileRepository) MarkMissing(ctx context.Context, id int, filePath string, since time.Time) error {
-	return r.markMissing(ctx, id, filePath, since, false)
+	return r.markMissing(ctx, id, filePath, since, nil)
 }
 
-// A subtree walk can miss a move to another directory. Check for its hold
-// in the update itself, since the move can start while this write waits.
-func (r *FileRepository) markMissing(ctx context.Context, id int, filePath string, since time.Time, protectMoves bool) error {
+// A subtree walk can miss a move to another directory or a transfer to
+// another library at the same path. Check both while updating the row.
+func (r *FileRepository) markMissing(ctx context.Context, id int, filePath string, since time.Time, subtreeFolderID *int) error {
 	tag, err := r.pool.Exec(ctx,
 		`UPDATE media_files SET missing_since = $1, updated_at = GREATEST(updated_at, NOW())
-		 WHERE id = $2 AND file_path = $3 AND NOT ($4 AND identity_json ? 'pending_move')`,
-		since, id, filePath, protectMoves,
+		 WHERE id = $2 AND file_path = $3
+		   AND ($4::bigint IS NULL OR (media_folder_id = $4 AND NOT (identity_json ? 'pending_move')))`,
+		since, id, filePath, subtreeFolderID,
 	)
 	if err != nil {
 		return fmt.Errorf("marking file missing: %w", err)
@@ -3361,29 +3362,6 @@ func (r *FileRepository) ListRootsWithOnlyMissingFiles(ctx context.Context, fold
 		return nil, fmt.Errorf("iterating suspect-empty roots: %w", err)
 	}
 	return suspect, nil
-}
-
-// DeleteByIDs removes specific media file rows by primary key, clearing the
-// image of any local extra left without a file
-// (catalog.ClearEmptiedExtraStillsCTE). Like the trash sweep, it keeps a row
-// that still records an unfinished departure.
-func (r *FileRepository) DeleteByIDs(ctx context.Context, ids []int) (int, error) {
-	if len(ids) == 0 {
-		return 0, nil
-	}
-
-	var deleted int
-	err := r.pool.QueryRow(ctx, `WITH deleted AS (
-		DELETE FROM media_files WHERE id = ANY($1) AND NOT (identity_json ? 'pending_departure')
-		RETURNING id, extra_id
-	)`+catalog.ClearEmptiedExtraStillsCTE+`
-	SELECT count(*) FROM deleted`,
-		ids,
-	).Scan(&deleted)
-	if err != nil {
-		return 0, fmt.Errorf("deleting media files by id: %w", err)
-	}
-	return deleted, nil
 }
 
 // Confirming an empty root allows cleanup there. It cannot confirm that a

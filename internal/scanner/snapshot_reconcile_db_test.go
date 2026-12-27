@@ -452,6 +452,58 @@ func TestLibraryPathReplacementPrunesRemovedPathSnapshotsDB(t *testing.T) {
 		}
 	})
 
+	t.Run("old_subtree_walk_cannot_retire_transferred_file", func(t *testing.T) {
+		ctx := t.Context()
+		root := t.TempDir()
+		kids := filepath.Join(root, "Kids")
+		snapshotReconcileMovie(t, kids, "Beta (2021)", 2)
+		pool, parent, scan := snapshotReconcileLibrary(t, root)
+		child := &models.MediaFolder{ID: seedDeadRootTestFolder(t, pool, "movies", "Kids"), Type: "movies"}
+		snapshotReconcileSetPaths(t, pool, child, []string{kids})
+		dir := filepath.Join(kids, "Alpha (2020)")
+		path := filepath.Join(dir, "Alpha (2020).mkv")
+		item, _ := seedRelinkItem(t, pool, "movies", strconv.Itoa(child.ID))
+		if _, err := pool.Exec(ctx, `INSERT INTO media_item_libraries (content_id, media_folder_id) VALUES ($1, $2)`, item, parent.ID); err != nil {
+			t.Fatal(err)
+		}
+		var id int
+		if err := pool.QueryRow(ctx, `INSERT INTO media_files (media_folder_id, content_id, file_path, file_size)
+			VALUES ($1, $2, $3, $4) RETURNING id`, child.ID, item, path, 256<<10).Scan(&id); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := pool.Exec(ctx, `INSERT INTO downloaded_subtitles (media_file_id, provider, language, format, s3_key)
+			VALUES ($1, 'test', 'en', 'srt', $2)`, id, item+".srt"); err != nil {
+			t.Fatal(err)
+		}
+		// The walk saw no movie. It returns and the parent takes ownership
+		// before the child gets to reconcile its earlier observation.
+		walk := WithProgressReporter(ctx, func(p ProgressUpdate) {
+			if p.Phase == "reconciling" && p.CurrentScope == dir {
+				snapshotReconcileMovie(t, kids, "Alpha (2020)", 1)
+				if n, err := catalog.RemoveLibraryFiles(ctx, pool, child.ID, []int{id}, ""); err != nil || n != 0 {
+					t.Fatalf("transfer deleted %d files: %v", n, err)
+				}
+			}
+		})
+		result, err := scan.ScanSubtree(walk, child, dir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if result.Missing != 0 || result.FilesDeleted != 0 {
+			t.Errorf("old scan marked %d missing and deleted %d", result.Missing, result.FilesDeleted)
+		}
+		if _, err := scan.fileRepo.DeleteMissingByFolder(ctx, parent.ID, 0, nil); err != nil {
+			t.Fatal(err)
+		}
+		var kept bool
+		if err := pool.QueryRow(ctx, `SELECT EXISTS (
+			SELECT 1 FROM media_files mf JOIN downloaded_subtitles ds ON ds.media_file_id = mf.id
+			WHERE mf.id = $1 AND mf.media_folder_id = $2 AND mf.missing_since IS NULL
+		)`, id, parent.ID).Scan(&kept); err != nil || !kept {
+			t.Fatalf("parent lost its present file or subtitle: %v", err)
+		}
+	})
+
 	t.Run("unverified_transfer_survives_unrelated_trash_sweep", func(t *testing.T) {
 		ctx := t.Context()
 		root := t.TempDir()
