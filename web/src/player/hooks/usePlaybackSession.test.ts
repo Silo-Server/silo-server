@@ -417,7 +417,7 @@ describe("usePlaybackSession quality changes", () => {
     const refusal = () => jsonResponse({ message: "temporary failure" }, { status: 500 });
 
     /** Plays Auto and returns the quality and cap of every start and replan sent. */
-    async function playCapped(replies: Array<() => Response> = []) {
+    async function playCapped(replies: Array<() => Response | Promise<Response>> = []) {
       let planCount = 0;
       const plan = () => {
         planCount += 1;
@@ -511,6 +511,36 @@ describe("usePlaybackSession quality changes", () => {
       expect(
         await requestFrom(() => rerender({ request: "request-2", cap: 1_000, tier: "low_data" })),
       ).toEqual(["auto", 1_000]);
+
+      unmount();
+    });
+
+    it("ignores saved cap changes while a return to Auto is pending and then refused", async () => {
+      let refuseAuto!: (response: Response) => void;
+      const pendingAuto = new Promise<Response>((resolve) => {
+        refuseAuto = resolve;
+      });
+      const replies: Array<() => Response | Promise<Response>> = [];
+      const { result, rerender, sent, requestFrom, unmount } = await playCapped(replies);
+      await requestFrom(() => result.current.changeQuality("2160p-low", 30));
+      const adoptedPlan = result.current.plan;
+
+      replies.push(() => pendingAuto);
+      act(() => result.current.changeQuality("auto", 40));
+      await waitFor(() => expect(sent()).toHaveLength(3));
+      expect(sent()[2]).toEqual(["auto", 2_000]);
+      rerender({ request: "request-1", cap: 1_000, tier: "metered" });
+
+      expect(result.current.qualityPreference).toBe("auto");
+      expect(result.current.plan).toBe(adoptedPlan);
+      expect(result.current.savedCapIgnored).toBe(true);
+
+      await act(async () => refuseAuto(refusal()));
+      await waitFor(() => expect(result.current.replanning).toBe(false));
+      expect(result.current.qualityPreference).toBe("2160p-low");
+      expect(result.current.plan).toBe(adoptedPlan);
+      expect(result.current.savedCapIgnored).toBe(true);
+      expect(sent()).toHaveLength(3);
 
       unmount();
     });

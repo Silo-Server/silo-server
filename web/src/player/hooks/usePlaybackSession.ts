@@ -2943,7 +2943,7 @@ export function usePlaybackSession(
     ...state,
     browserEngine: browserEngine.capabilities,
     nativeOriginalSupport,
-    savedCapIgnored: qualityRef.current.uncapped === true,
+    savedCapIgnored: adoptedQualityRef.current.uncapped === true,
     switchVersion,
     versionPinned,
     switchAudioTrack,
