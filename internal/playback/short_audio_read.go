@@ -3,16 +3,20 @@ package playback
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
 	"math"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/Silo-Server/silo-server/internal/fspath"
 )
 
 const (
@@ -75,6 +79,100 @@ type shortAudioRead struct {
 	stopLook   context.CancelFunc
 }
 
+// The playlist alone cannot prove which segments a lost encoder verified.
+// Bind its verdict to each file revision: FFmpeg renames new output over
+// the same names. A crash before the next checkpoint leaves those new files
+// untrusted, including ones below the reconstruction's resume point.
+const shortAudioRecord = ".short-audio.json"
+
+type audioCheckpoint struct {
+	Recipe string
+	Files  map[string]string
+}
+
+// A crash during the first padded run can precede even its first checkpoint.
+// Leave an empty record so an unpadded rebuild (e.g. a probe timeout) also
+// knows not to trust those files. Never overwrite a previous verdict here.
+func startWithAudioCheckpoint(cmd *exec.Cmd) error {
+	if _, padded := cmd.Stdout.(*shortAudioRead); padded {
+		root, err := os.OpenRoot(cmd.Dir)
+		if err != nil {
+			return err
+		}
+		defer func() { _ = root.Close() }()
+		f, err := root.OpenFile(shortAudioRecord, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
+		if err == nil {
+			_ = f.Close()
+		} else if !errors.Is(err, os.ErrExist) {
+			return fmt.Errorf("mark pending audio: %w", err)
+		}
+	}
+	return cmd.Start()
+}
+
+// loadAudioCheckpoint runs before FFmpeg can replace any files. Keep the
+// excluded revisions across seeks, even if the next run uses one input.
+func (s *TranscodeSession) loadAudioCheckpoint() error {
+	data, err := s.readOutputFile(shortAudioRecord)
+	if errors.Is(err, os.ErrNotExist) && !fillsShortAudio(s.opts) {
+		return nil
+	}
+	var saved audioCheckpoint
+	if err != nil || json.Unmarshal(data, &saved) != nil || saved.Recipe != audioRecipeKey(s.opts) {
+		saved = audioCheckpoint{}
+	}
+	entries, err := os.ReadDir(s.outputDir)
+	if err != nil {
+		return err
+	}
+	s.unverifiedAudio = make(map[string]os.FileInfo)
+	for _, entry := range entries {
+		name := entry.Name()
+		if _, err := ParseSegmentNumber(name); err != nil {
+			continue
+		}
+		info, err := entry.Info()
+		if errors.Is(err, os.ErrNotExist) {
+			continue
+		}
+		if err != nil {
+			return err
+		}
+		if revision, _, ok := fspath.FileRevision(nil, info); !ok || saved.Files[name] != revision {
+			s.unverifiedAudio[name] = info
+		}
+	}
+	return nil
+}
+
+func (s *TranscodeSession) audioCovered(read *shortAudioRead, number int, info os.FileInfo) bool {
+	if old := s.unverifiedAudio[info.Name()]; old != nil && sameManifestFile(info, old) {
+		return false
+	}
+	return read.covers(number, info)
+}
+
+// saveAudioCheckpoint records only segments the session could serve. Called
+// after the monitor has settled the read and before another generation starts.
+func (s *TranscodeSession) saveAudioCheckpoint(run TranscodeOpts, read *shortAudioRead) {
+	if read == nil && s.unverifiedAudio == nil {
+		return
+	}
+	saved := audioCheckpoint{Recipe: audioRecipeKey(run), Files: make(map[string]string)}
+	run.StartSegmentNumber = 0 // earlier runs' segments are still on disk
+	eachAudioSegment(run, s.outputDir, func(number int, info os.FileInfo) {
+		if s.audioCovered(read, number, info) {
+			if revision, _, ok := fspath.FileRevision(nil, info); ok {
+				saved.Files[info.Name()] = revision
+			}
+		}
+	})
+	data, _ := json.Marshal(saved)
+	if err := writeFileAtomic(s.outputDir, shortAudioRecord, data); err != nil {
+		slog.Warn("record verified audio segments", "component", "playback", "playback_session_id", run.LogSessionID(), "error", err)
+	}
+}
+
 // newShortAudioRead returns nil for a run that fills no short audio.
 func newShortAudioRead(run TranscodeOpts, outputDir string) *shortAudioRead {
 	if !fillsShortAudio(run) {
@@ -83,19 +181,19 @@ func newShortAudioRead(run TranscodeOpts, outputDir string) *shortAudioRead {
 	start := run.shortAudio.fileStart + run.SeekSeconds
 	now := time.Now()
 	read := &shortAudioRead{run: run, start: start, audio: start, reportedAt: now, movedAt: now, kept: map[int]os.FileInfo{}}
-	read.eachSegment(outputDir, func(number int, info os.FileInfo) { read.kept[number] = info })
+	eachAudioSegment(run, outputDir, func(number int, info os.FileInfo) { read.kept[number] = info })
 	return read
 }
 
-// eachSegment calls visit for the segments on disk that the run writes or replaces.
-func (r *shortAudioRead) eachSegment(outputDir string, visit func(number int, info os.FileInfo)) {
+// eachAudioSegment calls visit for the segments on disk that the run writes or replaces.
+func eachAudioSegment(run TranscodeOpts, outputDir string, visit func(number int, info os.FileInfo)) {
 	entries, err := os.ReadDir(outputDir)
 	if err != nil {
 		return
 	}
 	for _, entry := range entries {
 		number, err := ParseSegmentNumber(entry.Name())
-		if err != nil || number < r.run.StartSegmentNumber || entry.Name() != segmentFilename(number, r.run) {
+		if err != nil || number < run.StartSegmentNumber || entry.Name() != segmentFilename(number, run) {
 			continue
 		}
 		if info, err := entry.Info(); err == nil {
@@ -155,6 +253,14 @@ func (r *shortAudioRead) doneLocked() bool {
 	return r.ended || known > 0 && r.audio >= known-shortAudioEndTolerance
 }
 
+// A final playlist can appear before the monitor has verified the end of
+// the track. No further packet report is needed once it has done so.
+func (r *shortAudioRead) awaitingEnd() bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return !r.doneLocked()
+}
+
 // segmentStart is where the run cuts the segment, on the file's clock.
 func (r *shortAudioRead) segmentStart(number int) float64 {
 	duration := r.run.SegmentDuration
@@ -191,7 +297,7 @@ func (r *shortAudioRead) removeSilenced(outputDir string) {
 	if r == nil {
 		return
 	}
-	r.eachSegment(outputDir, func(number int, info os.FileInfo) {
+	eachAudioSegment(r.run, outputDir, func(number int, info os.FileInfo) {
 		if !r.covers(number, info) {
 			_ = os.Remove(filepath.Join(outputDir, segmentFilename(number, r.run)))
 		}

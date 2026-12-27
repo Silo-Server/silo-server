@@ -210,6 +210,9 @@ type TranscodeOpts struct {
 	// see resolveShortAudio. Derived on every start and audio switch, never
 	// frozen into a recipe.
 	shortAudio *shortAudio
+	// skipShortAudio is set for the one fresh attempt that uses the rest of
+	// the startup deadline after audio verification took too long.
+	skipShortAudio bool
 	// preparedFileEncode marks a single-file download encode. Nothing waits on
 	// it in real time, so it trades encode speed for quality; HLS never sets it.
 	preparedFileEncode bool
@@ -467,6 +470,9 @@ type TranscodeSession struct {
 	stderrWriter       *ffmpegStderrWriter
 	// shortAudioRead is the last run's, or nil when it fills no short audio.
 	shortAudioRead *shortAudioRead
+	// unverifiedAudio is immutable after launch. A reconstructed session
+	// cannot vouch for these inherited files, even after a restart.
+	unverifiedAudio map[string]os.FileInfo
 	// droppedAudioRead is that of the last run that dropCutShortAudio ended.
 	droppedAudioRead *shortAudioRead
 	restartHook      func(context.Context)
@@ -746,8 +752,13 @@ func StartTranscode(ctx context.Context, opts TranscodeOpts) (*TranscodeSession,
 		releaseHWDevice()
 		return nil, err
 	}
-	opts.shortAudio = nil
-	opts = resolveShortAudio(ctx, opts)
+	if opts.skipShortAudio {
+		opts.shortAudio = &shortAudio{track: max(opts.AudioTrackIndex, 0)}
+		opts.skipShortAudio = false
+	} else {
+		opts.shortAudio = nil
+		opts = resolveShortAudio(ctx, opts)
+	}
 	if fillsShortAudio(opts) {
 		// shortAudioRead needs the stdout that a High 10 check reports on. As
 		// after a seek, such a source is decoded on the CPU.
@@ -879,9 +890,12 @@ func StartTranscode(ctx context.Context, opts TranscodeOpts) (*TranscodeSession,
 		s.high10Ready = make(chan struct{})
 		cmd.Stdout = high10FrameWriter{s.high10Frame, sync.OnceFunc(func() { close(s.high10Ready) })}
 	}
+	if err := s.loadAudioCheckpoint(); err != nil {
+		cancel()
+		releaseHWDevice()
+		return nil, fmt.Errorf("check inherited audio segments: %w", err)
+	}
 	if fillsShortAudio(opts) {
-		// Nobody knows what a lost session's run had read.
-		s.cleanStaleSegments(0)
 		s.shortAudioRead = newShortAudioRead(opts, opts.OutputDir)
 		cmd.Stdout = s.shortAudioRead
 	}
@@ -894,7 +908,7 @@ func StartTranscode(ctx context.Context, opts TranscodeOpts) (*TranscodeSession,
 	inheritedManifest := statManifest(opts.OutputDir)
 	releaseHWDevice = trackEncoder(opts, releaseHWDevice)
 	startedAt := time.Now()
-	if err := cmd.Start(); err != nil {
+	if err := startWithAudioCheckpoint(cmd); err != nil {
 		processmetrics.Record(processmetrics.Transcode, nil, err, ctx.Err())
 		cancel()
 		releaseHWDevice()
@@ -1019,6 +1033,7 @@ func (s *TranscodeSession) monitorFFmpeg(ctx context.Context, cmd *exec.Cmd, don
 		s.learnStreamEndLocked(run, inherited, startedAt)
 	}
 	s.mu.Unlock()
+	s.saveAudioCheckpoint(run, soundRead)
 	if lastLine != "" {
 		s.logFFmpegLine(ctx, lastLine)
 	}
@@ -4620,6 +4635,7 @@ func (s *TranscodeSession) GetManifest() ([]byte, error) {
 }
 
 var errFinalPlaylistPending = fmt.Errorf("%w: waiting for the final encoder status", ErrManifestNotReady)
+var errStartupAudioPending = fmt.Errorf("%w: waiting for startup audio", ErrManifestNotReady)
 
 // getManifest implements GetManifest. With currentGeneration set, the
 // stream.m3u8 an earlier generation left in a reused output directory is
@@ -4653,6 +4669,9 @@ func (s *TranscodeSession) getManifest(currentGeneration bool) ([]byte, error) {
 		// With partial_hls it can instead leave the last complete cut.
 		// A failed generation cannot establish readiness in either case.
 		if s.running && bytes.HasSuffix(bytes.TrimSpace(data), []byte("\n#EXT-X-ENDLIST")) {
+			if s.shortAudioRead != nil && s.shortAudioRead.awaitingEnd() {
+				return nil, errStartupAudioPending
+			}
 			return nil, errFinalPlaylistPending
 		}
 		if s.waitErr != nil || !positiveFirstDuration(data) || (!s.running && !startupFilesReady(data, s.outputDir, 1)) {
@@ -4669,14 +4688,17 @@ func (s *TranscodeSession) getManifest(currentGeneration bool) ([]byte, error) {
 	// sequence. Requiring the referenced startup files prevents the browser from
 	// stalling on its very first segment fetch.
 	first := s.opts.StartSegmentNumber
-	if s.running && currentGeneration && !s.shortAudioRead.reaches(first) {
-		return nil, ErrManifestNotReady
-	}
-	if s.running && (!startupFilesReady(data, s.outputDir, requiredSegments) ||
-		currentGeneration && !s.shortAudioRead.reaches(first+requiredSegments-1)) {
+	if s.running && !startupFilesReady(data, s.outputDir, requiredSegments) {
+		if currentGeneration && !s.shortAudioRead.reaches(first) {
+			return nil, ErrManifestNotReady // do not admit the early segment yet
+		}
 		if requiredSegments != minFreshSoftwareStartupSegments || !s.fastSoftwareSegment(data, min(runtime.NumCPU(), runtime.GOMAXPROCS(0))) {
 			return nil, ErrManifestNotReady
 		}
+		requiredSegments = 1
+	}
+	if s.running && currentGeneration && !s.shortAudioRead.reaches(first+requiredSegments-1) {
+		return nil, errStartupAudioPending
 	}
 	if strings.EqualFold(s.opts.TargetCodecVideo, "copy") {
 		if err := validateCopyPlaybackManifest(data); err != nil {
@@ -4790,7 +4812,7 @@ const outputPollInterval = 10 * time.Millisecond
 // write the first safe playback window instead of forcing the client to race a
 // 503. It returns ctx.Err() as soon as ctx ends, and does not stop FFmpeg.
 func (s *TranscodeSession) WaitForManifestContext(ctx context.Context, timeout time.Duration) ([]byte, error) {
-	return s.waitForManifest(ctx, timeout, false)
+	return s.waitForManifest(ctx, timeout, false, time.Time{})
 }
 
 // WaitForGenerationManifest is WaitForManifestContext for startup readiness: it
@@ -4799,16 +4821,16 @@ func (s *TranscodeSession) WaitForManifestContext(ctx context.Context, timeout t
 // generation's stream.m3u8 and segments, which would otherwise report a
 // process that exited without output as ready.
 func (s *TranscodeSession) WaitForGenerationManifest(timeout time.Duration) ([]byte, error) {
-	return s.waitForManifest(context.Background(), timeout, true)
+	return s.WaitForGenerationManifestContext(context.Background(), timeout)
 }
 
 // WaitForGenerationManifestContext is WaitForGenerationManifest that also
 // returns ctx.Err() as soon as ctx ends. It does not stop FFmpeg.
 func (s *TranscodeSession) WaitForGenerationManifestContext(ctx context.Context, timeout time.Duration) ([]byte, error) {
-	return s.waitForManifest(ctx, timeout, true)
+	return s.waitForManifest(ctx, timeout, true, time.Time{})
 }
 
-func (s *TranscodeSession) waitForManifest(ctx context.Context, timeout time.Duration, currentGeneration bool) ([]byte, error) {
+func (s *TranscodeSession) waitForManifest(ctx context.Context, timeout time.Duration, currentGeneration bool, retryAudioAt time.Time) ([]byte, error) {
 	deadline := time.After(timeout)
 	ready := s.firstPlaylist
 	if s.copyGroups != nil {
@@ -4820,6 +4842,9 @@ func (s *TranscodeSession) waitForManifest(ctx context.Context, timeout time.Dur
 		manifest, err := s.getManifest(currentGeneration)
 		if err == nil {
 			return manifest, nil
+		}
+		if errors.Is(err, errStartupAudioPending) && !retryAudioAt.IsZero() && !time.Now().Before(retryAudioAt) {
+			return nil, err
 		}
 		pending := errors.Is(err, ErrManifestNotReady) || errors.Is(err, ErrTranscodeFailed) && s.retryDroppedStart(ctx)
 		if !pending {
@@ -4843,7 +4868,7 @@ func (s *TranscodeSession) waitForManifest(ctx context.Context, timeout time.Dur
 		case <-deadline:
 			// A clean exit may land between the final poll and the
 			// deadline. Recheck once without waiting on exit logging.
-			if errors.Is(err, errFinalPlaylistPending) && ctx.Err() == nil && !s.IsRunning() {
+			if (errors.Is(err, errFinalPlaylistPending) || errors.Is(err, errStartupAudioPending)) && ctx.Err() == nil && !s.IsRunning() {
 				return s.getManifest(true)
 			}
 			return nil, s.manifestTimeoutError(timeout)
@@ -5538,7 +5563,7 @@ func (s *TranscodeSession) SegmentProgress(time.Time) SegmentProgress {
 	for i := len(timeline.entries) - 1; i >= 0; i-- {
 		number := timeline.entries[i].number
 		info, err := os.Stat(filepath.Join(s.outputDir, segmentFilename(number, opts)))
-		if err != nil || info.Size() <= 0 || !progress.soundRead.covers(number, info) {
+		if err != nil || info.Size() <= 0 || !s.audioCovered(progress.soundRead, number, info) {
 			continue
 		}
 		progress.ProducedHead = max(progress.ProducedHead, number)
@@ -5830,8 +5855,13 @@ func (s *TranscodeSession) generateSyntheticPlaylist(segPrefix, rawQuery, namePr
 func (s *TranscodeSession) GetSegment(name string) (string, error) {
 	// Sanitize the name to prevent directory traversal.
 	clean := filepath.Base(name)
+	if !servableSegmentName(clean) {
+		return "", ErrSegmentNotFound
+	}
 	segPath := filepath.Join(s.outputDir, clean)
 
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	info, err := os.Stat(segPath)
 	if err != nil {
 		if os.IsNotExist(err) {
@@ -5839,7 +5869,8 @@ func (s *TranscodeSession) GetSegment(name string) (string, error) {
 		}
 		return "", fmt.Errorf("stat segment: %w", err)
 	}
-	if info.Size() <= 0 {
+	number, numberErr := ParseSegmentNumber(clean)
+	if s.restarting != nil || info.Size() <= 0 || numberErr == nil && !s.audioCovered(s.shortAudioRead, number, info) {
 		// ffmpeg can create init.mp4 before it has written any bytes. Treat
 		// zero-byte files as not-ready so callers fall back to WaitForSegment.
 		return "", ErrSegmentNotFound
@@ -5925,7 +5956,7 @@ func (s *TranscodeSession) openSegment(name string) (lease *SegmentLease, dv81 b
 		return nil, false, "", fmt.Errorf("stat segment: %w", err)
 	}
 	number, numberErr := ParseSegmentNumber(name)
-	if !info.Mode().IsRegular() || info.Size() <= 0 || numberErr == nil && !s.shortAudioRead.covers(number, info) {
+	if !info.Mode().IsRegular() || info.Size() <= 0 || numberErr == nil && !s.audioCovered(s.shortAudioRead, number, info) {
 		_ = segment.Close()
 		return nil, false, "", ErrSegmentNotFound
 	}
@@ -6026,7 +6057,7 @@ func (s *TranscodeSession) dv81InitTrack(name string, lease *SegmentLease) (dovi
 // alias.
 func servableSegmentName(name string) bool {
 	return filepath.IsLocal(name) && filepath.Base(name) == name && name != "." &&
-		name != subtitleFilterAliasName
+		name != subtitleFilterAliasName && name != shortAudioRecord
 }
 
 // Close terminates the ffmpeg process and removes the temporary output directory.
@@ -6737,7 +6768,7 @@ func (s *TranscodeSession) restart(
 	inheritedManifest := statManifest(opts.OutputDir)
 	releaseHWDevice = trackEncoder(opts, releaseHWDevice)
 	startedAt := time.Now()
-	if err := cmd.Start(); err != nil {
+	if err := startWithAudioCheckpoint(cmd); err != nil {
 		processmetrics.Record(processmetrics.Transcode, nil, err, ctx.Err())
 		cancel()
 		releaseHWDevice()
@@ -6830,18 +6861,12 @@ func (s *TranscodeSession) restart(
 // WaitForSegment polls until the named segment file exists on disk or the
 // timeout expires. Returns the segment file path on success.
 //
-// Segments are served as soon as they appear on disk. The -hls_flags temp_file
-// flag ensures ffmpeg writes to a .tmp file and atomically renames on completion,
-// so a successful stat means the segment is fully written.
+// FFmpeg renames a finished segment into place. For a padded run the
+// segment also needs audio coverage before it can be served.
 func (s *TranscodeSession) WaitForSegment(name string, timeout time.Duration) (string, error) {
-	clean := filepath.Base(name)
-	segPath := filepath.Join(s.outputDir, clean)
-
 	deadline := time.After(timeout)
 	for {
-		info, statErr := os.Stat(segPath)
-		segReady := statErr == nil && info.Size() > 0
-		if segReady {
+		if segPath, err := s.GetSegment(name); err == nil {
 			return segPath, nil
 		}
 

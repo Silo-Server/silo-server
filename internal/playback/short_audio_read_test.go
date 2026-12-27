@@ -280,6 +280,76 @@ func waitForRun(ctx context.Context, t *testing.T, session *TranscodeSession) {
 	}
 }
 
+// A lost session can leave both verified and unverified files behind.
+// Encode a generated film first so the monitor can establish real coverage
+// and the rebuilt session can probe the same track after a failed launch.
+func TestShortAudioReconstructKeepsVerifiedSegments(t *testing.T) {
+	ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
+	defer cancel()
+	original := switchedShortAudio(ctx, t, 0, nil)
+	opts := original.Opts()
+	if err := original.CloseProcess(); err != nil {
+		t.Fatal(err)
+	}
+	dir := opts.OutputDir
+	opts.Reconstructed, opts.StartSegmentNumber, opts.SeekSeconds = true, 8, 16
+	// Keep the probe beside the executable so both launches qualify for
+	// padding. The first cannot start, the second writes nothing yet.
+	if err := os.Remove(opts.FFmpegPath); err != nil {
+		t.Fatal(err)
+	}
+	if s, err := StartTranscode(ctx, opts); err == nil {
+		_ = s.CloseProcess()
+		t.Fatal("started a missing executable")
+	}
+	for _, name := range []string{"stream.m3u8", "seg_00001.ts", "seg_00008.ts"} {
+		if _, err := os.Stat(filepath.Join(dir, name)); err != nil {
+			t.Errorf("failed launch lost %s: %v", name, err)
+		}
+	}
+	// An unverified replacement at a formerly verified number must not
+	// inherit the old file's coverage, even before the resume point.
+	writeRecoverySegmentFile(t, dir, "new", "unknown")
+	if err := os.Rename(filepath.Join(dir, "new"), filepath.Join(dir, "seg_00002.ts")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(opts.FFmpegPath, []byte("#!/bin/sh\nexec sleep 30\n"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	s, err := StartReconstructTranscode(ctx, &AutoTranscodePipeline{base: opts}, TranscodeStartup{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = s.Close() }()
+	if earlier, err := s.OpenSegment("seg_00001.ts"); err != nil {
+		t.Errorf("verified earlier segment: %v", err)
+	} else {
+		_ = earlier.Close()
+	}
+	if unknown, err := s.OpenSegment("seg_00002.ts"); !errors.Is(err, ErrSegmentNotFound) {
+		if unknown != nil {
+			_ = unknown.Close()
+		}
+		t.Fatalf("unverified segment: %v", err)
+	}
+	// A later rebuild may fail to probe the track at all. It still must
+	// not mistake the untouched file for output the last run verified.
+	if err := s.CloseProcess(); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(filepath.Join(filepath.Dir(opts.FFmpegPath), "ffprobe")); err != nil {
+		t.Fatal(err)
+	}
+	plain, err := StartTranscode(ctx, opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = plain.CloseProcess() }()
+	if _, err := plain.GetSegment("seg_00002.ts"); !errors.Is(err, ErrSegmentNotFound) {
+		t.Fatalf("unverified segment after probe failure: %v", err)
+	}
+}
+
 // What earlier runs wrote is still good when the read of a later one fails, and
 // the player may have been promised it.
 func TestFailedReadKeepsEarlierSegments(t *testing.T) {

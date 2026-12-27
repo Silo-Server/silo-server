@@ -1349,6 +1349,13 @@ request waits for that run when it will write the segment, and is answered with
 `404` otherwise. A seek that stops the run first deletes the segments that were
 not handed out.
 
+Once a run stops, the server records the audio selection and file revisions
+of the segments it could serve. A rebuilt session checks those revisions
+before reusing earlier output. The playlist and segments stay in place if
+the new encoder fails to launch. A file without a matching record, including
+one written just before a crash, has to be encoded again. These checks also
+apply if the new probe cannot tell whether the track needs silence.
+
 A second input that cannot be opened ends the run the same way, and so does one
 that stops delivering, at its start or anywhere in the file. FFmpeg does not go on
 without that input and reports no error. The run therefore also writes how many
@@ -1371,6 +1378,12 @@ When this happens before the first playlist, the start runs once more without th
 silent input, within the same startup wait, before it reports a failure. A restart
 that was already under way when the run it replaces ended this way starts without
 the silent input too.
+
+A probe that keeps reading can outlast a fresh start. If the playlist and
+media are ready but audio verification is still pending after two thirds of
+the startup wait, the server closes that attempt and uses the remaining time
+to start without silence. A canceled segment request can stop waiting while
+a replacement starts. The session still owns any restart already under way.
 
 The session learns the media's last segment from FFmpeg runs that read their
 input to the end: a run that exits 0, was not stopped or replaced, and did not

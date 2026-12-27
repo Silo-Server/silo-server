@@ -187,7 +187,7 @@ func (s *TranscodeSession) encodedRunCoversSince(segNum int, seenGeneration time
 	s.mu.Lock()
 	soundRead := s.shortAudioRead
 	s.mu.Unlock()
-	if info, err := os.Stat(filepath.Join(s.outputDir, segmentFilename(segNum, s.Opts()))); err == nil && info.Size() > 0 && soundRead.covers(segNum, info) {
+	if info, err := os.Stat(filepath.Join(s.outputDir, segmentFilename(segNum, s.Opts()))); err == nil && info.Size() > 0 && s.audioCovered(soundRead, segNum, info) {
 		return true
 	}
 	decision := s.SegmentRecoveryDecision(segNum, time.Now())

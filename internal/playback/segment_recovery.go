@@ -34,7 +34,8 @@ type SegmentRecoveryOptions struct {
 	// container extension, which can contain additional dots).
 	SegmentNumberName string
 	// Restart resolves and restarts one missing numbered segment under the
-	// caller's per-session lifecycle lock.
+	// caller's per-session lifecycle lock. A dropped run's replacement may
+	// outlive the request if the client cancels while it holds the lock.
 	Restart func(ctx context.Context, segNum int, seenGeneration time.Time) (SegmentRecoveryTarget, bool, error)
 	// CopyLookaheadTimeout, when positive, briefly waits for segNum+1 after a
 	// copy-video seek restart so the first resumed playback window is less
@@ -133,13 +134,40 @@ func OpenSegmentWithRecovery(
 		return nil, err
 	}
 
-	restart := func(ctx context.Context) (SegmentRecoveryTarget, bool, error) {
+	runRestart := func(ctx context.Context) (SegmentRecoveryTarget, bool, error) {
 		target, ok, err := opts.Restart(ctx, segNum, decision.Progress.GenerationStartedAt)
 		// A restart skipped because the request ended is not a failure.
 		if err != nil && !errors.Is(err, ErrManifestNotReady) && !errors.Is(err, ErrPastEndOfStream) && !errors.Is(err, ctx.Err()) {
 			logSegmentRestartError(ctx, baseLogger, opts.Component, err)
 		}
 		return target, ok, err
+	}
+	restart := func(ctx context.Context) (SegmentRecoveryTarget, bool, error) {
+		if err := ctx.Err(); err != nil {
+			return SegmentRecoveryTarget{}, false, err
+		}
+		if droppedRunOf(ctx) == nil || ctx.Done() == nil {
+			return runRestart(ctx)
+		}
+		// The lifecycle lock may be busy, and a restart that has acquired it
+		// must run to completion. Keep the request cancelable in both cases.
+		// Pass its context through so a queued restart can still be skipped.
+		type result struct {
+			target SegmentRecoveryTarget
+			ok     bool
+			err    error
+		}
+		done := make(chan result, 1)
+		go func() {
+			target, ok, err := runRestart(ctx)
+			done <- result{target, ok, err}
+		}()
+		select {
+		case r := <-done:
+			return r.target, r.ok, r.err
+		case <-ctx.Done():
+			return SegmentRecoveryTarget{}, false, ctx.Err()
+		}
 	}
 	restartCtx := ctx
 	if !decision.RestartOnTimeout {

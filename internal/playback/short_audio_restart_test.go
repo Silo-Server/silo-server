@@ -11,6 +11,106 @@ import (
 	"time"
 )
 
+// A probe that keeps reading can outlive startup without triggering the stall
+// detector. Leave time in the same stage for a start with just one input.
+func TestStartupRetriesPendingAudioWithinStage(t *testing.T) {
+	for _, outcome := range []string{"ready", "expired", "canceled"} {
+		t.Run(outcome, func(t *testing.T) { testPendingAudioStartup(t, outcome) })
+	}
+}
+
+func testPendingAudioStartup(t *testing.T, outcome string) {
+	t.Helper()
+	synctest.Test(t, func(t *testing.T) {
+		ctx, cancel := context.WithCancel(t.Context())
+		defer cancel()
+		opts := TranscodeOpts{FastStart: true, TargetCodecVideo: "h264", TargetCodecAudio: audioCodecAACV3, SegmentDuration: 2}
+		starts := 0
+		var previous *TranscodeSession
+		start := func(_ context.Context, run TranscodeOpts) (*TranscodeSession, error) {
+			starts++
+			if starts > 2 || previous != nil && previous.IsRunning() {
+				t.Fatal("duplicate encoder")
+			}
+			dir := t.TempDir()
+			s := fakeStartupSession(t, run, dir, false, true)
+			previous = s
+			if !run.skipShortAudio {
+				run.shortAudio = &shortAudio{audio: 1, videoEnd: 120}
+				s.opts = run
+				s.shortAudioRead = newShortAudioRead(run, dir)
+				s.shortAudioRead.looked = make(chan struct{})
+				if outcome == "canceled" {
+					time.AfterFunc(time.Second, cancel)
+				}
+			} else if outcome == "expired" {
+				return s, nil
+			}
+			producedRun(0, 1, time.Second, 0)(t, dir, time.Now())
+			return s, nil
+		}
+		deadline := time.Now().Add(ManifestStartupTimeout)
+		session, err := StartReadyTranscode(ctx, &AutoTranscodePipeline{base: opts}, TranscodeStartup{Start: start})
+		if outcome == "canceled" {
+			if !errors.Is(err, context.Canceled) || starts != 1 {
+				t.Fatalf("got %d starts, %v after cancellation", starts, err)
+			}
+			return
+		}
+		if outcome == "expired" {
+			if !errors.Is(err, ErrManifestNotReady) || starts != 2 || time.Now().After(deadline) {
+				t.Fatalf("got %d starts, %v with %v left", starts, err, time.Until(deadline))
+			}
+			return
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() { _ = session.Close() }()
+		if starts != 2 || !time.Now().Before(deadline) {
+			t.Fatalf("got %d starts with %v left", starts, time.Until(deadline))
+		}
+	})
+}
+
+// The lifecycle lock can be held by another seek. A canceled segment request
+// must not wait for that seek to release it.
+func TestCanceledSegmentDoesNotWaitForDroppedRunRestart(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		s := &TranscodeSession{outputDir: t.TempDir(), running: true, opts: TranscodeOpts{TargetCodecVideo: "h264", SegmentDuration: 2}}
+		ctx, cancel := context.WithCancel(t.Context())
+		defer cancel()
+		held := make(chan struct{})
+		defer close(held)
+		entered := make(chan struct{})
+		result := make(chan error, 1)
+		go func() {
+			_, err := fetchSegment(ctx, s, 0, func(ctx context.Context, _ int, _ time.Time) (SegmentRecoveryTarget, bool, error) {
+				close(entered)
+				<-held
+				return SegmentRecoveryTarget{}, false, ctx.Err()
+			})
+			result <- err
+		}()
+		synctest.Wait()
+		s.mu.Lock()
+		s.running = false
+		s.droppedAudioRead = &shortAudioRead{dropped: true}
+		s.mu.Unlock()
+		<-entered
+		cancel()
+		synctest.Wait()
+		select {
+		case err := <-result:
+			if !errors.Is(err, context.Canceled) {
+				t.Fatalf("got %v, want cancellation", err)
+			}
+		default:
+			t.Fatal("canceled request still waiting on the restart")
+		}
+	})
+}
+
 // droppedRunSession is encodedFakeFFmpegSession for a file with short audio,
 // with a run from the given segment. The runs that fill the audio write nothing
 // and fail once the returned func is called. Those without the silence go on.
