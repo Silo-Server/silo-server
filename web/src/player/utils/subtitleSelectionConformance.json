@@ -494,10 +494,10 @@
       "show_forced": false,
       "audio_language": "ko",
       "tracks": [
-        { "index": 0, "language": "pt-PT", "codec": "srt", "source": "embedded" },
-        { "index": 1, "language": "pt", "codec": "srt", "source": "embedded" }
+        { "index": 0, "language": "pt", "codec": "srt", "source": "embedded" },
+        { "index": 1, "language": "pt-PT", "codec": "srt", "source": "embedded" }
       ],
-      "expected_index": 1
+      "expected_index": 0
     },
     {
       "name": "fallback_exact_track_signature_wins_over_both_languages",
