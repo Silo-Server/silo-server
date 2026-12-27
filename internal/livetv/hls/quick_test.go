@@ -224,12 +224,11 @@ func TestNobodyStartsAtAPieceWithoutAKeyframe(t *testing.T) {
 
 // hls.js gives up on a playlist after four fifths of the target duration it names.
 func TestAPlaylistIsNotHeldForLongerThanAPlayerWaits(t *testing.T) {
-	r, pass := quickCopy(t)
-	pass(18)
-	<-r.Opened()
 	for _, plan := range []livetv.RenditionPlan{copyPlan(), {VideoCodec: "h264"}} {
-		r.req.Plan = plan
-		m := regexp.MustCompile(`#EXT-X-TARGETDURATION:(\d+)`).FindSubmatch(quickPlaylist(t, r, livetv.Await{}).Body)
+		e := &epochState{runDir: &runDir{number: 1}, target: 2}
+		r := &rendition{cur: e, req: livetv.PackageRequest{Plan: plan}}
+		e.put([]segment{{duration: 2, size: 1, parts: []part{{seconds: 2, keyed: true}}}}, time.Now())
+		m := regexp.MustCompile(`#EXT-X-TARGETDURATION:(\d+)`).FindSubmatch(r.quickPlaylistLocked(e, time.Hour).Body)
 		target, _ := strconv.Atoi(string(m[1]))
 		if hold := r.playlistHold(); hold < time.Second || hold > time.Duration(target)*700*time.Millisecond {
 			t.Errorf("held for %v, of a target duration of %d s", hold, target)
