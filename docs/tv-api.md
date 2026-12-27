@@ -49,9 +49,10 @@ a profile switch.
 - `state` is `available` when the administrator enables TV channels and
   `disabled` when the switch is off, including on a new server. A server
   without a configured TV service returns `not_configured`.
-- `allowed` is false unless TV is available and the profile sees at least one
-  channel. This applies to every profile in both access modes, administrators
-  included.
+- `allowed` is true when the profile sees at least one channel. This applies to
+  every profile in both access modes, administrators included. It can be true
+  while `state` is `disabled`, so show TV only when `state` is `available` and
+  `allowed` is true.
 - `supported_modes` lists `scheduled` on a configured server. It also lists
   `live` when `live_enabled` is true and the live playback service is ready.
   The list describes support independently of the main TV switch and the
@@ -2724,7 +2725,8 @@ holds it keeps who gave it and when. A duplicate or unknown profile or a
 grant that would put any profile over 200 allowances returns `422` at
 `body.profiles` and changes nothing. This operation takes no `If-Match`.
 Each profile whose grants change gets a `profile.updated` audit row with
-`tv_collection_grants`, and its connections receive `tv.collections_changed`.
+`tv_collection_grants`, and its connections receive `tv.collections_changed`,
+or `tv.guide_changed` when this gives it its first channel or takes its last.
 
 **Live sources and guide sources.** Use `/api/v2/admin/tv/sources` for
 tuners and playlists and `/api/v2/admin/tv/guide-sources` for XMLTV.

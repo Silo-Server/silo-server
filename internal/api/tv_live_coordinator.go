@@ -18,6 +18,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Silo-Server/silo-server/internal/livetv"
+	"github.com/Silo-Server/silo-server/internal/tv"
 )
 
 // Every API process shares PostgreSQL, including installations without
@@ -53,6 +54,7 @@ type liveOwner struct {
 type liveCoordinator struct {
 	part       *liveHubPart
 	admissions *pgxpool.Pool
+	events     *tv.Events
 	local      string
 	origin     string
 	secret     func() string
@@ -86,7 +88,7 @@ func newLiveCoordinator(deps Dependencies, core *liveTV) *liveCoordinator {
 		fault = "SILO_PEER_URL is not an HTTP or HTTPS origin"
 	}
 	return &liveCoordinator{
-		part: core.hubPart, local: core.Owners.OwnerID(), origin: origin, fault: fault,
+		part: core.hubPart, events: core.Events, local: core.Owners.OwnerID(), origin: origin, fault: fault,
 		asks: make(chan chan struct{}), changed: make(chan struct{}, 1),
 		secret: func() string {
 			if cfg := deps.CurrentConfig(); cfg != nil {
@@ -325,12 +327,18 @@ func (c *liveCoordinator) letGo(ctx context.Context) error {
 
 // tryRefresh refreshes and logs a change for the worse or the better, once.
 func (c *liveCoordinator) tryRefresh(ctx context.Context, last error) error {
+	before := c.owner.Load()
 	err := c.refresh(ctx)
 	owner := c.current()
 	switch {
 	case ctx.Err() != nil:
 	case err == nil && last != nil:
 		slog.InfoContext(ctx, "live TV ownership is confirmed again", "component", "tv")
+		if before == nil || !time.Now().Before(before.until) {
+			// Live channels had left every lineup and are back. Told apart
+			// from this worker, which has a lease to renew in time.
+			go c.events.AvailabilityChanged(ctx)
+		}
 	case err != nil && last == nil && owner != nil:
 		slog.WarnContext(ctx, "live TV ownership could not be confirmed; live channels go on while it is tried again", "component", "tv",
 			"seconds_left", int(time.Until(owner.until).Seconds()), "error", err)

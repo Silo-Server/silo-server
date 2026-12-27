@@ -408,7 +408,8 @@ func (e *Events) ProfilesAccessChanged(ctx context.Context, profiles []ProfileRe
 	}
 }
 
-// AvailabilityChanged says TV channels were turned on or off.
+// AvailabilityChanged says TV channels were turned on or off, or live
+// channels came back after an outage.
 func (e *Events) AvailabilityChanged(ctx context.Context) {
 	e.publish(ctx, EventGuideChanged, Cue{Everyone: true}, evt.PublishOptions{}, true)
 }
