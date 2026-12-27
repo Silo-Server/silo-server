@@ -101,11 +101,11 @@ func TestADurationEndsASubtitle(t *testing.T) {
 		lasting(2*s, packet(13*s, show(0, paletteUpdateOnly, 0), ink(235, 255))),
 		packet(20*s, show(epochStart, 0, 0), ink(235, 255), object),
 		packet(30*s, hideAll()),
-		lasting(1*s, packet(31*s, show(epochStart, 0, 0), ink(235, 255), object)),
+		lasting(9*s, packet(31*s, show(epochStart, 0, 0), ink(235, 255), object)),
 	}) {
 		ends = append(ends, pic.end)
 	}
-	if want := []time.Duration{2 * s, 12 * s, 15 * s, 30 * s, 32 * s}; !slices.Equal(ends, want) {
+	if want := []time.Duration{2 * s, 12 * s, 15 * s, 30 * s, 40 * s}; !slices.Equal(ends, want) {
 		t.Fatalf("subtitles end at %v, want %v", ends, want)
 	}
 }

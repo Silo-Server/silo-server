@@ -111,13 +111,18 @@ func pictures(packets []embeddedsub.Packet) iter.Seq[picture] {
 				data = data[3+size:]
 			}
 		}
-		if pic, ok := d.hide(d.start + lastShows); ok {
+		end := d.until
+		if end == 0 {
+			end = d.start + lastShows
+		}
+		if pic, ok := d.hide(end); ok {
 			yield(pic)
 		}
 	}
 }
 
-// lastShows is how long a track's last subtitle shows when nothing clears it.
+// lastShows is how long a track's last subtitle shows when nothing clears it and
+// its packet has no duration.
 const lastShows = 5 * time.Second
 
 func (d *decoder) segment(kind byte, s []byte, at time.Duration) {
