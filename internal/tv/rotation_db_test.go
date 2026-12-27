@@ -224,6 +224,24 @@ func TestVersionChoiceKeepsThePlaceDB(t *testing.T) {
 					t.Errorf("slot %d plays episode %d, want %d", i, got, want)
 				}
 			}
+
+			// One server counts episode 5. By another's slower clock episode 4 is
+			// still on air, and its file is gone when the versions change back.
+			fifth := slots[4].StartAt
+			if _, err := f.materializer.Materialize(ctx, channelID, fifth); err != nil {
+				t.Fatal(err)
+			}
+			gone := *slots[3].FileID
+			f.exec(t, `UPDATE media_files SET missing_since = now() WHERE id = $1`, gone)
+			f.exec(t, `UPDATE tv_virtual_rules SET selector = $2 WHERE channel_id = $1`, channelID, selector(VersionsAny))
+			if _, err := f.materializer.Materialize(ctx, channelID, fifth.Add(-time.Second)); err != nil {
+				t.Fatal(err)
+			}
+			for _, slot := range f.channelSlots(t, channelID) {
+				if *slot.FileID == gone {
+					t.Errorf("the slot at %v plays the file that is gone", slot.StartAt)
+				}
+			}
 		})
 	}
 }
