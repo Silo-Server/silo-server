@@ -1266,7 +1266,10 @@ requests for the hinted part, and for the master playlist once a `quick_start`
 session has been `ready` and the channel is being set up anew (hls.js waits
 longer after each `503`), for up to six seconds (`livetv.QuickWait`). Before a
 session is `ready`, a master request gets `503` at once. A session can have four
-playlist requests held at once; another is answered immediately.
+playlist requests held at once; another is answered immediately. When a held
+request for a playlist or a hinted part stops waiting, delivery asks the hub for
+the session again before answering, so a session that ended meanwhile gets `410`
+even when others still watch the channel.
 
 The quick playlist follows five rules required by hls.js 1.7:
 
@@ -1315,15 +1318,20 @@ The quick playlist follows five rules required by hls.js 1.7:
 Parts that were listed keep their numbers and their bytes. When an FFmpeg run
 ends, a segment whose parts players were given is closed at its last part, and
 the next run continues numbering from there. Only the quick playlist lists that
-closed segment; the whole-segment playlist omits and does not count it, so
-whole-segment players get the same playlist and rewind window they would without
+closed segment, as `part_000003.ts` (the same kind of name a segment with a lead
+has); `OpenSegment` returns not found for its `seg_000003.ts` name, and the
+whole-segment playlist omits and does not count it, so whole-segment players
+cannot fetch it and get the same playlist and rewind window they would without
 part players. When a restart opens the ring at its newest keyframe, as after
 FFmpeg exits, the next run can begin with pictures the closed segment already
 has, so part players can see up to one keyframe gap of video again. If the
 closed segment is longer than the quick playlist's own target duration (seven
 seconds for a copy), it cannot be listed as a segment: its parts stay listed
 until the next run produces a segment and starts a new epoch. Parts that nobody
-was given are dropped with the run.
+was given are dropped with the run. Closed segments stay until a whole segment
+follows and later leaves the window; so they cannot build up without bound, the
+rendition ends with `ErrPackagerFailed` once more than 20 closed segments follow
+the last whole segment, whatever ended their runs.
 
 If an unfinished segment grows past 20 seconds of media without another
 keyframe, the packager restarts the run even when input pauses would otherwise
@@ -1376,16 +1384,21 @@ six-second keyframe spacing look uneven. The packager therefore measures arrival
 timing from parts and records a segment gap only when parts also had a gap.
 
 The HEVC output has whole segments only. A player that declared `quick_start`
-starts on the first segment and still has its playlist requests held; if it set
-`max_bitrate`, it waits until the channel's bitrate is known. Other players wait
-for about four seconds of media, as before; when HEVC keyframes are unevenly
-spaced, they are told a target duration with room for the widest gap measured so
-far, so the first long segment does not begin a new epoch. A channel packaged on
-another node also has whole segments only and starts the same as for any other
-player. In both cases the session reports `quick_start: false`, and updates that
-field if the viewer moves to another output. A node reports an epoch only once
-that epoch has a whole segment, because an epoch with parts alone can begin
-again if the source drops and the server ends a rendition whose epoch goes back.
+starts on the first segment and still has its playlist requests held; while an
+HEVC copy is starting, a player that set `max_bitrate` waits until this copy's
+bitrate is measured (when it is ready for whole-segment players), because an
+earlier copy's bitrate can be lower than the new one's and a viewer is not moved
+once let in. A copy that replaces a running one after a stream change is not
+measured again until the channel's next start, so a player joining then goes by
+the last measurement if there is one. Other players wait for about four seconds
+of media, as before; when HEVC keyframes are unevenly spaced, they are told a
+target duration with room for the widest gap measured so far, so the first long
+segment does not begin a new epoch. A channel packaged on another node also has
+whole segments only and starts the same as for any other player. In both cases
+the session reports `quick_start: false`, and updates that field if the viewer
+moves to another output. A node reports an epoch only once that epoch has a
+whole segment, because an epoch with parts alone can begin again if the source
+drops and the server ends a rendition whose epoch goes back.
 
 The web player follows each playlist it loads rather than staying on the
 session's first answer. When a stream is set up anew (`410 tv_epoch_retired`),

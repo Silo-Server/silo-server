@@ -187,8 +187,8 @@ func (r *rendition) Stats() livetv.RenditionStats {
 	if n := len(st.recent); n >= 2 {
 		// Media made between the first and the newest of the recent
 		// segments, against the wall time between their arrival. Segments
-		// arrive in bursts when FFmpeg has caught up, so a short span is
-		// not measured.
+		// arrive in bursts when FFmpeg has caught up, so no speed is told
+		// of a short span.
 		wall := st.recent[n-1].at.Sub(st.recent[0].at).Seconds()
 		var media float64
 		var bytes int64
@@ -196,9 +196,11 @@ func (r *rendition) Stats() livetv.RenditionStats {
 			media += s.duration
 			bytes += s.size
 		}
+		if media > 0 {
+			out.OutputBitrate = int64(float64(bytes*8) / media)
+		}
 		if wall >= 1 && media > 0 {
 			out.Speed = media / wall
-			out.OutputBitrate = int64(float64(bytes*8) / media)
 		}
 	}
 	if !st.decision.Plan.VideoCopy && out.Speed > 0 && st.rate > 0 {

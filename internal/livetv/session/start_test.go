@@ -85,10 +85,11 @@ func TestAReadWaitsForASessionThatStarts(t *testing.T) {
 				}
 				settled <- got
 			}()
+			f.eventually(t, "the read held", func() bool { return f.svc.onItsWay(session.ID).waiting.Load() == 1 })
 			select {
 			case got := <-settled:
 				t.Fatalf("answered while it starts: %+v", got)
-			case <-time.After(50 * time.Millisecond):
+			default:
 			}
 			open()
 			want := livetv.SessionReady
@@ -107,6 +108,36 @@ func TestAReadWaitsForASessionThatStarts(t *testing.T) {
 				t.Errorf("another viewer's read: %v", err)
 			}
 		})
+	}
+}
+
+// settling is a store in which a start comes to something just after it was read.
+type settling struct {
+	livetv.SessionStore
+	settle func()
+}
+
+func (s settling) Get(ctx context.Context, id string) (livetv.Session, error) {
+	session, err := s.SessionStore.Get(ctx, id)
+	if session.State == livetv.SessionStarting {
+		s.settle()
+	}
+	return session, err
+}
+
+// A read that finds a session starting, and then nothing to wait for, came as it had
+// started: it answers that.
+func TestAReadDoesNotMissTheStart(t *testing.T) {
+	f := newFixture(t)
+	open := f.waitsAt()
+	session := f.mustStart(t, alice, "c1", "a-1", "")
+	tune := f.svc.onItsWay(session.ID)
+	f.svc.cfg.Store = settling{f.store, func() {
+		open()
+		<-tune.done
+	}}
+	if got, err := f.svc.Settled(t.Context(), alice, session.ID, time.Minute); err != nil || got.State != livetv.SessionReady {
+		t.Errorf("answered %q, %v", got.State, err)
 	}
 }
 

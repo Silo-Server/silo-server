@@ -8,6 +8,7 @@ import (
 	"os"
 	"slices"
 	"sync"
+	"syscall"
 	"time"
 
 	"github.com/Silo-Server/silo-server/internal/livetv/internal/mpegts"
@@ -607,6 +608,12 @@ func (w *cutting) wait() {
 	case <-w.done:
 	case <-time.After(cutLast):
 	}
+}
+
+// diskFull reports that the cutter ended because the disk was full. Read once it has
+// stopped.
+func (w *cutting) diskFull() bool {
+	return w != nil && (errors.Is(w.err, syscall.ENOSPC) || errors.Is(w.err, syscall.EDQUOT))
 }
 
 // cutLast bounds that wait: a process that left a child behind keeps the pipe

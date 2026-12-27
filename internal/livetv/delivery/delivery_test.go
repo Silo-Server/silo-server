@@ -1325,16 +1325,53 @@ func TestAHintedPartIsAnsweredWhenItIsThere(t *testing.T) {
 	})
 }
 
+// A session can end while a request of its is held, and others go on watching the
+// channel. What comes then is not for it any more.
+func TestARequestThatWasHeldIsNotAnsweredToAnEndedSession(t *testing.T) {
+	next := livetv.MediaName + "?_HLS_msn=9&_HLS_part=2"
+	for what, tc := range map[string]struct {
+		name string
+		err  error // what the channel answers in the end
+	}{"a part": {"part_000009_02.ts", nil}, "a part that does not come": {"part_000009_03.ts", nil}, "a playlist": {next, nil}, "a playlist of a channel that ended too": {next, livetv.ErrIngestEnded}} {
+		t.Run(what, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				w := newWorld(t)
+				hub, master := w.startQuick(true)
+				close(hub.setUp)
+				close(hub.segments.opened)
+				w.parts.Hub = waitingHub{hub, new(atomic.Int32), tc.err}
+				answered := make(chan *httptest.ResponseRecorder, 1)
+				go func() {
+					answered <- w.fetch(http.MethodGet, strings.TrimSuffix(master, livetv.MasterName)+"e/1/"+tc.name)
+				}()
+				synctest.Wait()
+				if ended, err := w.sessions.EndFor(t.Context(), livetv.SessionFilter{ChannelID: "ch-1"}, livetv.EndStopped); err != nil || ended != 1 {
+					t.Fatalf("%d sessions ended, %v", ended, err)
+				}
+				close(hub.segments.third)
+				got := <-answered
+				if why := got.Header().Get(livetv.DeliveryRefusalHeader); got.Code != http.StatusGone || why != livetv.RefusalSessionEnded {
+					t.Errorf("answered %d %s, want 410 for a session that ended", got.Code, why)
+				}
+			})
+		})
+	}
+}
+
 // waitingSegments holds every playlist that asks for more until it is let go.
 type waitingSegments struct {
 	quickSegments
 	waiting *atomic.Int32
+	err     error // what they are answered then
 }
 
 func (q waitingSegments) QuickPlaylist(ctx context.Context, epoch int64, window time.Duration, at livetv.Await) (livetv.Playlist, error) {
 	if at.Set {
 		q.waiting.Add(1)
 		<-q.third
+		if q.err != nil {
+			return livetv.Playlist{}, q.err
+		}
 	}
 	return q.quickSegments.QuickPlaylist(ctx, epoch, window, at)
 }
@@ -1342,6 +1379,7 @@ func (q waitingSegments) QuickPlaylist(ctx context.Context, epoch int64, window 
 type waitingHub struct {
 	quickHub
 	waiting *atomic.Int32
+	err     error
 }
 
 func (h waitingHub) SessionRendition(sessionID string) (livetv.Rendition, error) {
@@ -1349,7 +1387,7 @@ func (h waitingHub) SessionRendition(sessionID string) (livetv.Rendition, error)
 	if err != nil {
 		return nil, err
 	}
-	return waitingSegments{r.(quickSegments), h.waiting}, nil
+	return waitingSegments{r.(quickSegments), h.waiting, h.err}, nil
 }
 
 // A session's requests that are held take connections, and a grant can be held by
@@ -1360,7 +1398,7 @@ func TestASessionsHeldPlaylistsAreBounded(t *testing.T) {
 		hub, master := w.startQuick(true)
 		close(hub.setUp)
 		close(hub.segments.opened)
-		held := waitingHub{hub, new(atomic.Int32)}
+		held := waitingHub{hub, new(atomic.Int32), nil}
 		w.parts.Hub = held
 		path := strings.TrimSuffix(master, livetv.MasterName) + "e/1/" + livetv.MediaName + "?_HLS_msn=9&_HLS_part=2"
 		var answered atomic.Int32

@@ -14,7 +14,6 @@ import (
 	"slices"
 	"sync"
 	"sync/atomic"
-	"syscall"
 	"time"
 
 	"github.com/Silo-Server/silo-server/internal/fspath"
@@ -503,6 +502,10 @@ func (r *rendition) run(first *epochState) {
 			}
 			freshReader = true
 		}
+		if r.brokenOff() > maxBrokenOff {
+			endErr = r.restartedTooOften(errors.New("none of its last runs finished a segment"))
+			return
+		}
 		var wait time.Duration
 		if cause := epochCause(res.out); cause != "" {
 			r.countEpoch(cause)
@@ -536,6 +539,25 @@ func (r *rendition) run(first *epochState) {
 		}
 		ep = next
 	}
+}
+
+// maxBrokenOff is how many runs in a row may leave no more than a tail. What a run ends
+// for is not always counted as a restart, and tails are kept until a whole segment follows.
+const maxBrokenOff = 20
+
+func (r *rendition) brokenOff() (runs int) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.cur == nil {
+		return 0
+	}
+	for _, s := range slices.Backward(r.cur.segs) {
+		if !s.tail {
+			break
+		}
+		runs++
+	}
+	return runs
 }
 
 // copyUnsafe ends a copy whose stream turned out not to be one a copy can
@@ -921,7 +943,9 @@ func (r *rendition) runEpoch(ep *epochState, reader livetv.RingReader, carry []b
 	if !res.fromFeed {
 		<-fed
 	}
-	if stderr.diskFull() {
+	// Which of its ends was seen first says nothing about the disk.
+	cut.stop()
+	if stderr.diskFull() || cut.diskFull() {
 		res.out = outDiskFull
 	}
 	r.mu.Lock()
@@ -991,10 +1015,8 @@ func (r *rendition) watchEpoch(ep *epochState, cut *cutting, exited <-chan error
 			return epochResult{out: f.out, rest: f.rest, err: f.err, fromFeed: true, jump: f.jump, audio: f.audio}
 		case <-cutDone:
 			cutDone = nil
-			if err := cut.err; errors.Is(err, syscall.ENOSPC) || errors.Is(err, syscall.EDQUOT) {
-				return epochResult{out: outDiskFull, err: err}
-			} else if err != nil && r.ctx.Err() == nil {
-				return epochResult{out: outExited, err: fmt.Errorf("cutting segments: %w", err)}
+			if cut.err != nil && r.ctx.Err() == nil {
+				return epochResult{out: outExited, err: fmt.Errorf("cutting segments: %w", cut.err)}
 			}
 		case <-news:
 			// A part or a segment came: look at once, not at the next tick.
@@ -1716,7 +1738,7 @@ func (r *rendition) leaveLocked(ep *epochState, n int) int64 {
 	var bytes int64
 	for _, s := range ep.segs[:n] {
 		ep.going = append(ep.going, leavingSegment{segment: s, at: at})
-		bytes += s.size
+		bytes += s.onDisk()
 	}
 	ep.segs = slices.Delete(ep.segs, 0, n)
 	ep.version++
@@ -2028,7 +2050,7 @@ func (r *rendition) OpenSegment(_ context.Context, epoch int64, name string) (li
 func (e *epochState) locate(name string) (run *runDir, file string, as servedTracks, known bool) {
 	if segmentName.MatchString(name) {
 		s, known := e.find(name)
-		return s.run, s.file, s.as, known
+		return s.run, s.file, s.as, known && !s.tail
 	}
 	if !initNames.MatchString(name) {
 		return nil, "", servedTracks{}, false
@@ -2100,7 +2122,7 @@ func (r *rendition) leaving() int64 {
 			continue
 		}
 		for _, g := range e.going {
-			n += g.size
+			n += g.onDisk()
 		}
 	}
 	return n
@@ -2133,7 +2155,7 @@ func (r *rendition) shed(want int64) (freed int64) {
 	}
 	most, drop := ep.past(ep.edge()), 0
 	for drop < most && freed < want {
-		freed += ep.segs[drop].size
+		freed += ep.segs[drop].onDisk()
 		drop++
 	}
 	if drop == 0 {

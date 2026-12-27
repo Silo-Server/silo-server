@@ -407,7 +407,8 @@ func (s *Service) Settled(ctx context.Context, viewer livetv.Viewer, id string, 
 	}
 	t := s.onItsWay(id)
 	if t == nil {
-		return session, nil
+		// It has come to something since, or it starts on another server.
+		return s.Get(ctx, viewer, id)
 	}
 	defer t.waiting.Add(-1)
 	if t.waiting.Add(1) > maxWaiting {

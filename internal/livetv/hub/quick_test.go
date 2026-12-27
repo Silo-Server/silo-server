@@ -234,3 +234,74 @@ func TestAChannelThatFailsAfterItsFirstPart(t *testing.T) {
 	}
 	waitFor(t, func() bool { return f.owners.Usage().Claims == 0 && len(f.hub.Attached()) == 0 })
 }
+
+// ratedParts is byParts, whose renditions say what they send.
+type ratedParts struct {
+	byParts
+	bitrate int64
+}
+
+type rated struct {
+	*inParts
+	bitrate int64
+}
+
+func (r rated) Decision() livetv.Decision    { return livetv.Decision{Source: hevcStream, Plan: r.Plan()} }
+func (r rated) Stats() livetv.RenditionStats { return livetv.RenditionStats{OutputBitrate: r.bitrate} }
+
+func (p *ratedParts) Start(ctx context.Context, req livetv.PackageRequest) (livetv.Rendition, error) {
+	r, err := p.byParts.Start(ctx, req)
+	return rated{r.(*inParts), p.bitrate}, err
+}
+
+// What a copy of H.265 had the last time says nothing sure of what it has now, and a player
+// that was let in is not asked again. One that takes so much and no more waits until it is
+// known.
+func TestAPlayerWithALimitWaitsForTheRateOfTheCopy(t *testing.T) {
+	f := newHEVCFixture(t, Config{Grace: time.Millisecond})
+	packager := &ratedParts{byParts: byParts{made: make(chan *inParts, 4)}, bitrate: 4_000_000}
+	f.parts.Packager = packager
+	join := func(session string, limit int64) <-chan joined {
+		out := make(chan joined, 1)
+		go func() {
+			attached, err := f.tune(t.Context(), session, "c1", livetv.ClientCapabilities{VideoCodecs: takesHEVC.VideoCodecs, QuickStart: true, MaxBitrate: limit})
+			out <- joined{attached, err}
+		}()
+		return out
+	}
+	before := join("before", 0)
+	made := <-packager.made
+	close(made.opened)
+	close(made.ready)
+	if got := <-before; got.err != nil {
+		t.Fatal(got.err)
+	}
+	if err := f.hub.Leave(t.Context(), "before"); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, func() bool { return len(f.hub.Ingests()) == 0 })
+
+	packager.bitrate = 15_000_000
+	limited := join("limited", 8_000_000)
+	copied := <-packager.made
+	waitFor(t, func() bool { return len(f.hub.Attached()) == 1 })
+	close(copied.opened)
+	if got := <-join("free", 0); got.err != nil {
+		t.Fatal(got.err)
+	}
+	select {
+	case got := <-limited:
+		t.Fatalf("let in by what the last copy had: %+v", got)
+	case <-time.After(20 * time.Millisecond):
+	}
+	close(copied.ready)
+	converted := <-packager.made
+	close(converted.opened)
+	close(converted.ready)
+	if got := <-limited; got.err != nil {
+		t.Fatal(got.err)
+	}
+	if output, why := f.hub.SessionOutput("limited"); output != livetv.OutputCommon || why != livetv.NotThatFast {
+		t.Errorf("given %s (%q), of 15 Mbit/s with a limit of 8", output, why)
+	}
+}

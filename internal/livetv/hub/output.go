@@ -391,12 +391,12 @@ func (o *output) startedLocked() {
 
 // begunLocked reports whether a viewer of an output has nothing to wait for any
 // more. One whose player takes no more than so many bits a second is not given the
-// H.265 copy before it is known how many that has.
+// H.265 copy before it is known how many that has: what it had the last time can differ.
 func (h *Hub) begunLocked(in *ingest, v *viewer, o *output) bool {
 	if o.startClosed || !v.quick || !o.openClosed {
 		return o.startClosed
 	}
-	return v.answered || o.kind != livetv.OutputHEVC || v.caps.MaxBitrate == 0 || h.known[in.channelID].hevcBitrate > 0
+	return v.answered || o.kind != livetv.OutputHEVC || v.caps.MaxBitrate == 0
 }
 
 // dropLocked ends an output, and its ingest too when nobody watches another.

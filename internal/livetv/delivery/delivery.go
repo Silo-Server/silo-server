@@ -445,32 +445,39 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		awaitBegun(r.Context(), hub, session)
 		h.release(session.ID)
 	}
-	rendition, err := hub.SessionRendition(session.ID)
-	switch {
-	case errors.Is(err, livetv.ErrOutputStarting) && !req.master:
-		// The player's address is of the output it was moved from. It loads
-		// the master again, which says to wait.
-		h.refuse(w, r, answerEpochRetired)
-		return
-	case errors.Is(err, livetv.ErrOutputStarting):
-		h.refuse(w, r, answerStarting)
-		return
-	case errors.Is(err, livetv.ErrIngestEnded):
-		h.refuse(w, r, answerSessionEnded)
-		return
-	case err != nil:
-		h.warn(r.Context(), "channel", sessionID, err)
-		h.refuse(w, r, answerUnavailable)
+	rendition, refusal, refused := h.renditionOf(r.Context(), hub, session, req.master)
+	if refused {
+		h.refuse(w, r, refusal)
 		return
 	}
 	switch {
 	case req.master:
 		h.master(w, r, rendition, session)
 	case req.segment == "":
-		h.media(w, r, rendition, req, session)
+		h.media(w, r, hub, rendition, req, session)
 	default:
-		h.segment(w, r, rendition, req, session)
+		h.segment(w, r, hub, rendition, req, session)
 	}
+}
+
+// renditionOf is what a session watches now, or why it is refused. A request that was
+// held asks again: its session can have ended meanwhile, on a channel that others watch.
+func (h *Handler) renditionOf(ctx context.Context, hub livetv.Hub, session livetv.Session, master bool) (rendition livetv.Rendition, refusal answer, refused bool) {
+	rendition, err := hub.SessionRendition(session.ID)
+	switch {
+	case err == nil:
+		return rendition, 0, false
+	case errors.Is(err, livetv.ErrOutputStarting) && !master:
+		// The player's address is of the output it was moved from. It loads
+		// the master again, which says to wait.
+		return nil, answerEpochRetired, true
+	case errors.Is(err, livetv.ErrOutputStarting):
+		return nil, answerStarting, true
+	case errors.Is(err, livetv.ErrIngestEnded):
+		return nil, answerSessionEnded, true
+	}
+	h.warn(ctx, "channel", session.ID, err)
+	return nil, answerUnavailable, true
 }
 
 const (
@@ -538,7 +545,7 @@ func (h *Handler) master(w http.ResponseWriter, r *http.Request, rendition livet
 	writePlaylist(w, r, body)
 }
 
-func (h *Handler) media(w http.ResponseWriter, r *http.Request, rendition livetv.Rendition, req request, session livetv.Session) {
+func (h *Handler) media(w http.ResponseWriter, r *http.Request, hub livetv.Hub, rendition livetv.Rendition, req request, session livetv.Session) {
 	at := livetv.AwaitOf(r.URL.Query())
 	if at.Set {
 		if h.hold(session.ID) {
@@ -548,6 +555,12 @@ func (h *Handler) media(w http.ResponseWriter, r *http.Request, rendition livetv
 		}
 	}
 	playlist, err := session.Playlist(r.Context(), rendition, req.epoch, at)
+	if at.Set {
+		if _, refusal, refused := h.renditionOf(r.Context(), hub, session, false); refused {
+			h.refuse(w, r, refusal)
+			return
+		}
+	}
 	if answer, failed := h.readFailed(r.Context(), session.ID, err); failed {
 		h.refuse(w, r, answer)
 		return
@@ -560,7 +573,7 @@ func (h *Handler) media(w http.ResponseWriter, r *http.Request, rendition livetv
 	writePlaylist(w, r, body)
 }
 
-func (h *Handler) segment(w http.ResponseWriter, r *http.Request, rendition livetv.Rendition, req request, session livetv.Session) {
+func (h *Handler) segment(w http.ResponseWriter, r *http.Request, hub livetv.Hub, rendition livetv.Rendition, req request, session livetv.Session) {
 	if !h.enter(session.ID) {
 		h.refuse(w, r, answerBusy)
 		return
@@ -581,10 +594,22 @@ func (h *Handler) segment(w http.ResponseWriter, r *http.Request, rendition live
 	}
 	init := strings.HasPrefix(name, initPrefix)
 	// Parts are for the players that are given them, whatever the rendition has.
-	given := !isPart(name) || session.Quick && livetv.InParts(rendition)
-	if !given || !init && !listed(playlist.Body, name) && !hinted(r.Context(), rendition, req.epoch, name) && !h.wasShown(session, req.epoch, sound, name) {
+	takesParts := session.Quick && livetv.InParts(rendition)
+	if isPart(name) && !takesParts {
 		h.refuse(w, r, answerNotFound)
 		return
+	}
+	if !init && !listed(playlist.Body, name) {
+		came := hinted(r.Context(), rendition, req.epoch, name)
+		// It can have been waited for, also when it didn't come.
+		if _, refusal, refused := h.renditionOf(r.Context(), hub, session, false); refused {
+			h.refuse(w, r, refusal)
+			return
+		}
+		if !came && !h.wasShown(session, req.epoch, sound, name) {
+			h.refuse(w, r, answerNotFound)
+			return
+		}
 	}
 	segment, err := rendition.OpenSegment(r.Context(), req.epoch, req.segment)
 	if answer, failed := h.readFailed(r.Context(), session.ID, err); failed {

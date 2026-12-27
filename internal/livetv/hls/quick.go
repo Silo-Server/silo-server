@@ -248,11 +248,12 @@ func (e *epochState) newestParts() int64 {
 }
 
 // forParts are segments as players that take parts are given them: one with a lead has
-// that too, and the one it was is left out.
+// that too, and the one it was is left out. Those and the tails have a name that others
+// are refused.
 func forParts(segs []segment) []segment {
 	given := make([]segment, 0, len(segs))
 	for _, s := range segs {
-		if s.lead.bytes > 0 {
+		if s.lead.bytes > 0 || s.tail {
 			s.name, s.duration = fmt.Sprintf("part_%06d.ts", s.seq), s.duration+s.lead.seconds
 		}
 		if len(s.parts) > 0 {
@@ -475,7 +476,7 @@ func (r *rendition) openQuickLocked(ep *epochState, name string) (livetv.Segment
 	s, whole := ep.find(fmt.Sprintf(segmentPattern, seq) + ".ts")
 	switch g := ep.grownParts(); {
 	case whole && i < 0:
-		return openBytes(s.run.root, s.file, 0, s.lead.bytes+s.size)
+		return openBytes(s.run.root, s.file, 0, s.onDisk())
 	case whole:
 		run, file, parts = s.run, s.file, s.parts
 	case i >= 0 && seq == ep.last+1 && len(g.parts) > 0:

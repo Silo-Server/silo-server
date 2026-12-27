@@ -60,6 +60,9 @@ func (s segment) mp4() bool { return strings.HasSuffix(s.name, ".m4s") }
 
 func (s segment) end() time.Time { return s.date().Add(seconds(s.duration)) }
 
+// onDisk is how large its file is, with what that begins with for players of parts.
+func (s segment) onDisk() int64 { return s.lead.bytes + s.size }
+
 // rounded is the length a target duration must allow for (RFC 8216, 4.3.3.1).
 func (s segment) rounded() int { return int(math.Round(s.duration)) }
 

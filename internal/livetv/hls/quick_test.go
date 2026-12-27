@@ -1,3 +1,5 @@
+//go:build unix
+
 package hls
 
 import (
@@ -71,6 +73,43 @@ func (p *passedPictures) pass(pictures int) {
 	p.at = to
 }
 
+// playlist is r's, once it goes as far as the pictures that were passed. The last of them
+// are of a part that is still to end.
+func (p *passedPictures) playlist(t *testing.T, r *rendition) livetv.Playlist {
+	t.Helper()
+	passed := float64(p.at/(2*188)-1) / 40
+	late := time.After(20 * time.Second)
+	for {
+		r.mu.Lock()
+		changed := r.changed
+		r.mu.Unlock()
+		pl := quickPlaylist(t, r, livetv.Await{})
+		listed := secondsOf(pl.Body)
+		if passed-listed < 2*partTarget {
+			return pl
+		}
+		select {
+		case <-changed:
+		case <-late:
+			t.Fatalf("a playlist of %.2f s, and %.2f s of pictures passed", listed, passed)
+		}
+	}
+}
+
+// secondsOf is how much a playlist lists: its segments, and the parts after the last.
+func secondsOf(body []byte) (total float64) {
+	last := bytes.LastIndex(body, []byte("#EXTINF"))
+	for _, m := range listedLength.FindAllSubmatchIndex(body, -1) {
+		if part := body[m[0]+len("#EXT")] == '-'; part == (m[0] > last) {
+			seconds, _ := strconv.ParseFloat(string(body[m[2]:m[3]]), 64)
+			total += seconds
+		}
+	}
+	return total
+}
+
+var listedLength = regexp.MustCompile(`#EXT(?:INF:|-X-PART:DURATION=)([0-9.]+)`)
+
 // lose makes what is still to come lack some packets before it, three times at most.
 func (p *passedPictures) lose() {
 	for off := p.at; off < len(p.all); off += 188 {
@@ -136,8 +175,8 @@ func TestAPlayerThatTakesPartsBeginsOnTheFirst(t *testing.T) {
 // fails for good when it starts at another. Those who come when the distance they
 // are to keep ends in there start at the first.
 func TestNobodyStartsAtAPieceWithoutAKeyframe(t *testing.T) {
-	r, pass := quickCopy(t)
-	pass(18)
+	r, from := quickCopyOf(t)
+	from.pass(18)
 	<-r.Opened()
 	tag := func(body []byte, name string) (value float64) {
 		if m := regexp.MustCompile(name + `=-?([0-9.]+)`).FindSubmatch(body); m != nil {
@@ -147,9 +186,8 @@ func TestNobodyStartsAtAPieceWithoutAKeyframe(t *testing.T) {
 	}
 	moved := 0
 	for range 100 { // ten seconds
-		pass(4)
-		time.Sleep(5 * time.Millisecond) //nolint:forbidigo // the packager's turn: every length of the playlist is to be seen
-		list := quickPlaylist(t, r, livetv.Await{})
+		from.pass(4)
+		list := from.playlist(t, r)
 		body := list.Body
 		if said := tag(body, "TIME-OFFSET"); math.Abs(said-list.StartOffset.Seconds()) > 0.001 {
 			t.Errorf("the playlist says to start %.1f s from the end, and its session %v", said, list.StartOffset)
@@ -168,13 +206,7 @@ func TestNobodyStartsAtAPieceWithoutAKeyframe(t *testing.T) {
 				}
 			}
 		}
-		// What is being written is listed after the last whole segment.
-		for _, e := range strings.Split(string(body[bytes.LastIndex(body, []byte("#EXTINF")):]), "\n") {
-			if m := partLine.FindStringSubmatch(e); m != nil {
-				length, _ := strconv.ParseFloat(m[1], 64)
-				at += length
-			}
-		}
+		at = secondsOf(body)
 		start := tag(body, "TIME-OFFSET")
 		if start > 0 {
 			moved++
@@ -208,8 +240,8 @@ func TestAPlaylistIsNotHeldForLongerThanAPlayerWaits(t *testing.T) {
 // However a player takes a channel, in parts or in whole segments or first one
 // and then the other, it gets each byte once and in order.
 func TestPartsAndSegmentsAreTheSameStream(t *testing.T) {
-	r, pass := quickCopy(t)
-	pass(18)
+	r, from := quickCopyOf(t)
+	from.pass(18)
 	<-r.Opened()
 	read := func(name string) []byte {
 		t.Helper()
@@ -227,8 +259,8 @@ func TestPartsAndSegmentsAreTheSameStream(t *testing.T) {
 	var parts, whole bytes.Buffer
 	seen := map[string]bool{}
 	for range 100 { // ten seconds, a player that looks now and then
-		pass(4)
-		for _, e := range readQuick(t, quickPlaylist(t, r, livetv.Await{}).Body) {
+		from.pass(4)
+		for _, e := range readQuick(t, from.playlist(t, r).Body) {
 			if key := fmt.Sprint(e.name, e.part >= 0); seen[key] {
 				continue
 			} else {
@@ -240,7 +272,6 @@ func TestPartsAndSegmentsAreTheSameStream(t *testing.T) {
 				whole.Write(read(e.name))
 			}
 		}
-		time.Sleep(5 * time.Millisecond) //nolint:forbidigo // the packager's turn: a part is listed for a few seconds of the stream
 	}
 	if whole.Len() == 0 || !bytes.HasPrefix(parts.Bytes(), whole.Bytes()) {
 		t.Errorf("%d bytes in parts are not what %d bytes in segments are", parts.Len(), whole.Len())
@@ -347,7 +378,7 @@ func TestWhatWasGivenInPartsStaysWhenARunEnds(t *testing.T) {
 		t.Error("a part that was given is another now")
 	}
 	r.mu.Lock()
-	closed := r.cur.segs[1]
+	closed := forParts(r.cur.segs)[1]
 	r.mu.Unlock()
 	if whole := int64(len(readAll(t, r, closed.name))); whole != closed.parts[len(closed.parts)-1].to {
 		t.Errorf("%s has %d bytes, and its parts %d", closed.name, whole, closed.parts[len(closed.parts)-1].to)
@@ -869,8 +900,13 @@ func testWhatARunLeaves(t *testing.T, left int, keyed func(i int) bool) {
 		if got := strings.Join(first, "\n"); got != alone {
 			t.Errorf("beside a player of parts:\n%s\n\nand alone:\n%s", got, alone)
 		}
-		if now := readAll(t, r, given); !bytes.Equal(now, part) || !bytes.Contains(quickPlaylist(t, r, livetv.Await{}).Body, []byte("\nseg_000003.ts\n")) {
+		if now := readAll(t, r, given); !bytes.Equal(now, part) || !bytes.HasPrefix(readAll(t, r, "part_000003.ts"), []byte{tsSync}) ||
+			!bytes.Contains(quickPlaylist(t, r, livetv.Await{}).Body, []byte("\npart_000003.ts\n")) {
 			t.Errorf("the parts of the third segment are gone, or others")
+		}
+		// Whoever is not given it may not have it either.
+		if _, err := r.OpenSegment(t.Context(), 1, "seg_000003.ts"); !errors.Is(err, livetv.ErrNotFound) {
+			t.Errorf("a player of whole segments is let have what its playlist lacks: %v", err)
 		}
 		number := func(window time.Duration) map[string]int64 {
 			numbers := map[string]int64{}
@@ -930,6 +966,84 @@ func TestAWindowIsOfWhatIsListed(t *testing.T) {
 	}
 }
 
+// A full disk ends the cutter, and with it the process that writes to it. Whichever is
+// seen first, also the end of the input, the disk is what the run ended for.
+func TestAFullDiskIsWhatARunEndsFor(t *testing.T) {
+	ffmpeg := useFakeFFmpeg(t, "through")
+	p, _ := testPackager(t, ffmpeg.path, 0)
+	for name, over := range map[string]bool{"the input over": true, "the input going on": false} {
+		full, err := os.OpenFile("/dev/full", os.O_WRONLY, 0)
+		if err != nil {
+			t.Skip("this system has no device that is always full")
+		}
+		from := &passedPictures{ring: newBoundedRing(1 << 20), all: stampedPictures(400, 80, stampHz), at: 2 * 188}
+		from.pass(200)
+		if over {
+			from.ring.Close()
+		}
+		r := newRendition(t.Context(), p, livetv.PackageRequest{IngestID: "ingest1", Plan: copyPlan(), Input: from.ring.Reader})
+		run, err := r.newEpoch()
+		if err != nil {
+			t.Fatal(err)
+		}
+		run.cut.file = full
+		if got := r.runEpoch(run, r.req.Input(), nil); got.out != outDiskFull {
+			t.Errorf("%s: the run ended for %v (%v)", name, got.out, got.err)
+		}
+		r.finish(nil)
+	}
+}
+
+// A source can break off within every segment. What that leaves is kept until there is a
+// whole one, so it does not go on for good, whatever its runs end for.
+func TestAChannelThatFinishesNoSegmentEnds(t *testing.T) {
+	ffmpeg := useFakeFFmpeg(t, "exit")
+	p, _ := testPackager(t, ffmpeg.path, 0)
+	for name, tc := range map[string]struct {
+		tails, wholes int
+		goesOn        bool
+	}{"a few": {maxBrokenOff, 0, true}, "too many": {maxBrokenOff + 1, 0, false}, "many, and a segment": {maxBrokenOff + 1, 1, true}} {
+		r := newRendition(t.Context(), p, livetv.PackageRequest{IngestID: "ingest1", Plan: copyPlan(), Input: newBoundedRing(1 << 20).Reader})
+		run, err := r.newEpoch()
+		if err != nil {
+			t.Fatal(err)
+		}
+		before := &epochState{runDir: &runDir{number: 1, held: 100}, target: 2}
+		for i := range tc.tails + tc.wholes {
+			before.put([]segment{{file: "x.ts", duration: 2, run: before.runDir, tail: i < tc.tails}}, time.Now())
+		}
+		r.cur = before
+		r.run(run) // until it has restarted too often
+		if goesOn := r.nextRun > 1; goesOn != tc.goesOn || !errors.Is(r.Err(), livetv.ErrPackagerFailed) {
+			t.Errorf("%s: goes on %t, want %t, and ended with %v", name, goesOn, tc.goesOn, r.Err())
+		}
+	}
+}
+
+// A channel that begins with a burst is ready before a second is over. How many bits it
+// has is known then too, which a player with a limit waits for.
+func TestTheRateIsKnownAfterABurst(t *testing.T) {
+	e := &epochState{runDir: &runDir{number: 1}, target: 2}
+	r := &rendition{cur: e, began: time.Now()}
+	r.tookSegmentsLocked(e, []segment{{duration: 2, size: 500_000}, {duration: 2, size: 1_000_000}})
+	if got := r.Stats(); got.OutputBitrate != 4_000_000 || got.Speed != 0 {
+		t.Errorf("%d bits a second at a speed of %v, want 4000000 and none", got.OutputBitrate, got.Speed)
+	}
+}
+
+// The file of a segment also has the lead that only players of parts are given of it, and
+// a sweeper that is told of less ends a channel that had made enough room.
+func TestTheSweeperIsToldOfAllOfAFile(t *testing.T) {
+	e := &epochState{runDir: &runDir{number: 1}, target: 2}
+	r := &rendition{cur: e, changed: make(chan struct{})}
+	for range 30 {
+		e.put([]segment{{duration: 2, size: 100, lead: lead{seconds: 0.1, bytes: 10}}}, time.Now())
+	}
+	if freed, leaving := r.shed(1), r.leaving(); freed != 110 || leaving != 110 {
+		t.Errorf("%d bytes are freed, and %d on their way out, of a file of 110", freed, leaving)
+	}
+}
+
 // What only some are given is nothing for the others to begin on. The first two of theirs
 // will do, though one is short: where sound came before the first picture.
 func TestAPlayerOfWholeSegmentsBeginsOnThose(t *testing.T) {
@@ -959,7 +1073,7 @@ func TestALongRestHasNobodyBeginFurtherBack(t *testing.T) {
 		before int // pictures until the loss, after the first 18
 		rest   string
 	}{
-		"of the third segment": {func(i int) bool { return i%80 == 0 && (i <= 160 || i >= 400) }, 160 + 200, "\nseg_000003.ts\n"},
+		"of the third segment": {func(i int) bool { return i%80 == 0 && (i <= 160 || i >= 400) }, 160 + 200, "\npart_000003.ts\n"},
 		"of the first":         {func(i int) bool { return i == 0 || i%80 == 0 && i >= 240 }, 200, "\npart_000001_00.ts\n"},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -1311,9 +1425,12 @@ func TestARunThatEndsAfterWhatWasTooShortLeavesBoth(t *testing.T) {
 	from.lose()
 	from.pass(3 * 160)
 	waitFor(t, "a segment of the next run", func() bool { return len(lasting(r)) >= 4 })
-	short, whole, next := readAll(t, r, "seg_000002.ts"), readAll(t, r, "part_000003.ts"), readAll(t, r, "seg_000003.ts")
-	if !bytes.Equal(whole, slices.Concat(short, next)) || !bytes.HasPrefix(whole, given) || len(given) == 0 {
-		t.Errorf("%d bytes of which %d were given are not the %d and %d of two segments", len(whole), len(given), len(short), len(next))
+	short, whole := readAll(t, r, "seg_000002.ts"), readAll(t, r, "part_000003.ts")
+	r.mu.Lock()
+	rest, _ := r.cur.find("seg_000003.ts")
+	r.mu.Unlock()
+	if !bytes.HasPrefix(whole, short) || int64(len(whole)-len(short)) != rest.size || !bytes.HasPrefix(whole, given) || len(given) == 0 {
+		t.Errorf("%d bytes of which %d were given are not the %d and %d of two segments", len(whole), len(given), len(short), rest.size)
 	}
 	if body := quickPlaylist(t, r, livetv.Await{}).Body; !bytes.Contains(body, []byte("\npart_000003.ts\n#EXT-X-DISCONTINUITY\n")) {
 		t.Errorf("the playlist of players of parts:\n%s", body)
