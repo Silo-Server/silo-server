@@ -462,7 +462,10 @@ type TranscodeSession struct {
 	stderrLineIndex    int
 	stderrLines        ffmpegLineQueue
 	stderrWriter       *ffmpegStderrWriter
-	restartHook        func(context.Context)
+	// damaged are the times of failed runs whose segments could not all be
+	// deleted (removeWithheldSegments). openSegment refuses segments from then.
+	damaged     []segmentTimes
+	restartHook func(context.Context)
 	// generationStartedAt is when the currently-owning ffmpeg process was
 	// spawned. Output in the shared directory older than this timestamp was
 	// written by a previous generation (or a previous session sharing the
@@ -926,6 +929,7 @@ func (s *TranscodeSession) monitorFFmpeg(ctx context.Context, cmd *exec.Cmd, don
 		}()
 	}
 	waitErr := cmd.Wait()
+	exitedAt := time.Now()
 	audioGuard := s.currentAudioGuard()
 	audioUndecodable := audioGuard.failed()
 	if audioUndecodable {
@@ -969,7 +973,7 @@ func (s *TranscodeSession) monitorFFmpeg(ctx context.Context, cmd *exec.Cmd, don
 		groups.finishRun()
 	}
 	if audioUndecodable {
-		s.removeWithheldSegments(audioGuard)
+		s.removeWithheldSegments(audioGuard, exitedAt)
 	}
 	processmetrics.Record(processmetrics.Transcode, cmd.ProcessState, waitErr, ctx.Err())
 	// Record the exit before delivering the last log line. A slow
@@ -5900,7 +5904,7 @@ func (s *TranscodeSession) openSegment(name string) (lease *SegmentLease, dv81 b
 		_ = segment.Close()
 		return nil, false, "", ErrSegmentNotFound
 	}
-	if _, err := ParseSegmentNumber(name); err == nil && s.currentAudioGuardLocked().withholds(info.ModTime()) {
+	if _, err := ParseSegmentNumber(name); err == nil && s.withholdsLocked(info.ModTime()) {
 		// A lease outlives the file, so deleting it later is too late.
 		_ = segment.Close()
 		return nil, false, "", ErrSegmentNotFound

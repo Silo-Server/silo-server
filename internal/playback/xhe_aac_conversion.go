@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"sync"
 	"syscall"
 	"time"
@@ -242,20 +243,63 @@ func (s *TranscodeSession) currentAudioGuardLocked() *audioConversionGuard {
 	return s.stderrWriter.audioGuard
 }
 
-// removeWithheldSegments deletes the segments that can hold damaged sound. A
-// request for one then fails like one FFmpeg never wrote. Earlier segments
-// keep playing.
-func (s *TranscodeSession) removeWithheldSegments(guard *audioConversionGuard) {
-	entries, err := os.ReadDir(s.outputDir)
-	if err != nil {
-		return
+// segmentTimes is a span of segment modification times, both ends included.
+type segmentTimes struct{ from, to time.Time }
+
+func (t segmentTimes) contain(modTime time.Time) bool {
+	return !modTime.Before(t.from) && !modTime.After(t.to)
+}
+
+// withholdsLocked reports whether a segment finished at modTime can hold
+// damaged sound, from this run or a failed one before it. The caller holds s.mu.
+func (s *TranscodeSession) withholdsLocked(modTime time.Time) bool {
+	return s.currentAudioGuardLocked().withholds(modTime) || s.leftDamagedLocked(modTime)
+}
+
+// leftDamaged reports whether a segment finished at modTime is one a failed run
+// left behind. Only another run can replace it.
+func (s *TranscodeSession) leftDamaged(modTime time.Time) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.leftDamagedLocked(modTime)
+}
+
+func (s *TranscodeSession) leftDamagedLocked(modTime time.Time) bool {
+	return slices.ContainsFunc(s.damaged, func(times segmentTimes) bool { return times.contain(modTime) })
+}
+
+// removeWithheldSegments deletes the segments that can hold damaged sound,
+// after a failed run that exited at exitedAt. A request for one then fails like
+// one FFmpeg never wrote. Earlier segments keep playing. If one cannot be
+// deleted, the session goes on refusing what the run wrote since the failure,
+// but not a segment a later run writes in its place.
+func (s *TranscodeSession) removeWithheldSegments(guard *audioConversionGuard, exitedAt time.Time) {
+	if err := s.deleteWithheldSegments(guard); err != nil {
+		s.mu.Lock()
+		s.damaged = append(s.damaged, segmentTimes{from: guard.messages[0].Add(-decoderMessageLag), to: exitedAt}) // final once the guard failed
+		s.mu.Unlock()
+		slog.WarnContext(guard.ctx, "could not delete the segments after undecodable audio; they stay blocked",
+			"component", "playback", "error", err)
 	}
+}
+
+func (s *TranscodeSession) deleteWithheldSegments(guard *audioConversionGuard) error {
+	entries, err := os.ReadDir(s.outputDir)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	errs := []error{err}
 	for _, entry := range entries {
 		if _, err := ParseSegmentNumber(entry.Name()); err != nil {
 			continue
 		}
-		if info, err := entry.Info(); err == nil && guard.withholds(info.ModTime()) {
-			_ = os.Remove(filepath.Join(s.outputDir, entry.Name()))
+		info, err := entry.Info()
+		if err == nil && guard.withholds(info.ModTime()) {
+			err = os.Remove(filepath.Join(s.outputDir, entry.Name()))
+		}
+		if !errors.Is(err, os.ErrNotExist) {
+			errs = append(errs, err)
 		}
 	}
+	return errors.Join(errs...)
 }

@@ -267,6 +267,48 @@ func TestHLSWithholdsSegmentsUntilTheAudioIsChecked(t *testing.T) {
 	}
 }
 
+// A segment with damaged sound can outlive the run that failed, when the output
+// directory turns read-only. It must not be served, unlike the one a later run
+// writes in its place.
+func TestHLSWithholdsDamagedSegmentsItCannotDelete(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root can delete from a read-only directory")
+	}
+	ffmpeg, _ := standInConverter(t, "case \"$*\" in *'-start_number 10 '*) echo good >seg_00010.ts; exit 0;; esac\n"+
+		"echo good >seg_00007.ts\nsleep 0.2\n"+ffmpegMissingAACDecoder+"echo damaged >seg_00010.ts\nchmod 500 .\n")
+	opts := standInHLSOpts(t, ffmpeg, 0, writeProbeFile(t, "xHE-AAC"), writeProbeFile(t, "xHE-AAC"))
+	dir := opts.OutputDir
+	// The check that fails the run ends after the directory turned read-only.
+	writeProbeScript(t, ffmpeg, "while [ -w '"+dir+"' ]; do sleep 0.01; done\n")
+	s, err := StartTranscode(t.Context(), opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		_ = os.Chmod(dir, 0o700)
+		_ = s.Close()
+	})
+	if err := awaitExit(t, s); !errors.Is(err, errAudioUndecodable) {
+		t.Fatalf("the run ended with %v, want %v", err, errAudioUndecodable)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "seg_00010.ts")); err != nil {
+		t.Fatalf("the damaged segment is gone: %v", err)
+	}
+
+	if lease, err := s.OpenSegment("seg_00010.ts"); !errors.Is(err, ErrSegmentNotFound) {
+		t.Errorf("the damaged segment opened: %v, %v", lease, err)
+	}
+	if err := openWithRecovery(t, s, "seg_00007.ts"); err != nil {
+		t.Errorf("segment from before the message: %v", err)
+	}
+	if err := os.Chmod(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := openWithRecovery(t, s, "seg_00010.ts"); err != nil {
+		t.Errorf("the same segment from a run past the file that failed: %v", err)
+	}
+}
+
 // A seek stops the run while its audio is being checked. The answer still
 // decides whether another run starts.
 func TestRestartWaitsForTheAudioCheck(t *testing.T) {
