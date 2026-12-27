@@ -86,7 +86,7 @@ export function SoFarTab({
               time: formatTime(point - (point % POINT_STEP_SECONDS)),
             })}
           </Notice>
-        ) : soFar.refused ? (
+        ) : soFar.refused || section?.state === "failed" ? (
           <Notice>{t("web.player.companion.state.failed")}</Notice>
         ) : null}
       </>
