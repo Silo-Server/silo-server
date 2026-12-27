@@ -42,8 +42,8 @@ func TestConditionsPerMediaType(t *testing.T) {
 			if offered && len(fields) > 0 {
 				t.Errorf("%s: %s is offered and refused: %v", mediaType, kind, fields)
 			}
-			if mediaType == "music" && !offered && len(fields) == 0 {
-				t.Errorf("music: %s is accepted", kind)
+			if !offered && len(fields) == 0 {
+				t.Errorf("%s: %s is accepted", mediaType, kind)
 			}
 		}
 	}

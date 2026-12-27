@@ -71,7 +71,7 @@ func TestRepeatedConfigEntries(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if _, err := service.AddGlobalConfigEntry(ctx, 7, "server", map[string]any{"url": "http://one"}); !isInvalidConfig(err) {
+	if _, err := service.AddGlobalConfigEntry(ctx, 7, " server ", map[string]any{"url": "http://one"}); !isInvalidConfig(err) {
 		t.Errorf("one too many = %v", err)
 	}
 }

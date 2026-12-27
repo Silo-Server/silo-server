@@ -362,7 +362,18 @@ func Kinds(mediaType string) []string {
 // validateMediaType refuses what Silo cannot know of a title it does not look
 // up: the rule would never match, or always.
 func validateMediaType(c Conditions, mediaType string, fields map[string]string) {
-	if mediaType == "" || mediaType == mediaMovie || mediaType == mediaSeries {
+	switch mediaType {
+	case mediaMovie:
+		if len(c.NetworkIDs)+len(c.ExcludeNetworkIDs) > 0 {
+			fields["conditions"] = "Only series rules can match on network."
+		}
+		return
+	case mediaSeries:
+		if len(c.CompanyIDs)+len(c.ExcludeCompanyIDs) > 0 {
+			fields["conditions"] = "Only movie rules can match on studio."
+		}
+		return
+	case "":
 		return
 	}
 	c.YearFrom, c.YearTo, c.MaxContentRating, c.RequesterUserIDs, c.ExcludeRequesterUserIDs = 0, 0, "", nil, nil

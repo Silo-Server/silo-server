@@ -27,7 +27,8 @@ func (s *Service) AddGlobalConfigEntry(ctx context.Context, installationID int, 
 	if s.configs == nil {
 		return "", errors.New("plugin config store not configured")
 	}
-	key := publicconfig.EntryKey(strings.TrimSpace(schemaKey), strings.ToLower(rand.Text()[:entryIDLength]))
+	schemaKey = strings.TrimSpace(schemaKey)
+	key := publicconfig.EntryKey(schemaKey, strings.ToLower(rand.Text()[:entryIDLength]))
 	_, manifest, err := s.currentManifestForConfig(ctx, installationID)
 	if err != nil {
 		return "", err
