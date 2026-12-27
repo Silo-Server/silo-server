@@ -215117,7 +215117,7 @@ export interface operations {
         at: number;
         /** @description The file playing; it must be one the viewer may play under the item */
         file_id: string;
-        /** @description BCP 47 tag of the active subtitle track's language. Without text subtitles on the file in it (or absent), the profile's subtitle language is read, then the file's recap language: English when the file has English text, else its first language */
+        /** @description BCP 47 tag of the active subtitle track's language. Without text subtitles on the file in it (or absent), the profile's subtitle language is read, then the file's recap language: English when the file has English text, else the title's original language, else the one that translates best */
         language?: string;
       };
       header: {
