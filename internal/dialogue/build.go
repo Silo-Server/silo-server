@@ -24,10 +24,14 @@ const (
 	// sidecarMaxBytes bounds a sidecar read: keptsub's kept-text cap. A
 	// larger file is a failed source.
 	sidecarMaxBytes = 16 << 20
-	// queueSize is how many keys a node queues; the rest are refused.
+	// queueSize is how many keys each lane of a node's queue holds; the rest
+	// are refused.
 	queueSize = 512
-	// queueWorkers is how many builds a node runs at once.
-	queueWorkers = 2
+	// queueWorkers is how many builds of text a node runs at once, and
+	// pictureWorkers how many of pictures. A picture build takes up to a
+	// minute or more where text takes seconds, and one uses every Tesseract
+	// process the node runs.
+	queueWorkers, pictureWorkers = 2, 1
 	// pictureEvery is the most time per subtitle, averaged over the file, a
 	// picture track may have. Dialogue has several a minute; a track of signs
 	// and titles alone can have one.
@@ -57,15 +61,16 @@ var (
 	errNoCues = errors.New("subtitle has no dialogue cues")
 )
 
-// Queue accepts a file and language whose transcript should be built.
+// Queue accepts a file and language whose transcript should be built. pictures
+// says the source to read first is a picture track.
 type Queue interface {
-	Enqueue(file *models.MediaFile, language string) error
+	Enqueue(file *models.MediaFile, language string, pictures bool) error
 }
 
 // BuildStore is the part of Store a build writes through.
 type BuildStore interface {
 	Status(ctx context.Context, fileIDs []int, language string) (map[int]Row, time.Time, error)
-	Claim(ctx context.Context, key Key, node string, ident Identity, src Source) (bool, error)
+	Claim(ctx context.Context, key Key, node string, ident Identity, src Source, seen time.Time) (bool, error)
 	Complete(ctx context.Context, key Key, node string, ident Identity, src Source, payload []byte, cueCount int) (bool, error)
 	RecordFailure(ctx context.Context, key Key, node string, ident Identity, src Source, cause error) error
 }
@@ -137,10 +142,11 @@ func (b *Builder) ffmpeg() string {
 // Ensure builds the transcript of file in language when it is missing: it
 // lists the sources, captures the descriptor before reading, claims the build
 // and reads the first source that answers, falling to the next in the same
-// language when one fails. It returns nil when another node holds the build or
-// the row is current, ErrNoSource when the file has no source, and an error
-// only for a fault of its own (the store, the context); a source that cannot
-// be read is recorded as a failure with its backoff.
+// language when one fails. It returns nil when another node holds the build,
+// when the row changed after it was read and when the row is current,
+// ErrNoSource when the file has no source, and an error only for a fault of its
+// own (the store, the context); a source that cannot be read is recorded as a
+// failure with its backoff.
 func (b *Builder) Ensure(ctx context.Context, file *models.MediaFile, language string) error {
 	began := time.Now()
 	key := Key{MediaFileID: file.ID, Language: language}
@@ -190,7 +196,7 @@ func (b *Builder) Ensure(ctx context.Context, file *models.MediaFile, language s
 		candidates = slices.DeleteFunc(candidates, func(c Candidate) bool { return c.Ref.Kind == KindPicture })
 		refs = refsOf(candidates)
 	}
-	won, err := b.cfg.Store.Claim(ctx, key, holder, ident, src)
+	won, err := b.cfg.Store.Claim(ctx, key, holder, ident, src, stored.UpdatedAt)
 	if err != nil || !won {
 		return err
 	}
@@ -471,13 +477,16 @@ type Ensurer interface {
 	Ensure(ctx context.Context, file *models.MediaFile, language string) error
 }
 
-// NodeQueue is a node's build queue: it admits up to 512 keys, each at most
-// once while it is queued or running, and runs 2 builds at a time, each under
-// buildTimeout and detached from the request that queued it. It implements
-// Queue.
+// NodeQueue is a node's build queue. It has two lanes, text and pictures, so
+// that slow picture builds never hold up text; each admits up to 512 keys and
+// has its own workers. A key is in the queue at most once while it is queued or
+// running, and a build runs under buildTimeout, detached from the request that
+// queued it. It implements Queue.
 type NodeQueue struct {
 	ensure Ensurer
-	jobs   chan job
+	// text and pictures are the lanes. A text build whose sources all fail
+	// still goes on to the pictures in its own lane.
+	text, pictures chan job
 
 	mu   sync.Mutex
 	keys map[Key]struct{} // queued or running
@@ -490,16 +499,23 @@ type job struct {
 
 // NewNodeQueue starts the queue's workers; they stop when root ends.
 func NewNodeQueue(root context.Context, ensure Ensurer) *NodeQueue {
-	q := &NodeQueue{ensure: ensure, jobs: make(chan job, queueSize), keys: map[Key]struct{}{}}
+	q := &NodeQueue{ensure: ensure, text: make(chan job, queueSize), pictures: make(chan job, queueSize), keys: map[Key]struct{}{}}
 	for range queueWorkers {
-		go q.work(root)
+		go q.work(root, q.text)
+	}
+	for range pictureWorkers {
+		go q.work(root, q.pictures)
 	}
 	return q
 }
 
 // Enqueue queues the build of file in language and returns at once. A key
-// already queued or running is not queued again; a full queue returns ErrBusy.
-func (q *NodeQueue) Enqueue(file *models.MediaFile, language string) error {
+// already queued or running is not queued again; a full lane returns ErrBusy.
+func (q *NodeQueue) Enqueue(file *models.MediaFile, language string, pictures bool) error {
+	lane := q.text
+	if pictures {
+		lane = q.pictures
+	}
 	key := Key{MediaFileID: file.ID, Language: language}
 	q.mu.Lock()
 	defer q.mu.Unlock()
@@ -507,7 +523,7 @@ func (q *NodeQueue) Enqueue(file *models.MediaFile, language string) error {
 		return nil
 	}
 	select {
-	case q.jobs <- job{file: file, language: language}:
+	case lane <- job{file: file, language: language}:
 		q.keys[key] = struct{}{}
 		return nil
 	default:
@@ -515,12 +531,12 @@ func (q *NodeQueue) Enqueue(file *models.MediaFile, language string) error {
 	}
 }
 
-func (q *NodeQueue) work(root context.Context) {
+func (q *NodeQueue) work(root context.Context, lane <-chan job) {
 	for {
 		select {
 		case <-root.Done():
 			return
-		case j := <-q.jobs:
+		case j := <-lane:
 			q.run(root, j)
 		}
 	}

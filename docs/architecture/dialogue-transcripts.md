@@ -63,9 +63,11 @@ Every API server of a cluster should have it, as the same image gives them. A se
 uses a transcript another server read, or is reading, from pictures, and never claims that row. Until
 one has, it offers only the languages the file has as text, so it may write a recap in one of them.
 
-A display set becomes one picture, dark text on white, shown until the next set. It holds the part
+A display set becomes one picture, dark text on white, shown until the next set, or until its
+packet's duration ends when it has one. It holds the part
 of each object the set shows, at most two, and an object larger than a 4096x2304 frame is dropped. A
-set that only changes the palette is a fade of the same subtitle, drawn in its brightest palette.
+set that only changes the palette is a fade of the same subtitle, drawn in the palette that shows
+the colours it uses brightest.
 Subtitles with the same text and at most 100 ms between them are one. The build fails the track, and
 tries the next source, when Tesseract's mean word confidence is under 70 of 100 or the track
 averages less than one subtitle in 45 seconds, as a track of signs and titles does.
@@ -78,7 +80,8 @@ already asked for in English fails with the pictures. A "Previously on" one read
 so it can still finish and be stored beside the new one. Text subtitles never lose their language
 this way.
 
-Pictures are written to a temporary directory as they are drawn and removed after they are read. A
+Pictures are written to a temporary directory as they are drawn and removed after they are read, in
+batches of 64 pictures or 32 MiB, whichever comes first, with at most three batches on disk. A
 film takes about 40 seconds of CPU time on a 2024 server core; two processes run at once on a node,
 one thread each, at a lower priority than playback.
 
@@ -121,6 +124,11 @@ caller's, or it is `failed` with `retry_after` reached, or it is `building` with
 `service.go` reads the same clauses from the other side, and `TestClassifyAgreesWithClaimDB` runs
 both against every row state. A file a read queues is a file the claim takes.
 
+A build chooses its source from the row it read, so a claim over a different identity or `source`
+counts only while `updated_at` still is that row's. When another build has written the row since,
+the claim is refused and the next read decides again. Otherwise a server without Tesseract could
+replace a transcript just read from pictures with its own failure to read the text.
+
 For a file that still has a matching subtitle source, a row whose `payload_version` is above the
 server's is never claimed and counts failed on that server, whatever its state. For the same
 identity and source, a row whose `payload_version` is below the server's is missing unless it is
@@ -142,7 +150,9 @@ finishes writes its result or its failure, and the other writes nothing.
 
 ## Building
 
-Each node runs a queue of at most 512 files and 2 builds at a time. A full queue answers
+Each node runs a queue with two lanes, one for files read from text and one for files read from
+pictures, so slow picture builds never hold up text. A lane holds at most 512 files; text runs 2
+builds at a time and pictures 1, which uses both Tesseract processes. A full lane answers
 `ErrBusy`. A build is claimed before it reads: the claim sets `building`, the holder and a lease of
 `buildTimeout + 1 minute`, with `buildTimeout` 6 minutes, so a live build never loses its lease.
 A node that dies leaves its lease to expire and any node takes the file at the next read.
@@ -174,7 +184,7 @@ file it may not play.
 
 | Limit | Value |
 |---|---|
-| Queue per node | 512 files, 2 builds at once |
+| Queue per node | text: 512 files, 2 builds at once; pictures: 512 files, 1 build |
 | Build timeout and lease | 6 minutes, and the timeout plus 1 minute |
 | Index reads per node | 2 |
 | Sidecar read | 16 MiB |

@@ -55,6 +55,8 @@ type placed struct {
 	object *object
 	y      int
 	shown  image.Rectangle
+	// counts is what pixels counted, nil until asked.
+	counts *[256]int
 }
 
 // decoder follows the segments of one track. A display set defines palettes
@@ -70,9 +72,11 @@ type decoder struct {
 	paletteOnly bool
 	places      []placement
 
-	// The subtitle on screen.
+	// The subtitle on screen. until is when its packets say it ends, 0 when
+	// they don't.
 	showing bool
 	start   time.Duration
+	until   time.Duration
 	shown   []placed
 	tones   palette
 }
@@ -85,7 +89,8 @@ type placement struct {
 }
 
 // pictures yields the subtitles in packets, in order. A subtitle ends where
-// the next display set starts. Damaged segments are left out.
+// the next display set starts, or sooner when its packet has a duration, which
+// most have not. Damaged segments are left out.
 func pictures(packets []embeddedsub.Packet) iter.Seq[picture] {
 	return func(yield func(picture) bool) {
 		d := decoder{objects: map[uint16]*object{}, palettes: map[uint8]*palette{}}
@@ -97,7 +102,7 @@ func pictures(packets []embeddedsub.Packet) iter.Seq[picture] {
 					break
 				}
 				if data[0] == segmentEnd {
-					if pic, ok := d.finishSet(); ok && !yield(pic) {
+					if pic, ok := d.finishSet(p); ok && !yield(pic) {
 						return
 					}
 				} else {
@@ -187,16 +192,22 @@ func (d *decoder) object(s []byte) {
 }
 
 // finishSet applies the set just read, and returns the subtitle it takes off
-// the screen, if any. A set that only changes the palette is a fade: the
-// subtitle stays, in the brightest palette it was shown in.
-func (d *decoder) finishSet() (picture, bool) {
+// the screen, if any. last is the packet that completes the set. A set that
+// only changes the palette is a fade: the subtitle stays, in the brightest
+// palette it was shown in.
+func (d *decoder) finishSet(last embeddedsub.Packet) (picture, bool) {
 	if !d.open {
 		return picture{}, false
 	}
 	d.open = false
+	var until time.Duration
+	if last.Duration > 0 {
+		until = last.End()
+	}
 	tones := d.palettes[d.paletteID]
 	if d.showing && d.paletteOnly && len(d.places) > 0 {
-		if tones != nil && brightness(tones) > brightness(&d.tones) {
+		d.until = until
+		if tones != nil && d.ink(tones) > d.ink(&d.tones) {
 			d.tones = *tones
 		}
 		return picture{}, false
@@ -218,24 +229,32 @@ func (d *decoder) finishSet() (picture, bool) {
 	}
 	if len(shown) > 0 && tones != nil {
 		slices.SortStableFunc(shown, func(a, b placed) int { return a.y - b.y })
-		d.showing, d.start, d.shown, d.tones = true, d.at, shown, *tones
+		d.showing, d.start, d.until, d.shown, d.tones = true, d.at, until, shown, *tones
 	}
 	return done, ok
 }
 
-// hide draws the subtitle on screen as one that ended at end.
+// hide draws the subtitle on screen as one that ended at end, or when its
+// packets said it would.
 func (d *decoder) hide(end time.Duration) (picture, bool) {
 	if !d.showing {
 		return picture{}, false
 	}
 	d.showing = false
+	if d.until > 0 {
+		end = min(end, d.until)
+	}
 	return picture{start: d.start, end: end, image: draw(d.shown, &d.tones)}, true
 }
 
-func brightness(p *palette) int {
+// ink is how bright the subtitle on screen is in tones. Only the colours its
+// objects draw count: a disc may change others in the same fade.
+func (d *decoder) ink(tones *palette) int {
 	var sum int
-	for _, tone := range p {
-		sum += int(tone)
+	for i := range d.shown {
+		for color, pixels := range d.shown[i].pixels() {
+			sum += pixels * int(tones[color])
+		}
 	}
 	return sum
 }
@@ -253,52 +272,81 @@ func draw(objects []placed, tones *palette) *image.Gray {
 		img.Pix[i] = 255
 	}
 	top := margin
-	for _, p := range objects {
-		p.draw(img, top, tones)
-		top += p.shown.Dy() + margin
+	for i := range objects {
+		objects[i].draw(img, top, tones)
+		top += objects[i].shown.Dy() + margin
 	}
 	return img
 }
 
-// draw expands the object's run-length coding and puts the part of it shown on
-// img from row top. A byte
+// pixels counts the pixels shown in each colour.
+func (p *placed) pixels() *[256]int {
+	if p.counts == nil {
+		p.counts = &[256]int{}
+		for r := range p.runs() {
+			p.counts[r.color] += r.to - r.from
+		}
+	}
+	return p.counts
+}
+
+// draw puts the part of the object shown on img from row top.
+func (p *placed) draw(img *image.Gray, top int, tones *palette) {
+	for r := range p.runs() {
+		tone := tones[r.color]
+		if tone == 0 {
+			continue
+		}
+		at := img.PixOffset(margin+r.from-p.shown.Min.X, top+r.y-p.shown.Min.Y)
+		for j := range r.to - r.from {
+			img.Pix[at+j] = 255 - tone
+		}
+	}
+}
+
+// run is the pixels of row y from column from up to to, all of one colour.
+type run struct {
+	y, from, to int
+	color       uint8
+}
+
+// runs expands the object's run-length coding and yields the part shown. A byte
 // other than 0 is one pixel of that colour. After a 0 comes a flag byte: 0
 // ends the row, else its low 6 bits, extended by a byte when 0x40 is set, are
 // the run's length, and 0x80 says a colour follows.
-func (p placed) draw(img *image.Gray, top int, tones *palette) {
-	o := p.object
-	x, y := 0, 0
-	for i := 0; i < len(o.rle) && y < o.height; {
-		color, run := o.rle[i], 1
-		i++
-		if color == 0 {
-			if i >= len(o.rle) {
+func (p *placed) runs() iter.Seq[run] {
+	return func(yield func(run) bool) {
+		o := p.object
+		x, y := 0, 0
+		for i := 0; i < len(o.rle) && y < o.height; {
+			color, length := o.rle[i], 1
+			i++
+			if color == 0 {
+				if i >= len(o.rle) {
+					return
+				}
+				flags := o.rle[i]
+				i++
+				if flags == 0 {
+					x, y = 0, y+1
+					continue
+				}
+				length = int(flags & 0x3f)
+				if flags&0x40 != 0 && i < len(o.rle) {
+					length = length<<8 | int(o.rle[i])
+					i++
+				}
+				if flags&0x80 != 0 && i < len(o.rle) {
+					color = o.rle[i]
+					i++
+				}
+			}
+			length = min(length, o.width-x)
+			r := run{y: y, from: max(x, p.shown.Min.X), to: min(x+length, p.shown.Max.X), color: color}
+			if r.from < r.to && y >= p.shown.Min.Y && y < p.shown.Max.Y && !yield(r) {
 				return
 			}
-			flags := o.rle[i]
-			i++
-			if flags == 0 {
-				x, y = 0, y+1
-				continue
-			}
-			run = int(flags & 0x3f)
-			if flags&0x40 != 0 && i < len(o.rle) {
-				run = run<<8 | int(o.rle[i])
-				i++
-			}
-			if flags&0x80 != 0 && i < len(o.rle) {
-				color = o.rle[i]
-				i++
-			}
+			x += length
 		}
-		run = min(run, o.width-x)
-		from, to := max(x, p.shown.Min.X), min(x+run, p.shown.Max.X)
-		if tone := tones[color]; tone > 0 && from < to && y >= p.shown.Min.Y && y < p.shown.Max.Y {
-			at := img.PixOffset(margin+from-p.shown.Min.X, top+y-p.shown.Min.Y)
-			for j := range to - from {
-				img.Pix[at+j] = 255 - tone
-			}
-		}
-		x += run
 	}
 }

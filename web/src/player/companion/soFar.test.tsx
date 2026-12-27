@@ -239,6 +239,22 @@ describe("request for So far", () => {
     expect(calls(POST), "requests once it is ready").toHaveLength(4);
   });
 
+  it("has a recap translated into the language it was first asked for in", async () => {
+    let previously: unknown = { state: "not_started", language: "en" };
+    const read = () => answer({ state: "off" }, { previously });
+    serve({ base: read, read });
+    const { client } = renderCompanion({ playStarted: true });
+    await waitFor(() => expect(calls(POST)).toHaveLength(1));
+
+    previously = {
+      ...previouslyReady,
+      language: "es",
+      translation: { state: "not_started", language: "en" },
+    };
+    await client.invalidateQueries();
+    await waitFor(() => expect(calls(POST), "requests with the translation's").toHaveLength(2));
+  });
+
   // A node that stops takes its writer with it: the read says `not_started` again. The request is
   // not sent twice for one attempt, so the recap must read as failed, not as being written.
   it("reads as failed, at the start of play and in So far, when its writer is lost", async () => {

@@ -71,6 +71,21 @@ func TestPictureTracksRankAfterText(t *testing.T) {
 	if got, want := list(pictureLister(w, nil), "en"), []string{"downloaded:", "picture:2", "picture:1"}; !slices.Equal(got, want) {
 		t.Fatalf("candidates = %v, want %v", got, want)
 	}
+	// The build is queued by the source it reads first: the download here, and
+	// the pictures once it is gone.
+	queued := func(w *world) bool {
+		t.Helper()
+		queue := &fileQueue{}
+		if _, err := NewService(rowOf{}, pictureLister(w, nil), queue).Transcript(t.Context(), w.file, "en"); err != nil || len(queue.files) != 1 {
+			t.Fatalf("queued %v (%v), want one build", queue.files, err)
+		}
+		return queue.pictures
+	}
+	bare := newWorld(t)
+	bare.file.Container, bare.file.SubtitleTracks = "mkv", w.file.SubtitleTracks
+	if queued(w) || !queued(bare) {
+		t.Fatalf("queued as pictures: with a download %v, without %v; want false and true", queued(w), queued(bare))
+	}
 	if got := list(pictureLister(w, nil), "fr"); got != nil {
 		t.Fatalf("French candidates = %v, want none", got)
 	}

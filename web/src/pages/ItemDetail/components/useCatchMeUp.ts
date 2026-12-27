@@ -48,11 +48,14 @@ export function useCatchMeUp(item: Pick<ItemDetail, "content_id" | "type">, file
   });
   const { data, refetch } = read;
   const [open, setOpen] = useState(false);
-  // The recaps whose request the server refused: their rows say so instead of "writing".
-  const [refused, setRefused] = useState<ReadonlySet<CatchMeUpKind>>(new Set());
-  // When the server accepted a request, by what it was asked for (`askedFor`).
+  // The requests the server refused, by what they asked for (`askedFor`): their rows say so
+  // instead of "writing", until the recap moves to another language.
+  const [refused, setRefused] = useState<ReadonlySet<string>>(new Set());
+  // When the server accepted a request, by what it was asked for.
   const [accepted, setAccepted] = useState<ReadonlyMap<string, number>>(new Map());
   const sending = useRef(new Set<CatchMeUpKind>());
+  // Counts the requests answered, so a language that changed while one was out is asked for after it.
+  const [answered, setAnswered] = useState(0);
 
   // The title each kind was last asked for, and the languages it was asked for in since.
   const asked = useRef(new Map<CatchMeUpKind, { target: string; languages: Set<string> }>());
@@ -70,13 +73,15 @@ export function useCatchMeUp(item: Pick<ItemDetail, "content_id" | "type">, file
         .then(
           async () => {
             const acceptedAt = Date.now();
-            setRefused((current) => without(current, kind));
             await refetch();
             setAccepted((current) => new Map(current).set(key, acceptedAt));
           },
-          () => setRefused((current) => new Set(current).add(kind)),
+          () => setRefused((current) => new Set(current).add(key)),
         )
-        .finally(() => sending.current.delete(kind));
+        .finally(() => {
+          sending.current.delete(kind);
+          setAnswered((count) => count + 1);
+        });
       return true;
     },
     [data, fileId, item.content_id, refetch],
@@ -88,10 +93,15 @@ export function useCatchMeUp(item: Pick<ItemDetail, "content_id" | "type">, file
     for (const kind of KINDS) {
       if (!ask(kind)) continue;
       // A tap asks again for a recap that was refused or lost, so its row says "writing" until answered.
-      setRefused((current) => without(current, kind));
+      const key = askedFor(data, kind);
+      setRefused((current) => {
+        const next = new Set(current);
+        next.delete(key);
+        return next;
+      });
       setAccepted((current) => {
         const next = new Map(current);
-        next.delete(askedFor(data, kind));
+        next.delete(key);
         return next;
       });
     }
@@ -105,14 +115,14 @@ export function useCatchMeUp(item: Pick<ItemDetail, "content_id" | "type">, file
         ask(kind);
       }
     }
-  }, [ask, data, open]);
+  }, [answered, ask, data, open]);
 
   // The recaps that will not be written: refused, or accepted and their writer then lost.
-  const lost = KINDS.filter(
-    (kind) =>
-      data !== undefined &&
-      writerLost(data[kind], read.dataUpdatedAt, accepted.get(askedFor(data, kind))),
-  );
+  const unwritable = KINDS.filter((kind) => {
+    if (!data) return false;
+    const key = askedFor(data, kind);
+    return refused.has(key) || writerLost(data[kind], read.dataUpdatedAt, accepted.get(key));
+  });
 
   return {
     /** The series, movie or episode whose page this is. */
@@ -127,7 +137,7 @@ export function useCatchMeUp(item: Pick<ItemDetail, "content_id" | "type">, file
     open,
     setOpen,
     tap,
-    refused: lost.length === 0 ? refused : new Set([...refused, ...lost]),
+    refused: new Set(unwritable),
   };
 }
 
@@ -170,10 +180,4 @@ function targetOf(read: CompanionRead): string {
 /** Names one recap: the title it is for, its kind and the language it is written in. */
 function askedFor(read: CompanionRead, kind: CatchMeUpKind): string {
   return `${targetOf(read)}:${kind}:${read[kind]?.language ?? ""}`;
-}
-
-function without(set: ReadonlySet<CatchMeUpKind>, kind: CatchMeUpKind): ReadonlySet<CatchMeUpKind> {
-  const next = new Set(set);
-  next.delete(kind);
-  return next;
 }

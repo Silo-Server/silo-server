@@ -454,9 +454,9 @@ Reading a file's subtitles for the first time answers `preparing`; pictures can 
 more.
 
 `language` is the BCP 47 tag of the active subtitle track. The server reads the first of
-these with text subtitles on the file: `language`, the profile's subtitle language, or the
-file's recap language. Among the file's text subtitles, the recap language is English, else
-the title's original language, else the language that translates best.
+these with subtitles on the file that it can read: `language`, the profile's subtitle
+language, or the file's recap language. Among those subtitles, the recap language is English,
+else the title's original language, else the language that translates best.
 `language` in the body names the one read, and `fallback` is `true` when it is not the viewer's
 own first choice: the profile's language after an asked one with no subtitles, or the recap
 language when neither has any. A client that shows the language, such as "From English

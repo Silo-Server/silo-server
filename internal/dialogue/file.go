@@ -107,7 +107,8 @@ func (s *Service) Transcript(ctx context.Context, file *models.MediaFile, langua
 		}
 		return FileTranscript{Status: FileFailed}, nil
 	default:
-		if err := s.queue.Enqueue(file, language); err != nil {
+		pictures := cur.Chosen != nil && cur.Chosen.Kind == KindPicture
+		if err := s.queue.Enqueue(file, language, pictures); err != nil {
 			return FileTranscript{}, err
 		}
 		return FileTranscript{Status: FilePreparing}, nil

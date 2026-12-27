@@ -88,7 +88,8 @@ export function useRecapStart({
   );
   useTranslationStart({
     section: read?.previously,
-    key: playStarted && attemptId ? `${attemptId}:${fileId}:previously` : null,
+    // Not the key of a recap: one may have been asked for in the interface's language too.
+    key: playStarted && attemptId ? `${attemptId}:${fileId}:previously:translation` : null,
     send: translate,
     onAnswered,
     claim,

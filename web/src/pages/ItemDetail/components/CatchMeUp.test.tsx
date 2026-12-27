@@ -421,6 +421,31 @@ describe("Catch me up on a title page", () => {
     expect(posts().map(([, args]) => args.body?.kind)).toEqual(["previously", "previously"]);
   });
 
+  it("asks in the new language once the request already out is refused, and drops that refusal", async () => {
+    let previously: unknown = { state: "not_started", language: "en" };
+    let refuse: (error: Error) => void = () => {};
+    serve({
+      read: () => titleRead({ previously }),
+      recap: () => new Promise((_, reject) => (refuse = reject)),
+    });
+    const user = userEvent.setup();
+    const { client } = renderBars([series()]);
+    await user.click(await screen.findByRole("button", BUTTON));
+    await waitFor(() => expect(posts()).toHaveLength(1));
+
+    previously = { state: "not_started", language: "es" };
+    await act(() => client.invalidateQueries());
+    expect(posts(), "requests while the first is out").toHaveLength(1);
+
+    await act(async () => refuse(refused(403)));
+    await waitFor(() => expect(posts(), "requests once it is refused").toHaveLength(2));
+    expect(screen.queryByText(FAILED), "the first refusal, on the second request").toBeNull();
+
+    await act(async () => refuse(refused(403)));
+    expect(await screen.findByText(FAILED)).toBeInTheDocument();
+    expect(posts(), "requests once both are refused").toHaveLength(2);
+  });
+
   it("says the recap could not be written when the server refuses the request", async () => {
     serve({
       recap: () => {

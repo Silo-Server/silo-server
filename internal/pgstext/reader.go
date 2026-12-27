@@ -31,6 +31,10 @@ const (
 	// batchSize is how many pictures one process reads. Each process loads
 	// the language model again, so a batch is worth more than that costs.
 	batchSize = 64
+	// batchBytes ends a batch early, so the pictures on disk stay under about
+	// three batches of it: one being written and one per process. Plain
+	// subtitles are a few kilobytes each.
+	batchBytes = 32 << 20
 	// processNice keeps Tesseract behind playback for the CPU.
 	processNice = 10
 	// minConfidence is the mean word confidence, of 100, below which a track
@@ -52,6 +56,8 @@ var models = map[string]string{"en": "eng"}
 // usable; use NewReader.
 type Reader struct {
 	slots chan struct{}
+	// batchBytes is the constant; tests lower it.
+	batchBytes int
 	// installed lists the models the command found on this server has, and is
 	// empty when there is no command.
 	installed func() []string
@@ -59,7 +65,7 @@ type Reader struct {
 
 // NewReader returns a Reader that runs the tesseract on PATH.
 func NewReader() *Reader {
-	return &Reader{slots: make(chan struct{}, workers), installed: sync.OnceValue(installedModels)}
+	return &Reader{slots: make(chan struct{}, workers), batchBytes: batchBytes, installed: sync.OnceValue(installedModels)}
 }
 
 // Reads reports whether this server can read pictures in language, a
@@ -96,12 +102,13 @@ func (r *Reader) ReadCues(ctx context.Context, packets []embeddedsub.Packet, lan
 	var (
 		group, gctx = errgroup.WithContext(ctx)
 		mu          sync.Mutex
-		read        = map[int][]page{}
+		read        = map[int]page{}
 		times       []subtitles.SubtitleCue
 		// names are the pictures written and not yet given to a process. Each
 		// is written as it is drawn: some discs draw full frames, and a batch
 		// of those is too much to hold.
 		names []string
+		size  int
 	)
 	flush := func() error {
 		select {
@@ -110,7 +117,7 @@ func (r *Reader) ReadCues(ctx context.Context, packets []embeddedsub.Packet, lan
 			return context.Cause(gctx)
 		}
 		first, batch := len(times)-len(names), names
-		names = nil
+		names, size = nil, 0
 		group.Go(func() error {
 			defer func() { <-r.slots }()
 			pages, err := readBatch(gctx, filepath.Join(dir, fmt.Sprintf("%d.txt", first)), batch, models[language])
@@ -119,7 +126,9 @@ func (r *Reader) ReadCues(ctx context.Context, packets []embeddedsub.Packet, lan
 			}
 			mu.Lock()
 			defer mu.Unlock()
-			read[first] = pages
+			for i, p := range pages {
+				read[first+i] = p
+			}
 			return nil
 		})
 		return nil
@@ -130,11 +139,13 @@ func (r *Reader) ReadCues(ctx context.Context, packets []embeddedsub.Packet, lan
 			break
 		}
 		name := filepath.Join(dir, fmt.Sprintf("%d.png", len(times)))
-		if err = writePicture(name, pic.image); err != nil {
+		var written int
+		if written, err = writePicture(name, pic.image); err != nil {
 			break
 		}
+		size += written
 		times = append(times, subtitles.SubtitleCue{Start: pic.start, End: pic.end})
-		if names = append(names, name); len(names) == batchSize {
+		if names = append(names, name); len(names) == batchSize || size >= r.batchBytes {
 			if err = flush(); err != nil {
 				break
 			}
@@ -154,23 +165,24 @@ func (r *Reader) ReadCues(ctx context.Context, packets []embeddedsub.Packet, lan
 	return assemble(times, read)
 }
 
-func writePicture(name string, img *image.Gray) error {
+// writePicture writes img to the file name and returns its size in bytes.
+func writePicture(name string, img *image.Gray) (int, error) {
 	var data bytes.Buffer
 	if err := (&png.Encoder{CompressionLevel: png.BestSpeed}).Encode(&data, img); err != nil {
-		return err
+		return 0, err
 	}
-	return os.WriteFile(name, data.Bytes(), 0o600)
+	return data.Len(), os.WriteFile(name, data.Bytes(), 0o600)
 }
 
-// assemble joins the pages read, keyed by the index of their batch's first
-// picture, to the times of their pictures.
-func assemble(times []subtitles.SubtitleCue, read map[int][]page) ([]subtitles.SubtitleCue, error) {
+// assemble joins the pages read, keyed by the index of their picture, to the
+// times of their pictures.
+func assemble(times []subtitles.SubtitleCue, read map[int]page) ([]subtitles.SubtitleCue, error) {
 	var (
 		cues              []subtitles.SubtitleCue
 		words, confidence float64
 	)
 	for i, cue := range times {
-		p := read[i-i%batchSize][i%batchSize]
+		p := read[i]
 		words += float64(p.words)
 		confidence += p.confidence
 		if len(p.lines) == 0 {

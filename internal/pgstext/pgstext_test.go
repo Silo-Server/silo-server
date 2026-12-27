@@ -67,6 +67,49 @@ func TestPicturesFollowTheDisplaySets(t *testing.T) {
 	}
 }
 
+// TestAFadeFollowsTheTextAlone: a palette-only set that shows the text while it
+// dims a colour the text does not use is not mistaken for a fade out.
+func TestAFadeFollowsTheTextAlone(t *testing.T) {
+	object := segment(segmentObject, 0, 1, 0, firstInSequence|0x40, 0, 0, 6, 0, 1, 0, 1, 1, 0, 0)
+	tones := func(text, unused byte) []byte {
+		return segment(segmentPalette, 0, 0, 1, text, 128, 128, 255, 2, unused, 128, 128, 255)
+	}
+	got := slices.Collect(pictures([]embeddedsub.Packet{
+		packet(0, show(epochStart, 0, 0), tones(0, 255), object),
+		packet(time.Second, show(0, paletteUpdateOnly, 0), tones(235, 0)),
+	}))
+	if len(got) != 1 || inked(got[0].image, 1, 1)[0] != "#" {
+		t.Fatalf("drew %d pictures, want one with the text in it", len(got))
+	}
+}
+
+// TestADurationEndsASubtitle: a packet that says how long it shows ends its
+// subtitle then, or at the next set when that comes first; a fade carries the
+// duration on.
+func TestADurationEndsASubtitle(t *testing.T) {
+	const s = time.Second
+	object := segment(segmentObject, 0, 1, 0, firstInSequence|0x40, 0, 0, 6, 0, 1, 0, 1, 1, 0, 0)
+	lasting := func(d time.Duration, p embeddedsub.Packet) embeddedsub.Packet {
+		p.Duration = d
+		return p
+	}
+	var ends []time.Duration
+	for pic := range pictures([]embeddedsub.Packet{
+		lasting(1*s, packet(1*s, show(epochStart, 0, 0), ink(235, 255), object)),
+		lasting(9*s, packet(10*s, show(epochStart, 0, 0), ink(235, 255), object)),
+		lasting(1*s, packet(12*s, show(epochStart, 0, 0), ink(100, 255), object)),
+		lasting(2*s, packet(13*s, show(0, paletteUpdateOnly, 0), ink(235, 255))),
+		packet(20*s, show(epochStart, 0, 0), ink(235, 255), object),
+		packet(30*s, hideAll()),
+		lasting(1*s, packet(31*s, show(epochStart, 0, 0), ink(235, 255), object)),
+	}) {
+		ends = append(ends, pic.end)
+	}
+	if want := []time.Duration{2 * s, 12 * s, 15 * s, 30 * s, 32 * s}; !slices.Equal(ends, want) {
+		t.Fatalf("subtitles end at %v, want %v", ends, want)
+	}
+}
+
 // inked is the top left of a picture inside its margin, # where text is.
 func inked(img *image.Gray, width, height int) []string {
 	rows := make([]string, height)
@@ -176,6 +219,26 @@ n=0; while read -r p; do n=$((n+1)); b=$(basename "$p" .png); printf '5\t%s\t1\t
 	}
 	empty(tmp)
 
+	// Pictures too big for a full batch are read in smaller ones, so few are on
+	// disk at once: one written, and one with each process.
+	tmp = fakeTesseract(t, `set -- "$1" "$(dirname "$1")"; ls "$2" | grep -c png >> "$PEAK"; `+words)
+	peak := filepath.Join(t.TempDir(), "peak")
+	t.Setenv("PEAK", peak)
+	r.batchBytes = 1
+	if cues, err = r.ReadCues(t.Context(), track(20), "en"); err != nil || len(cues) != 20 || cues[19].Lines[0] != "Line19" {
+		t.Fatalf("read %d cues in small batches (%v), want 20", len(cues), err)
+	}
+	counts, err := os.ReadFile(peak)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, n := range strings.Fields(string(counts)) {
+		if n != "1" && n != "2" && n != "3" {
+			t.Errorf("%s pictures on disk at once, want at most %d", n, workers+1)
+		}
+	}
+	empty(tmp)
+
 	tmp = fakeTesseract(t, "echo broken >&2; exit 1")
 	if _, err := r.ReadCues(t.Context(), track(10*batchSize), "en"); err == nil || !strings.Contains(err.Error(), "broken") {
 		t.Errorf("a failing process gave %v, want its message", err)
@@ -234,7 +297,7 @@ func TestPagesBecomeCues(t *testing.T) {
 	at := func(start, end int) subtitles.SubtitleCue {
 		return subtitles.SubtitleCue{Start: time.Duration(start) * time.Second, End: time.Duration(end) * time.Second}
 	}
-	cues, err := assemble([]subtitles.SubtitleCue{at(1, 3), at(3, 5), at(6, 7), at(8, 9)}, map[int][]page{0: pages})
+	cues, err := assemble([]subtitles.SubtitleCue{at(1, 3), at(3, 5), at(6, 7), at(8, 9)}, map[int]page{0: pages[0], 1: pages[1], 2: pages[2], 3: pages[3]})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -251,7 +314,7 @@ func TestAGuessedTrackIsUnreadable(t *testing.T) {
 		"low confidence": {lines: []string{"~ Wy"}, words: 2, confidence: 80},
 		"no text":        {},
 	} {
-		if _, err := assemble(make([]subtitles.SubtitleCue, 1), map[int][]page{0: {p}}); !errors.Is(err, ErrUnreadable) {
+		if _, err := assemble(make([]subtitles.SubtitleCue, 1), map[int]page{0: p}); !errors.Is(err, ErrUnreadable) {
 			t.Errorf("%s: error = %v, want ErrUnreadable", name, err)
 		}
 	}
