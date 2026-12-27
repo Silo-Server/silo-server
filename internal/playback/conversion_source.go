@@ -22,6 +22,9 @@ const (
 	conversionSourceStatTimeout = 5 * time.Second
 	// audioProfileProbeTimeout covers a cold disk or mount.
 	audioProfileProbeTimeout = 5 * time.Second
+	// audioShortAsk is enough for a file on a disk that is awake. In a joined
+	// book it limits the first ask, before other files can be asked.
+	audioShortAsk = time.Second
 	// joinedReadAheadSegments is more than FFmpeg reads past the last segment
 	// it finished: the segment it is writing, and what its queues hold.
 	joinedReadAheadSegments = 2
@@ -101,10 +104,12 @@ type conversionFile struct {
 	// opened is set once the file FFmpeg opened is known to be the one profiled.
 	// A file that replaces it later is not what the run reads.
 	opened bool
-	// failures counts the times in a row that the file gave no answer, and failed
-	// is when the last one ended. Both are zero after an answer.
+	// failures counts the times in a row that the file gave no answer, not
+	// counting those cut short after audioShortAsk. failed is when the last one
+	// ended, and slow is set if it ran out of time. All are zero after an answer.
 	failures int
 	failed   time.Time
+	slow     bool
 	// decodedFrom and decodedTo are the last stretch found to decode.
 	decodedFrom, decodedTo float64
 }
@@ -117,6 +122,8 @@ const (
 	audioHarmless decoderAnswer = iota
 	// audioOutOfTries means that files gave no answer and had their tries.
 	audioOutOfTries
+	// audioSlow means that only files are left that need a long lookup.
+	audioSlow
 	// audioUnanswered means that another lookup can ask a file at once.
 	audioUnanswered
 	// audioUndecodable means that the run has to stop.
@@ -126,10 +133,14 @@ const (
 // noAnswer is what a lookup says about messages that can be about f, if f gave
 // no answer.
 func (f *conversionFile) noAnswer() decoderAnswer {
-	if f.failures < audioLookupTries {
+	switch {
+	case f.failures >= audioLookupTries:
+		return audioOutOfTries
+	case f.slow:
+		return audioSlow
+	default:
 		return audioUnanswered
 	}
-	return audioOutOfTries
 }
 
 var (
@@ -269,19 +280,46 @@ func (c *conversionSource) undecodableFrom(ctx context.Context, lookup decoderLo
 			files = append(files, file)
 		}
 	}
-	// One that hangs uses up the time of a lookup, so those without an answer
-	// come last and take turns.
-	slices.SortStableFunc(files, func(a, b *conversionFile) int { return a.failed.Compare(b.failed) })
+	// Slow files come last, and those without an answer take turns.
+	slices.SortStableFunc(files, func(a, b *conversionFile) int {
+		if a.slow != b.slow {
+			if a.slow {
+				return 1
+			}
+			return -1
+		}
+		return a.failed.Compare(b.failed)
+	})
 	for _, file := range files {
-		if file.failures >= lookup.tries && file.failed.After(lookup.retry) {
-			answer = max(answer, file.noAnswer())
+		asked := file.failed.After(lookup.retry)
+		if asked && file.failures >= audioLookupTries {
+			answer = max(answer, audioOutOfTries)
 			continue
 		}
 		if ctx.Err() != nil {
 			answer = audioUnanswered
 			continue
 		}
-		xheAAC, err := c.xheAAC(ctx, file)
+		// A file that hangs must not use up the time in which another one can
+		// answer. So the first ask is short, and a long one waits until no file
+		// is left that failed fast and has another try.
+		joined := len(c.files) > 1
+		long := !joined || asked && file.slow
+		if joined && long && (!lookup.long || answer == audioUnanswered) {
+			answer = max(answer, audioSlow)
+			continue
+		}
+		asking, cancel := ctx, context.CancelFunc(func() {})
+		if !long {
+			asking, cancel = context.WithTimeout(ctx, audioShortAsk)
+		}
+		xheAAC, err := c.xheAAC(asking, file)
+		fails := false
+		if xheAAC && (file != start || !setup) {
+			from, fails, err = c.failsAlone(asking, file, decoded, reached)
+		}
+		file.slow = err != nil && asking.Err() != nil
+		cancel()
 		if xheAAC && file == start && setup {
 			if start != &c.files[len(c.files)-1] && reached > start.end {
 				// The message can be about the next file. Without an answer,
@@ -290,23 +328,20 @@ func (c *conversionSource) undecodableFrom(ctx context.Context, lookup decoderLo
 			}
 			return decoded, start, audioUndecodable, nil
 		}
-		fails := false
-		if xheAAC {
-			from, fails, err = c.failsAlone(ctx, file, decoded, reached)
-		}
 		if errors.Is(err, errConversionFileReplaced) {
 			return 0, nil, audioUndecodable, err
 		}
 		switch {
 		case err == nil:
 			file.failed, file.failures = time.Time{}, 0
-		case errors.Is(err, errAudioStretchTooLong):
-			// Newer messages, about less, can still ask it at once. These get
-			// a second turn.
+		case file.slow && !long:
+			// Not a try. Leave it at least one.
 			file.failed = time.Now()
-			if lookup.tries < audioLookupTries {
-				answer = audioUnanswered
-			}
+			file.failures = min(file.failures, audioLookupTries-1)
+			answer = max(answer, audioSlow)
+		case errors.Is(err, errAudioStretchTooLong):
+			// Newer messages, about less, can still ask it.
+			file.failed = time.Now()
 			answer = max(answer, audioOutOfTries)
 		default:
 			file.failed = time.Now()

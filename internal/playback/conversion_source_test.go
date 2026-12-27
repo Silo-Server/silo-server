@@ -82,7 +82,7 @@ func TestJoinedConversionAsksAHangingFileLast(t *testing.T) {
 				go func() {
 					defer close(ended)
 					// Asks every file again, as after a pause.
-					_, answer = source.confirmUndecodable(ctx, decoderLookup{messages: decoderMessages{first: now, last: now}, retry: time.Now(), tries: audioLookupTries})
+					_, answer = source.confirmUndecodable(ctx, decoderLookup{messages: decoderMessages{first: now, last: now}, retry: time.Now()})
 				}()
 				for {
 					select {

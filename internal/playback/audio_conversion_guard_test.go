@@ -107,40 +107,144 @@ func TestConversionEndsItsChecksWithTheRun(t *testing.T) {
 	}
 }
 
-// FFmpeg can end before the first file had its tries. It must not get another
-// one while messages about later files wait for their first.
-func TestConversionChecksEveryMessageBeforeAnyTwice(t *testing.T) {
+// A disk that hangs uses up a long lookup. Messages that wait for a short one
+// must get it before the next long one, and FFmpeg logging on and on must not
+// put that off forever.
+func TestConversionTakesTurnsBetweenShortAndLongLookups(t *testing.T) {
+	for _, test := range []struct {
+		name string
+		over bool
+		want string
+	}{
+		// b and c come in while a is looked up, and d and e during its long
+		// lookup. f is about a file that fails fast at first.
+		{name: "while FFmpeg runs", want: "a b c A d e B f f C g A"},
+		{name: "after the run", over: true, want: "a b c d e f g f A B C D"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				guard := &audioConversionGuard{ctx: t.Context(), settled: make(chan struct{}), checking: make(chan struct{})}
+				started := time.Now()
+				var names []string
+				message := func(name string) {
+					now := time.Now()
+					names = append(names, name)
+					guard.messages = append(guard.messages, &decoderMessageBatch{decoderMessages: decoderMessages{first: now, last: now}, due: now})
+				}
+				arrivals := map[int][]string{0: {"b", "c"}, 3: {"d", "e"}, 6: {"f"}, 9: {"g"}}
+				message("a")
+				if test.over {
+					for _, name := range []string{"b", "c", "d", "e", "f", "g"} {
+						time.Sleep(time.Millisecond) //nolint:forbidigo // Advances synctest's fake clock.
+						message(name)
+					}
+					guard.over = time.Now()
+				}
+
+				var turns []string
+				for len(turns) < len(strings.Fields(test.want)) {
+					lookup, pause, more := guard.nextLookup()
+					if !more {
+						break
+					}
+					if pause > 0 {
+						time.Sleep(pause) //nolint:forbidigo // Advances synctest's fake clock.
+						continue
+					}
+					name := names[slices.Index(guard.messages, guard.asking)]
+					took := 50 * time.Millisecond
+					if lookup.long {
+						name, took = strings.ToUpper(name), 2*time.Second
+					}
+					if !test.over {
+						for _, arrived := range arrivals[len(turns)] {
+							time.Sleep(time.Millisecond) //nolint:forbidigo // Advances synctest's fake clock.
+							message(arrived)
+						}
+					}
+					answer := audioSlow
+					if name == "f" && !slices.Contains(turns, "f") {
+						answer = audioUnanswered
+					}
+					turns = append(turns, name)
+					time.Sleep(took) //nolint:forbidigo // Advances synctest's fake clock.
+					guard.settle(lookup, time.Time{}, answer)
+				}
+
+				if got := strings.Join(turns, " "); got != test.want {
+					t.Errorf("turns after %v: %s, want %s (long ones in capitals)", time.Since(started), got, test.want)
+				}
+			})
+		})
+	}
+}
+
+// A later message can settle the run while an earlier one, about a file on a
+// slow disk, still holds back audio. That audio is not checked, so it must not
+// be served. Audio that was let go before stays.
+func TestConversionKeepsHoldingUncheckedAudioWhenItStops(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		guard, asked := unansweredGuard(t, "/nonexistent")
-		guard.source = transcodeConversionSource(t.Context(), standInHLSOpts(t, guard.source.bin, 0, writeProbeFile(t, "LC"), writeProbeFile(t, "LC")))
 		now := time.Now()
-		guard.settled, guard.checking, guard.over = make(chan struct{}), make(chan struct{}), now
-		for i := range 3 {
-			at := now.Add(time.Duration(i-3) * time.Second)
-			guard.messages = append(guard.messages, &decoderMessageBatch{decoderMessages: decoderMessages{first: at, last: at}, due: at})
+		letGo, held, settles := now.Add(-3*time.Second), now.Add(-2*time.Second), now.Add(-time.Second)
+		guard := &audioConversionGuard{ctx: t.Context(), settled: make(chan struct{}), checking: make(chan struct{}), source: &conversionSource{files: make([]conversionFile, 3)}}
+		for _, first := range []time.Time{letGo, held, settles} {
+			guard.messages = append(guard.messages, &decoderMessageBatch{decoderMessages: decoderMessages{first: first, last: first}, due: first, letGo: first.Equal(letGo)})
+		}
+		guard.asking = guard.messages[2]
+		guard.settle(decoderLookup{}, settles, audioUndecodable)
+		if _, _, more := guard.nextLookup(); more {
+			t.Error("another lookup follows")
 		}
 
-		var turns []time.Time
-		var asks []int
-		for {
-			lookup, _, more := guard.nextLookup()
-			if !more {
-				break
-			}
-			_, answer := guard.source.confirmUndecodable(t.Context(), lookup)
-			turns, asks = append(turns, lookup.messages.first), append(asks, asked())
-			guard.settle(time.Time{}, answer)
-			time.Sleep(time.Millisecond) //nolint:forbidigo // Advances synctest's fake clock.
+		if !guard.withholds(held) {
+			t.Error("audio that waited for an answer is served")
 		}
-
-		first, second, third := now.Add(-3*time.Second), now.Add(-2*time.Second), now.Add(-time.Second)
-		if want := []time.Time{first, second, third, first, second, third}; !slices.Equal(turns, want) {
-			t.Errorf("looked up %v, want %v", turns, want)
-		}
-		if want := []int{1, 1, 1, 2, 2, 2}; !slices.Equal(asks, want) {
-			t.Errorf("asked ffprobe %v times by each turn, want %v", asks, want)
+		if guard.withholds(held.Add(-time.Second / 2)) {
+			t.Error("audio that was let go is held back again")
 		}
 	})
+}
+
+// Files on disks that hang come first in the book. They must not use up the ten
+// seconds before a later file that failed once is asked again, whether FFmpeg
+// goes on or ends during the first lookup.
+func TestConversionFindsUnsupportedAudioBehindHangingFiles(t *testing.T) {
+	for _, test := range []struct {
+		name  string
+		hangs int
+		then  string // what FFmpeg does after the message
+	}{
+		{name: "while FFmpeg runs", hangs: 1, then: "sleep 0.1\necho late >seg_00009.ts\nexec sleep 60\n"},
+		{name: "while FFmpeg logs more", hangs: 1, then: "sleep 0.1\necho late >seg_00009.ts\nwhile :; do sleep 0.2\n" + ffmpegMissingAACDecoder + "done\n"},
+		{name: "after the run", hangs: 1, then: "sleep 0.1\necho late >seg_00009.ts\n"},
+		{name: "two files, while FFmpeg runs", hangs: 2, then: "sleep 0.1\necho late >seg_00009.ts\nexec sleep 60\n"},
+		{name: "two files, after the run", hangs: 2, then: "sleep 0.1\necho late >seg_00009.ts\n"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+			ffmpeg, _ := standInConverter(t, ffmpegMissingAACDecoder+test.then)
+			writeProbeScript(t, ffmpeg, "grep -q hangs \"$input\" && exec sleep 60\necho >>\"$input.tries\"\n[ $(wc -l <\"$input.tries\") -gt 1 ] || exit 1\n")
+			failEverySample(t, ffmpeg)
+			opts := standInHLSOpts(t, ffmpeg, 54, writeProbeFile(t, "hangs"))
+			if test.hangs == 2 {
+				opts.AudiobookFiles = append(opts.AudiobookFiles, AudiobookFile{Path: writeProbeFile(t, "hangs"), Duration: 3})
+			}
+			opts.AudiobookFiles = append(opts.AudiobookFiles, AudiobookFile{Path: writeProbeFile(t, "xHE-AAC"), Duration: 60})
+			s, err := StartTranscode(t.Context(), opts)
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { _ = s.Close() })
+
+			lease, err := s.WaitForOpenSegmentContext(t.Context(), "seg_00009.ts", 20*time.Second)
+			if err == nil {
+				_ = lease.Close()
+			}
+			if !errors.Is(err, ErrTranscodeFailed) || !errors.Is(err, errAudioUndecodable) {
+				t.Errorf("segment after the message: %v, want %v", err, errConversionRefused)
+			}
+		})
+	}
 }
 
 // Checks can queue up behind a slow disk. None holds back audio for more than
