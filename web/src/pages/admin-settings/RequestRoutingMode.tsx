@@ -12,9 +12,21 @@ import { ChoiceCard } from "@/pages/admin/autoscan/ChoiceCard";
 
 import { serverKind } from "./requestServerModel";
 
-const MEDIA_TYPES: readonly { value: RequestRouteMediaType; label: MessageKey; kind: string }[] = [
-  { value: "movie", label: "web.admin.settings.requests.routingMode.movies", kind: "Radarr" },
-  { value: "series", label: "web.admin.settings.requests.routingMode.series", kind: "Sonarr" },
+const MEDIA_TYPES: readonly {
+  value: RequestRouteMediaType;
+  label: MessageKey;
+  kind: MessageKey;
+}[] = [
+  {
+    value: "movie",
+    label: "web.admin.settings.requests.routingMode.movies",
+    kind: "web.requests.toAdd.movie",
+  },
+  {
+    value: "series",
+    label: "web.admin.settings.requests.routingMode.series",
+    kind: "web.requests.toAdd.series",
+  },
 ];
 
 /** Standard or Advanced. Standard is offered only while the servers allow it. */
@@ -48,7 +60,7 @@ export function RoutingModeChoice({
         />
         <ChoiceCard
           title={t("web.admin.settings.requests.routingMode.advanced")}
-          description={t("web.admin.settings.requests.routingMode.advancedDescription")}
+          description={t("web.admin.settings.requests.routing.priorityHint")}
           selected={routing.mode === "advanced"}
           disabled={pending}
           onSelect={() => routing.mode !== "advanced" && onChange("advanced")}
@@ -81,14 +93,12 @@ export function StandardRoutingSummary({
   const t = useT();
   const name = (id: string | undefined) => servers.find((server) => server.id === id)?.name;
   const pausedRules = routes.filter((route) => !route.is_fallback && route.enabled).length;
-  const isArr = (id: string | undefined) => {
+  const isTiered = (id: string | undefined) => {
     const server = servers.find((candidate) => candidate.id === id);
     return server !== undefined && serverKind(server) !== "";
   };
-  // The 4K hint matters only while a Radarr or Sonarr media type has no 4K
-  // server; another plugin (Seerr) handles 4K itself.
   const missing4K = routing.standard.some(
-    (d) => isArr(d.hd_integration_id) && !d.uhd_integration_id,
+    (d) => isTiered(d.hd_integration_id) && !d.uhd_integration_id,
   );
   if (routing.standard_unavailable_reason) {
     // Saved as Standard while a server change was being made: the rules decide
@@ -115,7 +125,7 @@ export function StandardRoutingSummary({
             uhd
               ? "web.admin.settings.requests.routingMode.onlyUhdServer"
               : "web.admin.settings.requests.routingMode.noServer",
-            { kind: type.kind },
+            { kind: t(type.kind) },
           );
           return (
             <li key={type.value} className="border-border/70 rounded-lg border px-3 py-2 text-sm">
@@ -139,11 +149,6 @@ export function StandardRoutingSummary({
           );
         })}
       </ul>
-      {routing.standard.some((d) => d.media_type === "series" && isArr(d.hd_integration_id)) ? (
-        <p className="text-muted-foreground text-xs">
-          {t("web.admin.settings.requests.routingMode.animeNote")}
-        </p>
-      ) : null}
       {missing4K ? (
         <p className="text-muted-foreground text-xs">
           {t("web.admin.settings.requests.routingMode.uhdNote")}

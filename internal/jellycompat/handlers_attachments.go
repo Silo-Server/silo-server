@@ -46,13 +46,13 @@ func (h *PlaybackHandler) HandleAttachment(w http.ResponseWriter, r *http.Reques
 		writeError(w, 503, "Unavailable", "Catalog unavailable")
 		return
 	}
-	detail, err := h.content.GetItemDetail(r.Context(), session, negotiated.ItemID, nil)
+	versions, err := h.content.GetItemVersions(r.Context(), session, negotiated.ItemID)
 	if err != nil {
 		writeCompatUpstreamError(w, err)
 		return
 	}
 	authorized := false
-	for _, version := range detail.Versions {
+	for _, version := range versions {
 		if version.FileID == source.FileID {
 			authorized = true
 			break

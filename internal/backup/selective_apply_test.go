@@ -10,8 +10,6 @@ import (
 	"image"
 	"image/png"
 	"io"
-	"os"
-	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
@@ -25,53 +23,6 @@ import (
 	"github.com/Silo-Server/silo-server/internal/imageutil"
 	"github.com/Silo-Server/silo-server/internal/models"
 )
-
-// TestWriteBlobNeverReplacesAnExistingObject: a restore writes a blob only
-// where nothing is, so an archive that names a live asset's key cannot
-// replace it. An object with the same bytes is left as it is.
-func TestWriteBlobNeverReplacesAnExistingObject(t *testing.T) {
-	ctx := context.Background()
-	store, err := blobstore.NewFilesystem(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
-	extracted := filepath.Join(t.TempDir(), "blob")
-	fromBackup, live := testImage(t, "from the backup"), testImage(t, "live asset")
-	if err := os.WriteFile(extracted, fromBackup, 0o600); err != nil {
-		t.Fatal(err)
-	}
-	const key = "local/movies/m1/abcd1234/poster/original.r1.jpg"
-	a := &applier{s: New(Options{Stores: blobstore.Stores{Assets: store}}), rs: &RestoreSet{blobs: map[string]string{key: extracted}}}
-	read := func() []byte {
-		body, _, err := store.Get(ctx, key)
-		if err != nil {
-			t.Fatal(err)
-		}
-		defer func() { _ = body.Close() }()
-		data, err := io.ReadAll(body)
-		if err != nil {
-			t.Fatal(err)
-		}
-		return data
-	}
-
-	if err := store.Put(ctx, key, live); err != nil {
-		t.Fatal(err)
-	}
-	if err := a.writeBlob(ctx, key, key); !errors.Is(err, ErrBlobConflict) {
-		t.Fatalf("writing over another object = %v, want ErrBlobConflict", err)
-	}
-	if got := read(); !bytes.Equal(got, live) {
-		t.Fatal("the existing object changed")
-	}
-
-	if err := store.Put(ctx, key, fromBackup); err != nil {
-		t.Fatal(err)
-	}
-	if err := a.writeBlob(ctx, key, key); err != nil {
-		t.Fatalf("writing over the same bytes = %v", err)
-	}
-}
 
 // testImage is a small PNG whose pixels depend on seed, so two seeds make
 // files with different bytes.

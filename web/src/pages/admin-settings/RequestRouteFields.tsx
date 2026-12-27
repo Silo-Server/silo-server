@@ -15,13 +15,7 @@ import { useRequestIntegrationOptions } from "@/hooks/queries/admin/requests";
 import { useT } from "@/i18n";
 import { cn } from "@/lib/utils";
 
-import {
-  overrideLabel,
-  serverOverrideFields,
-  splitOverrideFields,
-  type DestinationChoice,
-  type Tier,
-} from "./requestRoutingModel";
+import { serverOverrideFields, type DestinationChoice, type Tier } from "./requestRoutingModel";
 import {
   serverConfigSchema,
   serverFitsTier,
@@ -298,14 +292,12 @@ function OverrideField({
       : (choices.find((choice) => choice.value === overrideValue(serverValue))?.label ??
         overrideValue(serverValue));
 
-  // Folder paths (with their free space) are long; they get a whole row.
-  const wide = field.key.includes("folder");
   return (
     <StackedField
       label={label}
       htmlFor={controlId}
       error={error}
-      className={wide ? "sm:col-span-2" : undefined}
+      className={field.dynamic_options ? "sm:col-span-2" : undefined}
     >
       <Select
         value={current || SERVER_SETTING}
@@ -334,9 +326,8 @@ function OverrideField({
 }
 
 /**
- * The settings a destination replaces on its server: Folder, Quality and
- * Tags on their own rows, and every other field the plugin offers under
- * More settings, which opens when one of them is set.
+ * Give the first fields in the plugin form their own rows. Expand the
+ * remaining settings when one of them has a value or an error.
  */
 function DestinationOverrides({
   sectionId,
@@ -359,7 +350,8 @@ function DestinationOverrides({
   const entry = serverInstallation(installations, server.installation_id, server.capability_id);
   const fieldTypes = parseFieldTypes(serverConfigSchema(entry).jsonSchema);
   const fields = serverOverrideFields(server, installations);
-  const { inline, more } = splitOverrideFields(fields);
+  const inline = fields.slice(0, 3);
+  const more = fields.slice(3);
   const needsOptions = fields.some((field) => field.dynamic_options);
   const options = useRequestIntegrationOptions(needsOptions ? server.id : undefined);
 
@@ -375,11 +367,11 @@ function DestinationOverrides({
     onChange(next);
   }
 
-  const row = (field: PluginAdminFormField, label: string) => (
+  const row = (field: PluginAdminFormField) => (
     <OverrideField
       key={field.key}
       field={field}
-      label={label}
+      label={field.label || field.key}
       server={server}
       options={field.dynamic_options ? (options.data?.[field.key] ?? []) : (field.options ?? [])}
       optionsLoading={Boolean(field.dynamic_options) && options.isLoading}
@@ -395,27 +387,19 @@ function DestinationOverrides({
     <>
       {options.isError ? (
         <p className="text-xs text-amber-600 dark:text-amber-400">
-          {t("web.admin.settings.requests.destination.optionsFailed", {
-            server: server.name,
-            error:
-              options.error instanceof Error
-                ? options.error.message
-                : t("web.admin.settings.requests.destination.unknownError"),
-          })}
+          {options.error instanceof Error
+            ? options.error.message
+            : t("web.admin.settings.requests.general.loadFailed")}
         </p>
       ) : null}
-      <div className="grid gap-3 sm:grid-cols-2">
-        {inline.map((field) => row(field, overrideLabel(field.key)))}
-      </div>
+      <div className="grid gap-3 sm:grid-cols-2">{inline.map(row)}</div>
       {more.length > 0 ? (
         <MoreSettings
           id={`requests.route-more.${sectionId}`}
           changed={moreSet}
           forceOpen={moreErrors}
         >
-          <div className="grid gap-3 sm:grid-cols-2">
-            {more.map((field) => row(field, field.label || overrideLabel(field.key)))}
-          </div>
+          <div className="grid gap-3 sm:grid-cols-2">{more.map(row)}</div>
         </MoreSettings>
       ) : null}
     </>
@@ -482,7 +466,7 @@ function MoreSettings({
  * Where one copy (HD or 4K) goes: a server, "Don't make a 4K copy", or the
  * pass-through choice, and under a chosen server the settings the route
  * replaces on it. `errors` holds the editor's field errors keyed like the
- * API's (`hd.integration_id`, `uhd.overrides.root_folder`, ...).
+ * API's (`hd.integration_id`, `uhd.overrides.option`, ...).
  */
 export function RouteDestinationEditor({
   tier,
@@ -495,7 +479,6 @@ export function RouteDestinationEditor({
   passLabel,
   allowSkip = false,
   caption,
-  note,
   errors,
 }: {
   tier: Tier;
@@ -519,8 +502,6 @@ export function RouteDestinationEditor({
   /** Offers "Don't send a 4K version". */
   allowSkip?: boolean;
   caption?: ReactNode;
-  /** A line under the chosen server, e.g. what a preset set. */
-  note?: ReactNode;
   errors: Record<string, string>;
 }) {
   const t = useT();
@@ -639,7 +620,6 @@ export function RouteDestinationEditor({
           errorPrefix={tier}
         />
       ) : null}
-      {server && note ? <p className="text-muted-foreground text-xs">{note}</p> : null}
     </section>
   );
 }

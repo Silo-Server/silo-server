@@ -24,7 +24,7 @@ import (
 const (
 	// Grace is how long a copy has to be gone before the plugin hears of it.
 	//
-	// Radarr and Sonarr upgrade by deleting the old file and then moving the
+	// Download services can upgrade by deleting the old file and then moving the
 	// new one in. In between lie the copy, minutes for a large file and longer
 	// over a slow mount, then the webhook or folder event, the scan, and the
 	// match of the new file. An hour covers that; it is also how long a

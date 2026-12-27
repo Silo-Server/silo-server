@@ -29,16 +29,6 @@ const (
 	Quality1Mbps    = "1mbps"
 )
 
-// QualityPresets is the ordered UI/API ladder for download quality.
-var QualityPresets = []string{
-	QualityOriginal,
-	Quality20Mbps,
-	Quality10Mbps,
-	Quality5Mbps,
-	Quality2Mbps,
-	Quality1Mbps,
-}
-
 // Download status constants.
 const (
 	// Ephemeral / web lifecycle (unchanged from downloads v1):

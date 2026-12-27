@@ -60,28 +60,131 @@ Treat `SECRET_KEY` like a CA private key:
 - Keep it in a secrets manager / sealed secret / password manager, not in the
   repo or in the same bucket as your Postgres backups.
 - Rotating the *deployment* (new host, restored DB) requires the **same**
-  `SECRET_KEY`. Restoring a database backup onto a node with a different
-  `SECRET_KEY` makes every encrypted secret unreadable.
+  `SECRET_KEY`. Silo refuses to start on a database encrypted with a different
+  one.
 
 ### Key loss
 
-If `SECRET_KEY` is lost, the encrypted secrets are **unrecoverable** — that is the
-point of keeping the key out of the database. Recovery means re-entering the
-affected credentials:
+Without the `SECRET_KEY` a database was encrypted with, Silo **does not start**
+on it. Startup reads every setting and stops at one it cannot decrypt, and
+every server has at least one: `auth.jwt_secret`. Restore the original key. The
+`manifest.json` of each of Silo's own backups records the check value of the key
+it was taken with (`key_check`), and `silo secret check` prints a key's check
+value, so you can tell whether a saved key is the right one without showing it.
 
-- Re-enter Sonarr/Radarr and Autoscan API keys, S3 keys, watch-sync connections,
-  history-import tokens, subtitle provider credentials, and plugin runtime
-  configuration.
-- `auth.jwt_secret` becomes unreadable, so all existing sessions are invalid and
-  users must log in again (a new secret is generated on next boot if the row is
-  cleared — see below).
-- **Backups in an S3 bucket are lost too.** Every object of an S3 backup is
-  encrypted with a key derived from `SECRET_KEY` (HKDF-SHA256, info
-  `silo/backup-encryption/v1`; see
-  [backups.md](backups.md#encryption)), and nothing else can decrypt it. That
-  is why the Backups page asks the admin to confirm an off-server copy of the
-  key before S3 backups start. Local backups are not encrypted beyond the
-  values inside the database, which are lost as above.
+If the key is gone, do not delete the database. There is no supported way to
+start Silo on it, but the key encrypts only credentials and other secrets.
+Accounts, profiles, watch history and libraries are not encrypted, so they are
+still in the database even if you have no backup to restore.
+
+An unencrypted backup, which is one kept on the server's disk rather than in a
+bucket, can be restored into a new install:
+
+1. Copy one backup's folder, the one that holds `manifest.json`, out of the old
+   data directory (`config/silo/artwork/backups/<server-id>/<backup>` under
+   `SILO_DATA_ROOT` with `docker-compose.yml`): clearing that directory for a new
+   install deletes it. Keep the old directory until the restored server works.
+   Prefer a nightly or manual backup: one whose name ends in `-before-upgrade`
+   holds [only the database](backups.md#restoring-one).
+2. Install the same Silo version or a newer one, with a new `SECRET_KEY` and an
+   empty data directory. Keep Silo's ports closed to everyone else until the
+   restore finishes: anyone who can reach a server with no accounts can create
+   its first administrator. Start Silo once, create no account, and move to
+   step 3 as soon as it is up.
+3. Stop Silo but leave PostgreSQL running, then run the
+   [full restore](backups.md#full-restore) with `--accept-lost-credentials`. The
+   new key cannot verify the backup, so the command also needs
+   `--accept-superuser` when the database role is a superuser, as it is in both
+   Compose files. Use it only for a backup you trust. With `docker-compose.yml`,
+   where one container runs both, put the backup folder in `config/silo`, owned by
+   the `PUID` account, and run:
+
+   ```sh
+   docker compose exec silo /command/s6-svc -d /run/service/svc-silo
+   docker compose exec silo /command/s6-svwait -D /run/service/svc-silo
+   docker compose exec -w /config/silo silo /command/s6-envdir /run/s6/container_environment \
+     /command/s6-setuidgid silo silo backup restore --from /config/silo/<backup> \
+     --accept-lost-credentials --accept-superuser
+   ```
+
+   If it stops because the backup records another storage location (for example,
+   the old install used its own artwork path), run it again with
+   `--database-only`. The new install must use default local storage, with
+   `SILO_ARTWORK_PATH` and the S3 storage settings unset. Unpack the backup's
+   files into the default artwork directory:
+
+   ```sh
+   docker compose exec silo /command/s6-setuidgid silo tar -xf /config/silo/<backup>/blobs.tar \
+     --strip-components=1 -C /config/silo/artwork
+   ```
+
+   A backup taken with `backup.include_subtitles` off has no files for subtitles
+   downloaded from a provider: copy `subtitles/` from the old artwork directory
+   too, or they stay listed and fail to open.
+
+   When it has finished, `docker compose restart silo` starts Silo again.
+
+Accounts, profiles, watch history and libraries come back as they were when the
+backup was taken, and everyone signs in again.
+
+Before you let people back in, check who has access:
+
+- **Access changes made since the backup are undone.** Accounts disabled or
+  demoted since then have their old access again, changed passwords go back to
+  the old ones, and revoked app keys work again. Review administrators, disabled
+  accounts, passwords and devices.
+- **Custom access policies come back turned off.** Their restrictions do not
+  apply until you review and turn them on. The command names them.
+- **External sign-in providers and account links are removed.** Someone who
+  signed in only that way cannot sign in until you help them. The command lists
+  accounts with no way to sign in. If no administrator can sign in, give the
+  Owner or another enabled administrator a temporary password, which they must
+  change at the next sign-in. A temporary password alone does not let a
+  disabled account in. If no administrator account is enabled, first run
+  [`silo owner set <name>`](../admin-users-api.md#server-owner) to make that
+  account the Owner, enable it and grant it the administrator role. The first
+  command below turns password sign-in on for the server, and the second turns
+  it on for that account and prints the password once:
+
+  ```sh
+  docker compose exec silo /command/s6-envdir /run/s6/container_environment \
+    /command/s6-setuidgid silo silo auth local-login enable
+  docker compose exec silo /command/s6-envdir /run/s6/container_environment \
+    /command/s6-setuidgid silo silo auth local-login enable -user <name> -temporary-password
+  ```
+
+The rest needs work:
+
+- **Credentials for other services are cleared.** The command names the settings
+  to enter again, such as the email password and metadata API keys, but not the
+  request servers, autoscan connections, subtitle providers, history import
+  sources and issue trackers it cleared, so check those pages. All but the
+  autoscan connections come back turned off, and email stays off unless the new
+  install has it on: turn each on after entering its credentials.
+- **Plugins come back turned off** and without their configuration, TMDB and TVDB
+  included.
+- **Some things are left out:** API keys, pending invitations, invite codes,
+  watch-sync connections, Plex and Jellyfin webhook sync, autoscan webhooks,
+  audiobook RSS feed links, notification destinations, plugin catalogs you added,
+  and proxy and transcode nodes. Add them again; nodes need new keys.
+- **Settings that describe the server are the new install's:** public URLs,
+  storage, search, AI providers, hardware acceleration, transcode and download
+  folders, and the backup schedule and destination. So is any access or delivery
+  setting that is stricter there; the command names those.
+- **Dialogue processing comes back turned off** on libraries that used it. The
+  command names them.
+- **Online marker lookups wait** until an administrator finishes the setup wizard.
+- **Apps report that the server's key changed** when they connect over the local
+  network: that key is [derived from `SECRET_KEY`](backups.md#separate-mode).
+- **A `before-upgrade` backup holds no files.** For uploaded artwork, avatars,
+  branding and subtitles, copy everything except `backups/` from the old artwork
+  directory into the new one while Silo is stopped.
+
+**Backups in an S3 bucket are lost.** Every object of an S3 backup is encrypted
+with a key derived from `SECRET_KEY` (HKDF-SHA256, info
+`silo/backup-encryption/v1`; see [backups.md](backups.md#encryption)), and
+nothing else can decrypt it. That is why the Backups page asks the admin to
+confirm an off-server copy of the key before S3 backups start.
 
 ## Rollout (automatic backfill)
 
@@ -177,7 +280,10 @@ request-signing key (`stream_nodes.node_key_ciphertext`, AAD
 `stream_nodes:node_key_ciphertext:<id>`) is written encrypted when it is issued
 and has no plaintext backfill; after a `SECRET_KEY` change it no longer decrypts
 and the node counts as keyless until an admin issues it a new key (see
-[transcode nodes](transcode-nodes.md#node-keys)). Plugin runtime configuration is encrypted as one opaque
+[transcode nodes](transcode-nodes.md#node-keys)). Both notes describe a single
+value that no longer decrypts. A server whose settings were encrypted with
+another key does not start at all (see [Key loss](#key-loss)). Plugin runtime
+configuration is encrypted as one opaque
 row-bound envelope rather than by manifest field. Consequently, runtime code
 must use `RuntimeConfigStore`; database JSON-member queries and indexes are not
 supported for `plugin_runtime_configs.config_value`.

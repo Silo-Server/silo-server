@@ -2,6 +2,7 @@ package playback
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -72,6 +73,74 @@ func TestResolveTranscodeStartMovesATailStartToTheLastVideoSegment(t *testing.T)
 			}
 			if got != tc.want {
 				t.Fatalf("ResolveTranscodeStart(%v) = %v, want %v", tc.requested, got, tc.want)
+			}
+		})
+	}
+}
+
+// writeSeekProbeStub writes a fake FFmpeg that prints its input, which carries
+// the framecrc output for that version. The input's next numbered version, if
+// there is one, then takes its place.
+func writeSeekProbeStub(t *testing.T, path string) {
+	t.Helper()
+	script := `#!/bin/sh
+while [ "$#" -gt 1 ] && [ "$1" != -i ]; do shift; done
+cat "$2"
+for next in "$2".*; do
+	[ -e "$next" ] && mv "$next" "$2"
+	break
+done
+`
+	if err := os.WriteFile(path, []byte(script), 0o700); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// writeSeekSource writes a source whose first packet is at the given second.
+// Every version has the same size and modification time.
+func writeSeekSource(t *testing.T, path string, second int) {
+	t.Helper()
+	data := fmt.Sprintf("#tb 0: 1/1000\n0, %d000, %d000, 100, 53, 0\n", second, second)
+	if err := os.WriteFile(path, []byte(data), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	stamp := time.Unix(1770000000, 0)
+	if err := os.Chtimes(path, stamp, stamp); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// A network mount can report a wrong change time for a moment (#6788), which
+// looks like a replacement. The seek probes again, so it succeeds on a file
+// that settles, reports the origin of the file it ends on, and still refuses
+// one that keeps changing.
+func TestResolveCopySeekAnchorProbesAgainWhenTheInputChanges(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		changes int
+		wantErr bool
+	}{
+		{name: "settles", changes: 2},
+		{name: "keeps changing", changes: 3, wantErr: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := t.TempDir()
+			input := filepath.Join(dir, "episode.mkv")
+			ffmpeg := filepath.Join(dir, "ffmpeg")
+			writeSeekProbeStub(t, ffmpeg)
+			for version := range tc.changes + 1 {
+				path := input
+				if version > 0 {
+					path = fmt.Sprintf("%s.%d", input, version)
+				}
+				writeSeekSource(t, path, version+1)
+			}
+			origin, _, err := ResolveCopySeekAnchor(t.Context(), ffmpeg, input, 5.37, 2)
+			if (err != nil) != tc.wantErr {
+				t.Fatalf("error %v, want an error: %v", err, tc.wantErr)
+			}
+			if err == nil && origin != float64(tc.changes+1) {
+				t.Fatalf("origin %v, want %d from the last version", origin, tc.changes+1)
 			}
 		})
 	}

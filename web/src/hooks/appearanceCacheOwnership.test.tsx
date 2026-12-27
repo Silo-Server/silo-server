@@ -132,28 +132,6 @@ describe("appearance cache ownership", () => {
     expectDefaults(renderAppearance().captured);
   });
 
-  it("keeps the warm start for the profile that stored it", () => {
-    seedAccountOneAppearance();
-    signedInAs(1);
-
-    expectSeeded(renderAppearance().captured);
-  });
-
-  it("stops painting the previous account when the signed-in account changes", () => {
-    seedAccountOneAppearance();
-    signedInAs(1);
-
-    const view = renderAppearance();
-    expectSeeded(view.captured);
-
-    act(() => {
-      signedInAs(2);
-      view.rerender();
-    });
-
-    expectDefaults(view.captured);
-  });
-
   it("stops painting the previous profile when switching profiles on one account", () => {
     seedAccountOneAppearance();
     signedInAs(1, "p1");

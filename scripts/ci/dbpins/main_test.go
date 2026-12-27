@@ -2,6 +2,8 @@ package main
 
 import (
 	"encoding/json"
+	"os"
+	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
@@ -29,17 +31,56 @@ func TestParseList(t *testing.T) {
 	}
 }
 
+// A package list that names another package's test would bring back the shared
+// file that every pull request conflicted on.
+func TestReadListsFromDirectory(t *testing.T) {
+	root := t.TempDir()
+	write := func(name, list string) {
+		t.Helper()
+		path := filepath.Join(root, filepath.FromSlash(name))
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(list), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("README.md", "not a list\n")
+	write("internal/a.txt", "./internal/a TestOne\n")
+	write("internal/a/b.txt", "./internal/a/b TestTwo\n")
+	pins, err := readLists([]string{root})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []pin{{"./internal/a/b", "TestTwo"}, {"./internal/a", "TestOne"}}
+	if !reflect.DeepEqual(pins, want) {
+		t.Fatalf("pins = %v, want %v", pins, want)
+	}
+	write("internal/c.md", "./internal/c TestThree\n")
+	if _, err := readLists([]string{root}); err == nil {
+		t.Fatal("ignored a misnamed list")
+	}
+	if err := os.Remove(filepath.Join(root, "internal", "c.md")); err != nil {
+		t.Fatal(err)
+	}
+	write("internal/a.txt", "./internal/c TestThree\n")
+	if _, err := readLists([]string{root}); err == nil {
+		t.Fatal("accepted another package's test")
+	}
+}
+
 // The committed lists must parse and name each test once between them, so a
 // malformed edit fails make test-go rather than only the CI job that has a
 // database.
 func TestCommittedListsAndShards(t *testing.T) {
-	pins, err := readLists([]string{"../db-pins.txt", "../db-contracts.txt"})
+	pins, err := readLists([]string{"../db-pins.txt", "../db-contracts.txt", "../db-contracts"})
 	if err != nil {
 		t.Fatal(err)
 	}
 	for _, shards := range [][]string{
 		{"1/2", "2/2"},
 		{"1/4", "2/4", "3/4", "4/4"},
+		{"1/6", "2/6", "3/6", "4/6", "5/6", "6/6"},
 	} {
 		checkShards(t, pins, shards)
 	}
@@ -48,16 +89,68 @@ func TestCommittedListsAndShards(t *testing.T) {
 	}
 }
 
-func checkShards(t *testing.T, pins []pin, shards []string) {
-	t.Helper()
-	hasAPIV2 := false
-	for _, p := range pins {
-		if isAPIV2Group(p.dir) {
-			hasAPIV2 = true
-			break
+// Every package must run on exactly one shard. A package that no shard picks
+// would silently stop being tested.
+func TestEveryPackageRunsOnOneShard(t *testing.T) {
+	pins := []pin{{"./internal/a", "TestOne"}, {"./internal/b", "TestTwo"}, {apiv2Package, "TestThree"},
+		{"./cmd/silo", "TestFour"}, {"./internal/f", "TestFive"}, {"./internal/g", "TestSix"}}
+	packages := []testPackage{
+		{dir: "./cmd/silo", files: 4},
+		{dir: "./internal/f", files: 1},
+		{dir: "./internal/g", files: 1},
+		{dir: "./internal/a", files: 3},
+		{dir: apiv2Package, files: 9},
+		{dir: "./internal/contractspec", files: 1},
+		{dir: "./internal/c", files: 5},
+		{dir: "./internal/d", files: 2},
+		{dir: "./internal/e", files: 2},
+	}
+	for _, shards := range [][]string{{"all"}, {"1/2", "2/2"}, {"1/3", "2/3", "3/3"}, {"1/6", "2/6", "3/6", "4/6", "5/6", "6/6"}} {
+		ran := map[string]int{}
+		for i, shard := range shards {
+			group, err := selectShard(pins, shard)
+			if err != nil {
+				t.Fatal(err)
+			}
+			listed := map[string]bool{}
+			for _, p := range group {
+				listed[p.dir] = true
+			}
+			unlisted, err := shardPackages(packages, pins, shard)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, p := range unlisted {
+				listed[p.dir] = true
+				if len(shards) > 2 && isAPIV2Group(p.dir) != (i < apiv2Shards(pins, len(shards))) {
+					t.Errorf("shard %s runs %s, which belongs with the internal/apiv2 group", shard, p.dir)
+				}
+			}
+			for dir := range listed {
+				ran[dir]++
+			}
+		}
+		for _, p := range packages {
+			if ran[p.dir] != 1 {
+				t.Errorf("with shards %v, %s runs %d times", shards, p.dir, ran[p.dir])
+			}
 		}
 	}
-	dedicatedAPIV2 := len(shards) >= 3 && hasAPIV2
+}
+
+// A list given by hand can name only one part of the internal/apiv2 group. That
+// must not leave a shard without tests, which fails the run.
+func TestShardsWithPartOfTheAPIV2Group(t *testing.T) {
+	others := []pin{{"./internal/a", "TestA"}, {"./internal/b", "TestB"}, {"./internal/c", "TestC"},
+		{"./internal/d", "TestD"}, {"./internal/e", "TestE"}}
+	for _, part := range []pin{{apiv2Package, "TestOne"}, {"./cmd/silo", "TestTwo"}} {
+		checkShards(t, append([]pin{part}, others...), []string{"1/6", "2/6", "3/6", "4/6", "5/6", "6/6"})
+	}
+}
+
+func checkShards(t *testing.T, pins []pin, shards []string) {
+	t.Helper()
+	dedicated := apiv2Shards(pins, len(shards))
 	seen := make(map[pin]bool)
 	for i, shard := range shards {
 		group, err := selectShard(pins, shard)
@@ -69,10 +162,10 @@ func checkShards(t *testing.T, pins []pin, shards []string) {
 				t.Fatalf("duplicate test %v", p)
 			}
 			seen[p] = true
-			if dedicatedAPIV2 && i == 0 && !isAPIV2Group(p.dir) {
+			if i < dedicated && !isAPIV2Group(p.dir) {
 				t.Fatalf("shard %s received non-apiv2-group pin %v", shard, p)
 			}
-			if dedicatedAPIV2 && i != 0 && isAPIV2Group(p.dir) {
+			if dedicated > 0 && i >= dedicated && isAPIV2Group(p.dir) {
 				t.Fatalf("shard %s received apiv2-group pin %v", shard, p)
 			}
 		}

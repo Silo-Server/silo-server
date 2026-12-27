@@ -18,7 +18,6 @@ import (
 	"github.com/Silo-Server/silo-server/internal/artworkurl"
 	"github.com/Silo-Server/silo-server/internal/auth"
 	"github.com/Silo-Server/silo-server/internal/blobstore"
-	"github.com/Silo-Server/silo-server/internal/cache"
 	"github.com/Silo-Server/silo-server/internal/catalog"
 	evt "github.com/Silo-Server/silo-server/internal/events"
 	"github.com/Silo-Server/silo-server/internal/libraryingest"
@@ -61,7 +60,6 @@ type LibraryHandler struct {
 	ArtworkStore          blobstore.Store
 	ArtworkResolver       artworkurl.Resolver
 	appCtx                context.Context
-	EventBus              cache.EventBus
 	EventsHub             *evt.Hub
 	// ArtworkReservations reserves a poster upload's key with the artwork
 	// collector before the object is written. NewLibraryHandler sets it when
@@ -254,6 +252,8 @@ type createLibraryRequest struct {
 	BoxSetsEnabled  bool  `json:"-"`
 	BoxSetMinMovies int   `json:"-"`
 	BoxSetsInSearch *bool `json:"-"`
+	// DialogueProcessingEnabled is set only by the v2 createLibrary operation.
+	DialogueProcessingEnabled bool `json:"-"`
 }
 
 // updateLibraryRequest represents the JSON body for PUT /libraries/{id}.
@@ -282,6 +282,8 @@ type updateLibraryRequest struct {
 	BoxSetsInSearch *bool `json:"-"`
 	// EpisodeOrderProvider is set only by the v2 updateLibrary operation.
 	EpisodeOrderProvider *string `json:"-"`
+	// DialogueProcessingEnabled is set only by the v2 updateLibrary operation.
+	DialogueProcessingEnabled *bool `json:"-"`
 }
 
 // affectsTrickplay reports whether the update can change which of the
@@ -341,6 +343,8 @@ type libraryResponse struct {
 	BoxSetsInSearch bool `json:"-"`
 	// EpisodeOrderProvider is read by the v2 library view only.
 	EpisodeOrderProvider string `json:"-"`
+	// DialogueProcessingEnabled is read by the v2 library view only.
+	DialogueProcessingEnabled bool `json:"-"`
 }
 
 type libraryMountCheckRootResponse struct {
@@ -482,6 +486,7 @@ func toLibraryResponse(f *models.MediaFolder) libraryResponse {
 		BoxSetMinMovies:            f.BoxSetMinMovies,
 		BoxSetsInSearch:            f.BoxSetsInSearch,
 		EpisodeOrderProvider:       f.EpisodeOrderProvider,
+		DialogueProcessingEnabled:  f.DialogueProcessingEnabled,
 	}
 }
 
@@ -981,19 +986,6 @@ func stringPtr(v string) *string {
 
 func boolPtr(v bool) *bool {
 	return &v
-}
-
-func (h *LibraryHandler) publishCatalogStatsInvalidation(eventType, payload string) {
-	if h.EventBus == nil {
-		return
-	}
-	if err := h.EventBus.Publish(h.appCtx, cache.ChannelCatalog, cache.Event{Type: eventType, Payload: payload}); err != nil {
-		slog.Warn("scan: failed to publish catalog invalidation event",
-			"type", eventType,
-			"payload", payload,
-			"error", err,
-		)
-	}
 }
 
 type libraryMetadataMatchQueueStatusResponse struct {

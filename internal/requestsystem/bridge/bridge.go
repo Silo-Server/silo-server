@@ -43,7 +43,6 @@ type System interface {
 	Get(ctx context.Context, viewer portal.Viewer, id string) (*portal.Record, error)
 	Act(ctx context.Context, viewer portal.Viewer, action portal.Action) (*pluginv1.RequestActionResponse, error)
 	Delivered(ctx context.Context, person *requestsystem.Person, limit int) ([]*pluginv1.RequestRecord, error)
-	HasRoom(ctx context.Context, viewer portal.Viewer, mediaType string) (bool, error)
 }
 
 // Browsing is where the built-in system shows titles to ask for.
@@ -107,6 +106,13 @@ type Service struct {
 func New(builtIn *mediarequests.Service, system System, records Records) *Service {
 	s := &Service{Service: builtIn, builtIn: builtIn, system: system, records: records}
 	builtIn.SetUsageElsewhere(s.used)
+	builtIn.SetSeasonsElsewhere(func(ctx context.Context) (bool, bool, error) {
+		active, err := system.Active(ctx)
+		if err != nil || active == nil {
+			return false, false, err
+		}
+		return active.Ready && slices.Contains(active.MediaTypes, string(mediarequests.MediaTypeSeries)), true, nil
+	})
 	return s
 }
 
@@ -304,9 +310,6 @@ func (s *Service) RemoveFailed(ctx context.Context, viewer mediarequests.Viewer,
 	return s.builtIn.RemoveFailed(ctx, viewer, id)
 }
 
-// listPages bounds how far ListMine reads past records its filter leaves out.
-const listPages = 20
-
 // ListMine merges both systems' requests, newest first, unless the filter asks
 // for the built-in system's alone.
 func (s *Service) ListMine(ctx context.Context, viewer mediarequests.Viewer, filter mediarequests.ListFilter) ([]*mediarequests.Request, error) {
@@ -331,7 +334,7 @@ func (s *Service) ListMine(ctx context.Context, viewer mediarequests.Viewer, fil
 		page = requestsystem.MaxPage // most of it may be left out
 	}
 	var made []*mediarequests.Request
-	for range listPages {
+	for {
 		records, next, err := s.system.List(ctx, viewerOf(viewer), portal.ViewMine, after, page)
 		if err != nil {
 			return nil, answer(err)
@@ -343,10 +346,16 @@ func (s *Service) ListMine(ctx context.Context, viewer mediarequests.Viewer, fil
 				continue
 			}
 			made = append(made, request)
+			if len(made) == limit {
+				break
+			}
 		}
-		if after = next; next == nil || len(made) >= limit {
+		// Read past filtered records until this page is full. Once every
+		// remaining record is older than a full built-in page, none can fit.
+		if next == nil || len(made) == limit || len(old) >= limit && next.CreatedAt.Before(old[limit-1].CreatedAt) {
 			break
 		}
+		after, page = next, requestsystem.MaxPage
 	}
 	if err := s.builtIn.AttachLibrary(ctx, made...); err != nil {
 		return nil, err
@@ -584,6 +593,11 @@ func (s *Service) WatchlistRequestStates(ctx context.Context, viewer mediareques
 // RequestFromWatchlist asks for a title added to a watchlist. A refusal keeps
 // the entry and only shows in the state.
 func (s *Service) RequestFromWatchlist(ctx context.Context, viewer mediarequests.Viewer, added mediarequests.WatchlistTitle) (mediarequests.RequestState, error) {
+	if added.Synced {
+		if fresh, err := s.neverAsked(ctx, viewer, []mediarequests.WatchlistTitle{added}); err != nil || len(fresh) == 0 {
+			return mediarequests.RequestState{}, err
+		}
+	}
 	active, err := s.system.Active(ctx)
 	if err != nil {
 		return mediarequests.RequestState{}, err
@@ -614,9 +628,8 @@ func (s *Service) RequestFromWatchlist(ctx context.Context, viewer mediarequests
 // RequestQueuedWatchlistTitles asks for titles a watch provider keeps on the
 // watchlist. A title the profile asked for before, of either system, is never
 // asked for again, whatever became of it: a decline, a withdrawal or a
-// deletion stays, also after another system took over. The queue stops when
-// the profile has no request left, so a later title never takes an earlier
-// one's place.
+// deletion stays, also after another system took over. An exhausted limit
+// only stops the titles of that type.
 func (s *Service) RequestQueuedWatchlistTitles(ctx context.Context, viewer mediarequests.Viewer, queued []mediarequests.WatchlistTitle) error {
 	enabled, err := s.builtIn.WatchlistRequestsEnabled(ctx, viewer)
 	if err != nil || !enabled {
@@ -632,32 +645,24 @@ func (s *Service) RequestQueuedWatchlistTitles(ctx context.Context, viewer media
 	if active == nil {
 		return s.builtIn.RequestQueuedWatchlistTitles(ctx, viewer, queued)
 	}
+	full := map[mediarequests.MediaType]bool{}
 	for page := range slices.Chunk(queued, requestsystem.MaxTitles) {
-		refs := make([]*pluginv1.RequestTitle, len(page))
-		for i, t := range page {
-			refs[i] = titleRef(t.MediaType, t.TMDBID)
-		}
-		found, err := s.system.Titles(ctx, viewerOf(viewer), refs)
+		states, err := s.WatchlistRequestStates(ctx, viewer, page)
 		if err != nil {
-			return answer(err)
+			return err
 		}
-		for i, t := range page {
-			// Someone else's old request does not stop this one, an open one
-			// does.
-			if !found[i].Requestable || slices.ContainsFunc(found[i].Records, func(record *portal.Record) bool {
-				return isOpen(record.RequestRecord)
-			}) {
+		for _, title := range page {
+			key := mediarequests.WatchlistKey{MediaType: title.MediaType, TMDBID: title.TMDBID}
+			if full[title.MediaType] || !states[key].Requestable {
 				continue
 			}
-			room, err := s.system.HasRoom(ctx, viewerOf(viewer), string(t.MediaType))
+			// An earlier title on this page can have taken the last slot.
+			state, err := s.RequestFromWatchlist(ctx, viewer, title)
 			if err != nil {
-				return answer(err)
-			}
-			if !room { // of this media type; another can have its own limit
-				continue
-			}
-			if _, err := s.RequestFromWatchlist(ctx, viewer, t); err != nil {
 				return err
+			}
+			if state.Reason == "quota_exceeded" {
+				full[title.MediaType] = true
 			}
 		}
 	}

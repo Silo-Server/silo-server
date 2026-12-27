@@ -305,9 +305,6 @@ export function deleteWithRowsDescription(
 export function keepRowsHint() {
   return t("web.collections.copy.keepRowsHint");
 }
-export function titlesStay() {
-  return t("web.collections.copy.titlesStay");
-}
 export function checkingRows() {
   return t("web.collections.copy.checkingRows");
 }

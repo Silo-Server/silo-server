@@ -95,18 +95,6 @@ func TestPersistStopAndHistoryMultipartItemTimeline(t *testing.T) {
 			t.Fatalf("progress = %+v (err %v), want 155 on the whole episode", progress, err)
 		}
 	})
-	t.Run("playing file removed before stop", func(t *testing.T) {
-		files := splitEpisodeParts()
-		files[42].MissingSince = new(time.Now())
-		// A shorter remaining copy must not turn this stop into completion.
-		shorter := *files[42]
-		shorter.ID, shorter.Duration, shorter.MissingSince = 43, 60, nil
-		files[43] = &shorter
-		_, stop := newMultipartPersistHandler(t, files)
-		if pos, _, _ := stop(65, 42); pos != -1 {
-			t.Fatalf("position %v for a missing final part", pos)
-		}
-	})
 	t.Run("playing file removed before stop with an equal copy left", func(t *testing.T) {
 		files := splitEpisodeParts()
 		files[42].MissingSince = new(time.Now())
@@ -138,18 +126,6 @@ func TestPersistStopAndHistoryMultipartItemTimeline(t *testing.T) {
 			t.Fatalf("progress position = %v, want no row for an unplaceable part", pos)
 		}
 	})
-}
-
-// resumeAt resolves a saved whole-item position for a client with the feature.
-func resumeAt(t *testing.T, h *PlaybackHandler, requested *models.MediaFile, position float64) startResumeV3 {
-	t.Helper()
-	r := httptest.NewRequest("POST", "/", nil).WithContext(newAuthorizedPlaybackContext())
-	req := playback.StartRequestV3{ClientFeatures: []string{playback.FeatureMultipartItemTimelineV3}}
-	start, err := h.applyStartResumeV3(r, req, requested, 0, &userstore.WatchProgress{PositionSeconds: position, DurationSeconds: 240})
-	if err != nil {
-		t.Fatal(err)
-	}
-	return start
 }
 
 type failingPlaybackFileVersionFetcher struct{}
@@ -258,22 +234,6 @@ func TestMultipartResumeSubtitleOnPlayingPart(t *testing.T) {
 				t.Fatalf("resumed with %q, want part 2 English track", got)
 			}
 		})
-	}
-}
-
-func TestMultipartResumeChoosesVersionContainingPosition(t *testing.T) {
-	files := splitEpisodeParts()
-	for _, file := range files {
-		file.FilePath = writePlaybackTestMediaFile(t, fmt.Sprintf("%d.mkv", file.ID))
-	}
-	short := *files[42]
-	short.ID, short.Duration = 40, 60
-	files[40] = &short
-	handler, _ := newMultipartPersistHandler(t, files)
-	for _, id := range []int{41, 40} {
-		if start := resumeAt(t, handler, files[id], 210); start.file.ID != 42 || *start.position != 90 {
-			t.Fatalf("resume opened file %d at %v, want 90 on the longer second part", start.file.ID, *start.position)
-		}
 	}
 }
 

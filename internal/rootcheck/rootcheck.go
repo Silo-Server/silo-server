@@ -61,12 +61,6 @@ type Result struct {
 	ErrorMessage string // empty when Reachable
 }
 
-// Probe checks that path exists, is a directory, and can be listed. path is
-// fspath-encoded.
-func Probe(path string) Result {
-	return probeDirectory(path, func() {}).result
-}
-
 // directorySample is a probed directory's result with the stat it came from.
 type directorySample struct {
 	result Result

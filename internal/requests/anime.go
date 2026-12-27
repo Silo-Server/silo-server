@@ -51,7 +51,7 @@ func detectAnime(detail *tmdb.MediaDetail, listed bool) bool {
 		return false
 	}
 	// The list also names Western series AniDB catalogs (The Boondocks). A
-	// series' anime flag can set Sonarr's series type, and with it episode
+	// series' anime flag can influence a plugin's choice of episode
 	// numbering, so a listed series also needs a Japanese signal; a film is
 	// only routed, so the list alone will do.
 	return detail.MediaType != string(MediaTypeSeries) || japanese

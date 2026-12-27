@@ -6,6 +6,7 @@ import (
 
 	"github.com/Silo-Server/silo-server/internal/branding"
 	"github.com/Silo-Server/silo-server/internal/catalog"
+	"github.com/Silo-Server/silo-server/internal/tv"
 )
 
 // SettingClass says whether a restore offers a setting.
@@ -21,8 +22,8 @@ const (
 	// storage, its infrastructure, or its credentials.
 	SettingServerSpecific SettingClass = "server_specific"
 	// settingOtherSection is restored by another section (branding assets
-	// travel with their blobs in collections and artwork), never as a
-	// setting.
+	// travel with their blobs in collections and artwork, and TV settings
+	// with the channels and allowances of a full restore).
 	settingOtherSection SettingClass = "other_section"
 )
 
@@ -234,6 +235,9 @@ var settingRulesByPage = []struct {
 		"watchsync.simkl.":              SettingExternalService,
 		"taskmanager.":                  SettingPortable,
 		"autoscan.":                     SettingPortable,
+		// The general settings batch cannot write TV settings. Restore
+		// them only with their channels and allowances in a full restore.
+		tv.SettingPrefix: settingOtherSection,
 	}},
 }
 

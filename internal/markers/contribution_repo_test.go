@@ -493,3 +493,77 @@ func wantOneActiveClaim(t *testing.T, fixture contributionStoreFixture, provider
 		t.Fatalf("active claims = %d on %q, want 1 on %q", active, got, targetKey)
 	}
 }
+
+// A split episode's other part can be scanned after the first was analyzed as a
+// whole episode, or an admin can mark one part. Those times are the part's, not
+// the episode's, so no caller may send them and no nightly pass may offer them.
+func TestContributionStoreLeavesOutPartsOfASplitEpisode(t *testing.T) {
+	fixture := newContributionStoreFixture(t)
+	ctx := context.Background()
+	file := fixture.seedEpisodeFile(t, "split-episode", 1, 9)
+	fixture.exec(t, `
+		UPDATE media_files SET credits_start = 1700, credits_end = 1790, credits_markers_source = 'scanner',
+		       credits_markers_confidence = 0.95, credits_markers_algorithm = 'credits-chapter:v1',
+		       intro_start = 10, intro_end = 70, intro_markers_source = 'manual', intro_markers_algorithm = 'manual:v1'
+		WHERE id = $1`, file.ID)
+	// The intro's save reached no provider, so the daily task owes it a resend.
+	fixture.exec(t, `
+		INSERT INTO marker_contributions (media_file_id, provider, segment_kind, source, content_hash, target_key, status, claim_active)
+		VALUES ($1, $2, 'intro', 'manual', 'failed', 'failed', 'error', false)`, file.ID, fixture.provider)
+	setParts := func(total any) {
+		t.Helper()
+		fixture.exec(t, `UPDATE media_files SET presentation_part_total = $2 WHERE id = $1`, file.ID, total)
+	}
+	passes := map[string]func() ([]ContributionCandidate, error){
+		"detected": func() ([]ContributionCandidate, error) {
+			return fixture.store.CandidateLocalMarkerFiles(ctx, MarkerKindCredits, []AutoContributor{{Provider: fixture.provider, MinConfidence: 0.9}}, nil, 10_000)
+		},
+		"correction": func() ([]ContributionCandidate, error) {
+			return fixture.store.CandidateManualCorrections(ctx, []AmendContributor{{Provider: fixture.provider}}, nil, 10_000)
+		},
+		"resend": func() ([]ContributionCandidate, error) {
+			return fixture.store.CandidateFailedManualSubmissions(ctx, []FailedSubmissionContributor{{Provider: fixture.provider}}, nil, 10_000)
+		},
+	}
+	for _, tc := range []struct {
+		partTotal any
+		want      bool
+	}{{nil, true}, {2, false}} {
+		setParts(tc.partTotal)
+		for name, pass := range passes {
+			page, err := pass()
+			if err != nil {
+				t.Fatalf("%s candidates: %v", name, err)
+			}
+			offered := slices.ContainsFunc(page, func(c ContributionCandidate) bool { return c.FileID == file.ID })
+			if offered != tc.want {
+				t.Errorf("part total %v: %s offered = %t, want %t", tc.partTotal, name, offered, tc.want)
+			}
+		}
+	}
+
+	// The part total is now 2, but file was loaded before that: a scan can
+	// record the split while the daily task waits to send.
+	file.Duration, file.SeasonNumber, file.EpisodeNumber = 1800, 1, 9
+	file.CreditsStart, file.CreditsEnd = floatPtr(1700), floatPtr(1790)
+	file.CreditsMarkersSource, file.CreditsMarkersAlgorithm = strPtr(models.MarkerSourceScanner), strPtr("credits-chapter:v1")
+	file.CreditsMarkersConfidence = floatPtr(0.95)
+	sub := &fakeSubmitter{id: fixture.provider}
+	reg := NewRegistry(nil)
+	_ = reg.Register(sub)
+	svc := NewContributionService(reg, NewDBExternalIDResolver(fixture.pool),
+		fakeConfig{sub.id: {Provider: sub.id, ContributeEnabled: true}}, fixture.store, nil)
+	share := func(status, reason string) {
+		t.Helper()
+		outcomes, err := svc.ContributeFile(ctx, file, ContributeOptions{Segments: []MarkerKind{MarkerKindCredits}})
+		if err != nil {
+			t.Fatalf("ContributeFile: %v", err)
+		}
+		if len(outcomes) != 1 || outcomes[0].Status != status || outcomes[0].Reason != reason {
+			t.Errorf("outcomes = %+v, want one %s %q", outcomes, status, reason)
+		}
+	}
+	share(OutcomeStatusSkipped, contributionSplitPartReason)
+	setParts(nil)
+	share(SubmissionStatusPending, "")
+}

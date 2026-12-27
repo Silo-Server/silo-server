@@ -162,6 +162,9 @@ const (
 	columnAPIKeyRef     = "api_key_ref" //nolint:gosec // G101: a column name, not a credential
 	columnURL           = "url"
 	columnBorrowedFrom  = "request_integration_id"
+	// columnConfigCiphertext is where a connection keeps its address and
+	// credentials, encrypted whole.
+	columnConfigCiphertext = "config_ciphertext"
 )
 
 // ownerCarried is the SQL condition, over the live row r, that the account
@@ -431,6 +434,17 @@ var secretTables = []secretTable{
 		cleared: map[string]string{"api_key": "''", paramPassword: "''", "extra_config": "'{}'"}, off: columnEnabled,
 		describe: `format('subtitle provider %L', t.provider_name)`,
 	}},
+	// The built-in scheduled source has no address and is on every server,
+	// so it is always taken from the live row.
+	{name: "tv_sources", handling: secretScrubbed, why: "TV sources' addresses and request headers", scrub: &scrubSpec{
+		key: "id", fromLive: []string{columnConfigCiphertext, "config_generation", "device_id"},
+		cleared: map[string]string{columnConfigCiphertext: "''", "device_id": "''"}, off: columnEnabled,
+		describe: `format('TV source %s %L', t.id, t.name)`,
+	}},
+	{name: "tv_epg_sources", handling: secretScrubbed, why: "TV guide sources' addresses and request headers", scrub: &scrubSpec{
+		key: "id", fromLive: []string{columnConfigCiphertext, "config_generation"}, cleared: map[string]string{columnConfigCiphertext: "''"}, off: columnEnabled,
+		describe: `format('TV guide source %s %L', t.id, t.name)`,
+	}},
 	{name: "autoscan_connections", handling: secretScrubbed, why: "autoscan targets' API keys", scrub: &scrubSpec{
 		key: "id", fromLive: []string{columnBaseURL, columnAPIKeyRef}, cleared: map[string]string{columnAPIKeyRef: "''"},
 		describe: `format('autoscan connection %s %L', t.id, t.name)`,
@@ -441,9 +455,9 @@ var secretTables = []secretTable{
 	// backup's borrow was replaced, so the connection borrows nothing and is
 	// turned off until an administrator points it somewhere again.
 	{name: "issue_tracker_connections", handling: secretScrubbed, why: "issue tracker connections' API keys and settings", scrub: &scrubSpec{
-		key: "id", fromLive: []string{columnBaseURL, "api_key_ciphertext", "config_ciphertext", "secrets_url", columnBorrowedFrom},
+		key: "id", fromLive: []string{columnBaseURL, "api_key_ciphertext", columnConfigCiphertext, "secrets_url", columnBorrowedFrom},
 		fromLiveRefs: map[string]string{columnBorrowedFrom: "request_integrations.id"},
-		cleared:      map[string]string{"api_key_ciphertext": "''", "config_ciphertext": "''", "secrets_url": "''", columnBorrowedFrom: "NULL"}, off: columnEnabled,
+		cleared:      map[string]string{"api_key_ciphertext": "''", columnConfigCiphertext: "''", "secrets_url": "''", columnBorrowedFrom: "NULL"}, off: columnEnabled,
 		describe: `format('issue tracker connection %s %L', t.id, t.name)`,
 	}},
 	{name: "request_integrations", handling: secretScrubbed, why: "request integrations' API keys", scrub: &scrubSpec{
@@ -512,6 +526,9 @@ type CarriedCredentials struct {
 	// Limited names the rows carried with a switch turned off (carryLimit),
 	// and why.
 	Limited []string
+	// DialogueOff names the restored libraries whose dialogue processing was
+	// turned off because no live server's AI settings sit beside them.
+	DialogueOff []string
 	// Cleared names the restored connections to outside services whose
 	// credentials were cleared (secretScrubbed): the live server has no
 	// such row.
@@ -535,6 +552,10 @@ func carryCredentials(ctx context.Context, loader DatabaseLoader, dbURL, liveURL
 	defer printAppKeys(out, carriedRows.AppKeys, liveURL, keys)
 	if liveURL == "" {
 		_, _ = fmt.Fprintf(out, "Left out the backup's %s; create new ones after Silo starts.\n", carriedKinds)
+		if len(carriedRows.DialogueOff) > 0 {
+			_, _ = fmt.Fprintf(out, "Turned off dialogue processing on %s: this server keeps its own AI settings; turn it on again where wanted.\n",
+				strings.Join(carriedRows.DialogueOff, ", "))
+		}
 		return carriedRows, nil
 	}
 	if len(carriedRows.Absent) > 0 {
@@ -621,6 +642,8 @@ func (l PGLoader) CarryCredentials(ctx context.Context, dbURL, liveURL string, k
 			if err := keepStricterFlags(ctx, tx, liveState.stricter, &result); err != nil {
 				return err
 			}
+		} else if err := turnOffDialogueProcessing(ctx, tx, &result); err != nil {
+			return err
 		}
 		if err := carriedOwners(ctx, tx, liveState.authority); err != nil {
 			return err

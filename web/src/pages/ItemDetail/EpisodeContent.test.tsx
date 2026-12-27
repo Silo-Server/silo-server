@@ -102,6 +102,10 @@ vi.mock("./components/HeroCrewLine", () => ({
   default: () => <div />,
 }));
 
+vi.mock("./components/useCatchUpAction", () => ({
+  useCatchUpAction: () => ({ actions: {}, dialog: null }),
+}));
+
 vi.mock("./components/ActionBar", () => ({
   default: (props: Record<string, unknown>) => {
     actionBarProps.value = props;

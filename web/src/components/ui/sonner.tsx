@@ -22,6 +22,10 @@ function useToasterHost() {
   return host;
 }
 
+// Sonner's own distance from the edge, or above the bar that holds it (keepToastsAbove).
+const OFFSET = { bottom: "calc(24px + var(--toast-clearance, 0px))" };
+const MOBILE_OFFSET = { bottom: "calc(16px + var(--toast-clearance, 0px))" };
+
 const Toaster = ({ ...props }: ToasterProps) => {
   const dir = Direction.useDirection();
   const host = useToasterHost();
@@ -31,6 +35,8 @@ const Toaster = ({ ...props }: ToasterProps) => {
       dir={dir}
       // Sonner's corners are physical; toasts sit at the bottom end corner.
       position={dir === "rtl" ? "bottom-left" : "bottom-right"}
+      offset={OFFSET}
+      mobileOffset={MOBILE_OFFSET}
       className="toaster group"
       toastOptions={{
         classNames: {

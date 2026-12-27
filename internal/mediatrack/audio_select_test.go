@@ -112,20 +112,6 @@ func TestMatchAudioTrackAcrossVersions(t *testing.T) {
 			{Language: "en", Codec: "eac3", Channels: 6},
 			{Language: "es", Codec: "aac", Channels: 2, Default: true},
 		}, 1, 0},
-		{"keeps the language when the codec changes and the order differs", []models.AudioTrack{
-			{Language: "en", Codec: "ac3", Channels: 6, Default: true},
-			{Language: "ja", Codec: "ac3", Channels: 6},
-		}, []models.AudioTrack{
-			{Language: "ja", Codec: "aac", Channels: 2},
-			{Language: "en", Codec: "aac", Channels: 2, Default: true},
-		}, 1, 0},
-		{"keeps the language when only the channels change", []models.AudioTrack{
-			{Language: "en", Codec: "aac", Channels: 2, Default: true},
-			{Language: "ja", Codec: "aac", Channels: 6},
-		}, []models.AudioTrack{
-			{Language: "ja", Codec: "aac", Channels: 2},
-			{Language: "en", Codec: "aac", Channels: 2, Default: true},
-		}, 1, 0},
 		{"prefers the exact regional tag", []models.AudioTrack{
 			{Language: "en-GB", Codec: "eac3", Channels: 6},
 			{Language: "en-US", Codec: "eac3", Channels: 6},

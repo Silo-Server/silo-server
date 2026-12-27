@@ -1,6 +1,7 @@
 package requestsystem_test
 
 import (
+	"context"
 	"math/rand/v2"
 	"reflect"
 	"strconv"
@@ -49,6 +50,51 @@ func TestTitleRaceDB(t *testing.T) {
 	if problem := w.refuse(duplicate, w.act(two, create, record), creating(record)); problem.GetRecordId() != open[0].GetId() {
 		t.Fatalf("duplicate names %q, want the open record %q", problem.GetRecordId(), open[0].GetId())
 	}
+
+	// A season and the whole series have different keys. Only the plugin
+	// knows they overlap, so it must see the first order when deciding the
+	// second, even on another node with just one of the same title IDs.
+	series := &pluginv1.RequestTitle{MediaType: "series", ExternalIds: map[string]string{"tmdb": "11", "tvdb": "12"}, Name: "Series"}
+	whole := unique(about(request(waiting), series), "whole")
+	first := w.create(one, whole)
+	held := w.hold()
+	var both sync.WaitGroup
+	both.Go(func() {
+		if code := first(w.store); code != committed {
+			t.Errorf("whole series: %v", code)
+		}
+	})
+	w.reached(held, "")
+
+	_, other := w.server()
+	season := action(two, create, about(request(waiting), &pluginv1.RequestTitle{MediaType: "series", ExternalIds: map[string]string{"tvdb": "12"}, Name: "Series"}), "second")
+	season.Seasons = []int32{1}
+	checked := &pause{entered: make(chan struct{})}
+	plugin := titleCheck{read: func(ctx context.Context, req *pluginv1.RequestActionRequest) {
+		records, _, err := other.FindRecords(ctx, w.owner, &pluginv1.FindRequestRecordsRequest{By: &pluginv1.FindRequestRecordsRequest_Title{Title: req.GetTitle()}, OpenOnly: true})
+		close(checked.entered)
+		if err != nil || len(records) != 1 || len(records[0].GetSeasons()) != 0 {
+			t.Errorf("season request found %d open records, want the whole series: %v", len(records), err)
+		}
+	}}
+	both.Go(func() {
+		if _, err := other.Act(t.Context(), w.owner, plugin, season, requestsystem.Source{}); err != nil {
+			t.Errorf("season: %v", err)
+		}
+	})
+	w.reached(checked, "%request_system_actions%")
+	close(held.resume)
+	both.Wait()
+}
+
+type titleCheck struct {
+	requestsystem.Plugin
+	read func(context.Context, *pluginv1.RequestActionRequest)
+}
+
+func (p titleCheck) Act(ctx context.Context, req *pluginv1.RequestActionRequest) (*pluginv1.RequestActionResponse, error) {
+	p.read(ctx, req)
+	return refusal(), nil
 }
 
 // Done, ended and removed release the keys; attention does not. A batch is

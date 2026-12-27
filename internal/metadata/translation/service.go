@@ -842,6 +842,15 @@ func (s *Service) itemFields(ctx context.Context, job *Job, item *ItemText) ([]f
 		locOverview, locOverviewSrc = loc.Overview, loc.OverviewSource
 		locTagline, locTaglineSrc = loc.Tagline, loc.TaglineSource
 	}
+	if item.OverviewLocked {
+		// A provider's text doesn't show over a locked one, so it is missing.
+		if locOverviewSrc == models.LocalizationSourceProvider {
+			locOverview = ""
+		}
+		if locTaglineSrc == models.LocalizationSourceProvider {
+			locTagline = ""
+		}
+	}
 
 	var fields []field
 	if translatableField(item.Overview, locOverview, locOverviewSrc, job.Force) {

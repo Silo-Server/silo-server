@@ -168,6 +168,9 @@ type ActionStart struct {
 	// plugin's commit is tied to this person and action; nothing they or the
 	// plugin choose is.
 	Token string
+	// Earlier uncommitted creates for this title, by token hash. Act lets
+	// them finish before the plugin evaluates what can still be requested.
+	prior [][]byte
 }
 
 // StartAction records an action before the plugin is called with it. The
@@ -194,9 +197,28 @@ func (s *Store) StartAction(ctx context.Context, owner Owner, req *pluginv1.Requ
 		return ActionStart{}, fmt.Errorf("starting a request action: %w", err)
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
+	if next.kind == kindCreate {
+		// Register creates in order on the same sorted keys as FindRecords.
+		// Release the locks before waiting or calling the plugin.
+		if _, err := tx.Exec(ctx, `
+			SELECT pg_advisory_xact_lock(hashtextextended('request_create:' || k, 0))
+			FROM unnest($1::text[]) AS k`, next.titleKeys); err != nil {
+			return ActionStart{}, fmt.Errorf("locking request title: %w", err)
+		}
+	}
 	start, err := startAction(ctx, tx, owner, key, next, lease)
 	if err != nil {
 		return ActionStart{}, err
+	}
+	if next.kind == kindCreate && start.Status == ActionRun {
+		if err := tx.QueryRow(ctx, `
+			SELECT array_agg(token_hash) FROM request_system_actions
+			WHERE plugin_id = $1 AND capability_id = $2 AND kind = 'create'
+			  AND token_hash IS NOT NULL AND token_hash <> $3 AND committed_ids IS NULL
+			  AND title_keys && $4`,
+			owner.PluginID, owner.CapabilityID, tokenHash(start.Token), next.titleKeys).Scan(&start.prior); err != nil {
+			return ActionStart{}, fmt.Errorf("reading earlier creates: %w", err)
+		}
 	}
 	if err := tx.Commit(ctx); err != nil {
 		return ActionStart{}, fmt.Errorf("starting a request action: %w", err)
@@ -360,9 +382,10 @@ func startAction(ctx context.Context, tx pgx.Tx, owner Owner, key string, next *
 	if first.leased || first.expired { // expired: another call is removing it
 		return ActionStart{Status: ActionRunning}, nil
 	}
-	// A new token: the call that had the old one ran out of time.
-	if err := first.update(ctx, tx, owner, `lease_until = clock_timestamp() + make_interval(secs => $6), token_hash = $7`,
-		lease.Seconds(), tokenHash(token)); err != nil {
+	// A fresh lookup on retry can supply more IDs for the same title.
+	if err := first.update(ctx, tx, owner, `lease_until = clock_timestamp() + make_interval(secs => $6),
+		token_hash = $7, title_keys = CASE WHEN kind = 'create' THEN $8 ELSE title_keys END`,
+		lease.Seconds(), tokenHash(token), next.titleKeys); err != nil {
 		return ActionStart{}, fmt.Errorf("starting a request action again: %w", err)
 	}
 	return ActionStart{Status: ActionRun, Token: token}, nil

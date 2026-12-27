@@ -9,34 +9,41 @@ inputs:
     description: The job that supplies the build cache for this compilation mode.
     required: true
 
-  fallback-cache-name:
-    description: Optional secondary cache-name prefix to restore when cache-name has not been saved yet.
-    default: ''
-
   read-only:
     description: Skip marking cache entries for pruning when another job saves this cache.
     default: 'false'
 
   use-tmpfs:
-    description: Mount tmpfs for the Go module and build caches to avoid disk contention during restore (auto disables tmpfs for full-tree lint/router).
-    default: 'auto'
+    description: Keep the Go module and build caches in memory. Lint opts out because it needs that memory itself.
+    default: 'true'
 
-  limit-lint-memory:
-    description: Limit Go compilation parallelism and skip inlining/DWARF for internal/apiv2.
-    default: 'auto'
+  restored:
+    description: >-
+      The job already restored the toolchain, module and build caches, in
+      background steps beside its checkout. A composite action cannot run its
+      own steps in the background.
+    default: 'false'
+
+  restored-toolchain:
+    description: The key of the toolchain cache the job restored, empty when that failed.
+    default: ''
+
+  restored-modules:
+    description: The key of the module cache the job restored, empty when that failed.
+    default: ''
 
 outputs:
   cache-key:
     description: The primary key to save after pruning the build cache.
-    value: ${{ steps.cache.outputs.cache-primary-key }}
+    value: ${{ steps.keys.outputs.build }}
 
   module-cache-key:
     description: The primary key for the shared module cache.
-    value: ${{ steps.modules.outputs.cache-primary-key }}
+    value: ${{ steps.keys.outputs.modules }}
 
   module-cache-hit:
     description: Whether the shared module cache matched its exact key.
-    value: ${{ steps.modules.outputs.cache-hit }}
+    value: ${{ (steps.modules.outputs.cache-matched-key || inputs.restored-modules) == steps.keys.outputs.modules }}
 
   toolchain-cache-key:
     description: The primary key for the cached Go toolchain.
@@ -44,7 +51,7 @@ outputs:
 
   toolchain-cache-hit:
     description: Whether the cached Go toolchain already matched the resolved version.
-    value: ${{ startsWith(steps.toolchain.outputs.cache-matched-key, format('go-toolchain-{0}-{1}-{2}-', runner.os, runner.arch, steps.go.outputs.semver)) }}
+    value: ${{ startsWith(steps.toolchain.outputs.cache-matched-key || inputs.restored-toolchain, format('go-toolchain-{0}-{1}-{2}-', runner.os, runner.arch, steps.go.outputs.semver)) }}
 
   go-semver:
     description: The resolved Go semantic version without the leading go prefix.
@@ -71,6 +78,7 @@ runs:
     # a newer patch releases upstream.
     - name: Restore the cached Go toolchain
       id: toolchain
+      if: inputs.restored != 'true'
       uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: ${{ runner.temp }}/go-toolchain-cache
@@ -79,7 +87,7 @@ runs:
           go-toolchain-${{ runner.os }}-${{ runner.arch }}-${{ steps.minimum.outputs.series }}.
 
     - name: Stage the cached Go toolchain
-      if: steps.toolchain.outputs.cache-matched-key != ''
+      if: steps.toolchain.outputs.cache-matched-key != '' || inputs.restored-toolchain != ''
       shell: bash
       run: |
         mkdir -p "$RUNNER_TOOL_CACHE/go"
@@ -113,29 +121,29 @@ runs:
         echo "version=$version" >> "$GITHUB_OUTPUT"
         echo "semver=${version#go}" >> "$GITHUB_OUTPUT"
 
-    # Build internal/apiv2 with and without tests one at a time when linting
-    # the whole tree on one runner so the two compilers never compete for
-    # memory. Sharded apiv2 jobs pass apiv2-gcflags to keep full parallelism
-    # while skipping inlining and DWARF generation for internal/apiv2.
-    - name: Limit memory use during Go lint
-      if: inputs.limit-lint-memory == 'true' || inputs.limit-lint-memory == 'apiv2-gcflags' || (inputs.limit-lint-memory == 'auto' && (inputs.cache-name == 'lint' || inputs.cache-name == 'router'))
+    - name: Name the caches this job can save
+      id: keys
       shell: bash
       env:
-        LIMIT_MODE: ${{ inputs.limit-lint-memory }}
+        MODULES: go-mod-${{ runner.os }}-${{ steps.go.outputs.version }}-${{ hashFiles('**/go.mod') }}-${{ hashFiles('**/go.sum') }}
+        BUILD: go-${{ inputs.cache-name }}-${{ runner.os }}-${{ steps.go.outputs.version }}-${{ hashFiles('go.sum') }}-${{ github.sha }}
       run: |
-        if [[ "$LIMIT_MODE" == apiv2-gcflags ]]; then
-          echo 'GOFLAGS="-gcflags=github.com/Silo-Server/silo-server/internal/apiv2=-l -dwarf=false"' >> "$GITHUB_ENV"
-        else
-          echo 'GOFLAGS=-p=1 "-gcflags=github.com/Silo-Server/silo-server/internal/apiv2=-l -dwarf=false"' >> "$GITHUB_ENV"
-        fi
-        echo "GOMEMLIMIT=10GiB" >> "$GITHUB_ENV"
+        echo "modules=$MODULES" >> "$GITHUB_OUTPUT"
+        echo "build=$BUILD" >> "$GITHUB_OUTPUT"
+
+    # Jobs here spend far longer compiling this repository than running its
+    # tests, so its own packages skip optimization. Dependencies keep it: they
+    # come from the cache. Jobs share compiled packages only while they all use
+    # the same flags.
+    - name: Compile this repository without optimization
+      shell: bash
+      run: |
+        echo 'GOFLAGS="-gcflags=github.com/Silo-Server/silo-server/...=-N -l -dwarf=false"' >> "$GITHUB_ENV"
 
     # Keeping the module and build caches on tmpfs avoids ext4 metadata writes
     # across tens of thousands of small cache files during restore and build.
-    # Memory-heavy lint jobs opt out via use-tmpfs: 'false' so the analyzer
-    # keeps the runner's full RAM.
     - name: Keep the Go caches in memory
-      if: inputs.use-tmpfs == 'true' || (inputs.use-tmpfs == 'auto' && inputs.cache-name != 'lint' && inputs.cache-name != 'router' && inputs.cache-name != 'vet')
+      if: inputs.use-tmpfs == 'true'
       shell: bash
       run: |
         mkdir -p ~/go/pkg/mod ~/.cache/go-build
@@ -144,23 +152,23 @@ runs:
 
     - name: Restore the shared Go module cache
       id: modules
+      if: inputs.restored != 'true'
       uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: ~/go/pkg/mod
-        key: go-mod-${{ runner.os }}-${{ steps.go.outputs.version }}-${{ hashFiles('**/go.mod') }}-${{ hashFiles('**/go.sum') }}
+        key: ${{ steps.keys.outputs.modules }}
         restore-keys: |
           go-mod-${{ runner.os }}-${{ steps.go.outputs.version }}-
 
     - name: Restore the Go build cache
-      id: cache
+      if: inputs.restored != 'true'
       uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: ~/.cache/go-build
-        key: go-${{ inputs.cache-name }}-${{ runner.os }}-${{ steps.go.outputs.version }}-${{ hashFiles('go.sum') }}-${{ github.sha }}
+        key: ${{ steps.keys.outputs.build }}
         restore-keys: |
           go-${{ inputs.cache-name }}-${{ runner.os }}-${{ steps.go.outputs.version }}-${{ hashFiles('go.sum') }}-
           go-${{ inputs.cache-name }}-${{ runner.os }}-${{ steps.go.outputs.version }}-
-          ${{ inputs.fallback-cache-name != '' && format('go-{0}-{1}-{2}-{3}-', inputs.fallback-cache-name, runner.os, steps.go.outputs.version, hashFiles('go.sum')) || '' }}
 
     - name: Mark restored Go cache entries unused
       shell: bash

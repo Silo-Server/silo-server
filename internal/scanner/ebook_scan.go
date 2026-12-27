@@ -2,10 +2,12 @@ package scanner
 
 import (
 	"context"
+	"crypto/sha256"
 	"errors"
 	"fmt"
 	"io"
 	"log/slog"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -20,6 +22,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 
+	"github.com/Silo-Server/silo-server/internal/bookid"
 	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/fspath"
 	"github.com/Silo-Server/silo-server/internal/idgen"
@@ -32,10 +35,6 @@ import (
 
 type ebookSQLExecutor interface {
 	Exec(ctx context.Context, sql string, arguments ...any) (pgconn.CommandTag, error)
-}
-
-type filesystemMediaItemReader interface {
-	GetByIDs(ctx context.Context, ids []string) ([]*models.MediaItem, error)
 }
 
 func ebookScanWorkers() int {
@@ -63,9 +62,10 @@ func (s *Scanner) ScanEbookFolder(ctx context.Context, folder *models.MediaFolde
 type ebookRootScan struct {
 	root         string
 	files        []string
-	fileOnly     bool     // explicit single-file scan; index it but never reconcile a subtree
-	rootErr      error    // root stat failed, or the root is not a directory
-	walkFailures []string // logical paths within the subtree the walk could not read or resolve
+	info         bookInfoListing // the info files in each folder the walk read
+	fileOnly     bool            // explicit single-file scan; index it but never reconcile a subtree
+	rootErr      error           // root stat failed, or the root is not a directory
+	walkFailures []string        // logical paths within the subtree the walk could not read or resolve
 }
 
 // failed reports whether the walk under this root is known to be incomplete.
@@ -92,7 +92,7 @@ func collectEbookRootScans(ctx context.Context, folderID int, roots, libraryRoot
 		if cleanRoot == "" || cleanRoot == "." {
 			continue
 		}
-		scan := ebookRootScan{root: cleanRoot}
+		scan := ebookRootScan{root: cleanRoot, info: make(bookInfoListing)}
 		info, statErr := fspath.Stat(cleanRoot)
 		switch {
 		case statErr != nil:
@@ -111,7 +111,7 @@ func collectEbookRootScans(ctx context.Context, folderID int, roots, libraryRoot
 			rules, ignored, scan.rootErr = scanRootIgnoreRules(cleanRoot, libraryRoots)
 		}
 		if scan.rootErr == nil && !ignored {
-			if err := walkLogicalTree(ctx, cleanRoot, cleanRoot, walkModeEbook, visitedPhysicalDirs, rules, &scan.files, &scan.walkFailures, nil, fspath.ReadDirBatched); err != nil {
+			if err := walkLogicalTree(ctx, cleanRoot, cleanRoot, walkModeEbook, visitedPhysicalDirs, rules, &scan.files, &scan.walkFailures, &walkSidecars{bookInfo: scan.info}, fspath.ReadDirBatched); err != nil {
 				return nil, err
 			}
 		}
@@ -181,8 +181,26 @@ func (s *Scanner) scanEbookPathsInto(ctx context.Context, folder *models.MediaFo
 	// walk partially failed: indexing is additive and safe, only the
 	// destructive reconciliation below is restricted to cleanly walked roots.
 	var candidates []string
+	listing := make(bookInfoListing)
+	var requested map[string]bookInfoSource // of a scan of one file
 	for i := range scans {
 		candidates = append(candidates, scans[i].files...)
+		maps.Copy(listing, scans[i].info)
+		if scans[i].fileOnly {
+			requested = listedEbookInfoSources(ctx, scans[i].root, folder.Paths)
+		}
+	}
+	folders := newEbookFolders(candidates)
+	for _, path := range slices.Sorted(maps.Keys(requested)) {
+		// The file arrived beside another book: read that book again first, in
+		// case the folder's info files were taken to be about it.
+		if !slices.Contains(candidates, path) {
+			var unchanged int64
+			if err := s.reconcileEbookFileWithSkipState(ctx, folder, ebookScanCandidate{path: path, info: requested[path]}, &unchanged, nil, nil); err != nil {
+				slog.WarnContext(ctx, "ebook scan: file beside the requested one failed", "component", "scanner",
+					"folder_id", folder.ID, "path", path, "error", err)
+			}
+		}
 	}
 
 	if len(candidates) == 0 {
@@ -220,7 +238,7 @@ func (s *Scanner) scanEbookPathsInto(ctx context.Context, folder *models.MediaFo
 				if ctx.Err() != nil {
 					return
 				}
-				if err := s.reconcileEbookFileWithSkipState(ctx, folder, path, &skipped, &files, groupLocks, candidate.skipState); err != nil {
+				if err := s.reconcileEbookFileWithSkipState(ctx, folder, candidate, &skipped, &files, groupLocks); err != nil {
 					if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
 						cancelMu.Lock()
 						if cancelErr == nil {
@@ -267,8 +285,12 @@ func (s *Scanner) scanEbookPathsInto(ctx context.Context, folder *models.MediaFo
 			}
 		}
 		for _, p := range batch {
+			info, listed := requested[p]
+			if !listed {
+				info = ebookInfoSource(p, listing, folders.alone(p))
+			}
 			select {
-			case ch <- ebookScanCandidate{path: p, skipState: skipState}:
+			case ch <- ebookScanCandidate{path: p, info: info, skipState: skipState}:
 			case <-ctx.Done():
 				close(ch)
 				wg.Wait()
@@ -580,7 +602,11 @@ func reportEbookScanProgress(ctx context.Context, folderID int, total, processed
 
 // reconcileEbookFileWithSkipState indexes one ebook file, or skips it when it
 // is unchanged. A non-nil files counts the file when its row is written.
-func (s *Scanner) reconcileEbookFileWithSkipState(ctx context.Context, folder *models.MediaFolder, filePath string, skipped *int64, files *bookFileCounts, groupLocks *ebookGroupLocks, skipState ebookSkipState) error {
+func (s *Scanner) reconcileEbookFileWithSkipState(ctx context.Context, folder *models.MediaFolder, candidate ebookScanCandidate, skipped *int64, files *bookFileCounts, groupLocks *ebookGroupLocks) error {
+	if s.fileRepo == nil || s.itemRepo == nil || s.personRepo == nil {
+		return errors.New("ebook scan: repositories not configured on Scanner")
+	}
+	filePath := candidate.path
 	info, err := fspath.Stat(filePath)
 	if err != nil {
 		if errors.Is(err, os.ErrNotExist) {
@@ -590,94 +616,116 @@ func (s *Scanner) reconcileEbookFileWithSkipState(ctx context.Context, folder *m
 	}
 	size := info.Size()
 	modifiedAt := normalizeFileModifiedAt(info.ModTime())
-	if sidecarPath := ebookOPFSidecarPath(filePath); sidecarPath != "" {
-		if sidecarInfo, statErr := fspath.Stat(sidecarPath); statErr == nil {
-			sidecarModifiedAt := normalizeFileModifiedAt(sidecarInfo.ModTime())
-			if sidecarModifiedAt.After(modifiedAt) {
-				modifiedAt = sidecarModifiedAt
-			}
+
+	skipState := candidate.skipState
+	if skipState == nil {
+		if skipState, err = s.fileRepo.loadEbookSkipState(ctx, folder.ID, []string{filePath}); err != nil {
+			slog.WarnContext(ctx, "ebook scan: skip-check failed, falling through", "component", "scanner",
+				"folder_id", folder.ID,
+				"path", filePath,
+				"error", err,
+			)
 		}
 	}
-
-	var isUnchanged bool
-	var skipErr error
-	if skipState != nil {
-		_, isUnchanged = unchangedEbookFile(skipState[filePath], filePath, size, modifiedAt)
-	} else {
-		_, isUnchanged, skipErr = s.ebookFileShouldSkip(ctx, folder, filePath, size, modifiedAt)
-	}
-	if skipErr != nil {
-		slog.WarnContext(ctx, "ebook scan: skip-check failed, falling through", "component", "scanner",
-			"folder_id", folder.ID,
-			"path", filePath,
-			"error", skipErr,
-		)
-	} else if isUnchanged && s.confirmUnchangedFiles(ctx, folder.ID, []string{filePath}) {
+	fileUnchanged := unchangedEbookFile(skipState[filePath], filePath, size, modifiedAt)
+	skip := func() bool {
+		if !s.confirmUnchangedFiles(ctx, folder.ID, []string{filePath}) {
+			return false
+		}
 		// New or changed books (in either format), and metadata enrichment,
 		// perform linking. Unchanged unlinked books need no candidate search.
 		atomic.AddInt64(skipped, 1)
+		return true
+	}
+	if fileUnchanged && candidate.info.unchanged(skipState[filePath][0].infoFingerprint) && skip() {
 		return nil
 	}
 
-	parsed, err := parseEbookFile(filePath)
+	if groupLocks == nil {
+		groupLocks = newEbookGroupLocks()
+	}
+	probes := &groupLocks.probes
+	file := buildEbookMediaFile(folder, filePath, size, modifiedAt, &parsedEbook{Format: strings.TrimPrefix(ebookFileFormat(filePath), ".")}, "")
+	if err := probes.load(ctx, s, folder); err != nil {
+		return err
+	}
+	home, err := s.settleEbook(ctx, s.fileRepo.Pool(), folder, probes, &file, nil)
+	if err != nil {
+		return err
+	}
+	// unread says that the item must stay as it is until the book can be read.
+	var unread bool
+	findUnread := func() (err error) {
+		if unread = false; home.contentID != "" && !home.joined && home.last == nil {
+			unread, err = s.fileRepo.bookInfoUnread(ctx, folder.ID, filePath, home.contentID, candidate.info)
+		}
+		return err
+	}
+	if err := findUnread(); err != nil {
+		return err
+	}
+	if unread && home.here {
+		if fileUnchanged {
+			skip()
+		}
+		return nil
+	}
+
+	embedded, err := parseEbookFile(filePath)
 	if err != nil {
 		return fmt.Errorf("parse ebook file %s: %w", filePath, err)
 	}
-	if parsed.Title == "" {
-		parsed.Title = ebookDisplayTitleFromPath(filePath)
-	}
-	if len(parsed.Authors) == 0 {
-		if author := ebookAuthorFromPath(filePath); author != "" {
-			parsed.Authors = []string{author}
-			// A path-derived title carries the same " - Author" suffix; drop it
-			// so the title, group key, and enrichment query stay clean. Compare
-			// normalized so case/spacing variants (e.g. "a. f.  carter") match
-			// the recovered author and don't leave a duplicated suffix.
-			if idx := strings.LastIndex(parsed.Title, " - "); idx >= 0 {
-				suffixAuthor := strings.TrimSpace(parsed.Title[idx+len(" - "):])
-				if normalizeEbookIdentityPart(suffixAuthor) == normalizeEbookIdentityPart(author) {
-					parsed.Title = strings.TrimSpace(parsed.Title[:idx])
-				}
-			}
+	var parsed parsedEbook
+	var added bool
+	// A file that starts over keeps the lock of its group, or many copies of a book
+	// would overtake each other until they run out of tries.
+	var group *sync.Mutex
+	release := func() {
+		if group != nil {
+			group.Unlock()
+			group = nil
 		}
 	}
-
-	groupKey := ebookContentGroupKey(&parsed, filePath)
-	group := groupLocks.mutex(groupKey)
-	group.Lock()
-	defer group.Unlock()
-
-	var probes *ebookMoveProbes
-	if groupLocks == nil {
-		probes = new(ebookMoveProbes)
-	} else {
-		probes = &groupLocks.moveProbes
-	}
-	file := buildEbookMediaFile(folder, "", filePath, size, modifiedAt, &parsed, groupKey)
-	contentID, ambiguous, err := s.relinkMovedEbook(ctx, folder, file, group, probes)
-	if err != nil {
-		return fmt.Errorf("relink moved ebook: %w", err)
-	}
-	moved := contentID != ""
-	var curated bool
-	if moved {
-		files.wrote(false)
-		curated, err = updateExistingEbookMediaItem(ctx, s.itemRepo, s.itemRepo, contentID, &parsed)
-	} else {
-		itemKey := groupKey
-		if ambiguous {
-			// A sibling format must not pick one of the ambiguous items.
-			itemKey = ""
+	defer release()
+	for range maxBookSettleTries {
+		parsed = embedded
+		groupKey := parsed.readInfo(ctx, candidate.info, home.last, filePath)
+		file = buildEbookMediaFile(folder, filePath, size, modifiedAt, &parsed, groupKey)
+		authors, err := s.resolveBookPeople(ctx, parsed.credits())
+		if err != nil {
+			return fmt.Errorf("resolve ebook authors: %w", err)
 		}
-		contentID, curated, err = s.upsertEbookMediaItem(ctx, folder.ID, filePath, &parsed, itemKey)
-	}
-	if err != nil {
-		return fmt.Errorf("upsert ebook item: %w", err)
-	}
-	if !moved { // relinkMovedEbook wrote the row of a moved file
-		if err := s.upsertEbookMediaFile(ctx, folder, contentID, filePath, size, modifiedAt, &parsed, groupKey, files); err != nil {
-			return fmt.Errorf("upsert ebook file: %w", err)
+		if next := groupLocks.mutex(groupKey); next != group {
+			release()
+			group = next
+			group.Lock()
 		}
+		// Everything the read found is written in one transaction, the file row that
+		// marks it done included, so a failure anywhere leaves it all to the next scan.
+		err = catalog.RetryOnDeadlock(ctx, func() error {
+			return pgx.BeginFunc(ctx, s.fileRepo.Pool(), func(tx pgx.Tx) (err error) {
+				home, added, err = s.publishEbookTx(ctx, tx, folder, probes, home, &file, &parsed, authors, unread)
+				return err
+			})
+		})
+		if err == nil {
+			break
+		}
+		if !errors.Is(err, errBookMoved) {
+			return fmt.Errorf("write ebook: %w", err)
+		}
+		if err := findUnread(); err != nil {
+			return err
+		}
+	}
+	release()
+	contentID := file.ContentID
+	if contentID == "" {
+		return fmt.Errorf("write ebook: %w", errBookMoved)
+	}
+	files.wrote(added)
+	if unread {
+		return nil
 	}
 	if err := applyEbookLocalCover(ctx, s.itemRepo, s.imageCacher, contentID, filePath, &parsed); err != nil {
 		slog.WarnContext(ctx, "ebook scan: local cover upload failed", "component", "scanner",
@@ -686,22 +734,6 @@ func (s *Scanner) reconcileEbookFileWithSkipState(ctx context.Context, folder *m
 			"path", filePath,
 			"error", err,
 		)
-	}
-	if err := s.upsertEbookPeople(ctx, contentID, &parsed, curated); err != nil {
-		return fmt.Errorf("upsert ebook people: %w", err)
-	}
-	if err := s.upsertEbookSeries(ctx, contentID, &parsed, curated); err != nil {
-		return fmt.Errorf("upsert ebook series: %w", err)
-	}
-	if !moved {
-		if err := insertEbookLibraryMembership(ctx, s.fileRepo.Pool(), contentID, folder.ID); err != nil {
-			return fmt.Errorf("upsert ebook library membership: %w", err)
-		}
-	}
-	if parsed.ISBN != "" {
-		if err := insertEbookISBNProviderID(ctx, s.fileRepo.Pool(), contentID, parsed.ISBN); err != nil {
-			return fmt.Errorf("upsert ebook ISBN provider id: %w", err)
-		}
 	}
 	if err := s.enqueueEbookEnrichment(ctx, contentID); err != nil {
 		return fmt.Errorf("enqueue ebook enrichment: %w", err)
@@ -783,148 +815,155 @@ func (s *Scanner) autoLinkLiteraryWork(ctx context.Context, contentID string) {
 	}
 }
 
-func (s *Scanner) ebookFileShouldSkip(ctx context.Context, folder *models.MediaFolder, filePath string, size int64, modifiedAt time.Time) (string, bool, error) {
-	if s.fileRepo == nil || s.itemRepo == nil {
-		return "", false, nil
+// publishEbookTx writes an ebook read for home: its item, credits, series, IDs and
+// file row, and the read itself. An unread book only gets its row to this path. It
+// returns the home the file has now, with errBookMoved when that is another one, and
+// then writes nothing.
+func (s *Scanner) publishEbookTx(ctx context.Context, tx pgx.Tx, folder *models.MediaFolder, probes *bookProbes, home bookHome, file *models.MediaFile, book *parsedEbook, authors []models.ItemPerson, unread bool) (settled bookHome, added bool, err error) {
+	file.ContentID = ""
+	if err := lockBookInfoTx(ctx, tx, folder.ID, file.FilePath); err != nil {
+		return home, false, err
 	}
-	state, err := s.fileRepo.loadEbookSkipState(ctx, folder.ID, []string{filePath})
+	if err := lockBookFilesTx(ctx, tx, home.contentID, file.FilePath); err != nil {
+		return home, false, err
+	}
+	settled, err = s.settleEbook(ctx, tx, folder, probes, file, book)
+	if err == nil && !settled.same(home) {
+		err = errBookMoved
+	}
 	if err != nil {
-		return "", false, err
+		return settled, false, err
 	}
-	contentID, unchanged := unchangedEbookFile(state[filePath], filePath, size, modifiedAt)
-	return contentID, unchanged, nil
+	if len(settled.left) > 0 {
+		if err := moveEbookRowTx(ctx, tx, settled.left[0].ID, file.FilePath); err != nil {
+			return settled, false, err
+		}
+	}
+	file.ContentID = settled.contentID
+	if unread {
+		return settled, false, keepEbookTx(ctx, tx, file)
+	}
+	curated, added, err := s.writeEbookTx(ctx, tx, file, book, authors)
+	if err != nil {
+		return settled, false, err
+	}
+	said, before := book.said(), book.last.before()
+	if err := writeBookSeriesTx(ctx, tx, "ebook_series", file.ContentID, said, before, curated); err != nil {
+		return settled, false, err
+	}
+	if err := storeBookInfoTx(ctx, tx, folder.ID, file.FilePath, file.ContentID, book.last, book.read, said, nil); err != nil {
+		return settled, false, err
+	}
+	var gaveISBN string
+	if before != nil {
+		gaveISBN = before.ISBN
+	}
+	return settled, added, syncEbookISBNTx(ctx, tx, file.ContentID, curated, gaveISBN)
 }
 
-// upsertEbookMediaItem resolves or creates the media item for the file and
-// reports whether the item's metadata is curated (provider-matched), in which
-// case dependent writes (people, series) must be fill-empty only.
-func (s *Scanner) upsertEbookMediaItem(ctx context.Context, folderID int, filePath string, book *parsedEbook, groupKey string) (string, bool, error) {
-	if s.itemRepo == nil {
-		return "", false, fmt.Errorf("itemRepo not configured on Scanner")
+// readInfo reads the book's info files, given the last read of the book, and puts
+// what they and the file's path say into the book. It returns the key that groups
+// the file with others, made only from what is about this file alone: a folder's
+// info files are about whichever book was alone there when they were read. It is ""
+// while the OPF file named after the book was never read, since that may name
+// another book than the file does.
+func (b *parsedEbook) readInfo(ctx context.Context, source bookInfoSource, last *storedBookInfo, filePath string) (groupKey string) {
+	b.last, b.read = last, source.read(ctx, last)
+	if own, _ := b.read.file(ownInfoName); !own.NeverRead {
+		keyed := *b
+		keyed.applyInfo(own.Info)
+		keyed.fillFromPath(filePath)
+		groupKey = ebookContentGroupKey(&keyed, filePath)
 	}
-	if s.fileRepo == nil {
-		return "", false, fmt.Errorf("fileRepo not configured on Scanner")
-	}
-
-	existingID, err := s.fileRepo.FindContentIDByRootPath(ctx, folderID, filePath, "ebook")
-	if err != nil {
-		return "", false, fmt.Errorf("find ebook by root path: %w", err)
-	}
-	if existingID != "" {
-		curated, err := updateExistingEbookMediaItem(ctx, s.itemRepo, s.itemRepo, existingID, book)
-		if err != nil {
-			return "", false, err
-		}
-		return existingID, curated, nil
-	}
-	if existing := s.findEbookByFilePath(ctx, filePath); existing != nil {
-		if ebookItemHasCuratedMetadata(existing) {
-			return existing.ContentID, true, nil
-		}
-		applyEbookToMediaItem(existing, book)
-		if err := s.itemRepo.Upsert(ctx, existing); err != nil {
-			return "", false, err
-		}
-		return existing.ContentID, false, nil
-	}
-	if existing := s.findEbookByContentGroupKey(ctx, folderID, groupKey, book.Format, filePath); existing != nil {
-		// The sibling file joins the group either way, but curated metadata
-		// on a provider-matched item must not be clobbered by whatever this
-		// file happens to embed.
-		if ebookItemHasCuratedMetadata(existing) {
-			return existing.ContentID, true, nil
-		}
-		applyEbookToMediaItem(existing, book)
-		if err := s.itemRepo.Upsert(ctx, existing); err != nil {
-			return "", false, err
-		}
-		return existing.ContentID, false, nil
-	}
-	contentID, err := resolveEbookMediaItem(ctx, s.fileRepo, s.itemRepo, folderID, filePath, book)
-	if err != nil {
-		return "", false, err
-	}
-	return contentID, false, nil
+	b.applyInfo(b.read.merged())
+	b.WorkIDs = fillWorkIDs(b.WorkIDs, b.read.TagIDs)
+	b.fillFromPath(filePath)
+	return groupKey
 }
 
-func resolveEbookMediaItem(
-	ctx context.Context,
-	rootFinder filesystemRootContentFinder,
-	itemWriter filesystemMediaItemWriter,
-	folderID int,
-	filePath string,
-	book *parsedEbook,
-) (string, error) {
-	if rootFinder == nil {
-		return "", fmt.Errorf("root content finder not configured")
+// fillFromPath supplies the title and author the file and its info files leave
+// empty from the file's path.
+func (b *parsedEbook) fillFromPath(filePath string) {
+	if b.Title == "" {
+		b.Title = ebookDisplayTitleFromPath(filePath)
 	}
-	if itemWriter == nil {
-		return "", fmt.Errorf("media item writer not configured")
+	if len(b.Authors) > 0 {
+		return
 	}
-	existingID, err := rootFinder.FindContentIDByRootPath(ctx, folderID, filePath, "ebook")
-	if err != nil {
-		return "", fmt.Errorf("find ebook by root path: %w", err)
+	author := ebookAuthorFromPath(filePath)
+	if author == "" {
+		return
 	}
-	if existingID != "" {
-		return existingID, nil
+	b.Authors = []string{author}
+	// A path-derived title carries the same " - Author" suffix; drop it
+	// so the title, group key, and enrichment query stay clean. Compare
+	// normalized so case/spacing variants (e.g. "a. f.  carter") match
+	// the recovered author and don't leave a duplicated suffix.
+	if idx := strings.LastIndex(b.Title, " - "); idx >= 0 {
+		suffixAuthor := strings.TrimSpace(b.Title[idx+len(" - "):])
+		if normalizeEbookIdentityPart(suffixAuthor) == normalizeEbookIdentityPart(author) {
+			b.Title = strings.TrimSpace(b.Title[:idx])
+		}
 	}
-
-	cleanTitle := strings.TrimSpace(book.Title)
-	if cleanTitle == "" {
-		cleanTitle = ebookDisplayTitleFromPath(filePath)
-	}
-	return createEbookMediaItem(ctx, itemWriter, book, cleanTitle)
 }
 
-func createEbookMediaItem(ctx context.Context, itemWriter filesystemMediaItemWriter, book *parsedEbook, cleanTitle string) (string, error) {
-	id, err := idgen.NextID()
-	if err != nil {
-		return "", fmt.Errorf("generate content_id: %w", err)
+func (b *parsedEbook) credits() []audiobookCredit {
+	var out []audiobookCredit
+	for _, author := range b.Authors {
+		if name := strings.TrimSpace(author); name != "" {
+			out = append(out, audiobookCredit{Name: name, Kind: models.PersonKindAuthor})
+		}
 	}
-	item := &models.MediaItem{
-		ContentID: id,
-		Type:      "ebook",
+	return out
+}
+
+// writeEbookTx writes one ebook file with its item, file.ContentID or, when that is
+// "", a new one it sets, and the credits and library membership. curated reports that
+// a match owns the item's metadata, so the file only filled gaps; added that the file
+// row is new. The caller holds lockBookInfoTx and the locks of the item's file rows.
+func (s *Scanner) writeEbookTx(ctx context.Context, tx pgx.Tx, file *models.MediaFile, book *parsedEbook, authors []models.ItemPerson) (curated, added bool, err error) {
+	var item *models.MediaItem
+	if file.ContentID == "" {
+		if file.ContentID, err = idgen.NextID(); err != nil {
+			return false, false, fmt.Errorf("generate content_id: %w", err)
+		}
 		// Explicit "pending" (the item upsert writes the literal status, so the
 		// DB default never applies): enrichment promotes it to "matched", which
 		// arms ebookItemHasCuratedMetadata against file-metadata clobbering.
-		Status:    "pending",
-		Title:     cleanTitle,
-		SortTitle: titleutil.DeriveDefaultSortTitle(cleanTitle),
-		Year:      book.Year,
+		item = &models.MediaItem{ContentID: file.ContentID, Status: "pending"}
+	} else {
+		if _, err := tx.Exec(ctx, `SELECT 1 FROM media_items WHERE content_id = $1 FOR UPDATE`, file.ContentID); err != nil {
+			return false, false, fmt.Errorf("lock ebook item %s: %w", file.ContentID, err)
+		}
+		if item, err = s.itemRepo.GetByIDTx(ctx, tx, file.ContentID); err != nil {
+			return false, false, fmt.Errorf("get ebook item %s: %w", file.ContentID, err)
+		}
 	}
-	applyEbookToMediaItem(item, book)
-	if err := itemWriter.Upsert(ctx, item); err != nil {
-		return "", err
+	// A matched item's metadata was curated by a provider or a person;
+	// re-parsing the file (mtime change, group-key version bump) must not
+	// clobber it with embedded file metadata.
+	if curated = ebookItemHasCuratedMetadata(item); !curated {
+		applyEbookToMediaItem(item, book)
+		if err := s.itemRepo.UpsertTx(ctx, tx, item); err != nil {
+			return false, false, fmt.Errorf("upsert ebook item: %w", err)
+		}
 	}
-	return id, nil
-}
-
-// updateExistingEbookMediaItem refreshes a known item from file metadata and
-// reports whether the item's metadata is curated (and was therefore left
-// untouched).
-func updateExistingEbookMediaItem(ctx context.Context, itemReader filesystemMediaItemReader, itemWriter filesystemMediaItemWriter, contentID string, book *parsedEbook) (bool, error) {
-	if itemReader == nil {
-		return false, fmt.Errorf("media item reader not configured")
-	}
-	if itemWriter == nil {
-		return false, fmt.Errorf("media item writer not configured")
-	}
-	items, err := itemReader.GetByIDs(ctx, []string{contentID})
+	// The upsert leaves created_at alone on a row it updates, so only an
+	// inserted row carries the same created_at and updated_at.
+	stored, err := s.fileRepo.UpsertTx(ctx, tx, *file)
 	if err != nil {
-		return false, fmt.Errorf("get ebook media item %s: %w", contentID, err)
+		return false, false, fmt.Errorf("upsert media file %s: %w", file.FilePath, err)
 	}
-	if len(items) == 0 || items[0] == nil {
-		return false, fmt.Errorf("ebook media item %s not found", contentID)
+	added = stored.CreatedAt.Equal(stored.UpdatedAt)
+	if err := insertEbookLibraryMembership(ctx, tx, file.ContentID, file.MediaFolderID); err != nil {
+		return false, false, fmt.Errorf("upsert ebook library membership: %w", err)
 	}
-	item := items[0]
-	if ebookItemHasCuratedMetadata(item) {
-		// A matched item's metadata was curated by a provider or a person;
-		// re-parsing the file (mtime change, group-key version bump) must not
-		// clobber it with embedded file metadata.
-		return true, nil
+	// The ebook enricher holds authors under either the crew or the cast lock,
+	// so a rescan does too.
+	if err := s.writeBookCreditsTx(ctx, tx, file.ContentID, authors, book.last.before(), curated, lockedFieldCrew, lockedFieldCast); err != nil {
+		return false, false, fmt.Errorf("upsert ebook people: %w", err)
 	}
-	applyEbookToMediaItem(item, book)
-	return false, itemWriter.Upsert(ctx, item)
+	return curated, added, nil
 }
 
 // ebookItemHasCuratedMetadata reports whether the item's metadata is owned by
@@ -935,9 +974,16 @@ func ebookItemHasCuratedMetadata(item *models.MediaItem) bool {
 }
 
 // applyEbookToMediaItem copies file metadata onto the item, leaving each field
-// an admin locked as it is, even when it is empty.
+// an admin locked as it is, even when it is empty. After a read that was applied,
+// applyBookInfoToItem decides. The rest is the first read, which may find an item
+// an earlier build or another format made.
 func applyEbookToMediaItem(item *models.MediaItem, book *parsedEbook) {
 	item.Type = "ebook"
+	if before := book.last.before(); before != nil {
+		applyBookInfoToItem(item, book.said(), *before)
+		return
+	}
+	applyBookInfoToItem(item, book.info, bookInfo{})
 	locked := func(field int) bool { return slices.Contains(item.LockedFields, field) }
 	if !locked(lockedFieldName) {
 		if title := strings.TrimSpace(book.Title); title != "" {
@@ -951,7 +997,7 @@ func applyEbookToMediaItem(item *models.MediaItem, book *parsedEbook) {
 		if book.Year > 0 {
 			item.Year = book.Year
 		}
-		if !book.PublishedAt.IsZero() && item.ReleaseDate == nil {
+		if !book.PublishedAt.IsZero() && (item.ReleaseDate == nil || book.info.Date != "") {
 			rd := book.PublishedAt.UTC().Format("2006-01-02")
 			item.ReleaseDate = &rd
 		}
@@ -965,32 +1011,9 @@ func applyEbookToMediaItem(item *models.MediaItem, book *parsedEbook) {
 	if len(book.Genres) > 0 && !locked(lockedFieldGenres) {
 		item.Genres = mergeUniqueStrings(item.Genres, book.Genres)
 	}
-	if book.Language != "" && item.OriginalLanguage == "" {
+	if book.Language != "" && item.OriginalLanguage == "" && !locked(lockedFieldLanguage) {
 		item.OriginalLanguage = book.Language
 	}
-}
-
-func (s *Scanner) findEbookByFilePath(ctx context.Context, filePath string) *models.MediaItem {
-	if s.fileRepo == nil {
-		return nil
-	}
-	var existingID string
-	err := s.fileRepo.Pool().QueryRow(ctx, `
-		SELECT mf.content_id
-		FROM media_files mf
-		JOIN media_items mi ON mi.content_id = mf.content_id
-		WHERE mf.file_path = $1
-		  AND mi.type = 'ebook'
-		LIMIT 1
-	`, filePath).Scan(&existingID)
-	if err != nil || existingID == "" {
-		return nil
-	}
-	items, err := s.itemRepo.GetByIDs(ctx, []string{existingID})
-	if err != nil || len(items) == 0 {
-		return nil
-	}
-	return items[0]
 }
 
 // findEbookByContentGroupKey locates an existing item that a sibling format of
@@ -998,13 +1021,9 @@ func (s *Scanner) findEbookByFilePath(ctx context.Context, filePath string) *mod
 // that already owns another file of the same format is excluded, so two
 // distinct books whose sparse metadata collides on the same key (e.g. every
 // volume carrying the series name as its title) stay separate items instead of
-// silently merging.
-func (s *Scanner) findEbookByContentGroupKey(ctx context.Context, folderID int, groupKey string, format string, filePath string) *models.MediaItem {
-	if s.fileRepo == nil || s.itemRepo == nil || strings.TrimSpace(groupKey) == "" {
-		return nil
-	}
-	var existingID string
-	err := s.fileRepo.Pool().QueryRow(ctx, `
+// silently merging. So is one whose files name another work than book's do.
+func findEbookByContentGroupKey(ctx context.Context, q bookQueryer, file *models.MediaFile, book *parsedEbook) (contentID string, err error) {
+	err = q.QueryRow(ctx, `
 		SELECT mf.content_id
 		FROM media_files mf
 		JOIN media_items mi ON mi.content_id = mf.content_id
@@ -1020,39 +1039,22 @@ func (s *Scanner) findEbookByContentGroupKey(ctx context.Context, folderID int, 
 			  AND lower(dup.container) = lower($4)
 			  AND dup.file_path <> $5
 		  )
+		  AND NOT `+otherWorkWhere("mf.content_id", "$6")+`
 		ORDER BY CASE WHEN lower(trim(mi.status)) = 'matched' THEN 0 ELSE 1 END,
 		         mf.id ASC
 		LIMIT 1
-	`, folderID, ebookGroupKeyVersion, groupKey, format, filePath).Scan(&existingID)
-	if err != nil || existingID == "" {
-		return nil
+	`, file.MediaFolderID, file.GroupKeyVersion, file.ContentGroupKey, file.Container, file.FilePath, book.WorkIDs).Scan(&contentID)
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		return "", fmt.Errorf("find ebook by its group key: %w", err)
 	}
-	items, err := s.itemRepo.GetByIDs(ctx, []string{existingID})
-	if err != nil || len(items) == 0 {
-		return nil
-	}
-	return items[0]
+	return contentID, nil
 }
 
 // ebookGroupKeyVersion versions the ebookContentGroupKey scheme. Bump it
 // whenever the key shape changes so rows keyed under an older scheme are
-// reprocessed and re-keyed (see ebookFileShouldSkip) instead of silently never
+// reprocessed and re-keyed (see unchangedEbookFile) instead of silently never
 // matching sibling-format lookups again.
 const ebookGroupKeyVersion = 2
-
-// upsertEbookMediaFile writes the book's file row and counts it in files, as
-// added when the write inserted it. The upsert runs in a statement of its own
-// and leaves created_at alone on a row it updates, so only an inserted row
-// carries the same created_at and updated_at.
-func (s *Scanner) upsertEbookMediaFile(ctx context.Context, folder *models.MediaFolder, contentID string, filePath string, size int64, modifiedAt time.Time, book *parsedEbook, groupKey string, files *bookFileCounts) error {
-	mf := buildEbookMediaFile(folder, contentID, filePath, size, modifiedAt, book, groupKey)
-	stored, err := s.fileRepo.Upsert(ctx, mf)
-	if err != nil {
-		return fmt.Errorf("upsert media file %s: %w", filePath, err)
-	}
-	files.wrote(stored != nil && stored.CreatedAt.Equal(stored.UpdatedAt))
-	return nil
-}
 
 // bookFileCounts counts the files an ebook or manga scan wrote, in
 // ScanResult's units: added files had no row before the write, updated files
@@ -1081,9 +1083,8 @@ func (c *bookFileCounts) addTo(result *ScanResult, skipped *int64) {
 	result.Unchanged += int(atomic.LoadInt64(skipped))
 }
 
-func buildEbookMediaFile(folder *models.MediaFolder, contentID string, filePath string, size int64, modifiedAt time.Time, book *parsedEbook, groupKey string) models.MediaFile {
+func buildEbookMediaFile(folder *models.MediaFolder, filePath string, size int64, modifiedAt time.Time, book *parsedEbook, groupKey string) models.MediaFile {
 	return models.MediaFile{
-		ContentID:          contentID,
 		MediaFolderID:      folder.ID,
 		CanonicalRootPath:  filePath,
 		ObservedRootPath:   filePath,
@@ -1102,10 +1103,24 @@ func buildEbookMediaFile(folder *models.MediaFolder, contentID string, filePath 
 	}
 }
 
+// ebookISBNKeyPrefix starts the group key of a file that carries an ISBN.
+const ebookISBNKeyPrefix = "ebook:isbn:"
+
+// ebookContentGroupKey is the key the formats of one book share. A long one is
+// shortened to what an index takes.
 func ebookContentGroupKey(book *parsedEbook, filePath string) string {
+	key := fullEbookContentGroupKey(book, filePath)
+	if len(key) <= maxBookTextLen {
+		return key
+	}
+	kind, rest, _ := strings.Cut(strings.TrimPrefix(key, "ebook:"), ":")
+	return fmt.Sprintf("ebook:%s:sha256:%x", kind, sha256.Sum256([]byte(rest)))
+}
+
+func fullEbookContentGroupKey(book *parsedEbook, filePath string) string {
 	if book != nil {
 		if isbn := normalizeEbookISBN(book.ISBN); isbn != "" {
-			return "ebook:isbn:" + isbn
+			return ebookISBNKeyPrefix + isbn
 		}
 	}
 
@@ -1167,9 +1182,11 @@ func ebookTitleFromPath(filePath string) string {
 
 // ebookDisplayTitleFromPath is ebookTitleFromPath as text for people: a
 // non-UTF-8 file name reads through fspath.Display, so the title and the
-// group key built from it never hold reserved code points.
+// group key built from it never hold reserved code points. Work id tags
+// ("{openlibrary-OL45804W}") are not part of the title.
 func ebookDisplayTitleFromPath(filePath string) string {
-	return fspath.Display(ebookTitleFromPath(filePath))
+	title, _ := bookid.CutWorkTags(fspath.Display(ebookTitleFromPath(filePath)))
+	return title
 }
 
 // ebookAuthorFromPath recovers an author for libraries that shelve books as
@@ -1270,9 +1287,9 @@ func normalizeEbookIdentityPart(value string) string {
 }
 
 type ebookGroupLocks struct {
-	mu         sync.Mutex
-	locks      map[string]*sync.Mutex
-	moveProbes ebookMoveProbes
+	mu     sync.Mutex
+	locks  map[string]*sync.Mutex
+	probes bookProbes
 }
 
 func newEbookGroupLocks() *ebookGroupLocks {
@@ -1459,257 +1476,6 @@ func insertEbookLibraryMembership(ctx context.Context, exec ebookSQLExecutor, co
 		ON CONFLICT (content_id, media_folder_id) DO NOTHING
 	`, contentID, folderID)
 	return err
-}
-
-func insertEbookISBNProviderID(ctx context.Context, exec ebookSQLExecutor, contentID string, isbn string) error {
-	_, err := exec.Exec(ctx, `
-		INSERT INTO media_item_provider_ids (content_id, provider, provider_id, item_type)
-		VALUES ($1, 'isbn', $2, 'ebook')
-		ON CONFLICT (content_id, provider) DO UPDATE SET
-			provider_id = EXCLUDED.provider_id,
-			updated_at = NOW()
-		WHERE media_item_provider_ids.provider_id IS DISTINCT FROM EXCLUDED.provider_id
-	`, contentID, isbn)
-	// A different item may already own this ISBN under the (provider, provider_id)
-	// unique constraint; duplicate copies must not fail the scan.
-	var pgErr *pgconn.PgError
-	if errors.As(err, &pgErr) && pgErr.Code == "23505" {
-		return nil
-	}
-	return err
-}
-
-type ebookCredit struct {
-	Name string
-	Kind models.PersonKind
-}
-
-func ebookPeopleCreditsEqual(existing []models.ItemPerson, desired []ebookCredit) bool {
-	existingAuthors := make([]models.ItemPerson, 0, len(existing))
-	for _, p := range existing {
-		if p.Kind == models.PersonKindNarrator {
-			return false
-		}
-		if p.Kind == models.PersonKindAuthor {
-			existingAuthors = append(existingAuthors, p)
-		}
-	}
-	if len(existingAuthors) != len(desired) {
-		return false
-	}
-	type key struct {
-		name string
-		kind models.PersonKind
-	}
-	have := make(map[key]struct{}, len(existingAuthors))
-	for _, p := range existingAuthors {
-		have[key{strings.ToLower(strings.TrimSpace(p.Person.Name)), p.Kind}] = struct{}{}
-	}
-	for _, d := range desired {
-		k := key{strings.ToLower(strings.TrimSpace(d.Name)), d.Kind}
-		if _, ok := have[k]; !ok {
-			return false
-		}
-	}
-	return true
-}
-
-type ebookResolvedAuthor struct {
-	ID   int64
-	Name string
-}
-
-func mergeEbookPeople(existing []models.ItemPerson, authors []ebookResolvedAuthor) []models.ItemPerson {
-	people := make([]models.ItemPerson, 0, len(existing)+len(authors))
-	for _, p := range existing {
-		if p.Kind == models.PersonKindAuthor || p.Kind == models.PersonKindNarrator {
-			continue
-		}
-		p.SortOrder = len(people)
-		people = append(people, p)
-	}
-	for _, author := range authors {
-		people = append(people, models.ItemPerson{
-			Person:    models.Person{ID: author.ID, Name: author.Name},
-			Kind:      models.PersonKindAuthor,
-			SortOrder: len(people),
-		})
-	}
-	return people
-}
-
-// ebookPeopleWriteAllowed reports whether file-embedded authors may be written
-// for the item. Curated (provider-matched) items are fill-empty only: file
-// metadata may supply authors when the item has none, but must never replace
-// provider-enriched author credits.
-func ebookPeopleWriteAllowed(curated bool, existing []models.ItemPerson) bool {
-	if !curated {
-		return true
-	}
-	for _, p := range existing {
-		if p.Kind == models.PersonKindAuthor {
-			return false
-		}
-	}
-	return true
-}
-
-func (s *Scanner) upsertEbookPeople(ctx context.Context, contentID string, book *parsedEbook, curated bool) error {
-	if s.personRepo == nil {
-		return fmt.Errorf("personRepo not configured on Scanner")
-	}
-	if s.itemRepo == nil {
-		return fmt.Errorf("itemRepo not configured on Scanner")
-	}
-
-	var desired []ebookCredit
-	for _, author := range book.Authors {
-		if name := strings.TrimSpace(author); name != "" {
-			desired = append(desired, ebookCredit{Name: name, Kind: models.PersonKindAuthor})
-		}
-	}
-	if len(desired) == 0 {
-		return nil
-	}
-
-	existing, err := s.itemRepo.GetPeople(ctx, contentID)
-	if err != nil {
-		return fmt.Errorf("get ebook people: %w", err)
-	}
-	if !ebookPeopleWriteAllowed(curated, existing) {
-		return nil
-	}
-	if ebookPeopleCreditsEqual(existing, desired) {
-		return nil
-	}
-	var locked []int
-	if err := s.fileRepo.Pool().QueryRow(ctx,
-		`SELECT COALESCE(locked_fields, '{}'::integer[]) FROM media_items WHERE content_id = $1`,
-		contentID).Scan(&locked); err != nil {
-		return fmt.Errorf("read ebook field locks: %w", err)
-	}
-	// The ebook enricher holds authors under either the crew or the cast lock,
-	// so a rescan does too.
-	if slices.Contains(locked, lockedFieldCrew) || slices.Contains(locked, lockedFieldCast) {
-		return nil
-	}
-
-	authors := make([]ebookResolvedAuthor, 0, len(desired))
-	for _, c := range desired {
-		personID, err := s.personRepo.FindOrCreate(ctx, models.Person{Name: c.Name})
-		if err != nil {
-			return fmt.Errorf("find-or-create person %q: %w", c.Name, err)
-		}
-		authors = append(authors, ebookResolvedAuthor{ID: personID, Name: c.Name})
-	}
-	return s.itemRepo.ReplacePeople(ctx, contentID, mergeEbookPeople(existing, authors))
-}
-
-func (s *Scanner) upsertEbookSeries(ctx context.Context, contentID string, book *parsedEbook, curated bool) error {
-	if s == nil {
-		return fmt.Errorf("Scanner not configured")
-	}
-	if s.fileRepo == nil {
-		return fmt.Errorf("fileRepo not configured on Scanner")
-	}
-
-	var currentName *string
-	var currentIdx *float64
-	err := s.fileRepo.Pool().QueryRow(ctx, `
-		SELECT series_name, series_index FROM ebook_series WHERE content_id = $1
-	`, contentID).Scan(&currentName, &currentIdx)
-
-	plan, err := planEbookSeriesWrite(book, currentName, currentIdx, err, curated)
-	if err != nil {
-		return err
-	}
-
-	switch plan.Kind {
-	case ebookSeriesWriteNone:
-		return nil
-	case ebookSeriesWriteDelete:
-		if _, delErr := s.fileRepo.Pool().Exec(ctx,
-			`DELETE FROM ebook_series WHERE content_id = $1`, contentID); delErr != nil {
-			return fmt.Errorf("delete ebook_series row: %w", delErr)
-		}
-		return nil
-	case ebookSeriesWriteUpsert:
-		var idx any
-		if plan.Index != nil {
-			idx = *plan.Index
-		}
-		if _, err := s.fileRepo.Pool().Exec(ctx, `
-		INSERT INTO ebook_series (content_id, series_name, series_index, updated_at)
-		VALUES ($1, $2, $3, NOW())
-		ON CONFLICT (content_id) DO UPDATE SET
-			series_name  = EXCLUDED.series_name,
-			series_index = EXCLUDED.series_index,
-			updated_at   = NOW()
-	`, contentID, plan.Name, idx); err != nil {
-			return fmt.Errorf("upsert ebook_series row: %w", err)
-		}
-		return nil
-	default:
-		return fmt.Errorf("unknown ebook_series write kind: %d", plan.Kind)
-	}
-}
-
-func ebookSeriesDesired(book *parsedEbook) (string, *float64) {
-	if book == nil {
-		return "", nil
-	}
-	return strings.TrimSpace(book.Series), parseSeriesIndex(book.SeriesIndex)
-}
-
-type ebookSeriesWriteKind int
-
-const (
-	ebookSeriesWriteNone ebookSeriesWriteKind = iota
-	ebookSeriesWriteDelete
-	ebookSeriesWriteUpsert
-)
-
-type ebookSeriesWritePlan struct {
-	Kind  ebookSeriesWriteKind
-	Name  string
-	Index *float64
-}
-
-// planEbookSeriesWrite decides how the ebook_series row should change for
-// file-embedded series metadata. fillOnly applies to curated
-// (provider-matched) items: the file may supply a series when the item has
-// none, but must never replace or delete an existing (provider-enriched) row.
-func planEbookSeriesWrite(book *parsedEbook, currentName *string, currentIdx *float64, queryErr error, fillOnly bool) (ebookSeriesWritePlan, error) {
-	if queryErr != nil {
-		if !errors.Is(queryErr, pgx.ErrNoRows) {
-			return ebookSeriesWritePlan{}, fmt.Errorf("query ebook_series: %w", queryErr)
-		}
-		currentName = nil
-		currentIdx = nil
-	}
-
-	desiredName, desiredIdx := ebookSeriesDesired(book)
-	if desiredName == "" {
-		if currentName == nil || fillOnly {
-			return ebookSeriesWritePlan{Kind: ebookSeriesWriteNone}, nil
-		}
-		return ebookSeriesWritePlan{Kind: ebookSeriesWriteDelete}, nil
-	}
-
-	if currentName != nil {
-		if fillOnly {
-			return ebookSeriesWritePlan{Kind: ebookSeriesWriteNone}, nil
-		}
-		if *currentName == desiredName && floatPtrEqual(currentIdx, desiredIdx) {
-			return ebookSeriesWritePlan{Kind: ebookSeriesWriteNone}, nil
-		}
-	}
-
-	return ebookSeriesWritePlan{
-		Kind:  ebookSeriesWriteUpsert,
-		Name:  desiredName,
-		Index: desiredIdx,
-	}, nil
 }
 
 func ebookIdentityConfidence(book *parsedEbook) string {

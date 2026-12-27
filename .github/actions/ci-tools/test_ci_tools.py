@@ -55,6 +55,8 @@ class SelectionTests(unittest.TestCase):
         for path, go, web in (
             ("internal/catalog/repo.go", True, False),
             ("migrations/sql/1_a.sql", True, False),
+            ("scripts/ci/db-contracts/internal/catalog.txt", True, False),
+            ("scripts/ci/db-contracts/internal/catalog.md", True, False),
             ("web/src/pages/Home.tsx", False, True),
             ("web/src/api/v2/schema.ts", False, True),
             ("web/src/lib/scanCode.vectors.json", True, True),

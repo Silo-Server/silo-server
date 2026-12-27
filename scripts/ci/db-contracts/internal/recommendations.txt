@@ -1,0 +1,5 @@
+# Removed and inaccessible titles must not displace playable Similar results.
+./internal/recommendations TestFindSimilarAppliesAccessLimitsInSQLPostgres
+# Recommendations must respect viewing limits and fill a new profile's rows.
+./internal/recommendations TestRelevanceRubricLeakagePostgres
+./internal/recommendations TestRelevanceRubricNewProfileGetsRowsPostgres

@@ -59,10 +59,7 @@ export function RequestSystemRulesGroup({
   const list = query.data;
   if (query.isPending || (list && !list.supported)) return null;
   return (
-    <FieldGroup
-      label={t("web.admin.settings.requests.rules.label")}
-      description={list ? t("web.admin.settings.requests.rules.description") : undefined}
-    >
+    <FieldGroup label={t("web.admin.settings.requests.rules.label")}>
       {list ? (
         <RulesByType
           system={system}
@@ -313,7 +310,7 @@ function PresetStep({
   const language = adminLanguage(typeof navigator === "undefined" ? undefined : navigator.language);
   return (
     <RulePresetPicker
-      presets={RULE_PRESET_IDS.map((id) => rulePreset(id, mediaType, language, false))}
+      presets={RULE_PRESET_IDS.map((id) => rulePreset(id, mediaType, language))}
       inUse={presetsInUse(rules, mediaType, language)}
       onPick={(preset) =>
         onPick(preset ? { name: preset.ruleName, conditions: preset.conditions } : undefined)

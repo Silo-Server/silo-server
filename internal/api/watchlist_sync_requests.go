@@ -30,7 +30,9 @@ var _ watchlist.SyncRequests = watchlistSyncRequests{}
 
 func (r watchlistSyncRequests) RequestWatchlistTitle(ctx context.Context, userID int, profileID string, title watchlist.Title) {
 	viewer := mediarequests.Viewer{UserID: userID, ProfileID: profileID}
-	_, err := r.requests.RequestFromWatchlist(ctx, viewer, syncRequestTitle(title))
+	added := syncRequestTitle(title)
+	added.Synced = true
+	_, err := r.requests.RequestFromWatchlist(ctx, viewer, added)
 	if err != nil && !errors.Is(err, mediarequests.ErrRequestsDisabled) {
 		slog.WarnContext(ctx, "watchlist request for a synced title failed", "component", "watchsync",
 			"user_id", userID, "profile_id", profileID, "media_type", title.MediaType, "tmdb_id", title.TMDBID, "error", err)

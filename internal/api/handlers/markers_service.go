@@ -133,7 +133,7 @@ func (h *MarkersHandler) applyManualMarkers(ctx context.Context, file *models.Me
 		case models.MarkerSegmentIntro:
 			introEnd = &end
 		case models.MarkerSegmentCredits:
-			if err := markers.CreditsLimitsForFile(file).CheckCreditsPlacement(start, end, float64(file.Duration), introEnd); err != nil {
+			if err := markers.ManualCreditsLimitsForFile(file, float64(file.Duration)).CheckCreditsPlacement(start, end, float64(file.Duration), introEnd); err != nil {
 				return FileMarkersView{}, apiError(http.StatusBadRequest, "bad_request", errSegment(segment, err.Error()).Error())
 			}
 		}

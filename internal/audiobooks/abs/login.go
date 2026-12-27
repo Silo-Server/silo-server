@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -612,7 +613,11 @@ func (h *Handler) revokeLogoutPrincipal(r *http.Request) {
 	if raw == "" || h.deps.TokenStore == nil || h.deps.Config == nil {
 		return
 	}
-	secret, err := h.deps.Config.JWTSecret(r.Context())
+	// A revocation can wait for a refresh in progress, so it outlives a
+	// client that hangs up after sending its logout.
+	revokeCtx, cancelRevoke := context.WithTimeout(context.WithoutCancel(r.Context()), 10*time.Second)
+	defer cancelRevoke()
+	secret, err := h.deps.Config.JWTSecret(revokeCtx)
 	if err != nil {
 		slog.DebugContext(r.Context(), "abs logout: jwt secret fetch failed", "component", "audiobooks", "err", err)
 		return
@@ -622,35 +627,11 @@ func (h *Handler) revokeLogoutPrincipal(r *http.Request) {
 		slog.DebugContext(r.Context(), "abs logout: parse failed", "component", "audiobooks", "err", err)
 		return
 	}
-	if restricted, err := h.demoRestricted(r.Context(), claims.UserID); err != nil || restricted {
-		// Demo visitors share one account and profile: end only the
-		// caller's own sign-in family (including rotated successors and
-		// access tokens issued from that sign-in) and close any playback
-		// sessions opened by that family.
-		revokedFamilies := map[string]bool{}
-		for _, jti := range []string{claims.JTI, presentedRefreshJTI(r, secret, claims)} {
-			if jti == "" {
-				continue
-			}
-			if fstore, ok := h.deps.TokenStore.(SignInFamilyStore); ok {
-				familyID, rerr := fstore.RevokeTokenFamilyByJTI(r.Context(), claims.UserID, claims.ProfileID, jti)
-				if rerr != nil {
-					slog.WarnContext(r.Context(), "abs logout: revoke token family failed", "component", "audiobooks", "jti", jti, "err", rerr)
-					continue
-				}
-				if familyID != "" && !revokedFamilies[familyID] {
-					revokedFamilies[familyID] = true
-					h.closeAndTeardownFamilySessions(r.Context(), claims.UserID, claims.ProfileID, familyID, "abs_demo_logout")
-				}
-				continue
-			}
-			if err := h.deps.TokenStore.RevokeTokenByJTI(r.Context(), jti); err != nil {
-				slog.WarnContext(r.Context(), "abs logout: revoke token failed", "component", "audiobooks", "jti", jti, "err", err)
-			}
-		}
+	if restricted, err := h.demoRestricted(revokeCtx, claims.UserID); err != nil || restricted {
+		h.revokeOwnSignIn(revokeCtx, claims, presentedRefreshJTI(r, secret, claims))
 		return
 	}
-	if err := h.deps.TokenStore.RevokeTokensForPrincipal(r.Context(), claims.UserID, claims.ProfileID); err != nil {
+	if err := h.deps.TokenStore.RevokeTokensForPrincipal(revokeCtx, claims.UserID, claims.ProfileID); err != nil {
 		slog.WarnContext(r.Context(), "abs logout: revoke principal tokens failed", "component", "audiobooks", "jti", claims.JTI, "user", claims.UserID, "err", err)
 		return
 	}
@@ -669,6 +650,40 @@ func (h *Handler) revokeLogoutPrincipal(r *http.Request) {
 		}
 	}
 	slog.DebugContext(r.Context(), "abs logout: revoked principal tokens", "component", "audiobooks", "jti", claims.JTI, "user", claims.UserID)
+}
+
+// revokeOwnSignIn signs out a demo visitor. Demo visitors share one account
+// and profile: end only the caller's own sign-in family (including rotated
+// successors and access tokens issued from that sign-in) and close any
+// playback sessions opened by that family. refreshJTI is the refresh token
+// the logout carried, or "".
+//
+// Both tokens are revoked before any session is closed: closing can be slow
+// enough to use up ctx's time limit.
+func (h *Handler) revokeOwnSignIn(ctx context.Context, claims *Claims, refreshJTI string) {
+	var families []string
+	for _, jti := range []string{claims.JTI, refreshJTI} {
+		if jti == "" {
+			continue
+		}
+		if fstore, ok := h.deps.TokenStore.(SignInFamilyStore); ok {
+			familyID, err := fstore.RevokeTokenFamilyByJTI(ctx, claims.UserID, claims.ProfileID, jti)
+			if err != nil {
+				slog.WarnContext(ctx, "abs logout: revoke token family failed", "component", "audiobooks", "jti", jti, "err", err)
+				continue
+			}
+			if familyID != "" && !slices.Contains(families, familyID) {
+				families = append(families, familyID)
+			}
+			continue
+		}
+		if err := h.deps.TokenStore.RevokeTokenByJTI(ctx, jti); err != nil {
+			slog.WarnContext(ctx, "abs logout: revoke token failed", "component", "audiobooks", "jti", jti, "err", err)
+		}
+	}
+	for _, familyID := range families {
+		h.closeAndTeardownFamilySessions(ctx, claims.UserID, claims.ProfileID, familyID, "abs_demo_logout")
+	}
 }
 
 func (h *Handler) closeAndTeardownFamilySessions(ctx context.Context, userID, profileID, familyID, reason string) {

@@ -122,6 +122,9 @@ type CreateFolderInput struct {
 	// RealtimeMonitoring is the library's real-time monitoring switch; nil
 	// means on.
 	RealtimeMonitoring *bool
+	// DialogueProcessingEnabled opts the library into Watch Companion; off
+	// unless set.
+	DialogueProcessingEnabled bool
 
 	// The fields below restore a library from a backup; the library editor
 	// leaves them zero.
@@ -167,6 +170,9 @@ type UpdateFolderInput struct {
 	// EpisodeOrderProvider is "tvdb", "tmdb", or "" for the Episodes chain
 	// order; nil leaves it unchanged.
 	EpisodeOrderProvider *string
+	// DialogueProcessingEnabled is the Watch Companion opt-in; nil leaves it
+	// unchanged.
+	DialogueProcessingEnabled *bool
 }
 
 // FolderRepository provides CRUD operations for the media_folders table.
@@ -287,7 +293,7 @@ func normalizeTrailerKindsInput(kinds []string) []string {
 // folderColumns is the list of columns returned by all SELECT queries.
 // Kept in one place so scanFolder stays in sync.
 const folderColumns = `id, type, name, enabled, metadata_language, auto_translate_metadata, chapter_thumbnails_enabled, intro_detection_enabled, trickplay_enabled, trickplay_generate, box_sets_enabled, box_set_min_movies, box_sets_in_search, realtime_monitoring, trailer_kinds, poster_path, last_scanned_at,
-	scan_warning_code, scan_warning_message, scan_warning_at, allow_empty_cleanup_once, sort_order, episode_order_provider`
+	scan_warning_code, scan_warning_message, scan_warning_at, allow_empty_cleanup_once, sort_order, episode_order_provider, dialogue_processing_enabled`
 
 // scanFolder scans a single row into a *models.MediaFolder.
 func scanFolder(row pgx.Row) (*models.MediaFolder, error) {
@@ -317,6 +323,7 @@ func scanFolder(row pgx.Row) (*models.MediaFolder, error) {
 		&f.AllowEmptyCleanupOnce,
 		&f.SortOrder,
 		&f.EpisodeOrderProvider,
+		&f.DialogueProcessingEnabled,
 	)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -358,6 +365,7 @@ func scanFolders(rows pgx.Rows) ([]*models.MediaFolder, error) {
 			&f.AllowEmptyCleanupOnce,
 			&f.SortOrder,
 			&f.EpisodeOrderProvider,
+			&f.DialogueProcessingEnabled,
 		)
 		if err != nil {
 			return nil, fmt.Errorf("scanning folder row: %w", err)
@@ -486,11 +494,13 @@ func CreateFolderInTx(ctx context.Context, tx pgx.Tx, input CreateFolderInput) (
 	}
 	query := `INSERT INTO media_folders (id, type, name, metadata_language, chapter_thumbnails_enabled, intro_detection_enabled, realtime_monitoring, trailer_kinds, trickplay_enabled,
 			box_sets_enabled, box_set_min_movies, box_sets_in_search,
-			enabled, auto_translate_metadata, poster_path, collection_ungrouped_sort_order, sort_order, episode_order_provider, trickplay_generate)
+			enabled, auto_translate_metadata, poster_path, collection_ungrouped_sort_order, sort_order, episode_order_provider, trickplay_generate,
+			dialogue_processing_enabled)
 		OVERRIDING SYSTEM VALUE
 		VALUES (COALESCE($9::bigint, nextval(pg_get_serial_sequence('public.media_folders', 'id'))), $1, $2, $3, $4, $5, $6, $7, $8,
 			$14, $15, $16,
-			$10, $11, $12, $13, (SELECT COALESCE(MAX(sort_order), 0) + 1 FROM media_folders), $17, $18)
+			$10, $11, $12, $13, (SELECT COALESCE(MAX(sort_order), 0) + 1 FROM media_folders), $17, $18,
+			$19)
 		RETURNING ` + folderColumns
 
 	var id *int
@@ -516,6 +526,7 @@ func CreateFolderInTx(ctx context.Context, tx pgx.Tx, input CreateFolderInput) (
 		boxSetsInSearch,
 		input.EpisodeOrderProvider,
 		trickplayGenerate,
+		input.DialogueProcessingEnabled,
 	)
 
 	folder, err := scanFolder(row)
@@ -620,16 +631,27 @@ func (r *FolderRepository) List(ctx context.Context) ([]*models.MediaFolder, err
 	return folders, nil
 }
 
-// GetEnabled returns all enabled media folders ordered by ID ascending.
-func (r *FolderRepository) GetEnabled(ctx context.Context) ([]*models.MediaFolder, error) {
-	query := `SELECT ` + folderColumns + ` FROM media_folders WHERE enabled = true ORDER BY sort_order ASC, id ASC`
-	rows, err := r.pool.Query(ctx, query)
+// ListEnabledWithoutPaths returns enabled folders in display order. A nil
+// allowlist includes every enabled folder. An empty allowlist includes none.
+// Poster authorization needs the library list even when storage paths are unavailable.
+func (r *FolderRepository) ListEnabledWithoutPaths(ctx context.Context, ids []int) ([]*models.MediaFolder, error) {
+	query := `SELECT ` + folderColumns + ` FROM media_folders WHERE enabled = true`
+	var args []any
+	if ids != nil {
+		query += ` AND id = ANY($1)`
+		args = append(args, ids)
+	}
+	rows, err := r.pool.Query(ctx, query+` ORDER BY sort_order ASC, id ASC`, args...)
 	if err != nil {
 		return nil, fmt.Errorf("listing enabled folders: %w", err)
 	}
 	defer rows.Close()
+	return scanFolders(rows)
+}
 
-	folders, err := scanFolders(rows)
+// GetEnabled returns all enabled media folders in display order.
+func (r *FolderRepository) GetEnabled(ctx context.Context) ([]*models.MediaFolder, error) {
+	folders, err := r.ListEnabledWithoutPaths(ctx, nil)
 	if err != nil {
 		return nil, err
 	}
@@ -824,6 +846,9 @@ func folderUpdateAssignments(input UpdateFolderInput) (clauses []string, args []
 	if input.RealtimeMonitoring != nil {
 		set("realtime_monitoring", *input.RealtimeMonitoring)
 	}
+	if input.DialogueProcessingEnabled != nil {
+		set("dialogue_processing_enabled", *input.DialogueProcessingEnabled)
+	}
 	return clauses, args
 }
 
@@ -874,8 +899,12 @@ func (r *FolderRepository) DeleteWithStats(
 		progress(0, orphanTotal, "Deleting orphaned items")
 	}
 	rawDirs := make(map[string]struct{})
+	// Played items keep their membership until phase 3. Advance past every
+	// candidate, including those the guarded delete leaves in place.
+	var after orphanCursor
+	processed := 0
 	for {
-		ids, err := r.collectOrphanBatch(ctx, id, orphanDeleteBatch)
+		ids, err := r.collectOrphanBatch(ctx, id, &after, orphanDeleteBatch)
 		if err != nil {
 			return nil, err
 		}
@@ -903,11 +932,12 @@ func (r *FolderRepository) DeleteWithStats(
 			// cascade would delete the shared media_items row (and the
 			// newly-added membership), dropping the item from the other library.
 			rows, e := tx.Query(ctx, `
-				DELETE FROM media_items
-				WHERE content_id = ANY($1)
+				DELETE FROM media_items mi
+				WHERE mi.content_id = ANY($1)
+				AND NOT `+HasVideoPlaybackSQL+`
 				AND NOT EXISTS (
 					SELECT 1 FROM media_item_libraries other
-					WHERE other.content_id = media_items.content_id
+					WHERE other.content_id = mi.content_id
 					AND other.media_folder_id <> $2
 				)
 				RETURNING content_id`, ids, id)
@@ -930,8 +960,9 @@ func (r *FolderRepository) DeleteWithStats(
 			return nil, fmt.Errorf("deleting orphaned items: %w", err)
 		}
 		stats.OrphanedItems += len(deletedContentIDs)
+		processed += len(ids)
 		if progress != nil {
-			progress(stats.OrphanedItems, orphanTotal, "Deleting orphaned items")
+			progress(processed, orphanTotal, "Deleting orphaned items")
 		}
 	}
 
@@ -1144,11 +1175,15 @@ func moveCollectionToLibrary(ctx context.Context, tx pgx.Tx, collectionID, slug 
 	return errors.New("slug kept being claimed by other writers")
 }
 
-// collectOrphanBatch returns up to limit content IDs whose only library
-// membership is the given folder.
-func (r *FolderRepository) collectOrphanBatch(ctx context.Context, folderID, limit int) ([]string, error) {
+type orphanCursor struct {
+	firstSeen time.Time
+	contentID string
+}
+
+// Walk the folder's (first_seen_at, content_id) index, skipping shared items.
+func (r *FolderRepository) collectOrphanBatch(ctx context.Context, folderID int, after *orphanCursor, limit int) ([]string, error) {
 	rows, err := r.pool.Query(ctx, `
-		SELECT mil.content_id
+		SELECT mil.first_seen_at, mil.content_id
 		FROM media_item_libraries mil
 		WHERE mil.media_folder_id = $1
 		AND NOT EXISTS (
@@ -1156,18 +1191,19 @@ func (r *FolderRepository) collectOrphanBatch(ctx context.Context, folderID, lim
 			WHERE other.content_id = mil.content_id
 			AND other.media_folder_id <> $1
 		)
-		LIMIT $2`, folderID, limit)
+		AND (mil.first_seen_at, mil.content_id) > ($2, $3)
+		ORDER BY mil.first_seen_at, mil.content_id
+		LIMIT $4`, folderID, after.firstSeen, after.contentID, limit)
 	if err != nil {
 		return nil, fmt.Errorf("finding orphaned items: %w", err)
 	}
 	defer rows.Close()
 	var ids []string
 	for rows.Next() {
-		var contentID string
-		if err := rows.Scan(&contentID); err != nil {
+		if err := rows.Scan(&after.firstSeen, &after.contentID); err != nil {
 			return nil, fmt.Errorf("scanning orphan content_id: %w", err)
 		}
-		ids = append(ids, contentID)
+		ids = append(ids, after.contentID)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("iterating orphan rows: %w", err)
@@ -1363,6 +1399,10 @@ func pathDir(path string) string {
 type rowQuerier interface {
 	Query(ctx context.Context, sql string, args ...any) (pgx.Rows, error)
 }
+
+// RowQuerier is the connection a read that takes one runs on: the pool or a
+// transaction.
+type RowQuerier = rowQuerier
 
 // collectOrphanIDs returns content IDs from the given set that have no
 // remaining library memberships. Must be called within a transaction.
@@ -1767,6 +1807,21 @@ func (r *FolderRepository) ConsumeEmptyCleanupAllowance(ctx context.Context, id 
 	}
 
 	return allowed, nil
+}
+
+// GetPosterPath reads just the key used to verify a library image tag.
+// Public poster requests must not depend on a second lookup of storage paths
+// that only runs for existing libraries.
+func (r *FolderRepository) GetPosterPath(ctx context.Context, id int) (string, error) {
+	var key string
+	err := r.pool.QueryRow(ctx, `SELECT poster_path FROM media_folders WHERE id = $1`, id).Scan(&key)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", ErrFolderNotFound
+	}
+	if err != nil {
+		return "", fmt.Errorf("reading library poster: %w", err)
+	}
+	return key, nil
 }
 
 // SetPosterPath stores the S3 key of the library poster image.

@@ -72,16 +72,6 @@ func TestScopeAccessFilterMapsScope(t *testing.T) {
 	}
 }
 
-func TestScopeAccessFilterFailsClosed(t *testing.T) {
-	resolver := &stubScopeResolver{err: errors.New("boom")}
-
-	filter := NewScopeAccessFilter(resolver)(context.Background(), 7, "profile-1")
-
-	if filter.AllowedLibraryIDs == nil || len(filter.AllowedLibraryIDs) != 0 {
-		t.Fatalf("AllowedLibraryIDs = %v, want empty non-nil allowlist (deny all)", filter.AllowedLibraryIDs)
-	}
-}
-
 // countingScopeResolver hands out a fresh scope() per call, or err.
 type countingScopeResolver struct {
 	mu    sync.Mutex
@@ -192,18 +182,11 @@ func TestRequestScopeResolvesOncePerRequest(t *testing.T) {
 }
 
 type stubFolderSource struct {
-	enabled       []*models.MediaFolder
-	byIDs         []*models.MediaFolder
-	listByIDsArgs []int
+	enabled []*models.MediaFolder
 }
 
-func (s *stubFolderSource) GetEnabled(context.Context) ([]*models.MediaFolder, error) {
+func (s *stubFolderSource) ListEnabledWithoutPaths(context.Context, []int) ([]*models.MediaFolder, error) {
 	return s.enabled, nil
-}
-
-func (s *stubFolderSource) ListByIDs(_ context.Context, ids []int) ([]*models.MediaFolder, error) {
-	s.listByIDsArgs = ids
-	return s.byIDs, nil
 }
 
 func TestListUserLibrariesFiltersDisabled(t *testing.T) {

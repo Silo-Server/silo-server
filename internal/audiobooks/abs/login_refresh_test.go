@@ -30,7 +30,8 @@ func (noopMediaStore) GetMediaFilesForAudiobooks(context.Context, []string, cata
 	return nil, nil
 }
 
-// memTokenStore is an in-memory TokenStore for handleRefresh tests.
+// memTokenStore is an in-memory TokenStore. Its revocations fail on a canceled
+// context, as a database call does.
 type memTokenStore struct {
 	mu     sync.Mutex
 	tokens map[string]ABSToken
@@ -53,7 +54,10 @@ func (m *memTokenStore) GetTokenByJTI(_ context.Context, jti string) (ABSToken, 
 	}
 	return t, nil
 }
-func (m *memTokenStore) RevokeTokenByJTI(_ context.Context, jti string) error {
+func (m *memTokenStore) RevokeTokenByJTI(ctx context.Context, jti string) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	t, ok := m.tokens[jti]
@@ -95,7 +99,10 @@ func (m *memTokenStore) IssueTokens(_ context.Context, from TokenSource, tokens 
 	}
 	return nil
 }
-func (m *memTokenStore) RevokeTokensForPrincipal(_ context.Context, userID, profileID string) error {
+func (m *memTokenStore) RevokeTokensForPrincipal(ctx context.Context, userID, profileID string) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	now := time.Now()
@@ -109,10 +116,11 @@ func (m *memTokenStore) RevokeTokensForPrincipal(_ context.Context, userID, prof
 }
 func (m *memTokenStore) TouchToken(_ context.Context, _ string) error { return nil }
 
-// staticConfig satisfies ConfigProvider with fixed values.
+// staticConfig satisfies ConfigProvider with fixed values. Reading the secret
+// fails on a canceled context, as a settings read does.
 type staticConfig struct{ secret []byte }
 
-func (s *staticConfig) JWTSecret(_ context.Context) ([]byte, error) { return s.secret, nil }
+func (s *staticConfig) JWTSecret(ctx context.Context) ([]byte, error) { return s.secret, ctx.Err() }
 func (s *staticConfig) AccessTTL(_ context.Context) (time.Duration, error) {
 	return 24 * time.Hour, nil
 }

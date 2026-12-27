@@ -503,19 +503,6 @@ func ClearProgress(db *sql.DB, profileID, mediaItemID string) error {
 	return nil
 }
 
-// ClearResumePosition sets a visible resume position to 0 and reports whether
-// there was one, in one conditional UPDATE. Its timestamps only move forward:
-// event_at becomes the later of at and event_at, and updated_at is raised to
-// at least that because the stamp trigger copies updated_at into an unchanged
-// event_at. The comparisons use julianday() rather than MAX(): the column text
-// mixes whole-second and fractional RFC 3339 values (the Jellyfin path writes
-// fractions), and as text "…:50Z" sorts after the earlier "…:50.220Z". at
-// stays whole-second, as the other native writes are, for the text comparison
-// against hidden_before.
-func ClearResumePosition(db *sql.DB, profileID, mediaItemID string, at time.Time) (bool, error) {
-	return NewSQLiteUserStore(db).ClearResumePosition(context.Background(), profileID, mediaItemID, at)
-}
-
 func clearResumePosition(db preferenceSettingsExecutor, profileID, mediaItemID string, at, stamp time.Time) (bool, error) {
 	atText := at.UTC().Format(time.RFC3339)
 	result, err := db.Exec(`
@@ -1261,12 +1248,6 @@ func completedHistoryFilterSQL(
 		filters.WriteString(" AND h.media_item_id IN (" + strings.Join(placeholders, ",") + ")")
 	}
 	return filters.String(), args
-}
-
-func RemoveHistoryItems(db *sql.DB, profileID string, mediaItemIDs []string, removedAt time.Time) error {
-	return inHistoryCutoffTx(db, "remove history items", func(tx *sql.Tx) error {
-		return removeHistoryItems(context.Background(), tx, profileID, mediaItemIDs, removedAt)
-	})
 }
 
 // ClearWatchedState marks the items unwatched without touching their history.

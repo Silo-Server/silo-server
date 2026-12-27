@@ -3,8 +3,6 @@ import { v2 } from "./request";
 
 export type Shuffle = components["schemas"]["Shuffle"];
 export type ShuffleScopeRequest = components["schemas"]["ShuffleScopeRequest"];
-export type ShuffleScopeKind = ShuffleScopeRequest["kind"];
-
 /** Starts a shuffle over a library, series, season, or collection. */
 export async function createShuffle(scope: ShuffleScopeRequest): Promise<Shuffle> {
   return v2("POST /api/v2/shuffles", { body: { scope }, query: { image_size: "large" } });

@@ -97,7 +97,5 @@ func (s *MetadataService) MergeItems(ctx context.Context, fromContentID, toConte
 	if !access.HasMetadataCurationAuthorizer(ctx) {
 		ctx = access.WithMetadataCurationAuthorizer(ctx, func(ctx context.Context, _ []int) error { return ctx.Err() })
 	}
-	// allowMatchedSource: an operator merging duplicates typically merges two
-	// fully matched items; the source row must still be deletable.
-	return s.rebindItemToExistingItem(ctx, fromContentID, toContentID, true)
+	return s.rebindItemToExistingItem(ctx, fromContentID, toContentID)
 }

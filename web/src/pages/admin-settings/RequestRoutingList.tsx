@@ -2,7 +2,6 @@ import { useState, type ReactNode } from "react";
 import { arrayMove } from "@dnd-kit/sortable";
 import { Plus } from "lucide-react";
 
-import type { RequestIntegration } from "@/api/types";
 import type { RequestRoute, RequestRouteDestination } from "@/api/v2/adminRequests";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
@@ -31,12 +30,11 @@ import {
   routeBody,
   ruleSentence,
   sameDestination,
-  SERVER_NAMED_OVERRIDES,
+  needsOverrideOptions,
   serverOverrideFields,
 } from "./requestRoutingModel";
 import { serverFitsTier } from "./requestServerModel";
 import {
-  animeSeriesTypeTiers,
   fixLabel,
   routingWarnings,
   type RoutingWarning,
@@ -45,8 +43,6 @@ import {
 } from "./requestRoutingWarnings";
 import { useHighlightedRule } from "./useHighlightedRule";
 
-const KIND_NAMES = { movie: "Radarr", series: "Sonarr" } as const;
-
 type DialogState =
   | { kind: "add" }
   | { kind: "custom" }
@@ -54,18 +50,13 @@ type DialogState =
   | { kind: "fallback" }
   | null;
 
-/**
- * A destination as one line, with quality profiles and tags named from the
- * server's options once they load (IDs until then).
- */
 function DestinationText({ dest, scope }: { dest: RequestRouteDestination; scope: RoutingScope }) {
   useAppLanguage();
   const server = scope.allServers.find((candidate) => candidate.id === dest.integration_id);
-  const needsNames = Object.keys(dest.overrides ?? {}).some((key) =>
-    SERVER_NAMED_OVERRIDES.has(key),
-  );
-  const options = useRequestIntegrationOptions(needsNames && server ? server.id : undefined);
   const fields = server ? serverOverrideFields(server, scope.installations) : [];
+  const options = useRequestIntegrationOptions(
+    needsOverrideOptions(fields, dest.overrides) ? server?.id : undefined,
+  );
   return <>{destinationSentence(dest, scope.allServers, { options: options.data, fields })}</>;
 }
 
@@ -274,7 +265,6 @@ export function RequestRoutingList({
     fallback,
     servers: scope.allServers,
     installations: scope.installations,
-    serverFields: (server: RequestIntegration) => serverOverrideFields(server, scope.installations),
     language: scope.language,
     forceDual: scope.forceDual,
   };
@@ -286,20 +276,10 @@ export function RequestRoutingList({
       return;
     }
     if (!rule) return;
-    if (action.kind === "move-above") {
-      const ids = rules.map((one) => one.id);
-      const index = ids.indexOf(rule.id);
-      const target = ids.indexOf(action.targetId);
-      if (index > target && target !== -1) saveOrder(arrayMove(ids, index, target));
-      return;
-    }
-    const tiers = animeSeriesTypeTiers(rule, warningInput);
-    const body = routeBody(rule);
-    for (const tier of tiers) {
-      const dest = body[tier];
-      body[tier] = { ...dest, overrides: { ...(dest.overrides ?? {}), series_type: "anime" } };
-    }
-    toggleRule.mutate({ route: rule, body });
+    const ids = rules.map((one) => one.id);
+    const index = ids.indexOf(rule.id);
+    const target = ids.indexOf(action.targetId);
+    if (index > target && target !== -1) saveOrder(arrayMove(ids, index, target));
   }
 
   function closeDialog(addedId?: string) {
@@ -310,7 +290,9 @@ export function RequestRoutingList({
   const deleting = deletingId ? rules.find((rule) => rule.id === deletingId) : undefined;
   const editing = dialog?.kind === "edit" ? rules.find((rule) => rule.id === dialog.id) : undefined;
   const fallbackReady = Boolean(fallback?.hd.integration_id);
-  const kindName = KIND_NAMES[mediaType];
+  const kindName = t(
+    mediaType === "movie" ? "web.requests.toAdd.movie" : "web.requests.toAdd.series",
+  );
   const fallbackServer = scope.allServers.find(
     (server) => server.id === fallback?.hd.integration_id,
   );
@@ -329,7 +311,7 @@ export function RequestRoutingList({
         <p className="text-muted-foreground py-2 text-sm">
           {t("web.admin.settings.requests.list.noRules", {
             media_type: mediaType,
-            server: fallbackServer?.name ?? kindName,
+            server: fallbackServer?.name ?? t("web.admin.settings.requests.model.missingServer"),
           })}
         </p>
       ) : null}

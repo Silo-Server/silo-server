@@ -235,6 +235,16 @@ Use:
 Autoscan discovers library roots from `GET /Library/VirtualFolders` and sends changed paths to
 `POST /Library/Media/Updated`. The paths must be server-side paths as Silo sees them.
 
+Autoscan sends one path per request, usually a folder. If Silo cannot inspect that path (for
+example, when its account cannot enter the parent folder), Silo answers `400` and Autoscan stops
+processing until it is restarted; fix the parent folder's permissions first.
+
+For tools that send several paths in one request, Silo logs a warning and skips any path it cannot
+inspect, queues scans for the rest, and answers `204`. A `204` response can therefore include
+skipped paths that the tool will not send again; the server log names them. Silo answers `400` when
+skipping those paths leaves nothing to scan. A path matching several libraries (`400`) or in a
+disabled library (`409`) still rejects the whole request.
+
 ### Alternative: Autoscan custom script target
 
 Create a script (for example `silo-scan.sh`) that Autoscan calls with the changed path:

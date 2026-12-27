@@ -556,9 +556,11 @@ valid UTF-8); offline downloads serve a SUB subtitle as
 saved in a legacy code page (Windows-1251 Russian, Windows-1250 Polish,
 UTF-16, and so on) are decoded on delivery, with the code page chosen from the
 subtitle's language and, among a language's common code pages, from the bytes
-(`subtitles.DecodeText`). UTF-8 is delivered unchanged. Text the server cannot
-place safely, such as Chinese tagged without a script or region, or untagged
-text that is not Latin, is delivered as stored. The administrator attachment
+(`subtitles.DecodeText`). Untagged text is decoded when it reads as Latin
+(Windows-1252) or when enough of its words can only be Hebrew (Windows-1255).
+UTF-8 is delivered unchanged. Text the server cannot place safely, such as
+Chinese tagged without a script or region, or other untagged text that is not
+Latin, is delivered as stored. The administrator attachment
 returns the stored bytes unchanged.
 
 ## Subtitle sync
@@ -633,19 +635,19 @@ alignment found one. While it is active it also has `phase` and `progress`
 | `pending`, `running` | Queued or aligning; see `phase`. |
 | `synced` | Applied `result` to the subtitle. |
 | `already_synced` | The current timing is right; nothing changed. |
-| `no_match` | No correction lines the subtitle up with the audio; it most likely belongs to another release or title. Timing unchanged. |
+| `no_match` | No correction lines the subtitle up with the audio, on any audio track tried; it most likely belongs to another release or title. Timing unchanged. |
 | `failed` | The job could not finish. Timing unchanged. |
 
 | Phase | Meaning |
 |---|---|
 | `queued` | Waiting for a free worker. |
-| `analyzing` | Reading the file's speech; most of a job's time. Skipped when the speech is cached. |
+| `analyzing` | Reading the file's speech; most of a job's time. Skipped when the speech is cached. When the first audio track finds no match or is damaged, the job reads up to three more, reporting `analyzing` from 0 for each and then `matching` if that track could be read. |
 | `matching` | Aligning the subtitle's cues with the speech; under a second. |
 
 | Failure | Meaning |
 |---|---|
 | `subtitle_changed` | The subtitle, its file on disk, or its timing changed while the job ran. |
-| `no_audio` | The media file has no audio the server can read. |
+| `no_audio` | The file has no audio track, every track the server tried is damaged, or the file's duration is unknown. |
 | `unavailable` | No server or node could analyze the audio now; try again later. |
 | `error` | Anything else. |
 

@@ -285,7 +285,8 @@ type TokenStore interface {
 	RevokeTokenByJTI(ctx context.Context, jti string) error
 	// RevokeTokensForPrincipal revokes every active access/refresh token for a
 	// user profile. Logout uses this to invalidate refresh tokens as well as the
-	// presented access token.
+	// presented access token. A refresh of one of them that IssueTokens is
+	// storing at the same time must not leave live tokens behind.
 	RevokeTokensForPrincipal(ctx context.Context, userID, profileID string) error
 	// TouchToken extends last_seen_at for active-session bookkeeping.
 	TouchToken(ctx context.Context, jti string) error

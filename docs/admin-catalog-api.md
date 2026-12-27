@@ -473,8 +473,9 @@ so a `complete` refresh of a movie or series ends like `reset` does: every
 unlocked field other than the title and artwork, the credits and the rating
 sources get the providers' values, empty when no provider has one. Unlike
 `reset`, it keeps `locked_fields` and the values they hold. It clears only the
-base row: the localization rows keep their text in other languages, including
-text the removed match wrote, and a library whose metadata language isn't the
+base row: the localization rows keep their descriptions in other languages,
+including text the removed match wrote, and update only the titles the providers
+send. A library whose metadata language isn't the
 item's own keeps the base row's overview and tagline, as `reset` does. When a
 provider in the chain fails to answer (the failures that fail a reset, and also an
 enrichment provider whose key is rejected), it ends with a quick refresh instead
@@ -495,7 +496,10 @@ episode's localization row after the reset. A reset of an item pinned unmatched 
 it, and a reset whose write merges the item onto another existing item leaves
 that item's edits and locks alone. A reset through a library whose metadata language
 isn't the item's own writes that language's text to the localization rows, as
-any refresh does, and keeps the base row's title, overview and tagline. A season
+any refresh does, and keeps the base row's title, overview and tagline. Any
+refresh of a movie or series also writes the titles its providers send for other
+languages into those rows, unless the item's title is locked: a scheduled refresh
+fills missing titles, and a manual refresh replaces them. A season
 or episode is rewritten instead when its base text is in that language, or is
 only a numbered title and either no library uses the series' own language or
 the library's language is `metadata.fallback_language`. When
@@ -827,6 +831,9 @@ replay-safe across providers; the operation is non-retryable.
 A claim covers the provider item (show, season and episode, or movie), not the
 submitted times: providers accept one submission per account for each item and
 segment and cannot amend it, so a later payload for a claimed item is skipped.
+A file that is one part of a split movie or episode is also skipped because
+markers on it, whether timed or cleared, do not apply to the whole title. The
+outcome has `status` `skipped` with the explanation in `reason`.
 A provider refusal of the item itself, such as a season the provider's catalog
 does not list, is recorded with status `invalid` and holds the claim for 30 days
 before one more attempt. Retryable errors release the claim.
