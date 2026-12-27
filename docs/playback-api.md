@@ -448,6 +448,10 @@ excludes, or one that belongs to another title, answers `404`, as does an `{id}`
 rating ceiling hides. The server answers before it reads or queues any transcript. The
 read sends nothing to an AI provider, and a granted app may use it.
 
+Watch Companion reads text subtitles. When a Matroska file has English subtitles only as pictures
+(PGS), it reads those as English text, where the server has Tesseract, as Silo's images do. Reading
+a file's subtitles for the first time answers `preparing`; pictures can take a minute or more.
+
 `language` is the BCP 47 tag of the active subtitle track. The server reads the first of
 these with text subtitles on the file: `language`, the profile's subtitle language, or the
 file's recap language. Among the file's text subtitles, the recap language is English, else
@@ -463,7 +467,7 @@ subtitles", reads it from `language` when `fallback` is `true`. The body is
 | `ready` | `lines` holds `{text, start_seconds, end_seconds}`, possibly none |
 | `preparing` | The server is reading the file's subtitles; ask again soon. `lines` is empty |
 | `failed` | The file's subtitles could not be read; the server tries again later. `lines` is empty |
-| `no_subtitles` | The file has no text subtitles in the language. `lines` is empty |
+| `no_subtitles` | The file has no subtitles in the language that the server can read. `lines` is empty |
 
 A server whose build queue is full answers `503 dependency_unavailable` with `Retry-After`
 when the transcript is missing. With `state` other than `available` in the capability the read
@@ -492,7 +496,7 @@ app language; see "Translation" below.
 | `not_started` | Nothing is stored for the viewer's sources and none is being written |
 | `preparing` | A recap is being written; ask again soon |
 | `ready` | `bullets` holds four to six `{text, episode, line}`; `line` is absent for a bullet that rests on an episode synopsis |
-| `empty` | The playing file has no earlier episode to recap, or on `so_far` has no listed text subtitles. `reason` is `nothing_earlier`, `not_an_episode`, `not_a_premiere` or `no_subtitles` |
+| `empty` | The playing file has no earlier episode to recap, or on `so_far` has no subtitles the server can read. `reason` is `nothing_earlier`, `not_an_episode`, `not_a_premiere` or `no_subtitles` |
 | `failed` | The last attempt failed; the server tries again after `retry_after_seconds` |
 | `off` | The library is disabled or not opted in, no AI provider is set, or the selected ChatGPT account is usage-paused, needs sign-in or is plan-ineligible |
 
@@ -557,7 +561,7 @@ with `line` `{text, start_seconds}`. When that point is stored, `events` shows i
 is the point and `exact` is `true`. Otherwise the nearest earlier stored point of the same file
 and language, written from the file's current subtitles, stands in: `up_to_seconds` is that
 earlier point, `exact` is `false`, and `state` stays the state of the point asked for
-(`preparing`, `not_started` or `failed`). When the playing file has no listed text subtitles,
+(`preparing`, `not_started` or `failed`). When the playing file has no subtitles the server can read,
 including image-only files, `state` is `empty` with `reason` `no_subtitles`, and `POST` answers
 `200` without starting a recap or cooldown. Temporary read failures on listed text subtitles still
 follow the normal failure path. With nothing stored for the file, or when `state` is `empty`,
@@ -706,7 +710,7 @@ file. `episodes_read` counts those with at least one line or stored summary sent
 this question, less any whose subtitles turned out to have changed since the server read them.
 `partial` is `true` when it is below `episodes_total`. While `state` is `preparing` both counts are
 0 and say nothing about the series. `playing_subtitles` is the state of the playing file's
-subtitles: `ready`, `preparing`, `none` (it has no text subtitles) or `failed` (they could not be
+subtitles: `ready`, `preparing`, `none` (it has none the server can read) or `failed` (they could not be
 read). With `none` or `failed`, `state` is `ready` and the answer rests on earlier episodes or parts
 alone.
 

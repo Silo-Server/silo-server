@@ -62,7 +62,7 @@ type WatchDialogueLine struct {
 
 // WatchDialogueLines is the getWatchDialogueLines response.
 type WatchDialogueLines struct {
-	State    string              `json:"state" enum:"ready,preparing,failed,no_subtitles" doc:"ready: lines holds what was just said, possibly none; preparing: the file's subtitles are being read, ask again soon; failed: the file's subtitles could not be read and the server tries again later; no_subtitles: the file has no text subtitles in the language"`
+	State    string              `json:"state" enum:"ready,preparing,failed,no_subtitles" doc:"ready: lines holds what was just said, possibly none; preparing: the file's subtitles are being read, ask again soon; failed: the file's subtitles could not be read and the server tries again later; no_subtitles: the file has none in the language that the server can read"`
 	Lines    []WatchDialogueLine `json:"lines" doc:"Up to three lines that ended in the 30 seconds before the playhead, oldest first, a repeated line once. Empty, never null"`
 	Language string              `json:"language,omitempty" doc:"The subtitle language read, as a BCP 47 tag" example:"en"`
 	Fallback bool                `json:"fallback" doc:"True when the language read is not the viewer's first choice: the profile's subtitle language answered because the file has no text subtitles in the asked one, or the file's recap language answered because it has none in either. language names the one read"`

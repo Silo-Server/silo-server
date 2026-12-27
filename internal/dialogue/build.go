@@ -13,6 +13,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/Silo-Server/silo-server/internal/embeddedsub"
 	"github.com/Silo-Server/silo-server/internal/fspath"
 	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/playback"
@@ -27,6 +28,10 @@ const (
 	queueSize = 512
 	// queueWorkers is how many builds a node runs at once.
 	queueWorkers = 2
+	// pictureEvery is the most time per subtitle, averaged over the file, a
+	// picture track may have. Dialogue has several a minute; a track of signs
+	// and titles alone can have one.
+	pictureEvery = 45 * time.Second
 	// failureWriteTimeout bounds recording a failure after the build's own
 	// context has ended.
 	failureWriteTimeout = 10 * time.Second
@@ -43,6 +48,11 @@ var (
 	// errNoDownloads is a downloaded source on a server that has no reader
 	// for it, a failed source like any other.
 	errNoDownloads = errors.New("no downloaded-subtitle reader is configured")
+	// errNoPictures is a picture source on a server that has no reader for it.
+	errNoPictures = errors.New("no picture-subtitle reader is configured")
+	// errFewPictures is a picture track too sparse to be the dialogue, such as
+	// one that only translates signs.
+	errFewPictures = errors.New("picture subtitles are too few to be the dialogue")
 	// errNoCues is a source whose cues are all empty once cleaned.
 	errNoCues = errors.New("subtitle has no dialogue cues")
 )
@@ -72,6 +82,17 @@ type IndexTexts interface {
 	ReadText(ctx context.Context, path string, ref playback.EmbeddedSubtitleRef) (*playback.SubtitlePacketInput, error)
 }
 
+// PictureTracks reads an embedded PGS track through the source's index.
+// *keptsub.IndexReader implements it.
+type PictureTracks interface {
+	ReadPictures(ctx context.Context, path string, ref playback.EmbeddedSubtitleRef) (*playback.SubtitlePacketInput, error)
+}
+
+// PictureText reads the text of PGS packets. *pgstext.Reader implements it.
+type PictureText interface {
+	ReadCues(ctx context.Context, packets []embeddedsub.Packet, language string) ([]subtitles.SubtitleCue, error)
+}
+
 // Deliveries reads a downloaded subtitle as a client receives it.
 // *subtitles.Manager implements it.
 type Deliveries interface {
@@ -85,10 +106,14 @@ type BuilderConfig struct {
 	Store  BuildStore
 	Lister *Lister
 	// Kept is optional: a server with no kept-track store has none.
-	Kept       KeptTexts
-	Index      IndexTexts
-	Downloads  Deliveries
-	FFmpegPath func() string
+	Kept      KeptTexts
+	Index     IndexTexts
+	Downloads Deliveries
+	// Pictures and PictureText read picture tracks; both are nil on a server
+	// that reads none.
+	Pictures    PictureTracks
+	PictureText PictureText
+	FFmpegPath  func() string
 }
 
 // Builder builds transcripts. It never writes to a subtitle row, a kept track
@@ -177,7 +202,7 @@ func (b *Builder) Ensure(ctx context.Context, file *models.MediaFile, language s
 			return b.fail(ctx, key, holder, ident, src, lastErr)
 		}
 		c := candidates[slices.Index(refs, *src.Chosen)]
-		cues, done, err := b.read(ctx, file, c)
+		cues, done, err := b.read(ctx, file, c, language)
 		if err == nil {
 			// An encode failure (a transcript over the payload limit) is a
 			// failed source like a parse failure: the next source is tried,
@@ -229,7 +254,7 @@ func (b *Builder) fail(ctx context.Context, key Key, holder string, ident Identi
 // read returns the cues of c as the player shows them, and the ref that
 // records what was read (a sidecar's ref gains the hash and correction of the
 // bytes).
-func (b *Builder) read(ctx context.Context, file *models.MediaFile, c Candidate) ([]subtitles.SubtitleCue, SourceRef, error) {
+func (b *Builder) read(ctx context.Context, file *models.MediaFile, c Candidate, language string) ([]subtitles.SubtitleCue, SourceRef, error) {
 	var (
 		data   []byte
 		format subtitles.SubtitleFormat
@@ -248,6 +273,9 @@ func (b *Builder) read(ctx context.Context, file *models.MediaFile, c Candidate)
 		}
 		data, err = b.cfg.Downloads.GetDeliveryContent(ctx, c.Download)
 		format = c.Download.Format
+	case KindPicture:
+		cues, err := b.readPictures(ctx, file, c, language)
+		return cues, done, err
 	default:
 		err = fmt.Errorf("unknown source kind %q", c.Ref.Kind)
 	}
@@ -265,13 +293,7 @@ func (b *Builder) read(ctx context.Context, file *models.MediaFile, c Candidate)
 // track, the two formats the conversion accepts. The kept track is used when
 // the playback side has one; otherwise the track is read through the index.
 func (b *Builder) readEmbedded(ctx context.Context, file *models.MediaFile, c Candidate) ([]byte, subtitles.SubtitleFormat, error) {
-	ref := playback.EmbeddedSubtitleRef{
-		MediaFileID:      file.ID,
-		StreamIndex:      c.Ref.StreamIndex,
-		ContainerTrackID: c.Ref.ContainerTrackID,
-		Codec:            c.Ref.Codec,
-		IndexOnly:        c.Track.IndexOnly,
-	}
+	ref := trackRef(file, c)
 	var in *playback.SubtitlePacketInput
 	if b.cfg.Kept != nil {
 		kept, ok, err := b.cfg.Kept.KeptText(ctx, file.FilePath, ref)
@@ -297,6 +319,40 @@ func (b *Builder) readEmbedded(ctx context.Context, file *models.MediaFile, c Ca
 		return nil, "", err
 	}
 	return data, format, nil
+}
+
+func trackRef(file *models.MediaFile, c Candidate) playback.EmbeddedSubtitleRef {
+	return playback.EmbeddedSubtitleRef{
+		MediaFileID:      file.ID,
+		StreamIndex:      c.Ref.StreamIndex,
+		ContainerTrackID: c.Ref.ContainerTrackID,
+		Codec:            c.Ref.Codec,
+		IndexOnly:        c.Track.IndexOnly,
+	}
+}
+
+// readPictures reads the text of a PGS track, on the timeline FFmpeg gives the
+// other sources: the file's start time is subtracted.
+func (b *Builder) readPictures(ctx context.Context, file *models.MediaFile, c Candidate, language string) ([]subtitles.SubtitleCue, error) {
+	if b.cfg.Pictures == nil || b.cfg.PictureText == nil {
+		return nil, errNoPictures
+	}
+	in, err := b.cfg.Pictures.ReadPictures(ctx, file.FilePath, trackRef(file, c))
+	if err != nil {
+		return nil, err
+	}
+	cues, err := b.cfg.PictureText.ReadCues(ctx, in.Packets, language)
+	if err != nil {
+		return nil, err
+	}
+	if len(cues) < int(time.Duration(file.Duration)*time.Second/pictureEvery) {
+		return nil, fmt.Errorf("%w: %d", errFewPictures, len(cues))
+	}
+	for i := range cues {
+		cues[i].Start -= in.SourceStartTime
+		cues[i].End -= in.SourceStartTime
+	}
+	return cues, nil
 }
 
 // fixedTiming answers a timing lookup with the row already read for the

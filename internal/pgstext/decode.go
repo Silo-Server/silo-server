@@ -1,0 +1,284 @@
+// Package pgstext reads the text of PGS (Blu-ray) subtitles, which are stored
+// as pictures. It decodes a track's packets to one picture per subtitle and
+// has Tesseract read them. It keeps nothing.
+package pgstext
+
+import (
+	"encoding/binary"
+	"image"
+	"iter"
+	"slices"
+	"time"
+
+	"github.com/Silo-Server/silo-server/internal/embeddedsub"
+)
+
+// The PGS segment types and the fields read from them.
+const (
+	segmentPalette     = 0x14
+	segmentObject      = 0x15
+	segmentComposition = embeddedsub.PGSSegmentPCS
+	segmentEnd         = 0x80
+
+	epochStart        = 0x80
+	paletteUpdateOnly = 0x80
+	firstInSequence   = 0x80
+	croppedObject     = 0x80
+)
+
+const (
+	// maxObjectPixels bounds one object: a full 4096x2304 frame.
+	maxObjectPixels = 4096 * 2304
+	// maxPlaced is how many objects one subtitle places; the format allows 2.
+	maxPlaced = 2
+	// margin is the white border drawn around and between a subtitle's
+	// objects; Tesseract misreads text that touches an edge.
+	margin = 20
+)
+
+// picture is one subtitle: dark text on white, and when it shows.
+type picture struct {
+	start, end time.Duration
+	image      *image.Gray
+}
+
+type object struct {
+	width, height int
+	rle           []byte
+}
+
+// palette holds each colour's brightness once blended onto black: 0 is clear
+// or black, 255 opaque white.
+type palette [256]uint8
+
+type placed struct {
+	object *object
+	y      int
+}
+
+// decoder follows the segments of one track. A display set defines palettes
+// and objects, then shows some of them until the next set.
+type decoder struct {
+	objects  map[uint16]*object
+	palettes map[uint8]*palette
+
+	// The set being read.
+	at          time.Duration
+	open        bool
+	paletteID   uint8
+	paletteOnly bool
+	places      []placement
+
+	// The subtitle on screen.
+	showing bool
+	start   time.Duration
+	shown   []placed
+	tones   palette
+}
+
+type placement struct {
+	id uint16
+	y  int
+}
+
+// pictures yields the subtitles in packets, in order. A subtitle ends where
+// the next display set starts. Damaged segments are left out.
+func pictures(packets []embeddedsub.Packet) iter.Seq[picture] {
+	return func(yield func(picture) bool) {
+		d := decoder{objects: map[uint16]*object{}, palettes: map[uint8]*palette{}}
+		for _, p := range packets {
+			data := p.Data
+			for len(data) >= 3 {
+				size := int(binary.BigEndian.Uint16(data[1:]))
+				if len(data) < 3+size {
+					break
+				}
+				if data[0] == segmentEnd {
+					if pic, ok := d.finishSet(); ok && !yield(pic) {
+						return
+					}
+				} else {
+					d.segment(data[0], data[3:3+size], p.PTS)
+				}
+				data = data[3+size:]
+			}
+		}
+		if pic, ok := d.hide(d.start + lastShows); ok {
+			yield(pic)
+		}
+	}
+}
+
+// lastShows is how long a track's last subtitle shows when nothing clears it.
+const lastShows = 5 * time.Second
+
+func (d *decoder) segment(kind byte, s []byte, at time.Duration) {
+	switch kind {
+	case segmentComposition:
+		d.composition(s, at)
+	case segmentPalette:
+		if len(s) < 2 {
+			return
+		}
+		p := d.palettes[s[0]]
+		if p == nil {
+			p = &palette{}
+			d.palettes[s[0]] = p
+		}
+		for e := range slices.Chunk(s[2:], 5) {
+			if len(e) == 5 {
+				p[e[0]] = uint8(int(e[1]) * int(e[4]) / 255) //nolint:gosec // G115: at most 255*255/255.
+			}
+		}
+	case segmentObject:
+		d.object(s)
+	}
+}
+
+func (d *decoder) composition(s []byte, at time.Duration) {
+	if len(s) < 11 {
+		return
+	}
+	if s[7]&epochStart != 0 {
+		clear(d.objects)
+		clear(d.palettes)
+	}
+	d.open, d.at, d.paletteOnly, d.paletteID = true, at, s[8]&paletteUpdateOnly != 0, s[9]
+	d.places = d.places[:0]
+	for rest := s[11:]; len(rest) >= 8 && len(d.places) < min(int(s[10]), maxPlaced); {
+		d.places = append(d.places, placement{id: binary.BigEndian.Uint16(rest), y: int(binary.BigEndian.Uint16(rest[6:]))})
+		step := 8
+		if rest[3]&croppedObject != 0 {
+			step = 16
+		}
+		rest = rest[min(step, len(rest)):]
+	}
+}
+
+// object stores an object's first segment, or adds a later one to it.
+func (d *decoder) object(s []byte) {
+	if len(s) < 4 {
+		return
+	}
+	id := binary.BigEndian.Uint16(s)
+	if s[3]&firstInSequence == 0 {
+		if o := d.objects[id]; o != nil {
+			o.rle = append(o.rle, s[4:]...)
+		}
+		return
+	}
+	delete(d.objects, id)
+	if len(s) < 11 {
+		return
+	}
+	o := &object{width: int(binary.BigEndian.Uint16(s[7:])), height: int(binary.BigEndian.Uint16(s[9:])), rle: slices.Clone(s[11:])}
+	if o.width > 0 && o.height > 0 && o.width*o.height <= maxObjectPixels {
+		d.objects[id] = o
+	}
+}
+
+// finishSet applies the set just read, and returns the subtitle it takes off
+// the screen, if any. A set that only changes the palette is a fade: the
+// subtitle stays, in the brightest palette it was shown in.
+func (d *decoder) finishSet() (picture, bool) {
+	if !d.open {
+		return picture{}, false
+	}
+	d.open = false
+	tones := d.palettes[d.paletteID]
+	if d.showing && d.paletteOnly && len(d.places) > 0 {
+		if tones != nil && brightness(tones) > brightness(&d.tones) {
+			d.tones = *tones
+		}
+		return picture{}, false
+	}
+	done, ok := d.hide(d.at)
+	var shown []placed
+	for _, p := range d.places {
+		if o := d.objects[p.id]; o != nil {
+			shown = append(shown, placed{object: o, y: p.y})
+		}
+	}
+	if len(shown) > 0 && tones != nil {
+		slices.SortStableFunc(shown, func(a, b placed) int { return a.y - b.y })
+		d.showing, d.start, d.shown, d.tones = true, d.at, shown, *tones
+	}
+	return done, ok
+}
+
+// hide draws the subtitle on screen as one that ended at end.
+func (d *decoder) hide(end time.Duration) (picture, bool) {
+	if !d.showing {
+		return picture{}, false
+	}
+	d.showing = false
+	return picture{start: d.start, end: end, image: draw(d.shown, &d.tones)}, true
+}
+
+func brightness(p *palette) int {
+	var sum int
+	for _, tone := range p {
+		sum += int(tone)
+	}
+	return sum
+}
+
+// draw stacks objects from the top down, bright text drawn dark on white. The
+// dark outline and box a disc draws around its text come out light.
+func draw(objects []placed, tones *palette) *image.Gray {
+	width, height := 0, margin
+	for _, p := range objects {
+		width = max(width, p.object.width)
+		height += p.object.height + margin
+	}
+	img := image.NewGray(image.Rect(0, 0, width+2*margin, height))
+	for i := range img.Pix {
+		img.Pix[i] = 255
+	}
+	top := margin
+	for _, p := range objects {
+		p.object.drawAt(img, top, tones)
+		top += p.object.height + margin
+	}
+	return img
+}
+
+// drawAt expands the object's run-length coding onto img from row top. A byte
+// other than 0 is one pixel of that colour. After a 0 comes a flag byte: 0
+// ends the row, else its low 6 bits, extended by a byte when 0x40 is set, are
+// the run's length, and 0x80 says a colour follows.
+func (o *object) drawAt(img *image.Gray, top int, tones *palette) {
+	x, y := 0, 0
+	for i := 0; i < len(o.rle) && y < o.height; {
+		color, run := o.rle[i], 1
+		i++
+		if color == 0 {
+			if i >= len(o.rle) {
+				return
+			}
+			flags := o.rle[i]
+			i++
+			if flags == 0 {
+				x, y = 0, y+1
+				continue
+			}
+			run = int(flags & 0x3f)
+			if flags&0x40 != 0 && i < len(o.rle) {
+				run = run<<8 | int(o.rle[i])
+				i++
+			}
+			if flags&0x80 != 0 && i < len(o.rle) {
+				color = o.rle[i]
+				i++
+			}
+		}
+		run = min(run, o.width-x)
+		if tone := tones[color]; tone > 0 {
+			row := img.PixOffset(margin+x, top+y)
+			for j := range run {
+				img.Pix[row+j] = 255 - tone
+			}
+		}
+		x += run
+	}
+}

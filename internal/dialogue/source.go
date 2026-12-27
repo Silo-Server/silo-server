@@ -24,6 +24,9 @@ const (
 	KindEmbedded   = "embedded"
 	KindSidecar    = "sidecar"
 	KindDownloaded = "downloaded"
+	// KindPicture is an embedded PGS track, whose text is read from its
+	// pictures.
+	KindPicture = "picture"
 )
 
 // SourceReads is what listing a file's sources reads besides the file record.
@@ -35,7 +38,7 @@ type SourceReads interface {
 
 // Candidate is one source a transcript could be read from: its descriptor and
 // the record it describes (exactly one of Track, Sidecar and Download is set,
-// by Ref.Kind).
+// by Ref.Kind; a picture source sets Track).
 type Candidate struct {
 	Ref      SourceRef
 	Track    *models.SubtitleTrack
@@ -61,8 +64,20 @@ type Lister struct {
 	Reads SourceReads
 	// Stat describes a sidecar; fspath.StatContext when nil.
 	Stat func(ctx context.Context, path string) (os.FileInfo, error)
+	// Pictures says which languages this server reads from picture tracks;
+	// nil when it reads none.
+	Pictures PictureLanguages
+	// Rows tells Languages which picture tracks could not be read; set with
+	// Pictures.
+	Rows ReadStore
 	// deadline replaces discoveryDeadline when set; tests shorten it.
 	deadline time.Duration
+}
+
+// PictureLanguages reports whether picture subtitles in language, a
+// LanguageKey, can be read. *pgstext.Reader implements it.
+type PictureLanguages interface {
+	Reads(language string) bool
 }
 
 // IdentityOf is the identity of file as a transcript records it.
@@ -117,10 +132,11 @@ func refsOf(cs []Candidate) []SourceRef {
 }
 
 // Candidates lists each file's sources in language, in rank order: embedded
-// text tracks, then text sidecars, then downloaded subtitles; within a kind a
+// text tracks, then text sidecars, then downloaded subtitles, then embedded
+// picture tracks when the server reads them in language; within a kind a
 // regular track before a hearing-impaired one, except that a downloaded
 // subtitle Silo's AI made ranks after every other download. A source that is
-// forced, a commentary, an image, or has no language tag that matches language
+// forced, a commentary, or has no language tag that matches language
 // (LanguageKey on both sides) is not a candidate. stored holds each
 // file's current row descriptor, which lends a sidecar its content hash while
 // its size and modification time are unchanged.
@@ -256,7 +272,7 @@ func (l *Lister) listFile(ctx context.Context, in fileReads, f *models.MediaFile
 		return !untilFirstUnskipped || slices.Contains(row.Skipped, c.Ref)
 	}
 	more := true
-	for _, c := range embeddedCandidates(f, language) {
+	for _, c := range trackCandidates(f, language, KindEmbedded, usableTrack) {
 		if more = add(c); !more {
 			break
 		}
@@ -269,6 +285,13 @@ func (l *Lister) listFile(ctx context.Context, in fileReads, f *models.MediaFile
 	}
 	if more {
 		for _, c := range downloadedCandidates(in.downloads[f.ID], language) {
+			if more = add(c); !more {
+				break
+			}
+		}
+	}
+	if more {
+		for _, c := range l.pictureCandidates(f, language) {
 			if !add(c) {
 				break
 			}
@@ -326,6 +349,13 @@ func usableTrack(t *models.SubtitleTrack) bool {
 	return textCodec(t.Codec) && !t.Forced && !mediatrack.IsCommentarySubtitle(*t)
 }
 
+// usablePicture is usableTrack for a PGS track, which is found by its
+// container track ID.
+func usablePicture(t *models.SubtitleTrack) bool {
+	return playback.IsPGS(t.Codec) && t.ContainerTrackID != "" &&
+		!t.Forced && !mediatrack.IsCommentarySubtitle(*t)
+}
+
 func usableSidecar(s *models.ExternalSubtitle) bool {
 	return textFormat(s.Format) && !s.Forced && !mediatrack.IsCommentaryExternal(*s)
 }
@@ -334,7 +364,10 @@ func usableDownload(d *subtitles.DownloadedSubtitle) bool { return textFormat(st
 
 // Languages returns the LanguageKey of each file's sources, sorted and
 // without repeats, without touching the file system: a sidecar counts while
-// its record lists it. A file with no usable source is absent.
+// its record lists it. A language only picture tracks offer is left out while
+// their last read counts as failed, so a reader falls back to a language with
+// text instead of waiting out the backoff. A file with no usable source is
+// absent.
 func (l *Lister) Languages(ctx context.Context, files []*models.MediaFile) (map[int][]string, error) {
 	ids := make([]int, len(files))
 	for i, f := range files {
@@ -344,9 +377,16 @@ func (l *Lister) Languages(ctx context.Context, files []*models.MediaFile) (map[
 	if err != nil {
 		return nil, fmt.Errorf("list downloaded subtitles: %w", err)
 	}
+	pictured, err := l.pictured(ctx, files)
+	if err != nil {
+		return nil, err
+	}
 	out := make(map[int][]string, len(files))
 	for _, f := range files {
 		set := map[string]struct{}{}
+		if pictured[f.ID] {
+			set[pictureLanguage] = struct{}{}
+		}
 		add := func(tag string) {
 			if key, err := LanguageKey(tag); err == nil && key != "" {
 				set[key] = struct{}{}
@@ -374,17 +414,45 @@ func (l *Lister) Languages(ctx context.Context, files []*models.MediaFile) (map[
 	return out, nil
 }
 
-// embeddedCandidates are the file's embedded text tracks: not forced, not
-// commentary, a regular track before a hearing-impaired one, then the lowest
+// pictureLanguage is the one language picture tracks are offered in.
+const pictureLanguage = "en"
+
+// pictured returns the files whose picture tracks have been read or may yet be.
+func (l *Lister) pictured(ctx context.Context, files []*models.MediaFile) (map[int]bool, error) {
+	out := map[int]bool{}
+	var ids []int
+	for _, f := range files {
+		if len(l.pictureCandidates(f, pictureLanguage)) > 0 {
+			ids, out[f.ID] = append(ids, f.ID), true
+		}
+	}
+	if len(ids) == 0 {
+		return nil, nil
+	}
+	rows, now, err := l.Rows.Status(ctx, ids, pictureLanguage)
+	if err != nil {
+		return nil, fmt.Errorf("read transcripts of picture subtitles: %w", err)
+	}
+	for _, f := range files {
+		if row, ok := rows[f.ID]; ok && row.State == StateFailed && row.Identity == IdentityOf(f) &&
+			row.RetryAfter != nil && row.RetryAfter.After(now) {
+			delete(out, f.ID)
+		}
+	}
+	return out, nil
+}
+
+// trackCandidates are the file's embedded tracks that usable accepts, as
+// sources of kind: a regular track before a hearing-impaired one, then the lowest
 // stream index.
-func embeddedCandidates(file *models.MediaFile, language string) []Candidate {
+func trackCandidates(file *models.MediaFile, language, kind string, usable func(*models.SubtitleTrack) bool) []Candidate {
 	var out []Candidate
 	for i := range file.SubtitleTracks {
 		t := &file.SubtitleTracks[i]
-		if !usableTrack(t) || !sameLanguage(t.Language, language) {
+		if !usable(t) || !sameLanguage(t.Language, language) {
 			continue
 		}
-		ref := SourceRef{Kind: KindEmbedded, StreamIndex: t.Index, ContainerTrackID: t.ContainerTrackID, Codec: t.Codec}
+		ref := SourceRef{Kind: kind, StreamIndex: t.Index, ContainerTrackID: t.ContainerTrackID, Codec: t.Codec}
 		if file.FileModifiedAt != nil {
 			ref.FileModifiedAt = file.FileModifiedAt.UnixNano()
 		}
@@ -399,8 +467,17 @@ func embeddedCandidates(file *models.MediaFile, language string) []Candidate {
 	return out
 }
 
+// pictureCandidates are the file's PGS tracks in language when this server
+// reads them. The index finds PGS packets in Matroska only.
+func (l *Lister) pictureCandidates(file *models.MediaFile, language string) []Candidate {
+	if l.Pictures == nil || !l.Pictures.Reads(language) || file.Container != "mkv" {
+		return nil
+	}
+	return trackCandidates(file, language, KindPicture, usablePicture)
+}
+
 // sidecarCandidates passes add the file's text sidecars that still exist, one
-// stat each, with the same filters and order as embeddedCandidates (the
+// stat each, with the same filters and order as trackCandidates (the
 // file's own order within a rank), until add reports false. It reports
 // whether add never did. A sidecar the stat cannot find is not a candidate; a
 // context that ended is an error.

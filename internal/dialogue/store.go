@@ -16,8 +16,9 @@ import (
 
 const (
 	// buildTimeout bounds one build: keptsub's whole-read timeout (3 minutes)
-	// plus FFmpeg's conversion.
-	buildTimeout = 4 * time.Minute
+	// plus FFmpeg's conversion, or reading a film's picture subtitles, about
+	// a minute of CPU time on a modern core.
+	buildTimeout = 6 * time.Minute
 	// claimLease outlasts buildTimeout, so a live build never loses its lease.
 	claimLease = buildTimeout + time.Minute
 	// payloadBatch is how many files' payloads Payloads holds at once.
@@ -52,12 +53,12 @@ type Identity struct {
 }
 
 // SourceRef is one subtitle source and the fields that change when its text
-// does. Kind is "embedded", "sidecar" or "downloaded"; each kind fills only
+// does. Kind is one of the Kind constants; each kind fills only
 // its own fields. Times are Unix nanoseconds so the stored form does not
 // depend on a location.
 type SourceRef struct {
 	Kind string `json:"kind"`
-	// Embedded: the track and the media file's modification time.
+	// Embedded and picture: the track and the media file's modification time.
 	StreamIndex      int    `json:"stream_index,omitempty"`
 	ContainerTrackID string `json:"container_track_id,omitempty"`
 	Codec            string `json:"codec,omitempty"`

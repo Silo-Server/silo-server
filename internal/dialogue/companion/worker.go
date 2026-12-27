@@ -26,7 +26,7 @@ const (
 	// defaultPoll is how often a run looks at the store while it waits.
 	defaultPoll = 2 * time.Second
 	// defaultSettleTimeout bounds a run's wait for transcripts. A build's
-	// timeout is 4 minutes, so a transcript that is still not ready after this
+	// timeout is 6 minutes, so a transcript that is still not ready after this
 	// is stuck.
 	defaultSettleTimeout = 15 * time.Minute
 	// releaseTimeout bounds giving a claim up once the run's own context ended.
