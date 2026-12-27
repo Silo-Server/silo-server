@@ -43,6 +43,7 @@ type WrappedTitle struct {
 	Kind         string  `json:"kind" enum:"movie,series"`
 	Year         int     `json:"year,omitempty"`
 	PosterURL    string  `json:"poster_url,omitempty" format:"uri-reference"`
+	BackdropURL  string  `json:"backdrop_url,omitempty" format:"uri-reference"`
 	WatchSeconds float64 `json:"watch_seconds,omitempty" minimum:"0"`
 	Episodes     int     `json:"episodes,omitempty" minimum:"1"`
 	Day          string  `json:"day,omitempty" format:"date"`
@@ -78,7 +79,22 @@ type WrappedReport struct {
 	TopMovies         []WrappedTitle  `json:"top_movies,omitempty" maxItems:"3" doc:"Movies by watch time, highest first"`
 	TopSeries         []WrappedTitle  `json:"top_series,omitempty" maxItems:"3" doc:"Series by watch time, highest first"`
 	MonthlyWinners    []WrappedTitle  `json:"monthly_winners,omitempty" maxItems:"12" doc:"Leading movie or series by watch time in each qualifying month, in calendar order"`
+	OriginTitle       *WrappedTitle   `json:"origin_title,omitempty" doc:"Title of the stream at first_watched_at"`
 	Actor             string          `json:"actor,omitempty"`
+	ActorPhotoURL     string          `json:"actor_photo_url,omitempty" format:"uri-reference"`
+	ActorWorks        []WrappedTitle  `json:"actor_works,omitempty" maxItems:"4" doc:"Watched titles featuring this actor, by watch time, highest first"`
+	GenreTitle        *WrappedTitle   `json:"genre_title,omitempty" doc:"Most watched title in the leading genre"`
+	DecadeTitle       *WrappedTitle   `json:"decade_title,omitempty" doc:"Most watched title from the leading release decade"`
+	PremiereTitle     *WrappedTitle   `json:"premiere_title,omitempty" doc:"Series with the most of those premiere episodes, counted in its episodes field"`
+	PremiereEpisodes  int             `json:"premiere_episodes,omitempty" minimum:"0" doc:"Episodes of any series that first qualified on the local date they aired, excluding any that qualified in an earlier year"`
+	SeasonTitle       *WrappedTitle   `json:"season_title,omitempty" doc:"Series with the longest season, of at least six episodes, completed for the first time within seven local dates. Its episodes field counts the season's episodes the profile can access"`
+	SeasonNumber      int             `json:"season_number,omitempty" minimum:"1"`
+	SeasonDays        int             `json:"season_days,omitempty" minimum:"1" maximum:"7" doc:"Local dates from the first to the last completed episode of that season, inclusive"`
+	Series            int             `json:"series,omitempty" minimum:"0" doc:"Distinct series with a qualifying episode in the year"`
+	SeriesSampled     int             `json:"series_sampled,omitempty" minimum:"0" doc:"Those series with exactly one qualifying episode in the year"`
+	Weekday           int             `json:"weekday,omitempty" minimum:"1" maximum:"7" doc:"ISO weekday with the most watch time, from 1 for Monday to 7 for Sunday"`
+	WeekdaySeconds    float64         `json:"weekday_seconds,omitempty" minimum:"0"`
+	StreakTitle       *WrappedTitle   `json:"streak_title,omitempty" doc:"Most watched title during the longest streak"`
 	ActorTitles       int             `json:"actor_titles,omitempty" minimum:"1" doc:"Distinct movies and series featuring this actor"`
 	Genre             string          `json:"genre,omitempty" doc:"Genre with the most watch time"`
 	Decade            int             `json:"decade,omitempty" doc:"First year of the release decade with the most watch time"`
@@ -217,7 +233,12 @@ func (reg *Registry) getWrapped(ctx context.Context, in *WrappedInput) (*Wrapped
 		EpisodeRun: (*WrappedTitle)(r.EpisodeRun), Rewatch: (*WrappedTitle)(r.Rewatch),
 		TopMovies: wrappedTitles(r.TopMovies), TopSeries: wrappedTitles(r.TopSeries),
 		MonthlyWinners: wrappedTitles(r.MonthlyWinners),
-		Actor:          r.Actor, ActorTitles: r.ActorTitles, Genre: r.Genre, Decade: r.Decade,
+		OriginTitle:    (*WrappedTitle)(r.OriginTitle), ActorPhotoURL: r.ActorPhotoURL, ActorWorks: wrappedTitles(r.ActorWorks),
+		GenreTitle: (*WrappedTitle)(r.GenreTitle), DecadeTitle: (*WrappedTitle)(r.DecadeTitle), StreakTitle: (*WrappedTitle)(r.StreakTitle),
+		PremiereTitle: (*WrappedTitle)(r.PremiereTitle), PremiereEpisodes: r.PremiereEpisodes,
+		SeasonTitle: (*WrappedTitle)(r.SeasonTitle), SeasonNumber: r.SeasonNumber, SeasonDays: r.SeasonDays,
+		Series: r.Series, SeriesSampled: r.SeriesSampled, Weekday: r.Weekday, WeekdaySeconds: r.WeekdaySeconds,
+		Actor: r.Actor, ActorTitles: r.ActorTitles, Genre: r.Genre, Decade: r.Decade,
 		LongestStreak: r.LongestStreak, StreakStart: r.StreakStart, UsualHour: r.UsualHour,
 	}
 	for i, run := range r.Imports {

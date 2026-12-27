@@ -3,15 +3,25 @@ import { ArrowLeft, ArrowRight, ArrowUpRight, ChevronDown, RotateCcw, X } from "
 
 import type { V2Result } from "@/api/v2/request";
 import { numberText, useT, type Translate } from "@/i18n";
-import { formatLocale } from "@/lib/appLocale";
 import { formatDate } from "@/lib/datetime";
-import { duration } from "./wrappedFormat";
+import { dayCount, duration } from "./wrappedFormat";
 import { WrappedFinale } from "./WrappedFinale";
 import type { CardStats } from "./wrappedCard";
-import { TitleList, HighlightPair, TitleFeature, Streak, Rhythm } from "./WrappedHighlights";
+import {
+  Actor,
+  Backdrop,
+  TitleList,
+  HighlightPair,
+  TitleFeature,
+  Streak,
+  Rhythm,
+} from "./WrappedHighlights";
 import { Reel } from "./WrappedReel";
-import { WatchingSignScene } from "./WatchingSign";
-import { watchingSign } from "./wrappedSign";
+import { HabitCards } from "./HabitCards";
+import { viewingHabits } from "./wrappedHabits";
+import { WatchingStyleScene } from "./WatchingStyle";
+import { reportTitles, wallTitles } from "./wrappedArt";
+import { styleTitle, watchingStyle } from "./wrappedStyle";
 import "./wrappedBrand.css";
 import "./wrapped.css";
 
@@ -54,16 +64,23 @@ interface StoryProps extends WrappedControls {
 
 function Origins({ report }: { report: Personal }) {
   const t = useT();
-  const events = report.imports.map(({ source, completed_at }) => ({
-    date: completed_at,
-    label: t("web.wrapped.imported", {
-      provider:
-        ({ plex: "Plex", jellyfin: "Jellyfin", emby: "Emby" } as Record<string, string>)[source] ??
-        source,
+  const events: { date: string; label: string; title?: string }[] = report.imports.map(
+    ({ source, completed_at }) => ({
+      date: completed_at,
+      label: t("web.wrapped.imported", {
+        provider:
+          ({ plex: "Plex", jellyfin: "Jellyfin", emby: "Emby" } as Record<string, string>)[
+            source
+          ] ?? source,
+      }),
     }),
-  }));
+  );
   if (report.first_watched_at)
-    events.push({ date: report.first_watched_at, label: t("web.wrapped.first") });
+    events.push({
+      date: report.first_watched_at,
+      label: t("web.wrapped.first"),
+      title: report.origin_title?.title,
+    });
   return (
     <>
       <div className="wr-sun" aria-hidden="true" />
@@ -71,10 +88,11 @@ function Origins({ report }: { report: Personal }) {
       <ol className="wr-events">
         {events
           .sort((a, b) => a.date.localeCompare(b.date))
-          .map(({ date, label }) => (
+          .map(({ date, label, title }) => (
             <li key={label}>
               <span>{label}</span>
               <strong>{formatDate(date, "medium")}</strong>
+              {title && <bdi>{title}</bdi>}
             </li>
           ))}
       </ol>
@@ -136,7 +154,7 @@ function Audience({
   );
 }
 
-type AddScene = (id: string, body: ReactNode) => void;
+type AddScene = (id: string, body: ReactNode, backdrop?: string) => void;
 
 function personalStats(report: Personal, t: Translate): CardStats {
   return {
@@ -145,11 +163,7 @@ function personalStats(report: Personal, t: Translate): CardStats {
     activity: { value: numberText(report.active_days), label: t("web.wrapped.cardDays") },
     record: report.longest_streak
       ? {
-          value: new Intl.NumberFormat(formatLocale(), {
-            style: "unit",
-            unit: "day",
-            unitDisplay: "long",
-          }).format(report.longest_streak),
+          value: dayCount(report.longest_streak),
           label: t("web.wrapped.streak"),
         }
       : undefined,
@@ -166,6 +180,7 @@ function addPersonalScenes(add: AddScene, report: Personal, t: Translate) {
       <TitleFeature heading={t("web.wrapped.firstTitle")} item={first}>
         {first.day && <p>{formatDate(first.day, "medium")}</p>}
       </TitleFeature>,
+      first.backdrop_url,
     );
   if (movies || episodes)
     add(
@@ -174,13 +189,24 @@ function addPersonalScenes(add: AddScene, report: Personal, t: Translate) {
         heading={t("web.wrapped.mix")}
         first={movies}
         second={episodes}
+        firstTitle={report.top_movies?.[0]}
+        secondTitle={report.top_series?.[0]}
         note={t("web.wrapped.mixNote")}
       />,
+      report.top_movies?.[0]?.backdrop_url,
     );
   if (report.top_series?.length)
-    add("topShows", <TitleList heading={t("web.wrapped.topShows")} items={report.top_series} />);
+    add(
+      "topShows",
+      <TitleList heading={t("web.wrapped.topShows")} items={report.top_series} />,
+      report.top_series[0]?.backdrop_url,
+    );
   if (report.top_movies?.length)
-    add("topMovies", <TitleList heading={t("web.wrapped.topMovies")} items={report.top_movies} />);
+    add(
+      "topMovies",
+      <TitleList heading={t("web.wrapped.topMovies")} items={report.top_movies} />,
+      report.top_movies[0]?.backdrop_url,
+    );
   if (run?.episodes)
     add(
       "episodeRun",
@@ -188,6 +214,7 @@ function addPersonalScenes(add: AddScene, report: Personal, t: Translate) {
         <p>{t("web.wrapped.episodes", { count: run.episodes })}</p>
         {run.day && <p>{formatDate(run.day, "medium")}</p>}
       </TitleFeature>,
+      run.backdrop_url,
     );
   if (rewatch?.watches)
     add(
@@ -195,19 +222,10 @@ function addPersonalScenes(add: AddScene, report: Personal, t: Translate) {
       <TitleFeature heading={t("web.wrapped.rewatch")} item={rewatch}>
         <p>{t("web.wrapped.watches", { count: rewatch.watches })}</p>
       </TitleFeature>,
+      rewatch.backdrop_url,
     );
   if (report.actor && report.actor_titles)
-    add(
-      "actor",
-      <>
-        <div className="wr-spotlight" aria-hidden="true" />
-        <h2>{t("web.wrapped.actor")}</h2>
-        <strong className="wr-stat">
-          <bdi>{report.actor}</bdi>
-        </strong>
-        <p>{t("web.wrapped.actorTitles", { count: report.actor_titles })}</p>
-      </>,
-    );
+    add("actor", <Actor report={report} />, report.actor_works?.[0]?.backdrop_url);
   if (report.genre || report.decade)
     add(
       "taste",
@@ -215,9 +233,13 @@ function addPersonalScenes(add: AddScene, report: Personal, t: Translate) {
         heading={t("web.wrapped.taste")}
         first={report.genre ?? ""}
         second={report.decade ? t("web.wrapped.decade", { year: numberText(report.decade) }) : ""}
+        firstTitle={report.genre_title}
+        secondTitle={report.decade_title}
       />,
+      (report.genre_title ?? report.decade_title)?.backdrop_url,
     );
-  if ((report.longest_streak ?? 0) > 1) add("streak", <Streak report={report} />);
+  if ((report.longest_streak ?? 0) > 1)
+    add("streak", <Streak report={report} />, report.streak_title?.backdrop_url);
   add(
     "rhythm",
     <Rhythm
@@ -241,6 +263,7 @@ function addPersonalScenes(add: AddScene, report: Personal, t: Translate) {
       <TitleFeature heading={t("web.wrapped.latestTitle")} item={latest}>
         {latest.day && <p>{formatDate(latest.day, "medium")}</p>}
       </TitleFeature>,
+      latest.backdrop_url,
     );
 }
 
@@ -257,20 +280,44 @@ function scenesFor(
 ) {
   const scenes: { id: string; body: ReactNode }[] = [];
   if (!report) return scenes;
-  const add: AddScene = (id, body) => {
-    if (body) scenes.push({ id, body });
+  // A still must belong to the fact on its scene. Without one, leave it out.
+  const add: AddScene = (id, body, backdrop) => {
+    if (!body) return;
+    scenes.push({
+      id,
+      body: (
+        <>
+          <Backdrop src={backdrop} />
+          {body}
+        </>
+      ),
+    });
   };
-  add("time", <Time report={report} server={server} />);
+  const personal = report.kind === "personal" ? report : undefined;
+  const favorite = personal && reportTitles(personal)[0];
+  add("time", <Time report={report} server={server} />, favorite?.backdrop_url);
   if (report.kind === "personal" && (report.first_watched_at || report.imports.length))
-    add("origins", <Origins report={report} />);
+    add("origins", <Origins report={report} />, report.origin_title?.backdrop_url);
   if (report.watch_seconds <= 0) return scenes;
 
   if (report.kind === "personal") addPersonalScenes(add, report, t);
   else if (server) addServerScenes(add, report, server, onClose);
 
-  const sign = report.kind === "personal" ? watchingSign(report) : null;
-  if (report.kind === "personal" && sign)
-    add("sign", <WatchingSignScene sign={sign} report={report} />);
+  const habits = personal ? viewingHabits(personal, t) : [];
+  // Each card already names its own title, so the scene takes the first one's still.
+  if (habits.length >= 2)
+    add(
+      "habits",
+      <HabitCards habits={habits} />,
+      habits.find((habit) => habit.item)?.item?.backdrop_url,
+    );
+  const style = report.kind === "personal" ? watchingStyle(report) : null;
+  if (report.kind === "personal" && style)
+    add(
+      "style",
+      <WatchingStyleScene style={style} report={report} />,
+      (styleTitle(style, report) ?? wallTitles(report).at(-1))?.backdrop_url,
+    );
   const stats = report.kind === "personal" ? personalStats(report, t) : server?.stats;
   add(
     "finale",
@@ -281,7 +328,7 @@ function scenesFor(
         runtime={duration(report.watch_seconds)}
         stats={stats}
         months={report.months}
-        sign={sign ? t(`web.wrapped.signs.${sign}.name`) : undefined}
+        watchingStyle={style ? t(`web.wrapped.style.${style}.name`) : undefined}
         estimate={report.estimated ? t("web.wrapped.estimated") : undefined}
       />
     ),

@@ -17,3 +17,20 @@ export function monthName(index: number, month: "long" | "short" | "narrow" = "l
     new Date(2000, index, 1),
   );
 }
+
+export function dayCount(days: number) {
+  return new Intl.NumberFormat(formatLocale(), {
+    style: "unit",
+    unit: "day",
+    unitDisplay: "long",
+  }).format(days);
+}
+
+/** ISO weekday name, where 1 is Monday. */
+export function weekdayName(iso: number) {
+  return new Intl.DateTimeFormat(formatLocale(), {
+    weekday: "long",
+    calendar: "gregory",
+    timeZone: "UTC",
+  }).format(Date.UTC(2024, 0, iso));
+}

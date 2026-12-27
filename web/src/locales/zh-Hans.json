@@ -87055,7 +87055,7 @@
   "web.admin.tasks.task.reconcile_requests.description": [
     {
       "type": 0,
-      "value": "对照Radarr、Sonarr和Silo目录检查已批准和进行中的媒体请求"
+      "value": "对照请求插件和Silo目录检查已批准和进行中的媒体请求"
     }
   ],
   "web.admin.tasks.task.reconcile_requests.name": [
@@ -87127,7 +87127,7 @@
   "web.admin.tasks.task.refresh_request_downloads.description": [
     {
       "type": 0,
-      "value": "刷新Radarr、Sonarr或其他请求插件正在下载的媒体请求的下载进度"
+      "value": "刷新请求插件正在下载的媒体请求的下载进度"
     }
   ],
   "web.admin.tasks.task.refresh_request_downloads.name": [
@@ -175647,7 +175647,7 @@
   "web.wrapped.actor": [
     {
       "type": 0,
-      "value": "最常出现的演员"
+      "value": "最常出现在你屏幕上"
     }
   ],
   "web.wrapped.actorTitles": [
@@ -175658,11 +175658,15 @@
         "other": {
           "value": [
             {
+              "type": 0,
+              "value": "出现在你看过的"
+            },
+            {
               "type": 7
             },
             {
               "type": 0,
-              "value": "部不同作品"
+              "value": "部作品中"
             }
           ]
         }
@@ -175814,6 +175818,165 @@
       "value": "年度首部观看的作品"
     }
   ],
+  "web.wrapped.habits.heading": [
+    {
+      "type": 0,
+      "value": "你今年的观看习惯"
+    }
+  ],
+  "web.wrapped.habits.premiere.label": [
+    {
+      "type": 0,
+      "value": "播出当天观看"
+    }
+  ],
+  "web.wrapped.habits.premiere.line": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": "有"
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "集是你在播出当天看的。"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.habits.sampler.label": [
+    {
+      "type": 0,
+      "value": "每部各看一集"
+    }
+  ],
+  "web.wrapped.habits.sampler.line": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "今年你看过的"
+            },
+            {
+              "type": 1,
+              "value": "total"
+            },
+            {
+              "type": 0,
+              "value": "部剧集中，有"
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "部各看了一集。"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.habits.season.label": [
+    {
+      "type": 0,
+      "value": "整季连看"
+    }
+  ],
+  "web.wrapped.habits.season.line": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "你用"
+            },
+            {
+              "type": 1,
+              "value": "days"
+            },
+            {
+              "type": 0,
+              "value": "看完了"
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": "第"
+            },
+            {
+              "type": 1,
+              "value": "season"
+            },
+            {
+              "type": 0,
+              "value": "季（共"
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "集）。"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.habits.weekday.label": [
+    {
+      "type": 0,
+      "value": "观看最多的日子"
+    }
+  ],
+  "web.wrapped.habits.weekday.line": [
+    {
+      "type": 1,
+      "value": "day"
+    },
+    {
+      "type": 0,
+      "value": "是你看得最多的日子，全年共"
+    },
+    {
+      "type": 1,
+      "value": "duration"
+    },
+    {
+      "type": 0,
+      "value": "。"
+    }
+  ],
   "web.wrapped.imported": [
     {
       "type": 0,
@@ -175832,12 +175995,6 @@
     {
       "type": 0,
       "value": "重温填满你这一年的故事，看看它们透露了你的哪些特质。"
-    }
-  ],
-  "web.wrapped.inviteDismiss": [
-    {
-      "type": 0,
-      "value": "隐藏Wrapped提醒，直到明年"
     }
   ],
   "web.wrapped.inviteLater": [
@@ -176033,142 +176190,6 @@
       "value": "无法分享摘要图片。请使用“保存PNG”下载。"
     }
   ],
-  "web.wrapped.signs.binger.name": [
-    {
-      "type": 0,
-      "value": "彗星"
-    }
-  ],
-  "web.wrapped.signs.binger.reading": [
-    {
-      "type": 0,
-      "value": "一旦被某部剧集吸引，你就会在故事里一路飞驰。至于在片尾字幕处停下？完全随你心意。"
-    }
-  ],
-  "web.wrapped.signs.card": [
-    {
-      "type": 0,
-      "value": "我今年的星座："
-    },
-    {
-      "type": 1,
-      "value": "sign"
-    }
-  ],
-  "web.wrapped.signs.cardPrivacy": [
-    {
-      "type": 0,
-      "value": "仅包含年份、汇总数据、每月图表和你的星座。不包含个人资料名称、片名和观看日期。"
-    }
-  ],
-  "web.wrapped.signs.cinephile.name": [
-    {
-      "type": 0,
-      "value": "丝绒幕布"
-    }
-  ],
-  "web.wrapped.signs.cinephile.reading": [
-    {
-      "type": 0,
-      "value": "完整的故事最适合你。你钟爱那些构建起整个世界、又懂得适时落幕的电影。"
-    }
-  ],
-  "web.wrapped.signs.explorer.name": [
-    {
-      "type": 0,
-      "value": "展开的地图"
-    }
-  ],
-  "web.wrapped.signs.explorer.reading": [
-    {
-      "type": 0,
-      "value": "好奇心带你奔向四面八方。你在整个媒体库中自在漫游，总让大家猜不到你下一部看什么。"
-    }
-  ],
-  "web.wrapped.signs.footnote": [
-    {
-      "type": 0,
-      "value": "根据你的观看记录得出。全程未请教任何星球。"
-    }
-  ],
-  "web.wrapped.signs.heading": [
-    {
-      "type": 0,
-      "value": "你今年的星座"
-    }
-  ],
-  "web.wrapped.signs.loyalist.name": [
-    {
-      "type": 0,
-      "value": "船锚"
-    }
-  ],
-  "web.wrapped.signs.loyalist.reading": [
-    {
-      "type": 0,
-      "value": "其他剧集都在礼貌地排队等候。你在心爱的剧集里抛下锚，一直待到每个角落都熟悉无比。"
-    }
-  ],
-  "web.wrapped.signs.moon.dawn": [
-    {
-      "type": 0,
-      "value": "晨间月亮：你喜欢伴着一段正在上演的故事开启新的一天。"
-    }
-  ],
-  "web.wrapped.signs.moon.day": [
-    {
-      "type": 0,
-      "value": "日间月亮：想享受好故事，你从不等到晚上。"
-    }
-  ],
-  "web.wrapped.signs.moon.evening": [
-    {
-      "type": 0,
-      "value": "傍晚月亮：你偏爱经典时段——白日渐缓，屏幕亮起。"
-    }
-  ],
-  "web.wrapped.signs.moon.night": [
-    {
-      "type": 0,
-      "value": "夜间月亮：当世界安静下来，你最爱的故事最为闪耀。"
-    }
-  ],
-  "web.wrapped.signs.oldSoul.name": [
-    {
-      "type": 0,
-      "value": "琥珀灯笼"
-    }
-  ],
-  "web.wrapped.signs.oldSoul.reading": [
-    {
-      "type": 0,
-      "value": "别人都在追逐最新上映的作品，你却从容地挑选经典。好故事永不褪色，你深知这一点。"
-    }
-  ],
-  "web.wrapped.signs.rewatcher.name": [
-    {
-      "type": 0,
-      "value": "归来之星"
-    }
-  ],
-  "web.wrapped.signs.rewatcher.reading": [
-    {
-      "type": 0,
-      "value": "明明知道结局，你还是会按下播放。在别人以为故事已经讲完的地方，你总能发现新的细节。"
-    }
-  ],
-  "web.wrapped.signs.ritual.name": [
-    {
-      "type": 0,
-      "value": "恒定潮汐"
-    }
-  ],
-  "web.wrapped.signs.ritual.reading": [
-    {
-      "type": 0,
-      "value": "像潮汐一样，你保持着自然的节奏。你日复一日为故事留出时间，连日历都快习以为常了。"
-    }
-  ],
   "web.wrapped.step": [
     {
       "type": 0,
@@ -176195,6 +176216,430 @@
     {
       "type": 0,
       "value": "最长连续观看记录"
+    }
+  ],
+  "web.wrapped.streakTitle": [
+    {
+      "type": 0,
+      "value": "这几天看得最多的："
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "web.wrapped.style.binger.name": [
+    {
+      "type": 0,
+      "value": "就再看一集"
+    }
+  ],
+  "web.wrapped.style.binger.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "你一天之内看了"
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": "的"
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "集。"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.binger.tease": [
+    {
+      "type": 0,
+      "value": "你说只看一集的时候，没有人会信。"
+    }
+  ],
+  "web.wrapped.style.card": [
+    {
+      "type": 0,
+      "value": "我的观看风格："
+    },
+    {
+      "type": 1,
+      "value": "style"
+    }
+  ],
+  "web.wrapped.style.cardPrivacy": [
+    {
+      "type": 0,
+      "value": "仅包含年份、汇总数字、月度图表和你的观看风格，不包含个人资料名称、作品标题和观看日期。"
+    }
+  ],
+  "web.wrapped.style.cinephile.name": [
+    {
+      "type": 0,
+      "value": "电影优先"
+    }
+  ],
+  "web.wrapped.style.cinephile.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "你今年看了"
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "部电影。"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.cinephile.tease": [
+    {
+      "type": 0,
+      "value": "一部剧集要你追好几季时，你会礼貌地改选一部电影。"
+    }
+  ],
+  "web.wrapped.style.explorer.name": [
+    {
+      "type": 0,
+      "value": "什么都看一点"
+    }
+  ],
+  "web.wrapped.style.explorer.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "你共看了"
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "部不同的电影和剧集单集，没有哪种习惯占上风。"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.explorer.tease": [
+    {
+      "type": 0,
+      "value": "就算翻遍你的观看记录，也没人猜得到你下一部会看什么。"
+    }
+  ],
+  "web.wrapped.style.heading": [
+    {
+      "type": 0,
+      "value": "你的观看风格"
+    }
+  ],
+  "web.wrapped.style.loyalist.name": [
+    {
+      "type": 0,
+      "value": "一整年追一部剧"
+    }
+  ],
+  "web.wrapped.style.loyalist.proof": [
+    {
+      "type": 0,
+      "value": "你今年花了"
+    },
+    {
+      "type": 1,
+      "value": "duration"
+    },
+    {
+      "type": 0,
+      "value": "观看"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "。"
+    }
+  ],
+  "web.wrapped.style.loyalist.tease": [
+    {
+      "type": 0,
+      "value": "你大概会不知不觉就哼起它的主题曲。"
+    }
+  ],
+  "web.wrapped.style.oldSoul.name": [
+    {
+      "type": 0,
+      "value": "新片可以等等"
+    }
+  ],
+  "web.wrapped.style.oldSoul.proof": [
+    {
+      "type": 0,
+      "value": "你花在"
+    },
+    {
+      "type": 1,
+      "value": "decade"
+    },
+    {
+      "type": 0,
+      "value": "作品上的时间比其他任何年代都多。"
+    }
+  ],
+  "web.wrapped.style.oldSoul.tease": [
+    {
+      "type": 0,
+      "value": "新片让别人先去试，你直奔经典。"
+    }
+  ],
+  "web.wrapped.style.premiere.name": [
+    {
+      "type": 0,
+      "value": "抢先按下播放"
+    }
+  ],
+  "web.wrapped.style.premiere.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "你有"
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "集是在播出当天看的。"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.premiere.tease": [
+    {
+      "type": 0,
+      "value": "没人有机会给你剧透新的一集。"
+    }
+  ],
+  "web.wrapped.style.rewatcher.name": [
+    {
+      "type": 0,
+      "value": "最爱循环播放"
+    }
+  ],
+  "web.wrapped.style.rewatcher.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "你从头到尾看了"
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "遍。"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.rewatcher.tease": [
+    {
+      "type": 0,
+      "value": "媒体库里有一大堆你从没看过的电影，你还是选了这一部。"
+    }
+  ],
+  "web.wrapped.style.ritual.name": [
+    {
+      "type": 0,
+      "value": "每天准时报到"
+    }
+  ],
+  "web.wrapped.style.ritual.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "你最长连续观看了"
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "天。"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.ritual.tease": [
+    {
+      "type": 0,
+      "value": "你每天按下播放，比大多数火车到站还准时。"
+    }
+  ],
+  "web.wrapped.style.sampler.name": [
+    {
+      "type": 0,
+      "value": "每部剧都试试"
+    }
+  ],
+  "web.wrapped.style.sampler.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "今年你看过的"
+            },
+            {
+              "type": 1,
+              "value": "total"
+            },
+            {
+              "type": 0,
+              "value": "部剧集中，有"
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "部各看了一集。"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.sampler.tease": [
+    {
+      "type": 0,
+      "value": "你会先给很多剧集一个机会，再决定哪些值得接着看。"
+    }
+  ],
+  "web.wrapped.style.season.name": [
+    {
+      "type": 0,
+      "value": "一口气看完一季"
+    }
+  ],
+  "web.wrapped.style.season.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "你用"
+            },
+            {
+              "type": 1,
+              "value": "days"
+            },
+            {
+              "type": 0,
+              "value": "看完了"
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": "的一整季（共"
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "集）。"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.season.tease": [
+    {
+      "type": 0,
+      "value": "一整季都已上线时，你觉得没必要拖上好几个月。"
     }
   ],
   "web.wrapped.taste": [

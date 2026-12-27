@@ -85780,11 +85780,23 @@
           "actor": {
             "type": "string"
           },
+          "actor_photo_url": {
+            "format": "uri-reference",
+            "type": "string"
+          },
           "actor_titles": {
             "description": "Distinct movies and series featuring this actor",
             "format": "int64",
             "minimum": 1,
             "type": "integer"
+          },
+          "actor_works": {
+            "description": "Watched titles featuring this actor, by watch time, highest first",
+            "items": {
+              "$ref": "#/components/schemas/WrappedTitle"
+            },
+            "maxItems": 4,
+            "type": "array"
           },
           "busiest_day": {
             "description": "Local date with the most watch time, earliest on ties",
@@ -85800,6 +85812,10 @@
             "description": "First year of the release decade with the most watch time",
             "format": "int64",
             "type": "integer"
+          },
+          "decade_title": {
+            "$ref": "#/components/schemas/WrappedTitle",
+            "description": "Most watched title from the leading release decade"
           },
           "episode_run": {
             "$ref": "#/components/schemas/WrappedTitle",
@@ -85828,6 +85844,10 @@
           "genre": {
             "description": "Genre with the most watch time",
             "type": "string"
+          },
+          "genre_title": {
+            "$ref": "#/components/schemas/WrappedTitle",
+            "description": "Most watched title in the leading genre"
           },
           "imports": {
             "description": "First recorded imports by service across all years, earliest first",
@@ -85870,13 +85890,59 @@
             "format": "int64",
             "type": "integer"
           },
+          "origin_title": {
+            "$ref": "#/components/schemas/WrappedTitle",
+            "description": "Title of the stream at first_watched_at"
+          },
+          "premiere_episodes": {
+            "description": "Episodes of any series that first qualified on the local date they aired, excluding any that qualified in an earlier year",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "premiere_title": {
+            "$ref": "#/components/schemas/WrappedTitle",
+            "description": "Series with the most of those premiere episodes, counted in its episodes field"
+          },
           "rewatch": {
             "$ref": "#/components/schemas/WrappedTitle",
             "description": "Movie with the most verified separate viewings, starting at two measured sessions that reach at least 90% from near the start"
           },
+          "season_days": {
+            "description": "Local dates from the first to the last completed episode of that season, inclusive",
+            "format": "int64",
+            "maximum": 7,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "season_number": {
+            "format": "int64",
+            "minimum": 1,
+            "type": "integer"
+          },
+          "season_title": {
+            "$ref": "#/components/schemas/WrappedTitle",
+            "description": "Series with the longest season, of at least six episodes, completed for the first time within seven local dates. Its episodes field counts the season's episodes the profile can access"
+          },
+          "series": {
+            "description": "Distinct series with a qualifying episode in the year",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "series_sampled": {
+            "description": "Those series with exactly one qualifying episode in the year",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
           "streak_start": {
             "format": "date",
             "type": "string"
+          },
+          "streak_title": {
+            "$ref": "#/components/schemas/WrappedTitle",
+            "description": "Most watched title during the longest streak"
           },
           "top_movies": {
             "description": "Movies by watch time, highest first",
@@ -85910,6 +85976,18 @@
             "minimum": 0,
             "type": "number"
           },
+          "weekday": {
+            "description": "ISO weekday with the most watch time, from 1 for Monday to 7 for Sunday",
+            "format": "int64",
+            "maximum": 7,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "weekday_seconds": {
+            "format": "double",
+            "minimum": 0,
+            "type": "number"
+          },
           "year": {
             "format": "int64",
             "type": "integer"
@@ -85932,6 +86010,10 @@
       "WrappedTitle": {
         "additionalProperties": false,
         "properties": {
+          "backdrop_url": {
+            "format": "uri-reference",
+            "type": "string"
+          },
           "day": {
             "format": "date",
             "type": "string"

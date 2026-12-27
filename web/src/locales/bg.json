@@ -94575,7 +94575,7 @@
   "web.admin.tasks.task.reconcile_requests.description": [
     {
       "type": 0,
-      "value": "Проверява одобрените и активните заявки за съдържание спрямо Radarr, Sonarr и каталога на Silo"
+      "value": "Проверява одобрените и активните заявки за съдържание спрямо плъгините за заявки и каталога на Silo"
     }
   ],
   "web.admin.tasks.task.reconcile_requests.name": [
@@ -94647,7 +94647,7 @@
   "web.admin.tasks.task.refresh_request_downloads.description": [
     {
       "type": 0,
-      "value": "Опреснява напредъка на изтеглянето на заявките за съдържание, които Radarr, Sonarr или друг плъгин за заявки изтегля"
+      "value": "Опреснява напредъка на изтеглянето на заявките за съдържание, които се изтеглят от плъгин за заявки"
     }
   ],
   "web.admin.tasks.task.refresh_request_downloads.name": [
@@ -190753,7 +190753,7 @@
   "web.wrapped.actor": [
     {
       "type": 0,
-      "value": "Повтарящ се актьор"
+      "value": "Най-често на екрана ви"
     }
   ],
   "web.wrapped.actorTitles": [
@@ -190764,22 +190764,30 @@
         "one": {
           "value": [
             {
+              "type": 0,
+              "value": "Участва в "
+            },
+            {
               "type": 7
             },
             {
               "type": 0,
-              "value": " отделно заглавие"
+              "value": " заглавие, което гледахте"
             }
           ]
         },
         "other": {
           "value": [
             {
+              "type": 0,
+              "value": "Участва в "
+            },
+            {
               "type": 7
             },
             {
               "type": 0,
-              "value": " отделни заглавия"
+              "value": " заглавия, които гледахте"
             }
           ]
         }
@@ -190960,6 +190968,258 @@
       "value": "Първо заглавие за годината"
     }
   ],
+  "web.wrapped.habits.heading": [
+    {
+      "type": 0,
+      "value": "Вашите навици тази година"
+    }
+  ],
+  "web.wrapped.habits.premiere.label": [
+    {
+      "type": 0,
+      "value": "Гледано в деня на излъчване"
+    }
+  ],
+  "web.wrapped.habits.premiere.line": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Гледахте "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " епизод от сериала "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " в деня на излъчването му."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Гледахте "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " епизода от сериала "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " в деня на излъчването им."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.habits.sampler.label": [
+    {
+      "type": 0,
+      "value": "По един епизод"
+    }
+  ],
+  "web.wrapped.habits.sampler.line": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Тази година гледахте само един епизод от "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " сериал от общо "
+            },
+            {
+              "type": 1,
+              "value": "total"
+            },
+            {
+              "type": 0,
+              "value": "."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Тази година гледахте само по един епизод от "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " сериала от общо "
+            },
+            {
+              "type": 1,
+              "value": "total"
+            },
+            {
+              "type": 0,
+              "value": "."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.habits.season.label": [
+    {
+      "type": 0,
+      "value": "Цял сезон наведнъж"
+    }
+  ],
+  "web.wrapped.habits.season.line": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Изгледахте сезон "
+            },
+            {
+              "type": 1,
+              "value": "season"
+            },
+            {
+              "type": 0,
+              "value": " от сериала "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " ("
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " епизод) за "
+            },
+            {
+              "type": 1,
+              "value": "days"
+            },
+            {
+              "type": 0,
+              "value": "."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Изгледахте сезон "
+            },
+            {
+              "type": 1,
+              "value": "season"
+            },
+            {
+              "type": 0,
+              "value": " от сериала "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " ("
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " епизода) за "
+            },
+            {
+              "type": 1,
+              "value": "days"
+            },
+            {
+              "type": 0,
+              "value": "."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.habits.weekday.label": [
+    {
+      "type": 0,
+      "value": "Най-активен ден"
+    }
+  ],
+  "web.wrapped.habits.weekday.line": [
+    {
+      "type": 0,
+      "value": "Най-активният ви ден беше "
+    },
+    {
+      "type": 1,
+      "value": "day"
+    },
+    {
+      "type": 0,
+      "value": ", с общо "
+    },
+    {
+      "type": 1,
+      "value": "duration"
+    },
+    {
+      "type": 0,
+      "value": " гледане през годината."
+    }
+  ],
   "web.wrapped.imported": [
     {
       "type": 0,
@@ -190974,12 +191234,6 @@
     {
       "type": 0,
       "value": "Припомнете си историите, които изпълниха годината ви, и вижте какво разказват те за вас."
-    }
-  ],
-  "web.wrapped.inviteDismiss": [
-    {
-      "type": 0,
-      "value": "Скриване на напомнянето за Wrapped до следващата година"
     }
   ],
   "web.wrapped.inviteLater": [
@@ -191190,142 +191444,6 @@
       "value": "Не можа да се сподели обобщаващото изображение. Използвайте бутона „Запазване като PNG“, за да го изтеглите."
     }
   ],
-  "web.wrapped.signs.binger.name": [
-    {
-      "type": 0,
-      "value": "Кометата"
-    }
-  ],
-  "web.wrapped.signs.binger.reading": [
-    {
-      "type": 0,
-      "value": "Щом един сериал ви грабне, прелитате през историята на един дъх. Спирането на финалните надписи за вас е напълно по желание."
-    }
-  ],
-  "web.wrapped.signs.card": [
-    {
-      "type": 0,
-      "value": "Моят знак тази година: "
-    },
-    {
-      "type": 1,
-      "value": "sign"
-    }
-  ],
-  "web.wrapped.signs.cardPrivacy": [
-    {
-      "type": 0,
-      "value": "Включва само годината, обобщените бройки, месечна диаграма и вашия знак. Не включва имена на профили, заглавия и дати на гледане."
-    }
-  ],
-  "web.wrapped.signs.cinephile.name": [
-    {
-      "type": 0,
-      "value": "Кадифената завеса"
-    }
-  ],
-  "web.wrapped.signs.cinephile.reading": [
-    {
-      "type": 0,
-      "value": "Най-добре ви приляга завършена история. Обичате филм, който изгражда цял свят и все пак знае кога да спусне завесата."
-    }
-  ],
-  "web.wrapped.signs.explorer.name": [
-    {
-      "type": 0,
-      "value": "Отворената карта"
-    }
-  ],
-  "web.wrapped.signs.explorer.reading": [
-    {
-      "type": 0,
-      "value": "Любопитството ви води във всички посоки. Бродите из цялата библиотека и всички се чудят какво ще изберете следващо."
-    }
-  ],
-  "web.wrapped.signs.footnote": [
-    {
-      "type": 0,
-      "value": "Въз основа на историята ви на гледане. Планетите не бяха питани."
-    }
-  ],
-  "web.wrapped.signs.heading": [
-    {
-      "type": 0,
-      "value": "Вашият знак тази година"
-    }
-  ],
-  "web.wrapped.signs.loyalist.name": [
-    {
-      "type": 0,
-      "value": "Котвата"
-    }
-  ],
-  "web.wrapped.signs.loyalist.reading": [
-    {
-      "type": 0,
-      "value": "Другите сериали учтиво чакат реда си. Вие пускате котва в любим сериал и оставате, докато всеки ъгъл ви стане познат."
-    }
-  ],
-  "web.wrapped.signs.moon.dawn": [
-    {
-      "type": 0,
-      "value": "Утринна луна: обичате да започвате деня с история, която вече тече."
-    }
-  ],
-  "web.wrapped.signs.moon.day": [
-    {
-      "type": 0,
-      "value": "Дневна луна: никога не чакате вечерта, за да се насладите на хубава история."
-    }
-  ],
-  "web.wrapped.signs.moon.evening": [
-    {
-      "type": 0,
-      "value": "Вечерна луна: предпочитате класическия час, когато денят забавя ход и екранът засиява."
-    }
-  ],
-  "web.wrapped.signs.moon.night": [
-    {
-      "type": 0,
-      "value": "Нощна луна: любимите ви истории блестят най-ярко, щом светът утихне."
-    }
-  ],
-  "web.wrapped.signs.oldSoul.name": [
-    {
-      "type": 0,
-      "value": "Кехлибареният фенер"
-    }
-  ],
-  "web.wrapped.signs.oldSoul.reading": [
-    {
-      "type": 0,
-      "value": "Всички останали гонят най-новите премиери, а вие спокойно избирате класиката. Великите истории никога не избледняват и вие го знаете."
-    }
-  ],
-  "web.wrapped.signs.rewatcher.name": [
-    {
-      "type": 0,
-      "value": "Завръщащата се звезда"
-    }
-  ],
-  "web.wrapped.signs.rewatcher.reading": [
-    {
-      "type": 0,
-      "value": "Вече знаете края, но въпреки това пускате отново. Забелязвате нови детайли там, където другите смятат, че историята е приключила."
-    }
-  ],
-  "web.wrapped.signs.ritual.name": [
-    {
-      "type": 0,
-      "value": "Постоянният прилив"
-    }
-  ],
-  "web.wrapped.signs.ritual.reading": [
-    {
-      "type": 0,
-      "value": "Подобно на прилива, следвате естествен ритъм. Отделяте време за история ден след ден и календарът ви почти го очаква."
-    }
-  ],
   "web.wrapped.step": [
     {
       "type": 0,
@@ -191348,6 +191466,594 @@
     {
       "type": 0,
       "value": "Най-дълга поредица от дни с гледане"
+    }
+  ],
+  "web.wrapped.streakTitle": [
+    {
+      "type": 0,
+      "value": "Най-гледано през тези дни: "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "web.wrapped.style.binger.name": [
+    {
+      "type": 0,
+      "value": "Само още един епизод"
+    }
+  ],
+  "web.wrapped.style.binger.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Гледахте "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " епизод от сериала "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " за един ден."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Гледахте "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " епизода от сериала "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " за един ден."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.binger.tease": [
+    {
+      "type": 0,
+      "value": "Никой не ви вярва, когато казвате, че ще гледате само един епизод."
+    }
+  ],
+  "web.wrapped.style.card": [
+    {
+      "type": 0,
+      "value": "Моят стил на гледане: "
+    },
+    {
+      "type": 1,
+      "value": "style"
+    }
+  ],
+  "web.wrapped.style.cardPrivacy": [
+    {
+      "type": 0,
+      "value": "Включва само годината, обобщените бройки, месечна диаграма и вашия стил на гледане. Не включва имена на профили, заглавия и дати на гледане."
+    }
+  ],
+  "web.wrapped.style.cinephile.name": [
+    {
+      "type": 0,
+      "value": "Първо филмите"
+    }
+  ],
+  "web.wrapped.style.cinephile.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Тази година гледахте "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " филм."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Тази година гледахте "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " филма."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.cinephile.tease": [
+    {
+      "type": 0,
+      "value": "Когато един сериал ви поиска няколко сезона, вие учтиво избирате филм."
+    }
+  ],
+  "web.wrapped.style.explorer.name": [
+    {
+      "type": 0,
+      "value": "По малко от всичко"
+    }
+  ],
+  "web.wrapped.style.explorer.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Гледахте "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " филм или епизод и нито един навик не надделя."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Гледахте "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " различни филма и епизода и нито един навик не надделя."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.explorer.tease": [
+    {
+      "type": 0,
+      "value": "Който и да погледне историята ви, не може да познае какво ще пуснете после."
+    }
+  ],
+  "web.wrapped.style.heading": [
+    {
+      "type": 0,
+      "value": "Вашият стил на гледане"
+    }
+  ],
+  "web.wrapped.style.loyalist.name": [
+    {
+      "type": 0,
+      "value": "Един сериал цяла година"
+    }
+  ],
+  "web.wrapped.style.loyalist.proof": [
+    {
+      "type": 0,
+      "value": "Тази година прекарахте "
+    },
+    {
+      "type": 1,
+      "value": "duration"
+    },
+    {
+      "type": 0,
+      "value": " в гледане на сериала "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.wrapped.style.loyalist.tease": [
+    {
+      "type": 0,
+      "value": "Сигурно си тананикате началната песен, без дори да забелязвате."
+    }
+  ],
+  "web.wrapped.style.oldSoul.name": [
+    {
+      "type": 0,
+      "value": "Новото може да почака"
+    }
+  ],
+  "web.wrapped.style.oldSoul.proof": [
+    {
+      "type": 0,
+      "value": "Прекарахте повече време със заглавия от "
+    },
+    {
+      "type": 1,
+      "value": "decade"
+    },
+    {
+      "type": 0,
+      "value": ", отколкото от което и да е друго десетилетие."
+    }
+  ],
+  "web.wrapped.style.oldSoul.tease": [
+    {
+      "type": 0,
+      "value": "Оставяте другите да изпробват новите заглавия, а вие отивате направо при класиката."
+    }
+  ],
+  "web.wrapped.style.premiere.name": [
+    {
+      "type": 0,
+      "value": "Още в деня на премиерата"
+    }
+  ],
+  "web.wrapped.style.premiere.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Гледахте "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " епизод в деня на излъчването му."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Гледахте "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " епизода в деня на излъчването им."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.premiere.tease": [
+    {
+      "type": 0,
+      "value": "Никой не успява да ви развали изненадата от нов епизод."
+    }
+  ],
+  "web.wrapped.style.rewatcher.name": [
+    {
+      "type": 0,
+      "value": "Любимото – отново и отново"
+    }
+  ],
+  "web.wrapped.style.rewatcher.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Изгледахте филма "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " от начало до край "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " път."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Изгледахте филма "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " от начало до край "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " пъти."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.rewatcher.tease": [
+    {
+      "type": 0,
+      "value": "Имате цяла библиотека с филми, които не сте гледали, а пак избрахте този."
+    }
+  ],
+  "web.wrapped.style.ritual.name": [
+    {
+      "type": 0,
+      "value": "Точно по график"
+    }
+  ],
+  "web.wrapped.style.ritual.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Най-дългият ви период на гледане без прекъсване беше "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " ден."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Най-дългият ви период на гледане без прекъсване беше "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " дни подред."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.ritual.tease": [
+    {
+      "type": 0,
+      "value": "Пускате нещо всеки ден по-редовно, отколкото пристигат повечето влакове."
+    }
+  ],
+  "web.wrapped.style.sampler.name": [
+    {
+      "type": 0,
+      "value": "Шанс за всеки сериал"
+    }
+  ],
+  "web.wrapped.style.sampler.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Тази година гледахте един епизод от "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " сериал от общо "
+            },
+            {
+              "type": 1,
+              "value": "total"
+            },
+            {
+              "type": 0,
+              "value": "."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Тази година гледахте по един епизод от "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " сериала от общо "
+            },
+            {
+              "type": 1,
+              "value": "total"
+            },
+            {
+              "type": 0,
+              "value": "."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.sampler.tease": [
+    {
+      "type": 0,
+      "value": "Давате шанс на много сериали, преди да решите към кои си струва да се върнете."
+    }
+  ],
+  "web.wrapped.style.season.name": [
+    {
+      "type": 0,
+      "value": "Цял сезон без прекъсване"
+    }
+  ],
+  "web.wrapped.style.season.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Изгледахте цял сезон от сериала "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " ("
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " епизод) за "
+            },
+            {
+              "type": 1,
+              "value": "days"
+            },
+            {
+              "type": 0,
+              "value": "."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Изгледахте цял сезон от сериала "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " ("
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " епизода) за "
+            },
+            {
+              "type": 1,
+              "value": "days"
+            },
+            {
+              "type": 0,
+              "value": "."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.season.tease": [
+    {
+      "type": 0,
+      "value": "Когато цял сезон е наличен, не виждате смисъл да го разтягате с месеци."
     }
   ],
   "web.wrapped.taste": [

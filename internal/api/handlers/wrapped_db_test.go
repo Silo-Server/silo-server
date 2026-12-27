@@ -8,7 +8,6 @@ import (
 
 	"github.com/google/uuid"
 
-	"github.com/Silo-Server/silo-server/internal/artworkurl"
 	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/catalog/filesplit"
 	"github.com/Silo-Server/silo-server/internal/catalog/reattribute"
@@ -233,6 +232,7 @@ func TestWrappedProfileHistoryDB(t *testing.T) {
 	t.Run("episode linked after a split", func(t *testing.T) { checkWrappedEpisodeLink(t, svc) })
 	t.Run("multipart and brief episodes", func(t *testing.T) { checkWrappedPeriodRanking(t, svc) })
 	t.Run("highlights", func(t *testing.T) { checkWrappedHighlights(t, svc) })
+	t.Run("habits", func(t *testing.T) { checkWrappedHabits(t, svc) })
 	svc.Stores = testUserStoreProvider{store: newProfileTestStore(t)}
 	if _, err := svc.Read(ctx, viewer, 2024, "UTC"); !errors.Is(err, ErrWrappedUnavailable) {
 		t.Errorf("external profile read: %v, want unavailable", err)
@@ -351,9 +351,9 @@ func checkWrappedHighlights(t *testing.T, svc *WrappedService) {
 		INSERT INTO episodes (content_id, series_id, title, season_number, episode_number)
 		    VALUES ('ep2', 'show', 'Two', 1, 5), ('ep3', 'show', 'Three', 1, 6);
 		INSERT INTO episode_libraries (episode_id, media_folder_id) VALUES ('ep2', 1), ('ep3', 1);
-		UPDATE media_items SET year=1989, genres=ARRAY['Drama', 'Mystery'], poster_path='movie/poster/w780.jpg' WHERE content_id='movie';
-		UPDATE media_items SET year=2002, genres=ARRAY['Comedy','Drama'], poster_path='https://example.com/poster' WHERE content_id='show';
-		INSERT INTO people (id, name) VALUES (1, 'Lead'), (2, 'One title'), (3, 'Director');
+		UPDATE media_items SET year=1989, genres=ARRAY['Drama', 'Mystery'] WHERE content_id='movie';
+		UPDATE media_items SET year=2002, genres=ARRAY['Comedy','Drama'], poster_path='https://example.com/poster', backdrop_path='https://example.com/backdrop' WHERE content_id='show';
+		INSERT INTO people (id, name, photo_path) VALUES (1, 'Lead', 'https://example.com/lead'), (2, 'One title', ''), (3, 'Director', '');
 		INSERT INTO item_people (id, content_id, person_id, kind, "character") VALUES
 		    (1, 'movie', 1, 1, ''), (2, 'show', 1, 1, ''), (3, 'private', 1, 1, ''),
 		    (4, 'movie', 2, 1, 'One'), (5, 'movie', 2, 1, 'Two'), (6, 'movie', 2, 1, 'Three'),
@@ -386,8 +386,6 @@ func checkWrappedHighlights(t *testing.T, svc *WrappedService) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	signer := artworkurl.NewSigner("wrapped-test", time.Hour)
-	svc.Posters = artworkurl.NewItemPosters("wrapped-test", time.Hour, nil, signer)
 	svc.Details = catalog.NewDetailService(catalog.NewItemRepository(svc.Pool), nil, nil, nil, nil)
 	viewer := PersonalListViewer{UserID: 3, ProfileID: "default", Access: catalog.AccessFilter{DisabledLibraryIDs: []int{2}, ProfilePreferredLanguage: "fr"}}
 	got, err := svc.Read(ctx, viewer, 2024, "America/Los_Angeles")
@@ -402,8 +400,15 @@ func checkWrappedHighlights(t *testing.T, svc *WrappedService) {
 		got.MonthlyWinners[0].Title != "Cinéma" || got.MonthlyWinners[1].Title != "Series" || got.MonthlyWinners[1].WatchSeconds != 100 {
 		t.Fatalf("unexpected title highlights: %+v", got)
 	}
-	if _, ok := signer.SignedKey(got.Rewatch.PosterURL, time.Now()); !ok || got.TopSeries[0].PosterURL != "" {
-		t.Error("only stored artwork should receive a signed URL")
+	if got.TopSeries[0].PosterURL != "https://example.com/poster" || got.TopSeries[0].BackdropURL != "https://example.com/backdrop" {
+		t.Errorf("provider artwork is missing: %+v", got.TopSeries[0])
+	}
+	// Each fact's artwork must come from a title that fact is about.
+	if len(got.ActorWorks) != 2 || got.ActorWorks[0].Title != "Cinéma" || got.ActorWorks[1].Title != "Series" ||
+		got.ActorPhotoURL != "https://example.com/lead" || got.GenreTitle == nil || got.GenreTitle.Title != "Cinéma" ||
+		got.DecadeTitle == nil || got.DecadeTitle.Year != 1989 || got.StreakTitle == nil || got.StreakTitle.Title != "Cinéma" ||
+		got.OriginTitle == nil || got.OriginTitle.Title != "Cinéma" {
+		t.Errorf("fact titles: actor %+v, genre %+v, decade %+v, streak %+v, origin %+v", got.ActorWorks, got.GenreTitle, got.DecadeTitle, got.StreakTitle, got.OriginTitle)
 	}
 	if got.Actor != "Lead" || got.ActorTitles != 2 || got.Decade != 1980 || got.Genre != "Drama" ||
 		got.LongestStreak != 3 || got.StreakStart != "2024-03-09" || got.UsualHour == nil || *got.UsualHour != 19 {
@@ -556,5 +561,54 @@ func checkWrappedInvitation(t *testing.T, svc *WrappedService) {
 		if _, err := svc.invitationAt(ctx, viewer, 2024, bad.zone, bad.action, true, start); !errors.Is(err, ErrInvalidInsightsQuery) {
 			t.Errorf("invalid invitation request: %v", err)
 		}
+	}
+}
+
+// The viewer's evening is already the next day in UTC. One season is finished
+// within a week but for an episode in a library the viewer can't open. A longer
+// one is missing an episode, one was seen last year and one was only sampled.
+func checkWrappedHabits(t *testing.T, svc *WrappedService) {
+	t.Helper()
+	_, err := svc.Pool.Exec(t.Context(), `
+		INSERT INTO user_profiles (user_id, id, name, created_at) VALUES (7, 'default', 'Viewer', '2022-01-01Z');
+		INSERT INTO media_items (content_id, type, title) VALUES
+		    ('whole', 'series', 'Whole'), ('gap', 'series', 'Gap'), ('old', 'series', 'Old'), ('brief', 'series', 'Brief');
+		INSERT INTO media_item_libraries (content_id, media_folder_id) VALUES ('whole', 1), ('gap', 1), ('old', 1), ('brief', 1);
+		INSERT INTO episodes (content_id, series_id, title, season_number, episode_number, air_date)
+		    SELECT s || n, s, 'Episode', 2, n, date '2024-05-01' + n - 1
+		    FROM (VALUES ('whole', 8), ('gap', 10), ('old', 7), ('brief', 7)) v(s, total), generate_series(1, total) n;
+		INSERT INTO episode_libraries (episode_id, media_folder_id)
+		    SELECT content_id, CASE WHEN content_id = 'whole8' THEN 2 ELSE 1 END
+		    FROM episodes WHERE series_id IN ('whole', 'gap', 'old', 'brief');
+		INSERT INTO admin_playback_history
+		    (session_id,user_id,profile_id,media_item_id,started_at,ended_at,measured,played_seconds,completed,media_file_id,play_method)
+		    SELECT 'habit ' || row_number() OVER (),7,'default',item,at,at+interval '30 minutes',true,seconds,seconds = 1800,9,'direct'
+		    FROM (
+		        -- The first two on the evening they aired, the rest on one later day.
+		        SELECT 'whole' || n AS item, CASE WHEN n < 3 THEN timestamptz '2024-05-02 03:00Z' + (n - 1) * interval '1 day'
+		            ELSE timestamptz '2024-05-07 20:00Z' + n * interval '30 minutes' END AS at, 1800 AS seconds FROM generate_series(1, 7) n
+		        UNION ALL SELECT 'gap' || n, timestamptz '2024-06-02 14:00Z' + n * interval '30 minutes', 1800 FROM generate_series(1, 9) n
+		        UNION ALL SELECT 'old1', '2023-05-01 18:00Z', 1800
+		        UNION ALL SELECT 'old1', '2024-05-01 18:00Z', 1800
+		        -- Opened for a moment on the day it aired, then never finished.
+		        UNION ALL SELECT 'brief' || n, timestamptz '2024-05-01 18:00Z' + (n - 1) * interval '1 day', 5 FROM generate_series(1, 7) n
+		        UNION ALL SELECT 'brief' || n, timestamptz '2024-07-01 18:00Z' + n * interval '1 minute', 40 FROM generate_series(1, 7) n
+		    ) plays;
+	`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := svc.Read(t.Context(), PersonalListViewer{UserID: 7, ProfileID: "default", Access: catalog.AccessFilter{DisabledLibraryIDs: []int{2}}}, 2024, "America/Los_Angeles")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.PremiereEpisodes != 3 || got.PremiereTitle == nil || got.PremiereTitle.Title != "Whole" || got.PremiereTitle.Episodes != 3 {
+		t.Errorf("premieres: %d, %+v", got.PremiereEpisodes, got.PremiereTitle)
+	}
+	if got.SeasonTitle == nil || got.SeasonTitle.Title != "Whole" || got.SeasonTitle.Episodes != 7 || got.SeasonNumber != 2 || got.SeasonDays != 7 {
+		t.Errorf("season: %+v, number %d, days %d", got.SeasonTitle, got.SeasonNumber, got.SeasonDays)
+	}
+	if got.Series != 4 || got.SeriesSampled != 1 || got.Weekday != 7 || got.WeekdaySeconds != 9*1800+5 {
+		t.Errorf("series %d, sampled %d, weekday %d for %v seconds", got.Series, got.SeriesSampled, got.Weekday, got.WeekdaySeconds)
 	}
 }

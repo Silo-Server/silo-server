@@ -28,7 +28,7 @@ Imported dates, manual marks, offline progress, and other media stay excluded. P
 
 `first_watched_at` is the earliest visible positive stream across all years. `imports` lists each provider’s earliest completed `plex`, `emby`, or `jellyfin` run with `history_created > 0` in the profile lifetime. Restores missing playback or import rows may omit or shift milestones.
 
-Duration fields (`watch_seconds`, `busiest_day_seconds`, `months`, and title `watch_seconds`) are in seconds. Local calendar dates (`busiest_day`, `streak_start`, and title `day`) use `YYYY-MM-DD` in `tz`, and `first_watched_at` and `imports[].completed_at` are UTC instants.
+Duration fields (`watch_seconds`, `busiest_day_seconds`, `weekday_seconds`, `months`, and title `watch_seconds`) are in seconds. Local calendar dates (`busiest_day`, `streak_start`, and title `day`) use `YYYY-MM-DD` in `tz`, and `first_watched_at` and `imports[].completed_at` are UTC instants.
 
 ## Optional highlight fields
 
@@ -39,17 +39,22 @@ Additional highlight fields on `WrappedReport` are additive and omitted when no 
 - `monthly_winners` returns up to twelve leading titles in calendar order, with `month` numbered `1` through `12` and `watch_seconds` holding that title’s watch time in that month.
 - `episode_run` reports the series with the most distinct qualifying episodes in a single local `day`, starting at `3`.
 - `rewatch` reports the movie with the most verified separate viewings (`watches` starting at `2`, including the initial watch). Each counted viewing must be a measured, completed, non-replaced session (`ended_at > started_at`) starting within the first 10% of duration and playing at least 90% on a known single-part delivered file still attached to that movie (`presentation_kind` outside `multipart_movie` and `split_episode`, `presentation_part_total <= 1`). Multipart, overlapping, replaced, missing, and rematched files are excluded.
-- `actor` and `actor_titles` report the actor with a non-empty trimmed name appearing across the most distinct qualifying titles of the year, starting at `2`, counting multiple roles in one title once.
-- `genre` credits each distinct trimmed genre on a qualifying title with that title’s yearly watch time and picks the highest total.
-- `decade` rounds qualifying release years (`1000` to `9999`) down to the first year of the decade and picks the highest yearly watch time.
-- `longest_streak` and `streak_start` report the longest consecutive run of local viewing days with positive watch time.
+- `origin_title` holds the movie or series from the earliest visible positive stream at `first_watched_at`.
+- `actor`, `actor_titles`, `actor_photo_url`, and `actor_works` report the actor with a non-empty trimmed name appearing across the most distinct qualifying titles of the year, starting at `2`, counting multiple roles in one title once. `actor_works` returns up to four watched titles featuring that actor, ordered by yearly `watch_seconds` descending.
+- `genre` and `genre_title` credit each distinct trimmed genre on a qualifying title with that title’s yearly watch time, pick the highest total, and return the most watched title in that genre.
+- `decade` and `decade_title` round qualifying release years (`1000` to `9999`) down to the first year of the decade, pick the highest yearly watch time, and return the most watched title from that decade.
+- `longest_streak`, `streak_start`, and `streak_title` report the longest consecutive run of local viewing days with positive watch time and the most watched title during that run.
+- `premiere_episodes` and `premiere_title` count episodes whose first qualifying local day in the year is their `air_date`, excluding episodes that already qualified in an earlier year. `premiere_title` returns the series with the most such episodes, with `episodes` set to that count.
+- `season_title`, `season_number`, and `season_days` (`1` to `7`) report the longest season of at least `6` episodes completed for the first time within `7` local calendar dates. Every known episode of the season must be completed, except those only in libraries the profile cannot access. `season_title.episodes` holds the completed count.
+- `series` and `series_sampled` report the count of distinct series with a qualifying episode in the year and how many of those had exactly one.
+- `weekday` (`1` for Monday through `7` for Sunday) and `weekday_seconds` report the ISO weekday with the most watch time across the year.
 - `usual_hour` (`0` to `23`) reports the local hour with the most positive session starts by session count.
 
 ## Ties, localization, and artwork
 
-Ties on `busiest_day`, `longest_streak`, and `usual_hour` pick the earliest date or hour. Ties on `rewatch` break by earliest verified watch and then lowest internal ID. Ties on `first_title`, `latest_title`, `top_movies`, `top_series`, `monthly_winners`, `episode_run`, and `actor` break by earliest qualifying watch and then lowest internal ID. Ties on `genre` and `decade` break by earliest qualifying watch and then alphabetical genre name or earliest decade.
+Ties on `busiest_day`, `longest_streak`, `weekday`, and `usual_hour` pick the earliest date, ISO weekday, or hour. Ties on `origin_title` and `premiere_title` break by lowest internal ID. Ties on `season_title` pick the most episodes, fewest `season_days`, earliest first date, and then lowest internal ID. Ties on `rewatch` break by earliest verified watch and then lowest internal ID. Ties on `first_title`, `latest_title`, `top_movies`, `top_series`, `monthly_winners`, `episode_run`, `actor`, `actor_works`, `genre_title`, `decade_title`, and `streak_title` break by earliest qualifying watch (within the streak for `streak_title`) and then lowest internal ID. Ties on `genre` and `decade` break by earliest qualifying watch and then alphabetical genre name or earliest decade.
 
-Selected titles are localized in the active profile’s metadata language after the read-only database snapshot closes. `poster_url` is set only when local stored artwork exists, returning a signed local URL and omitting `poster_url` when cached artwork is absent.
+Selected titles are localized in the active profile’s metadata language after the read-only database snapshot closes. Title `poster_url` and `backdrop_url` fields and `actor_photo_url` resolve the same way library cards do, returning a signed local URL when cached on the server or a provider image URL when uncached, and omitting the field when no artwork path exists.
 
 ## Admin Server Wrapped
 

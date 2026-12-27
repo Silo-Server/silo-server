@@ -91,12 +91,18 @@ func (s *WrappedService) invitationEligible(ctx context.Context, viewer Personal
 			win.From, win.To).Scan(&eligible)
 		return eligible, err
 	}
+	// An ineligible profile can ask again all season, so share the report's limit.
+	release, err := acquireWrappedSlot(ctx)
+	if err != nil {
+		return false, err
+	}
+	defer release()
 	args := []any{viewer.UserID, viewer.ProfileID, win.From, win.To, insightsMinPlaySeconds}
 	visible := wrappedVisibleSessionsSQL(viewer.Access, &args)
 	// Probe the most recent session by ID before aggregating the whole
 	// year. NOT MATERIALIZED lets the first branch use the primary key.
 	// OFFSET 0 keeps the fallback from scanning all accounts in item order.
-	err := s.Pool.QueryRow(ctx, `
+	err = s.Pool.QueryRow(ctx, `
 		WITH recent AS (
 			SELECT session_id FROM admin_playback_history
 			WHERE user_id = $1 AND profile_id = $2

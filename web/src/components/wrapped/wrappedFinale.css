@@ -2,12 +2,13 @@
   padding-block: 1rem;
 }
 .wr-finale {
-  width: min(100%, max(42rem, 106dvh), 84rem);
-  margin-inline: auto;
+  /* Leave room for the header, the buttons and the 16:9 ticket. */
+  --ticket: min(100%, max(20rem, (100dvh - 21rem) * 1.78), 84rem);
 }
 .wr-finale > img {
-  width: 100%;
+  width: var(--ticket);
   height: auto;
+  margin-inline: auto;
   border-radius: 0.9rem;
   box-shadow: var(--shadow-xl);
 }
@@ -16,10 +17,11 @@
   align-items: center;
   justify-content: space-between;
   gap: 1rem;
-  margin-top: 1.15rem;
+  width: max(var(--ticket), min(100%, 44rem));
+  margin: clamp(0.5rem, 2dvh, 1.15rem) auto 0;
 }
 .wr-finale .wr-export h2 {
-  font-size: clamp(1.35rem, 2vw, 2rem);
+  font-size: clamp(1.2rem, 2vw, 2rem);
 }
 .wr-finale .wr-export p {
   margin-top: 0.4rem;

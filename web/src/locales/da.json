@@ -94215,7 +94215,7 @@
   "web.admin.tasks.task.reconcile_requests.description": [
     {
       "type": 0,
-      "value": "Kontrollerer godkendte og aktive medieanmodninger mod Radarr, Sonarr og Silo-kataloget"
+      "value": "Kontrollerer godkendte og aktive medieanmodninger mod anmodningsplugins og Silo-kataloget"
     }
   ],
   "web.admin.tasks.task.reconcile_requests.name": [
@@ -94287,7 +94287,7 @@
   "web.admin.tasks.task.refresh_request_downloads.description": [
     {
       "type": 0,
-      "value": "Opdaterer downloadstatus for medieanmodninger, som Radarr, Sonarr eller et andet anmodningsplugin downloader"
+      "value": "Opdaterer downloadstatus for medieanmodninger, som et anmodningsplugin downloader"
     }
   ],
   "web.admin.tasks.task.refresh_request_downloads.name": [
@@ -189805,7 +189805,7 @@
   "web.wrapped.actor": [
     {
       "type": 0,
-      "value": "Tilbagevendende skuespiller"
+      "value": "Oftest på din skærm"
     }
   ],
   "web.wrapped.actorTitles": [
@@ -189816,22 +189816,30 @@
         "one": {
           "value": [
             {
+              "type": 0,
+              "value": "Medvirkede i "
+            },
+            {
               "type": 7
             },
             {
               "type": 0,
-              "value": " forskellig titel"
+              "value": " titel, du så"
             }
           ]
         },
         "other": {
           "value": [
             {
+              "type": 0,
+              "value": "Medvirkede i "
+            },
+            {
               "type": 7
             },
             {
               "type": 0,
-              "value": " forskellige titler"
+              "value": " titler, du så"
             }
           ]
         }
@@ -190012,6 +190020,258 @@
       "value": "Årets første titel"
     }
   ],
+  "web.wrapped.habits.heading": [
+    {
+      "type": 0,
+      "value": "Dine vaner i år"
+    }
+  ],
+  "web.wrapped.habits.premiere.label": [
+    {
+      "type": 0,
+      "value": "Set på sendedagen"
+    }
+  ],
+  "web.wrapped.habits.premiere.line": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Du så "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " afsnit af "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " samme dag, som det blev sendt."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Du så "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " afsnit af "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " samme dag, som de blev sendt."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.habits.sampler.label": [
+    {
+      "type": 0,
+      "value": "Ét afsnit af hver"
+    }
+  ],
+  "web.wrapped.habits.sampler.line": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Du så kun ét afsnit af "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " serie ud af "
+            },
+            {
+              "type": 1,
+              "value": "total"
+            },
+            {
+              "type": 0,
+              "value": " i år."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Du så kun ét afsnit af hver af "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " serier ud af "
+            },
+            {
+              "type": 1,
+              "value": "total"
+            },
+            {
+              "type": 0,
+              "value": " i år."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.habits.season.label": [
+    {
+      "type": 0,
+      "value": "Hele sæsonen igennem"
+    }
+  ],
+  "web.wrapped.habits.season.line": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Du så "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " sæson "
+            },
+            {
+              "type": 1,
+              "value": "season"
+            },
+            {
+              "type": 0,
+              "value": " færdig ("
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " afsnit) på "
+            },
+            {
+              "type": 1,
+              "value": "days"
+            },
+            {
+              "type": 0,
+              "value": "."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Du så "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " sæson "
+            },
+            {
+              "type": 1,
+              "value": "season"
+            },
+            {
+              "type": 0,
+              "value": " færdig ("
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " afsnit) på "
+            },
+            {
+              "type": 1,
+              "value": "days"
+            },
+            {
+              "type": 0,
+              "value": "."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.habits.weekday.label": [
+    {
+      "type": 0,
+      "value": "Mest sete dag"
+    }
+  ],
+  "web.wrapped.habits.weekday.line": [
+    {
+      "type": 0,
+      "value": "Din største dag var "
+    },
+    {
+      "type": 1,
+      "value": "day"
+    },
+    {
+      "type": 0,
+      "value": " med "
+    },
+    {
+      "type": 1,
+      "value": "duration"
+    },
+    {
+      "type": 0,
+      "value": " i løbet af året."
+    }
+  ],
   "web.wrapped.imported": [
     {
       "type": 0,
@@ -190026,12 +190286,6 @@
     {
       "type": 0,
       "value": "Genoplev de historier, der fyldte dit år, og se, hvad de siger om dig."
-    }
-  ],
-  "web.wrapped.inviteDismiss": [
-    {
-      "type": 0,
-      "value": "Skjul Wrapped-påmindelsen indtil næste år"
     }
   ],
   "web.wrapped.inviteLater": [
@@ -190238,142 +190492,6 @@
       "value": "Kunne ikke dele oversigtsbilledet. Brug Gem PNG for at downloade det."
     }
   ],
-  "web.wrapped.signs.binger.name": [
-    {
-      "type": 0,
-      "value": "Kometen"
-    }
-  ],
-  "web.wrapped.signs.binger.reading": [
-    {
-      "type": 0,
-      "value": "Når en serie først har fanget dig, flyver du lige gennem historien. At stoppe ved rulleteksterne er helt valgfrit for dig."
-    }
-  ],
-  "web.wrapped.signs.card": [
-    {
-      "type": 0,
-      "value": "Mit tegn i år: "
-    },
-    {
-      "type": 1,
-      "value": "sign"
-    }
-  ],
-  "web.wrapped.signs.cardPrivacy": [
-    {
-      "type": 0,
-      "value": "Indeholder kun året, samlede antal, et månedligt diagram og dit tegn. Udelader profilnavne, titler og visningsdatoer."
-    }
-  ],
-  "web.wrapped.signs.cinephile.name": [
-    {
-      "type": 0,
-      "value": "Fløjlstæppet"
-    }
-  ],
-  "web.wrapped.signs.cinephile.reading": [
-    {
-      "type": 0,
-      "value": "En afsluttet historie passer dig bedst. Du elsker en film, der bygger en hel verden op og stadig ved, hvornår tæppet skal gå ned."
-    }
-  ],
-  "web.wrapped.signs.explorer.name": [
-    {
-      "type": 0,
-      "value": "Det åbne kort"
-    }
-  ],
-  "web.wrapped.signs.explorer.reading": [
-    {
-      "type": 0,
-      "value": "Nysgerrigheden fører dig i alle retninger. Du strejfer rundt i hele biblioteket og holder alle i spænding om, hvad der kommer næste gang."
-    }
-  ],
-  "web.wrapped.signs.footnote": [
-    {
-      "type": 0,
-      "value": "Baseret på din visningshistorik. Ingen planeter blev spurgt til råds."
-    }
-  ],
-  "web.wrapped.signs.heading": [
-    {
-      "type": 0,
-      "value": "Dit tegn i år"
-    }
-  ],
-  "web.wrapped.signs.loyalist.name": [
-    {
-      "type": 0,
-      "value": "Ankeret"
-    }
-  ],
-  "web.wrapped.signs.loyalist.reading": [
-    {
-      "type": 0,
-      "value": "Andre serier venter høfligt på deres tur. Du kaster anker i en yndlingsserie og bliver, til hvert et hjørne føles velkendt."
-    }
-  ],
-  "web.wrapped.signs.moon.dawn": [
-    {
-      "type": 0,
-      "value": "Morgenmåne: du kan lide at starte dagen med en historie, der allerede er i gang."
-    }
-  ],
-  "web.wrapped.signs.moon.day": [
-    {
-      "type": 0,
-      "value": "Dagsmåne: du venter aldrig til aftenen med at nyde en god historie."
-    }
-  ],
-  "web.wrapped.signs.moon.evening": [
-    {
-      "type": 0,
-      "value": "Aftenmåne: du foretrækker den klassiske time, når dagen falder til ro, og skærmen gløder."
-    }
-  ],
-  "web.wrapped.signs.moon.night": [
-    {
-      "type": 0,
-      "value": "Natmåne: dine yndlingshistorier stråler klarest, når verden bliver stille."
-    }
-  ],
-  "web.wrapped.signs.oldSoul.name": [
-    {
-      "type": 0,
-      "value": "Ravlygten"
-    }
-  ],
-  "web.wrapped.signs.oldSoul.reading": [
-    {
-      "type": 0,
-      "value": "Alle andre jagter den nyeste udgivelse, mens du roligt vælger klassikerne. Gode historier falmer aldrig, og det ved du."
-    }
-  ],
-  "web.wrapped.signs.rewatcher.name": [
-    {
-      "type": 0,
-      "value": "Den tilbagevendende stjerne"
-    }
-  ],
-  "web.wrapped.signs.rewatcher.reading": [
-    {
-      "type": 0,
-      "value": "Du ved allerede, hvordan den ender, men trykker alligevel på afspil. Du opdager nye detaljer, hvor andre tror, historien er slut."
-    }
-  ],
-  "web.wrapped.signs.ritual.name": [
-    {
-      "type": 0,
-      "value": "Det faste tidevand"
-    }
-  ],
-  "web.wrapped.signs.ritual.reading": [
-    {
-      "type": 0,
-      "value": "Som tidevandet holder du en naturlig rytme. Du gør plads til en historie dag efter dag, og din kalender forventer det næsten."
-    }
-  ],
   "web.wrapped.step": [
     {
       "type": 0,
@@ -190396,6 +190514,594 @@
     {
       "type": 0,
       "value": "Længste række af visningsdage"
+    }
+  ],
+  "web.wrapped.streakTitle": [
+    {
+      "type": 0,
+      "value": "Mest set i de dage: "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "web.wrapped.style.binger.name": [
+    {
+      "type": 0,
+      "value": "Bare ét afsnit mere"
+    }
+  ],
+  "web.wrapped.style.binger.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Du så "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " afsnit af "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " på én dag."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Du så "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " afsnit af "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " på én dag."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.binger.tease": [
+    {
+      "type": 0,
+      "value": "Ingen tror på dig, når du siger, at du kun ser ét afsnit."
+    }
+  ],
+  "web.wrapped.style.card": [
+    {
+      "type": 0,
+      "value": "Min seerstil: "
+    },
+    {
+      "type": 1,
+      "value": "style"
+    }
+  ],
+  "web.wrapped.style.cardPrivacy": [
+    {
+      "type": 0,
+      "value": "Indeholder kun året, samlede tal, et månedligt diagram og din seerstil. Udelader profilnavne, titler og datoer for, hvornår du så noget."
+    }
+  ],
+  "web.wrapped.style.cinephile.name": [
+    {
+      "type": 0,
+      "value": "Film først"
+    }
+  ],
+  "web.wrapped.style.cinephile.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Du så "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " film i år."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Du så "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " film i år."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.cinephile.tease": [
+    {
+      "type": 0,
+      "value": "Når en serie kræver flere sæsoner, vælger du høfligt en film i stedet."
+    }
+  ],
+  "web.wrapped.style.explorer.name": [
+    {
+      "type": 0,
+      "value": "Lidt af hvert"
+    }
+  ],
+  "web.wrapped.style.explorer.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Du så "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " film eller afsnit, og intet mønster vandt."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Du så "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " forskellige film og afsnit, og intet mønster vandt."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.explorer.tease": [
+    {
+      "type": 0,
+      "value": "Ingen, der ser på din historik, kan gætte, hvad du afspiller næste gang."
+    }
+  ],
+  "web.wrapped.style.heading": [
+    {
+      "type": 0,
+      "value": "Din seerstil"
+    }
+  ],
+  "web.wrapped.style.loyalist.name": [
+    {
+      "type": 0,
+      "value": "Én serie hele året"
+    }
+  ],
+  "web.wrapped.style.loyalist.proof": [
+    {
+      "type": 0,
+      "value": "Du brugte "
+    },
+    {
+      "type": 1,
+      "value": "duration"
+    },
+    {
+      "type": 0,
+      "value": " på at se "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": " i år."
+    }
+  ],
+  "web.wrapped.style.loyalist.tease": [
+    {
+      "type": 0,
+      "value": "Du nynner nok kendingsmelodien uden engang at lægge mærke til det."
+    }
+  ],
+  "web.wrapped.style.oldSoul.name": [
+    {
+      "type": 0,
+      "value": "Nyhederne kan vente"
+    }
+  ],
+  "web.wrapped.style.oldSoul.proof": [
+    {
+      "type": 0,
+      "value": "Du brugte mere tid på titler fra "
+    },
+    {
+      "type": 1,
+      "value": "decade"
+    },
+    {
+      "type": 0,
+      "value": " end fra noget andet årti."
+    }
+  ],
+  "web.wrapped.style.oldSoul.tease": [
+    {
+      "type": 0,
+      "value": "Du lader alle andre teste nyhederne, mens du går direkte til klassikerne."
+    }
+  ],
+  "web.wrapped.style.premiere.name": [
+    {
+      "type": 0,
+      "value": "Først til at trykke på play"
+    }
+  ],
+  "web.wrapped.style.premiere.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Du så "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " afsnit samme dag, som det blev sendt."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Du så "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " afsnit samme dag, som de blev sendt."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.premiere.tease": [
+    {
+      "type": 0,
+      "value": "Ingen når at spoile et nyt afsnit for dig."
+    }
+  ],
+  "web.wrapped.style.rewatcher.name": [
+    {
+      "type": 0,
+      "value": "Favorit på repeat"
+    }
+  ],
+  "web.wrapped.style.rewatcher.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Du så "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " fra start til slut "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " gang."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Du så "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " fra start til slut "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " gange."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.rewatcher.tease": [
+    {
+      "type": 0,
+      "value": "Du har et helt bibliotek af film, du aldrig har set, og du valgte alligevel denne."
+    }
+  ],
+  "web.wrapped.style.ritual.name": [
+    {
+      "type": 0,
+      "value": "Lige efter planen"
+    }
+  ],
+  "web.wrapped.style.ritual.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Din længste stime var "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " dag."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Din længste stime var "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " dage i træk."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.ritual.tease": [
+    {
+      "type": 0,
+      "value": "Du trykker på play hver dag, mere pålideligt end de fleste tog kommer til tiden."
+    }
+  ],
+  "web.wrapped.style.sampler.name": [
+    {
+      "type": 0,
+      "value": "Prøver alle serier"
+    }
+  ],
+  "web.wrapped.style.sampler.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Du så ét afsnit af "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " serie ud af "
+            },
+            {
+              "type": 1,
+              "value": "total"
+            },
+            {
+              "type": 0,
+              "value": " i år."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Du så ét afsnit af hver af "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " serier ud af "
+            },
+            {
+              "type": 1,
+              "value": "total"
+            },
+            {
+              "type": 0,
+              "value": " i år."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.sampler.tease": [
+    {
+      "type": 0,
+      "value": "Du giver masser af serier en chance, før du beslutter, hvilke der fortjener et gensyn."
+    }
+  ],
+  "web.wrapped.style.season.name": [
+    {
+      "type": 0,
+      "value": "Hel sæson i ét stræk"
+    }
+  ],
+  "web.wrapped.style.season.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Du så en hel sæson af "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " ("
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " afsnit) på "
+            },
+            {
+              "type": 1,
+              "value": "days"
+            },
+            {
+              "type": 0,
+              "value": "."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Du så en hel sæson af "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " ("
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " afsnit) på "
+            },
+            {
+              "type": 1,
+              "value": "days"
+            },
+            {
+              "type": 0,
+              "value": "."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.season.tease": [
+    {
+      "type": 0,
+      "value": "Når en hel sæson er klar, ser du ingen grund til at sprede den ud over flere måneder."
     }
   ],
   "web.wrapped.taste": [

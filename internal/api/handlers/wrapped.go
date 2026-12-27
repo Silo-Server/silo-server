@@ -10,8 +10,9 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"github.com/Silo-Server/silo-server/internal/artworkurl"
+	"github.com/Silo-Server/silo-server/internal/artworkkey"
 	"github.com/Silo-Server/silo-server/internal/catalog"
+	"github.com/Silo-Server/silo-server/internal/imagesize"
 	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/userstore"
 )
@@ -22,7 +23,6 @@ type WrappedService struct {
 	Pool    *pgxpool.Pool
 	Stores  userstore.UserStoreProvider
 	Details *catalog.DetailService
-	Posters *artworkurl.ItemPosters
 }
 
 type WrappedReport struct {
@@ -45,13 +45,30 @@ type WrappedReport struct {
 	TopMovies         []WrappedTitle
 	TopSeries         []WrappedTitle
 	MonthlyWinners    []WrappedTitle
+	OriginTitle       *WrappedTitle
 	Actor             string
+	ActorPhotoURL     string
 	ActorTitles       int
+	ActorWorks        []WrappedTitle
+	GenreTitle        *WrappedTitle
+	DecadeTitle       *WrappedTitle
+	StreakTitle       *WrappedTitle
+	PremiereTitle     *WrappedTitle
+	PremiereEpisodes  int
+	SeasonTitle       *WrappedTitle
+	SeasonNumber      int
+	SeasonDays        int
+	Series            int
+	SeriesSampled     int
+	Weekday           int
+	WeekdaySeconds    float64
 	Genre             string
 	Decade            int
 	LongestStreak     int
 	StreakStart       string
 	UsualHour         *int
+
+	actorPhotoPath string
 }
 
 type WrappedTitle struct {
@@ -59,6 +76,7 @@ type WrappedTitle struct {
 	Kind         string
 	Year         int
 	PosterURL    string
+	BackdropURL  string
 	WatchSeconds float64
 	Episodes     int
 	Day          string
@@ -73,6 +91,15 @@ type WrappedImport struct {
 
 // Keep a year-end burst of personal reads out of the gate used by admins.
 var wrappedReadSlots = make(chan struct{}, 3)
+
+func acquireWrappedSlot(ctx context.Context) (release func(), err error) {
+	select {
+	case wrappedReadSlots <- struct{}{}:
+		return func() { <-wrappedReadSlots }, nil
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
+}
 
 // Available requires the profile and its history cutoffs to live alongside
 // the playback log. An external user store may reuse a profile ID in that log.
@@ -111,12 +138,11 @@ func (s *WrappedService) Read(ctx context.Context, viewer PersonalListViewer, ye
 
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
-	select {
-	case wrappedReadSlots <- struct{}{}:
-		defer func() { <-wrappedReadSlots }()
-	case <-ctx.Done():
-		return WrappedReport{}, ctx.Err()
+	release, err := acquireWrappedSlot(ctx)
+	if err != nil {
+		return WrappedReport{}, err
 	}
+	defer release()
 
 	report := WrappedReport{Year: year, TZ: win.TZ, Months: make([]float64, 12)}
 	var picks []wrappedPick
@@ -211,6 +237,8 @@ func wrappedVisibleSessionsSQL(access catalog.AccessFilter, args *[]any) string 
 func (r *WrappedReport) readViewing(ctx context.Context, tx pgx.Tx, viewer PersonalListViewer, win resolvedInsightsWindow) ([]wrappedPick, error) {
 	args := []any{viewer.UserID, viewer.ProfileID, win.From, win.To, win.TZ, insightsMinPlaySeconds, models.PersonKindActor}
 	visible := wrappedVisibleSessionsSQL(viewer.Access, &args)
+	known, idx := []string{"TRUE"}, len(args)+1
+	catalog.ApplyEpisodeLibraryAccessFilter("known.content_id", viewer.Access, &known, &args, &idx)
 	// The same query can read a handful of sessions or years of activity.
 	// Plan with the actual profile and library lists, as catalog search does.
 	var days []time.Time
@@ -236,7 +264,7 @@ func (r *WrappedReport) readViewing(ctx context.Context, tx pgx.Tx, viewer Perso
 			FROM annual GROUP BY day
 		), items AS (
 			-- Both day and month are NULL on the whole-year rows.
-			SELECT title_id, episode, day, month, SUM(seconds) AS seconds,
+			SELECT title_id, media_item_id, episode, day, month, SUM(seconds) AS seconds,
 			    BOOL_OR(completed) OR SUM(seconds) >= $6 AS qualifies,
 			    MIN(started_at) AS first_at, MAX(started_at) AS last_at
 			FROM annual
@@ -267,6 +295,54 @@ func (r *WrappedReport) readViewing(ctx context.Context, tx pgx.Tx, viewer Perso
 			SELECT title_id, COUNT(*) AS watches, MIN(started_at) AS first_full_at
 			FROM full_watches WHERE prior_end IS NULL OR started_at >= prior_end
 			GROUP BY title_id HAVING COUNT(*) >= 2
+		), credits AS (
+			-- Several roles in one title are a single credit for the actor.
+			SELECT ip.person_id, COUNT(DISTINCT y.title_id) AS titles, MIN(y.first_at) AS first_at
+			FROM yearly y JOIN item_people ip ON ip.content_id = y.title_id AND ip.kind = $7
+			GROUP BY ip.person_id HAVING COUNT(DISTINCT y.title_id) >= 2
+		), actor AS (
+			SELECT p.id, p.name, p.photo_path, c.titles FROM credits c JOIN people p ON p.id = c.person_id
+			WHERE TRIM(p.name) <> '' ORDER BY c.titles DESC, c.first_at, p.id LIMIT 1
+		), genre AS (
+			SELECT g.name FROM yearly y JOIN media_items m ON m.content_id = y.title_id
+			CROSS JOIN LATERAL (SELECT DISTINCT TRIM(v) AS name FROM unnest(m.genres) v WHERE TRIM(v) <> '') g
+			GROUP BY g.name ORDER BY SUM(y.seconds) DESC, MIN(y.first_at), g.name LIMIT 1
+		), era AS (
+			SELECT (m.year / 10) * 10 AS decade FROM yearly y JOIN media_items m ON m.content_id = y.title_id
+			WHERE m.year BETWEEN 1000 AND 9999
+			GROUP BY 1 ORDER BY SUM(y.seconds) DESC, MIN(y.first_at), decade LIMIT 1
+		), streak AS (
+			SELECT MIN(day) AS first_day, MAX(day) AS last_day
+			FROM (SELECT day, day - (ROW_NUMBER() OVER (ORDER BY day))::int AS run FROM daily) d
+			GROUP BY run ORDER BY COUNT(*) DESC, MIN(day) LIMIT 1
+		), seen_before AS (
+			-- A rewatch from an earlier year is neither a premiere nor a finish.
+			SELECT media_item_id FROM visible WHERE episode AND started_at < $3 AND seconds > 0
+			GROUP BY media_item_id HAVING BOOL_OR(completed) OR SUM(seconds) >= $6
+		), premieres AS (
+			SELECT title_id, COUNT(*) AS episodes FROM (
+			    SELECT title_id, media_item_id, MIN(day) AS day FROM items
+			    WHERE episode AND qualifies AND day IS NOT NULL GROUP BY title_id, media_item_id
+			) f JOIN episodes e ON e.content_id = f.media_item_id AND e.air_date = f.day
+			WHERE NOT EXISTS (SELECT 1 FROM seen_before b WHERE b.media_item_id = f.media_item_id)
+			GROUP BY title_id
+		), season AS (
+			-- The biggest season finished within a week. Every known episode must
+			-- be completed, except those this viewer has no library access to.
+			SELECT f.title_id, e.season_number, COUNT(*) AS episodes, MAX(f.day) - MIN(f.day) + 1 AS days, MIN(f.day) AS first_day
+			FROM (
+			    SELECT title_id, media_item_id, MIN(day) AS day FROM annual
+			    WHERE episode AND completed GROUP BY title_id, media_item_id
+			) f JOIN episodes e ON e.content_id = f.media_item_id AND e.season_number > 0
+			WHERE NOT EXISTS (SELECT 1 FROM seen_before b WHERE b.media_item_id = f.media_item_id)
+			GROUP BY f.title_id, e.season_number
+			HAVING COUNT(*) >= 6 AND MAX(f.day) - MIN(f.day) < 7 AND COUNT(*) = (
+			    SELECT COUNT(*) FROM episodes known WHERE known.series_id = f.title_id AND known.season_number = e.season_number
+			      AND (NOT EXISTS (SELECT 1 FROM episode_libraries l WHERE l.episode_id = known.content_id)
+			        OR (`+strings.Join(known, " AND ")+`)))
+			ORDER BY episodes DESC, days, first_day, title_id LIMIT 1
+		), weekday AS (
+			SELECT EXTRACT(ISODOW FROM day)::int AS iso, SUM(seconds) AS seconds FROM daily GROUP BY 1 ORDER BY 2 DESC, 1 LIMIT 1
 		), picks AS (
 			(SELECT 'first' AS slot, 0 AS watches, y.* FROM yearly y ORDER BY first_at, title_id LIMIT 1)
 			UNION ALL
@@ -284,6 +360,38 @@ func (r *WrappedReport) readViewing(ctx context.Context, tx pgx.Tx, viewer Perso
 			UNION ALL
 			(SELECT DISTINCT ON (month) 'month', 0, t.* FROM titles t WHERE month IS NOT NULL
 			    ORDER BY month, seconds DESC, first_at, title_id LIMIT 12)
+			UNION ALL
+			-- The titles behind each remaining fact, so its artwork is about it.
+			(SELECT 'origin', 0, title_id, episode, NULL::date, NULL::int, seconds, 0, started_at, started_at
+			    FROM visible WHERE seconds > 0 ORDER BY started_at, title_id LIMIT 1)
+			UNION ALL
+			(SELECT 'actor', 0, y.* FROM yearly y WHERE EXISTS (
+			        SELECT 1 FROM item_people ip JOIN actor a ON a.id = ip.person_id
+			        WHERE ip.content_id = y.title_id AND ip.kind = $7)
+			    ORDER BY seconds DESC, first_at, title_id LIMIT 4)
+			UNION ALL
+			(SELECT 'genre', 0, y.* FROM yearly y JOIN media_items m ON m.content_id = y.title_id
+			    JOIN genre g ON g.name IN (SELECT TRIM(v) FROM unnest(m.genres) v)
+			    ORDER BY y.seconds DESC, y.first_at, y.title_id LIMIT 1)
+			UNION ALL
+			(SELECT 'decade', 0, y.* FROM yearly y JOIN media_items m ON m.content_id = y.title_id
+			    JOIN era ON m.year BETWEEN era.decade AND era.decade + 9
+			    ORDER BY y.seconds DESC, y.first_at, y.title_id LIMIT 1)
+			UNION ALL
+			(SELECT 'streak', 0, title_id, episode, NULL::date, NULL::int, SUM(seconds),
+			        COUNT(*) FILTER (WHERE episode AND qualifies), MIN(first_at), MAX(last_at)
+			    FROM (
+			        SELECT title_id, episode, SUM(seconds) AS seconds, MIN(started_at) AS first_at, MAX(started_at) AS last_at,
+			            BOOL_OR(completed) OR SUM(seconds) >= $6 AS qualifies
+			        FROM annual JOIN streak ON day BETWEEN streak.first_day AND streak.last_day
+			        GROUP BY title_id, media_item_id, episode
+			    ) s GROUP BY title_id, episode HAVING BOOL_OR(qualifies)
+			    ORDER BY SUM(seconds) DESC, MIN(first_at), title_id LIMIT 1)
+			UNION ALL
+			(SELECT 'premiere', 0, title_id, true, NULL::date, NULL::int, 0, episodes, NULL::timestamptz, NULL::timestamptz
+			    FROM premieres ORDER BY episodes DESC, title_id LIMIT 1)
+			UNION ALL
+			(SELECT 'season', 0, title_id, true, NULL::date, NULL::int, 0, episodes, NULL::timestamptz, NULL::timestamptz FROM season)
 		), cards AS (
 			SELECT p.slot, p.watches, p.seconds, p.episodes, p.month,
 			    CASE p.slot WHEN 'first' THEN (p.first_at AT TIME ZONE $5)::date
@@ -291,37 +399,28 @@ func (r *WrappedReport) readViewing(ctx context.Context, tx pgx.Tx, viewer Perso
 			              ELSE p.day END AS day,
 			    jsonb_build_object('ContentID', m.content_id, 'Type', m.type, 'Title', m.title, 'Year', m.year,
 			        'DefaultMetadataLanguage', m.default_metadata_language, 'OriginalLanguage', m.original_language,
-			        'locked_fields', m.locked_fields, 'PosterPath', m.poster_path, 'PosterSourcePath', m.poster_source_path) AS item
+			        'locked_fields', m.locked_fields, 'PosterPath', m.poster_path, 'PosterSourcePath', m.poster_source_path,
+			        'BackdropPath', m.backdrop_path, 'BackdropSourcePath', m.backdrop_source_path) AS item
 			FROM picks p JOIN media_items m ON m.content_id = p.title_id
 			ORDER BY p.month, p.seconds DESC, p.first_at, p.title_id
-		), credits AS (
-			-- Several roles in one title are a single credit for the actor.
-			SELECT ip.person_id, COUNT(DISTINCT y.title_id) AS titles, MIN(y.first_at) AS first_at
-			FROM yearly y JOIN item_people ip ON ip.content_id = y.title_id AND ip.kind = $7
-			GROUP BY ip.person_id HAVING COUNT(DISTINCT y.title_id) >= 2
-		), actor AS (
-			SELECT p.name, c.titles FROM credits c JOIN people p ON p.id = c.person_id
-			WHERE TRIM(p.name) <> '' ORDER BY c.titles DESC, c.first_at, p.id LIMIT 1
-		), genre AS (
-			SELECT g.name FROM yearly y JOIN media_items m ON m.content_id = y.title_id
-			CROSS JOIN LATERAL (SELECT DISTINCT TRIM(v) AS name FROM unnest(m.genres) v WHERE TRIM(v) <> '') g
-			GROUP BY g.name ORDER BY SUM(y.seconds) DESC, MIN(y.first_at), g.name LIMIT 1
-		), era AS (
-			SELECT (m.year / 10) * 10 AS decade FROM yearly y JOIN media_items m ON m.content_id = y.title_id
-			WHERE m.year BETWEEN 1000 AND 9999
-			GROUP BY 1 ORDER BY SUM(y.seconds) DESC, MIN(y.first_at), decade LIMIT 1
 		)
 		SELECT (SELECT MIN(started_at) FROM visible WHERE seconds > 0),
 		    (SELECT COUNT(*) FROM yearly WHERE NOT episode), (SELECT COALESCE(SUM(episodes), 0)::bigint FROM yearly),
 		    ARRAY_AGG(day ORDER BY day), ARRAY_AGG(seconds ORDER BY day), COALESCE(BOOL_OR(estimated), false),
 		    (SELECT hour FROM annual GROUP BY hour ORDER BY COUNT(*) DESC, hour LIMIT 1),
-		    COALESCE((SELECT name FROM actor), ''), COALESCE((SELECT titles FROM actor), 0),
+		    COALESCE((SELECT name FROM actor), ''), COALESCE((SELECT photo_path FROM actor), ''),
+		    COALESCE((SELECT titles FROM actor), 0),
 		    COALESCE((SELECT name FROM genre), ''), COALESCE((SELECT decade FROM era), 0),
+		    (SELECT COALESCE(SUM(episodes), 0)::int FROM premieres),
+		    COALESCE((SELECT season_number FROM season), 0), COALESCE((SELECT days FROM season), 0),
+		    (SELECT COUNT(*) FROM yearly WHERE episode), (SELECT COUNT(*) FROM yearly WHERE episode AND episodes = 1),
+		    COALESCE((SELECT iso FROM weekday), 0), COALESCE((SELECT seconds FROM weekday), 0),
 		    (SELECT jsonb_agg(cards) FROM cards)
 		FROM daily
 		`, append([]any{pgx.QueryExecModeCacheDescribe}, args...)...).Scan(
 		&r.FirstWatchedAt, &r.Movies, &r.Episodes, &days, &times, &r.Estimated, &r.UsualHour,
-		&r.Actor, &r.ActorTitles, &r.Genre, &r.Decade, &picks)
+		&r.Actor, &r.actorPhotoPath, &r.ActorTitles, &r.Genre, &r.Decade,
+		&r.PremiereEpisodes, &r.SeasonNumber, &r.SeasonDays, &r.Series, &r.SeriesSampled, &r.Weekday, &r.WeekdaySeconds, &picks)
 	if err != nil {
 		return nil, err
 	}
@@ -356,8 +455,8 @@ type wrappedPick struct {
 }
 
 // Localize only the winners, after releasing the snapshot's connection.
-// A missing cached image leaves the scene without a poster. A provider URL
-// or an item-poster fallback could send the request outside this server.
+// Artwork resolves like a library card's, so a server that keeps provider
+// images uncached shows the same posters here as everywhere else.
 func (s *WrappedService) present(ctx context.Context, access catalog.AccessFilter, picks []wrappedPick, report *WrappedReport) error {
 	items := make([]*models.MediaItem, len(picks))
 	for i := range picks {
@@ -370,15 +469,22 @@ func (s *WrappedService) present(ctx context.Context, access catalog.AccessFilte
 		}
 		items = localized
 	}
+	var posters, backdrops map[string]string
+	if s.Details != nil {
+		posterPaths, backdropPaths := make([]string, len(items)), make([]string, len(items))
+		for i, item := range items {
+			posterPaths[i], backdropPaths[i] = item.PosterPath, item.BackdropPath
+		}
+		posters = s.Details.PresignImageURLs(ctx, posterPaths, artworkkey.ImagePoster, string(imagesize.Large))
+		report.ActorPhotoURL = s.Details.PresignImageURL(ctx, report.actorPhotoPath, artworkkey.ImageProfile, string(imagesize.Large))
+		backdrops = s.Details.PresignImageURLs(ctx, backdropPaths, artworkkey.ImageBackdrop, string(imagesize.Large))
+	}
 	for i, p := range picks {
 		item := items[i]
 		title := WrappedTitle{
 			Title: item.Title, Kind: item.Type, Year: item.Year, WatchSeconds: p.Seconds,
 			Day: p.Day, Month: p.Month, Episodes: p.Episodes, Watches: p.Watches,
-		}
-		if artworkurl.IsStoredArtworkPath(item.PosterPath) {
-			// No owner ID means only the stored-artwork route can be signed.
-			title.PosterURL = s.Posters.URL(ctx, "", item.PosterPath)
+			PosterURL: posters[item.PosterPath], BackdropURL: backdrops[item.BackdropPath],
 		}
 		switch p.Slot {
 		case "first":
@@ -389,6 +495,20 @@ func (s *WrappedService) present(ctx context.Context, access catalog.AccessFilte
 			report.EpisodeRun = &title
 		case "rewatch":
 			report.Rewatch = &title
+		case "origin":
+			report.OriginTitle = &title
+		case "actor":
+			report.ActorWorks = append(report.ActorWorks, title)
+		case "genre":
+			report.GenreTitle = &title
+		case "decade":
+			report.DecadeTitle = &title
+		case "streak":
+			report.StreakTitle = &title
+		case "premiere":
+			report.PremiereTitle = &title
+		case "season":
+			report.SeasonTitle = &title
 		case "movie":
 			report.TopMovies = append(report.TopMovies, title)
 		case "series":

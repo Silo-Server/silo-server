@@ -54535,11 +54535,15 @@ export interface components {
       /** Format: int64 */
       active_days: number;
       actor?: string;
+      /** Format: uri-reference */
+      actor_photo_url?: string;
       /**
        * Format: int64
        * @description Distinct movies and series featuring this actor
        */
       actor_titles?: number;
+      /** @description Watched titles featuring this actor, by watch time, highest first */
+      actor_works?: components["schemas"]["WrappedTitle"][];
       /**
        * Format: date
        * @description Local date with the most watch time, earliest on ties
@@ -54552,6 +54556,8 @@ export interface components {
        * @description First year of the release decade with the most watch time
        */
       decade?: number;
+      /** @description Most watched title from the leading release decade */
+      decade_title?: components["schemas"]["WrappedTitle"];
       /** @description Most distinct episodes of one series in a local day, starting at three */
       episode_run?: components["schemas"]["WrappedTitle"];
       /**
@@ -54570,6 +54576,8 @@ export interface components {
       first_watched_at?: string;
       /** @description Genre with the most watch time */
       genre?: string;
+      /** @description Most watched title in the leading genre */
+      genre_title?: components["schemas"]["WrappedTitle"];
       /** @description First recorded imports by service across all years, earliest first */
       imports: components["schemas"]["WrappedImport"][];
       /** @description Most recent qualifying movie or series in the selected year */
@@ -54588,10 +54596,40 @@ export interface components {
        * @description Distinct movies completed or streamed for at least 30 seconds in the year
        */
       movies: number;
+      /** @description Title of the stream at first_watched_at */
+      origin_title?: components["schemas"]["WrappedTitle"];
+      /**
+       * Format: int64
+       * @description Episodes of any series that first qualified on the local date they aired, excluding any that qualified in an earlier year
+       */
+      premiere_episodes?: number;
+      /** @description Series with the most of those premiere episodes, counted in its episodes field */
+      premiere_title?: components["schemas"]["WrappedTitle"];
       /** @description Movie with the most verified separate viewings, starting at two measured sessions that reach at least 90% from near the start */
       rewatch?: components["schemas"]["WrappedTitle"];
+      /**
+       * Format: int64
+       * @description Local dates from the first to the last completed episode of that season, inclusive
+       */
+      season_days?: number;
+      /** Format: int64 */
+      season_number?: number;
+      /** @description Series with the longest season, of at least six episodes, completed for the first time within seven local dates. Its episodes field counts the season's episodes the profile can access */
+      season_title?: components["schemas"]["WrappedTitle"];
+      /**
+       * Format: int64
+       * @description Distinct series with a qualifying episode in the year
+       */
+      series?: number;
+      /**
+       * Format: int64
+       * @description Those series with exactly one qualifying episode in the year
+       */
+      series_sampled?: number;
       /** Format: date */
       streak_start?: string;
+      /** @description Most watched title during the longest streak */
+      streak_title?: components["schemas"]["WrappedTitle"];
       /** @description Movies by watch time, highest first */
       top_movies?: components["schemas"]["WrappedTitle"][];
       /** @description Series by watch time, highest first */
@@ -54607,10 +54645,19 @@ export interface components {
        * @description Seconds streamed in visible movie and episode sessions that started in the selected year
        */
       watch_seconds: number;
+      /**
+       * Format: int64
+       * @description ISO weekday with the most watch time, from 1 for Monday to 7 for Sunday
+       */
+      weekday?: number;
+      /** Format: double */
+      weekday_seconds?: number;
       /** Format: int64 */
       year: number;
     };
     WrappedTitle: {
+      /** Format: uri-reference */
+      backdrop_url?: string;
       /** Format: date */
       day?: string;
       /** Format: int64 */

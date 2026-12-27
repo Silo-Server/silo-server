@@ -11,7 +11,7 @@ type Personal = V2Result<"GET /api/v2/history/wrapped">;
 type Title = NonNullable<Personal["first_title"]>;
 type RankedTitle = Pick<Title, "title" | "year" | "watch_seconds" | "episodes" | "poster_url">;
 
-function Poster({ item, optional }: { item: RankedTitle; optional?: boolean }) {
+export function Poster({ item, optional }: { item: RankedTitle; optional?: boolean }) {
   const [failed, setFailed] = useState<string>();
   const src = item.poster_url !== failed ? item.poster_url : undefined;
   if (!src && optional) return null;
@@ -24,6 +24,23 @@ function Poster({ item, optional }: { item: RankedTitle; optional?: boolean }) {
       )}
     </div>
   );
+}
+
+// A still from the viewer's own title fills the screen behind a scene.
+export function Backdrop({ src }: { src?: string }) {
+  const [failed, setFailed] = useState<string>();
+  if (!src || src === failed) return null;
+  return (
+    <div className="wr-backdrop" aria-hidden="true">
+      <img key={src} src={src} alt="" decoding="async" onError={() => setFailed(src)} />
+    </div>
+  );
+}
+
+/** Long names step down in size so they still fit the screen. */
+function nameLength(name = "") {
+  if (name.length > 44) return "longest";
+  return name.length > 22 ? "long" : undefined;
 }
 
 function Name({ item }: { item: RankedTitle }) {
@@ -50,7 +67,7 @@ export function TitleFeature({
       <div className="wr-artwork">
         <Poster item={item} />
       </div>
-      <strong className="wr-stat">
+      <strong className="wr-stat" data-length={nameLength(item.title)}>
         <Name item={item} />
       </strong>
       {children}
@@ -95,23 +112,73 @@ export function TitleList({ heading, items }: { heading: string; items: RankedTi
   );
 }
 
+function Ticket({ text, item }: { text: string; item?: RankedTitle }) {
+  return (
+    <div className="wr-ticket">
+      <strong>{text}</strong>
+      {item?.poster_url && (
+        <div>
+          <Poster item={item} optional />
+          <bdi>{item.title}</bdi>
+        </div>
+      )}
+    </div>
+  );
+}
+
+export function Actor({ report }: { report: Personal }) {
+  const t = useT();
+  const photo = report.actor_photo_url;
+  const works = report.actor_works ?? [];
+  return (
+    <div className="wr-actor">
+      {photo ? (
+        <Poster item={{ title: "", poster_url: photo }} optional />
+      ) : (
+        <div className="wr-spotlight" aria-hidden="true" />
+      )}
+      <div>
+        <h2>{t("web.wrapped.actor")}</h2>
+        <strong className="wr-stat" data-length={nameLength(report.actor)}>
+          <bdi>{report.actor}</bdi>
+        </strong>
+        <p>{t("web.wrapped.actorTitles", { count: report.actor_titles ?? 0 })}</p>
+        {works.length > 0 && (
+          <ul>
+            {works.map((item) => (
+              <li key={[item.kind, item.title, item.year].join("|")}>
+                <Poster item={item} optional />
+                <bdi>{item.title}</bdi>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+    </div>
+  );
+}
+
 export function HighlightPair({
   heading,
   first,
   second,
+  firstTitle,
+  secondTitle,
   note,
 }: {
   heading: string;
   first: string;
   second: string;
+  firstTitle?: RankedTitle;
+  secondTitle?: RankedTitle;
   note?: string;
 }) {
   return (
     <>
       <h2>{heading}</h2>
       <div className="wr-pair">
-        {first && <strong>{first}</strong>}
-        {second && <strong>{second}</strong>}
+        {first && <Ticket text={first} item={firstTitle} />}
+        {second && <Ticket text={second} item={secondTitle} />}
       </div>
       {note && <small>{note}</small>}
     </>
@@ -136,6 +203,9 @@ export function Streak({ report }: { report: Personal }) {
           <i key={i} />
         ))}
       </div>
+      {report.streak_title && (
+        <p>{t("web.wrapped.streakTitle", { title: report.streak_title.title })}</p>
+      )}
       {report.usual_hour !== undefined && (
         <p>
           {t("web.wrapped.usualHour", {
@@ -189,6 +259,7 @@ export function Rhythm({
   }
   return (
     <>
+      <Backdrop src={winner?.backdrop_url} />
       <h2>{interactive ? t("web.wrapped.months") : heading}</h2>
       {interactive && (
         <div className="wr-month">
@@ -202,7 +273,7 @@ export function Rhythm({
             </p>
             {winner && (
               <>
-                <strong className="wr-stat">
+                <strong className="wr-stat" data-length={nameLength(winner.title)}>
                   <Name item={winner} />
                 </strong>
                 {!!winner.watch_seconds && (
