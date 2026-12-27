@@ -108,6 +108,34 @@ func TestJoinedConversionAsksAHangingFileLast(t *testing.T) {
 	}
 }
 
+// A file known to be slow can use up a lookup, so it waits while another one that
+// failed fast has a try left, also in a lookup that may take long.
+func TestJoinedConversionPutsOffASlowFile(t *testing.T) {
+	for _, long := range []bool{false, true} {
+		t.Run(fmt.Sprintf("long=%v", long), func(t *testing.T) {
+			ffmpeg, _ := standInConverter(t, "")
+			writeProbeScript(t, ffmpeg, ": >\"$input.asked\"\nexit 1\n")
+			slow, other := writeProbeFile(t, "LC"), writeProbeFile(t, "xHE-AAC")
+			source := transcodeConversionSource(t.Context(), standInHLSOpts(t, ffmpeg, 54, slow, other))
+			now := time.Now()
+			source.files[0].slow, source.files[0].failed = true, now
+			source.files[1].failed = now.Add(time.Millisecond)
+
+			_, answer := source.confirmUndecodable(t.Context(), decoderLookup{messages: decoderMessages{first: now, last: now}, retry: now.Add(-time.Second), long: long})
+
+			if answer != audioUnanswered {
+				t.Errorf("the lookup answers %v, want %v", answer, audioUnanswered)
+			}
+			if _, err := os.Stat(other + ".asked"); err != nil {
+				t.Errorf("the other file was not asked: %v", err)
+			}
+			if _, err := os.Stat(slow + ".asked"); err == nil {
+				t.Error("the slow file was asked first")
+			}
+		})
+	}
+}
+
 // A file of a joined book can be replaced after a message about the file before
 // it had it checked. What the check found then says nothing about what FFmpeg
 // reads. Once FFmpeg has opened the file the run starts in, that one can be
