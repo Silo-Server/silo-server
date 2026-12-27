@@ -14,6 +14,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	pluginv1 "github.com/Silo-Server/silo-plugin-sdk/pkg/pluginproto/silo/plugin/v1"
 	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/contentid"
 	"github.com/Silo-Server/silo-server/internal/models"
@@ -509,6 +510,52 @@ func TestScheduledSeriesRefreshUpdatesEpisodeAirDatesDB(t *testing.T) {
 		t.Fatal(err)
 	}
 	checkUpcoming("2099-01-12")
+
+	t.Run("same_provider_slug_in_two_libraries", func(t *testing.T) {
+		// Both libraries carry the series. Neither has a file for E4, so
+		// only the numbering installation can decide whether its date moves.
+		plugin := func(id int, date string) *PluginProvider {
+			p := newTestPluginProvider(t, "tvdb", &fakePluginMetadataClient{
+				response: &pluginv1.GetMetadataResponse{Item: &pluginv1.MetadataItem{
+					ProviderId: fx.tvdbID, ItemType: "series", Title: "Blue Box",
+				}},
+				seasonsResp: &pluginv1.GetSeasonsResponse{Seasons: []*pluginv1.SeasonRecord{{SeasonNumber: 1}}},
+				episodesResp: &pluginv1.GetEpisodesResponse{Episodes: []*pluginv1.EpisodeRecord{
+					{ProviderId: "t4" + fx.tvdbID, SeasonNumber: 1, EpisodeNumber: 4, Title: "Return", AirDate: date},
+				}},
+			})
+			p.installationID = id
+			return p
+		}
+		first, second := plugin(1, ""), plugin(2, "2099-02-09")
+		cacheSeriesChains(t, pool, f, fx.series, first)
+		other := insertTestFolder(t, pool, "series")
+		if _, err := pool.Exec(ctx, `INSERT INTO media_item_libraries (content_id, media_folder_id) VALUES ($1, $2)`, fx.series, other); err != nil {
+			t.Fatal(err)
+		}
+		f.service.chainCache[strconv.Itoa(other)+":episode"] = chainCacheEntry{providers: []Provider{second}, expiresAt: time.Now().Add(time.Hour)}
+		checkDate := func(want string) {
+			t.Helper()
+			ep, err := f.episodes.GetBySeriesAndNumber(ctx, fx.series, 1, 4)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if ep.AirDate == nil || ep.AirDate.Format(time.DateOnly) != want {
+				t.Errorf("E4 date = %v, want %s", ep.AirDate, want)
+			}
+		}
+		if _, err := f.service.ProcessWithProviders(ctx, ProcessRequest{
+			ContentID: fx.series, FolderID: strconv.Itoa(other), Language: "en", Mode: ModeScheduledRefresh,
+		}, []Provider{second}); err != nil {
+			t.Fatal(err)
+		}
+		checkDate("2099-01-12")
+		// The same rule applies when both installations answer in one pass.
+		refreshSeriesWith(t, f, fx.series, first, second)
+		checkDate("2099-01-12")
+		refreshSeriesWith(t, f, fx.series, plugin(1, "2099-02-16"), second)
+		checkDate("2099-02-16")
+	})
 }
 
 type singleEpisodeFallbackRepo struct{ metadataEpisodeRepo }

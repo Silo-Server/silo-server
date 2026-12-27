@@ -680,6 +680,9 @@ type EpisodeResult struct {
 	ProviderSeasonNumber  int
 	ProviderEpisodeNumber int
 
+	// Providers with the same slug share a result list. Keep each answer's
+	// installation until the by-number merge chooses the refresh date.
+	installationID int
 	// refreshAirDate is the date from the numbering provider or local NFO.
 	// AirDate may also come from a provider that numbers the show differently.
 	refreshAirDate string

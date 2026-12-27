@@ -2851,8 +2851,9 @@ func (s *MetadataService) processInternal(ctx context.Context, req ProcessReques
 			// is TMDB's S1E35), and every numbering is stored. Without an
 			// explicit order, the calendar and air dates follow the
 			// provider that numbers the series.
+			chain := episodeChain
 			if !explicitOrder {
-				chain, err := s.seriesDefaultStructureChain(ctx, req.ContentID, episodeChain)
+				chain, err = s.seriesDefaultStructureChain(ctx, req.ContentID, episodeChain)
 				if err != nil {
 					return nil, err
 				}
@@ -2873,7 +2874,16 @@ func (s *MetadataService) processInternal(ctx context.Context, req ProcessReques
 				structureSlug = listing.provider
 				structure.reviseDates = true
 			}
-			allSeasons, allEpisodes = mergeSeriesByNumber(structures, req.Language, structureSlug)
+			// Resolve the listing's installation in series order, even when
+			// only one library supplied this refresh's episodes.
+			var dateProvider capabilityKey
+			for _, p := range chain {
+				if remoteEpisodeProvider(p) && p.Slug() == structureSlug {
+					dateProvider = chainProviderKey(p)
+					break
+				}
+			}
+			allSeasons, allEpisodes = mergeSeriesByNumber(structures, req.Language, dateProvider)
 		}
 		ctx = withEpisodeStructure(ctx, structure)
 	}
