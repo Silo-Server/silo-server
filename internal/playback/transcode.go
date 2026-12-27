@@ -930,6 +930,9 @@ func (s *TranscodeSession) monitorFFmpeg(ctx context.Context, cmd *exec.Cmd, don
 		}()
 	}
 	waitErr := cmd.Wait()
+	// The decoder verdict can block after FFmpeg has released the device.
+	// Keep the run's segment guard active without counting an exited encoder.
+	releaseHWDevice()
 	audioGuard := s.currentAudioGuard()
 	audioUndecodable := audioGuard.verdict()
 	if audioUndecodable {
@@ -948,10 +951,6 @@ func (s *TranscodeSession) monitorFFmpeg(ctx context.Context, cmd *exec.Cmd, don
 			groups.processFailed.Store(true)
 		}
 	}
-	// The child no longer owns the device once Wait returns. Release before
-	// flushing/logging so slow diagnostics cannot make the allocator count a
-	// process that has already exited.
-	releaseHWDevice()
 	if processExited != nil {
 		// The final groups remain to be assembled after FFmpeg exits. Keep
 		// waiters alive and prevent another run from replacing these groups
