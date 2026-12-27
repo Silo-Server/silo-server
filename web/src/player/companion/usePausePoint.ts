@@ -50,6 +50,8 @@ interface PausePointOptions {
   paused: boolean;
   /** The number of the pause the player began last: the player numbers a pause before it sends the pause's report. */
   pauseId: number;
+  /** Whether playback stands at the end of the media. */
+  ended: boolean;
   /** The last report the server accepted, when it said the video was paused. */
   receipt: PauseReceipt | null;
 }
@@ -65,8 +67,12 @@ interface PausePointOptions {
  * seek while paused, the periodic report) never move it. The point outlives
  * the pause, so what the viewer was shown stays until they pause somewhere
  * else.
+ *
+ * Reaching the end of the media is not a pause, though the video pauses itself
+ * there just before it ends. The end drops that pause and its number, so a seek
+ * back that leaves the video paused does not bring it back.
  */
-export function usePausePoint({ resetKey, paused, pauseId, receipt }: PausePointOptions): {
+export function usePausePoint({ resetKey, paused, pauseId, ended, receipt }: PausePointOptions): {
   /** Whole seconds from the start of the video; null before the first sustained pause. */
   point: number | null;
   /** True while the pause that set the point goes on. */
@@ -103,6 +109,9 @@ export function usePausePoint({ resetKey, paused, pauseId, receipt }: PausePoint
       nextId: paused ? next.nextId + 1 : next.nextId,
       pause: paused ? began(next.nextId) : null,
     };
+  }
+  if (ended && (next.pause || pauseId > next.lastOwner)) {
+    next = { ...next, lastOwner: pauseId, pause: null };
   }
   if (next.pause && next.pause.owner === null && pauseId > next.lastOwner) {
     next = { ...next, lastOwner: pauseId, pause: { ...next.pause, owner: pauseId } };
