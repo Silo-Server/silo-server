@@ -529,6 +529,34 @@ func NewSeasonLocalizationRepository(pool *pgxpool.Pool) *SeasonLocalizationRepo
 	return &SeasonLocalizationRepository{pool: pool}
 }
 
+// Provider refreshes can return identical translations for a whole series.
+// Compare the values that would be stored, including a change from AI to
+// provider provenance even when the provider returns the same text.
+const (
+	providerOverview = `CASE
+				WHEN loc.overview_source = 'manual' OR EXCLUDED.overview = '' THEN loc.overview
+				ELSE EXCLUDED.overview END`
+	providerOverviewSource = `CASE
+				WHEN loc.overview_source = 'manual' OR EXCLUDED.overview = '' THEN loc.overview_source
+				ELSE 'provider' END`
+	providerTextAssignments = `
+			title = EXCLUDED.title,
+			overview = ` + providerOverview + `,
+			overview_source = ` + providerOverviewSource + `,
+			updated_at = NOW()`
+	providerTextChanged = `(loc.title, loc.overview, loc.overview_source)
+			IS DISTINCT FROM (EXCLUDED.title, ` + providerOverview + `, ` + providerOverviewSource + `)`
+)
+
+const seasonLocalizationConflict = `
+		ON CONFLICT (season_content_id, language) DO UPDATE SET` + providerTextAssignments + `,
+			poster_path = EXCLUDED.poster_path,
+			poster_source_path = EXCLUDED.poster_source_path,
+			poster_thumbhash = EXCLUDED.poster_thumbhash
+		WHERE ` + providerTextChanged + `
+		   OR (loc.poster_path, loc.poster_source_path, loc.poster_thumbhash)
+			IS DISTINCT FROM (EXCLUDED.poster_path, EXCLUDED.poster_source_path, EXCLUDED.poster_thumbhash)`
+
 // Upsert writes a provider localization; overview respects provenance (see
 // MediaItemLocalizationRepository.Upsert).
 func (r *SeasonLocalizationRepository) Upsert(ctx context.Context, loc *models.SeasonLocalization) error {
@@ -536,24 +564,9 @@ func (r *SeasonLocalizationRepository) Upsert(ctx context.Context, loc *models.S
 		return fmt.Errorf("invalid season localization")
 	}
 	_, err := r.pool.Exec(ctx, `
-		INSERT INTO season_localizations (
+		INSERT INTO season_localizations AS loc (
 			season_content_id, language, title, overview, poster_path, poster_source_path, poster_thumbhash
-		) VALUES ($1, $2, $3, $4, $5, $6, $7)
-		ON CONFLICT (season_content_id, language) DO UPDATE SET
-			title = EXCLUDED.title,
-			overview = CASE
-				WHEN season_localizations.overview_source = 'manual' OR EXCLUDED.overview = ''
-					THEN season_localizations.overview
-				ELSE EXCLUDED.overview END,
-			overview_source = CASE
-				WHEN season_localizations.overview_source = 'manual' OR EXCLUDED.overview = ''
-					THEN season_localizations.overview_source
-				ELSE 'provider' END,
-			poster_path = EXCLUDED.poster_path,
-			poster_source_path = EXCLUDED.poster_source_path,
-			poster_thumbhash = EXCLUDED.poster_thumbhash,
-			updated_at = NOW()
-	`, loc.SeasonContentID, loc.Language, loc.Title, loc.Overview, loc.PosterPath, loc.PosterSourcePath, loc.PosterThumbhash)
+		) VALUES ($1, $2, $3, $4, $5, $6, $7)`+seasonLocalizationConflict, loc.SeasonContentID, loc.Language, loc.Title, loc.Overview, loc.PosterPath, loc.PosterSourcePath, loc.PosterThumbhash)
 	if err != nil {
 		return fmt.Errorf("upserting season localization: %w", err)
 	}
@@ -587,27 +600,12 @@ func (r *SeasonLocalizationRepository) BulkUpsert(ctx context.Context, localizat
 	}
 
 	_, err := r.pool.Exec(ctx, `
-		INSERT INTO season_localizations (
+		INSERT INTO season_localizations AS loc (
 			season_content_id, language, title, overview, poster_path, poster_source_path, poster_thumbhash
 		)
 		SELECT * FROM unnest(
 			$1::text[], $2::text[], $3::text[], $4::text[], $5::text[], $6::text[], $7::text[]
-		)
-		ON CONFLICT (season_content_id, language) DO UPDATE SET
-			title = EXCLUDED.title,
-			overview = CASE
-				WHEN season_localizations.overview_source = 'manual' OR EXCLUDED.overview = ''
-					THEN season_localizations.overview
-				ELSE EXCLUDED.overview END,
-			overview_source = CASE
-				WHEN season_localizations.overview_source = 'manual' OR EXCLUDED.overview = ''
-					THEN season_localizations.overview_source
-				ELSE 'provider' END,
-			poster_path = EXCLUDED.poster_path,
-			poster_source_path = EXCLUDED.poster_source_path,
-			poster_thumbhash = EXCLUDED.poster_thumbhash,
-			updated_at = NOW()
-	`, seasonContentIDs, languages, titles, overviews, posterPaths, posterSourcePaths, posterThumbhashes)
+		)`+seasonLocalizationConflict, seasonContentIDs, languages, titles, overviews, posterPaths, posterSourcePaths, posterThumbhashes)
 	if err != nil {
 		return fmt.Errorf("bulk upserting season localizations: %w", err)
 	}
@@ -743,6 +741,10 @@ func NewEpisodeLocalizationRepository(pool *pgxpool.Pool) *EpisodeLocalizationRe
 	return &EpisodeLocalizationRepository{pool: pool}
 }
 
+const episodeLocalizationConflict = `
+		ON CONFLICT (episode_content_id, language) DO UPDATE SET` + providerTextAssignments + `
+		WHERE ` + providerTextChanged
+
 // Upsert writes a provider localization; overview respects provenance (see
 // MediaItemLocalizationRepository.Upsert).
 func (r *EpisodeLocalizationRepository) Upsert(ctx context.Context, loc *models.EpisodeLocalization) error {
@@ -750,20 +752,8 @@ func (r *EpisodeLocalizationRepository) Upsert(ctx context.Context, loc *models.
 		return fmt.Errorf("invalid episode localization")
 	}
 	_, err := r.pool.Exec(ctx, `
-		INSERT INTO episode_localizations (episode_content_id, language, title, overview)
-		VALUES ($1, $2, $3, $4)
-		ON CONFLICT (episode_content_id, language) DO UPDATE SET
-			title = EXCLUDED.title,
-			overview = CASE
-				WHEN episode_localizations.overview_source = 'manual' OR EXCLUDED.overview = ''
-					THEN episode_localizations.overview
-				ELSE EXCLUDED.overview END,
-			overview_source = CASE
-				WHEN episode_localizations.overview_source = 'manual' OR EXCLUDED.overview = ''
-					THEN episode_localizations.overview_source
-				ELSE 'provider' END,
-			updated_at = NOW()
-	`, loc.EpisodeContentID, loc.Language, loc.Title, loc.Overview)
+		INSERT INTO episode_localizations AS loc (episode_content_id, language, title, overview)
+		VALUES ($1, $2, $3, $4)`+episodeLocalizationConflict, loc.EpisodeContentID, loc.Language, loc.Title, loc.Overview)
 	if err != nil {
 		return fmt.Errorf("upserting episode localization: %w", err)
 	}
@@ -791,20 +781,8 @@ func (r *EpisodeLocalizationRepository) BulkUpsert(ctx context.Context, localiza
 	}
 
 	_, err := r.pool.Exec(ctx, `
-		INSERT INTO episode_localizations (episode_content_id, language, title, overview)
-		SELECT * FROM unnest($1::text[], $2::text[], $3::text[], $4::text[])
-		ON CONFLICT (episode_content_id, language) DO UPDATE SET
-			title = EXCLUDED.title,
-			overview = CASE
-				WHEN episode_localizations.overview_source = 'manual' OR EXCLUDED.overview = ''
-					THEN episode_localizations.overview
-				ELSE EXCLUDED.overview END,
-			overview_source = CASE
-				WHEN episode_localizations.overview_source = 'manual' OR EXCLUDED.overview = ''
-					THEN episode_localizations.overview_source
-				ELSE 'provider' END,
-			updated_at = NOW()
-	`, episodeContentIDs, languages, titles, overviews)
+		INSERT INTO episode_localizations AS loc (episode_content_id, language, title, overview)
+		SELECT * FROM unnest($1::text[], $2::text[], $3::text[], $4::text[])`+episodeLocalizationConflict, episodeContentIDs, languages, titles, overviews)
 	if err != nil {
 		return fmt.Errorf("bulk upserting episode localizations: %w", err)
 	}

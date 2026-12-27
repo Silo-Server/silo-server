@@ -267,3 +267,71 @@ func TestUpsertDescriptionsForIdentityDB(t *testing.T) {
 		t.Errorf("locked item shows %q/%q, want its own overview and the translation of its tagline", shown.Overview, shown.Tagline)
 	}
 }
+
+// A provider refresh should only update translations whose effective values
+// change. Identical text can still change who can replace it next.
+func TestProviderLocalizationRefreshDB(t *testing.T) {
+	pool := localizationTestPool(t)
+	ctx := t.Context()
+	if _, err := pool.Exec(ctx, `
+		CREATE TEMP TABLE episode_localizations (LIKE public.episode_localizations INCLUDING DEFAULTS INCLUDING INDEXES);
+		CREATE TEMP TABLE season_localizations (LIKE public.season_localizations INCLUDING DEFAULTS INCLUDING INDEXES);
+		INSERT INTO episode_localizations (episode_content_id, language, title, overview, overview_source, updated_at)
+		VALUES ('manual', 'fr', 'A', 'Kept', 'manual', '2000-06-01'),
+		       ('ai', 'fr', 'B', 'Same', 'ai', '2000-06-01');
+		INSERT INTO season_localizations (season_content_id, language, title, overview, poster_path, poster_source_path, poster_thumbhash, updated_at)
+		VALUES ('season', 'fr', 'C', 'Kept', 'poster', 'source', 'hash', '2000-06-01');
+	`); err != nil {
+		t.Fatal(err)
+	}
+	episodes := NewEpisodeLocalizationRepository(pool)
+	manual := &models.EpisodeLocalization{EpisodeContentID: "manual", Language: "fr", Title: "A", Overview: "Ignored"}
+	promoted := &models.EpisodeLocalization{EpisodeContentID: "ai", Language: "fr", Title: "B", Overview: "Same"}
+	if err := episodes.BulkUpsert(ctx, []*models.EpisodeLocalization{manual, promoted}); err != nil {
+		t.Fatal(err)
+	}
+	if err := episodes.Upsert(ctx, manual); err != nil {
+		t.Fatal(err)
+	}
+	seasons := NewSeasonLocalizationRepository(pool)
+	season := &models.SeasonLocalization{SeasonContentID: "season", Language: "fr", Title: "C", PosterPath: "poster", PosterSourcePath: "source", PosterThumbhash: "hash"}
+	if err := seasons.Upsert(ctx, season); err != nil {
+		t.Fatal(err)
+	}
+	if err := seasons.BulkUpsert(ctx, []*models.SeasonLocalization{season}); err != nil {
+		t.Fatal(err)
+	}
+
+	got, err := episodes.Get(ctx, "manual", "fr")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Overview != "Kept" || got.OverviewSource != "manual" || got.UpdatedAt.Year() != 2000 {
+		t.Errorf("manual translation changed on refresh: %+v", got)
+	}
+	got, err = episodes.Get(ctx, "ai", "fr")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Overview != "Same" || got.OverviewSource != "provider" {
+		t.Errorf("provider did not take precedence over matching AI text: %+v", got)
+	}
+	stored, err := seasons.Get(ctx, "season", "fr")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if stored.Overview != "Kept" || stored.UpdatedAt.Year() != 2000 {
+		t.Errorf("empty provider overview changed the season: %+v", stored)
+	}
+	season.PosterThumbhash = "new"
+	if err := seasons.BulkUpsert(ctx, []*models.SeasonLocalization{season}); err != nil {
+		t.Fatal(err)
+	}
+	stored, err = seasons.Get(ctx, "season", "fr")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if stored.PosterThumbhash != "new" || stored.UpdatedAt.Year() == 2000 {
+		t.Errorf("poster change did not reach the season: %+v", stored)
+	}
+}
