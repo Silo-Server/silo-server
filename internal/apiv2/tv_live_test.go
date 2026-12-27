@@ -859,7 +859,7 @@ func TestTVLiveDeliveryIsCheckedBeforeItIsForwarded(t *testing.T) {
 	passed := 0
 	deps := fixtureDeps()
 	deps.TVLiveDelivery = func() http.Handler { return http.NotFoundHandler() }
-	deps.TVLiveFetch = func(*http.Request) (time.Duration, error) { return wait, grantErr }
+	deps.TVLiveFetch = func(*http.Request) (string, time.Duration, error) { return "", wait, grantErr }
 	deps.ForwardTVLive = func(w http.ResponseWriter, _ *http.Request) (bool, error) {
 		passed++
 		w.WriteHeader(http.StatusOK)

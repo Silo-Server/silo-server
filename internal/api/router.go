@@ -3185,6 +3185,7 @@ func newChiRouter(deps Dependencies) chi.Router {
 	v2deps.ObserveBandwidthProbe = func(handler http.Handler) http.Handler {
 		return observeNative(deps.StreamTelemetry, http.MethodGet, "/api/v2/playback/bandwidth-probe", handler.ServeHTTP)
 	}
+	v2deps.ObserveTVLiveSegment = deps.StreamTelemetry.Observe(nativeMediaRoute(http.MethodGet, liveSegmentPattern))
 
 	if deps.BrandingService != nil {
 		v2deps.Branding = deps.BrandingService
