@@ -186,6 +186,43 @@ func TestSeriesAirDatesFollowEpisodesAndCalendarDB(t *testing.T) {
 		assertAirDates(t, seriesID, day(-7), day(7))
 	})
 
+	t.Run("cancelling the series update rolls back the episode date", func(t *testing.T) {
+		seriesID, seasonID := seedSeries(t, "cancel")
+		ep := episodes(seriesID, seasonID, day(14))[0]
+		if err := repo.Upsert(ctx, ep); err != nil {
+			t.Fatal(err)
+		}
+
+		// Block the summary update after the unscoped write changes the episode.
+		holder, err := pool.Begin(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() { _ = holder.Rollback(ctx) }()
+		if _, err := holder.Exec(ctx, lockSeriesAirDatesSQL, []string{seriesID}); err != nil {
+			t.Fatal(err)
+		}
+		writeCtx, cancel := context.WithCancel(t.Context())
+		defer cancel()
+		ep.AirDate = day(7)
+		done := make(chan error, 1)
+		go func() { done <- repo.Upsert(writeCtx, ep) }()
+		waitForLockWaiter(t, pool, holder.Conn().PgConn().PID())
+		cancel()
+		if err := <-done; err == nil {
+			t.Fatal("cancelled Upsert succeeded")
+		}
+
+		stored, err := repo.GetBySeriesAndNumber(ctx, seriesID, 1, 1)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if format(stored.AirDate) != format(day(14)) {
+			t.Errorf("episode date = %s, want %s", format(stored.AirDate), format(day(14)))
+		}
+		assertAirDates(t, seriesID, nil, day(14))
+	})
+
 	t.Run("specials do not extend the last aired date", func(t *testing.T) {
 		// Issue #5393: a special that aired after the finale must not move
 		// the series' end date past what the item endpoint reports.

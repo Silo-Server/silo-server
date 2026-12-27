@@ -529,17 +529,11 @@ func (r *EpisodeRepository) UpsertTx(ctx context.Context, tx pgx.Tx, ep *models.
 	})
 }
 
-// episodeUpsertDB is a pool or a transaction.
-type episodeUpsertDB interface {
-	itemExecer
-	Begin(ctx context.Context) (pgx.Tx, error)
-}
-
 // upsertEpisode runs Upsert on db. inAttempt runs each artwork-locked upsert
 // attempt in a transaction of its own, or a savepoint of db's.
 //
 //nolint:funlen // Upsert's body, moved as is so UpsertTx can share it
-func upsertEpisode(ctx context.Context, db episodeUpsertDB, ep *models.Episode, inAttempt func(func(pgx.Tx) error) error) error {
+func upsertEpisode(ctx context.Context, db itemExecer, ep *models.Episode, inAttempt func(func(pgx.Tx) error) error) error {
 	var seasonID *string
 	if ep.SeasonID != "" {
 		seasonID = &ep.SeasonID
@@ -639,22 +633,17 @@ func upsertEpisode(ctx context.Context, db episodeUpsertDB, ep *models.Episode, 
 			if err != nil {
 				return err
 			}
-			return checkArtworkRowLocked(locked, storedContentID, inserted)
+			if err := checkArtworkRowLocked(locked, storedContentID, inserted); err != nil {
+				return err
+			}
+			// Commit the episode and its series dates together, as BulkUpsert does.
+			return refreshSeriesAirDates(ctx, tx, []string{ep.SeriesID})
 		})
 	})
 	if err != nil {
 		return fmt.Errorf("upserting episode: %w", err)
 	}
 	ep.ContentID = storedContentID
-
-	// Maintain the denormalized media_items air-date columns for the parent
-	// series (audit 2026-05-01 §2.1 hot path #1).
-	if err := pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error {
-		return refreshSeriesAirDates(ctx, tx, []string{ep.SeriesID})
-	}); err != nil {
-		return fmt.Errorf("update series air dates: %w", err)
-	}
-
 	return nil
 }
 

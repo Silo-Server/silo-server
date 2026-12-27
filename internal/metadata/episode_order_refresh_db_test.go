@@ -511,20 +511,10 @@ func TestScheduledSeriesRefreshUpdatesEpisodeAirDatesDB(t *testing.T) {
 	checkUpcoming("2099-01-12")
 }
 
-// Restore another library's membership after metadata preparation, just
-// before the catalog write. Exercise the single-row fallback at the same point.
-type membershipRestoreRepo struct {
-	metadataEpisodeRepo
-	restore func()
-	single  bool
-}
+type singleEpisodeFallbackRepo struct{ metadataEpisodeRepo }
 
-func (r membershipRestoreRepo) BulkUpsert(ctx context.Context, seriesID string, episodes []*models.Episode) error {
-	r.restore()
-	if r.single {
-		return errors.New("exercise single-row fallback")
-	}
-	return r.metadataEpisodeRepo.BulkUpsert(ctx, seriesID, episodes)
+func (singleEpisodeFallbackRepo) BulkUpsert(context.Context, string, []*models.Episode) error {
+	return errors.New("exercise single-row fallback")
 }
 
 func TestScopedRefreshKeepsRestoredLibraryDateDB(t *testing.T) {
@@ -546,18 +536,39 @@ func TestScopedRefreshKeepsRestoredLibraryDateDB(t *testing.T) {
 			if _, err := pool.Exec(ctx, `UPDATE episodes SET air_date = '2099-01-05' WHERE series_id = $1`, fx.series); err != nil {
 				t.Fatal(err)
 			}
-			f.service.episodeRepo = membershipRestoreRepo{metadataEpisodeRepo: f.episodes, single: single, restore: func() {
-				if _, err := pool.Exec(ctx, `INSERT INTO episode_libraries (episode_id, media_folder_id) VALUES ($1, $2)`, fx.epS1E3Linked, other); err != nil {
-					t.Fatal(err)
-				}
-			}}
-			ctx = withEpisodeStructure(ctx, episodeStructure{dateFolderID: folder, reviseDates: true})
-			episodes := []EpisodeResult{
-				{SeasonNumber: 1, EpisodeNumber: 1, refreshAirDate: "2099-01-12"},
-				{SeasonNumber: 1, EpisodeNumber: 3, refreshAirDate: "2099-01-12"},
+			// Keep the restored membership invisible until the refresh waits
+			// for the series lock held by the membership writer.
+			restore, err := pool.Begin(ctx)
+			if err != nil {
+				t.Fatal(err)
 			}
-			if _, _, err := f.service.persistSeasonAndEpisodeRows(ctx, series, map[string]string{"tvdb": fx.tvdbID}, "en", "en",
-				[]SeasonResult{{SeasonNumber: 1}}, episodes, MergeFillEmpty); err != nil {
+			defer func() { _ = restore.Rollback(ctx) }()
+			if _, err := restore.Exec(ctx, `INSERT INTO episode_libraries (episode_id, media_folder_id) VALUES ($1, $2)`, fx.epS1E3Linked, other); err != nil {
+				t.Fatal(err)
+			}
+			if err := catalog.RefreshSeriesAirDates(ctx, restore, []string{fx.series}); err != nil {
+				t.Fatal(err)
+			}
+			if single {
+				f.service.episodeRepo = singleEpisodeFallbackRepo{f.episodes}
+			}
+			ctx = withEpisodeStructure(ctx, episodeStructure{dateFolderID: folder, reviseDates: true})
+			// The fallback must try the shared episode first, while the restore is pending.
+			episodes := []EpisodeResult{
+				{SeasonNumber: 1, EpisodeNumber: 3, refreshAirDate: "2099-01-12", Overview: "Revised"},
+				{SeasonNumber: 1, EpisodeNumber: 1, refreshAirDate: "2099-01-12"},
+			}
+			done := make(chan error, 1)
+			go func() {
+				_, _, err := f.service.persistSeasonAndEpisodeRows(ctx, series, map[string]string{"tvdb": fx.tvdbID}, "en", "en",
+					[]SeasonResult{{SeasonNumber: 1}}, episodes, MergeFillEmpty)
+				done <- err
+			}()
+			waitForMediaItemLockWait(t, pool, done)
+			if err := restore.Commit(ctx); err != nil {
+				t.Fatal(err)
+			}
+			if err := <-done; err != nil {
 				t.Fatal(err)
 			}
 			for number, want := range map[int]string{1: "2099-01-12", 3: "2099-01-05"} {
@@ -567,6 +578,9 @@ func TestScopedRefreshKeepsRestoredLibraryDateDB(t *testing.T) {
 				}
 				if ep.AirDate == nil || ep.AirDate.Format(time.DateOnly) != want {
 					t.Errorf("episode %d date = %v, want %s", number, ep.AirDate, want)
+				}
+				if number == 3 && ep.Overview != "Revised" {
+					t.Errorf("shared episode overview = %q, want Revised", ep.Overview)
 				}
 			}
 		})
