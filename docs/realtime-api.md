@@ -384,8 +384,8 @@ own live sessions and is described at the end of this section.
   the profile's revision is not the one it last sent (see "Delivery" below).
 - `tv.collections_changed`: the profile's collections, favorites or hidden
   collections changed: its own write on another device, an administrator's edit
-  to a collection it is offered or allowed, or a change to the collections
-  granted to it.
+  to a collection it is offered or allowed that moved its `lineup_revision`, or
+  a change to the collections granted to it.
 
 The body is `null` in one case: TV channels were turned on or off, or live
 channels returned, and the server could not read the profile's revision. Treat

@@ -433,7 +433,7 @@ func TestLiveChannelsComingBackIsToldDB(t *testing.T) {
 	f.exec("UPDATE tv_live_coordinator SET expires_at=clock_timestamp()")
 	liveTVOfProcess.coordinator.nudge()
 	f.eventually("Live TV allowed again", allowed)
-	f.eventually("the cue to look again", func() bool {
+	told := func() bool {
 		for len(f.envelopes) > 0 {
 			var cue tv.Cue
 			if e := <-f.envelopes; e.Event == tv.EventGuideChanged && json.Unmarshal(e.Data, &cue) == nil && cue.Everyone {
@@ -441,7 +441,16 @@ func TestLiveChannelsComingBackIsToldDB(t *testing.T) {
 			}
 		}
 		return false
-	})
+	}
+	f.eventually("the cue to look again", told)
+
+	// A server that stalls past its own deadline had no renewal fail first.
+	coordinator := liveTVOfProcess.coordinator
+	expired := *coordinator.owner.Load()
+	expired.until = time.Now()
+	coordinator.owner.Store(&expired)
+	coordinator.nudge()
+	f.eventually("the cue to look again after a stall", told)
 }
 
 // A process that cannot renew its lease must close its feeds before another

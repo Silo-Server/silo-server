@@ -330,15 +330,16 @@ func (c *liveCoordinator) tryRefresh(ctx context.Context, last error) error {
 	before := c.owner.Load()
 	err := c.refresh(ctx)
 	owner := c.current()
+	lapsed := before != nil && !time.Now().Before(before.until)
+	if err == nil && (lapsed || (before == nil && last != nil)) {
+		// Live channels had left every lineup and are back. Told apart from
+		// this worker, which has a lease to renew in time.
+		go c.events.AvailabilityChanged(ctx)
+	}
 	switch {
 	case ctx.Err() != nil:
 	case err == nil && last != nil:
 		slog.InfoContext(ctx, "live TV ownership is confirmed again", "component", "tv")
-		if before == nil || !time.Now().Before(before.until) {
-			// Live channels had left every lineup and are back. Told apart
-			// from this worker, which has a lease to renew in time.
-			go c.events.AvailabilityChanged(ctx)
-		}
 	case err != nil && last == nil && owner != nil:
 		slog.WarnContext(ctx, "live TV ownership could not be confirmed; live channels go on while it is tried again", "component", "tv",
 			"seconds_left", int(time.Until(owner.until).Seconds()), "error", err)
