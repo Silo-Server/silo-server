@@ -84,6 +84,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/opslog"
 	"github.com/Silo-Server/silo-server/internal/overlays"
 	"github.com/Silo-Server/silo-server/internal/passwordreset"
+	"github.com/Silo-Server/silo-server/internal/pgstext"
 	"github.com/Silo-Server/silo-server/internal/playback"
 	"github.com/Silo-Server/silo-server/internal/playback/connectionstore"
 	"github.com/Silo-Server/silo-server/internal/playback/planstore"
@@ -308,7 +309,6 @@ type Dependencies struct {
 	TrickplayAdmin    *trickplay.Admin               // seek preview status and regeneration for administrators (nil when not configured)
 	KeptSubtitles     *keptsub.Store                 // embedded subtitle tracks kept in the assets store, read before demuxing a source (nil without a database or blob storage)
 	SubtitlePrefetch  *keptsub.Prefetcher            // reads the subtitle tracks a playback will likely want, at playback start (nil without KeptSubtitles)
-	DialogueEnabled   bool                           // SILO_DIALOGUE_ENABLED, read once at startup: builds and reads dialogue transcripts on this node
 	DialogueIndex     *keptsub.IndexReader           // reads embedded subtitle tracks for dialogue transcripts without a kept-track store (set on every API server)
 	LibraryMonitoring apiv2.LibraryMonitoringService // real-time monitoring status for the v2 admin read (may be nil)
 	ActivityLogWriter activitylog.Writer
@@ -493,7 +493,8 @@ type absHandler interface {
 // manager) is left out and counts as a failed source when a file needs it.
 func newDialogueService(deps *Dependencies, repo *subtitles.PgRepository, manager *subtitles.Manager) (*dialogue.Service, *dialogue.Store, *dialogue.Lister) {
 	store := dialogue.NewStore(deps.DB)
-	lister := &dialogue.Lister{Reads: repo}
+	pictures := pgstext.NewReader()
+	lister := &dialogue.Lister{Reads: repo, Pictures: pictures, Rows: store}
 	cfg := dialogue.BuilderConfig{
 		Node:       deps.NodeID,
 		Store:      store,
@@ -505,6 +506,7 @@ func newDialogueService(deps *Dependencies, repo *subtitles.PgRepository, manage
 	}
 	if deps.DialogueIndex != nil {
 		cfg.Index = deps.DialogueIndex
+		cfg.Pictures, cfg.PictureText = deps.DialogueIndex, pictures
 	}
 	if manager != nil {
 		cfg.Downloads = manager
@@ -522,6 +524,28 @@ func (d *Dependencies) CurrentConfig() *config.Config {
 		}
 	}
 	return d.Config
+}
+
+// watchCompanionEnabled reads the live watch_companion.enabled setting.
+func (d *Dependencies) watchCompanionEnabled() bool {
+	cfg := d.CurrentConfig()
+	return cfg != nil && cfg.WatchCompanion.Enabled
+}
+
+// storedWatchCompanionEnabled reads watch_companion.enabled from the database.
+// The live config trails a save until it reloads, up to a minute on a node that
+// missed the event, and nothing may be sent once the admin has turned it off.
+// No environment variable sets the key, so the row alone decides.
+func storedWatchCompanionEnabled(settings interface {
+	Get(ctx context.Context, key string) (string, error)
+}) func(ctx context.Context) (bool, error) {
+	return func(ctx context.Context) (bool, error) {
+		value, err := settings.Get(ctx, config.WatchCompanionEnabledSettingKey)
+		if err != nil || value == "" {
+			return false, err
+		}
+		return strconv.ParseBool(value)
+	}
 }
 
 // themeRouter routes theme audio with the same planner, token secret, recipe
@@ -2366,18 +2390,19 @@ func newChiRouter(deps Dependencies) chi.Router {
 		adminSubtitleHandler.SetDownloadedSubtitleDeps(deps.DB, subtitleManager)
 	}
 
-	// Dialogue transcripts are built, stored and read only when the operator
-	// turned them on; off, nothing below runs and the v2 operations answer 409.
-	dialogueOn := false
+	// Dialogue transcripts are built, stored and read only when a viewer asks,
+	// and the v2 operations answer 409 while watch_companion.enabled is off. The
+	// services exist either way, so the setting takes effect without a restart.
+	dialogueWired := false
 	var (
 		dialogueService *dialogue.Service
 		dialogueStore   *dialogue.Store
 		dialogueLister  *dialogue.Lister
 	)
-	if deps.DialogueEnabled && catalogResourceHandler != nil && subtitleRepo != nil && deps.DB != nil {
+	if catalogResourceHandler != nil && subtitleRepo != nil && deps.DB != nil && deps.AppContext != nil {
 		dialogueService, dialogueStore, dialogueLister = newDialogueService(&deps, subtitleRepo, subtitleManager)
 		catalogResourceHandler.SetWatchCompanion(companion.NewLines(dialogueService, dialogueLister))
-		dialogueOn = true
+		dialogueWired = true
 	}
 
 	// Build the AI subtitle handler (on-demand translation). Generated tracks are
@@ -2430,7 +2455,7 @@ func newChiRouter(deps Dependencies) chi.Router {
 	// semaphore, so they are wired once both exist, and only where there is a
 	// playback attempt store to bind a request to.
 	var watchCompanionHandler *handlers.WatchCompanionHandler
-	if dialogueOn && aiClient != nil && aiSem != nil && playbackHandler != nil && playbackHandler.PlanStoreV3 != nil &&
+	if dialogueWired && aiClient != nil && aiSem != nil && playbackHandler != nil && playbackHandler.PlanStoreV3 != nil &&
 		deps.FolderRepo != nil && deps.FileRepo != nil {
 		var recapLimiter ratelimit.RateLimiter = ratelimit.NewMemoryLimiter()
 		if deps.RedisClient != nil {
@@ -2444,7 +2469,7 @@ func newChiRouter(deps Dependencies) chi.Router {
 			Sources:     dialogueLister,
 			Transcripts: dialogueService,
 			Chat:        aiClient,
-			Consent:     companion.Consent{Libraries: deps.FolderRepo, Files: deps.FileRepo},
+			Consent:     companion.Consent{Enabled: storedWatchCompanionEnabled(settingsRepo), Libraries: deps.FolderRepo, Files: deps.FileRepo},
 			Slots:       companion.NewSlots(deps.AppContext, aiSem),
 			Payloads:    dialogueStore,
 			Freshness:   dialogueLister,
@@ -2967,6 +2992,7 @@ func newChiRouter(deps Dependencies) chi.Router {
 		if deps.UserStoreProvider != nil {
 			webhookSyncSvc := webhooksync.NewService(webhooksync.NewRepository(deps.DB, deps.SecretCipher), historyRepo, deps.UserStoreProvider)
 			webhookSyncSvc.SetLocalNetworkAccess(localNetworkAccess)
+			webhookSyncSvc.SetSettings(settingsRepo)
 			webhookSyncSvc.SetStableIdentityResolver(historyIdentity)
 			if deps.RecWorker != nil {
 				webhookSyncSvc.SetSignalsChangedNotifier(deps.RecWorker)
@@ -3185,6 +3211,8 @@ func newChiRouter(deps Dependencies) chi.Router {
 	v2deps.ObserveBandwidthProbe = func(handler http.Handler) http.Handler {
 		return observeNative(deps.StreamTelemetry, http.MethodGet, "/api/v2/playback/bandwidth-probe", handler.ServeHTTP)
 	}
+	v2deps.ObserveTVLiveSegment = deps.StreamTelemetry.Observe(nativeMediaRoute(http.MethodGet, liveSegmentPattern))
+	v2deps.ObserveTVLiveStream = deps.StreamTelemetry.Observe(nativeMediaRoute(http.MethodGet, liveStreamPattern))
 
 	if deps.BrandingService != nil {
 		v2deps.Branding = deps.BrandingService
@@ -3913,8 +3941,8 @@ func newChiRouter(deps Dependencies) chi.Router {
 	if catalogResourceHandler != nil {
 		v2deps.CatalogItems = catalogResourceHandler
 	}
-	v2deps.DialogueEnabled = deps.DialogueEnabled
-	if dialogueOn {
+	v2deps.WatchCompanionEnabled = deps.watchCompanionEnabled
+	if dialogueWired {
 		v2deps.WatchCompanion = catalogResourceHandler
 		if watchCompanionHandler != nil {
 			v2deps.WatchCompanion = watchCompanionHandler

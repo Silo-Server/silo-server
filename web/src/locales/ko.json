@@ -28032,6 +28032,24 @@
       "value": "모두 보기"
     }
   ],
+  "web.admin.common.setupBanner.action": [
+    {
+      "type": 0,
+      "value": "초기 설정 완료"
+    }
+  ],
+  "web.admin.common.setupBanner.description": [
+    {
+      "type": 0,
+      "value": "초기 설정을 마칠 때까지 Silo에서 인트로와 크레딧 건너뛰기 시간을 온라인으로 조회하지 않아요."
+    }
+  ],
+  "web.admin.common.setupBanner.title": [
+    {
+      "type": 0,
+      "value": "초기 설정이 끝나지 않았어요"
+    }
+  ],
   "web.admin.common.subtitleAppearanceDialog.createsOverride": [
     {
       "type": 0,
@@ -63866,6 +63884,44 @@
       "value": "텍스트 모델에서 사용 중이에요. 채팅만 지원하며 음성이나 임베딩은 지원하지 않아요."
     }
   ],
+  "web.admin.settings.ai.companionModel.description": [
+    {
+      "type": 0,
+      "value": "줄거리 요약과 답변에 사용해요. 기본값은 텍스트 모델이에요."
+    }
+  ],
+  "web.admin.settings.ai.companionModel.shared": [
+    {
+      "type": 0,
+      "value": "텍스트 모델 ("
+    },
+    {
+      "type": 1,
+      "value": "model"
+    },
+    {
+      "type": 0,
+      "value": ")"
+    }
+  ],
+  "web.admin.settings.ai.companionModel.test": [
+    {
+      "type": 0,
+      "value": "모델 테스트"
+    }
+  ],
+  "web.admin.settings.ai.companionModel.testing": [
+    {
+      "type": 0,
+      "value": "모델 테스트 중…"
+    }
+  ],
+  "web.admin.settings.ai.companionModel.title": [
+    {
+      "type": 0,
+      "value": "Watch Companion 모델"
+    }
+  ],
   "web.admin.settings.ai.embeddingProvider.connect": [
     {
       "type": 0,
@@ -77915,6 +77971,18 @@
     {
       "type": 0,
       "value": "다른 사용자가 이 설정을 변경했어요. 설정을 확인하고 다시 시도해 주세요."
+    }
+  ],
+  "web.admin.settings.requests.system.importExisting": [
+    {
+      "type": 0,
+      "value": "기존 설정 가져오기"
+    }
+  ],
+  "web.admin.settings.requests.system.importExistingHelp": [
+    {
+      "type": 0,
+      "value": "이 플러그인용으로 활성화된 Silo 서버(API 키 포함)와 사용 중인 호환 라우팅 규칙을 복사해요. 원본은 변경되지 않아요."
     }
   ],
   "web.admin.settings.requests.system.label": [
@@ -95485,6 +95553,18 @@
     {
       "type": 1,
       "value": "value"
+    }
+  ],
+  "web.admin.tv.live.activity.startBuffer": [
+    {
+      "type": 0,
+      "value": "시작 시 버퍼"
+    }
+  ],
+  "web.admin.tv.live.activity.startup": [
+    {
+      "type": 0,
+      "value": "시작 소요 시간"
     }
   ],
   "web.admin.tv.live.activity.title": [
@@ -166803,6 +166883,66 @@
       "value": "관리자 계정 만들기"
     }
   ],
+  "web.setup.choices.finish": [
+    {
+      "type": 0,
+      "value": "초기 설정 완료"
+    }
+  ],
+  "web.setup.choices.lede": [
+    {
+      "type": 0,
+      "value": "나중에 관리에서 언제든지 변경할 수 있어요."
+    }
+  ],
+  "web.setup.choices.loadFailed": [
+    {
+      "type": 0,
+      "value": "서버 설정을 불러올 수 없어요."
+    }
+  ],
+  "web.setup.choices.onlineDescription": [
+    {
+      "type": 0,
+      "value": "Silo에서 인트로, 지난 줄거리, 크레딧이 시작하고 끝나는 시점을 조회해요. TheIntroDB 같은 온라인 서비스에는 파일 이름이 아닌 영화 및 시리즈 ID를 보내요."
+    }
+  ],
+  "web.setup.choices.onlineLabel": [
+    {
+      "type": 0,
+      "value": "인트로와 크레딧 건너뛰기"
+    }
+  ],
+  "web.setup.choices.pushDescription": [
+    {
+      "type": 0,
+      "value": "Silo의 릴레이를 통해 iOS 및 Android 앱에 알림을 보내요."
+    }
+  ],
+  "web.setup.choices.pushLabel": [
+    {
+      "type": 0,
+      "value": "모바일 알림"
+    }
+  ],
+  "web.setup.choices.reload": [
+    {
+      "type": 0,
+      "value": "최신 설정 불러오기"
+    }
+  ],
+  "web.setup.choices.saveFailed": [
+    {
+      "type": 0,
+      "value": "선택한 내용을 저장할 수 없어요."
+    }
+  ],
+  "web.setup.choices.title": [
+    {
+      "type": 0,
+      "value": "몇 가지 선택"
+    }
+  ],
   "web.setup.connect.addressDescription": [
     {
       "type": 0,
@@ -167293,6 +167433,235 @@
       "value": "미디어 추가"
     }
   ],
+  "web.setup.media.add": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "라이브러리 "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "개 추가"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.setup.media.addFailed": [
+    {
+      "type": 0,
+      "value": "이 라이브러리를 추가할 수 없어요."
+    }
+  ],
+  "web.setup.media.addFolders": [
+    {
+      "type": 0,
+      "value": "폴더 추가"
+    }
+  ],
+  "web.setup.media.adding": [
+    {
+      "type": 0,
+      "value": "추가 중…"
+    }
+  ],
+  "web.setup.media.checkAgain": [
+    {
+      "type": 0,
+      "value": "다시 확인"
+    }
+  ],
+  "web.setup.media.emptyBody": [
+    {
+      "type": 0,
+      "value": "파일이 이 폴더에 바로 들어 있으면 이 폴더를 그대로 사용하세요. 여기에 폴더가 있어야 한다면 .env 파일의 MEDIA_ROOT 경로를 확인하세요."
+    }
+  ],
+  "web.setup.media.emptyTitle": [
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": "에 폴더가 없어요"
+    }
+  ],
+  "web.setup.media.folderUnreadable": [
+    {
+      "type": 0,
+      "value": "Silo에서 이 폴더를 읽을 수 없어요. Silo를 실행하는 계정(PUID 및 PGID)에 액세스 권한이 있는지 확인하세요."
+    }
+  ],
+  "web.setup.media.foldersHint": [
+    {
+      "type": 0,
+      "value": "라이브러리 하나에 어느 드라이브의 폴더든 원하는 만큼 추가할 수 있어요."
+    }
+  ],
+  "web.setup.media.language": [
+    {
+      "type": 0,
+      "value": "제목 및 설명 언어"
+    }
+  ],
+  "web.setup.media.languageHint": [
+    {
+      "type": 0,
+      "value": "라이브러리를 추가하면 바로 스캔이 시작돼요. 나중에 이 설정을 변경하면 모든 정보를 다시 가져와야 해요."
+    }
+  ],
+  "web.setup.media.later": [
+    {
+      "type": 0,
+      "value": "나중에 미디어 추가"
+    }
+  ],
+  "web.setup.media.librariesFailed": [
+    {
+      "type": 0,
+      "value": "라이브러리를 불러올 수 없어요."
+    }
+  ],
+  "web.setup.media.librariesLede": [
+    {
+      "type": 0,
+      "value": "미디어 종류마다 라이브러리를 만드세요. Silo는 파일을 읽기만 하고 변경, 이동, 삭제하지 않아요."
+    }
+  ],
+  "web.setup.media.loadFailed": [
+    {
+      "type": 0,
+      "value": "이 서버의 폴더를 읽을 수 없어요."
+    }
+  ],
+  "web.setup.media.metadataMissing": [
+    {
+      "type": 0,
+      "value": "포스터와 설명을 찾는 플러그인이 아직 설치되지 않아서, 지금 추가하는 라이브러리에는 처음에 포스터나 설명이 없을 수 있어요. Silo는 처음 시작할 때 이 플러그인을 다운로드하며, 이때 인터넷 연결이 필요해요."
+    }
+  ],
+  "web.setup.media.missingBody": [
+    {
+      "type": 0,
+      "value": "Silo를 Docker에서 실행한다면 .env 파일의 MEDIA_ROOT를 서버에서 미디어가 있는 폴더로 설정한 다음 컨테이너를 다시 만드세요. 미디어가 다른 위치에 마운트돼 있다면 해당 폴더를 선택하세요."
+    }
+  ],
+  "web.setup.media.missingTitle": [
+    {
+      "type": 0,
+      "value": "미디어 폴더를 찾을 수 없어요"
+    }
+  ],
+  "web.setup.media.overlaps": [
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": " 폴더와 겹쳐요. 둘 중 하나를 선택하세요."
+    }
+  ],
+  "web.setup.media.restart": [
+    {
+      "type": 0,
+      "value": "Silo 다시 시작"
+    }
+  ],
+  "web.setup.media.storageLocal": [
+    {
+      "type": 0,
+      "value": "포스터와 아트워크는 이 서버에 저장돼요. "
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "대신 S3 사용"
+        }
+      ]
+    }
+  ],
+  "web.setup.media.storageRestartBody": [
+    {
+      "type": 0,
+      "value": "아트워크가 올바른 위치에 저장되도록 다시 시작한 후에 라이브러리를 추가할 수 있어요."
+    }
+  ],
+  "web.setup.media.storageRestartTitle": [
+    {
+      "type": 0,
+      "value": "새 저장소를 사용하려면 Silo를 다시 시작하세요"
+    }
+  ],
+  "web.setup.media.storageS3": [
+    {
+      "type": 0,
+      "value": "포스터와 아트워크는 S3 저장소에 저장돼요."
+    }
+  ],
+  "web.setup.media.storageUnknown": [
+    {
+      "type": 0,
+      "value": "아트워크가 저장될 위치를 확인할 수 없어서 아직 라이브러리를 추가할 수 없어요."
+    }
+  ],
+  "web.setup.media.title": [
+    {
+      "type": 0,
+      "value": "미디어 추가"
+    }
+  ],
+  "web.setup.media.typeRequired": [
+    {
+      "type": 0,
+      "value": "라이브러리 유형을 선택하세요."
+    }
+  ],
+  "web.setup.media.unreadableBody": [
+    {
+      "type": 0,
+      "value": ".env 파일의 PUID와 PGID를 미디어를 읽을 수 있는 계정으로 설정한 다음 컨테이너를 다시 만드세요."
+    }
+  ],
+  "web.setup.media.unreadableTitle": [
+    {
+      "type": 0,
+      "value": "Silo에서 "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": " 경로를 읽을 수 없어요"
+    }
+  ],
+  "web.setup.media.useRoot": [
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": " 사용"
+    }
+  ],
   "web.setup.playback.allow4kDescription": [
     {
       "type": 0,
@@ -167471,6 +167840,30 @@
       "value": "동영상 트랜스코딩"
     }
   ],
+  "web.setup.progress.account": [
+    {
+      "type": 0,
+      "value": "계정"
+    }
+  ],
+  "web.setup.progress.choices": [
+    {
+      "type": 0,
+      "value": "선택"
+    }
+  ],
+  "web.setup.progress.label": [
+    {
+      "type": 0,
+      "value": "초기 설정 진행 상황"
+    }
+  ],
+  "web.setup.progress.media": [
+    {
+      "type": 0,
+      "value": "미디어"
+    }
+  ],
   "web.setup.rail.account": [
     {
       "type": 0,
@@ -167529,6 +167922,216 @@
     {
       "type": 0,
       "value": "자막"
+    }
+  ],
+  "web.setup.ready.addLibrary": [
+    {
+      "type": 0,
+      "value": "라이브러리 추가"
+    }
+  ],
+  "web.setup.ready.copied": [
+    {
+      "type": 0,
+      "value": "주소를 복사했어요"
+    }
+  ],
+  "web.setup.ready.copyAddress": [
+    {
+      "type": 0,
+      "value": "주소 복사"
+    }
+  ],
+  "web.setup.ready.deviceBody": [
+    {
+      "type": 0,
+      "value": "Silo 앱을 설치하고 이 주소를 입력한 다음 방금 만든 계정으로 로그인하세요."
+    }
+  ],
+  "web.setup.ready.deviceLocalhost": [
+    {
+      "type": 0,
+      "value": "지금 서버 자체에서 접속 중이어서 이 브라우저의 주소는 다른 기기에서 작동하지 않아요. 앱에서는 네트워크상의 서버 IP 주소와 포트 "
+    },
+    {
+      "type": 1,
+      "value": "port"
+    },
+    {
+      "type": 0,
+      "value": "번을 사용하세요."
+    }
+  ],
+  "web.setup.ready.deviceTitle": [
+    {
+      "type": 0,
+      "value": "휴대폰, 태블릿 또는 TV에서 시청"
+    }
+  ],
+  "web.setup.ready.goHome": [
+    {
+      "type": 0,
+      "value": "홈으로 이동"
+    }
+  ],
+  "web.setup.ready.ledeDone": [
+    {
+      "type": 0,
+      "value": "미디어를 추가했어요. 이제 감상을 시작해 보세요."
+    }
+  ],
+  "web.setup.ready.ledeNoLibraries": [
+    {
+      "type": 0,
+      "value": "이제 볼 콘텐츠만 있으면 돼요. 미디어가 준비되면 라이브러리를 추가하세요."
+    }
+  ],
+  "web.setup.ready.ledeNothingFound": [
+    {
+      "type": 0,
+      "value": "Silo에서 아직 작품을 찾지 못했어요. 아래에서 라이브러리를 확인하세요."
+    }
+  ],
+  "web.setup.ready.ledeScanning": [
+    {
+      "type": 0,
+      "value": "Silo에서 미디어를 스캔하고 있어요. 작품이 표시되는 대로 바로 시청할 수 있어요."
+    }
+  ],
+  "web.setup.ready.librariesTitle": [
+    {
+      "type": 0,
+      "value": "내 라이브러리"
+    }
+  ],
+  "web.setup.ready.nextDownloads": [
+    {
+      "type": 0,
+      "value": "다운로드 허용"
+    }
+  ],
+  "web.setup.ready.nextDownloadsDetail": [
+    {
+      "type": 0,
+      "value": "영화와 시리즈를 저장해 오프라인으로 시청"
+    }
+  ],
+  "web.setup.ready.nextGraphics": [
+    {
+      "type": 0,
+      "value": "그래픽 카드 사용"
+    }
+  ],
+  "web.setup.ready.nextGraphicsDetail": [
+    {
+      "type": 0,
+      "value": "Silo에서 그래픽 카드를 찾지 못해 프로세서로 동영상을 변환하고 있어요"
+    }
+  ],
+  "web.setup.ready.nextHistory": [
+    {
+      "type": 0,
+      "value": "시청 기록 가져오기"
+    }
+  ],
+  "web.setup.ready.nextHistoryDetail": [
+    {
+      "type": 0,
+      "value": "Plex, Jellyfin 또는 Emby에서"
+    }
+  ],
+  "web.setup.ready.nextInvite": [
+    {
+      "type": 0,
+      "value": "사용자 초대"
+    }
+  ],
+  "web.setup.ready.nextInviteDetail": [
+    {
+      "type": 0,
+      "value": "모두에게 각자의 계정 제공"
+    }
+  ],
+  "web.setup.ready.nextRemote": [
+    {
+      "type": 0,
+      "value": "외부에서 시청"
+    }
+  ],
+  "web.setup.ready.nextRemoteDetail": [
+    {
+      "type": 0,
+      "value": "네트워크 외부에서 사용할 주소 설정"
+    }
+  ],
+  "web.setup.ready.nextSubtitles": [
+    {
+      "type": 0,
+      "value": "누락된 자막 찾기"
+    }
+  ],
+  "web.setup.ready.nextSubtitlesDetail": [
+    {
+      "type": 0,
+      "value": "OpenSubtitles, SubDL 또는 SubSource 연결"
+    }
+  ],
+  "web.setup.ready.nextTitle": [
+    {
+      "type": 0,
+      "value": "준비가 되면"
+    }
+  ],
+  "web.setup.ready.scanDone": [
+    {
+      "type": 0,
+      "value": "스캔 완료"
+    }
+  ],
+  "web.setup.ready.scanNone": [
+    {
+      "type": 0,
+      "value": "아직 스캔 안 됨"
+    }
+  ],
+  "web.setup.ready.scanNow": [
+    {
+      "type": 0,
+      "value": "지금 스캔"
+    }
+  ],
+  "web.setup.ready.scanPercent": [
+    {
+      "type": 0,
+      "value": "스캔 중, "
+    },
+    {
+      "type": 1,
+      "value": "percent"
+    }
+  ],
+  "web.setup.ready.scanQueued": [
+    {
+      "type": 0,
+      "value": "스캔 대기 중"
+    }
+  ],
+  "web.setup.ready.scanRunning": [
+    {
+      "type": 0,
+      "value": "스캔 중…"
+    }
+  ],
+  "web.setup.ready.waitingForPosters": [
+    {
+      "type": 0,
+      "value": "Silo에서 작품을 찾으면 여기에 포스터가 표시돼요."
+    }
+  ],
+  "web.setup.ready.watch": [
+    {
+      "type": 0,
+      "value": "시청 시작"
     }
   ],
   "web.setup.server.footnote": [

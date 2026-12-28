@@ -81,7 +81,6 @@ import (
 	"github.com/Silo-Server/silo-server/internal/directconn"
 	"github.com/Silo-Server/silo-server/internal/downloads"
 	"github.com/Silo-Server/silo-server/internal/ebooks"
-	"github.com/Silo-Server/silo-server/internal/envutil"
 	evt "github.com/Silo-Server/silo-server/internal/events"
 	"github.com/Silo-Server/silo-server/internal/extrastills"
 	"github.com/Silo-Server/silo-server/internal/historyimport"
@@ -3804,7 +3803,10 @@ func main() {
 			))
 		}
 		maintenanceSteps = append(maintenanceSteps, tasks.NewActivityLogCleanupTask(deps.DB, settingsRepo, activityPM))
-		taskMgr.Register(tasks.NewOperationalLogCleanupTask(deps.DB, settingsRepo, opsPM))
+		logCleanup := tasks.NewOperationalLogCleanupTask(deps.DB, settingsRepo, opsPM)
+		stopLogIndexes := logCleanup.StartIndexMaintenance(appCtx)
+		defer stopLogIndexes()
+		taskMgr.Register(logCleanup)
 		// Registered on its own, not as a maintenance step, so its hourly
 		// trigger applies: challenges live two minutes.
 		taskMgr.Register(tasks.NewAppKeyChallengeCleanupTask(auth.NewKeyChallenges(deps.DB), auth.NewAppKeyRepository(deps.DB)))
@@ -4438,9 +4440,7 @@ func main() {
 		}
 	}
 
-	// Dialogue transcripts are off unless the operator sets the variable; the
-	// index reader needs no kept-track store, so every API server gets one.
-	deps.DialogueEnabled = envutil.BoolDefault("SILO_DIALOGUE_ENABLED", false)
+	// The index reader needs no kept-track store, so every API server gets one.
 	deps.DialogueIndex = keptsub.NewIndexReader(func() string { return deps.CurrentConfig().Playback.FFmpegPath })
 
 	router := api.NewRouter(deps)

@@ -177,7 +177,7 @@ export function StaleIDsSection({
                   <span className="tabular-nums">{numberText(s.year)}</span>
                 </CardField>
                 <CardField label={t("web.admin.libraries.column.library")}>
-                  {s.library_name}
+                  <span dir="auto">{s.library_name}</span>
                 </CardField>
                 <CardField label={t("web.admin.libraries.column.provider")}>
                   <Badge variant="outline">{s.provider}</Badge>

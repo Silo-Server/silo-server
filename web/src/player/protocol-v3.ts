@@ -138,6 +138,14 @@ export const FEATURE_H264_8BIT_ONLY_V3 = "h264_8bit_only_v1";
  * onto the file's own audio tracks, so a non-default track needs no remux.
  */
 export const CLAIM_CLIENT_SELECTED_AUDIO_TRACK_V3 = "client_selected_audio_track_v1";
+export const CLAIM_NATIVE_MP4_DEFAULT_AUDIO_V3 = "native_mp4_default_audio_v1";
+
+/**
+ * Prefix of the per-codec `original_http` validated claims, completed as
+ * `<prefix><codec>_v1`: the client accepts HDR and Dolby Vision originals in
+ * that codec and resolves presentation for the live output itself.
+ */
+export const CLAIM_CLIENT_MANAGED_CODEC_RANGE_PREFIX_V3 = "client_managed_dynamic_range_";
 
 /**
  * The legacy source-preserving quality label. Servers before the v2 menu

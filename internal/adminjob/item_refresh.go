@@ -564,7 +564,7 @@ func (e *ItemRefreshExecutor) Execute(ctx context.Context, req ItemRefreshReques
 	// resets still names complete.
 	req.Mode = bookRefreshMode(req.RequestedType, req.Mode)
 	// An admin's refresh, reset or complete refresh reads the item's local
-	// artwork files again, including a copy a background worker already
+	// artwork again, including a copy a background worker already
 	// started. The scan above and the scheduled and library refreshes never
 	// carry this mark.
 	refreshCtx := metadata.WithExplicitReread(ctx)

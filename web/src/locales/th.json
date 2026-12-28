@@ -28256,6 +28256,24 @@
       "value": "ดูทั้งหมด"
     }
   ],
+  "web.admin.common.setupBanner.action": [
+    {
+      "type": 0,
+      "value": "ตั้งค่าให้เสร็จสิ้น"
+    }
+  ],
+  "web.admin.common.setupBanner.description": [
+    {
+      "type": 0,
+      "value": "Silo จะไม่ดึงเวลาข้ามช่วงเปิดเรื่องและช่วงเครดิตทางออนไลน์จนกว่าจะตั้งค่าเสร็จสมบูรณ์"
+    }
+  ],
+  "web.admin.common.setupBanner.title": [
+    {
+      "type": 0,
+      "value": "ยังตั้งค่าไม่เสร็จ"
+    }
+  ],
   "web.admin.common.subtitleAppearanceDialog.createsOverride": [
     {
       "type": 0,
@@ -64358,6 +64376,44 @@
       "value": "ใช้โดยโมเดลข้อความ รองรับแชตเท่านั้น ไม่รองรับเสียงพูดหรือเอ็มเบดดิง"
     }
   ],
+  "web.admin.settings.ai.companionModel.description": [
+    {
+      "type": 0,
+      "value": "ใช้สำหรับบทสรุปและคำตอบ ค่าเริ่มต้นคือโมเดลข้อความ"
+    }
+  ],
+  "web.admin.settings.ai.companionModel.shared": [
+    {
+      "type": 0,
+      "value": "โมเดลข้อความ ("
+    },
+    {
+      "type": 1,
+      "value": "model"
+    },
+    {
+      "type": 0,
+      "value": ")"
+    }
+  ],
+  "web.admin.settings.ai.companionModel.test": [
+    {
+      "type": 0,
+      "value": "ทดสอบโมเดล"
+    }
+  ],
+  "web.admin.settings.ai.companionModel.testing": [
+    {
+      "type": 0,
+      "value": "กำลังทดสอบโมเดล…"
+    }
+  ],
+  "web.admin.settings.ai.companionModel.title": [
+    {
+      "type": 0,
+      "value": "โมเดล Watch Companion"
+    }
+  ],
   "web.admin.settings.ai.embeddingProvider.connect": [
     {
       "type": 0,
@@ -78383,6 +78439,18 @@
     {
       "type": 0,
       "value": "มีผู้อื่นเปลี่ยนแปลงสิ่งนี้แล้ว โปรดตรวจสอบการตั้งค่าแล้วลองอีกครั้ง"
+    }
+  ],
+  "web.admin.settings.requests.system.importExisting": [
+    {
+      "type": 0,
+      "value": "นำเข้าการตั้งค่าที่มีอยู่"
+    }
+  ],
+  "web.admin.settings.requests.system.importExistingHelp": [
+    {
+      "type": 0,
+      "value": "คัดลอกเซิร์ฟเวอร์ที่เปิดใช้ใน Silo สำหรับปลั๊กอินนี้ รวมถึงคีย์ API ของเซิร์ฟเวอร์เหล่านั้น และกฎการกำหนดเส้นทางที่เข้ากันได้ซึ่งใช้งานอยู่ โดยไม่เปลี่ยนแปลงต้นฉบับ"
     }
   ],
   "web.admin.settings.requests.system.label": [
@@ -96189,6 +96257,18 @@
     {
       "type": 1,
       "value": "value"
+    }
+  ],
+  "web.admin.tv.live.activity.startBuffer": [
+    {
+      "type": 0,
+      "value": "บัฟเฟอร์เมื่อเริ่ม"
+    }
+  ],
+  "web.admin.tv.live.activity.startup": [
+    {
+      "type": 0,
+      "value": "เวลาที่ใช้ในการเริ่ม"
     }
   ],
   "web.admin.tv.live.activity.title": [
@@ -167863,6 +167943,66 @@
       "value": "สร้างบัญชีผู้ดูแลระบบ"
     }
   ],
+  "web.setup.choices.finish": [
+    {
+      "type": 0,
+      "value": "ตั้งค่าให้เสร็จสิ้น"
+    }
+  ],
+  "web.setup.choices.lede": [
+    {
+      "type": 0,
+      "value": "คุณเปลี่ยนตัวเลือกเหล่านี้ภายหลังได้ในส่วนผู้ดูแลระบบ"
+    }
+  ],
+  "web.setup.choices.loadFailed": [
+    {
+      "type": 0,
+      "value": "โหลดการตั้งค่าของเซิร์ฟเวอร์ไม่ได้"
+    }
+  ],
+  "web.setup.choices.onlineDescription": [
+    {
+      "type": 0,
+      "value": "Silo ดึงข้อมูลว่าช่วงเปิดเรื่อง ช่วงสรุปเรื่องย่อ และช่วงเครดิตเริ่มและจบเมื่อใด โดยส่ง ID ของภาพยนตร์และซีรีส์ ไม่ใช่ชื่อไฟล์ ไปยังบริการออนไลน์ เช่น TheIntroDB"
+    }
+  ],
+  "web.setup.choices.onlineLabel": [
+    {
+      "type": 0,
+      "value": "การข้ามช่วงเปิดเรื่องและช่วงเครดิต"
+    }
+  ],
+  "web.setup.choices.pushDescription": [
+    {
+      "type": 0,
+      "value": "ส่งการแจ้งเตือนไปยังแอป iOS และ Android ผ่านรีเลย์ของ Silo"
+    }
+  ],
+  "web.setup.choices.pushLabel": [
+    {
+      "type": 0,
+      "value": "การแจ้งเตือนบนอุปกรณ์เคลื่อนที่"
+    }
+  ],
+  "web.setup.choices.reload": [
+    {
+      "type": 0,
+      "value": "โหลดการตั้งค่าล่าสุด"
+    }
+  ],
+  "web.setup.choices.saveFailed": [
+    {
+      "type": 0,
+      "value": "บันทึกตัวเลือกไม่ได้"
+    }
+  ],
+  "web.setup.choices.title": [
+    {
+      "type": 0,
+      "value": "ตัวเลือกไม่กี่อย่าง"
+    }
+  ],
   "web.setup.connect.addressDescription": [
     {
       "type": 0,
@@ -168353,6 +168493,239 @@
       "value": "เพิ่มสื่อ"
     }
   ],
+  "web.setup.media.add": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "เพิ่ม "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " คลัง"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.setup.media.addFailed": [
+    {
+      "type": 0,
+      "value": "เพิ่มคลังนี้ไม่ได้"
+    }
+  ],
+  "web.setup.media.addFolders": [
+    {
+      "type": 0,
+      "value": "เพิ่มโฟลเดอร์"
+    }
+  ],
+  "web.setup.media.adding": [
+    {
+      "type": 0,
+      "value": "กำลังเพิ่ม…"
+    }
+  ],
+  "web.setup.media.checkAgain": [
+    {
+      "type": 0,
+      "value": "ตรวจสอบอีกครั้ง"
+    }
+  ],
+  "web.setup.media.emptyBody": [
+    {
+      "type": 0,
+      "value": "หากไฟล์อยู่ในโฟลเดอร์นี้โดยตรง ให้ใช้โฟลเดอร์นี้ตามเดิม หากคาดว่าจะมีโฟลเดอร์อยู่ที่นี่ ให้ตรวจสอบเส้นทาง MEDIA_ROOT ในไฟล์ .env"
+    }
+  ],
+  "web.setup.media.emptyTitle": [
+    {
+      "type": 0,
+      "value": "ไม่มีโฟลเดอร์ใน "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    }
+  ],
+  "web.setup.media.folderUnreadable": [
+    {
+      "type": 0,
+      "value": "Silo อ่านโฟลเดอร์นี้ไม่ได้ โปรดตรวจสอบว่าบัญชีที่ Silo ใช้ทำงาน (PUID และ PGID) มีสิทธิ์เข้าถึง"
+    }
+  ],
+  "web.setup.media.foldersHint": [
+    {
+      "type": 0,
+      "value": "คลังหนึ่งมีโฟลเดอร์กี่โฟลเดอร์ก็ได้ และอยู่บนไดรฟ์ใดก็ได้"
+    }
+  ],
+  "web.setup.media.language": [
+    {
+      "type": 0,
+      "value": "ชื่อเรื่องและคำอธิบายเป็นภาษา"
+    }
+  ],
+  "web.setup.media.languageHint": [
+    {
+      "type": 0,
+      "value": "การสแกนจะเริ่มทันทีที่คุณเพิ่มคลัง หากเปลี่ยนตัวเลือกนี้ภายหลัง จะต้องดึงข้อมูลทั้งหมดใหม่"
+    }
+  ],
+  "web.setup.media.later": [
+    {
+      "type": 0,
+      "value": "เพิ่มสื่อภายหลัง"
+    }
+  ],
+  "web.setup.media.librariesFailed": [
+    {
+      "type": 0,
+      "value": "โหลดคลังไม่ได้"
+    }
+  ],
+  "web.setup.media.librariesLede": [
+    {
+      "type": 0,
+      "value": "สร้างคลังสำหรับสื่อแต่ละประเภท Silo อ่านไฟล์เท่านั้น และจะไม่แก้ไข ย้าย หรือลบไฟล์"
+    }
+  ],
+  "web.setup.media.loadFailed": [
+    {
+      "type": 0,
+      "value": "อ่านโฟลเดอร์ในเซิร์ฟเวอร์นี้ไม่ได้"
+    }
+  ],
+  "web.setup.media.metadataMissing": [
+    {
+      "type": 0,
+      "value": "คลังที่เพิ่มตอนนี้อาจยังไม่มีโปสเตอร์หรือคำอธิบายในช่วงแรก เนื่องจากยังไม่ได้ติดตั้งปลั๊กอินที่ค้นหาข้อมูลเหล่านี้ Silo จะดาวน์โหลดปลั๊กอินเหล่านั้นเมื่อเริ่มทำงานครั้งแรก ซึ่งต้องเชื่อมต่ออินเทอร์เน็ต"
+    }
+  ],
+  "web.setup.media.missingBody": [
+    {
+      "type": 0,
+      "value": "หาก Silo ทำงานใน Docker ให้ตั้งค่า MEDIA_ROOT ในไฟล์ .env เป็นโฟลเดอร์บนเซิร์ฟเวอร์ที่เก็บสื่อ แล้วสร้างคอนเทนเนอร์ใหม่ หากสื่อเมานต์ไว้ที่อื่น ให้เลือกโฟลเดอร์นั้น"
+    }
+  ],
+  "web.setup.media.missingTitle": [
+    {
+      "type": 0,
+      "value": "ไม่พบโฟลเดอร์สื่อ"
+    }
+  ],
+  "web.setup.media.overlaps": [
+    {
+      "type": 0,
+      "value": "โฟลเดอร์นี้ซ้อนทับกับ "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": " โปรดเลือกเพียงโฟลเดอร์เดียว"
+    }
+  ],
+  "web.setup.media.restart": [
+    {
+      "type": 0,
+      "value": "รีสตาร์ท Silo"
+    }
+  ],
+  "web.setup.media.storageLocal": [
+    {
+      "type": 0,
+      "value": "โปสเตอร์และอาร์ตเวิร์กจะบันทึกไว้ในเซิร์ฟเวอร์นี้ "
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "ใช้ S3 แทน"
+        }
+      ]
+    }
+  ],
+  "web.setup.media.storageRestartBody": [
+    {
+      "type": 0,
+      "value": "เพิ่มคลังได้หลังรีสตาร์ท เพื่อให้อาร์ตเวิร์กของคลังจัดเก็บในตำแหน่งที่ถูกต้อง"
+    }
+  ],
+  "web.setup.media.storageRestartTitle": [
+    {
+      "type": 0,
+      "value": "รีสตาร์ท Silo เพื่อใช้ที่จัดเก็บใหม่"
+    }
+  ],
+  "web.setup.media.storageS3": [
+    {
+      "type": 0,
+      "value": "โปสเตอร์และอาร์ตเวิร์กจะบันทึกไว้ในที่จัดเก็บ S3"
+    }
+  ],
+  "web.setup.media.storageUnknown": [
+    {
+      "type": 0,
+      "value": "ตรวจสอบไม่ได้ว่าจะบันทึกอาร์ตเวิร์กไว้ที่ใด จึงยังเพิ่มคลังไม่ได้"
+    }
+  ],
+  "web.setup.media.title": [
+    {
+      "type": 0,
+      "value": "เพิ่มสื่อ"
+    }
+  ],
+  "web.setup.media.typeRequired": [
+    {
+      "type": 0,
+      "value": "เลือกประเภทคลัง"
+    }
+  ],
+  "web.setup.media.unreadableBody": [
+    {
+      "type": 0,
+      "value": "ตั้งค่า PUID และ PGID ในไฟล์ .env เป็นบัญชีที่อ่านสื่อได้ แล้วสร้างคอนเทนเนอร์ใหม่"
+    }
+  ],
+  "web.setup.media.unreadableTitle": [
+    {
+      "type": 0,
+      "value": "Silo อ่าน "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": " ไม่ได้"
+    }
+  ],
+  "web.setup.media.useRoot": [
+    {
+      "type": 0,
+      "value": "ใช้ "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    }
+  ],
   "web.setup.playback.allow4kDescription": [
     {
       "type": 0,
@@ -168523,6 +168896,30 @@
       "value": "การแปลงรหัสวิดีโอ"
     }
   ],
+  "web.setup.progress.account": [
+    {
+      "type": 0,
+      "value": "บัญชี"
+    }
+  ],
+  "web.setup.progress.choices": [
+    {
+      "type": 0,
+      "value": "ตัวเลือก"
+    }
+  ],
+  "web.setup.progress.label": [
+    {
+      "type": 0,
+      "value": "ความคืบหน้าการตั้งค่า"
+    }
+  ],
+  "web.setup.progress.media": [
+    {
+      "type": 0,
+      "value": "สื่อ"
+    }
+  ],
   "web.setup.rail.account": [
     {
       "type": 0,
@@ -168581,6 +168978,212 @@
     {
       "type": 0,
       "value": "คำบรรยาย"
+    }
+  ],
+  "web.setup.ready.addLibrary": [
+    {
+      "type": 0,
+      "value": "เพิ่มคลัง"
+    }
+  ],
+  "web.setup.ready.copied": [
+    {
+      "type": 0,
+      "value": "คัดลอกที่อยู่แล้ว"
+    }
+  ],
+  "web.setup.ready.copyAddress": [
+    {
+      "type": 0,
+      "value": "คัดลอกที่อยู่"
+    }
+  ],
+  "web.setup.ready.deviceBody": [
+    {
+      "type": 0,
+      "value": "ติดตั้งแอป Silo ป้อนที่อยู่นี้ แล้วลงชื่อเข้าใช้ด้วยบัญชีที่คุณเพิ่งสร้าง"
+    }
+  ],
+  "web.setup.ready.deviceLocalhost": [
+    {
+      "type": 0,
+      "value": "คุณกำลังใช้งานบนเซิร์ฟเวอร์โดยตรง ที่อยู่ของเบราว์เซอร์นี้จึงใช้ในอุปกรณ์อื่นไม่ได้ ในแอปให้ใช้ที่อยู่ IP ของเซิร์ฟเวอร์ในเครือข่ายพร้อมพอร์ต "
+    },
+    {
+      "type": 1,
+      "value": "port"
+    }
+  ],
+  "web.setup.ready.deviceTitle": [
+    {
+      "type": 0,
+      "value": "ดูบนโทรศัพท์ แท็บเล็ต หรือทีวี"
+    }
+  ],
+  "web.setup.ready.goHome": [
+    {
+      "type": 0,
+      "value": "ไปที่หน้าแรก"
+    }
+  ],
+  "web.setup.ready.ledeDone": [
+    {
+      "type": 0,
+      "value": "เพิ่มสื่อแล้ว ได้เวลาดูอะไรสักเรื่อง"
+    }
+  ],
+  "web.setup.ready.ledeNoLibraries": [
+    {
+      "type": 0,
+      "value": "เหลือเพียงสื่อที่จะดูเท่านั้น เพิ่มคลังได้เมื่อสื่อพร้อม"
+    }
+  ],
+  "web.setup.ready.ledeNothingFound": [
+    {
+      "type": 0,
+      "value": "Silo ยังไม่พบเรื่องใด ๆ โปรดตรวจสอบคลังด้านล่าง"
+    }
+  ],
+  "web.setup.ready.ledeScanning": [
+    {
+      "type": 0,
+      "value": "Silo กำลังสแกนสื่อ คุณเริ่มดูได้ทันทีที่เรื่องต่าง ๆ ปรากฏ"
+    }
+  ],
+  "web.setup.ready.librariesTitle": [
+    {
+      "type": 0,
+      "value": "คลัง"
+    }
+  ],
+  "web.setup.ready.nextDownloads": [
+    {
+      "type": 0,
+      "value": "อนุญาตการดาวน์โหลด"
+    }
+  ],
+  "web.setup.ready.nextDownloadsDetail": [
+    {
+      "type": 0,
+      "value": "บันทึกภาพยนตร์และซีรีส์ไว้ดูแบบออฟไลน์"
+    }
+  ],
+  "web.setup.ready.nextGraphics": [
+    {
+      "type": 0,
+      "value": "ใช้การ์ดกราฟิก"
+    }
+  ],
+  "web.setup.ready.nextGraphicsDetail": [
+    {
+      "type": 0,
+      "value": "Silo ไม่พบการ์ดกราฟิก จึงแปลงวิดีโอด้วยโปรเซสเซอร์"
+    }
+  ],
+  "web.setup.ready.nextHistory": [
+    {
+      "type": 0,
+      "value": "นำเข้าประวัติการดู"
+    }
+  ],
+  "web.setup.ready.nextHistoryDetail": [
+    {
+      "type": 0,
+      "value": "จาก Plex Jellyfin หรือ Emby"
+    }
+  ],
+  "web.setup.ready.nextInvite": [
+    {
+      "type": 0,
+      "value": "เชิญผู้ใช้"
+    }
+  ],
+  "web.setup.ready.nextInviteDetail": [
+    {
+      "type": 0,
+      "value": "ให้ทุกคนมีบัญชีของตัวเอง"
+    }
+  ],
+  "web.setup.ready.nextRemote": [
+    {
+      "type": 0,
+      "value": "ดูนอกบ้าน"
+    }
+  ],
+  "web.setup.ready.nextRemoteDetail": [
+    {
+      "type": 0,
+      "value": "ตั้งค่าที่อยู่ที่ผู้ใช้ใช้นอกเครือข่าย"
+    }
+  ],
+  "web.setup.ready.nextSubtitles": [
+    {
+      "type": 0,
+      "value": "ค้นหาคำบรรยายที่ขาดหาย"
+    }
+  ],
+  "web.setup.ready.nextSubtitlesDetail": [
+    {
+      "type": 0,
+      "value": "เชื่อมต่อ OpenSubtitles SubDL หรือ SubSource"
+    }
+  ],
+  "web.setup.ready.nextTitle": [
+    {
+      "type": 0,
+      "value": "เมื่อพร้อม"
+    }
+  ],
+  "web.setup.ready.scanDone": [
+    {
+      "type": 0,
+      "value": "สแกนแล้ว"
+    }
+  ],
+  "web.setup.ready.scanNone": [
+    {
+      "type": 0,
+      "value": "ยังไม่ได้สแกน"
+    }
+  ],
+  "web.setup.ready.scanNow": [
+    {
+      "type": 0,
+      "value": "สแกนทันที"
+    }
+  ],
+  "web.setup.ready.scanPercent": [
+    {
+      "type": 0,
+      "value": "กำลังสแกน "
+    },
+    {
+      "type": 1,
+      "value": "percent"
+    }
+  ],
+  "web.setup.ready.scanQueued": [
+    {
+      "type": 0,
+      "value": "รอสแกน"
+    }
+  ],
+  "web.setup.ready.scanRunning": [
+    {
+      "type": 0,
+      "value": "กำลังสแกน…"
+    }
+  ],
+  "web.setup.ready.waitingForPosters": [
+    {
+      "type": 0,
+      "value": "โปสเตอร์จะปรากฏที่นี่เมื่อ Silo พบเรื่องต่าง ๆ"
+    }
+  ],
+  "web.setup.ready.watch": [
+    {
+      "type": 0,
+      "value": "เริ่มดู"
     }
   ],
   "web.setup.server.footnote": [

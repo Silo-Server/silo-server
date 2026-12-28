@@ -37518,6 +37518,24 @@
       "value": "Показать все"
     }
   ],
+  "web.admin.common.setupBanner.action": [
+    {
+      "type": 0,
+      "value": "Завершить настройку"
+    }
+  ],
+  "web.admin.common.setupBanner.description": [
+    {
+      "type": 0,
+      "value": "Пока настройка не завершится, Silo не будет искать в интернете время пропуска заставок и титров."
+    }
+  ],
+  "web.admin.common.setupBanner.title": [
+    {
+      "type": 0,
+      "value": "Настройка не завершена"
+    }
+  ],
   "web.admin.common.subtitleAppearanceDialog.createsOverride": [
     {
       "type": 0,
@@ -86469,6 +86487,44 @@
       "value": "Используется: Текстовая модель. Поддерживает только чат, без распознавания речи и эмбеддингов."
     }
   ],
+  "web.admin.settings.ai.companionModel.description": [
+    {
+      "type": 0,
+      "value": "Используется для пересказов и ответов. По умолчанию — текстовая модель."
+    }
+  ],
+  "web.admin.settings.ai.companionModel.shared": [
+    {
+      "type": 0,
+      "value": "Текстовая модель ("
+    },
+    {
+      "type": 1,
+      "value": "model"
+    },
+    {
+      "type": 0,
+      "value": ")"
+    }
+  ],
+  "web.admin.settings.ai.companionModel.test": [
+    {
+      "type": 0,
+      "value": "Проверить модель"
+    }
+  ],
+  "web.admin.settings.ai.companionModel.testing": [
+    {
+      "type": 0,
+      "value": "Проверка модели…"
+    }
+  ],
+  "web.admin.settings.ai.companionModel.title": [
+    {
+      "type": 0,
+      "value": "Модель для Watch Companion"
+    }
+  ],
   "web.admin.settings.ai.embeddingProvider.connect": [
     {
       "type": 0,
@@ -101513,6 +101569,18 @@
     {
       "type": 0,
       "value": "Эти параметры изменил кто-то другой. Проверьте настройки и повторите попытку."
+    }
+  ],
+  "web.admin.settings.requests.system.importExisting": [
+    {
+      "type": 0,
+      "value": "Импортировать текущие настройки"
+    }
+  ],
+  "web.admin.settings.requests.system.importExistingHelp": [
+    {
+      "type": 0,
+      "value": "Копирует включённые в Silo серверы для этого плагина вместе с их API-ключами, а также используемые совместимые правила маршрутизации. Исходные настройки не изменяются."
     }
   ],
   "web.admin.settings.requests.system.label": [
@@ -123468,6 +123536,18 @@
     {
       "type": 1,
       "value": "value"
+    }
+  ],
+  "web.admin.tv.live.activity.startBuffer": [
+    {
+      "type": 0,
+      "value": "Буфер при запуске"
+    }
+  ],
+  "web.admin.tv.live.activity.startup": [
+    {
+      "type": 0,
+      "value": "Время до запуска"
     }
   ],
   "web.admin.tv.live.activity.title": [
@@ -213357,6 +213437,66 @@
       "value": "Создайте аккаунт администратора"
     }
   ],
+  "web.setup.choices.finish": [
+    {
+      "type": 0,
+      "value": "Завершить настройку"
+    }
+  ],
+  "web.setup.choices.lede": [
+    {
+      "type": 0,
+      "value": "Любой из этих параметров можно позже изменить в панели администратора."
+    }
+  ],
+  "web.setup.choices.loadFailed": [
+    {
+      "type": 0,
+      "value": "Не удалось загрузить настройки сервера."
+    }
+  ],
+  "web.setup.choices.onlineDescription": [
+    {
+      "type": 0,
+      "value": "Silo узнаёт, когда начинаются и заканчиваются заставки, краткие пересказы и титры. В онлайн-сервисы, например TheIntroDB, отправляются идентификаторы фильмов и сериалов, а не имена файлов."
+    }
+  ],
+  "web.setup.choices.onlineLabel": [
+    {
+      "type": 0,
+      "value": "Пропускать заставки и титры"
+    }
+  ],
+  "web.setup.choices.pushDescription": [
+    {
+      "type": 0,
+      "value": "Отправляет уведомления в приложения для iOS и Android через ретранслятор Silo."
+    }
+  ],
+  "web.setup.choices.pushLabel": [
+    {
+      "type": 0,
+      "value": "Мобильные уведомления"
+    }
+  ],
+  "web.setup.choices.reload": [
+    {
+      "type": 0,
+      "value": "Загрузить актуальные настройки"
+    }
+  ],
+  "web.setup.choices.saveFailed": [
+    {
+      "type": 0,
+      "value": "Не удалось сохранить ваш выбор."
+    }
+  ],
+  "web.setup.choices.title": [
+    {
+      "type": 0,
+      "value": "Несколько параметров"
+    }
+  ],
   "web.setup.connect.addressDescription": [
     {
       "type": 0,
@@ -213891,6 +214031,280 @@
       "value": "Добавьте медиа"
     }
   ],
+  "web.setup.media.add": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Добавить "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " медиатеку"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Добавить "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " медиатеки"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Добавить "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " медиатек"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Добавить "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " медиатеки"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.setup.media.addFailed": [
+    {
+      "type": 0,
+      "value": "Не удалось добавить эту медиатеку."
+    }
+  ],
+  "web.setup.media.addFolders": [
+    {
+      "type": 0,
+      "value": "Добавить папки"
+    }
+  ],
+  "web.setup.media.adding": [
+    {
+      "type": 0,
+      "value": "Добавление…"
+    }
+  ],
+  "web.setup.media.checkAgain": [
+    {
+      "type": 0,
+      "value": "Проверить снова"
+    }
+  ],
+  "web.setup.media.emptyBody": [
+    {
+      "type": 0,
+      "value": "Если ваши файлы лежат прямо в этой папке, используйте её как есть. Если вы ожидали увидеть здесь папки, проверьте путь MEDIA_ROOT в файле .env."
+    }
+  ],
+  "web.setup.media.emptyTitle": [
+    {
+      "type": 0,
+      "value": "Нет папок в "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    }
+  ],
+  "web.setup.media.folderUnreadable": [
+    {
+      "type": 0,
+      "value": "Silo не может прочитать эту папку. Проверьте, есть ли доступ у аккаунта, от имени которого работает Silo (PUID и PGID)."
+    }
+  ],
+  "web.setup.media.foldersHint": [
+    {
+      "type": 0,
+      "value": "В медиатеке может быть сколько угодно папок на любых дисках."
+    }
+  ],
+  "web.setup.media.language": [
+    {
+      "type": 0,
+      "value": "Язык названий и описаний"
+    }
+  ],
+  "web.setup.media.languageHint": [
+    {
+      "type": 0,
+      "value": "Сканирование начинается сразу после добавления медиатеки. Если изменить это позже, всё придётся загружать заново."
+    }
+  ],
+  "web.setup.media.later": [
+    {
+      "type": 0,
+      "value": "Добавить медиафайлы позже"
+    }
+  ],
+  "web.setup.media.librariesFailed": [
+    {
+      "type": 0,
+      "value": "Не удалось загрузить ваши медиатеки."
+    }
+  ],
+  "web.setup.media.librariesLede": [
+    {
+      "type": 0,
+      "value": "Создайте медиатеку для каждого типа медиафайлов. Silo только читает ваши файлы и никогда не изменяет, не перемещает и не удаляет их."
+    }
+  ],
+  "web.setup.media.loadFailed": [
+    {
+      "type": 0,
+      "value": "Не удалось прочитать папки на этом сервере."
+    }
+  ],
+  "web.setup.media.metadataMissing": [
+    {
+      "type": 0,
+      "value": "У медиатек, добавленных сейчас, поначалу может не быть постеров и описаний, потому что плагины, которые их находят, ещё не установлены. Silo скачивает эти плагины при первом запуске, и для этого нужно подключение к интернету."
+    }
+  ],
+  "web.setup.media.missingBody": [
+    {
+      "type": 0,
+      "value": "Если Silo работает в Docker, укажите в MEDIA_ROOT в файле .env папку на сервере, где хранятся ваши медиафайлы, а затем пересоздайте контейнер. Если медиафайлы смонтированы в другом месте, выберите эту папку."
+    }
+  ],
+  "web.setup.media.missingTitle": [
+    {
+      "type": 0,
+      "value": "Папка с медиафайлами не найдена"
+    }
+  ],
+  "web.setup.media.overlaps": [
+    {
+      "type": 0,
+      "value": "Эта папка пересекается с папкой "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": ". Выберите одну из них."
+    }
+  ],
+  "web.setup.media.restart": [
+    {
+      "type": 0,
+      "value": "Перезапустить Silo"
+    }
+  ],
+  "web.setup.media.storageLocal": [
+    {
+      "type": 0,
+      "value": "Постеры и обложки сохраняются на этом сервере. "
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "Использовать S3"
+        }
+      ]
+    }
+  ],
+  "web.setup.media.storageRestartBody": [
+    {
+      "type": 0,
+      "value": "Медиатеки можно будет добавить после перезапуска, чтобы их изображения сохранялись в нужном месте."
+    }
+  ],
+  "web.setup.media.storageRestartTitle": [
+    {
+      "type": 0,
+      "value": "Перезапустите Silo, чтобы использовать новое хранилище"
+    }
+  ],
+  "web.setup.media.storageS3": [
+    {
+      "type": 0,
+      "value": "Постеры и обложки сохраняются в вашем хранилище S3."
+    }
+  ],
+  "web.setup.media.storageUnknown": [
+    {
+      "type": 0,
+      "value": "Не удалось проверить, где будут сохраняться изображения, поэтому медиатеки пока нельзя добавить."
+    }
+  ],
+  "web.setup.media.title": [
+    {
+      "type": 0,
+      "value": "Добавьте медиафайлы"
+    }
+  ],
+  "web.setup.media.typeRequired": [
+    {
+      "type": 0,
+      "value": "Выберите тип медиатеки."
+    }
+  ],
+  "web.setup.media.unreadableBody": [
+    {
+      "type": 0,
+      "value": "Укажите в PUID и PGID в файле .env аккаунт, который может читать ваши медиафайлы, а затем пересоздайте контейнер."
+    }
+  ],
+  "web.setup.media.unreadableTitle": [
+    {
+      "type": 0,
+      "value": "Silo не может прочитать папку "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    }
+  ],
+  "web.setup.media.useRoot": [
+    {
+      "type": 0,
+      "value": "Использовать "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    }
+  ],
   "web.setup.playback.allow4kDescription": [
     {
       "type": 0,
@@ -214069,6 +214483,30 @@
       "value": "Транскодирование видео"
     }
   ],
+  "web.setup.progress.account": [
+    {
+      "type": 0,
+      "value": "Аккаунт"
+    }
+  ],
+  "web.setup.progress.choices": [
+    {
+      "type": 0,
+      "value": "Параметры"
+    }
+  ],
+  "web.setup.progress.label": [
+    {
+      "type": 0,
+      "value": "Ход настройки"
+    }
+  ],
+  "web.setup.progress.media": [
+    {
+      "type": 0,
+      "value": "Медиафайлы"
+    }
+  ],
   "web.setup.rail.account": [
     {
       "type": 0,
@@ -214127,6 +214565,216 @@
     {
       "type": 0,
       "value": "Субтитры"
+    }
+  ],
+  "web.setup.ready.addLibrary": [
+    {
+      "type": 0,
+      "value": "Добавить медиатеку"
+    }
+  ],
+  "web.setup.ready.copied": [
+    {
+      "type": 0,
+      "value": "Адрес скопирован"
+    }
+  ],
+  "web.setup.ready.copyAddress": [
+    {
+      "type": 0,
+      "value": "Скопировать адрес"
+    }
+  ],
+  "web.setup.ready.deviceBody": [
+    {
+      "type": 0,
+      "value": "Установите приложение Silo, введите этот адрес и войдите с аккаунтом, который вы только что создали."
+    }
+  ],
+  "web.setup.ready.deviceLocalhost": [
+    {
+      "type": 0,
+      "value": "Вы открыли страницу на самом сервере, поэтому адрес в этом браузере не будет работать на других устройствах. В приложении используйте IP-адрес сервера в вашей сети и порт "
+    },
+    {
+      "type": 1,
+      "value": "port"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.setup.ready.deviceTitle": [
+    {
+      "type": 0,
+      "value": "Смотрите на телефоне, планшете или телевизоре"
+    }
+  ],
+  "web.setup.ready.goHome": [
+    {
+      "type": 0,
+      "value": "Перейти в раздел «Главная»"
+    }
+  ],
+  "web.setup.ready.ledeDone": [
+    {
+      "type": 0,
+      "value": "Ваши медиафайлы добавлены. Пора что-нибудь посмотреть."
+    }
+  ],
+  "web.setup.ready.ledeNoLibraries": [
+    {
+      "type": 0,
+      "value": "Не хватает только того, что можно посмотреть. Добавьте медиатеку, когда ваши медиафайлы будут готовы."
+    }
+  ],
+  "web.setup.ready.ledeNothingFound": [
+    {
+      "type": 0,
+      "value": "Пока ничего не найдено. Проверьте свои медиатеки ниже."
+    }
+  ],
+  "web.setup.ready.ledeScanning": [
+    {
+      "type": 0,
+      "value": "Silo сканирует ваши медиафайлы. Смотреть можно, как только появятся первые названия."
+    }
+  ],
+  "web.setup.ready.librariesTitle": [
+    {
+      "type": 0,
+      "value": "Ваши медиатеки"
+    }
+  ],
+  "web.setup.ready.nextDownloads": [
+    {
+      "type": 0,
+      "value": "Разрешить скачивание"
+    }
+  ],
+  "web.setup.ready.nextDownloadsDetail": [
+    {
+      "type": 0,
+      "value": "Сохраняйте фильмы и сериалы для просмотра офлайн"
+    }
+  ],
+  "web.setup.ready.nextGraphics": [
+    {
+      "type": 0,
+      "value": "Использовать видеокарту"
+    }
+  ],
+  "web.setup.ready.nextGraphicsDetail": [
+    {
+      "type": 0,
+      "value": "Видеокарта не найдена, поэтому Silo преобразует видео на процессоре"
+    }
+  ],
+  "web.setup.ready.nextHistory": [
+    {
+      "type": 0,
+      "value": "Перенести историю просмотра"
+    }
+  ],
+  "web.setup.ready.nextHistoryDetail": [
+    {
+      "type": 0,
+      "value": "Из Plex, Jellyfin или Emby"
+    }
+  ],
+  "web.setup.ready.nextInvite": [
+    {
+      "type": 0,
+      "value": "Пригласить людей"
+    }
+  ],
+  "web.setup.ready.nextInviteDetail": [
+    {
+      "type": 0,
+      "value": "Создайте каждому свой аккаунт"
+    }
+  ],
+  "web.setup.ready.nextRemote": [
+    {
+      "type": 0,
+      "value": "Смотреть вне дома"
+    }
+  ],
+  "web.setup.ready.nextRemoteDetail": [
+    {
+      "type": 0,
+      "value": "Укажите адрес для подключения из-за пределов вашей сети"
+    }
+  ],
+  "web.setup.ready.nextSubtitles": [
+    {
+      "type": 0,
+      "value": "Найти недостающие субтитры"
+    }
+  ],
+  "web.setup.ready.nextSubtitlesDetail": [
+    {
+      "type": 0,
+      "value": "Подключите OpenSubtitles, SubDL или SubSource"
+    }
+  ],
+  "web.setup.ready.nextTitle": [
+    {
+      "type": 0,
+      "value": "Когда будете готовы"
+    }
+  ],
+  "web.setup.ready.scanDone": [
+    {
+      "type": 0,
+      "value": "Просканировано"
+    }
+  ],
+  "web.setup.ready.scanNone": [
+    {
+      "type": 0,
+      "value": "Ещё не сканировалось"
+    }
+  ],
+  "web.setup.ready.scanNow": [
+    {
+      "type": 0,
+      "value": "Сканировать сейчас"
+    }
+  ],
+  "web.setup.ready.scanPercent": [
+    {
+      "type": 0,
+      "value": "Сканирование: "
+    },
+    {
+      "type": 1,
+      "value": "percent"
+    }
+  ],
+  "web.setup.ready.scanQueued": [
+    {
+      "type": 0,
+      "value": "В очереди на сканирование"
+    }
+  ],
+  "web.setup.ready.scanRunning": [
+    {
+      "type": 0,
+      "value": "Сканирование…"
+    }
+  ],
+  "web.setup.ready.waitingForPosters": [
+    {
+      "type": 0,
+      "value": "Постеры будут появляться здесь по мере того, как Silo находит ваши медиафайлы."
+    }
+  ],
+  "web.setup.ready.watch": [
+    {
+      "type": 0,
+      "value": "Начать просмотр"
     }
   ],
   "web.setup.server.footnote": [
