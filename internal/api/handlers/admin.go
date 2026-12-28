@@ -936,6 +936,15 @@ func artworkIdentityInputs(effective map[string]string) (backend string, inputs 
 	return backend, inputs
 }
 
+// StorageLocationChanged reports whether settings place artwork or private
+// objects somewhere other than running, the settings a process started with.
+// Both include what the environment sets.
+func StorageLocationChanged(running, settings map[string]string) bool {
+	runningBackend, runningInputs := artworkIdentityInputs(config.EffectiveAdminSettings(running))
+	backend, inputs := artworkIdentityInputs(config.EffectiveAdminSettings(settings))
+	return backend != runningBackend || !maps.Equal(inputs, runningInputs)
+}
+
 // rejectArtworkIdentityChange refuses a write that would move artwork storage
 // after it has been recorded. A write that leaves the location settings as they
 // are saves, including re-saving the same values or adding a bucket an explicit

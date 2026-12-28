@@ -313,9 +313,14 @@ sweep scopes its cursor to it. Once recorded, the admin settings API rejects
 any write that would resolve to a different identity with `409 conflict`: a
 different backend, `artwork.local_path` for a
 local store, or the public endpoint, bucket, or key prefix for an S3 store. The
-saved settings can already name another location than the recorded one, when a
-location was saved without a restart and the running store then made the first
-write. A write that leaves those settings as they are still saves, and a write
+first write itself waits while the saved settings name another location than the
+one the process opened: recording the old location then would make the next start
+refuse the saved one. Until the restart, or until the change is put back, writes
+through Assets fail with `ErrLocationPending`. Artwork jobs stay queued and the
+next start copies them. The check runs before the write and again when the row is
+recorded, under the settings lock, so a location saved during the first write is
+seen too. Settings saved before this check existed can still name another
+location than the recorded one. A write that leaves those settings as they are still saves, and a write
 that changes them is accepted only when it names the recorded location, so the
 pending change can be put back before a restart. When
 only `storage.operational_identity` is recorded, the private location locks and
