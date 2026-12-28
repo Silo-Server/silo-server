@@ -1,6 +1,15 @@
 import type { QueryClient } from "@tanstack/react-query";
 
-import { requestKeys } from "./keys";
+import { profileKeys, requestKeys } from "./keys";
+
+export function cancelHouseholdProfileRead(client: QueryClient): void {
+  void client.cancelQueries({ queryKey: profileKeys.list(), exact: true });
+}
+
+export function invalidateHouseholdProfiles(client: QueryClient): Promise<void> {
+  cancelHouseholdProfileRead(client);
+  return client.invalidateQueries({ queryKey: profileKeys.list() });
+}
 
 export function cancelPendingRequestStatus(client: QueryClient): void {
   // Invalidating a first read joins its in-flight fetch, which may have

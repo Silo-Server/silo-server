@@ -1,10 +1,10 @@
-import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { useQuery, useMutation, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import type { ProfileRequestContextSnapshot } from "@/api/client";
 import type { AdminSession, Profile } from "@/api/types";
 import type { components } from "@/api/v2/schema";
 import { v2, v2ErrorText, type V2Body, type V2Result } from "@/api/v2/request";
 import { profileKeys } from "./keys";
-import { invalidateRequestPolicy } from "./requestPolicyRefresh";
+import { cancelHouseholdProfileRead, invalidateRequestPolicy } from "./requestPolicyRefresh";
 import { toast } from "sonner";
 import { t, useAppLanguage } from "@/i18n";
 import { avatarCategories, legacyAvatarCategories } from "@/lib/profile-avatars";
@@ -54,6 +54,8 @@ export type ProfileVerification = V2Result<"POST /api/v2/profiles/{id}/verify-pi
 /** The profile list as the app models it: the profiles plus the server's profile capabilities. */
 export interface ProfileList {
   profiles: Profile[];
+  /** Latest confirmed request block, including when a later household edit lifts it. */
+  requestBlocks?: Record<string, string>;
   avatar_upload_enabled: boolean;
   /**
    * Whether the server accepts and enforces `max_advisory_age`. The profile
@@ -142,8 +144,8 @@ export function sessionFromV2(session: components["schemas"]["PlaybackSession"])
   };
 }
 
-export async function listProfiles(): Promise<ProfileList> {
-  const list = await v2("GET /api/v2/profiles");
+export async function listProfiles(signal?: AbortSignal): Promise<ProfileList> {
+  const list = await v2("GET /api/v2/profiles", { signal });
   return {
     profiles: list.items.map(profileFromV2),
     avatar_upload_enabled: list.avatar_upload_enabled,
@@ -158,6 +160,54 @@ export async function listProfiles(): Promise<ProfileList> {
     // Absent on a server that predates reporting the profile limit.
     max_profiles: list.max_profiles ?? null,
   };
+}
+
+function rememberRequestBlocks(list: ProfileList, previous?: ProfileList): ProfileList {
+  const requestBlocks: Record<string, string> = {};
+  for (const profile of list.profiles) {
+    const prior = previous?.requestBlocks?.[profile.id];
+    if (
+      profile.requests_allowed === false &&
+      (!prior || Date.parse(profile.updated_at) > Date.parse(prior))
+    ) {
+      requestBlocks[profile.id] = profile.updated_at;
+    } else if (prior) {
+      requestBlocks[profile.id] = prior;
+    }
+  }
+  return { ...list, requestBlocks };
+}
+
+async function readHouseholdProfiles(
+  client: QueryClient,
+  signal: AbortSignal,
+): Promise<ProfileList> {
+  const list = await listProfiles(signal);
+  return rememberRequestBlocks(list, client.getQueryData<ProfileList>(profileKeys.list()));
+}
+
+export function cacheHouseholdProfile(client: QueryClient, updated: Profile): void {
+  const current = client.getQueryData<ProfileList>(profileKeys.list());
+  const existing = current?.profiles.find((profile) => profile.id === updated.id);
+  if (existing && Date.parse(existing.updated_at) > Date.parse(updated.updated_at)) return;
+
+  cancelHouseholdProfileRead(client);
+  client.setQueryData<ProfileList>(
+    profileKeys.list(),
+    rememberRequestBlocks(
+      {
+        profiles: replaceProfileInList(current?.profiles, updated),
+        avatar_upload_enabled: current?.avatar_upload_enabled ?? false,
+        max_advisory_age_supported: current?.max_advisory_age_supported ?? false,
+        require_advisory_age_supported: current?.require_advisory_age_supported ?? false,
+        farm_avatars_supported: current?.farm_avatars_supported ?? false,
+        requests_allowed_supported: current?.requests_allowed_supported ?? false,
+        excluded_tags_supported: current?.excluded_tags_supported ?? false,
+        max_profiles: current?.max_profiles ?? null,
+      },
+      current,
+    ),
+  );
 }
 
 /**
@@ -206,9 +256,10 @@ export function useHouseholdSessions(enabled = true) {
 }
 
 export function useProfiles(options?: { enabled?: boolean; refetchOnWindowFocus?: boolean }) {
+  const client = useQueryClient();
   const query = useQuery({
     queryKey: profileKeys.list(),
-    queryFn: listProfiles,
+    queryFn: ({ signal }) => readHouseholdProfiles(client, signal),
     enabled: options?.enabled ?? true,
     refetchOnWindowFocus: options?.refetchOnWindowFocus ?? false,
   });
@@ -216,6 +267,7 @@ export function useProfiles(options?: { enabled?: boolean; refetchOnWindowFocus?
   return {
     ...query,
     data: query.data?.profiles ?? [],
+    requestBlocks: query.data?.requestBlocks,
     avatarUploadEnabled: query.data?.avatar_upload_enabled ?? false,
     maxAdvisoryAgeSupported: query.data?.max_advisory_age_supported ?? false,
     requireAdvisoryAgeSupported: query.data?.require_advisory_age_supported ?? false,
@@ -254,19 +306,7 @@ export function useUpdateProfile() {
     mutationFn: ({ id, body }: { id: string; body: ProfileUpdate }) =>
       v2("PATCH /api/v2/profiles/{id}", { path: { id }, body }).then(profileFromV2),
     onSuccess: (updatedProfile, { body }) => {
-      queryClient.setQueryData<ProfileList | undefined>(profileKeys.list(), (current) => {
-        const profiles = replaceProfileInList(current?.profiles, updatedProfile);
-        return {
-          profiles,
-          avatar_upload_enabled: current?.avatar_upload_enabled ?? false,
-          max_advisory_age_supported: current?.max_advisory_age_supported ?? false,
-          require_advisory_age_supported: current?.require_advisory_age_supported ?? false,
-          farm_avatars_supported: current?.farm_avatars_supported ?? false,
-          requests_allowed_supported: current?.requests_allowed_supported ?? false,
-          excluded_tags_supported: current?.excluded_tags_supported ?? false,
-          max_profiles: current?.max_profiles ?? null,
-        };
-      });
+      cacheHouseholdProfile(queryClient, updatedProfile);
       toast.success(t("web.common.toast.profiles.updated"));
       queryClient.invalidateQueries({ queryKey: profileKeys.list() });
       // The edited profile may be the active one, whose request status and
@@ -288,16 +328,7 @@ export function useUploadProfileAvatar(profileContext?: ProfileRequestContextSna
     mutationFn: ({ id, file }: { id: string; file: File }) =>
       uploadProfileAvatar(id, file, profileContext),
     onSuccess: (updatedProfile) => {
-      queryClient.setQueryData<ProfileList | undefined>(profileKeys.list(), (current) => ({
-        profiles: replaceProfileInList(current?.profiles, updatedProfile),
-        avatar_upload_enabled: current?.avatar_upload_enabled ?? false,
-        max_advisory_age_supported: current?.max_advisory_age_supported ?? false,
-        require_advisory_age_supported: current?.require_advisory_age_supported ?? false,
-        farm_avatars_supported: current?.farm_avatars_supported ?? false,
-        requests_allowed_supported: current?.requests_allowed_supported ?? false,
-        excluded_tags_supported: current?.excluded_tags_supported ?? false,
-        max_profiles: current?.max_profiles ?? null,
-      }));
+      cacheHouseholdProfile(queryClient, updatedProfile);
       toast.success(t("web.common.toast.profiles.avatarUpdated"));
       queryClient.invalidateQueries({ queryKey: profileKeys.list() });
     },
@@ -325,8 +356,13 @@ export function useDeleteProfileAvatar() {
         avatar_source: "none",
       };
       try {
-        const list = await listProfiles();
-        queryClient.setQueryData<ProfileList | undefined>(profileKeys.list(), list);
+        cancelHouseholdProfileRead(queryClient);
+        const list = await queryClient.fetchQuery({
+          queryKey: profileKeys.list(),
+          queryFn: ({ signal }) => readHouseholdProfiles(queryClient, signal),
+          staleTime: 0,
+          retry: false,
+        });
         return list.profiles.find((candidate) => candidate.id === profile.id) ?? cleared;
       } catch {
         queryClient.setQueryData<ProfileList | undefined>(profileKeys.list(), (current) =>

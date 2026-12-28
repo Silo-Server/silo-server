@@ -395,6 +395,103 @@ describe("Requests while access is checked", () => {
     expect(screen.getByText("search offers requests")).toBeInTheDocument();
   });
 
+  it("honors a confirmed admin block when both follow-up reads fail", async () => {
+    answer(MINE, { items: ownRequests });
+    const app = load("/real-hub");
+    await screen.findByText("Discover");
+    await waitFor(() =>
+      expect(app.queryClient.getQueryState(profileKeys.list())?.status).toBe("success"),
+    );
+    hold(PROFILES).fail();
+    hold(STATUS).fail();
+    answer(
+      "PATCH /api/v2/admin/users/{id}/profiles/{profile_id}",
+      household(false, "2026-12-28T00:00:00Z").items[0],
+    );
+    const { result } = renderHook(() => useUpdateAdminUserProfile(1), {
+      wrapper: ({ children }: { children: ReactNode }) => (
+        <QueryClientProvider client={app.queryClient}>{children}</QueryClientProvider>
+      ),
+    });
+    act(() => result.current.mutate({ id: "p-1", body: { requests_allowed: false } }));
+    await tryAgain();
+    expect(screen.getByText(BLOCKED_HUB)).toBeInTheDocument();
+    expect(screen.queryByText("Discover")).not.toBeInTheDocument();
+    expect(screen.queryByText("search offers requests")).not.toBeInTheDocument();
+  });
+
+  it("keeps an admin edit for another household out of the active household", async () => {
+    const app = load("/real-hub");
+    await screen.findByText("Discover");
+    await waitFor(() =>
+      expect(app.queryClient.getQueryState(profileKeys.list())?.status).toBe("success"),
+    );
+    hold(PROFILES).fail();
+    hold(STATUS).fail();
+    const blocked = household(false, "2026-12-28T00:00:00Z").items[0];
+    answer("PATCH /api/v2/admin/users/{id}/profiles/{profile_id}", { ...blocked, id: "p-2" });
+    const { result } = renderHook(() => useUpdateAdminUserProfile(2), {
+      wrapper: ({ children }: { children: ReactNode }) => (
+        <QueryClientProvider client={app.queryClient}>{children}</QueryClientProvider>
+      ),
+    });
+    act(() => result.current.mutate({ id: "p-2", body: { requests_allowed: false } }));
+    await waitFor(() => {
+      const status = app.queryClient.getQueryCache().findAll({ queryKey: requestKeys.status() })[0];
+      expect(status?.state.status).toBe("error");
+      expect(app.queryClient.getQueryState(profileKeys.list())?.status).toBe("error");
+    });
+    const householdCache = app.queryClient.getQueryData<{ profiles: Profile[] }>(
+      profileKeys.list(),
+    );
+    expect(householdCache?.profiles).toEqual([
+      expect.objectContaining({ id: "p-1", requests_allowed: true }),
+    ]);
+    expect(screen.getByText("Discover")).toBeInTheDocument();
+  });
+
+  it("ignores an initial household response that predates an unblock", async () => {
+    mocks.auth = person(1, "p-1", undefined, false);
+    const beforeUnblock = hold(PROFILES);
+    answer(STATUS, profileBlocked);
+    answer(MINE, { items: [] });
+    const app = load("/real-hub");
+    await screen.findByText(BLOCKED_HUB);
+    await waitFor(() =>
+      expect(app.queryClient.getQueryState(profileKeys.list())?.fetchStatus).toBe("fetching"),
+    );
+
+    const afterUnblock = hold(PROFILES);
+    answer(STATUS, allowed);
+    act(() => invalidateAccessDependentState(app.queryClient, { allowDashboardRefetch: true }));
+    await screen.findByText("Discover");
+
+    await act(async () => beforeUnblock.answer(household(false, "2026-12-28T00:00:00Z")));
+    expect(app.queryClient.getQueryData(profileKeys.list())).toBeUndefined();
+    expect(screen.getByText("Discover")).toBeInTheDocument();
+    expect(screen.getByText("search offers requests")).toBeInTheDocument();
+    await act(async () => afterUnblock.answer(household(true, "2026-12-28T00:00:01Z")));
+    expect(app.queryClient.getQueryState(profileKeys.list())?.status).toBe("success");
+  });
+
+  it("retains confirmed access after an unrelated profile edit", async () => {
+    answer(MINE, { items: [] });
+    const app = load("/real-hub");
+    await screen.findByText("Discover");
+    const profileVersion = "2026-12-28T00:00:00Z";
+    answer(PROFILES, household(true, profileVersion));
+    hold(STATUS).fail();
+    act(() => invalidateAccessDependentState(app.queryClient, { allowDashboardRefetch: true }));
+    await waitFor(() => {
+      const profiles = app.queryClient.getQueryData<{ profiles: Profile[] }>(profileKeys.list());
+      const status = app.queryClient.getQueryCache().findAll({ queryKey: requestKeys.status() })[0];
+      expect(profiles?.profiles[0]?.updated_at).toBe(profileVersion);
+      expect(status?.state.status).toBe("error");
+    });
+    expect(screen.getByText("Discover")).toBeInTheDocument();
+    expect(screen.getByText("search offers requests")).toBeInTheDocument();
+  });
+
   it.each([
     ["the cap is reached", 4, true],
     ["the cursor is missing", 1, false],

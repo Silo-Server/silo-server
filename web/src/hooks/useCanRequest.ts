@@ -66,24 +66,32 @@ export function useRequestsAccess(options?: Parameters<typeof useRequestFeatureS
   const access = statusAccess(status.data);
   const active = profiles.data.find((profile) => profile.id === profileId);
   const observed = status.data?.observedProfile;
+  const blockVersion = active && profiles.requestBlocks?.[active.id];
 
   // Use only a newly confirmed household record for the selected profile.
   // A fresh status can supersede the record already present when it was read.
-  if (
+  const hasNewerBlock =
     access === "allowed" &&
     active &&
+    blockVersion &&
     observed &&
     profiles.dataUpdatedAt >= observed.readStartedAt &&
-    Date.parse(active.updated_at) > Date.parse(observed.updatedAt)
-  ) {
-    if (active.requests_allowed === false) {
-      return { access: "blocked" as const, status };
+    Date.parse(blockVersion) > Date.parse(observed.updatedAt);
+  const awaitingUnblock =
+    hasNewerBlock &&
+    active.requests_allowed !== false &&
+    Date.parse(active.updated_at) > Date.parse(blockVersion);
+  const { fetchStatus, isError, refetch } = status;
+  const enabled = options?.enabled !== false;
+  useEffect(() => {
+    if (enabled && awaitingUnblock && fetchStatus === "idle" && !isError) {
+      void refetch({ cancelRefetch: false });
     }
-    if (profiles.dataUpdatedAt >= status.dataUpdatedAt && (status.isFetching || status.isError)) {
-      return { access: "unknown" as const, status };
-    }
-  }
-  return { access, status };
+  }, [awaitingUnblock, enabled, fetchStatus, isError, refetch]);
+
+  let effectiveAccess = access;
+  if (hasNewerBlock) effectiveAccess = awaitingUnblock ? "unknown" : "blocked";
+  return { access: effectiveAccess, status };
 }
 
 /**

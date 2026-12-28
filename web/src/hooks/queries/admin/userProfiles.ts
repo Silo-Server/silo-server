@@ -2,7 +2,7 @@ import { type QueryClient, useMutation, useQuery, useQueryClient } from "@tansta
 import { toast } from "sonner";
 import { t, type MessageKey } from "@/i18n";
 
-import { captureProfileRequestContext } from "@/api/client";
+import { captureProfileRequestContext, isProfileRequestContextCurrent } from "@/api/client";
 import type { Profile } from "@/api/types";
 import {
   adminUserScope,
@@ -12,8 +12,17 @@ import {
 import type { components } from "@/api/v2/schema";
 import { V2ProblemError, v2, v2ErrorText } from "@/api/v2/request";
 import { adminKeys, profileKeys } from "@/hooks/queries/keys";
-import { profileFromV2, type ProfileCreate, type ProfileUpdate } from "@/hooks/queries/profiles";
-import { invalidateRequestPolicy } from "@/hooks/queries/requestPolicyRefresh";
+import {
+  cacheHouseholdProfile,
+  profileFromV2,
+  type ProfileCreate,
+  type ProfileList,
+  type ProfileUpdate,
+} from "@/hooks/queries/profiles";
+import {
+  invalidateHouseholdProfiles,
+  invalidateRequestPolicy,
+} from "@/hooks/queries/requestPolicyRefresh";
 
 import { adminUsersKey } from "./users";
 
@@ -66,7 +75,7 @@ function invalidateAccountProfiles(
       queryKey: adminProfileSetEditsKey(userId, adminUserScope(context)),
     }),
     client.invalidateQueries({ queryKey: adminKeys.userProfiles(userId) }),
-    client.invalidateQueries({ queryKey: profileKeys.list() }),
+    invalidateHouseholdProfiles(client),
     invalidateRequestPolicy(client),
   ]);
 }
@@ -118,6 +127,16 @@ export function useUpdateAdminUserProfile(userId: number) {
         profileContext: authority,
       });
       return profileFromV2(profile);
+    },
+    onSuccess: (saved) => {
+      if (!context || !isProfileRequestContextCurrent(context)) return;
+      const household = client.getQueryData<ProfileList>(profileKeys.list());
+      if (
+        saved.id === context.profileId ||
+        household?.profiles.some((profile) => profile.id === saved.id)
+      ) {
+        cacheHouseholdProfile(client, saved);
+      }
     },
     onError: failed("web.admin.common.userProfiles.saveFailed"),
     onSettled: () => invalidateAccountProfiles(client, userId, context),

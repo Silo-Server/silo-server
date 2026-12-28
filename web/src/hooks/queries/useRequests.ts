@@ -129,13 +129,16 @@ export function useRequestFeatureStatus(
     queryKey: requestKeys.statusFor(person),
     queryFn: async ({ signal }) => {
       const readStartedAt = Date.now();
+      const household = client.getQueryData<ProfileList>(profileKeys.list());
       const profile =
-        client
-          .getQueryData<ProfileList>(profileKeys.list())
-          ?.profiles.find((candidate) => candidate.id === profileId) ?? auth?.profile;
+        household?.profiles.find((candidate) => candidate.id === profileId) ?? auth?.profile;
+      const blockVersion = profileId ? household?.requestBlocks?.[profileId] : undefined;
       const observedProfile = profile && {
         readStartedAt,
-        updatedAt: profile.updated_at,
+        updatedAt:
+          blockVersion && Date.parse(blockVersion) > Date.parse(profile.updated_at)
+            ? blockVersion
+            : profile.updated_at,
       };
       return { ...(await v2("GET /api/v2/requests/status", { signal })), observedProfile };
     },

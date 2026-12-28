@@ -6,14 +6,16 @@ import {
   downloadKeys,
   episodeKeys,
   libraryKeys,
-  profileKeys,
   recKeys,
   requestKeys,
   sectionKeys,
   watchCompanionKeys,
 } from "@/hooks/queries/keys";
 import { invalidateMediaSurfaceQueries } from "@/hooks/queries/mediaSurfaceRefresh";
-import { invalidateRequestPolicy } from "@/hooks/queries/requestPolicyRefresh";
+import {
+  invalidateHouseholdProfiles,
+  invalidateRequestPolicy,
+} from "@/hooks/queries/requestPolicyRefresh";
 import { noteAccessChange } from "@/lib/accessChanges";
 import { bumpHomeRefreshSignal, refreshSectionsForCatalogEvent } from "@/pages/homeSurfaceRefresh";
 
@@ -149,13 +151,13 @@ export function invalidateAccessDependentState(
     includeLibraryLists: true,
     skipFirstReadHold: true,
   });
+  void invalidateHouseholdProfiles(queryClient);
   void invalidateRequestPolicy(queryClient);
   for (const queryKey of [
     collectionKeys.all,
     episodeKeys.all,
     calendarKeys.all,
     downloadKeys.all,
-    profileKeys.list(),
   ]) {
     void queryClient.invalidateQueries({ queryKey });
   }
