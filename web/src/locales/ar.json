@@ -236871,6 +236871,12 @@
       "value": "تعذّرت إضافة هذه المكتبة."
     }
   ],
+  "web.setup.media.addFolders": [
+    {
+      "type": 0,
+      "value": "إضافة مجلدات"
+    }
+  ],
   "web.setup.media.adding": [
     {
       "type": 0,
@@ -236915,6 +236921,12 @@
     {
       "type": 0,
       "value": "لا يستطيع Silo قراءة هذا المجلد. تحقق من أن الحساب الذي يعمل به (PUID وPGID) لديه صلاحية الوصول."
+    }
+  ],
+  "web.setup.media.foldersHint": [
+    {
+      "type": 0,
+      "value": "يمكن أن تضم المكتبة أي عدد تريده من المجلدات، على أي محرك أقراص."
     }
   ],
   "web.setup.media.foundIn": [
@@ -236965,6 +236977,12 @@
     {
       "type": 0,
       "value": "تعذّر تحميل مكتباتك."
+    }
+  ],
+  "web.setup.media.librariesLede": [
+    {
+      "type": 0,
+      "value": "أنشئ مكتبة لكل نوع من الوسائط. يقرأ Silo ملفاتك فقط ولا يغيّرها أو ينقلها أو يحذفها أبدًا."
     }
   ],
   "web.setup.media.loadFailed": [
@@ -237113,6 +237131,12 @@
     {
       "type": 0,
       "value": "ما محتواه؟"
+    }
+  ],
+  "web.setup.media.typeRequired": [
+    {
+      "type": 0,
+      "value": "اختر نوع المكتبة."
     }
   ],
   "web.setup.media.unreadableBody": [

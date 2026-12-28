@@ -180550,6 +180550,12 @@
       "value": "Kan deze bibliotheek niet toevoegen."
     }
   ],
+  "web.setup.media.addFolders": [
+    {
+      "type": 0,
+      "value": "Mappen toevoegen"
+    }
+  ],
   "web.setup.media.adding": [
     {
       "type": 0,
@@ -180594,6 +180600,12 @@
     {
       "type": 0,
       "value": "Silo kan deze map niet lezen. Controleer of het account waaronder Silo draait (PUID en PGID) toegang heeft."
+    }
+  ],
+  "web.setup.media.foldersHint": [
+    {
+      "type": 0,
+      "value": "Een bibliotheek kan zoveel mappen hebben als je wilt, op elke schijf."
     }
   ],
   "web.setup.media.foundIn": [
@@ -180644,6 +180656,12 @@
     {
       "type": 0,
       "value": "Kan je bibliotheken niet laden."
+    }
+  ],
+  "web.setup.media.librariesLede": [
+    {
+      "type": 0,
+      "value": "Maak voor elke soort media een bibliotheek. Silo leest je bestanden alleen en wijzigt, verplaatst of verwijdert ze nooit."
     }
   ],
   "web.setup.media.loadFailed": [
@@ -180792,6 +180810,12 @@
     {
       "type": 0,
       "value": "Wat staat erin?"
+    }
+  ],
+  "web.setup.media.typeRequired": [
+    {
+      "type": 0,
+      "value": "Kies een soort bibliotheek."
     }
   ],
   "web.setup.media.unreadableBody": [

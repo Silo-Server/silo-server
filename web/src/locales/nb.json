@@ -181568,6 +181568,12 @@
       "value": "Kunne ikke legge til dette biblioteket."
     }
   ],
+  "web.setup.media.addFolders": [
+    {
+      "type": 0,
+      "value": "Legg til mapper"
+    }
+  ],
   "web.setup.media.adding": [
     {
       "type": 0,
@@ -181612,6 +181618,12 @@
     {
       "type": 0,
       "value": "Silo kan ikke lese denne mappen. Kontroller at kontoen den kjører som (PUID og PGID), har tilgang."
+    }
+  ],
+  "web.setup.media.foldersHint": [
+    {
+      "type": 0,
+      "value": "Et bibliotek kan ha så mange mapper du vil, på hvilken som helst disk."
     }
   ],
   "web.setup.media.foundIn": [
@@ -181662,6 +181674,12 @@
     {
       "type": 0,
       "value": "Kunne ikke laste inn bibliotekene dine."
+    }
+  ],
+  "web.setup.media.librariesLede": [
+    {
+      "type": 0,
+      "value": "Opprett et bibliotek for hver type medier. Silo leser bare filene dine og endrer, flytter eller sletter dem aldri."
     }
   ],
   "web.setup.media.loadFailed": [
@@ -181810,6 +181828,12 @@
     {
       "type": 0,
       "value": "Hva inneholder den?"
+    }
+  ],
+  "web.setup.media.typeRequired": [
+    {
+      "type": 0,
+      "value": "Velg en bibliotektype."
     }
   ],
   "web.setup.media.unreadableBody": [

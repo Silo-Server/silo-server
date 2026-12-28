@@ -166402,6 +166402,12 @@
       "value": "Tidak dapat menambah pustaka ini."
     }
   ],
+  "web.setup.media.addFolders": [
+    {
+      "type": 0,
+      "value": "Tambah folder"
+    }
+  ],
   "web.setup.media.adding": [
     {
       "type": 0,
@@ -166446,6 +166452,12 @@
     {
       "type": 0,
       "value": "Silo tidak boleh membaca folder ini. Pastikan akaun yang menjalankan Silo (PUID dan PGID) mempunyai akses."
+    }
+  ],
+  "web.setup.media.foldersHint": [
+    {
+      "type": 0,
+      "value": "Pustaka boleh mempunyai sebanyak mana folder yang anda mahu, pada mana-mana pemacu."
     }
   ],
   "web.setup.media.foundIn": [
@@ -166496,6 +166508,12 @@
     {
       "type": 0,
       "value": "Tidak dapat memuatkan pustaka anda."
+    }
+  ],
+  "web.setup.media.librariesLede": [
+    {
+      "type": 0,
+      "value": "Cipta pustaka untuk setiap jenis media. Silo hanya membaca fail anda dan tidak pernah mengubah, memindahkan atau memadamnya."
     }
   ],
   "web.setup.media.loadFailed": [
@@ -166644,6 +166662,12 @@
     {
       "type": 0,
       "value": "Apa isinya?"
+    }
+  ],
+  "web.setup.media.typeRequired": [
+    {
+      "type": 0,
+      "value": "Pilih jenis pustaka."
     }
   ],
   "web.setup.media.unreadableBody": [

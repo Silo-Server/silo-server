@@ -168302,6 +168302,12 @@
       "value": "無法新增此媒體庫。"
     }
   ],
+  "web.setup.media.addFolders": [
+    {
+      "type": 0,
+      "value": "新增資料夾"
+    }
+  ],
   "web.setup.media.adding": [
     {
       "type": 0,
@@ -168346,6 +168352,12 @@
     {
       "type": 0,
       "value": "Silo 無法讀取此資料夾。請確認 Silo 執行時使用的帳號（PUID 與 PGID）擁有存取權限。"
+    }
+  ],
+  "web.setup.media.foldersHint": [
+    {
+      "type": 0,
+      "value": "一個媒體庫可以包含任意數量的資料夾，資料夾可位於任何磁碟上。"
     }
   ],
   "web.setup.media.foundIn": [
@@ -168396,6 +168408,12 @@
     {
       "type": 0,
       "value": "無法載入你的媒體庫。"
+    }
+  ],
+  "web.setup.media.librariesLede": [
+    {
+      "type": 0,
+      "value": "為每種媒體建立一個媒體庫。Silo 只會讀取你的檔案，絕不會變更、移動或刪除檔案。"
     }
   ],
   "web.setup.media.loadFailed": [
@@ -168544,6 +168562,12 @@
     {
       "type": 0,
       "value": "內容是什麼？"
+    }
+  ],
+  "web.setup.media.typeRequired": [
+    {
+      "type": 0,
+      "value": "請選擇媒體庫類型。"
     }
   ],
   "web.setup.media.unreadableBody": [

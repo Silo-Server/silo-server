@@ -167426,6 +167426,12 @@
       "value": "이 라이브러리를 추가할 수 없어요."
     }
   ],
+  "web.setup.media.addFolders": [
+    {
+      "type": 0,
+      "value": "폴더 추가"
+    }
+  ],
   "web.setup.media.adding": [
     {
       "type": 0,
@@ -167470,6 +167476,12 @@
     {
       "type": 0,
       "value": "Silo에서 이 폴더를 읽을 수 없어요. Silo를 실행하는 계정(PUID 및 PGID)에 액세스 권한이 있는지 확인하세요."
+    }
+  ],
+  "web.setup.media.foldersHint": [
+    {
+      "type": 0,
+      "value": "라이브러리 하나에 어느 드라이브의 폴더든 원하는 만큼 추가할 수 있어요."
     }
   ],
   "web.setup.media.foundIn": [
@@ -167520,6 +167532,12 @@
     {
       "type": 0,
       "value": "라이브러리를 불러올 수 없어요."
+    }
+  ],
+  "web.setup.media.librariesLede": [
+    {
+      "type": 0,
+      "value": "미디어 종류마다 라이브러리를 만드세요. Silo는 파일을 읽기만 하고 변경, 이동, 삭제하지 않아요."
     }
   ],
   "web.setup.media.loadFailed": [
@@ -167664,6 +167682,12 @@
     {
       "type": 0,
       "value": "어떤 미디어인가요?"
+    }
+  ],
+  "web.setup.media.typeRequired": [
+    {
+      "type": 0,
+      "value": "라이브러리 유형을 선택하세요."
     }
   ],
   "web.setup.media.unreadableBody": [

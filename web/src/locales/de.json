@@ -180917,6 +180917,12 @@
       "value": "Diese Mediathek konnte nicht hinzugefügt werden."
     }
   ],
+  "web.setup.media.addFolders": [
+    {
+      "type": 0,
+      "value": "Ordner hinzufügen"
+    }
+  ],
   "web.setup.media.adding": [
     {
       "type": 0,
@@ -180961,6 +180967,12 @@
     {
       "type": 0,
       "value": "Silo kann diesen Ordner nicht lesen. Prüfe, ob das Konto, unter dem Silo läuft (PUID und PGID), Zugriff hat."
+    }
+  ],
+  "web.setup.media.foldersHint": [
+    {
+      "type": 0,
+      "value": "Eine Mediathek kann beliebig viele Ordner auf beliebigen Laufwerken haben."
     }
   ],
   "web.setup.media.foundIn": [
@@ -181011,6 +181023,12 @@
     {
       "type": 0,
       "value": "Deine Mediatheken konnten nicht geladen werden."
+    }
+  ],
+  "web.setup.media.librariesLede": [
+    {
+      "type": 0,
+      "value": "Erstelle für jede Art von Medien eine Mediathek. Silo liest deine Dateien nur und ändert, verschiebt oder löscht sie nie."
     }
   ],
   "web.setup.media.loadFailed": [
@@ -181159,6 +181177,12 @@
     {
       "type": 0,
       "value": "Was ist darin?"
+    }
+  ],
+  "web.setup.media.typeRequired": [
+    {
+      "type": 0,
+      "value": "Wähle eine Art von Mediathek."
     }
   ],
   "web.setup.media.unreadableBody": [

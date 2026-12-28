@@ -197250,6 +197250,12 @@
       "value": "No s’ha pogut afegir aquesta biblioteca."
     }
   ],
+  "web.setup.media.addFolders": [
+    {
+      "type": 0,
+      "value": "Afegeix carpetes"
+    }
+  ],
   "web.setup.media.adding": [
     {
       "type": 0,
@@ -197294,6 +197300,12 @@
     {
       "type": 0,
       "value": "Silo no pot llegir aquesta carpeta. Comprova que el compte amb què s’executa (PUID i PGID) hi tingui accés."
+    }
+  ],
+  "web.setup.media.foldersHint": [
+    {
+      "type": 0,
+      "value": "Una biblioteca pot tenir tantes carpetes com vulguis, en qualsevol unitat."
     }
   ],
   "web.setup.media.foundIn": [
@@ -197344,6 +197356,12 @@
     {
       "type": 0,
       "value": "No s’han pogut carregar les biblioteques."
+    }
+  ],
+  "web.setup.media.librariesLede": [
+    {
+      "type": 0,
+      "value": "Crea una biblioteca per a cada tipus de contingut. Silo només llegeix els fitxers i mai no els canvia, ni els mou ni els elimina."
     }
   ],
   "web.setup.media.loadFailed": [
@@ -197492,6 +197510,12 @@
     {
       "type": 0,
       "value": "Què conté?"
+    }
+  ],
+  "web.setup.media.typeRequired": [
+    {
+      "type": 0,
+      "value": "Tria un tipus de biblioteca."
     }
   ],
   "web.setup.media.unreadableBody": [

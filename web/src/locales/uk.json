@@ -212430,6 +212430,12 @@
       "value": "Не вдалося додати цю бібліотеку."
     }
   ],
+  "web.setup.media.addFolders": [
+    {
+      "type": 0,
+      "value": "Додати папки"
+    }
+  ],
   "web.setup.media.adding": [
     {
       "type": 0,
@@ -212480,6 +212486,12 @@
       "value": "Silo не може прочитати цю папку. Перевірте, чи має доступ обліковий запис, від імені якого він працює (PUID і PGID)."
     }
   ],
+  "web.setup.media.foldersHint": [
+    {
+      "type": 0,
+      "value": "У бібліотеці може бути скільки завгодно папок на будь-яких дисках."
+    }
+  ],
   "web.setup.media.foundIn": [
     {
       "type": 0,
@@ -212528,6 +212540,12 @@
     {
       "type": 0,
       "value": "Не вдалося завантажити ваші бібліотеки."
+    }
+  ],
+  "web.setup.media.librariesLede": [
+    {
+      "type": 0,
+      "value": "Створіть бібліотеку для кожного типу медіа. Silo лише читає ваші файли й ніколи не змінює, не переміщує і не видаляє їх."
     }
   ],
   "web.setup.media.loadFailed": [
@@ -212676,6 +212694,12 @@
     {
       "type": 0,
       "value": "Що тут?"
+    }
+  ],
+  "web.setup.media.typeRequired": [
+    {
+      "type": 0,
+      "value": "Виберіть тип бібліотеки."
     }
   ],
   "web.setup.media.unreadableBody": [

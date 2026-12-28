@@ -196104,6 +196104,12 @@
       "value": "Impossible d’ajouter cette bibliothèque."
     }
   ],
+  "web.setup.media.addFolders": [
+    {
+      "type": 0,
+      "value": "Ajouter des dossiers"
+    }
+  ],
   "web.setup.media.adding": [
     {
       "type": 0,
@@ -196148,6 +196154,12 @@
     {
       "type": 0,
       "value": "Silo ne peut pas lire ce dossier. Vérifiez que le compte sous lequel il s’exécute (PUID et PGID) y a accès."
+    }
+  ],
+  "web.setup.media.foldersHint": [
+    {
+      "type": 0,
+      "value": "Une bibliothèque peut contenir autant de dossiers que vous le souhaitez, sur n’importe quel disque."
     }
   ],
   "web.setup.media.foundIn": [
@@ -196198,6 +196210,12 @@
     {
       "type": 0,
       "value": "Impossible de charger vos bibliothèques."
+    }
+  ],
+  "web.setup.media.librariesLede": [
+    {
+      "type": 0,
+      "value": "Créez une bibliothèque pour chaque type de média. Silo se contente de lire vos fichiers et ne les modifie, ne les déplace ni ne les supprime jamais."
     }
   ],
   "web.setup.media.loadFailed": [
@@ -196346,6 +196364,12 @@
     {
       "type": 0,
       "value": "Contenu ?"
+    }
+  ],
+  "web.setup.media.typeRequired": [
+    {
+      "type": 0,
+      "value": "Choisissez un type de bibliothèque."
     }
   ],
   "web.setup.media.unreadableBody": [

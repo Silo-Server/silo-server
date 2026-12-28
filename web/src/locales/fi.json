@@ -182048,6 +182048,12 @@
       "value": "Tämän kirjaston lisääminen epäonnistui."
     }
   ],
+  "web.setup.media.addFolders": [
+    {
+      "type": 0,
+      "value": "Lisää kansioita"
+    }
+  ],
   "web.setup.media.adding": [
     {
       "type": 0,
@@ -182092,6 +182098,12 @@
     {
       "type": 0,
       "value": "Silo ei voi lukea tätä kansiota. Tarkista, että tilillä, jonka oikeuksilla Silo toimii (PUID ja PGID), on pääsy kansioon."
+    }
+  ],
+  "web.setup.media.foldersHint": [
+    {
+      "type": 0,
+      "value": "Kirjastossa voi olla niin monta kansiota kuin haluat, millä tahansa asemalla."
     }
   ],
   "web.setup.media.foundIn": [
@@ -182142,6 +182154,12 @@
     {
       "type": 0,
       "value": "Kirjastojesi lataaminen epäonnistui."
+    }
+  ],
+  "web.setup.media.librariesLede": [
+    {
+      "type": 0,
+      "value": "Luo kirjasto kullekin mediatyypille. Silo vain lukee tiedostojasi eikä koskaan muuta, siirrä tai poista niitä."
     }
   ],
   "web.setup.media.loadFailed": [
@@ -182294,6 +182312,12 @@
     {
       "type": 0,
       "value": "Mitä siinä on?"
+    }
+  ],
+  "web.setup.media.typeRequired": [
+    {
+      "type": 0,
+      "value": "Valitse kirjastotyyppi."
     }
   ],
   "web.setup.media.unreadableBody": [

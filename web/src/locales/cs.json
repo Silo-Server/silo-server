@@ -212922,6 +212922,12 @@
       "value": "Tuto knihovnu se nepodařilo přidat."
     }
   ],
+  "web.setup.media.addFolders": [
+    {
+      "type": 0,
+      "value": "Přidat složky"
+    }
+  ],
   "web.setup.media.adding": [
     {
       "type": 0,
@@ -212972,6 +212978,12 @@
       "value": "Silo nemůže číst tuto složku. Zkontrolujte, zda k ní má přístup účet, pod kterým běží (PUID a PGID)."
     }
   ],
+  "web.setup.media.foldersHint": [
+    {
+      "type": 0,
+      "value": "Knihovna může mít libovolný počet složek na libovolném disku."
+    }
+  ],
   "web.setup.media.foundIn": [
     {
       "type": 0,
@@ -213020,6 +213032,12 @@
     {
       "type": 0,
       "value": "Vaše knihovny se nepodařilo načíst."
+    }
+  ],
+  "web.setup.media.librariesLede": [
+    {
+      "type": 0,
+      "value": "Pro každý druh médií vytvořte samostatnou knihovnu. Silo vaše soubory pouze čte a nikdy je nemění, nepřesouvá ani nemaže."
     }
   ],
   "web.setup.media.loadFailed": [
@@ -213168,6 +213186,12 @@
     {
       "type": 0,
       "value": "Co obsahuje?"
+    }
+  ],
+  "web.setup.media.typeRequired": [
+    {
+      "type": 0,
+      "value": "Vyberte typ knihovny."
     }
   ],
   "web.setup.media.unreadableBody": [

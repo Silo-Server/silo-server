@@ -195306,6 +195306,12 @@
       "value": "לא ניתן היה להוסיף את הספרייה הזו."
     }
   ],
+  "web.setup.media.addFolders": [
+    {
+      "type": 0,
+      "value": "הוספת תיקיות"
+    }
+  ],
   "web.setup.media.adding": [
     {
       "type": 0,
@@ -195350,6 +195356,12 @@
     {
       "type": 0,
       "value": "אין ל-Silo גישה לקריאת התיקייה הזו. יש לוודא שלחשבון שתחתיו הוא רץ (PUID ו-PGID) יש גישה."
+    }
+  ],
+  "web.setup.media.foldersHint": [
+    {
+      "type": 0,
+      "value": "ספרייה יכולה לכלול מספר בלתי מוגבל של תיקיות, בכל כונן."
     }
   ],
   "web.setup.media.foundIn": [
@@ -195400,6 +195412,12 @@
     {
       "type": 0,
       "value": "לא ניתן היה לטעון את הספריות שלך."
+    }
+  ],
+  "web.setup.media.librariesLede": [
+    {
+      "type": 0,
+      "value": "יש ליצור ספרייה לכל סוג מדיה. Silo רק קורא את הקבצים שלך, ולעולם לא משנה, מעביר או מוחק אותם."
     }
   ],
   "web.setup.media.loadFailed": [
@@ -195548,6 +195566,12 @@
     {
       "type": 0,
       "value": "מה יש בה?"
+    }
+  ],
+  "web.setup.media.typeRequired": [
+    {
+      "type": 0,
+      "value": "יש לבחור סוג ספרייה."
     }
   ],
   "web.setup.media.unreadableBody": [

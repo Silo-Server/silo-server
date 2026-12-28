@@ -196546,6 +196546,12 @@
       "value": "Impossibile aggiungere questa libreria."
     }
   ],
+  "web.setup.media.addFolders": [
+    {
+      "type": 0,
+      "value": "Aggiungi cartelle"
+    }
+  ],
   "web.setup.media.adding": [
     {
       "type": 0,
@@ -196590,6 +196596,12 @@
     {
       "type": 0,
       "value": "Silo non può leggere questa cartella. Verifica che l’account con cui viene eseguito (PUID e PGID) abbia accesso."
+    }
+  ],
+  "web.setup.media.foldersHint": [
+    {
+      "type": 0,
+      "value": "Una libreria può avere tutte le cartelle che vuoi, su qualsiasi unità."
     }
   ],
   "web.setup.media.foundIn": [
@@ -196640,6 +196652,12 @@
     {
       "type": 0,
       "value": "Impossibile caricare le tue librerie."
+    }
+  ],
+  "web.setup.media.librariesLede": [
+    {
+      "type": 0,
+      "value": "Crea una libreria per ogni tipo di contenuto. Silo legge soltanto i tuoi file e non li modifica, sposta o elimina mai."
     }
   ],
   "web.setup.media.loadFailed": [
@@ -196788,6 +196806,12 @@
     {
       "type": 0,
       "value": "Cosa contiene?"
+    }
+  ],
+  "web.setup.media.typeRequired": [
+    {
+      "type": 0,
+      "value": "Scegli un tipo di libreria."
     }
   ],
   "web.setup.media.unreadableBody": [

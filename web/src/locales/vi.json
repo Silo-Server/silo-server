@@ -182138,6 +182138,12 @@
       "value": "Không thể thêm thư viện này."
     }
   ],
+  "web.setup.media.addFolders": [
+    {
+      "type": 0,
+      "value": "Thêm thư mục"
+    }
+  ],
   "web.setup.media.adding": [
     {
       "type": 0,
@@ -182182,6 +182188,12 @@
     {
       "type": 0,
       "value": "Silo không thể đọc thư mục này. Kiểm tra xem tài khoản mà Silo dùng để chạy (PUID và PGID) có quyền truy cập không."
+    }
+  ],
+  "web.setup.media.foldersHint": [
+    {
+      "type": 0,
+      "value": "Mỗi thư viện có thể chứa bao nhiêu thư mục tùy ý, trên bất kỳ ổ đĩa nào."
     }
   ],
   "web.setup.media.foundIn": [
@@ -182232,6 +182244,12 @@
     {
       "type": 0,
       "value": "Không thể tải thư viện của bạn."
+    }
+  ],
+  "web.setup.media.librariesLede": [
+    {
+      "type": 0,
+      "value": "Tạo một thư viện cho mỗi loại nội dung. Silo chỉ đọc tệp của bạn và không bao giờ thay đổi, di chuyển hay xóa tệp."
     }
   ],
   "web.setup.media.loadFailed": [
@@ -182380,6 +182398,12 @@
     {
       "type": 0,
       "value": "Chứa gì?"
+    }
+  ],
+  "web.setup.media.typeRequired": [
+    {
+      "type": 0,
+      "value": "Chọn loại thư viện."
     }
   ],
   "web.setup.media.unreadableBody": [

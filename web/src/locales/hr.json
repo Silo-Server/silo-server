@@ -197297,6 +197297,12 @@
       "value": "Nije moguće dodati ovu medijateku."
     }
   ],
+  "web.setup.media.addFolders": [
+    {
+      "type": 0,
+      "value": "Dodaj mape"
+    }
+  ],
   "web.setup.media.adding": [
     {
       "type": 0,
@@ -197347,6 +197353,12 @@
       "value": "Silo ne može čitati ovu mapu. Provjerite ima li račun pod kojim se pokreće (PUID i PGID) pristup."
     }
   ],
+  "web.setup.media.foldersHint": [
+    {
+      "type": 0,
+      "value": "Medijateka može imati onoliko mapa koliko želite, na bilo kojem disku."
+    }
+  ],
   "web.setup.media.foundIn": [
     {
       "type": 0,
@@ -197395,6 +197407,12 @@
     {
       "type": 0,
       "value": "Nije moguće učitati vaše medijateke."
+    }
+  ],
+  "web.setup.media.librariesLede": [
+    {
+      "type": 0,
+      "value": "Izradite medijateku za svaku vrstu medija. Silo samo čita vaše datoteke i nikad ih ne mijenja, ne premješta niti briše."
     }
   ],
   "web.setup.media.loadFailed": [
@@ -197543,6 +197561,12 @@
     {
       "type": 0,
       "value": "Što sadrži?"
+    }
+  ],
+  "web.setup.media.typeRequired": [
+    {
+      "type": 0,
+      "value": "Odaberite vrstu medijateke."
     }
   ],
   "web.setup.media.unreadableBody": [

@@ -190400,6 +190400,12 @@
       "value": "\u200F\u202ECouldn’t add this library.\u202C"
     }
   ],
+  "web.setup.media.addFolders": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EAdd folders\u202C"
+    }
+  ],
   "web.setup.media.adding": [
     {
       "type": 0,
@@ -190444,6 +190450,12 @@
     {
       "type": 0,
       "value": "\u200F\u202ESilo can’t read this folder. Check that the account it runs as (PUID and PGID) has access.\u202C"
+    }
+  ],
+  "web.setup.media.foldersHint": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EA library can have as many folders as you like, on any drive.\u202C"
     }
   ],
   "web.setup.media.foundIn": [
@@ -190494,6 +190506,12 @@
     {
       "type": 0,
       "value": "\u200F\u202ECouldn’t load your libraries.\u202C"
+    }
+  ],
+  "web.setup.media.librariesLede": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ECreate a library for each kind of media. Silo only reads your files and never changes, moves, or deletes them.\u202C"
     }
   ],
   "web.setup.media.loadFailed": [
@@ -190642,6 +190660,12 @@
     {
       "type": 0,
       "value": "\u200F\u202EWhat’s in it?\u202C"
+    }
+  ],
+  "web.setup.media.typeRequired": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EChoose a library type.\u202C"
     }
   ],
   "web.setup.media.unreadableBody": [

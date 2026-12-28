@@ -197346,6 +197346,12 @@
       "value": "Nu s-a putut adăuga această bibliotecă."
     }
   ],
+  "web.setup.media.addFolders": [
+    {
+      "type": 0,
+      "value": "Adăugați dosare"
+    }
+  ],
   "web.setup.media.adding": [
     {
       "type": 0,
@@ -197390,6 +197396,12 @@
     {
       "type": 0,
       "value": "Silo nu poate citi acest dosar. Verificați dacă are acces contul sub care rulează Silo (PUID și PGID)."
+    }
+  ],
+  "web.setup.media.foldersHint": [
+    {
+      "type": 0,
+      "value": "O bibliotecă poate avea oricâte dosare doriți, pe orice unitate de stocare."
     }
   ],
   "web.setup.media.foundIn": [
@@ -197440,6 +197452,12 @@
     {
       "type": 0,
       "value": "Nu s-au putut încărca bibliotecile."
+    }
+  ],
+  "web.setup.media.librariesLede": [
+    {
+      "type": 0,
+      "value": "Creați câte o bibliotecă pentru fiecare tip de conținut media. Silo doar citește fișierele și nu le modifică, nu le mută și nu le șterge niciodată."
     }
   ],
   "web.setup.media.loadFailed": [
@@ -197588,6 +197606,12 @@
     {
       "type": 0,
       "value": "Ce conține?"
+    }
+  ],
+  "web.setup.media.typeRequired": [
+    {
+      "type": 0,
+      "value": "Alegeți un tip de bibliotecă."
     }
   ],
   "web.setup.media.unreadableBody": [

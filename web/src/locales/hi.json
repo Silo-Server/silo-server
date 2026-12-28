@@ -180612,6 +180612,12 @@
       "value": "यह लाइब्रेरी जोड़ी नहीं जा सकी।"
     }
   ],
+  "web.setup.media.addFolders": [
+    {
+      "type": 0,
+      "value": "फ़ोल्डर जोड़ें"
+    }
+  ],
   "web.setup.media.adding": [
     {
       "type": 0,
@@ -180656,6 +180662,12 @@
     {
       "type": 0,
       "value": "Silo इस फ़ोल्डर को नहीं पढ़ सकता। जाँचें कि जिस खाते से यह चलता है (PUID और PGID), उसके पास ऐक्सेस है।"
+    }
+  ],
+  "web.setup.media.foldersHint": [
+    {
+      "type": 0,
+      "value": "एक लाइब्रेरी में किसी भी ड्राइव से जितने चाहें उतने फ़ोल्डर हो सकते हैं।"
     }
   ],
   "web.setup.media.foundIn": [
@@ -180706,6 +180718,12 @@
     {
       "type": 0,
       "value": "आपकी लाइब्रेरी लोड नहीं की जा सकीं।"
+    }
+  ],
+  "web.setup.media.librariesLede": [
+    {
+      "type": 0,
+      "value": "हर तरह के मीडिया के लिए एक लाइब्रेरी बनाएँ। Silo सिर्फ़ आपकी फ़ाइलें पढ़ता है, उन्हें कभी बदलता, कहीं और ले जाता या मिटाता नहीं है।"
     }
   ],
   "web.setup.media.loadFailed": [
@@ -180854,6 +180872,12 @@
     {
       "type": 0,
       "value": "इसमें क्या है?"
+    }
+  ],
+  "web.setup.media.typeRequired": [
+    {
+      "type": 0,
+      "value": "लाइब्रेरी का कोई टाइप चुनें।"
     }
   ],
   "web.setup.media.unreadableBody": [

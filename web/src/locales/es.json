@@ -196741,6 +196741,12 @@
       "value": "No se pudo añadir esta biblioteca."
     }
   ],
+  "web.setup.media.addFolders": [
+    {
+      "type": 0,
+      "value": "Añadir carpetas"
+    }
+  ],
   "web.setup.media.adding": [
     {
       "type": 0,
@@ -196785,6 +196791,12 @@
     {
       "type": 0,
       "value": "Silo no puede leer esta carpeta. Comprueba que la cuenta con la que se ejecuta (PUID y PGID) tenga acceso."
+    }
+  ],
+  "web.setup.media.foldersHint": [
+    {
+      "type": 0,
+      "value": "Una biblioteca puede tener tantas carpetas como quieras, en cualquier unidad."
     }
   ],
   "web.setup.media.foundIn": [
@@ -196835,6 +196847,12 @@
     {
       "type": 0,
       "value": "No se pudieron cargar tus bibliotecas."
+    }
+  ],
+  "web.setup.media.librariesLede": [
+    {
+      "type": 0,
+      "value": "Crea una biblioteca para cada tipo de contenido. Silo solo lee tus archivos y nunca los cambia, mueve ni elimina."
     }
   ],
   "web.setup.media.loadFailed": [
@@ -196983,6 +197001,12 @@
     {
       "type": 0,
       "value": "¿Qué contiene?"
+    }
+  ],
+  "web.setup.media.typeRequired": [
+    {
+      "type": 0,
+      "value": "Elige un tipo de biblioteca."
     }
   ],
   "web.setup.media.unreadableBody": [

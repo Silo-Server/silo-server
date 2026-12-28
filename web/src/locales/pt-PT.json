@@ -197104,6 +197104,12 @@
       "value": "Não foi possível adicionar esta biblioteca."
     }
   ],
+  "web.setup.media.addFolders": [
+    {
+      "type": 0,
+      "value": "Adicionar pastas"
+    }
+  ],
   "web.setup.media.adding": [
     {
       "type": 0,
@@ -197148,6 +197154,12 @@
     {
       "type": 0,
       "value": "O Silo não consegue ler esta pasta. Verifique se a conta com que é executado (PUID e PGID) tem acesso."
+    }
+  ],
+  "web.setup.media.foldersHint": [
+    {
+      "type": 0,
+      "value": "Uma biblioteca pode ter quantas pastas quiser, em qualquer disco."
     }
   ],
   "web.setup.media.foundIn": [
@@ -197198,6 +197210,12 @@
     {
       "type": 0,
       "value": "Não foi possível carregar as suas bibliotecas."
+    }
+  ],
+  "web.setup.media.librariesLede": [
+    {
+      "type": 0,
+      "value": "Crie uma biblioteca para cada tipo de conteúdo. O Silo só lê os seus ficheiros e nunca os altera, move nem elimina."
     }
   ],
   "web.setup.media.loadFailed": [
@@ -197346,6 +197364,12 @@
     {
       "type": 0,
       "value": "O que contém?"
+    }
+  ],
+  "web.setup.media.typeRequired": [
+    {
+      "type": 0,
+      "value": "Escolha um tipo de biblioteca."
     }
   ],
   "web.setup.media.unreadableBody": [

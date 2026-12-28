@@ -212453,6 +212453,12 @@
       "value": "Ni bilo mogoče dodati te knjižnice."
     }
   ],
+  "web.setup.media.addFolders": [
+    {
+      "type": 0,
+      "value": "Dodaj mape"
+    }
+  ],
   "web.setup.media.adding": [
     {
       "type": 0,
@@ -212503,6 +212509,12 @@
       "value": "Silo ne more brati te mape. Preverite, ali ima račun, pod katerim se izvaja (PUID in PGID), dostop do nje."
     }
   ],
+  "web.setup.media.foldersHint": [
+    {
+      "type": 0,
+      "value": "Knjižnica ima lahko poljubno število map na katerem koli disku."
+    }
+  ],
   "web.setup.media.foundIn": [
     {
       "type": 0,
@@ -212551,6 +212563,12 @@
     {
       "type": 0,
       "value": "Ni bilo mogoče naložiti vaših knjižnic."
+    }
+  ],
+  "web.setup.media.librariesLede": [
+    {
+      "type": 0,
+      "value": "Ustvarite knjižnico za vsako vrsto vsebine. Silo vaše datoteke samo bere in jih nikoli ne spreminja, premika ali briše."
     }
   ],
   "web.setup.media.loadFailed": [
@@ -212699,6 +212717,12 @@
     {
       "type": 0,
       "value": "Kaj vsebuje?"
+    }
+  ],
+  "web.setup.media.typeRequired": [
+    {
+      "type": 0,
+      "value": "Izberite vrsto knjižnice."
     }
   ],
   "web.setup.media.unreadableBody": [

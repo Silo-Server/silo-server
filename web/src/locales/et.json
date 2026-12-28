@@ -182882,6 +182882,12 @@
       "value": "Selle meediakogu lisamine ebaõnnestus."
     }
   ],
+  "web.setup.media.addFolders": [
+    {
+      "type": 0,
+      "value": "Lisa kaustu"
+    }
+  ],
   "web.setup.media.adding": [
     {
       "type": 0,
@@ -182932,6 +182938,12 @@
       "value": "Silo ei saa seda kausta lugeda. Kontrollige, kas kontol, mille all see töötab (PUID ja PGID), on juurdepääs."
     }
   ],
+  "web.setup.media.foldersHint": [
+    {
+      "type": 0,
+      "value": "Meediakogul võib olla nii palju kaustu, kui soovite, ükskõik millisel kettal."
+    }
+  ],
   "web.setup.media.foundIn": [
     {
       "type": 0,
@@ -182980,6 +182992,12 @@
     {
       "type": 0,
       "value": "Meediakogude laadimine ebaõnnestus."
+    }
+  ],
+  "web.setup.media.librariesLede": [
+    {
+      "type": 0,
+      "value": "Looge iga meediatüübi jaoks oma meediakogu. Silo ainult loeb teie faile ega muuda, teisalda ega kustuta neid kunagi."
     }
   ],
   "web.setup.media.loadFailed": [
@@ -183136,6 +183154,12 @@
     {
       "type": 0,
       "value": "Mis seal on?"
+    }
+  ],
+  "web.setup.media.typeRequired": [
+    {
+      "type": 0,
+      "value": "Valige meediakogu tüüp."
     }
   ],
   "web.setup.media.unreadableBody": [

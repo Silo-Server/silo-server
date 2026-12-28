@@ -181048,6 +181048,12 @@
       "value": "Nem sikerült hozzáadni ezt a könyvtárat."
     }
   ],
+  "web.setup.media.addFolders": [
+    {
+      "type": 0,
+      "value": "Mappák hozzáadása"
+    }
+  ],
   "web.setup.media.adding": [
     {
       "type": 0,
@@ -181092,6 +181098,12 @@
     {
       "type": 0,
       "value": "A Silo nem tudja olvasni ezt a mappát. Ellenőrizze, hogy a fióknak, amelynek nevében fut (PUID és PGID), van-e hozzáférése."
+    }
+  ],
+  "web.setup.media.foldersHint": [
+    {
+      "type": 0,
+      "value": "Egy könyvtárhoz tetszőleges számú mappa tartozhat, bármelyik meghajtón."
     }
   ],
   "web.setup.media.foundIn": [
@@ -181142,6 +181154,12 @@
     {
       "type": 0,
       "value": "Nem sikerült betölteni a könyvtárakat."
+    }
+  ],
+  "web.setup.media.librariesLede": [
+    {
+      "type": 0,
+      "value": "Hozzon létre egy könyvtárat minden médiatípushoz. A Silo csak olvassa a fájlokat, soha nem módosítja, helyezi át vagy törli őket."
     }
   ],
   "web.setup.media.loadFailed": [
@@ -181290,6 +181308,12 @@
     {
       "type": 0,
       "value": "Mi van benne?"
+    }
+  ],
+  "web.setup.media.typeRequired": [
+    {
+      "type": 0,
+      "value": "Válasszon könyvtártípust."
     }
   ],
   "web.setup.media.unreadableBody": [

@@ -179530,6 +179530,12 @@
       "value": "Bu kitaplık eklenemedi."
     }
   ],
+  "web.setup.media.addFolders": [
+    {
+      "type": 0,
+      "value": "Klasör ekle"
+    }
+  ],
   "web.setup.media.adding": [
     {
       "type": 0,
@@ -179574,6 +179580,12 @@
     {
       "type": 0,
       "value": "Silo bu klasörü okuyamıyor. Silo’nun çalıştığı hesabın (PUID ve PGID) erişimi olduğunu kontrol edin."
+    }
+  ],
+  "web.setup.media.foldersHint": [
+    {
+      "type": 0,
+      "value": "Bir kitaplıkta, herhangi bir sürücüde istediğiniz kadar klasör olabilir."
     }
   ],
   "web.setup.media.foundIn": [
@@ -179624,6 +179636,12 @@
     {
       "type": 0,
       "value": "Kitaplıklarınız yüklenemedi."
+    }
+  ],
+  "web.setup.media.librariesLede": [
+    {
+      "type": 0,
+      "value": "Her medya türü için bir kitaplık oluşturun. Silo dosyalarınızı yalnızca okur; hiçbir zaman değiştirmez, taşımaz veya silmez."
     }
   ],
   "web.setup.media.loadFailed": [
@@ -179772,6 +179790,12 @@
     {
       "type": 0,
       "value": "İçinde ne var?"
+    }
+  ],
+  "web.setup.media.typeRequired": [
+    {
+      "type": 0,
+      "value": "Bir kitaplık türü seçin."
     }
   ],
   "web.setup.media.unreadableBody": [

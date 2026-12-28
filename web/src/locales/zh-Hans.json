@@ -167772,6 +167772,12 @@
       "value": "无法添加此媒体库。"
     }
   ],
+  "web.setup.media.addFolders": [
+    {
+      "type": 0,
+      "value": "添加文件夹"
+    }
+  ],
   "web.setup.media.adding": [
     {
       "type": 0,
@@ -167816,6 +167822,12 @@
     {
       "type": 0,
       "value": "Silo无法读取此文件夹。请检查它运行时使用的账户（PUID和PGID）是否有访问权限。"
+    }
+  ],
+  "web.setup.media.foldersHint": [
+    {
+      "type": 0,
+      "value": "一个媒体库可以包含任意数量的文件夹，可位于任何驱动器上。"
     }
   ],
   "web.setup.media.foundIn": [
@@ -167866,6 +167878,12 @@
     {
       "type": 0,
       "value": "无法加载你的媒体库。"
+    }
+  ],
+  "web.setup.media.librariesLede": [
+    {
+      "type": 0,
+      "value": "为每种媒体创建一个媒体库。Silo只会读取你的文件，绝不会更改、移动或删除它们。"
     }
   ],
   "web.setup.media.loadFailed": [
@@ -168014,6 +168032,12 @@
     {
       "type": 0,
       "value": "里面是什么？"
+    }
+  ],
+  "web.setup.media.typeRequired": [
+    {
+      "type": 0,
+      "value": "请选择媒体库类型。"
     }
   ],
   "web.setup.media.unreadableBody": [

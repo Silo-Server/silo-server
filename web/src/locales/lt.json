@@ -214923,6 +214923,12 @@
       "value": "Nepavyko pridėti šios bibliotekos."
     }
   ],
+  "web.setup.media.addFolders": [
+    {
+      "type": 0,
+      "value": "Pridėti aplankus"
+    }
+  ],
   "web.setup.media.adding": [
     {
       "type": 0,
@@ -214971,6 +214977,12 @@
     {
       "type": 0,
       "value": "„Silo“ negali nuskaityti šio aplanko. Patikrinkite, ar paskyra, kuria jis veikia (PUID ir PGID), turi prieigą."
+    }
+  ],
+  "web.setup.media.foldersHint": [
+    {
+      "type": 0,
+      "value": "Bibliotekoje gali būti tiek aplankų, kiek norite, bet kuriame diske."
     }
   ],
   "web.setup.media.foundIn": [
@@ -215025,6 +215037,12 @@
     {
       "type": 0,
       "value": "Nepavyko įkelti jūsų bibliotekų."
+    }
+  ],
+  "web.setup.media.librariesLede": [
+    {
+      "type": 0,
+      "value": "Sukurkite po biblioteką kiekvienai medijos rūšiai. „Silo“ tik skaito jūsų failus ir niekada jų nekeičia, neperkelia ir neištrina."
     }
   ],
   "web.setup.media.loadFailed": [
@@ -215177,6 +215195,12 @@
     {
       "type": 0,
       "value": "Kas jame?"
+    }
+  ],
+  "web.setup.media.typeRequired": [
+    {
+      "type": 0,
+      "value": "Pasirinkite bibliotekos tipą."
     }
   ],
   "web.setup.media.unreadableBody": [

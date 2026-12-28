@@ -199756,6 +199756,12 @@
       "value": "Neizdevās pievienot šo bibliotēku."
     }
   ],
+  "web.setup.media.addFolders": [
+    {
+      "type": 0,
+      "value": "Pievienot mapes"
+    }
+  ],
   "web.setup.media.adding": [
     {
       "type": 0,
@@ -199804,6 +199810,12 @@
     {
       "type": 0,
       "value": "Silo nevar nolasīt šo mapi. Pārbaudiet, vai kontam, ar kuru tas darbojas (PUID un PGID), ir piekļuve."
+    }
+  ],
+  "web.setup.media.foldersHint": [
+    {
+      "type": 0,
+      "value": "Bibliotēkā var būt tik daudz mapju, cik vēlaties, jebkurā diskā."
     }
   ],
   "web.setup.media.foundIn": [
@@ -199858,6 +199870,12 @@
     {
       "type": 0,
       "value": "Neizdevās ielādēt jūsu bibliotēkas."
+    }
+  ],
+  "web.setup.media.librariesLede": [
+    {
+      "type": 0,
+      "value": "Izveidojiet bibliotēku katram multivides veidam. Silo tikai nolasa jūsu failus un nekad tos nemaina, nepārvieto un nedzēš."
     }
   ],
   "web.setup.media.loadFailed": [
@@ -200014,6 +200032,12 @@
     {
       "type": 0,
       "value": "Kas tajā ir?"
+    }
+  ],
+  "web.setup.media.typeRequired": [
+    {
+      "type": 0,
+      "value": "Izvēlieties bibliotēkas veidu."
     }
   ],
   "web.setup.media.unreadableBody": [

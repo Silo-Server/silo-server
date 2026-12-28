@@ -213290,6 +213290,12 @@
       "value": "Nepodarilo sa pridať túto knižnicu."
     }
   ],
+  "web.setup.media.addFolders": [
+    {
+      "type": 0,
+      "value": "Pridať priečinky"
+    }
+  ],
   "web.setup.media.adding": [
     {
       "type": 0,
@@ -213340,6 +213346,12 @@
       "value": "Silo nemôže čítať tento priečinok. Skontrolujte, či má účet, pod ktorým beží (PUID a PGID), prístup."
     }
   ],
+  "web.setup.media.foldersHint": [
+    {
+      "type": 0,
+      "value": "Knižnica môže mať ľubovoľný počet priečinkov na akomkoľvek disku."
+    }
+  ],
   "web.setup.media.foundIn": [
     {
       "type": 0,
@@ -213388,6 +213400,12 @@
     {
       "type": 0,
       "value": "Nepodarilo sa načítať vaše knižnice."
+    }
+  ],
+  "web.setup.media.librariesLede": [
+    {
+      "type": 0,
+      "value": "Pre každý druh médií vytvorte knižnicu. Silo vaše súbory iba číta a nikdy ich nemení, nepresúva ani neodstraňuje."
     }
   ],
   "web.setup.media.loadFailed": [
@@ -213536,6 +213554,12 @@
     {
       "type": 0,
       "value": "Čo obsahuje?"
+    }
+  ],
+  "web.setup.media.typeRequired": [
+    {
+      "type": 0,
+      "value": "Vyberte typ knižnice."
     }
   ],
   "web.setup.media.unreadableBody": [

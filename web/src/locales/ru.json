@@ -214069,6 +214069,12 @@
       "value": "Не удалось добавить эту медиатеку."
     }
   ],
+  "web.setup.media.addFolders": [
+    {
+      "type": 0,
+      "value": "Добавить папки"
+    }
+  ],
   "web.setup.media.adding": [
     {
       "type": 0,
@@ -214113,6 +214119,12 @@
     {
       "type": 0,
       "value": "Silo не может прочитать эту папку. Проверьте, есть ли доступ у аккаунта, от имени которого работает Silo (PUID и PGID)."
+    }
+  ],
+  "web.setup.media.foldersHint": [
+    {
+      "type": 0,
+      "value": "В медиатеке может быть сколько угодно папок на любых дисках."
     }
   ],
   "web.setup.media.foundIn": [
@@ -214163,6 +214175,12 @@
     {
       "type": 0,
       "value": "Не удалось загрузить ваши медиатеки."
+    }
+  ],
+  "web.setup.media.librariesLede": [
+    {
+      "type": 0,
+      "value": "Создайте медиатеку для каждого типа медиафайлов. Silo только читает ваши файлы и никогда не изменяет, не перемещает и не удаляет их."
     }
   ],
   "web.setup.media.loadFailed": [
@@ -214311,6 +214329,12 @@
     {
       "type": 0,
       "value": "Что внутри?"
+    }
+  ],
+  "web.setup.media.typeRequired": [
+    {
+      "type": 0,
+      "value": "Выберите тип медиатеки."
     }
   ],
   "web.setup.media.unreadableBody": [

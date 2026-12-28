@@ -165948,6 +165948,12 @@
       "value": "このライブラリを追加できませんでした。"
     }
   ],
+  "web.setup.media.addFolders": [
+    {
+      "type": 0,
+      "value": "フォルダを追加"
+    }
+  ],
   "web.setup.media.adding": [
     {
       "type": 0,
@@ -165992,6 +165998,12 @@
     {
       "type": 0,
       "value": "Siloはこのフォルダを読み取れません。Siloを実行しているアカウント（PUIDとPGID）にアクセス権があるか確認してください。"
+    }
+  ],
+  "web.setup.media.foldersHint": [
+    {
+      "type": 0,
+      "value": "1つのライブラリには、どのドライブのフォルダでもいくつでも追加できます。"
     }
   ],
   "web.setup.media.foundIn": [
@@ -166042,6 +166054,12 @@
     {
       "type": 0,
       "value": "ライブラリを読み込めませんでした。"
+    }
+  ],
+  "web.setup.media.librariesLede": [
+    {
+      "type": 0,
+      "value": "メディアの種類ごとにライブラリを作成してください。Siloはファイルを読み取るだけで、変更、移動、削除することはありません。"
     }
   ],
   "web.setup.media.loadFailed": [
@@ -166186,6 +166204,12 @@
     {
       "type": 0,
       "value": "内容は？"
+    }
+  ],
+  "web.setup.media.typeRequired": [
+    {
+      "type": 0,
+      "value": "ライブラリの種類を選択してください。"
     }
   ],
   "web.setup.media.unreadableBody": [

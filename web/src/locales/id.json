@@ -166564,6 +166564,12 @@
       "value": "Tidak dapat menambahkan perpustakaan ini."
     }
   ],
+  "web.setup.media.addFolders": [
+    {
+      "type": 0,
+      "value": "Tambahkan folder"
+    }
+  ],
   "web.setup.media.adding": [
     {
       "type": 0,
@@ -166608,6 +166614,12 @@
     {
       "type": 0,
       "value": "Silo tidak dapat membaca folder ini. Pastikan akun yang menjalankan Silo (PUID dan PGID) memiliki akses."
+    }
+  ],
+  "web.setup.media.foldersHint": [
+    {
+      "type": 0,
+      "value": "Perpustakaan dapat memiliki folder sebanyak yang Anda inginkan, di drive mana pun."
     }
   ],
   "web.setup.media.foundIn": [
@@ -166658,6 +166670,12 @@
     {
       "type": 0,
       "value": "Tidak dapat memuat perpustakaan Anda."
+    }
+  ],
+  "web.setup.media.librariesLede": [
+    {
+      "type": 0,
+      "value": "Buat perpustakaan untuk setiap jenis media. Silo hanya membaca file Anda dan tidak pernah mengubah, memindahkan, atau menghapusnya."
     }
   ],
   "web.setup.media.loadFailed": [
@@ -166806,6 +166824,12 @@
     {
       "type": 0,
       "value": "Apa isinya?"
+    }
+  ],
+  "web.setup.media.typeRequired": [
+    {
+      "type": 0,
+      "value": "Pilih jenis perpustakaan."
     }
   ],
   "web.setup.media.unreadableBody": [

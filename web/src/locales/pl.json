@@ -213168,6 +213168,12 @@
       "value": "Nie udało się dodać tej biblioteki."
     }
   ],
+  "web.setup.media.addFolders": [
+    {
+      "type": 0,
+      "value": "Dodaj foldery"
+    }
+  ],
   "web.setup.media.adding": [
     {
       "type": 0,
@@ -213212,6 +213218,12 @@
     {
       "type": 0,
       "value": "Silo nie może odczytać tego folderu. Sprawdź, czy konto, na którym działa (PUID i PGID), ma do niego dostęp."
+    }
+  ],
+  "web.setup.media.foldersHint": [
+    {
+      "type": 0,
+      "value": "Biblioteka może mieć dowolną liczbę folderów na dowolnych dyskach."
     }
   ],
   "web.setup.media.foundIn": [
@@ -213262,6 +213274,12 @@
     {
       "type": 0,
       "value": "Nie udało się wczytać twoich bibliotek."
+    }
+  ],
+  "web.setup.media.librariesLede": [
+    {
+      "type": 0,
+      "value": "Utwórz bibliotekę dla każdego rodzaju multimediów. Silo tylko odczytuje twoje pliki i nigdy ich nie zmienia, nie przenosi ani nie usuwa."
     }
   ],
   "web.setup.media.loadFailed": [
@@ -213410,6 +213428,12 @@
     {
       "type": 0,
       "value": "Co zawiera?"
+    }
+  ],
+  "web.setup.media.typeRequired": [
+    {
+      "type": 0,
+      "value": "Wybierz typ biblioteki."
     }
   ],
   "web.setup.media.unreadableBody": [

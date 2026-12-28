@@ -168486,6 +168486,12 @@
       "value": "เพิ่มคลังนี้ไม่ได้"
     }
   ],
+  "web.setup.media.addFolders": [
+    {
+      "type": 0,
+      "value": "เพิ่มโฟลเดอร์"
+    }
+  ],
   "web.setup.media.adding": [
     {
       "type": 0,
@@ -168530,6 +168536,12 @@
     {
       "type": 0,
       "value": "Silo อ่านโฟลเดอร์นี้ไม่ได้ โปรดตรวจสอบว่าบัญชีที่ Silo ใช้ทำงาน (PUID และ PGID) มีสิทธิ์เข้าถึง"
+    }
+  ],
+  "web.setup.media.foldersHint": [
+    {
+      "type": 0,
+      "value": "คลังหนึ่งมีโฟลเดอร์กี่โฟลเดอร์ก็ได้ และอยู่บนไดรฟ์ใดก็ได้"
     }
   ],
   "web.setup.media.foundIn": [
@@ -168580,6 +168592,12 @@
     {
       "type": 0,
       "value": "โหลดคลังไม่ได้"
+    }
+  ],
+  "web.setup.media.librariesLede": [
+    {
+      "type": 0,
+      "value": "สร้างคลังสำหรับสื่อแต่ละประเภท Silo อ่านไฟล์เท่านั้น และจะไม่แก้ไข ย้าย หรือลบไฟล์"
     }
   ],
   "web.setup.media.loadFailed": [
@@ -168728,6 +168746,12 @@
     {
       "type": 0,
       "value": "มีสื่ออะไร"
+    }
+  ],
+  "web.setup.media.typeRequired": [
+    {
+      "type": 0,
+      "value": "เลือกประเภทคลัง"
     }
   ],
   "web.setup.media.unreadableBody": [

@@ -182366,6 +182366,12 @@
       "value": "Не можа да се добави тази библиотека."
     }
   ],
+  "web.setup.media.addFolders": [
+    {
+      "type": 0,
+      "value": "Добавяне на папки"
+    }
+  ],
   "web.setup.media.adding": [
     {
       "type": 0,
@@ -182410,6 +182416,12 @@
     {
       "type": 0,
       "value": "Silo не може да прочете тази папка. Проверете дали акаунтът, под който работи (PUID и PGID), има достъп."
+    }
+  ],
+  "web.setup.media.foldersHint": [
+    {
+      "type": 0,
+      "value": "Библиотеката може да съдържа колкото искате папки, на който и да е диск."
     }
   ],
   "web.setup.media.foundIn": [
@@ -182460,6 +182472,12 @@
     {
       "type": 0,
       "value": "Не можаха да се заредят библиотеките ви."
+    }
+  ],
+  "web.setup.media.librariesLede": [
+    {
+      "type": 0,
+      "value": "Създайте библиотека за всеки вид мултимедия. Silo само чете файловете ви и никога не ги променя, премества или изтрива."
     }
   ],
   "web.setup.media.loadFailed": [
@@ -182608,6 +182626,12 @@
     {
       "type": 0,
       "value": "Какво съдържа?"
+    }
+  ],
+  "web.setup.media.typeRequired": [
+    {
+      "type": 0,
+      "value": "Изберете тип на библиотеката."
     }
   ],
   "web.setup.media.unreadableBody": [
