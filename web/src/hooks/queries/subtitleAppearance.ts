@@ -72,7 +72,11 @@ export type SubtitleChange = Partial<SubtitleAppearance> & { place?: SubtitlePla
 
 /** The preset was stored, but the device's place could not be cleared. */
 export class SubtitleStillMovedError extends Error {
-  constructor(cause: unknown) {
+  constructor(
+    cause: unknown,
+    /** What the device has now, unless that could not be read. */
+    readonly stored: StoredSubtitles | null,
+  ) {
     super("The subtitles are still moved on this device", { cause });
     this.name = "SubtitleStillMovedError";
   }
@@ -99,10 +103,15 @@ export function subtitleDeviceChanges(
   ];
 }
 
+interface StoredSubtitles {
+  style: unknown;
+  place: unknown;
+}
+
 /** One device's stored subtitles: how to write, read and cache them. */
 export interface SubtitleStore extends SettingChangeSender {
   /** What is stored now, put into the cached reads as well. */
-  read: () => Promise<{ style: unknown; place: unknown }>;
+  read: () => Promise<StoredSubtitles>;
   /** Puts changes the server took into the cached reads. */
   remember: (changes: readonly SettingChange[]) => Promise<void>;
   /** Refetches those reads, without waiting for them. */
@@ -130,16 +139,19 @@ export async function saveSubtitleChange(
     const partial = error instanceof PartialSettingChangeError;
     if (error instanceof StaleApiRequestContextError) throw error;
     if (!partial && isDefinitiveSettingMutationRejection(error)) throw error;
-    const now = await store.read().catch(() => {
-      throw error;
-    });
+    const onlyPlaceFailed = partial && error.failed.key === PLACE_KEY;
+    if (onlyPlaceFailed) await store.remember(changes.filter((sent) => sent !== error.failed));
+    const now = await store.read().catch(() => null);
+    if (!now) throw onlyPlaceFailed ? new SubtitleStillMovedError(error, null) : error;
     const stored = storedSubtitleAppearance(now.style);
     const styleStored = (Object.keys(style) as (keyof SubtitleAppearance)[]).every(
       (key) => stored[key] === style[key],
     );
     const placeStored = !place || isSamePlace(parseSubtitlePlace(now.place), place);
     if (styleStored && placeStored) return;
-    throw styleStored && Object.keys(style).length > 0 ? new SubtitleStillMovedError(error) : error;
+    throw styleStored && Object.keys(style).length > 0
+      ? new SubtitleStillMovedError(error, now)
+      : error;
   } finally {
     store.refresh(changes);
   }

@@ -1,8 +1,17 @@
 import { createElement, type ReactNode } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  renderHook,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { setAccessToken, setProfileId, setRefreshToken } from "@/api/client";
+import { AdminSubtitleAppearanceDialog } from "@/components/admin/AdminSubtitleAppearanceDialog";
 import {
   useAdminUserSettings,
   useChangeAdminDeviceSubtitles,
@@ -247,4 +256,57 @@ it("shows what a server without batches kept when only the preset got through", 
   await waitFor(() =>
     expect(shown()).toEqual([TOP_ROW, ["player.subtitle_place", '{"positionY":30}']]),
   );
+});
+
+it.each([
+  ["can be read back", false],
+  ["cannot be read back", true],
+])("builds the next edit on a preset stored without its clear, which %s", async (_what, lost) => {
+  const puts: unknown[] = [];
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input instanceof Request ? input.url : input);
+      const method = init?.method ?? "GET";
+      if (url.includes("/contract/capabilities")) {
+        return json({ api_version: 1, manifest_revision: 40, supports_batched_effective: true });
+      }
+      if (method === "PUT") {
+        puts.push(JSON.parse(String(init!.body)).value);
+        return json({ ...row("small", 2, ""), value: puts.at(-1) });
+      }
+      if (method === "DELETE" || lost) return problem(500);
+      const place = { ...row("", 1, ""), key: "player.subtitle_place", value: { positionY: 30 } };
+      return valuesPage([{ ...row("", 2, ""), value: puts.at(-1) }, place]);
+    }),
+  );
+  function Editor() {
+    const save = useChangeAdminDeviceSubtitles();
+    return createElement(AdminSubtitleAppearanceDialog, {
+      setting: {
+        user_id: 1,
+        profile_id: "profile-a",
+        device_id: "device-a",
+        device_name: "Living room",
+        device_platform: "web",
+        key: "playback.subtitle_appearance",
+        value: JSON.stringify({ position: "bottom" }),
+        updated_at: "",
+      },
+      isOverride: true,
+      place: { positionY: 30 },
+      onClose: vi.fn(),
+      onReset: vi.fn(),
+      onSave: (_setting, change) =>
+        save.mutateAsync({ userId: 1, profileId: "profile-a", deviceId: "device-a", change }),
+    });
+  }
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  render(createElement(QueryClientProvider, { client }, createElement(Editor)));
+  await screen.findByRole("button", { name: "Move up" });
+  fireEvent.click(screen.getByRole("radio", { name: "Top" }));
+  await waitFor(() => expect(puts).toEqual([{ position: "top" }]));
+  await screen.findByText("Changes saved automatically");
+  fireEvent.click(screen.getByRole("radio", { name: "Small" }));
+  await waitFor(() => expect(puts[1]).toEqual({ position: "top", fontSize: "small" }));
 });

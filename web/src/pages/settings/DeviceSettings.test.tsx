@@ -189,3 +189,28 @@ it("sends nothing to the profile switched to while a preset was being saved", as
     expect(options.profileContext).toMatchObject({ profileId: "profile-1" });
   }
 });
+
+it.each([
+  ["can be read back", false],
+  ["cannot be read back", true],
+])("builds the next edit on a preset stored without its clear, which %s", async (_what, lost) => {
+  const move = deviceRow(PLACE_KEY, { positionY: 50 });
+  let partial = false;
+  const stored = await openDevice([deviceRow(KEY, { position: "bottom" }), move], {
+    [BATCH]: () => Promise.reject(v2Problem(501, "unsupported", "No batches")),
+    "DELETE /api/v2/settings/values/{key}": () => {
+      partial = true;
+      return Promise.reject(v2Problem(500, "internal", "Failed"));
+    },
+    "GET /api/v2/settings/values/effective": (serve) =>
+      partial && lost ? Promise.reject(new TypeError("offline")) : serve(),
+  });
+  const panel = placeSetting();
+  fireEvent.click(panel.getByRole("radio", { name: "Top" }));
+  await waitFor(() => expect(partial).toBe(true));
+  await panel.findByText("Changes saved automatically");
+  expect(height(panel)).toBe("50");
+  fireEvent.click(panel.getByRole("radio", { name: "Small" }));
+  const style = expect.objectContaining({ fontSize: "small", position: "top" });
+  await waitFor(() => expect(stored).toEqual([deviceRow(KEY, style), move]));
+});

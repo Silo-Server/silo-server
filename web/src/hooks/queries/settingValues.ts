@@ -717,7 +717,11 @@ export type SettingChange = { key: SettingKey; identity: SettingIdentity } & (
 
 /** Some of several changes were stored before one failed. */
 export class PartialSettingChangeError extends Error {
-  constructor(cause: unknown) {
+  constructor(
+    cause: unknown,
+    /** The change that failed. Those sent before it were stored. */
+    readonly failed: SettingChange,
+  ) {
     super("Only some of the settings were saved", { cause });
     this.name = "PartialSettingChangeError";
   }
@@ -758,7 +762,7 @@ export async function sendSettingChanges(
     try {
       await sendOne(change);
     } catch (error) {
-      throw stored ? new PartialSettingChangeError(error) : error;
+      throw stored ? new PartialSettingChangeError(error, change) : error;
     }
     stored = true;
   }

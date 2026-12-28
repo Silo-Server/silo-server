@@ -1,6 +1,6 @@
 import { useCallback, useLayoutEffect, useRef, useState } from "react";
 
-type SavePatch<T> = (patch: Partial<T>, next: T) => Promise<T>;
+type SavePatch<T> = (patch: Partial<T>, next: T, confirmed: T) => Promise<T>;
 
 interface Machine<T> {
   /** Shares this machine with a later editor for the same value while it saves. */
@@ -50,7 +50,7 @@ function run<T>(m: Machine<T>, sending: Partial<T>, request: () => Promise<void>
 function send<T>(m: Machine<T>, patch: Partial<T>, save: SavePatch<T>) {
   const next = { ...m.confirmed, ...patch };
   run(m, patch, () =>
-    save(patch, next).then(
+    save(patch, next, m.confirmed).then(
       (confirmed) => {
         m.confirmed = confirmed;
       },

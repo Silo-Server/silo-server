@@ -1,5 +1,5 @@
 import { adminAuthorityScope } from "@/api/v2/adminAuthority";
-import type { SubtitleChange } from "@/hooks/queries/subtitleAppearance";
+import { SubtitleStillMovedError, type SubtitleChange } from "@/hooks/queries/subtitleAppearance";
 import { useAutosavedDraft } from "@/hooks/useAutosavedDraft";
 import { SUBTITLE_PLACE_SAVE_DELAY_MS } from "@/hooks/useSubtitlePlaceDraft";
 import { parseSubtitleAppearance, storedSubtitleAppearance } from "@/lib/subtitleAppearance";
@@ -17,7 +17,7 @@ const draftOf = (style: unknown, place: unknown): SubtitleChange => ({
  * server never joins a save the earlier one started. Steps of the place save
  * once, when the text rests or the editor closes. A style saves as the stored
  * object with the edited fields over it, so a font this app can't show
- * survives.
+ * survives. When only the style of a save was stored, later edits build on it.
  */
 export function useSubtitleAppearanceDraft(
   stored: { style: unknown; place: unknown },
@@ -36,13 +36,21 @@ export function useSubtitleAppearanceDraft(
     edit: (patch: SubtitleChange, save: (change: SubtitleChange) => Promise<unknown>) =>
       draft.editPatch(
         patch,
-        async (changed, next) => {
+        async (changed, next, confirmed) => {
           const { place, ...edited } = changed;
           const { place: _place, ...style } = next;
-          await save({
-            ...(Object.keys(edited).length > 0 ? style : {}),
-            ...(place ? { place } : {}),
-          });
+          try {
+            await save({
+              ...(Object.keys(edited).length > 0 ? style : {}),
+              ...(place ? { place } : {}),
+            });
+          } catch (error) {
+            if (!(error instanceof SubtitleStillMovedError)) throw error;
+            const { stored } = error;
+            return stored
+              ? draftOf(stored.style, stored.place)
+              : { ...next, place: confirmed.place };
+          }
           return next;
         },
         Object.keys(patch).every((key) => key === "place") ? SUBTITLE_PLACE_SAVE_DELAY_MS : 0,
