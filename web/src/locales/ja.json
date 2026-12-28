@@ -27896,6 +27896,24 @@
       "value": "すべて表示"
     }
   ],
+  "web.admin.common.setupBanner.action": [
+    {
+      "type": 0,
+      "value": "セットアップを完了"
+    }
+  ],
+  "web.admin.common.setupBanner.description": [
+    {
+      "type": 0,
+      "value": "セットアップが完了するまで、Siloはイントロとクレジットのスキップ時間をオンラインで検索しません。"
+    }
+  ],
+  "web.admin.common.setupBanner.title": [
+    {
+      "type": 0,
+      "value": "セットアップが完了していません"
+    }
+  ],
   "web.admin.common.subtitleAppearanceDialog.createsOverride": [
     {
       "type": 0,
@@ -63398,6 +63416,44 @@
       "value": "テキストモデルで使用中。チャットのみに対応しており、音声やエンベディングには対応していません。"
     }
   ],
+  "web.admin.settings.ai.companionModel.description": [
+    {
+      "type": 0,
+      "value": "あらすじと回答に使用します。デフォルトはテキストモデルです。"
+    }
+  ],
+  "web.admin.settings.ai.companionModel.shared": [
+    {
+      "type": 0,
+      "value": "テキストモデル（"
+    },
+    {
+      "type": 1,
+      "value": "model"
+    },
+    {
+      "type": 0,
+      "value": "）"
+    }
+  ],
+  "web.admin.settings.ai.companionModel.test": [
+    {
+      "type": 0,
+      "value": "モデルをテスト"
+    }
+  ],
+  "web.admin.settings.ai.companionModel.testing": [
+    {
+      "type": 0,
+      "value": "モデルをテスト中…"
+    }
+  ],
+  "web.admin.settings.ai.companionModel.title": [
+    {
+      "type": 0,
+      "value": "Watch Companionのモデル"
+    }
+  ],
   "web.admin.settings.ai.embeddingProvider.connect": [
     {
       "type": 0,
@@ -77411,6 +77467,18 @@
     {
       "type": 0,
       "value": "他のユーザーがこの設定を変更しました。設定を確認して、もう一度お試しください。"
+    }
+  ],
+  "web.admin.settings.requests.system.importExisting": [
+    {
+      "type": 0,
+      "value": "既存の設定をインポート"
+    }
+  ],
+  "web.admin.settings.requests.system.importExistingHelp": [
+    {
+      "type": 0,
+      "value": "このプラグイン用にSiloで有効になっているサーバー（APIキーを含む）と、使用中の互換性のあるルーティングルールをコピーします。元の設定は変更されません。"
     }
   ],
   "web.admin.settings.requests.system.label": [
@@ -94873,6 +94941,18 @@
     {
       "type": 1,
       "value": "value"
+    }
+  ],
+  "web.admin.tv.live.activity.startBuffer": [
+    {
+      "type": 0,
+      "value": "開始時のバッファ"
+    }
+  ],
+  "web.admin.tv.live.activity.startup": [
+    {
+      "type": 0,
+      "value": "開始までの時間"
     }
   ],
   "web.admin.tv.live.activity.title": [
@@ -165329,6 +165409,66 @@
       "value": "管理者アカウントを作成"
     }
   ],
+  "web.setup.choices.finish": [
+    {
+      "type": 0,
+      "value": "セットアップを完了"
+    }
+  ],
+  "web.setup.choices.lede": [
+    {
+      "type": 0,
+      "value": "これらはすべて、あとで管理画面から変更できます。"
+    }
+  ],
+  "web.setup.choices.loadFailed": [
+    {
+      "type": 0,
+      "value": "サーバーの設定を読み込めませんでした。"
+    }
+  ],
+  "web.setup.choices.onlineDescription": [
+    {
+      "type": 0,
+      "value": "Siloは、イントロ、あらすじ、クレジットの開始と終了のタイミングを検索します。TheIntroDBなどのオンラインサービスには、ファイル名ではなく映画やシリーズのIDを送信します。"
+    }
+  ],
+  "web.setup.choices.onlineLabel": [
+    {
+      "type": 0,
+      "value": "イントロとクレジットをスキップ"
+    }
+  ],
+  "web.setup.choices.pushDescription": [
+    {
+      "type": 0,
+      "value": "Siloのリレーを通じて、iOSとAndroidのアプリに通知を送信します。"
+    }
+  ],
+  "web.setup.choices.pushLabel": [
+    {
+      "type": 0,
+      "value": "モバイル通知"
+    }
+  ],
+  "web.setup.choices.reload": [
+    {
+      "type": 0,
+      "value": "最新の設定を読み込む"
+    }
+  ],
+  "web.setup.choices.saveFailed": [
+    {
+      "type": 0,
+      "value": "選択内容を保存できませんでした。"
+    }
+  ],
+  "web.setup.choices.title": [
+    {
+      "type": 0,
+      "value": "いくつかの選択"
+    }
+  ],
   "web.setup.connect.addressDescription": [
     {
       "type": 0,
@@ -165815,6 +165955,235 @@
       "value": "メディアを追加"
     }
   ],
+  "web.setup.media.add": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "ライブラリを"
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "件追加"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.setup.media.addFailed": [
+    {
+      "type": 0,
+      "value": "このライブラリを追加できませんでした。"
+    }
+  ],
+  "web.setup.media.addFolders": [
+    {
+      "type": 0,
+      "value": "フォルダを追加"
+    }
+  ],
+  "web.setup.media.adding": [
+    {
+      "type": 0,
+      "value": "追加中…"
+    }
+  ],
+  "web.setup.media.checkAgain": [
+    {
+      "type": 0,
+      "value": "再確認"
+    }
+  ],
+  "web.setup.media.emptyBody": [
+    {
+      "type": 0,
+      "value": "ファイルがこのフォルダに直接ある場合は、このフォルダをそのまま使用してください。ここにフォルダがあるはずの場合は、.envファイルのMEDIA_ROOTのパスを確認してください。"
+    }
+  ],
+  "web.setup.media.emptyTitle": [
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": "にフォルダがありません"
+    }
+  ],
+  "web.setup.media.folderUnreadable": [
+    {
+      "type": 0,
+      "value": "Siloはこのフォルダを読み取れません。Siloを実行しているアカウント（PUIDとPGID）にアクセス権があるか確認してください。"
+    }
+  ],
+  "web.setup.media.foldersHint": [
+    {
+      "type": 0,
+      "value": "1つのライブラリには、どのドライブのフォルダでもいくつでも追加できます。"
+    }
+  ],
+  "web.setup.media.language": [
+    {
+      "type": 0,
+      "value": "タイトルと説明の言語"
+    }
+  ],
+  "web.setup.media.languageHint": [
+    {
+      "type": 0,
+      "value": "ライブラリを追加するとすぐにスキャンが始まります。あとで変更すると、すべてを再取得することになります。"
+    }
+  ],
+  "web.setup.media.later": [
+    {
+      "type": 0,
+      "value": "メディアをあとで追加"
+    }
+  ],
+  "web.setup.media.librariesFailed": [
+    {
+      "type": 0,
+      "value": "ライブラリを読み込めませんでした。"
+    }
+  ],
+  "web.setup.media.librariesLede": [
+    {
+      "type": 0,
+      "value": "メディアの種類ごとにライブラリを作成してください。Siloはファイルを読み取るだけで、変更、移動、削除することはありません。"
+    }
+  ],
+  "web.setup.media.loadFailed": [
+    {
+      "type": 0,
+      "value": "このサーバーのフォルダを読み取れませんでした。"
+    }
+  ],
+  "web.setup.media.metadataMissing": [
+    {
+      "type": 0,
+      "value": "ポスターや説明を取得するプラグインがまだインストールされていないため、今追加したライブラリには最初はポスターや説明が表示されない場合があります。Siloは初回起動時にこれらのプラグインをダウンロードします。これにはインターネット接続が必要です。"
+    }
+  ],
+  "web.setup.media.missingBody": [
+    {
+      "type": 0,
+      "value": "SiloをDockerで実行している場合は、.envファイルのMEDIA_ROOTに、サーバー上のメディアがあるフォルダを設定してから、コンテナを再作成してください。メディアが別の場所にマウントされている場合は、そのフォルダを選択してください。"
+    }
+  ],
+  "web.setup.media.missingTitle": [
+    {
+      "type": 0,
+      "value": "メディアフォルダが見つかりません"
+    }
+  ],
+  "web.setup.media.overlaps": [
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": "と重複しています。どちらか一方を選択してください。"
+    }
+  ],
+  "web.setup.media.restart": [
+    {
+      "type": 0,
+      "value": "Siloを再起動"
+    }
+  ],
+  "web.setup.media.storageLocal": [
+    {
+      "type": 0,
+      "value": "ポスターとアートワークはこのサーバーに保存されます。"
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "代わりにS3を使用"
+        }
+      ]
+    }
+  ],
+  "web.setup.media.storageRestartBody": [
+    {
+      "type": 0,
+      "value": "アートワークが正しい場所に保存されるよう、ライブラリは再起動後に追加できます。"
+    }
+  ],
+  "web.setup.media.storageRestartTitle": [
+    {
+      "type": 0,
+      "value": "新しいストレージを使用するにはSiloを再起動してください"
+    }
+  ],
+  "web.setup.media.storageS3": [
+    {
+      "type": 0,
+      "value": "ポスターとアートワークはS3ストレージに保存されます。"
+    }
+  ],
+  "web.setup.media.storageUnknown": [
+    {
+      "type": 0,
+      "value": "アートワークの保存先を確認できなかったため、まだライブラリを追加できません。"
+    }
+  ],
+  "web.setup.media.title": [
+    {
+      "type": 0,
+      "value": "メディアを追加"
+    }
+  ],
+  "web.setup.media.typeRequired": [
+    {
+      "type": 0,
+      "value": "ライブラリの種類を選択してください。"
+    }
+  ],
+  "web.setup.media.unreadableBody": [
+    {
+      "type": 0,
+      "value": ".envファイルのPUIDとPGIDに、メディアを読み取れるアカウントを設定してから、コンテナを再作成してください。"
+    }
+  ],
+  "web.setup.media.unreadableTitle": [
+    {
+      "type": 0,
+      "value": "Siloは"
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": "を読み取れません"
+    }
+  ],
+  "web.setup.media.useRoot": [
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": "を使用"
+    }
+  ],
   "web.setup.playback.allow4kDescription": [
     {
       "type": 0,
@@ -165993,6 +166362,30 @@
       "value": "ビデオのトランスコード"
     }
   ],
+  "web.setup.progress.account": [
+    {
+      "type": 0,
+      "value": "アカウント"
+    }
+  ],
+  "web.setup.progress.choices": [
+    {
+      "type": 0,
+      "value": "選択"
+    }
+  ],
+  "web.setup.progress.label": [
+    {
+      "type": 0,
+      "value": "セットアップの進行状況"
+    }
+  ],
+  "web.setup.progress.media": [
+    {
+      "type": 0,
+      "value": "メディア"
+    }
+  ],
   "web.setup.rail.account": [
     {
       "type": 0,
@@ -166051,6 +166444,216 @@
     {
       "type": 0,
       "value": "字幕"
+    }
+  ],
+  "web.setup.ready.addLibrary": [
+    {
+      "type": 0,
+      "value": "ライブラリを追加"
+    }
+  ],
+  "web.setup.ready.copied": [
+    {
+      "type": 0,
+      "value": "アドレスをコピーしました"
+    }
+  ],
+  "web.setup.ready.copyAddress": [
+    {
+      "type": 0,
+      "value": "アドレスをコピー"
+    }
+  ],
+  "web.setup.ready.deviceBody": [
+    {
+      "type": 0,
+      "value": "Siloアプリをインストールし、このアドレスを入力して、作成したアカウントでサインインしてください。"
+    }
+  ],
+  "web.setup.ready.deviceLocalhost": [
+    {
+      "type": 0,
+      "value": "サーバー本体から開いているため、このブラウザのアドレスはほかのデバイスでは使用できません。アプリでは、ネットワーク上のサーバーのIPアドレスとポート"
+    },
+    {
+      "type": 1,
+      "value": "port"
+    },
+    {
+      "type": 0,
+      "value": "を使用してください。"
+    }
+  ],
+  "web.setup.ready.deviceTitle": [
+    {
+      "type": 0,
+      "value": "スマートフォン、タブレット、テレビで視聴"
+    }
+  ],
+  "web.setup.ready.goHome": [
+    {
+      "type": 0,
+      "value": "ホームへ移動"
+    }
+  ],
+  "web.setup.ready.ledeDone": [
+    {
+      "type": 0,
+      "value": "メディアの準備ができました。さっそく視聴しましょう。"
+    }
+  ],
+  "web.setup.ready.ledeNoLibraries": [
+    {
+      "type": 0,
+      "value": "あとは視聴するものだけです。メディアの準備ができたらライブラリを追加してください。"
+    }
+  ],
+  "web.setup.ready.ledeNothingFound": [
+    {
+      "type": 0,
+      "value": "Siloはまだタイトルを見つけていません。下のライブラリを確認してください。"
+    }
+  ],
+  "web.setup.ready.ledeScanning": [
+    {
+      "type": 0,
+      "value": "Siloがメディアをスキャンしています。タイトルが表示されたらすぐに視聴できます。"
+    }
+  ],
+  "web.setup.ready.librariesTitle": [
+    {
+      "type": 0,
+      "value": "ライブラリ"
+    }
+  ],
+  "web.setup.ready.nextDownloads": [
+    {
+      "type": 0,
+      "value": "ダウンロードを許可"
+    }
+  ],
+  "web.setup.ready.nextDownloadsDetail": [
+    {
+      "type": 0,
+      "value": "映画やシリーズを保存してオフラインで視聴"
+    }
+  ],
+  "web.setup.ready.nextGraphics": [
+    {
+      "type": 0,
+      "value": "グラフィックカードを使用"
+    }
+  ],
+  "web.setup.ready.nextGraphicsDetail": [
+    {
+      "type": 0,
+      "value": "見つからなかったため、Siloはプロセッサで動画を変換しています"
+    }
+  ],
+  "web.setup.ready.nextHistory": [
+    {
+      "type": 0,
+      "value": "視聴履歴を取り込む"
+    }
+  ],
+  "web.setup.ready.nextHistoryDetail": [
+    {
+      "type": 0,
+      "value": "Plex、Jellyfin、Embyから"
+    }
+  ],
+  "web.setup.ready.nextInvite": [
+    {
+      "type": 0,
+      "value": "ユーザーを招待"
+    }
+  ],
+  "web.setup.ready.nextInviteDetail": [
+    {
+      "type": 0,
+      "value": "一人ひとりに専用のアカウントを用意"
+    }
+  ],
+  "web.setup.ready.nextRemote": [
+    {
+      "type": 0,
+      "value": "外出先で視聴"
+    }
+  ],
+  "web.setup.ready.nextRemoteDetail": [
+    {
+      "type": 0,
+      "value": "ネットワークの外から使用するアドレスを設定"
+    }
+  ],
+  "web.setup.ready.nextSubtitles": [
+    {
+      "type": 0,
+      "value": "不足している字幕を検索"
+    }
+  ],
+  "web.setup.ready.nextSubtitlesDetail": [
+    {
+      "type": 0,
+      "value": "OpenSubtitles、SubDL、SubSourceを連携"
+    }
+  ],
+  "web.setup.ready.nextTitle": [
+    {
+      "type": 0,
+      "value": "準備ができたら"
+    }
+  ],
+  "web.setup.ready.scanDone": [
+    {
+      "type": 0,
+      "value": "スキャン済み"
+    }
+  ],
+  "web.setup.ready.scanNone": [
+    {
+      "type": 0,
+      "value": "未スキャン"
+    }
+  ],
+  "web.setup.ready.scanNow": [
+    {
+      "type": 0,
+      "value": "今すぐスキャン"
+    }
+  ],
+  "web.setup.ready.scanPercent": [
+    {
+      "type": 0,
+      "value": "スキャン中、"
+    },
+    {
+      "type": 1,
+      "value": "percent"
+    }
+  ],
+  "web.setup.ready.scanQueued": [
+    {
+      "type": 0,
+      "value": "スキャン待ち"
+    }
+  ],
+  "web.setup.ready.scanRunning": [
+    {
+      "type": 0,
+      "value": "スキャン中…"
+    }
+  ],
+  "web.setup.ready.waitingForPosters": [
+    {
+      "type": 0,
+      "value": "Siloがタイトルを見つけると、ここにポスターが表示されます。"
+    }
+  ],
+  "web.setup.ready.watch": [
+    {
+      "type": 0,
+      "value": "視聴を開始"
     }
   ],
   "web.setup.server.footnote": [

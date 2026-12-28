@@ -28090,6 +28090,24 @@
       "value": "檢視全部"
     }
   ],
+  "web.admin.common.setupBanner.action": [
+    {
+      "type": 0,
+      "value": "完成設定"
+    }
+  ],
+  "web.admin.common.setupBanner.description": [
+    {
+      "type": 0,
+      "value": "設定完成前，Silo 不會在線上查詢片頭與片尾的略過時間。"
+    }
+  ],
+  "web.admin.common.setupBanner.title": [
+    {
+      "type": 0,
+      "value": "設定尚未完成"
+    }
+  ],
   "web.admin.common.subtitleAppearanceDialog.createsOverride": [
     {
       "type": 0,
@@ -63908,6 +63926,44 @@
       "value": "由文字模型使用。僅支援對話，不支援語音或嵌入。"
     }
   ],
+  "web.admin.settings.ai.companionModel.description": [
+    {
+      "type": 0,
+      "value": "用於回顧和回答。預設使用文字模型。"
+    }
+  ],
+  "web.admin.settings.ai.companionModel.shared": [
+    {
+      "type": 0,
+      "value": "文字模型（"
+    },
+    {
+      "type": 1,
+      "value": "model"
+    },
+    {
+      "type": 0,
+      "value": "）"
+    }
+  ],
+  "web.admin.settings.ai.companionModel.test": [
+    {
+      "type": 0,
+      "value": "測試模型"
+    }
+  ],
+  "web.admin.settings.ai.companionModel.testing": [
+    {
+      "type": 0,
+      "value": "正在測試模型……"
+    }
+  ],
+  "web.admin.settings.ai.companionModel.title": [
+    {
+      "type": 0,
+      "value": "Watch Companion 模型"
+    }
+  ],
   "web.admin.settings.ai.embeddingProvider.connect": [
     {
       "type": 0,
@@ -78061,6 +78117,18 @@
     {
       "type": 0,
       "value": "其他人已變更此設定。請檢查設定，然後再試一次。"
+    }
+  ],
+  "web.admin.settings.requests.system.importExisting": [
+    {
+      "type": 0,
+      "value": "匯入現有設定"
+    }
+  ],
+  "web.admin.settings.requests.system.importExistingHelp": [
+    {
+      "type": 0,
+      "value": "複製 Silo 中此外掛程式已啟用的伺服器（包括其 API 金鑰）及使用中的相容路由規則，不會變更原始設定。"
     }
   ],
   "web.admin.settings.requests.system.label": [
@@ -95723,6 +95791,18 @@
     {
       "type": 1,
       "value": "value"
+    }
+  ],
+  "web.admin.tv.live.activity.startBuffer": [
+    {
+      "type": 0,
+      "value": "開始時的緩衝"
+    }
+  ],
+  "web.admin.tv.live.activity.startup": [
+    {
+      "type": 0,
+      "value": "啟動所需時間"
     }
   ],
   "web.admin.tv.live.activity.title": [
@@ -167679,6 +167759,66 @@
       "value": "建立管理員帳號"
     }
   ],
+  "web.setup.choices.finish": [
+    {
+      "type": 0,
+      "value": "完成設定"
+    }
+  ],
+  "web.setup.choices.lede": [
+    {
+      "type": 0,
+      "value": "這些選項之後都可以在管理區變更。"
+    }
+  ],
+  "web.setup.choices.loadFailed": [
+    {
+      "type": 0,
+      "value": "無法載入伺服器的設定。"
+    }
+  ],
+  "web.setup.choices.onlineDescription": [
+    {
+      "type": 0,
+      "value": "Silo 會查詢片頭、前情提要與片尾的開始與結束時間。Silo 會將電影與影集的 ID（而非檔案名稱）傳送至 TheIntroDB 等線上服務。"
+    }
+  ],
+  "web.setup.choices.onlineLabel": [
+    {
+      "type": 0,
+      "value": "略過片頭與片尾"
+    }
+  ],
+  "web.setup.choices.pushDescription": [
+    {
+      "type": 0,
+      "value": "透過 Silo 的轉送服務，將通知傳送至 iOS 與 Android App。"
+    }
+  ],
+  "web.setup.choices.pushLabel": [
+    {
+      "type": 0,
+      "value": "行動裝置通知"
+    }
+  ],
+  "web.setup.choices.reload": [
+    {
+      "type": 0,
+      "value": "載入最新設定"
+    }
+  ],
+  "web.setup.choices.saveFailed": [
+    {
+      "type": 0,
+      "value": "無法儲存你的選擇。"
+    }
+  ],
+  "web.setup.choices.title": [
+    {
+      "type": 0,
+      "value": "幾個選項"
+    }
+  ],
   "web.setup.connect.addressDescription": [
     {
       "type": 0,
@@ -168169,6 +168309,235 @@
       "value": "新增你的媒體"
     }
   ],
+  "web.setup.media.add": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "新增 "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " 個媒體庫"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.setup.media.addFailed": [
+    {
+      "type": 0,
+      "value": "無法新增此媒體庫。"
+    }
+  ],
+  "web.setup.media.addFolders": [
+    {
+      "type": 0,
+      "value": "新增資料夾"
+    }
+  ],
+  "web.setup.media.adding": [
+    {
+      "type": 0,
+      "value": "正在新增……"
+    }
+  ],
+  "web.setup.media.checkAgain": [
+    {
+      "type": 0,
+      "value": "重新檢查"
+    }
+  ],
+  "web.setup.media.emptyBody": [
+    {
+      "type": 0,
+      "value": "如果你的檔案就直接放在這個資料夾中，請直接使用此資料夾。如果你預期這裡應該有資料夾，請檢查 .env 檔案中的 MEDIA_ROOT 路徑。"
+    }
+  ],
+  "web.setup.media.emptyTitle": [
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": " 中沒有資料夾"
+    }
+  ],
+  "web.setup.media.folderUnreadable": [
+    {
+      "type": 0,
+      "value": "Silo 無法讀取此資料夾。請確認 Silo 執行時使用的帳號（PUID 與 PGID）擁有存取權限。"
+    }
+  ],
+  "web.setup.media.foldersHint": [
+    {
+      "type": 0,
+      "value": "一個媒體庫可以包含任意數量的資料夾，資料夾可位於任何磁碟上。"
+    }
+  ],
+  "web.setup.media.language": [
+    {
+      "type": 0,
+      "value": "標題與簡介語言"
+    }
+  ],
+  "web.setup.media.languageHint": [
+    {
+      "type": 0,
+      "value": "新增媒體庫後就會立即開始掃描。之後若變更此設定，必須重新抓取所有資料。"
+    }
+  ],
+  "web.setup.media.later": [
+    {
+      "type": 0,
+      "value": "稍後再新增媒體"
+    }
+  ],
+  "web.setup.media.librariesFailed": [
+    {
+      "type": 0,
+      "value": "無法載入你的媒體庫。"
+    }
+  ],
+  "web.setup.media.librariesLede": [
+    {
+      "type": 0,
+      "value": "為每種媒體建立一個媒體庫。Silo 只會讀取你的檔案，絕不會變更、移動或刪除檔案。"
+    }
+  ],
+  "web.setup.media.loadFailed": [
+    {
+      "type": 0,
+      "value": "無法讀取此伺服器上的資料夾。"
+    }
+  ],
+  "web.setup.media.metadataMissing": [
+    {
+      "type": 0,
+      "value": "你現在新增的媒體庫一開始可能沒有海報或簡介，因為負責尋找這些資料的外掛程式尚未安裝。Silo 會在首次啟動時下載這些外掛程式，這需要網際網路連線。"
+    }
+  ],
+  "web.setup.media.missingBody": [
+    {
+      "type": 0,
+      "value": "如果 Silo 在 Docker 中執行，請將 .env 檔案中的 MEDIA_ROOT 設為伺服器上存放媒體的資料夾，然後重新建立容器。如果你的媒體掛載在其他位置，請選擇該資料夾。"
+    }
+  ],
+  "web.setup.media.missingTitle": [
+    {
+      "type": 0,
+      "value": "找不到媒體資料夾"
+    }
+  ],
+  "web.setup.media.overlaps": [
+    {
+      "type": 0,
+      "value": "此資料夾與 "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": " 重疊。請擇一使用。"
+    }
+  ],
+  "web.setup.media.restart": [
+    {
+      "type": 0,
+      "value": "重新啟動 Silo"
+    }
+  ],
+  "web.setup.media.storageLocal": [
+    {
+      "type": 0,
+      "value": "海報與圖片會儲存在此伺服器上。"
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "改用 S3"
+        }
+      ]
+    }
+  ],
+  "web.setup.media.storageRestartBody": [
+    {
+      "type": 0,
+      "value": "重新啟動後即可新增媒體庫，讓圖片儲存到正確的位置。"
+    }
+  ],
+  "web.setup.media.storageRestartTitle": [
+    {
+      "type": 0,
+      "value": "重新啟動 Silo 以使用新的儲存空間"
+    }
+  ],
+  "web.setup.media.storageS3": [
+    {
+      "type": 0,
+      "value": "海報與圖片會儲存在你的 S3 儲存空間中。"
+    }
+  ],
+  "web.setup.media.storageUnknown": [
+    {
+      "type": 0,
+      "value": "無法確認圖片的儲存位置，因此目前還無法新增媒體庫。"
+    }
+  ],
+  "web.setup.media.title": [
+    {
+      "type": 0,
+      "value": "新增你的媒體"
+    }
+  ],
+  "web.setup.media.typeRequired": [
+    {
+      "type": 0,
+      "value": "請選擇媒體庫類型。"
+    }
+  ],
+  "web.setup.media.unreadableBody": [
+    {
+      "type": 0,
+      "value": "請將 .env 檔案中的 PUID 與 PGID 設為可讀取你媒體的帳號，然後重新建立容器。"
+    }
+  ],
+  "web.setup.media.unreadableTitle": [
+    {
+      "type": 0,
+      "value": "Silo 無法讀取 "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    }
+  ],
+  "web.setup.media.useRoot": [
+    {
+      "type": 0,
+      "value": "使用 "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    }
+  ],
   "web.setup.playback.allow4kDescription": [
     {
       "type": 0,
@@ -168347,6 +168716,30 @@
       "value": "影片轉碼"
     }
   ],
+  "web.setup.progress.account": [
+    {
+      "type": 0,
+      "value": "帳號"
+    }
+  ],
+  "web.setup.progress.choices": [
+    {
+      "type": 0,
+      "value": "選項"
+    }
+  ],
+  "web.setup.progress.label": [
+    {
+      "type": 0,
+      "value": "設定進度"
+    }
+  ],
+  "web.setup.progress.media": [
+    {
+      "type": 0,
+      "value": "媒體"
+    }
+  ],
   "web.setup.rail.account": [
     {
       "type": 0,
@@ -168405,6 +168798,216 @@
     {
       "type": 0,
       "value": "字幕"
+    }
+  ],
+  "web.setup.ready.addLibrary": [
+    {
+      "type": 0,
+      "value": "新增媒體庫"
+    }
+  ],
+  "web.setup.ready.copied": [
+    {
+      "type": 0,
+      "value": "已複製位址"
+    }
+  ],
+  "web.setup.ready.copyAddress": [
+    {
+      "type": 0,
+      "value": "複製位址"
+    }
+  ],
+  "web.setup.ready.deviceBody": [
+    {
+      "type": 0,
+      "value": "安裝 Silo App，輸入此位址，然後使用你剛建立的帳號登入。"
+    }
+  ],
+  "web.setup.ready.deviceLocalhost": [
+    {
+      "type": 0,
+      "value": "你目前就在伺服器本機上，因此這個瀏覽器的位址無法在其他裝置上使用。請在 App 中使用伺服器在你網路上的 IP 位址，並搭配連接埠 "
+    },
+    {
+      "type": 1,
+      "value": "port"
+    },
+    {
+      "type": 0,
+      "value": "。"
+    }
+  ],
+  "web.setup.ready.deviceTitle": [
+    {
+      "type": 0,
+      "value": "在手機、平板電腦或電視上觀看"
+    }
+  ],
+  "web.setup.ready.goHome": [
+    {
+      "type": 0,
+      "value": "前往首頁"
+    }
+  ],
+  "web.setup.ready.ledeDone": [
+    {
+      "type": 0,
+      "value": "你的媒體已就緒。來看點什麼吧。"
+    }
+  ],
+  "web.setup.ready.ledeNoLibraries": [
+    {
+      "type": 0,
+      "value": "現在只差可以觀看的內容了。媒體準備好後，就新增媒體庫吧。"
+    }
+  ],
+  "web.setup.ready.ledeNothingFound": [
+    {
+      "type": 0,
+      "value": "Silo 尚未找到任何作品。請檢查下方的媒體庫。"
+    }
+  ],
+  "web.setup.ready.ledeScanning": [
+    {
+      "type": 0,
+      "value": "Silo 正在掃描你的媒體。作品一出現就可以開始觀看。"
+    }
+  ],
+  "web.setup.ready.librariesTitle": [
+    {
+      "type": 0,
+      "value": "你的媒體庫"
+    }
+  ],
+  "web.setup.ready.nextDownloads": [
+    {
+      "type": 0,
+      "value": "允許下載"
+    }
+  ],
+  "web.setup.ready.nextDownloadsDetail": [
+    {
+      "type": 0,
+      "value": "儲存電影與影集以便離線觀看"
+    }
+  ],
+  "web.setup.ready.nextGraphics": [
+    {
+      "type": 0,
+      "value": "使用你的顯示卡"
+    }
+  ],
+  "web.setup.ready.nextGraphicsDetail": [
+    {
+      "type": 0,
+      "value": "Silo 未找到顯示卡，因此會使用處理器轉換影片"
+    }
+  ],
+  "web.setup.ready.nextHistory": [
+    {
+      "type": 0,
+      "value": "匯入你的觀看記錄"
+    }
+  ],
+  "web.setup.ready.nextHistoryDetail": [
+    {
+      "type": 0,
+      "value": "從 Plex、Jellyfin 或 Emby 匯入"
+    }
+  ],
+  "web.setup.ready.nextInvite": [
+    {
+      "type": 0,
+      "value": "邀請其他人"
+    }
+  ],
+  "web.setup.ready.nextInviteDetail": [
+    {
+      "type": 0,
+      "value": "讓每個人都有自己的帳號"
+    }
+  ],
+  "web.setup.ready.nextRemote": [
+    {
+      "type": 0,
+      "value": "在外也能觀看"
+    }
+  ],
+  "web.setup.ready.nextRemoteDetail": [
+    {
+      "type": 0,
+      "value": "設定其他人在你的網路外使用的位址"
+    }
+  ],
+  "web.setup.ready.nextSubtitles": [
+    {
+      "type": 0,
+      "value": "尋找缺少的字幕"
+    }
+  ],
+  "web.setup.ready.nextSubtitlesDetail": [
+    {
+      "type": 0,
+      "value": "連結 OpenSubtitles、SubDL 或 SubSource"
+    }
+  ],
+  "web.setup.ready.nextTitle": [
+    {
+      "type": 0,
+      "value": "準備好之後"
+    }
+  ],
+  "web.setup.ready.scanDone": [
+    {
+      "type": 0,
+      "value": "已掃描"
+    }
+  ],
+  "web.setup.ready.scanNone": [
+    {
+      "type": 0,
+      "value": "尚未掃描"
+    }
+  ],
+  "web.setup.ready.scanNow": [
+    {
+      "type": 0,
+      "value": "立即掃描"
+    }
+  ],
+  "web.setup.ready.scanPercent": [
+    {
+      "type": 0,
+      "value": "正在掃描，"
+    },
+    {
+      "type": 1,
+      "value": "percent"
+    }
+  ],
+  "web.setup.ready.scanQueued": [
+    {
+      "type": 0,
+      "value": "等待掃描"
+    }
+  ],
+  "web.setup.ready.scanRunning": [
+    {
+      "type": 0,
+      "value": "正在掃描……"
+    }
+  ],
+  "web.setup.ready.waitingForPosters": [
+    {
+      "type": 0,
+      "value": "Silo 找到你的作品後，海報就會顯示在這裡。"
+    }
+  ],
+  "web.setup.ready.watch": [
+    {
+      "type": 0,
+      "value": "開始觀看"
     }
   ],
   "web.setup.server.footnote": [

@@ -36872,6 +36872,24 @@
       "value": "Zobrazit vše"
     }
   ],
+  "web.admin.common.setupBanner.action": [
+    {
+      "type": 0,
+      "value": "Dokončit nastavení"
+    }
+  ],
+  "web.admin.common.setupBanner.description": [
+    {
+      "type": 0,
+      "value": "Dokud nastavení nedokončíte, Silo nebude online vyhledávat časy pro přeskočení úvodů a závěrečných titulků."
+    }
+  ],
+  "web.admin.common.setupBanner.title": [
+    {
+      "type": 0,
+      "value": "Nastavení není dokončeno"
+    }
+  ],
   "web.admin.common.subtitleAppearanceDialog.createsOverride": [
     {
       "type": 0,
@@ -85546,6 +85564,44 @@
       "value": "Používá: Textový model. Podporuje jen chat, ne převod řeči ani embeddingy."
     }
   ],
+  "web.admin.settings.ai.companionModel.description": [
+    {
+      "type": 0,
+      "value": "Používá se pro shrnutí a odpovědi. Ve výchozím nastavení se použije textový model."
+    }
+  ],
+  "web.admin.settings.ai.companionModel.shared": [
+    {
+      "type": 0,
+      "value": "Textový model ("
+    },
+    {
+      "type": 1,
+      "value": "model"
+    },
+    {
+      "type": 0,
+      "value": ")"
+    }
+  ],
+  "web.admin.settings.ai.companionModel.test": [
+    {
+      "type": 0,
+      "value": "Otestovat model"
+    }
+  ],
+  "web.admin.settings.ai.companionModel.testing": [
+    {
+      "type": 0,
+      "value": "Testování modelu…"
+    }
+  ],
+  "web.admin.settings.ai.companionModel.title": [
+    {
+      "type": 0,
+      "value": "Model pro Watch Companion"
+    }
+  ],
   "web.admin.settings.ai.embeddingProvider.connect": [
     {
       "type": 0,
@@ -100522,6 +100578,18 @@
     {
       "type": 0,
       "value": "Někdo jiný toto nastavení změnil. Zkontrolujte nastavení a zkuste to znovu."
+    }
+  ],
+  "web.admin.settings.requests.system.importExisting": [
+    {
+      "type": 0,
+      "value": "Importovat stávající nastavení"
+    }
+  ],
+  "web.admin.settings.requests.system.importExistingHelp": [
+    {
+      "type": 0,
+      "value": "Zkopíruje servery Silo povolené pro tento plugin včetně jejich klíčů API a používaná kompatibilní pravidla směrování. Originály zůstanou beze změny."
     }
   ],
   "web.admin.settings.requests.system.label": [
@@ -122373,6 +122441,18 @@
     {
       "type": 1,
       "value": "value"
+    }
+  ],
+  "web.admin.tv.live.activity.startBuffer": [
+    {
+      "type": 0,
+      "value": "Vyrovnávací paměť při spuštění"
+    }
+  ],
+  "web.admin.tv.live.activity.startup": [
+    {
+      "type": 0,
+      "value": "Doba spuštění"
     }
   ],
   "web.admin.tv.live.activity.title": [
@@ -212218,6 +212298,66 @@
       "value": "Vytvořte účet správce"
     }
   ],
+  "web.setup.choices.finish": [
+    {
+      "type": 0,
+      "value": "Dokončit nastavení"
+    }
+  ],
+  "web.setup.choices.lede": [
+    {
+      "type": 0,
+      "value": "Kteroukoli z těchto možností můžete později změnit v části Správa."
+    }
+  ],
+  "web.setup.choices.loadFailed": [
+    {
+      "type": 0,
+      "value": "Nastavení serveru se nepodařilo načíst."
+    }
+  ],
+  "web.setup.choices.onlineDescription": [
+    {
+      "type": 0,
+      "value": "Silo vyhledává, kdy začínají a končí úvody, rekapitulace a závěrečné titulky. Online službám, jako je TheIntroDB, posílá ID filmů a seriálů, ne názvy souborů."
+    }
+  ],
+  "web.setup.choices.onlineLabel": [
+    {
+      "type": 0,
+      "value": "Přeskakovat úvody a závěrečné titulky"
+    }
+  ],
+  "web.setup.choices.pushDescription": [
+    {
+      "type": 0,
+      "value": "Posílá oznámení do aplikací pro iOS a Android přes přenosovou službu Silo."
+    }
+  ],
+  "web.setup.choices.pushLabel": [
+    {
+      "type": 0,
+      "value": "Mobilní oznámení"
+    }
+  ],
+  "web.setup.choices.reload": [
+    {
+      "type": 0,
+      "value": "Načíst nejnovější nastavení"
+    }
+  ],
+  "web.setup.choices.saveFailed": [
+    {
+      "type": 0,
+      "value": "Vaše volby se nepodařilo uložit."
+    }
+  ],
+  "web.setup.choices.title": [
+    {
+      "type": 0,
+      "value": "Několik voleb"
+    }
+  ],
   "web.setup.connect.addressDescription": [
     {
       "type": 0,
@@ -212744,6 +212884,284 @@
       "value": "Přidejte svá média"
     }
   ],
+  "web.setup.media.add": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Přidat "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " knihovnu"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Přidat "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " knihovny"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Přidat "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " knihovny"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Přidat "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " knihoven"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.setup.media.addFailed": [
+    {
+      "type": 0,
+      "value": "Tuto knihovnu se nepodařilo přidat."
+    }
+  ],
+  "web.setup.media.addFolders": [
+    {
+      "type": 0,
+      "value": "Přidat složky"
+    }
+  ],
+  "web.setup.media.adding": [
+    {
+      "type": 0,
+      "value": "Přidávání…"
+    }
+  ],
+  "web.setup.media.checkAgain": [
+    {
+      "type": 0,
+      "value": "Zkontrolovat znovu"
+    }
+  ],
+  "web.setup.media.emptyBody": [
+    {
+      "type": 0,
+      "value": "Pokud jsou vaše soubory přímo v této složce, použijte ji tak, jak je. Pokud tu měly být složky, zkontrolujte cestu MEDIA_ROOT v souboru .env."
+    }
+  ],
+  "web.setup.media.emptyTitle": [
+    {
+      "type": 0,
+      "value": "V umístění "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": " nejsou žádné složky"
+    }
+  ],
+  "web.setup.media.folderUnreadable": [
+    {
+      "type": 0,
+      "value": "Silo nemůže číst tuto složku. Zkontrolujte, zda k ní má přístup účet, pod kterým běží (PUID a PGID)."
+    }
+  ],
+  "web.setup.media.foldersHint": [
+    {
+      "type": 0,
+      "value": "Knihovna může mít libovolný počet složek na libovolném disku."
+    }
+  ],
+  "web.setup.media.language": [
+    {
+      "type": 0,
+      "value": "Názvy a popisy v jazyce"
+    }
+  ],
+  "web.setup.media.languageHint": [
+    {
+      "type": 0,
+      "value": "Prohledávání začne, jakmile přidáte knihovnu. Pozdější změna znamená vše znovu stáhnout."
+    }
+  ],
+  "web.setup.media.later": [
+    {
+      "type": 0,
+      "value": "Přidat média později"
+    }
+  ],
+  "web.setup.media.librariesFailed": [
+    {
+      "type": 0,
+      "value": "Vaše knihovny se nepodařilo načíst."
+    }
+  ],
+  "web.setup.media.librariesLede": [
+    {
+      "type": 0,
+      "value": "Pro každý druh médií vytvořte samostatnou knihovnu. Silo vaše soubory pouze čte a nikdy je nemění, nepřesouvá ani nemaže."
+    }
+  ],
+  "web.setup.media.loadFailed": [
+    {
+      "type": 0,
+      "value": "Složky na tomto serveru se nepodařilo přečíst."
+    }
+  ],
+  "web.setup.media.metadataMissing": [
+    {
+      "type": 0,
+      "value": "Knihovny přidané teď zpočátku nemusí mít plakáty ani popisy, protože pluginy, které je vyhledávají, ještě nejsou nainstalované. Silo tyto pluginy stáhne při prvním spuštění, k čemuž potřebuje připojení k internetu."
+    }
+  ],
+  "web.setup.media.missingBody": [
+    {
+      "type": 0,
+      "value": "Pokud Silo běží v Dockeru, nastavte v souboru .env proměnnou MEDIA_ROOT na složku na serveru, ve které jsou vaše média, a pak kontejner znovu vytvořte. Pokud jsou vaše média připojena jinde, vyberte tuto složku."
+    }
+  ],
+  "web.setup.media.missingTitle": [
+    {
+      "type": 0,
+      "value": "Nenalezena žádná složka s médii"
+    }
+  ],
+  "web.setup.media.overlaps": [
+    {
+      "type": 0,
+      "value": "Tato složka se překrývá s umístěním "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": ". Vyberte jen jednu z nich."
+    }
+  ],
+  "web.setup.media.restart": [
+    {
+      "type": 0,
+      "value": "Restartovat Silo"
+    }
+  ],
+  "web.setup.media.storageLocal": [
+    {
+      "type": 0,
+      "value": "Plakáty a další grafika se ukládají na tento server. "
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "Použít raději S3"
+        }
+      ]
+    }
+  ],
+  "web.setup.media.storageRestartBody": [
+    {
+      "type": 0,
+      "value": "Knihovny půjde přidat po restartu, aby se jejich grafika uložila na správné místo."
+    }
+  ],
+  "web.setup.media.storageRestartTitle": [
+    {
+      "type": 0,
+      "value": "Restartujte Silo, aby se použilo nové úložiště"
+    }
+  ],
+  "web.setup.media.storageS3": [
+    {
+      "type": 0,
+      "value": "Plakáty a další grafika se ukládají do vašeho úložiště S3."
+    }
+  ],
+  "web.setup.media.storageUnknown": [
+    {
+      "type": 0,
+      "value": "Nepodařilo se ověřit, kam se bude ukládat grafika, proto zatím nelze přidat knihovny."
+    }
+  ],
+  "web.setup.media.title": [
+    {
+      "type": 0,
+      "value": "Přidejte svá média"
+    }
+  ],
+  "web.setup.media.typeRequired": [
+    {
+      "type": 0,
+      "value": "Vyberte typ knihovny."
+    }
+  ],
+  "web.setup.media.unreadableBody": [
+    {
+      "type": 0,
+      "value": "V souboru .env nastavte PUID a PGID na účet, který může číst vaše média, a pak kontejner znovu vytvořte."
+    }
+  ],
+  "web.setup.media.unreadableTitle": [
+    {
+      "type": 0,
+      "value": "Silo nemůže číst umístění "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    }
+  ],
+  "web.setup.media.useRoot": [
+    {
+      "type": 0,
+      "value": "Použít složku "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    }
+  ],
   "web.setup.playback.allow4kDescription": [
     {
       "type": 0,
@@ -212922,6 +213340,30 @@
       "value": "Překódování videa"
     }
   ],
+  "web.setup.progress.account": [
+    {
+      "type": 0,
+      "value": "Účet"
+    }
+  ],
+  "web.setup.progress.choices": [
+    {
+      "type": 0,
+      "value": "Volby"
+    }
+  ],
+  "web.setup.progress.label": [
+    {
+      "type": 0,
+      "value": "Průběh nastavení"
+    }
+  ],
+  "web.setup.progress.media": [
+    {
+      "type": 0,
+      "value": "Média"
+    }
+  ],
   "web.setup.rail.account": [
     {
       "type": 0,
@@ -212980,6 +213422,216 @@
     {
       "type": 0,
       "value": "Titulky"
+    }
+  ],
+  "web.setup.ready.addLibrary": [
+    {
+      "type": 0,
+      "value": "Přidat knihovnu"
+    }
+  ],
+  "web.setup.ready.copied": [
+    {
+      "type": 0,
+      "value": "Adresa zkopírována"
+    }
+  ],
+  "web.setup.ready.copyAddress": [
+    {
+      "type": 0,
+      "value": "Kopírovat adresu"
+    }
+  ],
+  "web.setup.ready.deviceBody": [
+    {
+      "type": 0,
+      "value": "Nainstalujte aplikaci Silo, zadejte tuto adresu a přihlaste se účtem, který jste právě vytvořili."
+    }
+  ],
+  "web.setup.ready.deviceLocalhost": [
+    {
+      "type": 0,
+      "value": "Jste přímo na serveru, takže adresa v tomto prohlížeči nebude na jiných zařízeních fungovat. V aplikaci použijte IP adresu serveru ve vaší síti a port "
+    },
+    {
+      "type": 1,
+      "value": "port"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.setup.ready.deviceTitle": [
+    {
+      "type": 0,
+      "value": "Sledujte na telefonu, tabletu nebo televizi"
+    }
+  ],
+  "web.setup.ready.goHome": [
+    {
+      "type": 0,
+      "value": "Přejít na Domů"
+    }
+  ],
+  "web.setup.ready.ledeDone": [
+    {
+      "type": 0,
+      "value": "Vaše média jsou na místě. Je čas si něco pustit."
+    }
+  ],
+  "web.setup.ready.ledeNoLibraries": [
+    {
+      "type": 0,
+      "value": "Chybí už jen něco ke sledování. Až budou vaše média připravena, přidejte knihovnu."
+    }
+  ],
+  "web.setup.ready.ledeNothingFound": [
+    {
+      "type": 0,
+      "value": "Silo zatím nenašlo žádné tituly. Zkontrolujte své knihovny níže."
+    }
+  ],
+  "web.setup.ready.ledeScanning": [
+    {
+      "type": 0,
+      "value": "Silo prohledává vaše média. Sledovat můžete začít, jakmile se objeví první tituly."
+    }
+  ],
+  "web.setup.ready.librariesTitle": [
+    {
+      "type": 0,
+      "value": "Vaše knihovny"
+    }
+  ],
+  "web.setup.ready.nextDownloads": [
+    {
+      "type": 0,
+      "value": "Povolit stahování"
+    }
+  ],
+  "web.setup.ready.nextDownloadsDetail": [
+    {
+      "type": 0,
+      "value": "Ukládejte filmy a seriály ke sledování offline"
+    }
+  ],
+  "web.setup.ready.nextGraphics": [
+    {
+      "type": 0,
+      "value": "Použít grafickou kartu"
+    }
+  ],
+  "web.setup.ready.nextGraphicsDetail": [
+    {
+      "type": 0,
+      "value": "Silo žádnou nenašlo, a proto převádí video na procesoru"
+    }
+  ],
+  "web.setup.ready.nextHistory": [
+    {
+      "type": 0,
+      "value": "Přenést historii sledování"
+    }
+  ],
+  "web.setup.ready.nextHistoryDetail": [
+    {
+      "type": 0,
+      "value": "Z Plexu, Jellyfinu nebo Emby"
+    }
+  ],
+  "web.setup.ready.nextInvite": [
+    {
+      "type": 0,
+      "value": "Pozvat další lidi"
+    }
+  ],
+  "web.setup.ready.nextInviteDetail": [
+    {
+      "type": 0,
+      "value": "Dejte každému vlastní účet"
+    }
+  ],
+  "web.setup.ready.nextRemote": [
+    {
+      "type": 0,
+      "value": "Sledovat mimo domov"
+    }
+  ],
+  "web.setup.ready.nextRemoteDetail": [
+    {
+      "type": 0,
+      "value": "Nastavte adresu, kterou lidé používají mimo vaši síť"
+    }
+  ],
+  "web.setup.ready.nextSubtitles": [
+    {
+      "type": 0,
+      "value": "Najít chybějící titulky"
+    }
+  ],
+  "web.setup.ready.nextSubtitlesDetail": [
+    {
+      "type": 0,
+      "value": "Připojte OpenSubtitles, SubDL nebo SubSource"
+    }
+  ],
+  "web.setup.ready.nextTitle": [
+    {
+      "type": 0,
+      "value": "Až budete připraveni"
+    }
+  ],
+  "web.setup.ready.scanDone": [
+    {
+      "type": 0,
+      "value": "Prohledáno"
+    }
+  ],
+  "web.setup.ready.scanNone": [
+    {
+      "type": 0,
+      "value": "Zatím neprohledáno"
+    }
+  ],
+  "web.setup.ready.scanNow": [
+    {
+      "type": 0,
+      "value": "Prohledat nyní"
+    }
+  ],
+  "web.setup.ready.scanPercent": [
+    {
+      "type": 0,
+      "value": "Prohledávání, "
+    },
+    {
+      "type": 1,
+      "value": "percent"
+    }
+  ],
+  "web.setup.ready.scanQueued": [
+    {
+      "type": 0,
+      "value": "Čeká na prohledání"
+    }
+  ],
+  "web.setup.ready.scanRunning": [
+    {
+      "type": 0,
+      "value": "Prohledávání…"
+    }
+  ],
+  "web.setup.ready.waitingForPosters": [
+    {
+      "type": 0,
+      "value": "Plakáty se tu objeví, jak bude Silo nacházet vaše tituly."
+    }
+  ],
+  "web.setup.ready.watch": [
+    {
+      "type": 0,
+      "value": "Začít sledovat"
     }
   ],
   "web.setup.server.footnote": [
