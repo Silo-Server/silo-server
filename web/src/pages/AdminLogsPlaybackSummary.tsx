@@ -1,6 +1,6 @@
 import { useMemo } from "react";
 import type { AuditLogEntry, OperationalLogEntry } from "@/api/types";
-import { useT } from "@/i18n";
+import { numberText, useT } from "@/i18n";
 import { formatDateTime, shortID } from "./AdminLogs.format";
 
 export function PlaybackSessionSummary({
@@ -11,30 +11,33 @@ export function PlaybackSessionSummary({
   onFilterFFmpeg,
 }: {
   playbackSessionID: string;
-  appRows: OperationalLogEntry[];
-  auditRows: AuditLogEntry[];
+  // undefined means that list has not loaded yet, which differs from an empty list.
+  appRows: OperationalLogEntry[] | undefined;
+  auditRows: AuditLogEntry[] | undefined;
   component: string;
   onFilterFFmpeg: () => void;
 }) {
   const t = useT();
+  const notLoaded = t("web.admin.common.diagnosticsSection.countNotLoaded");
+  const formatCount = (count: number | undefined) =>
+    count === undefined ? notLoaded : numberText(count);
   const { appCount, ffmpegCount, auditCount, firstSeen, lastSeen, nodes } = useMemo(() => {
-    const matchingAppRows = appRows.filter((row) => matchesPlaybackSession(row, playbackSessionID));
-    const matchingAuditRows = auditRows.filter((row) =>
+    const matchingAppRows = appRows?.filter((row) =>
       matchesPlaybackSession(row, playbackSessionID),
     );
-    const timestamps = [...matchingAppRows, ...matchingAuditRows]
-      .map((row) => row.timestamp)
-      .sort();
+    const matchingAuditRows = auditRows?.filter((row) =>
+      matchesPlaybackSession(row, playbackSessionID),
+    );
+    const loadedRows = [...(matchingAppRows ?? []), ...(matchingAuditRows ?? [])];
+    const timestamps = loadedRows.map((row) => row.timestamp).sort();
 
     return {
-      appCount: matchingAppRows.length,
-      ffmpegCount: matchingAppRows.filter((row) => row.component === "ffmpeg").length,
-      auditCount: matchingAuditRows.length,
+      appCount: matchingAppRows?.length,
+      ffmpegCount: matchingAppRows?.filter((row) => row.component === "ffmpeg").length,
+      auditCount: matchingAuditRows?.length,
       firstSeen: timestamps[0],
       lastSeen: timestamps[timestamps.length - 1],
-      nodes: new Set(
-        [...matchingAppRows, ...matchingAuditRows].map((row) => row.node_id).filter(Boolean),
-      ),
+      nodes: new Set(loadedRows.map((row) => row.node_id).filter(Boolean)),
     };
   }, [appRows, auditRows, playbackSessionID]);
 
@@ -49,13 +52,16 @@ export function PlaybackSessionSummary({
           />
           <SummaryMetric
             label={t("web.admin.logs.summary.applicationLogs")}
-            value={String(appCount)}
+            value={formatCount(appCount)}
           />
           <SummaryMetric
             label={t("web.admin.logs.summary.ffmpegLogs")}
-            value={String(ffmpegCount)}
+            value={formatCount(ffmpegCount)}
           />
-          <SummaryMetric label={t("web.admin.logs.summary.auditLogs")} value={String(auditCount)} />
+          <SummaryMetric
+            label={t("web.admin.logs.summary.auditLogs")}
+            value={formatCount(auditCount)}
+          />
           <SummaryMetric
             label={t("web.admin.logs.summary.firstSeen")}
             value={firstSeen ? formatDateTime(firstSeen) : "-"}
