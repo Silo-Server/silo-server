@@ -19,7 +19,7 @@ const (
 	// ReachUnset is a blank address.
 	ReachUnset Reach = "unset"
 	// ReachUnusable is an address no link can be built on: not an http(s)
-	// URL, a wildcard, multicast or malformed host, or one that carries
+	// URL, an unspecified, wildcard or malformed host, or one that carries
 	// credentials, a query or a fragment.
 	ReachUnusable Reach = "unusable"
 	// ReachThisMachine is a loopback address, which only the server itself
@@ -61,7 +61,8 @@ func Classify(address string) Reach {
 		}
 	}
 	host := strings.TrimSuffix(strings.ToLower(parsed.Hostname()), ".")
-	if host == "" {
+	if host == "" || strings.Contains(host, "*") || strings.HasPrefix(host, ".") ||
+		strings.HasSuffix(host, ".") || strings.Contains(host, "..") {
 		return ReachUnusable
 	}
 	if addr, err := netip.ParseAddr(host); err == nil {

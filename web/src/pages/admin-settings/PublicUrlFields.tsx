@@ -24,7 +24,7 @@ export function PublicUrlFields({
   const t = useT();
   const address = canonical(form.getValue(URL_KEY));
   const debounced = useDebounce(address, 400);
-  const { data } = usePublicUrlStatus(debounced);
+  const { data } = usePublicUrlStatus(debounced, { saved: !form.isDirty(URL_KEY) });
   const status = address !== "" && data?.address === address ? data : undefined;
 
   // The confirmation names the address, so editing the address ends it.
@@ -34,7 +34,12 @@ export function PublicUrlFields({
   // that can't work, so only a saved one is called unusable.
   const warning =
     status && !(status.reach === "unusable" && form.isDirty(URL_KEY))
-      ? publicUrlWarning({ ...status, confirmed })
+      ? publicUrlWarning({
+          ...status,
+          confirmed,
+          // Links that work only through the saved confirmation stop without it.
+          links_available: status.links_available && !status.confirmed,
+        })
       : undefined;
 
   return (

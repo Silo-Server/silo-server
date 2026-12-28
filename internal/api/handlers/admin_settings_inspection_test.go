@@ -60,3 +60,33 @@ func TestInspectAdminPublicURL(t *testing.T) {
 		}
 	}
 }
+
+// Answering the confirmation either way ends the exception for an upgraded
+// server's address, through both write paths. config tests a changed address,
+// which needs a database to save.
+func TestSavingEndsTheKeptPublicURL(t *testing.T) {
+	const kept = "http://192.168.1.20:8080"
+	const url, confirmed = config.ServerPublicURLSettingKey, config.PublicURLPrivateConfirmedSettingKey
+	for _, tc := range []struct {
+		name  string
+		saves [][2]string
+		links bool
+	}{
+		{"same address", [][2]string{{url, kept + "/"}}, true},
+		{"another setting", [][2]string{{"branding.server_name", "Test"}}, true},
+		{"confirmed, then not", [][2]string{{confirmed, kept}, {confirmed, ""}}, false},
+	} {
+		for _, single := range []bool{true, false} {
+			store := &fakeServerSettingsStore{values: map[string]string{url: kept, config.PublicURLPrivateKeptSettingKey: kept}}
+			h := &AdminHandler{SettingsRepo: store}
+			for _, save := range tc.saves {
+				if err := saveAdminSetting(t, h, save[0], save[1], single); err != nil {
+					t.Fatalf("%s: %v", tc.name, err)
+				}
+			}
+			if got, err := h.InspectAdminPublicURL(t.Context(), ""); err != nil || got.LinksAvailable != tc.links {
+				t.Errorf("%s (single %v): links available %v, %v, want %v", tc.name, single, got.LinksAvailable, err, tc.links)
+			}
+		}
+	}
+}

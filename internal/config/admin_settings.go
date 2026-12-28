@@ -392,10 +392,41 @@ const (
 	// Links on such an address wait until it matches server.public_url.
 	PublicURLPrivateConfirmedSettingKey = "server.public_url_private_confirmed"
 	// PublicURLPrivateKeptSettingKey holds the public URL the server had when
-	// Silo began asking for that confirmation, whose links go on working.
-	// Only the migration writes it.
+	// Silo began asking for that confirmation, whose links go on working until
+	// the address changes or an administrator answers (KeepPublicURL,
+	// EndsKeptPublicURL).
 	PublicURLPrivateKeptSettingKey = "server.public_url_private_kept"
 )
+
+// KeptPublicURLNone is stored under PublicURLPrivateKeptSettingKey when no
+// address is kept. It is not blank, because a blank setting reads as absent.
+const KeptPublicURLNone = "none"
+
+// KeepPublicURL returns the write a server makes once, on its first start with
+// a version that asks for confirmation: the private public URL it already
+// uses, or KeptPublicURLNone. It returns nil once that is recorded. It has to
+// run before the environment or an administrator can store another address.
+func KeepPublicURL(stored map[string]string) map[string]string {
+	if stored[PublicURLPrivateKeptSettingKey] != "" {
+		return nil
+	}
+	kept := KeptPublicURLNone
+	if address := publicurl.Canonical(stored[ServerPublicURLSettingKey]); publicurl.Classify(address) == publicurl.ReachPrivate {
+		kept = address
+	}
+	return map[string]string{PublicURLPrivateKeptSettingKey: kept}
+}
+
+// EndsKeptPublicURL reports whether saving changes ends the exception for the
+// kept address: the public URL changes, or an administrator answers the
+// confirmation either way. The write then stores KeptPublicURLNone.
+func EndsKeptPublicURL(stored, changes map[string]string) bool {
+	if _, answered := changes[PublicURLPrivateConfirmedSettingKey]; answered {
+		return true
+	}
+	address, saved := changes[ServerPublicURLSettingKey]
+	return saved && publicurl.Canonical(address) != publicurl.Canonical(stored[ServerPublicURLSettingKey])
+}
 
 // External sign-in settings (docs/architecture/external-sign-in.md).
 const (

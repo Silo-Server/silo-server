@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef } from "react";
 
 import { AdvancedSection } from "@/components/settings/AdvancedSection";
-import { readPublicUrlStatus } from "@/hooks/queries/admin/publicUrl";
+import { checkPublicUrl } from "@/hooks/queries/admin/publicUrl";
 import { useSettingsForm } from "@/hooks/useSettingsForm";
 import { useT } from "@/i18n";
 import { PUBLIC_URL_KEYS } from "@/pages/admin-settings/publicUrl";
@@ -44,7 +44,7 @@ export function ServerStep() {
     prefilled.current = true;
     const origin = currentOrigin();
     if (getPersistedValue("server.public_url") !== "" || origin === "") return;
-    void readPublicUrlStatus(origin).then(
+    void checkPublicUrl(origin).then(
       ({ reach }) => {
         if (reach === "public" && current.current("server.public_url") === "") {
           setValue("server.public_url", origin);

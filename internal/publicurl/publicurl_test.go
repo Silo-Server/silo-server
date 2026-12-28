@@ -11,6 +11,7 @@ func TestClassify(t *testing.T) {
 			"https://user:secret@silo.example.com", "https://user@silo.example.com",
 			"https://silo.example.com?a=b", "https://silo.example.com/?", "https://silo.example.com/#",
 			"https://silo.example.com:70000", "https://silo.example.com:0",
+			"https://*.example.com", "https://silo..example.com", "https://.example.com", "https://silo.example.com..", "http://.",
 			// A browser opens these as IPv4 addresses.
 			"http://127.1", "http://2130706433", "http://0x7f.0.0.0x1", "http://192.168.010.1", "http://1.2.3.08",
 		},

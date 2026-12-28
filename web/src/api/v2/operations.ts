@@ -1036,6 +1036,7 @@ export const v2Operations = {
   "POST /api/v2/admin/sessions/{session_id}/stop": "stopAdminPlaybackSession",
   "POST /api/v2/admin/sessions/{session_id}/terminate": "terminateAdminPlaybackSession",
   "POST /api/v2/admin/settings/check/{kind}": "checkAdminSettingsConnection",
+  "POST /api/v2/admin/settings/public-url-status": "checkAdminPublicURL",
   "POST /api/v2/admin/storage-transitions": "createAdminStorageTransition",
   "POST /api/v2/admin/subtitle-jobs/{job_id}/cancel": "cancelAdminSubtitleJob",
   "POST /api/v2/admin/subtitle-providers/{provider}/test": "testAdminSubtitleProvider",

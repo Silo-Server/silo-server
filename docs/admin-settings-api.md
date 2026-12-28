@@ -86,21 +86,28 @@ the name:
 | `reach` | Addresses | Links and emails |
 |---|---|---|
 | `unset` | Blank | None |
-| `unusable` | `0.0.0.0` and other addresses no one can connect to, a username or password, a query, a fragment | A write is refused with `422 validation_failed`. An address stored before this check gets none |
+| `unusable` | `0.0.0.0` and other addresses no one can connect to, a wildcard or malformed name, a username or password, a query, a fragment | A write is refused with `422 validation_failed`. An address stored before this check gets none |
 | `this_machine` | `localhost`, `127.0.0.0/8`, `::1` | None; the address can be saved |
 | `private` | Private, link-local and `100.64.0.0/10` addresses, single-label names, names ending in `.local`, `.localdomain`, `.internal`, `.lan`, `.home`, `.home.arpa` or `.ts.net` | Held until an administrator confirms the address |
 | `public` | Anything else | Built on the address |
 
 To confirm a private address, write the same address to
-`server.public_url_private_confirmed`. The confirmation counts only while it
-matches `server.public_url`, so changing the address ends it. A server that
-already had a private public URL when Silo began asking keeps building links on
-that address without one.
+`server.public_url_private_confirmed`. The confirmation belongs to that address:
+it stops counting when `server.public_url` changes, and counts again if the
+address comes back.
+
+A server that already had a private public URL when Silo began asking keeps
+building links on it without a confirmation. The exception ends when the public
+URL changes, from the API or the environment, or when
+`server.public_url_private_confirmed` is written with any value.
 
 `GET /api/v2/admin/settings/public-url-status` answers `address`, `reach`,
-`confirmed` and `links_available`. Its optional `address` query parameter judges
-an address before it is saved. `links_available` is false while links are held,
-and issuing one then fails as it does with no public URL.
+`confirmed` and `links_available` for the saved public URL.
+`POST /api/v2/admin/settings/public-url-status` with `{ "address": "..." }`
+answers the same for an address that is not saved yet. It stores and contacts
+nothing, and takes the address in the body because a pasted one can carry a
+password. `links_available` is false while links are held, and issuing one then
+fails as it does with no public URL.
 
 `SILO_PUBLIC_URL` follows the same rules. An `unusable` value stops startup,
 unless the server already ran on that value; it then starts, logs a warning and

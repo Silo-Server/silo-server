@@ -143,3 +143,23 @@ func TestNormalizeWatchCompanionModelTrimsSpaces(t *testing.T) {
 		}
 	}
 }
+
+func TestEndsKeptPublicURL(t *testing.T) {
+	const kept = "http://192.168.1.20:8080"
+	stored := map[string]string{ServerPublicURLSettingKey: kept, PublicURLPrivateKeptSettingKey: kept}
+	for _, tc := range []struct {
+		name    string
+		changes map[string]string
+		want    bool
+	}{
+		{"another address", map[string]string{ServerPublicURLSettingKey: "http://192.168.1.21:8080"}, true},
+		{"cleared address", map[string]string{ServerPublicURLSettingKey: ""}, true},
+		{"same address", map[string]string{ServerPublicURLSettingKey: kept + "/"}, false},
+		{"confirmation withdrawn", map[string]string{PublicURLPrivateConfirmedSettingKey: ""}, true},
+		{"another setting", map[string]string{"branding.server_name": "Test"}, false},
+	} {
+		if got := EndsKeptPublicURL(stored, tc.changes); got != tc.want {
+			t.Errorf("%s: got %v, want %v", tc.name, got, tc.want)
+		}
+	}
+}

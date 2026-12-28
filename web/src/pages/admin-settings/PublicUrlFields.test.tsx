@@ -12,7 +12,7 @@ const PRIVATE = "http://192.168.1.20:8080";
 const mocks = vi.hoisted(() => ({ status: vi.fn(), read: vi.fn(), form: vi.fn() }));
 vi.mock("@/hooks/queries/admin/publicUrl", () => ({
   usePublicUrlStatus: (address: string) => ({ data: mocks.status(address) }),
-  readPublicUrlStatus: (address: string) => mocks.read(address),
+  checkPublicUrl: (address: string) => mocks.read(address),
 }));
 vi.mock("@/hooks/useSettingsForm", () => ({ useSettingsForm: () => mocks.form() }));
 vi.mock("@/pages/setup-wizard/WizardContext", () => ({
