@@ -37,6 +37,7 @@ import { cn } from "@/lib/utils";
 import { DeliveryLabel } from "./InvitationDisplay";
 import { STATUS_BADGES, isLinkInvitation } from "./invitationRules";
 import { MENU_ITEM_CLASS } from "./touchClasses";
+import { useAccessGroupName } from "./useAccessGroupName";
 
 /** What the invitations list needs from the tab, shared by every row. */
 export interface InvitationListProps {
@@ -67,18 +68,14 @@ const NO_GROUP = "—";
 function useInvitationGroupName() {
   const t = useT();
   const { data: groups, isLoading } = useAccessGroups();
+  const nameOf = useAccessGroupName(groups);
   return (invitation: Invitation): ReactNode => {
     if (isLoading || invitation.role === "admin") return NO_GROUP;
     if (invitation.access_group_id) {
-      const group = groups?.find(({ id }) => String(id) === invitation.access_group_id);
-      return group ? <bdi>{group.name}</bdi> : t("web.admin.users.list.unknownGroup");
+      return nameOf(invitation.access_group_id) ?? t("web.admin.users.list.unknownGroup");
     }
-    const fallback = groups?.find((group) => group.is_default);
     const open = invitation.status === "pending" || invitation.status === "expired";
-    if (!fallback || !open) return NO_GROUP;
-    return t("web.admin.settings.invitations.create.defaultGroup", {
-      name: <bdi>{fallback.name}</bdi>,
-    });
+    return (open && nameOf(null)) || NO_GROUP;
   };
 }
 

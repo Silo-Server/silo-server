@@ -1,0 +1,3 @@
+# An account created with an invite code joins the group the code names, and a
+# one-use code creates one account when two signups race.
+./internal/auth TestSignupJoinsInviteCodeGroupDB

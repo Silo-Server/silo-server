@@ -18,15 +18,16 @@ type AdminInviteCodeService interface {
 	Delete(context.Context, int) error
 }
 type AdminInviteCode struct {
-	ID        ID      `json:"id"`
-	Code      string  `json:"code"`
-	Label     string  `json:"label"`
-	MaxUses   int     `json:"max_uses"`
-	UseCount  int     `json:"use_count"`
-	CreatedBy ID      `json:"created_by"`
-	Enabled   bool    `json:"enabled"`
-	CreatedAt Instant `json:"created_at"`
-	UpdatedAt Instant `json:"updated_at"`
+	ID            ID      `json:"id"`
+	Code          string  `json:"code"`
+	Label         string  `json:"label"`
+	MaxUses       int     `json:"max_uses"`
+	UseCount      int     `json:"use_count"`
+	CreatedBy     ID      `json:"created_by"`
+	Enabled       bool    `json:"enabled"`
+	AccessGroupID *ID     `json:"access_group_id" required:"false" nullable:"true" doc:"The access group an account created with the code joins; null for the server's default group. Servers that predate access_group_assignment omit it" example:"2"`
+	CreatedAt     Instant `json:"created_at"`
+	UpdatedAt     Instant `json:"updated_at"`
 }
 type AdminInviteCodeOutput struct{ Body AdminInviteCode }
 type AdminInviteCodeListOutput struct{ Body Collection[AdminInviteCode] }
@@ -36,18 +37,20 @@ type AdminInviteCodeIDInput struct {
 type AdminInviteCodeCreateInput struct {
 	RawBody []byte
 	Body    struct {
-		Code    string `json:"code" minLength:"1" maxLength:"128"`
-		Label   string `json:"label,omitempty" maxLength:"512"`
-		MaxUses int    `json:"max_uses" minimum:"1" maximum:"2147483647"`
+		Code          string `json:"code" minLength:"1" maxLength:"128"`
+		Label         string `json:"label,omitempty" maxLength:"512"`
+		MaxUses       int    `json:"max_uses" minimum:"1" maximum:"2147483647"`
+		AccessGroupID *ID    `json:"access_group_id,omitempty" nullable:"true" doc:"The access group accounts created with the code join. Omitted or null: the server's default group"`
 	}
 }
 type AdminInviteCodeUpdateInput struct {
 	ID      ID `path:"id" pattern:"^[1-9][0-9]*$"`
 	RawBody []byte
 	Body    struct {
-		Label   *string `json:"label,omitempty" nullable:"false" maxLength:"512"`
-		MaxUses *int    `json:"max_uses,omitempty" nullable:"false" minimum:"1" maximum:"2147483647"`
-		Enabled *bool   `json:"enabled,omitempty" nullable:"false"`
+		Label         *string   `json:"label,omitempty" nullable:"false" maxLength:"512"`
+		MaxUses       *int      `json:"max_uses,omitempty" nullable:"false" minimum:"1" maximum:"2147483647"`
+		Enabled       *bool     `json:"enabled,omitempty" nullable:"false"`
+		AccessGroupID Patch[ID] `json:"access_group_id,omitzero" doc:"The access group later signups with the code join; existing accounts stay where they are. Null: the server's default group. Omitted: unchanged"`
 	}
 }
 type AdminInviteCodeTopUpInput struct {
@@ -65,12 +68,30 @@ type AdminInviteCodeCapabilitiesOutput struct {
 
 type AdminInviteCodeCapabilitiesOutputBody struct {
 	Capability
-	Available          bool `json:"available"`
-	ClientSelectedCode bool `json:"client_selected_code"`
+	Available             bool `json:"available"`
+	ClientSelectedCode    bool `json:"client_selected_code"`
+	AccessGroupAssignment bool `json:"access_group_assignment" required:"false" doc:"Whether signup codes accept and return access_group_id; servers that predate it omit this"`
+}
+
+const inviteCodeGroupLocation = locationBody + ".access_group_id"
+
+// inviteCodeNullable names the members of a create or update that accept null.
+var inviteCodeNullable = map[string]bool{"access_group_id": true}
+
+// inviteCodeGroup reads a request's access_group_id; nil when omitted or null.
+func inviteCodeGroup(id *ID) (*int64, *Problem) {
+	if id == nil {
+		return nil, nil
+	}
+	n, p := id.positive64(inviteCodeGroupLocation)
+	if p != nil {
+		return nil, p
+	}
+	return &n, nil
 }
 
 func inviteCodeOf(row *models.InviteCode) AdminInviteCode {
-	return AdminInviteCode{ID: ID(strconv.Itoa(row.ID)), Code: row.Code, Label: row.Label, MaxUses: row.MaxUses, UseCount: row.UseCount, CreatedBy: ID(strconv.Itoa(row.CreatedBy)), Enabled: row.Enabled, CreatedAt: NewInstant(row.CreatedAt), UpdatedAt: NewInstant(row.UpdatedAt)}
+	return AdminInviteCode{ID: ID(strconv.Itoa(row.ID)), Code: row.Code, Label: row.Label, MaxUses: row.MaxUses, UseCount: row.UseCount, CreatedBy: ID(strconv.Itoa(row.CreatedBy)), Enabled: row.Enabled, AccessGroupID: groupIDOrNil(row.AccessGroupID), CreatedAt: NewInstant(row.CreatedAt), UpdatedAt: NewInstant(row.UpdatedAt)}
 }
 func inviteCodeProblem(err error) *Problem {
 	switch {
@@ -78,6 +99,9 @@ func inviteCodeProblem(err error) *Problem {
 		return NewProblem(TypeNotFound, "Invite code not found.")
 	case errors.Is(err, auth.ErrInviteCodeInvalid):
 		return NewProblem(TypeValidationFailed, "Invalid invite code configuration.")
+	case errors.Is(err, auth.ErrInviteCodeGroupNotFound):
+		return NewProblem(TypeValidationFailed, "The request did not pass validation; see errors.").
+			WithErrors(ProblemError{Location: inviteCodeGroupLocation, Code: codeInvalid, Detail: "Access group does not exist."})
 	case errors.Is(err, auth.ErrInviteCodeConflict):
 		return NewProblem(TypeConflict, "This code already exists with different configuration; reload the list.")
 	default:
@@ -106,6 +130,7 @@ func registerAdminInviteCodes(reg *Registry) {
 		out := new(AdminInviteCodeCapabilitiesOutput)
 		out.Body.Available = reg.deps.AdminInviteCodes != nil
 		out.Body.ClientSelectedCode = true
+		out.Body.AccessGroupAssignment = true
 		return out, nil
 	})
 	cursors := NewCursors(reg.deps.CursorSecret)
@@ -144,20 +169,24 @@ func registerAdminInviteCodes(reg *Registry) {
 		return &AdminInviteCodeListOutput{Body: Paginated(items, next)}, nil
 	})
 	Register(reg, op("POST", "", "createAdminInviteCode", RetrySafetyUniqueConstraint), func(ctx context.Context, in *AdminInviteCodeCreateInput) (*AdminInviteCodeOutput, error) {
-		if p := rejectNonNullableNulls(in.RawBody, nil); p != nil {
+		if p := rejectNonNullableNulls(in.RawBody, inviteCodeNullable); p != nil {
 			return nil, p
 		}
 		if reg.deps.AdminInviteCodes == nil {
 			return nil, unavailable("invite codes")
 		}
-		row, err := reg.deps.AdminInviteCodes.CreateNamed(ctx, models.CreateInviteCodeInput{Code: in.Body.Code, Label: in.Body.Label, MaxUses: in.Body.MaxUses, CreatedBy: claimsFrom(ctx).UserID})
+		group, p := inviteCodeGroup(in.Body.AccessGroupID)
+		if p != nil {
+			return nil, p
+		}
+		row, err := reg.deps.AdminInviteCodes.CreateNamed(ctx, models.CreateInviteCodeInput{Code: in.Body.Code, Label: in.Body.Label, MaxUses: in.Body.MaxUses, CreatedBy: claimsFrom(ctx).UserID, AccessGroupID: group})
 		if err != nil {
 			return nil, inviteCodeProblem(err)
 		}
 		return &AdminInviteCodeOutput{Body: inviteCodeOf(row)}, nil
 	})
 	Register(reg, op("PUT", "/{id}", "updateAdminInviteCode", RetrySafetyNaturalIdempotent), func(ctx context.Context, in *AdminInviteCodeUpdateInput) (*struct{}, error) {
-		if p := rejectNonNullableNulls(in.RawBody, nil); p != nil {
+		if p := rejectNonNullableNulls(in.RawBody, inviteCodeNullable); p != nil {
 			return nil, p
 		}
 		if reg.deps.AdminInviteCodes == nil {
@@ -167,7 +196,13 @@ func registerAdminInviteCodes(reg *Registry) {
 		if p != nil {
 			return nil, p
 		}
-		if err := reg.deps.AdminInviteCodes.Update(ctx, id, models.UpdateInviteCodeInput{Label: in.Body.Label, MaxUses: in.Body.MaxUses, Enabled: in.Body.Enabled}); err != nil {
+		group := models.Optional[int64]{Set: in.Body.AccessGroupID.Present}
+		if group.Set && !in.Body.AccessGroupID.Null {
+			if group.Value, p = inviteCodeGroup(&in.Body.AccessGroupID.Value); p != nil {
+				return nil, p
+			}
+		}
+		if err := reg.deps.AdminInviteCodes.Update(ctx, id, models.UpdateInviteCodeInput{Label: in.Body.Label, MaxUses: in.Body.MaxUses, Enabled: in.Body.Enabled, AccessGroupID: group}); err != nil {
 			return nil, inviteCodeProblem(err)
 		}
 		return nil, nil

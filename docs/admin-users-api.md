@@ -342,6 +342,11 @@ expired invitations in the same transaction, so resending one cannot create an
 account in the default group. Accepted and already revoked invitations do not
 block deletion; they only lose their group reference.
 
+A group that a signup code names is not deleted either, even when the code is
+disabled or used up: 409 `conflict` lists up to five codes by label and counts the
+rest, but never shows a code itself. Choose another group for those codes, or delete them, first
+([Signup invite codes](invitations-api.md#signup-invite-codes)).
+
 Changing an account's `access_group_id` pins it: a linked sign-in provider's
 group rules leave the account alone until an administrator hands it back with
 `updateAdminUserAccessGroupManagement` or adoption ([auth-api.md](auth-api.md#external-sign-in)).
