@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"io"
+	"slices"
 	"sync"
 	"testing"
 	"time"
@@ -487,5 +488,35 @@ func TestAnotherDynamicRangeEndsADirectReader(t *testing.T) {
 	writeAll(t, r, asks(18), next)
 	if got, err := drain(t, rr); !errors.Is(err, io.EOF) || len(got) > 0 || !r.reformed() {
 		t.Errorf("%d bytes, %v, reformed %t", len(got), err, r.reformed())
+	}
+
+	// The first that asks for one can come after keyframes that did not. An
+	// encoder's notes, however long, come before what it asks for.
+	notes := slices.Concat([]byte{5}, bytes.Repeat([]byte{255}, 20), []byte{0}, bytes.Repeat([]byte{0x41}, 20*255))
+	late := pes(videoPID, cat(hevcVPS, hevcSPS, hevcPPS, []byte{0, 0, 1, 39 << 1, 1}, notes, []byte{147, 1, 18, 0x80}, hevcCRA), false)
+	r = NewRingOf(livetv.RingBytes)
+	writeAll(t, r, tables(streamTypeHEVC), hevcStart(), next, hevcStart(), next)
+	rr = direct(r, time.Hour)
+	if _, err := drain(t, rr); !errors.Is(err, context.DeadlineExceeded) || r.reformed() {
+		t.Fatal(err, r.reformed())
+	}
+	writeAll(t, r, late, next)
+	if _, err := drain(t, rr); !errors.Is(err, io.EOF) || !r.reformed() {
+		t.Errorf("the first message: %v, reformed %t", err, r.reformed())
+	}
+}
+
+// What a source sends in a burst is as old as the program's clock says, however
+// lately it came.
+func TestADirectReaderKeepsToItsLimitThroughABurst(t *testing.T) {
+	r := NewRingOf(livetv.RingBytes)
+	groups(t, r, 0, 10)
+	rr := r.DirectReader(8*time.Second, 20*time.Second, true, func(mpegts.Program, pictureFormat) bool { return true })
+	if _, err := rr.Next(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	groups(t, r, 10, 40)
+	if got, err := drain(t, rr); !errors.Is(err, io.EOF) || len(got) > 0 {
+		t.Errorf("%d pictures from more than 20 s back, %v", pictures(got), err)
 	}
 }

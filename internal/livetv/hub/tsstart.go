@@ -103,6 +103,9 @@ const (
 	maxSetBytes     = 512
 	maxHEVCSetBytes = 4096
 	maxHEVCSets     = 64
+	// maxHEVCSEIBytes is what is read of a unit of H.265 messages: an encoder's
+	// notes can come before the one that counts (prefer).
+	maxHEVCSEIBytes = 64 << 10
 	// maxSPS and maxPPS are how many H.264 parameter sets there can be at once.
 	maxSPS = 32
 	maxPPS = 256
@@ -270,7 +273,7 @@ func (s *startScanner) payload(pusi bool, data []byte) {
 			continue
 		}
 		switch {
-		case s.code == codeSEI && (len(s.sei) < maxSEIBytes || s.hevc && len(s.sei) < maxHEVCSetBytes):
+		case s.code == codeSEI && (len(s.sei) < maxSEIBytes || s.hevc && len(s.sei) < maxHEVCSEIBytes):
 			s.sei = append(s.sei, b)
 		case s.code == codeNAL && len(s.nal) < s.nalMax:
 			s.nal = append(s.nal, b)
@@ -417,12 +420,28 @@ func (s *startScanner) reformat(now pictureFormat) {
 	s.format = now
 }
 
+// setsRange is the dynamic range that H.265 parameter sets name.
+func setsRange(sets [][]byte) string {
+	var info livetv.StreamInfo
+	for _, set := range sets {
+		if len(set) > 2 && mpegts.HEVCUnitType(set[0]) == mpegts.HEVCSPS {
+			_, _ = mpegts.ParseHEVCSPS(set[2:], &info)
+		}
+	}
+	return info.DynamicRange
+}
+
 // prefer takes the dynamic range that an H.265 stream asks for, if it does.
 func (s *startScanner) prefer(wanted string, asks bool) {
 	if !asks {
 		return
 	}
-	s.resized = s.resized || s.format.prefers && s.format.preferred != wanted
+	before, known := s.format.preferred, s.format.prefers
+	if !known && s.lastSets != nil {
+		// Keyframes came without it: their range was that of the parameter sets.
+		before, known = setsRange(s.lastSets), true
+	}
+	s.resized = s.resized || known && before != wanted
 	s.format.preferred, s.format.prefers = wanted, true
 }
 

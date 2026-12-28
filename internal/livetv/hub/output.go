@@ -5,6 +5,7 @@ import (
 	"errors"
 	"maps"
 	"slices"
+	"sync/atomic"
 	"time"
 
 	"github.com/Silo-Server/silo-server/internal/livetv"
@@ -73,8 +74,9 @@ type viewer struct {
 	// direct is a viewer who reads the ring over a connection of their own. The
 	// ingest runs for them as for any other, and no output does.
 	direct bool
-	// given is the stream it was last found to take, for a direct viewer.
-	given livetv.StreamInfo
+	// given is the stream that a direct viewer's reader last began with. A reader
+	// sets it, without h.mu.
+	given atomic.Pointer[livetv.StreamInfo]
 	// reading is its reader. The next one ends it, and so does the session's end.
 	reading livetv.RingReader
 	// moved is closed when it is taken off an output whose start it waits for,
@@ -152,7 +154,8 @@ func (h *Hub) restOfLocked(key restKey, source livetv.Source) *CooldownError {
 func (h *Hub) settleLocked(in *ingest, id string) error {
 	v := in.viewers[id]
 	if fitsDirect(in, v) {
-		v.direct, v.given = true, in.latest
+		v.direct = true
+		v.given.Store(new(in.latest))
 		// The channel plays, whether or not it is packaged for others.
 		in.startClosed = true
 		h.idleLocked(in)

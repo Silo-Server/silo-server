@@ -70,8 +70,10 @@ type ringBlock struct {
 	data []byte
 	// pos counts the bytes written before it.
 	pos int64
-	// came is when it was written.
+	// came is when it was written, and at the program's clock behind it, as
+	// directStart.at.
 	came time.Time
+	at   time.Duration
 }
 
 // StartWait is how long a new reader waits for a start point when the ring
@@ -125,7 +127,7 @@ func (r *Ring) WriteBlocks(p []byte) error {
 			r.scanner.changed, r.newest, r.held, r.opened = false, start{}, false, false
 		}
 	}
-	r.blocks = append(r.blocks, ringBlock{data: data, pos: r.direct.written, came: time.Now()})
+	r.blocks = append(r.blocks, ringBlock{data: data, pos: r.direct.written, came: time.Now(), at: r.direct.counted()})
 	r.bytes += len(data)
 	r.direct.written += int64(len(data))
 	for r.bytes > r.limit && len(r.blocks) > 1 {

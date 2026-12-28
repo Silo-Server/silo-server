@@ -296,11 +296,12 @@ func (d *directReader) Next(ctx context.Context) ([]byte, error) {
 				r.mu.Unlock()
 				return nil, io.EOF
 			case next < r.first+uint64(len(r.blocks)):
-				if time.Since(r.blocks[next-r.first].came) > d.most {
+				held := r.blocks[next-r.first]
+				if time.Since(held.came) > d.most || !d.stretch.ended && r.direct.counted()-held.at > d.most {
 					r.mu.Unlock()
 					return nil, io.EOF
 				}
-				block = r.blocks[next-r.first].data
+				block = held.data
 				d.from.next++
 				r.mu.Unlock()
 				return block, nil

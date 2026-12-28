@@ -191,6 +191,11 @@ func TestADirectSessionEndsWithTheStreamItsPlayerTakes(t *testing.T) {
 		last, _ = f.hub.SessionReport(ids[0]) // as the session service reads it
 		f.ended <- endedCall{ids, reason}
 	})
+	// Nor what a redial found that its player never opened.
+	unseen := broadcast
+	unseen.AudioCodec = "aac"
+	unseen.AudioType = 0x0f
+	f.hub.feedState(in, livetv.FeedReady, unseen, make(chan struct{}, 1))
 	other := broadcast
 	other.AudioCodec = "mp2"
 	f.hub.feedState(in, livetv.FeedReady, other, make(chan struct{}, 1))

@@ -41,7 +41,11 @@ func (h *Hub) allTakeDirect(in *ingest, info livetv.StreamInfo) bool {
 
 // parting is what is kept of a viewer who leaves.
 func (v *viewer) parting(id string, in *ingest, started bool) parting {
-	return parting{id: id, in: in, on: v.on, direct: v.direct, given: v.given, reading: v.reading, started: started}
+	left := parting{id: id, in: in, on: v.on, direct: v.direct, reading: v.reading, started: started}
+	if v.direct {
+		left.given = *v.given.Load()
+	}
+	return left
 }
 
 // SessionReader is livetv.Hub.SessionReader.
@@ -67,12 +71,15 @@ func (h *Hub) SessionReader(ctx context.Context, sessionID string, delay livetv.
 		defer h.mu.Unlock()
 		// Whatever the player asked for before, it reads this one now.
 		v.stopReading()
-		v.given = in.latest
 		// The probe and the first map in the ring can already differ. A reader that
 		// waits over a redial goes by what that one found.
 		accepts := func(p mpegts.Program, picture pictureFormat) bool {
 			latest := in.found.Load()
-			return p.Video.Codec == latest.VideoCodec && p.Audio.Codec == latest.AudioCodec && !p.Others && !p.Encrypted && picture.is(*latest)
+			fits := p.Video.Codec == latest.VideoCodec && p.Audio.Codec == latest.AudioCodec && !p.Others && !p.Encrypted && picture.is(*latest)
+			if fits {
+				v.given.Store(latest)
+			}
+			return fits
 		}
 		v.reading = ring.DirectReader(min(h.behindLocked(in, delay), most), most, v.caps.Direct.Interlaced, accepts)
 		return v.reading, nil
@@ -121,11 +128,7 @@ func (h *Hub) endMisfits(in *ingest) {
 	var left []parting
 	if in.placed {
 		for id, v := range in.viewers {
-			switch {
-			case !v.direct:
-			case fitsDirect(in, v):
-				v.given = in.latest
-			default:
+			if v.direct && !fitsDirect(in, v) {
 				left = append(left, v.parting(id, in, v.answered))
 			}
 		}

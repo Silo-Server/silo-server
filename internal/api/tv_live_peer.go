@@ -228,7 +228,10 @@ func (c *liveCoordinator) untilStopped(request context.Context, timeout time.Dur
 		case <-ctx.Done():
 		}
 	}()
-	return ctx, func() { waiting.Reset(cmp.Or(c.silence, peerSilence)) }, cancel
+	return ctx, func() { waiting.Reset(cmp.Or(c.silence, peerSilence)) }, func() {
+		cancel()
+		waiting.Stop()
+	}
 }
 
 // ownerless is the refusal of a request with no owner to go to. A fault of

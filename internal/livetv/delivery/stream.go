@@ -111,7 +111,9 @@ func Pass(w http.ResponseWriter, from io.Reader, heard func()) {
 	out := http.NewResponseController(w)
 	for buf := make([]byte, passBuffer); ; {
 		n, err := from.Read(buf)
-		heard()
+		if n > 0 {
+			heard()
+		}
 		if n > 0 && write(w, out, buf[:n]) != nil || err != nil {
 			return
 		}
