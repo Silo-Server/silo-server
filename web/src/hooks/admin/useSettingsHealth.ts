@@ -191,7 +191,7 @@ function tileAction(
 }
 
 /** Every health item, healthy or not, derived from already-fetched data. */
-function buildSettingsHealth(input: SettingsHealthInput): SettingsHealthItem[] {
+export function buildSettingsHealth(input: SettingsHealthInput): SettingsHealthItem[] {
   const { settings } = input;
   const configured = new Set(input.sensitiveConfigured ?? []);
 

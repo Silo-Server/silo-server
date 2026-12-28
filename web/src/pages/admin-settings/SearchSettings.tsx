@@ -73,7 +73,7 @@ export default function SearchSettings() {
     form.isDirty("catalog.search.meilisearch.semantic_enabled") &&
     form.getPersistedValue("catalog.search.meilisearch.semantic_enabled") !== "true" &&
     form.getValue("catalog.search.meilisearch.semantic_enabled") === "true";
-  // Why the saved switch has no effect. While Postgres answers instead, the
+  // Why the saved switch has no effect, or not on every search. While Postgres answers instead, the
   // warning under Search engine already says so.
   const semanticProblem =
     form.getValue("catalog.search.meilisearch.semantic_enabled") === "true" &&

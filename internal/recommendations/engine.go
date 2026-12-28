@@ -143,6 +143,9 @@ func (e *Engine) ApplyEmbeddingCredential(cfg config.RecommendationsConfig) {
 	e.embKeys.SetCredential(cfg.EmbeddingProviderID, cfg.EmbeddingAuthToken)
 }
 
+// The catalog finds this method by a type assertion, which would fail silently.
+var _ catalog.CatalogEmbeddingSetup = (*Engine)(nil)
+
 // EmbeddingConfigured reports whether an embedding provider and model are
 // chosen. Without them every embedding run would fail at the first request.
 func (e *Engine) EmbeddingConfigured() bool {

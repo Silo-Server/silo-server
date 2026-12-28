@@ -16,7 +16,8 @@ type CatalogSearchService struct {
 	itemRepo *ItemRepository
 	coverage *semanticCoverageTracker
 	// semanticSetupProblem says why semantic search cannot run with the
-	// settings the server started with; empty when it can.
+	// settings the server started with; empty when it can. It stays until a
+	// restart, so its text speaks of the start.
 	semanticSetupProblem string
 }
 
@@ -123,10 +124,10 @@ func NewCatalogSearchServiceFromSettings(
 // on and can run without an embedding provider or model.
 func semanticSetupProblem(v CatalogSearchQueryVectorizer) string {
 	if v == nil {
-		return "recommendations are off"
+		return "recommendations were off when Silo started"
 	}
-	if c, ok := v.(interface{ EmbeddingConfigured() bool }); ok && !c.EmbeddingConfigured() {
-		return "no embedding provider and model are set up for recommendations"
+	if c, ok := v.(CatalogEmbeddingSetup); ok && !c.EmbeddingConfigured() {
+		return "the embedding provider or model was missing when Silo started"
 	}
 	return ""
 }

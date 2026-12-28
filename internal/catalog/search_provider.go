@@ -140,6 +140,13 @@ type CatalogSemanticModelProvider interface {
 	ActiveEmbeddingModel(ctx context.Context) (string, error)
 }
 
+// CatalogEmbeddingSetup is implemented by a query vectorizer that can exist
+// without an embedding provider and model. The search status asks it whether
+// they were set up.
+type CatalogEmbeddingSetup interface {
+	EmbeddingConfigured() bool
+}
+
 // SemanticCoverageGate answers, on the search hot path, whether the active
 // embedding model covers enough of the requested item types to serve semantic
 // results. Implementations read an in-memory snapshot with no database access or
