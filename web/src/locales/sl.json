@@ -3007,6 +3007,18 @@
       "value": "Svetlost je shranjena samo v tej napravi. Druge naprave uporabljajo nastavitve profila."
     }
   ],
+  "settings.subtitles.chooseLanguageNote": [
+    {
+      "type": 0,
+      "value": "Izberite želeni jezik podnapisov. Brez njega podnapisi niso prikazani."
+    }
+  ],
+  "settings.subtitles.chooseLanguageTitle": [
+    {
+      "type": 0,
+      "value": "Izberite jezik podnapisov"
+    }
+  ],
   "settingsManifest.catalog.hide_unwatched_episode_images.description": [
     {
       "type": 0,

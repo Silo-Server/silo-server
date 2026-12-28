@@ -81,7 +81,8 @@ export function ChooseSubtitleLanguageDialog({
         <DialogHeader>
           <DialogTitle>{t("settings.subtitles.chooseLanguageTitle")}</DialogTitle>
         </DialogHeader>
-        <ul className="-mx-2 max-h-[50vh] overflow-y-auto">
+        {/* The padding keeps the scroll area from cutting off a focus ring. */}
+        <ul className="-mx-3 max-h-[50vh] overflow-y-auto p-1">
           {namedLanguageOptionsFor(
             SETTING_KEYS.PLAYBACK_SUBTITLE_LANGUAGE,
             undefined,

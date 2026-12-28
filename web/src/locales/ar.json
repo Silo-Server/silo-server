@@ -3068,6 +3068,18 @@
       "value": "يُحفظ السطوع على هذا الجهاز فقط. تستخدم الأجهزة الأخرى إعدادات الملف الشخصي."
     }
   ],
+  "settings.subtitles.chooseLanguageNote": [
+    {
+      "type": 0,
+      "value": "اختر لغة مفضّلة للترجمة. بدونها، لن تُعرض أي ترجمة."
+    }
+  ],
+  "settings.subtitles.chooseLanguageTitle": [
+    {
+      "type": 0,
+      "value": "اختيار لغة الترجمة"
+    }
+  ],
   "settingsManifest.catalog.hide_unwatched_episode_images.description": [
     {
       "type": 0,
