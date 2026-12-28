@@ -799,7 +799,7 @@ func buildRecentTVConditions(q RecentTVQuery) recentTVConditions {
 		return strings.Join(append([]string{"el.media_folder_id = ANY($1)", `EXISTS (
 			SELECT 1 FROM media_files mf_event
 			WHERE mf_event.episode_id = el.episode_id
-			  AND mf_event.media_folder_id = el.media_folder_id
+			  AND ` + FileInLibrarySQL("mf_event", "el.media_folder_id") + `
 			  AND mf_event.missing_since IS NULL` + fileCondition + `
 		)`}, episodeRowScope...), " AND ")
 	}
@@ -1109,7 +1109,7 @@ func buildRecentTVResultQuery(totalColumn, fromClause string) string {
 			  AND EXISTS (
 				SELECT 1 FROM media_files mf_play
 				WHERE mf_play.episode_id = el_play.episode_id
-				  AND mf_play.media_folder_id = el_play.media_folder_id
+				  AND `+FileInLibrarySQL("mf_play", "el_play.media_folder_id")+`
 				  AND mf_play.missing_since IS NULL
 			  )
 		  )

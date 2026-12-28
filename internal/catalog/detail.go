@@ -4754,7 +4754,7 @@ func (s *DetailService) buildPlaybackInfoWithOptions(
 		}
 		versions = append(versions, FileVersion{
 			FileID:                   f.ID,
-			LibraryID:                f.MediaFolderID,
+			LibraryID:                viewerFileLibrary(f, filter),
 			FileName:                 fspath.Display(filepath.Base(f.FilePath)),
 			FilePath:                 f.FilePath,
 			Resolution:               f.Resolution,

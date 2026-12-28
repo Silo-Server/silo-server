@@ -94,7 +94,7 @@ var ServedEpisodeFilesSQL = `
 var NoServingEpisodeFileSQL = `NOT EXISTS (
 		SELECT 1
 		FROM media_files mf
-		WHERE mf.media_folder_id = el.media_folder_id
+		WHERE ` + FileInLibrarySQL("mf", "el.media_folder_id") + `
 		  AND mf.episode_id = el.episode_id
 		  AND mf.missing_since IS NULL
 	)
@@ -102,7 +102,7 @@ var NoServingEpisodeFileSQL = `NOT EXISTS (
 		SELECT 1
 		FROM episodes covered` + spannedEpisodeJoinSQL + `
 		WHERE covered.content_id = el.episode_id
-		  AND mf.media_folder_id = el.media_folder_id
+		  AND ` + FileInLibrarySQL("mf", "el.media_folder_id") + `
 	)`
 
 // EpisodeHasServingFileSQL holds for an episode e with a present file, linked
@@ -204,10 +204,10 @@ func InsertSpannedEpisodeMemberships(ctx context.Context, tx pgx.Tx, filePredica
 				episode_id, media_folder_id, first_seen_at, first_seen_scan_run_id
 			)
 			SELECT covered.content_id,
-			       mf.media_folder_id,
+			       lib.id,
 			       MIN(mf.created_at),
 			       (array_agg(mf.first_seen_scan_run_id ORDER BY mf.created_at ASC, mf.id ASC))[1]`+missingSpannedMembershipSQL(filePredicate)+`
-			GROUP BY covered.content_id, mf.media_folder_id
+			GROUP BY covered.content_id, lib.id
 			ON CONFLICT (episode_id, media_folder_id) DO NOTHING
 			RETURNING episode_id
 		)
@@ -222,15 +222,15 @@ func InsertSpannedEpisodeMemberships(ctx context.Context, tx pgx.Tx, filePredica
 
 // missingSpannedMembershipSQL is the FROM and WHERE clauses selecting the
 // spanned episodes of the files matching filePredicate that have no
-// membership in the file's folder yet.
+// membership in one of the file's libraries yet.
 func missingSpannedMembershipSQL(filePredicate string) string {
 	return `
-		FROM episodes covered` + spannedEpisodeJoinSQL + `
+		FROM episodes covered` + spannedEpisodeJoinSQL + JoinFileLibrariesSQL("mf") + `
 		WHERE ` + filePredicate + `
 		  AND NOT EXISTS (
 			SELECT 1 FROM episode_libraries el
 			WHERE el.episode_id = covered.content_id
-			  AND el.media_folder_id = mf.media_folder_id
+			  AND el.media_folder_id = lib.id
 		  )`
 }
 

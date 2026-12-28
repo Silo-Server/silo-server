@@ -568,7 +568,7 @@ func (r *Repository) ListFiles(ctx context.Context, contentID string, filter cat
 		return nil, fmt.Errorf("literary works repository requires a database pool")
 	}
 	rows, err := r.pool.Query(ctx, `
-			SELECT id, media_folder_id, file_path, COALESCE(file_size, 0),
+			SELECT id, media_folder_id, shared_library_ids, file_path, COALESCE(file_size, 0),
 				COALESCE(duration, 0)::double precision, COALESCE(resolution, '')
 			FROM media_files
 			WHERE content_id = $1 AND missing_since IS NULL
@@ -581,12 +581,14 @@ func (r *Repository) ListFiles(ctx context.Context, contentID string, filter cat
 	var files []WorkFile
 	for rows.Next() {
 		var file WorkFile
-		if err := rows.Scan(&file.FileID, &file.MediaFolderID, &file.FilePath, &file.Size, &file.DurationSeconds, &file.Resolution); err != nil {
+		var shared []int
+		if err := rows.Scan(&file.FileID, &file.MediaFolderID, &shared, &file.FilePath, &file.Size, &file.DurationSeconds, &file.Resolution); err != nil {
 			return nil, err
 		}
 		if !catalog.FileAllowedByAccess(&models.MediaFile{
-			MediaFolderID: file.MediaFolderID,
-			Resolution:    file.Resolution,
+			MediaFolderID:    file.MediaFolderID,
+			SharedLibraryIDs: shared,
+			Resolution:       file.Resolution,
 		}, filter) {
 			continue
 		}

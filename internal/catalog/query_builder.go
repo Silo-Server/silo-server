@@ -1702,7 +1702,7 @@ func (qb *QueryBuilder) mediaFileSortJoin(columnAlias, aggregateExpr string) (st
 	var args []any
 	if len(qb.libraryIDs) > 0 {
 		placeholders, scopeArgs := qb.consumeIntArgs(qb.libraryIDs)
-		whereParts = append(whereParts, fmt.Sprintf("mf.media_folder_id IN (%s)", strings.Join(placeholders, ", ")))
+		whereParts = append(whereParts, FileInLibrariesSQL("mf", "ARRAY["+strings.Join(placeholders, ", ")+"]::int[]"))
 		args = append(args, scopeArgs...)
 	}
 	groupExpr := qb.mediaFileGroupExpr("mf")

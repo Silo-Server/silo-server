@@ -182,7 +182,7 @@ func (r *PlayableTargetResolver) ResolveTargets(ctx context.Context, q PlayableT
 	argIdx := 6
 	fileConditions := []string{
 		playableFileExists,
-		"EXISTS (SELECT 1 FROM media_folders pf WHERE pf.id = mf.media_folder_id AND pf.enabled = TRUE)",
+		FileInEnabledLibrarySQL("mf"),
 	}
 	if ceiling := MediaFileQualityCeilingSQL("mf", q.Access.MaxPlaybackQuality); ceiling != "" {
 		fileConditions = append(fileConditions, ceiling)
@@ -192,7 +192,7 @@ func (r *PlayableTargetResolver) ResolveTargets(ctx context.Context, q PlayableT
 	case none:
 		return result, nil
 	case effectiveLibraries != nil:
-		fileConditions = append(fileConditions, fmt.Sprintf("mf.media_folder_id = ANY($%d)", argIdx))
+		fileConditions = append(fileConditions, FileInLibrariesSQL("mf", fmt.Sprintf("$%d::int[]", argIdx)))
 		args = append(args, effectiveLibraries)
 	case len(q.Access.DisabledLibraryIDs) > 0:
 		fileConditions = append(fileConditions, fmt.Sprintf("NOT (mf.media_folder_id = ANY($%d))", argIdx))

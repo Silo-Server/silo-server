@@ -57,6 +57,14 @@ const movedFileFence = `
 		  AND identity_json = $34::jsonb
 		  AND extra_id IS NULL`
 
+// sharedAfterMove keeps, for a file moved to $25, the claims of the libraries
+// whose folders contain the new path.
+const sharedAfterMove = `shared_library_ids = ARRAY(
+			SELECT DISTINCT p.media_folder_id FROM media_folder_paths p
+			WHERE p.media_folder_id = ANY(media_files.shared_library_ids)
+			  AND p.path NOT IN ('', '.')
+			  AND ($25::text = p.path OR starts_with($25::text, rtrim(p.path, '/') || '/')))`
+
 // movedFileArgs returns the arguments for a relink write: identityArgs, the
 // new path ($25), and the fence ($26 to $34).
 func movedFileArgs(moved *scanStateFile, mf models.MediaFile) ([]any, error) {
@@ -101,6 +109,7 @@ func (r *FileRepository) RelinkMovedFile(ctx context.Context, moved *scanStateFi
 	// dropped every one before.
 	tag, err := r.pool.Exec(ctx, `UPDATE media_files SET `+identityAssignments+`,
 		file_path = $25,
+		`+sharedAfterMove+`,
 		missing_since = NULL,
 		marker_thumbnails = CASE WHEN marker_thumbnails = $35::jsonb THEN $36::jsonb ELSE '[]'::jsonb END,
 		updated_at = NOW()
@@ -302,6 +311,7 @@ func moveRowToTitle(ctx context.Context, tx pgx.Tx, moved *scanStateFile, mf mod
 			episode_number = COALESCE($38::int, $13::int),
 			`+identityVariantColumns+`,
 			file_path = $25,
+			`+sharedAfterMove+`,
 			missing_since = NULL,
 			content_id = $35::text,
 			episode_id = $36::text,

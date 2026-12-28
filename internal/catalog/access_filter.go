@@ -472,13 +472,78 @@ func FileAllowedByAccess(file *models.MediaFile, filter AccessFilter) bool {
 	if file == nil {
 		return false
 	}
-	if filter.AllowedLibraryIDs != nil && !intInSlice(file.MediaFolderID, filter.AllowedLibraryIDs) {
+	if filter.AllowedLibraryIDs != nil && !FileInLibraries(file, filter.AllowedLibraryIDs) {
 		return false
 	}
 	if len(filter.DisabledLibraryIDs) > 0 && intInSlice(file.MediaFolderID, filter.DisabledLibraryIDs) {
 		return false
 	}
 	return access.QualityAllowed(file.Resolution, filter.MaxPlaybackQuality)
+}
+
+// FileInLibraries reports whether one of libraries has scanned file. A path in
+// overlapping library folders belongs to each library that scanned it, whichever
+// of them scanned it last. FileInLibrariesSQL is its SQL form.
+func FileInLibraries(file *models.MediaFile, libraries []int) bool {
+	return fileLibraryIn(file, libraries) != 0
+}
+
+// fileLibraryIn returns the library in libraries that file belongs to, its
+// owner first, or 0.
+func fileLibraryIn(file *models.MediaFile, libraries []int) int {
+	if intInSlice(file.MediaFolderID, libraries) {
+		return file.MediaFolderID
+	}
+	for _, id := range file.SharedLibraryIDs {
+		if intInSlice(id, libraries) {
+			return id
+		}
+	}
+	return 0
+}
+
+// viewerFileLibrary is the library to name for file to this viewer: its owner,
+// or a sharing library when the viewer cannot open the owner.
+func viewerFileLibrary(file *models.MediaFile, filter AccessFilter) int {
+	if id := fileLibraryIn(file, filter.AllowedLibraryIDs); id != 0 {
+		return id
+	}
+	return file.MediaFolderID
+}
+
+// FileInLibrariesSQL renders FileInLibraries over the given media_files alias.
+// libraries is an SQL expression of type int[]. The empty check lets the
+// planner use the partial indexes on shared files.
+func FileInLibrariesSQL(alias, libraries string) string {
+	return fmt.Sprintf("(%s.media_folder_id = ANY(%s) OR %s)", alias, libraries, fileSharedWithSQL(alias, libraries))
+}
+
+// fileSharedWithSQL is the part of FileInLibrariesSQL for files that another
+// library owns.
+func fileSharedWithSQL(alias, libraries string) string {
+	return fmt.Sprintf("(%[1]s.shared_library_ids <> '{}' AND %[1]s.shared_library_ids && %[2]s)", alias, libraries)
+}
+
+// FileInLibrarySQL holds when the media_files alias belongs to the library
+// whose ID is the column library.
+func FileInLibrarySQL(alias, library string) string {
+	return fmt.Sprintf("(%[1]s.media_folder_id = %[2]s OR %[2]s = ANY(%[1]s.shared_library_ids))", alias, library)
+}
+
+// JoinFileLibrariesSQL joins every existing library that alias, a relation with
+// the media_files library columns, belongs to, as lib.
+func JoinFileLibrariesSQL(alias string) string {
+	return `
+		JOIN media_folders lib ON ` + FileInLibrarySQL(alias, "lib.id")
+}
+
+// enabledLibrariesSQL is the int[] of enabled libraries, read once per query.
+const enabledLibrariesSQL = "ARRAY(SELECT id::int FROM media_folders WHERE enabled)"
+
+// FileInEnabledLibrarySQL holds when the media_files alias belongs to an
+// enabled library.
+func FileInEnabledLibrarySQL(alias string) string {
+	return FileInLibrariesSQL(alias, enabledLibrariesSQL)
 }
 
 func intInSlice(value int, values []int) bool {
@@ -492,7 +557,7 @@ func intInSlice(value int, values []int) bool {
 
 // FilterMediaFilesByAccess drops file versions the viewer cannot access —
 // the FileAllowedByAccess predicate — and, when the read opted in through
-// ScopeFilesToLibrary, versions stored outside the presentation library. The
+// ScopeFilesToLibrary, versions the presentation library does not hold. The
 // library scope is Go-only: MediaFileAccessSQL does not mirror it because no
 // SQL caller sets a presentation library.
 func FilterMediaFilesByAccess(files []*models.MediaFile, filter AccessFilter) []*models.MediaFile {
@@ -508,7 +573,7 @@ func FilterMediaFilesByAccess(files []*models.MediaFile, filter AccessFilter) []
 	filtered := make([]*models.MediaFile, 0, len(files))
 	for _, file := range files {
 		if FileAllowedByAccess(file, filter) &&
-			(!scopeLibrary || file.MediaFolderID == *filter.PresentationLibraryID) {
+			(!scopeLibrary || FileInLibraries(file, []int{*filter.PresentationLibraryID})) {
 			filtered = append(filtered, file)
 		}
 	}
@@ -594,7 +659,7 @@ func MediaFileAccessSQL(alias string, filter AccessFilter, args []any) ([]string
 func mediaFileAccessConditions(alias string, filter AccessFilter, bind func(any) int) []string {
 	conditions := make([]string, 0, 3)
 	if filter.AllowedLibraryIDs != nil {
-		conditions = append(conditions, fmt.Sprintf("%s.media_folder_id = ANY($%d)", alias, bind(filter.AllowedLibraryIDs)))
+		conditions = append(conditions, FileInLibrariesSQL(alias, fmt.Sprintf("$%d::int[]", bind(filter.AllowedLibraryIDs))))
 	}
 	if len(filter.DisabledLibraryIDs) > 0 {
 		conditions = append(conditions, fmt.Sprintf("NOT (%s.media_folder_id = ANY($%d))", alias, bind(filter.DisabledLibraryIDs)))

@@ -62,13 +62,16 @@ type MediaFolder struct {
 
 // MediaFile represents a row in the media_files table.
 type MediaFile struct {
-	ID                           int
-	ContentID                    string // Sonyflake ID (nullable until matched)
-	EpisodeID                    string // FK to episodes.content_id (nullable)
-	ExtraID                      string // FK to media_extras.content_id (nullable); set only for local extras files, which keep ContentID/EpisodeID empty
-	SeasonNumber                 int    // parsed from filename (nullable)
-	EpisodeNumber                int    // parsed from filename (nullable)
-	MediaFolderID                int
+	ID            int
+	ContentID     string // Sonyflake ID (nullable until matched)
+	EpisodeID     string // FK to episodes.content_id (nullable)
+	ExtraID       string // FK to media_extras.content_id (nullable); set only for local extras files, which keep ContentID/EpisodeID empty
+	SeasonNumber  int    // parsed from filename (nullable)
+	EpisodeNumber int    // parsed from filename (nullable)
+	MediaFolderID int
+	// SharedLibraryIDs are the other libraries that scanned this file, when
+	// library folders overlap. MediaFolderID is the last one to scan it.
+	SharedLibraryIDs             []int
 	CanonicalRootPath            string
 	ObservedRootPath             string
 	ContentGroupKey              string

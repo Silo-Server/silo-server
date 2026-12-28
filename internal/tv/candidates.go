@@ -212,7 +212,7 @@ func (c *CatalogCandidates) appendFiles(ctx context.Context, db catalog.RowQueri
 			    OR mf.episode_id = e.content_id)
 			  AND mf.extra_id IS NULL AND mf.missing_since IS NULL AND mf.duration > 0
 			  AND COALESCE(mf.presentation_part_total, 0) <= 1
-			  AND ($2::int[] IS NULL OR mf.media_folder_id = ANY($2))
+			  AND ($2::int[] IS NULL OR `+catalog.FileInLibrariesSQL("mf", "$2::int[]")+`)
 			) v `+versionWhere+`
 			ORDER BY `+versionOrder+`v.id LIMIT 1
 		) f

@@ -117,7 +117,16 @@ func Move(ctx context.Context, tx pgx.Tx, opts Options) (*Result, error) {
 		)
 	}
 
-	for _, folderID := range distinctFolderIDs(opts.Files) {
+	// Overlapping libraries can share a file, and each of them lists its title.
+	var libraryIDs []int
+	if err := tx.QueryRow(ctx, `
+		SELECT COALESCE(array_agg(DISTINCT lib.id::int), ARRAY[]::int[])
+		FROM media_files mf`+catalog.JoinFileLibrariesSQL("mf")+`
+		WHERE mf.id = ANY($1::bigint[])
+	`, fileIDs).Scan(&libraryIDs); err != nil {
+		return nil, fmt.Errorf("filesplit: listing the files' libraries: %w", err)
+	}
+	for _, folderID := range libraryIDs {
 		if _, err := tx.Exec(ctx, `
 			INSERT INTO media_item_libraries (content_id, media_folder_id)
 			VALUES ($1, $2)
@@ -137,10 +146,10 @@ func Move(ctx context.Context, tx pgx.Tx, opts Options) (*Result, error) {
 			SELECT 1
 			FROM media_files remaining
 			WHERE remaining.content_id = membership.content_id
-			  AND remaining.media_folder_id = membership.media_folder_id
+			  AND `+catalog.FileInLibrarySQL("remaining", "membership.media_folder_id")+`
 			  AND remaining.missing_since IS NULL
 		  )
-	`, opts.FromContentID, distinctFolderIDs(opts.Files)); err != nil {
+	`, opts.FromContentID, libraryIDs); err != nil {
 		return nil, fmt.Errorf("filesplit: removing stale source library membership: %w", err)
 	}
 	// Root claims keep their first owner, so a root the split emptied would
@@ -207,13 +216,13 @@ func Move(ctx context.Context, tx pgx.Tx, opts Options) (*Result, error) {
 				episode_id, media_folder_id, first_seen_at, first_seen_scan_run_id
 			)
 			SELECT mf.episode_id,
-			       mf.media_folder_id,
+			       lib.id,
 			       MIN(mf.created_at),
 			       (array_agg(mf.first_seen_scan_run_id ORDER BY mf.created_at ASC, mf.id ASC))[1]
-			FROM media_files mf
+			FROM media_files mf`+catalog.JoinFileLibrariesSQL("mf")+`
 			WHERE mf.id = ANY($1::bigint[])
 			  AND mf.episode_id IS NOT NULL
-			GROUP BY mf.episode_id, mf.media_folder_id
+			GROUP BY mf.episode_id, lib.id
 			ON CONFLICT (episode_id, media_folder_id) DO NOTHING
 		`, fileIDs); err != nil {
 			return nil, fmt.Errorf("filesplit: adding target episode library membership: %w", err)
@@ -412,19 +421,6 @@ func distinctFileIDs(files []File) []int {
 		if file.ID > 0 && !seen[file.ID] {
 			seen[file.ID] = true
 			ids = append(ids, file.ID)
-		}
-	}
-	sort.Ints(ids)
-	return ids
-}
-
-func distinctFolderIDs(files []File) []int {
-	seen := make(map[int]bool, len(files))
-	ids := make([]int, 0)
-	for _, file := range files {
-		if file.MediaFolderID > 0 && !seen[file.MediaFolderID] {
-			seen[file.MediaFolderID] = true
-			ids = append(ids, file.MediaFolderID)
 		}
 	}
 	sort.Ints(ids)

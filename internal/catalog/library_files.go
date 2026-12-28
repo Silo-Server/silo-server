@@ -15,9 +15,10 @@ import (
 )
 
 // A path has just one media_files row, owned by the last library to scan
-// it. A membership alone may refer to another edition. Check the actual
-// file's path against the member library's roots, including for extras,
-// whose membership belongs to their parent.
+// it; shared_library_ids names the others that did. A membership alone may
+// refer to another edition. Check the actual file's path against the member
+// library's roots, including for extras, whose membership belongs to their
+// parent.
 type fileLibrary struct {
 	id       int
 	path     string
@@ -83,18 +84,75 @@ func checkFileLibraries(ctx context.Context, choices []fileLibrary) (map[int]int
 		if confirmed[c.id] {
 			continue
 		}
-		root := filepath.Clean(c.root)
-		if scanignore.SkippedFileName(c.path) || (librarykind.IsMovie(c.kind) && scanignore.MovieSupplementalPath(c.path, root)) {
-			continue
-		}
-		ignored, err := rules.FileIgnored(ctx, c.path, root)
-		if _, found := destinations[c.id]; ignored || (err != nil && (found || !c.listed)) {
+		excluded, err := libraryExcludesFile(ctx, rules, c.path, c.root, c.kind)
+		if _, found := destinations[c.id]; excluded || (err != nil && (found || !c.listed)) {
 			continue
 		}
 		destinations[c.id] = c.folderID
 		confirmed[c.id] = err == nil
 	}
 	return destinations, ctx.Err()
+}
+
+// libraryExcludesFile reports whether a scan of a kind library leaves out the
+// file at path under root, the library's outermost root above it. An error
+// means the ignore rules could not be read.
+func libraryExcludesFile(ctx context.Context, rules scanignore.FileFilter, path, root, kind string) (bool, error) {
+	root = filepath.Clean(root)
+	if scanignore.SkippedFileName(path) || (librarykind.IsMovie(kind) && scanignore.MovieSupplementalPath(path, root)) {
+		return true, nil
+	}
+	return rules.FileIgnored(ctx, path, root)
+}
+
+// DropExcludedSharedFiles ends a library's claim on files another library owns
+// once none of its roots contains them or its rules leave them out. A full scan
+// calls it after taking every file it admits, so few rows are left to check.
+// Rules that cannot be read prove nothing, and the claim stays.
+func DropExcludedSharedFiles(ctx context.Context, pool *pgxpool.Pool, folderID int) error {
+	rows, err := pool.Query(ctx, `
+		SELECT mf.id, mf.file_path, lib.type,
+		       COALESCE((SELECT p.path FROM media_folder_paths p
+				WHERE p.media_folder_id = lib.id AND p.path NOT IN ('', '.')
+				  AND (mf.file_path = p.path OR starts_with(mf.file_path, rtrim(p.path, '/') || '/'))
+				ORDER BY length(p.path) LIMIT 1), '')
+		FROM media_files mf JOIN media_folders lib ON lib.id = $1
+		WHERE mf.shared_library_ids <> '{}' AND mf.shared_library_ids && ARRAY[$1]::int[]`, folderID)
+	if err != nil {
+		return fmt.Errorf("listing shared files: %w", err)
+	}
+	files, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (fileLibrary, error) {
+		var f fileLibrary
+		err := row.Scan(&f.id, &f.path, &f.kind, &f.root)
+		return f, err
+	})
+	if err != nil {
+		return fmt.Errorf("listing shared files: %w", err)
+	}
+	rules := make(scanignore.FileFilter)
+	var excluded []int
+	for _, f := range files {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		if f.root != "" {
+			if out, err := libraryExcludesFile(ctx, rules, f.path, f.root, f.kind); err != nil || !out {
+				continue
+			}
+		}
+		excluded = append(excluded, f.id)
+	}
+	for batch := range slices.Chunk(excluded, folderChildDeleteBatch) {
+		if err := retryOnDeadlock(ctx, func() error {
+			_, err := pool.Exec(ctx, `UPDATE media_files
+				SET shared_library_ids = array_remove(shared_library_ids, $1::int)
+				WHERE id = ANY($2)`, folderID, batch)
+			return err
+		}); err != nil {
+			return fmt.Errorf("dropping excluded shared files: %w", err)
+		}
+	}
+	return nil
 }
 
 var (
@@ -223,6 +281,7 @@ func transferSharedFiles(ctx context.Context, tx pgx.Tx, folderID int, locked []
 	var items, episodes []string
 	if err := tx.QueryRow(ctx, `WITH moved AS (
 		UPDATE media_files mf SET media_folder_id = dest.folder_id, updated_at = clock_timestamp(),
+			shared_library_ids = array_remove(array_remove(mf.shared_library_ids, dest.folder_id::int), $1::int),
 			identity_json = mf.identity_json - 'pending_departure'
 		FROM unnest($2::bigint[], $3::bigint[]) dest(id, folder_id)
 		WHERE mf.media_folder_id = $1 AND mf.id = dest.id

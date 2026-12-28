@@ -662,7 +662,7 @@ func deleteStaleFolderMemberships(ctx context.Context, tx pgx.Tx, folderID int, 
 		itemPredicate = " AND mil.content_id = ANY($2::text[])"
 	}
 	keepFile := playableFileExists
-	sameFolder := " AND mf.media_folder_id = mil.media_folder_id"
+	sameFolder := " AND " + FileInLibrarySQL("mf", "mil.media_folder_id")
 	if keepAnyFile {
 		sameFolder = ""
 		keepFile = anyMediaFilePredicate

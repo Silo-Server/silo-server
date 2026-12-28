@@ -156,15 +156,33 @@ func queryOverlaySummaries(ctx context.Context, pool *pgxpool.Pool, contentIDs [
 func overlaySummariesQuery(contentIDs []string, filter AccessFilter) (string, []any) {
 	args := []any{contentIDs}
 	conditions := []string{playableFileExists}
-	accessConditions, args := MediaFileAccessSQL("mf", filter, args)
+	unscoped := filter
+	unscoped.AllowedLibraryIDs = nil
+	accessConditions, args := MediaFileAccessSQL("mf", unscoped, args)
 	conditions = append(conditions, accessConditions...)
 	where := strings.Join(conditions, " AND ")
+	owned, sharedCards := where, ""
 	ranked := `mf.id, mf.content_id, mf.episode_id,
 				` + overlaySummaryResolutionRankSQL + ` AS resolution_rank,
 				` + overlaySummaryRangeRankSQL + ` AS range_rank`
 	fileTieColumns := make([]string, len(overlayTieColumns))
 	for i, column := range overlayTieColumns {
 		fileTieColumns[i] = "mf." + column
+	}
+
+	if filter.AllowedLibraryIDs != nil {
+		args = append(args, filter.AllowedLibraryIDs)
+		libraries := fmt.Sprintf("$%d::int[]", len(args))
+		// The lookup needs the library as a condition of the rank index, which
+		// an OR over the sharing libraries is not. Files other libraries share
+		// with these are read apart, through an index that holds only them.
+		owned += " AND mf.media_folder_id = ANY(" + libraries + ")"
+		sharedCards = `
+				UNION ALL
+				SELECT mf.content_id AS group_key, ` + ranked + `
+				FROM media_files mf
+				WHERE mf.content_id = ANY($1) AND ` + where + ` AND ` + fileSharedWithSQL("mf", libraries)
+		where += " AND " + FileInLibrariesSQL("mf", libraries)
 	}
 
 	// A card's own files go through a top-1 lookup per card, so only its
@@ -183,10 +201,10 @@ func overlaySummariesQuery(contentIDs []string, filter AccessFilter) (string, []
 				CROSS JOIN LATERAL (
 					SELECT mf.content_id AS group_key, %[2]s
 					FROM media_files mf
-					WHERE mf.content_id = card.card_id AND %[3]s
+					WHERE mf.content_id = card.card_id AND %[6]s
 					ORDER BY resolution_rank DESC, range_rank DESC, %[5]s
 					LIMIT 1
-				) best
+				) best%[7]s
 				UNION ALL
 				SELECT mf.episode_id AS group_key, %[2]s
 				FROM media_files mf
@@ -204,6 +222,6 @@ func overlaySummariesQuery(contentIDs []string, filter AccessFilter) (string, []
 			%[4]s
 		FROM winners
 		JOIN media_files mf ON mf.id = winners.id
-	`, strings.Join(overlayTieColumns, ", "), ranked, where, overlaySummaryHasSubtitlesSQL, strings.Join(fileTieColumns, ", "))
+	`, strings.Join(overlayTieColumns, ", "), ranked, where, overlaySummaryHasSubtitlesSQL, strings.Join(fileTieColumns, ", "), owned, sharedCards)
 	return query, args
 }

@@ -726,7 +726,7 @@ func (s *ABSMediaStore) hydrateAudiobookRuntime(ctx context.Context, items []*mo
 			       COALESCE(presentation_part_index, 2147483647) AS part_order
 			FROM media_files
 			WHERE content_id = ANY($1) AND missing_since IS NULL
-			  AND ($2::int[] IS NULL OR media_folder_id = ANY($2))
+			  AND ($2::int[] IS NULL OR `+catalog.FileInLibrariesSQL("media_files", "$2::int[]")+`)
 			  AND (COALESCE(cardinality($3::int[]), 0) = 0 OR NOT (media_folder_id = ANY($3)))
 		), presentations AS (
 			SELECT content_id, media_folder_id, presentation_key,

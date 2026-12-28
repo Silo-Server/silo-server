@@ -54,7 +54,7 @@ func (r *ItemRepository) SeriesSeasonAvailability(ctx context.Context, seriesCon
 	// for a 1080p viewer.
 	fileConditions := mediaFileAccessConditions("mf", filter, bind)
 	if filter.ScopeFilesToLibrary && filter.PresentationLibraryID != nil {
-		fileConditions = append(fileConditions, fmt.Sprintf("mf.media_folder_id = $%d", bind(*filter.PresentationLibraryID)))
+		fileConditions = append(fileConditions, FileInLibrariesSQL("mf", fmt.Sprintf("ARRAY[$%d]::int[]", bind(*filter.PresentationLibraryID))))
 	}
 	fileExtra := ""
 	if len(fileConditions) > 0 {
@@ -99,7 +99,7 @@ func (r *ItemRepository) SeriesSeasonAvailability(ctx context.Context, seriesCon
 				       ) AS linked
 				FROM media_files mf
 				WHERE mf.episode_id = e.content_id AND mf.missing_since IS NULL
-				  AND mf.media_folder_id = ANY(ARRAY(SELECT id FROM media_folders WHERE enabled))%[1]s
+				  AND %[7]s%[1]s
 				OFFSET 0
 			) mf
 		), spanned AS MATERIALIZED (
@@ -137,7 +137,7 @@ func (r *ItemRepository) SeriesSeasonAvailability(ctx context.Context, seriesCon
 		  AND (NOT e.unlisted OR p.content_id IS NOT NULL)
 		GROUP BY e.series_id, e.season_number
 	`, fileExtra, MaxEpisodeSpan, EpisodeFileSeasonSQL("e"), EpisodeFileEpisodeSQL("e"),
-		EpisodeFileSeasonSQL("listed"), EpisodeFileEpisodeSQL("listed")), args...)
+		EpisodeFileSeasonSQL("listed"), EpisodeFileEpisodeSQL("listed"), FileInEnabledLibrarySQL("mf")), args...)
 	if err != nil {
 		return nil, fmt.Errorf("series season availability: %w", err)
 	}
