@@ -10,15 +10,16 @@ import (
 	"github.com/Silo-Server/silo-server/internal/taskmanager"
 )
 
-// expiredDeviceLoginDeleter removes device sign-in requests long past their
-// expiry; *auth.DeviceLoginRetention satisfies it and owns the threshold.
+// expiredDeviceLoginDeleter removes device sign-in and phone PIN requests long
+// past their expiry; *auth.DeviceLoginRetention satisfies it and owns the
+// thresholds.
 type expiredDeviceLoginDeleter interface {
 	DeleteExpired(ctx context.Context) (int, error)
 }
 
-// DeviceLoginCleanupTask deletes old device sign-in requests. Nothing else
-// removes them, and user codes are unique across every stored request, so
-// without it the code space slowly fills.
+// DeviceLoginCleanupTask deletes old device sign-in requests and phone PIN
+// requests. Nothing else removes them, and sign-in user codes are unique
+// across every stored request, so without it the code space slowly fills.
 type DeviceLoginCleanupTask struct {
 	requests expiredDeviceLoginDeleter
 }
@@ -28,7 +29,7 @@ type deviceLoginCleanupResult struct {
 }
 
 // NewDeviceLoginCleanupTask creates the retention step for device sign-in
-// requests.
+// and phone PIN requests.
 func NewDeviceLoginCleanupTask(requests expiredDeviceLoginDeleter) *DeviceLoginCleanupTask {
 	return &DeviceLoginCleanupTask{requests: requests}
 }

@@ -32,8 +32,8 @@ signed in.
   open starts another.
 - `pending` becomes `approved`, `failed` or `canceled`. `expired` is computed,
   never stored.
-- The `cleanup_device_logins` step deletes requests an hour after they expire.
-  Backups and user exports leave the table out.
+- The `cleanup_device_logins` step deletes requests that expired more than an
+  hour ago. Backups and user exports leave the table out.
 
 ## Checking a PIN
 
