@@ -448,7 +448,7 @@ interface VideoPlayerProps {
   autoEnterPictureInPicture?: boolean;
   onPlaybackStateChange?: (state: PlayerPlaybackStateChange) => void;
   /** The media clock of a loaded frame, independent of the controls' seek preview. */
-  onFramePosition?: (positionSeconds: number, playing: boolean) => void;
+  onFramePosition?: (positionSeconds: number, canAdvance: boolean) => void;
   onPlaybackTransportReady?: (transport: PlayerPlaybackTransport | null) => void;
   /** Called each time a newly loaded transport shows its first frame. */
   onFirstFrame?: () => void;
@@ -3934,9 +3934,10 @@ export function VideoPlayer({
     // counting it would cancel the render: no loading overlay, a startup
     // guard marked started, and the new transport's first frame never seen.
     const hasCurrentFrame = () => video.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA;
-    const reportFramePosition = (position: number) => {
+    const reportFramePosition = (position: number, event: "timeupdate" | "seeked") => {
       if (hasCurrentFrame() && !video.seeking && !directPlayOriginPendingRef.current) {
-        onFramePosition?.(position, !video.paused && !video.ended);
+        // A seeked event can settle a target but cannot prove playback advanced.
+        onFramePosition?.(position, event === "timeupdate" && !video.paused && !video.ended);
       }
     };
     // Until an original file's clock origin is known the element has no media;
@@ -3960,7 +3961,7 @@ export function VideoPlayer({
     };
     const onTimeUpdate = () => {
       const nextTime = toMediaTime(video.currentTime, timelineOffsetRef.current);
-      reportFramePosition(nextTime);
+      reportFramePosition(nextTime, "timeupdate");
       releaseHeldSeekAt(nextTime);
       const resolved = resolveSeekAt(nextTime);
       setCurrentTime(resolved.currentTime);
@@ -3985,7 +3986,7 @@ export function VideoPlayer({
     };
     const onSeeked = () => {
       const seekedTime = toMediaTime(video.currentTime, timelineOffsetRef.current);
-      reportFramePosition(seekedTime);
+      reportFramePosition(seekedTime, "seeked");
       releaseHeldSeekAt(seekedTime);
       const resolved = resolveSeekAt(seekedTime);
       setCurrentTime(resolved.currentTime);

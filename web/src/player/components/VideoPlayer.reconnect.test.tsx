@@ -296,10 +296,10 @@ function renderHarness(props: Parameters<typeof Harness>[0] = {}) {
   });
 }
 
-/** Fires the `timeupdate` of a source that has data for its position. */
-function showFrame(video: HTMLVideoElement) {
+/** The source has data for its current position. */
+function showFrame(video: HTMLVideoElement, event: "timeUpdate" | "seeked" = "timeUpdate") {
   Object.defineProperty(video, "readyState", { configurable: true, value: 2 });
-  fireEvent.timeUpdate(video);
+  fireEvent[event](video);
   Reflect.deleteProperty(video, "readyState");
 }
 
@@ -337,7 +337,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-describe("seeking during a version switch", () => {
+describe("seeking during a version switch or audio change", () => {
   function heldResponse() {
     let release!: (response: Response) => void;
     const promise = new Promise<Response>((resolve) => {
@@ -346,12 +346,12 @@ describe("seeking during a version switch", () => {
     return { promise, release };
   }
 
-  async function beginSwitch({ remux = false, holdAudio = true } = {}) {
+  function remuxPlan() {
     const menu = [
       { label: "2160p-low", preserves_source: false, height: 2160, bitrate_kbps: 10_000 },
       { label: "1080p-medium", preserves_source: false, height: 1080, bitrate_kbps: 6_000 },
     ];
-    const outgoing = directPlan({
+    return directPlan({
       delivery: "server_remux_progressive",
       available_qualities: menu,
       timeline: {
@@ -364,11 +364,55 @@ describe("seeking during a version switch", () => {
         seek_restoration: "source_position",
       },
     });
+  }
+
+  it.each([
+    { quality: false, accepted: false },
+    { quality: false, accepted: true },
+    { quality: true, accepted: false },
+    { quality: true, accepted: true },
+  ])(
+    "ignores the outgoing remux while a server seek waits (quality $quality, audio accepted $accepted)",
+    async ({ quality, accepted }) => {
+      const plan = remuxPlan();
+      const reply = () => jsonResponse(playable("session-1", plan));
+      const audio = heldResponse();
+      const next = heldResponse();
+      const { replans } = stubServer({
+        start: reply,
+        replan: (_, __, count) => (count === 1 ? audio.promise : next.promise),
+      });
+      renderHarness({ tier: "metered" });
+      const video = await startWatching();
+      fireEvent.loadedMetadata(video);
+      video.currentTime = 0.5;
+      showFrame(video);
+      fireEvent.playing(video);
+      act(() => sessionRef.current!.switchAudioTrack(1, 50));
+      await waitFor(() => expect(replans).toHaveLength(1));
+      if (quality) act(() => controls.current!.onQualitySelect("2160p-low"));
+      act(() => {
+        void controls.current!.onSeek(30);
+      });
+      video.currentTime = 2.5;
+      showFrame(video);
+      await act(async () => audio.release(accepted ? reply() : jsonResponse({}, 409)));
+      await waitFor(() => expect(replans).toHaveLength(2));
+      expect(replans[1]?.body).toMatchObject({
+        operation: quality ? "quality_change" : "seek_reanchor",
+        position_seconds: 30,
+      });
+      await act(async () => next.release(jsonResponse({}, 409)));
+    },
+  );
+
+  async function beginSwitch({ remux = false, holdAudio = true } = {}) {
+    const outgoing = remuxPlan();
     const replacement = directPlan({
       session_id: "session-2",
       requested_media_file_id: 8,
       effective_media_file_id: 8,
-      available_qualities: menu,
+      available_qualities: outgoing.available_qualities,
       delivery: remux ? outgoing.delivery : "original_http",
       timeline: remux
         ? outgoing.timeline
@@ -430,7 +474,14 @@ describe("seeking during a version switch", () => {
     { frame: "paused", choice: "1080p-medium" },
     { frame: "paused", choice: "decoder" },
     { frame: "paused", choice: "later Auto" },
-  ])("keeps the seek across a $frame startup frame and $choice", async ({ frame, choice }) => {
+    { frame: "playing", choice: "unchanged", offset: 0.000001 },
+    { frame: "playing", choice: "unchanged", offset: 0.04 },
+    { frame: "playing", choice: "unchanged", offset: 0.25 },
+    { frame: "seeked", choice: "auto", offset: 0.04 },
+    { frame: "seeked", choice: "1080p-medium", offset: 0.04 },
+    { frame: "seeked", choice: "decoder", offset: 0.04 },
+    { frame: "seeked", choice: "unchanged", offset: 4 },
+  ])("keeps the seek across startup frame %j", async ({ frame, choice, offset = 0 }) => {
     const { video, adopt, releaseAudio, requests, pick, reply } = await beginSwitch({
       remux: true,
     });
@@ -446,10 +497,10 @@ describe("seeking during a version switch", () => {
     video.currentTime = 0;
     fireEvent.timeUpdate(video);
     fireEvent.loadedMetadata(video);
-    // The initial frame at 50 seconds does not mean playback advanced.
-    video.currentTime = 0.5;
+    // The initial frame may be a little past the requested 50 seconds.
+    video.currentTime = 0.5 + offset;
     if (frame === "reset") fireEvent.playing(video);
-    else showFrame(video);
+    else showFrame(video, frame === "seeked" ? "seeked" : "timeUpdate");
     if (choice === "later Auto") act(() => controls.current!.onQualitySelect("auto"));
     if (choice === "decoder") {
       Object.defineProperty(video, "error", {
@@ -586,12 +637,17 @@ describe("seeking during a version switch", () => {
   ])(
     "uses the latest position for a seek on the replacement remux ($choice)",
     async ({ choice, quality }) => {
-      const { adopt, releaseAudio, progress, requests, pick, reply } = await beginSwitch({
+      const { video, adopt, releaseAudio, progress, requests, pick, reply } = await beginSwitch({
         remux: true,
       });
       await adopt();
       if (choice === "after playback") progress();
       await act(async () => controls.current!.onSeek(30));
+      if (choice === "after playback") {
+        // This remux is still playing, but it cannot supply the requested 30s.
+        video.currentTime = 5.5;
+        showFrame(video);
+      }
       if (choice === "audio") act(() => sessionRef.current!.switchAudioTrack(1, 50));
       else if (choice === "progress") progress();
       else if (choice !== "unchanged") act(() => controls.current!.onQualitySelect(quality));
