@@ -39,8 +39,8 @@ import {
   useChatGPTModels,
 } from "@/hooks/queries/admin/chatgpt";
 import { ChatGPTConnection } from "./ChatGPTConnection";
-import { WatchCompanionModel } from "./WatchCompanionModel";
-import { WATCH_COMPANION_MODEL_KEYS } from "./watchCompanionModelKeys";
+import { UnderstoryModel } from "./UnderstoryModel";
+import { UNDERSTORY_MODEL_KEYS } from "./understoryModelKeys";
 
 // ---------------------------------------------------------------------------
 // Setting keys
@@ -68,8 +68,8 @@ const AI_FEATURE_KEYS = [
   "subtitle_ai.transcribe_enabled",
   "metadata_ai.enabled",
   "metadata_ai.on_view",
-  "watch_companion.enabled",
-  ...WATCH_COMPANION_MODEL_KEYS,
+  "understory.enabled",
+  ...UNDERSTORY_MODEL_KEYS,
 ];
 
 const AI_ADVANCED_KEYS = [
@@ -255,7 +255,7 @@ function TextModelTile({
   serviceTierDirty,
   chatGPTSupported,
   chatModel,
-  companionHasOwnModel,
+  understoryHasOwnModel,
   ready,
   canTest,
   dirty,
@@ -288,8 +288,8 @@ function TextModelTile({
   serviceTierDirty: boolean;
   chatGPTSupported: boolean;
   chatModel: string;
-  /** The Watch Companion has its own model, so this one writes no recaps. */
-  companionHasOwnModel: boolean;
+  /** Understory has its own model, so this one writes no recaps. */
+  understoryHasOwnModel: boolean;
   ready: boolean;
   canTest: boolean;
   dirty: boolean;
@@ -306,9 +306,9 @@ function TextModelTile({
   onCollapse: () => void;
 }) {
   const t = useT();
-  // With the companion on offer, the text model writes recaps and answers questions too.
-  const companionOffered = useWatchCompanionCapability(true).data?.state === "available";
-  const writesRecaps = companionOffered && !companionHasOwnModel;
+  // With Understory on offer, the text model writes recaps and answers questions too.
+  const understoryOffered = useWatchCompanionCapability(true).data?.state === "available";
+  const writesRecaps = understoryOffered && !understoryHasOwnModel;
   const failed = test != null && !test.ok;
   const state: ProviderTileState = expanded
     ? "editing"
@@ -766,7 +766,7 @@ export default function AISettings() {
   // text, so switching back restores it; a staged one is taken back, since the
   // provider select no longer shows it.
   function selectTextProvider(next: string) {
-    // The Watch Companion's model was picked at the saved provider: another one
+    // Understory's model was picked at the saved provider: another one
     // may not serve it, so clear it, and restore it with the saved provider.
     const savedMode = form.getPersistedValue("ai.auth_mode") || "api_key";
     const saved =
@@ -774,7 +774,7 @@ export default function AISettings() {
         ? savedMode === "chatgpt"
         : savedMode === "api_key" &&
           form.getPersistedValue("ai.text_provider_id") === (next === NO_PROVIDER ? "" : next);
-    for (const key of WATCH_COMPANION_MODEL_KEYS) {
+    for (const key of UNDERSTORY_MODEL_KEYS) {
       if (saved) form.resetValue(key);
       else if (form.getValue(key) !== "") form.setValue(key, "");
     }
@@ -960,7 +960,7 @@ export default function AISettings() {
               serviceTierDirty={form.isDirty("ai.service_tier")}
               chatGPTSupported={chatGPTSupported}
               chatModel={chatModel}
-              companionHasOwnModel={value("watch_companion.chat_model") !== ""}
+              understoryHasOwnModel={value("understory.chat_model") !== ""}
               ready={textReady}
               canTest={textCanTest}
               dirty={textDirty}
@@ -1082,14 +1082,14 @@ export default function AISettings() {
         />
         {/* Not tied to the text model: Just said works without one. */}
         <SettingField
-          label={t("web.player.companion.title")}
+          label={t("web.admin.settings.ai.features.understory")}
           type="toggle"
-          value={value("watch_companion.enabled", "false")}
-          onChange={(next) => setValue("watch_companion.enabled", next)}
+          value={value("understory.enabled", "false")}
+          onChange={(next) => setValue("understory.enabled", next)}
           description={t("web.admin.settings.ai.features.watchCompanionDescription")}
-          restartRequired={restartKeys.has("watch_companion.enabled")}
+          restartRequired={restartKeys.has("understory.enabled")}
         />
-        <WatchCompanionModel
+        <UnderstoryModel
           form={form}
           chatGPT={authMode === "chatgpt"}
           chatGPTModels={chatGPTModels.data?.models ?? []}

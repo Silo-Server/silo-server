@@ -1181,6 +1181,10 @@ func (w *Worker) cacheUserRows(ctx context.Context, repo *Repo, userID int, prof
 		return res
 	}
 	builder.aversion = av
+	if builder.terms, err = repo.getTasteTerms(ctx, userID, profileID); err != nil {
+		fail("taste_terms", err)
+		return res
+	}
 	var penalized int
 	builder.penalized = &penalized
 	if !av.empty() {

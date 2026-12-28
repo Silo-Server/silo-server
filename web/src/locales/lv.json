@@ -30497,7 +30497,7 @@
   "web.admin.common.libraryEditor.advanced.dialogueAskWithProviderDescription": [
     {
       "type": 0,
-      "value": "Kad kāds sāk atskaņot epizodi, pauzē epizodi vai filmu vai atver sadaļu „Atgādināt notikušo”, Silo nosūta subtitru tekstu no šī vienuma un iepriekšējām epizodēm, kuras tas apkopo, kā arī šo epizožu aprakstus teksta nodrošinātājam, kas iestatīts AI pakalpojumu iestatījumos (pašlaik: "
+      "value": "Atļauj AI kopsavilkumus un atbildes šajā bibliotēkā. Kad skatītāji skatās saturu vai izmanto Understory, Silo nosūta subtitru tekstu, epizožu aprakstus un viņu jautājumus nodrošinātājam "
     },
     {
       "type": 1,
@@ -30505,39 +30505,19 @@
     },
     {
       "type": 0,
-      "value": "). Silo raksta kopsavilkumus, tulko tos skatītāja lietotnes valodā un glabā tos šajā serverī. Kad skatītājs uzdod jautājumu sadaļā „Jautāt”, Silo nosūta tam pašam nodrošinātājam jautājumu un subtitru tekstu līdz vietai, kur skatītājs atrodas šajā vienumā un tā iepriekšējās epizodēs. Silo neglabā ne jautājumu, ne atbildi. Funkcija „Tikko teiktais” darbojas arī bez šī."
+      "value": "."
     }
   ],
   "web.admin.common.libraryEditor.advanced.dialogueAskWithProviderUnnamedDescription": [
     {
       "type": 0,
-      "value": "Kad kāds sāk atskaņot epizodi, pauzē epizodi vai filmu vai atver sadaļu „Atgādināt notikušo”, Silo nosūta subtitru tekstu no šī vienuma un iepriekšējām epizodēm, kuras tas apkopo, kā arī šo epizožu aprakstus teksta nodrošinātājam, kas iestatīts AI pakalpojumu iestatījumos. Silo raksta kopsavilkumus, tulko tos skatītāja lietotnes valodā un glabā tos šajā serverī. Kad skatītājs uzdod jautājumu sadaļā „Jautāt”, Silo nosūta tam pašam nodrošinātājam jautājumu un subtitru tekstu līdz vietai, kur skatītājs atrodas šajā vienumā un tā iepriekšējās epizodēs. Silo neglabā ne jautājumu, ne atbildi. Funkcija „Tikko teiktais” darbojas arī bez šī."
+      "value": "Atļauj AI kopsavilkumus un atbildes šajā bibliotēkā. Kad skatītāji skatās saturu vai izmanto Understory, Silo nosūta subtitru tekstu, epizožu aprakstus un viņu jautājumus teksta nodrošinātājam, kas iestatīts AI pakalpojumu iestatījumos."
     }
   ],
   "web.admin.common.libraryEditor.advanced.dialogueProcessing": [
     {
       "type": 0,
-      "value": "Apstrādāt dialogus"
-    }
-  ],
-  "web.admin.common.libraryEditor.advanced.dialogueProcessingDescription": [
-    {
-      "type": 0,
-      "value": "Kad kāds sāk skatīties epizodi, pauzē epizodi vai filmu vai atver „Atgādināt notikušo”, Silo nosūta šī vienuma un to iepriekšējo epizožu subtitru tekstu, kuras tiek apkopotas, kā arī šo epizožu aprakstus teksta nodrošinātājam, kas iestatīts AI pakalpojumu iestatījumos (pašlaik "
-    },
-    {
-      "type": 1,
-      "value": "provider"
-    },
-    {
-      "type": 0,
-      "value": "). Tā tiek izveidoti kopsavilkumi, kas tiek pārtulkoti skatītāja lietotnes valodā un saglabāti šajā serverī. „Tikko teiktais” darbojas arī bez šīs opcijas."
-    }
-  ],
-  "web.admin.common.libraryEditor.advanced.dialogueProcessingDescriptionNoProvider": [
-    {
-      "type": 0,
-      "value": "Kad kāds sāk skatīties epizodi, pauzē epizodi vai filmu vai atver „Atgādināt notikušo”, Silo nosūta šī vienuma un to iepriekšējo epizožu subtitru tekstu, kuras tiek apkopotas, kā arī šo epizožu aprakstus teksta nodrošinātājam, kas iestatīts AI pakalpojumu iestatījumos. Tā tiek izveidoti kopsavilkumi, kas tiek pārtulkoti skatītāja lietotnes valodā un saglabāti šajā serverī. „Tikko teiktais” darbojas arī bez šīs opcijas."
+      "value": "Understory"
     }
   ],
   "web.admin.common.libraryEditor.advanced.dialogueProcessingNoProviderEnabled": [
@@ -56691,13 +56671,13 @@
   "web.admin.insights.ai.feature.dialogueAsk": [
     {
       "type": 0,
-      "value": "Watch Companion: Jautāt"
+      "value": "Understory: Jautāt"
     }
   ],
   "web.admin.insights.ai.feature.dialogueRecap": [
     {
       "type": 0,
-      "value": "Watch Companion kopsavilkumi"
+      "value": "Understory kopsavilkumi"
     }
   ],
   "web.admin.insights.ai.feature.embeddings": [
@@ -79109,7 +79089,7 @@
   "web.admin.settings.ai.companionModel.title": [
     {
       "type": 0,
-      "value": "Watch Companion modelis"
+      "value": "Understory modelis"
     }
   ],
   "web.admin.settings.ai.embeddingProvider.connect": [
@@ -79200,6 +79180,12 @@
       "value": "Pēc pieprasījuma pārvērš esošu subtitru celiņu citā valodā."
     }
   ],
+  "web.admin.settings.ai.features.understory": [
+    {
+      "type": 0,
+      "value": "Understory"
+    }
+  ],
   "web.admin.settings.ai.features.viewerTranslation": [
     {
       "type": 0,
@@ -79233,7 +79219,7 @@
   "web.admin.settings.ai.features.watchCompanionDescription": [
     {
       "type": 0,
-      "value": "Nodrošina skatītājiem cilni „Tikko teiktais” atskaņotājā ar pēdējām izrunātajām rindiņām, neizmantojot AI. Kopsavilkumiem un jautājumiem cilnē „Jautāt” ir nepieciešams arī teksta modelis un katras bibliotēkas iestatījumos ieslēgta opcija „Apstrādāt dialogus”."
+      "value": "Rāda stāsta kopsavilkumus, pēdējās izrunātās rindiņas un atbildes uz jautājumiem. AI tiek izmantots tikai tajās bibliotēkās, kurās ir ieslēgts arī Understory."
     }
   ],
   "web.admin.settings.ai.jobs.embeddings": [
@@ -87978,6 +87964,20 @@
     {
       "type": 0,
       "value": ")."
+    }
+  ],
+  "web.admin.settings.playback.hwAccel.outOfReach": [
+    {
+      "type": 0,
+      "value": "Atrasta "
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": " grafikas karte, taču Silo to nevar izmantot."
     }
   ],
   "web.admin.settings.playback.hwAccel.software": [
@@ -177670,6 +177670,30 @@
       "value": "Pārkodēšana"
     }
   ],
+  "web.player.info.diskBuffer": [
+    {
+      "type": 0,
+      "value": "Diska buferis"
+    }
+  ],
+  "web.player.info.diskBufferValue": [
+    {
+      "type": 1,
+      "value": "size"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": " uz priekšu"
+    }
+  ],
   "web.player.info.droppedFrames": [
     {
       "type": 0,
@@ -193702,6 +193726,24 @@
       "value": "Saglabāts tikai šajā pārlūkā. Citi pārlūki un lietotnes saglabā savu izvēli."
     }
   ],
+  "web.settings.playback.browser.diskBufferDescription": [
+    {
+      "type": 0,
+      "value": "Glabā video buferi diskā, lai pārtīšana tā robežās būtu ātrāka un atskaņošana turpinātos, ja jūsu savienojums palēninās vai pārtrūkst. Buferis tiek notīrīts, kad atskaņošana beidzas, un dažiem failiem tas ir mazāks vai netiek izmantots vispār. Attiecas, sākot ar nākamo palaisto video."
+    }
+  ],
+  "web.settings.playback.browser.diskBufferLabel": [
+    {
+      "type": 0,
+      "value": "Diska buferis"
+    }
+  ],
+  "web.settings.playback.browser.diskBufferOff": [
+    {
+      "type": 0,
+      "value": "Izslēgts"
+    }
+  ],
   "web.settings.playback.browser.title": [
     {
       "type": 0,
@@ -199151,10 +199193,126 @@
       "value": "Izveidojiet administratora kontu"
     }
   ],
+  "web.setup.ai.descriptionsDescription": [
+    {
+      "type": 0,
+      "value": "Pievieno vienumu lapām pogu „Tulkot”, ja apraksts nav skatītāja valodā."
+    }
+  ],
+  "web.setup.ai.finishAnyway": [
+    {
+      "type": 0,
+      "value": "Pabeigt, negaidot"
+    }
+  ],
+  "web.setup.ai.lede": [
+    {
+      "type": 0,
+      "value": "Savienojiet OpenAI, Gemini vai nodrošinātāju, ko darbināt jūs, piemēram, Ollama, un pēc tam izvēlieties, kam Silo to izmantos. Šis solis nav obligāts; to var iestatīt vai mainīt vēlāk administrēšanas sadaļā."
+    }
+  ],
+  "web.setup.ai.modelRequired": [
+    {
+      "type": 0,
+      "value": "Izvēlieties modeli."
+    }
+  ],
+  "web.setup.ai.modelsTitle": [
+    {
+      "type": 0,
+      "value": "Izmantojamie modeļi"
+    }
+  ],
+  "web.setup.ai.providerNone": [
+    {
+      "type": 0,
+      "value": "Nav savienots neviens nodrošinātājs. Iestatīšanu varat pabeigt arī bez tā."
+    }
+  ],
+  "web.setup.ai.providerTitle": [
+    {
+      "type": 0,
+      "value": "MI nodrošinātājs"
+    }
+  ],
+  "web.setup.ai.recommendationsDescription": [
+    {
+      "type": 0,
+      "value": "Iesaka saturu, ņemot vērā to, ko skatās katrs cilvēks; ieteikumi tiek sagatavoti naktī. Nodrošinātājs saņem katra vienuma nosaukumu, žanrus, aktierus un aprakstu, bet ne informāciju par to, kurš ko skatījās."
+    }
+  ],
+  "web.setup.ai.removeProvider": [
+    {
+      "type": 0,
+      "value": "Noņemt nodrošinātāju "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "web.setup.ai.restartNote": [
+    {
+      "type": 0,
+      "value": "Kad iestatīšana būs pabeigta, Silo serveris uz dažām sekundēm restartēsies. Notiekošā skenēšana pēc tam turpināsies."
+    }
+  ],
+  "web.setup.ai.restartingBody": [
+    {
+      "type": 0,
+      "value": "Silo serveris restartējas, lai lietotu jūsu iestatījumus. Iestatīšana tiks pabeigta, kad tas atkal darbosies."
+    }
+  ],
+  "web.setup.ai.restartingTitle": [
+    {
+      "type": 0,
+      "value": "Notiek iestatījumu lietošana…"
+    }
+  ],
+  "web.setup.ai.title": [
+    {
+      "type": 0,
+      "value": "MI funkcijas"
+    }
+  ],
+  "web.setup.choices.addressHint": [
+    {
+      "type": 0,
+      "value": "Saitēm uzaicinājumos, e-pasta ziņojumos un paziņojumos; atstājiet tukšu, ja izmantojat tikai mājās. Tas nepadara Silo pieejamu no interneta – to dara jūsu domēns vai reversais starpniekserveris."
+    }
+  ],
+  "web.setup.choices.addressInvalid": [
+    {
+      "type": 0,
+      "value": "Ievadiet pilnu adresi, piemēram, https://silo.example.com."
+    }
+  ],
+  "web.setup.choices.addressLabel": [
+    {
+      "type": 0,
+      "value": "Tīmekļa adrese ārpus mājām"
+    }
+  ],
+  "web.setup.choices.addressUse": [
+    {
+      "type": 0,
+      "value": "Izmantot "
+    },
+    {
+      "type": 1,
+      "value": "address"
+    }
+  ],
   "web.setup.choices.finish": [
     {
       "type": 0,
       "value": "Pabeigt iestatīšanu"
+    }
+  ],
+  "web.setup.choices.jellyfinDescription": [
+    {
+      "type": 0,
+      "value": "Jellyfin paredzētās lietotnes, piemēram, Infuse un Swiftfin, var pierakstīties un atskaņot saturu no Silo servera. Ieslēgts pēc noklusējuma; pašām Silo lietotnēm tas nav nepieciešams."
     }
   ],
   "web.setup.choices.lede": [
@@ -199181,16 +199339,34 @@
       "value": "Izlaist ievadus un titrus"
     }
   ],
+  "web.setup.choices.pushAllow": [
+    {
+      "type": 0,
+      "value": "Atļaut"
+    }
+  ],
+  "web.setup.choices.pushDeny": [
+    {
+      "type": 0,
+      "value": "Neatļaut"
+    }
+  ],
   "web.setup.choices.pushDescription": [
     {
       "type": 0,
-      "value": "Sūta paziņojumus uz iOS un Android lietotnēm, izmantojot Silo releja pakalpojumu."
+      "value": "Lai sasniegtu iOS un Android lietotnes, Silo serveris nosūta pieprasījumu caur Silo projekta push releju un pēc tam caur Apple vai Google. Relejs nekad nesaņem satura nosaukumus, ziņojumu tekstu vai cilvēku vārdus. Lietotne saturu ielādē no jūsu servera."
     }
   ],
-  "web.setup.choices.pushLabel": [
+  "web.setup.choices.pushRequired": [
     {
       "type": 0,
-      "value": "Mobilie paziņojumi"
+      "value": "Izvēlieties, vai atļaut paziņojumus tālrunī un planšetdatorā."
+    }
+  ],
+  "web.setup.choices.pushTitle": [
+    {
+      "type": 0,
+      "value": "Vai atļaut paziņojumus tālrunī un planšetdatorā?"
     }
   ],
   "web.setup.choices.reload": [
@@ -199733,61 +199909,6 @@
       "value": "Pievienojiet savu multividi"
     }
   ],
-  "web.setup.media.add": [
-    {
-      "type": 6,
-      "value": "count",
-      "options": {
-        "zero": {
-          "value": [
-            {
-              "type": 0,
-              "value": "Pievienot "
-            },
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": " bibliotēkas"
-            }
-          ]
-        },
-        "one": {
-          "value": [
-            {
-              "type": 0,
-              "value": "Pievienot "
-            },
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": " bibliotēku"
-            }
-          ]
-        },
-        "other": {
-          "value": [
-            {
-              "type": 0,
-              "value": "Pievienot "
-            },
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": " bibliotēkas"
-            }
-          ]
-        }
-      },
-      "offset": 0,
-      "pluralType": "cardinal"
-    }
-  ],
   "web.setup.media.addFailed": [
     {
       "type": 0,
@@ -199996,6 +200117,12 @@
       "value": "path"
     }
   ],
+  "web.setup.playback.about": [
+    {
+      "type": 0,
+      "value": "Lielākā daļa failu tiek atskaņoti tādi, kādi tie ir. Ja ierīce kādu failu nevar atskaņot, Silo to pārkodē skatīšanās laikā. Ar grafikas karti tas notiek daudz ātrāk."
+    }
+  ],
   "web.setup.playback.allow4kDescription": [
     {
       "type": 0,
@@ -200032,6 +200159,12 @@
       "value": "Notiek aparatūras noteikšana…"
     }
   ],
+  "web.setup.playback.downloadsDescription": [
+    {
+      "type": 0,
+      "value": "Lietotāji var saglabāt filmas un seriālus, lai tos skatītos bezsaistē. Ja ierīcei tas nepieciešams, Silo izveido mazāku vai saderīgāku kopiju."
+    }
+  ],
   "web.setup.playback.ffmpegPathDescription": [
     {
       "type": 0,
@@ -200058,6 +200191,252 @@
       "value": "Vairāk opciju sadaļā „Administrēšana › Iestatījumi › Atskaņošana”."
     }
   ],
+  "web.setup.playback.fourK.about": [
+    {
+      "type": 0,
+      "value": "Ne visas ierīces var atskaņot 4K failus. To pārkodēšana skatīšanās laikā ir smagākais darbs, ko veic Silo."
+    }
+  ],
+  "web.setup.playback.fourK.allow": [
+    {
+      "type": 0,
+      "value": "Atļaut"
+    }
+  ],
+  "web.setup.playback.fourK.deny": [
+    {
+      "type": 0,
+      "value": "Neatļaut"
+    }
+  ],
+  "web.setup.playback.fourK.ifNot": [
+    {
+      "type": 0,
+      "value": "Ja to neatļausiet, 4K fails tiks atskaņots tikai ierīcēs, kas to atbalsta, ja vien jums nav arī zemākas kvalitātes versijas."
+    }
+  ],
+  "web.setup.playback.fourK.required": [
+    {
+      "type": 0,
+      "value": "Izvēlieties, vai Silo drīkst pārkodēt 4K video."
+    }
+  ],
+  "web.setup.playback.fourK.title": [
+    {
+      "type": 0,
+      "value": "Vai ļaut Silo pārkodēt 4K video?"
+    }
+  ],
+  "web.setup.playback.fourK.withCard": [
+    {
+      "type": 0,
+      "value": "Ar jūsu grafikas karti tas ir praktiski izdarāms, tāpēc ieteicams to atļaut."
+    }
+  ],
+  "web.setup.playback.fourK.withoutCard": [
+    {
+      "type": 0,
+      "value": "Bez grafikas kartes lielākā daļa serveru netiek līdzi, tāpēc atskaņošana var apstāties."
+    }
+  ],
+  "web.setup.playback.gpu.blockedTitle": [
+    {
+      "type": 0,
+      "value": "Silo vēl nevar izmantot jūsu "
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": " grafikas karti"
+    }
+  ],
+  "web.setup.playback.gpu.checking": [
+    {
+      "type": 0,
+      "value": "Notiek grafikas kartes pārbaude…"
+    }
+  ],
+  "web.setup.playback.gpu.decidedBody": [
+    {
+      "type": 0,
+      "value": "Jūsu atskaņošanas iestatījumi vai pārkodēšanas mezgli nosaka, kā Silo pārkodē video. Pēc iestatīšanas tos varat mainīt administrēšanas sadaļā."
+    }
+  ],
+  "web.setup.playback.gpu.decidedTitle": [
+    {
+      "type": 0,
+      "value": "Video pārkodēšana jau ir iestatīta"
+    }
+  ],
+  "web.setup.playback.gpu.errorHide": [
+    {
+      "type": 0,
+      "value": "Paslēpt kļūdu"
+    }
+  ],
+  "web.setup.playback.gpu.errorShow": [
+    {
+      "type": 0,
+      "value": "Rādīt kļūdu"
+    }
+  ],
+  "web.setup.playback.gpu.failedBody": [
+    {
+      "type": 0,
+      "value": "Silo to redz, taču testa pārkodēšana neizdevās. Kamēr tas nav novērsts, Silo pārkodē video ar procesoru."
+    }
+  ],
+  "web.setup.playback.gpu.failedTitle": [
+    {
+      "type": 0,
+      "value": "Jūsu "
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": " grafikas karte neizturēja testu"
+    }
+  ],
+  "web.setup.playback.gpu.failedTitleGeneric": [
+    {
+      "type": 0,
+      "value": "Jūsu grafikas karte neizturēja testu"
+    }
+  ],
+  "web.setup.playback.gpu.guide": [
+    {
+      "type": 0,
+      "value": "Lasīt pilno ceļvedi"
+    }
+  ],
+  "web.setup.playback.gpu.noDriverBody": [
+    {
+      "type": 0,
+      "value": "Tā ir šajā serverī, taču tās draiveris nedarbojas. Iestatiet serverī "
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": " draiveri un pēc tam restartējiet Silo."
+    }
+  ],
+  "web.setup.playback.gpu.noPermissionBody": [
+    {
+      "type": 0,
+      "value": "Tā ir šajā serverī, taču kontam, ar kuru darbojas Silo, nav atļaujas to izmantot."
+    }
+  ],
+  "web.setup.playback.gpu.noneBody": [
+    {
+      "type": 0,
+      "value": "Silo pārkodē video ar procesoru. Tas darbojas, lai gan ar 4K var rasties grūtības. Ja šajā serverī ir grafikas karte, "
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "piešķiriet Silo piekļuvi tai"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.setup.playback.gpu.noneTitle": [
+    {
+      "type": 0,
+      "value": "Grafikas karte nav atrasta"
+    }
+  ],
+  "web.setup.playback.gpu.notSharedBody": [
+    {
+      "type": 0,
+      "value": "Tā ir šajā serverī, taču Silo konteineram nav piekļuves tai."
+    }
+  ],
+  "web.setup.playback.gpu.readyBody": [
+    {
+      "type": 0,
+      "value": "Silo veica testa pārkodēšanu un izmantos šo karti, pārkodējot video."
+    }
+  ],
+  "web.setup.playback.gpu.readyTitle": [
+    {
+      "type": 0,
+      "value": "Jūsu "
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": " grafikas karte ir gatava"
+    }
+  ],
+  "web.setup.playback.gpu.readyTitleGeneric": [
+    {
+      "type": 0,
+      "value": "Jūsu grafikas karte ir gatava"
+    }
+  ],
+  "web.setup.playback.gpu.stepCompose": [
+    {
+      "type": 0,
+      "value": "Failā docker-compose.yml noņemiet simbolu # šo rindiņu sākumā. Ja šo rindiņu tur nav, pievienojiet tās Silo pakalpojuma sadaļā:"
+    }
+  ],
+  "web.setup.playback.gpu.stepRestart": [
+    {
+      "type": 0,
+      "value": "Tajā pašā mapē izpildiet:"
+    }
+  ],
+  "web.setup.playback.gpu.stepToolkit": [
+    {
+      "type": 0,
+      "value": "Instalējiet serverī "
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "NVIDIA Container Toolkit"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.setup.playback.gpu.stepWait": [
+    {
+      "type": 0,
+      "value": "Silo tiks restartēts, un šī lapa atjaunināsies automātiski."
+    }
+  ],
+  "web.setup.playback.gpu.unknownTitle": [
+    {
+      "type": 0,
+      "value": "Silo neizdevās pārbaudīt, vai ir grafikas karte"
+    }
+  ],
   "web.setup.playback.gpuToneMapAvailable": [
     {
       "type": 0,
@@ -200080,6 +200459,12 @@
     {
       "type": 0,
       "value": "Pārbaudīts aparatūras toņu kartētājs vēl nav atrasts; ieslēgt to šeit nekaitēs."
+    }
+  ],
+  "web.setup.playback.heading": [
+    {
+      "type": 0,
+      "value": "Atskaņošanas iestatīšana"
     }
   ],
   "web.setup.playback.hwAccelDescription": [
@@ -200180,6 +200565,12 @@
       "value": "Konts"
     }
   ],
+  "web.setup.progress.ai": [
+    {
+      "type": 0,
+      "value": "MI"
+    }
+  ],
   "web.setup.progress.choices": [
     {
       "type": 0,
@@ -200196,6 +200587,12 @@
     {
       "type": 0,
       "value": "Multivide"
+    }
+  ],
+  "web.setup.progress.playback": [
+    {
+      "type": 0,
+      "value": "Atskaņošana"
     }
   ],
   "web.setup.rail.account": [
@@ -200264,6 +200661,18 @@
       "value": "Pievienot bibliotēku"
     }
   ],
+  "web.setup.ready.addressAway": [
+    {
+      "type": 0,
+      "value": "Ārpus mājām"
+    }
+  ],
+  "web.setup.ready.addressHome": [
+    {
+      "type": 0,
+      "value": "Mājās"
+    }
+  ],
   "web.setup.ready.copied": [
     {
       "type": 0,
@@ -200280,6 +200689,12 @@
     {
       "type": 0,
       "value": "Instalējiet Silo lietotni, ievadiet šo adresi un pierakstieties ar tikko izveidoto kontu."
+    }
+  ],
+  "web.setup.ready.deviceBodyBoth": [
+    {
+      "type": 0,
+      "value": "Instalējiet Silo lietotni, ievadiet vienu no šīm adresēm un pierakstieties ar tikko izveidoto kontu."
     }
   ],
   "web.setup.ready.deviceLocalhost": [
@@ -200306,6 +200721,12 @@
     {
       "type": 0,
       "value": "Atvērt sadaļu „Sākums”"
+    }
+  ],
+  "web.setup.ready.ledeArriving": [
+    {
+      "type": 0,
+      "value": "Kamēr Silo ielādē plakātus, parādās pirmie vienumi. Varat sākt skatīties jau tagad."
     }
   ],
   "web.setup.ready.ledeDone": [
@@ -200338,6 +200759,12 @@
       "value": "Jūsu bibliotēkas"
     }
   ],
+  "web.setup.ready.looking": [
+    {
+      "type": 0,
+      "value": "Notiek jūsu satura meklēšana…"
+    }
+  ],
   "web.setup.ready.nextDownloads": [
     {
       "type": 0,
@@ -200362,6 +200789,12 @@
       "value": "Silo to neatrada, tāpēc video tiek konvertēts procesorā"
     }
   ],
+  "web.setup.ready.nextGraphicsWaiting": [
+    {
+      "type": 0,
+      "value": "Kamēr karte nav iestatīta, Silo pārkodē video ar procesoru"
+    }
+  ],
   "web.setup.ready.nextHistory": [
     {
       "type": 0,
@@ -200384,6 +200817,18 @@
     {
       "type": 0,
       "value": "Piešķiriet katram savu kontu"
+    }
+  ],
+  "web.setup.ready.nextNotifications": [
+    {
+      "type": 0,
+      "value": "Iestatīt paziņojumus"
+    }
+  ],
+  "web.setup.ready.nextNotificationsDetail": [
+    {
+      "type": 0,
+      "value": "E-pasts, Discord, webhook un pārlūkprogrammas paziņojumi"
     }
   ],
   "web.setup.ready.nextRemote": [
@@ -200456,16 +200901,80 @@
       "value": "Notiek skenēšana…"
     }
   ],
-  "web.setup.ready.waitingForPosters": [
-    {
-      "type": 0,
-      "value": "Plakāti šeit parādīsies, kad Silo atradīs jūsu filmas un seriālus."
-    }
-  ],
   "web.setup.ready.watch": [
     {
       "type": 0,
       "value": "Sākt skatīties"
+    }
+  ],
+  "web.setup.s3.body": [
+    {
+      "type": 0,
+      "value": "Silo pārbauda krātuvi, saglabā šos iestatījumus un automātiski restartējas, pēc tam iestatīšana turpinās. Ja vēlaties izmantot S3, izvēlieties to tagad; vēlāka pāreja nozīmē failu kopēšanu."
+    }
+  ],
+  "web.setup.s3.bucketHint": [
+    {
+      "type": 0,
+      "value": "Atstājiet publisko piekļuvi izslēgtu. Silo pēc noklusējuma šeit glabā privātos failus un izsniedz saites, kuru derīgums beidzas."
+    }
+  ],
+  "web.setup.s3.endpointHint": [
+    {
+      "type": 0,
+      "value": "Tālruņi, televizori un pārlūkprogrammas lejupielādē plakātus tieši no šīs adreses. Neizmantojiet adresi, kurai var piekļūt tikai šis serveris."
+    }
+  ],
+  "web.setup.s3.folderHint": [
+    {
+      "type": 0,
+      "value": "Nav obligāti. Silo tajā izveido mapi attēliem un vēl vienu privātiem failiem vai, ja lauks ir tukšs, krātuves augšējā līmenī."
+    }
+  ],
+  "web.setup.s3.keysRequired": [
+    {
+      "type": 0,
+      "value": "Ievadiet piekļuves atslēgu un slepeno atslēgu."
+    }
+  ],
+  "web.setup.s3.more": [
+    {
+      "type": 0,
+      "value": "Citas opcijas"
+    }
+  ],
+  "web.setup.s3.privateBucket": [
+    {
+      "type": 0,
+      "value": "Krātuve privātiem failiem"
+    }
+  ],
+  "web.setup.s3.privateBucketHint": [
+    {
+      "type": 0,
+      "value": "Profila attēliem un problēmu ziņojumiem; nepieciešama, ja galveno krātuvi var lasīt jebkurš. Atstājiet tukšu, lai tos glabātu atsevišķā mapē tajā pašā krātuvē."
+    }
+  ],
+  "web.setup.s3.privateFailed": [
+    {
+      "type": 0,
+      "value": "Privāto failu krātuves pārbaude neizdevās: "
+    },
+    {
+      "type": 1,
+      "value": "message"
+    }
+  ],
+  "web.setup.s3.submit": [
+    {
+      "type": 0,
+      "value": "Pārbaudīt un izmantot S3"
+    }
+  ],
+  "web.setup.s3.title": [
+    {
+      "type": 0,
+      "value": "Saglabāt attēlus S3 krātuvē"
     }
   ],
   "web.setup.server.footnote": [
