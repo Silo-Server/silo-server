@@ -10,6 +10,7 @@ import {
 import type { BooksHome } from "./booksHome";
 import type { ProgressList } from "./progress";
 import { catalogKeys, progressKeys, sectionKeys } from "./keys";
+import { isBooksHomeQueryKey } from "@/lib/queryInvalidation";
 import { updateCachedEdition } from "./mediaSurfaceRefresh";
 
 export interface PlaybackProgressSnapshot {
@@ -85,7 +86,7 @@ type Card = Pick<
 /** The cards of a cached BooksHome, which come in several lists. */
 function updateBooksHomes(queryClient: QueryClient, updated: (card: Card) => Card) {
   const homes = queryClient.getQueryCache().findAll({
-    predicate: ({ queryKey }) => queryKey[0] === sectionKeys.all[0] && queryKey[3] === "books-home",
+    predicate: ({ queryKey }) => isBooksHomeQueryKey(queryKey),
   });
   for (const query of homes) {
     const home = query.state.data as BooksHome | undefined;

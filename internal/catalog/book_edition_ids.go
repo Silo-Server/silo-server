@@ -78,6 +78,22 @@ func BookIDsMovedSince(ctx context.Context, q rowQuerier, ids []string, at time.
 	return moved, nil
 }
 
+// OnlyEditions returns, by ids[i], the one edition of kinds[i] in the book books[i]. An
+// entry whose book has none or several of the kind is left out. State kept on an
+// edition's ID, such as progress, cannot follow it to a book.
+func OnlyEditions(ctx context.Context, q rowQuerier, ids, books, kinds []string) (map[string]string, error) {
+	editions, err := queryIDPairs(ctx, q, `
+		SELECT saved.id, MIN(be.edition_content_id)
+		FROM unnest($1::text[], $2::text[], $3::text[]) AS saved(id, book, kind)
+		JOIN book_editions be ON be.work_content_id = saved.book
+		JOIN media_items edition ON edition.content_id = be.edition_content_id AND edition.type = saved.kind
+		GROUP BY saved.id HAVING COUNT(*) = 1`, ids, books, kinds)
+	if err != nil {
+		return nil, fmt.Errorf("finding the editions of books: %w", err)
+	}
+	return editions, nil
+}
+
 // PresentItemIDs returns ids with the item that stands for each now, in order and
 // once: the book of an edition, the present ID of a book that has another one by
 // now, and any other ID unchanged. It is for lists of IDs that were saved.

@@ -2,7 +2,7 @@ import { useMemo, useRef, useState, type MouseEvent, type ReactNode } from "reac
 import { Link } from "react-router";
 import { BookOpen, Info, Pause, Play } from "lucide-react";
 
-import type { ItemDetail } from "@/api/types";
+import type { BookFormat, ItemDetail } from "@/api/types";
 import MediaItemMenu from "@/components/MediaItemMenu";
 import ViewTransitionLink from "@/components/ViewTransitionLink";
 import type { BookItem, BooksHomeSeries } from "@/hooks/queries/booksHome";
@@ -23,6 +23,8 @@ import SeriesRow from "./SeriesRow";
 
 /** How many other started books show before "Show more". */
 const OTHERS_SHOWN = 4;
+/** With this many beside the current one, a format can have more in progress than the server sends. */
+const OTHERS_SENT = 19;
 
 function percentOf(position: number | undefined, duration: number | undefined): number {
   if (!position || !duration || duration <= 0) return 0;
@@ -101,10 +103,12 @@ interface CurrentBookProps {
   books: BookItem[];
   series?: BooksHomeSeries;
   libraryId: number;
+  /** The one format that the page shows, if it shows one. */
+  format?: BookFormat;
 }
 
 /** The book in progress, ready to go on with, its place in its series, and the other started ones. */
-export default function CurrentBook({ books, series, libraryId }: CurrentBookProps) {
+export default function CurrentBook({ books, series, libraryId, format }: CurrentBookProps) {
   const t = useT();
   const [current, ...others] = books;
   if (!current) return null;
@@ -142,7 +146,9 @@ export default function CurrentBook({ books, series, libraryId }: CurrentBookPro
       >
         <ResumeControls item={current} libraryId={libraryId} />
       </BookPanel>
-      {others.length > 0 ? <OtherBooks books={others} libraryId={libraryId} /> : null}
+      {others.length > 0 ? (
+        <OtherBooks books={others} libraryId={libraryId} format={format} />
+      ) : null}
     </section>
   );
 }
@@ -309,7 +315,15 @@ export function SecondButton({
   );
 }
 
-function OtherBooks({ books, libraryId }: { books: BookItem[]; libraryId: number }) {
+function OtherBooks({
+  books,
+  libraryId,
+  format,
+}: {
+  books: BookItem[];
+  libraryId: number;
+  format?: BookFormat;
+}) {
   const t = useT();
   const [all, setAll] = useState(false);
   const shown = all ? books : books.slice(0, OTHERS_SHOWN);
@@ -331,6 +345,20 @@ function OtherBooks({ books, libraryId }: { books: BookItem[]; libraryId: number
         >
           {t("web.books.home.showMore")}
         </button>
+      ) : null}
+      {all && books.length >= OTHERS_SENT ? (
+        <Link
+          to={`/library/${libraryId}?${new URLSearchParams({
+            tab: "library",
+            ...(format && { format }),
+            "groups[0][rules][0][field]": "in_progress",
+            "groups[0][rules][0][op]": "is",
+            "groups[0][rules][0][value]": "true",
+          }).toString()}`}
+          className="text-muted-foreground hover:text-foreground mt-1 inline-flex min-h-11 items-center text-sm font-semibold transition-colors"
+        >
+          {t("web.books.home.viewAll")}
+        </Link>
       ) : null}
     </div>
   );

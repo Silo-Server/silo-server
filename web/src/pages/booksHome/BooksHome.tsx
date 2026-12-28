@@ -39,7 +39,12 @@ export default function BooksHome({ home, libraryId, seriesTitle, format }: Book
   const watchlist = suggested?.reason === "watchlist" ? home.watchlist.slice(1) : home.watchlist;
   return (
     <div className="space-y-11 px-4 pt-4 sm:px-6 lg:px-10 xl:px-12">
-      <CurrentBook books={home.inProgress} series={home.currentSeries} libraryId={libraryId} />
+      <CurrentBook
+        books={home.inProgress}
+        series={home.currentSeries}
+        libraryId={libraryId}
+        format={format}
+      />
       {suggested ? (
         <SuggestedBook item={suggested.item} reason={suggested.reason} libraryId={libraryId} />
       ) : null}

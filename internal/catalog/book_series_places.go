@@ -45,7 +45,7 @@ func (p SeriesPlace) MissingPositions() []int {
 		before, after := p.Books[i-1].Position, p.Books[i].Position
 		// The numbers come from files. Counting does not end where a float64 no longer
 		// tells n from n+1, and NaN passes no comparison.
-		if !(after-before <= longestSeriesGap+1) || math.Abs(before) > maxSeriesPosition || math.Abs(after) > maxSeriesPosition {
+		if !(math.Ceil(after)-math.Floor(before)-1 <= longestSeriesGap) || math.Abs(before) > maxSeriesPosition || math.Abs(after) > maxSeriesPosition {
 			continue
 		}
 		for n := int(math.Floor(before)) + 1; float64(n) < after; n++ {

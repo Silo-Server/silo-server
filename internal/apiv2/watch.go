@@ -270,7 +270,7 @@ type WatchedInput struct {
 // MarkWatchedInput is a WatchedInput that can say which format of a book is finished.
 type MarkWatchedInput struct {
 	WatchedInput
-	Format string `query:"format" enum:"audiobook,ebook" doc:"For a book, the format its card describes (book.format): marks the edition the card describes instead of the one the play button of the book's page opens. Other items ignore it. Send it only when getHomeCapabilities reports books_home; an older server rejects the parameter" example:"ebook"`
+	Format string `query:"format" enum:"audiobook,ebook" doc:"For a book, the card's book.format: marks the edition the card describes instead of the one the book page's play button opens. Ignored for other item types. Send only when getHomeCapabilities reports books_home; older servers reject this parameter." example:"ebook"`
 }
 
 // PatchWatchedInput updates watched and unwatched state for up to 100 targets

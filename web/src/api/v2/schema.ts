@@ -216516,7 +216516,7 @@ export interface operations {
   markWatched: {
     parameters: {
       query?: {
-        /** @description For a book, the format its card describes (book.format): marks the edition the card describes instead of the one the play button of the book's page opens. Other items ignore it. Send it only when getHomeCapabilities reports books_home; an older server rejects the parameter */
+        /** @description For a book, the card's book.format: marks the edition the card describes instead of the one the book page's play button opens. Ignored for other item types. Send only when getHomeCapabilities reports books_home; older servers reject this parameter. */
         format?: "audiobook" | "ebook";
         /** @description For a book, the library it was opened from. When the server scopes versions to the library a title is opened from, marking the book finished marks the edition its page opens in that library. Other items ignore it */
         library_id?: string;
