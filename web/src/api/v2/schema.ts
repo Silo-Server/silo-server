@@ -13185,7 +13185,7 @@ export interface paths {
     /** List every library in sort order, with its presigned poster URL. */
     get: operations["listLibraries"];
     put?: never;
-    /** Create a library, seed its sections and provider chain, and queue its first scan. */
+    /** Create a library, seed its sections and provider chain, and queue its first scan. A library created with enabled false is not scanned until it is enabled. */
     post: operations["createLibrary"];
     delete?: never;
     options?: never;
@@ -13207,7 +13207,7 @@ export interface paths {
     delete: operations["deleteLibrary"];
     options?: never;
     head?: never;
-    /** Update a library; omitted members are unchanged. A changed path set queues a rescan and a changed language a quick metadata refresh. */
+    /** Update a library; omitted members are unchanged. Enabling a library or changing its path set queues a scan; while the library is off, a changed path set waits until it is enabled. A changed language queues a quick metadata refresh. */
     patch: operations["updateLibrary"];
     trace?: never;
   };
@@ -42921,7 +42921,10 @@ export interface components {
        * @example false
        */
       dialogue_processing_enabled?: boolean;
-      /** @example true */
+      /**
+       * @description Turning a library on queues a scan
+       * @example true
+       */
       enabled?: boolean;
       /**
        * @description tvdb, tmdb, or empty for the library's provider order; a change queues a full metadata refresh that renumbers the library's shows

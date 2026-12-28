@@ -80,7 +80,7 @@ type LibraryUpdate struct {
 	Paths                     *[]string `json:"paths,omitempty" nullable:"false" minItems:"1" doc:"Replaces every root. A changed set queues a scan, or is scanned once the library is enabled if it is off. A new path must be absolute; a relative path the library already has is accepted." example:"[\"/media/movies\"]"`
 	Type                      *string   `json:"type,omitempty" nullable:"false" minLength:"1" example:"movies"`
 	Name                      *string   `json:"name,omitempty" nullable:"false" minLength:"1" example:"Movies"`
-	Enabled                   *bool     `json:"enabled,omitempty" nullable:"false" example:"true"`
+	Enabled                   *bool     `json:"enabled,omitempty" nullable:"false" doc:"Turning a library on queues a scan" example:"true"`
 	MetadataLanguage          *string   `json:"metadata_language,omitempty" nullable:"false" pattern:"^(?:[a-z]{2})?$" doc:"Lowercase ISO 639-1 code from the supported list; a change queues a quick metadata refresh" example:"en"`
 	AutoTranslateMetadata     *bool     `json:"auto_translate_metadata,omitempty" nullable:"false" example:"false"`
 	ChapterThumbnailsEnabled  *bool     `json:"chapter_thumbnails_enabled,omitempty" nullable:"false" example:"false"`
@@ -652,13 +652,13 @@ func registerLibraries(reg *Registry) {
 		"List every library in sort order, with its presigned poster URL.")), reg.listLibraries)
 
 	create := humaOp(http.MethodPost, Prefix+"/libraries", opCreateLibrary, "libraries",
-		"Create a library, seed its sections and provider chain, and queue its first scan.")
+		"Create a library, seed its sections and provider chain, and queue its first scan. A library created with enabled false is not scanned until it is enabled.")
 	create.DefaultStatus = http.StatusCreated
 	create.Errors = []int{http.StatusConflict}
 	Register(reg, admin(create), reg.createLibrary)
 
 	update := humaOp(http.MethodPatch, Prefix+"/libraries/{id}", opUpdateLibrary, "libraries",
-		"Update a library; omitted members are unchanged. A changed path set queues a rescan and a changed language a quick metadata refresh.")
+		"Update a library; omitted members are unchanged. Enabling a library or changing its path set queues a scan; while the library is off, a changed path set waits until it is enabled. A changed language queues a quick metadata refresh.")
 	update.Errors = []int{http.StatusConflict}
 	Register(reg, admin(update), reg.updateLibrary)
 

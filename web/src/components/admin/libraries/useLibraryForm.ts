@@ -263,7 +263,7 @@ export function useLibraryForm({
       next.paths = t("web.admin.common.libraryEditor.errors.pathsRequired");
     // The server keeps accepting a relative folder the library already has.
     else if (
-      paths.some((p) => p.trim() && !p.trim().startsWith("/") && !library?.paths.includes(p))
+      paths.map((p) => p.trim()).some((p) => p && !p.startsWith("/") && !library?.paths.includes(p))
     )
       next.paths = t("web.admin.common.folderBrowser.absolutePath");
     return next;

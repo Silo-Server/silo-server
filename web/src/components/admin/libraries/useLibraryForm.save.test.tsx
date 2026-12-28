@@ -105,6 +105,25 @@ describe("saving library processing settings", () => {
   );
 });
 
+it("refuses a new relative folder but keeps one the library already has", () => {
+  const library = { id: 1, name: "Movies", type: "movies", paths: ["old/movies"] } as Library;
+  const { result } = renderHook(() => useLibraryForm({ library }));
+  const submitWith = (path: string) => {
+    act(() => result.current.updatePath(0, path));
+    act(() => {
+      result.current.submit();
+    });
+  };
+
+  submitWith("new/movies");
+  expect(result.current.errors.paths).toBeTruthy();
+  expect(mutate).not.toHaveBeenCalled();
+
+  submitWith("old/movies ");
+  expect(result.current.errors.paths).toBeUndefined();
+  expect(mutate).toHaveBeenCalledOnce();
+});
+
 describe("seek preview switch", () => {
   const movies = { id: 1, name: "Movies", type: "movies", paths: ["/media"] } as Library;
 

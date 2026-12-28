@@ -58825,6 +58825,7 @@
             "type": "boolean"
           },
           "enabled": {
+            "description": "Turning a library on queues a scan",
             "examples": [
               true
             ],
@@ -267073,7 +267074,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Create a library, seed its sections and provider chain, and queue its first scan.",
+        "summary": "Create a library, seed its sections and provider chain, and queue its first scan. A library created with enabled false is not scanned until it is enabled.",
         "tags": [
           "libraries"
         ],
@@ -270243,7 +270244,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Update a library; omitted members are unchanged. A changed path set queues a rescan and a changed language a quick metadata refresh.",
+        "summary": "Update a library; omitted members are unchanged. Enabling a library or changing its path set queues a scan; while the library is off, a changed path set waits until it is enabled. A changed language queues a quick metadata refresh.",
         "tags": [
           "libraries"
         ],
