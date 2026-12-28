@@ -89,6 +89,7 @@ var settingRulesByPage = []struct {
 		"server.public_url":        SettingServerSpecific,
 		"server.local_url":         SettingServerSpecific,
 		"clientip.trusted_proxies": SettingPortable,
+		"clientip.local_networks":  SettingPortable,
 		"database.":                SettingServerSpecific,
 		"redis.":                   SettingServerSpecific,
 		"userdb.":                  SettingServerSpecific,
