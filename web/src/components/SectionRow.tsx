@@ -14,9 +14,11 @@ import { useEpisodeSpoilerPrefs } from "@/hooks/useEpisodeSpoilerPrefs";
 import { sectionRowHeight, sectionRowShape } from "@/lib/sectionRowShape";
 import { useSectionTitle } from "@/lib/sectionTitle";
 import { useT } from "@/i18n";
+import { hasSquareCover } from "@/lib/books";
 import {
   carouselCardWidthClasses,
   shortcutLabel,
+  squareCarouselCardWidthClasses,
   WIDE_CAROUSEL_CARD_WIDTH_CLASSES,
 } from "@/lib/uiCustomization";
 import { initialCarouselSlideCount, visibleCarouselSlideCount } from "@/lib/carouselWindow";
@@ -119,8 +121,17 @@ export default memo(function SectionRow({
     [section, cardPresentation.poster_size],
   );
   const slideSize = shape.cardSize;
-  const cardWidthClasses =
-    slideSize === "wide" ? WIDE_CAROUSEL_CARD_WIDTH_CLASSES : carouselCardWidthClasses(slideSize);
+  // A square cover takes a wider card, so that it is as tall as the posters beside it.
+  const cardWidthClasses = useMemo(
+    () =>
+      section.items.map((item) => {
+        if (slideSize === "wide") return WIDE_CAROUSEL_CARD_WIDTH_CLASSES;
+        return hasSquareCover(item)
+          ? squareCarouselCardWidthClasses(slideSize)
+          : carouselCardWidthClasses(slideSize);
+      }),
+    [section.items, slideSize],
+  );
   const isProgressRow = isProgressSectionType(section.section_type);
   // One spoiler lookup per row rather than one per card.
   const { hideImages, hideOverviews } = useEpisodeSpoilerPrefs({ enabled: isProgressRow });
@@ -178,7 +189,11 @@ export default memo(function SectionRow({
             />
           ))
         : section.items.map((item, index) => (
-            <div key={`${item.content_id}-${index}`} className={cardWidthClasses} role="listitem">
+            <div
+              key={`${item.content_id}-${index}`}
+              className={cardWidthClasses[index]}
+              role="listitem"
+            >
               <SectionItemCard
                 item={item}
                 libraryId={cardLibraryId}

@@ -36,8 +36,8 @@ import { readingArrowKey } from "@/lib/direction";
  */
 export interface MediaCarouselWindowing {
   initialCount: number;
-  /** Width classes matching each slide's own outer width. */
-  placeholderClassName: string;
+  /** Width classes matching each slide's own outer width: one for all, or one for each. */
+  placeholderClassName: string | readonly string[];
 }
 
 interface CarouselSlide {
@@ -149,7 +149,7 @@ const CarouselSlideList = memo(function CarouselSlideList({
   slides: CarouselSlide[];
   className: string;
   windowInitialCount?: number;
-  windowPlaceholderClassName?: string;
+  windowPlaceholderClassName?: string | readonly string[];
   onNearEnd?: () => void;
 }) {
   const windowed = windowInitialCount !== undefined && windowPlaceholderClassName !== undefined;
@@ -239,7 +239,13 @@ const CarouselSlideList = memo(function CarouselSlideList({
           </li>
         ) : (
           <li key={slide.key} className="embla__slide shrink-0" aria-hidden="true">
-            <div className={windowPlaceholderClassName} />
+            <div
+              className={
+                typeof windowPlaceholderClassName === "string"
+                  ? windowPlaceholderClassName
+                  : windowPlaceholderClassName?.[index]
+              }
+            />
           </li>
         ),
       )}

@@ -126,13 +126,15 @@ export function partWayPercent(ratio: number): number {
   return Math.min(99, Math.max(1, Math.round(ratio * 100)));
 }
 
+const BOOK_TYPES: ReadonlySet<string> = new Set(["book", "audiobook", "ebook"]);
+
 /** Between an upright cover, about 2 to 3, and a square one. */
 const SQUARE_COVER_RATIO = 0.84;
 
 /**
  * Whether a card's cover is square, as audiobooks are sold, rather than upright. The server names
  * no shape, but the cover's thumbhash tells it before the image loads. Without one, only a book
- * that is an audiobook and nothing else is taken to be square.
+ * that is an audiobook and nothing else is taken to be square. Other titles have upright posters.
  */
 export function hasSquareCover(item: {
   type: string;
@@ -140,6 +142,7 @@ export function hasSquareCover(item: {
   poster_thumbhash?: string;
   book?: { formats: string[] };
 }): boolean {
+  if (!BOOK_TYPES.has(item.type)) return false;
   const ratio = thumbhashAspectRatio(item.poster_thumbhash);
   if (ratio !== null) return ratio >= SQUARE_COVER_RATIO;
   if (item.type === "audiobook") return !item.work_id;

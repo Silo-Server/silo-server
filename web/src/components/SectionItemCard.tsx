@@ -19,6 +19,7 @@ import {
   upcomingBadgeLabel,
 } from "@/lib/upcomingEventPresentation";
 import type { SectionItem } from "@/api/types";
+import { hasSquareCover } from "@/lib/books";
 import { cn } from "@/lib/utils";
 import { buildItemHref, cardPlay } from "@/lib/mediaNavigation";
 import { BookFormatIcons, BOOK_CARD_META_CLASS, bookCardStatus } from "@/components/BookCardLine";
@@ -87,6 +88,7 @@ export default memo(function SectionItemCard({
             alt={item.title}
             mediaType={item.type}
             thumbhash={item.poster_thumbhash}
+            square={hasSquareCover(item)}
             lazy
             priority={priority}
           >

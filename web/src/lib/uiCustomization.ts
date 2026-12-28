@@ -272,6 +272,18 @@ export function carouselCardWidthClasses(size: PosterSize): string {
   }
 }
 
+/** carouselCardWidthClasses for a square cover: half as wide again, so as tall as a 2:3 poster. */
+export function squareCarouselCardWidthClasses(size: PosterSize): string {
+  switch (size) {
+    case "compact":
+      return "w-[180px] shrink-0 sm:w-[210px] lg:w-[240px]";
+    case "large":
+      return "w-[255px] shrink-0 sm:w-[292.5px] lg:w-[330px]";
+    default:
+      return "w-[210px] shrink-0 sm:w-[240px] lg:w-[277.5px]";
+  }
+}
+
 /** Width classes of wide (16:9) carousel cards such as Continue Watching episodes. */
 export const WIDE_CAROUSEL_CARD_WIDTH_CLASSES = "w-[260px] shrink-0 sm:w-[315px]";
 
