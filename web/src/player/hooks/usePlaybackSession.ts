@@ -1152,6 +1152,20 @@ export function usePlaybackSession(
           ? { ...answered, stream: playing.stream, timeline: playing.timeline }
           : answered;
       if (!inPlace) {
+        // A local seek can land and keep playing on the outgoing file while
+        // the version starts. The queued pick still owes that last position
+        // until the replacement remux itself reaches it.
+        if (
+          startingRef.current?.pendingQuality &&
+          replanPositionRef.current?.source === "playback" &&
+          !plan.timeline.can_seek_anywhere
+        ) {
+          replanPositionRef.current = {
+            source: "seek",
+            revision: planRevisionRef.current,
+            reanchor: false,
+          };
+        }
         // Any other adopted plan proves the server is reachable and replaces
         // the transport, so it also ends a reconnect in progress. The new
         // transport plays only if the viewer was playing when the connection

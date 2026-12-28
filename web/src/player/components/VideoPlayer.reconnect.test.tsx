@@ -766,17 +766,18 @@ describe("seeking during a version switch or audio change", () => {
     outgoingDirect = false,
     chooseLater = false,
   } = {}) {
+    const stream = remuxPlan();
     const outgoing = outgoingDirect
-      ? directPlan({ available_qualities: remuxPlan().available_qualities })
-      : remuxPlan();
+      ? directPlan({ available_qualities: stream.available_qualities })
+      : stream;
     const replacement = directPlan({
       session_id: "session-2",
       requested_media_file_id: 8,
       effective_media_file_id: 8,
       available_qualities: outgoing.available_qualities,
-      delivery: remux ? outgoing.delivery : "original_http",
+      delivery: remux ? stream.delivery : "original_http",
       timeline: remux
-        ? outgoing.timeline
+        ? stream.timeline
         : { ...directPlan().timeline, source_start_seconds: 50, player_start_seconds: 50 },
     });
     const reply = () => jsonResponse(playable("session-2", replacement));
@@ -1365,6 +1366,56 @@ describe("seeking during a version switch or audio change", () => {
       expect(requests().map(({ body }) => body.operation)).toEqual(
         scenario === "new choice" ? ["quality_change", "quality_change"] : ["quality_change"],
       );
+    },
+  );
+
+  it.each([
+    { target: 30, confirmed: 36, frame: 54, holdAudio: false, retry: true },
+    { target: 30, confirmed: 36, frame: 54, holdAudio: true, retry: true },
+    { target: 75, confirmed: 81, frame: 54, holdAudio: false, retry: true },
+    { target: 75, confirmed: 81, frame: 54, holdAudio: true, retry: true },
+    { target: 75, confirmed: 81, frame: 77, holdAudio: true, retry: true },
+    { target: 30, confirmed: 36, frame: 54, holdAudio: true, retry: true, chooseLater: true },
+    { target: 75, confirmed: 81, frame: 83, holdAudio: true, retry: false },
+    { target: 75, confirmed: 81, frame: 83, holdAudio: false, retry: false },
+  ])(
+    "carries confirmed playback from direct to remux until reached %j",
+    async ({ target, confirmed, frame, holdAudio, retry, chooseLater = false }) => {
+      const { video, adopt, progress, releaseOld, requests, pick, reanchor, remuxAt } =
+        await beginSwitch({
+          outgoingDirect: true,
+          remux: true,
+          holdAudio,
+          changeTier: false,
+          chooseLater,
+        });
+      await act(async () => controls.current!.onSeek(target));
+      showLocalProgress(video, target, confirmed);
+      if (chooseLater) act(() => controls.current!.onQualitySelect("2160p-low"));
+      await adopt();
+      expect(sessionRef.current?.plan?.delivery).toBe("server_remux_progressive");
+      if (!holdAudio) await waitFor(() => expect(requests()).toHaveLength(1));
+      progress(frame);
+      if (holdAudio) await releaseOld();
+      expect(requests()[0]?.body).toMatchObject({
+        operation: "quality_change",
+        position_seconds: holdAudio && !retry ? frame : confirmed,
+      });
+      await act(async () => pick.release(jsonResponse({}, 409)));
+      if (retry) {
+        await waitFor(() => expect(requests()).toHaveLength(2));
+        expect(requests()[1]?.body).toMatchObject({
+          operation: "seek_reanchor",
+          position_seconds: confirmed,
+        });
+        await act(async () => reanchor.release(remuxAt(confirmed)));
+      }
+      await waitFor(() => expect(sessionRef.current?.replanning).toBe(false));
+      expect(requests()).toHaveLength(retry ? 2 : 1);
+      if (retry) {
+        expect(sessionRef.current?.plan?.timeline.source_start_seconds).toBe(confirmed);
+        expect(video.currentTime).toBe(0.5);
+      }
     },
   );
 
