@@ -42,8 +42,9 @@ const (
 	pinRequestMaxAttempts  = 5
 	// pinRequestCheckGrace is how long after the last check began a request
 	// with no checks left still counts as being checked. A hashing turn is
-	// waited for at most two seconds, so a request pending past it lost its
-	// last check to a crash or a dropped connection, and reads as failed.
+	// waited for at most two seconds, so a request pending past it has a check
+	// that never finished: the hashing queue was busy (503), the connection
+	// dropped or the server stopped. It reads as failed.
 	pinRequestCheckGrace = 30 * time.Second
 	// pinRequestRetention keeps an expired request long enough for its
 	// device to read that it expired.

@@ -56,9 +56,16 @@ Every transition is one conditional update on the id, code hash, PIN revision,
 state and expiry. Only the update that approves the request clears the
 household's count.
 
-If a node stops between steps 3 and 5, the check stays spent. A request whose
-fifth check was lost this way reads `failed` 30 seconds after that check began,
-and from then on a check that still finishes can't approve it.
+Nothing is given back. A check that ends in 503 because the hashing queue is
+busy has spent a household attempt and one of the request's five. One whose
+request is replaced, canceled or otherwise ended meanwhile has spent the
+household attempt too, whatever the PIN. If the server stops right after an
+approval, the household's count may remain until it lapses.
+
+A check lost to a 503, a dropped connection or a stopped node never finishes
+wrong. A request that has used all five checks, with one lost this way, reads
+`failed` 30 seconds after the last check began. From then on a check that still
+finishes can't approve it.
 
 ## Collecting the token
 
@@ -68,6 +75,9 @@ for the TV's login session. The poll locks the account, the session and the
 request, in that order, and rechecks the profile's PIN revision before
 minting. Nothing token-like is stored; the TV may poll again after a lost
 answer until the request expires.
+
+An approved request keeps answering with a token until then, so a TV cancels it
+after collecting the token, and cancels on every other way out of the prompt.
 
 Revoking the TV's session or disabling the account leaves no token to collect.
 So does changing or removing the PIN, or deleting the profile: the TV's next
