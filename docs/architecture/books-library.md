@@ -147,6 +147,8 @@ Listening and reading places stay separate and are never synced. Each started bo
 
 Every part applies the viewer's access and format limits, so counts, series books, and gaps reflect only what that viewer may see. Parts follow the library's Continue and Next in Your Series rows. A profile that has begun nothing gets a suggestion (from the watchlist, or else the newest book) and series to start.
 
+A library with both formats can also be viewed in one format at a time, under a single rule: the page shows what it would if the library held only that format. The server enforces this by hiding the other format's editions in `AccessFilter.InBookFormat`, so every row and list follows without code of its own. What the profile did in the other format still counts for its place in a series (after reading book 1 as an ebook, book 2 is next under Audiobooks), while `finished` lists only books finished in the chosen format, and a book the library holds only in the other format is not counted as missing. On the web, a library holding both formats shows an All / Audiobooks / Ebooks switch in the library header (below it on a narrow screen) on Home and Library, not Collections; a single-format library has no switch. The choice covers the Books home, rows and their See All pages, and the Books, Series, Authors, and Narrators lists (Ebooks has no Narrators tab), stays from tab to tab, and is remembered with the rest of the page.
+
 ## Changing the type
 
 A library can change to or from `books` only while it holds no files and no

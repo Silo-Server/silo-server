@@ -31,6 +31,7 @@ import {
   serializeLibraryPageSearchParams,
   updateLibraryPageSearchParams,
   type LibraryBrowseType,
+  type LibraryPageState,
 } from "./libraryPageSearchParams";
 
 const LIBRARY_SAVE_RETRY_DELAYS_MS = [2_000, 5_000] as const;
@@ -377,65 +378,49 @@ export default function LibraryPage() {
     shouldApplySavedLibrarySearch,
   ]);
 
-  const handleTabChange = (value: string) => {
-    const nextSearchParams = updateLibraryPageSearchParams(
-      searchParams,
-      {
-        activeTab:
-          value === "library" ? "library" : value === "collections" ? "collections" : "recommended",
-        browseType,
-        queryDefinition,
-      },
-      libraryType,
+  const choose = (change: Partial<LibraryPageState>) => {
+    // A choice can empty the address, as Home does. That is no fresh visit, which would
+    // bring the saved one back.
+    setSavedStateHydratedKey(libraryPageStateKey);
+    setSearchParams(
+      updateLibraryPageSearchParams(
+        searchParams,
+        { activeTab, browseType, queryDefinition, ...change },
+        libraryType,
+      ),
     );
-    setSearchParams(nextSearchParams);
   };
 
-  const handleQueryDefinitionChange = (nextQueryDefinition: QueryDefinition) => {
-    const nextSearchParams = updateLibraryPageSearchParams(
-      searchParams,
-      {
-        activeTab: "library",
-        browseType,
-        queryDefinition: nextQueryDefinition,
-      },
-      libraryType,
-    );
-    setSearchParams(nextSearchParams);
+  const handleTabChange = (value: string) => {
+    choose({
+      activeTab: value === "library" || value === "collections" ? value : "recommended",
+    });
+  };
+
+  const handleQueryDefinitionChange = (next: QueryDefinition) => {
+    choose({ activeTab: "library", queryDefinition: next });
   };
 
   const handleFormatChange = (format: BookFormat | undefined) => {
     const { groups } = queryDefinition;
-    const nextSearchParams = updateLibraryPageSearchParams(
-      searchParams,
-      {
-        activeTab,
-        browseType,
-        queryDefinition: {
-          ...queryDefinition,
-          media_scope: format ?? "book",
-          groups: format === "ebook" ? withoutNarratorRules(groups) : groups,
-        },
+    choose({
+      queryDefinition: {
+        ...queryDefinition,
+        media_scope: format ?? "book",
+        groups: format === "ebook" ? withoutNarratorRules(groups) : groups,
       },
-      libraryType,
-    );
-    setSearchParams(nextSearchParams);
+    });
   };
 
   const handleBrowseTypeChange = (
     nextBrowseType: LibraryBrowseType,
-    nextQueryDefinition?: QueryDefinition,
+    nextQueryDefinition: QueryDefinition = queryDefinition,
   ) => {
-    const nextSearchParams = updateLibraryPageSearchParams(
-      searchParams,
-      {
-        activeTab: "library",
-        browseType: nextBrowseType,
-        queryDefinition: nextQueryDefinition ?? queryDefinition,
-      },
-      libraryType,
-    );
-    setSearchParams(nextSearchParams);
+    choose({
+      activeTab: "library",
+      browseType: nextBrowseType,
+      queryDefinition: nextQueryDefinition,
+    });
   };
 
   if (isLoading || shouldWaitForSavedLibrarySearch || shouldApplySavedLibrarySearch) {
@@ -502,7 +487,7 @@ export default function LibraryPage() {
               : undefined
           }
           shuffleDisabled={isStartingShuffle}
-          controls={formatSwitch("hidden lg:inline-flex")}
+          controls={formatSwitch("me-3 hidden lg:inline-flex")}
         />
         {/* The header of a narrow screen has no room beside its tabs. */}
         {choosesFormat ? (

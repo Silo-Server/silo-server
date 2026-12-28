@@ -58,6 +58,8 @@ rules.
 
 Removing a Continue row from the library's layout drops its cards from `in_progress`; removing `next_in_series` empties `next_in_series` and `new_series`. Clients that cannot open ebooks leave out `ebook` cards in `in_progress` and books without an audiobook; when `book.format` is `ebook`, `book.audiobook` names the audiobook to play if one exists.
 
+`getLibraryBooksHome`, `listLibrarySections`, and `getLibrarySectionItems` accept an optional `format` query parameter (`audiobook` or `ebook`; omit it for both), announced by `books_home` in `getHomeCapabilities`. For the same filter, `listCatalogItems` with `source=section` takes `type` (`audiobook` or `ebook`), matching `listBookGroups`. With `format` set, the response behaves as if the library held only that format: cards describe and open that edition while still listing both formats, `finished` lists only books finished in that format, series progress still counts books finished in the other format, and a book the library holds only in the other format is not counted as missing.
+
 ## Listings
 
 `GET /api/v2/libraries/roots`, `GET /api/v2/libraries/skipped-roots`,
