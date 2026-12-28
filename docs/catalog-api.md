@@ -1823,7 +1823,9 @@ one set of members for everyone, and each profile reads it without the members t
 watched. That applies to every viewer read: the catalog `library_collection` source,
 `getLibraryCollectionItems`, play and shuffle of the collection, its Home and library rows, and the
 `item_count` user surfaces show (Collections tabs, rows of collections, `listServerCollections`).
-A series counts as watched once every episode is. A smart collection with a `limit` picks its
+A series counts as watched once every episode is. An episode member is hidden once the profile has
+watched it, and a season member once the profile has watched every episode of the season that is in
+a library. A smart collection with a `limit` picks its
 members first and then hides, so a viewer can see fewer titles than the limit. Its row is read per
 profile and never shared through the row cache. Admin reads (`getAdminCollection`,
 `previewAdminCollection`, the editor's counts), posters, and Jellyfin BoxSets (children and

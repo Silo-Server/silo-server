@@ -128,6 +128,12 @@ works; the client contract is in
   only, so a BoxSet request with a sort keeps curated order for a collection
   that holds episodes or seasons, and one with an item-type or member filter
   lists its titles only.
+- `hide_watched` hides an episode member once a profile has watched it, and a
+  season member once that profile has watched every episode of the season that
+  is in a library. The filter runs over the mixed member relation, so the
+  collection page, card count, shuffle and home rows agree.
+- A TV channel that follows a collection plays its titles only and leaves its
+  episode and season members out.
 - A selective restore finds a collection's members among titles, episodes and
   seasons, and adds the missing ones in any of the three columns.
 - The collection page's filter options come from title members only.
