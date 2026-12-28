@@ -190,10 +190,13 @@ export function UnmatchedItemsSection({ embedded = false }: { embedded?: boolean
   );
 
   // The linked title and its year, as the table's first cell and a card's heading.
+  // The title can be in either script: it reads in its own direction, so "100% Wolf"
+  // keeps its digits first in a right-to-left page.
   const titleWithYear = (u: UnmatchedLibraryItem) => (
     <>
       <Link
         to={`/item/${u.content_id}`}
+        dir="auto"
         className="hover:text-primary underline-offset-2 hover:underline"
       >
         {u.title}
@@ -289,7 +292,9 @@ export function UnmatchedItemsSection({ embedded = false }: { embedded?: boolean
                 items.map((u) => (
                   <TableRow key={u.content_id}>
                     <TableCell className="font-medium">{titleWithYear(u)}</TableCell>
-                    <TableCell className="text-sm">{u.library_name}</TableCell>
+                    <TableCell className="text-sm">
+                      <span dir="auto">{u.library_name}</span>
+                    </TableCell>
                     <TableCell>
                       <Badge variant="outline">{itemTypeLabel(t, u.content_type)}</Badge>
                     </TableCell>
@@ -314,7 +319,7 @@ export function UnmatchedItemsSection({ embedded = false }: { embedded?: boolean
               <h3 className="font-medium break-words">{titleWithYear(u)}</h3>
               <CardFields>
                 <CardField label={t("web.admin.libraries.column.library")}>
-                  {u.library_name}
+                  <span dir="auto">{u.library_name}</span>
                 </CardField>
                 <CardField label={t("web.admin.libraries.column.type")}>
                   <Badge variant="outline" className="max-w-full whitespace-normal">

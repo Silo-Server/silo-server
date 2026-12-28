@@ -11,7 +11,9 @@ type HistoryRemovalMediaType = ItemDetail["type"];
 export function historyRemovalScopeForMediaType(
   mediaType: HistoryRemovalMediaType,
 ): HistoryRemovalScope {
-  return mediaType === "series" || mediaType === "season" ? "show" : "item";
+  return mediaType === "series" || mediaType === "podcast" || mediaType === "season"
+    ? "show"
+    : "item";
 }
 
 export function buildHistoryRemovalTarget(
