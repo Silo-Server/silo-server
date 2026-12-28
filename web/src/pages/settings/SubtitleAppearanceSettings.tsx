@@ -82,7 +82,6 @@ function ProfileSubtitleAppearanceSettings() {
     canMove,
     save: saveAppearance,
     reset: resetAppearance,
-    isSaving,
   } = useSubtitleAppearanceSetting();
   const brightnessSetting = useSubtitleBrightnessSetting();
   const canReset = appearanceReady && brightnessSetting.canReset;
@@ -94,7 +93,7 @@ function ProfileSubtitleAppearanceSettings() {
     brightnessSetting.isSupported && Object.keys(brightnessPatch).length > 0;
   const brightness = { ...brightnessSetting.brightness, ...brightnessPatch };
   const [pending, setPending] = useState(false);
-  const saving = pending || isSaving || brightnessSetting.isSaving;
+  const saving = pending || brightnessSetting.isSaving;
   const subtitleSync = useSubtitleSyncSetting();
   const { data: profileValues } = useEffectiveSettings({ keys: PROFILE_KEYS });
   const {
@@ -156,9 +155,12 @@ function ProfileSubtitleAppearanceSettings() {
         : value !== stored[key as keyof SubtitleAppearance],
     ),
   );
-  // A preset and the move it takes back are saved as one, even when it is the
-  // preset the text was moved from.
-  if (appearanceChange.place && edits.position) appearanceChange.position = edits.position;
+  // A preset and the move it takes back are saved as one: also when it is the
+  // preset the text was moved from, and when that move could not be read.
+  if (edits.position && (appearanceChange.position || appearanceChange.place)) {
+    appearanceChange.position = edits.position;
+    if (edits.place) appearanceChange.place = edits.place;
+  }
   const hasAppearanceChanges = Object.keys(appearanceChange).length > 0;
 
   const edit = (patch: SubtitleChange) => setEdits((previous) => ({ ...previous, ...patch }));

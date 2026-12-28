@@ -122,3 +122,23 @@ it("resets the position without touching a style that holds nothing else", async
   await saveChanges();
   expect(stored).toEqual([style]);
 });
+
+it("takes back a move it could not read when a preset is picked", async () => {
+  const stored = fakeSettingsServer(
+    v2Mock,
+    [KEY, PLACE_KEY],
+    [styleRow({ position: "bottom" }), placeRow({ positionY: 30 })],
+    40,
+  );
+  const serve = v2Mock.getMockImplementation()!;
+  v2Mock.mockImplementation((operation: string, options?: { query?: { keys?: string[] } }) =>
+    operation.endsWith("/values/effective") && options?.query?.keys?.includes(PLACE_KEY)
+      ? Promise.reject(new TypeError("Failed to fetch"))
+      : serve(operation, options),
+  );
+  // The other reads of the page are not batched with the one that fails.
+  render(<SubtitleAppearanceSettings />, { wrapper: createHarness().wrapper });
+  await pick("Subtitle position", "Top");
+  await saveChanges();
+  expect(stored).toEqual([styleRow({ position: "top" })]);
+});
