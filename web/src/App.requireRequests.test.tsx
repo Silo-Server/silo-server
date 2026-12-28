@@ -593,6 +593,50 @@ describe("Requests while access is checked", () => {
     }
   });
 
+  it("breaks profile save ties within the accepted server revision", async () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const wrapper = ({ children }: { children: ReactNode }) => (
+      <QueryClientProvider client={client}>{children}</QueryClientProvider>
+    );
+    const profiles = renderHook(useProfiles, { wrapper });
+    await waitFor(() => expect(profiles.result.current.isSuccess).toBe(true));
+    hold(PROFILES).fail();
+
+    const operation = "PATCH /api/v2/profiles/{id}";
+    const mutation = renderHook(useUpdateProfile, { wrapper });
+    async function startSave(name: string, allowed: boolean, count: number) {
+      const response = hold(operation);
+      act(() =>
+        mutation.result.current.mutate({ id: "p-1", body: { name, requests_allowed: allowed } }),
+      );
+      await waitFor(() => {
+        const calls = mocks.called.mock.calls.filter(([value]) => value === operation);
+        expect(calls).toHaveLength(count);
+      });
+      return response;
+    }
+    const first = await startSave("First save", true, 1);
+    const second = await startSave("Second save", false, 2);
+    const third = await startSave("Third save", true, 3);
+    await act(async () => {
+      third.answer(household(true, "2026-12-28T00:00:00Z", { name: "Third save" }).items[0]);
+    });
+    await waitFor(() => expect(client.isMutating()).toBe(2));
+    await act(async () => {
+      first.answer(household(true, "2026-12-28T00:00:01Z", { name: "First save" }).items[0]);
+    });
+    await waitFor(() => expect(client.isMutating()).toBe(1));
+    expect(profiles.result.current.data[0]?.name).toBe("First save");
+    await act(async () => {
+      second.answer(household(false, "2026-12-28T00:00:01Z", { name: "Second save" }).items[0]);
+    });
+    await waitFor(() => expect(client.isMutating()).toBe(0));
+    expect(profiles.result.current.data[0]).toMatchObject({
+      name: "Second save",
+      requests_allowed: false,
+    });
+  });
+
   it.each([
     ["the same session", false],
     ["a replacement session", true],

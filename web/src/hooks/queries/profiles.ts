@@ -74,8 +74,8 @@ export interface ProfileList {
     string,
     { blockOrder?: number; blockRead?: RequestPolicyRead; allowedRead?: RequestPolicyRead }
   >;
-  /** Latest successful local save started for each profile in this cache. */
-  profileSaveOrders?: Record<string, number>;
+  /** The order of the accepted local save for a profile's server timestamp. */
+  profileSaveOrders?: Record<string, { updatedAt: number; order: number }>;
   avatar_upload_enabled: boolean;
   /**
    * Whether the server accepts and enforces `max_advisory_age`. The profile
@@ -241,12 +241,13 @@ export function cacheHouseholdProfile(
 ): void {
   const current = client.getQueryData<ProfileList>(profileKeys.list());
   const existing = current?.profiles.find((profile) => profile.id === updated.id);
-  const previousSave = current?.profileSaveOrders?.[updated.id] ?? 0;
+  const previousSave = current?.profileSaveOrders?.[updated.id];
   const cachedTime = Date.parse(existing?.updated_at ?? "");
   const savedTime = Date.parse(updated.updated_at);
-  // Server revisions have whole-second precision. For a tie, prefer the
-  // response from the later successful save of this profile.
-  if (cachedTime > savedTime || (cachedTime === savedTime && saveOrder < previousSave)) return;
+  // The server timestamp takes precedence. Save order only breaks ties
+  // between responses at the same server revision.
+  const earlierSave = previousSave?.updatedAt === savedTime && saveOrder < previousSave.order;
+  if (cachedTime > savedTime || (cachedTime === savedTime && earlierSave)) return;
 
   cancelHouseholdProfileRead(client);
   const order = nextRequestPolicyOrder(client);
@@ -257,7 +258,7 @@ export function cacheHouseholdProfile(
         profiles: replaceProfileInList(current?.profiles, updated),
         profileSaveOrders: {
           ...current?.profileSaveOrders,
-          [updated.id]: Math.max(previousSave, saveOrder),
+          [updated.id]: { updatedAt: savedTime, order: saveOrder },
         },
         avatar_upload_enabled: current?.avatar_upload_enabled ?? false,
         max_advisory_age_supported: current?.max_advisory_age_supported ?? false,
