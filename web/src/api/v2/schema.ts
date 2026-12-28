@@ -12779,7 +12779,7 @@ export interface paths {
     };
     get?: never;
     put?: never;
-    /** Hide the targets' watches from the acting profile's history; the server chooses the cutoff when this request runs. */
+    /** Hide the targets' watches from the acting profile's history. The server chooses the cutoff when the request runs. Missing or inaccessible targets are unreported no-ops. The server removes the rest from history in one transaction and answers 204, or 404 if none can be found or accessed. */
     post: operations["removeHistoryEntries"];
     delete?: never;
     options?: never;
@@ -13514,6 +13514,23 @@ export interface paths {
     put?: never;
     /** Clear an item's provider identifiers and refresh its metadata in the background. */
     post: operations["rematchStaleId"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v2/libraries/unlinked-episode-files": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Page the files that belong to a series but could not be linked to an episode, so no season lists them, by series title and then path. */
+    get: operations["listUnlinkedEpisodeFiles"];
+    put?: never;
+    post?: never;
     delete?: never;
     options?: never;
     head?: never;
@@ -41694,12 +41711,12 @@ export interface components {
     };
     HistoryRemovalTarget: {
       /**
-       * @description A movie, ebook, series, season or episode
+       * @description A movie, ebook, audiobook, manga, series, podcast, season or episode
        * @example episode:heat-s01e01
        */
       content_id: string;
       /**
-       * @description item (default) removes the target itself, a series or season expanding to its episodes; show widens a season or episode to its whole series
+       * @description item (default) removes the target itself, a series, podcast or season expanding to its episodes; show widens a season or episode to its whole series
        * @example item
        * @enum {string}
        */
@@ -42405,6 +42422,11 @@ export interface components {
        * @example true
        */
       trickplay_supported: boolean;
+      /**
+       * @description This build supports listUnlinkedEpisodeFiles (GET /api/v2/libraries/unlinked-episode-files)
+       * @example true
+       */
+      unlinked_episode_files?: boolean;
     };
     LibraryCollection: {
       /** @description The page's items; empty, never null */
@@ -48857,7 +48879,7 @@ export interface components {
       progress: number;
       /**
        * Format: date-time
-       * @description Client event time; preserve exactly on retry. Future times are rejected. Older and equal events retain the stored position.
+       * @description Client event time; preserve exactly on retry. Times more than 2 minutes ahead of the server clock are rejected. Older and equal events retain the stored position.
        */
       updated_at: string;
     };
@@ -52205,6 +52227,50 @@ export interface components {
        */
       state: "available" | "disabled" | "not_configured" | "unsupported";
     };
+    UnlinkedEpisodeFile: {
+      /**
+       * @description The series the file belongs to
+       * @example series:lost-2004
+       */
+      content_id: string;
+      /**
+       * @description Opaque identifier
+       * @example 42
+       */
+      file_id: string;
+      /** @example /media/tv/Lost (2004)/Season 02/Lost - S02E00.mkv */
+      file_path: string;
+      /**
+       * @description Opaque identifier
+       * @example 2
+       */
+      library_id: string;
+      /** @example TV */
+      library_name: string;
+      /**
+       * @description The series title
+       * @example Lost
+       */
+      title: string;
+      /**
+       * Format: int64
+       * @description The series year, 0 when unknown
+       * @example 2004
+       */
+      year: number;
+    };
+    UnlinkedEpisodeFileCollection: {
+      /** @description The page's items; empty, never null */
+      items: components["schemas"]["UnlinkedEpisodeFile"][];
+      /** @description Cursor state; absent for bounded unpaginated collections */
+      page?: components["schemas"]["PageInfo"];
+      /**
+       * Format: int64
+       * @description Unlinked episode files matching the filter across every page
+       * @example 1
+       */
+      total: number;
+    };
     UnmatchedItem: {
       /** @example movie:heat-1995 */
       content_id: string;
@@ -52520,7 +52586,7 @@ export interface components {
       /** @description Whether episodes_read is below episodes_total */
       partial: boolean;
       /**
-       * @description The playing file's subtitles. ready: read; preparing: being read; none: it has no text subtitles; failed: they could not be read. With none or failed the answer comes from earlier episodes alone
+       * @description The playing file's subtitles. ready: read; preparing: being read; none: it has none the server can read; failed: they could not be read. With none or failed the answer comes from earlier episodes alone
        * @enum {string}
        */
       playing_subtitles: "ready" | "preparing" | "none" | "failed";
@@ -52774,7 +52840,7 @@ export interface components {
       text: string;
     };
     WatchDialogueLines: {
-      /** @description True when the language read is not the viewer's first choice: the profile's subtitle language answered because the file has no text subtitles in the asked one, or the file's recap language answered because it has none in either. language names the one read */
+      /** @description True when the language read is not the viewer's first choice: the profile's subtitle language answered because the file has no subtitles in the asked one that the server can read, or the file's recap language answered because it has none in either. language names the one read */
       fallback: boolean;
       /**
        * @description The subtitle language read, as a BCP 47 tag
@@ -52784,7 +52850,7 @@ export interface components {
       /** @description Up to three lines that ended in the 30 seconds before the playhead, oldest first, a repeated line once. Empty, never null */
       lines: components["schemas"]["WatchDialogueLine"][];
       /**
-       * @description ready: lines holds what was just said, possibly none; preparing: the file's subtitles are being read, ask again soon; failed: the file's subtitles could not be read and the server tries again later; no_subtitles: the file has no text subtitles in the language
+       * @description ready: lines holds what was just said, possibly none; preparing: the file's subtitles are being read, ask again soon; failed: the file's subtitles could not be read and the server tries again later; no_subtitles: the file has none in the language that the server can read
        * @enum {string}
        */
       state: "ready" | "preparing" | "failed" | "no_subtitles";
@@ -53388,7 +53454,7 @@ export interface components {
        */
       retry_after_seconds?: number;
       /**
-       * @description not_started: nothing is stored for the viewer's sources and none is being written; preparing: a recap is being written, ask again soon; ready: bullets (events on So far) holds the recap; empty: the playing file has no earlier episode to recap, or on So far has no listed text subtitles, see reason; failed: the last attempt failed and the server waits retry_after_seconds before trying again; off: the library is disabled or not opted in, or no AI provider can write recaps because none is set or the selected ChatGPT account is usage-paused, needs sign-in or is plan-ineligible. On So far it is the state of the point asked for, which events may stand in for with an earlier stored point
+       * @description not_started: nothing is stored for the viewer's sources and none is being written; preparing: a recap is being written, ask again soon; ready: bullets (events on So far) holds the recap; empty: the playing file has no earlier episode to recap, or on So far has no subtitles the server can read, see reason; failed: the last attempt failed and the server waits retry_after_seconds before trying again; off: the library is disabled or not opted in, or no AI provider can write recaps because none is set or the selected ChatGPT account is usage-paused, needs sign-in or is plan-ineligible. On So far it is the state of the point asked for, which events may stand in for with an earlier stored point
        * @enum {string}
        */
       state: "not_started" | "preparing" | "ready" | "empty" | "failed" | "off";
@@ -175286,6 +175352,119 @@ export interface operations {
       };
     };
   };
+  listUnlinkedEpisodeFiles: {
+    parameters: {
+      query?: {
+        /** @description Opaque cursor from page.next_cursor */
+        cursor?: string;
+        /** @description Page size; default 50, maximum 200 */
+        limit?: number;
+        /** @description Substring over series title, file path or library name */
+        q?: string;
+      };
+      header?: {
+        /** @description Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted. */
+        "X-Profile-Id"?: string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["UnlinkedEpisodeFileCollection"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
   listUnmatchedItems: {
     parameters: {
       query?: {
@@ -215361,7 +215540,7 @@ export interface operations {
         at: number;
         /** @description The file playing; it must be one the viewer may play under the item */
         file_id: string;
-        /** @description BCP 47 tag of the active subtitle track's language. Without text subtitles on the file in it (or absent), the profile's subtitle language is read, then the file's recap language: English when the file has English text, else the title's original language, else the one that translates best */
+        /** @description BCP 47 tag of the active subtitle track's language. Without subtitles on the file in it that the server can read (or absent), the profile's subtitle language is read, then the file's recap language: English when the file has English subtitles the server can read, else the title's original language, else the one that translates best */
         language?: string;
       };
       header: {

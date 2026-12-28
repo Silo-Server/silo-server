@@ -46,7 +46,9 @@ export interface SoFar {
  * when the point itself is not stored or being written, asks for it: once per
  * attempt, file and point, after the pause's own progress report was accepted
  * (that is what gives the point). A refusal is final and is not asked again,
- * and neither is a recap whose writer is lost (`writerLost`).
+ * and neither is a recap whose writer is lost (`writerLost`). A recap that
+ * moves to another language, because the server could not read the subtitles
+ * it meant to use, is a new one and is asked for in its turn.
  * Once the point's events are ready in another language than the interface's,
  * it asks again, once, to have them translated.
  */
@@ -83,20 +85,23 @@ export function useSoFar({ contentId, fileId, attemptId, point, recaps }: SoFarO
   const [refusedSteps, setRefusedSteps] = useState<ReadonlySet<string>>(new Set());
   const [acceptedSteps, setAcceptedSteps] = useState<ReadonlyMap<string, number>>(new Map());
 
+  // What is asked for, refused and accepted is the step's recap in one language.
+  const wanted = step === null ? null : `${step}:${data?.so_far?.language ?? ""}`;
+
   useEffect(() => {
     if (point === null || !attemptId || !data || contentId === undefined || fileId == null) return;
     if (data.so_far?.state !== "not_started") return;
-    if (step === null || asked.current.has(step)) return;
-    asked.current.add(step);
+    if (wanted === null || asked.current.has(wanted)) return;
+    asked.current.add(wanted);
     void requestRecap({ contentId, fileId, attemptId, kind: "so_far", atSeconds: point }).then(
       async () => {
         const acceptedAt = Date.now();
         if (stepRef.current === step) await refetch();
-        setAcceptedSteps((current) => new Map(current).set(step, acceptedAt));
+        setAcceptedSteps((current) => new Map(current).set(wanted, acceptedAt));
       },
-      () => setRefusedSteps((current) => new Set(current).add(step)),
+      () => setRefusedSteps((current) => new Set(current).add(wanted)),
     );
-  }, [attemptId, contentId, data, fileId, point, refetch, step]);
+  }, [attemptId, contentId, data, fileId, point, refetch, step, wanted]);
 
   const translate = useCallback(
     () =>
@@ -118,9 +123,9 @@ export function useSoFar({ contentId, fileId, attemptId, point, recaps }: SoFarO
   const state = data?.so_far?.state;
   const refused =
     state === "not_started" &&
-    step !== null &&
-    (refusedSteps.has(step) ||
-      writerLost(data?.so_far, read.dataUpdatedAt, acceptedSteps.get(step)));
+    wanted !== null &&
+    (refusedSteps.has(wanted) ||
+      writerLost(data?.so_far, read.dataUpdatedAt, acceptedSteps.get(wanted)));
   return {
     point,
     usable,
