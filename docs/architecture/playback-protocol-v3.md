@@ -1371,12 +1371,15 @@ parent directory cannot redirect those reads. Without procfs, the server
 rechecks the path at launch, before serving segments and before recording
 the result. A detected mismatch leaves that session's output untrusted.
 
-The audio probe and the Linux descriptor open share a two-second budget.
+The audio probe and the optional Linux descriptor open share two seconds.
 Staging a text track and its fonts between those steps uses a separate
 deadline. On a fresh unpadded start, a stalled open or a full pool of opens
 can exhaust the audio budget. If the directory is empty or contains only
 this launch's subtitle input, the server then rechecks the path revision
-and lets FFmpeg open the path itself. Inherited media, padding, reconstruction,
+and lets FFmpeg open the path itself. Inherited media requires a verified
+descriptor even without a checkpoint. If the optional deadline expires,
+the required open gets up to two seconds within the caller's deadline.
+A full open pool still blocks that launch. Padding, reconstruction,
 source-bound retries and in-place restarts still require the usual checks.
 
 If the source has no stable local revision, as on a relay, a rebuilt session

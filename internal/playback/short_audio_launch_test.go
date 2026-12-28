@@ -4,7 +4,9 @@ import (
 	"context"
 	"errors"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"slices"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -155,6 +157,70 @@ func checkOptionalOpen(t *testing.T, mode string) {
 		if !errors.Is(err, fspath.ErrOpensBusy) {
 			t.Fatalf("expected strict source binding, got %v", err)
 		}
+	}
+}
+
+func TestShortAudioInheritedOpenAfterProbeTimeout(t *testing.T) {
+	if !audioSourceFD() {
+		t.Skip("requires Linux procfs")
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 12*time.Second)
+	defer cancel()
+	opts := shortAudioMovie(ctx, t)
+	writeRecoverySegmentFile(t, opts.OutputDir, "seg_00004.ts", "old")
+	// Only ffprobe stalls. The movie remains immediately openable and the
+	// inherited segment has no audio checkpoint to force binding on its own.
+	bin := t.TempDir()
+	if err := os.Symlink(opts.FFmpegPath, filepath.Join(bin, "ffmpeg")); err != nil {
+		t.Fatal(err)
+	}
+	opts.FFmpegPath = filepath.Join(bin, "ffmpeg")
+	if err := os.WriteFile(filepath.Join(bin, "ffprobe"), []byte("#!/bin/sh\nexec sleep 30\n"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	start := time.Now()
+	s, err := StartTranscode(ctx, opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = s.Close() }()
+	if time.Since(start) < shortAudioProbeTimeout || fillsShortAudio(s.Opts()) ||
+		len(s.cmd.ExtraFiles) != 1 || !slices.Contains(s.cmd.Args, "/proc/self/fd/3") {
+		t.Fatal("expected a bound, unpadded encode after the audio probe timed out")
+	}
+	if _, err := s.cmd.ExtraFiles[0].Stat(); !errors.Is(err, os.ErrClosed) {
+		t.Fatalf("parent kept the encoder input open: %v", err)
+	}
+	waitForRun(ctx, t, s)
+	if _, err := s.GetSegment("seg_00000.ts"); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestShortAudioInheritedOpenCanceled(t *testing.T) {
+	if !audioSourceFD() {
+		t.Skip("requires Linux procfs")
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	dir := t.TempDir()
+	writeRecoverySegmentFile(t, dir, "seg_00004.ts", "old")
+	s := &TranscodeSession{outputDir: dir, audioSourceRevision: "expected"}
+	realOpen := openAudioRevision
+	release := make(chan struct{})
+	openAudioRevision = func(string, string) (*os.File, error) {
+		cancel()
+		<-release
+		return nil, os.ErrNotExist
+	}
+	defer func() {
+		openAudioRevision = realOpen
+		close(release)
+	}()
+	cmd := &exec.Cmd{Args: []string{"ffmpeg", "-i", "movie.mkv"}}
+	_, err := s.bindLaunchAudioSource(ctx, cmd, "movie.mkv", time.Now().Add(-time.Second))
+	if !errors.Is(err, context.Canceled) || len(cmd.ExtraFiles) != 0 {
+		t.Fatalf("expected cancellation during mandatory open, got %v", err)
 	}
 }
 

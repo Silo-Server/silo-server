@@ -81,10 +81,16 @@ func (s *TranscodeSession) bindLaunchAudioSource(ctx context.Context, cmd *exec.
 	if err == nil || ctx.Err() != nil || !errors.Is(err, fspath.ErrOpensBusy) && !errors.Is(err, context.DeadlineExceeded) {
 		return file, err
 	}
-	if !s.freshAudioOutput() {
-		return nil, err
+	if s.freshAudioOutput() {
+		return nil, checkAudioSource(ctx, path, s.audioSourceRevision)
 	}
-	return nil, checkAudioSource(ctx, path, s.audioSourceRevision)
+	// Inherited output requires a descriptor even if ffprobe consumed the
+	// entire optional budget. Give the mandatory open its own bounded wait
+	// under the caller's context. A full open pool still fails immediately.
+	if errors.Is(err, context.DeadlineExceeded) {
+		return bindAudioSource(ctx, cmd, path, s.audioSourceRevision)
+	}
+	return nil, err
 }
 
 // A fresh launch can already have staged its text track or prepared the
