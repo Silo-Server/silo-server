@@ -128252,6 +128252,280 @@
       "value": "\u200F\u202EUsername\u202C"
     }
   ],
+  "web.books.home.allSeries": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EAll series\u202C"
+    }
+  ],
+  "web.books.home.bookCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "\u200F"
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "\u202E book\u202C"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "\u200F"
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "\u202E books\u202C"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.books.home.bookInSeries": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EBook \u202C"
+    },
+    {
+      "type": 1,
+      "value": "number"
+    },
+    {
+      "type": 0,
+      "value": "\u202E of \u202C"
+    },
+    {
+      "type": 1,
+      "value": "series"
+    }
+  ],
+  "web.books.home.continueListening": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EContinue listening\u202C"
+    }
+  ],
+  "web.books.home.continueReading": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EContinue reading\u202C"
+    }
+  ],
+  "web.books.home.finished": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EFinished\u202C"
+    }
+  ],
+  "web.books.home.finishedCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "\u200F"
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "\u202E book finished\u202C"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "\u200F"
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "\u202E books finished\u202C"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.books.home.finishedInYear": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EFinished in \u202C"
+    },
+    {
+      "type": 1,
+      "value": "year"
+    }
+  ],
+  "web.books.home.missingBook": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EBook \u202C"
+    },
+    {
+      "type": 1,
+      "value": "number"
+    },
+    {
+      "type": 0,
+      "value": "\u202E is not in your library\u202C"
+    }
+  ],
+  "web.books.home.missingCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "\u200F"
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "\u202E not in library\u202C"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "\u200F"
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "\u202E not in library\u202C"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.books.home.moreInProgress": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EMore in progress\u202C"
+    }
+  ],
+  "web.books.home.next": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ENext\u202C"
+    }
+  ],
+  "web.books.home.nextTitle": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ENext: \u202C"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "web.books.home.now": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ENow\u202C"
+    }
+  ],
+  "web.books.home.onWatchlist": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EOn your watchlist\u202C"
+    }
+  ],
+  "web.books.home.openAudiobook": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EListen to audiobook\u202C"
+    }
+  ],
+  "web.books.home.openEbook": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EOpen ebook\u202C"
+    }
+  ],
+  "web.books.home.recentlyAdded": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ERecently added\u202C"
+    }
+  ],
+  "web.books.home.showMore": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EShow more\u202C"
+    }
+  ],
+  "web.books.home.startListening": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EStart listening\u202C"
+    }
+  ],
+  "web.books.home.startReading": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EStart reading\u202C"
+    }
+  ],
+  "web.books.home.startSeries": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EStart a series\u202C"
+    }
+  ],
+  "web.books.home.viewAll": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EView all\u202C"
+    }
+  ],
+  "web.books.home.watchlist": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EWatchlist\u202C"
+    }
+  ],
   "web.calendar.allLibraries": [
     {
       "type": 0,
@@ -168862,6 +169136,34 @@
       "value": "\u200F\u202ETranscode\u202C"
     }
   ],
+  "web.player.info.diskBuffer": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EDisk buffer\u202C"
+    }
+  ],
+  "web.player.info.diskBufferValue": [
+    {
+      "type": 0,
+      "value": "\u200F"
+    },
+    {
+      "type": 1,
+      "value": "size"
+    },
+    {
+      "type": 0,
+      "value": "\u202E, \u202C"
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": "\u202E ahead\u202C"
+    }
+  ],
   "web.player.info.droppedFrames": [
     {
       "type": 0,
@@ -184456,6 +184758,24 @@
       "value": "\u200F\u202ESaved in this browser only. Other browsers and apps keep their own choice.\u202C"
     }
   ],
+  "web.settings.playback.browser.diskBufferDescription": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EKeep a video buffer on disk so seeking within it is faster and playback continues if your connection slows or drops. It is cleared when playback ends, and some files buffer less or do not use it. Applies from the next video you start.\u202C"
+    }
+  ],
+  "web.settings.playback.browser.diskBufferLabel": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EDisk buffer\u202C"
+    }
+  ],
+  "web.settings.playback.browser.diskBufferOff": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EOff\u202C"
+    }
+  ],
   "web.settings.playback.browser.title": [
     {
       "type": 0,
@@ -189818,10 +190138,126 @@
       "value": "\u200F\u202ECreate the admin account\u202C"
     }
   ],
+  "web.setup.ai.descriptionsDescription": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EAdds a Translate button to title pages when a description isn’t in the viewer’s language.\u202C"
+    }
+  ],
+  "web.setup.ai.finishAnyway": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EFinish without waiting\u202C"
+    }
+  ],
+  "web.setup.ai.lede": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EConnect OpenAI, Gemini or a provider you run, such as Ollama, then choose what Silo uses it for. This step is optional; set it up or change it later in Admin.\u202C"
+    }
+  ],
+  "web.setup.ai.modelRequired": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EChoose a model.\u202C"
+    }
+  ],
+  "web.setup.ai.modelsTitle": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EModels to use\u202C"
+    }
+  ],
+  "web.setup.ai.providerNone": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ENo provider connected. You can finish setup without one.\u202C"
+    }
+  ],
+  "web.setup.ai.providerTitle": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EAI provider\u202C"
+    }
+  ],
+  "web.setup.ai.recommendationsDescription": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESuggests titles based on what each person watches, prepared overnight. The provider gets each title’s name, genres, cast and description, not who watched what.\u202C"
+    }
+  ],
+  "web.setup.ai.removeProvider": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ERemove \u202C"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "web.setup.ai.restartNote": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESilo restarts for a few seconds when setup finishes. Any scan in progress picks up again.\u202C"
+    }
+  ],
+  "web.setup.ai.restartingBody": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESilo is restarting to apply your settings. Setup finishes when it’s back.\u202C"
+    }
+  ],
+  "web.setup.ai.restartingTitle": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EApplying your settings\u202C"
+    }
+  ],
+  "web.setup.ai.title": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EAI features\u202C"
+    }
+  ],
+  "web.setup.choices.addressHint": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EFor links in invitations, emails and notifications, or leave blank for home use only. This doesn’t open Silo to the internet; your domain or reverse proxy does.\u202C"
+    }
+  ],
+  "web.setup.choices.addressInvalid": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EEnter a full address such as https://silo.example.com.\u202C"
+    }
+  ],
+  "web.setup.choices.addressLabel": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EWeb address away from home\u202C"
+    }
+  ],
+  "web.setup.choices.addressUse": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EUse \u202C"
+    },
+    {
+      "type": 1,
+      "value": "address"
+    }
+  ],
   "web.setup.choices.finish": [
     {
       "type": 0,
       "value": "\u200F\u202EFinish setup\u202C"
+    }
+  ],
+  "web.setup.choices.jellyfinDescription": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EApps made for Jellyfin, such as Infuse and Swiftfin, can sign in and play from Silo. On by default; Silo’s own apps don’t need it.\u202C"
     }
   ],
   "web.setup.choices.lede": [
@@ -189848,16 +190284,34 @@
       "value": "\u200F\u202ESkip intros and credits\u202C"
     }
   ],
+  "web.setup.choices.pushAllow": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EAllow\u202C"
+    }
+  ],
+  "web.setup.choices.pushDeny": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EDon’t allow\u202C"
+    }
+  ],
   "web.setup.choices.pushDescription": [
     {
       "type": 0,
-      "value": "\u200F\u202ESends notifications to the iOS and Android apps through Silo’s relay.\u202C"
+      "value": "\u200F\u202ETo reach the iOS and Android apps, Silo sends a request through the Silo project’s push relay, then Apple or Google. The relay never receives titles, message text or names. The app fetches the content from your own server.\u202C"
     }
   ],
-  "web.setup.choices.pushLabel": [
+  "web.setup.choices.pushRequired": [
     {
       "type": 0,
-      "value": "\u200F\u202EMobile notifications\u202C"
+      "value": "\u200F\u202EChoose whether to allow phone and tablet notifications.\u202C"
+    }
+  ],
+  "web.setup.choices.pushTitle": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EAllow phone and tablet notifications?\u202C"
     }
   ],
   "web.setup.choices.reload": [
@@ -190392,46 +190846,6 @@
       "value": "\u200F\u202EAdd your media\u202C"
     }
   ],
-  "web.setup.media.add": [
-    {
-      "type": 6,
-      "value": "count",
-      "options": {
-        "one": {
-          "value": [
-            {
-              "type": 0,
-              "value": "\u200F\u202EAdd \u202C"
-            },
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": "\u202E library\u202C"
-            }
-          ]
-        },
-        "other": {
-          "value": [
-            {
-              "type": 0,
-              "value": "\u200F\u202EAdd \u202C"
-            },
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": "\u202E libraries\u202C"
-            }
-          ]
-        }
-      },
-      "offset": 0,
-      "pluralType": "cardinal"
-    }
-  ],
   "web.setup.media.addFailed": [
     {
       "type": 0,
@@ -190820,6 +191234,12 @@
       "value": "\u200F\u202EAccount\u202C"
     }
   ],
+  "web.setup.progress.ai": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EAI\u202C"
+    }
+  ],
   "web.setup.progress.choices": [
     {
       "type": 0,
@@ -190904,6 +191324,18 @@
       "value": "\u200F\u202EAdd a library\u202C"
     }
   ],
+  "web.setup.ready.addressAway": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EAway from home\u202C"
+    }
+  ],
+  "web.setup.ready.addressHome": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EAt home\u202C"
+    }
+  ],
   "web.setup.ready.copied": [
     {
       "type": 0,
@@ -190920,6 +191352,12 @@
     {
       "type": 0,
       "value": "\u200F\u202EInstall the Silo app, enter this address, and sign in with the account you just created.\u202C"
+    }
+  ],
+  "web.setup.ready.deviceBodyBoth": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EInstall the Silo app, enter one of these addresses, and sign in with the account you just created.\u202C"
     }
   ],
   "web.setup.ready.deviceLocalhost": [
@@ -190946,6 +191384,12 @@
     {
       "type": 0,
       "value": "\u200F\u202EGo to Home\u202C"
+    }
+  ],
+  "web.setup.ready.ledeArriving": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ETitles are arriving while Silo fetches posters. You can start watching now.\u202C"
     }
   ],
   "web.setup.ready.ledeDone": [
@@ -190976,6 +191420,12 @@
     {
       "type": 0,
       "value": "\u200F\u202EYour libraries\u202C"
+    }
+  ],
+  "web.setup.ready.looking": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ELooking for your titles…\u202C"
     }
   ],
   "web.setup.ready.nextDownloads": [
@@ -191024,6 +191474,18 @@
     {
       "type": 0,
       "value": "\u200F\u202EGive everyone their own account\u202C"
+    }
+  ],
+  "web.setup.ready.nextNotifications": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESet up notifications\u202C"
+    }
+  ],
+  "web.setup.ready.nextNotificationsDetail": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EEmail, Discord, webhooks and browser notifications\u202C"
     }
   ],
   "web.setup.ready.nextRemote": [
@@ -191096,16 +191558,80 @@
       "value": "\u200F\u202EScanning…\u202C"
     }
   ],
-  "web.setup.ready.waitingForPosters": [
-    {
-      "type": 0,
-      "value": "\u200F\u202EPosters appear here as Silo finds your titles.\u202C"
-    }
-  ],
   "web.setup.ready.watch": [
     {
       "type": 0,
       "value": "\u200F\u202EStart watching\u202C"
+    }
+  ],
+  "web.setup.s3.body": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESilo tests the bucket, saves these settings and restarts on its own, then setup continues. Choose S3 now if you want it; moving later means copying the files.\u202C"
+    }
+  ],
+  "web.setup.s3.bucketHint": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EKeep public access off. Silo stores private files here by default and hands out links that expire.\u202C"
+    }
+  ],
+  "web.setup.s3.endpointHint": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EPhones, TVs and browsers download posters straight from this address. Don’t use an address only this server can reach.\u202C"
+    }
+  ],
+  "web.setup.s3.folderHint": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EOptional. Silo creates a folder for artwork and one for private files inside it, or at the top of the bucket if left blank.\u202C"
+    }
+  ],
+  "web.setup.s3.keysRequired": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EEnter the access key and the secret key.\u202C"
+    }
+  ],
+  "web.setup.s3.more": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EMore options\u202C"
+    }
+  ],
+  "web.setup.s3.privateBucket": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EBucket for private files\u202C"
+    }
+  ],
+  "web.setup.s3.privateBucketHint": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EFor profile pictures and problem reports; needed if anyone can read the main bucket. Leave blank to keep them in their own folder in the same bucket.\u202C"
+    }
+  ],
+  "web.setup.s3.privateFailed": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EPrivate files bucket test failed: \u202C"
+    },
+    {
+      "type": 1,
+      "value": "message"
+    }
+  ],
+  "web.setup.s3.submit": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ETest and use S3\u202C"
+    }
+  ],
+  "web.setup.s3.title": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESave artwork in S3\u202C"
     }
   ],
   "web.setup.server.footnote": [

@@ -146400,6 +146400,30 @@
       "value": "トランスコード"
     }
   ],
+  "web.player.info.diskBuffer": [
+    {
+      "type": 0,
+      "value": "ディスクバッファー"
+    }
+  ],
+  "web.player.info.diskBufferValue": [
+    {
+      "type": 1,
+      "value": "size"
+    },
+    {
+      "type": 0,
+      "value": "、"
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": "先まで"
+    }
+  ],
   "web.player.info.droppedFrames": [
     {
       "type": 0,
@@ -160550,6 +160574,24 @@
       "value": "このブラウザーにのみ保存されます。他のブラウザーやアプリはそれぞれの設定を使用します。"
     }
   ],
+  "web.settings.playback.browser.diskBufferDescription": [
+    {
+      "type": 0,
+      "value": "動画のバッファーをディスクに保持し、その範囲内でのシークを速くして、接続が遅くなったり切れたりしても再生を続けられるようにします。バッファーは再生終了時にクリアされます。ファイルによってはバッファーが少なくなるか、使用されない場合があります。次に再生する動画から適用されます。"
+    }
+  ],
+  "web.settings.playback.browser.diskBufferLabel": [
+    {
+      "type": 0,
+      "value": "ディスクバッファー"
+    }
+  ],
+  "web.settings.playback.browser.diskBufferOff": [
+    {
+      "type": 0,
+      "value": "オフ"
+    }
+  ],
   "web.settings.playback.browser.title": [
     {
       "type": 0,
@@ -165409,10 +165451,126 @@
       "value": "管理者アカウントを作成"
     }
   ],
+  "web.setup.ai.descriptionsDescription": [
+    {
+      "type": 0,
+      "value": "説明文が視聴者の言語でない場合、タイトルページに「翻訳」ボタンを追加します。"
+    }
+  ],
+  "web.setup.ai.finishAnyway": [
+    {
+      "type": 0,
+      "value": "待たずに完了"
+    }
+  ],
+  "web.setup.ai.lede": [
+    {
+      "type": 0,
+      "value": "OpenAIやGemini、またはOllamaなどの自分で運用するプロバイダーを接続して、Siloでの用途を選択してください。この手順は省略可能です。あとで管理画面から設定または変更できます。"
+    }
+  ],
+  "web.setup.ai.modelRequired": [
+    {
+      "type": 0,
+      "value": "モデルを選択してください。"
+    }
+  ],
+  "web.setup.ai.modelsTitle": [
+    {
+      "type": 0,
+      "value": "使用するモデル"
+    }
+  ],
+  "web.setup.ai.providerNone": [
+    {
+      "type": 0,
+      "value": "接続されているプロバイダーはありません。プロバイダーなしでもセットアップを完了できます。"
+    }
+  ],
+  "web.setup.ai.providerTitle": [
+    {
+      "type": 0,
+      "value": "AIプロバイダー"
+    }
+  ],
+  "web.setup.ai.recommendationsDescription": [
+    {
+      "type": 0,
+      "value": "各ユーザーの視聴内容に基づいて、夜間に準備したおすすめのタイトルを提案します。プロバイダーに送信されるのは各タイトルの名前、ジャンル、キャスト、説明で、誰が何を視聴したかは送信されません。"
+    }
+  ],
+  "web.setup.ai.removeProvider": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "を削除"
+    }
+  ],
+  "web.setup.ai.restartNote": [
+    {
+      "type": 0,
+      "value": "セットアップが完了すると、Siloは数秒間再起動します。進行中のスキャンは再開されます。"
+    }
+  ],
+  "web.setup.ai.restartingBody": [
+    {
+      "type": 0,
+      "value": "設定を適用するためにSiloを再起動しています。再起動後にセットアップが完了します。"
+    }
+  ],
+  "web.setup.ai.restartingTitle": [
+    {
+      "type": 0,
+      "value": "設定を適用中"
+    }
+  ],
+  "web.setup.ai.title": [
+    {
+      "type": 0,
+      "value": "AI機能"
+    }
+  ],
+  "web.setup.choices.addressHint": [
+    {
+      "type": 0,
+      "value": "招待、メール、通知内のリンクに使用します。自宅でのみ使用する場合は空欄のままにしてください。これによってSiloがインターネットに公開されるわけではありません。公開はドメインまたはリバースプロキシで行います。"
+    }
+  ],
+  "web.setup.choices.addressInvalid": [
+    {
+      "type": 0,
+      "value": "https://silo.example.comのような完全なアドレスを入力してください。"
+    }
+  ],
+  "web.setup.choices.addressLabel": [
+    {
+      "type": 0,
+      "value": "外出先から使用するWebアドレス"
+    }
+  ],
+  "web.setup.choices.addressUse": [
+    {
+      "type": 1,
+      "value": "address"
+    },
+    {
+      "type": 0,
+      "value": "を使用"
+    }
+  ],
   "web.setup.choices.finish": [
     {
       "type": 0,
       "value": "セットアップを完了"
+    }
+  ],
+  "web.setup.choices.jellyfinDescription": [
+    {
+      "type": 0,
+      "value": "InfuseやSwiftfinなど、Jellyfin向けのアプリでSiloにサインインして再生できます。デフォルトでオンです。Silo独自のアプリには必要ありません。"
     }
   ],
   "web.setup.choices.lede": [
@@ -165439,16 +165597,34 @@
       "value": "イントロとクレジットをスキップ"
     }
   ],
+  "web.setup.choices.pushAllow": [
+    {
+      "type": 0,
+      "value": "許可"
+    }
+  ],
+  "web.setup.choices.pushDeny": [
+    {
+      "type": 0,
+      "value": "許可しない"
+    }
+  ],
   "web.setup.choices.pushDescription": [
     {
       "type": 0,
-      "value": "Siloのリレーを通じて、iOSとAndroidのアプリに通知を送信します。"
+      "value": "iOSとAndroidのアプリに届けるため、SiloはSiloプロジェクトのプッシュリレーを経由し、AppleまたはGoogleを通じてリクエストを送信します。リレーがタイトル、メッセージ本文、名前を受け取ることはありません。アプリはコンテンツをご自身のサーバーから取得します。"
     }
   ],
-  "web.setup.choices.pushLabel": [
+  "web.setup.choices.pushRequired": [
     {
       "type": 0,
-      "value": "モバイル通知"
+      "value": "スマートフォンとタブレットの通知を許可するかどうかを選択してください。"
+    }
+  ],
+  "web.setup.choices.pushTitle": [
+    {
+      "type": 0,
+      "value": "スマートフォンとタブレットの通知を許可しますか？"
     }
   ],
   "web.setup.choices.reload": [
@@ -165955,31 +166131,6 @@
       "value": "メディアを追加"
     }
   ],
-  "web.setup.media.add": [
-    {
-      "type": 6,
-      "value": "count",
-      "options": {
-        "other": {
-          "value": [
-            {
-              "type": 0,
-              "value": "ライブラリを"
-            },
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": "件追加"
-            }
-          ]
-        }
-      },
-      "offset": 0,
-      "pluralType": "cardinal"
-    }
-  ],
   "web.setup.media.addFailed": [
     {
       "type": 0,
@@ -166368,6 +166519,12 @@
       "value": "アカウント"
     }
   ],
+  "web.setup.progress.ai": [
+    {
+      "type": 0,
+      "value": "AI"
+    }
+  ],
   "web.setup.progress.choices": [
     {
       "type": 0,
@@ -166452,6 +166609,18 @@
       "value": "ライブラリを追加"
     }
   ],
+  "web.setup.ready.addressAway": [
+    {
+      "type": 0,
+      "value": "外出先"
+    }
+  ],
+  "web.setup.ready.addressHome": [
+    {
+      "type": 0,
+      "value": "自宅"
+    }
+  ],
   "web.setup.ready.copied": [
     {
       "type": 0,
@@ -166468,6 +166637,12 @@
     {
       "type": 0,
       "value": "Siloアプリをインストールし、このアドレスを入力して、作成したアカウントでサインインしてください。"
+    }
+  ],
+  "web.setup.ready.deviceBodyBoth": [
+    {
+      "type": 0,
+      "value": "Siloアプリをインストールし、これらのアドレスのいずれかを入力して、作成したアカウントでサインインしてください。"
     }
   ],
   "web.setup.ready.deviceLocalhost": [
@@ -166494,6 +166669,12 @@
     {
       "type": 0,
       "value": "ホームへ移動"
+    }
+  ],
+  "web.setup.ready.ledeArriving": [
+    {
+      "type": 0,
+      "value": "Siloがポスターを取得する間にもタイトルが追加されています。今すぐ視聴を開始できます。"
     }
   ],
   "web.setup.ready.ledeDone": [
@@ -166524,6 +166705,12 @@
     {
       "type": 0,
       "value": "ライブラリ"
+    }
+  ],
+  "web.setup.ready.looking": [
+    {
+      "type": 0,
+      "value": "タイトルを探しています…"
     }
   ],
   "web.setup.ready.nextDownloads": [
@@ -166572,6 +166759,18 @@
     {
       "type": 0,
       "value": "一人ひとりに専用のアカウントを用意"
+    }
+  ],
+  "web.setup.ready.nextNotifications": [
+    {
+      "type": 0,
+      "value": "通知を設定"
+    }
+  ],
+  "web.setup.ready.nextNotificationsDetail": [
+    {
+      "type": 0,
+      "value": "メール、Discord、Webhook、ブラウザ通知"
     }
   ],
   "web.setup.ready.nextRemote": [
@@ -166644,16 +166843,80 @@
       "value": "スキャン中…"
     }
   ],
-  "web.setup.ready.waitingForPosters": [
-    {
-      "type": 0,
-      "value": "Siloがタイトルを見つけると、ここにポスターが表示されます。"
-    }
-  ],
   "web.setup.ready.watch": [
     {
       "type": 0,
       "value": "視聴を開始"
+    }
+  ],
+  "web.setup.s3.body": [
+    {
+      "type": 0,
+      "value": "Siloはバケットをテストし、これらの設定を保存して自動的に再起動した後、セットアップを続行します。S3を使用する場合は今選択してください。あとから移行するにはファイルをコピーする必要があります。"
+    }
+  ],
+  "web.setup.s3.bucketHint": [
+    {
+      "type": 0,
+      "value": "公開アクセスはオフのままにしてください。Siloはデフォルトで非公開ファイルをここに保存し、有効期限付きのリンクを発行します。"
+    }
+  ],
+  "web.setup.s3.endpointHint": [
+    {
+      "type": 0,
+      "value": "スマートフォン、テレビ、ブラウザはこのアドレスからポスターを直接ダウンロードします。このサーバーからしかアクセスできないアドレスは使用しないでください。"
+    }
+  ],
+  "web.setup.s3.folderHint": [
+    {
+      "type": 0,
+      "value": "省略可能。Siloはこのフォルダ内にアートワーク用と非公開ファイル用のフォルダを作成します。空欄の場合はバケットの最上位に作成します。"
+    }
+  ],
+  "web.setup.s3.keysRequired": [
+    {
+      "type": 0,
+      "value": "アクセスキーとシークレットキーを入力してください。"
+    }
+  ],
+  "web.setup.s3.more": [
+    {
+      "type": 0,
+      "value": "その他のオプション"
+    }
+  ],
+  "web.setup.s3.privateBucket": [
+    {
+      "type": 0,
+      "value": "非公開ファイル用のバケット"
+    }
+  ],
+  "web.setup.s3.privateBucketHint": [
+    {
+      "type": 0,
+      "value": "プロフィール画像と問題レポート用です。メインのバケットを誰でも読み取れる場合に必要です。空欄にすると、同じバケット内の専用フォルダに保存されます。"
+    }
+  ],
+  "web.setup.s3.privateFailed": [
+    {
+      "type": 0,
+      "value": "非公開ファイル用バケットのテストに失敗しました："
+    },
+    {
+      "type": 1,
+      "value": "message"
+    }
+  ],
+  "web.setup.s3.submit": [
+    {
+      "type": 0,
+      "value": "テストしてS3を使用"
+    }
+  ],
+  "web.setup.s3.title": [
+    {
+      "type": 0,
+      "value": "アートワークをS3に保存"
     }
   ],
   "web.setup.server.footnote": [

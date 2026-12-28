@@ -148434,6 +148434,26 @@
       "value": "轉碼"
     }
   ],
+  "web.player.info.diskBuffer": [
+    {
+      "type": 0,
+      "value": "磁碟緩衝"
+    }
+  ],
+  "web.player.info.diskBufferValue": [
+    {
+      "type": 1,
+      "value": "size"
+    },
+    {
+      "type": 0,
+      "value": "，預先緩衝 "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
   "web.player.info.droppedFrames": [
     {
       "type": 0,
@@ -162812,6 +162832,24 @@
       "value": "只儲存在這個瀏覽器中。其他瀏覽器和 App 會保留各自的選擇。"
     }
   ],
+  "web.settings.playback.browser.diskBufferDescription": [
+    {
+      "type": 0,
+      "value": "在磁碟上保留影片緩衝，讓你在緩衝範圍內跳轉更快，連線變慢或中斷時也能繼續播放。播放結束時會清除緩衝，部分檔案的緩衝量較少或不使用磁碟緩衝。從你下一部開始播放的影片起生效。"
+    }
+  ],
+  "web.settings.playback.browser.diskBufferLabel": [
+    {
+      "type": 0,
+      "value": "磁碟緩衝"
+    }
+  ],
+  "web.settings.playback.browser.diskBufferOff": [
+    {
+      "type": 0,
+      "value": "關閉"
+    }
+  ],
   "web.settings.playback.browser.title": [
     {
       "type": 0,
@@ -167759,10 +167797,126 @@
       "value": "建立管理員帳號"
     }
   ],
+  "web.setup.ai.descriptionsDescription": [
+    {
+      "type": 0,
+      "value": "當簡介不是觀看者的語言時，在作品頁面加入「翻譯」按鈕。"
+    }
+  ],
+  "web.setup.ai.finishAnyway": [
+    {
+      "type": 0,
+      "value": "不等待，直接完成"
+    }
+  ],
+  "web.setup.ai.lede": [
+    {
+      "type": 0,
+      "value": "連結 OpenAI、Gemini 或你自行執行的提供者（例如 Ollama），然後選擇 Silo 要用它來做什麼。此步驟為選用；你可以之後在管理區設定或變更。"
+    }
+  ],
+  "web.setup.ai.modelRequired": [
+    {
+      "type": 0,
+      "value": "請選擇模型。"
+    }
+  ],
+  "web.setup.ai.modelsTitle": [
+    {
+      "type": 0,
+      "value": "要使用的模型"
+    }
+  ],
+  "web.setup.ai.providerNone": [
+    {
+      "type": 0,
+      "value": "尚未連結任何提供者。沒有提供者也可以完成設定。"
+    }
+  ],
+  "web.setup.ai.providerTitle": [
+    {
+      "type": 0,
+      "value": "AI 提供者"
+    }
+  ],
+  "web.setup.ai.recommendationsDescription": [
+    {
+      "type": 0,
+      "value": "根據每個人的觀看內容推薦作品，於夜間準備。提供者會取得每部作品的名稱、類型、演員陣容與簡介，但不會知道誰看了什麼。"
+    }
+  ],
+  "web.setup.ai.removeProvider": [
+    {
+      "type": 0,
+      "value": "移除 "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "web.setup.ai.restartNote": [
+    {
+      "type": 0,
+      "value": "設定完成時，Silo 會重新啟動數秒。進行中的掃描會接續進行。"
+    }
+  ],
+  "web.setup.ai.restartingBody": [
+    {
+      "type": 0,
+      "value": "Silo 正在重新啟動以套用你的設定。重新啟動完成後，設定就會完成。"
+    }
+  ],
+  "web.setup.ai.restartingTitle": [
+    {
+      "type": 0,
+      "value": "正在套用你的設定"
+    }
+  ],
+  "web.setup.ai.title": [
+    {
+      "type": 0,
+      "value": "AI 功能"
+    }
+  ],
+  "web.setup.choices.addressHint": [
+    {
+      "type": 0,
+      "value": "用於邀請、電子郵件與通知中的連結；若只在家中使用，請留空。這不會讓 Silo 對網際網路開放，開放與否取決於你的網域或反向代理。"
+    }
+  ],
+  "web.setup.choices.addressInvalid": [
+    {
+      "type": 0,
+      "value": "請輸入完整位址，例如 https://silo.example.com。"
+    }
+  ],
+  "web.setup.choices.addressLabel": [
+    {
+      "type": 0,
+      "value": "在外使用的網址"
+    }
+  ],
+  "web.setup.choices.addressUse": [
+    {
+      "type": 0,
+      "value": "使用 "
+    },
+    {
+      "type": 1,
+      "value": "address"
+    }
+  ],
   "web.setup.choices.finish": [
     {
       "type": 0,
       "value": "完成設定"
+    }
+  ],
+  "web.setup.choices.jellyfinDescription": [
+    {
+      "type": 0,
+      "value": "為 Jellyfin 打造的 App（例如 Infuse 與 Swiftfin）可以登入 Silo 並播放內容。預設為開啟；Silo 自己的 App 不需要此功能。"
     }
   ],
   "web.setup.choices.lede": [
@@ -167789,16 +167943,34 @@
       "value": "略過片頭與片尾"
     }
   ],
+  "web.setup.choices.pushAllow": [
+    {
+      "type": 0,
+      "value": "允許"
+    }
+  ],
+  "web.setup.choices.pushDeny": [
+    {
+      "type": 0,
+      "value": "不允許"
+    }
+  ],
   "web.setup.choices.pushDescription": [
     {
       "type": 0,
-      "value": "透過 Silo 的轉送服務，將通知傳送至 iOS 與 Android App。"
+      "value": "為了將通知送達 iOS 與 Android App，Silo 會透過 Silo 專案的推播轉送服務傳送請求，再經由 Apple 或 Google 送出。轉送服務絕不會收到作品名稱、訊息內容或姓名。App 會從你自己的伺服器取得內容。"
     }
   ],
-  "web.setup.choices.pushLabel": [
+  "web.setup.choices.pushRequired": [
     {
       "type": 0,
-      "value": "行動裝置通知"
+      "value": "請選擇是否允許手機與平板電腦通知。"
+    }
+  ],
+  "web.setup.choices.pushTitle": [
+    {
+      "type": 0,
+      "value": "要允許手機與平板電腦通知嗎？"
     }
   ],
   "web.setup.choices.reload": [
@@ -168309,31 +168481,6 @@
       "value": "新增你的媒體"
     }
   ],
-  "web.setup.media.add": [
-    {
-      "type": 6,
-      "value": "count",
-      "options": {
-        "other": {
-          "value": [
-            {
-              "type": 0,
-              "value": "新增 "
-            },
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": " 個媒體庫"
-            }
-          ]
-        }
-      },
-      "offset": 0,
-      "pluralType": "cardinal"
-    }
-  ],
   "web.setup.media.addFailed": [
     {
       "type": 0,
@@ -168722,6 +168869,12 @@
       "value": "帳號"
     }
   ],
+  "web.setup.progress.ai": [
+    {
+      "type": 0,
+      "value": "AI"
+    }
+  ],
   "web.setup.progress.choices": [
     {
       "type": 0,
@@ -168806,6 +168959,18 @@
       "value": "新增媒體庫"
     }
   ],
+  "web.setup.ready.addressAway": [
+    {
+      "type": 0,
+      "value": "在外"
+    }
+  ],
+  "web.setup.ready.addressHome": [
+    {
+      "type": 0,
+      "value": "在家"
+    }
+  ],
   "web.setup.ready.copied": [
     {
       "type": 0,
@@ -168822,6 +168987,12 @@
     {
       "type": 0,
       "value": "安裝 Silo App，輸入此位址，然後使用你剛建立的帳號登入。"
+    }
+  ],
+  "web.setup.ready.deviceBodyBoth": [
+    {
+      "type": 0,
+      "value": "安裝 Silo App，輸入其中一個位址，然後使用你剛建立的帳號登入。"
     }
   ],
   "web.setup.ready.deviceLocalhost": [
@@ -168848,6 +169019,12 @@
     {
       "type": 0,
       "value": "前往首頁"
+    }
+  ],
+  "web.setup.ready.ledeArriving": [
+    {
+      "type": 0,
+      "value": "Silo 擷取海報的同時，作品正陸續出現。你現在就可以開始觀看。"
     }
   ],
   "web.setup.ready.ledeDone": [
@@ -168878,6 +169055,12 @@
     {
       "type": 0,
       "value": "你的媒體庫"
+    }
+  ],
+  "web.setup.ready.looking": [
+    {
+      "type": 0,
+      "value": "正在尋找你的作品……"
     }
   ],
   "web.setup.ready.nextDownloads": [
@@ -168926,6 +169109,18 @@
     {
       "type": 0,
       "value": "讓每個人都有自己的帳號"
+    }
+  ],
+  "web.setup.ready.nextNotifications": [
+    {
+      "type": 0,
+      "value": "設定通知"
+    }
+  ],
+  "web.setup.ready.nextNotificationsDetail": [
+    {
+      "type": 0,
+      "value": "電子郵件、Discord、Webhook 與瀏覽器通知"
     }
   ],
   "web.setup.ready.nextRemote": [
@@ -168998,16 +169193,80 @@
       "value": "正在掃描……"
     }
   ],
-  "web.setup.ready.waitingForPosters": [
-    {
-      "type": 0,
-      "value": "Silo 找到你的作品後，海報就會顯示在這裡。"
-    }
-  ],
   "web.setup.ready.watch": [
     {
       "type": 0,
       "value": "開始觀看"
+    }
+  ],
+  "web.setup.s3.body": [
+    {
+      "type": 0,
+      "value": "Silo 會測試儲存貯體、儲存這些設定並自動重新啟動，然後繼續設定。如果你想使用 S3，請現在選擇；之後再搬移就必須複製檔案。"
+    }
+  ],
+  "web.setup.s3.bucketHint": [
+    {
+      "type": 0,
+      "value": "請將公開存取保持關閉。Silo 預設會將私人檔案存放在這裡，並提供會過期的連結。"
+    }
+  ],
+  "web.setup.s3.endpointHint": [
+    {
+      "type": 0,
+      "value": "手機、電視與瀏覽器會直接從此位址下載海報。請勿使用只有這台伺服器能連線的位址。"
+    }
+  ],
+  "web.setup.s3.folderHint": [
+    {
+      "type": 0,
+      "value": "選用。Silo 會在其中建立一個存放圖像的資料夾，以及一個存放私人檔案的資料夾；若留空，則建立在儲存貯體的最上層。"
+    }
+  ],
+  "web.setup.s3.keysRequired": [
+    {
+      "type": 0,
+      "value": "請輸入存取金鑰與私密金鑰。"
+    }
+  ],
+  "web.setup.s3.more": [
+    {
+      "type": 0,
+      "value": "更多選項"
+    }
+  ],
+  "web.setup.s3.privateBucket": [
+    {
+      "type": 0,
+      "value": "私人檔案的儲存貯體"
+    }
+  ],
+  "web.setup.s3.privateBucketHint": [
+    {
+      "type": 0,
+      "value": "用於個人檔案照片與問題回報；如果任何人都能讀取主要儲存貯體，就必須設定。若留空，這些檔案會存放在同一個儲存貯體中的專屬資料夾。"
+    }
+  ],
+  "web.setup.s3.privateFailed": [
+    {
+      "type": 0,
+      "value": "私人檔案儲存貯體測試失敗："
+    },
+    {
+      "type": 1,
+      "value": "message"
+    }
+  ],
+  "web.setup.s3.submit": [
+    {
+      "type": 0,
+      "value": "測試並使用 S3"
+    }
+  ],
+  "web.setup.s3.title": [
+    {
+      "type": 0,
+      "value": "將圖像儲存在 S3"
     }
   ],
   "web.setup.server.footnote": [

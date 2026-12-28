@@ -5,6 +5,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { Link } from "react-router";
 import { LayoutDashboard } from "lucide-react";
 import type { HomeSectionItemsResponse, ResolvedSection } from "@/api/types";
+import { useBooksHome } from "@/hooks/queries/booksHome";
 import { useLibraryHasItems } from "@/hooks/queries/catalog";
 import { useLibraryCollectionItems } from "@/hooks/queries/libraryCollections";
 import { fetchLibrarySectionItems, useLibraryLayout } from "@/hooks/queries/sections";
@@ -18,17 +19,16 @@ import LibraryEmptyState from "@/components/LibraryEmptyState";
 import { loadErrorDescription } from "@/components/loadErrorDescription";
 import PageUnavailable from "@/components/PageUnavailable";
 import RefreshFailedNotice from "@/components/RefreshFailedNotice";
-import NowListeningHero from "@/components/NowListeningHero";
 import SectionRow from "@/components/SectionRow";
 import { Skeleton } from "@/components/ui/skeleton";
-import { isBooksLibraryType } from "@/lib/bookFormats";
+import { isBooksPageKind } from "@/lib/bookFormats";
 import { HERO_BANNER_SIZE_TALL } from "@/lib/design-system";
 import { sectionKeys } from "@/hooks/queries/keys";
 import { planNextHomeSectionBatch } from "./homeSectionQueue";
 import { buildHomeSectionViewModel, type HomeSectionSlot } from "./homeSectionState";
+import BooksHome from "./booksHome/BooksHome";
 import { collectCachedHomeSections } from "./homeSectionCache";
 import { useDedupedSections } from "./sectionDedupe";
-import { isAudiobookLibraryType } from "./libraryPageSearchParams";
 import { useUICustomization } from "@/hooks/useUICustomization";
 import { carouselCardWidthClasses } from "@/lib/uiCustomization";
 import { useHoldCatalogRefreshWhile, useSectionRefreshSignal } from "./homeSurfaceRefresh";
@@ -46,6 +46,9 @@ interface LibraryRecommendedProps {
    */
   onHeroStateChange?: (hasRenderedHero: boolean) => void;
 }
+
+/** The rows of a books library whose books its BooksHome shows. */
+const BOOKS_HOME_SECTIONS: ReadonlySet<string> = new Set(["continue_watching", "next_in_series"]);
 
 const SECTION_STALE_TIME = 5 * 60 * 1000;
 const MAX_CONCURRENT_SECTION_REQUESTS = 4;
@@ -78,7 +81,15 @@ export default function LibraryRecommended({
   // back into the generation that started it.
   const loadGenerationRef = useRef(0);
 
-  const layout = useMemo(() => data?.sections ?? [], [data?.sections]);
+  const isBooks = isBooksPageKind(libraryType);
+  const booksHome = useBooksHome(libraryId, isBooks);
+  const nextInSeries = data?.sections.find(({ section_type }) => section_type === "next_in_series");
+  const layout = useMemo(() => {
+    const sections = data?.sections ?? [];
+    return isBooks
+      ? sections.filter(({ section_type }) => !BOOKS_HOME_SECTIONS.has(section_type))
+      : sections;
+  }, [data?.sections, isBooks]);
   const layoutResetKey = layout
     .map(
       (section) =>
@@ -212,6 +223,7 @@ export default function LibraryRecommended({
   const sectionsSettledEmpty =
     !isLoading &&
     !layoutUnavailable &&
+    !(isBooks && (booksHome.isPending || booksHomeShows(booksHome.data))) &&
     (viewModel.hero === null || viewModel.hero.state === "empty") &&
     viewModel.rows.every((slot) => slot.state === "empty");
   const { data: libraryHasItems } = useLibraryHasItems(libraryId, {
@@ -280,7 +292,25 @@ export default function LibraryRecommended({
 
   return (
     <div className="space-y-10 sm:space-y-12">
-      {renderHeroSlot(t, viewModel.hero, retrySection, refreshSection, libraryId, libraryType)}
+      {renderHeroSlot(t, viewModel.hero, retrySection, refreshSection, libraryId)}
+      {booksHome.data ? (
+        <BooksHome
+          home={booksHome.data}
+          libraryId={libraryId}
+          seriesTitle={nextInSeries ? sectionTitle(nextInSeries) : ""}
+        />
+      ) : null}
+      {isBooks && booksHome.isPending ? (
+        <div className="px-4 pt-4 sm:px-6 lg:px-10 xl:px-12">
+          <Skeleton className="h-96 w-full rounded-3xl" />
+        </div>
+      ) : null}
+      {booksHome.isError && !booksHome.data ? (
+        <SectionErrorRow
+          title={t("web.books.home.moreInProgress")}
+          onRetry={() => void booksHome.refetch()}
+        />
+      ) : null}
       {/* A layout refetch (after playback, a library change, a reconnect)
           failed: the cached layout stays, and the layout can be retried. */}
       {isError ? (
@@ -330,26 +360,25 @@ export default function LibraryRecommended({
   );
 }
 
+function booksHomeShows(home: ReturnType<typeof useBooksHome>["data"]): boolean {
+  return (
+    home !== undefined &&
+    (home.suggested !== undefined ||
+      home.inProgress.length + home.nextInSeries.length + home.watchlist.length > 0 ||
+      home.finished.items.length > 0)
+  );
+}
+
 function renderHeroSlot(
   t: Translate,
   hero: HomeSectionSlot | null,
   retrySection: (sectionId: string) => void,
   refreshSection: (sectionId: string) => void,
   libraryId: number,
-  libraryType: string,
 ) {
   if (!hero) return null;
 
   if (hero.state === "ready" && hero.section) {
-    // Libraries with audiobooks feature their continue-listening section, rendered
-    // as a resume deck — square covers have no backdrop to feed the cinematic
-    // carousel hero.
-    if (
-      (isAudiobookLibraryType(libraryType) || isBooksLibraryType(libraryType)) &&
-      hero.section.section_type === "continue_watching"
-    ) {
-      return <NowListeningHero section={hero.section} libraryId={libraryId} />;
-    }
     return (
       <HeroBanner
         items={hero.section.items}

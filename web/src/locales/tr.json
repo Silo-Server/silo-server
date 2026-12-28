@@ -159044,6 +159044,30 @@
       "value": "Kod dönüştürme"
     }
   ],
+  "web.player.info.diskBuffer": [
+    {
+      "type": 0,
+      "value": "Disk arabelleği"
+    }
+  ],
+  "web.player.info.diskBufferValue": [
+    {
+      "type": 1,
+      "value": "size"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": " ileriye kadar"
+    }
+  ],
   "web.player.info.droppedFrames": [
     {
       "type": 0,
@@ -173898,6 +173922,24 @@
       "value": "Yalnızca bu tarayıcıya kaydedilir. Diğer tarayıcılar ve uygulamalar kendi seçimlerini korur."
     }
   ],
+  "web.settings.playback.browser.diskBufferDescription": [
+    {
+      "type": 0,
+      "value": "Diskte bir video arabelleği tutar; böylece arabellekteki kısım içinde sarma daha hızlı olur ve bağlantınız yavaşlarsa ya da kesilirse oynatma devam eder. Oynatma bittiğinde temizlenir; bazı dosyalar daha az arabelleğe alınır veya arabelleği kullanmaz. Başlattığınız bir sonraki videodan itibaren geçerli olur."
+    }
+  ],
+  "web.settings.playback.browser.diskBufferLabel": [
+    {
+      "type": 0,
+      "value": "Disk arabelleği"
+    }
+  ],
+  "web.settings.playback.browser.diskBufferOff": [
+    {
+      "type": 0,
+      "value": "Kapalı"
+    }
+  ],
   "web.settings.playback.browser.title": [
     {
       "type": 0,
@@ -178972,10 +179014,126 @@
       "value": "Yönetici hesabını oluşturun"
     }
   ],
+  "web.setup.ai.descriptionsDescription": [
+    {
+      "type": 0,
+      "value": "Bir açıklama izleyicinin dilinde değilse içerik sayfalarına Çevir düğmesi ekler."
+    }
+  ],
+  "web.setup.ai.finishAnyway": [
+    {
+      "type": 0,
+      "value": "Beklemeden tamamla"
+    }
+  ],
+  "web.setup.ai.lede": [
+    {
+      "type": 0,
+      "value": "OpenAI’ı, Gemini’yi ya da Ollama gibi kendi çalıştırdığınız bir sağlayıcıyı bağlayın, ardından Silo’nun bunu ne için kullanacağını seçin. Bu adım isteğe bağlıdır; daha sonra Yönetim alanından ayarlayabilir veya değiştirebilirsiniz."
+    }
+  ],
+  "web.setup.ai.modelRequired": [
+    {
+      "type": 0,
+      "value": "Bir model seçin."
+    }
+  ],
+  "web.setup.ai.modelsTitle": [
+    {
+      "type": 0,
+      "value": "Kullanılacak modeller"
+    }
+  ],
+  "web.setup.ai.providerNone": [
+    {
+      "type": 0,
+      "value": "Bağlı sağlayıcı yok. Kurulumu sağlayıcı olmadan da tamamlayabilirsiniz."
+    }
+  ],
+  "web.setup.ai.providerTitle": [
+    {
+      "type": 0,
+      "value": "Yapay zeka sağlayıcısı"
+    }
+  ],
+  "web.setup.ai.recommendationsDescription": [
+    {
+      "type": 0,
+      "value": "Her kişinin izlediklerine göre gece boyunca hazırlanan içerik önerileri sunar. Sağlayıcı her içeriğin adını, türlerini, oyuncularını ve açıklamasını alır; kimin neyi izlediğini almaz."
+    }
+  ],
+  "web.setup.ai.removeProvider": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " sağlayıcısını kaldır"
+    }
+  ],
+  "web.setup.ai.restartNote": [
+    {
+      "type": 0,
+      "value": "Kurulum tamamlandığında Silo birkaç saniyeliğine yeniden başlar. Devam eden taramalar kaldığı yerden sürer."
+    }
+  ],
+  "web.setup.ai.restartingBody": [
+    {
+      "type": 0,
+      "value": "Silo, ayarlarınızı uygulamak için yeniden başlatılıyor. Tekrar çalıştığında kurulum tamamlanır."
+    }
+  ],
+  "web.setup.ai.restartingTitle": [
+    {
+      "type": 0,
+      "value": "Ayarlarınız uygulanıyor"
+    }
+  ],
+  "web.setup.ai.title": [
+    {
+      "type": 0,
+      "value": "Yapay zeka özellikleri"
+    }
+  ],
+  "web.setup.choices.addressHint": [
+    {
+      "type": 0,
+      "value": "Davetlerdeki, e-postalardaki ve bildirimlerdeki bağlantılar için; yalnızca evde kullanacaksanız boş bırakın. Bu, Silo’yu internete açmaz; bunu alan adınız veya ters proxy’niz yapar."
+    }
+  ],
+  "web.setup.choices.addressInvalid": [
+    {
+      "type": 0,
+      "value": "https://silo.example.com gibi tam bir adres girin."
+    }
+  ],
+  "web.setup.choices.addressLabel": [
+    {
+      "type": 0,
+      "value": "Ev dışında kullanılacak web adresi"
+    }
+  ],
+  "web.setup.choices.addressUse": [
+    {
+      "type": 1,
+      "value": "address"
+    },
+    {
+      "type": 0,
+      "value": " adresini kullan"
+    }
+  ],
   "web.setup.choices.finish": [
     {
       "type": 0,
       "value": "Kurulumu tamamla"
+    }
+  ],
+  "web.setup.choices.jellyfinDescription": [
+    {
+      "type": 0,
+      "value": "Infuse ve Swiftfin gibi Jellyfin için yapılmış uygulamalar Silo’da oturum açıp oynatabilir. Varsayılan olarak açıktır; Silo’nun kendi uygulamalarının buna ihtiyacı yoktur."
     }
   ],
   "web.setup.choices.lede": [
@@ -179002,16 +179160,34 @@
       "value": "Girişleri ve jenerikleri atla"
     }
   ],
+  "web.setup.choices.pushAllow": [
+    {
+      "type": 0,
+      "value": "İzin ver"
+    }
+  ],
+  "web.setup.choices.pushDeny": [
+    {
+      "type": 0,
+      "value": "İzin verme"
+    }
+  ],
   "web.setup.choices.pushDescription": [
     {
       "type": 0,
-      "value": "Bildirimleri Silo’nun aktarma hizmeti üzerinden iOS ve Android uygulamalarına gönderir."
+      "value": "Silo, iOS ve Android uygulamalarına ulaşmak için önce Silo projesinin anlık bildirim aktarıcısı, ardından Apple veya Google üzerinden bir istek gönderir. Aktarıcı hiçbir zaman içerik adlarını, mesaj metinlerini veya kişi adlarını almaz. Uygulama içeriği kendi sunucunuzdan alır."
     }
   ],
-  "web.setup.choices.pushLabel": [
+  "web.setup.choices.pushRequired": [
     {
       "type": 0,
-      "value": "Mobil bildirimler"
+      "value": "Telefon ve tablet bildirimlerine izin verip vermeyeceğinizi seçin."
+    }
+  ],
+  "web.setup.choices.pushTitle": [
+    {
+      "type": 0,
+      "value": "Telefon ve tablet bildirimlerine izin verilsin mi?"
     }
   ],
   "web.setup.choices.reload": [
@@ -179530,38 +179706,6 @@
       "value": "Medyanızı ekleyin"
     }
   ],
-  "web.setup.media.add": [
-    {
-      "type": 6,
-      "value": "count",
-      "options": {
-        "one": {
-          "value": [
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": " kitaplık ekle"
-            }
-          ]
-        },
-        "other": {
-          "value": [
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": " kitaplık ekle"
-            }
-          ]
-        }
-      },
-      "offset": 0,
-      "pluralType": "cardinal"
-    }
-  ],
   "web.setup.media.addFailed": [
     {
       "type": 0,
@@ -179950,6 +180094,12 @@
       "value": "Hesap"
     }
   ],
+  "web.setup.progress.ai": [
+    {
+      "type": 0,
+      "value": "Yapay zeka"
+    }
+  ],
   "web.setup.progress.choices": [
     {
       "type": 0,
@@ -180034,6 +180184,18 @@
       "value": "Kitaplık ekle"
     }
   ],
+  "web.setup.ready.addressAway": [
+    {
+      "type": 0,
+      "value": "Ev dışında"
+    }
+  ],
+  "web.setup.ready.addressHome": [
+    {
+      "type": 0,
+      "value": "Evde"
+    }
+  ],
   "web.setup.ready.copied": [
     {
       "type": 0,
@@ -180050,6 +180212,12 @@
     {
       "type": 0,
       "value": "Silo uygulamasını yükleyin, bu adresi girin ve az önce oluşturduğunuz hesapla oturum açın."
+    }
+  ],
+  "web.setup.ready.deviceBodyBoth": [
+    {
+      "type": 0,
+      "value": "Silo uygulamasını yükleyin, bu adreslerden birini girin ve az önce oluşturduğunuz hesapla oturum açın."
     }
   ],
   "web.setup.ready.deviceLocalhost": [
@@ -180076,6 +180244,12 @@
     {
       "type": 0,
       "value": "Ana sayfaya git"
+    }
+  ],
+  "web.setup.ready.ledeArriving": [
+    {
+      "type": 0,
+      "value": "Silo posterleri getirirken içerikler geliyor. Hemen izlemeye başlayabilirsiniz."
     }
   ],
   "web.setup.ready.ledeDone": [
@@ -180106,6 +180280,12 @@
     {
       "type": 0,
       "value": "Kitaplıklarınız"
+    }
+  ],
+  "web.setup.ready.looking": [
+    {
+      "type": 0,
+      "value": "İçerikleriniz aranıyor…"
     }
   ],
   "web.setup.ready.nextDownloads": [
@@ -180154,6 +180334,18 @@
     {
       "type": 0,
       "value": "Herkese kendi hesabını verin"
+    }
+  ],
+  "web.setup.ready.nextNotifications": [
+    {
+      "type": 0,
+      "value": "Bildirimleri ayarla"
+    }
+  ],
+  "web.setup.ready.nextNotificationsDetail": [
+    {
+      "type": 0,
+      "value": "E-posta, Discord, webhook’lar ve tarayıcı bildirimleri"
     }
   ],
   "web.setup.ready.nextRemote": [
@@ -180226,16 +180418,80 @@
       "value": "Taranıyor…"
     }
   ],
-  "web.setup.ready.waitingForPosters": [
-    {
-      "type": 0,
-      "value": "Silo içeriklerinizi buldukça afişler burada görünür."
-    }
-  ],
   "web.setup.ready.watch": [
     {
       "type": 0,
       "value": "İzlemeye başla"
+    }
+  ],
+  "web.setup.s3.body": [
+    {
+      "type": 0,
+      "value": "Silo bucket’ı test eder, bu ayarları kaydeder ve kendiliğinden yeniden başlar; ardından kurulum devam eder. S3 kullanmak istiyorsanız şimdi seçin; sonradan geçmek dosyaların kopyalanmasını gerektirir."
+    }
+  ],
+  "web.setup.s3.bucketHint": [
+    {
+      "type": 0,
+      "value": "Herkese açık erişimi kapalı tutun. Silo özel dosyaları varsayılan olarak burada saklar ve süresi dolan bağlantılar verir."
+    }
+  ],
+  "web.setup.s3.endpointHint": [
+    {
+      "type": 0,
+      "value": "Telefonlar, TV’ler ve tarayıcılar posterleri doğrudan bu adresten indirir. Yalnızca bu sunucunun erişebildiği bir adres kullanmayın."
+    }
+  ],
+  "web.setup.s3.folderHint": [
+    {
+      "type": 0,
+      "value": "İsteğe bağlı. Silo bunun içinde biri görseller, biri özel dosyalar için iki klasör oluşturur; boş bırakılırsa bu klasörler bucket’ın en üst düzeyinde oluşturulur."
+    }
+  ],
+  "web.setup.s3.keysRequired": [
+    {
+      "type": 0,
+      "value": "Erişim anahtarını ve gizli anahtarı girin."
+    }
+  ],
+  "web.setup.s3.more": [
+    {
+      "type": 0,
+      "value": "Diğer seçenekler"
+    }
+  ],
+  "web.setup.s3.privateBucket": [
+    {
+      "type": 0,
+      "value": "Özel dosyalar için bucket"
+    }
+  ],
+  "web.setup.s3.privateBucketHint": [
+    {
+      "type": 0,
+      "value": "Profil resimleri ve sorun raporları için; ana bucket’ı herkes okuyabiliyorsa gereklidir. Bunları aynı bucket’ta kendi klasörlerinde tutmak için boş bırakın."
+    }
+  ],
+  "web.setup.s3.privateFailed": [
+    {
+      "type": 0,
+      "value": "Özel dosyalar bucket’ı testi başarısız oldu: "
+    },
+    {
+      "type": 1,
+      "value": "message"
+    }
+  ],
+  "web.setup.s3.submit": [
+    {
+      "type": 0,
+      "value": "Test et ve S3’ü kullan"
+    }
+  ],
+  "web.setup.s3.title": [
+    {
+      "type": 0,
+      "value": "Görselleri S3’e kaydet"
     }
   ],
   "web.setup.server.footnote": [

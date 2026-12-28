@@ -161484,6 +161484,30 @@
       "value": "Транскодиране"
     }
   ],
+  "web.player.info.diskBuffer": [
+    {
+      "type": 0,
+      "value": "Дисков буфер"
+    }
+  ],
+  "web.player.info.diskBufferValue": [
+    {
+      "type": 1,
+      "value": "size"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": " напред"
+    }
+  ],
   "web.player.info.droppedFrames": [
     {
       "type": 0,
@@ -176598,6 +176622,24 @@
       "value": "Запазва се само в този браузър. Другите браузъри и приложения запазват собствения си избор."
     }
   ],
+  "web.settings.playback.browser.diskBufferDescription": [
+    {
+      "type": 0,
+      "value": "Пази буфер на видеото на диска, така че превъртането в него да е по-бързо, а възпроизвеждането да продължи, ако връзката ви се забави или прекъсне. Изчиства се, когато възпроизвеждането приключи. Някои файлове се буферират по-малко или не го използват. Прилага се от следващото видео, което пуснете."
+    }
+  ],
+  "web.settings.playback.browser.diskBufferLabel": [
+    {
+      "type": 0,
+      "value": "Дисков буфер"
+    }
+  ],
+  "web.settings.playback.browser.diskBufferOff": [
+    {
+      "type": 0,
+      "value": "Изключено"
+    }
+  ],
   "web.settings.playback.browser.title": [
     {
       "type": 0,
@@ -181796,10 +181838,126 @@
       "value": "Създайте администраторския акаунт"
     }
   ],
+  "web.setup.ai.descriptionsDescription": [
+    {
+      "type": 0,
+      "value": "Добавя бутон „Превод“ в страниците на заглавията, когато описанието не е на езика на зрителя."
+    }
+  ],
+  "web.setup.ai.finishAnyway": [
+    {
+      "type": 0,
+      "value": "Завършване без изчакване"
+    }
+  ],
+  "web.setup.ai.lede": [
+    {
+      "type": 0,
+      "value": "Свържете OpenAI, Gemini или доставчик, който управлявате сами, например Ollama, след което изберете за какво да го използва Silo. Тази стъпка не е задължителна – можете да я настроите или промените по-късно в администраторския панел."
+    }
+  ],
+  "web.setup.ai.modelRequired": [
+    {
+      "type": 0,
+      "value": "Изберете модел."
+    }
+  ],
+  "web.setup.ai.modelsTitle": [
+    {
+      "type": 0,
+      "value": "Модели за използване"
+    }
+  ],
+  "web.setup.ai.providerNone": [
+    {
+      "type": 0,
+      "value": "Няма свързан доставчик. Можете да завършите настройката и без такъв."
+    }
+  ],
+  "web.setup.ai.providerTitle": [
+    {
+      "type": 0,
+      "value": "Доставчик на ИИ"
+    }
+  ],
+  "web.setup.ai.recommendationsDescription": [
+    {
+      "type": 0,
+      "value": "Предлага заглавия според това, което гледа всеки човек, като препоръките се подготвят през нощта. Доставчикът получава името, жанровете, актьорския състав и описанието на всяко заглавие, но не и кой какво е гледал."
+    }
+  ],
+  "web.setup.ai.removeProvider": [
+    {
+      "type": 0,
+      "value": "Премахване на доставчика "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "web.setup.ai.restartNote": [
+    {
+      "type": 0,
+      "value": "Silo се рестартира за няколко секунди, когато настройката завърши. Сканиранията в ход ще продължат след това."
+    }
+  ],
+  "web.setup.ai.restartingBody": [
+    {
+      "type": 0,
+      "value": "Silo се рестартира, за да приложи настройките ви. Настройката ще завърши, когато сървърът е отново на линия."
+    }
+  ],
+  "web.setup.ai.restartingTitle": [
+    {
+      "type": 0,
+      "value": "Прилагат се настройките ви…"
+    }
+  ],
+  "web.setup.ai.title": [
+    {
+      "type": 0,
+      "value": "Функции с ИИ"
+    }
+  ],
+  "web.setup.choices.addressHint": [
+    {
+      "type": 0,
+      "value": "За връзките в поканите, имейлите и известията. Оставете празно, ако ще използвате Silo само у дома. Това не отваря Silo към интернет – това правят вашият домейн или обратният прокси сървър."
+    }
+  ],
+  "web.setup.choices.addressInvalid": [
+    {
+      "type": 0,
+      "value": "Въведете пълен адрес, например https://silo.example.com."
+    }
+  ],
+  "web.setup.choices.addressLabel": [
+    {
+      "type": 0,
+      "value": "Уеб адрес извън дома"
+    }
+  ],
+  "web.setup.choices.addressUse": [
+    {
+      "type": 0,
+      "value": "Използване на "
+    },
+    {
+      "type": 1,
+      "value": "address"
+    }
+  ],
   "web.setup.choices.finish": [
     {
       "type": 0,
       "value": "Завършване на настройката"
+    }
+  ],
+  "web.setup.choices.jellyfinDescription": [
+    {
+      "type": 0,
+      "value": "Приложения, създадени за Jellyfin, като Infuse и Swiftfin, могат да влизат и да възпроизвеждат от Silo. Включено по подразбиране; собствените приложения на Silo не се нуждаят от това."
     }
   ],
   "web.setup.choices.lede": [
@@ -181826,16 +181984,34 @@
       "value": "Пропускане на интрото и финалните надписи"
     }
   ],
+  "web.setup.choices.pushAllow": [
+    {
+      "type": 0,
+      "value": "Разрешаване"
+    }
+  ],
+  "web.setup.choices.pushDeny": [
+    {
+      "type": 0,
+      "value": "Забраняване"
+    }
+  ],
   "web.setup.choices.pushDescription": [
     {
       "type": 0,
-      "value": "Изпраща известия до приложенията за iOS и Android чрез релейната услуга на Silo."
+      "value": "За да достигне до приложенията за iOS и Android, Silo изпраща заявка през релейната услуга за push известия на проекта Silo, а след това през Apple или Google. Релейната услуга никога не получава заглавия, текст на съобщения или имена. Приложението изтегля съдържанието от вашия собствен сървър."
     }
   ],
-  "web.setup.choices.pushLabel": [
+  "web.setup.choices.pushRequired": [
     {
       "type": 0,
-      "value": "Мобилни известия"
+      "value": "Изберете дали да разрешите известията на телефони и таблети."
+    }
+  ],
+  "web.setup.choices.pushTitle": [
+    {
+      "type": 0,
+      "value": "Да се разрешат ли известията на телефони и таблети?"
     }
   ],
   "web.setup.choices.reload": [
@@ -182358,46 +182534,6 @@
       "value": "Добавете медията си"
     }
   ],
-  "web.setup.media.add": [
-    {
-      "type": 6,
-      "value": "count",
-      "options": {
-        "one": {
-          "value": [
-            {
-              "type": 0,
-              "value": "Добавяне на "
-            },
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": " библиотека"
-            }
-          ]
-        },
-        "other": {
-          "value": [
-            {
-              "type": 0,
-              "value": "Добавяне на "
-            },
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": " библиотеки"
-            }
-          ]
-        }
-      },
-      "offset": 0,
-      "pluralType": "cardinal"
-    }
-  ],
   "web.setup.media.addFailed": [
     {
       "type": 0,
@@ -182786,6 +182922,12 @@
       "value": "Акаунт"
     }
   ],
+  "web.setup.progress.ai": [
+    {
+      "type": 0,
+      "value": "ИИ"
+    }
+  ],
   "web.setup.progress.choices": [
     {
       "type": 0,
@@ -182870,6 +183012,18 @@
       "value": "Добавяне на библиотека"
     }
   ],
+  "web.setup.ready.addressAway": [
+    {
+      "type": 0,
+      "value": "Извън дома"
+    }
+  ],
+  "web.setup.ready.addressHome": [
+    {
+      "type": 0,
+      "value": "У дома"
+    }
+  ],
   "web.setup.ready.copied": [
     {
       "type": 0,
@@ -182886,6 +183040,12 @@
     {
       "type": 0,
       "value": "Инсталирайте приложението Silo, въведете този адрес и влезте с акаунта, който току-що създадохте."
+    }
+  ],
+  "web.setup.ready.deviceBodyBoth": [
+    {
+      "type": 0,
+      "value": "Инсталирайте приложението Silo, въведете един от тези адреси и влезте с акаунта, който току-що създадохте."
     }
   ],
   "web.setup.ready.deviceLocalhost": [
@@ -182912,6 +183072,12 @@
     {
       "type": 0,
       "value": "Към „Начало“"
+    }
+  ],
+  "web.setup.ready.ledeArriving": [
+    {
+      "type": 0,
+      "value": "Заглавията се появяват, докато Silo изтегля плакатите. Можете да започнете да гледате сега."
     }
   ],
   "web.setup.ready.ledeDone": [
@@ -182942,6 +183108,12 @@
     {
       "type": 0,
       "value": "Вашите библиотеки"
+    }
+  ],
+  "web.setup.ready.looking": [
+    {
+      "type": 0,
+      "value": "Търсят се заглавията ви…"
     }
   ],
   "web.setup.ready.nextDownloads": [
@@ -182990,6 +183162,18 @@
     {
       "type": 0,
       "value": "Дайте на всеки собствен акаунт"
+    }
+  ],
+  "web.setup.ready.nextNotifications": [
+    {
+      "type": 0,
+      "value": "Настройване на известията"
+    }
+  ],
+  "web.setup.ready.nextNotificationsDetail": [
+    {
+      "type": 0,
+      "value": "Имейл, Discord, уебхукове и известия в браузъра"
     }
   ],
   "web.setup.ready.nextRemote": [
@@ -183062,16 +183246,80 @@
       "value": "Сканира се…"
     }
   ],
-  "web.setup.ready.waitingForPosters": [
-    {
-      "type": 0,
-      "value": "Постерите се появяват тук, докато Silo намира заглавията ви."
-    }
-  ],
   "web.setup.ready.watch": [
     {
       "type": 0,
       "value": "Започване на гледането"
+    }
+  ],
+  "web.setup.s3.body": [
+    {
+      "type": 0,
+      "value": "Silo проверява bucket, запазва тези настройки и се рестартира автоматично, след което настройката продължава. Ако искате S3, изберете го сега – преместването по-късно означава копиране на файловете."
+    }
+  ],
+  "web.setup.s3.bucketHint": [
+    {
+      "type": 0,
+      "value": "Оставете публичния достъп изключен. По подразбиране Silo съхранява тук личните файлове и предоставя връзки с ограничен срок на валидност."
+    }
+  ],
+  "web.setup.s3.endpointHint": [
+    {
+      "type": 0,
+      "value": "Телефоните, телевизорите и браузърите изтеглят плакатите директно от този адрес. Не използвайте адрес, който е достъпен само за този сървър."
+    }
+  ],
+  "web.setup.s3.folderHint": [
+    {
+      "type": 0,
+      "value": "Не е задължително. Silo създава в тази папка една папка за изображенията и една за личните файлове, а ако полето е празно – в корена на bucket."
+    }
+  ],
+  "web.setup.s3.keysRequired": [
+    {
+      "type": 0,
+      "value": "Въведете ключа за достъп и секретния ключ."
+    }
+  ],
+  "web.setup.s3.more": [
+    {
+      "type": 0,
+      "value": "Още опции"
+    }
+  ],
+  "web.setup.s3.privateBucket": [
+    {
+      "type": 0,
+      "value": "Bucket за лични файлове"
+    }
+  ],
+  "web.setup.s3.privateBucketHint": [
+    {
+      "type": 0,
+      "value": "За профилните снимки и докладите за проблеми; необходим е, ако всеки може да чете основния bucket. Оставете празно, за да се пазят в отделна папка в същия bucket."
+    }
+  ],
+  "web.setup.s3.privateFailed": [
+    {
+      "type": 0,
+      "value": "Проверката на bucket за лични файлове е неуспешна: "
+    },
+    {
+      "type": 1,
+      "value": "message"
+    }
+  ],
+  "web.setup.s3.submit": [
+    {
+      "type": 0,
+      "value": "Проверка и използване на S3"
+    }
+  ],
+  "web.setup.s3.title": [
+    {
+      "type": 0,
+      "value": "Запазване на изображенията в S3"
     }
   ],
   "web.setup.server.footnote": [

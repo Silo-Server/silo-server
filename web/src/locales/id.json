@@ -146808,6 +146808,30 @@
       "value": "Transkode"
     }
   ],
+  "web.player.info.diskBuffer": [
+    {
+      "type": 0,
+      "value": "Buffer disk"
+    }
+  ],
+  "web.player.info.diskBufferValue": [
+    {
+      "type": 1,
+      "value": "size"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": " ke depan"
+    }
+  ],
   "web.player.info.droppedFrames": [
     {
       "type": 0,
@@ -161090,6 +161114,24 @@
       "value": "Hanya disimpan di browser ini. Browser dan aplikasi lain menyimpan pilihannya sendiri."
     }
   ],
+  "web.settings.playback.browser.diskBufferDescription": [
+    {
+      "type": 0,
+      "value": "Simpan buffer video di disk agar lompat ke posisi di dalamnya lebih cepat dan pemutaran tetap berlanjut jika koneksi Anda melambat atau terputus. Buffer dikosongkan saat pemutaran berakhir, dan beberapa file menggunakan buffer lebih kecil atau tidak menggunakannya. Berlaku mulai video berikutnya yang Anda putar."
+    }
+  ],
+  "web.settings.playback.browser.diskBufferLabel": [
+    {
+      "type": 0,
+      "value": "Buffer disk"
+    }
+  ],
+  "web.settings.playback.browser.diskBufferOff": [
+    {
+      "type": 0,
+      "value": "Nonaktif"
+    }
+  ],
   "web.settings.playback.browser.title": [
     {
       "type": 0,
@@ -166021,10 +166063,126 @@
       "value": "Buat akun admin"
     }
   ],
+  "web.setup.ai.descriptionsDescription": [
+    {
+      "type": 0,
+      "value": "Menambahkan tombol Terjemahkan ke halaman judul jika deskripsi tidak dalam bahasa penonton."
+    }
+  ],
+  "web.setup.ai.finishAnyway": [
+    {
+      "type": 0,
+      "value": "Selesaikan tanpa menunggu"
+    }
+  ],
+  "web.setup.ai.lede": [
+    {
+      "type": 0,
+      "value": "Hubungkan OpenAI, Gemini, atau penyedia yang Anda jalankan sendiri, seperti Ollama, lalu pilih untuk apa Silo menggunakannya. Langkah ini opsional; siapkan atau ubah nanti di Admin."
+    }
+  ],
+  "web.setup.ai.modelRequired": [
+    {
+      "type": 0,
+      "value": "Pilih model."
+    }
+  ],
+  "web.setup.ai.modelsTitle": [
+    {
+      "type": 0,
+      "value": "Model yang digunakan"
+    }
+  ],
+  "web.setup.ai.providerNone": [
+    {
+      "type": 0,
+      "value": "Tidak ada penyedia yang terhubung. Anda dapat menyelesaikan penyiapan tanpa penyedia."
+    }
+  ],
+  "web.setup.ai.providerTitle": [
+    {
+      "type": 0,
+      "value": "Penyedia AI"
+    }
+  ],
+  "web.setup.ai.recommendationsDescription": [
+    {
+      "type": 0,
+      "value": "Menyarankan judul berdasarkan apa yang ditonton setiap orang, disiapkan pada malam hari. Penyedia menerima nama, genre, pemeran, dan deskripsi setiap judul, bukan siapa menonton apa."
+    }
+  ],
+  "web.setup.ai.removeProvider": [
+    {
+      "type": 0,
+      "value": "Hapus "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "web.setup.ai.restartNote": [
+    {
+      "type": 0,
+      "value": "Silo dimulai ulang selama beberapa detik saat penyiapan selesai. Pemindaian yang sedang berjalan akan dilanjutkan."
+    }
+  ],
+  "web.setup.ai.restartingBody": [
+    {
+      "type": 0,
+      "value": "Silo sedang dimulai ulang untuk menerapkan pengaturan Anda. Penyiapan selesai setelah Silo aktif kembali."
+    }
+  ],
+  "web.setup.ai.restartingTitle": [
+    {
+      "type": 0,
+      "value": "Menerapkan pengaturan Anda"
+    }
+  ],
+  "web.setup.ai.title": [
+    {
+      "type": 0,
+      "value": "Fitur AI"
+    }
+  ],
+  "web.setup.choices.addressHint": [
+    {
+      "type": 0,
+      "value": "Untuk tautan di undangan, email, dan notifikasi, atau kosongkan jika hanya digunakan di rumah. Ini tidak membuka Silo ke internet; domain atau reverse proxy Anda yang melakukannya."
+    }
+  ],
+  "web.setup.choices.addressInvalid": [
+    {
+      "type": 0,
+      "value": "Masukkan alamat lengkap seperti https://silo.example.com."
+    }
+  ],
+  "web.setup.choices.addressLabel": [
+    {
+      "type": 0,
+      "value": "Alamat web dari luar rumah"
+    }
+  ],
+  "web.setup.choices.addressUse": [
+    {
+      "type": 0,
+      "value": "Gunakan "
+    },
+    {
+      "type": 1,
+      "value": "address"
+    }
+  ],
   "web.setup.choices.finish": [
     {
       "type": 0,
       "value": "Selesaikan penyiapan"
+    }
+  ],
+  "web.setup.choices.jellyfinDescription": [
+    {
+      "type": 0,
+      "value": "Aplikasi yang dibuat untuk Jellyfin, seperti Infuse dan Swiftfin, dapat masuk dan memutar dari Silo. Aktif secara default; aplikasi Silo sendiri tidak memerlukannya."
     }
   ],
   "web.setup.choices.lede": [
@@ -166051,16 +166209,34 @@
       "value": "Lewati intro dan kredit"
     }
   ],
+  "web.setup.choices.pushAllow": [
+    {
+      "type": 0,
+      "value": "Izinkan"
+    }
+  ],
+  "web.setup.choices.pushDeny": [
+    {
+      "type": 0,
+      "value": "Jangan izinkan"
+    }
+  ],
   "web.setup.choices.pushDescription": [
     {
       "type": 0,
-      "value": "Mengirim notifikasi ke aplikasi iOS dan Android melalui relay Silo."
+      "value": "Untuk menjangkau aplikasi iOS dan Android, Silo mengirim permintaan melalui relay push proyek Silo, lalu melalui Apple atau Google. Relay tidak pernah menerima judul, teks pesan, atau nama. Aplikasi mengambil konten dari server Anda sendiri."
     }
   ],
-  "web.setup.choices.pushLabel": [
+  "web.setup.choices.pushRequired": [
     {
       "type": 0,
-      "value": "Notifikasi seluler"
+      "value": "Pilih apakah notifikasi ponsel dan tablet diizinkan."
+    }
+  ],
+  "web.setup.choices.pushTitle": [
+    {
+      "type": 0,
+      "value": "Izinkan notifikasi ponsel dan tablet?"
     }
   ],
   "web.setup.choices.reload": [
@@ -166571,31 +166747,6 @@
       "value": "Tambahkan media Anda"
     }
   ],
-  "web.setup.media.add": [
-    {
-      "type": 6,
-      "value": "count",
-      "options": {
-        "other": {
-          "value": [
-            {
-              "type": 0,
-              "value": "Tambahkan "
-            },
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": " perpustakaan"
-            }
-          ]
-        }
-      },
-      "offset": 0,
-      "pluralType": "cardinal"
-    }
-  ],
   "web.setup.media.addFailed": [
     {
       "type": 0,
@@ -166984,6 +167135,12 @@
       "value": "Akun"
     }
   ],
+  "web.setup.progress.ai": [
+    {
+      "type": 0,
+      "value": "AI"
+    }
+  ],
   "web.setup.progress.choices": [
     {
       "type": 0,
@@ -167068,6 +167225,18 @@
       "value": "Tambahkan perpustakaan"
     }
   ],
+  "web.setup.ready.addressAway": [
+    {
+      "type": 0,
+      "value": "Dari luar rumah"
+    }
+  ],
+  "web.setup.ready.addressHome": [
+    {
+      "type": 0,
+      "value": "Di rumah"
+    }
+  ],
   "web.setup.ready.copied": [
     {
       "type": 0,
@@ -167084,6 +167253,12 @@
     {
       "type": 0,
       "value": "Pasang aplikasi Silo, masukkan alamat ini, lalu masuk dengan akun yang baru saja Anda buat."
+    }
+  ],
+  "web.setup.ready.deviceBodyBoth": [
+    {
+      "type": 0,
+      "value": "Pasang aplikasi Silo, masukkan salah satu alamat ini, lalu masuk dengan akun yang baru saja Anda buat."
     }
   ],
   "web.setup.ready.deviceLocalhost": [
@@ -167110,6 +167285,12 @@
     {
       "type": 0,
       "value": "Buka Beranda"
+    }
+  ],
+  "web.setup.ready.ledeArriving": [
+    {
+      "type": 0,
+      "value": "Judul mulai muncul selagi Silo mengambil poster. Anda dapat mulai menonton sekarang."
     }
   ],
   "web.setup.ready.ledeDone": [
@@ -167140,6 +167321,12 @@
     {
       "type": 0,
       "value": "Perpustakaan Anda"
+    }
+  ],
+  "web.setup.ready.looking": [
+    {
+      "type": 0,
+      "value": "Mencari judul Anda…"
     }
   ],
   "web.setup.ready.nextDownloads": [
@@ -167188,6 +167375,18 @@
     {
       "type": 0,
       "value": "Berikan akun sendiri untuk setiap orang"
+    }
+  ],
+  "web.setup.ready.nextNotifications": [
+    {
+      "type": 0,
+      "value": "Siapkan notifikasi"
+    }
+  ],
+  "web.setup.ready.nextNotificationsDetail": [
+    {
+      "type": 0,
+      "value": "Notifikasi email, Discord, webhook, dan browser"
     }
   ],
   "web.setup.ready.nextRemote": [
@@ -167260,16 +167459,80 @@
       "value": "Memindai…"
     }
   ],
-  "web.setup.ready.waitingForPosters": [
-    {
-      "type": 0,
-      "value": "Poster muncul di sini saat Silo menemukan judul Anda."
-    }
-  ],
   "web.setup.ready.watch": [
     {
       "type": 0,
       "value": "Mulai menonton"
+    }
+  ],
+  "web.setup.s3.body": [
+    {
+      "type": 0,
+      "value": "Silo menguji bucket, menyimpan pengaturan ini, dan memulai ulang dengan sendirinya, lalu penyiapan dilanjutkan. Pilih S3 sekarang jika Anda menginginkannya; pindah nanti berarti menyalin file."
+    }
+  ],
+  "web.setup.s3.bucketHint": [
+    {
+      "type": 0,
+      "value": "Biarkan akses publik nonaktif. Secara default, Silo menyimpan file pribadi di sini dan memberikan tautan berbatas waktu."
+    }
+  ],
+  "web.setup.s3.endpointHint": [
+    {
+      "type": 0,
+      "value": "Ponsel, TV, dan browser mengunduh poster langsung dari alamat ini. Jangan gunakan alamat yang hanya dapat dijangkau oleh server ini."
+    }
+  ],
+  "web.setup.s3.folderHint": [
+    {
+      "type": 0,
+      "value": "Opsional. Silo membuat satu folder untuk artwork dan satu lagi untuk file pribadi di dalamnya, atau di tingkat teratas bucket jika dikosongkan."
+    }
+  ],
+  "web.setup.s3.keysRequired": [
+    {
+      "type": 0,
+      "value": "Masukkan kunci akses dan kunci rahasia."
+    }
+  ],
+  "web.setup.s3.more": [
+    {
+      "type": 0,
+      "value": "Opsi lainnya"
+    }
+  ],
+  "web.setup.s3.privateBucket": [
+    {
+      "type": 0,
+      "value": "Bucket untuk file pribadi"
+    }
+  ],
+  "web.setup.s3.privateBucketHint": [
+    {
+      "type": 0,
+      "value": "Untuk foto profil dan laporan masalah; diperlukan jika siapa pun dapat membaca bucket utama. Kosongkan untuk menyimpannya di folder tersendiri dalam bucket yang sama."
+    }
+  ],
+  "web.setup.s3.privateFailed": [
+    {
+      "type": 0,
+      "value": "Pengujian bucket file pribadi gagal: "
+    },
+    {
+      "type": 1,
+      "value": "message"
+    }
+  ],
+  "web.setup.s3.submit": [
+    {
+      "type": 0,
+      "value": "Uji dan gunakan S3"
+    }
+  ],
+  "web.setup.s3.title": [
+    {
+      "type": 0,
+      "value": "Simpan artwork di S3"
     }
   ],
   "web.setup.server.footnote": [

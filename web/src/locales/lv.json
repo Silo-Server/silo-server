@@ -177670,6 +177670,30 @@
       "value": "Pārkodēšana"
     }
   ],
+  "web.player.info.diskBuffer": [
+    {
+      "type": 0,
+      "value": "Diska buferis"
+    }
+  ],
+  "web.player.info.diskBufferValue": [
+    {
+      "type": 1,
+      "value": "size"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": " uz priekšu"
+    }
+  ],
   "web.player.info.droppedFrames": [
     {
       "type": 0,
@@ -193702,6 +193726,24 @@
       "value": "Saglabāts tikai šajā pārlūkā. Citi pārlūki un lietotnes saglabā savu izvēli."
     }
   ],
+  "web.settings.playback.browser.diskBufferDescription": [
+    {
+      "type": 0,
+      "value": "Glabā video buferi diskā, lai pārtīšana tā robežās būtu ātrāka un atskaņošana turpinātos, ja jūsu savienojums palēninās vai pārtrūkst. Buferis tiek notīrīts, kad atskaņošana beidzas, un dažiem failiem tas ir mazāks vai netiek izmantots vispār. Attiecas, sākot ar nākamo palaisto video."
+    }
+  ],
+  "web.settings.playback.browser.diskBufferLabel": [
+    {
+      "type": 0,
+      "value": "Diska buferis"
+    }
+  ],
+  "web.settings.playback.browser.diskBufferOff": [
+    {
+      "type": 0,
+      "value": "Izslēgts"
+    }
+  ],
   "web.settings.playback.browser.title": [
     {
       "type": 0,
@@ -199151,10 +199193,126 @@
       "value": "Izveidojiet administratora kontu"
     }
   ],
+  "web.setup.ai.descriptionsDescription": [
+    {
+      "type": 0,
+      "value": "Pievieno vienumu lapām pogu „Tulkot”, ja apraksts nav skatītāja valodā."
+    }
+  ],
+  "web.setup.ai.finishAnyway": [
+    {
+      "type": 0,
+      "value": "Pabeigt, negaidot"
+    }
+  ],
+  "web.setup.ai.lede": [
+    {
+      "type": 0,
+      "value": "Savienojiet OpenAI, Gemini vai nodrošinātāju, ko darbināt jūs, piemēram, Ollama, un pēc tam izvēlieties, kam Silo to izmantos. Šis solis nav obligāts; to var iestatīt vai mainīt vēlāk administrēšanas sadaļā."
+    }
+  ],
+  "web.setup.ai.modelRequired": [
+    {
+      "type": 0,
+      "value": "Izvēlieties modeli."
+    }
+  ],
+  "web.setup.ai.modelsTitle": [
+    {
+      "type": 0,
+      "value": "Izmantojamie modeļi"
+    }
+  ],
+  "web.setup.ai.providerNone": [
+    {
+      "type": 0,
+      "value": "Nav savienots neviens nodrošinātājs. Iestatīšanu varat pabeigt arī bez tā."
+    }
+  ],
+  "web.setup.ai.providerTitle": [
+    {
+      "type": 0,
+      "value": "MI nodrošinātājs"
+    }
+  ],
+  "web.setup.ai.recommendationsDescription": [
+    {
+      "type": 0,
+      "value": "Iesaka saturu, ņemot vērā to, ko skatās katrs cilvēks; ieteikumi tiek sagatavoti naktī. Nodrošinātājs saņem katra vienuma nosaukumu, žanrus, aktierus un aprakstu, bet ne informāciju par to, kurš ko skatījās."
+    }
+  ],
+  "web.setup.ai.removeProvider": [
+    {
+      "type": 0,
+      "value": "Noņemt nodrošinātāju "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "web.setup.ai.restartNote": [
+    {
+      "type": 0,
+      "value": "Kad iestatīšana būs pabeigta, Silo serveris uz dažām sekundēm restartēsies. Notiekošā skenēšana pēc tam turpināsies."
+    }
+  ],
+  "web.setup.ai.restartingBody": [
+    {
+      "type": 0,
+      "value": "Silo serveris restartējas, lai lietotu jūsu iestatījumus. Iestatīšana tiks pabeigta, kad tas atkal darbosies."
+    }
+  ],
+  "web.setup.ai.restartingTitle": [
+    {
+      "type": 0,
+      "value": "Notiek iestatījumu lietošana…"
+    }
+  ],
+  "web.setup.ai.title": [
+    {
+      "type": 0,
+      "value": "MI funkcijas"
+    }
+  ],
+  "web.setup.choices.addressHint": [
+    {
+      "type": 0,
+      "value": "Saitēm uzaicinājumos, e-pasta ziņojumos un paziņojumos; atstājiet tukšu, ja izmantojat tikai mājās. Tas nepadara Silo pieejamu no interneta – to dara jūsu domēns vai reversais starpniekserveris."
+    }
+  ],
+  "web.setup.choices.addressInvalid": [
+    {
+      "type": 0,
+      "value": "Ievadiet pilnu adresi, piemēram, https://silo.example.com."
+    }
+  ],
+  "web.setup.choices.addressLabel": [
+    {
+      "type": 0,
+      "value": "Tīmekļa adrese ārpus mājām"
+    }
+  ],
+  "web.setup.choices.addressUse": [
+    {
+      "type": 0,
+      "value": "Izmantot "
+    },
+    {
+      "type": 1,
+      "value": "address"
+    }
+  ],
   "web.setup.choices.finish": [
     {
       "type": 0,
       "value": "Pabeigt iestatīšanu"
+    }
+  ],
+  "web.setup.choices.jellyfinDescription": [
+    {
+      "type": 0,
+      "value": "Jellyfin paredzētās lietotnes, piemēram, Infuse un Swiftfin, var pierakstīties un atskaņot saturu no Silo servera. Ieslēgts pēc noklusējuma; pašām Silo lietotnēm tas nav nepieciešams."
     }
   ],
   "web.setup.choices.lede": [
@@ -199181,16 +199339,34 @@
       "value": "Izlaist ievadus un titrus"
     }
   ],
+  "web.setup.choices.pushAllow": [
+    {
+      "type": 0,
+      "value": "Atļaut"
+    }
+  ],
+  "web.setup.choices.pushDeny": [
+    {
+      "type": 0,
+      "value": "Neatļaut"
+    }
+  ],
   "web.setup.choices.pushDescription": [
     {
       "type": 0,
-      "value": "Sūta paziņojumus uz iOS un Android lietotnēm, izmantojot Silo releja pakalpojumu."
+      "value": "Lai sasniegtu iOS un Android lietotnes, Silo serveris nosūta pieprasījumu caur Silo projekta push releju un pēc tam caur Apple vai Google. Relejs nekad nesaņem satura nosaukumus, ziņojumu tekstu vai cilvēku vārdus. Lietotne saturu ielādē no jūsu servera."
     }
   ],
-  "web.setup.choices.pushLabel": [
+  "web.setup.choices.pushRequired": [
     {
       "type": 0,
-      "value": "Mobilie paziņojumi"
+      "value": "Izvēlieties, vai atļaut paziņojumus tālrunī un planšetdatorā."
+    }
+  ],
+  "web.setup.choices.pushTitle": [
+    {
+      "type": 0,
+      "value": "Vai atļaut paziņojumus tālrunī un planšetdatorā?"
     }
   ],
   "web.setup.choices.reload": [
@@ -199733,61 +199909,6 @@
       "value": "Pievienojiet savu multividi"
     }
   ],
-  "web.setup.media.add": [
-    {
-      "type": 6,
-      "value": "count",
-      "options": {
-        "zero": {
-          "value": [
-            {
-              "type": 0,
-              "value": "Pievienot "
-            },
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": " bibliotēkas"
-            }
-          ]
-        },
-        "one": {
-          "value": [
-            {
-              "type": 0,
-              "value": "Pievienot "
-            },
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": " bibliotēku"
-            }
-          ]
-        },
-        "other": {
-          "value": [
-            {
-              "type": 0,
-              "value": "Pievienot "
-            },
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": " bibliotēkas"
-            }
-          ]
-        }
-      },
-      "offset": 0,
-      "pluralType": "cardinal"
-    }
-  ],
   "web.setup.media.addFailed": [
     {
       "type": 0,
@@ -200180,6 +200301,12 @@
       "value": "Konts"
     }
   ],
+  "web.setup.progress.ai": [
+    {
+      "type": 0,
+      "value": "MI"
+    }
+  ],
   "web.setup.progress.choices": [
     {
       "type": 0,
@@ -200264,6 +200391,18 @@
       "value": "Pievienot bibliotēku"
     }
   ],
+  "web.setup.ready.addressAway": [
+    {
+      "type": 0,
+      "value": "Ārpus mājām"
+    }
+  ],
+  "web.setup.ready.addressHome": [
+    {
+      "type": 0,
+      "value": "Mājās"
+    }
+  ],
   "web.setup.ready.copied": [
     {
       "type": 0,
@@ -200280,6 +200419,12 @@
     {
       "type": 0,
       "value": "Instalējiet Silo lietotni, ievadiet šo adresi un pierakstieties ar tikko izveidoto kontu."
+    }
+  ],
+  "web.setup.ready.deviceBodyBoth": [
+    {
+      "type": 0,
+      "value": "Instalējiet Silo lietotni, ievadiet vienu no šīm adresēm un pierakstieties ar tikko izveidoto kontu."
     }
   ],
   "web.setup.ready.deviceLocalhost": [
@@ -200306,6 +200451,12 @@
     {
       "type": 0,
       "value": "Atvērt sadaļu „Sākums”"
+    }
+  ],
+  "web.setup.ready.ledeArriving": [
+    {
+      "type": 0,
+      "value": "Kamēr Silo ielādē plakātus, parādās pirmie vienumi. Varat sākt skatīties jau tagad."
     }
   ],
   "web.setup.ready.ledeDone": [
@@ -200336,6 +200487,12 @@
     {
       "type": 0,
       "value": "Jūsu bibliotēkas"
+    }
+  ],
+  "web.setup.ready.looking": [
+    {
+      "type": 0,
+      "value": "Notiek jūsu satura meklēšana…"
     }
   ],
   "web.setup.ready.nextDownloads": [
@@ -200384,6 +200541,18 @@
     {
       "type": 0,
       "value": "Piešķiriet katram savu kontu"
+    }
+  ],
+  "web.setup.ready.nextNotifications": [
+    {
+      "type": 0,
+      "value": "Iestatīt paziņojumus"
+    }
+  ],
+  "web.setup.ready.nextNotificationsDetail": [
+    {
+      "type": 0,
+      "value": "E-pasts, Discord, webhook un pārlūkprogrammas paziņojumi"
     }
   ],
   "web.setup.ready.nextRemote": [
@@ -200456,16 +200625,80 @@
       "value": "Notiek skenēšana…"
     }
   ],
-  "web.setup.ready.waitingForPosters": [
-    {
-      "type": 0,
-      "value": "Plakāti šeit parādīsies, kad Silo atradīs jūsu filmas un seriālus."
-    }
-  ],
   "web.setup.ready.watch": [
     {
       "type": 0,
       "value": "Sākt skatīties"
+    }
+  ],
+  "web.setup.s3.body": [
+    {
+      "type": 0,
+      "value": "Silo pārbauda krātuvi, saglabā šos iestatījumus un automātiski restartējas, pēc tam iestatīšana turpinās. Ja vēlaties izmantot S3, izvēlieties to tagad; vēlāka pāreja nozīmē failu kopēšanu."
+    }
+  ],
+  "web.setup.s3.bucketHint": [
+    {
+      "type": 0,
+      "value": "Atstājiet publisko piekļuvi izslēgtu. Silo pēc noklusējuma šeit glabā privātos failus un izsniedz saites, kuru derīgums beidzas."
+    }
+  ],
+  "web.setup.s3.endpointHint": [
+    {
+      "type": 0,
+      "value": "Tālruņi, televizori un pārlūkprogrammas lejupielādē plakātus tieši no šīs adreses. Neizmantojiet adresi, kurai var piekļūt tikai šis serveris."
+    }
+  ],
+  "web.setup.s3.folderHint": [
+    {
+      "type": 0,
+      "value": "Nav obligāti. Silo tajā izveido mapi attēliem un vēl vienu privātiem failiem vai, ja lauks ir tukšs, krātuves augšējā līmenī."
+    }
+  ],
+  "web.setup.s3.keysRequired": [
+    {
+      "type": 0,
+      "value": "Ievadiet piekļuves atslēgu un slepeno atslēgu."
+    }
+  ],
+  "web.setup.s3.more": [
+    {
+      "type": 0,
+      "value": "Citas opcijas"
+    }
+  ],
+  "web.setup.s3.privateBucket": [
+    {
+      "type": 0,
+      "value": "Krātuve privātiem failiem"
+    }
+  ],
+  "web.setup.s3.privateBucketHint": [
+    {
+      "type": 0,
+      "value": "Profila attēliem un problēmu ziņojumiem; nepieciešama, ja galveno krātuvi var lasīt jebkurš. Atstājiet tukšu, lai tos glabātu atsevišķā mapē tajā pašā krātuvē."
+    }
+  ],
+  "web.setup.s3.privateFailed": [
+    {
+      "type": 0,
+      "value": "Privāto failu krātuves pārbaude neizdevās: "
+    },
+    {
+      "type": 1,
+      "value": "message"
+    }
+  ],
+  "web.setup.s3.submit": [
+    {
+      "type": 0,
+      "value": "Pārbaudīt un izmantot S3"
+    }
+  ],
+  "web.setup.s3.title": [
+    {
+      "type": 0,
+      "value": "Saglabāt attēlus S3 krātuvē"
     }
   ],
   "web.setup.server.footnote": [

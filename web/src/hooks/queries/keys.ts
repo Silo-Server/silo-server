@@ -358,6 +358,7 @@ export const sectionKeys = {
   libraryItemsRoot: (libraryId: number) => ["sections", "library", libraryId, "items"] as const,
   libraryItems: (libraryId: number, sectionId: string) =>
     ["sections", "library", libraryId, "items", sectionId] as const,
+  booksHome: (libraryId: number) => ["sections", "library", libraryId, "books-home"] as const,
   adminList: (scope: string, libraryId?: number) =>
     ["sections", "admin", scope, libraryId] as const,
   /** Mutation key on every admin row write, so the Home rows list can wait for them. */
