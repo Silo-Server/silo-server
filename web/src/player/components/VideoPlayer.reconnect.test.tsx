@@ -414,3 +414,47 @@ describe("VideoPlayer with the playback session: reconnect", () => {
     ]);
   });
 });
+
+describe("VideoPlayer with the playback session: display changes", () => {
+  it("leaves an SDR stream open when the window moves to an HDR display", async () => {
+    let hdr = false;
+    const listeners = new Set<() => void>();
+    vi.stubGlobal("matchMedia", (media: string) => ({
+      get matches() {
+        return hdr && media.includes("dynamic-range");
+      },
+      addEventListener: (_: string, listener: () => void) => listeners.add(listener),
+      removeEventListener: (_: string, listener: () => void) => listeners.delete(listener),
+    }));
+    const base = directPlan();
+    const plan = { ...base, source: { ...base.source, dynamic_range: "sdr" } };
+    const reply = {
+      ...playable("session-1", plan),
+      server_features: ["playback_plan_v3", "output_change_v1"],
+    };
+    const requests = stubServer({
+      start: () => jsonResponse(reply, 201),
+      replan: () => jsonResponse(reply),
+    });
+    renderHarness();
+    const video = await startWatching();
+    const load = vi.mocked(HTMLMediaElement.prototype.load);
+    load.mockClear();
+
+    hdr = true;
+    act(() => listeners.forEach((listener) => listener()));
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    expect(video.getAttribute("src")).toBeTruthy();
+    expect(load).not.toHaveBeenCalled();
+
+    // The next request reports the new display, so the change did reach the session.
+    act(() => sessionRef.current?.changeQuality("720p", 5));
+    await waitFor(() => expect(requests.replans).toHaveLength(1));
+    expect(requests.replans[0]?.body).toMatchObject({
+      operation: "quality_change",
+      client_capabilities: { hdr: true },
+    });
+  });
+});

@@ -87,6 +87,7 @@ const SUBTITLE = { source: "embedded", language: "fr", track_index: 2 } as const
 /** What the harness shows once the read has been answered and drawn. */
 const ANSWERED = "recap read answered";
 const CAPABILITY_ANSWERED = "capability answered";
+const FAILED = "Couldn’t write a recap. Try again later.";
 
 const bullet = (text: string, number: number) => ({
   text,
@@ -248,6 +249,48 @@ beforeEach(() => {
   mocks.episodes = {
     [EPISODE]: { title: "Night Watch", season_number: 12, episode_number: 10 },
   };
+});
+
+describe("Catch me up while something is still being written", () => {
+  it("says so under the events of an earlier point, and says when it failed", async () => {
+    let state = "preparing";
+    serve({
+      read: () =>
+        titleRead({
+          previously: previouslyReady,
+          so_far: { ...soFarReady, state, exact: false, up_to_seconds: 600 },
+          target: target(1215),
+        }),
+    });
+    const user = userEvent.setup();
+    const { client } = renderBars([series()]);
+    await user.click(await screen.findByRole("button", BUTTON));
+
+    expect(await screen.findByText(soFarReady.events[0]!.text)).toBeInTheDocument();
+    expect(screen.getByText("Writing up to 20:00…")).toBeInTheDocument();
+
+    state = "failed";
+    await act(() => client.invalidateQueries());
+    await waitFor(() => expect(screen.queryByText("Writing up to 20:00…")).toBeNull());
+    expect(screen.getByText(FAILED)).toBeInTheDocument();
+  });
+
+  it("says So far is being translated beside a recap that is translated", async () => {
+    serve({
+      read: () =>
+        titleRead({
+          previously: { ...previouslyReady, translation: { state: "ready", language: "es" } },
+          so_far: { ...soFarReady, translation: { state: "preparing", language: "es" } },
+          target: target(1215),
+        }),
+    });
+    const user = userEvent.setup();
+    renderBars([series()]);
+    await user.click(await screen.findByRole("button", BUTTON));
+
+    expect(await screen.findByText("Translating recap…")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Show original" })).toBeInTheDocument();
+  });
 });
 
 describe("Catch me up on a title page", () => {

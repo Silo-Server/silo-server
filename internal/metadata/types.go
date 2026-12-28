@@ -64,7 +64,13 @@ const (
 	// overwrite a manual edit (including clearing it). Its value (19) is part
 	// of the API contract.
 	FieldLanguage
+
+	// metadataFieldCount follows the last field, so a new one goes above it.
+	metadataFieldCount
 )
+
+// Valid reports whether f names a field.
+func (f MetadataField) Valid() bool { return f >= 0 && f < metadataFieldCount }
 
 // ProcessRequest is the unified input to MetadataService.Process().
 type ProcessRequest struct {

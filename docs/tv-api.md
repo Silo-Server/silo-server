@@ -2535,6 +2535,22 @@ written in, without `sort` and `limit` (sending either is `422`):
   in `sources.series_ids`. Another series is `422`. Season 0 named here plays
   though `skip_specials` is set.
 
+`versions` is which movies and episodes play by the versions they have. It is
+judged for each movie and each episode, never for a whole series, and counts
+only versions a channel can schedule, in the libraries `filter` keeps. A read
+omits it for `any`.
+
+| Value | What is scheduled |
+| --- | --- |
+| `any` (the default) | Every movie and episode, also those only in 4K. |
+| `skip_4k_only` | Those with a version below 4K. The slot is built from that version, so a profile limited to 1080p sees the program. |
+| `has_4k` | Those with a version in 4K. The slot is built from a smaller version of the same edition when there is one within 5 seconds of the 4K one's length, else from the 4K version. |
+
+It chooses the programs, not the version a viewer gets:
+[Playing a tuned channel](#playing-a-tuned-channel) says how that is picked. By
+itself it names nothing to play, like `episodes`. The counts of titles alone
+(`count_only`, `total_title_count`) don't apply it.
+
 `rotation` is how a shuffle takes turns. It is `422` with an ordering other
 than `shuffle` and `shuffle_shows`. A rule with one draws a new order each
 round, plays the parts of one story together, and has each series go on from
@@ -2556,8 +2572,8 @@ field does not take, a value of the wrong kind) is `422` at
 that does not exist is `422` at the member that names it.
 
 Whatever the rule, a channel schedules from at most 50,000 files (one per
-movie and episode, chosen as before: the oldest file of a title in the
-libraries kept), 14 days and 20,000 slots ahead.
+movie and episode: the oldest file of a title in the libraries kept, or the one
+`versions` picks), 14 days and 20,000 slots ahead.
 
 `ordering` is one of:
 
