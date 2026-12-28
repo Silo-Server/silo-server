@@ -31,8 +31,17 @@ vi.mock("@/hooks/useSettingsForm", () => ({
   }),
 }));
 vi.mock("./setup/PlaybackScreen", () => ({
-  PlaybackScreen: ({ onDone }: { onDone: () => void }) => (
-    <button onClick={onDone}>Playback</button>
+  PlaybackScreen: ({
+    onDone,
+    onUnanswered,
+  }: {
+    onDone: () => void;
+    onUnanswered: (unanswered: boolean) => void;
+  }) => (
+    <>
+      <button onClick={onDone}>Playback</button>
+      <button onClick={() => onUnanswered(true)}>Allow downloads</button>
+    </>
   ),
 }));
 vi.mock("./setup/ChoicesScreen", () => ({
@@ -121,4 +130,21 @@ it("doesn't reach the last screen past unanswered or refused questions", async (
   await press("Browser forward");
   expect(screen.getByRole("button", { name: "Choices" })).toBeTruthy();
   expect(screen.queryByRole("button", { name: "AI" })).toBeNull();
+});
+
+it("asks a question that came up after Continue was pressed", async () => {
+  auth.user = { id: 1, role: "admin" };
+  auth.profile = { id: "main", is_primary: true };
+  listProfiles.mockResolvedValue({ profiles: [{ ...kid, id: "main", is_primary: true }] });
+  answers["server.public_url"] = "";
+  vi.spyOn(window, "scrollTo").mockImplementation(() => {});
+  open("/setup?step=playback");
+  const press = (name: string) => userEvent.click(screen.getByRole("button", { name }));
+  await screen.findByRole("button", { name: "Playback" });
+  await press("Playback");
+  await press("Browser back");
+  await press("Allow downloads");
+  await press("Browser forward");
+  expect(screen.getByRole("button", { name: "Playback" })).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "Choices" })).toBeNull();
 });

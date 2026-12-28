@@ -64,6 +64,7 @@ vi.stubGlobal(
 );
 
 const onDone = vi.fn();
+const onUnanswered = vi.fn();
 
 /** The screen on its real form, with what it would save written out. */
 function Screen() {
@@ -71,7 +72,13 @@ function Screen() {
   const staged = Object.fromEntries(form.dirtyKeys.map((key) => [key, form.getValue(key)]));
   return (
     <>
-      <PlaybackScreen form={form} shown onBack={() => {}} onDone={onDone} />
+      <PlaybackScreen
+        form={form}
+        shown
+        onBack={() => {}}
+        onDone={onDone}
+        onUnanswered={onUnanswered}
+      />
       <output data-testid="staged">{JSON.stringify(staged)}</output>
     </>
   );
@@ -124,7 +131,9 @@ it("asks about 4K for downloads when playback doesn't convert", async () => {
   server.settings = { ...FRESH, "playback.transcode_enabled": "false" };
   render(<Screen />);
   expect(screen.queryByRole("radio", { name: "Allow" })).toBeNull();
+  expect(onUnanswered).toHaveBeenLastCalledWith(false);
   await userEvent.click(screen.getByRole("switch", { name: "Allow downloads" }));
+  expect(onUnanswered).toHaveBeenLastCalledWith(true);
   await press("Continue");
   expect(onDone).not.toHaveBeenCalled();
   expect(screen.getByRole("alert").textContent).toBe("Choose whether Silo can convert 4K video.");

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -38,12 +38,15 @@ export function PlaybackScreen({
   shown,
   onBack,
   onDone,
+  onUnanswered,
 }: {
   form: ReturnType<typeof useSettingsForm>;
   /** Whether this screen is the one on show; it stays mounted behind later ones. */
   shown: boolean;
   onBack: () => void;
   onDone: () => void;
+  /** Whether the 4K question is asked and still waits for its answer. */
+  onUnanswered: (unanswered: boolean) => void;
 }) {
   const t = useT();
   const settings = useAdminServerSettings().data;
@@ -73,6 +76,9 @@ export function PlaybackScreen({
   const fourK = answer ?? (allowed ? ready || undefined : false);
   const asksFourK = converts && form.envVar(FOUR_K_KEY) === undefined;
 
+  const unanswered = asksFourK && fourK === undefined;
+  useEffect(() => onUnanswered(unanswered), [unanswered, onUnanswered]);
+
   const sources = markerSources(form.getValue(MARKER_MODE_KEY));
 
   function answerFourK(allow: boolean) {
@@ -98,7 +104,7 @@ export function PlaybackScreen({
     setSubmitted(true);
     // Keeps what was filled in here, whatever the card does from now on.
     setAnswer(fourK);
-    if (!asksFourK || fourK !== undefined) onDone();
+    if (!unanswered) onDone();
     else document.getElementById("setup-4k-allow")?.focus();
   }
 
@@ -157,11 +163,7 @@ export function PlaybackScreen({
                 allow={t("web.setup.playback.fourK.allow")}
                 deny={t("web.setup.playback.fourK.deny")}
                 answer={fourK}
-                error={
-                  submitted && fourK === undefined
-                    ? t("web.setup.playback.fourK.required")
-                    : undefined
-                }
+                error={submitted && unanswered ? t("web.setup.playback.fourK.required") : undefined}
                 onAnswer={answerFourK}
               >
                 <p>{t("web.setup.playback.fourK.about")}</p>

@@ -127,16 +127,22 @@ function Questions({
   onFinishing: (finishing: boolean) => void;
 }) {
   const form = useSettingsForm({ keys: QUESTION_KEYS });
-  // The browser's Forward skips Continue, and with it the check of the address.
+  const [unanswered, setUnanswered] = useState(false);
+  // The browser's Forward skips Continue, and with it what Continue checks: the
+  // 4K question, which downloads can bring up later, and the address.
   const address = form.getValue(ADDRESS_KEY);
   const badAddress = address !== "" && !form.envVar(ADDRESS_KEY) && !isWebAddress(address);
-  const shownIndex = badAddress ? Math.min(current, QUESTIONS.indexOf("choices")) : current;
+  let shownIndex = current;
+  if (badAddress) shownIndex = Math.min(shownIndex, QUESTIONS.indexOf("choices"));
+  if (unanswered) shownIndex = Math.min(shownIndex, QUESTIONS.indexOf("playback"));
   return QUESTIONS.slice(0, reached + 1).map((step, index) => {
     const shown = index === shownIndex;
     const moves = { form, onBack: () => onGoTo(index - 1), onDone: () => onGoTo(index + 1) };
     return (
       <OffStage key={step} hidden={!shown}>
-        {step === "playback" ? <PlaybackScreen {...moves} shown={shown} /> : null}
+        {step === "playback" ? (
+          <PlaybackScreen {...moves} shown={shown} onUnanswered={setUnanswered} />
+        ) : null}
         {step === "choices" ? <ChoicesScreen {...moves} /> : null}
         {step === "ai" ? (
           <AIScreen form={form} onBack={moves.onBack} onFinishing={onFinishing} />
