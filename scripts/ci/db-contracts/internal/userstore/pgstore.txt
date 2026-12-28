@@ -1,0 +1,2 @@
+# A deleted profile leaves no live TV viewing history.
+./internal/userstore/pgstore TestPostgresDeleteProfileRemovesItsLiveHistory

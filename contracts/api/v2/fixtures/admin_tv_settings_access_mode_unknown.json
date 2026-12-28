@@ -1,0 +1,14 @@
+{
+  "type": "https://siloserver.org/docs/api/v2/problems/validation_failed",
+  "title": "Validation failed",
+  "status": 422,
+  "detail": "expected value to be one of \"everyone, restricted\"",
+  "instance": "urn:silo:request:00000000000000000000037b",
+  "errors": [
+    {
+      "location": "body.access_mode",
+      "code": "invalid_enum",
+      "detail": "expected value to be one of \"everyone, restricted\""
+    }
+  ]
+}

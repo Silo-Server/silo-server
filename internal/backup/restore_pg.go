@@ -51,7 +51,7 @@ func (l PGLoader) Load(ctx context.Context, dbURL, dumpPath string) error {
 		return err
 	}
 	defer conn.Close()
-	list, err := l.restoreList(ctx, dumpPath)
+	list, err := l.restoreList(ctx, dbURL, dumpPath)
 	if err != nil {
 		return err
 	}
@@ -66,15 +66,28 @@ func (l PGLoader) Load(ctx context.Context, dbURL, dumpPath string) error {
 	return nil
 }
 
+// The optional query statistics extension stores no Silo data. As in
+// migration 20261031032133, leave its installation to the operator when
+// the restoring role cannot create it.
+const queryStatsExtension = "pg_stat_statements"
+
 // restoreList writes the dump's table of contents, less the comments on
 // extensions, to a new file for pg_restore --use-list, and returns its
 // path. Only an extension's owner may comment on it, so a role that is not
 // a superuser loads a dump into a database where a superuser created the
 // extensions only without them; nothing reads them.
-func (l PGLoader) restoreList(ctx context.Context, dumpPath string) (string, error) {
+func (l PGLoader) restoreList(ctx context.Context, dbURL, dumpPath string) (string, error) {
 	toc, err := l.toc(ctx, dumpPath)
 	if err != nil {
 		return "", err
+	}
+	skipStats := false
+	if strings.Contains(toc, " EXTENSION - "+queryStatsExtension) {
+		super, err := l.Superuser(ctx, dbURL)
+		if err != nil {
+			return "", err
+		}
+		skipStats = !super
 	}
 	f, err := os.CreateTemp("", "silo-restore-list-*")
 	if err != nil {
@@ -82,9 +95,10 @@ func (l PGLoader) restoreList(ctx context.Context, dumpPath string) (string, err
 	}
 	var kept strings.Builder
 	for line := range strings.Lines(toc) {
-		if !strings.Contains(line, " COMMENT - EXTENSION ") {
-			kept.WriteString(line)
+		if strings.Contains(line, " COMMENT - EXTENSION ") || (skipStats && extensionName(line) == queryStatsExtension) {
+			continue
 		}
+		kept.WriteString(line)
 	}
 	_, err = f.WriteString(kept.String())
 	if cerr := f.Close(); err == nil {
@@ -109,6 +123,15 @@ func (l PGLoader) toc(ctx context.Context, dumpPath string) (string, error) {
 	return string(out), nil
 }
 
+// extensionName reads an EXTENSION entry from pg_restore --list.
+func extensionName(line string) string {
+	fields := strings.Fields(line)
+	if len(fields) >= 6 && fields[3] == "EXTENSION" && fields[4] == "-" && strings.HasSuffix(fields[0], ";") {
+		return fields[5]
+	}
+	return ""
+}
+
 // Extensions lists the extensions the dump creates: its "EXTENSION - <name>"
 // entries.
 func (l PGLoader) Extensions(ctx context.Context, dumpPath string) ([]string, error) {
@@ -118,10 +141,8 @@ func (l PGLoader) Extensions(ctx context.Context, dumpPath string) ([]string, er
 	}
 	var names []string
 	for line := range strings.Lines(toc) {
-		if _, rest, ok := strings.Cut(line, " EXTENSION - "); ok && !strings.HasPrefix(strings.TrimSpace(line), ";") {
-			if fields := strings.Fields(rest); len(fields) > 0 {
-				names = append(names, fields[0])
-			}
+		if name := extensionName(line); name != "" {
+			names = append(names, name)
 		}
 	}
 	return names, nil
@@ -162,6 +183,8 @@ func (c *PGControl) CheckExtensions(ctx context.Context, names []string) error {
 	var missing, untrusted []string
 	for _, e := range found {
 		switch {
+		case !super && e.name == queryStatsExtension:
+			continue
 		case !e.available:
 			missing = append(missing, e.name)
 		case !e.trust && !super:

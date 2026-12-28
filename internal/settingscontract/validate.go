@@ -8,6 +8,7 @@ import (
 	"io"
 	"math"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"unicode/utf8"
@@ -119,6 +120,7 @@ func (d *Definition) validate(manifestRevision int, objectSchemas map[string]*js
 			"introduced_in %d is outside 1..%d (the manifest revision)", d.IntroducedIn, manifestRevision))
 	}
 
+	d.ValueSchema.timeZone = timeZoneKeys[d.Key]
 	errs = append(errs, d.validateScopes(manifestRevision)...)
 	errs = append(errs, d.validateResolutionOrder()...)
 	errs = append(errs, d.ValueSchema.validate(d.IntroducedIn, manifestRevision, objectSchemas)...)
@@ -737,6 +739,12 @@ func (v *ValueSchema) checkRange(value float64) error {
 }
 
 func (v *ValueSchema) checkString(value string) error {
+	// A time zone is judged as one first: its pattern only bounds the shape
+	// of a name, and a refusal that quotes the pattern tells nobody what to
+	// enter.
+	if v.timeZone && !ValidTimeZone(value) {
+		return errors.New("is not a time zone name this server knows; enter a name such as Europe/Berlin")
+	}
 	length := len([]rune(value))
 	if v.MinLength != nil && length < *v.MinLength {
 		return fmt.Errorf("is shorter than the minimum %d characters", *v.MinLength)
@@ -760,6 +768,34 @@ func (v *ValueSchema) checkString(value string) error {
 		}
 	}
 	return nil
+}
+
+// timeZoneKeys are the string settings whose value is an IANA time zone
+// name. A manifest pattern can bound the shape of such a name but not say
+// whether the zone exists, so these keys get the check a pattern cannot make.
+var timeZoneKeys = map[string]bool{"tv.timezone": true}
+
+//go:generate go run gen_timezones.go
+
+// ValidTimeZone reports whether name is a Zone or Link name of the IANA time
+// zone database, spelled as the database spells it.
+//
+// It reads a list compiled into the binary (timezones_gen.go), never the
+// host: the same names are accepted in a container with no zoneinfo, on a
+// host whose zoneinfo directory also holds files that are not zones
+// (localtime, posixrules, the right/ and posix/ trees), and in every replica
+// of a cluster. The list is the one a browser's Intl accepts, so a stored
+// value is a name a client can render in. The database's Factory entry, and
+// Go's own "Local" and "", name no zone and are not in it.
+//
+// The embedded time/tzdata would not do it, though the server links it (the
+// TV guide's UTC offsets compute in the zone): time.LoadLocation asks the
+// host's directory first and the embedded copy only when the host has none,
+// so the host would still decide which names exist wherever it has one. The
+// list adds about 18 kB to the binary.
+func ValidTimeZone(name string) bool {
+	_, ok := slices.BinarySearch(timeZoneNames, name)
+	return ok
 }
 
 func (v *ValueSchema) enumTokens() string {

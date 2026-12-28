@@ -60,6 +60,9 @@ export function RoomPlayer({
   const changingTitle = useRef<{ revision: number; contentId?: string } | null>(null);
   useEffect(() => {
     if (connection.replacementReason) return;
+    // A guest can receive a lobby snapshot before the socket negotiates
+    // countdown support. Keep the connection until the room confirms its state.
+    if (!connection.closedReason && room?.phase === "lobby" && room.preparation_pending) return;
     if (connection.closedReason || room?.phase === "lobby" || room?.phase === "ended") {
       if (!leaving.current) {
         leaving.current = true;
