@@ -296,14 +296,12 @@ func TestSeasonRefreshFindsSeasonCreatedMeanwhileDB(t *testing.T) {
 				t.Fatal(err)
 			}
 			defer func() { _ = tx.Rollback(context.Background()) }()
-			var writer int32
-			if err := tx.QueryRow(ctx, `
+			if _, err := tx.Exec(ctx, `
 				INSERT INTO seasons (content_id, series_id, season_number, title, overview, air_date, poster_path,
 					poster_source_path, poster_thumbhash, metadata_s3_path, metadata_etag, metadata_source)
 				SELECT $1, series_id, 2, title, overview, air_date, poster_path,
 					poster_source_path, poster_thumbhash, metadata_s3_path, metadata_etag, metadata_source
-				FROM seasons WHERE content_id = $2
-				RETURNING pg_backend_pid()`, created, f.season.ContentID).Scan(&writer); err != nil {
+				FROM seasons WHERE content_id = $2`, created, f.season.ContentID); err != nil {
 				t.Fatal(err)
 			}
 
@@ -312,15 +310,7 @@ func TestSeasonRefreshFindsSeasonCreatedMeanwhileDB(t *testing.T) {
 			done := make(chan error, 1)
 			go func() { done <- tc.write(f.seasons, &season) }()
 			// The refresh found no season and now waits on the uncommitted one.
-			deadline := time.Now().Add(10 * time.Second)
-			for waiting := false; !waiting; time.Sleep(5 * time.Millisecond) {
-				if err := f.pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM pg_stat_activity WHERE $1 = ANY(pg_blocking_pids(pid)))`, writer).Scan(&waiting); err != nil {
-					t.Fatal(err)
-				}
-				if !waiting && time.Now().After(deadline) {
-					t.Fatal("the refresh never waited for the other writer")
-				}
-			}
+			waitForLockWaiter(t, f.pool, tx.Conn().PgConn().PID())
 			if err := tx.Commit(ctx); err != nil {
 				t.Fatal(err)
 			}
