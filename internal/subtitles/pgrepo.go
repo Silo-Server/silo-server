@@ -115,6 +115,35 @@ func (r *PgRepository) ListDownloadedSubtitles(ctx context.Context, mediaFileID 
 	return subs, rows.Err()
 }
 
+// ListDownloadedSubtitlesForFiles returns the downloaded subtitles of every
+// file in fileIDs, keyed by file and in creation order, in one query. A file
+// with none is absent from the map.
+func (r *PgRepository) ListDownloadedSubtitlesForFiles(ctx context.Context, fileIDs []int) (map[int][]DownloadedSubtitle, error) {
+	out := make(map[int][]DownloadedSubtitle)
+	if len(fileIDs) == 0 {
+		return out, nil
+	}
+	rows, err := r.pool.Query(ctx,
+		`SELECT `+downloadedSubtitleColumns+` FROM downloaded_subtitles
+		WHERE media_file_id = ANY($1::int[])
+		ORDER BY media_file_id, created_at, id`, fileIDs)
+	if err != nil {
+		return nil, fmt.Errorf("list downloaded subtitles of files: %w", err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		sub, err := scanDownloadedSubtitle(rows)
+		if err != nil {
+			return nil, fmt.Errorf("scan downloaded subtitle: %w", err)
+		}
+		out[sub.MediaFileID] = append(out[sub.MediaFileID], *sub)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("list downloaded subtitles of files: %w", err)
+	}
+	return out, nil
+}
+
 func (r *PgRepository) UpdateDownloadedSubtitle(ctx context.Context, id int, update SubtitleMetadataUpdate) (*DownloadedSubtitle, error) {
 	var offsetMS *int
 	var scale *float64

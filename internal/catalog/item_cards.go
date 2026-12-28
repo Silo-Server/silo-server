@@ -21,15 +21,24 @@ import (
 // Ids the viewer may not see are absent from the result. Series and movie
 // cards carry no versions, credits or user state.
 func (s *DetailService) GetItemCardsByIDs(ctx context.Context, contentIDs []string, filter AccessFilter) (map[string]*ItemDetail, error) {
-	result := make(map[string]*ItemDetail, len(contentIDs))
+	return s.itemCardsByIDs(ctx, contentIDs, filter, true)
+}
+
+// GetMediaItemCardsByIDs returns only media item rows. Callers that build
+// their own episode summaries can load episodes and their series once.
+func (s *DetailService) GetMediaItemCardsByIDs(ctx context.Context, contentIDs []string, filter AccessFilter) (map[string]*ItemDetail, error) {
+	return s.itemCardsByIDs(ctx, contentIDs, filter, false)
+}
+
+func (s *DetailService) itemCardsByIDs(ctx context.Context, contentIDs []string, filter AccessFilter, includeEpisodes bool) (map[string]*ItemDetail, error) {
 	if len(contentIDs) == 0 || s == nil || s.itemRepo == nil {
-		return result, nil
+		return map[string]*ItemDetail{}, nil
 	}
 	items, err := s.itemRepo.GetByIDs(ctx, contentIDs)
 	if err != nil {
 		return nil, err
 	}
-	if len(items) == len(contentIDs) || s.episodeRepo == nil {
+	if !includeEpisodes || len(items) == len(contentIDs) || s.episodeRepo == nil {
 		return s.mediaItemCards(ctx, items, filter)
 	}
 	// Episode cards have their own row and inherit series artwork. Only the

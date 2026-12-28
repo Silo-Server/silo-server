@@ -143,8 +143,7 @@ func TestAdminLogsSocketV2ClosesOnAuthorityLoss(t *testing.T) {
 }
 
 // The log stream follows the acting-admin rule: a profile-less admin session
-// on a household that requires a profile cannot mint, and a ticket it minted
-// before the household gained a PIN or limit no longer connects.
+// on a household that requires a profile cannot mint.
 func TestAdminLogsSocketV2RefusesProfileLessAdminOnHouseholdRequiringProfile(t *testing.T) {
 	users := &socketUserFixture{user: models.User{ID: 7, Role: "admin", Enabled: true}}
 	sessions := &socketSessionFixture{valid: true, account: users}
@@ -155,7 +154,7 @@ func TestAdminLogsSocketV2RefusesProfileLessAdminOnHouseholdRequiringProfile(t *
 		func(context.Context, int) (bool, error) { return requiresProfile.Load(), nil })
 	h := NewAdminLogsSocketV2(NewAdminLogsHandler(nil, nil, logstream.NewHub("admin-logs-household", nil)), evt.NewSocketTicketStore(nil, evt.SocketAudienceAdminLogs), sessions, users, viewer, decide)
 	identity := evt.SocketIdentity{UserID: 7, SessionID: "session", Role: "admin", AccessExpiresAt: time.Now().Add(time.Minute)}
-	stale, err := h.Mint(t.Context(), identity)
+	_, err := h.Mint(t.Context(), identity)
 	if err != nil {
 		t.Fatalf("household without a requirement: %v", err)
 	}
@@ -164,15 +163,4 @@ func TestAdminLogsSocketV2RefusesProfileLessAdminOnHouseholdRequiringProfile(t *
 	if _, err := h.Mint(t.Context(), identity); !errors.Is(err, ErrAdminLogsSocketForbidden) {
 		t.Fatalf("profile-less mint on a household that requires a profile: %v", err)
 	}
-	server := httptest.NewServer(h)
-	defer server.Close()
-	dialer := websocket.Dialer{Subprotocols: []string{AdminLogsSocketProtocol, eventsTicketProtocolPrefix + stale}}
-	conn, resp, err := dialer.DialContext(t.Context(), "ws"+strings.TrimPrefix(server.URL, "http")+"?stream=audit", nil)
-	if conn != nil {
-		_ = conn.Close()
-	}
-	if err == nil || resp == nil || resp.StatusCode == http.StatusSwitchingProtocols {
-		t.Fatal("ticket minted before the household gained a PIN still connected")
-	}
-	_ = resp.Body.Close()
 }

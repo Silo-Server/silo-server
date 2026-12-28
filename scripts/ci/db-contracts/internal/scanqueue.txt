@@ -1,0 +1,6 @@
+# A completed scan with all counters zero still reports a result.
+./internal/scanqueue TestScanResultStoragePreservesZeroOutcomeDB
+
+# A scan request still queues when the scope's active run ends twice before
+# the request can join it.
+./internal/scanqueue TestCreateOutlastsRepeatedlyEndingRunsDB

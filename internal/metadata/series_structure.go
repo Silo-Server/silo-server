@@ -22,6 +22,9 @@ type providerStructure struct {
 	// failed marks a provider whose seasons or episodes call failed for a
 	// reason other than not knowing the series.
 	failed bool
+	// A slug can combine results from multiple installations. Only the
+	// first one in the series' episode chain can revise a stored date.
+	dateProvider capabilityKey
 	// seasonsAuthoritative says its seasons call answered, so a season it
 	// doesn't list isn't in its numbering.
 	seasonsAuthoritative bool
@@ -29,6 +32,36 @@ type providerStructure struct {
 	episodeResponses     int  // successful episode calls, excluding scoped 404s
 	seasons              []SeasonResult
 	episodes             []EpisodeResult
+}
+
+// Select the installation before responses with the same numbers merge.
+// A failure elsewhere cannot invalidate a successful numbering response.
+func (s *providerStructures) selectDateProviders(chain []Provider, failed map[capabilityKey]bool) {
+	for _, provider := range chain {
+		i, ok := s.index[provider.Slug()]
+		if !ok || !remoteEpisodeProvider(provider) {
+			continue
+		}
+		p := &s.list[i]
+		if p.dateProvider.capabilityID != "" {
+			continue
+		}
+		p.dateProvider = chainProviderKey(provider)
+		if p.failed && !failed[p.dateProvider] && slices.ContainsFunc(p.episodes, func(ep EpisodeResult) bool {
+			return ep.installationID == p.dateProvider.installationID
+		}) {
+			p.failed = false
+		}
+	}
+}
+
+func (p *providerStructure) qualifyAirDates() {
+	for i := range p.episodes {
+		ep := &p.episodes[i]
+		if p.local || (p.slug == p.dateProvider.capabilityID && ep.installationID == p.dateProvider.installationID) {
+			ep.refreshAirDate = validEpisodeDate(ep.AirDate)
+		}
+	}
 }
 
 // mergeSeriesStructure builds a series' seasons and episodes from the
@@ -68,6 +101,9 @@ func mergeSeriesStructure(providers []providerStructure, episodeChain []string, 
 		p := &providers[i]
 		if !p.local && p != structure {
 			continue
+		}
+		if p == structure {
+			p.qualifyAirDates()
 		}
 		seasons, episodes := p.seasons, p.episodes
 		if p.local && structure != nil {
@@ -133,6 +169,7 @@ func mergeLocalEpisodes(episodes []EpisodeResult, providers []providerStructure,
 			continue
 		}
 		for _, local := range p.episodes {
+			local.refreshAirDate = validEpisodeDate(local.AirDate)
 			slot := episodeSlot{local.SeasonNumber, local.EpisodeNumber}
 			i, ok := bySlot[slot]
 			if !ok {
@@ -207,6 +244,10 @@ type episodeStructure struct {
 	fileNumbers bool
 	order       episodeOrderSettings
 	orderRead   bool
+	// A scoped fetch may have missed sidecars in another library.
+	dateFolderID int
+	reviseDates  bool
+	dateChain    []capabilityKey
 	// defaultOrder marks a series without an explicit order, and
 	// defaultListing is what its numbering provider lists, when known; a
 	// canonical write marks the series' rows by it
@@ -215,6 +256,10 @@ type episodeStructure struct {
 	defaultOrder      bool
 	defaultListing    *defaultOrderListing
 	canonicalFallback *defaultOrderListing
+}
+
+func (s episodeStructure) canonicalListing() *defaultOrderListing {
+	return cmp.Or(s.canonicalFallback, s.defaultListing)
 }
 
 func withEpisodeStructure(ctx context.Context, structure episodeStructure) context.Context {
@@ -589,6 +634,14 @@ func flattenEpisodePointers(accumulator map[episodeResultKey]*EpisodeResult) []*
 	}
 	sort.Slice(out, func(i, j int) bool { return episodeBefore(out[i], out[j]) })
 	return out
+}
+
+// An invalid NFO date must not mask a valid date from the numbering provider.
+func validEpisodeDate(value string) string {
+	if date, err := time.Parse(time.DateOnly, value); err == nil && date.Year() > 0 {
+		return value
+	}
+	return ""
 }
 
 // episodeAirDate is the date part of a provider air date, empty when unknown.

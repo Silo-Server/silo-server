@@ -408,7 +408,7 @@ type newAvailability struct {
 // that are releases, and inserts the optional release events in one short
 // transaction, so an event is never created without its availability fact.
 // Rows are marked released whenever the library is seeded, whether or not
-// release events are enabled: Next Up orders by released_at too.
+// release events are enabled: Next Up and Returning Shows read released_at too.
 func (r *ReleaseRepository) recordAvailability(ctx context.Context, libraryID int, emitEvents bool, query string, args []any) (int, int, error) {
 	tx, err := r.pool.Begin(ctx)
 	if err != nil {

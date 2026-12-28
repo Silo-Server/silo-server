@@ -1,5 +1,8 @@
 import type { ItemDetail } from "@/api/types";
+import { useT } from "@/i18n";
+import { episodeName } from "@/lib/episodeCardLabels";
 import ActionBar, { type ActionBarProps } from "./ActionBar";
+import { useCatchUpAction } from "./useCatchUpAction";
 import { useDetailWatchedActions } from "./useDetailWatchedActions";
 
 type WatchedActionProps =
@@ -15,7 +18,19 @@ interface WatchedActionBarProps extends Omit<ActionBarProps, WatchedActionProps>
 
 /** Keeps mutation lifecycle renders inside the episode action bar. */
 export default function WatchedActionBar({ item, ...props }: WatchedActionBarProps) {
+  const t = useT();
   const watchedActions = useDetailWatchedActions(item);
 
-  return <ActionBar {...props} {...watchedActions} itemTitle={item.title} />;
+  const catchUp = useCatchUpAction(item, props);
+  return (
+    <>
+      <ActionBar
+        {...props}
+        {...watchedActions}
+        {...catchUp.actions}
+        itemTitle={episodeName(t, item.episode_number, item.title)}
+      />
+      {catchUp.dialog}
+    </>
+  );
 }

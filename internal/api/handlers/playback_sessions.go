@@ -68,6 +68,8 @@ type playbackSessionRow struct {
 	// does not carry them.
 	DeviceID       string `json:"-"`
 	DevicePlatform string `json:"-"`
+	// Origin is native-only too: "tv", or empty for a library play.
+	Origin string `json:"-"`
 	// LifecycleSeq is the sequence number of the session's last lifecycle
 	// transition, in the native projection; nil before it had one.
 	LifecycleSeq      *int64 `json:"-"`
@@ -228,6 +230,9 @@ type PlaybackSessionsLoader struct {
 	// Posters mints poster_url under the admin poster rule: always a URL
 	// this server issued, empty only when the title has no poster.
 	Posters *artworkurl.ItemPosters
+	// ConnectedPlayers, if set, says whether the player of each session with a
+	// recorded control connection takes commands.
+	ConnectedPlayers func(ctx context.Context, sessionIDs []string) map[string]bool
 }
 
 func NewPlaybackSessionsLoader(
@@ -375,6 +380,7 @@ func (l *PlaybackSessionsLoader) load(ctx context.Context, query PlaybackSession
 			COALESCE(s.stream_location, ''),
 			COALESCE(s.device_id, ''),
 			COALESCE(s.device_platform, ''),
+			COALESCE(s.origin, ''),
 			COALESCE(s.adaptation_reasons, '{}'),
 			s.subtitle,
 			` + projection.positionUpdatedAt + `,
@@ -463,7 +469,7 @@ func (l *PlaybackSessionsLoader) load(ctx context.Context, query PlaybackSession
 			&s.RoutingExecutionNodeName, &s.RoutingEgress, &s.RoutingEgressNodeID, &s.RoutingEgressNodeName, &s.RoutingNetworkProvider,
 			&s.MediaTransport,
 			&s.OutputContainer, &s.OutputProtocol, &s.StreamLocation,
-			&s.DeviceID, &s.DevicePlatform, &s.AdaptationReasons, &s.Subtitle, &s.PositionUpdatedAt, &s.LifecycleSeq,
+			&s.DeviceID, &s.DevicePlatform, &s.Origin, &s.AdaptationReasons, &s.Subtitle, &s.PositionUpdatedAt, &s.LifecycleSeq,
 		); err != nil {
 			return nil, 0, fmt.Errorf("scanning playback session: %w", err)
 		}
@@ -493,6 +499,7 @@ func (l *PlaybackSessionsLoader) load(ctx context.Context, query PlaybackSession
 	if err := rows.Err(); err != nil {
 		return nil, 0, err
 	}
+	l.fillPlaybackControl(ctx, sessions)
 	if !summary {
 		l.populateProfileNames(ctx, sessions)
 	}
@@ -624,9 +631,9 @@ func sessionComponentDecision(playMethod string, transcodeAudio bool, targetVide
 
 // effectivePlayMethod reduces the per-stream decisions to the single bucket
 // the admin activity views aggregate on. Raw play_method is misleading there:
-// an HLS repackage reports play_method "transcode" with a copied video stream,
-// and an audio-only re-encode reports "remux" — the decisions carry what
-// actually costs CPU.
+// an older server's HLS repackage can report play_method "transcode" with a
+// copied video stream, and an audio-only re-encode reports "remux" — the
+// decisions carry what actually costs CPU.
 //   - video re-encoded        -> "transcode"
 //   - only audio re-encoded   -> "audio" (the native API reports "direct_stream")
 //   - streams only repackaged -> "remux"

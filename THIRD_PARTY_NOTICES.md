@@ -91,6 +91,21 @@ links `bridge.c` with `libavcodec` and `libavutil` without GPL components.
 The commit corresponding to the included release is recorded in
 `web/src/player/engine/wasm/silo-audio-decoders.ffmpeg-revision`.
 
+## FFmpeg in the server image
+
+The server and development images install silo-ffmpeg
+(https://github.com/Silo-Server/silo-ffmpeg), a build of FFmpeg and the
+jellyfin-ffmpeg patch series with Silo's own filters, under `/opt/silo-ffmpeg`.
+`Dockerfile` and `Dockerfile.dev` pin the release and its checksums. The
+binaries are licensed under the GNU General Public License, version 3 or
+later. The release installs license texts and a `SOURCE` file listing each
+component's repository, tag and commit under
+`/opt/silo-ffmpeg/share/licenses/silo-ffmpeg`.
+
+On amd64 the images also install Intel's VA-API driver from Debian's
+non-free component. Its license is in
+`/usr/share/doc/intel-media-va-driver-non-free/copyright`.
+
 ## Mediabunny
 
 The web player's browser decode engine depends on Mediabunny

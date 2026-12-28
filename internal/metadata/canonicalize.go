@@ -105,11 +105,11 @@ func (s *MetadataService) reanchorContentID(
 	switch {
 	case err == nil && existing != nil:
 		// A row already at the target id is the same logical item; merge onto it.
-		// allowMatchedSource: this also runs when refreshing an already-matched
-		// local item, so the source row may be 'matched'; we still consolidate it
-		// onto the canonical target rather than orphaning a duplicate. Safe under
-		// the provider-dedup lock the caller holds.
-		if err := s.rebindItemOnto(ctx, from, target, true, markIdentity); err != nil {
+		// This also runs when refreshing an already-matched local item, so the
+		// source row may be 'matched'; we still consolidate it onto the
+		// canonical target rather than orphaning a duplicate. Safe under the
+		// provider-dedup lock the caller holds.
+		if err := s.rebindItemOnto(ctx, from, target, markIdentity); err != nil {
 			return "", false, fmt.Errorf("merging local item %s into %s: %w", from, target, err)
 		}
 		return target, false, nil
@@ -136,7 +136,7 @@ func (s *MetadataService) renameContentID(ctx context.Context, from, to string, 
 	if s.dbPool == nil {
 		return fmt.Errorf("rename content id requires database pool")
 	}
-	tx, err := s.dbPool.BeginTx(ctx, catalog.MetadataCurationTxOptions(ctx))
+	tx, err := s.dbPool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.ReadCommitted})
 	if err != nil {
 		return fmt.Errorf("begin content_id rename transaction: %w", err)
 	}
@@ -166,6 +166,10 @@ func (s *MetadataService) renameContentID(ctx context.Context, from, to string, 
 		}
 		sources = append(sources, childSources...)
 		targets = append(targets, childTargets...)
+	}
+	// Move session records while the original profile cutoffs still exist.
+	if _, err := reattribute.MovePlaybackHistory(ctx, tx, sources, targets, nil); err != nil {
+		return err
 	}
 	// The rename drops a source cutoff row that collides with a leftover one
 	// on the new id, and the source's history moves either way, so merge the

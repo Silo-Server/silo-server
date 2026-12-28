@@ -33,7 +33,7 @@ func movePending(identity []byte) bool {
 // Renew even an existing hold before repair or relinking can fail. A full
 // scan can sweep a missing source whose last write predates its inventory.
 // A successful relink replaces identity_json along with the path.
-func (r *FileRepository) holdMoveSource(ctx context.Context, moved *scanStateFile) error {
+func (r *FileRepository) holdMoveSource(ctx context.Context, folderID int, moved *scanStateFile) error {
 	// UPDATE can evaluate SET before waiting for a row lock. Lock the
 	// matching source first so the timestamp includes that wait. Keep the
 	// resulting identity for the final write, including the hold itself.
@@ -42,10 +42,10 @@ func (r *FileRepository) holdMoveSource(ctx context.Context, moved *scanStateFil
 		WHERE id = (
 			SELECT id FROM media_files
 			WHERE id = $1 AND file_path = $2 AND identity_json = $3::jsonb
-			  AND group_key_version = $4 AND content_group_key = $5
+			  AND group_key_version = $4 AND content_group_key = $5 AND media_folder_id = $6
 			FOR UPDATE
 		) RETURNING identity_json`,
-		moved.ID, moved.FilePath, moved.IdentityJSON, moved.GroupKeyVersion, moved.ContentGroupKey).Scan(&moved.IdentityJSON)
+		moved.ID, moved.FilePath, moved.IdentityJSON, moved.GroupKeyVersion, moved.ContentGroupKey, folderID).Scan(&moved.IdentityJSON)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return errors.New("move source changed before relinking")
 	}
@@ -468,7 +468,7 @@ func (s *Scanner) tryRelinkMovedFile(
 	if occupied {
 		return false, nil
 	}
-	if err := s.fileRepo.holdMoveSource(ctx, moved); err != nil {
+	if err := s.fileRepo.holdMoveSource(ctx, folder.ID, moved); err != nil {
 		return false, &moveRecoveryError{source: moved.FilePath, err: err}
 	}
 	// A folder scan may move the row again before an earlier rename's

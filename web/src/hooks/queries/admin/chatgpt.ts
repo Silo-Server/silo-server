@@ -14,6 +14,7 @@ import {
   type SettingsValues,
 } from "@/api/v2/adminSettingsSnapshot";
 import { metadataAIStatusKey } from "@/hooks/queries/metadataAI";
+import { WATCH_COMPANION_CAPABILITY_KEY } from "@/player/companion/useWatchCompanion";
 
 const connectionKey = ["admin", "ai", "chatgpt"] as const;
 
@@ -106,7 +107,13 @@ function useConnectionWrite<TInput, TResult>(
       } finally {
         if (options.changesReadiness && isCapturedProfileAuthorityActive(context)) {
           // A failed write can still deactivate the account on the server.
-          await qc.invalidateQueries({ queryKey: metadataAIStatusKey, exact: true }).catch(() => {
+          // The watch companion capability's text provider follows the selected
+          // account too, and the library editor's consent text reads it, so
+          // drop the cached answer as an AI settings save does.
+          await Promise.all([
+            qc.invalidateQueries({ queryKey: metadataAIStatusKey, exact: true }),
+            qc.resetQueries({ queryKey: WATCH_COMPANION_CAPABILITY_KEY }),
+          ]).catch(() => {
             // Preserve the write outcome if the capability refresh fails.
           });
         }

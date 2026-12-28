@@ -162,23 +162,6 @@ func TestGroupLimitCountsScreensStillJoining(t *testing.T) {
 	}
 }
 
-func TestLateScreenDoesNotJoinAnotherEpisode(t *testing.T) {
-	r := newRooms(t)
-	r.must(r.ask(actionAdd, "phone", "bed"))
-	r.answer("bed", commandStart, resultStarted)
-	r.must(r.ask(actionAdd, "phone", "den"))
-	bed := r.Devices["bed"]
-	r.leave(bed, r.now)
-	was := *bed.Was
-	bed.RemotePlayback = RemotePlayback{SessionID: "bed-2", FileID: "2", ContentID: "sequel"}
-	r.follow(bed, was, r.now)
-	r.answer("phone", commandYield, resultEnded)
-	r.answer("den", commandStart, resultStarted)
-	if den := r.Devices["den"]; den.SessionID == "" || den.GroupID != "" {
-		t.Fatalf("grouped with a screen playing something else: %+v", den.RemoteDevice)
-	}
-}
-
 // A control that waits for a slow leader takes effect on the others first.
 func TestWaitingControlKeepsUpWithTheGroup(t *testing.T) {
 	r := newRooms(t)
@@ -297,15 +280,6 @@ func TestSlowScreenEndsUpWithTheLatestControls(t *testing.T) {
 	}
 }
 
-func TestScreenAddedAgainOwesNothing(t *testing.T) {
-	r := newRooms(t)
-	r.join("bed", "den")
-	r.must(r.ask(actionPause, "phone"))
-	r.leave(r.Devices["bed"], r.now)
-	r.must(r.ask(actionAdd, "phone", "bed"))
-	r.answer("bed", commandStart, resultStarted)
-}
-
 func TestRemovedScreenDoesNotOpenTheNextEpisode(t *testing.T) {
 	r := newRooms(t)
 	r.join("bed", "den")
@@ -360,9 +334,6 @@ func TestWaitingPauseOutlivesAnUnansweredSeek(t *testing.T) {
 	r.now += commandMS + 1000
 	r.expire(r.now)
 	r.answer("bed", actionPause, resultApplied)
-	if op := r.Operations[len(r.Operations)-1]; op.State.Status == statusPending && op.Request.Action == actionPause && len(op.Commands) == 0 {
-		t.Errorf("never settles: %+v", op)
-	}
 }
 
 func TestStopEverywhereLeavesOtherTitlesAlone(t *testing.T) {

@@ -3,8 +3,10 @@
 A subtitle track's packets are spread through the whole media file, so
 extracting one with FFmpeg reads all of it: minutes on network storage.
 `internal/embeddedsub` reads only the track's packets, found through the
-file's own index, and hands them to the same FFmpeg conversion so the output
-bytes don't change.
+file's own index. The server hands those packets to the same FFmpeg conversion,
+so the output bytes don't change. For on-demand HLS segments whose window
+contains only plain SubRip cues, the server writes the same WebVTT bytes itself
+without starting FFmpeg.
 
 ## What it reads
 
@@ -32,15 +34,22 @@ in `internal/matroska`.
 
 A Matroska track's cues are trusted only as far as the file can vouch for
 them. `Completeness` is `complete` when the cue count equals the muxer's
-NUMBER_OF_FRAMES statistics tag, `incomplete` when it differs, `unknown`
-without the tag (FFmpeg never writes it; FFmpeg-muxed files cue every
-subtitle packet), and `none` without cues. `ReadPackets` refuses `none`
-(`ErrNoCues`) and, unless asked, `incomplete` (`ErrIncompleteCues`); callers
-fall back to demuxing the whole file. A cue that points at data that isn't
-the track's block, is cut off, or doesn't decompress is reported in a
-`DamagedError` alongside the packets that were read. Laced blocks count as
-one cue but several frames, so a laced track tagged with NUMBER_OF_FRAMES
-rates `incomplete`.
+`NUMBER_OF_FRAMES` statistics tag, `incomplete` when it differs, `unknown`
+without the tag, and `none` without cues. FFmpeg may copy mkvmerge's old
+count when cutting or converting, and the parser preserves the frame count
+and `incomplete` rating for all callers.
+
+`ReadPackets` refuses `none` (`ErrNoCues`) and, unless asked, `incomplete`
+(`ErrIncompleteCues`). Playback callers still fall back to demuxing the whole
+file, and HLS and the kept store never promote mismatched indexes. Dialogue's
+read-only `IndexReader` is the only caller that can read indexed text despite
+a mismatch, and only when `WritingApp` starts with `Lavf` and the same track
+`Tag` has a different non-empty `_STATISTICS_WRITING_APP`. Tracks with no cues
+stay unusable, and unindexed lines can still be missing from a transcript. A
+cue that points at data that isn't the track's block, is cut off, or doesn't
+decompress is reported in a `DamagedError` alongside the packets that were
+read. Laced blocks count as one cue for several frames, so a laced track
+tagged with `NUMBER_OF_FRAMES` rates `incomplete`.
 
 ## Same output as extraction from the source
 
@@ -119,12 +128,28 @@ indexes and reads may hold is bounded as [Bounds](#bounds) lists.
 HLS streams read their on-demand subtitle renditions through it
 (`playback/subtitle_rendition_tracks.go`): one window per segment, from the
 track's kept copy when there is one (`playback.SetRenditionKeptTracks`, on
-servers that keep tracks) or else the source, through that `Cache`, converted
-by `playback.ExtractSubtitlePacketsWebVTT`
-with the options of the stream's own cue output. The planner checks with
-`playback.CueIndexedSubtitleTracks` which tracks qualify before it lists them.
-Source-start probes share one run per file version, with at most eight runs
-in flight. An excess cold request answers 404 for the player to retry.
+servers that keep tracks) or else the source, through that `Cache`. When every
+cue in a segment's window is plain SubRip, the server writes the WebVTT itself
+(`playback/subtitle_plain_webvtt.go`) with the same bytes FFmpeg gives. No
+FFmpeg process starts for that segment.
+
+Plain means cues in time order, each with times in whole milliseconds and a
+duration of its own. Cue text has no markup except simple, closed, unnested
+`<i>`, `<b>` or `<u>` tags; no ampersand, braces, backslash or control
+characters; no blank line; and no space at the start or end of a line. One cue
+that isn't plain sends the whole window through
+`playback.ExtractSubtitlePacketsWebVTT` to FFmpeg with the options of the
+stream's own cue output. ASS, MP4 text and WebVTT tracks always take that
+FFmpeg path, and every path outside on-demand HLS segments uses FFmpeg.
+
+One stream can mix direct and FFmpeg segments, so both outputs must match.
+When `SILO_FFMPEG_VERSION` changes, run `TestPlainSubRipConvertsWithoutFFmpeg`
+with the new FFmpeg on `PATH`. It compares the two.
+
+The planner checks with `playback.CueIndexedSubtitleTracks` which tracks
+qualify before it lists them. Source-start probes share one run per file
+version, with at most eight runs in flight. An excess cold request answers 404
+for the player to retry.
 
 Errors tell the caller what to do. `ErrNotSupportedContainer`, `ErrMalformed`,
 `ErrNoCues`, `ErrIncompleteCues`, `ErrUnsupported` and `ErrTooLarge` describe
@@ -186,7 +211,9 @@ index.
 
 The stored bytes are a subtitle-only stream FFmpeg converts in milliseconds,
 with the same output options as a demux of the source, so every format,
-window and offset comes from the existing conversion:
+window and offset comes from the existing FFmpeg conversion or, for plain
+SubRip on-demand HLS windows, from the direct WebVTT writer
+(`playback/subtitle_plain_webvtt.go`) that matches its bytes:
 
 - **Read through the index** (`method = cues`): `WriteKept`, which is
   `WriteStream` plus, for Matroska, a Cues element ahead of the clusters with
@@ -209,6 +236,16 @@ window and offset comes from the existing conversion:
   seek in. A demux whose copy fails runs again without it, so the copy never
   costs a viewer the track.
 
+  FFmpeg exits 0 when a source read fails partway, and only its
+  `Error during demuxing` line says so. That counts as a failed read when the
+  reason is on Silo's read-error list (such as `Input/output error` and
+  `Stale file handle`), or is `Invalid data found when processing input` after a
+  failed seek inside an MP4. Then nothing written is cached or kept, and it
+  doesn't run again for the same request. Other reasons mean the content stopped
+  FFmpeg: every run stops there, so Silo serves and caches the extract without
+  keeping a copy. Bounded windows log the error and end normally, since FFmpeg
+  reads past them and they are never cached or kept.
+
   The copy output flushes packets and has a 128 MiB `-fs` cutoff; the converted
   response continues to completion. FFmpeg may flush buffered output or a
   trailer beyond that cutoff. Copies at or above it are discarded, so an
@@ -226,10 +263,12 @@ demuxed the file, else `unknown`), and `has_override_tags` for plain-text
 tracks (`embeddedsub.HasOverrideTags`; NULL for ASS and PGS).
 
 **Invalidation.** A reader compares the row with a stat of the source and
-treats any other size or modification time, container track ID or codec as
-no row; the next whole read replaces it. A catalog update that changes
-`media_files.file_size` or `file_modified_at` deletes the file's rows.
-Override-tag facts also require the row's size to match the catalog's.
+treats any other size or modification time, container track ID or codec as no
+row; the next whole read replaces it. A row kept without a container track ID,
+from before the scanner recorded one, still matches when everything else does.
+A catalog update that changes `media_files.file_size` or `file_modified_at`
+deletes the file's rows. Override-tag facts also require the row's size to
+match the catalog's.
 
 **Garbage.** Database triggers queue a stream's key in `blob_gc_queue` a day
 out when its row is replaced, invalidated or deleted, including by the cascade

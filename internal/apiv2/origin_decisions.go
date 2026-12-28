@@ -401,7 +401,7 @@ func stripsDeclaredDevice(kind auth.SessionKind) bool {
 }
 
 // Matches the download grant checks in the grant_app_attribution migration.
-const grantedDownloadPrefix = "silo-app-"
+const grantedDownloadPrefix = handlers.GrantedDownloadDevicePrefix
 
 // downloadDeviceName resolves the approved label after binding so a long
 // signed app name cannot exceed a client device header's validation bound.
@@ -644,6 +644,8 @@ var capabilityMembers = map[string]capabilityMember{
 	"getDownloadCapability download_allowed":               {governs: downloadOperations},
 	"getDownloadCapability transcode_user_allowed":         {governs: downloadOperations},
 	"getCurrentUser download_allowed":                      {governs: downloadOperations},
+	"getWrappedCapabilities allowed":                       {governs: []string{"getWrapped"}},
+	"getWrappedCapabilities invitations":                   {governs: []string{"updateWrappedInvitation"}},
 	"getHistoryImportCapability allowed":                   {governs: []string{"createHistoryImportRun", "createPlexPin", "loginEmbyConnect", "listHistoryImportRuns", "listHistoryImportSources"}},
 	"getNotificationEmailVerificationCapabilities allowed": {governs: []string{"requestNotificationEmailVerification"}},
 	"getOnboardingCapabilities allowed":                    {governs: []string{"getOnboardingFlow", "getOnboardingState", "updateOnboardingProgress"}},
@@ -690,8 +692,11 @@ var capabilityMembers = map[string]capabilityMember{
 	"getUnavailableEpisodesCapability allowed":     {governs: []string{"listCatalogItemUnavailableEpisodes", "getCatalogItemRequestState"}},
 	"getSettingsContractCapabilities allowed":      {governs: []string{"getSettingsContract"}},
 	"getShuffleCapability allowed":                 {governs: []string{"createShuffle"}},
+	"getTVCapabilities allowed":                    {governs: []string{"listTVChannels", "getTVGuide"}},
+	"getTVCapabilities supported_modes":            {governs: []string{"startTVLiveSession"}},
 	"getThemeSongsCapability allowed":              {governs: []string{"createThemeSongPlayback"}},
 	"getUserLibraryCapabilities allowed":           {governs: []string{"listUserLibraries"}},
+	"getWatchCompanionCapability allowed":          {governs: []string{"getWatchDialogueLines"}},
 	"getWatchTogetherCapabilities allowed":         {governs: []string{"joinWatchTogetherRoom", "createWatchTogetherRoom"}},
 	// Collection capabilities follow the registered actions. A personal
 	// import does not imply access to the owner's external accounts.

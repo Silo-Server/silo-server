@@ -24,7 +24,7 @@ import (
 type MissingFileMarker interface {
 	// LibraryRoots returns the configured root paths of a library.
 	LibraryRoots(ctx context.Context, folderID int) ([]string, error)
-	MarkMissing(ctx context.Context, id int, filePath string, since time.Time) error
+	MarkMissing(ctx context.Context, folderID, id int, filePath string, since time.Time) error
 }
 
 // missingFileCheckTimeout bounds how long a request waits to learn whether
@@ -78,7 +78,7 @@ func isPlaybackFileUnconfirmed(err error) bool {
 
 // playbackFileMissingMessage is what a client is told about an error that
 // isPlaybackFileMissing reports. The status is the same for a deleted file and
-// one out of reach: the web player retries a 5xx start for up to a minute
+// one out of reach: the web player retries a 503 start for up to a minute
 // before it shows the viewer an answer.
 func playbackFileMissingMessage(err error) string {
 	if isPlaybackFileUnconfirmed(err) {
@@ -304,10 +304,12 @@ func markPlaybackFileMissing(
 	}
 
 	since := time.Now().UTC()
-	file.MissingSince = &since
-
 	if marker != nil {
-		if err := marker.MarkMissing(ctx, file.ID, file.FilePath, since); err != nil {
+		if err := marker.MarkMissing(ctx, file.MediaFolderID, file.ID, file.FilePath, since); err != nil {
+			if isPlaybackFileLookupMissing(err) {
+				// The file no longer belongs to the library and path we checked.
+				return
+			}
 			slog.WarnContext(ctx, "failed to mark playback file missing", "component", "api",
 				"file_id", file.ID,
 				"path", file.FilePath,
@@ -316,6 +318,7 @@ func markPlaybackFileMissing(
 		}
 	}
 
+	file.MissingSince = &since
 	contentID := playbackProgressTarget(file)
 	if contentID != "" && eventsHub != nil {
 		publishEventMetadataUpdate(ctx, eventsHub, file.MediaFolderID, contentID)

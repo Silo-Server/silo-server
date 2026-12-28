@@ -1,4 +1,4 @@
-import { useRef } from "react";
+import { memo, useRef } from "react";
 import { numberText, useAppLanguage, useT, type MessageKey, type Translate } from "@/i18n";
 import { Check, Layers } from "lucide-react";
 import ViewTransitionLink from "@/components/ViewTransitionLink";
@@ -8,12 +8,13 @@ import MediaCardArtwork, {
   MEDIA_CARD_TITLE_CLASS,
 } from "@/components/MediaCardArtwork";
 import type { BrowseItem } from "@/api/types";
-import { timeAgo } from "@/lib/timeAgo";
+import { useDateTimeFormat } from "@/hooks/useDateTimeFormat";
+import { useTimeAgo } from "@/hooks/useTimeAgo";
 import MediaItemMenu from "@/components/MediaItemMenu";
 import { homeDismissalForCard } from "@/hooks/queries/homeDismissals";
 import CardOverlays from "@/components/overlays/CardOverlays";
 import { overlayDataFromBrowseItem, type CardOverlayPrefs } from "@/lib/overlays";
-import { buildEpisodeCardLabels } from "@/lib/episodeCardLabels";
+import { buildEpisodeCardLabels, episodeName } from "@/lib/episodeCardLabels";
 import { formatDate as formatPreferredDate } from "@/lib/datetime";
 import { formatBitrate } from "@/lib/mediaFormat";
 import { formatOutOfTen, formatPercent } from "@/components/ratings/ratings";
@@ -152,10 +153,17 @@ function audiobookStatusLabel(t: Translate, item: BrowseItem): string | null {
   return formatRuntime(t, item.runtime);
 }
 
+/** "Added 3 minutes ago", counting up while the card stays on screen. */
+function AddedAgo({ addedAt, fallback }: { addedAt: string; fallback: string }) {
+  return <>{useTimeAgo(addedAt) ?? fallback}</>;
+}
+
 function SortMeta({ item, sortField }: { item: BrowseItem; sortField?: string }) {
-  // "Added 3 minutes ago" comes from a plain helper; follow language changes.
+  // Dates and bitrates come from plain helpers; follow language and format changes.
   useAppLanguage();
+  useDateTimeFormat();
   const t = useT();
+  // An untitled episode shows its code in the title line, not here.
   const episodeLabels = buildEpisodeCardLabels(item);
   const defaultLabel = [
     item.year ? numberText(item.year) : "",
@@ -167,12 +175,14 @@ function SortMeta({ item, sortField }: { item: BrowseItem; sortField?: string })
 
   switch (sortField) {
     case "added_at":
-    case "recently_added": {
-      const ago = item.added_at ? timeAgo(item.added_at) : null;
-      return <>{ago ?? restingLabel}</>;
-    }
+    case "recently_added":
+      return item.added_at ? (
+        <AddedAgo addedAt={item.added_at} fallback={restingLabel} />
+      ) : (
+        <>{restingLabel}</>
+      );
     case "title":
-      if (episodeLabels) {
+      if (episodeLabels?.episodeTitle) {
         return <>{episodeLabels.episodeCode}</>;
       }
       return <>{restingLabel}</>;
@@ -223,14 +233,16 @@ function SortMeta({ item, sortField }: { item: BrowseItem; sortField?: string })
     case "series":
       return <>{item.sort_metrics?.series_name || restingLabel}</>;
     default:
-      if (episodeLabels) {
+      if (episodeLabels?.episodeTitle) {
         return <>{episodeLabels.episodeCode}</>;
       }
       return <>{restingLabel}</>;
   }
 }
 
-export default function ItemCard({
+// Memoized: a grid renders again on every row scrolled past and on every live
+// refresh, with a hundred or more cards mounted.
+export default memo(function ItemCard({
   item,
   libraryId,
   sortField,
@@ -254,6 +266,7 @@ export default function ItemCard({
   const t = useT();
   const itemHref = buildItemHref({ contentId: item.content_id, libraryId });
   const episodeLabels = buildEpisodeCardLabels(item);
+  const selectTitle = episodeName(t, item.episode_number, item.title);
   const displayTitle = episodeLabels ? episodeLabels.seriesTitle : item.title;
   const headingHref =
     item.type === "episode" && item.series_id
@@ -361,8 +374,8 @@ export default function ItemCard({
             type="button"
             aria-label={
               selected
-                ? t("web.item.card.deselect", { title: item.title })
-                : t("web.item.card.select", { title: item.title })
+                ? t("web.item.card.deselect", { title: selectTitle })
+                : t("web.item.card.select", { title: selectTitle })
             }
             aria-pressed={selected}
             onClick={(event) => {
@@ -418,14 +431,14 @@ export default function ItemCard({
             {authorLine}
           </ViewTransitionLink>
         ) : null}
-        {episodeLabels?.episodeTitle ? (
+        {episodeLabels ? (
           <ViewTransitionLink
             to={itemHref}
             itemType={item.type}
             dir="auto"
             className="bidi-text text-muted-foreground mt-1 block truncate text-[0.75rem] font-medium hover:underline"
           >
-            {episodeLabels.episodeTitle}
+            {episodeLabels.episodeTitle ?? episodeLabels.episodeCode}
           </ViewTransitionLink>
         ) : null}
         <ViewTransitionLink to={itemHref} itemType={item.type} className={MEDIA_CARD_META_CLASS}>
@@ -434,4 +447,4 @@ export default function ItemCard({
       </div>
     </div>
   );
-}
+});

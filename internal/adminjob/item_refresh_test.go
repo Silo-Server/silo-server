@@ -23,6 +23,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/libraryingest"
 	"github.com/Silo-Server/silo-server/internal/metadata"
 	"github.com/Silo-Server/silo-server/internal/models"
+	"github.com/Silo-Server/silo-server/internal/notifications"
 	"github.com/Silo-Server/silo-server/internal/scanbatch"
 	"github.com/Silo-Server/silo-server/internal/scanner"
 	"github.com/Silo-Server/silo-server/internal/scanqueue"
@@ -212,6 +213,62 @@ func TestItemRefreshHoldsCuratorJobsToTheirLibraries(t *testing.T) {
 				t.Fatalf("Execute() error = %v, want refused=%v", err, tc.refused)
 			}
 		})
+	}
+}
+
+// A refresh can save the item, or move it to another content ID, and then fail
+// on a later write, such as a season. The cached rails and the open apps must
+// still drop what they show for it.
+func TestItemRefreshClearsCachedRailsWhenMetadataFails(t *testing.T) {
+	t.Parallel()
+
+	failed := errors.New("persist seasons and episodes")
+	bus := &libraryRefreshTestEventBus{}
+	executor := newItemRefreshTestExecutor(&itemRefreshTestIngester{}, &itemRefreshTestScanRuns{}, &itemRefreshTestRefresher{err: failed}, bus)
+	executor.realtimeHub = notifications.NewHub("node-a", nil)
+	changes, unsubscribe := executor.realtimeHub.Subscribe()
+	defer unsubscribe()
+	var evicted []string
+	executor.evictRails = func(ids ...string) { evicted = append(evicted, ids...) }
+
+	_, err := executor.Execute(t.Context(), ItemRefreshRequest{
+		RequestedContentID: "episode-1",
+		RefreshContentID:   "series-1",
+		ScanFolderID:       3,
+		ScanPath:           "/media/show",
+	}, nil)
+	if !errors.Is(err, failed) {
+		t.Fatalf("Execute() error = %v, want the refresh's error", err)
+	}
+	want := []string{"series-1", "episode-1"}
+	if !slices.Equal(evicted, want) {
+		t.Errorf("evicted on this node = %v, want %v", evicted, want)
+	}
+	var published []string
+	rotated := false
+	for _, event := range bus.events {
+		switch event.Type {
+		case cache.EventCatalogItemChanged:
+			published = append(published, event.Payload)
+		case cache.EventScanComplete:
+			rotated = event.Payload == "3"
+		}
+	}
+	// Evicting by content ID misses some Recently Added cards, such as the
+	// episodes that show a refreshed season's poster.
+	if !rotated {
+		t.Error("Recently Added was not refreshed")
+	}
+	if !slices.Equal(published, want) {
+		t.Errorf("evicted on other nodes = %v, want %v", published, want)
+	}
+	for told := false; !told; {
+		select {
+		case change := <-changes:
+			told = change.Type == notifications.TypeCatalogItemChanged && change.ContentID == "series-1"
+		case <-time.After(5 * time.Second):
+			t.Fatal("open apps were not told that series-1 changed")
+		}
 	}
 }
 

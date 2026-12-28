@@ -423,7 +423,7 @@ func (s *Scanner) findOrCreatePodcastShowTx(ctx context.Context, tx pgx.Tx, fold
 	if s.itemRepo == nil {
 		return "", false, errors.New("itemRepo not configured on Scanner")
 	}
-	existingID, err := s.fileRepo.FindContentIDByRootPathTx(ctx, tx, folderID, folderPath, "podcast")
+	existingID, err := findContentIDByRootPath(ctx, tx, folderID, folderPath, "podcast")
 	if err != nil {
 		return "", false, fmt.Errorf("find podcast by root path: %w", err)
 	}
@@ -534,7 +534,7 @@ func (s *Scanner) reconcilePodcastMissingFiles(ctx context.Context, folder *mode
 				continue
 			}
 			if !mf.missing {
-				if err := s.fileRepo.MarkMissing(ctx, mf.id, mf.path, now); err != nil {
+				if err := s.fileRepo.MarkMissing(ctx, folder.ID, mf.id, mf.path, now); err != nil {
 					if errors.Is(err, ErrFileNotFound) {
 						// Another scan relinked or deleted the row since
 						// it was read.

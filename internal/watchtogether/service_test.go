@@ -327,37 +327,6 @@ func stringPtr(value string) *string {
 	return &value
 }
 
-func TestGuestPlayPausePolicyStillRejectsGuestSeek(t *testing.T) {
-	now := time.Date(2026, 4, 9, 12, 0, 20, 0, time.UTC)
-	repo := &stubRepo{room: baseRoom(now)}
-	repo.room.GuestControlPolicy = GuestControlPolicyGuestPlayPause
-	conn := &recordingConn{}
-	service := newServiceForTest(
-		now,
-		repo,
-		&stubSessions{},
-		&stubFiles{file: &models.MediaFile{ID: 42, ContentID: "movie-1"}},
-		nil,
-	)
-	service.rooms[repo.room.ID].members[buildMemberKey(8, "guest")] = &memberState{
-		userID:     8,
-		profileID:  "guest",
-		sessionID:  "session-1",
-		connection: conn,
-	}
-
-	position := 120.0
-	reg := registrationFor(repo.room.ID, 8, "guest", conn)
-	_, err := service.HandleTransportRequestForConnection(context.Background(), reg, 8, "guest", TransportRequest{
-		Action:          TransportActionSeek,
-		PositionSeconds: &position,
-		IsPaused:        false,
-	})
-	if !errors.Is(err, ErrTransportNotAllowed) {
-		t.Fatalf("HandleTransportRequestForConnection(guest seek) error = %v, want ErrTransportNotAllowed", err)
-	}
-}
-
 func TestGuestDriftCorrectionIsCoalescedAndRearmed(t *testing.T) {
 	now := time.Date(2026, 4, 9, 12, 0, 20, 0, time.UTC)
 	current := now

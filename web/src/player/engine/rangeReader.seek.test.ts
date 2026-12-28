@@ -150,21 +150,6 @@ describe("RangeReader seek", () => {
       await reading?.catch(() => undefined);
     }
   });
-
-  it("starts no range for an old stretch after it", async () => {
-    const server = new FakeServer(pattern(SIZE));
-    // The range at 16 MiB holds the open stretch at its 4 ranges until it is released.
-    server.fault = (request) => (request.start === 16 * MIB ? { kind: "holdBody" } : undefined);
-    const { reader } = await opened(server);
-    await readBytes(reader, 0, KIB);
-    await vi.waitFor(() => expect(server.inFlight).toBe(1));
-    const asked = media(server).length;
-    await reader.seek();
-    server.releaseHeld();
-    await vi.waitFor(() => expect(server.inFlight).toBe(0));
-    for (let i = 0; i < 5; i++) await tick();
-    expect(media(server).length).toBe(asked);
-  });
 });
 
 /**

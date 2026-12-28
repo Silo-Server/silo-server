@@ -28,9 +28,10 @@ import (
 // selected track the stream's FFmpeg demuxes (subtitle_rendition.go). Each
 // segment is read when it is requested: the track's packets for the segment's
 // window come from the source's own index (embeddedsub.ReadPackets) and go
-// through the FFmpeg WebVTT conversion the pipeline rendition uses, so a
-// segment ahead of the stream's FFmpeg carries its cues at once, and choosing
-// another track is the player's own media selection on the same stream.
+// through the FFmpeg WebVTT conversion the pipeline rendition uses, or are
+// written to the same bytes without it (convertRenditionWindow), so a segment
+// ahead of the stream's FFmpeg carries its cues at once, and choosing another
+// track is the player's own media selection on the same stream.
 //
 // The timing is the pipeline rendition's: the stream's generations still
 // record spans, and a segment's window comes from the span's origin and the
@@ -95,8 +96,8 @@ const (
 	// renditionCueCacheBytes bounds the converted windows kept for on-demand
 	// segments. A window of text cues is a few hundred bytes.
 	renditionCueCacheBytes = 16 << 20
-	// renditionConversions bounds the FFmpeg conversions on-demand segments
-	// run at once in this process.
+	// renditionConversions bounds the window reads and conversions on-demand
+	// segments run at once in this process.
 	renditionConversions = 8
 	// renditionLoads bounds the windows being read at once, queued for a
 	// conversion slot or holding one. A miss past it answers 404 for the
@@ -493,12 +494,13 @@ func subtitleWindowBounds(opts TranscodeOpts, segNum int, window subtitleCueWind
 }
 
 // readOnDemandCues returns the cues of track number that show in segment
-// segNum's window as WebVTT, converted by FFmpeg from the packets of the
-// track's kept copy (SetRenditionKeptTracks), or else the ones the source's
-// index points at; both give the same bytes. Only the file version the plan
-// read is read (SubtitleRenditionSource). Windows are kept per file version,
-// track and clock, so every session on the file shares them. A restartGrid
-// window gets its grid start, which cutting the segment needs as well.
+// segNum's window as WebVTT, converted (convertRenditionWindow) from the
+// packets of the track's kept copy (SetRenditionKeptTracks), or else the ones
+// the source's index points at; both give the same bytes. Only the file version
+// the plan read is read (SubtitleRenditionSource). Windows are kept per file
+// version, track and clock, so every session on the file shares them. A
+// restartGrid window gets its grid start, which cutting the segment needs as
+// well.
 func readOnDemandCues(ctx context.Context, opts TranscodeOpts, number uint64, segNum int, span subtitleCueSpan, window *subtitleCueWindow) ([]byte, error) {
 	idx, err := subtitleIndexes.Index(ctx, opts.InputPath)
 	if errors.Is(err, os.ErrNotExist) {
@@ -586,13 +588,17 @@ func readOnDemandCues(ctx context.Context, opts TranscodeOpts, number uint64, se
 	})
 }
 
-// convertRenditionWindow converts a window's packets to WebVTT. A window
-// whose packets carry no text, such as MP4 clearing samples or empty SubRip
-// blocks, legitimately converts to no cue and is kept empty. Packets that
-// carry text but convert to no cue may be a conversion that failed quietly:
-// they answer errNoCueConverted, the segment is empty this time and isn't
-// kept, and the next request converts them again.
+// convertRenditionWindow converts a window's packets to WebVTT, with FFmpeg
+// unless all are plain SubRip (plainWindowWebVTT). A window whose packets carry
+// no text, such as MP4 clearing samples or empty SubRip blocks, legitimately
+// converts to no cue and is kept empty. Packets that carry text but convert to
+// no cue may be a conversion that failed quietly: they answer
+// errNoCueConverted, the segment is empty this time and isn't kept, and the
+// next request converts them again.
 func convertRenditionWindow(ctx context.Context, in *SubtitlePacketInput, ffmpegPath string) ([]byte, error) {
+	if cues, ok := plainWindowWebVTT(in); ok {
+		return cues, nil
+	}
 	cues, err := ExtractSubtitlePacketsWebVTT(ctx, in, ffmpegPath)
 	if err == nil && !hasCue(subtitleMuxerWebVTT, cues) && windowCarriesText(in) {
 		return nil, errNoCueConverted

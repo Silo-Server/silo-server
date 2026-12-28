@@ -63,6 +63,22 @@ func (s *MetadataService) DefaultEpisodeProvider(rows []catalog.EpisodeProvider)
 	if len(s.staticProviders) != 0 {
 		return firstRemoteEpisodeProvider(s.staticProviders), nil
 	}
+	for _, row := range orderedEpisodeProviders(rows) {
+		if !row.Builtin {
+			return row.Slug, nil
+		}
+		provider, ok := builtinProvider(row.Slug)
+		if !ok {
+			return "", fmt.Errorf("unknown built-in episode provider %q", row.Slug)
+		}
+		if slug := firstRemoteEpisodeProvider([]Provider{provider}); slug != "" {
+			return slug, nil
+		}
+	}
+	return "", nil
+}
+
+func orderedEpisodeProviders(rows []catalog.EpisodeProvider) []catalog.EpisodeProvider {
 	rows = slices.DeleteFunc(rows, func(row catalog.EpisodeProvider) bool {
 		return row.Fallback && !providerEligibleForFallback(row.Metadata, "episode")
 	})
@@ -91,19 +107,45 @@ func (s *MetadataService) DefaultEpisodeProvider(rows []catalog.EpisodeProvider)
 		}
 		return cmp.Compare(a.Priority, b.Priority)
 	})
-	for _, row := range rows {
-		if !row.Builtin {
-			return row.Slug, nil
+	return rows
+}
+
+// Keep the remote chain through the numbering installation. A save can
+// change its priority or replace it without changing the series order.
+func episodeDateChain(chain []Provider, slug string) []capabilityKey {
+	var keys []capabilityKey
+	for _, p := range chain {
+		key := chainProviderKey(p)
+		if key.installationID == 0 {
+			continue
 		}
-		provider, ok := builtinProvider(row.Slug)
-		if !ok {
-			return "", fmt.Errorf("unknown built-in episode provider %q", row.Slug)
-		}
-		if slug := firstRemoteEpisodeProvider([]Provider{provider}); slug != "" {
-			return slug, nil
+		keys = append(keys, key)
+		if p.Slug() == slug {
+			return keys
 		}
 	}
-	return "", nil
+	return nil
+}
+
+func (s episodeStructure) dateChainCurrent() func([]catalog.EpisodeProvider) bool {
+	if len(s.dateChain) == 0 {
+		return nil
+	}
+	return func(rows []catalog.EpisodeProvider) bool {
+		// Like resolveLibrariesChain, keep each installation's first position.
+		var keys []capabilityKey
+		for _, row := range orderedEpisodeProviders(rows) {
+			key := capabilityKey{row.Installation, row.Slug}
+			if row.Builtin || slices.Contains(keys, key) {
+				continue
+			}
+			keys = append(keys, key)
+			if len(keys) == len(s.dateChain) {
+				return slices.Equal(keys, s.dateChain)
+			}
+		}
+		return false
+	}
 }
 
 // artworkOnly reports whether p's seasons and episodes, if any, are only
@@ -330,8 +372,9 @@ func (s *MetadataService) seriesDefaultStructureChain(ctx context.Context, conte
 
 // scopedDefaultOrder is what a season or episode refresh needs to mark the
 // listing of a series without an explicit order: the series' order (for
-// checkEpisodeOrderCurrent) and its numbering provider. ok is false for a
-// series with an explicit order.
+// checkEpisodeOrderCurrent) and its numbering provider. ok is false when the
+// refresh can't mark the listing. preferred is empty for a series with an
+// explicit order.
 type scopedDefaultOrder struct {
 	order     episodeOrderSettings
 	preferred string
@@ -367,7 +410,7 @@ func (s *MetadataService) scopedDefaultOrderFor(ctx context.Context, seriesID st
 		return scopedDefaultOrder{}, err
 	}
 	if !slices.ContainsFunc(seasonChain, func(p Provider) bool { return p != nil && p.Slug() == preferred }) {
-		return scopedDefaultOrder{}, nil
+		return scopedDefaultOrder{preferred: preferred}, nil
 	}
 	return scopedDefaultOrder{order: order, preferred: preferred, ok: true}, nil
 }

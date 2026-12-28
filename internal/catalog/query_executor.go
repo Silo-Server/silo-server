@@ -56,12 +56,19 @@ type QueryExecutor struct {
 	SeekAnchors *seekAnchorCache
 	// LetterIndexes, when set, caches LetterIndex answers per query.
 	LetterIndexes *letterIndexCache
+	// ListingEstimates, when set, caches what listingReadsLess asks PostgreSQL.
+	ListingEstimates *listingEstimateCache
 	// InlineRulePredicates renders the subtitle-language and Dolby Vision rules
 	// without the SQL functions of the index migration, for a schema older than
 	// it. Only a restore reading an old backup sets it; it runs those rules
 	// unindexed.
-	InlineRulePredicates  bool
-	allowDateViewedStream bool
+	InlineRulePredicates bool
+	// historySource joins the profile's own plays, including removed titles.
+	historySource bool
+	// cursorPage is set on forCursorPage's copy.
+	cursorPage bool
+	// listedTitles is set on withListedMatches' copy.
+	listedTitles bool
 }
 
 func (e *QueryExecutor) Preview(ctx context.Context, def QueryDefinition, access AccessFilter, limit int) ([]*models.MediaItem, int, error) {
@@ -165,6 +172,9 @@ func (e *QueryExecutor) buildCountQuery(def QueryDefinition, access AccessFilter
 	if def.Limit != nil && !e.GroupByWork {
 		plan.maxResults = *def.Limit
 	}
+	if plan.countAlternatives, err = e.countAlternativePlans(def, access); err != nil {
+		return "", nil, err
+	}
 	countSQL, countArgs := plan.countSQL()
 	return countSQL, countArgs, nil
 }
@@ -206,9 +216,19 @@ func (e *QueryExecutor) PreviewPage(
 
 	}
 
-	build, err := e.buildPreviewPagePlan(def, access, limit, offset)
+	pageLimit, pageOffset, _ := normalizePreviewPageBounds(def, limit, offset)
+	reader, err := e.listingMatches(ctx, def, access, pageLimit+1, pageOffset)
 	if err != nil {
 		return nil, 0, false, err
+	}
+	build, err := reader.buildPreviewPagePlan(def, access, limit, offset)
+	if err != nil {
+		return nil, 0, false, err
+	}
+	if includeTotal {
+		if build.countAlternatives, err = e.countAlternativePlans(def, access); err != nil {
+			return nil, 0, false, err
+		}
 	}
 
 	return e.executePreviewPagePlan(ctx, build, includeTotal)
@@ -303,6 +323,12 @@ type previewPagePlan struct {
 	// titleOrder is true when the plan sorts by the scope's title key with no
 	// source ordering. Seek anchors apply only to it.
 	titleOrder bool
+	// shows, when set, pages a date-added episode page shows first (see
+	// episode_date_added_page.go).
+	shows *episodeShowsPage
+	// countAlternatives, when set, are plans that match between them what this
+	// plan matches; countSQL counts their union (see countAlternatives).
+	countAlternatives []previewPagePlan
 }
 
 // countSQL renders a count-only query that returns the total number of rows
@@ -315,6 +341,9 @@ type previewPagePlan struct {
 // Bind cteArgs + args only. Sort-only joins and their args are intentionally
 // excluded because ordering does not affect the filtered row count.
 func (p previewPagePlan) countSQL() (string, []any) {
+	if len(p.countAlternatives) > 0 {
+		return p.alternativesCountSQL()
+	}
 	args := append([]any{}, p.cteArgs...)
 	args = append(args, p.args...)
 	withClause := ""
@@ -460,8 +489,12 @@ func (e *QueryExecutor) buildPreviewPagePlan(
 			libraryIDs,
 			access.DisabledLibraryIDs,
 			1,
+			e.pagesByDateAdded(def, libraryIDs),
 		)
 		libraryScopeHandledInBaseRelation = handled
+		if e.historySource && !handled && !libraryScopeEmpty {
+			baseRelation = episodeHistoryBaseRelation
+		}
 	}
 	if strings.TrimSpace(baseRelation) == "" {
 		baseRelation = mediaItemsBaseRelation
@@ -481,7 +514,10 @@ func (e *QueryExecutor) buildPreviewPagePlan(
 	if e.InlineRulePredicates {
 		builder.WithInlineRulePredicates()
 	}
-	if e.allowDateViewedStream && e.streamsDateViewed(def, effectiveScope, access) {
+	if e.listedTitles {
+		builder.WithListedTitles()
+	}
+	if e.cursorPage && e.streamsDateViewed(def, effectiveScope, access) {
 		builder.WithDateViewedStream()
 		// The stream already selects visible completed plays. Its gate
 		// guarantees the watched rule is the entire filter.
@@ -547,10 +583,9 @@ func (e *QueryExecutor) buildPreviewPagePlan(
 		args = append(args, libScopeArgs...)
 		argIdx += len(libScopeArgs)
 	} else if baseRelation == mediaItemsBaseRelation {
-		// No library named or denied: a media item must still belong to one.
 		// Other relations (episodes, the search cursor's pre-filtered union)
 		// carry their own membership.
-		conditions = append(conditions, InSomeLibraryWhere("mi.content_id"))
+		conditions = append(conditions, listingMembershipWhere(e.historySource))
 	}
 	if libraryScopeEmpty {
 		conditions = append(conditions, "1 = 0")
@@ -565,11 +600,13 @@ func (e *QueryExecutor) buildPreviewPagePlan(
 		}
 	}
 
+	accessStart := len(conditions)
 	if isEpisodeCatalogScope(effectiveScope) {
 		applyEpisodeRelationAccessFilter("mi", access, &conditions, &args, &argIdx)
 	} else {
 		applyAccessFilter("mi", access, &conditions, &args, &argIdx)
 	}
+	accessEnd := len(conditions)
 
 	if e.SnapshotAt != nil {
 		conditions = append(conditions, fmt.Sprintf("mi.created_at <= $%d", argIdx))
@@ -580,6 +617,7 @@ func (e *QueryExecutor) buildPreviewPagePlan(
 	// Manga chapters (type='ebook' rows linked into a manga series) are internal
 	// sub-units and must never surface as standalone catalog items.
 	conditions = append(conditions, MangaChapterExclusionWhere("mi"))
+	mangaEnd := len(conditions)
 
 	if prefix := strings.TrimSpace(access.NamePrefix); prefix != "" {
 		// Match only the scope-specific sort key that title sorting orders by,
@@ -689,6 +727,11 @@ func (e *QueryExecutor) buildPreviewPagePlan(
 		// by deferred hydration.
 		deferEpisodeHydration: isEpisodeCatalogScope(effectiveScope) && offset > 0 &&
 			titleOrder && len(sortPlan.Joins) == 0 && len(ctes) == 0 && e.SourceJoin == "",
+	}
+	// See episode_date_added_page.go for the pages that take their own form.
+	if isEpisodeCatalogScope(effectiveScope) && e.pagesByDateAdded(def, libraryIDs) {
+		plan.shows = episodeShowsPageFor(def, libraryIDs, access, sortPlan, conditions, filterWhere,
+			conditions[accessStart:accessEnd], conditions[accessEnd:mangaEnd])
 	}
 	if e.GroupByWork {
 		return plan.groupedByWork(), nil

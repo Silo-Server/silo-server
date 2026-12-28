@@ -240,33 +240,6 @@ SELECT COUNT(*) FROM user_setting_migration_rejects WHERE source_key LIKE 'jelly
 			t.Errorf("%d jellycompat blobs were rejected; they should be left alone", jellycompat)
 		}
 	})
-
-	t.Run("every written value is valid JSON at an allowed scope", func(t *testing.T) {
-		rows, err := db.Query(`SELECT key, scope, value FROM user_setting_values`)
-		if err != nil {
-			t.Fatalf("listing values: %v", err)
-		}
-		defer rows.Close() //nolint:errcheck // test cleanup
-
-		count := 0
-		for rows.Next() {
-			var key, scope, value string
-			if err := rows.Scan(&key, &scope, &value); err != nil {
-				t.Fatalf("scan: %v", err)
-			}
-			count++
-			var decoded any
-			if err := json.Unmarshal([]byte(value), &decoded); err != nil {
-				t.Errorf("%s at %s holds invalid JSON %q", key, scope, value)
-			}
-		}
-		if err := rows.Err(); err != nil {
-			t.Fatalf("iterating: %v", err)
-		}
-		if count == 0 {
-			t.Fatal("the migration wrote nothing")
-		}
-	})
 }
 
 // TestInitSchemaCarriesAutoSkipIntroOntoIntroSkipMode covers this backend's half

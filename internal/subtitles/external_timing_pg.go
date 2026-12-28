@@ -63,6 +63,45 @@ func (r *PgRepository) ExternalTimings(ctx context.Context, mediaFileID int) (ma
 	return out, rows.Err()
 }
 
+// ExternalTimingKey names one sidecar correction: the file and the content
+// hash of the sidecar's bytes.
+type ExternalTimingKey struct {
+	MediaFileID   int
+	ContentSHA256 string
+}
+
+// ExternalTimingsByContent returns the corrections stored for keys, in one
+// query. A key with none is absent from the map.
+func (r *PgRepository) ExternalTimingsByContent(ctx context.Context, keys []ExternalTimingKey) (map[ExternalTimingKey]*ExternalTiming, error) {
+	out := make(map[ExternalTimingKey]*ExternalTiming, len(keys))
+	if len(keys) == 0 {
+		return out, nil
+	}
+	fileIDs := make([]int, len(keys))
+	hashes := make([]string, len(keys))
+	for i, k := range keys {
+		fileIDs[i], hashes[i] = k.MediaFileID, k.ContentSHA256
+	}
+	rows, err := r.pool.Query(ctx, `SELECT `+externalTimingColumns+`
+		FROM external_subtitle_timings
+		WHERE (media_file_id, content_sha256) IN (SELECT * FROM unnest($1::int[], $2::text[]))`, fileIDs, hashes)
+	if err != nil {
+		return nil, fmt.Errorf("list sidecar subtitle timings by content: %w", err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		t, err := scanExternalTiming(rows)
+		if err != nil {
+			return nil, fmt.Errorf("scan sidecar subtitle timing: %w", err)
+		}
+		out[ExternalTimingKey{MediaFileID: t.MediaFileID, ContentSHA256: t.ContentSHA256}] = t
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("list sidecar subtitle timings by content: %w", err)
+	}
+	return out, nil
+}
+
 // EnsureExternalTiming returns the correction row for a sidecar's bytes,
 // creating one with the original timing, and records path as where those
 // bytes were last seen. Recording a path leaves the revision unchanged.

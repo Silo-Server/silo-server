@@ -1,0 +1,21 @@
+{
+  "subject": {
+    "kind": "user",
+    "user_id": "7",
+    "name": "sam"
+  },
+  "mode": "restricted",
+  "allowances": [
+    {
+      "target": {
+        "kind": "source_group",
+        "source_id": "src-2",
+        "group": "Weather"
+      },
+      "source_name": "City playlist",
+      "channels": 3,
+      "granted_by_user_id": "1",
+      "granted_at": "2026-12-01T09:30:00.000Z"
+    }
+  ]
+}

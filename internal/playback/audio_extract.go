@@ -55,6 +55,9 @@ func ExtractAudioChunks(ctx context.Context, filePath string, audioTrackIndex in
 		return nil, fmt.Errorf("ffmpeg audio extraction failed: %w (stderr: %s)",
 			err, truncateStderr(stderr.String()))
 	}
+	if _, err := sourceDemuxStopped(ctx, stderr.String(), filePath); err != nil {
+		return nil, err
+	}
 
 	starts := parseSegmentList(listPath)
 
@@ -152,6 +155,9 @@ func ExtractAudioChunksFrom(
 				return fmt.Errorf("ffmpeg audio extraction failed: %w (stderr: %s)",
 					waitErr, truncateStderr(stderr.String()))
 			}
+			if _, err := sourceDemuxStopped(ctx, stderr.String(), filePath); err != nil {
+				return err
+			}
 			if len(seen) == 0 {
 				return fmt.Errorf("ffmpeg produced no audio chunks for track %d", audioTrackIndex)
 			}
@@ -178,7 +184,7 @@ func audioChunkExtractionArgs(
 	startSec float64,
 	chunkSeconds int,
 ) []string {
-	args := []string{}
+	args := extractLogLevelArgs()
 	if startSec > 0 {
 		args = append(args, "-ss", strconv.FormatFloat(startSec, 'f', 3, 64))
 	}

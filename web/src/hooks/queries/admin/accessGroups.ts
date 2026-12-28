@@ -14,13 +14,13 @@ import {
 import { adminKeys } from "../keys";
 
 export const accessGroupsKey = (scope = accessGroupScope()) => [...adminKeys.accessGroups(), scope];
-export function useAccessGroups() {
+export function useAccessGroups({ enabled = true }: { enabled?: boolean } = {}) {
   const context = captureProfileRequestContext();
   const scope = accessGroupScope(context);
   return useQuery({
     queryKey: accessGroupsKey(scope),
     queryFn: () => listAccessGroups(context ?? captureAccessGroupAuthority()),
-    enabled: context !== null,
+    enabled: enabled && context !== null,
     retry: false,
     staleTime: 30_000,
   });
@@ -65,6 +65,11 @@ export function useDeleteAccessGroup() {
     mutationFn: deleteAccessGroup,
     retry: false,
     onSuccess: (_data, editor) => {
+      // The delete revokes the group's expired invitations.
+      void queryClient.invalidateQueries({
+        queryKey: [...adminKeys.invitations(), accessGroupScope(editor.profileContext)],
+        exact: true,
+      });
       void queryClient.invalidateQueries({
         queryKey: accessGroupsKey(accessGroupScope(editor.profileContext)),
       });

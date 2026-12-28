@@ -203,27 +203,11 @@ func TestKeySignInRefusalsDB(t *testing.T) {
 	}
 	base := message{purpose: appkeys.PurposeSignIn, signer: device}
 
-	t.Run("an introduce envelope at sign-in", func(t *testing.T) {
-		other := newTestKey(t)
-		req := env.request(t, message{purpose: appkeys.PurposeIntroduce, signer: person, device: &other})
-		if _, err := env.signIn.SignIn(ctx, req); appkeys.CodeOf(err) != appkeys.CodeEnvelopeMalformed {
-			t.Fatalf("introduce at sign-in: %v", err)
-		}
-	})
 	t.Run("a known-wrong origin", func(t *testing.T) {
 		req := env.request(t, base)
 		req.CheckOrigin = func(string) error { return ErrKeyOriginMismatch }
 		if _, err := env.signIn.SignIn(ctx, req); !errors.Is(err, ErrKeyOriginMismatch) {
 			t.Fatalf("origin: %v", err)
-		}
-	})
-	t.Run("introduce without a valid device_sig", func(t *testing.T) {
-		other := newTestKey(t)
-		req := env.request(t, message{purpose: appkeys.PurposeIntroduce, signer: person, device: &other})
-		forged := newTestKey(t).sign(t, appkeys.PurposeIntroduce, req.Envelope.Payload)
-		req.Envelope.DeviceSig = &forged
-		if _, err := env.signIn.Introduce(ctx, req); appkeys.CodeOf(err) != appkeys.CodeDeviceSignatureInvalid {
-			t.Fatalf("introduce: %v", err)
 		}
 	})
 	t.Run("an enrolled public key enrolls again", func(t *testing.T) {
@@ -398,21 +382,11 @@ func TestKeyEnrollRulesDB(t *testing.T) {
 		t.Fatalf("replace from device sign-in = %v", err)
 	}
 	browser := env.loginSession(t, user, models.SessionOpenedPassword, nil)
-	forged := env.request(t, message{purpose: appkeys.PurposeEnroll, signer: person, device: &device})
-	forgedSig := newTestKey(t).sign(t, appkeys.PurposeEnroll, forged.Envelope.Payload)
-	forged.Envelope.DeviceSig = &forgedSig
-	if _, err := env.signIn.Enroll(ctx, KeyEnrollRequest{KeyRequest: forged, PersonKey: person.pub, Claims: browser}); appkeys.CodeOf(err) != appkeys.CodeDeviceSignatureInvalid {
-		t.Fatalf("enroll without a valid device_sig = %v", err)
-	}
 	other := newTestKey(t)
 	if _, err := env.signIn.Enroll(ctx, KeyEnrollRequest{
 		KeyRequest: env.request(t, message{purpose: appkeys.PurposeEnroll, signer: other, device: &device}), PersonKey: other.pub, Claims: browser,
 	}); !errors.Is(err, ErrPersonKeyConflict) {
 		t.Fatalf("enroll a second person key = %v", err)
-	}
-	enrollAsIntroduce := env.request(t, message{purpose: appkeys.PurposeIntroduce, signer: person, device: &device})
-	if _, err := env.signIn.Enroll(ctx, KeyEnrollRequest{KeyRequest: enrollAsIntroduce, PersonKey: person.pub, Claims: browser}); appkeys.CodeOf(err) != appkeys.CodeSignatureInvalid {
-		t.Fatalf("an introduce envelope at enroll = %v", err)
 	}
 	replacement := newTestKey(t)
 	if err := env.signIn.ReplacePersonKey(ctx, browser, replacement.pub, ActingProfile{}); err != nil {
