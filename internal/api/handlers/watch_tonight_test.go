@@ -31,7 +31,7 @@ func (s watchTonightStore) ListProgress(_ context.Context, _, _ string, limit, o
 	return s.progress[start:min(start+limit, len(s.progress))], nil
 }
 
-func (watchTonightStore) ItemUserFlags(context.Context, string, []string, []string) (map[string]userstore.ItemUserFlags, bool, error) {
+func (watchTonightStore) ItemUserFlags(context.Context, string, []string, []string, []string) (map[string]userstore.ItemUserFlags, bool, error) {
 	return nil, true, nil
 }
 
