@@ -1349,6 +1349,12 @@ request waits for that run when it will write the segment, and is answered with
 `404` otherwise. A seek that stops the run first deletes the segments that were
 not handed out.
 
+For a padded encode, FFmpeg writes numbered fragments in a private directory
+for that run. The monitor moves each completed fragment to its public name
+once the audio check covers it. If the server crashes, a previous version
+that knows nothing about audio checkpoints cannot open a withheld fragment
+by its usual name.
+
 Once a run stops, the server records the input revision seen at launch, the
 audio selection and the file revisions of the segments it could serve.
 A rebuilt session reuses earlier segments only if all three match. Before
@@ -1365,12 +1371,20 @@ parent directory cannot redirect those reads. Without procfs, the server
 rechecks the path at launch, before serving segments and before recording
 the result. A detected mismatch leaves that session's output untrusted.
 
+On a fresh unpadded start in an empty directory, a stalled Linux open or a
+full pool of outstanding opens can exhaust the optional probe budget. The
+server then rechecks the path revision and lets FFmpeg open the path itself.
+Padding, reconstruction, source-bound retries and in-place restarts still
+require the usual source checks.
+
 If the source has no stable local revision, as on a relay, a rebuilt session
 regenerates the segments on demand. A file without a matching record, including
 one written just before a crash, has to be encoded again. These checks also
 apply if the new probe cannot tell whether the track needs silence.
 
 The playlist and segments stay in place if the new encoder fails to launch.
+If a rebuild refuses an audio retry because the source changed, it stops
+the process and retains earlier verified segments and their checkpoint.
 When a rebuilt encode needs FFmpeg's playlist, it waits for the new process
 to write one. The old playlist can start at another seek position and already
 have an end tag. It cannot establish the new run's progress or timeline.
@@ -1385,8 +1399,8 @@ is behind, pictures still come out. FFmpeg can also be reading the long rest of 
 file after the last sound, or a long pause. After five seconds the server
 therefore looks itself, as above, and the time that takes does not count either.
 If `ffprobe` gets nothing out of the file for ten seconds, it is given up and the
-run is stopped. Once a segment of silence is written and the track is over, the
-run is no longer watched.
+run is stopped. Once a segment of silence is written and the track is over,
+the monitor only needs to publish the remaining fragments.
 
 With a slow encode, pictures come out for a while after the input stopped, so all
 this can take longer than a segment request waits for a run (12 seconds). If the

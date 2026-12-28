@@ -4323,9 +4323,10 @@ func (h *PlaybackHandler) restartCompatTranscodeForAudioSelection(
 		// A keyframe-planned session's segments vary in length, so the
 		// session maps the position to its segment.
 		startSegment := transcodeSession.SegmentAt(positionSeconds)
-		if err := transcodeSession.RestartWithAudioTrack(ctx, positionSeconds, startSegment, audioTrackIndex, sourceAudioChannels, compatRequiresAudioTrack(source)); err != nil {
-			if ctx.Err() != nil && errors.Is(err, ctx.Err()) {
-				return false, err // canceled before the switch took ownership
+		stopped, err := transcodeSession.RestartWithAudioTrack(ctx, positionSeconds, startSegment, audioTrackIndex, sourceAudioChannels, compatRequiresAudioTrack(source))
+		if err != nil {
+			if !stopped {
+				return false, err
 			}
 			if h.tm.GetTranscodeSession(playSession.UpstreamSessionID) != transcodeSession {
 				return false, playback.ErrSessionSuperseded

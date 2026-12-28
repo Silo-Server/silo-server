@@ -770,6 +770,10 @@ func StartTranscode(ctx context.Context, opts TranscodeOpts) (*TranscodeSession,
 		return nil, err
 	}
 	unpaddedRetry := opts.skipShortAudio
+	var optionalOpenUntil time.Time
+	if !opts.Reconstructed && !unpaddedRetry && opts.retryAudioRevision == "" {
+		optionalOpenUntil = time.Now().Add(shortAudioProbeTimeout)
+	}
 	opts, sourceRevision := initialShortAudio(ctx, opts)
 	if fillsShortAudio(opts) {
 		// shortAudioRead needs the stdout that a High 10 check reports on. As
@@ -916,7 +920,7 @@ func StartTranscode(ctx context.Context, opts TranscodeOpts) (*TranscodeSession,
 	s.inheritedInit = statEncodedInit(opts)
 	releaseHWDevice = trackEncoder(opts, releaseHWDevice)
 	startedAt := time.Now()
-	stdinPipe, err := s.startWithAudioCheckpoint(launchCtx, cmd, opts.InputPath)
+	stdinPipe, err := s.startWithAudioCheckpoint(launchCtx, cmd, opts.InputPath, optionalOpenUntil)
 	if err != nil {
 		processmetrics.Record(processmetrics.Transcode, nil, err, ctx.Err())
 		cancel()
@@ -4704,6 +4708,12 @@ func (s *TranscodeSession) getManifest(currentGeneration bool) ([]byte, error) {
 	// stalling on its very first segment fetch.
 	first := s.opts.StartSegmentNumber
 	if s.running && !startupFilesReady(data, s.outputDir, requiredSegments) {
+		// Fragments awaiting publication still count toward the decision
+		// to retry without padding, never toward playlist readiness.
+		if read := s.shortAudioRead; currentGeneration && read != nil && read.pending != "" &&
+			!read.reaches(first+requiredSegments-1) && startupFilesPresent(data, s.outputDir, read.pending, requiredSegments) {
+			return nil, errStartupAudioPending
+		}
 		if currentGeneration && !s.shortAudioRead.reaches(first) {
 			return nil, ErrManifestNotReady // do not admit the early segment yet
 		}
@@ -5366,6 +5376,10 @@ func manifestStartupFiles(manifest []byte, maxSegments int) ([]string, int) {
 }
 
 func startupFilesReady(manifest []byte, outputDir string, requiredSegments int) bool {
+	return startupFilesPresent(manifest, outputDir, "", requiredSegments)
+}
+
+func startupFilesPresent(manifest []byte, outputDir, pending string, requiredSegments int) bool {
 	files, segmentCount := manifestStartupFiles(manifest, requiredSegments)
 	if segmentCount < requiredSegments {
 		return false
@@ -5373,6 +5387,9 @@ func startupFilesReady(manifest []byte, outputDir string, requiredSegments int) 
 
 	for _, name := range files {
 		info, err := os.Stat(filepath.Join(outputDir, name))
+		if pending != "" && errors.Is(err, os.ErrNotExist) {
+			info, err = os.Stat(filepath.Join(pending, name))
+		}
 		if err != nil || !info.Mode().IsRegular() || info.Size() <= 0 {
 			return false
 		}
@@ -6387,14 +6404,17 @@ func (s *TranscodeSession) Restart(ctx context.Context, seekSeconds float64, sta
 type restartAudioSelection struct {
 	track, channels int
 	required        bool
+	stoppedPrevious bool
 }
 
 // RestartWithAudioTrack starts the selected track after any in-place retry.
 // A caller holding the lifecycle lock can still meet a background retry
-// that already built its command for the previous track.
-func (s *TranscodeSession) RestartWithAudioTrack(ctx context.Context, seekSeconds float64, startSegment, track, channels int, required bool) error {
+// that already built its command for the previous track. On error the
+// caller needs to restore the previous encoder only if we stopped it.
+func (s *TranscodeSession) RestartWithAudioTrack(ctx context.Context, seekSeconds float64, startSegment, track, channels int, required bool) (stoppedPrevious bool, err error) {
 	selection := &restartAudioSelection{track: track, channels: channels, required: required}
-	return s.restart(ctx, seekSeconds, startSegment, 0, false, nil, selection)
+	err = s.restart(ctx, seekSeconds, startSegment, 0, false, nil, selection)
+	return selection.stoppedPrevious, err
 }
 
 // RestartWithCopySeekAnchor restarts a copy-video stream with the keyframe
@@ -6693,6 +6713,9 @@ func (s *TranscodeSession) restart(
 	}
 
 	// Kill current process without removing output directory.
+	if selection != nil {
+		selection.stoppedPrevious = true
+	}
 	if cancelCurrent != nil {
 		cancelCurrent()
 	}
@@ -6846,7 +6869,7 @@ func (s *TranscodeSession) restart(
 	inheritedInit := statEncodedInit(opts)
 	releaseHWDevice = trackEncoder(opts, releaseHWDevice)
 	startedAt := time.Now()
-	stdinPipe, err := s.startWithAudioCheckpoint(ctx, cmd, opts.InputPath)
+	stdinPipe, err := s.startWithAudioCheckpoint(ctx, cmd, opts.InputPath, time.Time{})
 	if err != nil {
 		processmetrics.Record(processmetrics.Transcode, nil, err, ctx.Err())
 		cancel()

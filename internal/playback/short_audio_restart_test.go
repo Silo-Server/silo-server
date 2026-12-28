@@ -123,7 +123,13 @@ func TestAudioSwitchCanceledWhileWaitingForRestart(t *testing.T) {
 		ctx, cancel := context.WithCancel(t.Context())
 		defer cancel()
 		result := make(chan error, 1)
-		go func() { result <- s.RestartWithAudioTrack(ctx, 0, 0, 0, 6, true) }()
+		go func() {
+			stopped, err := s.RestartWithAudioTrack(ctx, 0, 0, 0, 6, true)
+			if stopped {
+				t.Error("canceled waiter claimed the encoder")
+			}
+			result <- err
+		}()
 		synctest.Wait()
 		cancel()
 		synctest.Wait()

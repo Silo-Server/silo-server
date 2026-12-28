@@ -146,9 +146,14 @@ func TestSeekKeepsNoSilenceOfAFailedRead(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = session.Close() })
-	silent := filepath.Join(session.Opts().OutputDir, "seg_00003.ts")
+	dir := session.Opts().OutputDir
+	legacy := NewTranscodeSessionForTest(dir)
 	for {
-		if _, err := os.Stat(silent); err == nil {
+		// A server restarted on an older version has no checkpoint reader.
+		if _, err := legacy.GetSegment("seg_00003.ts"); !errors.Is(err, ErrSegmentNotFound) {
+			t.Fatalf("legacy reader could see unchecked silence: %v", err)
+		}
+		if paths, _ := filepath.Glob(filepath.Join(dir, ".short-audio-*", "seg_00003.ts")); len(paths) != 0 {
 			break
 		}
 		select {

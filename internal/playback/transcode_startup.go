@@ -145,7 +145,7 @@ func startReconstructOnce(ctx context.Context, opts TranscodeOpts, startup Trans
 	deadline := time.Now().Add(startup.timeout())
 	_, waitErr := session.WaitForGenerationManifestContext(detached, startup.timeout())
 	if UnsafeStartupRetry(waitErr) {
-		_ = session.Close()
+		_ = session.CloseProcess()
 		return nil, waitErr
 	}
 	decodeRetry := session.DecodeRetryPipeline(opts, waitErr)
@@ -300,7 +300,13 @@ func runTranscodeStartup(ctx context.Context, pipeline *AutoTranscodePipeline, s
 			}
 		}
 		if UnsafeStartupRetry(err) {
-			_ = session.Close()
+			// A refused audio retry invalidates this run, not the
+			// verified segments that preceded a reconstruction.
+			if reconstruct {
+				_ = session.CloseProcess()
+			} else {
+				_ = session.Close()
+			}
 			return nil, err
 		}
 		if retry {

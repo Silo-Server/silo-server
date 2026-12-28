@@ -9,6 +9,7 @@ import (
 	"runtime"
 	"sync"
 	"syscall"
+	"time"
 
 	"github.com/Silo-Server/silo-server/internal/fspath"
 )
@@ -65,6 +66,25 @@ func (s *TranscodeSession) audioSourceTrusted() bool {
 	return true
 }
 
+// A first, unpadded launch can use the path if the optional probe used
+// up the open budget. Never do this for a checkpoint, retry or inherited
+// media. Recheck the path even when the descriptor is unavailable.
+func (s *TranscodeSession) bindLaunchAudioSource(ctx context.Context, cmd *exec.Cmd, path string, optionalUntil time.Time) (*os.File, error) {
+	if optionalUntil.IsZero() || s.audioCheckpointActive.Load() || s.audioSourceRevision == "" || !audioSourceFD() {
+		return bindAudioSource(ctx, cmd, path, s.audioSourceRevision)
+	}
+	check, cancel := context.WithDeadline(ctx, optionalUntil)
+	defer cancel()
+	file, err := bindAudioSource(check, cmd, path, s.audioSourceRevision)
+	if err == nil || ctx.Err() != nil || !errors.Is(err, fspath.ErrOpensBusy) && !errors.Is(err, context.DeadlineExceeded) {
+		return file, err
+	}
+	if entries, readErr := os.ReadDir(cmd.Dir); readErr != nil || len(entries) != 0 {
+		return nil, err
+	}
+	return nil, checkAudioSource(ctx, path, s.audioSourceRevision)
+}
+
 // Check the open file for each probe and encoder. The path can change
 // between the probe and launch, or before either child first reads it.
 func bindAudioSource(ctx context.Context, cmd *exec.Cmd, path, revision string) (*os.File, error) {
@@ -101,9 +121,10 @@ func openAudioSource(ctx context.Context, path, revision string) (*os.File, erro
 		err  error
 	}
 	opened := make(chan result)
+	open := openAudioRevision
 	go func() {
 		defer func() { <-audioSourceOpens }()
-		file, err := openAudioRevision(path, revision)
+		file, err := open(path, revision)
 		select {
 		case opened <- result{file, err}:
 		case <-ctx.Done():
@@ -120,7 +141,7 @@ func openAudioSource(ctx context.Context, path, revision string) (*os.File, erro
 	}
 }
 
-func openAudioRevision(path, expected string) (*os.File, error) {
+var openAudioRevision = func(path, expected string) (*os.File, error) {
 	file, err := fspath.OpenFile(path, os.O_RDONLY|syscall.O_NONBLOCK, 0)
 	if err != nil {
 		return nil, err

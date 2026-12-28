@@ -12,6 +12,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -58,6 +59,10 @@ type shortAudioRead struct {
 	start float64 // of the run, on the file's clock
 	// source is inherited by FFmpeg and any later ffprobe until settle.
 	source *os.File
+	// Only the monitor publishes staged fragments, first while watching
+	// FFmpeg and then once more after the final audio check.
+	pending string
+	next    int
 	// kept holds the segments that earlier runs left where this one writes. A
 	// segment that is still the same file is not this run's.
 	kept map[int]os.FileInfo
@@ -97,7 +102,7 @@ type audioCheckpoint struct {
 // A crash can precede the first checkpoint. Leave a marker even on the
 // unpadded startup retry, which starts in a new directory. Never overwrite
 // a previous verdict here.
-func (s *TranscodeSession) startWithAudioCheckpoint(ctx context.Context, cmd *exec.Cmd, path string) (io.WriteCloser, error) {
+func (s *TranscodeSession) startWithAudioCheckpoint(ctx context.Context, cmd *exec.Cmd, path string, optionalOpenUntil time.Time) (io.WriteCloser, error) {
 	read, _ := cmd.Stdout.(*shortAudioRead)
 	if read != nil || s.unverifiedAudio != nil {
 		s.audioCheckpointActive.Store(true)
@@ -115,7 +120,7 @@ func (s *TranscodeSession) startWithAudioCheckpoint(ctx context.Context, cmd *ex
 			return nil, fmt.Errorf("mark pending audio: %w", err)
 		}
 	}
-	source, err := bindAudioSource(ctx, cmd, path, s.audioSourceRevision)
+	source, err := s.bindLaunchAudioSource(ctx, cmd, path, optionalOpenUntil)
 	if err != nil {
 		return nil, err
 	}
@@ -123,6 +128,16 @@ func (s *TranscodeSession) startWithAudioCheckpoint(ctx context.Context, cmd *ex
 		defer func() {
 			if source != nil {
 				_ = source.Close()
+			}
+		}()
+	}
+	if read != nil {
+		if err := read.stageSegments(cmd); err != nil {
+			return nil, err
+		}
+		defer func() {
+			if cmd.Process == nil {
+				_ = os.RemoveAll(read.pending)
 			}
 		}()
 	}
@@ -137,6 +152,38 @@ func (s *TranscodeSession) startWithAudioCheckpoint(ctx context.Context, cmd *ex
 		read.source, source = source, nil // the monitor owns it now
 	}
 	return stdin, nil
+}
+
+// Older servers know nothing about the checkpoint. A crash must not leave
+// speculative silence under a numbered filename they can serve. HLS writes
+// basenames to the playlist even when the segments go to a subdirectory.
+func (r *shortAudioRead) stageSegments(cmd *exec.Cmd) error {
+	i := slices.Index(cmd.Args, "-hls_segment_filename")
+	if i < 0 || i+1 >= len(cmd.Args) {
+		return errors.New("missing HLS segment pattern")
+	}
+	dir, err := os.MkdirTemp(cmd.Dir, ".short-audio-")
+	if err != nil {
+		return err
+	}
+	r.pending, r.next = dir, r.run.StartSegmentNumber
+	cmd.Args[i+1] = filepath.Join(dir, filepath.Base(cmd.Args[i+1]))
+	return nil
+}
+
+// FFmpeg writes consecutive numbers and renames each completed fragment
+// into place. Stop at the first missing or unverified file.
+func (r *shortAudioRead) publishSegments() {
+	if r.pending == "" {
+		return
+	}
+	for r.reaches(r.next) {
+		name := segmentFilename(r.next, r.run)
+		if err := os.Rename(filepath.Join(r.pending, name), filepath.Join(r.run.OutputDir, name)); err != nil {
+			return
+		}
+		r.next++
+	}
 }
 
 // loadAudioCheckpoint runs before FFmpeg can replace any files. Keep the
@@ -347,18 +394,23 @@ func (r *shortAudioRead) removeSilenced(outputDir string) {
 func (r *shortAudioRead) watch(ctx context.Context, outputDir string, exited <-chan struct{}, throttled func() bool, stop func()) {
 	ticker := time.NewTicker(shortAudioWatchInterval)
 	defer ticker.Stop()
+	over := false
 	for {
 		select {
 		case <-exited:
 			return
 		case <-ticker.C:
 		}
+		r.publishSegments()
+		if over {
+			continue
+		}
 		switch r.check(outputDir, throttled()) {
 		case shortAudioCut:
 			stop()
 			return
 		case shortAudioOver:
-			return
+			over = true
 		case shortAudioLook:
 			r.look(ctx)
 		case shortAudioGoOn:
@@ -464,6 +516,12 @@ func (r *shortAudioRead) settle(ctx context.Context, endedByItself bool) {
 	if r == nil {
 		return
 	}
+	if r.pending != "" {
+		defer func() {
+			r.publishSegments()
+			_ = os.RemoveAll(r.pending)
+		}()
+	}
 	if r.source != nil {
 		defer func() { _ = r.source.Close() }()
 	}
@@ -527,6 +585,11 @@ func (r *shortAudioRead) silencedLocked(outputDir string) bool {
 	number := r.run.StartSegmentNumber
 	first := r.segmentStart(number)
 	number += int(max(math.Ceil((r.audio+shortAudioEndTolerance-first)/(r.segmentStart(number+1)-first)), 0))
+	if r.pending != "" {
+		if _, err := os.Stat(filepath.Join(r.pending, segmentFilename(number, r.run))); err == nil {
+			return true
+		}
+	}
 	info, err := os.Stat(filepath.Join(outputDir, segmentFilename(number, r.run)))
 	kept := r.kept[number]
 	return err == nil && (kept == nil || !sameManifestFile(info, kept))
