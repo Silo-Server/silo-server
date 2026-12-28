@@ -437,11 +437,21 @@ func (m *TranscodeManager) ReleaseRemoteTranscode(ctx context.Context, sessionID
 // lock is refcounted: the map entry is dropped once the last holder/waiter
 // releases, so the map stays bounded.
 func (m *TranscodeManager) LockSessionLifecycle(sessionID string) func() {
+	return m.lockSessionLifecycle(sessionID, true)
+}
+
+// An optional startup retry yields to a lifecycle operation already in
+// progress. It must not queue behind a seek past the readiness deadline.
+func (m *TranscodeManager) lockSessionLifecycle(sessionID string, wait bool) func() {
 	m.lifecycleMu.Lock()
 	if m.lifecycleLocks == nil {
 		m.lifecycleLocks = make(map[string]*lifecycleLock)
 	}
 	lk := m.lifecycleLocks[sessionID]
+	if lk != nil && !wait {
+		m.lifecycleMu.Unlock()
+		return nil
+	}
 	if lk == nil {
 		lk = &lifecycleLock{}
 		m.lifecycleLocks[sessionID] = lk
@@ -1449,20 +1459,27 @@ func (m *TranscodeManager) StartShutdownCleanup(ctx context.Context) <-chan stru
 // further teardown of what the expected transcode served: when it is false, a
 // successor owns the id and must not be disturbed.
 func (m *TranscodeManager) CloseTranscodeSessionIf(sessionID string, expected *TranscodeSession, transcodeNodeURL string) bool {
-	m.transcodeMu.Lock()
-	current := m.transcodes[sessionID]
-	if current != expected {
-		// A successor (or an already-completed close) holds the slot; leave it.
-		m.transcodeMu.Unlock()
+	if !m.detachTranscodeSessionIf(sessionID, expected) {
 		return false
 	}
-	delete(m.transcodes, sessionID)
-	m.transcodeMu.Unlock()
 	if expected != nil {
 		_ = expected.Close()
 	}
 
 	m.StopRemoteTranscode(sessionID, transcodeNodeURL)
+	return true
+}
+
+// The caller owns the detached session and must close it before reusing
+// the output directory.
+func (m *TranscodeManager) detachTranscodeSessionIf(sessionID string, expected *TranscodeSession) bool {
+	m.transcodeMu.Lock()
+	defer m.transcodeMu.Unlock()
+	if m.transcodes[sessionID] != expected {
+		// A successor (or an already-completed close) holds the slot; leave it.
+		return false
+	}
+	delete(m.transcodes, sessionID)
 	return true
 }
 

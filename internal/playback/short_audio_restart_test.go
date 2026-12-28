@@ -74,6 +74,48 @@ func testPendingAudioStartup(t *testing.T, outcome string) {
 	})
 }
 
+func TestRegisteredAudioRetryYieldsToNewerGeneration(t *testing.T) {
+	for _, event := range []string{"seek in progress", "seek finished", "successor", "expired"} {
+		t.Run(event, func(t *testing.T) {
+			m := NewTranscodeManager()
+			opts := TranscodeOpts{FastStart: true, TargetCodecVideo: "h264", TargetCodecAudio: audioCodecAACV3,
+				SegmentDuration: 2, OutputDir: t.TempDir(), shortAudio: &shortAudio{audio: 1, videoEnd: 120}}
+			s := fakeStartupSession(t, opts, opts.OutputDir, false, true)
+			s.shortAudioRead = newShortAudioRead(opts, opts.OutputDir)
+			producedRun(0, 1, time.Second, 0)(t, opts.OutputDir, time.Now())
+			if _, err := s.getManifest(true); !errors.Is(err, errStartupAudioPending) {
+				t.Fatalf("fixture did not hold back the ready media: %v", err)
+			}
+			live := s
+			deadline := time.Now().Add(time.Minute)
+			switch event {
+			case "seek in progress":
+				unlock := sync.OnceFunc(m.LockSessionLifecycle("play"))
+				defer unlock()
+				// Release even if a regression queues the retry behind us.
+				release := time.AfterFunc(2*time.Second, unlock)
+				defer release.Stop()
+			case "seek finished":
+				s.segmentGeneration++
+			case "successor":
+				live = fakeStartupSession(t, opts, t.TempDir(), false, true)
+			case "expired":
+				deadline = time.Now()
+			}
+			if !m.RegisterTranscodeSession("play", live) {
+				t.Fatal("register fixture")
+			}
+			got, err := m.retryRegisteredAudio("play", s, deadline)
+			if (event == "successor" && !errors.Is(err, ErrSessionSuperseded)) || (event != "successor" && err != nil) {
+				t.Fatal(err)
+			}
+			if got != s || m.GetTranscodeSession("play") != live || s.closing || live.closing {
+				t.Fatal("audio retry interfered with the current owner")
+			}
+		})
+	}
+}
+
 // The lifecycle lock can be held by another seek. A canceled segment request
 // must not wait for that seek to release it.
 func TestCanceledSegmentDoesNotWaitForDroppedRunRestart(t *testing.T) {

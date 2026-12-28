@@ -10,6 +10,7 @@ import (
 
 	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/playback"
+	"github.com/Silo-Server/silo-server/internal/tonemap"
 )
 
 // compatNVDECRejection is what FFmpeg prints when the card has no decoder for
@@ -91,6 +92,75 @@ func newAutoCompatLocalHandler(t *testing.T, ffmpegPath string) (*PlaybackHandle
 		return playback.NewResolvedAutoTranscodePipelineForTest(opts)
 	}
 	return handler, source
+}
+
+// A finished encoder can leave the monitor reading the tail of the movie.
+// The probe keeps making progress, so its stall timer cannot rescue startup.
+func TestCompatRegisteredStartupRetriesPendingAudio(t *testing.T) {
+	old := compatManifestStartupTimeout
+	compatManifestStartupTimeout = 3 * time.Second
+	t.Cleanup(func() { compatManifestStartupTimeout = old })
+	for _, route := range []string{"auto", "software tone map"} {
+		t.Run(route, func(t *testing.T) {
+			bin := t.TempDir()
+			encoder := `#!/bin/sh
+set -e
+case " $* " in *" -f hls "*) ;; *) exit 0 ;; esac
+case "$*" in
+  *"[aout]"*) touch "$0.padded" ;;
+  *) touch "$0.plain" ;;
+esac
+cp "$0.playlist" seg_00000.ts
+cp "$0.playlist" seg_00001.ts
+cp "$0.playlist" stream.m3u8
+`
+			probe := `#!/bin/sh
+case "$*" in
+*compact*)
+	touch "$0.checking"
+	while true; do
+		echo "packet|stream_index=0|pts_time=12|duration_time=0.04"
+		sleep 0.1
+	done ;;
+esac
+echo '{"format":{"start_time":"0"},"streams":[{"index":0,"codec_type":"video","codec_name":"hevc","profile":"Main 10","width":1920,"height":1080,"pix_fmt":"yuv420p10le","color_range":"tv","color_primaries":"bt2020","color_transfer":"smpte2084","color_space":"bt2020nc"},{"index":1,"codec_type":"audio"},{"index":2,"codec_type":"audio"}],"packets":[{},{},{},{},{},{},{},{},{"stream_index":0,"pts_time":"3600"}]}'
+`
+			playlist := "#EXTM3U\n#EXT-X-TARGETDURATION:2\n#EXTINF:2,\nseg_00000.ts\n#EXTINF:2,\nseg_00001.ts\n#EXT-X-ENDLIST\n"
+			for name, data := range map[string]string{"ffmpeg": encoder, "ffprobe": probe, "ffmpeg.playlist": playlist} {
+				if err := os.WriteFile(filepath.Join(bin, name), []byte(data), 0o700); err != nil {
+					t.Fatal(err)
+				}
+			}
+			path := filepath.Join(bin, "ffmpeg")
+			h, source := newAutoCompatLocalHandler(t, path)
+			if route == "software tone map" {
+				h, _, _, _, source = newManifestToneMapFailoverHandler(t, "", true)
+				h.HWAccel, h.FFmpegPath, h.TranscodeDir = playback.HWAccelNone, path, t.TempDir()
+				h.compatToneMapProbe = func(context.Context, string, string, string) (tonemap.ProbeResult, error) {
+					return tonemap.ProbeResult{Capabilities: tonemap.Capabilities{testPQSoftwareToneMap}}, nil
+				}
+			}
+			defer func() {
+				if live := h.tm.GetTranscodeSession("upstream-1"); live != nil {
+					h.tm.CloseTranscodeSessionIf("upstream-1", live, "")
+				}
+			}()
+			s, err := h.ensureTranscodeSession(t.Context(), "play-1", "upstream-1", source)
+			for _, name := range []string{"ffmpeg.padded", "ffprobe.checking", "ffmpeg.plain"} {
+				if _, statErr := os.Stat(filepath.Join(bin, name)); statErr != nil {
+					t.Errorf("missing %s: %v", name, statErr)
+				}
+			}
+			if err != nil || s == nil || h.tm.GetTranscodeSession("upstream-1") != s {
+				t.Fatalf("expected the registered unpadded generation, got %v", err)
+			}
+			lease, err := s.OpenSegment("seg_00000.ts")
+			if err != nil {
+				t.Fatal(err)
+			}
+			_ = lease.Close()
+		})
+	}
 }
 
 // A reused output directory still holds an earlier generation's manifest and

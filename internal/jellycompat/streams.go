@@ -3628,7 +3628,11 @@ func (h *PlaybackHandler) ensureTranscodeSessionWithToneMapMode(
 
 	if opts.ToneMapMode != "" {
 		for {
-			_, readyErr := transcodeSession.WaitForGenerationManifest(time.Until(manifestDeadline))
+			var readyErr error
+			transcodeSession, readyErr = h.tm.WaitForRegisteredManifest(upstreamSessionID, transcodeSession, manifestDeadline)
+			if transcodeSession == nil {
+				return nil, readyErr
+			}
 			if readyErr == nil {
 				break
 			}
@@ -3783,11 +3787,11 @@ func (h *PlaybackHandler) awaitCompatAutoTranscode(
 		if stageDeadline.IsZero() {
 			stageDeadline = time.Now().Add(compatManifestStartupTimeout)
 		}
-		remaining := time.Until(stageDeadline)
-		if remaining < 0 {
-			remaining = 0
+		var readyErr error
+		transcodeSession, readyErr = h.tm.WaitForRegisteredManifest(upstreamSessionID, transcodeSession, stageDeadline)
+		if transcodeSession == nil {
+			return nil, nil, readyErr
 		}
-		_, readyErr := transcodeSession.WaitForGenerationManifest(remaining)
 		if readyErr == nil {
 			pipeline.RememberSuccess()
 			return transcodeSession, nil, nil

@@ -213,6 +213,9 @@ type TranscodeOpts struct {
 	// skipShortAudio is set for the one fresh attempt that uses the rest of
 	// the startup deadline after audio verification took too long.
 	skipShortAudio bool
+	// retryAudioRevision is the movie the padded attempt verified. An
+	// unpadded retry must never pick a new movie at the same path.
+	retryAudioRevision string
 	// preparedFileEncode marks a single-file download encode. Nothing waits on
 	// it in real time, so it trades encode speed for quality; HLS never sets it.
 	preparedFileEncode bool
@@ -494,6 +497,9 @@ type TranscodeSession struct {
 	// playlist through a temp file and rename on every write, so a manifest that
 	// is still this same file was not written by the current process.
 	inheritedManifest os.FileInfo
+	// An HEVC encode writes a new init.mp4. Its predecessor can describe
+	// different streams even when it has the same output name.
+	inheritedInit os.FileInfo
 	// firstPlaylist can wake a fresh remux wait. The files still decide readiness.
 	firstPlaylist <-chan struct{}
 	// hwWorkloadDevice is the device this session's GPU workload is counted
@@ -902,6 +908,7 @@ func StartTranscode(ctx context.Context, opts TranscodeOpts) (*TranscodeSession,
 	// Stamp the generation before the process can write anything, so every file
 	// this ffmpeg produces is strictly newer than the stamp.
 	inheritedManifest := statManifest(opts.OutputDir)
+	s.inheritedInit = statEncodedInit(opts)
 	releaseHWDevice = trackEncoder(opts, releaseHWDevice)
 	startedAt := time.Now()
 	stdinPipe, err := s.startWithAudioCheckpoint(launchCtx, cmd, opts.InputPath)
@@ -4747,6 +4754,14 @@ func positiveFirstDuration(data []byte) bool {
 	return false
 }
 
+func statEncodedInit(opts TranscodeOpts) os.FileInfo {
+	if !strings.EqualFold(opts.TargetCodecVideo, transcodeCodecHEVC) {
+		return nil
+	}
+	info, _ := os.Stat(filepath.Join(opts.OutputDir, hlsInitSegmentName))
+	return info
+}
+
 // statManifest returns the output directory's current stream.m3u8, or nil.
 func statManifest(outputDir string) os.FileInfo {
 	if outputDir == "" {
@@ -5884,13 +5899,25 @@ func (s *TranscodeSession) getSegment(name string) (string, error) {
 		}
 		return "", fmt.Errorf("stat segment: %w", err)
 	}
-	number, numberErr := ParseSegmentNumber(clean)
-	if s.restarting != nil || info.Size() <= 0 || numberErr == nil && !s.audioCovered(s.shortAudioRead, number, info) {
+	if s.restarting != nil || !s.segmentReadyLocked(clean, info) {
 		// ffmpeg can create init.mp4 before it has written any bytes. Treat
 		// zero-byte files as not-ready so callers fall back to WaitForSegment.
 		return "", ErrSegmentNotFound
 	}
 	return segPath, nil
+}
+
+// Check the file actually opened for a lease, or the file statted by
+// GetSegment. FFmpeg can rewrite the initialization segment in place.
+func (s *TranscodeSession) segmentReadyLocked(name string, info os.FileInfo) bool {
+	if !info.Mode().IsRegular() || info.Size() <= 0 {
+		return false
+	}
+	if name == hlsInitSegmentName {
+		return s.inheritedInit == nil || !sameManifestFile(info, s.inheritedInit)
+	}
+	number, err := ParseSegmentNumber(name)
+	return err != nil || s.audioCovered(s.shortAudioRead, number, info)
 }
 
 // SegmentLease binds an opened segment descriptor to the FFmpeg generation it
@@ -5974,8 +6001,7 @@ func (s *TranscodeSession) openSegment(name string) (lease *SegmentLease, dv81 b
 		_ = segment.Close()
 		return nil, false, "", fmt.Errorf("stat segment: %w", err)
 	}
-	number, numberErr := ParseSegmentNumber(name)
-	if !info.Mode().IsRegular() || info.Size() <= 0 || numberErr == nil && !s.audioCovered(s.shortAudioRead, number, info) {
+	if !s.segmentReadyLocked(name, info) {
 		_ = segment.Close()
 		return nil, false, "", ErrSegmentNotFound
 	}
@@ -6775,6 +6801,7 @@ func (s *TranscodeSession) restart(
 
 	// As in StartTranscode, stamp the generation before the process can write.
 	inheritedManifest := statManifest(opts.OutputDir)
+	inheritedInit := statEncodedInit(opts)
 	releaseHWDevice = trackEncoder(opts, releaseHWDevice)
 	startedAt := time.Now()
 	stdinPipe, err := s.startWithAudioCheckpoint(ctx, cmd, opts.InputPath)
@@ -6828,6 +6855,7 @@ func (s *TranscodeSession) restart(
 	s.lastCompletedSegment = startSegment - 1
 	s.generationStartedAt = startedAt
 	s.inheritedManifest = inheritedManifest
+	s.inheritedInit = inheritedInit
 	s.startSubtitleSpanLocked(opts)
 	s.done = make(chan struct{})
 	hook := s.restartHook

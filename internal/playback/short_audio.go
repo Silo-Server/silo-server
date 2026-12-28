@@ -56,15 +56,14 @@ type shortAudio struct {
 // switch can be the first run that needs padding. Share the tail probe's
 // time budget with the revision check and the open.
 func initialShortAudio(ctx context.Context, opts TranscodeOpts) (TranscodeOpts, string) {
-	retry := opts.skipShortAudio
-	opts.shortAudio, opts.skipShortAudio = nil, false
+	retry, revision := opts.skipShortAudio, opts.retryAudioRevision
+	opts.shortAudio, opts.skipShortAudio, opts.retryAudioRevision = nil, false, ""
 	if !canProbeShortAudio(opts) {
 		return opts, ""
 	}
 	ctx, cancel := context.WithTimeout(ctx, shortAudioProbeTimeout)
 	defer cancel()
-	var revision string
-	if !fspath.IsRelayed(opts.InputPath) {
+	if revision == "" && !fspath.IsRelayed(opts.InputPath) {
 		revision, _ = audioSourceRevision(ctx, opts.InputPath)
 	}
 	if retry {

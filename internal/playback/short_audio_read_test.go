@@ -678,6 +678,137 @@ func testSwapAtRestart(t *testing.T, when string) {
 	}
 }
 
+func TestPendingAudioRetryRejectsSwappedDirectory(t *testing.T) {
+	for _, route := range []string{"ordinary", "Vulkan queue", "registered", "during launch"} {
+		t.Run(route, func(t *testing.T) {
+			ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
+			defer cancel()
+			opts := shortAudioMovie(ctx, t)
+			opts.FastStart = true
+			if route == "Vulkan queue" {
+				opts.TargetCodecVideo = transcodeCodecHEVC
+			}
+			padded, revision := initialShortAudio(ctx, opts)
+			if !fillsShortAudio(padded) || revision == "" {
+				t.Fatal("expected a short track with a local revision")
+			}
+			first := fakeStartupSession(t, padded, opts.OutputDir, false, true)
+			first.audioSourceRevision = revision
+			first.shortAudioRead = newShortAudioRead(padded, opts.OutputDir)
+			producedRun(0, 1, time.Second, 0)(t, opts.OutputDir, time.Now())
+			// The media is ready but the padded run has not verified its
+			// audio. Replace the containing directory before the retry.
+			dir := filepath.Dir(opts.InputPath)
+			if err := os.Mkdir(dir+".new", 0o700); err != nil {
+				t.Fatal(err)
+			}
+			makeSoundSource(ctx, t, opts.FFmpegPath, filepath.Join(dir+".new", "movie.mkv"), []soundSpan{{0, 23}})
+			swap := func() {
+				if err := os.Rename(dir, dir+".old"); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.Rename(dir+".new", dir); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if route == "during launch" {
+				opts.FFmpegLogSink = swapAtLaunch{NewSlogFFmpegLogSink(nil, ""), "ffmpeg process starting", swap}
+			} else {
+				swap()
+			}
+			deadline := time.Now().Add(4 * time.Second)
+			startup := TranscodeStartup{}
+			var retry *TranscodeSession
+			var err error
+			switch route {
+			case "Vulkan queue":
+				retry, err = startup.waitVulkan(ctx, first, opts, deadline)
+			case "registered":
+				m := NewTranscodeManager()
+				if !m.RegisterTranscodeSession("play", first) {
+					t.Fatal("register fixture")
+				}
+				retry, err = m.WaitForRegisteredManifest("play", first, deadline)
+				if m.GetTranscodeSession("play") != nil {
+					t.Error("registered a replacement movie")
+				}
+			default:
+				retry, err = startup.WaitForFreshManifest(ctx, first, opts, deadline)
+			}
+			if retry != nil {
+				_ = retry.Close()
+				t.Fatal("unpadded retry accepted the replacement movie")
+			}
+			var failure *TranscodeStartupError
+			if !errors.Is(err, errAudioSourceChanged) || !errors.As(err, &failure) || !failure.RetryUnsafe {
+				t.Fatalf("expected a terminal source mismatch, got %v", err)
+			}
+		})
+	}
+}
+
+func TestShortAudioReconstructWaitsForNewInit(t *testing.T) {
+	for _, change := range []string{"source", "recipe"} {
+		t.Run(change, func(t *testing.T) {
+			ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
+			defer cancel()
+			opts := shortAudioMovie(ctx, t)
+			opts.TargetCodecVideo = transcodeCodecHEVC
+			original, err := StartTranscode(ctx, opts)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer func() { _ = original.CloseProcess() }()
+			waitForRun(ctx, t, original)
+			if _, err := original.GetSegment(hlsInitSegmentName); err != nil {
+				t.Fatal(err)
+			}
+			if change == "source" {
+				replacement := opts.InputPath + ".new.mkv"
+				makeSoundSource(ctx, t, opts.FFmpegPath, replacement, []soundSpan{{0, 2}}, "-s:v", "96x96")
+				if err := os.Rename(replacement, opts.InputPath); err != nil {
+					t.Fatal(err)
+				}
+			} else {
+				opts.AudioTrackIndex = 0
+			}
+			bin := t.TempDir()
+			_, probe := realFFmpeg(t)
+			if err := os.Symlink(probe, filepath.Join(bin, "ffprobe")); err != nil {
+				t.Fatal(err)
+			}
+			script := "#!/bin/sh\ncase \" $* \" in *' -f hls '*) while [ ! -e ready ]; do sleep 0.01; done ;; esac\nexec '" + opts.FFmpegPath + "' \"$@\"\n"
+			opts.FFmpegPath = filepath.Join(bin, "ffmpeg")
+			if err := os.WriteFile(opts.FFmpegPath, []byte(script), 0o700); err != nil {
+				t.Fatal(err)
+			}
+			opts.Reconstructed, opts.StartSegmentNumber, opts.SeekSeconds = true, 8, 16
+			s, err := StartReconstructTranscode(ctx, &AutoTranscodePipeline{base: opts}, TranscodeStartup{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer func() { _ = s.Close() }()
+			lease, err := s.OpenSegment(hlsInitSegmentName)
+			if lease != nil {
+				_ = lease.Close()
+			}
+			if !errors.Is(err, ErrSegmentNotFound) {
+				t.Errorf("leased inherited init.mp4 before the new encoder wrote it: %v", err)
+			}
+			if _, err := s.GetSegment(hlsInitSegmentName); !errors.Is(err, ErrSegmentNotFound) {
+				t.Errorf("exposed inherited init.mp4 by path: %v", err)
+			}
+			writeRecoverySegmentFile(t, opts.OutputDir, "ready", "")
+			waitForRun(ctx, t, s)
+			lease, err = s.OpenSegment(hlsInitSegmentName)
+			if err != nil {
+				t.Fatalf("new init.mp4 unavailable: %v", err)
+			}
+			_ = lease.Close()
+		})
+	}
+}
+
 func TestPendingAudioRetryTracksSource(t *testing.T) {
 	for _, route := range []string{"ordinary", "Vulkan queue"} {
 		t.Run(route, func(t *testing.T) {
@@ -690,9 +821,12 @@ func TestPendingAudioRetryTracksSource(t *testing.T) {
 			}
 			// Keep the first attempt waiting for audio. The retry runs real
 			// FFmpeg in the directory recreated by the startup path.
-			padded := opts
-			padded.shortAudio = &shortAudio{track: 1, audio: 2, videoEnd: 30}
+			padded, revision := initialShortAudio(ctx, opts)
+			if !fillsShortAudio(padded) || revision == "" {
+				t.Fatal("expected a short track with a local revision")
+			}
 			first := fakeStartupSession(t, padded, opts.OutputDir, false, true)
+			first.audioSourceRevision = revision
 			first.shortAudioRead = newShortAudioRead(padded, opts.OutputDir)
 			writeRecoverySegmentFile(t, opts.OutputDir, shortAudioRecord, "")
 			producedRun(0, 1, time.Second, 0)(t, opts.OutputDir, time.Now())
