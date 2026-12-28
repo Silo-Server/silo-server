@@ -476,6 +476,7 @@ type TranscodeSession struct {
 	// audioSourceRevision identifies the input at launch. A replacement at
 	// the same path must not inherit this session's verified silence.
 	audioSourceRevision string
+	audioSourceLost     atomic.Bool
 	// droppedAudioRead is that of the last run that dropCutShortAudio ended.
 	droppedAudioRead *shortAudioRead
 	restartHook      func(context.Context)
@@ -755,7 +756,8 @@ func StartTranscode(ctx context.Context, opts TranscodeOpts) (*TranscodeSession,
 		releaseHWDevice()
 		return nil, err
 	}
-	if opts.skipShortAudio {
+	unpaddedRetry := opts.skipShortAudio
+	if unpaddedRetry {
 		opts.shortAudio = &shortAudio{track: max(opts.AudioTrackIndex, 0)}
 		opts.skipShortAudio = false
 	} else {
@@ -881,19 +883,13 @@ func StartTranscode(ctx context.Context, opts TranscodeOpts) (*TranscodeSession,
 	log.Printf("playback: ffmpeg cmd: %s %s", bin, fspath.RedactRelayed(strings.Join(args, " ")))
 
 	cmd := fspath.CommandContext(ctx, bin, args...)
-	stdinPipe, err := cmd.StdinPipe()
-	if err != nil {
-		cancel()
-		releaseHWDevice()
-		return nil, fmt.Errorf("create stdin pipe: %w", err)
-	}
 	if opts.high10ProbeKey != "" {
 		s.opts.high10ProbeKey = ""
 		s.high10Frame = newBoundedTailBuffer(512)
 		s.high10Ready = make(chan struct{})
 		cmd.Stdout = high10FrameWriter{s.high10Frame, sync.OnceFunc(func() { close(s.high10Ready) })}
 	}
-	if err := s.loadAudioCheckpoint(launchCtx); err != nil {
+	if err := s.loadAudioCheckpoint(launchCtx, unpaddedRetry); err != nil {
 		cancel()
 		releaseHWDevice()
 		return nil, fmt.Errorf("check inherited audio segments: %w", err)
@@ -911,7 +907,8 @@ func StartTranscode(ctx context.Context, opts TranscodeOpts) (*TranscodeSession,
 	inheritedManifest := statManifest(opts.OutputDir)
 	releaseHWDevice = trackEncoder(opts, releaseHWDevice)
 	startedAt := time.Now()
-	if err := startWithAudioCheckpoint(cmd); err != nil {
+	stdinPipe, err := s.startWithAudioCheckpoint(launchCtx, cmd, opts.InputPath)
+	if err != nil {
 		processmetrics.Record(processmetrics.Transcode, nil, err, ctx.Err())
 		cancel()
 		releaseHWDevice()
@@ -5866,6 +5863,14 @@ func (s *TranscodeSession) generateSyntheticPlaylist(segPrefix, rawQuery, namePr
 
 // GetSegment returns the file path of a named segment if it exists.
 func (s *TranscodeSession) GetSegment(name string) (string, error) {
+	path, err := s.getSegment(name)
+	if err == nil && !s.audioSourceTrusted() {
+		return "", ErrSegmentNotFound
+	}
+	return path, err
+}
+
+func (s *TranscodeSession) getSegment(name string) (string, error) {
 	// Sanitize the name to prevent directory traversal.
 	clean := filepath.Base(name)
 	if !servableSegmentName(clean) {
@@ -5916,6 +5921,10 @@ func (l *SegmentLease) Close() error {
 // a segment.
 func (s *TranscodeSession) OpenSegment(name string) (*SegmentLease, error) {
 	lease, dv81, sessionID, err := s.openSegment(name)
+	if err == nil && !s.audioSourceTrusted() {
+		_ = lease.Close()
+		return nil, ErrSegmentNotFound
+	}
 	if err != nil || !dv81 {
 		return lease, err
 	}
@@ -6759,18 +6768,6 @@ func (s *TranscodeSession) restart(
 	// FFmpeg process keeps running after the segment request completes.
 	ctx, cancel := context.WithCancel(context.WithoutCancel(ctx))
 	cmd := fspath.CommandContext(ctx, bin, args...)
-	stdinPipe, err := cmd.StdinPipe()
-	if err != nil {
-		cancel()
-		releaseHWDevice()
-		s.mu.Lock()
-		flight.err = err
-		s.restarting = nil
-		s.waitErr = err
-		s.mu.Unlock()
-		close(flight.done)
-		return fmt.Errorf("create stdin pipe: %w", err)
-	}
 	soundRead := newShortAudioRead(opts, opts.OutputDir)
 	if soundRead != nil {
 		cmd.Stdout = soundRead
@@ -6783,7 +6780,8 @@ func (s *TranscodeSession) restart(
 	inheritedManifest := statManifest(opts.OutputDir)
 	releaseHWDevice = trackEncoder(opts, releaseHWDevice)
 	startedAt := time.Now()
-	if err := startWithAudioCheckpoint(cmd); err != nil {
+	stdinPipe, err := s.startWithAudioCheckpoint(ctx, cmd, opts.InputPath)
+	if err != nil {
 		processmetrics.Record(processmetrics.Transcode, nil, err, ctx.Err())
 		cancel()
 		releaseHWDevice()
@@ -6804,6 +6802,7 @@ func (s *TranscodeSession) restart(
 		s.mu.Unlock()
 		cancel()
 		_ = cmd.Wait()
+		soundRead.settle(ctx, false)
 		releaseHWDevice()
 		s.mu.Lock()
 		flight.err = errSessionClosing

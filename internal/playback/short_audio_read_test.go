@@ -417,10 +417,67 @@ func TestShortAudioReconstructWaitsForNewPlaylist(t *testing.T) {
 	}
 }
 
+type swapAtRestart struct {
+	FFmpegLogSink
+	swap func()
+}
+
+func (s swapAtRestart) WriteEvent(_ context.Context, _ string, _ FFmpegLogAttrs, message string) {
+	if message == "ffmpeg process restart" {
+		s.swap()
+	}
+}
+
 func TestShortAudioRestartRejectsSwappedDirectory(t *testing.T) {
+	for _, when := range []string{"before validation", "restart event", "after spawn", "without procfs"} {
+		t.Run(when, func(t *testing.T) { testSwapAtRestart(t, when) })
+	}
+}
+
+func testSwapAtRestart(t *testing.T, when string) {
+	t.Helper()
 	ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
 	defer cancel()
 	opts := shortAudioMovie(ctx, t)
+	ffmpeg := opts.FFmpegPath
+	dir := filepath.Dir(opts.InputPath)
+	move := func(from, to string) {
+		t.Helper()
+		if err := os.Rename(from, to); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.Mkdir(dir+".replacement", 0o700); err != nil {
+		t.Fatal(err)
+	}
+	makeSoundSource(ctx, t, ffmpeg, filepath.Join(dir+".replacement", "movie.mkv"), []soundSpan{{0, 23}})
+	// Moving the parent preserves the original movie's revision.
+	swap := func() {
+		move(dir, dir+".original")
+		move(dir+".replacement", dir)
+	}
+	switch when {
+	case "restart event":
+		opts.FFmpegLogSink = swapAtRestart{NewSlogFFmpegLogSink(nil, ""), swap}
+	case "after spawn", "without procfs":
+		if when == "without procfs" {
+			original := audioSourceFD
+			audioSourceFD = func() bool { return false }
+			t.Cleanup(func() { audioSourceFD = original })
+		} else if !audioSourceFD() {
+			t.Skip("requires inherited descriptors through procfs")
+		}
+		bin := t.TempDir()
+		_, probe := realFFmpeg(t)
+		if err := os.Symlink(probe, filepath.Join(bin, "ffprobe")); err != nil {
+			t.Fatal(err)
+		}
+		opts.FFmpegPath = filepath.Join(bin, "ffmpeg")
+		script := "#!/bin/sh\nwhile [ -e hold ]; do sleep 0.01; done\nexec '" + ffmpeg + "' \"$@\"\n"
+		if err := os.WriteFile(opts.FFmpegPath, []byte(script), 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
 	original, err := StartTranscode(ctx, opts)
 	if err != nil {
 		t.Fatal(err)
@@ -431,25 +488,35 @@ func TestShortAudioRestartRejectsSwappedDirectory(t *testing.T) {
 	if err != nil || !fillsShortAudio(original.Opts()) {
 		t.Fatalf("missing padded segment: %v", err)
 	}
-	checkTone(ctx, t, opts.FFmpegPath, before, 0)
-
-	// Moving the parent preserves the original movie's inode and change
-	// time, so restoring it later also restores the original revision.
-	dir := filepath.Dir(opts.InputPath)
-	move := func(from, to string) {
-		t.Helper()
-		if err := os.Rename(from, to); err != nil {
-			t.Fatal(err)
-		}
+	checkTone(ctx, t, ffmpeg, before, 0)
+	switch when {
+	case "before validation":
+		swap()
+	case "after spawn", "without procfs":
+		writeRecoverySegmentFile(t, opts.OutputDir, "hold", "")
 	}
-	move(dir, dir+".original")
-	if err := os.Mkdir(dir, 0o700); err != nil {
-		t.Fatal(err)
-	}
-	makeSoundSource(ctx, t, opts.FFmpegPath, opts.InputPath, []soundSpan{{0, 23}})
 	if err := original.Restart(ctx, 6, 3); err == nil {
-		t.Error("started a new generation against a different movie")
+		if when == "after spawn" || when == "without procfs" {
+			swap()
+			if err := os.Remove(filepath.Join(opts.OutputDir, "hold")); err != nil {
+				t.Fatal(err)
+			}
+		} else {
+			t.Error("started a new generation against a different movie")
+		}
 		waitForRun(ctx, t, original)
+		current, err := fetchSegment(ctx, original, 3, nil)
+		if when == "without procfs" {
+			if !errors.Is(err, ErrSegmentNotFound) {
+				t.Fatalf("served unbound output after the source changed: %v", err)
+			}
+		} else if err != nil {
+			t.Fatal(err)
+		} else {
+			checkTone(ctx, t, ffmpeg, current, 0)
+		}
+	} else if when == "after spawn" || when == "without procfs" {
+		t.Fatal(err)
 	}
 	move(dir, dir+".replacement")
 	move(dir+".original", dir)
@@ -459,13 +526,86 @@ func TestShortAudioRestartRejectsSwappedDirectory(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() { _ = s.Close() }()
+	if when == "without procfs" {
+		if _, err := s.GetSegment("seg_00003.ts"); !errors.Is(err, ErrSegmentNotFound) {
+			t.Fatalf("reused unbound output after restoring the original: %v", err)
+		}
+		return
+	}
 	after, err := fetchSegment(ctx, s, 3, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	checkTone(ctx, t, opts.FFmpegPath, after, 0)
-	if !bytes.Equal(before, after) {
+	checkTone(ctx, t, ffmpeg, after, 0)
+	if when != "after spawn" && !bytes.Equal(before, after) {
 		t.Error("rebuilt session served the replacement movie's segment 3")
+	}
+}
+
+func TestPendingAudioRetryTracksSource(t *testing.T) {
+	for _, route := range []string{"ordinary", "Vulkan queue"} {
+		t.Run(route, func(t *testing.T) {
+			ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
+			defer cancel()
+			opts := shortAudioMovie(ctx, t)
+			opts.FastStart = true
+			if route == "Vulkan queue" {
+				opts.TargetCodecVideo = transcodeCodecHEVC // software fMP4, no GPU
+			}
+			// Keep the first attempt waiting for audio. The retry runs real
+			// FFmpeg in the directory recreated by the startup path.
+			padded := opts
+			padded.shortAudio = &shortAudio{track: 1, audio: 2, videoEnd: 30}
+			first := fakeStartupSession(t, padded, opts.OutputDir, false, true)
+			first.shortAudioRead = newShortAudioRead(padded, opts.OutputDir)
+			writeRecoverySegmentFile(t, opts.OutputDir, shortAudioRecord, "")
+			producedRun(0, 1, time.Second, 0)(t, opts.OutputDir, time.Now())
+			deadline := time.Now().Add(6 * time.Second)
+			startup := TranscodeStartup{}
+			var plain *TranscodeSession
+			var err error
+			if route == "Vulkan queue" {
+				plain, err = startup.waitVulkan(ctx, first, opts, deadline)
+			} else {
+				plain, err = startup.WaitForFreshManifest(ctx, first, opts, deadline)
+			}
+			if plain != nil {
+				defer func() { _ = plain.CloseProcess() }()
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			waitForRun(ctx, t, plain)
+			name := segmentFilename(3, opts)
+			if _, err := plain.GetSegment(name); err != nil || fillsShortAudio(plain.Opts()) {
+				t.Fatalf("missing unpadded segment: %v", err)
+			}
+			if _, err := os.Stat(filepath.Join(opts.OutputDir, shortAudioRecord)); err != nil {
+				t.Errorf("retry lost the audio checkpoint: %v", err)
+			}
+			replacement := filepath.Join(filepath.Dir(opts.InputPath), "replacement.mkv")
+			makeSoundSource(ctx, t, opts.FFmpegPath, replacement, []soundSpan{{0, 23}})
+			if err := os.Rename(replacement, opts.InputPath); err != nil {
+				t.Fatal(err)
+			}
+			bin := t.TempDir()
+			if err := os.Symlink(opts.FFmpegPath, filepath.Join(bin, "ffmpeg")); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(filepath.Join(bin, "ffprobe"), []byte("#!/bin/sh\nexit 1\n"), 0o700); err != nil {
+				t.Fatal(err)
+			}
+			opts.FFmpegPath = filepath.Join(bin, "ffmpeg")
+			opts.Reconstructed, opts.StartSegmentNumber, opts.SeekSeconds = true, 8, 16
+			s, err := StartReconstructTranscode(ctx, &AutoTranscodePipeline{base: opts}, TranscodeStartup{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer func() { _ = s.Close() }()
+			if _, err := s.GetSegment(name); !errors.Is(err, ErrSegmentNotFound) || fillsShortAudio(s.Opts()) {
+				t.Fatalf("expected a failed probe and no inherited segment, got %v", err)
+			}
+		})
 	}
 }
 
@@ -734,7 +874,7 @@ for arg; do
 	shift
 	case "$last$arg" in
 	-protocol_whitelistfile) arg=file,http,tcp ;;
-	"-i%s") [ -z "$seen" ] || arg=%s/%s; seen=1 ;;
+	"-i%s"|"-i/proc/self/fd/"*) [ -z "$seen" ] || arg=%s/%s; seen=1 ;;
 	esac
 	set -- "$@" "$arg"
 	last=$arg

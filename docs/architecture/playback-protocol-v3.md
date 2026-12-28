@@ -1354,6 +1354,17 @@ audio selection and the file revisions of the segments it could serve.
 A rebuilt session reuses earlier segments only if all three match. Before
 a restart stops the current encoder, the server checks that the input still
 matches the recorded revision. This also applies to retries without padding.
+The unpadded startup retry creates its own checkpoint marker before launching
+FFmpeg, since it starts in an empty directory.
+
+On Linux with procfs the server checks the opened movie against that revision
+at launch. FFmpeg reopens its inherited descriptor through `/proc/self/fd`
+for each input, so each reader has its own position. The server keeps the same
+file open for any follow-up audio probe until the run settles. Replacing a
+parent directory cannot redirect those reads. Without procfs, the server
+rechecks the path at launch, before serving segments and before recording
+the result. A detected mismatch leaves that session's output untrusted.
+
 If the source has no stable local revision, as on a relay, a rebuilt session
 regenerates the segments on demand. A file without a matching record, including
 one written just before a crash, has to be encoded again. These checks also

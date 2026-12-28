@@ -199,7 +199,7 @@ func TestSoundIsOver(t *testing.T) {
 			{name: "after the last sound", from: 15.1, over: true},
 			{name: "at the end", from: 29.9, over: true},
 		} {
-			over, err := soundIsOver(ctx, opts, opts.shortAudio.fileStart+tc.from)
+			over, err := soundIsOver(ctx, opts, opts.shortAudio.fileStart+tc.from, nil)
 			if err != nil || over != tc.over {
 				t.Errorf("%s, %s: over = %v, %v", file, tc.name, over, err)
 			}
@@ -211,7 +211,7 @@ func TestSoundIsOver(t *testing.T) {
 		if err := os.WriteFile(source, data[:len(data)*3/4], 0o600); err != nil {
 			t.Fatal(err)
 		}
-		if over, err := soundIsOver(ctx, opts, opts.shortAudio.fileStart+15.1); over || err == nil {
+		if over, err := soundIsOver(ctx, opts, opts.shortAudio.fileStart+15.1, nil); over || err == nil {
 			t.Errorf("%s, cut off: over = %v, %v", file, over, err)
 		}
 	}

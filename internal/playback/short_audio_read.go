@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"math"
 	"os"
@@ -55,6 +56,8 @@ const (
 type shortAudioRead struct {
 	run   TranscodeOpts
 	start float64 // of the run, on the file's clock
+	// source is inherited by FFmpeg and any later ffprobe until settle.
+	source *os.File
 	// kept holds the segments that earlier runs left where this one writes. A
 	// segment that is still the same file is not this run's.
 	kept map[int]os.FileInfo
@@ -91,31 +94,56 @@ type audioCheckpoint struct {
 	Files          map[string]string
 }
 
-// A crash during the first padded run can precede even its first checkpoint.
-// Leave an empty record so an unpadded rebuild (e.g. a probe timeout) also
-// knows not to trust those files. Never overwrite a previous verdict here.
-func startWithAudioCheckpoint(cmd *exec.Cmd) error {
-	if _, padded := cmd.Stdout.(*shortAudioRead); padded {
+// A crash can precede the first checkpoint. Leave a marker even on the
+// unpadded startup retry, which starts in a new directory. Never overwrite
+// a previous verdict here.
+func (s *TranscodeSession) startWithAudioCheckpoint(ctx context.Context, cmd *exec.Cmd, path string) (io.WriteCloser, error) {
+	read, _ := cmd.Stdout.(*shortAudioRead)
+	if read != nil || s.unverifiedAudio != nil {
 		root, err := os.OpenRoot(cmd.Dir)
 		if err != nil {
-			return err
+			return nil, err
 		}
 		defer func() { _ = root.Close() }()
 		f, err := root.OpenFile(shortAudioRecord, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
 		if err == nil {
 			_ = f.Close()
 		} else if !errors.Is(err, os.ErrExist) {
-			return fmt.Errorf("mark pending audio: %w", err)
+			return nil, fmt.Errorf("mark pending audio: %w", err)
 		}
 	}
-	return cmd.Start()
+	source, err := s.openAudioSource(ctx, path)
+	if err != nil {
+		return nil, err
+	}
+	if source != nil {
+		defer func() {
+			if source != nil {
+				_ = source.Close()
+			}
+		}()
+		if err := useAudioSource(cmd, path, source); err != nil {
+			return nil, err
+		}
+	}
+	stdin, err := cmd.StdinPipe()
+	if err != nil {
+		return nil, fmt.Errorf("create stdin pipe: %w", err)
+	}
+	if err := cmd.Start(); err != nil {
+		return nil, err
+	}
+	if read != nil {
+		read.source, source = source, nil // the monitor owns it now
+	}
+	return stdin, nil
 }
 
 // loadAudioCheckpoint runs before FFmpeg can replace any files. Keep the
 // excluded revisions across seeks, even if the next run uses one input.
-func (s *TranscodeSession) loadAudioCheckpoint(ctx context.Context) error {
+func (s *TranscodeSession) loadAudioCheckpoint(ctx context.Context, unpaddedRetry bool) error {
 	data, err := s.readOutputFile(shortAudioRecord)
-	if errors.Is(err, os.ErrNotExist) && !fillsShortAudio(s.opts) {
+	if errors.Is(err, os.ErrNotExist) && !unpaddedRetry && !fillsShortAudio(s.opts) {
 		return nil
 	}
 	// Capture the input before launch. Looking it up when the encoder exits
@@ -186,6 +214,11 @@ func (s *TranscodeSession) saveAudioCheckpoint(run TranscodeOpts, read *shortAud
 		return
 	}
 	saved := audioCheckpoint{SourceRevision: s.audioSourceRevision, Recipe: audioRecipeKey(run), Files: make(map[string]string)}
+	// Without inherited descriptors a path can still change while FFmpeg
+	// runs. Leave the marker untrusted if the input no longer matches.
+	if !s.audioSourceTrusted() {
+		saved.SourceRevision = ""
+	}
 	run.StartSegmentNumber = 0 // earlier runs' segments are still on disk
 	eachAudioSegment(run, s.outputDir, func(number int, info os.FileInfo) {
 		if s.audioCovered(read, number, info) {
@@ -428,7 +461,7 @@ func (r *shortAudioRead) look(ctx context.Context) {
 	go func() {
 		defer close(looked)
 		defer cancel()
-		ended, err := soundIsOver(ctx, r.run, from)
+		ended, err := soundIsOver(ctx, r.run, from, r.source)
 		if err != nil && ctx.Err() == nil {
 			slog.WarnContext(ctx, "end of the audio not found", "component", "playback", "playback_session_id", r.run.LogSessionID(), "error", err)
 		}
@@ -453,6 +486,9 @@ func (r *shortAudioRead) sawRest(began time.Time, ended bool, err error) {
 func (r *shortAudioRead) settle(ctx context.Context, endedByItself bool) {
 	if r == nil {
 		return
+	}
+	if r.source != nil {
+		defer func() { _ = r.source.Close() }()
 	}
 	for {
 		r.mu.Lock()

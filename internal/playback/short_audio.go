@@ -188,7 +188,7 @@ func shortAudioProbe(ctx context.Context, opts TranscodeOpts, format, interval, 
 // and reports whether that is so up to the end of the video. A read that does
 // not get to the end of the video proves nothing, and one that gets stuck is
 // given up.
-func soundIsOver(ctx context.Context, opts TranscodeOpts, from float64) (bool, error) {
+func soundIsOver(ctx context.Context, opts TranscodeOpts, from float64, source *os.File) (bool, error) {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	stuck := time.AfterFunc(shortAudioStallTimeout, cancel)
@@ -196,6 +196,11 @@ func soundIsOver(ctx context.Context, opts TranscodeOpts, from float64) (bool, e
 	short := opts.shortAudio
 	// A file can hold the sound of a moment some way before its picture.
 	cmd := shortAudioProbe(ctx, opts, "compact", fmt.Sprintf("%.3f%%", max(from-shortAudioTailSeconds, short.fileStart, 0)), shortAudioPacketFields)
+	if source != nil {
+		if err := useAudioSource(cmd, opts.InputPath, source); err != nil {
+			return false, err
+		}
+	}
 	stdout, err := cmd.StdoutPipe()
 	if err != nil {
 		return false, fmt.Errorf("ffprobe rest of the sound: %w", err)
