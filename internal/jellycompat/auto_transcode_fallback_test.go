@@ -531,12 +531,87 @@ func checkCompatRebuildSelection(t *testing.T, phase string) {
 }
 
 func TestCompatAudioSwitchDuringLocalRegistration(t *testing.T) {
+	for _, tc := range []struct {
+		name                   string
+		matching, cancelReport bool
+		wantCommands           []int
+	}{
+		{"old", false, false, []int{1, 0}},
+		{"old canceled", false, true, []int{1}},
+		{"matching", true, false, []int{0}},
+		{"matching canceled", true, true, []int{0}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			checkCompatAudioRegistration(t, tc.matching, tc.cancelReport, tc.wantCommands)
+		})
+	}
+}
+
+func checkCompatAudioRegistration(t *testing.T, matching, cancelReport bool, wantCommands []int) {
+	t.Helper()
 	path, logPath := writeCompatFFmpegFailingOn(t, "never")
 	h, source := newAutoCompatLocalHandler(t, path)
-	h.playbackStore.Put(PlaybackSession{ID: "play-1", UpstreamSessionID: "upstream-1", UpstreamPlayMethod: "transcode", MediaSources: []PlaybackMediaSource{source}})
+	h.playbackStore.Put(PlaybackSession{ID: "play-1", CompatToken: "token", RouteItemID: "item", UpstreamSessionID: "upstream-1", UpstreamPlayMethod: "transcode", MediaSources: []PlaybackMediaSource{source}})
 	ps, _ := h.playbackStore.Get("play-1")
 	ctx, cancel := context.WithTimeout(t.Context(), 12*time.Second)
 	defer cancel()
+	reportCtx, cancelProgress := context.WithCancel(ctx)
+	defer cancelProgress()
+	manifest := func() {
+		t.Helper()
+		rec := httptest.NewRecorder()
+		reqCtx := context.WithValue(ctx, compatSessionKey, &Session{Token: "token", StreamAppUserID: 7, ProfileID: "profile-1"})
+		h.HandleMasterManifest(rec, httptest.NewRequestWithContext(reqCtx, http.MethodGet, "/Videos/item/master.m3u8?PlaySessionId=play-1&MediaSourceId="+source.ID, nil))
+		if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "#EXTM3U") {
+			t.Fatalf("master manifest: %d %s", rec.Code, rec.Body.String())
+		}
+	}
+	register := manifest
+	if matching {
+		t.Cleanup(func() { h.tm.CloseTranscodeSession(ps.UpstreamSessionID, "") })
+	} else {
+		register = prepareCompatCommentary(t, ctx, h, ps, source)
+	}
+	// Only the report is canceled. The manifest that launched the main
+	// encoder has already succeeded and owns a separate request context.
+	var registered <-chan struct{}
+	h.sessionMgr = &compatAudioUpdate{h.sessionMgr.(*testCompatSessionManager), func() {
+		register()
+		registered = h.tm.GetTranscodeSession(ps.UpstreamSessionID).Done()
+		if cancelReport {
+			cancelProgress()
+		}
+	}}
+	_, accepted := h.applyReportedAudioSelection(reportCtx, ps, source.ID, len(source.Version.VideoTracks), 0)
+	want := wantCommands[len(wantCommands)-1]
+	live := h.tm.GetTranscodeSession(ps.UpstreamSessionID)
+	current, ok := h.playbackStore.Get(ps.ID)
+	if live == nil || !ok || current.Recipe == nil {
+		t.Fatal("missing live encoder or recipe after registration")
+	}
+	if selected, track, recipe := compatAudioTrackIndexOrDefault(current.MediaSources[0]), live.Opts().AudioTrackIndex, current.Recipe.AudioTrackIndex; accepted != (want == 0) || selected != want || track != want || recipe != want {
+		t.Errorf("accepted=%v, selected=%d, live=%d, recipe=%d, want track %d", accepted, selected, track, recipe, want)
+	}
+	if restarted := live.Done() != registered; restarted != (len(wantCommands) > 1) {
+		t.Errorf("restarted=%v, wanted commands for tracks %v", restarted, wantCommands)
+	}
+	manifest()
+	if _, err := live.WaitForGenerationManifestContext(ctx, 3*time.Second); err != nil {
+		t.Fatal(err)
+	}
+	calls := readCompatFFmpegInvocations(t, logPath)
+	if len(calls) != len(wantCommands) {
+		t.Fatalf("got %d commands, want tracks %v", len(calls), wantCommands)
+	}
+	for i, track := range wantCommands {
+		if !strings.Contains(calls[i], "-map 0:a:"+strconv.Itoa(track)) {
+			t.Fatalf("command %d did not select track %d: %s", i, track, calls[i])
+		}
+	}
+}
+
+func prepareCompatCommentary(t *testing.T, ctx context.Context, h *PlaybackHandler, ps *PlaybackSession, source PlaybackMediaSource) func() {
+	t.Helper()
 	// Prepare a real commentary encoder before the switch. A fresh launch
 	// after the selection changes must now reject that stale source.
 	file, err := h.fileResolver.GetByID(ctx, source.FileID)
@@ -544,7 +619,7 @@ func TestCompatAudioSwitchDuringLocalRegistration(t *testing.T) {
 		t.Fatal(err)
 	}
 	prepared, err := playback.StartTranscode(ctx, playback.TranscodeOpts{
-		SessionID: ps.UpstreamSessionID, InputPath: file.FilePath, OutputDir: t.TempDir(), FFmpegPath: path,
+		SessionID: ps.UpstreamSessionID, InputPath: file.FilePath, OutputDir: t.TempDir(), FFmpegPath: h.FFmpegPath,
 		TargetCodecVideo: "h264", TargetCodecAudio: "aac", AudioTrackIndex: 1, RequireAudioTrack: true,
 	})
 	if err != nil {
@@ -555,28 +630,15 @@ func TestCompatAudioSwitchDuringLocalRegistration(t *testing.T) {
 		t.Fatal(err)
 	}
 	// Publish during the upstream update, before the switch returns.
-	h.sessionMgr = &compatAudioUpdate{h.sessionMgr.(*testCompatSessionManager), func() {
+	return func() {
 		unlock := h.tm.LockSessionLifecycle(ps.UpstreamSessionID)
 		defer unlock()
 		if !h.tm.RegisterTranscodeSession(ps.UpstreamSessionID, prepared) {
 			t.Fatal("register commentary encoder")
 		}
-	}}
-	_, accepted := h.applyReportedAudioSelection(ctx, ps, source.ID, len(source.Version.VideoTracks), 0)
-	live := h.tm.GetTranscodeSession(ps.UpstreamSessionID)
-	current, _ := h.playbackStore.Get(ps.ID)
-	if !accepted || live == nil || current.Recipe == nil {
-		t.Fatalf("accepted=%v, live=%v, recipe=%v", accepted, live != nil, current.Recipe != nil)
-	}
-	if track, recipe := live.Opts().AudioTrackIndex, current.Recipe.AudioTrackIndex; track != 0 || recipe != 0 {
-		t.Fatalf("acknowledged main track but late registration has track %d, recipe %d", track, recipe)
-	}
-	if _, err := live.WaitForGenerationManifestContext(ctx, 3*time.Second); err != nil {
-		t.Fatal(err)
-	}
-	calls := readCompatFFmpegInvocations(t, logPath)
-	if len(calls) != 2 || !strings.Contains(calls[0], "-map 0:a:1") || !strings.Contains(calls[1], "-map 0:a:0") {
-		t.Fatalf("expected commentary then main encoder, got %v", calls)
+		if err := h.persistTranscodeRecipe(ctx, ps.ID, ps.UpstreamSessionID, prepared.RecipeOpts()); err != nil {
+			t.Fatal(err)
+		}
 	}
 }
 

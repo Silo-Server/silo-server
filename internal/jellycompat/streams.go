@@ -4135,11 +4135,17 @@ func (h *PlaybackHandler) applyCompatAudioSelection(
 		return restored, nil, false, errors.Join(err, rollbackErr)
 	}
 	// With no local encoder we released the lock. Startup may have
-	// registered one on the old track during either update above.
+	// registered one on either track during the updates above.
 	if local == nil {
 		local, unlock = h.lockLocalAudioEncoder(updatedPlaySession)
 		if local != nil {
 			defer unlock()
+			// A manifest may already have launched the selected track.
+			// That request owns the encoder and its recipe. Canceling
+			// this report must not roll back the selection alone.
+			if compatLiveTranscodeMatchesAudioSource(local, *updatedSource) {
+				return updatedPlaySession, updatedSource, false, nil
+			}
 			err = h.requireLocalAudioDownmixCapability(ctx, compatHLSRecipeSourceAudioChannels(*updatedSource))
 		}
 	}
