@@ -54011,6 +54011,282 @@
       "pluralType": "cardinal"
     }
   ],
+  "web.admin.insights.wrapped.audience": [
+    {
+      "type": 0,
+      "value": "Top profiles by plays, showing watch time"
+    }
+  ],
+  "web.admin.insights.wrapped.busiest": [
+    {
+      "type": 0,
+      "value": "Busiest weekday and hour by watch time"
+    }
+  ],
+  "web.admin.insights.wrapped.busiestNote": [
+    {
+      "type": 1,
+      "value": "duration"
+    },
+    {
+      "type": 0,
+      "value": " watched in sessions that started in this time slot."
+    }
+  ],
+  "web.admin.insights.wrapped.cardEpisodePlays": [
+    {
+      "type": 0,
+      "value": "Episode plays"
+    }
+  ],
+  "web.admin.insights.wrapped.cardMoviePlays": [
+    {
+      "type": 0,
+      "value": "Movie plays"
+    }
+  ],
+  "web.admin.insights.wrapped.episodePlays": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " episode play"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " episode plays"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.insights.wrapped.inviteDescription": [
+    {
+      "type": 0,
+      "value": "Revisit the year’s viewing activity across all profiles on this server."
+    }
+  ],
+  "web.admin.insights.wrapped.inviteTitle": [
+    {
+      "type": 1,
+      "value": "year"
+    },
+    {
+      "type": 0,
+      "value": " Server Wrapped is here"
+    }
+  ],
+  "web.admin.insights.wrapped.inviteWatch": [
+    {
+      "type": 0,
+      "value": "Watch Server Wrapped"
+    }
+  ],
+  "web.admin.insights.wrapped.mix": [
+    {
+      "type": 0,
+      "value": "Movie and episode plays"
+    }
+  ],
+  "web.admin.insights.wrapped.mixNote": [
+    {
+      "type": 0,
+      "value": "Includes repeated plays, with resumes grouped into one play."
+    }
+  ],
+  "web.admin.insights.wrapped.moviePlays": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " movie play"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " movie plays"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.insights.wrapped.peak": [
+    {
+      "type": 0,
+      "value": "Peak simultaneous streams"
+    }
+  ],
+  "web.admin.insights.wrapped.peakCoverage": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " UTC day with server samples. Sampling can miss brief peaks."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " UTC days with server samples. Sampling can miss brief peaks."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.insights.wrapped.peakStreams": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " simultaneous stream"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " simultaneous streams"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.insights.wrapped.people": [
+    {
+      "type": 0,
+      "value": "View all profiles in Insights"
+    }
+  ],
+  "web.admin.insights.wrapped.profiles": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " active profile"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " active profiles"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.insights.wrapped.serverCoverage": [
+    {
+      "type": 0,
+      "value": "Server totals count all recorded sessions, including items no longer in personal History."
+    }
+  ],
+  "web.admin.insights.wrapped.serverRhythm": [
+    {
+      "type": 0,
+      "value": "Watch time by month"
+    }
+  ],
+  "web.admin.insights.wrapped.serverTime": [
+    {
+      "type": 0,
+      "value": "Watch time across all profiles"
+    }
+  ],
+  "web.admin.insights.wrapped.serverTitle": [
+    {
+      "type": 0,
+      "value": "Server Wrapped"
+    }
+  ],
+  "web.admin.insights.wrapped.topMovies": [
+    {
+      "type": 0,
+      "value": "Top catalog movies by watch time"
+    }
+  ],
+  "web.admin.insights.wrapped.topShows": [
+    {
+      "type": 0,
+      "value": "Top catalog series by watch time"
+    }
+  ],
   "web.admin.issues.activity.reporter": [
     {
       "type": 0,
@@ -70364,6 +70640,12 @@
     {
       "type": 0,
       "value": "Off"
+    }
+  ],
+  "web.admin.settings.ai.features.watchCompanionDescription": [
+    {
+      "type": 0,
+      "value": "Gives viewers “Just said” in the player for the last lines spoken, without AI. Recaps and questions in “Ask” also need the text model and “Process dialogue” turned on in each library’s settings."
     }
   ],
   "web.admin.settings.ai.jobs.embeddings": [
@@ -93820,6 +94102,12 @@
       "value": "Clean Removed Media Images"
     }
   ],
+  "web.admin.tasks.task.cleanup_scan_runs.name": [
+    {
+      "type": 0,
+      "value": "Cleanup Scan Runs"
+    }
+  ],
   "web.admin.tasks.task.cleanup_task_history.description": [
     {
       "type": 0,
@@ -93847,7 +94135,7 @@
   "web.admin.tasks.task.database_maintenance.description": [
     {
       "type": 0,
-      "value": "Prunes expired activity and policy logs, task history, autoscan events, login sessions, device sign-in requests, OAuth sign-in flows, search index events, and notifications, and prepares upcoming log partitions"
+      "value": "Prunes expired activity and policy logs, task history, autoscan events, scan runs, login sessions, device sign-in requests, OAuth sign-in flows, search index events, and notifications, and prepares upcoming log partitions"
     }
   ],
   "web.admin.tasks.task.database_maintenance.name": [
@@ -93991,7 +94279,7 @@
   "web.admin.tasks.task.reconcile_requests.description": [
     {
       "type": 0,
-      "value": "Checks approved and active media requests against Radarr, Sonarr, and the Silo catalog"
+      "value": "Checks approved and active media requests against request plugins and the Silo catalog"
     }
   ],
   "web.admin.tasks.task.reconcile_requests.name": [
@@ -94063,7 +94351,7 @@
   "web.admin.tasks.task.refresh_request_downloads.description": [
     {
       "type": 0,
-      "value": "Refreshes the download progress of media requests that Radarr, Sonarr, or another request plugin is downloading"
+      "value": "Refreshes download progress for media requests that a request plugin is downloading"
     }
   ],
   "web.admin.tasks.task.refresh_request_downloads.name": [
@@ -99244,6 +99532,48 @@
     {
       "type": 0,
       "value": "Differs by viewer or holds single episodes"
+    }
+  ],
+  "web.admin.tv.builder.versions.any": [
+    {
+      "type": 0,
+      "value": "Any version"
+    }
+  ],
+  "web.admin.tv.builder.versions.anyHelp": [
+    {
+      "type": 0,
+      "value": "Schedules every movie and episode that matches, including those only in 4K."
+    }
+  ],
+  "web.admin.tv.builder.versions.has4k": [
+    {
+      "type": 0,
+      "value": "Has 4K"
+    }
+  ],
+  "web.admin.tv.builder.versions.has4kHelp": [
+    {
+      "type": 0,
+      "value": "Schedules only movies and episodes with a 4K version. Viewers can still get a smaller version when there is one."
+    }
+  ],
+  "web.admin.tv.builder.versions.skip4k": [
+    {
+      "type": 0,
+      "value": "Skip 4K-only"
+    }
+  ],
+  "web.admin.tv.builder.versions.skip4kHelp": [
+    {
+      "type": 0,
+      "value": "Leaves out movies and episodes that exist only in 4K. Viewers can still watch in 4K when there’s a 4K version."
+    }
+  ],
+  "web.admin.tv.builder.versions.title": [
+    {
+      "type": 0,
+      "value": "Available versions"
     }
   ],
   "web.admin.tv.builder.what.filters": [
@@ -168596,6 +168926,18 @@
       "value": "Browse requestable titles and create, follow and cancel media requests."
     }
   ],
+  "web.settings.apiKeys.scope.tvChannelsRead": [
+    {
+      "type": 0,
+      "value": "View the profile’s personal TV channels, scheduling rules and available channel options."
+    }
+  ],
+  "web.settings.apiKeys.scope.tvChannelsWrite": [
+    {
+      "type": 0,
+      "value": "Preview, create, edit and delete the profile’s personal TV channels. Requires tv:channels:read."
+    }
+  ],
   "web.settings.apiKeys.scope.watchRead": [
     {
       "type": 0,
@@ -185504,6 +185846,256 @@
       "value": "Up next"
     }
   ],
+  "web.tv.personal.bulkDescription": [
+    {
+      "type": 0,
+      "value": "Choose which genres to turn into channels. Existing channels start unchecked."
+    }
+  ],
+  "web.tv.personal.bulkLimit": [
+    {
+      "type": 0,
+      "value": "You can create up to "
+    },
+    {
+      "type": 1,
+      "value": "limit"
+    },
+    {
+      "type": 0,
+      "value": " channels at a time."
+    }
+  ],
+  "web.tv.personal.conflict": [
+    {
+      "type": 0,
+      "value": "This channel changed elsewhere. Your edits are still here. Reloading will discard them."
+    }
+  ],
+  "web.tv.personal.deleteConflict": [
+    {
+      "type": 0,
+      "value": "This channel changed elsewhere. Check the updated version before deleting it."
+    }
+  ],
+  "web.tv.personal.deleteHelp": [
+    {
+      "type": 0,
+      "value": "This removes the channel from your guide and favorites. Your movies, shows and collections stay as they are."
+    }
+  ],
+  "web.tv.personal.deleteTitle": [
+    {
+      "type": 0,
+      "value": "Delete "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "?"
+    }
+  ],
+  "web.tv.personal.editorTitle": [
+    {
+      "type": 0,
+      "value": "Edit channel"
+    }
+  ],
+  "web.tv.personal.empty": [
+    {
+      "type": 0,
+      "value": "No channels in your guide"
+    }
+  ],
+  "web.tv.personal.emptyHelp": [
+    {
+      "type": 0,
+      "value": "Check Manage channels to see which server channels and collections are hidden."
+    }
+  ],
+  "web.tv.personal.emptyMine": [
+    {
+      "type": 0,
+      "value": "No personal channels on air"
+    }
+  ],
+  "web.tv.personal.emptyMineHelp": [
+    {
+      "type": 0,
+      "value": "Create a channel, or check schedules in Manage channels."
+    }
+  ],
+  "web.tv.personal.enable": [
+    {
+      "type": 0,
+      "value": "Allow personal channels"
+    }
+  ],
+  "web.tv.personal.enableHelp": [
+    {
+      "type": 0,
+      "value": "Profiles with access to all channels can create private channels from movies and shows they can watch. Child profiles can’t create them. Turning this off makes personal channels unavailable without deleting them."
+    }
+  ],
+  "web.tv.personal.estimatedTimes": [
+    {
+      "type": 0,
+      "value": "Start times are estimates until the channel goes on air."
+    }
+  ],
+  "web.tv.personal.failed": [
+    {
+      "type": 0,
+      "value": "Couldn’t build the schedule. Edit this channel to try again."
+    }
+  ],
+  "web.tv.personal.hiddenHint": [
+    {
+      "type": 0,
+      "value": "Show it again in Manage channels."
+    }
+  ],
+  "web.tv.personal.hide": [
+    {
+      "type": 0,
+      "value": "Hide channel"
+    }
+  ],
+  "web.tv.personal.loadFailed": [
+    {
+      "type": 0,
+      "value": "Couldn’t load your channels."
+    }
+  ],
+  "web.tv.personal.make": [
+    {
+      "type": 0,
+      "value": "Make a channel"
+    }
+  ],
+  "web.tv.personal.manage": [
+    {
+      "type": 0,
+      "value": "Manage channels"
+    }
+  ],
+  "web.tv.personal.manageHelp": [
+    {
+      "type": 0,
+      "value": "Changes to your guide apply to this profile on all devices."
+    }
+  ],
+  "web.tv.personal.mine": [
+    {
+      "type": 0,
+      "value": "My channels"
+    }
+  ],
+  "web.tv.personal.moreOptions": [
+    {
+      "type": 0,
+      "value": "Show more results"
+    }
+  ],
+  "web.tv.personal.needsAttention": [
+    {
+      "type": 0,
+      "value": "No playable titles. Edit this channel to choose what to play."
+    }
+  ],
+  "web.tv.personal.new": [
+    {
+      "type": 0,
+      "value": "New channel"
+    }
+  ],
+  "web.tv.personal.noHidden": [
+    {
+      "type": 0,
+      "value": "You haven’t hidden any channels."
+    }
+  ],
+  "web.tv.personal.noServer": [
+    {
+      "type": 0,
+      "value": "No server channels to show."
+    }
+  ],
+  "web.tv.personal.optionsFailed": [
+    {
+      "type": 0,
+      "value": "Couldn’t load options. Try again."
+    }
+  ],
+  "web.tv.personal.pending": [
+    {
+      "type": 0,
+      "value": "Building schedule…"
+    }
+  ],
+  "web.tv.personal.saveFailed": [
+    {
+      "type": 0,
+      "value": "Couldn’t update your channels."
+    }
+  ],
+  "web.tv.personal.saved": [
+    {
+      "type": 0,
+      "value": "Channel saved. Check its schedule in Manage channels."
+    }
+  ],
+  "web.tv.personal.scheduleHint": [
+    {
+      "type": 0,
+      "value": "Only this profile can see the channel. It keeps playing while you’re away."
+    }
+  ],
+  "web.tv.personal.search": [
+    {
+      "type": 0,
+      "value": "Search server channels"
+    }
+  ],
+  "web.tv.personal.server": [
+    {
+      "type": 0,
+      "value": "Server channels"
+    }
+  ],
+  "web.tv.personal.serverOff": [
+    {
+      "type": 0,
+      "value": "Some apps may show an empty guide. Turn server channels back on here to see them again."
+    }
+  ],
+  "web.tv.personal.showHelp": [
+    {
+      "type": 0,
+      "value": "Turning this off hides all server channels, including favorites and new additions. Your individual choices are saved."
+    }
+  ],
+  "web.tv.personal.showServer": [
+    {
+      "type": 0,
+      "value": "Show server channels"
+    }
+  ],
+  "web.tv.personal.shown": [
+    {
+      "type": 0,
+      "value": "If the channel is still missing, check your hidden collections."
+    }
+  ],
+  "web.tv.personal.sourceUnavailable": [
+    {
+      "type": 0,
+      "value": "Unavailable source"
+    }
+  ],
   "web.tv.picker.all": [
     {
       "type": 0,
@@ -185660,6 +186252,12 @@
     {
       "type": 0,
       "value": "The channel continues with the next program."
+    }
+  ],
+  "web.tv.player.startFailed.only4K": [
+    {
+      "type": 0,
+      "value": "This program is only available in 4K and needs to be transcoded for this device, but 4K transcoding is turned off on this server."
     }
   ],
   "web.tv.player.startFailed.retrying": [
@@ -189376,6 +189974,1386 @@
     {
       "type": 0,
       "value": "the host"
+    }
+  ],
+  "web.wrapped.actor": [
+    {
+      "type": 0,
+      "value": "Most often on your screen"
+    }
+  ],
+  "web.wrapped.actorTitles": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Appeared in "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " title you watched"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Appeared in "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " titles you watched"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.cardDays": [
+    {
+      "type": 0,
+      "value": "Viewing days"
+    }
+  ],
+  "web.wrapped.cardError": [
+    {
+      "type": 0,
+      "value": "Couldn’t create the summary image."
+    }
+  ],
+  "web.wrapped.cardPrivacy": [
+    {
+      "type": 0,
+      "value": "Includes only the year and summary counts, with no profile names, titles, or viewing dates."
+    }
+  ],
+  "web.wrapped.consecutive": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " consecutive day"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " consecutive days"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.coverage": [
+    {
+      "type": 0,
+      "value": "Totals count visible, recorded movie and episode streaming only, with imports and offline viewing excluded."
+    }
+  ],
+  "web.wrapped.days": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " viewing day"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " viewing days"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.decade": [
+    {
+      "type": 1,
+      "value": "year"
+    },
+    {
+      "type": 0,
+      "value": "s"
+    }
+  ],
+  "web.wrapped.empty": [
+    {
+      "type": 0,
+      "value": "No recorded viewing for this year."
+    }
+  ],
+  "web.wrapped.episodeRun": [
+    {
+      "type": 0,
+      "value": "Most distinct episodes of one series in a day"
+    }
+  ],
+  "web.wrapped.episodes": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " episode"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " episodes"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.error": [
+    {
+      "type": 0,
+      "value": "Couldn’t load Wrapped."
+    }
+  ],
+  "web.wrapped.estimated": [
+    {
+      "type": 0,
+      "value": "Some older watch time is estimated."
+    }
+  ],
+  "web.wrapped.finale": [
+    {
+      "type": 0,
+      "value": "Year in review"
+    }
+  ],
+  "web.wrapped.first": [
+    {
+      "type": 0,
+      "value": "First recorded stream on Silo"
+    }
+  ],
+  "web.wrapped.firstTitle": [
+    {
+      "type": 0,
+      "value": "First title of the year"
+    }
+  ],
+  "web.wrapped.habits.heading": [
+    {
+      "type": 0,
+      "value": "Your habits this year"
+    }
+  ],
+  "web.wrapped.habits.premiere.label": [
+    {
+      "type": 0,
+      "value": "Watched on air day"
+    }
+  ],
+  "web.wrapped.habits.premiere.line": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "You watched "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " episode of "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " on the day it aired."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "You watched "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " episodes of "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " on the day they aired."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.habits.sampler.label": [
+    {
+      "type": 0,
+      "value": "One episode each"
+    }
+  ],
+  "web.wrapped.habits.sampler.line": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "You watched just one episode of "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " series out of "
+            },
+            {
+              "type": 1,
+              "value": "total"
+            },
+            {
+              "type": 0,
+              "value": " this year."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "You watched just one episode each of "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " series out of "
+            },
+            {
+              "type": 1,
+              "value": "total"
+            },
+            {
+              "type": 0,
+              "value": " this year."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.habits.season.label": [
+    {
+      "type": 0,
+      "value": "Full season run"
+    }
+  ],
+  "web.wrapped.habits.season.line": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "You finished "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " Season "
+            },
+            {
+              "type": 1,
+              "value": "season"
+            },
+            {
+              "type": 0,
+              "value": " ("
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " episode) in "
+            },
+            {
+              "type": 1,
+              "value": "days"
+            },
+            {
+              "type": 0,
+              "value": "."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "You finished "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " Season "
+            },
+            {
+              "type": 1,
+              "value": "season"
+            },
+            {
+              "type": 0,
+              "value": " ("
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " episodes) in "
+            },
+            {
+              "type": 1,
+              "value": "days"
+            },
+            {
+              "type": 0,
+              "value": "."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.habits.weekday.label": [
+    {
+      "type": 0,
+      "value": "Most-watched day"
+    }
+  ],
+  "web.wrapped.habits.weekday.line": [
+    {
+      "type": 1,
+      "value": "day"
+    },
+    {
+      "type": 0,
+      "value": " was your biggest day, with "
+    },
+    {
+      "type": 1,
+      "value": "duration"
+    },
+    {
+      "type": 0,
+      "value": " across the year."
+    }
+  ],
+  "web.wrapped.imported": [
+    {
+      "type": 0,
+      "value": "First recorded history imported from "
+    },
+    {
+      "type": 1,
+      "value": "provider"
+    }
+  ],
+  "web.wrapped.inviteDescription": [
+    {
+      "type": 0,
+      "value": "Revisit the stories that filled your year and see what they say about you."
+    }
+  ],
+  "web.wrapped.inviteLater": [
+    {
+      "type": 0,
+      "value": "Maybe later"
+    }
+  ],
+  "web.wrapped.inviteTitle": [
+    {
+      "type": 0,
+      "value": "Your "
+    },
+    {
+      "type": 1,
+      "value": "year"
+    },
+    {
+      "type": 0,
+      "value": " Silo Wrapped is here"
+    }
+  ],
+  "web.wrapped.inviteWatch": [
+    {
+      "type": 0,
+      "value": "Watch my Wrapped"
+    }
+  ],
+  "web.wrapped.latestTitle": [
+    {
+      "type": 0,
+      "value": "Latest title of the year"
+    }
+  ],
+  "web.wrapped.mix": [
+    {
+      "type": 0,
+      "value": "Unique movies and episodes streamed"
+    }
+  ],
+  "web.wrapped.mixNote": [
+    {
+      "type": 0,
+      "value": "Each item counts once when completed or streamed for at least 30 seconds this year."
+    }
+  ],
+  "web.wrapped.monthTotal": [
+    {
+      "type": 1,
+      "value": "duration"
+    },
+    {
+      "type": 0,
+      "value": " total in "
+    },
+    {
+      "type": 1,
+      "value": "month"
+    }
+  ],
+  "web.wrapped.monthWinner": [
+    {
+      "type": 1,
+      "value": "duration"
+    },
+    {
+      "type": 0,
+      "value": " spent on this title"
+    }
+  ],
+  "web.wrapped.months": [
+    {
+      "type": 0,
+      "value": "Most watched each month"
+    }
+  ],
+  "web.wrapped.movies": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " movie"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " movies"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.next": [
+    {
+      "type": 0,
+      "value": "Next scene"
+    }
+  ],
+  "web.wrapped.origins": [
+    {
+      "type": 0,
+      "value": "Where it started"
+    }
+  ],
+  "web.wrapped.peakDay": [
+    {
+      "type": 0,
+      "value": "The busiest day was "
+    },
+    {
+      "type": 1,
+      "value": "date"
+    },
+    {
+      "type": 0,
+      "value": ", with "
+    },
+    {
+      "type": 1,
+      "value": "duration"
+    },
+    {
+      "type": 0,
+      "value": " watched."
+    }
+  ],
+  "web.wrapped.peakMonth": [
+    {
+      "type": 0,
+      "value": "The busiest month was "
+    },
+    {
+      "type": 1,
+      "value": "month"
+    },
+    {
+      "type": 0,
+      "value": ", with "
+    },
+    {
+      "type": 1,
+      "value": "duration"
+    },
+    {
+      "type": 0,
+      "value": " watched."
+    }
+  ],
+  "web.wrapped.previous": [
+    {
+      "type": 0,
+      "value": "Previous scene"
+    }
+  ],
+  "web.wrapped.replay": [
+    {
+      "type": 0,
+      "value": "Replay"
+    }
+  ],
+  "web.wrapped.rewatch": [
+    {
+      "type": 0,
+      "value": "Most rewatched movie"
+    }
+  ],
+  "web.wrapped.rhythm": [
+    {
+      "type": 0,
+      "value": "Your year, month by month"
+    }
+  ],
+  "web.wrapped.saveCard": [
+    {
+      "type": 0,
+      "value": "Save PNG"
+    }
+  ],
+  "web.wrapped.shareCard": [
+    {
+      "type": 0,
+      "value": "Share image"
+    }
+  ],
+  "web.wrapped.shareError": [
+    {
+      "type": 0,
+      "value": "Couldn’t share the summary image. Use Save PNG to download it."
+    }
+  ],
+  "web.wrapped.step": [
+    {
+      "type": 0,
+      "value": "Scene "
+    },
+    {
+      "type": 1,
+      "value": "current"
+    },
+    {
+      "type": 0,
+      "value": " of "
+    },
+    {
+      "type": 1,
+      "value": "total"
+    }
+  ],
+  "web.wrapped.streak": [
+    {
+      "type": 0,
+      "value": "Longest viewing streak"
+    }
+  ],
+  "web.wrapped.streakTitle": [
+    {
+      "type": 0,
+      "value": "Most watched during those days: "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "web.wrapped.style.binger.name": [
+    {
+      "type": 0,
+      "value": "Just One More Episode"
+    }
+  ],
+  "web.wrapped.style.binger.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "You watched "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " episode of "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " in one day."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "You watched "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " episodes of "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " in one day."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.binger.tease": [
+    {
+      "type": 0,
+      "value": "Nobody believes you when you say you are only watching one episode."
+    }
+  ],
+  "web.wrapped.style.card": [
+    {
+      "type": 0,
+      "value": "My watching style: "
+    },
+    {
+      "type": 1,
+      "value": "style"
+    }
+  ],
+  "web.wrapped.style.cardPrivacy": [
+    {
+      "type": 0,
+      "value": "Includes only the year, summary counts, a monthly chart, and your watching style. Excludes profile names, titles, and viewing dates."
+    }
+  ],
+  "web.wrapped.style.cinephile.name": [
+    {
+      "type": 0,
+      "value": "Movies First"
+    }
+  ],
+  "web.wrapped.style.cinephile.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "You watched "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " movie this year."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "You watched "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " movies this year."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.cinephile.tease": [
+    {
+      "type": 0,
+      "value": "When a show asks for several seasons, you politely pick a movie instead."
+    }
+  ],
+  "web.wrapped.style.explorer.name": [
+    {
+      "type": 0,
+      "value": "A Little of Everything"
+    }
+  ],
+  "web.wrapped.style.explorer.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "You watched "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " movie or episode, and no pattern won."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "You watched "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " different movies and episodes, and no pattern won."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.explorer.tease": [
+    {
+      "type": 0,
+      "value": "Nobody who looks at your history can guess what you play next."
+    }
+  ],
+  "web.wrapped.style.heading": [
+    {
+      "type": 0,
+      "value": "Your watching style"
+    }
+  ],
+  "web.wrapped.style.loyalist.name": [
+    {
+      "type": 0,
+      "value": "One Show All Year"
+    }
+  ],
+  "web.wrapped.style.loyalist.proof": [
+    {
+      "type": 0,
+      "value": "You spent "
+    },
+    {
+      "type": 1,
+      "value": "duration"
+    },
+    {
+      "type": 0,
+      "value": " watching "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": " this year."
+    }
+  ],
+  "web.wrapped.style.loyalist.tease": [
+    {
+      "type": 0,
+      "value": "You probably hum the theme song without even noticing."
+    }
+  ],
+  "web.wrapped.style.oldSoul.name": [
+    {
+      "type": 0,
+      "value": "New Releases Can Wait"
+    }
+  ],
+  "web.wrapped.style.oldSoul.proof": [
+    {
+      "type": 0,
+      "value": "You spent more time with titles from the "
+    },
+    {
+      "type": 1,
+      "value": "decade"
+    },
+    {
+      "type": 0,
+      "value": " than any other decade."
+    }
+  ],
+  "web.wrapped.style.oldSoul.tease": [
+    {
+      "type": 0,
+      "value": "You let everyone else test the new releases while you go straight to the classics."
+    }
+  ],
+  "web.wrapped.style.premiere.name": [
+    {
+      "type": 0,
+      "value": "First to Press Play"
+    }
+  ],
+  "web.wrapped.style.premiere.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "You watched "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " episode on the day it aired."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "You watched "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " episodes on the day they aired."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.premiere.tease": [
+    {
+      "type": 0,
+      "value": "Nobody gets the chance to spoil a new episode for you."
+    }
+  ],
+  "web.wrapped.style.rewatcher.name": [
+    {
+      "type": 0,
+      "value": "Favorite on Repeat"
+    }
+  ],
+  "web.wrapped.style.rewatcher.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "You watched "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " from start to finish "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " time."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "You watched "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " from start to finish "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " times."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.rewatcher.tease": [
+    {
+      "type": 0,
+      "value": "You have a whole library of movies you have never seen, and you still picked this one."
+    }
+  ],
+  "web.wrapped.style.ritual.name": [
+    {
+      "type": 0,
+      "value": "Right on Schedule"
+    }
+  ],
+  "web.wrapped.style.ritual.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Your longest streak was "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " day."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Your longest streak was "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " days in a row."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.ritual.tease": [
+    {
+      "type": 0,
+      "value": "You press play every day more reliably than most trains arrive."
+    }
+  ],
+  "web.wrapped.style.sampler.name": [
+    {
+      "type": 0,
+      "value": "Trying Every Show"
+    }
+  ],
+  "web.wrapped.style.sampler.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "You watched one episode of "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " series out of "
+            },
+            {
+              "type": 1,
+              "value": "total"
+            },
+            {
+              "type": 0,
+              "value": " this year."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "You watched one episode each of "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " series out of "
+            },
+            {
+              "type": 1,
+              "value": "total"
+            },
+            {
+              "type": 0,
+              "value": " this year."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.sampler.tease": [
+    {
+      "type": 0,
+      "value": "You give plenty of shows a chance before deciding which ones earn a second visit."
+    }
+  ],
+  "web.wrapped.style.season.name": [
+    {
+      "type": 0,
+      "value": "Full Season in One Run"
+    }
+  ],
+  "web.wrapped.style.season.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "You finished a whole season of "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " ("
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " episode) in "
+            },
+            {
+              "type": 1,
+              "value": "days"
+            },
+            {
+              "type": 0,
+              "value": "."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "You finished a whole season of "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " ("
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " episodes) in "
+            },
+            {
+              "type": 1,
+              "value": "days"
+            },
+            {
+              "type": 0,
+              "value": "."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.season.tease": [
+    {
+      "type": 0,
+      "value": "When a whole season is ready, you see no reason to spread it out over months."
+    }
+  ],
+  "web.wrapped.taste": [
+    {
+      "type": 0,
+      "value": "Your taste by watch time"
+    }
+  ],
+  "web.wrapped.time": [
+    {
+      "type": 0,
+      "value": "Time you spent watching"
+    }
+  ],
+  "web.wrapped.title": [
+    {
+      "type": 0,
+      "value": "Silo Wrapped"
+    }
+  ],
+  "web.wrapped.topMovies": [
+    {
+      "type": 0,
+      "value": "Top movies by watch time"
+    }
+  ],
+  "web.wrapped.topShows": [
+    {
+      "type": 0,
+      "value": "Top series by watch time"
+    }
+  ],
+  "web.wrapped.usualHour": [
+    {
+      "type": 0,
+      "value": "Your most common start hour was "
+    },
+    {
+      "type": 1,
+      "value": "hour"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.wrapped.watches": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " separate watch"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " separate watches"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.year": [
+    {
+      "type": 0,
+      "value": "Wrapped year"
     }
   ]
 }

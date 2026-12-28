@@ -33,14 +33,17 @@ function mayBeOppositeDirection(element: HTMLElement, content: unknown): boolean
 /**
  * Whether a line-clamped element cuts text that runs the other way from the element it
  * sits in, the only text the rule restyles. Text that runs its parent's way skips the
- * layout read. A fraction of a pixel past the clamp counts as fitting.
+ * layout read. Letters taller than a tight line height spill a little past the clamp and
+ * still fit; a line the clamp hides adds a whole line, so half the font size tells them
+ * apart.
  */
 function cutsOppositeText(element: HTMLElement) {
   const parent = element.parentElement;
-  if (parent && getComputedStyle(element).direction === getComputedStyle(parent).direction) {
+  const style = getComputedStyle(element);
+  if (parent && style.direction === getComputedStyle(parent).direction) {
     return false;
   }
-  return element.scrollHeight > element.clientHeight + 1;
+  return element.scrollHeight - element.clientHeight > parseFloat(style.fontSize) / 2;
 }
 
 // Every clamped element shares one set of observers, and each pass reads every element

@@ -278,6 +278,20 @@ func (r *Repo) UpsertEmbeddings(ctx context.Context, model string, writes []Embe
 		return nil
 	}
 	batch := &pgx.Batch{}
+	// pgvector stores the canonical dimensions even for shorter models.
+	// LZ4 reaches the padded tail where pglz often stops at the dense
+	// prefix. Scope the preference to this transaction, so the schema
+	// and backups still work on PostgreSQL builds without LZ4.
+	for _, w := range writes {
+		if len(w.Embedding) < CanonicalEmbeddingDimensions {
+			batch.Queue(`DO $$ BEGIN
+				SET LOCAL default_toast_compression = 'lz4';
+			EXCEPTION WHEN invalid_parameter_value OR feature_not_supported THEN
+				NULL;
+			END $$`)
+			break
+		}
+	}
 	ids := make([]string, 0, len(writes))
 	for _, w := range writes {
 		padded, err := ensureCanonicalDimensions(w.Embedding)

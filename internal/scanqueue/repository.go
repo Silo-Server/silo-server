@@ -3,6 +3,7 @@ package scanqueue
 import (
 	"context"
 	"encoding/json"
+	jsonv2 "encoding/json/v2"
 	"errors"
 	"fmt"
 	"time"
@@ -111,10 +112,11 @@ func (r *Repository) Create(ctx context.Context, input CreateInput) (*models.Sca
 // and reports created=false. The insert names idx_scan_runs_active_scope as
 // its conflict arbiter, so a claimed scope is an ordinary empty result rather
 // than a unique violation Postgres would log as an ERROR; any other conflict
-// still fails. If the owning run finishes between the insert and the
-// coalesce, the scope is free again and the insert is retried once.
+// still fails. If the owning run finishes before the coalesce gets its row,
+// the insert is retried. Each retry means another run of the scope finished,
+// so the limit only stops a request that never gets its turn.
 func (r *Repository) createOrCoalesce(ctx context.Context, db dbExecutor, input CreateInput) (*models.ScanRun, bool, error) {
-	for range 2 {
+	for range 10 {
 		run, err := scanRunRow(db.QueryRow(ctx, `
 			INSERT INTO scan_runs (
 				id, media_folder_id, mode, path, trigger, status, autoscan_event_id
@@ -163,31 +165,26 @@ func (r *Repository) createOrCoalesce(ctx context.Context, db dbExecutor, input 
 func (r *Repository) coalesceIntoActive(ctx context.Context, db dbExecutor, input CreateInput) (*models.ScanRun, error) {
 	requeue := !isDirectTrigger(input.Trigger)
 	explicitFile := input.Mode == ModeFile && scantrigger.ExplicitPathTrigger(input.Trigger)
+	// The scope has at most one active run. Keep the index predicate literal
+	// so a generic plan can use idx_scan_runs_active_scope too.
 	return scanRunRow(db.QueryRow(ctx, `
 		UPDATE scan_runs
 		SET followup_trigger = CASE
-				WHEN `+oweFollowupSQL+` THEN $7
+				WHEN `+oweFollowupSQL+` THEN $6
 				ELSE followup_trigger
 			END,
 			updated_at = CASE
 				WHEN `+oweFollowupSQL+` THEN NOW()
 				ELSE updated_at
 			END
-		WHERE id = (
-			SELECT id
-			FROM scan_runs
-			WHERE media_folder_id = $1
-			  AND mode = $2
-			  AND path = $3
-			  AND status = ANY($4)
-			ORDER BY requested_at ASC
-			LIMIT 1
-		)
+		WHERE media_folder_id = $1
+		  AND mode = $2
+		  AND path = $3
+		  AND status IN ('accepted', 'running')
 		RETURNING `+scanRunColumns,
 		input.LibraryID,
 		input.Mode,
 		input.Path,
-		[]string{StatusAccepted, StatusRunning},
 		requeue,
 		StatusRunning,
 		input.Trigger,
@@ -198,9 +195,9 @@ func (r *Repository) coalesceIntoActive(ctx context.Context, db dbExecutor, inpu
 
 // oweFollowupSQL is coalesceIntoActive's test for recording the request as the
 // run's follow-up.
-const oweFollowupSQL = `$5 AND (
-					(status = $6 AND followup_trigger = '')
-					OR ($8 AND NOT followup_trigger = ANY($9) AND (status = $6 OR NOT trigger = ANY($9)))
+const oweFollowupSQL = `$4 AND (
+					(status = $5 AND followup_trigger = '')
+					OR ($7 AND NOT followup_trigger = ANY($8) AND (status = $5 OR NOT trigger = ANY($8)))
 				)`
 
 type dbExecutor interface {
@@ -416,10 +413,20 @@ func (r *Repository) TouchHeartbeat(ctx context.Context, id string, startedAt *t
 	return nil
 }
 
+// Leave zero counters out of storage only. Older readers treat an empty
+// object as a run without a result, so keep one counter for a no-op scan.
+func scanResultPayload(result *evt.ScanRunResult) ([]byte, error) {
+	payload, err := jsonv2.Marshal(result, json.DefaultOptionsV1(), jsonv2.OmitZeroStructFields(true))
+	if string(payload) == "{}" {
+		return []byte(`{"new":0}`), nil
+	}
+	return payload, err
+}
+
 // UpdateProgress records progress for the claim that started at startedAt, and
 // reports ErrScanRunNotFound once the run is no longer that running claim.
 func (r *Repository) UpdateProgress(ctx context.Context, id string, startedAt *time.Time, result *evt.ScanRunResult) (*models.ScanRun, error) {
-	payload, err := json.Marshal(result)
+	payload, err := scanResultPayload(result)
 	if err != nil {
 		return nil, fmt.Errorf("marshal scan progress: %w", err)
 	}
@@ -451,7 +458,7 @@ func (r *Repository) Complete(ctx context.Context, id string, startedAt *time.Ti
 // CompleteWithFollowUp is Complete returning the follow-up run it enqueued,
 // or nil when none was owed.
 func (r *Repository) CompleteWithFollowUp(ctx context.Context, id string, startedAt *time.Time, result *evt.ScanRunResult) (*models.ScanRun, *models.ScanRun, error) {
-	payload, err := json.Marshal(result)
+	payload, err := scanResultPayload(result)
 	if err != nil {
 		return nil, nil, fmt.Errorf("marshal scan result: %w", err)
 	}

@@ -91,11 +91,12 @@ function renderTracks(initial: {
   durationRef: RefObject<number>;
   anchorRef?: RefObject<number>;
   readyState?: number;
+  streamGeneration?: number;
 }) {
   const videoRef = makeVideoRef(initial.readyState);
   const defaultAnchor = { current: 0 };
   const hook = renderHook(
-    ({ origin, durationRef, anchorRef }) =>
+    ({ origin, durationRef, anchorRef, streamGeneration }) =>
       useSubtitleTracks(
         videoRef,
         [srtTrack],
@@ -104,6 +105,9 @@ function renderTracks(initial: {
         0,
         durationRef,
         anchorRef ?? defaultAnchor,
+        null,
+        null,
+        streamGeneration,
       ),
     { initialProps: initial },
   );
@@ -111,6 +115,42 @@ function renderTracks(initial: {
 }
 
 describe("useSubtitleTracks", () => {
+  // The server marks sidecar files itself. A track embedded in the media file
+  // arrives unmarked, in parts.
+  it("lays out an embedded track written for left-to-right players as typed, across a stream restart", async () => {
+    let send!: (text?: string) => void;
+    const read = () =>
+      new Promise((resolve) => {
+        send = (text) => resolve({ done: !text, value: new TextEncoder().encode(text) });
+      });
+    fetchMock.mockResolvedValue({ ok: true, body: { getReader: () => ({ read }) } });
+    const props = { origin: 0, durationRef: { current: 7200 }, streamGeneration: 0 };
+    const { result, rerender } = renderTracks(props);
+    const showFirstCue = (track: FakeTextTrack) => {
+      track.activeCues = [track.cues[0]!];
+      act(() => track.addEventListener.mock.calls.find(([type]) => type === "cuechange")![1]());
+    };
+
+    await waitFor(() => expect(send).toBeDefined());
+    // A line in reading order keeps three moved ones from being enough.
+    send(
+      "WEBVTT\n\n00:00.000 --> 00:05.000\n...لأنه كان هنا\nنعم.\n\n" +
+        "00:06.000 --> 00:07.000\n!هيا بنا\n\n00:08.000 --> 00:09.000\nماذا حدث للتو؟ -\n\n",
+    );
+    await waitFor(() => expect(createdTracks[0]?.cues).toHaveLength(3));
+    showFirstCue(createdTracks[0]!);
+    expect(result.current).toEqual(["...لأنه كان هنا\nنعم."]);
+
+    // The line on screen is corrected without waiting for the next one.
+    send("00:10.000 --> 00:11.000\nلقد انفجر -\n\n");
+    await waitFor(() => expect(result.current).toEqual(["\u200e...لأنه كان هنا\n\u200eنعم."]));
+
+    await act(async () => send());
+    rerender({ ...props, streamGeneration: 1 });
+    showFirstCue(createdTracks[1]!);
+    expect(result.current).toEqual(["\u200e...لأنه كان هنا\n\u200eنعم."]);
+  });
+
   it("adds cues rebased by the stream origin", async () => {
     fetchMock.mockResolvedValue(vttResponse("WEBVTT\n\n00:01:40.000 --> 00:01:44.000\nhello\n\n"));
 
