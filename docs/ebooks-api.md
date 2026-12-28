@@ -113,3 +113,8 @@ PATCH omission retains a field, explicit null clears a string, and metadata null
 clears the client-owned object. The merged annotation must still have a valid
 kind and a CFI range or location. Create and edit requests are capped at 256 KiB.
 All operations check current item access before reaching scoped annotation storage.
+
+The web reader saves the lowercase file format (such as `epub` or `pdf`) as
+`metadata.format` on new highlights; it skips mismatches against the open file
+and draws highlights without that key in every format. The server neither sets
+nor checks this key.

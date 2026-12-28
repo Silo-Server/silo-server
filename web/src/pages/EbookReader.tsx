@@ -415,6 +415,7 @@ export default function EbookReader() {
           selected_text: selection.selectedText,
           style: "highlight",
           color: "#facc15",
+          metadata: { format },
         },
         session,
       );
@@ -426,7 +427,7 @@ export default function EbookReader() {
     } catch {
       if (annotationSessionRef.current === session) setAnnotationError(true);
     }
-  }, [contentId, selection]);
+  }, [contentId, format, selection]);
   const handleCreateBookmark = useCallback(async () => {
     const session = annotationSessionRef.current;
     if (!contentId || !session) return;
