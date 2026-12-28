@@ -19,6 +19,8 @@ import (
 	"sync/atomic"
 	"time"
 
+	"golang.org/x/sync/singleflight"
+
 	"github.com/Silo-Server/silo-server/internal/fspath"
 	"github.com/Silo-Server/silo-server/internal/mediaprobe"
 	"github.com/Silo-Server/silo-server/internal/playback/keyframes"
@@ -207,6 +209,53 @@ func planCopySegments(ctx context.Context, opts TranscodeOpts) (*copySegmentPlan
 		return nil, nil
 	}
 	return planFromKeyframeIndex(ctx, opts)
+}
+
+const (
+	// copyPlannableWait is how long a start waits to learn whether its source
+	// can be planned. An index usually reads in well under a second.
+	copyPlannableWait = 5 * time.Second
+	// maxCopyPlannableReads bounds the reads a stalled mount can hold, since a
+	// blocked file system call outlives its context.
+	maxCopyPlannableReads = 8
+)
+
+var (
+	copyPlannableReads singleflight.Group
+	copyPlannableSlots = make(chan struct{}, maxCopyPlannableReads)
+)
+
+// CopyPlannable reports whether a copy with opts would serve a planned
+// playlist. An index that cannot be read, or not soon enough, counts as none.
+func CopyPlannable(ctx context.Context, opts TranscodeOpts) bool {
+	return copyPlannable(ctx, opts, copyPlannableWait, planCopySegments)
+}
+
+func copyPlannable(ctx context.Context, opts TranscodeOpts, wait time.Duration, plan func(context.Context, TranscodeOpts) (*copySegmentPlan, error)) bool {
+	ctx, cancel := context.WithTimeout(ctx, wait)
+	defer cancel()
+	key := fmt.Sprintf("%s\x00%s\x00%t\x00%g", opts.InputPath, opts.SourceVideoCodec, opts.CopyVideoMPEGTS, opts.TotalDuration)
+	answer := copyPlannableReads.DoChan(key, func() (any, error) {
+		select {
+		case copyPlannableSlots <- struct{}{}:
+			defer func() { <-copyPlannableSlots }()
+		default:
+			return false, nil
+		}
+		// Shared by every start waiting on this source, so one leaving does
+		// not end the read for the others.
+		readCtx, cancelRead := context.WithTimeout(context.WithoutCancel(ctx), wait)
+		defer cancelRead()
+		planned, err := plan(readCtx, opts)
+		return err == nil && planned != nil, nil
+	})
+	select {
+	case result := <-answer:
+		plannable, ok := result.Val.(bool)
+		return ok && plannable
+	case <-ctx.Done():
+		return false
+	}
 }
 
 // copyContainerPlannable reports whether a copy's packaging can be assembled

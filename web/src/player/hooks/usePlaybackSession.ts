@@ -1,3 +1,4 @@
+import { diskBufferLimitBytes } from "../diskBuffer/settings";
 import type { BufferingMode, BufferingReplan } from "../buffering-quality";
 import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { usePlayerConfig } from "../context/PlayerConfigContext";
@@ -631,12 +632,15 @@ export function usePlaybackSession(
     () => buildClientCapabilitiesV3(probe, browserEngine.capabilities),
     [probe, browserEngine.capabilities],
   );
+  const isLiveChannel = live !== undefined;
   const clientPlaybackContext = useMemo(
     () =>
       buildClientPlaybackContextV3(probe, browserEngine.capabilities, {
         reopensProgressiveAtPosition: true,
+        // A TV channel is never buffered on disk.
+        buffersOnDisk: !isLiveChannel && diskBufferLimitBytes() > 0,
       }),
-    [probe, browserEngine.capabilities],
+    [probe, browserEngine.capabilities, isLiveChannel],
   );
   const nativeOriginalSupport = useMemo<NativeOriginalSupport>(
     () => ({
