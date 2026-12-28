@@ -1,0 +1,54 @@
+{
+  "id": "ch-new",
+  "etag": "\"37513457268c24e3487a598d.1thian9i4xlxh\"",
+  "number": "5",
+  "name": "Comedy",
+  "mode": "scheduled",
+  "enabled": true,
+  "tags": [],
+  "schedule_rule": {
+    "sources": {
+      "match": "any",
+      "library_collection_ids": [],
+      "series_ids": []
+    },
+    "filter": {
+      "media_scope": "video",
+      "library_ids": [
+        "3"
+      ],
+      "match": "all",
+      "groups": [
+        {
+          "match": "all",
+          "rules": [
+            {
+              "field": "genre",
+              "op": "is",
+              "value": "Comedy"
+            }
+          ]
+        }
+      ]
+    },
+    "selector": {},
+    "ordering": "shuffle_shows",
+    "seed": 7,
+    "anchor_at": "2026-01-02T09:00:00.000Z"
+  },
+  "schedule": {},
+  "collection_ids": [
+    "col-1"
+  ],
+  "guide_min_duration_seconds": 300,
+  "created_at": "2026-01-02T09:00:00.000Z",
+  "updated_at": "2026-01-02T09:00:00.000Z",
+  "number_in_use": true,
+  "number_used_by": [
+    {
+      "id": "ch-1",
+      "name": "One"
+    }
+  ],
+  "warnings": []
+}

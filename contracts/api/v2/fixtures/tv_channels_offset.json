@@ -1,0 +1,49 @@
+{
+  "items": [
+    {
+      "id": "ch-008",
+      "number": "9",
+      "name": "World News 3",
+      "mode": "live",
+      "tags": [],
+      "favorite": false,
+      "listed": true
+    },
+    {
+      "id": "ch-009",
+      "number": "10",
+      "name": "Channel 10",
+      "mode": "live",
+      "tags": [],
+      "favorite": false,
+      "listed": true
+    },
+    {
+      "id": "ch-010",
+      "number": "11",
+      "name": "Channel 11",
+      "mode": "live",
+      "tags": [],
+      "favorite": false,
+      "listed": true
+    },
+    {
+      "id": "ch-011",
+      "number": "12",
+      "name": "Channel 12",
+      "mode": "live",
+      "tags": [],
+      "favorite": false,
+      "listed": true
+    }
+  ],
+  "page": {
+    "has_more": false
+  },
+  "lineup_revision": "7c2e9a4b1d3f5e6a8b0c2d4e6f8a0b1c",
+  "position": {
+    "offset": 8,
+    "total": 12,
+    "previous_cursor": "eyJ2IjoxLCJwIjp7Im8iOjgsInIiOiI3YzJlOWE0YjFkM2Y1ZTZhOGIwYzJkNGU2ZjhhMGIxYyIsImIiOnRydWV9fQ.kOKOjoyECbcieTK_u87sSB4Y6hfwTSEdQEK71TLJ5mE"
+  }
+}

@@ -1,5 +1,7 @@
 import { useEffect, useState } from "react";
 
+import { followPlayhead, playheadAt, type Playhead } from "./followPlayhead";
+import type { PlayerSeek } from "./useAsk";
 import type { PauseReceipt } from "./usePlayStarted";
 
 /** A pause counts as a sustained pause after this long. */
@@ -16,6 +18,8 @@ interface Pause {
   id: number;
   /** The number the player gave the pause when it began; null until the player says. */
   owner: number | null;
+  /** Where the playhead was when the pause began, until its report says where the video paused. */
+  from: number;
   /** Where the pause's own report said the video paused; the first such report, never a later one. */
   anchor: number | null;
   /** The pause has lasted long enough. */
@@ -25,8 +29,9 @@ interface Pause {
 }
 
 /** A pause that has just started. */
-const began = (id: number): Pause => ({
+const began = (id: number, from: number): Pause => ({
   id,
+  from,
   owner: null,
   anchor: null,
   held: false,
@@ -41,6 +46,7 @@ interface Tracker {
   lastOwner: number;
   pause: Pause | null;
   point: number | null;
+  playhead: Playhead;
 }
 
 interface PausePointOptions {
@@ -50,8 +56,20 @@ interface PausePointOptions {
   paused: boolean;
   /** The number of the pause the player began last: the player numbers a pause before it sends the pause's report. */
   pauseId: number;
+  /** Whether playback stands at the end of the media. */
+  ended: boolean;
   /** The last report the server accepted, when it said the video was paused. */
   receipt: PauseReceipt | null;
+  /** The last seek the player started. */
+  seek: PlayerSeek | null;
+  /** The playhead, in seconds from the start of the video. */
+  currentTime: number;
+  inRoom: boolean;
+  /**
+   * False while the player is minimized, where nothing is shown for a pause, and while a Watch Party
+   * waits for everyone, which pauses the video by itself.
+   */
+  enabled: boolean;
 }
 
 /**
@@ -65,8 +83,26 @@ interface PausePointOptions {
  * seek while paused, the periodic report) never move it. The point outlives
  * the pause, so what the viewer was shown stays until they pause somewhere
  * else.
+ *
+ * Reaching the end of the media is not a pause, though the video pauses itself
+ * there just before it ends. The end drops that pause and its number, so a seek
+ * back that leaves the video paused does not bring it back.
+ *
+ * Going back before the point drops the point and the pause in the same way (see
+ * `followPlayhead`): what was shown for it tells of things after the new playhead.
+ * So does minimizing the player, or a wait of the Watch Party, before the pause has a point.
  */
-export function usePausePoint({ resetKey, paused, pauseId, receipt }: PausePointOptions): {
+export function usePausePoint({
+  resetKey,
+  paused,
+  pauseId,
+  ended,
+  receipt,
+  seek,
+  currentTime,
+  inRoom,
+  enabled,
+}: PausePointOptions): {
   /** Whole seconds from the start of the video; null before the first sustained pause. */
   point: number | null;
   /** True while the pause that set the point goes on. */
@@ -82,6 +118,7 @@ export function usePausePoint({ resetKey, paused, pauseId, receipt }: PausePoint
     lastOwner: pauseId,
     pause: null,
     point: null,
+    playhead: playheadAt(currentTime, seek),
   });
 
   // Derived during render, so no frame shows a point one step behind the pause.
@@ -94,6 +131,7 @@ export function usePausePoint({ resetKey, paused, pauseId, receipt }: PausePoint
       lastOwner: pauseId,
       pause: null,
       point: null,
+      playhead: playheadAt(currentTime, seek),
     };
   }
   if (next.wasPaused !== paused) {
@@ -101,8 +139,28 @@ export function usePausePoint({ resetKey, paused, pauseId, receipt }: PausePoint
       ...next,
       wasPaused: paused,
       nextId: paused ? next.nextId + 1 : next.nextId,
-      pause: paused ? began(next.nextId) : null,
+      pause: paused ? began(next.nextId, currentTime) : null,
     };
+  }
+  if (ended && (next.pause || pauseId > next.lastOwner)) {
+    next = { ...next, lastOwner: pauseId, pause: null };
+  }
+  // The place of what is shown, or about to be: the pause's own report may still be out.
+  const pausedAt = next.pause ? (next.pause.anchor ?? next.pause.from) : 0;
+  const upTo = Math.max(next.point ?? 0, pausedAt);
+  const { playhead, behind } = followPlayhead(next.playhead, upTo, currentTime, seek, inRoom);
+  if (playhead !== next.playhead) next = { ...next, playhead };
+  if (behind) {
+    // The last point can still be behind the playhead when a later pause is not.
+    if (pausedAt > playhead.seen) next = { ...next, pause: null };
+    if (next.point !== null && next.point > playhead.seen) next = { ...next, point: null };
+  }
+  if (!enabled && next.pause && !(next.pause.held && next.pause.anchor !== null)) {
+    next = { ...next, pause: null };
+  }
+  // The number of a pause that was dropped is spent, even when the player gives it only now.
+  if (next.pause === null && (paused || !enabled) && pauseId > next.lastOwner) {
+    next = { ...next, lastOwner: pauseId };
   }
   if (next.pause && next.pause.owner === null && pauseId > next.lastOwner) {
     next = { ...next, lastOwner: pauseId, pause: { ...next.pause, owner: pauseId } };

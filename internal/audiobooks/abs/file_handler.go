@@ -219,7 +219,7 @@ func (h *Handler) serveFileDownload(w http.ResponseWriter, r *http.Request, a ct
 		writeABSStatus(w, http.StatusForbidden)
 		return
 	}
-	ctx := downloads.WithServeAuthorized(r.Context(), func(target downloads.FileTarget) {
+	ctx := downloads.WithServeAuthorized(downloads.WithoutTransferLimits(r.Context()), func(target downloads.FileTarget) {
 		// §4.2b: a download has a user but no stable playback session, so it
 		// is a Transfer.
 		attachABSTransfer(r.Context(), a.UserID, a.ProfileID, target.MediaFileID)

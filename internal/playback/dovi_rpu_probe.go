@@ -217,7 +217,7 @@ func runDVRPUProbe(ctx context.Context, bin, inputPath string) dvRPUVerdict {
 		"-v", "error",
 		"-i", inputPath,
 		"-t", strconv.Itoa(dvRPUProbeSeconds),
-		"-map", "0:v:0",
+		"-map", "0:V:0",
 		"-c:v", "copy",
 		"-bsf:v", DV7ToHDR10BitstreamFilter,
 		"-an", "-sn", "-dn",

@@ -218,7 +218,10 @@ func (r *EpisodeRepository) RefreshDueSeriesAirDates(ctx context.Context, limit 
 // unlisted and has no file (metadata reconcileDefaultOrderListing), while a
 // file keeps its episode on show however the episode is numbered.
 func episodeShownSQL(e string) string {
-	return `(NOT ` + e + `.unlisted OR EXISTS (SELECT 1 FROM episode_libraries shown_el WHERE shown_el.episode_id = ` + e + `.content_id))`
+	// PostgreSQL may answer an unfenced EXISTS under an OR by hashing every row
+	// of episode_libraries, although only unlisted rows need it. OFFSET 0 keeps
+	// it a per-episode probe.
+	return `(NOT ` + e + `.unlisted OR EXISTS (SELECT 1 FROM episode_libraries shown_el WHERE shown_el.episode_id = ` + e + `.content_id OFFSET 0))`
 }
 
 const episodeAvailabilityPredicate = `EXISTS (
@@ -407,24 +410,20 @@ func scanEpisodes(rows pgx.Rows) ([]*models.Episode, error) {
 	return episodes, nil
 }
 
-// episodeConflictAssignment is one column an episode upsert's conflict update
-// writes and the expression that gives it its new value.
-type episodeConflictAssignment struct{ column, expr string }
-
 // episodeConflictAssignments lists every column the conflict update of both
 // episode upserts writes, except updated_at, in write order. A field the row
 // locks and a still an admin picked (see lockedArtworkExpression) keep the stored
 // value; an empty incoming provider ID or language keeps it too.
-var episodeConflictAssignments = func() []episodeConflictAssignment {
-	list := []episodeConflictAssignment{{"season_id", "COALESCE(EXCLUDED.season_id, episodes.season_id)"}}
+var episodeConflictAssignments = func() []childConflictAssignment {
+	list := []childConflictAssignment{{"season_id", "COALESCE(EXCLUDED.season_id, episodes.season_id)"}}
 	for _, c := range episodeLockedColumns {
-		list = append(list, episodeConflictAssignment{c.column, lockedExpression(episodesTable, c)})
+		list = append(list, childConflictAssignment{c.column, lockedExpression(episodesTable, c)})
 	}
-	keepStoredWhenEmpty := func(column string) episodeConflictAssignment {
-		return episodeConflictAssignment{column, fmt.Sprintf("COALESCE(NULLIF(EXCLUDED.%[1]s, ''), episodes.%[1]s)", column)}
+	keepStoredWhenEmpty := func(column string) childConflictAssignment {
+		return childConflictAssignment{column, fmt.Sprintf("COALESCE(NULLIF(EXCLUDED.%[1]s, ''), episodes.%[1]s)", column)}
 	}
-	takeIncoming := func(column string) episodeConflictAssignment {
-		return episodeConflictAssignment{column, "EXCLUDED." + column}
+	takeIncoming := func(column string) childConflictAssignment {
+		return childConflictAssignment{column, "EXCLUDED." + column}
 	}
 	list = append(list,
 		keepStoredWhenEmpty("default_metadata_language"),
@@ -436,7 +435,7 @@ var episodeConflictAssignments = func() []episodeConflictAssignment {
 	)
 	artwork := childSlotLockedSQL(episodesTable, fieldStillLocked)
 	for _, column := range []string{"still_path", "still_source_path", "still_thumbhash"} {
-		list = append(list, episodeConflictAssignment{column, lockedArtworkExpression(episodesTable, artwork, column, "still_path")})
+		list = append(list, childConflictAssignment{column, lockedArtworkExpression(episodesTable, artwork, column, "still_path")})
 	}
 	return append(list,
 		takeIncoming("metadata_s3_path"),
@@ -445,24 +444,7 @@ var episodeConflictAssignments = func() []episodeConflictAssignment {
 	)
 }()
 
-// episodeConflictUpdate is the DO UPDATE clause of both episode upserts. Its
-// WHERE skips a conflicting row whose stored values already equal what SET would
-// write, so a refresh that changes nothing writes no row version. updated_at
-// takes no part in the compare: it changes on every write.
-var episodeConflictUpdate = renderEpisodeConflictUpdate(episodeConflictAssignments)
-
-func renderEpisodeConflictUpdate(list []episodeConflictAssignment) string {
-	sets := make([]string, len(list))
-	stored := make([]string, len(list))
-	written := make([]string, len(list))
-	for i, a := range list {
-		sets[i] = a.column + " = " + a.expr
-		stored[i] = episodesTable + "." + a.column
-		written[i] = a.expr
-	}
-	return "DO UPDATE SET\n\t\t\t" + strings.Join(sets, ",\n\t\t\t") + ",\n\t\t\tupdated_at = NOW()" +
-		"\n\t\tWHERE (" + strings.Join(stored, ", ") + ")\n\t\t\tIS DISTINCT FROM (" + strings.Join(written, ", ") + ")"
-}
+var episodeConflictUpdate = renderChildConflictUpdate(episodesTable, episodeConflictAssignments)
 
 // Upsert inserts a new episode or updates all mutable fields if the
 // (series_id, season_number, episode_number) natural key already exists. The
@@ -1570,10 +1552,13 @@ func (r *EpisodeRepository) UpdateMetadata(ctx context.Context, contentID string
 	addString(childColumnOriginalTitle, upd.OriginalTitle)
 	addString("overview", upd.Overview)
 	addString(childColumnTagline, upd.Tagline)
-	if upd.LockedFields != nil {
-		setClauses = append(setClauses, fmt.Sprintf("locked_fields = $%d", argIdx))
-		args = append(args, lockableFields(*upd.LockedFields, episodeLockedColumns, episodeArtworkLocks))
-		argIdx++
+	if upd.changesLocks() {
+		var clause string
+		clause, args = upd.lockedFieldsClause(args, func(fields []int) []int {
+			return lockableFields(fields, episodeLockedColumns, episodeArtworkLocks)
+		})
+		setClauses = append(setClauses, clause)
+		argIdx = len(args) + 1
 	}
 	addInt("episode_number", upd.EpisodeNumber)
 	addInt("season_number", upd.SeasonNumber)
@@ -1648,7 +1633,7 @@ func (r *EpisodeRepository) ListUpcoming(ctx context.Context, since time.Time, s
 	conditions := []string{"mi.content_id = episodes.series_id", "mi.type = 'series'"}
 	args := []any{since}
 	index := 2
-	appendListedLibraryAccessConditions("mi.content_id", filter, &conditions, &args, &index)
+	ApplyListedLibraryAccessFilter("mi.content_id", filter, &conditions, &args, &index)
 	applyAccessFilter("mi", filter, &conditions, &args, &index)
 	if libraryID > 0 {
 		conditions = append(conditions, fmt.Sprintf("EXISTS (SELECT 1 FROM media_item_libraries mil WHERE mil.content_id = mi.content_id AND mil.media_folder_id = $%d)", index))
