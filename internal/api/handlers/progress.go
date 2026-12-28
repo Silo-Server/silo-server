@@ -10,6 +10,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/clientclock"
 	evt "github.com/Silo-Server/silo-server/internal/events"
 	"github.com/Silo-Server/silo-server/internal/models"
+	"github.com/Silo-Server/silo-server/internal/recommendations"
 	"github.com/Silo-Server/silo-server/internal/userstore"
 	"github.com/Silo-Server/silo-server/internal/watchstate"
 )
@@ -19,6 +20,8 @@ const syncProgressStatusError = "error"
 // ProgressLibraryLookup resolves which progress items belong to a library.
 type ProgressLibraryLookup interface {
 	GetItemsInFolder(ctx context.Context, contentIDs []string, folderID int) (map[string]bool, error)
+	FilterProgressWriteIDs(ctx context.Context, ids []string, scope access.Scope) (map[string]bool, error)
+	FilterListedContentIDs(ctx context.Context, ids []string, scope access.Scope) (map[string]bool, error)
 	// FilterAccessibleContentIDs returns the subset of contentIDs the viewer
 	// may access given their library scope and content-rating ceiling.
 	FilterAccessibleContentIDs(ctx context.Context, contentIDs []string, allowedFolderIDs, disabledFolderIDs []int, limits access.MaturityLimits) (map[string]bool, error)
@@ -156,14 +159,14 @@ func (h *ProgressHandler) filterProgress(ctx context.Context, entries []userstor
 	// client fans out per-item detail fetches that 404: a dead Continue
 	// Watching tile it cannot clear. That covers items outside a restricted
 	// profile's scope (e.g. an XXX title) and, with everyViewer, removed
-	// titles: deleting an item leaves its progress rows behind. The v2 sync
-	// and bootstrap paths check every viewer the same way.
+	// titles: deleting an item leaves its progress rows behind. Bootstrap pages
+	// use the same listing rule. Uploads use the detail access rule.
 	scope, ok := access.GetScope(ctx)
 	if everyViewer || (ok && (scope.AllowedLibraryIDs != nil || len(scope.DisabledLibraryIDs) > 0 || scope.Active())) {
 		if h.LibraryLookup == nil {
 			return nil, apiError(http.StatusInternalServerError, "internal_error", "Failed to apply access filter")
 		}
-		entries, err = filterProgressEntriesByAccess(ctx, entries, scope, h.LibraryLookup)
+		entries, err = filterProgressEntriesByAccess(ctx, entries, scope, h.LibraryLookup, everyViewer)
 		if err != nil {
 			return nil, apiError(http.StatusInternalServerError, "internal_error", "Failed to apply access filter")
 		}
@@ -228,12 +231,20 @@ func filterProgressEntriesByAccess(
 	entries []userstore.WatchProgress,
 	scope access.Scope,
 	lookup ProgressLibraryLookup,
+	listed bool,
 ) ([]userstore.WatchProgress, error) {
 	if len(entries) == 0 {
 		return entries, nil
 	}
 
-	accessible, err := lookup.FilterAccessibleContentIDs(ctx, progressContentIDs(entries), scope.AllowedLibraryIDs, scope.DisabledLibraryIDs, scope.MaturityLimits)
+	ids := progressContentIDs(entries)
+	var accessible map[string]bool
+	var err error
+	if listed {
+		accessible, err = lookup.FilterListedContentIDs(ctx, ids, scope)
+	} else {
+		accessible, err = lookup.FilterAccessibleContentIDs(ctx, ids, scope.AllowedLibraryIDs, scope.DisabledLibraryIDs, scope.MaturityLimits)
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -286,15 +297,33 @@ func (h *ProgressHandler) SyncProgress(ctx context.Context, userID int, profileI
 		if !ok {
 			return nil, apiError(http.StatusServiceUnavailable, "unavailable", "Viewer access is unavailable")
 		}
-		accessible, err = h.LibraryLookup.FilterAccessibleContentIDs(ctx, checkedIDs, scope.AllowedLibraryIDs, scope.DisabledLibraryIDs, scope.MaturityLimits)
+		// Bind the detail check to the profile receiving this batch.
+		scope.UserID, scope.ProfileID = userID, profileID
+		accessible, err = h.LibraryLookup.FilterProgressWriteIDs(ctx, checkedIDs, scope)
 		if err != nil {
 			return nil, apiError(http.StatusServiceUnavailable, "unavailable", "Catalog access is unavailable")
 		}
 	}
 	thresholds := userstore.ThresholdsFromSettings(ctx, h.SettingsRepo)
 
+	// The progress a write replaces tells whether it turns the item watched and
+	// whether it can change recommendations. One read for the batch: a device
+	// that was offline sends up to 100 items.
+	itemIDs := make([]string, len(updates))
+	for i, item := range updates {
+		itemIDs[i] = item.MediaItemID
+	}
+	progress, progressErr := store.ListProgressByMediaItems(ctx, profileID, itemIDs)
+	if progressErr != nil {
+		slog.WarnContext(ctx, "read progress before sync", "component", "api", "profile_id", profileID, "error", progressErr)
+	}
+	if progress == nil {
+		progress = make(map[string]userstore.WatchProgress, len(updates))
+	}
+
 	results := make([]syncProgressResultItem, 0, len(updates))
 	hadSuccessfulUpdate := false
+	signalsChanged := false
 	var newlyWatched []string
 
 	for _, item := range updates {
@@ -323,17 +352,10 @@ func (h *ProgressHandler) SyncProgress(ctx context.Context, userID int, profileI
 		}
 
 		pos, watched, skip := userstore.ResolveProgressState(item.Position, item.Duration, thresholds)
-		// Only a write that turns the item watched reports the watch: a
-		// retried final snapshot must not take a re-added movie off the
-		// watchlist again.
-		turnsWatched := watched && h.CompletionObserver != nil
-		if turnsWatched {
-			if prior, err := store.GetProgress(ctx, profileID, item.MediaItemID); err == nil && prior != nil && prior.Completed {
-				turnsWatched = false
-			}
-		}
+		now := time.Now()
+		eventAt := now
 		var updateErr error
-		applied := true
+		applied := !skip
 		switch {
 		case item.UpdatedAt != nil:
 			// Offline-queued event: clamp the client event time and merge
@@ -341,8 +363,7 @@ func (h *ProgressHandler) SyncProgress(ctx context.Context, userID int, profileI
 			// stamped server-side; completion still comes from the threshold logic,
 			// never the timestamp alone.
 			client := item.UpdatedAt.UTC()
-			now := time.Now()
-			eventAt := clientclock.Clamp(client, now)
+			eventAt = clientclock.Clamp(client, now)
 			if !client.IsZero() && clientclock.TooFarAhead(client, now) {
 				slog.WarnContext(ctx, "clamped future-dated progress event time", "component", "api",
 					"profile_id", profileID, "media_item_id", item.MediaItemID)
@@ -355,8 +376,6 @@ func (h *ProgressHandler) SyncProgress(ctx context.Context, userID int, profileI
 					// event on success, and nothing else records it.
 					applied, updateErr = store.LatchCompletion(ctx, profileID, item.MediaItemID, eventAt)
 				}
-			} else {
-				applied = false
 			}
 		case item.ForceOverwrite:
 			updateErr = store.SetProgress(ctx, profileID, item.MediaItemID, item.Position, item.Duration, thresholds)
@@ -370,8 +389,24 @@ func (h *ProgressHandler) SyncProgress(ctx context.Context, userID int, profileI
 		} else {
 			result.Status = "ok"
 			hadSuccessfulUpdate = true
-			if applied && turnsWatched {
-				newlyWatched = append(newlyWatched, item.MediaItemID)
+			if applied {
+				before := progress[item.MediaItemID]
+				after := userstore.WatchProgress{
+					PositionSeconds: pos,
+					DurationSeconds: item.Duration,
+					Completed:       watched || before.Completed, // a position never unwatches
+					UpdatedAt:       eventAt.Format(time.RFC3339Nano),
+				}
+				// Only a write that turns the item watched reports the watch: a
+				// retried final snapshot must not take a re-added movie off the
+				// watchlist again.
+				if after.Completed && !before.Completed && h.CompletionObserver != nil {
+					newlyWatched = append(newlyWatched, item.MediaItemID)
+				}
+				if progressErr != nil || recommendations.ProgressChangesSignals(before, after, now) {
+					signalsChanged = true
+				}
+				progress[item.MediaItemID] = after // the batch can hold the item again
 			}
 		}
 
@@ -382,8 +417,13 @@ func (h *ProgressHandler) SyncProgress(ctx context.Context, userID int, profileI
 		h.CompletionObserver.HandleWatchedCompleted(ctx, userID, profileID, newlyWatched)
 	}
 
-	if hadSuccessfulUpdate {
+	// Players save their position here every few seconds. Rebuilding the
+	// profile's recommendations costs far more than the save, so only a write
+	// that can change them asks for it.
+	if signalsChanged {
 		notifySignalsChanged(ctx, h.signalsNotifier, userID, profileID)
+	}
+	if hadSuccessfulUpdate {
 		var published, checked []string
 		for i, item := range updates {
 			if item.CheckAccess && results[i].Status != "ok" {

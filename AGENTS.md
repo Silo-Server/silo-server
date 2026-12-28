@@ -22,9 +22,26 @@ libraries from Home sections.
 
 ## Non-goals
 
-Read [non-goals](docs/non-goals.md) before work near these boundaries. Exclude live TV,
-tuners, IPTV, EPG/XMLTV guide feeds, DVR, `.strm` and equivalent remote shortcuts across core,
-plugins and clients. Silo reads media. Leave deletion, moves and renames to other tools.
+Most of this codebase's scope is open; a short list is permanently closed. Read
+[docs/non-goals.md](docs/non-goals.md) before proposing or implementing in those areas.
+
+**TV channels are in scope in three forms:** scheduled library channels, network tuners with
+guide data the operator supplies, and playlist sources an administrator configures in the web
+admin, with no bound on how many channels each lists (the document itself is bounded: 64 MiB,
+16 KiB a line, 200,000 entries, the films and episodes it lists not counted).
+[docs/architecture/tv-channels.md](docs/architecture/tv-channels.md)
+is the design.
+
+**Recordings (DVR), provider portal protocols, `.strm` remote-URL shortcuts, channel sources
+from a plugin, and source setup in a client will not be accepted** — not in core, not as a
+plugin, not in a client. Recordings would need a writable library, and Silo only reads media.
+The others turn "the channels this administrator configured" into a general remote-stream
+player. This is settled product direction, not a design problem to solve; do not write code for
+it, and say so plainly if asked.
+
+**Deleting, moving, renaming, or otherwise managing media files will not be accepted** either.
+Silo is a media server, not a media manager: it reads libraries (the shipped Compose file mounts
+them read-only) and leaves file management to other tools.
 
 ## Gotchas
 

@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 
@@ -20,6 +21,7 @@ func TestAPIKeyScopesAllow(t *testing.T) {
 	both := []string{auth.ScopeAdminUsers, auth.ScopeAdminAccessGroupsRead}
 	monitor := []string{auth.ScopeAdminMonitorRead}
 	control := []string{auth.ScopeAdminSessionsControl}
+	tvRefresh := []string{auth.ScopeAdminTVRefresh}
 
 	tests := []struct {
 		name   string
@@ -52,6 +54,17 @@ func TestAPIKeyScopesAllow(t *testing.T) {
 		{"control terminates", control, http.MethodPost, "/api/v2/admin/sessions/session-a/terminate", true},
 		{"control denies session reads", control, http.MethodGet, "/api/v2/admin/sessions", false},
 		{"control denies nested session paths", control, http.MethodPost, "/api/v2/admin/sessions/a/b/stop", false},
+		{"tv refresh starts a source refresh", tvRefresh, http.MethodPost, "/api/v2/admin/tv/sources/s1/refresh", true},
+		{"tv refresh starts a guide refresh", tvRefresh, http.MethodPost, "/api/v2/admin/tv/guide-sources/g1/refresh", true},
+		{"tv refresh reads its job", tvRefresh, http.MethodGet, "/api/v2/admin/tv/jobs/j1", true},
+		{"tv refresh denies the source list", tvRefresh, http.MethodGet, "/api/v2/admin/tv/sources", false},
+		{"tv refresh denies a source", tvRefresh, http.MethodGet, "/api/v2/admin/tv/sources/s1", false},
+		{"tv refresh denies a source edit", tvRefresh, http.MethodPatch, "/api/v2/admin/tv/sources/s1", false},
+		{"tv refresh denies a source test", tvRefresh, http.MethodPost, "/api/v2/admin/tv/sources/s1/test", false},
+		{"tv refresh denies guide channels", tvRefresh, http.MethodGet, "/api/v2/admin/tv/guide-sources/g1/channels", false},
+		{"tv refresh denies the stream list", tvRefresh, http.MethodGet, "/api/v2/admin/tv/streams", false},
+		{"tv refresh denies nested paths", tvRefresh, http.MethodPost, "/api/v2/admin/tv/sources/a/b/refresh", false},
+		{"tv refresh denies the events ticket", tvRefresh, http.MethodPost, "/api/v2/events/ws-ticket", false},
 		{"control denies login session revocation", control, http.MethodDelete, "/api/v2/admin/users/42/login-sessions/7", false},
 		{"library discovery", []string{auth.ScopeLibrariesRead}, http.MethodGet, "/api/v2/user/libraries", true},
 		{"library denies storage metadata", []string{auth.ScopeLibrariesRead}, http.MethodGet, "/api/v2/libraries", false},
@@ -181,6 +194,20 @@ func TestAPIKeyMonitorScopeResponsesCarryNoDeploymentDetails(t *testing.T) {
 	// Fields a handler withholds from scoped keys. The catalog listing refuses
 	// file paths to a key without admin:catalog:paths.
 	withheld := map[string]bool{"AdminDiskStats.path": true, "AdminDownloadPreparation.error": true, "AdminCatalogItemVersion.file_path": true}
+	// Fields with a denied name that cannot carry a deployment detail: each
+	// is a closed set of words, and is excused only while its schema lists
+	// exactly these. origin here is what a play came from, not an address.
+	labels := map[string][]string{
+		"AdminPlaybackSession.origin":      {"library", "tv"},
+		"AdminPlaybackHistoryEntry.origin": {"library", "tv"},
+	}
+	isLabel := func(name string, schema json.RawMessage) bool {
+		var s struct {
+			Enum []string `json:"enum"`
+		}
+		want, ok := labels[name]
+		return ok && json.Unmarshal(schema, &s) == nil && slices.Equal(s.Enum, want)
+	}
 
 	var walk func(owner string, schema json.RawMessage, seen map[string]bool, report func(string))
 	walk = func(owner string, schema json.RawMessage, seen map[string]bool, report func(string)) {
@@ -203,7 +230,7 @@ func TestAPIKeyMonitorScopeResponsesCarryNoDeploymentDetails(t *testing.T) {
 			return
 		}
 		for field, sub := range s.Properties {
-			if denied[field] && !withheld[owner+"."+field] {
+			if denied[field] && !withheld[owner+"."+field] && !isLabel(owner+"."+field, sub) {
 				report(owner + "." + field)
 			}
 			walk(owner, sub, seen, report)

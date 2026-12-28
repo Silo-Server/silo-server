@@ -3,6 +3,7 @@ import { Link } from "react-router";
 import type { AdminPlaybackHistoryItem } from "@/api/types";
 import { JellyfinSessionPill } from "@/components/JellyfinSessionPill";
 import { SiloDirectBadge } from "@/components/SiloDirectBadge";
+import { TvOriginPill } from "@/components/admin/TvOriginPill";
 import { Badge } from "@/components/ui/badge";
 import { TableCell, TableRow } from "@/components/ui/table";
 import { useT, type Translate } from "@/i18n";
@@ -110,6 +111,7 @@ export function HistoryTableRow({
           <div className="flex items-center gap-1.5 text-xs font-medium">
             <span>{row.client_name ?? EM_DASH}</span>
             <JellyfinSessionPill session={row} />
+            <TvOriginPill origin={row.origin} />
           </div>
           {row.device_platform || appVersion ? (
             <div className="text-muted-foreground text-[0.6875rem]">

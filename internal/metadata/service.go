@@ -282,6 +282,12 @@ var ErrMetadataNotFound = errors.New("no metadata found from any provider")
 const (
 	metadataRefreshNudgeCooldown   = time.Hour
 	metadataOnDemandRefreshTimeout = 2 * time.Minute
+	// refreshFailureRecordTimeout bounds recording the failure of a refresh
+	// that ran out of time, which cannot use the refresh's own context.
+	refreshFailureRecordTimeout = 10 * time.Second
+	// refreshTimeoutRetryDelay is the longest wait after a refresh that ran out
+	// of time.
+	refreshTimeoutRetryDelay = 24 * time.Hour
 )
 
 // isProvider404 returns true if the error string indicates an HTTP 404 from a provider.
@@ -1885,12 +1891,12 @@ func (s *MetadataService) processInternal(ctx context.Context, req ProcessReques
 			selectionHints = &hintsCopy
 		}
 		searchQuery = suppressTitleYearFallbackForTrustedIDs(searchQuery)
-		searchProviders := func(query SearchQuery) ([]SearchResult, bool) {
+		searchProviders := func(query SearchQuery, skipLocal bool) ([]SearchResult, bool) {
 			resultsForQuery := make([]SearchResult, 0)
 			remoteTransientError := false
-			prefetched, sentIDs := prefetchSearches(ctx, s.providerRPCLimiter(), itemChain, skipLocalProvider, query)
+			prefetched, sentIDs := prefetchSearches(ctx, s.providerRPCLimiter(), itemChain, skipLocal, query)
 			for i, p := range itemChain {
-				sp, ok := eligibleSearchProvider(p, skipLocalProvider)
+				sp, ok := eligibleSearchProvider(p, skipLocal)
 				if !ok {
 					continue
 				}
@@ -1953,7 +1959,7 @@ func (s *MetadataService) processInternal(ctx context.Context, req ProcessReques
 			return resultsForQuery, remoteTransientError
 		}
 
-		allResults, remoteTransientErr := searchProviders(searchQuery)
+		allResults, remoteTransientErr := searchProviders(searchQuery, skipLocalProvider)
 		// A dead NFO identity leaves the tag ids alone: when a provider
 		// rejected every id the NFO named, search again with the ids it
 		// replaced, less any the providers just rejected. Clearing the NFO's
@@ -1970,7 +1976,7 @@ func (s *MetadataService) processInternal(ctx context.Context, req ProcessReques
 				}
 			}
 			nfoReplacedTagIDs, nfoHintIDs, nfoVerifiedIDs = nil, nil, nil
-			allResults, remoteTransientErr = searchProviders(searchQuery)
+			allResults, remoteTransientErr = searchProviders(searchQuery, skipLocalProvider)
 		}
 
 		candidates := NormalizeCandidatesForLanguage(allResults, contentType, searchQuery.Language)
@@ -1984,7 +1990,17 @@ func (s *MetadataService) processInternal(ctx context.Context, req ProcessReques
 		for _, p := range itemChain {
 			providerPriority = append(providerPriority, p.Slug())
 		}
-		trySelection := func(hints *MatchHints, selectionCandidates []MatchCandidate, partialRemoteSearch bool) (*MatchCandidate, bool) {
+		// An episode-confirmed result with no TMDB, TVDB or IMDb ID, such as a
+		// Sportarr league. It waits until everything below has failed, so it
+		// can't replace a match one of those would make.
+		type providerOnlyMatch struct {
+			winner     *MatchCandidate
+			hints      *MatchHints
+			candidates []MatchCandidate
+		}
+		var providerOnly providerOnlyMatch
+		providerOnlyCheckFailed := false
+		trySelection := func(hints *MatchHints, selectionCandidates []MatchCandidate, partialRemoteSearch bool, language string) (*MatchCandidate, bool) {
 			selected, ok := selectInitialMatchCandidate(hints, selectionCandidates, providerPriority)
 			// A lone-result match assumes no other configured provider has rivals;
 			// retry instead of persisting when a remote provider failed transiently.
@@ -1995,9 +2011,19 @@ func (s *MetadataService) processInternal(ctx context.Context, req ProcessReques
 				return selected, true
 			}
 			episodeWinner, validationErrors := validateSeriesMatchByEpisodes(
-				ctx, hints, selectionCandidates, itemChain, searchQuery.Language,
+				ctx, hints, selectionCandidates, itemChain, language,
 			)
 			providerMatchErrors = append(providerMatchErrors, validationErrors...)
+			if len(validationErrors) > 0 {
+				contenders, _ := episodeValidationContenders(hints, selectionCandidates)
+				providerOnlyCheckFailed = providerOnlyCheckFailed || providerIDRichness(contenders[0].ProviderIDs) == 0
+			}
+			if episodeWinner != nil && providerIDRichness(episodeWinner.ProviderIDs) == 0 {
+				if providerOnly.winner == nil {
+					providerOnly = providerOnlyMatch{episodeWinner, hints, selectionCandidates}
+				}
+				return nil, false
+			}
 			if episodeWinner != nil {
 				return episodeWinner, true
 			}
@@ -2005,25 +2031,31 @@ func (s *MetadataService) processInternal(ctx context.Context, req ProcessReques
 				return nil, false
 			}
 			runtimeWinner, runtimeErrors := ValidateMovieMatchByRuntime(
-				ctx, hints, selectionCandidates, itemChain, searchQuery.Language,
+				ctx, hints, selectionCandidates, itemChain, language,
 			)
 			providerMatchErrors = append(providerMatchErrors, runtimeErrors...)
 			return runtimeWinner, runtimeWinner != nil
 		}
 
 		effectiveHints := selectionHints
-		// Every identity's results, primary first, for the alias check below.
-		type aliasAttempt struct {
-			hints      *MatchHints
-			candidates []MatchCandidate
+		// Every identity searched, primary first, for the checks below.
+		attempts := []*matchAttempt{{hints: selectionHints, results: allResults, candidates: candidates}}
+		winner, matched := trySelection(selectionHints, candidates, remoteTransientErr, searchQuery.Language)
+		// tryAttempt selects from an attempt's candidates and keeps the
+		// strongest attempt for the decision record.
+		tryAttempt := func(attempt *matchAttempt, language string) {
+			winner, matched = trySelection(attempt.hints, attempt.candidates, remoteTransientErr, language)
+			if matched || attempt.hints == effectiveHints || len(candidates) == 0 ||
+				bestCandidateScore(attempt.hints, attempt.candidates) > bestCandidateScore(effectiveHints, candidates) {
+				candidates, effectiveHints = attempt.candidates, attempt.hints
+			}
 		}
-		aliasAttempts := []aliasAttempt{{selectionHints, candidates}}
-		winner, matched := trySelection(selectionHints, candidates, remoteTransientErr)
 		// Structured IDs remain decisive and never fall back to a title search.
 		// For title/year identities, try independently parsed path hypotheses only
 		// after the primary identity fails. Each attempt is bounded and scored
 		// against the identity that produced its provider query.
-		if !matched && !trustedHintIDsPresent(selectionHints) {
+		titleSearchFallback := !matched && !trustedHintIDsPresent(selectionHints)
+		if titleSearchFallback {
 			for _, alternate := range compactAlternateMatchIdentities(selectionHints) {
 				// A bare year may belong to the series title. Keep any primary
 				// candidates for review rather than replacing them with that guess.
@@ -2039,32 +2071,58 @@ func (s *MetadataService) processInternal(ctx context.Context, req ProcessReques
 				alternateQuery := searchQuery
 				alternateQuery.Title = alternate.Title
 				alternateQuery.Year = alternate.Year
-				alternateResults, alternateRemoteTransientErr := searchProviders(alternateQuery)
+				alternateResults, alternateRemoteTransientErr := searchProviders(alternateQuery, skipLocalProvider)
 				remoteTransientErr = remoteTransientErr || alternateRemoteTransientErr
-				alternateCandidates := NormalizeCandidatesForLanguage(alternateResults, contentType, alternateQuery.Language)
-				if len(alternateCandidates) == 0 {
+				attempt := &matchAttempt{
+					hints: &alternateHints, results: alternateResults,
+					candidates: NormalizeCandidatesForLanguage(alternateResults, contentType, alternateQuery.Language),
+				}
+				attempts = append(attempts, attempt)
+				if len(attempt.candidates) == 0 {
 					continue
 				}
-				aliasAttempts = append(aliasAttempts, aliasAttempt{&alternateHints, alternateCandidates})
-				alternateWinner, alternateMatched := trySelection(&alternateHints, alternateCandidates, remoteTransientErr)
-				if len(candidates) == 0 || alternateMatched || bestCandidateScore(&alternateHints, alternateCandidates) > bestCandidateScore(effectiveHints, candidates) {
-					candidates = alternateCandidates
-					effectiveHints = &alternateHints
-				}
-				if alternateMatched {
-					winner = alternateWinner
-					matched = true
+				tryAttempt(attempt, searchQuery.Language)
+				if matched {
 					break
 				}
 			}
 		}
-		// Last: a search may still hold the right result under a title it didn't
+		// A folder named in English can't match results titled only in the
+		// library's language and the original one: search again for the English
+		// titles. They only decide the match; metadata is still fetched in the
+		// library's language. Local sidecars hold the same titles in any
+		// language, so only remote providers are asked.
+		//
+		// After a temporary provider failure this waits for the item's retry: a
+		// rival known only by its English title could be missing. A permanent
+		// failure doesn't hold it back, as in the library-language search.
+		englishSearchFailed := false
+		tryEnglishTitles := func(attempt *matchAttempt) {
+			query := searchQuery
+			query.Title, query.Year, query.Language = attempt.hints.Title, attempt.hints.Year, matchFallbackLanguage
+			englishResults, englishTransientErr := searchProviders(query, true)
+			if englishTransientErr {
+				englishSearchFailed = true
+				return
+			}
+			changed := attempt.addEnglishTitles(englishResults, contentType, searchQuery.Language)
+			// Episode files named in English are compared with English episode
+			// titles, so they are worth another try with the same candidates.
+			if changed || hasLocalEpisodeTitles(attempt.hints) {
+				tryAttempt(attempt, matchFallbackLanguage)
+			}
+		}
+		englishTitles := titleSearchFallback && needsEnglishTitles(contentType, searchQuery.Language)
+		if !matched && englishTitles && !hasTransientMatchError(providerMatchErrors) {
+			tryEnglishTitles(attempts[0])
+		}
+		// A search may still hold the right result under a title it didn't
 		// return, such as a regional release title, and the provider's details
 		// can confirm it. Check each identity's results in the order searched.
-		if !matched {
+		if !matched && !englishSearchFailed {
 			aliasCtx, cancelAlias := context.WithTimeout(ctx, titleAliasValidationTimeout)
 			aliasBudget := maxTitleAliasValidationCandidates
-			for _, attempt := range aliasAttempts {
+			for _, attempt := range attempts {
 				aliasWinner, aliasErrors := validateMatchByProviderTitleAliases(
 					aliasCtx, attempt.hints, attempt.candidates, itemChain, searchQuery.Language, &aliasBudget,
 				)
@@ -2080,6 +2138,31 @@ func (s *MetadataService) processInternal(ctx context.Context, req ProcessReques
 			}
 			cancelAlias()
 		}
+		// Last, the English titles of the alternate identities, which are weaker
+		// guesses than anything above.
+		if englishTitles {
+			for _, attempt := range attempts[1:] {
+				if matched || hasTransientMatchError(providerMatchErrors) {
+					break
+				}
+				if attempt.hints.HintSource == seriesReleaseYearHintSource && len(attempts[0].candidates) != 0 {
+					continue
+				}
+				tryEnglishTitles(attempt)
+			}
+		}
+		// Retry when the episodes of such a result could not be checked, or when a
+		// provider that failed may have the preferred match. Any error but a 404
+		// counts: plugins can report an outage in words hasTransientMatchError
+		// misses.
+		retryProviderOnly := !matched && providerOnlyCheckFailed
+		if !matched && providerOnly.winner != nil {
+			retryProviderOnly = slices.ContainsFunc(providerMatchErrors, func(err error) bool { return !isProvider404(err) })
+			if !retryProviderOnly {
+				winner, matched = providerOnly.winner, true
+				effectiveHints, candidates = providerOnly.hints, providerOnly.candidates
+			}
+		}
 		trustedIDTypeMismatch := false
 		if !matched && len(candidates) == 0 && trustedHintIDsPresent(selectionHints) {
 			if mismatchCandidates := s.trustedIDTypeMismatchCandidates(
@@ -2091,6 +2174,9 @@ func (s *MetadataService) processInternal(ctx context.Context, req ProcessReques
 			}
 		}
 		matchDecision = buildMatchDecision(effectiveHints, candidates, winner, matched, providerMatchErrors)
+		if retryProviderOnly {
+			matchDecision.Outcome = MatchOutcomeProviderTransient
+		}
 		if contentType == matchContentTypeMovie {
 			matchDecision.localMovieDigest = movieIdentityDigest(allResults)
 		}
@@ -2916,7 +3002,7 @@ func (s *MetadataService) processInternal(ctx context.Context, req ProcessReques
 		if result.ContentID != req.ContentID && refreshAttemptCounted(ctx, RefreshTargetItem, req.ContentID) {
 			syncCtx = withCountedRefreshAttempt(ctx, RefreshTargetItem, result.ContentID)
 		}
-		if syncErr := s.syncRefreshDebtForItem(syncCtx, result.ContentID); syncErr != nil {
+		if syncErr := s.syncRefreshedTargetDebt(syncCtx, RefreshTargetItem, result.ContentID); syncErr != nil {
 			slog.WarnContext(ctx, "metadata: failed to sync refresh debt after successful metadata refresh", "component", "metadata",
 				"content_id", result.ContentID,
 				"error", syncErr)
@@ -3015,7 +3101,7 @@ func hasTransientMatchError(errs []error) bool {
 			return true
 		}
 		message := strings.ToLower(err.Error())
-		for _, marker := range []string{"timeout", "deadline exceeded", "connection reset", "connection refused", "temporarily unavailable", "unavailable", "rate limit", "too many requests", "http 429", "http 500", "http 502", "http 503", "http 504"} {
+		for _, marker := range []string{"timeout", "deadline exceeded", "connection reset", "connection refused", "temporarily unavailable", "unavailable", "rate limit", "too many requests", "http 429", "http 500", "http 502", "http 503", "http 504", "server error 5"} {
 			if strings.Contains(message, marker) {
 				return true
 			}
@@ -4476,7 +4562,10 @@ func (s *MetadataService) refreshItem(ctx context.Context, req ProcessRequest, i
 			// its own: another worker may hold its claim, and its reasons and
 			// schedule aren't this refresh's to rewrite. The debt this refresh
 			// was working off belongs to the ID it started from.
-			if incErr := s.itemRepo.IncrementRefreshFailure(ctx, result.ContentID); incErr != nil && !errors.Is(incErr, catalog.ErrItemNotFound) {
+			recordCtx, cancel, _ := refreshFailureContext(ctx, err)
+			incErr := s.itemRepo.IncrementRefreshFailure(recordCtx, result.ContentID)
+			cancel()
+			if incErr != nil && !errors.Is(incErr, catalog.ErrItemNotFound) {
 				slog.WarnContext(ctx, "metadata: failed to record refresh failure", "component", "metadata",
 					"content_id", result.ContentID,
 					"error", incErr)
@@ -5160,7 +5249,7 @@ type onDemandRefreshHooks struct {
 func (s *MetadataService) runOnDemandMetadataRefresh(targetType, contentID string, hooks onDemandRefreshHooks) {
 	go func() {
 		defer s.releaseOnDemandMetadataRefresh(targetType, contentID)
-		ctx, cancel := context.WithTimeout(context.Background(), metadataOnDemandRefreshTimeout)
+		ctx, cancel := WithRefreshTimeLimit(context.Background(), metadataOnDemandRefreshTimeout)
 		defer cancel()
 		if hooks.decorateContext != nil {
 			ctx = hooks.decorateContext(ctx)
@@ -5227,23 +5316,80 @@ func refreshTargetKey(targetType, contentID string) string {
 	return targetType + ":" + contentID
 }
 
+// errRefreshTimeLimit is the cause of a context that reached the limit set by
+// WithRefreshTimeLimit. It wraps DeadlineExceeded because an HTTP client can
+// return the cause as its error.
+var errRefreshTimeLimit = fmt.Errorf("metadata refresh time limit reached: %w", context.DeadlineExceeded)
+
+// WithRefreshTimeLimit bounds the refresh of one target. A refresh that reaches
+// this limit, as one does when a provider hangs, is recorded as a failure. One
+// stopped from outside is not: a canceled task, a server shutdown, lost claims,
+// or a limit on the whole job, which also ends the refreshes of targets the job
+// never got to.
+func WithRefreshTimeLimit(ctx context.Context, limit time.Duration) (context.Context, context.CancelFunc) {
+	return context.WithTimeoutCause(ctx, limit, errRefreshTimeLimit)
+}
+
+// refreshTimedOut reports that the refresh on ctx reached its own time limit.
+func refreshTimedOut(ctx context.Context) bool {
+	return errors.Is(context.Cause(ctx), errRefreshTimeLimit)
+}
+
+// refreshFailureContext returns the context and the error to record a refresh's
+// failure with. A refresh that timed out has no usable context left, so its
+// failure gets a detached one with a short limit. Its error names the time
+// limit, because the refresh can end with another one: a provider that hangs
+// can look like one that found nothing.
+func refreshFailureContext(ctx context.Context, refreshErr error) (context.Context, context.CancelFunc, error) {
+	if !refreshTimedOut(ctx) {
+		return ctx, func() {}, refreshErr
+	}
+	if !errors.Is(refreshErr, errRefreshTimeLimit) {
+		refreshErr = fmt.Errorf("%w: %w", errRefreshTimeLimit, refreshErr)
+	}
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), refreshFailureRecordTimeout)
+	return ctx, cancel, refreshErr
+}
+
+// nextRefreshAtAfterFailure is nextRefreshAtForDebt for a refresh that failed
+// with refreshErr. A timeout says the provider or the server was busy, not that
+// the target has nothing to find, so its wait stops at refreshTimeoutRetryDelay
+// however many attempts the row has.
+func nextRefreshAtAfterFailure(refreshErr error, reasonMask int64, attemptCount int, now time.Time) time.Time {
+	next := nextRefreshAtForDebt(reasonMask, attemptCount, now)
+	if limit := now.Add(refreshTimeoutRetryDelay); errors.Is(refreshErr, errRefreshTimeLimit) && next.After(limit) {
+		return limit
+	}
+	return next
+}
+
 // refreshFailureLeavesNoDebt reports a refresh error that must not become
-// refresh debt. A canceled refresh is not a failure. A curation-scope refusal
-// means a delegated curator's refresh would have merged onto an item outside
-// their libraries: debt is retried as automatic work with no curator scope, so
-// recording it would let the retry perform that merge.
-func refreshFailureLeavesNoDebt(err error) bool {
-	return errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) ||
-		errors.Is(err, access.ErrMetadataCurationScope)
+// refresh debt. A refresh stopped from outside is not a failure, but one that
+// reached its own time limit is: left unrecorded, its row stays due and is
+// claimed again once its lease ends.
+// A curation-scope refusal means a delegated curator's refresh would have
+// merged onto an item outside their libraries: debt is retried as automatic
+// work with no curator scope, so recording it would let the retry perform that
+// merge.
+func refreshFailureLeavesNoDebt(ctx context.Context, err error) bool {
+	if errors.Is(err, access.ErrMetadataCurationScope) {
+		return true
+	}
+	if refreshTimedOut(ctx) {
+		return false
+	}
+	return errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded)
 }
 
 func (s *MetadataService) recordRefreshFailure(ctx context.Context, contentID string, refreshErr error, incrementDebtAttempt bool) {
 	if s == nil || s.itemRepo == nil || strings.TrimSpace(contentID) == "" || refreshErr == nil {
 		return
 	}
-	if refreshFailureLeavesNoDebt(refreshErr) {
+	if refreshFailureLeavesNoDebt(ctx, refreshErr) {
 		return
 	}
+	ctx, cancel, refreshErr := refreshFailureContext(ctx, refreshErr)
+	defer cancel()
 	if err := s.itemRepo.IncrementRefreshFailure(ctx, contentID); err != nil && !errors.Is(err, catalog.ErrItemNotFound) {
 		slog.WarnContext(ctx, "metadata: failed to record refresh failure", "component", "metadata",
 			"content_id", contentID,
@@ -5267,9 +5413,11 @@ func (s *MetadataService) recordRefreshTargetFailure(ctx context.Context, target
 	if s == nil || s.refreshDebtRepo == nil || strings.TrimSpace(contentID) == "" || refreshErr == nil {
 		return
 	}
-	if refreshFailureLeavesNoDebt(refreshErr) {
+	if refreshFailureLeavesNoDebt(ctx, refreshErr) {
 		return
 	}
+	ctx, cancel, refreshErr := refreshFailureContext(ctx, refreshErr)
+	defer cancel()
 	if err := s.syncRefreshDebtTargetFailure(ctx, targetType, contentID, refreshErr, incrementDebtAttempt); err != nil {
 		slog.WarnContext(ctx, "metadata: failed to sync refresh debt after target refresh failure", "component", "metadata",
 			"target_type", targetType,
@@ -5491,7 +5639,7 @@ func (s *MetadataService) syncRefreshDebtFailure(ctx context.Context, contentID 
 		contentID,
 		effectiveRefreshDebtPriority(reasonMask, attemptCount),
 		reasonMask,
-		nextRefreshAtForDebt(reasonMask, attemptCount, now),
+		nextRefreshAtAfterFailure(refreshErr, reasonMask, attemptCount, now),
 		attemptCount,
 		refreshErr.Error(),
 	)
@@ -5523,7 +5671,7 @@ func (s *MetadataService) syncRefreshDebtTargetFailure(ctx context.Context, targ
 		contentID,
 		effectiveRefreshDebtPriority(reasonMask, attemptCount),
 		reasonMask,
-		nextRefreshAtForDebt(reasonMask, attemptCount, now),
+		nextRefreshAtAfterFailure(refreshErr, reasonMask, attemptCount, now),
 		attemptCount,
 		refreshErr.Error(),
 	)
@@ -10697,7 +10845,7 @@ func (s *MetadataService) rebindItemOnto(ctx context.Context, fromContentID, toC
 
 // rebindItemOntoOnce runs one rebindItemOnto transaction.
 func (s *MetadataService) rebindItemOntoOnce(ctx context.Context, fromContentID, toContentID string, markIdentity bool) error {
-	tx, err := s.dbPool.BeginTx(ctx, catalog.MetadataCurationTxOptions(ctx))
+	tx, err := s.dbPool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.ReadCommitted})
 	if err != nil {
 		return fmt.Errorf("begin skeleton rebind transaction: %w", err)
 	}

@@ -99,7 +99,7 @@ the session's timeline rewrites every PTS, DTS and PCR in place, modulo
 2^33. The group reader takes the muxer's fixed 10 s timestamp offset off each
 group's first video PTS before placing it; a source too long for the 2^33
 clock (over 26 hours) isn't planned. A planned H.264 MPEG-TS run adds
-`h264_metadata=aud=remove,dump_extra=freq=keyframe` after `h264_mp4toannexb`,
+`filter_units=remove_types=9,dump_extra=freq=keyframe` after `h264_mp4toannexb`,
 so a segment that starts at an open-GOP keyframe still carries SPS and PPS,
 and the muxer puts its access unit delimiter in front of them. Each PID starts at counter 0 and ends at 15. The assembler repeats program
 tables and splits media packets to complete the counter cycle without changing

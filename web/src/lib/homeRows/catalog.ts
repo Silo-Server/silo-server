@@ -9,6 +9,7 @@ import {
   type RecipeCatalogResponse,
   type RecipeDefinition,
 } from "@/lib/recipes";
+import { TV_ON_NOW_TYPE } from "@/lib/sectionTypes";
 
 export type RowGroup = "keep" | "new" | "popular" | "picked" | "moods" | "collections";
 
@@ -258,6 +259,12 @@ const ROW_KINDS: Record<string, RowKind> = {
     label: "web.home.rows.kinds.collection",
     sentence: "web.home.rows.kindSentences.collection",
   },
+  tv_on_now: {
+    group: "new",
+    name: "On Now",
+    label: "web.home.rows.kinds.tvOnNow",
+    sentence: "web.home.rows.kindSentences.tvOnNow",
+  },
   collection_posters: {
     group: "collections",
     name: "Collections",
@@ -398,4 +405,54 @@ export function pickerGroups(catalog: RecipeCatalogResponse | undefined): Picker
     blurb: t(ROW_GROUP_BLURBS[group]),
     cards: cards.filter((card) => card.group === group),
   })).filter((group) => group.cards.length > 0);
+}
+
+/**
+ * The On Now kind. On Now rows are not sections, so the server's catalog of
+ * section kinds never names it: the editor adds it on Home while live TV is
+ * on (withOnNowKind).
+ */
+export const ON_NOW_KIND: RecipeDefinition = {
+  type: TV_ON_NOW_TYPE,
+  category: "hand_picked",
+  presets: [
+    {
+      key: TV_ON_NOW_TYPE,
+      display_name: "On Now",
+      icon: "📺",
+      description_short: "What’s on now in Live from your favorites, a collection or a group.",
+      display_name_key: "home.recipe.tvOnNow.name",
+      description_short_key: "home.recipe.tvOnNow.description",
+      default_params: { source: "favorites" },
+    },
+  ],
+  avoid_duplicates: false,
+  supports_rotation: false,
+  admin_only: false,
+};
+
+/** The catalog with the On Now kind among its hand-picked kinds. */
+export function withOnNowKind(
+  catalog: RecipeCatalogResponse | undefined,
+): RecipeCatalogResponse | undefined {
+  const picked = withoutOnNow(catalog)?.categories.hand_picked;
+  return (
+    catalog && {
+      categories: { ...catalog.categories, hand_picked: [...(picked ?? []), ON_NOW_KIND] },
+    }
+  );
+}
+
+/** The catalog without the On Now kind: an edited section never becomes an On Now row. */
+export function withoutOnNow(
+  catalog: RecipeCatalogResponse | undefined,
+): RecipeCatalogResponse | undefined {
+  const picked = catalog?.categories.hand_picked;
+  if (!catalog || !picked) return catalog;
+  return {
+    categories: {
+      ...catalog.categories,
+      hand_picked: picked.filter((def) => def.type !== TV_ON_NOW_TYPE),
+    },
+  };
 }

@@ -21,12 +21,17 @@ reach the pinned packages. Bump their versions, the snapshot timestamp, and
 `scripts/intel-media.sha256` by hand in both Dockerfiles, and drop the pins once
 the base image's Debian release ships a new enough driver.
 
-The Dockerfile's `INTEL_QSV_RUNTIME` build argument chooses what the image keeps:
+The dispatcher scans a fixed list of directories. Both images set
+`ONEVPL_SEARCH_PATH=/opt/silo-ffmpeg/lib` so it can find the legacy runtime.
+For a host install, `playback.PrepareFFmpegEnvironment` adds that path when
+the legacy library exists and the variable is unset.
+
+The Dockerfile's `INTEL_QSV_RUNTIME` build argument chooses what the image keeps.
 
 - `auto` (the default) leaves both runtimes installed. Older Intel graphics
   (Gen8–Gen11) that only Media SDK supports keep working.
 - `vpl` (amd64 only) deletes `/opt/silo-ffmpeg/lib/libmfxhw64.so*` and its
-  legacy plugins and refreshes `ldconfig`, so the dispatcher can only load the
+  legacy plugins and their list, then refreshes `ldconfig`, so the dispatcher can only load the
   VPL runtime. It keeps the dispatcher, `libmfx-gen`, the non-free iHD driver,
   and their dependencies. On an isolated, non-first Intel Flex render device
   the dispatcher was measured selecting Media SDK 1.35, which then failed QSV
@@ -43,7 +48,16 @@ The default stays `auto` because Intel's
 [dispatcher hardware matrix](https://github.com/intel/libvpl#dispatcher-behavior-when-targeting-intel-gpus)
 lists platforms that only Media SDK supports. Every QSV command still initializes
 hardware through `tonemap.QSVInitDeviceArgs`; the build argument changes which
-runtime library is present, not how devices are opened or assigned.
+runtime library is present.
+
+## Driver variables from earlier images
+
+The previous package used `LIBVA_DRIVER_NAME_JELLYFIN` and shipped drivers
+in `/usr/lib/jellyfin-ffmpeg/lib/dri`. The system libva reads
+`LIBVA_DRIVER_NAME` and `LIBVA_DRIVERS_PATH`. At startup the server copies
+the old driver name when the standard variable has no value. It removes
+the old directory from the search path when that directory is missing.
+It logs a warning about each change and any conflicting driver names.
 
 ## Override the Intel packages
 

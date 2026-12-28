@@ -16,7 +16,14 @@ is idempotent. Configuration must finish before any persisted run can execute.
 Movies and series match the local catalog only through TMDB, IMDb, or TVDB identifiers.
 Episodes match through their own identifier or through a series identifier plus season and
 episode number. Records without one of these identities remain unmatched; title and year do not
-establish media identity. Watch provider sync and webhook sync use the same matching rule.
+establish media identity.
+
+When personal and admin history imports, watch provider sync, and webhook sync
+match provider IDs, the movie or series must belong to a library. For episodes,
+the parent series must belong to a library. If two titles share an ID and one is
+removed, the remaining title can match. This prevents imported watches from
+granting access to retained details, while user backup restoration still maps
+retained items as before.
 
 For a series and episode number lookup, the importer checks listed episodes
 at the provider’s season and episode numbers first. It keeps all matches
