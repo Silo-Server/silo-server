@@ -244,6 +244,47 @@ func TestSeriesAirDatesFollowEpisodesAndCalendarDB(t *testing.T) {
 		assertAirDates(t, seriesID, nil, day(7))
 	})
 
+	t.Run("a moved date locks the series before its catalog entries", func(t *testing.T) {
+		// A split takes them in that order and does not retry a deadlock.
+		seriesID, seasonID := seedSeries(t, "move-order")
+		eps := episodes(seriesID, seasonID, day(14))
+		if err := repo.BulkUpsert(ctx, seriesID, eps); err != nil {
+			t.Fatal(err)
+		}
+		onDisk(t, eps...)
+		writes := map[string]func(context.Context) error{
+			"bulk":   func(ctx context.Context) error { return repo.BulkUpsert(ctx, seriesID, eps) },
+			"single": func(ctx context.Context) error { return repo.Upsert(ctx, eps[0]) },
+		}
+		for name, write := range writes {
+			t.Run(name, func(t *testing.T) {
+				split, err := pool.Begin(ctx)
+				if err != nil {
+					t.Fatal(err)
+				}
+				defer func() { _ = split.Rollback(ctx) }()
+				if _, err := split.Exec(ctx, lockSeriesAirDatesSQL, []string{seriesID}); err != nil {
+					t.Fatal(err)
+				}
+				next := eps[0].AirDate.AddDate(0, 0, 7)
+				eps[0].AirDate = &next
+				done := make(chan error, 1)
+				go func() { done <- write(WithEpisodeDateScope(ctx, 0, nil)) }()
+				waitForLockWaiter(t, pool, split.Conn().PgConn().PID())
+				tag, err := split.Exec(ctx, `SELECT 1 FROM episode_catalog_entries WHERE series_id = $1 FOR UPDATE NOWAIT`, seriesID)
+				if err != nil || tag.RowsAffected() == 0 {
+					t.Errorf("catalog entries while the write waits: %d rows, %v", tag.RowsAffected(), err)
+				}
+				if err := split.Rollback(ctx); err != nil {
+					t.Fatal(err)
+				}
+				if err := <-done; err != nil {
+					t.Fatal(err)
+				}
+			})
+		}
+	})
+
 	t.Run("specials do not extend the last aired date", func(t *testing.T) {
 		// Issue #5393: a special that aired after the finale must not move
 		// the series' end date past what the item endpoint reports.

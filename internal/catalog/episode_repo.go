@@ -454,12 +454,10 @@ type episodeDateScope struct {
 	current  func([]EpisodeProvider) bool
 }
 
-// WithEpisodeDateScope keeps stored dates if a scoped refresh missed another
-// library's local metadata or the numbering installation changed mid-refresh.
+// WithEpisodeDateScope marks a write that moves a stored date. The write keeps
+// stored dates if a scoped refresh missed another library's local metadata or
+// the numbering installation changed mid-refresh.
 func WithEpisodeDateScope(ctx context.Context, folderID int, current func([]EpisodeProvider) bool) context.Context {
-	if folderID == 0 && current == nil {
-		return ctx
-	}
 	return context.WithValue(ctx, episodeDateScopeKey{}, episodeDateScope{folderID, current})
 }
 
@@ -471,6 +469,11 @@ func sharedEpisodeDates(ctx context.Context, tx pgx.Tx, seriesID string, locked 
 	if !ok || len(locked) == 0 {
 		return nil, nil
 	}
+	// Storing a new date locks the episode's catalog entries. A split locks
+	// the series before those, so take the series first here too.
+	if _, err := tx.Exec(ctx, lockSeriesAirDatesSQL, []string{seriesID}); err != nil {
+		return nil, fmt.Errorf("lock series for scoped episode dates: %w", err)
+	}
 	stale := false
 	if scope.current != nil {
 		providers, err := currentEpisodeProviders(ctx, tx, seriesID)
@@ -478,12 +481,9 @@ func sharedEpisodeDates(ctx context.Context, tx pgx.Tx, seriesID string, locked 
 			return nil, fmt.Errorf("check episode date provider: %w", err)
 		}
 		stale = !scope.current(providers)
-		if !stale && scope.folderID == 0 {
-			return nil, nil
-		}
 	}
-	if _, err := tx.Exec(ctx, lockSeriesAirDatesSQL, []string{seriesID}); err != nil {
-		return nil, fmt.Errorf("lock series for scoped episode dates: %w", err)
+	if !stale && scope.folderID == 0 {
+		return nil, nil
 	}
 	rows, err := tx.Query(ctx, `
 		SELECT e.season_number, e.episode_number, e.air_date
