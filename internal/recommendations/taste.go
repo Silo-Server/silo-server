@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/userstore"
 )
@@ -603,8 +604,12 @@ func (e *Engine) clearTasteProfile(ctx context.Context, userID int, profileID st
 	return nil
 }
 
-// summaryTopGenres is how many genres the taste-profile summary names.
-const summaryTopGenres = 5
+// summaryTopGenres and summaryTopDirectors are how many genres and directors
+// the taste-profile summary names.
+const (
+	summaryTopGenres    = 5
+	summaryTopDirectors = 5
+)
 
 // clusterTopGenres returns up to n genres of a profile's taste clusters, the
 // genres its personal rows are built from: the first dominant genre of each
@@ -640,8 +645,8 @@ const summarySignalLimit = 1000
 // GetTasteProfileSummary returns a human-readable summary of the user's taste
 // profile. Its genres are those of the taste clusters the personal rows are
 // built from (see clusterTopGenres); its directors those of the titles the
-// profile rated 4 stars or more or favorited.
-func (e *Engine) GetTasteProfileSummary(ctx context.Context, userID int, profileID string) (*TasteProfileSummary, error) {
+// profile rated 4 stars or more or favorited and filter still admits.
+func (e *Engine) GetTasteProfileSummary(ctx context.Context, userID int, profileID string, filter catalog.AccessFilter) (*TasteProfileSummary, error) {
 	meta, err := e.repo.GetTasteProfileMeta(ctx, userID, profileID)
 	if err != nil {
 		return nil, fmt.Errorf("get taste profile meta: %w", err)
@@ -718,28 +723,13 @@ func (e *Engine) GetTasteProfileSummary(ctx context.Context, userID int, profile
 		idSet[ref.CanonicalID] = struct{}{}
 	}
 
-	topDirectors := []string{}
-
-	if len(idSet) > 0 {
-		ids := make([]string, 0, len(idSet))
-		for id := range idSet {
-			ids = append(ids, id)
-		}
-
-		items, err := e.itemRepo.GetByIDs(ctx, ids)
-		if err != nil {
-			return nil, fmt.Errorf("get items for summary: %w", err)
-		}
-
-		directorCounts := make(map[string]int)
-		for _, item := range items {
-			for _, p := range item.People {
-				if p.Kind == models.PersonKindDirector {
-					directorCounts[p.Name]++
-				}
-			}
-		}
-		topDirectors = topN(directorCounts, 5)
+	accessible, err := e.repo.FilterAccessibleItemIDs(ctx, slices.Collect(maps.Keys(idSet)), filter)
+	if err != nil {
+		return nil, fmt.Errorf("filter summary titles: %w", err)
+	}
+	topDirectors, err := e.repo.TopDirectors(ctx, slices.Collect(maps.Keys(accessible)), summaryTopDirectors)
+	if err != nil {
+		return nil, fmt.Errorf("get directors for summary: %w", err)
 	}
 
 	return &TasteProfileSummary{
@@ -762,39 +752,4 @@ func summarySignalCounts(counts map[string]int) map[string]int {
 		}
 	}
 	return out
-}
-
-// topN returns up to n keys from counts, ordered by count descending.
-func topN(counts map[string]int, n int) []string {
-	type kv struct {
-		key   string
-		count int
-	}
-
-	pairs := make([]kv, 0, len(counts))
-	for k, v := range counts {
-		pairs = append(pairs, kv{k, v})
-	}
-
-	// Simple selection sort — n is always small (≤ 5).
-	for i := 0; i < len(pairs) && i < n; i++ {
-		maxIdx := i
-		for j := i + 1; j < len(pairs); j++ {
-			if pairs[j].count > pairs[maxIdx].count {
-				maxIdx = j
-			}
-		}
-		pairs[i], pairs[maxIdx] = pairs[maxIdx], pairs[i]
-	}
-
-	end := n
-	if end > len(pairs) {
-		end = len(pairs)
-	}
-
-	result := make([]string, end)
-	for i := 0; i < end; i++ {
-		result[i] = pairs[i].key
-	}
-	return result
 }

@@ -63,7 +63,7 @@ type Recommender interface {
 	BecauseYouWatched(ctx context.Context, userID int, profileID string, sourceItemID string, limit int, filter catalog.AccessFilter) ([]ScoredItem, error)
 	SimilarUsersLiked(ctx context.Context, userID int, profileID string, limit int, filter catalog.AccessFilter) ([]ScoredItem, error)
 	RefreshTasteProfile(ctx context.Context, userID int, profileID string) error
-	GetTasteProfileSummary(ctx context.Context, userID int, profileID string) (*TasteProfileSummary, error)
+	GetTasteProfileSummary(ctx context.Context, userID int, profileID string, filter catalog.AccessFilter) (*TasteProfileSummary, error)
 	EmbedAll(ctx context.Context) (EmbedCounts, error)
 }
 

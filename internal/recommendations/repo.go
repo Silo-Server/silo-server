@@ -18,6 +18,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/access"
 	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/embeddingvectors"
+	"github.com/Silo-Server/silo-server/internal/models"
 )
 
 func ensureCanonicalDimensions(vec []float32) ([]float32, error) {
@@ -659,6 +660,28 @@ func (r *Repo) GetCandidateDetails(ctx context.Context, itemIDs []string) (map[s
 		result[id] = d
 	}
 	return result, rows.Err()
+}
+
+// TopDirectors returns up to limit names credited as director on the most of
+// itemIDs, most titles first, ties by name. Two people of one name count as
+// one, since only the name is shown.
+func (r *Repo) TopDirectors(ctx context.Context, itemIDs []string, limit int) ([]string, error) {
+	rows, err := r.pool.Query(ctx, `
+		SELECT p.name
+		FROM   item_people ip
+		JOIN   people p ON p.id = ip.person_id
+		WHERE  ip.content_id = ANY($1) AND ip.kind = $2
+		GROUP  BY p.name
+		ORDER  BY COUNT(DISTINCT ip.content_id) DESC, p.name
+		LIMIT  $3`, itemIDs, models.PersonKindDirector, limit)
+	if err != nil {
+		return nil, fmt.Errorf("top directors: %w", err)
+	}
+	names, err := pgx.AppendRows([]string{}, rows, pgx.RowTo[string])
+	if err != nil {
+		return nil, fmt.Errorf("top directors: %w", err)
+	}
+	return names, nil
 }
 
 // FindTasteProfileCandidates returns full-library discover candidates for a
