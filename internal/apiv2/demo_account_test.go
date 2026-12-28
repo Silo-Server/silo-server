@@ -216,6 +216,9 @@ var demoAllowedAccountOperations = map[string]string{
 	"deleteSession":        "the handler refuses any session but the caller's own in demo mode",
 	"createPluginLaunch":   "issues a plugin cookie for the caller's own session; changes nothing",
 	"verifyProfilePIN":     "a wrong guess spends the profile's attempt budget, but visitors can't set a PIN, so the demo has none to lock",
+	"startPINRequest":      "opens a request to enter a PIN on a phone; visitors can't set a PIN, so no demo profile has one to open",
+	"cancelPINRequest":     "withdraws only the calling session's own PIN request",
+	"verifyPINRequest":     "the same check and attempt budget as verifyProfilePIN",
 	// These handlers refuse all callers in demo mode, including administrators.
 	"enrollAppKeys":        "the handler refuses every caller while demo mode is on (appKeysOn)",
 	"putPasskeyApproval":   "the handler refuses both registration and retirement on a demo server",

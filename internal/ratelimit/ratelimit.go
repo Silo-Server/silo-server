@@ -109,6 +109,15 @@ func DefaultConfig() Config {
 			"device_start":    {RequestsPerMinute: 20, Burst: 10},
 			"device_lookup":   {RequestsPerMinute: 60, Burst: 20},
 			"device_poll":     {RequestsPerMinute: 120, Burst: 30},
+			// Entering a waiting device's profile PIN on a phone. Codes are 32
+			// random bytes and the profile's own lock bounds PIN guesses, so
+			// the lookup and the public check only slow abuse from one
+			// address. Starts are counted per account
+			// (KeyEndpointByAccount): one per PIN prompt, renewed while it
+			// stays open.
+			"pin_request_lookup": {RequestsPerMinute: 60, Burst: 20},
+			"pin_request_verify": {RequestsPerMinute: 30, Burst: 15},
+			"pin_request_start":  {RequestsPerMinute: 60, Burst: 30},
 			// The three OAuth sign-in starts. Each costs a plugin call and a
 			// stored flow, and one sign-in can spend two: a form post bounces
 			// to the GET start, and a native start off the public origin

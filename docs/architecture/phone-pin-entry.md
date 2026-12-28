@@ -1,0 +1,85 @@
+# Phone PIN entry
+
+A TV at a PIN-locked profile's prompt can show a QR code beside its keypad. A
+phone enters the PIN instead, and the TV opens the profile as if the PIN had
+been typed on it. The operations are in
+[auth-api.md](../auth-api.md#entering-a-pin-on-a-phone); the service is
+`auth.PINRequestService`.
+
+## Two names for a request
+
+- **Code:** 32 random bytes as 43 characters of unpadded base64url. Whoever
+  holds it may try the profile's PIN without signing in, so it exists only in
+  the start answer and the QR code, whose link carries it in the fragment
+  (`<base>/unlock#<code>`). The server stores its SHA-256. Clients send it in
+  request bodies only and never announce it on the network.
+- **Id:** a random UUID, not a secret. It works only with a login session of
+  the account that started the request.
+
+Unknown, replaced and ended codes give the same 404, also when the request
+ends while a PIN is being checked. That answer doesn't say whether the PIN
+matched.
+
+A photo of a live code is enough to lock the profile for five minutes with
+wrong guesses. This is accepted: the page must work on a phone that isn't
+signed in.
+
+## Lifetime
+
+- `profile_pin_requests` holds one row per login session. A new start replaces
+  it, which ends the old code and id at once.
+- A request lives five minutes and is never extended. A TV whose prompt stays
+  open starts another.
+- `pending` becomes `approved`, `failed` or `canceled`. `expired` is computed,
+  never stored.
+- The `cleanup_device_logins` step deletes requests an hour after they expire.
+  Backups and user exports leave the table out.
+
+## Checking a PIN
+
+Both verify operations run the check `verifyProfilePIN` runs
+(`ProfileHandler.CheckPIN`), with the household's attempt count, lock and
+hashing queue. The order is:
+
+1. Read the request. Unless it is pending and its profile's PIN is the one it
+   was started for, answer 404 without hashing.
+2. Count the attempt against the household's limit.
+3. Take one of the request's five checks in Postgres. This bounds a request on
+   every node, also without Redis.
+4. Compare the PIN.
+5. Settle in a transaction that holds the account and the starting session:
+   recheck the profile's PIN revision, then approve, or fail the request after
+   its fifth check.
+
+Every transition is one conditional update on the id, code hash, PIN revision,
+state and expiry. Only the update that approves the request clears the
+household's count.
+
+If a node stops between steps 3 and 5, the check stays spent. A request whose
+fifth check was lost this way reads `failed` after 30 seconds.
+
+## Collecting the token
+
+The verify answers never carry a token. The TV polls, and an approved request
+answers with a [profile verification token](profile-verification-tokens.md)
+for the TV's login session. The poll locks the account, the session and the
+request, in that order, and rechecks the profile's PIN revision before
+minting. Nothing token-like is stored; the TV may poll again after a lost
+answer until the request expires.
+
+Revoking the TV's session or disabling the account leaves no token to collect.
+So does changing or removing the PIN, or deleting the profile; an approved
+request then reads `failed`, and a pending one stays `pending` until it
+expires while its code answers 404. Profiles in the per-user SQLite store can't
+be read inside the transaction. The token's own PIN revision covers a change
+that lands in between.
+
+## Who may use it
+
+The signed-in operations accept the account's own login sessions, including
+those opened by device sign-in. API keys, impersonation, remote-playback
+sessions and sessions another app's key opened are refused. The public verify
+takes the account and profile from the request alone and ignores credentials
+sent with it.
+
+Lookup and public verify are limited per client address, starts per account.

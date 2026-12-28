@@ -172,6 +172,7 @@ const (
 	reasonRefusedCatalogEdit  = "edits the shared catalog under a delegated permission"
 
 	reasonRefusedOtherDevicesShow = "refused by decision: the profile's own, but it changes what the person's other devices show"
+	reasonRefusedPINRequests      = "refused by decision: a phone enters a PIN only for the person's own devices; an app checks a PIN with verifyProfilePIN under its own allowance"
 	reasonRefusedOnboarding       = "refused by decision: onboarding is set up from the person's own apps"
 	reasonRefusedSeriesMute       = "refused by decision: muting a series changes what the person is told on every device"
 	reasonRefusedRequestFlow      = "changes request follows or removes request history"
@@ -263,6 +264,7 @@ var (
 	grantedRefusedCatalogEdit  = grantedApp(decideRefused(reasonRefusedCatalogEdit))
 
 	grantedRefusedOtherDevicesShow = grantedApp(decideRefused(reasonRefusedOtherDevicesShow))
+	grantedRefusedPINRequests      = grantedApp(decideRefused(reasonRefusedPINRequests))
 	grantedRefusedOnboarding       = grantedApp(decideRefused(reasonRefusedOnboarding))
 	grantedRefusedSeriesMute       = grantedApp(decideRefused(reasonRefusedSeriesMute))
 	grantedRefusedRequestFlow      = grantedApp(decideRefused(reasonRefusedRequestFlow))

@@ -55,7 +55,8 @@ shared short URL: each server's link is its own.
   never extended.
 - Requests more than a day past their expiry are deleted by the
   `cleanup_device_logins` step of the `database_maintenance` task
-  (`DeviceLoginRetention`).
+  (`DeviceLoginRetention`), which also deletes expired
+  [phone PIN requests](phone-pin-entry.md).
 
 ## States
 

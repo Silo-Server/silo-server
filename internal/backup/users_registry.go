@@ -75,6 +75,7 @@ const (
 var excludedUserTables = map[string]string{
 	// Sessions, credentials, devices, and links to outside accounts.
 	"auth_sessions":                    "login sessions",
+	"profile_pin_requests":             "profile PINs being entered on a phone, which live five minutes",
 	"auth_person_keys":                 "app keys: a full restore carries them; an account restored from a restore set enrolls again",
 	"auth_device_keys":                 "app keys: a full restore carries them; an account restored from a restore set enrolls again",
 	"auth_grant_uses":                  "IDs of grants another app redeemed, kept until each grant expires",

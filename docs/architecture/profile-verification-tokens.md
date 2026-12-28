@@ -2,8 +2,10 @@
 
 A profile verification token (`X-Profile-Token`) proves that the caller entered a
 PIN-locked profile's PIN in the current login session. `POST
-/api/v2/profiles/{id}/verify-pin` (`verifyProfilePIN`) mints it, and a
-remote-playback device sign-in returns one for the approved profile. The viewer
+/api/v2/profiles/{id}/verify-pin` (`verifyProfilePIN`) mints it. A
+remote-playback device sign-in returns one for the approved profile, and a
+device collects one after its PIN was
+[entered on a phone](phone-pin-entry.md). The viewer
 gate (`access.VerifyProfileForRequest`) and the household-management check
 (`handlers.canManageHouseholdAs`) accept it through one function,
 `access.CheckProfileToken`.
