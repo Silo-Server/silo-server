@@ -1,4 +1,29 @@
 -- +goose Up
+-- A trigger can be inside the old refresh before it takes its first entry
+-- lock. Drain writes to all four trigger sources before locking the entries
+-- so the backfill sees their commits. Scans touch the sources in different
+-- orders. On contention the exception block releases the whole partial set
+-- before retrying, with the migration deadline bounding the loop.
+-- +goose StatementBegin
+DO $$
+DECLARE
+    previous_timeout text := current_setting('lock_timeout');
+BEGIN
+    LOOP
+        BEGIN
+            SET LOCAL lock_timeout = '100ms';
+            LOCK TABLE public.media_files, public.episodes, public.episode_libraries, public.media_items IN SHARE MODE;
+            LOCK TABLE public.episode_catalog_entries IN ACCESS EXCLUSIVE MODE;
+            EXIT;
+        EXCEPTION WHEN lock_not_available OR deadlock_detected THEN
+            PERFORM pg_sleep(0.05);
+        END;
+    END LOOP;
+    PERFORM set_config('lock_timeout', previous_timeout, true);
+END;
+$$;
+-- +goose StatementEnd
+
 -- Cursor pages rank only present files linked to the episode itself, including
 -- zero bitrates. The existing maxima include files spanning the episode from
 -- an earlier one and ignore nonpositive bitrates. Keep those for filters and
@@ -380,6 +405,27 @@ ON public.episode_catalog_entries (
 );
 
 -- +goose Down
+-- Drain the same writers before removing columns their refresh can use.
+-- +goose StatementBegin
+DO $$
+DECLARE
+    previous_timeout text := current_setting('lock_timeout');
+BEGIN
+    LOOP
+        BEGIN
+            SET LOCAL lock_timeout = '100ms';
+            LOCK TABLE public.media_files, public.episodes, public.episode_libraries, public.media_items IN SHARE MODE;
+            LOCK TABLE public.episode_catalog_entries IN ACCESS EXCLUSIVE MODE;
+            EXIT;
+        EXCEPTION WHEN lock_not_available OR deadlock_detected THEN
+            PERFORM pg_sleep(0.05);
+        END;
+    END LOOP;
+    PERFORM set_config('lock_timeout', previous_timeout, true);
+END;
+$$;
+-- +goose StatementEnd
+
 -- +goose StatementBegin
 CREATE OR REPLACE FUNCTION public.refresh_episode_catalog_entry(p_episode_id text, p_media_folder_id integer)
 RETURNS void
