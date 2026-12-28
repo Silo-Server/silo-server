@@ -433,7 +433,21 @@ func (e *Engine) rebuildTasteProfile(ctx context.Context, userID int, profileID 
 	}
 	signalCounts[signalCountPositiveTitles] = levelTitles
 
-	if err := e.repo.UpsertTasteProfile(ctx, userID, profileID, profile, signalCounts, maxContentRating, started); err != nil {
+	positiveIDs := make([]string, len(positiveItems))
+	for i, item := range positiveItems {
+		positiveIDs[i] = item.itemID
+	}
+	titles, err := e.repo.readTitleTerms(ctx, positiveIDs)
+	if err != nil {
+		return false, err
+	}
+	counts, err := e.repo.countTitleTerms(ctx, titles)
+	if err != nil {
+		return false, err
+	}
+	terms := buildTasteTerms(positiveItems, titles, counts)
+
+	if err := e.repo.UpsertTasteProfile(ctx, userID, profileID, profile, terms, signalCounts, maxContentRating, started); err != nil {
 		return false, fmt.Errorf("upsert taste profile: %w", err)
 	}
 
