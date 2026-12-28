@@ -81,7 +81,7 @@ function ProfileAppearancePanel({
     save,
   );
   const value = useMemo(() => ({ ...appearance, position }), [appearance, position]);
-  const fixed = onScreen?.blocked === "track";
+  const fixed = onScreen?.fixedTrack === true;
 
   const update = useCallback(
     (patch: Partial<SubtitleAppearance>) => {

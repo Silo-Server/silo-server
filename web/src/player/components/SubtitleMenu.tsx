@@ -427,13 +427,20 @@ export function SubtitleMenu({
                       role="menuitemradio"
                       type="button"
                       aria-checked={current}
-                      className="hud-mini-btn aria-checked:bg-white! aria-checked:text-black!"
-                      onClick={() => move.pickPreset(option.value)}
+                      aria-disabled={move.fixedTrack}
+                      className="hud-mini-btn aria-checked:bg-white! aria-checked:text-black! aria-disabled:cursor-default aria-disabled:opacity-60"
+                      onClick={() => {
+                        if (!move.fixedTrack) move.pickPreset(option.value);
+                      }}
                     >
                       {option.label}
                     </button>
                   );
                 })}
+                {/* The row below says so where moving is offered. */}
+                {move.fixedTrack && !(move.canMove && move.blocked === "track") && (
+                  <span className="hud-item-secondary w-full">{moveBlockedText(t, "track")}</span>
+                )}
               </div>
             )}
             {move?.canMove && (
@@ -468,12 +475,16 @@ export function SubtitleMenu({
                 </span>
               </button>
             )}
-            {move?.canMove && isMoved(move.place) && (
+            {/* Kept while there is nothing to reset: the menu grows upwards, so
+                a row that goes would move the presets away from a second click. */}
+            {move?.canMove && (
               <button
                 role="menuitem"
                 type="button"
-                className="hud-item"
+                className="hud-item aria-disabled:cursor-default aria-disabled:opacity-60"
+                aria-disabled={!isMoved(move.place)}
                 onClick={() => {
+                  if (!isMoved(move.place)) return;
                   setOpen(false);
                   move.reset();
                 }}

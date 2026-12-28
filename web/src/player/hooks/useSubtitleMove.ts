@@ -29,6 +29,8 @@ export interface SubtitleMoveRow {
   /** Where the text is drawn, once that is known. */
   drawn: DrawnSubtitle | undefined;
   pickPreset: (position: SubtitlePreset) => void;
+  /** A bitmap, styled or burned-in track, which neither presets nor moves change. */
+  fixedTrack: boolean;
   /** Whether the server stores a place, so moving is offered at all. */
   canMove: boolean;
   blocked: SubtitleMoveBlock;
@@ -187,8 +189,8 @@ export function useSubtitleMove({
             position,
             place: fixedTrack ? UNMOVED : place,
             drawn: drawnOnScreen,
-            // Subtitles that follow only the preset leave the text's place be.
-            pickPreset: (next) => pickPreset(next, { keepPlace: fixedTrack }),
+            pickPreset,
+            fixedTrack,
             canMove,
             blocked,
             begin,
