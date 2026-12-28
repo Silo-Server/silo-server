@@ -342,9 +342,9 @@ Every 2 seconds the monitor flushes reported changes:
    reconciled at once.
    A targeted scan leaves files listed under an unreachable or empty library
    root because it may have lost its mount ([Missing files](missing-files.md)).
-   If a full scan of an audiobook, ebook, manga or podcast library finds no
-   media, the operator must confirm cleanup before Silo marks the files
-   missing, even if the folders are still there.
+   If a full scan of any library finds no media, the operator must confirm
+   cleanup before Silo marks the files missing, even if the folders are still
+   there.
 2. A `scantrigger.RequestError` (a non-media file, a path that vanished again,
    an offline root) is an expected skip. Other resolve errors are retried once
    on the next flush, then dropped with a warning. A local metadata sidecar
