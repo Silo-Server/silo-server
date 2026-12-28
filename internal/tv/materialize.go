@@ -326,7 +326,8 @@ func (r *Repository) writeSchedule(ctx context.Context, rule Rule, content Conte
 }
 
 // playableSlots is the slots of stored programs, without one on air whose
-// file has been deleted or marked missing.
+// file has been deleted or marked missing. It names the slots' files in the
+// candidates that are other versions of them (Candidate.Aired).
 func (r *Repository) playableSlots(ctx context.Context, stored []Program, byFile map[int]*Candidate, now time.Time) ([]Slot, error) {
 	slots := make([]Slot, 0, len(stored))
 	for _, program := range stored {
@@ -342,7 +343,59 @@ func (r *Repository) playableSlots(ctx context.Context, stored []Program, byFile
 		}
 		slots = append(slots, slot)
 	}
-	return slots, nil
+	return slots, r.matchAired(ctx, slots, byFile, now)
+}
+
+// matchAired adds the files of started slots that are no candidates to the
+// candidates of the same movie or episode. A rule that changes which version it
+// schedules would lose its place without it.
+func (r *Repository) matchAired(ctx context.Context, slots []Slot, byFile map[int]*Candidate, now time.Time) error {
+	var gone []int
+	for _, slot := range slots {
+		if !slot.StartAt.After(now) && byFile[slot.FileID] == nil {
+			gone = append(gone, slot.FileID)
+		}
+	}
+	if len(gone) == 0 || len(byFile) == 0 {
+		return nil
+	}
+	type program struct {
+		item            string
+		season, episode int
+	}
+	rows, err := r.db.Query(ctx, `
+		SELECT mf.id, COALESCE(e.series_id, mf.content_id, ''), COALESCE(e.season_number, 0), COALESCE(e.episode_number, 0)
+		FROM media_files mf LEFT JOIN episodes e ON e.content_id = mf.episode_id
+		WHERE mf.id = ANY($1)`, gone)
+	if err != nil {
+		return storeError(err)
+	}
+	defer rows.Close()
+	aired := map[program][]int{}
+	for rows.Next() {
+		var (
+			id int
+			p  program
+		)
+		if err := rows.Scan(&id, &p.item, &p.season, &p.episode); err != nil {
+			return storeError(err)
+		}
+		aired[p] = append(aired[p], id)
+	}
+	if err := rows.Err(); err != nil {
+		return storeError(err)
+	}
+	for _, c := range byFile {
+		p := program{item: c.ItemID}
+		if c.SeasonNumber != nil {
+			p.season = *c.SeasonNumber
+		}
+		if c.EpisodeNumber != nil {
+			p.episode = *c.EpisodeNumber
+		}
+		c.Aired = aired[p]
+	}
+	return nil
 }
 
 // rotationProgress is how far a channel's shows have come, as last stored.
@@ -366,7 +419,9 @@ func (r *Repository) layOut(ctx context.Context, rule Rule, content Content, can
 		return nil, false, err
 	}
 	timeline, reached, capped := RebuildRotation(rule, *content.Rotation, candidates, slots, progress, now, window)
-	if !reached.Through.Equal(progress.Through) {
+	// The movies' place also moves without a new slot, when the last one is
+	// drawn anew (redrawMovie): the next build goes on from this timeline.
+	if !reached.Through.Equal(progress.Through) || reached.Movies != progress.Movies {
 		raw, err := json.Marshal(reached)
 		if err != nil {
 			return nil, false, err

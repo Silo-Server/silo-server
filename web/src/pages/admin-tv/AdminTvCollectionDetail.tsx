@@ -75,7 +75,7 @@ import { LoadedRecord, type LoadedRecordText } from "./LoadedRecord";
 import { PanelSummary } from "./PanelSummary";
 import { rebase, useGuardedEditor, useSingleFlight } from "./useGuardedEditor";
 
-const LIST = "/admin/tv/collections";
+const LIST = "/admin/live/collections";
 
 const LOAD_TEXT: LoadedRecordText = {
   notFoundTitle: "web.admin.tv.collections.notFoundTitle",

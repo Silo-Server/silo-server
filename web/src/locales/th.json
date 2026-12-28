@@ -48890,6 +48890,255 @@
       "pluralType": "cardinal"
     }
   ],
+  "web.admin.insights.wrapped.audience": [
+    {
+      "type": 0,
+      "value": "โปรไฟล์ที่มีการเล่นมากที่สุดพร้อมเวลาที่รับชม"
+    }
+  ],
+  "web.admin.insights.wrapped.busiest": [
+    {
+      "type": 0,
+      "value": "วันในสัปดาห์และชั่วโมงที่มีเวลารับชมมากที่สุด"
+    }
+  ],
+  "web.admin.insights.wrapped.busiestNote": [
+    {
+      "type": 0,
+      "value": "รับชม "
+    },
+    {
+      "type": 1,
+      "value": "duration"
+    },
+    {
+      "type": 0,
+      "value": " ในเซสชันที่เริ่มในช่วงเวลานี้"
+    }
+  ],
+  "web.admin.insights.wrapped.cardEpisodePlays": [
+    {
+      "type": 0,
+      "value": "การเล่นตอน"
+    }
+  ],
+  "web.admin.insights.wrapped.cardMoviePlays": [
+    {
+      "type": 0,
+      "value": "การเล่นภาพยนตร์"
+    }
+  ],
+  "web.admin.insights.wrapped.episodePlays": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "การเล่นตอน "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " ครั้ง"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.insights.wrapped.inviteDescription": [
+    {
+      "type": 0,
+      "value": "ย้อนดูกิจกรรมการรับชมตลอดทั้งปีของทุกโปรไฟล์ในเซิร์ฟเวอร์นี้"
+    }
+  ],
+  "web.admin.insights.wrapped.inviteTitle": [
+    {
+      "type": 0,
+      "value": "Server Wrapped ปี "
+    },
+    {
+      "type": 1,
+      "value": "year"
+    },
+    {
+      "type": 0,
+      "value": " มาแล้ว"
+    }
+  ],
+  "web.admin.insights.wrapped.inviteWatch": [
+    {
+      "type": 0,
+      "value": "ดู Server Wrapped"
+    }
+  ],
+  "web.admin.insights.wrapped.mix": [
+    {
+      "type": 0,
+      "value": "การเล่นภาพยนตร์และตอน"
+    }
+  ],
+  "web.admin.insights.wrapped.mixNote": [
+    {
+      "type": 0,
+      "value": "รวมการเล่นซ้ำ โดยนับการเล่นต่อเป็นการเล่นครั้งเดียว"
+    }
+  ],
+  "web.admin.insights.wrapped.moviePlays": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "การเล่นภาพยนตร์ "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " ครั้ง"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.insights.wrapped.peak": [
+    {
+      "type": 0,
+      "value": "สตรีมพร้อมกันสูงสุด"
+    }
+  ],
+  "web.admin.insights.wrapped.peakCoverage": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "มีข้อมูลตัวอย่างจากเซิร์ฟเวอร์ "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " วันตามเวลา UTC การสุ่มตัวอย่างอาจพลาดช่วงสูงสุดที่สั้น ๆ"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.insights.wrapped.peakStreams": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "สตรีมพร้อมกัน "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " รายการ"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.insights.wrapped.people": [
+    {
+      "type": 0,
+      "value": "ดูโปรไฟล์ทั้งหมดในข้อมูลเชิงลึก"
+    }
+  ],
+  "web.admin.insights.wrapped.profiles": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "โปรไฟล์ที่ใช้งาน "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " โปรไฟล์"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.insights.wrapped.serverCoverage": [
+    {
+      "type": 0,
+      "value": "ยอดรวมของเซิร์ฟเวอร์นับเซสชันที่บันทึกไว้ทั้งหมด รวมถึงรายการที่ไม่อยู่ในประวัติส่วนตัวแล้ว"
+    }
+  ],
+  "web.admin.insights.wrapped.serverRhythm": [
+    {
+      "type": 0,
+      "value": "เวลาที่รับชมรายเดือน"
+    }
+  ],
+  "web.admin.insights.wrapped.serverTime": [
+    {
+      "type": 0,
+      "value": "เวลาที่รับชมของทุกโปรไฟล์"
+    }
+  ],
+  "web.admin.insights.wrapped.serverTitle": [
+    {
+      "type": 0,
+      "value": "Wrapped ของเซิร์ฟเวอร์"
+    }
+  ],
+  "web.admin.insights.wrapped.topMovies": [
+    {
+      "type": 0,
+      "value": "ภาพยนตร์ในคลังที่มีเวลารับชมมากที่สุด"
+    }
+  ],
+  "web.admin.insights.wrapped.topShows": [
+    {
+      "type": 0,
+      "value": "ซีรีส์ในคลังที่มีเวลารับชมมากที่สุด"
+    }
+  ],
   "web.admin.issues.activity.reporter": [
     {
       "type": 0,
@@ -64225,6 +64474,12 @@
     {
       "type": 0,
       "value": "ปิด"
+    }
+  ],
+  "web.admin.settings.ai.features.watchCompanionDescription": [
+    {
+      "type": 0,
+      "value": "ให้ผู้ชมใช้ “เพิ่งพูด” ในโปรแกรมเล่นเพื่อดูบรรทัดล่าสุดที่มีการพูด โดยไม่ใช้ AI ส่วนบทสรุปและคำถามใน “ถาม” ต้องใช้โมเดลข้อความและต้องเปิด “ประมวลผลบทสนทนา” ในการตั้งค่าของแต่ละคลังด้วย"
     }
   ],
   "web.admin.settings.ai.jobs.embeddings": [
@@ -87191,6 +87446,12 @@
       "value": "ล้างภาพของสื่อที่นำออกแล้ว"
     }
   ],
+  "web.admin.tasks.task.cleanup_scan_runs.name": [
+    {
+      "type": 0,
+      "value": "ล้างรอบการสแกน"
+    }
+  ],
   "web.admin.tasks.task.cleanup_task_history.description": [
     {
       "type": 0,
@@ -87218,7 +87479,7 @@
   "web.admin.tasks.task.database_maintenance.description": [
     {
       "type": 0,
-      "value": "ล้างล็อกกิจกรรมและล็อกนโยบาย ประวัติงาน เหตุการณ์ Autoscan เซสชันการเข้าสู่ระบบ คำขอลงชื่อเข้าใช้ของอุปกรณ์ โฟลว์การลงชื่อเข้าใช้ OAuth เหตุการณ์ดัชนีการค้นหา และการแจ้งเตือนที่หมดอายุ จากนั้นเตรียมพาร์ทิชันล็อกที่จะใช้ต่อไป"
+      "value": "ล้างล็อกกิจกรรมและล็อกนโยบาย ประวัติงาน เหตุการณ์ Autoscan รอบการสแกน เซสชันการเข้าสู่ระบบ คำขอลงชื่อเข้าใช้ของอุปกรณ์ โฟลว์การลงชื่อเข้าใช้ OAuth เหตุการณ์ดัชนีการค้นหา และการแจ้งเตือนที่หมดอายุ จากนั้นเตรียมพาร์ทิชันล็อกที่จะใช้ต่อไป"
     }
   ],
   "web.admin.tasks.task.database_maintenance.name": [
@@ -87362,7 +87623,7 @@
   "web.admin.tasks.task.reconcile_requests.description": [
     {
       "type": 0,
-      "value": "ตรวจสอบคำขอสื่อที่อนุมัติแล้วและที่กำลังดำเนินการกับ Radarr Sonarr และแคตตาล็อกของ Silo"
+      "value": "ตรวจสอบคำขอสื่อที่อนุมัติแล้วและที่กำลังดำเนินการเทียบกับปลั๊กอินคำขอและแคตตาล็อกของ Silo"
     }
   ],
   "web.admin.tasks.task.reconcile_requests.name": [
@@ -87434,7 +87695,7 @@
   "web.admin.tasks.task.refresh_request_downloads.description": [
     {
       "type": 0,
-      "value": "รีเฟรชความคืบหน้าการดาวน์โหลดของคำขอสื่อที่ Radarr Sonarr หรือปลั๊กอินคำขออื่นกำลังดาวน์โหลด"
+      "value": "รีเฟรชความคืบหน้าการดาวน์โหลดของคำขอสื่อที่ปลั๊กอินคำขอกำลังดาวน์โหลด"
     }
   ],
   "web.admin.tasks.task.refresh_request_downloads.name": [
@@ -92079,6 +92340,48 @@
     {
       "type": 0,
       "value": "แตกต่างกันตามผู้ชม หรือมีเฉพาะตอนเดี่ยว"
+    }
+  ],
+  "web.admin.tv.builder.versions.any": [
+    {
+      "type": 0,
+      "value": "ทุกเวอร์ชัน"
+    }
+  ],
+  "web.admin.tv.builder.versions.anyHelp": [
+    {
+      "type": 0,
+      "value": "ลงกำหนดการภาพยนตร์และตอนทุกรายการที่ตรงกัน รวมถึงรายการที่มีเฉพาะเวอร์ชัน 4K"
+    }
+  ],
+  "web.admin.tv.builder.versions.has4k": [
+    {
+      "type": 0,
+      "value": "มี 4K"
+    }
+  ],
+  "web.admin.tv.builder.versions.has4kHelp": [
+    {
+      "type": 0,
+      "value": "ลงกำหนดการเฉพาะภาพยนตร์และตอนที่มีเวอร์ชัน 4K เท่านั้น ผู้ชมยังดูเวอร์ชันความละเอียดต่ำกว่าได้หากมี"
+    }
+  ],
+  "web.admin.tv.builder.versions.skip4k": [
+    {
+      "type": 0,
+      "value": "ข้ามที่มีแค่ 4K"
+    }
+  ],
+  "web.admin.tv.builder.versions.skip4kHelp": [
+    {
+      "type": 0,
+      "value": "ไม่รวมภาพยนตร์และตอนที่มีเฉพาะเวอร์ชัน 4K ผู้ชมยังดูแบบ 4K ได้เมื่อมีเวอร์ชัน 4K"
+    }
+  ],
+  "web.admin.tv.builder.versions.title": [
+    {
+      "type": 0,
+      "value": "เวอร์ชันที่มี"
     }
   ],
   "web.admin.tv.builder.what.filters": [
@@ -155977,6 +156280,18 @@
       "value": "เรียกดูเรื่องที่ขอได้ และสร้าง ติดตาม และยกเลิกคำขอสื่อ"
     }
   ],
+  "web.settings.apiKeys.scope.tvChannelsRead": [
+    {
+      "type": 0,
+      "value": "ดูช่องทีวีส่วนตัวของโปรไฟล์ กฎการตั้งเวลา และตัวเลือกช่องที่ใช้ได้"
+    }
+  ],
+  "web.settings.apiKeys.scope.tvChannelsWrite": [
+    {
+      "type": 0,
+      "value": "ดูตัวอย่าง สร้าง แก้ไข และลบช่องทีวีส่วนตัวของโปรไฟล์ ต้องใช้ tv:channels:read"
+    }
+  ],
   "web.settings.apiKeys.scope.watchRead": [
     {
       "type": 0,
@@ -172243,6 +172558,256 @@
       "value": "ถัดไป"
     }
   ],
+  "web.tv.personal.bulkDescription": [
+    {
+      "type": 0,
+      "value": "เลือกแนวที่จะสร้างเป็นช่อง ช่องที่มีอยู่แล้วจะไม่ได้เลือกไว้ในตอนแรก"
+    }
+  ],
+  "web.tv.personal.bulkLimit": [
+    {
+      "type": 0,
+      "value": "คุณสร้างช่องได้สูงสุดครั้งละ "
+    },
+    {
+      "type": 1,
+      "value": "limit"
+    },
+    {
+      "type": 0,
+      "value": " ช่อง"
+    }
+  ],
+  "web.tv.personal.conflict": [
+    {
+      "type": 0,
+      "value": "ช่องนี้มีการเปลี่ยนแปลงจากที่อื่น การแก้ไขของคุณยังอยู่ การโหลดซ้ำจะทิ้งการแก้ไขเหล่านั้น"
+    }
+  ],
+  "web.tv.personal.deleteConflict": [
+    {
+      "type": 0,
+      "value": "ช่องนี้มีการเปลี่ยนแปลงจากที่อื่น ตรวจสอบเวอร์ชันที่อัปเดตแล้วก่อนลบ"
+    }
+  ],
+  "web.tv.personal.deleteHelp": [
+    {
+      "type": 0,
+      "value": "การดำเนินการนี้จะนำช่องออกจากผังรายการและรายการโปรด ภาพยนตร์ ซีรีส์ และคอลเลกชันของคุณจะยังคงเดิม"
+    }
+  ],
+  "web.tv.personal.deleteTitle": [
+    {
+      "type": 0,
+      "value": "ลบช่อง "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " ใช่ไหม"
+    }
+  ],
+  "web.tv.personal.editorTitle": [
+    {
+      "type": 0,
+      "value": "แก้ไขช่อง"
+    }
+  ],
+  "web.tv.personal.empty": [
+    {
+      "type": 0,
+      "value": "ไม่มีช่องในผังรายการ"
+    }
+  ],
+  "web.tv.personal.emptyHelp": [
+    {
+      "type": 0,
+      "value": "ดูใน “จัดการช่อง” ว่าช่องเซิร์ฟเวอร์และคอลเลกชันใดซ่อนอยู่"
+    }
+  ],
+  "web.tv.personal.emptyMine": [
+    {
+      "type": 0,
+      "value": "ไม่มีช่องส่วนตัวที่กำลังออกอากาศ"
+    }
+  ],
+  "web.tv.personal.emptyMineHelp": [
+    {
+      "type": 0,
+      "value": "สร้างช่อง หรือตรวจสอบกำหนดการใน “จัดการช่อง”"
+    }
+  ],
+  "web.tv.personal.enable": [
+    {
+      "type": 0,
+      "value": "อนุญาตช่องส่วนตัว"
+    }
+  ],
+  "web.tv.personal.enableHelp": [
+    {
+      "type": 0,
+      "value": "โปรไฟล์ที่เข้าถึงช่องทั้งหมดได้สามารถสร้างช่องส่วนตัวจากภาพยนตร์และซีรีส์ที่ดูได้ โปรไฟล์เด็กสร้างช่องเหล่านี้ไม่ได้ การปิดตัวเลือกนี้จะทำให้ใช้ช่องส่วนตัวไม่ได้โดยไม่ลบช่องเหล่านั้น"
+    }
+  ],
+  "web.tv.personal.estimatedTimes": [
+    {
+      "type": 0,
+      "value": "เวลาเริ่มเป็นเวลาโดยประมาณจนกว่าช่องจะเริ่มออกอากาศ"
+    }
+  ],
+  "web.tv.personal.failed": [
+    {
+      "type": 0,
+      "value": "สร้างกำหนดการไม่ได้ แก้ไขช่องนี้เพื่อลองอีกครั้ง"
+    }
+  ],
+  "web.tv.personal.hiddenHint": [
+    {
+      "type": 0,
+      "value": "แสดงช่องนี้อีกครั้งได้ใน “จัดการช่อง”"
+    }
+  ],
+  "web.tv.personal.hide": [
+    {
+      "type": 0,
+      "value": "ซ่อนช่อง"
+    }
+  ],
+  "web.tv.personal.loadFailed": [
+    {
+      "type": 0,
+      "value": "โหลดช่องไม่ได้"
+    }
+  ],
+  "web.tv.personal.make": [
+    {
+      "type": 0,
+      "value": "สร้างช่อง"
+    }
+  ],
+  "web.tv.personal.manage": [
+    {
+      "type": 0,
+      "value": "จัดการช่อง"
+    }
+  ],
+  "web.tv.personal.manageHelp": [
+    {
+      "type": 0,
+      "value": "การเปลี่ยนแปลงผังรายการจะมีผลกับโปรไฟล์นี้ในทุกอุปกรณ์"
+    }
+  ],
+  "web.tv.personal.mine": [
+    {
+      "type": 0,
+      "value": "ช่องของฉัน"
+    }
+  ],
+  "web.tv.personal.moreOptions": [
+    {
+      "type": 0,
+      "value": "แสดงผลลัพธ์เพิ่มเติม"
+    }
+  ],
+  "web.tv.personal.needsAttention": [
+    {
+      "type": 0,
+      "value": "ไม่มีเรื่องที่เล่นได้ แก้ไขช่องนี้เพื่อเลือกสิ่งที่จะเล่น"
+    }
+  ],
+  "web.tv.personal.new": [
+    {
+      "type": 0,
+      "value": "ช่องใหม่"
+    }
+  ],
+  "web.tv.personal.noHidden": [
+    {
+      "type": 0,
+      "value": "คุณยังไม่ได้ซ่อนช่องใด"
+    }
+  ],
+  "web.tv.personal.noServer": [
+    {
+      "type": 0,
+      "value": "ไม่มีช่องเซิร์ฟเวอร์ที่จะแสดง"
+    }
+  ],
+  "web.tv.personal.optionsFailed": [
+    {
+      "type": 0,
+      "value": "โหลดตัวเลือกไม่ได้ โปรดลองอีกครั้ง"
+    }
+  ],
+  "web.tv.personal.pending": [
+    {
+      "type": 0,
+      "value": "กำลังสร้างกำหนดการ…"
+    }
+  ],
+  "web.tv.personal.saveFailed": [
+    {
+      "type": 0,
+      "value": "อัปเดตช่องไม่ได้"
+    }
+  ],
+  "web.tv.personal.saved": [
+    {
+      "type": 0,
+      "value": "บันทึกช่องแล้ว ตรวจสอบกำหนดการของช่องได้ใน “จัดการช่อง”"
+    }
+  ],
+  "web.tv.personal.scheduleHint": [
+    {
+      "type": 0,
+      "value": "เฉพาะโปรไฟล์นี้เท่านั้นที่เห็นช่องนี้ ช่องจะเล่นต่อไปแม้ในขณะที่คุณไม่อยู่"
+    }
+  ],
+  "web.tv.personal.search": [
+    {
+      "type": 0,
+      "value": "ค้นหาช่องเซิร์ฟเวอร์"
+    }
+  ],
+  "web.tv.personal.server": [
+    {
+      "type": 0,
+      "value": "ช่องเซิร์ฟเวอร์"
+    }
+  ],
+  "web.tv.personal.serverOff": [
+    {
+      "type": 0,
+      "value": "บางแอปอาจแสดงผังรายการว่างเปล่า เปิดช่องเซิร์ฟเวอร์อีกครั้งที่นี่เพื่อให้เห็นช่องเหล่านั้นอีกครั้ง"
+    }
+  ],
+  "web.tv.personal.showHelp": [
+    {
+      "type": 0,
+      "value": "การปิดตัวเลือกนี้จะซ่อนช่องเซิร์ฟเวอร์ทั้งหมด รวมถึงรายการโปรดและช่องที่เพิ่มใหม่ ตัวเลือกที่คุณเลือกไว้ทีละช่องจะยังบันทึกอยู่"
+    }
+  ],
+  "web.tv.personal.showServer": [
+    {
+      "type": 0,
+      "value": "แสดงช่องเซิร์ฟเวอร์"
+    }
+  ],
+  "web.tv.personal.shown": [
+    {
+      "type": 0,
+      "value": "หากยังไม่เห็นช่องนี้ ให้ตรวจสอบคอลเลกชันที่ซ่อนไว้"
+    }
+  ],
+  "web.tv.personal.sourceUnavailable": [
+    {
+      "type": 0,
+      "value": "แหล่งที่มาที่ใช้ไม่ได้"
+    }
+  ],
   "web.tv.picker.all": [
     {
       "type": 0,
@@ -172399,6 +172964,12 @@
     {
       "type": 0,
       "value": "ช่องจะเล่นต่อด้วยรายการถัดไป"
+    }
+  ],
+  "web.tv.player.startFailed.only4K": [
+    {
+      "type": 0,
+      "value": "รายการนี้มีในแบบ 4K เท่านั้น และต้องแปลงรหัสสำหรับอุปกรณ์นี้ แต่การแปลงรหัส 4K ปิดอยู่ในเซิร์ฟเวอร์นี้"
     }
   ],
   "web.tv.player.startFailed.retrying": [
@@ -175793,6 +176364,1067 @@
     {
       "type": 0,
       "value": "โฮสต์"
+    }
+  ],
+  "web.wrapped.actor": [
+    {
+      "type": 0,
+      "value": "ปรากฏบนจอของคุณบ่อยที่สุด"
+    }
+  ],
+  "web.wrapped.actorTitles": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "ปรากฏใน "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " เรื่องที่คุณดู"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.cardDays": [
+    {
+      "type": 0,
+      "value": "วันที่รับชม"
+    }
+  ],
+  "web.wrapped.cardError": [
+    {
+      "type": 0,
+      "value": "สร้างภาพสรุปไม่ได้"
+    }
+  ],
+  "web.wrapped.cardPrivacy": [
+    {
+      "type": 0,
+      "value": "มีเพียงปีและตัวเลขสรุปเท่านั้น โดยไม่มีชื่อโปรไฟล์ ชื่อเรื่อง หรือวันที่รับชม"
+    }
+  ],
+  "web.wrapped.consecutive": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " วันติดต่อกัน"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.coverage": [
+    {
+      "type": 0,
+      "value": "ยอดรวมนับเฉพาะการสตรีมภาพยนตร์และตอนที่แสดงอยู่และบันทึกไว้เท่านั้น ไม่รวมการนำเข้าและการรับชมแบบออฟไลน์"
+    }
+  ],
+  "web.wrapped.days": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "รับชม "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " วัน"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.decade": [
+    {
+      "type": 0,
+      "value": "ยุค "
+    },
+    {
+      "type": 1,
+      "value": "year"
+    }
+  ],
+  "web.wrapped.empty": [
+    {
+      "type": 0,
+      "value": "ไม่มีการรับชมที่บันทึกไว้สำหรับปีนี้"
+    }
+  ],
+  "web.wrapped.episodeRun": [
+    {
+      "type": 0,
+      "value": "จำนวนตอนที่ไม่ซ้ำกันของซีรีส์เรื่องเดียวที่ดูมากที่สุดในหนึ่งวัน"
+    }
+  ],
+  "web.wrapped.episodes": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " ตอน"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.error": [
+    {
+      "type": 0,
+      "value": "โหลด Wrapped ไม่ได้"
+    }
+  ],
+  "web.wrapped.estimated": [
+    {
+      "type": 0,
+      "value": "เวลาที่รับชมที่เก่ากว่าบางส่วนเป็นค่าประมาณ"
+    }
+  ],
+  "web.wrapped.finale": [
+    {
+      "type": 0,
+      "value": "สรุปประจำปี"
+    }
+  ],
+  "web.wrapped.first": [
+    {
+      "type": 0,
+      "value": "สตรีมแรกที่บันทึกไว้บน Silo"
+    }
+  ],
+  "web.wrapped.firstTitle": [
+    {
+      "type": 0,
+      "value": "เรื่องแรกของปี"
+    }
+  ],
+  "web.wrapped.habits.heading": [
+    {
+      "type": 0,
+      "value": "นิสัยการดูของคุณในปีนี้"
+    }
+  ],
+  "web.wrapped.habits.premiere.label": [
+    {
+      "type": 0,
+      "value": "ดูในวันออกอากาศ"
+    }
+  ],
+  "web.wrapped.habits.premiere.line": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "คุณดู "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " ตอนในวันที่ออกอากาศ"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.habits.sampler.label": [
+    {
+      "type": 0,
+      "value": "ดูเรื่องละหนึ่งตอน"
+    }
+  ],
+  "web.wrapped.habits.sampler.line": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "ปีนี้คุณดูเพียงเรื่องละหนึ่งตอนในซีรีส์ "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " เรื่องจากทั้งหมด "
+            },
+            {
+              "type": 1,
+              "value": "total"
+            },
+            {
+              "type": 0,
+              "value": " เรื่อง"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.habits.season.label": [
+    {
+      "type": 0,
+      "value": "ดูจบทั้งซีซั่น"
+    }
+  ],
+  "web.wrapped.habits.season.line": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "คุณดู "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " ซีซั่น "
+            },
+            {
+              "type": 1,
+              "value": "season"
+            },
+            {
+              "type": 0,
+              "value": " ("
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " ตอน) จบภายใน "
+            },
+            {
+              "type": 1,
+              "value": "days"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.habits.weekday.label": [
+    {
+      "type": 0,
+      "value": "วันที่ดูมากที่สุด"
+    }
+  ],
+  "web.wrapped.habits.weekday.line": [
+    {
+      "type": 1,
+      "value": "day"
+    },
+    {
+      "type": 0,
+      "value": " คือวันที่คุณดูมากที่สุด รวม "
+    },
+    {
+      "type": 1,
+      "value": "duration"
+    },
+    {
+      "type": 0,
+      "value": " ตลอดทั้งปี"
+    }
+  ],
+  "web.wrapped.imported": [
+    {
+      "type": 0,
+      "value": "ประวัติแรกที่บันทึกไว้ซึ่งนำเข้าจาก "
+    },
+    {
+      "type": 1,
+      "value": "provider"
+    }
+  ],
+  "web.wrapped.inviteDescription": [
+    {
+      "type": 0,
+      "value": "ย้อนดูเรื่องราวที่เติมเต็มปีของคุณ แล้วดูว่าเรื่องเหล่านั้นบอกอะไรเกี่ยวกับตัวคุณ"
+    }
+  ],
+  "web.wrapped.inviteLater": [
+    {
+      "type": 0,
+      "value": "ไว้ภายหลัง"
+    }
+  ],
+  "web.wrapped.inviteTitle": [
+    {
+      "type": 0,
+      "value": "Silo Wrapped ปี "
+    },
+    {
+      "type": 1,
+      "value": "year"
+    },
+    {
+      "type": 0,
+      "value": " ของคุณมาแล้ว"
+    }
+  ],
+  "web.wrapped.inviteWatch": [
+    {
+      "type": 0,
+      "value": "ดู Wrapped ของฉัน"
+    }
+  ],
+  "web.wrapped.latestTitle": [
+    {
+      "type": 0,
+      "value": "เรื่องล่าสุดของปี"
+    }
+  ],
+  "web.wrapped.mix": [
+    {
+      "type": 0,
+      "value": "ภาพยนตร์และตอนที่สตรีมโดยไม่นับซ้ำ"
+    }
+  ],
+  "web.wrapped.mixNote": [
+    {
+      "type": 0,
+      "value": "แต่ละรายการนับครั้งเดียวเมื่อดูจบหรือสตรีมอย่างน้อย 30 วินาทีในปีนี้"
+    }
+  ],
+  "web.wrapped.monthTotal": [
+    {
+      "type": 0,
+      "value": "รวม "
+    },
+    {
+      "type": 1,
+      "value": "duration"
+    },
+    {
+      "type": 0,
+      "value": " ในเดือน "
+    },
+    {
+      "type": 1,
+      "value": "month"
+    }
+  ],
+  "web.wrapped.monthWinner": [
+    {
+      "type": 0,
+      "value": "ใช้เวลา "
+    },
+    {
+      "type": 1,
+      "value": "duration"
+    },
+    {
+      "type": 0,
+      "value": " กับเรื่องนี้"
+    }
+  ],
+  "web.wrapped.months": [
+    {
+      "type": 0,
+      "value": "เรื่องที่รับชมมากที่สุดในแต่ละเดือน"
+    }
+  ],
+  "web.wrapped.movies": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "ภาพยนตร์ "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " เรื่อง"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.next": [
+    {
+      "type": 0,
+      "value": "ฉากถัดไป"
+    }
+  ],
+  "web.wrapped.origins": [
+    {
+      "type": 0,
+      "value": "จุดเริ่มต้น"
+    }
+  ],
+  "web.wrapped.peakDay": [
+    {
+      "type": 0,
+      "value": "วันที่รับชมมากที่สุดคือ "
+    },
+    {
+      "type": 1,
+      "value": "date"
+    },
+    {
+      "type": 0,
+      "value": " โดยรับชม "
+    },
+    {
+      "type": 1,
+      "value": "duration"
+    }
+  ],
+  "web.wrapped.peakMonth": [
+    {
+      "type": 0,
+      "value": "เดือนที่รับชมมากที่สุดคือ "
+    },
+    {
+      "type": 1,
+      "value": "month"
+    },
+    {
+      "type": 0,
+      "value": " โดยรับชม "
+    },
+    {
+      "type": 1,
+      "value": "duration"
+    }
+  ],
+  "web.wrapped.previous": [
+    {
+      "type": 0,
+      "value": "ฉากก่อนหน้า"
+    }
+  ],
+  "web.wrapped.replay": [
+    {
+      "type": 0,
+      "value": "เล่นซ้ำ"
+    }
+  ],
+  "web.wrapped.rewatch": [
+    {
+      "type": 0,
+      "value": "ภาพยนตร์ที่ดูซ้ำมากที่สุด"
+    }
+  ],
+  "web.wrapped.rhythm": [
+    {
+      "type": 0,
+      "value": "ปีของคุณในแต่ละเดือน"
+    }
+  ],
+  "web.wrapped.saveCard": [
+    {
+      "type": 0,
+      "value": "บันทึก PNG"
+    }
+  ],
+  "web.wrapped.shareCard": [
+    {
+      "type": 0,
+      "value": "แชร์รูปภาพ"
+    }
+  ],
+  "web.wrapped.shareError": [
+    {
+      "type": 0,
+      "value": "แชร์ภาพสรุปไม่ได้ เลือก “บันทึก PNG” เพื่อดาวน์โหลดภาพ"
+    }
+  ],
+  "web.wrapped.step": [
+    {
+      "type": 0,
+      "value": "ฉากที่ "
+    },
+    {
+      "type": 1,
+      "value": "current"
+    },
+    {
+      "type": 0,
+      "value": " จาก "
+    },
+    {
+      "type": 1,
+      "value": "total"
+    }
+  ],
+  "web.wrapped.streak": [
+    {
+      "type": 0,
+      "value": "การรับชมต่อเนื่องที่ยาวที่สุด"
+    }
+  ],
+  "web.wrapped.streakTitle": [
+    {
+      "type": 0,
+      "value": "ดูมากที่สุดในช่วงนั้น: "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "web.wrapped.style.binger.name": [
+    {
+      "type": 0,
+      "value": "อีกแค่ตอนเดียว"
+    }
+  ],
+  "web.wrapped.style.binger.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "คุณดู "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " ตอนภายในวันเดียว"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.binger.tease": [
+    {
+      "type": 0,
+      "value": "ไม่มีใครเชื่อเวลาคุณบอกว่าจะดูแค่ตอนเดียว"
+    }
+  ],
+  "web.wrapped.style.card": [
+    {
+      "type": 0,
+      "value": "สไตล์การดูของฉัน: "
+    },
+    {
+      "type": 1,
+      "value": "style"
+    }
+  ],
+  "web.wrapped.style.cardPrivacy": [
+    {
+      "type": 0,
+      "value": "มีเฉพาะปี ยอดรวมโดยสรุป แผนภูมิรายเดือน และสไตล์การดูของคุณ ไม่รวมชื่อโปรไฟล์ ชื่อเรื่อง และวันที่ดู"
+    }
+  ],
+  "web.wrapped.style.cinephile.name": [
+    {
+      "type": 0,
+      "value": "ภาพยนตร์มาก่อน"
+    }
+  ],
+  "web.wrapped.style.cinephile.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "ปีนี้คุณดูภาพยนตร์ "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " เรื่อง"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.cinephile.tease": [
+    {
+      "type": 0,
+      "value": "เมื่อซีรีส์ชวนให้ดูหลายซีซั่น คุณขอเลือกดูภาพยนตร์แทนอย่างสุภาพ"
+    }
+  ],
+  "web.wrapped.style.explorer.name": [
+    {
+      "type": 0,
+      "value": "อย่างละนิดอย่างละหน่อย"
+    }
+  ],
+  "web.wrapped.style.explorer.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "คุณดูภาพยนตร์และตอนที่แตกต่างกัน "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " รายการ โดยไม่มีรูปแบบใดโดดเด่น"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.explorer.tease": [
+    {
+      "type": 0,
+      "value": "ไม่มีใครดูประวัติของคุณแล้วเดาได้ว่าคุณจะเล่นอะไรต่อ"
+    }
+  ],
+  "web.wrapped.style.heading": [
+    {
+      "type": 0,
+      "value": "สไตล์การดูของคุณ"
+    }
+  ],
+  "web.wrapped.style.loyalist.name": [
+    {
+      "type": 0,
+      "value": "ซีรีส์เดียวทั้งปี"
+    }
+  ],
+  "web.wrapped.style.loyalist.proof": [
+    {
+      "type": 0,
+      "value": "ปีนี้คุณใช้เวลา "
+    },
+    {
+      "type": 1,
+      "value": "duration"
+    },
+    {
+      "type": 0,
+      "value": " ดู "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "web.wrapped.style.loyalist.tease": [
+    {
+      "type": 0,
+      "value": "คุณอาจฮัมเพลงเปิดเรื่องโดยไม่รู้ตัวด้วยซ้ำ"
+    }
+  ],
+  "web.wrapped.style.oldSoul.name": [
+    {
+      "type": 0,
+      "value": "เรื่องใหม่รอได้"
+    }
+  ],
+  "web.wrapped.style.oldSoul.proof": [
+    {
+      "type": 0,
+      "value": "คุณใช้เวลากับเรื่องจากยุค "
+    },
+    {
+      "type": 1,
+      "value": "decade"
+    },
+    {
+      "type": 0,
+      "value": " มากกว่ายุคอื่น"
+    }
+  ],
+  "web.wrapped.style.oldSoul.tease": [
+    {
+      "type": 0,
+      "value": "คุณปล่อยให้คนอื่นลองเรื่องใหม่ไปก่อน ส่วนคุณตรงไปหาเรื่องคลาสสิก"
+    }
+  ],
+  "web.wrapped.style.premiere.name": [
+    {
+      "type": 0,
+      "value": "กดเล่นเป็นคนแรก"
+    }
+  ],
+  "web.wrapped.style.premiere.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "คุณดู "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " ตอนในวันที่ออกอากาศ"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.premiere.tease": [
+    {
+      "type": 0,
+      "value": "ไม่มีใครมีโอกาสสปอยล์ตอนใหม่ให้คุณ"
+    }
+  ],
+  "web.wrapped.style.rewatcher.name": [
+    {
+      "type": 0,
+      "value": "เรื่องโปรดวนซ้ำ"
+    }
+  ],
+  "web.wrapped.style.rewatcher.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "คุณดู "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " ตั้งแต่ต้นจนจบ "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " ครั้ง"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.rewatcher.tease": [
+    {
+      "type": 0,
+      "value": "คุณมีภาพยนตร์ที่ยังไม่เคยดูอยู่เต็มคลัง แต่ก็ยังเลือกเรื่องนี้"
+    }
+  ],
+  "web.wrapped.style.ritual.name": [
+    {
+      "type": 0,
+      "value": "ตรงเวลาทุกวัน"
+    }
+  ],
+  "web.wrapped.style.ritual.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "สถิติดูต่อเนื่องยาวที่สุดของคุณคือ "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " วัน"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.ritual.tease": [
+    {
+      "type": 0,
+      "value": "คุณกดเล่นทุกวันได้ตรงเวลากว่ารถไฟส่วนใหญ่"
+    }
+  ],
+  "web.wrapped.style.sampler.name": [
+    {
+      "type": 0,
+      "value": "ลองทุกซีรีส์"
+    }
+  ],
+  "web.wrapped.style.sampler.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "ปีนี้คุณดูเรื่องละหนึ่งตอนในซีรีส์ "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " เรื่องจากทั้งหมด "
+            },
+            {
+              "type": 1,
+              "value": "total"
+            },
+            {
+              "type": 0,
+              "value": " เรื่อง"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.sampler.tease": [
+    {
+      "type": 0,
+      "value": "คุณให้โอกาสซีรีส์มากมายก่อนตัดสินใจว่าเรื่องไหนควรได้ดูต่อ"
+    }
+  ],
+  "web.wrapped.style.season.name": [
+    {
+      "type": 0,
+      "value": "ดูทั้งซีซั่นต่อเนื่อง"
+    }
+  ],
+  "web.wrapped.style.season.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "คุณดู "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " จบทั้งซีซั่น ("
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " ตอน) ภายใน "
+            },
+            {
+              "type": 1,
+              "value": "days"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.season.tease": [
+    {
+      "type": 0,
+      "value": "เมื่อทั้งซีซั่นพร้อมให้ดู คุณก็ไม่เห็นเหตุผลที่จะดูกระจายไปหลายเดือน"
+    }
+  ],
+  "web.wrapped.taste": [
+    {
+      "type": 0,
+      "value": "รสนิยมของคุณตามเวลาที่รับชม"
+    }
+  ],
+  "web.wrapped.time": [
+    {
+      "type": 0,
+      "value": "เวลาที่คุณใช้รับชม"
+    }
+  ],
+  "web.wrapped.title": [
+    {
+      "type": 0,
+      "value": "Silo Wrapped"
+    }
+  ],
+  "web.wrapped.topMovies": [
+    {
+      "type": 0,
+      "value": "ภาพยนตร์ที่มีเวลารับชมมากที่สุด"
+    }
+  ],
+  "web.wrapped.topShows": [
+    {
+      "type": 0,
+      "value": "ซีรีส์ที่มีเวลารับชมมากที่สุด"
+    }
+  ],
+  "web.wrapped.usualHour": [
+    {
+      "type": 0,
+      "value": "ชั่วโมงที่คุณเริ่มรับชมบ่อยที่สุดคือ "
+    },
+    {
+      "type": 1,
+      "value": "hour"
+    }
+  ],
+  "web.wrapped.watches": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "รับชมแยกกัน "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " ครั้ง"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.year": [
+    {
+      "type": 0,
+      "value": "ปีของ Wrapped"
     }
   ]
 }

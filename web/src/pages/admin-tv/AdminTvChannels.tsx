@@ -309,7 +309,7 @@ function ChannelsPage() {
         const copy = await duplicateAdminTvChannel(channel.id, {}, authority);
         void invalidate();
         toast.success(t("web.admin.tv.builder.list.duplicated", { name: copy.channel.value.name }));
-        navigate(`/admin/tv/channels/${encodeURIComponent(copy.channel.value.id)}`);
+        navigate(`/admin/live/channels/${encodeURIComponent(copy.channel.value.id)}`);
       } catch (err) {
         setError(
           isTvLimitReached(err)

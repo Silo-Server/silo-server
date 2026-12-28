@@ -74,7 +74,7 @@ export function ChannelCollectionsPanel({
         {t("web.admin.tv.builder.memberships.groupHelp")}
         <Link
           className={cn("text-foreground ms-1.5 underline underline-offset-2", TOUCH_HIT_AREA)}
-          to="/admin/tv/collections"
+          to="/admin/live/collections"
         >
           {t("web.admin.tv.builder.memberships.manage")}
         </Link>
