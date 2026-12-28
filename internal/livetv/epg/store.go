@@ -362,13 +362,25 @@ func (s *Store) sealConfig(id string, config *livetv.GuideSourceConfig, current 
 }
 
 func (s *Store) Config(ctx context.Context, id string) (livetv.GuideSourceConfig, int64, error) {
+	return s.config(ctx, id, false)
+}
+
+func (s *Store) EnabledConfig(ctx context.Context, id string) (livetv.GuideSourceConfig, int64, error) {
+	return s.config(ctx, id, true)
+}
+
+func (s *Store) config(ctx context.Context, id string, requireEnabled bool) (livetv.GuideSourceConfig, int64, error) {
 	var (
+		enabled    bool
 		ciphertext string
 		generation int64
 	)
-	err := s.pool.QueryRow(ctx, `SELECT config_ciphertext, config_generation FROM tv_epg_sources WHERE id = $1`, id).Scan(&ciphertext, &generation)
+	err := s.pool.QueryRow(ctx, `SELECT enabled, config_ciphertext, config_generation FROM tv_epg_sources WHERE id = $1`, id).Scan(&enabled, &ciphertext, &generation)
 	if err != nil {
 		return livetv.GuideSourceConfig{}, 0, storeError(err)
+	}
+	if requireEnabled && !enabled {
+		return livetv.GuideSourceConfig{}, 0, livetv.ErrNotAvailable
 	}
 	if ciphertext == "" || s.cipher == nil {
 		// Cleared by a restore that had no address for it.
@@ -440,7 +452,8 @@ func (s *Store) ReplaceGuideChannels(ctx context.Context, id string, generation 
 			[]string{"epg_source_id", "channel_key", "display_names", "icon_ciphertext", "declarations", "declared"}, pgx.CopyFromRows(rows)); err != nil {
 			return err
 		}
-		_, err = tx.Exec(ctx, `UPDATE tv_epg_sources SET channels_generation = channels_generation + 1 WHERE id = $1`, id)
+		_, err = tx.Exec(ctx, `UPDATE tv_epg_sources SET channels_generation = channels_generation + 1,
+			channels_config_generation = $2 WHERE id = $1`, id, generation)
 		return err
 	})
 	return storeError(err)

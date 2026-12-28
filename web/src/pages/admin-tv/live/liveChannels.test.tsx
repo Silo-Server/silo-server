@@ -151,7 +151,7 @@ describe("a source's channels", () => {
 
   it("reads only the page shown, and pages on the server", async () => {
     serveChannels(many());
-    open("/admin/tv/sources/s1");
+    open("/admin/live/sources/s1");
 
     expect(await screen.findByText("Channel 1")).toBeVisible();
     expect(screen.getAllByRole("switch", { name: /^Enable Channel/ })).toHaveLength(50);
@@ -170,7 +170,7 @@ describe("a source's channels", () => {
       {},
       2,
     );
-    open("/admin/tv/sources/s1");
+    open("/admin/live/sources/s1");
     await screen.findByText("Channel 1");
     fireEvent.click(screen.getByRole("combobox", { name: "Show" }));
     fireEvent.click(await screen.findByRole("option", { name: "Disabled" }));
@@ -185,7 +185,7 @@ describe("a source's channels", () => {
 
   it("searches on the server once typing pauses, and keeps what is chosen", async () => {
     serveChannels(many(), {}, SHORT_PAGE);
-    open("/admin/tv/sources/s1");
+    open("/admin/live/sources/s1");
 
     expect(await screen.findByText("Channel 1")).toBeVisible();
     fireEvent.change(screen.getByRole("searchbox", { name: "Search channels" }), {
@@ -212,7 +212,7 @@ describe("a source's channels", () => {
         return new Promise((resolve) => (hold = resolve));
       return answer(op as never, options as never);
     }) as never);
-    open("/admin/tv/sources/s1");
+    open("/admin/live/sources/s1");
 
     await screen.findByText("Channel 1");
     expect(screen.getByRole("button", { name: "Next page" })).toBeEnabled();
@@ -228,7 +228,7 @@ describe("a source's channels", () => {
 
   it("forgets a whole choice when what the list shows changes, and says what it covers", async () => {
     serveChannels(many(), {}, SHORT_PAGE);
-    open("/admin/tv/sources/s1");
+    open("/admin/live/sources/s1");
     const bar = () => screen.getByRole("group", { name: "Selected channels" });
 
     fireEvent.click(await screen.findByRole("button", { name: "Select all 631" }));
@@ -263,7 +263,7 @@ describe("a source's channels", () => {
     serveChannels([channel(1), channel(2), channel(3)], {
       [PATCH_SOURCE]: () => source({ enabled: true, etag: '"s2"' }),
     });
-    open("/admin/tv/sources/s1");
+    open("/admin/live/sources/s1");
 
     fireEvent.click(await screen.findByRole("checkbox", { name: "Select Channel 1" }));
     fireEvent.click(screen.getByRole("checkbox", { name: "Select Channel 2" }));
@@ -287,7 +287,7 @@ describe("a source's channels", () => {
       { [SWITCH]: () => new Promise((resolve) => (finish = resolve)) },
       SHORT_PAGE,
     );
-    open("/admin/tv/sources/s1");
+    open("/admin/live/sources/s1");
 
     await screen.findByText("Channel 1");
     fireEvent.click(screen.getByRole("combobox", { name: "Source group" }));
@@ -305,7 +305,7 @@ describe("a source's channels", () => {
 
   it("asks the server for a state and a group", async () => {
     serveChannels(many(), {}, SHORT_PAGE);
-    open("/admin/tv/sources/s1");
+    open("/admin/live/sources/s1");
 
     await screen.findByText("Channel 1");
     fireEvent.click(screen.getByRole("combobox", { name: "Show" }));
@@ -320,7 +320,7 @@ describe("a source's channels", () => {
 
   it("turns a whole source on in one switch", async () => {
     serveChannels(many(), {}, SHORT_PAGE);
-    open("/admin/tv/sources/s1");
+    open("/admin/live/sources/s1");
 
     fireEvent.click(await screen.findByRole("button", { name: "Select all 631" }));
     expect(await screen.findByText("631 selected")).toBeVisible();
@@ -349,7 +349,7 @@ describe("a source's channels", () => {
       },
       SHORT_PAGE,
     );
-    open("/admin/tv/sources/s1");
+    open("/admin/live/sources/s1");
 
     await screen.findByText("Channel 1");
     fireEvent.click(screen.getByRole("combobox", { name: "Source group" }));
@@ -372,7 +372,7 @@ describe("a source's channels", () => {
   it("switches off no more of a source than the question said", async () => {
     const list = many().map((c) => ({ ...c, enabled: true }));
     serveChannels(list, {}, SHORT_PAGE);
-    open("/admin/tv/sources/s1");
+    open("/admin/live/sources/s1");
     fireEvent.click(await screen.findByRole("button", { name: "Select all 631" }));
     // A refresh adds channels the page has not read.
     for (let i = 0; i < 80; i++) list.push(channel(700 + i, { enabled: true }));
@@ -388,7 +388,7 @@ describe("a source's channels", () => {
     const list = [1, 2, 3].map((n) => channel(n, { enabled: true }));
     const viewers = [{ session_id: "w", channel_id: "ch-2", state: "ready" }];
     serveChannels(list, { [STREAMS]: () => ({ ingests: [], resting: [], viewers }) });
-    open("/admin/tv/sources/s1");
+    open("/admin/live/sources/s1");
     const whole = await screen.findByRole("checkbox", { name: "Select all shown" });
     await waitFor(() => expect(whole).toBeEnabled());
     fireEvent.click(whole);
@@ -411,7 +411,7 @@ describe("a source's channels", () => {
   it("says when nothing is left to turn off, and asks nothing by itself afterwards", async () => {
     const list = many().map((c) => ({ ...c, enabled: true }));
     serveChannels(list, {}, SHORT_PAGE);
-    open("/admin/tv/sources/s1");
+    open("/admin/live/sources/s1");
     await screen.findByText("Channel 1");
     fireEvent.click(screen.getByRole("combobox", { name: "Show" }));
     fireEvent.click(await screen.findByRole("option", { name: "Enabled" }));
@@ -436,7 +436,7 @@ describe("a source's channels", () => {
   it("switches all of a search and a state, and asks again when they keep another number", async () => {
     const list = many().map((c) => ({ ...c, enabled: true }));
     serveChannels(list, {}, 2);
-    open("/admin/tv/sources/s1");
+    open("/admin/live/sources/s1");
 
     await screen.findByText("Channel 1");
     fireEvent.change(screen.getByRole("searchbox", { name: "Search channels" }), {
@@ -466,7 +466,7 @@ describe("a source's channels", () => {
 
   it("turns a whole group on as that group", async () => {
     serveChannels(many(), {}, SHORT_PAGE);
-    open("/admin/tv/sources/s1");
+    open("/admin/live/sources/s1");
 
     await screen.findByText("Channel 1");
     fireEvent.click(screen.getByRole("combobox", { name: "Source group" }));
@@ -483,7 +483,7 @@ describe("a source's channels", () => {
 
   it("turns chosen channels on by id, and one channel by its switch", async () => {
     serveChannels([channel(1), channel(2), channel(3)]);
-    open("/admin/tv/sources/s1");
+    open("/admin/live/sources/s1");
 
     fireEvent.click(await screen.findByRole("checkbox", { name: "Select Channel 1" }));
     fireEvent.click(screen.getByRole("checkbox", { name: "Select Channel 3" }));
@@ -505,7 +505,7 @@ describe("a source's channels", () => {
         throw v2Problem(503, "unavailable", "Try again.");
       },
     });
-    open("/admin/tv/sources/s1");
+    open("/admin/live/sources/s1");
 
     fireEvent.click(await screen.findByRole("checkbox", { name: "Select Channel 1" }));
     const reads = queries().length;
@@ -520,7 +520,7 @@ describe("a source's channels", () => {
     serveChannels([channel(1), channel(2)], {
       [SWITCH]: () => new Promise((resolve) => (finish = resolve)),
     });
-    open("/admin/tv/sources/s1");
+    open("/admin/live/sources/s1");
 
     fireEvent.click(await screen.findByRole("checkbox", { name: "Select Channel 1" }));
     fireEvent.click(screen.getByRole("button", { name: "Enable" }));
@@ -535,7 +535,7 @@ describe("a source's channels", () => {
   it("shows every channel again when the group it was narrowed to is gone", async () => {
     const list = [channel(1, { source_group: "News" }), channel(2, { source_group: "Sports" })];
     serveChannels(list);
-    open("/admin/tv/sources/s1");
+    open("/admin/live/sources/s1");
 
     fireEvent.click(await screen.findByRole("combobox", { name: "Source group" }));
     fireEvent.click(await screen.findByRole("option", { name: "News" }));
@@ -554,7 +554,7 @@ describe("a source's channels", () => {
         return page([tvCollection()]);
       },
     });
-    open("/admin/tv/sources/s1");
+    open("/admin/live/sources/s1");
 
     fireEvent.click(await screen.findByRole("checkbox", { name: "Select Channel 1" }));
     fireEvent.click(await screen.findByRole("button", { name: "Add to collection" }));
@@ -574,7 +574,7 @@ describe("a source's channels", () => {
       [put]: (options) =>
         tvCollection({ channel_ids: (options.body as { channel_ids: string[] }).channel_ids }),
     });
-    open("/admin/tv/sources/s1");
+    open("/admin/live/sources/s1");
 
     await screen.findByText("Channel 1");
     fireEvent.click(screen.getByRole("checkbox", { name: "Select all shown" }));
@@ -599,7 +599,7 @@ describe("a source's channels", () => {
         throw v2Problem(412, "precondition_failed", "changed");
       },
     });
-    open("/admin/tv/sources/s1");
+    open("/admin/live/sources/s1");
 
     fireEvent.click(await screen.findByRole("checkbox", { name: "Select Channel 1" }));
     fireEvent.click(screen.getByRole("button", { name: "Add to collection" }));
@@ -626,7 +626,7 @@ describe("a source's channels", () => {
         return { ...made, channel_ids: (options.body as { channel_ids: string[] }).channel_ids };
       },
     });
-    open("/admin/tv/sources/s1");
+    open("/admin/live/sources/s1");
 
     await screen.findByText("Channel 1");
     fireEvent.click(screen.getByRole("checkbox", { name: "Select all shown" }));
@@ -670,7 +670,7 @@ describe("a source's channels", () => {
           }),
         ]),
     });
-    open("/admin/tv/sources/s1");
+    open("/admin/live/sources/s1");
 
     await screen.findByText("Channel 1");
     fireEvent.click(screen.getByRole("checkbox", { name: "Select all shown" }));

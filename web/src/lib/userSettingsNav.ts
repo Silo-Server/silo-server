@@ -2,7 +2,6 @@ import {
   ArrowDownUp,
   Bell,
   Bookmark,
-  Cast,
   Clapperboard,
   Clock,
   Cloud,
@@ -13,6 +12,7 @@ import {
   MonitorSmartphone,
   PanelTop,
   Play,
+  Plug,
   Server,
   ShieldCheck,
   Sparkles,
@@ -456,7 +456,7 @@ const USER_SETTINGS_GROUPS: UserSettingsNavGroupSource[] = [
       {
         path: "connect-apps",
         label: "web.settings.connectApps.title",
-        icon: Cast,
+        icon: Plug,
         description: "web.settings.nav.connectApps.description",
         keywords: [
           "jellyfin",

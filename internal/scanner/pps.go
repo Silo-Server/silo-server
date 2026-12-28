@@ -37,7 +37,7 @@ func DetectMultiplePPSH264(ctx context.Context, ffmpegPath, filePath string) (bo
 		"-v", "error",
 		"-t", fmt.Sprintf("%d", copySafetyScanSeconds),
 		"-i", filePath,
-		"-map", "0:v:0",
+		"-map", "0:V:0",
 		"-c:v", "copy",
 		"-bsf:v", "filter_units=pass_types=8",
 		"-f", "h264",

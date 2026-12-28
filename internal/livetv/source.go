@@ -57,9 +57,9 @@ type Location struct {
 
 // TunerConfig reaches a network tuner that answers the discovery documents
 // discover.json and lineup.json and serves a channel as a transport stream
-// over HTTP. BaseURL is the device's origin. A tuner source may be on a
-// private network without any switch, and reaches that one device only, on
-// any of its ports: its adapter refuses every lineup address that is not on
+// over HTTP. BaseURL includes the device's optional path prefix. A tuner may
+// be on a private network without any switch. Remote devices can serve
+// streams on other ports. The adapter refuses lineup addresses outside
 // BaseURL's host (SameDevice, RejectOtherHost) and makes its client with
 // AddressPolicy.DeviceHost. AddressPolicy has the whole rule.
 //
@@ -86,8 +86,8 @@ type PlaylistConfig struct {
 	// AllowPrivate lets the source reach addresses on private networks:
 	// any of them, not only the one its address names, since a redirect
 	// may lead anywhere. Without it only public addresses are reached.
-	// Loopback, link-local and metadata addresses and the server's own
-	// are refused either way (AddressPolicy).
+	// Loopback, link-local and metadata addresses are always refused. On
+	// this server only the configured host and port can qualify (AddressPolicy).
 	AllowPrivate bool
 }
 

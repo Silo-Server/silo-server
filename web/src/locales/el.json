@@ -54127,6 +54127,286 @@
       "pluralType": "cardinal"
     }
   ],
+  "web.admin.insights.wrapped.audience": [
+    {
+      "type": 0,
+      "value": "Κορυφαία προφίλ ανά αναπαραγωγές, με τον χρόνο παρακολούθησης"
+    }
+  ],
+  "web.admin.insights.wrapped.busiest": [
+    {
+      "type": 0,
+      "value": "Ημέρα της εβδομάδας και ώρα με τον περισσότερο χρόνο παρακολούθησης"
+    }
+  ],
+  "web.admin.insights.wrapped.busiestNote": [
+    {
+      "type": 1,
+      "value": "duration"
+    },
+    {
+      "type": 0,
+      "value": " παρακολούθησης σε συνεδρίες που ξεκίνησαν σε αυτό το χρονικό διάστημα."
+    }
+  ],
+  "web.admin.insights.wrapped.cardEpisodePlays": [
+    {
+      "type": 0,
+      "value": "Αναπαραγωγές επεισοδίων"
+    }
+  ],
+  "web.admin.insights.wrapped.cardMoviePlays": [
+    {
+      "type": 0,
+      "value": "Αναπαραγωγές ταινιών"
+    }
+  ],
+  "web.admin.insights.wrapped.episodePlays": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " αναπαραγωγή επεισοδίου"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " αναπαραγωγές επεισοδίων"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.insights.wrapped.inviteDescription": [
+    {
+      "type": 0,
+      "value": "Ξαναζήστε τη δραστηριότητα προβολής της χρονιάς σε όλα τα προφίλ αυτού του διακομιστή."
+    }
+  ],
+  "web.admin.insights.wrapped.inviteTitle": [
+    {
+      "type": 0,
+      "value": "Το Server Wrapped "
+    },
+    {
+      "type": 1,
+      "value": "year"
+    },
+    {
+      "type": 0,
+      "value": " είναι εδώ"
+    }
+  ],
+  "web.admin.insights.wrapped.inviteWatch": [
+    {
+      "type": 0,
+      "value": "Προβολή του Server Wrapped"
+    }
+  ],
+  "web.admin.insights.wrapped.mix": [
+    {
+      "type": 0,
+      "value": "Αναπαραγωγές ταινιών και επεισοδίων"
+    }
+  ],
+  "web.admin.insights.wrapped.mixNote": [
+    {
+      "type": 0,
+      "value": "Περιλαμβάνει τις επαναλαμβανόμενες αναπαραγωγές. Η συνέχιση μετά από παύση μετρά ως μία αναπαραγωγή."
+    }
+  ],
+  "web.admin.insights.wrapped.moviePlays": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " αναπαραγωγή ταινίας"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " αναπαραγωγές ταινιών"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.insights.wrapped.peak": [
+    {
+      "type": 0,
+      "value": "Μέγιστες ταυτόχρονες ροές"
+    }
+  ],
+  "web.admin.insights.wrapped.peakCoverage": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " ημέρα UTC με δείγματα από τον διακομιστή. Η δειγματοληψία μπορεί να μην εντοπίσει σύντομες κορυφώσεις."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " ημέρες UTC με δείγματα από τον διακομιστή. Η δειγματοληψία μπορεί να μην εντοπίσει σύντομες κορυφώσεις."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.insights.wrapped.peakStreams": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " ταυτόχρονη ροή"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " ταυτόχρονες ροές"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.insights.wrapped.people": [
+    {
+      "type": 0,
+      "value": "Προβολή όλων των προφίλ στο Insights"
+    }
+  ],
+  "web.admin.insights.wrapped.profiles": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " ενεργό προφίλ"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " ενεργά προφίλ"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.insights.wrapped.serverCoverage": [
+    {
+      "type": 0,
+      "value": "Τα σύνολα του διακομιστή περιλαμβάνουν όλες τις καταγεγραμμένες συνεδρίες, ακόμη και στοιχεία που δεν βρίσκονται πλέον στο προσωπικό Ιστορικό."
+    }
+  ],
+  "web.admin.insights.wrapped.serverRhythm": [
+    {
+      "type": 0,
+      "value": "Χρόνος παρακολούθησης ανά μήνα"
+    }
+  ],
+  "web.admin.insights.wrapped.serverTime": [
+    {
+      "type": 0,
+      "value": "Χρόνος παρακολούθησης σε όλα τα προφίλ"
+    }
+  ],
+  "web.admin.insights.wrapped.serverTitle": [
+    {
+      "type": 0,
+      "value": "Wrapped διακομιστή"
+    }
+  ],
+  "web.admin.insights.wrapped.topMovies": [
+    {
+      "type": 0,
+      "value": "Κορυφαίες ταινίες του καταλόγου βάσει χρόνου παρακολούθησης"
+    }
+  ],
+  "web.admin.insights.wrapped.topShows": [
+    {
+      "type": 0,
+      "value": "Κορυφαίες σειρές του καταλόγου βάσει χρόνου παρακολούθησης"
+    }
+  ],
   "web.admin.issues.activity.reporter": [
     {
       "type": 0,
@@ -70600,6 +70880,12 @@
     {
       "type": 0,
       "value": "Ανενεργό"
+    }
+  ],
+  "web.admin.settings.ai.features.watchCompanionDescription": [
+    {
+      "type": 0,
+      "value": "Δίνει στους θεατές την καρτέλα «Μόλις ειπώθηκαν» στο πρόγραμμα αναπαραγωγής με τις τελευταίες γραμμές διαλόγου, χωρίς AI. Οι ανακεφαλαιώσεις και οι ερωτήσεις στην καρτέλα «Ερώτηση» απαιτούν επίσης το μοντέλο κειμένου και την ενεργοποίηση της επιλογής «Επεξεργασία διαλόγων» στις ρυθμίσεις κάθε βιβλιοθήκης."
     }
   ],
   "web.admin.settings.ai.jobs.embeddings": [
@@ -94188,6 +94474,12 @@
       "value": "Εκκαθάριση εικόνων αφαιρεμένων πολυμέσων"
     }
   ],
+  "web.admin.tasks.task.cleanup_scan_runs.name": [
+    {
+      "type": 0,
+      "value": "Εκκαθάριση εκτελέσεων σάρωσης"
+    }
+  ],
   "web.admin.tasks.task.cleanup_task_history.description": [
     {
       "type": 0,
@@ -94215,7 +94507,7 @@
   "web.admin.tasks.task.database_maintenance.description": [
     {
       "type": 0,
-      "value": "Διαγράφει τα ληγμένα αρχεία καταγραφής δραστηριότητας και πολιτικής, το ιστορικό εργασιών, τα συμβάντα Autoscan, τις περιόδους σύνδεσης, τα αιτήματα σύνδεσης συσκευών, τις διαδικασίες σύνδεσης OAuth, τα συμβάντα ευρετηρίου αναζήτησης και τις ειδοποιήσεις, και προετοιμάζει τα επόμενα διαμερίσματα αρχείων καταγραφής"
+      "value": "Διαγράφει τα ληγμένα αρχεία καταγραφής δραστηριότητας και πολιτικής, το ιστορικό εργασιών, τα συμβάντα Autoscan, τις εκτελέσεις σάρωσης, τις περιόδους σύνδεσης, τα αιτήματα σύνδεσης συσκευών, τις διαδικασίες σύνδεσης OAuth, τα συμβάντα ευρετηρίου αναζήτησης και τις ειδοποιήσεις, και προετοιμάζει τα επόμενα διαμερίσματα αρχείων καταγραφής"
     }
   ],
   "web.admin.tasks.task.database_maintenance.name": [
@@ -94359,7 +94651,7 @@
   "web.admin.tasks.task.reconcile_requests.description": [
     {
       "type": 0,
-      "value": "Ελέγχει τα εγκεκριμένα και ενεργά αιτήματα πολυμέσων σε σχέση με το Radarr, το Sonarr και τον κατάλογο του Silo"
+      "value": "Ελέγχει τα εγκεκριμένα και ενεργά αιτήματα πολυμέσων σε σχέση με τα πρόσθετα αιτημάτων και τον κατάλογο του Silo"
     }
   ],
   "web.admin.tasks.task.reconcile_requests.name": [
@@ -94431,7 +94723,7 @@
   "web.admin.tasks.task.refresh_request_downloads.description": [
     {
       "type": 0,
-      "value": "Ανανεώνει την πρόοδο λήψης των αιτημάτων πολυμέσων που κατεβάζει το Radarr, το Sonarr ή άλλο πρόσθετο αιτημάτων"
+      "value": "Ανανεώνει την πρόοδο λήψης των αιτημάτων πολυμέσων που κατεβάζει ένα πρόσθετο αιτημάτων"
     }
   ],
   "web.admin.tasks.task.refresh_request_downloads.name": [
@@ -99668,6 +99960,48 @@
     {
       "type": 0,
       "value": "Διαφέρει ανά θεατή ή περιέχει μεμονωμένα επεισόδια"
+    }
+  ],
+  "web.admin.tv.builder.versions.any": [
+    {
+      "type": 0,
+      "value": "Οποιαδήποτε έκδοση"
+    }
+  ],
+  "web.admin.tv.builder.versions.anyHelp": [
+    {
+      "type": 0,
+      "value": "Προγραμματίζει κάθε ταινία και επεισόδιο που ταιριάζει, ακόμη και όσα υπάρχουν μόνο σε 4K."
+    }
+  ],
+  "web.admin.tv.builder.versions.has4k": [
+    {
+      "type": 0,
+      "value": "Με 4K"
+    }
+  ],
+  "web.admin.tv.builder.versions.has4kHelp": [
+    {
+      "type": 0,
+      "value": "Προγραμματίζει μόνο ταινίες και επεισόδια με έκδοση 4K. Οι θεατές μπορούν και πάλι να λάβουν έκδοση χαμηλότερης ανάλυσης, όταν υπάρχει."
+    }
+  ],
+  "web.admin.tv.builder.versions.skip4k": [
+    {
+      "type": 0,
+      "value": "Χωρίς αμιγώς 4K"
+    }
+  ],
+  "web.admin.tv.builder.versions.skip4kHelp": [
+    {
+      "type": 0,
+      "value": "Παραλείπει ταινίες και επεισόδια που υπάρχουν μόνο σε 4K. Οι θεατές μπορούν και πάλι να παρακολουθήσουν σε 4K, όταν υπάρχει έκδοση 4K."
+    }
+  ],
+  "web.admin.tv.builder.versions.title": [
+    {
+      "type": 0,
+      "value": "Διαθέσιμες εκδόσεις"
     }
   ],
   "web.admin.tv.builder.what.filters": [
@@ -169486,6 +169820,18 @@
       "value": "Περιήγηση σε τίτλους που μπορούν να ζητηθούν, καθώς και δημιουργία, παρακολούθηση και ακύρωση αιτημάτων πολυμέσων."
     }
   ],
+  "web.settings.apiKeys.scope.tvChannelsRead": [
+    {
+      "type": 0,
+      "value": "Προβολή των προσωπικών καναλιών τηλεόρασης του προφίλ, των κανόνων προγραμματισμού και των διαθέσιμων επιλογών καναλιών."
+    }
+  ],
+  "web.settings.apiKeys.scope.tvChannelsWrite": [
+    {
+      "type": 0,
+      "value": "Προεπισκόπηση, δημιουργία, επεξεργασία και διαγραφή των προσωπικών καναλιών τηλεόρασης του προφίλ. Απαιτεί το δικαίωμα tv:channels:read."
+    }
+  ],
   "web.settings.apiKeys.scope.watchRead": [
     {
       "type": 0,
@@ -186498,6 +186844,256 @@
       "value": "Ακολουθεί"
     }
   ],
+  "web.tv.personal.bulkDescription": [
+    {
+      "type": 0,
+      "value": "Επιλέξτε ποια είδη θα γίνουν κανάλια. Τα υπάρχοντα κανάλια εμφανίζονται χωρίς επιλογή."
+    }
+  ],
+  "web.tv.personal.bulkLimit": [
+    {
+      "type": 0,
+      "value": "Μέγιστος αριθμός καναλιών που μπορείτε να δημιουργήσετε τη φορά: "
+    },
+    {
+      "type": 1,
+      "value": "limit"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.tv.personal.conflict": [
+    {
+      "type": 0,
+      "value": "Αυτό το κανάλι άλλαξε από αλλού. Οι αλλαγές σας παραμένουν εδώ. Με την ανανέωση θα απορριφθούν."
+    }
+  ],
+  "web.tv.personal.deleteConflict": [
+    {
+      "type": 0,
+      "value": "Αυτό το κανάλι άλλαξε από αλλού. Ελέγξτε την ενημερωμένη έκδοση πριν το διαγράψετε."
+    }
+  ],
+  "web.tv.personal.deleteHelp": [
+    {
+      "type": 0,
+      "value": "Το κανάλι θα αφαιρεθεί από τον οδηγό προγράμματος και τα Αγαπημένα σας. Οι ταινίες, οι σειρές και οι συλλογές σας παραμένουν ως έχουν."
+    }
+  ],
+  "web.tv.personal.deleteTitle": [
+    {
+      "type": 0,
+      "value": "Διαγραφή του καναλιού "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": ";"
+    }
+  ],
+  "web.tv.personal.editorTitle": [
+    {
+      "type": 0,
+      "value": "Επεξεργασία καναλιού"
+    }
+  ],
+  "web.tv.personal.empty": [
+    {
+      "type": 0,
+      "value": "Δεν υπάρχουν κανάλια στον οδηγό σας"
+    }
+  ],
+  "web.tv.personal.emptyHelp": [
+    {
+      "type": 0,
+      "value": "Ανοίξτε την ενότητα «Διαχείριση καναλιών» για να δείτε ποια κανάλια του διακομιστή και ποιες συλλογές είναι κρυφά."
+    }
+  ],
+  "web.tv.personal.emptyMine": [
+    {
+      "type": 0,
+      "value": "Δεν μεταδίδονται προσωπικά κανάλια"
+    }
+  ],
+  "web.tv.personal.emptyMineHelp": [
+    {
+      "type": 0,
+      "value": "Δημιουργήστε ένα κανάλι ή ελέγξτε τα προγράμματα στην ενότητα «Διαχείριση καναλιών»."
+    }
+  ],
+  "web.tv.personal.enable": [
+    {
+      "type": 0,
+      "value": "Να επιτρέπονται τα προσωπικά κανάλια"
+    }
+  ],
+  "web.tv.personal.enableHelp": [
+    {
+      "type": 0,
+      "value": "Τα προφίλ με πρόσβαση σε όλα τα κανάλια μπορούν να δημιουργούν ιδιωτικά κανάλια από ταινίες και σειρές που μπορούν να παρακολουθήσουν. Τα παιδικά προφίλ δεν μπορούν να τα δημιουργήσουν. Αν το απενεργοποιήσετε, τα προσωπικά κανάλια δεν θα είναι διαθέσιμα, χωρίς όμως να διαγραφούν."
+    }
+  ],
+  "web.tv.personal.estimatedTimes": [
+    {
+      "type": 0,
+      "value": "Οι ώρες έναρξης είναι εκτιμήσεις μέχρι να αρχίσει η μετάδοση του καναλιού."
+    }
+  ],
+  "web.tv.personal.failed": [
+    {
+      "type": 0,
+      "value": "Δεν ήταν δυνατή η δημιουργία του προγράμματος. Επεξεργαστείτε αυτό το κανάλι για να δοκιμάσετε ξανά."
+    }
+  ],
+  "web.tv.personal.hiddenHint": [
+    {
+      "type": 0,
+      "value": "Εμφανίστε το ξανά στην ενότητα «Διαχείριση καναλιών»."
+    }
+  ],
+  "web.tv.personal.hide": [
+    {
+      "type": 0,
+      "value": "Απόκρυψη καναλιού"
+    }
+  ],
+  "web.tv.personal.loadFailed": [
+    {
+      "type": 0,
+      "value": "Δεν ήταν δυνατή η φόρτωση των καναλιών σας."
+    }
+  ],
+  "web.tv.personal.make": [
+    {
+      "type": 0,
+      "value": "Δημιουργία καναλιού"
+    }
+  ],
+  "web.tv.personal.manage": [
+    {
+      "type": 0,
+      "value": "Διαχείριση καναλιών"
+    }
+  ],
+  "web.tv.personal.manageHelp": [
+    {
+      "type": 0,
+      "value": "Οι αλλαγές στον οδηγό σας ισχύουν για αυτό το προφίλ σε όλες τις συσκευές."
+    }
+  ],
+  "web.tv.personal.mine": [
+    {
+      "type": 0,
+      "value": "Τα κανάλια μου"
+    }
+  ],
+  "web.tv.personal.moreOptions": [
+    {
+      "type": 0,
+      "value": "Εμφάνιση περισσότερων αποτελεσμάτων"
+    }
+  ],
+  "web.tv.personal.needsAttention": [
+    {
+      "type": 0,
+      "value": "Δεν υπάρχουν τίτλοι για αναπαραγωγή. Επεξεργαστείτε αυτό το κανάλι για να επιλέξετε τι θα αναπαράγεται."
+    }
+  ],
+  "web.tv.personal.new": [
+    {
+      "type": 0,
+      "value": "Νέο κανάλι"
+    }
+  ],
+  "web.tv.personal.noHidden": [
+    {
+      "type": 0,
+      "value": "Δεν έχετε αποκρύψει κανένα κανάλι."
+    }
+  ],
+  "web.tv.personal.noServer": [
+    {
+      "type": 0,
+      "value": "Δεν υπάρχουν κανάλια διακομιστή για εμφάνιση."
+    }
+  ],
+  "web.tv.personal.optionsFailed": [
+    {
+      "type": 0,
+      "value": "Δεν ήταν δυνατή η φόρτωση των επιλογών. Δοκιμάστε ξανά."
+    }
+  ],
+  "web.tv.personal.pending": [
+    {
+      "type": 0,
+      "value": "Δημιουργία προγράμματος…"
+    }
+  ],
+  "web.tv.personal.saveFailed": [
+    {
+      "type": 0,
+      "value": "Δεν ήταν δυνατή η ενημέρωση των καναλιών σας."
+    }
+  ],
+  "web.tv.personal.saved": [
+    {
+      "type": 0,
+      "value": "Το κανάλι αποθηκεύτηκε. Ελέγξτε το πρόγραμμά του στην ενότητα «Διαχείριση καναλιών»."
+    }
+  ],
+  "web.tv.personal.scheduleHint": [
+    {
+      "type": 0,
+      "value": "Μόνο αυτό το προφίλ μπορεί να δει το κανάλι. Η μετάδοσή του συνεχίζεται ενώ λείπετε."
+    }
+  ],
+  "web.tv.personal.search": [
+    {
+      "type": 0,
+      "value": "Αναζήτηση στα κανάλια του διακομιστή"
+    }
+  ],
+  "web.tv.personal.server": [
+    {
+      "type": 0,
+      "value": "Κανάλια διακομιστή"
+    }
+  ],
+  "web.tv.personal.serverOff": [
+    {
+      "type": 0,
+      "value": "Ορισμένες εφαρμογές μπορεί να εμφανίζουν κενό οδηγό. Ενεργοποιήστε ξανά εδώ τα κανάλια του διακομιστή για να τα βλέπετε πάλι."
+    }
+  ],
+  "web.tv.personal.showHelp": [
+    {
+      "type": 0,
+      "value": "Αν το απενεργοποιήσετε, θα αποκρυφτούν όλα τα κανάλια του διακομιστή, μαζί με τα Αγαπημένα και τις νέες προσθήκες. Οι επιμέρους επιλογές σας αποθηκεύονται."
+    }
+  ],
+  "web.tv.personal.showServer": [
+    {
+      "type": 0,
+      "value": "Εμφάνιση καναλιών διακομιστή"
+    }
+  ],
+  "web.tv.personal.shown": [
+    {
+      "type": 0,
+      "value": "Αν το κανάλι εξακολουθεί να λείπει, ελέγξτε τις κρυφές συλλογές σας."
+    }
+  ],
+  "web.tv.personal.sourceUnavailable": [
+    {
+      "type": 0,
+      "value": "Μη διαθέσιμη πηγή"
+    }
+  ],
   "web.tv.picker.all": [
     {
       "type": 0,
@@ -186654,6 +187250,12 @@
     {
       "type": 0,
       "value": "Το κανάλι συνεχίζει με το επόμενο πρόγραμμα."
+    }
+  ],
+  "web.tv.player.startFailed.only4K": [
+    {
+      "type": 0,
+      "value": "Αυτό το πρόγραμμα είναι διαθέσιμο μόνο σε 4K και πρέπει να διακωδικοποιηθεί για αυτήν τη συσκευή, αλλά η διακωδικοποίηση 4K είναι απενεργοποιημένη σε αυτόν τον διακομιστή."
     }
   ],
   "web.tv.player.startFailed.retrying": [
@@ -190374,6 +190976,1390 @@
     {
       "type": 0,
       "value": "ο οικοδεσπότης"
+    }
+  ],
+  "web.wrapped.actor": [
+    {
+      "type": 0,
+      "value": "Συχνότερα στην οθόνη σας"
+    }
+  ],
+  "web.wrapped.actorTitles": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Εμφανίστηκε σε "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " τίτλο που παρακολουθήσατε"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Εμφανίστηκε σε "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " τίτλους που παρακολουθήσατε"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.cardDays": [
+    {
+      "type": 0,
+      "value": "Ημέρες προβολής"
+    }
+  ],
+  "web.wrapped.cardError": [
+    {
+      "type": 0,
+      "value": "Δεν ήταν δυνατή η δημιουργία της εικόνας σύνοψης."
+    }
+  ],
+  "web.wrapped.cardPrivacy": [
+    {
+      "type": 0,
+      "value": "Περιλαμβάνει μόνο το έτος και τους αριθμούς της σύνοψης, χωρίς ονόματα προφίλ, τίτλους ή ημερομηνίες προβολής."
+    }
+  ],
+  "web.wrapped.consecutive": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " συνεχόμενη ημέρα"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " συνεχόμενες ημέρες"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.coverage": [
+    {
+      "type": 0,
+      "value": "Τα σύνολα περιλαμβάνουν μόνο ορατές, καταγεγραμμένες ροές ταινιών και επεισοδίων, χωρίς εισαγωγές και προβολή εκτός σύνδεσης."
+    }
+  ],
+  "web.wrapped.days": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " ημέρα προβολής"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " ημέρες προβολής"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.decade": [
+    {
+      "type": 0,
+      "value": "Δεκαετία "
+    },
+    {
+      "type": 1,
+      "value": "year"
+    }
+  ],
+  "web.wrapped.empty": [
+    {
+      "type": 0,
+      "value": "Δεν υπάρχει καταγεγραμμένη προβολή για αυτό το έτος."
+    }
+  ],
+  "web.wrapped.episodeRun": [
+    {
+      "type": 0,
+      "value": "Περισσότερα διαφορετικά επεισόδια μιας σειράς σε μία ημέρα"
+    }
+  ],
+  "web.wrapped.episodes": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " επεισόδιο"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " επεισόδια"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.error": [
+    {
+      "type": 0,
+      "value": "Δεν ήταν δυνατή η φόρτωση του Wrapped."
+    }
+  ],
+  "web.wrapped.estimated": [
+    {
+      "type": 0,
+      "value": "Μέρος του παλαιότερου χρόνου παρακολούθησης βασίζεται σε εκτίμηση."
+    }
+  ],
+  "web.wrapped.finale": [
+    {
+      "type": 0,
+      "value": "Ανασκόπηση της χρονιάς"
+    }
+  ],
+  "web.wrapped.first": [
+    {
+      "type": 0,
+      "value": "Πρώτη καταγεγραμμένη ροή στο Silo"
+    }
+  ],
+  "web.wrapped.firstTitle": [
+    {
+      "type": 0,
+      "value": "Πρώτος τίτλος της χρονιάς"
+    }
+  ],
+  "web.wrapped.habits.heading": [
+    {
+      "type": 0,
+      "value": "Οι συνήθειές σας φέτος"
+    }
+  ],
+  "web.wrapped.habits.premiere.label": [
+    {
+      "type": 0,
+      "value": "Την ημέρα της προβολής"
+    }
+  ],
+  "web.wrapped.habits.premiere.line": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Παρακολουθήσατε "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " επεισόδιο της σειράς "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " την ημέρα που προβλήθηκε."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Παρακολουθήσατε "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " επεισόδια της σειράς "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " την ημέρα που προβλήθηκαν."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.habits.sampler.label": [
+    {
+      "type": 0,
+      "value": "Ένα επεισόδιο ανά σειρά"
+    }
+  ],
+  "web.wrapped.habits.sampler.line": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Φέτος παρακολουθήσατε μόνο ένα επεισόδιο από "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " σειρά, σε σύνολο "
+            },
+            {
+              "type": 1,
+              "value": "total"
+            },
+            {
+              "type": 0,
+              "value": "."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Φέτος παρακολουθήσατε μόνο ένα επεισόδιο από καθεμία από "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " σειρές, σε σύνολο "
+            },
+            {
+              "type": 1,
+              "value": "total"
+            },
+            {
+              "type": 0,
+              "value": "."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.habits.season.label": [
+    {
+      "type": 0,
+      "value": "Ολόκληρη σεζόν"
+    }
+  ],
+  "web.wrapped.habits.season.line": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Ολοκληρώσατε τη σεζόν "
+            },
+            {
+              "type": 1,
+              "value": "season"
+            },
+            {
+              "type": 0,
+              "value": " της σειράς "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " ("
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " επεισόδιο) σε "
+            },
+            {
+              "type": 1,
+              "value": "days"
+            },
+            {
+              "type": 0,
+              "value": "."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Ολοκληρώσατε τη σεζόν "
+            },
+            {
+              "type": 1,
+              "value": "season"
+            },
+            {
+              "type": 0,
+              "value": " της σειράς "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " ("
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " επεισόδια) σε "
+            },
+            {
+              "type": 1,
+              "value": "days"
+            },
+            {
+              "type": 0,
+              "value": "."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.habits.weekday.label": [
+    {
+      "type": 0,
+      "value": "Ημέρα με τις περισσότερες ώρες"
+    }
+  ],
+  "web.wrapped.habits.weekday.line": [
+    {
+      "type": 1,
+      "value": "day"
+    },
+    {
+      "type": 0,
+      "value": " ήταν η κορυφαία ημέρα σας, με "
+    },
+    {
+      "type": 1,
+      "value": "duration"
+    },
+    {
+      "type": 0,
+      "value": " παρακολούθησης μέσα στη χρονιά."
+    }
+  ],
+  "web.wrapped.imported": [
+    {
+      "type": 0,
+      "value": "Πρώτο καταγεγραμμένο ιστορικό που εισήχθη από την υπηρεσία "
+    },
+    {
+      "type": 1,
+      "value": "provider"
+    }
+  ],
+  "web.wrapped.inviteDescription": [
+    {
+      "type": 0,
+      "value": "Ξαναζήστε τις ιστορίες που γέμισαν τη χρονιά σας και δείτε τι λένε για εσάς."
+    }
+  ],
+  "web.wrapped.inviteLater": [
+    {
+      "type": 0,
+      "value": "Ίσως αργότερα"
+    }
+  ],
+  "web.wrapped.inviteTitle": [
+    {
+      "type": 0,
+      "value": "Το Silo Wrapped "
+    },
+    {
+      "type": 1,
+      "value": "year"
+    },
+    {
+      "type": 0,
+      "value": " σας είναι εδώ"
+    }
+  ],
+  "web.wrapped.inviteWatch": [
+    {
+      "type": 0,
+      "value": "Προβολή του Wrapped μου"
+    }
+  ],
+  "web.wrapped.latestTitle": [
+    {
+      "type": 0,
+      "value": "Πιο πρόσφατος τίτλος της χρονιάς"
+    }
+  ],
+  "web.wrapped.mix": [
+    {
+      "type": 0,
+      "value": "Μοναδικές ταινίες και επεισόδια που αναπαράχθηκαν"
+    }
+  ],
+  "web.wrapped.mixNote": [
+    {
+      "type": 0,
+      "value": "Κάθε στοιχείο μετρά μία φορά, όταν ολοκληρώνεται ή αναπαράγεται για τουλάχιστον 30 δευτερόλεπτα μέσα στο έτος."
+    }
+  ],
+  "web.wrapped.monthTotal": [
+    {
+      "type": 0,
+      "value": "Σύνολο για τον μήνα "
+    },
+    {
+      "type": 1,
+      "value": "month"
+    },
+    {
+      "type": 0,
+      "value": ": "
+    },
+    {
+      "type": 1,
+      "value": "duration"
+    }
+  ],
+  "web.wrapped.monthWinner": [
+    {
+      "type": 1,
+      "value": "duration"
+    },
+    {
+      "type": 0,
+      "value": " σε αυτόν τον τίτλο"
+    }
+  ],
+  "web.wrapped.months": [
+    {
+      "type": 0,
+      "value": "Περισσότερη παρακολούθηση ανά μήνα"
+    }
+  ],
+  "web.wrapped.movies": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " ταινία"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " ταινίες"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.next": [
+    {
+      "type": 0,
+      "value": "Επόμενη σκηνή"
+    }
+  ],
+  "web.wrapped.origins": [
+    {
+      "type": 0,
+      "value": "Πού ξεκίνησαν όλα"
+    }
+  ],
+  "web.wrapped.peakDay": [
+    {
+      "type": 0,
+      "value": "Ημέρα με τη μεγαλύτερη προβολή: "
+    },
+    {
+      "type": 1,
+      "value": "date"
+    },
+    {
+      "type": 0,
+      "value": ", με "
+    },
+    {
+      "type": 1,
+      "value": "duration"
+    },
+    {
+      "type": 0,
+      "value": " παρακολούθησης."
+    }
+  ],
+  "web.wrapped.peakMonth": [
+    {
+      "type": 0,
+      "value": "Μήνας με τη μεγαλύτερη προβολή: "
+    },
+    {
+      "type": 1,
+      "value": "month"
+    },
+    {
+      "type": 0,
+      "value": ", με "
+    },
+    {
+      "type": 1,
+      "value": "duration"
+    },
+    {
+      "type": 0,
+      "value": " παρακολούθησης."
+    }
+  ],
+  "web.wrapped.previous": [
+    {
+      "type": 0,
+      "value": "Προηγούμενη σκηνή"
+    }
+  ],
+  "web.wrapped.replay": [
+    {
+      "type": 0,
+      "value": "Ξανά από την αρχή"
+    }
+  ],
+  "web.wrapped.rewatch": [
+    {
+      "type": 0,
+      "value": "Ταινία που ξαναείδατε τις περισσότερες φορές"
+    }
+  ],
+  "web.wrapped.rhythm": [
+    {
+      "type": 0,
+      "value": "Η χρονιά σας, μήνα προς μήνα"
+    }
+  ],
+  "web.wrapped.saveCard": [
+    {
+      "type": 0,
+      "value": "Αποθήκευση PNG"
+    }
+  ],
+  "web.wrapped.shareCard": [
+    {
+      "type": 0,
+      "value": "Κοινοποίηση εικόνας"
+    }
+  ],
+  "web.wrapped.shareError": [
+    {
+      "type": 0,
+      "value": "Δεν ήταν δυνατή η κοινοποίηση της εικόνας σύνοψης. Χρησιμοποιήστε την επιλογή «Αποθήκευση PNG» για τη λήψη της."
+    }
+  ],
+  "web.wrapped.step": [
+    {
+      "type": 0,
+      "value": "Σκηνή "
+    },
+    {
+      "type": 1,
+      "value": "current"
+    },
+    {
+      "type": 0,
+      "value": " από "
+    },
+    {
+      "type": 1,
+      "value": "total"
+    }
+  ],
+  "web.wrapped.streak": [
+    {
+      "type": 0,
+      "value": "Περισσότερες συνεχόμενες ημέρες προβολής"
+    }
+  ],
+  "web.wrapped.streakTitle": [
+    {
+      "type": 0,
+      "value": "Συχνότερη επιλογή εκείνες τις ημέρες: "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "web.wrapped.style.binger.name": [
+    {
+      "type": 0,
+      "value": "Μόνο ένα επεισόδιο ακόμα"
+    }
+  ],
+  "web.wrapped.style.binger.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Παρακολουθήσατε "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " επεισόδιο της σειράς "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " σε μία ημέρα."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Παρακολουθήσατε "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " επεισόδια της σειράς "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " σε μία ημέρα."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.binger.tease": [
+    {
+      "type": 0,
+      "value": "Κανείς δεν σας πιστεύει όταν λέτε ότι θα δείτε μόνο ένα επεισόδιο."
+    }
+  ],
+  "web.wrapped.style.card": [
+    {
+      "type": 0,
+      "value": "Το στιλ παρακολούθησής μου: "
+    },
+    {
+      "type": 1,
+      "value": "style"
+    }
+  ],
+  "web.wrapped.style.cardPrivacy": [
+    {
+      "type": 0,
+      "value": "Περιλαμβάνει μόνο το έτος, συνοπτικούς αριθμούς, ένα μηνιαίο γράφημα και το στιλ παρακολούθησής σας. Δεν περιλαμβάνει ονόματα προφίλ, τίτλους ή ημερομηνίες προβολής."
+    }
+  ],
+  "web.wrapped.style.cinephile.name": [
+    {
+      "type": 0,
+      "value": "Πρώτα οι ταινίες"
+    }
+  ],
+  "web.wrapped.style.cinephile.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Φέτος παρακολουθήσατε "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " ταινία."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Φέτος παρακολουθήσατε "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " ταινίες."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.cinephile.tease": [
+    {
+      "type": 0,
+      "value": "Όταν μια σειρά ζητά πολλές σεζόν, εσείς επιλέγετε ευγενικά μια ταινία."
+    }
+  ],
+  "web.wrapped.style.explorer.name": [
+    {
+      "type": 0,
+      "value": "Λίγο από όλα"
+    }
+  ],
+  "web.wrapped.style.explorer.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Παρακολουθήσατε "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " ταινία ή επεισόδιο και καμία συνήθεια δεν κυριάρχησε."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Παρακολουθήσατε "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " διαφορετικές ταινίες και επεισόδια και καμία συνήθεια δεν κυριάρχησε."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.explorer.tease": [
+    {
+      "type": 0,
+      "value": "Κανείς δεν μπορεί να μαντέψει από το ιστορικό σας τι θα παίξετε μετά."
+    }
+  ],
+  "web.wrapped.style.heading": [
+    {
+      "type": 0,
+      "value": "Το στιλ παρακολούθησής σας"
+    }
+  ],
+  "web.wrapped.style.loyalist.name": [
+    {
+      "type": 0,
+      "value": "Μία σειρά όλη τη χρονιά"
+    }
+  ],
+  "web.wrapped.style.loyalist.proof": [
+    {
+      "type": 0,
+      "value": "Φέτος περάσατε "
+    },
+    {
+      "type": 1,
+      "value": "duration"
+    },
+    {
+      "type": 0,
+      "value": " βλέποντας τη σειρά "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.wrapped.style.loyalist.tease": [
+    {
+      "type": 0,
+      "value": "Μάλλον σιγοτραγουδάτε το σήμα της σειράς χωρίς καν να το καταλαβαίνετε."
+    }
+  ],
+  "web.wrapped.style.oldSoul.name": [
+    {
+      "type": 0,
+      "value": "Οι νέες κυκλοφορίες μπορούν να περιμένουν"
+    }
+  ],
+  "web.wrapped.style.oldSoul.proof": [
+    {
+      "type": 0,
+      "value": "Περάσατε περισσότερο χρόνο με τίτλους της δεκαετίας "
+    },
+    {
+      "type": 1,
+      "value": "decade"
+    },
+    {
+      "type": 0,
+      "value": " από οποιαδήποτε άλλη δεκαετία."
+    }
+  ],
+  "web.wrapped.style.oldSoul.tease": [
+    {
+      "type": 0,
+      "value": "Αφήνετε τους άλλους να δοκιμάζουν τις νέες κυκλοφορίες και πηγαίνετε κατευθείαν στα κλασικά."
+    }
+  ],
+  "web.wrapped.style.premiere.name": [
+    {
+      "type": 0,
+      "value": "Πάντα από την πρεμιέρα"
+    }
+  ],
+  "web.wrapped.style.premiere.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Παρακολουθήσατε "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " επεισόδιο την ημέρα που προβλήθηκε."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Παρακολουθήσατε "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " επεισόδια την ημέρα που προβλήθηκαν."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.premiere.tease": [
+    {
+      "type": 0,
+      "value": "Κανείς δεν προλαβαίνει να σας κάνει spoiler για ένα νέο επεισόδιο."
+    }
+  ],
+  "web.wrapped.style.rewatcher.name": [
+    {
+      "type": 0,
+      "value": "Αγαπημένη ταινία σε επανάληψη"
+    }
+  ],
+  "web.wrapped.style.rewatcher.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Παρακολουθήσατε την ταινία "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " από την αρχή ως το τέλος "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " φορά."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Παρακολουθήσατε την ταινία "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " από την αρχή ως το τέλος "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " φορές."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.rewatcher.tease": [
+    {
+      "type": 0,
+      "value": "Έχετε μια ολόκληρη βιβλιοθήκη με ταινίες που δεν έχετε δει ποτέ και πάλι διαλέξατε αυτή."
+    }
+  ],
+  "web.wrapped.style.ritual.name": [
+    {
+      "type": 0,
+      "value": "Πάντα στην ώρα σας"
+    }
+  ],
+  "web.wrapped.style.ritual.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Το μεγαλύτερο σερί σας ήταν "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " ημέρα."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Το μεγαλύτερο σερί σας ήταν "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " συνεχόμενες ημέρες."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.ritual.tease": [
+    {
+      "type": 0,
+      "value": "Πατάτε αναπαραγωγή κάθε μέρα πιο συνεπώς από ό,τι φτάνουν τα περισσότερα τρένα."
+    }
+  ],
+  "web.wrapped.style.sampler.name": [
+    {
+      "type": 0,
+      "value": "Μια ματιά σε κάθε σειρά"
+    }
+  ],
+  "web.wrapped.style.sampler.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Φέτος παρακολουθήσατε ένα επεισόδιο από "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " σειρά, σε σύνολο "
+            },
+            {
+              "type": 1,
+              "value": "total"
+            },
+            {
+              "type": 0,
+              "value": "."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Φέτος παρακολουθήσατε ένα επεισόδιο από καθεμία από "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " σειρές, σε σύνολο "
+            },
+            {
+              "type": 1,
+              "value": "total"
+            },
+            {
+              "type": 0,
+              "value": "."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.sampler.tease": [
+    {
+      "type": 0,
+      "value": "Δίνετε μια ευκαιρία σε πολλές σειρές πριν αποφασίσετε ποιες αξίζουν δεύτερη ματιά."
+    }
+  ],
+  "web.wrapped.style.season.name": [
+    {
+      "type": 0,
+      "value": "Ολόκληρη σεζόν μονορούφι"
+    }
+  ],
+  "web.wrapped.style.season.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Ολοκληρώσατε μια ολόκληρη σεζόν της σειράς "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " ("
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " επεισόδιο) σε "
+            },
+            {
+              "type": 1,
+              "value": "days"
+            },
+            {
+              "type": 0,
+              "value": "."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Ολοκληρώσατε μια ολόκληρη σεζόν της σειράς "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " ("
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " επεισόδια) σε "
+            },
+            {
+              "type": 1,
+              "value": "days"
+            },
+            {
+              "type": 0,
+              "value": "."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.season.tease": [
+    {
+      "type": 0,
+      "value": "Όταν μια ολόκληρη σεζόν είναι διαθέσιμη, δεν βλέπετε λόγο να την απλώσετε σε μήνες."
+    }
+  ],
+  "web.wrapped.taste": [
+    {
+      "type": 0,
+      "value": "Οι προτιμήσεις σας βάσει χρόνου παρακολούθησης"
+    }
+  ],
+  "web.wrapped.time": [
+    {
+      "type": 0,
+      "value": "Ο χρόνος που περάσατε βλέποντας"
+    }
+  ],
+  "web.wrapped.title": [
+    {
+      "type": 0,
+      "value": "Silo Wrapped"
+    }
+  ],
+  "web.wrapped.topMovies": [
+    {
+      "type": 0,
+      "value": "Κορυφαίες ταινίες βάσει χρόνου παρακολούθησης"
+    }
+  ],
+  "web.wrapped.topShows": [
+    {
+      "type": 0,
+      "value": "Κορυφαίες σειρές βάσει χρόνου παρακολούθησης"
+    }
+  ],
+  "web.wrapped.usualHour": [
+    {
+      "type": 0,
+      "value": "Η πιο συνηθισμένη ώρα έναρξης για εσάς ήταν: "
+    },
+    {
+      "type": 1,
+      "value": "hour"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.wrapped.watches": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " ξεχωριστή προβολή"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " ξεχωριστές προβολές"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.year": [
+    {
+      "type": 0,
+      "value": "Έτος Wrapped"
     }
   ]
 }

@@ -2285,6 +2285,7 @@ func (h *PlaybackHandler) planStartV3(r *http.Request, p planningV3, req playbac
 		planned, subtitleDegraded, subtitleNotShown = h.planAlternateVersionV3(ctx, alternateFallbackV3{
 			planning: p, accessFilter: accessFilter, alternates: alternates,
 			mapTracks: func(candidate *models.MediaFile, candidateReq *playback.StartRequestV3) (int, bool, error) {
+				alignEndV3(candidateReq, effectiveFile, candidate)
 				if p.desired != nil {
 					// As in lowerBufferedVersion, a server-chosen track is
 					// refined again on the copy being tried.
@@ -2324,8 +2325,9 @@ type alternateFallbackV3 struct {
 	accessFilter catalog.AccessFilter
 	// alternates are the versions to try, in order.
 	alternates []*models.MediaFile
-	// mapTracks moves the viewer's audio and subtitle selection onto candidate
-	// by editing request. A start and a replan move it from different files.
+	// mapTracks moves the viewer's audio and subtitle selection, and a
+	// channel's position, onto candidate by editing request. A start and a
+	// replan move them from different files.
 	// It returns the audio track to play, whether the subtitle was dropped,
 	// and an error when the selection cannot move.
 	mapTracks func(candidate *models.MediaFile, request *playback.StartRequestV3) (audioIndex int, subtitleDropped bool, err error)
@@ -2370,6 +2372,22 @@ func (h *PlaybackHandler) planAlternateVersionV3(ctx context.Context, f alternat
 		f.planning.audioLanguage = selectedLanguage
 	}
 	var droppedSubtitle, matchingAudio *alternateCandidateV3
+	if planned.request.FollowsSchedule() {
+		// A version of another length can't show the whole program in its slot,
+		// so it is tried after those that fill it.
+		// A replan knows only the ID of a requested file that is gone.
+		scheduled := f.planning.plannerRequestedFile
+		if scheduled.Duration <= 0 {
+			scheduled = planned.file
+		}
+		rank := func(file *models.MediaFile) int {
+			if file != nil && fillsSlotV3(planned.request, scheduled, file) {
+				return 0
+			}
+			return 1
+		}
+		slices.SortStableFunc(f.alternates, func(a, b *models.MediaFile) int { return cmp.Compare(rank(a), rank(b)) })
+	}
 	for _, alternate := range f.alternates {
 		// Parts of a presentation share the item and edition, but play different content.
 		if alternate == nil || alternate.PresentationPartIndex != planned.file.PresentationPartIndex {
@@ -6518,6 +6536,9 @@ func (h *PlaybackHandler) planReplanAlternateV3(r *http.Request, p replanPlannin
 	chosen, subtitleDegraded, subtitleNotShown = h.planAlternateVersionV3(ctx, alternateFallbackV3{
 		planning: p.planningV3, accessFilter: accessFilter, alternates: alternates,
 		mapTracks: func(candidate *models.MediaFile, candidateStart *playback.StartRequestV3) (int, bool, error) {
+			// From where the viewer is: planned's position can be cut to its start.
+			candidateStart.StartPosition = p.currentEffectiveStart.StartPosition
+			alignEndV3(candidateStart, p.currentEffectiveFile, candidate)
 			var candidateAudioIndex int
 			var subtitleDropped bool
 			var err error
@@ -6878,6 +6899,9 @@ func (h *PlaybackHandler) executeReplanV3(r *http.Request, record *playback.Atte
 			return playback.DecisionResponseV3{}, *record, nil, subtitleArtifactErrorV3("Downloaded subtitles are temporarily unavailable.", err)
 		}
 		subtitleDegraded = subtitleDegraded || dropped
+		if gone := record.CurrentPlan.Source.DurationSeconds; gone != nil {
+			alignEndV3(&start, &models.MediaFile{Duration: int(*gone)}, currentEffectiveFile)
+		}
 		currentEffectiveStart = start
 	}
 	if intentChange && !trackChange {
@@ -6895,6 +6919,7 @@ func (h *PlaybackHandler) executeReplanV3(r *http.Request, record *playback.Atte
 		// track on a quality change.
 		if currentEffectiveFile.ID != effectiveFile.ID {
 			candidateStart := start
+			alignEndV3(&candidateStart, currentEffectiveFile, effectiveFile)
 			var remapErr error
 			subtitleDropped := false
 			if desired != nil {
@@ -8169,7 +8194,7 @@ func (h *PlaybackHandler) lowerVersionV3(ctx context.Context, req playback.Start
 		// A part of a multi-part version falls back only to the same part.
 		// These rows are not probed, so only a known duration can rule one out.
 		if (base.PresentationPartTotal > 1 && alternate.PresentationPartIndex != base.PresentationPartIndex) ||
-			(alternate.Duration > 0 && multipartSeekPastEnd(alternate, req.StartPosition)) {
+			(alternate.Duration > 0 && (multipartSeekPastEnd(alternate, req.StartPosition) || !fillsSlotV3(req, base, alternate))) {
 			continue
 		}
 		if playback.Is4KMediaFileV3(alternate) {
