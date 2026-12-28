@@ -50,7 +50,6 @@ export function useProfilesWithPendingDeviceSettingDelete(
 // `settingWriteOptions` checks for a connection when a write is queued. A
 // write that waited behind another checks again when it is sent, so one made
 // online is still refused unsent if the connection dropped while it waited.
-
 export function setAdminSettingValue(...args: Parameters<typeof api.setAdminSettingValue>) {
   refuseOffline();
   return api.setAdminSettingValue(...args);
