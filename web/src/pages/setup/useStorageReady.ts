@@ -1,7 +1,7 @@
 import { useRef, useState } from "react";
 import { toast } from "sonner";
 
-import { V2ProblemError, v2ErrorText } from "@/api/v2/request";
+import { V2ProblemError, V2TransportError, v2ErrorText } from "@/api/v2/request";
 import { settingsRestartPending } from "@/hooks/admin/useSettingsHealth";
 import { fetchAdminServerStatus, useAdminServerStatus } from "@/hooks/queries/admin/settings";
 import { useRequestServerRestart } from "@/hooks/queries/admin/serverRestart";
@@ -32,10 +32,12 @@ export function useStorageReady() {
   const [phase, setPhase] = useState<"idle" | "restarting" | "slow">("idle");
   // Set at once, so a second click before the next render starts nothing.
   const attempt = useRef(false);
+  const stopped = useRef(false);
 
   async function restart() {
     if (attempt.current) return;
     attempt.current = true;
+    stopped.current = false;
     setPhase("restarting");
     try {
       await waitForRestart();
@@ -61,13 +63,19 @@ export function useStorageReady() {
     // request that never answers must not hold it up. One that fails without
     // an answer may still have been heard, so only an answer ends the wait.
     restartServer.mutateAsync({}).catch((err: unknown) => {
-      if (err instanceof V2ProblemError) refused = err;
+      // A proxy can refuse it too, with a page of its own.
+      const answered = err instanceof V2ProblemError || err instanceof V2TransportError;
+      if (answered && err.status >= 400 && err.status < 500) refused = err;
     });
     while (mounted.current) {
       const slow = Date.now() >= slowAt;
       if (slow) setPhase("slow");
       await new Promise((resolve) => setTimeout(resolve, slow ? SLOW_POLL_MS : POLL_MS));
       if (!mounted.current) return;
+      if (stopped.current) {
+        await status.refetch();
+        return;
+      }
       if (refused) {
         toast.error(v2ErrorText(refused, t("web.admin.common.restartServer.failed")));
         return;
@@ -98,6 +106,10 @@ export function useStorageReady() {
     /** Files are stored already, so moving them is the storage page's job. */
     locked: artwork?.locked === true,
     restart: () => void restart(),
+    /** Ends the wait and reads the status again, which offers Restart if it is still owed. */
+    stopWaiting: () => {
+      stopped.current = true;
+    },
     retry: () => void status.refetch(),
   };
 }

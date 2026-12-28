@@ -66,6 +66,15 @@ export function SetupHeading({ title, lede }: { title: string; lede?: ReactNode 
   );
 }
 
+export function SetupLoading() {
+  const t = useT();
+  return (
+    <div role="status" className="text-muted-foreground p-8 text-sm">
+      {t("web.ui.loading")}
+    </div>
+  );
+}
+
 /** A screen that only explains a problem and offers to try again. */
 export function SetupProblem({
   step,
@@ -73,7 +82,8 @@ export function SetupProblem({
   body,
   onRetry,
 }: {
-  step: SetupStep;
+  /** Left out past the last step. */
+  step?: SetupStep;
   title: string;
   body?: string;
   onRetry: () => void;

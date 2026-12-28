@@ -33,7 +33,7 @@ import { formatLocale } from "@/lib/appLocale";
 import { copyTextToClipboard } from "@/lib/clipboard";
 import { hardwareVerified } from "@/pages/admin-settings/playbackSettings.utils";
 
-import { SetupHeading, SetupPage, SetupProblem } from "./SetupFrame";
+import { SetupHeading, SetupLoading, SetupPage, SetupProblem } from "./SetupFrame";
 
 const POSTERS = 12;
 const REFRESH_MS = 4_000;
@@ -46,9 +46,9 @@ const MATCHING_MS = 180_000;
 /** Whether `active` holds, or held in the last `ms`; the first render counts. */
 function useRecently(active: boolean, ms: number): boolean {
   const [recent, setRecent] = useState(true);
+  if (active && !recent) setRecent(true);
   useEffect(() => {
-    // Runs when the active stretch ends, before the timer below starts.
-    if (active) return () => setRecent(true);
+    if (active) return;
     const timer = window.setTimeout(() => setRecent(false), ms);
     return () => window.clearTimeout(timer);
   }, [active, ms]);
@@ -90,13 +90,12 @@ export function ReadyScreen() {
   if (settings.isError) {
     return (
       <SetupProblem
-        step="choices"
         title={t("web.setup.choices.loadFailed")}
         onRetry={() => void settings.refetch()}
       />
     );
   }
-  return null;
+  return <SetupLoading />;
 }
 
 function Ready({ settings }: { settings: Record<string, string> }) {
@@ -108,7 +107,7 @@ function Ready({ settings }: { settings: Record<string, string> }) {
   const noLibraries = librariesQuery.data !== undefined && libraries.length === 0;
   const scanning = activeScans.length > 0;
   const waiting = useRecently(scanning, SCAN_REPORT_MS);
-  const titles = useNewestTitles(!noLibraries, scanning);
+  const titles = useNewestTitles(libraries.length > 0, scanning);
   const posters = withPosters(titles.data?.items);
   const hasTitles = (titles.data?.items.length ?? 0) > 0;
 
@@ -133,7 +132,7 @@ function Ready({ settings }: { settings: Record<string, string> }) {
         </Button>
       </div>
 
-      {noLibraries ? null : (
+      {libraries.length === 0 ? null : (
         <div className="setup-posters" aria-hidden={hasTitles || undefined}>
           {Array.from({ length: POSTERS }, (_, index) => {
             const item = posters[index];

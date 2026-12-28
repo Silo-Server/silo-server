@@ -112,10 +112,8 @@ export function MediaScreen({ onDone }: { onDone: () => void }) {
 
   const added = libraries.data ?? [];
   const found = root.data?.state === "found" ? root.data.folders : [];
-  const folders = withoutAddedFolders(
-    [...new Set([...picked, ...sortFolders(found)])],
-    [...added.flatMap((library) => library.paths), ...created],
-  );
+  const taken = [...added.flatMap((library) => library.paths), ...created];
+  const folders = withoutAddedFolders([...new Set([...picked, ...sortFolders(found)])], taken);
   const draftOf = (path: string) => drafts[path] ?? draftFor(path, typeForFolder(path) !== "");
   const chosen = folders.filter((path) => draftOf(path).checked);
 
@@ -146,13 +144,14 @@ export function MediaScreen({ onDone }: { onDone: () => void }) {
 
   function pick(paths: string[]) {
     // A folder in or around a library is one Silo has already.
-    const taken = added.flatMap((library) => library.paths);
-    const clash = taken.find((other) => paths.some((path) => foldersOverlap(other, path)));
-    setPickProblem(clash ? overlapText(clash) : null);
-    setPicked((prev) => [...new Set([...prev, ...paths])]);
+    const free = withoutAddedFolders(paths, taken);
+    const refused = paths.find((path) => !free.includes(path));
+    const library = refused && taken.find((path) => foldersOverlap(path, refused));
+    setPickProblem(library ? overlapText(library) : null);
+    setPicked((prev) => [...new Set([...prev, ...free])]);
     setDrafts((prev) => ({
       ...prev,
-      ...Object.fromEntries(paths.map((path) => [path, { ...draftOf(path), checked: true }])),
+      ...Object.fromEntries(free.map((path) => [path, { ...draftOf(path), checked: true }])),
     }));
   }
 
@@ -168,6 +167,7 @@ export function MediaScreen({ onDone }: { onDone: () => void }) {
   async function addFolder(
     path: string,
     profileContext: ProfileRequestContextSnapshot,
+    current: () => boolean,
   ): Promise<ReactNode> {
     try {
       // Creating a library doesn't check its folder, and one Silo can't read
@@ -178,6 +178,8 @@ export function MediaScreen({ onDone }: { onDone: () => void }) {
         ? t("web.setup.media.folderUnreadable")
         : v2ErrorText(err, t("web.setup.media.addFailed"));
     }
+    // Someone who left while the folder was read didn't ask for its library.
+    if (!current()) return null;
     try {
       await createLibrary(libraryRequest({ path, ...draftOf(path), language }), profileContext);
     } catch (err) {
@@ -198,6 +200,7 @@ export function MediaScreen({ onDone }: { onDone: () => void }) {
       if (problem) problems[path] = problem;
     }
     setErrors(problems);
+    setPickProblem(null);
     if (Object.keys(problems).length > 0) return;
 
     adding.current = true;
@@ -209,7 +212,7 @@ export function MediaScreen({ onDone }: { onDone: () => void }) {
     const current = () => mounted.current && isCapturedProfileAuthorityActive(profileContext);
     for (const path of chosen) {
       if (!current()) break;
-      const problem = await addFolder(path, profileContext);
+      const problem = await addFolder(path, profileContext, current);
       if (problem) failed[path] = problem;
       else done.push(path);
     }
@@ -415,7 +418,7 @@ export function MediaScreen({ onDone }: { onDone: () => void }) {
             pick(paths);
             setBrowsing(false);
           }}
-          existingPaths={added.flatMap((library) => library.paths)}
+          existingPaths={taken}
         />
       ) : null}
       <ConfirmDialog
@@ -438,6 +441,7 @@ export function MediaScreen({ onDone }: { onDone: () => void }) {
           deleteLibrary.mutate(id, {
             onSuccess: () => {
               setCreated((prev) => prev.filter((path) => !paths.includes(path)));
+              setPickProblem(null);
               setRemoving(null);
             },
           });
@@ -637,6 +641,15 @@ function StorageNotice({ storage }: { storage: ReturnType<typeof useStorageReady
         <div className="setup-notice" data-tone="warn" role="alert">
           <h2>{t("web.setup.storage.restartSlowTitle")}</h2>
           <p>{t("web.setup.storage.restartSlowBody")}</p>
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            className={SETTINGS_BUTTON}
+            onClick={storage.stopWaiting}
+          >
+            {t("web.setup.media.checkAgain")}
+          </Button>
         </div>
       );
     case "ready":

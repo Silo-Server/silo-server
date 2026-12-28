@@ -11,17 +11,8 @@ import { AccountScreen, CreateProfileScreen } from "./setup/AccountScreen";
 import { ChoicesScreen } from "./setup/ChoicesScreen";
 import { MediaScreen } from "./setup/MediaScreen";
 import { ReadyScreen } from "./setup/ReadyScreen";
-import { SetupProblem } from "./setup/SetupFrame";
+import { SetupLoading, SetupProblem } from "./setup/SetupFrame";
 import { useSetupProfile } from "./setup/useSetupProfile";
-
-function Loading() {
-  const t = useT();
-  return (
-    <div role="status" className="text-muted-foreground p-8 text-sm">
-      {t("web.ui.loading")}
-    </div>
-  );
-}
 
 /**
  * Lets the account's main profile through, and settles everything that stands
@@ -33,7 +24,7 @@ function SetupAdmin({ children }: { children: ReactNode }) {
   const profile = useSetupProfile();
   switch (profile.state) {
     case "loading":
-      return <Loading />;
+      return <SetupLoading />;
     case "error":
       return (
         <SetupProblem
@@ -74,7 +65,7 @@ function SetupSteps() {
       />
     );
   }
-  if (!settings.data) return <Loading />;
+  if (!settings.data) return <SetupLoading />;
   if (settings.data["setup.completed"] === "true") return <Navigate to="/setup/ready" replace />;
 
   const onChoices = params.get("step") === "choices";
@@ -101,7 +92,7 @@ export default function SetupWizard({ ready = false }: { ready?: boolean }) {
   // The screens reuse admin settings and library text.
   const messagesReady = useAdminMessages();
 
-  if (loading || setupLoading || !messagesReady) return <Loading />;
+  if (loading || setupLoading || !messagesReady) return <SetupLoading />;
   if (!user) {
     if (setupRequired) return <AccountScreen />;
     return <Navigate to={guardRedirectTarget("/login", location)} replace />;

@@ -32,9 +32,9 @@
   min-height: 2.25rem;
 }
 
-/* The first screen has the language picker in the corner; on a phone the
-   progress starts under it. */
-@media (max-width: 47.99rem) {
+/* The first screen has the language picker in the corner. Until the margins
+   beside the column are wider than it, the progress starts under it. */
+@media (max-width: 63.99rem) {
   .setup-page[data-step="account"] {
     padding-top: 4rem;
   }

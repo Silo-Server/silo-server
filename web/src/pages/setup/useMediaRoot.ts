@@ -39,7 +39,11 @@ async function findMediaRoot(signal: AbortSignal): Promise<MediaRoot> {
       if (err instanceof V2ProblemError && err.status === 400) return { state: "unreadable", path };
       throw err;
     }
-    if (folders.length > 0) return { state: "found", path, folders, more: cursor !== undefined };
+    // Still more to read is not "no folders": the list stays out, and the folder
+    // browser opens here.
+    if (folders.length > 0 || cursor) {
+      return { state: "found", path, folders, more: cursor !== undefined };
+    }
     empty ??= { state: "empty", path };
   }
   return empty ?? { state: "missing" };
