@@ -7,34 +7,27 @@ import {
   DropdownMenuLabel,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { useWatchTogetherInviteLinks } from "@/hooks/useWatchTogetherInviteLinks";
 import { useT } from "@/i18n";
-import { watchTogetherInviteAddresses, type WatchTogetherRoomSnapshot } from "@/lib/watchTogether";
-import { copyWatchTogetherInvite } from "@/lib/watchTogetherActions";
+import { watchTogetherInviteAddresses } from "@/lib/watchTogether";
 
 /**
- * Makes its child button copy the room's invite link. When the public URL and
- * the page's address differ, the button opens a menu to pick one.
+ * Makes its child button pick the address of an invite link: at once when
+ * there is one, from a menu when the public URL and the page's differ.
  */
 export function InviteLinkMenu({
-  room,
+  origins,
+  onPick,
   children,
 }: {
-  room: WatchTogetherRoomSnapshot;
-  children: ReactElement<{ disabled?: boolean }>;
+  origins: string[];
+  onPick: (origin: string | undefined) => void;
+  children: ReactElement;
 }) {
   const t = useT();
-  const { links, isLoading } = useWatchTogetherInviteLinks(room.invite_path);
-  const copy = (link: string | undefined) => void copyWatchTogetherInvite(link, room.code);
-
-  if (links.length < 2) {
-    return (
-      <Slot.Root {...{ disabled: isLoading }} onClick={() => copy(links[0])}>
-        {children}
-      </Slot.Root>
-    );
+  if (origins.length < 2) {
+    return <Slot.Root onClick={() => onPick(origins[0])}>{children}</Slot.Root>;
   }
-  const addresses = watchTogetherInviteAddresses(links);
+  const addresses = watchTogetherInviteAddresses(origins);
   return (
     <DropdownMenu modal={false}>
       <DropdownMenuTrigger asChild>{children}</DropdownMenuTrigger>
@@ -42,8 +35,8 @@ export function InviteLinkMenu({
         <DropdownMenuLabel className="text-muted-foreground text-xs font-normal">
           {t("web.watchTogether.strip.copyInvite")}
         </DropdownMenuLabel>
-        {links.map((link, index) => (
-          <DropdownMenuItem key={link} onSelect={() => copy(link)}>
+        {origins.map((origin, index) => (
+          <DropdownMenuItem key={origin} onSelect={() => onPick(origin)}>
             <span dir="ltr" className="min-w-0 break-all">
               {addresses[index]}
             </span>

@@ -10,7 +10,7 @@ vi.mock("@/hooks/queries/serverConnections", () => ({
 afterEach(cleanup);
 
 // A menu portals to the page body, which a fullscreen player hides.
-it("offers both invite links inside the panel", () => {
+it("offers both invite addresses inside the panel", () => {
   const onCopyInvite = vi.fn();
   const { container } = render(
     <WatchTogetherPanel
@@ -40,7 +40,7 @@ it("offers both invite links inside the panel", () => {
     );
   };
   copy("silo.example.com");
-  expect(onCopyInvite).toHaveBeenLastCalledWith("https://silo.example.com/rooms/join?token=t");
+  expect(onCopyInvite).toHaveBeenLastCalledWith("https://silo.example.com");
   copy(window.location.host);
-  expect(onCopyInvite).toHaveBeenLastCalledWith(`${window.location.origin}/rooms/join?token=t`);
+  expect(onCopyInvite).toHaveBeenLastCalledWith(window.location.origin);
 });

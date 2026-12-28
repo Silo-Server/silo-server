@@ -14,9 +14,11 @@ import {
   type WatchTogetherConnectionState,
 } from "@/components/watchtogether/ConnectionStatusDot";
 import { EndWatchPartyDialog } from "@/components/watchtogether/EndWatchPartyDialog";
+import { useWatchTogetherInviteOrigins } from "@/hooks/useWatchTogetherInviteOrigins";
 import { useT, type MessageKey } from "@/i18n";
 import { copyTextToClipboard } from "@/lib/clipboard";
 import type { WatchTogetherRoomSnapshot, WatchTogetherSelectionMode } from "@/lib/watchTogether";
+import { copyWatchTogetherInvite } from "@/lib/watchTogetherActions";
 import { InviteLinkMenu } from "./InviteLinkMenu";
 
 const modeLabels: Record<WatchTogetherSelectionMode, MessageKey> = {
@@ -44,6 +46,7 @@ export function RoomStatusStrip({
   ending: boolean;
 }) {
   const t = useT();
+  const inviteOrigins = useWatchTogetherInviteOrigins({ enabled: Boolean(room?.invite_path) });
   const [endOpen, setEndOpen] = useState(false);
   const count = room?.member_count ?? 0;
   const phaseLabel =
@@ -83,7 +86,10 @@ export function RoomStatusStrip({
         ) : null}
 
         {room?.invite_path ? (
-          <InviteLinkMenu room={room}>
+          <InviteLinkMenu
+            origins={inviteOrigins}
+            onPick={(origin) => void copyWatchTogetherInvite(room.invite_path, room.code, origin)}
+          >
             <button
               type="button"
               className="text-muted-foreground hover:text-foreground flex shrink-0 items-center gap-1.5 rounded-full border border-white/10 px-3 py-1 text-xs whitespace-nowrap transition-colors"

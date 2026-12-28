@@ -229,13 +229,15 @@ describe("WatchTogetherRoomPage", () => {
     expect(state.copied).toHaveBeenLastCalledWith(`${window.location.origin}/rooms/join?token=t`);
   });
 
-  it.each([null, window.location.origin, "http://127.0.0.1:8080"])(
-    "copies the page's link at once when the public URL is %s",
-    (publicUrl) => {
-      state.publicUrl = publicUrl;
-      renderPage(connection());
-      fireEvent.click(screen.getByRole("button", { name: "Copy invite link" }));
-      expect(state.copied).toHaveBeenCalledWith(`${window.location.origin}/rooms/join?token=t`);
-    },
-  );
+  it.each([
+    null,
+    window.location.origin,
+    "http://127.0.0.1:8080",
+    "https://silo.example.com:99999",
+  ])("copies the page's link at once when the public URL is %s", (publicUrl) => {
+    state.publicUrl = publicUrl;
+    renderPage(connection());
+    fireEvent.click(screen.getByRole("button", { name: "Copy invite link" }));
+    expect(state.copied).toHaveBeenCalledWith(`${window.location.origin}/rooms/join?token=t`);
+  });
 });

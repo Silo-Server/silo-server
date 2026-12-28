@@ -4,8 +4,13 @@ import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import { useT } from "@/i18n";
 import { copyTextToClipboard } from "@/lib/clipboard";
-import { useWatchTogetherInviteLinks } from "@/hooks/useWatchTogetherInviteLinks";
-import type { GuestControlPolicy, WatchTogetherRoomSnapshot } from "@/lib/watchTogether";
+import { useWatchTogetherInviteOrigins } from "@/hooks/useWatchTogetherInviteOrigins";
+import {
+  buildWatchTogetherInviteUrl,
+  type GuestControlPolicy,
+  type WatchTogetherRoomSnapshot,
+} from "@/lib/watchTogether";
+import { copyWatchTogetherInvite } from "@/lib/watchTogetherActions";
 import { InviteLinkMenu } from "../InviteLinkMenu";
 
 export function InviteBar({
@@ -20,7 +25,8 @@ export function InviteBar({
   showLegacyControls?: boolean;
 }) {
   const t = useT();
-  const inviteUrl = useWatchTogetherInviteLinks(room.invite_path).links[0];
+  const inviteOrigins = useWatchTogetherInviteOrigins({ enabled: Boolean(room.invite_path) });
+  const inviteUrl = buildWatchTogetherInviteUrl(room.invite_path, inviteOrigins[0]);
   const guestsCanPause = room.guest_control_policy === "guest_play_pause";
   return (
     <div className="surface-panel-subtle flex flex-wrap items-center gap-3 rounded-xl px-4 py-3">
@@ -37,7 +43,10 @@ export function InviteBar({
         </span>
       )}
       {inviteUrl ? (
-        <InviteLinkMenu room={room}>
+        <InviteLinkMenu
+          origins={inviteOrigins}
+          onPick={(origin) => void copyWatchTogetherInvite(room.invite_path, room.code, origin)}
+        >
           <Button type="button" variant="outline" size="sm" className="gap-1.5">
             <LinkIcon className="size-3.5" />
             {t("web.watchTogether.inviteBar.link")}

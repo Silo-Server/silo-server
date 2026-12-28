@@ -6079,8 +6079,12 @@ export function VideoPlayer({
   }, [onReturnFromPostRoll]);
 
   const handleCopyWatchTogetherInvite = useCallback(
-    async (link: string | undefined) => {
-      const copied = await copyWatchTogetherInvite(link, watchTogether.room?.code);
+    async (origin: string | undefined) => {
+      const copied = await copyWatchTogetherInvite(
+        watchTogether.room?.invite_path,
+        watchTogether.room?.code,
+        origin,
+      );
       if (!copied) {
         showWatchTogetherNotice(tRef.current("web.player.room.inviteNotReady"), "info");
       }
@@ -6352,7 +6356,7 @@ export function VideoPlayer({
           sendRoomMessage={watchTogether.partyUpgrades ? watchTogether.sendRoomMessage : undefined}
           connectionState={watchTogether.connectionState}
           visible={controlsVisible && !companion.open}
-          onCopyInvite={(link) => void handleCopyWatchTogetherInvite(link)}
+          onCopyInvite={(origin) => void handleCopyWatchTogetherInvite(origin)}
           onToggleGuestControl={(policy) => void handleToggleGuestControl(policy)}
           onEndRoom={() => void handleEndRoom()}
           onStopPlayback={() => void handleStopRoomPlayback()}

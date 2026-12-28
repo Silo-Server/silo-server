@@ -21,6 +21,7 @@ const mocks = vi.hoisted(() => ({
   replace: vi.fn(async () => ({})),
   phase: null as "lobby" | "playing" | null,
   setPolicy: vi.fn(),
+  publicUrl: undefined as string | undefined,
   copyInvite: vi.fn(async () => true),
 }));
 
@@ -66,13 +67,15 @@ vi.mock("@/lib/watchTogether", async (importOriginal) => ({
   createWatchTogetherRoom: mocks.createRoom,
 }));
 vi.mock("@/hooks/queries/serverConnections", () => ({
-  usePublicServerURL: () => ({ data: "https://silo.example.com", isLoading: false }),
+  usePublicServerURL: () => ({ data: mocks.publicUrl }),
 }));
 vi.mock("@/api/v2/watchTogetherStage", () => ({ stageRoomItem: mocks.stage }));
 vi.mock("@/lib/watchTogetherActions", () => ({ copyWatchTogetherInvite: mocks.copyInvite }));
 
 beforeEach(() => {
   mocks.phase = null;
+  mocks.publicUrl = undefined;
+  mocks.copyInvite.mockClear();
   mocks.setPolicy.mockClear();
   mocks.replace.mockClear();
   mocks.stage.mockClear();
@@ -156,11 +159,38 @@ it("grants seeking only when the host explicitly chooses everyone before creatin
     expect.anything(),
     true,
   );
+});
+
+it("creates with the page's address until the public URL is known, then lets the host choose", async () => {
+  const sheet = () => (
+    <StartPartySheet
+      open
+      onOpenChange={vi.fn()}
+      item={makeItemDetail("movie", { title: "Signal" })}
+      defaultTarget={{ content_id: "movie", title: "Signal" }}
+    />
+  );
+  const { rerender } = render(sheet());
+  fireEvent.click(createButton());
   await waitFor(() =>
-    expect(mocks.copyInvite).toHaveBeenCalledWith(
-      "https://silo.example.com/join/ABCD",
+    expect(mocks.copyInvite).toHaveBeenLastCalledWith("/join/ABCD", "ABCD", window.location.origin),
+  );
+  await waitFor(() => expect(createButton()).toBeEnabled());
+
+  mocks.publicUrl = "https://silo.example.com";
+  mocks.createRoom.mockClear();
+  rerender(sheet());
+  fireEvent.keyDown(createButton(), { key: "Enter" });
+  const items = await screen.findAllByRole("menuitem");
+  expect(items.map((item) => item.textContent)).toEqual(["silo.example.com", window.location.host]);
+  expect(mocks.createRoom).not.toHaveBeenCalled();
+  fireEvent.click(items[0]!);
+  await waitFor(() =>
+    expect(mocks.copyInvite).toHaveBeenLastCalledWith(
+      "/join/ABCD",
       "ABCD",
-      "silo.example.com",
+      "https://silo.example.com",
     ),
   );
+  expect(mocks.createRoom).toHaveBeenCalledTimes(1);
 });
