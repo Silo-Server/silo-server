@@ -43397,7 +43397,7 @@
             "type": "array"
           },
           "format": {
-            "description": "Format of the edition play_content_id names: the one the profile used last, otherwise an audiobook before an ebook. duration_seconds, page_count, and progress_ratio describe that edition",
+            "description": "Format of the edition play_content_id names: the one the profile used last, otherwise an audiobook before an ebook. On a card in a list of one format (type or format audiobook or ebook), an edition in that format, which play_content_id leaves out when it has no file. duration_seconds, page_count, and progress_ratio describe that edition",
             "enum": [
               "audiobook",
               "ebook"
@@ -45273,7 +45273,7 @@
             "type": "integer"
           },
           "format": {
-            "description": "Format of the edition play_content_id names: the one the profile used last, otherwise an audiobook before an ebook. duration_seconds, page_count, and progress_ratio describe that edition",
+            "description": "Format of the edition play_content_id names: the one the profile used last, otherwise an audiobook before an ebook. On a card in a list of one format (type or format audiobook or ebook), an edition in that format, which play_content_id leaves out when it has no file. duration_seconds, page_count, and progress_ratio describe that edition",
             "enum": [
               "audiobook",
               "ebook"

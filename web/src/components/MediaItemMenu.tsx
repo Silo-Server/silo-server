@@ -193,6 +193,8 @@ interface MediaItemMenuProps {
   contentId: string;
   /** The book of an audiobook or ebook, which favorites and the watchlist hold. */
   workId?: string;
+  /** The edition that the card of a book is about: finishing the book finishes that one. */
+  editionId?: string;
   mediaType: MediaItemType;
   libraryId?: number;
   userState?: MediaItemUserState;
@@ -1099,6 +1101,7 @@ function MediaItemMenuEngine({
   handleRef,
   contentId,
   workId,
+  editionId,
   mediaType,
   libraryId,
   dismissAction,
@@ -1115,6 +1118,7 @@ function MediaItemMenuEngine({
   handleRef: RefObject<MenuEngineHandle | null>;
   contentId: string;
   workId?: string;
+  editionId?: string;
   mediaType: MediaItemType;
   libraryId?: number;
   dismissAction?: DismissHomeItemVariables;
@@ -1145,6 +1149,7 @@ function MediaItemMenuEngine({
 
   const watchedMutation = useWatchedStateMutation({
     content_id: contentId,
+    editionId,
     type: mediaType,
     user_data: currentUserState ? { played: currentUserState.played } : undefined,
     libraryId,
@@ -1414,6 +1419,7 @@ function MediaItemMenuEngine({
 export default function MediaItemMenu({
   contentId,
   workId,
+  editionId,
   mediaType,
   libraryId,
   userState,
@@ -1751,6 +1757,7 @@ export default function MediaItemMenu({
           handleRef={engineRef}
           contentId={contentId}
           workId={workId}
+          editionId={editionId}
           mediaType={mediaType}
           libraryId={libraryId}
           dismissAction={dismissAction}

@@ -565,6 +565,8 @@ type WatchedMutationItem = Pick<
 > & {
   /** The library a book was opened from. It can decide which edition a mark of the book is for. */
   libraryId?: number;
+  /** The edition that a book's card is about. Finishing the book finishes that one. */
+  editionId?: string;
 };
 
 interface WatchedMark {
@@ -582,7 +584,8 @@ export function useWatchedStateMutation(item: WatchedMutationItem) {
     // to another item. So each mark carries its own.
     mutationFn: ({ item, played }: WatchedMark) => {
       const request = {
-        path: { id: item.content_id },
+        // A book is unmarked as a whole.
+        path: { id: played && item.editionId ? item.editionId : item.content_id },
         query:
           item.type === "book" && item.libraryId
             ? { library_id: String(item.libraryId) }

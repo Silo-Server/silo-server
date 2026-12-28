@@ -223,7 +223,9 @@ export default function AudiobookGroupsView({
   const seriesGridClasses = cardGridClasses(cardPresentation.poster_size);
   // Authors/narrators default to most-books-first (collection heavy hitters);
   // series read more naturally alphabetized.
-  const [sort, setSort] = useState<AudiobookGroupSort>(groupBy === "series" ? "name" : "count");
+  const defaultSort = groupBy === "series" ? "name" : "count";
+  const [chosenSort, setSort] = useState<AudiobookGroupSort>(defaultSort);
+  const sort = chosenSort === "duration" && !hasAudiobooks ? defaultSort : chosenSort;
   const [filter, setFilter] = useState("");
   const debouncedFilter = useDebounce(filter.trim(), 250);
   const { query, isNextPagePaused } = useAudiobookGroups(

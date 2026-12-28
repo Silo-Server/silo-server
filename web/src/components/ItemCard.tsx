@@ -388,6 +388,7 @@ export default memo(function ItemCard({
         )}
         <MediaItemMenu
           contentId={item.content_id}
+          editionId={item.type === "book" ? item.play_content_id : undefined}
           mediaType={item.type}
           libraryId={libraryId}
           userState={item.user_state}

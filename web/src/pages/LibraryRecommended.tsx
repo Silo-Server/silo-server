@@ -24,6 +24,7 @@ import SectionRow from "@/components/SectionRow";
 import { Skeleton } from "@/components/ui/skeleton";
 import { isBooksPageKind } from "@/lib/bookFormats";
 import { HERO_BANNER_SIZE_TALL } from "@/lib/design-system";
+import { cn } from "@/lib/utils";
 import { sectionKeys } from "@/hooks/queries/keys";
 import { planNextHomeSectionBatch } from "./homeSectionQueue";
 import { buildHomeSectionViewModel, type HomeSectionSlot } from "./homeSectionState";
@@ -310,12 +311,18 @@ export default function LibraryRecommended({
     <div className="space-y-10 sm:space-y-12">
       {renderHeroSlot(t, viewModel.hero, retrySection, refreshSection, libraryId)}
       {booksHome.data ? (
-        <BooksHome
-          home={booksHome.data}
-          libraryId={libraryId}
-          seriesTitle={nextInSeries ? sectionTitle(nextInSeries) : ""}
-          format={bookFormat}
-        />
+        // Until the chosen format is there, the last one holds the place, and does nothing.
+        <div
+          inert={booksHome.isPlaceholderData}
+          className={cn("transition-opacity", booksHome.isPlaceholderData && "opacity-40")}
+        >
+          <BooksHome
+            home={booksHome.data}
+            libraryId={libraryId}
+            seriesTitle={nextInSeries ? sectionTitle(nextInSeries) : ""}
+            format={bookFormat}
+          />
+        </div>
       ) : null}
       {isBooks && booksHome.isPending ? (
         <div className="px-4 pt-4 sm:px-6 lg:px-10 xl:px-12">

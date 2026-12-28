@@ -1068,6 +1068,10 @@ func TestBookCardsDescribeTheEditionUsedLastDB(t *testing.T) {
 	listen(f.audiobook, 25000)
 	f.exec(`UPDATE media_files SET missing_since = now() WHERE content_id = $1`, f.audiobook)
 	check("once the recording's file is gone", "[audiobook ebook] ebook 0s 474p at 30%")
+	card := browse.catalogItemResponses(ctx, ItemViewer{UserID: f.user, ProfileID: f.profile, Access: f.viewer}, []*models.MediaItem{{ContentID: f.book, Type: itemTypeBook}}, "", itemTypeAudiobook, nil, f.viewer)[0]
+	if card.Book.Format != itemTypeAudiobook || card.PlayContentID != "" {
+		t.Errorf("in a list of audiobooks, the card of the book whose recording is gone opens %q as %+v", card.PlayContentID, card.Book)
+	}
 }
 
 // A client opens the cards of a Home row in the one library that the row names. When

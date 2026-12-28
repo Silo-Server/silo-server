@@ -163,9 +163,15 @@ export default function LibraryPage() {
       return;
     }
 
-    const nextSearchParams = applySavedLibraryPageSearchParams(
+    const restored = applySavedLibraryPageSearchParams(
       searchParams,
       rememberLibraryPageState ? (savedLibrarySearch ?? "") : "",
+    );
+    // As this version writes it: the page waits to see this very address before it saves.
+    const nextSearchParams = updateLibraryPageSearchParams(
+      restored,
+      parseLibraryPageState(restored, libraryType),
+      libraryType,
     );
     const hydratedSearch = serializeLibraryPageSearchParams(nextSearchParams);
     const nextHydratedLibrarySearch: HydratedLibrarySearch = {

@@ -36489,7 +36489,7 @@ export interface components {
       /** @description The book's audiobooks and ebooks that the viewer can see: audiobooks first, then ebooks, each in the order the server found them. Label an audiobook by its narrators and an ebook by its publisher, otherwise by title, otherwise by format */
       editions: components["schemas"]["BookEdition"][];
       /**
-       * @description Format of the edition play_content_id names: the one the profile used last, otherwise an audiobook before an ebook. duration_seconds, page_count, and progress_ratio describe that edition
+       * @description Format of the edition play_content_id names: the one the profile used last, otherwise an audiobook before an ebook. On a card in a list of one format (type or format audiobook or ebook), an edition in that format, which play_content_id leaves out when it has no file. duration_seconds, page_count, and progress_ratio describe that edition
        * @example audiobook
        * @enum {string}
        */
@@ -37362,7 +37362,7 @@ export interface components {
        */
       duration_seconds?: number;
       /**
-       * @description Format of the edition play_content_id names: the one the profile used last, otherwise an audiobook before an ebook. duration_seconds, page_count, and progress_ratio describe that edition
+       * @description Format of the edition play_content_id names: the one the profile used last, otherwise an audiobook before an ebook. On a card in a list of one format (type or format audiobook or ebook), an edition in that format, which play_content_id leaves out when it has no file. duration_seconds, page_count, and progress_ratio describe that edition
        * @example audiobook
        * @enum {string}
        */

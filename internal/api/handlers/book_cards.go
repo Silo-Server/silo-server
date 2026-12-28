@@ -90,23 +90,23 @@ func newBookCard(editions []catalog.CardEdition, progress map[string]editionProg
 }
 
 // describeBook opens and describes an edition in format, for a list about one, when the
-// book has one with a file.
+// book has any. Such a card opens nothing while the format has no file.
 func describeBook(editions []catalog.CardEdition, progress map[string]editionProgress, format string) *BookCardView {
 	card := &BookCardView{}
 	uses := lastUses(progress)
-	edition := catalog.DescribedEdition(editions, uses)
-	opened := catalog.OpenedEdition(editions, format, uses)
-	if opened == nil {
-		opened = catalog.OpenedEdition(editions, "", uses)
+	among := slices.DeleteFunc(slices.Clone(editions), func(edition catalog.CardEdition) bool { return edition.Type != format })
+	if len(among) == 0 {
+		among = editions
 	}
-	if opened != nil {
-		edition, card.PlayContentID = opened, opened.ContentID
+	if opened := catalog.OpenedEdition(among, "", uses); opened != nil {
+		card.PlayContentID = opened.ContentID
 	}
 	for _, format := range []string{itemTypeAudiobook, itemTypeEbook} {
 		if slices.ContainsFunc(editions, func(edition catalog.CardEdition) bool { return edition.Type == format }) {
 			card.Formats = append(card.Formats, format)
 		}
 	}
+	edition := catalog.DescribedEdition(among, uses)
 	card.Format, card.DurationSeconds, card.PageCount = edition.Type, edition.DurationSeconds, edition.PageCount
 	card.ProgressRatio = progress[edition.ContentID].ratio()
 	if edition.Type == itemTypeAudiobook {
