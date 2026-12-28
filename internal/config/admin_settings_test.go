@@ -32,6 +32,9 @@ func TestNormalizeAdminSettingRejectsInvalidValues(t *testing.T) {
 		{key: "playback.segment_retention_seconds", value: "119"},
 		{key: "opslog.capture_level", value: "chatty"},
 		{key: PlaybackRoutingRemuxEgressSettingKey, value: "worker"},
+		{key: ServerPublicURLSettingKey, value: "http://0.0.0.0:8080"},
+		{key: ServerPublicURLSettingKey, value: "https://user:secret@silo.example.com"},
+		{key: ServerPublicURLSettingKey, value: "https://silo.example.com/?a=b"},
 		{key: ServerLocalURLSettingKey, value: "http://192.168.1.20:8080/silo"},
 		{key: ServerLocalURLSettingKey, value: "http://user@192.168.1.20:8080"},
 		// An administrator default is validated against the value schema of the

@@ -223,7 +223,7 @@ func invitationProblem(err error, public bool) *Problem {
 	case errors.Is(err, invitations.ErrEmailUnavailable):
 		return NewProblem(TypeCapabilityNotConfigured, "Email is not configured; create a link instead.")
 	case errors.Is(err, invitations.ErrNoLinkBase):
-		return NewProblem(TypeCapabilityNotConfigured, "Invitation links are not configured.")
+		return NewProblem(TypeCapabilityNotConfigured, "Invitation links need a public URL that people can open; check it in the server settings.")
 	case errors.Is(err, passwordhash.ErrBusy):
 		return passwordHashBusyProblem()
 	default:

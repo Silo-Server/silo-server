@@ -43,12 +43,10 @@ func hashEmailToken(token string) string {
 }
 
 // emailLinkBase is the externally reachable base URL for tokenized email
-// links: the admin's server.public_url setting.
+// links: the admin's server.public_url setting. Empty while links can't be
+// made (mail.AccountLinkBase).
 func (s *System) emailLinkBase(ctx context.Context) string {
-	if base := s.Settings.EmailExternalURL(ctx); base != "" {
-		return base
-	}
-	return s.publicURL
+	return s.Settings.linkBase(ctx, s.publicURL)
 }
 
 // SetPublicURL wires the server's externally reachable base URL, used as the

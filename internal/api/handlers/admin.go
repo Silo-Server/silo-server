@@ -849,6 +849,7 @@ var machineManagedSettingKeys = map[string]bool{
 	blobstore.IdentitySettingKey:                true,
 	blobstore.OperationalIdentitySettingKey:     true,
 	config.StorageTransitionTargetKey:           true,
+	config.PublicURLPrivateKeptSettingKey:       true,
 	// Written only by POST /api/v2/admin/backups/s3/acknowledge-key, which
 	// records this server's check value.
 	config.BackupS3KeyAcknowledgedSettingKey: true,

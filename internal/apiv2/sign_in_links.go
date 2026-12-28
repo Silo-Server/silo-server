@@ -240,7 +240,7 @@ func signInLinkProblem(err error) error {
 	case errors.Is(err, mail.ErrNotConfigured):
 		return NewProblem(TypeCapabilityNotConfigured, "Email is not configured; share the link instead.")
 	case errors.Is(err, signinlinks.ErrNoLinkBase):
-		return NewProblem(TypeCapabilityNotConfigured, "Sign-in links need the server's public URL; set it in the server settings.")
+		return NewProblem(TypeCapabilityNotConfigured, "Sign-in links need a public URL that people can open; check it in the server settings.")
 	case errors.Is(err, auth.ErrSignInLinkAccountChanged):
 		return NewProblem(TypeConflict, "The account's email address changed while making the link. Reload the account and try again.")
 	case errors.Is(err, passwordhash.ErrBusy):

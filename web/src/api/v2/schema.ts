@@ -6165,6 +6165,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v2/admin/settings/public-url-status": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Read who can open the server's public URL, or an address given for it, and whether links can be built on it. */
+    get: operations["getAdminPublicURLStatus"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v2/admin/settings/restart-keys": {
     parameters: {
       query?: never;
@@ -29828,6 +29845,19 @@ export interface components {
       id: string;
       /** @description The group's display name; empty when the provider sent none */
       name: string;
+    };
+    AdminPublicURLStatus: {
+      /** @description The address judged, without a trailing slash. Empty when the server has no public URL. */
+      address: string;
+      /** @description An administrator confirmed that everyone who gets links can open this private address (server.public_url_private_confirmed holds it). */
+      confirmed: boolean;
+      /** @description Links and emails can be built on the address. A private address allows them once it is confirmed, or if the server already used it before Silo asked for confirmation. */
+      links_available: boolean;
+      /**
+       * @description Who can open the address, judged by its text and never by DNS. unusable can't be saved. this_machine is a loopback address, which only the server itself can open. private is a home network or VPN address.
+       * @enum {string}
+       */
+      reach: "unset" | "unusable" | "this_machine" | "private" | "public";
     };
     AdminRateLimitAuthEndpoint: {
       /** Format: int64 */
@@ -112138,6 +112168,115 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["AdminProfileMetadataLanguages"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  getAdminPublicURLStatus: {
+    parameters: {
+      query?: {
+        /** @description An address to judge before saving it. Blank or omitted judges the server's public URL. */
+        address?: string;
+      };
+      header?: {
+        /** @description Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted. */
+        "X-Profile-Id"?: string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["AdminPublicURLStatus"];
         };
       };
       /** @description Bad Request */

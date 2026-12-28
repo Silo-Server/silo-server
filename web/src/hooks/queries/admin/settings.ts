@@ -308,7 +308,10 @@ export function useUpdateServerSettings(displayed?: SettingsValues) {
         // caches them for minutes, so it has to drop its copy too.
         invalidations.push(queryClient.invalidateQueries({ queryKey: compatKeys.all }));
       }
-      if (keys.includes("server.public_url")) {
+      if (
+        keys.includes("server.public_url") ||
+        keys.includes("server.public_url_private_confirmed")
+      ) {
         // Invitation and reset links are built on the public URL, so the
         // capability answers that gate them change with it.
         invalidations.push(

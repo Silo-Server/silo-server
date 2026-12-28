@@ -3,11 +3,13 @@ package handlers
 import (
 	"context"
 	"fmt"
+	"log/slog"
 	"maps"
 	"strings"
 
 	"github.com/Silo-Server/silo-server/internal/blobstore"
 	"github.com/Silo-Server/silo-server/internal/config"
+	"github.com/Silo-Server/silo-server/internal/publicurl"
 )
 
 // CheckEnvironmentSettings runs the checks an admin save of env would run
@@ -34,6 +36,12 @@ func CheckDeploymentSettings(stored map[string]string, env config.EnvSettings, d
 		// None of the table's keys reach the branches of normalizeBatchSetting
 		// that read handler state, so a zero handler normalizes them.
 		value, _, err := (&AdminHandler{}).normalizeBatchSetting(context.Background(), setting.Key, setting.Value)
+		if err != nil && setting.Key == config.ServerPublicURLSettingKey && stored[setting.Key] == publicurl.Canonical(setting.Value) {
+			// The server already ran on this address, from before Silo refused
+			// it. No links are made on it, so an upgrade still starts.
+			slog.Warn("no links can be made on the public URL", "component", "settings", "variable", setting.Var, "error", err)
+			value, err = stored[setting.Key], nil
+		}
 		if err != nil {
 			return nil, fmt.Errorf("invalid %s: %w", setting.Var, err)
 		}

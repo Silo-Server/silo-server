@@ -5,6 +5,9 @@ import (
 	"errors"
 	"maps"
 	"slices"
+
+	"github.com/Silo-Server/silo-server/internal/config"
+	"github.com/Silo-Server/silo-server/internal/publicurl"
 )
 
 var ErrAdminSettingsUnavailable = errors.New("administrator settings unavailable")
@@ -119,4 +122,37 @@ func (h *AdminHandler) InspectAdminSettingsSnapshot(ctx context.Context) (AdminS
 // bootstrap values and redaction rules as settings inspection and writes.
 func (h *AdminHandler) SnapshotAdminSettings(stored map[string]string) AdminSettingsSnapshot {
 	return h.adminSettingsSnapshot(stored)
+}
+
+// AdminPublicURLStatus is who can open a public URL, and whether links and
+// emails are built on it.
+type AdminPublicURLStatus struct {
+	Address        string
+	Reach          publicurl.Reach
+	Confirmed      bool
+	LinksAvailable bool
+}
+
+// InspectAdminPublicURL reports on address, or on the server's public URL when
+// address is blank.
+func (h *AdminHandler) InspectAdminPublicURL(ctx context.Context, address string) (AdminPublicURLStatus, error) {
+	if h.SettingsRepo == nil {
+		return AdminPublicURLStatus{}, ErrAdminSettingsUnavailable
+	}
+	stored, err := h.SettingsRepo.GetAll(ctx)
+	if err != nil {
+		return AdminPublicURLStatus{}, err
+	}
+	settings := h.effectiveAdminSettings(stored)
+	if address = publicurl.Canonical(address); address == "" {
+		address = publicurl.Canonical(settings[config.ServerPublicURLSettingKey])
+	}
+	approval := publicurl.Approval{
+		Confirmed: settings[config.PublicURLPrivateConfirmedSettingKey],
+		Kept:      stored[config.PublicURLPrivateKeptSettingKey],
+	}
+	return AdminPublicURLStatus{
+		Address: address, Reach: publicurl.Classify(address),
+		Confirmed: approval.IsConfirmed(address), LinksAvailable: approval.LinksAllowed(address),
+	}, nil
 }

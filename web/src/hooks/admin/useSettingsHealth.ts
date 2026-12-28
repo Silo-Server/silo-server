@@ -4,6 +4,8 @@ import { t, useAppLanguage, type MessageKey } from "@/i18n";
 
 import type { AdminServerStatus } from "@/api/types";
 import { emailReady } from "@/lib/emailReadiness";
+import { publicUrlWarning } from "@/pages/admin-settings/publicUrl";
+import { usePublicUrlStatus, type PublicUrlStatus } from "@/hooks/queries/admin/publicUrl";
 import { useBranding } from "@/hooks/useBranding";
 import {
   useAdminSensitiveStatus,
@@ -71,6 +73,8 @@ interface SettingsHealthInput {
   storageAvailable?: boolean;
   serverStatus?: AdminServerStatus;
   search?: CatalogSearchStatus;
+  /** Who can open the saved public URL; undefined until the server answers. */
+  publicUrlStatus?: PublicUrlStatus;
 }
 
 const TRUE_VALUES = new Set(["true", "1", "yes", "on"]);
@@ -255,7 +259,9 @@ function buildSettingsHealth(input: SettingsHealthInput): SettingsHealthItem[] {
   // Invitation and reset links, sign-in provider redirects, and links in
   // email and Discord messages are all built from it, and Silo cannot guess it.
   const publicUrl = readText(settings, "server.public_url");
-  const publicUrlState: SettingsHealthState = publicUrl ? "ok" : "off";
+  const publicUrlProblem =
+    publicUrl && input.publicUrlStatus ? publicUrlWarning(input.publicUrlStatus) : undefined;
+  const publicUrlState: SettingsHealthState = !publicUrl ? "off" : publicUrlProblem ? "warn" : "ok";
 
   return [
     {
@@ -329,10 +335,14 @@ function buildSettingsHealth(input: SettingsHealthInput): SettingsHealthItem[] {
       id: "public-url",
       label: t("web.admin.settings.health.publicUrl.label"),
       state: publicUrlState,
-      stateText: publicUrl
-        ? t("web.admin.settings.health.state.set")
-        : t("web.admin.settings.health.state.notSet"),
-      detail: publicUrl || t("web.admin.settings.health.publicUrl.notSet"),
+      stateText: !publicUrl
+        ? t("web.admin.settings.health.state.notSet")
+        : publicUrlProblem
+          ? t("web.admin.settings.health.state.checkAddress")
+          : t("web.admin.settings.health.state.set"),
+      detail: publicUrlProblem
+        ? t(publicUrlProblem)
+        : publicUrl || t("web.admin.settings.health.publicUrl.notSet"),
       action: tileAction(publicUrlState, "general"),
     },
     {
@@ -393,6 +403,10 @@ export function useSettingsAttentionState(): SettingsAttentionState {
     { pollRebuild: false },
   );
 
+  const publicUrl = (settings?.["server.public_url"] ?? "").trim();
+  const { data: publicUrlStatus, isPending: publicUrlPending } = usePublicUrlStatus(publicUrl);
+  const publicUrlSettled = publicUrl === "" || !publicUrlPending;
+
   return useMemo(() => {
     if (settings == null) return { items: [], loaded: false };
     const items = settingsAttentionItems(
@@ -402,6 +416,7 @@ export function useSettingsAttentionState(): SettingsAttentionState {
         storageAvailable: branding.storageAvailable,
         serverStatus,
         search,
+        publicUrlStatus,
       }),
     );
     // Branding reports whether storage is available; before it arrives that
@@ -409,13 +424,15 @@ export function useSettingsAttentionState(): SettingsAttentionState {
     // Server status says which saved settings wait on a restart; before it
     // arrives, transcoding saved as on reads "Ready" though it is still off.
     return branding.loaded
-      ? { items, loaded: serverStatus != null }
+      ? { items, loaded: serverStatus != null && publicUrlSettled }
       : { items: items.filter((item) => item.id !== "storage"), loaded: false };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- language re-runs the item text
   }, [
     language,
     branding.loaded,
     branding.storageAvailable,
+    publicUrlSettled,
+    publicUrlStatus,
     search,
     sensitive?.configured,
     serverStatus,

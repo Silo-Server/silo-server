@@ -15,6 +15,7 @@ import {
   useRevokeInvitation,
 } from "@/hooks/queries/admin/invitations";
 import { useViewerIsOwner } from "@/hooks/queries/admin/users";
+import { usePublicUrlStatus } from "@/hooks/queries/admin/publicUrl";
 import { useAdminServerSettings } from "@/hooks/queries/admin/settings";
 import { Button } from "@/components/ui/button";
 import {
@@ -57,10 +58,13 @@ function InvitationManager() {
   const available = capabilities.data?.state === "available";
   const history = useAdminInvitations(available);
   // Invitation links are built on the public URL, and the server refuses to
-  // create one without it. Settings that are loading or unreadable block nothing.
+  // create one without it or while links can't use the address. Answers that
+  // are loading or unreadable block nothing.
   const serverSettings = useAdminServerSettings().data;
-  const publicURLMissing =
-    serverSettings !== undefined && (serverSettings["server.public_url"] ?? "").trim() === "";
+  const publicURL = serverSettings?.["server.public_url"]?.trim() ?? "";
+  const linkStatus = usePublicUrlStatus(publicURL).data;
+  const linksBlocked =
+    serverSettings !== undefined && (publicURL === "" || linkStatus?.links_available === false);
   const invitations = history.data?.pages.flatMap((page) => page.items) ?? [];
   const resend = useResendInvitation();
   const revoke = useRevokeInvitation();
@@ -259,7 +263,7 @@ function InvitationManager() {
           }}
         >
           <DialogTrigger asChild>
-            <Button size="sm" className={TOUCH_PRIMARY_ACTION_CLASS} disabled={publicURLMissing}>
+            <Button size="sm" className={TOUCH_PRIMARY_ACTION_CLASS} disabled={linksBlocked}>
               <MailPlus className="me-1 h-4 w-4" />
               {t("web.admin.settings.invitations.invite.button")}
             </Button>
@@ -295,7 +299,7 @@ function InvitationManager() {
           </DialogContent>
         </Dialog>
       </div>
-      {publicURLMissing && (
+      {linksBlocked && (
         <div className="flex items-start gap-3 rounded-xl border border-amber-500/20 bg-amber-500/5 p-3">
           <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-500" aria-hidden="true" />
           <p className="text-[0.8125rem] leading-relaxed">
@@ -347,7 +351,7 @@ function InvitationManager() {
             emailDelivery={emailDelivery}
             viewerIsOwner={viewerIsOwner}
             resending={resend.isPending || revoke.isPending || !!resendError}
-            resendBlocked={publicURLMissing}
+            resendBlocked={linksBlocked}
             onResend={(inv, delivery) => void handleResend(inv.id, delivery)}
             onRevoke={(inv) => {
               if (busy.current) return;
