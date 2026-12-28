@@ -4,12 +4,12 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"sync"
 	"time"
 
 	"github.com/Silo-Server/silo-server/internal/audiobooks/abs"
-	"github.com/Silo-Server/silo-server/internal/serversettings"
 )
 
 // The token lifetimes are Audiobookshelf 2.38's defaults (TokenManager):
@@ -20,17 +20,23 @@ const (
 	absDefaultRefreshTTL = 30 * 24 * time.Hour
 )
 
-// ABSConfigProvider implements abs.ConfigProvider using silo's server_settings
-// table. The ABS JWT secret is generated once on first read and persisted for
-// the lifetime of the deployment.
-type ABSConfigProvider struct {
-	// Settings is the encrypting settings decorator in production, so the ABS
-	// JWT secret (a SensitiveSettingKey) rests as ciphertext and is transparently
-	// decrypted here. Typed as the interface so both the raw repo and the
-	// decorator satisfy it.
-	Settings serversettings.SettingsStore
+// ABSSettingsStore is the server_settings surface the ABS handler needs. The
+// encrypting settings decorator satisfies it in production, so the ABS JWT
+// secret (a SensitiveSettingKey) rests as ciphertext.
+type ABSSettingsStore interface {
+	Get(ctx context.Context, key string) (string, error)
+	// SetIfAbsent writes only when the key has no value yet, reporting whether
+	// this call stored it.
+	SetIfAbsent(ctx context.Context, key, value string) (bool, error)
+}
 
-	// secretCache holds the generated secret so we only hit the DB once per
+// ABSConfigProvider implements abs.ConfigProvider using silo's server_settings
+// table. The ABS JWT secret is generated once, by the first server that needs
+// it, and shared by every server of the deployment.
+type ABSConfigProvider struct {
+	Settings ABSSettingsStore
+
+	// secretCache holds the stored secret so we only hit the DB once per
 	// process lifetime. Protected by mu.
 	mu          sync.Mutex
 	secretCache []byte
@@ -38,10 +44,12 @@ type ABSConfigProvider struct {
 
 var _ abs.ConfigProvider = (*ABSConfigProvider)(nil)
 
-// JWTSecret returns the HMAC-SHA256 signing key for ABS JWTs. On the very
-// first call it generates a random 32-byte key, persists it in server_settings
-// under "audiobooks.abs.jwt_secret" (as hex), and caches it for the process
-// lifetime. Subsequent calls return the cached value without touching the DB.
+// JWTSecret returns the HMAC-SHA256 signing key for ABS JWTs, generating and
+// storing one (as hex, under "audiobooks.abs.jwt_secret") when none is stored.
+// Servers that start on a new database can each generate a key, but only the
+// first write lands and every server returns the stored one. A key that can't
+// be stored is never returned: no other server would accept its tokens, and
+// neither would this one after a restart.
 func (c *ABSConfigProvider) JWTSecret(ctx context.Context) ([]byte, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -50,28 +58,29 @@ func (c *ABSConfigProvider) JWTSecret(ctx context.Context) ([]byte, error) {
 		return c.secretCache, nil
 	}
 
-	existing, err := c.Settings.Get(ctx, absJWTSecretKey)
+	stored, err := c.Settings.Get(ctx, absJWTSecretKey)
 	if err != nil {
 		return nil, fmt.Errorf("abs_config: read jwt secret: %w", err)
 	}
-	if existing != "" {
-		decoded, err := hex.DecodeString(existing)
-		if err != nil {
-			return nil, fmt.Errorf("abs_config: decode jwt secret: %w", err)
+	if stored == "" {
+		generated := make([]byte, 32)
+		if _, err := rand.Read(generated); err != nil {
+			return nil, fmt.Errorf("abs_config: generate jwt secret: %w", err)
 		}
-		c.secretCache = decoded
-		return c.secretCache, nil
+		if _, err := c.Settings.SetIfAbsent(ctx, absJWTSecretKey, hex.EncodeToString(generated)); err != nil {
+			return nil, fmt.Errorf("abs_config: store jwt secret: %w", err)
+		}
+		stored, err = c.Settings.Get(ctx, absJWTSecretKey)
+		if err != nil {
+			return nil, fmt.Errorf("abs_config: read jwt secret back: %w", err)
+		}
+		if stored == "" {
+			return nil, errors.New("abs_config: jwt secret is still empty after storing one")
+		}
 	}
-
-	// Generate a new secret and persist it.
-	secret := make([]byte, 32)
-	if _, err := rand.Read(secret); err != nil {
-		return nil, fmt.Errorf("abs_config: generate jwt secret: %w", err)
-	}
-	if err := c.Settings.Set(ctx, absJWTSecretKey, hex.EncodeToString(secret)); err != nil {
-		// Non-fatal: use the in-memory key for this boot. Next start may
-		// differ, invalidating existing tokens — acceptable at early deploy.
-		_ = err
+	secret, err := hex.DecodeString(stored)
+	if err != nil {
+		return nil, fmt.Errorf("abs_config: decode jwt secret: %w", err)
 	}
 	c.secretCache = secret
 	return c.secretCache, nil

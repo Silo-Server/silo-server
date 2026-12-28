@@ -166,6 +166,7 @@ func (h *Handler) completeLogin(w http.ResponseWriter, r *http.Request, principa
 
 	secret, err := h.deps.Config.JWTSecret(r.Context())
 	if err != nil {
+		slog.ErrorContext(r.Context(), "abs login: signing key unavailable", "component", "audiobooks", "err", err)
 		http.Error(w, "jwt secret unavailable", http.StatusInternalServerError)
 		return
 	}

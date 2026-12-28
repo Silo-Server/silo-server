@@ -1,0 +1,2 @@
+# Servers that share a new database refuse each other's Audiobookshelf sign-ins.
+./internal/audiobooks TestJWTSecretIsSharedByServersOnANewDatabaseDB
