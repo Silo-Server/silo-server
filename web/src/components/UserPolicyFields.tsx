@@ -717,6 +717,11 @@ export function PolicyLimitFields({
             ? t(DEFAULT_SOURCE_TEXT[source].quality)
             : PLAYBACK_QUALITY_OPTIONS.find((option) => option.value === qualityValue)?.description}
         </p>
+        {qualityValue === "standard" ? (
+          <p className="text-muted-foreground text-xs">
+            {t("web.profiles.helpers.quality.standardHint")}
+          </p>
+        ) : null}
       </div>
       <div className="grid gap-3 sm:grid-cols-2">
         <StreamBitratePolicyField

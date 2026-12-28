@@ -499,7 +499,11 @@ export function AccessGroupEditor({
               value={qualityPreset}
               onValueChange={(value) => setQualityPreset(value as PlaybackQualityPreset)}
             >
-              <SelectTrigger id="group-quality" className="w-full sm:w-72">
+              <SelectTrigger
+                id="group-quality"
+                aria-describedby={qualityPreset === "standard" ? "group-quality-hint" : undefined}
+                className="w-full sm:w-72"
+              >
                 <SelectValue />
               </SelectTrigger>
               <SelectContent className={TOUCH_TARGETS}>
@@ -513,6 +517,11 @@ export function AccessGroupEditor({
                 ))}
               </SelectContent>
             </Select>
+            {qualityPreset === "standard" ? (
+              <p id="group-quality-hint" className="text-muted-foreground text-xs">
+                {t("web.profiles.helpers.quality.standardHint")}
+              </p>
+            ) : null}
           </div>
           <div className="grid gap-4 sm:grid-cols-2">
             <StreamBitrateLimitField
