@@ -167,6 +167,52 @@ func TestNoMovieFollowsItselfInASmallShuffle(t *testing.T) {
 	}
 }
 
+// A draw goes by the file, so new versions of the movies draw a new order: it
+// goes on after the movie on air and does not play it again at once. There are
+// enough movies here that none closes one round and opens the next.
+func TestNoMovieFollowsItselfWhenVersionsChange(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		ordering RuleOrdering
+		balance  string
+		shows    map[string]int
+	}{
+		{"shuffle", RuleOrderingShuffle, "", nil},
+		{"by length", RuleOrderingShuffleShows, BalanceByLength, map[string]int{"a": 3}},
+		{"equal turns", RuleOrderingShuffleShows, BalanceEqual, map[string]int{"a": 9, "b": 9}},
+	} {
+		for seed := range int64(200) {
+			rule, rotation := rotationRule(tc.ordering), mustRotation(t, Rotation{Balance: tc.balance})
+			rule.Seed = seed
+			before := append(rotationShows(tc.shows), rotationMovies(100, 30)...)
+			later := scheduleNow.Add(time.Duration(5+seed%20) * time.Hour)
+			stored, progress, _ := RebuildRotation(rule, rotation, before, nil, Progress{}, scheduleNow, WindowAt(scheduleNow))
+			if seed%2 == 0 { // the movie on air was counted by an earlier build
+				stored, progress, _ = RebuildRotation(rule, rotation, before, stored, progress, later, WindowAt(later))
+			}
+			after := slices.Clone(before)
+			for i := range after {
+				after[i].FileID, after[i].Aired = after[i].FileID+1000, []int{after[i].FileID}
+			}
+			timeline, _, _ := RebuildRotation(rule, rotation, after, stored, progress, later, WindowAt(later))
+			last := ""
+			for i, c := range played(timeline, append(before, after...)) {
+				if c.IsEpisode() {
+					continue
+				}
+				if !timeline[i].StartAt.After(later) {
+					last = c.ItemID
+					continue
+				}
+				if c.ItemID == last {
+					t.Errorf("%s, seed %d: %s plays again as the next movie", tc.name, seed, last)
+				}
+				break
+			}
+		}
+	}
+}
+
 // A two-part story is one turn, so it does not count as two by length.
 func TestTurnsByLengthCountAStoryOnce(t *testing.T) {
 	candidates := rotationShows(map[string]int{"parts": 2, "single": 2})
@@ -214,6 +260,17 @@ func TestASlowerClockDropsACountedSlotTheRuleLeftOut(t *testing.T) {
 	for _, slot := range after {
 		if !slices.ContainsFunc(kept, func(c Candidate) bool { return c.FileID == slot.FileID }) {
 			t.Fatalf("the slot at %v plays file %d, which the rule left out", slot.StartAt, slot.FileID)
+		}
+	}
+	// So is one that the rule now plays from another version.
+	others := slices.Clone(candidates)
+	for i := range others {
+		others[i].FileID, others[i].Aired = others[i].FileID+1000, []int{others[i].FileID}
+	}
+	after, _, _ = RebuildRotation(rule, rotation, others, stored[1:], progress, starts.Add(-2*time.Second), WindowAt(starts))
+	for _, slot := range after {
+		if slot.FileID <= 1000 {
+			t.Fatalf("the slot at %v plays file %d, whose place another version took", slot.StartAt, slot.FileID)
 		}
 	}
 }
