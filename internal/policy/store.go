@@ -183,7 +183,7 @@ func (s *PolicyStore) GetVersion(ctx context.Context, documentID, versionID int6
 // Activate points a document at a compiled version and bumps policy_generation
 // atomically with the pointer update.
 func (s *PolicyStore) Activate(ctx context.Context, documentID, versionID int64, evalBudget ...time.Duration) (int64, error) {
-	result, err := s.activate(ctx, documentID, versionID, nil, mutationEvalBudget(evalBudget))
+	result, err := s.activate(ctx, documentID, versionID, nil, nil, mutationEvalBudget(evalBudget))
 	return result.Generation, err
 }
 

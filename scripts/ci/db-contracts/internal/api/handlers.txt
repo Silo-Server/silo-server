@@ -55,6 +55,9 @@
 # An administrator must not be able to apply a policy override that closes the policy editor to them.
 ./internal/api/handlers TestPolicyOverrideCannotLockOutItsAdminDB
 
+# Two overrides applied at the same time must not together close the policy editor to every administrator.
+./internal/api/handlers TestPolicyOverridesCannotLockOutTogetherDB
+
 # The admin's TV lineup writes: deleting a channel or a collection takes its
 # rule, slots, memberships, favorites, grants and hidden marks with it and
 # nothing else's; a bulk channel edit applies whole or not at all; a rule

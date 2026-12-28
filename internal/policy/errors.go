@@ -38,6 +38,9 @@ type CompileIssue struct {
 // CompileError carries structured policy compiler diagnostics.
 type CompileError struct {
 	Issues []CompileIssue `json:"errors"`
+	// unfinished: the compiler was busy or ran out of time, which says nothing
+	// about whether the source is valid.
+	unfinished bool
 }
 
 func (e *CompileError) Error() string {

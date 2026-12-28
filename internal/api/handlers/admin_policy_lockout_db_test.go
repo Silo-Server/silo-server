@@ -19,43 +19,12 @@ import (
 // gates in front of the editor it closes, and nothing is saved. One already
 // stored cannot be turned back on, and DisableDomain turns off one that runs.
 func TestPolicyOverrideCannotLockOutItsAdminDB(t *testing.T) {
-	f := newTVAdminFixture(t)
-	admin := f.account()
-	f.exec(`UPDATE users SET role = 'admin' WHERE id = $1`, admin)
-	profile := f.profile(admin, "primary", false)
-	f.exec(`UPDATE user_profiles SET is_primary = true WHERE id = $1`, profile.ProfileID)
-	t.Cleanup(func() {
-		_, _ = f.pool.Exec(context.Background(), `DELETE FROM policy_documents WHERE starts_with(name, $1)`, f.prefix)
-	})
-
-	// The resolver's own policy is never asked: the check supplies the candidate.
-	resolver := policy.NewViewerResolver(auth.NewUserRepository(f.pool), pgstore.NewPostgresProvider(f.pool), nil, nil, access.NewGroupStore(f.pool))
-	managementAccess := apimw.NewPolicyManagementAccess(resolver,
-		func(_ context.Context, userID int, profileID string) (bool, bool, error) {
-			return userID == admin && profileID == profile.ProfileID, true, nil
-		},
-		func(context.Context, int) (bool, error) { return false, nil })
-	store := policy.NewPolicyStore(f.pool)
-	system := policy.NewSystem(store, nil, nil, policy.WithSystemEvalTimeout(time.Minute))
-	if err := system.Start(t.Context()); err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(system.Stop)
-	h := NewPolicyHandler(system, store, nil, managementAccess)
-	ctx := apimw.SetProfileID(apimw.SetClaims(t.Context(), &auth.Claims{UserID: admin, Role: models.RoleAdmin}), profile.ProfileID)
-
-	document := func(domain, body string) (policy.Document, policy.Version) {
-		t.Helper()
-		doc, err := h.CreateAdminPolicyDocument(ctx, domain, f.prefix+domain)
-		if err != nil {
-			t.Fatal(err)
-		}
-		return doc, addPolicyVersion(t, h, ctx, doc, body)
-	}
+	f := newPolicyLockoutFixture(t)
+	h, store, ctx := f.handler(f.access), f.store, f.ctx
 	const denyAdmin = `override(_, i) := {"allowed": false} if i.permission == "acting_admin"`
 
-	permission, lockout := document(policy.DomainPermission, denyAdmin)
-	scope, unverified := document(policy.DomainScope, `override(_, _) := {"profile_verified": false}`)
+	permission, lockout := f.document(h, policy.DomainPermission, denyAdmin)
+	scope, unverified := f.document(h, policy.DomainScope, `override(_, _) := {"profile_verified": false}`)
 	for _, c := range []struct {
 		doc     policy.Document
 		version policy.Version
@@ -87,6 +56,119 @@ func TestPolicyOverrideCannotLockOutItsAdminDB(t *testing.T) {
 	if sources, err := store.ActiveSources(ctx); err != nil || sources[policy.DomainPermission].DocumentID != 0 {
 		t.Errorf("the refused override runs: %+v, %v", sources, err)
 	}
+}
+
+// TestPolicyOverridesCannotLockOutTogetherDB: overrides are compiled together
+// and one may read another, so two that are each harmless can close the policy
+// editor to everyone. When another administrator applies the second while the
+// first is being checked, the first is checked again and refused.
+func TestPolicyOverridesCannotLockOutTogetherDB(t *testing.T) {
+	const (
+		denyWhenStrict = `override(_, i) := {"allowed": false} if {
+	i.permission == "acting_admin"
+	data.silo_custom.scope.strict
+}`
+		strict = "strict := true\n\noverride(_, _) := {}"
+	)
+	for name, apply := range map[string]func(*PolicyHandler, context.Context, policy.Document, policy.Version) error{
+		"activate": func(h *PolicyHandler, ctx context.Context, doc policy.Document, version policy.Version) error {
+			_, err := h.ActivateAdminPolicyVersion(ctx, doc.ID, version.ID, policy.AnyDocumentRevision)
+			return err
+		},
+		"enable": func(h *PolicyHandler, ctx context.Context, doc policy.Document, version policy.Version) error {
+			if _, err := h.SetAdminPolicyEnabled(ctx, doc.ID, false, policy.AnyDocumentRevision); err != nil {
+				return err
+			}
+			if _, err := h.store.Activate(ctx, doc.ID, version.ID, time.Minute); err != nil {
+				return err
+			}
+			_, err := h.SetAdminPolicyEnabled(ctx, doc.ID, true, policy.AnyDocumentRevision)
+			return err
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newPolicyLockoutFixture(t)
+			other := f.handler(f.access)
+			permission, deny := f.document(other, policy.DomainPermission, denyWhenStrict)
+			scope, version := f.document(other, policy.DomainScope, strict)
+
+			checks := 0
+			h := f.handler(func(ctx context.Context, pdp *policy.PDP) (bool, error) {
+				allowed, err := f.access(ctx, pdp)
+				if checks++; checks == 1 {
+					if _, err := other.ActivateAdminPolicyVersion(ctx, permission.ID, deny.ID, policy.AnyDocumentRevision); err != nil {
+						t.Fatalf("the other administrator's override: %v", err)
+					}
+				}
+				return allowed, err
+			})
+			if err := apply(h, f.ctx, scope, version); !errors.Is(err, policy.ErrPolicyLocksOutAdmin) {
+				t.Errorf("applying the scope override: %v, want ErrPolicyLocksOutAdmin", err)
+			}
+			sources, err := f.store.ActiveSources(f.ctx)
+			if err != nil {
+				t.Fatal(err)
+			}
+			engine, err := policy.NewEngineWithCustom(f.ctx, sources, policy.WithEvalTimeout(time.Minute))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if allowed, err := f.access(f.ctx, policy.NewPDP(engine)); err != nil || !allowed {
+				t.Errorf("the administrator can manage policies = %v, %v; want true", allowed, err)
+			}
+		})
+	}
+}
+
+// policyLockoutFixture is an administrator on their primary profile, and the
+// policy store their requests write to.
+type policyLockoutFixture struct {
+	*tvAdminFixture
+	ctx    context.Context
+	store  *policy.PolicyStore
+	system *policy.System
+	access policy.ManagementAccess
+}
+
+func newPolicyLockoutFixture(t *testing.T) *policyLockoutFixture {
+	t.Helper()
+	f := newTVAdminFixture(t)
+	admin := f.account()
+	f.exec(`UPDATE users SET role = 'admin' WHERE id = $1`, admin)
+	profile := f.profile(admin, "primary", false)
+	f.exec(`UPDATE user_profiles SET is_primary = true WHERE id = $1`, profile.ProfileID)
+	t.Cleanup(func() {
+		_, _ = f.pool.Exec(context.Background(), `DELETE FROM policy_documents WHERE starts_with(name, $1)`, f.prefix)
+	})
+
+	// The resolver's own policy is never asked: the check supplies the candidate.
+	resolver := policy.NewViewerResolver(auth.NewUserRepository(f.pool), pgstore.NewPostgresProvider(f.pool), nil, nil, access.NewGroupStore(f.pool))
+	managementAccess := apimw.NewPolicyManagementAccess(resolver,
+		func(_ context.Context, userID int, profileID string) (bool, bool, error) {
+			return userID == admin && profileID == profile.ProfileID, true, nil
+		},
+		func(context.Context, int) (bool, error) { return false, nil })
+	store := policy.NewPolicyStore(f.pool)
+	system := policy.NewSystem(store, nil, nil, policy.WithSystemEvalTimeout(time.Minute))
+	if err := system.Start(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(system.Stop)
+	ctx := apimw.SetProfileID(apimw.SetClaims(t.Context(), &auth.Claims{UserID: admin, Role: models.RoleAdmin}), profile.ProfileID)
+	return &policyLockoutFixture{tvAdminFixture: f, ctx: ctx, store: store, system: system, access: managementAccess}
+}
+
+func (f *policyLockoutFixture) handler(access policy.ManagementAccess) *PolicyHandler {
+	return NewPolicyHandler(f.system, f.store, nil, access)
+}
+
+func (f *policyLockoutFixture) document(h *PolicyHandler, domain, body string) (policy.Document, policy.Version) {
+	f.t.Helper()
+	doc, err := h.CreateAdminPolicyDocument(f.ctx, domain, f.prefix+domain)
+	if err != nil {
+		f.t.Fatal(err)
+	}
+	return doc, addPolicyVersion(f.t, h, f.ctx, doc, body)
 }
 
 func addPolicyVersion(t *testing.T, h *PolicyHandler, ctx context.Context, doc policy.Document, body string) policy.Version {

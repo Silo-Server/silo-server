@@ -29,78 +29,104 @@ type DocumentApplyResult struct {
 }
 
 func (s *DocumentService) Activate(ctx context.Context, id, versionID, expected int64) (DocumentApplyResult, error) {
-	document, err := s.store.GetDocument(ctx, id)
-	if err != nil {
-		return DocumentApplyResult{}, err
-	}
-	version, err := s.store.GetVersion(ctx, id, versionID)
-	if err != nil {
-		return DocumentApplyResult{}, err
-	}
-	if err := s.guardManagementAccess(ctx, document.Domain, version); err != nil {
-		return DocumentApplyResult{}, err
-	}
-	mutation, err := s.store.ActivateIfRevision(ctx, id, versionID, expected, s.system.EvalTimeout())
-	if err != nil {
-		return DocumentApplyResult{}, err
-	}
-	return s.apply(ctx, mutation), nil
+	return s.applyChecked(ctx, func() (DocumentMutation, error) {
+		document, err := s.store.GetDocument(ctx, id)
+		if err != nil {
+			return DocumentMutation{}, err
+		}
+		version, err := s.store.GetVersion(ctx, id, versionID)
+		if err != nil {
+			return DocumentMutation{}, err
+		}
+		checked, err := s.guardManagementAccess(ctx, document.Domain, version)
+		if err != nil {
+			return DocumentMutation{}, err
+		}
+		return s.store.activate(ctx, id, versionID, &expected, checked, s.system.EvalTimeout())
+	})
 }
+
 func (s *DocumentService) SetEnabled(ctx context.Context, id int64, enabled bool, expected int64) (DocumentApplyResult, error) {
-	if enabled {
-		snapshot, err := s.store.GetDocumentSnapshot(ctx, id)
+	return s.applyChecked(ctx, func() (DocumentMutation, error) {
+		witness := expected
+		var checked *int64
+		if enabled {
+			snapshot, err := s.store.GetDocumentSnapshot(ctx, id)
+			if err != nil {
+				return DocumentMutation{}, err
+			}
+			if snapshot.ActiveVersion != nil {
+				checked, err = s.guardManagementAccess(ctx, snapshot.Document.Domain, *snapshot.ActiveVersion)
+				if err != nil {
+					return DocumentMutation{}, err
+				}
+			}
+			// Enable the version checked here, not one activated since.
+			if witness == AnyDocumentRevision {
+				witness = snapshot.Document.Revision
+			}
+		}
+		return s.store.setEnabled(ctx, id, enabled, &witness, checked, s.system.EvalTimeout())
+	})
+}
+
+// applyChecked runs mutate and loads what it committed. It runs mutate again
+// when another policy change was committed between its check and its write:
+// overrides are compiled together and may read each other, so the check has to
+// see that change.
+func (s *DocumentService) applyChecked(ctx context.Context, mutate func() (DocumentMutation, error)) (DocumentApplyResult, error) {
+	for {
+		mutation, err := mutate()
+		if errors.Is(err, errGenerationMoved) {
+			continue
+		}
 		if err != nil {
 			return DocumentApplyResult{}, err
 		}
-		if snapshot.ActiveVersion != nil {
-			if err := s.guardManagementAccess(ctx, snapshot.Document.Domain, *snapshot.ActiveVersion); err != nil {
-				return DocumentApplyResult{}, err
-			}
-		}
-		// Enable the version checked here, not one activated since.
-		if expected == AnyDocumentRevision {
-			expected = snapshot.Document.Revision
-		}
+		return s.apply(ctx, mutation), nil
 	}
-	mutation, err := s.store.SetEnabledIfRevision(ctx, id, enabled, expected, s.system.EvalTimeout())
-	if err != nil {
-		return DocumentApplyResult{}, err
-	}
-	return s.apply(ctx, mutation), nil
 }
 
 // guardManagementAccess refuses version when the policy it would produce denies
 // the current administrator the requests that manage policies, including the one
 // that would turn it off again. The candidate runs in a throwaway engine with
-// the other enabled sources; nothing is logged as a decision. A version that
-// does not compile is left to the store, which refuses it.
-func (s *DocumentService) guardManagementAccess(ctx context.Context, domain string, version Version) error {
+// the other enabled sources; nothing is logged as a decision. It returns the
+// policy generation it checked against, for the write to hold on to. A version
+// that does not compile is left to the store, which refuses it.
+func (s *DocumentService) guardManagementAccess(ctx context.Context, domain string, version Version) (*int64, error) {
 	if !version.CompiledOK {
-		return nil
+		return nil, nil
 	}
 	if s.access == nil {
-		return errors.New("policy management access check unavailable")
+		return nil, errors.New("policy management access check unavailable")
 	}
 	sources, generation, err := simulationSources(ctx, s.store)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	if err := CompileCheck(ctx, domain, version.RegoSource); err != nil {
-		return err
+		return nil, err
 	}
 	sources[domain] = ActiveSource{DocumentID: version.DocumentID, VersionID: version.ID, Source: version.RegoSource}
 	engine, err := NewEngineWithCustom(ctx, sources, WithRevision(generation), WithEvalTimeout(s.system.EvalTimeout()))
 	if err != nil {
-		return err
+		return nil, err
+	}
+	// The engine leaves out a source it can't compile. One it had no time for
+	// would run after all, so without it the answer proves nothing.
+	for _, skipped := range engine.SkippedSources() {
+		if compileErr, ok := errors.AsType[*CompileError](skipped.Err); ok && compileErr.unfinished {
+			return nil, compileErr
+		}
 	}
 	allowed, err := s.access(ctx, NewPDP(engine))
 	if err != nil {
-		return err
+		return nil, err
 	}
 	if !allowed {
-		return ErrPolicyLocksOutAdmin
+		return nil, ErrPolicyLocksOutAdmin
 	}
-	return nil
+	return &generation, nil
 }
 
 func (s *DocumentService) apply(ctx context.Context, mutation DocumentMutation) DocumentApplyResult {

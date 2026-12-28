@@ -2837,9 +2837,12 @@ Activation and enablement first decide the caller's own request with the overrid
 viewer access, then the acting-administrator permission, for the same account, profile, device
 and address. When that would deny the caller, as a `permission` override that denies
 `acting_admin` or a `scope` override that revokes `profile_verified` does, nothing is saved and
-the answer is `409 policy_lockout`. Turning an override off is never refused this way. The check
-covers the caller at that moment, so a rule that depends on something that changes later, or one
-that denies a different administrator, can still lock someone out. A person with shell access to
+the answer is `409 policy_lockout`. Overrides are compiled together and may read each other, so
+the write commits only on the policy generation the check read; after a concurrent policy change
+the check runs again. Turning an override off is never refused this way. The check covers the
+caller at that moment, so a rule that depends on something that changes later, one that denies a
+different administrator, or one that denies once an override it reads is turned off can still
+lock someone out. A person with shell access to
 a node and the server's `DATABASE_URL` then runs `silo policy disable <permission|scope|action>`,
 [as the server's own user](../admin-users-api.md#server-owner). It turns off the enabled override
 of that domain and keeps its versions; running servers apply it at their next policy poll, within
