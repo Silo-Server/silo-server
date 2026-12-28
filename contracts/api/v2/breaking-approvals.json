@@ -1,3 +1,88 @@
 {
-  "approvals": []
+  "approvals": [
+    {
+      "operation_id": "listAdminAccessGroups",
+      "change_id": "response-required-property-added",
+      "fingerprint": "33165022702f0a4c2ee29a25332f63b75467c01c518754f6ca896fad65154d1b",
+      "reason": "Pre-lock addition for Watch Party guests: added the required property `items/items/watch_party_guests_allowed` to the response with the `200` status. Clients decode responses leniently and ignore the new member.",
+      "approved_in": "#7258"
+    },
+    {
+      "operation_id": "getAdminAccessGroup",
+      "change_id": "response-required-property-added",
+      "fingerprint": "523bf4375613710ce54390760c589d040e72f7e147d27a1f7e13e7a37738e4f7",
+      "reason": "Pre-lock addition for Watch Party guests: added the required property `watch_party_guests_allowed` to the response with the `200` status. Clients decode responses leniently and ignore the new member.",
+      "approved_in": "#7258"
+    },
+    {
+      "operation_id": "listAdminUsers",
+      "change_id": "response-required-property-added",
+      "fingerprint": "aeae354f6daa24f2522d53bea4250e3b015050c351a21e1b81584c60905eea01",
+      "reason": "Pre-lock addition for Watch Party guests: added the required property `items/items/effective_policy/watch_party_guests_allowed` to the response with the `200` status. Clients decode responses leniently and ignore the new member.",
+      "approved_in": "#7258"
+    },
+    {
+      "operation_id": "listAdminUsers",
+      "change_id": "response-required-property-added",
+      "fingerprint": "b9932bd6ecef9aa6ca194d3af5c5c3ac70cc5d4b175f2a3ab6e518f2a975b9dc",
+      "reason": "Pre-lock addition for Watch Party guests: added the required property `items/items/watch_party_guests_allowed` to the response with the `200` status. Clients decode responses leniently and ignore the new member.",
+      "approved_in": "#7258"
+    },
+    {
+      "operation_id": "getAdminUserPolicyDefaults",
+      "change_id": "response-required-property-added",
+      "fingerprint": "88da134dfca66cab55eb5b0a108b5b837613c9587f5485bcdce98567a50f500e",
+      "reason": "Pre-lock addition for Watch Party guests: added the required property `ungrouped/watch_party_guests_allowed` to the response with the `200` status. Clients decode responses leniently and ignore the new member.",
+      "approved_in": "#7258"
+    },
+    {
+      "operation_id": "getAdminUserPolicyDefaults",
+      "change_id": "response-required-property-added",
+      "fingerprint": "fb2c878e8ebc25252be9aca5685fd49bab85c272cc62cb503eadb4d76b613778",
+      "reason": "Pre-lock addition for Watch Party guests: added the required property `admin/watch_party_guests_allowed` to the response with the `200` status. Clients decode responses leniently and ignore the new member.",
+      "approved_in": "#7258"
+    },
+    {
+      "operation_id": "getAdminUser",
+      "change_id": "response-required-property-added",
+      "fingerprint": "1559b87aca0297884c5dfbb4e9e6e982b02e61752f64fb9be266dc530d02c958",
+      "reason": "Pre-lock addition for Watch Party guests: added the required property `watch_party_guests_allowed` to the response with the `200` status. Clients decode responses leniently and ignore the new member.",
+      "approved_in": "#7258"
+    },
+    {
+      "operation_id": "getAdminUser",
+      "change_id": "response-required-property-added",
+      "fingerprint": "22a7294fdd58b13a50c30191e4c572888da73e6ff6da7efeb5755393f171a7af",
+      "reason": "Pre-lock addition for Watch Party guests: added the required property `effective_policy/watch_party_guests_allowed` to the response with the `200` status. Clients decode responses leniently and ignore the new member.",
+      "approved_in": "#7258"
+    },
+    {
+      "operation_id": "getWatchTogetherCapabilities",
+      "change_id": "response-required-property-added",
+      "fingerprint": "213a30b5dd9b193047c18877efcf1e0f9e6af8bce7b2e2bc0daa3ca6202393a1",
+      "reason": "Pre-lock addition for Watch Party guests: added the required property `guest_invites` to the response with the `200` status. Clients decode responses leniently and ignore the new member.",
+      "approved_in": "#7258"
+    },
+    {
+      "operation_id": "getWatchTogetherCapabilities",
+      "change_id": "response-required-property-added",
+      "fingerprint": "d8d24f19162ced565be50b7862c494bcf54c8a6f808adbc5b0c3115b44f338b3",
+      "reason": "Pre-lock addition for Watch Party guests: added the required property `max_guests` to the response with the `200` status. Clients decode responses leniently and ignore the new member.",
+      "approved_in": "#7258"
+    },
+    {
+      "operation_id": "createAdminAccessGroup",
+      "change_id": "response-required-property-added",
+      "fingerprint": "29b0f07bf02505b3046c0872bdffb78de394cd725dd884061fae27540bbe721a",
+      "reason": "Pre-lock addition for Watch Party guests: added the required property `watch_party_guests_allowed` to the response with the `201` status. Clients decode responses leniently and ignore the new member.",
+      "approved_in": "#7258"
+    },
+    {
+      "operation_id": "updateAdminAccessGroup",
+      "change_id": "response-required-property-added",
+      "fingerprint": "8a806e88f2280d66bdb101ba18214271024f6f624912ff0f76dca2745012ce60",
+      "reason": "Pre-lock addition for Watch Party guests: added the required property `watch_party_guests_allowed` to the response with the `200` status. Clients decode responses leniently and ignore the new member.",
+      "approved_in": "#7258"
+    }
+  ]
 }
