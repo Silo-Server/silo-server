@@ -141,7 +141,7 @@ and collection collages use a netguard transport. For these three callers,
   store's `DirectURL` issues, with no dot segments in its path. The request
   goes to the store's `ServerURL` for the same key, since the server may be
   unable to reach the address clients download from. A key in a private
-  namespace, such as `backups/`, is not signed again.
+  namespace, such as `backups/` or `profile-avatars/`, is not signed again.
 - Any other URL is Public only. A refused proxy request answers 502 and a
   refused download asset reports the asset not found, so clients don't retry
   it; neither returns anything from the refused address.

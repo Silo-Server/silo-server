@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Silo-Server/silo-server/internal/artworkkey"
 	"github.com/Silo-Server/silo-server/internal/blobstore"
 	"github.com/Silo-Server/silo-server/internal/netguard"
 )
@@ -37,7 +38,9 @@ func FetchTarget(ctx context.Context, store blobstore.Store, rawURL string) (con
 	if !ok {
 		return ctx, rawURL
 	}
-	if !blobstore.Unserved(key) {
+	// Avatars are private too, and an install whose public and private storage
+	// share a bucket keeps them beside artwork. Nothing fetches them this way.
+	if !blobstore.Unserved(key) && !strings.HasPrefix(key, artworkkey.AvatarPrefix) {
 		if serverURL, err := direct.ServerURL(ctx, key, serverURLTTL); err == nil {
 			rawURL = serverURL
 		}

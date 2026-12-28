@@ -2,9 +2,13 @@ package handlers
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"strings"
 	"testing"
+
+	"github.com/Silo-Server/silo-server/internal/config"
+	"github.com/Silo-Server/silo-server/internal/s3client"
 )
 
 type fakeServerSettingsStore struct {
@@ -168,5 +172,49 @@ func TestSettingsWritesRefuseNewLegacyStorageValues(t *testing.T) {
 				t.Errorf("%s: write %q: %v", name, value, err)
 			}
 		}
+	}
+}
+
+// deadClientAddress is a store that works while its client address doesn't.
+type deadClientAddress struct{ objects map[string][]byte }
+
+func (c deadClientAddress) HeadBucket(context.Context, string) error { return nil }
+
+func (c deadClientAddress) PutObject(_ context.Context, _, key string, data []byte) error {
+	c.objects[key] = data
+	return nil
+}
+
+func (c deadClientAddress) GetObject(_ context.Context, _, key string) ([]byte, error) {
+	return c.objects[key], nil
+}
+
+func (c deadClientAddress) DeleteObject(_ context.Context, _, key string) error {
+	delete(c.objects, key)
+	return nil
+}
+
+func (c deadClientAddress) CheckSignedEndpoint(context.Context, string, string, []byte) error {
+	return errors.New("request failed")
+}
+
+// Check connection must not pass while the links apps get are dead, and must
+// not leave its test object behind.
+func TestS3PublicCheckFailsOnADeadClientAddress(t *testing.T) {
+	objects := map[string][]byte{}
+	previous := newAdminS3SettingsCheckClient
+	newAdminS3SettingsCheckClient = func(s3client.BucketConfig) s3SettingsCheckClient {
+		return deadClientAddress{objects: objects}
+	}
+	t.Cleanup(func() { newAdminS3SettingsCheckClient = previous })
+	cfg := &config.Config{}
+	cfg.S3.Public.Endpoint, cfg.S3.Public.Bucket = "http://minio:9000", "artwork"
+	cfg.S3.Public.AccessKey, cfg.S3.Public.SecretKey = "k", "s"
+	got := checkS3PublicConnection(t.Context(), cfg)
+	if got.Success || got.messageKey != checkMessageS3ClientAddressFailed.key {
+		t.Errorf("check = %+v, want the client address failure", got)
+	}
+	if len(objects) != 0 {
+		t.Errorf("left test objects behind: %v", objects)
 	}
 }

@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -255,6 +255,41 @@ describe("StorageSettings", () => {
     expect(form.resetValue).toHaveBeenCalledWith("s3.public_endpoint");
     expect(form.resetValue).toHaveBeenCalledWith("s3.public_bucket");
     serverStatus.current = undefined;
+  });
+
+  // The server clears the client address when artwork moves to another endpoint
+  // and the request leaves it out, so the page must show that before the move.
+  it("clears the client address with a new endpoint and sends it when typed again", () => {
+    const address = "s3.public_signed_endpoint";
+    const saved = {
+      "artwork.storage_backend": "s3",
+      "s3.public_endpoint": "https://old-s3.example",
+      "s3.public_url_auth": "presigned",
+      [address]: "https://apps.example",
+    };
+    serverStatus.current = { artwork_storage: { backend: "s3", locked: true } };
+    const form = stageForm({ values: saved, persisted: saved });
+    const { unmount } = render(<StorageSettings />);
+    const endpoint = () => screen.getAllByLabelText("Endpoint")[0]!;
+
+    fireEvent.change(endpoint(), { target: { value: "HTTPS://OLD-S3.example" } });
+    expect(form.setValue).not.toHaveBeenCalledWith(address, "");
+    fireEvent.change(endpoint(), { target: { value: "https://new-s3.example" } });
+    expect(form.setValue).toHaveBeenCalledWith(address, "");
+    unmount();
+
+    const moved = stageForm({
+      dirty: ["s3.public_endpoint", address],
+      persisted: saved,
+      values: { ...saved, "s3.public_endpoint": "https://new-s3.example", [address]: "" },
+    });
+    render(<StorageSettings />);
+    fireEvent.change(screen.getByLabelText("Address clients download from"), {
+      target: { value: "https://apps.example" },
+    });
+    expect(moved.setValue).toHaveBeenCalledWith(address, "https://apps.example", { stage: true });
+    fireEvent.change(endpoint(), { target: { value: "https://old-s3.example" } });
+    expect(moved.resetValue).toHaveBeenCalledWith(address);
   });
 
   it("routes a locked local path change through a local-to-local transition", async () => {

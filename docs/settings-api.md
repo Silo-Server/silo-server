@@ -1077,8 +1077,8 @@ location is rejected with `409` (problem type `conflict`): a change of `artwork.
 `artwork.local_path` for a local store, of `s3.public_endpoint`,
 `s3.public_bucket`, or `s3.public_key_prefix` for an S3 store, or of
 `s3.private_bucket` on either backend. While a private bucket is configured, its
-`s3.private_endpoint` and `s3.private_key_prefix` are locked too, and the legacy
-`s3.operational_*` aliases count as the keys they fill. When only the private
+`s3.private_endpoint` and `s3.private_key_prefix` are locked too. Clearing a legacy
+`s3.operational_*` alias counts as a change of the keys it fills. When only the private
 bucket is recorded, only its keys are locked. Adding a public bucket
 while an `auto` backend is recorded as local is also rejected, since it would
 change what `auto` resolves to. Re-saving the current values is accepted, and a

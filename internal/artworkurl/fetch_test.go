@@ -50,8 +50,10 @@ func TestFetchTargetNeverSignsAPrivateNamespace(t *testing.T) {
 	store := blobstore.NewS3(s3client.NewClient(s3client.BucketConfig{
 		Endpoint: "http://minio:9000", SignedEndpoint: "https://s3.example.test", Bucket: "artwork", PathStyle: true, AccessKey: "k", SecretKey: "s",
 	}))
-	const private = "https://s3.example.test/artwork/Backups/server/dump"
-	if _, got := FetchTarget(t.Context(), store, private); got != private {
-		t.Fatalf("fetch URL = %s", got)
+	for _, key := range []string{"Backups/server/dump", "profile-avatars/1/p/r/w256.webp"} {
+		private := "https://s3.example.test/artwork/" + key
+		if _, got := FetchTarget(t.Context(), store, private); got != private {
+			t.Errorf("fetch URL = %s", got)
+		}
 	}
 }
