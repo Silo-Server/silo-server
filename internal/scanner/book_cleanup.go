@@ -24,7 +24,7 @@ func (s *Scanner) sweepMissingBooks(ctx context.Context, folder *models.MediaFol
 	var trashErr error
 	s.dropMissingBookInfo(ctx, folder.ID, scope)
 	if scope.Full {
-		if err := catalog.DropExcludedSharedFiles(ctx, s.fileRepo.Pool(), folder.ID); err != nil {
+		if err := catalog.DropExcludedSharedFiles(ctx, s.fileRepo.Pool(), folder.ID, scope.ProtectedRoots); err != nil {
 			return 0, 0, 0, err
 		}
 	}

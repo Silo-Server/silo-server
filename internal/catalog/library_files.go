@@ -4,12 +4,15 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io/fs"
 	"path/filepath"
 	"slices"
+	"strings"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/Silo-Server/silo-server/internal/fspath"
 	"github.com/Silo-Server/silo-server/internal/librarykind"
 	"github.com/Silo-Server/silo-server/internal/scanignore"
 )
@@ -106,10 +109,13 @@ func libraryExcludesFile(ctx context.Context, rules scanignore.FileFilter, path,
 }
 
 // DropExcludedSharedFiles ends a library's claim on files another library owns
-// once none of its roots contains them or its rules leave them out. A full scan
-// calls it after taking every file it admits, so few rows are left to check.
-// Rules that cannot be read prove nothing, and the claim stays.
-func DropExcludedSharedFiles(ctx context.Context, pool *pgxpool.Pool, folderID int) error {
+// once none of its roots contains them, its rules leave them out, or they are
+// gone from disk. Only the owner marks a file missing, so without the last one a
+// deleted title would stay listed here. A full scan calls it after taking every
+// file it admits, so few rows are left to check. Rules that cannot be read and
+// files under protectedRoots, which the scan could not reach, prove nothing, and
+// the claim stays.
+func DropExcludedSharedFiles(ctx context.Context, pool *pgxpool.Pool, folderID int, protectedRoots []string) error {
 	rows, err := pool.Query(ctx, `
 		SELECT mf.id, mf.file_path, lib.type,
 		       COALESCE((SELECT p.path FROM media_folder_paths p
@@ -135,7 +141,7 @@ func DropExcludedSharedFiles(ctx context.Context, pool *pgxpool.Pool, folderID i
 		if err := ctx.Err(); err != nil {
 			return err
 		}
-		if f.root != "" {
+		if f.root != "" && !goneFromDisk(ctx, f.path, protectedRoots) {
 			if out, err := libraryExcludesFile(ctx, rules, f.path, f.root, f.kind); err != nil || !out {
 				continue
 			}
@@ -153,6 +159,17 @@ func DropExcludedSharedFiles(ctx context.Context, pool *pgxpool.Pool, folderID i
 		}
 	}
 	return nil
+}
+
+// goneFromDisk reports whether path, outside protectedRoots, no longer exists.
+func goneFromDisk(ctx context.Context, path string, protectedRoots []string) bool {
+	for _, root := range protectedRoots {
+		if root = strings.TrimRight(root, "/"); path == root || strings.HasPrefix(path, root+"/") {
+			return false
+		}
+	}
+	_, err := fspath.LstatContext(ctx, path)
+	return errors.Is(err, fs.ErrNotExist)
 }
 
 var (
@@ -297,7 +314,7 @@ func transferSharedFiles(ctx context.Context, tx pgx.Tx, folderID int, locked []
 	var series []string
 	if sourceRemains {
 		if len(items) > 0 {
-			if _, err := deleteStaleFolderMemberships(ctx, tx, folderID, items, nil, false); err != nil {
+			if _, err := deleteStaleFolderMemberships(ctx, tx, folderID, items, nil, reconcileMissingFiles); err != nil {
 				return err
 			}
 		}

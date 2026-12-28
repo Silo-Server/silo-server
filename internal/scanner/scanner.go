@@ -1900,7 +1900,7 @@ func (s *Scanner) scanFolderByRoots(
 	if err := s.checkFullScanInventory(ctx, inventory); err != nil {
 		return result, err
 	}
-	if err := catalog.DropExcludedSharedFiles(ctx, s.fileRepo.Pool(), folder.ID); err != nil {
+	if err := catalog.DropExcludedSharedFiles(ctx, s.fileRepo.Pool(), folder.ID, protectedRoots); err != nil {
 		return nil, err
 	}
 	removedMemberships, deletedItems, orphanedImageDirs, err := s.reconcileLibraryMemberships(ctx, folder.ID, false, protectedRoots, s.libraryRepo.WithScanInventory(inventoryAt, deletedContentIDs))

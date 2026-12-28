@@ -280,3 +280,119 @@ func TestOverlappingLibrariesKeepSharedFilesPlayableDB(t *testing.T) {
 		})
 	}
 }
+
+// The parent owns the shared files, and Kids still stops listing a title once
+// its file is deleted or a new match takes the file to another title. An
+// unreachable Kids folder proves nothing and keeps its titles' claims.
+func TestOverlappingLibrariesDropGoneTitlesDB(t *testing.T) {
+	ctx := t.Context()
+	pool := newScannerTestPool(t)
+	root := t.TempDir()
+	kidsRoot := filepath.Join(root, "Kids")
+	gonePath := filepath.Join(kidsRoot, "Gone", "Season 01", "Gone - S01E01.mkv")
+	rematchedPath := filepath.Join(kidsRoot, "Rematched", "Season 01", "Rematched - S01E01.mkv")
+	writeRelinkTestMedia(t, gonePath, 1)
+	writeRelinkTestMedia(t, rematchedPath, 2)
+
+	prefix := fmt.Sprintf("overlap-gone-%d", time.Now().UnixNano())
+	repo := NewFileRepository(pool)
+	scanner := NewScanner(repo, "", nil, 2, false, time.Hour)
+	library := func(name, path string) *models.MediaFolder {
+		id := seedDeadRootTestFolder(t, pool, "series", prefix+name)
+		if _, err := pool.Exec(ctx, `INSERT INTO media_folder_paths (media_folder_id, path) VALUES ($1, $2)`, id, path); err != nil {
+			t.Fatal(err)
+		}
+		return &models.MediaFolder{ID: id, Type: "series", Paths: []string{path}, Enabled: true}
+	}
+	parent, kids := library("-parent", root), library("-kids", kidsRoot)
+	scan := func(folder *models.MediaFolder) {
+		t.Helper()
+		if result, err := scanner.ScanFolder(ctx, folder); err != nil || result.Errors != 0 {
+			t.Fatalf("scan library %d: %v, result %+v", folder.ID, err, result)
+		}
+	}
+	addItem := func(id string) {
+		t.Helper()
+		if _, err := pool.Exec(ctx, `INSERT INTO media_items (content_id, type, title, status, genres) VALUES ($1, 'series', $1, 'matched', '{}')`, id); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _, _ = pool.Exec(context.Background(), `DELETE FROM media_items WHERE content_id = $1`, id) })
+	}
+	match := func(path, id string) *models.MediaFile {
+		t.Helper()
+		addItem(id)
+		file, err := repo.GetByPath(ctx, path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := catalog.NewGroupClaimRepository(pool).ClaimAndRelinkFiles(ctx, parent.ID, file.GroupKeyVersion, file.ContentGroupKey, id, file); err != nil {
+			t.Fatal(err)
+		}
+		return file
+	}
+	memberships := catalog.NewLibraryItemRepository(pool)
+	listed := func(id string) []int {
+		t.Helper()
+		rows, err := memberships.GetByItem(ctx, id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		ids := []int{}
+		for _, row := range rows {
+			ids = append(ids, row.MediaFolderID)
+		}
+		slices.Sort(ids)
+		return ids
+	}
+	both := []int{parent.ID, kids.ID}
+
+	scan(kids)
+	scan(parent)
+	gone, first, second := prefix+"-gone", prefix+"-first", prefix+"-second"
+	match(gonePath, gone)
+	file := match(rematchedPath, first)
+	for _, id := range []string{gone, first} {
+		if got := listed(id); !slices.Equal(got, both) {
+			t.Fatalf("%s is listed in %v, want %v", id, got, both)
+		}
+	}
+
+	addItem(second)
+	_, replaced, err := repo.UpdateContentIDByObservedRootPath(ctx, parent.ID, file.ObservedRootPath, second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, _, _, err := memberships.ReconcileRelinkedItems(ctx, parent.ID, replaced); err != nil {
+		t.Fatal(err)
+	}
+	if err := memberships.Upsert(ctx, second, parent.ID, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	if got := listed(first); len(got) != 0 {
+		t.Errorf("after its file went to another title, the old title is listed in %v", got)
+	}
+	if got := listed(second); !slices.Equal(got, both) {
+		t.Errorf("the new title is listed in %v, want %v", got, both)
+	}
+
+	// Offline: the scan may fail or finish, but it drops nothing.
+	offline := kidsRoot + "-offline"
+	if err := os.Rename(kidsRoot, offline); err != nil {
+		t.Fatal(err)
+	}
+	_, _ = scanner.ScanFolder(ctx, kids)
+	if file, err := repo.GetByPath(ctx, gonePath); err != nil || !catalog.FileInLibraries(file, []int{kids.ID}) {
+		t.Errorf("an offline Kids folder dropped its claim: %+v, %v", file, err)
+	}
+	if err := os.Rename(offline, kidsRoot); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := os.RemoveAll(filepath.Join(kidsRoot, "Gone")); err != nil {
+		t.Fatal(err)
+	}
+	scan(kids)
+	if got := listed(gone); slices.Contains(got, kids.ID) {
+		t.Errorf("a full Kids scan after the file was deleted still lists its title in %v", got)
+	}
+}

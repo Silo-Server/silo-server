@@ -569,7 +569,7 @@ func (s *Scanner) reconcileMissingEbookFiles(ctx context.Context, folder *models
 		})
 	} else {
 		if fullScan {
-			if err := catalog.DropExcludedSharedFiles(ctx, s.fileRepo.Pool(), folder.ID); err != nil {
+			if err := catalog.DropExcludedSharedFiles(ctx, s.fileRepo.Pool(), folder.ID, protectedRoots); err != nil {
 				return err
 			}
 		}

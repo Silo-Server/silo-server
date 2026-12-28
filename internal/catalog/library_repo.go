@@ -503,11 +503,12 @@ func (r *LibraryItemRepository) ReconcileItemMemberships(ctx context.Context, fo
 }
 
 // ReconcileRelinkedItems cleans up after code outside the scanner relinks
-// files away from the listed items. It removes their memberships in the folder
-// when no present file there still links to them, and deletes those left with
-// no membership and no file rows at all. An item that still has file rows is
-// kept: those files may sit under an unreachable root, which only a scan can
-// tell, and the scan's orphan check covers them. An empty list removes nothing.
+// files away from the listed items. It removes their memberships in the folder,
+// and in the libraries that overlap it, when no present file there still links
+// to them, and deletes those left with no membership and no file rows at all.
+// An item that still has file rows is kept: those files may sit under an
+// unreachable root, which only a scan can tell, and the scan's orphan check
+// covers them. An empty list removes nothing.
 func (r *LibraryItemRepository) ReconcileRelinkedItems(ctx context.Context, folderID int, contentIDs []string) (int, int, []string, error) {
 	return r.reconcileRelinkedItems(ctx, folderID, contentIDs, reconcileRelinks)
 }
@@ -593,8 +594,7 @@ func (r *LibraryItemRepository) ReconcileConvertedFileTx(ctx context.Context, tx
 }
 
 func (r *LibraryItemRepository) reconcileMembershipsTx(ctx context.Context, tx pgx.Tx, folderID int, contentIDs, protectedPathPrefixes []string, scope *BookCleanupScope, mode membershipReconcileMode) (int, int, []string, error) {
-	keepAnyFile := mode == reconcileFilelessRelinks
-	removedContentIDs, err := deleteStaleFolderMemberships(ctx, tx, folderID, contentIDs, scope, keepAnyFile)
+	removedContentIDs, err := deleteStaleFolderMemberships(ctx, tx, folderID, contentIDs, scope, mode)
 	if err != nil {
 		return 0, 0, nil, err
 	}
@@ -672,8 +672,26 @@ func (r *LibraryItemRepository) reconcileMembershipsTx(ctx context.Context, tx p
 	return len(removedContentIDs), deletedItems, orphanedImageDirs, nil
 }
 
-func deleteStaleFolderMemberships(ctx context.Context, tx pgx.Tx, folderID int, contentIDs []string, scope *BookCleanupScope, keepAnyFile bool) ([]string, error) {
+// overlappingLibrariesSQL selects library $1 and the libraries with a root above,
+// below or equal to one of its roots.
+const overlappingLibrariesSQL = `
+			SELECT $1::int
+			UNION
+			SELECT other.media_folder_id
+			FROM media_folder_paths own
+			JOIN media_folder_paths other ON other.path NOT IN ('', '.')
+			 AND (starts_with(rtrim(other.path, '/') || '/', rtrim(own.path, '/') || '/')
+			   OR starts_with(rtrim(own.path, '/') || '/', rtrim(other.path, '/') || '/'))
+			WHERE own.media_folder_id = $1 AND own.path NOT IN ('', '.')`
+
+func deleteStaleFolderMemberships(ctx context.Context, tx pgx.Tx, folderID int, contentIDs []string, scope *BookCleanupScope, mode membershipReconcileMode) ([]string, error) {
 	args := []any{folderID}
+	folders := "= $1"
+	if mode != reconcileMissingFiles {
+		// A match lists its title in every library that shares the files, so
+		// undoing it has to cover those libraries too.
+		folders = "IN (" + overlappingLibrariesSQL + ")"
+	}
 	itemPredicate := ""
 	if contentIDs != nil {
 		args = append(args, contentIDs)
@@ -681,7 +699,7 @@ func deleteStaleFolderMemberships(ctx context.Context, tx pgx.Tx, folderID int, 
 	}
 	keepFile := playableFileExists
 	sameFolder := " AND " + FileInLibrarySQL("mf", "mil.media_folder_id")
-	if keepAnyFile {
+	if mode == reconcileFilelessRelinks {
 		sameFolder = ""
 		keepFile = anyMediaFilePredicate
 	}
@@ -714,7 +732,7 @@ func deleteStaleFolderMemberships(ctx context.Context, tx pgx.Tx, folderID int, 
 	// series (no remaining chapters) are cleaned up separately by the manga scan.
 	rows, err := tx.Query(ctx, `
 		DELETE FROM media_item_libraries mil
-		WHERE mil.media_folder_id = $1`+itemPredicate+`
+		WHERE mil.media_folder_id `+folders+itemPredicate+`
 		  AND NOT EXISTS (
 			SELECT 1
 			FROM media_files mf
@@ -736,7 +754,9 @@ func deleteStaleFolderMemberships(ctx context.Context, tx pgx.Tx, folderID int, 
 	if err != nil {
 		return nil, fmt.Errorf("reading removed folder memberships: %w", err)
 	}
-	return removed, nil
+	// An item can leave several overlapping libraries at once.
+	slices.Sort(removed)
+	return slices.Compact(removed), nil
 }
 
 // deleteOrphanedItemsAndImageDirs deletes the orphanIDs that still have no
