@@ -1,7 +1,7 @@
 import { usePartyUpgrades } from "@/components/watchtogether/usePartyUpgrades";
 import { captureRoomCreationDraft } from "@/api/v2/watchTogetherCreate";
 import { getSeasonDisplayTitle, seasonDisplayName } from "@/lib/seasonLabels";
-import { episodeAirDateLabel, episodeSubtitle } from "@/lib/episodeCardLabels";
+import { episodeAirDateLabel, episodeName, episodeSubtitle } from "@/lib/episodeCardLabels";
 import { updateRoomPolicy } from "@/api/v2/watchTogetherPolicy";
 import { stageRoomItem } from "@/api/v2/watchTogetherStage";
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -144,7 +144,9 @@ function EpisodeChooser({
                       number: formatEpisodeNumberRange(episode),
                     })}
                 </span>
-                <span className="min-w-0 flex-1 truncate text-sm">{episode.title}</span>
+                <span className="min-w-0 flex-1 truncate text-sm">
+                  {episodeName(t, episode.episode_number, episode.title)}
+                </span>
                 <EpisodeRangeBadge episode={episode} />
                 {episode.user_data?.played ? (
                   <span className="text-muted-foreground text-[0.6875rem]">

@@ -29,6 +29,7 @@ import { markPlaybackIntent } from "@/player/first-frame";
 import ViewTransitionLink from "@/components/ViewTransitionLink";
 import { useEpisodeSpoilerPrefs } from "@/hooks/useEpisodeSpoilerPrefs";
 import { useTitleLogo } from "@/hooks/useTitleArt";
+import { episodeName, episodeOwnTitle } from "@/lib/episodeCardLabels";
 import { isEpisodeStill, isEpisodeUnwatched } from "@/lib/episodeSpoilers";
 import { RatingEntry } from "@/components/ratings/RatingEntry";
 import MachineTranslatedLabel from "@/pages/ItemDetail/components/MachineTranslatedLabel";
@@ -357,8 +358,11 @@ export default function HeroBanner({
   ) : null;
 
   const series = seriesHeading(current);
-  const heading = series || current.title;
-  const episodeTitle = series && series !== current.title.trim() ? current.title : undefined;
+  const heading = series || episodeName(t, current.episode_number, current.title);
+  const episodeTitle =
+    series && series !== current.title.trim()
+      ? episodeOwnTitle(current.episode_number, current.title)
+      : undefined;
   const metadata = formatHeroMetadata(current);
 
   const slideCount = slides.length;

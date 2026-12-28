@@ -163,6 +163,7 @@ function SortMeta({ item, sortField }: { item: BrowseItem; sortField?: string })
   useAppLanguage();
   useDateTimeFormat();
   const t = useT();
+  // An untitled episode shows its code in the title line, not here.
   const episodeLabels = buildEpisodeCardLabels(item);
   const defaultLabel = [
     item.year ? numberText(item.year) : "",
@@ -181,7 +182,7 @@ function SortMeta({ item, sortField }: { item: BrowseItem; sortField?: string })
         <>{restingLabel}</>
       );
     case "title":
-      if (episodeLabels) {
+      if (episodeLabels?.episodeTitle) {
         return <>{episodeLabels.episodeCode}</>;
       }
       return <>{restingLabel}</>;
@@ -232,7 +233,7 @@ function SortMeta({ item, sortField }: { item: BrowseItem; sortField?: string })
     case "series":
       return <>{item.sort_metrics?.series_name || restingLabel}</>;
     default:
-      if (episodeLabels) {
+      if (episodeLabels?.episodeTitle) {
         return <>{episodeLabels.episodeCode}</>;
       }
       return <>{restingLabel}</>;
@@ -429,14 +430,14 @@ export default memo(function ItemCard({
             {authorLine}
           </ViewTransitionLink>
         ) : null}
-        {episodeLabels?.episodeTitle ? (
+        {episodeLabels ? (
           <ViewTransitionLink
             to={itemHref}
             itemType={item.type}
             dir="auto"
             className="bidi-text text-muted-foreground mt-1 block truncate text-[0.75rem] font-medium hover:underline"
           >
-            {episodeLabels.episodeTitle}
+            {episodeLabels.episodeTitle ?? episodeLabels.episodeCode}
           </ViewTransitionLink>
         ) : null}
         <ViewTransitionLink to={itemHref} itemType={item.type} className={MEDIA_CARD_META_CLASS}>

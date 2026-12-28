@@ -1,6 +1,7 @@
 import type { TVProgram, TVProgramSummary } from "@/api/v2/tv";
 import { codeNumber, numberText, type Translate } from "@/i18n";
 import { formatTime } from "@/lib/datetime";
+import { episodeOwnTitle } from "@/lib/episodeCardLabels";
 import { formatRuntimeMinutes } from "@/lib/mediaFormat";
 import { episodeTitle } from "@/lib/tv/onNow";
 import { formatGuideDay, midnightsWithin } from "@/lib/tv/timeZone";
@@ -25,7 +26,7 @@ export function episodeParts(
           episode: codeNumber(episode),
         })
       : "";
-  return { code, name: episodeTitle(program, summary) ?? "" };
+  return { code, name: episodeOwnTitle(episode, episodeTitle(program, summary)) ?? "" };
 }
 
 /**

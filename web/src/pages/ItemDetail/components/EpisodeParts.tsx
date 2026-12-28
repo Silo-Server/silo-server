@@ -2,6 +2,7 @@ import { useState, type KeyboardEvent } from "react";
 import type { EpisodeListItem, SpannedEpisode } from "@/api/types";
 import { codeNumber, useT } from "@/i18n";
 import { readingArrowKey } from "@/lib/direction";
+import { episodeName } from "@/lib/episodeCardLabels";
 import { cn } from "@/lib/utils";
 import DetailOverview from "./DetailOverview";
 import { hasMachineTranslation } from "./machineTranslation";
@@ -53,8 +54,7 @@ export default function EpisodeParts({
   const selected = parts.find((part) => part.content_id === selectedId) ?? episode;
   const isDetail = selected.content_id === detailId;
   const overview = isDetail ? (detailOverview ?? selected.overview) : selected.overview;
-  const titleOf = (part: (typeof parts)[number]) =>
-    part.title?.trim() || t("web.detail.episodes.numbered", { episode: part.episode_number });
+  const titleOf = (part: (typeof parts)[number]) => episodeName(t, part.episode_number, part.title);
   const spokenTitleOf = (part: (typeof parts)[number]) => {
     const title = titleOf(part);
     return episode.season_number === 0

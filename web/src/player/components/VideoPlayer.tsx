@@ -2,7 +2,7 @@ import { PartyActivityCard } from "@/components/watchtogether/PartyActivityCard"
 import { canSeekInParty } from "@/lib/watchTogether";
 import { ChevronDown, X } from "lucide-react";
 import { indexOfEpisodeRow } from "@/lib/episodeRange";
-import { airDateWithTitle, episodeAirDateLabel } from "@/lib/episodeCardLabels";
+import { airDateWithTitle, episodeAirDateLabel, episodeOwnTitle } from "@/lib/episodeCardLabels";
 import "@/styles/player-hud.css";
 import { useMediaSkipHandlers } from "../hooks/useMediaSkipHandlers";
 import {
@@ -3051,13 +3051,14 @@ export function VideoPlayer({
   const airDateLabel = seriesContext
     ? episodeAirDateLabel(seriesContext.episodeLabels, seriesContext.currentAirDate)
     : null;
+  const ownTitle = episodeOwnTitle(seriesContext?.currentEpisode, title);
   const hudSubtitle = airDateLabel
-    ? airDateWithTitle(airDateLabel, title)
+    ? airDateWithTitle(airDateLabel, ownTitle)
     : seriesContext
-      ? t(title ? "web.player.hud.episodeWithTitle" : "web.player.hud.episode", {
+      ? t(ownTitle ? "web.player.hud.episodeWithTitle" : "web.player.hud.episode", {
           season: codeNumber(seriesContext.currentSeason),
           episode: codeNumber(seriesContext.currentEpisode),
-          title,
+          title: ownTitle,
         })
       : year
         ? numberText(year)
@@ -6316,11 +6317,11 @@ export function VideoPlayer({
                 <span>
                   {airDateLabel
                     ? hudSubtitle
-                    : title
+                    : ownTitle
                       ? t("web.player.episode.codeWithTitle", {
                           season: codeNumber(seriesContext.currentSeason),
                           episode: codeNumber(seriesContext.currentEpisode),
-                          title,
+                          title: ownTitle,
                         })
                       : t("web.player.episode.code", {
                           season: codeNumber(seriesContext.currentSeason),
