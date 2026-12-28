@@ -168,9 +168,10 @@ func (s *ABSAccountAdminStore) ListAudiobookLibraryIDs(ctx context.Context) ([]i
 // since, per account.
 func (s *ABSAccountAdminStore) OnlineAccounts(ctx context.Context, since time.Time) (map[string]int, error) {
 	rows, err := s.Pool.Query(ctx, `
-		SELECT user_id, COUNT(*)::int FROM abs_sessions
+		SELECT user_id, COUNT(*)::int FROM abs_sessions a
 		WHERE token_type = 'access' AND revoked_at IS NULL
 		  AND (expires_at IS NULL OR expires_at > now()) AND last_seen_at >= $1
+		  AND `+absLoginLiveSQL("a")+`
 		GROUP BY user_id`, since)
 	if err != nil {
 		return nil, fmt.Errorf("abs_admin_store: online accounts: %w", err)
@@ -528,7 +529,8 @@ func absCredentialLive(jti string, keyID int64) func(context.Context, pgx.Tx) er
 		if keyID != 0 {
 			err = tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM api_keys WHERE id = $1 FOR KEY SHARE)`, keyID).Scan(&live)
 		} else {
-			err = tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM abs_sessions WHERE token_hash = $1 AND revoked_at IS NULL FOR SHARE)`,
+			err = tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM abs_sessions a
+				WHERE a.token_hash = $1 AND a.revoked_at IS NULL AND `+absLoginLiveSQL("a")+` FOR SHARE)`,
 				absTokenHash(jti)).Scan(&live)
 		}
 		if err != nil {

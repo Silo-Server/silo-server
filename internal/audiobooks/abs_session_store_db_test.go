@@ -20,10 +20,11 @@ func TestABSSignInsDB(t *testing.T) {
 	store := &ABSSessionStore{Pool: pool}
 	uid := strconv.Itoa(user.ID)
 	jti := func(kind string) string { return fmt.Sprintf("%s-%d", kind, time.Now().UnixNano()) }
+	login := absLoginSession(t, pool, user.ID)
 	insert := func(token, kind, profile string, created time.Time, expires time.Time) {
 		t.Helper()
-		if _, err := pool.Exec(ctx, `INSERT INTO abs_sessions (user_id, profile_id, token_hash, token_type, device_id, created_at, last_seen_at, expires_at)
-			VALUES ($1, $2, $3, $4, $3, $5, $5, $6)`, user.ID, profile, absTokenHash(token), kind, created, expires); err != nil {
+		if _, err := pool.Exec(ctx, `INSERT INTO abs_sessions (user_id, profile_id, token_hash, token_type, device_id, created_at, last_seen_at, expires_at, auth_session_id)
+			VALUES ($1, $2, $3, $4, $3, $5, $5, $6, $7)`, user.ID, profile, absTokenHash(token), kind, created, expires, login); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -103,8 +104,8 @@ func TestABSLogoutRevokesTokensBeingIssuedDB(t *testing.T) {
 	store := &ABSSessionStore{Pool: pool}
 	uid := strconv.Itoa(user.ID)
 	presented := fmt.Sprintf("presented-%d", time.Now().UnixNano())
-	if _, err := pool.Exec(ctx, `INSERT INTO abs_sessions (user_id, token_hash, token_type, device_id)
-		VALUES ($1, $2, 'refresh', $2)`, user.ID, absTokenHash(presented)); err != nil {
+	if _, err := pool.Exec(ctx, `INSERT INTO abs_sessions (user_id, token_hash, token_type, device_id, auth_session_id)
+		VALUES ($1, $2, 'refresh', $2, $3)`, user.ID, absTokenHash(presented), absLoginSession(t, pool, user.ID)); err != nil {
 		t.Fatal(err)
 	}
 

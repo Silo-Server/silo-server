@@ -1,0 +1,219 @@
+package audiobooks
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"strconv"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/go-chi/chi/v5"
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgxpool"
+	"golang.org/x/crypto/bcrypt"
+
+	"github.com/Silo-Server/silo-server/internal/audiobooks/abs"
+	"github.com/Silo-Server/silo-server/internal/auth"
+	"github.com/Silo-Server/silo-server/internal/models"
+	"github.com/Silo-Server/silo-server/internal/userstore"
+	"github.com/Silo-Server/silo-server/internal/userstore/pgstore"
+)
+
+// absLoginSession opens a login session for the account, as a sign-in does.
+func absLoginSession(t *testing.T, pool *pgxpool.Pool, userID int) string {
+	t.Helper()
+	id := uuid.NewString()
+	if err := auth.NewSessionRepository(pool).Create(context.Background(), models.AuthSession{
+		ID: id, UserID: userID, DeviceName: "abs-compat", ExpiresAt: time.Now().Add(time.Hour)}); err != nil {
+		t.Fatal(err)
+	}
+	return id
+}
+
+// TestABSSignInEndsWithItsLoginSessionDB: ending the login session a sign-in
+// opened refuses the app's access and refresh tokens, also after it refreshed
+// and within the refresh grace period, and leaves the account's other
+// sign-in alone. Until then the session outlasts the refresh token.
+func TestABSSignInEndsWithItsLoginSessionDB(t *testing.T) {
+	pool, users, user := absTestAccount(t)
+	ctx := t.Context()
+	sessions := auth.NewSessionRepository(pool)
+	svc := auth.NewService(auth.NewLocalProvider(users, sessions), auth.NewJWTService("abs-signout-test-jwt-secret-0123456789", time.Minute, time.Hour),
+		sessions, users, nil, nil, nil)
+	limiter := abs.NewLoginLimiter()
+	t.Cleanup(limiter.Stop)
+	store := &ABSSessionStore{Pool: pool}
+	router := chi.NewRouter()
+	abs.New(abs.Dependencies{
+		MediaStore:    &ABSMediaStore{},
+		TokenStore:    store,
+		CredValidator: &SiloCredValidator{Auth: svc, Pool: pool, Stores: pgstore.NewPostgresProvider(pool)},
+		Config:        &signOutConfig{t: t, pool: pool, userID: user.ID},
+		LoginLimiter:  limiter,
+	}).Mount(router)
+
+	send := func(path, header, value, body string) (status int, access, refresh string) {
+		t.Helper()
+		req := httptest.NewRequest(http.MethodPost, path, strings.NewReader(body))
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set(header, value)
+		rec := httptest.NewRecorder()
+		router.ServeHTTP(rec, req)
+		var resp struct {
+			User struct{ AccessToken, RefreshToken string }
+		}
+		_ = json.Unmarshal(rec.Body.Bytes(), &resp)
+		return rec.Code, resp.User.AccessToken, resp.User.RefreshToken
+	}
+	authorize := func(access string) int {
+		status, _, _ := send("/api/authorize", "Authorization", "Bearer "+access, "")
+		return status
+	}
+	// signIn signs in and refreshes once. It returns the login session the
+	// sign-in opened, the rotated and the current refresh token, and both
+	// access tokens.
+	signIn := func() (login string, access, refresh [2]string) {
+		t.Helper()
+		var status int
+		status, access[0], refresh[0] = send("/login", "x-return-tokens", "true",
+			fmt.Sprintf(`{"username":%q,"password":%q}`, user.Username, absTestPassword))
+		if status != http.StatusOK {
+			t.Fatalf("sign-in = %d", status)
+		}
+		if err := pool.QueryRow(ctx, `SELECT id FROM auth_sessions WHERE user_id = $1 ORDER BY created_at DESC LIMIT 1`, user.ID).Scan(&login); err != nil {
+			t.Fatal(err)
+		}
+		if status, access[1], refresh[1] = send("/auth/refresh", "x-refresh-token", refresh[0], ""); status != http.StatusOK {
+			t.Fatalf("refresh = %d", status)
+		}
+		return login, access, refresh
+	}
+	lost, lostAccess, lostRefresh := signIn()
+	_, keptAccess, keptRefresh := signIn()
+
+	var outlasts bool
+	if err := pool.QueryRow(ctx, `SELECT expires_at >= (SELECT MAX(expires_at) FROM abs_sessions WHERE auth_session_id = $1)
+		FROM auth_sessions WHERE id = $1`, lost).Scan(&outlasts); err != nil || !outlasts {
+		t.Errorf("login session outlasts its refresh token = %v, %v; want true", outlasts, err)
+	}
+	for _, access := range lostAccess {
+		if status := authorize(access); status != http.StatusOK {
+			t.Fatalf("before the sign-out, authorize = %d", status)
+		}
+	}
+
+	if err := svc.RevokeSession(ctx, lost, user.ID); err != nil {
+		t.Fatal(err)
+	}
+	for i := range lostAccess {
+		if status := authorize(lostAccess[i]); status != http.StatusUnauthorized {
+			t.Errorf("access token %d after its session ended: %d, want 401", i, status)
+		}
+		if status, _, _ := send("/auth/refresh", "x-refresh-token", lostRefresh[i], ""); status != http.StatusUnauthorized {
+			t.Errorf("refresh token %d after its session ended: %d, want 401", i, status)
+		}
+	}
+	if status := authorize(keptAccess[1]); status != http.StatusOK {
+		t.Errorf("the other sign-in's access token: %d, want 200", status)
+	}
+	if status, _, _ := send("/auth/refresh", "x-refresh-token", keptRefresh[1], ""); status != http.StatusOK {
+		t.Errorf("the other sign-in's refresh: %d, want 200", status)
+	}
+	if got, err := store.ListSignIns(ctx, strconv.Itoa(user.ID), "", ""); err != nil || len(got) != 1 {
+		t.Errorf("sign-ins = %+v, %v; want only the other one", got, err)
+	}
+}
+
+// TestABSRotationOnOlderServerKeepsLoginSessionDB: a server that does not know
+// the link yet stores a rotated refresh token without it. The next refresh
+// here finds the session through the family, so ending it still ends the app;
+// a sign-in made there has no session to end and is not renewed.
+func TestABSRotationOnOlderServerKeepsLoginSessionDB(t *testing.T) {
+	pool, _, user := absTestAccount(t)
+	ctx := t.Context()
+	store := &ABSSessionStore{Pool: pool}
+	uid := strconv.Itoa(user.ID)
+	login := absLoginSession(t, pool, user.ID)
+	token := func(jti string) abs.ABSToken {
+		return abs.ABSToken{UserID: uid, Type: "refresh", JTI: jti, ExpiresAt: time.Now().Add(time.Hour)}
+	}
+	prefix := uuid.NewString()
+	first, older, next, foreign := prefix+"-first", prefix+"-older", prefix+"-next", prefix+"-foreign"
+	if err := store.IssueTokens(ctx, abs.TokenSource{LoginSessionID: login}, token(first)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `INSERT INTO abs_sessions (user_id, token_hash, token_type, device_id, family_id)
+		VALUES ($1, $2, 'refresh', $2, $3), ($1, $4, 'refresh', $4, $4)`,
+		user.ID, absTokenHash(older), first, absTokenHash(foreign)); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.IssueTokens(ctx, abs.TokenSource{JTI: foreign, Rotate: true}, token(foreign+"-next")); !errors.Is(err, abs.ErrNotFound) {
+		t.Errorf("renewing a sign-in without a login session: %v, want ErrNotFound", err)
+	}
+	if err := store.IssueTokens(ctx, abs.TokenSource{JTI: older, Rotate: true}, token(next)); err != nil {
+		t.Fatalf("refresh after a rotation on an older server: %v", err)
+	}
+	if err := auth.NewSessionRepository(pool).Revoke(ctx, login); err != nil {
+		t.Fatal(err)
+	}
+	if tok, err := store.GetTokenByJTI(ctx, next); err != nil || tok.RevokedAt == nil {
+		t.Errorf("token after its login session ended: %+v, %v; want revoked", tok, err)
+	}
+}
+
+// TestABSRefusedSignInLeavesNoLoginSessionDB: a sign-in refused for its
+// profile or PIN, after the password matched, leaves no login session behind.
+func TestABSRefusedSignInLeavesNoLoginSessionDB(t *testing.T) {
+	pool, users, user := absTestAccount(t)
+	ctx := t.Context()
+	sessions := auth.NewSessionRepository(pool)
+	svc := auth.NewService(auth.NewLocalProvider(users, sessions), auth.NewJWTService("abs-signout-test-jwt-secret-0123456789", time.Minute, time.Hour),
+		sessions, users, nil, nil, nil)
+	stores := pgstore.NewPostgresProvider(pool)
+	userStore, err := stores.ForUser(ctx, user.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pinHash, err := bcrypt.GenerateFromPassword([]byte("4321"), bcrypt.MinCost)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := userStore.CreateProfile(ctx, userstore.Profile{ID: uuid.NewString(), Name: "Parent", PINHash: string(pinHash), IsPrimary: true}); err != nil {
+		t.Fatal(err)
+	}
+	validator := &SiloCredValidator{Auth: svc, Pool: pool, Stores: stores}
+	live := func() int {
+		t.Helper()
+		var n int
+		if err := pool.QueryRow(ctx, `SELECT count(*) FROM auth_sessions WHERE user_id = $1 AND revoked_at IS NULL`, user.ID).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	for _, tc := range []struct {
+		name, username, password string
+		want                     error
+	}{
+		{"unknown profile", user.Username + "#nobody", absTestPassword, auth.ErrInvalidCredentials},
+		{"no PIN", user.Username + "#Parent", absTestPassword, abs.ErrProfilePINRequired},
+		{"wrong PIN", user.Username + "#Parent", absTestPassword + "#0000", abs.ErrProfilePINIncorrect},
+	} {
+		if _, err := validator.Validate(ctx, tc.username, tc.password); !errors.Is(err, tc.want) {
+			t.Errorf("%s: err %v, want %v", tc.name, err, tc.want)
+		}
+		if n := live(); n != 0 {
+			t.Errorf("%s: %d live login sessions left, want none", tc.name, n)
+		}
+	}
+	if _, err := validator.Validate(ctx, user.Username+"#Parent", absTestPassword+"#4321"); err != nil {
+		t.Fatalf("right PIN: %v", err)
+	}
+	if n := live(); n != 1 {
+		t.Errorf("right PIN: %d live login sessions, want 1", n)
+	}
+}

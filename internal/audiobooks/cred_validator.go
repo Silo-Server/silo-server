@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"strconv"
 	"strings"
 	"time"
@@ -61,7 +62,7 @@ type SiloCredValidator struct {
 func (v *SiloCredValidator) Validate(
 	ctx context.Context,
 	username, password string,
-) (abs.Principal, error) {
+) (_ abs.Principal, err error) {
 	if v.Auth == nil {
 		return abs.Principal{}, errors.New("auth service not configured")
 	}
@@ -82,6 +83,11 @@ func (v *SiloCredValidator) Validate(
 		// "bad credentials" (ErrInvalidCredentials) from "service down".
 		return abs.Principal{}, err
 	}
+	defer func() {
+		if err != nil {
+			v.dropLoginSession(ctx, pair.SessionID)
+		}
+	}()
 	if !usedFallback {
 		// The full password matched, so no PIN was split out of it.
 		pin = ""
@@ -143,6 +149,18 @@ func (v *SiloCredValidator) Validate(
 		principal.DisplayName = profile.Name
 	}
 	return principal, nil
+}
+
+// dropLoginSession ends the login session of a sign-in refused after its
+// password matched (its profile or PIN), so it isn't listed as a signed-in
+// app. The refusal stands when that fails; the session's tokens were never
+// handed out.
+func (v *SiloCredValidator) dropLoginSession(ctx context.Context, id string) {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+	defer cancel()
+	if err := v.Auth.Logout(ctx, id); err != nil && !auth.IsSessionNotFound(err) {
+		slog.WarnContext(ctx, "abs login: could not end the login session of a refused sign-in", "component", "audiobooks", "err", err)
+	}
 }
 
 // selectSignInProfile picks the profile a sign-in names: the one called
