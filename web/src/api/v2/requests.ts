@@ -92,7 +92,7 @@ export function unfollowRequestMediaV2(
 // larger window (the Requests page shows up to 100) walk the pages.
 export async function listMyMediaRequestsV2(
   params: RequestListParams = {},
-  signal?: AbortSignal,
+  { signal, profileId }: { signal?: AbortSignal; profileId?: string } = {},
 ): Promise<MediaRequest[]> {
   const wanted =
     params.limit != null && Number.isFinite(params.limit) && params.limit > 0
@@ -102,14 +102,24 @@ export async function listMyMediaRequestsV2(
   const outcome = params.outcome && params.outcome !== "all" ? params.outcome : undefined;
   const out: MediaRequest[] = [];
   let cursor: string | undefined;
-  while (out.length < wanted) {
+  // A temporarily account-wide list may put several pages ahead of this
+  // profile's rows. Bound the additional reads and keep other rows out of the cache.
+  const maxPages = profileId ? 4 : Infinity;
+  for (let pages = 0; pages < maxPages && out.length < wanted; pages++) {
     const page = await v2("GET /api/v2/requests/mine", {
-      query: { status, outcome, limit: Math.min(50, wanted - out.length), cursor },
+      query: { status, outcome, limit: profileId ? 50 : Math.min(50, wanted - out.length), cursor },
       signal,
     });
-    out.push(...page.items.map(mediaRequestFromV2));
-    if (!page.page?.has_more || !page.page.next_cursor) break;
+    const items = profileId
+      ? page.items.filter((row) => row.requested_by_profile_id === profileId)
+      : page.items;
+    out.push(...items.slice(0, wanted - out.length).map(mediaRequestFromV2));
+    if (!page.page?.has_more) return out;
+    if (!page.page.next_cursor) break;
     cursor = page.page.next_cursor;
+  }
+  if (profileId && out.length === 0) {
+    throw new Error("Could not confirm whether the profile has requests");
   }
   return out;
 }

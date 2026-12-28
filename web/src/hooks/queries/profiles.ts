@@ -3,7 +3,8 @@ import type { ProfileRequestContextSnapshot } from "@/api/client";
 import type { AdminSession, Profile } from "@/api/types";
 import type { components } from "@/api/v2/schema";
 import { v2, v2ErrorText, type V2Body, type V2Result } from "@/api/v2/request";
-import { profileKeys, requestKeys } from "./keys";
+import { profileKeys } from "./keys";
+import { invalidateRequestPolicy } from "./requestPolicyRefresh";
 import { toast } from "sonner";
 import { t, useAppLanguage } from "@/i18n";
 import { avatarCategories, legacyAvatarCategories } from "@/lib/profile-avatars";
@@ -271,7 +272,7 @@ export function useUpdateProfile() {
       // The edited profile may be the active one, whose request status and
       // own requests follow its block.
       if (body.requests_allowed !== undefined) {
-        queryClient.invalidateQueries({ queryKey: requestKeys.all });
+        void invalidateRequestPolicy(queryClient);
       }
     },
     onError: (err) => {

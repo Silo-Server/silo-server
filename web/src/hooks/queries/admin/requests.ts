@@ -45,7 +45,8 @@ import type {
   MediaRequest,
   RequestIntegration,
 } from "@/api/types";
-import { adminKeys, requestKeys, sectionKeys } from "../keys";
+import { adminKeys, sectionKeys } from "../keys";
+import { cancelPendingRequestStatus } from "../requestPolicyRefresh";
 
 import {
   REQUESTS_STALE_TIME,
@@ -374,7 +375,7 @@ export function useUpdateRequestSettings() {
       // The editor adopts the saved record; the cache has to hold it first,
       // or a clean editor would follow the query back to the replaced one.
       queryClient.setQueryData(adminKeys.requestSettings(), saved);
-      queryClient.invalidateQueries({ queryKey: requestKeys.status() });
+      cancelPendingRequestStatus(queryClient);
       // The Add row gallery offers the request rows only while requests are
       // on, and Home's request rows empty or fill with the setting.
       queryClient.invalidateQueries({ queryKey: ["recipe-catalog"] });

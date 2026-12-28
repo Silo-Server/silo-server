@@ -20,6 +20,7 @@ type Person = Pick<ReturnType<typeof useAuth>, "user" | "profile">;
 const mocks = vi.hoisted(() => ({
   auth: null as unknown,
   answers: {} as Record<string, Promise<unknown>>,
+  minePage: null as ((cursor: string | undefined) => unknown) | null,
 }));
 
 // Without the real module: loading it would load the profile hook against the
@@ -32,7 +33,10 @@ vi.mock("@/hooks/useAuth", () => ({
 
 vi.mock("@/api/v2/request", async () => ({
   ...(await vi.importActual<typeof import("@/api/v2/request")>("@/api/v2/request")),
-  v2: (operation: string) => mocks.answers[operation] ?? new Promise(() => {}),
+  v2: (operation: string, options?: { query?: { cursor?: string } }) =>
+    operation === "GET /api/v2/requests/mine" && mocks.minePage
+      ? Promise.resolve(mocks.minePage(options?.query?.cursor))
+      : (mocks.answers[operation] ?? new Promise(() => {})),
 }));
 
 import { RequireRequestsEnabled } from "@/App";
@@ -180,6 +184,7 @@ describe("Requests while access is checked", () => {
     // The person was here before, with requests available.
     mocks.auth = person(1, "p-1");
     mocks.answers = {};
+    mocks.minePage = null;
     answer(STATUS, allowed);
     answer(PROFILES, household(true));
     const visit = load("/");
@@ -402,6 +407,62 @@ describe("Requests while access is checked", () => {
     expect(await screen.findByText(ownRow.title)).toBeInTheDocument();
     expect(screen.queryByText(otherRow.title)).not.toBeInTheDocument();
     reblocked.answer({ items: [ownRow] });
+  });
+
+  it("replaces a pending first access read when policy changes", async () => {
+    const oldRead = hold(STATUS);
+    const { user, profile } = person(1, "p-1");
+    const key = requestKeys.statusFor(personId(user, profile));
+    const app = load("/title");
+    const status = () => app.queryClient.getQueryState(key);
+    await waitFor(() => expect(status()?.fetchStatus).toBe("fetching"));
+
+    const freshRead = hold(STATUS);
+    act(() => invalidateAccessDependentState(app.queryClient, { allowDashboardRefetch: true }));
+    await act(async () => oldRead.answer(allowed));
+    expect(status()?.data).toBeUndefined();
+    expect(screen.queryByText("title page")).not.toBeInTheDocument();
+
+    freshRead.answer(profileBlocked);
+    expect(await screen.findByText("home")).toBeInTheDocument();
+  });
+
+  it.each([
+    ["finds an older request", 2, true],
+    ["preserves the hint when more pages remain", 4, false],
+  ])("%s after the first 100 rows belong to another profile", async (_, otherPages, found) => {
+    answer(STATUS, profileBlocked);
+    const own = ownRequests[0];
+    if (!own) throw new Error("Expected an active profile request in the fixture");
+    mocks.minePage = (cursor) => {
+      const page = Number(cursor ?? 0);
+      if (page === otherPages) return { items: [own] };
+      return {
+        items: Array.from({ length: 50 }, (_, index) => ({
+          ...own,
+          id: `p-2-${page}-${index}`,
+          requested_by_profile_id: "p-2",
+        })),
+        page: { has_more: true, next_cursor: String(page + 1) },
+      };
+    };
+    const app = load("/");
+    const mine = { queryKey: requestKeys.mineAll(), type: "active" } as const;
+    const state = () => app.queryClient.getQueryCache().findAll(mine)[0]?.state;
+    await waitFor(() => expect(state()?.fetchStatus).toBe("idle"));
+    expect(entry()).toBeInTheDocument();
+    const { user, profile } = person(1, "p-1");
+    expect(requestsEntryHint.get(personId(user, profile))).toBe(true);
+    if (found) {
+      expect(state()?.data).toEqual([expect.objectContaining({ id: own.id })]);
+    } else {
+      expect(state()?.status).toBe("error");
+      expect(state()?.data).toBeUndefined();
+      mocks.minePage = () => ({ items: [] });
+      await act(() => app.queryClient.invalidateQueries(mine));
+      await waitFor(() => expect(entry()).not.toBeInTheDocument());
+      expect(requestsEntryHint.get(personId(user, profile))).toBe(false);
+    }
   });
 
   it.each([

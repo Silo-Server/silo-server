@@ -123,7 +123,7 @@ export function useRequestFeatureStatus(
   const { enabled = true, ...refetch } = options;
   return useQuery({
     queryKey: requestKeys.statusFor(person),
-    queryFn: () => v2("GET /api/v2/requests/status"),
+    queryFn: ({ signal }) => v2("GET /api/v2/requests/status", { signal }),
     staleTime: REQUESTS_STALE_TIME,
     enabled,
     ...refetch,
@@ -432,10 +432,7 @@ export function useMyMediaRequests(
     queryFn: async (query) => {
       if (!blockedProfile) return listMyMediaRequestsV2(params);
       if (!profile?.id) return [];
-      const rows = await listMyMediaRequestsV2(params, query.signal);
-      // The server applies policy at list time. Keep the restricted cache
-      // profile-scoped even when the cached status and list disagree.
-      return rows.filter((row) => row.requested_by_profile_id === profile.id);
+      return listMyMediaRequestsV2(params, { signal: query.signal, profileId: profile.id });
     },
     enabled,
     staleTime: REQUESTS_STALE_TIME,

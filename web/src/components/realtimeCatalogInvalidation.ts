@@ -13,6 +13,7 @@ import {
   watchCompanionKeys,
 } from "@/hooks/queries/keys";
 import { invalidateMediaSurfaceQueries } from "@/hooks/queries/mediaSurfaceRefresh";
+import { invalidateRequestPolicy } from "@/hooks/queries/requestPolicyRefresh";
 import { bumpHomeRefreshSignal, refreshSectionsForCatalogEvent } from "@/pages/homeSurfaceRefresh";
 
 export interface CatalogInvalidationOptions {
@@ -144,11 +145,11 @@ export function invalidateAccessDependentState(
     includeLibraryLists: true,
     skipFirstReadHold: true,
   });
+  void invalidateRequestPolicy(queryClient);
   for (const queryKey of [
     collectionKeys.all,
     episodeKeys.all,
     calendarKeys.all,
-    requestKeys.all,
     downloadKeys.all,
     profileKeys.list(),
   ]) {

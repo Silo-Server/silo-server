@@ -11,8 +11,9 @@ import {
 } from "@/api/v2/adminUsers";
 import type { components } from "@/api/v2/schema";
 import { V2ProblemError, v2, v2ErrorText } from "@/api/v2/request";
-import { adminKeys, profileKeys, requestKeys } from "@/hooks/queries/keys";
+import { adminKeys, profileKeys } from "@/hooks/queries/keys";
 import { profileFromV2, type ProfileCreate, type ProfileUpdate } from "@/hooks/queries/profiles";
+import { invalidateRequestPolicy } from "@/hooks/queries/requestPolicyRefresh";
 
 import { adminUsersKey } from "./users";
 
@@ -66,7 +67,7 @@ function invalidateAccountProfiles(
     }),
     client.invalidateQueries({ queryKey: adminKeys.userProfiles(userId) }),
     client.invalidateQueries({ queryKey: profileKeys.list() }),
-    client.invalidateQueries({ queryKey: requestKeys.all }),
+    invalidateRequestPolicy(client),
   ]);
 }
 
