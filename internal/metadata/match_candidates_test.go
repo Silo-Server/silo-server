@@ -76,3 +76,25 @@ func TestSelectRefreshMatchCandidate_TrustedIDCoverage(t *testing.T) {
 		})
 	}
 }
+
+// Several providers can return the same title and year for different films.
+// Keep the cost of comparing repeated spellings bounded without resolving the tie.
+func TestAutomaticMatchAllocationBudget(t *testing.T) {
+	hints := &MatchHints{Title: "The Island", Year: 2021, Type: "movie"}
+	var candidates []MatchCandidate
+	for _, id := range []string{"11", "12", "13", "14", "15", "16", "17", "18"} {
+		candidates = append(candidates, MatchCandidate{
+			Title: hints.Title, OriginalTitle: hints.Title, Year: hints.Year,
+			ContentType: hints.Type, Sources: []string{"tmdb"}, ProviderIDs: map[string]string{"tmdb": id},
+			TitleAliases: []TitleAlias{{Title: hints.Title, Language: "en"}},
+		})
+	}
+	allocs := testing.AllocsPerRun(10, func() {
+		if _, ok, rejected := selectInitialMatch(hints, candidates, nil); ok || rejected.rule != MatchRejectionAmbiguous {
+			t.Fatalf("expected an ambiguous match, got ok=%v, rejection=%v", ok, rejected.rule)
+		}
+	})
+	if allocs > 100 {
+		t.Fatalf("automatic selection allocated %.0f times, want at most 100", allocs)
+	}
+}
