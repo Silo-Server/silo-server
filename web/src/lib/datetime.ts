@@ -161,14 +161,73 @@ export function formatDate(
       case "MM/DD/YYYY":
         return `${pad2(date.getMonth() + 1)}/${pad2(date.getDate())}/${date.getFullYear()}`;
       default:
-        return date.toLocaleDateString(formatLocale());
+        return cachedFormat(formatLocale()).format(date);
     }
   }
-  return date.toLocaleDateString(preferredDateLocale(), {
-    month: "short",
-    day: "numeric",
-    year: "numeric",
-  });
+  return cachedFormat(preferredDateLocale(), MEDIUM_DATE_OPTIONS).format(date);
+}
+
+const MEDIUM_DATE_OPTIONS: Intl.DateTimeFormatOptions = {
+  month: "short",
+  day: "numeric",
+  year: "numeric",
+};
+
+/** Whether this browser can show times in `zone`. */
+export function isUsableTimeZone(zone: string): boolean {
+  try {
+    new Intl.DateTimeFormat(undefined, { timeZone: zone });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+const ZONE_READ_MS = 1_000;
+let deviceZone: { name?: string; readAtMs: number } = { readAtMs: -Infinity };
+
+/**
+ * The IANA zone this device is set to. Undefined when the browser reports
+ * none, or a name it does not take back ("Etc/Unknown"). It can change while
+ * the app is open. Asking builds a formatter, so it is asked at most once a
+ * second.
+ */
+function reportedTimeZone(): string | undefined {
+  const nowMs = Date.now();
+  if (Math.abs(nowMs - deviceZone.readAtMs) >= ZONE_READ_MS) {
+    const { timeZone } = Intl.DateTimeFormat().resolvedOptions();
+    const name = timeZone && isUsableTimeZone(timeZone) ? timeZone : undefined;
+    deviceZone = { name, readAtMs: nowMs };
+  }
+  return deviceZone.name;
+}
+
+/** The IANA zone this device is set to, `UTC` when the browser names none. */
+export function deviceTimeZone(): string {
+  return reportedTimeZone() ?? "UTC";
+}
+
+const MAX_FORMATTERS = 128;
+const formatters = new Map<string, Intl.DateTimeFormat>();
+
+/**
+ * A formatter for these options, kept for the next call: building one costs
+ * far more than using it. A formatter keeps the zone it was built in, so one
+ * whose options name none is built in, and kept for, the zone the device is in.
+ */
+export function cachedFormat(
+  locale: string | undefined,
+  options: Intl.DateTimeFormatOptions = {},
+): Intl.DateTimeFormat {
+  const zoned = { ...options, timeZone: options.timeZone ?? reportedTimeZone() };
+  const key = `${locale ?? ""}\0${JSON.stringify(zoned)}`;
+  let formatter = formatters.get(key);
+  if (!formatter) {
+    formatter = new Intl.DateTimeFormat(locale, zoned);
+    if (formatters.size >= MAX_FORMATTERS) formatters.delete(formatters.keys().next().value!);
+    formatters.set(key, formatter);
+  }
+  return formatter;
 }
 
 /**
@@ -204,7 +263,7 @@ export function formatTime(
   ) {
     merged.hour = "2-digit";
   }
-  return date.toLocaleTimeString(locale, merged);
+  return cachedFormat(locale, merged).format(date);
 }
 
 const localePadsHourCache = new Map<string, boolean>();

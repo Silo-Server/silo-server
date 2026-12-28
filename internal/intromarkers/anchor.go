@@ -154,8 +154,8 @@ func (c Candidate) holdsAnchorIntro() bool {
 // alignment is the one whose runs together match the most, weighted by
 // quality, so a single longer run elsewhere, such as a cue the episode
 // repeats, does not hide an intro that matches in several parts.
-func (a introAnchor) locate(target fingerprintInput) (Segment, float64, bool) {
-	runs := comparePairRefined(a.template, target.Points, anchorMinimumRunSeconds, anchorMaximumRunSeconds)
+func (a introAnchor) locate(target fingerprintInput, matcher *pairMatcher) (Segment, float64, bool) {
+	runs := matcher.compare(a.template, target.Points, nil, nil, anchorMinimumRunSeconds, anchorMaximumRunSeconds)
 	type alignment struct{ offset, length, score float64 }
 	byShift := map[int]alignment{}
 	for _, run := range runs {
@@ -211,6 +211,7 @@ func transferAnchorIntros(inputs []fingerprintInput, anchors []introAnchor, prof
 	}
 	transferred := map[int]Segment{}
 	nearest := slices.Clone(anchors)
+	var matcher pairMatcher
 	for _, target := range inputs {
 		if _, isAnchor := anchorFiles[target.Candidate.FileID]; isAnchor {
 			continue
@@ -227,7 +228,7 @@ func transferAnchorIntros(inputs []fingerprintInput, anchors []introAnchor, prof
 			if attempt == anchorMaximumAttempts || len(placements) == anchorMaximumEpisodes {
 				break
 			}
-			segment, share, ok := anchor.locate(target)
+			segment, share, ok := anchor.locate(target, &matcher)
 			if !ok || share < anchorMinimumMatchShare || !validAdjustedSegment(segment, profile) {
 				continue
 			}

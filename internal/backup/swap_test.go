@@ -438,6 +438,8 @@ type swapFixture struct {
 	// is what the restored database reports as its applied migrations.
 	validate        ValidateOptions
 	restoredApplied []int64
+	// recorded is the storage locations the backup's settings record.
+	recorded map[string]string
 }
 
 func newSwapFixture(t *testing.T) *swapFixture {
@@ -502,7 +504,7 @@ func (f *swapFixture) restore() (err error, crashed bool) {
 			LiveURL:     "postgres://silo@db.invalid/" + liveDB,
 			StoreConfig: StoreConfig{Backend: blobstore.BackendLocal, LocalPath: f.root},
 			OpenStores:  f.openStores, Cipher: f.cipher, JournalKey: testJournalKey,
-			RestoredSettings: func(context.Context, string) (map[string]string, error) { return map[string]string{}, nil },
+			RestoredSettings: func(context.Context, string) (map[string]string, error) { return f.recorded, nil },
 			WorkDir:          f.workDir, Now: func() time.Time { return swapNow }, Out: &f.output,
 		})
 		returned = true
@@ -589,6 +591,32 @@ func (f *swapFixture) wantClosedThroughout() {
 			f.t.Fatalf("after %q these databases admitted connections: %v", f.ctl.calls[i], f.ctl.openAfter[i])
 		}
 	}
+}
+
+// TestSwapChecksTheRecordedArtworkFolder: a backup that records the live
+// artwork folder by another path, through a linked parent, is restored; one
+// that records another folder is refused with nothing changed.
+func TestSwapChecksTheRecordedArtworkFolder(t *testing.T) {
+	t.Run("the live folder by another path", func(t *testing.T) {
+		f := newSwapFixture(t)
+		link := filepath.Join(t.TempDir(), "old")
+		if err := os.Symlink(filepath.Dir(f.root), link); err != nil {
+			t.Fatal(err)
+		}
+		f.recorded = map[string]string{blobstore.IdentitySettingKey: "local|" + filepath.Join(link, filepath.Base(f.root))}
+		if err, _ := f.restore(); err != nil {
+			t.Fatalf("restore = %v\n%s", err, f.output.String())
+		}
+		f.wantSwapped()
+	})
+	t.Run("another folder", func(t *testing.T) {
+		f := newSwapFixture(t)
+		f.recorded = map[string]string{blobstore.IdentitySettingKey: "local|" + t.TempDir()}
+		if err, _ := f.restore(); !errors.Is(err, blobstore.ErrLocationMoved) {
+			t.Fatalf("restore = %v, want ErrLocationMoved", err)
+		}
+		f.wantRolledBack()
+	})
 }
 
 // TestSwapRollsBackInOrder: a failure at each point after the live database

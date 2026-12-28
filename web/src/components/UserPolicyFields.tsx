@@ -9,6 +9,15 @@ import type {
 } from "@/api/types";
 import { DownloadsServerNotice } from "@/components/admin/DownloadsServerNotice";
 import { LibraryAccessSelector } from "@/components/LibraryAccessSelector";
+import {
+  LiveStreamCountInput,
+  UNLIMITED_LIVE_STREAMS,
+} from "@/components/admin/LiveStreamCountInput";
+import {
+  DEFAULT_SOURCE_TEXT,
+  defaultHint,
+  type PolicyDefaultSource,
+} from "@/components/policyDefaultText";
 import { StreamBitrateLimitInput } from "@/components/StreamBitrateLimitInput";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -28,7 +37,7 @@ import {
   type PlaybackQualityPreset,
 } from "@/lib/playback-quality";
 import { formatStreamBitrateLimit } from "@/lib/streamBitrateLimit";
-import { useT, type MessageKey, type Translate } from "@/i18n";
+import { useT } from "@/i18n";
 
 // Per-user policy overrides. null = no override, so the field takes its
 // default (see PolicyDefaultSource); a concrete value is an explicit override
@@ -37,6 +46,7 @@ export interface UserPolicyState {
   libraryIDs: number[] | null;
   maxPlaybackQuality: string | null;
   maxStreams: number | null;
+  conditionalLiveStreams: number | null;
   maxTranscodes: number | null;
   maxRemoteStreamBitrateKbps: number | null;
   maxLocalStreamBitrateKbps: number | null;
@@ -54,6 +64,7 @@ const POLICY_FIELDS = {
   libraryIDs: "library_ids",
   maxPlaybackQuality: "max_playback_quality",
   maxStreams: "max_streams",
+  conditionalLiveStreams: "conditional_live_streams",
   maxTranscodes: "max_transcodes",
   maxRemoteStreamBitrateKbps: "max_remote_stream_bitrate_kbps",
   maxLocalStreamBitrateKbps: "max_local_stream_bitrate_kbps",
@@ -120,6 +131,7 @@ export function policyInheritHints(
     library_ids: group.library_ids,
     max_playback_quality: group.max_playback_quality,
     max_streams: group.max_streams,
+    conditional_live_streams: group.conditional_live_streams,
     max_transcodes: group.max_transcodes,
     max_remote_stream_bitrate_kbps: group.max_remote_stream_bitrate_kbps,
     max_local_stream_bitrate_kbps: group.max_local_stream_bitrate_kbps,
@@ -154,12 +166,6 @@ export function effectiveAccessGroupID(role: string, accessGroupID: number | nul
   return role === "admin" ? null : accessGroupID;
 }
 
-// Where a field that is not overridden gets its value. Only a grouped account
-// inherits; an admin gets the server's admin defaults (full access) and an
-// account outside every group the no-group defaults, so their fields name that
-// source instead of a group.
-export type PolicyDefaultSource = "group" | "admin" | "server";
-
 export function policyDefaultSource(
   role: string,
   accessGroupID: number | null,
@@ -167,43 +173,6 @@ export function policyDefaultSource(
   if (role === "admin") return "admin";
   return accessGroupID === null ? "server" : "group";
 }
-
-const DEFAULT_SOURCE_TEXT: Record<
-  PolicyDefaultSource,
-  {
-    value: MessageKey;
-    unknown: MessageKey;
-    allLibraries: MessageKey;
-    limitHelp: MessageKey;
-    limitHelpMin: MessageKey;
-    quality: MessageKey;
-  }
-> = {
-  group: {
-    value: "web.profiles.userPolicy.groupValue",
-    unknown: "web.profiles.userPolicy.groupUnknown",
-    allLibraries: "web.profiles.userPolicy.groupAllLibraries",
-    limitHelp: "web.profiles.userPolicy.groupLimitHelp",
-    limitHelpMin: "web.profiles.userPolicy.groupLimitHelpMin",
-    quality: "web.profiles.userPolicy.groupQuality",
-  },
-  admin: {
-    value: "web.profiles.userPolicy.adminValue",
-    unknown: "web.profiles.userPolicy.adminDefault",
-    allLibraries: "web.profiles.userPolicy.adminDefault",
-    limitHelp: "web.profiles.userPolicy.adminLimitHelp",
-    limitHelpMin: "web.profiles.userPolicy.adminLimitHelpMin",
-    quality: "web.profiles.userPolicy.adminQuality",
-  },
-  server: {
-    value: "web.profiles.userPolicy.serverValue",
-    unknown: "web.profiles.userPolicy.serverDefault",
-    allLibraries: "web.profiles.userPolicy.serverDefault",
-    limitHelp: "web.profiles.userPolicy.serverLimitHelp",
-    limitHelpMin: "web.profiles.userPolicy.serverLimitHelpMin",
-    quality: "web.profiles.userPolicy.serverQuality",
-  },
-};
 
 interface PolicyContext {
   state: UserPolicyState;
@@ -234,15 +203,6 @@ export interface LimitValidity {
   invalidLimitDrafts: ReadonlyMap<LimitPolicyKey, string>;
   // `undefined` clears the entry once the box holds a valid number again.
   onInvalidLimitDraftChange: (key: LimitPolicyKey, draft: string | undefined) => void;
-}
-
-function defaultHint(
-  t: Translate,
-  source: PolicyDefaultSource,
-  effectiveText: string | undefined,
-): string {
-  const text = DEFAULT_SOURCE_TEXT[source];
-  return effectiveText === undefined ? t(text.unknown) : t(text.value, { value: effectiveText });
 }
 
 const INHERIT = "inherit" as const;
@@ -361,6 +321,7 @@ function LimitPolicyField({
   source,
   effectiveValue,
   min = 0,
+  within,
   invalidDraft,
   onInvalidDraftChange,
 }: {
@@ -371,6 +332,8 @@ function LimitPolicyField({
   effectiveValue?: number;
   /** The lowest value; with 0 allowed it means unlimited. */
   min?: number;
+  /** The total this is a part of, when that is limited. */
+  within?: { max: number; zero: string; above: (total: number) => string };
   // The invalid text left behind when the field last unmounted, or undefined.
   // The field reopens overridden with that text so it shows the pending edit
   // instead of the stale saved value.
@@ -393,8 +356,17 @@ function LimitPolicyField({
         ? t(DEFAULT_SOURCE_TEXT[source].limitHelpMin, { min: min })
         : t(DEFAULT_SOURCE_TEXT[source].limitHelp)
       : min === 0
-        ? t("web.profiles.userPolicy.zeroUnlimited")
+        ? within
+          ? draftValue > within.max
+            ? within.above(within.max)
+            : within.zero
+          : t("web.profiles.userPolicy.zeroUnlimited")
         : undefined;
+  // No more of one kind can play at once than the total allows.
+  const comesTo =
+    within && effectiveValue !== undefined && (effectiveValue === 0 || effectiveValue > within.max)
+      ? within.max
+      : effectiveValue;
 
   function handleOverrideChange(checked: boolean) {
     setOverridden(checked);
@@ -428,11 +400,11 @@ function LimitPolicyField({
       onOverriddenChange={handleOverrideChange}
       source={source}
       defaultText={
-        effectiveValue === undefined
+        comesTo === undefined
           ? undefined
-          : effectiveValue === 0
+          : comesTo === 0
             ? t("web.profiles.userPolicy.unlimited")
-            : String(effectiveValue)
+            : String(comesTo)
       }
     >
       <Input
@@ -445,6 +417,49 @@ function LimitPolicyField({
         onChange={(event) => handleDraftChange(event.target.value)}
       />
       {help && <p className="text-muted-foreground text-xs">{help}</p>}
+    </PolicyOverrideField>
+  );
+}
+
+/** A live stream count: none, any number, or up to one. */
+function LiveCountPolicyField({
+  label,
+  help,
+  value,
+  onValueChange,
+  source,
+  effectiveValue,
+}: {
+  label: string;
+  help: string;
+  value: number | null;
+  onValueChange: (value: number | null) => void;
+  source: PolicyDefaultSource;
+  effectiveValue?: number;
+}) {
+  const t = useT();
+  const id = useId();
+  return (
+    <PolicyOverrideField
+      id={id}
+      label={label}
+      overridden={value !== null}
+      onOverriddenChange={(on) =>
+        onValueChange(on ? (effectiveValue ?? UNLIMITED_LIVE_STREAMS) : null)
+      }
+      source={source}
+      defaultText={
+        effectiveValue === undefined
+          ? undefined
+          : effectiveValue === 0
+            ? t("web.profiles.userPolicy.notAllowed")
+            : effectiveValue < 0
+              ? t("web.profiles.userPolicy.unlimited")
+              : String(effectiveValue)
+      }
+    >
+      <LiveStreamCountInput id={id} label={label} value={value ?? 0} onChange={onValueChange} />
+      <p className="text-muted-foreground text-xs">{help}</p>
     </PolicyOverrideField>
   );
 }
@@ -575,8 +590,10 @@ export function PolicyAccessFields({
   );
 }
 
-// Limits-tab policy fields: stream/transcode ceilings and the quality gate.
+// Limits-tab policy fields: the total of streams with the kinds that count
+// toward it under it, then quality and bitrate.
 export function PolicyLimitFields({
+  streamLabels,
   state,
   onChange,
   source,
@@ -584,8 +601,24 @@ export function PolicyLimitFields({
   disabled,
   invalidLimitDrafts,
   onInvalidLimitDraftChange,
-}: PolicyContext & LimitValidity) {
+}: PolicyContext &
+  LimitValidity & {
+    streamLabels: {
+      total: string;
+      /** The heading over the live streams, and what is said of their limit. */
+      live: string;
+      conditional: string;
+      conditionalHelp: string;
+      video: string;
+      /** What 0 means under the total, and what is said of a limit above it. */
+      zero: string;
+      above: (total: number) => string;
+    };
+  }) {
   const t = useT();
+  // What the limits under the total cannot go past; 0 is no limit.
+  const total = state.maxStreams ?? effective?.max_streams ?? 0;
+  const within = total > 0 ? { max: total, ...streamLabels } : undefined;
   const qualityId = useId();
   const qualityValue: PlaybackQualityPreset | typeof INHERIT =
     state.maxPlaybackQuality === null
@@ -593,9 +626,9 @@ export function PolicyLimitFields({
       : playbackQualityPresetFromValue(state.maxPlaybackQuality);
   return (
     <>
-      <div className="grid gap-3 sm:grid-cols-2">
+      <div className="space-y-3">
         <LimitPolicyField
-          label={t("web.profiles.userPolicy.maxStreams")}
+          label={streamLabels.total}
           value={state.maxStreams}
           onValueChange={(maxStreams) => onChange({ ...state, maxStreams })}
           source={source}
@@ -603,45 +636,19 @@ export function PolicyLimitFields({
           invalidDraft={invalidLimitDrafts.get("maxStreams")}
           onInvalidDraftChange={(draft) => onInvalidLimitDraftChange("maxStreams", draft)}
         />
-        <LimitPolicyField
-          label={t("web.profiles.userPolicy.maxTranscodes")}
-          value={state.maxTranscodes}
-          onValueChange={(maxTranscodes) => onChange({ ...state, maxTranscodes })}
-          source={source}
-          effectiveValue={effective?.max_transcodes}
-          invalidDraft={invalidLimitDrafts.get("maxTranscodes")}
-          onInvalidDraftChange={(draft) => onInvalidLimitDraftChange("maxTranscodes", draft)}
-        />
-        <StreamBitratePolicyField
-          label={t("web.profiles.userPolicy.maxRemoteBitrate")}
-          value={state.maxRemoteStreamBitrateKbps}
-          onValueChange={(maxRemoteStreamBitrateKbps) =>
-            onChange({ ...state, maxRemoteStreamBitrateKbps })
-          }
-          source={source}
-          effectiveValue={effective?.max_remote_stream_bitrate_kbps}
-          disabled={disabled}
-          invalidDraft={invalidLimitDrafts.get("maxRemoteStreamBitrate")}
-          onInvalidDraftChange={(draft) =>
-            onInvalidLimitDraftChange("maxRemoteStreamBitrate", draft)
-          }
-        />
-        <StreamBitratePolicyField
-          label={t("web.profiles.userPolicy.maxLocalBitrate")}
-          value={state.maxLocalStreamBitrateKbps}
-          onValueChange={(maxLocalStreamBitrateKbps) =>
-            onChange({ ...state, maxLocalStreamBitrateKbps })
-          }
-          source={source}
-          effectiveValue={effective?.max_local_stream_bitrate_kbps}
-          disabled={disabled}
-          invalidDraft={invalidLimitDrafts.get("maxLocalStreamBitrate")}
-          onInvalidDraftChange={(draft) =>
-            onInvalidLimitDraftChange("maxLocalStreamBitrate", draft)
-          }
-        />
-      </div>
-      <div className="grid gap-2 sm:grid-cols-2">
+        <div className="border-border ms-2 space-y-3 border-s ps-4">
+          <h3 className="text-xs font-semibold">{streamLabels.live}</h3>
+          <LiveCountPolicyField
+            label={streamLabels.conditional}
+            help={streamLabels.conditionalHelp}
+            value={state.conditionalLiveStreams}
+            onValueChange={(conditionalLiveStreams) =>
+              onChange({ ...state, conditionalLiveStreams })
+            }
+            source={source}
+            effectiveValue={effective?.conditional_live_streams}
+          />
+        </div>
         <BooleanPolicyRow
           label={t("web.profiles.userPolicy.videoTranscoding")}
           value={state.transcodeAllowed}
@@ -649,6 +656,16 @@ export function PolicyLimitFields({
           source={source}
           effectiveValue={effective?.transcode_allowed}
           disabled={disabled}
+        />
+        <LimitPolicyField
+          label={streamLabels.video}
+          within={within}
+          value={state.maxTranscodes}
+          onValueChange={(maxTranscodes) => onChange({ ...state, maxTranscodes })}
+          source={source}
+          effectiveValue={effective?.max_transcodes}
+          invalidDraft={invalidLimitDrafts.get("maxTranscodes")}
+          onInvalidDraftChange={(draft) => onInvalidLimitDraftChange("maxTranscodes", draft)}
         />
         <BooleanPolicyRow
           label={t("web.profiles.userPolicy.audioTranscoding")}
@@ -700,6 +717,36 @@ export function PolicyLimitFields({
             ? t(DEFAULT_SOURCE_TEXT[source].quality)
             : PLAYBACK_QUALITY_OPTIONS.find((option) => option.value === qualityValue)?.description}
         </p>
+      </div>
+      <div className="grid gap-3 sm:grid-cols-2">
+        <StreamBitratePolicyField
+          label={t("web.profiles.userPolicy.maxRemoteBitrate")}
+          value={state.maxRemoteStreamBitrateKbps}
+          onValueChange={(maxRemoteStreamBitrateKbps) =>
+            onChange({ ...state, maxRemoteStreamBitrateKbps })
+          }
+          source={source}
+          effectiveValue={effective?.max_remote_stream_bitrate_kbps}
+          disabled={disabled}
+          invalidDraft={invalidLimitDrafts.get("maxRemoteStreamBitrate")}
+          onInvalidDraftChange={(draft) =>
+            onInvalidLimitDraftChange("maxRemoteStreamBitrate", draft)
+          }
+        />
+        <StreamBitratePolicyField
+          label={t("web.profiles.userPolicy.maxLocalBitrate")}
+          value={state.maxLocalStreamBitrateKbps}
+          onValueChange={(maxLocalStreamBitrateKbps) =>
+            onChange({ ...state, maxLocalStreamBitrateKbps })
+          }
+          source={source}
+          effectiveValue={effective?.max_local_stream_bitrate_kbps}
+          disabled={disabled}
+          invalidDraft={invalidLimitDrafts.get("maxLocalStreamBitrate")}
+          onInvalidDraftChange={(draft) =>
+            onInvalidLimitDraftChange("maxLocalStreamBitrate", draft)
+          }
+        />
       </div>
       <LimitPolicyField
         label={t("web.profiles.userPolicy.maxProfiles")}

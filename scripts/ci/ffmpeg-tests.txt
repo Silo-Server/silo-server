@@ -1,0 +1,7 @@
+# Live TV tests that package a synthetic channel with the real FFmpeg, one per
+# kind of output. The first Go test shard, which installs FFmpeg, runs them
+# with the dbpins runner, so a listed test that skips or is missing fails it.
+./internal/livetv/hls TestRealFFmpegMakesTheRenditionEveryClientPlays
+./internal/livetv/hls TestRealFFmpegCopiesHEVC
+./internal/transcodenode TestLiveRemoteChannel
+./internal/transcodenode TestLiveRemoteHEVCCopy

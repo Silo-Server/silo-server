@@ -4,12 +4,14 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/Silo-Server/silo-server/internal/database"
 	"github.com/Silo-Server/silo-server/internal/models"
 )
 
@@ -21,11 +23,19 @@ var (
 // EpisodeRepository provides CRUD operations for the episodes table.
 type EpisodeRepository struct {
 	pool *pgxpool.Pool
+	// bookmarks, when set, resume pages past the first; see PageBookmarks.
+	bookmarks *PageBookmarks
 }
 
 // NewEpisodeRepository creates a new EpisodeRepository backed by the given pool.
 func NewEpisodeRepository(pool *pgxpool.Pool) *EpisodeRepository {
 	return &EpisodeRepository{pool: pool}
+}
+
+// WithPageBookmarks makes later pages of BrowseEpisodes resume from bookmarks.
+func (r *EpisodeRepository) WithPageBookmarks(bookmarks *PageBookmarks) *EpisodeRepository {
+	r.bookmarks = bookmarks
+	return r
 }
 
 // MaxEpisodePageSize is the most episodes one BrowseEpisodes or
@@ -208,7 +218,10 @@ func (r *EpisodeRepository) RefreshDueSeriesAirDates(ctx context.Context, limit 
 // unlisted and has no file (metadata reconcileDefaultOrderListing), while a
 // file keeps its episode on show however the episode is numbered.
 func episodeShownSQL(e string) string {
-	return `(NOT ` + e + `.unlisted OR EXISTS (SELECT 1 FROM episode_libraries shown_el WHERE shown_el.episode_id = ` + e + `.content_id))`
+	// PostgreSQL may answer an unfenced EXISTS under an OR by hashing every row
+	// of episode_libraries, although only unlisted rows need it. OFFSET 0 keeps
+	// it a per-episode probe.
+	return `(NOT ` + e + `.unlisted OR EXISTS (SELECT 1 FROM episode_libraries shown_el WHERE shown_el.episode_id = ` + e + `.content_id OFFSET 0))`
 }
 
 const episodeAvailabilityPredicate = `EXISTS (
@@ -397,24 +410,20 @@ func scanEpisodes(rows pgx.Rows) ([]*models.Episode, error) {
 	return episodes, nil
 }
 
-// episodeConflictAssignment is one column an episode upsert's conflict update
-// writes and the expression that gives it its new value.
-type episodeConflictAssignment struct{ column, expr string }
-
 // episodeConflictAssignments lists every column the conflict update of both
 // episode upserts writes, except updated_at, in write order. A field the row
 // locks and a still an admin picked (see lockedArtworkExpression) keep the stored
 // value; an empty incoming provider ID or language keeps it too.
-var episodeConflictAssignments = func() []episodeConflictAssignment {
-	list := []episodeConflictAssignment{{"season_id", "COALESCE(EXCLUDED.season_id, episodes.season_id)"}}
+var episodeConflictAssignments = func() []childConflictAssignment {
+	list := []childConflictAssignment{{"season_id", "COALESCE(EXCLUDED.season_id, episodes.season_id)"}}
 	for _, c := range episodeLockedColumns {
-		list = append(list, episodeConflictAssignment{c.column, lockedExpression(episodesTable, c)})
+		list = append(list, childConflictAssignment{c.column, lockedExpression(episodesTable, c)})
 	}
-	keepStoredWhenEmpty := func(column string) episodeConflictAssignment {
-		return episodeConflictAssignment{column, fmt.Sprintf("COALESCE(NULLIF(EXCLUDED.%[1]s, ''), episodes.%[1]s)", column)}
+	keepStoredWhenEmpty := func(column string) childConflictAssignment {
+		return childConflictAssignment{column, fmt.Sprintf("COALESCE(NULLIF(EXCLUDED.%[1]s, ''), episodes.%[1]s)", column)}
 	}
-	takeIncoming := func(column string) episodeConflictAssignment {
-		return episodeConflictAssignment{column, "EXCLUDED." + column}
+	takeIncoming := func(column string) childConflictAssignment {
+		return childConflictAssignment{column, "EXCLUDED." + column}
 	}
 	list = append(list,
 		keepStoredWhenEmpty("default_metadata_language"),
@@ -426,7 +435,7 @@ var episodeConflictAssignments = func() []episodeConflictAssignment {
 	)
 	artwork := childSlotLockedSQL(episodesTable, fieldStillLocked)
 	for _, column := range []string{"still_path", "still_source_path", "still_thumbhash"} {
-		list = append(list, episodeConflictAssignment{column, lockedArtworkExpression(episodesTable, artwork, column, "still_path")})
+		list = append(list, childConflictAssignment{column, lockedArtworkExpression(episodesTable, artwork, column, "still_path")})
 	}
 	return append(list,
 		takeIncoming("metadata_s3_path"),
@@ -435,24 +444,7 @@ var episodeConflictAssignments = func() []episodeConflictAssignment {
 	)
 }()
 
-// episodeConflictUpdate is the DO UPDATE clause of both episode upserts. Its
-// WHERE skips a conflicting row whose stored values already equal what SET would
-// write, so a refresh that changes nothing writes no row version. updated_at
-// takes no part in the compare: it changes on every write.
-var episodeConflictUpdate = renderEpisodeConflictUpdate(episodeConflictAssignments)
-
-func renderEpisodeConflictUpdate(list []episodeConflictAssignment) string {
-	sets := make([]string, len(list))
-	stored := make([]string, len(list))
-	written := make([]string, len(list))
-	for i, a := range list {
-		sets[i] = a.column + " = " + a.expr
-		stored[i] = episodesTable + "." + a.column
-		written[i] = a.expr
-	}
-	return "DO UPDATE SET\n\t\t\t" + strings.Join(sets, ",\n\t\t\t") + ",\n\t\t\tupdated_at = NOW()" +
-		"\n\t\tWHERE (" + strings.Join(stored, ", ") + ")\n\t\t\tIS DISTINCT FROM (" + strings.Join(written, ", ") + ")"
-}
+var episodeConflictUpdate = renderChildConflictUpdate(episodesTable, episodeConflictAssignments)
 
 // Upsert inserts a new episode or updates all mutable fields if the
 // (series_id, season_number, episode_number) natural key already exists. The
@@ -1560,10 +1552,13 @@ func (r *EpisodeRepository) UpdateMetadata(ctx context.Context, contentID string
 	addString(childColumnOriginalTitle, upd.OriginalTitle)
 	addString("overview", upd.Overview)
 	addString(childColumnTagline, upd.Tagline)
-	if upd.LockedFields != nil {
-		setClauses = append(setClauses, fmt.Sprintf("locked_fields = $%d", argIdx))
-		args = append(args, lockableFields(*upd.LockedFields, episodeLockedColumns, episodeArtworkLocks))
-		argIdx++
+	if upd.changesLocks() {
+		var clause string
+		clause, args = upd.lockedFieldsClause(args, func(fields []int) []int {
+			return lockableFields(fields, episodeLockedColumns, episodeArtworkLocks)
+		})
+		setClauses = append(setClauses, clause)
+		argIdx = len(args) + 1
 	}
 	addInt("episode_number", upd.EpisodeNumber)
 	addInt("season_number", upd.SeasonNumber)
@@ -1638,7 +1633,7 @@ func (r *EpisodeRepository) ListUpcoming(ctx context.Context, since time.Time, s
 	conditions := []string{"mi.content_id = episodes.series_id", "mi.type = 'series'"}
 	args := []any{since}
 	index := 2
-	appendListedLibraryAccessConditions("mi.content_id", filter, &conditions, &args, &index)
+	ApplyListedLibraryAccessFilter("mi.content_id", filter, &conditions, &args, &index)
 	applyAccessFilter("mi", filter, &conditions, &args, &index)
 	if libraryID > 0 {
 		conditions = append(conditions, fmt.Sprintf("EXISTS (SELECT 1 FROM media_item_libraries mil WHERE mil.content_id = mi.content_id AND mil.media_folder_id = $%d)", index))
@@ -1778,27 +1773,66 @@ func (r *EpisodeRepository) BrowseEpisodes(ctx context.Context, seriesID, season
 		index++
 	}
 	from := " FROM episodes e JOIN media_items s ON s.content_id=e.series_id WHERE " + strings.Join(conditions, " AND ")
-	var total int
-	if includeTotal {
-		if err := r.pool.QueryRow(ctx, "SELECT COUNT(*)"+from, args...).Scan(&total); err != nil {
-			return nil, 0, err
+	limit, offset := min(filters.Limit, MaxEpisodePageSize), max(filters.Offset, 0)
+	list := r.bookmarks.open(filters, from, strings.ReplaceAll(order, "series_sort", episodeSeriesSortExpr), args, offset, limit)
+	total := func(more bool) (int, error) {
+		if !includeTotal {
+			return 0, nil
 		}
+		return list.total(ctx, r.pool, more, "SELECT COUNT(*)"+from, args)
 	}
-	if filters.Limit <= 0 {
-		return []*models.Episode{}, total, nil
+	if limit <= 0 {
+		count, err := total(false)
+		return []*models.Episode{}, count, err
 	}
-	args = append(args, min(filters.Limit, MaxEpisodePageSize), max(filters.Offset, 0))
 	pageOrder := strings.ReplaceAll(order, "e.", "episode_page.")
 	pageOrder = strings.ReplaceAll(pageOrder, "series_sort", "episode_page.series_sort")
-	query := "SELECT " + episodeColumns + " FROM (SELECT e.*, " + strings.ReplaceAll(sortTitleKeyExpr, "mi.", "s.") + " AS series_sort" + from + fmt.Sprintf(" ORDER BY %s LIMIT $%d OFFSET $%d", order, index, index+1) + ") episode_page" + " ORDER BY " + pageOrder
-	rows, err := r.pool.Query(ctx, query, args...)
+	keyColumns := list.keyColumns(func(expression string) string {
+		if expression == episodeSeriesSortExpr {
+			return "episode_page.series_sort"
+		}
+		return strings.ReplaceAll(expression, "e.", "episode_page.")
+	})
+	var episodes []*models.Episode
+	read := func(seek string, seekArgs []any, skip int) (int, error) {
+		where, pageArgs := from, append(append(slices.Clone(args), seekArgs...), limit+1, skip)
+		if seek != "" {
+			where += " AND " + seek
+		}
+		query := "SELECT " + episodeColumns + keyColumns + " FROM (SELECT e.*, " + episodeSeriesSortExpr + " AS series_sort" + where + fmt.Sprintf(" ORDER BY %s LIMIT $%d OFFSET $%d", order, len(pageArgs)-1, len(pageArgs)) + ") episode_page" + " ORDER BY " + pageOrder
+		if seek != "" {
+			pageArgs = database.PlanPerRunArgs(r.pool, pageArgs)
+		}
+		rows, err := r.pool.Query(ctx, query, pageArgs...)
+		if err != nil {
+			return 0, err
+		}
+		defer rows.Close()
+		episodes, err = scanEpisodes(list.keyedRows(rows))
+		return len(episodes), err
+	}
+	resumed, err := list.resume(index, read)
+	if err == nil && !resumed {
+		_, err = read("", nil, offset)
+	}
 	if err != nil {
 		return nil, 0, err
 	}
-	defer rows.Close()
-	episodes, err := scanEpisodes(rows)
-	return episodes, total, err
+	more := len(episodes) > limit
+	if more {
+		episodes = episodes[:limit]
+	}
+	list.remember(more)
+	count, err := total(more)
+	if err != nil {
+		return nil, 0, err
+	}
+	return episodes, count, nil
 }
+
+// episodeSeriesSortExpr is the natural order's first key: the sort-title key of
+// the episode's series, s.
+var episodeSeriesSortExpr = strings.ReplaceAll(sortTitleKeyExpr, "mi.", "s.")
 
 // ListAvailableIDsBySeriesPage pages the same episode set used by completion
 // rollups without loading metadata or all episodes into memory.

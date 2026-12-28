@@ -181,3 +181,145 @@ func TestSeasonEpisodeEditsKeepTitleDetailsDB(t *testing.T) {
 		}
 	}
 }
+
+// Two editors who read the same lock list each change one lock. The later write
+// waits for the earlier one and must keep its lock, on a series, a season and
+// an episode.
+func TestLockChangesKeepConcurrentLocksDB(t *testing.T) {
+	ctx := context.Background()
+	f := newArtworkLockFixture(t, "lock-changes")
+	const stored = fieldOverviewLocked // held before both edits
+	for _, tc := range []struct {
+		name, table, id string
+		update          func(context.Context, string, *MetadataUpdate) error
+		first, second   int // each editor's added lock
+	}{
+		{"series", "media_items", f.seriesID, f.details.UpdateMediaItemMetadata, fieldPosterLocked, fieldBackdropLocked},
+		{"season", "seasons", f.season.ContentID, f.details.UpdateSeasonMetadata, fieldPosterLocked, fieldBackdropLocked},
+		{"episode", "episodes", f.episode.ContentID, f.details.UpdateEpisodeMetadata, fieldNameLocked, fieldStillLocked},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if err := tc.update(ctx, tc.id, &MetadataUpdate{LockedFields: &[]int{stored}}); err != nil {
+				t.Fatal(err)
+			}
+			// The first editor's write holds the row until the second waits on it.
+			tx, err := f.pool.Begin(ctx)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer func() { _ = tx.Rollback(ctx) }()
+			if _, err := tx.Exec(ctx, `UPDATE `+tc.table+` SET locked_fields = array_append(locked_fields, $2) WHERE content_id = $1`, tc.id, tc.first); err != nil {
+				t.Fatal(err)
+			}
+			done := make(chan error, 1)
+			go func() {
+				done <- tc.update(ctx, tc.id, &MetadataUpdate{LockFields: []int{tc.second}, UnlockFields: []int{stored}})
+			}()
+			waitForLockWaiter(t, f.pool, tx.Conn().PgConn().PID())
+			if err := tx.Commit(ctx); err != nil {
+				t.Fatal(err)
+			}
+			if err := <-done; err != nil {
+				t.Fatal(err)
+			}
+			var got []int
+			if err := f.pool.QueryRow(ctx, `SELECT locked_fields FROM `+tc.table+` WHERE content_id = $1`, tc.id).Scan(&got); err != nil {
+				t.Fatal(err)
+			}
+			want := []int{tc.first, tc.second}
+			slices.Sort(want)
+			if !slices.Equal(got, want) {
+				t.Errorf("locked_fields = %v, want %v", got, want)
+			}
+		})
+	}
+}
+
+// An unchanged season is absent from INSERT ... RETURNING. It must still
+// supply its stored ID, even among changes to other seasons numbered alike.
+func TestSeasonRefreshKeepsUnchangedRowsDB(t *testing.T) {
+	ctx := t.Context()
+	first := newArtworkLockFixture(t, "same-season")
+	second := newArtworkLockFixture(t, "other-season")
+	first.edit(t, []int{fieldNameLocked, fieldOverviewLocked, fieldReleaseDatesLocked})
+	season := *first.season
+	season.ContentID = "candidate-" + first.seriesID
+	season.Title = "Ignored provider title"
+	batchEquivExec(t, first.pool, `UPDATE seasons SET updated_at = '2000-06-01' WHERE content_id = $1`, first.season.ContentID)
+	check := func() {
+		t.Helper()
+		stored, err := first.seasons.GetBySeriesAndNumber(ctx, first.seriesID, 1)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if season.ContentID != stored.ContentID || stored.Title != lockTestEditedTitle || stored.UpdatedAt.Year() != 2000 {
+			t.Errorf("refreshed ID %q, stored %q, title %q, updated %v", season.ContentID, stored.ContentID, stored.Title, stored.UpdatedAt)
+		}
+	}
+	if err := first.seasons.Upsert(ctx, &season); err != nil {
+		t.Fatal(err)
+	}
+	check()
+	season.ContentID = "candidate-" + first.seriesID
+	other := second.providerSeason()
+	other.ContentID = "candidate-" + second.seriesID
+	if err := first.seasons.BulkUpsert(ctx, []*models.Season{&season, other}); err != nil {
+		t.Fatal(err)
+	}
+	check()
+	got, err := second.seasons.GetBySeriesAndNumber(ctx, second.seriesID, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if other.ContentID != second.season.ContentID || got.Title != other.Title {
+		t.Errorf("changed season ID %q, title %q", other.ContentID, got.Title)
+	}
+}
+
+// Another writer can create the season after the refresh looked for it. When
+// the values match, the upsert skips the row and returns nothing, so without a
+// retry the caller would get no ID, and its episodes no season.
+func TestSeasonRefreshFindsSeasonCreatedMeanwhileDB(t *testing.T) {
+	ctx := t.Context()
+	for _, tc := range []struct {
+		name  string
+		write func(*SeasonRepository, *models.Season) error
+	}{
+		{"single", func(r *SeasonRepository, s *models.Season) error { return r.Upsert(ctx, s) }},
+		{"batch", func(r *SeasonRepository, s *models.Season) error { return r.BulkUpsert(ctx, []*models.Season{s}) }},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newArtworkLockFixture(t, "season-meanwhile-"+tc.name)
+			created := f.seriesID + "-s2"
+			tx, err := f.pool.Begin(ctx)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer func() { _ = tx.Rollback(context.Background()) }()
+			if _, err := tx.Exec(ctx, `
+				INSERT INTO seasons (content_id, series_id, season_number, title, overview, air_date, poster_path,
+					poster_source_path, poster_thumbhash, metadata_s3_path, metadata_etag, metadata_source)
+				SELECT $1, series_id, 2, title, overview, air_date, poster_path,
+					poster_source_path, poster_thumbhash, metadata_s3_path, metadata_etag, metadata_source
+				FROM seasons WHERE content_id = $2`, created, f.season.ContentID); err != nil {
+				t.Fatal(err)
+			}
+
+			season := *f.season
+			season.ContentID, season.SeasonNumber = "candidate-"+f.seriesID, 2
+			done := make(chan error, 1)
+			go func() { done <- tc.write(f.seasons, &season) }()
+			// The refresh found no season and now waits on the uncommitted one.
+			waitForLockWaiter(t, f.pool, tx.Conn().PgConn().PID())
+			if err := tx.Commit(ctx); err != nil {
+				t.Fatal(err)
+			}
+			if err := <-done; err != nil {
+				t.Fatal(err)
+			}
+			if season.ContentID != created {
+				t.Errorf("refreshed season ID = %q, want the stored %q", season.ContentID, created)
+			}
+		})
+	}
+}
