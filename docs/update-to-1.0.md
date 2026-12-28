@@ -106,10 +106,10 @@ a fresh backup of its own first.
 The server is not ready while the pre-migration backup and the migrations run. With a
 large database and an orchestrator that restarts a container if it is not healthy in time,
 take the backup first and set `SILO_SKIP_BACKUP_BEFORE_MIGRATE` for that one start, or run
-`silo --migrate-only` before swapping the container. On a library of a few hundred
-thousand audiobooks, migrations take about a minute and grouping takes about 20 minutes.
-The server is ready while grouping runs, and the library stays complete: each audiobook is
-replaced by its book as it is grouped.
+`silo --migrate-only` before swapping the container. In a test on a very large library,
+migrations took about a minute and grouping about 20 minutes. The server is ready while
+grouping runs, and the library stays complete: each audiobook is replaced by its book as
+it is grouped.
 
 Update the Silo apps for Apple devices and Android first; the new versions also work with
 a server that has not been updated yet. Older versions keep playing audiobooks they
