@@ -345,14 +345,15 @@ func TestReplaceIndexesLeavesOneConnectionPoolAvailableDB(t *testing.T) {
 	manager := NewManager(pool, table, Daily, 0)
 	done := make(chan error, 1)
 	go func() {
-		done <- manager.ReplaceIndexes(ctx, []IndexReplacement{pair})
+		done <- NewManager(pool, table, Daily, 0).ReplaceIndexes(ctx, []IndexReplacement{pair})
 	}()
 	waitForSessions(ctx, t, admin, table, blocked, 1)
 	if pool.Stat().AcquiredConns() != 0 {
 		t.Error("index build occupied the only connection while waiting for a writer")
 	}
 	// Retention can catch up with the partition being indexed. The drop
-	// must defer before it ties up the same pool behind the build.
+	// must defer rather than tie up the same pool until the build ends.
+	manager.lockWait = 100 * time.Millisecond
 	cutoff := time.Date(2000, 1, 2, 0, 0, 0, 0, time.UTC)
 	short, stop := context.WithTimeout(ctx, time.Second)
 	defer stop()
@@ -401,22 +402,84 @@ func TestReplaceIndexesDefersBusyAttachmentDB(t *testing.T) {
 		AND relation = to_regclass($1) AND granted)`, "public."+child).Scan(&held); err != nil || !held {
 		t.Fatalf("reader holds child index: %v, %v", held, err)
 	}
-	manager := NewManager(admin, table, Daily, 0)
-	limited, cancel := context.WithTimeout(ctx, 3*time.Second)
-	defer cancel()
-	if err := manager.ReplaceIndexes(limited, []IndexReplacement{pair}); err != nil {
-		t.Fatalf("cleanup behind a reader: %v", err)
+	finished := make(chan error, 1)
+	go func() {
+		finished <- NewManager(admin, table, Daily, 0).ReplaceIndexes(ctx, []IndexReplacement{pair})
+	}()
+	// Outlast several attempts, so one that queued for the lock would show.
+	for start := time.Now(); time.Since(start) < 750*time.Millisecond; {
+		limited, cancel := context.WithTimeout(ctx, time.Second)
+		_, err := admin.Exec(limited, "INSERT INTO public."+quoteIdent(table)+" VALUES (now())")
+		cancel()
+		if err != nil {
+			t.Fatalf("insert during a deferred attachment: %v", err)
+		}
 	}
 	if err := reader.Rollback(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if err := manager.ReplaceIndexes(ctx, []IndexReplacement{pair}); err != nil {
+	// The same pass picks up the table once the reader is gone.
+	if err := <-finished; err != nil {
 		t.Fatal(err)
 	}
 	var done bool
 	if err := admin.QueryRow(ctx, `SELECT to_regclass($1) IS NULL AND EXISTS (
 		SELECT FROM pg_inherits WHERE inhparent = to_regclass($2) AND inhrelid = to_regclass($3))`,
 		"public."+pair.Old, "public."+pair.New, "public."+child).Scan(&done); err != nil || !done {
-		t.Fatalf("replacement after retry: %v, %v", done, err)
+		t.Fatalf("replacement after the reader left: %v, %v", done, err)
+	}
+}
+
+// A concurrent index build holds its partition until every older transaction
+// in the database ends. Creating or dropping a partition needs that lock too.
+// Waiting for it while holding the parent would stall every reader and writer
+// of the log, and not waiting at all would let any autovacuum defeat retention.
+func TestPartitionChangesWaitForMaintenanceWithoutBlockingWritesDB(t *testing.T) {
+	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
+	defer cancel()
+	for step, run := range map[string]func(context.Context, *Manager, time.Time) error{
+		"create": func(ctx context.Context, m *Manager, _ time.Time) error {
+			return m.EnsureFuturePartitions(ctx)
+		},
+		"heal": func(ctx context.Context, m *Manager, day time.Time) error {
+			return m.healDefaultConflict(ctx, m.partitionName(day), day, Daily.next(day))
+		},
+		"drop": func(ctx context.Context, m *Manager, _ time.Time) error {
+			_, err := m.DropExpiredPartitions(ctx, time.Date(2000, 1, 2, 0, 0, 0, 0, time.UTC))
+			return err
+		},
+	} {
+		t.Run(step, func(t *testing.T) {
+			pool, table, tomorrow := partitionConflictDB(ctx, t)
+			if _, err := pool.Exec(ctx, fmt.Sprintf(`CREATE TABLE public.%s PARTITION OF public.%s
+				FOR VALUES FROM ('2000-01-01 00:00:00+00') TO ('2000-01-02 00:00:00+00')`,
+				quoteIdent(table+"_p_20000101"), quoteIdent(table))); err != nil {
+				t.Fatal(err)
+			}
+			// The lock a build or a vacuum of the default partition holds.
+			maintenance, err := pool.Begin(ctx)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer func() { _ = maintenance.Rollback(context.WithoutCancel(ctx)) }()
+			if _, err := maintenance.Exec(ctx, "LOCK TABLE public."+quoteIdent(table+"_default")+" IN SHARE UPDATE EXCLUSIVE MODE"); err != nil {
+				t.Fatal(err)
+			}
+			done := make(chan error, 1)
+			go func() { done <- run(ctx, NewManager(pool, table, Daily, 1), tomorrow) }()
+			waitForSessions(ctx, t, pool, table, blocked, 1)
+			limited, stop := context.WithTimeout(ctx, time.Second)
+			_, err = pool.Exec(limited, "INSERT INTO public."+quoteIdent(table)+" VALUES ('2000-01-01 12:00:00+00')")
+			stop()
+			if err != nil {
+				t.Errorf("insert during maintenance: %v", err)
+			}
+			if err := maintenance.Rollback(ctx); err != nil {
+				t.Fatal(err)
+			}
+			if err := <-done; err != nil {
+				t.Fatalf("after maintenance ended: %v", err)
+			}
+		})
 	}
 }

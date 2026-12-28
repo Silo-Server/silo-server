@@ -14,7 +14,11 @@ const indexPublicSchema = "public"
 
 // ALTER INDEX ATTACH and DROP INDEX can't run concurrently. Keep an
 // exclusive lock request from queuing new writes behind an old reader.
-const indexLockTimeout = "SET LOCAL lock_timeout = '2ms'"
+const indexLockTimeout = 2 * time.Millisecond
+
+// busyRetryPause separates attempts that found the table busy, so its traffic
+// drains between them.
+const busyRetryPause = 250 * time.Millisecond
 
 // EnsureIndexes finishes parent indexes created ON ONLY by a SQL migration.
 // Historical leaf indexes are built concurrently, then attached to the parent.
@@ -34,7 +38,7 @@ func (m *Manager) EnsureIndexes(ctx context.Context, names ...string) error {
 			select {
 			case <-ctx.Done():
 				return ctx.Err()
-			case <-time.After(250 * time.Millisecond):
+			case <-time.After(busyRetryPause):
 			}
 		}
 	}
@@ -176,7 +180,7 @@ func buildLeafIndex(ctx context.Context, conn *pgx.Conn, parent, tail, schema, t
 	// A query can start using the leaf before we attach it. On timeout
 	// keep the valid leaf so the next attempt only has to attach it.
 	return pgx.BeginFunc(ctx, conn, func(tx pgx.Tx) error {
-		if _, err := tx.Exec(ctx, indexLockTimeout); err != nil {
+		if err := setLockTimeout(ctx, tx, indexLockTimeout); err != nil {
 			return err
 		}
 		_, err := tx.Exec(ctx, "ALTER INDEX "+pgx.Identifier{indexPublicSchema, parent}.Sanitize()+" ATTACH PARTITION "+qualified)

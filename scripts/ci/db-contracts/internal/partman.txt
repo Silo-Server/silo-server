@@ -15,3 +15,6 @@
 
 # A reader of the new index cannot stall log writers during attachment.
 ./internal/partman TestReplaceIndexesDefersBusyAttachmentDB
+
+# Creating or dropping a partition waits for a vacuum or index build without stalling log writes.
+./internal/partman TestPartitionChangesWaitForMaintenanceWithoutBlockingWritesDB
