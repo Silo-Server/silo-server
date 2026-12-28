@@ -50,7 +50,7 @@ type WatchDialogueLinesInput struct {
 	ID       string  `path:"id" doc:"The movie or episode playing, or the series it belongs to" example:"episode:example-s03e15"`
 	FileID   ID      `query:"file_id" required:"true" doc:"The file playing; it must be one the viewer may play under the item" example:"48213"`
 	At       float64 `query:"at" required:"true" minimum:"0" maximum:"1000000" doc:"The playhead, in seconds from the start of the video" example:"1120.5"`
-	Language string  `query:"language" doc:"BCP 47 tag of the active subtitle track's language. Without text subtitles on the file in it (or absent), the profile's subtitle language is read, then the file's recap language: English when the file has English text, else its first language" example:"en"`
+	Language string  `query:"language" doc:"BCP 47 tag of the active subtitle track's language. Without text subtitles on the file in it (or absent), the profile's subtitle language is read, then the file's recap language: English when the file has English text, else the title's original language, else the one that translates best" example:"en"`
 }
 
 // WatchDialogueLine is one line just said.

@@ -354,7 +354,9 @@ func (s *Scanner) ScanFolder(ctx context.Context, folder *models.MediaFolder) (*
 		return s.ScanEbookFolder(watchCtx, folder)
 	}
 
-	watchCtx = context.WithValue(watchCtx, walkListingsKey{}, newWalkListings())
+	listings := newWalkListings()
+	defer listings.release()
+	watchCtx = context.WithValue(watchCtx, walkListingsKey{}, listings)
 	result, err := s.scanPaths(watchCtx, folder, folder.Paths, folder.Paths, true)
 	if err == nil && result != nil && !result.EmptyRootGuarded {
 		err = s.scanOptionalThemeSongs(watchCtx, folder, "", false, result.UnreachableRoots)
@@ -430,7 +432,9 @@ func (s *Scanner) ScanSubtree(ctx context.Context, folder *models.MediaFolder, s
 	if librarykind.IsEbook(folder.Type) {
 		return s.scanEbookPaths(watchCtx, folder, []string{cleanSubtree}, false)
 	}
-	watchCtx = context.WithValue(watchCtx, walkListingsKey{}, newWalkListings())
+	listings := newWalkListings()
+	defer listings.release()
+	watchCtx = context.WithValue(watchCtx, walkListingsKey{}, listings)
 	result, err := s.scanPaths(watchCtx, folder, []string{cleanSubtree}, []string{cleanSubtree}, false)
 	if err == nil && result != nil && !result.EmptyRootGuarded {
 		err = s.scanOptionalThemeSongs(watchCtx, folder, cleanSubtree, false, nil)

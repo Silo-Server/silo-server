@@ -247,15 +247,15 @@ func (s *Service) Provider(ctx context.Context) Provider {
 // Read answers the section of plan for a viewer. It reads only: it queues no
 // transcript, sends nothing and claims nothing. A library that is off or not
 // opted in, or a server Admit finds no provider on, reads off and keeps its
-// rows.
+// rows. A "So far" point that is too early is ErrPointTooEarly either way.
 func (s *Service) Read(ctx context.Context, plan RecapPlan) (Section, error) {
+	if err := checkPoint(plan); err != nil {
+		return Section{}, err
+	}
 	if err := s.Admit(ctx, plan.library); err != nil {
 		if errors.Is(err, ErrLibraryOff) || errors.Is(err, ErrNoProvider) {
 			return Section{State: SectionOff, Language: plan.language}, nil
 		}
-		return Section{}, err
-	}
-	if err := checkPoint(plan); err != nil {
 		return Section{}, err
 	}
 	if len(plan.sources) == 0 {

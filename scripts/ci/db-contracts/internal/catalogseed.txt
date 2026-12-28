@@ -1,0 +1,2 @@
+# Keep unchanged credits on cast replay to avoid churn while preserving tie order when credits change.
+./internal/catalogseed TestReplayImportCreditsDB

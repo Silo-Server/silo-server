@@ -383,6 +383,9 @@ describe("a tuned channel", () => {
     await act(async () => first.props.onEnded?.());
 
     expect(await screen.findByText("Nothing playing right now")).toBeInTheDocument();
+    // The next program's time takes the place of "soon".
+    expect(screen.getByText("Up next")).toHaveTextContent("Later on ch-2");
+    expect(screen.queryByText("The next program starts soon.")).toBeNull();
     expect(screen.getByText("2 Two")).toBeInTheDocument();
     expect(first.mounted).toBe(false);
     expect(screen.getByRole("button", { name: "Next channel" })).toBeInTheDocument();
@@ -452,6 +455,44 @@ describe("a tuned channel", () => {
   });
 });
 
+describe("a channel with nothing on", () => {
+  const nothingOn = (reason: string) => () => ({
+    status: "unavailable",
+    mode: "scheduled",
+    server_time: iso(Date.now()),
+    lineup_revision: "rev",
+    reason,
+    retry_after_seconds: 300,
+  });
+
+  it("names the program it starts with, and its day when that is not today", async () => {
+    server.upcoming.set("ch-2", () => [
+      {
+        title: "Late Feature",
+        year: 2019,
+        startMs: Date.now() + 24 * 60 * MINUTE,
+        endMs: Date.now() + 25 * 60 * MINUTE,
+      },
+    ]);
+    server.tunes.set("ch-2", [nothingOn("no_program")]);
+    renderPage("/live/watch/ch-2");
+
+    expect(await screen.findByText("Up next")).toHaveTextContent(
+      /^Up next\s?Tomorrow \d+:\d\d\s[AP]M\s?Late Feature \(2019\)$/,
+    );
+    expect(screen.getByText(/This channel has nothing scheduled/)).toBeInTheDocument();
+  });
+
+  it("says so without a next program when none is listed", async () => {
+    server.upcoming.set("ch-2", () => []);
+    server.tunes.set("ch-2", [nothingOn("no_program")]);
+    renderPage("/live/watch/ch-2");
+
+    expect(await screen.findByText(/This channel has nothing scheduled/)).toBeInTheDocument();
+    expect(screen.queryByText("Up next")).toBeNull();
+  });
+});
+
 describe("a play that does not start", () => {
   async function failStart(failure: PlayerStartFailure) {
     server.tunes.set("ch-2", [onAir("a", 4217, Date.now() + 2 * MINUTE)]);
@@ -485,6 +526,24 @@ describe("a play that does not start", () => {
     await advance(40_000);
     await playerFor("b");
     expect(allPlayers()).toHaveLength(2);
+  });
+
+  it("says when the next program starts, and what it is", async () => {
+    server.upcoming.set("ch-2", () => [
+      { title: "Tin Whistle", startMs: Date.now() + 2 * MINUTE, endMs: Date.now() + 9 * MINUTE },
+    ]);
+    await failStart({ transient: false });
+
+    expect(screen.getByText("Up next")).toHaveTextContent(
+      /^Up next.*\d:\d\d\s[AP]M\s?Tin Whistle$/,
+    );
+  });
+
+  it("names no next program while it tries the same one again", async () => {
+    await failStart({ transient: true });
+
+    expectChannelCard("Trying again shortly.");
+    expect(screen.queryByText("Up next")).toBeNull();
   });
 
   it("starts the scheduled file when the version chosen in its place is gone", async () => {

@@ -75,6 +75,8 @@ type fakeSheets struct {
 	// its last packet, whether or not frames decoded them. NaN is a
 	// keyframe packet without a time.
 	keyPackets []float64
+	// packets are the times of other video packets the timing log reports.
+	packets []float64
 	// listStart is the start time a list run's input header reports, and
 	// lists the ffconcat lists the runs read.
 	listStart float64
@@ -115,6 +117,9 @@ func (f *fakeSheets) exec(_ context.Context, _ string, args []string, stdin io.R
 				}
 				at := int64(math.Round(key * 1000))
 				timing += fmt.Sprintf("0, %d, %d, 1, 1, 0x00000000\n0, %d, %d, 1, 1, 0x00000000, F=0x0\n", at, at, at+1, at+1)
+			}
+			for _, packet := range f.packets {
+				timing += fmt.Sprintf("0, %d, %d, 1, 1, 0x00000000, F=0x0\n", int64(packet*1000), int64(packet*1000))
 			}
 			timing += fmt.Sprintf("0, %d, %d, 1, 1, 0x00000000\n", end-1, end-1)
 		}
@@ -267,6 +272,60 @@ func TestRunSheetsRejectsBrokenOutput(t *testing.T) {
 		var runErr *Error
 		if !errors.As(err, &runErr) || runErr.Reason != tt.want {
 			t.Errorf("%s: error %v, want reason %s", name, err, tt.want)
+		}
+	}
+}
+
+// TestRunSheetsRereadsAnEmptyH264List reads an H.264 file whose list decodes
+// one sample in four again as a window. The window's previews count only if
+// their own keyframes decoded, unless the list logged that it dropped some.
+func TestRunSheetsRereadsAnEmptyH264List(t *testing.T) {
+	const dropped = "[h264 @ 0x55d0] illegal short term buffer state detected\n"
+	const invalid = "[in#0/concat @ 0x55d0] Error during demuxing: Invalid data found when processing input\n"
+	keys, packets := []float64{0, 10, 20, 30}, secondsFrom(0, 1, 36)
+	whole := []fakeSheetFrame{timed(10, "0"), timed(40, "10"), timed(70, "20"), timed(100, "30")}
+	late := []fakeSheetFrame{timed(10, "0.1"), timed(40, "10.1"), timed(70, "20.1"), timed(100, "30.1")}
+	for _, tc := range []struct {
+		name          string
+		listLog       string
+		frames        []fakeSheetFrame
+		keys, packets []float64
+		want          []int // nil if the file is refused
+	}{
+		// The pause after 6 s hides no sample's keyframe.
+		{"keyframes lost without a message", "", whole, keys, slices.Concat(packets[:7], packets[9:]), []int{10, 40, 70, 100}},
+		// The demuxer skips a zeroed stretch and the keyframes in it.
+		{"hole in the file", "", whole[:2], keys[:2], packets[:13], nil},
+		{"damaged keyframes", invalid, []fakeSheetFrame{whole[0], whole[3]}, keys, packets, nil},
+		// H.264 in AVI can time its frames after their packets.
+		{"frames later than their packets", "", late, keys, packets, []int{10, 40, 70, 100}},
+		// Ordinary pictures flagged as keyframes would fail the check.
+		{"logged drop", dropped + invalid, whole, secondsFrom(0, 4, 9), packets, []int{10, 40, 70, 100}},
+	} {
+		list := &fakeSheets{format: "matroska,webm", frames: []fakeSheetFrame{tagged(10, 5)}}
+		window := &fakeSheets{frames: tc.frames, keyPackets: tc.keys, packets: tc.packets, packetEnd: 36}
+		result, err := (Runner{Exec: func(ctx context.Context, path string, args []string, stdin io.Reader, stdout, stderr io.Writer) error {
+			if slices.Contains(args, "framecrc") {
+				return window.exec(ctx, path, args, stdin, stdout, stderr)
+			}
+			log := tc.listLog
+			if slices.Contains(args, "copy") {
+				log = "  Stream #0:0: Video: h264 (High), yuv420p, 1920x1080\n"
+			}
+			err := list.exec(ctx, path, args, stdin, stdout, stderr)
+			_, _ = io.WriteString(stderr, log)
+			return err
+		}}).Run(t.Context(), sheetsRequest(secondsFrom(5, 10, 4), 2, 2))
+		if tc.want == nil {
+			if failure, ok := errors.AsType[*Error](err); !ok || failure.Reason != ReasonEmpty {
+				t.Errorf("%s: error %v, want the file refused", tc.name, err)
+			}
+			continue
+		}
+		if err != nil {
+			t.Errorf("%s: %v", tc.name, err)
+		} else if got := sheetLumas(t, result, 2, 2); !near(got[0], tc.want) {
+			t.Errorf("%s: cells %v, want %v", tc.name, got, tc.want)
 		}
 	}
 }

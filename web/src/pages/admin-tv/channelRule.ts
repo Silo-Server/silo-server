@@ -25,6 +25,10 @@ export const TV_ORDERINGS: readonly TvOrdering[] = [
 /** The orders a new seed changes. */
 export const SHUFFLED_ORDERINGS: ReadonlySet<TvOrdering> = new Set(["shuffle", "shuffle_shows"]);
 
+/** Which movies and episodes play by the versions they have, in the order the builder offers them. */
+export type TvVersions = NonNullable<AdminTvScheduleRule["versions"]>;
+export const TV_VERSIONS: readonly TvVersions[] = ["any", "skip_4k_only", "has_4k"];
+
 export type TvMediaScope = "video" | "movie" | "series";
 export const TV_MEDIA_SCOPES: readonly TvMediaScope[] = ["video", "movie", "series"];
 
@@ -43,6 +47,7 @@ export interface RuleDraft {
    * source), as the shared rule builder edits it. Its sort is never sent.
    */
   filter: QueryDefinition;
+  versions: TvVersions;
   ordering: TvOrdering;
   /** A shuffle order the admin asked for; null keeps the stored rule's own. */
   seed: number | null;
@@ -98,6 +103,7 @@ export function emptyRuleDraft(): RuleDraft {
     seriesIds: [],
     sourcesMatch: "any",
     filter: { library_ids: [], media_scope: "video", match: "all", groups: [], sort: NO_SORT },
+    versions: "any",
     ordering: "shuffle_shows",
     seed: null,
     seasons: {},
@@ -131,6 +137,7 @@ export function ruleDraftOf(rule: AdminTvScheduleRule | undefined): RuleDraft {
       })),
       sort: NO_SORT,
     },
+    versions: rule.versions ?? "any",
     ordering: rule.ordering,
     seed: null,
     seasons: Object.fromEntries(
@@ -295,6 +302,7 @@ function wireRule(draft: RuleDraft): AdminTvScheduleRuleBody {
       ...(groups.length > 0 ? { match: draft.filter.match, groups } : {}),
     },
     ...(episodes ? { episodes } : {}),
+    ...(draft.versions !== "any" ? { versions: draft.versions } : {}),
     ordering: draft.ordering,
     ...(draft.ordering === "shuffle_shows"
       ? {
@@ -399,12 +407,13 @@ function stable(value: unknown): string {
 
 /** What of a draft a save would store, in a form two drafts can be compared by. */
 function fingerprint(draft: RuleDraft): string {
-  const { sources, filter, ordering, episodes, rotation } = wireRule(draft);
+  const { sources, filter, versions, ordering, episodes, rotation } = wireRule(draft);
   return stable({
     collections: [...(sources?.library_collection_ids ?? [])].sort(),
     series: [...(sources?.series_ids ?? [])].sort(),
     match: sources?.match ?? "any",
     filter: { ...filter, library_ids: [...(filter?.library_ids ?? [])].sort() },
+    versions,
     ordering,
     rotation,
     episodes: episodes && {
