@@ -26,7 +26,7 @@ func lonelyShelf(t *testing.T) *shelf {
 // can stop the server before the second.
 type stoppingSearch struct{ stop context.CancelFunc }
 
-func (s stoppingSearch) SyncOutboxBatch(context.Context, catalog.SearchIndexProgressReporter, int) (catalog.CatalogSearchIndexSyncStats, error) {
+func (s stoppingSearch) SyncPendingEvents(context.Context) (catalog.CatalogSearchIndexSyncStats, error) {
 	s.stop()
 	return catalog.CatalogSearchIndexSyncStats{}, nil
 }
@@ -252,7 +252,7 @@ func TestUpgradeCountsWhatItLeavesDB(t *testing.T) {
 // lateEdition adds an edition the first time that the search index is synced.
 type lateEdition struct{ add func() }
 
-func (l lateEdition) SyncOutboxBatch(context.Context, catalog.SearchIndexProgressReporter, int) (catalog.CatalogSearchIndexSyncStats, error) {
+func (l lateEdition) SyncPendingEvents(context.Context) (catalog.CatalogSearchIndexSyncStats, error) {
 	l.add()
 	return catalog.CatalogSearchIndexSyncStats{}, nil
 }

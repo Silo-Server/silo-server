@@ -31,14 +31,16 @@ type SearchIndexProgressReporter interface {
 }
 
 type CatalogSearchIndexSyncStats struct {
-	Configured       bool   `json:"configured"`
-	Skipped          bool   `json:"skipped"`
-	Reason           string `json:"reason,omitempty"`
-	RebuildAttempted bool   `json:"rebuild_attempted"`
-	Rebuilt          bool   `json:"rebuilt"`
-	Events           int    `json:"events"`
-	Upserted         int    `json:"upserted"`
-	Deleted          int    `json:"deleted"`
+	Configured bool   `json:"configured"`
+	Skipped    bool   `json:"skipped"`
+	Reason     string `json:"reason,omitempty"`
+	// RebuildPending says that a run left the index alone because it needs a rebuild.
+	RebuildPending   bool `json:"rebuild_pending,omitempty"`
+	RebuildAttempted bool `json:"rebuild_attempted"`
+	Rebuilt          bool `json:"rebuilt"`
+	Events           int  `json:"events"`
+	Upserted         int  `json:"upserted"`
+	Deleted          int  `json:"deleted"`
 	// Unchanged counts the titles a run needed no write for, and VectorsOmitted
 	// the non-empty vectors it left out of a document the index already held.
 	Unchanged       int    `json:"unchanged"`
@@ -177,14 +179,16 @@ func (i *CatalogSearchIndexer) ShouldSyncRun(ctx context.Context) (bool, error) 
 // needs it, otherwise applies changed index settings in place, then syncs
 // pending catalog events.
 func (i *CatalogSearchIndexer) SyncOutbox(ctx context.Context, progress SearchIndexProgressReporter) (CatalogSearchIndexSyncStats, error) {
-	return i.SyncOutboxBatch(ctx, progress, 0)
+	return i.sync(ctx, progress, true)
 }
 
-// SyncOutboxBatch syncs pending events for up to size titles at once, when so many wait,
-// within what the admin's batch size allows. A write to the index can take seconds however
-// few titles it has. With a size it leaves a rebuild of the index to SyncOutbox: a rebuild
-// can take an hour, and the caller has other work.
-func (i *CatalogSearchIndexer) SyncOutboxBatch(ctx context.Context, progress SearchIndexProgressReporter, size int) (CatalogSearchIndexSyncStats, error) {
+// SyncPendingEvents is SyncOutbox for a caller that has other work: it leaves an index
+// that needs a rebuild, which can take an hour, to SyncOutbox.
+func (i *CatalogSearchIndexer) SyncPendingEvents(ctx context.Context) (CatalogSearchIndexSyncStats, error) {
+	return i.sync(ctx, nil, false)
+}
+
+func (i *CatalogSearchIndexer) sync(ctx context.Context, progress SearchIndexProgressReporter, rebuild bool) (CatalogSearchIndexSyncStats, error) {
 	stats := CatalogSearchIndexSyncStats{}
 	settings, client, ok, err := i.loadClient(ctx)
 	if err != nil {
@@ -225,8 +229,8 @@ func (i *CatalogSearchIndexer) SyncOutboxBatch(ctx context.Context, progress Sea
 	if err != nil {
 		return stats, err
 	}
-	if maintenance == catalogSearchIndexRebuild && size > 0 {
-		stats.Skipped = true
+	if maintenance == catalogSearchIndexRebuild && !rebuild {
+		stats.Skipped, stats.RebuildPending = true, true
 		stats.Reason = "the search index waits to be rebuilt"
 		return stats, nil
 	}
@@ -244,7 +248,6 @@ func (i *CatalogSearchIndexer) SyncOutboxBatch(ctx context.Context, progress Sea
 				"component", "catalog", "index", state.ActiveIndexUID, "err", settingsErr)
 		}
 	}
-	settings.SyncBatchSize = max(settings.SyncBatchSize, min(size, searchIndexBacklogBatchMultiple*settings.SyncBatchSize))
 	stats, err = i.syncPendingEventsLocked(ctx, lock.Conn(), progress, settings, client, state, stats)
 	if err == nil && settingsErr != nil {
 		err = fmt.Errorf("applying catalog search index settings: %w", settingsErr)

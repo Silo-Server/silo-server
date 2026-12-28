@@ -811,9 +811,8 @@ It stops if the server loses its advisory lock.
   edition and its work, so the index lists the book in place of the edition.
   Regular sync handles one batch per minute, which would leave hundreds of
   thousands of events queued for hours. The task therefore keeps one event per
-  item and syncs about every 20 seconds, up to 5,000 items per write (never
-  more than ten times the admin's sync batch size), because each index write
-  takes seconds regardless of size. Syncing is best effort: the task skips
+  item and runs a full sync about every 20 seconds, with the admin's batch
+  sizes, because each index write takes seconds regardless of size. Syncing is best effort: the task skips
   syncing while the index is being rebuilt and waits five minutes after a sync
   error. It never rebuilds the index itself; when the index needs a rebuild,
   as after this update, it leaves that to the index's own task. Linking
