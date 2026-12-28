@@ -623,6 +623,7 @@ const (
 	opPatchUnmatchedItemsIgnore = "patchUnmatchedItemsIgnore"
 	opListStaleIDs              = "listStaleIds"
 	opListSkippedRoots          = "listSkippedRoots"
+	opListUnlinkedEpisodeFiles  = "listUnlinkedEpisodeFiles"
 	tiebreakerContentID         = "content_id"
 	locationBodyLibraryID       = locationBody + ".library_id"
 	locationQueryLibraryID      = "query.library_id"
@@ -697,6 +698,11 @@ func registerLibraries(reg *Registry) {
 	Register(reg, admin(humaOp(http.MethodGet, Prefix+"/libraries/skipped-roots", opListSkippedRoots, "libraries",
 		"Page roots the scanner skipped, across libraries.")), func(ctx context.Context, in *SkippedRootListInput) (*SkippedRootCollectionOutput, error) {
 		return reg.listSkippedRoots(ctx, cursors, in)
+	})
+
+	Register(reg, admin(humaOp(http.MethodGet, Prefix+"/libraries/unlinked-episode-files", opListUnlinkedEpisodeFiles, "libraries",
+		"Page the files that belong to a series but could not be linked to an episode, so no season lists them, by series title and then path.")), func(ctx context.Context, in *UnlinkedEpisodeFileListInput) (*UnlinkedEpisodeFileCollectionOutput, error) {
+		return reg.listUnlinkedEpisodeFiles(ctx, cursors, in)
 	})
 
 	Register(reg, admin(humaOp(http.MethodGet, Prefix+"/libraries/stale-ids", opListStaleIDs, "libraries",

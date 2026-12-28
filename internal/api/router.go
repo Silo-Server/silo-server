@@ -532,6 +532,22 @@ func (d *Dependencies) watchCompanionEnabled() bool {
 	return cfg != nil && cfg.WatchCompanion.Enabled
 }
 
+// storedWatchCompanionEnabled reads watch_companion.enabled from the database.
+// The live config trails a save until it reloads, up to a minute on a node that
+// missed the event, and nothing may be sent once the admin has turned it off.
+// No environment variable sets the key, so the row alone decides.
+func storedWatchCompanionEnabled(settings interface {
+	Get(ctx context.Context, key string) (string, error)
+}) func(ctx context.Context) (bool, error) {
+	return func(ctx context.Context) (bool, error) {
+		value, err := settings.Get(ctx, config.WatchCompanionEnabledSettingKey)
+		if err != nil || value == "" {
+			return false, err
+		}
+		return strconv.ParseBool(value)
+	}
+}
+
 // themeRouter routes theme audio with the same planner, token secret, recipe
 // store and routing policy as video playback. The local AAC recipe is read
 // from the playback handler's cached FFmpeg registry.
@@ -2453,7 +2469,7 @@ func newChiRouter(deps Dependencies) chi.Router {
 			Sources:     dialogueLister,
 			Transcripts: dialogueService,
 			Chat:        newCompanionChat(aiClient, chatGPT),
-			Consent:     companion.Consent{Enabled: deps.watchCompanionEnabled, Libraries: deps.FolderRepo, Files: deps.FileRepo},
+			Consent:     companion.Consent{Enabled: storedWatchCompanionEnabled(settingsRepo), Libraries: deps.FolderRepo, Files: deps.FileRepo},
 			Slots:       companion.NewSlots(deps.AppContext, aiSem),
 			Payloads:    dialogueStore,
 			Freshness:   dialogueLister,
@@ -2976,6 +2992,7 @@ func newChiRouter(deps Dependencies) chi.Router {
 		if deps.UserStoreProvider != nil {
 			webhookSyncSvc := webhooksync.NewService(webhooksync.NewRepository(deps.DB, deps.SecretCipher), historyRepo, deps.UserStoreProvider)
 			webhookSyncSvc.SetLocalNetworkAccess(localNetworkAccess)
+			webhookSyncSvc.SetSettings(settingsRepo)
 			webhookSyncSvc.SetStableIdentityResolver(historyIdentity)
 			if deps.RecWorker != nil {
 				webhookSyncSvc.SetSignalsChangedNotifier(deps.RecWorker)
@@ -3195,6 +3212,7 @@ func newChiRouter(deps Dependencies) chi.Router {
 		return observeNative(deps.StreamTelemetry, http.MethodGet, "/api/v2/playback/bandwidth-probe", handler.ServeHTTP)
 	}
 	v2deps.ObserveTVLiveSegment = deps.StreamTelemetry.Observe(nativeMediaRoute(http.MethodGet, liveSegmentPattern))
+	v2deps.ObserveTVLiveStream = deps.StreamTelemetry.Observe(nativeMediaRoute(http.MethodGet, liveStreamPattern))
 
 	if deps.BrandingService != nil {
 		v2deps.Branding = deps.BrandingService

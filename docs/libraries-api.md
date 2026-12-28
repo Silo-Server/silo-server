@@ -10,14 +10,15 @@ queues the first scan. If a provider entry fails to save, creation fails and
 the path stays available. Omitting `providers` uses the library type's defaults.
 
 `GET /api/v2/libraries/roots`, `GET /api/v2/libraries/skipped-roots`,
-`GET /api/v2/libraries/stale-ids`, and `GET /api/v2/libraries/unmatched-items` return
+`GET /api/v2/libraries/stale-ids`, `GET /api/v2/libraries/unmatched-items`, and
+`GET /api/v2/libraries/unlinked-episode-files` return
 `{items, page, total}` collections, where `total`
 counts the matches across every page. `limit` defaults to 50 and is
 at most 200. Continue with `page.next_cursor` while `page.has_more` is true. A cursor
 is bound to the acting administrator and query filters; changing a filter starts a
 new listing without a cursor.
 
-All four operations accept a trimmed, case-insensitive substring query `q`. Search
+All five operations accept a trimmed, case-insensitive substring query `q`. Search
 runs before database pagination, so a match can be found without loading preceding
 pages. Percent signs and underscores are literal characters.
 
@@ -27,6 +28,7 @@ pages. Percent signs and underscores are literal characters.
 | Skipped roots | Root path, library name, reason | None |
 | Stale IDs | Title, provider, provider ID, library name | Actionable provider IDs only |
 | Unmatched items | Title, type, status, library name | Optional `ignored` |
+| Unlinked episode files | Series title, file path, library name | None |
 
 The roots list holds one item per scanned group and is ordered by the group's
 `last_seen_at`, newest first: the last time a scan changed what it records for that
@@ -38,7 +40,8 @@ upgrade keeps the time it was last seen before the upgrade.
 The web administration page loads diagnostics when their section opens. It requests
 more results through **Load more** and starts a new first page when the search changes.
 Unmatched items are the exception: they load with the page, for the section's count,
-and page through a page bar.
+and page through a page bar. Unlinked episode files load when the Catalog Health tab
+opens, for their count.
 Sorting controls on diagnostic tables sort the loaded results.
 
 Library poster uploads allow a file of up to 10 MiB plus 1 MiB of multipart framing.
@@ -63,6 +66,27 @@ upload or clear replaces it, and links already handed out for it stop working. A
 answers `503` with `Retry-After: 30` while the artwork collector or another upload holds
 the key, when the collector's queue cannot be read, and on a server with no such queue.
 Change library posters only after every node of a cluster runs a version with this scheme.
+
+## Unlinked episode files
+
+`GET /api/v2/libraries/unlinked-episode-files` (`listUnlinkedEpisodeFiles`) lists the
+files that belong to a series but to no episode, by series title and then path. No season
+lists such a file, so it can't be found by browsing the series. Usually its name gives no
+episode Silo can use: episode 0 (`S16E00`), no number at all, a number without a season
+that doesn't identify one episode, or an air date that doesn't settle on one episode (see
+the [naming rules](architecture/media-naming.md)). A numbered file can also stay unlinked when
+the series' [episode order](architecture/episode-ordering.md) has no episode for its numbers.
+
+The list leaves out extras, missing files, files in a disabled library, and series in no
+library. It also leaves out files of a series that is still `unmatched`, `pending`, or
+`ambiguous`, unless an admin ignored that series; otherwise the unmatched items list
+covers it. A file can appear briefly after its series matches and before its episodes
+are linked. Scanning an unchanged file again doesn't link it: a file named by the air
+date of an episode the provider added later stays listed until the next metadata refresh
+for the series. A refresh doesn't look up episodes for a series an admin ignored: its files
+need an episode number, and a season from the name or the season folder.
+
+`getLibraryCapabilities` reports `unlinked_episode_files` when the server supports the list.
 
 ## Unmatched items
 

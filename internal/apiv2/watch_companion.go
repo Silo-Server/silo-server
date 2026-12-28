@@ -98,7 +98,7 @@ func (reg *Registry) watchCompanionState() string {
 
 func (reg *Registry) getWatchCompanionCapability(ctx context.Context, _ *CapabilityInput) (*WatchCompanionCapabilityOutput, error) {
 	state := reg.watchCompanionState()
-	provider, recaps, ask := reg.watchTextProvider(ctx)
+	provider, recaps, ask := reg.watchTextProvider(ctx, state)
 	return &WatchCompanionCapabilityOutput{Body: WatchCompanionCapability{
 		Capability:   Capability{State: state},
 		JustSaid:     state == StateAvailable,

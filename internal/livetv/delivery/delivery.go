@@ -92,6 +92,7 @@ var _ livetv.Delivery = (*Handler)(nil)
 //	GET {prefix}{grant}/master.m3u8
 //	GET {prefix}{grant}/e/{epoch}/index.m3u8
 //	GET {prefix}{grant}/e/{epoch}/{segment}
+//	GET {prefix}{grant}/stream.ts                 (stream.go)
 //
 // An H.265 copy's sound is at the same places under other names
 // (livetv.SoundPlaylist), and is served just as its picture is.
@@ -261,6 +262,7 @@ func (h *Handler) leave(sessionID string) {
 type request struct {
 	grant   string
 	master  bool
+	stream  bool
 	epoch   int64
 	sound   bool   // the media playlist of a copy's sound
 	segment string // empty for a media playlist
@@ -279,6 +281,9 @@ func parse(path string) (request, bool) {
 	}
 	if rest == livetv.MasterName {
 		return request{grant: grant, master: true}, true
+	}
+	if rest == livetv.StreamName {
+		return request{grant: grant, stream: true}, true
 	}
 	rest, ok = strings.CutPrefix(rest, "e/")
 	if !ok {
@@ -393,6 +398,14 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		// Not attached yet: the start has reserved the session and not
 		// joined the channel.
 		h.refuse(w, r, answerStarting)
+		return
+	}
+	if session.Direct != req.stream {
+		h.refuse(w, r, answerNotFound)
+		return
+	}
+	if req.stream {
+		h.stream(w, r, hub, session)
 		return
 	}
 	rendition, err := hub.SessionRendition(session.ID)

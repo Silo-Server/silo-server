@@ -271,7 +271,7 @@ func newAskHarness(t *testing.T, shelf *askShelf, reply func(int, providerReques
 	h.client = llm.NewClient(llm.Config{BaseURL: "http://provider.test/v1", ChatModel: "fake-model"})
 	h.svc = NewService(Config{
 		Status: shelf, Transcripts: shelf, Payloads: shelf, Freshness: shelf, Chat: h.client,
-		Consent: Consent{Enabled: func() bool { return !h.off.Load() }, Libraries: h.library, Files: filesFake{shelf.files}},
+		Consent: Consent{Enabled: func(context.Context) (bool, error) { return !h.off.Load(), nil }, Libraries: h.library, Files: filesFake{shelf.files}},
 		Slots:   NewSlots(t.Context(), make(chan struct{}, 4)),
 	})
 	h.svc.digestReads = shelf

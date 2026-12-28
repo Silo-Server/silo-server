@@ -56,7 +56,9 @@ Consent is checked at every send, not only when the request arrives. After the r
 slot, the worker pins the call to the live text provider and checks before every HTTP attempt,
 retries included, that the server setting is still on, the playing file's library is still enabled and opted in, a provider is set,
 its live destination still matches the pinned one, every source file still exists, is not rejected
-and is still in that library, and the recap's claim is still held. The gate reads the live config
+and is still in that library, and the recap's claim is still held. The setting, the library and the files
+are read from the database each time, because a server's loaded settings can trail a save by up to a
+minute. For the provider, the gate reads the live config
 from the outer context, not the pinned one, and compares five `llm.Config` destination fields:
 provider (`ProviderID`), auth mode, base URL (endpoint), chat model and service tier. Changing an
 API key or reasoning effort does not stop the recap. Switching the signed-in ChatGPT subscription
