@@ -608,16 +608,7 @@ func TestShortAudioUnboundSubtitle(t *testing.T) {
 	defer func() { _ = s.CloseProcess() }()
 	waitForRun(ctx, t, s)
 	checkStagedLine(t, s, "Second line")
-	sub := filepath.Join(t.TempDir(), "new.ass")
-	if err := os.WriteFile(sub, []byte(strings.ReplaceAll(burnInTestASS, "Second line", "Replacement line")), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	replacement := opts.InputPath + ".new.mkv"
-	out, err := exec.CommandContext(ctx, ffmpeg, "-v", "error", "-i", opts.InputPath, "-i", sub,
-		"-map", "0:v", "-map", "0:a", "-map", "1:s", "-map", "0:t", "-c", "copy", replacement).CombinedOutput()
-	if err != nil {
-		t.Fatalf("replacement: %v: %s", err, out)
-	}
+	replacement := replacementSubtitleMovie(ctx, t, opts)
 	if err := os.Rename(replacement, opts.InputPath); err != nil {
 		t.Fatal(err)
 	}
@@ -647,6 +638,21 @@ func TestShortAudioUnboundSubtitle(t *testing.T) {
 	if _, err := next.GetSegment("seg_00001.ts"); err != nil {
 		t.Fatal(err)
 	}
+}
+
+func replacementSubtitleMovie(ctx context.Context, t *testing.T, opts TranscodeOpts) string {
+	t.Helper()
+	sub := filepath.Join(t.TempDir(), "new.ass")
+	if err := os.WriteFile(sub, []byte(strings.ReplaceAll(burnInTestASS, "Second line", "Replacement line")), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	replacement := opts.InputPath + ".new.mkv"
+	out, err := exec.CommandContext(ctx, opts.FFmpegPath, "-v", "error", "-i", opts.InputPath, "-i", sub,
+		"-map", "0:v", "-map", "0:a", "-map", "1:s", "-map", "0:t", "-c", "copy", replacement).CombinedOutput()
+	if err != nil {
+		t.Fatalf("replacement: %v: %s", err, out)
+	}
+	return replacement
 }
 
 func checkStagedLine(t *testing.T, s *TranscodeSession, line string) {

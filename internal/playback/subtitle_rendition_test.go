@@ -420,7 +420,7 @@ func TestCopyRemuxSubtitleSegmentsFollowTheVideoSegments(t *testing.T) {
 				t.Fatalf("ffprobe ran %d times for one generation", runs)
 			}
 			// A rebuilt session keeps the observed shift.
-			if spans, _ := loadSubtitleSpans(opts, session.copyPlan); len(spans) != 1 || spans[0].muxShift != session.subtitleSpans[0].muxShift {
+			if spans, _ := loadSubtitleSpans(opts, session.copyPlan, ""); len(spans) != 1 || spans[0].muxShift != session.subtitleSpans[0].muxShift {
 				t.Fatalf("recorded spans = %#v, want the shift %v", spans, session.subtitleSpans[0].muxShift)
 			}
 		})

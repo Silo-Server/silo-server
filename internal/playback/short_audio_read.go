@@ -164,11 +164,12 @@ func (s *TranscodeSession) startWithAudioCheckpoint(ctx context.Context, cmd *ex
 		return nil, err
 	}
 	// Until launch succeeds the previous run still owns its segments.
-	// Discard its local end in the same critical section that makes the
-	// new source eligible for duration reporting.
+	// Discard its local end and subtitle timeline together with the
+	// source change. A refused launch still owns both.
 	s.mu.Lock()
 	if s.audioSource().unboundLocal {
 		s.streamEnd = learnedStreamEnd{}
+		s.subtitleSpans = nil
 	}
 	s.audioInput.Store(&input)
 	s.mu.Unlock()

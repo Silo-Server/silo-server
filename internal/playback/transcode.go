@@ -795,6 +795,23 @@ func StartTranscode(ctx context.Context, opts TranscodeOpts) (*TranscodeSession,
 			return nil, err
 		}
 	}
+	input := sessionAudioSource{revision: sourceRevision}
+	input.unboundLocal = sourceRevision == "" && canProbeShortAudio(opts) && !fspath.IsRelayed(opts.InputPath) && audioSourceFD()
+	recoverRevision := input.unboundLocal && inheritedAudioOutput(opts.OutputDir)
+	if recoverRevision {
+		// Identify the movie before staging its text track and fonts. The
+		// descriptor open will check the same revision after staging. Only
+		// the lookup and open share the mandatory audio budget.
+		start := time.Now()
+		revision, err := audioSourceRevision(ctx, opts.InputPath)
+		if err != nil {
+			releaseHWDevice()
+			return nil, err
+		}
+		input = sessionAudioSource{revision: revision}
+		optionalOpen = false
+		openBudget = shortAudioProbeTimeout - time.Since(start)
+	}
 	if err := prepareSubtitleFilterInput(ctx, &opts); err != nil {
 		releaseHWDevice()
 		// A start refused here wrote nothing. Drop the directory it made,
@@ -841,7 +858,7 @@ func StartTranscode(ctx context.Context, opts TranscodeOpts) (*TranscodeSession,
 	var subtitleSpans []subtitleCueSpan
 	var subtitleCueBase uint64
 	if subtitleRenditionActive(opts) {
-		subtitleSpans, subtitleCueBase = loadSubtitleSpans(opts, copyPlan)
+		subtitleSpans, subtitleCueBase = loadSubtitleSpans(opts, copyPlan, input.revision)
 		opts.subtitleCueFile = subtitleCueFileName(subtitleCueBase)
 	}
 	s := &TranscodeSession{
@@ -897,22 +914,17 @@ func StartTranscode(ctx context.Context, opts TranscodeOpts) (*TranscodeSession,
 		s.high10Ready = make(chan struct{})
 		cmd.Stdout = high10FrameWriter{s.high10Frame, sync.OnceFunc(func() { close(s.high10Ready) })}
 	}
-	input := sessionAudioSource{revision: sourceRevision}
-	input.unboundLocal = sourceRevision == "" && canProbeShortAudio(opts) && !fspath.IsRelayed(opts.InputPath) && audioSourceFD()
 	if input.unboundLocal && !s.freshAudioOutput() {
-		// The mandatory stat and descriptor open share one caller-bound
-		// deadline. Do not spend it on another optional audio probe.
+		// Output appeared during staging. A revision learned now could
+		// belong to a different movie from the prepared subtitle input.
+		cancel()
+		releaseHWDevice()
+		return nil, errAudioSourceUnavailable
+	}
+	if recoverRevision {
 		var stop context.CancelFunc
-		launchCtx, stop = context.WithTimeout(launchCtx, shortAudioProbeTimeout)
+		launchCtx, stop = context.WithTimeout(launchCtx, openBudget)
 		defer stop()
-		optionalOpen = false
-		revision, err := audioSourceRevision(launchCtx, opts.InputPath)
-		if err != nil {
-			cancel()
-			releaseHWDevice()
-			return nil, err
-		}
-		input = sessionAudioSource{revision: revision}
 	}
 	if err := s.loadAudioCheckpoint(&input, unpaddedRetry); err != nil {
 		cancel()

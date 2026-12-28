@@ -1381,8 +1381,10 @@ out, a fresh encode can still play the file without padding.
 
 Inherited media requires a verified descriptor even without a checkpoint.
 If the first lookup failed, the server checks the local movie's revision
-again before reading any checkpoint. That check and the required open
-share up to two seconds within the caller's deadline. The server refuses
+again before staging any subtitles or reading a checkpoint. The required
+open checks the same revision at launch. The lookup and open share up to
+two seconds within the caller's deadline, excluding subtitle staging.
+The server refuses
 the launch if the revision remains unknown, the file changes before the
 open or the open pool is full. Padding, reconstruction,
 source-bound retries and in-place restarts still require the usual checks.
@@ -2484,15 +2486,20 @@ throttle while it waits, and if FFmpeg has still not reached it after the
 wait it answers `404`, which the player can retry, rather than an empty
 document it would keep. That holds after FFmpeg has exited too, since the
 segment's video request restarts it there, unless the session is closing. Subtitle
-segments never return `503` and never trigger a seek restart. Each seek restart writes a new cue file and
-keeps the earlier ones, so a backward seek into output an earlier generation
-produced keeps its cues. On FFmpeg's own playlist a generation keeps the
+segments never return `503` and never trigger a seek restart. Each seek restart
+writes a new cue file and keeps earlier cues for the same source. On
+FFmpeg's own playlist a generation keeps the
 segment durations its playlist listed, which the next generation's playlist
 replaces. The output directory records each generation's cue file, the
 segments it finished, and those durations (`subtitle_spans.json`), so a session
-rebuilt from its recipe on the same directory serves the cues of every video
-segment it serves from disk, and names its own cue files after the recorded
-ones. Bitmap tracks keep their sidecar or burn-in routes.
+rebuilt from its recipe on the same directory can reuse earlier cues. It
+reserves all recorded filenames even when it discards a generation.
+An encode with a local source revision requires the same revision in the
+record. A Linux run that let FFmpeg open the path itself keeps its cues
+only for that run. A successful verified restart drops its timing and cues,
+including for subtitle requests still reading the old timeline. An earlier
+segment without a matching span gets an empty WebVTT document until video
+playback regenerates it. Bitmap tracks keep their sidecar or burn-in routes.
 
 The rendition is part of the stream's recipe. Turning subtitles on or
 choosing another track therefore starts a new HLS generation at the current

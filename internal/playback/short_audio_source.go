@@ -117,6 +117,13 @@ func (s *TranscodeSession) bindLaunchAudioSource(ctx context.Context, cmd *exec.
 	return nil, err
 }
 
+// Before staging, every entry belongs to an earlier run. A fresh Vulkan
+// launch can still be waiting to create the directory.
+func inheritedAudioOutput(dir string) bool {
+	entries, err := os.ReadDir(dir)
+	return len(entries) != 0 || err != nil && !errors.Is(err, os.ErrNotExist)
+}
+
 // A fresh launch can already have staged its text track or prepared the
 // libass input alias. Ignore only that exact input, never inherited media.
 func (s *TranscodeSession) freshAudioOutput() bool {

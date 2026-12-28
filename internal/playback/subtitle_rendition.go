@@ -302,6 +302,7 @@ func (s *TranscodeSession) SubtitleSegmentVTT(ctx context.Context, segNum int) (
 	deadline := started.Add(segmentWaitTimeout(opts.SegmentDuration))
 	poll := subtitleCuePollInterval
 	for {
+		unbound := s.audioSource().unboundLocal
 		file, ready, waitable, imminent := s.subtitleSegmentSource(segNum)
 		waitable = waitable || s.plannedSegmentRestartable(segNum)
 		if imminent {
@@ -311,6 +312,11 @@ func (s *TranscodeSession) SubtitleSegmentVTT(ctx context.Context, segNum int) (
 			data, err := s.readOutputFile(file)
 			if err == nil {
 				window := s.subtitleSegmentWindow(ctx, file, segNum)
+				// A seek can bind a different movie while the cue file or
+				// the generation's timestamp is being read.
+				if unbound && !s.audioSource().unboundLocal {
+					continue
+				}
 				return subtitleSegmentDocument(opts, segNum, window, data), nil
 			}
 			if !os.IsNotExist(err) {
