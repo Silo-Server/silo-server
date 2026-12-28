@@ -817,6 +817,7 @@ export function usePlaybackSession(
   const replanPositionRef = useRef<{
     source: "seek" | "playback";
     excludedRevision?: number;
+    retryIssued?: boolean;
   } | null>(null);
   const lastFramePositionRef = useRef<number | null>(null);
   const playbackPlayingRef = useRef(true);
@@ -1982,6 +1983,7 @@ export function usePlaybackSession(
       clearOwedRef.current = false;
       // Resolve this at dispatch: a failure or a newer choice can displace
       // the request that originally carried the seek.
+      const revisionAtDispatch = planRevisionRef.current;
       const positionOwner = replanPositionRef.current;
       const positionSeconds = positionOwner ? playbackPositionRef.current : options.positionSeconds;
       const body = buildReplanRequestV3({
@@ -2223,10 +2225,10 @@ export function usePlaybackSession(
           pendingReplan?.onFailure?.();
           pendingReplan?.resolve(false);
         }
-        // Only the last change can retry the server seek it actually sent.
-        // A newer seek or confirmed progress replaces the position record.
+        // A refusal and an in-place subtitle change both leave the same
+        // transport running. Only settle the last request's own seek.
         if (
-          !adoptedPlan &&
+          planRevisionRef.current === revisionAtDispatch &&
           !pendingReplan &&
           (options.operation === "quality_change" || options.operation === "track_change") &&
           positionOwner?.excludedRevision !== undefined &&
@@ -2240,10 +2242,14 @@ export function usePlaybackSession(
             replanPositionRef.current = null;
             playbackPositionRef.current = lastFramePositionRef.current ?? positionSeconds;
           } else if (
-            positionOwner.excludedRevision === planRevisionRef.current ||
-            resolvePendingSeekTime(plan.timeline.source_start_seconds, positionSeconds)
-              .pendingSeekTime !== null
+            !positionOwner.retryIssued &&
+            (positionOwner.excludedRevision === planRevisionRef.current ||
+              resolvePendingSeekTime(plan.timeline.source_start_seconds, positionSeconds)
+                .pendingSeekTime !== null)
           ) {
+            // A track change queued during this retry can carry the same
+            // seek. Only a new seek gets another attempt.
+            positionOwner.retryIssued = true;
             positionOwner.excludedRevision = planRevisionRef.current;
             void issueReplanRef.current({ operation: "seek_reanchor", positionSeconds });
           }
