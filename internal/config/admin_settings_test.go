@@ -35,6 +35,8 @@ func TestNormalizeAdminSettingRejectsInvalidValues(t *testing.T) {
 		{key: ServerPublicURLSettingKey, value: "http://0.0.0.0:8080"},
 		{key: ServerPublicURLSettingKey, value: "https://user:secret@silo.example.com"},
 		{key: ServerPublicURLSettingKey, value: "https://silo.example.com/?a=b"},
+		{key: JellyfinCompatPublicURLSettingKey, value: "http://0.0.0.0:8096"},
+		{key: JellyfinCompatPublicURLSettingKey, value: "https://media.example.org:80960"},
 		{key: ServerLocalURLSettingKey, value: "http://192.168.1.20:8080/silo"},
 		{key: ServerLocalURLSettingKey, value: "http://user@192.168.1.20:8080"},
 		// An administrator default is validated against the value schema of the

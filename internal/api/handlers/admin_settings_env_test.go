@@ -37,14 +37,21 @@ func TestCheckEnvironmentSettingsKeepsRecordedStorage(t *testing.T) {
 
 // A server that already ran on an address Silo no longer accepts still starts
 // after an upgrade; a new one is refused.
-func TestCheckEnvironmentSettingsKeepsStartingOnAnOldPublicURL(t *testing.T) {
+func TestCheckEnvironmentSettingsKeepsStartingOnAnOldAddress(t *testing.T) {
 	const old = "http://0.0.0.0:8080"
-	env := readEnv(t, map[string]string{"SILO_PUBLIC_URL": old + "/"})
-	checked, err := CheckEnvironmentSettings(map[string]string{config.ServerPublicURLSettingKey: old}, env, false)
-	if err != nil || len(checked) != 1 || checked[0].Value != old {
-		t.Errorf("address already stored: %v, %v", checked, err)
-	}
-	if _, err := CheckEnvironmentSettings(map[string]string{}, env, false); err == nil || !strings.Contains(err.Error(), "SILO_PUBLIC_URL") {
-		t.Errorf("new address: error = %v, want a refusal naming SILO_PUBLIC_URL", err)
+	for name, key := range map[string]string{
+		"SILO_PUBLIC_URL":          config.ServerPublicURLSettingKey,
+		"SILO_JELLYFIN_PUBLIC_URL": config.JellyfinCompatPublicURLSettingKey,
+	} {
+		t.Run(name, func(t *testing.T) {
+			env := readEnv(t, map[string]string{name: old + "/"})
+			checked, err := CheckEnvironmentSettings(map[string]string{key: old}, env, false)
+			if err != nil || len(checked) != 1 || checked[0].Value != old {
+				t.Errorf("address already stored: %v, %v", checked, err)
+			}
+			if _, err := CheckEnvironmentSettings(map[string]string{}, env, false); err == nil || !strings.Contains(err.Error(), name) {
+				t.Errorf("new address: error = %v, want a refusal naming %s", err, name)
+			}
+		})
 	}
 }

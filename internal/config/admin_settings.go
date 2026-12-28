@@ -386,6 +386,16 @@ const (
 // it, so turning local password sign-in off reads it too.
 const ServerPublicURLSettingKey = "server.public_url"
 
+// JellyfinCompatPublicURLSettingKey holds the address Silo tells Jellyfin apps
+// it answers on.
+const JellyfinCompatPublicURLSettingKey = "jellyfin_compat.public_url"
+
+// IsPublicAddressSetting reports whether key holds an address Silo hands out
+// as its own, so one nobody can open is refused.
+func IsPublicAddressSetting(key string) bool {
+	return key == ServerPublicURLSettingKey || key == JellyfinCompatPublicURLSettingKey
+}
+
 const (
 	// PublicURLPrivateConfirmedSettingKey holds the home network or VPN
 	// address an administrator confirmed everyone who gets links can open.
@@ -1221,12 +1231,11 @@ func NormalizeAdminSetting(key, raw string) (string, error) {
 	case AITextProviderSettingKey, AISpeechProviderSettingKey, EmbeddingProviderSettingKey, WatchCompanionChatModelSettingKey:
 		return value, nil
 
-	case ServerPublicURLSettingKey:
+	case ServerPublicURLSettingKey, JellyfinCompatPublicURLSettingKey:
 		return normalizePublicURL(key, value)
 	case PublicURLPrivateConfirmedSettingKey:
 		return normalizeAdminURL(key, value)
-	case "jellyfin_compat.public_url",
-		"s3.public_endpoint", "s3.public_read_endpoint", "s3.private_endpoint",
+	case "s3.public_endpoint", "s3.public_read_endpoint", "s3.private_endpoint",
 		"s3.user_db_endpoint", "catalog.search.meilisearch.url":
 		return normalizeAdminURL(key, value)
 	case ServerLocalURLSettingKey:
@@ -1816,9 +1825,9 @@ func normalizeOriginURL(key, value string) (string, error) {
 	return parsed.Scheme + "://" + parsed.Host, nil
 }
 
-// normalizePublicURL refuses an address no link can be built on. One that only
-// some people can open is accepted: whether links use it is decided when they
-// are made (publicurl.Approval).
+// normalizePublicURL refuses an address nobody can open. One that only some
+// people can open is accepted: whether links use it is decided when they are
+// made (publicurl.Approval).
 func normalizePublicURL(key, value string) (string, error) {
 	normalized, err := normalizeAdminURL(key, value)
 	if err != nil {

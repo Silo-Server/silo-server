@@ -36,10 +36,10 @@ func CheckDeploymentSettings(stored map[string]string, env config.EnvSettings, d
 		// None of the table's keys reach the branches of normalizeBatchSetting
 		// that read handler state, so a zero handler normalizes them.
 		value, _, err := (&AdminHandler{}).normalizeBatchSetting(context.Background(), setting.Key, setting.Value)
-		if err != nil && setting.Key == config.ServerPublicURLSettingKey && stored[setting.Key] == publicurl.Canonical(setting.Value) {
+		if err != nil && config.IsPublicAddressSetting(setting.Key) && stored[setting.Key] == publicurl.Canonical(setting.Value) {
 			// The server already ran on this address, from before Silo refused
-			// it. No links are made on it, so an upgrade still starts.
-			slog.Warn("no links can be made on the public URL", "component", "settings", "variable", setting.Var, "error", err)
+			// it, so an upgrade still starts.
+			slog.Warn("nobody can open the server address the environment sets", "component", "settings", "variable", setting.Var, "error", err)
 			value, err = stored[setting.Key], nil
 		}
 		if err != nil {

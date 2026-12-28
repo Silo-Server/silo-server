@@ -113,6 +113,10 @@ fails as it does with no public URL.
 unless the server already ran on that value; it then starts, logs a warning and
 builds no links.
 
+`jellyfin_compat.public_url` (`SILO_JELLYFIN_PUBLIC_URL`), the address Silo gives
+Jellyfin apps, refuses `unusable` addresses the same way. The other kinds are
+saved, and it needs no confirmation because no links are built on it.
+
 ## Settings writes
 
 `PUT /api/v2/admin/settings` accepts `{ "values": { "key": "value" } }`;

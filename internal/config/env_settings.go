@@ -185,7 +185,7 @@ func ReadEnvSettings(getenv func(string) string, secretKeys map[string]bool) (En
 			}
 		}
 		normalize := NormalizeAdminSetting
-		if v.Key == ServerPublicURLSettingKey {
+		if IsPublicAddressSetting(v.Key) {
 			// The startup check judges who can open it, against the stored
 			// value: an address the server already ran on doesn't stop it.
 			normalize = normalizeAdminURL

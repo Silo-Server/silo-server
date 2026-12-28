@@ -30,11 +30,11 @@ import { useCompatConnectInfo } from "@/hooks/queries/compat";
 import { useProfiles } from "@/hooks/queries/profiles";
 import { usePublicServerURL } from "@/hooks/queries/serverConnections";
 import { copyTextToClipboard } from "@/lib/clipboard";
+import { isServerOnlyAddress } from "@/lib/jellyfinCompat";
 import { cn } from "@/lib/utils";
 import {
   buildJellyfinPasswordHint,
   buildJellyfinUsername,
-  isLoopbackURL,
   jellyfinUsernameIssue,
   resolveSiloSignIn,
 } from "./connectApps";
@@ -357,7 +357,7 @@ export default function ConnectAppsSettings() {
   const compatEnabled = connectInfo?.jellyfin.enabled ?? false;
   const compatPendingRestart = connectInfo?.jellyfin.pending_restart ?? false;
   const compatURL = connectInfo?.jellyfin.public_url?.trim() || null;
-  const compatURLIsLoopback = compatURL !== null && isLoopbackURL(compatURL);
+  const compatURLIsLoopback = compatURL !== null && isServerOnlyAddress(compatURL);
   const passwordFormShown = authProviders?.password_login ?? true;
   // Discovery lists the local provider only while the server allows password
   // sign-in, which tells a switched-off server apart from a provider account.
