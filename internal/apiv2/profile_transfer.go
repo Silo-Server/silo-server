@@ -17,14 +17,14 @@ import (
 
 const (
 	// profileImportReadTimeout lets a slow uplink send the largest document:
-	// 64 MiB in 5 minutes is about 1.8 Mbit/s. An import holds its transfer
+	// 64 MiB in 5 minutes is about 1.8 Mbit/s. An import holds its upload
 	// slot for as long as its body takes.
 	profileImportReadTimeout = 5 * time.Minute
 	// profileImportWriteSlack is the time an import has after its read
-	// deadline to commit and answer: the listener's whole write timeout,
-	// which starts with the request and would otherwise drop the answer to
-	// an import that was slow to arrive.
-	profileImportWriteSlack = 2 * time.Minute
+	// deadline to wait its turn, commit and answer: the wait plus the
+	// listener's whole write timeout, which starts with the request and
+	// would otherwise drop the answer to an import that was slow to arrive.
+	profileImportWriteSlack = backup.ProfileImportWait + 2*time.Minute
 )
 
 // ProfileTransferService exports and imports the signed-in profile's own
@@ -32,8 +32,8 @@ const (
 type ProfileTransferService interface {
 	Capability() backup.ProfileExportCapability
 	Export(ctx context.Context, scope backup.ProfileImportScope) ([]byte, error)
-	// Admit takes the account's transfer slot before an import's body is
-	// read, so a busy server refuses it without buffering it.
+	// Admit takes the account's transfer and an upload slot before an
+	// import's body is read, so a busy server refuses it without buffering it.
 	Admit(ctx context.Context, userID int) (context.Context, func(), error)
 	Import(ctx context.Context, scope backup.ProfileImportScope, data []byte) (*backup.ProfileImportResult, error)
 }
@@ -148,7 +148,7 @@ func registerProfileTransfer(reg *Registry) {
 	// The service decodes and validates the raw document strictly; a generic
 	// decode for the schema check would hold a second copy of a large one.
 	imp.SkipValidateBody = true
-	// The transfer slot is taken before Huma reads the body, so an import
+	// The upload slot is taken before Huma reads the body, so an import
 	// the server is too busy for is refused without buffering it.
 	imp.Middlewares = huma.Middlewares{func(ctx huma.Context, next func(huma.Context)) {
 		svc, claims := reg.deps.ProfileTransfer, claimsFrom(ctx.Context())
@@ -211,7 +211,9 @@ func profileTransferProblem(err error) error {
 	case errors.Is(err, backup.ErrProfileExportTooLarge):
 		return NewProblem(TypePayloadTooLarge, err.Error())
 	case errors.Is(err, backup.ErrProfileTransferBusy):
-		return NewProblem(TypeConflict, "Another profile export or import is running. Try again when it finishes.")
+		return NewProblem(TypeConflict, "The server is busy with other profile exports and imports. Try again shortly.")
+	case errors.Is(err, backup.ErrAccountTransferBusy):
+		return NewProblem(TypeConflict, "Another profile export or import for this account is running. Try again when it finishes.")
 	}
 	if invalid, ok := errors.AsType[*backup.InvalidProfileExportError](err); ok {
 		return NewProblem(TypeValidationFailed, invalid.Error())

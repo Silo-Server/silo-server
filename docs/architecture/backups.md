@@ -1695,16 +1695,23 @@ profile hides itself still participate in personal record transfer. Catalog
 access still controls exported metadata even if the profile hid its last
 allowed library.
 
-Exports and imports share one admission (`ProfileTransfer.admit`): one per
-account and two per server at a time, refused (409) rather than queued, and
-taken before either opens a transaction. An import's slot is taken before
-its body is read (an operation middleware on `importProfile`), so a busy
-server buffers nothing; the import parses the document once into its
-top-level members, once strictly, and runs each data type's checks once.
-The body has 5 minutes to arrive, not the default 30 seconds, so a 64 MiB
-document needs about 1.8 Mbit/s. The slot is held for that time: two
-accounts sending slowly make every other transfer on that server answer 409
-until they finish or time out.
+An account runs one export or import at a time; a second is refused (409).
+A server receives at most eight import documents and processes at most two
+exports and imports at once. They are separate limits because a slow upload
+costs only memory, while processing holds a pool connection for a whole
+transaction. An import takes its account and an upload slot before its body
+is read (an operation middleware on `importProfile`), without waiting, so a
+busy server buffers nothing it will refuse. Once the body is in, it waits up
+to a minute for its turn to be processed; an export takes no upload slot and
+waits up to 10 seconds. Past that they answer 409. The import then parses the
+document once into its top-level members, once strictly, and runs each data
+type's checks once.
+
+An import's body has 5 minutes to arrive, not the default 30 seconds, so a
+64 MiB document needs about 1.8 Mbit/s. An upload that stalls keeps its slot
+and its account until then, so eight of them refuse further imports, but not
+exports by other accounts. A document's buffer can grow to twice its size:
+eight uploads of the largest document can hold about 1 GiB.
 
 Every imported document, and every account document of a restore set,
 passes one bounds check after it decodes (`userdata.CheckBounds`): a

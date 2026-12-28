@@ -96,10 +96,12 @@ type ProfileTransfer struct {
 	pool     *pgxpool.Pool
 	serverID func(context.Context) (string, error)
 	now      func() time.Time
-	// slots admits exports and imports before they read a document or take
-	// a pool connection: at most maxConcurrentTransfers on this server, and
-	// one per account.
-	slots        chan struct{}
+	// uploads admits imports before their body is read (Admit), processing
+	// admits exports and imports before they parse or build a document or
+	// take a pool connection, and transferring holds one transfer per
+	// account.
+	uploads      chan struct{}
+	processing   chan struct{}
 	mu           sync.Mutex
 	transferring map[int]bool
 	// itemsChanged hears, after an import commits, which items a profile's
@@ -116,67 +118,107 @@ type ItemsChanged func(userID int, profileID string, itemIDs []string)
 // SetItemsChanged sets the hook an import calls after its commit.
 func (t *ProfileTransfer) SetItemsChanged(f ItemsChanged) { t.itemsChanged = f }
 
-// maxConcurrentTransfers bounds the profile exports and imports one server
-// runs at once. Each holds a pool connection for its whole transaction and
-// a whole document in memory, so transfers arriving together must not take
-// the pool or the memory other requests need.
-const maxConcurrentTransfers = 2
+const (
+	// maxConcurrentUploads bounds the import documents one server receives
+	// or holds at once. An arriving document costs only the memory it has
+	// filled, up to about twice its size while the buffer grows, so
+	// more may arrive than are processed.
+	maxConcurrentUploads = 8
+	// maxConcurrentTransfers bounds the exports and imports one server
+	// processes at once. Each holds a pool connection for its whole
+	// transaction and several times its document in memory, so transfers
+	// arriving together must not take the pool or the memory other requests
+	// need.
+	maxConcurrentTransfers = 2
+	// ProfileImportWait is how long an import that has arrived waits to be
+	// processed: long enough that a finished upload is not thrown away
+	// because others finished with it.
+	ProfileImportWait = time.Minute
+	// profileExportWait is how long an export waits to be processed. The
+	// web app gives an export 30 seconds in all.
+	profileExportWait = 10 * time.Second
+)
 
-// ErrProfileTransferBusy refuses an export or import while another runs
-// for the same account, or while this server already runs
-// maxConcurrentTransfers.
-var ErrProfileTransferBusy = errors.New("another profile export or import is running; try again when it finishes")
+// Refusals of a transfer that cannot run now.
+var (
+	// ErrProfileTransferBusy: this server has no room for another transfer.
+	ErrProfileTransferBusy = errors.New("this server is busy with other profile exports and imports; try again shortly")
+	// ErrAccountTransferBusy: the account already has a transfer running,
+	// which may be an upload that is still arriving.
+	ErrAccountTransferBusy = errors.New("another profile export or import for this account is running; try again when it finishes")
+)
 
 // NewProfileTransfer serves profile export and import over pool.
 func NewProfileTransfer(pool *pgxpool.Pool, serverID func(context.Context) (string, error)) *ProfileTransfer {
 	return &ProfileTransfer{pool: pool, serverID: serverID, now: time.Now,
-		slots: make(chan struct{}, maxConcurrentTransfers), transferring: map[int]bool{}}
+		uploads: make(chan struct{}, maxConcurrentUploads), processing: make(chan struct{}, maxConcurrentTransfers), transferring: map[int]bool{}}
 }
 
-// admit takes a transfer slot for userID without waiting, or refuses with
-// ErrProfileTransferBusy. release gives it back.
-func (t *ProfileTransfer) admit(userID int) (release func(), err error) {
-	select {
-	case t.slots <- struct{}{}:
-	default:
-		return nil, ErrProfileTransferBusy
-	}
+// claimAccount makes userID's transfer the account's only one, or refuses
+// with ErrAccountTransferBusy. release gives the account back.
+func (t *ProfileTransfer) claimAccount(userID int) (release func(), err error) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	if t.transferring[userID] {
-		<-t.slots
-		return nil, ErrProfileTransferBusy
+		return nil, ErrAccountTransferBusy
 	}
 	t.transferring[userID] = true
 	return func() {
 		t.mu.Lock()
 		delete(t.transferring, userID)
 		t.mu.Unlock()
-		<-t.slots
 	}, nil
 }
 
-// admittedKey marks a context whose caller holds userID's transfer slot.
+// admittedKey marks a context whose caller holds userID's account claim.
 type admittedKey struct{}
 
-// Admit takes userID's transfer slot before the caller reads an import's
-// body, so a refused import buffers nothing. The returned context carries
-// it to Import, which then does not take it again; release gives it back
-// once Import has returned.
+// Admit takes userID's account claim and an upload slot, without waiting,
+// before the caller reads an import's body, so a refused import buffers
+// nothing. The returned context carries the claim to Import; release gives
+// both back once Import has returned.
 func (t *ProfileTransfer) Admit(ctx context.Context, userID int) (context.Context, func(), error) {
-	release, err := t.admit(userID)
+	releaseAccount, err := t.claimAccount(userID)
 	if err != nil {
 		return ctx, nil, err
 	}
-	return context.WithValue(ctx, admittedKey{}, userID), release, nil
+	select {
+	case t.uploads <- struct{}{}:
+	default:
+		releaseAccount()
+		return ctx, nil, ErrProfileTransferBusy
+	}
+	return context.WithValue(ctx, admittedKey{}, userID), func() {
+		<-t.uploads
+		releaseAccount()
+	}, nil
 }
 
-// slotFor takes userID's slot unless ctx already holds it (Admit).
-func (t *ProfileTransfer) slotFor(ctx context.Context, userID int) (func(), error) {
-	if held, ok := ctx.Value(admittedKey{}).(int); ok && held == userID {
-		return func() {}, nil
+// process takes userID's account claim, unless ctx carries it (Admit), and
+// waits up to wait for a processing slot, or refuses with
+// ErrProfileTransferBusy. release gives back what it took.
+func (t *ProfileTransfer) process(ctx context.Context, userID int, wait time.Duration) (release func(), err error) {
+	releaseAccount := func() {}
+	if held, ok := ctx.Value(admittedKey{}).(int); !ok || held != userID {
+		if releaseAccount, err = t.claimAccount(userID); err != nil {
+			return nil, err
+		}
 	}
-	return t.admit(userID)
+	timer := time.NewTimer(wait)
+	defer timer.Stop()
+	select {
+	case t.processing <- struct{}{}:
+		return func() {
+			<-t.processing
+			releaseAccount()
+		}, nil
+	case <-timer.C:
+		err = ErrProfileTransferBusy
+	case <-ctx.Done():
+		err = ctx.Err()
+	}
+	releaseAccount()
+	return nil, err
 }
 
 // ProfileExportCapability describes profile export and import for clients.
@@ -199,11 +241,11 @@ var ErrProfileExportTooLarge = fmt.Errorf("this profile's data is larger than an
 // Export writes the profile's data, read in one snapshot, as the profile
 // may see it now: rows about titles its library access or maturity limits
 // hide are left out, as every other read of its data leaves them out. It
-// takes the account's transfer slot first, so exports cannot crowd out the
+// waits for a processing slot first, so exports cannot crowd out the
 // pool, and stops once the document is larger than an import accepts.
 func (t *ProfileTransfer) Export(ctx context.Context, scope ProfileImportScope) ([]byte, error) {
 	userID, profileID := scope.UserID, scope.ProfileID
-	release, err := t.slotFor(ctx, userID)
+	release, err := t.process(ctx, userID, profileExportWait)
 	if err != nil {
 		return nil, err
 	}
@@ -466,7 +508,7 @@ type vetter interface {
 func (t *ProfileTransfer) Import(ctx context.Context, scope ProfileImportScope, data []byte) (*ProfileImportResult, error) {
 	// An import is not an edit made on this server.
 	ctx = profileedits.WithoutRecording(ctx)
-	release, err := t.slotFor(ctx, scope.UserID)
+	release, err := t.process(ctx, scope.UserID, ProfileImportWait)
 	if err != nil {
 		return nil, err
 	}

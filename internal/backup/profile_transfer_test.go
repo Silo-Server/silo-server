@@ -1,11 +1,14 @@
 package backup
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
 	"testing"
+	"testing/synctest"
+	"time"
 
 	"github.com/Silo-Server/silo-server/internal/backup/jsonsize"
 	"github.com/Silo-Server/silo-server/internal/backup/userdata"
@@ -81,4 +84,80 @@ func TestImportedCollectionSourcesAreTheEditors(t *testing.T) {
 			t.Errorf("%s was accepted", name)
 		}
 	}
+}
+
+// errReached stops a transfer that got its processing slot, before it needs
+// a database.
+var errReached = errors.New("reached processing")
+
+const emptyExport = `{"format":"silo-profile-export","version":2,"data":{},"items":[]}`
+
+// TestUploadsDoNotTakeProcessingSlots: imports whose body is still arriving
+// are bounded on their own, so slow uploads leave exports running. An
+// account has one transfer at a time, whichever kind.
+func TestUploadsDoNotTakeProcessingSlots(t *testing.T) {
+	t.Parallel()
+	transfer := NewProfileTransfer(nil, func(context.Context) (string, error) { return "", errReached })
+	ctx := t.Context()
+	var releases []func()
+	for user := 1; user <= 8; user++ {
+		_, release, err := transfer.Admit(ctx, user)
+		if err != nil {
+			t.Fatalf("upload %d: %v", user, err)
+		}
+		releases = append(releases, release)
+	}
+	if _, _, err := transfer.Admit(ctx, 9); !errors.Is(err, ErrProfileTransferBusy) {
+		t.Fatalf("a ninth upload = %v, want busy", err)
+	}
+	if _, err := transfer.Export(ctx, ProfileImportScope{UserID: 9}); !errors.Is(err, errReached) {
+		t.Fatalf("an export beside eight uploads = %v, want it processed", err)
+	}
+	if _, err := transfer.Export(ctx, ProfileImportScope{UserID: 1}); err == nil || errors.Is(err, errReached) {
+		t.Fatalf("an export for an account that is uploading = %v, want it refused", err)
+	}
+	releases[0]()
+	if _, _, err := transfer.Admit(ctx, 1); err != nil {
+		t.Fatalf("an upload once another ended: %v", err)
+	}
+}
+
+// TestFinishedImportWaitsToBeProcessed: an import that has arrived waits for
+// its turn instead of being thrown away, even when it was admitted, and a
+// transfer that waits too long gives its account back.
+func TestFinishedImportWaitsToBeProcessed(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		gate := make(chan struct{})
+		transfer := NewProfileTransfer(nil, func(context.Context) (string, error) { <-gate; return "", errReached })
+		ctx := t.Context()
+		for user := 1; user <= 2; user++ {
+			go func() { _, _ = transfer.Export(ctx, ProfileImportScope{UserID: user}) }()
+		}
+		synctest.Wait()
+
+		if _, err := transfer.Export(ctx, ProfileImportScope{UserID: 3}); !errors.Is(err, ErrProfileTransferBusy) {
+			t.Fatalf("an export while two transfers run = %v, want busy", err)
+		}
+		admitted, release, err := transfer.Admit(ctx, 3)
+		if err != nil {
+			t.Fatalf("the account of a refused export: %v", err)
+		}
+		defer release()
+		done := make(chan error, 1)
+		go func() {
+			_, err := transfer.Import(admitted, ProfileImportScope{UserID: 3}, []byte(emptyExport))
+			done <- err
+		}()
+		time.Sleep(30 * time.Second) //nolint:forbidigo // synctest's clock, which moves at once
+		synctest.Wait()
+		select {
+		case err := <-done:
+			t.Fatalf("an import that waits its turn ended with %v", err)
+		default:
+		}
+		close(gate)
+		if err := <-done; !errors.Is(err, errReached) {
+			t.Fatalf("an import once a transfer ended = %v, want it processed", err)
+		}
+	})
 }
