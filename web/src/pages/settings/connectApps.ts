@@ -45,7 +45,7 @@ export function jellyfinUsernameIssue(profileName: string): string | null {
 export function isLoopbackURL(rawURL: string): boolean {
   let host: string;
   try {
-    host = new URL(rawURL).hostname.toLowerCase();
+    host = new URL(rawURL).hostname.toLowerCase().replace(/\.$/, "");
   } catch {
     return false;
   }
@@ -56,7 +56,7 @@ export function isLoopbackURL(rawURL: string): boolean {
     host === "::1" ||
     host === "0.0.0.0" ||
     host.endsWith(".localhost") ||
-    /^127\./.test(host)
+    /^127(?:\.\d{1,3}){3}$/.test(host)
   );
 }
 
