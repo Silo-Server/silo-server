@@ -30497,7 +30497,7 @@
   "web.admin.common.libraryEditor.advanced.dialogueAskWithProviderDescription": [
     {
       "type": 0,
-      "value": "Kad kāds sāk atskaņot epizodi, pauzē epizodi vai filmu vai atver sadaļu „Atgādināt notikušo”, Silo nosūta subtitru tekstu no šī vienuma un iepriekšējām epizodēm, kuras tas apkopo, kā arī šo epizožu aprakstus teksta nodrošinātājam, kas iestatīts AI pakalpojumu iestatījumos (pašlaik: "
+      "value": "Atļauj AI kopsavilkumus un atbildes šajā bibliotēkā. Kad skatītāji skatās saturu vai izmanto Understory, Silo nosūta subtitru tekstu, epizožu aprakstus un viņu jautājumus nodrošinātājam "
     },
     {
       "type": 1,
@@ -30505,39 +30505,19 @@
     },
     {
       "type": 0,
-      "value": "). Silo raksta kopsavilkumus, tulko tos skatītāja lietotnes valodā un glabā tos šajā serverī. Kad skatītājs uzdod jautājumu sadaļā „Jautāt”, Silo nosūta tam pašam nodrošinātājam jautājumu un subtitru tekstu līdz vietai, kur skatītājs atrodas šajā vienumā un tā iepriekšējās epizodēs. Silo neglabā ne jautājumu, ne atbildi. Funkcija „Tikko teiktais” darbojas arī bez šī."
+      "value": "."
     }
   ],
   "web.admin.common.libraryEditor.advanced.dialogueAskWithProviderUnnamedDescription": [
     {
       "type": 0,
-      "value": "Kad kāds sāk atskaņot epizodi, pauzē epizodi vai filmu vai atver sadaļu „Atgādināt notikušo”, Silo nosūta subtitru tekstu no šī vienuma un iepriekšējām epizodēm, kuras tas apkopo, kā arī šo epizožu aprakstus teksta nodrošinātājam, kas iestatīts AI pakalpojumu iestatījumos. Silo raksta kopsavilkumus, tulko tos skatītāja lietotnes valodā un glabā tos šajā serverī. Kad skatītājs uzdod jautājumu sadaļā „Jautāt”, Silo nosūta tam pašam nodrošinātājam jautājumu un subtitru tekstu līdz vietai, kur skatītājs atrodas šajā vienumā un tā iepriekšējās epizodēs. Silo neglabā ne jautājumu, ne atbildi. Funkcija „Tikko teiktais” darbojas arī bez šī."
+      "value": "Atļauj AI kopsavilkumus un atbildes šajā bibliotēkā. Kad skatītāji skatās saturu vai izmanto Understory, Silo nosūta subtitru tekstu, epizožu aprakstus un viņu jautājumus teksta nodrošinātājam, kas iestatīts AI pakalpojumu iestatījumos."
     }
   ],
   "web.admin.common.libraryEditor.advanced.dialogueProcessing": [
     {
       "type": 0,
       "value": "Understory"
-    }
-  ],
-  "web.admin.common.libraryEditor.advanced.dialogueProcessingDescription": [
-    {
-      "type": 0,
-      "value": "Kad kāds sāk skatīties epizodi, pauzē epizodi vai filmu vai atver dialogu „Atgādināt notikušo”, Silo nosūta šī vienuma un to iepriekšējo epizožu subtitru tekstu, kuras tiek apkopotas, kā arī šo epizožu aprakstus teksta nodrošinātājam, kas iestatīts AI pakalpojumu iestatījumos (pašlaik: "
-    },
-    {
-      "type": 1,
-      "value": "provider"
-    },
-    {
-      "type": 0,
-      "value": "). Tas izveido kopsavilkumus, pārtulko tos skatītāja lietotnes valodā un saglabā šajā serverī. Cilne „Tikko teiktais” darbojas arī bez šīs opcijas."
-    }
-  ],
-  "web.admin.common.libraryEditor.advanced.dialogueProcessingDescriptionNoProvider": [
-    {
-      "type": 0,
-      "value": "Kad kāds sāk skatīties epizodi, pauzē epizodi vai filmu vai atver dialogu „Atgādināt notikušo”, Silo nosūta šī vienuma un to iepriekšējo epizožu subtitru tekstu, kuras tiek apkopotas, kā arī šo epizožu aprakstus teksta nodrošinātājam, kas iestatīts AI pakalpojumu iestatījumos. Tas izveido kopsavilkumus, pārtulko tos skatītāja lietotnes valodā un saglabā šajā serverī. Cilne „Tikko teiktais” darbojas arī bez šīs opcijas."
     }
   ],
   "web.admin.common.libraryEditor.advanced.dialogueProcessingNoProviderEnabled": [
@@ -79239,7 +79219,7 @@
   "web.admin.settings.ai.features.watchCompanionDescription": [
     {
       "type": 0,
-      "value": "Nodrošina skatītājiem Watch Companion paneli atskaņotājā un funkciju „Atgādināt notikušo” filmu un seriālu lapās. Cilne „Tikko teiktais” rāda pēdējās izrunātās rindiņas, neizmantojot AI. Kopsavilkumiem un jautājumiem cilnē „Jautāt” ir nepieciešams arī teksta modelis un katras bibliotēkas iestatījumos ieslēgts Understory."
+      "value": "Rāda stāsta kopsavilkumus, pēdējās izrunātās rindiņas un atbildes uz jautājumiem. AI tiek izmantots tikai tajās bibliotēkās, kurās ir ieslēgts arī Understory."
     }
   ],
   "web.admin.settings.ai.jobs.embeddings": [

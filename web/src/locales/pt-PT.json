@@ -30105,7 +30105,7 @@
   "web.admin.common.libraryEditor.advanced.dialogueAskWithProviderDescription": [
     {
       "type": 0,
-      "value": "Quando alguém inicia um episódio, pausa um episódio ou filme, ou abre Pôr-me a par, o Silo envia o texto das legendas desse título e dos episódios anteriores que resume, bem como as descrições desses episódios, ao fornecedor de texto definido em Serviços de IA (atualmente "
+      "value": "Permite resumos e respostas de IA nesta biblioteca. Quando alguém está a ver ou usa o Understory, o Silo envia o texto das legendas, as descrições dos episódios e as perguntas dessa pessoa ao fornecedor "
     },
     {
       "type": 1,
@@ -30113,39 +30113,19 @@
     },
     {
       "type": 0,
-      "value": "). Escreve resumos, tradu-los para o idioma da app de quem está a ver e guarda-os neste servidor. Quando quem está a ver faz uma pergunta no separador Perguntar, o Silo envia ao mesmo fornecedor a pergunta e o texto das legendas até ao ponto em que se encontra nesse título e nos episódios anteriores. O Silo não guarda a pergunta nem a resposta. A funcionalidade Acabou de ser dito funciona sem esta opção."
+      "value": "."
     }
   ],
   "web.admin.common.libraryEditor.advanced.dialogueAskWithProviderUnnamedDescription": [
     {
       "type": 0,
-      "value": "Quando alguém inicia um episódio, pausa um episódio ou filme, ou abre Pôr-me a par, o Silo envia o texto das legendas desse título e dos episódios anteriores que resume, bem como as descrições desses episódios, ao fornecedor de texto definido em Serviços de IA. Escreve resumos, tradu-los para o idioma da app de quem está a ver e guarda-os neste servidor. Quando quem está a ver faz uma pergunta no separador Perguntar, o Silo envia ao mesmo fornecedor a pergunta e o texto das legendas até ao ponto em que se encontra nesse título e nos episódios anteriores. O Silo não guarda a pergunta nem a resposta. A funcionalidade Acabou de ser dito funciona sem esta opção."
+      "value": "Permite resumos e respostas de IA nesta biblioteca. Quando alguém está a ver ou usa o Understory, o Silo envia o texto das legendas, as descrições dos episódios e as perguntas dessa pessoa ao fornecedor de texto definido em Serviços de IA."
     }
   ],
   "web.admin.common.libraryEditor.advanced.dialogueProcessing": [
     {
       "type": 0,
       "value": "Understory"
-    }
-  ],
-  "web.admin.common.libraryEditor.advanced.dialogueProcessingDescription": [
-    {
-      "type": 0,
-      "value": "Quando alguém inicia um episódio, coloca em pausa um episódio ou filme, ou abre Ficar a par, o Silo envia o texto das legendas desse título e dos episódios anteriores que resume, bem como as descrições desses episódios, ao fornecedor de IA de texto definido em Serviços de IA (atualmente "
-    },
-    {
-      "type": 1,
-      "value": "provider"
-    },
-    {
-      "type": 0,
-      "value": "). Escreve resumos, tradu-los para o idioma da app de quem está a ver e guarda-os neste servidor. Acabou de ser dito funciona sem esta opção."
-    }
-  ],
-  "web.admin.common.libraryEditor.advanced.dialogueProcessingDescriptionNoProvider": [
-    {
-      "type": 0,
-      "value": "Quando alguém inicia um episódio, coloca em pausa um episódio ou filme, ou abre Ficar a par, o Silo envia o texto das legendas desse título e dos episódios anteriores que resume, bem como as descrições desses episódios, ao fornecedor de IA de texto definido em Serviços de IA. Escreve resumos, tradu-los para o idioma da app de quem está a ver e guarda-os neste servidor. Acabou de ser dito funciona sem esta opção."
     }
   ],
   "web.admin.common.libraryEditor.advanced.dialogueProcessingNoProviderEnabled": [
@@ -78306,7 +78286,7 @@
   "web.admin.settings.ai.features.watchCompanionDescription": [
     {
       "type": 0,
-      "value": "Dá a quem está a ver acesso ao Watch Companion no leitor e a «Ficar a par» nas páginas dos títulos. «Acabou de ser dito» mostra as últimas falas ditas, sem IA. Os resumos e as perguntas em «Perguntar» também requerem o modelo de texto e o Understory ativado nas definições de cada biblioteca."
+      "value": "Mostra resumos da história, as últimas falas ditas e respostas a perguntas. Só usa IA nas bibliotecas onde o Understory também está ativado."
     }
   ],
   "web.admin.settings.ai.jobs.embeddings": [

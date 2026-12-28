@@ -30081,7 +30081,7 @@
   "web.admin.common.libraryEditor.advanced.dialogueAskWithProviderDescription": [
     {
       "type": 0,
-      "value": "Quando alguém inicia um episódio, pausa um episódio ou filme, ou abre Me atualize, o Silo envia o texto das legendas desse título e dos episódios anteriores que ele resume, além das descrições desses episódios, ao provedor de texto definido em Serviços de IA (atualmente "
+      "value": "Permite resumos e respostas de IA nesta biblioteca. Quando alguém assiste ou usa o Understory, o Silo envia o texto das legendas, as descrições dos episódios e as perguntas dessa pessoa para "
     },
     {
       "type": 1,
@@ -30089,39 +30089,19 @@
     },
     {
       "type": 0,
-      "value": "). Ele escreve resumos, traduz esses resumos para o idioma do app de quem assiste e os armazena neste servidor. Quando alguém faz uma pergunta em Perguntar, o Silo envia a pergunta e o texto das legendas até o ponto em que a pessoa está nesse título e nos episódios anteriores ao mesmo provedor. O Silo não armazena a pergunta nem a resposta. Falas recentes funciona sem isso."
+      "value": "."
     }
   ],
   "web.admin.common.libraryEditor.advanced.dialogueAskWithProviderUnnamedDescription": [
     {
       "type": 0,
-      "value": "Quando alguém inicia um episódio, pausa um episódio ou filme, ou abre Me atualize, o Silo envia o texto das legendas desse título e dos episódios anteriores que ele resume, além das descrições desses episódios, ao provedor de texto definido em Serviços de IA. Ele escreve resumos, traduz esses resumos para o idioma do app de quem assiste e os armazena neste servidor. Quando alguém faz uma pergunta em Perguntar, o Silo envia a pergunta e o texto das legendas até o ponto em que a pessoa está nesse título e nos episódios anteriores ao mesmo provedor. O Silo não armazena a pergunta nem a resposta. Falas recentes funciona sem isso."
+      "value": "Permite resumos e respostas de IA nesta biblioteca. Quando alguém assiste ou usa o Understory, o Silo envia o texto das legendas, as descrições dos episódios e as perguntas dessa pessoa ao provedor de texto definido em Serviços de IA."
     }
   ],
   "web.admin.common.libraryEditor.advanced.dialogueProcessing": [
     {
       "type": 0,
       "value": "Understory"
-    }
-  ],
-  "web.admin.common.libraryEditor.advanced.dialogueProcessingDescription": [
-    {
-      "type": 0,
-      "value": "Quando alguém inicia um episódio, pausa um episódio ou filme, ou abre Me atualize, o Silo envia o texto das legendas desse título e dos episódios anteriores que ele resume, junto com as descrições desses episódios, ao provedor de texto definido em Serviços de IA (atualmente "
-    },
-    {
-      "type": 1,
-      "value": "provider"
-    },
-    {
-      "type": 0,
-      "value": "). Ele escreve resumos, traduz esses resumos para o idioma do app de quem assiste e os armazena neste servidor. Últimas falas funciona sem isso."
-    }
-  ],
-  "web.admin.common.libraryEditor.advanced.dialogueProcessingDescriptionNoProvider": [
-    {
-      "type": 0,
-      "value": "Quando alguém inicia um episódio, pausa um episódio ou filme, ou abre Me atualize, o Silo envia o texto das legendas desse título e dos episódios anteriores que ele resume, junto com as descrições desses episódios, ao provedor de texto definido em Serviços de IA. Ele escreve resumos, traduz esses resumos para o idioma do app de quem assiste e os armazena neste servidor. Últimas falas funciona sem isso."
     }
   ],
   "web.admin.common.libraryEditor.advanced.dialogueProcessingNoProviderEnabled": [
@@ -78106,7 +78086,7 @@
   "web.admin.settings.ai.features.watchCompanionDescription": [
     {
       "type": 0,
-      "value": "Oferece a quem assiste o Watch Companion no player e “Me atualize” nas páginas dos títulos. “Últimas falas” mostra as falas mais recentes, sem IA. Resumos e perguntas em “Perguntar” também exigem o modelo de texto e o Understory ativado nas configurações de cada biblioteca."
+      "value": "Mostra resumos da história, as últimas falas e respostas a perguntas. Usa IA somente nas bibliotecas em que o Understory também está ativado."
     }
   ],
   "web.admin.settings.ai.jobs.embeddings": [

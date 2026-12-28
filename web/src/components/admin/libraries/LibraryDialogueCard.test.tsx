@@ -223,7 +223,7 @@ describe("Understory card in the library editor", () => {
     await screen.findByText("Provider saved");
     await user.click(screen.getByRole("button", { name: "Open editor" }));
 
-    expect(await screen.findByText(/now Example Cloud/)).toBeInTheDocument();
+    expect(await screen.findByText(/questions to Example Cloud\./)).toBeInTheDocument();
     expect(screen.queryByText(/No text provider is set/)).not.toBeInTheDocument();
     expect(screen.queryByText(/Set up a text provider/)).not.toBeInTheDocument();
   });

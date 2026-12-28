@@ -25053,7 +25053,7 @@
   "web.admin.common.libraryEditor.advanced.dialogueAskWithProviderDescription": [
     {
       "type": 0,
-      "value": "사용자가 에피소드를 시작하거나, 에피소드나 영화를 일시정지하거나, 따라잡기를 열면 Silo는 해당 작품과 요약할 이전 에피소드의 자막 텍스트, 그리고 그 에피소드의 설명을 AI 서비스에서 설정한 텍스트 제공자(현재 "
+      "value": "이 라이브러리에서 AI 요약과 답변을 허용해요. 시청자가 시청하거나 Understory를 사용하면 Silo는 자막 텍스트, 에피소드 설명, 시청자의 질문을 "
     },
     {
       "type": 1,
@@ -25061,39 +25061,19 @@
     },
     {
       "type": 0,
-      "value": ")에 보내요. 요약을 작성하고 시청자의 앱 언어로 번역해서 이 서버에 저장해요. 시청자가 질문 탭에서 질문하면 Silo는 질문과 함께 해당 작품과 이전 에피소드에서 시청자가 보고 있는 지점까지의 자막 텍스트를 같은 제공자에 보내요. Silo는 질문이나 답변을 저장하지 않아요. 방금 한 말은 이 설정 없이도 작동해요."
+      "value": "에 보내요."
     }
   ],
   "web.admin.common.libraryEditor.advanced.dialogueAskWithProviderUnnamedDescription": [
     {
       "type": 0,
-      "value": "사용자가 에피소드를 시작하거나, 에피소드나 영화를 일시정지하거나, 따라잡기를 열면 Silo는 해당 작품과 요약할 이전 에피소드의 자막 텍스트, 그리고 그 에피소드의 설명을 AI 서비스에서 설정한 텍스트 제공자에 보내요. 요약을 작성하고 시청자의 앱 언어로 번역해서 이 서버에 저장해요. 시청자가 질문 탭에서 질문하면 Silo는 질문과 함께 해당 작품과 이전 에피소드에서 시청자가 보고 있는 지점까지의 자막 텍스트를 같은 제공자에 보내요. Silo는 질문이나 답변을 저장하지 않아요. 방금 한 말은 이 설정 없이도 작동해요."
+      "value": "이 라이브러리에서 AI 요약과 답변을 허용해요. 시청자가 시청하거나 Understory를 사용하면 Silo는 자막 텍스트, 에피소드 설명, 시청자의 질문을 AI 서비스에서 설정한 텍스트 제공자에 보내요."
     }
   ],
   "web.admin.common.libraryEditor.advanced.dialogueProcessing": [
     {
       "type": 0,
       "value": "Understory"
-    }
-  ],
-  "web.admin.common.libraryEditor.advanced.dialogueProcessingDescription": [
-    {
-      "type": 0,
-      "value": "사용자가 에피소드를 시작하거나, 에피소드나 영화를 일시정지하거나, 지난 줄거리를 열면 Silo에서 해당 작품과 요약 대상인 이전 에피소드의 자막 텍스트, 그리고 그 에피소드의 설명을 AI 서비스에 설정된 텍스트 제공자(현재 "
-    },
-    {
-      "type": 1,
-      "value": "provider"
-    },
-    {
-      "type": 0,
-      "value": ")에 보내요. 요약을 작성하고 시청자의 앱 언어로 번역해서 이 서버에 저장해요. 방금 나온 대사는 이 설정 없이도 작동해요."
-    }
-  ],
-  "web.admin.common.libraryEditor.advanced.dialogueProcessingDescriptionNoProvider": [
-    {
-      "type": 0,
-      "value": "사용자가 에피소드를 시작하거나, 에피소드나 영화를 일시정지하거나, 지난 줄거리를 열면 Silo에서 해당 작품과 요약 대상인 이전 에피소드의 자막 텍스트, 그리고 그 에피소드의 설명을 AI 서비스에 설정된 텍스트 제공자에 보내요. 요약을 작성하고 시청자의 앱 언어로 번역해서 이 서버에 저장해요. 방금 나온 대사는 이 설정 없이도 작동해요."
     }
   ],
   "web.admin.common.libraryEditor.advanced.dialogueProcessingNoProviderEnabled": [
@@ -64049,7 +64029,7 @@
   "web.admin.settings.ai.features.watchCompanionDescription": [
     {
       "type": 0,
-      "value": "시청자에게 플레이어에서는 Watch Companion을, 작품 페이지에서는 “지난 줄거리”를 제공해요. “방금 나온 대사”는 AI 없이 마지막으로 나온 대사를 보여 줘요. 줄거리 요약과 “질문”에서 질문하기를 사용하려면 텍스트 모델도 필요하고, 각 라이브러리 설정에서 Understory를 켜야 해요."
+      "value": "줄거리 요약, 마지막으로 나온 대사, 질문에 대한 답변을 보여 줘요. Understory도 켜져 있는 라이브러리에서만 AI를 사용해요."
     }
   ],
   "web.admin.settings.ai.jobs.embeddings": [

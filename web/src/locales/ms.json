@@ -24789,7 +24789,7 @@
   "web.admin.common.libraryEditor.advanced.dialogueAskWithProviderDescription": [
     {
       "type": 0,
-      "value": "Apabila seseorang memulakan episod, menjeda episod atau filem, atau membuka Catch me up, Silo menghantar teks sari kata daripada tajuk itu dan episod terdahulu yang diringkaskan, serta penerangan episod tersebut, kepada pembekal teks yang ditetapkan dalam Perkhidmatan AI (kini "
+      "value": "Membenarkan ringkasan dan jawapan AI untuk pustaka ini. Apabila penonton menonton atau menggunakan Understory, Silo menghantar teks sari kata, penerangan episod dan soalan mereka kepada "
     },
     {
       "type": 1,
@@ -24797,39 +24797,19 @@
     },
     {
       "type": 0,
-      "value": "). Silo menulis ringkasan, menterjemahkannya ke dalam bahasa apl penonton dan menyimpannya pada pelayan ini. Apabila penonton bertanya soalan dalam Tanya, Silo menghantar soalan itu dan teks sari kata sehingga kedudukan penonton dalam tajuk itu dan episod terdahulunya kepada pembekal yang sama. Silo tidak menyimpan soalan atau jawapan. Just said berfungsi tanpa pilihan ini."
+      "value": "."
     }
   ],
   "web.admin.common.libraryEditor.advanced.dialogueAskWithProviderUnnamedDescription": [
     {
       "type": 0,
-      "value": "Apabila seseorang memulakan episod, menjeda episod atau filem, atau membuka Catch me up, Silo menghantar teks sari kata daripada tajuk itu dan episod terdahulu yang diringkaskan, serta penerangan episod tersebut, kepada pembekal teks yang ditetapkan dalam Perkhidmatan AI. Silo menulis ringkasan, menterjemahkannya ke dalam bahasa apl penonton dan menyimpannya pada pelayan ini. Apabila penonton bertanya soalan dalam Tanya, Silo menghantar soalan itu dan teks sari kata sehingga kedudukan penonton dalam tajuk itu dan episod terdahulunya kepada pembekal yang sama. Silo tidak menyimpan soalan atau jawapan. Just said berfungsi tanpa pilihan ini."
+      "value": "Membenarkan ringkasan dan jawapan AI untuk pustaka ini. Apabila penonton menonton atau menggunakan Understory, Silo menghantar teks sari kata, penerangan episod dan soalan mereka kepada pembekal teks yang ditetapkan dalam Perkhidmatan AI."
     }
   ],
   "web.admin.common.libraryEditor.advanced.dialogueProcessing": [
     {
       "type": 0,
       "value": "Understory"
-    }
-  ],
-  "web.admin.common.libraryEditor.advanced.dialogueProcessingDescription": [
-    {
-      "type": 0,
-      "value": "Apabila seseorang memulakan episod, menjeda episod atau filem, atau membuka Ikuti perkembangan, Silo menghantar teks sari kata daripada tajuk itu dan episod terdahulu yang diringkaskan, serta penerangan episod tersebut, kepada pembekal teks yang ditetapkan dalam Perkhidmatan AI (kini "
-    },
-    {
-      "type": 1,
-      "value": "provider"
-    },
-    {
-      "type": 0,
-      "value": "). Silo menulis ringkasan, menterjemahkannya ke dalam bahasa apl penonton dan menyimpannya pada pelayan ini. Baru disebut berfungsi tanpa pilihan ini."
-    }
-  ],
-  "web.admin.common.libraryEditor.advanced.dialogueProcessingDescriptionNoProvider": [
-    {
-      "type": 0,
-      "value": "Apabila seseorang memulakan episod, menjeda episod atau filem, atau membuka Ikuti perkembangan, Silo menghantar teks sari kata daripada tajuk itu dan episod terdahulu yang diringkaskan, serta penerangan episod tersebut, kepada pembekal teks yang ditetapkan dalam Perkhidmatan AI. Silo menulis ringkasan, menterjemahkannya ke dalam bahasa apl penonton dan menyimpannya pada pelayan ini. Baru disebut berfungsi tanpa pilihan ini."
     }
   ],
   "web.admin.common.libraryEditor.advanced.dialogueProcessingNoProviderEnabled": [
@@ -63401,7 +63381,7 @@
   "web.admin.settings.ai.features.watchCompanionDescription": [
     {
       "type": 0,
-      "value": "Menyediakan Watch Companion dalam pemain dan “Ikuti perkembangan” pada halaman tajuk kepada penonton. “Baru disebut” memaparkan baris terakhir yang dituturkan, tanpa AI. Ringkasan dan soalan dalam “Tanya” juga memerlukan model teks dan Understory dihidupkan dalam tetapan setiap pustaka."
+      "value": "Memaparkan ringkasan cerita, baris terakhir yang dituturkan dan jawapan kepada soalan. Menggunakan AI hanya dalam pustaka dengan Understory turut dihidupkan."
     }
   ],
   "web.admin.settings.ai.jobs.embeddings": [

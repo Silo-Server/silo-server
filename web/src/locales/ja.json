@@ -24933,7 +24933,7 @@
   "web.admin.common.libraryEditor.advanced.dialogueAskWithProviderDescription": [
     {
       "type": 0,
-      "value": "エピソードの再生を始めたとき、エピソードや映画を一時停止したとき、または「これまでのあらすじ」を開いたときに、Siloはそのタイトルと、あらすじの対象となる前のエピソードの字幕テキスト、およびそれらのエピソードの説明を、AIサービスで設定したテキストプロバイダー（現在は"
+      "value": "このライブラリでAIによるあらすじと回答を利用できるようにします。視聴者が再生するときやUnderstoryを使用するときに、Siloは字幕テキスト、エピソードの説明、視聴者の質問を"
     },
     {
       "type": 1,
@@ -24941,39 +24941,19 @@
     },
     {
       "type": 0,
-      "value": "）に送信します。あらすじを作成して視聴者のアプリの言語に翻訳し、このサーバーに保存します。視聴者が「質問」で質問すると、Siloは質問と、そのタイトルおよび前のエピソードの視聴位置までの字幕テキストを同じプロバイダーに送信します。Siloは質問も回答も保存しません。「今のセリフ」はこの設定がなくても使用できます。"
+      "value": "に送信します。"
     }
   ],
   "web.admin.common.libraryEditor.advanced.dialogueAskWithProviderUnnamedDescription": [
     {
       "type": 0,
-      "value": "エピソードの再生を始めたとき、エピソードや映画を一時停止したとき、または「これまでのあらすじ」を開いたときに、Siloはそのタイトルと、あらすじの対象となる前のエピソードの字幕テキスト、およびそれらのエピソードの説明を、AIサービスで設定したテキストプロバイダーに送信します。あらすじを作成して視聴者のアプリの言語に翻訳し、このサーバーに保存します。視聴者が「質問」で質問すると、Siloは質問と、そのタイトルおよび前のエピソードの視聴位置までの字幕テキストを同じプロバイダーに送信します。Siloは質問も回答も保存しません。「今のセリフ」はこの設定がなくても使用できます。"
+      "value": "このライブラリでAIによるあらすじと回答を利用できるようにします。視聴者が再生するときやUnderstoryを使用するときに、Siloは字幕テキスト、エピソードの説明、視聴者の質問を、AIサービスで設定したテキストプロバイダーに送信します。"
     }
   ],
   "web.admin.common.libraryEditor.advanced.dialogueProcessing": [
     {
       "type": 0,
       "value": "Understory"
-    }
-  ],
-  "web.admin.common.libraryEditor.advanced.dialogueProcessingDescription": [
-    {
-      "type": 0,
-      "value": "エピソードの再生を開始したとき、エピソードや映画を一時停止したとき、または「これまでのおさらい」を開いたときに、Siloはそのタイトルと、おさらいの対象となる前のエピソードの字幕テキスト、およびそれらのエピソードの説明を、AIサービスで設定したテキストプロバイダー（現在は"
-    },
-    {
-      "type": 1,
-      "value": "provider"
-    },
-    {
-      "type": 0,
-      "value": "）に送信します。おさらいを作成し、視聴者のアプリの言語に翻訳して、このサーバーに保存します。「直前のセリフ」はこの設定がなくても使用できます。"
-    }
-  ],
-  "web.admin.common.libraryEditor.advanced.dialogueProcessingDescriptionNoProvider": [
-    {
-      "type": 0,
-      "value": "エピソードの再生を開始したとき、エピソードや映画を一時停止したとき、または「これまでのおさらい」を開いたときに、Siloはそのタイトルと、おさらいの対象となる前のエピソードの字幕テキスト、およびそれらのエピソードの説明を、AIサービスで設定したテキストプロバイダーに送信します。おさらいを作成し、視聴者のアプリの言語に翻訳して、このサーバーに保存します。「直前のセリフ」はこの設定がなくても使用できます。"
     }
   ],
   "web.admin.common.libraryEditor.advanced.dialogueProcessingNoProviderEnabled": [
@@ -63581,7 +63561,7 @@
   "web.admin.settings.ai.features.watchCompanionDescription": [
     {
       "type": 0,
-      "value": "プレーヤーでWatch Companionを、タイトルページで「これまでのおさらい」を利用できるようにします。「直前のセリフ」では、AIを使わずに最後に話されたセリフを表示します。おさらいと「質問」での質問には、テキストモデルに加えて、各ライブラリの設定でUnderstoryをオンにする必要があります。"
+      "value": "あらすじ、直前のセリフ、質問への回答を表示します。AIを使用するのは、ライブラリ側でもUnderstoryがオンになっている場合のみです。"
     }
   ],
   "web.admin.settings.ai.jobs.embeddings": [

@@ -27323,7 +27323,7 @@
   "web.admin.common.libraryEditor.advanced.dialogueAskWithProviderDescription": [
     {
       "type": 0,
-      "value": "Kun joku aloittaa jakson, keskeyttää jakson tai elokuvan tai avaa Catch me up -näkymän, Silo lähettää kohteen ja sen kertaamien aiempien jaksojen tekstitysten tekstin sekä näiden jaksojen kuvaukset tekstipalvelulle, joka on määritetty kohdassa Tekoälypalvelut (nyt "
+      "value": "Sallii tekoälyn kertaukset ja vastaukset tässä kirjastossa. Kun katsojat katsovat sisältöä tai käyttävät Understory-toimintoa, Silo lähettää tekstitysten tekstin, jaksojen kuvaukset ja katsojien kysymykset palvelulle "
     },
     {
       "type": 1,
@@ -27331,39 +27331,19 @@
     },
     {
       "type": 0,
-      "value": "). Silo kirjoittaa kertaukset, kääntää ne katsojan sovelluksen kielelle ja tallentaa ne tälle palvelimelle. Kun katsoja esittää kysymyksen Kysy-välilehdellä, Silo lähettää samalle palvelulle kysymyksen sekä tekstitysten tekstin siihen kohtaan asti, jossa katsoja on kohteessa ja sen aiemmissa jaksoissa. Silo ei tallenna kysymystä eikä vastausta. Just said toimii ilman tätä."
+      "value": "."
     }
   ],
   "web.admin.common.libraryEditor.advanced.dialogueAskWithProviderUnnamedDescription": [
     {
       "type": 0,
-      "value": "Kun joku aloittaa jakson, keskeyttää jakson tai elokuvan tai avaa Catch me up -näkymän, Silo lähettää kohteen ja sen kertaamien aiempien jaksojen tekstitysten tekstin sekä näiden jaksojen kuvaukset tekstipalvelulle, joka on määritetty kohdassa Tekoälypalvelut. Silo kirjoittaa kertaukset, kääntää ne katsojan sovelluksen kielelle ja tallentaa ne tälle palvelimelle. Kun katsoja esittää kysymyksen Kysy-välilehdellä, Silo lähettää samalle palvelulle kysymyksen sekä tekstitysten tekstin siihen kohtaan asti, jossa katsoja on kohteessa ja sen aiemmissa jaksoissa. Silo ei tallenna kysymystä eikä vastausta. Just said toimii ilman tätä."
+      "value": "Sallii tekoälyn kertaukset ja vastaukset tässä kirjastossa. Kun katsojat katsovat sisältöä tai käyttävät Understory-toimintoa, Silo lähettää tekstitysten tekstin, jaksojen kuvaukset ja katsojien kysymykset tekstipalvelulle, joka on määritetty kohdassa Tekoälypalvelut."
     }
   ],
   "web.admin.common.libraryEditor.advanced.dialogueProcessing": [
     {
       "type": 0,
       "value": "Understory"
-    }
-  ],
-  "web.admin.common.libraryEditor.advanced.dialogueProcessingDescription": [
-    {
-      "type": 0,
-      "value": "Kun joku aloittaa jakson, keskeyttää jakson tai elokuvan tai avaa Kertaa tapahtumat -näkymän, Silo lähettää kohteen tekstitysten tekstin sekä sen kertaamien aiempien jaksojen tekstitykset ja kuvaukset kohdassa Tekoälypalvelut määritetylle tekstitekoälypalvelulle (nyt "
-    },
-    {
-      "type": 1,
-      "value": "provider"
-    },
-    {
-      "type": 0,
-      "value": "). Silo kirjoittaa kertaukset, kääntää ne katsojan sovelluksen kielelle ja tallentaa ne tälle palvelimelle. Juuri sanottu toimii ilman tätä."
-    }
-  ],
-  "web.admin.common.libraryEditor.advanced.dialogueProcessingDescriptionNoProvider": [
-    {
-      "type": 0,
-      "value": "Kun joku aloittaa jakson, keskeyttää jakson tai elokuvan tai avaa Kertaa tapahtumat -näkymän, Silo lähettää kohteen tekstitysten tekstin sekä sen kertaamien aiempien jaksojen tekstitykset ja kuvaukset kohdassa Tekoälypalvelut määritetylle tekstitekoälypalvelulle. Silo kirjoittaa kertaukset, kääntää ne katsojan sovelluksen kielelle ja tallentaa ne tälle palvelimelle. Juuri sanottu toimii ilman tätä."
     }
   ],
   "web.admin.common.libraryEditor.advanced.dialogueProcessingNoProviderEnabled": [
@@ -70727,7 +70707,7 @@
   "web.admin.settings.ai.features.watchCompanionDescription": [
     {
       "type": 0,
-      "value": "Tuo katsojille soittimeen Watch Companion -paneelin ja kohteiden sivuille ”Kertaa tapahtumat” -näkymän. ”Juuri sanottu” näyttää viimeksi puhutut repliikit ilman tekoälyä. Kertaukset ja ”Kysy”-välilehden kysymykset vaativat lisäksi tekstimallin, ja Understory-toiminnon on oltava päällä kunkin kirjaston asetuksissa."
+      "value": "Näyttää tarinan kertaukset, viimeksi puhutut repliikit ja vastaukset kysymyksiin. Käyttää tekoälyä vain kirjastoissa, joissa Understory-toiminto on myös päällä."
     }
   ],
   "web.admin.settings.ai.jobs.embeddings": [

@@ -27251,7 +27251,7 @@
   "web.admin.common.libraryEditor.advanced.dialogueAskWithProviderDescription": [
     {
       "type": 0,
-      "value": "Når nogen starter et afsnit, sætter et afsnit eller en film på pause eller åbner Opdater mig, sender Silo underteksttekst fra den titel og de tidligere afsnit, den opsummerer, samt beskrivelserne af de afsnit, til den tekstudbyder, der er angivet under AI-tjenester (nu "
+      "value": "Tillader AI-resuméer og svar for dette bibliotek. Når seere ser indhold eller bruger Understory, sender Silo underteksttekst, beskrivelser af afsnit og deres spørgsmål til "
     },
     {
       "type": 1,
@@ -27259,39 +27259,19 @@
     },
     {
       "type": 0,
-      "value": "). Silo skriver resuméer, oversætter dem til seerens appsprog og gemmer dem på denne server. Når en seer stiller et spørgsmål i Spørg, sender Silo spørgsmålet og underteksttekst frem til det sted, seeren er nået til i den titel og dens tidligere afsnit, til den samme udbyder. Silo gemmer ikke spørgsmålet eller svaret. Lige sagt virker uden dette."
+      "value": "."
     }
   ],
   "web.admin.common.libraryEditor.advanced.dialogueAskWithProviderUnnamedDescription": [
     {
       "type": 0,
-      "value": "Når nogen starter et afsnit, sætter et afsnit eller en film på pause eller åbner Opdater mig, sender Silo underteksttekst fra den titel og de tidligere afsnit, den opsummerer, samt beskrivelserne af de afsnit, til den tekstudbyder, der er angivet under AI-tjenester. Silo skriver resuméer, oversætter dem til seerens appsprog og gemmer dem på denne server. Når en seer stiller et spørgsmål i Spørg, sender Silo spørgsmålet og underteksttekst frem til det sted, seeren er nået til i den titel og dens tidligere afsnit, til den samme udbyder. Silo gemmer ikke spørgsmålet eller svaret. Lige sagt virker uden dette."
+      "value": "Tillader AI-resuméer og svar for dette bibliotek. Når seere ser indhold eller bruger Understory, sender Silo underteksttekst, beskrivelser af afsnit og deres spørgsmål til den tekstudbyder, der er angivet under AI-tjenester."
     }
   ],
   "web.admin.common.libraryEditor.advanced.dialogueProcessing": [
     {
       "type": 0,
       "value": "Understory"
-    }
-  ],
-  "web.admin.common.libraryEditor.advanced.dialogueProcessingDescription": [
-    {
-      "type": 0,
-      "value": "Når nogen starter et afsnit, sætter et afsnit eller en film på pause eller åbner Kom ajour, sender Silo underteksttekst fra den titel og de tidligere afsnit, den opsummerer, samt disse afsnits beskrivelser, til den tekstudbyder, der er angivet under AI-tjenester (nu "
-    },
-    {
-      "type": 1,
-      "value": "provider"
-    },
-    {
-      "type": 0,
-      "value": "). Den skriver resuméer, oversætter dem til seerens appsprog og gemmer dem på denne server. Lige sagt fungerer uden dette."
-    }
-  ],
-  "web.admin.common.libraryEditor.advanced.dialogueProcessingDescriptionNoProvider": [
-    {
-      "type": 0,
-      "value": "Når nogen starter et afsnit, sætter et afsnit eller en film på pause eller åbner Kom ajour, sender Silo underteksttekst fra den titel og de tidligere afsnit, den opsummerer, samt disse afsnits beskrivelser, til den tekstudbyder, der er angivet under AI-tjenester. Den skriver resuméer, oversætter dem til seerens appsprog og gemmer dem på denne server. Lige sagt fungerer uden dette."
     }
   ],
   "web.admin.common.libraryEditor.advanced.dialogueProcessingNoProviderEnabled": [
@@ -70631,7 +70611,7 @@
   "web.admin.settings.ai.features.watchCompanionDescription": [
     {
       "type": 0,
-      "value": "Giver seere Watch Companion i afspilleren og ”Kom ajour” på titelsider. ”Lige sagt” viser de seneste replikker, uden AI. Resuméer og spørgsmål i ”Spørg” kræver desuden tekstmodellen og Understory slået til i hvert biblioteks indstillinger."
+      "value": "Viser resuméer af handlingen, de seneste replikker og svar på spørgsmål. Bruger kun AI i biblioteker, hvor Understory også er slået til."
     }
   ],
   "web.admin.settings.ai.jobs.embeddings": [

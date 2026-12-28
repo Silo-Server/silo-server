@@ -29773,7 +29773,7 @@
   "web.admin.common.libraryEditor.advanced.dialogueAskWithProviderDescription": [
     {
       "type": 0,
-      "value": "Kad netko pokrene epizodu, pauzira epizodu ili film ili otvori Catch me up, Silo šalje tekst titlova iz tog naslova i ranijih epizoda koje sažima, zajedno s opisima tih epizoda, pružatelju tekstnog AI-ja postavljenom u AI uslugama (trenutačno "
+      "value": "Omogućuje AI sažetke i odgovore za ovu medijateku. Kad gledatelji gledaju sadržaj ili koriste Understory, Silo šalje tekst titlova, opise epizoda i njihova pitanja pružatelju "
     },
     {
       "type": 1,
@@ -29781,39 +29781,19 @@
     },
     {
       "type": 0,
-      "value": "). Silo izrađuje sažetke, prevodi ih na jezik aplikacije gledatelja i sprema ih na ovaj poslužitelj. Kad gledatelj postavi pitanje u kartici Ask, Silo istom pružatelju šalje pitanje i tekst titlova do mjesta na kojem se gledatelj nalazi u tom naslovu i njegovim ranijim epizodama. Silo ne sprema pitanje ni odgovor. Just said radi i bez ovoga."
+      "value": "."
     }
   ],
   "web.admin.common.libraryEditor.advanced.dialogueAskWithProviderUnnamedDescription": [
     {
       "type": 0,
-      "value": "Kad netko pokrene epizodu, pauzira epizodu ili film ili otvori Catch me up, Silo šalje tekst titlova iz tog naslova i ranijih epizoda koje sažima, zajedno s opisima tih epizoda, pružatelju tekstnog AI-ja postavljenom u AI uslugama. Silo izrađuje sažetke, prevodi ih na jezik aplikacije gledatelja i sprema ih na ovaj poslužitelj. Kad gledatelj postavi pitanje u kartici Ask, Silo istom pružatelju šalje pitanje i tekst titlova do mjesta na kojem se gledatelj nalazi u tom naslovu i njegovim ranijim epizodama. Silo ne sprema pitanje ni odgovor. Just said radi i bez ovoga."
+      "value": "Omogućuje AI sažetke i odgovore za ovu medijateku. Kad gledatelji gledaju sadržaj ili koriste Understory, Silo šalje tekst titlova, opise epizoda i njihova pitanja pružatelju tekstnog AI-ja postavljenom u AI uslugama."
     }
   ],
   "web.admin.common.libraryEditor.advanced.dialogueProcessing": [
     {
       "type": 0,
       "value": "Understory"
-    }
-  ],
-  "web.admin.common.libraryEditor.advanced.dialogueProcessingDescription": [
-    {
-      "type": 0,
-      "value": "Kad netko pokrene epizodu, pauzira epizodu ili film ili otvori „Podsjeti me“, Silo šalje tekst titlova tog naslova i ranijih epizoda koje sažima, uz opise tih epizoda, pružatelju tekstnog AI-ja postavljenom u AI uslugama (trenutačno "
-    },
-    {
-      "type": 1,
-      "value": "provider"
-    },
-    {
-      "type": 0,
-      "value": "). Silo zatim piše sažetke, prevodi ih na jezik aplikacije gledatelja i sprema ih na ovaj poslužitelj. „Upravo rečeno“ radi i bez ovoga."
-    }
-  ],
-  "web.admin.common.libraryEditor.advanced.dialogueProcessingDescriptionNoProvider": [
-    {
-      "type": 0,
-      "value": "Kad netko pokrene epizodu, pauzira epizodu ili film ili otvori „Podsjeti me“, Silo šalje tekst titlova tog naslova i ranijih epizoda koje sažima, uz opise tih epizoda, pružatelju tekstnog AI-ja postavljenom u AI uslugama. Silo zatim piše sažetke, prevodi ih na jezik aplikacije gledatelja i sprema ih na ovaj poslužitelj. „Upravo rečeno“ radi i bez ovoga."
     }
   ],
   "web.admin.common.libraryEditor.advanced.dialogueProcessingNoProviderEnabled": [
@@ -78112,7 +78092,7 @@
   "web.admin.settings.ai.features.watchCompanionDescription": [
     {
       "type": 0,
-      "value": "Gledateljima daje Watch Companion u reproduktoru i „Podsjeti me“ na stranicama naslova. „Upravo rečeno“ prikazuje posljednje izgovorene retke, bez AI-ja. Sažeci i pitanja u kartici „Pitaj“ zahtijevaju i tekstni model te uključen Understory u postavkama svake medijateke."
+      "value": "Prikazuje sažetke priče, posljednje izgovorene retke i odgovore na pitanja. AI koristi samo u medijatekama u kojima je uključen i Understory."
     }
   ],
   "web.admin.settings.ai.jobs.embeddings": [

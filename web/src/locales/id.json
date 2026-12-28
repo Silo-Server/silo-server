@@ -24801,7 +24801,7 @@
   "web.admin.common.libraryEditor.advanced.dialogueAskWithProviderDescription": [
     {
       "type": 0,
-      "value": "Saat seseorang memulai episode, menjeda episode atau film, atau membuka Catch me up, Silo mengirim teks subtitel dari judul itu dan episode sebelumnya yang dirangkumnya, beserta deskripsi episode tersebut, ke penyedia teks yang diatur di Layanan AI (saat ini "
+      "value": "Mengizinkan rangkuman dan jawaban AI untuk perpustakaan ini. Saat penonton menonton atau menggunakan Understory, Silo mengirim teks subtitel, deskripsi episode, dan pertanyaan mereka ke "
     },
     {
       "type": 1,
@@ -24809,39 +24809,19 @@
     },
     {
       "type": 0,
-      "value": "). Silo menulis rangkuman, menerjemahkannya ke bahasa aplikasi penonton, dan menyimpannya di server ini. Saat penonton mengajukan pertanyaan di Tanya, Silo mengirim pertanyaan itu dan teks subtitel hingga posisi penonton di judul itu dan episode sebelumnya ke penyedia yang sama. Silo tidak menyimpan pertanyaan maupun jawabannya. Just said tetap berfungsi tanpa opsi ini."
+      "value": "."
     }
   ],
   "web.admin.common.libraryEditor.advanced.dialogueAskWithProviderUnnamedDescription": [
     {
       "type": 0,
-      "value": "Saat seseorang memulai episode, menjeda episode atau film, atau membuka Catch me up, Silo mengirim teks subtitel dari judul itu dan episode sebelumnya yang dirangkumnya, beserta deskripsi episode tersebut, ke penyedia teks yang diatur di Layanan AI. Silo menulis rangkuman, menerjemahkannya ke bahasa aplikasi penonton, dan menyimpannya di server ini. Saat penonton mengajukan pertanyaan di Tanya, Silo mengirim pertanyaan itu dan teks subtitel hingga posisi penonton di judul itu dan episode sebelumnya ke penyedia yang sama. Silo tidak menyimpan pertanyaan maupun jawabannya. Just said tetap berfungsi tanpa opsi ini."
+      "value": "Mengizinkan rangkuman dan jawaban AI untuk perpustakaan ini. Saat penonton menonton atau menggunakan Understory, Silo mengirim teks subtitel, deskripsi episode, dan pertanyaan mereka ke penyedia teks yang diatur di Layanan AI."
     }
   ],
   "web.admin.common.libraryEditor.advanced.dialogueProcessing": [
     {
       "type": 0,
       "value": "Understory"
-    }
-  ],
-  "web.admin.common.libraryEditor.advanced.dialogueProcessingDescription": [
-    {
-      "type": 0,
-      "value": "Saat seseorang memulai episode, menjeda episode atau film, atau membuka Kejar ketertinggalan, Silo mengirim teks subtitel dari judul itu dan episode sebelumnya yang dirangkumnya, beserta deskripsi episode tersebut, ke penyedia teks yang ditetapkan di Layanan AI (saat ini "
-    },
-    {
-      "type": 1,
-      "value": "provider"
-    },
-    {
-      "type": 0,
-      "value": "). Silo menulis ringkasan, menerjemahkannya ke bahasa aplikasi penonton, dan menyimpannya di server ini. Baru diucapkan tetap berfungsi tanpa ini."
-    }
-  ],
-  "web.admin.common.libraryEditor.advanced.dialogueProcessingDescriptionNoProvider": [
-    {
-      "type": 0,
-      "value": "Saat seseorang memulai episode, menjeda episode atau film, atau membuka Kejar ketertinggalan, Silo mengirim teks subtitel dari judul itu dan episode sebelumnya yang dirangkumnya, beserta deskripsi episode tersebut, ke penyedia teks yang ditetapkan di Layanan AI. Silo menulis ringkasan, menerjemahkannya ke bahasa aplikasi penonton, dan menyimpannya di server ini. Baru diucapkan tetap berfungsi tanpa ini."
     }
   ],
   "web.admin.common.libraryEditor.advanced.dialogueProcessingNoProviderEnabled": [
@@ -63413,7 +63393,7 @@
   "web.admin.settings.ai.features.watchCompanionDescription": [
     {
       "type": 0,
-      "value": "Menyediakan Watch Companion bagi penonton di pemutar dan “Kejar ketertinggalan” di halaman judul. “Baru diucapkan” menampilkan baris terakhir yang diucapkan, tanpa AI. Ringkasan dan pertanyaan di “Tanya” juga memerlukan model teks serta Understory yang diaktifkan di pengaturan setiap perpustakaan."
+      "value": "Menampilkan rangkuman cerita, baris terakhir yang diucapkan, dan jawaban atas pertanyaan. AI hanya digunakan di perpustakaan tempat Understory juga diaktifkan."
     }
   ],
   "web.admin.settings.ai.jobs.embeddings": [

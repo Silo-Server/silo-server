@@ -33047,7 +33047,7 @@
   "web.admin.common.libraryEditor.advanced.dialogueAskWithProviderDescription": [
     {
       "type": 0,
-      "value": "Gdy ktoś rozpoczyna odcinek, wstrzymuje odcinek lub film albo otwiera Nadrób zaległości, Silo wysyła tekst napisów z tego tytułu i podsumowywanych wcześniejszych odcinków, a także opisy tych odcinków, do dostawcy tekstowej AI ustawionego w sekcji Usługi AI (obecnie: "
+      "value": "Pozwala na podsumowania i odpowiedzi AI w tej bibliotece. Podczas oglądania lub korzystania z funkcji Understory Silo wysyła tekst napisów, opisy odcinków i pytania osób oglądających do dostawcy "
     },
     {
       "type": 1,
@@ -33055,39 +33055,19 @@
     },
     {
       "type": 0,
-      "value": "). Silo tworzy podsumowania, tłumaczy je na język aplikacji osoby oglądającej i przechowuje je na tym serwerze. Gdy osoba oglądająca zada pytanie w zakładce Zapytaj, Silo wysyła do tego samego dostawcy pytanie oraz tekst napisów z tego tytułu i jego wcześniejszych odcinków do miejsca, w którym ta osoba jest. Silo nie przechowuje pytania ani odpowiedzi. Funkcja Przed chwilą działa bez tej opcji."
+      "value": "."
     }
   ],
   "web.admin.common.libraryEditor.advanced.dialogueAskWithProviderUnnamedDescription": [
     {
       "type": 0,
-      "value": "Gdy ktoś rozpoczyna odcinek, wstrzymuje odcinek lub film albo otwiera Nadrób zaległości, Silo wysyła tekst napisów z tego tytułu i podsumowywanych wcześniejszych odcinków, a także opisy tych odcinków, do dostawcy tekstowej AI ustawionego w sekcji Usługi AI. Silo tworzy podsumowania, tłumaczy je na język aplikacji osoby oglądającej i przechowuje je na tym serwerze. Gdy osoba oglądająca zada pytanie w zakładce Zapytaj, Silo wysyła do tego samego dostawcy pytanie oraz tekst napisów z tego tytułu i jego wcześniejszych odcinków do miejsca, w którym ta osoba jest. Silo nie przechowuje pytania ani odpowiedzi. Funkcja Przed chwilą działa bez tej opcji."
+      "value": "Pozwala na podsumowania i odpowiedzi AI w tej bibliotece. Podczas oglądania lub korzystania z funkcji Understory Silo wysyła tekst napisów, opisy odcinków i pytania osób oglądających do dostawcy tekstowej AI ustawionego w sekcji Usługi AI."
     }
   ],
   "web.admin.common.libraryEditor.advanced.dialogueProcessing": [
     {
       "type": 0,
       "value": "Understory"
-    }
-  ],
-  "web.admin.common.libraryEditor.advanced.dialogueProcessingDescription": [
-    {
-      "type": 0,
-      "value": "Gdy ktoś rozpoczyna odcinek, wstrzymuje odcinek lub film albo otwiera okno „Nadrób zaległości”, Silo wysyła tekst napisów z tego tytułu i z wcześniejszych odcinków, które streszcza, a także opisy tych odcinków, do dostawcy tekstowej AI ustawionego w sekcji Usługi AI (obecnie: "
-    },
-    {
-      "type": 1,
-      "value": "provider"
-    },
-    {
-      "type": 0,
-      "value": "). Na tej podstawie tworzy streszczenia, tłumaczy je na język aplikacji osoby oglądającej i zapisuje je na tym serwerze. Karta „Przed chwilą” działa bez tej opcji."
-    }
-  ],
-  "web.admin.common.libraryEditor.advanced.dialogueProcessingDescriptionNoProvider": [
-    {
-      "type": 0,
-      "value": "Gdy ktoś rozpoczyna odcinek, wstrzymuje odcinek lub film albo otwiera okno „Nadrób zaległości”, Silo wysyła tekst napisów z tego tytułu i z wcześniejszych odcinków, które streszcza, a także opisy tych odcinków, do dostawcy tekstowej AI ustawionego w sekcji Usługi AI. Na tej podstawie tworzy streszczenia, tłumaczy je na język aplikacji osoby oglądającej i zapisuje je na tym serwerze. Karta „Przed chwilą” działa bez tej opcji."
     }
   ],
   "web.admin.common.libraryEditor.advanced.dialogueProcessingNoProviderEnabled": [
@@ -86315,7 +86295,7 @@
   "web.admin.settings.ai.features.watchCompanionDescription": [
     {
       "type": 0,
-      "value": "Udostępnia osobom oglądającym panel Watch Companion w odtwarzaczu i okno „Nadrób zaległości” na stronach tytułów. Karta „Przed chwilą” pokazuje ostatnie wypowiedziane kwestie, bez użycia AI. Streszczenia i pytania na karcie „Zapytaj” wymagają też modelu tekstowego oraz włączenia funkcji Understory w ustawieniach każdej biblioteki."
+      "value": "Pokazuje podsumowania fabuły, ostatnie wypowiedziane kwestie i odpowiedzi na pytania. Korzysta z AI tylko w bibliotekach, w których włączono też funkcję Understory."
     }
   ],
   "web.admin.settings.ai.jobs.embeddings": [

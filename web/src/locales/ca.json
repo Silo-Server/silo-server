@@ -29837,7 +29837,7 @@
   "web.admin.common.libraryEditor.advanced.dialogueAskWithProviderDescription": [
     {
       "type": 0,
-      "value": "Quan algú comença un episodi, posa en pausa un episodi o una pel·lícula, o obre Posa’m al dia, Silo envia el text dels subtítols d’aquell títol i dels episodis anteriors que resumeix, juntament amb les descripcions d’aquests episodis, al proveïdor de text configurat a Serveis d’IA (ara "
+      "value": "Permet resums i respostes d’IA per a aquesta biblioteca. Quan algú mira contingut o utilitza Understory, Silo envia a "
     },
     {
       "type": 1,
@@ -29845,39 +29845,19 @@
     },
     {
       "type": 0,
-      "value": "). Escriu resums, els tradueix a l’idioma de l’aplicació de qui mira i els desa en aquest servidor. Quan algú fa una pregunta a Pregunta, Silo envia la pregunta i el text dels subtítols fins al punt on es troba en aquell títol i en els episodis anteriors al mateix proveïdor. Silo no desa la pregunta ni la resposta. Acaba de dir funciona sense això."
+      "value": " el text dels subtítols, les descripcions dels episodis i les preguntes que fa."
     }
   ],
   "web.admin.common.libraryEditor.advanced.dialogueAskWithProviderUnnamedDescription": [
     {
       "type": 0,
-      "value": "Quan algú comença un episodi, posa en pausa un episodi o una pel·lícula, o obre Posa’m al dia, Silo envia el text dels subtítols d’aquell títol i dels episodis anteriors que resumeix, juntament amb les descripcions d’aquests episodis, al proveïdor de text configurat a Serveis d’IA. Escriu resums, els tradueix a l’idioma de l’aplicació de qui mira i els desa en aquest servidor. Quan algú fa una pregunta a Pregunta, Silo envia la pregunta i el text dels subtítols fins al punt on es troba en aquell títol i en els episodis anteriors al mateix proveïdor. Silo no desa la pregunta ni la resposta. Acaba de dir funciona sense això."
+      "value": "Permet resums i respostes d’IA per a aquesta biblioteca. Quan algú mira contingut o utilitza Understory, Silo envia el text dels subtítols, les descripcions dels episodis i les preguntes que fa al proveïdor de text configurat a Serveis d’IA."
     }
   ],
   "web.admin.common.libraryEditor.advanced.dialogueProcessing": [
     {
       "type": 0,
       "value": "Understory"
-    }
-  ],
-  "web.admin.common.libraryEditor.advanced.dialogueProcessingDescription": [
-    {
-      "type": 0,
-      "value": "Quan algú comença un episodi, posa en pausa un episodi o una pel·lícula, o obre Posa’m al dia, Silo envia el text dels subtítols d’aquell títol i dels episodis anteriors que resumeix, juntament amb les descripcions d’aquests episodis, al proveïdor de text configurat a Serveis d’IA (ara, "
-    },
-    {
-      "type": 1,
-      "value": "provider"
-    },
-    {
-      "type": 0,
-      "value": "). Escriu els resums, els tradueix a l’idioma de l’aplicació de qui ho mira i els desa en aquest servidor. Acabat de dir funciona sense aquesta opció."
-    }
-  ],
-  "web.admin.common.libraryEditor.advanced.dialogueProcessingDescriptionNoProvider": [
-    {
-      "type": 0,
-      "value": "Quan algú comença un episodi, posa en pausa un episodi o una pel·lícula, o obre Posa’m al dia, Silo envia el text dels subtítols d’aquell títol i dels episodis anteriors que resumeix, juntament amb les descripcions d’aquests episodis, al proveïdor de text configurat a Serveis d’IA. Escriu els resums, els tradueix a l’idioma de l’aplicació de qui ho mira i els desa en aquest servidor. Acabat de dir funciona sense aquesta opció."
     }
   ],
   "web.admin.common.libraryEditor.advanced.dialogueProcessingNoProviderEnabled": [
@@ -78114,7 +78094,7 @@
   "web.admin.settings.ai.features.watchCompanionDescription": [
     {
       "type": 0,
-      "value": "Ofereix Watch Companion al reproductor i «Posa’m al dia» a les pàgines dels títols. «Acabat de dir» mostra les últimes frases pronunciades, sense IA. Els resums i les preguntes a «Pregunta» també necessiten el model de text i que Understory estigui activat a la configuració de cada biblioteca."
+      "value": "Mostra resums de la història, les últimes frases pronunciades i respostes a preguntes. Només utilitza IA a les biblioteques on Understory també està activat."
     }
   ],
   "web.admin.settings.ai.jobs.embeddings": [

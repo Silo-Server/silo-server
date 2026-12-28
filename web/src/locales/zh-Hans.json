@@ -24993,7 +24993,7 @@
   "web.admin.common.libraryEditor.advanced.dialogueAskWithProviderDescription": [
     {
       "type": 0,
-      "value": "当有人开始播放一集、暂停一集或一部电影，或打开前情提要时，Silo会将该作品及其回顾的之前各集的字幕文本，连同这些集的简介，发送到AI服务中设置的文本提供商（当前为"
+      "value": "允许为此媒体库提供AI回顾和回答。当观看者观看视频或使用Understory时，Silo会将字幕文本、各集简介以及观看者的提问发送给"
     },
     {
       "type": 1,
@@ -25001,39 +25001,19 @@
     },
     {
       "type": 0,
-      "value": "）。它会撰写回顾，将其翻译成观看者的应用语言，并存储在此服务器上。当观看者在提问中提出问题时，Silo会将问题，以及该作品和之前各集中截至观看者当前位置的字幕文本，发送给同一提供商。Silo不会存储问题或回答。刚才的台词无需此功能即可使用。"
+      "value": "。"
     }
   ],
   "web.admin.common.libraryEditor.advanced.dialogueAskWithProviderUnnamedDescription": [
     {
       "type": 0,
-      "value": "当有人开始播放一集、暂停一集或一部电影，或打开前情提要时，Silo会将该作品及其回顾的之前各集的字幕文本，连同这些集的简介，发送到AI服务中设置的文本提供商。它会撰写回顾，将其翻译成观看者的应用语言，并存储在此服务器上。当观看者在提问中提出问题时，Silo会将问题，以及该作品和之前各集中截至观看者当前位置的字幕文本，发送给同一提供商。Silo不会存储问题或回答。刚才的台词无需此功能即可使用。"
+      "value": "允许为此媒体库提供AI回顾和回答。当观看者观看视频或使用Understory时，Silo会将字幕文本、各集简介以及观看者的提问发送给AI服务中设置的文本提供商。"
     }
   ],
   "web.admin.common.libraryEditor.advanced.dialogueProcessing": [
     {
       "type": 0,
       "value": "Understory"
-    }
-  ],
-  "web.admin.common.libraryEditor.advanced.dialogueProcessingDescription": [
-    {
-      "type": 0,
-      "value": "当有人开始播放一集、暂停一集或一部电影，或打开快速回顾时，Silo会将该影片及其回顾的之前各集的字幕文本，连同这些集的简介，发送给AI服务中设置的文本提供商（当前为"
-    },
-    {
-      "type": 1,
-      "value": "provider"
-    },
-    {
-      "type": 0,
-      "value": "）。它会撰写回顾，将其翻译成观看者的应用语言，并存储在此服务器上。不开启此项也可使用刚才的台词。"
-    }
-  ],
-  "web.admin.common.libraryEditor.advanced.dialogueProcessingDescriptionNoProvider": [
-    {
-      "type": 0,
-      "value": "当有人开始播放一集、暂停一集或一部电影，或打开快速回顾时，Silo会将该影片及其回顾的之前各集的字幕文本，连同这些集的简介，发送给AI服务中设置的文本提供商。它会撰写回顾，将其翻译成观看者的应用语言，并存储在此服务器上。不开启此项也可使用刚才的台词。"
     }
   ],
   "web.admin.common.libraryEditor.advanced.dialogueProcessingNoProviderEnabled": [
@@ -63921,7 +63901,7 @@
   "web.admin.settings.ai.features.watchCompanionDescription": [
     {
       "type": 0,
-      "value": "在播放器中为观众提供Watch Companion，并在影片页面上提供“快速回顾”。“刚才的台词”会显示最近说出的几句台词，无需AI。要使用回顾和“提问”中的问答，还需要文本模型，并在每个媒体库的设置中开启Understory。"
+      "value": "显示剧情回顾、刚才的台词以及问题的回答。仅在同样开启了Understory的媒体库中使用AI。"
     }
   ],
   "web.admin.settings.ai.jobs.embeddings": [

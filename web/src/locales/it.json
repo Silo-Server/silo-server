@@ -29705,7 +29705,7 @@
   "web.admin.common.libraryEditor.advanced.dialogueAskWithProviderDescription": [
     {
       "type": 0,
-      "value": "Quando qualcuno avvia un episodio, mette in pausa un episodio o un film oppure apre Mettimi in pari, Silo invia il testo dei sottotitoli di quel titolo e degli episodi precedenti che riassume, insieme alle descrizioni di quegli episodi, al provider di testo impostato in Servizi IA (ora "
+      "value": "Consente riepiloghi e risposte con l’IA per questa libreria. Quando qualcuno guarda un titolo o usa Understory, Silo invia a "
     },
     {
       "type": 1,
@@ -29713,39 +29713,19 @@
     },
     {
       "type": 0,
-      "value": "). Scrive i riepiloghi, li traduce nella lingua dell’app di chi guarda e li memorizza su questo server. Quando chi guarda fa una domanda in Chiedi, Silo invia allo stesso provider la domanda e il testo dei sottotitoli fino al punto raggiunto in quel titolo e nei suoi episodi precedenti. Silo non memorizza né la domanda né la risposta. Appena detto funziona anche senza questa opzione."
+      "value": " il testo dei sottotitoli, le descrizioni degli episodi e le domande di chi guarda."
     }
   ],
   "web.admin.common.libraryEditor.advanced.dialogueAskWithProviderUnnamedDescription": [
     {
       "type": 0,
-      "value": "Quando qualcuno avvia un episodio, mette in pausa un episodio o un film oppure apre Mettimi in pari, Silo invia il testo dei sottotitoli di quel titolo e degli episodi precedenti che riassume, insieme alle descrizioni di quegli episodi, al provider di testo impostato in Servizi IA. Scrive i riepiloghi, li traduce nella lingua dell’app di chi guarda e li memorizza su questo server. Quando chi guarda fa una domanda in Chiedi, Silo invia allo stesso provider la domanda e il testo dei sottotitoli fino al punto raggiunto in quel titolo e nei suoi episodi precedenti. Silo non memorizza né la domanda né la risposta. Appena detto funziona anche senza questa opzione."
+      "value": "Consente riepiloghi e risposte con l’IA per questa libreria. Quando qualcuno guarda un titolo o usa Understory, Silo invia il testo dei sottotitoli, le descrizioni degli episodi e le domande di chi guarda al provider di testo impostato in Servizi IA."
     }
   ],
   "web.admin.common.libraryEditor.advanced.dialogueProcessing": [
     {
       "type": 0,
       "value": "Understory"
-    }
-  ],
-  "web.admin.common.libraryEditor.advanced.dialogueProcessingDescription": [
-    {
-      "type": 0,
-      "value": "Quando qualcuno avvia un episodio, mette in pausa un episodio o un film, oppure apre Aggiornami, Silo invia il testo dei sottotitoli di quel titolo e degli episodi precedenti che riepiloga, insieme alle descrizioni di quegli episodi, al provider di IA per il testo impostato in Servizi IA (attualmente "
-    },
-    {
-      "type": 1,
-      "value": "provider"
-    },
-    {
-      "type": 0,
-      "value": "). Silo scrive i riepiloghi, li traduce nella lingua dell’app di chi guarda e li memorizza su questo server. Appena detto funziona anche senza questa opzione."
-    }
-  ],
-  "web.admin.common.libraryEditor.advanced.dialogueProcessingDescriptionNoProvider": [
-    {
-      "type": 0,
-      "value": "Quando qualcuno avvia un episodio, mette in pausa un episodio o un film, oppure apre Aggiornami, Silo invia il testo dei sottotitoli di quel titolo e degli episodi precedenti che riepiloga, insieme alle descrizioni di quegli episodi, al provider di IA per il testo impostato in Servizi IA. Silo scrive i riepiloghi, li traduce nella lingua dell’app di chi guarda e li memorizza su questo server. Appena detto funziona anche senza questa opzione."
     }
   ],
   "web.admin.common.libraryEditor.advanced.dialogueProcessingNoProviderEnabled": [
@@ -77858,7 +77838,7 @@
   "web.admin.settings.ai.features.watchCompanionDescription": [
     {
       "type": 0,
-      "value": "Offre a chi guarda Watch Companion nel player e “Aggiornami” nelle pagine dei titoli. “Appena detto” mostra le ultime battute pronunciate, senza IA. I riepiloghi e le domande in “Chiedi” richiedono anche il modello di testo e Understory attivato nelle impostazioni di ogni libreria."
+      "value": "Mostra i riepiloghi della storia, le ultime battute pronunciate e le risposte alle domande. Usa l’IA solo nelle librerie in cui è attivo anche Understory."
     }
   ],
   "web.admin.settings.ai.jobs.embeddings": [

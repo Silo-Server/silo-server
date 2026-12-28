@@ -27243,7 +27243,7 @@
   "web.admin.common.libraryEditor.advanced.dialogueAskWithProviderDescription": [
     {
       "type": 0,
-      "value": "Wenn jemand eine Folge startet, eine Folge oder einen Film pausiert oder „Catch me up“ öffnet, sendet Silo den Untertiteltext dieses Titels und der früheren Folgen, die zusammengefasst werden, sowie die Beschreibungen dieser Folgen an den Textanbieter, der unter KI-Dienste festgelegt ist (derzeit "
+      "value": "Erlaubt KI-Rückblicke und -Antworten für diese Mediathek. Beim Schauen und bei der Nutzung von Understory sendet Silo Untertiteltext, Beschreibungen von Folgen und die Fragen der Zuschauenden an "
     },
     {
       "type": 1,
@@ -27251,39 +27251,19 @@
     },
     {
       "type": 0,
-      "value": "). Silo erstellt daraus Zusammenfassungen, übersetzt sie in die App-Sprache der zuschauenden Person und speichert sie auf diesem Server. Wenn jemand in „Ask“ eine Frage stellt, sendet Silo die Frage und den Untertiteltext bis zur aktuellen Stelle in diesem Titel und seinen früheren Folgen an denselben Anbieter. Silo speichert weder die Frage noch die Antwort. „Just said“ funktioniert auch ohne diese Option."
+      "value": "."
     }
   ],
   "web.admin.common.libraryEditor.advanced.dialogueAskWithProviderUnnamedDescription": [
     {
       "type": 0,
-      "value": "Wenn jemand eine Folge startet, eine Folge oder einen Film pausiert oder „Catch me up“ öffnet, sendet Silo den Untertiteltext dieses Titels und der früheren Folgen, die zusammengefasst werden, sowie die Beschreibungen dieser Folgen an den Textanbieter, der unter KI-Dienste festgelegt ist. Silo erstellt daraus Zusammenfassungen, übersetzt sie in die App-Sprache der zuschauenden Person und speichert sie auf diesem Server. Wenn jemand in „Ask“ eine Frage stellt, sendet Silo die Frage und den Untertiteltext bis zur aktuellen Stelle in diesem Titel und seinen früheren Folgen an denselben Anbieter. Silo speichert weder die Frage noch die Antwort. „Just said“ funktioniert auch ohne diese Option."
+      "value": "Erlaubt KI-Rückblicke und -Antworten für diese Mediathek. Beim Schauen und bei der Nutzung von Understory sendet Silo Untertiteltext, Beschreibungen von Folgen und die Fragen der Zuschauenden an den Textanbieter, der unter KI-Dienste festgelegt ist."
     }
   ],
   "web.admin.common.libraryEditor.advanced.dialogueProcessing": [
     {
       "type": 0,
       "value": "Understory"
-    }
-  ],
-  "web.admin.common.libraryEditor.advanced.dialogueProcessingDescription": [
-    {
-      "type": 0,
-      "value": "Wenn jemand eine Folge startet, eine Folge oder einen Film pausiert oder „Auf den Stand bringen“ öffnet, sendet Silo den Untertiteltext dieses Titels und der früheren Folgen, die zusammengefasst werden, sowie die Beschreibungen dieser Folgen an den unter KI-Dienste eingerichteten Textanbieter (derzeit "
-    },
-    {
-      "type": 1,
-      "value": "provider"
-    },
-    {
-      "type": 0,
-      "value": "). Daraus entstehen Rückblicke, die in die App-Sprache der zuschauenden Person übersetzt und auf diesem Server gespeichert werden. „Gerade gesagt“ funktioniert auch ohne diese Option."
-    }
-  ],
-  "web.admin.common.libraryEditor.advanced.dialogueProcessingDescriptionNoProvider": [
-    {
-      "type": 0,
-      "value": "Wenn jemand eine Folge startet, eine Folge oder einen Film pausiert oder „Auf den Stand bringen“ öffnet, sendet Silo den Untertiteltext dieses Titels und der früheren Folgen, die zusammengefasst werden, sowie die Beschreibungen dieser Folgen an den unter KI-Dienste eingerichteten Textanbieter. Daraus entstehen Rückblicke, die in die App-Sprache der zuschauenden Person übersetzt und auf diesem Server gespeichert werden. „Gerade gesagt“ funktioniert auch ohne diese Option."
     }
   ],
   "web.admin.common.libraryEditor.advanced.dialogueProcessingNoProviderEnabled": [
@@ -70455,7 +70435,7 @@
   "web.admin.settings.ai.features.watchCompanionDescription": [
     {
       "type": 0,
-      "value": "Bietet Zuschauenden Watch Companion im Player und „Auf den Stand bringen“ auf Titelseiten. „Gerade gesagt“ zeigt die zuletzt gesprochenen Zeilen an, ohne KI. Rückblicke und Fragen unter „Fragen“ erfordern zusätzlich das Textmodell und die in den Einstellungen jeder Mediathek eingeschaltete Option Understory."
+      "value": "Zeigt Rückblicke auf die Handlung, die zuletzt gesprochenen Zeilen und Antworten auf Fragen an. Verwendet KI nur in Mediatheken, in denen Understory ebenfalls eingeschaltet ist."
     }
   ],
   "web.admin.settings.ai.jobs.embeddings": [

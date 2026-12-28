@@ -32447,7 +32447,7 @@
   "web.admin.common.libraryEditor.advanced.dialogueAskWithProviderDescription": [
     {
       "type": 0,
-      "value": "Keď niekto spustí epizódu, pozastaví epizódu alebo film alebo otvorí Zhrnutie deja, Silo odošle text titulkov z daného titulu a z predchádzajúcich epizód, ktoré zhrnutie pokrýva, spolu s popismi týchto epizód poskytovateľovi textovej AI nastavenému v časti Služby AI (aktuálne: "
+      "value": "Povolí zhrnutia a odpovede od AI pre túto knižnicu. Keď diváci pozerajú alebo používajú funkciu Understory, Silo odošle text titulkov, popisy epizód a ich otázky poskytovateľovi "
     },
     {
       "type": 1,
@@ -32455,39 +32455,19 @@
     },
     {
       "type": 0,
-      "value": "). Silo napíše zhrnutia, preloží ich do jazyka aplikácie diváka a uloží ich na tento server. Keď sa divák opýta v časti Otázky, Silo odošle rovnakému poskytovateľovi otázku a text titulkov až po miesto, kde sa divák nachádza v danom titule a jeho predchádzajúcich epizódach. Silo neukladá otázku ani odpoveď. Funkcia Práve zaznelo funguje aj bez tohto."
+      "value": "."
     }
   ],
   "web.admin.common.libraryEditor.advanced.dialogueAskWithProviderUnnamedDescription": [
     {
       "type": 0,
-      "value": "Keď niekto spustí epizódu, pozastaví epizódu alebo film alebo otvorí Zhrnutie deja, Silo odošle text titulkov z daného titulu a z predchádzajúcich epizód, ktoré zhrnutie pokrýva, spolu s popismi týchto epizód poskytovateľovi textovej AI nastavenému v časti Služby AI. Silo napíše zhrnutia, preloží ich do jazyka aplikácie diváka a uloží ich na tento server. Keď sa divák opýta v časti Otázky, Silo odošle rovnakému poskytovateľovi otázku a text titulkov až po miesto, kde sa divák nachádza v danom titule a jeho predchádzajúcich epizódach. Silo neukladá otázku ani odpoveď. Funkcia Práve zaznelo funguje aj bez tohto."
+      "value": "Povolí zhrnutia a odpovede od AI pre túto knižnicu. Keď diváci pozerajú alebo používajú funkciu Understory, Silo odošle text titulkov, popisy epizód a ich otázky poskytovateľovi textovej AI nastavenému v časti Služby AI."
     }
   ],
   "web.admin.common.libraryEditor.advanced.dialogueProcessing": [
     {
       "type": 0,
       "value": "Understory"
-    }
-  ],
-  "web.admin.common.libraryEditor.advanced.dialogueProcessingDescription": [
-    {
-      "type": 0,
-      "value": "Keď niekto spustí epizódu, pozastaví epizódu alebo film alebo otvorí Zhrnutie deja, Silo odošle text titulkov z daného titulu a z predchádzajúcich epizód, ktoré zhŕňa, spolu s popismi týchto epizód poskytovateľovi textovej AI nastavenému v časti Služby AI (aktuálne: "
-    },
-    {
-      "type": 1,
-      "value": "provider"
-    },
-    {
-      "type": 0,
-      "value": "). Vytvorí zhrnutia, preloží ich do jazyka aplikácie diváka a uloží ich na tomto serveri. Funkcia Práve odznelo funguje aj bez toho."
-    }
-  ],
-  "web.admin.common.libraryEditor.advanced.dialogueProcessingDescriptionNoProvider": [
-    {
-      "type": 0,
-      "value": "Keď niekto spustí epizódu, pozastaví epizódu alebo film alebo otvorí Zhrnutie deja, Silo odošle text titulkov z daného titulu a z predchádzajúcich epizód, ktoré zhŕňa, spolu s popismi týchto epizód poskytovateľovi textovej AI nastavenému v časti Služby AI. Vytvorí zhrnutia, preloží ich do jazyka aplikácie diváka a uloží ich na tomto serveri. Funkcia Práve odznelo funguje aj bez toho."
     }
   ],
   "web.admin.common.libraryEditor.advanced.dialogueProcessingNoProviderEnabled": [
@@ -85813,7 +85793,7 @@
   "web.admin.settings.ai.features.watchCompanionDescription": [
     {
       "type": 0,
-      "value": "Divákom poskytuje panel Watch Companion v prehrávači a „Zhrnutie deja“ na stránkach titulov. Karta „Práve odznelo“ zobrazuje posledné vyslovené repliky, bez použitia AI. Zhrnutia a otázky na karte „Otázky“ vyžadujú aj textový model a zapnutú možnosť Understory v nastaveniach každej knižnice."
+      "value": "Zobrazuje zhrnutia deja, posledné vyslovené repliky a odpovede na otázky. AI používa iba v knižniciach, v ktorých je zapnutá aj funkcia Understory."
     }
   ],
   "web.admin.settings.ai.jobs.embeddings": [
