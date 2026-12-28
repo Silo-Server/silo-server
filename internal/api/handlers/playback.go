@@ -1564,6 +1564,7 @@ func (h *PlaybackHandler) buildAdminHistoryEntry(
 		Watch:                  session.Watch,
 		DeviceID:               session.DeviceID,
 		DevicePlatform:         session.DevicePlatform,
+		Origin:                 session.Origin,
 		ClientName:             session.ClientName,
 		ClientVersion:          session.ClientVersion,
 		ClientBuild:            session.ClientBuild,
@@ -2240,6 +2241,7 @@ func fillEmptySessionFacts(session, live *playback.Session) {
 	fill(&session.ClientUserAgent, live.ClientUserAgent)
 	fill(&session.DeviceID, live.DeviceID)
 	fill(&session.DevicePlatform, live.DevicePlatform)
+	fill(&session.Origin, live.Origin)
 	session.IsJellyfinCompat = session.IsJellyfinCompat || live.IsJellyfinCompat
 	if session.Position < 0 {
 		session.Position = live.Position
@@ -2313,6 +2315,7 @@ func (h *PlaybackHandler) restoreReconstructedClient(ctx context.Context, card *
 	fill(&card.ClientUserAgent, live.ClientUserAgent)
 	fill(&card.DeviceID, live.DeviceID)
 	fill(&card.DevicePlatform, live.DevicePlatform)
+	fill(&card.Origin, live.Origin)
 	if len(card.AdaptationReasons) == 0 {
 		card.AdaptationReasons = live.AdaptationReasons
 	}

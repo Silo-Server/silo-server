@@ -440,6 +440,7 @@ func partyGuestStartRequest(req playback.StartRequestV3, p watchtogether.GuestPr
 	req.AllowAlternateVersions = new(false)
 	req.ProgressPersistence = playback.ProgressPersistenceClientV3
 	req.WatchPartyPreparation, req.MultipartStart, req.MediaTransport = nil, nil, ""
+	req.Origin = playback.PlayOriginLibraryV3
 	req.ClientFeatures = partyGuestFeatures(req.ClientFeatures)
 	return req
 }

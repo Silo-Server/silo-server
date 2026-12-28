@@ -55,6 +55,8 @@ vi.mock("@/components/Layout", () => ({ default: Shell }));
 vi.mock("@/pages/Home", () => ({ default: () => <Page name="Home" /> }));
 vi.mock("@/pages/Catalog", () => ({ default: () => <Page name="Search" /> }));
 vi.mock("@/pages/Calendar", () => ({ default: () => <Page name="Calendar" /> }));
+vi.mock("@/pages/tv/LiveTV", () => ({ default: () => <Page name="Guide" /> }));
+vi.mock("@/pages/tv/TVWatch", () => ({ default: () => <Page name="Player" /> }));
 vi.mock("@/lib/routeChunkPrefetch", () => ({
   prefetchRouteChunks: () => () => {},
   scheduleWhenIdle: () => () => {},

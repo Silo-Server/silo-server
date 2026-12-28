@@ -8,6 +8,7 @@ import (
 
 	"github.com/Silo-Server/silo-server/internal/playback"
 	"github.com/Silo-Server/silo-server/internal/streamtoken"
+	"github.com/Silo-Server/silo-server/internal/watchtogether"
 )
 
 // A guest's player sends no credential with subtitles and fonts, so their URLs
@@ -74,5 +75,14 @@ func TestPartyGuestSidecarsCarryTheStreamReference(t *testing.T) {
 	_, err = guests.withSidecarReferences(t.Context(), response("https://proxy.example/stream/token"))
 	if failure, ok := errors.AsType[*PlaybackOperationError](err); !ok || failure.Status != http.StatusServiceUnavailable {
 		t.Fatalf("error = %v, want 503", err)
+	}
+}
+
+// A play that names a TV channel follows its schedule and may switch files. A
+// guest's play is the party's title, whatever origin their request names.
+func TestPartyGuestStartIsNeverAChannelsPlay(t *testing.T) {
+	req := partyGuestStartRequest(playback.StartRequestV3{Origin: playback.PlayOriginTVV3}, watchtogether.GuestPrincipal{}, watchtogether.GuestStream{FileID: 7})
+	if req.FollowsSchedule() || req.FileID != 7 {
+		t.Fatalf("origin = %q, file = %d, want the party's file from the library", req.Origin, req.FileID)
 	}
 }

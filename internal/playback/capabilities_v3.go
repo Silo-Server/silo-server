@@ -607,8 +607,8 @@ func webPlaybackV3(request StartRequestV3) bool {
 
 // clientSelectsOriginalAudioTrackV3 is delivery-scoped because original HTTP
 // carries every source stream unchanged. A client that makes this claim maps
-// selected_tracks.audio.index onto its probed source inventory; clients that
-// do not keep the historical server-remux requirement for non-default audio.
+// selected_tracks.audio.index onto its probed source inventory; other clients get
+// the original only when it plays the selected track untouched.
 func clientSelectsOriginalAudioTrackV3(request StartRequestV3) bool {
 	delivery, ok := request.ClientPlaybackContext.Deliveries[DeliveryClassOriginalHTTPV3]
 	return ok && delivery.Enabled && delivery.SupportedOnDevice &&

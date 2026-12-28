@@ -217,7 +217,9 @@ export function useSettingsForm({ keys }: UseSettingsFormOptions) {
         !change.settingsSnapshot ||
         dirtyRef.current.has("ai.chat_model") ||
         dirtyRef.current.has("subtitle_ai.chat_model") ||
-        dirtyRef.current.has("ai.reasoning_effort")
+        dirtyRef.current.has("ai.reasoning_effort") ||
+        dirtyRef.current.has("watch_companion.chat_model") ||
+        dirtyRef.current.has("watch_companion.reasoning_effort")
       )
         return;
       try {

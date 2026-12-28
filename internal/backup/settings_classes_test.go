@@ -16,6 +16,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/ratelimit"
 	"github.com/Silo-Server/silo-server/internal/serveridentity"
 	"github.com/Silo-Server/silo-server/internal/serversettings"
+	"github.com/Silo-Server/silo-server/internal/tv"
 )
 
 // settingRegistry is every server setting the server's registries name: the
@@ -26,6 +27,7 @@ func settingRegistry() []string {
 	keys = append(keys, slices.Collect(maps.Keys(serversettings.SensitiveSettingKeys))...)
 	keys = append(keys, branding.AssetSettingKeys()...)
 	keys = append(keys, slices.Collect(maps.Keys(ratelimit.DefaultSettings()))...)
+	keys = append(keys, slices.Collect(maps.Keys(tv.DefaultSettings().Stored()))...)
 	keys = append(keys, AccessSettingKeys()...)
 	for _, r := range settingRoutes {
 		keys = append(keys, r.keys()...)
@@ -97,6 +99,17 @@ func TestEverySwitchSettingIsDecided(t *testing.T) {
 	for key := range restoredFlagSettings {
 		if def := settingDefault(key); def != "true" && def != "false" {
 			t.Errorf("restoredFlagSettings names %s, which is not a switch setting", key)
+		}
+	}
+}
+
+// TestSelectiveRestoreOffersAccessSettings: a selective restore skips a
+// setting no page of settingRulesByPage covers without listing it, so a new
+// access setting needs a page. Live TV is left to a full restore.
+func TestSelectiveRestoreOffersAccessSettings(t *testing.T) {
+	for key := range accessSettings {
+		if _, offered := RestorableSetting(key); !offered && !strings.HasPrefix(key, "tv.") {
+			t.Errorf("a selective restore drops %s: add it to a page of settingRulesByPage", key)
 		}
 	}
 }

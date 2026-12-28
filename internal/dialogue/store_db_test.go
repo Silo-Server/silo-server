@@ -112,7 +112,11 @@ const fixtureLanguage = "en"
 
 func (f *storeFixture) claim(t *testing.T, id int, node string, src Source) bool {
 	t.Helper()
-	ok, err := f.store.Claim(t.Context(), Key{id, fixtureLanguage}, node, fileIdentity(id), src)
+	rows, _, err := f.store.Status(t.Context(), []int{id}, fixtureLanguage)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ok, err := f.store.Claim(t.Context(), Key{id, fixtureLanguage}, node, fileIdentity(id), src, rows[id].UpdatedAt)
 	if err != nil {
 		t.Fatalf("Claim(file %d, %s): %v", id, node, err)
 	}
@@ -312,6 +316,18 @@ func (f *storeFixture) payloadsFollowTheOrderAsked(t *testing.T) {
 	if !slices.Equal(got, want) {
 		t.Fatalf("each ran for %d files in order %v, want the %d complete files in the order asked", len(got), got, len(want))
 	}
+
+	stopped := 0
+	err = f.store.Payloads(t.Context(), asked, fixtureLanguage, func(int, Identity, Source, []byte) error {
+		stopped++
+		if stopped == 5 {
+			return errStop
+		}
+		return nil
+	})
+	if err != nil || stopped != 5 {
+		t.Fatalf("after errStop: err = %v, each ran %d times; want nil and 5", err, stopped)
+	}
 }
 
 func (f *storeFixture) claimTakesARowOfAnotherSourceOrIdentity(t *testing.T) {
@@ -333,7 +349,8 @@ func (f *storeFixture) claimTakesARowOfAnotherSourceOrIdentity(t *testing.T) {
 			}
 			ident := fileIdentity(id)
 			ident.FileSize += c.grow
-			ok, err := f.store.Claim(t.Context(), Key{id, fixtureLanguage}, "n2", ident, c.src)
+			r, _ := f.row(t, id)
+			ok, err := f.store.Claim(t.Context(), Key{id, fixtureLanguage}, "n2", ident, c.src, r.UpdatedAt)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -410,7 +427,11 @@ type versionedWriters struct {
 
 func (w *versionedWriters) claim(t *testing.T, s *Store, id int, node string, src Source) bool {
 	t.Helper()
-	ok, err := s.Claim(t.Context(), Key{id, fixtureLanguage}, node, fileIdentity(id), src)
+	rows, _, err := s.Status(t.Context(), []int{id}, fixtureLanguage)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ok, err := s.Claim(t.Context(), Key{id, fixtureLanguage}, node, fileIdentity(id), src, rows[id].UpdatedAt)
 	if err != nil {
 		t.Fatalf("Claim(file %d, %s, version %d): %v", id, node, s.version, err)
 	}

@@ -424,6 +424,15 @@ func (h *ItemsHandler) HandleItem(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if genre, err := h.codec.DecodeStringID(EncodedIDGenre, rawID); err == nil {
+		h.handleNameItem(w, r, session, baseItemDTO{ID: rawID, Type: "Genre", Name: genre}, "genres")
+		return
+	}
+	if studio, err := h.codec.DecodeStringID(EncodedIDStudio, rawID); err == nil {
+		h.handleNameItem(w, r, session, baseItemDTO{ID: rawID, Type: "Studio", Name: studio}, "studios")
+		return
+	}
+
 	contentID, err := decodeContentID(h.codec, rawID)
 	if err != nil {
 		writeError(w, http.StatusNotFound, "NotFound", "Item not found")
@@ -452,21 +461,7 @@ func (h *ItemsHandler) HandleItem(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if strings.EqualFold(detail.Type, "episode") && detail.SeriesID != "" {
-		seriesImgCache := make(map[string]seriesImageSet)
-		h.enrichEpisodeSeriesImages(r.Context(), session, &dto, detail.SeriesID, seriesImgCache)
-		if detail.SeasonNumber != nil {
-			season, seasonErr := h.content.GetSeason(r.Context(), session, detail.SeriesID, *detail.SeasonNumber, nil)
-			if seasonErr == nil && season != nil {
-				dto.SeasonID = h.codec.EncodeStringID(EncodedIDSeason, season.ContentID)
-				dto.SeasonName = season.Title
-				dto.ParentID = dto.SeasonID
-				h.mapper.applySeasonPrimaryImage(&dto, seriesImageSet{
-					ContentID:  season.ContentID,
-					PosterURL:  season.PosterURL,
-					PosterPath: season.PosterPath,
-				})
-			}
-		}
+		h.applyEpisodeParents(r.Context(), session, &dto, detail)
 	}
 	writeJSONWithETag(w, r, dto)
 }
@@ -540,6 +535,32 @@ func (h *ItemsHandler) populateDetailSubtitles(ctx context.Context, detail *upst
 			}
 		}
 	}
+}
+
+// handleNameItem answers a genre or studio ID. Jellyfin Web's genre and studio
+// pages request it before listing the titles. A name on no title the viewer can
+// see reads as unknown, as a person does. This counts titles because the genre
+// and studio lists are capped, so a name missing from them can still be visible.
+// Browse filters split names on "|", so a name containing one can't be checked,
+// or listed by its own page, and also reads as unknown.
+func (h *ItemsHandler) handleNameItem(w http.ResponseWriter, r *http.Request, session *Session, item baseItemDTO, browseParam string) {
+	if strings.Contains(item.Name, "|") {
+		writeError(w, http.StatusNotFound, "NotFound", "Item not found")
+		return
+	}
+	titles, err := h.content.BrowseItems(r.Context(), session, url.Values{
+		browseParam: {item.Name}, "limit": {"1"}, "count_only": {"true"},
+	})
+	if err != nil {
+		writeCompatUpstreamError(w, err)
+		return
+	}
+	if titles.Total == 0 {
+		writeError(w, http.StatusNotFound, "NotFound", "Item not found")
+		return
+	}
+	item.ServerID = h.mapper.serverID
+	writeJSONWithETag(w, r, item)
 }
 
 // handlePersonItem serves GET /Items/{id} when the ID decodes as a person.
@@ -2808,7 +2829,7 @@ func (h *ItemsHandler) HandleNextUp(w http.ResponseWriter, r *http.Request) {
 
 	// Parse date cutoff
 	if rawCutoff := qp.Get("nextUpDateCutoff"); rawCutoff != "" {
-		if t, err := time.Parse(time.RFC3339, rawCutoff); err == nil {
+		if t, err := parseJellyfinDate(rawCutoff); err == nil {
 			q.DateCutoff = &t
 		}
 	}
@@ -4565,31 +4586,44 @@ func sliceBaseItems(items []baseItemDTO, startIndex, limit int) []baseItemDTO {
 	return slicePage(items, startIndex, limit)
 }
 
-// enrichEpisodeSeriesImages looks up the parent series poster/backdrop and
-// applies them to an episode DTO. The cache avoids repeated lookups when
-// multiple episodes belong to the same series.
-func (h *ItemsHandler) enrichEpisodeSeriesImages(ctx context.Context, session *Session, dto *baseItemDTO, seriesContentID string, cache map[string]seriesImageSet) {
-	if seriesContentID == "" || dto.SeriesID == "" {
+// applyEpisodeParents points an episode DTO at its series' artwork and at its
+// season, from what the episode's own detail already loaded.
+func (h *ItemsHandler) applyEpisodeParents(ctx context.Context, session *Session, dto *baseItemDTO, detail *upstreamItemDetail) {
+	h.mapper.applySeriesImages(dto, seriesImageSet{
+		ContentID:    detail.SeriesID,
+		PosterURL:    detail.SeriesPosterURL,
+		PosterPath:   detail.SeriesPosterPath,
+		BackdropURL:  detail.BackdropURL,
+		BackdropPath: detail.BackdropPath,
+		LogoURL:      compatPresignImage(h.detailSvc, ctx, detail.SeriesLogoPath, "logo", ""),
+		LogoPath:     detail.SeriesLogoPath,
+		ThumbPath:    detail.SeriesThumbPath,
+	})
+	if detail.SeasonNumber == nil {
 		return
 	}
-	imgs, ok := cache[seriesContentID]
-	if !ok {
-		detail, err := h.content.GetItemDetail(ctx, session, seriesContentID, nil)
-		if err == nil {
-			imgs = seriesImageSet{
-				ContentID:    detail.ContentID,
-				PosterURL:    detail.PosterURL,
-				PosterPath:   detail.PosterPath,
-				BackdropURL:  detail.BackdropURL,
-				BackdropPath: detail.BackdropPath,
-				LogoURL:      detail.LogoURL,
-				LogoPath:     detail.LogoPath,
-				ThumbPath:    detail.ThumbPath,
-			}
+	season := detail.Season
+	// An episode moved to a season that has no row keeps the season it came
+	// from, so a stored season counts only under the episode's own number.
+	// GetSeason stands in for a season without a row.
+	if season == nil || season.SeasonNumber != *detail.SeasonNumber {
+		var err error
+		season, err = h.content.GetSeason(ctx, session, detail.SeriesID, *detail.SeasonNumber, nil)
+		if err != nil || season == nil {
+			return
 		}
-		cache[seriesContentID] = imgs
+	} else {
+		// At GetSeason's size: an artwork plugin may not answer for every size.
+		season.PosterURL = compatPresignImage(h.detailSvc, ctx, season.PosterPath, "poster", compatCardImageSize)
 	}
-	h.mapper.applySeriesImages(dto, imgs)
+	dto.SeasonID = h.codec.EncodeStringID(EncodedIDSeason, season.ContentID)
+	dto.SeasonName = season.Title
+	dto.ParentID = dto.SeasonID
+	h.mapper.applySeasonPrimaryImage(dto, seriesImageSet{
+		ContentID:  season.ContentID,
+		PosterURL:  season.PosterURL,
+		PosterPath: season.PosterPath,
+	})
 }
 
 func max(value, fallback int) int {

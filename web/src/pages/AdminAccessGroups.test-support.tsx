@@ -17,6 +17,7 @@ export const GROUP = {
   audio_transcode_allowed: true,
   watch_party_guests_allowed: true,
   max_streams: 1,
+  conditional_live_streams: -1,
   max_transcodes: 0,
   max_remote_stream_bitrate_kbps: 0,
   max_local_stream_bitrate_kbps: 0,

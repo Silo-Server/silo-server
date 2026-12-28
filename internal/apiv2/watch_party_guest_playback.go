@@ -139,7 +139,7 @@ func registerWatchPartyGuestPlayback(reg *Registry) {
 				return nil, p
 			}
 			view, err := service.Progress(ctx, guest, caller, string(in.SessionID), handlers.PlaybackProgressCommand{Sequence: in.Body.Sequence, Position: in.Body.Position, IsPaused: in.Body.IsPaused})
-			return playbackMutation(view, err)
+			return playbackMutation(ctx, in.SessionID, view, err)
 		})
 
 	Register(reg, op(http.MethodDelete, "/{session_id}", opStopWatchPartyGuestPlayback,
@@ -154,7 +154,7 @@ func registerWatchPartyGuestPlayback(reg *Registry) {
 				return nil, p
 			}
 			view, err := service.Stop(ctx, guest, caller, string(in.SessionID), command)
-			return playbackMutation(view, err)
+			return playbackMutation(ctx, in.SessionID, view, err)
 		})
 
 	event := op(http.MethodPost, "/route-events", opReportWatchPartyGuestRouteEvent,

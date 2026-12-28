@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/Silo-Server/silo-server/internal/access"
 	"github.com/Silo-Server/silo-server/internal/api/handlers"
 	"github.com/Silo-Server/silo-server/internal/auth"
 	"github.com/Silo-Server/silo-server/internal/auth/passwordhash"
@@ -207,6 +208,9 @@ func invitationProblem(err error, public bool) *Problem {
 			WithErrors(ProblemError{Location: locationBody + ".email", Code: codeInvalid, Detail: "Enter a valid email address, like name@example.com."})
 	case errors.Is(err, invitations.ErrInvalidEmail), errors.Is(err, invitations.ErrAdminGrouped):
 		return NewProblem(TypeValidationFailed, "Invalid invitation configuration.")
+	case errors.Is(err, access.ErrGroupNotFound):
+		return NewProblem(TypeValidationFailed, "The request did not pass validation; see errors.").
+			WithErrors(ProblemError{Location: locationBody + ".access_group_id", Code: codeInvalid, Detail: "Access group does not exist."})
 	case errors.Is(err, invitations.ErrRoleNotAllowed):
 		return NewProblem(TypePermissionDenied, "The requested role is not allowed.")
 	case errors.Is(err, auth.ErrLocalLoginDisabled):

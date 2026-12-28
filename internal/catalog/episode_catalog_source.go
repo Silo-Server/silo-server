@@ -62,6 +62,8 @@ const episodeCatalogSelectBody = `(
 		COALESCE(NULLIF(e.runtime, 0), COALESCE(si.runtime, 0)) AS runtime,
 		COALESCE(e.overview, '') AS overview,
 		''::text AS tagline,
+		e.overview_language,
+		''::text AS tagline_language,
 		e.rating_imdb,
 		e.rating_tmdb,
 		NULL::integer AS rating_rt_critic,
@@ -137,6 +139,10 @@ const episodeCatalogActiveLibraryExists = `EXISTS (
 	)`
 
 var episodeCatalogBaseRelation = fmt.Sprintf(episodeCatalogSelectBody, episodeCatalogActiveLibraryExists)
+
+// Only an unrestricted History query joined to the viewer's own watches
+// can name an episode after its last library membership was removed.
+var episodeHistoryBaseRelation = fmt.Sprintf(episodeCatalogSelectBody, "TRUE")
 
 func isEpisodeCatalogScope(scope string) bool {
 	return scope == "episode"

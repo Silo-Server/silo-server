@@ -38,12 +38,14 @@ const (
 var grantedRefusedRecap = grantedApp(decideRefused(reasonRefusedRecap))
 
 // WatchRecapService is the slice of *handlers.WatchCompanionHandler that the
-// Watch Companion's recaps use. It is nil while recaps are not wired.
+// Watch Companion's recaps and questions use. It is nil while they are not
+// wired.
 type WatchRecapService interface {
 	TextProvider(ctx context.Context) companion.Provider
 	WatchCompanion(ctx context.Context, v handlers.ItemViewer, id string, fileID int, q handlers.WatchCompanionQuery) (handlers.WatchCompanionView, error)
 	WatchCompanionEarlier(ctx context.Context, v handlers.ItemViewer, id string, fileID int, q handlers.WatchEarlierQuery, cursor func(language string) (*companion.Place, error)) (handlers.WatchEarlierView, error)
 	RequestWatchRecap(ctx context.Context, v handlers.ItemViewer, id string, req handlers.WatchRecapRequest) (companion.Section, error)
+	Ask(ctx context.Context, v handlers.ItemViewer, id string, req handlers.WatchAskRequest) (handlers.WatchAskView, error)
 }
 
 // WatchCompanionInput is the getWatchCompanion request.
@@ -101,14 +103,14 @@ type WatchTranslation struct {
 
 // WatchRecapSection is one recap as the viewer sees it.
 type WatchRecapSection struct {
-	State             string             `json:"state" enum:"not_started,preparing,ready,empty,failed,off" doc:"not_started: nothing is stored for the viewer's sources and none is being written; preparing: a recap is being written, ask again soon; ready: bullets (events on So far) holds the recap; empty: the playing file has no earlier episode to recap, see reason; failed: the last attempt failed and the server waits retry_after_seconds before trying again; off: the library is disabled or not opted in, or no AI provider can write recaps because none is set or the selected ChatGPT account is usage-paused, needs sign-in or is plan-ineligible. On So far it is the state of the point asked for, which events may stand in for with an earlier stored point"`
-	Reason            string             `json:"reason,omitempty" enum:"nothing_earlier,not_an_episode,not_a_premiere" doc:"Why an empty section is empty"`
+	State             string             `json:"state" enum:"not_started,preparing,ready,empty,failed,off" doc:"not_started: nothing is stored for the viewer's sources and none is being written; preparing: a recap is being written, ask again soon; ready: bullets (events on So far) holds the recap; empty: the playing file has no earlier episode to recap, or on So far has no subtitles the server can read, see reason; failed: the last attempt failed and the server waits retry_after_seconds before trying again; off: the library is disabled or not opted in, or no AI provider can write recaps because none is set or the selected ChatGPT account is usage-paused, needs sign-in or is plan-ineligible. On So far it is the state of the point asked for, which events may stand in for with an earlier stored point"`
+	Reason            string             `json:"reason,omitempty" enum:"nothing_earlier,not_an_episode,not_a_premiere,no_subtitles" doc:"Why an empty section is empty"`
 	RetryAfterSeconds *int               `json:"retry_after_seconds,omitempty" doc:"Seconds until a failed recap is tried again"`
 	Language          string             `json:"language,omitempty" doc:"The language the recap is written in, as a BCP 47 tag" example:"en"`
 	Translation       *WatchTranslation  `json:"translation,omitempty" doc:"Present on a ready recap whose language differs from the viewer's app language; absent when the viewer needs no translation or asked for the original. While ready, the text of bullets and events is the translation; the cited lines and times are the recap's"`
 	Bullets           []WatchRecapBullet `json:"bullets,omitempty" doc:"The recap, four to six bullets, when ready"`
 	Range             *WatchRecapRange   `json:"range,omitempty" doc:"On Last season: the episodes the recap covers"`
-	UpToSeconds       *int               `json:"up_to_seconds,omitempty" doc:"On So far: the point events stand for, in seconds, a multiple of 30; absent while nothing is stored for the file" example:"1200"`
+	UpToSeconds       *int               `json:"up_to_seconds,omitempty" doc:"On So far, the point represented by displayed events, in seconds and a multiple of 30. Absent when there are no events, including empty responses even if a recap was stored before the subtitle was removed." example:"1200"`
 	Exact             *bool              `json:"exact,omitempty" doc:"On So far, with up_to_seconds: true when that point is the one asked for, false when an earlier stored point stands in while the asked one is written"`
 	Events            []WatchSoFarEvent  `json:"events,omitempty" doc:"On So far: two to five events of what happened up to up_to_seconds, in order"`
 }
@@ -240,18 +242,21 @@ func (reg *Registry) watchRecaps() (WatchRecapService, *Problem) {
 	return reg.deps.WatchRecaps, nil
 }
 
-// watchTextProvider reads the capability's two provider members at once: the
-// text_provider state, and whether recaps are offered (the capability is
-// available, a text provider works and the session may ask). With no recap
-// service, or with the capability not available, no recap runs and no text is
-// sent, so the state is none and the provider is not read.
-func (reg *Registry) watchTextProvider(ctx context.Context) (state string, recaps bool) {
-	if reg.watchCompanionState() != StateAvailable || reg.deps.WatchRecaps == nil {
-		return string(companion.ProviderNone), false
+// watchTextProvider reads the capability's three provider members at once: the
+// text_provider state, and whether recaps and questions are offered (the
+// capability is available, a text provider works and the session may call the
+// operation). With no recap service, or with the capability not available,
+// neither runs and no text is sent, so the state is none and the provider is
+// not read.
+func (reg *Registry) watchTextProvider(ctx context.Context, companionState string) (state string, recaps, ask bool) {
+	if companionState != StateAvailable || reg.deps.WatchRecaps == nil {
+		return string(companion.ProviderNone), false, false
 	}
 	provider := reg.deps.WatchRecaps.TextProvider(ctx)
-	recaps = provider.Usable && reg.permittedFor(judgedKind(claimsFrom(ctx)), []string{opRequestWatchCompanionRecap})
-	return string(provider.State), recaps
+	permitted := func(operation string) bool {
+		return provider.Usable && reg.permittedFor(judgedKind(claimsFrom(ctx)), []string{operation})
+	}
+	return string(provider.State), permitted(opRequestWatchCompanionRecap), permitted(opAskWatchCompanion)
 }
 
 func (reg *Registry) getWatchCompanion(ctx context.Context, in *WatchCompanionInput) (*WatchCompanionOutput, error) {
@@ -423,6 +428,8 @@ func recapRequestPoint(body WatchRecapRequestBody, req *handlers.WatchRecapReque
 			return validationProblem(locationBodyAtSeconds, codeRequired, "expected the paused position for a so_far recap")
 		}
 		req.At = time.Duration(math.Round(*body.AtSeconds * float64(time.Second)))
+	} else if body.AtSeconds != nil {
+		return validationProblem(locationBodyAtSeconds, codeInvalid, "expected at_seconds with kind so_far only")
 	}
 	return nil
 }
@@ -446,7 +453,7 @@ func watchRecapProblem(err error) *Problem {
 	var apiErr *handlers.APIError
 	switch {
 	case errors.Is(err, companion.ErrLibraryOff):
-		return NewProblem(TypeCapabilityDisabled, "The Watch Companion is turned off for this library.")
+		return NewProblem(TypeCapabilityDisabled, "The Watch Companion is turned off for this server or library.")
 	case errors.Is(err, companion.ErrNoProvider):
 		return NewProblem(TypeCapabilityNotConfigured, "No AI provider can write recaps right now.")
 	case errors.As(err, &apiErr) && apiErr.Status == http.StatusBadRequest && apiErr.Field != "":

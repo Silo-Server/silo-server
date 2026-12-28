@@ -12,6 +12,7 @@ window.HTMLElement.prototype.scrollIntoView ??= () => {};
 const settingsFormMock = vi.fn();
 const createStorageTransitionMock = vi.fn();
 const sourceHealthMock = vi.fn();
+const transitionJobs: { data: unknown[] } = { data: [] };
 
 vi.mock("@/hooks/useSettingsForm", () => ({
   useSettingsForm: (options: { keys: string[] }) => settingsFormMock(options),
@@ -52,7 +53,7 @@ vi.mock("@/hooks/queries/admin/settings", () => ({
 }));
 
 vi.mock("@/hooks/queries/admin/taskJobs", () => ({
-  useAdminTaskJobs: () => ({ data: [], isFetching: false, refetch: vi.fn() }),
+  useAdminTaskJobs: () => ({ ...transitionJobs, isFetching: false, refetch: vi.fn() }),
 }));
 
 const serverStatus: {
@@ -150,6 +151,7 @@ describe("StorageSettings", () => {
     serverStatus.isPending = false;
     serverStatus.isError = false;
     serverStatus.refetch.mockReset();
+    transitionJobs.data = [];
     sourceHealthMock.mockReset();
     mockUncheckedSourceHealth();
   });
@@ -310,5 +312,26 @@ describe("StorageSettings", () => {
     await userEvent.clear(input);
     expect(form.resetValue).toHaveBeenCalledWith("s3.public_access_key");
     expect(form.setValue).not.toHaveBeenCalledWith("s3.public_access_key", "");
+  });
+
+  it.each([
+    ["not_writable", /Silo can’t write to the new folder/],
+    ["from_a_newer_server", /Couldn’t verify the destination storage/],
+  ])("explains a failed migration with reason %s", (failure_reason, text) => {
+    transitionJobs.data = [
+      {
+        id: "failed-transition",
+        status: "failed",
+        result_payload: {
+          phase: "failed",
+          failure_category: "target_check_failed",
+          failure_reason,
+        },
+      },
+    ];
+    stageForm({});
+    render(<StorageSettings />);
+
+    expect(screen.getByText(text)).toBeVisible();
   });
 });

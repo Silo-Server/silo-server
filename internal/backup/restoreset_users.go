@@ -22,6 +22,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/historyimport"
 	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/playback"
+	"github.com/Silo-Server/silo-server/internal/tv"
 )
 
 // UserDocument is users/<account id>.json: one account, its profiles with
@@ -58,24 +59,36 @@ type AccountEntry struct {
 	// Effective is the account's resolved policy in the backup, against its
 	// group, with the backup's library ids.
 	Effective EffectivePolicy `json:"effective_policy"`
+	// ReservedLiveStreams is the account's own; a backup made before it has none.
+	ReservedLiveStreams int `json:"reserved_live_streams,omitempty"`
+	// LiveStreamPriority is the account's own; a backup made before it has none.
+	LiveStreamPriority *int `json:"live_stream_priority,omitempty"`
+	// LiveTVTargets holds "all" or the digests of the targets granted
+	// through the group and account. Empty means none. Only a legacy
+	// document can omit the field, when every account had access.
+	LiveTVTargets []string `json:"live_tv_targets,omitzero"`
 }
 
 // AccountPolicy is an account's policy overrides. LibraryIDs null inherits
 // and an empty list grants no library.
 type AccountPolicy struct {
-	LibraryIDs                 []int   `json:"library_ids"`
-	MaxPlaybackQuality         *string `json:"max_playback_quality"`
-	MaxStreams                 *int    `json:"max_streams"`
-	MaxTranscodes              *int    `json:"max_transcodes"`
-	MaxRemoteStreamBitrateKbps *int    `json:"max_remote_stream_bitrate_kbps"`
-	MaxLocalStreamBitrateKbps  *int    `json:"max_local_stream_bitrate_kbps"`
-	TranscodeAllowed           *bool   `json:"transcode_allowed"`
-	AudioTranscodeAllowed      *bool   `json:"audio_transcode_allowed"`
-	MaxProfiles                *int    `json:"max_profiles"`
-	DownloadAllowed            *bool   `json:"download_allowed"`
-	DownloadTranscodeAllowed   *bool   `json:"download_transcode_allowed"`
-	RequestsAllowed            *bool   `json:"requests_allowed"`
-	WatchPartyGuestsAllowed    *bool   `json:"watch_party_guests_allowed"`
+	LibraryIDs             []int   `json:"library_ids"`
+	MaxPlaybackQuality     *string `json:"max_playback_quality"`
+	MaxStreams             *int    `json:"max_streams"`
+	ConditionalLiveStreams *int    `json:"conditional_live_streams,omitempty"`
+	// OldMaxLiveStreams is the one limit a backup made before the two counts
+	// has, 0 being unlimited. It is read and never written.
+	OldMaxLiveStreams          *int  `json:"max_live_streams,omitempty"`
+	MaxTranscodes              *int  `json:"max_transcodes"`
+	MaxRemoteStreamBitrateKbps *int  `json:"max_remote_stream_bitrate_kbps"`
+	MaxLocalStreamBitrateKbps  *int  `json:"max_local_stream_bitrate_kbps"`
+	TranscodeAllowed           *bool `json:"transcode_allowed"`
+	AudioTranscodeAllowed      *bool `json:"audio_transcode_allowed"`
+	MaxProfiles                *int  `json:"max_profiles"`
+	DownloadAllowed            *bool `json:"download_allowed"`
+	DownloadTranscodeAllowed   *bool `json:"download_transcode_allowed"`
+	RequestsAllowed            *bool `json:"requests_allowed"`
+	WatchPartyGuestsAllowed    *bool `json:"watch_party_guests_allowed"`
 }
 
 // GroupEntry is an access group's name and policy in the backup.
@@ -94,6 +107,8 @@ type GroupPolicy struct {
 	TranscodeAllowed           bool     `json:"transcode_allowed"`
 	AudioTranscodeAllowed      bool     `json:"audio_transcode_allowed"`
 	MaxStreams                 int      `json:"max_streams"`
+	ConditionalLiveStreams     *int     `json:"conditional_live_streams,omitempty"`
+	OldMaxLiveStreams          int      `json:"max_live_streams,omitempty"`
 	MaxTranscodes              int      `json:"max_transcodes"`
 	MaxRemoteStreamBitrateKbps int      `json:"max_remote_stream_bitrate_kbps"`
 	MaxLocalStreamBitrateKbps  int      `json:"max_local_stream_bitrate_kbps"`
@@ -115,6 +130,10 @@ type EffectivePolicy struct {
 	TranscodeAllowed           bool     `json:"transcode_allowed"`
 	AudioTranscodeAllowed      bool     `json:"audio_transcode_allowed"`
 	MaxStreams                 int      `json:"max_streams"`
+	ReservedLiveStreams        int      `json:"reserved_live_streams,omitempty"`
+	ConditionalLiveStreams     *int     `json:"conditional_live_streams,omitempty"`
+	OldMaxLiveStreams          int      `json:"max_live_streams,omitempty"`
+	LiveStreamPriority         *int     `json:"live_stream_priority,omitempty"`
 	MaxTranscodes              int      `json:"max_transcodes"`
 	MaxRemoteStreamBitrateKbps int      `json:"max_remote_stream_bitrate_kbps"`
 	MaxLocalStreamBitrateKbps  int      `json:"max_local_stream_bitrate_kbps"`
@@ -342,25 +361,45 @@ func exportUserIsolated(ctx context.Context, tx pgx.Tx, account AccountEntry) ([
 	}
 	// A document the reader would refuse makes the whole set unreadable, so
 	// it is checked as the reader checks it and left out here instead.
-	var written UserDocument
-	if err := decodeStrict(data, &written); err != nil {
+	written, err := decodeUserDocument(data, restoreSetVersion)
+	if err != nil {
 		return nil, nil, err
 	}
-	if _, err := validateUserDocument(&written); err != nil {
+	if _, err := checkUserDocument(written); err != nil {
 		return nil, nil, &exportError{part: "document", err: fmt.Errorf("the restore set reader would refuse it: %w", err)}
 	}
 	return data, blobs, nil
 }
 
 func readBackupAccounts(ctx context.Context, tx pgx.Tx) ([]AccountEntry, error) {
+	allowances, err := tableExists(ctx, tx, "tv_access_allowances")
+	if err != nil {
+		return nil, err
+	}
+	// A snapshot taken before the live stream counts has one limit or none.
+	hasLiveLimit, err := columnExists(ctx, tx, "users", "reserved_live_streams")
+	if err != nil {
+		return nil, err
+	}
+	liveUser, liveGroup := "0, NULL::integer, NULL::integer", "NULL::integer"
+	if hasLiveLimit {
+		liveUser = "u.reserved_live_streams, u.conditional_live_streams, u.live_stream_priority"
+		liveGroup = "g.conditional_live_streams"
+	} else if hadLimit, err := columnExists(ctx, tx, "users", "max_live_streams"); err != nil {
+		return nil, err
+	} else if hadLimit {
+		// 0 was unlimited, as the migration to the two counts reads it.
+		liveUser = "0, CASE WHEN u.max_live_streams = 0 THEN -1 ELSE u.max_live_streams END, NULL::integer"
+		liveGroup = "CASE WHEN g.max_live_streams = 0 THEN -1 ELSE g.max_live_streams END"
+	}
 	rows, err := tx.Query(ctx, `
 		SELECT u.id, COALESCE(u.username, ''), COALESCE(u.email, ''), COALESCE(u.password_hash, ''), u.local_password_login_enabled,
-			u.password_change_required, u.enabled, u.role, u.permissions, u.library_ids, u.max_playback_quality, u.max_streams,
+			u.password_change_required, u.enabled, u.role, u.permissions, u.library_ids, u.max_playback_quality, u.max_streams, `+liveUser+`,
 			u.max_transcodes, u.max_remote_stream_bitrate_kbps, u.max_local_stream_bitrate_kbps, u.transcode_allowed,
 			u.audio_transcode_allowed, u.max_profiles, u.download_allowed, u.download_transcode_allowed, u.requests_allowed, u.watch_party_guests_allowed,
 			g.name, g.library_ids, g.max_playback_quality, g.download_allowed, g.download_transcode_allowed, g.transcode_allowed,
-			g.audio_transcode_allowed, g.max_streams, g.max_transcodes, g.max_remote_stream_bitrate_kbps, g.max_local_stream_bitrate_kbps,
-			g.max_profiles, g.allowed_permissions, g.requests_allowed, g.watch_party_guests_allowed
+			g.audio_transcode_allowed, g.max_streams, `+liveGroup+`, g.max_transcodes, g.max_remote_stream_bitrate_kbps, g.max_local_stream_bitrate_kbps,
+			g.max_profiles, g.allowed_permissions, g.requests_allowed, g.watch_party_guests_allowed, `+tvAccountTargetsSQL(allowances)+`
 		FROM users u LEFT JOIN access_groups g ON g.id = u.access_group_id
 		ORDER BY u.id`)
 	if err != nil {
@@ -375,13 +414,13 @@ func readBackupAccounts(ctx context.Context, tx pgx.Tx) ([]AccountEntry, error) 
 		var gLibraries []int
 		var gPermissions []string
 		var gDownload, gDownloadTranscode, gTranscode, gAudio, gRequests, gGuests *bool
-		var gStreams, gTranscodes, gRemote, gLocal, gProfiles *int
+		var gStreams, gConditional, gTranscodes, gRemote, gLocal, gProfiles *int
 		if err := rows.Scan(&a.ID, &a.Username, &a.Email, &a.PasswordHash, &a.LocalPasswordLoginEnabled, &a.PasswordChangeRequired, &a.Enabled,
-			&a.Role, &a.Permissions, &p.LibraryIDs, &p.MaxPlaybackQuality, &p.MaxStreams, &p.MaxTranscodes, &p.MaxRemoteStreamBitrateKbps,
+			&a.Role, &a.Permissions, &p.LibraryIDs, &p.MaxPlaybackQuality, &p.MaxStreams, &a.ReservedLiveStreams, &p.ConditionalLiveStreams, &a.LiveStreamPriority, &p.MaxTranscodes, &p.MaxRemoteStreamBitrateKbps,
 			&p.MaxLocalStreamBitrateKbps, &p.TranscodeAllowed, &p.AudioTranscodeAllowed, &p.MaxProfiles, &p.DownloadAllowed,
 			&p.DownloadTranscodeAllowed, &p.RequestsAllowed, &p.WatchPartyGuestsAllowed,
-			&name, &gLibraries, &quality, &gDownload, &gDownloadTranscode, &gTranscode, &gAudio, &gStreams, &gTranscodes, &gRemote, &gLocal,
-			&gProfiles, &gPermissions, &gRequests, &gGuests); err != nil {
+			&name, &gLibraries, &quality, &gDownload, &gDownloadTranscode, &gTranscode, &gAudio, &gStreams, &gConditional, &gTranscodes, &gRemote, &gLocal,
+			&gProfiles, &gPermissions, &gRequests, &gGuests, &a.LiveTVTargets); err != nil {
 			return nil, err
 		}
 		if a.Permissions == nil {
@@ -393,7 +432,7 @@ func readBackupAccounts(ctx context.Context, tx pgx.Tx) ([]AccountEntry, error) 
 		if name != nil {
 			g := GroupPolicy{LibraryIDs: gLibraries, MaxPlaybackQuality: deref(quality), DownloadAllowed: deref(gDownload),
 				DownloadTranscodeAllowed: deref(gDownloadTranscode), TranscodeAllowed: deref(gTranscode), AudioTranscodeAllowed: deref(gAudio),
-				MaxStreams: deref(gStreams), MaxTranscodes: deref(gTranscodes), MaxRemoteStreamBitrateKbps: deref(gRemote),
+				MaxStreams: deref(gStreams), ConditionalLiveStreams: gConditional, MaxTranscodes: deref(gTranscodes), MaxRemoteStreamBitrateKbps: deref(gRemote),
 				MaxLocalStreamBitrateKbps: deref(gLocal), MaxProfiles: deref(gProfiles), AllowedPermissions: gPermissions, RequestsAllowed: deref(gRequests), WatchPartyGuestsAllowed: gGuests}
 			if a.Role != models.RoleAdmin {
 				a.Group = &GroupEntry{Name: *name, Policy: g}
@@ -422,7 +461,8 @@ func allowedUnlessSet(v *bool) bool { return v == nil || *v }
 func (a AccountEntry) user() *models.User {
 	p := a.Policy
 	return &models.User{ID: a.ID, Role: a.Role, Permissions: a.Permissions, LibraryIDs: p.LibraryIDs, MaxPlaybackQuality: p.MaxPlaybackQuality,
-		MaxStreams: p.MaxStreams, MaxTranscodes: p.MaxTranscodes, MaxRemoteStreamBitrateKbps: p.MaxRemoteStreamBitrateKbps,
+		MaxStreams: p.MaxStreams, ReservedLiveStreams: a.ReservedLiveStreams, ConditionalLiveStreams: p.conditionalLiveStreams(), LiveStreamPriority: liveStreamPriority(a.LiveStreamPriority),
+		MaxTranscodes: p.MaxTranscodes, MaxRemoteStreamBitrateKbps: p.MaxRemoteStreamBitrateKbps,
 		MaxLocalStreamBitrateKbps: p.MaxLocalStreamBitrateKbps, TranscodeAllowed: p.TranscodeAllowed, AudioTranscodeAllowed: p.AudioTranscodeAllowed,
 		MaxProfiles: p.MaxProfiles, DownloadAllowed: p.DownloadAllowed, DownloadTranscodeAllowed: p.DownloadTranscodeAllowed,
 		RequestsAllowed: p.RequestsAllowed, WatchPartyGuestsAllowed: p.WatchPartyGuestsAllowed}
@@ -431,22 +471,52 @@ func (a AccountEntry) user() *models.User {
 func (g GroupPolicy) access() access.GroupPolicy {
 	return access.GroupPolicy{LibraryIDs: g.LibraryIDs, MaxPlaybackQuality: g.MaxPlaybackQuality, DownloadAllowed: g.DownloadAllowed,
 		DownloadTranscodeAllowed: g.DownloadTranscodeAllowed, TranscodeAllowed: g.TranscodeAllowed, AudioTranscodeAllowed: g.AudioTranscodeAllowed,
-		MaxStreams: g.MaxStreams, MaxTranscodes: g.MaxTranscodes, MaxRemoteStreamBitrateKbps: g.MaxRemoteStreamBitrateKbps,
+		MaxStreams: g.MaxStreams, ConditionalLiveStreams: conditionalLiveStreams(g.ConditionalLiveStreams, g.OldMaxLiveStreams), MaxTranscodes: g.MaxTranscodes, MaxRemoteStreamBitrateKbps: g.MaxRemoteStreamBitrateKbps,
 		MaxLocalStreamBitrateKbps: g.MaxLocalStreamBitrateKbps, MaxProfiles: g.MaxProfiles, AllowedPermissions: g.AllowedPermissions,
 		RequestsAllowed: g.RequestsAllowed, WatchPartyGuestsAllowed: allowedUnlessSet(g.WatchPartyGuestsAllowed)}
+}
+
+// conditionalLiveStreams is the conditional count of a backup's policy. One
+// without it has the single limit of before, 0 being unlimited, or was made
+// before that.
+func conditionalLiveStreams(conditional *int, oldLimit int) int {
+	switch {
+	case conditional != nil:
+		return *conditional
+	case oldLimit > 0:
+		return oldLimit
+	}
+	return models.UnlimitedLiveStreams
+}
+
+func (p AccountPolicy) conditionalLiveStreams() *int {
+	if p.ConditionalLiveStreams == nil && p.OldMaxLiveStreams != nil {
+		return new(conditionalLiveStreams(nil, *p.OldMaxLiveStreams))
+	}
+	return p.ConditionalLiveStreams
+}
+
+// liveStreamPriority is a backup's priority; one made before it has the default.
+func liveStreamPriority(stored *int) int {
+	if stored == nil {
+		return models.DefaultLiveStreamPriority
+	}
+	return *stored
 }
 
 func effectivePolicyOf(p access.EffectiveUserPolicy) EffectivePolicy {
 	return EffectivePolicy{LibraryIDs: p.LibraryIDs, MaxPlaybackQuality: p.MaxPlaybackQuality, DownloadAllowed: p.DownloadAllowed,
 		DownloadTranscodeAllowed: p.DownloadTranscodeAllowed, TranscodeAllowed: p.TranscodeAllowed, AudioTranscodeAllowed: p.AudioTranscodeAllowed,
-		MaxStreams: p.MaxStreams, MaxTranscodes: p.MaxTranscodes, MaxRemoteStreamBitrateKbps: p.MaxRemoteStreamBitrateKbps,
+		MaxStreams: p.MaxStreams, ReservedLiveStreams: p.ReservedLiveStreams, ConditionalLiveStreams: new(p.ConditionalLiveStreams),
+		LiveStreamPriority: new(p.LiveStreamPriority), MaxTranscodes: p.MaxTranscodes, MaxRemoteStreamBitrateKbps: p.MaxRemoteStreamBitrateKbps,
 		MaxLocalStreamBitrateKbps: p.MaxLocalStreamBitrateKbps, MaxProfiles: p.MaxProfiles, Permissions: p.Permissions, RequestsAllowed: p.RequestsAllowed, WatchPartyGuestsAllowed: &p.WatchPartyGuestsAllowed}
 }
 
 func (p EffectivePolicy) access() access.EffectiveUserPolicy {
 	return access.EffectiveUserPolicy{LibraryIDs: p.LibraryIDs, MaxPlaybackQuality: p.MaxPlaybackQuality, DownloadAllowed: p.DownloadAllowed,
 		DownloadTranscodeAllowed: p.DownloadTranscodeAllowed, TranscodeAllowed: p.TranscodeAllowed, AudioTranscodeAllowed: p.AudioTranscodeAllowed,
-		MaxStreams: p.MaxStreams, MaxTranscodes: p.MaxTranscodes, MaxRemoteStreamBitrateKbps: p.MaxRemoteStreamBitrateKbps,
+		MaxStreams: p.MaxStreams, ReservedLiveStreams: p.ReservedLiveStreams, ConditionalLiveStreams: conditionalLiveStreams(p.ConditionalLiveStreams, p.OldMaxLiveStreams),
+		LiveStreamPriority: liveStreamPriority(p.LiveStreamPriority), MaxTranscodes: p.MaxTranscodes, MaxRemoteStreamBitrateKbps: p.MaxRemoteStreamBitrateKbps,
 		MaxLocalStreamBitrateKbps: p.MaxLocalStreamBitrateKbps, MaxProfiles: p.MaxProfiles, Permissions: p.Permissions, RequestsAllowed: p.RequestsAllowed, WatchPartyGuestsAllowed: allowedUnlessSet(p.WatchPartyGuestsAllowed)}
 }
 
@@ -516,18 +586,23 @@ func readBackupProfiles(ctx context.Context, tx pgx.Tx, userID int) ([]ProfileEn
 	return out, rows.Err()
 }
 
-// readItemRefs describes each distinct content id: a movie or series, an
-// episode with its series, or, for an id the catalog does not hold, the id
-// alone.
+// readItemRefs describes every item named by an administrative backup.
 func readItemRefs(ctx context.Context, q queryer, ids []string) ([]ItemRef, error) {
 	list := slices.Compact(slices.Sorted(slices.Values(ids)))
+	return describeItemRefs(ctx, q, list, list)
+}
+
+// describeItemRefs returns a reference for every distinct ID in list, but
+// fetches catalog metadata only for lookup. Missing and inaccessible items
+// both carry just their content ID.
+func describeItemRefs(ctx context.Context, q queryer, list, lookup []string) ([]ItemRef, error) {
 	if len(list) == 0 {
 		return []ItemRef{}, nil
 	}
 	found := map[string]ItemRef{}
 	rows, err := q.Query(ctx, `
 		SELECT content_id, type, COALESCE(title, ''), COALESCE(year, 0), COALESCE(imdb_id, ''), COALESCE(tmdb_id, ''), COALESCE(tvdb_id, '')
-		FROM media_items WHERE content_id = ANY($1)`, list)
+		FROM media_items WHERE content_id = ANY($1)`, lookup)
 	if err != nil {
 		return nil, fmt.Errorf("describing items: %w", err)
 	}
@@ -549,7 +624,7 @@ func readItemRefs(ctx context.Context, q queryer, ids []string) ([]ItemRef, erro
 			e.series_id, COALESCE(s.title, ''), COALESCE(s.year, 0),
 			COALESCE(s.imdb_id, ''), COALESCE(s.tmdb_id, ''), COALESCE(s.tvdb_id, '')
 		FROM episodes e LEFT JOIN media_items s ON s.content_id = e.series_id
-		WHERE e.content_id = ANY($1)`, list)
+		WHERE e.content_id = ANY($1)`, lookup)
 	if err != nil {
 		return nil, fmt.Errorf("describing episodes: %w", err)
 	}
@@ -606,7 +681,7 @@ func (p *restoreSetParser) decodeUsers(spec sectionSpec) (int, error) {
 	// Documents decode and validate ahead on other cores; what they add to
 	// the set is recorded here, in order.
 	loads := loadAhead(len(ids), func(i int) int64 { return p.files[names[i]].Size }, func(i int) (checked, error) {
-		doc, err := decodeUserFile(p.userFiles[names[i]], p.files[names[i]].SHA256)
+		doc, err := decodeUserFile(p.userFiles[names[i]], p.files[names[i]].SHA256, p.index.Version)
 		if err != nil {
 			return checked{}, fmt.Errorf("%s: %w", names[i], err)
 		}
@@ -735,6 +810,13 @@ func validateAccountEntry(a AccountEntry) error {
 		return fmt.Errorf("account %d lists too many permissions", a.ID)
 	case a.Group != nil && (strings.TrimSpace(a.Group.Name) == "" || len(a.Group.Name) > maxAccountField):
 		return fmt.Errorf("account %d names an invalid group", a.ID)
+	case len(a.LiveTVTargets) > 2*tv.MaxAllowances:
+		return fmt.Errorf("account %d lists more Live targets than a group and an account may hold", a.ID)
+	}
+	for _, key := range a.LiveTVTargets {
+		if key != tvReachAll && !sha256Hex.MatchString(key) {
+			return fmt.Errorf("account %d lists an invalid Live target", a.ID)
+		}
 	}
 	return nil
 }
