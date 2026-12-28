@@ -64,9 +64,9 @@ func (h *Hub) SessionReader(ctx context.Context, sessionID string, delay livetv.
 		v.stopReading()
 		// The probe and the first map in the ring can already differ. A reader that
 		// waits over a redial goes by what that one found.
-		accepts := func(p mpegts.Program) bool {
+		accepts := func(p mpegts.Program, picture pictureFormat) bool {
 			latest := in.found.Load()
-			return p.Video.Codec == latest.VideoCodec && p.Audio.Codec == latest.AudioCodec && !p.Others && !p.Encrypted
+			return p.Video.Codec == latest.VideoCodec && p.Audio.Codec == latest.AudioCodec && !p.Others && !p.Encrypted && picture.is(*latest)
 		}
 		v.reading = ring.DirectReader(min(h.behindLocked(in, delay), most), most, v.caps.Direct.Interlaced, accepts)
 		return v.reading, nil

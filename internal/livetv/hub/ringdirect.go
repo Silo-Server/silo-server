@@ -183,11 +183,11 @@ func (r *Ring) readDirect(seq uint64, offset int, p []byte, at start, found bool
 	pcrPID := program.PCRPID
 	jumped := pcrPID != 0 && uint16(p[1]&0x1f)<<8|uint16(p[2]) == pcrPID && d.sample(p)
 	switch unit := r.scanner.unitStart; {
-	case (r.scanner.changed || resized) && r.scanner.unit && held(unit):
+	case resized && r.scanner.unit && held(unit):
 		// The picture being read brought the change: the new stretch has it.
 		pos, _ := position(unit)
 		d.cut(unit.seq, pos)
-	case r.scanner.changed, resized, other, jumped:
+	case resized, other, jumped:
 		d.cut(seq, d.written+int64(offset))
 	}
 }
@@ -197,7 +197,7 @@ func (r *Ring) readDirect(seq uint64, offset int, p []byte, at start, found bool
 // than most. With no such start it waits for one. It ends with io.EOF where the
 // stream breaks, when it is not the stream that accepts takes, when it has
 // fallen behind by most, and once a picture was interlaced unless it takes those.
-func (r *Ring) DirectReader(behind, most time.Duration, interlaced bool, accepts func(mpegts.Program) bool) livetv.RingReader {
+func (r *Ring) DirectReader(behind, most time.Duration, interlaced bool, accepts func(mpegts.Program, pictureFormat) bool) livetv.RingReader {
 	return &directReader{ring: r, behind: behind, most: most, interlaced: interlaced, accepts: accepts, done: make(chan struct{})}
 }
 
@@ -205,7 +205,7 @@ type directReader struct {
 	ring         *Ring
 	behind, most time.Duration
 	interlaced   bool
-	accepts      func(mpegts.Program) bool
+	accepts      func(mpegts.Program, pictureFormat) bool
 	done         chan struct{}
 	close        sync.Once
 
@@ -260,7 +260,7 @@ func (d *directReader) Next(ctx context.Context) ([]byte, error) {
 		}
 		if d.stretch == nil {
 			if at, ok := r.direct.pick(d.behind, d.most, r.limit); ok {
-				if !d.accepts(r.direct.program) {
+				if !d.accepts(r.direct.program, r.scanner.format) {
 					r.direct.reformed = true
 				}
 				if r.direct.reformed {

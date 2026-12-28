@@ -2,7 +2,6 @@ package hub
 
 import (
 	"bytes"
-	"fmt"
 	"slices"
 
 	"github.com/Silo-Server/silo-server/internal/livetv"
@@ -57,11 +56,13 @@ type startScanner struct {
 	// spsIDs and ppsIDs are the parameter sets the unit carries (a PPS with
 	// the SPS it names); slicePPS is the PPS its picture names, -1 until read.
 	width, height int
-	// format is what else of the picture a decoder may not take: its depth and
-	// chroma. formats are those of the H.264 parameter sets by id, of which only
-	// the one a picture names counts.
-	format  string
+	// format is that of the pictures that come now, none until one is known.
+	format pictureFormat
+	// formats are those of the H.264 parameter sets by id, and ppsSPS the one each
+	// picture parameter set names. A picture can use sets that came long before it,
+	// and a stream can send sets that no picture uses.
 	formats map[int]pictureFormat
+	ppsSPS  map[int]int
 	// interlaced is set once a picture was, and stays.
 	interlaced bool
 	spsIDs     []int
@@ -99,8 +100,9 @@ const (
 	maxSetBytes     = 512
 	maxHEVCSetBytes = 4096
 	maxHEVCSets     = 64
-	// maxSPS is how many H.264 parameter sets there can be at once.
+	// maxSPS and maxPPS are how many H.264 parameter sets there can be at once.
 	maxSPS = 32
+	maxPPS = 256
 	// pesHeaderBytes is the fixed part of a PES header, up to and with its
 	// optional header's length.
 	pesHeaderBytes = 9
@@ -115,7 +117,7 @@ type start struct {
 }
 
 func newStartScanner() *startScanner {
-	return &startScanner{videoPID: -1, formats: map[int]pictureFormat{}}
+	return &startScanner{videoPID: -1, formats: map[int]pictureFormat{}, ppsSPS: map[int]int{}}
 }
 
 // packet reads the packet at offset in block seq, and answers a start it
@@ -123,6 +125,13 @@ func newStartScanner() *startScanner {
 func (s *startScanner) packet(seq uint64, offset int, p []byte) (at start, found bool) {
 	pid := uint16(p[1]&0x1f)<<8 | uint16(p[2])
 	pusi := p[1]&0x40 != 0
+	if p[1]&transportError != 0 {
+		if int(pid) == s.videoPID {
+			// Nothing it holds is to be believed, nor what its unit goes on with.
+			s.inPES, s.code, s.zeros, s.picHeader, s.nal, s.sei = false, codeNone, 0, 0, s.nal[:0], s.sei[:0]
+		}
+		return start{}, false
+	}
 	control := p[3] >> 4 & 0x3
 	payload := 4
 	if control&0x2 != 0 {
@@ -136,7 +145,9 @@ func (s *startScanner) packet(seq uint64, offset int, p []byte) (at start, found
 	if s.tables.Read(pid, pusi, p, body) {
 		if program := s.tables.Current; !program.SameStreams(before) {
 			s.changed, s.unit, s.inPES = true, false, false
-			s.width, s.height, s.format, s.lastSets = 0, 0, "", nil
+			s.width, s.height, s.format, s.lastSets = 0, 0, pictureFormat{}, nil
+			clear(s.formats)
+			clear(s.ppsSPS)
 			s.videoPID, s.videoType, s.hevc = -1, program.Video.Type, program.Video.Codec == codecHEVC
 			s.audioOnly = program.Number != 0 && program.Video.Codec == ""
 			switch {
@@ -145,11 +156,6 @@ func (s *startScanner) packet(seq uint64, offset int, p []byte) (at start, found
 			}
 		}
 	} else if int(pid) == s.videoPID {
-		if p[1]&transportError != 0 {
-			// Nothing it holds is to be believed, nor what its unit goes on with.
-			s.inPES, s.code, s.zeros, s.picHeader, s.nal, s.sei = false, codeNone, 0, 0, s.nal[:0], s.sei[:0]
-			return start{}, false
-		}
 		switch {
 		case pusi && s.unit && !s.picture:
 			// What came so far (parameter sets, a sequence header) is
@@ -265,6 +271,10 @@ func (s *startScanner) payload(pusi bool, data []byte) {
 			s.sei = append(s.sei, b)
 		case s.code == codeNAL && len(s.nal) < s.nalMax:
 			s.nal = append(s.nal, b)
+			if s.videoType == streamTypeH264 && (s.nalType == 1 || s.nalType == 5) && len(s.nal) == s.nalMax {
+				// A picture can be one slice: its sets are looked up before it is over.
+				s.endCode()
+			}
 		}
 		if s.picHeader > 0 {
 			// The second byte of an MPEG-2 picture header holds its type.
@@ -307,6 +317,10 @@ func (s *startScanner) header(b byte) {
 			s.code, s.nal, s.nalType, s.nalMax = codeNAL, s.nal[:0], mpeg2Extension, maxNALBytes
 		case 0x00:
 			s.picHeader, s.picture = 2, true
+			if s.sequence && s.format.depth == 0 {
+				// A header without an extension: MPEG-1's format, as the probe has it.
+				s.reformat(pictureFormat{depth: 8, chroma: livetv.Chroma420})
+			}
 		}
 		return
 	}
@@ -363,18 +377,30 @@ func (s *startScanner) hevcSet(set []byte) {
 // mpeg2Extension is nalType for an extension of MPEG-2's headers.
 const mpeg2Extension = 1
 
-// pictureFormat is what a header says of its pictures beside their size.
+// pictureFormat is what of its pictures a decoder may not take. The size is left
+// out for MPEG-2, whose header is judged by itself (mpeg2Size).
 type pictureFormat struct {
-	format     string // depth and chroma
-	interlaced bool
+	width, height, depth int
+	chroma               livetv.ChromaFormat
+	interlaced           bool
+}
+
+// is reports the format a stream was found to have, whatever its scan. One that
+// is not known yet, or never is, is no other.
+func (f pictureFormat) is(found livetv.StreamInfo) bool {
+	return f.depth == 0 || f.depth == found.BitDepth && f.chroma == found.Chroma &&
+		(f.width == 0 || f.width == found.Width && f.height == found.Height)
 }
 
 // reformat takes the format of the pictures that come now. Broadcasters go from
 // interlaced pictures to whole ones and back: that alone changes nothing for a
 // player that takes both.
 func (s *startScanner) reformat(now pictureFormat) {
-	s.resized = s.resized || s.format != "" && s.format != now.format
-	s.format, s.interlaced = now.format, s.interlaced || now.interlaced
+	s.interlaced = s.interlaced || now.interlaced
+	before := s.format
+	before.interlaced = now.interlaced
+	s.resized = s.resized || s.format.depth != 0 && before != now
+	s.format = now
 }
 
 // mpeg2Size reads the picture's size, which a sequence header begins with.
@@ -408,7 +434,9 @@ func (s *startScanner) endCode() {
 			if s.nalType != mpeg2Extension {
 				s.mpeg2Size(s.nal)
 			} else if len(s.nal) > 1 && s.nal[0]>>4 == 1 { // of the sequence
-				s.reformat(pictureFormat{fmt.Sprint(s.nal[1] >> 1 & 0x3), s.nal[1]&0x8 == 0})
+				if chroma := mpegts.Chroma(uint32(s.nal[1]>>1) & 3); chroma != "" {
+					s.reformat(pictureFormat{depth: 8, chroma: chroma, interlaced: s.nal[1]&0x8 == 0})
+				}
 			}
 			s.nal = s.nal[:0]
 			break
@@ -419,7 +447,7 @@ func (s *startScanner) endCode() {
 		if s.nalType == 7 {
 			if mpegts.ParseSPS(s.nal, &picture) == nil {
 				if s.width != 0 && (s.width != picture.Width || s.height != picture.Height) {
-					s.changed, s.resized = true, true
+					s.changed = true
 				}
 				s.width, s.height = picture.Width, picture.Height
 			}
@@ -430,14 +458,17 @@ func (s *startScanner) endCode() {
 		case s.nalType == 7:
 			s.spsIDs = append(s.spsIDs, id)
 			if picture.Width > 0 && id < maxSPS {
-				s.formats[id] = pictureFormat{fmt.Sprint(picture.BitDepth, picture.Chroma), picture.Interlaced}
+				s.formats[id] = pictureFormat{picture.Width, picture.Height, picture.BitDepth, picture.Chroma, picture.Interlaced}
 			}
 		case s.nalType == 8:
 			s.ppsIDs = append(s.ppsIDs, [2]int{id, names})
+			if id < maxPPS {
+				s.ppsSPS[id] = names
+			}
 		case s.slicePPS < 0:
 			s.slicePPS = names
-			for _, set := range s.ppsIDs {
-				if used, ok := s.formats[set[1]]; ok && set[0] == names {
+			if set, ok := s.ppsSPS[names]; ok {
+				if used, ok := s.formats[set]; ok {
 					s.reformat(used)
 				}
 			}

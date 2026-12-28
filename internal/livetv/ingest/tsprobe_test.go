@@ -842,7 +842,9 @@ func TestProbeLeavesOutDamagedPackets(t *testing.T) {
 	damaged := bytes.Clone(stream)
 	at := bytes.Index(damaged, []byte{0, 0, 1, 0xb5})
 	damaged[at+5] |= 0x08 // progressive
-	damaged[at/tsBytes*tsBytes+1] |= 0x80
+	pkt := damaged[at/tsBytes*tsBytes:]
+	pkt[1] |= 0x80
+	pkt[3] |= 0xC0 // as if scrambled
 	if p, err := probeStream(t.Context(), bytes.NewReader(damaged), nil); err != nil || p.info != sound.info {
 		t.Errorf("%+v, %v; want %+v", p.info, err, sound.info)
 	}

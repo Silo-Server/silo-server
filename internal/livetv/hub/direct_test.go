@@ -3,12 +3,14 @@ package hub
 import (
 	"context"
 	"errors"
+	"io"
 	"slices"
 	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/Silo-Server/silo-server/internal/livetv"
+	"github.com/Silo-Server/silo-server/internal/livetv/internal/mpegts"
 )
 
 // broadcast is a stream that has to be converted for every player but one that
@@ -224,10 +226,24 @@ func TestADirectReaderWaitsOverARedialToAnotherStream(t *testing.T) {
 		t.Fatal(err)
 	}
 	found := livetv.StreamInfo{VideoCodec: "h264", Width: 1920, Height: 1080, BitDepth: 8, Chroma: livetv.Chroma420, AudioCodec: "aac", AudioType: 0x0f}
+	if err := mpegts.ParseSPS(sps[5:], &found); err != nil { // the pictures that come are of this
+		t.Fatal(err)
+	}
 	f.hub.feedState(in, livetv.FeedReady, found, ready)
 	groups(t, ring, 0, 2)
 	if got, err := drain(t, rr); pictures(got) != 2 || !errors.Is(err, context.DeadlineExceeded) || ring.reformed() {
 		t.Errorf("%d pictures, %v, reformed %t", pictures(got), err, ring.reformed())
+	}
+	// A probe that read a set no picture uses does not put them in their place.
+	f.hub.feedState(in, livetv.FeedReconnecting, livetv.StreamInfo{}, ready)
+	found.Height += 8
+	f.hub.feedState(in, livetv.FeedReady, found, ready)
+	if rr, err = f.hub.SessionReader(t.Context(), "tv", livetv.StartDelay{}, time.Hour); err != nil {
+		t.Fatal(err)
+	}
+	groups(t, ring, 0, 2)
+	if got, err := drain(t, rr); len(got) > 0 || !errors.Is(err, io.EOF) || !ring.reformed() {
+		t.Errorf("other pictures than were found: %d bytes, %v", len(got), err)
 	}
 }
 
