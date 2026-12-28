@@ -176,9 +176,10 @@ export class DiskBuffer {
     this.closeStore();
   }
 
-  /** Goes on without the disk: hls.js gets its own buffer lengths back. */
-  private giveUp(): void {
+  /** Deletes what is stored and goes on without the disk: hls.js gets its own buffer lengths back. */
+  clear(): void {
     this.restoreMemory?.();
+    this.download?.abort.abort();
     this.closeStore();
     this.transport?.onChange({ bytes: 0, ranges: [] });
   }
@@ -381,7 +382,7 @@ export class DiskBuffer {
         // The browser allows less than it said: live within what it took.
         console.warn("[disk buffer] write failed", error);
         this.limit = this.bytes * 0.9;
-        if (this.limit < MIN_LIMIT_BYTES) this.giveUp();
+        if (this.limit < MIN_LIMIT_BYTES) this.clear();
         return false;
       }
       if (this.store !== store) return false;

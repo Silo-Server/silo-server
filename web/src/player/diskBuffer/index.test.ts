@@ -192,6 +192,24 @@ describe("DiskBuffer", () => {
     huge.buffer.destroy();
   });
 
+  it("deletes what it holds when cleared, and leaves loading to the server", async () => {
+    const destroyed = vi.spyOn(store, "destroy");
+    const fetch = vi.fn(async () => new Response(new ArrayBuffer(MIB)));
+    vi.stubGlobal("fetch", fetch);
+    const { buffer, hls, load } = start(500 * MIB, 2);
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(fetch).toHaveBeenCalledTimes(2);
+
+    buffer.clear();
+    expect(destroyed).toHaveBeenCalledOnce();
+    expect(hls.config.maxBufferLength).toBe(120);
+    load(0);
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(networkLoads).toHaveLength(1);
+    expect(fetch).toHaveBeenCalledTimes(2);
+    buffer.destroy();
+  });
+
   it("gives hls.js its buffer back when the browser stores nothing", async () => {
     vi.spyOn(console, "warn").mockImplementation(() => {});
     store.put = async () => {

@@ -463,8 +463,8 @@ interface VideoPlayerProps {
 
 const EXIT_PROGRESS_FLUSH_TIMEOUT_MS = 1_000;
 // How far ahead the disk buffer downloads a transcode, which the server encodes
-// for this viewer only. A copy of the original costs it far less, so that one
-// fills the whole limit.
+// for this viewer only. A remux that copies the video costs it far less, even
+// one that converts the audio, so that one fills the whole limit.
 const TRANSCODE_DISK_AHEAD_SECONDS = 300;
 // MediaError.MEDIA_ERR_NETWORK: the media was usable, then fetching it failed.
 const MEDIA_ERR_NETWORK = 2;
@@ -3180,6 +3180,7 @@ export function VideoPlayer({
   // The last transport's disk buffer. The next transport takes it when the
   // stream is the same one, as after a subtitle change; otherwise it goes.
   const parkedDiskBufferRef = useRef<{ stream: string; buffer: DiskBuffer } | null>(null);
+  const activeDiskBufferRef = useRef<DiskBuffer | null>(null);
   // The address as the server issued it, which it repeats only for the stream
   // already playing. The player's own adds the login token, which changes.
   const diskBufferStream = JSON.stringify([
@@ -3187,6 +3188,13 @@ export function VideoPlayer({
     plan.effective_media_file_id,
     plan.stream.url,
     plan.selected_tracks.audio?.index,
+    // A signed address changes with these. One that names only the session
+    // does not, and a new encode numbers its segments like the old.
+    plan.delivery,
+    plan.effective_recipe,
+    plan.transformations,
+    plan.timeline.stream_origin_seconds,
+    plan.subtitle.mode === "burn_in" ? plan.selected_tracks.subtitle?.index : null,
   ]);
   const isLiveChannel = live !== undefined;
 
@@ -3688,6 +3696,7 @@ export function VideoPlayer({
             hls.loadSource(effectiveStreamUrl);
             hls.attachMedia(video);
             hlsRef.current = hls;
+            activeDiskBufferRef.current = diskBuffer;
             diskBuffer?.attach({
               hls,
               video,
@@ -3896,6 +3905,7 @@ export function VideoPlayer({
       }
       if (diskBuffer) {
         diskBuffer.detach();
+        activeDiskBufferRef.current = null;
         parkedDiskBufferRef.current = { stream: diskBufferStream, buffer: diskBuffer };
       }
       setDiskBuffered(null);
@@ -4158,6 +4168,8 @@ export function VideoPlayer({
       if (endStateRef.current !== "playing") return;
       endStateRef.current = "ended";
       setHasEnded(true);
+      // The setting promises this. Seeking back plays from the server.
+      activeDiskBufferRef.current?.clear();
       // Flush progress so the server records the final position.
       flushWatchProgressRef.current().catch(() => {});
       // Use ref to get the latest callback, avoiding stale closure issues

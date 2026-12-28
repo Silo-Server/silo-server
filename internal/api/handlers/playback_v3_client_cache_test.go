@@ -21,16 +21,17 @@ import (
 func TestPrepareTransportV3ClientCacheListsTheWholeTitle(t *testing.T) {
 	const resume, runtime = 1800.0, 5400.0
 	for _, test := range []struct {
-		name       string
-		indexed    bool
-		planned    bool
-		stopStatus int
-		wantStarts []float64
+		name           string
+		indexedSeconds float64
+		planned        bool
+		stopStatus     int
+		wantStarts     []float64
 	}{
-		{"planned", true, true, http.StatusNoContent, []float64{0}},
-		{"no keyframe index", false, false, http.StatusNoContent, []float64{resume}},
-		{"node keeps its own playlist", true, false, http.StatusNoContent, []float64{0, resume}},
-		{"node does not confirm the stop", true, false, http.StatusServiceUnavailable, []float64{0}},
+		{"planned", runtime, true, http.StatusNoContent, []float64{0}},
+		{"no keyframe index", 0, false, http.StatusNoContent, []float64{resume}},
+		{"node keeps its own playlist", runtime, false, http.StatusNoContent, []float64{0, resume}},
+		{"video ends before the position", resume, false, http.StatusNoContent, []float64{resume}},
+		{"node does not confirm the stop", runtime, false, http.StatusServiceUnavailable, []float64{0}},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			var starts []float64
@@ -61,7 +62,7 @@ func TestPrepareTransportV3ClientCacheListsTheWholeTitle(t *testing.T) {
 			policy.RemuxExecution = config.PlaybackExecutionPreferTranscode
 			handler.PlaybackConfig = func() config.PlaybackConfig { return config.PlaybackConfig{Routing: policy} }
 			stubCopySeekAnchorV3(handler)
-			handler.copyPlannable = func(context.Context, playback.TranscodeOpts) bool { return test.indexed }
+			handler.plannedCopySeconds = func(context.Context, playback.TranscodeOpts) float64 { return test.indexedSeconds }
 			duration := runtime
 			plan := &playback.PlanV3{
 				PlanID: "plan:cache", Delivery: playback.DeliveryRemuxHLSV3,
@@ -129,5 +130,52 @@ func TestRefusedClientCacheCopyFallsBackToTheOriginal(t *testing.T) {
 		func() (playback.PlannerInputV3, bool) { return input, true }, copied, refusal)
 	if !ok || original.Plan.Delivery != playback.DeliveryOriginalHTTPV3 {
 		t.Fatalf("fallback = %v %s, want the original file", ok, playback.ExplainPlannerResultV3(original))
+	}
+}
+
+// A route that needs HLS anyway still plays on nodes from before keyframe
+// playlists, which do not acknowledge the request.
+func TestPrepareTransportV3ClientCachePlaysOnAnOldNode(t *testing.T) {
+	const resume = 1800.0
+	var asked []bool
+	var origins []float64
+	remote := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.URL.Path == "/hw-capabilities":
+			writeJSON(w, http.StatusOK, playback.HWAccelInfo{})
+		case r.Method == http.MethodPost && r.URL.Path == "/transcode/start":
+			var req transcodenode.TranscodeStartRequest
+			if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+				t.Error(err)
+			}
+			asked, origins = append(asked, req.KeyframePlaylist), append(origins, req.StreamOriginSeconds)
+			writeJSON(w, http.StatusAccepted, transcodenode.TranscodeStartResponse{
+				Status: "started", CopyFMP4RecipeVersion: req.CopyFMP4RecipeVersion, ThrottleSeconds: req.ThrottleSeconds,
+			})
+		default:
+			w.WriteHeader(http.StatusNoContent)
+		}
+	}))
+	defer remote.Close()
+	handler := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0))
+	handler.JWTSecret = "test-secret"
+	handler.NodeKeys = nodeauthtest.SameKey("test-secret")
+	handler.NodePlanner = staticNodePlannerV3{plan: nodepool.Plan{TranscodeNode: &nodepool.Node{URL: remote.URL}}}
+	policy := config.DefaultPlaybackRoutingPolicy()
+	policy.RemuxExecution = config.PlaybackExecutionWorkerOnly
+	handler.PlaybackConfig = func() config.PlaybackConfig { return config.PlaybackConfig{Routing: policy} }
+	stubCopySeekAnchorV3(handler)
+	handler.plannedCopySeconds = func(context.Context, playback.TranscodeOpts) float64 { return 5400 }
+	plan := &playback.PlanV3{PlanID: "plan:old", Delivery: playback.DeliveryRemuxHLSV3, Timeline: playback.TimelineV3{SourceStartSeconds: resume}}
+	transport, transportErr := handler.prepareTransportV3(httptest.NewRequest(http.MethodPost, "/", nil),
+		&playback.Session{ID: "session-old", UserID: 7, ProfileID: "profile-1"}, v3HandlerFixtureFile(t),
+		playback.PlannerResultV3{Plan: plan, PlayMethod: playback.PlayRemux, TargetAudioCodec: "aac"},
+		mediaAuthModeV3{hlsClientCache: true})
+	if transportErr != nil {
+		t.Fatalf("prepare transport: %#v", transportErr)
+	}
+	defer transport.rollback()
+	if asked[len(asked)-1] || origins[len(origins)-1] != resume || plan.Timeline.StreamOriginSeconds != resume {
+		t.Fatalf("keyframe playlist asked %v from %v, timeline %+v; want a last plain resume at %v", asked, origins, plan.Timeline, resume)
 	}
 }

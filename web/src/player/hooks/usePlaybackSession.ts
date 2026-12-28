@@ -633,14 +633,20 @@ export function usePlaybackSession(
     [probe, browserEngine.capabilities],
   );
   const isLiveChannel = live !== undefined;
+  // Read again for each title, since the player can stay mounted between two,
+  // and never within one: a changed context asks for a new plan.
+  const [diskBuffer, setDiskBuffer] = useState({ requestKey, on: diskBufferLimitBytes() > 0 });
+  if (diskBuffer.requestKey !== requestKey) {
+    setDiskBuffer({ requestKey, on: diskBufferLimitBytes() > 0 });
+  }
   const clientPlaybackContext = useMemo(
     () =>
       buildClientPlaybackContextV3(probe, browserEngine.capabilities, {
         reopensProgressiveAtPosition: true,
         // A TV channel is never buffered on disk.
-        buffersOnDisk: !isLiveChannel && diskBufferLimitBytes() > 0,
+        buffersOnDisk: !isLiveChannel && diskBuffer.on,
       }),
-    [probe, browserEngine.capabilities, isLiveChannel],
+    [probe, browserEngine.capabilities, isLiveChannel, diskBuffer.on],
   );
   const nativeOriginalSupport = useMemo<NativeOriginalSupport>(
     () => ({

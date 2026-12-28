@@ -3450,10 +3450,18 @@ func (h *PlaybackHandler) prepareTransportV3(r *http.Request, session *playback.
 func (h *PlaybackHandler) prepareTransportWithPolicyV3(r *http.Request, session *playback.Session, file *models.MediaFile, result playback.PlannerResultV3, mode mediaAuthModeV3, policy config.PlaybackRoutingPolicy) (preparedTransportV3, *transportErrorV3) {
 	mode.wholeTitle = mode.hlsClientCache && h.copyListsWholeTitleV3(r.Context(), file, result)
 	var requested playback.TimelineV3
-	if mode.wholeTitle {
+	if result.Plan != nil {
 		requested = result.Plan.Timeline
 	}
 	transport, err := h.prepareTransportWithPolicyAndExclusionsV3(r, session, file, result, mode, policy, nil)
+	if err != nil && mode.hlsClientCache && !result.ClientCacheCopy && errors.Is(err.cause, transcodenode.ErrKeyframePlaylistAttestationMismatch) {
+		// Every node left is too old for a keyframe playlist. The client only
+		// prefers one, and this route has no other to fall back to, so ask for
+		// the copy those nodes have always run.
+		result.Plan.Timeline = requested
+		mode.hlsClientCache, mode.wholeTitle = false, false
+		transport, err = h.prepareTransportWithPolicyAndExclusionsV3(r, session, file, result, mode, policy, nil)
+	}
 	if err == nil && mode.wholeTitle && !transport.keyframePlan.planned {
 		// The executor kept FFmpeg's playlist after all, as a node too old to
 		// report its plan does. That playlist grows from the beginning and does
@@ -3479,7 +3487,9 @@ func (h *PlaybackHandler) prepareTransportWithPolicyV3(r *http.Request, session 
 }
 
 // copyListsWholeTitleV3 reports whether result resumes an HLS copy whose
-// source has the keyframe index a playlist of the whole title is planned from.
+// source has the keyframe index a playlist of the whole title is planned from,
+// and whose position that playlist reaches: it ends with the video, which audio
+// can outlast.
 // It is asked before anything starts, so a source without one costs no
 // abandoned transport.
 func (h *PlaybackHandler) copyListsWholeTitleV3(ctx context.Context, file *models.MediaFile, result playback.PlannerResultV3) bool {
@@ -3487,12 +3497,12 @@ func (h *PlaybackHandler) copyListsWholeTitleV3(ctx context.Context, file *model
 		result.Plan.Timeline.SourceStartSeconds <= 0 || file == nil || file.IsAudioOnly() {
 		return false
 	}
-	plannable := h.copyPlannable
-	if plannable == nil {
-		plannable = playback.CopyPlannable
+	plannedSeconds := h.plannedCopySeconds
+	if plannedSeconds == nil {
+		plannedSeconds = playback.PlannedCopySeconds
 	}
 	source := sourceExecutionMetadataV3(file, result)
-	return plannable(ctx, playback.TranscodeOpts{
+	return result.Plan.Timeline.SourceStartSeconds < plannedSeconds(ctx, playback.TranscodeOpts{
 		InputPath: file.FilePath, FFmpegPath: h.playbackConfig().FFmpegPath,
 		SourceVideoCodec: source.VideoCodec, TargetCodecVideo: "copy", CopyVideoMPEGTS: playback.PlanCopiesVideoAsMPEGTSV3(*result.Plan),
 		TotalDuration: source.DurationSeconds, SegmentDuration: playback.DefaultSegmentDuration, KeyframePlaylist: true,
