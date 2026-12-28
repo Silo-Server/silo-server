@@ -3,6 +3,8 @@ package catalog
 import (
 	"strings"
 	"testing"
+
+	"github.com/jackc/pgx/v5/pgconn"
 )
 
 // A cursor page of episodes sorted by date added in one library takes the
@@ -109,6 +111,28 @@ func TestEpisodeFileCursorPageAvoidsLibraryFileAggregate(t *testing.T) {
 					t.Errorf("%s continuation lacks a full tuple bound: %s", field, seek)
 				}
 			}
+		}
+	}
+}
+
+func TestEpisodeFileOrderErrorAfterParameterSubstitution(t *testing.T) {
+	// The simple protocol sends the value instead of $1. PostgreSQL reports
+	// the function's position in that longer statement.
+	const query = "SELECT $1::int, public.episode_catalog_file_order(42, false)"
+	pgErr := &pgconn.PgError{
+		Code:     "42883",
+		Position: int32(len("SELECT 123456789::int, ") + 1),
+		Message:  "function public.episode_catalog_file_order(integer, boolean) does not exist",
+	}
+	if !episodeFileSchemaMissing(query, pgErr) {
+		t.Fatal("missed the missing ordering function after parameter substitution")
+	}
+	// The shifted offset can also happen to point at the ordering call.
+	pgErr.Position = int32(len("SELECT $1::int, ") + 1)
+	for _, signature := range []string{"public.other_function(integer, boolean)", "public.episode_catalog_file_order(text, boolean)"} {
+		pgErr.Message = "function " + signature + " does not exist"
+		if episodeFileSchemaMissing(query, pgErr) {
+			t.Fatalf("missing %s triggered the fallback", signature)
 		}
 	}
 }
