@@ -430,6 +430,7 @@ func TestARecapStopsBeforeSendingToAProviderTheAdminReplacedDB(t *testing.T) {
 			return c
 		}, false, ""},
 		{"a rotated key", func(c llm.Config, _ string) llm.Config { c.APIKey = "rotated"; return c }, false, "complete"},
+		{"a rotated key while a digest waits for its slot", func(c llm.Config, _ string) llm.Config { c.APIKey = "rotated"; return c }, true, "complete"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			f := newRecapFixture(t, "", "", "")
@@ -440,7 +441,7 @@ func TestARecapStopsBeforeSendingToAProviderTheAdminReplacedDB(t *testing.T) {
 
 			// The old provider fails its first request and, before answering,
 			// the admin switches: the client then waits to retry.
-			var hits atomic.Int32
+			var hits, staleKeys atomic.Int32
 			old := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				if hits.Add(1) == 1 {
 					h.client.UpdateConfig(tc.change(h.client.Config(), next.url))
@@ -448,6 +449,9 @@ func TestARecapStopsBeforeSendingToAProviderTheAdminReplacedDB(t *testing.T) {
 						http.Error(w, "overloaded", http.StatusServiceUnavailable)
 						return
 					}
+				}
+				if tc.answered && r.Header.Get("Authorization") != "Bearer rotated" && hits.Load() > 1 {
+					staleKeys.Add(1)
 				}
 				h.provider.serve(w, r)
 			}))
@@ -464,6 +468,9 @@ func TestARecapStopsBeforeSendingToAProviderTheAdminReplacedDB(t *testing.T) {
 			}
 			if tc.wantEnd == "" && hits.Load() != 1 {
 				t.Fatalf("old provider received %d requests, want only the one before the switch", hits.Load())
+			}
+			if n := staleKeys.Load(); n != 0 {
+				t.Fatalf("%d requests after the key was rotated carried another key", n)
 			}
 			if n := len(next.sent()); n != 0 {
 				t.Fatalf("the new provider received %d requests from a run pinned to the old one", n)

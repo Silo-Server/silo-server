@@ -596,7 +596,7 @@ func (s *Service) digest(ctx context.Context, run digestRun, file *models.MediaF
 		case StateFailed:
 			return nil, fmt.Errorf("digest of file %d failed and waits out its cooldown", file.ID)
 		case StateNotStarted:
-			claim, won, err := s.cfg.Store.Claim(ctx, key, s.cfg.Node)
+			claim, won, err := s.claimDigest(ctx, key)
 			if err != nil {
 				return nil, err
 			}
@@ -613,6 +613,22 @@ func (s *Service) digest(ctx context.Context, run digestRun, file *models.MediaF
 	}
 }
 
+// claimDigest claims key's row for this run. The claim outlives ctx: one cut
+// short after it was committed would hold the row until its lease ended. A row
+// won as ctx ended is released.
+func (s *Service) claimDigest(ctx context.Context, key DigestKey) (*Claim, bool, error) {
+	cctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), releaseTimeout)
+	defer cancel()
+	claim, won, err := s.cfg.Store.Claim(cctx, key, s.cfg.Node)
+	if ctx.Err() == nil {
+		return claim, won, err
+	}
+	if won {
+		s.giveUp(claim)
+	}
+	return nil, false, context.Cause(ctx)
+}
+
 // writeDigest writes the digest of file, fingerprint fp, under claim. It ends
 // the claim itself unless it wrote: a digest this run lost to another is
 // errDigestLost, and any other fault releases or fails the claim as the
@@ -621,7 +637,9 @@ func (s *Service) digest(ctx context.Context, run digestRun, file *models.MediaF
 func (s *Service) writeDigest(ctx context.Context, run digestRun, claim *Claim, file *models.MediaFile, fp string) ([]DigestEvent, error) {
 	dctx, stop := s.keepLease(ctx, claim)
 	defer stop()
-	events, model, err := s.digestEvents(dctx, run, claim, file)
+	events, model, release, err := s.digestEvents(dctx, run, claim, file)
+	// Held until a fault has stopped the others, so none takes the slot and sends.
+	defer release()
 	if err == nil {
 		payload, _ := json.Marshal(events)
 		var wrote bool
@@ -639,50 +657,50 @@ func (s *Service) writeDigest(ctx context.Context, run digestRun, claim *Claim, 
 	if errors.Is(err, errDigestLost) || errors.Is(context.Cause(dctx), ErrClaimLost) {
 		return nil, errDigestLost
 	}
-	// Before the claim's own ending, which can wait on the database: no other
-	// digest may start a call meanwhile.
 	run.stop(err)
 	s.finish(claim, err)
 	return nil, err
 }
 
 // digestEvents reads the transcript of file and asks the model for its events.
-// A transcript with no line to offer has no event, and costs no call.
-func (s *Service) digestEvents(ctx context.Context, run digestRun, claim *Claim, file *models.MediaFile) ([]DigestEvent, string, error) {
+// A transcript with no line to offer has no event, and costs no call. release
+// gives back the AI slot the call took, and is never nil.
+func (s *Service) digestEvents(ctx context.Context, run digestRun, claim *Claim, file *models.MediaFile) (events []DigestEvent, model string, release func(), err error) {
+	release = func() {}
 	plan := run.st.plan
 	got, err := s.cfg.Transcripts.Transcript(ctx, file, plan.language)
 	if err != nil {
-		return nil, "", err
+		return nil, "", release, err
 	}
 	if got.Status != dialogue.FileReady {
-		return nil, "", fmt.Errorf("transcript of file %d is %s, not ready", file.ID, got.Status)
+		return nil, "", release, fmt.Errorf("transcript of file %d is %s, not ready", file.ID, got.Status)
 	}
 	prompt, err := DigestPrompt(plan, file.ID, got.Transcript.Cues)
 	if errors.Is(err, ErrNoLines) {
-		return []DigestEvent{}, "", nil
+		return []DigestEvent{}, "", release, nil
 	}
 	if err != nil {
-		return nil, "", err
+		return nil, "", release, err
 	}
-	release, err := s.cfg.Slots.Acquire(ctx, PriorityLow)
+	slot, err := s.cfg.Slots.Acquire(ctx, PriorityLow)
 	if err != nil {
-		return nil, "", s.cause(ctx, err)
+		return nil, "", release, s.cause(ctx, err)
 	}
-	defer release()
+	release = slot
 	// The live settings, for a key rotated since; another destination ends the recap.
 	cfg, err := s.cfg.Chat.TextConfig(ctx)
 	if err != nil {
-		return nil, "", s.cause(ctx, err)
+		return nil, "", release, s.cause(ctx, err)
 	}
 	if !sameDestination(run.pinned, cfg) {
-		return nil, "", ErrProviderChanged
+		return nil, "", release, ErrProviderChanged
 	}
 	raw, model, err := s.send(ctx, cfg, plan, prompt, run.recap, claim)
 	if err != nil {
-		return nil, "", err
+		return nil, "", release, err
 	}
-	events, err := prompt.ParseDigest(raw)
-	return events, model, err
+	events, err = prompt.ParseDigest(raw)
+	return events, model, release, err
 }
 
 // call sends one prompt to the provider the live settings name once it has a
