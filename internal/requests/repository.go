@@ -15,12 +15,13 @@ import (
 )
 
 type Repository struct {
-	pool   *pgxpool.Pool
-	cipher *secret.Cipher
+	pool    *pgxpool.Pool
+	cipher  *secret.Cipher
+	configs ConfigDecoder
 }
 
-func NewRepository(pool *pgxpool.Pool, cipher *secret.Cipher) *Repository {
-	return &Repository{pool: pool, cipher: cipher}
+func NewRepository(pool *pgxpool.Pool, cipher *secret.Cipher, configs ConfigDecoder) *Repository {
+	return &Repository{pool: pool, cipher: cipher, configs: configs}
 }
 
 func apiKeyAAD(id string) string {
@@ -160,22 +161,53 @@ const integrationSource = ` FROM request_integrations i
  LEFT JOIN plugin_runtime_configs cfg ON cfg.id = i.imported_config_id AND cfg.plugin_installation_id = p.id AND p.enabled`
 
 // ListIntegrations supplies the connection pickers for autoscan and issue
-// trackers. Only resolving a link or importing settings needs the credentials.
+// trackers. Leave legacy keys unread. Imported entries must still point to
+// the original address and have a usable key. Neither leaves the repository.
 func (r *Repository) ListIntegrations(ctx context.Context) ([]Integration, error) {
-	rows, err := r.pool.Query(ctx, `SELECT i.id, i.name, i.enabled AND (i.imported_config_id IS NULL OR cfg.id IS NOT NULL), i.installation_id,
+	rows, err := r.pool.Query(ctx, `SELECT i.id, i.name, i.enabled, i.installation_id,
+		i.imported_config_id IS NOT NULL, i.base_url, cfg.plugin_installation_id, cfg.config_key, cfg.config_value,
 		jsonb_strip_nulls(jsonb_build_object('service_kind', i.plugin_config->'service_kind'))`+integrationSource+` ORDER BY i.id`)
 	if err != nil {
 		return nil, fmt.Errorf("list request integrations: %w", err)
 	}
 	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (Integration, error) {
 		var i Integration
-		err := row.Scan(&i.ID, &i.Name, &i.Enabled, &i.InstallationID, &i.PluginConfig)
-		return i, err
+		var imported bool
+		var address string
+		var config importedConfig
+		if err := row.Scan(&i.ID, &i.Name, &i.Enabled, &i.InstallationID, &imported, &address, &config.installation, &config.key, &config.stored, &i.PluginConfig); err != nil {
+			return i, err
+		}
+		if imported && i.Enabled {
+			i.Enabled = config.apiKey(r.configs, address) != ""
+		}
+		return i, nil
 	})
 }
 
 type ConfigDecoder interface {
 	DecodeStoredConfig(installationID int, key string, stored []byte) (map[string]any, error)
+}
+
+type importedConfig struct {
+	installation *int
+	key          *string
+	stored       []byte
+}
+
+func (c importedConfig) apiKey(configs ConfigDecoder, address string) string {
+	if configs == nil || c.installation == nil || c.key == nil || strings.TrimSpace(address) == "" {
+		return ""
+	}
+	value, err := configs.DecodeStoredConfig(*c.installation, *c.key, c.stored)
+	if err != nil || value["url"] != address {
+		return ""
+	}
+	apiKey, _ := value["api_key"].(string)
+	if strings.TrimSpace(apiKey) == "" {
+		return ""
+	}
+	return apiKey
 }
 
 type BorrowedServer struct {
@@ -189,17 +221,15 @@ type BorrowedServer struct {
 // GetIntegration reads the credential and its revision together. An imported
 // connection can follow a key rotation, but never a move to another address
 // or a replacement entry. Its former key is never a fallback.
-func (r *Repository) GetIntegration(ctx context.Context, id string, configs ConfigDecoder) (BorrowedServer, error) {
+func (r *Repository) GetIntegration(ctx context.Context, id string) (BorrowedServer, error) {
 	var server BorrowedServer
 	var imported bool
-	var installation *int
-	var key *string
-	var stored []byte
+	var config importedConfig
 	var updated *time.Time
 	err := r.pool.QueryRow(ctx, `SELECT i.base_url, i.api_key_ref, coalesce(p.plugin_id, ''), i.enabled, i.revision,
 		i.imported_config_id IS NOT NULL, cfg.plugin_installation_id, cfg.config_key, cfg.config_value, cfg.updated_at`+
 		integrationSource+` WHERE i.id = $1`, id).Scan(&server.BaseURL, &server.APIKey, &server.PluginID, &server.Enabled, &server.Revision,
-		&imported, &installation, &key, &stored, &updated)
+		&imported, &config.installation, &config.key, &config.stored, &updated)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return BorrowedServer{}, ErrNotFound
 	}
@@ -213,19 +243,10 @@ func (r *Repository) GetIntegration(ctx context.Context, id string, configs Conf
 		}
 		return server, nil
 	}
-	if configs == nil || installation == nil || key == nil || updated == nil {
+	server.APIKey = config.apiKey(r.configs, server.BaseURL)
+	if server.APIKey == "" || updated == nil {
 		return BorrowedServer{}, ErrNotFound
 	}
-	value, err := configs.DecodeStoredConfig(*installation, *key, stored)
-	if err != nil {
-		return BorrowedServer{}, ErrNotFound
-	}
-	url, _ := value["url"].(string)
-	apiKey, _ := value["api_key"].(string)
-	if url != server.BaseURL || strings.TrimSpace(url) == "" || strings.TrimSpace(apiKey) == "" {
-		return BorrowedServer{}, ErrNotFound
-	}
-	server.APIKey = apiKey
 	server.Revision = updated.UnixMicro()
 	return server, nil
 }

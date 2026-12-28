@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 
@@ -301,5 +302,26 @@ func TestCompleteDB(t *testing.T) {
 	w.exec(`INSERT INTO seasons(content_id,series_id,season_number) VALUES ($1||'-s3',$1,3)`, series)
 	if !w.ask(requestsystem.Person{}, show).GetTitles()[0].GetEpisodeMetadataIncomplete() {
 		t.Error("season 3 has no episodes or air date, but season 4 already has episodes")
+	}
+}
+
+func TestProfileSeesOnlyPartOfASeriesDB(t *testing.T) {
+	w := newWorld(t)
+	open, closed := w.library("series"), w.library("series")
+	show := newTitle(mediaSeries)
+	a, b := w.item(open, show), w.item(closed, show)
+	w.episode(open, a, 1, 1, -4, "1080p")
+	w.episode(closed, b, 1, 1, -4, "1080p")
+	w.exec("UPDATE user_profiles SET library_restrictions_enabled=true WHERE user_id=$1 AND id=$2", w.who.AccountID, w.who.ProfileID)
+	w.exec("INSERT INTO user_profile_allowed_libraries(user_id,profile_id,library_id) VALUES($1,$2,$3)", w.who.AccountID, w.who.ProfileID, open)
+	if w.ask(w.who, show).Titles[0].GetEpisodeMetadataIncomplete() {
+		t.Fatal("a duplicate file blocked the series")
+	}
+	w.episode(closed, b, 2, 1, -2, "1080p")
+	global := w.ask(requestsystem.Person{}, show).Titles[0]
+	scoped := w.ask(w.who, show).Titles[0]
+	today := time.Now().UTC().Format(time.DateOnly)
+	if !CompleteSeasons(global, nil, today) || CompleteSeasons(scoped, nil, today) || !CompleteSeasons(scoped, []int32{1}, today) || describe(scoped) != "1x1*[1080]" {
+		t.Fatalf("split series: server %v, profile %v", global, scoped)
 	}
 }

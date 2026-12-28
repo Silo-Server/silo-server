@@ -103,7 +103,7 @@ func newShop(t *testing.T) (*shop, *Manager) {
 		s.exec(`DELETE FROM plugin_installations WHERE id = $1`, s.install)
 		s.exec(`UPDATE request_system_settings SET plugin_id = DEFAULT, capability_id = DEFAULT, share_requester_email = false, ready = DEFAULT, problem = '', media_types = DEFAULT`)
 	})
-	return s, NewManager(pool, s, mediarequests.NewRepository(pool, nil), func(_ context.Context, _ pgx.Tx, _ requestsystem.Owner, description *pluginv1.DescribeRequestSystemResponse) error {
+	return s, NewManager(pool, s, mediarequests.NewRepository(pool, nil, nil), func(_ context.Context, _ pgx.Tx, _ requestsystem.Owner, description *pluginv1.DescribeRequestSystemResponse) error {
 		if s.refuses != nil {
 			return s.refuses
 		}
@@ -416,7 +416,8 @@ func TestRequestImportRechecksSourceAndSelectionDB(t *testing.T) {
 	}
 	configs := plugins.NewRuntimeConfigStore(s.pool, cipher)
 	service := plugins.NewService(nil, nil, configs, nil, nil, nil)
-	if c, err := m.source.GetIntegration(ctx, "chosen", service); err != nil || c.APIKey != "original" {
+	m.source = mediarequests.NewRepository(s.pool, cipher, service)
+	if c, err := m.source.GetIntegration(ctx, "chosen"); err != nil || c.APIKey != "original" {
 		t.Fatalf("failed import changed the original credential: %v", err)
 	}
 	got, err := m.ImportAndChoose(ctx, s.owner, false, before.Revision)
@@ -425,7 +426,7 @@ func TestRequestImportRechecksSourceAndSelectionDB(t *testing.T) {
 	}
 	// Autoscan and issue trackers resolve a stored connection by its original
 	// id. Rotating the key changes what they send and the tracker's mark.
-	original, err := m.source.GetIntegration(ctx, "chosen", service)
+	original, err := m.source.GetIntegration(ctx, "chosen")
 	if err != nil || original.APIKey != "original" || original.PluginID != s.owner.PluginID || !original.Enabled {
 		t.Fatalf("lost borrowed credential on import: %v", err)
 	}
@@ -436,31 +437,46 @@ func TestRequestImportRechecksSourceAndSelectionDB(t *testing.T) {
 		}
 	}
 	save(original.BaseURL, "rotated")
-	if c, err := m.source.GetIntegration(ctx, "chosen", service); err != nil || c.APIKey != "rotated" || c.Revision == original.Revision {
+	if c, err := m.source.GetIntegration(ctx, "chosen"); err != nil || c.APIKey != "rotated" || c.Revision == original.Revision {
 		t.Fatalf("rotation did not reach borrowers: %v", err)
 	}
+	checkPicker := func(enabled bool) {
+		t.Helper()
+		items, err := m.source.ListIntegrations(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, c := range items {
+			if c.ID == "chosen" {
+				if c.Enabled != enabled || c.BaseURL != "" || c.APIKeyRef != "" {
+					t.Fatalf("picker must report enabled=%v and omit credentials", enabled)
+				}
+				return
+			}
+		}
+		t.Fatal("imported connection missing from picker")
+	}
+	checkPicker(true)
 	var retired bool
 	if err := s.pool.QueryRow(ctx, `SELECT api_key_ref = '' FROM request_integrations WHERE id='chosen'`).Scan(&retired); err != nil || !retired {
 		t.Fatalf("legacy credential still stored: %v", err)
 	}
 	unavailable := func() {
 		t.Helper()
-		if c, err := m.source.GetIntegration(ctx, "chosen", service); !errors.Is(err, mediarequests.ErrNotFound) || c.APIKey != "" {
+		if c, err := m.source.GetIntegration(ctx, "chosen"); !errors.Is(err, mediarequests.ErrNotFound) || c.APIKey != "" {
 			t.Fatal("borrower used an unavailable or replaced credential")
 		}
 	}
 	s.exec(`UPDATE plugin_installations SET enabled=false WHERE id=$1`, s.install)
 	unavailable()
-	picker, err := m.source.ListIntegrations(ctx)
-	if err != nil || slices.ContainsFunc(picker, func(c mediarequests.Integration) bool { return c.ID == "chosen" && c.Enabled }) {
-		t.Fatalf("picker still offers a disabled installation: %v", err)
-	}
+	checkPicker(false)
 	s.exec(`UPDATE plugin_installations SET enabled=true WHERE id=$1`, s.install)
 	s.exec(`UPDATE request_integrations SET plugin_id='different' WHERE id='chosen'`)
 	unavailable()
 	s.exec(`UPDATE request_integrations SET plugin_id=$1 WHERE id='chosen'`, s.owner.PluginID)
 	save("https://other.example", "other")
 	unavailable()
+	checkPicker(false)
 	save(original.BaseURL, "")
 	unavailable()
 	s.exec(`DELETE FROM plugin_runtime_configs WHERE plugin_installation_id=$1`, s.install)

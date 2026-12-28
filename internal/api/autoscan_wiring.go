@@ -21,12 +21,11 @@ type autoscanQueuer = autoscan.Queuer
 // Requests integration to its base URL and api key (the repo decrypts the key
 // on read, so this returns plaintext).
 type RequestIntegrationLookup struct {
-	Repo    *mediarequests.Repository
-	Configs mediarequests.ConfigDecoder
+	Repo *mediarequests.Repository
 }
 
 func (l RequestIntegrationLookup) Get(ctx context.Context, integrationID string) (baseURL, apiKey string, err error) {
-	integration, err := l.Repo.GetIntegration(ctx, integrationID, l.Configs)
+	integration, err := l.Repo.GetIntegration(ctx, integrationID)
 	if err != nil {
 		return "", "", err
 	}
@@ -171,7 +170,7 @@ func BuildAutoscanService(
 	suppressor *autoscan.RedisSuppressor,
 ) *autoscan.Service {
 	provider := autoscan.NewPluginProvider(PluginScanSourceAdapter{pluginService})
-	connRes := autoscan.NewConnectionResolver(RequestIntegrationLookup{requestsRepo, pluginService})
+	connRes := autoscan.NewConnectionResolver(RequestIntegrationLookup{requestsRepo})
 	svc := autoscan.NewService(
 		repo,
 		provider,

@@ -67,10 +67,10 @@ type title struct {
 	request   *pluginv1.RequestTitle
 	delivered bool // a request for it was fulfilled
 
-	revision   int64 // 0 before the first comparison
-	items      []string
-	incomplete *bool // nil until the first check of a present series
-	knowledge  knowledge
+	revision     int64 // 0 before the first comparison
+	items        []string
+	episodeStamp *int64 // nil until the first check of a present series
+	knowledge    knowledge
 }
 
 // Sweep compares every requested title once and reports how many changes it
@@ -206,8 +206,8 @@ func (w *Watcher) compare(ctx context.Context, owner requestsystem.Owner, titles
 		// A corrected episode list can finish a request without a file
 		// arriving. Recheck existing series once after an upgrade, too.
 		if t.request.GetMediaType() == mediaSeries && len(present[i].copies) > 0 &&
-			(t.incomplete == nil || *t.incomplete != present[i].incomplete) {
-			t.incomplete = &present[i].incomplete
+			(t.episodeStamp == nil || *t.episodeStamp != present[i].episodeStamp) {
+			t.episodeStamp = &present[i].episodeStamp
 			news = true
 		}
 		items := present[i].items
@@ -245,7 +245,7 @@ func (w *Watcher) load(ctx context.Context, owner requestsystem.Owner, titles []
 		}
 	}
 	rows, err := w.pool.Query(ctx, `
-		SELECT title, revision, content_ids, reported, arrived, missed, episode_metadata_incomplete FROM request_system_library
+		SELECT title, revision, content_ids, reported, arrived, missed, episode_stamp FROM request_system_library
 		WHERE plugin_id = $1 AND capability_id = $2 AND title = ANY($3)`,
 		owner.PluginID, owner.CapabilityID, slices.Collect(maps.Keys(byID)))
 	if err != nil {
@@ -256,7 +256,7 @@ func (w *Watcher) load(ctx context.Context, owner requestsystem.Owner, titles []
 		Revision        int64
 		Items, Reported []string
 		Arrived, Missed []byte
-		Incomplete      *bool
+		EpisodeStamp    *int64
 	}
 	stored, err := pgx.CollectRows(rows, pgx.RowToStructByPos[row])
 	if err != nil {
@@ -264,7 +264,7 @@ func (w *Watcher) load(ctx context.Context, owner requestsystem.Owner, titles []
 	}
 	for _, r := range stored {
 		t := byID[r.ID]
-		t.revision, t.items, t.incomplete = r.Revision, r.Items, r.Incomplete
+		t.revision, t.items, t.episodeStamp = r.Revision, r.Items, r.EpisodeStamp
 		reported, err := parseCopies(r.Reported)
 		if err != nil {
 			return err
@@ -347,12 +347,44 @@ func (w *Watcher) locate(ctx context.Context, titles []*title, present []*holdin
 	return nil
 }
 
+// Recheck a series when the catalog corrects a listing or an air date,
+// including a premiere with no new file. The order-independent checksum
+// covers every matching catalog item without loading episode rows into Go.
+func (w *Watcher) episodeStamps(ctx context.Context, series []string, owners map[string][]*holding) error {
+	if len(series) == 0 {
+		return nil
+	}
+	rows, err := w.pool.Query(ctx, `
+		WITH gaps AS (`+catalog.EpisodeMetadataIncompleteSQL+`)
+		SELECT content_id, hashtextextended(content_id, 0) FROM gaps
+		UNION ALL
+		SELECT series_id, bit_xor(hashtextextended(
+		  (series_id, season_number, episode_number, air_date, air_date <= current_date)::text, 0))
+		FROM episodes WHERE series_id = ANY($1) AND NOT unlisted
+		GROUP BY series_id`, series)
+	if err != nil {
+		return fmt.Errorf("checking requested episode lists: %w", err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var item string
+		var stamp int64
+		if err := rows.Scan(&item, &stamp); err != nil {
+			return err
+		}
+		for _, h := range owners[item] {
+			h.episodeStamp ^= stamp
+		}
+	}
+	return rows.Err()
+}
+
 func (w *Watcher) inspect(ctx context.Context, holdings []*holding, enabled bool) error {
 	owners, series := ownersOf(holdings), itemsOf(holdings, mediaSeries)
 	libraries := disabledLibraries
 	if enabled {
 		libraries = enabledLibraries
-		if err := readEpisodes(ctx, w.pool, series, owners, false); err != nil {
+		if err := w.episodeStamps(ctx, series, owners); err != nil {
 			return err
 		}
 	}
@@ -378,20 +410,20 @@ func (w *Watcher) save(ctx context.Context, owner requestsystem.Owner, claim str
 		return 0, nil
 	}
 	type row struct {
-		Title      string           `json:"title"`
-		Revision   int64            `json:"revision"`
-		Items      []string         `json:"items"`
-		Reported   []string         `json:"reported"`
-		Arrived    map[string]int64 `json:"arrived"`
-		Missed     map[string]int64 `json:"missed"`
-		Incomplete *bool            `json:"incomplete"`
+		Title        string           `json:"title"`
+		Revision     int64            `json:"revision"`
+		Items        []string         `json:"items"`
+		Reported     []string         `json:"reported"`
+		Arrived      map[string]int64 `json:"arrived"`
+		Missed       map[string]int64 `json:"missed"`
+		EpisodeStamp *int64           `json:"episode_stamp"`
 	}
 	batch := make([]row, len(changed))
 	for i, t := range changed {
 		batch[i] = row{
 			Title: t.id, Revision: t.revision + 1, Items: append([]string{}, t.items...),
 			Reported: t.knowledge.reported.strings(), Arrived: times(t.knowledge.arrived),
-			Missed: times(t.knowledge.missed), Incomplete: t.incomplete,
+			Missed: times(t.knowledge.missed), EpisodeStamp: t.episodeStamp,
 		}
 	}
 	told := 0
@@ -404,14 +436,14 @@ func (w *Watcher) save(ctx context.Context, owner requestsystem.Owner, claim str
 		}
 		rows, err := tx.Query(ctx, `
 			INSERT INTO request_system_library AS l (
-				plugin_id, capability_id, title, revision, content_ids, reported, arrived, missed, episode_metadata_incomplete)
-			SELECT $1, $2, n.title, n.revision, n.items, n.reported, n.arrived, n.missed, n.incomplete
+				plugin_id, capability_id, title, revision, content_ids, reported, arrived, missed, episode_stamp)
+			SELECT $1, $2, n.title, n.revision, n.items, n.reported, n.arrived, n.missed, n.episode_stamp
 			FROM jsonb_to_recordset($3::jsonb) AS n(
-				title text, revision bigint, items text[], reported text[], arrived jsonb, missed jsonb, incomplete boolean)
+				title text, revision bigint, items text[], reported text[], arrived jsonb, missed jsonb, episode_stamp bigint)
 			ORDER BY n.title
 			ON CONFLICT (plugin_id, capability_id, title) DO UPDATE
 			SET revision = EXCLUDED.revision, content_ids = EXCLUDED.content_ids, reported = EXCLUDED.reported,
-				arrived = EXCLUDED.arrived, missed = EXCLUDED.missed, episode_metadata_incomplete = EXCLUDED.episode_metadata_incomplete
+				arrived = EXCLUDED.arrived, missed = EXCLUDED.missed, episode_stamp = EXCLUDED.episode_stamp
 			WHERE l.revision = EXCLUDED.revision - 1
 			RETURNING l.title`, owner.PluginID, owner.CapabilityID, batch)
 		if err != nil {

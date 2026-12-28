@@ -53,7 +53,7 @@ func New(pool *pgxpool.Pool, cipher *secret.Cipher) *Assembly {
 	held := permissions.NewStore(pool)
 	records := requestsystem.NewStore(pool, cipher, held)
 	records.UseLibrary(library.Complete)
-	return &Assembly{pool: pool, source: mediarequests.NewRepository(pool, cipher), records: records, permissions: held, rules: rules.NewStore(pool), outbox: events.NewOutbox(pool)}
+	return &Assembly{pool: pool, source: mediarequests.NewRepository(pool, cipher, nil), records: records, permissions: held, rules: rules.NewStore(pool), outbox: events.NewOutbox(pool)}
 }
 
 // HostServices is what request plugins may call.

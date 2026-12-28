@@ -244,10 +244,12 @@ type holding struct {
 	playable  string   // the first of them that has a file
 	// files are a movie's or a book's, or a series' that no episode is known for
 	// yet.
-	files      []*pluginv1.LibraryFileFacts
-	episodes   map[place]*episode
-	incomplete bool   // an episode list with known gaps
-	copies     copies // the same files as the Watcher counts them
+	files        []*pluginv1.LibraryFileFacts
+	episodes     map[place]*episode
+	episodeStamp int64   // watcher only
+	withheld     []place // aired episodes listed outside the profile's libraries
+	incomplete   bool    // an episode list with known gaps
+	copies       copies  // the same files as the Watcher counts them
 }
 
 func (h *holding) facts() *pluginv1.LibraryTitleFacts {
@@ -263,7 +265,7 @@ func (h *holding) facts() *pluginv1.LibraryTitleFacts {
 	if !out.Present {
 		return out
 	}
-	out.EpisodeMetadataIncomplete = h.incomplete
+	out.EpisodeMetadataIncomplete = h.incomplete || slices.ContainsFunc(h.withheld, func(at place) bool { return h.episodes[at] == nil })
 	for _, at := range slices.SortedFunc(maps.Keys(h.episodes), func(a, b place) int {
 		return cmp.Or(cmp.Compare(a.season, b.season), cmp.Compare(a.episode, b.episode))
 	}) {
@@ -285,6 +287,8 @@ func read(ctx context.Context, tx pgx.Tx, titles []*pluginv1.RequestTitle, viewe
 	if err != nil {
 		return nil, err
 	}
+	owners := ownersOf(out)
+	var hidden []string
 	filter := catalog.AccessFilter{}
 	if viewer != nil {
 		visible, err := catalog.FilterAccessibleContentIDsInTransaction(ctx, tx, itemsOf(out, ""),
@@ -293,6 +297,15 @@ func read(ctx context.Context, tx pgx.Tx, titles []*pluginv1.RequestTitle, viewe
 			return nil, fmt.Errorf("checking a requester's access: %w", err)
 		}
 		for _, h := range out {
+			// Multiple catalog items can cover different seasons of the same
+			// series. Compare their episode lists, but only fetch visible files.
+			if h.mediaType == mediaSeries && len(h.items) > 1 && slices.ContainsFunc(h.items, func(id string) bool { return visible[id] }) {
+				for _, id := range h.items {
+					if !visible[id] {
+						hidden = append(hidden, id)
+					}
+				}
+			}
 			h.items = slices.DeleteFunc(h.items, func(id string) bool { return !visible[id] })
 		}
 		filter = catalog.AccessFilter{
@@ -302,8 +315,7 @@ func read(ctx context.Context, tx pgx.Tx, titles []*pluginv1.RequestTitle, viewe
 	}
 
 	series := itemsOf(out, mediaSeries)
-	owners := ownersOf(out)
-	if err := readEpisodes(ctx, tx, series, owners, true); err != nil {
+	if err := readEpisodes(ctx, tx, append(series, hidden...), owners); err != nil {
 		return nil, err
 	}
 	found, err := files(ctx, tx, itemsOf(out, ""), series, enabledLibraries, filter)
@@ -330,9 +342,8 @@ func read(ctx context.Context, tx pgx.Tx, titles []*pluginv1.RequestTitle, viewe
 }
 
 // readEpisodes checks for the same gaps as the catalog's series badges.
-// The watcher only needs the gaps. For facts, fetch all listed episodes
-// in the same query. Unlisted episodes appear only through their files.
-func readEpisodes(ctx context.Context, db querier, series []string, owners map[string][]*holding, list bool) error {
+// Unlisted episodes appear only through their files.
+func readEpisodes(ctx context.Context, db querier, series []string, owners map[string][]*holding) error {
 	if len(series) == 0 {
 		return nil
 	}
@@ -341,11 +352,12 @@ func readEpisodes(ctx context.Context, db querier, series []string, owners map[s
 		SELECT content_id, true, 0, 0, '' FROM incomplete
 		UNION ALL
 		SELECT series_id, false, season_number, episode_number, COALESCE(air_date::text, '')
-		FROM episodes WHERE $2 AND series_id = ANY($1) AND NOT unlisted`, series, list)
+		FROM episodes WHERE series_id = ANY($1) AND NOT unlisted`, series)
 	if err != nil {
 		return fmt.Errorf("reading requested episodes: %w", err)
 	}
 	defer rows.Close()
+	today := time.Now().UTC().Format(time.DateOnly)
 	for rows.Next() {
 		var item, date string
 		var gap bool
@@ -356,6 +368,12 @@ func readEpisodes(ctx context.Context, db querier, series []string, owners map[s
 		for _, h := range owners[item] {
 			if gap {
 				h.incomplete = true
+				continue
+			}
+			if !slices.Contains(h.items, item) {
+				if at.season > 0 && date != "" && date <= today {
+					h.withheld = append(h.withheld, at)
+				}
 				continue
 			}
 			known := h.at(at)

@@ -32,7 +32,7 @@ func registerIssues(ctx context.Context, deps *api.Dependencies, taskMgr *taskma
 		trackerPlugins = issueTrackerPlugins{svc: pluginSvc}
 	}
 	trackers := issues.NewTrackers(store, deps.SecretCipher, trackerPlugins,
-		issueRequestServers{repo: mediarequests.NewRepository(deps.DB, deps.SecretCipher), configs: pluginSvc})
+		issueRequestServers{repo: mediarequests.NewRepository(deps.DB, deps.SecretCipher, pluginSvc)})
 	if pluginSvc != nil {
 		// Intake reads each connection's copy of what its plugin declares, so
 		// refresh it whenever plugins change, not only when issue work is due.
@@ -95,12 +95,11 @@ func (a issueTrackerPlugins) Client(ctx context.Context, pluginID, capabilityID 
 // issueRequestServers lets a tracker connection borrow a request server's URL
 // and key, naming the plugin the server is bound to.
 type issueRequestServers struct {
-	repo    *mediarequests.Repository
-	configs mediarequests.ConfigDecoder
+	repo *mediarequests.Repository
 }
 
 func (r issueRequestServers) RequestServer(ctx context.Context, id string) (issues.BorrowedServer, error) {
-	integration, err := r.repo.GetIntegration(ctx, id, r.configs)
+	integration, err := r.repo.GetIntegration(ctx, id)
 	if errors.Is(err, mediarequests.ErrNotFound) {
 		return issues.BorrowedServer{}, issues.ErrNoRequestServer
 	}

@@ -4004,7 +4004,7 @@ func main() {
 		}
 		registerIssues(appCtx, &deps, taskMgr, pluginService)
 		taskMgr.Register(tasks.NewRefreshRequestDiscoverListsTask(discoverrows.NewRefresher(
-			mediarequests.NewRepository(deps.DB, deps.SecretCipher),
+			mediarequests.NewRepository(deps.DB, deps.SecretCipher, pluginService),
 			discoverrows.NewSnapshotRepository(deps.DB),
 			tmdbClient,
 		)))
@@ -4017,7 +4017,7 @@ func main() {
 				autoscanRepo,
 				pluginService,
 				pluginInstallationStore,
-				mediarequests.NewRepository(deps.DB, deps.SecretCipher),
+				mediarequests.NewRepository(deps.DB, deps.SecretCipher, pluginService),
 				deps.FolderRepo,
 				deps.LibraryScanQueue,
 				deps.AutoscanSuppressor,

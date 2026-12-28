@@ -1271,7 +1271,7 @@ func newChiRouter(deps Dependencies) chi.Router {
 		catalogHandler.SetWorkSummaryProvider(literaryRepo)
 		catalogHandler.SetBoxSetRepository(catalog.NewBoxSetRepository(deps.DB))
 
-		requestsRepo := mediarequests.NewRepository(deps.DB, deps.SecretCipher)
+		requestsRepo := mediarequests.NewRepository(deps.DB, deps.SecretCipher, deps.PluginService)
 		requestSvc = mediarequests.NewService(
 			requestsRepo,
 			deps.TMDB,

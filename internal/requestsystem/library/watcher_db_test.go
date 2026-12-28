@@ -199,10 +199,17 @@ func TestSweepFollowsLiveRequestsDB(t *testing.T) {
 	w.exec(`UPDATE media_items SET episode_metadata_incomplete = true WHERE content_id = $1`, series)
 	w.news("a gap in the episode list", show)
 	w.quiet("the same gap")
-	w.exec(`UPDATE request_system_library SET episode_metadata_incomplete = NULL WHERE plugin_id = $1`, w.owner.PluginID)
+	w.exec(`UPDATE request_system_library SET episode_stamp = NULL WHERE plugin_id = $1`, w.owner.PluginID)
 	w.exec(`UPDATE media_items SET episode_metadata_incomplete = false WHERE content_id = $1`, series)
 	w.news("a correction before the first sweep after an upgrade", show)
 	w.quiet("already corrected")
+	w.episode(shows, series, 1, 2, -1)
+	w.news("another episode listed", show)
+	w.exec("UPDATE episodes SET air_date=current_date+1 WHERE series_id=$1 AND episode_number=2", series)
+	w.news("an episode was postponed", show)
+	w.exec("UPDATE episodes SET unlisted=true WHERE series_id=$1 AND episode_number=2", series)
+	w.news("an episode was unlisted", show)
+	w.quiet("unchanged listing")
 }
 
 // After a restore or a change of plugin nothing is known of a delivered title.

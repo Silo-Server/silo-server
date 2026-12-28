@@ -1,5 +1,5 @@
 -- +goose Up
-ALTER TABLE request_system_library ADD COLUMN episode_metadata_incomplete boolean;
+ALTER TABLE request_system_library ADD COLUMN episode_stamp bigint;
 ALTER TABLE request_system_actions ADD COLUMN origin text NOT NULL DEFAULT '';
 
 -- A hard delete removes the plugin record and its data. Watchlist sync still

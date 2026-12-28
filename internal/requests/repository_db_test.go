@@ -32,7 +32,7 @@ func TestSavedConnectionPickerNeedsNoCredentialsDB(t *testing.T) {
 			t.Error(err)
 		}
 	}()
-	list, err := NewRepository(pool, nil).ListIntegrations(t.Context())
+	list, err := NewRepository(pool, nil, nil).ListIntegrations(t.Context())
 	if err != nil {
 		t.Fatal(err)
 	}
