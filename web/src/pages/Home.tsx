@@ -5,6 +5,7 @@ import { useT, type Translate } from "@/i18n";
 import { isCancelledError, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { Link } from "react-router";
 import { LayoutDashboard } from "lucide-react";
+import { SeasonalWrapped } from "@/components/wrapped/SeasonalWrapped";
 import HeroBanner from "@/components/HeroBanner";
 import { loadErrorDescription } from "@/components/loadErrorDescription";
 import SectionRow from "@/components/SectionRow";
@@ -37,6 +38,9 @@ import { isFirefoxEngine, isWebKitEngine } from "@/hooks/useImmediateSidebarColl
 import { prefersReducedMotion } from "@/hooks/usePrefersReducedMotion";
 import { SIDEBAR_DETAILS_REVEAL_DEADLINE_MS } from "@/components/sidebarItemNavigation";
 import { markCriticalContentLoaded } from "@/lib/startupPriority";
+import { HomeOnNowPlace } from "@/components/tv/HomeOnNowPlace";
+import { useHomeOnNowRows } from "@/hooks/useHomeOnNowRows";
+import { withOnNowRows } from "@/lib/homeRows/onNowRows";
 import { homeBannerHint, storage } from "@/utils/storage";
 
 const MAX_CONCURRENT_SECTION_REQUESTS = 5;
@@ -54,6 +58,7 @@ export default function Home() {
   const { cardPresentation } = useUICustomization();
   const sectionTitle = useSectionTitle();
   const t = useT();
+  const onNowItems = useHomeOnNowRows();
   const [rowRestorationReady, setRowRestorationReady] = useState(
     () => !shouldWaitForSidebarReturn(),
   );
@@ -69,10 +74,8 @@ export default function Home() {
     .join("|");
   const cacheResetKey = `${homeRefreshSignal}:${layoutResetKey}`;
   const [initialCachedSections] = useState(() => readCachedHomeSections(queryClient, layout));
-  // Home mounted while the sidebar is still collapsed for a title's details,
-  // so it opens again as Home appears. Only then do cached rows wait out
-  // Home's first commit (see DeferredHomeSection): rows another screen loaded
-  // a moment ago, such as the profile picker, draw at once.
+  // DeferredHomeSection delays cached rows only while the sidebar reopens
+  // after a title's details. Rows loaded by the profile picker draw at once.
   const [sidebarReturning] = useState(sidebarVisuallyCollapsed);
   const cacheResetKeyRef = useRef(cacheResetKey);
 
@@ -415,8 +418,13 @@ export default function Home() {
         className={`space-y-10 ${hasHeroSlot ? "pb-2" : "first-row-clears-activity-button pt-6 pb-2 lg:pt-14"}`}
       >
         {heroSlot}
+        <SeasonalWrapped ready={hasFirstContent && rowRestorationReady} />
 
-        {viewModel.rows.map((slot) => {
+        {withOnNowRows(viewModel.rows, (slot) => slot.layout.id, onNowItems).map((place) => {
+          if (place.kind === "onNow") {
+            return <HomeOnNowPlace key={`on-now:${place.row.id}`} row={place.row} />;
+          }
+          const slot = place.section;
           if (slot.state === "empty") {
             return null;
           }
@@ -459,7 +467,7 @@ export default function Home() {
           );
         })}
 
-        {layout.length === 0 && !isLoading && (
+        {layout.length === 0 && onNowItems.length === 0 && !isLoading && (
           <div className="surface-panel flex h-64 flex-col items-center justify-center gap-3 rounded-[1.8rem] border-0 px-6 text-center">
             <LayoutDashboard className="text-muted-foreground h-10 w-10" />
             <p className="text-muted-foreground text-sm">{t("web.home.page.emptyLayout")}</p>

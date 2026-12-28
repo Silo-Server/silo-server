@@ -26,6 +26,16 @@ func (c *statementCounter) TraceQueryStart(ctx context.Context, _ *pgx.Conn, _ p
 
 func (*statementCounter) TraceQueryEnd(context.Context, *pgx.Conn, pgx.TraceQueryEndData) {}
 
+func seedWatchLibrary(t *testing.T, pool *pgxpool.Pool, name string) int {
+	t.Helper()
+	var folder int
+	if err := pool.QueryRow(t.Context(), `INSERT INTO media_folders(type,name) VALUES('movies',$1) RETURNING id`, name).Scan(&folder); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _, _ = pool.Exec(context.Background(), `DELETE FROM media_folders WHERE id=$1`, folder) })
+	return folder
+}
+
 // Providers return the whole watched history on every sync. Reading it again
 // takes the same few statements whatever its length and writes nothing, while a
 // title watched again since, or whose stored play is gone, is still recorded.
@@ -51,6 +61,11 @@ func TestImportWatchedAgainReadBudgetDB(t *testing.T) {
 	t.Cleanup(func() {
 		_, _ = pool.Exec(context.Background(), `DELETE FROM media_items WHERE content_id LIKE $1||'-%'`, prefix)
 	})
+	folder := seedWatchLibrary(t, pool, prefix)
+	if _, err := pool.Exec(ctx, `INSERT INTO media_item_libraries(content_id,media_folder_id)
+		SELECT content_id,$2 FROM media_items WHERE content_id LIKE $1||'-%'`, prefix, folder); err != nil {
+		t.Fatal(err)
+	}
 	watchedAt := time.Date(2026, 9, 6, 3, 21, 0, 0, time.UTC)
 	var rows []RemoteWatch
 	// The library lacks the last ten titles.

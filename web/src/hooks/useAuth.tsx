@@ -25,6 +25,7 @@ import {
 } from "@/api/client";
 import { endProfileEpoch, rereadProfileChoice, storage } from "@/utils/storage";
 import { forgetBandwidthEstimate } from "@/player/bandwidth-readings";
+import { forgetTVState } from "@/hooks/queries/tv";
 import { isProfileLaunchPending } from "@/lib/profileLaunch";
 import type { LoginResponse, Profile, User } from "@/api/types";
 import { v2, V2ProblemError, type V2Result } from "@/api/v2/request";
@@ -115,6 +116,12 @@ const AuthContext = createContext<AuthState | null>(null);
 function prefetchStartupHome() {
   if (window.location.pathname !== "/" || !storage.get(storage.KEYS.PROFILE_ID)) return;
   void queryClient.prefetchQuery(homeLayoutQueryOptions(queryClient));
+}
+
+/** Empties the query cache for another account or profile, with what Live TV heard of the lineup in it. */
+function clearAccountCache() {
+  queryClient.clear();
+  forgetTVState(queryClient);
 }
 
 export function getBootstrapProfile(profiles: Profile[]): Profile | null {
@@ -382,7 +389,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       // cache before the new one renders, so the new account's reads start on
       // an empty cache instead of being thrown away a render later.
       if (signedInUserIdRef.current !== null && signedInUserIdRef.current !== data.user.id) {
-        queryClient.clear();
+        clearAccountCache();
         // The connection speed the server kept for the old account is not this one's.
         forgetBandwidthEstimate();
       }
@@ -407,7 +414,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setSessionRestoreUnavailable(false);
     endProfileEpoch();
     clearProfile();
-    queryClient.clear();
+    clearAccountCache();
     // A speed reading from before a sign-out is discarded.
     forgetBandwidthEstimate();
     setUser(null);
@@ -441,7 +448,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     } else {
       markSignedOut();
     }
-    queryClient.clear();
+    clearAccountCache();
     // An open notice's Undo or Try again would run as the session followed here.
     toast.dismiss();
     setProfile(null);
@@ -504,7 +511,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         clearStoredImpersonationAdminSession();
         endProfileEpoch();
         clearProfile();
-        queryClient.clear();
+        clearAccountCache();
         setUser(restoredSession.user);
         setSetupRequired(false);
         return true;
@@ -543,7 +550,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         throw error;
       }
 
-      queryClient.clear();
+      clearAccountCache();
       applyAuthenticatedUser(data, {
         preserveStoredImpersonationAdminSession: true,
       });
@@ -620,7 +627,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setProfileId(p.id);
       setProfileToken(profileToken ?? null);
       if (profileChanged) {
-        queryClient.clear();
+        clearAccountCache();
       }
       storage.set(storage.KEYS.CURRENT_PROFILE, JSON.stringify(p));
       setProfile(p);

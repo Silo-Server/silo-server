@@ -14,7 +14,8 @@ import { useEffect, useId, useSyncExternalStore } from "react";
  * places that mount no guard at all (the setup wizard) and in plain
  * `renderHook` tests.
  */
-const dirtySources = new Set<string>();
+// A form can lock its edits while a write or conflict reload is in flight.
+const dirtySources = new Map<string, boolean>();
 const listeners = new Set<() => void>();
 
 function handleBeforeUnload(event: BeforeUnloadEvent) {
@@ -59,23 +60,32 @@ function hasUnsavedChangesSnapshot() {
  * form goes clean (save or discard) and when the component unmounts, so a form
  * can never leave a stale claim behind.
  */
-export function useReportUnsavedChanges(hasUnsavedChanges: boolean) {
+export function useReportUnsavedChanges(hasUnsavedChanges: boolean, saving = false) {
   // One stable id per hook instance: two dirty pages must count as two
   // sources, and remounting the same page must not leak the old entry.
   const id = useId();
 
   useEffect(() => {
     if (!hasUnsavedChanges) return;
-    dirtySources.add(id);
+    dirtySources.set(id, saving);
     emit();
     return () => {
       dirtySources.delete(id);
       emit();
     };
-  }, [hasUnsavedChanges, id]);
+  }, [hasUnsavedChanges, id, saving]);
 }
 
 /** True while any mounted form has edits that were never saved. */
 export function useHasUnsavedChanges(): boolean {
   return useSyncExternalStore(subscribe, hasUnsavedChangesSnapshot, hasUnsavedChangesSnapshot);
+}
+
+function hasPendingSave() {
+  return Array.from(dirtySources.values()).includes(true);
+}
+
+/** Discard cannot undo a write already sent to the server. */
+export function useHasPendingSave(): boolean {
+  return useSyncExternalStore(subscribe, hasPendingSave, hasPendingSave);
 }

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	jsonv2 "encoding/json/v2"
 	"errors"
 	"fmt"
 	"path/filepath"
@@ -243,6 +244,9 @@ func (s *mediaFileRowScan) apply(f *models.MediaFile) error {
 		f.AudioTracks = []models.AudioTrack{}
 	}
 
+	// Unmarshal reuses slice elements. Start fresh so omitted subtitle
+	// fields cannot inherit a previous file's flags or stream index.
+	f.SubtitleTracks, f.ExternalSubtitles = nil, nil
 	if len(s.subtitleTracksJSON) > 0 {
 		if err := json.Unmarshal(s.subtitleTracksJSON, &f.SubtitleTracks); err != nil {
 			return fmt.Errorf("unmarshaling subtitle_tracks: %w", err)
@@ -417,9 +421,19 @@ func stringPtrValue(value *string) string {
 	return *value
 }
 
-// serializeJSONB marshals a value to JSON bytes, returning nil for empty slices.
+// serializeJSONB stores nil slices as SQL NULL and empty slices as [].
 func serializeJSONB(v any) ([]byte, error) {
-	data, err := json.Marshal(v)
+	var data []byte
+	var err error
+	switch v.(type) {
+	case []models.SubtitleTrack, []models.ExternalSubtitle:
+		// Missing subtitle fields decode to their zero values. Keep the
+		// model tags intact for playback fixtures and preserve explicit
+		// false values on video tracks, where absence means unchecked.
+		data, err = jsonv2.Marshal(v, json.DefaultOptionsV1(), jsonv2.OmitZeroStructFields(true))
+	default:
+		data, err = json.Marshal(v)
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -3187,10 +3201,8 @@ func (r *FileRepository) markMissingWrittenBefore(ctx context.Context, id int, f
 // reappears within the window restores without re-probing or re-matching.
 // A zero grace deletes all missing-marked rows immediately.
 //
-// Rows of an item that still exists without any library membership are kept
-// whatever their age: membership reconciliation runs first and deletes every
-// orphan it may, so such an item is held (catalog WithRemovalGrace) or
-// protected, and its orphan check on a later pass needs these rows to find it.
+// Reconciliation needs missing rows to revisit held or protected orphans.
+// A video retained for playback history no longer needs its expired files.
 //
 // Rows whose file_path lies at or under one of protectedRoots are never
 // deleted, no matter how long they have been missing: an unreachable library
@@ -3224,6 +3236,7 @@ func deleteMissingFiles(ctx context.Context, db fileQueryer, folderID int, grace
 			SELECT 1 FROM media_items mi
 			WHERE mi.content_id = mf.content_id
 			  AND NOT EXISTS (SELECT 1 FROM media_item_libraries mil WHERE mil.content_id = mi.content_id)
+			  AND NOT ` + catalog.HasVideoPlaybackSQL + `
 		  )`
 	args := []any{folderID, cutoff}
 	// Only a complete walk can abandon a pending move. A partial scan

@@ -22,6 +22,7 @@ import { adminKeys } from "@/hooks/queries/keys";
 import { usePageActivity } from "@/hooks/usePageActivity";
 import { buildAdminCommandNavSections } from "@/lib/adminNavigation";
 import { SettingsAttention } from "@/components/admin/SettingsAttention";
+import { useLiveTvAttention } from "@/hooks/admin/useLiveTvAttention";
 import { useSettingsAttentionDismissals } from "@/hooks/admin/useSettingsAttentionDismissals";
 import { formatLocale } from "@/lib/appLocale";
 import { useT, type Translate } from "@/i18n";
@@ -103,6 +104,7 @@ export default function AdminDashboard() {
     ? formatRelativeUpdatedLabel(t, relativeUpdatedNow, lastDashboardUpdatedAt)
     : null;
   const settingsAttention = useSettingsAttentionDismissals();
+  const liveTvAttention = useLiveTvAttention();
   const adminSearchSections = useMemo(
     () =>
       buildAdminCommandNavSections(adminInstallations, {
@@ -359,7 +361,7 @@ export default function AdminDashboard() {
           fixes it. The admin sidebar marks the broken ones too. Setup the
           admin hides here comes back from the header's "hidden" chip. */}
       <SettingsAttention
-        items={settingsAttention.visible}
+        items={[...liveTvAttention, ...settingsAttention.visible]}
         onDismiss={settingsAttention.dismiss}
         dismissDisabled={settingsAttention.saving}
       />
