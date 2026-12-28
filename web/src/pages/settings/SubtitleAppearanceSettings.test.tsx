@@ -111,3 +111,14 @@ it("takes a move back with the preset it was moved from", async () => {
   expect(stored).toEqual([styleRow({ position: "top" })]);
   expect(screen.getByLabelText("Subtitle position")).toHaveTextContent("Top");
 });
+
+it("resets the position without touching a style that holds nothing else", async () => {
+  const style = styleRow({ position: "top" });
+  const stored = openPage(style, placeRow({ positionY: 30 }));
+  await waitFor(() =>
+    expect(screen.getByLabelText("Subtitle position")).toHaveTextContent("Moved"),
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Reset position" }));
+  await saveChanges();
+  expect(stored).toEqual([style]);
+});
