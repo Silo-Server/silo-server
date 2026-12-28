@@ -1,11 +1,26 @@
 -- +goose Up
 ALTER TABLE public.media_requests ADD COLUMN was_available boolean NOT NULL DEFAULT false;
 -- A router can also send "presence_confirmed" as its external status.
--- Only Silo's stalled-target check sets this flag, starting with this release.
+-- Only Silo's stalled-target check sets this flag.
 ALTER TABLE public.media_request_targets ADD COLUMN completed_by_presence boolean NOT NULL DEFAULT false;
 -- A router completion that passed the named-season check proves a match,
 -- but unlike a stalled target it might own a file at this quality.
 ALTER TABLE public.media_request_targets ADD COLUMN seasons_verified boolean NOT NULL DEFAULT false;
+
+-- Older servers logged a warning after committing a stalled target's
+-- retirement. A sibling download can still need that proof. Ignore log
+-- batches shipped from remote nodes (nodecontrol.LogNodeID appends #id).
+UPDATE public.media_request_targets t
+SET completed_by_presence = true
+WHERE t.status = 'completed' AND t.external_status = 'presence_confirmed'
+  AND EXISTS (
+    SELECT 1 FROM public.operational_logs l
+    WHERE l.request_id = t.request_id AND l."timestamp" >= t.updated_at
+      AND l.component = 'requests' AND l.level = 'warn'
+      AND l.message = 'requests: retired stalled target on presence'
+      AND l.node_id <> '' AND l.node_id !~ '#[0-9]+$'
+      AND l.attrs @> jsonb_build_object('target_id', t.id, 'quality', t.quality)
+  );
 
 -- #3676 required a library check for named seasons. The next commit added
 -- this Goose version. Its installation time has no zone. Allow 16 hours
@@ -31,7 +46,7 @@ WHERE status = 'completed' AND outcome = 'active'
     SELECT request_id FROM public.media_request_events
     WHERE event_type = 'available_in_library'
     UNION ALL
-    SELECT request_id FROM public.media_request_targets WHERE seasons_verified
+    SELECT request_id FROM public.media_request_targets WHERE seasons_verified OR completed_by_presence
     UNION ALL
     SELECT reason_flags->>'request_id' FROM public.notification_deliveries
     WHERE type = 'request.fulfilled'

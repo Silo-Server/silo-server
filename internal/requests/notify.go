@@ -133,13 +133,12 @@ func (s *Service) notifyFulfilledPending(ctx context.Context) {
 			s.markNotifyChecked(ctx, req.ID)
 			continue
 		}
-		// A failed follower lookup, delivery or cleanup must not erase the
-		// fact that this request was fulfilled.
+		// Try to save the match before delivery can fail. A failed history
+		// write must not cost the last chance to notify within the window.
 		if !req.WasAvailable {
 			if err := s.store.MarkWasAvailable(ctx, []string{req.ID}); err != nil {
 				slog.WarnContext(ctx, "request fulfill-notify: record library match failed", "component", "requests",
 					"request_id", req.ID, "err", err)
-				continue
 			}
 		}
 		followers, err := s.store.ListRequestFollowers(ctx, *req)

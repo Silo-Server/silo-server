@@ -22,8 +22,9 @@ For a completed request, `was_available` records whether Silo has seen
 the requested media in the library. A request page can confirm an import
 even after the notification polling window ends. If the write fails, the
 page still shows the current match and the next read can retry. The
-notification pass records the match before delivery. When download refresh
-completes a season request, it saves the match with the request status.
+notification pass tries to record the match before delivery. If that write
+fails, delivery still proceeds while the title is present. When download
+refresh completes a season request, it saves the match with the request status.
 A router can complete a movie or whole series before a scan finds it.
 If a library check already closed one quality, Silo remembers that match
 when the last quality finishes downloading. Silo records that closure in
@@ -33,13 +34,19 @@ that passed the named-season check, Silo records `seasons_verified` on
 the target. Dropping a failed quality on retry preserves that evidence.
 
 On upgrade, Silo recovers past matches from library events, fulfillment
-deliveries and notification stamps later than completion. It also counts
-a completed target for specific seasons if the server had already installed
-the migration following the season check in #3676. Older builds accepted
-the router's word alone. Goose stored local time without the zone, so Silo
-uses the recorded time as UTC plus 16 hours to avoid counting an earlier
-completion after a time zone change. Silo ignores ambiguous target status
-text and stamps copied from the completion time to suppress old notifications.
+deliveries and notification stamps later than completion. It can also
+recover a stalled target's closure from a retained server warning for
+that request, target and quality. Without this warning, a router report
+and an older presence closure can look identical. A stalled download at
+another quality then needs its own completion report.
+
+Silo also counts a completed target for specific seasons if the server
+had already installed the migration following the season check in #3676.
+Older builds accepted the router's word alone. Goose stored local time
+without the zone, so Silo uses the recorded time as UTC plus 16 hours
+to avoid counting an earlier completion after a time zone change. Silo
+ignores ambiguous target status text and stamps copied from the completion
+time to suppress old notifications.
 
 The web app shows a completed request with `state: processing` and
 `was_available: true` as Unavailable. Restoring the title makes it Available
