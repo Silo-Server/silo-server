@@ -3,7 +3,7 @@
   "title": "Validation failed",
   "status": 422,
   "detail": "Unknown time zone.",
-  "instance": "urn:silo:request:000000000000000000000416",
+  "instance": "urn:silo:request:000000000000000000000418",
   "errors": [
     {
       "location": "query.tz",

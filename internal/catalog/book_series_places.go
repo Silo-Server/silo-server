@@ -110,19 +110,23 @@ func (r *AudiobookNextRepository) ListSeriesPlaces(ctx context.Context, q NextIn
 	if err != nil {
 		return nil, fmt.Errorf("listing the books of series: %w", err)
 	}
+	type placed struct {
+		Place  int64
+		Series string
+		SeriesPlaceBook
+	}
+	books, err := pgx.CollectRows(rows, pgx.RowToStructByPos[placed])
+	if err != nil {
+		return nil, fmt.Errorf("listing the books of series: %w", err)
+	}
 	var places []SeriesPlace
-	var place, last int64
-	var name string
-	var book SeriesPlaceBook
-	if _, err := pgx.ForEachRow(rows, []any{&place, &name, &book.ContentID, &book.Position, &book.Started, &book.Finished}, func() error {
-		if place != last {
-			places, last = append(places, SeriesPlace{Name: name}), place
+	var last int64
+	for _, book := range books {
+		if book.Place != last {
+			places, last = append(places, SeriesPlace{Name: book.Series}), book.Place
 		}
 		of := &places[len(places)-1]
-		of.Books = append(of.Books, book)
-		return nil
-	}); err != nil {
-		return nil, fmt.Errorf("listing the books of series: %w", err)
+		of.Books = append(of.Books, book.SeriesPlaceBook)
 	}
 	return places, nil
 }
@@ -147,16 +151,22 @@ func (r *AudiobookNextRepository) ListFinishedBooks(ctx context.Context, q NextI
 	if err != nil {
 		return nil, 0, fmt.Errorf("listing finished books: %w", err)
 	}
-	var ids []string
-	var id string
-	var total int
-	if _, err := pgx.ForEachRow(rows, []any{&id, &total}, func() error {
-		ids = append(ids, id)
-		return nil
-	}); err != nil {
+	type finished struct {
+		ContentID string
+		Total     int
+	}
+	books, err := pgx.CollectRows(rows, pgx.RowToStructByPos[finished])
+	if err != nil {
 		return nil, 0, fmt.Errorf("listing finished books: %w", err)
 	}
-	return ids, total, nil
+	if len(books) == 0 {
+		return nil, 0, nil
+	}
+	ids := make([]string, len(books))
+	for i, book := range books {
+		ids[i] = book.ContentID
+	}
+	return ids, books[0].Total, nil
 }
 
 const (
