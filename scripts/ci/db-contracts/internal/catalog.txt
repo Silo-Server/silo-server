@@ -24,6 +24,9 @@
 # A title's cast, ratings and episode edits stop saving because a credit names
 # an ID that another stored person holds.
 ./internal/catalog TestPersonEnrichmentSkipsHeldProviderIDsPostgres
+# A refresh must preserve manual translations and recognize a provider's
+# overview even when it matches an earlier AI translation.
+./internal/catalog TestProviderLocalizationRefreshDB
 # New titles stay out of Meilisearch searches for hours after a large import,
 # because a sync run stops after its first batch, or a failed later batch loses
 # or repeats what the run already synced.
