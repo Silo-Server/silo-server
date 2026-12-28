@@ -108,6 +108,33 @@ func libraryExcludesFile(ctx context.Context, rules scanignore.FileFilter, path,
 	return rules.FileIgnored(ctx, path, root)
 }
 
+// itemLibrariesSQL selects the memberships that item $1 gains from a match in
+// library $2: that library, and every library of the item's shared files. When
+// two overlapping libraries scan a file before it is matched, only one of them
+// matches it, and the other can take the file over meanwhile. Inserts go in
+// content ID, then library ID order, so that a match and a scan's repair of the
+// same title cannot deadlock.
+const itemLibrariesSQL = `
+		SELECT $1::text, $2::int
+		UNION
+		SELECT mf.content_id, lib.id
+		FROM media_files mf
+		JOIN media_folders lib ON lib.id = mf.media_folder_id OR lib.id = ANY(mf.shared_library_ids)
+		WHERE mf.content_id = $1 AND mf.shared_library_ids <> '{}'
+		  AND mf.missing_since IS NULL AND mf.extra_id IS NULL`
+
+// overlappingLibrariesSQL selects library $1 and the libraries with a root above,
+// below or equal to one of its roots.
+const overlappingLibrariesSQL = `
+			SELECT $1::int
+			UNION
+			SELECT other.media_folder_id
+			FROM media_folder_paths own
+			JOIN media_folder_paths other ON other.path NOT IN ('', '.')
+			 AND (starts_with(rtrim(other.path, '/') || '/', rtrim(own.path, '/') || '/')
+			   OR starts_with(rtrim(own.path, '/') || '/', rtrim(other.path, '/') || '/'))
+			WHERE own.media_folder_id = $1 AND own.path NOT IN ('', '.')`
+
 // DropExcludedSharedFiles ends a library's claim on files another library owns
 // once none of its roots contains them, its rules leave them out, or they are
 // gone from disk. Only the owner marks a file missing, so without the last one a
