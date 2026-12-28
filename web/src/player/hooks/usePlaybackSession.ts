@@ -761,8 +761,9 @@ export function usePlaybackSession(
   const startingRef = useRef<{
     previousSessionId: string | null;
     qualitySeq: number;
+    // A newer pick replaces the selection but still needs the same seek.
+    seekPositionSeconds?: number;
     pendingQuality?: {
-      seekPositionSeconds?: number;
       send: (seekPositionSeconds?: number) => void;
       onFailure: () => void;
     };
@@ -801,6 +802,7 @@ export function usePlaybackSession(
   });
   const hasAdoptedPlanRef = useRef(false);
   const awaitingInitialPlayerPositionRef = useRef(false);
+  const awaitingSeekFrameRef = useRef(false);
   const playbackPlayingRef = useRef(true);
   const playbackStartedRef = useRef(false);
   // Whether the viewer means playback to run, as of the current plan. Until
@@ -1170,12 +1172,12 @@ export function usePlaybackSession(
       // Seed replans with the server's resume point unless the viewer sought
       // while this start was pending. A waiting tier change needs that seek
       // even if the quality pick carrying it is refused.
-      const resumePosition =
-        startingRef.current?.pendingQuality?.seekPositionSeconds ??
-        plan.timeline.source_start_seconds;
+      const seekPosition = startingRef.current?.seekPositionSeconds;
+      const resumePosition = seekPosition ?? plan.timeline.source_start_seconds;
       if (!inPlace && Number.isFinite(resumePosition) && resumePosition >= 0) {
         playbackPositionRef.current = resumePosition;
         awaitingInitialPlayerPositionRef.current = resumePosition > 0;
+        awaitingSeekFrameRef.current = seekPosition !== undefined;
       }
 
       // Told before the state update, so the caller hears of the adoption
@@ -1650,11 +1652,11 @@ export function usePlaybackSession(
         return { kind: "failed", error: err };
       } finally {
         if (startingRef.current?.qualitySeq === qualitySelectionSeq) {
-          const pending = startingRef.current.pendingQuality;
+          const { pendingQuality, seekPositionSeconds } = startingRef.current;
           startingRef.current = null;
           // Dispatch before waking tier changes so they see the whole chain.
-          if (loadSequence === loadSequenceRef.current) pending?.send(pending.seekPositionSeconds);
-          else pending?.onFailure();
+          if (loadSequence === loadSequenceRef.current) pendingQuality?.send(seekPositionSeconds);
+          else pendingQuality?.onFailure();
         }
         endAdoption(loadSequence);
       }
@@ -1710,6 +1712,7 @@ export function usePlaybackSession(
     };
     hasAdoptedPlanRef.current = false;
     awaitingInitialPlayerPositionRef.current = false;
+    awaitingSeekFrameRef.current = false;
     playbackPlayingRef.current = true;
     playbackStartedRef.current = false;
 
@@ -2521,7 +2524,8 @@ export function usePlaybackSession(
           },
         };
       } else {
-        send();
+        // The first pick may still be queued behind an old session's request.
+        send(awaitingSeekFrameRef.current ? playbackPositionRef.current : currentPosition);
       }
     },
     [],
@@ -2818,9 +2822,9 @@ export function usePlaybackSession(
   // Until the start lands the pick is not yet in the replan queue. Both
   // kinds of seek must move its target before it enters that queue.
   const seekDeferredPick = useCallback((positionSeconds: number) => {
-    const pending = startingRef.current?.pendingQuality;
-    if (!pending) return false;
-    pending.seekPositionSeconds = positionSeconds;
+    const starting = startingRef.current;
+    if (!starting?.pendingQuality) return false;
+    starting.seekPositionSeconds = positionSeconds;
     return true;
   }, []);
 
@@ -2933,7 +2937,9 @@ export function usePlaybackSession(
         !playing &&
         positionSeconds === 0 &&
         playbackPositionRef.current > 0;
-      if (!isUninitializedPlayerZero) {
+      // Changing active files republishes the previous element's clock. Until
+      // the replacement shows a frame, only an explicit seek can move its target.
+      if (!awaitingSeekFrameRef.current && !isUninitializedPlayerZero) {
         playbackPositionRef.current = positionSeconds;
         awaitingInitialPlayerPositionRef.current = false;
       }
@@ -2953,6 +2959,7 @@ export function usePlaybackSession(
     // The current plan's transport is on screen: from here its reported state
     // is the viewer's intent.
     planTransportShownRef.current = true;
+    awaitingSeekFrameRef.current = false;
     const attempt = firstFrameRef.current;
     // Until a start's plan is adopted, the attempt id has already moved on and
     // the frame on screen belongs to the attempt being replaced.

@@ -16,8 +16,14 @@ import { VideoPlayer } from "./VideoPlayer";
 // them, so the sequences reviewers reported run through both: transport
 // events in the player, requests and recovery in the hook.
 
+interface TestControls {
+  activeSubtitleIndex: number | null;
+  onQualitySelect: (id: string) => void;
+  onSeek: (seconds: number) => void;
+}
+
 const controls = vi.hoisted(() => ({
-  current: null as null | { activeSubtitleIndex: number | null },
+  current: null as TestControls | null,
 }));
 const exits = vi.hoisted(() => ({ onExit: vi.fn() }));
 const hlsJS = vi.hoisted(() => ({
@@ -67,7 +73,7 @@ vi.mock("../hooks/useSubtitleLayout", () => ({
 vi.mock("./PlayerControls", () => ({
   SKIP_BACK_SECONDS: 10,
   SKIP_FORWARD_SECONDS: 30,
-  PlayerControls: (props: { activeSubtitleIndex: number | null }) => {
+  PlayerControls: (props: TestControls) => {
     controls.current = props;
     return null;
   },
@@ -214,11 +220,30 @@ const sessionRef: { current: UsePlaybackSessionResult | null } = { current: null
 function Harness({
   subtitleMode = "auto",
   preferredSubtitleLanguage = null,
+  tier,
 }: {
   subtitleMode?: SubtitleMode;
   preferredSubtitleLanguage?: string | null;
+  tier?: "metered" | "low_data";
 }) {
-  const playback = usePlaybackSession("request-1", [], [], 7, 0, false, "auto");
+  const playback = usePlaybackSession(
+    "request-1",
+    [],
+    [],
+    7,
+    0,
+    false,
+    "auto",
+    tier === "low_data" ? 1_500 : tier ? 2_000 : undefined,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    true,
+    "always",
+    false,
+    tier,
+  );
   // Published after commit, so the test reads the session the player rendered.
   useEffect(() => {
     sessionRef.current = playback;
@@ -230,6 +255,7 @@ function Harness({
     plan: playback.plan,
     planRevision: playback.planRevision,
     shouldAutoPlay: playback.shouldAutoPlay,
+    replacing: playback.replacing,
     replanning: playback.replanning,
     replanError: playback.error,
     replanErrorTitle: playback.errorTitle,
@@ -248,6 +274,7 @@ function Harness({
     connectionError: playback.connectionError,
     connectionEndReason: playback.connectionEndReason,
     onReanchorSeek: playback.reanchorSeek,
+    onSeek: playback.reportSeek,
     onPlaybackStateChange: (state) =>
       playback.updatePlaybackState(state.currentTime, state.playing),
     onFirstFrame: playback.reportFirstFrame,
@@ -307,6 +334,121 @@ afterEach(() => {
   resetSessionMutations();
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
+});
+
+describe("seeking during a version switch", () => {
+  function heldResponse() {
+    let release!: (response: Response) => void;
+    const promise = new Promise<Response>((resolve) => {
+      release = resolve;
+    });
+    return { promise, release };
+  }
+
+  it.each([
+    "second pick during start",
+    "second pick while queued",
+    "refusal before a frame",
+    "refusal after progress",
+  ])("keeps the latest seek across a %s", async (scenario) => {
+    const menu = [
+      { label: "2160p-low", preserves_source: false, height: 2160, bitrate_kbps: 10_000 },
+      { label: "1080p-medium", preserves_source: false, height: 1080, bitrate_kbps: 6_000 },
+    ];
+    const outgoing = directPlan({
+      delivery: "server_remux_progressive",
+      available_qualities: menu,
+      timeline: {
+        ...directPlan().timeline,
+        source_start_seconds: 50,
+        stream_origin_seconds: 49.5,
+        timeline_offset_seconds: 49.5,
+        player_start_seconds: 0.5,
+        can_seek_anywhere: false,
+        seek_restoration: "source_position",
+      },
+    });
+    const replacement = directPlan({
+      session_id: "session-2",
+      requested_media_file_id: 8,
+      effective_media_file_id: 8,
+      available_qualities: menu,
+      timeline: { ...directPlan().timeline, source_start_seconds: 50, player_start_seconds: 50 },
+    });
+    const reply = () => jsonResponse(playable("session-2", replacement));
+    const start = heldResponse();
+    const audio = heldResponse();
+    const pick = heldResponse();
+    const { starts, replans } = stubServer({
+      start: (_, count) =>
+        count === 1 ? jsonResponse(playable("session-1", outgoing)) : start.promise,
+      replan: (url, body) => {
+        if (url.endsWith("/session-1/replan")) return audio.promise;
+        return body.quality_preference === "auto" ? reply() : pick.promise;
+      },
+    });
+    const player = renderHarness({ tier: "metered" });
+    const video = await startWatching();
+    fireEvent.loadedMetadata(video);
+    video.currentTime = 0.5;
+    showFrame(video);
+    fireEvent.playing(video);
+    const duringStart = scenario === "second pick during start";
+    const whileQueued = scenario === "second pick while queued";
+    if (!duringStart) {
+      act(() => sessionRef.current!.switchAudioTrack(1, 40));
+      await waitFor(() => expect(replans).toHaveLength(1));
+    }
+    act(() => sessionRef.current!.switchVersion(8, 50));
+    await waitFor(() => expect(starts).toHaveLength(2));
+    video.currentTime = 1.5;
+    showFrame(video);
+    act(() => controls.current!.onQualitySelect("2160p-low"));
+    // Outside this remux: the old element keeps playing near 51 seconds.
+    await act(async () => controls.current!.onSeek(30));
+    if (duringStart) {
+      video.currentTime = 2.5;
+      showFrame(video);
+      act(() => controls.current!.onQualitySelect("1080p-medium"));
+    } else {
+      player.rerender(createElement(Harness, { tier: "low_data" }));
+    }
+    await act(async () => start.release(reply()));
+    await waitFor(() => expect(sessionRef.current?.mediaFileId).toBe(8));
+    if (whileQueued) act(() => controls.current!.onQualitySelect("1080p-medium"));
+    await act(async () => audio.release(jsonResponse(playable("session-1", outgoing))));
+    const requests = () => replans.filter(({ url }) => url.endsWith("/session-2/replan"));
+    await waitFor(() => expect(requests()).toHaveLength(1));
+    expect(requests()[0]?.body).toMatchObject({
+      quality_preference: duringStart || whileQueued ? "1080p-medium" : "2160p-low",
+      position_seconds: 30,
+    });
+    if (duringStart) {
+      await act(async () => pick.release(reply()));
+      return;
+    }
+    const progressed = scenario === "refusal after progress";
+    if (whileQueued) {
+      // A load reset can publish the new plan's start before it has a frame.
+      video.currentTime = 0;
+      fireEvent.timeUpdate(video);
+    }
+    if (progressed) {
+      await waitFor(() => expect(video.src).toContain("/stream/session-2"));
+      video.currentTime = 0;
+      fireEvent.loadedMetadata(video);
+      video.currentTime = 54;
+      showFrame(video);
+      fireEvent.playing(video);
+    }
+    await act(async () => pick.release(jsonResponse({ message: "conflict" }, 409)));
+    await waitFor(() => expect(requests()).toHaveLength(2));
+    expect(requests()[1]?.body).toMatchObject({
+      quality_preference: "auto",
+      bandwidth_cap_kbps: 1_500,
+      position_seconds: progressed ? 54 : 30,
+    });
+  });
 });
 
 describe("VideoPlayer with the playback session: reconnect", () => {
