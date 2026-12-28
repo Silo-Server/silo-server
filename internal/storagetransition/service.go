@@ -573,6 +573,12 @@ func (s *Service) Start(ctx context.Context, userID int, req StartRequest) (*mod
 		}
 		target[key] = normalized
 	}
+	// The client address belongs to the storage it was saved for. Kept across a
+	// move to another endpoint, it would sign every artwork link for the old one.
+	if _, set := req.Values[config.S3PublicSignedEndpointSettingKey]; !set &&
+		blobstore.NormalizeEndpoint(target[settingPublicEndpoint]) != blobstore.NormalizeEndpoint(effectiveCurrent[settingPublicEndpoint]) {
+		target[config.S3PublicSignedEndpointSettingKey] = ""
+	}
 	backend := resolvedBackend(target)
 	if backend == blobstore.BackendLocal {
 		target[settingArtworkBackend] = blobstore.BackendLocal

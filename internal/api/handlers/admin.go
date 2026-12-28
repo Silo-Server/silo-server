@@ -1869,6 +1869,12 @@ func (h *AdminHandler) applyAdminSettings(ctx context.Context, tx pgx.Tx, prepar
 				}
 			}
 
+			for _, key := range keys {
+				if err := config.CheckLegacyStorageWrite(stored, key, normalized[key]); err != nil {
+					validationErr, validationCode = err, adminInvalidSettingsCode
+					return nil, err
+				}
+			}
 			prospective, rows := h.prospectiveSettings(stored, normalized)
 			if err := h.confirmRedisSave(stored, prospective, checkedRedis); err != nil {
 				preconditionErr = err
@@ -2237,6 +2243,10 @@ func (h *AdminHandler) updateAdminSetting(ctx context.Context, tx pgx.Tx, key, v
 				}
 			}
 
+			if err := config.CheckLegacyStorageWrite(stored, key, req.Value); err != nil {
+				validationErr, validationCode = err, adminInvalidSettingsCode
+				return nil, err
+			}
 			prospective, rows := h.prospectiveSettings(stored, change)
 			row := rows[key]
 			if err := h.confirmRedisSave(stored, prospective, checkedRedis); err != nil {

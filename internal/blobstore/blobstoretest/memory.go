@@ -152,3 +152,8 @@ func NewDirect(base string) Direct { return Direct{Memory: New(), Base: base} }
 func (d Direct) DirectURL(_ context.Context, key string, ttl, _ time.Duration) (string, time.Time, error) {
 	return d.Base + "/" + key + "?X-Amz-Signature=test", time.Now().Add(ttl), nil
 }
+
+func (d Direct) ServerURL(ctx context.Context, key string, ttl time.Duration) (string, error) {
+	u, _, err := d.DirectURL(ctx, key, ttl, 0)
+	return u, err
+}

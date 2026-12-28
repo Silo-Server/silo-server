@@ -164,6 +164,10 @@ func (s *fencedDirectStore) DirectURL(ctx context.Context, key string, ttl, wind
 	return s.direct.DirectURL(ctx, key, ttl, window)
 }
 
+func (s *fencedDirectStore) ServerURL(ctx context.Context, key string, ttl time.Duration) (string, error) {
+	return s.direct.ServerURL(ctx, key, ttl)
+}
+
 // WithMutationFence wraps a store once and preserves optional direct delivery.
 func WithMutationFence(store Store) Store {
 	if store == nil {

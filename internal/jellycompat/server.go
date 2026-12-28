@@ -109,7 +109,7 @@ type Dependencies struct {
 	HTTPClient *http.Client
 	// ArtworkStore is the artwork blob store. A proxied image URL may reach
 	// the server's local network only when it is a direct URL to this store
-	// (artworkurl.FetchContext); every other URL reaches public addresses only.
+	// (artworkurl.FetchTarget); every other URL reaches public addresses only.
 	ArtworkStore blobstore.Store
 	// StreamStoredArtwork makes the image routes answer a stored image with its
 	// bytes, read from ArtworkStore, instead of a redirect to a link. It is set

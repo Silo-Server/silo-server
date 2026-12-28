@@ -229,3 +229,29 @@ func TestStartRejectsTargetEqualToActiveStorage(t *testing.T) {
 		})
 	}
 }
+
+// The client address reaches the old storage, so a move to another endpoint
+// must not keep signing links for it. Another bucket there keeps it.
+func TestStartKeepsTheClientAddressOnlyOnTheSameEndpoint(t *testing.T) {
+	const key, address = "s3.public_signed_endpoint", "https://old.example"
+	for name, tc := range map[string]struct {
+		values map[string]string
+		want   string
+	}{
+		"other endpoint": {map[string]string{"s3.public_endpoint": "https://new"}, ""},
+		"other bucket":   {map[string]string{"s3.public_bucket": "public2"}, address},
+		"new address":    {map[string]string{"s3.public_endpoint": "https://new", key: "https://new.example"}, "https://new.example"},
+	} {
+		settings := &memorySettings{values: map[string]string{
+			"artwork.storage_backend": "s3", "s3.public_endpoint": "https://old", "s3.public_bucket": "public", key: address,
+		}}
+		source := &memoryStore{identity: "s3|https://old|public|", objects: map[string][]byte{}}
+		staged, err := startStaged(t, New(nil, settings, memoryJobs{}, source, nil), settings, PolicyFresh, tc.values)
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		if got := staged.Values[key]; got != tc.want {
+			t.Errorf("%s: client address = %q, want %q", name, got, tc.want)
+		}
+	}
+}

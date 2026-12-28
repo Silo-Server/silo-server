@@ -2,6 +2,9 @@ package s3client
 
 import (
 	"context"
+	"io"
+	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"strconv"
 	"strings"
@@ -168,5 +171,28 @@ func TestPresignGetURLSignsForTheClientAddress(t *testing.T) {
 	}
 	if got := NewClient(separate).s3Client.Options().BaseEndpoint; *got != separate.Endpoint {
 		t.Fatalf("storage calls go to %s", *got)
+	}
+}
+
+// Any site can answer 200 on a wrong address, so only the object's own bytes
+// prove that signed links work there.
+func TestCheckSignedEndpointRequiresTheObject(t *testing.T) {
+	want := []byte("silo-storage-check")
+	for _, tc := range []struct {
+		name, body string
+		ok         bool
+	}{
+		{"the object", string(want), true},
+		{"a web page", "<!doctype html><title>Welcome</title>", false},
+		{"the object and more", string(want) + "\n", false},
+	} {
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { _, _ = io.WriteString(w, tc.body) }))
+		cfg := windowTestConfig()
+		cfg.SignedEndpoint = server.URL
+		err := NewClient(cfg).CheckSignedEndpoint(t.Context(), "silo", "probe", want)
+		server.Close()
+		if (err == nil) != tc.ok {
+			t.Errorf("%s: error = %v, want ok %t", tc.name, err, tc.ok)
+		}
 	}
 }

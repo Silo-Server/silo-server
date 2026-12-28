@@ -201,7 +201,7 @@ var artworkStallTimeout = 30 * time.Second
 // artworkClient fetches artwork when the service has no client of its own.
 // Its netguard transport checks every address it dials, redirect hops
 // included, so a stored metadata-provider URL cannot reach the server's own
-// network; artworkurl.FetchContext trusts the artwork store's direct URLs.
+// network; artworkurl.FetchTarget trusts the artwork store's direct URLs.
 var artworkClient = &http.Client{Transport: artworkTransport()}
 
 func artworkTransport() *netguard.Transport {
@@ -298,7 +298,7 @@ func (s *Service) openStoredArtwork(ctx context.Context, key string) (artworkIma
 }
 
 func (s *Service) fetchArtwork(ctx context.Context, imageURL string) (artworkImage, error) {
-	ctx = artworkurl.FetchContext(ctx, s.artworkStore, imageURL)
+	ctx, imageURL = artworkurl.FetchTarget(ctx, s.artworkStore, imageURL)
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, imageURL, nil)
 	if err != nil {
 		// Not wrapped: the parse error quotes the presigned URL.

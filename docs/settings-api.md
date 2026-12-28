@@ -1093,7 +1093,9 @@ location edits.
 With `s3.public_url_auth` `presigned`, artwork links are signed for
 `s3.public_signed_endpoint` when it is set and for `s3.public_endpoint`
 otherwise. It is another address of the same S3 API, for clients that cannot
-reach the one the server uses. `s3.public_read_endpoint` is used only by the
+reach the one the server uses. The server's own artwork downloads stay on
+`s3.public_endpoint`. A storage transition to another endpoint clears the client
+address unless the request sets it. `s3.public_read_endpoint` is used only by the
 `public` and `cloudflare_token` modes, where it maps to the bucket itself.
 
 A write that changes `s3.public_token_ttl` to less than 900 seconds, or
@@ -1102,7 +1104,9 @@ stored earlier keeps working and does not block other changes.
 
 At startup an API server moves values left in the legacy `s3.operational_*` keys
 into the empty `s3.public_*` and `s3.private_*` keys they fill, then empties the
-legacy keys, so a storage field cleared later stays cleared.
+legacy keys, so a storage field cleared later stays cleared. A new value for a
+legacy key is refused with an error naming the current keys. Sending back the
+stored value or an empty one is accepted.
 
 If the artwork location is still unlocked, selecting `s3` without a configured
 `s3.public_bucket` or clearing the bucket while `s3` is selected returns

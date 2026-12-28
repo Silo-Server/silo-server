@@ -93,7 +93,7 @@ type s3SettingsCheckClient interface {
 	PutObject(ctx context.Context, bucket, key string, data []byte) error
 	GetObject(ctx context.Context, bucket, key string) ([]byte, error)
 	DeleteObject(ctx context.Context, bucket, key string) error
-	CheckSignedEndpoint(ctx context.Context, bucket, key string) error
+	CheckSignedEndpoint(ctx context.Context, bucket, key string, want []byte) error
 }
 
 // errS3ClientAddress wraps a failed download through the address signed links
@@ -626,7 +626,7 @@ func checkS3ObjectPermissions(
 	if !bytes.Equal(read, payload) {
 		return fmt.Errorf("read probe object returned unexpected content")
 	}
-	if err := client.CheckSignedEndpoint(ctx, bucket, key); err != nil {
+	if err := client.CheckSignedEndpoint(ctx, bucket, key, payload); err != nil {
 		return fmt.Errorf("%w: %w", errS3ClientAddress, err)
 	}
 	if err := client.DeleteObject(ctx, bucket, key); err != nil {

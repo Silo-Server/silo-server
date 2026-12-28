@@ -7,9 +7,10 @@ import (
 	"github.com/Silo-Server/silo-server/internal/blobstore"
 	"github.com/Silo-Server/silo-server/internal/blobstore/blobstoretest"
 	"github.com/Silo-Server/silo-server/internal/netguard"
+	"github.com/Silo-Server/silo-server/internal/s3client"
 )
 
-func TestFetchContextTrustsOnlyTheStoresDirectURLs(t *testing.T) {
+func TestFetchTargetTrustsOnlyTheStoresDirectURLs(t *testing.T) {
 	store := blobstoretest.NewDirect("http://media.minio.lan:9000/artwork")
 	for _, tc := range []struct {
 		name  string
@@ -35,10 +36,22 @@ func TestFetchContextTrustsOnlyTheStoresDirectURLs(t *testing.T) {
 		{"no store", nil, "http://media.minio.lan:9000/artwork/key", false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			ctx := FetchContext(context.Background(), tc.store, tc.url)
+			ctx, _ := FetchTarget(context.Background(), tc.store, tc.url)
 			if got := netguard.PrivateAccess(ctx); got != tc.want {
 				t.Fatalf("private access = %v, want %v", got, tc.want)
 			}
 		})
+	}
+}
+
+// A provider's URL is untrusted, so the server must not sign one that points
+// into a private namespace of the store.
+func TestFetchTargetNeverSignsAPrivateNamespace(t *testing.T) {
+	store := blobstore.NewS3(s3client.NewClient(s3client.BucketConfig{
+		Endpoint: "http://minio:9000", SignedEndpoint: "https://s3.example.test", Bucket: "artwork", PathStyle: true, AccessKey: "k", SecretKey: "s",
+	}))
+	const private = "https://s3.example.test/artwork/Backups/server/dump"
+	if _, got := FetchTarget(t.Context(), store, private); got != private {
+		t.Fatalf("fetch URL = %s", got)
 	}
 }

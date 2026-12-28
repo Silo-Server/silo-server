@@ -901,8 +901,8 @@ func (h *ImagesHandler) proxyImageURL(w http.ResponseWriter, r *http.Request, im
 		return
 	}
 
-	ctx := artworkurl.FetchContext(r.Context(), h.artworkStore, target.String())
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, target.String(), nil)
+	ctx, fetchURL := artworkurl.FetchTarget(r.Context(), h.artworkStore, target.String())
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, fetchURL, nil)
 	if err != nil {
 		writeError(w, http.StatusBadGateway, "UpstreamError", "Failed to load image")
 		return
@@ -924,7 +924,7 @@ func (h *ImagesHandler) proxyImageURL(w http.ResponseWriter, r *http.Request, im
 // newCompatImageClient returns the client proxied images are fetched with.
 // Its netguard transport checks every address it dials, redirect hops
 // included, so a stored metadata-provider URL cannot reach the server's own
-// network; artworkurl.FetchContext trusts the artwork store's direct URLs.
+// network; artworkurl.FetchTarget trusts the artwork store's direct URLs.
 func newCompatImageClient() *http.Client {
 	return netguard.NewClient(30 * time.Second)
 }

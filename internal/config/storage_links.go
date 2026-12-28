@@ -16,6 +16,10 @@ const (
 	s3SignedLinkTTLSettingKey = "s3.metadata_presign_expiry"
 )
 
+// legacyStoragePrefix starts the storage keys of builds before public and
+// private storage were separate.
+const legacyStoragePrefix = "s3.operational_"
+
 // minStorageLinkLifetime is the shortest lifetime an administrator can give
 // artwork links. A resolved link is reused for up to 5 minutes before a page
 // receives it, and the page still has to load its images after that.
@@ -49,7 +53,7 @@ func PlanLegacyStorageFold(stored map[string]string) map[string]string {
 	writes := map[string]string{}
 	for _, fallback := range legacyAdminSettingFallbacks {
 		value := stored[fallback.legacy]
-		if value == "" || !strings.HasPrefix(fallback.legacy, "s3.operational_") {
+		if value == "" || !strings.HasPrefix(fallback.legacy, legacyStoragePrefix) {
 			continue
 		}
 		if stored[fallback.canonical] == "" {
@@ -61,4 +65,23 @@ func PlanLegacyStorageFold(stored map[string]string) map[string]string {
 		return nil
 	}
 	return writes
+}
+
+// CheckLegacyStorageWrite refuses a new value for an s3.operational_* key. The
+// value would fill the current keys that are empty, so it could undo a clear.
+// Sending back the stored value or clearing it is allowed.
+func CheckLegacyStorageWrite(stored map[string]string, key, value string) error {
+	if !strings.HasPrefix(key, legacyStoragePrefix) || value == "" || value == stored[key] {
+		return nil
+	}
+	var current []string
+	for _, fallback := range legacyAdminSettingFallbacks {
+		if fallback.legacy == key {
+			current = append(current, fallback.canonical)
+		}
+	}
+	if len(current) == 0 {
+		return fmt.Errorf("%s is no longer a setting", key)
+	}
+	return fmt.Errorf("%s is no longer used; set %s instead", key, strings.Join(current, " or "))
 }

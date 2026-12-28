@@ -5,6 +5,7 @@
 package s3client
 
 import (
+	"bytes"
 	"context"
 	"crypto/hmac"
 	"crypto/sha256"
@@ -82,7 +83,8 @@ type BucketConfig struct {
 type Client struct {
 	role           string
 	s3Client       *s3.Client
-	presignClient  *s3.PresignClient
+	presignClient  *s3.PresignClient // signs for SignedEndpoint when set
+	serverPresign  *s3.PresignClient // always signs for Endpoint
 	bucket         string
 	keyPrefix      string
 	endpoint       string
@@ -130,15 +132,20 @@ func NewClient(cfg BucketConfig) *Client {
 	// URL signing is local work, so it must not appear as a storage call. A
 	// signature covers the host, so a link for another address has to be signed
 	// for that address.
-	presignClient := s3.NewPresignClient(s3Client, s3.WithPresignClientFromClientOptions(func(o *s3.Options) {
-		if cfg.SignedEndpoint != "" {
-			o.BaseEndpoint = aws.String(cfg.SignedEndpoint)
-		}
-		o.APIOptions = append(o.APIOptions, func(stack *middleware.Stack) error {
-			_, _ = stack.Initialize.Remove("SiloObserve")
-			return nil
-		})
-	}))
+	presignFor := func(endpoint string) *s3.PresignClient {
+		return s3.NewPresignClient(s3Client, s3.WithPresignClientFromClientOptions(func(o *s3.Options) {
+			o.BaseEndpoint = aws.String(endpoint)
+			o.APIOptions = append(o.APIOptions, func(stack *middleware.Stack) error {
+				_, _ = stack.Initialize.Remove("SiloObserve")
+				return nil
+			})
+		}))
+	}
+	serverPresign := presignFor(cfg.Endpoint)
+	presignClient := serverPresign
+	if cfg.SignedEndpoint != "" {
+		presignClient = presignFor(cfg.SignedEndpoint)
+	}
 
 	tokenParam := cfg.TokenParam
 	if tokenParam == "" {
@@ -154,6 +161,7 @@ func NewClient(cfg BucketConfig) *Client {
 		role:           role,
 		s3Client:       s3Client,
 		presignClient:  presignClient,
+		serverPresign:  serverPresign,
 		bucket:         cfg.Bucket,
 		keyPrefix:      keyPrefix,
 		endpoint:       cfg.Endpoint,
@@ -551,6 +559,23 @@ func (c *Client) PresignGetURLAt(ctx context.Context, bucket, key string, now ti
 	return req.URL, issued.Add(lifetime), nil
 }
 
+// ServerGetURL returns a read URL for the server's own request. It is
+// PresignGetURL's, except that a presigned URL stays on the endpoint the
+// server uses: it may be unable to reach the address clients download from.
+func (c *Client) ServerGetURL(ctx context.Context, bucket, key string, expiry time.Duration) (string, error) {
+	if c.UsesExternalDelivery() {
+		return c.PresignGetURL(ctx, bucket, key, expiry)
+	}
+	req, err := c.serverPresign.PresignGetObject(ctx, &s3.GetObjectInput{
+		Bucket: aws.String(bucket),
+		Key:    aws.String(c.prefixedKey(key)),
+	}, s3.WithPresignExpires(expiry))
+	if err != nil {
+		return "", fmt.Errorf("s3 PresignGetObject %s/%s: %w", bucket, key, err)
+	}
+	return req.URL, nil
+}
+
 // signAt makes a presign use a fixed signing time instead of the SDK clock.
 func signAt(at time.Time) func(*s3.PresignOptions) {
 	return func(o *s3.PresignOptions) {
@@ -744,25 +769,7 @@ func (c *Client) ObjectAvailable(ctx context.Context, bucket, key string) (bool,
 	if !c.UsesExternalDelivery() {
 		return c.ObjectExists(ctx, bucket, key)
 	}
-	return c.probeReadURL(ctx, bucket, key)
-}
 
-// CheckSignedEndpoint downloads an existing object through its presigned URL
-// when those are signed for a separate address, and does nothing otherwise.
-func (c *Client) CheckSignedEndpoint(ctx context.Context, bucket, key string) error {
-	if c.signedEndpoint == "" || c.UsesExternalDelivery() {
-		return nil
-	}
-	ok, err := c.probeReadURL(ctx, bucket, key)
-	if err == nil && !ok {
-		err = fmt.Errorf("s3 signed endpoint has no object %s/%s", bucket, key)
-	}
-	return err
-}
-
-// probeReadURL reports whether a GET of the object's client-facing read URL
-// returns its first byte.
-func (c *Client) probeReadURL(ctx context.Context, bucket, key string) (bool, error) {
 	readURL, err := c.PresignGetURL(ctx, bucket, key, publicDeliveryProbeTimeout)
 	if err != nil {
 		return false, err
@@ -771,7 +778,7 @@ func (c *Client) probeReadURL(ctx context.Context, bucket, key string) (bool, er
 	defer cancel()
 	req, err := http.NewRequestWithContext(probeCtx, http.MethodGet, readURL, nil)
 	if err != nil {
-		return false, fmt.Errorf("s3 create delivery probe for %s/%s", bucket, key)
+		return false, fmt.Errorf("s3 create public delivery probe for %s/%s", bucket, key)
 	}
 	req.Header.Set("Range", "bytes=0-0")
 
@@ -781,21 +788,59 @@ func (c *Client) probeReadURL(ctx context.Context, bucket, key string) (bool, er
 	if err != nil {
 		// The underlying url.Error includes the signed URL, so do not wrap it:
 		// token-auth query values must never reach logs.
-		return false, fmt.Errorf("s3 delivery probe for %s/%s failed", bucket, key)
+		return false, fmt.Errorf("s3 public delivery probe for %s/%s failed", bucket, key)
 	}
 	defer func() { _ = resp.Body.Close() }()
 
 	if resp.StatusCode >= http.StatusOK && resp.StatusCode < http.StatusMultipleChoices {
 		var firstByte [1]byte
 		if _, err := io.ReadFull(resp.Body, firstByte[:]); err != nil {
-			return false, fmt.Errorf("s3 delivery probe for %s/%s returned no readable body", bucket, key)
+			return false, fmt.Errorf("s3 public delivery probe for %s/%s returned no readable body", bucket, key)
 		}
 		return true, nil
 	}
 	if resp.StatusCode == http.StatusNotFound || resp.StatusCode == http.StatusGone {
 		return false, nil
 	}
-	return false, fmt.Errorf("s3 delivery probe for %s/%s returned status %d", bucket, key, resp.StatusCode)
+	return false, fmt.Errorf("s3 public delivery probe for %s/%s returned status %d", bucket, key, resp.StatusCode)
+}
+
+// CheckSignedEndpoint downloads an object through its presigned URL when those
+// are signed for a separate address, and requires exactly want: a web page
+// answering on the wrong address is not the storage. It does nothing when
+// links use the storage endpoint or another delivery mode.
+func (c *Client) CheckSignedEndpoint(ctx context.Context, bucket, key string, want []byte) error {
+	if c.signedEndpoint == "" || c.UsesExternalDelivery() {
+		return nil
+	}
+	// The link outlives the request so a clock a few seconds off passes.
+	readURL, err := c.PresignGetURL(ctx, bucket, key, 5*time.Minute)
+	if err != nil {
+		return err
+	}
+	probeCtx, cancel := context.WithTimeout(ctx, publicDeliveryProbeTimeout)
+	defer cancel()
+	req, err := http.NewRequestWithContext(probeCtx, http.MethodGet, readURL, nil)
+	if err != nil {
+		return errors.New("s3 signed endpoint: invalid address")
+	}
+	resp, err := observedHTTPClient{inner: sharedDeliveryHTTPClient, role: c.role}.Do(req)
+	if err != nil {
+		// Not wrapped: a url.Error includes the signed URL.
+		return errors.New("s3 signed endpoint: request failed")
+	}
+	defer func() { _ = resp.Body.Close() }()
+	if resp.StatusCode != http.StatusOK {
+		return fmt.Errorf("s3 signed endpoint: status %d", resp.StatusCode)
+	}
+	got, err := io.ReadAll(io.LimitReader(resp.Body, int64(len(want))+1))
+	if err != nil {
+		return errors.New("s3 signed endpoint: reading the object failed")
+	}
+	if !bytes.Equal(got, want) {
+		return errors.New("s3 signed endpoint: returned different content")
+	}
+	return nil
 }
 
 // ObjectMatches checks that an immutable object exists with the expected

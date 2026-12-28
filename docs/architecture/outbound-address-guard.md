@@ -133,12 +133,15 @@ the item until its image-cache job succeeds, and stays for good when caching
 fails, so an address the cache refused can still be served. The jellycompat
 image proxy (Infuse and requests with a proxy tag), offline download artwork
 and collection collages use a netguard transport. For these three callers,
-`artworkurl.FetchContext` sets the policy for each URL.
+`artworkurl.FetchTarget` sets the policy for each URL.
 
 - A direct URL to the artwork store is trusted with the local network, where
   S3-compatible storage often runs. It must match the scheme, host, and path
   prefix (bucket and key prefix, or the read endpoint's path) of the URLs the
-  store's `DirectURL` issues, with no dot segments in its path.
+  store's `DirectURL` issues, with no dot segments in its path. The request
+  goes to the store's `ServerURL` for the same key, since the server may be
+  unable to reach the address clients download from. A key in a private
+  namespace, such as `backups/`, is not signed again.
 - Any other URL is Public only. A refused proxy request answers 502 and a
   refused download asset reports the asset not found, so clients don't retry
   it; neither returns anything from the refused address.

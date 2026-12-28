@@ -3,6 +3,7 @@ package handlers
 import (
 	"context"
 	"net/http"
+	"strings"
 	"testing"
 )
 
@@ -140,5 +141,32 @@ func TestSettingsWritesRefuseAShortLinkLifetime(t *testing.T) {
 	}
 	if got := store.values[key]; got != "60" {
 		t.Errorf("stored lifetime = %q", got)
+	}
+}
+
+// A new s3.operational_* value would refill a cleared storage field, so both
+// settings writes refuse it. A stored one can still be sent back or cleared.
+func TestSettingsWritesRefuseNewLegacyStorageValues(t *testing.T) {
+	const key = "s3.operational_region"
+	store := &fakeServerSettingsStore{values: map[string]string{key: "old"}}
+	h := &AdminHandler{SettingsRepo: store}
+	batch := func(v string) error {
+		_, err := h.UpdateAdminSettings(t.Context(), map[string]string{key: v}, nil)
+		return err
+	}
+	single := func(v string) error {
+		_, err := h.UpdateAdminSetting(t.Context(), key, v, nil)
+		return err
+	}
+	for name, write := range map[string]func(string) error{"batch": batch, "single": single} {
+		store.values[key] = "old"
+		if err := write("new"); err == nil || !strings.Contains(err.Error(), "s3.public_region") {
+			t.Errorf("%s: new value: error = %v, want a refusal naming s3.public_region", name, err)
+		}
+		for _, value := range []string{"old", ""} {
+			if err := write(value); err != nil {
+				t.Errorf("%s: write %q: %v", name, value, err)
+			}
+		}
 	}
 }
