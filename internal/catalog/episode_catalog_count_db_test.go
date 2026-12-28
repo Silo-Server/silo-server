@@ -108,8 +108,57 @@ func TestEpisodeCatalogCountsMatchCursorPagesPostgres(t *testing.T) {
 		})
 	}
 	t.Run("direct file keys", func(t *testing.T) { checkEpisodeFilePages(t, pool, f, viewer) })
+	t.Run("file sort schema changes", func(t *testing.T) { checkEpisodeFileSchemaChanges(t, pool, f, viewer) })
 	// Last, as it adds shows to the library the cases above count.
 	t.Run("date-added page forms", func(t *testing.T) { checkDateAddedPageForms(t, pool, f, viewer) })
+}
+
+func checkEpisodeFileSchemaChanges(t *testing.T, pool *pgxpool.Pool, f episodeCountLibrary, viewer AccessFilter) {
+	// Shadow the projection on one connection so the same prepared statements
+	// see an old schema, an upgrade and a rollback without changing public.
+	ctx := t.Context()
+	cfg := pool.Config()
+	cfg.MaxConns = 1
+	reader, err := pgxpool.NewWithConfig(ctx, cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer reader.Close()
+	exec := func(sql string) {
+		t.Helper()
+		if _, err := reader.Exec(ctx, sql); err != nil {
+			t.Fatal(err)
+		}
+	}
+	exec("CREATE TEMP VIEW episode_catalog_entries AS SELECT * FROM public.episode_catalog_entries")
+	executor := &QueryExecutor{Pool: reader, Scope: "episode"}
+	def := QueryDefinition{MediaScope: "episode", LibraryIDs: []int{f.library}}
+	for _, change := range []string{
+		"file_sort_override TO hidden",
+		"hidden TO file_sort_override",
+		"file_sort_override TO hidden",
+	} {
+		exec("ALTER VIEW pg_temp.episode_catalog_entries RENAME COLUMN " + change)
+		for _, field := range []string{"bitrate", "resolution"} {
+			def.Sort = QuerySort{Field: field, Order: "desc"}
+			page, err := executor.PreviewCursorPage(ctx, def, viewer, 3, nil, true)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !page.TotalExact || page.Total != 8 {
+				t.Fatalf("%s total = %d, exact = %t", field, page.Total, page.TotalExact)
+			}
+			if got := comparePagesWithGeneral(t, executor, def, viewer, 3); got != 8 {
+				t.Fatalf("%s listed %d episodes, want 8", field, got)
+			}
+		}
+	}
+	// An unrelated projection error has the same SQLSTATE and must surface.
+	exec("ALTER VIEW pg_temp.episode_catalog_entries RENAME COLUMN hidden TO file_sort_override")
+	exec("ALTER VIEW pg_temp.episode_catalog_entries RENAME COLUMN sort_key TO hidden")
+	if _, err := executor.PreviewCursorPage(ctx, def, viewer, 3, nil, false); err == nil {
+		t.Fatal("missing sort_key was silently ignored")
+	}
 }
 
 // A file spanning episodes 1–3 serves all three but ranks only the first.

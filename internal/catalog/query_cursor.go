@@ -249,13 +249,26 @@ func (e *QueryExecutor) prepareCursorPagePlan(ctx context.Context, def QueryDefi
 // Page rows and optional count share
 // one database snapshot; later pages observe live updates, not a retained snapshot.
 func (e *QueryExecutor) PreviewCursorPage(ctx context.Context, def QueryDefinition, access AccessFilter, limit int, after *QueryCursor, includeTotal bool) (QueryCursorPage, error) {
-	plan, consumed, empty, err := e.forCursorPage().prepareCursorPagePlan(ctx, def, access, limit, after)
-	if err != nil {
-		return QueryCursorPage{}, err
+	read := func(planner *QueryExecutor) (QueryCursorPage, error) {
+		plan, consumed, empty, err := planner.prepareCursorPagePlan(ctx, def, access, limit, after)
+		if err != nil {
+			return QueryCursorPage{}, err
+		}
+		if empty {
+			return QueryCursorPage{Items: []*models.MediaItem{}}, nil
+		}
+		return e.executeCursorPage(ctx, def, access, plan, consumed, after, includeTotal)
 	}
-	if empty {
-		return QueryCursorPage{Items: []*models.MediaItem{}}, nil
+	page, err := read(e.forCursorPage())
+	if errors.Is(err, errEpisodeFileSchemaMissing) {
+		// The primary hasn't migrated yet or rolled back. The failed read's
+		// transaction is closed, so the general page and count can start afresh.
+		return read(e)
 	}
+	return page, err
+}
+
+func (e *QueryExecutor) executeCursorPage(ctx context.Context, def QueryDefinition, access AccessFilter, plan previewPagePlan, consumed int, after *QueryCursor, includeTotal bool) (QueryCursorPage, error) {
 	sql, args, err := plan.cursorSQL(after)
 	if err != nil {
 		return QueryCursorPage{}, err
@@ -281,6 +294,9 @@ func (e *QueryExecutor) PreviewCursorPage(ctx context.Context, def QueryDefiniti
 	}
 	items, keys, err := e.queryCursorPageRows(ctx, q, plan, sql, args)
 	if err != nil {
+		if plan.episodeFilePage && episodeFileSchemaMissing(sql, err) {
+			return QueryCursorPage{}, errEpisodeFileSchemaMissing
+		}
 		return QueryCursorPage{}, err
 	}
 	result := QueryCursorPage{Items: items, HasMore: len(items) > plan.limit}

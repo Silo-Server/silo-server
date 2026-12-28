@@ -425,6 +425,33 @@ func (e *QueryExecutor) episodeCatalogUserStateQuery(
 	}, true, nil
 }
 
+var errEpisodeFileSchemaMissing = errors.New("episode file sort schema unavailable")
+
+// Match the failing reference, not the localized error message. A missing
+// column or function elsewhere in the page must still fail the request.
+func episodeFileSchemaMissing(sql string, err error) bool {
+	var pgErr *pgconn.PgError
+	if !errors.As(err, &pgErr) || pgErr.Position < 1 {
+		return false
+	}
+	// PostgreSQL reports a one-based character offset into the statement.
+	query := []rune(sql)
+	if int(pgErr.Position) > len(query) {
+		return false
+	}
+	at := string(query[pgErr.Position-1:])
+	switch pgErr.Code {
+	case "42703":
+		return strings.HasPrefix(at, "ece.file_sort_override ") ||
+			strings.HasPrefix(at, "ece.direct_bitrate ") ||
+			strings.HasPrefix(at, "ece.direct_resolution_rank ")
+	case "42883":
+		return strings.HasPrefix(at, "public.episode_catalog_file_order(")
+	default:
+		return false
+	}
+}
+
 // episodeFileCursorPlan orders a single library by the same direct-file
 // maxima as mediaFileSortJoin. The offset page's maxima also include files
 // spanning an episode and ignore nonpositive bitrates. File and time rules
