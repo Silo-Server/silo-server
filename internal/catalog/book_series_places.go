@@ -91,7 +91,6 @@ func (r *AudiobookNextRepository) ListSeriesPlaces(ctx context.Context, q NextIn
 	}
 	reads := q.seriesReads()
 	args := append(reads.args, names)
-	//nolint:rowserrcheck // pgx.ForEachRow returns rows.Err
 	rows, err := r.pool.Query(ctx, fmt.Sprintf(`
 		WITH `+usedBooksSQL+`, fs AS (
 			SELECT LOWER(name) AS series_key, MIN(name) AS series_name, MIN(place) AS place
@@ -138,7 +137,6 @@ func (r *AudiobookNextRepository) ListFinishedBooks(ctx context.Context, q NextI
 	argIdx := len(args) + 1
 	conditions := []string{"mi.type = ANY($4)", MangaChapterExclusionWhere("mi")}
 	ApplyItemAccess("mi", ItemRead{Listed: true, OnePerBook: true, ByKey: true, Types: seriesItemTypes}, q.Access, &conditions, &args, &argIdx)
-	//nolint:rowserrcheck // pgx.ForEachRow returns rows.Err
 	rows, err := r.pool.Query(ctx, fmt.Sprintf(`
 		WITH `+usedBooksSQL+`
 		SELECT mi.content_id, COUNT(*) OVER ()
