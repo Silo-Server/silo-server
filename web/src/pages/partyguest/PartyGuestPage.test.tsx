@@ -3,7 +3,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import App from "@/App";
 import { setAccessToken } from "@/api/client";
 import { moveLinkTokenOutOfAddress } from "@/lib/linkToken";
-import { loadSeat } from "@/lib/partyGuestSeat";
+import { addLeaving, loadSeat } from "@/lib/partyGuestSeat";
 import { fixturePlanV3, fixtureSubtitleInventoryItemV3 } from "@/player/protocol-v3.fixtures";
 import { storage } from "@/utils/storage";
 
@@ -235,6 +235,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
+  vi.useRealTimers();
   setAccessToken(null);
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
@@ -330,7 +331,7 @@ it("gives up a place the server could not be told about, once it can", async () 
   // The link was for one person, so opening it again cannot free the place.
   cleanup();
   answers["POST /lookup"] = usedLink;
-  answers["DELETE /session"] = down;
+  answers["DELETE /session"] = () => new Response("no such site", { status: 404 });
   open(`/party-guest#${INVITE}`);
   await screen.findByText("This link doesn't work");
   await waitFor(() => expect(count("DELETE /session")).toBe(2));
@@ -346,6 +347,14 @@ it("gives up a place the server could not be told about, once it can", async () 
   expect(count("DELETE /session")).toBe(3);
 });
 
+it("gives up a place that another tab left behind", async () => {
+  open(`/party-guest#${INVITE}`);
+  await screen.findByLabelText("Your name", {}, { timeout: 5000 });
+  addLeaving(PASS);
+  await act(async () => window.dispatchEvent(new Event("online")));
+  await waitFor(() => expect(passes("DELETE /session")).toEqual([PASS]));
+});
+
 it.each([
   ["confirms it", () => new Response(null, { status: 204 })],
   ["says the place is gone", ended],
@@ -355,13 +364,15 @@ it.each([
   open(`/party-guest#${INVITE}`);
   await join();
   await screen.findByText("Leave your current party?");
+  vi.useFakeTimers({ shouldAdvanceTime: true });
   fireEvent.click(screen.getByRole("button", { name: "Join" }));
   await waitFor(() => expect(count("DELETE /session")).toBe(1));
   const seat = loadSeat()!;
   expect(seat.pass).not.toBe(PASS);
 
+  // The browser was never offline, so only time brings the next try.
   answers["DELETE /session"] = answered;
-  await act(async () => window.dispatchEvent(new Event("online")));
+  await act(() => vi.advanceTimersByTimeAsync(6_000));
   await waitFor(() => expect(count("DELETE /session")).toBe(2));
   await waitFor(() => expect(JSON.stringify({ ...localStorage })).not.toContain(PASS));
   await act(async () => window.dispatchEvent(new Event("online")));

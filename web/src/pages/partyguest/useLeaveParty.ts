@@ -1,15 +1,9 @@
 import { useCallback, useEffect, useRef } from "react";
-import { leaveParty, PartyGuestError } from "@/api/v2/partyGuest";
+import { leaveParty, seatEndReason } from "@/api/v2/partyGuest";
 import { addLeaving, loadLeaving, removeLeaving } from "@/lib/partyGuestSeat";
 
 const FIRST_RETRY_MS = 5_000;
 const MAX_RETRY_MS = 60_000;
-
-/** Whether the server may still hold the place after this answer. */
-function mayStillHoldPlace(error: unknown): boolean {
-  if (!(error instanceof PartyGuestError)) return true;
-  return error.status >= 500 || error.status === 408 || error.status === 429;
-}
 
 /**
  * Gives up places in parties. The guest is out at once; the server is told
@@ -31,7 +25,8 @@ export function useLeaveParty(): (pass: string) => void {
       try {
         await leaveParty(pass);
       } catch (error) {
-        if (mayStillHoldPlace(error)) return;
+        // Any other answer, such as a proxy's own page, says nothing about the place.
+        if (seatEndReason(error) === null) return;
       } finally {
         sending.delete(pass);
       }
@@ -40,6 +35,8 @@ export function useLeaveParty(): (pass: string) => void {
     }
 
     async function send() {
+      // Also those of a tab that closed since.
+      for (const pass of loadLeaving()) unfinished.current.add(pass);
       const waiting = [...unfinished.current].filter((pass) => !sending.has(pass));
       if (waiting.length === 0) return;
       await Promise.all(waiting.map(tell));
@@ -54,7 +51,6 @@ export function useLeaveParty(): (pass: string) => void {
       void send();
     };
     sendRef.current = sendNow;
-    for (const pass of loadLeaving()) unfinished.current.add(pass);
     sendNow();
     window.addEventListener("online", sendNow);
     return () => {

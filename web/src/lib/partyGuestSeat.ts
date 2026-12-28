@@ -18,10 +18,11 @@ const SEAT_KEY = "silo.partyGuest";
  */
 const CLAIM_KEY = "silo.partyGuestClaim";
 /**
- * The passes of places given up here that the server has not confirmed. Until
- * it does, such a place counts against the party, and only its pass can end it.
+ * Starts the key of a place given up here that the server has not confirmed.
+ * Until it does, the place counts against the party, and only its pass can end
+ * it. Each has a key of its own, so that tabs never overwrite one another's.
  */
-const LEAVING_KEY = "silo.partyGuestLeaving";
+const LEAVING_KEY = "silo.partyGuestLeaving.";
 const PASS_PATTERN = /^wpg_[A-Za-z0-9_-]{43}$/;
 
 export function newGuestPass(): string {
@@ -80,27 +81,27 @@ export function confirmClaim(claim: PartyGuestSeat): void {
 
 export function loadLeaving(): string[] {
   try {
-    const passes = JSON.parse(localStorage.getItem(LEAVING_KEY) ?? "[]") as unknown;
-    if (!Array.isArray(passes)) return [];
-    return passes.filter((pass) => typeof pass === "string" && PASS_PATTERN.test(pass));
+    return Object.keys(localStorage)
+      .filter((key) => key.startsWith(LEAVING_KEY))
+      .map((key) => key.slice(LEAVING_KEY.length))
+      .filter((pass) => PASS_PATTERN.test(pass));
   } catch {
     return [];
   }
 }
 
-function saveLeaving(passes: string[]): void {
+export function addLeaving(pass: string): void {
   try {
-    if (passes.length > 0) localStorage.setItem(LEAVING_KEY, JSON.stringify(passes));
-    else localStorage.removeItem(LEAVING_KEY);
+    localStorage.setItem(LEAVING_KEY + pass, "1");
   } catch {
     // Without storage the place is given up as long as this page is open.
   }
 }
 
-export function addLeaving(pass: string): void {
-  saveLeaving([...loadLeaving().filter((other) => other !== pass), pass]);
-}
-
 export function removeLeaving(pass: string): void {
-  saveLeaving(loadLeaving().filter((other) => other !== pass));
+  try {
+    localStorage.removeItem(LEAVING_KEY + pass);
+  } catch {
+    // Storage unavailable
+  }
 }
