@@ -15,6 +15,7 @@ it("forgets where the last text was drawn on a track that can't be moved", () =>
         fixedTrack,
         captionsElsewhere: false,
         foreground: true,
+        interrupted: false,
         moving: false,
         setMoving: vi.fn(),
         onDone: vi.fn(),

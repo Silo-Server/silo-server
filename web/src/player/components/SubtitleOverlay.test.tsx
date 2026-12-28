@@ -14,6 +14,7 @@ interface HarnessProps {
   fixedTrack?: boolean;
   subtitlesOn?: boolean;
   startMoving?: boolean;
+  interrupted?: boolean;
 }
 
 /** The player's part of moving: the button that starts it, and its key handler. */
@@ -23,6 +24,7 @@ function Harness({
   fixedTrack = false,
   subtitlesOn = true,
   startMoving = true,
+  interrupted = false,
 }: HarnessProps) {
   const [moving, setMoving] = useState(startMoving);
   const [settings] = useState({ ...DEFAULT_SUBTITLE_APPEARANCE, ...appearance });
@@ -36,6 +38,7 @@ function Harness({
     fixedTrack,
     captionsElsewhere: false,
     foreground: true,
+    interrupted,
     moving,
     setMoving,
     onDone: () => undefined,
@@ -146,6 +149,17 @@ describe("SubtitleOverlay", () => {
     expect(screen.getByTestId("blocked")).toHaveTextContent("track");
   });
 
+  it("gets out of the way of a card over the picture, such as a lost connection", () => {
+    const { rerender } = render(<Harness startMoving={false} cues={["hello"]} />);
+    fireEvent.click(screen.getByText("open"));
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+    act(() => rerender(<Harness startMoving={false} cues={["hello"]} interrupted />));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(screen.queryByTestId("subtitle-move-shield")).toBeNull();
+    // The card may have taken focus already.
+    expect(screen.getByText("open")).not.toHaveFocus();
+  });
+
   it("offers no moving while subtitles are off", () => {
     render(<Harness startMoving={false} subtitlesOn={false} />);
     expect(screen.getByTestId("blocked")).toHaveTextContent("undefined");
@@ -213,6 +227,18 @@ describe("SubtitleOverlay", () => {
       expect(value()).toBe("Height 50");
       pointer("Move", 500, 200);
       expect(value()).toBe("Height 70");
+    });
+
+    it("lets go of the text when the mode ends during a drag", () => {
+      render(<Harness appearance={{ positionY: 10 }} cues={["hello"]} />);
+      pointer("Down", 500, 500);
+      pointer("Move", 500, 300);
+      expect(value()).toBe("Height 50");
+      fireEvent.keyDown(document.activeElement!, { key: "Escape" });
+      fireEvent.click(screen.getByText("open"));
+      // The button came up while the mode was off, so this is only a hover.
+      pointer("Move", 500, 200);
+      expect(value()).toBe("Height 50");
     });
   });
 

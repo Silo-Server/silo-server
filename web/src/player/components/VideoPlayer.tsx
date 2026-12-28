@@ -4433,6 +4433,8 @@ export function VideoPlayer({
       (activeSubtitleTrack !== null && plan.subtitle.mode === "burn_in"),
     captionsElsewhere: captionTarget !== null,
     foreground: displayMode === "foreground",
+    interrupted:
+      error !== null || connectionStatus !== "connected" || !!watchTogether.replacementReason,
     moving: movingSubtitles,
     setMoving: setMovingSubtitles,
     onDone: resetControlsTimer,

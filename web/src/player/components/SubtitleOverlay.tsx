@@ -1,4 +1,5 @@
 import {
+  useEffect,
   useLayoutEffect,
   useRef,
   useState,
@@ -86,6 +87,14 @@ export function SubtitleOverlay({
     vertical: boolean;
   }>(null);
   const [dragging, setDragging] = useState(false);
+  // The mode can end with the button still down, and its release is never seen.
+  useEffect(() => {
+    if (!moving) return;
+    return () => {
+      grabRef.current = null;
+      setDragging(false);
+    };
+  }, [moving]);
 
   const x = place.positionX ?? 0;
   const y = place.positionY;

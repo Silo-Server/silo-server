@@ -68,6 +68,7 @@ export function useSubtitleMove({
   fixedTrack,
   captionsElsewhere,
   foreground,
+  interrupted,
   moving,
   setMoving,
   onDone,
@@ -83,6 +84,8 @@ export function useSubtitleMove({
   /** Captions are drawn outside the player. */
   captionsElsewhere: boolean;
   foreground: boolean;
+  /** A card over the picture needs an answer, such as a lost connection. */
+  interrupted: boolean;
   moving: boolean;
   setMoving: (moving: boolean) => void;
   /** Brings the controls back, so focus has somewhere to return to. */
@@ -98,7 +101,7 @@ export function useSubtitleMove({
   // The overlay last measured a text that could be moved, not the one on now.
   const measured = blocked === null ? drawnHeight : undefined;
   const offered = foreground && canMove && subtitlesOn;
-  const lost = !offered || blocked !== null;
+  const lost = !offered || blocked !== null || interrupted;
 
   const returnFocusRef = useRef<HTMLElement | null>(null);
   const begin = useCallback(
@@ -121,8 +124,11 @@ export function useSubtitleMove({
   }, [flush, onDone, setMoving]);
 
   useEffect(() => {
-    if (moving && lost) end();
-  }, [end, lost, moving]);
+    if (!moving || !lost) return;
+    // Focus belongs to the card then, not to the button that opened the mode.
+    if (interrupted) returnFocusRef.current = null;
+    end();
+  }, [end, interrupted, lost, moving]);
 
   // After the commit that brings the controls back.
   const wasMovingRef = useRef(false);
