@@ -14,7 +14,7 @@ import MediaItemMenu from "@/components/MediaItemMenu";
 import { homeDismissalForCard } from "@/hooks/queries/homeDismissals";
 import CardOverlays from "@/components/overlays/CardOverlays";
 import { overlayDataFromBrowseItem, type CardOverlayPrefs } from "@/lib/overlays";
-import { buildEpisodeCardLabels } from "@/lib/episodeCardLabels";
+import { buildEpisodeCardLabels, episodeName } from "@/lib/episodeCardLabels";
 import { formatDate as formatPreferredDate } from "@/lib/datetime";
 import { formatBitrate } from "@/lib/mediaFormat";
 import { formatOutOfTen, formatPercent } from "@/components/ratings/ratings";
@@ -266,6 +266,7 @@ export default memo(function ItemCard({
   const t = useT();
   const itemHref = buildItemHref({ contentId: item.content_id, libraryId });
   const episodeLabels = buildEpisodeCardLabels(item);
+  const selectTitle = episodeName(t, item.episode_number, item.title);
   const displayTitle = episodeLabels ? episodeLabels.seriesTitle : item.title;
   const headingHref =
     item.type === "episode" && item.series_id
@@ -373,8 +374,8 @@ export default memo(function ItemCard({
             type="button"
             aria-label={
               selected
-                ? t("web.item.card.deselect", { title: item.title })
-                : t("web.item.card.select", { title: item.title })
+                ? t("web.item.card.deselect", { title: selectTitle })
+                : t("web.item.card.select", { title: selectTitle })
             }
             aria-pressed={selected}
             onClick={(event) => {

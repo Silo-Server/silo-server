@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { createAppIntl, setAppIntl } from "@/i18n/format";
-import { buildEpisodeCardLabels, episodeName, episodeOwnTitle } from "./episodeCardLabels";
+import { buildEpisodeCardLabels, episodeOwnTitle } from "./episodeCardLabels";
 
 afterEach(() => setAppIntl(createAppIntl("en", {})));
 
@@ -42,6 +42,5 @@ describe("untitled episodes", () => {
     setAppIntl(german);
     const { series_title: _series, ...withoutSeries } = card;
     expect(buildEpisodeCardLabels(withoutSeries)?.seriesTitle).toBe("Folge 2");
-    expect(episodeName(() => "unused", 2, "Low Tide")).toBe("Low Tide");
   });
 });

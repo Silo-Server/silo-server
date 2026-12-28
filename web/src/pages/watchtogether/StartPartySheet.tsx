@@ -33,7 +33,10 @@ import { rememberRecentRoom } from "./hooks/useRecentRooms";
 /** What the sheet will stage: a movie or one episode. */
 export interface StartPartyTarget {
   content_id: string;
+  /** As stored: the party gets it, so it stays out of the host's language. */
   title: string;
+  /** Lets the sheet name an untitled episode in the app's language. */
+  episode_number?: number | null;
   subtitle?: string;
   poster_url?: string;
   poster_thumbhash?: string;
@@ -222,6 +225,7 @@ export function StartPartySheet({
     }
   }
   const target = picked ?? defaultTarget;
+  const targetName = episodeName(t, target?.episode_number, target?.title);
   useEffect(() => {
     if (open) {
       // Refresh the displayed preference without clearing an explicit choice.
@@ -407,6 +411,7 @@ export function StartPartySheet({
                 setPicked({
                   content_id: episode.content_id,
                   title: episode.title,
+                  episode_number: episode.episode_number,
                   subtitle: episodeSubtitle(
                     item.episode_labels,
                     episode.air_date,
@@ -432,9 +437,9 @@ export function StartPartySheet({
                     ? target.subtitle
                       ? t("web.watchTogether.startSheet.episodeWithCode", {
                           code: target.subtitle,
-                          title: target.title,
+                          title: targetName,
                         })
-                      : t("web.watchTogether.startSheet.episodeTitle", { title: target.title })
+                      : t("web.watchTogether.startSheet.episodeTitle", { title: targetName })
                     : t("web.watchTogether.startSheet.chooseEpisode")}
                 </div>
               </div>

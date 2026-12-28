@@ -5,7 +5,11 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/u
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useT } from "@/i18n";
-import { formatEpisodeLabel, labelsEpisodesByAirDate } from "@/lib/episodeCardLabels";
+import {
+  episodeOwnTitle,
+  formatEpisodeLabel,
+  labelsEpisodesByAirDate,
+} from "@/lib/episodeCardLabels";
 import { cn } from "@/lib/utils";
 import {
   EPISODES_PER_PAGE,
@@ -191,7 +195,7 @@ export default function EpisodePicker({
                     episode_labels: episodeLabels,
                   })}
                 </span>
-                <span dir="auto">{match.title}</span>
+                <span dir="auto">{episodeOwnTitle(match.episode_number, match.title)}</span>
               </button>
             ))}
             {matches.length > limit && (

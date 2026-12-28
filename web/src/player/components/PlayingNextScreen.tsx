@@ -524,7 +524,7 @@ function OnDeckCarousel({
               season: String(detail.season_number),
               episode: String(detail.episode_number),
             };
-            const titledEpisode = detail.series_title && ownTitle ? ownTitle : null;
+            const titledEpisode = detail.series_title ? ownTitle : undefined;
             const airDateLabel = episodeAirDateLabel(detail.episode_labels, detail.air_date);
             const episodeMeta = !hasEpisodeNumber
               ? null

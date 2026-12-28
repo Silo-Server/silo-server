@@ -7,6 +7,7 @@ import type {
 import { formatChannels, formatCodecLabel, formatFileSize } from "@/lib/mediaFormat";
 import { formatLocale } from "@/lib/appLocale";
 import { type MessageKey, numberText, t } from "@/i18n";
+import { episodeOwnTitle } from "@/lib/episodeCardLabels";
 import { formatDecimal } from "@/lib/numberFormat";
 
 const K = "web.admin.downloads.preparation";
@@ -73,7 +74,8 @@ function episodeCode(p: AdminDownloadPreparation): string {
 
 /** Row title: the episode's own name, or the movie title. */
 export function preparationTitle(p: AdminDownloadPreparation): string {
-  if (isEpisodePreparation(p)) return p.episode_name || episodeCode(p);
+  if (isEpisodePreparation(p))
+    return episodeOwnTitle(p.episode_number, p.episode_name) ?? episodeCode(p);
   return p.media_title || t(`${K}.fileFallback`, { id: String(p.media_file_id) });
 }
 
