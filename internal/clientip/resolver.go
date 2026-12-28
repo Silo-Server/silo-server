@@ -144,14 +144,15 @@ func parseUnzonedIP(addr string) net.IP {
 }
 
 // parseRemoteAddr extracts the IP from r.RemoteAddr using net.SplitHostPort.
-// Handles IPv4, IPv6 (bracket notation), and bare IPs without port.
+// Handles IPv4, IPv6 (bracket notation), and bare IPs without port. The
+// listener reports a link-local peer with its zone, which is dropped.
 func parseRemoteAddr(addr string) net.IP {
 	host, _, err := net.SplitHostPort(addr)
 	if err != nil {
 		// No port — try parsing as bare IP
 		host = addr
 	}
-	ip := net.ParseIP(host)
+	ip := parseUnzonedIP(host)
 	if ip == nil {
 		return net.IPv4zero
 	}
@@ -264,7 +265,7 @@ func (r *Resolver) peerTrusted(req *http.Request) bool {
 	if err != nil {
 		host = req.RemoteAddr
 	}
-	peer := net.ParseIP(host)
+	peer := parseUnzonedIP(host)
 	if peer == nil || r == nil {
 		return false
 	}

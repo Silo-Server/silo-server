@@ -26,7 +26,8 @@ import (
 // profile may watch the channels in live, and no other.
 type fakeTVLive struct {
 	*livetvfake.Sessions
-	live []string
+	live     []string
+	released []string
 }
 
 type liveChannels []string
@@ -64,7 +65,11 @@ func (f *fakeTVLive) HeartbeatTVLiveSession(ctx context.Context, scope access.Sc
 	return f.Heartbeat(ctx, f.viewer(scope), id, beat)
 }
 
-func (f *fakeTVLive) StopTVLiveSession(ctx context.Context, scope access.Scope, id string) error {
+func (f *fakeTVLive) StopTVLiveSession(ctx context.Context, scope access.Scope, id string, release bool) error {
+	if release {
+		f.released = append(f.released, id)
+		return f.Release(ctx, f.viewer(scope), id)
+	}
 	return f.Stop(ctx, f.viewer(scope), id)
 }
 
@@ -140,10 +145,13 @@ func TestTVLiveSessionRoutes(t *testing.T) {
 	if rec.Code != http.StatusOK || beat.State != "ready" || beat.MasterURL != switched.MasterURL {
 		t.Fatalf("heartbeat = %d %s", rec.Code, rec.Body.String())
 	}
-	for range 2 { // stopping twice is the same answer
-		if rec := do(t, h, http.MethodDelete, Prefix+"/tv/sessions/"+string(switched.ID), "", tvTestViewer); rec.Code != http.StatusNoContent {
+	for _, query := range []string{"?release=true", ""} { // stopping twice is the same answer
+		if rec := do(t, h, http.MethodDelete, Prefix+"/tv/sessions/"+string(switched.ID)+query, "", tvTestViewer); rec.Code != http.StatusNoContent {
 			t.Fatalf("stop = %d %s", rec.Code, rec.Body.String())
 		}
+	}
+	if !slices.Equal(live.released, []string{string(switched.ID)}) {
+		t.Errorf("released %v", live.released)
 	}
 	if len(live.Hub.Ingests()) != 0 {
 		t.Errorf("after the stop %d ingests run", len(live.Hub.Ingests()))
@@ -1173,6 +1181,11 @@ func tvClientReadFixtureCases(viewer map[string]string) []fixtureCase {
 					Plan:    livetv.RenditionPlan{VideoCodec: "h264", Width: 1920, Height: 1080, FrameRate: 29.97, Deinterlace: true, AudioCodec: "aac", AudioChannels: 2},
 					Reasons: []livetv.PlanReason{{Code: "video_codec_not_h264", Value: "mpeg2video"}, {Code: "interlaced"}, {Code: "audio_codec", Value: "ac3"}}},
 					Stats: livetv.RenditionStats{Epochs: 1, Speed: 1, OutputBitrate: 8_000_000}}}),
+		session("tv_live_session_direct", "A session that is ready and was given the channel as its source sends it: the stream to play, no master playlist, and nothing changed about the stream.",
+			livetv.Session{State: livetv.SessionReady, Direct: true, MasterPath: livetv.MasterPath("grant-session-7"), Timeshift: 30 * time.Minute,
+				Playback: &livetv.PlaybackReport{At: fakeTVTime, Decision: livetv.Decision{
+					Source: livetv.StreamInfo{Input: "ts", VideoCodec: "mpeg2video", Width: 1920, Height: 1080, FrameRate: 29.97, Interlaced: true, AudioCodec: "ac3", AudioChannels: 6},
+					Plan:   livetv.RenditionPlan{VideoCopy: true, AudioCopy: true, VideoCodec: "mpeg2video", Width: 1920, Height: 1080, FrameRate: 29.97, AudioCodec: "ac3", AudioChannels: 6}}}}),
 		session("tv_live_session_replaced", "A session that ended because the same player started another channel: no master playlist, and end_reason says why.",
 			livetv.Session{State: livetv.SessionEnded, EndReason: livetv.EndReplaced, EndedAt: fakeTVTime}),
 		{name: "tv_home_rows_list", operationID: "listTVHomeRows", method: http.MethodGet, path: Prefix + "/tv/home-rows", headers: viewer,
@@ -1185,5 +1198,37 @@ func tvClientReadFixtureCases(viewer map[string]string) []fixtureCase {
 					{ID: "row-2", Source: tv.HomeRowSource{Source: "favorites"}, ItemLimit: 12, After: new("section-continue"), Own: true, Available: true},
 				}}
 			}},
+	}
+}
+
+// The bytes of a direct session's stream are counted as playback, on a route of its
+// own, and those of its headers are not.
+func TestADirectStreamIsCountedForItsViewer(t *testing.T) {
+	deps := fixtureDeps()
+	settings := tv.DefaultSettings()
+	settings.Enabled, settings.LiveEnabled = true, true
+	deps.TV, deps.TVLive = fakeTV{settings: settings, liveReady: true}, &fakeTVLive{}
+	deps.TVLiveDelivery = func() http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusOK) })
+	}
+	deps.TVLiveFetch = func(*http.Request) (string, time.Duration, error) { return "s1", 0, nil }
+	var counted []string
+	counts := func(as string) func(http.Handler) http.Handler {
+		return func(next http.Handler) http.Handler {
+			return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				counted = append(counted, as)
+				next.ServeHTTP(w, r)
+			})
+		}
+	}
+	deps.ObserveTVLiveSegment, deps.ObserveTVLiveStream = counts("segment"), counts("stream")
+	h := newTestHandler(t, deps)
+	base := livetv.DeliveryPrefix + "grant/"
+	do(t, h, http.MethodGet, base+livetv.StreamName, "", nil)
+	do(t, h, http.MethodHead, base+livetv.StreamName, "", nil)
+	do(t, h, http.MethodGet, base+livetv.MasterName, "", nil)
+	do(t, h, http.MethodGet, base+"e/1/seg_000001.ts", "", nil)
+	if !slices.Equal(counted, []string{"stream", "segment"}) {
+		t.Errorf("counted %v", counted)
 	}
 }

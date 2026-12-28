@@ -42,7 +42,7 @@ func TestClassifyAgreesWithClaimDB(t *testing.T) {
 			if got := classify(stateRow, found, now, current, tc.cur, classifyServerVersion); got != tc.want {
 				t.Errorf("classify = %v, want %v", got, tc.want)
 			}
-			won, err := store.Claim(ctx, Key{MediaFileID: id, Language: describeLanguage}, "probe", current, tc.cur)
+			won, err := store.Claim(ctx, Key{MediaFileID: id, Language: describeLanguage}, "probe", current, tc.cur, stateRow.UpdatedAt)
 			if err != nil {
 				t.Fatal(err)
 			}

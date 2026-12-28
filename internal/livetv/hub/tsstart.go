@@ -33,6 +33,12 @@ type startScanner struct {
 	audioOnly bool
 	// A new program or track invalidates starts held under the old map.
 	changed bool
+	// remapped is set when the program map becomes another or is lost, until the
+	// ring takes it.
+	remapped bool
+	// resized is set by a picture of another size or format, until the ring
+	// takes it.
+	resized bool
 
 	// The access unit being read on the video stream.
 	unit      bool
@@ -53,9 +59,18 @@ type startScanner struct {
 	// spsIDs and ppsIDs are the parameter sets the unit carries (a PPS with
 	// the SPS it names); slicePPS is the PPS its picture names, -1 until read.
 	width, height int
-	spsIDs        []int
-	ppsIDs        [][2]int
-	slicePPS      int
+	// format is that of the pictures that come now, none until one is known.
+	format pictureFormat
+	// formats are those of the H.264 parameter sets by id, and ppsSPS the one each
+	// picture parameter set names. A picture can use sets that came long before it,
+	// and a stream can send sets that no picture uses.
+	formats map[int]pictureFormat
+	ppsSPS  map[int]int
+	// interlaced is set once a picture was, and stays.
+	interlaced bool
+	spsIDs     []int
+	ppsIDs     [][2]int
+	slicePPS   int
 	// sets are the H.265 parameter sets the unit carries, and lastSets those
 	// of the last start: a set that one did not have ends what was held.
 	sets, lastSets [][]byte
@@ -71,6 +86,9 @@ const (
 	streamTypeH264  = 0x1B
 	streamTypeHEVC  = 0x24
 	codecHEVC       = "hevc"
+	// transportError is the bit with which a tuner marks a packet it could not
+	// put right.
+	transportError = 0x80
 	// codeNAL and the like say what the byte after a start code is.
 	codeNone    = 0
 	codeHeader  = 1
@@ -85,6 +103,12 @@ const (
 	maxSetBytes     = 512
 	maxHEVCSetBytes = 4096
 	maxHEVCSets     = 64
+	// maxHEVCSEIBytes is what is read of a unit of H.265 messages: an encoder's
+	// notes can come before the one that counts (prefer).
+	maxHEVCSEIBytes = 64 << 10
+	// maxSPS and maxPPS are how many H.264 parameter sets there can be at once.
+	maxSPS = 32
+	maxPPS = 256
 	// pesHeaderBytes is the fixed part of a PES header, up to and with its
 	// optional header's length.
 	pesHeaderBytes = 9
@@ -99,7 +123,7 @@ type start struct {
 }
 
 func newStartScanner() *startScanner {
-	return &startScanner{videoPID: -1}
+	return &startScanner{videoPID: -1, formats: map[int]pictureFormat{}, ppsSPS: map[int]int{}}
 }
 
 // packet reads the packet at offset in block seq, and answers a start it
@@ -107,6 +131,13 @@ func newStartScanner() *startScanner {
 func (s *startScanner) packet(seq uint64, offset int, p []byte) (at start, found bool) {
 	pid := uint16(p[1]&0x1f)<<8 | uint16(p[2])
 	pusi := p[1]&0x40 != 0
+	if p[1]&transportError != 0 {
+		if int(pid) == s.videoPID {
+			// Nothing it holds is to be believed, nor what its unit goes on with.
+			s.inPES, s.code, s.zeros, s.picHeader, s.nal, s.sei = false, codeNone, 0, 0, s.nal[:0], s.sei[:0]
+		}
+		return start{}, false
+	}
 	control := p[3] >> 4 & 0x3
 	payload := 4
 	if control&0x2 != 0 {
@@ -119,8 +150,10 @@ func (s *startScanner) packet(seq uint64, offset int, p []byte) (at start, found
 	before := s.tables.Current
 	if s.tables.Read(pid, pusi, p, body) {
 		if program := s.tables.Current; !program.SameStreams(before) {
-			s.changed, s.unit, s.inPES = true, false, false
-			s.width, s.height, s.lastSets = 0, 0, nil
+			s.changed, s.remapped, s.unit, s.inPES = true, true, false, false
+			s.width, s.height, s.format, s.lastSets = 0, 0, pictureFormat{}, nil
+			clear(s.formats)
+			clear(s.ppsSPS)
 			s.videoPID, s.videoType, s.hevc = -1, program.Video.Type, program.Video.Codec == codecHEVC
 			s.audioOnly = program.Number != 0 && program.Video.Codec == ""
 			switch {
@@ -240,10 +273,16 @@ func (s *startScanner) payload(pusi bool, data []byte) {
 			continue
 		}
 		switch {
-		case s.code == codeSEI && len(s.sei) < maxSEIBytes:
+		case s.code == codeSEI && (len(s.sei) < maxSEIBytes || s.hevc && len(s.sei) < maxHEVCSEIBytes):
 			s.sei = append(s.sei, b)
 		case s.code == codeNAL && len(s.nal) < s.nalMax:
 			s.nal = append(s.nal, b)
+			if s.videoType == streamTypeH264 && (s.nalType == 1 || s.nalType == 5) {
+				// A picture can be one slice: its sets are looked up before it is over.
+				if _, _, named := mpegts.SetIDs(s.nalType, s.nal); named {
+					s.endCode()
+				}
+			}
 		}
 		if s.picHeader > 0 {
 			// The second byte of an MPEG-2 picture header holds its type.
@@ -281,8 +320,15 @@ func (s *startScanner) header(b byte) {
 		switch b {
 		case 0xB3:
 			s.sequence = true
+			s.code, s.nal, s.nalType, s.nalMax = codeNAL, s.nal[:0], 0, maxNALBytes
+		case 0xB5:
+			s.code, s.nal, s.nalType, s.nalMax = codeNAL, s.nal[:0], mpeg2Extension, maxNALBytes
 		case 0x00:
 			s.picHeader, s.picture = 2, true
+			if s.sequence && s.format.depth == 0 {
+				// A header without an extension: MPEG-1's format, as the probe has it.
+				s.reformat(pictureFormat{depth: 8, chroma: livetv.Chroma420})
+			}
 		}
 		return
 	}
@@ -315,6 +361,8 @@ func (s *startScanner) hevcHeader(b byte) {
 	case t < mpegts.HEVCVPS:
 		s.picture = true
 		s.idr = s.idr || mpegts.HEVCIsIRAP(t)
+	case t == mpegts.HEVCPrefixSEI:
+		s.code, s.sei = codeSEI, s.sei[:0]
 	case t <= mpegts.HEVCPPS:
 		s.code, s.nal, s.nalMax = codeNAL, append(s.nal[:0], b), maxHEVCSetBytes
 	}
@@ -329,11 +377,84 @@ func (s *startScanner) hevcHeader(b byte) {
 func (s *startScanner) hevcSet(set []byte) {
 	same := func(held []byte) bool { return bytes.Equal(held, set) }
 	if s.lastSets != nil && !slices.ContainsFunc(s.lastSets, same) {
-		s.changed, s.lastSets = true, nil
+		s.changed, s.resized, s.lastSets = true, true, nil
 	}
 	if len(s.sets) <= maxHEVCSets && !slices.ContainsFunc(s.sets, same) {
 		s.sets = append(s.sets, bytes.Clone(set))
 	}
+}
+
+// mpeg2Extension is nalType for an extension of MPEG-2's headers.
+const mpeg2Extension = 1
+
+// pictureFormat is what of its pictures a decoder may not take. The size is left
+// out for MPEG-2, whose header is judged by itself (mpeg2Size).
+type pictureFormat struct {
+	width, height, depth int
+	chroma               livetv.ChromaFormat
+	interlaced           bool
+	// preferred is the dynamic range an H.265 stream asks for in messages of its
+	// own, once it does. The rest of its format is in its parameter sets (hevcSet).
+	preferred string
+	prefers   bool
+}
+
+// is reports the format a stream was found to have, whatever its scan. One that
+// is not known yet, or never is, is no other.
+func (f pictureFormat) is(found livetv.StreamInfo) bool {
+	if f.prefers && f.preferred != found.DynamicRange {
+		return false
+	}
+	return f.depth == 0 || f.depth == found.BitDepth && f.chroma == found.Chroma &&
+		(f.width == 0 || f.width == found.Width && f.height == found.Height)
+}
+
+// reformat takes the format of the pictures that come now. Broadcasters go from
+// interlaced pictures to whole ones and back: that alone changes nothing for a
+// player that takes both.
+func (s *startScanner) reformat(now pictureFormat) {
+	s.interlaced = s.interlaced || now.interlaced
+	before := s.format
+	before.interlaced = now.interlaced
+	s.resized = s.resized || s.format.depth != 0 && before != now
+	s.format = now
+}
+
+// setsRange is the dynamic range that H.265 parameter sets name.
+func setsRange(sets [][]byte) string {
+	var info livetv.StreamInfo
+	for _, set := range sets {
+		if len(set) > 2 && mpegts.HEVCUnitType(set[0]) == mpegts.HEVCSPS {
+			_, _ = mpegts.ParseHEVCSPS(set[2:], &info)
+		}
+	}
+	return info.DynamicRange
+}
+
+// prefer takes the dynamic range that an H.265 stream asks for, if it does.
+func (s *startScanner) prefer(wanted string, asks bool) {
+	if !asks {
+		return
+	}
+	before, known := s.format.preferred, s.format.prefers
+	if !known && s.lastSets != nil {
+		// Keyframes came without it: their range was that of the parameter sets.
+		before, known = setsRange(s.lastSets), true
+	}
+	s.resized = s.resized || known && before != wanted
+	s.format.preferred, s.format.prefers = wanted, true
+}
+
+// mpeg2Size reads the picture's size, which a sequence header begins with.
+func (s *startScanner) mpeg2Size(header []byte) {
+	if len(header) < 3 {
+		return
+	}
+	width, height := int(header[0])<<4|int(header[1])>>4, int(header[1]&0xf)<<8|int(header[2])
+	if s.width != 0 && (s.width != width || s.height != height) {
+		s.changed, s.resized = true, true
+	}
+	s.width, s.height = width, height
 }
 
 // endCode ends the unit after a start code: an SEI read so far is checked
@@ -341,7 +462,11 @@ func (s *startScanner) hevcSet(set []byte) {
 func (s *startScanner) endCode() {
 	switch s.code {
 	case codeSEI:
-		if mpegts.SEIHasRecoveryPoint(mpegts.Unescape(s.sei)) {
+		if s.hevc {
+			if len(s.sei) > 1 { // behind the header's second byte
+				s.prefer(mpegts.HEVCPreferredRange(s.sei[1:]))
+			}
+		} else if mpegts.SEIHasRecoveryPoint(mpegts.Unescape(s.sei)) {
 			s.recovery = true
 		}
 		s.sei = s.sei[:0]
@@ -351,10 +476,21 @@ func (s *startScanner) endCode() {
 			s.nal = s.nal[:0]
 			break
 		}
+		if s.videoType != streamTypeH264 {
+			if s.nalType != mpeg2Extension {
+				s.mpeg2Size(s.nal)
+			} else if len(s.nal) > 1 && s.nal[0]>>4 == 1 { // of the sequence
+				if chroma := mpegts.Chroma(uint32(s.nal[1]>>1) & 3); chroma != "" {
+					s.reformat(pictureFormat{depth: 8, chroma: chroma, interlaced: s.nal[1]&0x8 == 0})
+				}
+			}
+			s.nal = s.nal[:0]
+			break
+		}
 		// The packager can detect a new size before the first picture
 		// using it is complete. Drop the old start as soon as it does.
+		var picture livetv.StreamInfo
 		if s.nalType == 7 {
-			var picture livetv.StreamInfo
 			if mpegts.ParseSPS(s.nal, &picture) == nil {
 				if s.width != 0 && (s.width != picture.Width || s.height != picture.Height) {
 					s.changed = true
@@ -367,10 +503,21 @@ func (s *startScanner) endCode() {
 		case !ok:
 		case s.nalType == 7:
 			s.spsIDs = append(s.spsIDs, id)
+			if picture.Width > 0 && id < maxSPS {
+				s.formats[id] = pictureFormat{width: picture.Width, height: picture.Height, depth: picture.BitDepth, chroma: picture.Chroma, interlaced: picture.Interlaced}
+			}
 		case s.nalType == 8:
 			s.ppsIDs = append(s.ppsIDs, [2]int{id, names})
+			if id < maxPPS {
+				s.ppsSPS[id] = names
+			}
 		case s.slicePPS < 0:
 			s.slicePPS = names
+			if set, ok := s.ppsSPS[names]; ok {
+				if used, ok := s.formats[set]; ok {
+					s.reformat(used)
+				}
+			}
 		}
 		s.nal = s.nal[:0]
 	}
