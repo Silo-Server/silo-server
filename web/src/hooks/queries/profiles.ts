@@ -391,42 +391,36 @@ export function useDeleteProfileAvatar() {
     networkMode: PROFILE_EDIT_NETWORK_MODE,
     onMutate: captureSessionIdentity,
     // deleteProfileAvatar answers 204 and the editor wants the profile back.
-    // The DELETE is the mutation result: once it succeeds the avatar is gone,
-    // so a failed follow-up read must not report the mutation as failed. The
-    // caller passes the profile it is clearing; the list is re-read when
-    // possible and the cached copy is patched locally otherwise. Attempt the
-    // read even when offline so the editor does not wait for reconnect.
+    // Cache the removal before starting the follow-up read so cancellation
+    // can only revert to a profile with the avatar already cleared.
     mutationFn: async (profile: Profile): Promise<Profile> => {
       const session = captureSessionIdentity();
       await v2("DELETE /api/v2/profiles/{id}/avatar", { path: { id: profile.id } });
-      const cleared: Profile = {
-        ...profile,
-        avatar: "",
-        avatar_url: undefined,
-        avatar_source: "none",
-      };
+      const avatar = { avatar: "", avatar_url: undefined, avatar_source: "none" } as const;
+      const cleared = { ...profile, ...avatar };
       if (!isSessionIdentityCurrent(session)) return cleared;
+      const key = profileKeys.list();
+      cancelHouseholdProfileRead(queryClient);
+      const cached = queryClient.setQueryData<ProfileList>(key, (current) => {
+        if (!current) return;
+        return {
+          ...current,
+          profiles: current.profiles.map((p) => (p.id === profile.id ? { ...p, ...avatar } : p)),
+        };
+      });
+      const fallback = cached?.profiles.find((candidate) => candidate.id === profile.id) ?? cleared;
       try {
-        cancelHouseholdProfileRead(queryClient);
         const list = await queryClient.fetchQuery({
-          queryKey: profileKeys.list(),
+          queryKey: key,
           queryFn: ({ signal }) => readHouseholdProfiles(queryClient, signal),
+          // Attempt the reread immediately so the editor can settle offline.
           networkMode: PROFILE_EDIT_NETWORK_MODE,
           staleTime: 0,
           retry: false,
         });
-        return list.profiles.find((candidate) => candidate.id === profile.id) ?? cleared;
+        return list.profiles.find((candidate) => candidate.id === profile.id) ?? fallback;
       } catch {
-        if (!isSessionIdentityCurrent(session)) return cleared;
-        queryClient.setQueryData<ProfileList | undefined>(profileKeys.list(), (current) =>
-          current
-            ? {
-                ...current,
-                profiles: current.profiles.map((p) => (p.id === profile.id ? cleared : p)),
-              }
-            : current,
-        );
-        return cleared;
+        return fallback;
       }
     },
     onSuccess: (_profile, _variables, session) => {

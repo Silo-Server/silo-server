@@ -14,9 +14,11 @@ import { profileKeys } from "./keys";
 import {
   profileFromV2,
   useDeleteProfileAvatar,
+  useProfiles,
   useUpdateProfile,
   useUploadProfileAvatar,
 } from "./profiles";
+import { invalidateHouseholdProfiles } from "./requestPolicyRefresh";
 
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 
@@ -122,3 +124,42 @@ it.each(["succeeds", "rejects"])(
     expect(toast.error).not.toHaveBeenCalled();
   },
 );
+
+it.each([
+  ["with an active household observer", true],
+  ["without an active household observer", false],
+])("keeps the avatar cleared when the offline reread is cancelled %s", async (_, observed) => {
+  const [original] = listProfilesOk.items;
+  if (!original) throw new Error("Expected a profile in the household fixture");
+  const uploaded = profileFromV2({ ...original, id: profile.id, avatar_source: "upload" });
+  const newer = { ...uploaded, name: "Edited profile", requests_allowed: false };
+  let finishReread!: (response: Response) => void;
+  const pendingReread = new Promise<Response>((resolve) => {
+    finishReread = resolve;
+  });
+  const fetchMock = vi
+    .fn()
+    .mockResolvedValueOnce(new Response(null, { status: 204 }))
+    .mockReturnValueOnce(pendingReread)
+    .mockRejectedValue(new TypeError("Failed to fetch"));
+  vi.stubGlobal("fetch", fetchMock);
+  onlineManager.setOnline(false);
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  client.setQueryData(profileKeys.list(), { profiles: [newer] });
+  const wrapper = ({ children }: { children: ReactNode }) =>
+    createElement(QueryClientProvider, { client }, children);
+  if (observed) renderHook(useProfiles, { wrapper });
+  const { result } = renderHook(useDeleteProfileAvatar, { wrapper });
+  act(() => result.current.mutate(uploaded));
+  await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
+
+  await act(async () => {
+    await invalidateHouseholdProfiles(client);
+    finishReread(Response.json(listProfilesOk));
+  });
+  await waitFor(() => expect(result.current.isSuccess).toBe(true));
+  const expected = { ...newer, avatar: "", avatar_url: undefined, avatar_source: "none" };
+  expect(result.current.data).toEqual(expected);
+  expect(client.getQueryData(profileKeys.list())).toMatchObject({ profiles: [expected] });
+  expect(onlineManager.isOnline()).toBe(false);
+});
