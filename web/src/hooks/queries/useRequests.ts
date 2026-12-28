@@ -120,17 +120,12 @@ export function useRequestsPerson(): string | null {
 const statusReadAttempts = new WeakMap<Query, number>();
 
 export function useRequestFeatureStatus(
-  options: {
-    enabled?: boolean;
-    refetchOnMount?: boolean;
-    refetchOnWindowFocus?: boolean;
-    confirmUnblockAfter?: number;
-  } = {},
+  options: { enabled?: boolean; refetchOnMount?: boolean; refetchOnWindowFocus?: boolean } = {},
 ) {
   const person = useRequestsPerson();
   const client = useQueryClient();
-  const { enabled = true, confirmUnblockAfter, ...refresh } = options;
-  const status = useQuery({
+  const { enabled = true, ...refresh } = options;
+  return useQuery({
     queryKey: requestKeys.statusFor(person),
     queryFn: async ({ queryKey, signal }) => {
       const readOrder = nextRequestPolicyOrder(client);
@@ -145,17 +140,23 @@ export function useRequestFeatureStatus(
     enabled,
     ...refresh,
   });
-  const { fetchStatus, refetch } = status;
+}
+
+export function useConfirmUnblockedRequests(
+  { fetchStatus, refetch }: ReturnType<typeof useRequestFeatureStatus>,
+  allowedOrder: number | undefined,
+) {
+  const person = useRequestsPerson();
+  const client = useQueryClient();
   useEffect(() => {
-    if (!enabled || confirmUnblockAfter === undefined || fetchStatus !== "idle") return;
+    if (allowedOrder === undefined || fetchStatus !== "idle") return;
     const query = client.getQueryCache().find({ queryKey: requestKeys.statusFor(person) });
     // Share the attempt across observers. A failed or still-blocked answer
     // has checked this transition and must not start an automatic loop.
-    if (query && (statusReadAttempts.get(query) ?? 0) < confirmUnblockAfter) {
+    if (query && (statusReadAttempts.get(query) ?? 0) < allowedOrder) {
       void refetch({ cancelRefetch: false });
     }
-  }, [client, confirmUnblockAfter, enabled, fetchStatus, person, refetch]);
-  return status;
+  }, [allowedOrder, client, fetchStatus, person, refetch]);
 }
 
 /**

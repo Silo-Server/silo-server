@@ -64,8 +64,8 @@ export type ProfileVerification = V2Result<"POST /api/v2/profiles/{id}/verify-pi
 /** The profile list as the app models it: the profiles plus the server's profile capabilities. */
 export interface ProfileList {
   profiles: Profile[];
-  /** Latest confirmed request block, including when a later household edit lifts it. */
-  requestBlocks?: Record<string, { order: number; unblockOrder?: number }>;
+  /** Orders of the last block and the latest changed allowed record for each profile. */
+  requestPolicy?: Record<string, { blockOrder?: number; allowedOrder?: number }>;
   avatar_upload_enabled: boolean;
   /**
    * Whether the server accepts and enforces `max_advisory_age`. The profile
@@ -172,13 +172,13 @@ export async function listProfiles(signal?: AbortSignal): Promise<ProfileList> {
   };
 }
 
-function rememberRequestBlocks(
+function rememberRequestPolicy(
   list: ProfileList,
   previous: ProfileList | undefined,
   order: number,
   confirmedBlockId?: string,
 ): ProfileList {
-  const requestBlocks: NonNullable<ProfileList["requestBlocks"]> = {};
+  const requestPolicy: NonNullable<ProfileList["requestPolicy"]> = {};
   const previousProfiles = new Map(previous?.profiles.map((profile) => [profile.id, profile]));
   const profiles = list.profiles.map((incoming) => {
     const existing = previousProfiles.get(incoming.id);
@@ -188,26 +188,23 @@ function rememberRequestBlocks(
       existing && Date.parse(existing.updated_at) > Date.parse(incoming.updated_at)
         ? existing
         : replaceEqualDeep(existing, incoming);
-    const prior = previous?.requestBlocks?.[profile.id];
-    if (
-      profile.requests_allowed === false &&
-      (!prior ||
-        prior.unblockOrder !== undefined ||
-        profile.id === confirmedBlockId ||
-        profile !== existing)
-    ) {
-      // A status read may have seen an unblock that the list missed. A newer
-      // blocked record is fresh evidence even when the list also showed a block.
-      requestBlocks[profile.id] = { order };
-    } else if (prior) {
-      requestBlocks[profile.id] =
-        profile.requests_allowed !== false && prior.unblockOrder === undefined
-          ? { ...prior, unblockOrder: order }
-          : prior;
+    const prior = previous?.requestPolicy?.[profile.id];
+    const changed = profile !== existing;
+    if (profile.requests_allowed === false) {
+      // The list can miss an intervening unblock that status saw. A changed
+      // blocked record still counts as fresh evidence in that case.
+      const blockOrder = changed || profile.id === confirmedBlockId ? order : prior?.blockOrder;
+      requestPolicy[profile.id] = { blockOrder: blockOrder ?? order };
+    } else {
+      // Conversely, status may have seen a block that the list missed.
+      requestPolicy[profile.id] = {
+        blockOrder: prior?.blockOrder,
+        allowedOrder: changed ? order : prior?.allowedOrder,
+      };
     }
     return profile;
   });
-  return { ...list, profiles, requestBlocks };
+  return { ...list, profiles, requestPolicy };
 }
 
 async function readHouseholdProfiles(
@@ -217,7 +214,7 @@ async function readHouseholdProfiles(
   const order = nextRequestPolicyOrder(client);
   const list = await listProfiles(signal);
   const previous = client.getQueryData<ProfileList>(profileKeys.list());
-  return rememberRequestBlocks(list, previous, order);
+  return rememberRequestPolicy(list, previous, order);
 }
 
 export function cacheHouseholdProfile(
@@ -232,7 +229,7 @@ export function cacheHouseholdProfile(
   cancelHouseholdProfileRead(client);
   client.setQueryData<ProfileList>(
     profileKeys.list(),
-    rememberRequestBlocks(
+    rememberRequestPolicy(
       {
         profiles: replaceProfileInList(current?.profiles, updated),
         avatar_upload_enabled: current?.avatar_upload_enabled ?? false,
@@ -307,7 +304,7 @@ export function useProfiles(options?: { enabled?: boolean; refetchOnWindowFocus?
   return {
     ...query,
     data: query.data?.profiles ?? [],
-    requestBlocks: query.data?.requestBlocks,
+    requestPolicy: query.data?.requestPolicy,
     avatarUploadEnabled: query.data?.avatar_upload_enabled ?? false,
     maxAdvisoryAgeSupported: query.data?.max_advisory_age_supported ?? false,
     requireAdvisoryAgeSupported: query.data?.require_advisory_age_supported ?? false,

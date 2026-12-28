@@ -4,6 +4,7 @@ import { useOptionalAuth } from "@/hooks/useAuth";
 import { useProfiles } from "@/hooks/queries/profiles";
 import {
   HUB_REQUESTS,
+  useConfirmUnblockedRequests,
   useMyMediaRequests,
   useRequestFeatureStatus,
   useRequestsPerson,
@@ -62,18 +63,25 @@ export function useRequestsAccess(options?: Parameters<typeof useRequestFeatureS
   const profiles = useProfiles({
     enabled: Boolean(auth?.user && profileId && options?.enabled !== false),
   });
-  const block = profileId ? profiles.requestBlocks?.[profileId] : undefined;
-  const status = useRequestFeatureStatus({ ...options, confirmUnblockAfter: block?.unblockOrder });
+  const policy = profileId ? profiles.requestPolicy?.[profileId] : undefined;
+  const status = useRequestFeatureStatus(options);
   const access = statusAccess(status.data);
   const readOrder = status.data?.readOrder;
 
   // A later status read supersedes an earlier block, even if the household
   // request that observed that block takes longer to finish.
   const hasNewerBlock =
-    access === "allowed" && block && readOrder !== undefined && block.order > readOrder;
+    access === "allowed" &&
+    policy?.blockOrder !== undefined &&
+    readOrder !== undefined &&
+    policy.blockOrder > readOrder;
   // An unblock from the household list prompts a status read. Until it
   // succeeds, retain the restricted hub and the history it already shows.
   const effectiveAccess: RequestsAccess = hasNewerBlock ? "blocked" : access;
+  useConfirmUnblockedRequests(
+    status,
+    options?.enabled !== false && effectiveAccess === "blocked" ? policy?.allowedOrder : undefined,
+  );
   return { access: effectiveAccess, status };
 }
 

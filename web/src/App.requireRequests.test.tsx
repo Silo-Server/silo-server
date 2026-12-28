@@ -656,6 +656,42 @@ describe("Requests while access is checked", () => {
     },
   );
 
+  it.each(["allowed", "missing"])(
+    "checks a household unblock when status confirmed a block and the prior record was %s",
+    async (priorRecord) => {
+      const priorHousehold = household(true, "2026-12-28T00:00:00Z");
+      if (priorRecord === "allowed") answer(PROFILES, priorHousehold);
+      else hold(PROFILES).fail();
+      answer(STATUS, profileBlocked);
+      answer(MINE, { items: ownRequests });
+      const app = load("/real-hub");
+      await screen.findByText(BLOCKED_HUB);
+      await waitFor(() =>
+        expect(app.queryClient.getQueryState(profileKeys.list())?.status).toBe(
+          priorRecord === "allowed" ? "success" : "error",
+        ),
+      );
+      const readsBefore = mocks.statusReads;
+      const confirmation = hold(STATUS);
+      if (priorRecord === "allowed") {
+        await act(() => app.queryClient.invalidateQueries({ queryKey: profileKeys.list() }));
+        expect(mocks.statusReads).toBe(readsBefore);
+      }
+
+      answer(PROFILES, household(true, "2026-12-28T00:00:01Z"));
+      await act(() => app.queryClient.invalidateQueries({ queryKey: profileKeys.list() }));
+      await waitFor(() => expect(mocks.statusReads).toBe(readsBefore + 1));
+      expect(screen.getByText(BLOCKED_HUB)).toBeInTheDocument();
+      expect(screen.queryByText("Discover")).not.toBeInTheDocument();
+      expect(screen.queryByText("search offers requests")).not.toBeInTheDocument();
+
+      await act(async () => confirmation.answer(allowed));
+      expect(await screen.findByText("Discover")).toBeInTheDocument();
+      expect(screen.getByText("search offers requests")).toBeInTheDocument();
+      expect(mocks.statusReads).toBe(readsBefore + 1);
+    },
+  );
+
   it("retains confirmed access after an unrelated profile edit", async () => {
     answer(MINE, { items: [] });
     const app = load("/real-hub");
