@@ -83,3 +83,20 @@ func withRootPath(root RootAssignment, path string) RootAssignment {
 	root.RootPath = path
 	return root
 }
+
+// A full scan derives both the root and the group for every episode. Leave
+// headroom for runtime variation but catch a return to repeated parsing and
+// normalization even for an ordinary dated show.
+func TestSeriesIdentityAllocationBudget(t *testing.T) {
+	const file = "/tv/The Amber Valley (2026)/Season 01/The Amber Valley - S01E03.mkv"
+	roots := NewRootInference("series", "/tv")
+	allocs := testing.AllocsPerRun(50, func() {
+		group := InferGroupIdentity(file, "series", roots.Add(file))
+		if group.ContentGroupKey != "v1|series|amber valley|2026" {
+			t.Fatalf("unexpected group key %q", group.ContentGroupKey)
+		}
+	})
+	if allocs > 128 {
+		t.Fatalf("root and group inference allocated %.0f times per file, want at most 128", allocs)
+	}
+}

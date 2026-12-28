@@ -84,7 +84,7 @@ func resolveUserStateForContentIDs(ctx context.Context, session *Session, userDa
 // wins.
 func asksToExcludeFavorites(r *http.Request) bool {
 	q := newCaseInsensitiveQuery(r.URL.Query())
-	return strings.EqualFold(strings.TrimSpace(q.Get("IsFavorite")), "false") && !hasFilter(q.Get("Filters"), "IsFavorite")
+	return strings.EqualFold(strings.TrimSpace(q.Get("IsFavorite")), "false") && !hasFilter(strings.Join(q.Values("Filters"), ","), "IsFavorite")
 }
 
 // favoriteIDs returns the content IDs of all the profile's favorites.

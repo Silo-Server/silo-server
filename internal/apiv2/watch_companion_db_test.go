@@ -184,4 +184,15 @@ func TestWatchDialogueLinesDB(t *testing.T) {
 			t.Fatalf("lines at 110 s = %v, want %v", texts(got), want)
 		}
 	})
+
+	t.Run("7 a file with no English text is read in its series' original language", func(t *testing.T) {
+		mustExec(t, pool, `UPDATE media_items SET original_language = 'ja' WHERE content_id = $1`, fx.s2)
+		mustExec(t, pool, `UPDATE media_files SET subtitle_tracks = $2::jsonb WHERE id = $1`, fx.v2, `[
+			{"index":2,"container_track_id":"3","language":"eng","codec":"hdmv_pgs_subtitle"},
+			{"index":3,"container_track_id":"4","language":"ara","codec":"subrip"},
+			{"index":4,"container_track_id":"5","language":"jpn","codec":"subrip"}]`)
+		if got := decodeWatchLines(t, get(dialogueP2, fx.episode, fx.v2, "10")); got.Language != "ja" || !got.Fallback {
+			t.Fatalf("answer = %+v, want the Japanese text and the fallback named", got)
+		}
+	})
 }

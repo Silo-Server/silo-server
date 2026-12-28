@@ -1,0 +1,14 @@
+{
+  "type": "https://siloserver.org/docs/api/v2/problems/validation_failed",
+  "title": "Validation failed",
+  "status": 422,
+  "detail": "names a channel twice or one that does not exist",
+  "instance": "urn:silo:request:0000000000000000000003a6",
+  "errors": [
+    {
+      "location": "body.channel_ids",
+      "code": "invalid",
+      "detail": "names a channel twice or one that does not exist"
+    }
+  ]
+}

@@ -15,7 +15,7 @@ import (
 // deliberately left out is listed with why.
 func TestAuthorityComparisonCoversEveryField(t *testing.T) {
 	ten, two := 10, 2
-	strictAccess := access.EffectiveUserPolicy{LibraryIDs: []int{1}, MaxPlaybackQuality: "720p", MaxStreams: 1, MaxTranscodes: 1,
+	strictAccess := access.EffectiveUserPolicy{LibraryIDs: []int{1}, MaxPlaybackQuality: "720p", MaxStreams: 1, ReservedLiveStreams: 1, ConditionalLiveStreams: 1, LiveStreamPriority: 50, MaxTranscodes: 1,
 		MaxRemoteStreamBitrateKbps: 1000, MaxLocalStreamBitrateKbps: 1000, MaxProfiles: 1, Permissions: []string{}}
 	accessWidenings := map[string]func(*access.EffectiveUserPolicy){
 		"LibraryIDs":                 func(p *access.EffectiveUserPolicy) { p.LibraryIDs = nil },
@@ -25,6 +25,9 @@ func TestAuthorityComparisonCoversEveryField(t *testing.T) {
 		"TranscodeAllowed":           func(p *access.EffectiveUserPolicy) { p.TranscodeAllowed = true },
 		"AudioTranscodeAllowed":      func(p *access.EffectiveUserPolicy) { p.AudioTranscodeAllowed = true },
 		"MaxStreams":                 func(p *access.EffectiveUserPolicy) { p.MaxStreams = 0 },
+		"ReservedLiveStreams":        func(p *access.EffectiveUserPolicy) { p.ReservedLiveStreams = 2 },
+		"ConditionalLiveStreams":     func(p *access.EffectiveUserPolicy) { p.ConditionalLiveStreams = 2 },
+		"LiveStreamPriority":         func(p *access.EffectiveUserPolicy) { p.LiveStreamPriority = 51 },
 		"MaxTranscodes":              func(p *access.EffectiveUserPolicy) { p.MaxTranscodes = 0 },
 		"MaxRemoteStreamBitrateKbps": func(p *access.EffectiveUserPolicy) { p.MaxRemoteStreamBitrateKbps = 0 },
 		"MaxLocalStreamBitrateKbps":  func(p *access.EffectiveUserPolicy) { p.MaxLocalStreamBitrateKbps = 0 },
@@ -124,6 +127,13 @@ func TestProfileComparisonCoversEveryField(t *testing.T) {
 	compared["allowedServerDefs"] = true
 	compared["directTitles"] = true
 	compared["collectionTitles"] = true
+	// TV collection grants and the channels they resolve to: rows of their
+	// own tables.
+	compared["tvCollections"] = true
+	compared["tvChannels"] = true
+	// Live TV reach: the allowances of the profile's group, account and its
+	// own, and the access mode.
+	compared["tvReach"] = true
 	compared["evaluatedSmartTitles"] = true
 	compared["smartEvalFailed"] = true
 	for _, f := range reflect.VisibleFields(reflect.TypeFor[profileLimits]()) {
@@ -134,7 +144,7 @@ func TestProfileComparisonCoversEveryField(t *testing.T) {
 	// Each protection, lifted, widens the account.
 	quality, age := "1080p", 12
 	strict := profileLimits{pin: true, child: true, ceiling: "PG", advisoryAge: &age, requireAdvisoryAge: true, requestsBlocked: true,
-		excludedTags: []string{"gore"}, restricted: true, libraries: []int{1}, quality: quality}
+		excludedTags: []string{"gore"}, restricted: true, libraries: []int{1}, quality: quality, tvReach: tvReach{targets: []string{`["source","src-1",null,null]`}}}
 	profileWidenings := map[string]func(*profileLimits){
 		"pin":                          func(p *profileLimits) { p.pin = false },
 		"primary":                      func(p *profileLimits) { p.primary = true },
@@ -158,6 +168,9 @@ func TestProfileComparisonCoversEveryField(t *testing.T) {
 		"collectionTitles":     func(p *profileLimits) { p.collectionTitles = []string{"movie-r"} },
 		"evaluatedSmartTitles": func(p *profileLimits) { p.evaluatedSmartTitles = []string{"server-smart:movie-r"} },
 		"smartEvalFailed":      func(p *profileLimits) { p.smartEvalFailed = true },
+		"tvCollections":        func(p *profileLimits) { p.tvCollections = []string{"kids"} },
+		"tvChannels":           func(p *profileLimits) { p.tvChannels = []string{"cartoons"} },
+		"tvReach":              func(p *profileLimits) { p.tvReach = tvReach{targets: []string{tvReachAll}} },
 	}
 	for _, f := range reflect.VisibleFields(reflect.TypeFor[profileLimits]()) {
 		widen, ok := profileWidenings[f.Name]
@@ -189,5 +202,48 @@ func TestProfileComparisonCoversEveryField(t *testing.T) {
 	revived := accountAuthority{profiles: map[string]profileLimits{"a": {primary: true, pin: true}, "b": strict}}
 	if !revived.widerThan(live) {
 		t.Error("widerThan misses a profile only the restored data has")
+	}
+}
+
+// TestTVReachIsComparedAsAUnion: a restored reach is wider when it reaches
+// a target the live one does not, a channel no target of the live one does,
+// or everything where the live one does not; never when the live one reaches
+// everything. A channel that only moved from one target to another is
+// reached all the same.
+func TestTVReachIsComparedAsAUnion(t *testing.T) {
+	source, group := `["source","src-1",null,null]`, `["source_group","src-1","News",null]`
+	both := []string{source, group}
+	then := map[string][]string{source: {"a", "b", "d"}, group: {"c"}}
+	for _, c := range []struct {
+		name  string
+		now   map[string][]string
+		wider bool
+	}{
+		{"the same channels", then, false},
+		{"more channels now", map[string][]string{source: {"a", "aa", "b", "d", "e"}, group: {"b", "c"}}, false},
+		{"a channel moved to the other target", map[string][]string{source: {"a", "d"}, group: {"b", "c"}}, false},
+		{"a channel gone from the middle", map[string][]string{source: {"a", "d"}, group: {"c"}}, true},
+		{"the last channel gone", map[string][]string{source: {"a", "b"}, group: {"c"}}, true},
+		{"a target emptied", map[string][]string{source: {"a", "b", "d"}}, true},
+	} {
+		if got := (tvReach{both, then}).widerThan(tvReach{both, c.now}); got != c.wider {
+			t.Errorf("%s: wider %v, want %v", c.name, got, c.wider)
+		}
+	}
+	for _, c := range []struct {
+		name           string
+		restored, live []string
+		wider          bool
+	}{
+		{"the same", []string{source}, []string{source}, false},
+		{"less", nil, []string{source}, false},
+		{"another target", []string{group}, []string{source}, true},
+		{"everything, where live is limited", []string{tvReachAll}, []string{source, group}, true},
+		{"limited, where live reaches everything", []string{source}, []string{tvReachAll}, false},
+		{"everything on both", []string{tvReachAll}, []string{tvReachAll}, false},
+	} {
+		if got := (tvReach{targets: c.restored}).widerThan(tvReach{targets: c.live}); got != c.wider {
+			t.Errorf("%s: wider %v, want %v", c.name, got, c.wider)
+		}
 	}
 }

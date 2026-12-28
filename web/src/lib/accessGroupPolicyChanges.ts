@@ -22,6 +22,7 @@ export type GroupPolicy = Pick<
   | "transcode_allowed"
   | "audio_transcode_allowed"
   | "max_streams"
+  | "conditional_live_streams"
   | "max_transcodes"
   | "max_remote_stream_bitrate_kbps"
   | "max_local_stream_bitrate_kbps"
@@ -41,6 +42,7 @@ export const NO_GROUP_POLICY: GroupPolicy = {
   transcode_allowed: true,
   audio_transcode_allowed: true,
   max_streams: 0,
+  conditional_live_streams: -1,
   max_transcodes: 0,
   max_remote_stream_bitrate_kbps: 0,
   max_local_stream_bitrate_kbps: 0,
@@ -57,6 +59,12 @@ export interface PolicyChange {
 }
 
 function limit(value: number) {
+  return value > 0 ? String(value) : t("web.admin.access.groups.changes.unlimited");
+}
+
+/** Of the live stream count 0 is none, and a negative one is unlimited. */
+function liveCount(value: number) {
+  if (value === 0) return t("web.admin.access.groups.changes.notAllowed");
   return value > 0 ? String(value) : t("web.admin.access.groups.changes.unlimited");
 }
 
@@ -184,10 +192,11 @@ export function groupPolicyChanges(
     allowed(from.audio_transcode_allowed),
     allowed(to.audio_transcode_allowed),
   );
+  add(t("web.admin.streamLimits.total"), limit(from.max_streams), limit(to.max_streams));
   add(
-    t("web.admin.access.groups.changes.concurrentStreams"),
-    limit(from.max_streams),
-    limit(to.max_streams),
+    t("web.admin.streamLimits.conditional"),
+    liveCount(from.conditional_live_streams),
+    liveCount(to.conditional_live_streams),
   );
   add(
     t("web.admin.access.groups.changes.concurrentTranscodes"),

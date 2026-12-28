@@ -23,7 +23,7 @@ func (h *DownloadHandler) ServeDownloadFile(w http.ResponseWriter, r *http.Reque
 	}
 	profileID, deviceID, _, _ := managedIdentity(r)
 	filter := requestAccessFilter(r)
-	serveCtx := downloads.WithServeAuthorized(r.Context(), func(target downloads.FileTarget) { attachTransfer(r.Context(), userID, profileID, target.MediaFileID) })
+	serveCtx := downloads.WithServeAuthorized(withTransferClient(r), func(target downloads.FileTarget) { attachTransfer(r.Context(), userID, profileID, target.MediaFileID) })
 	if delegate && deviceID != "" && !apimw.GetClaims(r.Context()).IsGrantedApp() {
 		handled, err := h.redirectManagedDownload(r.Context(), w, r, userID, profileID, deviceID, id, filter)
 		if err != nil {
@@ -34,8 +34,10 @@ func (h *DownloadHandler) ServeDownloadFile(w http.ResponseWriter, r *http.Reque
 		}
 	}
 	err := h.svc.ServeFile(serveCtx, httpstream.NewRollingDeadlineWriter(w), r, userID, profileID, deviceID, id, filter)
-	if errors.Is(err, downloads.ErrResponseCommitted) {
-		return nil
+	if errors.Is(err, downloads.ErrResponseCommitted) || errors.Is(err, downloads.ErrTransferSlotLost) {
+		// Part of the file went out. End the connection, so a body of unknown
+		// length does not read as complete.
+		panic(http.ErrAbortHandler)
 	}
 	return err
 }
