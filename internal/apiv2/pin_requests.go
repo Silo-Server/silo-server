@@ -351,17 +351,12 @@ func pinRequestCheck(result *auth.PINRequestVerification, err error) (*PINReques
 	return &PINRequestCheckOutput{Body: PINRequestCheck{Valid: result.Valid, Status: result.Status}}, nil
 }
 
-// pinRequestPINProblem refuses an explicit null and a PIN past bcrypt's byte
-// limit; the schema's maxLength counts characters.
+// pinRequestPINProblem refuses an explicit null and a PIN that is too long to hash.
 func pinRequestPINProblem(raw []byte, pin string) *Problem {
 	if p := rejectNonNullableNulls(raw, nil); p != nil {
 		return p
 	}
-	if len(pin) > maxPINBytes {
-		return NewProblem(TypeValidationFailed, "The request did not pass validation; see errors.").
-			WithErrors(ProblemError{Location: locationPIN, Code: codeOutOfRange, Detail: detailPINTooLong})
-	}
-	return nil
+	return pinTooLongProblem(pin)
 }
 
 func pinRequestProblem(err error) *Problem {
