@@ -128,7 +128,13 @@ it("mounted edit retains original validator across a later list and locks submit
 });
 
 it("drains the selected transcode node without deleting it and tracks jobs while confirming", async () => {
-  const worker = { ...node, type: "transcode", healthy: true, active_jobs: 3 };
+  const worker: StreamNode = {
+    ...node,
+    type: "transcode",
+    healthy: true,
+    active_jobs: 3,
+    last_health_check: new Date().toISOString(),
+  };
   const writes: string[] = [];
   vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
     if (String(url).includes("/nodes/capabilities")) return reply({ drain: true });
@@ -148,6 +154,10 @@ it("drains the selected transcode node without deleting it and tracks jobs while
   fireEvent.click(await screen.findByRole("button", { name: "Delete Synthetic" }));
   const dialog = screen.getByRole("alertdialog");
   expect(dialog).toHaveTextContent("3 active jobs");
+  worker.last_health_check = new Date(Date.now() - 120_000).toISOString();
+  await client.invalidateQueries({ queryKey: adminKeys.nodes() });
+  await waitFor(() => expect(dialog).toHaveTextContent("job count is unavailable"));
+  worker.last_health_check = new Date().toISOString();
   worker.active_jobs = 1;
   await client.invalidateQueries({ queryKey: adminKeys.nodes() });
   await waitFor(() => expect(dialog).toHaveTextContent("1 active job"));
@@ -158,9 +168,10 @@ it("drains the selected transcode node without deleting it and tracks jobs while
 
 it("warns only while the enabled proxy would give remote viewers a private address", async () => {
   const proxy = { ...node, url: "http://gateway.local" };
+  let serverUrl = "https://media.example.org";
   vi.stubGlobal("fetch", async (url: string) =>
     String(url).includes("/settings/effective")
-      ? reply({ "server.public_url": "https://media.example.org" }, '"settings"')
+      ? reply({ "server.public_url": serverUrl }, '"settings"')
       : reply({ items: [proxy], page: { has_more: false } }),
   );
   const { client, wrapper } = fixture();
@@ -171,6 +182,12 @@ it("warns only while the enabled proxy would give remote viewers a private addre
     { wrapper },
   );
   const warning = /Viewers outside your network/;
+  expect(await screen.findByText(warning)).toBeInTheDocument();
+  serverUrl = "https://[::ffff:192.168.1.2]";
+  await client.invalidateQueries({ queryKey: adminKeys.serverSettings() });
+  await waitFor(() => expect(screen.queryByText(warning)).not.toBeInTheDocument());
+  serverUrl = "https://media.example.org";
+  await client.invalidateQueries({ queryKey: adminKeys.serverSettings() });
   expect(await screen.findByText(warning)).toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "Edit Synthetic" }));
   const field = screen.getByPlaceholderText("Same as URL");

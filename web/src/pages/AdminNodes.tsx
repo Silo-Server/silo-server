@@ -24,6 +24,7 @@ import {
   useSetNodeDrain,
   useToggleNode,
 } from "@/hooks/queries/admin/nodes";
+import { useServerNow } from "@/hooks/useServerNow";
 import { isPrivateHost, parseURL } from "@/lib/addMacAddresses";
 import { PageHeader } from "@/components/page/PageHeader";
 import { Button } from "@/components/ui/button";
@@ -80,6 +81,7 @@ import type {
 } from "./adminNodesPresentation";
 import {
   HW_ACCEL_INHERIT,
+  NODE_HEALTH_MAX_AGE_MS,
   buildNodeHWDeviceRows,
   describeCapabilityDrift,
   describeEffectiveAcceleration,
@@ -630,11 +632,18 @@ function NodeFoldersLine({
 // The client uses the proxy's Public URL, falling back to its server-facing URL.
 // Recognize local names (including Docker services) without resolving them.
 function isLocalNodeHost(hostname: string) {
-  const host = hostname.replace(/\.$/, "");
+  let host = hostname.replace(/\.$/, "");
+  // URL serializes mapped IPv4 addresses as two hexadecimal IPv6 groups.
+  const mapped = /^\[::ffff:([\da-f]+):([\da-f]+)\]$/.exec(host);
+  if (mapped?.[1] && mapped[2]) {
+    const high = parseInt(mapped[1], 16);
+    const low = parseInt(mapped[2], 16);
+    host = `${high >> 8}.${high & 255}.${low >> 8}.${low & 255}`;
+  }
   return (
     isPrivateHost(host) ||
     (!host.includes(".") && !host.includes(":")) ||
-    /\.(localhost|lan|localdomain|home\.arpa|internal)$/.test(host) ||
+    /\.(localhost|lan|localdomain|home|home\.arpa|internal)$/.test(host) ||
     host === "0.0.0.0" ||
     /^169\.254\.\d+\.\d+$/.test(host) ||
     host === "[::1]" ||
@@ -1821,6 +1830,25 @@ function TranscodeNodeKindPicker({
   );
 }
 
+function DeleteJobCount({ worker }: { worker?: StreamNode }) {
+  const t = useT();
+  const now = useServerNow(10_000);
+  const checkedAt = Date.parse(worker?.last_health_check ?? "");
+  if (
+    !worker?.enabled ||
+    !worker.healthy ||
+    !Number.isInteger(worker.active_jobs) ||
+    !Number.isFinite(checkedAt) ||
+    Math.abs(now - checkedAt) > NODE_HEALTH_MAX_AGE_MS
+  ) {
+    return t("web.admin.nodes.deleteDialog.unknown");
+  }
+  return t("web.admin.nodes.deleteDialog.jobs", {
+    count: worker.active_jobs,
+    count_text: worker.active_jobs,
+  });
+}
+
 export default function AdminNodes() {
   const t = useT();
   const { data: nodes = [], isLoading, isError } = useAdminNodes();
@@ -1958,12 +1986,7 @@ export default function AdminNodes() {
             {t("web.admin.nodes.deleteDialog.description", { name: confirmDeleteNode?.name ?? "" })}
             {confirmDeleteNode?.type === "transcode" && (
               <span className="mt-2 block" aria-live="polite">
-                {!isError && worker?.healthy && Number.isInteger(worker.active_jobs)
-                  ? t("web.admin.nodes.deleteDialog.jobs", {
-                      count: worker.active_jobs,
-                      count_text: worker.active_jobs,
-                    })
-                  : t("web.admin.nodes.deleteDialog.unknown")}
+                <DeleteJobCount worker={isError ? undefined : worker} />
               </span>
             )}
             {offerDrain && (
