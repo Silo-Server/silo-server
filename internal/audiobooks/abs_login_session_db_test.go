@@ -14,6 +14,8 @@ import (
 
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"golang.org/x/crypto/bcrypt"
 
@@ -245,5 +247,50 @@ func TestABSRefusedSignInLeavesNoLoginSessionDB(t *testing.T) {
 	}
 	if n := live(); n != 1 {
 		t.Errorf("right PIN: %d live login sessions, want 1", n)
+	}
+}
+
+// TestABSLoginSessionCheckedAtItsUseDB: a key request holds its login session
+// until it commits, so ending that session waits for it and refuses the next
+// one; and a session that expires after a refresh's transaction began is not
+// extended.
+func TestABSLoginSessionCheckedAtItsUseDB(t *testing.T) {
+	pool, _, user := absTestAccount(t)
+	ctx := t.Context()
+	login, jti := absLoginSession(t, pool, user.ID), uuid.NewString()
+	token := abs.ABSToken{UserID: strconv.Itoa(user.ID), Type: "access", JTI: jti, ExpiresAt: time.Now().Add(time.Hour)}
+	if err := (&ABSSessionStore{Pool: pool}).IssueTokens(ctx, abs.TokenSource{LoginSessionID: login}, token); err != nil {
+		t.Fatal(err)
+	}
+	check := absCredentialLive(jti, 0)
+
+	err := pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
+		if err := check(ctx, tx); err != nil {
+			return err
+		}
+		_, err := pool.Exec(ctx, `SELECT 1 FROM auth_sessions WHERE id = $1 FOR UPDATE NOWAIT`, login)
+		if pgErr, ok := errors.AsType[*pgconn.PgError](err); !ok || pgErr.Code != "55P03" {
+			t.Errorf("locking the session during a key request: %v, want lock not available", err)
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	err = pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
+		if _, err := pool.Exec(ctx, `UPDATE auth_sessions SET expires_at = clock_timestamp() WHERE id = $1`, login); err != nil {
+			return err
+		}
+		if live, err := extendLoginSession(ctx, tx, user.ID, login, []abs.ABSToken{token}); err != nil || live {
+			t.Errorf("extending a session that expired meanwhile = %v, %v; want false", live, err)
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error { return check(ctx, tx) }); !errors.Is(err, auth.ErrSessionRevoked) {
+		t.Errorf("key request after its login session ended: %v, want ErrSessionRevoked", err)
 	}
 }

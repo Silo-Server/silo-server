@@ -1,3 +1,5 @@
+# An app being signed out can still create an API key or revive its expired session.
+./internal/audiobooks TestABSLoginSessionCheckedAtItsUseDB
 # A refused Audiobookshelf sign-in is listed as a signed-in app.
 ./internal/audiobooks TestABSRefusedSignInLeavesNoLoginSessionDB
 # A refresh during a rolling update cuts the app loose from the session that ends it.

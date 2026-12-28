@@ -521,16 +521,37 @@ func (s *ABSAccountAdminStore) DeleteAPIKey(ctx context.Context, actorID, id str
 // API key keyID it used, was revoked after the request authenticated, as
 // native key minting does for its session or key. It runs in the minting
 // transaction: a sign-out everywhere locks the account's row before it
-// revokes, and the token or key row is locked here too.
+// revokes, and the key row, or the token's login session and then the token
+// row, is locked here too, so ending just that one waits for the change. A
+// token with no known login session (absLoginIDSQL) is judged by its own row.
 func absCredentialLive(jti string, keyID int64) func(context.Context, pgx.Tx) error {
 	return func(ctx context.Context, tx pgx.Tx) error {
 		var live bool
 		var err error
+		if keyID == 0 {
+			var login *string
+			err = tx.QueryRow(ctx, `SELECT `+absLoginIDSQL("a")+` FROM abs_sessions a WHERE a.token_hash = $1`,
+				absTokenHash(jti)).Scan(&login)
+			if errors.Is(err, pgx.ErrNoRows) {
+				return auth.ErrSessionRevoked
+			}
+			if err != nil {
+				return fmt.Errorf("abs_admin_store: find the request's login session: %w", err)
+			}
+			if login != nil {
+				if err = tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM auth_sessions
+					WHERE id = $1 AND revoked_at IS NULL AND expires_at > clock_timestamp() FOR SHARE)`, *login).Scan(&live); err != nil {
+					return fmt.Errorf("abs_admin_store: check the request's login session: %w", err)
+				}
+				if !live {
+					return auth.ErrSessionRevoked
+				}
+			}
+		}
 		if keyID != 0 {
 			err = tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM api_keys WHERE id = $1 FOR KEY SHARE)`, keyID).Scan(&live)
 		} else {
-			err = tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM abs_sessions a
-				WHERE a.token_hash = $1 AND a.revoked_at IS NULL AND `+absLoginLiveSQL("a")+` FOR SHARE)`,
+			err = tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM abs_sessions WHERE token_hash = $1 AND revoked_at IS NULL FOR SHARE)`,
 				absTokenHash(jti)).Scan(&live)
 		}
 		if err != nil {

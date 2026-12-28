@@ -151,7 +151,8 @@ func (s *ABSSessionStore) IssueTokens(ctx context.Context, from abs.TokenSource,
 
 // extendLoginSession moves the login session's expiry to the last of the
 // tokens' and reports whether the session is live. It never revives one that
-// was revoked or has expired.
+// was revoked or has expired, also while this transaction waited for a lock:
+// now() is when the transaction began.
 func extendLoginSession(ctx context.Context, tx pgx.Tx, uid int, id string, tokens []abs.ABSToken) (bool, error) {
 	var until time.Time
 	for _, tok := range tokens {
@@ -161,7 +162,7 @@ func extendLoginSession(ctx context.Context, tx pgx.Tx, uid int, id string, toke
 	}
 	tag, err := tx.Exec(ctx, `
 		UPDATE auth_sessions SET expires_at = GREATEST(expires_at, $3)
-		WHERE id = $1 AND user_id = $2 AND revoked_at IS NULL AND expires_at > now()`, id, uid, until)
+		WHERE id = $1 AND user_id = $2 AND revoked_at IS NULL AND expires_at > clock_timestamp()`, id, uid, until)
 	if err != nil {
 		return false, fmt.Errorf("abs_session_store: extend login session: %w", err)
 	}
