@@ -5,6 +5,7 @@ import (
 	"errors"
 	"maps"
 	"slices"
+	"sync/atomic"
 	"time"
 
 	"github.com/Silo-Server/silo-server/internal/livetv"
@@ -69,7 +70,15 @@ type viewer struct {
 	// replace is the session its join replaces, "" once it was answered.
 	replace  string
 	answered bool
-	on       *output // nil until the stream is known
+	on       *output // nil until the stream is known, and for a direct viewer
+	// direct is a viewer who reads the ring over a connection of their own. The
+	// ingest runs for them as for any other, and no output does.
+	direct bool
+	// given is the stream that a direct viewer's reader last began with. A reader
+	// sets it, without h.mu.
+	given atomic.Pointer[livetv.StreamInfo]
+	// reading is its reader. The next one ends it, and so does the session's end.
+	reading livetv.RingReader
 	// moved is closed when it is taken off an output whose start it waits for,
 	// and made anew.
 	moved chan struct{}
@@ -80,6 +89,11 @@ type parting struct {
 	id string
 	in *ingest
 	on *output
+	// direct is one that was given the stream as it came: this one (given), read
+	// by its last reader, which knows its player's buffer.
+	direct  bool
+	given   livetv.StreamInfo
+	reading livetv.RingReader
 	// started is false for one whose join still waits on the start.
 	started bool
 	reason  livetv.EndReason
@@ -115,7 +129,39 @@ func (h *Hub) wants(info livetv.StreamInfo, caps livetv.ClientCapabilities, bitr
 
 func (h *Hub) wantsLocked(in *ingest, v *viewer) livetv.Output {
 	kind, _ := h.wants(in.latest, v.caps, h.known[in.channelID].hevcBitrate)
+	if o := in.outputs[kind]; kind == livetv.OutputHEVC && (o == nil || o.ended) && h.hevcRestLocked(in.channelID, in.source) != nil {
+		return livetv.OutputCommon
+	}
 	return kind
+}
+
+// hevcRestLocked is the rest of a channel's H.265 copy after it failed, nil when
+// there is none. Until it is over its viewers are given the common output.
+func (h *Hub) hevcRestLocked(channelID string, source livetv.Source) *CooldownError {
+	return h.restOfLocked(restKey{channelID, livetv.OutputHEVC}, source)
+}
+
+func (h *Hub) restOfLocked(key restKey, source livetv.Source) *CooldownError {
+	c := h.cooldowns[key]
+	if now := h.cfg.Now(); c != nil && !restLifted(c, source) && now.Before(c.until) {
+		return &CooldownError{Until: c.until, After: c.until.Sub(now), Reason: c.reason}
+	}
+	return nil
+}
+
+// settleLocked gives a session what it is to play, by the stream as it is now: the
+// stream itself where its player takes that, or else an output.
+func (h *Hub) settleLocked(in *ingest, id string) error {
+	v := in.viewers[id]
+	if fitsDirect(in, v) {
+		v.direct = true
+		v.given.Store(new(in.latest))
+		// The channel plays, whether or not it is packaged for others.
+		in.startClosed = true
+		h.idleLocked(in)
+		return nil
+	}
+	return h.moveLocked(in, id, h.wantsLocked(in, v))
 }
 
 // moveLocked puts a session on an output of its ingest, starting the output
@@ -346,6 +392,10 @@ func (h *Hub) endOutputLocked(in *ingest, o *output, startErr error) []parting {
 	if !o.startClosed {
 		o.startClosed = true
 		close(o.started)
+	}
+	if !slices.ContainsFunc(slices.Collect(maps.Values(in.outputs)), func(o *output) bool { return !o.ended }) {
+		// The channel may go on for direct viewers: the next output joins it.
+		in.packaged = true
 	}
 	return left
 }

@@ -33,14 +33,14 @@ const (
 
 // AdminTVSchedulePreview is what a schedule rule would put on a channel.
 type AdminTVSchedulePreview struct {
-	CountOnly           bool                         `json:"count_only" doc:"True for an answer to count_only: title_count, movie_count and series_count are set, counting every title the rule selects, one with no file to play included; every other count is 0 and slots is empty"`
+	CountOnly           bool                         `json:"count_only" doc:"True for an answer to count_only: title_count, movie_count and series_count are set, counting every title the rule selects, one with no file to play included and versions not applied; every other count is 0 and slots is empty"`
 	TitleCount          int                          `json:"title_count" minimum:"0" doc:"Movies and series the rule plays. 0 means the channel would have nothing on air"`
 	MovieCount          int                          `json:"movie_count" minimum:"0"`
 	SeriesCount         int                          `json:"series_count" minimum:"0"`
 	EpisodeCount        int                          `json:"episode_count" minimum:"0" doc:"Episodes with a file to play"`
 	CandidateCount      int                          `json:"candidate_count" minimum:"0" maximum:"50000" doc:"Files the rule plays, one per movie and episode, counted up to the 50,000 a channel schedules from"`
 	Truncated           bool                         `json:"truncated" doc:"True when the rule matches more than 50,000 files; the rest would be left out, and the other counts are of the 50,000"`
-	TotalTitleCount     *int                         `json:"total_title_count,omitempty" minimum:"0" doc:"The movies and series the rule selects in all, counted without the 50,000 bound; sent with a truncated preview, and absent from one whose count could not be made. Files past the bound are not counted"`
+	TotalTitleCount     *int                         `json:"total_title_count,omitempty" minimum:"0" doc:"The movies and series the rule selects in all, counted without the 50,000 bound and without applying versions; sent with a truncated preview, and absent from one whose count could not be made. Files past the bound are not counted"`
 	Capped              bool                         `json:"capped" doc:"True when the files are so short that the timeline would stop 20,000 slots ahead, before the end of its 14-day window"`
 	RuntimeSeconds      int64                        `json:"runtime_seconds" minimum:"0" doc:"The files' total length"`
 	RepeatsAfterSeconds int64                        `json:"repeats_after_seconds" minimum:"0" doc:"How long the channel plays before its order starts over: every order plays each file once a pass, so this is runtime_seconds. A rule with a rotation has no such pass: read first_repeat_seconds"`
@@ -64,7 +64,7 @@ type AdminTVSchedulePreviewBody struct {
 	AdminTVScheduleRuleBody
 	GuideMinDurationSeconds int  `json:"guide_min_duration_seconds,omitempty" minimum:"0" maximum:"3600" doc:"Merge runs of slots shorter than this into blocks, as the guide does for a channel with this minimum. 0, the default, merges nothing"`
 	ChannelID               ID   `json:"channel_id,omitempty" doc:"The channel the rule is for. Its program on air stays and its series go on from their last episode aired, as after putAdminTVScheduleRule. Omitted, the rule is laid out for a channel that has aired nothing"`
-	CountOnly               bool `json:"count_only,omitempty" doc:"Count the titles the rule selects and lay nothing out: one catalog statement, for a count that follows a form as it is edited. Send one at a time"`
+	CountOnly               bool `json:"count_only,omitempty" doc:"Count the titles the rule selects, without applying versions, and lay nothing out: one catalog statement, for a count that follows a form as it is edited. Send one at a time"`
 }
 
 type AdminTVSchedulePreviewInput struct {

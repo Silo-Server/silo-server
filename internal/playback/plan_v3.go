@@ -1530,15 +1530,28 @@ func selectedTracksForPlanV3(file *models.MediaFile, audioIndex int, subtitle Su
 	return selected
 }
 
-// audioSelectionUsesContainerDefaultV3 reports whether an untouched source
-// stream can realize the selected audio track without client-side selection.
-// Clients that explicitly claim client_selected_audio_track_v1 on
-// original_http may select another stream after probing the complete source.
-func audioSelectionUsesContainerDefaultV3(file *models.MediaFile, audioIndex int) bool {
-	if file == nil || len(file.AudioTracks) == 0 {
-		return true
+// untouchedOriginalPlaysAudioV3 reports whether the client's default player,
+// given the source file as it is, plays the selected audio track. Browsers
+// disagree about the default flag: Chromium ignores it in Matroska and WebM,
+// and Firefox everywhere, and both then play the first track. On web the track
+// must therefore be the container default and the first one, unless the browser
+// claims that it starts an MP4 on the default.
+func untouchedOriginalPlaysAudioV3(file *models.MediaFile, source SourceDescriptorV3, audioIndex int, request StartRequestV3) bool {
+	played := playedAudioIndexV3(file, audioIndex)
+	if played != playedAudioIndexV3(file, -1) {
+		return false
 	}
-	return playedAudioIndexV3(file, audioIndex) == playedAudioIndexV3(file, -1)
+	claims := request.ClientPlaybackContext.Deliveries[DeliveryClassOriginalHTTPV3].ValidatedClaims
+	return !webPlaybackV3(request) || played <= 0 ||
+		strings.EqualFold(source.Container, "mp4") && containsFoldV3(claims, ClaimNativeMP4DefaultAudioV3)
+}
+
+// originalPlaysAudioV3 adds the clients that select the planned track in the
+// original themselves. The web engine cannot do so for a video that only the
+// browser's media element decodes.
+func originalPlaysAudioV3(file *models.MediaFile, source SourceDescriptorV3, audioIndex int, request StartRequestV3) bool {
+	return untouchedOriginalPlaysAudioV3(file, source, audioIndex, request) ||
+		clientSelectsOriginalAudioTrackV3(request) && !webNativeOnlyVideoV3(source, request)
 }
 
 // playedAudioIndexV3 is the audio ordinal a plan selecting audioIndex plays:

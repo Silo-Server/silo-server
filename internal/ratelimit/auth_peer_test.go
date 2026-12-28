@@ -1,6 +1,7 @@
 package ratelimit
 
 import (
+	"cmp"
 	"fmt"
 	"math/rand/v2"
 	"net/http"
@@ -92,12 +93,15 @@ func TestAuthEndpointHandlerCapsForwardedForRotationPerPeer(t *testing.T) {
 // not spend the global one.
 func TestAuthEndpointHandlerRejectionsDoNotSpendWiderBudgets(t *testing.T) {
 	tests := []struct {
+		peer   string // default 172.17.0.1:40000
 		denied string
 		want   []string
 	}{
 		{denied: "ip:203.0.113.10", want: []string{"ip:203.0.113.10"}},
 		{denied: "authip:203.0.113.10:login", want: []string{"ip:203.0.113.10", "authip:203.0.113.10:login"}},
 		{denied: "authpeer:172.17.0.1:login", want: []string{"ip:203.0.113.10", "authip:203.0.113.10:login", "authpeer:172.17.0.1:login"}},
+		// The listener reports a link-local proxy with its interface name.
+		{peer: "[fe80::1%eth0]:40000", denied: "authpeer:fe80::1:login", want: []string{"ip:203.0.113.10", "authip:203.0.113.10:login", "authpeer:fe80::1:login"}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.denied, func(t *testing.T) {
@@ -110,7 +114,7 @@ func TestAuthEndpointHandlerRejectionsDoNotSpendWiderBudgets(t *testing.T) {
 			}))
 			req := httptest.NewRequest(http.MethodPost, "/auth/login", nil)
 			ctx := clientip.SetContext(req.Context(), "203.0.113.10")
-			ctx = clientip.SetPeerContext(ctx, "172.17.0.1:40000")
+			ctx = clientip.SetPeerContext(ctx, cmp.Or(tt.peer, "172.17.0.1:40000"))
 			rec := httptest.NewRecorder()
 
 			handler.ServeHTTP(rec, req.WithContext(ctx))

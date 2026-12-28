@@ -153,7 +153,7 @@ type recapQueue struct {
 	files []int
 }
 
-func (q *recapQueue) Enqueue(file *models.MediaFile, _ string) error {
+func (q *recapQueue) Enqueue(file *models.MediaFile, _ string, _ bool) error {
 	q.mu.Lock()
 	defer q.mu.Unlock()
 	q.files = append(q.files, file.ID)

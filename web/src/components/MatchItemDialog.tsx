@@ -293,7 +293,9 @@ export default function MatchItemDialog({
         <div className="overlay-scroll flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto overscroll-contain pe-1">
           {/* Current item summary */}
           <div className="bg-muted/50 shrink-0 rounded-lg px-3 py-2 text-sm">
-            <span className="font-medium">{item.title}</span>
+            <span dir="auto" className="font-medium">
+              {item.title}
+            </span>
             {item.year ? (
               <span className="text-muted-foreground ms-2">
                 {t("web.item.dialog.yearInParens", { year: item.year })}
@@ -338,6 +340,10 @@ export default function MatchItemDialog({
                 <Label htmlFor="match-title">{t("web.item.dialog.fieldTitle")}</Label>
                 <Input
                   id="match-title"
+                  // The title reads in its own direction on the page's start side; the
+                  // translated placeholder keeps the page's direction.
+                  dir={title ? "auto" : undefined}
+                  className="align-with-page"
                   value={title}
                   onChange={editField(setTitle)}
                   placeholder={t("web.item.dialog.fieldTitle")}
@@ -505,7 +511,9 @@ export default function MatchItemDialog({
                           <div className="bg-muted h-24 w-16 shrink-0 rounded" />
                         )}
                         <div className="min-w-0 flex-1">
-                          <div className="truncate text-sm font-medium">{displayTitle}</div>
+                          <div dir="auto" className="bidi-text truncate text-sm font-medium">
+                            {displayTitle}
+                          </div>
                           {matchedFallbackTitle ? (
                             <div className="text-muted-foreground truncate text-xs">
                               {t("web.item.match.nativeTitle", { title: candidate.title })}

@@ -30800,6 +30800,24 @@
       "value": "Xem tất cả"
     }
   ],
+  "web.admin.common.setupBanner.action": [
+    {
+      "type": 0,
+      "value": "Hoàn tất thiết lập"
+    }
+  ],
+  "web.admin.common.setupBanner.description": [
+    {
+      "type": 0,
+      "value": "Silo sẽ không tra cứu trực tuyến mốc bỏ qua đoạn mở đầu và đoạn danh đề cho đến khi thiết lập xong."
+    }
+  ],
+  "web.admin.common.setupBanner.title": [
+    {
+      "type": 0,
+      "value": "Chưa hoàn tất thiết lập"
+    }
+  ],
   "web.admin.common.subtitleAppearanceDialog.createsOverride": [
     {
       "type": 0,
@@ -70720,6 +70738,44 @@
       "value": "Được dùng bởi Mô hình văn bản. Chỉ hỗ trợ trò chuyện, không hỗ trợ giọng nói hay embedding."
     }
   ],
+  "web.admin.settings.ai.companionModel.description": [
+    {
+      "type": 0,
+      "value": "Dùng cho phần tóm tắt và câu trả lời. Mặc định là mô hình văn bản."
+    }
+  ],
+  "web.admin.settings.ai.companionModel.shared": [
+    {
+      "type": 0,
+      "value": "Mô hình văn bản ("
+    },
+    {
+      "type": 1,
+      "value": "model"
+    },
+    {
+      "type": 0,
+      "value": ")"
+    }
+  ],
+  "web.admin.settings.ai.companionModel.test": [
+    {
+      "type": 0,
+      "value": "Kiểm tra mô hình"
+    }
+  ],
+  "web.admin.settings.ai.companionModel.testing": [
+    {
+      "type": 0,
+      "value": "Đang kiểm tra mô hình…"
+    }
+  ],
+  "web.admin.settings.ai.companionModel.title": [
+    {
+      "type": 0,
+      "value": "Mô hình Watch Companion"
+    }
+  ],
   "web.admin.settings.ai.embeddingProvider.connect": [
     {
       "type": 0,
@@ -85106,6 +85162,18 @@
     {
       "type": 0,
       "value": "Người khác đã thay đổi mục này. Kiểm tra cài đặt và thử lại."
+    }
+  ],
+  "web.admin.settings.requests.system.importExisting": [
+    {
+      "type": 0,
+      "value": "Nhập cài đặt hiện có"
+    }
+  ],
+  "web.admin.settings.requests.system.importExistingHelp": [
+    {
+      "type": 0,
+      "value": "Sao chép các máy chủ đang bật của Silo cho plugin này, bao gồm khóa API của chúng, cùng các quy tắc định tuyến tương thích đang dùng mà không thay đổi bản gốc."
     }
   ],
   "web.admin.settings.requests.system.label": [
@@ -104167,6 +104235,18 @@
     {
       "type": 1,
       "value": "value"
+    }
+  ],
+  "web.admin.tv.live.activity.startBuffer": [
+    {
+      "type": 0,
+      "value": "Bộ đệm lúc bắt đầu"
+    }
+  ],
+  "web.admin.tv.live.activity.startup": [
+    {
+      "type": 0,
+      "value": "Thời gian khởi động"
     }
   ],
   "web.admin.tv.live.activity.title": [
@@ -181488,6 +181568,66 @@
       "value": "Tạo tài khoản quản trị"
     }
   ],
+  "web.setup.choices.finish": [
+    {
+      "type": 0,
+      "value": "Hoàn tất thiết lập"
+    }
+  ],
+  "web.setup.choices.lede": [
+    {
+      "type": 0,
+      "value": "Bạn có thể thay đổi bất kỳ lựa chọn nào trong số này sau, trong trang Quản trị."
+    }
+  ],
+  "web.setup.choices.loadFailed": [
+    {
+      "type": 0,
+      "value": "Không thể tải cài đặt của máy chủ."
+    }
+  ],
+  "web.setup.choices.onlineDescription": [
+    {
+      "type": 0,
+      "value": "Silo tra cứu thời điểm bắt đầu và kết thúc của đoạn mở đầu, đoạn tóm tắt và đoạn danh đề. Silo gửi ID phim và phim bộ, không gửi tên tệp, đến các dịch vụ trực tuyến như TheIntroDB."
+    }
+  ],
+  "web.setup.choices.onlineLabel": [
+    {
+      "type": 0,
+      "value": "Bỏ qua đoạn mở đầu và đoạn danh đề"
+    }
+  ],
+  "web.setup.choices.pushDescription": [
+    {
+      "type": 0,
+      "value": "Gửi thông báo đến ứng dụng iOS và Android qua dịch vụ chuyển tiếp của Silo."
+    }
+  ],
+  "web.setup.choices.pushLabel": [
+    {
+      "type": 0,
+      "value": "Thông báo trên di động"
+    }
+  ],
+  "web.setup.choices.reload": [
+    {
+      "type": 0,
+      "value": "Tải cài đặt mới nhất"
+    }
+  ],
+  "web.setup.choices.saveFailed": [
+    {
+      "type": 0,
+      "value": "Không thể lưu lựa chọn của bạn."
+    }
+  ],
+  "web.setup.choices.title": [
+    {
+      "type": 0,
+      "value": "Một vài lựa chọn"
+    }
+  ],
   "web.setup.connect.addressDescription": [
     {
       "type": 0,
@@ -181990,6 +182130,250 @@
       "value": "Thêm nội dung của bạn"
     }
   ],
+  "web.setup.media.add": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Thêm "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " thư viện"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Thêm "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " thư viện"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.setup.media.addFailed": [
+    {
+      "type": 0,
+      "value": "Không thể thêm thư viện này."
+    }
+  ],
+  "web.setup.media.addFolders": [
+    {
+      "type": 0,
+      "value": "Thêm thư mục"
+    }
+  ],
+  "web.setup.media.adding": [
+    {
+      "type": 0,
+      "value": "Đang thêm…"
+    }
+  ],
+  "web.setup.media.checkAgain": [
+    {
+      "type": 0,
+      "value": "Kiểm tra lại"
+    }
+  ],
+  "web.setup.media.emptyBody": [
+    {
+      "type": 0,
+      "value": "Nếu các tệp nằm ngay trong thư mục này, dùng thư mục này như hiện có. Nếu ở đây lẽ ra phải có thư mục, kiểm tra đường dẫn MEDIA_ROOT trong tệp .env."
+    }
+  ],
+  "web.setup.media.emptyTitle": [
+    {
+      "type": 0,
+      "value": "Không có thư mục nào trong "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    }
+  ],
+  "web.setup.media.folderUnreadable": [
+    {
+      "type": 0,
+      "value": "Silo không thể đọc thư mục này. Kiểm tra xem tài khoản mà Silo dùng để chạy (PUID và PGID) có quyền truy cập không."
+    }
+  ],
+  "web.setup.media.foldersHint": [
+    {
+      "type": 0,
+      "value": "Mỗi thư viện có thể chứa bao nhiêu thư mục tùy ý, trên bất kỳ ổ đĩa nào."
+    }
+  ],
+  "web.setup.media.language": [
+    {
+      "type": 0,
+      "value": "Tiêu đề và mô tả bằng"
+    }
+  ],
+  "web.setup.media.languageHint": [
+    {
+      "type": 0,
+      "value": "Quá trình quét bắt đầu ngay khi bạn thêm thư viện. Nếu sau này thay đổi tùy chọn này, mọi thứ sẽ phải được tải lại."
+    }
+  ],
+  "web.setup.media.later": [
+    {
+      "type": 0,
+      "value": "Thêm nội dung sau"
+    }
+  ],
+  "web.setup.media.librariesFailed": [
+    {
+      "type": 0,
+      "value": "Không thể tải thư viện của bạn."
+    }
+  ],
+  "web.setup.media.librariesLede": [
+    {
+      "type": 0,
+      "value": "Tạo một thư viện cho mỗi loại nội dung. Silo chỉ đọc tệp của bạn và không bao giờ thay đổi, di chuyển hay xóa tệp."
+    }
+  ],
+  "web.setup.media.loadFailed": [
+    {
+      "type": 0,
+      "value": "Không thể đọc các thư mục trên máy chủ này."
+    }
+  ],
+  "web.setup.media.metadataMissing": [
+    {
+      "type": 0,
+      "value": "Thư viện bạn thêm bây giờ có thể chưa có áp phích hay mô tả lúc đầu, vì các plugin tìm những thông tin này chưa được cài đặt. Silo tải xuống các plugin đó trong lần khởi động đầu tiên, việc này cần kết nối internet."
+    }
+  ],
+  "web.setup.media.missingBody": [
+    {
+      "type": 0,
+      "value": "Nếu Silo chạy trong Docker, đặt MEDIA_ROOT trong tệp .env thành thư mục trên máy chủ chứa nội dung của bạn, rồi tạo lại container. Nếu nội dung được gắn ở nơi khác, chọn thư mục đó."
+    }
+  ],
+  "web.setup.media.missingTitle": [
+    {
+      "type": 0,
+      "value": "Không tìm thấy thư mục nội dung"
+    }
+  ],
+  "web.setup.media.overlaps": [
+    {
+      "type": 0,
+      "value": "Thư mục này trùng lặp với "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": ". Chọn một trong hai."
+    }
+  ],
+  "web.setup.media.restart": [
+    {
+      "type": 0,
+      "value": "Khởi động lại Silo"
+    }
+  ],
+  "web.setup.media.storageLocal": [
+    {
+      "type": 0,
+      "value": "Áp phích và hình ảnh được lưu trên máy chủ này. "
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "Dùng S3 thay thế"
+        }
+      ]
+    }
+  ],
+  "web.setup.media.storageRestartBody": [
+    {
+      "type": 0,
+      "value": "Bạn có thể thêm thư viện sau khi khởi động lại, để hình ảnh của thư viện được lưu đúng chỗ."
+    }
+  ],
+  "web.setup.media.storageRestartTitle": [
+    {
+      "type": 0,
+      "value": "Khởi động lại Silo để dùng bộ nhớ mới"
+    }
+  ],
+  "web.setup.media.storageS3": [
+    {
+      "type": 0,
+      "value": "Áp phích và hình ảnh được lưu trong bộ nhớ S3 của bạn."
+    }
+  ],
+  "web.setup.media.storageUnknown": [
+    {
+      "type": 0,
+      "value": "Không thể kiểm tra nơi lưu hình ảnh, nên chưa thể thêm thư viện."
+    }
+  ],
+  "web.setup.media.title": [
+    {
+      "type": 0,
+      "value": "Thêm nội dung của bạn"
+    }
+  ],
+  "web.setup.media.typeRequired": [
+    {
+      "type": 0,
+      "value": "Chọn loại thư viện."
+    }
+  ],
+  "web.setup.media.unreadableBody": [
+    {
+      "type": 0,
+      "value": "Đặt PUID và PGID trong tệp .env thành một tài khoản có thể đọc nội dung của bạn, rồi tạo lại container."
+    }
+  ],
+  "web.setup.media.unreadableTitle": [
+    {
+      "type": 0,
+      "value": "Silo không thể đọc "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    }
+  ],
+  "web.setup.media.useRoot": [
+    {
+      "type": 0,
+      "value": "Dùng "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    }
+  ],
   "web.setup.playback.allow4kDescription": [
     {
       "type": 0,
@@ -182168,6 +182552,30 @@
       "value": "Chuyển mã video"
     }
   ],
+  "web.setup.progress.account": [
+    {
+      "type": 0,
+      "value": "Tài khoản"
+    }
+  ],
+  "web.setup.progress.choices": [
+    {
+      "type": 0,
+      "value": "Lựa chọn"
+    }
+  ],
+  "web.setup.progress.label": [
+    {
+      "type": 0,
+      "value": "Tiến trình thiết lập"
+    }
+  ],
+  "web.setup.progress.media": [
+    {
+      "type": 0,
+      "value": "Nội dung"
+    }
+  ],
   "web.setup.rail.account": [
     {
       "type": 0,
@@ -182226,6 +182634,216 @@
     {
       "type": 0,
       "value": "Phụ đề"
+    }
+  ],
+  "web.setup.ready.addLibrary": [
+    {
+      "type": 0,
+      "value": "Thêm thư viện"
+    }
+  ],
+  "web.setup.ready.copied": [
+    {
+      "type": 0,
+      "value": "Đã sao chép địa chỉ"
+    }
+  ],
+  "web.setup.ready.copyAddress": [
+    {
+      "type": 0,
+      "value": "Sao chép địa chỉ"
+    }
+  ],
+  "web.setup.ready.deviceBody": [
+    {
+      "type": 0,
+      "value": "Cài đặt ứng dụng Silo, nhập địa chỉ này và đăng nhập bằng tài khoản bạn vừa tạo."
+    }
+  ],
+  "web.setup.ready.deviceLocalhost": [
+    {
+      "type": 0,
+      "value": "Bạn đang dùng chính máy chủ, nên địa chỉ trong trình duyệt này sẽ không hoạt động trên các thiết bị khác. Trong ứng dụng, dùng địa chỉ IP của máy chủ trong mạng của bạn với cổng "
+    },
+    {
+      "type": 1,
+      "value": "port"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.setup.ready.deviceTitle": [
+    {
+      "type": 0,
+      "value": "Xem trên điện thoại, máy tính bảng hoặc TV"
+    }
+  ],
+  "web.setup.ready.goHome": [
+    {
+      "type": 0,
+      "value": "Đến Trang chủ"
+    }
+  ],
+  "web.setup.ready.ledeDone": [
+    {
+      "type": 0,
+      "value": "Nội dung của bạn đã sẵn sàng. Đến lúc xem gì đó rồi."
+    }
+  ],
+  "web.setup.ready.ledeNoLibraries": [
+    {
+      "type": 0,
+      "value": "Chỉ còn thiếu nội dung để xem. Thêm thư viện khi nội dung của bạn đã sẵn sàng."
+    }
+  ],
+  "web.setup.ready.ledeNothingFound": [
+    {
+      "type": 0,
+      "value": "Silo chưa tìm thấy tựa phim nào. Kiểm tra thư viện của bạn bên dưới."
+    }
+  ],
+  "web.setup.ready.ledeScanning": [
+    {
+      "type": 0,
+      "value": "Silo đang quét nội dung của bạn. Bạn có thể bắt đầu xem ngay khi các tựa phim xuất hiện."
+    }
+  ],
+  "web.setup.ready.librariesTitle": [
+    {
+      "type": 0,
+      "value": "Thư viện của bạn"
+    }
+  ],
+  "web.setup.ready.nextDownloads": [
+    {
+      "type": 0,
+      "value": "Cho phép tải xuống"
+    }
+  ],
+  "web.setup.ready.nextDownloadsDetail": [
+    {
+      "type": 0,
+      "value": "Lưu phim và phim bộ để xem ngoại tuyến"
+    }
+  ],
+  "web.setup.ready.nextGraphics": [
+    {
+      "type": 0,
+      "value": "Dùng card đồ họa"
+    }
+  ],
+  "web.setup.ready.nextGraphicsDetail": [
+    {
+      "type": 0,
+      "value": "Silo không tìm thấy card đồ họa nên đang chuyển đổi video bằng bộ xử lý"
+    }
+  ],
+  "web.setup.ready.nextHistory": [
+    {
+      "type": 0,
+      "value": "Mang theo lịch sử xem"
+    }
+  ],
+  "web.setup.ready.nextHistoryDetail": [
+    {
+      "type": 0,
+      "value": "Từ Plex, Jellyfin hoặc Emby"
+    }
+  ],
+  "web.setup.ready.nextInvite": [
+    {
+      "type": 0,
+      "value": "Mời người khác"
+    }
+  ],
+  "web.setup.ready.nextInviteDetail": [
+    {
+      "type": 0,
+      "value": "Tạo tài khoản riêng cho mỗi người"
+    }
+  ],
+  "web.setup.ready.nextRemote": [
+    {
+      "type": 0,
+      "value": "Xem khi không ở nhà"
+    }
+  ],
+  "web.setup.ready.nextRemoteDetail": [
+    {
+      "type": 0,
+      "value": "Đặt địa chỉ mà mọi người dùng bên ngoài mạng của bạn"
+    }
+  ],
+  "web.setup.ready.nextSubtitles": [
+    {
+      "type": 0,
+      "value": "Tìm phụ đề còn thiếu"
+    }
+  ],
+  "web.setup.ready.nextSubtitlesDetail": [
+    {
+      "type": 0,
+      "value": "Kết nối OpenSubtitles, SubDL hoặc SubSource"
+    }
+  ],
+  "web.setup.ready.nextTitle": [
+    {
+      "type": 0,
+      "value": "Khi bạn sẵn sàng"
+    }
+  ],
+  "web.setup.ready.scanDone": [
+    {
+      "type": 0,
+      "value": "Đã quét"
+    }
+  ],
+  "web.setup.ready.scanNone": [
+    {
+      "type": 0,
+      "value": "Chưa quét"
+    }
+  ],
+  "web.setup.ready.scanNow": [
+    {
+      "type": 0,
+      "value": "Quét ngay"
+    }
+  ],
+  "web.setup.ready.scanPercent": [
+    {
+      "type": 0,
+      "value": "Đang quét, "
+    },
+    {
+      "type": 1,
+      "value": "percent"
+    }
+  ],
+  "web.setup.ready.scanQueued": [
+    {
+      "type": 0,
+      "value": "Đang chờ quét"
+    }
+  ],
+  "web.setup.ready.scanRunning": [
+    {
+      "type": 0,
+      "value": "Đang quét…"
+    }
+  ],
+  "web.setup.ready.waitingForPosters": [
+    {
+      "type": 0,
+      "value": "Áp phích sẽ xuất hiện ở đây khi Silo tìm thấy các tựa phim của bạn."
+    }
+  ],
+  "web.setup.ready.watch": [
+    {
+      "type": 0,
+      "value": "Bắt đầu xem"
     }
   ],
   "web.setup.server.footnote": [

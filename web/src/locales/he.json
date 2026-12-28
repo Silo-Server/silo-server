@@ -33578,6 +33578,24 @@
       "value": "הצגת הכול"
     }
   ],
+  "web.admin.common.setupBanner.action": [
+    {
+      "type": 0,
+      "value": "סיום ההגדרה"
+    }
+  ],
+  "web.admin.common.setupBanner.description": [
+    {
+      "type": 0,
+      "value": "עד שההגדרה תושלם, Silo לא יחפש באינטרנט את זמני הדילוג על הפתיחה ועל הקרדיטים."
+    }
+  ],
+  "web.admin.common.setupBanner.title": [
+    {
+      "type": 0,
+      "value": "ההגדרה לא הושלמה"
+    }
+  ],
   "web.admin.common.subtitleAppearanceDialog.createsOverride": [
     {
       "type": 0,
@@ -77042,6 +77060,44 @@
       "value": "בשימוש על ידי מודל טקסט. תמיכה בצ׳אט בלבד, לא בדיבור או בהטמעות."
     }
   ],
+  "web.admin.settings.ai.companionModel.description": [
+    {
+      "type": 0,
+      "value": "בשימוש לסיכומים ולתשובות. ברירת המחדל היא מודל הטקסט."
+    }
+  ],
+  "web.admin.settings.ai.companionModel.shared": [
+    {
+      "type": 0,
+      "value": "מודל טקסט ("
+    },
+    {
+      "type": 1,
+      "value": "model"
+    },
+    {
+      "type": 0,
+      "value": ")"
+    }
+  ],
+  "web.admin.settings.ai.companionModel.test": [
+    {
+      "type": 0,
+      "value": "בדיקת המודל"
+    }
+  ],
+  "web.admin.settings.ai.companionModel.testing": [
+    {
+      "type": 0,
+      "value": "מתבצעת בדיקת המודל…"
+    }
+  ],
+  "web.admin.settings.ai.companionModel.title": [
+    {
+      "type": 0,
+      "value": "מודל ל-Watch Companion"
+    }
+  ],
   "web.admin.settings.ai.embeddingProvider.connect": [
     {
       "type": 0,
@@ -91730,6 +91786,18 @@
     {
       "type": 0,
       "value": "מישהו אחר שינה את זה. יש לבדוק את ההגדרות ולנסות שוב."
+    }
+  ],
+  "web.admin.settings.requests.system.importExisting": [
+    {
+      "type": 0,
+      "value": "ייבוא ההגדרות הקיימות"
+    }
+  ],
+  "web.admin.settings.requests.system.importExistingHelp": [
+    {
+      "type": 0,
+      "value": "העתקה של השרתים המופעלים שמוגדרים ב-Silo עבור התוסף הזה, כולל מפתחות ה-API שלהם, ושל כללי הניתוב התואמים שבשימוש, בלי לשנות את המקוריים."
     }
   ],
   "web.admin.settings.requests.system.label": [
@@ -112106,6 +112174,18 @@
     {
       "type": 1,
       "value": "value"
+    }
+  ],
+  "web.admin.tv.live.activity.startBuffer": [
+    {
+      "type": 0,
+      "value": "מאגר זמני בהתחלה"
+    }
+  ],
+  "web.admin.tv.live.activity.startup": [
+    {
+      "type": 0,
+      "value": "זמן עד להפעלה"
     }
   ],
   "web.admin.tv.live.activity.title": [
@@ -194640,6 +194720,66 @@
       "value": "יצירת חשבון המנהל"
     }
   ],
+  "web.setup.choices.finish": [
+    {
+      "type": 0,
+      "value": "סיום ההגדרה"
+    }
+  ],
+  "web.setup.choices.lede": [
+    {
+      "type": 0,
+      "value": "אפשר לשנות כל אחת מהאפשרויות האלה מאוחר יותר בממשק הניהול."
+    }
+  ],
+  "web.setup.choices.loadFailed": [
+    {
+      "type": 0,
+      "value": "לא ניתן היה לטעון את ההגדרות של השרת."
+    }
+  ],
+  "web.setup.choices.onlineDescription": [
+    {
+      "type": 0,
+      "value": "Silo מאתר מתי מתחילים ומסתיימים הפתיחים, הסיכומים והקרדיטים. לשירותים מקוונים כמו TheIntroDB נשלחים מזהים של סרטים וסדרות, לא שמות של קבצים."
+    }
+  ],
+  "web.setup.choices.onlineLabel": [
+    {
+      "type": 0,
+      "value": "דילוג על פתיחים וקרדיטים"
+    }
+  ],
+  "web.setup.choices.pushDescription": [
+    {
+      "type": 0,
+      "value": "שליחת התראות לאפליקציות iOS ו-Android דרך שירות הממסר של Silo."
+    }
+  ],
+  "web.setup.choices.pushLabel": [
+    {
+      "type": 0,
+      "value": "התראות בנייד"
+    }
+  ],
+  "web.setup.choices.reload": [
+    {
+      "type": 0,
+      "value": "טעינת ההגדרות העדכניות"
+    }
+  ],
+  "web.setup.choices.saveFailed": [
+    {
+      "type": 0,
+      "value": "לא ניתן היה לשמור את הבחירות שלך."
+    }
+  ],
+  "web.setup.choices.title": [
+    {
+      "type": 0,
+      "value": "כמה אפשרויות"
+    }
+  ],
   "web.setup.connect.addressDescription": [
     {
       "type": 0,
@@ -195150,6 +195290,258 @@
       "value": "הוספת המדיה שלך"
     }
   ],
+  "web.setup.media.add": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "הוספת ספרייה אחת"
+            }
+          ]
+        },
+        "two": {
+          "value": [
+            {
+              "type": 0,
+              "value": "הוספת "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " ספריות"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "הוספת "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " ספריות"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.setup.media.addFailed": [
+    {
+      "type": 0,
+      "value": "לא ניתן היה להוסיף את הספרייה הזו."
+    }
+  ],
+  "web.setup.media.addFolders": [
+    {
+      "type": 0,
+      "value": "הוספת תיקיות"
+    }
+  ],
+  "web.setup.media.adding": [
+    {
+      "type": 0,
+      "value": "מתבצעת הוספה…"
+    }
+  ],
+  "web.setup.media.checkAgain": [
+    {
+      "type": 0,
+      "value": "בדיקה חוזרת"
+    }
+  ],
+  "web.setup.media.emptyBody": [
+    {
+      "type": 0,
+      "value": "אם הקבצים שלך נמצאים ישירות בתיקייה הזו, אפשר להשתמש בה כמו שהיא. אם ציפית למצוא כאן תיקיות, יש לבדוק את הנתיב MEDIA_ROOT בקובץ \u200E.env."
+    }
+  ],
+  "web.setup.media.emptyTitle": [
+    {
+      "type": 0,
+      "value": "אין תיקיות בנתיב "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    }
+  ],
+  "web.setup.media.folderUnreadable": [
+    {
+      "type": 0,
+      "value": "אין ל-Silo גישה לקריאת התיקייה הזו. יש לוודא שלחשבון שתחתיו הוא רץ (PUID ו-PGID) יש גישה."
+    }
+  ],
+  "web.setup.media.foldersHint": [
+    {
+      "type": 0,
+      "value": "ספרייה יכולה לכלול מספר בלתי מוגבל של תיקיות, בכל כונן."
+    }
+  ],
+  "web.setup.media.language": [
+    {
+      "type": 0,
+      "value": "שמות ותיאורים בשפה"
+    }
+  ],
+  "web.setup.media.languageHint": [
+    {
+      "type": 0,
+      "value": "הסריקה מתחילה מיד עם הוספת ספרייה. שינוי של האפשרות הזו בהמשך יחייב לאחזר הכול מחדש."
+    }
+  ],
+  "web.setup.media.later": [
+    {
+      "type": 0,
+      "value": "הוספת מדיה מאוחר יותר"
+    }
+  ],
+  "web.setup.media.librariesFailed": [
+    {
+      "type": 0,
+      "value": "לא ניתן היה לטעון את הספריות שלך."
+    }
+  ],
+  "web.setup.media.librariesLede": [
+    {
+      "type": 0,
+      "value": "יש ליצור ספרייה לכל סוג מדיה. Silo רק קורא את הקבצים שלך, ולעולם לא משנה, מעביר או מוחק אותם."
+    }
+  ],
+  "web.setup.media.loadFailed": [
+    {
+      "type": 0,
+      "value": "לא ניתן היה לקרוא את התיקיות בשרת הזה."
+    }
+  ],
+  "web.setup.media.metadataMissing": [
+    {
+      "type": 0,
+      "value": "ייתכן שלספריות שיתווספו עכשיו לא יהיו בהתחלה פוסטרים או תיאורים, כי התוספים שמאתרים אותם עדיין לא מותקנים. Silo מוריד את התוספים האלה בהפעלה הראשונה שלו, ולשם כך נדרש חיבור לאינטרנט."
+    }
+  ],
+  "web.setup.media.missingBody": [
+    {
+      "type": 0,
+      "value": "אם Silo רץ ב-Docker, יש להגדיר את MEDIA_ROOT בקובץ \u200E.env לתיקייה בשרת שמכילה את המדיה שלך, ואז ליצור מחדש את הקונטיינר. אם המדיה שלך מחוברת במקום אחר, יש לבחור את התיקייה הזו."
+    }
+  ],
+  "web.setup.media.missingTitle": [
+    {
+      "type": 0,
+      "value": "לא נמצאה תיקיית מדיה"
+    }
+  ],
+  "web.setup.media.overlaps": [
+    {
+      "type": 0,
+      "value": "התיקייה הזו חופפת לנתיב "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": ". יש לבחור אחת מהן."
+    }
+  ],
+  "web.setup.media.restart": [
+    {
+      "type": 0,
+      "value": "הפעלה מחדש של Silo"
+    }
+  ],
+  "web.setup.media.storageLocal": [
+    {
+      "type": 0,
+      "value": "פוסטרים ואיורים נשמרים בשרת הזה. "
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "שימוש ב-S3 במקום זאת"
+        }
+      ]
+    }
+  ],
+  "web.setup.media.storageRestartBody": [
+    {
+      "type": 0,
+      "value": "אפשר יהיה להוסיף ספריות אחרי ההפעלה מחדש, כדי שהאיורים שלהן יישמרו במקום הנכון."
+    }
+  ],
+  "web.setup.media.storageRestartTitle": [
+    {
+      "type": 0,
+      "value": "יש להפעיל מחדש את Silo כדי להשתמש באחסון החדש"
+    }
+  ],
+  "web.setup.media.storageS3": [
+    {
+      "type": 0,
+      "value": "פוסטרים ואיורים נשמרים באחסון ה-S3 שלך."
+    }
+  ],
+  "web.setup.media.storageUnknown": [
+    {
+      "type": 0,
+      "value": "לא ניתן היה לבדוק איפה יישמרו האיורים, ולכן עדיין אי אפשר להוסיף ספריות."
+    }
+  ],
+  "web.setup.media.title": [
+    {
+      "type": 0,
+      "value": "הוספת המדיה שלך"
+    }
+  ],
+  "web.setup.media.typeRequired": [
+    {
+      "type": 0,
+      "value": "יש לבחור סוג ספרייה."
+    }
+  ],
+  "web.setup.media.unreadableBody": [
+    {
+      "type": 0,
+      "value": "יש להגדיר את PUID ו-PGID בקובץ \u200E.env לחשבון שיכול לקרוא את המדיה שלך, ואז ליצור מחדש את הקונטיינר."
+    }
+  ],
+  "web.setup.media.unreadableTitle": [
+    {
+      "type": 0,
+      "value": "אין ל-Silo גישה לקריאת הנתיב "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    }
+  ],
+  "web.setup.media.useRoot": [
+    {
+      "type": 0,
+      "value": "שימוש בנתיב "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    }
+  ],
   "web.setup.playback.allow4kDescription": [
     {
       "type": 0,
@@ -195328,6 +195720,30 @@
       "value": "המרת קידוד וידאו"
     }
   ],
+  "web.setup.progress.account": [
+    {
+      "type": 0,
+      "value": "חשבון"
+    }
+  ],
+  "web.setup.progress.choices": [
+    {
+      "type": 0,
+      "value": "אפשרויות"
+    }
+  ],
+  "web.setup.progress.label": [
+    {
+      "type": 0,
+      "value": "התקדמות ההגדרה"
+    }
+  ],
+  "web.setup.progress.media": [
+    {
+      "type": 0,
+      "value": "מדיה"
+    }
+  ],
   "web.setup.rail.account": [
     {
       "type": 0,
@@ -195386,6 +195802,216 @@
     {
       "type": 0,
       "value": "כתוביות"
+    }
+  ],
+  "web.setup.ready.addLibrary": [
+    {
+      "type": 0,
+      "value": "הוספת ספרייה"
+    }
+  ],
+  "web.setup.ready.copied": [
+    {
+      "type": 0,
+      "value": "הכתובת הועתקה"
+    }
+  ],
+  "web.setup.ready.copyAddress": [
+    {
+      "type": 0,
+      "value": "העתקת הכתובת"
+    }
+  ],
+  "web.setup.ready.deviceBody": [
+    {
+      "type": 0,
+      "value": "יש להתקין את אפליקציית Silo, להזין את הכתובת הזו ולהתחבר עם החשבון שיצרת עכשיו."
+    }
+  ],
+  "web.setup.ready.deviceLocalhost": [
+    {
+      "type": 0,
+      "value": "הדף פתוח בשרת עצמו, ולכן הכתובת בדפדפן הזה לא תעבוד במכשירים אחרים. באפליקציה יש להשתמש בכתובת ה-IP של השרת ברשת שלך, עם הפורט "
+    },
+    {
+      "type": 1,
+      "value": "port"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.setup.ready.deviceTitle": [
+    {
+      "type": 0,
+      "value": "צפייה בטלפון, בטאבלט או בטלוויזיה"
+    }
+  ],
+  "web.setup.ready.goHome": [
+    {
+      "type": 0,
+      "value": "מעבר לדף הבית"
+    }
+  ],
+  "web.setup.ready.ledeDone": [
+    {
+      "type": 0,
+      "value": "המדיה שלך כבר כאן. הגיע הזמן לצפות במשהו."
+    }
+  ],
+  "web.setup.ready.ledeNoLibraries": [
+    {
+      "type": 0,
+      "value": "חסר רק משהו לצפות בו. אפשר להוסיף ספרייה כשהמדיה שלך מוכנה."
+    }
+  ],
+  "web.setup.ready.ledeNothingFound": [
+    {
+      "type": 0,
+      "value": "עדיין לא נמצאו פריטים ב-Silo. יש לבדוק את הספריות שלך למטה."
+    }
+  ],
+  "web.setup.ready.ledeScanning": [
+    {
+      "type": 0,
+      "value": "מתבצעת סריקה של המדיה שלך ב-Silo. אפשר להתחיל לצפות ברגע שיופיעו פריטים."
+    }
+  ],
+  "web.setup.ready.librariesTitle": [
+    {
+      "type": 0,
+      "value": "הספריות שלך"
+    }
+  ],
+  "web.setup.ready.nextDownloads": [
+    {
+      "type": 0,
+      "value": "הפעלת הורדות"
+    }
+  ],
+  "web.setup.ready.nextDownloadsDetail": [
+    {
+      "type": 0,
+      "value": "שמירת סרטים וסדרות לצפייה בלי חיבור לאינטרנט"
+    }
+  ],
+  "web.setup.ready.nextGraphics": [
+    {
+      "type": 0,
+      "value": "שימוש בכרטיס המסך"
+    }
+  ],
+  "web.setup.ready.nextGraphicsDetail": [
+    {
+      "type": 0,
+      "value": "לא נמצא כרטיס מסך, ולכן Silo ממיר וידאו במעבד"
+    }
+  ],
+  "web.setup.ready.nextHistory": [
+    {
+      "type": 0,
+      "value": "ייבוא היסטוריית הצפייה"
+    }
+  ],
+  "web.setup.ready.nextHistoryDetail": [
+    {
+      "type": 0,
+      "value": "מ-Plex, מ-Jellyfin או מ-Emby"
+    }
+  ],
+  "web.setup.ready.nextInvite": [
+    {
+      "type": 0,
+      "value": "הזמנת אנשים"
+    }
+  ],
+  "web.setup.ready.nextInviteDetail": [
+    {
+      "type": 0,
+      "value": "חשבון נפרד לכל אחד"
+    }
+  ],
+  "web.setup.ready.nextRemote": [
+    {
+      "type": 0,
+      "value": "צפייה מחוץ לבית"
+    }
+  ],
+  "web.setup.ready.nextRemoteDetail": [
+    {
+      "type": 0,
+      "value": "הגדרת הכתובת שמשמשת אנשים מחוץ לרשת שלך"
+    }
+  ],
+  "web.setup.ready.nextSubtitles": [
+    {
+      "type": 0,
+      "value": "חיפוש כתוביות חסרות"
+    }
+  ],
+  "web.setup.ready.nextSubtitlesDetail": [
+    {
+      "type": 0,
+      "value": "חיבור ל-OpenSubtitles, ל-SubDL או ל-SubSource"
+    }
+  ],
+  "web.setup.ready.nextTitle": [
+    {
+      "type": 0,
+      "value": "כשמתאים לך"
+    }
+  ],
+  "web.setup.ready.scanDone": [
+    {
+      "type": 0,
+      "value": "נסרקה"
+    }
+  ],
+  "web.setup.ready.scanNone": [
+    {
+      "type": 0,
+      "value": "עדיין לא נסרקה"
+    }
+  ],
+  "web.setup.ready.scanNow": [
+    {
+      "type": 0,
+      "value": "סריקה עכשיו"
+    }
+  ],
+  "web.setup.ready.scanPercent": [
+    {
+      "type": 0,
+      "value": "מתבצעת סריקה: "
+    },
+    {
+      "type": 1,
+      "value": "percent"
+    }
+  ],
+  "web.setup.ready.scanQueued": [
+    {
+      "type": 0,
+      "value": "ממתינה לסריקה"
+    }
+  ],
+  "web.setup.ready.scanRunning": [
+    {
+      "type": 0,
+      "value": "מתבצעת סריקה…"
+    }
+  ],
+  "web.setup.ready.waitingForPosters": [
+    {
+      "type": 0,
+      "value": "הפוסטרים יופיעו כאן ככל ש-Silo ימצא את הפריטים שלך."
+    }
+  ],
+  "web.setup.ready.watch": [
+    {
+      "type": 0,
+      "value": "התחלת צפייה"
     }
   ],
   "web.setup.server.footnote": [

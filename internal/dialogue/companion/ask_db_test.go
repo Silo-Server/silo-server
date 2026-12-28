@@ -67,7 +67,7 @@ func seedTranscript(t *testing.T, store *dialogue.Store, file *models.MediaFile,
 	t.Helper()
 	key := dialogue.Key{MediaFileID: file.ID, Language: "en"}
 	ident := dialogue.IdentityOf(file)
-	if won, err := store.Claim(t.Context(), key, "ask-test", ident, src); err != nil || !won {
+	if won, err := store.Claim(t.Context(), key, "ask-test", ident, src, time.Time{}); err != nil || !won {
 		t.Fatalf("claim the transcript: won %v, %v", won, err)
 	}
 	payload, err := dialogue.Encode(dialogue.Transcript{Cues: cues})
