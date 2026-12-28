@@ -34,7 +34,7 @@ type Library struct {
 	ChapterThumbnailsEnabled   bool     `json:"chapter_thumbnails_enabled" example:"false"`
 	ChapterThumbnailsSupported bool     `json:"chapter_thumbnails_supported" doc:"Whether the server can produce chapter thumbnails (public asset storage is configured)" example:"true"`
 	IntroDetectionEnabled      bool     `json:"intro_detection_enabled" example:"false"`
-	DialogueProcessingEnabled  bool     `json:"dialogue_processing_enabled" required:"false" doc:"Watch Companion for this library: its subtitle dialogue may be sent to the server's AI provider to write recaps and answer viewers' questions. Takes effect only while the server's SILO_DIALOGUE_ENABLED variable is on. Servers that predate it omit this, which reads as false" example:"false"`
+	DialogueProcessingEnabled  bool     `json:"dialogue_processing_enabled" required:"false" doc:"Watch Companion for this library: its subtitle dialogue may be sent to the server's AI provider to write recaps and answer viewers' questions. Takes effect only while the server's watch_companion.enabled setting is on. Servers that predate it omit this, which reads as false" example:"false"`
 	TrickplayEnabled           bool     `json:"trickplay_enabled" doc:"Seek-bar preview images for the library's video files" example:"false"`
 	TrickplayGenerate          bool     `json:"trickplay_generate" doc:"Make seek-bar previews with FFmpeg for files without a usable sidecar (a Jellyfin .trickplay folder or an Emby/Roku .bif file beside the video); false imports sidecars only" example:"true"`
 	TrickplaySupported         bool     `json:"trickplay_supported" doc:"Whether the server can produce seek-bar previews (public asset storage is configured)" example:"true"`
