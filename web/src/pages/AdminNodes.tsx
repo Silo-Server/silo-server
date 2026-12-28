@@ -1843,6 +1843,9 @@ function DeleteJobCount({ worker }: { worker?: StreamNode }) {
   ) {
     return t("web.admin.nodes.deleteDialog.unknown");
   }
+  if (worker.drain_state === "drained" && worker.active_jobs === 0) {
+    return t("web.admin.nodes.drain.noWorkLabel");
+  }
   return t("web.admin.nodes.deleteDialog.jobs", {
     count: worker.active_jobs,
     count_text: worker.active_jobs,

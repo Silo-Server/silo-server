@@ -164,6 +164,16 @@ it("drains the selected transcode node without deleting it and tracks jobs while
   fireEvent.click(screen.getByRole("button", { name: "Drain first" }));
   await waitFor(() => expect(writes).toEqual(["POST /api/v2/admin/nodes/17/drain"]));
   expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+
+  worker.drain_requested = true;
+  worker.drain_state = "drained";
+  worker.active_jobs = 0;
+  await client.invalidateQueries({ queryKey: adminKeys.nodes() });
+  await screen.findByText(/Drained · safe to stop/);
+  fireEvent.click(screen.getByRole("button", { name: "Delete Synthetic" }));
+  const drained = screen.getByRole("alertdialog");
+  expect(drained).toHaveTextContent("Drained · no work left");
+  expect(drained).not.toHaveTextContent("Drain first");
 });
 
 it("warns only while the enabled proxy would give remote viewers a private address", async () => {
