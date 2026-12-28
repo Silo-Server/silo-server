@@ -186,15 +186,23 @@ func (s *PINRequestService) findByCode(ctx context.Context, code string) (*pinRe
 	return s.find(ctx, s.pool, `r.code_hash = $1`, hashDeviceLoginSecret(code))
 }
 
+// isPINRequestID reports whether id has the form Start issues. The other forms
+// uuid accepts (a URN, braces, no dashes) are no request's id, and Postgres
+// refuses some of them with an error.
+func isPINRequestID(id string) bool {
+	parsed, err := uuid.Parse(id)
+	return err == nil && parsed.String() == id
+}
+
 func (s *PINRequestService) findForAccount(ctx context.Context, userID int, id string) (*pinRequestRecord, error) {
-	if uuid.Validate(id) != nil {
+	if !isPINRequestID(id) {
 		return nil, ErrPINRequestNotFound
 	}
 	return s.find(ctx, s.pool, `r.id = $1::uuid AND r.user_id = $2`, id, userID)
 }
 
 func (s *PINRequestService) findForSession(ctx context.Context, db rowQuerier, userID int, sessionID, id string) (*pinRequestRecord, error) {
-	if uuid.Validate(id) != nil {
+	if !isPINRequestID(id) {
 		return nil, ErrPINRequestNotFound
 	}
 	return s.find(ctx, db, `r.id = $1::uuid AND r.user_id = $2 AND r.auth_session_id = $3`, id, userID, sessionID)

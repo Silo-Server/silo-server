@@ -608,6 +608,17 @@ func TestPINRequestMalformedInputDB(t *testing.T) {
 			}
 		}
 	}
+	// Other spellings of a live request's id name no request.
+	for _, id := range []string{"urn:uuid:" + started.ID, "%7B" + started.ID + "%7D", strings.ReplaceAll(started.ID, "-", "")} {
+		for _, r := range []struct{ method, path, body string }{
+			{http.MethodGet, "/" + id, ""}, {http.MethodDelete, "/" + id, ""}, {http.MethodGet, "/" + id + "/summary", ""},
+			{http.MethodPost, "/" + id + "/verify", `{"pin":"` + grantPINRight + `"}`},
+		} {
+			if rec := d.call(t, r.method, r.path, r.body, d.tv); rec.Code != http.StatusNotFound {
+				t.Errorf("%s %s = %d %s, want 404", r.method, r.path, rec.Code, rec.Body.String())
+			}
+		}
+	}
 	if d.pins.hashes.Load() != 0 || d.poll(t, started.ID).Status != "pending" {
 		t.Fatal("damaged input reached the PIN check or changed the request")
 	}
