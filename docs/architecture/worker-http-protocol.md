@@ -621,9 +621,11 @@ format, minting, renewal and the open route, and
 
 Release notes certify which component versions may run together
 ([release versioning](../release-versioning.md)). Where they allow a rolling
-update, update transcode nodes before the API servers: an API server can refuse
-the start receipt of a node that predates a field it checks
-([transcode node API](../transcode-node-api.md)).
+update, update transcode nodes first, then proxies, then the API servers. Both
+API servers and proxies call transcode nodes: an API server can refuse the
+start receipt of a node that predates a field it checks
+([transcode node API](../transcode-node-api.md)), and a newer proxy can relay
+media requests an older transcode node does not support.
 
 Transcode nodes and proxies have no rolling upgrade across the change to
 node keys: a current API server signs for a worker with its node key, which
