@@ -40,6 +40,8 @@ type stretch struct {
 	// end is the first block that is no longer of it, once ended is set.
 	end   uint64
 	ended bool
+	// counted is what the clock had counted when it ended.
+	counted time.Duration
 }
 
 // directStart is a start in the present stretch.
@@ -76,7 +78,7 @@ func newDirectIndex() directIndex { return directIndex{present: &stretch{}, cloc
 
 // cut begins a new stretch at pos, in block seq.
 func (d *directIndex) cut(seq uint64, pos int64) {
-	d.present.end, d.present.ended = seq, true
+	d.present.end, d.present.ended, d.present.counted = seq, true, d.counted()
 	d.starts, d.present, d.from, d.clock, d.passed = nil, &stretch{}, pos, -1, 0
 }
 
@@ -296,8 +298,11 @@ func (d *directReader) Next(ctx context.Context) ([]byte, error) {
 				r.mu.Unlock()
 				return nil, io.EOF
 			case next < r.first+uint64(len(r.blocks)):
-				held := r.blocks[next-r.first]
-				if time.Since(held.came) > d.most || !d.stretch.ended && r.direct.counted()-held.at > d.most {
+				held, now := r.blocks[next-r.first], r.direct.counted()
+				if d.stretch.ended {
+					now = d.stretch.counted
+				}
+				if time.Since(held.came) > d.most || now-held.at > d.most {
 					r.mu.Unlock()
 					return nil, io.EOF
 				}

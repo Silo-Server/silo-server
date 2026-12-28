@@ -509,15 +509,23 @@ func TestAnotherDynamicRangeEndsADirectReader(t *testing.T) {
 // What a source sends in a burst is as old as the program's clock says, however
 // lately it came.
 func TestADirectReaderKeepsToItsLimitThroughABurst(t *testing.T) {
-	r := NewRingOf(livetv.RingBytes)
-	groups(t, r, 0, 10)
-	rr := r.DirectReader(8*time.Second, 20*time.Second, true, func(mpegts.Program, pictureFormat) bool { return true })
-	if _, err := rr.Next(t.Context()); err != nil {
-		t.Fatal(err)
-	}
-	groups(t, r, 10, 40)
-	if got, err := drain(t, rr); !errors.Is(err, io.EOF) || len(got) > 0 {
-		t.Errorf("%d pictures from more than 20 s back, %v", pictures(got), err)
+	for _, tc := range []struct{ until, want int }{{40, 0}, {15, 13}} { // it has given one of the 14 since 1 s
+		for _, redialed := range []bool{false, true} {
+			r := NewRingOf(livetv.RingBytes)
+			groups(t, r, 0, 10)
+			rr := r.DirectReader(8*time.Second, 20*time.Second, true, func(mpegts.Program, pictureFormat) bool { return true })
+			if _, err := rr.Next(t.Context()); err != nil {
+				t.Fatal(err)
+			}
+			groups(t, r, 10, tc.until)
+			if redialed {
+				r.resetStart()
+			}
+			got, err := drain(t, rr)
+			if pictures(got) != tc.want || errors.Is(err, io.EOF) != (redialed || tc.want == 0) {
+				t.Errorf("a burst until %d s, redialed %t: %d pictures, %v", tc.until, redialed, pictures(got), err)
+			}
+		}
 	}
 }
 

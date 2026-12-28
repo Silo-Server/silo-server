@@ -326246,7 +326246,7 @@
             "description": "The channel is still starting, the access check could not be made just now, or the server that holds the channel could not be reached; Retry-After says when to ask again"
           }
         },
-        "summary": "The headers getTVLiveStream would answer, with no body. Checked and counted as a fetch is.",
+        "summary": "Whether getTVLiveStream would be let through, with no body: 200 says nothing of a picture, which getTVLiveStream waits for. Checked and counted as a fetch is, and takes the stream from nobody.",
         "tags": [
           "tv"
         ],

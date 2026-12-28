@@ -17490,7 +17490,7 @@ export interface paths {
     post?: never;
     delete?: never;
     options?: never;
-    /** The headers getTVLiveStream would answer, with no body. Checked and counted as a fetch is. */
+    /** Whether getTVLiveStream would be let through, with no body: 200 says nothing of a picture, which getTVLiveStream waits for. Checked and counted as a fetch is, and takes the stream from nobody. */
     head: operations["headTVLiveStream"];
     patch?: never;
     trace?: never;

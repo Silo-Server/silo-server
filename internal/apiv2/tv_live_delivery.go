@@ -49,6 +49,9 @@ func registerTVLiveDelivery(reg *Registry) {
 			id, summary := "get"+route.id, route.summary
 			if method == http.MethodHead {
 				id, summary = "head"+route.id, "The headers getTVLive"+strings.TrimPrefix(route.id, "TVLive")+" would answer, with no body. Checked and counted as a fetch is."
+				if route.id == "TVLiveStream" {
+					summary = "Whether getTVLiveStream would be let through, with no body: 200 says nothing of a picture, which getTVLiveStream waits for. Checked and counted as a fetch is, and takes the stream from nobody."
+				}
 			}
 			op := humaOp(method, Prefix+route.path, id, "tv", summary)
 			op.Parameters = route.params
