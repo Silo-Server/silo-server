@@ -604,11 +604,11 @@ func LoadFromDB(m map[string]string) (*Config, error) {
 		cfg.MetadataAI.OnView = "off"
 	}
 
-	watchCompanionEnabled, err := boolOr(m, WatchCompanionEnabledSettingKey, false)
+	understoryEnabled, err := boolOr(m, UnderstoryEnabledSettingKey, false)
 	if err != nil {
 		return nil, err
 	}
-	cfg.WatchCompanion.Enabled = watchCompanionEnabled
+	cfg.Understory.Enabled = understoryEnabled
 
 	// Download
 	downloadEnabled, err := boolOr(m, "download.enabled", false)

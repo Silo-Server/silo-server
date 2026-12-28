@@ -24801,7 +24801,7 @@
   "web.admin.common.libraryEditor.advanced.dialogueAskWithProviderDescription": [
     {
       "type": 0,
-      "value": "Saat seseorang memulai episode, menjeda episode atau film, atau membuka Catch me up, Silo mengirim teks subtitel dari judul itu dan episode sebelumnya yang dirangkumnya, beserta deskripsi episode tersebut, ke penyedia teks yang diatur di Layanan AI (saat ini "
+      "value": "Mengizinkan rangkuman dan jawaban AI untuk perpustakaan ini. Saat penonton menonton atau menggunakan Understory, Silo mengirim teks subtitel, deskripsi episode, dan pertanyaan mereka ke "
     },
     {
       "type": 1,
@@ -24809,39 +24809,19 @@
     },
     {
       "type": 0,
-      "value": "). Silo menulis rangkuman, menerjemahkannya ke bahasa aplikasi penonton, dan menyimpannya di server ini. Saat penonton mengajukan pertanyaan di Tanya, Silo mengirim pertanyaan itu dan teks subtitel hingga posisi penonton di judul itu dan episode sebelumnya ke penyedia yang sama. Silo tidak menyimpan pertanyaan maupun jawabannya. Just said tetap berfungsi tanpa opsi ini."
+      "value": "."
     }
   ],
   "web.admin.common.libraryEditor.advanced.dialogueAskWithProviderUnnamedDescription": [
     {
       "type": 0,
-      "value": "Saat seseorang memulai episode, menjeda episode atau film, atau membuka Catch me up, Silo mengirim teks subtitel dari judul itu dan episode sebelumnya yang dirangkumnya, beserta deskripsi episode tersebut, ke penyedia teks yang diatur di Layanan AI. Silo menulis rangkuman, menerjemahkannya ke bahasa aplikasi penonton, dan menyimpannya di server ini. Saat penonton mengajukan pertanyaan di Tanya, Silo mengirim pertanyaan itu dan teks subtitel hingga posisi penonton di judul itu dan episode sebelumnya ke penyedia yang sama. Silo tidak menyimpan pertanyaan maupun jawabannya. Just said tetap berfungsi tanpa opsi ini."
+      "value": "Mengizinkan rangkuman dan jawaban AI untuk perpustakaan ini. Saat penonton menonton atau menggunakan Understory, Silo mengirim teks subtitel, deskripsi episode, dan pertanyaan mereka ke penyedia teks yang diatur di Layanan AI."
     }
   ],
   "web.admin.common.libraryEditor.advanced.dialogueProcessing": [
     {
       "type": 0,
-      "value": "Pemrosesan dialog"
-    }
-  ],
-  "web.admin.common.libraryEditor.advanced.dialogueProcessingDescription": [
-    {
-      "type": 0,
-      "value": "Saat seseorang memulai episode, menjeda episode atau film, atau membuka Kejar ketertinggalan, Silo mengirim teks subtitel dari judul itu dan episode sebelumnya yang dirangkumnya, beserta deskripsi episode tersebut, ke penyedia teks yang ditetapkan di Layanan AI (saat ini "
-    },
-    {
-      "type": 1,
-      "value": "provider"
-    },
-    {
-      "type": 0,
-      "value": "). Silo menulis ringkasan, menerjemahkannya ke bahasa aplikasi penonton, dan menyimpannya di server ini. Baru saja diucapkan tetap berfungsi tanpa ini."
-    }
-  ],
-  "web.admin.common.libraryEditor.advanced.dialogueProcessingDescriptionNoProvider": [
-    {
-      "type": 0,
-      "value": "Saat seseorang memulai episode, menjeda episode atau film, atau membuka Kejar ketertinggalan, Silo mengirim teks subtitel dari judul itu dan episode sebelumnya yang dirangkumnya, beserta deskripsi episode tersebut, ke penyedia teks yang ditetapkan di Layanan AI. Silo menulis ringkasan, menerjemahkannya ke bahasa aplikasi penonton, dan menyimpannya di server ini. Baru saja diucapkan tetap berfungsi tanpa ini."
+      "value": "Understory"
     }
   ],
   "web.admin.common.libraryEditor.advanced.dialogueProcessingNoProviderEnabled": [
@@ -44435,13 +44415,13 @@
   "web.admin.insights.ai.feature.dialogueAsk": [
     {
       "type": 0,
-      "value": "Tanya di Watch Companion"
+      "value": "Tanya Understory"
     }
   ],
   "web.admin.insights.ai.feature.dialogueRecap": [
     {
       "type": 0,
-      "value": "Ringkasan Watch Companion"
+      "value": "Ringkasan Understory"
     }
   ],
   "web.admin.insights.ai.feature.embeddings": [
@@ -63251,7 +63231,7 @@
   "web.admin.settings.ai.companionModel.description": [
     {
       "type": 0,
-      "value": "Digunakan untuk rekap dan jawaban. Secara default menggunakan model teks."
+      "value": "Digunakan untuk ringkasan dan jawaban. Secara default menggunakan model teks."
     }
   ],
   "web.admin.settings.ai.companionModel.shared": [
@@ -63283,7 +63263,7 @@
   "web.admin.settings.ai.companionModel.title": [
     {
       "type": 0,
-      "value": "Model Watch Companion"
+      "value": "Model Understory"
     }
   ],
   "web.admin.settings.ai.embeddingProvider.connect": [
@@ -63374,6 +63354,12 @@
       "value": "Mengubah trek subtitel yang ada ke bahasa lain, sesuai permintaan."
     }
   ],
+  "web.admin.settings.ai.features.understory": [
+    {
+      "type": 0,
+      "value": "Understory"
+    }
+  ],
   "web.admin.settings.ai.features.viewerTranslation": [
     {
       "type": 0,
@@ -63407,7 +63393,7 @@
   "web.admin.settings.ai.features.watchCompanionDescription": [
     {
       "type": 0,
-      "value": "Menyediakan “Baru diucapkan” bagi penonton di pemutar untuk baris terakhir yang diucapkan, tanpa AI. Rekap dan pertanyaan di “Tanya” juga memerlukan model teks serta “Pemrosesan dialog” yang diaktifkan di pengaturan setiap perpustakaan."
+      "value": "Menampilkan rangkuman cerita, baris terakhir yang diucapkan, dan jawaban atas pertanyaan. AI hanya digunakan di perpustakaan tempat Understory juga diaktifkan."
     }
   ],
   "web.admin.settings.ai.jobs.embeddings": [
@@ -71696,6 +71682,20 @@
     {
       "type": 0,
       "value": ")."
+    }
+  ],
+  "web.admin.settings.playback.hwAccel.outOfReach": [
+    {
+      "type": 0,
+      "value": "Kartu grafis "
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": " ditemukan, tetapi Silo tidak dapat menggunakannya."
     }
   ],
   "web.admin.settings.playback.hwAccel.software": [
@@ -146808,6 +146808,30 @@
       "value": "Transkode"
     }
   ],
+  "web.player.info.diskBuffer": [
+    {
+      "type": 0,
+      "value": "Buffer disk"
+    }
+  ],
+  "web.player.info.diskBufferValue": [
+    {
+      "type": 1,
+      "value": "size"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": " ke depan"
+    }
+  ],
   "web.player.info.droppedFrames": [
     {
       "type": 0,
@@ -161090,6 +161114,24 @@
       "value": "Hanya disimpan di browser ini. Browser dan aplikasi lain menyimpan pilihannya sendiri."
     }
   ],
+  "web.settings.playback.browser.diskBufferDescription": [
+    {
+      "type": 0,
+      "value": "Simpan buffer video di disk agar lompat ke posisi di dalamnya lebih cepat dan pemutaran tetap berlanjut jika koneksi Anda melambat atau terputus. Buffer dikosongkan saat pemutaran berakhir, dan beberapa file menggunakan buffer lebih kecil atau tidak menggunakannya. Berlaku mulai video berikutnya yang Anda putar."
+    }
+  ],
+  "web.settings.playback.browser.diskBufferLabel": [
+    {
+      "type": 0,
+      "value": "Buffer disk"
+    }
+  ],
+  "web.settings.playback.browser.diskBufferOff": [
+    {
+      "type": 0,
+      "value": "Nonaktif"
+    }
+  ],
   "web.settings.playback.browser.title": [
     {
       "type": 0,
@@ -166021,10 +166063,126 @@
       "value": "Buat akun admin"
     }
   ],
+  "web.setup.ai.descriptionsDescription": [
+    {
+      "type": 0,
+      "value": "Menambahkan tombol Terjemahkan ke halaman judul jika deskripsi tidak dalam bahasa penonton."
+    }
+  ],
+  "web.setup.ai.finishAnyway": [
+    {
+      "type": 0,
+      "value": "Selesaikan tanpa menunggu"
+    }
+  ],
+  "web.setup.ai.lede": [
+    {
+      "type": 0,
+      "value": "Hubungkan OpenAI, Gemini, atau penyedia yang Anda jalankan sendiri, seperti Ollama, lalu pilih untuk apa Silo menggunakannya. Langkah ini opsional; siapkan atau ubah nanti di Admin."
+    }
+  ],
+  "web.setup.ai.modelRequired": [
+    {
+      "type": 0,
+      "value": "Pilih model."
+    }
+  ],
+  "web.setup.ai.modelsTitle": [
+    {
+      "type": 0,
+      "value": "Model yang digunakan"
+    }
+  ],
+  "web.setup.ai.providerNone": [
+    {
+      "type": 0,
+      "value": "Tidak ada penyedia yang terhubung. Anda dapat menyelesaikan penyiapan tanpa penyedia."
+    }
+  ],
+  "web.setup.ai.providerTitle": [
+    {
+      "type": 0,
+      "value": "Penyedia AI"
+    }
+  ],
+  "web.setup.ai.recommendationsDescription": [
+    {
+      "type": 0,
+      "value": "Menyarankan judul berdasarkan apa yang ditonton setiap orang, disiapkan pada malam hari. Penyedia menerima nama, genre, pemeran, dan deskripsi setiap judul, bukan siapa menonton apa."
+    }
+  ],
+  "web.setup.ai.removeProvider": [
+    {
+      "type": 0,
+      "value": "Hapus "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "web.setup.ai.restartNote": [
+    {
+      "type": 0,
+      "value": "Silo dimulai ulang selama beberapa detik saat penyiapan selesai. Pemindaian yang sedang berjalan akan dilanjutkan."
+    }
+  ],
+  "web.setup.ai.restartingBody": [
+    {
+      "type": 0,
+      "value": "Silo sedang dimulai ulang untuk menerapkan pengaturan Anda. Penyiapan selesai setelah Silo aktif kembali."
+    }
+  ],
+  "web.setup.ai.restartingTitle": [
+    {
+      "type": 0,
+      "value": "Menerapkan pengaturan Anda"
+    }
+  ],
+  "web.setup.ai.title": [
+    {
+      "type": 0,
+      "value": "Fitur AI"
+    }
+  ],
+  "web.setup.choices.addressHint": [
+    {
+      "type": 0,
+      "value": "Untuk tautan di undangan, email, dan notifikasi, atau kosongkan jika hanya digunakan di rumah. Ini tidak membuka Silo ke internet; domain atau reverse proxy Anda yang melakukannya."
+    }
+  ],
+  "web.setup.choices.addressInvalid": [
+    {
+      "type": 0,
+      "value": "Masukkan alamat lengkap seperti https://silo.example.com."
+    }
+  ],
+  "web.setup.choices.addressLabel": [
+    {
+      "type": 0,
+      "value": "Alamat web dari luar rumah"
+    }
+  ],
+  "web.setup.choices.addressUse": [
+    {
+      "type": 0,
+      "value": "Gunakan "
+    },
+    {
+      "type": 1,
+      "value": "address"
+    }
+  ],
   "web.setup.choices.finish": [
     {
       "type": 0,
       "value": "Selesaikan penyiapan"
+    }
+  ],
+  "web.setup.choices.jellyfinDescription": [
+    {
+      "type": 0,
+      "value": "Aplikasi yang dibuat untuk Jellyfin, seperti Infuse dan Swiftfin, dapat masuk dan memutar dari Silo. Aktif secara default; aplikasi Silo sendiri tidak memerlukannya."
     }
   ],
   "web.setup.choices.lede": [
@@ -166051,16 +166209,34 @@
       "value": "Lewati intro dan kredit"
     }
   ],
+  "web.setup.choices.pushAllow": [
+    {
+      "type": 0,
+      "value": "Izinkan"
+    }
+  ],
+  "web.setup.choices.pushDeny": [
+    {
+      "type": 0,
+      "value": "Jangan izinkan"
+    }
+  ],
   "web.setup.choices.pushDescription": [
     {
       "type": 0,
-      "value": "Mengirim notifikasi ke aplikasi iOS dan Android melalui relay Silo."
+      "value": "Untuk menjangkau aplikasi iOS dan Android, Silo mengirim permintaan melalui relay push proyek Silo, lalu melalui Apple atau Google. Relay tidak pernah menerima judul, teks pesan, atau nama. Aplikasi mengambil konten dari server Anda sendiri."
     }
   ],
-  "web.setup.choices.pushLabel": [
+  "web.setup.choices.pushRequired": [
     {
       "type": 0,
-      "value": "Notifikasi seluler"
+      "value": "Pilih apakah notifikasi ponsel dan tablet diizinkan."
+    }
+  ],
+  "web.setup.choices.pushTitle": [
+    {
+      "type": 0,
+      "value": "Izinkan notifikasi ponsel dan tablet?"
     }
   ],
   "web.setup.choices.reload": [
@@ -166571,31 +166747,6 @@
       "value": "Tambahkan media Anda"
     }
   ],
-  "web.setup.media.add": [
-    {
-      "type": 6,
-      "value": "count",
-      "options": {
-        "other": {
-          "value": [
-            {
-              "type": 0,
-              "value": "Tambahkan "
-            },
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": " perpustakaan"
-            }
-          ]
-        }
-      },
-      "offset": 0,
-      "pluralType": "cardinal"
-    }
-  ],
   "web.setup.media.addFailed": [
     {
       "type": 0,
@@ -166800,6 +166951,12 @@
       "value": "path"
     }
   ],
+  "web.setup.playback.about": [
+    {
+      "type": 0,
+      "value": "Sebagian besar file diputar apa adanya. Jika perangkat tidak dapat memutar suatu file, Silo mengonversinya selagi Anda menonton. Kartu grafis membuat proses itu jauh lebih cepat."
+    }
+  ],
   "web.setup.playback.allow4kDescription": [
     {
       "type": 0,
@@ -166836,6 +166993,12 @@
       "value": "Mendeteksi hardware…"
     }
   ],
+  "web.setup.playback.downloadsDescription": [
+    {
+      "type": 0,
+      "value": "Pengguna dapat menyimpan film dan serial untuk ditonton secara offline. Silo membuat salinan yang lebih kecil atau lebih kompatibel jika perangkat memerlukannya."
+    }
+  ],
   "web.setup.playback.ffmpegPathDescription": [
     {
       "type": 0,
@@ -166862,6 +167025,252 @@
       "value": "Selengkapnya di Admin › Pengaturan › Pemutaran."
     }
   ],
+  "web.setup.playback.fourK.about": [
+    {
+      "type": 0,
+      "value": "Tidak semua perangkat dapat memutar file 4K. Mengonversinya selagi Anda menonton adalah pekerjaan terberat yang dilakukan Silo."
+    }
+  ],
+  "web.setup.playback.fourK.allow": [
+    {
+      "type": 0,
+      "value": "Izinkan"
+    }
+  ],
+  "web.setup.playback.fourK.deny": [
+    {
+      "type": 0,
+      "value": "Jangan izinkan"
+    }
+  ],
+  "web.setup.playback.fourK.ifNot": [
+    {
+      "type": 0,
+      "value": "Jika Anda tidak mengizinkannya, file 4K hanya dapat diputar di perangkat yang mendukungnya, kecuali Anda juga memiliki versi berkualitas lebih rendah."
+    }
+  ],
+  "web.setup.playback.fourK.required": [
+    {
+      "type": 0,
+      "value": "Pilih apakah Silo boleh mengonversi video 4K."
+    }
+  ],
+  "web.setup.playback.fourK.title": [
+    {
+      "type": 0,
+      "value": "Izinkan Silo mengonversi video 4K?"
+    }
+  ],
+  "web.setup.playback.fourK.withCard": [
+    {
+      "type": 0,
+      "value": "Kartu grafis Anda membuat hal ini praktis, jadi disarankan untuk mengizinkannya."
+    }
+  ],
+  "web.setup.playback.fourK.withoutCard": [
+    {
+      "type": 0,
+      "value": "Tanpa kartu grafis, sebagian besar server tidak dapat mengimbangi, sehingga pemutaran mungkin terjeda."
+    }
+  ],
+  "web.setup.playback.gpu.blockedTitle": [
+    {
+      "type": 0,
+      "value": "Silo belum dapat menggunakan kartu grafis "
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": " Anda"
+    }
+  ],
+  "web.setup.playback.gpu.checking": [
+    {
+      "type": 0,
+      "value": "Memeriksa kartu grafis…"
+    }
+  ],
+  "web.setup.playback.gpu.decidedBody": [
+    {
+      "type": 0,
+      "value": "Pengaturan pemutaran atau node transkode Anda menentukan cara Silo mengonversi video. Anda dapat mengubahnya di Admin setelah penyiapan."
+    }
+  ],
+  "web.setup.playback.gpu.decidedTitle": [
+    {
+      "type": 0,
+      "value": "Konversi video sudah diatur"
+    }
+  ],
+  "web.setup.playback.gpu.errorHide": [
+    {
+      "type": 0,
+      "value": "Sembunyikan kesalahan"
+    }
+  ],
+  "web.setup.playback.gpu.errorShow": [
+    {
+      "type": 0,
+      "value": "Tampilkan kesalahan"
+    }
+  ],
+  "web.setup.playback.gpu.failedBody": [
+    {
+      "type": 0,
+      "value": "Silo dapat mendeteksinya, tetapi uji konversi gagal. Sampai masalah itu diperbaiki, Silo mengonversi video menggunakan prosesor."
+    }
+  ],
+  "web.setup.playback.gpu.failedTitle": [
+    {
+      "type": 0,
+      "value": "Kartu grafis "
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": " Anda tidak lulus uji"
+    }
+  ],
+  "web.setup.playback.gpu.failedTitleGeneric": [
+    {
+      "type": 0,
+      "value": "Kartu grafis Anda tidak lulus uji"
+    }
+  ],
+  "web.setup.playback.gpu.guide": [
+    {
+      "type": 0,
+      "value": "Baca panduan lengkap"
+    }
+  ],
+  "web.setup.playback.gpu.noDriverBody": [
+    {
+      "type": 0,
+      "value": "Kartu grafis terpasang di server ini, tetapi driver kartu itu tidak berjalan. Siapkan driver "
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": " di server, lalu mulai ulang Silo."
+    }
+  ],
+  "web.setup.playback.gpu.noPermissionBody": [
+    {
+      "type": 0,
+      "value": "Kartu grafis terpasang di server ini, tetapi akun yang menjalankan Silo tidak diizinkan menggunakannya."
+    }
+  ],
+  "web.setup.playback.gpu.noneBody": [
+    {
+      "type": 0,
+      "value": "Silo mengonversi video menggunakan prosesor. Cara ini berfungsi, meskipun 4K bisa tersendat. Jika server ini memiliki kartu grafis, "
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "berikan Silo akses ke kartu itu"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.setup.playback.gpu.noneTitle": [
+    {
+      "type": 0,
+      "value": "Kartu grafis tidak ditemukan"
+    }
+  ],
+  "web.setup.playback.gpu.notSharedBody": [
+    {
+      "type": 0,
+      "value": "Kartu grafis terpasang di server ini, tetapi container Silo tidak memiliki akses ke kartu itu."
+    }
+  ],
+  "web.setup.playback.gpu.readyBody": [
+    {
+      "type": 0,
+      "value": "Silo telah menjalankan uji konversi dan akan menggunakan kartu ini saat mengonversi video."
+    }
+  ],
+  "web.setup.playback.gpu.readyTitle": [
+    {
+      "type": 0,
+      "value": "Kartu grafis "
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": " Anda siap"
+    }
+  ],
+  "web.setup.playback.gpu.readyTitleGeneric": [
+    {
+      "type": 0,
+      "value": "Kartu grafis Anda siap"
+    }
+  ],
+  "web.setup.playback.gpu.stepCompose": [
+    {
+      "type": 0,
+      "value": "Di docker-compose.yml, hapus tanda # di depan baris berikut. Jika baris itu tidak ada, tambahkan di bawah layanan Silo:"
+    }
+  ],
+  "web.setup.playback.gpu.stepRestart": [
+    {
+      "type": 0,
+      "value": "Di folder yang sama, jalankan:"
+    }
+  ],
+  "web.setup.playback.gpu.stepToolkit": [
+    {
+      "type": 0,
+      "value": "Instal "
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "NVIDIA Container Toolkit"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " di server."
+    }
+  ],
+  "web.setup.playback.gpu.stepWait": [
+    {
+      "type": 0,
+      "value": "Silo dimulai ulang dan halaman ini diperbarui secara otomatis."
+    }
+  ],
+  "web.setup.playback.gpu.unknownTitle": [
+    {
+      "type": 0,
+      "value": "Silo tidak dapat memeriksa kartu grafis"
+    }
+  ],
   "web.setup.playback.gpuToneMapAvailable": [
     {
       "type": 0,
@@ -166884,6 +167293,12 @@
     {
       "type": 0,
       "value": "Belum ditemukan tone mapper hardware tervalidasi; mengaktifkannya di sini tidak menimbulkan masalah."
+    }
+  ],
+  "web.setup.playback.heading": [
+    {
+      "type": 0,
+      "value": "Siapkan pemutaran"
     }
   ],
   "web.setup.playback.hwAccelDescription": [
@@ -166984,6 +167399,12 @@
       "value": "Akun"
     }
   ],
+  "web.setup.progress.ai": [
+    {
+      "type": 0,
+      "value": "AI"
+    }
+  ],
   "web.setup.progress.choices": [
     {
       "type": 0,
@@ -167000,6 +167421,12 @@
     {
       "type": 0,
       "value": "Media"
+    }
+  ],
+  "web.setup.progress.playback": [
+    {
+      "type": 0,
+      "value": "Pemutaran"
     }
   ],
   "web.setup.rail.account": [
@@ -167068,6 +167495,18 @@
       "value": "Tambahkan perpustakaan"
     }
   ],
+  "web.setup.ready.addressAway": [
+    {
+      "type": 0,
+      "value": "Dari luar rumah"
+    }
+  ],
+  "web.setup.ready.addressHome": [
+    {
+      "type": 0,
+      "value": "Di rumah"
+    }
+  ],
   "web.setup.ready.copied": [
     {
       "type": 0,
@@ -167084,6 +167523,12 @@
     {
       "type": 0,
       "value": "Pasang aplikasi Silo, masukkan alamat ini, lalu masuk dengan akun yang baru saja Anda buat."
+    }
+  ],
+  "web.setup.ready.deviceBodyBoth": [
+    {
+      "type": 0,
+      "value": "Pasang aplikasi Silo, masukkan salah satu alamat ini, lalu masuk dengan akun yang baru saja Anda buat."
     }
   ],
   "web.setup.ready.deviceLocalhost": [
@@ -167110,6 +167555,12 @@
     {
       "type": 0,
       "value": "Buka Beranda"
+    }
+  ],
+  "web.setup.ready.ledeArriving": [
+    {
+      "type": 0,
+      "value": "Judul mulai muncul selagi Silo mengambil poster. Anda dapat mulai menonton sekarang."
     }
   ],
   "web.setup.ready.ledeDone": [
@@ -167142,6 +167593,12 @@
       "value": "Perpustakaan Anda"
     }
   ],
+  "web.setup.ready.looking": [
+    {
+      "type": 0,
+      "value": "Mencari judul Anda…"
+    }
+  ],
   "web.setup.ready.nextDownloads": [
     {
       "type": 0,
@@ -167166,6 +167623,12 @@
       "value": "Silo tidak menemukannya, sehingga video dikonversi di prosesor"
     }
   ],
+  "web.setup.ready.nextGraphicsWaiting": [
+    {
+      "type": 0,
+      "value": "Sampai kartu grafis disiapkan, Silo mengonversi video menggunakan prosesor"
+    }
+  ],
   "web.setup.ready.nextHistory": [
     {
       "type": 0,
@@ -167188,6 +167651,18 @@
     {
       "type": 0,
       "value": "Berikan akun sendiri untuk setiap orang"
+    }
+  ],
+  "web.setup.ready.nextNotifications": [
+    {
+      "type": 0,
+      "value": "Siapkan notifikasi"
+    }
+  ],
+  "web.setup.ready.nextNotificationsDetail": [
+    {
+      "type": 0,
+      "value": "Notifikasi email, Discord, webhook, dan browser"
     }
   ],
   "web.setup.ready.nextRemote": [
@@ -167260,16 +167735,80 @@
       "value": "Memindai…"
     }
   ],
-  "web.setup.ready.waitingForPosters": [
-    {
-      "type": 0,
-      "value": "Poster muncul di sini saat Silo menemukan judul Anda."
-    }
-  ],
   "web.setup.ready.watch": [
     {
       "type": 0,
       "value": "Mulai menonton"
+    }
+  ],
+  "web.setup.s3.body": [
+    {
+      "type": 0,
+      "value": "Silo menguji bucket, menyimpan pengaturan ini, dan memulai ulang dengan sendirinya, lalu penyiapan dilanjutkan. Pilih S3 sekarang jika Anda menginginkannya; pindah nanti berarti menyalin file."
+    }
+  ],
+  "web.setup.s3.bucketHint": [
+    {
+      "type": 0,
+      "value": "Biarkan akses publik nonaktif. Secara default, Silo menyimpan file pribadi di sini dan memberikan tautan berbatas waktu."
+    }
+  ],
+  "web.setup.s3.endpointHint": [
+    {
+      "type": 0,
+      "value": "Ponsel, TV, dan browser mengunduh poster langsung dari alamat ini. Jangan gunakan alamat yang hanya dapat dijangkau oleh server ini."
+    }
+  ],
+  "web.setup.s3.folderHint": [
+    {
+      "type": 0,
+      "value": "Opsional. Silo membuat satu folder untuk artwork dan satu lagi untuk file pribadi di dalamnya, atau di tingkat teratas bucket jika dikosongkan."
+    }
+  ],
+  "web.setup.s3.keysRequired": [
+    {
+      "type": 0,
+      "value": "Masukkan kunci akses dan kunci rahasia."
+    }
+  ],
+  "web.setup.s3.more": [
+    {
+      "type": 0,
+      "value": "Opsi lainnya"
+    }
+  ],
+  "web.setup.s3.privateBucket": [
+    {
+      "type": 0,
+      "value": "Bucket untuk file pribadi"
+    }
+  ],
+  "web.setup.s3.privateBucketHint": [
+    {
+      "type": 0,
+      "value": "Untuk foto profil dan laporan masalah; diperlukan jika siapa pun dapat membaca bucket utama. Kosongkan untuk menyimpannya di folder tersendiri dalam bucket yang sama."
+    }
+  ],
+  "web.setup.s3.privateFailed": [
+    {
+      "type": 0,
+      "value": "Pengujian bucket file pribadi gagal: "
+    },
+    {
+      "type": 1,
+      "value": "message"
+    }
+  ],
+  "web.setup.s3.submit": [
+    {
+      "type": 0,
+      "value": "Uji dan gunakan S3"
+    }
+  ],
+  "web.setup.s3.title": [
+    {
+      "type": 0,
+      "value": "Simpan artwork di S3"
     }
   ],
   "web.setup.server.footnote": [
