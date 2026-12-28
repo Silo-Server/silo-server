@@ -1,11 +1,7 @@
 import { useLayoutEffect, useState } from "react";
-import type { SubtitlePane } from "@/lib/subtitlePosition";
+import { NO_SAFE_AREA, type SubtitlePane } from "@/lib/subtitlePosition";
 
-const EMPTY: SubtitlePane = {
-  width: 0,
-  height: 0,
-  safe: { top: 0, right: 0, bottom: 0, left: 0 },
-};
+const EMPTY: SubtitlePane = { width: 0, height: 0, safe: NO_SAFE_AREA };
 
 /** An element's size, with its padding as the area that isn't safe to draw on. */
 function measure(element: HTMLElement): SubtitlePane {

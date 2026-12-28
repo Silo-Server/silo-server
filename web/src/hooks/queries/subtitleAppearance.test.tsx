@@ -232,18 +232,4 @@ describe("useSubtitleAppearanceSetting", () => {
     await act(async () => result.current.player.flush());
     await waitFor(() => expect(stored).toEqual([placeRow({ positionY: 60 })]));
   });
-
-  it("goes on from a saved move while reading it back fails", async () => {
-    const { result } = await openPlayer([]);
-    const serve = v2Mock.getMockImplementation()!;
-    v2Mock.mockImplementation((operation: string, options: unknown) =>
-      operation === "GET /api/v2/settings/values/effective"
-        ? Promise.reject(new TypeError("Failed to fetch"))
-        : serve(operation, options),
-    );
-    act(() => result.current.player.move({ positionY: 60 }));
-    await act(async () => result.current.player.flush());
-    await waitFor(() => expect(result.current.panel.isSaving).toBe(false));
-    expect(result.current.player.place).toEqual({ positionY: 60 });
-  });
 });

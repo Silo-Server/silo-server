@@ -26,7 +26,7 @@ const EFFECTIVE = "GET /api/v2/settings/values/effective";
 
 async function openPanel() {
   const keys = [SETTING_KEYS.PLAYBACK_SUBTITLE_APPEARANCE, SETTING_KEYS.PLAYER_SUBTITLE_PLACE];
-  const stored = fakeSettingsServer(v2Mock, keys.filter(Boolean), [], 40);
+  const stored = fakeSettingsServer(v2Mock, keys, [], 40);
   render(<SubtitleAppearancePanel open onClose={vi.fn()} />, { wrapper: createHarness().wrapper });
   await screen.findByRole("button", { name: "Move up" });
   return stored;

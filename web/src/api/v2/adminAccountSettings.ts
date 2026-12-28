@@ -121,6 +121,7 @@ export async function deleteAdminSettingValue(
   });
   current(authority);
 }
+
 /** Stores or clears several values together, all or none. */
 export async function changeAdminSettingValues(
   userId: number,

@@ -13,7 +13,7 @@ import {
 } from "@/lib/subtitlePosition";
 
 /** Why the text on screen can't be moved right now. */
-export type SubtitleMoveBlock = "track" | "output" | null;
+type SubtitleMoveBlock = "track" | "output" | null;
 
 export function moveBlockedText(t: Translate, blocked: NonNullable<SubtitleMoveBlock>): string {
   return blocked === "track"

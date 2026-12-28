@@ -105,10 +105,7 @@ export function AdminSubtitleAppearanceDialog({
       onChange={handleChange}
       place={draft.place}
       onPlaceChange={canMove ? (next) => handleChange({ place: next }) : undefined}
-      onClose={() => {
-        draft.flush();
-        onClose();
-      }}
+      onClose={onClose}
       canReset={isOverride}
       onReset={handleReset}
       resetLabel={t("web.admin.common.subtitleAppearanceDialog.resetOverride")}

@@ -160,19 +160,6 @@ export function useAutosavedDraft<T extends object>(
     [publish],
   );
 
-  const edit = useCallback(
-    (patch: Partial<T>, save: (next: T) => Promise<unknown>, delayMs?: number) =>
-      editPatch(
-        patch,
-        async (_patch, next) => {
-          await save(next);
-          return next;
-        },
-        delayMs,
-      ),
-    [editPatch],
-  );
-
   const flush = useCallback(() => sendQueued(machine.current), []);
 
   /** Start from a freshly read server value; pending edits stay on top of it. */
@@ -246,7 +233,6 @@ export function useAutosavedDraft<T extends object>(
   return {
     value: view.value,
     saving: view.saving,
-    edit,
     editPatch,
     flush,
     reset,

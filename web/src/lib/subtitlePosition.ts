@@ -3,7 +3,7 @@ import type { MessageKey, t as translate } from "@/i18n";
 import { storedObject } from "@/lib/storedObject";
 import { POSITION_OPTIONS, type SubtitleAppearance } from "@/lib/subtitleAppearance";
 
-export const SUBTITLE_MAX_X = 20;
+const SUBTITLE_MAX_X = 20;
 /** Room kept free at each side of a moved line, in percent of the frame's width. */
 const SIDE_MARGIN = 3;
 /** A drag this close to the centre line lands on it. */

@@ -222,13 +222,7 @@ export function SubtitleBehaviorFields({
   );
 }
 
-export function SubtitlePreview({
-  settings,
-  filter,
-}: {
-  settings: SubtitleAppearance;
-  filter?: string;
-}) {
+export function SubtitlePreview({ settings }: { settings: SubtitleAppearance }) {
   const t = useT();
   const { containerStyle, cueStyle } = computeSubtitleStyles(settings);
   return (
@@ -238,10 +232,7 @@ export function SubtitlePreview({
     >
       <div
         className="absolute inset-x-0 z-10 flex flex-col items-center gap-1"
-        style={{
-          ...containerStyle,
-          filter,
-        }}
+        style={containerStyle}
       >
         <span
           className="inline-block rounded px-3 py-1 text-center leading-snug"
