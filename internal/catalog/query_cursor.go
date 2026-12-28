@@ -124,6 +124,18 @@ func (t queryCursorTerm) cast() string {
 	}
 }
 
+func validateCursorKeys(terms []queryCursorTerm, after *QueryCursor) error {
+	if len(after.Keys) != len(terms) {
+		return fmt.Errorf("%w: cursor key count does not match sort", ErrCatalogCursorChanged)
+	}
+	for i, term := range terms {
+		if after.Keys[i].Kind != term.kind {
+			return fmt.Errorf("%w: cursor key %d has invalid kind", ErrCatalogCursorChanged, i)
+		}
+	}
+	return nil
+}
+
 // cursorSeekSQL expands a mixed-direction, nullable tuple comparison. SQL row
 // comparisons alone cannot express NULLS LAST or a descending primary key with
 // ascending title and identity tie breakers.
@@ -135,17 +147,14 @@ func cursorSeekSQL(terms []queryCursorTerm, after *QueryCursor, start int) (stri
 	if after == nil {
 		return "", nil, nil
 	}
-	if len(after.Keys) != len(terms) {
-		return "", nil, fmt.Errorf("%w: cursor key count does not match sort", ErrCatalogCursorChanged)
+	if err := validateCursorKeys(terms, after); err != nil {
+		return "", nil, err
 	}
 	var arms, equal []string
 	var args []any
 	bound := ""
 	for i, term := range terms {
 		key := after.Keys[i]
-		if key.Kind != term.kind {
-			return "", nil, fmt.Errorf("%w: cursor key %d has invalid kind", ErrCatalogCursorChanged, i)
-		}
 		expr := term.expression
 		comparison := "FALSE"
 		equality := expr + " IS NULL"
@@ -461,6 +470,12 @@ func (p previewPagePlan) seekAfter(after *QueryCursor) (string, []any, error) {
 	args := append([]any{}, p.cteArgs...)
 	args = append(args, p.args...)
 	args = append(args, p.sortArgs...)
+	if p.episodeFilePage && after != nil {
+		if err := validateCursorKeys(p.cursorTerms, after); err != nil {
+			return "", nil, err
+		}
+		return p.episodeFileSeek(after, args)
+	}
 	seek, seekArgs, err := cursorSeekSQL(p.cursorTerms, after, len(args)+1)
 	if err != nil {
 		return "", nil, err

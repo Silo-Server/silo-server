@@ -340,15 +340,42 @@ SET file_sort_override = true,
 FROM overrides o
 WHERE ece.media_folder_id = o.media_folder_id AND ece.episode_id = o.episode_id;
 
+-- Both directions break ties by ascending title and ID. Normalize just
+-- the leading key so each continuation is a single ascending row comparison.
+-- Widen before negating INT_MIN. NULL sorts after every possible result,
+-- including -INT_MIN, in either direction.
+-- +goose StatementBegin
+CREATE FUNCTION public.episode_catalog_file_order(value integer, reverse_order boolean)
+RETURNS bigint LANGUAGE sql IMMUTABLE PARALLEL SAFE AS $$
+    SELECT COALESCE(CASE WHEN reverse_order THEN -value::bigint ELSE value::bigint END, 2147483649)
+$$;
+-- +goose StatementEnd
+
 CREATE INDEX idx_episode_catalog_entries_direct_resolution
 ON public.episode_catalog_entries (
-    media_folder_id, (CASE WHEN file_sort_override THEN direct_resolution_rank ELSE max_resolution_rank END) DESC NULLS LAST,
+    media_folder_id,
+    public.episode_catalog_file_order(CASE WHEN file_sort_override THEN direct_resolution_rank ELSE max_resolution_rank END, true),
     sort_key, episode_id
 );
 
 CREATE INDEX idx_episode_catalog_entries_direct_bitrate
 ON public.episode_catalog_entries (
-    media_folder_id, (CASE WHEN file_sort_override THEN direct_bitrate ELSE max_bitrate END) DESC NULLS LAST,
+    media_folder_id,
+    public.episode_catalog_file_order(CASE WHEN file_sort_override THEN direct_bitrate ELSE max_bitrate END, true),
+    sort_key, episode_id
+);
+
+CREATE INDEX idx_episode_catalog_entries_direct_resolution_asc
+ON public.episode_catalog_entries (
+    media_folder_id,
+    public.episode_catalog_file_order(CASE WHEN file_sort_override THEN direct_resolution_rank ELSE max_resolution_rank END, false),
+    sort_key, episode_id
+);
+
+CREATE INDEX idx_episode_catalog_entries_direct_bitrate_asc
+ON public.episode_catalog_entries (
+    media_folder_id,
+    public.episode_catalog_file_order(CASE WHEN file_sort_override THEN direct_bitrate ELSE max_bitrate END, false),
     sort_key, episode_id
 );
 
@@ -642,3 +669,5 @@ ALTER TABLE public.episode_catalog_entries
     DROP COLUMN file_sort_override,
     DROP COLUMN direct_resolution_rank,
     DROP COLUMN direct_bitrate;
+
+DROP FUNCTION public.episode_catalog_file_order(integer, boolean);

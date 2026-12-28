@@ -94,6 +94,21 @@ func TestEpisodeFileCursorPageAvoidsLibraryFileAggregate(t *testing.T) {
 			if strings.Contains(sql, "GROUP BY mf.episode_id") {
 				t.Errorf("%s with %v aggregates the library's files before the page limit", field, rules)
 			}
+			// A disjunction makes the index discard every preceding row.
+			// The range must include the title and ID even in the NULL tail.
+			for _, value := range []*string{new("3"), nil} {
+				seek, _, err := plan.seekAfter(&QueryCursor{Keys: []QueryCursorValue{
+					{Kind: cursorKindNumber, Value: value},
+					{Kind: cursorKindText, Value: new("pilot")},
+					{Kind: cursorKindText, Value: new("episode-9")},
+				}})
+				if err != nil {
+					t.Fatal(err)
+				}
+				if !strings.Contains(seek, "ece.sort_key, ece.episode_id) > (") {
+					t.Errorf("%s continuation lacks a full tuple bound: %s", field, seek)
+				}
+			}
 		}
 	}
 }

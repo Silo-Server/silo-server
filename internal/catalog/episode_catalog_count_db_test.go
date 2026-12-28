@@ -129,8 +129,10 @@ func checkEpisodeFilePages(t *testing.T, pool *pgxpool.Pool, f episodeCountLibra
 		($1,$4,$1||'-missing',20000,'4320p',now()),
 		($2,$4,$2||'-zero',0,'unknown',NULL),
 		($3,$4,$3||'-tie',2000,'1080p',NULL),
-		($3,$5,$3||'-other',30000,'4320p',NULL)`,
-		id("banana"), id("date"), id("apricot"), f.library, f.disabled); err != nil {
+		($3,$5,$3||'-other',30000,'4320p',NULL),
+		($6,$4,$6||'-min',-2147483648,NULL,NULL),
+		($7,$4,$7||'-max',2147483647,NULL,NULL)`,
+		id("banana"), id("date"), id("apricot"), f.library, f.disabled, id("fig"), id("eggplant")); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := pool.Exec(ctx, `UPDATE episodes SET sort_title='Tie' WHERE content_id IN ($1,$2)`,
@@ -158,7 +160,7 @@ func checkEpisodeFilePages(t *testing.T, pool *pgxpool.Pool, f episodeCountLibra
 	for _, field := range []string{"bitrate", "resolution"} {
 		for _, order := range []string{"desc", "asc"} {
 			def := QueryDefinition{MediaScope: "episode", LibraryIDs: []int{f.library}, Sort: QuerySort{Field: field, Order: order}}
-			if got := comparePagesWithGeneral(t, executor, def, viewer, 2); got != 8 {
+			if got := comparePagesWithGeneral(t, executor, def, viewer, 3); got != 8 {
 				t.Fatalf("%s %s listed %d episodes, want 8", field, order, got)
 			}
 			def.Groups = []QueryGroup{{Match: "all", Rules: []QueryRule{{Field: "year", Op: "gte", Value: 0}}}}

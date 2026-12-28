@@ -456,22 +456,42 @@ func (e *QueryExecutor) episodeFileCursorPlan(def QueryDefinition, access Access
 	if err != nil || !ok || q.empty {
 		return previewPagePlan{}, false, err
 	}
-	dir := cursorSQLDescending
-	if def.Sort.Order == querySortAsc {
-		dir = cursorSQLAscending
-	}
+	desc := def.Sort.Order != querySortAsc
 	return previewPagePlan{
 		episodeFilePage: true,
 		fromClausePaged: fmt.Sprintf("FROM (SELECT ece.episode_id, ece.sort_key, %s AS file_key %s %s) ece", key, q.from, q.readWhere(limit+1)),
 		args:            q.args,
 		limit:           limit,
-		orderBy:         "ORDER BY ece.file_key " + dir + " NULLS LAST, ece.sort_key ASC, ece.episode_id ASC",
+		orderBy:         "ORDER BY " + episodeFileOrder(desc),
 		cursorTerms: []queryCursorTerm{
-			{expression: "ece.file_key", kind: cursorKindNumber, descending: dir == cursorSQLDescending, nullsLast: true, sqlType: "integer"},
+			{expression: "ece.file_key", kind: cursorKindNumber, descending: desc, nullsLast: true},
 			{expression: "ece.sort_key", kind: cursorKindText, notNull: true},
 			{expression: "ece.episode_id", kind: cursorKindText, notNull: true},
 		},
 	}, true, nil
+}
+
+// The signed cursor still carries the raw, nullable file key. Only the SQL
+// order and seek use the indexes' non-null, ascending representation.
+func episodeFileOrder(desc bool) string {
+	return fmt.Sprintf("public.episode_catalog_file_order(ece.file_key, %t), ece.sort_key, ece.episode_id", desc)
+}
+
+// Compare the whole tuple in one range condition. A bound on the file key
+// alone still walks all earlier titles with the same resolution.
+func (p previewPagePlan) episodeFileSeek(after *QueryCursor, args []any) (string, []any, error) {
+	if after.Keys[1].Value == nil || after.Keys[2].Value == nil {
+		return "", nil, fmt.Errorf("%w: missing episode title key or ID", ErrCatalogCursorChanged)
+	}
+	desc := p.cursorTerms[0].descending
+	start := len(args) + 1
+	seek := fmt.Sprintf("(%s) > (public.episode_catalog_file_order($%d::integer, %t), $%d::text, $%d::text)",
+		episodeFileOrder(desc), start, desc, start+1, start+2)
+	var value any
+	if key := after.Keys[0].Value; key != nil {
+		value = *key
+	}
+	return seek, append(args, value, *after.Keys[1].Value, *after.Keys[2].Value), nil
 }
 
 func (e *QueryExecutor) episodeCatalogEntriesQuery(def QueryDefinition, access AccessFilter) (episodeCatalogQuery, bool, error) {
