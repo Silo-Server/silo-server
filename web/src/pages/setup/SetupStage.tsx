@@ -89,10 +89,9 @@ const SLOT =
   "M81.167,349.097 A11,11 0 0 1 86.667,339.571 L168.667,292.228 A11,11 0 0 1 185.167,301.754 L185.167,330.351 A11,11 0 0 1 179.667,339.877 L97.667,387.220 A11,11 0 0 1 81.167,377.694 Z";
 
 const BARS: { step: Bar; y: number; color: string; light: string; lightY: number }[] = [
-  // Bottom first: each slab stands in front of the light of the one below it.
-  { step: "choices", y: 382.8, color: "#fa8a20", light: lightChoices, lightY: 370 },
-  { step: "media", y: 191.4, color: "#ff2a64", light: lightMedia, lightY: 180 },
-  { step: "account", y: 0, color: "#3d6bff", light: lightAccount, lightY: -12 },
+  { step: "choices", y: 382.8, color: "#ff8431", light: lightChoices, lightY: 370 },
+  { step: "media", y: 191.4, color: "#ff3a5f", light: lightMedia, lightY: 180 },
+  { step: "account", y: 0, color: "#215cff", light: lightAccount, lightY: -12 },
 ];
 
 function Mark({ words }: { words: StageState["words"] }) {
@@ -100,7 +99,9 @@ function Mark({ words }: { words: StageState["words"] }) {
     <svg className="setup-mark" viewBox="0 0 1440 900" preserveAspectRatio="xMidYMid slice">
       <defs>
         <path id="setup-bar" d={`${BAR} ${SLOT}`} />
+        <path id="setup-bar-outline" d={BAR} />
         <path id="setup-slot" d={SLOT} />
+        <path id="setup-top" d={TOP} />
         <clipPath id="setup-slot-clip">
           <use href="#setup-slot" />
         </clipPath>
@@ -112,9 +113,9 @@ function Mark({ words }: { words: StageState["words"] }) {
           x2="250"
           y2="465"
         >
-          <stop offset="0" stopColor="#0d111b" />
-          <stop offset="0.52" stopColor="#080b12" />
-          <stop offset="1" stopColor="#06080e" />
+          <stop offset="0" stopColor="#0d0f14" />
+          <stop offset="0.52" stopColor="#08090d" />
+          <stop offset="1" stopColor="#06070a" />
         </linearGradient>
         <linearGradient
           id="setup-face-top"
@@ -124,21 +125,9 @@ function Mark({ words }: { words: StageState["words"] }) {
           x2="245"
           y2="275"
         >
-          <stop offset="0" stopColor="#0e121d" />
-          <stop offset="0.55" stopColor="#090b13" />
-          <stop offset="1" stopColor="#06080f" />
-        </linearGradient>
-        <linearGradient
-          id="setup-edge"
-          gradientUnits="userSpaceOnUse"
-          x1="0"
-          y1="0"
-          x2="266"
-          y2="468"
-        >
-          <stop offset="0" stopColor="#fff" stopOpacity="0.09" />
-          <stop offset="0.45" stopColor="#fff" stopOpacity="0.04" />
-          <stop offset="1" stopColor="#fff" stopOpacity="0.02" />
+          <stop offset="0" stopColor="#0e1015" />
+          <stop offset="0.55" stopColor="#090a0e" />
+          <stop offset="1" stopColor="#06070b" />
         </linearGradient>
         {BARS.map(({ step, color }) => (
           <Fragment key={step}>
@@ -174,6 +163,7 @@ function Mark({ words }: { words: StageState["words"] }) {
         </linearGradient>
       </defs>
       <g className="setup-camera">
+        {/* Every light before every slab, so none falls on the face of another. */}
         {BARS.map((bar) => (
           <g key={bar.step} className="setup-slab" data-slab={bar.step} data-lit={bar.step}>
             <image
@@ -185,25 +175,6 @@ function Mark({ words }: { words: StageState["words"] }) {
               height="706"
               preserveAspectRatio="none"
             />
-            <g transform={`translate(0 ${bar.y})`}>
-              <use href="#setup-slot" fill="#05070d" />
-              <use
-                href="#setup-slot"
-                fill={`url(#setup-slot-light-${bar.step})`}
-                className="setup-slot-light"
-              />
-              <use href="#setup-slot" fill="url(#setup-slot-shadow)" />
-              <use href="#setup-bar" fill="url(#setup-face)" fillRule="evenodd" />
-              <use href="#setup-bar" fill="none" stroke="url(#setup-edge)" strokeWidth="0.45" />
-              <use
-                href="#setup-bar"
-                fill="none"
-                stroke={`url(#setup-rim-${bar.step})`}
-                strokeWidth="0.5"
-                className="setup-rim"
-              />
-              <SlotWords words={words[bar.step]} />
-            </g>
           </g>
         ))}
         <g className="setup-slab" data-slab="top" data-lit="account">
@@ -216,18 +187,75 @@ function Mark({ words }: { words: StageState["words"] }) {
             height="726"
             preserveAspectRatio="none"
           />
-          <path d={TOP} fill="url(#setup-face-top)" />
-          <path d={TOP} fill="none" stroke="url(#setup-edge)" strokeWidth="0.45" />
-          <path
-            d={TOP}
-            fill="none"
-            stroke="url(#setup-rim-account)"
-            strokeWidth="0.5"
-            className="setup-rim"
-          />
+        </g>
+        {BARS.map((bar) => (
+          <g key={bar.step} className="setup-slab" data-slab={bar.step} data-lit={bar.step}>
+            <g transform={`translate(0 ${bar.y})`}>
+              <use href="#setup-slot" fill="#080606" />
+              <use
+                href="#setup-slot"
+                fill={`url(#setup-slot-light-${bar.step})`}
+                className="setup-slot-light"
+              />
+              <use href="#setup-slot" fill="url(#setup-slot-shadow)" />
+              <Edge shape="#setup-bar-outline" />
+              <use href="#setup-bar" fill="url(#setup-face)" fillRule="evenodd" />
+              <Rim shape="#setup-bar" stroke={`url(#setup-rim-${bar.step})`} />
+              <SlotWords words={words[bar.step]} />
+            </g>
+          </g>
+        ))}
+        <g className="setup-slab" data-slab="top" data-lit="account">
+          <Edge shape="#setup-top" />
+          <use href="#setup-top" fill="url(#setup-face-top)" />
+          <Rim shape="#setup-top" stroke="url(#setup-rim-account)" />
         </g>
       </g>
     </svg>
+  );
+}
+
+// Both sides of a slab's edge fade over a few pixels, as stacked strokes. A
+// sharp edge or a thin line breaks into steps along these slopes on a
+// standard-density screen, where the light behind makes them stand out.
+const EDGE = [
+  { width: 1.6, opacity: 0.28 },
+  { width: 0.8, opacity: 0.5 },
+];
+const RIM = [
+  { width: 5, opacity: 0.28 },
+  { width: 2.4, opacity: 0.45 },
+];
+
+/** The slab's own dark, spilling a little over the light behind it. */
+function Edge({ shape }: { shape: string }) {
+  return EDGE.map(({ width, opacity }) => (
+    <use
+      key={width}
+      href={shape}
+      fill="none"
+      stroke="#08090d"
+      strokeWidth={width}
+      strokeOpacity={opacity}
+    />
+  ));
+}
+
+/** The light that wraps around onto a slab. */
+function Rim({ shape, stroke }: { shape: string; stroke: string }) {
+  return (
+    <g className="setup-rim">
+      {RIM.map(({ width, opacity }) => (
+        <use
+          key={width}
+          href={shape}
+          fill="none"
+          stroke={stroke}
+          strokeWidth={width}
+          strokeOpacity={opacity}
+        />
+      ))}
+    </g>
   );
 }
 

@@ -50,6 +50,15 @@
   inset: 0;
 }
 
+/* Shades the light behind the step names. */
+.setup-stage::after {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto;
+  height: 9rem;
+  background: linear-gradient(rgb(5 7 13 / 0.5), transparent);
+}
+
 .setup-wall > * {
   position: absolute;
   inset: 0;
@@ -61,40 +70,61 @@
   background:
     radial-gradient(
       ellipse 52% 68% at 24% 48%,
-      rgb(0 52 251 / 0.36) 0%,
-      rgb(0 42 208 / 0.2) 32%,
-      rgb(0 26 130 / 0.08) 60%,
+      rgb(0 44 251 / 0.38) 0%,
+      rgb(0 30 214 / 0.2) 32%,
+      rgb(0 16 150 / 0.08) 60%,
       transparent 84%
     ),
-    radial-gradient(ellipse 30% 42% at 34% 62%, rgb(44 98 255 / 0.16) 0%, transparent 82%);
+    radial-gradient(ellipse 30% 42% at 34% 62%, rgb(16 64 255 / 0.16) 0%, transparent 82%);
 }
 
 .setup-wall > [data-wall="media"] {
   background:
     radial-gradient(
       ellipse 52% 68% at 77% 52%,
-      rgb(245 11 79 / 0.32) 0%,
-      rgb(188 9 60 / 0.17) 34%,
-      rgb(105 6 35 / 0.06) 62%,
+      rgb(245 9 70 / 0.4) 0%,
+      rgb(212 6 52 / 0.2) 34%,
+      rgb(140 3 28 / 0.07) 62%,
       transparent 84%
     ),
-    radial-gradient(ellipse 30% 40% at 68% 48%, rgb(255 42 100 / 0.13) 0%, transparent 82%);
+    radial-gradient(ellipse 30% 40% at 68% 48%, rgb(255 20 70 / 0.14) 0%, transparent 82%),
+    radial-gradient(
+      ellipse 78% 120% at 84% 54%,
+      rgb(9 4 5) 0%,
+      rgb(9 4 5 / 0.9) 56%,
+      transparent 100%
+    );
 }
 
 .setup-wall > [data-wall="choices"] {
   background:
     radial-gradient(
       ellipse 52% 68% at 21% 54%,
-      rgb(250 118 4 / 0.32) 0%,
-      rgb(208 86 3 / 0.17) 34%,
-      rgb(116 44 2 / 0.06) 62%,
+      rgb(250 114 0 / 0.38) 0%,
+      rgb(222 98 0 / 0.19) 34%,
+      rgb(150 62 0 / 0.07) 62%,
       transparent 84%
     ),
-    radial-gradient(ellipse 30% 40% at 31% 48%, rgb(255 136 28 / 0.13) 0%, transparent 82%);
+    radial-gradient(ellipse 30% 40% at 31% 48%, rgb(255 116 0 / 0.14) 0%, transparent 82%),
+    radial-gradient(
+      ellipse 78% 120% at 14% 54%,
+      rgb(9 6 3) 0%,
+      rgb(9 6 3 / 0.9) 56%,
+      transparent 100%
+    );
 }
 
+/* The red and orange corner gets the same neutral dark, or blue would turn it pink. */
 .setup-wall > [data-wall="ready"] {
   background:
+    radial-gradient(ellipse 26% 42% at 98% 28%, rgb(245 9 70 / 0.14) 0%, transparent 72%),
+    radial-gradient(ellipse 24% 38% at 98% 74%, rgb(250 114 0 / 0.12) 0%, transparent 72%),
+    radial-gradient(
+      ellipse 34% 90% at 104% 46%,
+      rgb(8 5 5) 0%,
+      rgb(8 5 5 / 0.88) 54%,
+      transparent 100%
+    ),
     radial-gradient(
       ellipse 70% 54% at 50% 36%,
       rgb(0 52 251 / 0.3) 0%,
@@ -102,9 +132,7 @@
       rgb(0 24 120 / 0.06) 66%,
       transparent 88%
     ),
-    radial-gradient(ellipse 26% 50% at 4% 40%, rgb(0 52 251 / 0.14) 0%, transparent 72%),
-    radial-gradient(ellipse 26% 42% at 96% 30%, rgb(245 11 79 / 0.11) 0%, transparent 72%),
-    radial-gradient(ellipse 24% 38% at 96% 74%, rgb(250 118 4 / 0.09) 0%, transparent 72%);
+    radial-gradient(ellipse 26% 50% at 4% 40%, rgb(0 52 251 / 0.14) 0%, transparent 72%);
 }
 
 .setup-stage[data-step="account"] [data-wall="account"],
@@ -249,7 +277,8 @@
   list-style: none;
   font-size: 1rem;
   font-weight: var(--font-weight-medium, 500);
-  color: var(--muted-foreground);
+  /* Brighter than muted text: the light runs behind these. */
+  color: color-mix(in srgb, var(--foreground) 82%, var(--background));
 }
 
 .setup-progress li::before {
@@ -263,19 +292,19 @@
 }
 
 .setup-progress li[data-step="account"] {
-  --setup-line: #5b82ff;
+  --setup-line: #306bff;
 }
 .setup-progress li[data-step="media"] {
-  --setup-line: #ff4d7d;
+  --setup-line: #f50b4f;
 }
 .setup-progress li[data-step="playback"] {
-  --setup-line: #ff7a5c;
+  --setup-line: #ff441d;
 }
 .setup-progress li[data-step="choices"] {
-  --setup-line: #ff9a3d;
+  --setup-line: #fa7604;
 }
 .setup-progress li[data-step="ai"] {
-  --setup-line: #ffc86b;
+  --setup-line: #faa106;
 }
 
 .setup-progress li[data-state="current"] {
@@ -381,10 +410,10 @@
     --setup-lamp: 0 52 251;
   }
   .setup-wall > [data-wall="media"] {
-    --setup-lamp: 245 11 79;
+    --setup-lamp: 245 8 54;
   }
   .setup-wall > [data-wall="choices"] {
-    --setup-lamp: 250 118 4;
+    --setup-lamp: 250 108 0;
   }
   .setup-words {
     display: none;
@@ -1017,6 +1046,11 @@
 .setup-ready-columns {
   display: grid;
   gap: 2.25rem 3.25rem;
+}
+
+/* Without a library there are no posters to keep them apart. */
+.setup-ready-top + .setup-ready-columns {
+  margin-top: 2.5rem;
 }
 
 @media (min-width: 56rem) {
