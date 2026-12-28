@@ -118,6 +118,69 @@ func TestPublishKeepsProgramIDsDB(t *testing.T) {
 	f.noOverlaps(channel)
 }
 
+// TestPublishOverExpiredProgramsDB pins that rows past retention that the
+// clean-up has not deleted yet never fail a publication: neither when a
+// newer guide moves the end of one into the window, nor when an unchanged
+// guide's overlap was cut there.
+func TestPublishOverExpiredProgramsDB(t *testing.T) {
+	const key = "news.example"
+	start := time.Now().UTC().Truncate(time.Hour)
+	next := keyed(key, "next", start.Add(2*time.Hour), 60)
+	for name, c := range map[string]struct {
+		before, after []livetv.GuideProgram
+		want          string
+		cues          int
+	}{
+		"a later end": {
+			before: []livetv.GuideProgram{keyed(key, "long", start, 30), keyed(key, "dropped", start.Add(30*time.Minute), 30), next},
+			after:  []livetv.GuideProgram{keyed(key, "long", start, 120), next},
+			want:   "[long next]",
+			cues:   1,
+		},
+		"an overlap": {
+			before: []livetv.GuideProgram{keyed(key, "long", start, 120), keyed(key, "over", start.Add(time.Hour), 60), next},
+			after:  []livetv.GuideProgram{keyed(key, "long", start, 120), keyed(key, "over", start.Add(time.Hour), 60), next},
+			want:   "[over next]",
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newGuideFixture(t)
+			channel := f.channel("News", key)
+			source := f.guideSource("expired", "guide.xml")
+			f.mapTo(channel, source, key)
+			publish := func(programs []livetv.GuideProgram) {
+				t.Helper()
+				if _, err := f.publisher.Publish(context.Background(), source.ID, source.ConfigGeneration, programsOf(programs...)); err != nil {
+					t.Fatalf("publish: %v", err)
+				}
+			}
+			f.now = start
+			publish(c.before)
+			// The rows to clear end exactly where the window starts.
+			from := start.Add(time.Hour)
+			f.now = from.Add(livetv.GuidePast)
+			calls := len(f.changed)
+			publish(c.after)
+			if got := len(f.changed) - calls; got != c.cues {
+				t.Errorf("the publication announced %d changes; want %d", got, c.cues)
+			}
+			var got []string
+			for _, row := range f.rows(channel, from) {
+				got = append(got, row.Title)
+			}
+			if fmt.Sprint(got) != c.want {
+				t.Errorf("the window has %v; want %s", got, c.want)
+			}
+			f.noOverlaps(channel)
+			calls = len(f.changed)
+			publish(c.after)
+			if len(f.changed) != calls {
+				t.Errorf("a republication that changed nothing announced %v", f.changed[calls:])
+			}
+		})
+	}
+}
+
 // noOverlaps reports rows of a channel that share a start or overlap.
 func (f *guideFixture) noOverlaps(channel string) {
 	f.t.Helper()
