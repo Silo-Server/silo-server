@@ -1349,9 +1349,11 @@ request waits for that run when it will write the segment, and is answered with
 `404` otherwise. A seek that stops the run first deletes the segments that were
 not handed out.
 
-Once a run stops, the server records the audio selection and file revisions
-of the segments it could serve. A rebuilt session checks those revisions
-before reusing earlier output. The playlist and segments stay in place if
+Once a run stops, the server records the input revision seen at launch, the
+audio selection and the file revisions of the segments it could serve.
+A rebuilt session reuses earlier output only if all three match. If the
+source has no stable local revision, as on a relay, the session regenerates
+the segments on demand. The playlist and segments stay in place if
 the new encoder fails to launch. A file without a matching record, including
 one written just before a crash, has to be encoded again. These checks also
 apply if the new probe cannot tell whether the track needs silence.
@@ -1382,8 +1384,10 @@ the silent input too.
 A probe that keeps reading can outlast a fresh start. If the playlist and
 media are ready but audio verification is still pending after two thirds of
 the startup wait, the server closes that attempt and uses the remaining time
-to start without silence. A canceled segment request can stop waiting while
-a replacement starts. The session still owns any restart already under way.
+to start without silence. High 10 stays on CPU decode because this retry
+does not check NVDEC rotation. A canceled segment request can leave the
+wait for the session lock even if the encoder fails while the request is
+queued. The session still owns any restart already under way.
 
 The session learns the media's last segment from FFmpeg runs that read their
 input to the end: a run that exits 0, was not stopped or replaced, and did not

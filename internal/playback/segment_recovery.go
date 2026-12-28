@@ -34,8 +34,9 @@ type SegmentRecoveryOptions struct {
 	// container extension, which can contain additional dots).
 	SegmentNumberName string
 	// Restart resolves and restarts one missing numbered segment under the
-	// caller's per-session lifecycle lock. A dropped run's replacement may
-	// outlive the request if the client cancels while it holds the lock.
+	// caller's per-session lifecycle lock. A padded run's replacement may
+	// outlive the request if the client cancels while it waits for the lock
+	// or while the restart is running.
 	Restart func(ctx context.Context, segNum int, seenGeneration time.Time) (SegmentRecoveryTarget, bool, error)
 	// CopyLookaheadTimeout, when positive, briefly waits for segNum+1 after a
 	// copy-video seek restart so the first resumed playback window is less
@@ -146,10 +147,10 @@ func OpenSegmentWithRecovery(
 		if err := ctx.Err(); err != nil {
 			return SegmentRecoveryTarget{}, false, err
 		}
-		// A request arriving after the drop can seek anywhere. Keep its
-		// normal restart target and generation, but let it leave the same
-		// lifecycle lock wait as a request that observed the drop.
-		if ctx.Done() == nil || droppedRunOf(ctx) == nil && !decision.Progress.soundRead.wasDropped() {
+		// A padded run can fail even after a seek enters the callback.
+		// Let the caller leave the lock wait in either order, without
+		// changing an ordinary seek's target or generation.
+		if ctx.Done() == nil || droppedRunOf(ctx) == nil && decision.Progress.soundRead == nil {
 			return runRestart(ctx)
 		}
 		// The lifecycle lock may be busy, and a restart that has acquired it

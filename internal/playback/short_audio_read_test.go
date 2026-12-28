@@ -350,6 +350,49 @@ func TestShortAudioReconstructKeepsVerifiedSegments(t *testing.T) {
 	}
 }
 
+func TestShortAudioReconstructRejectsReplacedSource(t *testing.T) {
+	ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
+	defer cancel()
+	ffmpeg, _ := realFFmpeg(t)
+	source := filepath.Join(t.TempDir(), "movie.mkv")
+	makeSoundSource(ctx, t, ffmpeg, source, []soundSpan{{0, 2}})
+	opts := TranscodeOpts{
+		InputPath: source, OutputDir: t.TempDir(), FFmpegPath: ffmpeg, HWAccel: HWAccelNone, SourceVideoCodec: "mpeg2video",
+		TargetCodecVideo: "h264", TargetCodecAudio: audioCodecAACV3, AudioTrackIndex: 1, TotalDuration: 30, SegmentDuration: 2,
+	}
+	original, err := StartTranscode(ctx, opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = original.CloseProcess() }()
+	waitForRun(ctx, t, original)
+	if _, err := original.GetSegment("seg_00003.ts"); err != nil || !fillsShortAudio(original.Opts()) {
+		t.Fatalf("missing padded segment: %v", err)
+	}
+	replacement := filepath.Join(filepath.Dir(source), "replacement.mkv")
+	makeSoundSource(ctx, t, ffmpeg, replacement, []soundSpan{{0, 23}})
+	if err := os.Rename(replacement, source); err != nil {
+		t.Fatal(err)
+	}
+	opts.Reconstructed, opts.StartSegmentNumber, opts.SeekSeconds = true, 8, 16
+	s, err := StartReconstructTranscode(ctx, &AutoTranscodePipeline{base: opts}, TranscodeStartup{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = s.Close() }()
+	waitForRun(ctx, t, s)
+	if stale, err := s.OpenSegment("seg_00003.ts"); !errors.Is(err, ErrSegmentNotFound) {
+		if stale != nil {
+			_ = stale.Close()
+		}
+		t.Fatalf("served silence where the replacement has sound: %v", err)
+	}
+	if err := s.Restart(ctx, 6, 3); err != nil {
+		t.Fatal(err)
+	}
+	checkRunSound(ctx, t, s, 6, 6, 17, 15)
+}
+
 // What earlier runs wrote is still good when the read of a later one fails, and
 // the player may have been promised it.
 func TestFailedReadKeepsEarlierSegments(t *testing.T) {

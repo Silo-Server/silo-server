@@ -86,8 +86,9 @@ type shortAudioRead struct {
 const shortAudioRecord = ".short-audio.json"
 
 type audioCheckpoint struct {
-	Recipe string
-	Files  map[string]string
+	SourceRevision string
+	Recipe         string
+	Files          map[string]string
 }
 
 // A crash during the first padded run can precede even its first checkpoint.
@@ -112,13 +113,22 @@ func startWithAudioCheckpoint(cmd *exec.Cmd) error {
 
 // loadAudioCheckpoint runs before FFmpeg can replace any files. Keep the
 // excluded revisions across seeks, even if the next run uses one input.
-func (s *TranscodeSession) loadAudioCheckpoint() error {
+func (s *TranscodeSession) loadAudioCheckpoint(ctx context.Context) error {
 	data, err := s.readOutputFile(shortAudioRecord)
 	if errors.Is(err, os.ErrNotExist) && !fillsShortAudio(s.opts) {
 		return nil
 	}
+	// Capture the input before launch. Looking it up when the encoder exits
+	// could credit this run's segments to a newer file. Without a stable
+	// local revision (including relays), regenerate inherited segments.
+	if !fspath.IsRelayed(s.opts.InputPath) {
+		check, cancel := context.WithTimeout(ctx, shortAudioProbeTimeout)
+		s.audioSourceRevision, _ = fspath.CurrentFileRevision(check, s.opts.InputPath)
+		cancel()
+	}
 	var saved audioCheckpoint
-	if err != nil || json.Unmarshal(data, &saved) != nil || saved.Recipe != audioRecipeKey(s.opts) {
+	if err != nil || json.Unmarshal(data, &saved) != nil || saved.Recipe != audioRecipeKey(s.opts) ||
+		s.audioSourceRevision == "" || saved.SourceRevision != s.audioSourceRevision {
 		saved = audioCheckpoint{}
 	}
 	entries, err := os.ReadDir(s.outputDir)
@@ -158,7 +168,7 @@ func (s *TranscodeSession) saveAudioCheckpoint(run TranscodeOpts, read *shortAud
 	if read == nil && s.unverifiedAudio == nil {
 		return
 	}
-	saved := audioCheckpoint{Recipe: audioRecipeKey(run), Files: make(map[string]string)}
+	saved := audioCheckpoint{SourceRevision: s.audioSourceRevision, Recipe: audioRecipeKey(run), Files: make(map[string]string)}
 	run.StartSegmentNumber = 0 // earlier runs' segments are still on disk
 	eachAudioSegment(run, s.outputDir, func(number int, info os.FileInfo) {
 		if s.audioCovered(read, number, info) {

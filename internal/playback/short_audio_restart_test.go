@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"sync"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -111,29 +112,48 @@ func TestCanceledSegmentDoesNotWaitForDroppedRunRestart(t *testing.T) {
 	})
 }
 
-// A request arriving after the drop takes the ordinary missing-segment path.
-// Cancellation must release the request even while a later seek owns the lock.
+// An ordinary seek can enter the restart callback on either side of a drop.
+// Cancellation must release the request even while another seek owns the lock.
 func TestCanceledSegmentAfterDropLeavesLifecycleLockWait(t *testing.T) {
+	t.Run("already dropped", func(t *testing.T) { testCanceledSegmentAtDrop(t, true) })
+	t.Run("drop while queued", func(t *testing.T) { testCanceledSegmentAtDrop(t, false) })
+}
+
+func testCanceledSegmentAtDrop(t *testing.T, alreadyDropped bool) {
+	t.Helper()
 	s, fail := droppedRunSession(t, 0)
-	fail()
-	select {
-	case <-s.Done():
-	case <-time.After(5 * time.Second):
-		t.Fatal("encoder did not exit")
+	drop := func() {
+		t.Helper()
+		fail()
+		select {
+		case <-s.Done():
+		case <-time.After(5 * time.Second):
+			t.Fatal("encoder did not exit")
+		}
+		if s.lastDroppedAudioRead() == nil {
+			t.Fatal("failed run was not dropped")
+		}
 	}
-	if s.lastDroppedAudioRead() == nil {
-		t.Fatal("failed run was not dropped")
+	number := 40
+	if alreadyDropped {
+		drop()
+		number = 1
 	}
 	m := NewTranscodeManager()
 	id := s.Opts().SessionID
 	m.RegisterTranscodeSession(id, s)
-	release := m.LockSessionLifecycle(id)
+	release := sync.OnceFunc(m.LockSessionLifecycle(id))
+	defer release()
+	generation := s.SegmentProgress(time.Now()).GenerationStartedAt
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
 	entered, returned := make(chan struct{}), make(chan struct{})
 	result := make(chan error, 1)
 	go func() {
-		_, err := fetchSegment(ctx, s, 1, func(ctx context.Context, n int, seen time.Time) (SegmentRecoveryTarget, bool, error) {
+		_, err := fetchSegment(ctx, s, number, func(ctx context.Context, n int, seen time.Time) (SegmentRecoveryTarget, bool, error) {
+			if n != number || seen.IsZero() || !seen.Equal(generation) || droppedRunOf(ctx) != nil {
+				t.Errorf("ordinary seek changed target or generation: segment %d, generation %v", n, seen)
+			}
 			close(entered)
 			defer close(returned)
 			return m.RestartSegmentLocked(ctx, id, s, n, seen)
@@ -143,8 +163,10 @@ func TestCanceledSegmentAfterDropLeavesLifecycleLockWait(t *testing.T) {
 	select {
 	case <-entered:
 	case <-time.After(5 * time.Second):
-		release()
 		t.Fatal("request never tried to restart")
+	}
+	if !alreadyDropped {
+		drop()
 	}
 	cancel()
 	select {

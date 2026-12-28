@@ -473,6 +473,9 @@ type TranscodeSession struct {
 	// unverifiedAudio is immutable after launch. A reconstructed session
 	// cannot vouch for these inherited files, even after a restart.
 	unverifiedAudio map[string]os.FileInfo
+	// audioSourceRevision identifies the input at launch. A replacement at
+	// the same path must not inherit this session's verified silence.
+	audioSourceRevision string
 	// droppedAudioRead is that of the last run that dropCutShortAudio ended.
 	droppedAudioRead *shortAudioRead
 	restartHook      func(context.Context)
@@ -890,7 +893,7 @@ func StartTranscode(ctx context.Context, opts TranscodeOpts) (*TranscodeSession,
 		s.high10Ready = make(chan struct{})
 		cmd.Stdout = high10FrameWriter{s.high10Frame, sync.OnceFunc(func() { close(s.high10Ready) })}
 	}
-	if err := s.loadAudioCheckpoint(); err != nil {
+	if err := s.loadAudioCheckpoint(launchCtx); err != nil {
 		cancel()
 		releaseHWDevice()
 		return nil, fmt.Errorf("check inherited audio segments: %w", err)

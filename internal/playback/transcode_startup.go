@@ -328,6 +328,9 @@ func (startup TranscodeStartup) WaitForFreshManifest(ctx context.Context, sessio
 		return session, err
 	}
 	opts.HWDevice = session.Opts().HWDevice
+	// Padding forced High 10 onto the CPU to reserve stdout for audio.
+	// This retry waits only for a playlist and cannot verify NVDEC rotation.
+	opts.resetHigh10NVDEC()
 	opts.skipShortAudio = true
 	if closeErr := session.Close(); closeErr != nil {
 		return nil, &TranscodeStartupError{Err: closeErr, FailedDevice: opts.HWDevice, RetryUnsafe: true}

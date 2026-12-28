@@ -114,6 +114,7 @@ func TestAutoHigh10ChecksRotationBeforeServing(t *testing.T) {
 	}{
 		{"verified", "72x128", "13824, 0x7aa2e446", false, false},
 		{"wrong pixels", "72x128", "13824, 0x00000000", false, true},
+		{"pending audio with wrong pixels", "72x128", "13824, 0x00000000", false, true},
 		{"replaced during launch", "72x128", "13824, 0x7aa2e446", true, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -150,6 +151,7 @@ esac
 echo segment > seg_00000.ts
 printf '%s' '` + startupTestManifest + `' > stream.m3u8
 case "$*" in
+  *"[aout]"*) touch "$SILO_TEST_PADDED"; exec sleep 30 ;;
   *"data:video/h264"*)
     if test -n "$SILO_TEST_REPLACE"; then echo replacement > "$SILO_TEST_REPLACE"; fi
     echo "#dimensions 0: $SILO_TEST_DIMENSIONS"
@@ -161,12 +163,29 @@ esac
 				t.Fatal(err)
 			}
 			p := NewCatalogAutoTranscodePipeline(t.Context(), opts)
+			pending := tc.name == "pending audio with wrong pixels"
+			if pending {
+				// The first launch needs stdout for audio and must use the CPU.
+				// Its playlist arrives without any packet reports.
+				t.Setenv("SILO_TEST_PADDED", f.path+".padded")
+				tail := `#!/bin/sh
+echo '{"format":{"start_time":"0"},"streams":[{"index":0,"codec_type":"video"},{"index":1,"codec_type":"audio"}],"packets":[{},{},{},{},{},{},{},{},{"stream_index":0,"pts_time":"30"}]}'
+`
+				if err := os.WriteFile(ffprobePathFromFFmpeg(f.path), []byte(tail), 0755); err != nil {
+					t.Fatal(err)
+				}
+			}
 			session, err := StartReadyTranscode(t.Context(), p, TranscodeStartup{Timeout: time.Second})
 			if err != nil {
 				t.Fatal(err)
 			}
 			t.Cleanup(func() { _ = session.Close() })
 			assertAutoTranscodePath(t, session.Opts(), transcodeHWNVENC, tc.mixed)
+			if pending {
+				if _, err := os.Stat(f.path + ".padded"); err != nil || fillsShortAudio(session.Opts()) || session.high10Ready != nil {
+					t.Fatal("expected a padded launch and an unpadded CPU retry without a provisional rotation check")
+				}
+			}
 			if deviceFailure {
 				later := time.Now().Add(hwProbeNegativeTTL + time.Second)
 				hwProbeNow = func() time.Time { return later }
