@@ -2,6 +2,7 @@ package middleware
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"slices"
 	"time"
@@ -59,6 +60,36 @@ func NewPolicyActingAdminDecider(pdp PermissionDecider, primaryChecker PrimaryPr
 			return false, err
 		}
 		return decision.Allowed, nil
+	}
+}
+
+// NewPolicyManagementAccess answers whether the current request would pass the
+// gates in front of policy management, viewer access and then acting admin, with
+// a policy that is not running yet. The request has already passed both, so its
+// profile's PIN is not asked for again.
+func NewPolicyManagementAccess(resolver *policy.ViewerResolver, primaryChecker PrimaryProfileChecker, household HouseholdProfileRequirement) policy.ManagementAccess {
+	return func(ctx context.Context, pdp *policy.PDP) (bool, error) {
+		claims := GetClaims(ctx)
+		if claims == nil || claims.Role != models.RoleAdmin {
+			return false, nil
+		}
+		in := ActingAdminRequest{Claims: claims, ProfileID: GetProfileID(ctx)}
+		if source, _ := ctx.Value(actingAdminContextKey{}).(*actingAdminSource); source != nil {
+			in.DeviceID = source.deviceID
+		}
+		_, err := resolver.WithPDP(pdp).Resolve(ctx, access.ResolveInput{
+			UserID:              claims.UserID,
+			SessionID:           claims.SessionID,
+			ProfileID:           in.ProfileID,
+			SkipPINVerification: true,
+		})
+		if errors.Is(err, access.ErrProfileUnverified) {
+			return false, nil
+		}
+		if err != nil {
+			return false, err
+		}
+		return NewPolicyActingAdminDecider(pdp, primaryChecker, household)(ctx, in)
 	}
 }
 

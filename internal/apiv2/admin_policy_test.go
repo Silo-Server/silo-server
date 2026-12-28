@@ -21,6 +21,9 @@ type fakeAdminPolicy struct {
 	editorDisabled, applyFailed bool
 }
 
+// fakeLockoutVersionID is a version whose activation the service refuses.
+const fakeLockoutVersionID = 9
+
 func newFakeAdminPolicy() *fakeAdminPolicy {
 	return &fakeAdminPolicy{document: policy.Document{ID: 1, Revision: 1, Domain: "scope", Enabled: true, Name: "Fixture policy", CreatedAt: fixedTime(), UpdatedAt: fixedTime()}, version: policy.Version{ID: 2, DocumentID: 1, VersionNumber: 1, RegoSource: "package silo_custom.scope\nimport rego.v1\noverride(base, _) := base", SourceSHA256: strings.Repeat("a", 64), CompiledOK: true, CreatedAt: fixedTime()}}
 }
@@ -89,6 +92,9 @@ func (f *fakeAdminPolicy) apply() policy.DocumentApplyResult {
 	return out
 }
 func (f *fakeAdminPolicy) ActivateAdminPolicyVersion(_ context.Context, _, version, expected int64) (policy.DocumentApplyResult, error) {
+	if version == fakeLockoutVersionID {
+		return policy.DocumentApplyResult{}, policy.ErrPolicyLocksOutAdmin
+	}
 	if err := f.mutate(expected); err != nil {
 		return policy.DocumentApplyResult{}, err
 	}
@@ -135,4 +141,10 @@ func TestAdminPolicyAuthorizationAndEditorGate(t *testing.T) {
 	if out.Code != 200 {
 		t.Fatalf("decision viewer incorrectly editor-gated: %d %s", out.Code, out.Body)
 	}
+}
+
+func TestAdminPolicyActivationRefusesALockout(t *testing.T) {
+	h := adminPolicyTestHandler(t, newFakeAdminPolicy())
+	out := do(t, h, "PUT", Prefix+"/admin/policy/documents/1/active-version", `{"version_id":"9"}`, with(bearer(adminToken), "If-Match", "*"))
+	requireProblem(t, out, TypePolicyLockout)
 }

@@ -2833,6 +2833,18 @@ validator without a post-conflict read or automatic retry. The author-deletion l
 above covers the production single-account deletion operation, not arbitrary multi-account SQL
 DELETE statements.
 
+Activation and enablement first decide the caller's own request with the override in place:
+viewer access, then the acting-administrator permission, for the same account, profile, device
+and address. When that would deny the caller, as a `permission` override that denies
+`acting_admin` or a `scope` override that revokes `profile_verified` does, nothing is saved and
+the answer is `409 policy_lockout`. Turning an override off is never refused this way. The check
+covers the caller at that moment, so a rule that depends on something that changes later, or one
+that denies a different administrator, can still lock someone out. A person with shell access to
+a node and the server's `DATABASE_URL` then runs `silo policy disable <permission|scope|action>`,
+[as the server's own user](../admin-users-api.md#server-owner). It turns off the enabled override
+of that domain and keeps its versions; running servers apply it at their next policy poll, within
+a minute.
+
 Enablement and activation return HTTP 200 after persistence, including when local application or
 notification fails. `persisted_generation` identifies that commit, while `application.local_applied`
 and `application.loaded_generation` describe the local reload result. `publication_failed` reports

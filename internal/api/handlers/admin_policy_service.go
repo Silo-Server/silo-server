@@ -53,10 +53,10 @@ func (h *PolicyHandler) CreateAdminPolicyVersion(ctx context.Context, id int64, 
 	return h.store.CreateVersion(ctx, id, source, sha256Hex(source), compileErr == nil, diagnostic, author, comment)
 }
 func (h *PolicyHandler) ActivateAdminPolicyVersion(ctx context.Context, id, version, expected int64) (policy.DocumentApplyResult, error) {
-	return policy.NewDocumentService(h.store, h.system).Activate(ctx, id, version, expected)
+	return policy.NewDocumentService(h.store, h.system, h.access).Activate(ctx, id, version, expected)
 }
 func (h *PolicyHandler) SetAdminPolicyEnabled(ctx context.Context, id int64, enabled bool, expected int64) (policy.DocumentApplyResult, error) {
-	return policy.NewDocumentService(h.store, h.system).SetEnabled(ctx, id, enabled, expected)
+	return policy.NewDocumentService(h.store, h.system, h.access).SetEnabled(ctx, id, enabled, expected)
 }
 func (h *PolicyHandler) DeleteAdminPolicyDocument(ctx context.Context, id, expected int64) error {
 	return h.store.DeleteDocumentIfRevision(ctx, id, expected)

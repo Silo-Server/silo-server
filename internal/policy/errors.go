@@ -19,6 +19,9 @@ var (
 	// cost guard: evaluating it exceeded the configured eval budget, so
 	// activating it would convert to request-path failures for every viewer.
 	ErrPolicySlowEval = errors.New("policy evaluation exceeds the eval budget")
+	// ErrPolicyLocksOutAdmin marks a policy source rejected because the
+	// administrator applying it could no longer manage policies once it runs.
+	ErrPolicyLocksOutAdmin = errors.New("policy would stop its administrator from managing policies")
 	// ErrUnknownDecision marks requests for a decision that is not loaded.
 	ErrUnknownDecision = errors.New("unknown policy decision")
 	// ErrCompileFailed marks policy compilation failures with structured issues.

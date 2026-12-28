@@ -22,6 +22,7 @@ type PolicyHandler struct {
 	system          *policy.System
 	store           *policy.PolicyStore
 	decisions       *policy.DecisionRepository
+	access          policy.ManagementAccess
 	editorAvailable func() bool
 }
 
@@ -30,13 +31,14 @@ func NewPolicyHandler(
 	system *policy.System,
 	store *policy.PolicyStore,
 	decisions *policy.DecisionRepository,
+	access policy.ManagementAccess,
 	editorAvailable ...func() bool,
 ) *PolicyHandler {
 	var available func() bool
 	if len(editorAvailable) > 0 {
 		available = editorAvailable[0]
 	}
-	return &PolicyHandler{system: system, store: store, decisions: decisions, editorAvailable: available}
+	return &PolicyHandler{system: system, store: store, decisions: decisions, access: access, editorAvailable: available}
 }
 
 type PolicyCapabilityView struct {
