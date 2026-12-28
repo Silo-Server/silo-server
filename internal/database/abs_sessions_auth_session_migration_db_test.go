@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"slices"
 	"testing"
 	"time"
 
@@ -16,7 +17,7 @@ import (
 
 // An Audiobookshelf sign-in made before tokens recorded their login session
 // stays signed in, under a listed login session of its own that covers all
-// its tokens; the old session, which ended nothing, goes. A sign-in that is
+// its tokens, and has a family, which ties playback to it; the old session, which ended nothing, goes. A sign-in that is
 // already over gets none, and other apps' sessions stay as they were, also
 // one that reports the same device name. Running the migration again, as goose
 // does when recording it failed, changes nothing. It takes several seconds
@@ -101,6 +102,14 @@ func TestABSSessionsAuthSessionMigrationDB(t *testing.T) {
 		if link[token] != want {
 			t.Errorf("%s: session %q, want %q", token, link[token], want)
 		}
+	}
+	var families []string
+	if err := pool.QueryRow(ctx, `SELECT array_agg(COALESCE(family_id, '') ORDER BY token_hash) FROM abs_sessions
+		WHERE auth_session_id IS NOT NULL`).Scan(&families); err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{"fam", "fam", "fam", legacy, legacy}; !slices.Equal(families, want) {
+		t.Errorf("families of the live sign-ins' tokens = %q, want %q", families, want)
 	}
 	rows, err := pool.Query(ctx, `SELECT s.id FROM auth_sessions s WHERE s.revoked_at IS NULL AND s.user_id = 1
 		AND s.expires_at >= COALESCE((SELECT MAX(a.expires_at) FROM abs_sessions a WHERE a.auth_session_id = s.id), s.expires_at)`)

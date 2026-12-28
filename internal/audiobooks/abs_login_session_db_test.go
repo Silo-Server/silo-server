@@ -39,8 +39,8 @@ func absLoginSession(t *testing.T, pool *pgxpool.Pool, userID int) string {
 
 // TestABSSignInEndsWithItsLoginSessionDB: ending the login session a sign-in
 // opened refuses the app's access and refresh tokens, also after it refreshed
-// and within the refresh grace period, and leaves the account's other
-// sign-in alone. Until then the session outlasts the refresh token.
+// and within the refresh grace period, and the playback it opened, and leaves
+// the account's other sign-in alone. Until then the session outlasts the refresh token.
 func TestABSSignInEndsWithItsLoginSessionDB(t *testing.T) {
 	pool, users, user := absTestAccount(t)
 	ctx := t.Context()
@@ -109,8 +109,28 @@ func TestABSSignInEndsWithItsLoginSessionDB(t *testing.T) {
 		}
 	}
 
+	// Playback sessions check their sign-in's family.
+	playbackAllowed := func() bool {
+		t.Helper()
+		var family string
+		if err := pool.QueryRow(ctx, `SELECT DISTINCT family_id FROM abs_sessions WHERE auth_session_id = $1`, lost).Scan(&family); err != nil {
+			t.Fatal(err)
+		}
+		active, err := store.IsSignInFamilyActive(ctx, strconv.Itoa(user.ID), "", family)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return active
+	}
+	if !playbackAllowed() {
+		t.Error("playback refused before the sign-out")
+	}
+
 	if err := svc.RevokeSession(ctx, lost, user.ID); err != nil {
 		t.Fatal(err)
+	}
+	if playbackAllowed() {
+		t.Error("playback still allowed after its login session ended")
 	}
 	for i := range lostAccess {
 		if status := authorize(lostAccess[i]); status != http.StatusUnauthorized {

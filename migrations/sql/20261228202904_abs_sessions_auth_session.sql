@@ -71,7 +71,10 @@ BEGIN
     FROM abs_sign_in_links l
     WHERE a.user_id = l.user_id AND a.profile_id = l.profile_id AND a.family_id = l.family_id;
 
-    UPDATE public.abs_sessions a SET auth_session_id = l.auth_session_id
+    -- These get a family too, named after the session: a playback session
+    -- records its sign-in's family, and without one it would play on after the
+    -- login session ends.
+    UPDATE public.abs_sessions a SET auth_session_id = l.auth_session_id, family_id = l.auth_session_id
     FROM abs_sign_in_links l
     WHERE a.user_id = l.user_id AND a.profile_id = l.profile_id
       AND a.family_id IS NULL AND l.family_id IS NULL AND a.created_at = l.stored_at;
