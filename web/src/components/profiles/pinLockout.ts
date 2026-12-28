@@ -10,7 +10,11 @@ export function pinLockoutMessage(error: unknown): string | null {
   if (!(error instanceof V2ProblemError) || error.status !== 429) {
     return null;
   }
-  const seconds = error.retryAfterSeconds;
+  return pinLockoutText(error.retryAfterSeconds);
+}
+
+/** The lockout message for a wait in seconds, or for an unknown one. */
+export function pinLockoutText(seconds: number | null): string {
   if (seconds === null) {
     return t("web.profiles.pin.lockedLater");
   }

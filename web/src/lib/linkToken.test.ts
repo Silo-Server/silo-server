@@ -9,6 +9,7 @@ it.each([
   ["a link in the old path form", "/reset-password/tok-1", "/reset-password"],
   ["an invitation", "/invite#tok-1", "/invite"],
   ["an old-form invitation", "/invite/tok-1", "/invite"],
+  ["a TV's PIN request", "/unlock#tok-1", "/unlock"],
 ])("takes the token of %s out of the address and keeps it for the entry", (_name, link, page) => {
   window.history.replaceState({ idx: 3 }, "", link);
   expect(moveLinkTokenOutOfAddress()).toBe(true);

@@ -57,15 +57,36 @@ export function buildDeviceDeepLink(
   pageOrigin: string,
   code: string,
 ): string | null {
+  return buildCodeDeepLink("device", serverId, pageOrigin, code.replace(/[^A-Za-z0-9]/g, ""));
+}
+
+/**
+ * Builds the silo:// deep link that enters a TV's profile PIN in the app:
+ * `silo://pin?server=<server_id>&url=<origin>&code=<code>`. Same parameters
+ * as the device link, with the code exactly as the TV's QR code carries it.
+ */
+export function buildPinDeepLink(
+  serverId: string | undefined,
+  pageOrigin: string,
+  code: string,
+): string | null {
+  return buildCodeDeepLink("pin", serverId, pageOrigin, code);
+}
+
+function buildCodeDeepLink(
+  host: string,
+  serverId: string | undefined,
+  pageOrigin: string,
+  code: string,
+): string | null {
   const origin = httpOrigin(pageOrigin);
-  const compact = code.replace(/[^A-Za-z0-9]/g, "");
-  if (!origin || !compact) return null;
+  if (!origin || !code) return null;
   const query = [
     serverId ? `server=${encodeURIComponent(serverId)}` : "",
     `url=${encodeURIComponent(origin)}`,
-    `code=${encodeURIComponent(compact)}`,
+    `code=${encodeURIComponent(code)}`,
   ].filter(Boolean);
-  return `silo://device?${query.join("&")}`;
+  return `silo://${host}?${query.join("&")}`;
 }
 
 /** The origin of an http(s) page the apps can talk to, or null. */
