@@ -2776,6 +2776,11 @@ func (f *Fetcher) fetchRecentTVItems(ctx context.Context, tvLibraryIDs []int, li
 	if err != nil {
 		return nil, false, err
 	}
+	for _, item := range episodeItems {
+		if parent := item.ParentArtwork; parent != nil {
+			catalog.UseSeriesPoster(item, parent.SeriesPosterPath, parent.SeriesPosterThumbhash)
+		}
+	}
 	itemByKey := make(map[string]*models.MediaItem, len(seriesItems)+len(episodeItems))
 	for _, item := range append(seriesItems, episodeItems...) {
 		itemByKey[item.Type+"\x00"+item.ContentID] = item
@@ -3853,6 +3858,11 @@ func watchActivityQuery(s ResolvedSection, libraryID *int, libraryIDs []int, fil
 	args = append(args, scope.interval)
 	argIdx++
 	conditions = append(conditions, catalog.HistoryCountsAsWatchedSQL("uwh"))
+	if scope.rank == rankByViewers || scope.rank == rankByPlays {
+		// Rank by plays finished on this server, the rows the top-activity stats
+		// count. The profile feed still includes marks and imports.
+		conditions = append(conditions, "uwh.completed AND COALESCE(uwh.source, 'legacy') IN ('legacy', 'playback')")
+	}
 
 	if scope.userID > 0 {
 		conditions = append(conditions, fmt.Sprintf("uwh.user_id = $%d", argIdx))

@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"flag"
+	"net/http"
 	"os"
 	"regexp"
 	"testing"
@@ -74,12 +75,17 @@ func TestMediaRouteManifest(t *testing.T) {
 }
 
 // A media route the session quota counted would refuse playback or a download
-// mid-transfer once a session spent its hour, so every declared route must be
-// one ratelimit.IsQuotaExemptPath exempts; the API calls beside them must not be.
+// mid-transfer once a session spent its hour. Every media route that uses
+// a login session must be exempt, unlike the API calls beside it.
 func TestSessionQuotaExemptsMediaRoutes(t *testing.T) {
 	param := regexp.MustCompile(`\{[^}]+\}`)
 	for _, routes := range [][]streamtelemetry.MediaRoute{nativeMediaRoutes, playbackV2MediaRoutes} {
 		for _, route := range routes {
+			// This public route uses the live grant's budget in admitFetch.
+			// It has no login session to charge.
+			if route.Method == http.MethodGet && route.Pattern == liveSegmentPattern {
+				continue
+			}
 			path := param.ReplaceAllString(route.Pattern, "x")
 			if !ratelimit.IsQuotaExemptPath(path) {
 				t.Errorf("%s %s is a media route the session quota would count", route.Method, route.Pattern)

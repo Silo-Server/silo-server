@@ -113,13 +113,13 @@ func (r *EpisodeLibraryRepository) reconcileFolderMembershipOnce(ctx context.Con
 
 // restoreFolderEpisodeMembershipSQL adds the missing memberships that the
 // present episode files in folder $1 imply and returns their series.
-var restoreFolderEpisodeMembershipSQL = restoreEpisodeMembershipSQL("")
+var restoreFolderEpisodeMembershipSQL = restoreEpisodeMembershipSQL("mf.media_folder_id = $1")
 
 // restoreLockedEpisodeMembershipSQL is restoreFolderEpisodeMembershipSQL
 // limited to the series in $2, the ones the caller holds locked.
-var restoreLockedEpisodeMembershipSQL = restoreEpisodeMembershipSQL("AND e.series_id = ANY($2::text[])")
+var restoreLockedEpisodeMembershipSQL = restoreEpisodeMembershipSQL("mf.media_folder_id = $1 AND e.series_id = ANY($2::text[])")
 
-func restoreEpisodeMembershipSQL(seriesPredicate string) string {
+func restoreEpisodeMembershipSQL(filePredicate string) string {
 	return `
 	WITH inserted AS (
 		INSERT INTO episode_libraries (
@@ -131,10 +131,9 @@ func restoreEpisodeMembershipSQL(seriesPredicate string) string {
 		       (array_agg(mf.first_seen_scan_run_id ORDER BY mf.created_at ASC, mf.id ASC))[1]
 		FROM media_files mf
 		JOIN episodes e ON e.content_id = mf.episode_id
-		WHERE mf.media_folder_id = $1
+		WHERE ` + filePredicate + `
 		  AND mf.missing_since IS NULL
 		  AND mf.episode_id IS NOT NULL
-		  ` + seriesPredicate + `
 		  AND NOT EXISTS (
 			SELECT 1 FROM episode_libraries el
 			WHERE el.episode_id = mf.episode_id

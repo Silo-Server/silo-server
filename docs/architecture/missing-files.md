@@ -404,6 +404,9 @@ one must finish. They need no migration.
 
 A full video scan defers its missing pass until every root is walked, so a
 file restored meanwhile needs a newer sighting than the scan's inventory time.
+Both the missing pass and confirmed empty-root deletion check the file's owner
+when they write. A transfer can take its timestamp before the inventory starts
+and commit after the walk has read the previous owner.
 The full scan holds a shared advisory lock for its library
 (`FileRepository.holdFullScanInventory`) from before it reads that time until
 its last cleanup, on a session outside the query pool so that a

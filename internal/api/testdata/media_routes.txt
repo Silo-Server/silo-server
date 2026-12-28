@@ -1328,7 +1328,7 @@ GET /api/v2/tv/home-rows	non-media
 PUT /api/v2/tv/home-rows	non-media
 GET /api/v2/tv/live/s/{token}/e/{epoch}/index.m3u8	non-media
 HEAD /api/v2/tv/live/s/{token}/e/{epoch}/index.m3u8	non-media
-GET /api/v2/tv/live/s/{token}/e/{epoch}/{segment}	non-media
+GET /api/v2/tv/live/s/{token}/e/{epoch}/{segment}	media	playback	viewer_egress	true	true
 HEAD /api/v2/tv/live/s/{token}/e/{epoch}/{segment}	non-media
 GET /api/v2/tv/live/s/{token}/master.m3u8	non-media
 HEAD /api/v2/tv/live/s/{token}/master.m3u8	non-media
@@ -2732,7 +2732,7 @@ GET /api/v2/tv/home-rows	non-media
 PUT /api/v2/tv/home-rows	non-media
 GET /api/v2/tv/live/s/{token}/e/{epoch}/index.m3u8	non-media
 HEAD /api/v2/tv/live/s/{token}/e/{epoch}/index.m3u8	non-media
-GET /api/v2/tv/live/s/{token}/e/{epoch}/{segment}	non-media
+GET /api/v2/tv/live/s/{token}/e/{epoch}/{segment}	media	playback	viewer_egress	true	true
 HEAD /api/v2/tv/live/s/{token}/e/{epoch}/{segment}	non-media
 GET /api/v2/tv/live/s/{token}/master.m3u8	non-media
 HEAD /api/v2/tv/live/s/{token}/master.m3u8	non-media

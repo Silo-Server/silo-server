@@ -5,6 +5,7 @@ import (
 	"compress/gzip"
 	"context"
 	"encoding/json"
+	jsonv2 "encoding/json/v2"
 	"errors"
 	"fmt"
 	"io"
@@ -870,8 +871,9 @@ func fileUpsertRow(file FileRecord) []any {
 func fileTracksJSON(file FileRecord) (video, audio, subtitles, external []byte) {
 	video, _ = json.Marshal(file.VideoTracks)
 	audio, _ = json.Marshal(file.AudioTracks)
-	subtitles, _ = json.Marshal(file.SubtitleTracks)
-	external, _ = json.Marshal(file.ExternalSubtitles)
+	// Match the scanner's storage format without changing the exported bundle.
+	subtitles, _ = jsonv2.Marshal(file.SubtitleTracks, json.DefaultOptionsV1(), jsonv2.OmitZeroStructFields(true))
+	external, _ = jsonv2.Marshal(file.ExternalSubtitles, json.DefaultOptionsV1(), jsonv2.OmitZeroStructFields(true))
 	return video, audio, subtitles, external
 }
 
@@ -1344,10 +1346,6 @@ func (s *Service) replacePeople(ctx context.Context, tx pgx.Tx, people []PersonR
 
 	contentIDs := mapKeys(shouldReplace)
 	sort.Strings(contentIDs)
-	if err := clearImportedPeople(ctx, tx, contentIDs); err != nil {
-		return err
-	}
-
 	filtered := make([]PersonRecord, 0, len(people))
 	tmdbIDs := make([]string, 0, len(people))
 	imdbIDs := make([]string, 0, len(people))
@@ -1369,6 +1367,9 @@ func (s *Service) replacePeople(ctx context.Context, tx pgx.Tx, people []PersonR
 	}
 
 	if len(filtered) == 0 {
+		if err := clearImportedPeople(ctx, tx, contentIDs); err != nil {
+			return err
+		}
 		result.CreditsReplaced += len(contentIDs)
 		return nil
 	}
@@ -1376,12 +1377,12 @@ func (s *Service) replacePeople(ctx context.Context, tx pgx.Tx, people []PersonR
 	// Another writer can give a loaded person a conflicting ID before the
 	// import writes to them, which leaves that row out of the update, or take a
 	// TMDB or IMDb ID the import is about to store, which the unique index
-	// refuses. Either way, roll the people back to a savepoint and resolve the
-	// credits against what is stored.
+	// refuses. Either way, roll the people and credits back to a savepoint and
+	// resolve the credits against what is stored.
 	const attempts = 3
 	for attempt := 1; ; attempt++ {
 		err := pgx.BeginFunc(ctx, tx, func(sp pgx.Tx) error {
-			return writeImportPeople(ctx, sp, filtered, tmdbIDs, imdbIDs, nameKeys)
+			return writeImportPeople(ctx, sp, contentIDs, filtered, tmdbIDs, imdbIDs, nameKeys)
 		})
 		if err == nil {
 			break
@@ -1407,9 +1408,9 @@ func isPersonIDTaken(err error) bool {
 		(pgErr.ConstraintName == "idx_people_tmdb_id" || pgErr.ConstraintName == "idx_people_imdb_id")
 }
 
-// writeImportPeople resolves each credit to a stored or new person and writes
-// the people and their credits.
-func writeImportPeople(ctx context.Context, tx pgx.Tx, credits []PersonRecord, tmdbIDs, imdbIDs, nameKeys []string) error {
+// writeImportPeople resolves each credit to a stored or new person, writes the
+// people, and replaces the credits of the titles in contentIDs.
+func writeImportPeople(ctx context.Context, tx pgx.Tx, contentIDs []string, credits []PersonRecord, tmdbIDs, imdbIDs, nameKeys []string) error {
 	byTMDB, byIMDb, byName, err := loadExistingImportPeople(ctx, tx, tmdbIDs, imdbIDs, nameKeys)
 	if err != nil {
 		return err
@@ -1425,7 +1426,7 @@ func writeImportPeople(ctx context.Context, tx pgx.Tx, credits []PersonRecord, t
 		character string
 	}
 	seenItemPeople := make(map[itemPersonKey]struct{}, len(credits))
-	itemPeopleRows := make([][]any, 0, len(credits))
+	creditsByItem := make(map[string][]importCredit)
 	for _, rec := range credits {
 		person, resolveErr := resolveImportPerson(rec, byTMDB, byIMDb, byName, &newPeople, updatedPeople)
 		if resolveErr != nil {
@@ -1445,13 +1446,9 @@ func writeImportPeople(ctx context.Context, tx pgx.Tx, credits []PersonRecord, t
 		if idErr != nil {
 			return fmt.Errorf("generating item_people id for %s: %w", rec.ContentID, idErr)
 		}
-		itemPeopleRows = append(itemPeopleRows, []any{
-			itemPersonID,
-			rec.ContentID,
-			person.ID,
-			rec.Kind,
-			rec.Character,
-			rec.SortOrder,
+		creditsByItem[rec.ContentID] = append(creditsByItem[rec.ContentID], importCredit{
+			id: itemPersonID, personID: person.ID, kind: rec.Kind,
+			character: rec.Character, sortOrder: rec.SortOrder,
 		})
 	}
 
@@ -1461,7 +1458,7 @@ func writeImportPeople(ctx context.Context, tx pgx.Tx, credits []PersonRecord, t
 	if err := bulkUpdatePeople(ctx, tx, updatedPeople); err != nil {
 		return err
 	}
-	return bulkInsertItemPeople(ctx, tx, itemPeopleRows)
+	return replaceImportCredits(ctx, tx, contentIDs, creditsByItem)
 }
 
 // acceptedEmbeddings returns the bundle embeddings from this installation's
@@ -2055,6 +2052,95 @@ func bulkUpdatePeople(ctx context.Context, tx pgx.Tx, people map[int64]*importPe
 	}
 	if updated != int64(len(rows)) {
 		return errImportPersonChanged
+	}
+	return nil
+}
+
+type importCredit struct {
+	id, personID int64
+	kind         int
+	character    string
+	sortOrder    int
+}
+
+// replaceImportCredits keeps a title's credits together so the delete can
+// distinguish a missing credit from one in the next batch.
+func replaceImportCredits(ctx context.Context, tx pgx.Tx, contentIDs []string, byItem map[string][]importCredit) error {
+	type position struct{ kind, order int }
+	counts := make(map[position]int)
+	var ids, personIDs, ties []int64
+	var owners, characters []string
+	var kinds, orders []int
+	for len(contentIDs) > 0 {
+		// A single cast can exceed the batch limit. Clear that title once
+		// and restore it in bounded inserts, as on older imports.
+		if first := contentIDs[0]; len(byItem[first]) > catalogImportBatchSize {
+			if err := clearImportedPeople(ctx, tx, contentIDs[:1]); err != nil {
+				return err
+			}
+			if err := inChunks(byItem[first], catalogImportBatchSize, func(chunk []importCredit) error {
+				rows := rowsOf(func(c importCredit) []any {
+					return []any{c.id, first, c.personID, c.kind, c.character, c.sortOrder}
+				})(chunk)
+				return bulkInsertItemPeople(ctx, tx, rows)
+			}); err != nil {
+				return err
+			}
+			contentIDs = contentIDs[1:]
+			continue
+		}
+
+		ids, personIDs, ties = ids[:0], personIDs[:0], ties[:0]
+		owners, characters = owners[:0], characters[:0]
+		kinds, orders = kinds[:0], orders[:0]
+		n := 0
+		for n < len(contentIDs) && n < catalogImportBatchSize {
+			owner := contentIDs[n]
+			credits := byItem[owner]
+			if len(ids)+len(credits) > catalogImportBatchSize {
+				break
+			}
+			n++
+			clear(counts)
+			for _, c := range credits {
+				counts[position{c.kind, c.sortOrder}]++
+			}
+			for _, c := range credits {
+				ids = append(ids, c.id)
+				owners = append(owners, owner)
+				personIDs = append(personIDs, c.personID)
+				kinds = append(kinds, c.kind)
+				characters = append(characters, c.character)
+				orders = append(orders, c.sortOrder)
+				// The admin listing and book readers break ties within
+				// a kind by credit ID. Give those credits their new IDs.
+				if counts[position{c.kind, c.sortOrder}] > 1 {
+					ties = append(ties, c.id)
+				}
+			}
+		}
+		if _, err := tx.Exec(ctx, `
+			WITH incoming AS (
+				SELECT * FROM unnest($2::bigint[], $3::text[], $4::bigint[], $5::smallint[], $6::text[], $7::int[])
+					AS t(id, content_id, person_id, kind, character, sort_order)
+			), removed AS (
+				DELETE FROM item_people ip
+				WHERE ip.content_id = ANY($1::text[])
+				  AND NOT EXISTS (
+					SELECT 1 FROM incoming i WHERE i.content_id = ip.content_id
+					  AND i.person_id = ip.person_id AND i.kind = ip.kind AND i.character = ip.character
+				  )
+			)
+			INSERT INTO item_people (id, content_id, person_id, kind, character, sort_order)
+			SELECT id, content_id, person_id, kind, character, sort_order FROM incoming
+			ON CONFLICT (content_id, person_id, kind, character) DO UPDATE
+				SET id = EXCLUDED.id, sort_order = EXCLUDED.sort_order
+				WHERE item_people.sort_order IS DISTINCT FROM EXCLUDED.sort_order
+				   OR EXCLUDED.id IN (SELECT unnest($8::bigint[]))`,
+			contentIDs[:n], ids, owners, personIDs, kinds, characters, orders, ties); err != nil {
+			return fmt.Errorf("replacing imported credits: %w", err)
+		}
+		contentIDs = contentIDs[n:]
 	}
 	return nil
 }
