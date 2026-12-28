@@ -14,6 +14,7 @@ import lightChoices from "@/assets/setup/light-choices.webp";
 import lightMedia from "@/assets/setup/light-media.webp";
 import lightTop from "@/assets/setup/light-top.webp";
 import "@/styles/setup.css";
+import "@/styles/setup-dialogs.css";
 
 import { StageContext, type SetupScene, type SetupStep, type ShowScene } from "./setupScene";
 import { fitSlotText, SLOT_LINE_HEIGHT } from "./slotText";

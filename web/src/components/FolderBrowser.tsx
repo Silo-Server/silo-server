@@ -201,7 +201,10 @@ export default function FolderBrowser({
             </p>
           ) : null}
 
-          <div className="border-border/60 overflow-hidden rounded-md border">
+          <div
+            data-slot="folder-list"
+            className="border-border/60 overflow-hidden rounded-md border"
+          >
             <div className="border-border/60 flex items-center justify-between border-b px-3 py-2 text-sm">
               <div className="min-w-0 overflow-x-auto">
                 <p className="font-medium">{t("web.admin.common.folderBrowser.currentFolder")}</p>
@@ -262,6 +265,8 @@ export default function FolderBrowser({
                     return (
                       <div
                         key={entry.path}
+                        data-slot="folder-row"
+                        data-selected={isSelected || undefined}
                         className={`flex items-center gap-0 rounded-md transition-colors ${
                           isSelected ? "bg-primary/10 ring-primary/30 ring-1" : "hover:bg-muted/60"
                         }`}
@@ -281,6 +286,7 @@ export default function FolderBrowser({
                           }
                         >
                           <div
+                            data-slot="folder-check"
                             className={`flex h-4 w-4 items-center justify-center rounded border transition-colors ${
                               isSelected
                                 ? "border-primary bg-primary text-primary-foreground"

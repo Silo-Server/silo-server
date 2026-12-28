@@ -24,6 +24,10 @@
   --input-base: #5d6476;
   --surface-raised-base: #0b0e17;
   --ring: #6f93ff;
+  /* Shared settings parts mark things in violet; here what is on is white. */
+  --settings-accent: #f4f5f8;
+  --settings-accent-soft: rgb(255 255 255 / 0.06);
+  --settings-accent-line: rgb(255 255 255 / 0.2);
 }
 
 .setup {
@@ -463,7 +467,9 @@
 
 /* ── Controls ─────────────────────────────────────────────────── */
 
-.setup [data-slot="button"][data-size="lg"] {
+/* From the root, so dialogs, which open outside the page, get them too. */
+
+:root:has(.setup) [data-slot="button"][data-size="lg"] {
   height: 3rem;
   padding-inline: 1.5rem;
   border-radius: 0.625rem;
@@ -471,58 +477,58 @@
   font-weight: var(--font-weight-semibold, 600);
 }
 
-.setup [data-slot="button"][data-size="lg"][data-variant="ghost"] {
+:root:has(.setup) [data-slot="button"][data-size="lg"][data-variant="ghost"] {
   padding-inline: 1rem;
   color: color-mix(in srgb, var(--foreground) 78%, transparent);
 }
 
 /* Focus draws its ring with the same property. */
-.setup [data-slot="button"][data-variant="default"]:not(:focus-visible) {
+:root:has(.setup) [data-slot="button"][data-variant="default"]:not(:focus-visible) {
   box-shadow:
     inset 0 1px 0 rgb(255 255 255 / 0.18),
     0 1px 2px rgb(0 0 0 / 0.4);
 }
 
-.setup [data-slot="button"][data-variant="outline"] {
+:root:has(.setup) [data-slot="button"][data-variant="outline"] {
   background: rgb(255 255 255 / 0.045);
 }
 
-.setup [data-slot="button"][data-variant="outline"]:hover {
+:root:has(.setup) [data-slot="button"][data-variant="outline"]:hover {
   background: rgb(255 255 255 / 0.08);
 }
 
-.setup :is([data-slot="input"], [data-slot="select-trigger"]) {
+:root:has(.setup) :is([data-slot="input"], [data-slot="select-trigger"]) {
   border-radius: 0.5625rem;
   background: rgb(11 14 23 / 0.88);
 }
 
 /* What is on is white. Blue is kept for the one button that goes on. */
-.setup [data-slot="checkbox"][data-state="checked"] {
+:root:has(.setup) [data-slot="checkbox"][data-state="checked"] {
   border-color: var(--foreground);
   background: var(--foreground);
   color: var(--background);
 }
 
-.setup [data-slot="checkbox"] {
+:root:has(.setup) [data-slot="checkbox"] {
   border-radius: 0.375rem;
 }
 
-.setup [data-slot="switch"] {
+:root:has(.setup) [data-slot="switch"] {
   width: 2.75rem;
   height: 1.5rem;
   padding-inline: 2px;
 }
 
-.setup [data-slot="switch-thumb"] {
+:root:has(.setup) [data-slot="switch-thumb"] {
   width: 1.125rem;
   height: 1.125rem;
 }
 
-.setup [data-slot="switch"][data-state="checked"] {
+:root:has(.setup) [data-slot="switch"][data-state="checked"] {
   background: var(--foreground);
 }
 
-.setup [data-slot="switch-thumb"][data-state="checked"] {
+:root:has(.setup) [data-slot="switch-thumb"][data-state="checked"] {
   background: var(--background);
   translate: calc(1.25rem * var(--dir-sign));
 }

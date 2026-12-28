@@ -254,6 +254,7 @@ function TypeCard({
     <button
       type="button"
       role="radio"
+      data-slot="choice-card"
       aria-checked={selected}
       onClick={onSelect}
       className={cn(
@@ -263,6 +264,7 @@ function TypeCard({
     >
       <span
         aria-hidden="true"
+        data-slot="monogram"
         className={cn(
           "grid size-8 shrink-0 place-items-center rounded-md text-xs font-bold",
           monogram[1],
@@ -359,7 +361,10 @@ function AddAIProviderSteps({
     return (
       <>
         <DialogHeader>
-          <p className="text-xs font-semibold tracking-wide text-[var(--settings-accent)] uppercase">
+          <p
+            data-slot="dialog-step"
+            className="text-xs font-semibold tracking-wide text-[var(--settings-accent)] uppercase"
+          >
             {t("web.admin.settings.ai.providers.step", { current: "2", total: "2" })}
           </p>
           {/* A flex title ignores the header's text-center, so center it on phones. */}
@@ -387,7 +392,10 @@ function AddAIProviderSteps({
   return (
     <>
       <DialogHeader>
-        <p className="text-xs font-semibold tracking-wide text-[var(--settings-accent)] uppercase">
+        <p
+          data-slot="dialog-step"
+          className="text-xs font-semibold tracking-wide text-[var(--settings-accent)] uppercase"
+        >
           {t("web.admin.settings.ai.providers.step", { current: "1", total: "2" })}
         </p>
         <DialogTitle>{t("web.admin.settings.ai.providers.addTitle")}</DialogTitle>
@@ -615,6 +623,7 @@ function ProviderPanel({
                 <button
                   key={capability}
                   type="button"
+                  data-slot="choice-chip"
                   aria-pressed={on}
                   disabled={locked}
                   onClick={() =>

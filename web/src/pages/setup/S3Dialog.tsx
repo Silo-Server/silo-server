@@ -125,7 +125,7 @@ function S3Form({
       </DialogHeader>
       <form
         noValidate
-        className="-mx-6 min-h-0 overflow-y-auto px-6 pt-1"
+        className="setup-dialog-scroll"
         onSubmit={(event) => {
           event.preventDefault();
           if (!busy) void submit();
@@ -211,19 +211,22 @@ function S3Form({
             </div>
           </div>
         </fieldset>
-        {error ? (
-          <p role="alert" className="text-destructive mt-4 text-sm wrap-anywhere">
-            {error}
-          </p>
-        ) : null}
-        <DialogFooter className="mt-6">
-          <Button type="button" variant="ghost" disabled={busy} onClick={onCancel}>
-            {t("common.cancel")}
-          </Button>
-          <Button type="submit" disabled={busy}>
-            {busy ? t("web.admin.common.connectionCheck.checking") : t("web.setup.s3.submit")}
-          </Button>
-        </DialogFooter>
+        {/* Stays in view while the fields scroll behind it. */}
+        <div className="setup-dialog-end">
+          {error ? (
+            <p role="alert" className="text-destructive text-sm wrap-anywhere">
+              {error}
+            </p>
+          ) : null}
+          <DialogFooter>
+            <Button type="button" variant="ghost" disabled={busy} onClick={onCancel}>
+              {t("common.cancel")}
+            </Button>
+            <Button type="submit" disabled={busy}>
+              {busy ? t("web.admin.common.connectionCheck.checking") : t("web.setup.s3.submit")}
+            </Button>
+          </DialogFooter>
+        </div>
       </form>
     </>
   );
