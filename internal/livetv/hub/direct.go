@@ -23,7 +23,7 @@ func fitsDirect(in *ingest, v *viewer) bool {
 // directRing is the ring a viewer is given the stream from as it came.
 func directRing(in *ingest, v *viewer) (*Ring, bool) {
 	ring, ok := in.ring.(*Ring)
-	return ring, ok && v.caps.TakesDirect(in.latest) && !ring.reformed()
+	return ring, ok && v.caps.TakesDirect(in.latest) && ring.fits(v.caps.Direct.Interlaced)
 }
 
 // allTakeDirect reports that everyone who waits for the stream is given it as it
@@ -68,7 +68,7 @@ func (h *Hub) SessionReader(ctx context.Context, sessionID string, delay livetv.
 			latest := in.found.Load()
 			return p.Video.Codec == latest.VideoCodec && p.Audio.Codec == latest.AudioCodec && !p.Others && !p.Encrypted
 		}
-		v.reading = ring.DirectReader(min(h.behindLocked(in, delay), most), most, accepts)
+		v.reading = ring.DirectReader(min(h.behindLocked(in, delay), most), most, v.caps.Direct.Interlaced, accepts)
 		return v.reading, nil
 	}
 	h.detachLocked(sessionID)

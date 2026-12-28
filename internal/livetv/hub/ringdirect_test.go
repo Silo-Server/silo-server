@@ -45,7 +45,7 @@ func drain(t *testing.T, rr livetv.RingReader) (all []byte, err error) {
 }
 
 func direct(r *Ring, behind time.Duration) livetv.RingReader {
-	return r.DirectReader(behind, time.Hour, func(mpegts.Program) bool { return true })
+	return r.DirectReader(behind, time.Hour, true, func(mpegts.Program) bool { return true })
 }
 
 // pictures counts the keyframes given.
@@ -165,7 +165,7 @@ func TestADirectReaderKeepsToItsLimit(t *testing.T) {
 	for s := 2; s < 33; s++ { // no picture to begin with for half a minute
 		writeAll(t, r, cat(clocked(float64(s)), pUnit()))
 	}
-	rr := r.DirectReader(8*time.Second, 20*time.Second, all)
+	rr := r.DirectReader(8*time.Second, 20*time.Second, true, all)
 	if got, err := drain(t, rr); len(got) > 0 || !errors.Is(err, context.DeadlineExceeded) {
 		t.Fatalf("given %d bytes of an old picture, %v", len(got), err)
 	}
@@ -173,7 +173,7 @@ func TestADirectReaderKeepsToItsLimit(t *testing.T) {
 	if got, _ := drain(t, rr); pictures(got) != 2 {
 		t.Errorf("%d groups once there are new ones", pictures(got))
 	}
-	slow := r.DirectReader(time.Second, 500*time.Millisecond, all)
+	slow := r.DirectReader(time.Second, 500*time.Millisecond, true, all)
 	if _, err := slow.Next(t.Context()); err != nil {
 		t.Fatal(err)
 	}
@@ -216,7 +216,7 @@ func TestADirectReaderEndsWithTheStreamThatWasFound(t *testing.T) {
 	// The first map is not what the probe found.
 	r := NewRingOf(livetv.RingBytes)
 	groups(t, r, 0, 2)
-	rr := r.DirectReader(0, time.Hour, func(p mpegts.Program) bool { return p.Video.Codec == livetv.VideoHEVC })
+	rr := r.DirectReader(0, time.Hour, true, func(p mpegts.Program) bool { return p.Video.Codec == livetv.VideoHEVC })
 	if _, err := rr.Next(t.Context()); !errors.Is(err, io.EOF) || !r.reformed() {
 		t.Errorf("another stream than was found: %v, noticed %v", err, r.reformed())
 	}
@@ -271,9 +271,10 @@ func mpeg2Header(chroma byte) []byte {
 	return []byte{0, 0, 1, 0xb3, 0x78, 0x04, 0x38, 0x35, 0, 0, 1, 0xb5, 0x14, 0x80 | chroma<<1, 0, 1, 0}
 }
 
-// h264Size is a sequence parameter set of 1920x1088 pictures, of frames or fields.
-func h264Size(interlaced bool) []byte {
-	rest := "1" + "1" + "011" + "010" + "0" + "0000001111000" // ids, order, references, 120 blocks wide
+// h264Size is the sequence parameter set id (0 or 1) of 1920x1088 pictures, of
+// frames or fields.
+func h264Size(id int, interlaced bool) []byte {
+	rest := []string{"1", "010"}[id] + "1" + "011" + "010" + "0" + "0000001111000" // order, references, 120 blocks wide
 	if interlaced {
 		rest += "00000100010" + "0" + "0" // 34 pairs high, fields
 	} else {
@@ -293,24 +294,30 @@ func h264Size(interlaced bool) []byte {
 	return out
 }
 
-// A channel that turns to interlaced pictures of the same size is not what a player
-// of frames alone took.
-func TestAnotherScanEndsADirectStream(t *testing.T) {
-	unit := func(interlaced bool) []byte {
-		return pes(videoPID, cat(aud, h264Size(interlaced), pps, idrSlice), false)
-	}
+// A channel that goes to interlaced pictures and back plays on for a player that
+// takes both, and ends for one that takes whole pictures alone. A parameter set
+// that no picture uses changes nothing.
+func TestAnotherScanEndsADirectStreamForWhoDoesNotTakeIt(t *testing.T) {
+	unit := func(sets ...[]byte) []byte { return pes(videoPID, cat(aud, cat(sets...), pps, idrSlice), false) }
+	frames, fields, unused := h264Size(0, false), h264Size(0, true), h264Size(1, true)
 	r := NewRingOf(livetv.RingBytes)
-	writeAll(t, r, tables(streamTypeH264), unit(false), unit(false), pUnit())
-	if r.scanner.width != 1920 || r.scanner.height != 1088 || r.reformed() {
-		t.Fatalf("read as %dx%d, reformed %t", r.scanner.width, r.scanner.height, r.reformed())
+	writeAll(t, r, tables(streamTypeH264), unit(frames), unit(frames, unused), pUnit())
+	if r.scanner.width != 1920 || r.scanner.height != 1088 || !r.fits(false) {
+		t.Fatalf("read as %dx%d, fits %t", r.scanner.width, r.scanner.height, r.fits(false))
 	}
-	rr := direct(r, time.Hour)
-	if _, err := rr.Next(t.Context()); err != nil {
-		t.Fatal(err)
+	both := direct(r, time.Hour)
+	framesOnly := r.DirectReader(time.Hour, time.Hour, false, func(mpegts.Program) bool { return true })
+	for _, rr := range []livetv.RingReader{both, framesOnly} {
+		if got, err := drain(t, rr); pictures(got) != 2 || !errors.Is(err, context.DeadlineExceeded) {
+			t.Fatalf("%d pictures, %v", pictures(got), err)
+		}
 	}
-	writeAll(t, r, unit(true), pUnit())
-	if _, err := drain(t, rr); !errors.Is(err, io.EOF) || !r.reformed() {
-		t.Errorf("%v, noticed %t", err, r.reformed())
+	writeAll(t, r, unit(fields), unit(frames), pUnit())
+	if got, err := drain(t, both); pictures(got) != 2 || !errors.Is(err, context.DeadlineExceeded) || !r.fits(true) {
+		t.Errorf("who takes both: %d pictures, %v", pictures(got), err)
+	}
+	if _, err := drain(t, framesOnly); !errors.Is(err, io.EOF) || r.fits(false) {
+		t.Errorf("who takes frames alone: %v", err)
 	}
 }
 
@@ -330,6 +337,9 @@ func TestADamagedPacketEndsNoDirectStream(t *testing.T) {
 	if _, err := drain(t, rr); !errors.Is(err, context.DeadlineExceeded) || r.reformed() {
 		t.Errorf("%v, reformed %t", err, r.reformed())
 	}
+	if got, _ := drain(t, r.Reader()); bytes.Contains(got, damaged) {
+		t.Error("a new reader begins with the damaged packet")
+	}
 }
 
 // Without a clock in the stream, a picture is as old as its arrival.
@@ -342,7 +352,7 @@ func TestADirectReaderKeepsToItsLimitWithoutAClock(t *testing.T) {
 		unclocked()
 	}
 	time.Sleep(600 * time.Millisecond) //nolint:forbidigo // the blocks have to age
-	rr := r.DirectReader(0, 500*time.Millisecond, func(mpegts.Program) bool { return true })
+	rr := r.DirectReader(0, 500*time.Millisecond, true, func(mpegts.Program) bool { return true })
 	if got, err := drain(t, rr); len(got) > 0 || !errors.Is(err, context.DeadlineExceeded) {
 		t.Fatalf("%d old bytes, %v", len(got), err)
 	}

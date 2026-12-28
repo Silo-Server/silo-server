@@ -79,7 +79,11 @@ func (h *Handler) stream(w http.ResponseWriter, r *http.Request, hub livetv.Hub,
 	block, err := next()
 	if late := !first.Stop(); late || err != nil {
 		refusal := answerStarting
-		if errors.Is(err, livetv.ErrSessionEnded) || !late && !hub.IsAttached(session.ID) {
+		switch {
+		case errors.Is(err, livetv.ErrCheckUnavailable):
+			h.warn(ctx, "check", session.ID, err)
+			refusal = answerUnavailable
+		case errors.Is(err, livetv.ErrSessionEnded), !late && !hub.IsAttached(session.ID):
 			refusal = answerSessionEnded
 		}
 		h.refuse(w, r, refusal)

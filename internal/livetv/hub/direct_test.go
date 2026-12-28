@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"slices"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -24,6 +25,7 @@ func TestWhoTakesAStreamAsItCame(t *testing.T) {
 	}
 	for name, change := range map[string]func(*livetv.StreamInfo, *livetv.ClientCapabilities){
 		"other programs":      func(i *livetv.StreamInfo, _ *livetv.ClientCapabilities) { i.OtherPrograms = true },
+		"no height":           func(i *livetv.StreamInfo, _ *livetv.ClientCapabilities) { i.Height = 0 },
 		"unknown picture":     func(i *livetv.StreamInfo, _ *livetv.ClientCapabilities) { i.BitDepth, i.Chroma = 0, "" },
 		"another audio codec": func(i *livetv.StreamInfo, _ *livetv.ClientCapabilities) { i.AudioCodec = "mp2" },
 		"a codec for later": func(i *livetv.StreamInfo, c *livetv.ClientCapabilities) {
@@ -241,6 +243,54 @@ func TestAPackagerThatJoinsDirectViewersBeginsAtLive(t *testing.T) {
 	joined := f.watch(t, "browser", livetv.ClientCapabilities{})
 	if got, _ := drain(t, joined.input()); pictures(got) != 1 {
 		t.Errorf("it begins %d pictures back", pictures(got))
+	}
+}
+
+// So does one that comes after the first packager failed as the channel opened.
+func TestAPackagerAfterOneThatFailedBeginsAtLive(t *testing.T) {
+	var refuse atomic.Bool
+	refuse.Store(true)
+	ring := NewRingOf(livetv.RingBytes)
+	f := newDirectFixture(t, Config{NewRing: func() livetv.Ring { return ring },
+		MayConvert: func(context.Context, livetv.StreamInfo, livetv.RenditionPlan) error {
+			if refuse.Load() {
+				return &livetv.LimitError{Scope: livetv.LimitConversionOff}
+			}
+			return nil
+		}})
+	f.feeder.ready = make(chan struct{})
+	first := make(chan error, 2)
+	for id, caps := range map[string]livetv.ClientCapabilities{"tv": takesDirect, "browser": {}} {
+		go func() {
+			_, err := f.tune(t.Context(), id, "c1", caps)
+			first <- err
+		}()
+		waitFor(t, func() bool { return f.hub.IsAttached(id) })
+	}
+	close(f.feeder.ready)
+	if one, other := <-first, <-first; (one == nil) == (other == nil) {
+		t.Fatalf("answered %v and %v", one, other)
+	}
+	groups(t, ring, 0, 20)
+	refuse.Store(false)
+	joined := f.watch(t, "browser later", livetv.ClientCapabilities{})
+	if got, _ := drain(t, joined.input()); pictures(got) != 1 {
+		t.Errorf("it begins %d pictures back", pictures(got))
+	}
+}
+
+// How a channel arrives is known from the store, also where only direct players
+// have watched since the server began.
+func TestADirectPlayerBeginsByTheKeptGap(t *testing.T) {
+	now := time.Now()
+	store := &sharedGaps{gap: livetv.ChannelGap{Output: livetv.OutputCommon, Gap: 16 * time.Second, At: now, Until: now.Add(time.Hour)}}
+	f := newDirectFixture(t, Config{Gaps: store})
+	if _, err := f.tune(t.Context(), "tv", "c1", takesDirect); err != nil {
+		t.Fatal(err)
+	}
+	rr, err := f.hub.SessionReader(t.Context(), "tv", livetv.StartDelay{Extra: 5 * time.Second}, time.Hour)
+	if err != nil || rr.(*directReader).behind != 23*time.Second {
+		t.Fatalf("%+v, %v", rr, err)
 	}
 }
 

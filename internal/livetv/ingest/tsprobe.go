@@ -410,6 +410,17 @@ func (p *prober) packet(pkt []byte) error {
 		p.scrambled = p.scrambled || p.mapped && pid == p.info.VideoPID
 		return nil
 	}
+	if p.mapped && pkt[1]&0x80 != 0 {
+		// A tuner's mark of a damaged packet. What it was the middle of is not to be
+		// believed either: the next packet unit begins anew.
+		switch pid {
+		case p.info.VideoPID:
+			p.video, p.es = nil, esScanner{}
+		case p.info.AudioPID:
+			p.audio, p.audioScan = nil, audioScanner{}
+		}
+		return nil
+	}
 	switch {
 	case !p.mapped:
 		p.tables.Read(pid, pusi, pkt, payload)

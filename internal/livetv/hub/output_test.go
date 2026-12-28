@@ -1147,6 +1147,15 @@ func TestWhileTheCopyRestsItsPlayersAreGivenTheOtherOutput(t *testing.T) {
 		if rest, ok := errors.AsType[*CooldownError](err); !ok || !rest.Until.Equal(tc.until) {
 			t.Errorf("%s: answered %v", name, err)
 		}
+		if tc.rests == wholeChannel {
+			// Nor does a refusal to convert hide it.
+			off.Store(true)
+			_, err := f.tune(t.Context(), "tv refused", "c1", takesHEVC)
+			if rest, ok := errors.AsType[*CooldownError](err); !ok || !rest.Until.Equal(tc.until) {
+				t.Errorf("%s, and nothing is converted: answered %v", name, err)
+			}
+			off.Store(false)
+		}
 		f.hub.mu.Lock()
 		delete(f.hub.cooldowns, restKey{"c1", wholeChannel})
 		f.hub.mu.Unlock()

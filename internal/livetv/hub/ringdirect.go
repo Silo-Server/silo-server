@@ -195,15 +195,16 @@ func (r *Ring) readDirect(seq uint64, offset int, p []byte, at start, found bool
 // DirectReader reads the stream as it came, from a start behind the newest
 // picture, or as far back as this stretch of the stream is held, but never more
 // than most. With no such start it waits for one. It ends with io.EOF where the
-// stream breaks, when it is not the stream that accepts takes, and when it has
-// fallen behind by most.
-func (r *Ring) DirectReader(behind, most time.Duration, accepts func(mpegts.Program) bool) livetv.RingReader {
-	return &directReader{ring: r, behind: behind, most: most, accepts: accepts, done: make(chan struct{})}
+// stream breaks, when it is not the stream that accepts takes, when it has
+// fallen behind by most, and once a picture was interlaced unless it takes those.
+func (r *Ring) DirectReader(behind, most time.Duration, interlaced bool, accepts func(mpegts.Program) bool) livetv.RingReader {
+	return &directReader{ring: r, behind: behind, most: most, interlaced: interlaced, accepts: accepts, done: make(chan struct{})}
 }
 
 type directReader struct {
 	ring         *Ring
 	behind, most time.Duration
+	interlaced   bool
 	accepts      func(mpegts.Program) bool
 	done         chan struct{}
 	close        sync.Once
@@ -253,7 +254,7 @@ func (d *directReader) Next(ctx context.Context) ([]byte, error) {
 		default:
 		}
 		r.mu.Lock()
-		if r.closed {
+		if r.closed || r.scanner.interlaced && !d.interlaced {
 			r.mu.Unlock()
 			return nil, io.EOF
 		}
@@ -305,6 +306,14 @@ func (d *directReader) Next(ctx context.Context) ([]byte, error) {
 }
 
 func (d *directReader) Close() { d.close.Do(func() { close(d.done) }) }
+
+// fits reports whether the stream still is what was found when its source was
+// dialed, for a player that takes interlaced pictures or one that does not.
+func (r *Ring) fits(interlaced bool) bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return !r.direct.reformed && (interlaced || !r.scanner.interlaced)
+}
 
 // reformed reports that the stream is no longer what was found when its source
 // was dialed.

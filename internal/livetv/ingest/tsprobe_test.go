@@ -831,3 +831,19 @@ func TestStreamLetsGoOfWhatTheProbeRead(t *testing.T) {
 		t.Errorf("%d bytes kept after the probe's were passed on", cap(s.buf))
 	}
 }
+
+// What a packet marked as damaged says of the video is not believed.
+func TestProbeLeavesOutDamagedPackets(t *testing.T) {
+	stream := makeTS(tsStreamSpec{videoType: streamMPEG2Video, mpeg2: true, audioType: streamATSCAC3, audioES: ac3Frame(2, false), padding: 20})
+	sound, err := probeStream(t.Context(), bytes.NewReader(stream), nil)
+	if err != nil || !sound.info.Interlaced {
+		t.Fatalf("%+v, %v", sound.info, err)
+	}
+	damaged := bytes.Clone(stream)
+	at := bytes.Index(damaged, []byte{0, 0, 1, 0xb5})
+	damaged[at+5] |= 0x08 // progressive
+	damaged[at/tsBytes*tsBytes+1] |= 0x80
+	if p, err := probeStream(t.Context(), bytes.NewReader(damaged), nil); err != nil || p.info != sound.info {
+		t.Errorf("%+v, %v; want %+v", p.info, err, sound.info)
+	}
+}

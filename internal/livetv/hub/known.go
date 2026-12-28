@@ -117,7 +117,11 @@ func (h *Hub) hevcRest(ctx context.Context, req livetv.JoinRequest) *CooldownErr
 	}
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	return h.hevcRestLocked(req.ChannelID, source)
+	rest := h.hevcRestLocked(req.ChannelID, source)
+	if whole := h.restOfLocked(restKey{req.ChannelID, wholeChannel}, source); rest != nil && whole != nil && whole.Until.After(rest.Until) {
+		return whole
+	}
+	return rest
 }
 
 // mayTranscode refuses a join whose channel is known to need a transcode

@@ -131,7 +131,11 @@ func (h *Hub) wantsLocked(in *ingest, v *viewer) livetv.Output {
 // hevcRestLocked is the rest of a channel's H.265 copy after it failed, nil when
 // there is none. Until it is over its viewers are given the common output.
 func (h *Hub) hevcRestLocked(channelID string, source livetv.Source) *CooldownError {
-	c := h.cooldowns[restKey{channelID, livetv.OutputHEVC}]
+	return h.restOfLocked(restKey{channelID, livetv.OutputHEVC}, source)
+}
+
+func (h *Hub) restOfLocked(key restKey, source livetv.Source) *CooldownError {
+	c := h.cooldowns[key]
 	if now := h.cfg.Now(); c != nil && !restLifted(c, source) && now.Before(c.until) {
 		return &CooldownError{Until: c.until, After: c.until.Sub(now), Reason: c.reason}
 	}
@@ -380,6 +384,10 @@ func (h *Hub) endOutputLocked(in *ingest, o *output, startErr error) []parting {
 	if !o.startClosed {
 		o.startClosed = true
 		close(o.started)
+	}
+	if !slices.ContainsFunc(slices.Collect(maps.Values(in.outputs)), func(o *output) bool { return !o.ended }) {
+		// The channel may go on for direct viewers: the next output joins it.
+		in.packaged = true
 	}
 	return left
 }

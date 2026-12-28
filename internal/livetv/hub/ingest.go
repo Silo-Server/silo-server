@@ -312,7 +312,7 @@ func (r *runner) startError(err error) error {
 		// A source that sends a clip in a loop: the channel rests, and its
 		// viewers are told why and for how long.
 		if until := r.failed(livetv.RestRepeatingClip); !until.IsZero() {
-			return &CooldownError{Until: until, After: until.Sub(r.h.cfg.Now()), Reason: livetv.RestRepeatingClip, whole: true}
+			return &CooldownError{Until: until, After: until.Sub(r.h.cfg.Now()), Reason: livetv.RestRepeatingClip}
 		}
 		return livetv.ErrRepeatingClip
 	case errors.Is(err, livetv.ErrPackagerFailed), errors.Is(err, livetv.ErrStreamChanged), errors.Is(err, livetv.ErrStreamUnreadable):
