@@ -499,3 +499,33 @@ func TestDeleteObjectsCheckedStopsBeforeSend(t *testing.T) {
 		}
 	})
 }
+
+// A backend can echo a signed URL in its error, and an endpoint can hold a
+// credential. The log keeps the operation, status and code, and drops both.
+func TestLogTextOmitsCredentials(t *testing.T) {
+	put := func(endpoint string) error {
+		client := NewClient(BucketConfig{Endpoint: endpoint, Region: "us-east-1", PathStyle: true, Bucket: "bucket", AccessKey: "key", SecretKey: "secret"})
+		return client.PutObject(t.Context(), "bucket", "poster.webp", []byte("poster"))
+	}
+	for name, tc := range map[string]struct{ code, message, wantCode string }{
+		"message": {"AccessDenied", "refused /b/k?X-Amz-Signature=planted", "AccessDenied"},
+		"code":    {"https://h/k?X-Amz-Signature=planted", "m", unrecognizedErrorCode},
+	} {
+		t.Run(name, func(t *testing.T) {
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				w.WriteHeader(http.StatusForbidden)
+				_, _ = fmt.Fprintf(w, `<Error><Code>%s</Code><Message>%s</Message></Error>`, tc.code, tc.message)
+			}))
+			defer server.Close()
+			text := LogText(put(server.URL))
+			if strings.Contains(text, "planted") || !strings.Contains(text, "PutObject") || !strings.Contains(text, "403") || !strings.Contains(text, tc.wantCode) {
+				t.Fatalf("LogText() = %q", text)
+			}
+		})
+	}
+	t.Run("endpoint", func(t *testing.T) {
+		if text := LogText(put("http://127.0.0.1:1?token=planted")); strings.Contains(text, "planted") || !strings.Contains(text, "127.0.0.1") {
+			t.Fatalf("LogText() = %q", text)
+		}
+	})
+}

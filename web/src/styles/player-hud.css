@@ -1066,6 +1066,31 @@
       }
     }
   }
+  /* A player menu lies within the controls, which are under the companion panel.
+     While one is open the controls come above it, or the panel would cover it. */
+  .player-container:has(.hud-drawer[role="dialog"])
+    .player-controls:has([data-player-menu], .player-menu-surface) {
+    z-index: 40;
+  }
+  /* The skip button lies above the panel and would cover its tabs, so it stands
+     beside an open one, or over the top of it where the panel is a sheet. */
+  @media (min-width: 40rem) {
+    .player-container:has(.hud-drawer[role="dialog"]) .hud-skip-pill {
+      inset-inline-end: 24.75rem;
+    }
+  }
+  @media (width < 40rem) {
+    .player-container:has(.hud-drawer[role="dialog"]) .hud-skip-pill {
+      /* Its own bottom is an inline style. */
+      bottom: calc(min(29.375rem, 75dvh) + 0.5rem) !important;
+    }
+  }
+  @media (orientation: landscape) and (max-height: 32rem) {
+    .player-container:has(.hud-drawer[role="dialog"]) .hud-skip-pill {
+      inset-inline-end: calc(min(24rem, 55vw) + 0.75rem);
+      bottom: max(1.5rem, env(safe-area-inset-bottom)) !important;
+    }
+  }
   /* The short landscape drawer has its own width. A transport left in the bottom
      row cannot move aside, so there the drawer ends above the row. */
   @media (orientation: landscape) and (max-height: 32rem) {

@@ -238,6 +238,16 @@ describe("turns and episodes", () => {
     expect(ruleWriteBody(movies, undefined, 1).episodes).toBeUndefined();
   });
 
+  it("keeps the versions a stored rule asks for, and sends none for any version", () => {
+    const stored = { ...storedRule(), versions: "skip_4k_only" as const };
+    const draft = ruleDraftOf(stored);
+    expect(ruleWriteBody(draft, stored, 1).versions).toBe("skip_4k_only");
+    expect(ruleChanged(draft, stored)).toBe(false);
+    const any = { ...draft, versions: "any" as const };
+    expect(ruleChanged(any, stored)).toBe(true);
+    expect(rulePreviewBody(any, stored, 1, 0)).not.toHaveProperty("versions");
+  });
+
   it("keeps a stored phrase with a comma whole until the words are edited", () => {
     const stored = ruleDraftOf({
       ...ruleWriteBody(emptyRuleDraft(), undefined, 1),
