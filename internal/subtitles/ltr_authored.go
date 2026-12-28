@@ -16,8 +16,9 @@ import (
 // Unicode way, right to left, that punctuation lands on the wrong side.
 //
 // A file reads as LTR-authored when its right-to-left lines carry those
-// signals and almost none of the logical-order ones. silo-apple applies the
-// same rule to text tracks embedded in the media file.
+// signals and almost none of the logical-order ones. silo-apple and the
+// web player (web/src/player/utils/ltrAuthoredCues.ts) apply the same rule to
+// text tracks embedded in the media file.
 const (
 	// leftToRightMark (U+200E), as a line's first strong character, sets the
 	// line's base direction to left to right (Unicode bidi rules P2/P3).

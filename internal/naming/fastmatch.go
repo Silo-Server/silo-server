@@ -113,6 +113,11 @@ func mayHaveProviderTag(s string) bool {
 	return strings.ContainsAny(s, "([{") && (containsFoldASCII(s, "db") || containsFoldASCII(s, "tt"))
 }
 
+// mayHaveEditionTag is a necessary condition for editionTagRe.
+func mayHaveEditionTag(s string) bool {
+	return containsFoldASCII(s, "edition-")
+}
+
 // mayHaveReleaseYear reports whether s can hold a 19xx or 20xx year.
 func mayHaveReleaseYear(s string) bool {
 	return strings.Contains(s, "19") || strings.Contains(s, "20")

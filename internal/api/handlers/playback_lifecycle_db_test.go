@@ -15,6 +15,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/playback"
 	"github.com/Silo-Server/silo-server/internal/playback/planstore"
+	"github.com/Silo-Server/silo-server/internal/scanner"
 	"github.com/Silo-Server/silo-server/internal/userstore"
 	"github.com/Silo-Server/silo-server/internal/userstore/pgstore"
 )
@@ -100,6 +101,56 @@ func TestPlaybackLifecycleTransitionsDB(t *testing.T) {
 	}
 	if late, ok := start(early, LifecycleFrontendNative); ok {
 		t.Fatalf("a start after the end was announced: %+v", late)
+	}
+
+	for timing, removeBeforeLookup := range map[string]bool{"before lookup": true, "after lookup": false} {
+		t.Run("sweep follows a moved fallback file/"+timing, func(t *testing.T) {
+			exec := func(query string, args ...any) {
+				t.Helper()
+				if _, err := pool.Exec(ctx, query, args...); err != nil {
+					t.Fatal(err)
+				}
+			}
+			from, to := uuid.NewString(), uuid.NewString()
+			exec(`INSERT INTO media_items(content_id, type, title)
+				VALUES ($1, 'movie', 'Source'), ($2, 'movie', 'Destination')`, from, to)
+			t.Cleanup(func() {
+				_, _ = pool.Exec(context.Background(), `DELETE FROM media_items WHERE content_id IN ($1, $2)`, from, to)
+			})
+			requested, effective := lifecycleTestFile(t, ctx, pool), lifecycleTestFile(t, ctx, pool)
+			exec(`UPDATE media_files SET content_id = $1, file_size = 1, duration = 3600
+				WHERE id IN ($2, $3)`, from, requested, effective)
+			id := uuid.NewString()
+			if _, _, err := store.StartLifecycle(ctx, LifecycleStart{SessionID: id, Frontend: LifecycleFrontendNative,
+				UserID: account, ProfileID: "p-1", MediaFileID: effective, RequestedMediaFileID: requested, StartedAt: started}); err != nil {
+				t.Fatal(err)
+			}
+			// The requested file can disappear on either side of the sweep's
+			// lookup. A merge moves the surviving file before the history insert.
+			removeRequested := func() { exec(`DELETE FROM media_files WHERE id = $1`, requested) }
+			if removeBeforeLookup {
+				removeRequested()
+			}
+			h := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0), scanner.NewFileRepository(pool))
+			h.AdminStore = store
+			h.PlanStoreV3 = planstore.NewPostgres(pool)
+			h.StoreProvider = &overtakingStores{UserStoreProvider: pgstore.NewPostgresProvider(pool), before: func() {
+				if !removeBeforeLookup {
+					removeRequested()
+				}
+				exec(`UPDATE media_files SET content_id = $1 WHERE id = $2`, to, effective)
+				exec(`DELETE FROM media_items WHERE content_id = $1`, from)
+			}}
+			h.endLifecycleFromFacts(ctx, pool, id, PlaybackEndExpired, time.Now())
+			var item string
+			var file int
+			if err := pool.QueryRow(ctx, `SELECT media_item_id, media_file_id FROM admin_playback_history WHERE session_id = $1`, id).Scan(&item, &file); err != nil {
+				t.Fatal(err)
+			}
+			if item != to || file != requested {
+				t.Fatalf("swept history = %s on file %d, want destination %s and requested file %d", item, file, to, requested)
+			}
+		})
 	}
 }
 

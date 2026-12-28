@@ -73,12 +73,14 @@ type childBaseText struct {
 	standIn         func(title string) bool
 	// originalLanguage is SeasonResult.originalLanguage.
 	originalLanguage string
+	// overviewLanguage is SeasonResult.OverviewLanguage.
+	overviewLanguage string
 }
 
 func seasonBaseText(season *SeasonResult) childBaseText {
 	return childBaseText{&season.Title, &season.Overview, func(title string) bool {
 		return titleutil.IsNumberedSeasonTitle(title, season.SeasonNumber)
-	}, season.originalLanguage}
+	}, season.originalLanguage, season.OverviewLanguage}
 }
 
 // storedSeasonBaseText is seasonBaseText for a stored season, whose "Specials"
@@ -95,7 +97,7 @@ func storedSeasonBaseText(season *SeasonResult) childBaseText {
 func episodeBaseText(episode *EpisodeResult) childBaseText {
 	return childBaseText{&episode.Title, &episode.Overview, func(title string) bool {
 		return realStoredText(title, episode.EpisodeNumber) == ""
-	}, episode.originalLanguage}
+	}, episode.originalLanguage, episode.OverviewLanguage}
 }
 
 func (t childBaseText) hasTitle() bool {
@@ -133,8 +135,9 @@ func keepsLentArtwork(canonicalLanguage, baseLanguage, storedPath, storedSource,
 // language, so text that is only standing in gives way under a fill-empty merge
 // too. It returns the language the merged text is in. keep saves stored text the
 // provider has no answer for to the stored language's localization row, and
-// reports whether that worked. Until it does, the row stays as it is. A field in
-// locks isn't written, so text for it is no answer and it keeps its value.
+// reports whether that worked. Until it does, the row stays as it is. Fallback
+// text that stays keeps its own overviewLanguage. A field in locks isn't written,
+// so text for it is no answer and it keeps its value.
 func yieldBaseText(stored, provider childBaseText, storedLanguage, language string, locks []int, keep func(title, overview string) bool) string {
 	if !inOtherLanguage(storedLanguage, language) {
 		if provider.hasTitle() && !stored.hasTitle() {
@@ -156,6 +159,8 @@ func yieldBaseText(stored, provider childBaseText, storedLanguage, language stri
 		}
 		return storedLanguage
 	}
+	// Fallback text is not the stored language's to save.
+	ownOverview := !isForeignText(*stored.overview, stored.overviewLanguage, storedLanguage)
 	if stored.hasText() {
 		// The provider may have nothing in language yet, or only a part. A
 		// locked value stays on the row, so it needs no saving.
@@ -165,7 +170,7 @@ func yieldBaseText(stored, provider childBaseText, storedLanguage, language stri
 			// language's viewers and block that language's own.
 			title = *stored.title
 		}
-		if !overviewLocked {
+		if !overviewLocked && ownOverview {
 			overview = strings.TrimSpace(*stored.overview)
 		}
 		unanswered := (title != "" && !provider.hasTitle()) || (overview != "" && strings.TrimSpace(*provider.overview) == "")
@@ -174,11 +179,12 @@ func yieldBaseText(stored, provider childBaseText, storedLanguage, language stri
 			return storedLanguage
 		}
 	}
-	// The row holds one language, so later text finds nothing foreign to keep.
+	// The stored language's own text gives way. Fallback text stays until the
+	// provider has a description.
 	if !titleLocked {
 		*stored.title = ""
 	}
-	if !overviewLocked {
+	if !overviewLocked && (ownOverview || strings.TrimSpace(*provider.overview) != "") {
 		*stored.overview = ""
 	}
 	return language
@@ -250,12 +256,12 @@ func (s *MetadataService) keepEpisodeText(ctx context.Context, contentID, langua
 
 // clearSeasonBase leaves a new season's text and poster to the canonical pass.
 func clearSeasonBase(season *models.Season) {
-	season.Title, season.Overview = "", ""
+	season.Title, season.Overview, season.OverviewLanguage = "", "", ""
 	season.PosterPath, season.PosterSourcePath, season.PosterThumbhash = "", "", ""
 }
 
 // clearEpisodeBase leaves a new episode's text and still to the canonical pass.
 func clearEpisodeBase(episode *models.Episode) {
-	episode.Title, episode.Overview = "", ""
+	episode.Title, episode.Overview, episode.OverviewLanguage = "", "", ""
 	episode.StillPath, episode.StillSourcePath, episode.StillThumbhash = "", "", ""
 }

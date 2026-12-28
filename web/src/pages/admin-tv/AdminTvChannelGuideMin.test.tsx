@@ -61,7 +61,7 @@ const writes = () =>
     .mock.calls.filter(([op]) => op === PATCH)
     .map(([, options]) => (options as { body: unknown }).body);
 const mount = () =>
-  renderTvPage(<AdminTvChannelEditor />, "/admin/tv/channels/:id", "/admin/tv/channels/7");
+  renderTvPage(<AdminTvChannelEditor />, "/admin/live/channels/:id", "/admin/live/channels/7");
 const field = () => screen.findByRole("combobox", { name: "Minimum guide duration" });
 const save = () => fireEvent.click(screen.getByRole("button", { name: "Save" }));
 

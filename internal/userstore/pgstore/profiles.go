@@ -504,6 +504,7 @@ var profileCascadeTables = []string{
 	"user_watch_progress",
 	"user_watch_history",
 	"user_history_hidden_items",
+	"user_history_removed_files",
 	"watch_together_history",
 	"watch_together_dismissals",
 	"watch_party_host_options",

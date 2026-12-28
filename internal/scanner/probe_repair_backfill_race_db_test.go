@@ -103,7 +103,7 @@ func testProbeRepairKeepsOtherColumns(t *testing.T, pool *pgxpool.Pool, repo *Fi
 
 	matchErr := repo.UpdateContentID(ctx, fileID, filePath, "matched-while-probing")
 	_, sidecarErr := pool.Exec(ctx, `UPDATE media_files SET external_subtitles = '[{"path":"/subs/en.srt","language":"en","format":"srt"}]'::jsonb WHERE id = $1`, fileID)
-	missingErr := repo.MarkMissing(ctx, fileID, filePath, time.Now())
+	missingErr := repo.MarkMissing(ctx, initial.MediaFolderID, fileID, filePath, time.Now())
 	close(releaseProbe)
 	res := <-done
 	if err := errors.Join(matchErr, sidecarErr, missingErr, res.err); err != nil {

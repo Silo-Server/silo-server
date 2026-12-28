@@ -731,9 +731,9 @@ names, Go implementation artifacts, and anonymous top-level JSON objects do not 
 committed contract. Every top-level request, success response, problem extension, event, and job
 object has a stable name; primitive parameters may remain inline.
 
-Native transport projections live in `internal/apiv2`. Shared domain protocol values may be
-exposed only through the explicit ownership allowlist in `schema_ownership_test.go`; new
-handler-owned transport types fail that guard. Structurally similar forms share components
+Request and response types live in `internal/apiv2`. Operations expose a type owned by another
+package only if it is a shared domain protocol value; they never expose handler-owned transport
+types. No test checks this. Structurally similar forms share components
 only when their requiredness, nullability, numeric ranges, and meaning agree. The schema namer
 assigns product names to approved domain values whose Go names would otherwise be ambiguous.
 
@@ -1892,7 +1892,9 @@ card shows the completed play and appears on the page that holds its witness row
 The operation answers
 `CatalogItem` cards with a `watch` record (`media_item_id`,
 `watched_at` instant, `duration_seconds`, `completed`, `source`); `removeHistoryEntries` takes a
-closed `scope` enum and answers `204`; `syncProgress` takes `position_ms`/`duration_ms` as
+closed `scope` enum and answers `204`, skipping missing or inaccessible targets as no-ops the
+reply doesn't report and removing the rest in one transaction (`404` only when no target can be
+found or accessed); `syncProgress` takes `position_ms`/`duration_ms` as
 integer milliseconds, string item ids and an `updated_at` instant (a malformed one is `422`, not a
 per-item error) and answers `ProgressSyncBatchResult` (per-item `items` plus a bulk `summary`);
 `getWatchState` keeps the profile header optional as v1 did (narrowed by the household rule under

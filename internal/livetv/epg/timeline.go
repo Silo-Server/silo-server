@@ -17,8 +17,9 @@ func (s span) overlaps(o span) bool { return s.start.Before(o.end) && o.start.Be
 // normalize makes one channel's programs a timeline: those that reach into
 // [from, to), by start, the first of any start kept, at most
 // livetv.MaxProgramsPerChannelDay starting in any 24 hours, and each cut at
-// the next one's start so none overlap. capped counts the programs the
-// per-day bound left out.
+// the next one's start so none overlap. One that no longer reaches into the
+// window once cut is left out, so at most the first starts before from.
+// capped counts the programs the per-day bound left out.
 func normalize(programs []livetv.GuideProgram, from, to time.Time) (kept []livetv.GuideProgram, capped int) {
 	inWindow := make([]livetv.GuideProgram, 0, len(programs))
 	for _, p := range programs {
@@ -47,6 +48,9 @@ func normalize(programs []livetv.GuideProgram, from, to time.Time) (kept []livet
 		if kept[i].EndAt.After(kept[i+1].StartAt) {
 			kept[i].EndAt = kept[i+1].StartAt
 		}
+	}
+	for len(kept) > 0 && !kept[0].EndAt.After(from) {
+		kept = kept[1:]
 	}
 	return kept, capped
 }

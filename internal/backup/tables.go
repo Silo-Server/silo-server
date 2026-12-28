@@ -31,7 +31,7 @@ import "strings"
 var liveTables = []string{"policy_documents", "policy_document_versions"}
 
 // loggedTables are the logs and queues whose rows the dump leaves out:
-// large, rebuildable, or disposable. media_intro_fingerprints is left out
+// large, rebuildable, or disposable. Fingerprints and their packing cursor are left out
 // unless backup.include_intro_fingerprints (excludedTableData).
 var loggedTables = []string{"activity_log", "operational_logs", "policy_decisions", "catalog_search_index_events",
 	// What each account downloaded, kept 90 days.
@@ -40,7 +40,7 @@ var loggedTables = []string{"activity_log", "operational_logs", "policy_decision
 	"download_transfers",
 	// Writes to the live Meilisearch index: a restore forces a rebuild, whose
 	// publish deletes the rows.
-	"catalog_search_unconfirmed_writes", tableIntroFingerprints,
+	"catalog_search_unconfirmed_writes", tableIntroFingerprints, tableMarkerPackingCursor,
 	// Upload sessions: their parts live outside the backup.
 	"backup_uploads", "backup_upload_parts", "backup_upload_attempts",
 	// Leases of task runs in progress, the backup's own among them: a
@@ -83,7 +83,10 @@ var loggedTables = []string{"activity_log", "operational_logs", "policy_decision
 	"dialogue_transcripts", "dialogue_digests", "dialogue_recaps", "dialogue_recap_translations",
 	"dialogue_digest_translations"}
 
-const tableIntroFingerprints = "media_intro_fingerprints"
+const (
+	tableIntroFingerprints   = "media_intro_fingerprints"
+	tableMarkerPackingCursor = "marker_packing_cursor"
+)
 
 // restoredDataTables are the server's data: the library, catalog,
 // metadata, accounts and profiles with their data, and configuration.
@@ -116,7 +119,7 @@ var restoredDataTables = strings.Fields(`
 	tv_access_allowances tv_channel_delays tv_channels tv_collection_channels tv_collection_groups tv_collection_left_out tv_collections tv_home_row_choices tv_home_rows tv_live_history tv_profile_collection_grants tv_profile_favorites
 	tv_profile_hidden_collections tv_virtual_rules user_audio_preferences
 	user_collection_sort_preferences user_device_settings user_devices user_downloads
-	user_dropped_series user_favorites user_history_hidden_items user_home_item_dismissals
+	user_dropped_series user_favorites user_history_hidden_items user_history_removed_files user_home_item_dismissals
 	user_library_playback_preferences user_login_identifiers user_not_interested
 	user_personal_collection_items user_personal_collection_profiles user_personal_collections
 	user_profile_allowed_libraries user_profile_onboarding profile_title_allowances profile_collection_allowances profile_server_collection_allowances user_ratings
@@ -141,7 +144,7 @@ var serverStateTables = strings.Fields(`
 	library_collection_smart_members library_collection_sync_runs
 	library_monitor_status local_artwork_observations local_artwork_replay_state local_sidecar_fingerprints manga_enrichment_state marker_provider_cooldowns
 	matroska_track_backfill_checks media_item_alias_backfill_state media_item_embeddings
-	metadata_enrichment_state metadata_image_cache_jobs metadata_refresh_debt
+	metadata_enrichment_state metadata_image_cache_jobs metadata_image_cache_retention_cursor metadata_refresh_debt
 	metadata_translation_jobs node_heartbeats notification_backfill_state
 	notification_content_seed_state notification_deliveries notification_inbox_clocks
 	notification_library_seed_state page_section_revisions page_section_scope_revisions

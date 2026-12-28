@@ -90,10 +90,10 @@ func (p *Projector) markingViewer(ctx context.Context, scope access.Scope, may f
 }
 
 // allowed reports whether the lineup's profile may use TV channels: it is a
-// profile of the scope's account, and a child profile, or one whose
-// allowances limit it, sees at least one channel (ProfileCapability.Allowed).
+// profile of the scope's account, and it sees at least one channel
+// (ProfileCapability.Allowed).
 func (l lineup) allowed() bool {
-	return l.viewer.profileID != "" && (!l.viewer.limitedByAccess() || l.seenLen() > 0)
+	return l.viewer.profileID != "" && l.seenLen() > 0
 }
 
 // goneSince reads a mark's write that found its channel, collection or
