@@ -865,8 +865,8 @@ default. No stored value is migrated. The resolver still picks one whole object,
 `profile_device` row without these fields does not inherit the profile's position.
 
 Moving subtitles writes only these two fields. `position` keeps its value, so older clients go on
-drawing the text where it was before the move. A sideways move leaves `positionY` out. Resetting the
-place writes `position` `bottom` and leaves out both fields.
+drawing the text where it was before the move. A sideways move keeps `positionY` if already set, and
+leaves it out otherwise. Resetting the place writes `position` `bottom` and leaves out both fields.
 
 Servers below revision 40 refuse either field, so a client offers the controls and writes the fields
 only once it has read a `manifest_revision` of at least 40. An older client that rewrites the object may drop them.
