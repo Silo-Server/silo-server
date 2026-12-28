@@ -138,7 +138,7 @@ function Ready({ settings }: { settings: Record<string, string> }) {
       </div>
 
       {libraries.length === 0 ? null : (
-        <div className="setup-posters" aria-hidden={hasTitles || undefined}>
+        <div className="setup-posters" aria-hidden={posters.length > 0 || undefined}>
           {Array.from({ length: POSTERS }, (_, index) => {
             const item = posters[index];
             return item ? (
