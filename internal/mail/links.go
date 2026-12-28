@@ -18,10 +18,10 @@ const (
 
 // AccountLinkBase is the origin that emails and account links (invitations,
 // password resets, sign-in links) are built on: the server.public_url
-// setting, else fallback. Empty, so no link can be made, when neither is set,
-// when only the server itself can open the address, and while a home network or
-// VPN address waits for an administrator to confirm it.
-func AccountLinkBase(ctx context.Context, settings SettingReader, fallback string) string {
+// setting as it is now. Empty, so no link can be made, when it is not set, when
+// only the server itself can open the address, and while a home network or VPN
+// address waits for an administrator to confirm it.
+func AccountLinkBase(ctx context.Context, settings SettingReader) string {
 	read := func(key string) string {
 		if settings == nil {
 			return ""
@@ -33,9 +33,6 @@ func AccountLinkBase(ctx context.Context, settings SettingReader, fallback strin
 		return publicurl.Canonical(value)
 	}
 	base := read(keyPublicURL)
-	if base == "" {
-		base = publicurl.Canonical(fallback)
-	}
 	var approval publicurl.Approval
 	if publicurl.Classify(base) == publicurl.ReachPrivate {
 		approval = publicurl.Approval{Confirmed: read(keyPublicURLPrivateConfirmed), Kept: read(keyPublicURLPrivateKept)}

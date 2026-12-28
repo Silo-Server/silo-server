@@ -59,7 +59,7 @@ func newJoinEnv(t *testing.T) *joinEnv {
 	users := auth.NewUserRepository(pool)
 	sessions := auth.NewSessionRepository(pool)
 	authService := auth.NewService(auth.NewLocalProvider(users, sessions), auth.NewJWTService("join-test-jwt-secret-0123456789", time.Hour, 24*time.Hour), sessions, users, nil, nil, nil)
-	env.svc = NewService(NewRepository(pool), users, auth.NewAccountProvisioner(users, pgstore.NewPostgresProvider(pool)), authService, nil, nil, nil, "https://server.example.invalid")
+	env.svc = NewService(NewRepository(pool), users, auth.NewAccountProvisioner(users, pgstore.NewPostgresProvider(pool)), authService, nil, fakeSettings{"server.public_url": "https://server.example.invalid"}, nil)
 	env.login = authService
 	env.signIn = auth.NewAppKeySignIn(pool, authService, auth.AllowAppKeyEnrollment)
 	env.signIn.SetJoinClaimer(env.svc)

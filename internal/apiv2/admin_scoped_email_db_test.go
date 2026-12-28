@@ -38,6 +38,9 @@ func (recoverySettings) Get(_ context.Context, key string) (string, error) {
 	if key == passwordreset.SettingSelfService {
 		return "true", nil
 	}
+	if key == "server.public_url" {
+		return "https://silo.example.test", nil
+	}
 	return "", nil
 }
 
@@ -126,7 +129,7 @@ func TestScopedAdminKeyCannotRedirectRecoveryDB(t *testing.T) {
 			jwt := auth.NewJWTService("synthetic-scoped-recovery-jwt-secret", time.Minute, time.Hour)
 			login := auth.NewService(auth.NewLocalProvider(users, sessions), jwt, sessions, users, nil, nil, nil)
 			capture := &recoveryMailCapture{messages: make(chan mail.Message, 1)}
-			resets := passwordreset.NewService(passwordreset.NewRepository(pool), users, login, capture, recoverySettings{}, nil, "https://silo.example.test")
+			resets := passwordreset.NewService(passwordreset.NewRepository(pool), users, login, capture, recoverySettings{}, nil)
 			accounts := handlers.NewAdminHandler(users, pool, nil)
 			middleware := apimw.NewAuthMiddleware(jwt, sessions, keys, users)
 			deps := parityDeps(false)

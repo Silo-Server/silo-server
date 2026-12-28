@@ -17,7 +17,7 @@ func TestEmailedInvitationLinkReplacementDB(t *testing.T) {
 	f := atomicInvitationDB(t)
 	users := auth.NewUserRepository(f.pool)
 	sender := &fakeMail{configured: true}
-	svc := NewService(f.repo, users, auth.NewAccountProvisioner(users, pgstore.NewPostgresProvider(f.pool)), &fakeSessions{}, sender, nil, nil, "https://server.example.invalid")
+	svc := NewService(f.repo, users, auth.NewAccountProvisioner(users, pgstore.NewPostgresProvider(f.pool)), &fakeSessions{}, sender, fakeSettings{"server.public_url": "https://server.example.invalid"}, nil)
 	tokenOf := func(r *SendResult) string {
 		return strings.TrimPrefix(r.ClaimURL, "https://server.example.invalid/invite#")
 	}

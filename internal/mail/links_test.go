@@ -21,24 +21,34 @@ func TestAccountLinkBase(t *testing.T) {
 	tests := []struct {
 		name     string
 		settings SettingReader
-		fallback string
 		want     string
 	}{
-		{"public", linkSettings{keyPublicURL: "https://silo.example.com/"}, "", "https://silo.example.com"},
-		{"private waits for confirmation", linkSettings{keyPublicURL: private}, "", ""},
-		{"private confirmed", linkSettings{keyPublicURL: private, keyPublicURLPrivateConfirmed: private}, "", private},
-		{"private kept from before", linkSettings{keyPublicURL: private, keyPublicURLPrivateKept: private + "/"}, "", private},
-		{"confirmation for an earlier address", linkSettings{keyPublicURL: private, keyPublicURLPrivateConfirmed: "http://silo.local"}, "", ""},
-		{"this machine", linkSettings{keyPublicURL: "http://localhost:8080", keyPublicURLPrivateConfirmed: "http://localhost:8080"}, "", ""},
-		{"held address does not use the fallback", linkSettings{keyPublicURL: private}, "https://silo.example.com", ""},
-		{"public fallback", linkSettings{}, "https://silo.example.com/", "https://silo.example.com"},
-		{"private fallback", nil, private, ""},
+		{"public", linkSettings{keyPublicURL: "https://silo.example.com/"}, "https://silo.example.com"},
+		{"private waits for confirmation", linkSettings{keyPublicURL: private}, ""},
+		{"private confirmed", linkSettings{keyPublicURL: private, keyPublicURLPrivateConfirmed: private}, private},
+		{"private kept from before", linkSettings{keyPublicURL: private, keyPublicURLPrivateKept: private + "/"}, private},
+		{"confirmation for an earlier address", linkSettings{keyPublicURL: private, keyPublicURLPrivateConfirmed: "http://silo.local"}, ""},
+		{"not set", linkSettings{keyPublicURL: ""}, ""},
+		{"no settings", nil, ""},
+		{"this machine", linkSettings{keyPublicURL: "http://localhost:8080", keyPublicURLPrivateConfirmed: "http://localhost:8080"}, ""},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			if got := AccountLinkBase(context.Background(), tc.settings, tc.fallback); got != tc.want {
+			if got := AccountLinkBase(context.Background(), tc.settings); got != tc.want {
 				t.Fatalf("AccountLinkBase() = %q, want %q", got, tc.want)
 			}
 		})
+	}
+}
+
+// Clearing the address stops links at once, without a restart.
+func TestAccountLinkBaseFollowsAClearedAddress(t *testing.T) {
+	settings := linkSettings{keyPublicURL: "https://silo.example.com"}
+	if got := AccountLinkBase(t.Context(), settings); got == "" {
+		t.Fatal("no link base with an address set")
+	}
+	settings[keyPublicURL] = ""
+	if got := AccountLinkBase(t.Context(), settings); got != "" {
+		t.Fatalf("AccountLinkBase() = %q after clearing the address", got)
 	}
 }

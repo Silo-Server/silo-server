@@ -50,7 +50,7 @@ func TestStartupKeepsLinksOnlyOnAnUpgradedServersAddress(t *testing.T) {
 		if _, _, err := applyEnvSettings(t.Context(), repo, map[string]string{}, env, deploymentAIProviders{}, ""); err != nil {
 			t.Fatal(err)
 		}
-		return mail.AccountLinkBase(t.Context(), repo, "")
+		return mail.AccountLinkBase(t.Context(), repo)
 	}
 	const key = config.ServerPublicURLSettingKey
 	for _, tc := range []struct {

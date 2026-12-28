@@ -101,22 +101,19 @@ type settingReader interface {
 
 // Service orchestrates the invitation lifecycle.
 type Service struct {
-	repo      repository
-	claims    claimStore
-	users     userDirectory
-	accounts  accountCreator
-	sessions  sessionStarter
-	mail      mail.Sender
-	settings  settingReader
-	brand     *mail.BrandLoader
-	publicURL string
-	ttl       time.Duration
-	now       func() time.Time
+	repo     repository
+	claims   claimStore
+	users    userDirectory
+	accounts accountCreator
+	sessions sessionStarter
+	mail     mail.Sender
+	settings settingReader
+	brand    *mail.BrandLoader
+	ttl      time.Duration
+	now      func() time.Time
 }
 
-// NewService wires the invitation service. publicURL is the server's
-// externally reachable origin, used as the link-base fallback when
-// server.public_url is unset; may be empty. brand styles the email; nil sends
+// NewService wires the invitation service. brand styles the email; nil sends
 // Silo's default branding.
 func NewService(
 	repo *Repository,
@@ -126,20 +123,18 @@ func NewService(
 	mailSender mail.Sender,
 	settings settingReader,
 	brand *mail.BrandLoader,
-	publicURL string,
 ) *Service {
 	return &Service{
-		repo:      repo,
-		claims:    repo,
-		users:     users,
-		accounts:  accounts,
-		sessions:  sessions,
-		mail:      mailSender,
-		settings:  settings,
-		brand:     brand,
-		publicURL: strings.TrimRight(publicURL, "/"),
-		ttl:       DefaultTTL,
-		now:       time.Now,
+		repo:     repo,
+		claims:   repo,
+		users:    users,
+		accounts: accounts,
+		sessions: sessions,
+		mail:     mailSender,
+		settings: settings,
+		brand:    brand,
+		ttl:      DefaultTTL,
+		now:      time.Now,
 	}
 }
 
@@ -519,7 +514,7 @@ func (s *Service) claimable(ctx context.Context, token string) (*models.Invitati
 
 // linkBase resolves the canonical externally reachable base URL for claim links.
 func (s *Service) linkBase(ctx context.Context) string {
-	return mail.AccountLinkBase(ctx, s.settings, s.publicURL)
+	return mail.AccountLinkBase(ctx, s.settings)
 }
 
 // serverName reads the branded server name for email copy and the claim

@@ -306,11 +306,7 @@ func (s *Settings) EmailDigestHour(ctx context.Context) int {
 // EmailExternalURL is the base URL for links inside notification emails, empty
 // while links can't be made (mail.AccountLinkBase).
 func (s *Settings) EmailExternalURL(ctx context.Context) string {
-	return s.linkBase(ctx, "")
-}
-
-func (s *Settings) linkBase(ctx context.Context, fallback string) string {
-	return mail.AccountLinkBase(ctx, cachedSettingReader{s}, fallback)
+	return mail.AccountLinkBase(ctx, cachedSettingReader{s})
 }
 
 // cachedSettingReader reads through the Settings cache.
