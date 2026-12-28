@@ -22,7 +22,7 @@ import (
 
 // fakeRequestSystem is an active request plugin with one series request.
 type fakeRequestSystem struct {
-	inactive bool
+	notReady bool
 	err      error
 	response *pluginv1.RequestActionResponse
 	got      portal.Action
@@ -54,9 +54,6 @@ func fixtureRequestRecord() *portal.Record {
 
 func (f *fakeRequestSystem) ready(viewer portal.Viewer) error {
 	f.viewer = viewer
-	if f.inactive {
-		return portal.ErrInactive
-	}
 	return f.err
 }
 
@@ -66,7 +63,7 @@ func (f *fakeRequestSystem) Status(_ context.Context, viewer portal.Viewer) (*po
 	}
 	return &portal.Status{System: &portal.System{
 		Owner: requestsystem.Owner{PluginID: "silo.requests.example", CapabilityID: "requests"}, Name: "Example Requests", MediaTypes: []string{"movie", "series", "audiobook"},
-		MediaTypeNames: map[string]string{"audiobook": "Audiobooks"}, Ready: true,
+		MediaTypeNames: map[string]string{"audiobook": "Audiobooks"}, Ready: !f.notReady,
 	}, Allowed: true, Approves: []string{"movie"}, Waiting: 3}, nil
 }
 
@@ -126,6 +123,9 @@ func (f *fakeRequestSystem) Act(ctx context.Context, viewer portal.Viewer, actio
 	if err := f.ready(viewer); err != nil {
 		return nil, err
 	}
+	if f.notReady {
+		return nil, portal.ErrNotReady
+	}
 	if f.response != nil {
 		return f.response, nil
 	}
@@ -148,7 +148,7 @@ type fakeRequestSystemSettings struct {
 }
 
 func fixtureRequestSystemSettings() *fakeRequestSystemSettings {
-	return &fakeRequestSystemSettings{settings: portal.Settings{Active: &requestsystem.Owner{PluginID: "silo.requests.example", CapabilityID: "requests"}, Revision: 5}}
+	return &fakeRequestSystemSettings{settings: portal.Settings{Active: requestsystem.Owner{PluginID: "silo.requests.example", CapabilityID: "requests"}, Revision: 5}}
 }
 
 func (f *fakeRequestSystemSettings) Settings(context.Context) (*portal.Settings, error) {
@@ -159,14 +159,14 @@ func (f *fakeRequestSystemSettings) Settings(context.Context) (*portal.Settings,
 func (f *fakeRequestSystemSettings) Available(context.Context) ([]portal.Available, error) {
 	return []portal.Available{
 		{RequestSystem: plugins.RequestSystem{PluginID: manual.Owner.PluginID, CapabilityID: manual.Owner.CapabilityID, DisplayName: manual.Name}},
-		{CanImport: *f.settings.Active == manual.Owner, RequestSystem: plugins.RequestSystem{
+		{CanImport: f.settings.Active == manual.Owner, RequestSystem: plugins.RequestSystem{
 			PluginID: "silo.requests.example", CapabilityID: "requests", InstallationID: 12, DisplayName: "Example Requests", Description: "Sends requests to an example service.", UsesRequesterEmail: true,
 		}},
 	}, nil
 }
 
 func (f *fakeRequestSystemSettings) Active(context.Context) (*portal.System, error) {
-	if *f.settings.Active == manual.Owner {
+	if f.settings.Active == manual.Owner {
 		return &portal.System{Owner: manual.Owner, Name: manual.Name, Ready: true}, nil
 	}
 	return &portal.System{Name: "Example Requests", Problem: "Add a server first."}, nil
@@ -189,7 +189,7 @@ func (f *fakeRequestSystemSettings) Update(_ context.Context, active *requestsys
 	if active == nil {
 		active = &manual.Owner
 	}
-	f.settings = portal.Settings{Active: active, ShareEmail: share, Revision: expected + 1}
+	f.settings = portal.Settings{Active: *active, ShareEmail: share && *active != manual.Owner, Revision: expected + 1}
 	return f.Settings(context.Background())
 }
 
@@ -321,7 +321,6 @@ func TestRequestSystemProblems(t *testing.T) {
 		err  error
 		want ProblemType
 	}{
-		{"nobody runs requests", portal.ErrInactive, TypeCapabilityDisabled},
 		{"the plugin is not set up", portal.ErrNotReady, TypeCapabilityNotConfigured},
 		{"not allowed", portal.ErrForbidden, TypePermissionDenied},
 		{"attempt id used for something else", requestsystem.ErrKeyReused, TypeConflict},
@@ -389,7 +388,7 @@ func TestRequestSystemChoiceIsGuarded(t *testing.T) {
 	settings.err, settings.overtaken = nil, true
 	overtaken := do(t, h, http.MethodPut, requestSystemPath, body, guarded)
 	requireProblem(t, overtaken, TypePreconditionFailed)
-	if settings.overtaken = false; settings.settings.Active == nil {
+	if settings.overtaken = false; settings.settings.Active == manual.Owner {
 		t.Fatal("a refused change was kept")
 	}
 	latest := do(t, h, http.MethodGet, requestSystemPath, "", actingRequestAdmin).Header().Get("ETag")
@@ -398,14 +397,14 @@ func TestRequestSystemChoiceIsGuarded(t *testing.T) {
 	}
 	tag, guarded = latest, with(actingRequestAdmin, "If-Match", latest)
 	saved := do(t, h, http.MethodPut, requestSystemPath, body, guarded)
-	if saved.Code != http.StatusOK || *settings.settings.Active != manual.Owner || saved.Header().Get("ETag") == tag {
+	if saved.Code != http.StatusOK || settings.settings.Active != manual.Owner || saved.Header().Get("ETag") == tag {
 		t.Fatalf("save = %d %s", saved.Code, saved.Body)
 	}
 	requireProblem(t, do(t, h, http.MethodPut, requestSystemPath, body, guarded), TypePreconditionFailed)
 }
 
 func requestSystemFixtureCases() []fixtureCase {
-	inactive := func(_ *testing.T, deps *Dependencies) { deps.RequestSystem = &fakeRequestSystem{inactive: true} }
+	notReady := func(_ *testing.T, deps *Dependencies) { deps.RequestSystem = &fakeRequestSystem{notReady: true} }
 	refused := func(_ *testing.T, deps *Dependencies) {
 		deps.RequestSystem = &fakeRequestSystem{response: &pluginv1.RequestActionResponse{Result: &pluginv1.RequestActionResponse_Refused{
 			Refused: &pluginv1.RequestRefused{Code: "already_requested", Message: "Someone already requested this."},
@@ -414,8 +413,8 @@ func requestSystemFixtureCases() []fixtureCase {
 	cases := []fixtureCase{
 		{name: "request_system_status_ok", operationID: opGetRequestSystemStatus, scenario: "A plugin runs requests here, and the viewer may approve movies.",
 			path: Prefix + "/request-system/status", schema: "RequestSystemStatus"},
-		{name: "request_system_status_inactive", operationID: opGetRequestSystemStatus, scenario: "No request plugin is available.",
-			path: Prefix + "/request-system/status", schema: "RequestSystemStatus", deps: inactive},
+		{name: "request_system_status_not_ready", operationID: opGetRequestSystemStatus, scenario: "The chosen plugin still needs a server.",
+			path: Prefix + "/request-system/status", schema: "RequestSystemStatus", deps: notReady},
 		{name: "request_system_search_ok", operationID: opSearchRequestSystem, scenario: "A title of a type Silo does not look up, as the request system found it.",
 			path: Prefix + "/request-system/search?media_type=audiobook&query=example", schema: "CollectionRequestSystemMatch"},
 		{name: "request_system_titles_ok", operationID: opQueryRequestSystemTitles, scenario: "The states of a page of titles, one of them requested.",
@@ -431,8 +430,8 @@ func requestSystemFixtureCases() []fixtureCase {
 			method: http.MethodPost, status: http.StatusOK, path: requestActionPath, body: requestCreateBody, schema: "RequestSystemActionResult"},
 		{name: "request_system_action_refused", operationID: opPerformRequestAction, scenario: "The request system says no, with a code and a message for the person.",
 			method: http.MethodPost, status: http.StatusOK, path: requestActionPath, body: requestCreateBody, schema: "RequestSystemActionResult", deps: refused},
-		{name: "request_system_action_inactive", operationID: opPerformRequestAction, scenario: "No plugin runs requests on this server.",
-			method: http.MethodPost, status: http.StatusConflict, path: requestActionPath, body: requestCreateBody, schema: "Problem", deps: inactive},
+		{name: "request_system_action_not_ready", operationID: opPerformRequestAction, scenario: "The chosen plugin still needs a server.",
+			method: http.MethodPost, status: http.StatusConflict, path: requestActionPath, body: requestCreateBody, schema: "Problem", deps: notReady},
 		{name: "admin_request_system_ok", operationID: "getAdminRequestSystem", scenario: "The chosen plugin still needs a server, and it can match people by email address.",
 			path: requestSystemPath, headers: actingRequestAdmin, schema: "AdminRequestSystem", assertHeaders: []string{"ETag"}},
 		{name: "admin_request_system_precondition_required", operationID: "updateAdminRequestSystem", scenario: "A change that does not name the version it replaces.",

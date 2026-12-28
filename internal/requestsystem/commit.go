@@ -320,7 +320,15 @@ func (c *commit) apply(ctx context.Context, changes []*effect) error {
 		}
 	}
 	if len(deleted) > 0 {
-		if _, err := c.tx.Exec(ctx, `DELETE FROM request_system_records WHERE id = ANY($1)`, deleted); err != nil {
+		if _, err := c.tx.Exec(ctx, `
+			WITH deleted AS (
+				DELETE FROM request_system_records WHERE id = ANY($1)
+				RETURNING user_id, profile_id, media_type, external_ids
+			)
+			INSERT INTO request_system_deleted_titles (user_id, profile_id, title_key)
+			SELECT user_id, profile_id, media_type || ':tmdb:' || (external_ids->>'tmdb')
+			FROM deleted WHERE media_type IN ('movie', 'series') AND external_ids->>'tmdb' IS NOT NULL
+			ON CONFLICT DO NOTHING`, deleted); err != nil {
 			return fmt.Errorf("deleting request records: %w", err)
 		}
 	}
@@ -450,7 +458,7 @@ func (c *commit) write(ctx context.Context, change *effect) error {
 	if err != nil {
 		return err
 	}
-	content, err := protojson.Marshal(&pluginv1.RequestRecord{Parts: record.GetParts(), Actions: record.GetActions()})
+	content, err := protojson.Marshal(&pluginv1.RequestRecord{Parts: record.GetParts(), Actions: record.GetActions(), Failed: record.GetFailed(), Origin: record.GetOrigin()})
 	if err != nil {
 		return fmt.Errorf("encoding request record content: %w", err)
 	}

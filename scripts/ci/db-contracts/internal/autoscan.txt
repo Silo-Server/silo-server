@@ -1,0 +1,2 @@
+# Changing a borrowed connection must never reuse a key for a different destination.
+./internal/autoscan TestConnectionCredentialChangesDB

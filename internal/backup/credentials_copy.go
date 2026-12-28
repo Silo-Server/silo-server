@@ -25,7 +25,16 @@ func (t secretTable) scrubInto(ctx context.Context, tx pgx.Tx, live string, resu
 	has := func(col string) bool { return slices.Contains(columns, col) }
 	rows := fmt.Sprintf(`json_populate_recordset(NULL::%s, $1::json) r`, t.name)
 	var set, unkept []string
-	for _, col := range slices.DeleteFunc(slices.Clone(s.fromLive), func(col string) bool { return !has(col) }) {
+	for _, col := range s.fromLive {
+		if !has(col) {
+			// The backup can predate borrowing. A live link it cannot
+			// store must not turn into a connection using its own fields.
+			if _, linked := s.fromLiveRefs[col]; linked {
+				unkept = append(unkept, fmt.Sprintf(`r.%s::text IN (
+					SELECT x->>'%s' FROM json_array_elements($1::json) x WHERE x->>'%s' IS NOT NULL)`, s.key, s.key, col))
+			}
+			continue
+		}
 		if ref, ok := s.fromLiveRefs[col]; ok {
 			table, key, _ := strings.Cut(ref, ".")
 			missing := fmt.Sprintf("r.%s IS NOT NULL AND NOT EXISTS (SELECT 1 FROM %s x WHERE x.%s = r.%s)", col, table, key, col)

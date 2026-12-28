@@ -45,6 +45,7 @@ var (
 // action is a person's action as Silo recorded it before calling the plugin.
 type action struct {
 	key            string
+	origin         string
 	person         Person
 	source         Source
 	kind           pluginv1.RequestActionKind
@@ -61,7 +62,7 @@ type action struct {
 
 const actionKindPrefix = "REQUEST_ACTION_KIND_"
 
-const actionColumns = `idempotency_key, user_id, profile_id, app_key_id, poster_path, image_url, content_rating, title_facts, kind, record_id, record_revision, title_keys, fingerprint,
+const actionColumns = `idempotency_key, origin, user_id, profile_id, app_key_id, poster_path, image_url, content_rating, title_facts, kind, record_id, record_revision, title_keys, fingerprint,
 	lease_until > clock_timestamp(), expires_at <= clock_timestamp(), commit_digest, committed_ids, response`
 
 const actionByKey = `plugin_id = $1 AND capability_id = $2 AND user_id = $3 AND profile_id = $4 AND idempotency_key = $5`
@@ -87,7 +88,7 @@ func lockAction(ctx context.Context, tx pgx.Tx, where string, args ...any) (*act
 	// The clock, not the transaction's start: the row may have been waited for.
 	err := tx.QueryRow(ctx, `
 		SELECT `+actionColumns+` FROM request_system_actions WHERE `+where+` FOR UPDATE`, args...).
-		Scan(&out.key, &out.person.AccountID, &out.person.ProfileID, &out.source.AppKeyID, &out.source.PosterPath, &out.source.ImageURL, &out.source.ContentRating, &out.source.Facts, &kind, &out.recordID, &out.recordRevision, &out.titleKeys, &out.fingerprint,
+		Scan(&out.key, &out.origin, &out.person.AccountID, &out.person.ProfileID, &out.source.AppKeyID, &out.source.PosterPath, &out.source.ImageURL, &out.source.ContentRating, &out.source.Facts, &kind, &out.recordID, &out.recordRevision, &out.titleKeys, &out.fingerprint,
 			&out.leased, &out.expired, &out.commitDigest, &out.committedIDs, &out.response)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, ErrActionClosed
@@ -279,7 +280,7 @@ func newAction(req *pluginv1.RequestActionRequest, source Source) (*action, erro
 	}
 	out := &action{
 		person: Person{AccountID: account, ProfileID: req.GetViewer().GetProfileId()}, kind: req.GetKind(),
-		recordID: req.GetRecordId(), recordRevision: req.GetRecordRevision(), source: source,
+		origin: req.GetOrigin(), recordID: req.GetRecordId(), recordRevision: req.GetRecordRevision(), source: source,
 	}
 	if out.kind == kindCreate {
 		out.recordID, out.recordRevision, out.titleKeys = "", 0, TitleKeys(req.GetTitle())
@@ -343,15 +344,15 @@ func startAction(ctx context.Context, tx pgx.Tx, owner Owner, key string, next *
 	token := rand.Text()
 	tag, err := tx.Exec(ctx, `
 		INSERT INTO request_system_actions (plugin_id, capability_id, idempotency_key, user_id, profile_id, kind, record_id,
-			record_revision, title_keys, fingerprint, lease_until, expires_at, token_hash, app_key_id, poster_path, image_url, content_rating, title_facts)
+			record_revision, title_keys, fingerprint, lease_until, expires_at, token_hash, app_key_id, poster_path, image_url, content_rating, title_facts, origin)
 		SELECT $1, $2, $3, $4, $5, $6, $7, $8, $9, $10,
-			clock_timestamp() + make_interval(secs => $11), clock_timestamp() + make_interval(secs => $12), $13, $14, $15, $16, $17, $18
+			clock_timestamp() + make_interval(secs => $11), clock_timestamp() + make_interval(secs => $12), $13, $14, $15, $16, $17, $18, $19
 		WHERE $9::text[] IS NOT NULL
 		ON CONFLICT (plugin_id, capability_id, user_id, profile_id, idempotency_key) DO NOTHING`,
 		owner.PluginID, owner.CapabilityID, key, next.person.AccountID, next.person.ProfileID,
 		strings.ToLower(strings.TrimPrefix(next.kind.String(), actionKindPrefix)), next.recordID, next.recordRevision,
 		next.titleKeys, next.fingerprint, lease.Seconds(), ActionLifetime.Seconds(), tokenHash(token), next.source.AppKeyID, next.source.PosterPath,
-		next.source.ImageURL, next.source.ContentRating, next.source.Facts)
+		next.source.ImageURL, next.source.ContentRating, next.source.Facts, next.origin)
 	if pgErr, ok := errors.AsType[*pgconn.PgError](err); ok && pgErr.Code == "23503" {
 		return ActionStart{}, ErrPersonNotFound
 	}

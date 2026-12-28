@@ -5,6 +5,8 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"strings"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -153,12 +155,15 @@ type requestExecutor interface {
 const integrationColumns = `id, name, enabled, base_url, api_key_ref,
 	updated_at, capability_id, installation_id, supported_media_types, plugin_config, revision`
 
+const integrationSource = ` FROM request_integrations i
+ LEFT JOIN plugin_installations p ON p.id = i.installation_id AND p.plugin_id = i.plugin_id
+ LEFT JOIN plugin_runtime_configs cfg ON cfg.id = i.imported_config_id AND cfg.plugin_installation_id = p.id AND p.enabled`
+
 // ListIntegrations supplies the connection pickers for autoscan and issue
 // trackers. Only resolving a link or importing settings needs the credentials.
 func (r *Repository) ListIntegrations(ctx context.Context) ([]Integration, error) {
-	rows, err := r.pool.Query(ctx, `SELECT id, name, enabled, installation_id,
-		jsonb_strip_nulls(jsonb_build_object('service_kind', plugin_config->'service_kind'))
-		FROM request_integrations ORDER BY id`)
+	rows, err := r.pool.Query(ctx, `SELECT i.id, i.name, i.enabled AND (i.imported_config_id IS NULL OR cfg.id IS NOT NULL), i.installation_id,
+		jsonb_strip_nulls(jsonb_build_object('service_kind', i.plugin_config->'service_kind'))`+integrationSource+` ORDER BY i.id`)
 	if err != nil {
 		return nil, fmt.Errorf("list request integrations: %w", err)
 	}
@@ -169,17 +174,60 @@ func (r *Repository) ListIntegrations(ctx context.Context) ([]Integration, error
 	})
 }
 
-func (r *Repository) GetIntegration(ctx context.Context, id string) (*Integration, error) {
-	row := r.pool.QueryRow(ctx, `SELECT `+integrationColumns+
-		` FROM request_integrations WHERE id = $1`, id)
-	i, err := r.scanIntegration(row)
-	if err != nil {
-		if errors.Is(err, pgx.ErrNoRows) {
-			return nil, ErrNotFound
-		}
-		return nil, fmt.Errorf("get request integration: %w", err)
+type ConfigDecoder interface {
+	DecodeStoredConfig(installationID int, key string, stored []byte) (map[string]any, error)
+}
+
+type BorrowedServer struct {
+	BaseURL  string
+	APIKey   string `json:"-"`
+	PluginID string
+	Enabled  bool
+	Revision int64
+}
+
+// GetIntegration reads the credential and its revision together. An imported
+// connection can follow a key rotation, but never a move to another address
+// or a replacement entry. Its former key is never a fallback.
+func (r *Repository) GetIntegration(ctx context.Context, id string, configs ConfigDecoder) (BorrowedServer, error) {
+	var server BorrowedServer
+	var imported bool
+	var installation *int
+	var key *string
+	var stored []byte
+	var updated *time.Time
+	err := r.pool.QueryRow(ctx, `SELECT i.base_url, i.api_key_ref, coalesce(p.plugin_id, ''), i.enabled, i.revision,
+		i.imported_config_id IS NOT NULL, cfg.plugin_installation_id, cfg.config_key, cfg.config_value, cfg.updated_at`+
+		integrationSource+` WHERE i.id = $1`, id).Scan(&server.BaseURL, &server.APIKey, &server.PluginID, &server.Enabled, &server.Revision,
+		&imported, &installation, &key, &stored, &updated)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return BorrowedServer{}, ErrNotFound
 	}
-	return &i, nil
+	if err != nil {
+		return BorrowedServer{}, fmt.Errorf("get request integration: %w", err)
+	}
+	if !imported {
+		server.APIKey, err = r.cipher.DecryptIfEncrypted(server.APIKey, apiKeyAAD(id))
+		if err != nil {
+			return BorrowedServer{}, fmt.Errorf("decrypt request integration %s api key: %w", id, err)
+		}
+		return server, nil
+	}
+	if configs == nil || installation == nil || key == nil || updated == nil {
+		return BorrowedServer{}, ErrNotFound
+	}
+	value, err := configs.DecodeStoredConfig(*installation, *key, stored)
+	if err != nil {
+		return BorrowedServer{}, ErrNotFound
+	}
+	url, _ := value["url"].(string)
+	apiKey, _ := value["api_key"].(string)
+	if url != server.BaseURL || strings.TrimSpace(url) == "" || strings.TrimSpace(apiKey) == "" {
+		return BorrowedServer{}, ErrNotFound
+	}
+	server.APIKey = apiKey
+	server.Revision = updated.UnixMicro()
+	return server, nil
 }
 
 func (r *Repository) scanIntegration(row pgx.Row) (Integration, error) {

@@ -1,4 +1,4 @@
-package portal_test
+package portal
 
 import (
 	"context"
@@ -19,7 +19,7 @@ import (
 	mediarequests "github.com/Silo-Server/silo-server/internal/requests"
 	"github.com/Silo-Server/silo-server/internal/requestsystem"
 	"github.com/Silo-Server/silo-server/internal/requestsystem/manual"
-	"github.com/Silo-Server/silo-server/internal/requestsystem/portal"
+	"github.com/Silo-Server/silo-server/internal/secret"
 )
 
 type rpc = pluginv1.RequestSystemClient
@@ -82,7 +82,7 @@ func (s *shop) exec(query string, args ...any) {
 	}
 }
 
-func newShop(t *testing.T) (*shop, *portal.Manager) {
+func newShop(t *testing.T) (*shop, *Manager) {
 	t.Helper()
 	dsn := os.Getenv("SILO_TEST_DATABASE_URL")
 	if dsn == "" {
@@ -103,7 +103,7 @@ func newShop(t *testing.T) (*shop, *portal.Manager) {
 		s.exec(`DELETE FROM plugin_installations WHERE id = $1`, s.install)
 		s.exec(`UPDATE request_system_settings SET plugin_id = DEFAULT, capability_id = DEFAULT, share_requester_email = false, ready = DEFAULT, problem = '', media_types = DEFAULT`)
 	})
-	return s, portal.NewManager(pool, s, mediarequests.NewRepository(pool, nil), func(_ context.Context, _ pgx.Tx, _ requestsystem.Owner, description *pluginv1.DescribeRequestSystemResponse) error {
+	return s, NewManager(pool, s, mediarequests.NewRepository(pool, nil), func(_ context.Context, _ pgx.Tx, _ requestsystem.Owner, description *pluginv1.DescribeRequestSystemResponse) error {
 		if s.refuses != nil {
 			return s.refuses
 		}
@@ -112,7 +112,7 @@ func newShop(t *testing.T) (*shop, *portal.Manager) {
 			s.declared = append(s.declared, permission.GetKey())
 		}
 		return nil
-	}, manual.New(pluginhost.RequestServices{}, pool))
+	}, manual.New(pluginhost.RequestServices{}))
 }
 
 // A plugin becomes active only after it answered, one administrator's change
@@ -121,9 +121,17 @@ func newShop(t *testing.T) (*shop, *portal.Manager) {
 func TestChoosingARequestSystemDB(t *testing.T) {
 	s, m := newShop(t)
 	ctx := t.Context()
+	// A ready installation must not take over while a first manual request
+	// is still in flight and has no record yet.
+	s.exec(`UPDATE request_system_settings SET revision = DEFAULT`)
+	runner := Runner{systems: m}
+	runner.notice(ctx)
 	before, err := m.Settings(ctx)
-	if err != nil || before.Active == nil || *before.Active != manual.Owner {
-		t.Fatalf("an untouched server has %+v, %v", before, err)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if before.Active != manual.Owner {
+		t.Fatalf("after a background check: %+v; want Manual", before.Active)
 	}
 	if system, err := m.Active(ctx); system == nil || system.Owner != manual.Owner || !system.Ready || system.ShareEmail || err != nil {
 		t.Fatalf("the manual plugin reads as %+v, %v", system, err)
@@ -134,18 +142,18 @@ func TestChoosingARequestSystemDB(t *testing.T) {
 		t.Fatalf("manual requests need an external installation: %T %v", local, err)
 	}
 	s.err = errors.New("it crashed")
-	if _, err := m.Update(ctx, &s.owner, false, before.Revision); !errors.Is(err, portal.ErrUnavailable) {
+	if _, err := m.Update(ctx, &s.owner, false, before.Revision); !errors.Is(err, ErrUnavailable) {
 		t.Fatalf("choosing a plugin that does not answer: %v", err)
 	}
 	s.err = nil
-	if _, err := m.Update(ctx, &requestsystem.Owner{PluginID: "missing", CapabilityID: "requests"}, false, before.Revision); !errors.Is(err, portal.ErrUnavailable) {
+	if _, err := m.Update(ctx, &requestsystem.Owner{PluginID: "missing", CapabilityID: "requests"}, false, before.Revision); !errors.Is(err, ErrUnavailable) {
 		t.Fatalf("choosing a plugin that is not there: %v", err)
 	}
 	chosen, err := m.Update(ctx, &s.owner, false, before.Revision)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := m.Update(ctx, nil, false, before.Revision); !errors.Is(err, portal.ErrStaleSettings) {
+	if _, err := m.Update(ctx, nil, false, before.Revision); !errors.Is(err, ErrStaleSettings) {
 		t.Fatalf("a change made against old settings: %v", err)
 	}
 	system, err := m.Active(ctx)
@@ -176,70 +184,6 @@ func TestChoosingARequestSystemDB(t *testing.T) {
 	}
 }
 
-// A ready plugin can take over from manual requests, unless an administrator
-// chose a system or configured a server for the built-in one.
-func TestInstalledRequestSystemStartsDB(t *testing.T) {
-	s, m := newShop(t)
-	ctx := t.Context()
-	untouched := func() {
-		s.exec(`UPDATE request_system_settings SET plugin_id = DEFAULT, capability_id = DEFAULT, ready = DEFAULT, media_types = DEFAULT, revision = 1`)
-	}
-	untouched()
-	t.Cleanup(untouched)
-	active := func(when string, want bool) {
-		t.Helper()
-		if err := m.UseInstalled(ctx); err != nil {
-			t.Fatalf("%s: %v", when, err)
-		}
-		if system, err := m.Active(ctx); err != nil || system == nil || (system.Owner == s.owner) != want {
-			t.Fatalf("%s: active = %+v, %v; want a plugin: %v", when, system, err, want)
-		}
-	}
-	s.exec(`UPDATE plugin_installations SET enabled = false WHERE id = $1`, s.install)
-	active("no plugin", false)
-	s.exec(`UPDATE plugin_installations SET enabled = true WHERE id = $1`, s.install)
-
-	s.asked = func() {
-		s.exec(`INSERT INTO request_integrations (id, name, base_url, capability_id) VALUES ('used', 'Provider', 'https://provider.example', 'router')`)
-	}
-	t.Cleanup(func() { s.exec(`DELETE FROM request_integrations WHERE id = 'used'`) })
-	active("a server was added while the plugin was answering", false)
-	s.asked = nil
-	active("the server has saved connections", false)
-	s.exec(`DELETE FROM request_integrations WHERE id = 'used'`)
-
-	s.says.Ready, s.says.Problem = false, "Set up a server."
-	active("a plugin still needs setup", false)
-	s.says.Ready, s.says.Problem = true, ""
-	// A plugin's own setup page can write its settings without changing its installation.
-	if err := plugins.NewRuntimeConfigStore(s.pool).PutGlobalConfig(ctx, s.install, "server", map[string]any{"configured": true}); err != nil {
-		t.Fatal(err)
-	}
-	// A request can arrive while the external plugin is answering Describe.
-	// A switch now would hide the request until someone switched back.
-	name := uuid.NewString()
-	s.exec(`INSERT INTO users (username,email,password_hash,role) VALUES ($1::text,$1::text||'@example.test','x','user')`, name)
-	t.Cleanup(func() { s.exec(`DELETE FROM users WHERE username=$1::text`, name) })
-	s.exec(`INSERT INTO user_profiles (id,user_id,name,is_primary) SELECT $1::text,id,'Home',true FROM users WHERE username=$1::text`, name)
-	s.asked = func() {
-		s.exec(`INSERT INTO request_system_records
-			(id,plugin_id,capability_id,user_id,profile_id,media_type,external_ids,title_keys,name,year,seasons,permissions,
-			approval,approved_permissions,phase,label,detail,reason,content,unique_keys,data)
-			SELECT $1::text,'silo.requests.manual','requests',id,$1::text,'movie','{"tmdb":"1"}','{movie:tmdb:1}','Film',0,'{}','{request}',
-				'pending','{}','waiting','','','','{}','{movie:tmdb:1}','' FROM users WHERE username=$1::text`, name)
-	}
-	active("request made while asking the plugin", false)
-	s.asked = func() { t.Fatal("asked a plugin to replace an open manual queue") }
-	active("pending manual request", false)
-	s.asked = nil
-	s.exec(`UPDATE request_system_records SET phase='ended' WHERE id=$1::text`, name)
-	active("the plugin saved its settings and manual requests are closed", true)
-	if _, err := m.Update(ctx, nil, false, -1); err != nil {
-		t.Fatal(err)
-	}
-	active("an administrator went back to manual requests", false)
-}
-
 // A plugin that was set up, updated or turned back on is asked again, also
 // when that happened while it was being asked.
 func TestChangedPluginSettingsAreNoticedDB(t *testing.T) {
@@ -255,7 +199,7 @@ func TestChangedPluginSettingsAreNoticedDB(t *testing.T) {
 		s.exec(`INSERT INTO plugin_runtime_configs (plugin_installation_id, config_key, config_value) VALUES ($1, 'server', '{}')
 			ON CONFLICT (plugin_installation_id, config_key) DO UPDATE SET updated_at = clock_timestamp()`, s.install)
 	}
-	want("no plugin is active", false)
+	want("Manual is active", false)
 	s.says = &pluginv1.DescribeRequestSystemResponse{MediaTypes: []string{"movie"}, Problem: "Add a server."}
 	if _, err := m.Update(ctx, &s.owner, false, -1); err != nil {
 		t.Fatal(err)
@@ -282,7 +226,7 @@ func TestChangedPluginSettingsAreNoticedDB(t *testing.T) {
 	want("asked since", false)
 
 	s.err = errors.New("it is restarting")
-	if err := m.Refresh(ctx); !errors.Is(err, portal.ErrUnavailable) {
+	if err := m.Refresh(ctx); !errors.Is(err, ErrUnavailable) {
 		t.Fatalf("refresh = %v", err)
 	}
 	if system, err := m.Active(ctx); err != nil || !system.Ready {
@@ -322,7 +266,7 @@ func TestSettingsOfAnotherServerReachThePluginDB(t *testing.T) {
 	look("nothing changed", 1)
 	save()
 	s.setErr = errors.New("it did not answer")
-	if _, err := m.Changed(ctx); !errors.Is(err, portal.ErrUnavailable) {
+	if _, err := m.Changed(ctx); !errors.Is(err, ErrUnavailable) {
 		t.Fatalf("a plugin that did not take its settings: %v", err)
 	}
 	s.setErr = nil
@@ -368,7 +312,7 @@ func TestLaterDescriptionStandsDB(t *testing.T) {
 	// What the plugin offers and the permissions it declares change together,
 	// or not at all.
 	s.says = &pluginv1.DescribeRequestSystemResponse{MediaTypes: []string{"movie"}, Problem: "Add a server."}
-	if _, err := m.Update(ctx, &s.owner, false, 0); !errors.Is(err, portal.ErrStaleSettings) || !slices.Equal(s.declared, []string{"request.4k"}) {
+	if _, err := m.Update(ctx, &s.owner, false, 0); !errors.Is(err, ErrStaleSettings) || !slices.Equal(s.declared, []string{"request.4k"}) {
 		t.Errorf("a refused change = %v, declared %q; want the permissions left alone", err, s.declared)
 	}
 	s.refuses = errors.New("no")
@@ -392,7 +336,7 @@ func TestAccountsDB(t *testing.T) {
 	t.Cleanup(func() { s.exec(`DELETE FROM users WHERE id = $1`, account) })
 	parent, child := requestsystem.Person{AccountID: account, ProfileID: uuid.NewString()}, requestsystem.Person{AccountID: account, ProfileID: uuid.NewString()}
 	s.exec(`INSERT INTO user_profiles (id, user_id, name, is_primary) VALUES ($1, $3, 'Home', true), ($2, $3, 'Sam', false)`, parent.ProfileID, child.ProfileID, account)
-	people := portal.NewAccounts(s.pool)
+	people := NewAccounts(s.pool)
 
 	who, err := people.Identity(ctx, parent)
 	if err != nil || who.GetDisplayName() != name || who.GetEmail() != name+"@example.test" || !who.GetPrimaryProfile() || len(who.GetGroupIds()) != 0 {
@@ -427,7 +371,13 @@ func (s *shop) ImportRequestConfig(ctx context.Context, target plugins.RequestSy
 	if err := check(pluginhost.NewRequestSystemClient(s, nil, s, target.CapabilityID)); err != nil {
 		return err
 	}
-	return pgx.BeginFunc(ctx, s.pool, save)
+	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, `INSERT INTO plugin_runtime_configs (plugin_installation_id,config_key,config_value)
+ VALUES ($1,'main',$2)`, s.install, entries["main"]); err != nil {
+			return err
+		}
+		return save(tx)
+	})
 }
 
 func TestRequestImportRechecksSourceAndSelectionDB(t *testing.T) {
@@ -438,10 +388,10 @@ func TestRequestImportRechecksSourceAndSelectionDB(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	s.exec(`INSERT INTO request_integrations (id,name,enabled,base_url,capability_id,installation_id) VALUES
- ('chosen','First',true,'https://provider.example','router',$1),
- ('disabled','Second',false,'https://other.example','router',$1),
- ('foreign','Other',true,'https://other.example','different',$1)`, s.install)
+	s.exec(`INSERT INTO request_integrations (id,name,enabled,base_url,capability_id,installation_id,api_key_ref) VALUES
+ ('chosen','First',true,'https://provider.example','router',$1,'original'),
+ ('disabled','Second',false,'https://other.example','router',$1,'unused'),
+ ('foreign','Other',true,'https://other.example','different',$1,'unused')`, s.install)
 	t.Cleanup(func() { s.exec(`DELETE FROM request_integrations WHERE installation_id=$1`, s.install) })
 	offered, err := m.Available(ctx)
 	if err != nil || len(offered) != 2 || !offered[1].CanImport || !offered[0].Active || offered[0].CanImport || offered[0].PluginID != manual.Owner.PluginID {
@@ -453,15 +403,71 @@ func TestRequestImportRechecksSourceAndSelectionDB(t *testing.T) {
 	}
 	s.exec(`DELETE FROM plugin_provision_ownership WHERE plugin_installation_id=$1`, s.install)
 	s.asked = func() { s.exec(`UPDATE request_integrations SET name='Changed' WHERE id='chosen'`) }
-	if _, err = m.ImportAndChoose(ctx, s.owner, false, before.Revision); !errors.Is(err, portal.ErrStaleSettings) {
+	if _, err = m.ImportAndChoose(ctx, s.owner, false, before.Revision); !errors.Is(err, ErrStaleSettings) {
 		t.Fatalf("import saved a stale source: %v", err)
 	}
 	s.asked = nil
-	if _, err = m.ImportAndChoose(ctx, s.owner, false, before.Revision+1); !errors.Is(err, portal.ErrStaleSettings) {
+	if _, err = m.ImportAndChoose(ctx, s.owner, false, before.Revision+1); !errors.Is(err, ErrStaleSettings) {
 		t.Fatalf("import accepted a different selection revision: %v", err)
 	}
+	cipher, err := secret.New(make([]byte, secret.MinMasterKeyLen))
+	if err != nil {
+		t.Fatal(err)
+	}
+	configs := plugins.NewRuntimeConfigStore(s.pool, cipher)
+	service := plugins.NewService(nil, nil, configs, nil, nil, nil)
+	if c, err := m.source.GetIntegration(ctx, "chosen", service); err != nil || c.APIKey != "original" {
+		t.Fatalf("failed import changed the original credential: %v", err)
+	}
 	got, err := m.ImportAndChoose(ctx, s.owner, false, before.Revision)
-	if err != nil || got.Active == nil || *got.Active != s.owner || got.ShareEmail || got.Revision != before.Revision+1 {
+	if err != nil || got.Active != s.owner || got.ShareEmail || got.Revision != before.Revision+1 {
 		t.Fatalf("retry: %+v, %v", got, err)
 	}
+	// Autoscan and issue trackers resolve a stored connection by its original
+	// id. Rotating the key changes what they send and the tracker's mark.
+	original, err := m.source.GetIntegration(ctx, "chosen", service)
+	if err != nil || original.APIKey != "original" || original.PluginID != s.owner.PluginID || !original.Enabled {
+		t.Fatalf("lost borrowed credential on import: %v", err)
+	}
+	save := func(url, key string) {
+		t.Helper()
+		if err := configs.PutGlobalConfig(ctx, s.install, "main", map[string]any{"url": url, "api_key": key}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	save(original.BaseURL, "rotated")
+	if c, err := m.source.GetIntegration(ctx, "chosen", service); err != nil || c.APIKey != "rotated" || c.Revision == original.Revision {
+		t.Fatalf("rotation did not reach borrowers: %v", err)
+	}
+	var retired bool
+	if err := s.pool.QueryRow(ctx, `SELECT api_key_ref = '' FROM request_integrations WHERE id='chosen'`).Scan(&retired); err != nil || !retired {
+		t.Fatalf("legacy credential still stored: %v", err)
+	}
+	unavailable := func() {
+		t.Helper()
+		if c, err := m.source.GetIntegration(ctx, "chosen", service); !errors.Is(err, mediarequests.ErrNotFound) || c.APIKey != "" {
+			t.Fatal("borrower used an unavailable or replaced credential")
+		}
+	}
+	s.exec(`UPDATE plugin_installations SET enabled=false WHERE id=$1`, s.install)
+	unavailable()
+	picker, err := m.source.ListIntegrations(ctx)
+	if err != nil || slices.ContainsFunc(picker, func(c mediarequests.Integration) bool { return c.ID == "chosen" && c.Enabled }) {
+		t.Fatalf("picker still offers a disabled installation: %v", err)
+	}
+	s.exec(`UPDATE plugin_installations SET enabled=true WHERE id=$1`, s.install)
+	s.exec(`UPDATE request_integrations SET plugin_id='different' WHERE id='chosen'`)
+	unavailable()
+	s.exec(`UPDATE request_integrations SET plugin_id=$1 WHERE id='chosen'`, s.owner.PluginID)
+	save("https://other.example", "other")
+	unavailable()
+	save(original.BaseURL, "")
+	unavailable()
+	s.exec(`DELETE FROM plugin_runtime_configs WHERE plugin_installation_id=$1`, s.install)
+	unavailable()
+	if offered, err = m.Available(ctx); err != nil || len(offered) != 2 || offered[1].CanImport {
+		t.Fatalf("deleting settings offered the old credential again: %v", err)
+	}
+	save(original.BaseURL, "replacement")
+	unavailable()
 }

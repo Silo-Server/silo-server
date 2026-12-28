@@ -32,7 +32,6 @@ const (
 )
 
 var (
-	ErrInactive = errors.New("no request system plugin is active")
 	// ErrNotReady means the active plugin is not set up.
 	ErrNotReady = errors.New("the request system is not set up")
 	// ErrNotFound also covers a request the viewer may not see.
@@ -69,7 +68,7 @@ type System struct {
 
 // Systems finds the active request system.
 type Systems interface {
-	// Active reports the selection without starting the plugin.
+	// Active returns the selected system or an error, without starting the plugin.
 	Active(ctx context.Context) (*System, error)
 	// Plugin returns the running plugin, starting it when needed.
 	Plugin(ctx context.Context, owner requestsystem.Owner) (requestsystem.Plugin, error)
@@ -278,7 +277,7 @@ type Status struct {
 
 // Status reports the active system and what the viewer may do with it.
 func (s *Service) Status(ctx context.Context, viewer Viewer) (*Status, error) {
-	system, err := s.active(ctx)
+	system, err := s.Active(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -341,7 +340,7 @@ func (s *Service) Active(ctx context.Context) (*System, error) { return s.system
 // everyone, without the plugin's private data. It is for lists that show
 // titles, not requests: the caller applies what a viewer may see.
 func (s *Service) Delivered(ctx context.Context, person *requestsystem.Person, limit int) ([]*pluginv1.RequestRecord, error) {
-	system, err := s.active(ctx)
+	system, err := s.Active(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -351,14 +350,6 @@ func (s *Service) Delivered(ctx context.Context, person *requestsystem.Person, l
 	}
 	records, _, err := s.records.ListRecords(ctx, system.Owner, filter, nil, limit)
 	return records, err
-}
-
-func (s *Service) active(ctx context.Context) (*System, error) {
-	system, err := s.systems.Active(ctx)
-	if err == nil && system == nil {
-		err = ErrInactive
-	}
-	return system, err
 }
 
 // Record is a request as one viewer may see it.
@@ -431,7 +422,7 @@ const (
 
 // List returns one page of a view, newest first.
 func (s *Service) List(ctx context.Context, viewer Viewer, view View, after *requestsystem.Cursor, limit int) ([]*Record, *requestsystem.Cursor, error) {
-	system, err := s.active(ctx)
+	system, err := s.Active(ctx)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -487,7 +478,7 @@ func (s *Service) filter(ctx context.Context, system *System, viewer Viewer, gra
 
 // Get returns one request the viewer may see.
 func (s *Service) Get(ctx context.Context, viewer Viewer, id string) (*Record, error) {
-	system, err := s.active(ctx)
+	system, err := s.Active(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -557,7 +548,7 @@ type Title struct {
 
 // Titles answers up to requestsystem.MaxTitles titles in the order given.
 func (s *Service) Titles(ctx context.Context, viewer Viewer, titles []*pluginv1.RequestTitle) ([]Title, error) {
-	system, err := s.active(ctx)
+	system, err := s.Active(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -713,7 +704,7 @@ func (s *Service) SetFollowing(ctx context.Context, viewer Viewer, target mediar
 	if !requestsystem.LooksUp(media) || target.TMDBID <= 0 {
 		return nil, mediarequests.ErrInvalidInput
 	}
-	system, err := s.active(ctx)
+	system, err := s.Active(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -767,7 +758,7 @@ type Action struct {
 // Act checks the viewer, forwards the action and returns the plugin's answer
 // with only the choices the viewer may make.
 func (s *Service) Act(ctx context.Context, viewer Viewer, action Action) (*pluginv1.RequestActionResponse, error) {
-	system, err := s.active(ctx)
+	system, err := s.Active(ctx)
 	if err != nil {
 		return nil, err
 	}

@@ -44,7 +44,7 @@ type Declare func(ctx context.Context, tx pgx.Tx, owner requestsystem.Owner, des
 // Settings are the administrator's choices.
 type Settings struct {
 	// Active identifies the selected plugin, including manual requests.
-	Active     *requestsystem.Owner
+	Active     requestsystem.Owner
 	ShareEmail bool
 	Revision   int64
 
@@ -66,10 +66,6 @@ type Manager struct {
 	// those were saved.
 	sentTo int
 	sent   time.Time
-
-	// The runner waits for a settings change or the next periodic check
-	// before asking an unconfigured plugin again.
-	unreadyAt time.Time
 }
 
 // NewManager builds the manager.
@@ -82,7 +78,7 @@ const settingsColumns = `plugin_id, capability_id, share_requester_email, revisi
 		WHERE sy.plugin_id = request_system_settings.plugin_id AND sy.capability_id = request_system_settings.capability_id), '{}')`
 
 func scanSettings(row pgx.Row) (*Settings, error) {
-	out := Settings{Active: &requestsystem.Owner{}}
+	var out Settings
 	if err := row.Scan(&out.Active.PluginID, &out.Active.CapabilityID, &out.ShareEmail, &out.Revision, &out.mediaTypes, &out.ready, &out.problem, &out.typeNames); err != nil {
 		return nil, fmt.Errorf("reading request system settings: %w", err)
 	}
@@ -102,7 +98,7 @@ func (m *Manager) Active(ctx context.Context) (*System, error) {
 	if err != nil {
 		return nil, err
 	}
-	out := &System{Owner: *settings.Active, MediaTypes: settings.mediaTypes, MediaTypeNames: settings.typeNames, Ready: settings.ready, Problem: settings.problem}
+	out := &System{Owner: settings.Active, MediaTypes: settings.mediaTypes, MediaTypeNames: settings.typeNames, Ready: settings.ready, Problem: settings.problem}
 	installed, err := m.find(ctx, out.Owner)
 	if errors.Is(err, ErrUnavailable) {
 		out.Ready, out.Problem = false, notInstalled
@@ -205,7 +201,7 @@ func (m *Manager) Available(ctx context.Context) ([]Available, error) {
 	installed = append([]plugins.RequestSystem{manualSystem()}, installed...)
 	out := make([]Available, len(installed))
 	for i, system := range installed {
-		out[i] = Available{RequestSystem: system, Active: *settings.Active == requestsystem.Owner{PluginID: system.PluginID, CapabilityID: system.CapabilityID}}
+		out[i] = Available{RequestSystem: system, Active: settings.Active == requestsystem.Owner{PluginID: system.PluginID, CapabilityID: system.CapabilityID}}
 		if !out[i].Active && system.ImportFromRouter != "" {
 			out[i].CanImport, err = m.canImport(ctx, system)
 			if err != nil {
@@ -219,15 +215,12 @@ func (m *Manager) Available(ctx context.Context) ([]Available, error) {
 // Update saves the administrator's choices when revision still is expected,
 // or always for -1. A plugin has to answer before it can be made active. The
 // requests of the system that was active stay where they are.
-func (m *Manager) Update(ctx context.Context, active *requestsystem.Owner, shareEmail bool, expected int64) (*Settings, error) {
+func (m *Manager) Update(ctx context.Context, choice *requestsystem.Owner, shareEmail bool, expected int64) (*Settings, error) {
 	// Older clients select manual requests with a null owner.
-	if active == nil {
-		active = &manual.Owner
+	active := manual.Owner
+	if choice != nil {
+		active = *choice
 	}
-	return m.choose(ctx, *active, shareEmail && *active != manual.Owner, expected, false)
-}
-
-func (m *Manager) choose(ctx context.Context, active requestsystem.Owner, shareEmail bool, expected int64, automatic bool) (*Settings, error) {
 	asked, err := m.now(ctx)
 	if err != nil {
 		return nil, err
@@ -236,14 +229,10 @@ func (m *Manager) choose(ctx context.Context, active requestsystem.Owner, shareE
 	if err != nil {
 		return nil, err
 	}
-	if automatic && !description.GetReady() {
-		m.unreadyAt = asked
-		return nil, nil
-	}
 	var out *Settings
 	err = pgx.BeginFunc(ctx, m.pool, func(tx pgx.Tx) error {
 		var err error
-		out, err = m.saveChoice(ctx, tx, active, shareEmail, expected, automatic, asked, description)
+		out, err = m.saveChoice(ctx, tx, active, shareEmail && active != manual.Owner, expected, asked, description)
 		return err
 	})
 	if err != nil {
@@ -252,23 +241,15 @@ func (m *Manager) choose(ctx context.Context, active requestsystem.Owner, shareE
 	return out, nil
 }
 
-// A first installation may activate itself only on an unused server.
-// An explicit switch can pause an open queue, an automatic one must not.
-const canAutoSelect = `NOT EXISTS (SELECT FROM request_integrations)
-	AND NOT EXISTS (SELECT FROM request_system_records r
-		WHERE r.plugin_id=request_system_settings.plugin_id AND r.capability_id=request_system_settings.capability_id
-		AND r.phase IN ('waiting', 'working', 'attention'))`
-
 // saveChoice keeps the selection and permission declarations in the same
 // transaction as any settings imported with this choice.
-func (m *Manager) saveChoice(ctx context.Context, tx pgx.Tx, active requestsystem.Owner, shareEmail bool, expected int64, automatic bool, asked time.Time, description *pluginv1.DescribeRequestSystemResponse) (*Settings, error) {
+func (m *Manager) saveChoice(ctx context.Context, tx pgx.Tx, active requestsystem.Owner, shareEmail bool, expected int64, asked time.Time, description *pluginv1.DescribeRequestSystemResponse) (*Settings, error) {
 	out, err := scanSettings(tx.QueryRow(ctx, `
 			UPDATE request_system_settings SET plugin_id = $1, capability_id = $2, share_requester_email = $3,
 				media_types = $4, ready = $5, problem = $6, described_at = $8, revision = revision + 1, updated_at = now()
 			WHERE id AND ($7::bigint = -1 OR revision = $7)
-				AND (NOT $9 OR (`+canAutoSelect+`))
 			RETURNING `+settingsColumns,
-		active.PluginID, active.CapabilityID, shareEmail, mediaTypes(description), description.GetReady(), description.GetProblem(), expected, asked, automatic))
+		active.PluginID, active.CapabilityID, shareEmail, mediaTypes(description), description.GetReady(), description.GetProblem(), expected, asked))
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, ErrStaleSettings
 	}
@@ -285,39 +266,6 @@ func mediaTypes(description *pluginv1.DescribeRequestSystemResponse) []string {
 	return []string{}
 }
 
-// UseInstalled lets a single ready plugin take over from manual requests
-// unless there are open requests, saved connections, or an explicit choice.
-// Only the runner calls it.
-func (m *Manager) UseInstalled(ctx context.Context) error {
-	var untouched bool
-	if err := m.pool.QueryRow(ctx, `
-		SELECT plugin_id = $3 AND revision = 1
-			AND `+canAutoSelect+`
-			AND (now() >= $1::timestamptz + make_interval(secs => $2)
-				OR EXISTS (
-					SELECT FROM plugin_installations i
-					LEFT JOIN plugin_runtime_configs c ON c.plugin_installation_id = i.id
-					WHERE i.enabled AND greatest(i.updated_at, c.updated_at) > $1))
-		FROM request_system_settings WHERE id`, m.unreadyAt, describeEvery.Seconds(), manual.Owner.PluginID).Scan(&untouched); err != nil {
-		return fmt.Errorf("looking for a chosen request system: %w", err)
-	}
-	if !untouched {
-		return nil
-	}
-	installed, err := m.plugins.RequestSystems(ctx)
-	if err != nil || len(installed) != 1 {
-		return err
-	}
-	ctx, cancel := context.WithTimeout(ctx, refreshTimeout)
-	defer cancel()
-	owner := requestsystem.Owner{PluginID: installed[0].PluginID, CapabilityID: installed[0].CapabilityID}
-	// Recheck eligibility after the plugin answers.
-	if _, err := m.choose(ctx, owner, false, 1, true); err != nil && !errors.Is(err, ErrStaleSettings) {
-		return err
-	}
-	return nil
-}
-
 // refreshTimeout bounds a background description.
 const refreshTimeout = 30 * time.Second
 
@@ -329,7 +277,7 @@ func (m *Manager) Refresh(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	if *settings.Active == manual.Owner {
+	if settings.Active == manual.Owner {
 		return nil
 	}
 	ctx, cancel := context.WithTimeout(ctx, refreshTimeout)
@@ -341,7 +289,7 @@ func (m *Manager) Refresh(ctx context.Context) error {
 	if _, err := m.Changed(ctx); err != nil {
 		return err
 	}
-	description, err := m.describe(ctx, *settings.Active)
+	description, err := m.describe(ctx, settings.Active)
 	if err != nil {
 		return err
 	}
@@ -359,7 +307,7 @@ func (m *Manager) Refresh(ctx context.Context) error {
 		if saved.RowsAffected() == 0 {
 			return nil
 		}
-		return m.declare(ctx, tx, *settings.Active, description)
+		return m.declare(ctx, tx, settings.Active, description)
 	})
 }
 

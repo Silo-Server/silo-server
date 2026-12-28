@@ -244,9 +244,10 @@ type holding struct {
 	playable  string   // the first of them that has a file
 	// files are a movie's or a book's, or a series' that no episode is known for
 	// yet.
-	files    []*pluginv1.LibraryFileFacts
-	episodes map[place]*episode
-	copies   copies // the same files as the Watcher counts them
+	files      []*pluginv1.LibraryFileFacts
+	episodes   map[place]*episode
+	incomplete bool   // an episode list with known gaps
+	copies     copies // the same files as the Watcher counts them
 }
 
 func (h *holding) facts() *pluginv1.LibraryTitleFacts {
@@ -262,6 +263,7 @@ func (h *holding) facts() *pluginv1.LibraryTitleFacts {
 	if !out.Present {
 		return out
 	}
+	out.EpisodeMetadataIncomplete = h.incomplete
 	for _, at := range slices.SortedFunc(maps.Keys(h.episodes), func(a, b place) int {
 		return cmp.Or(cmp.Compare(a.season, b.season), cmp.Compare(a.episode, b.episode))
 	}) {
@@ -299,29 +301,12 @@ func read(ctx context.Context, tx pgx.Tx, titles []*pluginv1.RequestTitle, viewe
 		}
 	}
 
-	// Every episode the provider lists, with or without a file. An unlisted
-	// one is there only for its file.
-	rows, err := tx.Query(ctx, `
-		SELECT series_id, season_number, episode_number, COALESCE(air_date::text, '')
-		FROM episodes WHERE series_id = ANY($1) AND NOT unlisted`, itemsOf(out, mediaSeries))
-	if err != nil {
-		return nil, fmt.Errorf("reading requested episodes: %w", err)
-	}
-	listed, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (file, error) {
-		f := file{episode: &place{}}
-		return f, row.Scan(&f.item, &f.episode.season, &f.episode.episode, &f.airDate)
-	})
-	if err != nil {
-		return nil, fmt.Errorf("reading requested episodes: %w", err)
-	}
+	series := itemsOf(out, mediaSeries)
 	owners := ownersOf(out)
-	for _, e := range listed {
-		for _, h := range owners[e.item] {
-			known := h.at(*e.episode)
-			known.airDate = cmp.Or(known.airDate, e.airDate)
-		}
+	if err := readEpisodes(ctx, tx, series, owners, true); err != nil {
+		return nil, err
 	}
-	found, err := files(ctx, tx, itemsOf(out, ""), itemsOf(out, mediaSeries), enabledLibraries, filter)
+	found, err := files(ctx, tx, itemsOf(out, ""), series, enabledLibraries, filter)
 	if err != nil {
 		return nil, err
 	}
@@ -342,6 +327,42 @@ func read(ctx context.Context, tx pgx.Tx, titles []*pluginv1.RequestTitle, viewe
 		}
 	}
 	return out, nil
+}
+
+// readEpisodes checks for the same gaps as the catalog's series badges.
+// The watcher only needs the gaps. For facts, fetch all listed episodes
+// in the same query. Unlisted episodes appear only through their files.
+func readEpisodes(ctx context.Context, db querier, series []string, owners map[string][]*holding, list bool) error {
+	if len(series) == 0 {
+		return nil
+	}
+	rows, err := db.Query(ctx, `
+		WITH incomplete AS (`+catalog.EpisodeMetadataIncompleteSQL+`)
+		SELECT content_id, true, 0, 0, '' FROM incomplete
+		UNION ALL
+		SELECT series_id, false, season_number, episode_number, COALESCE(air_date::text, '')
+		FROM episodes WHERE $2 AND series_id = ANY($1) AND NOT unlisted`, series, list)
+	if err != nil {
+		return fmt.Errorf("reading requested episodes: %w", err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var item, date string
+		var gap bool
+		var at place
+		if err := rows.Scan(&item, &gap, &at.season, &at.episode, &date); err != nil {
+			return fmt.Errorf("reading requested episode: %w", err)
+		}
+		for _, h := range owners[item] {
+			if gap {
+				h.incomplete = true
+				continue
+			}
+			known := h.at(at)
+			known.airDate = cmp.Or(known.airDate, date)
+		}
+	}
+	return rows.Err()
 }
 
 func (h *holding) at(at place) *episode {

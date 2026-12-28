@@ -70,6 +70,17 @@ func TestManualRequestUpgradePostgres(t *testing.T) {
 			t.Errorf("%s: matched=%v, err=%v", desc, ok, err)
 		}
 	}
+	migrationExec(t, tx, "CREATE TABLE request_system_library (title text)")
+	migrationExec(t, tx, adminMigrationSQL(t, "20261228161557_request_record_history_and_series_metadata", schema, false))
+	var preserved bool
+	if err := tx.QueryRow(t.Context(), `SELECT
+		(SELECT count(*) FROM request_system_records WHERE content->>'origin'='watchlist')=2
+		AND EXISTS (SELECT FROM request_system_records WHERE id='67' AND content @> '{"failed":true,"origin":"direct"}'::jsonb)
+		AND EXISTS (SELECT FROM request_system_records WHERE id='65' AND content @> '{"failed":false}'::jsonb)
+		AND NOT EXISTS (SELECT FROM request_system_keys WHERE unique_key LIKE 'watchlist:%')
+		AND EXISTS (SELECT FROM request_system_records WHERE id='61' AND unique_keys='{series:tmdb:1}' AND content ? 'actions')`).Scan(&preserved); err != nil || !preserved {
+		t.Fatalf("request history after upgrade: %v, %v", preserved, err)
+	}
 	migrationExec(t, tx, "DELETE FROM users WHERE id=20")
 	var follows, actors int
 	if err := tx.QueryRow(t.Context(), `SELECT count(*) FILTER (WHERE kind='follow'), count(actor_user_id)

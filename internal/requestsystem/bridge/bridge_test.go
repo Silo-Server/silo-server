@@ -36,7 +36,6 @@ var me = mediarequests.Viewer{UserID: 1, ProfileID: "one"}
 // The catalog service reads its normal settings and library facts.
 type fixture struct {
 	mediarequests.Store
-	inactive    bool
 	activeCalls int
 	system      portal.System
 	library     map[int]string
@@ -95,9 +94,6 @@ func (b *fixture) AskedFor(context.Context, requestsystem.Person, []string) (map
 
 func (b *fixture) Active(context.Context) (*portal.System, error) {
 	b.activeCalls++
-	if b.inactive {
-		return nil, nil
-	}
 	return &b.system, nil
 }
 
@@ -136,9 +132,6 @@ func (b *fixture) List(_ context.Context, _ portal.Viewer, _ portal.View, after 
 }
 
 func (b *fixture) Get(_ context.Context, _ portal.Viewer, id string) (*portal.Record, error) {
-	if b.inactive {
-		return nil, portal.ErrInactive
-	}
 	for _, records := range b.records {
 		for _, record := range records {
 			if record.GetId() == id {
@@ -223,6 +216,13 @@ func TestManualHistoryFilterUsesActiveOwner(t *testing.T) {
 	if got, err := b.service().ListMine(t.Context(), me, filter); err != nil || len(got) != 1 || got[0].ID != "1834729" {
 		t.Fatalf("missing migrated record in manual history: %v, %v", got, err)
 	}
+	failed := record(2, phaseEnded, granted)
+	failed.Failed, failed.Origin = true, "watchlist"
+	b.records[2] = []*portal.Record{failed}
+	got, err := b.service().ListMine(t.Context(), me, mediarequests.ListFilter{Outcome: mediarequests.OutcomeFailed})
+	if err != nil || len(got) != 1 || got[0].State() != mediarequests.StateFailed || got[0].Source != mediarequests.SourceWatchlist {
+		t.Fatalf("failed watchlist request lost in older clients: %v, %v", got, err)
+	}
 }
 
 // A filter finds a request however many others are newer.
@@ -294,7 +294,7 @@ func TestCancelUsesOfferedActionForNewAndMigratedIDs(t *testing.T) {
 	if got, err := b.service().Cancel(t.Context(), me, migrated.Id, ""); err != nil || got.ID != migrated.Id || len(b.acted) != 2 || b.acted[1].RecordID != migrated.Id {
 		t.Errorf("cancel of a migrated request = %v, %v, sent %+v", got, err, b.acted)
 	}
-	b.inactive = true
+	b.records = nil // A different system owns the active records.
 	if _, err := b.service().GetRequest(t.Context(), me, recordID(1)); !errors.Is(err, mediarequests.ErrNotFound) {
 		t.Errorf("a request of a plugin that is not active = %v, want not found", err)
 	}
@@ -385,6 +385,42 @@ func TestTitlesShowOpenRequests(t *testing.T) {
 	}
 }
 
+func TestWatchlistRepairedTitles(t *testing.T) {
+	theirs := record(3, working, granted)
+	theirs.Mine, theirs.Id = false, "" // The portal withholds private fields.
+	b := &fixture{records: map[int][]*portal.Record{
+		1: {record(1, waiting, pending)}, 3: {theirs}, 5: {record(5, phaseEnded, declined)},
+	}}
+	list := []mediarequests.WatchlistTitle{
+		{MediaType: movie, TMDBID: 2, FormerTMDBIDs: []int{1}},
+		{MediaType: movie, TMDBID: 4, FormerTMDBIDs: []int{3}},
+		{MediaType: movie, TMDBID: 6, FormerTMDBIDs: []int{5, 666}},
+	}
+	// The repaired titles and their aliases span two batches.
+	for id := range requestsystem.MaxTitles - len(list) {
+		list = append(list, mediarequests.WatchlistTitle{MediaType: movie, TMDBID: 10 + id})
+	}
+	states, err := b.service().WatchlistRequestStates(t.Context(), me, list)
+	if err != nil {
+		t.Fatal(err)
+	}
+	state := func(id int) mediarequests.RequestState {
+		return states[mediarequests.WatchlistKey{MediaType: movie, TMDBID: id}]
+	}
+	if got := state(2); got.Requestable || got.State != mediarequests.StatePending || got.RequestID != recordID(1) || !got.RequestedByViewer {
+		t.Errorf("own request before repair = %+v", got)
+	}
+	if got := state(4); got.Requestable || got.State != mediarequests.StateProcessing || got.RequestID != "" || got.RequestedByViewer {
+		t.Errorf("someone else's request before repair = %+v", got)
+	}
+	if got := state(6); !got.Requestable {
+		t.Errorf("closed and blocked aliases changed current eligibility: %+v", got)
+	}
+	if len(states) != len(list) || b.lookups != 2 {
+		t.Errorf("got %d titles in %d lookups, want %d titles in two batches", len(states), b.lookups, len(list))
+	}
+}
+
 // A watchlist asks once. What was declined, withdrawn or deleted since is not
 // asked for again unless someone does it by hand.
 func TestWatchlistNeverUndoesADecision(t *testing.T) {
@@ -437,7 +473,6 @@ func TestWatchlistNeverUndoesADecision(t *testing.T) {
 	if state, err := b.service().RequestFromWatchlist(t.Context(), me, queue[5]); err != nil || !state.Requestable {
 		t.Errorf("a refusal = %+v, %v; want the entry kept", state, err)
 	}
-	b.inactive = true // its requests wait, and so does what it has to know
 	if err := b.service().WithdrawWatchlistRequest(t.Context(), me, movie, 3); err != nil || !slices.Equal(b.left, []int{3}) {
 		t.Errorf("removal = %v; plugin told %v", err, b.left)
 	}

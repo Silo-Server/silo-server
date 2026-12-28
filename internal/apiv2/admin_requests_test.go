@@ -76,7 +76,7 @@ func adminRequestFixtureCases() []fixtureCase {
 	}
 	upgraded := func(_ *testing.T, deps *Dependencies) {
 		settings := fixtureRequestSystemSettings()
-		settings.settings.Active = &manual.Owner
+		settings.settings.Active = manual.Owner
 		deps.RequestSystemSettings, deps.RequestRules = settings, &fakeRequestRules{}
 	}
 	return append(cases,

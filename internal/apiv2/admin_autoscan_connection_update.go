@@ -30,6 +30,8 @@ func registerAdminAutoscanConnectionUpdate(reg *Registry) {
 			return nil, unavailable("autoscan connections")
 		case errors.Is(err, handlers.ErrAdminAutoscanConnectionUpdateInvalid):
 			return nil, NewProblem(TypeValidationFailed, "A connection name and base URL or request integration are required.")
+		case errors.Is(err, autoscan.ErrUnlinkNeedsAPIKey):
+			return nil, NewProblem(TypeValidationFailed, "Enter an API key to stop using a server from Requests.")
 		case errors.Is(err, autoscan.ErrNotFound):
 			return nil, NewProblem(TypeNotFound, "Autoscan connection not found.")
 		case err != nil:

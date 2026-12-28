@@ -190,6 +190,19 @@ func TestSweepFollowsLiveRequestsDB(t *testing.T) {
 	if n := w.id(`SELECT count(*) FROM request_system_library WHERE plugin_id = $1`, w.owner.PluginID); n != 0 {
 		t.Fatalf("%d titles nobody requests are still followed", n)
 	}
+
+	show, shows := newTitle(mediaSeries), w.library("series")
+	series := w.item(shows, show)
+	w.episode(shows, series, 1, 1, -1, "1080p")
+	w.request(show, "waiting")
+	w.news("the first episode", show)
+	w.exec(`UPDATE media_items SET episode_metadata_incomplete = true WHERE content_id = $1`, series)
+	w.news("a gap in the episode list", show)
+	w.quiet("the same gap")
+	w.exec(`UPDATE request_system_library SET episode_metadata_incomplete = NULL WHERE plugin_id = $1`, w.owner.PluginID)
+	w.exec(`UPDATE media_items SET episode_metadata_incomplete = false WHERE content_id = $1`, series)
+	w.news("a correction before the first sweep after an upgrade", show)
+	w.quiet("already corrected")
 }
 
 // After a restore or a change of plugin nothing is known of a delivered title.

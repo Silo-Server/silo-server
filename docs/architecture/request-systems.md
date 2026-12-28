@@ -6,7 +6,7 @@ Every request runs through a `request_system.v1` plugin. Silo checks access, sto
 
 New servers start with requests enabled. **Manual requests** (`silo.requests.manual`, capability `requests`) runs in the server process and needs no installation. It uses the same host interface, permissions, records and library events as an installed plugin. It accepts movies, series and selected seasons. An approver can approve or decline a pending request, and a requester can cancel an open one. The plugin places no external orders. An administrator obtains the title, and the plugin marks the request delivered once a matching copy is visible to the requesting profile.
 
-Only one plugin is active at a time. In **Settings > Requests**, **Run requests with** lists Manual requests and the installed request plugins. When nobody has chosen a plugin, there are no saved legacy connections, and there are no open Manual requests records, a single installed external request plugin takes over automatically once ready. Switching hides the previous plugin's requests and pauses work on them until it becomes active again. Switching cannot recall an order already sent to an outside service.
+Only one plugin is active at a time. In **Settings > Requests**, **Run requests with** lists Manual requests and installed request plugins. Manual requests is the default, existing choices remain, and Silo never switches plugins automatically. Switching requires an explicit selection. An inactive plugin's records stay hidden and paused until that plugin becomes active again. Switching cannot recall an order already sent to an outside service.
 
 ## Upgrading existing requests
 
@@ -135,6 +135,8 @@ A plugin that used to provide a router can name its former capability ID in `imp
 
 `internal/requestsystem/portal/import.go` sends the matching saved connections and, when the saved routing mode was Advanced, their routes to `PlanImport`. The planner receives neither addresses nor API keys. Silo binds each entry to its original address and key, checks the staged settings and readiness, and validates each rule in a temporary plugin process. Routes that reference disabled connections or another plugin prevent import. Compatible rules retain their names, order, conditions and enabled state. Silo rechecks the source before saving the settings, rules and plugin selection in one transaction. A failure leaves the selection and settings unchanged.
 
+When **Import existing settings** succeeds, Silo moves API keys into plugin settings and clears the old stored copies. Existing Autoscan and issue links read that exact plugin configuration entry while it keeps the same original URL, and they follow key rotation on that entry. If the entry is missing, removed and recreated, or changed to another URL, reconnect or relink them, or configure their own credentials. Without importing, legacy credentials remain independent.
+
 Requester email sharing requires separate consent. Silo includes `requester_email` on a due event only for a plugin declaring `uses_requester_email` and checks consent again at delivery.
 
 ## Multiple servers
@@ -148,6 +150,8 @@ Plugins place external orders outside `Act`, when Silo delivers a due record thr
 Events for the plugin (library changes, removed users, and watchlist removals) wait in an outbox until the plugin acknowledges them. After a failed call, Silo backs off and delivers events one at a time, deferring any event the plugin fails to handle. When another system becomes active, Silo drops the waiting library changes, and compares the library afresh if the plugin becomes active again. Removals of users and watchlist entries stay in the outbox until then, including those that happen while the plugin is not in use. A batch claimed just as an administrator switches still goes to the plugin that was active; it holds only that plugin's own requests.
 
 ## Deletions
+
+Silo sets `episode_metadata_incomplete` on `LibraryTitleFacts` when a series has a known episode list gap or an aired regular season with no episode rows, so whole-series completion waits while explicit season requests remain independent. The library watcher tracks changes to that gap state and queues `library_changed` so plugins re-evaluate the title even when library files are unchanged.
 
 Once a minute, a single server sweeps requested titles against the library. Silo finds `movie`, `series`, `audiobook`, and `ebook` titles by external ID; a book's removal is reported only after Silo has seen it in the library. For any other media type, `LibraryFacts` sets `untracked`: `present` says nothing, no `library_changed` event is queued, and the plugin decides by its own service when the request is done. Additions are queued for the plugin immediately. Missing titles, seasons, or files must stay absent for an hour before reporting a removal, avoiding false removals during upgrades that delete the old file before importing the new one. An unreachable library or disabled folder does not count as a deletion. While a copy is missing and its removal is not yet confirmed, library facts mark the title as settling so the plugin leaves delivered requests unchanged. Silo notifies the plugin once the title settles, even if nothing was lost. When a copy belongs to a disabled library, all versions of that title can stay settling, so other losses for that title may only be reported after the library is re-enabled.
 
@@ -167,8 +171,10 @@ Clients that use the `/requests` endpoints can browse, request, list and cancel 
 | Waiting otherwise | Approved |
 | Working or attention | Processing |
 | Done | Available once the title is in the library |
-| Ended | Declined or canceled |
+| Ended | Declined, canceled or failed |
 | Removed | Hidden; the title can be requested again |
+
+The older `/requests` API preserves watchlist source and failure status from `request_system_archive` for migrated records, and uses the record's `origin` and `failed` markers for future records. Silo also keeps minimal profile-scoped remembered keys when records are deleted so watchlist sync skips titles that profile already requested.
 
 The compatibility filter `GET /requests/mine?system=built_in` lists manual requests only while Manual requests is active. Older clients see only movies and series with a TMDB ID. Clients that need a plugin's forms, progress or approval queue use [the request system API](api-contract.md#request-administration).
 

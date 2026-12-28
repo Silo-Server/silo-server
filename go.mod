@@ -6,7 +6,7 @@ require (
 	filippo.io/age v1.4.0
 	github.com/DataDog/go-sqllexer v0.2.7
 	github.com/SherClockHolmes/webpush-go v1.4.0
-	github.com/Silo-Server/silo-plugin-sdk v0.44.1-0.20261228145753-01c269d7a1c0
+	github.com/Silo-Server/silo-plugin-sdk v0.44.1-0.20261228162443-4bae6e5e5f9a
 	github.com/abadojack/whatlanggo v1.0.1
 	github.com/alicebob/miniredis/v2 v2.41.0
 	github.com/andybalholm/brotli v1.3.0

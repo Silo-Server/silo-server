@@ -67,9 +67,10 @@ type title struct {
 	request   *pluginv1.RequestTitle
 	delivered bool // a request for it was fulfilled
 
-	revision  int64 // 0 before the first comparison
-	items     []string
-	knowledge knowledge
+	revision   int64 // 0 before the first comparison
+	items      []string
+	incomplete *bool // nil until the first check of a present series
+	knowledge  knowledge
 }
 
 // Sweep compares every requested title once and reports how many changes it
@@ -201,13 +202,20 @@ func (w *Watcher) compare(ctx context.Context, owner requestsystem.Owner, titles
 		return nil, nil, err
 	}
 	for i, t := range titles {
-		next, news := t.knowledge.compare(t.revision == 0, now, since, present[i].copies, hidden[i])
+		next, news := t.knowledge.compare(t.revision == 0, now, since, present[i].copies, hidden[i].copies)
+		// A corrected episode list can finish a request without a file
+		// arriving. Recheck existing series once after an upgrade, too.
+		if t.request.GetMediaType() == mediaSeries && len(present[i].copies) > 0 &&
+			(t.incomplete == nil || *t.incomplete != present[i].incomplete) {
+			t.incomplete = &present[i].incomplete
+			news = true
+		}
 		items := present[i].items
 		if len(items) == 0 || len(next.missed) > 0 {
 			// Where to go on looking while a library is disabled.
 			items = slices.Compact(slices.Sorted(slices.Values(slices.Concat(items, t.items))))
 		}
-		if t.revision > 0 && next.equal(t.knowledge) && slices.Equal(items, t.items) {
+		if !news && t.revision > 0 && next.equal(t.knowledge) && slices.Equal(items, t.items) {
 			continue
 		}
 		t.knowledge, t.items = next, items
@@ -237,7 +245,7 @@ func (w *Watcher) load(ctx context.Context, owner requestsystem.Owner, titles []
 		}
 	}
 	rows, err := w.pool.Query(ctx, `
-		SELECT title, revision, content_ids, reported, arrived, missed FROM request_system_library
+		SELECT title, revision, content_ids, reported, arrived, missed, episode_metadata_incomplete FROM request_system_library
 		WHERE plugin_id = $1 AND capability_id = $2 AND title = ANY($3)`,
 		owner.PluginID, owner.CapabilityID, slices.Collect(maps.Keys(byID)))
 	if err != nil {
@@ -248,6 +256,7 @@ func (w *Watcher) load(ctx context.Context, owner requestsystem.Owner, titles []
 		Revision        int64
 		Items, Reported []string
 		Arrived, Missed []byte
+		Incomplete      *bool
 	}
 	stored, err := pgx.CollectRows(rows, pgx.RowToStructByPos[row])
 	if err != nil {
@@ -255,7 +264,7 @@ func (w *Watcher) load(ctx context.Context, owner requestsystem.Owner, titles []
 	}
 	for _, r := range stored {
 		t := byID[r.ID]
-		t.revision, t.items = r.Revision, r.Items
+		t.revision, t.items, t.incomplete = r.Revision, r.Items, r.Incomplete
 		reported, err := parseCopies(r.Reported)
 		if err != nil {
 			return err
@@ -273,13 +282,8 @@ func (w *Watcher) load(ctx context.Context, owner requestsystem.Owner, titles []
 	return nil
 }
 
-type found struct {
-	items  []string
-	copies copies
-}
-
-// present returns each title's items and copies in enabled libraries.
-func (w *Watcher) present(ctx context.Context, titles []*title) ([]found, error) {
+// present returns each title's items, copies and episode gaps in enabled libraries.
+func (w *Watcher) present(ctx context.Context, titles []*title) ([]*holding, error) {
 	requests := make([]*pluginv1.RequestTitle, len(titles))
 	for i, t := range titles {
 		requests[i] = t.request
@@ -288,26 +292,18 @@ func (w *Watcher) present(ctx context.Context, titles []*title) ([]found, error)
 	if err != nil {
 		return nil, err
 	}
-	copies, err := w.copies(ctx, holdings, enabledLibraries)
-	if err != nil {
-		return nil, err
-	}
-	out := make([]found, len(titles))
-	for i, h := range holdings {
-		out[i] = found{items: h.items, copies: copies[i]}
-	}
-	return out, nil
+	return holdings, w.inspect(ctx, holdings, true)
 }
 
 // hidden returns, for titles that miss a copy, those in disabled libraries,
 // among the items the title was last found as.
-func (w *Watcher) hidden(ctx context.Context, titles []*title, present []found) ([]copies, error) {
+func (w *Watcher) hidden(ctx context.Context, titles []*title, present []*holding) ([]*holding, error) {
 	if err := w.locate(ctx, titles, present); err != nil {
 		return nil, err
 	}
 	holdings := make([]*holding, len(titles))
 	for i, t := range titles {
-		holdings[i] = &holding{mediaType: t.request.GetMediaType()}
+		holdings[i] = &holding{mediaType: t.request.GetMediaType(), copies: copies{}}
 		for c := range t.knowledge.reported {
 			if !present[i].copies[c] {
 				holdings[i].items = t.items
@@ -315,23 +311,22 @@ func (w *Watcher) hidden(ctx context.Context, titles []*title, present []found) 
 			}
 		}
 	}
-	out, err := w.copies(ctx, holdings, disabledLibraries)
-	if err != nil {
+	if err := w.inspect(ctx, holdings, false); err != nil {
 		return nil, err
 	}
 	for i, t := range titles {
 		// Whatever is there may be what was delivered.
-		if t.knowledge.reported[something] && len(out[i]) > 0 {
-			out[i][something] = true
+		if t.knowledge.reported[something] && len(holdings[i].copies) > 0 {
+			holdings[i].copies[something] = true
 		}
 	}
-	return out, nil
+	return holdings, nil
 }
 
 // locate finds the items of titles that were delivered before anyone looked
 // and are not in an enabled library. Without a former look, only the title's
 // own IDs lead to them.
-func (w *Watcher) locate(ctx context.Context, titles []*title, present []found) error {
+func (w *Watcher) locate(ctx context.Context, titles []*title, present []*holding) error {
 	var lost []*title
 	var requests []*pluginv1.RequestTitle
 	for i, t := range titles {
@@ -352,23 +347,25 @@ func (w *Watcher) locate(ctx context.Context, titles []*title, present []found) 
 	return nil
 }
 
-func (w *Watcher) copies(ctx context.Context, holdings []*holding, libraries string) ([]copies, error) {
-	out := make([]copies, len(holdings))
-	index := make(map[*holding]int, len(holdings))
-	for i, h := range holdings {
-		out[i], index[h] = copies{}, i
-	}
-	found, err := files(ctx, w.pool, itemsOf(holdings, ""), itemsOf(holdings, mediaSeries), libraries, catalog.AccessFilter{})
-	if err != nil {
-		return nil, err
-	}
-	owners := ownersOf(holdings)
-	for _, file := range found {
-		for _, h := range owners[file.item] {
-			out[index[h]][file.copyOf()] = true
+func (w *Watcher) inspect(ctx context.Context, holdings []*holding, enabled bool) error {
+	owners, series := ownersOf(holdings), itemsOf(holdings, mediaSeries)
+	libraries := disabledLibraries
+	if enabled {
+		libraries = enabledLibraries
+		if err := readEpisodes(ctx, w.pool, series, owners, false); err != nil {
+			return err
 		}
 	}
-	return out, nil
+	found, err := files(ctx, w.pool, itemsOf(holdings, ""), series, libraries, catalog.AccessFilter{})
+	if err != nil {
+		return err
+	}
+	for _, file := range found {
+		for _, h := range owners[file.item] {
+			h.copies[file.copyOf()] = true
+		}
+	}
+	return nil
 }
 
 // save stores the plugin's new knowledge of the changed titles and an event
@@ -381,16 +378,21 @@ func (w *Watcher) save(ctx context.Context, owner requestsystem.Owner, claim str
 		return 0, nil
 	}
 	type row struct {
-		Title    string           `json:"title"`
-		Revision int64            `json:"revision"`
-		Items    []string         `json:"items"`
-		Reported []string         `json:"reported"`
-		Arrived  map[string]int64 `json:"arrived"`
-		Missed   map[string]int64 `json:"missed"`
+		Title      string           `json:"title"`
+		Revision   int64            `json:"revision"`
+		Items      []string         `json:"items"`
+		Reported   []string         `json:"reported"`
+		Arrived    map[string]int64 `json:"arrived"`
+		Missed     map[string]int64 `json:"missed"`
+		Incomplete *bool            `json:"incomplete"`
 	}
 	batch := make([]row, len(changed))
 	for i, t := range changed {
-		batch[i] = row{t.id, t.revision + 1, append([]string{}, t.items...), t.knowledge.reported.strings(), times(t.knowledge.arrived), times(t.knowledge.missed)}
+		batch[i] = row{
+			Title: t.id, Revision: t.revision + 1, Items: append([]string{}, t.items...),
+			Reported: t.knowledge.reported.strings(), Arrived: times(t.knowledge.arrived),
+			Missed: times(t.knowledge.missed), Incomplete: t.incomplete,
+		}
 	}
 	told := 0
 	err := pgx.BeginFunc(ctx, w.pool, func(tx pgx.Tx) error {
@@ -401,13 +403,15 @@ func (w *Watcher) save(ctx context.Context, owner requestsystem.Owner, claim str
 			return err
 		}
 		rows, err := tx.Query(ctx, `
-			INSERT INTO request_system_library AS l (plugin_id, capability_id, title, revision, content_ids, reported, arrived, missed)
-			SELECT $1, $2, n.title, n.revision, n.items, n.reported, n.arrived, n.missed
-			FROM jsonb_to_recordset($3::jsonb) AS n(title text, revision bigint, items text[], reported text[], arrived jsonb, missed jsonb)
+			INSERT INTO request_system_library AS l (
+				plugin_id, capability_id, title, revision, content_ids, reported, arrived, missed, episode_metadata_incomplete)
+			SELECT $1, $2, n.title, n.revision, n.items, n.reported, n.arrived, n.missed, n.incomplete
+			FROM jsonb_to_recordset($3::jsonb) AS n(
+				title text, revision bigint, items text[], reported text[], arrived jsonb, missed jsonb, incomplete boolean)
 			ORDER BY n.title
 			ON CONFLICT (plugin_id, capability_id, title) DO UPDATE
 			SET revision = EXCLUDED.revision, content_ids = EXCLUDED.content_ids, reported = EXCLUDED.reported,
-				arrived = EXCLUDED.arrived, missed = EXCLUDED.missed
+				arrived = EXCLUDED.arrived, missed = EXCLUDED.missed, episode_metadata_incomplete = EXCLUDED.episode_metadata_incomplete
 			WHERE l.revision = EXCLUDED.revision - 1
 			RETURNING l.title`, owner.PluginID, owner.CapabilityID, batch)
 		if err != nil {

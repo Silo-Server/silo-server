@@ -33,14 +33,23 @@ func connectionAPIKeyAAD(id string) string {
 	return secret.RowAAD("autoscan_connections", "api_key_ref", id)
 }
 
-// encryptAPIKey encrypts a non-empty, trimmed key bound to the connection id;
-// an empty key returns "" so NULL/keep-existing semantics are preserved.
-func (r *Repository) encryptAPIKey(id, apiKey string) (string, error) {
-	apiKey = strings.TrimSpace(apiKey)
-	if apiKey == "" {
-		return "", nil
+// A linked connection gets both credentials from Requests. Never store a
+// fallback URL or key that could become active if the link disappears.
+func (r *Repository) connectionForWrite(c Connection) (Connection, error) {
+	if linkedIntegration(c.RequestIntegrationID) != "" {
+		c.BaseURL, c.APIKeyRef = "", ""
+		return c, nil
 	}
-	return r.cipher.Encrypt(apiKey, connectionAPIKeyAAD(id))
+	c.RequestIntegrationID = nil
+	c.APIKeyRef = strings.TrimSpace(c.APIKeyRef)
+	if c.APIKeyRef != "" {
+		key, err := r.cipher.Encrypt(c.APIKeyRef, connectionAPIKeyAAD(c.ID))
+		if err != nil {
+			return Connection{}, fmt.Errorf("encrypt autoscan api key: %w", err)
+		}
+		c.APIKeyRef = key
+	}
+	return c, nil
 }
 
 // --- Settings ---
@@ -123,19 +132,19 @@ func nullable(s string) any {
 func (r *Repository) CreateConnection(ctx context.Context, c Connection) (Connection, error) {
 	// Generate the id in Go (rather than the DB default) so the api_key_ref
 	// ciphertext can be AAD-bound to the row id at insert time.
-	id := strings.TrimSpace(c.ID)
-	if id == "" {
-		id = uuid.NewString()
+	c.ID = strings.TrimSpace(c.ID)
+	if c.ID == "" {
+		c.ID = uuid.NewString()
 	}
-	apiKeyRef, err := r.encryptAPIKey(id, c.APIKeyRef)
+	c, err := r.connectionForWrite(c)
 	if err != nil {
-		return Connection{}, fmt.Errorf("encrypt autoscan api key: %w", err)
+		return Connection{}, err
 	}
 	row := r.pool.QueryRow(ctx, `
 		INSERT INTO autoscan_connections (id, name, kind, base_url, api_key_ref, request_integration_id)
 		VALUES ($1, $2, $3, $4, $5, $6)
 		RETURNING `+connectionColumns,
-		id, c.Name, c.Kind, nullable(c.BaseURL), nullable(apiKeyRef), c.RequestIntegrationID)
+		c.ID, c.Name, c.Kind, nullable(c.BaseURL), nullable(c.APIKeyRef), c.RequestIntegrationID)
 	out, err := r.scanConnection(row)
 	if err != nil {
 		return Connection{}, fmt.Errorf("create autoscan connection: %w", err)
@@ -147,16 +156,9 @@ func (r *Repository) UpdateConnection(ctx context.Context, c Connection) (Connec
 	if err := missingID("connection", c.ID); err != nil {
 		return Connection{}, err
 	}
-	// A blank incoming api_key_ref KEEPS the existing stored value: the UI
-	// deliberately omits the key on a metadata-only edit ("leave blank to keep
-	// existing"), so unconditionally writing it would NULL the key and break the
-	// next poll. Mirrors requests.UpdateIntegration's CASE-WHEN keep-semantics.
-	// Pass the raw trimmed string (not nullable()) so the empty-string sentinel
-	// reaches the CASE.
-	// Encrypt the incoming key; an empty result preserves the keep-existing CASE.
-	apiKeyRef, err := r.encryptAPIKey(c.ID, c.APIKeyRef)
+	c, err := r.connectionForWrite(c)
 	if err != nil {
-		return Connection{}, fmt.Errorf("encrypt autoscan api key: %w", err)
+		return Connection{}, err
 	}
 
 	tx, err := r.pool.Begin(ctx)
@@ -179,14 +181,22 @@ func (r *Repository) UpdateConnection(ctx context.Context, c Connection) (Connec
 		return Connection{}, fmt.Errorf("read autoscan connection: %w", err)
 	}
 
+	// A blank key preserves an existing manual key only on a manual edit.
+	// Older linked rows can still have a dormant key from a different server.
+	keepKey := c.RequestIntegrationID == nil && c.APIKeyRef == ""
+	// ON DELETE SET NULL can already have removed the link, leaving no URL.
+	if keepKey && (linkedIntegration(old.integrationID) != "" || strings.TrimSpace(derefString(old.baseURL)) == "") {
+		return Connection{}, ErrUnlinkNeedsAPIKey
+	}
+
 	row := tx.QueryRow(ctx, `
 		UPDATE autoscan_connections
 		SET name = $2, kind = $3, base_url = $4,
-		    api_key_ref = CASE WHEN $5 = '' THEN api_key_ref ELSE $5 END,
+		    api_key_ref = CASE WHEN $7 THEN api_key_ref ELSE $5 END,
 		    request_integration_id = $6, updated_at = now()
 		WHERE id = $1
 		RETURNING `+connectionColumns,
-		c.ID, c.Name, c.Kind, nullable(c.BaseURL), apiKeyRef, c.RequestIntegrationID)
+		c.ID, c.Name, c.Kind, nullable(c.BaseURL), nullable(c.APIKeyRef), c.RequestIntegrationID, keepKey)
 	out, err := r.scanConnection(row)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {

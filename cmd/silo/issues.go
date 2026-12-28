@@ -5,8 +5,6 @@ import (
 	"errors"
 	"log/slog"
 
-	"github.com/jackc/pgx/v5/pgxpool"
-
 	"github.com/Silo-Server/silo-server/internal/api"
 	"github.com/Silo-Server/silo-server/internal/api/handlers"
 	"github.com/Silo-Server/silo-server/internal/catalog"
@@ -34,7 +32,7 @@ func registerIssues(ctx context.Context, deps *api.Dependencies, taskMgr *taskma
 		trackerPlugins = issueTrackerPlugins{svc: pluginSvc}
 	}
 	trackers := issues.NewTrackers(store, deps.SecretCipher, trackerPlugins,
-		issueRequestServers{repo: mediarequests.NewRepository(deps.DB, deps.SecretCipher), pool: deps.DB})
+		issueRequestServers{repo: mediarequests.NewRepository(deps.DB, deps.SecretCipher), configs: pluginSvc})
 	if pluginSvc != nil {
 		// Intake reads each connection's copy of what its plugin declares, so
 		// refresh it whenever plugins change, not only when issue work is due.
@@ -97,25 +95,14 @@ func (a issueTrackerPlugins) Client(ctx context.Context, pluginID, capabilityID 
 // issueRequestServers lets a tracker connection borrow a request server's URL
 // and key, naming the plugin the server is bound to.
 type issueRequestServers struct {
-	repo *mediarequests.Repository
-	pool *pgxpool.Pool
+	repo    *mediarequests.Repository
+	configs mediarequests.ConfigDecoder
 }
 
 func (r issueRequestServers) RequestServer(ctx context.Context, id string) (issues.BorrowedServer, error) {
-	integration, err := r.repo.GetIntegration(ctx, id)
+	integration, err := r.repo.GetIntegration(ctx, id, r.configs)
 	if errors.Is(err, mediarequests.ErrNotFound) {
 		return issues.BorrowedServer{}, issues.ErrNoRequestServer
 	}
-	if err != nil {
-		return issues.BorrowedServer{}, err
-	}
-	out := issues.BorrowedServer{BaseURL: integration.BaseURL, APIKey: integration.APIKeyRef, Enabled: integration.Enabled,
-		Revision: integration.Revision}
-	if integration.InstallationID != nil {
-		if err := r.pool.QueryRow(ctx, `SELECT plugin_id FROM plugin_installations WHERE id = $1`, *integration.InstallationID).
-			Scan(&out.PluginID); err != nil {
-			return issues.BorrowedServer{}, err
-		}
-	}
-	return out, nil
+	return issues.BorrowedServer(integration), err
 }

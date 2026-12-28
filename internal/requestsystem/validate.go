@@ -107,6 +107,9 @@ func checkFields(record *pluginv1.RequestRecord) string {
 	if _, ok := pluginv1.RequestPhase_name[int32(record.GetPhase())]; !ok || record.GetPhase() == phaseUnset {
 		return "phase is required"
 	}
+	if record.GetFailed() && record.GetPhase() != phaseEnded {
+		return "only an ended request can be marked failed"
+	}
 	if len(record.GetData()) > MaxDataBytes {
 		return "data exceeds 64 KiB"
 	}

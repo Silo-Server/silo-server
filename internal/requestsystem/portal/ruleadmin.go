@@ -107,9 +107,6 @@ func (a *RuleAdmin) List(ctx context.Context, locale string) (*RuleList, error) 
 		return nil, err
 	}
 	out := &RuleList{}
-	if system == nil {
-		return out, nil
-	}
 	all, err := a.store.List(ctx, system.Owner, "")
 	if err != nil {
 		return nil, err
@@ -187,12 +184,10 @@ func (a *RuleAdmin) describe(ctx context.Context, system *System, mediaType stri
 // active returns the active system, for work on its rules.
 func (a *RuleAdmin) active(ctx context.Context) (*System, error) {
 	system, err := a.systems.Active(ctx)
-	switch {
-	case err != nil:
+	if err != nil {
 		return nil, err
-	case system == nil:
-		return nil, ErrInactive
-	case !system.SupportsRules:
+	}
+	if !system.SupportsRules {
 		return nil, ErrNoRules
 	}
 	return system, nil

@@ -29,7 +29,8 @@ func (r *Repository) RouterSettings(ctx context.Context, tx pgx.Tx, installation
 	}
 	var out RouterSettings
 	rows, err := exec.Query(ctx, `SELECT `+integrationColumns+` FROM request_integrations
- WHERE enabled AND installation_id=$1 AND plugin_id=$2 AND capability_id=$3 ORDER BY id`, installation, plugin, capability)
+ WHERE enabled AND imported_config_id IS NULL
+ AND installation_id=$1 AND plugin_id=$2 AND capability_id=$3 ORDER BY id`, installation, plugin, capability)
 	if err != nil {
 		return out, err
 	}

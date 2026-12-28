@@ -33,7 +33,7 @@ var errCannotImport = &ImportProblem{"Could not import the saved settings. Enter
 
 func (m *Manager) canImport(ctx context.Context, target plugins.RequestSystem) (bool, error) {
 	var ok bool
-	err := m.pool.QueryRow(ctx, `SELECT EXISTS (SELECT FROM request_integrations WHERE enabled
+	err := m.pool.QueryRow(ctx, `SELECT EXISTS (SELECT FROM request_integrations WHERE enabled AND imported_config_id IS NULL
        AND installation_id=$1 AND plugin_id=$2 AND capability_id=$3)
        AND NOT EXISTS (SELECT FROM plugin_runtime_configs WHERE plugin_installation_id=$1)
        AND NOT EXISTS (SELECT FROM plugin_provision_ownership WHERE plugin_installation_id=$1 AND config_fields <> '{}'::jsonb)
@@ -44,7 +44,8 @@ func (m *Manager) canImport(ctx context.Context, target plugins.RequestSystem) (
 
 // ImportAndChoose checks the original connections in a temporary process.
 // Nothing becomes active until settings, rules, permissions and selection
-// commit together. Imported settings never modify the original connection rows.
+// commit together. Borrowers keep the original connection ID and follow the
+// imported entry's key from then on.
 func (m *Manager) ImportAndChoose(ctx context.Context, owner requestsystem.Owner, shareEmail bool, expected int64) (*Settings, error) {
 	ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
 	defer cancel()
@@ -113,10 +114,13 @@ func (m *Manager) ImportAndChoose(ctx context.Context, owner requestsystem.Owner
 		if !reflect.DeepEqual(latest, source) {
 			return ErrStaleSettings
 		}
+		if err := linkImportedConnections(ctx, tx, source.Connections, plan); err != nil {
+			return err
+		}
 		if err := rules.Import(ctx, tx, owner, converted); err != nil {
 			return err
 		}
-		saved, err = m.saveChoice(ctx, tx, owner, shareEmail, expected, false, asked, description)
+		saved, err = m.saveChoice(ctx, tx, owner, shareEmail, expected, asked, description)
 		return err
 	}
 	err = m.plugins.ImportRequestConfig(ctx, *target, entries, check, save)
@@ -132,6 +136,29 @@ func (m *Manager) ImportAndChoose(ctx context.Context, owner requestsystem.Owner
 		return nil, err
 	}
 	return saved, nil
+}
+
+// The plugin's entries are already staged in tx. Bind to the row, since a
+// later installation or a new server can reuse the same settings key.
+func linkImportedConnections(ctx context.Context, tx pgx.Tx, source []mediarequests.Integration, plan *pluginv1.PlanRequestImportResponse) error {
+	keys := make(map[string]string, len(source))
+	for _, c := range plan.GetConnections() {
+		keys[c.GetConnectionId()] = c.GetKey()
+	}
+	for _, c := range source {
+		tag, err := tx.Exec(ctx, `UPDATE request_integrations i
+ SET imported_config_id = cfg.id, api_key_ref = '', updated_at = now()
+ FROM plugin_runtime_configs cfg
+ WHERE i.id = $1 AND i.revision = $2 AND i.imported_config_id IS NULL
+   AND cfg.plugin_installation_id = i.installation_id AND cfg.config_key = $3`, c.ID, c.Revision, keys[c.ID])
+		if err != nil {
+			return err
+		}
+		if tag.RowsAffected() != 1 {
+			return ErrStaleSettings
+		}
+	}
+	return nil
 }
 
 // Only send a router its own settings. The original address and key never

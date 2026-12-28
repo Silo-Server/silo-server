@@ -702,3 +702,34 @@ func TestDueRequesterEmailRequiresCurrentConsentDB(t *testing.T) {
 	w.exec(`UPDATE request_system_settings SET share_requester_email=false`)
 	deliver("13", true, "")
 }
+
+// The host sets the origin independently of plugin updates. Deleting the
+// final record must not turn a watchlist sync into a second submission.
+func TestWatchlistHistorySurvivesPluginDeleteDB(t *testing.T) {
+	w := newWorld(t)
+	who := w.person(basic())
+	other := w.profile(who.AccountID, basic())
+	r := request(waiting)
+	req := action(who, create, r, uuid.NewString())
+	req.Origin = "watchlist"
+	start, err := w.store.StartAction(t.Context(), w.owner, req, requestsystem.Source{}, lease)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r = w.must(start.Token, creating(r))
+	change := with(r, ended)
+	change.Origin, change.Failed = "direct", true
+	w.must("", updating(change))
+	row := w.get(r.Id)
+	if row.Origin != "watchlist" || !row.Failed {
+		t.Errorf("origin=%q failed=%v", row.Origin, row.Failed)
+	}
+	w.must("", deleting(row))
+	keys := requestsystem.TitleKeys(row.Title)
+	for person, want := range map[requestsystem.Person]bool{who: true, other: false} {
+		history, err := w.store.AskedFor(t.Context(), person, keys)
+		if err != nil || history[keys[0]] != want {
+			t.Errorf("history=%v, want title=%t, err=%v", history, want, err)
+		}
+	}
+}

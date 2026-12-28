@@ -2,9 +2,11 @@ package autoscan
 
 import (
 	"context"
+	"errors"
 	"os"
 	"testing"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Silo-Server/silo-server/internal/secret"
@@ -267,5 +269,61 @@ func TestUpdateConnectionMarkerReset(t *testing.T) {
 				t.Fatalf("unrelated source marker = %v, want untouched", got.Marker)
 			}
 		})
+	}
+}
+
+// Linking a manual connection must retire its old key. Unlinking must never
+// send that key to the newly entered server, even on older rows that kept it.
+func TestConnectionCredentialChangesDB(t *testing.T) {
+	ctx, repo := newRepositoryDBTest(t, "autoscan_connections")
+	server := uuid.NewString()
+	if _, err := repo.pool.Exec(ctx, `INSERT INTO request_integrations (id, capability_id) VALUES ($1, 'requests')`, server); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _, _ = repo.pool.Exec(ctx, `DELETE FROM request_integrations WHERE id = $1`, server) })
+
+	c, err := repo.CreateConnection(ctx, Connection{Name: "Movies", Kind: "radarr", BaseURL: "https://old.invalid", APIKeyRef: "original"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = repo.DeleteConnection(ctx, c.ID) })
+
+	c.RequestIntegrationID, c.BaseURL, c.APIKeyRef = &server, "", ""
+	linked, err := repo.UpdateConnection(ctx, c)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if linked.APIKeyRef != "" {
+		t.Error("linking kept the manual key")
+	}
+
+	// Simulate a link saved before manual keys were cleared on update.
+	if _, err := repo.pool.Exec(ctx, `UPDATE autoscan_connections SET api_key_ref = 'retired' WHERE id = $1`, c.ID); err != nil {
+		t.Fatal(err)
+	}
+	c.RequestIntegrationID, c.BaseURL = nil, "https://new.invalid"
+	if _, err := repo.UpdateConnection(ctx, c); !errors.Is(err, ErrUnlinkNeedsAPIKey) {
+		t.Fatalf("detach without a replacement key: got %v, want validation failure", err)
+	}
+	// Deleting the Requests server also removes the foreign key. There is
+	// still no manual URL to which the old key could belong.
+	if _, err := repo.pool.Exec(ctx, `DELETE FROM request_integrations WHERE id = $1`, server); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := repo.UpdateConnection(ctx, c); !errors.Is(err, ErrUnlinkNeedsAPIKey) {
+		t.Fatalf("replace deleted server without a key: got %v, want validation failure", err)
+	}
+
+	c.APIKeyRef = "replacement"
+	if _, err := repo.UpdateConnection(ctx, c); err != nil {
+		t.Fatal(err)
+	}
+	c.Name, c.APIKeyRef = "Renamed", ""
+	renamed, err := repo.UpdateConnection(ctx, c)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if renamed.APIKeyRef != "replacement" || renamed.RequestIntegrationID != nil {
+		t.Fatal("rename did not preserve the replacement credentials")
 	}
 }

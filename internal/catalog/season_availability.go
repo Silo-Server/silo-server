@@ -157,6 +157,26 @@ func (r *ItemRepository) SeriesSeasonAvailability(ctx context.Context, seriesCon
 	return out, rows.Err()
 }
 
+// EpisodeMetadataIncompleteSQL returns the content IDs with gaps among the
+// series in $1. Requests include this check in their batch of listed episodes.
+const EpisodeMetadataIncompleteSQL = `
+	SELECT content_id FROM media_items
+	WHERE content_id = ANY($1) AND episode_metadata_incomplete
+	UNION
+	SELECT s.series_id
+	FROM seasons s
+	WHERE s.series_id = ANY($1)
+	  AND s.season_number > 0
+	  AND NOT EXISTS (
+		SELECT 1 FROM episodes e
+		WHERE e.series_id = s.series_id AND e.season_number = s.season_number
+	  )
+	  AND (s.air_date <= current_date OR EXISTS (
+		SELECT 1 FROM episodes later
+		WHERE later.series_id = s.series_id AND later.season_number > s.season_number
+	  ))
+`
+
 // EpisodeMetadataIncomplete reports series whose episode list is not a
 // reliable picture of what the provider says exists. A poster badge built
 // from that list would call a partial season complete.
@@ -175,23 +195,7 @@ func (r *ItemRepository) EpisodeMetadataIncomplete(ctx context.Context, seriesCo
 	if r == nil || r.pool == nil || len(seriesContentIDs) == 0 {
 		return out, nil
 	}
-	rows, err := r.pool.Query(ctx, `
-		SELECT content_id FROM media_items
-		WHERE content_id = ANY($1) AND episode_metadata_incomplete
-		UNION
-		SELECT s.series_id
-		FROM seasons s
-		WHERE s.series_id = ANY($1)
-		  AND s.season_number > 0
-		  AND NOT EXISTS (
-			SELECT 1 FROM episodes e
-			WHERE e.series_id = s.series_id AND e.season_number = s.season_number
-		  )
-		  AND (s.air_date <= current_date OR EXISTS (
-			SELECT 1 FROM episodes later
-			WHERE later.series_id = s.series_id AND later.season_number > s.season_number
-		  ))
-	`, seriesContentIDs)
+	rows, err := r.pool.Query(ctx, EpisodeMetadataIncompleteSQL, seriesContentIDs)
 	if err != nil {
 		return nil, fmt.Errorf("episode metadata incomplete: %w", err)
 	}

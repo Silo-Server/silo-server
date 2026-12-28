@@ -155,7 +155,6 @@ func TestRequestRuleProblems(t *testing.T) {
 		"a setting the plugin refused": {&mediarequests.ValidationError{FieldErrors: map[string]string{"values.server": "Marked 4K."}}, TypeValidationFailed, `"body.values.server"`},
 		"too many":                     {rules.ErrTooMany, TypeValidationFailed, "Delete one"},
 		"no rules here":                {portal.ErrNoRules, TypeCapabilityUnsupported, ""},
-		"no active plugin":             {portal.ErrInactive, TypeCapabilityDisabled, ""},
 		"plugin is down":               {portal.ErrUnavailable, TypeDependencyUnavailable, ""},
 	} {
 		svc.err = c.err

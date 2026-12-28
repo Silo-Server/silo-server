@@ -198,7 +198,7 @@ type Match struct {
 // Search has the plugin search the titles of a type Silo does not look up. It
 // leaves out what is above the viewer's rating limit.
 func (s *Service) Search(ctx context.Context, viewer Viewer, mediaType, query, pageToken string) ([]Match, string, error) {
-	system, err := s.active(ctx)
+	system, err := s.Active(ctx)
 	if err != nil {
 		return nil, "", err
 	}

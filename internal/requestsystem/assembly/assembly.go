@@ -81,7 +81,7 @@ func (a *Assembly) NotifyRequest(ctx context.Context, owner requestsystem.Owner,
 
 // UsePlugins connects the installed plugins.
 func (a *Assembly) UsePlugins(installed portal.Plugins) {
-	a.manager = portal.NewManager(a.pool, installed, a.source, permissions.Observe, manual.New(a.HostServices(), a.pool))
+	a.manager = portal.NewManager(a.pool, installed, a.source, permissions.Observe, manual.New(a.HostServices()))
 	a.runner = portal.NewRunner(a.manager, a.records, outbox{a.outbox}, library.NewWatcher(a.pool), library.SweepInterval)
 }
 

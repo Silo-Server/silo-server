@@ -128,6 +128,7 @@ func scanRecord(row pgx.Row, extra ...any) (*stored, error) {
 		return nil, fmt.Errorf("request record %s content: %w", out.Id, err)
 	}
 	out.Parts, out.Actions = lists.GetParts(), lists.GetActions()
+	out.Failed, out.Origin = lists.GetFailed(), lists.GetOrigin()
 	out.Title = title
 	out.AccountId, out.ProfileId = strconv.Itoa(out.person.AccountID), out.person.ProfileID
 	out.Approval = pluginv1.RequestApproval(pluginv1.RequestApproval_value[approvalPrefix+strings.ToUpper(approval)])
@@ -326,8 +327,11 @@ func (s *Store) TitleRecords(ctx context.Context, owner Owner, titles []*pluginv
 // for, whichever plugin keeps it and whatever became of it.
 func (s *Store) AskedFor(ctx context.Context, person Person, keys []string) (map[string]bool, error) {
 	rows, err := s.pool.Query(ctx, `
-		SELECT DISTINCT key FROM request_system_records r, unnest(r.title_keys) AS key
-		WHERE r.user_id = $1 AND r.profile_id = $2 AND r.title_keys && $3 AND key = ANY($3)`, person.AccountID, person.ProfileID, keys)
+		SELECT key FROM request_system_records r, unnest(r.title_keys) AS key
+		WHERE r.user_id = $1 AND r.profile_id = $2 AND r.title_keys && $3 AND key = ANY($3)
+		UNION
+		SELECT title_key FROM request_system_deleted_titles
+		WHERE user_id = $1 AND profile_id = $2 AND title_key = ANY($3)`, person.AccountID, person.ProfileID, keys)
 	if err != nil {
 		return nil, fmt.Errorf("reading what a person asked for: %w", err)
 	}

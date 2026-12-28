@@ -83,7 +83,7 @@ func (p *Plugin) advance(ctx context.Context, r *v1.RequestRecord, w *v1.Request
 	case r.Phase == ended:
 		return nil
 	case w != nil:
-		if !contract.OpenPhase(r.Phase) || w.AccountId != r.AccountId || w.ProfileId != r.ProfileId || !slices.Contains(r.UniqueKeys, "watchlist:"+r.Title.GetMediaType()+":tmdb:"+r.Title.GetExternalIds()["tmdb"]) {
+		if r.Phase != waiting || r.Origin != "watchlist" || w.AccountId != r.AccountId || w.ProfileId != r.ProfileId {
 			return nil
 		}
 		withdraw(r)
@@ -99,11 +99,7 @@ func (p *Plugin) advance(ctx context.Context, r *v1.RequestRecord, w *v1.Request
 		if err != nil {
 			return err
 		}
-		available, err := p.available(ctx, r.Title, r.Seasons, facts, time.Now().UTC().Format(time.DateOnly))
-		if err != nil {
-			return err
-		}
-		if available {
+		if available(r.Title, r.Seasons, facts, time.Now().UTC().Format(time.DateOnly)) {
 			r.Phase, r.Actions, r.DueAt, r.Label, r.Reason = done, nil, nil, "", ""
 		} else if contract.OpenPhase(r.Phase) && (r.Approval == pending) != slices.ContainsFunc(r.Actions, func(a *v1.RequestAction) bool { return a.Kind == approve }) {
 			r.Actions = actions(r.Approval == pending)
@@ -124,18 +120,8 @@ func (p *Plugin) advance(ctx context.Context, r *v1.RequestRecord, w *v1.Request
 	return nil
 }
 
-func (p *Plugin) available(ctx context.Context, title *v1.RequestTitle, seasons []int32, facts *v1.LibraryTitleFacts, today string) (bool, error) {
-	if !facts.Present || title.MediaType == contract.MediaMovie {
-		return facts.Present, nil
-	}
-	if !library.CompleteSeasons(facts, seasons, today) {
-		return false, nil
-	}
-	if len(seasons) != 0 {
-		return true, nil
-	}
-	// A viewer's episode list alone cannot reveal a gap in the catalog.
-	return library.CompleteSeries(ctx, p.pool, title)
+func available(title *v1.RequestTitle, seasons []int32, facts *v1.LibraryTitleFacts, today string) bool {
+	return facts.Present && (title.MediaType == contract.MediaMovie || library.CompleteSeasons(facts, seasons, today))
 }
 
 // A selected season only counts as removed once its last file is gone.

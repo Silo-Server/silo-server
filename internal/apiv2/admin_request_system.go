@@ -99,16 +99,12 @@ func adminRequestSystemOf(ctx context.Context, svc RequestSystemSettingsService,
 		return nil, serviceProblem(err)
 	}
 	body := AdminRequestSystem{ShareRequesterEmail: settings.ShareEmail, Available: []AdminRequestSystemOption{}}
-	if settings.Active != nil {
-		body.Active.Value = &AdminRequestSystemRef{PluginID: settings.Active.PluginID, CapabilityID: settings.Active.CapabilityID}
-		system, err := svc.Active(ctx)
-		if err != nil {
-			return nil, serviceProblem(err)
-		}
-		if system != nil {
-			body.Ready, body.Problem = system.Ready, system.Problem
-		}
+	body.Active.Value = &AdminRequestSystemRef{PluginID: settings.Active.PluginID, CapabilityID: settings.Active.CapabilityID}
+	system, err := svc.Active(ctx)
+	if err != nil {
+		return nil, serviceProblem(err)
 	}
+	body.Ready, body.Problem = system.Ready, system.Problem
 	for _, system := range available {
 		body.Available = append(body.Available, AdminRequestSystemOption{
 			AdminRequestSystemRef: AdminRequestSystemRef{PluginID: system.PluginID, CapabilityID: system.CapabilityID},
@@ -137,7 +133,7 @@ func (reg *Registry) updateAdminRequestSystem(ctx context.Context, in *AdminRequ
 	}
 	var settings *portal.Settings
 	if in.Body.ImportExisting {
-		if active == nil || current.Active != nil && *active == *current.Active {
+		if active == nil || *active == current.Active {
 			return nil, NewProblem(TypeValidationFailed, "Choose a plugin to switch to before importing settings.")
 		}
 		settings, err = svc.ImportAndChoose(ctx, *active, in.Body.ShareRequesterEmail, current.Revision)

@@ -4,3 +4,5 @@
 ./internal/requestsystem TestManualRequestsDB
 # Replaying a committed action must not post it to server channels twice.
 ./internal/requestsystem TestRepeatedKeyAfterACrashDB
+# A physical plugin delete must not resubmit the title through watchlist sync.
+./internal/requestsystem TestWatchlistHistorySurvivesPluginDeleteDB

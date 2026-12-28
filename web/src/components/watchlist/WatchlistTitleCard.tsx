@@ -62,10 +62,21 @@ export default function WatchlistTitleCard({
   // not for every card of the list.
   const [approached, setApproached] = useState(false);
   const open = plugin?.record !== undefined && isOpenRecord(plugin.record);
-  const moreToRequest = useMoreToRequest(title, approached && open && plugin.requestable);
+  // The watchlist also knows former TMDB IDs. A closed record for the
+  // current ID only supersedes the watchlist if it is the same request.
+  const watchlistOnly =
+    title.request.reason === "already_requested" &&
+    (title.request.request_id
+      ? !plugin?.records.some((item) => item.id === title.request.request_id)
+      : !open);
+  const showPlugin = !titleStatus.attention && !watchlistOnly;
+  const moreToRequest = useMoreToRequest(
+    title,
+    showPlugin && approached && open && plugin.requestable,
+  );
   // A request can mix units (episodes, bytes, etc.). Only a single part
   // can describe the whole request with one progress bar.
-  const record = titleStatus.attention ? undefined : plugin?.record;
+  const record = showPlugin ? plugin?.record : undefined;
   const part = record?.parts?.length === 1 ? record.parts[0] : undefined;
   const progress =
     record?.phase === "working" && part?.phase === "working" ? partPercent(part) : undefined;
@@ -82,7 +93,7 @@ export default function WatchlistTitleCard({
         downloadPercent: progress,
       }
     : titleStatus;
-  const requestable = !titleStatus.attention && (open ? moreToRequest : plugin?.requestable);
+  const requestable = showPlugin && (open ? moreToRequest : plugin?.requestable);
   const href = requestDetailHref(title.media_type, title.tmdb_id);
   const meta = [formatMediaType(title.media_type), title.year ? numberText(title.year) : null]
     .filter(Boolean)

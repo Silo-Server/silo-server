@@ -131,15 +131,10 @@ func NewOutbox(pool *pgxpool.Pool) *Outbox { return &Outbox{pool: pool} }
 // KeepOnly forgets what every plugin but the active one was told about the
 // library and the changes that wait for it: one that becomes active again is
 // told what is there then. That a person was removed or took a title off their
-// watchlist is told only once, so it waits until the plugin is back. nil means
-// no plugin runs requests. Call it before each delivery pass, but not when the
-// active plugin could not be determined. A server that has not noticed a switch
-// yet leaves the new plugin's rows alone.
-func (o *Outbox) KeepOnly(ctx context.Context, active *requestsystem.Owner) error {
-	var owner requestsystem.Owner // names no plugin
-	if active != nil {
-		owner = *active
-	}
+// watchlist is told only once, so it waits until the plugin is back. Call
+// this before each delivery pass, after reading the active system. A server
+// that has not noticed a switch yet leaves the new plugin's rows alone.
+func (o *Outbox) KeepOnly(ctx context.Context, owner requestsystem.Owner) error {
 	// Events go before what the plugin was told: a change recorded in between is
 	// then told once more, and not lost.
 	for _, forget := range []struct{ table, rows string }{
@@ -151,7 +146,7 @@ func (o *Outbox) KeepOnly(ctx context.Context, active *requestsystem.Owner) erro
 		if _, err := o.pool.Exec(ctx, `
 			DELETE FROM `+forget.table+` t USING (
 				SELECT ctid FROM `+forget.table+` WHERE `+forget.rows+` AND (plugin_id, capability_id) <> ($1, $2)
-					AND (plugin_id, capability_id) NOT IN (SELECT plugin_id, capability_id FROM request_system_settings WHERE plugin_id IS NOT NULL)
+					AND (plugin_id, capability_id) NOT IN (SELECT plugin_id, capability_id FROM request_system_settings)
 				FOR UPDATE SKIP LOCKED
 			) old WHERE t.ctid = old.ctid`,
 			owner.PluginID, owner.CapabilityID); err != nil {

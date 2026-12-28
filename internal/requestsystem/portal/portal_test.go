@@ -573,7 +573,6 @@ func TestCreateIsCheckedFirst(t *testing.T) {
 		"no request permission":           func(d *desk, _ *portal.Action) { d.holds[requester] = nil },
 		"unsupported kind of title":       func(_ *desk, a *portal.Action) { a.MediaType = "series" },
 		"plugin not set up":               func(d *desk, _ *portal.Action) { d.system.Ready = false },
-		"built-in system active":          func(d *desk, _ *portal.Action) { d.system = nil },
 	} {
 		t.Run(name, func(t *testing.T) {
 			d, s := newDesk()

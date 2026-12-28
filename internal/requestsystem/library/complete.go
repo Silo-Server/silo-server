@@ -6,7 +6,6 @@ import (
 	"slices"
 
 	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgxpool"
 
 	pluginv1 "github.com/Silo-Server/silo-plugin-sdk/pkg/pluginproto/silo/plugin/v1"
 )
@@ -34,42 +33,21 @@ func Complete(ctx context.Context, tx pgx.Tx, title *pluginv1.RequestTitle, seas
 		return facts.GetPresent(), nil
 	}
 	// Dates compare in the database's day, as every other count of aired
-	// episodes does. A series whose episode list is known to have gaps cannot
-	// be called whole.
+	// episodes does.
 	var today string
-	var gaps bool
-	if err := tx.QueryRow(ctx, `
-		SELECT current_date::text,
-			EXISTS (SELECT 1 FROM media_items WHERE content_id = ANY($1) AND episode_metadata_incomplete)
-			OR EXISTS (
-				SELECT 1 FROM seasons s
-				WHERE s.series_id = ANY($1) AND s.season_number > 0 AND s.air_date <= current_date
-				  AND NOT EXISTS (SELECT 1 FROM episodes e WHERE e.series_id = s.series_id AND e.season_number = s.season_number))`,
-		held.items).Scan(&today, &gaps); err != nil {
+	if err := tx.QueryRow(ctx, "SELECT current_date::text").Scan(&today); err != nil {
 		return false, fmt.Errorf("reading a requested series: %w", err)
 	}
-	if len(seasons) == 0 && gaps {
-		return false, nil
-	}
 	return CompleteSeasons(facts, seasons, today), nil
-}
-
-// CompleteSeries confirms a whole series against the same catalog and
-// metadata checks that the store uses before finishing a pending request.
-func CompleteSeries(ctx context.Context, pool *pgxpool.Pool, title *pluginv1.RequestTitle) (bool, error) {
-	var complete bool
-	err := pgx.BeginTxFunc(ctx, pool, snapshot, func(tx pgx.Tx) error {
-		var err error
-		complete, err = Complete(ctx, tx, title, nil)
-		return err
-	})
-	return complete, err
 }
 
 // CompleteSeasons checks a selection against the episodes visible to a viewer
 // or to the whole server. An empty selection covers regular seasons only.
 func CompleteSeasons(facts *pluginv1.LibraryTitleFacts, seasons []int32, today string) bool {
 	whole := len(seasons) == 0
+	if whole && facts.GetEpisodeMetadataIncomplete() {
+		return false
+	}
 	for _, season := range facts.GetSeasons() {
 		aired, upcoming, have := count(season, today)
 		if whole && season.GetNumber() > 0 && (aired > 0 || have > 0) {

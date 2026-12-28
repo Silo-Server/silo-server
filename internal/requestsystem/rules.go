@@ -104,7 +104,7 @@ func (c *commit) create(ctx context.Context, index int, write *pluginv1.RequestR
 		return nil, &InvalidWriteError{index, "the title is not the one the action is about"}
 	}
 	next := &stored{
-		RequestRecord: &pluginv1.RequestRecord{Title: write.GetTitle(), Seasons: sortedSet(write.GetSeasons()), Approval: approvalNotNeeded},
+		RequestRecord: &pluginv1.RequestRecord{Title: write.GetTitle(), Origin: c.action.origin, Seasons: sortedSet(write.GetSeasons()), Approval: approvalNotNeeded},
 		person:        c.action.person, titleKeys: keys, approved: []string{}, decided: 1,
 	}
 	next.setPluginFields(write)
@@ -256,7 +256,7 @@ func (r *stored) setPluginFields(write *pluginv1.RequestRecord) {
 	// and with it the approval and the limit it carries.
 	r.Permissions = sortedSet(append([]string{PermissionRequest}, write.GetPermissions()...))
 	r.Phase, r.Label, r.Detail, r.Reason = write.GetPhase(), write.GetLabel(), write.GetDetail(), write.GetReason()
-	r.Parts, r.Actions = write.GetParts(), write.GetActions()
+	r.Parts, r.Actions, r.Failed = write.GetParts(), write.GetActions(), write.GetFailed()
 	r.UniqueKeys = sortedSet(write.GetUniqueKeys())
 	r.DueAt, r.Data = nil, write.GetData()
 	if write.GetDueAt() != nil {

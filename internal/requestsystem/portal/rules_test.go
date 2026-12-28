@@ -309,10 +309,6 @@ func TestRuleList(t *testing.T) {
 	if _, err := admin.Get(t.Context(), "one"); !errors.Is(err, portal.ErrNoRules) {
 		t.Errorf("a rule of a system without rules: %v", err)
 	}
-	o.system = nil
-	if list, err = admin.List(t.Context(), ""); err != nil || list.Supported {
-		t.Errorf("the built-in system: %+v, %v", list, err)
-	}
 }
 
 // Trying a title shows why each rule fails, and asks the plugin about the rules

@@ -162,6 +162,7 @@ const (
 	columnAPIKeyRef     = "api_key_ref" //nolint:gosec // G101: a column name, not a credential
 	columnURL           = "url"
 	columnBorrowedFrom  = "request_integration_id"
+	columnImportID      = "imported_config_id"
 	// columnConfigCiphertext is where a connection keeps its address and
 	// credentials, encrypted whole.
 	columnConfigCiphertext = "config_ciphertext"
@@ -461,8 +462,9 @@ var secretTables = []secretTable{
 		describe: `format('issue tracker connection %s %L', t.id, t.name)`,
 	}},
 	{name: "request_integrations", handling: secretScrubbed, why: "request integrations' API keys", scrub: &scrubSpec{
-		key: "id", fromLive: []string{columnBaseURL, columnAPIKeyRef, columnPluginConfig},
-		cleared: map[string]string{columnAPIKeyRef: "''", columnPluginConfig: "'{}'"}, off: columnEnabled,
+		key: "id", fromLive: []string{columnBaseURL, columnAPIKeyRef, columnPluginConfig, columnImportID},
+		fromLiveRefs: map[string]string{columnImportID: "plugin_runtime_configs.id"},
+		cleared:      map[string]string{columnAPIKeyRef: "''", columnPluginConfig: "'{}'", columnImportID: "NULL"}, off: columnEnabled,
 		describe: `format('request integration %s %L', t.id, t.name)`,
 	}},
 	{name: tableLibraryCollections, handling: secretRestored, why: urlSlug},

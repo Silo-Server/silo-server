@@ -12,10 +12,14 @@ import (
 	v1 "github.com/Silo-Server/silo-plugin-sdk/pkg/pluginproto/silo/plugin/v1"
 	contract "github.com/Silo-Server/silo-plugin-sdk/pkg/pluginsdk/requestsystem"
 
+	"github.com/Silo-Server/silo-server/internal/access"
+	"github.com/Silo-Server/silo-server/internal/auth"
 	"github.com/Silo-Server/silo-server/internal/pluginhost"
 	"github.com/Silo-Server/silo-server/internal/requestsystem"
+	"github.com/Silo-Server/silo-server/internal/requestsystem/events"
 	"github.com/Silo-Server/silo-server/internal/requestsystem/library"
 	"github.com/Silo-Server/silo-server/internal/requestsystem/manual"
+	"github.com/Silo-Server/silo-server/internal/userstore/pgstore"
 )
 
 // A title can be on the server before it becomes visible to the requester.
@@ -41,11 +45,18 @@ func (l *manualLibrary) NotifyRequest(_ context.Context, _ requestsystem.Owner, 
 func TestManualRequestsDB(t *testing.T) {
 	w := newWorld(t)
 	w.owner = manual.Owner
+	t.Cleanup(func() {
+		for _, table := range []string{"request_system_library", "request_system_events", "request_system_turns"} {
+			if _, err := w.pool.Exec(context.Background(), "DELETE FROM "+table+" WHERE plugin_id=$1", w.owner.PluginID); err != nil {
+				t.Error(err)
+			}
+		}
+	})
 	w.store.UseLibrary(library.Complete)
 	user := w.person(grants{"request": {Level: needsApproval}})
 	admin := w.person(grants{"request.approve": {Level: allowed}})
 	lib := &manualLibrary{copy: &v1.LibraryTitleFacts{}}
-	p := manual.New(pluginhost.RequestServices{RequestRecordStore: w.store, RequestLibrary: lib, RequestNotifier: lib}, w.pool)
+	p := manual.New(pluginhost.RequestServices{RequestRecordStore: w.store, RequestLibrary: lib, RequestNotifier: lib})
 	act := func(req *v1.RequestActionRequest) *v1.RequestActionResponse {
 		t.Helper()
 		response, err := w.store.Act(t.Context(), w.owner, p, req, requestsystem.Source{})
@@ -148,7 +159,7 @@ func TestManualRequestsDB(t *testing.T) {
 		req.IdempotencyKey = uuid.NewString()
 		saved := act(req)
 		if len(saved.GetDone().GetRecordIds()) != 1 {
-			t.Fatalf("could not request the season again: %v", saved)
+			t.Fatalf("request refused: %v", saved)
 		}
 		return w.get(saved.GetDone().RecordIds[0])
 	}
@@ -206,6 +217,8 @@ func TestManualRequestsDB(t *testing.T) {
 	w.exec(`INSERT INTO media_item_libraries(content_id,media_folder_id) VALUES ($1,$2)`, show, folder)
 	w.exec(`INSERT INTO episodes(content_id,series_id,season_number,episode_number,title,air_date) VALUES ($1||'-e1',$1,1,1,'First',current_date-3)`, show)
 	w.exec(`INSERT INTO media_files(media_folder_id,content_id,episode_id,file_path) VALUES ($1,$2,$2||'-e1',$2||'.mkv')`, folder, show)
+	scopes := access.NewResolver(auth.NewUserRepository(w.pool), pgstore.NewPostgresProvider(w.pool), nil)
+	p = manual.New(pluginhost.RequestServices{RequestRecordStore: w.store, RequestLibrary: library.NewFacts(w.pool, scopes), RequestNotifier: lib})
 	req.Seasons, req.Preview = nil, true
 	form := act(req).GetForm()
 	if len(form.GetFields()) != 1 || len(form.Fields[0].Options) != 2 || form.Fields[0].Options[0].DisabledReason == "" || form.Fields[0].Options[1].DisabledReason != "" {
@@ -214,26 +227,54 @@ func TestManualRequestsDB(t *testing.T) {
 
 	// Aired seasons with missing metadata prevent whole-series delivery,
 	// both before and after approval. The due event must still be acknowledged.
-	lib.visibleTo, req.Preview = "", false
-	whole := askAgain()
-	lib.visibleTo = user.ProfileID
+	req.Preview = false
 	w.exec(`INSERT INTO seasons(content_id,series_id,season_number,air_date) VALUES ($1||'-s2',$1,2,current_date-1)`, show)
-	due := &v1.RequestEvent{Id: "due", Event: &v1.RequestEvent_RecordDue{RecordDue: &v1.RequestRecordRef{Id: whole.Id, Revision: whole.Revision}}}
-	if got, err := p.Handle(t.Context(), []*v1.RequestEvent{due}); err != nil || !slices.Contains(got.GetHandledIds(), due.Id) || w.get(whole.Id).Phase != waiting {
-		t.Errorf("incomplete pending series: %v, %v", got, err)
+	whole := askAgain()
+	checkDue := func() {
+		t.Helper()
+		if n, err := w.store.DeliverDue(t.Context(), w.owner, p, false, lease); err != nil || n != 1 {
+			t.Fatalf("due events delivered: %d, %v", n, err)
+		}
+		if got := w.get(whole.Id); got.Phase != waiting || got.DueAt != nil {
+			t.Fatalf("request should wait for a library change: %v", got)
+		}
 	}
+	checkDue()
 	change = action(admin, approve, whole, uuid.NewString())
 	change.ActionId = "approve"
 	if act(change).GetDone() == nil {
 		t.Fatal("whole series not approved")
 	}
-	event(changed)
+	checkDue()
+	watcher, outbox := library.NewWatcher(w.pool), events.NewOutbox(w.pool)
+	sweep := func() {
+		t.Helper()
+		w.exec(`UPDATE request_system_turns SET swept_at = NULL WHERE plugin_id=$1`, w.owner.PluginID)
+		if _, err := watcher.Sweep(t.Context(), w.owner); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := outbox.Deliver(t.Context(), w.owner, func(context.Context) (requestsystem.Plugin, error) { return p, nil }, lease); err != nil {
+			t.Fatal(err)
+		}
+	}
+	sweep()
 	if !contract.OpenPhase(w.get(whole.Id).Phase) {
 		t.Fatal("season with missing metadata marked available")
 	}
 	w.exec(`UPDATE seasons SET air_date = current_date+1 WHERE series_id=$1`, show)
-	event(changed)
+	sweep()
 	if w.get(whole.Id).Phase != done {
-		t.Fatal("corrected metadata did not allow delivery")
+		t.Error("corrected metadata did not trigger delivery")
+	}
+
+	// An order already in progress when imported survives watchlist removal.
+	req.Origin, req.Title, req.TitleSeasons = "watchlist", movie(strconv.Itoa(user.AccountID)), nil
+	removedFromList.Title = req.Title
+	w.perms.set(user, basic())
+	order := askAgain()
+	w.must("", updating(with(order, working)))
+	event(removal)
+	if w.get(order.Id).Phase != working {
+		t.Fatal("watchlist removal cancelled work in progress")
 	}
 }

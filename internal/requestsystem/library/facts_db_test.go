@@ -110,7 +110,9 @@ func TestFactsForAPersonDB(t *testing.T) {
 	w.file(open, item, "2160p")
 	w.file(closed, item, "720p")
 	w.file(closed, w.item(closed, elsewhere), "1080p")
-	w.episode(shows, w.item(shows, show), 1, 1, -5, "2160p")
+	series := w.item(shows, show)
+	w.episode(shows, series, 1, 1, -5, "2160p")
+	w.exec(`INSERT INTO seasons(content_id,series_id,season_number,air_date) VALUES ($1||'-s2',$1,2,current_date-1)`, series)
 
 	member := func(set string, args ...any) requestsystem.Person {
 		who := w.profile(w.who.AccountID)
@@ -139,6 +141,9 @@ func TestFactsForAPersonDB(t *testing.T) {
 		got := w.ask(tc.who, title, elsewhere, show).GetTitles()
 		if facts := describe(got[0]) + ", " + describe(got[1]) + ", " + describe(got[2]); facts != tc.want {
 			t.Errorf("%s: %s, want %s", name, facts, tc.want)
+		}
+		if got[2].GetEpisodeMetadataIncomplete() != got[2].GetPresent() {
+			t.Errorf("%s: an aired season without episodes should mark only a visible series incomplete: %v", name, got[2])
 		}
 	}
 	for _, half := range []*pluginv1.GetLibraryFactsRequest{{AccountId: strconv.Itoa(w.who.AccountID)}, {ProfileId: w.who.ProfileID}} {
@@ -288,4 +293,13 @@ func TestCompleteDB(t *testing.T) {
 	check("a series with that gap", false, show)
 	w.exec(`UPDATE media_items SET episode_metadata_incomplete = true WHERE content_id = $1`, other)
 	check("a series whose episodes are not all known", false, upToDate)
+	check("a complete season of that series", true, upToDate, 1)
+	got := w.ask(w.who, show, upToDate).GetTitles()
+	if got[0].GetEpisodeMetadataIncomplete() || !got[1].GetEpisodeMetadataIncomplete() {
+		t.Errorf("only the second series has a gap in its episode list: %v", got)
+	}
+	w.exec(`INSERT INTO seasons(content_id,series_id,season_number) VALUES ($1||'-s3',$1,3)`, series)
+	if !w.ask(requestsystem.Person{}, show).GetTitles()[0].GetEpisodeMetadataIncomplete() {
+		t.Error("season 3 has no episodes or air date, but season 4 already has episodes")
+	}
 }

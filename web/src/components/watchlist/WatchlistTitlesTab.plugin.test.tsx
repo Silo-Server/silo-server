@@ -37,7 +37,7 @@ const title = (id: number) =>
     request: { requestable: true },
   }) as unknown as WatchlistTitle;
 
-function open() {
+function open(titles = [title(1), title(2)]) {
   vi.stubGlobal("matchMedia", () => ({
     matches: false,
     addEventListener() {},
@@ -46,7 +46,7 @@ function open() {
   render(
     <RequestTestApp>
       <WatchlistTitlesTab
-        titles={[title(1), title(2)]}
+        titles={titles}
         isLoading={false}
         isError={false}
         onRetry={() => {}}
@@ -72,6 +72,26 @@ it("holds the other cards' buttons while one request is asked about", async () =
   await waitFor(() =>
     expect(screen.getByRole("button", { name: /^Request Movie 2/, hidden: true })).toBeEnabled(),
   );
+});
+
+it("keeps a former TMDB ID's request unless the plugin reports that request closed", async () => {
+  requestServer({
+    "GET /request-system/status": () => json(systemStatus()),
+    "POST /request-system/titles": titlesRoute({
+      1: { records: [record({ id: "other", tmdb_id: 1, phase: "ended" })] },
+      2: { records: [record({ id: "current", tmdb_id: 2, phase: "ended" })] },
+    }),
+  });
+  const request = { requestable: false, reason: "already_requested", state: "pending" } as const;
+  open([
+    { ...title(1), request: { ...request, request_id: "former" } },
+    { ...title(2), request: { ...request, request_id: "current" } },
+    { ...title(3), request: { ...request, state: "processing" } }, // Private request, no ID.
+  ]);
+  await screen.findByRole("button", { name: /^Request Movie 2/ });
+  expect(screen.queryByRole("button", { name: /^Request Movie 1/ })).toBeNull();
+  expect(screen.queryByRole("button", { name: /^Request Movie 3/ })).toBeNull();
+  expect(screen.getByText("Awaiting approval")).toBeInTheDocument();
 });
 
 it("offers more of a requested title when the plugin does, asking only about the card in use", async () => {

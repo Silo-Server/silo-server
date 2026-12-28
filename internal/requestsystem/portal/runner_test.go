@@ -59,7 +59,7 @@ func (d *day) Active(context.Context) (*System, error) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	if d.system == nil {
-		return nil, nil
+		return nil, errors.New("failed to read request settings")
 	}
 	system := *d.system
 	return &system, nil
@@ -72,7 +72,6 @@ func (d *day) Changed(context.Context) (bool, error) {
 	defer d.mu.Unlock()
 	return d.changed, nil
 }
-func (d *day) UseInstalled(context.Context) error { return nil }
 func (d *day) Refresh(context.Context) error {
 	d.mu.Lock()
 	defer d.mu.Unlock()
@@ -82,7 +81,7 @@ func (d *day) Refresh(context.Context) error {
 	}
 	return d.describe
 }
-func (d *day) KeepOnly(context.Context, *requestsystem.Owner) error { return nil }
+func (d *day) KeepOnly(context.Context, requestsystem.Owner) error { return nil }
 func (d *day) Deliver(context.Context, requestsystem.Owner, func(context.Context) (requestsystem.Plugin, error), time.Duration) (int, error) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
@@ -186,7 +185,7 @@ func TestRunnerWithoutAReadyPlugin(t *testing.T) {
 	live(t, d, func(*Runner) {
 		pass(2*time.Minute + time.Second)
 		if len(d.times("due"))+len(d.times("events"))+len(d.times("sweep")) != 0 {
-			t.Fatalf("work without a request system: %q", d.log)
+			t.Fatalf("work after a settings read failed: %q", d.log)
 		}
 		d.set(func() { d.system = ready(); d.system.Ready = false })
 		pass(time.Minute)

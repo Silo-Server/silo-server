@@ -18062,9 +18062,9 @@
       "body_file": "request_system_action_form.json"
     },
     {
-      "name": "request_system_action_inactive",
+      "name": "request_system_action_not_ready",
       "operation_id": "performRequestAction",
-      "scenario": "No plugin runs requests on this server.",
+      "scenario": "The chosen plugin still needs a server.",
       "request": {
         "method": "POST",
         "path": "/api/v2/request-system/actions",
@@ -18081,7 +18081,7 @@
       },
       "response_media_type": "application/problem+json",
       "schema": "#/components/schemas/Problem",
-      "body_file": "request_system_action_inactive.json"
+      "body_file": "request_system_action_not_ready.json"
     },
     {
       "name": "request_system_action_refused",
@@ -18169,9 +18169,9 @@
       "body_file": "request_system_search_ok.json"
     },
     {
-      "name": "request_system_status_inactive",
+      "name": "request_system_status_not_ready",
       "operation_id": "getRequestSystemStatus",
-      "scenario": "No request plugin is available.",
+      "scenario": "The chosen plugin still needs a server.",
       "request": {
         "method": "GET",
         "path": "/api/v2/request-system/status",
@@ -18187,7 +18187,7 @@
       },
       "response_media_type": "application/json",
       "schema": "#/components/schemas/RequestSystemStatus",
-      "body_file": "request_system_status_inactive.json"
+      "body_file": "request_system_status_not_ready.json"
     },
     {
       "name": "request_system_status_ok",

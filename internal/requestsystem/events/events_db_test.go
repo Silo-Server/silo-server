@@ -293,10 +293,10 @@ func TestPluginDownForDaysDB(t *testing.T) {
 
 	// Another plugin takes over.
 	w.changed("1")
-	if err := events.NewOutbox(w.pool).KeepOnly(t.Context(), &w.owner); err != nil || w.waiting() != 1 {
+	if err := events.NewOutbox(w.pool).KeepOnly(t.Context(), w.owner); err != nil || w.waiting() != 1 {
 		t.Fatalf("the active plugin has %d events, %v; want 1", w.waiting(), err)
 	}
-	another := &requestsystem.Owner{PluginID: "another", CapabilityID: "requests"}
+	another := requestsystem.Owner{PluginID: "another", CapabilityID: "requests"}
 	// A server that still takes the last plugin for the active one.
 	w.exec(`UPDATE request_system_settings SET plugin_id = $1, capability_id = $2`, w.owner.PluginID, w.owner.CapabilityID)
 	t.Cleanup(func() { w.exec(`UPDATE request_system_settings SET plugin_id = DEFAULT, capability_id = DEFAULT`) })
@@ -323,10 +323,8 @@ func TestRemovalsWaitForAnInactivePluginDB(t *testing.T) {
 		t.Fatal(err)
 	}
 	w.exec(`DELETE FROM users WHERE id = $1`, gone.AccountID)
-	for _, active := range []*requestsystem.Owner{nil, {PluginID: "another", CapabilityID: "requests"}} {
-		if err := events.NewOutbox(w.pool).KeepOnly(t.Context(), active); err != nil {
-			t.Fatal(err)
-		}
+	if err := events.NewOutbox(w.pool).KeepOnly(t.Context(), other.owner); err != nil {
+		t.Fatal(err)
 	}
 	other.must(1)
 	w.must(2)

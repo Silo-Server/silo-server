@@ -69,7 +69,7 @@ func New(catalog *mediarequests.Service, system System, records Records) *Servic
 	catalog.SetUsage(s.used)
 	catalog.SetPluginSupport(func(ctx context.Context) (bool, bool, error) {
 		active, err := system.Active(ctx)
-		if err != nil || active == nil || !active.Ready {
+		if err != nil || !active.Ready {
 			return false, false, err
 		}
 		seasons := !active.WholeSeriesOnly && slices.Contains(active.MediaTypes, string(mediarequests.MediaTypeSeries))
@@ -101,6 +101,9 @@ func statusOf(record *pluginv1.RequestRecord) (status mediarequests.Status, outc
 	case phaseEnded:
 		if record.GetApproval() == pluginv1.RequestApproval_REQUEST_APPROVAL_DECLINED {
 			return mediarequests.StatusPending, mediarequests.OutcomeDeclined, true
+		}
+		if record.GetFailed() {
+			return mediarequests.StatusApproved, mediarequests.OutcomeFailed, true
 		}
 		return mediarequests.StatusApproved, mediarequests.OutcomeCancelled, true
 	case pluginv1.RequestPhase_REQUEST_PHASE_WAITING:
@@ -134,6 +137,9 @@ func requestOf(record *portal.Record) *mediarequests.Request {
 		RequestedByUserID: account, RequestedByProfileID: record.GetProfileId(), Source: mediarequests.SourceDirect,
 		CreatedAt: record.GetCreatedAt().AsTime(), UpdatedAt: record.GetUpdatedAt().AsTime(),
 	}
+	if record.GetOrigin() == string(mediarequests.SourceWatchlist) {
+		out.Source = mediarequests.SourceWatchlist
+	}
 	if tvdb, err := strconv.Atoi(ids["tvdb"]); err == nil {
 		out.TVDBID = &tvdb
 	}
@@ -151,7 +157,7 @@ func answer(err error) error {
 	switch {
 	case errors.Is(err, portal.ErrForbidden), errors.Is(err, requestsystem.ErrPersonNotFound):
 		return mediarequests.ErrForbidden
-	case errors.Is(err, portal.ErrNotFound), errors.Is(err, requestsystem.ErrRecordNotFound), errors.Is(err, portal.ErrInactive):
+	case errors.Is(err, portal.ErrNotFound), errors.Is(err, requestsystem.ErrRecordNotFound):
 		// A plugin's requests are out of reach while it is not active.
 		return mediarequests.ErrNotFound
 	case errors.Is(err, portal.ErrUnsupported):
@@ -242,7 +248,7 @@ func (s *Service) Cancel(ctx context.Context, viewer mediarequests.Viewer, id, _
 func (s *Service) ListMine(ctx context.Context, viewer mediarequests.Viewer, filter mediarequests.ListFilter) ([]*mediarequests.Request, error) {
 	if filter.BuiltInOnly {
 		active, err := s.system.Active(ctx)
-		if err != nil || active == nil || active.Owner != manual.Owner {
+		if err != nil || active.Owner != manual.Owner {
 			return nil, err
 		}
 	}
@@ -286,7 +292,7 @@ func (s *Service) ListMine(ctx context.Context, viewer mediarequests.Viewer, fil
 
 func (s *Service) used(ctx context.Context, userID, days int) (int, error) {
 	active, err := s.system.Active(ctx)
-	if err != nil || active == nil {
+	if err != nil {
 		return 0, err
 	}
 	return s.records.RequestsUsed(ctx, active.Owner, userID, days)
@@ -319,6 +325,7 @@ func requestedState(r *portal.Record) mediarequests.RequestState {
 type title struct {
 	mediaType mediarequests.MediaType
 	tmdbID    int
+	former    []int // previous TMDB IDs of a repaired watchlist title
 	state     *mediarequests.RequestState
 	seasons   []mediarequests.RequestSeason // of a title page
 }
@@ -326,16 +333,32 @@ type title struct {
 // fillStates looks up the active plugin's records for each page of titles.
 func (s *Service) fillStates(ctx context.Context, viewer mediarequests.Viewer, titles []title) error {
 	for page := range slices.Chunk(titles, requestsystem.MaxTitles) {
-		refs := make([]*pluginv1.RequestTitle, len(page))
-		for i, t := range page {
-			refs[i] = titleRef(t.mediaType, t.tmdbID)
+		refs := make([]*pluginv1.RequestTitle, 0, len(page))
+		for _, t := range page {
+			refs = append(refs, titleRef(t.mediaType, t.tmdbID))
+			for _, id := range t.former {
+				refs = append(refs, titleRef(t.mediaType, id))
+			}
 		}
-		found, err := s.system.Titles(ctx, viewerOf(viewer), refs)
-		if err != nil {
-			return answer(err)
+		var found []portal.Title
+		for batch := range slices.Chunk(refs, requestsystem.MaxTitles) {
+			results, err := s.system.Titles(ctx, viewerOf(viewer), batch)
+			if err != nil {
+				return answer(err)
+			}
+			found = append(found, results...)
 		}
-		for i, t := range page {
-			apply(t, found[i])
+		for _, t := range page {
+			// Only the current ID decides eligibility. Let OpenRecord choose
+			// across all records the same system showed this viewer.
+			current := found[0]
+			for _, old := range found[1 : 1+len(t.former)] {
+				if old.Owner == current.Owner {
+					current.Records = append(current.Records, old.Records...)
+				}
+			}
+			apply(t, current)
+			found = found[1+len(t.former):]
 		}
 	}
 	return nil
@@ -455,9 +478,15 @@ func (s *Service) WatchlistRequestStates(ctx context.Context, viewer mediareques
 	if err != nil {
 		return nil, err
 	}
+	former := make(map[mediarequests.WatchlistKey][]int)
+	for _, t := range list {
+		if len(t.FormerTMDBIDs) > 0 {
+			former[mediarequests.WatchlistKey{MediaType: t.MediaType, TMDBID: t.TMDBID}] = t.FormerTMDBIDs
+		}
+	}
 	titles := make([]title, 0, len(out))
 	for key, state := range out {
-		titles = append(titles, title{mediaType: key.MediaType, tmdbID: key.TMDBID, state: &state})
+		titles = append(titles, title{mediaType: key.MediaType, tmdbID: key.TMDBID, former: former[key], state: &state})
 	}
 	if err := s.fillStates(ctx, viewer, titles); err != nil {
 		return nil, err

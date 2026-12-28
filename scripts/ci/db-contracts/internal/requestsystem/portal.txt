@@ -1,0 +1,2 @@
+# Import must be atomic and pin borrowers to the imported credential.
+./internal/requestsystem/portal TestRequestImportRechecksSourceAndSelectionDB

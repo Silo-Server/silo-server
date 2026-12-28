@@ -10,8 +10,7 @@ import (
 )
 
 const (
-	// tick is how often each server looks for work. A look with nothing to do
-	// is three indexed queries.
+	// tick is how often each server looks for work.
 	tick = 5 * time.Second
 	// describeEvery is how often the active plugin is asked what it offers.
 	// A change of its settings makes it be asked on the next look.
@@ -34,7 +33,7 @@ type Due interface {
 // Events delivers what changed around the requests. *events.Outbox implements
 // it, with Open as its own type.
 type Events interface {
-	KeepOnly(ctx context.Context, active *requestsystem.Owner) error
+	KeepOnly(ctx context.Context, active requestsystem.Owner) error
 	Deliver(ctx context.Context, owner requestsystem.Owner, open func(context.Context) (requestsystem.Plugin, error), timeout time.Duration) (int, error)
 }
 
@@ -48,7 +47,6 @@ type Library interface {
 type Runner struct {
 	systems interface {
 		Systems
-		UseInstalled(ctx context.Context) error
 		Refresh(ctx context.Context) error
 		Changed(ctx context.Context) (bool, error)
 	}
@@ -112,17 +110,12 @@ func (r *Runner) active(ctx context.Context) *System {
 		r.report(ctx, "reading the active request system", err)
 		return nil
 	}
-	var owner *requestsystem.Owner
-	var active requestsystem.Owner // names no plugin
-	if system != nil {
-		owner, active = &system.Owner, system.Owner
-	}
-	if active != r.owner {
+	if system.Owner != r.owner {
 		// The failures of the last system are not this one's.
-		r.owner, r.failing = active, false
+		r.owner, r.failing = system.Owner, false
 		r.backoff, r.resume, r.askAgain = 0, time.Time{}, time.Time{}
 	}
-	if err := r.events.KeepOnly(ctx, owner); err != nil {
+	if err := r.events.KeepOnly(ctx, system.Owner); err != nil {
 		r.report(ctx, "forgetting inactive request systems", err)
 	}
 	return system
@@ -177,16 +170,10 @@ func (r *Runner) describe(ctx context.Context) {
 	}
 }
 
-// notice starts a newly installed request system where none was used, and asks
-// again soon after an administrator changed the plugin's settings, updated it
-// or turned it back on. They are waiting for it to be ready.
+// notice refreshes the selected plugin after an administrator changes its
+// settings, updates it or turns it back on.
 func (r *Runner) notice(ctx context.Context) {
 	if time.Now().Before(r.askAgain) {
-		return
-	}
-	if err := r.systems.UseInstalled(ctx); err != nil {
-		r.askAgain = time.Now().Add(describeRetry)
-		r.report(ctx, "starting the installed request system", err)
 		return
 	}
 	changed, err := r.systems.Changed(ctx)

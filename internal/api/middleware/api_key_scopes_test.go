@@ -93,6 +93,7 @@ func TestAPIKeyScopesAllow(t *testing.T) {
 		{"request reads plugin record", requests, http.MethodGet, record, true},
 		{"request cancels plugin record", requests, http.MethodPost, record + "/cancel", true},
 		{"request cancels migrated record", requests, http.MethodPost, "/api/v2/requests/42/cancel", true},
+		{"request reaches unsupported delete for plugin record", requests, http.MethodDelete, record, true},
 		{"request rejects arbitrary action path", requests, http.MethodPost, "/api/v2/requests/actions/cancel", false},
 		{"request denies plugin approval", requests, http.MethodPost, "/api/v2/request-system/actions", false},
 		{"user scopes deny settings", []string{auth.ScopeCatalogRead, auth.ScopeWatchWrite, auth.ScopeNotifications, auth.ScopeRequests}, http.MethodPut, "/api/v2/settings/values/batch", false},

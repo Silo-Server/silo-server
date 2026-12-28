@@ -144,7 +144,19 @@ export default function ConnectionsPanel() {
     setTestOutcome(result ? { scope: dialog, result } : null);
   }
 
-  const arrIntegrations = (requestIntegrations.data ?? []).filter(isArrKind);
+  // Deleting the linked server clears its ID, leaving no manual URL.
+  const editingLink = Boolean(
+    dialog.editing && (dialog.editing.request_integration_id || !dialog.editing.base_url?.trim()),
+  );
+  const hasSavedKey = !editingLink && dialog.editing?.has_api_key;
+  // Existing sources can require a specific service kind.
+  const arrIntegrations = (requestIntegrations.data ?? []).filter(
+    (integration) =>
+      integration.enabled &&
+      isArrKind(integration) &&
+      (!dialog.editing || integrationKind(integration) === dialog.editing.kind),
+  );
+  const linked = arrIntegrations.find((i) => i.id === dialog.requestIntegrationId);
 
   // -------------------------------------------------------------------------
   // Dialog helpers
@@ -167,29 +179,16 @@ export default function ConnectionsPanel() {
 
   function openEditDialog(conn: AutoscanConnection) {
     setTestResult(null);
-    if (conn.request_integration_id) {
-      setDialog({
-        open: true,
-        editing: conn,
-        mode: "reuse",
-        requestIntegrationId: conn.request_integration_id,
-        name: conn.name,
-        kind: conn.kind,
-        baseUrl: "",
-        apiKey: "",
-      });
-    } else {
-      setDialog({
-        open: true,
-        editing: conn,
-        mode: "own",
-        requestIntegrationId: "",
-        name: conn.name,
-        kind: conn.kind,
-        baseUrl: conn.base_url ?? "",
-        apiKey: "",
-      });
-    }
+    setDialog({
+      open: true,
+      editing: conn,
+      mode: conn.request_integration_id ? "reuse" : "own",
+      requestIntegrationId: conn.request_integration_id ?? "",
+      name: conn.name,
+      kind: conn.kind,
+      baseUrl: conn.request_integration_id ? "" : (conn.base_url ?? ""),
+      apiKey: "",
+    });
   }
 
   function closeDialog() {
@@ -201,26 +200,24 @@ export default function ConnectionsPanel() {
   // Test connection (advisory — never blocks save)
   // -------------------------------------------------------------------------
 
+  const baseUrl = dialog.baseUrl.trim();
+  const apiKey = dialog.apiKey.trim();
+  const canTestSaved = !editingLink && baseUrl === dialog.editing?.base_url;
+  const canTest =
+    dialog.mode === "reuse"
+      ? Boolean(linked)
+      : Boolean(baseUrl && (apiKey || !dialog.editing || canTestSaved));
+
   function handleTest() {
+    if (!canTest) return;
     setTestResult(null);
     let body: AutoscanConnectionTestInput;
-    if (dialog.editing && dialog.mode === "own") {
-      // Editing an existing own-credentials connection: test the saved record
-      // unless the operator typed new credentials in this dialog session.
-      if (dialog.baseUrl.trim() && dialog.apiKey.trim()) {
-        body = { base_url: dialog.baseUrl.trim(), api_key_ref: dialog.apiKey.trim() };
-      } else {
-        body = { connection_id: dialog.editing.id };
-      }
-    } else if (dialog.editing && dialog.mode === "reuse") {
-      body = { connection_id: dialog.editing.id };
-    } else if (dialog.mode === "reuse") {
+    if (dialog.mode === "reuse") {
       body = { request_integration_id: dialog.requestIntegrationId };
+    } else if (dialog.editing && !apiKey) {
+      body = { connection_id: dialog.editing.id };
     } else {
-      body = {
-        base_url: dialog.baseUrl.trim(),
-        ...(dialog.apiKey.trim() ? { api_key_ref: dialog.apiKey.trim() } : {}),
-      };
+      body = { base_url: baseUrl, ...(apiKey ? { api_key_ref: apiKey } : {}) };
     }
     testConnection.mutate(body, {
       onSuccess: (result) => setTestResult(result),
@@ -235,37 +232,32 @@ export default function ConnectionsPanel() {
     });
   }
 
-  const canTest =
-    dialog.mode === "reuse"
-      ? Boolean(dialog.requestIntegrationId) || Boolean(dialog.editing)
-      : Boolean(dialog.baseUrl.trim()) || Boolean(dialog.editing);
-
   // -------------------------------------------------------------------------
   // Save
   // -------------------------------------------------------------------------
 
+  const canSave =
+    dialog.mode === "reuse"
+      ? Boolean(linked)
+      : Boolean(dialog.name.trim() && baseUrl && (apiKey || hasSavedKey));
+
   function handleSave() {
+    if (!canSave) return;
     let body: AutoscanConnectionInput;
 
     if (dialog.mode === "reuse") {
-      if (!dialog.requestIntegrationId) return;
-      // Resolve name + kind from the selected integration for display purposes;
-      // the backend can also derive them from the linked integration.
-      const linked = arrIntegrations.find((i) => i.id === dialog.requestIntegrationId);
+      if (!linked) return;
       body = {
-        name: linked?.name ?? dialog.requestIntegrationId,
-        kind: (linked && integrationKind(linked)) || "sonarr",
-        request_integration_id: dialog.requestIntegrationId,
+        name: linked.name,
+        kind: integrationKind(linked),
+        request_integration_id: linked.id,
       };
     } else {
-      if (!dialog.name.trim() || !dialog.baseUrl.trim()) return;
       body = {
         name: dialog.name.trim(),
         kind: dialog.kind,
-        base_url: dialog.baseUrl.trim(),
-        // Only send api_key_ref when the operator has typed something;
-        // on edit with a blank field the backend keeps the stored key.
-        ...(dialog.apiKey.trim() ? { api_key_ref: dialog.apiKey.trim() } : {}),
+        base_url: baseUrl,
+        ...(apiKey ? { api_key_ref: apiKey } : {}),
       };
     }
 
@@ -288,13 +280,6 @@ export default function ConnectionsPanel() {
   }
 
   const isSaving = createConnection.isPending || updateConnection.isPending;
-
-  const canSave =
-    dialog.mode === "reuse"
-      ? Boolean(dialog.requestIntegrationId)
-      : Boolean(dialog.name.trim()) &&
-        Boolean(dialog.baseUrl.trim()) &&
-        (Boolean(dialog.apiKey.trim()) || Boolean(dialog.editing?.has_api_key));
 
   // -------------------------------------------------------------------------
   // Render
@@ -394,15 +379,19 @@ export default function ConnectionsPanel() {
           </DialogHeader>
 
           <div className="space-y-4">
-            {/* Mode picker (only when creating) */}
-            {!dialog.editing && (
+            {(!dialog.editing || editingLink) && (
               <div className="space-y-1.5">
-                <Label>{t("web.admin.autoscan.connections.dialog.type")}</Label>
+                <Label htmlFor="conn-type">{t("web.admin.autoscan.connections.dialog.type")}</Label>
                 <Select
                   value={dialog.mode}
-                  onValueChange={(v) => setDialog((d) => ({ ...d, mode: v as DialogMode }))}
+                  onValueChange={(v) =>
+                    setDialog((d) => ({ ...d, mode: v as DialogMode, apiKey: "" }))
+                  }
                 >
-                  <SelectTrigger className="w-full">
+                  <SelectTrigger
+                    id="conn-type"
+                    className="min-h-9 w-full py-1.5 text-start whitespace-normal data-[size=default]:h-auto *:data-[slot=select-value]:line-clamp-none"
+                  >
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
@@ -420,7 +409,9 @@ export default function ConnectionsPanel() {
             {/* Reuse mode */}
             {dialog.mode === "reuse" && (
               <div className="space-y-1.5">
-                <Label>{t("web.admin.autoscan.connections.dialog.requestServer")}</Label>
+                <Label htmlFor="conn-server">
+                  {t("web.admin.autoscan.connections.dialog.requestServer")}
+                </Label>
                 {requestIntegrations.isLoading ? (
                   <p className="text-muted-foreground text-sm">
                     {t("web.admin.autoscan.connections.dialog.loadingServers")}
@@ -440,13 +431,13 @@ export default function ConnectionsPanel() {
                   </p>
                 ) : (
                   <Select
-                    value={dialog.requestIntegrationId}
+                    value={linked?.id ?? ""}
                     onValueChange={(v) => {
                       setTestResult(null);
                       setDialog((d) => ({ ...d, requestIntegrationId: v }));
                     }}
                   >
-                    <SelectTrigger className="w-full">
+                    <SelectTrigger id="conn-server" className="w-full">
                       <SelectValue
                         placeholder={t("web.admin.autoscan.connections.dialog.selectServer")}
                       />
@@ -484,6 +475,7 @@ export default function ConnectionsPanel() {
                   </Label>
                   <Select
                     value={dialog.kind}
+                    disabled={editingLink}
                     onValueChange={(v) => setDialog((d) => ({ ...d, kind: v }))}
                   >
                     <SelectTrigger id="conn-kind" className="w-full">
@@ -513,7 +505,7 @@ export default function ConnectionsPanel() {
                 <div className="space-y-1.5">
                   <Label htmlFor="conn-key">
                     {t("web.admin.autoscan.connections.form.apiKey")}
-                    {dialog.editing?.has_api_key && (
+                    {hasSavedKey && (
                       <span className="text-muted-foreground ms-1 font-normal">
                         {t("web.admin.autoscan.connections.dialog.apiKeyKeep")}
                       </span>
@@ -523,7 +515,7 @@ export default function ConnectionsPanel() {
                     id="conn-key"
                     type="password"
                     placeholder={
-                      dialog.editing?.has_api_key
+                      hasSavedKey
                         ? SAVED_KEY_MASK
                         : t("web.admin.autoscan.connections.form.apiKeyPlaceholder")
                     }
@@ -570,7 +562,7 @@ export default function ConnectionsPanel() {
             </div>
           )}
 
-          <DialogFooter className="sm:justify-between">
+          <DialogFooter className="sm:flex-wrap sm:justify-between">
             <Button
               type="button"
               variant="ghost"
@@ -581,7 +573,7 @@ export default function ConnectionsPanel() {
                 ? t("web.admin.autoscan.connections.form.testing")
                 : t("web.admin.autoscan.connections.form.test")}
             </Button>
-            <div className="flex gap-2">
+            <div className="flex flex-wrap gap-2">
               <Button variant="outline" onClick={closeDialog} disabled={isSaving}>
                 {t("common.cancel")}
               </Button>

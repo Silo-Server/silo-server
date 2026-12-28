@@ -96,7 +96,7 @@ var apiKeyScopeRoutes = map[string][]scopeRoute{
 		scopeRoute{http.MethodGet, regexp.MustCompile(`^/api/v2/requests/detail/[^/]+/[^/]+$`)},
 		scopeRoute{http.MethodGet, regexp.MustCompile(`^/api/v2/requests/discover(/(genres|networks|studios|[^/]+|rows/[^/]+|browse/(genre|network|studio)/[^/]+))?$`)},
 		scopeRoute{http.MethodPost, regexp.MustCompile(`^/api/v2/requests(/` + requestRecordID + `/cancel)?$`)},
-		scopeRoute{http.MethodDelete, regexp.MustCompile(`^/api/v2/requests/[0-9]+$`)},
+		scopeRoute{http.MethodDelete, regexp.MustCompile(`^/api/v2/requests/` + requestRecordID + `$`)},
 		scopeRoute{http.MethodPut, regexp.MustCompile(`^/api/v2/requests/follows/[^/]+/[^/]+$`)},
 		scopeRoute{http.MethodDelete, regexp.MustCompile(`^/api/v2/requests/follows/[^/]+/[^/]+$`)},
 		// Watchlisting a missing title can create or withdraw a request.

@@ -14,7 +14,6 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"github.com/jackc/pgx/v5/pgxpool"
 	"google.golang.org/protobuf/types/known/structpb"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
@@ -36,11 +35,10 @@ func Description() *v1.DescribeRequestSystemResponse {
 
 type Plugin struct {
 	host pluginhost.RequestServices
-	pool *pgxpool.Pool
 }
 
-func New(host pluginhost.RequestServices, pool *pgxpool.Pool) *Plugin {
-	return &Plugin{host: host, pool: pool}
+func New(host pluginhost.RequestServices) *Plugin {
+	return &Plugin{host: host}
 }
 
 // The host looks up both supported media types itself.
@@ -132,11 +130,7 @@ func (p *Plugin) create(ctx context.Context, req *v1.RequestActionRequest) (*v1.
 	// A series can be current through every aired episode while TMDB already
 	// lists another season that someone can request separately.
 	if len(seasons) != 0 || !slices.ContainsFunc(picker.GetOptions(), func(o *v1.RequestFieldOption) bool { return o.DisabledReason == "" }) {
-		available, err := p.available(ctx, t, seasons, facts, today)
-		if err != nil {
-			return nil, err
-		}
-		if available {
+		if available(t, seasons, facts, today) {
 			return refuse(contract.RefusedAvailable, "This title is already in your library."), nil
 		}
 	}
@@ -164,9 +158,6 @@ func (p *Plugin) create(ctx context.Context, req *v1.RequestActionRequest) (*v1.
 		return g.Key == contract.PermissionRequest && g.Level == v1.RequestPermissionLevel_REQUEST_PERMISSION_LEVEL_APPROVAL
 	})
 	r := &v1.RequestRecord{Title: t, Seasons: seasons, UniqueKeys: []string{key}, Phase: waiting, Actions: actions(needsApproval), DueAt: timestamppb.Now()}
-	if req.GetOrigin() == "watchlist" {
-		r.UniqueKeys = append(r.UniqueKeys, "watchlist:"+key)
-	}
 	return p.saveAction(ctx, req, r)
 }
 

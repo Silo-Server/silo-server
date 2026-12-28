@@ -11,15 +11,6 @@ import (
 // ErrStaleRevision means the editor's representation was replaced or deleted.
 var ErrStaleRevision = errors.New("request editor revision changed")
 
-// ConditionalStore is implemented by the PostgreSQL repository. Negative one
-// explicitly overwrites the current row; zero identifies a missing default row.
-// Positive revisions identify one persisted generation, including after recreate.
-type ConditionalStore interface {
-	UpdateSettingsConditional(context.Context, Settings, int64) (Settings, error)
-	UpsertUserLimitConditional(context.Context, UserLimit, int64) (*UserLimit, error)
-	UserExists(context.Context, int) (bool, error)
-}
-
 func (r *Repository) UserExists(ctx context.Context, id int) (bool, error) {
 	var exists bool
 	err := r.pool.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM users WHERE id=$1)`, id).Scan(&exists)
@@ -95,14 +86,6 @@ func (r *Repository) UpsertUserLimitConditional(ctx context.Context, in UserLimi
 	return out, nil
 }
 
-func (s *Service) conditionalStore() (ConditionalStore, error) {
-	store, ok := s.store.(ConditionalStore)
-	if !ok {
-		return nil, fmt.Errorf("request store does not support conditional edits")
-	}
-	return store, nil
-}
-
 func (s *Service) UpdateSettingsConditional(ctx context.Context, v Viewer, in Settings, expected int64) (Settings, error) {
 	if !v.IsAdmin {
 		return Settings{}, ErrForbidden
@@ -110,11 +93,7 @@ func (s *Service) UpdateSettingsConditional(ctx context.Context, v Viewer, in Se
 	if in.GlobalMaxRequests < 0 || in.GlobalWindowDays <= 0 {
 		return Settings{}, fmt.Errorf("%w: invalid request settings", ErrInvalidInput)
 	}
-	store, err := s.conditionalStore()
-	if err != nil {
-		return Settings{}, err
-	}
-	return store.UpdateSettingsConditional(ctx, in, expected)
+	return s.store.UpdateSettingsConditional(ctx, in, expected)
 }
 
 func (s *Service) UpsertUserLimitConditional(ctx context.Context, v Viewer, in UserLimit, expected int64) (*UserLimit, error) {
@@ -125,9 +104,5 @@ func (s *Service) UpsertUserLimitConditional(ctx context.Context, v Viewer, in U
 	if err != nil {
 		return nil, err
 	}
-	store, err := s.conditionalStore()
-	if err != nil {
-		return nil, err
-	}
-	return store.UpsertUserLimitConditional(ctx, in, expected)
+	return s.store.UpsertUserLimitConditional(ctx, in, expected)
 }

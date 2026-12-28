@@ -180,6 +180,12 @@ the pre-1.0 release that retired `/api/v1` skips them here; otherwise run them n
   rules. If import fails, the active plugin and its settings stay unchanged. Switch without
   importing and configure the plugin manually. Enable requester email sharing separately if
   the plugin needs it.
+- [ ] When **Import existing settings** succeeds, Silo moves API keys into plugin settings
+  and clears the old stored copies. Existing Autoscan and issue links read that exact
+  plugin configuration entry while it keeps the same original URL, and they follow key
+  rotation on that entry. If the entry is missing, removed and recreated, or changed to
+  another URL, reconnect or relink them, or configure their own credentials. Without
+  importing, legacy credentials remain independent.
 - [ ] Verify the selected plugin, its permissions and its rules before placing a test
   request. Switching plugins hides the previous plugin's requests and puts them on hold
   until you switch back. [Request systems](architecture/request-systems.md) explains what

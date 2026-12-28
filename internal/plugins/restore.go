@@ -323,10 +323,13 @@ func sameConfigValue(a, b any) bool {
 }
 
 // DecodeStoredConfig decrypts a stored plugin_runtime_configs value with
-// this service's key under installationID, for a restore preview.
+// this service's key under installationID for restores and borrowed connections.
 func (s *Service) DecodeStoredConfig(installationID int, key string, stored []byte) (map[string]any, error) {
+	if s == nil {
+		return nil, ErrRestoreUnavailable
+	}
 	configs, ok := s.configs.(*RuntimeConfigStore)
-	if !ok {
+	if !ok || configs == nil {
 		return nil, ErrRestoreUnavailable
 	}
 	return decodeRuntimeConfigValue(configs.cipher, installationID, key, stored)

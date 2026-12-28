@@ -279,8 +279,6 @@ func requestSystemProblem(err error) error {
 		return p.WithErrors(errs...)
 	}
 	switch {
-	case errors.Is(err, portal.ErrInactive):
-		return CapabilityProblem(StateDisabled, "request_system")
 	case errors.Is(err, portal.ErrNotReady):
 		return CapabilityProblem(StateNotConfigured, "request_system")
 	case errors.Is(err, portal.ErrNotFound), errors.Is(err, requestsystem.ErrRecordNotFound):
@@ -351,9 +349,6 @@ func (reg *Registry) getRequestSystemStatus(ctx context.Context, _ *CapabilityIn
 		return nil, p
 	}
 	status, err := svc.Status(ctx, viewer)
-	if errors.Is(err, portal.ErrInactive) {
-		return &RequestSystemStatusOutput{Body: out}, nil
-	}
 	if err != nil {
 		return nil, requestSystemProblem(err)
 	}
