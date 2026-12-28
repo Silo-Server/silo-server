@@ -629,3 +629,28 @@ func TestPlanProperty(t *testing.T) {
 		})
 	}
 }
+
+// TestEveryReaderChoosesTheSameLanguage: a recap, the list of earlier episodes
+// and a question all read the title's original language when the file has no
+// English text. An Ask reads the playing file before it plans, so a plan that
+// chose another language would look for its earlier lines in the wrong one.
+func TestEveryReaderChoosesTheSameLanguage(t *testing.T) {
+	playing := catalog.DialogueFile{File: &models.MediaFile{ID: 1, Duration: 3000}, EpisodeID: "e1", Season: 1, Episode: 1, OriginalLanguage: "ja"}
+	languages := map[int][]string{1: {"ar", "es", "ja"}}
+	in := PlanInput{Kind: KindSoFar, Playing: playing, At: 10 * time.Minute, Languages: languages}
+	recap, err := BuildPlan(in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	earlier, err := BuildEarlier(in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ask, err := BuildAskPlan(AskInput{Playing: playing, At: 10 * time.Minute, Languages: languages})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if recap.language != "ja" || earlier.language != "ja" || ask.language != "ja" {
+		t.Fatalf("languages = recap %q, earlier %q, ask %q, want ja for all", recap.language, earlier.language, ask.language)
+	}
+}

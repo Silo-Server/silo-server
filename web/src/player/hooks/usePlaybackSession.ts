@@ -96,6 +96,13 @@ interface PlaybackSessionState {
   replanning: boolean;
   errorTitle: string | null;
   errorReason?: string | null;
+  /**
+   * Whether the failure in `error` may pass by itself: the server could not be
+   * reached or failed, or it said the refusal is worth repeating.
+   */
+  errorTransient?: boolean;
+  /** How long the server asked to wait before the failed start is tried again. */
+  errorRetryAfterSeconds?: number;
   error: string | null;
   initialSubtitleErrorTitle: string | null;
   initialSubtitleError: string | null;
@@ -580,6 +587,17 @@ function mergeReplanFailurePolicy(
     : NO_RETIRE_POLICY;
 }
 
+/**
+ * A play started from a TV channel. Every start of it is sent with
+ * `origin: "tv"` and client-owned progress, so it writes no resume point and
+ * no history. The server may play another version in place of the one asked for,
+ * as for a library play, and prefers one that is as long.
+ */
+export interface LivePlaybackSource {
+  /** Seconds into the file where the channel is at the moment of the call. */
+  livePosition: () => number;
+}
+
 export function usePlaybackSession(
   requestKey: string,
   versions: PlayerFileVersion[],
@@ -600,6 +618,8 @@ export function usePlaybackSession(
   versionPicked = false,
   /** Current network tier (`unmetered`, `metered`, `low_data`) for mid-session cap replans. */
   networkTier?: PlaybackNetworkTier,
+  /** Set for a tuned TV channel; see {@link LivePlaybackSource}. */
+  live?: LivePlaybackSource,
   partyPreparation?: { room_id: string; transition_id: string },
 ): UsePlaybackSessionResult {
   const config = usePlayerConfig();
@@ -1027,6 +1047,7 @@ export function usePlaybackSession(
           replanning: false,
           errorTitle: failure.title,
           errorReason: decision.terminal?.reason ?? null,
+          errorTransient: decision.terminal?.retryable ?? false,
           error: failure.message,
         }));
         return false;
@@ -1147,6 +1168,9 @@ export function usePlaybackSession(
     [config, endReconnect, reportEvent],
   );
 
+  const liveRef = useRef(live);
+  liveRef.current = live;
+
   const requestStart = useCallback(
     async (
       targetFileId: number,
@@ -1179,7 +1203,11 @@ export function usePlaybackSession(
         qualityPreference: startQuality,
         allowAlternateVersions: allowAlternateVersions && !versionPinnedRef.current,
         position,
-        forceStartPosition,
+        // A channel's position is never a resume point the server may replace.
+        forceStartPosition: forceStartPosition || !!liveRef.current,
+        ...(liveRef.current
+          ? { origin: "tv" as const, progressPersistence: "client" as const }
+          : {}),
         explicitAudioTrackIndex: audioTrackIndex,
         subtitleTrackIndex,
         bandwidthEstimateKbps,
@@ -1343,6 +1371,8 @@ export function usePlaybackSession(
         replacing: hasExistingSession,
         errorTitle: hasExistingSession ? current.errorTitle : null,
         errorReason: null,
+        errorTransient: false,
+        errorRetryAfterSeconds: undefined,
         error: hasExistingSession ? current.error : null,
         initialSubtitleErrorTitle: hasExistingSession ? current.initialSubtitleErrorTitle : null,
         initialSubtitleError: hasExistingSession ? current.initialSubtitleError : null,
@@ -1361,7 +1391,11 @@ export function usePlaybackSession(
       attemptedPlanKeysRef.current = [];
       attemptCountRef.current = 1;
 
-      const retirePreviousSession = (nextError?: { title: string; message: string }) => {
+      const retirePreviousSession = (
+        nextError?: { title: string; message: string },
+        transient?: boolean,
+        retryAfterSeconds?: number,
+      ) => {
         if (previousSessionId) {
           void stopSession(previousSessionId).catch(() => {
             // Best effort — stale session will time out server-side.
@@ -1386,6 +1420,8 @@ export function usePlaybackSession(
           replanning: false,
           errorTitle: nextError?.title ?? current.errorTitle,
           error: nextError?.message ?? current.error,
+          ...(transient === undefined ? {} : { errorTransient: transient }),
+          ...(retryAfterSeconds === undefined ? {} : { errorRetryAfterSeconds: retryAfterSeconds }),
         }));
       };
 
@@ -1552,7 +1588,11 @@ export function usePlaybackSession(
           pendingManualQualityRef.current = false;
         }
         const nextError = describePlaybackSessionError(err, initialErrorMessage);
-        retirePreviousSession(nextError);
+        retirePreviousSession(
+          nextError,
+          isRetryableReconnectError(err, "start"),
+          err instanceof PlayerFetchError ? err.retryAfterSeconds : undefined,
+        );
         return { kind: "failed", error: err };
       } finally {
         endAdoption(loadSequence);
@@ -1596,11 +1636,14 @@ export function usePlaybackSession(
     const initialQuality = normalizeQualityPreferenceV3(qualityPreference);
     qualityRef.current = initialQuality;
     adoptedQualityRef.current = initialQuality;
-    playbackPositionRef.current = initialPosition;
+    // A channel starts where it is now, not where it was when the page rendered.
+    const startPosition = liveRef.current ? liveRef.current.livePosition() : initialPosition;
+    const forceStart = forceInitialPosition || !!liveRef.current;
+    playbackPositionRef.current = startPosition;
     const intentAt = takePlaybackIntent(requestKey);
     startIntentRef.current = {
-      position: initialPosition,
-      forceStartPosition: forceInitialPosition,
+      position: startPosition,
+      forceStartPosition: forceStart,
       intentAt,
     };
     hasAdoptedPlanRef.current = false;
@@ -1610,8 +1653,8 @@ export function usePlaybackSession(
 
     void loadSession({
       preferredFileId: fileId,
-      position: initialPosition,
-      forceStartPosition: forceInitialPosition,
+      position: startPosition,
+      forceStartPosition: forceStart,
       allowPreserveExistingSessionOnError: false,
       replacementErrorMessage: "Failed to replace playback request",
       initialErrorMessage: t("web.player.error.fallback.start"),
@@ -1982,6 +2025,7 @@ export function usePlaybackSession(
           replanning: false,
           errorTitle: nextError.title,
           errorReason: null,
+          errorTransient: isRetryableReconnectError(err, "replan"),
           error: nextError.message,
         }));
         if (tightenedStillActive) {
