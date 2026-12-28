@@ -2,6 +2,7 @@ package sections
 
 import (
 	"fmt"
+	"math"
 	"slices"
 	"strings"
 	"testing"
@@ -32,6 +33,9 @@ func TestBooksHomeDB(t *testing.T) {
 	for name, index := range map[string]float64{"one": 1, "two": 2, "three": 3} {
 		place("tale "+name, "Tale", index)
 	}
+	place("saga with a broken number", "Saga", 1e17)
+	place("saga with no number", "Saga", math.NaN())
+	shelf.Exec(t, `UPDATE media_item_libraries SET first_seen_at = now() + interval '1 hour' WHERE content_id = $1`, shelf.ID("tale one"))
 	shelf.Exec(t, `UPDATE media_items SET content_rating_age = 17 WHERE content_id = $1`, shelf.ID("saga three and a half"))
 	progress := func(name string, finished bool, ago time.Duration) {
 		t.Helper()

@@ -69,7 +69,7 @@ func (r *AudiobookNextRepository) ListNextInSeries(ctx context.Context, q NextIn
 			SELECT LOWER(s.series_name) AS series_key, MIN(s.series_name) AS series_name,
 			       MAX(s.series_index) AS max_finished_index, MAX(used.finished_at) AS last_finished_at
 			FROM %[1]s
-			WHERE used.finished_at IS NOT NULL AND s.series_index IS NOT NULL
+			WHERE used.finished_at IS NOT NULL AND `+inSeriesSQL+`
 			GROUP BY 1
 			ORDER BY last_finished_at DESC, series_key
 		)
@@ -78,7 +78,7 @@ func (r *AudiobookNextRepository) ListNextInSeries(ctx context.Context, q NextIn
 		JOIN LATERAL (
 			SELECT mi.content_id, s.series_index
 			FROM %[4]s
-			  AND s.series_index > fs.max_finished_index
+			  AND s.series_index > fs.max_finished_index AND `+inSeriesSQL+`
 			  AND mi.type = ANY($3)
 			  AND NOT EXISTS (SELECT 1 FROM used WHERE used.content_id = mi.content_id)
 			  AND (SELECT %[2]s OFFSET 0)

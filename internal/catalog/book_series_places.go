@@ -30,17 +30,26 @@ type SeriesPlaceBook struct {
 // More of them are another way to number, such as by year.
 const longestSeriesGap = 10
 
+// maxSeriesPosition is far beyond any book, and small enough to count from. inSeriesSQL
+// holds for a row of series s with a place up to it, which NaN and infinity are not.
+const (
+	maxSeriesPosition = 1e9
+	inSeriesSQL       = "s.series_index BETWEEN -1e9 AND 1e9"
+)
+
 // MissingPositions are the whole numbers between the books of the series that no book
 // has. How far the series goes on after the last one is not known.
 func (p SeriesPlace) MissingPositions() []int {
 	missing := []int{}
 	for i := 1; i < len(p.Books); i++ {
-		first, last := math.Floor(p.Books[i-1].Position)+1, math.Ceil(p.Books[i].Position)-1
-		if last-first >= longestSeriesGap {
+		before, after := p.Books[i-1].Position, p.Books[i].Position
+		// The numbers come from files. Counting does not end where a float64 no longer
+		// tells n from n+1, and NaN passes no comparison.
+		if !(after-before <= longestSeriesGap+1) || math.Abs(before) > maxSeriesPosition || math.Abs(after) > maxSeriesPosition {
 			continue
 		}
-		for n := first; n <= last; n++ {
-			missing = append(missing, int(n))
+		for n := int(math.Floor(before)) + 1; float64(n) < after; n++ {
+			missing = append(missing, n)
 		}
 	}
 	return missing
@@ -59,7 +68,7 @@ func (r *AudiobookNextRepository) SeriesOfBooks(ctx context.Context, q NextInSer
 	//nolint:rowserrcheck // pgx.ForEachRow returns rows.Err
 	rows, err := r.pool.Query(ctx, fmt.Sprintf(`
 		SELECT mi.content_id, s.series_name FROM %s
-		WHERE mi.content_id = ANY($%d::text[]) AND s.series_index IS NOT NULL AND $1::int IS NOT NULL AND $2::text IS NOT NULL
+		WHERE mi.content_id = ANY($%d::text[]) AND `+inSeriesSQL+` AND $1::int IS NOT NULL AND $2::text IS NOT NULL
 		  AND mi.type = ANY($3) AND %s`, reads.from, len(args), reads.available), args...)
 	if err != nil {
 		return nil, fmt.Errorf("reading the series of books: %w", err)
@@ -93,7 +102,7 @@ func (r *AudiobookNextRepository) ListSeriesPlaces(ctx context.Context, q NextIn
 		JOIN LATERAL (
 			SELECT mi.content_id, s.series_index, %s AS title
 			FROM %s
-			  AND s.series_index IS NOT NULL
+			  AND `+inSeriesSQL+`
 			  AND mi.type = ANY($3)
 			  AND (SELECT %s OFFSET 0)
 		) book ON true
