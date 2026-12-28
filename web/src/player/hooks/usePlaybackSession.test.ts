@@ -531,6 +531,11 @@ describe("usePlaybackSession quality changes", () => {
         session_id: "session-2",
         requested_media_file_id: 8,
         effective_media_file_id: 8,
+        timeline: {
+          ...fixturePlanV3().timeline,
+          source_start_seconds: 50,
+          player_start_seconds: 50,
+        },
         available_qualities: menu,
       });
       const starting = deferred<void>();
@@ -691,6 +696,35 @@ describe("usePlaybackSession quality changes", () => {
       },
     );
 
+    it("recovers the new version at its adopted quality while the old tier request waits", async () => {
+      const tier = deferred<Response>();
+      const session = await playCapped([() => tier.promise]);
+      const { result, rerender, sent, unmount } = session;
+      rerender({ request: "request-1", cap: 1_500, tier: "low_data" });
+      await waitFor(() => expect(sent()[1]).toEqual(["auto", 1_500]));
+
+      act(() => result.current.changeQuality("2160p-low", 40));
+      const { releaseStart, releasePick, requests } = await holdVersionSwitch(session);
+      act(() => result.current.changeQuality("1080p-medium", 51));
+      await releaseStart();
+      expect(result.current.savedCapIgnored).toBe(true);
+
+      // Recovery displaces 1080p Medium. Only the new session's 2160p Low
+      // can still play, even though the old session's Auto has no reply yet.
+      act(() => result.current.recoverFromFailure({ classification: "decoder_error" }, 52));
+      await act(async () => tier.resolve(jsonResponse(playable("session-1"))));
+      await waitFor(() => expect(requests).toHaveLength(1));
+      expect(requests[0]).toMatchObject({
+        operation: "failure_recovery",
+        quality_preference: "2160p-low",
+      });
+      expect(requests[0]).not.toHaveProperty("bandwidth_cap_kbps");
+      await releasePick();
+      expect(result.current.qualityPreference).toBe("2160p-low");
+      expect(result.current.savedCapIgnored).toBe(true);
+      unmount();
+    });
+
     it.each([
       { outcome: "accepted", cap: 1_000 },
       { outcome: "superseded", cap: 1_000 },
@@ -704,6 +738,11 @@ describe("usePlaybackSession quality changes", () => {
 
       const { releaseStart, releasePick, requests } = await holdVersionSwitch(session);
       act(() => result.current.changeQuality("2160p-low", 51));
+      if (outcome === "refused") {
+        act(() => {
+          void result.current.reanchorSeek(30);
+        });
+      }
       rerender({ request: "request-1", cap, tier: "low_data" });
       await releaseStart();
       if (outcome === "superseded") {
@@ -721,9 +760,14 @@ describe("usePlaybackSession quality changes", () => {
       expect(result.current.savedCapIgnored).toBe(false);
 
       if (outcome === "refused") {
+        expect(requests[0]?.position_seconds).toBe(30);
         await releasePick(jsonResponse({ message: "conflict" }, { status: 409 }));
         await waitFor(() => expect(requests).toHaveLength(2));
-        expect(requests[1]).toMatchObject({ quality_preference: "auto", bandwidth_cap_kbps: cap });
+        expect(requests[1]).toMatchObject({
+          quality_preference: "auto",
+          bandwidth_cap_kbps: cap,
+          position_seconds: 30,
+        });
         await waitFor(() => expect(result.current.networkTierRevision).toBe(1));
         expect(result.current.savedCapIgnored).toBe(false);
       } else {
@@ -732,6 +776,24 @@ describe("usePlaybackSession quality changes", () => {
         expect(result.current.qualityPreference).toBe(latest);
         expect(requests).toHaveLength(1);
       }
+      unmount();
+    });
+
+    it("uses playback progress after a local seek when an in-flight pick is refused", async () => {
+      const pick = deferred<Response>();
+      const { result, sent, fetchMock, rerender, unmount } = await playCapped([() => pick.promise]);
+      act(() => result.current.changeQuality("2160p-low", 51));
+      await waitFor(() => expect(sent()).toHaveLength(2));
+      rerender({ request: "request-1", cap: 1_500, tier: "low_data" });
+      act(() => result.current.reportSeek(30));
+      act(() => result.current.updatePlaybackState(36, true));
+      await act(async () => pick.resolve(jsonResponse({ message: "conflict" }, { status: 409 })));
+      await waitFor(() => expect(result.current.networkTierRevision).toBe(1));
+      const replans = fetchMock.mock.calls.filter(([url]) => String(url).endsWith("/replan"));
+      expect(JSON.parse(String(replans[1]?.[1]?.body))).toMatchObject({
+        quality_preference: "auto",
+        position_seconds: 36,
+      });
       unmount();
     });
 

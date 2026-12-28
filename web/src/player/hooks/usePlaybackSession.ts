@@ -762,8 +762,8 @@ export function usePlaybackSession(
     previousSessionId: string | null;
     qualitySeq: number;
     pendingQuality?: {
-      positionSeconds: number;
-      send: (positionSeconds: number) => void;
+      seekPositionSeconds?: number;
+      send: (seekPositionSeconds?: number) => void;
       onFailure: () => void;
     };
   } | null>(null);
@@ -1167,16 +1167,15 @@ export function usePlaybackSession(
           qualityRef.current = requestedQualityRef.current;
         }
       }
-      if (
-        !inPlace &&
-        Number.isFinite(plan.timeline.source_start_seconds) &&
-        plan.timeline.source_start_seconds >= 0
-      ) {
-        // Replan positions use the source timeline. Seed it immediately so an
-        // output refresh before the first timeupdate preserves server-resolved
-        // resume state instead of falling back to the caller's default zero.
-        playbackPositionRef.current = plan.timeline.source_start_seconds;
-        awaitingInitialPlayerPositionRef.current = plan.timeline.source_start_seconds > 0;
+      // Seed replans with the server's resume point unless the viewer sought
+      // while this start was pending. A waiting tier change needs that seek
+      // even if the quality pick carrying it is refused.
+      const resumePosition =
+        startingRef.current?.pendingQuality?.seekPositionSeconds ??
+        plan.timeline.source_start_seconds;
+      if (!inPlace && Number.isFinite(resumePosition) && resumePosition >= 0) {
+        playbackPositionRef.current = resumePosition;
+        awaitingInitialPlayerPositionRef.current = resumePosition > 0;
       }
 
       // Told before the state update, so the caller hears of the adoption
@@ -1396,6 +1395,9 @@ export function usePlaybackSession(
       activeQualityOwnerSeqRef.current = qualitySelectionSeq;
       const startQuality = qualityRef.current;
       const adoptedManualPick = pendingManualQualityRef.current;
+      // The old request can still hold the replan queue, but its quality
+      // can no longer be restored if a pick on the new session is displaced.
+      inFlightQualityRef.current = null;
       // A superseding start already includes the latest selection.
       startingRef.current?.pendingQuality?.onFailure();
       startingRef.current = { previousSessionId, qualitySeq: qualitySelectionSeq };
@@ -1651,7 +1653,7 @@ export function usePlaybackSession(
           const pending = startingRef.current.pendingQuality;
           startingRef.current = null;
           // Dispatch before waking tier changes so they see the whole chain.
-          if (loadSequence === loadSequenceRef.current) pending?.send(pending.positionSeconds);
+          if (loadSequence === loadSequenceRef.current) pending?.send(pending.seekPositionSeconds);
           else pending?.onFailure();
         }
         endAdoption(loadSequence);
@@ -2476,7 +2478,7 @@ export function usePlaybackSession(
       // The replan tells onAdopt as it adopts, before the new plan renders; a
       // refusal or displacement runs handleFailure synchronously before any
       // queued replan reads qualityRef.
-      const send = (positionSeconds: number) =>
+      const send = (positionSeconds = currentPosition) =>
         void issueReplanRef.current(
           {
             operation: "quality_change",
@@ -2512,7 +2514,6 @@ export function usePlaybackSession(
       if (starting) {
         starting.pendingQuality?.onFailure();
         starting.pendingQuality = {
-          positionSeconds: currentPosition,
           send,
           onFailure: () => {
             if (buffering?.learned_limit === "clear") clearOwedRef.current = true;
@@ -2520,7 +2521,7 @@ export function usePlaybackSession(
           },
         };
       } else {
-        send(currentPosition);
+        send();
       }
     },
     [],
@@ -2819,7 +2820,7 @@ export function usePlaybackSession(
   const seekDeferredPick = useCallback((positionSeconds: number) => {
     const pending = startingRef.current?.pendingQuality;
     if (!pending) return false;
-    pending.positionSeconds = positionSeconds;
+    pending.seekPositionSeconds = positionSeconds;
     return true;
   }, []);
 
@@ -2843,6 +2844,8 @@ export function usePlaybackSession(
       // remux could not read past, even at an earlier position.
       reconnectRef.current.reopened = null;
       if (!Number.isFinite(positionSeconds) || positionSeconds < 0) return;
+      playbackPositionRef.current = positionSeconds;
+      awaitingInitialPlayerPositionRef.current = false;
       if (seekDeferredPick(positionSeconds)) return;
       const pending = pendingReplanRef.current;
       if (!pending) return;
