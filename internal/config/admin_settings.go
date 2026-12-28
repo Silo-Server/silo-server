@@ -911,7 +911,7 @@ func NormalizeAdminSetting(key, raw string) (string, error) {
 		"notifications.server_channels.mention_requesters", "notifications.web_push_enabled",
 		"notifications.apple_push_delivery_enabled", "notifications.android_push_delivery_enabled",
 		"catalog.search.meilisearch.semantic_enabled", "catalog.search.meilisearch.binary_quantized",
-		"s3.public_path_style", "s3.private_path_style", "s3.user_db_path_style",
+		"s3.public_path_style", "s3.private_path_style",
 		AuthLocalPasswordLoginSettingKey, AuthAppKeySignInSettingKey, AuthEmailAutoMatchSettingKey, AuthUserAPIKeysSettingKey, ServerLANDiscoverySettingKey,
 		AuthPasswordRequireUppercaseSettingKey, AuthPasswordRequireSpecialSettingKey,
 		BackupEnabledSettingKey, BackupBeforeUpgradeSettingKey, BackupIncludeIntroFingerprintsSettingKey, BackupIncludeSubtitlesSettingKey,
@@ -1177,7 +1177,7 @@ func NormalizeAdminSetting(key, raw string) (string, error) {
 
 	case "server.public_url", "jellyfin_compat.public_url",
 		"s3.public_endpoint", "s3.public_read_endpoint", "s3.private_endpoint",
-		"s3.user_db_endpoint", "catalog.search.meilisearch.url":
+		"catalog.search.meilisearch.url":
 		return normalizeAdminURL(key, value)
 	case ServerLocalURLSettingKey:
 		return normalizeLocalURL(value)

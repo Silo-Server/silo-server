@@ -61,6 +61,10 @@ func TestEverySettingIsClassified(t *testing.T) {
 		// config package does not know.
 		own := strings.HasPrefix(key, "ratelimit.") || strings.HasPrefix(key, tv.SettingPrefix)
 		dead := strings.HasPrefix(key, "s3.user_db_") || key == "redis.sentinel_password"
+		// The endpoint keys AI providers replaced are refused by name.
+		if _, err := config.NormalizeAdminSetting(key, ""); err != nil && strings.Contains(err.Error(), "was replaced by AI providers") {
+			dead = true
+		}
 		if !own && !dead && !config.KnownAdminSetting(key) {
 			t.Errorf("setting %s is unknown: add it to settingsWithoutDefault", key)
 		}
@@ -78,6 +82,21 @@ func TestEverySettingIsClassified(t *testing.T) {
 			if kind, _ := SettingKindOf(key); key != "" && kind != SettingKindStricter {
 				t.Errorf("route switch %s is %s, want stricter", key, kind)
 			}
+		}
+	}
+}
+
+// TestSelectiveRestoreLeavesOutSettingsTheWriteRefuses: one refused key fails
+// the whole settings page, so a restore must not offer any.
+func TestSelectiveRestoreLeavesOutSettingsTheWriteRefuses(t *testing.T) {
+	for key, want := range map[string]bool{
+		"ai.base_url":            false, // replaced by AI providers
+		"opslog.enabled":         false, // retired
+		"jellyfin_compat.listen": false, // set by the environment
+		"opslog.retention_days":  true,
+	} {
+		if _, offered := RestorableSetting(key); offered != want {
+			t.Errorf("%s offered = %v, want %v", key, offered, want)
 		}
 	}
 }

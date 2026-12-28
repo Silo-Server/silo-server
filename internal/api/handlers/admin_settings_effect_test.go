@@ -49,6 +49,7 @@ func TestSettingsWritesRefuseWhatNothingReads(t *testing.T) {
 			key: "scanner.schedule", value: "0 * * * *", refusal: "not a setting",
 		},
 		{name: "old row cleared", stored: map[string]string{"server.listen": ":9000"}, key: "server.listen", value: ""},
+		{name: "old switch cleared", stored: map[string]string{"s3.user_db_path_style": "true"}, key: "s3.user_db_path_style", value: ""},
 		{name: "no default", key: "audiobooks.abs.login_disabled", value: "true"},
 		{name: "administrator default", key: "defaults.ui.next_up_mode", value: ""},
 	} {
@@ -69,5 +70,18 @@ func TestSettingsWritesRefuseWhatNothingReads(t *testing.T) {
 				t.Errorf("%s (single %v): stored %v after a refusal", tc.name, single, store.values)
 			}
 		}
+	}
+}
+
+// TestRefusedSettingKeepsTheWholeBatchUnwritten: a valid value next to a
+// refused one is not saved either.
+func TestRefusedSettingKeepsTheWholeBatchUnwritten(t *testing.T) {
+	stored := map[string]string{"branding.server_name": "Casa"}
+	store := &fakeServerSettingsStore{values: maps.Clone(stored)}
+	_, err := (&AdminHandler{SettingsRepo: store}).UpdateAdminSettings(t.Context(),
+		map[string]string{"branding.server_name": "Villa", "playback.hw_acel": "auto"}, nil)
+	requireAdminError(t, err, 400, "")
+	if !maps.Equal(store.values, stored) {
+		t.Fatalf("stored %v after a refusal", store.values)
 	}
 }

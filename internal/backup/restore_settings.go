@@ -287,8 +287,8 @@ func classifySetting(key string) (settingRule, bool) {
 // with no page are not offered.
 func RestorableSetting(key string) (settingRule, bool) {
 	// A backup can hold rows nothing reads any more, which the settings
-	// write path refuses. Rate limits and TV settings have their own.
-	if !strings.HasPrefix(key, "ratelimit.") && !strings.HasPrefix(key, tv.SettingPrefix) && !config.KnownAdminSetting(key) {
+	// write path refuses. Rate limits have their own write path.
+	if !strings.HasPrefix(key, "ratelimit.") && !config.KnownAdminSetting(key) {
 		return settingRule{}, false
 	}
 	if kind, ok := SettingKindOf(key); !ok || kind == SettingKindServerSpecific {

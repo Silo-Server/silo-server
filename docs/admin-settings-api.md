@@ -118,7 +118,9 @@ and nothing in the batch is written:
   PostgreSQL.
 
 A row an older version stored can still be sent back unchanged or cleared with
-an empty value. A selective restore leaves out keys the server does not use.
+an empty value, except the endpoint keys AI providers replaced, such as
+`ai.base_url`, which are always refused. A selective restore leaves out keys the
+server does not use.
 
 The batch PUT checks `If-Match` before the
 keys, so a stale validator still answers 412. Turning

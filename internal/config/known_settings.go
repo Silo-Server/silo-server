@@ -41,7 +41,7 @@ var settingsWithoutDefault = func() map[string]bool {
 		watchsync.mdblist.client_id watchsync.mdblist.client_secret
 		requests.radarr.api_key requests.sonarr.api_key
 		ai.providers ai.chatgpt.credentials ai.text_provider_id ai.speech_provider_id
-		subtitle_ai.chat_model subtitle_ai.max_concurrent_jobs
+		subtitle_ai.max_concurrent_jobs
 		backup.s3.secret_key backup.s3.key_acknowledged
 		artwork.storage_identity storage.operational_identity
 	`) {
@@ -50,10 +50,6 @@ var settingsWithoutDefault = func() map[string]bool {
 	for _, key := range []string{
 		StorageTransitionTargetKey, ArtworkStorageReconcileCheckpointKey, ArtworkStorageSweepCheckpointKey,
 		MediaImageSweepCheckpointKey, ChapterThumbnailOriginalsCleanupKey,
-		// Replaced by AI providers. NormalizeAdminSetting says what to use.
-		legacyAITextURLSetting, legacyAITextKeySetting, legacyAISpeechURLSetting, legacyAISpeechKeySetting,
-		legacySubtitleURLSetting, legacySubtitleKeySetting, legacyEmbeddingURLSetting, legacyEmbeddingTokenSetting,
-		legacyOpenAIEmbeddingModel, legacyOpenAIEmbeddingToken, legacyEmbeddingProviderSetting,
 	} {
 		out[key] = true
 	}
