@@ -8,8 +8,9 @@ import (
 	"github.com/Silo-Server/silo-server/internal/catalog"
 )
 
-// TestCreateLibraryDisabledDB: a library created disabled is stored that way
-// and not scanned until it is enabled, which queues its first scan once.
+// TestCreateLibraryDisabledDB: a library created disabled is stored that way.
+// While it is off, nothing scans it, not even a folder change; turning it on
+// queues one scan, also when it was scanned before.
 func TestCreateLibraryDisabledDB(t *testing.T) {
 	pool := matchTestPool(t)
 	ctx := t.Context()
@@ -33,13 +34,26 @@ func TestCreateLibraryDisabledDB(t *testing.T) {
 		t.Fatalf("a disabled library queued scans %v", queue.queued)
 	}
 
-	for range 2 { // the second save changes nothing, so it queues nothing
-		if _, err := h.UpdateLibrary(ctx, view.ID, 0, LibraryUpdateRequest{Enabled: new(true)}); err != nil {
+	update := func(req LibraryUpdateRequest) {
+		t.Helper()
+		if _, err := h.UpdateLibrary(ctx, view.ID, 0, req); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if len(queue.queued) != 1 || queue.queued[0] != view.ID {
-		t.Fatalf("queued scans after enabling = %v, want one of library %d", queue.queued, view.ID)
+	for round := 1; round <= 2; round++ {
+		update(LibraryUpdateRequest{Paths: &[]string{t.TempDir()}})
+		if len(queue.queued) != round-1 {
+			t.Fatalf("round %d: changing folders while off queued scans %v", round, queue.queued)
+		}
+		update(LibraryUpdateRequest{Enabled: new(true)})
+		update(LibraryUpdateRequest{Enabled: new(true)}) // changes nothing
+		if len(queue.queued) != round || queue.queued[round-1] != view.ID {
+			t.Fatalf("round %d: scans after turning on = %v, want %d of library %d", round, queue.queued, round, view.ID)
+		}
+		if _, err := pool.Exec(ctx, `UPDATE media_folders SET last_scanned_at = now() WHERE id = $1`, view.ID); err != nil {
+			t.Fatal(err)
+		}
+		update(LibraryUpdateRequest{Enabled: new(false)})
 	}
 }
 

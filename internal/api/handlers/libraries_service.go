@@ -94,7 +94,7 @@ func (h *LibraryHandler) ListLibraries(ctx context.Context) ([]LibraryView, erro
 
 // CreateLibrary creates a library, seeds its sections and provider chain,
 // and queues its first scan. A library created disabled is scanned when it is
-// first enabled instead.
+// turned on instead.
 func (h *LibraryHandler) CreateLibrary(ctx context.Context, req LibraryCreateRequest) (LibraryView, error) {
 	if err := h.normalizeNewLibrary(&req); err != nil {
 		return LibraryView{}, err
@@ -199,30 +199,30 @@ func (h *LibraryHandler) afterLibraryCreated(ctx context.Context, folder *models
 	}
 
 	// Kick off an initial scan so content appears immediately.
-	_ = h.queueInitialScan(ctx, folder) // logged; the editor treats it as best effort
+	_ = h.queueLibraryScan(ctx, folder, "library_created") // logged; the editor treats it as best effort
 }
 
-// queueInitialScan queues a new library's first scan, or runs it here when
-// this node has no scan queue. A disabled library is not scanned: UpdateLibrary
-// queues its first scan when it is enabled.
-func (h *LibraryHandler) queueInitialScan(ctx context.Context, folder *models.MediaFolder) error {
+// queueLibraryScan queues a scan of the library, or runs it here when this node
+// has no scan queue. A library that is off is not scanned: UpdateLibrary queues
+// a scan when it is turned on.
+func (h *LibraryHandler) queueLibraryScan(ctx context.Context, folder *models.MediaFolder, trigger string) error {
 	if !folder.Enabled {
 		return nil
 	}
 	if h.ScanQueue != nil {
-		if _, err := h.ScanQueue.EnqueueLibraryScan(ctx, folder.ID, "library_created"); err != nil {
-			slog.WarnContext(ctx, "queue initial library scan failed", "component", "api", "library_id", folder.ID, "error", err)
-			return fmt.Errorf("queue initial library scan: %w", err)
+		if _, err := h.ScanQueue.EnqueueLibraryScan(ctx, folder.ID, trigger); err != nil {
+			slog.WarnContext(ctx, "queue library scan failed", "component", "api", "library_id", folder.ID, "trigger", trigger, "error", err)
+			return fmt.Errorf("queue library scan: %w", err)
 		}
 		return nil
 	}
-	initialScanID := ulid.Make().String()
-	h.recordAcceptedScan(initialScanID, &scantrigger.Target{
+	scanID := ulid.Make().String()
+	h.recordAcceptedScan(scanID, &scantrigger.Target{
 		Folder:  folder,
 		Mode:    scantrigger.ModeLibrary,
-		Trigger: "library_created",
+		Trigger: trigger,
 	})
-	h.runFolderScanAsync(initialScanID, folder, "library_created")
+	h.runFolderScanAsync(scanID, folder, trigger)
 	return nil
 }
 
@@ -243,7 +243,7 @@ func (h *LibraryHandler) setUpNewLibrary(ctx context.Context, folder *models.Med
 	if err := h.seedChain(ctx, folder.ID, folder.Type); err != nil {
 		errs = append(errs, err)
 	}
-	if err := h.queueInitialScan(ctx, folder); err != nil {
+	if err := h.queueLibraryScan(ctx, folder, "library_created"); err != nil {
 		errs = append(errs, err)
 	}
 	return errors.Join(errs...)
@@ -417,24 +417,14 @@ func (h *LibraryHandler) UpdateLibrary(ctx context.Context, id, userID int, req 
 		}
 	}
 
-	// Rescan when paths have changed (folders added or removed).
-	if req.Paths != nil && !slices.Equal(oldFolder.Paths, *req.Paths) {
-		if h.ScanQueue != nil {
-			if _, err := h.ScanQueue.EnqueueLibraryScan(ctx, folder.ID, "library_paths_changed"); err != nil {
-				slog.WarnContext(ctx, "queue library path-change scan failed", "component", "api", "library_id", folder.ID, "error", err)
-			}
-		} else {
-			updateScanID := ulid.Make().String()
-			h.recordAcceptedScan(updateScanID, &scantrigger.Target{
-				Folder:  folder,
-				Mode:    scantrigger.ModeLibrary,
-				Trigger: "library_paths_changed",
-			})
-			h.runFolderScanAsync(updateScanID, folder, "library_paths_changed")
-		}
-	} else if enabledChanged && folder.LastScannedAt == nil {
-		// Created disabled, so its first scan is still owed.
-		_ = h.queueInitialScan(ctx, folder) // logged; best effort, as on create
+	// Rescan when paths have changed (folders added or removed), and when the
+	// library was turned on: scans skipped it while it was off, so its files or
+	// folders may have changed. Failures are logged; the update still succeeds.
+	switch {
+	case req.Paths != nil && !slices.Equal(oldFolder.Paths, *req.Paths):
+		_ = h.queueLibraryScan(ctx, folder, "library_paths_changed")
+	case enabledChanged:
+		_ = h.queueLibraryScan(ctx, folder, "library_updated")
 	}
 
 	return h.toLibraryResponseWithPoster(ctx, folder), nil

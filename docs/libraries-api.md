@@ -11,8 +11,8 @@ the path stays available. Omitting `providers` uses the library type's defaults.
 
 `createLibrary` also accepts `enabled` (omitted means `true`) and
 `auto_translate_metadata` (omitted means `false`). A library created with
-`enabled: false` is not scanned; enabling it with `updateLibrary` queues its first
-scan. A client that omits both gets what it got before. A server that predates them
+`enabled: false` is not scanned. While a library is off, `updateLibrary` queues no scan
+for changed folders; turning it on always queues one. A client that omits both gets what it got before. A server that predates them
 rejects them as unknown members, so check `create_disabled` in
 `getLibraryCapabilities` first.
 

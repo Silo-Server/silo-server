@@ -42537,7 +42537,7 @@ export interface components {
        */
       dialogue_processing_enabled?: boolean;
       /**
-       * @description Omitted means true. A library created with false is hidden from browsing and gets its first scan when it is enabled.
+       * @description Omitted means true. A library created with false is hidden from browsing and not scanned until it is enabled.
        * @example true
        */
       enabled?: boolean;
