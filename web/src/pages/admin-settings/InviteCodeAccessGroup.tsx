@@ -18,7 +18,11 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { useSetInviteCodeAccessGroup, type InviteCode } from "@/hooks/queries/admin/inviteCodes";
+import {
+  inviteCodeErrorText,
+  useSetInviteCodeAccessGroup,
+  type InviteCode,
+} from "@/hooks/queries/admin/inviteCodes";
 import { useT } from "@/i18n";
 import { cn } from "@/lib/utils";
 
@@ -225,9 +229,10 @@ export function ChangeInviteCodeGroupDialog({
             )}
             {change.isError && (
               <p role="alert" className="text-destructive text-sm break-words">
-                {change.error instanceof Error
-                  ? change.error.message
-                  : t("web.admin.settings.hooks.inviteCodes.updateFailed")}
+                {inviteCodeErrorText(
+                  change.error,
+                  t("web.admin.settings.hooks.inviteCodes.updateFailed"),
+                )}
               </p>
             )}
             <Button

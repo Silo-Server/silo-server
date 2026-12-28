@@ -71,7 +71,8 @@ export default function InviteCodesTab() {
   const groups: InviteCodeGroups = support.supported
     ? {
         list: groupsQuery.data,
-        failed: groupsQuery.isError,
+        // Stays set while a retry runs, when isError is already false.
+        failed: groupsQuery.data === undefined && groupsQuery.errorUpdateCount > 0,
         retrying: groupsQuery.isFetching,
         retry: () => void groupsQuery.refetch(),
       }

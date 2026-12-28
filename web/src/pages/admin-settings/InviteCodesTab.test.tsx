@@ -4,6 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter } from "react-router";
 
+import { V2ProblemError } from "@/api/v2/request";
 import InviteCodesTab from "./InviteCodesTab";
 
 const mocks = vi.hoisted(() => ({ v2: vi.fn(), groups: vi.fn() }));
@@ -39,7 +40,7 @@ const loaded = {
     { id: 1, name: "Family", is_default: true },
     { id: 2, name: "Guests", is_default: false },
   ],
-  isError: false,
+  errorUpdateCount: 0,
   isFetching: false,
 };
 let update: () => Promise<unknown>;
@@ -128,6 +129,30 @@ it("clears a code's group with null, and drops a refusal once the choice changes
   expect(within(dialog).queryByText("refused by the server")).not.toBeInTheDocument();
 });
 
+it("says that the chosen group no longer exists", async () => {
+  update = () =>
+    Promise.reject(
+      new V2ProblemError(UPDATE, {
+        type: "https://siloserver.org/problems/validation_failed",
+        title: "Validation failed",
+        status: 422,
+        detail: "The request did not pass validation; see errors.",
+        errors: [
+          {
+            location: "body.access_group_id",
+            code: "invalid",
+            detail: "Access group does not exist.",
+          },
+        ],
+      } as never),
+    );
+  renderTab();
+  const dialog = await openChangeDialog();
+  await pickGroup("Family (default)");
+  await userEvent.click(within(dialog).getByRole("button", { name: "Save" }));
+  expect(await within(dialog).findByText("Access group does not exist.")).toBeInTheDocument();
+});
+
 it("reopens on the code's own group, without the last refusal", async () => {
   update = () => Promise.reject(new Error("refused by the server"));
   renderTab();
@@ -152,9 +177,16 @@ it("stays open while a group change is being saved", async () => {
 });
 
 it("never shows a group whose name failed to load as the default, and still creates codes", async () => {
-  mocks.groups.mockReturnValue({ data: undefined, isError: true, isFetching: false });
+  // A retry after the failure is running, so React Query reports loading.
+  mocks.groups.mockReturnValue({
+    data: undefined,
+    isError: false,
+    errorUpdateCount: 1,
+    isFetching: true,
+  });
   renderTab();
   expect(await screen.findByText("Group name unavailable")).toBeInTheDocument();
+  expect(screen.getByRole("alert")).toBeInTheDocument();
   expect(screen.queryByText(/default/i)).not.toBeInTheDocument();
   await userEvent.click(screen.getByRole("button", { name: "Create code" }));
   await userEvent.click(screen.getByRole("button", { name: "Create" }));

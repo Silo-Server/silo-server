@@ -13,8 +13,8 @@ import (
 // codes assign.
 type GroupUsedBySignupCodesError struct {
 	// Labels names the newest labelled codes, at most maxNamedSignupCodes.
-	// Never the codes themselves, not even in a label that repeats one:
-	// whoever has a code can sign up.
+	// Never the codes themselves: whoever has a code can sign up, so a label
+	// that contains its own code is left out too.
 	Labels []string
 	// Total counts every code that uses the group, labelled or not. It is zero
 	// when only the foreign key saw them.

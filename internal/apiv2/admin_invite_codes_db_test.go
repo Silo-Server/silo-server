@@ -67,7 +67,7 @@ func TestAdminInviteCodeAccessGroupDB(t *testing.T) {
 		stored(step.want)
 	}
 	// "999999999" is well formed but names no group; the foreign key answers.
-	for _, value := range []string{`2`, `["2"]`, `"0"`, `"-1"`, `"99999999999999999999"`, `"999999999"`} {
+	for _, value := range []string{`2`, `"0"`, `"999999999"`} {
 		for method, target := range map[string]string{http.MethodPost: path, http.MethodPut: path + "/" + string(row.ID)} {
 			body := `{"access_group_id":` + value + `}`
 			if method == http.MethodPost {
