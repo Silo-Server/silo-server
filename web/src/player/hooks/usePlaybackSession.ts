@@ -843,7 +843,7 @@ export function usePlaybackSession(
   const planAttemptIdRef = useRef<string>(randomUUID());
   const attemptedPlanKeysRef = useRef<string[]>([]);
   const attemptCountRef = useRef(1);
-  const replanInFlightRef = useRef<{ revision: number } | null>(null);
+  const replanInFlightRef = useRef(false);
   // The attempt whose first frame is still to be reported. `intentAt` is the
   // `performance.now()` of the viewer's request that started it, or null when
   // nothing timed it; the event is still sent, just without a duration.
@@ -2015,7 +2015,7 @@ export function usePlaybackSession(
       const playIntent = planTransportShownRef.current
         ? playbackPlayingRef.current
         : planAutoPlayRef.current;
-      replanInFlightRef.current = { revision: planRevisionRef.current };
+      replanInFlightRef.current = true;
       inFlightQualityRef.current = qualityIntent ?? null;
       beginAdoption(loadSequence);
       setState((current) => ({
@@ -2150,7 +2150,7 @@ export function usePlaybackSession(
         }
         return false;
       } finally {
-        replanInFlightRef.current = null;
+        replanInFlightRef.current = false;
         inFlightQualityRef.current = null;
         if (!adoptedPlan) {
           onFailure?.();
@@ -2225,7 +2225,7 @@ export function usePlaybackSession(
           pendingReplan?.onFailure?.();
           pendingReplan?.resolve(false);
         }
-        // A seek folded into a version pick has no standalone request.
+        // A seek folded into a quality pick has no standalone request.
         // Retry only if the pick still owns it. Another seek or confirmed
         // progress replaces the record, and a queued change gets first use.
         const seek = replanPositionRef.current;
@@ -2911,15 +2911,13 @@ export function usePlaybackSession(
     // A seek outside this stream's window needs another transport, even
     // when this stream has yet to show its first frame.
     if (reanchor) {
-      // The version pick may still be waiting on the start, or already
-      // queued on the new session behind a request from the previous one.
-      const queuedOnReplacement =
-        pendingReplanRef.current?.options.operation === "quality_change" &&
-        replanInFlightRef.current?.revision !== planRevisionRef.current;
+      // Any queued quality change takes the seek, even when both requests
+      // belong to the same transport.
       replanPositionRef.current = {
         source: "seek",
         excludedRevision: planRevisionRef.current,
-        retryOnQualityRefusal: deferred || queuedOnReplacement,
+        retryOnQualityRefusal:
+          deferred || pendingReplanRef.current?.options.operation === "quality_change",
       };
     } else if (
       startingRef.current ||
@@ -3045,6 +3043,9 @@ export function usePlaybackSession(
       ) {
         return;
       }
+      // The replacement can start before a pending server seek. Playback
+      // from there cannot advance the saved position until it reaches it.
+      if (owner?.excludedRevision !== undefined && seconds < playbackPositionRef.current) return;
       // The first decoded frame may be slightly off the plan's anchor.
       // Use the player's seek tolerance until the clock has left startup.
       const start = planRef.current?.timeline.source_start_seconds ?? 0;

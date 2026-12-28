@@ -653,6 +653,8 @@ describe("seeking during a version switch or audio change", () => {
     const start = heldResponse();
     const audio = heldResponse();
     const pick = heldResponse();
+    const secondPick = heldResponse();
+    let picks = 0;
     const reanchor = heldResponse();
     const { starts, replans } = stubServer({
       start: (_, count) =>
@@ -660,7 +662,8 @@ describe("seeking during a version switch or audio change", () => {
       replan: (url, body) => {
         if (url.endsWith("/session-1/replan")) return audio.promise;
         if (body.operation === "seek_reanchor") return reanchor.promise;
-        return body.quality_preference === "auto" ? reply() : pick.promise;
+        if (body.quality_preference === "auto") return reply();
+        return ++picks === 1 ? pick.promise : secondPick.promise;
       },
     });
     const player = renderHarness({ tier: "metered" });
@@ -689,21 +692,114 @@ describe("seeking during a version switch or audio change", () => {
       await act(async () => audio.release(jsonResponse(playable("session-1", outgoing))));
       await waitFor(() => expect(requests().length).toBeGreaterThan(0));
     };
-    const progress = () => {
+    const progress = (position = 54) => {
       video.currentTime = 0;
       fireEvent.loadedMetadata(video);
-      video.currentTime = remux ? 4.5 : 54;
+      video.currentTime = position - replacement.timeline.timeline_offset_seconds;
       showFrame(video);
       fireEvent.playing(video);
     };
-    return { video, adopt, releaseAudio, progress, requests, pick, reply, replacement, reanchor };
+    const remuxAt = (position: number) =>
+      jsonResponse(
+        playable("session-2", {
+          ...replacement,
+          plan_id: "seek",
+          timeline: {
+            ...replacement.timeline,
+            source_start_seconds: position,
+            timeline_offset_seconds: position - 0.5,
+            stream_origin_seconds: position - 0.5,
+          },
+        }),
+      );
+    return {
+      video,
+      adopt,
+      releaseAudio,
+      progress,
+      requests,
+      pick,
+      secondPick,
+      reply,
+      replacement,
+      reanchor,
+      remuxAt,
+    };
   }
+
+  it.each(
+    [true, false].flatMap((holdAudio) => [54, 74.9, 75, 76].map((frame) => ({ holdAudio, frame }))),
+  )(
+    "protects a forward version seek to 75 at frame $frame (old audio $holdAudio)",
+    async ({ holdAudio, frame }) => {
+      const { adopt, releaseAudio, progress, requests, pick, reanchor, remuxAt } =
+        await beginSwitch({ remux: true, holdAudio, changeTier: false });
+      await act(async () => controls.current!.onSeek(75));
+      await adopt();
+      progress(frame);
+      if (holdAudio) await releaseAudio();
+      await waitFor(() => expect(requests()).toHaveLength(1));
+      expect(requests()[0]?.body).toMatchObject({
+        operation: "quality_change",
+        position_seconds: holdAudio && frame > 75 ? frame : 75,
+      });
+      await act(async () => pick.release(jsonResponse({}, 409)));
+      if (frame < 75) {
+        await waitFor(() => expect(requests()).toHaveLength(2));
+        expect(requests()[1]?.body).toMatchObject({
+          operation: "seek_reanchor",
+          position_seconds: 75,
+        });
+        await act(async () => reanchor.release(remuxAt(75)));
+      }
+      await waitFor(() => expect(sessionRef.current?.replanning).toBe(false));
+      expect(requests()).toHaveLength(frame < 75 ? 2 : 1);
+    },
+  );
+
+  it.each([
+    { first: false, second: false },
+    { first: false, second: true },
+    { first: true, second: false },
+    { first: true, second: true },
+  ])(
+    "keeps the newest seek across two version picks (accepted $first, $second)",
+    async ({ first, second }) => {
+      const { adopt, requests, pick, secondPick, reanchor, remuxAt } = await beginSwitch({
+        remux: true,
+        holdAudio: false,
+      });
+      await act(async () => controls.current!.onSeek(75));
+      await adopt();
+      await waitFor(() => expect(requests()).toHaveLength(1));
+      act(() => controls.current!.onQualitySelect("1080p-medium"));
+      await act(async () => controls.current!.onSeek(90));
+      await act(async () => pick.release(first ? remuxAt(75) : jsonResponse({}, 409)));
+      await waitFor(() => expect(requests()).toHaveLength(2));
+      expect(requests().map(({ body }) => body)).toMatchObject([
+        { operation: "quality_change", quality_preference: "2160p-low", position_seconds: 75 },
+        { operation: "quality_change", quality_preference: "1080p-medium", position_seconds: 90 },
+      ]);
+      await act(async () => secondPick.release(second ? remuxAt(90) : jsonResponse({}, 409)));
+      if (!second) {
+        await waitFor(() => expect(requests()).toHaveLength(3));
+        expect(requests()[2]?.body).toMatchObject({
+          operation: "seek_reanchor",
+          position_seconds: 90,
+        });
+        await act(async () => reanchor.release(remuxAt(90)));
+      }
+      await waitFor(() => expect(sessionRef.current?.replanning).toBe(false));
+      expect(sessionRef.current?.plan?.timeline.source_start_seconds).toBe(90);
+      expect(requests()).toHaveLength(second ? 2 : 3);
+    },
+  );
 
   it.each(["conflict", "no plan", "newer seek", "retry refused", "old audio"])(
     "reanchors once on the new remux after a refused version pick (%s)",
     async (scenario) => {
       const afterSwitch = scenario === "old audio";
-      const { adopt, requests, pick, reanchor, replacement, video, releaseAudio, progress } =
+      const { adopt, requests, pick, reanchor, remuxAt, video, releaseAudio, progress } =
         await beginSwitch({ remux: true, holdAudio: afterSwitch, changeTier: false });
       const seek = afterSwitch ? 30 : 75;
       if (!afterSwitch) await act(async () => controls.current!.onSeek(seek));
@@ -739,23 +835,13 @@ describe("seeking during a version switch or audio change", () => {
         operation: "seek_reanchor",
         position_seconds: target,
       });
-      const timeline = {
-        ...replacement.timeline,
-        source_start_seconds: target,
-        timeline_offset_seconds: target - 0.5,
-        stream_origin_seconds: target - 0.5,
-      };
-      const plan = { ...replacement, plan_id: "seek", timeline };
       const refused = scenario === "retry refused";
-      await act(async () =>
-        reanchor.release(
-          refused ? jsonResponse({}, 409) : jsonResponse(playable("session-2", plan)),
-        ),
-      );
+      await act(async () => reanchor.release(refused ? jsonResponse({}, 409) : remuxAt(target)));
       await waitFor(() => expect(sessionRef.current?.replanning).toBe(false));
       if (!refused) {
         expect(sessionRef.current?.plan?.plan_id).toBe("seek");
-        expect(video.currentTime + timeline.timeline_offset_seconds).toBe(target);
+        expect(sessionRef.current?.plan?.timeline.source_start_seconds).toBe(target);
+        expect(video.currentTime).toBe(0.5);
       }
       expect(requests()).toHaveLength(2);
     },
