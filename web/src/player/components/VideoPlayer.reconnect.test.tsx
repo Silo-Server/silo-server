@@ -651,7 +651,7 @@ describe("seeking during a version switch or audio change", () => {
     });
     const reply = () => jsonResponse(playable("session-2", replacement));
     const start = heldResponse();
-    const audio = heldResponse();
+    const oldReplan = heldResponse();
     const pick = heldResponse();
     const secondPick = heldResponse();
     let picks = 0;
@@ -660,7 +660,7 @@ describe("seeking during a version switch or audio change", () => {
       start: (_, count) =>
         count === 1 ? jsonResponse(playable("session-1", outgoing)) : start.promise,
       replan: (url, body) => {
-        if (url.endsWith("/session-1/replan")) return audio.promise;
+        if (url.endsWith("/session-1/replan")) return oldReplan.promise;
         if (body.operation === "seek_reanchor") return reanchor.promise;
         if (body.quality_preference === "auto") return reply();
         return ++picks === 1 ? pick.promise : secondPick.promise;
@@ -688,8 +688,8 @@ describe("seeking during a version switch or audio change", () => {
       await waitFor(() => expect(sessionRef.current?.mediaFileId).toBe(8));
       await waitFor(() => expect(video.src).toContain("/stream/session-2"));
     };
-    const releaseAudio = async () => {
-      await act(async () => audio.release(jsonResponse(playable("session-1", outgoing))));
+    const releaseOld = async () => {
+      await act(async () => oldReplan.release(jsonResponse(playable("session-1", outgoing))));
       await waitFor(() => expect(requests().length).toBeGreaterThan(0));
     };
     const progress = (position = 54) => {
@@ -715,8 +715,9 @@ describe("seeking during a version switch or audio change", () => {
     return {
       video,
       adopt,
-      releaseAudio,
+      releaseOld,
       progress,
+      replans,
       requests,
       pick,
       secondPick,
@@ -727,17 +728,49 @@ describe("seeking during a version switch or audio change", () => {
     };
   }
 
-  it.each(
-    [true, false].flatMap((holdAudio) => [54, 74.9, 75, 76].map((frame) => ({ holdAudio, frame }))),
-  )(
-    "protects a forward version seek to 75 at frame $frame (old audio $holdAudio)",
-    async ({ holdAudio, frame }) => {
-      const { adopt, releaseAudio, progress, requests, pick, reanchor, remuxAt } =
-        await beginSwitch({ remux: true, holdAudio, changeTier: false });
+  async function beginForwardSeek({ remux = false, seekFirst = false, holdAudio = false }) {
+    const change = await beginSwitch({
+      remux,
+      holdAudio,
+      changeTier: false,
+      chooseLater: seekFirst,
+    });
+    if (seekFirst) {
+      // The outgoing session's seek stays in flight until the new file starts.
+      act(() => {
+        void controls.current!.onSeek(75);
+      });
+      await waitFor(() =>
+        expect(change.replans[0]?.body).toMatchObject({
+          operation: "seek_reanchor",
+          position_seconds: 75,
+        }),
+      );
+      act(() => controls.current!.onQualitySelect("2160p-low"));
+    } else {
       await act(async () => controls.current!.onSeek(75));
-      await adopt();
+    }
+    await change.adopt();
+    if (seekFirst) await change.releaseOld();
+    return change;
+  }
+
+  it.each(
+    [
+      { holdAudio: true, seekFirst: false },
+      { holdAudio: false, seekFirst: false },
+      { holdAudio: false, seekFirst: true },
+    ].flatMap((order) => [54, 74.9, 75, 76].map((frame) => ({ ...order, frame }))),
+  )(
+    "protects a forward version seek to 75 at frame $frame (old audio $holdAudio, seek first $seekFirst)",
+    async ({ holdAudio, seekFirst, frame }) => {
+      const { releaseOld, progress, requests, pick, reanchor, remuxAt } = await beginForwardSeek({
+        remux: true,
+        seekFirst,
+        holdAudio,
+      });
       progress(frame);
-      if (holdAudio) await releaseAudio();
+      if (holdAudio) await releaseOld();
       await waitFor(() => expect(requests()).toHaveLength(1));
       expect(requests()[0]?.body).toMatchObject({
         operation: "quality_change",
@@ -803,6 +836,8 @@ describe("seeking during a version switch or audio change", () => {
   );
 
   it.each([
+    { before: 54, after: 57, seekFirst: true },
+    { before: 36, after: null, seekFirst: true, localSeek: 30 },
     { before: 54, after: 57 },
     { before: 54, after: null },
     { before: null, after: 57 },
@@ -810,16 +845,22 @@ describe("seeking during a version switch or audio change", () => {
     { before: 50, after: null },
     { before: 76, after: 78 },
   ])(
-    "uses direct playback after a refused version pick (before $before, after $after)",
-    async ({ before, after }) => {
-      const { adopt, video, progress, requests, pick, secondPick, replacement } = await beginSwitch(
-        { holdAudio: false },
-      );
-      await act(async () => controls.current!.onSeek(75));
-      await adopt();
+    "uses direct playback after a refused version pick %j",
+    async ({ before, after, seekFirst, localSeek }) => {
+      const { video, progress, requests, pick, secondPick, replacement } = await beginForwardSeek({
+        seekFirst,
+      });
       await waitFor(() => expect(requests()).toHaveLength(1));
-      expect(requests()[0]?.body.position_seconds).toBe(75);
-      if (before !== null) progress(before);
+      expect(requests()[0]?.body).toMatchObject({
+        operation: "quality_change",
+        quality_preference: "2160p-low",
+        position_seconds: 75,
+      });
+      if (localSeek !== undefined && before !== null) {
+        progress(54);
+        await act(async () => controls.current!.onSeek(localSeek));
+        showLocalProgress(video, localSeek, before);
+      } else if (before !== null) progress(before);
       await act(async () => pick.release(jsonResponse({}, 409)));
       await waitFor(() => expect(sessionRef.current?.replanning).toBe(false));
       if (before === null && after !== null) progress(after);
@@ -855,7 +896,7 @@ describe("seeking during a version switch or audio change", () => {
     "reanchors once on the new remux after a refused version pick (%s)",
     async (scenario) => {
       const afterSwitch = scenario === "old audio";
-      const { adopt, requests, pick, reanchor, remuxAt, video, releaseAudio, progress } =
+      const { adopt, requests, pick, reanchor, remuxAt, video, releaseOld, progress } =
         await beginSwitch({ remux: true, holdAudio: afterSwitch, changeTier: false });
       const seek = afterSwitch ? 30 : 75;
       if (!afterSwitch) await act(async () => controls.current!.onSeek(seek));
@@ -863,7 +904,7 @@ describe("seeking during a version switch or audio change", () => {
       if (afterSwitch) {
         await act(async () => controls.current!.onSeek(seek));
         progress();
-        await releaseAudio();
+        await releaseOld();
       }
       await waitFor(() => expect(requests()).toHaveLength(1));
       expect(requests()[0]?.body).toMatchObject({
@@ -989,7 +1030,7 @@ describe("seeking during a version switch or audio change", () => {
     { frame: "seeked", choice: "decoder", offset: 0.04 },
     { frame: "seeked", choice: "unchanged", offset: 4 },
   ])("keeps the seek across startup frame %j", async ({ frame, choice, offset = 0 }) => {
-    const { video, adopt, releaseAudio, requests, pick, reply } = await beginSwitch({
+    const { video, adopt, releaseOld, requests, pick, reply } = await beginSwitch({
       remux: true,
     });
     await adopt();
@@ -1016,7 +1057,7 @@ describe("seeking during a version switch or audio change", () => {
       });
       fireEvent.error(video);
     }
-    await releaseAudio();
+    await releaseOld();
     expect(requests()[0]?.body).toMatchObject({
       operation: choice === "decoder" ? "failure_recovery" : "quality_change",
       quality_preference:
@@ -1034,7 +1075,7 @@ describe("seeking during a version switch or audio change", () => {
   ])(
     "follows playback while a pick waits (remux $remux, seek landed at $landed)",
     async ({ remux, landed }) => {
-      const { video, adopt, releaseAudio, progress, requests, pick, reply } = await beginSwitch({
+      const { video, adopt, releaseOld, progress, requests, pick, reply } = await beginSwitch({
         remux,
       });
       await adopt();
@@ -1046,7 +1087,7 @@ describe("seeking during a version switch or audio change", () => {
         video.currentTime = 36;
         showFrame(video);
       }
-      await releaseAudio();
+      await releaseOld();
       expect(requests()[0]?.body).toMatchObject({
         quality_preference: "2160p-low",
         position_seconds: landed === null ? 54 : 36,
@@ -1063,7 +1104,7 @@ describe("seeking during a version switch or audio change", () => {
   ])("keeps the latest seek across a %s", async (scenario) => {
     const duringStart = scenario === "second pick during start";
     const whileQueued = scenario === "second pick while queued";
-    const { video, adopt, releaseAudio, progress, requests, pick, reply } = await beginSwitch({
+    const { video, adopt, releaseOld, progress, requests, pick, reply } = await beginSwitch({
       holdAudio: !duringStart,
     });
     // Outside this remux: the old element keeps playing near 51 seconds.
@@ -1075,7 +1116,7 @@ describe("seeking during a version switch or audio change", () => {
     }
     await adopt();
     if (whileQueued) act(() => controls.current!.onQualitySelect("1080p-medium"));
-    await releaseAudio();
+    await releaseOld();
     expect(requests()).toHaveLength(1);
     expect(requests()[0]?.body).toMatchObject({
       quality_preference: duringStart || whileQueued ? "1080p-medium" : "2160p-low",
@@ -1108,7 +1149,7 @@ describe("seeking during a version switch or audio change", () => {
   ])(
     "recovers at the viewer's position (remux $remux, progressed $progressed)",
     async ({ remux, progressed }) => {
-      const { video, adopt, releaseAudio, progress, requests } = await beginSwitch({ remux });
+      const { video, adopt, releaseOld, progress, requests } = await beginSwitch({ remux });
       await act(async () => controls.current!.onSeek(30));
       await adopt();
       if (progressed) progress();
@@ -1117,7 +1158,7 @@ describe("seeking during a version switch or audio change", () => {
         value: { code: 3, message: "decode failed" },
       });
       fireEvent.error(video);
-      await releaseAudio();
+      await releaseOld();
       await waitFor(() => expect(requests()).toHaveLength(2));
       expect(requests()[0]?.body).toMatchObject({
         operation: "failure_recovery",
@@ -1144,7 +1185,7 @@ describe("seeking during a version switch or audio change", () => {
   ])(
     "uses the latest position for a seek on the replacement remux ($choice)",
     async ({ choice, quality }) => {
-      const { video, adopt, releaseAudio, progress, requests, pick, reply } = await beginSwitch({
+      const { video, adopt, releaseOld, progress, requests, pick, reply } = await beginSwitch({
         remux: true,
       });
       await adopt();
@@ -1158,7 +1199,7 @@ describe("seeking during a version switch or audio change", () => {
       if (choice === "audio") act(() => sessionRef.current!.switchAudioTrack(1, 50));
       else if (choice === "first frame at 54") progress();
       else if (choice !== "unchanged") act(() => controls.current!.onQualitySelect(quality));
-      await releaseAudio();
+      await releaseOld();
       expect(requests()[0]?.body).toMatchObject({
         operation: choice === "audio" ? "track_change" : "quality_change",
         quality_preference: quality,

@@ -2611,7 +2611,13 @@ export function usePlaybackSession(
       if (starting) {
         starting.pendingQuality?.onFailure();
         starting.pendingQuality = {
-          send,
+          send: () => {
+            // The outgoing session may already have sent the seek when the
+            // pick arrived. The replacement's pick now owns any unmet target.
+            const seek = replanPositionRef.current;
+            if (seek?.excludedRevision !== undefined) seek.retryOnQualityRefusal = true;
+            send();
+          },
           onFailure: () => {
             if (buffering?.learned_limit === "clear") clearOwedRef.current = true;
             handleFailure();
@@ -2926,8 +2932,7 @@ export function usePlaybackSession(
       replanPositionRef.current = {
         source: "seek",
         excludedRevision: planRevisionRef.current,
-        retryOnQualityRefusal:
-          deferred || pendingReplanRef.current?.options.operation === "quality_change",
+        retryOnQualityRefusal: pendingReplanRef.current?.options.operation === "quality_change",
       };
     } else if (
       startingRef.current ||
