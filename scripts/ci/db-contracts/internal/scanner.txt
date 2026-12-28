@@ -77,3 +77,6 @@
 ./internal/scanner TestScannedISBNTiesEditionsOfOneBookDB
 # A server that stops between a scan and the grouping leaves the book's old text.
 ./internal/scanner TestFullScanLinksWhatAStoppedServerLeftDB
+
+# Without these, files no season lists drop off the list that reports them.
+./internal/scanner TestListUnlinkedEpisodeFilesDB

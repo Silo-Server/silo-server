@@ -49,6 +49,7 @@ type FoliateViewElement = HTMLElement & {
   clearSearch?: () => void;
   renderer?: HTMLElement & {
     primaryIndex?: number;
+    containerPosition?: number;
     getContents?: () => Array<{ doc: Document; index?: number }>;
     setStyles?: (css: string) => void;
     render?: () => Promise<void>;
@@ -156,6 +157,9 @@ type FoliateSearchResult = {
 
 type RelocateDetail = {
   cfi?: string;
+  // Why the renderer reported a location. It says "anchor" when it laid the same place
+  // out again, such as after a page loaded or the window or side panel resized.
+  reason?: string;
   location?: {
     current?: number;
     total?: number;
@@ -311,6 +315,35 @@ export function restoreProgressTarget(
     return { type: "fraction", fraction: clampFraction(progress.progress) };
   }
   return null;
+}
+
+// Mirrors EbookFinishedProgressThreshold on the server, which keeps a finished
+// book's progress at or above it even while the book is read again.
+const FINISHED_PROGRESS = 0.9;
+
+/**
+ * Whether a file can reopen at the exact saved place. A location only resolves in the
+ * file it was saved from, and only if this reader wrote it: other clients save their
+ * own kinds, such as Android's `page:9` for a PDF.
+ */
+function hasExactPlace(saved: EbookReaderProgress, fileID: number): boolean {
+  return saved.file_id === fileID && /^(epubcfi\(|fraction:)/.test(saved.location.trim());
+}
+
+/**
+ * Where to open a file, given the book's saved place. Without an exact place it opens
+ * at the same fraction instead. A finished book's saved fraction can be left over from
+ * an earlier read, so there it uses the one this reader last showed, if any.
+ */
+function openingTarget(
+  saved: EbookReaderProgress | null,
+  fileID: number,
+  readFraction: number | null,
+): RestoreProgressTarget | null {
+  if (!saved) return null;
+  if (hasExactPlace(saved, fileID)) return restoreProgressTarget(saved);
+  const fraction = saved.progress < FINISHED_PROGRESS ? saved.progress : (readFraction ?? 0);
+  return fraction > 0 ? { type: "fraction", fraction } : null;
 }
 
 export function formatReaderProgress(progress: number | null | undefined): string | null {
@@ -490,8 +523,6 @@ function flattenSearchResult(result: FoliateSearchResult): ReaderSearchResult[] 
 type FoliateBookReaderProps = {
   contentID: string;
   file: FileVersion;
-  /** The saved place that picked the file, null when there is none. Left out, the reader asks. */
-  place?: EbookReaderProgress | null;
   title: string;
   annotations?: EbookReaderAnnotation[];
   settings?: Partial<ReaderSettings>;
@@ -506,7 +537,6 @@ const FoliateBookReader = forwardRef<FoliateBookReaderHandle, FoliateBookReaderP
     {
       contentID,
       file,
-      place,
       title,
       annotations = [],
       settings,
@@ -522,6 +552,9 @@ const FoliateBookReader = forwardRef<FoliateBookReaderHandle, FoliateBookReaderP
     const containerRef = useRef<HTMLDivElement>(null);
     const viewRef = useRef<FoliateViewElement | null>(null);
     const initializedRef = useRef(false);
+    // How far into the book the reader last was. Unlike the saved progress, it is
+    // right for a finished book that is being read again, so it survives a file switch.
+    const readPlaceRef = useRef<{ contentID: string; fraction: number } | null>(null);
     const saveTimerRef = useRef<number | null>(null);
     const pendingProgressRef = useRef<EbookProgressIntent | null>(null);
     const progressSaveSeqRef = useRef(0);
@@ -565,22 +598,26 @@ const FoliateBookReader = forwardRef<FoliateBookReaderHandle, FoliateBookReaderP
       void renderer.render?.();
     }, []);
 
+    const format = readerFileFormat(file);
     const drawAnnotations = useCallback(() => {
       const view = viewRef.current;
       if (!view?.addAnnotation) return;
-      const activeCfis = new Set(
-        annotationsRef.current
-          .filter((annotation) => annotation.kind !== "bookmark" && annotation.cfi_range)
-          .map((annotation) => annotation.cfi_range || ""),
+      // A book's highlights come from all its files, and in another format the same
+      // position holds other words. Highlights saved before the format was recorded
+      // are drawn in every format.
+      const drawable = annotationsRef.current.filter(
+        ({ kind, cfi_range, metadata }) =>
+          kind !== "bookmark" && cfi_range && (!metadata?.format || metadata.format === format),
       );
+      const activeCfis = new Set(drawable.map((annotation) => annotation.cfi_range || ""));
       for (const cfi of drawnCfisRef.current) {
         if (!activeCfis.has(cfi)) {
           view.addAnnotation({ value: cfi }, true);
           drawnCfisRef.current.delete(cfi);
         }
       }
-      for (const annotation of annotationsRef.current) {
-        if (annotation.kind === "bookmark" || !annotation.cfi_range) continue;
+      for (const annotation of drawable) {
+        if (!annotation.cfi_range) continue;
         if (drawnCfisRef.current.has(annotation.cfi_range)) continue;
         view.addAnnotation({
           value: annotation.cfi_range,
@@ -590,7 +627,7 @@ const FoliateBookReader = forwardRef<FoliateBookReaderHandle, FoliateBookReaderP
         });
         drawnCfisRef.current.add(annotation.cfi_range);
       }
-    }, []);
+    }, [format]);
 
     const createSelectionAnnotation = useCallback((): ReaderSelection | null => {
       const view = viewRef.current;
@@ -719,10 +756,10 @@ const FoliateBookReader = forwardRef<FoliateBookReaderHandle, FoliateBookReaderP
 
     const fileID = file.file_id;
     // These can change under the open file. To open it again would go back to an old place.
-    const readOpening = useEffectEvent(() => ({ file, place, title }));
+    const readOpening = useEffectEvent(() => ({ file, title }));
 
     useEffect(() => {
-      const { file, place, title } = readOpening();
+      const { file, title } = readOpening();
       const progressAuthority = captureProfileRequestContext();
       let cancelled = false;
       let objectUrl: string | null = null;
@@ -759,9 +796,9 @@ const FoliateBookReader = forwardRef<FoliateBookReaderHandle, FoliateBookReaderP
         }
       };
 
-      // Progress is deliberately per-content (one record per book): opening another
-      // format overwrites this position, keeping "your place in the book" shared
-      // across formats.
+      // Progress is deliberately per-content (one record per book): reading on in
+      // another format overwrites this position, keeping "your place in the book"
+      // shared across formats.
       const flushProgress = (options?: { keepalive?: boolean }) => {
         const pending = pendingProgressRef.current;
         if (!pending) return;
@@ -814,10 +851,9 @@ const FoliateBookReader = forwardRef<FoliateBookReaderHandle, FoliateBookReaderP
 
       async function open() {
         try {
-          const format = readerFileFormat(file);
           const [blob, savedProgress] = await Promise.all([
             readEbookBlob(contentID, fileID, progressAuthority),
-            place === undefined ? fetchEbookReaderProgress(contentID) : place,
+            fetchEbookReaderProgress(contentID),
           ]);
           if (cancelled) return;
 
@@ -834,7 +870,10 @@ const FoliateBookReader = forwardRef<FoliateBookReaderHandle, FoliateBookReaderP
             return;
           }
 
-          await import("foliate-js/view.js");
+          const [{ Overlayer }] = await Promise.all([
+            import("foliate-js/overlayer.js"),
+            import("foliate-js/view.js"),
+          ]);
           if (cancelled) {
             disposeOpenArtifacts();
             return;
@@ -843,8 +882,9 @@ const FoliateBookReader = forwardRef<FoliateBookReaderHandle, FoliateBookReaderP
           openedView = view;
           viewRef.current = view;
           containerRef.current?.replaceChildren(view);
-          view.addEventListener("draw-annotation", async (event: Event) => {
-            const { Overlayer } = await import("foliate-js/overlayer.js");
+          // foliate has already removed the old mark, so draw before returning or a
+          // highlight on screen blinks each time it is sent again.
+          view.addEventListener("draw-annotation", (event: Event) => {
             const detail = (
               event as CustomEvent<{
                 annotation: { color?: string; style?: string };
@@ -881,20 +921,46 @@ const FoliateBookReader = forwardRef<FoliateBookReaderHandle, FoliateBookReaderP
           });
           view.addEventListener("create-overlay", () => {
             attachSelectionListeners();
+            // foliate draws only into loaded sections, so a highlight sent before
+            // this one loaded has not been drawn here. Send them all again.
+            drawnCfisRef.current.clear();
             drawAnnotations();
           });
+          // Without an exact place the file opens near the saved one at best. Until the
+          // reader moves from there, saving would replace the exact place with that.
+          let atOpening = savedProgress != null && !hasExactPlace(savedProgress, fileID);
+          let openedLocation: string | null = null;
+          let openedPosition: number | undefined;
           view.addEventListener("relocate", (event: Event) => {
             // Only the run that owns the live view may save progress for its file;
             // a superseded view firing late relocates must not overwrite it.
-            if (!initializedRef.current || viewRef.current !== view) return;
-            const progress = progressFromRelocate(
-              (event as CustomEvent<RelocateDetail>).detail,
-              fileID,
-            );
-            if (progress) {
-              onProgressChange?.(progress.progress);
-              scheduleProgressSave(progress);
+            if (viewRef.current !== view) return;
+            const { detail } = event as CustomEvent<RelocateDetail>;
+            const progress = progressFromRelocate(detail, fileID);
+            if (!progress) return;
+            if (initializedRef.current) onProgressChange?.(progress.progress);
+            if (atOpening) {
+              // Scrolled PDF and comic pages report where they opened only after
+              // the scroll settles, so there the first report is the opening one.
+              // The text renderer reports once more after its own scrolling, and can
+              // then name the chapter that ends on the page instead of the one that starts.
+              const position = view.renderer?.containerPosition;
+              if (
+                !initializedRef.current ||
+                openedLocation === null ||
+                detail.reason === "anchor" ||
+                (detail.reason === "container-scroll" && position === openedPosition)
+              ) {
+                openedLocation = progress.location;
+                openedPosition = position;
+              }
+              // A contents jump counts even if a layout report named its target first.
+              const jumped = initializedRef.current && detail.reason === "navigation";
+              if (progress.location === openedLocation && !jumped) return;
+              atOpening = false;
             }
+            readPlaceRef.current = { contentID, fraction: progress.progress };
+            if (initializedRef.current) scheduleProgressSave(progress);
           });
           await view.open(book);
           if (cancelled) {
@@ -905,13 +971,17 @@ const FoliateBookReader = forwardRef<FoliateBookReaderHandle, FoliateBookReaderP
           applyReaderSettings(settingsRef.current);
           attachSelectionListeners();
           drawAnnotations();
-          const savedFileProgress = savedProgress?.file_id === fileID ? savedProgress : null;
-          const restoreTarget = restoreProgressTarget(savedFileProgress);
-          if (savedFileProgress && restoreTarget?.type === "location") {
-            onProgressChange?.(savedFileProgress.progress);
+          const readPlace = readPlaceRef.current;
+          const restoreTarget = openingTarget(
+            savedProgress,
+            fileID,
+            readPlace?.contentID === contentID ? readPlace.fraction : null,
+          );
+          if (savedProgress && restoreTarget?.type === "location") {
+            onProgressChange?.(savedProgress.progress);
             await view.init({ lastLocation: restoreTarget.location });
-          } else if (savedFileProgress && restoreTarget?.type === "fraction") {
-            onProgressChange?.(savedFileProgress.progress);
+          } else if (restoreTarget?.type === "fraction") {
+            onProgressChange?.(restoreTarget.fraction);
             await view.goToFraction(restoreTarget.fraction);
           } else {
             await view.goToFraction(0);
@@ -953,6 +1023,8 @@ const FoliateBookReader = forwardRef<FoliateBookReaderHandle, FoliateBookReaderP
         drawnCfis.clear();
         onFileLoaded?.(null);
         onProgressChange?.(null);
+        // A selection left from this file must not be saved as the next one's.
+        onSelectionChange?.(null);
       };
     }, [
       applyReaderSettings,
@@ -960,9 +1032,11 @@ const FoliateBookReader = forwardRef<FoliateBookReaderHandle, FoliateBookReaderP
       contentID,
       drawAnnotations,
       fileID,
+      format,
       onFileLoaded,
       onProgressChange,
       onReady,
+      onSelectionChange,
       queryClient,
     ]);
 

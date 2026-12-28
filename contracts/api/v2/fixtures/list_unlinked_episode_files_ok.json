@@ -1,0 +1,18 @@
+{
+  "items": [
+    {
+      "file_id": "42",
+      "content_id": "series:lost-2004",
+      "title": "Lost",
+      "year": 2004,
+      "library_id": "2",
+      "library_name": "TV",
+      "file_path": "/media/tv/Lost (2004)/Season 02/Lost - S02E00.mkv"
+    }
+  ],
+  "page": {
+    "next_cursor": "fH3DbmYH3E9nooFpoRnXzGxXpzlSWt8FWo9G_fzZghsLsIY",
+    "has_more": true
+  },
+  "total": 2
+}

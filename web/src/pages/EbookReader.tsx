@@ -38,8 +38,6 @@ import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 
 import type { FileVersion } from "@/api/types";
 import PageBack from "@/components/PageBack";
-import PageUnavailable from "@/components/PageUnavailable";
-import { loadErrorDescription } from "@/components/loadErrorDescription";
 import { Button } from "@/components/ui/button";
 import { useScreenWakeLock } from "@/hooks/useScreenWakeLock";
 import { useTTS } from "@/hooks/useTTS";
@@ -161,10 +159,13 @@ function clampRulerTop(value: number): number {
 
 function chooseReaderFile(
   files: FileVersion[],
-  requestedID: number | null,
+  requestedID: number,
+  savedID: number | null,
 ): FileVersion | undefined {
-  const requested = requestedID ? files.find((file) => file.file_id === requestedID) : undefined;
-  if (requested && isReaderSupportedFile(requested)) return requested;
+  for (const id of [requestedID, savedID]) {
+    const file = id ? files.find((candidate) => candidate.file_id === id) : undefined;
+    if (file && isReaderSupportedFile(file)) return file;
+  }
   return (
     files.find((file) => readerFileFormat(file) === "epub") ??
     files.find((file) => isReaderSupportedFile(file)) ??
@@ -251,16 +252,43 @@ export default function EbookReader() {
     return flat[index + 1];
     // eslint-disable-next-line react-hooks/exhaustive-deps -- the chapter label follows the language
   }, [contentId, mangaSeries?.manga?.chapters, language]);
-  // Without a file in the address, the one the reader was left in opens, where it was left.
-  const savedPlace = useEbookReaderProgress(requestedFileID ? undefined : contentId);
-  const wantedFileID = requestedFileID || savedPlace.data?.file_id || null;
-  const selectedFile = useMemo(
-    () => chooseReaderFile(item?.versions ?? [], wantedFileID),
-    [item?.versions, wantedFileID],
-  );
   const readerFiles = useMemo(
     () => (item?.versions ?? []).filter((file) => isReaderSupportedFile(file)),
     [item?.versions],
+  );
+  // Links such as Home cards name no file; the book then opens in the file that
+  // holds the saved place, or in the default file if none is known. The choice
+  // is made once per book, so a later refetch of the item or of the progress
+  // cannot swap the open file. It waits for a new read, because another device may
+  // have saved a place in a different file since this one cached it.
+  const [openingFile, setOpeningFile] = useState<{
+    contentId: string;
+    fileID: number | null;
+  } | null>(null);
+  const undecided = item !== undefined && openingFile?.contentId !== contentId;
+  const awaitingSavedFile =
+    undecided &&
+    readerFiles.length > 1 &&
+    !readerFiles.some((file) => file.file_id === requestedFileID);
+  const { data: savedProgress, isFetching: savedProgressFetching } = useEbookReaderProgress(
+    awaitingSavedFile ? contentId : undefined,
+    { staleTime: 0 },
+  );
+  if (undecided && !(awaitingSavedFile && savedProgressFetching)) {
+    const file = chooseReaderFile(
+      item.versions ?? [],
+      requestedFileID,
+      savedProgress?.file_id ?? null,
+    );
+    setOpeningFile({ contentId, fileID: file?.file_id ?? null });
+  }
+  const openingFileID = openingFile?.contentId === contentId ? openingFile.fileID : null;
+  const selectedFile = useMemo(
+    () =>
+      awaitingSavedFile
+        ? undefined
+        : chooseReaderFile(item?.versions ?? [], requestedFileID, openingFileID),
+    [awaitingSavedFile, item?.versions, openingFileID, requestedFileID],
   );
   const format = readerFileFormat(selectedFile);
   // Comic archives are image books: prose chrome (TTS, typography, reading
@@ -417,6 +445,7 @@ export default function EbookReader() {
           selected_text: selection.selectedText,
           style: "highlight",
           color: "#facc15",
+          metadata: { format },
         },
         session,
       );
@@ -428,7 +457,7 @@ export default function EbookReader() {
     } catch {
       if (annotationSessionRef.current === session) setAnnotationError(true);
     }
-  }, [contentId, selection]);
+  }, [contentId, format, selection]);
   const handleCreateBookmark = useCallback(async () => {
     const session = annotationSessionRef.current;
     if (!contentId || !session) return;
@@ -639,7 +668,7 @@ export default function EbookReader() {
       if (annotationSessionRef.current === session) annotationSessionRef.current = null;
     };
   }, [contentId]);
-  if (isLoading || savedPlace.fetchStatus !== "idle") {
+  if (isLoading || awaitingSavedFile) {
     return (
       <div className="flex min-h-[70vh] items-center justify-center">
         <Loader2 className="text-muted-foreground size-8 animate-spin" />
@@ -653,17 +682,6 @@ export default function EbookReader() {
         <PageBack />
         <div className="text-muted-foreground mt-10 text-sm">{t("web.reader.page.notFound")}</div>
       </div>
-    );
-  }
-
-  // The next page turn would save another file or place over the one that could not be read.
-  if (savedPlace.isError) {
-    return (
-      <PageUnavailable
-        title={t("web.reader.error.openFailed")}
-        description={loadErrorDescription(savedPlace.error)}
-        onRetry={() => void savedPlace.refetch()}
-      />
     );
   }
 
@@ -893,7 +911,6 @@ export default function EbookReader() {
               ref={readerRef}
               contentID={contentId}
               file={selectedFile}
-              place={savedPlace.data}
               title={item.title}
               settings={readerSettings}
               annotations={annotations}

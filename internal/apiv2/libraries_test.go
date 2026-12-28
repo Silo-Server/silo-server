@@ -202,6 +202,18 @@ func (f *fakeLibraryAdmin) ListStaleIDs(_ context.Context, search string, limit,
 	return all[offset:min(offset+limit, len(all))], len(all), nil
 }
 
+func (f *fakeLibraryAdmin) ListUnlinkedEpisodeFiles(_ context.Context, search string, limit, offset int) ([]handlers.UnlinkedEpisodeFileView, int, error) {
+	if f.err != nil {
+		return nil, 0, f.err
+	}
+	f.lastSearch, f.lastLimit, f.lastOffset = search, limit, offset
+	all := []handlers.UnlinkedEpisodeFileView{
+		{FileID: 42, ContentID: "series:lost-2004", Title: "Lost", Year: 2004, LibraryID: 2, LibraryName: "TV", FilePath: "/media/tv/Lost (2004)/Season 02/Lost - S02E00.mkv"},
+		{FileID: 43, ContentID: "series:lost-2004", Title: "Lost", Year: 2004, LibraryID: 2, LibraryName: "TV", FilePath: "/media/tv/Lost (2004)/Specials/Lost - Making Of.mkv"},
+	}
+	return all[min(offset, len(all)):min(offset+limit, len(all))], len(all), nil
+}
+
 func (f *fakeLibraryAdmin) RematchStaleID(_ context.Context, contentID string) error { panic("unused") }
 
 func (f *fakeLibraryAdmin) ListUnmatchedItems(_ context.Context, search string, ignored bool, limit, offset int) ([]handlers.UnmatchedItemView, int, error) {
@@ -339,6 +351,15 @@ func TestLibraryProblemKeepsStatusAndMember(t *testing.T) {
 		if p.Type != tc.want.URI() || p.Status != tc.want.Status || len(p.Errors) > 1 || location != tc.location {
 			t.Errorf("%d on %q: %s with errors %+v, want %s at %q", tc.status, tc.field, p.Type, p.Errors, tc.want.ID, tc.location)
 		}
+	}
+}
+
+func unlinkedEpisodeFileFixtureCases() []fixtureCase {
+	return []fixtureCase{
+		{name: "list_unlinked_episode_files_ok", operationID: opListUnlinkedEpisodeFiles,
+			scenario: "The first page of files that belong to a series but to no episode.",
+			method:   http.MethodGet, path: "/api/v2/libraries/unlinked-episode-files?limit=1", headers: bearer(adminToken),
+			status: http.StatusOK, assertHeaders: []string{"Content-Type", "Cache-Control"}, schema: "#/components/schemas/UnlinkedEpisodeFileCollection"},
 	}
 }
 

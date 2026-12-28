@@ -26,6 +26,9 @@
 # Two ebooks found to be one lose a watchlist date, or setting a favorite
 # meanwhile fails.
 ./internal/metadata TestMatchMergesBookStateDB
+# A library in a language the provider has no description in shows English ones
+# that AI translation never picks up.
+./internal/metadata TestFallbackDescriptionIsTranslatedDB
 # The refresh task refreshes a show in DVD or custom order again on every run,
 # for good.
 ./internal/metadata TestScheduledSeasonRefreshOfReorderedSeriesSettlesDB
