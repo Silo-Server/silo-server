@@ -24,6 +24,7 @@ import {
   SubtitlePositionFields,
 } from "@/components/settings/SubtitleFields";
 import { useSubtitleAppearanceSetting } from "@/hooks/queries/subtitleAppearance";
+import { isDefaultSubtitlePlace } from "@/lib/subtitlePosition";
 import { useSubtitleSyncSetting } from "@/hooks/queries/subtitleSync";
 import { useEffectiveSettings } from "@/hooks/queries/settingValues";
 import { useProfileDefaultWriter } from "@/hooks/queries/profileDefaults";
@@ -143,6 +144,10 @@ function ProfileSubtitleAppearanceSettings() {
       .filter((key) => settings[key] !== effectiveSettings[key])
       .map((key) => [key, settings[key]]),
   ) as Partial<SubtitleAppearance>;
+  // A stored style may hold nothing but a place, and the server refuses an empty
+  // one, so going back to the normal place names it.
+  const clearsPlace = "positionX" in appearancePatch || "positionY" in appearancePatch;
+  if (clearsPlace && isDefaultSubtitlePlace(settings)) appearancePatch.position = settings.position;
   const hasAppearanceChanges = Object.keys(appearancePatch).length > 0;
 
   function updateAll(patch: Partial<SubtitleAppearance>) {
