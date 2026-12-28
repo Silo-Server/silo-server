@@ -60,9 +60,10 @@ func newSoFarCase(r *rand.Rand) soFarCase {
 func (c soFarCase) plan(t *testing.T) RecapPlan {
 	t.Helper()
 	plan, err := BuildPlan(PlanInput{
-		Kind:    KindSoFar,
-		Playing: catalog.DialogueFile{File: c.file, EpisodeID: "e1", Season: 1, Episode: 1},
-		At:      c.at,
+		Kind:      KindSoFar,
+		Playing:   catalog.DialogueFile{File: c.file, EpisodeID: "e1", Season: 1, Episode: 1},
+		At:        c.at,
+		Languages: map[int][]string{c.file.ID: {"en"}},
 	})
 	if err != nil {
 		t.Fatalf("BuildPlan: %v", err)
@@ -217,7 +218,12 @@ func TestInputCap(t *testing.T) {
 
 	t.Run("so far keeps its end and cuts the start", func(t *testing.T) {
 		file := &models.MediaFile{ID: 3, Duration: 3000}
-		plan, err := BuildPlan(PlanInput{Kind: KindSoFar, Playing: catalog.DialogueFile{File: file, EpisodeID: "e1", Season: 1, Episode: 1}, At: 2000 * time.Second})
+		plan, err := BuildPlan(PlanInput{
+			Kind:      KindSoFar,
+			Playing:   catalog.DialogueFile{File: file, EpisodeID: "e1", Season: 1, Episode: 1},
+			At:        2000 * time.Second,
+			Languages: map[int][]string{file.ID: {"en"}},
+		})
 		if err != nil {
 			t.Fatalf("BuildPlan: %v", err)
 		}

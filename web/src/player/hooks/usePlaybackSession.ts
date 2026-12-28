@@ -589,7 +589,8 @@ function mergeReplanFailurePolicy(
 /**
  * A play started from a TV channel. Every start of it is sent with
  * `origin: "tv"` and client-owned progress, so it writes no resume point and
- * no history, and stays on the tuned file.
+ * no history. The server may play another version in place of the one asked for,
+ * as for a library play, and prefers one that is as long.
  */
 export interface LivePlaybackSource {
   /** Seconds into the file where the channel is at the moment of the call. */
@@ -1185,8 +1186,7 @@ export function usePlaybackSession(
         profileId: config.getProfileId() ?? "",
         playbackAttemptId,
         qualityPreference: startQuality,
-        allowAlternateVersions:
-          !liveRef.current && allowAlternateVersions && !versionPinnedRef.current,
+        allowAlternateVersions: allowAlternateVersions && !versionPinnedRef.current,
         position,
         // A channel's position is never a resume point the server may replace.
         forceStartPosition: forceStartPosition || !!liveRef.current,

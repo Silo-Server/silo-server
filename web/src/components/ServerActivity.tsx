@@ -345,7 +345,7 @@ function ServerActivityContent({
                   <ActivitySection
                     title={t("web.tv.title")}
                     count={live.viewers}
-                    href="/admin/tv/sources"
+                    href="/admin/live/sources"
                     onNavigate={() => setOpen(false)}
                   >
                     <p className="text-[0.75rem] font-medium">

@@ -160,7 +160,7 @@ export function ChannelRow({
       ? [t("web.admin.tv.builder.list.stateNoRule")]
       : [];
   const available = channel.enabled && !warnings.length && !unavailable;
-  const href = `/admin/tv/channels/${encodeURIComponent(channel.id)}`;
+  const href = `/admin/live/channels/${encodeURIComponent(channel.id)}`;
   const press = (event: MouseEvent<HTMLDivElement>) => {
     const target = event.target;
     // A menu or a list opened from the row is drawn elsewhere on the page.
@@ -302,7 +302,7 @@ export function ChannelRow({
             className={WARNING}
             to={
               channel.live
-                ? `/admin/tv/sources/${encodeURIComponent(channel.live.source.id)}`
+                ? `/admin/live/sources/${encodeURIComponent(channel.live.source.id)}`
                 : href
             }
           >
@@ -451,7 +451,7 @@ function channelCollections(
     return (
       <Link
         key={id}
-        to={`/admin/tv/collections/${encodeURIComponent(id)}`}
+        to={`/admin/live/collections/${encodeURIComponent(id)}`}
         dir="auto"
         title={label}
         className={className}

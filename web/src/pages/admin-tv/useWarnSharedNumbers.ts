@@ -38,7 +38,7 @@ export function useWarnSharedNumbers() {
       duration: 15_000,
       action: {
         label: t("web.admin.tv.channels.shared.show"),
-        onClick: () => navigate("/admin/tv/channels", { state: SHOW_SHARED }),
+        onClick: () => navigate("/admin/live/channels", { state: SHOW_SHARED }),
       },
     });
   };

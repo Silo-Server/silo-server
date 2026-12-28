@@ -210,6 +210,7 @@ func goMigrations() []*goose.Migration {
 		displayPrefsMoveMigration(),
 		subtitleLanguageBackfillMigration(),
 		invalidIndexRebuildMigration(),
+		historyWitnessIndexMigration(),
 		pushAttemptKeyScopeMigration(),
 		externalSubtitleNameBackfillMigration(),
 		blobGCQueueChapterFileIndexMigration(),

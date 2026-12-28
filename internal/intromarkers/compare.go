@@ -3,6 +3,7 @@ package intromarkers
 import (
 	"math"
 	"math/bits"
+	"slices"
 	"sort"
 
 	"github.com/Silo-Server/silo-server/internal/mediasample"
@@ -241,6 +242,7 @@ func collectSeasonPairVotes(ordered []fingerprintInput, profile matchProfile) ma
 }
 
 type seasonPairCollector struct {
+	matcher     pairMatcher
 	ordered     []fingerprintInput
 	profile     matchProfile
 	minPairSec  float64
@@ -316,12 +318,11 @@ func (c *seasonPairCollector) getRefinedPair(a, b int) []pairMatch {
 	if cached, ok := c.pairCache[key]; ok {
 		return cached
 	}
-	var matches []pairMatch
+	var leftSilent, rightSilent []bool
 	if c.profile.CreditsRefinedMatch {
-		matches = comparePairRefinedMasked(c.ordered[a].Points, c.ordered[b].Points, c.silentMasks[a], c.silentMasks[b], c.minPairSec, c.profile.MaxSeconds)
-	} else {
-		matches = comparePairRefined(c.ordered[a].Points, c.ordered[b].Points, c.minPairSec, c.profile.MaxSeconds)
+		leftSilent, rightSilent = c.silentMasks[a], c.silentMasks[b]
 	}
+	matches := c.matcher.compare(c.ordered[a].Points, c.ordered[b].Points, leftSilent, rightSilent, c.minPairSec, c.profile.MaxSeconds)
 	c.pairCache[key] = matches
 	return matches
 }
@@ -661,8 +662,8 @@ func segmentOverlap(a, b Segment) float64 {
 	return intersection / (math.Max(a.End, b.End) - math.Min(a.Start, b.Start))
 }
 
-func medianSeconds(values []float64) float64 {
-	sorted := append([]float64(nil), values...)
+// medianSeconds sorts its non-empty input in place.
+func medianSeconds(sorted []float64) float64 {
 	sort.Float64s(sorted)
 	mid := len(sorted) / 2
 	if len(sorted)%2 == 0 {
@@ -676,7 +677,8 @@ func comparePair(left, right []uint32, profile matchProfile) (Segment, Segment, 
 		return Segment{}, Segment{}, false
 	}
 
-	shifts := candidateShifts(left, right)
+	var matcher pairMatcher
+	shifts := matcher.candidateShifts(left, right, nil, nil, candidateShiftSamplePoints(), 8)
 	var bestLeft, bestRight Segment
 	bestDuration := 0.0
 	for _, shift := range shifts {
@@ -758,64 +760,48 @@ func comparePairAtShift(left, right []uint32, profile matchProfile, shift int) (
 	return Segment{Start: start, End: end}, Segment{Start: rightStart, End: rightEnd}, true
 }
 
-func candidateShifts(left, right []uint32) []int {
-	return candidateShiftsWithLimit(left, right, candidateShiftSamplePoints(), 8)
-}
-
-func candidateShiftsWithLimit(left, right []uint32, step, maxShifts int) []int {
-	return candidateShiftsMasked(left, right, nil, nil, step, maxShifts)
-}
-
-func candidateShiftsMasked(left, right []uint32, leftSilent, rightSilent []bool, step, maxShifts int) []int {
-	counts := map[int]int{}
-	for i := 0; i < len(left); i += step {
+// candidateShifts scores alignments in whole steps. Bucket zero represents
+// the leftmost possible alignment, so negative and positive shifts share
+// a single dense histogram. Callers pass two non-empty fingerprints.
+func (m *pairMatcher) candidateShifts(left, right []uint32, leftSilent, rightSilent []bool, step, maxShifts int) []int {
+	center := (len(left) - 1) / step
+	size := center + 1 + (len(right)-1)/step
+	m.counts = slices.Grow(m.counts[:0], size)[:size]
+	counts := m.counts
+	clear(counts)
+	for i, base := 0, center; i < len(left); i, base = i+step, base-1 {
 		if i < len(leftSilent) && leftSilent[i] {
 			continue
 		}
 		a := left[i]
-		for j := 0; j < len(right); j += step {
-			if j < len(rightSilent) && rightSilent[j] {
-				continue
-			}
-			if bits.OnesCount32(a^right[j]) <= 6 {
-				counts[j-i]++
+		for j, bucket := 0, base; j < len(right); j, bucket = j+step, bucket+1 {
+			if bits.OnesCount32(a^right[j]) <= 6 && (j >= len(rightSilent) || !rightSilent[j]) {
+				counts[bucket]++
 			}
 		}
 	}
 
-	type candidate struct {
-		shift int
-		count int
+	// Keep zero in contention even for sparse matches. Equal counts favor
+	// the shift nearest zero, then the negative shift.
+	shifts := m.shifts[:0]
+	for i, count := range counts {
+		if i == center || count >= 3 {
+			shifts = append(shifts, i)
+		}
 	}
-	candidates := []candidate{{shift: 0, count: counts[0]}}
-	for shift, count := range counts {
-		if shift == 0 || count < 3 {
-			continue
+	slices.SortFunc(shifts, func(a, b int) int {
+		if counts[a] != counts[b] {
+			return counts[b] - counts[a]
 		}
-		candidates = append(candidates, candidate{shift: shift, count: count})
-	}
-	sort.Slice(candidates, func(i, j int) bool {
-		if candidates[i].count != candidates[j].count {
-			return candidates[i].count > candidates[j].count
+		if d := absInt(a-center) - absInt(b-center); d != 0 {
+			return d
 		}
-		if absInt(candidates[i].shift) != absInt(candidates[j].shift) {
-			return absInt(candidates[i].shift) < absInt(candidates[j].shift)
-		}
-		return candidates[i].shift < candidates[j].shift
+		return a - b
 	})
-
-	limit := min(maxShifts, len(candidates))
-	shifts := make([]int, 0, limit)
-	seen := map[int]struct{}{}
-	for _, candidate := range candidates {
-		if len(shifts) >= limit {
-			break
-		}
-		if _, ok := seen[candidate.shift]; ok {
-			continue
-		}
-		seen[candidate.shift] = struct{}{}
-		shifts = append(shifts, candidate.shift)
+	m.shifts = shifts
+	shifts = shifts[:min(maxShifts, len(shifts))]
+	for i, bucket := range shifts {
+		shifts[i] = (bucket - center) * step
 	}
 	return shifts
 }
