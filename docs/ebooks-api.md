@@ -25,6 +25,14 @@ saved, the progress member is absent. A position contains `content_id`, a string
 `file_id`, `location`, fractional `progress` from 0 to 1, and `updated_at` in
 UTC with millisecond precision. Responses are private and must not be cached.
 
+A `location` only makes sense in the file `file_id` names. When that file is
+deleted while the book keeps another, the server moves the position to the other
+file and replaces `location`: `fraction:<n>` is the same share of the book, from
+0 to 1, and an empty string is the beginning, for a finished or unstarted book.
+`progress` and `updated_at` stay as they were. A client that can't use a
+`location` can open an unfinished book at `progress` instead. It should open a
+finished book (`progress` of 0.9 or more) at the beginning.
+
 A write requires `file_id`, `location`, `progress`, and a client event time in
 `updated_at`. Clients capture the event time when the user changes position and
 retain that exact value for a retry. The server rejects future timestamps.

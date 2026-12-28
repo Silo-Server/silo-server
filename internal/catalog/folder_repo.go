@@ -971,7 +971,7 @@ func (r *FolderRepository) DeleteWithStats(
 		progress(orphanTotal, orphanTotal, "Deleting media files")
 	}
 	// An extra whose parent survives in another library loses its image with
-	// its last file.
+	// its last file, and a book that survives there keeps its reading places.
 	if _, err := deleteInBatches(ctx, folderChildDeleteBatch, func(ctx context.Context) (int64, error) {
 		var deleted int64
 		e := r.pool.QueryRow(ctx, `
@@ -980,8 +980,8 @@ func (r *FolderRepository) DeleteWithStats(
 				WHERE id IN (
 					SELECT id FROM media_files WHERE media_folder_id = $1 LIMIT $2
 				)
-				RETURNING id, extra_id
-			)`+ClearEmptiedExtraStillsCTE+`
+				RETURNING id, extra_id, media_folder_id
+			)`+ClearEmptiedExtraStillsCTE+KeepReadingPlacesCTE+`
 			SELECT count(*) FROM deleted`, id, folderChildDeleteBatch).Scan(&deleted)
 		return deleted, e
 	}); err != nil {
