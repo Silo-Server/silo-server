@@ -1,6 +1,11 @@
 package migrations
 
-import "testing"
+import (
+	"context"
+	"testing"
+
+	"github.com/jackc/pgx/v5"
+)
 
 func TestClearRetiredScannedMediaRootsPostgres(t *testing.T) {
 	const migration = "20261226045006_clear_retired_scanned_media_roots"
@@ -42,5 +47,35 @@ func TestClearRetiredScannedMediaRootsPostgres(t *testing.T) {
 	}
 	if title != "Rescan" || rootOverride != "Root" || group != "Group" || groupOverride != "Manual" {
 		t.Fatalf("rescan, root override, group, group override = %q, %q, %q, %q", title, rootOverride, group, groupOverride)
+	}
+}
+
+// A session using the table must cost the cleanup, not the startup: the
+// migration succeeds and leaves the rows. This runs on the migrated table so a
+// second connection can lock it.
+func TestClearRetiredScannedMediaRootsSkipsWhenInUsePostgres(t *testing.T) {
+	tx, _ := adminMigrationFixture(t)
+	migrationExec(t, tx, `
+		WITH folder AS (INSERT INTO public.media_folders (type, name) VALUES ('movies', 'root cleanup in use') RETURNING id)
+		INSERT INTO public.scanned_media_roots (media_folder_id, root_path) SELECT id, '/root-cleanup-in-use' FROM folder;`)
+
+	other, err := pgx.ConnectConfig(t.Context(), tx.Conn().Config())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = other.Close(context.Background()) })
+	reader, err := other.Begin(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	migrationExec(t, reader, `LOCK TABLE public.scanned_media_roots IN ACCESS SHARE MODE`)
+
+	migrationExec(t, tx, adminMigrationSQL(t, "20261226045006_clear_retired_scanned_media_roots", "public", false))
+	var kept bool
+	if err := tx.QueryRow(t.Context(), `SELECT EXISTS (SELECT 1 FROM public.scanned_media_roots WHERE root_path = '/root-cleanup-in-use')`).Scan(&kept); err != nil {
+		t.Fatal(err)
+	}
+	if !kept {
+		t.Fatal("the cleanup removed rows while another session held the table")
 	}
 }
