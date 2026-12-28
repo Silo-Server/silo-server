@@ -1006,6 +1006,13 @@ Vision bitstream. Explicit exclusions and all other codec, audio, sample-entry,
 resolution, and level constraints remain enforced. HDR10-only clients do not
 gain this Dolby Vision-preserving route. Original-file direct play is unchanged.
 
+HEVC without Dolby Vision is copied into HLS fMP4 under FFmpeg's default `hev1`
+sample entry. When a client's conditions allow no such copy but accept
+`VideoCodecTag` `hvc1`, as Apple players require, `PlaybackInfo` offers the
+same copy tagged `hvc1`, and every restart of that play keeps the tag. Under
+`hvc1` FFmpeg keeps parameter sets only in the init segment, so other clients
+stay on `hev1`. An MPEG-TS copy never meets a required `VideoCodecTag`.
+
 When a client's `VideoRangeType` conditions reject a Dolby Vision stream with
 an HDR10 base layer (HEVC profile 7, or profile 8 with compatibility ID 1) but
 accept HDR10, `PlaybackInfo` offers an HLS remux that strips the Dolby Vision

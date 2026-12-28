@@ -3626,6 +3626,8 @@ func compatNegotiationVariant(sources []PlaybackMediaSource) string {
 			source.TranscodeAudio,
 			source.DVStripToHDR10,
 		)
+		// Written only when set, so every other negotiation keeps the variant
+		// older servers stored.
 		if source.HLSRemuxHVC1 {
 			variant.WriteString("hvc1;")
 		}
