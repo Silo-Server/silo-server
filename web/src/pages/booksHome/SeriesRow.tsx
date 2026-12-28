@@ -1,5 +1,5 @@
 import { Check } from "lucide-react";
-import { Fragment, type ReactNode } from "react";
+import type { ReactNode } from "react";
 
 import ViewTransitionLink from "@/components/ViewTransitionLink";
 import type { BookItem, BooksHomeSeries } from "@/hooks/queries/booksHome";
@@ -23,14 +23,28 @@ interface SeriesRowProps {
   size?: "small" | "large";
 }
 
-/** Every number between two books that the library lacks, for the places between their covers. */
-function missingBetween(series: BooksHomeSeries, from: number, to: number) {
-  return series.missing_positions.filter((position) => position > from && position < to);
+/** More entries than this are too many to read beside the covers, so the line counts them. */
+const MAX_MISSING_LISTED = 4;
+
+/** "5, 8, 12–15" for the numbers that the library lacks, or undefined when they are too many. */
+function missingNumbers(positions: number[]) {
+  const ranges: { from: number; to: number }[] = [];
+  for (const position of positions) {
+    const last = ranges.at(-1);
+    if (last && position === last.to + 1) last.to = position;
+    else ranges.push({ from: position, to: position });
+  }
+  if (ranges.length > MAX_MISSING_LISTED) return undefined;
+  return joinList(
+    ranges.map(({ from, to }) =>
+      from === to ? numberText(from) : `${numberText(from)}–${numberText(to)}`,
+    ),
+  );
 }
 
 /**
  * A series as the profile stands in it: its finished books as a small stack, then the book to go
- * on with, larger, then those after it. A number that no book has keeps an empty place.
+ * on with, larger, then those after it. The numbers that no book has stand in the text.
  */
 export default function SeriesRow({ series, libraryId, state, size = "large" }: SeriesRowProps) {
   const t = useT();
@@ -44,19 +58,16 @@ export default function SeriesRow({ series, libraryId, state, size = "large" }: 
   const cover = small ? "[--cover:5.75rem]" : "[--cover:7rem] sm:[--cover:7.5rem]";
   const nextCover = small ? cover : "[--cover:8.75rem] sm:[--cover:9.5rem]";
 
-  let line: ReactNode = null;
-  if (state === "now") {
-    const missing = series.missing_positions.length;
-    if (missing > 0) line = t("web.books.home.missingCount", { count: missing });
-  } else {
-    line = joinList(series.authors);
-  }
+  const missing = series.missing_positions;
+  const numbers = missingNumbers(missing);
 
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] items-center gap-3 md:grid-cols-[11.5rem_minmax(0,1fr)] md:gap-6">
       <div className="min-w-0">
         <h3 className="text-base leading-snug font-bold text-balance">{series.name}</h3>
-        {line ? <p className="text-muted-foreground mt-0.5 text-sm">{line}</p> : null}
+        {state !== "now" && series.authors.length > 0 ? (
+          <p className="text-muted-foreground mt-0.5 text-sm">{joinList(series.authors)}</p>
+        ) : null}
         {state === "first" ? (
           <p className="text-muted-foreground text-sm">
             {t("web.books.home.bookCount", { count: series.book_count })}
@@ -65,6 +76,13 @@ export default function SeriesRow({ series, libraryId, state, size = "large" }: 
         {state === "next" ? (
           <p className="mt-2 text-sm font-semibold">
             {t("web.books.home.nextTitle", { title: next.item.title })}
+          </p>
+        ) : null}
+        {missing.length > 0 ? (
+          <p className="text-muted-foreground mt-0.5 text-sm">
+            {numbers
+              ? t("web.books.home.missingNumbers", { numbers })
+              : t("web.books.home.missingCount", { count: missing.length })}
           </p>
         ) : null}
       </div>
@@ -85,56 +103,32 @@ export default function SeriesRow({ series, libraryId, state, size = "large" }: 
           </li>
         ) : null}
         {ahead.map((book, index) => {
-          const before = index === 0 ? undefined : ahead[index - 1];
           const goesOn = index === 0;
           const label =
             goesOn && state !== "first"
               ? t(state === "now" ? "web.books.home.now" : "web.books.home.next")
               : numberText(book.position);
           return (
-            <Fragment key={book.item.content_id}>
-              {before
-                ? missingBetween(series, before.position, book.position).map((position) => (
-                    <li key={position} className="shrink-0">
-                      <span
-                        role="img"
-                        aria-label={t("web.books.home.missingBook", {
-                          number: numberText(position),
-                        })}
-                        title={t("web.books.home.missingBook", { number: numberText(position) })}
-                        className={cn(
-                          "border-foreground/25 block h-(--cover) w-7 rounded-md border-[1.5px] border-dashed",
-                          cover,
-                        )}
-                      />
-                      <CoverLabel>{numberText(position)}</CoverLabel>
-                    </li>
-                  ))
-                : null}
-              <li className="shrink-0">
-                <ViewTransitionLink
-                  to={buildItemHref({ contentId: book.item.content_id, libraryId })}
-                  itemType={book.item.type}
-                  className="group block rounded-md"
-                  title={book.item.title}
-                >
-                  <BookCover
-                    item={book.item}
-                    alt={book.item.title}
-                    className={cn(
-                      "transition-transform duration-(--duration-fast) group-hover:-translate-y-0.5",
-                      goesOn
-                        ? cn(
-                            nextCover,
-                            "ring-foreground ring-offset-background ring-2 ring-offset-2",
-                          )
-                        : cover,
-                    )}
-                  />
-                  <CoverLabel strong={goesOn}>{label}</CoverLabel>
-                </ViewTransitionLink>
-              </li>
-            </Fragment>
+            <li key={book.item.content_id} className="shrink-0">
+              <ViewTransitionLink
+                to={buildItemHref({ contentId: book.item.content_id, libraryId })}
+                itemType={book.item.type}
+                className="group block rounded-md"
+                title={book.item.title}
+              >
+                <BookCover
+                  item={book.item}
+                  alt={book.item.title}
+                  className={cn(
+                    "transition-transform duration-(--duration-fast) group-hover:-translate-y-0.5",
+                    goesOn
+                      ? cn(nextCover, "ring-foreground ring-offset-background ring-2 ring-offset-2")
+                      : cover,
+                  )}
+                />
+                <CoverLabel strong={goesOn}>{label}</CoverLabel>
+              </ViewTransitionLink>
+            </li>
           );
         })}
       </ul>

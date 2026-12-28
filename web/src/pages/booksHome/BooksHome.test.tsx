@@ -92,10 +92,20 @@ it("shows the book in progress with its place in the series, and offers its othe
   ).toContain(`/item/${listening.work_id}?`);
   const ebook = await within(panel).findByRole("link", { name: /ebook|Continue reading/ });
   expect(ebook.getAttribute("href")).toContain(book.book.play_content_ids.ebook);
-  // Nobody has books 3 and 4.
-  expect(within(panel).getByRole("img", { name: "Book 3 is not in your library" })).toBeTruthy();
-  expect(within(panel).getByRole("img", { name: "Book 4 is not in your library" })).toBeTruthy();
+  expect(within(panel).getByText("Not in library: 3–4")).toBeTruthy();
   expect(within(panel).getByRole("img", { name: "1 book finished" })).toBeTruthy();
+});
+
+it("names the numbers that the library lacks, and counts them when they are many", async () => {
+  const lacking = (missing_positions: number[]) => ({ ...home.current_series, missing_positions });
+  answer({
+    ...home,
+    current_series: lacking([5, 8, 12, 13, 14, 15]),
+    next_in_series: [lacking([2, 4, 6, 8, 10])],
+  });
+  openLibrary();
+  expect(await screen.findByText("Not in library: 5, 8, 12–15")).toBeTruthy();
+  expect(screen.getByText("5 not in library")).toBeTruthy();
 });
 
 it("puts a book finished before its turn among the finished ones", async () => {
