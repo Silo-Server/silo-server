@@ -54,46 +54,40 @@ func fileLibraries(ctx context.Context, db rowQuerier, filter string, args []any
 	}), err
 }
 
-type fileDestination struct {
-	folderID   int
-	unverified bool
-}
-
-// FileNeedsInventorySQL protects both the file (mf) and its title from
-// folder-wide cleanup after a partial scan. A sighting replaces the evidence.
-// Only a complete inventory begun after the hold can establish absence.
-// Keep recognizing transfers held under the earlier pending_library_check key.
-const FileNeedsInventorySQL = `(mf.identity_json ?| ARRAY['pending_move', 'pending_library_check'])`
-
-// Read ignore rules without holding a connection or any row locks. Prefer
-// the first confirmed destination over one whose rules could not be read.
-func checkFileLibraries(ctx context.Context, choices []fileLibrary) (map[int]fileDestination, error) {
+// checkFileLibraries picks the library that takes over each file. It reads
+// ignore rules without holding a connection or any row locks. The first
+// library whose rules admit the file wins. Rules that cannot be read prove
+// nothing, so the file then stays listed in the first such library, as it
+// would after a scan that could not read them.
+func checkFileLibraries(ctx context.Context, choices []fileLibrary) (map[int]int, error) {
 	rules := make(scanignore.FileFilter)
-	destinations := make(map[int]fileDestination, len(choices))
+	destinations := make(map[int]int, len(choices))
+	confirmed := make(map[int]bool, len(choices))
 	for _, c := range choices {
 		if err := ctx.Err(); err != nil {
 			return nil, err
 		}
-		dest, found := destinations[c.id]
-		if found && !dest.unverified {
+		if confirmed[c.id] {
 			continue
 		}
 		root := filepath.Clean(c.root)
 		if scanignore.SkippedFileName(c.path) || (librarykind.IsMovie(c.kind) && scanignore.MovieSupplementalPath(c.path, root)) {
 			continue
 		}
-		ignored, err := rules.FileIgnored(c.path, root)
-		switch {
-		case err != nil && !found:
-			destinations[c.id] = fileDestination{folderID: c.folderID, unverified: true}
-		case err == nil && !ignored:
-			destinations[c.id] = fileDestination{folderID: c.folderID}
+		ignored, err := rules.FileIgnored(ctx, c.path, root)
+		if _, found := destinations[c.id]; ignored || (err != nil && found) {
+			continue
 		}
+		destinations[c.id] = c.folderID
+		confirmed[c.id] = err == nil
 	}
 	return destinations, ctx.Err()
 }
 
-var errFileLibrariesChanged = errors.New("overlapping library paths changed during cleanup")
+var (
+	errFileLibrariesChanged = errors.New("overlapping library paths changed during cleanup")
+	errFileRowsBusy         = errors.New("overlapping library files were locked during cleanup")
+)
 
 // RemoveLibraryFiles transfers shared files in place and deletes the rest.
 // guard further limits the source rows, e.g. to paths removed from a library.
@@ -115,7 +109,7 @@ func removeLibraryFileBatch(ctx context.Context, pool *pgxpool.Pool, folderID in
 	lockArgs := append([]any{folderID}, args...)
 	lockArgs = append(lockArgs, ids)
 	sourceRemains := len(args) != 0
-	for range 3 {
+	for changes := 0; changes < 3; {
 		var deleted int
 		err := retryOnDeadlock(ctx, func() error {
 			deleted = 0
@@ -159,10 +153,17 @@ func removeLibraryFileBatch(ctx context.Context, pool *pgxpool.Pool, folderID in
 				if _, _, err := lockLibraryFiles(ctx, tx, folderID, filter, lockArgs, sourceRemains, ""); err != nil {
 					return err
 				}
-				return errFileLibrariesChanged
+				return errFileRowsBusy
 			})
 		})
+		// A scan of the surviving library keeps writing these rows. Having
+		// waited for it says nothing about the paths, so only a change found
+		// under the locks counts toward giving up.
+		if errors.Is(err, errFileRowsBusy) {
+			continue
+		}
 		if errors.Is(err, errFileLibrariesChanged) {
+			changes++
 			continue
 		}
 		if err != nil {
@@ -191,14 +192,12 @@ func lockLibraryFiles(ctx context.Context, tx pgx.Tx, folderID int, filter strin
 	return locked, current, err
 }
 
-func transferSharedFiles(ctx context.Context, tx pgx.Tx, folderID int, locked []int, destinations map[int]fileDestination, sourceRemains bool) error {
+func transferSharedFiles(ctx context.Context, tx pgx.Tx, folderID int, locked []int, destinations map[int]int, sourceRemains bool) error {
 	var moved, owners []int
-	var unverified []bool
 	for _, id := range locked {
-		if dest, ok := destinations[id]; ok {
+		if owner, ok := destinations[id]; ok {
 			moved = append(moved, id)
-			owners = append(owners, dest.folderID)
-			unverified = append(unverified, dest.unverified)
+			owners = append(owners, owner)
 		}
 	}
 	if len(moved) == 0 {
@@ -207,21 +206,18 @@ func transferSharedFiles(ctx context.Context, tx pgx.Tx, folderID int, locked []
 
 	// Advance the sighting so an older scan cannot retire the transferred
 	// row. A departure belongs to the old library's group, but the provider
-	// check follows the file. When rules are unreadable, use the move hold
-	// so the previous scanner also keeps the hidden file on partial sweeps.
+	// check follows the file.
 	var items, episodes []string
 	if err := tx.QueryRow(ctx, `WITH moved AS (
 		UPDATE media_files mf SET media_folder_id = dest.folder_id, updated_at = clock_timestamp(),
-			identity_json = (mf.identity_json - 'pending_departure') ||
-				CASE WHEN dest.unverified THEN '{"pending_move":true}'::jsonb ELSE '{}'::jsonb END,
-			missing_since = COALESCE(mf.missing_since, CASE WHEN dest.unverified THEN clock_timestamp() END)
-		FROM unnest($2::bigint[], $3::bigint[], $4::boolean[]) dest(id, folder_id, unverified)
+			identity_json = mf.identity_json - 'pending_departure'
+		FROM unnest($2::bigint[], $3::bigint[]) dest(id, folder_id)
 		WHERE mf.media_folder_id = $1 AND mf.id = dest.id
 		RETURNING mf.content_id, mf.episode_id
 	)
 	SELECT array_agg(DISTINCT content_id) FILTER (WHERE content_id IS NOT NULL),
 	       array_agg(DISTINCT episode_id) FILTER (WHERE episode_id IS NOT NULL)
-	FROM moved`, folderID, moved, owners, unverified).Scan(&items, &episodes); err != nil {
+	FROM moved`, folderID, moved, owners).Scan(&items, &episodes); err != nil {
 		return err
 	}
 	// A scan has already reconciled the source library. Revisit only links

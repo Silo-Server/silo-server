@@ -3220,12 +3220,12 @@ func deleteMissingFiles(ctx context.Context, db fileQueryer, folderID int, grace
 			  AND NOT ` + catalog.HasVideoPlaybackSQL + `
 		  )`
 	args := []any{folderID, cutoff}
-	// A partial scan can sweep the whole library without visiting a
-	// pending move's destination or checking a transferred file's rules.
+	// Only a complete walk can abandon a pending move. A partial scan
+	// can sweep the whole library without ever seeing the destination.
 	if inventoryAt.IsZero() || len(protectedRoots) != 0 {
-		query += " AND NOT " + catalog.FileNeedsInventorySQL
+		query += " AND NOT (mf.identity_json ? 'pending_move')"
 	} else {
-		query += " AND (NOT " + catalog.FileNeedsInventorySQL + " OR mf.updated_at < $3)"
+		query += " AND (NOT (mf.identity_json ? 'pending_move') OR mf.updated_at < $3)"
 		args = append(args, inventoryAt)
 	}
 	if scope != nil {
@@ -3360,23 +3360,23 @@ func (r *FileRepository) ListRootsWithOnlyMissingFiles(ctx context.Context, fold
 	return suspect, nil
 }
 
-// Confirming an empty root allows cleanup there. A partial inventory still
-// cannot settle a pending move or an unverified library transfer.
+// Confirming an empty root allows cleanup there. It cannot confirm that a
+// move was abandoned when the walk could not see every destination.
 // Count newly missing files from the same rows the database actually deleted.
-func (r *FileRepository) deleteEmptyRootFiles(ctx context.Context, folderID int, ids []int, inventoryAt time.Time, partial bool) (deleted, missing int, contentIDs []string, err error) {
+func (r *FileRepository) deleteEmptyRootFiles(ctx context.Context, folderID int, ids []int, inventoryAt time.Time, protectMoves bool) (deleted, missing int, contentIDs []string, err error) {
 	if len(ids) == 0 {
 		return 0, 0, nil, nil
 	}
 	err = r.pool.QueryRow(ctx, `WITH deleted AS (
-		DELETE FROM media_files mf WHERE media_folder_id = $1 AND id = ANY($2) AND updated_at < $3
-		  AND NOT ($4 AND `+catalog.FileNeedsInventorySQL+`)
+		DELETE FROM media_files WHERE media_folder_id = $1 AND id = ANY($2) AND updated_at < $3
+		  AND NOT ($4 AND identity_json ? 'pending_move')
 		  AND NOT (identity_json ? 'pending_departure')
 		RETURNING id, extra_id, missing_since, content_id
 	)`+catalog.ClearEmptiedExtraStillsCTE+`
 	SELECT count(*), count(*) FILTER (WHERE missing_since IS NULL),
 	       array_agg(DISTINCT content_id) FILTER (WHERE content_id IS NOT NULL AND missing_since IS NOT NULL)
 	FROM deleted`,
-		folderID, ids, inventoryAt, partial,
+		folderID, ids, inventoryAt, protectMoves,
 	).Scan(&deleted, &missing, &contentIDs)
 	return deleted, missing, contentIDs, err
 }

@@ -70,7 +70,7 @@ func FileIgnored(file string, libraryRoots []string) (bool, error) {
 	if root == "" {
 		return false, nil
 	}
-	return scanignore.FileFilter(nil).FileIgnored(file, root)
+	return scanignore.FileIgnored(file, root)
 }
 
 // libraryRootSkipped reports whether root's own ignore files exclude the whole

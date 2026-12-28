@@ -2,6 +2,7 @@
 package scanignore
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -10,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/Silo-Server/silo-server/internal/fspath"
+	"github.com/Silo-Server/silo-server/internal/rootcheck"
 )
 
 // ignoredDirNames holds the NAS and OS housekeeping directory names skipped
@@ -60,10 +62,28 @@ func ignoreFileEntries(dir string) ([]fs.DirEntry, error) {
 // Ancestors loads rules from root through the parent of path. The caller
 // supplies a cleaned path and the outermost library root containing it.
 func Ancestors(path, root string, listDir func(string) ([]fs.DirEntry, error), file bool, visit func(dir string, rules []Rules, entries []fs.DirEntry) bool) ([]Rules, bool, error) {
-	return ancestors(path, root, listDir, file, visit, nil)
+	return ancestors(path, root, func(inherited []Rules, dir string) directoryRead {
+		return readDirectory(inherited, dir, listDir)
+	}, file, visit, nil)
 }
 
-func ancestors(path, root string, listDir func(string) ([]fs.DirEntry, error), file bool, visit func(dir string, rules []Rules, entries []fs.DirEntry) bool, cache FileFilter) ([]Rules, bool, error) {
+// directoryRead is one directory's listing and the rules its children inherit.
+type directoryRead struct {
+	fileRules
+	entries []fs.DirEntry
+}
+
+func readDirectory(inherited []Rules, dir string, listDir func(string) ([]fs.DirEntry, error)) (read directoryRead) {
+	read.entries, read.err = listDir(dir)
+	if read.err != nil {
+		read.err = fmt.Errorf("read ignore ancestor %s: %w", dir, read.err)
+		return read
+	}
+	read.rules, read.ignored, read.err = Directory(inherited, dir, dir, read.entries)
+	return read
+}
+
+func ancestors(path, root string, readDir func(inherited []Rules, dir string) directoryRead, file bool, visit func(dir string, rules []Rules, entries []fs.DirEntry) bool, cache FileFilter) ([]Rules, bool, error) {
 	var parents []string
 	for dir := filepath.Dir(path); ; dir = filepath.Dir(dir) {
 		if dir != root && filepath.Dir(dir) == dir {
@@ -79,6 +99,9 @@ func ancestors(path, root string, listDir func(string) ([]fs.DirEntry, error), f
 		dir := parents[i]
 		key := directory{root, dir}
 		if state, ok := cache[key]; ok {
+			if state.err != nil {
+				return nil, false, state.err
+			}
 			if state.ignored {
 				return state.rules, true, nil
 			}
@@ -91,25 +114,21 @@ func ancestors(path, root string, listDir func(string) ([]fs.DirEntry, error), f
 		if Match(rules, dir, true) {
 			return rules, true, nil
 		}
-		entries, err := listDir(dir)
-		if err != nil {
-			return nil, false, fmt.Errorf("read ignore ancestor %s: %w", dir, err)
-		}
 		inherited := rules
-		var skip bool
-		rules, skip, err = Directory(rules, dir, dir, entries)
-		if err != nil {
-			return nil, false, err
-		}
+		read := readDir(inherited, dir)
 		if cache != nil {
 			// Each child must append to its own copy of these rules.
-			rules = rules[:len(rules):len(rules)]
-			cache[key] = fileRules{rules, skip}
+			read.rules = read.rules[:len(read.rules):len(read.rules)]
+			cache[key] = read.fileRules
 		}
-		if skip {
+		if read.err != nil {
+			return nil, false, read.err
+		}
+		rules = read.rules
+		if read.ignored {
 			return rules, true, nil
 		}
-		if visit != nil && visit(dir, rules, entries) {
+		if visit != nil && visit(dir, rules, read.entries) {
 			return inherited, false, nil
 		}
 	}
@@ -127,22 +146,53 @@ func ancestors(path, root string, listDir func(string) ([]fs.DirEntry, error), f
 	return rules, Match(rules, path, isDir), nil
 }
 
+// FileIgnored reports whether the rules from root down exclude file.
+func FileIgnored(file, root string) (bool, error) {
+	if file == root {
+		return false, nil
+	}
+	_, ignored, err := Ancestors(file, root, ignoreFileEntries, true, nil)
+	return ignored, err
+}
+
 // FileFilter reuses the inherited rules for files in the same directory
 // during one batch. A nested library can have different rules for that
-// directory, so the configured root is part of the key.
+// directory, so the configured root is part of the key. A directory that
+// cannot be read stays unreadable for the batch.
 type FileFilter map[directory]fileRules
 
 type directory struct{ root, dir string }
 type fileRules struct {
 	rules   []Rules
 	ignored bool
+	err     error
 }
 
-func (f FileFilter) FileIgnored(file, root string) (bool, error) {
+// FileIgnored is the package's FileIgnored for one file of a batch, except that
+// a directory which does not answer in time counts as unreadable. Library
+// cleanup must finish even when the storage is on a hung mount.
+func (f FileFilter) FileIgnored(ctx context.Context, file, root string) (bool, error) {
+	return f.fileIgnored(ctx, file, root, ignoreFileEntries)
+}
+
+func (f FileFilter) fileIgnored(ctx context.Context, file, root string, listDir func(string) ([]fs.DirEntry, error)) (bool, error) {
 	if file == root {
 		return false, nil
 	}
-	_, ignored, err := ancestors(file, root, ignoreFileEntries, true, nil, f)
+	_, ignored, err := ancestors(file, root, func(inherited []Rules, dir string) directoryRead {
+		// Nothing can interrupt a read blocked by a hung mount, so leave it
+		// behind. Allow a spun-down disk the time root probes give a listing.
+		ctx, cancel := context.WithTimeout(ctx, rootcheck.DefaultListTimeout)
+		defer cancel()
+		done := make(chan directoryRead, 1)
+		go func() { done <- readDirectory(inherited, dir, listDir) }()
+		select {
+		case read := <-done:
+			return read
+		case <-ctx.Done():
+			return directoryRead{fileRules: fileRules{err: fmt.Errorf("read ignore ancestor %s: %w", dir, ctx.Err())}}
+		}
+	}, true, nil, f)
 	return ignored, err
 }
 

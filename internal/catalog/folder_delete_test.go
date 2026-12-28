@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
@@ -196,9 +197,9 @@ func deleteOverlappingLibrary(t *testing.T, replacePath bool) {
 		t.Fatal(err)
 	}
 
-	var unverifiedID int
+	var unreadableID int
 	if err := pool.QueryRow(ctx, `INSERT INTO media_files (media_folder_id, content_id, file_path)
-		VALUES ($1,$2,$3) RETURNING id`, parent, shared, kids+"/Unavailable/Movie.mkv").Scan(&unverifiedID); err != nil {
+		VALUES ($1,$2,$3) RETURNING id`, parent, shared, kids+"/Unavailable/Movie.mkv").Scan(&unreadableID); err != nil {
 		t.Fatal(err)
 	}
 
@@ -230,6 +231,14 @@ func deleteOverlappingLibrary(t *testing.T, replacePath bool) {
 	if err := os.WriteFile(kids+"/.ignore", []byte("Ignored.mkv\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
+	if !replacePath {
+		// A scan of the surviving library keeps writing its rows. Cleanup must
+		// outwait more holders than the library changes it tolerates.
+		for range 3 {
+			edit = queueNextHolder(t, pool, edit, child)
+			waitForLockWaiter(t, pool, edit.Conn().PgConn().PID())
+		}
+	}
 	if err := edit.Commit(ctx); err != nil {
 		t.Fatal(err)
 	}
@@ -260,11 +269,11 @@ func deleteOverlappingLibrary(t *testing.T, replacePath bool) {
 		t.Error("expected only the source library's pending departure to be retired")
 	}
 	if err := pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM media_files
-		WHERE id = $1 AND media_folder_id = $2 AND missing_since IS NOT NULL)`, unverifiedID, child).Scan(&kept); err != nil {
+		WHERE id = $1 AND media_folder_id = $2 AND missing_since IS NULL)`, unreadableID, child).Scan(&kept); err != nil {
 		t.Fatal(err)
 	}
 	if !kept {
-		t.Error("file with unreadable rules must keep its ID and stay unavailable until scanned")
+		t.Error("file with unreadable rules must keep its ID and stay listed")
 	}
 	if err := pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM media_files
 		WHERE id = $1 AND media_folder_id = $2 AND missing_since IS NOT NULL)`, missingID, child).Scan(&kept); err != nil {
@@ -282,6 +291,33 @@ func deleteOverlappingLibrary(t *testing.T, replacePath bool) {
 	if files != 0 || titles != 0 {
 		t.Errorf("kept %d excluded files and %d parent-only titles, want neither", files, titles)
 	}
+}
+
+// queueNextHolder lines up another transaction for the library's path behind the
+// waiting cleanup, then releases holder. Cleanup gets the path once, lets go to
+// read the rules again, and finds it held by the returned transaction.
+func queueNextHolder(t *testing.T, pool *pgxpool.Pool, holder pgx.Tx, library int) pgx.Tx {
+	t.Helper()
+	ctx := t.Context()
+	next, err := pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = next.Rollback(context.Background()) })
+	cleanup := waitForLockWaiter(t, pool, holder.Conn().PgConn().PID())
+	held := make(chan error, 1)
+	go func() {
+		_, err := next.Exec(ctx, `SELECT 1 FROM media_folder_paths WHERE media_folder_id = $1 FOR UPDATE`, library)
+		held <- err
+	}()
+	waitForLockWaiter(t, pool, cleanup)
+	if err := holder.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := <-held; err != nil {
+		t.Fatal(err)
+	}
+	return next
 }
 
 // seedLibrariesWithOneItemEach creates three movie libraries named after prefix,

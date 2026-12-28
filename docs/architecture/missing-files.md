@@ -392,10 +392,6 @@ one must finish. They need no migration.
   scan instead of taking a new row, and that walk keeps every held source.
   A move that keeps its group records no departure, so the location it left
   is repaired after the relink, once per location in a directory scan.
-  A library transfer uses the same hold if the scanner cannot read the
-  destination's ignore rules. The file stays hidden until a scan finds it
-  again or a complete inventory confirms its absence. Scanners that already
-  understand move holds keep the file during partial sweeps after a rollback.
 - **`pending_departure`** records the group a file left when a single-file
   scan or relink wrote its new group key but could not finish the old
   group's snapshot repair. **`pending_provider_check`** records that the new

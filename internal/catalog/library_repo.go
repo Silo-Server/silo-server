@@ -769,11 +769,12 @@ func deleteOrphanedItemsAndImageDirs(ctx context.Context, tx pgx.Tx, orphanIDs [
 	// Lock the linked rows before testing for a hold. A renewal can be
 	// uncommitted when this statement starts. Filtering the old row before
 	// the lock would let the purge skip the wait and erase the held item.
-	// Only the inventory that can sweep a held file can discard its item.
+	// Only the same complete inventory that can sweep a move source may
+	// also discard its item.
 	rows, err := tx.Query(ctx, `
 		WITH linked_files AS MATERIALIZED (
 			SELECT mf.content_id, `+keepFile+` OR (
-				`+FileNeedsInventorySQL+`
+				mf.identity_json ? 'pending_move'
 				AND (mf.media_folder_id <> $2 OR $3::timestamptz IS NULL OR mf.updated_at >= $3)
 			) AS keep_item
 			FROM media_files mf
