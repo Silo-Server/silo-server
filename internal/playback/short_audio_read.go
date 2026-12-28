@@ -164,7 +164,14 @@ func (s *TranscodeSession) startWithAudioCheckpoint(ctx context.Context, cmd *ex
 		return nil, err
 	}
 	// Until launch succeeds the previous run still owns its segments.
+	// Discard its local end in the same critical section that makes the
+	// new source eligible for duration reporting.
+	s.mu.Lock()
+	if s.audioSource().unboundLocal {
+		s.streamEnd = learnedStreamEnd{}
+	}
 	s.audioInput.Store(&input)
+	s.mu.Unlock()
 	if read != nil {
 		read.source, source = source, nil // the monitor owns it now
 	}

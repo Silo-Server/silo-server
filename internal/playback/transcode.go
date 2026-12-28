@@ -541,9 +541,8 @@ type TranscodeSession struct {
 	// closing is set once Close or CloseProcess begins. It is terminal: from
 	// then on no restart publishes a generation and no throttler is armed.
 	closing bool
-	// streamEnd is the media's last segment, learned when an FFmpeg reads
-	// its input to the end (see learnStreamEnd). It outlives later
-	// generations, since the media does not grow, and holds for the audio
+	// streamEnd is the last segment learned when FFmpeg reads to the end.
+	// It survives restarts on the same source and holds for the audio
 	// track it was learned with. Guarded by mu.
 	streamEnd learnedStreamEnd
 	// requestFrontier is the highest media segment requested from the
@@ -5826,6 +5825,11 @@ func (s *TranscodeSession) pastEndOfStream(segNum int) bool {
 func (s *TranscodeSession) LearnedStreamEnd() (StreamEnd, bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	// A path-only run can answer its own past-end requests, but FFmpeg
+	// may have opened a different file from the one in the library.
+	if s.audioSource().unboundLocal {
+		return StreamEnd{}, false
+	}
 	end := s.streamEnd
 	return StreamEnd{Seconds: end.seconds, PlannedSeconds: end.plannedSeconds, ReadSince: end.readSince}, end.known && end.seconds > 0
 }
@@ -6713,6 +6717,11 @@ func (s *TranscodeSession) restart(
 		flight.err = s.copyPlan.checkSource(validationCtx, opts.InputPath)
 	} else if err := validateToneMapSource(validationCtx, opts); err != nil {
 		flight.err = fmt.Errorf("validate tone-map source before restart: %w", err)
+	} else if input.unboundLocal && opts.subtitleFilterInputPath != "" {
+		// A descriptor opened now cannot identify the movie whose track
+		// and fonts we staged or whose libass alias we validated. Leave the
+		// current run intact. Reconstruction prepares a new subtitle input.
+		flight.err = fmt.Errorf("%w: cannot reuse subtitle input after an unverified launch", errAudioSourceUnavailable)
 	} else if input.revision != "" {
 		flight.err = checkAudioSource(validationCtx, opts.InputPath, input.revision)
 	} else if input.unboundLocal {

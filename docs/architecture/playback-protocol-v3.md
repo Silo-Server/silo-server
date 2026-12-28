@@ -1391,13 +1391,22 @@ Before a fresh Linux encode opens the path itself, the server leaves an
 empty checkpoint marker. It keeps that marker even after a clean exit.
 The path can change between a successful revision check and FFmpeg's open.
 The current run can play, but a rebuilt session must regenerate its files,
-even if the session was lost before its first seek.
+even if the session was lost before its first seek. Only the current run
+uses the measured end to answer requests beyond its last segment. Neither
+the server nor a node reports that measurement to shorten the stored duration.
 
 An in-place seek checks the movie before stopping the old encoder and
 verifies the descriptor at launch. If the previous encoder opened the path
 itself, the new run excludes its segments from playback and the checkpoint
-until they are regenerated. A failed launch leaves the earlier run's
-source state intact. Later seeks check the revision the new encoder used.
+until they are regenerated. It also forgets the previous run's end. A
+failed launch leaves the earlier run's source state intact. Later seeks
+check the revision the new encoder used.
+
+If the previous encoder opened the path itself and used a text subtitle
+filter, the server refuses an in-place restart before stopping playback.
+Opening the movie now cannot verify the previously staged track and fonts
+or the earlier check of the libass alias. Reconstruction prepares the
+subtitle input again.
 
 If the source has no stable local revision, as on a relay, a rebuilt session
 regenerates the segments on demand. A file without a matching record, including

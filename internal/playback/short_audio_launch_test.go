@@ -1,13 +1,16 @@
 package playback
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
+	"net/http/httptest"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"slices"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -51,6 +54,7 @@ func TestShortAudioOpenAfterSubtitleStaging(t *testing.T) {
 			defer cancel()
 			opts := burnInTestOpts(t, ffmpeg, source)
 			opts.TotalDuration, opts.SegmentDuration = 12, 2
+			var release func()
 			if mode == "slow fonts" {
 				// Spend more than the audio probe budget extracting fonts,
 				// well within the separate subtitle staging deadline.
@@ -65,7 +69,7 @@ func TestShortAudioOpenAfterSubtitleStaging(t *testing.T) {
 					t.Fatal(err)
 				}
 			} else {
-				occupyAudioOpens(t)
+				release = occupyAudioOpens(t)
 				if mode == "busy alias" {
 					opts.SubtitleCodec = "subrip" // mismatched index forces the libass alias
 				}
@@ -74,6 +78,9 @@ func TestShortAudioOpenAfterSubtitleStaging(t *testing.T) {
 				}
 			}
 			s, err := StartTranscode(ctx, opts)
+			if release != nil {
+				release()
+			}
 			if s != nil {
 				defer func() { _ = s.Close() }()
 			}
@@ -97,6 +104,18 @@ func TestShortAudioOpenAfterSubtitleStaging(t *testing.T) {
 			waitForRun(ctx, t, s)
 			if _, err := s.GetSegment("seg_00000.ts"); err != nil {
 				t.Fatal(err)
+			}
+			err = s.Restart(ctx, 2, 1)
+			if mode == "slow fonts" {
+				if err != nil {
+					t.Fatal(err)
+				}
+				waitForRun(ctx, t, s)
+				if _, err := s.GetSegment("seg_00001.ts"); err != nil {
+					t.Fatal(err)
+				}
+			} else if !errors.Is(err, errAudioSourceUnavailable) {
+				t.Fatalf("reused unverified subtitle input: %v", err)
 			}
 		})
 	}
@@ -415,34 +434,11 @@ func checkUnboundOutput(t *testing.T, mode string) {
 		t.Fatal(err)
 	}
 	makeSoundSource(ctx, t, ffmpeg, filepath.Join(dir+".other", "movie.mkv"), []soundSpan{{0, 30}}, "-filter:a:0", "volume=0")
-	bin := t.TempDir()
-	t.Setenv("MOVIE_DIR", dir)
-	t.Setenv("REAL_FFMPEG", ffmpeg)
-	t.Setenv("MARKED", filepath.Join(bin, "marked"))
 	swap := mode != "stat timeout rebuild"
-	t.Setenv("SWAP_MOVIE", "")
 	if swap {
 		opts.AudioTrackIndex = 0
-		t.Setenv("SWAP_MOVIE", "yes")
 	}
-	// Observe the marker before FFmpeg can write anything. For the busy
-	// pool, swap the parent after the final stat but before FFmpeg opens it.
-	script := `#!/bin/sh
-set -e
-if test -f .short-audio.json; then touch "$MARKED"; fi
-if test "$SWAP_MOVIE" = yes && test -d "$MOVIE_DIR.other"; then
-  mv "$MOVIE_DIR" "$MOVIE_DIR.original"
-  mv "$MOVIE_DIR.other" "$MOVIE_DIR"
-fi
-exec "$REAL_FFMPEG" "$@"
-`
-	opts.FFmpegPath = filepath.Join(bin, "ffmpeg")
-	if err := os.Symlink(probe, filepath.Join(bin, "ffprobe")); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(opts.FFmpegPath, []byte(script), 0o700); err != nil {
-		t.Fatal(err)
-	}
+	opts.FFmpegPath = unboundEncoder(t, ffmpeg, probe, dir, swap)
 	var restore func()
 	if swap {
 		restore = occupyAudioOpens(t)
@@ -462,7 +458,7 @@ exec "$REAL_FFMPEG" "$@"
 	if err != nil || len(first.cmd.ExtraFiles) != 0 || fillsShortAudio(first.Opts()) {
 		t.Fatalf("expected segment 0 from an unpadded path launch: %v", err)
 	}
-	if _, err := os.Stat(filepath.Join(bin, "marked")); err != nil {
+	if _, err := os.Stat(os.Getenv("MARKED")); err != nil {
 		t.Error("no checkpoint marker at encoder launch")
 	}
 	if marker, err := first.readOutputFile(shortAudioRecord); err != nil || len(marker) != 0 {
@@ -470,14 +466,196 @@ exec "$REAL_FFMPEG" "$@"
 	}
 	if swap {
 		checkTone(ctx, t, ffmpeg, segment, 0)
-		if err := os.Rename(dir, dir+".used"); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.Rename(dir+".original", dir); err != nil {
-			t.Fatal(err)
-		}
+		restoreMovie(t, dir)
 	}
 	checkUnboundRetry(ctx, t, opts, first, mode)
+}
+
+// Observe the marker before FFmpeg can write anything. For the busy
+// pool, swap the parent after the final stat but before FFmpeg opens it.
+func unboundEncoder(t *testing.T, ffmpeg, probe, dir string, swap bool) string {
+	t.Helper()
+	bin := t.TempDir()
+	t.Setenv("MOVIE_DIR", dir)
+	t.Setenv("REAL_FFMPEG", ffmpeg)
+	t.Setenv("MARKED", filepath.Join(bin, "marked"))
+	t.Setenv("SWAP_MOVIE", "")
+	if swap {
+		t.Setenv("SWAP_MOVIE", "yes")
+	}
+	script := `#!/bin/sh
+set -e
+if test -f .short-audio.json; then touch "$MARKED"; fi
+if test "$SWAP_MOVIE" = yes && test -d "$MOVIE_DIR.other"; then
+  mv "$MOVIE_DIR" "$MOVIE_DIR.original"
+  mv "$MOVIE_DIR.other" "$MOVIE_DIR"
+fi
+while test -f hold; do sleep 0.01; done
+exec "$REAL_FFMPEG" "$@"
+`
+	if err := os.Symlink(probe, filepath.Join(bin, "ffprobe")); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(bin, "ffmpeg")
+	if err := os.WriteFile(path, []byte(script), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	return path
+}
+
+func restoreMovie(t *testing.T, dir string) {
+	t.Helper()
+	if err := os.Rename(dir, dir+".used"); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Rename(dir+".original", dir); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestShortAudioUnboundStreamEnd(t *testing.T) {
+	if !audioSourceFD() {
+		t.Skip("requires Linux procfs")
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
+	defer cancel()
+	opts := shortAudioMovie(ctx, t)
+	opts.AudioTrackIndex = 0
+	ffmpeg, probe := realFFmpeg(t)
+	dir := filepath.Dir(opts.InputPath)
+	if err := os.Mkdir(dir+".other", 0o700); err != nil {
+		t.Fatal(err)
+	}
+	out, err := exec.CommandContext(ctx, ffmpeg, "-v", "error", "-i", opts.InputPath, "-map", "0:v:0",
+		"-map", "0:a:0", "-t", "6", "-c", "copy", filepath.Join(dir+".other", "movie.mkv")).CombinedOutput()
+	if err != nil {
+		t.Fatalf("short movie: %v: %s", err, out)
+	}
+	opts.FFmpegPath = unboundEncoder(t, ffmpeg, probe, dir, true)
+	release := occupyAudioOpens(t)
+	s, err := StartTranscode(ctx, opts)
+	release()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = s.Close() }()
+	waitForRun(ctx, t, s)
+	restoreMovie(t, dir)
+
+	// The local client still needs an empty segment past this run's end.
+	// Neither the manager nor a node should report that end for the file.
+	_, err = fetchSegment(ctx, s, 8, nil)
+	called := false
+	m := NewTranscodeManager()
+	m.StreamEndsFn = func() *StreamEndRecorder {
+		called = true
+		return nil
+	}
+	if !errors.Is(err, ErrPastEndOfStream) || !m.ServePastEndOfStream(ctx, httptest.NewRecorder(), s, 42, "seg_00008.ts", err) {
+		t.Fatalf("expected local end of stream, got %v", err)
+	}
+	if end, ok := s.LearnedStreamEnd(); ok || called {
+		t.Errorf("reported unbound end %+v, recorder called %v", end, called)
+	}
+	checkReboundEnd(ctx, t, s)
+}
+
+func checkReboundEnd(ctx context.Context, t *testing.T, s *TranscodeSession) {
+	t.Helper()
+	release := occupyAudioOpens(t)
+	err := s.Restart(ctx, 2, 1)
+	release()
+	if !errors.Is(err, fspath.ErrOpensBusy) || !s.pastEndOfStream(8) {
+		t.Fatalf("refused restart lost the local end: %v", err)
+	}
+	// Block the new encoder before it can learn an end of its own.
+	dir := s.Opts().OutputDir
+	writeRecoverySegmentFile(t, dir, "hold", "")
+	if err := s.Restart(ctx, 2, 1); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := s.LearnedStreamEnd(); ok || s.pastEndOfStream(8) {
+		t.Error("bound run inherited the shorter movie's end")
+	}
+	if err := os.Remove(filepath.Join(dir, "hold")); err != nil {
+		t.Fatal(err)
+	}
+	waitForRun(ctx, t, s)
+	if _, err := fetchSegment(ctx, s, 8, nil); err != nil {
+		t.Fatal(err)
+	}
+	if end, ok := s.LearnedStreamEnd(); !ok || end.Seconds < 29 {
+		t.Fatalf("missing bound end: %+v", end)
+	}
+}
+
+func TestShortAudioUnboundSubtitle(t *testing.T) {
+	if !audioSourceFD() {
+		t.Skip("requires Linux procfs")
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
+	defer cancel()
+	ffmpeg, _ := realFFmpeg(t)
+	opts := burnInTestOpts(t, ffmpeg, relayedTestSource(t, ffmpeg))
+	opts.TotalDuration, opts.SegmentDuration = 12, 2
+	stat := currentAudioRevision
+	currentAudioRevision = func(context.Context, string) (string, error) { return "", context.DeadlineExceeded }
+	s, err := StartTranscode(ctx, opts)
+	currentAudioRevision = stat
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = s.CloseProcess() }()
+	waitForRun(ctx, t, s)
+	checkStagedLine(t, s, "Second line")
+	sub := filepath.Join(t.TempDir(), "new.ass")
+	if err := os.WriteFile(sub, []byte(strings.ReplaceAll(burnInTestASS, "Second line", "Replacement line")), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	replacement := opts.InputPath + ".new.mkv"
+	out, err := exec.CommandContext(ctx, ffmpeg, "-v", "error", "-i", opts.InputPath, "-i", sub,
+		"-map", "0:v", "-map", "0:a", "-map", "1:s", "-map", "0:t", "-c", "copy", replacement).CombinedOutput()
+	if err != nil {
+		t.Fatalf("replacement: %v: %s", err, out)
+	}
+	if err := os.Rename(replacement, opts.InputPath); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Restart(ctx, 2, 1); !errors.Is(err, errAudioSourceUnavailable) {
+		if err == nil {
+			checkStagedLine(t, s, "Replacement line")
+		}
+		t.Fatalf("expected unsafe seek to be refused, got %v", err)
+	}
+	if marker, err := s.readOutputFile(shortAudioRecord); err != nil || len(marker) != 0 {
+		t.Fatalf("refusal lost marker: %v", err)
+	}
+	if _, err := s.GetSegment("seg_00000.ts"); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.CloseProcess(); err != nil {
+		t.Fatal(err)
+	}
+	opts.Reconstructed, opts.StartSegmentNumber, opts.SeekSeconds = true, 1, 2
+	next, err := StartReconstructTranscode(ctx, &AutoTranscodePipeline{base: opts}, TranscodeStartup{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = next.Close() }()
+	waitForRun(ctx, t, next)
+	checkStagedLine(t, next, "Replacement line")
+	if _, err := next.GetSegment("seg_00001.ts"); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func checkStagedLine(t *testing.T, s *TranscodeSession, line string) {
+	t.Helper()
+	opts := s.Opts()
+	data, err := os.ReadFile(opts.subtitleFilterInputPath)
+	if err != nil || opts.subtitleFilterFontsDir == "" || !bytes.Contains(data, []byte(line)) {
+		t.Fatalf("expected staged track with %q and fonts, got %s: %v", line, opts.subtitleFilterInputPath, err)
+	}
 }
 
 func checkUnboundRetry(ctx context.Context, t *testing.T, opts TranscodeOpts, first *TranscodeSession, mode string) {
