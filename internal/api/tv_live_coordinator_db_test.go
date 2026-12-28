@@ -64,12 +64,10 @@ func TestLiveTVAcrossReplicasDB(t *testing.T) {
 		t.Cleanup(db.Close)
 		viewer := *f
 		viewer.playback = playback.NewSessionManager(0, 0)
-		activity := &recordedActivityLog{}
-		server := serveLiveTestAPI(t, Dependencies{Config: cfg, DB: db, SecretCipher: cipher,
+		route := viewer.serveDelivery(Dependencies{Config: cfg, DB: db, SecretCipher: cipher,
 			ClientIPResolver: clientip.NewResolver([]*net.IPNet{loopback}), NodeID: name, PublicURL: "https://silo.example.test",
-			UserStoreProvider: pgstore.NewPostgresProvider(db), SessionMgr: viewer.playback, ActivityLogWriter: activity}, true)
-		viewer.url = server.URL
-		return &deliveryRoute{liveRoute: &viewer, activity: activity, client: server.Client()}, liveTVOfProcess
+			UserStoreProvider: pgstore.NewPostgresProvider(db), SessionMgr: viewer.playback}, true)
+		return route, liveTVOfProcess
 	}
 	first, owner := replica("first")
 	var started, again apiv2.TVLiveSession
@@ -93,9 +91,9 @@ func TestLiveTVAcrossReplicasDB(t *testing.T) {
 		t.Fatalf("second player past the shared account limit: %d", status)
 	}
 	segment := first.segmentOf(started.MasterURL)
-	if got := second.get(http.MethodGet, segment, "Range", "bytes=2-"); got.status != http.StatusPartialContent || got.body != "ta" {
-		t.Fatalf("forwarded segment range: %d %q", got.status, got.body)
-	}
+	second.checkSegmentRange(segment)
+	second.checkPlaybackEgress(started.ID, 2)
+	first.checkPlaybackEgress(started.ID, 0) // The owner sent the range only to its peer.
 	sessionPath := "/tv/sessions/" + string(started.ID)
 	if status := second.call(http.MethodPost, sessionPath+"/heartbeat", `{"is_paused":false}`, nil); status != http.StatusOK {
 		t.Fatalf("heartbeat on second replica: %d", status)
