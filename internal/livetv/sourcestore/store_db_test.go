@@ -1235,13 +1235,18 @@ func TestPlaylistRefreshKeepsChannelWhenDifferentHostCollidesDB(t *testing.T) {
 	}
 
 	// 7. After a restore (no stored locator), migrating a base-keyed row into a
-	// multi-host collision must not guess which host owns the old row.
+	// multi-host collision must not guess which host owns the old row, and must
+	// retire the ambiguous base key so a later single-host refresh for another
+	// station cannot inherit the restored row's ID, enabled flag, or overrides.
 	restored := f.playlist("host-collision-restored")
 	baseOnly, _ := livetv.ChannelKeys([]livetv.PlaylistEntry{one("acct1", "tok1")})
 	if _, err := f.store.ApplyLineup(ctx, restored.ID, restored.ConfigGeneration, livetv.Lineup{Channels: baseOnly}); err != nil {
 		t.Fatal(err)
 	}
 	restoredID := readAll(t, f, restored.ID, livetv.SourceChannelQuery{})[0].ID
+	if _, err := f.pool.Exec(ctx, `UPDATE tv_channels SET name = 'My Restored One', name_overridden = true, enabled = true WHERE id = $1`, restoredID); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := f.pool.Exec(ctx, `DELETE FROM tv_channel_locators WHERE channel_id = $1`, restoredID); err != nil {
 		t.Fatal(err)
 	}
@@ -1253,6 +1258,145 @@ func TestPlaylistRefreshKeepsChannelWhenDifferentHostCollidesDB(t *testing.T) {
 		if c.ID == restoredID && c.Present {
 			t.Fatalf("restored row without locator was guessed onto a host: %+v", c)
 		}
+	}
+	three := livetv.PlaylistEntry{
+		Name:    "Station Three",
+		GuideID: "three.example",
+		Address: livetv.NewSecret("https://three.example/hls/livestream/index.m3u8?token=tok3"),
+	}
+	thirdOnly, _ := livetv.ChannelKeys([]livetv.PlaylistEntry{three})
+	if _, err := f.store.ApplyLineup(ctx, restored.ID, restored.ConfigGeneration, livetv.Lineup{Channels: thirdOnly}); err != nil {
+		t.Fatal(err)
+	}
+	var sawThree, sawRestored bool
+	for _, c := range readAll(t, f, restored.ID, livetv.SourceChannelQuery{}) {
+		switch {
+		case c.ID == restoredID:
+			sawRestored = true
+			if c.Present || !c.Enabled || c.Name != "My Restored One" {
+				t.Fatalf("restored row was reused or altered by third host: %+v", c)
+			}
+		case c.SourceName == "Station Three":
+			sawThree = true
+			if c.ID == restoredID || !c.Present || c.Enabled || c.Name != "Station Three" {
+				t.Fatalf("third host inherited restored channel state: %+v", c)
+			}
+		}
+	}
+	if !sawRestored || !sawThree {
+		t.Fatalf("expected both retired restored row (%t) and new third host (%t)", sawRestored, sawThree)
+	}
+
+	// Control A: A restored base-keyed channel refreshed without a collision
+	// (including a single-host domain move) keeps its ID, override, and enabled
+	// switch normally.
+	normalRestore := f.playlist("host-collision-normal-restore")
+	if _, err := f.store.ApplyLineup(ctx, normalRestore.ID, normalRestore.ConfigGeneration, livetv.Lineup{Channels: baseOnly}); err != nil {
+		t.Fatal(err)
+	}
+	normalID := readAll(t, f, normalRestore.ID, livetv.SourceChannelQuery{})[0].ID
+	if _, err := f.pool.Exec(ctx, `UPDATE tv_channels SET name = 'My Normal Restored', name_overridden = true, enabled = true WHERE id = $1`, normalID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.pool.Exec(ctx, `DELETE FROM tv_channel_locators WHERE channel_id = $1`, normalID); err != nil {
+		t.Fatal(err)
+	}
+	migratedHost, _ := livetv.ChannelKeys([]livetv.PlaylistEntry{{
+		Name:    "Station One",
+		GuideID: "one.example",
+		Address: livetv.NewSecret("https://one-migrated.example/acct2/hls/livestream/index.m3u8?token=tok2"),
+	}})
+	if _, err := f.store.ApplyLineup(ctx, normalRestore.ID, normalRestore.ConfigGeneration, livetv.Lineup{Channels: migratedHost}); err != nil {
+		t.Fatal(err)
+	}
+	normalRows := readAll(t, f, normalRestore.ID, livetv.SourceChannelQuery{})
+	if len(normalRows) != 1 || normalRows[0].ID != normalID || normalRows[0].Name != "My Normal Restored" || !normalRows[0].Enabled || !normalRows[0].Present {
+		t.Fatalf("legitimate non-colliding restore lost channel assignment: %+v", normalRows)
+	}
+
+	// Control B: Already host-qualified rows survive a restore even when a
+	// colliding peer is absent on the first refresh back.
+	hostRestore := f.playlist("host-collision-host-restore")
+	if _, err := f.store.ApplyLineup(ctx, hostRestore.ID, hostRestore.ConfigGeneration, livetv.Lineup{Channels: both}); err != nil {
+		t.Fatal(err)
+	}
+	hostByName := map[string]livetv.SourceChannel{}
+	for _, c := range readAll(t, f, hostRestore.ID, livetv.SourceChannelQuery{}) {
+		hostByName[c.SourceName] = c
+	}
+	hostOneID, hostTwoID := hostByName["Station One"].ID, hostByName["Station Two"].ID
+	if _, err := f.pool.Exec(ctx, `UPDATE tv_channels SET name = 'My Host One', name_overridden = true, enabled = true WHERE id = $1`, hostOneID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.pool.Exec(ctx, `DELETE FROM tv_channel_locators WHERE channel_id = ANY($1)`, []string{hostOneID, hostTwoID}); err != nil {
+		t.Fatal(err)
+	}
+	oneOnlyAfterRestore, _ := livetv.ChannelKeys([]livetv.PlaylistEntry{one("acct3", "tok4")})
+	if _, err := f.store.ApplyLineup(ctx, hostRestore.ID, hostRestore.ConfigGeneration, livetv.Lineup{Channels: oneOnlyAfterRestore}); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range readAll(t, f, hostRestore.ID, livetv.SourceChannelQuery{}) {
+		switch c.ID {
+		case hostOneID:
+			if !c.Present || !c.Enabled || c.Name != "My Host One" {
+				t.Fatalf("restored host-qualified Station One lost assignment: %+v", c)
+			}
+		case hostTwoID:
+			if c.Present {
+				t.Fatalf("absent host-qualified Station Two should remain absent: %+v", c)
+			}
+		default:
+			t.Fatalf("unexpected channel created after host-qualified restore: %+v", c)
+		}
+	}
+
+	// Control C: A held refresh on a restored source must not retire the
+	// restored base key before a refresh is actually applied.
+	heldSrc := f.playlist("host-collision-held-restore")
+	fullEntries := make([]livetv.PlaylistEntry, 0, livetv.HoldMinAbsent+10)
+	fullEntries = append(fullEntries, one("acct1", "tok1"))
+	for i := range livetv.HoldMinAbsent + 9 {
+		fullEntries = append(fullEntries, livetv.PlaylistEntry{
+			Name:    fmt.Sprintf("Other %d", i),
+			GuideID: fmt.Sprintf("other-%d.example", i),
+			Address: livetv.NewSecret(fmt.Sprintf("https://other.example/live/ch-%d/index.m3u8", i)),
+		})
+	}
+	fullLineup, _ := livetv.ChannelKeys(fullEntries)
+	if _, err := f.store.ApplyLineup(ctx, heldSrc.ID, heldSrc.ConfigGeneration, livetv.Lineup{Channels: fullLineup}); err != nil {
+		t.Fatal(err)
+	}
+	var heldOneID string
+	for _, c := range readAll(t, f, heldSrc.ID, livetv.SourceChannelQuery{}) {
+		if c.SourceName == "Station One" {
+			heldOneID = c.ID
+			break
+		}
+	}
+	if _, err := f.pool.Exec(ctx, `UPDATE tv_channels SET name = 'My Held One', name_overridden = true, enabled = true WHERE id = $1`, heldOneID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.pool.Exec(ctx, `DELETE FROM tv_channel_locators WHERE channel_id IN (SELECT id FROM tv_channels WHERE source_id = $1)`, heldSrc.ID); err != nil {
+		t.Fatal(err)
+	}
+	var heldErr *livetv.HeldError
+	if _, err := f.store.ApplyLineup(ctx, heldSrc.ID, heldSrc.ConfigGeneration, livetv.Lineup{Channels: both}); !errors.As(err, &heldErr) || heldErr.Code != livetv.HeldShrank {
+		t.Fatalf("degraded colliding refresh was not held: %v", err)
+	}
+	if _, err := f.store.ApplyLineup(ctx, heldSrc.ID, heldSrc.ConfigGeneration, livetv.Lineup{Channels: fullLineup}); err != nil {
+		t.Fatal(err)
+	}
+	var recoveredHeld bool
+	for _, c := range readAll(t, f, heldSrc.ID, livetv.SourceChannelQuery{}) {
+		if c.ID == heldOneID {
+			recoveredHeld = true
+			if !c.Present || !c.Enabled || c.Name != "My Held One" {
+				t.Fatalf("held refresh prematurely retired restored base key: %+v", c)
+			}
+		}
+	}
+	if !recoveredHeld {
+		t.Fatalf("restored channel %s missing after recovery from hold", heldOneID)
 	}
 
 	// 8. Legacy query-only row upgrades directly to a host-qualified key when

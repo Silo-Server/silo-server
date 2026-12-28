@@ -221,8 +221,9 @@ upstream errors without exposing addresses.
 
 ### A playlist channel's identity
 
-`ChannelKeys` derives the identity of each entry independently, in this
-order.
+`ChannelKeys` derives each entry's identity in this order. Entries whose
+locator key does not collide across hosts are keyed independently of other
+entries.
 
 1. Channel ID attribute (`id:`).
 2. Stream ID digest (`loc:`).
@@ -240,9 +241,9 @@ Presentation parameters such as `quality=hd` preserve the directory, so
 `/live/101/index.m3u8?quality=hd` and `/live/102/index.m3u8?quality=hd`
 stay distinct when reordered.
 
-The key includes the remaining query parameters sorted by name. It excludes
-the scheme, authority, prior directories and the case insensitive
-credential names in `credentialParams`.
+The unqualified locator key includes the remaining query parameters sorted
+by name. It excludes the scheme, userinfo credentials, host, port, prior
+directories and the case insensitive credential names in `credentialParams`.
 
 `user`, `username`, `login`, `pass`, `password`, `pwd`, `token`,
 `access_token`, `auth`, `authorization`, `key`, `apikey`, `api_key`,
@@ -253,14 +254,20 @@ A credential in the distinguishing folder of a generic filename can still
 change that key. An explicit `channel-id` takes priority. When valid
 locator-keyed entries on more than one host share the same unqualified
 locator key, `ChannelKeys` disambiguates those colliding entries with their
-normalized hostname (excluding scheme, credentials and port) while leaving
-non-colliding entries host-independent. When adopting a corrected or
-host-disambiguated key, `sourcestore.resolveLegacyKeys` checks the previous
-encrypted locator against those identities, and keeps a channel on its
-existing host-qualified key if a colliding peer is later removed. Only a
-confirmed match can move the existing row, including its favorites and
-overrides. A missing or unreadable locator gives no evidence for a move. An
-occupied destination keeps its row. Conflicting reuse of the old key fails
+normalized hostname (still excluding scheme, userinfo credentials and port)
+while leaving non-colliding entries host-independent. When adopting a
+corrected or host-disambiguated key, `sourcestore.resolveLegacyKeys` checks
+the previous encrypted locator against those identities, and keeps a channel
+on its existing host-qualified key if a colliding peer is later removed. Only
+a confirmed match can move the existing row, including its favorites and
+overrides. A missing or unreadable locator gives no evidence for a move. When
+an unqualified base key becomes host-disambiguated and an existing row at
+that base key cannot be moved onto an unoccupied host-qualified key (such as
+after a restore without stored locators, or when its host-qualified key is
+already occupied), `resolveLegacyKeys` retires that row's base key to an
+unmatchable key so it goes absent and a later single-host refresh for another
+station cannot reuse its ID, enabled state or overrides. An occupied
+destination keeps its row. Conflicting reuse of a legacy query-only key fails
 the refresh. Reconciliation runs before the hold decision.
 
 `BoundKey` caps both lineup keys and XMLTV IDs at 512 bytes by substituting

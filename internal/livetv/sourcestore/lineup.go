@@ -365,6 +365,12 @@ func loadImported(ctx context.Context, tx pgx.Tx, where string, arg any, lock ..
 //  2. A row stored under an older query-only key or an unqualified base key
 //     that is now host-disambiguated moves to the key its stored encrypted
 //     address actually names, regardless of document order or account changes.
+//  3. When a base key becomes host-disambiguated and an existing row at that
+//     base key cannot be proven onto an unoccupied host-qualified key (for
+//     example, its stored locator is missing after a restore, unreadable, or
+//     its host-qualified key is already occupied), that row's base key is
+//     retired to an unmatchable key so a later single-host refresh for another
+//     station cannot reuse its ID, enabled state, or overrides.
 //
 // Never guess from a name, a guide ID or the first station listed. A missing
 // address (restore) proves nothing and an existing key wins. Keep c.key as
@@ -394,12 +400,23 @@ func (s *Store) resolveLegacyKeys(existing map[string]importedChannel, lineup *l
 	}
 
 	checked := map[string]string{}
-	reconcile := func(ch livetv.LineupChannel, oldKey string) error {
+	retire := func(old importedChannel) {
+		retired := livetv.BoundKey("retired:" + old.id)
+		delete(existing, old.key)
+		existing[retired] = old
+	}
+	reconcile := func(ch livetv.LineupChannel, oldKey string, retireAmbiguous bool) error {
 		if oldKey == "" {
 			return nil
 		}
 		old, ok := existing[oldKey]
-		if !ok || old.locator == "" || old.keyMethod != string(livetv.KeyLocator) {
+		if !ok || old.keyMethod != string(livetv.KeyLocator) {
+			return nil
+		}
+		if old.locator == "" {
+			if retireAmbiguous {
+				retire(old)
+			}
 			return nil
 		}
 		key, seen := checked[old.key]
@@ -409,6 +426,9 @@ func (s *Store) resolveLegacyKeys(existing map[string]importedChannel, lineup *l
 			checked[old.key] = key
 		}
 		if key == "" || key == old.key {
+			if retireAmbiguous {
+				retire(old)
+			}
 			return nil
 		}
 		if _, occupied := existing[key]; occupied {
@@ -418,6 +438,9 @@ func (s *Store) resolveLegacyKeys(existing map[string]importedChannel, lineup *l
 			if ch.Key == old.key {
 				return livetv.ErrUnsupportedSource
 			}
+			if retireAmbiguous {
+				retire(old)
+			}
 			return nil
 		}
 		delete(existing, old.key)
@@ -425,10 +448,10 @@ func (s *Store) resolveLegacyKeys(existing map[string]importedChannel, lineup *l
 		return nil
 	}
 	for _, ch := range lineup.Channels {
-		if err := reconcile(ch, ch.BaseKey); err != nil {
+		if err := reconcile(ch, ch.BaseKey, true); err != nil {
 			return err
 		}
-		if err := reconcile(ch, ch.LegacyKey); err != nil {
+		if err := reconcile(ch, ch.LegacyKey, false); err != nil {
 			return err
 		}
 	}
