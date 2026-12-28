@@ -33600,6 +33600,24 @@
       "value": "Mostra tutto"
     }
   ],
+  "web.admin.common.setupBanner.action": [
+    {
+      "type": 0,
+      "value": "Completa la configurazione"
+    }
+  ],
+  "web.admin.common.setupBanner.description": [
+    {
+      "type": 0,
+      "value": "Silo non cercherà online i tempi per saltare intro e titoli di coda finché la configurazione non sarà completata."
+    }
+  ],
+  "web.admin.common.setupBanner.title": [
+    {
+      "type": 0,
+      "value": "La configurazione non è completata"
+    }
+  ],
   "web.admin.common.subtitleAppearanceDialog.createsOverride": [
     {
       "type": 0,
@@ -195881,6 +195899,78 @@
       "value": "Crea l’account amministratore"
     }
   ],
+  "web.setup.choices.finish": [
+    {
+      "type": 0,
+      "value": "Completa la configurazione"
+    }
+  ],
+  "web.setup.choices.lede": [
+    {
+      "type": 0,
+      "value": "Puoi modificare ognuna di queste opzioni in seguito in Admin."
+    }
+  ],
+  "web.setup.choices.loadFailed": [
+    {
+      "type": 0,
+      "value": "Impossibile caricare le impostazioni del server."
+    }
+  ],
+  "web.setup.choices.onlineDescription": [
+    {
+      "type": 0,
+      "value": "Silo cerca quando iniziano e finiscono intro, riassunti e titoli di coda. Invia gli ID di film e serie, non i nomi dei file, a servizi online come TheIntroDB."
+    }
+  ],
+  "web.setup.choices.onlineLabel": [
+    {
+      "type": 0,
+      "value": "Salta intro e titoli di coda"
+    }
+  ],
+  "web.setup.choices.pushDescription": [
+    {
+      "type": 0,
+      "value": "Invia notifiche alle app iOS e Android tramite il relay di Silo."
+    }
+  ],
+  "web.setup.choices.pushLabel": [
+    {
+      "type": 0,
+      "value": "Notifiche sui dispositivi mobili"
+    }
+  ],
+  "web.setup.choices.reload": [
+    {
+      "type": 0,
+      "value": "Carica le impostazioni più recenti"
+    }
+  ],
+  "web.setup.choices.saveFailed": [
+    {
+      "type": 0,
+      "value": "Impossibile salvare le tue scelte."
+    }
+  ],
+  "web.setup.choices.shareLabel": [
+    {
+      "type": 0,
+      "value": "Condividi i tempi di salto con Silo"
+    }
+  ],
+  "web.setup.choices.shareWhen": [
+    {
+      "type": 0,
+      "value": "Questa opzione si applica dopo che hai installato un plugin che condivide i tempi di salto, come il plugin dei marcatori di Silo."
+    }
+  ],
+  "web.setup.choices.title": [
+    {
+      "type": 0,
+      "value": "Alcune scelte"
+    }
+  ],
   "web.setup.connect.addressDescription": [
     {
       "type": 0,
@@ -196395,6 +196485,337 @@
       "value": "Aggiungi i tuoi contenuti"
     }
   ],
+  "web.setup.media.add": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Aggiungi "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " libreria"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Aggiungi "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " di librerie"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Aggiungi "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " librerie"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.setup.media.addFailed": [
+    {
+      "type": 0,
+      "value": "Impossibile aggiungere questa libreria."
+    }
+  ],
+  "web.setup.media.adding": [
+    {
+      "type": 0,
+      "value": "Aggiunta…"
+    }
+  ],
+  "web.setup.media.checkAgain": [
+    {
+      "type": 0,
+      "value": "Controlla di nuovo"
+    }
+  ],
+  "web.setup.media.chooseFolder": [
+    {
+      "type": 0,
+      "value": "Scegli una cartella"
+    }
+  ],
+  "web.setup.media.continueWithout": [
+    {
+      "type": 0,
+      "value": "Continua senza aggiungere"
+    }
+  ],
+  "web.setup.media.emptyBody": [
+    {
+      "type": 0,
+      "value": "Se i tuoi file si trovano direttamente in questa cartella, usala così com’è. Se ti aspettavi delle cartelle qui, controlla il percorso MEDIA_ROOT nel file .env."
+    }
+  ],
+  "web.setup.media.emptyTitle": [
+    {
+      "type": 0,
+      "value": "Nessuna cartella in "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    }
+  ],
+  "web.setup.media.folderUnreadable": [
+    {
+      "type": 0,
+      "value": "Silo non può leggere questa cartella. Verifica che l’account con cui viene eseguito (PUID e PGID) abbia accesso."
+    }
+  ],
+  "web.setup.media.foundIn": [
+    {
+      "type": 0,
+      "value": "Cartelle in "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    }
+  ],
+  "web.setup.media.includeFolder": [
+    {
+      "type": 0,
+      "value": "Aggiungi "
+    },
+    {
+      "type": 1,
+      "value": "folder"
+    }
+  ],
+  "web.setup.media.language": [
+    {
+      "type": 0,
+      "value": "Titoli e descrizioni in"
+    }
+  ],
+  "web.setup.media.languageHint": [
+    {
+      "type": 0,
+      "value": "La scansione inizia non appena aggiungi una libreria. Se modifichi questa opzione in seguito, tutto dovrà essere scaricato di nuovo."
+    }
+  ],
+  "web.setup.media.later": [
+    {
+      "type": 0,
+      "value": "Aggiungi contenuti più tardi"
+    }
+  ],
+  "web.setup.media.lede": [
+    {
+      "type": 0,
+      "value": "Scegli le cartelle che Silo deve analizzare. Silo legge soltanto i tuoi file e non li modifica, sposta o elimina mai."
+    }
+  ],
+  "web.setup.media.librariesFailed": [
+    {
+      "type": 0,
+      "value": "Impossibile caricare le tue librerie."
+    }
+  ],
+  "web.setup.media.loadFailed": [
+    {
+      "type": 0,
+      "value": "Impossibile leggere le cartelle su questo server."
+    }
+  ],
+  "web.setup.media.looking": [
+    {
+      "type": 0,
+      "value": "Ricerca delle cartelle multimediali…"
+    }
+  ],
+  "web.setup.media.metadataMissing": [
+    {
+      "type": 0,
+      "value": "Le librerie che aggiungi ora potrebbero inizialmente non avere locandine o descrizioni, perché i plugin che le trovano non sono ancora installati. Silo scarica questi plugin al primo avvio, che richiede una connessione a internet."
+    }
+  ],
+  "web.setup.media.missingBody": [
+    {
+      "type": 0,
+      "value": "Se Silo è eseguito in Docker, imposta MEDIA_ROOT nel file .env sulla cartella del server che contiene i tuoi contenuti, poi ricrea il container. Se i contenuti sono montati altrove, scegli quella cartella."
+    }
+  ],
+  "web.setup.media.missingTitle": [
+    {
+      "type": 0,
+      "value": "Nessuna cartella multimediale trovata"
+    }
+  ],
+  "web.setup.media.moreFolders": [
+    {
+      "type": 0,
+      "value": "Sono elencate solo le prime "
+    },
+    {
+      "type": 1,
+      "value": "count"
+    },
+    {
+      "type": 0,
+      "value": " cartelle. Scegli una cartella per aggiungerne altre."
+    }
+  ],
+  "web.setup.media.nameLabel": [
+    {
+      "type": 0,
+      "value": "Nome della libreria per "
+    },
+    {
+      "type": 1,
+      "value": "folder"
+    }
+  ],
+  "web.setup.media.nameMissing": [
+    {
+      "type": 0,
+      "value": "Inserisci un nome."
+    }
+  ],
+  "web.setup.media.overlaps": [
+    {
+      "type": 0,
+      "value": "Questa cartella si sovrappone a "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": ". Scegline una."
+    }
+  ],
+  "web.setup.media.restart": [
+    {
+      "type": 0,
+      "value": "Riavvia Silo"
+    }
+  ],
+  "web.setup.media.storageLocal": [
+    {
+      "type": 0,
+      "value": "Locandine e immagini vengono salvate su questo server. "
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "Usa S3"
+        }
+      ]
+    }
+  ],
+  "web.setup.media.storageRestartBody": [
+    {
+      "type": 0,
+      "value": "Potrai aggiungere le librerie dopo il riavvio, così le loro immagini verranno salvate nel posto giusto."
+    }
+  ],
+  "web.setup.media.storageRestartTitle": [
+    {
+      "type": 0,
+      "value": "Riavvia Silo per usare il nuovo spazio di archiviazione"
+    }
+  ],
+  "web.setup.media.storageS3": [
+    {
+      "type": 0,
+      "value": "Locandine e immagini vengono salvate nel tuo spazio di archiviazione S3."
+    }
+  ],
+  "web.setup.media.storageUnknown": [
+    {
+      "type": 0,
+      "value": "Impossibile verificare dove verranno salvate le immagini, quindi non è ancora possibile aggiungere librerie."
+    }
+  ],
+  "web.setup.media.title": [
+    {
+      "type": 0,
+      "value": "Aggiungi i tuoi contenuti"
+    }
+  ],
+  "web.setup.media.typeLabel": [
+    {
+      "type": 0,
+      "value": "Tipo di contenuti in "
+    },
+    {
+      "type": 1,
+      "value": "folder"
+    }
+  ],
+  "web.setup.media.typeMissing": [
+    {
+      "type": 0,
+      "value": "Scegli cosa contiene questa cartella."
+    }
+  ],
+  "web.setup.media.typePlaceholder": [
+    {
+      "type": 0,
+      "value": "Cosa contiene?"
+    }
+  ],
+  "web.setup.media.unreadableBody": [
+    {
+      "type": 0,
+      "value": "Imposta PUID e PGID nel file .env su un account che può leggere i tuoi contenuti, poi ricrea il container."
+    }
+  ],
+  "web.setup.media.unreadableTitle": [
+    {
+      "type": 0,
+      "value": "Silo non può leggere "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    }
+  ],
+  "web.setup.media.useRoot": [
+    {
+      "type": 0,
+      "value": "Usa "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    }
+  ],
   "web.setup.playback.allow4kDescription": [
     {
       "type": 0,
@@ -196573,6 +196994,30 @@
       "value": "Transcodifica video"
     }
   ],
+  "web.setup.progress.account": [
+    {
+      "type": 0,
+      "value": "Account"
+    }
+  ],
+  "web.setup.progress.choices": [
+    {
+      "type": 0,
+      "value": "Scelte"
+    }
+  ],
+  "web.setup.progress.label": [
+    {
+      "type": 0,
+      "value": "Avanzamento della configurazione"
+    }
+  ],
+  "web.setup.progress.media": [
+    {
+      "type": 0,
+      "value": "Contenuti"
+    }
+  ],
   "web.setup.rail.account": [
     {
       "type": 0,
@@ -196631,6 +197076,216 @@
     {
       "type": 0,
       "value": "Sottotitoli"
+    }
+  ],
+  "web.setup.ready.addLibrary": [
+    {
+      "type": 0,
+      "value": "Aggiungi una libreria"
+    }
+  ],
+  "web.setup.ready.copied": [
+    {
+      "type": 0,
+      "value": "Indirizzo copiato"
+    }
+  ],
+  "web.setup.ready.copyAddress": [
+    {
+      "type": 0,
+      "value": "Copia indirizzo"
+    }
+  ],
+  "web.setup.ready.deviceBody": [
+    {
+      "type": 0,
+      "value": "Installa l’app Silo, inserisci questo indirizzo e accedi con l’account che hai appena creato."
+    }
+  ],
+  "web.setup.ready.deviceLocalhost": [
+    {
+      "type": 0,
+      "value": "Sei sul server stesso, quindi l’indirizzo di questo browser non funzionerà su altri dispositivi. Nell’app, usa l’indirizzo IP del server nella tua rete con la porta "
+    },
+    {
+      "type": 1,
+      "value": "port"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.setup.ready.deviceTitle": [
+    {
+      "type": 0,
+      "value": "Guarda su telefono, tablet o TV"
+    }
+  ],
+  "web.setup.ready.goHome": [
+    {
+      "type": 0,
+      "value": "Vai alla Home"
+    }
+  ],
+  "web.setup.ready.ledeDone": [
+    {
+      "type": 0,
+      "value": "I tuoi contenuti sono pronti. È ora di guardare qualcosa."
+    }
+  ],
+  "web.setup.ready.ledeNoLibraries": [
+    {
+      "type": 0,
+      "value": "Manca solo qualcosa da guardare. Aggiungi una libreria quando i tuoi contenuti sono pronti."
+    }
+  ],
+  "web.setup.ready.ledeNothingFound": [
+    {
+      "type": 0,
+      "value": "Silo non ha ancora trovato alcun titolo. Controlla le tue librerie qui sotto."
+    }
+  ],
+  "web.setup.ready.ledeScanning": [
+    {
+      "type": 0,
+      "value": "Silo sta analizzando i tuoi contenuti. Puoi iniziare a guardare non appena compaiono i titoli."
+    }
+  ],
+  "web.setup.ready.librariesTitle": [
+    {
+      "type": 0,
+      "value": "Le tue librerie"
+    }
+  ],
+  "web.setup.ready.nextDownloads": [
+    {
+      "type": 0,
+      "value": "Consenti i download"
+    }
+  ],
+  "web.setup.ready.nextDownloadsDetail": [
+    {
+      "type": 0,
+      "value": "Salva film e serie da guardare offline"
+    }
+  ],
+  "web.setup.ready.nextGraphics": [
+    {
+      "type": 0,
+      "value": "Usa la tua scheda grafica"
+    }
+  ],
+  "web.setup.ready.nextGraphicsDetail": [
+    {
+      "type": 0,
+      "value": "Silo non ne ha trovata una, quindi converte i video con il processore"
+    }
+  ],
+  "web.setup.ready.nextHistory": [
+    {
+      "type": 0,
+      "value": "Importa la cronologia di visione"
+    }
+  ],
+  "web.setup.ready.nextHistoryDetail": [
+    {
+      "type": 0,
+      "value": "Da Plex, Jellyfin o Emby"
+    }
+  ],
+  "web.setup.ready.nextInvite": [
+    {
+      "type": 0,
+      "value": "Invita altre persone"
+    }
+  ],
+  "web.setup.ready.nextInviteDetail": [
+    {
+      "type": 0,
+      "value": "Dai a ognuno il proprio account"
+    }
+  ],
+  "web.setup.ready.nextRemote": [
+    {
+      "type": 0,
+      "value": "Guarda fuori casa"
+    }
+  ],
+  "web.setup.ready.nextRemoteDetail": [
+    {
+      "type": 0,
+      "value": "Imposta l’indirizzo da usare fuori dalla tua rete"
+    }
+  ],
+  "web.setup.ready.nextSubtitles": [
+    {
+      "type": 0,
+      "value": "Trova i sottotitoli mancanti"
+    }
+  ],
+  "web.setup.ready.nextSubtitlesDetail": [
+    {
+      "type": 0,
+      "value": "Collega OpenSubtitles, SubDL o SubSource"
+    }
+  ],
+  "web.setup.ready.nextTitle": [
+    {
+      "type": 0,
+      "value": "Quando vuoi"
+    }
+  ],
+  "web.setup.ready.scanDone": [
+    {
+      "type": 0,
+      "value": "Scansione completata"
+    }
+  ],
+  "web.setup.ready.scanNone": [
+    {
+      "type": 0,
+      "value": "Non ancora analizzata"
+    }
+  ],
+  "web.setup.ready.scanNow": [
+    {
+      "type": 0,
+      "value": "Analizza ora"
+    }
+  ],
+  "web.setup.ready.scanPercent": [
+    {
+      "type": 0,
+      "value": "Scansione: "
+    },
+    {
+      "type": 1,
+      "value": "percent"
+    }
+  ],
+  "web.setup.ready.scanQueued": [
+    {
+      "type": 0,
+      "value": "In attesa di scansione"
+    }
+  ],
+  "web.setup.ready.scanRunning": [
+    {
+      "type": 0,
+      "value": "Scansione…"
+    }
+  ],
+  "web.setup.ready.waitingForPosters": [
+    {
+      "type": 0,
+      "value": "Le locandine compaiono qui man mano che Silo trova i tuoi titoli."
+    }
+  ],
+  "web.setup.ready.watch": [
+    {
+      "type": 0,
+      "value": "Inizia a guardare"
     }
   ],
   "web.setup.server.footnote": [

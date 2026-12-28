@@ -36716,6 +36716,24 @@
       "value": "Переглянути все"
     }
   ],
+  "web.admin.common.setupBanner.action": [
+    {
+      "type": 0,
+      "value": "Завершити налаштування"
+    }
+  ],
+  "web.admin.common.setupBanner.description": [
+    {
+      "type": 0,
+      "value": "Silo не шукатиме в інтернеті час для пропуску заставок і титрів, доки налаштування не буде завершено."
+    }
+  ],
+  "web.admin.common.setupBanner.title": [
+    {
+      "type": 0,
+      "value": "Налаштування не завершено"
+    }
+  ],
   "web.admin.common.subtitleAppearanceDialog.createsOverride": [
     {
       "type": 0,
@@ -211738,6 +211756,78 @@
       "value": "Створіть обліковий запис адміністратора"
     }
   ],
+  "web.setup.choices.finish": [
+    {
+      "type": 0,
+      "value": "Завершити налаштування"
+    }
+  ],
+  "web.setup.choices.lede": [
+    {
+      "type": 0,
+      "value": "Будь-який із цих параметрів можна змінити пізніше в розділі адміністрування."
+    }
+  ],
+  "web.setup.choices.loadFailed": [
+    {
+      "type": 0,
+      "value": "Не вдалося завантажити налаштування сервера."
+    }
+  ],
+  "web.setup.choices.onlineDescription": [
+    {
+      "type": 0,
+      "value": "Silo шукає, коли починаються й закінчуються заставки, огляди попередніх подій і титри. В онлайн-сервіси, як-от TheIntroDB, надсилаються ідентифікатори фільмів і серіалів, а не назви файлів."
+    }
+  ],
+  "web.setup.choices.onlineLabel": [
+    {
+      "type": 0,
+      "value": "Пропускати заставки й титри"
+    }
+  ],
+  "web.setup.choices.pushDescription": [
+    {
+      "type": 0,
+      "value": "Надсилає сповіщення в застосунки для iOS і Android через ретранслятор Silo."
+    }
+  ],
+  "web.setup.choices.pushLabel": [
+    {
+      "type": 0,
+      "value": "Сповіщення на мобільних пристроях"
+    }
+  ],
+  "web.setup.choices.reload": [
+    {
+      "type": 0,
+      "value": "Завантажити останні налаштування"
+    }
+  ],
+  "web.setup.choices.saveFailed": [
+    {
+      "type": 0,
+      "value": "Не вдалося зберегти ваш вибір."
+    }
+  ],
+  "web.setup.choices.shareLabel": [
+    {
+      "type": 0,
+      "value": "Ділитися часом пропуску із Silo"
+    }
+  ],
+  "web.setup.choices.shareWhen": [
+    {
+      "type": 0,
+      "value": "Це діятиме, щойно ви встановите плагін, який ділиться часом пропуску, наприклад власний плагін міток Silo."
+    }
+  ],
+  "web.setup.choices.title": [
+    {
+      "type": 0,
+      "value": "Кілька параметрів"
+    }
+  ],
   "web.setup.connect.addressDescription": [
     {
       "type": 0,
@@ -212264,6 +212354,356 @@
       "value": "Додайте свої медіа"
     }
   ],
+  "web.setup.media.add": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Додати "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " бібліотеку"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Додати "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " бібліотеки"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Додати "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " бібліотек"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Додати "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " бібліотеки"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.setup.media.addFailed": [
+    {
+      "type": 0,
+      "value": "Не вдалося додати цю бібліотеку."
+    }
+  ],
+  "web.setup.media.adding": [
+    {
+      "type": 0,
+      "value": "Додавання…"
+    }
+  ],
+  "web.setup.media.checkAgain": [
+    {
+      "type": 0,
+      "value": "Перевірити ще раз"
+    }
+  ],
+  "web.setup.media.chooseFolder": [
+    {
+      "type": 0,
+      "value": "Вибрати папку"
+    }
+  ],
+  "web.setup.media.continueWithout": [
+    {
+      "type": 0,
+      "value": "Продовжити без додавання"
+    }
+  ],
+  "web.setup.media.emptyBody": [
+    {
+      "type": 0,
+      "value": "Якщо ваші файли лежать прямо в цій папці, використайте її як є. Якщо ви очікували побачити тут папки, перевірте шлях MEDIA_ROOT у файлі .env."
+    }
+  ],
+  "web.setup.media.emptyTitle": [
+    {
+      "type": 0,
+      "value": "У "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": " немає папок"
+    }
+  ],
+  "web.setup.media.folderUnreadable": [
+    {
+      "type": 0,
+      "value": "Silo не може прочитати цю папку. Перевірте, чи має доступ обліковий запис, від імені якого він працює (PUID і PGID)."
+    }
+  ],
+  "web.setup.media.foundIn": [
+    {
+      "type": 0,
+      "value": "Папки в "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    }
+  ],
+  "web.setup.media.includeFolder": [
+    {
+      "type": 0,
+      "value": "Додати "
+    },
+    {
+      "type": 1,
+      "value": "folder"
+    }
+  ],
+  "web.setup.media.language": [
+    {
+      "type": 0,
+      "value": "Мова назв і описів"
+    }
+  ],
+  "web.setup.media.languageHint": [
+    {
+      "type": 0,
+      "value": "Сканування починається, щойно ви додаєте бібліотеку. Якщо змінити це пізніше, усі дані доведеться отримати заново."
+    }
+  ],
+  "web.setup.media.later": [
+    {
+      "type": 0,
+      "value": "Додати медіа пізніше"
+    }
+  ],
+  "web.setup.media.lede": [
+    {
+      "type": 0,
+      "value": "Виберіть папки, які має сканувати Silo. Він лише читає ваші файли й ніколи не змінює, не переміщує і не видаляє їх."
+    }
+  ],
+  "web.setup.media.librariesFailed": [
+    {
+      "type": 0,
+      "value": "Не вдалося завантажити ваші бібліотеки."
+    }
+  ],
+  "web.setup.media.loadFailed": [
+    {
+      "type": 0,
+      "value": "Не вдалося прочитати папки на цьому сервері."
+    }
+  ],
+  "web.setup.media.looking": [
+    {
+      "type": 0,
+      "value": "Пошук папок із медіа…"
+    }
+  ],
+  "web.setup.media.metadataMissing": [
+    {
+      "type": 0,
+      "value": "Бібліотеки, які ви додасте зараз, спершу можуть не мати постерів чи описів, бо плагіни, що їх знаходять, ще не встановлено. Silo завантажує ці плагіни під час першого запуску, для чого потрібне з’єднання з інтернетом."
+    }
+  ],
+  "web.setup.media.missingBody": [
+    {
+      "type": 0,
+      "value": "Якщо Silo працює в Docker, укажіть у MEDIA_ROOT у файлі .env папку на сервері, де зберігаються ваші медіа, а потім створіть контейнер заново. Якщо ваші медіа змонтовано в іншому місці, виберіть ту папку."
+    }
+  ],
+  "web.setup.media.missingTitle": [
+    {
+      "type": 0,
+      "value": "Папку з медіа не знайдено"
+    }
+  ],
+  "web.setup.media.moreFolders": [
+    {
+      "type": 0,
+      "value": "Показано лише перші "
+    },
+    {
+      "type": 1,
+      "value": "count"
+    },
+    {
+      "type": 0,
+      "value": " папок. Щоб додати інші, виберіть папку."
+    }
+  ],
+  "web.setup.media.nameLabel": [
+    {
+      "type": 0,
+      "value": "Назва бібліотеки для "
+    },
+    {
+      "type": 1,
+      "value": "folder"
+    }
+  ],
+  "web.setup.media.nameMissing": [
+    {
+      "type": 0,
+      "value": "Введіть назву."
+    }
+  ],
+  "web.setup.media.overlaps": [
+    {
+      "type": 0,
+      "value": "Ця папка перетинається з "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": ". Виберіть одну з них."
+    }
+  ],
+  "web.setup.media.restart": [
+    {
+      "type": 0,
+      "value": "Перезапустити Silo"
+    }
+  ],
+  "web.setup.media.storageLocal": [
+    {
+      "type": 0,
+      "value": "Постери й обкладинки зберігаються на цьому сервері. "
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "Використовувати S3"
+        }
+      ]
+    }
+  ],
+  "web.setup.media.storageRestartBody": [
+    {
+      "type": 0,
+      "value": "Бібліотеки можна буде додати після перезапуску, щоб їхні обкладинки потрапили в правильне місце."
+    }
+  ],
+  "web.setup.media.storageRestartTitle": [
+    {
+      "type": 0,
+      "value": "Перезапустіть Silo, щоб використовувати нове сховище"
+    }
+  ],
+  "web.setup.media.storageS3": [
+    {
+      "type": 0,
+      "value": "Постери й обкладинки зберігаються у вашому сховищі S3."
+    }
+  ],
+  "web.setup.media.storageUnknown": [
+    {
+      "type": 0,
+      "value": "Не вдалося перевірити, де зберігатимуться обкладинки, тому бібліотеки поки не можна додати."
+    }
+  ],
+  "web.setup.media.title": [
+    {
+      "type": 0,
+      "value": "Додайте свої медіа"
+    }
+  ],
+  "web.setup.media.typeLabel": [
+    {
+      "type": 0,
+      "value": "Тип медіа в "
+    },
+    {
+      "type": 1,
+      "value": "folder"
+    }
+  ],
+  "web.setup.media.typeMissing": [
+    {
+      "type": 0,
+      "value": "Виберіть, що містить ця папка."
+    }
+  ],
+  "web.setup.media.typePlaceholder": [
+    {
+      "type": 0,
+      "value": "Що тут?"
+    }
+  ],
+  "web.setup.media.unreadableBody": [
+    {
+      "type": 0,
+      "value": "Укажіть у PUID і PGID у файлі .env обліковий запис, який може читати ваші медіа, а потім створіть контейнер заново."
+    }
+  ],
+  "web.setup.media.unreadableTitle": [
+    {
+      "type": 0,
+      "value": "Silo не може прочитати "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    }
+  ],
+  "web.setup.media.useRoot": [
+    {
+      "type": 0,
+      "value": "Використати "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    }
+  ],
   "web.setup.playback.allow4kDescription": [
     {
       "type": 0,
@@ -212442,6 +212882,30 @@
       "value": "Транскодування відео"
     }
   ],
+  "web.setup.progress.account": [
+    {
+      "type": 0,
+      "value": "Обліковий запис"
+    }
+  ],
+  "web.setup.progress.choices": [
+    {
+      "type": 0,
+      "value": "Параметри"
+    }
+  ],
+  "web.setup.progress.label": [
+    {
+      "type": 0,
+      "value": "Хід налаштування"
+    }
+  ],
+  "web.setup.progress.media": [
+    {
+      "type": 0,
+      "value": "Медіа"
+    }
+  ],
   "web.setup.rail.account": [
     {
       "type": 0,
@@ -212500,6 +212964,216 @@
     {
       "type": 0,
       "value": "Субтитри"
+    }
+  ],
+  "web.setup.ready.addLibrary": [
+    {
+      "type": 0,
+      "value": "Додати бібліотеку"
+    }
+  ],
+  "web.setup.ready.copied": [
+    {
+      "type": 0,
+      "value": "Адресу скопійовано"
+    }
+  ],
+  "web.setup.ready.copyAddress": [
+    {
+      "type": 0,
+      "value": "Копіювати адресу"
+    }
+  ],
+  "web.setup.ready.deviceBody": [
+    {
+      "type": 0,
+      "value": "Установіть застосунок Silo, введіть цю адресу й увійдіть з обліковим записом, який ви щойно створили."
+    }
+  ],
+  "web.setup.ready.deviceLocalhost": [
+    {
+      "type": 0,
+      "value": "Ви працюєте безпосередньо на сервері, тому адреса в цьому браузері не працюватиме на інших пристроях. У застосунку використовуйте IP-адресу сервера у вашій мережі з портом "
+    },
+    {
+      "type": 1,
+      "value": "port"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.setup.ready.deviceTitle": [
+    {
+      "type": 0,
+      "value": "Дивіться на телефоні, планшеті чи телевізорі"
+    }
+  ],
+  "web.setup.ready.goHome": [
+    {
+      "type": 0,
+      "value": "Перейти на Головну"
+    }
+  ],
+  "web.setup.ready.ledeDone": [
+    {
+      "type": 0,
+      "value": "Ваші медіа додано. Час щось подивитися."
+    }
+  ],
+  "web.setup.ready.ledeNoLibraries": [
+    {
+      "type": 0,
+      "value": "Бракує лише того, що дивитися. Додайте бібліотеку, коли ваші медіа будуть готові."
+    }
+  ],
+  "web.setup.ready.ledeNothingFound": [
+    {
+      "type": 0,
+      "value": "Silo поки не знайшов жодного фільму чи серіалу. Перевірте свої бібліотеки нижче."
+    }
+  ],
+  "web.setup.ready.ledeScanning": [
+    {
+      "type": 0,
+      "value": "Silo сканує ваші медіа. Почати перегляд можна, щойно з’являться перші фільми чи серіали."
+    }
+  ],
+  "web.setup.ready.librariesTitle": [
+    {
+      "type": 0,
+      "value": "Ваші бібліотеки"
+    }
+  ],
+  "web.setup.ready.nextDownloads": [
+    {
+      "type": 0,
+      "value": "Дозволити завантаження"
+    }
+  ],
+  "web.setup.ready.nextDownloadsDetail": [
+    {
+      "type": 0,
+      "value": "Зберігайте фільми й серіали для перегляду офлайн"
+    }
+  ],
+  "web.setup.ready.nextGraphics": [
+    {
+      "type": 0,
+      "value": "Використовувати відеокарту"
+    }
+  ],
+  "web.setup.ready.nextGraphicsDetail": [
+    {
+      "type": 0,
+      "value": "Silo не вдалося її знайти, тому відео перетворюється на процесорі"
+    }
+  ],
+  "web.setup.ready.nextHistory": [
+    {
+      "type": 0,
+      "value": "Перенести історію переглядів"
+    }
+  ],
+  "web.setup.ready.nextHistoryDetail": [
+    {
+      "type": 0,
+      "value": "З Plex, Jellyfin або Emby"
+    }
+  ],
+  "web.setup.ready.nextInvite": [
+    {
+      "type": 0,
+      "value": "Запросити людей"
+    }
+  ],
+  "web.setup.ready.nextInviteDetail": [
+    {
+      "type": 0,
+      "value": "Дайте кожному власний обліковий запис"
+    }
+  ],
+  "web.setup.ready.nextRemote": [
+    {
+      "type": 0,
+      "value": "Дивитися поза домом"
+    }
+  ],
+  "web.setup.ready.nextRemoteDetail": [
+    {
+      "type": 0,
+      "value": "Укажіть адресу, яку використовують поза вашою мережею"
+    }
+  ],
+  "web.setup.ready.nextSubtitles": [
+    {
+      "type": 0,
+      "value": "Знайти відсутні субтитри"
+    }
+  ],
+  "web.setup.ready.nextSubtitlesDetail": [
+    {
+      "type": 0,
+      "value": "Під’єднайте OpenSubtitles, SubDL або SubSource"
+    }
+  ],
+  "web.setup.ready.nextTitle": [
+    {
+      "type": 0,
+      "value": "Коли будете готові"
+    }
+  ],
+  "web.setup.ready.scanDone": [
+    {
+      "type": 0,
+      "value": "Проскановано"
+    }
+  ],
+  "web.setup.ready.scanNone": [
+    {
+      "type": 0,
+      "value": "Ще не проскановано"
+    }
+  ],
+  "web.setup.ready.scanNow": [
+    {
+      "type": 0,
+      "value": "Сканувати зараз"
+    }
+  ],
+  "web.setup.ready.scanPercent": [
+    {
+      "type": 0,
+      "value": "Сканування, "
+    },
+    {
+      "type": 1,
+      "value": "percent"
+    }
+  ],
+  "web.setup.ready.scanQueued": [
+    {
+      "type": 0,
+      "value": "Очікує сканування"
+    }
+  ],
+  "web.setup.ready.scanRunning": [
+    {
+      "type": 0,
+      "value": "Сканування…"
+    }
+  ],
+  "web.setup.ready.waitingForPosters": [
+    {
+      "type": 0,
+      "value": "Постери з’являтимуться тут, щойно Silo знаходитиме ваші фільми й серіали."
+    }
+  ],
+  "web.setup.ready.watch": [
+    {
+      "type": 0,
+      "value": "Почати перегляд"
     }
   ],
   "web.setup.server.footnote": [

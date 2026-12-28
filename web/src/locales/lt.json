@@ -37160,6 +37160,24 @@
       "value": "Rodyti viską"
     }
   ],
+  "web.admin.common.setupBanner.action": [
+    {
+      "type": 0,
+      "value": "Užbaigti sąranką"
+    }
+  ],
+  "web.admin.common.setupBanner.description": [
+    {
+      "type": 0,
+      "value": "Kol sąranka nebus baigta, „Silo“ neieškos įžangos ir titrų praleidimo laikų internete."
+    }
+  ],
+  "web.admin.common.setupBanner.title": [
+    {
+      "type": 0,
+      "value": "Sąranka nebaigta"
+    }
+  ],
   "web.admin.common.subtitleAppearanceDialog.createsOverride": [
     {
       "type": 0,
@@ -214223,6 +214241,78 @@
       "value": "Sukurkite administratoriaus paskyrą"
     }
   ],
+  "web.setup.choices.finish": [
+    {
+      "type": 0,
+      "value": "Užbaigti sąranką"
+    }
+  ],
+  "web.setup.choices.lede": [
+    {
+      "type": 0,
+      "value": "Bet kurį iš šių nustatymų vėliau galėsite pakeisti skiltyje „Administravimas“."
+    }
+  ],
+  "web.setup.choices.loadFailed": [
+    {
+      "type": 0,
+      "value": "Nepavyko įkelti serverio nustatymų."
+    }
+  ],
+  "web.setup.choices.onlineDescription": [
+    {
+      "type": 0,
+      "value": "„Silo“ ieško, kada prasideda ir baigiasi įžangos, santraukos ir titrai. Internetinėms paslaugoms, pvz., „TheIntroDB“, siunčiami filmų ir serialų ID, o ne failų pavadinimai."
+    }
+  ],
+  "web.setup.choices.onlineLabel": [
+    {
+      "type": 0,
+      "value": "Praleisti įžangas ir titrus"
+    }
+  ],
+  "web.setup.choices.pushDescription": [
+    {
+      "type": 0,
+      "value": "Siunčia pranešimus į „iOS“ ir „Android“ programas per „Silo“ perdavimo paslaugą."
+    }
+  ],
+  "web.setup.choices.pushLabel": [
+    {
+      "type": 0,
+      "value": "Pranešimai mobiliesiems"
+    }
+  ],
+  "web.setup.choices.reload": [
+    {
+      "type": 0,
+      "value": "Įkelti naujausius nustatymus"
+    }
+  ],
+  "web.setup.choices.saveFailed": [
+    {
+      "type": 0,
+      "value": "Nepavyko išsaugoti jūsų pasirinkimų."
+    }
+  ],
+  "web.setup.choices.shareLabel": [
+    {
+      "type": 0,
+      "value": "Bendrinti praleidimo laikus su „Silo“"
+    }
+  ],
+  "web.setup.choices.shareWhen": [
+    {
+      "type": 0,
+      "value": "Tai taikoma, kai įdiegiate papildinį, bendrinantį praleidimo laikus, pvz., paties „Silo“ žymų papildinį."
+    }
+  ],
+  "web.setup.choices.title": [
+    {
+      "type": 0,
+      "value": "Keli pasirinkimai"
+    }
+  ],
   "web.setup.connect.addressDescription": [
     {
       "type": 0,
@@ -214757,6 +214847,364 @@
       "value": "Pridėkite savo mediją"
     }
   ],
+  "web.setup.media.add": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Pridėti "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " biblioteką"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Pridėti "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " bibliotekas"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Pridėti "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " bibliotekos"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Pridėti "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " bibliotekų"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.setup.media.addFailed": [
+    {
+      "type": 0,
+      "value": "Nepavyko pridėti šios bibliotekos."
+    }
+  ],
+  "web.setup.media.adding": [
+    {
+      "type": 0,
+      "value": "Pridedama…"
+    }
+  ],
+  "web.setup.media.checkAgain": [
+    {
+      "type": 0,
+      "value": "Tikrinti dar kartą"
+    }
+  ],
+  "web.setup.media.chooseFolder": [
+    {
+      "type": 0,
+      "value": "Pasirinkti aplanką"
+    }
+  ],
+  "web.setup.media.continueWithout": [
+    {
+      "type": 0,
+      "value": "Tęsti nepridedant"
+    }
+  ],
+  "web.setup.media.emptyBody": [
+    {
+      "type": 0,
+      "value": "Jei jūsų failai yra tiesiai šiame aplanke, naudokite jį tokį, koks yra. Jei tikėjotės čia rasti aplankų, patikrinkite MEDIA_ROOT kelią faile .env."
+    }
+  ],
+  "web.setup.media.emptyTitle": [
+    {
+      "type": 0,
+      "value": "Aplanke "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": " nėra aplankų"
+    }
+  ],
+  "web.setup.media.folderUnreadable": [
+    {
+      "type": 0,
+      "value": "„Silo“ negali nuskaityti šio aplanko. Patikrinkite, ar paskyra, kuria jis veikia (PUID ir PGID), turi prieigą."
+    }
+  ],
+  "web.setup.media.foundIn": [
+    {
+      "type": 0,
+      "value": "Aplanko "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": " poaplankiai"
+    }
+  ],
+  "web.setup.media.includeFolder": [
+    {
+      "type": 0,
+      "value": "Pridėti aplanką "
+    },
+    {
+      "type": 1,
+      "value": "folder"
+    }
+  ],
+  "web.setup.media.language": [
+    {
+      "type": 0,
+      "value": "Pavadinimų ir aprašymų kalba"
+    }
+  ],
+  "web.setup.media.languageHint": [
+    {
+      "type": 0,
+      "value": "Nuskaitymas prasideda, vos pridedate biblioteką. Vėliau tai pakeitus, viskas bus gaunama iš naujo."
+    }
+  ],
+  "web.setup.media.later": [
+    {
+      "type": 0,
+      "value": "Pridėti mediją vėliau"
+    }
+  ],
+  "web.setup.media.lede": [
+    {
+      "type": 0,
+      "value": "Pasirinkite aplankus, kuriuos „Silo“ turėtų nuskaityti. Jis tik skaito jūsų failus ir niekada jų nekeičia, neperkelia ir neištrina."
+    }
+  ],
+  "web.setup.media.librariesFailed": [
+    {
+      "type": 0,
+      "value": "Nepavyko įkelti jūsų bibliotekų."
+    }
+  ],
+  "web.setup.media.loadFailed": [
+    {
+      "type": 0,
+      "value": "Nepavyko nuskaityti šio serverio aplankų."
+    }
+  ],
+  "web.setup.media.looking": [
+    {
+      "type": 0,
+      "value": "Ieškoma medijos aplankų…"
+    }
+  ],
+  "web.setup.media.metadataMissing": [
+    {
+      "type": 0,
+      "value": "Dabar pridėtos bibliotekos iš pradžių gali neturėti plakatų ar aprašymų, nes juos randantys papildiniai dar neįdiegti. „Silo“ atsisiunčia šiuos papildinius per pirmąjį paleidimą, o tam reikia interneto ryšio."
+    }
+  ],
+  "web.setup.media.missingBody": [
+    {
+      "type": 0,
+      "value": "Jei „Silo“ veikia „Docker“ aplinkoje, faile .env nustatykite MEDIA_ROOT į serverio aplanką, kuriame laikoma jūsų medija, tada iš naujo sukurkite konteinerį. Jei jūsų medija prijungta kitur, pasirinkite tą aplanką."
+    }
+  ],
+  "web.setup.media.missingTitle": [
+    {
+      "type": 0,
+      "value": "Medijos aplankas nerastas"
+    }
+  ],
+  "web.setup.media.moreFolders": [
+    {
+      "type": 0,
+      "value": "Rodomi tik pirmieji aplankai (aplankų: "
+    },
+    {
+      "type": 1,
+      "value": "count"
+    },
+    {
+      "type": 0,
+      "value": "). Norėdami pridėti kitų, pasirinkite aplanką."
+    }
+  ],
+  "web.setup.media.nameLabel": [
+    {
+      "type": 0,
+      "value": "Aplanko "
+    },
+    {
+      "type": 1,
+      "value": "folder"
+    },
+    {
+      "type": 0,
+      "value": " bibliotekos pavadinimas"
+    }
+  ],
+  "web.setup.media.nameMissing": [
+    {
+      "type": 0,
+      "value": "Įveskite pavadinimą."
+    }
+  ],
+  "web.setup.media.overlaps": [
+    {
+      "type": 0,
+      "value": "Šis aplankas persidengia su aplanku "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": ". Pasirinkite vieną iš jų."
+    }
+  ],
+  "web.setup.media.restart": [
+    {
+      "type": 0,
+      "value": "Paleisti „Silo“ iš naujo"
+    }
+  ],
+  "web.setup.media.storageLocal": [
+    {
+      "type": 0,
+      "value": "Plakatai ir paveikslėliai išsaugomi šiame serveryje. "
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "Vietoj to naudoti S3"
+        }
+      ]
+    }
+  ],
+  "web.setup.media.storageRestartBody": [
+    {
+      "type": 0,
+      "value": "Bibliotekas galėsite pridėti po paleidimo iš naujo, kad jų paveikslėliai būtų saugomi tinkamoje vietoje."
+    }
+  ],
+  "web.setup.media.storageRestartTitle": [
+    {
+      "type": 0,
+      "value": "Paleiskite „Silo“ iš naujo, kad būtų naudojama nauja saugykla"
+    }
+  ],
+  "web.setup.media.storageS3": [
+    {
+      "type": 0,
+      "value": "Plakatai ir paveikslėliai išsaugomi jūsų S3 saugykloje."
+    }
+  ],
+  "web.setup.media.storageUnknown": [
+    {
+      "type": 0,
+      "value": "Nepavyko patikrinti, kur bus išsaugoti paveikslėliai, todėl bibliotekų kol kas pridėti negalima."
+    }
+  ],
+  "web.setup.media.title": [
+    {
+      "type": 0,
+      "value": "Pridėkite savo mediją"
+    }
+  ],
+  "web.setup.media.typeLabel": [
+    {
+      "type": 0,
+      "value": "Medijos tipas aplanke "
+    },
+    {
+      "type": 1,
+      "value": "folder"
+    }
+  ],
+  "web.setup.media.typeMissing": [
+    {
+      "type": 0,
+      "value": "Pasirinkite, kas yra šiame aplanke."
+    }
+  ],
+  "web.setup.media.typePlaceholder": [
+    {
+      "type": 0,
+      "value": "Kas jame?"
+    }
+  ],
+  "web.setup.media.unreadableBody": [
+    {
+      "type": 0,
+      "value": "Faile .env nustatykite PUID ir PGID reikšmes paskyros, galinčios skaityti jūsų mediją, tada iš naujo sukurkite konteinerį."
+    }
+  ],
+  "web.setup.media.unreadableTitle": [
+    {
+      "type": 0,
+      "value": "„Silo“ negali nuskaityti aplanko "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    }
+  ],
+  "web.setup.media.useRoot": [
+    {
+      "type": 0,
+      "value": "Naudoti aplanką "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    }
+  ],
   "web.setup.playback.allow4kDescription": [
     {
       "type": 0,
@@ -214935,6 +215383,30 @@
       "value": "Vaizdo perkodavimas"
     }
   ],
+  "web.setup.progress.account": [
+    {
+      "type": 0,
+      "value": "Paskyra"
+    }
+  ],
+  "web.setup.progress.choices": [
+    {
+      "type": 0,
+      "value": "Pasirinkimai"
+    }
+  ],
+  "web.setup.progress.label": [
+    {
+      "type": 0,
+      "value": "Sąrankos eiga"
+    }
+  ],
+  "web.setup.progress.media": [
+    {
+      "type": 0,
+      "value": "Medija"
+    }
+  ],
   "web.setup.rail.account": [
     {
       "type": 0,
@@ -214993,6 +215465,216 @@
     {
       "type": 0,
       "value": "Subtitrai"
+    }
+  ],
+  "web.setup.ready.addLibrary": [
+    {
+      "type": 0,
+      "value": "Pridėti biblioteką"
+    }
+  ],
+  "web.setup.ready.copied": [
+    {
+      "type": 0,
+      "value": "Adresas nukopijuotas"
+    }
+  ],
+  "web.setup.ready.copyAddress": [
+    {
+      "type": 0,
+      "value": "Kopijuoti adresą"
+    }
+  ],
+  "web.setup.ready.deviceBody": [
+    {
+      "type": 0,
+      "value": "Įdiekite „Silo“ programą, įveskite šį adresą ir prisijunkite su ką tik sukurta paskyra."
+    }
+  ],
+  "web.setup.ready.deviceLocalhost": [
+    {
+      "type": 0,
+      "value": "Naudojate patį serverį, todėl šios naršyklės adresas kituose įrenginiuose neveiks. Programoje naudokite serverio IP adresą jūsų tinkle su prievadu "
+    },
+    {
+      "type": 1,
+      "value": "port"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.setup.ready.deviceTitle": [
+    {
+      "type": 0,
+      "value": "Žiūrėkite telefone, planšetėje ar televizoriuje"
+    }
+  ],
+  "web.setup.ready.goHome": [
+    {
+      "type": 0,
+      "value": "Eiti į pagrindinį puslapį"
+    }
+  ],
+  "web.setup.ready.ledeDone": [
+    {
+      "type": 0,
+      "value": "Jūsų medija pridėta. Metas ką nors pažiūrėti."
+    }
+  ],
+  "web.setup.ready.ledeNoLibraries": [
+    {
+      "type": 0,
+      "value": "Trūksta tik to, ką žiūrėti. Pridėkite biblioteką, kai jūsų medija bus paruošta."
+    }
+  ],
+  "web.setup.ready.ledeNothingFound": [
+    {
+      "type": 0,
+      "value": "„Silo“ kol kas nerado jokių kūrinių. Patikrinkite toliau pateiktas bibliotekas."
+    }
+  ],
+  "web.setup.ready.ledeScanning": [
+    {
+      "type": 0,
+      "value": "„Silo“ nuskaito jūsų mediją. Žiūrėti galėsite pradėti, vos atsiras kūrinių."
+    }
+  ],
+  "web.setup.ready.librariesTitle": [
+    {
+      "type": 0,
+      "value": "Jūsų bibliotekos"
+    }
+  ],
+  "web.setup.ready.nextDownloads": [
+    {
+      "type": 0,
+      "value": "Leisti atsisiuntimus"
+    }
+  ],
+  "web.setup.ready.nextDownloadsDetail": [
+    {
+      "type": 0,
+      "value": "Išsaugokite filmus ir serialus, kad galėtumėte žiūrėti be interneto ryšio"
+    }
+  ],
+  "web.setup.ready.nextGraphics": [
+    {
+      "type": 0,
+      "value": "Naudoti vaizdo plokštę"
+    }
+  ],
+  "web.setup.ready.nextGraphicsDetail": [
+    {
+      "type": 0,
+      "value": "„Silo“ jos nerado, todėl vaizdo įrašus konvertuoja procesoriumi"
+    }
+  ],
+  "web.setup.ready.nextHistory": [
+    {
+      "type": 0,
+      "value": "Perkelti žiūrėjimo istoriją"
+    }
+  ],
+  "web.setup.ready.nextHistoryDetail": [
+    {
+      "type": 0,
+      "value": "Iš „Plex“, „Jellyfin“ ar „Emby“"
+    }
+  ],
+  "web.setup.ready.nextInvite": [
+    {
+      "type": 0,
+      "value": "Pakviesti žmones"
+    }
+  ],
+  "web.setup.ready.nextInviteDetail": [
+    {
+      "type": 0,
+      "value": "Suteikite kiekvienam atskirą paskyrą"
+    }
+  ],
+  "web.setup.ready.nextRemote": [
+    {
+      "type": 0,
+      "value": "Žiūrėti ne namuose"
+    }
+  ],
+  "web.setup.ready.nextRemoteDetail": [
+    {
+      "type": 0,
+      "value": "Nustatykite adresą, kurį žmonės naudoja už jūsų tinklo ribų"
+    }
+  ],
+  "web.setup.ready.nextSubtitles": [
+    {
+      "type": 0,
+      "value": "Rasti trūkstamus subtitrus"
+    }
+  ],
+  "web.setup.ready.nextSubtitlesDetail": [
+    {
+      "type": 0,
+      "value": "Prijunkite „OpenSubtitles“, „SubDL“ arba „SubSource“"
+    }
+  ],
+  "web.setup.ready.nextTitle": [
+    {
+      "type": 0,
+      "value": "Kai norėsite"
+    }
+  ],
+  "web.setup.ready.scanDone": [
+    {
+      "type": 0,
+      "value": "Nuskaityta"
+    }
+  ],
+  "web.setup.ready.scanNone": [
+    {
+      "type": 0,
+      "value": "Dar nenuskaityta"
+    }
+  ],
+  "web.setup.ready.scanNow": [
+    {
+      "type": 0,
+      "value": "Nuskaityti dabar"
+    }
+  ],
+  "web.setup.ready.scanPercent": [
+    {
+      "type": 0,
+      "value": "Nuskaitoma, "
+    },
+    {
+      "type": 1,
+      "value": "percent"
+    }
+  ],
+  "web.setup.ready.scanQueued": [
+    {
+      "type": 0,
+      "value": "Laukiama nuskaitymo"
+    }
+  ],
+  "web.setup.ready.scanRunning": [
+    {
+      "type": 0,
+      "value": "Nuskaitoma…"
+    }
+  ],
+  "web.setup.ready.waitingForPosters": [
+    {
+      "type": 0,
+      "value": "Plakatai atsiras čia, kai „Silo“ ras jūsų kūrinius."
+    }
+  ],
+  "web.setup.ready.watch": [
+    {
+      "type": 0,
+      "value": "Pradėti žiūrėti"
     }
   ],
   "web.setup.server.footnote": [

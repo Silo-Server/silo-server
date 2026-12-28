@@ -30764,6 +30764,24 @@
       "value": "Näytä kaikki"
     }
   ],
+  "web.admin.common.setupBanner.action": [
+    {
+      "type": 0,
+      "value": "Viimeistele käyttöönotto"
+    }
+  ],
+  "web.admin.common.setupBanner.description": [
+    {
+      "type": 0,
+      "value": "Silo ei hae alkutunnusten ja lopputekstien ohitusaikoja verkosta, ennen kuin käyttöönotto on valmis."
+    }
+  ],
+  "web.admin.common.setupBanner.title": [
+    {
+      "type": 0,
+      "value": "Käyttöönotto on kesken"
+    }
+  ],
   "web.admin.common.subtitleAppearanceDialog.createsOverride": [
     {
       "type": 0,
@@ -181410,6 +181428,78 @@
       "value": "Luo ylläpitäjän tili"
     }
   ],
+  "web.setup.choices.finish": [
+    {
+      "type": 0,
+      "value": "Viimeistele käyttöönotto"
+    }
+  ],
+  "web.setup.choices.lede": [
+    {
+      "type": 0,
+      "value": "Voit muuttaa mitä tahansa näistä myöhemmin kohdassa Ylläpito."
+    }
+  ],
+  "web.setup.choices.loadFailed": [
+    {
+      "type": 0,
+      "value": "Palvelimen asetusten lataaminen epäonnistui."
+    }
+  ],
+  "web.setup.choices.onlineDescription": [
+    {
+      "type": 0,
+      "value": "Silo hakee, milloin alkutunnukset, kertaukset ja lopputekstit alkavat ja päättyvät. Se lähettää verkkopalveluihin, kuten TheIntroDB:hen, elokuvien ja sarjojen tunnisteet, ei tiedostonimiä."
+    }
+  ],
+  "web.setup.choices.onlineLabel": [
+    {
+      "type": 0,
+      "value": "Alkutunnusten ja lopputekstien ohitus"
+    }
+  ],
+  "web.setup.choices.pushDescription": [
+    {
+      "type": 0,
+      "value": "Lähettää ilmoitukset iOS- ja Android-sovelluksiin Silon välityspalvelun kautta."
+    }
+  ],
+  "web.setup.choices.pushLabel": [
+    {
+      "type": 0,
+      "value": "Mobiili-ilmoitukset"
+    }
+  ],
+  "web.setup.choices.reload": [
+    {
+      "type": 0,
+      "value": "Lataa uusimmat asetukset"
+    }
+  ],
+  "web.setup.choices.saveFailed": [
+    {
+      "type": 0,
+      "value": "Valintojesi tallentaminen epäonnistui."
+    }
+  ],
+  "web.setup.choices.shareLabel": [
+    {
+      "type": 0,
+      "value": "Ohitusaikojen jakaminen Silolle"
+    }
+  ],
+  "web.setup.choices.shareWhen": [
+    {
+      "type": 0,
+      "value": "Tämä tulee voimaan, kun asennat ohitusaikoja jakavan laajennuksen, kuten Silon oman merkintälaajennuksen."
+    }
+  ],
+  "web.setup.choices.title": [
+    {
+      "type": 0,
+      "value": "Muutama valinta"
+    }
+  ],
   "web.setup.connect.addressDescription": [
     {
       "type": 0,
@@ -181912,6 +182002,326 @@
       "value": "Lisää mediasi"
     }
   ],
+  "web.setup.media.add": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Lisää "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " kirjasto"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Lisää "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " kirjastoa"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.setup.media.addFailed": [
+    {
+      "type": 0,
+      "value": "Tämän kirjaston lisääminen epäonnistui."
+    }
+  ],
+  "web.setup.media.adding": [
+    {
+      "type": 0,
+      "value": "Lisätään…"
+    }
+  ],
+  "web.setup.media.checkAgain": [
+    {
+      "type": 0,
+      "value": "Tarkista uudelleen"
+    }
+  ],
+  "web.setup.media.chooseFolder": [
+    {
+      "type": 0,
+      "value": "Valitse kansio"
+    }
+  ],
+  "web.setup.media.continueWithout": [
+    {
+      "type": 0,
+      "value": "Jatka lisäämättä"
+    }
+  ],
+  "web.setup.media.emptyBody": [
+    {
+      "type": 0,
+      "value": "Jos tiedostosi ovat suoraan tässä kansiossa, käytä sitä sellaisenaan. Jos odotit täällä olevan kansioita, tarkista MEDIA_ROOT-polku .env-tiedostossasi."
+    }
+  ],
+  "web.setup.media.emptyTitle": [
+    {
+      "type": 0,
+      "value": "Ei kansioita polussa "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    }
+  ],
+  "web.setup.media.folderUnreadable": [
+    {
+      "type": 0,
+      "value": "Silo ei voi lukea tätä kansiota. Tarkista, että tilillä, jonka oikeuksilla Silo toimii (PUID ja PGID), on pääsy kansioon."
+    }
+  ],
+  "web.setup.media.foundIn": [
+    {
+      "type": 0,
+      "value": "Kansiot polussa "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    }
+  ],
+  "web.setup.media.includeFolder": [
+    {
+      "type": 0,
+      "value": "Lisää kansio "
+    },
+    {
+      "type": 1,
+      "value": "folder"
+    }
+  ],
+  "web.setup.media.language": [
+    {
+      "type": 0,
+      "value": "Nimet ja kuvaukset kielellä"
+    }
+  ],
+  "web.setup.media.languageHint": [
+    {
+      "type": 0,
+      "value": "Skannaus alkaa heti, kun lisäät kirjaston. Jos muutat tätä myöhemmin, kaikki tiedot haetaan uudelleen."
+    }
+  ],
+  "web.setup.media.later": [
+    {
+      "type": 0,
+      "value": "Lisää mediaa myöhemmin"
+    }
+  ],
+  "web.setup.media.lede": [
+    {
+      "type": 0,
+      "value": "Valitse kansiot, jotka Silo skannaa. Se vain lukee tiedostojasi eikä koskaan muuta, siirrä tai poista niitä."
+    }
+  ],
+  "web.setup.media.librariesFailed": [
+    {
+      "type": 0,
+      "value": "Kirjastojesi lataaminen epäonnistui."
+    }
+  ],
+  "web.setup.media.loadFailed": [
+    {
+      "type": 0,
+      "value": "Tämän palvelimen kansioiden lukeminen epäonnistui."
+    }
+  ],
+  "web.setup.media.looking": [
+    {
+      "type": 0,
+      "value": "Etsitään mediakansioita…"
+    }
+  ],
+  "web.setup.media.metadataMissing": [
+    {
+      "type": 0,
+      "value": "Nyt lisäämissäsi kirjastoissa ei ehkä aluksi ole julisteita tai kuvauksia, koska niitä hakevia laajennuksia ei ole vielä asennettu. Silo lataa nämä laajennukset ensimmäisellä käynnistyskerralla, mikä vaatii internetyhteyden."
+    }
+  ],
+  "web.setup.media.missingBody": [
+    {
+      "type": 0,
+      "value": "Jos Silo toimii Dockerissa, aseta .env-tiedostossa MEDIA_ROOT palvelimesi kansioon, jossa mediasi on, ja luo sitten kontti uudelleen. Jos mediasi on liitetty muualle, valitse kyseinen kansio."
+    }
+  ],
+  "web.setup.media.missingTitle": [
+    {
+      "type": 0,
+      "value": "Mediakansiota ei löytynyt"
+    }
+  ],
+  "web.setup.media.moreFolders": [
+    {
+      "type": 0,
+      "value": "Vain "
+    },
+    {
+      "type": 1,
+      "value": "count"
+    },
+    {
+      "type": 0,
+      "value": " ensimmäistä kansiota näytetään. Lisää muita valitsemalla kansio."
+    }
+  ],
+  "web.setup.media.nameLabel": [
+    {
+      "type": 0,
+      "value": "Kirjaston nimi kansiolle "
+    },
+    {
+      "type": 1,
+      "value": "folder"
+    }
+  ],
+  "web.setup.media.nameMissing": [
+    {
+      "type": 0,
+      "value": "Anna nimi."
+    }
+  ],
+  "web.setup.media.overlaps": [
+    {
+      "type": 0,
+      "value": "Tämä on päällekkäinen kansion "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": " kanssa. Valitse niistä toinen."
+    }
+  ],
+  "web.setup.media.restart": [
+    {
+      "type": 0,
+      "value": "Käynnistä Silo uudelleen"
+    }
+  ],
+  "web.setup.media.storageLocal": [
+    {
+      "type": 0,
+      "value": "Julisteet ja kuvitus tallennetaan tälle palvelimelle. "
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "Käytä sen sijaan S3:a"
+        }
+      ]
+    }
+  ],
+  "web.setup.media.storageRestartBody": [
+    {
+      "type": 0,
+      "value": "Kirjastoja voi lisätä uudelleenkäynnistyksen jälkeen, jotta niiden kuvitus tallentuu oikeaan paikkaan."
+    }
+  ],
+  "web.setup.media.storageRestartTitle": [
+    {
+      "type": 0,
+      "value": "Ota uusi tallennustila käyttöön käynnistämällä Silo uudelleen"
+    }
+  ],
+  "web.setup.media.storageS3": [
+    {
+      "type": 0,
+      "value": "Julisteet ja kuvitus tallennetaan S3-tallennustilaasi."
+    }
+  ],
+  "web.setup.media.storageUnknown": [
+    {
+      "type": 0,
+      "value": "Kuvituksen tallennuspaikkaa ei voitu tarkistaa, joten kirjastoja ei voi vielä lisätä."
+    }
+  ],
+  "web.setup.media.title": [
+    {
+      "type": 0,
+      "value": "Lisää mediasi"
+    }
+  ],
+  "web.setup.media.typeLabel": [
+    {
+      "type": 0,
+      "value": "Kansion "
+    },
+    {
+      "type": 1,
+      "value": "folder"
+    },
+    {
+      "type": 0,
+      "value": " mediatyyppi"
+    }
+  ],
+  "web.setup.media.typeMissing": [
+    {
+      "type": 0,
+      "value": "Valitse, mitä tämä kansio sisältää."
+    }
+  ],
+  "web.setup.media.typePlaceholder": [
+    {
+      "type": 0,
+      "value": "Mitä siinä on?"
+    }
+  ],
+  "web.setup.media.unreadableBody": [
+    {
+      "type": 0,
+      "value": "Aseta .env-tiedostossa PUID ja PGID tilille, joka voi lukea mediasi, ja luo sitten kontti uudelleen."
+    }
+  ],
+  "web.setup.media.unreadableTitle": [
+    {
+      "type": 0,
+      "value": "Silo ei voi lukea kansiota "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    }
+  ],
+  "web.setup.media.useRoot": [
+    {
+      "type": 0,
+      "value": "Käytä kansiota "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    }
+  ],
   "web.setup.playback.allow4kDescription": [
     {
       "type": 0,
@@ -182090,6 +182500,30 @@
       "value": "Videon transkoodaus"
     }
   ],
+  "web.setup.progress.account": [
+    {
+      "type": 0,
+      "value": "Tili"
+    }
+  ],
+  "web.setup.progress.choices": [
+    {
+      "type": 0,
+      "value": "Valinnat"
+    }
+  ],
+  "web.setup.progress.label": [
+    {
+      "type": 0,
+      "value": "Käyttöönoton eteneminen"
+    }
+  ],
+  "web.setup.progress.media": [
+    {
+      "type": 0,
+      "value": "Media"
+    }
+  ],
   "web.setup.rail.account": [
     {
       "type": 0,
@@ -182148,6 +182582,216 @@
     {
       "type": 0,
       "value": "Tekstitykset"
+    }
+  ],
+  "web.setup.ready.addLibrary": [
+    {
+      "type": 0,
+      "value": "Lisää kirjasto"
+    }
+  ],
+  "web.setup.ready.copied": [
+    {
+      "type": 0,
+      "value": "Osoite kopioitu"
+    }
+  ],
+  "web.setup.ready.copyAddress": [
+    {
+      "type": 0,
+      "value": "Kopioi osoite"
+    }
+  ],
+  "web.setup.ready.deviceBody": [
+    {
+      "type": 0,
+      "value": "Asenna Silo-sovellus, anna tämä osoite ja kirjaudu sisään juuri luomallasi tilillä."
+    }
+  ],
+  "web.setup.ready.deviceLocalhost": [
+    {
+      "type": 0,
+      "value": "Käytät palvelinta suoraan, joten tämän selaimen osoite ei toimi muilla laitteilla. Käytä sovelluksessa palvelimen IP-osoitetta verkossasi ja porttia "
+    },
+    {
+      "type": 1,
+      "value": "port"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.setup.ready.deviceTitle": [
+    {
+      "type": 0,
+      "value": "Katso puhelimella, tabletilla tai televisiolla"
+    }
+  ],
+  "web.setup.ready.goHome": [
+    {
+      "type": 0,
+      "value": "Siirry Etusivulle"
+    }
+  ],
+  "web.setup.ready.ledeDone": [
+    {
+      "type": 0,
+      "value": "Mediasi on lisätty. On aika katsoa jotain."
+    }
+  ],
+  "web.setup.ready.ledeNoLibraries": [
+    {
+      "type": 0,
+      "value": "Enää puuttuu vain jotain katsottavaa. Lisää kirjasto, kun mediasi on valmiina."
+    }
+  ],
+  "web.setup.ready.ledeNothingFound": [
+    {
+      "type": 0,
+      "value": "Silo ei ole vielä löytänyt yhtään nimikettä. Tarkista kirjastosi alta."
+    }
+  ],
+  "web.setup.ready.ledeScanning": [
+    {
+      "type": 0,
+      "value": "Silo skannaa mediaasi. Voit alkaa katsoa heti, kun nimikkeitä ilmestyy."
+    }
+  ],
+  "web.setup.ready.librariesTitle": [
+    {
+      "type": 0,
+      "value": "Kirjastosi"
+    }
+  ],
+  "web.setup.ready.nextDownloads": [
+    {
+      "type": 0,
+      "value": "Salli lataukset"
+    }
+  ],
+  "web.setup.ready.nextDownloadsDetail": [
+    {
+      "type": 0,
+      "value": "Tallenna elokuvia ja sarjoja katsottavaksi offline-tilassa"
+    }
+  ],
+  "web.setup.ready.nextGraphics": [
+    {
+      "type": 0,
+      "value": "Käytä näytönohjaintasi"
+    }
+  ],
+  "web.setup.ready.nextGraphicsDetail": [
+    {
+      "type": 0,
+      "value": "Silo ei löytänyt näytönohjainta, joten se muuntaa videon suorittimella"
+    }
+  ],
+  "web.setup.ready.nextHistory": [
+    {
+      "type": 0,
+      "value": "Tuo katseluhistoriasi"
+    }
+  ],
+  "web.setup.ready.nextHistoryDetail": [
+    {
+      "type": 0,
+      "value": "Plexistä, Jellyfinistä tai Embystä"
+    }
+  ],
+  "web.setup.ready.nextInvite": [
+    {
+      "type": 0,
+      "value": "Kutsu muita"
+    }
+  ],
+  "web.setup.ready.nextInviteDetail": [
+    {
+      "type": 0,
+      "value": "Anna jokaiselle oma tili"
+    }
+  ],
+  "web.setup.ready.nextRemote": [
+    {
+      "type": 0,
+      "value": "Katso kodin ulkopuolella"
+    }
+  ],
+  "web.setup.ready.nextRemoteDetail": [
+    {
+      "type": 0,
+      "value": "Määritä osoite, jota käytetään verkkosi ulkopuolelta"
+    }
+  ],
+  "web.setup.ready.nextSubtitles": [
+    {
+      "type": 0,
+      "value": "Etsi puuttuvia tekstityksiä"
+    }
+  ],
+  "web.setup.ready.nextSubtitlesDetail": [
+    {
+      "type": 0,
+      "value": "Yhdistä OpenSubtitles, SubDL tai SubSource"
+    }
+  ],
+  "web.setup.ready.nextTitle": [
+    {
+      "type": 0,
+      "value": "Kun olet valmis"
+    }
+  ],
+  "web.setup.ready.scanDone": [
+    {
+      "type": 0,
+      "value": "Skannattu"
+    }
+  ],
+  "web.setup.ready.scanNone": [
+    {
+      "type": 0,
+      "value": "Ei vielä skannattu"
+    }
+  ],
+  "web.setup.ready.scanNow": [
+    {
+      "type": 0,
+      "value": "Skannaa nyt"
+    }
+  ],
+  "web.setup.ready.scanPercent": [
+    {
+      "type": 0,
+      "value": "Skannataan, "
+    },
+    {
+      "type": 1,
+      "value": "percent"
+    }
+  ],
+  "web.setup.ready.scanQueued": [
+    {
+      "type": 0,
+      "value": "Odottaa skannausta"
+    }
+  ],
+  "web.setup.ready.scanRunning": [
+    {
+      "type": 0,
+      "value": "Skannataan…"
+    }
+  ],
+  "web.setup.ready.waitingForPosters": [
+    {
+      "type": 0,
+      "value": "Julisteet ilmestyvät tähän sitä mukaa, kun Silo löytää nimikkeesi."
+    }
+  ],
+  "web.setup.ready.watch": [
+    {
+      "type": 0,
+      "value": "Aloita katselu"
     }
   ],
   "web.setup.server.footnote": [
