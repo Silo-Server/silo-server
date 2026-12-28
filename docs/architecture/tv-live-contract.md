@@ -1036,9 +1036,11 @@ The ring indexes every start it holds by the program's clock (`hub/ringdirect.go
 `Hub.SessionReader` begins eight seconds back, further on a channel known to arrive
 unevenly or where an administrator set it, plus the viewer's extra buffer, and never
 further than half the ring. A viewer who joins a running channel
-has that much in hand at once, or what the ring holds when that is less. A profile without rewind is given nothing older than 20
-seconds, by the clock or by arrival, even when that means waiting for the next picture, and its reader ends when it
-falls that far behind.
+has that much in hand at once, or what the ring holds when that is less. No session
+is given anything older than its rewind window, or than 20 seconds where that is more
+or there is none (`furthest`). That holds by the clock and by arrival, even when it
+means less buffer or waiting for the next picture. A reader ends when it falls that far
+behind, and when a check finds a smaller window.
 
 The reader ends at a redial, a jump of the clock, another program or picture, and when
 the writer has lapped it. Nothing is repaired for these viewers: their players open the
@@ -1051,7 +1053,8 @@ whole pictures alone counts only for players that do not take both (`Ring.fits`)
 `delivery/stream.go` holds one response a session. It checks the session, its
 credential and its access every four seconds from the request on, also while it waits
 for a picture (`FetchGuard.Recheck`). That extends nothing, and a check that is not
-passed or cannot be made ends the response. The end of the session closes the reader,
+passed or cannot be made ends the response. Checks run between writes, so a player that
+takes nothing can put one off for as long as a write may last. The end of the session closes the reader,
 and so does a newer request. Each write has 15 seconds. A server that does not own the
 channel passes the response on for as long as it runs itself.
 

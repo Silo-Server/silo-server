@@ -541,3 +541,17 @@ func TestARefusedReaderAcceptsNothing(t *testing.T) {
 		t.Errorf("%v, asked %t", err, asked)
 	}
 }
+
+// A picture is as old as its beginning, however late the next one shows it whole.
+func TestADirectStartIsAsOldAsItsBeginning(t *testing.T) {
+	r := NewRingOf(livetv.RingBytes)
+	writeAll(t, r, cat(tables(streamTypeH264), clocked(0), idrUnit()))
+	for s := 1; s <= 30; s++ {
+		writeAll(t, r, clocked(float64(s)))
+	}
+	writeAll(t, r, pUnit(), pUnit())
+	rr := r.DirectReader(0, 20*time.Second, true, func(mpegts.Program, pictureFormat) bool { return true })
+	if got, err := drain(t, rr); len(got) > 0 || !errors.Is(err, context.DeadlineExceeded) {
+		t.Errorf("given a picture 30 s old: %d bytes, %v", len(got), err)
+	}
+}

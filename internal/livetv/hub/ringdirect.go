@@ -67,6 +67,9 @@ type directIndex struct {
 	// passed the time it has counted in this stretch.
 	clock  int64
 	passed int64
+	// unitAt is the time counted where the picture being read began. It is known to
+	// be a start only once the next one comes.
+	unitAt time.Duration
 	// program is the newest map's. reformed is set once the program, a track or
 	// the picture has become another since the source was dialed: what was found of
 	// the stream then no longer describes it.
@@ -79,7 +82,7 @@ func newDirectIndex() directIndex { return directIndex{present: &stretch{}, cloc
 // cut begins a new stretch at pos, in block seq.
 func (d *directIndex) cut(seq uint64, pos int64) {
 	d.present.end, d.present.ended, d.present.counted = seq, true, d.counted()
-	d.starts, d.present, d.from, d.clock, d.passed = nil, &stretch{}, pos, -1, 0
+	d.starts, d.present, d.from, d.clock, d.passed, d.unitAt = nil, &stretch{}, pos, -1, 0, 0
 }
 
 // sample counts the program clock on, and reports a jump.
@@ -119,12 +122,11 @@ func (d *directIndex) counted() time.Duration {
 
 // add keeps a start that lies in the present stretch, but for one close behind
 // another: in time, and in bytes for a stream that carries no clock. limit is the
-// ring's.
-func (d *directIndex) add(at start, pos int64, came time.Time, limit int) {
+// ring's, and now the time counted where it began.
+func (d *directIndex) add(at start, pos int64, now time.Duration, came time.Time, limit int) {
 	if pos < d.from {
 		return
 	}
-	now := d.counted()
 	if n := len(d.starts); n > 0 && now-d.starts[n-1].at < directSpacing && pos-d.starts[n-1].pos < int64(limit/maxDirectStarts) {
 		return
 	}
@@ -182,7 +184,7 @@ func (r *Ring) readDirect(seq uint64, offset int, p []byte, at start, found bool
 	held := func(s start) bool { return s.seq >= r.first }
 	if found && held(at) {
 		pos, came := position(at)
-		d.add(at, pos, came, r.limit)
+		d.add(at, pos, d.unitAt, came, r.limit) // the unit before the one that begins now
 	}
 	program := r.scanner.tables.Current
 	other := program != d.program && program.Number != 0
@@ -197,6 +199,9 @@ func (r *Ring) readDirect(seq uint64, offset int, p []byte, at start, found bool
 	}
 	pcrPID := program.PCRPID
 	jumped := pcrPID != 0 && uint16(p[1]&0x1f)<<8|uint16(p[2]) == pcrPID && d.sample(p)
+	if r.scanner.unit && r.scanner.unitStart.seq == seq && r.scanner.unitStart.offset == offset {
+		d.unitAt = d.counted()
+	}
 	switch unit := r.scanner.unitStart; {
 	case resized && r.scanner.unit && held(unit):
 		// The picture being read brought the change: the new stretch has it.
