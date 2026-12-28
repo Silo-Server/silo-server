@@ -39,6 +39,7 @@ import { reportSessionRouteEventV2 } from "../route-events-v2";
 import { replanV2 } from "../lifecycle-v2";
 import { takePlaybackIntent } from "../first-frame";
 import { buildPlayerStreamUrl } from "../stream-url";
+import { resolvePendingSeekTime } from "../utils/pendingSeek";
 import { t } from "@/i18n";
 import { randomUUID } from "@/lib/uuid";
 import {
@@ -321,6 +322,8 @@ export interface UsePlaybackSessionResult extends PlaybackSessionState {
   applySubtitleTrack: (track: SubtitleInventoryItemV3) => void;
   /** Keeps transport state current for output-capability replans. */
   updatePlaybackState: (positionSeconds: number, playing: boolean) => void;
+  /** The actual media position of a loaded frame, including paused seeks. */
+  reportFramePosition: (positionSeconds: number, playing: boolean) => void;
   /**
    * Called when a transport shows its first frame. Reports `first_frame` once
    * per playback attempt, with `first_frame_ms` measured from the viewer's
@@ -800,10 +803,10 @@ export function usePlaybackSession(
   });
   const hasAdoptedPlanRef = useRef(false);
   const awaitingInitialPlayerPositionRef = useRef(false);
-  // A seek during replacement belongs to the load, even if its queued
-  // request changes. Hold playbackPositionRef until the new transport shows
-  // a frame, then follow its clock if the request is still queued.
-  const seekPositionSourceRef = useRef<"held" | "playing" | null>(null);
+  // A seek or playback progress can supersede a queued request's position.
+  // Keep that position across queue replacements and transport startup.
+  const replanFromPlaybackRef = useRef(false);
+  const lastFramePositionRef = useRef(initialPosition);
   const playbackPlayingRef = useRef(true);
   const playbackStartedRef = useRef(false);
   // Whether the viewer means playback to run, as of the current plan. Until
@@ -957,11 +960,6 @@ export function usePlaybackSession(
       return;
     }
     inFlight.delete(loadSequence);
-    // A refused reanchor can leave the existing transport playing. With no
-    // replacement coming, there will be no new first frame to release the seek.
-    if (loadSequence === loadSequenceRef.current && planTransportShownRef.current) {
-      seekPositionSourceRef.current = null;
-    }
     const waiters = adoptionWaitersRef.current;
     if (waiters.length === 0) return;
     const settled = waiters.filter((waiter) => !inFlight.has(waiter.loadSequence));
@@ -1178,11 +1176,12 @@ export function usePlaybackSession(
       // Recovery may adopt another plan before the first frame. Its start
       // position must not replace a seek still owed to the viewer.
       const resumePosition = plan.timeline.source_start_seconds;
-      if (!inPlace && seekPositionSourceRef.current) {
-        seekPositionSourceRef.current = "held";
-      } else if (!inPlace && Number.isFinite(resumePosition) && resumePosition >= 0) {
-        playbackPositionRef.current = resumePosition;
-        awaitingInitialPlayerPositionRef.current = resumePosition > 0;
+      if (!inPlace && Number.isFinite(resumePosition) && resumePosition >= 0) {
+        lastFramePositionRef.current = resumePosition;
+        if (!replanFromPlaybackRef.current) {
+          playbackPositionRef.current = resumePosition;
+          awaitingInitialPlayerPositionRef.current = resumePosition > 0;
+        }
       }
 
       // Told before the state update, so the caller hears of the adoption
@@ -1393,7 +1392,7 @@ export function usePlaybackSession(
       const previousSessionId = sessionIdRef.current;
       const hasExistingSession = !!previousState.sessionId && !!previousState.streamUrl;
       const loadSequence = ++loadSequenceRef.current;
-      seekPositionSourceRef.current = null;
+      replanFromPlaybackRef.current = false;
       // A start takes ownership of the quality it sends and supersedes any
       // in-flight quality replan from the previous session so its refusal
       // cannot roll back the replacement session's displayed preference.
@@ -1948,7 +1947,7 @@ export function usePlaybackSession(
       clearOwedRef.current = false;
       // Resolve this at dispatch: a failure or a newer choice can displace
       // the request that originally carried the seek.
-      const positionSeconds = seekPositionSourceRef.current
+      const positionSeconds = replanFromPlaybackRef.current
         ? playbackPositionRef.current
         : options.positionSeconds;
       const body = buildReplanRequestV3({
@@ -2834,11 +2833,11 @@ export function usePlaybackSession(
     awaitingInitialPlayerPositionRef.current = false;
     // During startup the player can still report the previous file's clock.
     // A queued reanchor also needs a new stream, even if the old one plays.
-    const replacing =
-      startingRef.current ||
-      (!planTransportShownRef.current && (playbackStartedRef.current || pendingReplanRef.current));
-    seekPositionSourceRef.current =
-      replacing || (reanchor && replanInFlightRef.current) ? "held" : null;
+    replanFromPlaybackRef.current =
+      !!startingRef.current ||
+      !!pendingReplanRef.current ||
+      (!planTransportShownRef.current && playbackStartedRef.current) ||
+      (reanchor && replanInFlightRef.current);
     return !!startingRef.current?.pendingQuality;
   }, []);
 
@@ -2941,6 +2940,25 @@ export function usePlaybackSession(
     [config, refreshSubtitles],
   );
 
+  const reportFramePosition = useCallback((seconds: number, playing: boolean) => {
+    if (startingRef.current || !Number.isFinite(seconds) || seconds < 0) return;
+    // A startup frame can still be at the old anchor, even after 'playing'.
+    // Only reaching the seek or advancing beyond the last frame moves the
+    // position used by a waiting request.
+    if (seconds === lastFramePositionRef.current) return;
+    if (replanFromPlaybackRef.current || pendingReplanRef.current) {
+      const advanced = playing && seconds > lastFramePositionRef.current;
+      const reachedTarget =
+        replanFromPlaybackRef.current &&
+        resolvePendingSeekTime(seconds, playbackPositionRef.current).pendingSeekTime === null;
+      if (!advanced && !reachedTarget) return;
+      playbackPositionRef.current = seconds;
+      awaitingInitialPlayerPositionRef.current = false;
+      replanFromPlaybackRef.current = !!pendingReplanRef.current;
+    }
+    lastFramePositionRef.current = seconds;
+  }, []);
+
   const updatePlaybackState = useCallback((positionSeconds: number, playing: boolean) => {
     if (Number.isFinite(positionSeconds) && positionSeconds >= 0) {
       const isUninitializedPlayerZero =
@@ -2948,9 +2966,8 @@ export function usePlaybackSession(
         !playing &&
         positionSeconds === 0 &&
         playbackPositionRef.current > 0;
-      // Changing active files republishes the previous element's clock. Until
-      // the replacement shows a frame, only an explicit seek can move its target.
-      if (seekPositionSourceRef.current !== "held" && !isUninitializedPlayerZero) {
+      // A file change or seek preview can republish the previous clock.
+      if (!replanFromPlaybackRef.current && !isUninitializedPlayerZero) {
         playbackPositionRef.current = positionSeconds;
         awaitingInitialPlayerPositionRef.current = false;
       }
@@ -2970,11 +2987,6 @@ export function usePlaybackSession(
     // The current plan's transport is on screen: from here its reported state
     // is the viewer's intent.
     planTransportShownRef.current = true;
-    if (!startingRef.current && seekPositionSourceRef.current) {
-      // A choice still waiting behind the outgoing session must use real
-      // playback progress when it eventually leaves the queue.
-      seekPositionSourceRef.current = pendingReplanRef.current ? "playing" : null;
-    }
     const attempt = firstFrameRef.current;
     // Until a start's plan is adopted, the attempt id has already moved on and
     // the frame on screen belongs to the attempt being replaced.
@@ -3053,6 +3065,7 @@ export function usePlaybackSession(
     refreshSubtitles,
     applySubtitleTrack,
     updatePlaybackState,
+    reportFramePosition,
     reportFirstFrame,
     reportEvent,
     planSummaryFlushRef,

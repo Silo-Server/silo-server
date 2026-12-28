@@ -699,6 +699,7 @@ function WatchPagePlayer({
       onPictureInPictureChange={onPictureInPictureChange}
       autoEnterPictureInPicture={autoEnterPictureInPicture}
       onPlaybackStateChange={handlePlaybackStateChange}
+      onFramePosition={session.reportFramePosition}
       onPlaybackTransportReady={onPlaybackTransportReady}
       seekIntervals={seekIntervals}
       onFirstFrame={session.reportFirstFrame}

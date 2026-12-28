@@ -278,6 +278,7 @@ function Harness({
     onPlaybackStateChange: (state) =>
       playback.updatePlaybackState(state.currentTime, state.playing),
     onFirstFrame: playback.reportFirstFrame,
+    onFramePosition: playback.reportFramePosition,
     // As WatchPage: a subtitle the start had to drop turns subtitles off.
     subtitleMode: playback.initialSubtitleError ? "off" : subtitleMode,
     preferredSubtitleLanguage,
@@ -420,6 +421,81 @@ describe("seeking during a version switch", () => {
     };
     return { video, adopt, releaseAudio, progress, requests, pick, reply };
   }
+
+  it.each([
+    { frame: "paused", choice: "unchanged" },
+    { frame: "playing", choice: "unchanged" },
+    { frame: "reset", choice: "unchanged" },
+    { frame: "paused", choice: "auto" },
+    { frame: "paused", choice: "1080p-medium" },
+    { frame: "paused", choice: "decoder" },
+    { frame: "paused", choice: "later Auto" },
+  ])("keeps the seek across a $frame startup frame and $choice", async ({ frame, choice }) => {
+    const { video, adopt, releaseAudio, requests, pick, reply } = await beginSwitch({
+      remux: true,
+    });
+    await adopt();
+    await act(async () => controls.current!.onSeek(30));
+    if (choice === "auto" || choice === "1080p-medium") {
+      act(() => controls.current!.onQualitySelect(choice));
+    }
+    if (frame === "paused") {
+      Object.defineProperty(video, "paused", { configurable: true, value: true });
+      fireEvent.pause(video);
+    }
+    video.currentTime = 0;
+    fireEvent.timeUpdate(video);
+    fireEvent.loadedMetadata(video);
+    // The initial frame at 50 seconds does not mean playback advanced.
+    video.currentTime = 0.5;
+    if (frame === "reset") fireEvent.playing(video);
+    else showFrame(video);
+    if (choice === "later Auto") act(() => controls.current!.onQualitySelect("auto"));
+    if (choice === "decoder") {
+      Object.defineProperty(video, "error", {
+        configurable: true,
+        value: { code: 3, message: "decode failed" },
+      });
+      fireEvent.error(video);
+    }
+    await releaseAudio();
+    expect(requests()[0]?.body).toMatchObject({
+      operation: choice === "decoder" ? "failure_recovery" : "quality_change",
+      quality_preference:
+        choice === "unchanged" ? "2160p-low" : choice === "1080p-medium" ? choice : "auto",
+      position_seconds: 30,
+    });
+    await act(async () => pick.release(reply()));
+  });
+
+  it.each([
+    { remux: true, landed: null },
+    { remux: false, landed: null },
+    { remux: false, landed: 30 },
+    { remux: false, landed: 30.04 },
+  ])(
+    "follows playback while a pick waits (remux $remux, seek landed at $landed)",
+    async ({ remux, landed }) => {
+      const { video, adopt, releaseAudio, progress, requests, pick, reply } = await beginSwitch({
+        remux,
+      });
+      await adopt();
+      progress();
+      if (landed !== null) {
+        await act(async () => controls.current!.onSeek(30));
+        video.currentTime = landed;
+        showFrame(video);
+        video.currentTime = 36;
+        showFrame(video);
+      }
+      await releaseAudio();
+      expect(requests()[0]?.body).toMatchObject({
+        quality_preference: "2160p-low",
+        position_seconds: landed === null ? 54 : 36,
+      });
+      await act(async () => pick.release(reply()));
+    },
+  );
 
   it.each([
     "second pick during start",
