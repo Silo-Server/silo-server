@@ -87,6 +87,16 @@ describe("v2 request deadline", () => {
     expect(await outcome).toBeInstanceOf(V2TimeoutError);
   });
 
+  it("releases a pending channel tune at the read deadline", async () => {
+    vi.stubGlobal("fetch", hungFetch());
+    const outcome = v2("POST /api/v2/tv/channels/{channel_id}/tune", {
+      path: { channel_id: "news" },
+    }).catch((error: unknown) => error);
+    await vi.advanceTimersByTimeAsync(API_READ_TIMEOUT_MS);
+    expect(await Promise.race([outcome, Promise.resolve("still pending")])).toBeInstanceOf(
+      V2TimeoutError,
+    );
+  });
   it("rejects with the caller's reason when the caller aborts first", async () => {
     const fetchMock = hungFetch();
     vi.stubGlobal("fetch", fetchMock);

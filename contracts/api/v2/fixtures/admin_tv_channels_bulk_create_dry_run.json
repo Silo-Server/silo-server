@@ -1,0 +1,31 @@
+{
+  "dry_run": true,
+  "items": [
+    {
+      "number": "6",
+      "title_count": 3,
+      "movie_count": 2,
+      "series_count": 1,
+      "number_in_use": false,
+      "number_used_by": [],
+      "warnings": []
+    },
+    {
+      "number": "7",
+      "number_in_use": false,
+      "number_used_by": [],
+      "warnings": []
+    },
+    {
+      "number": "5",
+      "number_in_use": true,
+      "number_used_by": [
+        {
+          "id": "ch-1",
+          "name": "One"
+        }
+      ],
+      "warnings": []
+    }
+  ]
+}

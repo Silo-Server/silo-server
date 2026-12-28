@@ -17,6 +17,7 @@ type EffectivePolicy struct {
 	LibraryIDs                 []ID         `json:"library_ids" nullable:"true" doc:"Libraries the account may see; null means every library, empty means none" example:"[\"1\",\"2\"]"`
 	MaxPlaybackQuality         string       `json:"max_playback_quality" doc:"Playback ceiling; empty means none" example:"1080p"`
 	MaxStreams                 int          `json:"max_streams" doc:"Concurrent stream limit; 0 means unlimited" example:"2"`
+	ConditionalLiveStreams     int          `json:"conditional_live_streams" minimum:"-1" doc:"Live streams beyond the reserved ones, stopped first when a source is full; -1 means unlimited, 0 none" example:"2"`
 	MaxTranscodes              int          `json:"max_transcodes" doc:"Concurrent transcode limit; 0 means unlimited" example:"0"`
 	MaxRemoteStreamBitrateKbps int          `json:"max_remote_stream_bitrate_kbps" minimum:"0" doc:"Remote per-stream bitrate limit in kbps; 0 means unlimited" example:"0"`
 	MaxLocalStreamBitrateKbps  int          `json:"max_local_stream_bitrate_kbps" minimum:"0" doc:"Local per-stream bitrate limit in kbps; 0 means unlimited" example:"0"`
@@ -41,6 +42,9 @@ type AdminUser struct {
 	LibraryIDs                 []ID            `json:"library_ids" nullable:"true" doc:"Explicit library allowlist; null inherits the group's, empty means none" example:"[\"1\",\"2\"]"`
 	MaxPlaybackQuality         *string         `json:"max_playback_quality" nullable:"true" doc:"Playback ceiling override; null inherits, empty string means no ceiling" example:"1080p"`
 	MaxStreams                 *int            `json:"max_streams" nullable:"true" doc:"Stream limit override; null inherits, 0 means unlimited" example:"2"`
+	ReservedLiveStreams        int             `json:"reserved_live_streams" minimum:"0" doc:"Live streams that are given a connection first when a source is full, besides the conditional ones; 0 means none. No access group sets it" example:"1"`
+	ConditionalLiveStreams     *int            `json:"conditional_live_streams" nullable:"true" doc:"Conditional live streams override; null inherits, -1 means unlimited, 0 none" example:"2"`
+	LiveStreamPriority         int             `json:"live_stream_priority" minimum:"0" maximum:"100" doc:"Decides between two reserved or two conditional live streams when a source is full: the higher goes first. No access group sets it" example:"50"`
 	MaxTranscodes              *int            `json:"max_transcodes" nullable:"true" doc:"Transcode limit override; null inherits, 0 means unlimited" example:"0"`
 	MaxRemoteStreamBitrateKbps *int            `json:"max_remote_stream_bitrate_kbps" nullable:"true" minimum:"0" doc:"Remote per-stream bitrate override in kbps; null inherits, 0 means unlimited" example:"0"`
 	MaxLocalStreamBitrateKbps  *int            `json:"max_local_stream_bitrate_kbps" nullable:"true" minimum:"0" doc:"Local per-stream bitrate override in kbps; null inherits, 0 means unlimited" example:"0"`
@@ -155,15 +159,17 @@ func (reg *Registry) listAdminUsers(ctx context.Context, cursors *Cursors, in *A
 
 func adminUserFromView(v handlers.AdminUserView) AdminUser {
 	out := AdminUser{
-		ID:                         IDFromInt(int64(v.ID)),
-		Username:                   v.Username,
-		Email:                      v.Email,
-		Role:                       roleOf(v.Role),
-		Permissions:                permissionsOf(v.Permissions),
-		Enabled:                    v.Enabled,
-		LibraryIDs:                 idsOfInts(v.LibraryIDs),
-		MaxPlaybackQuality:         v.MaxPlaybackQuality,
-		MaxStreams:                 v.MaxStreams,
+		ID:                  IDFromInt(int64(v.ID)),
+		Username:            v.Username,
+		Email:               v.Email,
+		Role:                roleOf(v.Role),
+		Permissions:         permissionsOf(v.Permissions),
+		Enabled:             v.Enabled,
+		LibraryIDs:          idsOfInts(v.LibraryIDs),
+		MaxPlaybackQuality:  v.MaxPlaybackQuality,
+		MaxStreams:          v.MaxStreams,
+		ReservedLiveStreams: v.ReservedLiveStreams, ConditionalLiveStreams: v.ConditionalLiveStreams,
+		LiveStreamPriority:         v.LiveStreamPriority,
 		MaxTranscodes:              v.MaxTranscodes,
 		MaxRemoteStreamBitrateKbps: v.MaxRemoteStreamBitrateKbps,
 		MaxLocalStreamBitrateKbps:  v.MaxLocalStreamBitrateKbps,
@@ -182,6 +188,7 @@ func adminUserFromView(v handlers.AdminUserView) AdminUser {
 			LibraryIDs:                 idsOfInts(v.EffectivePolicy.LibraryIDs),
 			MaxPlaybackQuality:         v.EffectivePolicy.MaxPlaybackQuality,
 			MaxStreams:                 v.EffectivePolicy.MaxStreams,
+			ConditionalLiveStreams:     v.EffectivePolicy.ConditionalLiveStreams,
 			MaxTranscodes:              v.EffectivePolicy.MaxTranscodes,
 			MaxRemoteStreamBitrateKbps: v.EffectivePolicy.MaxRemoteStreamBitrateKbps,
 			MaxLocalStreamBitrateKbps:  v.EffectivePolicy.MaxLocalStreamBitrateKbps,

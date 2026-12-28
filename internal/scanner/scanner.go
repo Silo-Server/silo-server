@@ -354,7 +354,9 @@ func (s *Scanner) ScanFolder(ctx context.Context, folder *models.MediaFolder) (*
 		return s.ScanEbookFolder(watchCtx, folder)
 	}
 
-	watchCtx = context.WithValue(watchCtx, walkListingsKey{}, newWalkListings())
+	listings := newWalkListings()
+	defer listings.release()
+	watchCtx = context.WithValue(watchCtx, walkListingsKey{}, listings)
 	result, err := s.scanPaths(watchCtx, folder, folder.Paths, folder.Paths, true)
 	if err == nil && result != nil && !result.EmptyRootGuarded {
 		err = s.scanOptionalThemeSongs(watchCtx, folder, "", false, result.UnreachableRoots)
@@ -430,7 +432,9 @@ func (s *Scanner) ScanSubtree(ctx context.Context, folder *models.MediaFolder, s
 	if librarykind.IsEbook(folder.Type) {
 		return s.scanEbookPaths(watchCtx, folder, []string{cleanSubtree}, false)
 	}
-	watchCtx = context.WithValue(watchCtx, walkListingsKey{}, newWalkListings())
+	listings := newWalkListings()
+	defer listings.release()
+	watchCtx = context.WithValue(watchCtx, walkListingsKey{}, listings)
 	result, err := s.scanPaths(watchCtx, folder, []string{cleanSubtree}, []string{cleanSubtree}, false)
 	if err == nil && result != nil && !result.EmptyRootGuarded {
 		err = s.scanOptionalThemeSongs(watchCtx, folder, cleanSubtree, false, nil)
@@ -654,7 +658,13 @@ func walkLogicalTree(
 		visitedPhysicalDirs[physical] = struct{}{}
 	}
 	slices.Sort(walk.files)
-	*filePaths = append(*filePaths, walk.files...)
+	// A full video scan walks one root at a time. Keep its winning walk's
+	// buffers instead of copying an entire root to empty destinations.
+	if len(*filePaths) == 0 && len(walk.files) > 0 {
+		*filePaths = walk.files
+	} else {
+		*filePaths = append(*filePaths, walk.files...)
+	}
 	if walkFailures != nil {
 		slices.Sort(walk.failures)
 		*walkFailures = append(*walkFailures, walk.failures...)
@@ -663,6 +673,9 @@ func walkLogicalTree(
 		// Only publish the final walk, so every map uses the winning alias.
 		if mode == walkModeEbook {
 			maps.Copy(sidecars.bookInfo, walk.sidecars.bookInfo)
+		} else if len(sidecars.metadata) == 0 && len(sidecars.trickplay) == 0 {
+			sidecars.metadata = walk.sidecars.metadata
+			sidecars.trickplay = walk.sidecars.trickplay
 		} else {
 			sidecars.metadata.merge(walk.sidecars.metadata)
 			maps.Copy(sidecars.trickplay, walk.sidecars.trickplay)
@@ -2289,7 +2302,7 @@ func (s *Scanner) scanScope(
 	// Extras count as seen (so reconciliation keeps their rows) but are
 	// partitioned out of identity inference and match processing.
 	unseenExisting := unseenScanPresence(existing, filePaths)
-	existingCount := len(existing)
+	existingCount := existing.count
 	primaryPaths, extraCandidates := partitionExtraPaths(filePaths, folder.Type, folder.Paths, walkRoots)
 	run, err := s.newScopeRun(ctx, folder, reconcileRoots, len(filePaths))
 	if err != nil {

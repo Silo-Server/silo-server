@@ -1,5 +1,5 @@
 {
-  "revision": "ad4776bf75c93047be2bb54f2c93e6e013a7b59ab8f1cbb433f805646a9237cf",
+  "revision": "0bd6062c515377ebdab56fa194eb0b0416c973563813ec0bef7e155605367ed5",
   "state": "available",
   "allowed": true,
   "available": true,
@@ -11,5 +11,6 @@
   "client_build": true,
   "ai_usage": true,
   "problems": true,
-  "problems_page": true
+  "problems_page": true,
+  "invitations": true
 }

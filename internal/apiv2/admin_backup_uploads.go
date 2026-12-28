@@ -90,6 +90,7 @@ type AdminBackupUploadPath struct {
 // AdminBackupUploadRestoreSetInput names the upload to preview.
 type AdminBackupUploadRestoreSetInput struct {
 	AdminBackupUploadPath
+	requestCapture
 	AcceptUnauthenticated bool `query:"accept_unauthenticated" default:"false" doc:"Confirms reading an upload, which this server cannot authenticate: it carries no manifest this server signed. Without it the preview answers 409 backup_unauthenticated and nothing inside the upload is read"`
 }
 
@@ -276,6 +277,7 @@ func registerAdminBackupUploadRestore(reg *Registry, op func(method, path, id, s
 		if p != nil {
 			return nil, p
 		}
+		extendRestoreSetDeadline(in.writer)
 		out, err := svc.PreviewUpload(ctx, in.UploadID, in.AcceptUnauthenticated)
 		if errors.Is(err, backup.ErrUnauthenticated) {
 			return nil, backupProblem(err)
