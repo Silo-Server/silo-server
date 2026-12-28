@@ -19,12 +19,12 @@ import (
 // gates in front of the editor it closes, and nothing is saved. One already
 // stored cannot be turned back on, and DisableDomain turns off one that runs.
 func TestPolicyOverrideCannotLockOutItsAdminDB(t *testing.T) {
-	f := newPolicyLockoutFixture(t)
-	h, store, ctx := f.handler(f.access), f.store, f.ctx
+	f, ctx := newPolicyLockoutFixture(t)
+	h, store := f.handler(f.access), f.store
 	const denyAdmin = `override(_, i) := {"allowed": false} if i.permission == "acting_admin"`
 
-	permission, lockout := f.document(h, policy.DomainPermission, denyAdmin)
-	scope, unverified := f.document(h, policy.DomainScope, `override(_, _) := {"profile_verified": false}`)
+	permission, lockout := f.document(ctx, h, policy.DomainPermission, denyAdmin)
+	scope, unverified := f.document(ctx, h, policy.DomainScope, `override(_, _) := {"profile_verified": false}`)
 	for _, c := range []struct {
 		doc     policy.Document
 		version policy.Version
@@ -87,10 +87,10 @@ func TestPolicyOverridesCannotLockOutTogetherDB(t *testing.T) {
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
-			f := newPolicyLockoutFixture(t)
+			f, ctx := newPolicyLockoutFixture(t)
 			other := f.handler(f.access)
-			permission, deny := f.document(other, policy.DomainPermission, denyWhenStrict)
-			scope, version := f.document(other, policy.DomainScope, strict)
+			permission, deny := f.document(ctx, other, policy.DomainPermission, denyWhenStrict)
+			scope, version := f.document(ctx, other, policy.DomainScope, strict)
 
 			checks := 0
 			h := f.handler(func(ctx context.Context, pdp *policy.PDP) (bool, error) {
@@ -102,35 +102,35 @@ func TestPolicyOverridesCannotLockOutTogetherDB(t *testing.T) {
 				}
 				return allowed, err
 			})
-			if err := apply(h, f.ctx, scope, version); !errors.Is(err, policy.ErrPolicyLocksOutAdmin) {
+			if err := apply(h, ctx, scope, version); !errors.Is(err, policy.ErrPolicyLocksOutAdmin) {
 				t.Errorf("applying the scope override: %v, want ErrPolicyLocksOutAdmin", err)
 			}
-			sources, err := f.store.ActiveSources(f.ctx)
+			sources, err := f.store.ActiveSources(ctx)
 			if err != nil {
 				t.Fatal(err)
 			}
-			engine, err := policy.NewEngineWithCustom(f.ctx, sources, policy.WithEvalTimeout(time.Minute))
+			engine, err := policy.NewEngineWithCustom(ctx, sources, policy.WithEvalTimeout(time.Minute))
 			if err != nil {
 				t.Fatal(err)
 			}
-			if allowed, err := f.access(f.ctx, policy.NewPDP(engine)); err != nil || !allowed {
+			if allowed, err := f.access(ctx, policy.NewPDP(engine)); err != nil || !allowed {
 				t.Errorf("the administrator can manage policies = %v, %v; want true", allowed, err)
 			}
 		})
 	}
 }
 
-// policyLockoutFixture is an administrator on their primary profile, and the
-// policy store their requests write to.
+// policyLockoutFixture is the policy store an administrator's requests write to
+// and the check they pass. newPolicyLockoutFixture also returns the context of
+// one such request, made on the administrator's primary profile.
 type policyLockoutFixture struct {
 	*tvAdminFixture
-	ctx    context.Context
 	store  *policy.PolicyStore
 	system *policy.System
 	access policy.ManagementAccess
 }
 
-func newPolicyLockoutFixture(t *testing.T) *policyLockoutFixture {
+func newPolicyLockoutFixture(t *testing.T) (*policyLockoutFixture, context.Context) {
 	t.Helper()
 	f := newTVAdminFixture(t)
 	admin := f.account()
@@ -155,20 +155,20 @@ func newPolicyLockoutFixture(t *testing.T) *policyLockoutFixture {
 	}
 	t.Cleanup(system.Stop)
 	ctx := apimw.SetProfileID(apimw.SetClaims(t.Context(), &auth.Claims{UserID: admin, Role: models.RoleAdmin}), profile.ProfileID)
-	return &policyLockoutFixture{tvAdminFixture: f, ctx: ctx, store: store, system: system, access: managementAccess}
+	return &policyLockoutFixture{tvAdminFixture: f, store: store, system: system, access: managementAccess}, ctx
 }
 
 func (f *policyLockoutFixture) handler(access policy.ManagementAccess) *PolicyHandler {
 	return NewPolicyHandler(f.system, f.store, nil, access)
 }
 
-func (f *policyLockoutFixture) document(h *PolicyHandler, domain, body string) (policy.Document, policy.Version) {
+func (f *policyLockoutFixture) document(ctx context.Context, h *PolicyHandler, domain, body string) (policy.Document, policy.Version) {
 	f.t.Helper()
-	doc, err := h.CreateAdminPolicyDocument(f.ctx, domain, f.prefix+domain)
+	doc, err := h.CreateAdminPolicyDocument(ctx, domain, f.prefix+domain)
 	if err != nil {
 		f.t.Fatal(err)
 	}
-	return doc, addPolicyVersion(f.t, h, f.ctx, doc, body)
+	return doc, addPolicyVersion(f.t, h, ctx, doc, body)
 }
 
 func addPolicyVersion(t *testing.T, h *PolicyHandler, ctx context.Context, doc policy.Document, body string) policy.Version {
