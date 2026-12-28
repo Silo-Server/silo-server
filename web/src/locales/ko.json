@@ -72334,6 +72334,16 @@
       "value": ")를 사용해요."
     }
   ],
+  "web.admin.settings.playback.hwAccel.outOfReach": [
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": " 그래픽 카드를 찾았지만 Silo에서 사용할 수 없어요."
+    }
+  ],
   "web.admin.settings.playback.hwAccel.software": [
     {
       "type": 0,
@@ -167813,6 +167823,12 @@
       "value": " 사용"
     }
   ],
+  "web.setup.playback.about": [
+    {
+      "type": 0,
+      "value": "대부분의 파일은 그대로 재생돼요. 기기에서 재생할 수 없는 파일은 시청하는 동안 Silo가 변환해요. 그래픽 카드가 있으면 변환이 훨씬 빨라져요."
+    }
+  ],
   "web.setup.playback.allow4kDescription": [
     {
       "type": 0,
@@ -167849,6 +167865,12 @@
       "value": "하드웨어 감지 중…"
     }
   ],
+  "web.setup.playback.downloadsDescription": [
+    {
+      "type": 0,
+      "value": "사용자가 영화와 시리즈를 저장해 오프라인으로 볼 수 있어요. 기기에 필요하면 Silo가 더 작거나 호환성이 높은 사본을 만들어요."
+    }
+  ],
   "web.setup.playback.ffmpegPathDescription": [
     {
       "type": 0,
@@ -167875,6 +167897,244 @@
       "value": "자세한 설정은 관리 › 설정 › 재생에 있어요."
     }
   ],
+  "web.setup.playback.fourK.about": [
+    {
+      "type": 0,
+      "value": "모든 기기에서 4K 파일을 재생할 수 있는 건 아니에요. 시청하는 동안 4K 파일을 변환하는 일은 Silo가 하는 작업 중 가장 무거워요."
+    }
+  ],
+  "web.setup.playback.fourK.allow": [
+    {
+      "type": 0,
+      "value": "허용"
+    }
+  ],
+  "web.setup.playback.fourK.deny": [
+    {
+      "type": 0,
+      "value": "허용 안 함"
+    }
+  ],
+  "web.setup.playback.fourK.ifNot": [
+    {
+      "type": 0,
+      "value": "허용하지 않으면 화질이 더 낮은 버전이 따로 없는 한 4K 파일은 4K를 지원하는 기기에서만 재생돼요."
+    }
+  ],
+  "web.setup.playback.fourK.required": [
+    {
+      "type": 0,
+      "value": "Silo의 4K 동영상 변환 허용 여부를 선택하세요."
+    }
+  ],
+  "web.setup.playback.fourK.title": [
+    {
+      "type": 0,
+      "value": "Silo가 4K 동영상을 변환하도록 허용할까요?"
+    }
+  ],
+  "web.setup.playback.fourK.withCard": [
+    {
+      "type": 0,
+      "value": "그래픽 카드가 있어 무리 없이 변환할 수 있으니 허용하는 것을 권장해요."
+    }
+  ],
+  "web.setup.playback.fourK.withoutCard": [
+    {
+      "type": 0,
+      "value": "그래픽 카드가 없으면 대부분의 서버가 변환 속도를 따라가지 못해 재생이 멈출 수 있어요."
+    }
+  ],
+  "web.setup.playback.gpu.blockedTitle": [
+    {
+      "type": 0,
+      "value": "Silo에서 아직 "
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": " 그래픽 카드를 사용할 수 없어요"
+    }
+  ],
+  "web.setup.playback.gpu.checking": [
+    {
+      "type": 0,
+      "value": "그래픽 카드 확인 중…"
+    }
+  ],
+  "web.setup.playback.gpu.decidedBody": [
+    {
+      "type": 0,
+      "value": "Silo의 동영상 변환 방식은 재생 설정이나 트랜스코딩 노드에 따라 정해져요. 설정을 마친 후 관리자에서 변경할 수 있어요."
+    }
+  ],
+  "web.setup.playback.gpu.decidedTitle": [
+    {
+      "type": 0,
+      "value": "동영상 변환이 이미 설정됐어요"
+    }
+  ],
+  "web.setup.playback.gpu.errorHide": [
+    {
+      "type": 0,
+      "value": "오류 숨기기"
+    }
+  ],
+  "web.setup.playback.gpu.errorShow": [
+    {
+      "type": 0,
+      "value": "오류 보기"
+    }
+  ],
+  "web.setup.playback.gpu.failedBody": [
+    {
+      "type": 0,
+      "value": "Silo에서 그래픽 카드를 인식했지만 테스트 변환에 실패했어요. 문제가 해결될 때까지 Silo는 프로세서로 동영상을 변환해요."
+    }
+  ],
+  "web.setup.playback.gpu.failedTitle": [
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": " 그래픽 카드가 테스트를 통과하지 못했어요"
+    }
+  ],
+  "web.setup.playback.gpu.failedTitleGeneric": [
+    {
+      "type": 0,
+      "value": "그래픽 카드가 테스트를 통과하지 못했어요"
+    }
+  ],
+  "web.setup.playback.gpu.guide": [
+    {
+      "type": 0,
+      "value": "전체 가이드 읽기"
+    }
+  ],
+  "web.setup.playback.gpu.noDriverBody": [
+    {
+      "type": 0,
+      "value": "이 서버에 그래픽 카드가 있지만 드라이버가 실행되고 있지 않아요. 서버에 "
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": " 드라이버를 설치한 다음 Silo를 다시 시작하세요."
+    }
+  ],
+  "web.setup.playback.gpu.noPermissionBody": [
+    {
+      "type": 0,
+      "value": "이 서버에 그래픽 카드가 있지만 Silo를 실행하는 계정에 사용 권한이 없어요."
+    }
+  ],
+  "web.setup.playback.gpu.noneBody": [
+    {
+      "type": 0,
+      "value": "Silo는 프로세서로 동영상을 변환해요. 이 방식으로도 작동하지만 4K는 버거울 수 있어요. 이 서버에 그래픽 카드가 있다면 "
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "Silo에 접근 권한을 부여하세요"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.setup.playback.gpu.noneTitle": [
+    {
+      "type": 0,
+      "value": "그래픽 카드를 찾지 못했어요"
+    }
+  ],
+  "web.setup.playback.gpu.notSharedBody": [
+    {
+      "type": 0,
+      "value": "이 서버에 그래픽 카드가 있지만 Silo 컨테이너에서 접근할 수 없어요."
+    }
+  ],
+  "web.setup.playback.gpu.readyBody": [
+    {
+      "type": 0,
+      "value": "Silo가 테스트 변환을 마쳤으며, 동영상을 변환할 때 그래픽 카드를 사용해요."
+    }
+  ],
+  "web.setup.playback.gpu.readyTitle": [
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": " 그래픽 카드가 준비됐어요"
+    }
+  ],
+  "web.setup.playback.gpu.readyTitleGeneric": [
+    {
+      "type": 0,
+      "value": "그래픽 카드가 준비됐어요"
+    }
+  ],
+  "web.setup.playback.gpu.stepCompose": [
+    {
+      "type": 0,
+      "value": "docker-compose.yml에서 다음 줄 앞에 있는 # 기호를 지우세요. 이 줄이 없다면 Silo 서비스 아래에 추가하세요:"
+    }
+  ],
+  "web.setup.playback.gpu.stepRestart": [
+    {
+      "type": 0,
+      "value": "같은 폴더에서 다음 명령을 실행하세요:"
+    }
+  ],
+  "web.setup.playback.gpu.stepToolkit": [
+    {
+      "type": 0,
+      "value": "서버에 "
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "NVIDIA Container Toolkit"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": "을 설치하세요."
+    }
+  ],
+  "web.setup.playback.gpu.stepWait": [
+    {
+      "type": 0,
+      "value": "Silo가 다시 시작되고 이 페이지가 자동으로 업데이트돼요."
+    }
+  ],
+  "web.setup.playback.gpu.unknownTitle": [
+    {
+      "type": 0,
+      "value": "Silo에서 그래픽 카드를 확인하지 못했어요"
+    }
+  ],
   "web.setup.playback.gpuToneMapAvailable": [
     {
       "type": 0,
@@ -167897,6 +168157,12 @@
     {
       "type": 0,
       "value": "검증된 하드웨어 톤 매퍼를 아직 찾지 못했어요. 여기서 켜 두어도 문제는 없어요."
+    }
+  ],
+  "web.setup.playback.heading": [
+    {
+      "type": 0,
+      "value": "재생 설정"
     }
   ],
   "web.setup.playback.hwAccelDescription": [
@@ -168019,6 +168285,12 @@
     {
       "type": 0,
       "value": "미디어"
+    }
+  ],
+  "web.setup.progress.playback": [
+    {
+      "type": 0,
+      "value": "재생"
     }
   ],
   "web.setup.rail.account": [
@@ -168213,6 +168485,12 @@
     {
       "type": 0,
       "value": "Silo에서 그래픽 카드를 찾지 못해 프로세서로 동영상을 변환하고 있어요"
+    }
+  ],
+  "web.setup.ready.nextGraphicsWaiting": [
+    {
+      "type": 0,
+      "value": "설정을 마칠 때까지 Silo는 프로세서로 동영상을 변환해요"
     }
   ],
   "web.setup.ready.nextHistory": [

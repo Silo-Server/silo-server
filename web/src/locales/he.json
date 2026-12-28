@@ -85939,6 +85939,20 @@
       "value": ")."
     }
   ],
+  "web.admin.settings.playback.hwAccel.outOfReach": [
+    {
+      "type": 0,
+      "value": "נמצא כרטיס גרפי של "
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": ", אבל Silo לא יכול להשתמש בו."
+    }
+  ],
   "web.admin.settings.playback.hwAccel.software": [
     {
       "type": 0,
@@ -195670,6 +195684,12 @@
       "value": "path"
     }
   ],
+  "web.setup.playback.about": [
+    {
+      "type": 0,
+      "value": "רוב הקבצים מופעלים כמו שהם. כשמכשיר לא יכול להפעיל קובץ, Silo ממיר אותו בזמן הצפייה. כרטיס גרפי מאיץ את זה מאוד."
+    }
+  ],
   "web.setup.playback.allow4kDescription": [
     {
       "type": 0,
@@ -195706,6 +195726,12 @@
       "value": "מתבצע זיהוי חומרה…"
     }
   ],
+  "web.setup.playback.downloadsDescription": [
+    {
+      "type": 0,
+      "value": "המשתמשים יכולים לשמור סרטים וסדרות לצפייה ללא חיבור לאינטרנט. כשמכשיר צריך עותק קטן יותר או תואם יותר, Silo יוצר אותו."
+    }
+  ],
   "web.setup.playback.ffmpegPathDescription": [
     {
       "type": 0,
@@ -195732,6 +195758,248 @@
       "value": "אפשרויות נוספות בניהול ← הגדרות ← הפעלה."
     }
   ],
+  "web.setup.playback.fourK.about": [
+    {
+      "type": 0,
+      "value": "לא כל מכשיר יכול להפעיל קובצי 4K. ההמרה שלהם בזמן הצפייה היא העבודה הכבדה ביותר ש-Silo מבצע."
+    }
+  ],
+  "web.setup.playback.fourK.allow": [
+    {
+      "type": 0,
+      "value": "אישור"
+    }
+  ],
+  "web.setup.playback.fourK.deny": [
+    {
+      "type": 0,
+      "value": "ללא אישור"
+    }
+  ],
+  "web.setup.playback.fourK.ifNot": [
+    {
+      "type": 0,
+      "value": "ללא אישור, קובץ 4K יופעל רק במכשירים שתומכים בו, אלא אם יש גם גרסה באיכות נמוכה יותר."
+    }
+  ],
+  "web.setup.playback.fourK.required": [
+    {
+      "type": 0,
+      "value": "יש לבחור אם Silo יכול להמיר וידאו 4K."
+    }
+  ],
+  "web.setup.playback.fourK.title": [
+    {
+      "type": 0,
+      "value": "לאפשר ל-Silo להמיר וידאו 4K?"
+    }
+  ],
+  "web.setup.playback.fourK.withCard": [
+    {
+      "type": 0,
+      "value": "הכרטיס הגרפי שלך הופך את זה למעשי, ולכן מומלץ לאשר."
+    }
+  ],
+  "web.setup.playback.fourK.withoutCard": [
+    {
+      "type": 0,
+      "value": "בלי כרטיס גרפי, רוב השרתים לא עומדים בעומס, ולכן ההפעלה עשויה להיעצר."
+    }
+  ],
+  "web.setup.playback.gpu.blockedTitle": [
+    {
+      "type": 0,
+      "value": "עדיין אין ל-Silo אפשרות להשתמש בכרטיס הגרפי של "
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    }
+  ],
+  "web.setup.playback.gpu.checking": [
+    {
+      "type": 0,
+      "value": "מתבצעת בדיקה לאיתור כרטיס גרפי…"
+    }
+  ],
+  "web.setup.playback.gpu.decidedBody": [
+    {
+      "type": 0,
+      "value": "הגדרות ההפעלה או צמתי המרת הקידוד קובעים איך Silo ממיר וידאו. אפשר לשנות אותם באזור הניהול אחרי ההגדרה."
+    }
+  ],
+  "web.setup.playback.gpu.decidedTitle": [
+    {
+      "type": 0,
+      "value": "המרת הווידאו כבר מוגדרת"
+    }
+  ],
+  "web.setup.playback.gpu.errorHide": [
+    {
+      "type": 0,
+      "value": "הסתרת השגיאה"
+    }
+  ],
+  "web.setup.playback.gpu.errorShow": [
+    {
+      "type": 0,
+      "value": "הצגת השגיאה"
+    }
+  ],
+  "web.setup.playback.gpu.failedBody": [
+    {
+      "type": 0,
+      "value": "הכרטיס מזוהה על ידי Silo, אבל המרת הניסיון נכשלה. עד שהבעיה תתוקן, Silo ממיר וידאו באמצעות המעבד."
+    }
+  ],
+  "web.setup.playback.gpu.failedTitle": [
+    {
+      "type": 0,
+      "value": "הכרטיס הגרפי של "
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": " לא עבר את הבדיקה"
+    }
+  ],
+  "web.setup.playback.gpu.failedTitleGeneric": [
+    {
+      "type": 0,
+      "value": "הכרטיס הגרפי שלך לא עבר את הבדיקה"
+    }
+  ],
+  "web.setup.playback.gpu.guide": [
+    {
+      "type": 0,
+      "value": "קריאת המדריך המלא"
+    }
+  ],
+  "web.setup.playback.gpu.noDriverBody": [
+    {
+      "type": 0,
+      "value": "הכרטיס נמצא בשרת הזה, אבל מנהל ההתקן שלו לא פועל. יש להתקין את מנהל ההתקן של "
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": " בשרת, ואז להפעיל מחדש את Silo."
+    }
+  ],
+  "web.setup.playback.gpu.noPermissionBody": [
+    {
+      "type": 0,
+      "value": "הכרטיס נמצא בשרת הזה, אבל לחשבון ש-Silo פועל תחתיו אין הרשאה להשתמש בו."
+    }
+  ],
+  "web.setup.playback.gpu.noneBody": [
+    {
+      "type": 0,
+      "value": "הווידאו מומר על ידי Silo באמצעות המעבד. זה עובד, אבל ב-4K עלולים להיות קשיים. אם יש בשרת הזה כרטיס, "
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "אפשר לתת ל-Silo גישה אליו"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.setup.playback.gpu.noneTitle": [
+    {
+      "type": 0,
+      "value": "לא נמצא כרטיס גרפי"
+    }
+  ],
+  "web.setup.playback.gpu.notSharedBody": [
+    {
+      "type": 0,
+      "value": "הכרטיס נמצא בשרת הזה, אבל לקונטיינר של Silo אין גישה אליו."
+    }
+  ],
+  "web.setup.playback.gpu.readyBody": [
+    {
+      "type": 0,
+      "value": "בוצעה המרת ניסיון, ו-Silo ישתמש בכרטיס בעת המרת וידאו."
+    }
+  ],
+  "web.setup.playback.gpu.readyTitle": [
+    {
+      "type": 0,
+      "value": "הכרטיס הגרפי של "
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": " מוכן"
+    }
+  ],
+  "web.setup.playback.gpu.readyTitleGeneric": [
+    {
+      "type": 0,
+      "value": "הכרטיס הגרפי שלך מוכן"
+    }
+  ],
+  "web.setup.playback.gpu.stepCompose": [
+    {
+      "type": 0,
+      "value": "בקובץ docker-compose.yml, יש להסיר את ה-# שלפני השורות האלה. אם הן לא קיימות, יש להוסיף אותן תחת השירות של Silo:"
+    }
+  ],
+  "web.setup.playback.gpu.stepRestart": [
+    {
+      "type": 0,
+      "value": "באותה תיקייה, יש להריץ:"
+    }
+  ],
+  "web.setup.playback.gpu.stepToolkit": [
+    {
+      "type": 0,
+      "value": "יש להתקין את "
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "NVIDIA Container Toolkit"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " בשרת."
+    }
+  ],
+  "web.setup.playback.gpu.stepWait": [
+    {
+      "type": 0,
+      "value": "לאחר מכן Silo יופעל מחדש והדף הזה יתעדכן מעצמו."
+    }
+  ],
+  "web.setup.playback.gpu.unknownTitle": [
+    {
+      "type": 0,
+      "value": "לא ניתן היה ל-Silo לבדוק אם יש כרטיס גרפי"
+    }
+  ],
   "web.setup.playback.gpuToneMapAvailable": [
     {
       "type": 0,
@@ -195754,6 +196022,12 @@
     {
       "type": 0,
       "value": "עדיין לא נמצא מיפוי גוונים בחומרה שאומת; הפעלת האפשרות כאן לא תזיק."
+    }
+  ],
+  "web.setup.playback.heading": [
+    {
+      "type": 0,
+      "value": "הגדרת ההפעלה"
     }
   ],
   "web.setup.playback.hwAccelDescription": [
@@ -195876,6 +196150,12 @@
     {
       "type": 0,
       "value": "מדיה"
+    }
+  ],
+  "web.setup.progress.playback": [
+    {
+      "type": 0,
+      "value": "הפעלה"
     }
   ],
   "web.setup.rail.account": [
@@ -196070,6 +196350,12 @@
     {
       "type": 0,
       "value": "לא נמצא כרטיס מסך, ולכן Silo ממיר וידאו במעבד"
+    }
+  ],
+  "web.setup.ready.nextGraphicsWaiting": [
+    {
+      "type": 0,
+      "value": "עד שהכרטיס יוגדר, Silo ממיר וידאו באמצעות המעבד"
     }
   ],
   "web.setup.ready.nextHistory": [

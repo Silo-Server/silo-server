@@ -78554,6 +78554,16 @@
       "value": ")."
     }
   ],
+  "web.admin.settings.playback.hwAccel.outOfReach": [
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": " ekran kartı bulundu ancak Silo bu kartı kullanamıyor."
+    }
+  ],
   "web.admin.settings.playback.hwAccel.software": [
     {
       "type": 0,
@@ -179910,6 +179920,12 @@
       "value": "path"
     }
   ],
+  "web.setup.playback.about": [
+    {
+      "type": 0,
+      "value": "Çoğu dosya olduğu gibi oynatılır. Bir cihaz bir dosyayı oynatamadığında Silo, siz izlerken dosyayı dönüştürür. Ekran kartı bu işlemi çok daha hızlı hâle getirir."
+    }
+  ],
   "web.setup.playback.allow4kDescription": [
     {
       "type": 0,
@@ -179946,6 +179962,12 @@
       "value": "Donanım algılanıyor…"
     }
   ],
+  "web.setup.playback.downloadsDescription": [
+    {
+      "type": 0,
+      "value": "Kullanıcılar filmleri ve dizileri çevrimdışı izlemek için kaydedebilir. Bir cihaz gerektirdiğinde Silo daha küçük veya daha uyumlu bir kopya oluşturur."
+    }
+  ],
   "web.setup.playback.ffmpegPathDescription": [
     {
       "type": 0,
@@ -179972,6 +179994,244 @@
       "value": "Daha fazlası: Yönetici › Ayarlar › Oynatma."
     }
   ],
+  "web.setup.playback.fourK.about": [
+    {
+      "type": 0,
+      "value": "Her cihaz 4K dosyaları oynatamaz. Bu dosyaları siz izlerken dönüştürmek, Silo’nun yaptığı en ağır iştir."
+    }
+  ],
+  "web.setup.playback.fourK.allow": [
+    {
+      "type": 0,
+      "value": "İzin ver"
+    }
+  ],
+  "web.setup.playback.fourK.deny": [
+    {
+      "type": 0,
+      "value": "İzin verme"
+    }
+  ],
+  "web.setup.playback.fourK.ifNot": [
+    {
+      "type": 0,
+      "value": "İzin vermezseniz 4K dosya, daha düşük kaliteli bir sürümü de yoksa yalnızca 4K’yı destekleyen cihazlarda oynatılır."
+    }
+  ],
+  "web.setup.playback.fourK.required": [
+    {
+      "type": 0,
+      "value": "Silo’nun 4K videoyu dönüştürüp dönüştüremeyeceğini seçin."
+    }
+  ],
+  "web.setup.playback.fourK.title": [
+    {
+      "type": 0,
+      "value": "Silo 4K videoyu dönüştürsün mü?"
+    }
+  ],
+  "web.setup.playback.fourK.withCard": [
+    {
+      "type": 0,
+      "value": "Ekran kartınız bunu mümkün kılıyor; bu nedenle izin vermeniz önerilir."
+    }
+  ],
+  "web.setup.playback.fourK.withoutCard": [
+    {
+      "type": 0,
+      "value": "Ekran kartı olmadan çoğu sunucu yetişemez; bu nedenle oynatma duraklayabilir."
+    }
+  ],
+  "web.setup.playback.gpu.blockedTitle": [
+    {
+      "type": 0,
+      "value": "Silo, "
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": " ekran kartınızı henüz kullanamıyor"
+    }
+  ],
+  "web.setup.playback.gpu.checking": [
+    {
+      "type": 0,
+      "value": "Ekran kartı kontrol ediliyor…"
+    }
+  ],
+  "web.setup.playback.gpu.decidedBody": [
+    {
+      "type": 0,
+      "value": "Silo’nun videoyu nasıl dönüştüreceğini oynatma ayarlarınız veya kod dönüştürme düğümleriniz belirler. Kurulumdan sonra bunları Yönetim alanında değiştirebilirsiniz."
+    }
+  ],
+  "web.setup.playback.gpu.decidedTitle": [
+    {
+      "type": 0,
+      "value": "Video dönüştürme zaten ayarlı"
+    }
+  ],
+  "web.setup.playback.gpu.errorHide": [
+    {
+      "type": 0,
+      "value": "Hatayı gizle"
+    }
+  ],
+  "web.setup.playback.gpu.errorShow": [
+    {
+      "type": 0,
+      "value": "Hatayı göster"
+    }
+  ],
+  "web.setup.playback.gpu.failedBody": [
+    {
+      "type": 0,
+      "value": "Silo kartı görebiliyor ancak bir test dönüştürmesi başarısız oldu. Bu sorun giderilene kadar Silo videoyu işlemcide dönüştürür."
+    }
+  ],
+  "web.setup.playback.gpu.failedTitle": [
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": " ekran kartınız testi geçemedi"
+    }
+  ],
+  "web.setup.playback.gpu.failedTitleGeneric": [
+    {
+      "type": 0,
+      "value": "Ekran kartınız testi geçemedi"
+    }
+  ],
+  "web.setup.playback.gpu.guide": [
+    {
+      "type": 0,
+      "value": "Kılavuzun tamamını okuyun"
+    }
+  ],
+  "web.setup.playback.gpu.noDriverBody": [
+    {
+      "type": 0,
+      "value": "Kart bu sunucuda takılı ancak sürücüsü çalışmıyor. Sunucuya "
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": " sürücüsünü kurun, ardından Silo’yu yeniden başlatın."
+    }
+  ],
+  "web.setup.playback.gpu.noPermissionBody": [
+    {
+      "type": 0,
+      "value": "Kart bu sunucuda takılı ancak Silo’yu çalıştıran hesabın kartı kullanma izni yok."
+    }
+  ],
+  "web.setup.playback.gpu.noneBody": [
+    {
+      "type": 0,
+      "value": "Silo videoyu işlemcide dönüştürür. Bu yöntem çalışır ancak 4K’da zorlanabilir. Bu sunucuda bir kart varsa "
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "Silo’ya karta erişim verin"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.setup.playback.gpu.noneTitle": [
+    {
+      "type": 0,
+      "value": "Ekran kartı bulunamadı"
+    }
+  ],
+  "web.setup.playback.gpu.notSharedBody": [
+    {
+      "type": 0,
+      "value": "Kart bu sunucuda takılı ancak Silo’nun kapsayıcısının karta erişimi yok."
+    }
+  ],
+  "web.setup.playback.gpu.readyBody": [
+    {
+      "type": 0,
+      "value": "Silo bir test dönüştürmesi yaptı ve videoları dönüştürürken bu kartı kullanacak."
+    }
+  ],
+  "web.setup.playback.gpu.readyTitle": [
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": " ekran kartınız hazır"
+    }
+  ],
+  "web.setup.playback.gpu.readyTitleGeneric": [
+    {
+      "type": 0,
+      "value": "Ekran kartınız hazır"
+    }
+  ],
+  "web.setup.playback.gpu.stepCompose": [
+    {
+      "type": 0,
+      "value": "docker-compose.yml dosyasında bu satırların başındaki # işaretini kaldırın. Satırlar yoksa bunları Silo’nun hizmeti altına ekleyin:"
+    }
+  ],
+  "web.setup.playback.gpu.stepRestart": [
+    {
+      "type": 0,
+      "value": "Aynı klasörde şunu çalıştırın:"
+    }
+  ],
+  "web.setup.playback.gpu.stepToolkit": [
+    {
+      "type": 0,
+      "value": "Sunucuya "
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "NVIDIA Container Toolkit"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " yazılımını kurun."
+    }
+  ],
+  "web.setup.playback.gpu.stepWait": [
+    {
+      "type": 0,
+      "value": "Silo yeniden başlar ve bu sayfa kendiliğinden güncellenir."
+    }
+  ],
+  "web.setup.playback.gpu.unknownTitle": [
+    {
+      "type": 0,
+      "value": "Silo ekran kartı olup olmadığını kontrol edemedi"
+    }
+  ],
   "web.setup.playback.gpuToneMapAvailable": [
     {
       "type": 0,
@@ -179994,6 +180254,12 @@
     {
       "type": 0,
       "value": "Henüz doğrulanmış bir donanım ton eşleyici bulunamadı; burada etkinleştirmenin bir zararı yok."
+    }
+  ],
+  "web.setup.playback.heading": [
+    {
+      "type": 0,
+      "value": "Oynatmayı ayarlayın"
     }
   ],
   "web.setup.playback.hwAccelDescription": [
@@ -180116,6 +180382,12 @@
     {
       "type": 0,
       "value": "Medya"
+    }
+  ],
+  "web.setup.progress.playback": [
+    {
+      "type": 0,
+      "value": "Oynatma"
     }
   ],
   "web.setup.rail.account": [
@@ -180310,6 +180582,12 @@
     {
       "type": 0,
       "value": "Silo bir ekran kartı bulamadı, bu nedenle videoyu işlemcide dönüştürüyor"
+    }
+  ],
+  "web.setup.ready.nextGraphicsWaiting": [
+    {
+      "type": 0,
+      "value": "Kart ayarlanana kadar Silo videoyu işlemcide dönüştürür"
     }
   ],
   "web.setup.ready.nextHistory": [

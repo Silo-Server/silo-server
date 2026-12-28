@@ -87980,6 +87980,20 @@
       "value": ")."
     }
   ],
+  "web.admin.settings.playback.hwAccel.outOfReach": [
+    {
+      "type": 0,
+      "value": "Atrasta "
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": " grafikas karte, taču Silo to nevar izmantot."
+    }
+  ],
   "web.admin.settings.playback.hwAccel.software": [
     {
       "type": 0,
@@ -200117,6 +200131,12 @@
       "value": "path"
     }
   ],
+  "web.setup.playback.about": [
+    {
+      "type": 0,
+      "value": "Lielākā daļa failu tiek atskaņoti tādi, kādi tie ir. Ja ierīce kādu failu nevar atskaņot, Silo to pārkodē skatīšanās laikā. Ar grafikas karti tas notiek daudz ātrāk."
+    }
+  ],
   "web.setup.playback.allow4kDescription": [
     {
       "type": 0,
@@ -200153,6 +200173,12 @@
       "value": "Notiek aparatūras noteikšana…"
     }
   ],
+  "web.setup.playback.downloadsDescription": [
+    {
+      "type": 0,
+      "value": "Lietotāji var saglabāt filmas un seriālus, lai tos skatītos bezsaistē. Ja ierīcei tas nepieciešams, Silo izveido mazāku vai saderīgāku kopiju."
+    }
+  ],
   "web.setup.playback.ffmpegPathDescription": [
     {
       "type": 0,
@@ -200179,6 +200205,252 @@
       "value": "Vairāk opciju sadaļā „Administrēšana › Iestatījumi › Atskaņošana”."
     }
   ],
+  "web.setup.playback.fourK.about": [
+    {
+      "type": 0,
+      "value": "Ne visas ierīces var atskaņot 4K failus. To pārkodēšana skatīšanās laikā ir smagākais darbs, ko veic Silo."
+    }
+  ],
+  "web.setup.playback.fourK.allow": [
+    {
+      "type": 0,
+      "value": "Atļaut"
+    }
+  ],
+  "web.setup.playback.fourK.deny": [
+    {
+      "type": 0,
+      "value": "Neatļaut"
+    }
+  ],
+  "web.setup.playback.fourK.ifNot": [
+    {
+      "type": 0,
+      "value": "Ja to neatļausiet, 4K fails tiks atskaņots tikai ierīcēs, kas to atbalsta, ja vien jums nav arī zemākas kvalitātes versijas."
+    }
+  ],
+  "web.setup.playback.fourK.required": [
+    {
+      "type": 0,
+      "value": "Izvēlieties, vai Silo drīkst pārkodēt 4K video."
+    }
+  ],
+  "web.setup.playback.fourK.title": [
+    {
+      "type": 0,
+      "value": "Vai ļaut Silo pārkodēt 4K video?"
+    }
+  ],
+  "web.setup.playback.fourK.withCard": [
+    {
+      "type": 0,
+      "value": "Ar jūsu grafikas karti tas ir praktiski izdarāms, tāpēc ieteicams to atļaut."
+    }
+  ],
+  "web.setup.playback.fourK.withoutCard": [
+    {
+      "type": 0,
+      "value": "Bez grafikas kartes lielākā daļa serveru netiek līdzi, tāpēc atskaņošana var apstāties."
+    }
+  ],
+  "web.setup.playback.gpu.blockedTitle": [
+    {
+      "type": 0,
+      "value": "Silo vēl nevar izmantot jūsu "
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": " grafikas karti"
+    }
+  ],
+  "web.setup.playback.gpu.checking": [
+    {
+      "type": 0,
+      "value": "Notiek grafikas kartes pārbaude…"
+    }
+  ],
+  "web.setup.playback.gpu.decidedBody": [
+    {
+      "type": 0,
+      "value": "Jūsu atskaņošanas iestatījumi vai pārkodēšanas mezgli nosaka, kā Silo pārkodē video. Pēc iestatīšanas tos varat mainīt administrēšanas sadaļā."
+    }
+  ],
+  "web.setup.playback.gpu.decidedTitle": [
+    {
+      "type": 0,
+      "value": "Video pārkodēšana jau ir iestatīta"
+    }
+  ],
+  "web.setup.playback.gpu.errorHide": [
+    {
+      "type": 0,
+      "value": "Paslēpt kļūdu"
+    }
+  ],
+  "web.setup.playback.gpu.errorShow": [
+    {
+      "type": 0,
+      "value": "Rādīt kļūdu"
+    }
+  ],
+  "web.setup.playback.gpu.failedBody": [
+    {
+      "type": 0,
+      "value": "Silo to redz, taču testa pārkodēšana neizdevās. Kamēr tas nav novērsts, Silo pārkodē video ar procesoru."
+    }
+  ],
+  "web.setup.playback.gpu.failedTitle": [
+    {
+      "type": 0,
+      "value": "Jūsu "
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": " grafikas karte neizturēja testu"
+    }
+  ],
+  "web.setup.playback.gpu.failedTitleGeneric": [
+    {
+      "type": 0,
+      "value": "Jūsu grafikas karte neizturēja testu"
+    }
+  ],
+  "web.setup.playback.gpu.guide": [
+    {
+      "type": 0,
+      "value": "Lasīt pilno ceļvedi"
+    }
+  ],
+  "web.setup.playback.gpu.noDriverBody": [
+    {
+      "type": 0,
+      "value": "Tā ir šajā serverī, taču tās draiveris nedarbojas. Iestatiet serverī "
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": " draiveri un pēc tam restartējiet Silo."
+    }
+  ],
+  "web.setup.playback.gpu.noPermissionBody": [
+    {
+      "type": 0,
+      "value": "Tā ir šajā serverī, taču kontam, ar kuru darbojas Silo, nav atļaujas to izmantot."
+    }
+  ],
+  "web.setup.playback.gpu.noneBody": [
+    {
+      "type": 0,
+      "value": "Silo pārkodē video ar procesoru. Tas darbojas, lai gan ar 4K var rasties grūtības. Ja šajā serverī ir grafikas karte, "
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "piešķiriet Silo piekļuvi tai"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.setup.playback.gpu.noneTitle": [
+    {
+      "type": 0,
+      "value": "Grafikas karte nav atrasta"
+    }
+  ],
+  "web.setup.playback.gpu.notSharedBody": [
+    {
+      "type": 0,
+      "value": "Tā ir šajā serverī, taču Silo konteineram nav piekļuves tai."
+    }
+  ],
+  "web.setup.playback.gpu.readyBody": [
+    {
+      "type": 0,
+      "value": "Silo veica testa pārkodēšanu un izmantos šo karti, pārkodējot video."
+    }
+  ],
+  "web.setup.playback.gpu.readyTitle": [
+    {
+      "type": 0,
+      "value": "Jūsu "
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": " grafikas karte ir gatava"
+    }
+  ],
+  "web.setup.playback.gpu.readyTitleGeneric": [
+    {
+      "type": 0,
+      "value": "Jūsu grafikas karte ir gatava"
+    }
+  ],
+  "web.setup.playback.gpu.stepCompose": [
+    {
+      "type": 0,
+      "value": "Failā docker-compose.yml noņemiet simbolu # šo rindiņu sākumā. Ja šo rindiņu tur nav, pievienojiet tās Silo pakalpojuma sadaļā:"
+    }
+  ],
+  "web.setup.playback.gpu.stepRestart": [
+    {
+      "type": 0,
+      "value": "Tajā pašā mapē izpildiet:"
+    }
+  ],
+  "web.setup.playback.gpu.stepToolkit": [
+    {
+      "type": 0,
+      "value": "Instalējiet serverī "
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "NVIDIA Container Toolkit"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.setup.playback.gpu.stepWait": [
+    {
+      "type": 0,
+      "value": "Silo tiks restartēts, un šī lapa atjaunināsies automātiski."
+    }
+  ],
+  "web.setup.playback.gpu.unknownTitle": [
+    {
+      "type": 0,
+      "value": "Silo neizdevās pārbaudīt, vai ir grafikas karte"
+    }
+  ],
   "web.setup.playback.gpuToneMapAvailable": [
     {
       "type": 0,
@@ -200201,6 +200473,12 @@
     {
       "type": 0,
       "value": "Pārbaudīts aparatūras toņu kartētājs vēl nav atrasts; ieslēgt to šeit nekaitēs."
+    }
+  ],
+  "web.setup.playback.heading": [
+    {
+      "type": 0,
+      "value": "Atskaņošanas iestatīšana"
     }
   ],
   "web.setup.playback.hwAccelDescription": [
@@ -200323,6 +200601,12 @@
     {
       "type": 0,
       "value": "Multivide"
+    }
+  ],
+  "web.setup.progress.playback": [
+    {
+      "type": 0,
+      "value": "Atskaņošana"
     }
   ],
   "web.setup.rail.account": [
@@ -200517,6 +200801,12 @@
     {
       "type": 0,
       "value": "Silo to neatrada, tāpēc video tiek konvertēts procesorā"
+    }
+  ],
+  "web.setup.ready.nextGraphicsWaiting": [
+    {
+      "type": 0,
+      "value": "Kamēr karte nav iestatīta, Silo pārkodē video ar procesoru"
     }
   ],
   "web.setup.ready.nextHistory": [

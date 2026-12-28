@@ -94473,6 +94473,20 @@
       "value": ")."
     }
   ],
+  "web.admin.settings.playback.hwAccel.outOfReach": [
+    {
+      "type": 0,
+      "value": "Знайдено відеокарту "
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": ", але Silo не може її використовувати."
+    }
+  ],
   "web.admin.settings.playback.hwAccel.software": [
     {
       "type": 0,
@@ -212776,6 +212790,12 @@
       "value": "path"
     }
   ],
+  "web.setup.playback.about": [
+    {
+      "type": 0,
+      "value": "Більшість файлів відтворюється як є. Якщо пристрій не може відтворити файл, Silo конвертує його під час перегляду. З відеокартою це відбувається значно швидше."
+    }
+  ],
   "web.setup.playback.allow4kDescription": [
     {
       "type": 0,
@@ -212812,6 +212832,12 @@
       "value": "Виявлення обладнання…"
     }
   ],
+  "web.setup.playback.downloadsDescription": [
+    {
+      "type": 0,
+      "value": "Користувачі можуть зберігати фільми й серіали, щоб дивитися їх офлайн. Silo створює меншу або сумісніішу копію, коли пристрій її потребує."
+    }
+  ],
   "web.setup.playback.ffmpegPathDescription": [
     {
       "type": 0,
@@ -212838,6 +212864,248 @@
       "value": "Більше параметрів – в Адміністрування › Налаштування › Відтворення."
     }
   ],
+  "web.setup.playback.fourK.about": [
+    {
+      "type": 0,
+      "value": "Не кожен пристрій може відтворювати файли 4K. Конвертування їх під час перегляду – найважча робота, яку виконує Silo."
+    }
+  ],
+  "web.setup.playback.fourK.allow": [
+    {
+      "type": 0,
+      "value": "Дозволити"
+    }
+  ],
+  "web.setup.playback.fourK.deny": [
+    {
+      "type": 0,
+      "value": "Не дозволяти"
+    }
+  ],
+  "web.setup.playback.fourK.ifNot": [
+    {
+      "type": 0,
+      "value": "Якщо не дозволити, файл 4K відтворюватиметься лише на пристроях, які його підтримують, хіба що у вас є також версія нижчої якості."
+    }
+  ],
+  "web.setup.playback.fourK.required": [
+    {
+      "type": 0,
+      "value": "Виберіть, чи може Silo конвертувати відео 4K."
+    }
+  ],
+  "web.setup.playback.fourK.title": [
+    {
+      "type": 0,
+      "value": "Дозволити Silo конвертувати відео 4K?"
+    }
+  ],
+  "web.setup.playback.fourK.withCard": [
+    {
+      "type": 0,
+      "value": "Із вашою відеокартою це цілком можливо, тому рекомендуємо дозволити."
+    }
+  ],
+  "web.setup.playback.fourK.withoutCard": [
+    {
+      "type": 0,
+      "value": "Без відеокарти більшість серверів не встигає, тому відтворення може призупинятися."
+    }
+  ],
+  "web.setup.playback.gpu.blockedTitle": [
+    {
+      "type": 0,
+      "value": "Silo поки не може використовувати вашу відеокарту "
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    }
+  ],
+  "web.setup.playback.gpu.checking": [
+    {
+      "type": 0,
+      "value": "Пошук відеокарти…"
+    }
+  ],
+  "web.setup.playback.gpu.decidedBody": [
+    {
+      "type": 0,
+      "value": "Як Silo конвертує відео, визначають ваші налаштування відтворення або вузли транскодування. Їх можна змінити в розділі «Адміністрування» після завершення налаштування."
+    }
+  ],
+  "web.setup.playback.gpu.decidedTitle": [
+    {
+      "type": 0,
+      "value": "Конвертування відео вже налаштовано"
+    }
+  ],
+  "web.setup.playback.gpu.errorHide": [
+    {
+      "type": 0,
+      "value": "Приховати помилку"
+    }
+  ],
+  "web.setup.playback.gpu.errorShow": [
+    {
+      "type": 0,
+      "value": "Показати помилку"
+    }
+  ],
+  "web.setup.playback.gpu.failedBody": [
+    {
+      "type": 0,
+      "value": "Silo бачить її, але тестове конвертування не вдалося. Доки це не виправлено, Silo конвертує відео на процесорі."
+    }
+  ],
+  "web.setup.playback.gpu.failedTitle": [
+    {
+      "type": 0,
+      "value": "Ваша відеокарта "
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": " не пройшла перевірку"
+    }
+  ],
+  "web.setup.playback.gpu.failedTitleGeneric": [
+    {
+      "type": 0,
+      "value": "Ваша відеокарта не пройшла перевірку"
+    }
+  ],
+  "web.setup.playback.gpu.guide": [
+    {
+      "type": 0,
+      "value": "Прочитати повний посібник"
+    }
+  ],
+  "web.setup.playback.gpu.noDriverBody": [
+    {
+      "type": 0,
+      "value": "Вона є на цьому сервері, але її драйвер не працює. Установіть драйвер "
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": " на сервері, а потім перезапустіть Silo."
+    }
+  ],
+  "web.setup.playback.gpu.noPermissionBody": [
+    {
+      "type": 0,
+      "value": "Вона є на цьому сервері, але обліковий запис, від імені якого працює Silo, не має дозволу її використовувати."
+    }
+  ],
+  "web.setup.playback.gpu.noneBody": [
+    {
+      "type": 0,
+      "value": "Silo конвертує відео на процесорі. Це працює, хоча з 4K можуть бути труднощі. Якщо на цьому сервері є відеокарта, "
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "надайте Silo доступ до неї"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.setup.playback.gpu.noneTitle": [
+    {
+      "type": 0,
+      "value": "Відеокарту не знайдено"
+    }
+  ],
+  "web.setup.playback.gpu.notSharedBody": [
+    {
+      "type": 0,
+      "value": "Вона є на цьому сервері, але контейнер Silo не має до неї доступу."
+    }
+  ],
+  "web.setup.playback.gpu.readyBody": [
+    {
+      "type": 0,
+      "value": "Тестове конвертування пройшло успішно, тож Silo використовуватиме її для конвертування відео."
+    }
+  ],
+  "web.setup.playback.gpu.readyTitle": [
+    {
+      "type": 0,
+      "value": "Ваша відеокарта "
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": " готова"
+    }
+  ],
+  "web.setup.playback.gpu.readyTitleGeneric": [
+    {
+      "type": 0,
+      "value": "Ваша відеокарта готова"
+    }
+  ],
+  "web.setup.playback.gpu.stepCompose": [
+    {
+      "type": 0,
+      "value": "У файлі docker-compose.yml видаліть # перед цими рядками. Якщо їх немає, додайте їх у сервіс Silo:"
+    }
+  ],
+  "web.setup.playback.gpu.stepRestart": [
+    {
+      "type": 0,
+      "value": "У тій самій папці виконайте:"
+    }
+  ],
+  "web.setup.playback.gpu.stepToolkit": [
+    {
+      "type": 0,
+      "value": "Установіть "
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "NVIDIA Container Toolkit"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " на сервері."
+    }
+  ],
+  "web.setup.playback.gpu.stepWait": [
+    {
+      "type": 0,
+      "value": "Silo перезапуститься, а ця сторінка оновиться автоматично."
+    }
+  ],
+  "web.setup.playback.gpu.unknownTitle": [
+    {
+      "type": 0,
+      "value": "Silo не вдалося перевірити наявність відеокарти"
+    }
+  ],
   "web.setup.playback.gpuToneMapAvailable": [
     {
       "type": 0,
@@ -212860,6 +213128,12 @@
     {
       "type": 0,
       "value": "Перевіреного апаратного засобу тонального відображення ще не знайдено; увімкнення цього параметра нічим не зашкодить."
+    }
+  ],
+  "web.setup.playback.heading": [
+    {
+      "type": 0,
+      "value": "Налаштування відтворення"
     }
   ],
   "web.setup.playback.hwAccelDescription": [
@@ -212982,6 +213256,12 @@
     {
       "type": 0,
       "value": "Медіа"
+    }
+  ],
+  "web.setup.progress.playback": [
+    {
+      "type": 0,
+      "value": "Відтворення"
     }
   ],
   "web.setup.rail.account": [
@@ -213176,6 +213456,12 @@
     {
       "type": 0,
       "value": "Silo не вдалося її знайти, тому відео перетворюється на процесорі"
+    }
+  ],
+  "web.setup.ready.nextGraphicsWaiting": [
+    {
+      "type": 0,
+      "value": "Доки її не налаштовано, Silo конвертує відео на процесорі"
     }
   ],
   "web.setup.ready.nextHistory": [

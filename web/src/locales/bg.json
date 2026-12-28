@@ -79394,6 +79394,20 @@
       "value": ")."
     }
   ],
+  "web.admin.settings.playback.hwAccel.outOfReach": [
+    {
+      "type": 0,
+      "value": "Открита е видеокарта "
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": ", но Silo не може да я използва."
+    }
+  ],
   "web.admin.settings.playback.hwAccel.software": [
     {
       "type": 0,
@@ -182738,6 +182752,12 @@
       "value": "path"
     }
   ],
+  "web.setup.playback.about": [
+    {
+      "type": 0,
+      "value": "Повечето файлове се възпроизвеждат такива, каквито са. Когато дадено устройство не може да възпроизведе някой файл, Silo го преобразува, докато гледате. С видеокарта това става много по-бързо."
+    }
+  ],
   "web.setup.playback.allow4kDescription": [
     {
       "type": 0,
@@ -182774,6 +182794,12 @@
       "value": "Разпознава се хардуерът…"
     }
   ],
+  "web.setup.playback.downloadsDescription": [
+    {
+      "type": 0,
+      "value": "Потребителите могат да запазват филми и сериали, за да ги гледат офлайн. Silo създава по-малко или по-съвместимо копие, когато дадено устройство има нужда от такова."
+    }
+  ],
   "web.setup.playback.ffmpegPathDescription": [
     {
       "type": 0,
@@ -182800,6 +182826,248 @@
       "value": "Още в Администриране › Настройки › Възпроизвеждане."
     }
   ],
+  "web.setup.playback.fourK.about": [
+    {
+      "type": 0,
+      "value": "Не всяко устройство може да възпроизвежда 4K файлове. Преобразуването им, докато гледате, е най-тежката работа, която Silo извършва."
+    }
+  ],
+  "web.setup.playback.fourK.allow": [
+    {
+      "type": 0,
+      "value": "Разрешаване"
+    }
+  ],
+  "web.setup.playback.fourK.deny": [
+    {
+      "type": 0,
+      "value": "Забраняване"
+    }
+  ],
+  "web.setup.playback.fourK.ifNot": [
+    {
+      "type": 0,
+      "value": "Ако не го разрешите, 4K файл се възпроизвежда само на устройства, които го поддържат, освен ако нямате и версия с по-ниско качество."
+    }
+  ],
+  "web.setup.playback.fourK.required": [
+    {
+      "type": 0,
+      "value": "Изберете дали Silo може да преобразува 4K видео."
+    }
+  ],
+  "web.setup.playback.fourK.title": [
+    {
+      "type": 0,
+      "value": "Да се позволи ли на Silo да преобразува 4K видео?"
+    }
+  ],
+  "web.setup.playback.fourK.withCard": [
+    {
+      "type": 0,
+      "value": "Видеокартата ви прави това приложимо, затова се препоръчва да го разрешите."
+    }
+  ],
+  "web.setup.playback.fourK.withoutCard": [
+    {
+      "type": 0,
+      "value": "Без видеокарта повечето сървъри не смогват, така че възпроизвеждането може да прекъсва."
+    }
+  ],
+  "web.setup.playback.gpu.blockedTitle": [
+    {
+      "type": 0,
+      "value": "Silo все още не може да използва видеокартата ви "
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    }
+  ],
+  "web.setup.playback.gpu.checking": [
+    {
+      "type": 0,
+      "value": "Проверява се за видеокарта…"
+    }
+  ],
+  "web.setup.playback.gpu.decidedBody": [
+    {
+      "type": 0,
+      "value": "Настройките за възпроизвеждане или транскодиращите възли определят как Silo преобразува видеото. Можете да ги промените в „Администриране“ след настройването."
+    }
+  ],
+  "web.setup.playback.gpu.decidedTitle": [
+    {
+      "type": 0,
+      "value": "Преобразуването на видео вече е настроено"
+    }
+  ],
+  "web.setup.playback.gpu.errorHide": [
+    {
+      "type": 0,
+      "value": "Скриване на грешката"
+    }
+  ],
+  "web.setup.playback.gpu.errorShow": [
+    {
+      "type": 0,
+      "value": "Показване на грешката"
+    }
+  ],
+  "web.setup.playback.gpu.failedBody": [
+    {
+      "type": 0,
+      "value": "Silo открива видеокартата, но тестовото преобразуване е неуспешно. Докато това не бъде отстранено, Silo преобразува видеото с процесора."
+    }
+  ],
+  "web.setup.playback.gpu.failedTitle": [
+    {
+      "type": 0,
+      "value": "Видеокартата ви "
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": " не премина теста"
+    }
+  ],
+  "web.setup.playback.gpu.failedTitleGeneric": [
+    {
+      "type": 0,
+      "value": "Видеокартата ви не премина теста"
+    }
+  ],
+  "web.setup.playback.gpu.guide": [
+    {
+      "type": 0,
+      "value": "Прочетете пълното ръководство"
+    }
+  ],
+  "web.setup.playback.gpu.noDriverBody": [
+    {
+      "type": 0,
+      "value": "Видеокартата е в този сървър, но драйверът ѝ не работи. Инсталирайте драйвера на "
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": " в сървъра, след което рестартирайте Silo."
+    }
+  ],
+  "web.setup.playback.gpu.noPermissionBody": [
+    {
+      "type": 0,
+      "value": "Видеокартата е в този сървър, но акаунтът, от чието име работи Silo, няма разрешение да я използва."
+    }
+  ],
+  "web.setup.playback.gpu.noneBody": [
+    {
+      "type": 0,
+      "value": "Silo преобразува видеото с процесора. Това работи, макар че при 4K може да има затруднения. Ако в този сървър има видеокарта, "
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "дайте на Silo достъп до нея"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.setup.playback.gpu.noneTitle": [
+    {
+      "type": 0,
+      "value": "Не е открита видеокарта"
+    }
+  ],
+  "web.setup.playback.gpu.notSharedBody": [
+    {
+      "type": 0,
+      "value": "Видеокартата е в този сървър, но контейнерът на Silo няма достъп до нея."
+    }
+  ],
+  "web.setup.playback.gpu.readyBody": [
+    {
+      "type": 0,
+      "value": "Silo изпълни тестово преобразуване и ще използва видеокартата при преобразуване на видео."
+    }
+  ],
+  "web.setup.playback.gpu.readyTitle": [
+    {
+      "type": 0,
+      "value": "Видеокартата ви "
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": " е готова"
+    }
+  ],
+  "web.setup.playback.gpu.readyTitleGeneric": [
+    {
+      "type": 0,
+      "value": "Видеокартата ви е готова"
+    }
+  ],
+  "web.setup.playback.gpu.stepCompose": [
+    {
+      "type": 0,
+      "value": "Във файла docker-compose.yml премахнете знака # пред тези редове. Ако ги няма, добавете ги под услугата на Silo:"
+    }
+  ],
+  "web.setup.playback.gpu.stepRestart": [
+    {
+      "type": 0,
+      "value": "В същата папка изпълнете:"
+    }
+  ],
+  "web.setup.playback.gpu.stepToolkit": [
+    {
+      "type": 0,
+      "value": "Инсталирайте "
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "NVIDIA Container Toolkit"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " в сървъра."
+    }
+  ],
+  "web.setup.playback.gpu.stepWait": [
+    {
+      "type": 0,
+      "value": "Silo се рестартира и тази страница се обновява автоматично."
+    }
+  ],
+  "web.setup.playback.gpu.unknownTitle": [
+    {
+      "type": 0,
+      "value": "Silo не можа да провери за видеокарта"
+    }
+  ],
   "web.setup.playback.gpuToneMapAvailable": [
     {
       "type": 0,
@@ -182822,6 +183090,12 @@
     {
       "type": 0,
       "value": "Все още не е открит проверен хардуерен модул за тонално картографиране; включването тук не вреди."
+    }
+  ],
+  "web.setup.playback.heading": [
+    {
+      "type": 0,
+      "value": "Настройване на възпроизвеждането"
     }
   ],
   "web.setup.playback.hwAccelDescription": [
@@ -182944,6 +183218,12 @@
     {
       "type": 0,
       "value": "Мултимедия"
+    }
+  ],
+  "web.setup.progress.playback": [
+    {
+      "type": 0,
+      "value": "Възпроизвеждане"
     }
   ],
   "web.setup.rail.account": [
@@ -183138,6 +183418,12 @@
     {
       "type": 0,
       "value": "Silo не откри такава, затова конвертира видеото с процесора"
+    }
+  ],
+  "web.setup.ready.nextGraphicsWaiting": [
+    {
+      "type": 0,
+      "value": "Докато видеокартата не бъде настроена, Silo преобразува видеото с процесора"
     }
   ],
   "web.setup.ready.nextHistory": [

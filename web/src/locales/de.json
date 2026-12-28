@@ -78958,6 +78958,16 @@
       "value": ")."
     }
   ],
+  "web.admin.settings.playback.hwAccel.outOfReach": [
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": "-Grafikkarte gefunden, aber Silo kann sie nicht nutzen."
+    }
+  ],
   "web.admin.settings.playback.hwAccel.software": [
     {
       "type": 0,
@@ -181301,6 +181311,12 @@
       "value": " verwenden"
     }
   ],
+  "web.setup.playback.about": [
+    {
+      "type": 0,
+      "value": "Die meisten Dateien werden direkt abgespielt. Wenn ein Gerät eine Datei nicht abspielen kann, wandelt Silo sie während der Wiedergabe um. Mit einer Grafikkarte geht das deutlich schneller."
+    }
+  ],
   "web.setup.playback.allow4kDescription": [
     {
       "type": 0,
@@ -181337,6 +181353,12 @@
       "value": "Hardware wird erkannt…"
     }
   ],
+  "web.setup.playback.downloadsDescription": [
+    {
+      "type": 0,
+      "value": "Zuschauende können Filme und Serien speichern, um sie offline anzusehen. Silo erstellt eine kleinere oder kompatiblere Kopie, wenn ein Gerät sie braucht."
+    }
+  ],
   "web.setup.playback.ffmpegPathDescription": [
     {
       "type": 0,
@@ -181363,6 +181385,252 @@
       "value": "Mehr unter Admin › Einstellungen › Wiedergabe."
     }
   ],
+  "web.setup.playback.fourK.about": [
+    {
+      "type": 0,
+      "value": "Nicht jedes Gerät kann 4K-Dateien abspielen. Sie während der Wiedergabe umzuwandeln, ist die aufwendigste Arbeit, die Silo erledigt."
+    }
+  ],
+  "web.setup.playback.fourK.allow": [
+    {
+      "type": 0,
+      "value": "Erlauben"
+    }
+  ],
+  "web.setup.playback.fourK.deny": [
+    {
+      "type": 0,
+      "value": "Nicht erlauben"
+    }
+  ],
+  "web.setup.playback.fourK.ifNot": [
+    {
+      "type": 0,
+      "value": "Wenn du es nicht erlaubst, wird eine 4K-Datei nur auf Geräten abgespielt, die sie unterstützen – es sei denn, du hast zusätzlich eine Version in geringerer Qualität."
+    }
+  ],
+  "web.setup.playback.fourK.required": [
+    {
+      "type": 0,
+      "value": "Wähle, ob Silo 4K-Videos umwandeln darf."
+    }
+  ],
+  "web.setup.playback.fourK.title": [
+    {
+      "type": 0,
+      "value": "Darf Silo 4K-Videos umwandeln?"
+    }
+  ],
+  "web.setup.playback.fourK.withCard": [
+    {
+      "type": 0,
+      "value": "Mit deiner Grafikkarte ist das gut machbar, daher empfehlen wir, es zu erlauben."
+    }
+  ],
+  "web.setup.playback.fourK.withoutCard": [
+    {
+      "type": 0,
+      "value": "Ohne Grafikkarte kommen die meisten Server nicht hinterher, sodass die Wiedergabe stocken kann."
+    }
+  ],
+  "web.setup.playback.gpu.blockedTitle": [
+    {
+      "type": 0,
+      "value": "Silo kann deine "
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": "-Grafikkarte noch nicht nutzen"
+    }
+  ],
+  "web.setup.playback.gpu.checking": [
+    {
+      "type": 0,
+      "value": "Grafikkarte wird gesucht…"
+    }
+  ],
+  "web.setup.playback.gpu.decidedBody": [
+    {
+      "type": 0,
+      "value": "Deine Wiedergabe-Einstellungen oder die Knoten, die Videos transkodieren, legen fest, wie Silo Videos umwandelt. Du kannst sie nach der Einrichtung unter „Admin“ ändern."
+    }
+  ],
+  "web.setup.playback.gpu.decidedTitle": [
+    {
+      "type": 0,
+      "value": "Die Videoumwandlung ist bereits festgelegt"
+    }
+  ],
+  "web.setup.playback.gpu.errorHide": [
+    {
+      "type": 0,
+      "value": "Fehler ausblenden"
+    }
+  ],
+  "web.setup.playback.gpu.errorShow": [
+    {
+      "type": 0,
+      "value": "Fehler anzeigen"
+    }
+  ],
+  "web.setup.playback.gpu.failedBody": [
+    {
+      "type": 0,
+      "value": "Silo erkennt die Grafikkarte, aber eine Testumwandlung ist fehlgeschlagen. Bis das behoben ist, wandelt Silo Videos auf dem Prozessor um."
+    }
+  ],
+  "web.setup.playback.gpu.failedTitle": [
+    {
+      "type": 0,
+      "value": "Deine "
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": "-Grafikkarte hat den Test nicht bestanden"
+    }
+  ],
+  "web.setup.playback.gpu.failedTitleGeneric": [
+    {
+      "type": 0,
+      "value": "Deine Grafikkarte hat den Test nicht bestanden"
+    }
+  ],
+  "web.setup.playback.gpu.guide": [
+    {
+      "type": 0,
+      "value": "Vollständige Anleitung lesen"
+    }
+  ],
+  "web.setup.playback.gpu.noDriverBody": [
+    {
+      "type": 0,
+      "value": "Sie steckt in diesem Server, aber ihr Treiber läuft nicht. Richte den "
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": "-Treiber auf dem Server ein und starte Silo dann neu."
+    }
+  ],
+  "web.setup.playback.gpu.noPermissionBody": [
+    {
+      "type": 0,
+      "value": "Sie steckt in diesem Server, aber das Konto, unter dem Silo läuft, darf sie nicht nutzen."
+    }
+  ],
+  "web.setup.playback.gpu.noneBody": [
+    {
+      "type": 0,
+      "value": "Silo wandelt Videos auf dem Prozessor um. Das funktioniert, aber bei 4K kann es eng werden. Wenn dieser Server eine Grafikkarte hat, "
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "gib Silo Zugriff darauf"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.setup.playback.gpu.noneTitle": [
+    {
+      "type": 0,
+      "value": "Keine Grafikkarte gefunden"
+    }
+  ],
+  "web.setup.playback.gpu.notSharedBody": [
+    {
+      "type": 0,
+      "value": "Sie steckt in diesem Server, aber der Docker-Container von Silo hat keinen Zugriff darauf."
+    }
+  ],
+  "web.setup.playback.gpu.readyBody": [
+    {
+      "type": 0,
+      "value": "Silo hat die Grafikkarte erfolgreich getestet und nutzt sie zum Umwandeln von Videos."
+    }
+  ],
+  "web.setup.playback.gpu.readyTitle": [
+    {
+      "type": 0,
+      "value": "Deine "
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": "-Grafikkarte ist bereit"
+    }
+  ],
+  "web.setup.playback.gpu.readyTitleGeneric": [
+    {
+      "type": 0,
+      "value": "Deine Grafikkarte ist bereit"
+    }
+  ],
+  "web.setup.playback.gpu.stepCompose": [
+    {
+      "type": 0,
+      "value": "Entferne in docker-compose.yml das # vor diesen Zeilen. Falls sie fehlen, füge sie unter dem Service von Silo hinzu:"
+    }
+  ],
+  "web.setup.playback.gpu.stepRestart": [
+    {
+      "type": 0,
+      "value": "Führe im selben Ordner aus:"
+    }
+  ],
+  "web.setup.playback.gpu.stepToolkit": [
+    {
+      "type": 0,
+      "value": "Installiere das "
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "NVIDIA Container Toolkit"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " auf dem Server."
+    }
+  ],
+  "web.setup.playback.gpu.stepWait": [
+    {
+      "type": 0,
+      "value": "Silo startet neu und diese Seite aktualisiert sich von selbst."
+    }
+  ],
+  "web.setup.playback.gpu.unknownTitle": [
+    {
+      "type": 0,
+      "value": "Silo konnte nicht nach einer Grafikkarte suchen"
+    }
+  ],
   "web.setup.playback.gpuToneMapAvailable": [
     {
       "type": 0,
@@ -181385,6 +181653,12 @@
     {
       "type": 0,
       "value": "Noch kein geprüfter Hardware-Tone-Mapper gefunden; die Aktivierung hier schadet nicht."
+    }
+  ],
+  "web.setup.playback.heading": [
+    {
+      "type": 0,
+      "value": "Wiedergabe einrichten"
     }
   ],
   "web.setup.playback.hwAccelDescription": [
@@ -181507,6 +181781,12 @@
     {
       "type": 0,
       "value": "Medien"
+    }
+  ],
+  "web.setup.progress.playback": [
+    {
+      "type": 0,
+      "value": "Wiedergabe"
     }
   ],
   "web.setup.rail.account": [
@@ -181701,6 +181981,12 @@
     {
       "type": 0,
       "value": "Silo hat keine gefunden und wandelt Videos daher mit dem Prozessor um"
+    }
+  ],
+  "web.setup.ready.nextGraphicsWaiting": [
+    {
+      "type": 0,
+      "value": "Bis sie eingerichtet ist, wandelt Silo Videos auf dem Prozessor um"
     }
   ],
   "web.setup.ready.nextHistory": [

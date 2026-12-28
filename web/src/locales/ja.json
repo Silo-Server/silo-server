@@ -71858,6 +71858,16 @@
       "value": "）を使用します。"
     }
   ],
+  "web.admin.settings.playback.hwAccel.outOfReach": [
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": "のグラフィックカードが見つかりましたが、Siloでは使用できません。"
+    }
+  ],
   "web.admin.settings.playback.hwAccel.software": [
     {
       "type": 0,
@@ -166335,6 +166345,12 @@
       "value": "を使用"
     }
   ],
+  "web.setup.playback.about": [
+    {
+      "type": 0,
+      "value": "ほとんどのファイルはそのまま再生されます。デバイスで再生できないファイルは、Siloが視聴中に変換します。グラフィックカードがあれば、変換がずっと速くなります。"
+    }
+  ],
   "web.setup.playback.allow4kDescription": [
     {
       "type": 0,
@@ -166371,6 +166387,12 @@
       "value": "ハードウェアを検出中…"
     }
   ],
+  "web.setup.playback.downloadsDescription": [
+    {
+      "type": 0,
+      "value": "映画やシリーズを保存して、オフラインで視聴できます。デバイスに必要な場合、Siloはサイズの小さいコピーや互換性の高いコピーを作成します。"
+    }
+  ],
   "web.setup.playback.ffmpegPathDescription": [
     {
       "type": 0,
@@ -166397,6 +166419,244 @@
       "value": "その他の設定は「管理 › 設定 › 再生」にあります。"
     }
   ],
+  "web.setup.playback.fourK.about": [
+    {
+      "type": 0,
+      "value": "4Kファイルを再生できないデバイスもあります。視聴中の4Kの変換は、Siloで最も負荷の高い処理です。"
+    }
+  ],
+  "web.setup.playback.fourK.allow": [
+    {
+      "type": 0,
+      "value": "許可"
+    }
+  ],
+  "web.setup.playback.fourK.deny": [
+    {
+      "type": 0,
+      "value": "許可しない"
+    }
+  ],
+  "web.setup.playback.fourK.ifNot": [
+    {
+      "type": 0,
+      "value": "許可しない場合、低画質版がない限り、4Kファイルは4Kに対応したデバイスでのみ再生されます。"
+    }
+  ],
+  "web.setup.playback.fourK.required": [
+    {
+      "type": 0,
+      "value": "Siloによる4K動画の変換を許可するかどうかを選択してください。"
+    }
+  ],
+  "web.setup.playback.fourK.title": [
+    {
+      "type": 0,
+      "value": "Siloに4K動画の変換を許可しますか？"
+    }
+  ],
+  "web.setup.playback.fourK.withCard": [
+    {
+      "type": 0,
+      "value": "グラフィックカードがあるため実用的に処理できます。許可することをおすすめします。"
+    }
+  ],
+  "web.setup.playback.fourK.withoutCard": [
+    {
+      "type": 0,
+      "value": "グラフィックカードがないと、ほとんどのサーバーでは処理が追いつかず、再生が止まる場合があります。"
+    }
+  ],
+  "web.setup.playback.gpu.blockedTitle": [
+    {
+      "type": 0,
+      "value": "Siloは"
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": "のグラフィックカードをまだ使用できません"
+    }
+  ],
+  "web.setup.playback.gpu.checking": [
+    {
+      "type": 0,
+      "value": "グラフィックカードを確認中…"
+    }
+  ],
+  "web.setup.playback.gpu.decidedBody": [
+    {
+      "type": 0,
+      "value": "Siloによる動画の変換方法は、再生の設定またはトランスコードノードで決まります。セットアップ後に管理画面で変更できます。"
+    }
+  ],
+  "web.setup.playback.gpu.decidedTitle": [
+    {
+      "type": 0,
+      "value": "動画の変換は設定済みです"
+    }
+  ],
+  "web.setup.playback.gpu.errorHide": [
+    {
+      "type": 0,
+      "value": "エラーを非表示"
+    }
+  ],
+  "web.setup.playback.gpu.errorShow": [
+    {
+      "type": 0,
+      "value": "エラーを表示"
+    }
+  ],
+  "web.setup.playback.gpu.failedBody": [
+    {
+      "type": 0,
+      "value": "Siloはグラフィックカードを認識していますが、テスト変換に失敗しました。問題が解決するまで、Siloはプロセッサーで動画を変換します。"
+    }
+  ],
+  "web.setup.playback.gpu.failedTitle": [
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": "のグラフィックカードがテストに合格しませんでした"
+    }
+  ],
+  "web.setup.playback.gpu.failedTitleGeneric": [
+    {
+      "type": 0,
+      "value": "グラフィックカードがテストに合格しませんでした"
+    }
+  ],
+  "web.setup.playback.gpu.guide": [
+    {
+      "type": 0,
+      "value": "ガイドを読む"
+    }
+  ],
+  "web.setup.playback.gpu.noDriverBody": [
+    {
+      "type": 0,
+      "value": "グラフィックカードはこのサーバーにありますが、ドライバーが動作していません。サーバーに"
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": "のドライバーをセットアップしてから、Siloを再起動してください。"
+    }
+  ],
+  "web.setup.playback.gpu.noPermissionBody": [
+    {
+      "type": 0,
+      "value": "グラフィックカードはこのサーバーにありますが、Siloを実行しているアカウントには使用する権限がありません。"
+    }
+  ],
+  "web.setup.playback.gpu.noneBody": [
+    {
+      "type": 0,
+      "value": "Siloはプロセッサーで動画を変換します。これでも動作しますが、4Kは処理が追いつかない場合があります。このサーバーにグラフィックカードがある場合は、"
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "Siloにアクセスを許可してください"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": "。"
+    }
+  ],
+  "web.setup.playback.gpu.noneTitle": [
+    {
+      "type": 0,
+      "value": "グラフィックカードが見つかりません"
+    }
+  ],
+  "web.setup.playback.gpu.notSharedBody": [
+    {
+      "type": 0,
+      "value": "グラフィックカードはこのサーバーにありますが、Siloのコンテナーにはアクセス権がありません。"
+    }
+  ],
+  "web.setup.playback.gpu.readyBody": [
+    {
+      "type": 0,
+      "value": "Siloはテスト変換を実行しました。動画の変換にはこのグラフィックカードを使用します。"
+    }
+  ],
+  "web.setup.playback.gpu.readyTitle": [
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": "のグラフィックカードの準備ができました"
+    }
+  ],
+  "web.setup.playback.gpu.readyTitleGeneric": [
+    {
+      "type": 0,
+      "value": "グラフィックカードの準備ができました"
+    }
+  ],
+  "web.setup.playback.gpu.stepCompose": [
+    {
+      "type": 0,
+      "value": "docker-compose.ymlで、次の行の先頭にある#を削除してください。これらの行がない場合は、Siloのサービスの下に追加してください："
+    }
+  ],
+  "web.setup.playback.gpu.stepRestart": [
+    {
+      "type": 0,
+      "value": "同じフォルダーで次のコマンドを実行します："
+    }
+  ],
+  "web.setup.playback.gpu.stepToolkit": [
+    {
+      "type": 0,
+      "value": "サーバーに"
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "NVIDIA Container Toolkit"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": "をインストールします。"
+    }
+  ],
+  "web.setup.playback.gpu.stepWait": [
+    {
+      "type": 0,
+      "value": "Siloが再起動し、このページは自動的に更新されます。"
+    }
+  ],
+  "web.setup.playback.gpu.unknownTitle": [
+    {
+      "type": 0,
+      "value": "Siloはグラフィックカードを確認できませんでした"
+    }
+  ],
   "web.setup.playback.gpuToneMapAvailable": [
     {
       "type": 0,
@@ -166419,6 +166679,12 @@
     {
       "type": 0,
       "value": "検証済みのハードウェアトーンマッパーはまだ見つかっていません。ここでオンにしても問題はありません。"
+    }
+  ],
+  "web.setup.playback.heading": [
+    {
+      "type": 0,
+      "value": "再生のセットアップ"
     }
   ],
   "web.setup.playback.hwAccelDescription": [
@@ -166541,6 +166807,12 @@
     {
       "type": 0,
       "value": "メディア"
+    }
+  ],
+  "web.setup.progress.playback": [
+    {
+      "type": 0,
+      "value": "再生"
     }
   ],
   "web.setup.rail.account": [
@@ -166735,6 +167007,12 @@
     {
       "type": 0,
       "value": "見つからなかったため、Siloはプロセッサで動画を変換しています"
+    }
+  ],
+  "web.setup.ready.nextGraphicsWaiting": [
+    {
+      "type": 0,
+      "value": "セットアップが完了するまで、Siloはプロセッサーで動画を変換します"
     }
   ],
   "web.setup.ready.nextHistory": [

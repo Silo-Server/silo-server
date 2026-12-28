@@ -78834,6 +78834,16 @@
       "value": ")."
     }
   ],
+  "web.admin.settings.playback.hwAccel.outOfReach": [
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": "-videokaart gevonden, maar Silo kan deze niet gebruiken."
+    }
+  ],
   "web.admin.settings.playback.hwAccel.software": [
     {
       "type": 0,
@@ -180934,6 +180944,12 @@
       "value": " gebruiken"
     }
   ],
+  "web.setup.playback.about": [
+    {
+      "type": 0,
+      "value": "De meeste bestanden worden afgespeeld zoals ze zijn. Als een apparaat een bestand niet kan afspelen, zet Silo het om terwijl je kijkt. Een videokaart maakt dat veel sneller."
+    }
+  ],
   "web.setup.playback.allow4kDescription": [
     {
       "type": 0,
@@ -180970,6 +180986,12 @@
       "value": "Hardware detecteren…"
     }
   ],
+  "web.setup.playback.downloadsDescription": [
+    {
+      "type": 0,
+      "value": "Gebruikers kunnen films en series opslaan om offline te kijken. Silo maakt een kleinere of beter compatibele kopie als een apparaat die nodig heeft."
+    }
+  ],
   "web.setup.playback.ffmpegPathDescription": [
     {
       "type": 0,
@@ -180996,6 +181018,252 @@
       "value": "Meer in Beheer › Instellingen › Afspelen."
     }
   ],
+  "web.setup.playback.fourK.about": [
+    {
+      "type": 0,
+      "value": "Niet elk apparaat kan 4K-bestanden afspelen. Ze omzetten terwijl je kijkt, is het zwaarste werk dat Silo doet."
+    }
+  ],
+  "web.setup.playback.fourK.allow": [
+    {
+      "type": 0,
+      "value": "Toestaan"
+    }
+  ],
+  "web.setup.playback.fourK.deny": [
+    {
+      "type": 0,
+      "value": "Niet toestaan"
+    }
+  ],
+  "web.setup.playback.fourK.ifNot": [
+    {
+      "type": 0,
+      "value": "Als je het niet toestaat, wordt een 4K-bestand alleen afgespeeld op apparaten die het ondersteunen, tenzij je ook een versie van lagere kwaliteit hebt."
+    }
+  ],
+  "web.setup.playback.fourK.required": [
+    {
+      "type": 0,
+      "value": "Kies of Silo 4K-video mag omzetten."
+    }
+  ],
+  "web.setup.playback.fourK.title": [
+    {
+      "type": 0,
+      "value": "Silo 4K-video laten omzetten?"
+    }
+  ],
+  "web.setup.playback.fourK.withCard": [
+    {
+      "type": 0,
+      "value": "Met je videokaart is dit goed te doen, dus toestaan wordt aanbevolen."
+    }
+  ],
+  "web.setup.playback.fourK.withoutCard": [
+    {
+      "type": 0,
+      "value": "Zonder videokaart kunnen de meeste servers het niet bijhouden, waardoor het afspelen kan stilvallen."
+    }
+  ],
+  "web.setup.playback.gpu.blockedTitle": [
+    {
+      "type": 0,
+      "value": "Silo kan je "
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": "-videokaart nog niet gebruiken"
+    }
+  ],
+  "web.setup.playback.gpu.checking": [
+    {
+      "type": 0,
+      "value": "Zoeken naar een videokaart…"
+    }
+  ],
+  "web.setup.playback.gpu.decidedBody": [
+    {
+      "type": 0,
+      "value": "Je afspeelinstellingen of transcodeernodes bepalen hoe Silo video omzet. Je kunt ze na het instellen wijzigen in Beheer."
+    }
+  ],
+  "web.setup.playback.gpu.decidedTitle": [
+    {
+      "type": 0,
+      "value": "Videoconversie is al ingesteld"
+    }
+  ],
+  "web.setup.playback.gpu.errorHide": [
+    {
+      "type": 0,
+      "value": "Fout verbergen"
+    }
+  ],
+  "web.setup.playback.gpu.errorShow": [
+    {
+      "type": 0,
+      "value": "Fout tonen"
+    }
+  ],
+  "web.setup.playback.gpu.failedBody": [
+    {
+      "type": 0,
+      "value": "Silo ziet de kaart wel, maar een testconversie is mislukt. Tot dat is opgelost, zet Silo video om op de processor."
+    }
+  ],
+  "web.setup.playback.gpu.failedTitle": [
+    {
+      "type": 0,
+      "value": "Je "
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": "-videokaart heeft de test niet doorstaan"
+    }
+  ],
+  "web.setup.playback.gpu.failedTitleGeneric": [
+    {
+      "type": 0,
+      "value": "Je videokaart heeft de test niet doorstaan"
+    }
+  ],
+  "web.setup.playback.gpu.guide": [
+    {
+      "type": 0,
+      "value": "Volledige handleiding lezen"
+    }
+  ],
+  "web.setup.playback.gpu.noDriverBody": [
+    {
+      "type": 0,
+      "value": "De kaart zit in deze server, maar de driver draait niet. Installeer de "
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": "-driver op de server en start Silo daarna opnieuw."
+    }
+  ],
+  "web.setup.playback.gpu.noPermissionBody": [
+    {
+      "type": 0,
+      "value": "De kaart zit in deze server, maar het account waaronder Silo draait, mag hem niet gebruiken."
+    }
+  ],
+  "web.setup.playback.gpu.noneBody": [
+    {
+      "type": 0,
+      "value": "Silo zet video om op de processor. Dat werkt, al kan 4K moeizaam gaan. Als deze server een videokaart heeft, "
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "geef Silo er dan toegang toe"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.setup.playback.gpu.noneTitle": [
+    {
+      "type": 0,
+      "value": "Geen videokaart gevonden"
+    }
+  ],
+  "web.setup.playback.gpu.notSharedBody": [
+    {
+      "type": 0,
+      "value": "De kaart zit in deze server, maar de container van Silo heeft er geen toegang toe."
+    }
+  ],
+  "web.setup.playback.gpu.readyBody": [
+    {
+      "type": 0,
+      "value": "Silo heeft een testconversie uitgevoerd en gebruikt de kaart bij het omzetten van video."
+    }
+  ],
+  "web.setup.playback.gpu.readyTitle": [
+    {
+      "type": 0,
+      "value": "Je "
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": "-videokaart is klaar voor gebruik"
+    }
+  ],
+  "web.setup.playback.gpu.readyTitleGeneric": [
+    {
+      "type": 0,
+      "value": "Je videokaart is klaar voor gebruik"
+    }
+  ],
+  "web.setup.playback.gpu.stepCompose": [
+    {
+      "type": 0,
+      "value": "Verwijder in docker-compose.yml de # voor deze regels. Staan ze er niet, voeg ze dan toe onder de service van Silo:"
+    }
+  ],
+  "web.setup.playback.gpu.stepRestart": [
+    {
+      "type": 0,
+      "value": "Voer in dezelfde map uit:"
+    }
+  ],
+  "web.setup.playback.gpu.stepToolkit": [
+    {
+      "type": 0,
+      "value": "Installeer de "
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "NVIDIA Container Toolkit"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " op de server."
+    }
+  ],
+  "web.setup.playback.gpu.stepWait": [
+    {
+      "type": 0,
+      "value": "Silo start opnieuw en deze pagina wordt vanzelf bijgewerkt."
+    }
+  ],
+  "web.setup.playback.gpu.unknownTitle": [
+    {
+      "type": 0,
+      "value": "Silo kon niet controleren of er een videokaart is"
+    }
+  ],
   "web.setup.playback.gpuToneMapAvailable": [
     {
       "type": 0,
@@ -181018,6 +181286,12 @@
     {
       "type": 0,
       "value": "Nog geen gevalideerde hardware-tonemapper gevonden; inschakelen kan hier geen kwaad."
+    }
+  ],
+  "web.setup.playback.heading": [
+    {
+      "type": 0,
+      "value": "Afspelen instellen"
     }
   ],
   "web.setup.playback.hwAccelDescription": [
@@ -181140,6 +181414,12 @@
     {
       "type": 0,
       "value": "Media"
+    }
+  ],
+  "web.setup.progress.playback": [
+    {
+      "type": 0,
+      "value": "Afspelen"
     }
   ],
   "web.setup.rail.account": [
@@ -181334,6 +181614,12 @@
     {
       "type": 0,
       "value": "Silo heeft er geen gevonden en zet video dus om op de processor"
+    }
+  ],
+  "web.setup.ready.nextGraphicsWaiting": [
+    {
+      "type": 0,
+      "value": "Tot de kaart is ingesteld, zet Silo video om op de processor"
     }
   ],
   "web.setup.ready.nextHistory": [

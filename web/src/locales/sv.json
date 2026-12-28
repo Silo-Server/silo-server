@@ -79062,6 +79062,20 @@
       "value": ")."
     }
   ],
+  "web.admin.settings.playback.hwAccel.outOfReach": [
+    {
+      "type": 0,
+      "value": "Ett grafikkort från "
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": " hittades, men Silo kan inte använda det."
+    }
+  ],
   "web.admin.settings.playback.hwAccel.software": [
     {
       "type": 0,
@@ -181830,6 +181844,12 @@
       "value": "path"
     }
   ],
+  "web.setup.playback.about": [
+    {
+      "type": 0,
+      "value": "De flesta filer spelas upp som de är. När en enhet inte kan spela upp en fil konverterar Silo den medan du tittar. Ett grafikkort gör det mycket snabbare."
+    }
+  ],
   "web.setup.playback.allow4kDescription": [
     {
       "type": 0,
@@ -181866,6 +181886,12 @@
       "value": "Identifierar hårdvara…"
     }
   ],
+  "web.setup.playback.downloadsDescription": [
+    {
+      "type": 0,
+      "value": "Användarna kan spara filmer och serier för att titta på dem offline. Silo skapar en mindre eller mer kompatibel kopia när en enhet behöver det."
+    }
+  ],
   "web.setup.playback.ffmpegPathDescription": [
     {
       "type": 0,
@@ -181892,6 +181918,252 @@
       "value": "Mer under Admin › Inställningar › Uppspelning."
     }
   ],
+  "web.setup.playback.fourK.about": [
+    {
+      "type": 0,
+      "value": "Alla enheter kan inte spela upp 4K-filer. Att konvertera dem medan du tittar är det tyngsta arbete Silo gör."
+    }
+  ],
+  "web.setup.playback.fourK.allow": [
+    {
+      "type": 0,
+      "value": "Tillåt"
+    }
+  ],
+  "web.setup.playback.fourK.deny": [
+    {
+      "type": 0,
+      "value": "Tillåt inte"
+    }
+  ],
+  "web.setup.playback.fourK.ifNot": [
+    {
+      "type": 0,
+      "value": "Om du inte tillåter det spelas en 4K-fil bara upp på enheter som stöder den, om du inte också har en version med lägre kvalitet."
+    }
+  ],
+  "web.setup.playback.fourK.required": [
+    {
+      "type": 0,
+      "value": "Välj om Silo får konvertera 4K-video."
+    }
+  ],
+  "web.setup.playback.fourK.title": [
+    {
+      "type": 0,
+      "value": "Får Silo konvertera 4K-video?"
+    }
+  ],
+  "web.setup.playback.fourK.withCard": [
+    {
+      "type": 0,
+      "value": "Ditt grafikkort gör det här praktiskt möjligt, så vi rekommenderar att du tillåter det."
+    }
+  ],
+  "web.setup.playback.fourK.withoutCard": [
+    {
+      "type": 0,
+      "value": "Utan grafikkort hinner de flesta servrar inte med, så uppspelningen kan pausas."
+    }
+  ],
+  "web.setup.playback.gpu.blockedTitle": [
+    {
+      "type": 0,
+      "value": "Silo kan inte använda ditt grafikkort från "
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": " än"
+    }
+  ],
+  "web.setup.playback.gpu.checking": [
+    {
+      "type": 0,
+      "value": "Söker efter ett grafikkort…"
+    }
+  ],
+  "web.setup.playback.gpu.decidedBody": [
+    {
+      "type": 0,
+      "value": "Dina uppspelningsinställningar eller omkodningsnoder avgör hur Silo konverterar video. Du kan ändra dem i Admin efter konfigurationen."
+    }
+  ],
+  "web.setup.playback.gpu.decidedTitle": [
+    {
+      "type": 0,
+      "value": "Videokonverteringen är redan inställd"
+    }
+  ],
+  "web.setup.playback.gpu.errorHide": [
+    {
+      "type": 0,
+      "value": "Dölj fel"
+    }
+  ],
+  "web.setup.playback.gpu.errorShow": [
+    {
+      "type": 0,
+      "value": "Visa fel"
+    }
+  ],
+  "web.setup.playback.gpu.failedBody": [
+    {
+      "type": 0,
+      "value": "Silo kan se det, men en testkonvertering misslyckades. Tills det är åtgärdat konverterar Silo video med processorn."
+    }
+  ],
+  "web.setup.playback.gpu.failedTitle": [
+    {
+      "type": 0,
+      "value": "Ditt grafikkort från "
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": " klarade inte testet"
+    }
+  ],
+  "web.setup.playback.gpu.failedTitleGeneric": [
+    {
+      "type": 0,
+      "value": "Ditt grafikkort klarade inte testet"
+    }
+  ],
+  "web.setup.playback.gpu.guide": [
+    {
+      "type": 0,
+      "value": "Läs hela guiden"
+    }
+  ],
+  "web.setup.playback.gpu.noDriverBody": [
+    {
+      "type": 0,
+      "value": "Det sitter i den här servern, men dess drivrutin körs inte. Installera drivrutinen för "
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": " på servern och starta sedan om Silo."
+    }
+  ],
+  "web.setup.playback.gpu.noPermissionBody": [
+    {
+      "type": 0,
+      "value": "Det sitter i den här servern, men kontot som Silo körs som får inte använda det."
+    }
+  ],
+  "web.setup.playback.gpu.noneBody": [
+    {
+      "type": 0,
+      "value": "Silo konverterar video med processorn. Det fungerar, men 4K kan gå trögt. Om den här servern har ett grafikkort: "
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "ge Silo åtkomst till det"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.setup.playback.gpu.noneTitle": [
+    {
+      "type": 0,
+      "value": "Inget grafikkort hittades"
+    }
+  ],
+  "web.setup.playback.gpu.notSharedBody": [
+    {
+      "type": 0,
+      "value": "Det sitter i den här servern, men Silos container har inte åtkomst till det."
+    }
+  ],
+  "web.setup.playback.gpu.readyBody": [
+    {
+      "type": 0,
+      "value": "Silo har kört en testkonvertering och använder det när video konverteras."
+    }
+  ],
+  "web.setup.playback.gpu.readyTitle": [
+    {
+      "type": 0,
+      "value": "Ditt grafikkort från "
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": " är klart"
+    }
+  ],
+  "web.setup.playback.gpu.readyTitleGeneric": [
+    {
+      "type": 0,
+      "value": "Ditt grafikkort är klart"
+    }
+  ],
+  "web.setup.playback.gpu.stepCompose": [
+    {
+      "type": 0,
+      "value": "Ta bort # framför de här raderna i docker-compose.yml. Om de inte finns där lägger du till dem under Silos tjänst:"
+    }
+  ],
+  "web.setup.playback.gpu.stepRestart": [
+    {
+      "type": 0,
+      "value": "Kör följande i samma mapp:"
+    }
+  ],
+  "web.setup.playback.gpu.stepToolkit": [
+    {
+      "type": 0,
+      "value": "Installera "
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "NVIDIA Container Toolkit"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " på servern."
+    }
+  ],
+  "web.setup.playback.gpu.stepWait": [
+    {
+      "type": 0,
+      "value": "Silo startas om och den här sidan uppdateras automatiskt."
+    }
+  ],
+  "web.setup.playback.gpu.unknownTitle": [
+    {
+      "type": 0,
+      "value": "Silo kunde inte söka efter ett grafikkort"
+    }
+  ],
   "web.setup.playback.gpuToneMapAvailable": [
     {
       "type": 0,
@@ -181914,6 +182186,12 @@
     {
       "type": 0,
       "value": "Ingen validerad hårdvarubaserad tonmappare har hittats än; det skadar inte att aktivera alternativet här."
+    }
+  ],
+  "web.setup.playback.heading": [
+    {
+      "type": 0,
+      "value": "Konfigurera uppspelning"
     }
   ],
   "web.setup.playback.hwAccelDescription": [
@@ -182036,6 +182314,12 @@
     {
       "type": 0,
       "value": "Media"
+    }
+  ],
+  "web.setup.progress.playback": [
+    {
+      "type": 0,
+      "value": "Uppspelning"
     }
   ],
   "web.setup.rail.account": [
@@ -182230,6 +182514,12 @@
     {
       "type": 0,
       "value": "Silo hittade inget, så video konverteras med processorn"
+    }
+  ],
+  "web.setup.ready.nextGraphicsWaiting": [
+    {
+      "type": 0,
+      "value": "Tills det är konfigurerat konverterar Silo video med processorn"
     }
   ],
   "web.setup.ready.nextHistory": [

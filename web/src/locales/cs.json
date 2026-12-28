@@ -94652,6 +94652,20 @@
       "value": ")."
     }
   ],
+  "web.admin.settings.playback.hwAccel.outOfReach": [
+    {
+      "type": 0,
+      "value": "Byla nalezena grafická karta "
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": ", ale Silo ji nemůže použít."
+    }
+  ],
   "web.admin.settings.playback.hwAccel.software": [
     {
       "type": 0,
@@ -213268,6 +213282,12 @@
       "value": "path"
     }
   ],
+  "web.setup.playback.about": [
+    {
+      "type": 0,
+      "value": "Většina souborů se přehraje tak, jak je. Když zařízení některý soubor přehrát nedokáže, Silo ho během sledování převede. Grafická karta to výrazně zrychlí."
+    }
+  ],
   "web.setup.playback.allow4kDescription": [
     {
       "type": 0,
@@ -213304,6 +213324,12 @@
       "value": "Zjišťování hardwaru…"
     }
   ],
+  "web.setup.playback.downloadsDescription": [
+    {
+      "type": 0,
+      "value": "Uživatelé si mohou ukládat filmy a seriály ke sledování offline. Když to zařízení potřebuje, Silo vytvoří menší nebo kompatibilnější kopii."
+    }
+  ],
   "web.setup.playback.ffmpegPathDescription": [
     {
       "type": 0,
@@ -213330,6 +213356,248 @@
       "value": "Další možnosti najdete v části Správa › Nastavení › Přehrávání."
     }
   ],
+  "web.setup.playback.fourK.about": [
+    {
+      "type": 0,
+      "value": "Ne každé zařízení dokáže přehrát soubory 4K. Jejich převod během sledování je pro Silo nejnáročnější práce."
+    }
+  ],
+  "web.setup.playback.fourK.allow": [
+    {
+      "type": 0,
+      "value": "Povolit"
+    }
+  ],
+  "web.setup.playback.fourK.deny": [
+    {
+      "type": 0,
+      "value": "Nepovolit"
+    }
+  ],
+  "web.setup.playback.fourK.ifNot": [
+    {
+      "type": 0,
+      "value": "Pokud to nepovolíte, soubor 4K se přehraje jen na zařízeních, která ho podporují, ledaže máte i verzi v nižší kvalitě."
+    }
+  ],
+  "web.setup.playback.fourK.required": [
+    {
+      "type": 0,
+      "value": "Zvolte, zda může Silo převádět video 4K."
+    }
+  ],
+  "web.setup.playback.fourK.title": [
+    {
+      "type": 0,
+      "value": "Povolit Silo převádět video 4K?"
+    }
+  ],
+  "web.setup.playback.fourK.withCard": [
+    {
+      "type": 0,
+      "value": "Díky grafické kartě je to proveditelné, proto doporučujeme převod povolit."
+    }
+  ],
+  "web.setup.playback.fourK.withoutCard": [
+    {
+      "type": 0,
+      "value": "Bez grafické karty většina serverů nestíhá, takže se přehrávání může zastavovat."
+    }
+  ],
+  "web.setup.playback.gpu.blockedTitle": [
+    {
+      "type": 0,
+      "value": "Silo zatím nemůže použít vaši grafickou kartu "
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    }
+  ],
+  "web.setup.playback.gpu.checking": [
+    {
+      "type": 0,
+      "value": "Hledání grafické karty…"
+    }
+  ],
+  "web.setup.playback.gpu.decidedBody": [
+    {
+      "type": 0,
+      "value": "Způsob, jakým Silo převádí video, určuje nastavení přehrávání nebo uzly pro překódování. Po dokončení nastavení je můžete změnit v sekci Správa."
+    }
+  ],
+  "web.setup.playback.gpu.decidedTitle": [
+    {
+      "type": 0,
+      "value": "Převod videa je již nastaven"
+    }
+  ],
+  "web.setup.playback.gpu.errorHide": [
+    {
+      "type": 0,
+      "value": "Skrýt chybu"
+    }
+  ],
+  "web.setup.playback.gpu.errorShow": [
+    {
+      "type": 0,
+      "value": "Zobrazit chybu"
+    }
+  ],
+  "web.setup.playback.gpu.failedBody": [
+    {
+      "type": 0,
+      "value": "Silo kartu vidí, ale zkušební převod selhal. Dokud se to nevyřeší, Silo převádí video pomocí procesoru."
+    }
+  ],
+  "web.setup.playback.gpu.failedTitle": [
+    {
+      "type": 0,
+      "value": "Vaše grafická karta "
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": " neprošla testem"
+    }
+  ],
+  "web.setup.playback.gpu.failedTitleGeneric": [
+    {
+      "type": 0,
+      "value": "Vaše grafická karta neprošla testem"
+    }
+  ],
+  "web.setup.playback.gpu.guide": [
+    {
+      "type": 0,
+      "value": "Přečíst celý návod"
+    }
+  ],
+  "web.setup.playback.gpu.noDriverBody": [
+    {
+      "type": 0,
+      "value": "Karta je v tomto serveru, ale její ovladač neběží. Nainstalujte na server ovladač "
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": " a pak Silo restartujte."
+    }
+  ],
+  "web.setup.playback.gpu.noPermissionBody": [
+    {
+      "type": 0,
+      "value": "Karta je v tomto serveru, ale účet, pod kterým Silo běží, nemá oprávnění ji používat."
+    }
+  ],
+  "web.setup.playback.gpu.noneBody": [
+    {
+      "type": 0,
+      "value": "Silo převádí video pomocí procesoru. Funguje to, i když 4K může mít potíže. Pokud tento server kartu má, "
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "zpřístupněte ji systému Silo"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.setup.playback.gpu.noneTitle": [
+    {
+      "type": 0,
+      "value": "Nebyla nalezena žádná grafická karta"
+    }
+  ],
+  "web.setup.playback.gpu.notSharedBody": [
+    {
+      "type": 0,
+      "value": "Karta je v tomto serveru, ale kontejner Silo k ní nemá přístup."
+    }
+  ],
+  "web.setup.playback.gpu.readyBody": [
+    {
+      "type": 0,
+      "value": "Zkušební převod proběhl úspěšně a Silo bude kartu používat při převodu videa."
+    }
+  ],
+  "web.setup.playback.gpu.readyTitle": [
+    {
+      "type": 0,
+      "value": "Vaše grafická karta "
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": " je připravena"
+    }
+  ],
+  "web.setup.playback.gpu.readyTitleGeneric": [
+    {
+      "type": 0,
+      "value": "Vaše grafická karta je připravena"
+    }
+  ],
+  "web.setup.playback.gpu.stepCompose": [
+    {
+      "type": 0,
+      "value": "V souboru docker-compose.yml odeberte znak # na začátku těchto řádků. Pokud tam nejsou, přidejte je pod službu Silo:"
+    }
+  ],
+  "web.setup.playback.gpu.stepRestart": [
+    {
+      "type": 0,
+      "value": "Ve stejné složce spusťte:"
+    }
+  ],
+  "web.setup.playback.gpu.stepToolkit": [
+    {
+      "type": 0,
+      "value": "Nainstalujte na server "
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "NVIDIA Container Toolkit"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.setup.playback.gpu.stepWait": [
+    {
+      "type": 0,
+      "value": "Silo se restartuje a tato stránka se sama aktualizuje."
+    }
+  ],
+  "web.setup.playback.gpu.unknownTitle": [
+    {
+      "type": 0,
+      "value": "Hledání grafické karty se nezdařilo"
+    }
+  ],
   "web.setup.playback.gpuToneMapAvailable": [
     {
       "type": 0,
@@ -213352,6 +213620,12 @@
     {
       "type": 0,
       "value": "Zatím nebylo nalezeno ověřené hardwarové mapování tónů. Zapnutí zde ničemu neuškodí."
+    }
+  ],
+  "web.setup.playback.heading": [
+    {
+      "type": 0,
+      "value": "Nastavení přehrávání"
     }
   ],
   "web.setup.playback.hwAccelDescription": [
@@ -213474,6 +213748,12 @@
     {
       "type": 0,
       "value": "Média"
+    }
+  ],
+  "web.setup.progress.playback": [
+    {
+      "type": 0,
+      "value": "Přehrávání"
     }
   ],
   "web.setup.rail.account": [
@@ -213668,6 +213948,12 @@
     {
       "type": 0,
       "value": "Silo žádnou nenašlo, a proto převádí video na procesoru"
+    }
+  ],
+  "web.setup.ready.nextGraphicsWaiting": [
+    {
+      "type": 0,
+      "value": "Dokud nebude nastavena, Silo převádí video pomocí procesoru"
     }
   ],
   "web.setup.ready.nextHistory": [

@@ -71686,6 +71686,20 @@
       "value": ")."
     }
   ],
+  "web.admin.settings.playback.hwAccel.outOfReach": [
+    {
+      "type": 0,
+      "value": "Kad grafik "
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": " ditemui, tetapi Silo tidak dapat menggunakannya."
+    }
+  ],
   "web.admin.settings.playback.hwAccel.software": [
     {
       "type": 0,
@@ -166789,6 +166803,12 @@
       "value": "path"
     }
   ],
+  "web.setup.playback.about": [
+    {
+      "type": 0,
+      "value": "Kebanyakan fail dimainkan seperti sedia ada. Apabila peranti tidak dapat memainkan sesuatu fail, Silo menukarnya semasa anda menonton. Kad grafik menjadikan proses itu jauh lebih pantas."
+    }
+  ],
   "web.setup.playback.allow4kDescription": [
     {
       "type": 0,
@@ -166825,6 +166845,12 @@
       "value": "Mengesan perkakasan…"
     }
   ],
+  "web.setup.playback.downloadsDescription": [
+    {
+      "type": 0,
+      "value": "Pengguna boleh menyimpan filem dan siri untuk ditonton di luar talian. Silo membuat salinan yang lebih kecil atau lebih serasi apabila peranti memerlukannya."
+    }
+  ],
   "web.setup.playback.ffmpegPathDescription": [
     {
       "type": 0,
@@ -166851,6 +166877,252 @@
       "value": "Lagi dalam Pentadbir › Tetapan › Main balik."
     }
   ],
+  "web.setup.playback.fourK.about": [
+    {
+      "type": 0,
+      "value": "Bukan semua peranti boleh memainkan fail 4K. Menukar fail ini semasa anda menonton ialah kerja paling berat yang dilakukan oleh Silo."
+    }
+  ],
+  "web.setup.playback.fourK.allow": [
+    {
+      "type": 0,
+      "value": "Benarkan"
+    }
+  ],
+  "web.setup.playback.fourK.deny": [
+    {
+      "type": 0,
+      "value": "Jangan benarkan"
+    }
+  ],
+  "web.setup.playback.fourK.ifNot": [
+    {
+      "type": 0,
+      "value": "Jika anda tidak membenarkannya, fail 4K hanya dimainkan pada peranti yang menyokongnya, melainkan anda juga mempunyai versi berkualiti lebih rendah."
+    }
+  ],
+  "web.setup.playback.fourK.required": [
+    {
+      "type": 0,
+      "value": "Pilih sama ada Silo boleh menukar video 4K."
+    }
+  ],
+  "web.setup.playback.fourK.title": [
+    {
+      "type": 0,
+      "value": "Benarkan Silo menukar video 4K?"
+    }
+  ],
+  "web.setup.playback.fourK.withCard": [
+    {
+      "type": 0,
+      "value": "Kad grafik anda menjadikan perkara ini praktikal, jadi anda disyorkan untuk membenarkannya."
+    }
+  ],
+  "web.setup.playback.fourK.withoutCard": [
+    {
+      "type": 0,
+      "value": "Tanpa kad grafik, kebanyakan pelayan tidak dapat menampung beban ini, jadi main balik mungkin terhenti seketika."
+    }
+  ],
+  "web.setup.playback.gpu.blockedTitle": [
+    {
+      "type": 0,
+      "value": "Silo belum dapat menggunakan kad grafik "
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": " anda"
+    }
+  ],
+  "web.setup.playback.gpu.checking": [
+    {
+      "type": 0,
+      "value": "Menyemak kad grafik…"
+    }
+  ],
+  "web.setup.playback.gpu.decidedBody": [
+    {
+      "type": 0,
+      "value": "Tetapan main balik atau nod transkod anda menentukan cara Silo menukar video. Anda boleh mengubahnya dalam Admin selepas persediaan."
+    }
+  ],
+  "web.setup.playback.gpu.decidedTitle": [
+    {
+      "type": 0,
+      "value": "Penukaran video sudah ditetapkan"
+    }
+  ],
+  "web.setup.playback.gpu.errorHide": [
+    {
+      "type": 0,
+      "value": "Sembunyikan ralat"
+    }
+  ],
+  "web.setup.playback.gpu.errorShow": [
+    {
+      "type": 0,
+      "value": "Tunjukkan ralat"
+    }
+  ],
+  "web.setup.playback.gpu.failedBody": [
+    {
+      "type": 0,
+      "value": "Silo dapat mengesan kad ini, tetapi ujian penukaran gagal. Sehingga masalah itu dibetulkan, Silo menukar video menggunakan pemproses."
+    }
+  ],
+  "web.setup.playback.gpu.failedTitle": [
+    {
+      "type": 0,
+      "value": "Kad grafik "
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": " anda tidak lulus ujian"
+    }
+  ],
+  "web.setup.playback.gpu.failedTitleGeneric": [
+    {
+      "type": 0,
+      "value": "Kad grafik anda tidak lulus ujian"
+    }
+  ],
+  "web.setup.playback.gpu.guide": [
+    {
+      "type": 0,
+      "value": "Baca panduan penuh"
+    }
+  ],
+  "web.setup.playback.gpu.noDriverBody": [
+    {
+      "type": 0,
+      "value": "Kad grafik ada dalam pelayan ini, tetapi pemacunya tidak berjalan. Sediakan pemacu "
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": " pada pelayan, kemudian mulakan semula Silo."
+    }
+  ],
+  "web.setup.playback.gpu.noPermissionBody": [
+    {
+      "type": 0,
+      "value": "Kad grafik ada dalam pelayan ini, tetapi akaun yang menjalankan Silo tidak dibenarkan menggunakannya."
+    }
+  ],
+  "web.setup.playback.gpu.noneBody": [
+    {
+      "type": 0,
+      "value": "Silo menukar video menggunakan pemproses. Cara ini berfungsi, walaupun 4K mungkin tersekat-sekat. Jika pelayan ini mempunyai kad grafik, "
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "berikan Silo akses kepadanya"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.setup.playback.gpu.noneTitle": [
+    {
+      "type": 0,
+      "value": "Tiada kad grafik ditemui"
+    }
+  ],
+  "web.setup.playback.gpu.notSharedBody": [
+    {
+      "type": 0,
+      "value": "Kad grafik ada dalam pelayan ini, tetapi bekas Silo tidak mempunyai akses kepadanya."
+    }
+  ],
+  "web.setup.playback.gpu.readyBody": [
+    {
+      "type": 0,
+      "value": "Silo telah menjalankan ujian penukaran dan akan menggunakan kad ini semasa menukar video."
+    }
+  ],
+  "web.setup.playback.gpu.readyTitle": [
+    {
+      "type": 0,
+      "value": "Kad grafik "
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": " anda sudah sedia"
+    }
+  ],
+  "web.setup.playback.gpu.readyTitleGeneric": [
+    {
+      "type": 0,
+      "value": "Kad grafik anda sudah sedia"
+    }
+  ],
+  "web.setup.playback.gpu.stepCompose": [
+    {
+      "type": 0,
+      "value": "Dalam docker-compose.yml, alih keluar # di hadapan baris ini. Jika baris ini tiada, tambah baris ini di bawah perkhidmatan Silo:"
+    }
+  ],
+  "web.setup.playback.gpu.stepRestart": [
+    {
+      "type": 0,
+      "value": "Dalam folder yang sama, jalankan:"
+    }
+  ],
+  "web.setup.playback.gpu.stepToolkit": [
+    {
+      "type": 0,
+      "value": "Pasang "
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "NVIDIA Container Toolkit"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " pada pelayan."
+    }
+  ],
+  "web.setup.playback.gpu.stepWait": [
+    {
+      "type": 0,
+      "value": "Silo dimulakan semula dan halaman ini dikemas kini dengan sendirinya."
+    }
+  ],
+  "web.setup.playback.gpu.unknownTitle": [
+    {
+      "type": 0,
+      "value": "Silo tidak dapat menyemak kad grafik"
+    }
+  ],
   "web.setup.playback.gpuToneMapAvailable": [
     {
       "type": 0,
@@ -166873,6 +167145,12 @@
     {
       "type": 0,
       "value": "Belum ada pemeta tona perkakasan yang disahkan ditemui; mendayakannya di sini tidak membawa mudarat."
+    }
+  ],
+  "web.setup.playback.heading": [
+    {
+      "type": 0,
+      "value": "Sediakan main balik"
     }
   ],
   "web.setup.playback.hwAccelDescription": [
@@ -166995,6 +167273,12 @@
     {
       "type": 0,
       "value": "Media"
+    }
+  ],
+  "web.setup.progress.playback": [
+    {
+      "type": 0,
+      "value": "Main balik"
     }
   ],
   "web.setup.rail.account": [
@@ -167189,6 +167473,12 @@
     {
       "type": 0,
       "value": "Silo tidak menemui kad grafik, jadi video ditukar menggunakan pemproses"
+    }
+  ],
+  "web.setup.ready.nextGraphicsWaiting": [
+    {
+      "type": 0,
+      "value": "Sehingga kad ini disediakan, Silo menukar video menggunakan pemproses"
     }
   ],
   "web.setup.ready.nextHistory": [

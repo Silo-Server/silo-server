@@ -86849,6 +86849,20 @@
       "value": ")."
     }
   ],
+  "web.admin.settings.playback.hwAccel.outOfReach": [
+    {
+      "type": 0,
+      "value": "Pronađena je grafička kartica "
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": ", ali Silo je ne može koristiti."
+    }
+  ],
   "web.admin.settings.playback.hwAccel.software": [
     {
       "type": 0,
@@ -197658,6 +197672,12 @@
       "value": "path"
     }
   ],
+  "web.setup.playback.about": [
+    {
+      "type": 0,
+      "value": "Većina se datoteka reproducira kakva jest. Kada uređaj ne može reproducirati neku datoteku, Silo je pretvara dok gledate. Grafička kartica to znatno ubrzava."
+    }
+  ],
   "web.setup.playback.allow4kDescription": [
     {
       "type": 0,
@@ -197694,6 +197714,12 @@
       "value": "Otkrivanje hardvera…"
     }
   ],
+  "web.setup.playback.downloadsDescription": [
+    {
+      "type": 0,
+      "value": "Korisnici mogu spremati filmove i serije za gledanje izvan mreže. Silo izrađuje manju ili kompatibilniju kopiju kada je uređaju potrebna."
+    }
+  ],
   "web.setup.playback.ffmpegPathDescription": [
     {
       "type": 0,
@@ -197720,6 +197746,248 @@
       "value": "Više u izborniku Admin › Postavke › Reprodukcija."
     }
   ],
+  "web.setup.playback.fourK.about": [
+    {
+      "type": 0,
+      "value": "Ne mogu svi uređaji reproducirati 4K datoteke. Njihovo pretvaranje tijekom gledanja najzahtjevniji je posao koji Silo obavlja."
+    }
+  ],
+  "web.setup.playback.fourK.allow": [
+    {
+      "type": 0,
+      "value": "Dopusti"
+    }
+  ],
+  "web.setup.playback.fourK.deny": [
+    {
+      "type": 0,
+      "value": "Ne dopuštaj"
+    }
+  ],
+  "web.setup.playback.fourK.ifNot": [
+    {
+      "type": 0,
+      "value": "Ako to ne dopustite, 4K datoteka reproducira se samo na uređajima koji je podržavaju, osim ako imate i verziju niže kvalitete."
+    }
+  ],
+  "web.setup.playback.fourK.required": [
+    {
+      "type": 0,
+      "value": "Odaberite smije li Silo pretvarati 4K videozapise."
+    }
+  ],
+  "web.setup.playback.fourK.title": [
+    {
+      "type": 0,
+      "value": "Dopustiti Silu pretvaranje 4K videozapisa?"
+    }
+  ],
+  "web.setup.playback.fourK.withCard": [
+    {
+      "type": 0,
+      "value": "Vaša grafička kartica to čini izvedivim, pa se preporučuje dopustiti."
+    }
+  ],
+  "web.setup.playback.fourK.withoutCard": [
+    {
+      "type": 0,
+      "value": "Bez grafičke kartice većina poslužitelja ne može pratiti tempo, pa se reprodukcija može zaustavljati."
+    }
+  ],
+  "web.setup.playback.gpu.blockedTitle": [
+    {
+      "type": 0,
+      "value": "Silo još ne može koristiti vašu grafičku karticu "
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    }
+  ],
+  "web.setup.playback.gpu.checking": [
+    {
+      "type": 0,
+      "value": "Traženje grafičke kartice…"
+    }
+  ],
+  "web.setup.playback.gpu.decidedBody": [
+    {
+      "type": 0,
+      "value": "Način na koji Silo pretvara videozapise određuju vaše postavke reprodukcije ili čvorovi za transkod. Možete ih promijeniti u odjeljku Admin nakon postavljanja."
+    }
+  ],
+  "web.setup.playback.gpu.decidedTitle": [
+    {
+      "type": 0,
+      "value": "Pretvaranje videozapisa već je postavljeno"
+    }
+  ],
+  "web.setup.playback.gpu.errorHide": [
+    {
+      "type": 0,
+      "value": "Sakrij pogrešku"
+    }
+  ],
+  "web.setup.playback.gpu.errorShow": [
+    {
+      "type": 0,
+      "value": "Prikaži pogrešku"
+    }
+  ],
+  "web.setup.playback.gpu.failedBody": [
+    {
+      "type": 0,
+      "value": "Silo je vidi, ali probno pretvaranje nije uspjelo. Dok se to ne popravi, Silo pretvara videozapise pomoću procesora."
+    }
+  ],
+  "web.setup.playback.gpu.failedTitle": [
+    {
+      "type": 0,
+      "value": "Vaša grafička kartica "
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": " nije prošla test"
+    }
+  ],
+  "web.setup.playback.gpu.failedTitleGeneric": [
+    {
+      "type": 0,
+      "value": "Vaša grafička kartica nije prošla test"
+    }
+  ],
+  "web.setup.playback.gpu.guide": [
+    {
+      "type": 0,
+      "value": "Pročitajte cijeli vodič"
+    }
+  ],
+  "web.setup.playback.gpu.noDriverBody": [
+    {
+      "type": 0,
+      "value": "Nalazi se u ovom poslužitelju, ali njezin upravljački program nije pokrenut. Postavite upravljački program "
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": " na poslužitelju, a zatim ponovno pokrenite Silo."
+    }
+  ],
+  "web.setup.playback.gpu.noPermissionBody": [
+    {
+      "type": 0,
+      "value": "Nalazi se u ovom poslužitelju, ali račun pod kojim se Silo pokreće nema dopuštenje za njezino korištenje."
+    }
+  ],
+  "web.setup.playback.gpu.noneBody": [
+    {
+      "type": 0,
+      "value": "Silo pretvara videozapise pomoću procesora. To funkcionira, iako 4K može zapinjati. Ako ovaj poslužitelj ima karticu, "
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "dajte Silu pristup kartici"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.setup.playback.gpu.noneTitle": [
+    {
+      "type": 0,
+      "value": "Nije pronađena grafička kartica"
+    }
+  ],
+  "web.setup.playback.gpu.notSharedBody": [
+    {
+      "type": 0,
+      "value": "Nalazi se u ovom poslužitelju, ali spremnik Silo nema pristup kartici."
+    }
+  ],
+  "web.setup.playback.gpu.readyBody": [
+    {
+      "type": 0,
+      "value": "Silo je izveo probno pretvaranje i koristit će je pri pretvaranju videozapisa."
+    }
+  ],
+  "web.setup.playback.gpu.readyTitle": [
+    {
+      "type": 0,
+      "value": "Vaša grafička kartica "
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": " je spremna"
+    }
+  ],
+  "web.setup.playback.gpu.readyTitleGeneric": [
+    {
+      "type": 0,
+      "value": "Vaša grafička kartica je spremna"
+    }
+  ],
+  "web.setup.playback.gpu.stepCompose": [
+    {
+      "type": 0,
+      "value": "U datoteci docker-compose.yml uklonite # ispred ovih redaka. Ako ih nema, dodajte ih ispod usluge Silo:"
+    }
+  ],
+  "web.setup.playback.gpu.stepRestart": [
+    {
+      "type": 0,
+      "value": "U istoj mapi pokrenite:"
+    }
+  ],
+  "web.setup.playback.gpu.stepToolkit": [
+    {
+      "type": 0,
+      "value": "Instalirajte "
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "NVIDIA Container Toolkit"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " na poslužitelj."
+    }
+  ],
+  "web.setup.playback.gpu.stepWait": [
+    {
+      "type": 0,
+      "value": "Silo se ponovno pokreće, a ova se stranica sama ažurira."
+    }
+  ],
+  "web.setup.playback.gpu.unknownTitle": [
+    {
+      "type": 0,
+      "value": "Silo nije mogao provjeriti ima li grafičke kartice"
+    }
+  ],
   "web.setup.playback.gpuToneMapAvailable": [
     {
       "type": 0,
@@ -197742,6 +198010,12 @@
     {
       "type": 0,
       "value": "Provjereno hardversko mapiranje tonova još nije pronađeno; uključivanje ovdje ne šteti."
+    }
+  ],
+  "web.setup.playback.heading": [
+    {
+      "type": 0,
+      "value": "Postavite reprodukciju"
     }
   ],
   "web.setup.playback.hwAccelDescription": [
@@ -197864,6 +198138,12 @@
     {
       "type": 0,
       "value": "Mediji"
+    }
+  ],
+  "web.setup.progress.playback": [
+    {
+      "type": 0,
+      "value": "Reprodukcija"
     }
   ],
   "web.setup.rail.account": [
@@ -198058,6 +198338,12 @@
     {
       "type": 0,
       "value": "Silo je nije pronašao pa videozapise pretvara na procesoru"
+    }
+  ],
+  "web.setup.ready.nextGraphicsWaiting": [
+    {
+      "type": 0,
+      "value": "Dok se kartica ne postavi, Silo pretvara videozapise pomoću procesora"
     }
   ],
   "web.setup.ready.nextHistory": [

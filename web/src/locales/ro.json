@@ -86851,6 +86851,20 @@
       "value": ")."
     }
   ],
+  "web.admin.settings.playback.hwAccel.outOfReach": [
+    {
+      "type": 0,
+      "value": "S-a găsit o placă grafică "
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": ", dar Silo nu o poate folosi."
+    }
+  ],
   "web.admin.settings.playback.hwAccel.software": [
     {
       "type": 0,
@@ -197703,6 +197717,12 @@
       "value": "path"
     }
   ],
+  "web.setup.playback.about": [
+    {
+      "type": 0,
+      "value": "Majoritatea fișierelor se redau așa cum sunt. Când un dispozitiv nu poate reda un fișier, Silo îl convertește în timp ce vizionați. O placă grafică face acest proces mult mai rapid."
+    }
+  ],
   "web.setup.playback.allow4kDescription": [
     {
       "type": 0,
@@ -197739,6 +197759,12 @@
       "value": "Se detectează hardware-ul…"
     }
   ],
+  "web.setup.playback.downloadsDescription": [
+    {
+      "type": 0,
+      "value": "Utilizatorii pot salva filme și seriale pentru a le viziona offline. Silo creează o copie mai mică sau mai compatibilă când un dispozitiv are nevoie de una."
+    }
+  ],
   "web.setup.playback.ffmpegPathDescription": [
     {
       "type": 0,
@@ -197765,6 +197791,248 @@
       "value": "Mai multe în Administrare › Setări › Redare."
     }
   ],
+  "web.setup.playback.fourK.about": [
+    {
+      "type": 0,
+      "value": "Nu orice dispozitiv poate reda fișiere 4K. Conversia lor în timp ce vizionați este cea mai solicitantă sarcină pe care o face Silo."
+    }
+  ],
+  "web.setup.playback.fourK.allow": [
+    {
+      "type": 0,
+      "value": "Permiteți"
+    }
+  ],
+  "web.setup.playback.fourK.deny": [
+    {
+      "type": 0,
+      "value": "Nu permiteți"
+    }
+  ],
+  "web.setup.playback.fourK.ifNot": [
+    {
+      "type": 0,
+      "value": "Dacă nu permiteți, un fișier 4K se redă doar pe dispozitivele care îl acceptă, cu excepția cazului în care aveți și o versiune de calitate mai scăzută."
+    }
+  ],
+  "web.setup.playback.fourK.required": [
+    {
+      "type": 0,
+      "value": "Alegeți dacă Silo poate converti video 4K."
+    }
+  ],
+  "web.setup.playback.fourK.title": [
+    {
+      "type": 0,
+      "value": "Permiteți ca Silo să convertească video 4K?"
+    }
+  ],
+  "web.setup.playback.fourK.withCard": [
+    {
+      "type": 0,
+      "value": "Placa dvs. grafică face acest lucru posibil în practică, așa că se recomandă să permiteți."
+    }
+  ],
+  "web.setup.playback.fourK.withoutCard": [
+    {
+      "type": 0,
+      "value": "Fără o placă grafică, majoritatea serverelor nu pot ține pasul, așa că redarea se poate întrerupe."
+    }
+  ],
+  "web.setup.playback.gpu.blockedTitle": [
+    {
+      "type": 0,
+      "value": "Silo nu poate folosi încă placa grafică "
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    }
+  ],
+  "web.setup.playback.gpu.checking": [
+    {
+      "type": 0,
+      "value": "Se caută o placă grafică…"
+    }
+  ],
+  "web.setup.playback.gpu.decidedBody": [
+    {
+      "type": 0,
+      "value": "Setările de redare sau nodurile de transcodare stabilesc modul în care Silo convertește video. Le puteți modifica în Admin după configurare."
+    }
+  ],
+  "web.setup.playback.gpu.decidedTitle": [
+    {
+      "type": 0,
+      "value": "Conversia video este deja configurată"
+    }
+  ],
+  "web.setup.playback.gpu.errorHide": [
+    {
+      "type": 0,
+      "value": "Ascundeți eroarea"
+    }
+  ],
+  "web.setup.playback.gpu.errorShow": [
+    {
+      "type": 0,
+      "value": "Afișați eroarea"
+    }
+  ],
+  "web.setup.playback.gpu.failedBody": [
+    {
+      "type": 0,
+      "value": "Silo o poate detecta, dar o conversie de test nu a reușit. Până la remedierea problemei, Silo convertește video pe procesor."
+    }
+  ],
+  "web.setup.playback.gpu.failedTitle": [
+    {
+      "type": 0,
+      "value": "Placa grafică "
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": " nu a trecut testul"
+    }
+  ],
+  "web.setup.playback.gpu.failedTitleGeneric": [
+    {
+      "type": 0,
+      "value": "Placa grafică nu a trecut testul"
+    }
+  ],
+  "web.setup.playback.gpu.guide": [
+    {
+      "type": 0,
+      "value": "Citiți ghidul complet"
+    }
+  ],
+  "web.setup.playback.gpu.noDriverBody": [
+    {
+      "type": 0,
+      "value": "Este instalată în acest server, dar driverul ei nu rulează. Configurați driverul "
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": " pe server, apoi reporniți Silo."
+    }
+  ],
+  "web.setup.playback.gpu.noPermissionBody": [
+    {
+      "type": 0,
+      "value": "Este instalată în acest server, dar contul sub care rulează Silo nu are permisiunea de a o folosi."
+    }
+  ],
+  "web.setup.playback.gpu.noneBody": [
+    {
+      "type": 0,
+      "value": "Silo convertește video pe procesor. Funcționează, deși conversia 4K poate fi dificilă. Dacă acest server are o placă grafică, "
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "acordați-i acces serverului Silo"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.setup.playback.gpu.noneTitle": [
+    {
+      "type": 0,
+      "value": "Nu s-a găsit nicio placă grafică"
+    }
+  ],
+  "web.setup.playback.gpu.notSharedBody": [
+    {
+      "type": 0,
+      "value": "Este instalată în acest server, dar containerul Silo nu are acces la ea."
+    }
+  ],
+  "web.setup.playback.gpu.readyBody": [
+    {
+      "type": 0,
+      "value": "Silo a rulat o conversie de test și va folosi placa la conversia video."
+    }
+  ],
+  "web.setup.playback.gpu.readyTitle": [
+    {
+      "type": 0,
+      "value": "Placa grafică "
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": " este pregătită"
+    }
+  ],
+  "web.setup.playback.gpu.readyTitleGeneric": [
+    {
+      "type": 0,
+      "value": "Placa grafică este pregătită"
+    }
+  ],
+  "web.setup.playback.gpu.stepCompose": [
+    {
+      "type": 0,
+      "value": "În fișierul docker-compose.yml, eliminați # din fața acestor rânduri. Dacă nu există, adăugați-le sub serviciul Silo:"
+    }
+  ],
+  "web.setup.playback.gpu.stepRestart": [
+    {
+      "type": 0,
+      "value": "În același dosar, rulați:"
+    }
+  ],
+  "web.setup.playback.gpu.stepToolkit": [
+    {
+      "type": 0,
+      "value": "Instalați "
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "NVIDIA Container Toolkit"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " pe server."
+    }
+  ],
+  "web.setup.playback.gpu.stepWait": [
+    {
+      "type": 0,
+      "value": "Silo repornește, iar această pagină se actualizează automat."
+    }
+  ],
+  "web.setup.playback.gpu.unknownTitle": [
+    {
+      "type": 0,
+      "value": "Silo nu a putut verifica dacă există o placă grafică"
+    }
+  ],
   "web.setup.playback.gpuToneMapAvailable": [
     {
       "type": 0,
@@ -197787,6 +198055,12 @@
     {
       "type": 0,
       "value": "Nu s-a găsit încă nicio mapare hardware a tonurilor validată; activarea opțiunii aici nu strică."
+    }
+  ],
+  "web.setup.playback.heading": [
+    {
+      "type": 0,
+      "value": "Configurați redarea"
     }
   ],
   "web.setup.playback.hwAccelDescription": [
@@ -197909,6 +198183,12 @@
     {
       "type": 0,
       "value": "Media"
+    }
+  ],
+  "web.setup.progress.playback": [
+    {
+      "type": 0,
+      "value": "Redare"
     }
   ],
   "web.setup.rail.account": [
@@ -198103,6 +198383,12 @@
     {
       "type": 0,
       "value": "Silo nu a găsit nicio placă grafică, deci convertește videoclipurile pe procesor"
+    }
+  ],
+  "web.setup.ready.nextGraphicsWaiting": [
+    {
+      "type": 0,
+      "value": "Până la configurare, Silo convertește video pe procesor"
     }
   ],
   "web.setup.ready.nextHistory": [

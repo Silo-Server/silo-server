@@ -79226,6 +79226,20 @@
       "value": ")."
     }
   ],
+  "web.admin.settings.playback.hwAccel.outOfReach": [
+    {
+      "type": 0,
+      "value": "Valmistajan "
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": " näytönohjain löytyi, mutta Silo ei voi käyttää sitä."
+    }
+  ],
   "web.admin.settings.playback.hwAccel.software": [
     {
       "type": 0,
@@ -182420,6 +182434,12 @@
       "value": "path"
     }
   ],
+  "web.setup.playback.about": [
+    {
+      "type": 0,
+      "value": "Useimmat tiedostot toistuvat sellaisenaan. Kun laite ei pysty toistamaan tiedostoa, Silo muuntaa sen katselun aikana. Näytönohjain nopeuttaa tätä huomattavasti."
+    }
+  ],
   "web.setup.playback.allow4kDescription": [
     {
       "type": 0,
@@ -182456,6 +182476,12 @@
       "value": "Tunnistetaan laitteistoa…"
     }
   ],
+  "web.setup.playback.downloadsDescription": [
+    {
+      "type": 0,
+      "value": "Käyttäjät voivat tallentaa elokuvia ja sarjoja katsottavaksi offline-tilassa. Silo tekee pienemmän tai yhteensopivamman kopion, kun laite tarvitsee sellaisen."
+    }
+  ],
   "web.setup.playback.ffmpegPathDescription": [
     {
       "type": 0,
@@ -182482,6 +182508,252 @@
       "value": "Lisää kohdassa Ylläpito › Asetukset › Toisto."
     }
   ],
+  "web.setup.playback.fourK.about": [
+    {
+      "type": 0,
+      "value": "Kaikki laitteet eivät pysty toistamaan 4K-tiedostoja. Niiden muuntaminen katselun aikana on Silon raskainta työtä."
+    }
+  ],
+  "web.setup.playback.fourK.allow": [
+    {
+      "type": 0,
+      "value": "Salli"
+    }
+  ],
+  "web.setup.playback.fourK.deny": [
+    {
+      "type": 0,
+      "value": "Älä salli"
+    }
+  ],
+  "web.setup.playback.fourK.ifNot": [
+    {
+      "type": 0,
+      "value": "Jos et salli sitä, 4K-tiedosto toistuu vain sitä tukevilla laitteilla, ellei sinulla ole myös heikompilaatuista versiota."
+    }
+  ],
+  "web.setup.playback.fourK.required": [
+    {
+      "type": 0,
+      "value": "Valitse, saako Silo muuntaa 4K-videota."
+    }
+  ],
+  "web.setup.playback.fourK.title": [
+    {
+      "type": 0,
+      "value": "Saako Silo muuntaa 4K-videota?"
+    }
+  ],
+  "web.setup.playback.fourK.withCard": [
+    {
+      "type": 0,
+      "value": "Näytönohjaimesi tekee tästä käytännöllistä, joten sallimista suositellaan."
+    }
+  ],
+  "web.setup.playback.fourK.withoutCard": [
+    {
+      "type": 0,
+      "value": "Ilman näytönohjainta useimmat palvelimet eivät pysy perässä, joten toisto saattaa pysähtyä."
+    }
+  ],
+  "web.setup.playback.gpu.blockedTitle": [
+    {
+      "type": 0,
+      "value": "Silo ei voi vielä käyttää valmistajan "
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": " näytönohjaintasi"
+    }
+  ],
+  "web.setup.playback.gpu.checking": [
+    {
+      "type": 0,
+      "value": "Etsitään näytönohjainta…"
+    }
+  ],
+  "web.setup.playback.gpu.decidedBody": [
+    {
+      "type": 0,
+      "value": "Toistoasetuksesi tai transkoodaussolmusi määrittävät, miten Silo muuntaa videota. Voit muuttaa niitä Ylläpito-osiossa käyttöönoton jälkeen."
+    }
+  ],
+  "web.setup.playback.gpu.decidedTitle": [
+    {
+      "type": 0,
+      "value": "Videon muuntaminen on jo määritetty"
+    }
+  ],
+  "web.setup.playback.gpu.errorHide": [
+    {
+      "type": 0,
+      "value": "Piilota virhe"
+    }
+  ],
+  "web.setup.playback.gpu.errorShow": [
+    {
+      "type": 0,
+      "value": "Näytä virhe"
+    }
+  ],
+  "web.setup.playback.gpu.failedBody": [
+    {
+      "type": 0,
+      "value": "Silo havaitsee sen, mutta testimuunnos epäonnistui. Kunnes ongelma on korjattu, Silo muuntaa videota suorittimella."
+    }
+  ],
+  "web.setup.playback.gpu.failedTitle": [
+    {
+      "type": 0,
+      "value": "Valmistajan "
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": " näytönohjaimesi ei läpäissyt testiä"
+    }
+  ],
+  "web.setup.playback.gpu.failedTitleGeneric": [
+    {
+      "type": 0,
+      "value": "Näytönohjaimesi ei läpäissyt testiä"
+    }
+  ],
+  "web.setup.playback.gpu.guide": [
+    {
+      "type": 0,
+      "value": "Lue koko opas"
+    }
+  ],
+  "web.setup.playback.gpu.noDriverBody": [
+    {
+      "type": 0,
+      "value": "Se on tässä palvelimessa, mutta sen ajuri ei ole käynnissä. Asenna valmistajan "
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": " ajuri palvelimelle ja käynnistä sitten Silo uudelleen."
+    }
+  ],
+  "web.setup.playback.gpu.noPermissionBody": [
+    {
+      "type": 0,
+      "value": "Se on tässä palvelimessa, mutta tilillä, jolla Silo toimii, ei ole lupaa käyttää sitä."
+    }
+  ],
+  "web.setup.playback.gpu.noneBody": [
+    {
+      "type": 0,
+      "value": "Silo muuntaa videota suorittimella. Se toimii, mutta 4K voi olla raskasta. Jos tässä palvelimessa on näytönohjain, "
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "anna Silolle käyttöoikeus siihen"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.setup.playback.gpu.noneTitle": [
+    {
+      "type": 0,
+      "value": "Näytönohjainta ei löytynyt"
+    }
+  ],
+  "web.setup.playback.gpu.notSharedBody": [
+    {
+      "type": 0,
+      "value": "Se on tässä palvelimessa, mutta Silon säilöllä ei ole käyttöoikeutta siihen."
+    }
+  ],
+  "web.setup.playback.gpu.readyBody": [
+    {
+      "type": 0,
+      "value": "Silo teki testimuunnoksen ja käyttää sitä videota muunnettaessa."
+    }
+  ],
+  "web.setup.playback.gpu.readyTitle": [
+    {
+      "type": 0,
+      "value": "Valmistajan "
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": " näytönohjaimesi on valmis"
+    }
+  ],
+  "web.setup.playback.gpu.readyTitleGeneric": [
+    {
+      "type": 0,
+      "value": "Näytönohjaimesi on valmis"
+    }
+  ],
+  "web.setup.playback.gpu.stepCompose": [
+    {
+      "type": 0,
+      "value": "Poista tiedostossa docker-compose.yml #-merkki näiden rivien edestä. Jos rivejä ei ole, lisää ne Silon palvelun alle:"
+    }
+  ],
+  "web.setup.playback.gpu.stepRestart": [
+    {
+      "type": 0,
+      "value": "Suorita samassa kansiossa:"
+    }
+  ],
+  "web.setup.playback.gpu.stepToolkit": [
+    {
+      "type": 0,
+      "value": "Asenna "
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "NVIDIA Container Toolkit"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " palvelimelle."
+    }
+  ],
+  "web.setup.playback.gpu.stepWait": [
+    {
+      "type": 0,
+      "value": "Silo käynnistyy uudelleen, ja tämä sivu päivittyy itsestään."
+    }
+  ],
+  "web.setup.playback.gpu.unknownTitle": [
+    {
+      "type": 0,
+      "value": "Silo ei voinut tarkistaa näytönohjainta"
+    }
+  ],
   "web.setup.playback.gpuToneMapAvailable": [
     {
       "type": 0,
@@ -182504,6 +182776,12 @@
     {
       "type": 0,
       "value": "Vahvistettua laitteistopohjaista sävykartoitinta ei ole vielä löytynyt; sen käyttöönotosta tässä ei ole haittaa."
+    }
+  ],
+  "web.setup.playback.heading": [
+    {
+      "type": 0,
+      "value": "Määritä toisto"
     }
   ],
   "web.setup.playback.hwAccelDescription": [
@@ -182626,6 +182904,12 @@
     {
       "type": 0,
       "value": "Media"
+    }
+  ],
+  "web.setup.progress.playback": [
+    {
+      "type": 0,
+      "value": "Toisto"
     }
   ],
   "web.setup.rail.account": [
@@ -182820,6 +183104,12 @@
     {
       "type": 0,
       "value": "Silo ei löytänyt näytönohjainta, joten se muuntaa videon suorittimella"
+    }
+  ],
+  "web.setup.ready.nextGraphicsWaiting": [
+    {
+      "type": 0,
+      "value": "Kunnes se on määritetty, Silo muuntaa videota suorittimella"
     }
   ],
   "web.setup.ready.nextHistory": [

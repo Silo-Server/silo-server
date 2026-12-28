@@ -72436,6 +72436,20 @@
       "value": "）。"
     }
   ],
+  "web.admin.settings.playback.hwAccel.outOfReach": [
+    {
+      "type": 0,
+      "value": "找到 "
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": " 顯示卡，但 Silo 無法使用。"
+    }
+  ],
   "web.admin.settings.playback.hwAccel.software": [
     {
       "type": 0,
@@ -168685,6 +168699,12 @@
       "value": "path"
     }
   ],
+  "web.setup.playback.about": [
+    {
+      "type": 0,
+      "value": "大多數檔案可以直接播放。當裝置無法播放某個檔案時，Silo 會在你觀看時進行轉換。有顯示卡的話，轉換速度會快上許多。"
+    }
+  ],
   "web.setup.playback.allow4kDescription": [
     {
       "type": 0,
@@ -168721,6 +168741,12 @@
       "value": "正在偵測硬體……"
     }
   ],
+  "web.setup.playback.downloadsDescription": [
+    {
+      "type": 0,
+      "value": "使用者可以儲存電影和影集以離線觀看。當裝置需要時，Silo 會製作較小或相容性更高的副本。"
+    }
+  ],
   "web.setup.playback.ffmpegPathDescription": [
     {
       "type": 0,
@@ -168747,6 +168773,252 @@
       "value": "更多選項請見「管理 › 設定 › 播放」。"
     }
   ],
+  "web.setup.playback.fourK.about": [
+    {
+      "type": 0,
+      "value": "並非所有裝置都能播放 4K 檔案。在你觀看時轉換這些檔案，是 Silo 最吃重的工作。"
+    }
+  ],
+  "web.setup.playback.fourK.allow": [
+    {
+      "type": 0,
+      "value": "允許"
+    }
+  ],
+  "web.setup.playback.fourK.deny": [
+    {
+      "type": 0,
+      "value": "不允許"
+    }
+  ],
+  "web.setup.playback.fourK.ifNot": [
+    {
+      "type": 0,
+      "value": "如果你不允許，4K 檔案只能在支援的裝置上播放，除非你另有較低畫質的版本。"
+    }
+  ],
+  "web.setup.playback.fourK.required": [
+    {
+      "type": 0,
+      "value": "請選擇是否允許 Silo 轉換 4K 影片。"
+    }
+  ],
+  "web.setup.playback.fourK.title": [
+    {
+      "type": 0,
+      "value": "要讓 Silo 轉換 4K 影片嗎？"
+    }
+  ],
+  "web.setup.playback.fourK.withCard": [
+    {
+      "type": 0,
+      "value": "你的顯示卡足以勝任這項工作，因此建議允許。"
+    }
+  ],
+  "web.setup.playback.fourK.withoutCard": [
+    {
+      "type": 0,
+      "value": "沒有顯示卡時，大多數伺服器都跟不上，因此播放可能會暫停。"
+    }
+  ],
+  "web.setup.playback.gpu.blockedTitle": [
+    {
+      "type": 0,
+      "value": "Silo 目前還無法使用你的 "
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": " 顯示卡"
+    }
+  ],
+  "web.setup.playback.gpu.checking": [
+    {
+      "type": 0,
+      "value": "正在檢查顯示卡……"
+    }
+  ],
+  "web.setup.playback.gpu.decidedBody": [
+    {
+      "type": 0,
+      "value": "Silo 轉換影片的方式由你的播放設定或轉碼節點決定。完成設定後，你可以在「管理」中變更。"
+    }
+  ],
+  "web.setup.playback.gpu.decidedTitle": [
+    {
+      "type": 0,
+      "value": "已設定影片轉換"
+    }
+  ],
+  "web.setup.playback.gpu.errorHide": [
+    {
+      "type": 0,
+      "value": "隱藏錯誤"
+    }
+  ],
+  "web.setup.playback.gpu.errorShow": [
+    {
+      "type": 0,
+      "value": "顯示錯誤"
+    }
+  ],
+  "web.setup.playback.gpu.failedBody": [
+    {
+      "type": 0,
+      "value": "Silo 偵測得到顯示卡，但測試轉換失敗。在問題修正之前，Silo 會使用處理器轉換影片。"
+    }
+  ],
+  "web.setup.playback.gpu.failedTitle": [
+    {
+      "type": 0,
+      "value": "你的 "
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": " 顯示卡未通過測試"
+    }
+  ],
+  "web.setup.playback.gpu.failedTitleGeneric": [
+    {
+      "type": 0,
+      "value": "你的顯示卡未通過測試"
+    }
+  ],
+  "web.setup.playback.gpu.guide": [
+    {
+      "type": 0,
+      "value": "閱讀完整指南"
+    }
+  ],
+  "web.setup.playback.gpu.noDriverBody": [
+    {
+      "type": 0,
+      "value": "顯示卡已裝在這台伺服器中，但驅動程式未執行。請在伺服器上安裝 "
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": " 驅動程式，然後重新啟動 Silo。"
+    }
+  ],
+  "web.setup.playback.gpu.noPermissionBody": [
+    {
+      "type": 0,
+      "value": "顯示卡已裝在這台伺服器中，但執行 Silo 的帳號沒有使用權限。"
+    }
+  ],
+  "web.setup.playback.gpu.noneBody": [
+    {
+      "type": 0,
+      "value": "Silo 會使用處理器轉換影片。這樣可以運作，但 4K 可能會很吃力。如果這台伺服器有顯示卡，請"
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "讓 Silo 存取顯示卡"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": "。"
+    }
+  ],
+  "web.setup.playback.gpu.noneTitle": [
+    {
+      "type": 0,
+      "value": "找不到顯示卡"
+    }
+  ],
+  "web.setup.playback.gpu.notSharedBody": [
+    {
+      "type": 0,
+      "value": "顯示卡已裝在這台伺服器中，但 Silo 的容器無法存取。"
+    }
+  ],
+  "web.setup.playback.gpu.readyBody": [
+    {
+      "type": 0,
+      "value": "Silo 已執行測試轉換，並會在轉換影片時使用這張顯示卡。"
+    }
+  ],
+  "web.setup.playback.gpu.readyTitle": [
+    {
+      "type": 0,
+      "value": "你的 "
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": " 顯示卡已準備就緒"
+    }
+  ],
+  "web.setup.playback.gpu.readyTitleGeneric": [
+    {
+      "type": 0,
+      "value": "你的顯示卡已準備就緒"
+    }
+  ],
+  "web.setup.playback.gpu.stepCompose": [
+    {
+      "type": 0,
+      "value": "在 docker-compose.yml 中，移除這幾行前面的 #。如果沒有這幾行，請將其新增到 Silo 的服務下："
+    }
+  ],
+  "web.setup.playback.gpu.stepRestart": [
+    {
+      "type": 0,
+      "value": "在同一個資料夾中執行："
+    }
+  ],
+  "web.setup.playback.gpu.stepToolkit": [
+    {
+      "type": 0,
+      "value": "在伺服器上安裝 "
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "NVIDIA Container Toolkit"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": "。"
+    }
+  ],
+  "web.setup.playback.gpu.stepWait": [
+    {
+      "type": 0,
+      "value": "Silo 會重新啟動，此頁面也會自動更新。"
+    }
+  ],
+  "web.setup.playback.gpu.unknownTitle": [
+    {
+      "type": 0,
+      "value": "Silo 無法檢查顯示卡"
+    }
+  ],
   "web.setup.playback.gpuToneMapAvailable": [
     {
       "type": 0,
@@ -168769,6 +169041,12 @@
     {
       "type": 0,
       "value": "尚未找到經過驗證的硬體色調對應器；在此開啟也不會有影響。"
+    }
+  ],
+  "web.setup.playback.heading": [
+    {
+      "type": 0,
+      "value": "設定播放"
     }
   ],
   "web.setup.playback.hwAccelDescription": [
@@ -168891,6 +169169,12 @@
     {
       "type": 0,
       "value": "媒體"
+    }
+  ],
+  "web.setup.progress.playback": [
+    {
+      "type": 0,
+      "value": "播放"
     }
   ],
   "web.setup.rail.account": [
@@ -169085,6 +169369,12 @@
     {
       "type": 0,
       "value": "Silo 未找到顯示卡，因此會使用處理器轉換影片"
+    }
+  ],
+  "web.setup.ready.nextGraphicsWaiting": [
+    {
+      "type": 0,
+      "value": "在設定完成前，Silo 會使用處理器轉換影片"
     }
   ],
   "web.setup.ready.nextHistory": [

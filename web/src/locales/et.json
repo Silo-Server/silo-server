@@ -79782,6 +79782,20 @@
       "value": ")."
     }
   ],
+  "web.admin.settings.playback.hwAccel.outOfReach": [
+    {
+      "type": 0,
+      "value": "Leiti tootja "
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": " graafikakaart, kuid Silo ei saa seda kasutada."
+    }
+  ],
   "web.admin.settings.playback.hwAccel.software": [
     {
       "type": 0,
@@ -183258,6 +183272,12 @@
       "value": "path"
     }
   ],
+  "web.setup.playback.about": [
+    {
+      "type": 0,
+      "value": "Enamik faile esitatakse muutmata kujul. Kui seade ei suuda faili esitada, teisendab Silo selle vaatamise ajal. Graafikakaart muudab selle palju kiiremaks."
+    }
+  ],
   "web.setup.playback.allow4kDescription": [
     {
       "type": 0,
@@ -183294,6 +183314,12 @@
       "value": "Riistvara tuvastamine…"
     }
   ],
+  "web.setup.playback.downloadsDescription": [
+    {
+      "type": 0,
+      "value": "Kasutajad saavad filme ja sarju võrguühenduseta vaatamiseks salvestada. Kui seade seda vajab, teeb Silo väiksema või paremini ühilduva koopia."
+    }
+  ],
   "web.setup.playback.ffmpegPathDescription": [
     {
       "type": 0,
@@ -183320,6 +183346,252 @@
       "value": "Rohkem valikuid jaotises Haldus › Seaded › Esitus."
     }
   ],
+  "web.setup.playback.fourK.about": [
+    {
+      "type": 0,
+      "value": "Kõik seadmed ei suuda 4K-faile esitada. Nende teisendamine vaatamise ajal on Silo kõige raskem töö."
+    }
+  ],
+  "web.setup.playback.fourK.allow": [
+    {
+      "type": 0,
+      "value": "Luba"
+    }
+  ],
+  "web.setup.playback.fourK.deny": [
+    {
+      "type": 0,
+      "value": "Ära luba"
+    }
+  ],
+  "web.setup.playback.fourK.ifNot": [
+    {
+      "type": 0,
+      "value": "Kui te seda ei luba, esitatakse 4K-faili ainult seda toetavates seadmetes, välja arvatud juhul, kui teil on ka madalama kvaliteediga versioon."
+    }
+  ],
+  "web.setup.playback.fourK.required": [
+    {
+      "type": 0,
+      "value": "Valige, kas Silo võib 4K-videot teisendada."
+    }
+  ],
+  "web.setup.playback.fourK.title": [
+    {
+      "type": 0,
+      "value": "Kas lubada Silol 4K-videot teisendada?"
+    }
+  ],
+  "web.setup.playback.fourK.withCard": [
+    {
+      "type": 0,
+      "value": "Teie graafikakaart muudab selle otstarbekaks, seega on lubamine soovitatav."
+    }
+  ],
+  "web.setup.playback.fourK.withoutCard": [
+    {
+      "type": 0,
+      "value": "Ilma graafikakaardita ei jõua enamik servereid sellega toime tulla, nii et esitus võib peatuda."
+    }
+  ],
+  "web.setup.playback.gpu.blockedTitle": [
+    {
+      "type": 0,
+      "value": "Silo ei saa teie tootja "
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": " graafikakaarti veel kasutada"
+    }
+  ],
+  "web.setup.playback.gpu.checking": [
+    {
+      "type": 0,
+      "value": "Graafikakaardi otsimine…"
+    }
+  ],
+  "web.setup.playback.gpu.decidedBody": [
+    {
+      "type": 0,
+      "value": "Seda, kuidas Silo videot teisendab, määravad teie esituse seadistused või transkodeerimissõlmed. Pärast seadistamist saate neid muuta jaotises „Admin“."
+    }
+  ],
+  "web.setup.playback.gpu.decidedTitle": [
+    {
+      "type": 0,
+      "value": "Videoteisendus on juba seadistatud"
+    }
+  ],
+  "web.setup.playback.gpu.errorHide": [
+    {
+      "type": 0,
+      "value": "Peida viga"
+    }
+  ],
+  "web.setup.playback.gpu.errorShow": [
+    {
+      "type": 0,
+      "value": "Näita viga"
+    }
+  ],
+  "web.setup.playback.gpu.failedBody": [
+    {
+      "type": 0,
+      "value": "Silo näeb seda, kuid testteisendus ebaõnnestus. Kuni see pole parandatud, teisendab Silo videot protsessoril."
+    }
+  ],
+  "web.setup.playback.gpu.failedTitle": [
+    {
+      "type": 0,
+      "value": "Teie tootja "
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": " graafikakaart ei läbinud testi"
+    }
+  ],
+  "web.setup.playback.gpu.failedTitleGeneric": [
+    {
+      "type": 0,
+      "value": "Teie graafikakaart ei läbinud testi"
+    }
+  ],
+  "web.setup.playback.gpu.guide": [
+    {
+      "type": 0,
+      "value": "Loe kogu juhendit"
+    }
+  ],
+  "web.setup.playback.gpu.noDriverBody": [
+    {
+      "type": 0,
+      "value": "See on selles serveris, kuid selle draiver ei tööta. Seadistage serveris tootja "
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": " draiver ja taaskäivitage seejärel Silo."
+    }
+  ],
+  "web.setup.playback.gpu.noPermissionBody": [
+    {
+      "type": 0,
+      "value": "See on selles serveris, kuid kontol, mille all Silo töötab, pole luba seda kasutada."
+    }
+  ],
+  "web.setup.playback.gpu.noneBody": [
+    {
+      "type": 0,
+      "value": "Silo teisendab videot protsessoril. See toimib, kuigi 4K-ga võib olla raskusi. Kui selles serveris on graafikakaart, "
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "andke Silole sellele juurdepääs"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.setup.playback.gpu.noneTitle": [
+    {
+      "type": 0,
+      "value": "Graafikakaarti ei leitud"
+    }
+  ],
+  "web.setup.playback.gpu.notSharedBody": [
+    {
+      "type": 0,
+      "value": "See on selles serveris, kuid Silo konteineril pole sellele juurdepääsu."
+    }
+  ],
+  "web.setup.playback.gpu.readyBody": [
+    {
+      "type": 0,
+      "value": "Silo tegi testteisenduse ja kasutab seda video teisendamisel."
+    }
+  ],
+  "web.setup.playback.gpu.readyTitle": [
+    {
+      "type": 0,
+      "value": "Teie tootja "
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": " graafikakaart on valmis"
+    }
+  ],
+  "web.setup.playback.gpu.readyTitleGeneric": [
+    {
+      "type": 0,
+      "value": "Teie graafikakaart on valmis"
+    }
+  ],
+  "web.setup.playback.gpu.stepCompose": [
+    {
+      "type": 0,
+      "value": "Eemaldage failis docker-compose.yml nende ridade eest märk #. Kui neid ridu pole, lisage need Silo teenuse alla:"
+    }
+  ],
+  "web.setup.playback.gpu.stepRestart": [
+    {
+      "type": 0,
+      "value": "Käivitage samas kaustas:"
+    }
+  ],
+  "web.setup.playback.gpu.stepToolkit": [
+    {
+      "type": 0,
+      "value": "Installige serverisse "
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "NVIDIA Container Toolkit"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.setup.playback.gpu.stepWait": [
+    {
+      "type": 0,
+      "value": "Silo taaskäivitub ja see leht värskendub ise."
+    }
+  ],
+  "web.setup.playback.gpu.unknownTitle": [
+    {
+      "type": 0,
+      "value": "Silo ei saanud graafikakaarti kontrollida"
+    }
+  ],
   "web.setup.playback.gpuToneMapAvailable": [
     {
       "type": 0,
@@ -183342,6 +183614,12 @@
     {
       "type": 0,
       "value": "Kontrollitud riistvaralist toonivastendajat pole veel leitud; selle siin sisselülitamine ei tee kahju."
+    }
+  ],
+  "web.setup.playback.heading": [
+    {
+      "type": 0,
+      "value": "Esituse seadistamine"
     }
   ],
   "web.setup.playback.hwAccelDescription": [
@@ -183464,6 +183742,12 @@
     {
       "type": 0,
       "value": "Meedia"
+    }
+  ],
+  "web.setup.progress.playback": [
+    {
+      "type": 0,
+      "value": "Esitus"
     }
   ],
   "web.setup.rail.account": [
@@ -183658,6 +183942,12 @@
     {
       "type": 0,
       "value": "Silo ei leidnud seda, seega teisendab see videot protsessoril"
+    }
+  ],
+  "web.setup.ready.nextGraphicsWaiting": [
+    {
+      "type": 0,
+      "value": "Kuni see pole seadistatud, teisendab Silo videot protsessoril"
     }
   ],
   "web.setup.ready.nextHistory": [

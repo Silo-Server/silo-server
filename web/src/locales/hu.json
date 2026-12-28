@@ -78950,6 +78950,20 @@
       "value": ")."
     }
   ],
+  "web.admin.settings.playback.hwAccel.outOfReach": [
+    {
+      "type": 0,
+      "value": "A rendszer talált egy "
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": " videokártyát, de a Silo nem tudja használni."
+    }
+  ],
   "web.admin.settings.playback.hwAccel.software": [
     {
       "type": 0,
@@ -181428,6 +181442,12 @@
       "value": "path"
     }
   ],
+  "web.setup.playback.about": [
+    {
+      "type": 0,
+      "value": "A legtöbb fájl változtatás nélkül lejátszható. Ha egy eszköz nem tud lejátszani egy fájlt, a Silo megtekintés közben átalakítja. Egy videokártya ezt jelentősen felgyorsítja."
+    }
+  ],
   "web.setup.playback.allow4kDescription": [
     {
       "type": 0,
@@ -181464,6 +181484,12 @@
       "value": "Hardver felismerése…"
     }
   ],
+  "web.setup.playback.downloadsDescription": [
+    {
+      "type": 0,
+      "value": "A felhasználók filmeket és sorozatokat menthetnek offline megtekintésre. A Silo kisebb vagy kompatibilisebb másolatot készít, ha egy eszköznek erre van szüksége."
+    }
+  ],
   "web.setup.playback.ffmpegPathDescription": [
     {
       "type": 0,
@@ -181490,6 +181516,252 @@
       "value": "További beállítások: Adminisztráció › Beállítások › Lejátszás."
     }
   ],
+  "web.setup.playback.fourK.about": [
+    {
+      "type": 0,
+      "value": "Nem minden eszköz tudja lejátszani a 4K-s fájlokat. Ezek megtekintés közbeni átalakítása a Silo legnagyobb terhelést jelentő feladata."
+    }
+  ],
+  "web.setup.playback.fourK.allow": [
+    {
+      "type": 0,
+      "value": "Engedélyezés"
+    }
+  ],
+  "web.setup.playback.fourK.deny": [
+    {
+      "type": 0,
+      "value": "Tiltás"
+    }
+  ],
+  "web.setup.playback.fourK.ifNot": [
+    {
+      "type": 0,
+      "value": "Ha nem engedélyezi, egy 4K-s fájl csak az azt támogató eszközökön játszható le, hacsak nincs alacsonyabb minőségű változata is."
+    }
+  ],
+  "web.setup.playback.fourK.required": [
+    {
+      "type": 0,
+      "value": "Válassza ki, hogy a Silo átalakíthatja-e a 4K-s videókat."
+    }
+  ],
+  "web.setup.playback.fourK.title": [
+    {
+      "type": 0,
+      "value": "Átalakíthatja a Silo a 4K-s videókat?"
+    }
+  ],
+  "web.setup.playback.fourK.withCard": [
+    {
+      "type": 0,
+      "value": "A videokártyával ez jól megoldható, ezért ajánlott engedélyezni."
+    }
+  ],
+  "web.setup.playback.fourK.withoutCard": [
+    {
+      "type": 0,
+      "value": "Videokártya nélkül a legtöbb szerver nem bírja a tempót, ezért a lejátszás megakadhat."
+    }
+  ],
+  "web.setup.playback.gpu.blockedTitle": [
+    {
+      "type": 0,
+      "value": "A Silo még nem tudja használni a(z) "
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": " videokártyát"
+    }
+  ],
+  "web.setup.playback.gpu.checking": [
+    {
+      "type": 0,
+      "value": "Videokártya keresése…"
+    }
+  ],
+  "web.setup.playback.gpu.decidedBody": [
+    {
+      "type": 0,
+      "value": "A lejátszási beállítások vagy az átkódolási csomópontok határozzák meg, hogyan alakítja át a Silo a videókat. Ezeket a kezdeti beállítás után az Admin területen módosíthatja."
+    }
+  ],
+  "web.setup.playback.gpu.decidedTitle": [
+    {
+      "type": 0,
+      "value": "A videóátalakítás már be van állítva"
+    }
+  ],
+  "web.setup.playback.gpu.errorHide": [
+    {
+      "type": 0,
+      "value": "Hiba elrejtése"
+    }
+  ],
+  "web.setup.playback.gpu.errorShow": [
+    {
+      "type": 0,
+      "value": "Hiba megjelenítése"
+    }
+  ],
+  "web.setup.playback.gpu.failedBody": [
+    {
+      "type": 0,
+      "value": "A Silo látja a videokártyát, de egy tesztátalakítás nem sikerült. Amíg ez nincs kijavítva, a Silo a processzoron alakítja át a videókat."
+    }
+  ],
+  "web.setup.playback.gpu.failedTitle": [
+    {
+      "type": 0,
+      "value": "A(z) "
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": " videokártya nem ment át a teszten"
+    }
+  ],
+  "web.setup.playback.gpu.failedTitleGeneric": [
+    {
+      "type": 0,
+      "value": "A videokártya nem ment át a teszten"
+    }
+  ],
+  "web.setup.playback.gpu.guide": [
+    {
+      "type": 0,
+      "value": "A teljes útmutató elolvasása"
+    }
+  ],
+  "web.setup.playback.gpu.noDriverBody": [
+    {
+      "type": 0,
+      "value": "A videokártya megtalálható ebben a szerverben, de az illesztőprogramja nem fut. Telepítse a(z) "
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": " illesztőprogramot a szerverre, majd indítsa újra a Silót."
+    }
+  ],
+  "web.setup.playback.gpu.noPermissionBody": [
+    {
+      "type": 0,
+      "value": "A videokártya megtalálható ebben a szerverben, de a fióknak, amelynek nevében a Silo fut, nincs engedélye a használatára."
+    }
+  ],
+  "web.setup.playback.gpu.noneBody": [
+    {
+      "type": 0,
+      "value": "A Silo a processzoron alakítja át a videókat. Ez működik, bár 4K esetén akadozhat. Ha a szerverben van videokártya, "
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "adjon hozzáférést a Silónak"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.setup.playback.gpu.noneTitle": [
+    {
+      "type": 0,
+      "value": "Nem található videokártya"
+    }
+  ],
+  "web.setup.playback.gpu.notSharedBody": [
+    {
+      "type": 0,
+      "value": "A videokártya megtalálható ebben a szerverben, de a Silo konténere nem fér hozzá."
+    }
+  ],
+  "web.setup.playback.gpu.readyBody": [
+    {
+      "type": 0,
+      "value": "A Silo lefuttatott egy tesztátalakítást, és a videók átalakításakor ezt a kártyát fogja használni."
+    }
+  ],
+  "web.setup.playback.gpu.readyTitle": [
+    {
+      "type": 0,
+      "value": "A(z) "
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": " videokártya használatra kész"
+    }
+  ],
+  "web.setup.playback.gpu.readyTitleGeneric": [
+    {
+      "type": 0,
+      "value": "A videokártya használatra kész"
+    }
+  ],
+  "web.setup.playback.gpu.stepCompose": [
+    {
+      "type": 0,
+      "value": "A docker-compose.yml fájlban távolítsa el a # jelet a következő sorok elől. Ha a sorok nincsenek ott, adja hozzá őket a Silo szolgáltatása alá:"
+    }
+  ],
+  "web.setup.playback.gpu.stepRestart": [
+    {
+      "type": 0,
+      "value": "Ugyanebben a mappában futtassa a következőt:"
+    }
+  ],
+  "web.setup.playback.gpu.stepToolkit": [
+    {
+      "type": 0,
+      "value": "Telepítse a szerverre az "
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "NVIDIA Container Toolkit"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " csomagot."
+    }
+  ],
+  "web.setup.playback.gpu.stepWait": [
+    {
+      "type": 0,
+      "value": "A Silo újraindul, és ez az oldal magától frissül."
+    }
+  ],
+  "web.setup.playback.gpu.unknownTitle": [
+    {
+      "type": 0,
+      "value": "A Silo nem tudta ellenőrizni, van-e videokártya"
+    }
+  ],
   "web.setup.playback.gpuToneMapAvailable": [
     {
       "type": 0,
@@ -181512,6 +181784,12 @@
     {
       "type": 0,
       "value": "Még nem található ellenőrzött hardveres tónusleképező; ha itt bekapcsolja, az nem okoz kárt."
+    }
+  ],
+  "web.setup.playback.heading": [
+    {
+      "type": 0,
+      "value": "Lejátszás beállítása"
     }
   ],
   "web.setup.playback.hwAccelDescription": [
@@ -181634,6 +181912,12 @@
     {
       "type": 0,
       "value": "Média"
+    }
+  ],
+  "web.setup.progress.playback": [
+    {
+      "type": 0,
+      "value": "Lejátszás"
     }
   ],
   "web.setup.rail.account": [
@@ -181828,6 +182112,12 @@
     {
       "type": 0,
       "value": "A Silo nem talált ilyet, ezért a processzoron alakítja át a videót"
+    }
+  ],
+  "web.setup.ready.nextGraphicsWaiting": [
+    {
+      "type": 0,
+      "value": "Amíg nincs beállítva, a Silo a processzoron alakítja át a videókat"
     }
   ],
   "web.setup.ready.nextHistory": [

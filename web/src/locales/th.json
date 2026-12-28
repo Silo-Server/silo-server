@@ -72846,6 +72846,20 @@
       "value": ")"
     }
   ],
+  "web.admin.settings.playback.hwAccel.outOfReach": [
+    {
+      "type": 0,
+      "value": "พบการ์ดกราฟิก "
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": " แต่ Silo ใช้การ์ดนี้ไม่ได้"
+    }
+  ],
   "web.admin.settings.playback.hwAccel.software": [
     {
       "type": 0,
@@ -168877,6 +168891,12 @@
       "value": "path"
     }
   ],
+  "web.setup.playback.about": [
+    {
+      "type": 0,
+      "value": "ไฟล์ส่วนใหญ่เล่นได้ตามเดิม เมื่ออุปกรณ์เล่นไฟล์ใดไม่ได้ Silo จะแปลงไฟล์นั้นขณะที่คุณดู การ์ดกราฟิกช่วยให้แปลงได้เร็วขึ้นมาก"
+    }
+  ],
   "web.setup.playback.allow4kDescription": [
     {
       "type": 0,
@@ -168913,6 +168933,12 @@
       "value": "กำลังตรวจหาฮาร์ดแวร์…"
     }
   ],
+  "web.setup.playback.downloadsDescription": [
+    {
+      "type": 0,
+      "value": "ผู้ใช้บันทึกภาพยนตร์และซีรีส์ไว้ดูแบบออฟไลน์ได้ Silo จะสร้างสำเนาที่เล็กลงหรือเข้ากันได้มากขึ้นเมื่ออุปกรณ์ต้องการ"
+    }
+  ],
   "web.setup.playback.ffmpegPathDescription": [
     {
       "type": 0,
@@ -168933,6 +168959,248 @@
     {
       "type": 0,
       "value": "ดูเพิ่มเติมใน ผู้ดูแลระบบ › การตั้งค่า › การเล่น"
+    }
+  ],
+  "web.setup.playback.fourK.about": [
+    {
+      "type": 0,
+      "value": "ไม่ใช่ทุกอุปกรณ์ที่เล่นไฟล์ 4K ได้ การแปลงไฟล์เหล่านี้ขณะที่คุณดูเป็นงานที่หนักที่สุดที่ Silo ทำ"
+    }
+  ],
+  "web.setup.playback.fourK.allow": [
+    {
+      "type": 0,
+      "value": "อนุญาต"
+    }
+  ],
+  "web.setup.playback.fourK.deny": [
+    {
+      "type": 0,
+      "value": "ไม่อนุญาต"
+    }
+  ],
+  "web.setup.playback.fourK.ifNot": [
+    {
+      "type": 0,
+      "value": "หากไม่อนุญาต ไฟล์ 4K จะเล่นได้ในอุปกรณ์ที่รองรับเท่านั้น เว้นแต่คุณจะมีเวอร์ชันคุณภาพต่ำกว่าด้วย"
+    }
+  ],
+  "web.setup.playback.fourK.required": [
+    {
+      "type": 0,
+      "value": "โปรดเลือกว่าจะให้ Silo แปลงวิดีโอ 4K ได้หรือไม่"
+    }
+  ],
+  "web.setup.playback.fourK.title": [
+    {
+      "type": 0,
+      "value": "ให้ Silo แปลงวิดีโอ 4K ไหม"
+    }
+  ],
+  "web.setup.playback.fourK.withCard": [
+    {
+      "type": 0,
+      "value": "การ์ดกราฟิกช่วยให้ทำได้จริง จึงแนะนำให้อนุญาต"
+    }
+  ],
+  "web.setup.playback.fourK.withoutCard": [
+    {
+      "type": 0,
+      "value": "หากไม่มีการ์ดกราฟิก เซิร์ฟเวอร์ส่วนใหญ่จะแปลงไม่ทัน การเล่นจึงอาจหยุดชะงัก"
+    }
+  ],
+  "web.setup.playback.gpu.blockedTitle": [
+    {
+      "type": 0,
+      "value": "Silo ยังใช้การ์ดกราฟิก "
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": " ไม่ได้"
+    }
+  ],
+  "web.setup.playback.gpu.checking": [
+    {
+      "type": 0,
+      "value": "กำลังตรวจหาการ์ดกราฟิก…"
+    }
+  ],
+  "web.setup.playback.gpu.decidedBody": [
+    {
+      "type": 0,
+      "value": "การตั้งค่าการเล่นหรือโหนดแปลงรหัสจะกำหนดวิธีที่ Silo แปลงวิดีโอ คุณเปลี่ยนได้ในส่วนผู้ดูแลระบบหลังตั้งค่าเสร็จ"
+    }
+  ],
+  "web.setup.playback.gpu.decidedTitle": [
+    {
+      "type": 0,
+      "value": "ตั้งค่าการแปลงวิดีโอไว้แล้ว"
+    }
+  ],
+  "web.setup.playback.gpu.errorHide": [
+    {
+      "type": 0,
+      "value": "ซ่อนข้อผิดพลาด"
+    }
+  ],
+  "web.setup.playback.gpu.errorShow": [
+    {
+      "type": 0,
+      "value": "แสดงข้อผิดพลาด"
+    }
+  ],
+  "web.setup.playback.gpu.failedBody": [
+    {
+      "type": 0,
+      "value": "Silo มองเห็นการ์ดนี้ แต่การทดสอบแปลงไม่สำเร็จ Silo จะแปลงวิดีโอด้วยโปรเซสเซอร์จนกว่าจะแก้ไขปัญหานี้"
+    }
+  ],
+  "web.setup.playback.gpu.failedTitle": [
+    {
+      "type": 0,
+      "value": "การ์ดกราฟิก "
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": " ไม่ผ่านการทดสอบ"
+    }
+  ],
+  "web.setup.playback.gpu.failedTitleGeneric": [
+    {
+      "type": 0,
+      "value": "การ์ดกราฟิกไม่ผ่านการทดสอบ"
+    }
+  ],
+  "web.setup.playback.gpu.guide": [
+    {
+      "type": 0,
+      "value": "อ่านคู่มือฉบับเต็ม"
+    }
+  ],
+  "web.setup.playback.gpu.noDriverBody": [
+    {
+      "type": 0,
+      "value": "การ์ดนี้อยู่ในเซิร์ฟเวอร์นี้ แต่ไดรเวอร์ไม่ได้ทำงาน ติดตั้งไดรเวอร์ "
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": " บนเซิร์ฟเวอร์ แล้วรีสตาร์ต Silo"
+    }
+  ],
+  "web.setup.playback.gpu.noPermissionBody": [
+    {
+      "type": 0,
+      "value": "การ์ดนี้อยู่ในเซิร์ฟเวอร์นี้ แต่บัญชีที่ใช้เรียกใช้ Silo ไม่มีสิทธิ์ใช้การ์ดนี้"
+    }
+  ],
+  "web.setup.playback.gpu.noneBody": [
+    {
+      "type": 0,
+      "value": "Silo จะแปลงวิดีโอด้วยโปรเซสเซอร์ ซึ่งใช้งานได้ แต่ 4K อาจแปลงไม่ทัน หากเซิร์ฟเวอร์นี้มีการ์ดกราฟิก "
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "ให้ Silo เข้าถึงการ์ดนั้น"
+        }
+      ]
+    }
+  ],
+  "web.setup.playback.gpu.noneTitle": [
+    {
+      "type": 0,
+      "value": "ไม่พบการ์ดกราฟิก"
+    }
+  ],
+  "web.setup.playback.gpu.notSharedBody": [
+    {
+      "type": 0,
+      "value": "การ์ดนี้อยู่ในเซิร์ฟเวอร์นี้ แต่คอนเทนเนอร์ของ Silo เข้าถึงการ์ดนี้ไม่ได้"
+    }
+  ],
+  "web.setup.playback.gpu.readyBody": [
+    {
+      "type": 0,
+      "value": "Silo ทดสอบการแปลงแล้ว และจะใช้การ์ดนี้เมื่อแปลงวิดีโอ"
+    }
+  ],
+  "web.setup.playback.gpu.readyTitle": [
+    {
+      "type": 0,
+      "value": "การ์ดกราฟิก "
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": " พร้อมใช้งาน"
+    }
+  ],
+  "web.setup.playback.gpu.readyTitleGeneric": [
+    {
+      "type": 0,
+      "value": "การ์ดกราฟิกพร้อมใช้งาน"
+    }
+  ],
+  "web.setup.playback.gpu.stepCompose": [
+    {
+      "type": 0,
+      "value": "ใน docker-compose.yml ให้ลบ # ที่อยู่หน้าบรรทัดเหล่านี้ หากไม่มีบรรทัดเหล่านี้ ให้เพิ่มไว้ใต้บริการของ Silo:"
+    }
+  ],
+  "web.setup.playback.gpu.stepRestart": [
+    {
+      "type": 0,
+      "value": "ในโฟลเดอร์เดียวกัน ให้เรียกใช้:"
+    }
+  ],
+  "web.setup.playback.gpu.stepToolkit": [
+    {
+      "type": 0,
+      "value": "ติดตั้ง "
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "NVIDIA Container Toolkit"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " บนเซิร์ฟเวอร์"
+    }
+  ],
+  "web.setup.playback.gpu.stepWait": [
+    {
+      "type": 0,
+      "value": "Silo จะรีสตาร์ตและหน้านี้จะอัปเดตเอง"
+    }
+  ],
+  "web.setup.playback.gpu.unknownTitle": [
+    {
+      "type": 0,
+      "value": "Silo ตรวจหาการ์ดกราฟิกไม่ได้"
     }
   ],
   "web.setup.playback.gpuToneMapAvailable": [
@@ -168957,6 +169225,12 @@
     {
       "type": 0,
       "value": "ยังไม่พบตัวแมปโทนสีแบบฮาร์ดแวร์ที่ผ่านการตรวจสอบ การเปิดใช้ที่นี่ไม่ก่อให้เกิดปัญหา"
+    }
+  ],
+  "web.setup.playback.heading": [
+    {
+      "type": 0,
+      "value": "ตั้งค่าการเล่น"
     }
   ],
   "web.setup.playback.hwAccelDescription": [
@@ -169075,6 +169349,12 @@
     {
       "type": 0,
       "value": "สื่อ"
+    }
+  ],
+  "web.setup.progress.playback": [
+    {
+      "type": 0,
+      "value": "การเล่น"
     }
   ],
   "web.setup.rail.account": [
@@ -169265,6 +169545,12 @@
     {
       "type": 0,
       "value": "Silo ไม่พบการ์ดกราฟิก จึงแปลงวิดีโอด้วยโปรเซสเซอร์"
+    }
+  ],
+  "web.setup.ready.nextGraphicsWaiting": [
+    {
+      "type": 0,
+      "value": "Silo จะแปลงวิดีโอด้วยโปรเซสเซอร์จนกว่าจะตั้งค่าการ์ดเสร็จ"
     }
   ],
   "web.setup.ready.nextHistory": [

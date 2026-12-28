@@ -107362,6 +107362,20 @@
       "value": ")."
     }
   ],
+  "web.admin.settings.playback.hwAccel.outOfReach": [
+    {
+      "type": 0,
+      "value": "تم العثور على بطاقة رسومات "
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": "، لكن لا يمكن لـ Silo استخدامها."
+    }
+  ],
   "web.admin.settings.playback.hwAccel.software": [
     {
       "type": 0,
@@ -237197,6 +237211,12 @@
       "value": "path"
     }
   ],
+  "web.setup.playback.about": [
+    {
+      "type": 0,
+      "value": "تُشغَّل معظم الملفات كما هي. وعندما يتعذّر على جهاز تشغيل ملف ما، يحوّله Silo أثناء المشاهدة. وتجعل بطاقة الرسومات ذلك أسرع بكثير."
+    }
+  ],
   "web.setup.playback.allow4kDescription": [
     {
       "type": 0,
@@ -237233,6 +237253,12 @@
       "value": "جارٍ اكتشاف العتاد…"
     }
   ],
+  "web.setup.playback.downloadsDescription": [
+    {
+      "type": 0,
+      "value": "يمكن للمستخدمين حفظ الأفلام والمسلسلات لمشاهدتها دون اتصال. ويُنشئ Silo نسخة أصغر أو أكثر توافقًا عندما يحتاج الجهاز إليها."
+    }
+  ],
   "web.setup.playback.ffmpegPathDescription": [
     {
       "type": 0,
@@ -237259,6 +237285,252 @@
       "value": "المزيد في الإدارة › الإعدادات › التشغيل."
     }
   ],
+  "web.setup.playback.fourK.about": [
+    {
+      "type": 0,
+      "value": "لا يمكن لكل الأجهزة تشغيل ملفات 4K. وتحويلها أثناء المشاهدة هو أثقل عمل يقوم به Silo."
+    }
+  ],
+  "web.setup.playback.fourK.allow": [
+    {
+      "type": 0,
+      "value": "سماح"
+    }
+  ],
+  "web.setup.playback.fourK.deny": [
+    {
+      "type": 0,
+      "value": "عدم السماح"
+    }
+  ],
+  "web.setup.playback.fourK.ifNot": [
+    {
+      "type": 0,
+      "value": "إذا لم تسمح بذلك، فلن يُشغَّل ملف 4K إلا على الأجهزة التي تدعمه، ما لم تكن لديك أيضًا نسخة بجودة أقل."
+    }
+  ],
+  "web.setup.playback.fourK.required": [
+    {
+      "type": 0,
+      "value": "اختر ما إذا كان بإمكان Silo تحويل فيديو 4K."
+    }
+  ],
+  "web.setup.playback.fourK.title": [
+    {
+      "type": 0,
+      "value": "هل تسمح لـ Silo بتحويل فيديو 4K؟"
+    }
+  ],
+  "web.setup.playback.fourK.withCard": [
+    {
+      "type": 0,
+      "value": "تجعل بطاقة الرسومات لديك ذلك عمليًا، لذا يُوصى بالسماح به."
+    }
+  ],
+  "web.setup.playback.fourK.withoutCard": [
+    {
+      "type": 0,
+      "value": "دون بطاقة رسومات، لا تستطيع معظم الخوادم مواكبة ذلك، لذا قد يتوقف التشغيل مؤقتًا."
+    }
+  ],
+  "web.setup.playback.gpu.blockedTitle": [
+    {
+      "type": 0,
+      "value": "لا يمكن لـ Silo استخدام بطاقة رسومات "
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": " لديك بعد"
+    }
+  ],
+  "web.setup.playback.gpu.checking": [
+    {
+      "type": 0,
+      "value": "جارٍ البحث عن بطاقة رسومات…"
+    }
+  ],
+  "web.setup.playback.gpu.decidedBody": [
+    {
+      "type": 0,
+      "value": "تحدد إعدادات التشغيل أو عقد تحويل الترميز لديك كيفية تحويل Silo للفيديو. يمكنك تغييرها في «الإدارة» بعد الإعداد."
+    }
+  ],
+  "web.setup.playback.gpu.decidedTitle": [
+    {
+      "type": 0,
+      "value": "تحويل الفيديو مُعدّ بالفعل"
+    }
+  ],
+  "web.setup.playback.gpu.errorHide": [
+    {
+      "type": 0,
+      "value": "إخفاء الخطأ"
+    }
+  ],
+  "web.setup.playback.gpu.errorShow": [
+    {
+      "type": 0,
+      "value": "عرض الخطأ"
+    }
+  ],
+  "web.setup.playback.gpu.failedBody": [
+    {
+      "type": 0,
+      "value": "يمكن لـ Silo رؤيتها، لكن فشل تحويل تجريبي. وإلى أن يُصلح ذلك، يحوّل Silo الفيديو باستخدام المعالج."
+    }
+  ],
+  "web.setup.playback.gpu.failedTitle": [
+    {
+      "type": 0,
+      "value": "لم تجتز بطاقة رسومات "
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": " لديك الاختبار"
+    }
+  ],
+  "web.setup.playback.gpu.failedTitleGeneric": [
+    {
+      "type": 0,
+      "value": "لم تجتز بطاقة الرسومات لديك الاختبار"
+    }
+  ],
+  "web.setup.playback.gpu.guide": [
+    {
+      "type": 0,
+      "value": "قراءة الدليل الكامل"
+    }
+  ],
+  "web.setup.playback.gpu.noDriverBody": [
+    {
+      "type": 0,
+      "value": "البطاقة موجودة في هذا الخادم، لكن برنامج تشغيلها لا يعمل. ثبّت برنامج تشغيل "
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": " على الخادم، ثم أعد تشغيل Silo."
+    }
+  ],
+  "web.setup.playback.gpu.noPermissionBody": [
+    {
+      "type": 0,
+      "value": "البطاقة موجودة في هذا الخادم، لكن الحساب الذي يعمل به Silo غير مسموح له باستخدامها."
+    }
+  ],
+  "web.setup.playback.gpu.noneBody": [
+    {
+      "type": 0,
+      "value": "يحوّل Silo الفيديو باستخدام المعالج. وهذا يعمل، وإن كان 4K قد يتعثر. إذا كانت في هذا الخادم بطاقة، "
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "فامنح Silo حق الوصول إليها"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.setup.playback.gpu.noneTitle": [
+    {
+      "type": 0,
+      "value": "لم يتم العثور على بطاقة رسومات"
+    }
+  ],
+  "web.setup.playback.gpu.notSharedBody": [
+    {
+      "type": 0,
+      "value": "البطاقة موجودة في هذا الخادم، لكن حاوية Silo لا تملك حق الوصول إليها."
+    }
+  ],
+  "web.setup.playback.gpu.readyBody": [
+    {
+      "type": 0,
+      "value": "أجرى Silo تحويلًا تجريبيًا وسيستخدمها عند تحويل الفيديو."
+    }
+  ],
+  "web.setup.playback.gpu.readyTitle": [
+    {
+      "type": 0,
+      "value": "بطاقة رسومات "
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": " لديك جاهزة"
+    }
+  ],
+  "web.setup.playback.gpu.readyTitleGeneric": [
+    {
+      "type": 0,
+      "value": "بطاقة الرسومات لديك جاهزة"
+    }
+  ],
+  "web.setup.playback.gpu.stepCompose": [
+    {
+      "type": 0,
+      "value": "في docker-compose.yml، احذف علامة # من بداية هذه الأسطر. وإذا لم تكن موجودة، فأضفها ضمن خدمة Silo:"
+    }
+  ],
+  "web.setup.playback.gpu.stepRestart": [
+    {
+      "type": 0,
+      "value": "في المجلد نفسه، شغّل:"
+    }
+  ],
+  "web.setup.playback.gpu.stepToolkit": [
+    {
+      "type": 0,
+      "value": "ثبّت "
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "NVIDIA Container Toolkit"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " على الخادم."
+    }
+  ],
+  "web.setup.playback.gpu.stepWait": [
+    {
+      "type": 0,
+      "value": "يُعاد تشغيل Silo وتتحدث هذه الصفحة تلقائيًا."
+    }
+  ],
+  "web.setup.playback.gpu.unknownTitle": [
+    {
+      "type": 0,
+      "value": "تعذّر على Silo البحث عن بطاقة رسومات"
+    }
+  ],
   "web.setup.playback.gpuToneMapAvailable": [
     {
       "type": 0,
@@ -237281,6 +237553,12 @@
     {
       "type": 0,
       "value": "لم يُعثر بعد على أداة عتادية مُتحقَّق منها لتعيين درجات الألوان؛ تفعيل الخيار هنا لا يضر."
+    }
+  ],
+  "web.setup.playback.heading": [
+    {
+      "type": 0,
+      "value": "إعداد التشغيل"
     }
   ],
   "web.setup.playback.hwAccelDescription": [
@@ -237403,6 +237681,12 @@
     {
       "type": 0,
       "value": "الوسائط"
+    }
+  ],
+  "web.setup.progress.playback": [
+    {
+      "type": 0,
+      "value": "التشغيل"
     }
   ],
   "web.setup.rail.account": [
@@ -237597,6 +237881,12 @@
     {
       "type": 0,
       "value": "لم يعثر Silo على بطاقة، لذا يحوّل الفيديو باستخدام المعالج"
+    }
+  ],
+  "web.setup.ready.nextGraphicsWaiting": [
+    {
+      "type": 0,
+      "value": "إلى أن يتم إعدادها، يحوّل Silo الفيديو باستخدام المعالج"
     }
   ],
   "web.setup.ready.nextHistory": [

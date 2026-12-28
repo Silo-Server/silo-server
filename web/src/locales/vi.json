@@ -79418,6 +79418,20 @@
       "value": ")."
     }
   ],
+  "web.admin.settings.playback.hwAccel.outOfReach": [
+    {
+      "type": 0,
+      "value": "Đã tìm thấy card đồ họa "
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": ", nhưng Silo không thể sử dụng card này."
+    }
+  ],
   "web.admin.settings.playback.hwAccel.software": [
     {
       "type": 0,
@@ -182506,6 +182520,12 @@
       "value": "path"
     }
   ],
+  "web.setup.playback.about": [
+    {
+      "type": 0,
+      "value": "Hầu hết tệp đều phát được ở dạng gốc. Khi thiết bị không phát được một tệp, Silo sẽ chuyển đổi tệp đó trong lúc bạn xem. Card đồ họa giúp việc này nhanh hơn nhiều."
+    }
+  ],
   "web.setup.playback.allow4kDescription": [
     {
       "type": 0,
@@ -182542,6 +182562,12 @@
       "value": "Đang phát hiện phần cứng…"
     }
   ],
+  "web.setup.playback.downloadsDescription": [
+    {
+      "type": 0,
+      "value": "Mọi người có thể lưu phim và phim bộ để xem ngoại tuyến. Silo tạo một bản sao nhỏ hơn hoặc tương thích hơn khi thiết bị cần."
+    }
+  ],
   "web.setup.playback.ffmpegPathDescription": [
     {
       "type": 0,
@@ -182568,6 +182594,252 @@
       "value": "Xem thêm trong Quản trị › Cài đặt › Phát lại."
     }
   ],
+  "web.setup.playback.fourK.about": [
+    {
+      "type": 0,
+      "value": "Không phải thiết bị nào cũng phát được tệp 4K. Chuyển đổi các tệp này trong lúc bạn xem là công việc nặng nhất mà Silo thực hiện."
+    }
+  ],
+  "web.setup.playback.fourK.allow": [
+    {
+      "type": 0,
+      "value": "Cho phép"
+    }
+  ],
+  "web.setup.playback.fourK.deny": [
+    {
+      "type": 0,
+      "value": "Không cho phép"
+    }
+  ],
+  "web.setup.playback.fourK.ifNot": [
+    {
+      "type": 0,
+      "value": "Nếu bạn không cho phép, tệp 4K chỉ phát được trên thiết bị hỗ trợ 4K, trừ khi bạn còn có một phiên bản chất lượng thấp hơn."
+    }
+  ],
+  "web.setup.playback.fourK.required": [
+    {
+      "type": 0,
+      "value": "Chọn có cho phép Silo chuyển đổi video 4K hay không."
+    }
+  ],
+  "web.setup.playback.fourK.title": [
+    {
+      "type": 0,
+      "value": "Cho phép Silo chuyển đổi video 4K?"
+    }
+  ],
+  "web.setup.playback.fourK.withCard": [
+    {
+      "type": 0,
+      "value": "Card đồ họa của bạn giúp việc này khả thi, vì vậy nên cho phép."
+    }
+  ],
+  "web.setup.playback.fourK.withoutCard": [
+    {
+      "type": 0,
+      "value": "Nếu không có card đồ họa, hầu hết máy chủ không thể theo kịp, nên việc phát có thể bị tạm dừng."
+    }
+  ],
+  "web.setup.playback.gpu.blockedTitle": [
+    {
+      "type": 0,
+      "value": "Silo chưa thể dùng card đồ họa "
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": " của bạn"
+    }
+  ],
+  "web.setup.playback.gpu.checking": [
+    {
+      "type": 0,
+      "value": "Đang kiểm tra card đồ họa…"
+    }
+  ],
+  "web.setup.playback.gpu.decidedBody": [
+    {
+      "type": 0,
+      "value": "Cài đặt phát hoặc node chuyển mã của bạn sẽ quyết định cách Silo chuyển đổi video. Bạn có thể thay đổi trong Quản trị sau khi thiết lập."
+    }
+  ],
+  "web.setup.playback.gpu.decidedTitle": [
+    {
+      "type": 0,
+      "value": "Đã thiết lập chuyển đổi video"
+    }
+  ],
+  "web.setup.playback.gpu.errorHide": [
+    {
+      "type": 0,
+      "value": "Ẩn lỗi"
+    }
+  ],
+  "web.setup.playback.gpu.errorShow": [
+    {
+      "type": 0,
+      "value": "Hiển thị lỗi"
+    }
+  ],
+  "web.setup.playback.gpu.failedBody": [
+    {
+      "type": 0,
+      "value": "Silo nhận diện được card, nhưng lần chuyển đổi thử không thành công. Cho đến khi khắc phục được, Silo sẽ chuyển đổi video bằng bộ xử lý."
+    }
+  ],
+  "web.setup.playback.gpu.failedTitle": [
+    {
+      "type": 0,
+      "value": "Card đồ họa "
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": " của bạn không vượt qua bài kiểm tra"
+    }
+  ],
+  "web.setup.playback.gpu.failedTitleGeneric": [
+    {
+      "type": 0,
+      "value": "Card đồ họa của bạn không vượt qua bài kiểm tra"
+    }
+  ],
+  "web.setup.playback.gpu.guide": [
+    {
+      "type": 0,
+      "value": "Đọc hướng dẫn đầy đủ"
+    }
+  ],
+  "web.setup.playback.gpu.noDriverBody": [
+    {
+      "type": 0,
+      "value": "Card có trong máy chủ này, nhưng trình điều khiển của card chưa chạy. Cài đặt trình điều khiển "
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": " trên máy chủ, sau đó khởi động lại Silo."
+    }
+  ],
+  "web.setup.playback.gpu.noPermissionBody": [
+    {
+      "type": 0,
+      "value": "Card có trong máy chủ này, nhưng tài khoản chạy Silo không được phép sử dụng card."
+    }
+  ],
+  "web.setup.playback.gpu.noneBody": [
+    {
+      "type": 0,
+      "value": "Silo chuyển đổi video bằng bộ xử lý. Cách này vẫn hoạt động, dù 4K có thể bị chậm. Nếu máy chủ này có card, "
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "cấp cho Silo quyền truy cập card"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.setup.playback.gpu.noneTitle": [
+    {
+      "type": 0,
+      "value": "Không tìm thấy card đồ họa"
+    }
+  ],
+  "web.setup.playback.gpu.notSharedBody": [
+    {
+      "type": 0,
+      "value": "Card có trong máy chủ này, nhưng container của Silo không có quyền truy cập card."
+    }
+  ],
+  "web.setup.playback.gpu.readyBody": [
+    {
+      "type": 0,
+      "value": "Silo đã chạy thử một lần chuyển đổi và sẽ dùng card này khi chuyển đổi video."
+    }
+  ],
+  "web.setup.playback.gpu.readyTitle": [
+    {
+      "type": 0,
+      "value": "Card đồ họa "
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": " của bạn đã sẵn sàng"
+    }
+  ],
+  "web.setup.playback.gpu.readyTitleGeneric": [
+    {
+      "type": 0,
+      "value": "Card đồ họa của bạn đã sẵn sàng"
+    }
+  ],
+  "web.setup.playback.gpu.stepCompose": [
+    {
+      "type": 0,
+      "value": "Trong docker-compose.yml, xóa dấu # ở đầu các dòng này. Nếu chưa có các dòng này, thêm chúng vào dưới dịch vụ của Silo:"
+    }
+  ],
+  "web.setup.playback.gpu.stepRestart": [
+    {
+      "type": 0,
+      "value": "Trong cùng thư mục, chạy:"
+    }
+  ],
+  "web.setup.playback.gpu.stepToolkit": [
+    {
+      "type": 0,
+      "value": "Cài đặt "
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "NVIDIA Container Toolkit"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " trên máy chủ."
+    }
+  ],
+  "web.setup.playback.gpu.stepWait": [
+    {
+      "type": 0,
+      "value": "Silo sẽ khởi động lại và trang này sẽ tự cập nhật."
+    }
+  ],
+  "web.setup.playback.gpu.unknownTitle": [
+    {
+      "type": 0,
+      "value": "Silo không thể kiểm tra card đồ họa"
+    }
+  ],
   "web.setup.playback.gpuToneMapAvailable": [
     {
       "type": 0,
@@ -182590,6 +182862,12 @@
     {
       "type": 0,
       "value": "Chưa tìm thấy bộ ánh xạ tông màu phần cứng đã xác thực; bật tùy chọn này ở đây không gây hại gì."
+    }
+  ],
+  "web.setup.playback.heading": [
+    {
+      "type": 0,
+      "value": "Thiết lập phát"
     }
   ],
   "web.setup.playback.hwAccelDescription": [
@@ -182712,6 +182990,12 @@
     {
       "type": 0,
       "value": "Nội dung"
+    }
+  ],
+  "web.setup.progress.playback": [
+    {
+      "type": 0,
+      "value": "Phát"
     }
   ],
   "web.setup.rail.account": [
@@ -182906,6 +183190,12 @@
     {
       "type": 0,
       "value": "Silo không tìm thấy card đồ họa nên đang chuyển đổi video bằng bộ xử lý"
+    }
+  ],
+  "web.setup.ready.nextGraphicsWaiting": [
+    {
+      "type": 0,
+      "value": "Cho đến khi thiết lập xong, Silo sẽ chuyển đổi video bằng bộ xử lý"
     }
   ],
   "web.setup.ready.nextHistory": [

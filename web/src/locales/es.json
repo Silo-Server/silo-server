@@ -86731,6 +86731,20 @@
       "value": ")."
     }
   ],
+  "web.admin.settings.playback.hwAccel.outOfReach": [
+    {
+      "type": 0,
+      "value": "Se encontró una tarjeta gráfica "
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": ", pero Silo no puede usarla."
+    }
+  ],
   "web.admin.settings.playback.hwAccel.software": [
     {
       "type": 0,
@@ -197098,6 +197112,12 @@
       "value": "path"
     }
   ],
+  "web.setup.playback.about": [
+    {
+      "type": 0,
+      "value": "La mayoría de los archivos se reproducen tal cual. Cuando un dispositivo no puede reproducir alguno, Silo lo convierte mientras lo ves. Una tarjeta gráfica hace que esto sea mucho más rápido."
+    }
+  ],
   "web.setup.playback.allow4kDescription": [
     {
       "type": 0,
@@ -197134,6 +197154,12 @@
       "value": "Detectando hardware…"
     }
   ],
+  "web.setup.playback.downloadsDescription": [
+    {
+      "type": 0,
+      "value": "Las personas pueden guardar películas y series para verlas sin conexión. Silo crea una copia más pequeña o más compatible cuando un dispositivo la necesita."
+    }
+  ],
   "web.setup.playback.ffmpegPathDescription": [
     {
       "type": 0,
@@ -197160,6 +197186,248 @@
       "value": "Más opciones en Administración › Configuración › Reproducción."
     }
   ],
+  "web.setup.playback.fourK.about": [
+    {
+      "type": 0,
+      "value": "No todos los dispositivos pueden reproducir archivos 4K. Convertirlos mientras los ves es el trabajo más pesado que hace Silo."
+    }
+  ],
+  "web.setup.playback.fourK.allow": [
+    {
+      "type": 0,
+      "value": "Permitir"
+    }
+  ],
+  "web.setup.playback.fourK.deny": [
+    {
+      "type": 0,
+      "value": "No permitir"
+    }
+  ],
+  "web.setup.playback.fourK.ifNot": [
+    {
+      "type": 0,
+      "value": "Si no lo permites, un archivo 4K solo se reproduce en los dispositivos compatibles, a menos que también tengas una versión de menor calidad."
+    }
+  ],
+  "web.setup.playback.fourK.required": [
+    {
+      "type": 0,
+      "value": "Elige si Silo puede convertir video 4K."
+    }
+  ],
+  "web.setup.playback.fourK.title": [
+    {
+      "type": 0,
+      "value": "¿Permitir que Silo convierta video 4K?"
+    }
+  ],
+  "web.setup.playback.fourK.withCard": [
+    {
+      "type": 0,
+      "value": "Tu tarjeta gráfica lo hace viable, así que se recomienda permitirlo."
+    }
+  ],
+  "web.setup.playback.fourK.withoutCard": [
+    {
+      "type": 0,
+      "value": "Sin una tarjeta gráfica, la mayoría de los servidores no dan abasto, así que la reproducción puede pausarse."
+    }
+  ],
+  "web.setup.playback.gpu.blockedTitle": [
+    {
+      "type": 0,
+      "value": "Silo aún no puede usar tu tarjeta gráfica "
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    }
+  ],
+  "web.setup.playback.gpu.checking": [
+    {
+      "type": 0,
+      "value": "Buscando una tarjeta gráfica…"
+    }
+  ],
+  "web.setup.playback.gpu.decidedBody": [
+    {
+      "type": 0,
+      "value": "Tu configuración de reproducción o tus nodos de transcodificación deciden cómo convierte Silo el video. Puedes cambiarlos en Admin después de la configuración inicial."
+    }
+  ],
+  "web.setup.playback.gpu.decidedTitle": [
+    {
+      "type": 0,
+      "value": "La conversión de video ya está configurada"
+    }
+  ],
+  "web.setup.playback.gpu.errorHide": [
+    {
+      "type": 0,
+      "value": "Ocultar error"
+    }
+  ],
+  "web.setup.playback.gpu.errorShow": [
+    {
+      "type": 0,
+      "value": "Mostrar error"
+    }
+  ],
+  "web.setup.playback.gpu.failedBody": [
+    {
+      "type": 0,
+      "value": "Silo puede detectarla, pero falló una conversión de prueba. Hasta que se solucione, Silo convierte el video en el procesador."
+    }
+  ],
+  "web.setup.playback.gpu.failedTitle": [
+    {
+      "type": 0,
+      "value": "Tu tarjeta gráfica "
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": " no superó la prueba"
+    }
+  ],
+  "web.setup.playback.gpu.failedTitleGeneric": [
+    {
+      "type": 0,
+      "value": "Tu tarjeta gráfica no superó la prueba"
+    }
+  ],
+  "web.setup.playback.gpu.guide": [
+    {
+      "type": 0,
+      "value": "Leer la guía completa"
+    }
+  ],
+  "web.setup.playback.gpu.noDriverBody": [
+    {
+      "type": 0,
+      "value": "Está en este servidor, pero su controlador no se está ejecutando. Instala el controlador de "
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": " en el servidor y luego reinicia Silo."
+    }
+  ],
+  "web.setup.playback.gpu.noPermissionBody": [
+    {
+      "type": 0,
+      "value": "Está en este servidor, pero la cuenta con la que se ejecuta Silo no tiene permiso para usarla."
+    }
+  ],
+  "web.setup.playback.gpu.noneBody": [
+    {
+      "type": 0,
+      "value": "Silo convierte el video en el procesador. Funciona, aunque el 4K puede costarle. Si este servidor tiene una tarjeta, "
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "dale acceso a Silo"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.setup.playback.gpu.noneTitle": [
+    {
+      "type": 0,
+      "value": "No se encontró ninguna tarjeta gráfica"
+    }
+  ],
+  "web.setup.playback.gpu.notSharedBody": [
+    {
+      "type": 0,
+      "value": "Está en este servidor, pero el contenedor de Silo no tiene acceso a ella."
+    }
+  ],
+  "web.setup.playback.gpu.readyBody": [
+    {
+      "type": 0,
+      "value": "Silo hizo una conversión de prueba y la usará al convertir video."
+    }
+  ],
+  "web.setup.playback.gpu.readyTitle": [
+    {
+      "type": 0,
+      "value": "Tu tarjeta gráfica "
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": " está lista"
+    }
+  ],
+  "web.setup.playback.gpu.readyTitleGeneric": [
+    {
+      "type": 0,
+      "value": "Tu tarjeta gráfica está lista"
+    }
+  ],
+  "web.setup.playback.gpu.stepCompose": [
+    {
+      "type": 0,
+      "value": "En docker-compose.yml, quita el # delante de estas líneas. Si no están, añádelas en el servicio de Silo:"
+    }
+  ],
+  "web.setup.playback.gpu.stepRestart": [
+    {
+      "type": 0,
+      "value": "En la misma carpeta, ejecuta:"
+    }
+  ],
+  "web.setup.playback.gpu.stepToolkit": [
+    {
+      "type": 0,
+      "value": "Instala "
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "NVIDIA Container Toolkit"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " en el servidor."
+    }
+  ],
+  "web.setup.playback.gpu.stepWait": [
+    {
+      "type": 0,
+      "value": "Silo se reinicia y esta página se actualiza sola."
+    }
+  ],
+  "web.setup.playback.gpu.unknownTitle": [
+    {
+      "type": 0,
+      "value": "Silo no pudo buscar una tarjeta gráfica"
+    }
+  ],
   "web.setup.playback.gpuToneMapAvailable": [
     {
       "type": 0,
@@ -197182,6 +197450,12 @@
     {
       "type": 0,
       "value": "Aún no se encontró ningún mapeador de tonos por hardware validado; activarlo aquí no causa ningún problema."
+    }
+  ],
+  "web.setup.playback.heading": [
+    {
+      "type": 0,
+      "value": "Configurar la reproducción"
     }
   ],
   "web.setup.playback.hwAccelDescription": [
@@ -197304,6 +197578,12 @@
     {
       "type": 0,
       "value": "Contenido"
+    }
+  ],
+  "web.setup.progress.playback": [
+    {
+      "type": 0,
+      "value": "Reproducción"
     }
   ],
   "web.setup.rail.account": [
@@ -197498,6 +197778,12 @@
     {
       "type": 0,
       "value": "Silo no encontró ninguna, así que convierte el video en el procesador"
+    }
+  ],
+  "web.setup.ready.nextGraphicsWaiting": [
+    {
+      "type": 0,
+      "value": "Hasta que esté configurada, Silo convierte el video en el procesador"
     }
   ],
   "web.setup.ready.nextHistory": [

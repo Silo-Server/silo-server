@@ -83358,6 +83358,20 @@
       "value": "\u202E).\u202C"
     }
   ],
+  "web.admin.settings.playback.hwAccel.outOfReach": [
+    {
+      "type": 0,
+      "value": "\u200F"
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": "\u202E graphics card found, but Silo can’t use it.\u202C"
+    }
+  ],
   "web.admin.settings.playback.hwAccel.software": [
     {
       "type": 0,
@@ -190776,6 +190790,12 @@
       "value": "path"
     }
   ],
+  "web.setup.playback.about": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EMost files play as they are. When a device can’t play one, Silo converts it while you watch. A graphics card makes that much faster.\u202C"
+    }
+  ],
   "web.setup.playback.allow4kDescription": [
     {
       "type": 0,
@@ -190812,6 +190832,12 @@
       "value": "\u200F\u202EDetecting hardware…\u202C"
     }
   ],
+  "web.setup.playback.downloadsDescription": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EPeople can save movies and shows to watch offline. Silo makes a smaller or more compatible copy when a device needs one.\u202C"
+    }
+  ],
   "web.setup.playback.ffmpegPathDescription": [
     {
       "type": 0,
@@ -190838,6 +190864,252 @@
       "value": "\u200F\u202EMore in Admin › Settings › Playback.\u202C"
     }
   ],
+  "web.setup.playback.fourK.about": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ENot every device can play 4K files. Converting them while you watch is the heaviest work Silo does.\u202C"
+    }
+  ],
+  "web.setup.playback.fourK.allow": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EAllow\u202C"
+    }
+  ],
+  "web.setup.playback.fourK.deny": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EDon’t allow\u202C"
+    }
+  ],
+  "web.setup.playback.fourK.ifNot": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EIf you don’t allow it, a 4K file only plays on devices that support it, unless you also have a lower-quality version.\u202C"
+    }
+  ],
+  "web.setup.playback.fourK.required": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EChoose whether Silo can convert 4K video.\u202C"
+    }
+  ],
+  "web.setup.playback.fourK.title": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ELet Silo convert 4K video?\u202C"
+    }
+  ],
+  "web.setup.playback.fourK.withCard": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EYour graphics card makes this practical, so allowing it is recommended.\u202C"
+    }
+  ],
+  "web.setup.playback.fourK.withoutCard": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EWithout a graphics card, most servers can’t keep up, so playback may pause.\u202C"
+    }
+  ],
+  "web.setup.playback.gpu.blockedTitle": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESilo can’t use your \u202C"
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": "\u202E graphics card yet\u202C"
+    }
+  ],
+  "web.setup.playback.gpu.checking": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EChecking for a graphics card…\u202C"
+    }
+  ],
+  "web.setup.playback.gpu.decidedBody": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EYour playback settings or transcode nodes decide how Silo converts video. You can change them in Admin after setup.\u202C"
+    }
+  ],
+  "web.setup.playback.gpu.decidedTitle": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EVideo conversion is already set\u202C"
+    }
+  ],
+  "web.setup.playback.gpu.errorHide": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EHide error\u202C"
+    }
+  ],
+  "web.setup.playback.gpu.errorShow": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EShow error\u202C"
+    }
+  ],
+  "web.setup.playback.gpu.failedBody": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESilo can see it, but a test conversion failed. Until that’s fixed, Silo converts video on the processor.\u202C"
+    }
+  ],
+  "web.setup.playback.gpu.failedTitle": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EYour \u202C"
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": "\u202E graphics card didn’t pass the test\u202C"
+    }
+  ],
+  "web.setup.playback.gpu.failedTitleGeneric": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EYour graphics card didn’t pass the test\u202C"
+    }
+  ],
+  "web.setup.playback.gpu.guide": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ERead the full guide\u202C"
+    }
+  ],
+  "web.setup.playback.gpu.noDriverBody": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EIt’s in this server, but its driver isn’t running. Set up the \u202C"
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": "\u202E driver on the server, then restart Silo.\u202C"
+    }
+  ],
+  "web.setup.playback.gpu.noPermissionBody": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EIt’s in this server, but the account Silo runs as isn’t allowed to use it.\u202C"
+    }
+  ],
+  "web.setup.playback.gpu.noneBody": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESilo converts video on the processor. That works, though 4K can struggle. If this server has a card, \u202C"
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "\u202Egive Silo access to it\u202C"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": "\u202E.\u202C"
+    }
+  ],
+  "web.setup.playback.gpu.noneTitle": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ENo graphics card found\u202C"
+    }
+  ],
+  "web.setup.playback.gpu.notSharedBody": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EIt’s in this server, but Silo’s container doesn’t have access to it.\u202C"
+    }
+  ],
+  "web.setup.playback.gpu.readyBody": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESilo ran a test conversion and will use it when converting video.\u202C"
+    }
+  ],
+  "web.setup.playback.gpu.readyTitle": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EYour \u202C"
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": "\u202E graphics card is ready\u202C"
+    }
+  ],
+  "web.setup.playback.gpu.readyTitleGeneric": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EYour graphics card is ready\u202C"
+    }
+  ],
+  "web.setup.playback.gpu.stepCompose": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EIn docker-compose.yml, remove the # in front of these lines. If they aren’t there, add them under Silo’s service:\u202C"
+    }
+  ],
+  "web.setup.playback.gpu.stepRestart": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EIn the same folder, run:\u202C"
+    }
+  ],
+  "web.setup.playback.gpu.stepToolkit": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EInstall the \u202C"
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "\u202ENVIDIA Container Toolkit\u202C"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": "\u202E on the server.\u202C"
+    }
+  ],
+  "web.setup.playback.gpu.stepWait": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESilo restarts and this page updates on its own.\u202C"
+    }
+  ],
+  "web.setup.playback.gpu.unknownTitle": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESilo couldn’t check for a graphics card\u202C"
+    }
+  ],
   "web.setup.playback.gpuToneMapAvailable": [
     {
       "type": 0,
@@ -190860,6 +191132,12 @@
     {
       "type": 0,
       "value": "\u200F\u202ENo validated hardware tone mapper found yet; enabling it here does no harm.\u202C"
+    }
+  ],
+  "web.setup.playback.heading": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESet up playback\u202C"
     }
   ],
   "web.setup.playback.hwAccelDescription": [
@@ -190982,6 +191260,12 @@
     {
       "type": 0,
       "value": "\u200F\u202EMedia\u202C"
+    }
+  ],
+  "web.setup.progress.playback": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EPlayback\u202C"
     }
   ],
   "web.setup.rail.account": [
@@ -191176,6 +191460,12 @@
     {
       "type": 0,
       "value": "\u200F\u202ESilo didn’t find one, so it converts video on the processor\u202C"
+    }
+  ],
+  "web.setup.ready.nextGraphicsWaiting": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EUntil it’s set up, Silo converts video on the processor\u202C"
     }
   ],
   "web.setup.ready.nextHistory": [

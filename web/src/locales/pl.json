@@ -95230,6 +95230,20 @@
       "value": ")."
     }
   ],
+  "web.admin.settings.playback.hwAccel.outOfReach": [
+    {
+      "type": 0,
+      "value": "Znaleziono kartę graficzną "
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": ", ale Silo nie może jej używać."
+    }
+  ],
   "web.admin.settings.playback.hwAccel.software": [
     {
       "type": 0,
@@ -213510,6 +213524,12 @@
       "value": "path"
     }
   ],
+  "web.setup.playback.about": [
+    {
+      "type": 0,
+      "value": "Większość plików odtwarza się bez zmian. Gdy urządzenie nie może odtworzyć pliku, Silo konwertuje go w trakcie oglądania. Karta graficzna znacznie to przyspiesza."
+    }
+  ],
   "web.setup.playback.allow4kDescription": [
     {
       "type": 0,
@@ -213546,6 +213566,12 @@
       "value": "Wykrywanie sprzętu…"
     }
   ],
+  "web.setup.playback.downloadsDescription": [
+    {
+      "type": 0,
+      "value": "Można zapisywać filmy i seriale, aby oglądać je offline. Silo tworzy mniejszą lub bardziej zgodną kopię, gdy urządzenie jej potrzebuje."
+    }
+  ],
   "web.setup.playback.ffmpegPathDescription": [
     {
       "type": 0,
@@ -213572,6 +213598,248 @@
       "value": "Więcej opcji w: Admin › Ustawienia › Odtwarzanie."
     }
   ],
+  "web.setup.playback.fourK.about": [
+    {
+      "type": 0,
+      "value": "Nie każde urządzenie odtwarza pliki 4K. Konwertowanie ich w trakcie oglądania to najcięższe zadanie, jakie wykonuje Silo."
+    }
+  ],
+  "web.setup.playback.fourK.allow": [
+    {
+      "type": 0,
+      "value": "Zezwól"
+    }
+  ],
+  "web.setup.playback.fourK.deny": [
+    {
+      "type": 0,
+      "value": "Nie zezwalaj"
+    }
+  ],
+  "web.setup.playback.fourK.ifNot": [
+    {
+      "type": 0,
+      "value": "Jeśli nie zezwolisz, plik 4K będzie odtwarzany tylko na urządzeniach, które go obsługują, chyba że masz też wersję w niższej jakości."
+    }
+  ],
+  "web.setup.playback.fourK.required": [
+    {
+      "type": 0,
+      "value": "Wybierz, czy Silo może konwertować wideo 4K."
+    }
+  ],
+  "web.setup.playback.fourK.title": [
+    {
+      "type": 0,
+      "value": "Czy Silo może konwertować wideo 4K?"
+    }
+  ],
+  "web.setup.playback.fourK.withCard": [
+    {
+      "type": 0,
+      "value": "Dzięki twojej karcie graficznej jest to wykonalne, dlatego zalecamy zezwolenie."
+    }
+  ],
+  "web.setup.playback.fourK.withoutCard": [
+    {
+      "type": 0,
+      "value": "Bez karty graficznej większość serwerów nie nadąża, więc odtwarzanie może się zatrzymywać."
+    }
+  ],
+  "web.setup.playback.gpu.blockedTitle": [
+    {
+      "type": 0,
+      "value": "Silo nie może jeszcze używać twojej karty graficznej "
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    }
+  ],
+  "web.setup.playback.gpu.checking": [
+    {
+      "type": 0,
+      "value": "Wyszukiwanie karty graficznej…"
+    }
+  ],
+  "web.setup.playback.gpu.decidedBody": [
+    {
+      "type": 0,
+      "value": "O tym, jak Silo konwertuje wideo, decydują twoje ustawienia odtwarzania lub węzły transkodowania. Możesz je zmienić w panelu administracyjnym po zakończeniu konfiguracji."
+    }
+  ],
+  "web.setup.playback.gpu.decidedTitle": [
+    {
+      "type": 0,
+      "value": "Konwersja wideo jest już skonfigurowana"
+    }
+  ],
+  "web.setup.playback.gpu.errorHide": [
+    {
+      "type": 0,
+      "value": "Ukryj błąd"
+    }
+  ],
+  "web.setup.playback.gpu.errorShow": [
+    {
+      "type": 0,
+      "value": "Pokaż błąd"
+    }
+  ],
+  "web.setup.playback.gpu.failedBody": [
+    {
+      "type": 0,
+      "value": "Silo wykrywa kartę, ale testowa konwersja się nie powiodła. Do czasu rozwiązania problemu Silo konwertuje wideo za pomocą procesora."
+    }
+  ],
+  "web.setup.playback.gpu.failedTitle": [
+    {
+      "type": 0,
+      "value": "Twoja karta graficzna "
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": " nie przeszła testu"
+    }
+  ],
+  "web.setup.playback.gpu.failedTitleGeneric": [
+    {
+      "type": 0,
+      "value": "Twoja karta graficzna nie przeszła testu"
+    }
+  ],
+  "web.setup.playback.gpu.guide": [
+    {
+      "type": 0,
+      "value": "Przeczytaj pełny przewodnik"
+    }
+  ],
+  "web.setup.playback.gpu.noDriverBody": [
+    {
+      "type": 0,
+      "value": "Karta jest w tym serwerze, ale jej sterownik nie działa. Zainstaluj na serwerze sterownik "
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": ", a potem uruchom ponownie Silo."
+    }
+  ],
+  "web.setup.playback.gpu.noPermissionBody": [
+    {
+      "type": 0,
+      "value": "Karta jest w tym serwerze, ale konto, na którym działa Silo, nie ma uprawnień do jej używania."
+    }
+  ],
+  "web.setup.playback.gpu.noneBody": [
+    {
+      "type": 0,
+      "value": "Silo konwertuje wideo za pomocą procesora. To działa, choć przy 4K może brakować wydajności. Jeśli ten serwer ma kartę graficzną, "
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "udostępnij ją Silo"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.setup.playback.gpu.noneTitle": [
+    {
+      "type": 0,
+      "value": "Nie znaleziono karty graficznej"
+    }
+  ],
+  "web.setup.playback.gpu.notSharedBody": [
+    {
+      "type": 0,
+      "value": "Karta jest w tym serwerze, ale kontener Silo nie ma do niej dostępu."
+    }
+  ],
+  "web.setup.playback.gpu.readyBody": [
+    {
+      "type": 0,
+      "value": "Testowa konwersja się powiodła. Silo będzie używać karty podczas konwertowania wideo."
+    }
+  ],
+  "web.setup.playback.gpu.readyTitle": [
+    {
+      "type": 0,
+      "value": "Twoja karta graficzna "
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": " jest gotowa"
+    }
+  ],
+  "web.setup.playback.gpu.readyTitleGeneric": [
+    {
+      "type": 0,
+      "value": "Twoja karta graficzna jest gotowa"
+    }
+  ],
+  "web.setup.playback.gpu.stepCompose": [
+    {
+      "type": 0,
+      "value": "W pliku docker-compose.yml usuń znak # przed tymi wierszami. Jeśli ich nie ma, dodaj je w usłudze Silo:"
+    }
+  ],
+  "web.setup.playback.gpu.stepRestart": [
+    {
+      "type": 0,
+      "value": "W tym samym folderze uruchom:"
+    }
+  ],
+  "web.setup.playback.gpu.stepToolkit": [
+    {
+      "type": 0,
+      "value": "Zainstaluj na serwerze "
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "NVIDIA Container Toolkit"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.setup.playback.gpu.stepWait": [
+    {
+      "type": 0,
+      "value": "Silo uruchomi się ponownie, a ta strona zaktualizuje się sama."
+    }
+  ],
+  "web.setup.playback.gpu.unknownTitle": [
+    {
+      "type": 0,
+      "value": "Nie udało się wyszukać karty graficznej"
+    }
+  ],
   "web.setup.playback.gpuToneMapAvailable": [
     {
       "type": 0,
@@ -213594,6 +213862,12 @@
     {
       "type": 0,
       "value": "Nie znaleziono jeszcze zweryfikowanego sprzętowego mapowania tonów; włączenie tej opcji nie zaszkodzi."
+    }
+  ],
+  "web.setup.playback.heading": [
+    {
+      "type": 0,
+      "value": "Skonfiguruj odtwarzanie"
     }
   ],
   "web.setup.playback.hwAccelDescription": [
@@ -213716,6 +213990,12 @@
     {
       "type": 0,
       "value": "Multimedia"
+    }
+  ],
+  "web.setup.progress.playback": [
+    {
+      "type": 0,
+      "value": "Odtwarzanie"
     }
   ],
   "web.setup.rail.account": [
@@ -213910,6 +214190,12 @@
     {
       "type": 0,
       "value": "Nie wykryto karty, więc Silo konwertuje wideo na procesorze"
+    }
+  ],
+  "web.setup.ready.nextGraphicsWaiting": [
+    {
+      "type": 0,
+      "value": "Dopóki karta nie zostanie skonfigurowana, Silo konwertuje wideo za pomocą procesora"
     }
   ],
   "web.setup.ready.nextHistory": [

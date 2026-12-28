@@ -87031,6 +87031,20 @@
       "value": ")."
     }
   ],
+  "web.admin.settings.playback.hwAccel.outOfReach": [
+    {
+      "type": 0,
+      "value": "Foi encontrada uma placa gráfica "
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": ", mas o Silo não a consegue usar."
+    }
+  ],
   "web.admin.settings.playback.hwAccel.software": [
     {
       "type": 0,
@@ -197461,6 +197475,12 @@
       "value": "path"
     }
   ],
+  "web.setup.playback.about": [
+    {
+      "type": 0,
+      "value": "A maioria dos ficheiros é reproduzida tal como está. Quando um dispositivo não consegue reproduzir um ficheiro, o Silo converte-o enquanto vê. Uma placa gráfica torna isso muito mais rápido."
+    }
+  ],
   "web.setup.playback.allow4kDescription": [
     {
       "type": 0,
@@ -197497,6 +197517,12 @@
       "value": "A detetar hardware…"
     }
   ],
+  "web.setup.playback.downloadsDescription": [
+    {
+      "type": 0,
+      "value": "Os utilizadores podem guardar filmes e séries para ver offline. O Silo cria uma cópia mais pequena ou mais compatível quando um dispositivo precisa."
+    }
+  ],
   "web.setup.playback.ffmpegPathDescription": [
     {
       "type": 0,
@@ -197523,6 +197549,248 @@
       "value": "Mais opções em Administração › Definições › Reprodução."
     }
   ],
+  "web.setup.playback.fourK.about": [
+    {
+      "type": 0,
+      "value": "Nem todos os dispositivos conseguem reproduzir ficheiros 4K. Convertê-los enquanto vê é o trabalho mais pesado que o Silo faz."
+    }
+  ],
+  "web.setup.playback.fourK.allow": [
+    {
+      "type": 0,
+      "value": "Permitir"
+    }
+  ],
+  "web.setup.playback.fourK.deny": [
+    {
+      "type": 0,
+      "value": "Não permitir"
+    }
+  ],
+  "web.setup.playback.fourK.ifNot": [
+    {
+      "type": 0,
+      "value": "Se não permitir, um ficheiro 4K só é reproduzido nos dispositivos que o suportam, a menos que também tenha uma versão de qualidade inferior."
+    }
+  ],
+  "web.setup.playback.fourK.required": [
+    {
+      "type": 0,
+      "value": "Escolha se o Silo pode converter vídeo 4K."
+    }
+  ],
+  "web.setup.playback.fourK.title": [
+    {
+      "type": 0,
+      "value": "Permitir que o Silo converta vídeo 4K?"
+    }
+  ],
+  "web.setup.playback.fourK.withCard": [
+    {
+      "type": 0,
+      "value": "A sua placa gráfica torna isto viável, por isso recomenda-se permitir."
+    }
+  ],
+  "web.setup.playback.fourK.withoutCard": [
+    {
+      "type": 0,
+      "value": "Sem uma placa gráfica, a maioria dos servidores não consegue acompanhar, por isso a reprodução pode parar."
+    }
+  ],
+  "web.setup.playback.gpu.blockedTitle": [
+    {
+      "type": 0,
+      "value": "O Silo ainda não consegue usar a sua placa gráfica "
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    }
+  ],
+  "web.setup.playback.gpu.checking": [
+    {
+      "type": 0,
+      "value": "A verificar se existe uma placa gráfica…"
+    }
+  ],
+  "web.setup.playback.gpu.decidedBody": [
+    {
+      "type": 0,
+      "value": "As suas definições de reprodução ou os nós de transcodificação decidem como o Silo converte o vídeo. Pode alterá-los em Administração depois da configuração."
+    }
+  ],
+  "web.setup.playback.gpu.decidedTitle": [
+    {
+      "type": 0,
+      "value": "A conversão de vídeo já está definida"
+    }
+  ],
+  "web.setup.playback.gpu.errorHide": [
+    {
+      "type": 0,
+      "value": "Ocultar erro"
+    }
+  ],
+  "web.setup.playback.gpu.errorShow": [
+    {
+      "type": 0,
+      "value": "Mostrar erro"
+    }
+  ],
+  "web.setup.playback.gpu.failedBody": [
+    {
+      "type": 0,
+      "value": "O Silo consegue detetar a placa, mas uma conversão de teste falhou. Até isso ser resolvido, o Silo converte o vídeo no processador."
+    }
+  ],
+  "web.setup.playback.gpu.failedTitle": [
+    {
+      "type": 0,
+      "value": "A sua placa gráfica "
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": " não passou no teste"
+    }
+  ],
+  "web.setup.playback.gpu.failedTitleGeneric": [
+    {
+      "type": 0,
+      "value": "A sua placa gráfica não passou no teste"
+    }
+  ],
+  "web.setup.playback.gpu.guide": [
+    {
+      "type": 0,
+      "value": "Ler o guia completo"
+    }
+  ],
+  "web.setup.playback.gpu.noDriverBody": [
+    {
+      "type": 0,
+      "value": "A placa está instalada neste servidor, mas o respetivo controlador não está em execução. Configure o controlador "
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": " no servidor e, em seguida, reinicie o Silo."
+    }
+  ],
+  "web.setup.playback.gpu.noPermissionBody": [
+    {
+      "type": 0,
+      "value": "A placa está instalada neste servidor, mas a conta com que o Silo é executado não tem permissão para a usar."
+    }
+  ],
+  "web.setup.playback.gpu.noneBody": [
+    {
+      "type": 0,
+      "value": "O Silo converte o vídeo no processador. Funciona, mas o 4K pode ter dificuldades. Se este servidor tiver uma placa, "
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "dê ao Silo acesso à placa"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.setup.playback.gpu.noneTitle": [
+    {
+      "type": 0,
+      "value": "Não foi encontrada nenhuma placa gráfica"
+    }
+  ],
+  "web.setup.playback.gpu.notSharedBody": [
+    {
+      "type": 0,
+      "value": "A placa está instalada neste servidor, mas o contentor do Silo não tem acesso a ela."
+    }
+  ],
+  "web.setup.playback.gpu.readyBody": [
+    {
+      "type": 0,
+      "value": "O Silo fez uma conversão de teste e vai usar a placa ao converter vídeo."
+    }
+  ],
+  "web.setup.playback.gpu.readyTitle": [
+    {
+      "type": 0,
+      "value": "A sua placa gráfica "
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": " está pronta"
+    }
+  ],
+  "web.setup.playback.gpu.readyTitleGeneric": [
+    {
+      "type": 0,
+      "value": "A sua placa gráfica está pronta"
+    }
+  ],
+  "web.setup.playback.gpu.stepCompose": [
+    {
+      "type": 0,
+      "value": "No ficheiro docker-compose.yml, remova o # antes destas linhas. Se não existirem, adicione-as no serviço do Silo:"
+    }
+  ],
+  "web.setup.playback.gpu.stepRestart": [
+    {
+      "type": 0,
+      "value": "Na mesma pasta, execute:"
+    }
+  ],
+  "web.setup.playback.gpu.stepToolkit": [
+    {
+      "type": 0,
+      "value": "Instale o "
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "NVIDIA Container Toolkit"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " no servidor."
+    }
+  ],
+  "web.setup.playback.gpu.stepWait": [
+    {
+      "type": 0,
+      "value": "O Silo reinicia e esta página atualiza-se automaticamente."
+    }
+  ],
+  "web.setup.playback.gpu.unknownTitle": [
+    {
+      "type": 0,
+      "value": "O Silo não conseguiu verificar se existe uma placa gráfica"
+    }
+  ],
   "web.setup.playback.gpuToneMapAvailable": [
     {
       "type": 0,
@@ -197545,6 +197813,12 @@
     {
       "type": 0,
       "value": "Ainda não foi encontrado nenhum mapeador de tons de hardware validado; ativá-lo aqui não causa problemas."
+    }
+  ],
+  "web.setup.playback.heading": [
+    {
+      "type": 0,
+      "value": "Configurar a reprodução"
     }
   ],
   "web.setup.playback.hwAccelDescription": [
@@ -197667,6 +197941,12 @@
     {
       "type": 0,
       "value": "Conteúdos"
+    }
+  ],
+  "web.setup.progress.playback": [
+    {
+      "type": 0,
+      "value": "Reprodução"
     }
   ],
   "web.setup.rail.account": [
@@ -197861,6 +198141,12 @@
     {
       "type": 0,
       "value": "O Silo não encontrou nenhuma, por isso converte o vídeo no processador"
+    }
+  ],
+  "web.setup.ready.nextGraphicsWaiting": [
+    {
+      "type": 0,
+      "value": "Até estar configurada, o Silo converte o vídeo no processador"
     }
   ],
   "web.setup.ready.nextHistory": [

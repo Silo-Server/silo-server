@@ -86835,6 +86835,20 @@
       "value": ")."
     }
   ],
+  "web.admin.settings.playback.hwAccel.outOfReach": [
+    {
+      "type": 0,
+      "value": "S’ha trobat una targeta gràfica "
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": ", però Silo no la pot utilitzar."
+    }
+  ],
   "web.admin.settings.playback.hwAccel.software": [
     {
       "type": 0,
@@ -197607,6 +197621,12 @@
       "value": "path"
     }
   ],
+  "web.setup.playback.about": [
+    {
+      "type": 0,
+      "value": "La majoria de fitxers es reprodueixen tal com són. Quan un dispositiu no en pot reproduir un, Silo el converteix mentre el mires. Una targeta gràfica fa que això sigui molt més ràpid."
+    }
+  ],
   "web.setup.playback.allow4kDescription": [
     {
       "type": 0,
@@ -197643,6 +197663,12 @@
       "value": "S’està detectant el maquinari…"
     }
   ],
+  "web.setup.playback.downloadsDescription": [
+    {
+      "type": 0,
+      "value": "Els usuaris poden desar pel·lícules i sèries per veure-les sense connexió. Silo en fa una còpia més petita o més compatible quan un dispositiu la necessita."
+    }
+  ],
   "web.setup.playback.ffmpegPathDescription": [
     {
       "type": 0,
@@ -197669,6 +197695,248 @@
       "value": "Més opcions a Administració › Configuració › Reproducció."
     }
   ],
+  "web.setup.playback.fourK.about": [
+    {
+      "type": 0,
+      "value": "No tots els dispositius poden reproduir fitxers 4K. Convertir-los mentre els mires és la feina més pesada que fa Silo."
+    }
+  ],
+  "web.setup.playback.fourK.allow": [
+    {
+      "type": 0,
+      "value": "Permet"
+    }
+  ],
+  "web.setup.playback.fourK.deny": [
+    {
+      "type": 0,
+      "value": "No ho permetis"
+    }
+  ],
+  "web.setup.playback.fourK.ifNot": [
+    {
+      "type": 0,
+      "value": "Si no ho permets, un fitxer 4K només es reprodueix als dispositius compatibles, tret que també en tinguis una versió de qualitat inferior."
+    }
+  ],
+  "web.setup.playback.fourK.required": [
+    {
+      "type": 0,
+      "value": "Tria si Silo pot convertir vídeo 4K."
+    }
+  ],
+  "web.setup.playback.fourK.title": [
+    {
+      "type": 0,
+      "value": "Vols que Silo converteixi vídeo 4K?"
+    }
+  ],
+  "web.setup.playback.fourK.withCard": [
+    {
+      "type": 0,
+      "value": "La targeta gràfica ho fa viable, per això es recomana permetre-ho."
+    }
+  ],
+  "web.setup.playback.fourK.withoutCard": [
+    {
+      "type": 0,
+      "value": "Sense targeta gràfica, la majoria de servidors no poden seguir el ritme, i la reproducció es pot aturar."
+    }
+  ],
+  "web.setup.playback.gpu.blockedTitle": [
+    {
+      "type": 0,
+      "value": "Silo encara no pot utilitzar la targeta gràfica "
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    }
+  ],
+  "web.setup.playback.gpu.checking": [
+    {
+      "type": 0,
+      "value": "S’està comprovant si hi ha una targeta gràfica…"
+    }
+  ],
+  "web.setup.playback.gpu.decidedBody": [
+    {
+      "type": 0,
+      "value": "La configuració de reproducció o els nodes de transcodificació decideixen com converteix Silo el vídeo. Els pots canviar a Admin després de la configuració inicial."
+    }
+  ],
+  "web.setup.playback.gpu.decidedTitle": [
+    {
+      "type": 0,
+      "value": "La conversió de vídeo ja està configurada"
+    }
+  ],
+  "web.setup.playback.gpu.errorHide": [
+    {
+      "type": 0,
+      "value": "Amaga l’error"
+    }
+  ],
+  "web.setup.playback.gpu.errorShow": [
+    {
+      "type": 0,
+      "value": "Mostra l’error"
+    }
+  ],
+  "web.setup.playback.gpu.failedBody": [
+    {
+      "type": 0,
+      "value": "Silo la detecta, però ha fallat una conversió de prova. Fins que no se solucioni, Silo converteix el vídeo amb el processador."
+    }
+  ],
+  "web.setup.playback.gpu.failedTitle": [
+    {
+      "type": 0,
+      "value": "La targeta gràfica "
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": " no ha superat la prova"
+    }
+  ],
+  "web.setup.playback.gpu.failedTitleGeneric": [
+    {
+      "type": 0,
+      "value": "La targeta gràfica no ha superat la prova"
+    }
+  ],
+  "web.setup.playback.gpu.guide": [
+    {
+      "type": 0,
+      "value": "Llegeix la guia completa"
+    }
+  ],
+  "web.setup.playback.gpu.noDriverBody": [
+    {
+      "type": 0,
+      "value": "Està instal·lada en aquest servidor, però el seu controlador no s’està executant. Configura el controlador "
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": " al servidor i, després, reinicia Silo."
+    }
+  ],
+  "web.setup.playback.gpu.noPermissionBody": [
+    {
+      "type": 0,
+      "value": "Està instal·lada en aquest servidor, però el compte amb què s’executa Silo no té permís per utilitzar-la."
+    }
+  ],
+  "web.setup.playback.gpu.noneBody": [
+    {
+      "type": 0,
+      "value": "Silo converteix el vídeo amb el processador. Funciona, tot i que el 4K pot anar just. Si aquest servidor té una targeta, "
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "dona-hi accés a Silo"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.setup.playback.gpu.noneTitle": [
+    {
+      "type": 0,
+      "value": "No s’ha trobat cap targeta gràfica"
+    }
+  ],
+  "web.setup.playback.gpu.notSharedBody": [
+    {
+      "type": 0,
+      "value": "Està instal·lada en aquest servidor, però el contenidor de Silo no hi té accés."
+    }
+  ],
+  "web.setup.playback.gpu.readyBody": [
+    {
+      "type": 0,
+      "value": "Silo ha fet una conversió de prova i la utilitzarà per convertir vídeo."
+    }
+  ],
+  "web.setup.playback.gpu.readyTitle": [
+    {
+      "type": 0,
+      "value": "La targeta gràfica "
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": " està a punt"
+    }
+  ],
+  "web.setup.playback.gpu.readyTitleGeneric": [
+    {
+      "type": 0,
+      "value": "La targeta gràfica està a punt"
+    }
+  ],
+  "web.setup.playback.gpu.stepCompose": [
+    {
+      "type": 0,
+      "value": "A docker-compose.yml, treu el # del davant d’aquestes línies. Si no hi són, afegeix-les sota el servei de Silo:"
+    }
+  ],
+  "web.setup.playback.gpu.stepRestart": [
+    {
+      "type": 0,
+      "value": "A la mateixa carpeta, executa:"
+    }
+  ],
+  "web.setup.playback.gpu.stepToolkit": [
+    {
+      "type": 0,
+      "value": "Instal·la "
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "NVIDIA Container Toolkit"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " al servidor."
+    }
+  ],
+  "web.setup.playback.gpu.stepWait": [
+    {
+      "type": 0,
+      "value": "Silo es reinicia i aquesta pàgina s’actualitza sola."
+    }
+  ],
+  "web.setup.playback.gpu.unknownTitle": [
+    {
+      "type": 0,
+      "value": "Silo no ha pogut comprovar si hi ha cap targeta gràfica"
+    }
+  ],
   "web.setup.playback.gpuToneMapAvailable": [
     {
       "type": 0,
@@ -197691,6 +197959,12 @@
     {
       "type": 0,
       "value": "Encara no s’ha trobat cap mapador de tons de maquinari validat; activar-lo aquí no fa cap mal."
+    }
+  ],
+  "web.setup.playback.heading": [
+    {
+      "type": 0,
+      "value": "Configura la reproducció"
     }
   ],
   "web.setup.playback.hwAccelDescription": [
@@ -197813,6 +198087,12 @@
     {
       "type": 0,
       "value": "Contingut"
+    }
+  ],
+  "web.setup.progress.playback": [
+    {
+      "type": 0,
+      "value": "Reproducció"
     }
   ],
   "web.setup.rail.account": [
@@ -198007,6 +198287,12 @@
     {
       "type": 0,
       "value": "Silo no n’ha trobat cap, així que converteix el vídeo amb el processador"
+    }
+  ],
+  "web.setup.ready.nextGraphicsWaiting": [
+    {
+      "type": 0,
+      "value": "Fins que no estigui configurada, Silo converteix el vídeo amb el processador"
     }
   ],
   "web.setup.ready.nextHistory": [

@@ -95369,6 +95369,20 @@
       "value": ")."
     }
   ],
+  "web.admin.settings.playback.hwAccel.outOfReach": [
+    {
+      "type": 0,
+      "value": "Rasta „"
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": "“ vaizdo plokštė, tačiau „Silo“ negali jos naudoti."
+    }
+  ],
   "web.admin.settings.playback.hwAccel.software": [
     {
       "type": 0,
@@ -215273,6 +215287,12 @@
       "value": "path"
     }
   ],
+  "web.setup.playback.about": [
+    {
+      "type": 0,
+      "value": "Dauguma failų paleidžiami tokie, kokie yra. Kai įrenginys negali paleisti failo, „Silo“ jį perkoduoja jums žiūrint. Vaizdo plokštė tai labai pagreitina."
+    }
+  ],
   "web.setup.playback.allow4kDescription": [
     {
       "type": 0,
@@ -215309,6 +215329,12 @@
       "value": "Aptinkama aparatinė įranga…"
     }
   ],
+  "web.setup.playback.downloadsDescription": [
+    {
+      "type": 0,
+      "value": "Naudotojai gali išsaugoti filmus ir serialus, kad žiūrėtų be interneto ryšio. Kai įrenginiui reikia, „Silo“ sukuria mažesnę arba suderinamesnę kopiją."
+    }
+  ],
   "web.setup.playback.ffmpegPathDescription": [
     {
       "type": 0,
@@ -215335,6 +215361,252 @@
       "value": "Daugiau – skiltyje „Administravimas › Nustatymai › Atkūrimas“."
     }
   ],
+  "web.setup.playback.fourK.about": [
+    {
+      "type": 0,
+      "value": "Ne kiekvienas įrenginys gali paleisti 4K failus. Jų perkodavimas jums žiūrint – sunkiausias „Silo“ atliekamas darbas."
+    }
+  ],
+  "web.setup.playback.fourK.allow": [
+    {
+      "type": 0,
+      "value": "Leisti"
+    }
+  ],
+  "web.setup.playback.fourK.deny": [
+    {
+      "type": 0,
+      "value": "Neleisti"
+    }
+  ],
+  "web.setup.playback.fourK.ifNot": [
+    {
+      "type": 0,
+      "value": "Jei to neleisite, 4K failas bus paleidžiamas tik jį palaikančiuose įrenginiuose, nebent turite ir žemesnės kokybės versiją."
+    }
+  ],
+  "web.setup.playback.fourK.required": [
+    {
+      "type": 0,
+      "value": "Pasirinkite, ar „Silo“ gali perkoduoti 4K vaizdo įrašus."
+    }
+  ],
+  "web.setup.playback.fourK.title": [
+    {
+      "type": 0,
+      "value": "Leisti „Silo“ perkoduoti 4K vaizdo įrašus?"
+    }
+  ],
+  "web.setup.playback.fourK.withCard": [
+    {
+      "type": 0,
+      "value": "Jūsų vaizdo plokštė leidžia tai daryti sklandžiai, todėl rekomenduojama tai leisti."
+    }
+  ],
+  "web.setup.playback.fourK.withoutCard": [
+    {
+      "type": 0,
+      "value": "Be vaizdo plokštės dauguma serverių nespėja, todėl atkūrimas gali strigti."
+    }
+  ],
+  "web.setup.playback.gpu.blockedTitle": [
+    {
+      "type": 0,
+      "value": "„Silo“ kol kas negali naudoti jūsų „"
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": "“ vaizdo plokštės"
+    }
+  ],
+  "web.setup.playback.gpu.checking": [
+    {
+      "type": 0,
+      "value": "Ieškoma vaizdo plokštės…"
+    }
+  ],
+  "web.setup.playback.gpu.decidedBody": [
+    {
+      "type": 0,
+      "value": "Tai, kaip „Silo“ perkoduoja vaizdo įrašus, lemia jūsų atkūrimo nustatymai arba perkodavimo mazgai. Po sąrankos juos galite pakeisti administravimo skiltyje."
+    }
+  ],
+  "web.setup.playback.gpu.decidedTitle": [
+    {
+      "type": 0,
+      "value": "Vaizdo perkodavimas jau nustatytas"
+    }
+  ],
+  "web.setup.playback.gpu.errorHide": [
+    {
+      "type": 0,
+      "value": "Slėpti klaidą"
+    }
+  ],
+  "web.setup.playback.gpu.errorShow": [
+    {
+      "type": 0,
+      "value": "Rodyti klaidą"
+    }
+  ],
+  "web.setup.playback.gpu.failedBody": [
+    {
+      "type": 0,
+      "value": "„Silo“ ją mato, tačiau bandomasis perkodavimas nepavyko. Kol tai nebus ištaisyta, „Silo“ perkoduoja vaizdo įrašus procesoriumi."
+    }
+  ],
+  "web.setup.playback.gpu.failedTitle": [
+    {
+      "type": 0,
+      "value": "Jūsų „"
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": "“ vaizdo plokštė neišlaikė bandymo"
+    }
+  ],
+  "web.setup.playback.gpu.failedTitleGeneric": [
+    {
+      "type": 0,
+      "value": "Jūsų vaizdo plokštė neišlaikė bandymo"
+    }
+  ],
+  "web.setup.playback.gpu.guide": [
+    {
+      "type": 0,
+      "value": "Skaityti visą vadovą"
+    }
+  ],
+  "web.setup.playback.gpu.noDriverBody": [
+    {
+      "type": 0,
+      "value": "Ji yra šiame serveryje, tačiau jos tvarkyklė neveikia. Serveryje įdiekite „"
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": "“ tvarkyklę, tada paleiskite „Silo“ iš naujo."
+    }
+  ],
+  "web.setup.playback.gpu.noPermissionBody": [
+    {
+      "type": 0,
+      "value": "Ji yra šiame serveryje, tačiau paskyra, kuria veikia „Silo“, neturi leidimo jos naudoti."
+    }
+  ],
+  "web.setup.playback.gpu.noneBody": [
+    {
+      "type": 0,
+      "value": "„Silo“ perkoduoja vaizdo įrašus procesoriumi. Tai veikia, nors su 4K gali kilti sunkumų. Jei šiame serveryje yra vaizdo plokštė, "
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "suteikite „Silo“ prieigą prie jos"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.setup.playback.gpu.noneTitle": [
+    {
+      "type": 0,
+      "value": "Vaizdo plokštė nerasta"
+    }
+  ],
+  "web.setup.playback.gpu.notSharedBody": [
+    {
+      "type": 0,
+      "value": "Ji yra šiame serveryje, tačiau „Silo“ konteineris neturi prieigos prie jos."
+    }
+  ],
+  "web.setup.playback.gpu.readyBody": [
+    {
+      "type": 0,
+      "value": "„Silo“ atliko bandomąjį perkodavimą ir naudos ją vaizdo įrašams perkoduoti."
+    }
+  ],
+  "web.setup.playback.gpu.readyTitle": [
+    {
+      "type": 0,
+      "value": "Jūsų „"
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": "“ vaizdo plokštė paruošta"
+    }
+  ],
+  "web.setup.playback.gpu.readyTitleGeneric": [
+    {
+      "type": 0,
+      "value": "Jūsų vaizdo plokštė paruošta"
+    }
+  ],
+  "web.setup.playback.gpu.stepCompose": [
+    {
+      "type": 0,
+      "value": "Faile docker-compose.yml pašalinkite # šių eilučių pradžioje. Jei jų nėra, pridėkite jas „Silo“ paslaugos skiltyje:"
+    }
+  ],
+  "web.setup.playback.gpu.stepRestart": [
+    {
+      "type": 0,
+      "value": "Tame pačiame aplanke vykdykite:"
+    }
+  ],
+  "web.setup.playback.gpu.stepToolkit": [
+    {
+      "type": 0,
+      "value": "Serveryje įdiekite "
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "„NVIDIA Container Toolkit“"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.setup.playback.gpu.stepWait": [
+    {
+      "type": 0,
+      "value": "„Silo“ pasileis iš naujo, o šis puslapis atsinaujins savaime."
+    }
+  ],
+  "web.setup.playback.gpu.unknownTitle": [
+    {
+      "type": 0,
+      "value": "„Silo“ nepavyko patikrinti, ar yra vaizdo plokštė"
+    }
+  ],
   "web.setup.playback.gpuToneMapAvailable": [
     {
       "type": 0,
@@ -215357,6 +215629,12 @@
     {
       "type": 0,
       "value": "Patikrinto aparatinio tonų atvaizdavimo įrankio kol kas nerasta; įjungti šią parinktį čia saugu."
+    }
+  ],
+  "web.setup.playback.heading": [
+    {
+      "type": 0,
+      "value": "Atkūrimo sąranka"
     }
   ],
   "web.setup.playback.hwAccelDescription": [
@@ -215479,6 +215757,12 @@
     {
       "type": 0,
       "value": "Medija"
+    }
+  ],
+  "web.setup.progress.playback": [
+    {
+      "type": 0,
+      "value": "Atkūrimas"
     }
   ],
   "web.setup.rail.account": [
@@ -215673,6 +215957,12 @@
     {
       "type": 0,
       "value": "„Silo“ jos nerado, todėl vaizdo įrašus konvertuoja procesoriumi"
+    }
+  ],
+  "web.setup.ready.nextGraphicsWaiting": [
+    {
+      "type": 0,
+      "value": "Kol ji nenustatyta, „Silo“ perkoduoja vaizdo įrašus procesoriumi"
     }
   ],
   "web.setup.ready.nextHistory": [

@@ -79458,6 +79458,20 @@
       "value": ")."
     }
   ],
+  "web.admin.settings.playback.hwAccel.outOfReach": [
+    {
+      "type": 0,
+      "value": "Βρέθηκε κάρτα γραφικών "
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": ", αλλά το Silo δεν μπορεί να τη χρησιμοποιήσει."
+    }
+  ],
   "web.admin.settings.playback.hwAccel.software": [
     {
       "type": 0,
@@ -182934,6 +182948,12 @@
       "value": "path"
     }
   ],
+  "web.setup.playback.about": [
+    {
+      "type": 0,
+      "value": "Τα περισσότερα αρχεία αναπαράγονται ως έχουν. Όταν μια συσκευή δεν μπορεί να αναπαραγάγει κάποιο, το Silo το μετατρέπει την ώρα που το παρακολουθείτε. Μια κάρτα γραφικών κάνει αυτή τη διαδικασία πολύ πιο γρήγορη."
+    }
+  ],
   "web.setup.playback.allow4kDescription": [
     {
       "type": 0,
@@ -182970,6 +182990,12 @@
       "value": "Εντοπισμός υλικού…"
     }
   ],
+  "web.setup.playback.downloadsDescription": [
+    {
+      "type": 0,
+      "value": "Οι χρήστες μπορούν να αποθηκεύουν ταινίες και σειρές για να τις παρακολουθούν εκτός σύνδεσης. Το Silo δημιουργεί ένα μικρότερο ή πιο συμβατό αντίγραφο όταν το χρειάζεται μια συσκευή."
+    }
+  ],
   "web.setup.playback.ffmpegPathDescription": [
     {
       "type": 0,
@@ -182996,6 +183022,248 @@
       "value": "Περισσότερα στην ενότητα Διαχείριση › Ρυθμίσεις › Αναπαραγωγή."
     }
   ],
+  "web.setup.playback.fourK.about": [
+    {
+      "type": 0,
+      "value": "Δεν μπορούν όλες οι συσκευές να αναπαράγουν αρχεία 4K. Η μετατροπή τους την ώρα της παρακολούθησης είναι η πιο απαιτητική εργασία που εκτελεί το Silo."
+    }
+  ],
+  "web.setup.playback.fourK.allow": [
+    {
+      "type": 0,
+      "value": "Να επιτρέπεται"
+    }
+  ],
+  "web.setup.playback.fourK.deny": [
+    {
+      "type": 0,
+      "value": "Να μην επιτρέπεται"
+    }
+  ],
+  "web.setup.playback.fourK.ifNot": [
+    {
+      "type": 0,
+      "value": "Αν δεν το επιτρέψετε, ένα αρχείο 4K αναπαράγεται μόνο σε συσκευές που το υποστηρίζουν, εκτός αν έχετε και μια έκδοση χαμηλότερης ποιότητας."
+    }
+  ],
+  "web.setup.playback.fourK.required": [
+    {
+      "type": 0,
+      "value": "Επιλέξτε αν το Silo μπορεί να μετατρέπει βίντεο 4K."
+    }
+  ],
+  "web.setup.playback.fourK.title": [
+    {
+      "type": 0,
+      "value": "Να επιτρέπεται στο Silo η μετατροπή βίντεο 4K;"
+    }
+  ],
+  "web.setup.playback.fourK.withCard": [
+    {
+      "type": 0,
+      "value": "Η κάρτα γραφικών σας το κάνει εφικτό, οπότε συνιστάται να το επιτρέψετε."
+    }
+  ],
+  "web.setup.playback.fourK.withoutCard": [
+    {
+      "type": 0,
+      "value": "Χωρίς κάρτα γραφικών, οι περισσότεροι διακομιστές δεν μπορούν να ανταποκριθούν, οπότε η αναπαραγωγή μπορεί να διακόπτεται."
+    }
+  ],
+  "web.setup.playback.gpu.blockedTitle": [
+    {
+      "type": 0,
+      "value": "Το Silo δεν μπορεί ακόμη να χρησιμοποιήσει την κάρτα γραφικών "
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    }
+  ],
+  "web.setup.playback.gpu.checking": [
+    {
+      "type": 0,
+      "value": "Έλεγχος για κάρτα γραφικών…"
+    }
+  ],
+  "web.setup.playback.gpu.decidedBody": [
+    {
+      "type": 0,
+      "value": "Οι ρυθμίσεις αναπαραγωγής ή οι κόμβοι διακωδικοποίησης καθορίζουν πώς μετατρέπει το Silo τα βίντεο. Μπορείτε να τα αλλάξετε στην ενότητα «Διαχείριση» μετά την αρχική ρύθμιση."
+    }
+  ],
+  "web.setup.playback.gpu.decidedTitle": [
+    {
+      "type": 0,
+      "value": "Η μετατροπή βίντεο έχει ήδη ρυθμιστεί"
+    }
+  ],
+  "web.setup.playback.gpu.errorHide": [
+    {
+      "type": 0,
+      "value": "Απόκρυψη σφάλματος"
+    }
+  ],
+  "web.setup.playback.gpu.errorShow": [
+    {
+      "type": 0,
+      "value": "Εμφάνιση σφάλματος"
+    }
+  ],
+  "web.setup.playback.gpu.failedBody": [
+    {
+      "type": 0,
+      "value": "Το Silo εντοπίζει την κάρτα, αλλά μια δοκιμαστική μετατροπή απέτυχε. Μέχρι να διορθωθεί αυτό, το Silo μετατρέπει τα βίντεο στον επεξεργαστή."
+    }
+  ],
+  "web.setup.playback.gpu.failedTitle": [
+    {
+      "type": 0,
+      "value": "Η κάρτα γραφικών "
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": " δεν πέρασε τη δοκιμή"
+    }
+  ],
+  "web.setup.playback.gpu.failedTitleGeneric": [
+    {
+      "type": 0,
+      "value": "Η κάρτα γραφικών σας δεν πέρασε τη δοκιμή"
+    }
+  ],
+  "web.setup.playback.gpu.guide": [
+    {
+      "type": 0,
+      "value": "Διαβάστε τον πλήρη οδηγό"
+    }
+  ],
+  "web.setup.playback.gpu.noDriverBody": [
+    {
+      "type": 0,
+      "value": "Η κάρτα βρίσκεται σε αυτόν τον διακομιστή, αλλά το πρόγραμμα οδήγησής της δεν εκτελείται. Εγκαταστήστε το πρόγραμμα οδήγησης "
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": " στον διακομιστή και, στη συνέχεια, επανεκκινήστε το Silo."
+    }
+  ],
+  "web.setup.playback.gpu.noPermissionBody": [
+    {
+      "type": 0,
+      "value": "Η κάρτα βρίσκεται σε αυτόν τον διακομιστή, αλλά ο λογαριασμός με τον οποίο εκτελείται το Silo δεν έχει άδεια να τη χρησιμοποιεί."
+    }
+  ],
+  "web.setup.playback.gpu.noneBody": [
+    {
+      "type": 0,
+      "value": "Το Silo μετατρέπει τα βίντεο στον επεξεργαστή. Αυτό λειτουργεί, αν και το 4K μπορεί να δυσκολεύεται. Αν αυτός ο διακομιστής διαθέτει κάρτα, "
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "δώστε στο Silo πρόσβαση σε αυτήν"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.setup.playback.gpu.noneTitle": [
+    {
+      "type": 0,
+      "value": "Δεν βρέθηκε κάρτα γραφικών"
+    }
+  ],
+  "web.setup.playback.gpu.notSharedBody": [
+    {
+      "type": 0,
+      "value": "Η κάρτα βρίσκεται σε αυτόν τον διακομιστή, αλλά το container του Silo δεν έχει πρόσβαση σε αυτήν."
+    }
+  ],
+  "web.setup.playback.gpu.readyBody": [
+    {
+      "type": 0,
+      "value": "Το Silo εκτέλεσε μια δοκιμαστική μετατροπή και θα χρησιμοποιεί την κάρτα κατά τη μετατροπή βίντεο."
+    }
+  ],
+  "web.setup.playback.gpu.readyTitle": [
+    {
+      "type": 0,
+      "value": "Η κάρτα γραφικών "
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": " είναι έτοιμη"
+    }
+  ],
+  "web.setup.playback.gpu.readyTitleGeneric": [
+    {
+      "type": 0,
+      "value": "Η κάρτα γραφικών σας είναι έτοιμη"
+    }
+  ],
+  "web.setup.playback.gpu.stepCompose": [
+    {
+      "type": 0,
+      "value": "Στο αρχείο docker-compose.yml, αφαιρέστε το # μπροστά από αυτές τις γραμμές. Αν δεν υπάρχουν, προσθέστε τις κάτω από την υπηρεσία του Silo:"
+    }
+  ],
+  "web.setup.playback.gpu.stepRestart": [
+    {
+      "type": 0,
+      "value": "Στον ίδιο φάκελο, εκτελέστε:"
+    }
+  ],
+  "web.setup.playback.gpu.stepToolkit": [
+    {
+      "type": 0,
+      "value": "Εγκαταστήστε το "
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "NVIDIA Container Toolkit"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " στον διακομιστή."
+    }
+  ],
+  "web.setup.playback.gpu.stepWait": [
+    {
+      "type": 0,
+      "value": "Το Silo επανεκκινείται και αυτή η σελίδα ενημερώνεται αυτόματα."
+    }
+  ],
+  "web.setup.playback.gpu.unknownTitle": [
+    {
+      "type": 0,
+      "value": "Δεν ήταν δυνατός ο έλεγχος για κάρτα γραφικών"
+    }
+  ],
   "web.setup.playback.gpuToneMapAvailable": [
     {
       "type": 0,
@@ -183018,6 +183286,12 @@
     {
       "type": 0,
       "value": "Δεν βρέθηκε ακόμη επικυρωμένη αντιστοίχιση τόνων μέσω υλικού. Η ενεργοποίησή της εδώ δεν προκαλεί κανένα πρόβλημα."
+    }
+  ],
+  "web.setup.playback.heading": [
+    {
+      "type": 0,
+      "value": "Ρύθμιση αναπαραγωγής"
     }
   ],
   "web.setup.playback.hwAccelDescription": [
@@ -183140,6 +183414,12 @@
     {
       "type": 0,
       "value": "Πολυμέσα"
+    }
+  ],
+  "web.setup.progress.playback": [
+    {
+      "type": 0,
+      "value": "Αναπαραγωγή"
     }
   ],
   "web.setup.rail.account": [
@@ -183334,6 +183614,12 @@
     {
       "type": 0,
       "value": "Το Silo δεν βρήκε κάρτα γραφικών, οπότε μετατρέπει το βίντεο στον επεξεργαστή"
+    }
+  ],
+  "web.setup.ready.nextGraphicsWaiting": [
+    {
+      "type": 0,
+      "value": "Μέχρι να ρυθμιστεί, το Silo μετατρέπει τα βίντεο στον επεξεργαστή"
     }
   ],
   "web.setup.ready.nextHistory": [
