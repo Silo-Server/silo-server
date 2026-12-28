@@ -22,6 +22,7 @@ const mocks = vi.hoisted(() => ({
   auth: null as unknown,
   answers: {} as Record<string, Promise<unknown>>,
   minePage: null as ((cursor: string | undefined) => unknown) | null,
+  statusReads: 0,
 }));
 
 // Without the real module: loading it would load the profile hook against the
@@ -34,10 +35,12 @@ vi.mock("@/hooks/useAuth", () => ({
 
 vi.mock("@/api/v2/request", async () => ({
   ...(await vi.importActual<typeof import("@/api/v2/request")>("@/api/v2/request")),
-  v2: (operation: string, options?: { query?: { cursor?: string } }) =>
-    operation === "GET /api/v2/requests/mine" && mocks.minePage
+  v2: (operation: string, options?: { query?: { cursor?: string } }) => {
+    if (operation === "GET /api/v2/requests/status") mocks.statusReads++;
+    return operation === "GET /api/v2/requests/mine" && mocks.minePage
       ? Promise.resolve(mocks.minePage(options?.query?.cursor))
-      : (mocks.answers[operation] ?? new Promise(() => {})),
+      : (mocks.answers[operation] ?? new Promise(() => {}));
+  },
 }));
 
 import { RequireRequestsEnabled } from "@/App";
@@ -560,39 +563,98 @@ describe("Requests while access is checked", () => {
     expect(screen.queryByText("search offers requests")).not.toBeInTheDocument();
   });
 
-  it("keeps restricted history until a status retry confirms a household unblock", async () => {
-    answer(MINE, { items: ownRequests });
-    const app = load("/real-hub");
-    await screen.findByText("Discover");
+  it.each(["complete", "failed", "incomplete"])(
+    "keeps confirmed history when a refresh is %s while waiting for unblock status",
+    async (history) => {
+      const own = ownRequests[0];
+      if (!own) throw new Error("Expected an active profile request in the fixture");
+      const foreign = {
+        ...own,
+        id: "foreign",
+        title: "Other profile",
+        requested_by_profile_id: "p-2",
+      };
+      answer(MINE, { items: [...ownRequests, foreign] });
+      const app = load("/real-hub");
+      await screen.findByText("Discover");
 
-    answer(PROFILES, household(false, "2026-12-28T00:00:00Z"));
-    hold(STATUS).fail();
-    act(() => invalidateAccessDependentState(app.queryClient, { allowDashboardRefetch: true }));
-    await tryAgain();
-    expect(screen.getByText(BLOCKED_HUB)).toBeInTheDocument();
-    const own = ownRequests[0];
-    if (!own) throw new Error("Expected an active profile request in the fixture");
-    await screen.findAllByText(own.title);
+      answer(PROFILES, household(false, "2026-12-28T00:00:00Z"));
+      hold(STATUS).fail();
+      act(() => invalidateAccessDependentState(app.queryClient, { allowDashboardRefetch: true }));
+      await tryAgain();
+      expect(screen.getByText(BLOCKED_HUB)).toBeInTheDocument();
+      await screen.findAllByText(own.title);
 
-    answer(PROFILES, household(true, "2026-12-28T00:00:01Z"));
-    const unblockStatus = hold(STATUS);
-    act(() => invalidateAccessDependentState(app.queryClient, { allowDashboardRefetch: true }));
-    await waitFor(() => {
-      const profiles = app.queryClient.getQueryData<{ profiles: Profile[] }>(profileKeys.list());
-      expect(profiles?.profiles[0]?.requests_allowed).toBe(true);
-    });
-    await act(async () => unblockStatus.fail());
-    const retry = await tryAgain();
-    expect(screen.getByText(BLOCKED_HUB)).toBeInTheDocument();
-    expect(screen.getAllByText(own.title).length).toBeGreaterThan(0);
-    expect(screen.queryByText("Discover")).not.toBeInTheDocument();
-    expect(screen.queryByText("search offers requests")).not.toBeInTheDocument();
+      answer(PROFILES, household(true, "2026-12-28T00:00:01Z"));
+      if (history === "failed") hold(MINE).fail();
+      if (history === "incomplete") {
+        answer(MINE, {
+          items: [{ ...own, title: "Unconfirmed history" }, foreign],
+          page: { has_more: true },
+        });
+      }
+      const unblockStatus = hold(STATUS);
+      act(() => invalidateAccessDependentState(app.queryClient, { allowDashboardRefetch: true }));
+      await waitFor(() => {
+        const profiles = app.queryClient.getQueryData<{ profiles: Profile[] }>(profileKeys.list());
+        expect(profiles?.profiles[0]?.requests_allowed).toBe(true);
+      });
+      await act(async () => unblockStatus.fail());
+      const retry = await tryAgain();
+      const retryHistory =
+        history === "complete" ? null : await screen.findByRole("button", { name: "Retry" });
+      expect(screen.getByText(BLOCKED_HUB)).toBeInTheDocument();
+      expect(screen.getAllByText(own.title).length).toBeGreaterThan(0);
+      expect(screen.queryByText("Other profile")).not.toBeInTheDocument();
+      expect(screen.queryByText("Unconfirmed history")).not.toBeInTheDocument();
+      expect(screen.queryByText("Discover")).not.toBeInTheDocument();
+      expect(screen.queryByText("search offers requests")).not.toBeInTheDocument();
 
-    answer(STATUS, allowed);
-    fireEvent.click(retry);
-    expect(await screen.findByText("Discover")).toBeInTheDocument();
-    expect(screen.getByText("search offers requests")).toBeInTheDocument();
-  });
+      if (retryHistory) {
+        answer(MINE, { items: [{ ...own, title: "Confirmed history" }, foreign] });
+        fireEvent.click(retryHistory);
+        await screen.findByText("Confirmed history");
+        expect(screen.queryByText("Other profile")).not.toBeInTheDocument();
+      }
+
+      answer(STATUS, allowed);
+      fireEvent.click(retry);
+      expect(await screen.findByText("Discover")).toBeInTheDocument();
+      expect(screen.getByText("search offers requests")).toBeInTheDocument();
+    },
+  );
+
+  it.each(["still blocked", "offline"])(
+    "checks a household-only unblock once when status is %s",
+    async (status) => {
+      answer(PROFILES, household(false, "2026-12-28T00:00:00Z"));
+      answer(STATUS, profileBlocked);
+      answer(MINE, { items: ownRequests });
+      const app = load("/real-hub");
+      await screen.findByText(BLOCKED_HUB);
+      await waitFor(() =>
+        expect(app.queryClient.getQueryState(profileKeys.list())?.status).toBe("success"),
+      );
+      const readsBefore = mocks.statusReads;
+      const pending = hold(STATUS);
+      answer(PROFILES, household(true, "2026-12-28T00:00:00Z"));
+      await act(() => app.queryClient.invalidateQueries({ queryKey: profileKeys.list() }));
+      await waitFor(() => expect(mocks.statusReads).toBe(readsBefore + 1));
+      expect(screen.getByText(BLOCKED_HUB)).toBeInTheDocument();
+      expect(screen.queryByText("Discover")).not.toBeInTheDocument();
+      if (status === "offline") await act(async () => pending.fail());
+      else await act(async () => pending.answer(profileBlocked));
+
+      await act(() => app.queryClient.invalidateQueries({ queryKey: profileKeys.list() }));
+      expect(mocks.statusReads).toBe(readsBefore + 1);
+      expect(screen.getByText(BLOCKED_HUB)).toBeInTheDocument();
+      expect(screen.queryByText("search offers requests")).not.toBeInTheDocument();
+      answer(STATUS, allowed);
+      if (status === "offline") fireEvent.click(await tryAgain());
+      else await act(() => app.queryClient.refetchQueries({ queryKey: requestKeys.status() }));
+      expect(await screen.findByText("Discover")).toBeInTheDocument();
+    },
+  );
 
   it("retains confirmed access after an unrelated profile edit", async () => {
     answer(MINE, { items: [] });

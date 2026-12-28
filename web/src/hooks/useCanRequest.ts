@@ -62,24 +62,15 @@ export function useRequestsAccess(options?: Parameters<typeof useRequestFeatureS
   const profiles = useProfiles({
     enabled: Boolean(auth?.user && profileId && options?.enabled !== false),
   });
-  const status = useRequestFeatureStatus(options);
+  const block = profileId ? profiles.requestBlocks?.[profileId] : undefined;
+  const status = useRequestFeatureStatus({ ...options, confirmUnblockAfter: block?.unblockOrder });
   const access = statusAccess(status.data);
   const readOrder = status.data?.readOrder;
-  const block = profileId ? profiles.requestBlocks?.[profileId] : undefined;
 
   // A later status read supersedes an earlier block, even if the household
   // request that observed that block takes longer to finish.
   const hasNewerBlock =
     access === "allowed" && block && readOrder !== undefined && block.order > readOrder;
-  const awaitingUnblock = hasNewerBlock && block.lifted;
-  const { fetchStatus, isError, refetch } = status;
-  const enabled = options?.enabled !== false;
-  useEffect(() => {
-    if (enabled && awaitingUnblock && fetchStatus === "idle" && !isError) {
-      void refetch({ cancelRefetch: false });
-    }
-  }, [awaitingUnblock, enabled, fetchStatus, isError, refetch]);
-
   // An unblock from the household list prompts a status read. Until it
   // succeeds, retain the restricted hub and the history it already shows.
   const effectiveAccess: RequestsAccess = hasNewerBlock ? "blocked" : access;

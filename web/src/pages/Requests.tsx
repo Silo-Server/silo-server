@@ -327,25 +327,13 @@ function YoursTab({
   const [removeTarget, setRemoveTarget] = useState<MediaRequest | null>(null);
   const removingID = removeRequest.isPending ? removeRequest.variables : undefined;
   const groups = useMemo(() => groupRequests(requests), [requests]);
+  // Only the restricted hub provides a list scoped to the active profile.
+  const showCachedRows = !onBrowse && requests.length > 0;
 
   let body;
   if (isLoading) {
     body = <RequestRowsSkeleton />;
-  } else if (isError) {
-    body = (
-      <div className="flex flex-col items-center gap-4 py-16 text-center">
-        <p className="text-muted-foreground text-sm">{t("web.requests.hub.loadFailed")}</p>
-        <button
-          type="button"
-          onClick={onRetry}
-          className="text-primary inline-flex items-center gap-2 text-sm font-medium hover:underline"
-        >
-          <RefreshCw className="h-4 w-4" />
-          {t("common.retry")}
-        </button>
-      </div>
-    );
-  } else if (requests.length === 0) {
+  } else if (!isError && requests.length === 0) {
     body = (
       <div className="flex flex-col items-center gap-3 py-16 text-center">
         <p className="text-foreground text-sm font-medium">{t("web.requests.hub.empty")}</p>
@@ -361,7 +349,7 @@ function YoursTab({
         ) : null}
       </div>
     );
-  } else {
+  } else if (!isError || showCachedRows) {
     body = (
       <div className="space-y-8">
         {REQUEST_GROUPS.map(({ key, titleKey }) => {
@@ -409,6 +397,24 @@ function YoursTab({
         </p>
         <StatusHelp />
       </div>
+      {!isLoading && isError && (
+        <div
+          className={cn(
+            "flex flex-col items-center gap-4 text-center",
+            showCachedRows ? "py-3" : "py-16",
+          )}
+        >
+          <p className="text-muted-foreground text-sm">{t("web.requests.hub.loadFailed")}</p>
+          <button
+            type="button"
+            onClick={onRetry}
+            className="text-primary inline-flex items-center gap-2 text-sm font-medium hover:underline"
+          >
+            <RefreshCw className="h-4 w-4" />
+            {t("common.retry")}
+          </button>
+        </div>
+      )}
       {body}
       <CancelRequestDialog
         title={cancelTarget?.title ?? ""}

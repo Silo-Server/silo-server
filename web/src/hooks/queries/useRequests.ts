@@ -6,7 +6,7 @@ import {
   useQueryClient,
   type Query,
 } from "@tanstack/react-query";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { V2ProblemError } from "@/api/v2/request";
 import { t } from "@/i18n";
@@ -117,23 +117,45 @@ export function useRequestsPerson(): string | null {
   return personId(auth?.user ?? null, auth?.profile ?? null);
 }
 
+const statusReadAttempts = new WeakMap<Query, number>();
+
 export function useRequestFeatureStatus(
-  options: { enabled?: boolean; refetchOnMount?: boolean; refetchOnWindowFocus?: boolean } = {},
+  options: {
+    enabled?: boolean;
+    refetchOnMount?: boolean;
+    refetchOnWindowFocus?: boolean;
+    confirmUnblockAfter?: number;
+  } = {},
 ) {
-  const auth = useOptionalAuth();
-  const person = personId(auth?.user ?? null, auth?.profile ?? null);
+  const person = useRequestsPerson();
   const client = useQueryClient();
-  const { enabled = true, ...refetch } = options;
-  return useQuery({
+  const { enabled = true, confirmUnblockAfter, ...refresh } = options;
+  const status = useQuery({
     queryKey: requestKeys.statusFor(person),
-    queryFn: async ({ signal }) => {
+    queryFn: async ({ queryKey, signal }) => {
       const readOrder = nextRequestPolicyOrder(client);
-      return { ...(await v2("GET /api/v2/requests/status", { signal })), readOrder };
+      const query = client.getQueryCache().find({ queryKey });
+      try {
+        return { ...(await v2("GET /api/v2/requests/status", { signal })), readOrder };
+      } finally {
+        if (query && !signal.aborted) statusReadAttempts.set(query, readOrder);
+      }
     },
     staleTime: REQUESTS_STALE_TIME,
     enabled,
-    ...refetch,
+    ...refresh,
   });
+  const { fetchStatus, refetch } = status;
+  useEffect(() => {
+    if (!enabled || confirmUnblockAfter === undefined || fetchStatus !== "idle") return;
+    const query = client.getQueryCache().find({ queryKey: requestKeys.statusFor(person) });
+    // Share the attempt across observers. A failed or still-blocked answer
+    // has checked this transition and must not start an automatic loop.
+    if (query && (statusReadAttempts.get(query) ?? 0) < confirmUnblockAfter) {
+      void refetch({ cancelRefetch: false });
+    }
+  }, [client, confirmUnblockAfter, enabled, fetchStatus, person, refetch]);
+  return status;
 }
 
 /**
