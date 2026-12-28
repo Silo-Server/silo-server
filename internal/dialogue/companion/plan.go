@@ -83,6 +83,9 @@ type Source struct {
 	// SynopsisOnly source contributes, and what a source with no event falls
 	// back to.
 	Synopsis string
+	// Listing is the synopsis of every episode the file holds: what a digest of
+	// the file reads beside its lines.
+	Listing string
 	// SynopsisOnly is true when the file has no text in the plan's language.
 	SynopsisOnly bool
 	// Cuts are every recap and preview occurrence of the file.
@@ -411,7 +414,8 @@ func (in PlanInput) sources(window []catalog.RecapEpisode, language string) []So
 		src := Source{
 			Episode:      e,
 			File:         best,
-			Synopsis:     clip(strings.TrimSpace(e.Synopsis), synopsisMaxChars),
+			Synopsis:     synopsisOf(e),
+			Listing:      in.listing(best, window),
 			SynopsisOnly: !bestText,
 			Cuts:         cutsOf(best),
 		}
@@ -421,6 +425,29 @@ func (in PlanInput) sources(window []catalog.RecapEpisode, language string) []So
 		out = append(out, src)
 	}
 	return out
+}
+
+func synopsisOf(e catalog.RecapEpisode) string {
+	return clip(strings.TrimSpace(e.Synopsis), synopsisMaxChars)
+}
+
+// listing is the synopses of the episodes f holds, on one line, each under its
+// label when f holds several. A usable file holds no episode outside window, so
+// every plan that reads f gives the same listing, and one digest serves them all.
+func (in PlanInput) listing(f *models.MediaFile, window []catalog.RecapEpisode) string {
+	served := in.Serves[f.ID]
+	var parts []string
+	for _, e := range window {
+		synopsis := synopsisOf(e)
+		if synopsis == "" || !slices.Contains(served, e.ContentID) {
+			continue
+		}
+		if len(served) > 1 {
+			synopsis = episodeLabel(e) + ": " + synopsis
+		}
+		parts = append(parts, synopsis)
+	}
+	return oneLine(strings.Join(parts, " "))
 }
 
 // usable reports whether f may be a source of a recap whose window holds the

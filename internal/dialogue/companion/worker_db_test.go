@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"regexp"
@@ -427,8 +428,8 @@ func TestARecapStopsBeforeSendingToAProviderTheAdminReplacedDB(t *testing.T) {
 		{"a rotated key", func(c llm.Config, _ string) llm.Config { c.APIKey = "rotated"; return c }, "complete"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			f := newRecapFixture(t, "", "", "")
-			h := f.harness(t, "ready", "ready")
+			f := newRecapFixture(t, "", "")
+			h := f.harness(t, "ready")
 			next := newFakeProvider(t)
 
 			// The old provider fails its first request and, before answering,
@@ -513,6 +514,74 @@ func TestARecapFallsBackToTheSynopsisOfAnUnusableTranscriptDB(t *testing.T) {
 			}
 			if b := got.Bullets[1]; b.Line != nil || b.EpisodeID == nil || *b.EpisodeID != f.episodes[1] {
 				t.Fatalf("second bullet = %+v, want one that rests on the synopsis of episode 2", b)
+			}
+		})
+	}
+}
+
+// TestARecapReadsItsEpisodesSideBySideDB: the digests of a recap are called for
+// at the same time. When one fails, the recap fails and the other digest, cut
+// short through no fault of its own, is left with no cooldown.
+func TestARecapReadsItsEpisodesSideBySideDB(t *testing.T) {
+	for _, tc := range []struct {
+		name       string
+		firstFails bool
+		wantRecap  string
+		wantRows   map[string]int
+	}{
+		{"both answer", false, "complete", map[string]int{"complete": 2}},
+		{"one fails while the other is in flight", true, "failed", map[string]int{"failed": 1}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newRecapFixture(t, "", "", "")
+			h := f.harness(t, "ready", "ready")
+			var digests atomic.Int32
+			both, stop := make(chan struct{}), make(chan struct{})
+			provider := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if n := digests.Add(1); n <= 2 {
+					if n == 2 {
+						close(both)
+					}
+					select {
+					case <-both:
+					case <-stop:
+						return
+					}
+					if tc.firstFails && n == 1 {
+						http.Error(w, "refused", http.StatusBadRequest)
+						return
+					}
+					if tc.firstFails {
+						<-stop
+						return
+					}
+				}
+				h.provider.serve(w, r)
+			}))
+			t.Cleanup(provider.Close)
+			t.Cleanup(func() { close(stop) })
+			h.client.UpdateConfig(llm.Config{BaseURL: provider.URL, ChatModel: "fake-model"})
+
+			if _, err := h.svc.Request(t.Context(), h.plan); err != nil {
+				t.Fatalf("request: %v", err)
+			}
+			waitUntil(t, "the recap to end", func() bool { return f.status(t) == tc.wantRecap })
+
+			rows, err := f.pool.Query(t.Context(), `SELECT status FROM dialogue_digests WHERE media_file_id = ANY($1)`,
+				[]int{f.files[0].ID, f.files[1].ID})
+			if err != nil {
+				t.Fatalf("read digests: %v", err)
+			}
+			statuses, err := pgx.CollectRows(rows, pgx.RowTo[string])
+			if err != nil {
+				t.Fatalf("read digests: %v", err)
+			}
+			got := map[string]int{}
+			for _, status := range statuses {
+				got[status]++
+			}
+			if !maps.Equal(got, tc.wantRows) {
+				t.Fatalf("digest rows %v, want %v", got, tc.wantRows)
 			}
 		})
 	}

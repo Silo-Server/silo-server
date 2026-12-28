@@ -119,6 +119,41 @@ func TestFingerprintProperty(t *testing.T) {
 		differs(t, "synopsis", mustFingerprint(t, in, fixtureDescriptors()))
 	})
 
+	t.Run("a changed synopsis moves the digest of its own episode only", func(t *testing.T) {
+		in := fixtureInput()
+		in.Seasons.Current[1].Synopsis = "A different synopsis."
+		changed, err := BuildPlan(in)
+		if err != nil {
+			t.Fatalf("BuildPlan: %v", err)
+		}
+		for id, wantMoved := range map[int]bool{11: false, 12: true} {
+			before, _ := fixturePlan(t).DigestFingerprint(id, fixtureDescriptors()[id])
+			if after, _ := changed.DigestFingerprint(id, fixtureDescriptors()[id]); (after != before) != wantMoved {
+				t.Fatalf("digest fingerprint of file %d moved: %v, want %v", id, after != before, wantMoved)
+			}
+		}
+	})
+
+	// A page of "Earlier episodes" can hold one of the two episodes of a file.
+	t.Run("a file of two episodes has one digest fingerprint wherever it is read", func(t *testing.T) {
+		in := fixtureInput()
+		in.Files[2].File = in.Files[1].File
+		in.Serves[12] = []string{"e2", "e3"}
+		plan, err := BuildPlan(in)
+		if err != nil {
+			t.Fatalf("BuildPlan: %v", err)
+		}
+		whole, err := plan.DigestFingerprint(12, fixtureDescriptors()[12])
+		if err != nil {
+			t.Fatalf("DigestFingerprint: %v", err)
+		}
+		page := plan
+		page.sources = plan.sources[2:]
+		if part, err := page.DigestFingerprint(12, fixtureDescriptors()[12]); err != nil || part != whole {
+			t.Fatalf("the page that starts at the second episode has digest fingerprint %s, %v; want %s", part, err, whole)
+		}
+	})
+
 	t.Run("a changed prompt version", func(t *testing.T) {
 		plan := fixturePlan(t)
 		got, err := plan.fingerprint(fingerprintEnv{prompt: "another prompt", payload: liveEnv.payload}, fixtureDescriptors())

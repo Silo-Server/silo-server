@@ -6,7 +6,10 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"sync"
 	"time"
+
+	"golang.org/x/sync/errgroup"
 
 	"github.com/Silo-Server/silo-server/internal/ai/chatgpt"
 	"github.com/Silo-Server/silo-server/internal/ai/llm"
@@ -500,19 +503,9 @@ func (s *Service) write(ctx context.Context, claim *Claim, plan RecapPlan) error
 // combinedBullets writes the bullets of a "Previously on" or "Last season"
 // recap: one digest per text source, then one combining call over them.
 func (s *Service) combinedBullets(ctx context.Context, claim *Claim, st settled) ([]Bullet, string, error) {
-	digests := map[int][]DigestEvent{}
-	for _, src := range st.plan.sources {
-		if src.SynopsisOnly {
-			continue
-		}
-		if _, done := digests[src.File.ID]; done {
-			continue
-		}
-		events, err := s.digest(ctx, claim, st, src.File)
-		if err != nil {
-			return nil, "", err
-		}
-		digests[src.File.ID] = events
+	digests, err := s.digests(ctx, claim, st)
+	if err != nil {
+		return nil, "", err
 	}
 	prompt, err := CombinePrompt(st.plan, digests)
 	if err != nil {
@@ -524,6 +517,38 @@ func (s *Service) combinedBullets(ctx context.Context, claim *Claim, st settled)
 	}
 	bullets, err := prompt.ParseBullets(raw)
 	return bullets, model, err
+}
+
+// digests returns the events of each text source of st, by file ID. It reads the
+// sources side by side, and the AI slots bound how many calls run at once. The
+// first fault ends the others.
+func (s *Service) digests(ctx context.Context, claim *Claim, st settled) (map[int][]DigestEvent, error) {
+	var (
+		mu  sync.Mutex
+		out = map[int][]DigestEvent{}
+	)
+	g, gctx := errgroup.WithContext(ctx)
+	started := map[int]bool{}
+	for _, src := range st.plan.sources {
+		if src.SynopsisOnly || started[src.File.ID] {
+			continue
+		}
+		started[src.File.ID] = true
+		g.Go(func() error {
+			events, err := s.digest(gctx, claim, st, src.File)
+			if err != nil {
+				return err
+			}
+			mu.Lock()
+			defer mu.Unlock()
+			out[src.File.ID] = events
+			return nil
+		})
+	}
+	if err := g.Wait(); err != nil {
+		return nil, err
+	}
+	return out, nil
 }
 
 // errDigestLost means another run took a digest's claim over; the digest is
@@ -574,7 +599,8 @@ func (s *Service) digest(ctx context.Context, recap *Claim, st settled, file *mo
 // writeDigest writes the digest of file, fingerprint fp, under claim. It ends
 // the claim itself unless it wrote: a digest this run lost to another is
 // errDigestLost, and any other fault releases or fails the claim as the
-// recap's own would.
+// recap's own would. When ctx has ended, the fault is the recap's or another
+// digest's, so the claim is released with no cooldown.
 func (s *Service) writeDigest(ctx context.Context, recap, claim *Claim, plan RecapPlan, file *models.MediaFile, fp string) ([]DigestEvent, error) {
 	dctx, stop := s.keepLease(ctx, claim)
 	defer stop()
@@ -589,7 +615,11 @@ func (s *Service) writeDigest(ctx context.Context, recap, claim *Claim, plan Rec
 	if err == nil {
 		return events, nil
 	}
-	if ctx.Err() == nil && (errors.Is(err, errDigestLost) || errors.Is(context.Cause(dctx), ErrClaimLost)) {
+	if ctx.Err() != nil {
+		s.giveUp(claim)
+		return nil, context.Cause(ctx)
+	}
+	if errors.Is(err, errDigestLost) || errors.Is(context.Cause(dctx), ErrClaimLost) {
 		return nil, errDigestLost
 	}
 	s.finish(claim, err)

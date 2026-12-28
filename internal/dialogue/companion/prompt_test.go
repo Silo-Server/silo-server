@@ -242,3 +242,32 @@ func TestInputCap(t *testing.T) {
 		}
 	})
 }
+
+// TestSynopsesReachOnlyTheEarlierEpisodesPrompts: a digest and the combining
+// call read the synopses of the episodes they cover as background. "So far"
+// reads none, since the playing episode's can give away what comes next.
+func TestSynopsesReachOnlyTheEarlierEpisodesPrompts(t *testing.T) {
+	digest, _, combine := fixturePrompts(t)
+	if !strings.Contains(digest.User, "Synopsis 2.") || strings.Contains(digest.User, "Synopsis 1.") {
+		t.Errorf("the digest of episode 2 does not read its own synopsis alone:\n%s", digest.User)
+	}
+	for _, want := range []string{"S01E01 description: Synopsis 1.", "S01E02 description: Synopsis 2.", "[S01E03:syn] synopsis: Synopsis 3."} {
+		if !strings.Contains(combine.User, want) {
+			t.Errorf("the combining prompt lacks %q:\n%s", want, combine.User)
+		}
+	}
+
+	in := fixtureInput()
+	in.Kind, in.At = KindSoFar, 10*time.Minute
+	plan, err := BuildPlan(in)
+	if err != nil {
+		t.Fatalf("BuildPlan: %v", err)
+	}
+	soFar, err := SoFarPrompt(plan, fixtureCues(10))
+	if err != nil {
+		t.Fatalf("SoFarPrompt: %v", err)
+	}
+	if strings.Contains(soFar.User, "Synopsis") {
+		t.Errorf("a so far prompt holds a synopsis:\n%s", soFar.User)
+	}
+}
