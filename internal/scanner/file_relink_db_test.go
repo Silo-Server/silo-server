@@ -413,7 +413,7 @@ func checkSubtreeWaitingForHold(t *testing.T) {
 
 	// Playback can confirm the old path is gone. Hide it immediately,
 	// but leave the original row for the next relink attempt.
-	if err := scan.fileRepo.MarkMissing(ctx, source.ID, from, time.Now().Add(-time.Hour)); err != nil {
+	if err := scan.fileRepo.MarkMissing(ctx, folder.ID, source.ID, from, time.Now().Add(-time.Hour)); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := scan.fileRepo.DeleteMissingByFolder(ctx, folder.ID, 0, nil); err != nil {
@@ -442,7 +442,7 @@ func checkHoldWaitingForLock(t *testing.T, scan *Scanner, folderID int, from str
 		t.Fatal(err)
 	}
 	done := make(chan error, 1)
-	go func() { done <- repo.holdMoveSource(ctx, scanStateFromMediaFile(source)) }()
+	go func() { done <- repo.holdMoveSource(ctx, folderID, scanStateFromMediaFile(source)) }()
 	waitForBlockedBy(t, repo.Pool(), backendPID(t, tx))
 	inventoryAt, err := scan.scanInventoryTime(ctx)
 	if err != nil {
@@ -502,7 +502,7 @@ func checkFailedRelinkDeparture(t *testing.T, mode string) {
 
 	cleanup := NewScanner(NewFileRepository(pool), "", nil, 2, true, 0)
 	if mode == "missing" {
-		if err := scan.fileRepo.MarkMissing(ctx, original.ID, from, time.Now().Add(-time.Hour)); err != nil {
+		if err := scan.fileRepo.MarkMissing(ctx, folder.ID, original.ID, from, time.Now().Add(-time.Hour)); err != nil {
 			t.Fatal(err)
 		}
 		runBlockedRelink(t, "file", pool, folder, to)
