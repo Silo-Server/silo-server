@@ -297,7 +297,7 @@ function ProfileSubtitleAppearanceSettings() {
           suggestedLanguages={
             profileValues?.[SETTING_KEYS.PLAYBACK_SUBTITLE_LANGUAGE]?.suggested_values
           }
-          disabled={profilePending}
+          disabled={profilePending || !profileValues}
           onChange={saveBehavior}
           onChooseAlwaysOn={chooseAlwaysOn}
         />

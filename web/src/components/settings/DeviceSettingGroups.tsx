@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { useId, useState } from "react";
 import { Lock, RotateCcw } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
@@ -135,10 +135,10 @@ export function DeviceSettingGroups({
               nextUpEnabled={settings[SETTING_KEYS.PLAYBACK_NEXT_UP_ENABLED]}
               storedOnDevice={storedOnDevice}
               owner={owner}
-              note={
+              needsLanguage={
                 key === SETTING_KEYS.PLAYBACK_SUBTITLE_MODE &&
-                language &&
-                alwaysOnNeedsLanguage(mode?.value, language.value) && <ChooseSubtitleLanguageNote />
+                language !== undefined &&
+                alwaysOnNeedsLanguage(mode?.value, language.value)
               }
               disabled={disabled}
               onChange={change}
@@ -159,7 +159,8 @@ interface DeviceSettingRowProps {
   effective: EffectiveSetting | undefined;
   storedOnDevice: Partial<Record<SettingKey, unknown>> | undefined;
   owner: DeviceSettingsOwner;
-  note?: ReactNode;
+  /** Always on with no subtitle language to choose by. */
+  needsLanguage: boolean;
   disabled: boolean;
   onChange: (key: SettingKey, value: unknown) => void;
   onReset: (key: SettingKey) => void;
@@ -173,13 +174,14 @@ function DeviceSettingRow({
   effective,
   storedOnDevice,
   owner,
-  note,
+  needsLanguage,
   disabled,
   onChange,
   onReset,
   onOpenPanel,
 }: DeviceSettingRowProps) {
   const t = useT();
+  const noteId = useId();
   const definition = SETTING_DEFINITIONS[settingKey];
   if (!definition) return null;
 
@@ -258,7 +260,7 @@ function DeviceSettingRow({
           <p className="text-muted-foreground text-[0.8125rem] leading-relaxed">
             {settingDescription(definition)}
           </p>
-          {note}
+          {needsLanguage && <ChooseSubtitleLanguageNote id={noteId} />}
           {constrained ? (
             <p className="text-[0.8125rem] leading-relaxed text-amber-300/90">
               {constraintExplanation(t, effective)}
@@ -303,6 +305,7 @@ function DeviceSettingRow({
               effective={effective}
               value={value}
               disabled={disabled || locked || profileWide}
+              describedBy={needsLanguage ? noteId : undefined}
               onChange={onChange}
               onOpenPanel={onOpenPanel}
             />
@@ -378,6 +381,7 @@ interface DeviceSettingControlProps {
   effective: EffectiveSetting | undefined;
   value: unknown;
   disabled: boolean;
+  describedBy?: string;
   onChange: (key: SettingKey, value: unknown) => void;
   onOpenPanel?: (key: SettingKey) => void;
 }
@@ -395,6 +399,7 @@ function DeviceSettingControl({
   effective,
   value,
   disabled,
+  describedBy,
   onChange,
   onOpenPanel,
 }: DeviceSettingControlProps) {
@@ -496,6 +501,7 @@ function DeviceSettingControl({
       >
         <SelectTrigger
           aria-label={settingLabel(definition)}
+          aria-describedby={describedBy}
           className={cn("h-11 w-full text-base sm:h-9 sm:text-sm @lg:w-[220px]")}
         >
           <SelectValue />

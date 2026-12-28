@@ -68,7 +68,8 @@ export function LanguageSelect({
   children,
 }: LanguageSelectProps) {
   const t = useT();
-  const [entering, setEntering] = useState(false);
+  // 0 = closed. Each "Other…" counts up, so picking it again starts an empty entry.
+  const [entry, setEntry] = useState(0);
 
   return (
     <div className="w-full min-w-0 space-y-2">
@@ -78,10 +79,10 @@ export function LanguageSelect({
         onValueChange={(next) => {
           if (next === OTHER_VALUE) {
             // Keep the current selection; the free entry commits separately.
-            setEntering(true);
+            setEntry((count) => count + 1);
             return;
           }
-          setEntering(false);
+          setEntry(0);
           onValueChange(next);
         }}
       >
@@ -112,14 +113,15 @@ export function LanguageSelect({
         </SelectContent>
       </Select>
 
-      {entering && (
+      {entry > 0 && (
         <LanguageCodeEntry
+          key={entry}
           disabled={disabled}
           onCommit={(tag) => {
             onValueChange(tag);
-            setEntering(false);
+            setEntry(0);
           }}
-          onCancel={() => setEntering(false)}
+          onCancel={() => setEntry(0)}
         />
       )}
     </div>

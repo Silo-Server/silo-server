@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { LanguageCodeEntry } from "@/components/settings/LanguageSelect";
@@ -28,6 +28,20 @@ export function ChooseSubtitleLanguageDialog({
   const t = useT();
   const [entering, setEntering] = useState(false);
   const [saving, setSaving] = useState(false);
+  const other = useRef<HTMLButtonElement>(null);
+  // Opened a moment after the behavior list closes, once that list has returned
+  // focus to its control, so closing this one can return it there too.
+  const control = useRef<Element | null>(null);
+  const [settled, setSettled] = useState(false);
+  useEffect(() => {
+    const timer = setTimeout(() => setSettled(open));
+    return () => clearTimeout(timer);
+  }, [open]);
+
+  function stopEntering() {
+    setEntering(false);
+    other.current?.focus();
+  }
 
   function close() {
     setEntering(false);
@@ -47,8 +61,23 @@ export function ChooseSubtitleLanguageDialog({
   }
 
   return (
-    <Dialog open={open} onOpenChange={(next) => !next && !saving && close()}>
-      <DialogContent className="sm:max-w-sm" aria-describedby={undefined}>
+    <Dialog open={open && settled} onOpenChange={(next) => !next && !saving && close()}>
+      <DialogContent
+        className="sm:max-w-sm"
+        aria-describedby={undefined}
+        onOpenAutoFocus={() => {
+          control.current = document.activeElement;
+        }}
+        onCloseAutoFocus={(event) => {
+          event.preventDefault();
+          if (control.current instanceof HTMLElement) control.current.focus();
+        }}
+        onEscapeKeyDown={(event) => {
+          if (!entering) return;
+          event.preventDefault();
+          stopEntering();
+        }}
+      >
         <DialogHeader>
           <DialogTitle>{t("settings.subtitles.chooseLanguageTitle")}</DialogTitle>
         </DialogHeader>
@@ -72,6 +101,7 @@ export function ChooseSubtitleLanguageDialog({
           ))}
           <li className="border-border/50 mt-1 border-t pt-1">
             <Button
+              ref={other}
               type="button"
               variant="ghost"
               className="w-full justify-start"
@@ -86,7 +116,7 @@ export function ChooseSubtitleLanguageDialog({
           <LanguageCodeEntry
             disabled={saving}
             onCommit={(language) => void choose(language)}
-            onCancel={() => setEntering(false)}
+            onCancel={stopEntering}
           />
         )}
       </DialogContent>
@@ -95,10 +125,10 @@ export function ChooseSubtitleLanguageDialog({
 }
 
 /** Shown while Always on is set and no language applies. */
-export function ChooseSubtitleLanguageNote() {
+export function ChooseSubtitleLanguageNote({ id }: { id?: string }) {
   const t = useT();
   return (
-    <p className="text-[0.8125rem] leading-relaxed text-amber-300/90">
+    <p id={id} className="text-[0.8125rem] leading-relaxed text-amber-300/90">
       {t("settings.subtitles.chooseLanguageNote")}
     </p>
   );

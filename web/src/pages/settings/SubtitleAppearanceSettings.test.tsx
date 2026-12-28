@@ -83,6 +83,7 @@ it("asks for a language before Always on and saves both in one write", async () 
   await user.keyboard("{Escape}");
   await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
   expect(writes()).toEqual([]);
+  await waitFor(() => expect(screen.getByLabelText("Subtitle behavior")).toHaveFocus());
 
   const list = await pickAlwaysOn();
   expect(within(list).queryByRole("button", { name: "None" })).not.toBeInTheDocument();

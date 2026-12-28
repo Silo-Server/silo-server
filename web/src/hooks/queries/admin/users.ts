@@ -588,41 +588,42 @@ export function useUpdateAdminUserDeviceSetting() {
   });
 }
 
-/** Save Always on and its subtitle language on one device, both or neither. */
-export function useChooseAlwaysOnForAdminDevice() {
+/** Save Always on and its subtitle language at one level of an account, both or neither. */
+export function useChooseAlwaysOnForAdminUser() {
   const queryClient = useQueryClient();
   const authority = captureAdminSettingAuthority();
   return useMutation({
     ...adminSettingWriteOptions,
-    mutationFn: ({
+    mutationFn: async ({
       userId,
-      profileId,
-      deviceId,
+      identity,
       language,
     }: {
       userId: number;
-      profileId: string;
-      deviceId: string;
+      identity: AdminSettingIdentity;
       language: string;
     }) =>
       setAdminSettingValues(
         userId,
-        { scope: "profile_device", profileId, deviceId },
+        identity,
         {
           [SETTING_KEYS.PLAYBACK_SUBTITLE_LANGUAGE]: language,
           [SETTING_KEYS.PLAYBACK_SUBTITLE_MODE]: "always",
         },
         authority,
       ),
-    onSuccess: (_stored, variables) => {
-      toast.success(t("web.admin.common.users.deviceOverrideUpdated"));
-      invalidateAdminDeviceCaches(queryClient, variables.userId, authority);
-      queryClient.invalidateQueries({
-        queryKey: adminKeys.deviceDetail(variables.userId, variables.deviceId),
-      });
+    onSuccess: async (stored, variables) => {
+      toast.success(t("web.admin.common.users.settingUpdated"));
+      // As for a single device write, so the next edit can't start from the old rows.
+      const settingsKey = adminUserSettingValuesKey(authority, variables.userId);
+      await queryClient.cancelQueries({ queryKey: settingsKey });
+      queryClient.setQueryData<AdminSettingValueRow[]>(settingsKey, (rows) =>
+        rows ? stored.reduce(withSavedSettingRow, rows) : rows,
+      );
+      invalidateAfterPreferenceWrite(queryClient, authority, variables.userId, variables.identity);
     },
     onError: (err) => {
-      toastSettingWriteError(err, t("web.admin.common.users.deviceOverrideSaveFailed"));
+      toastSettingWriteError(err, t("web.admin.common.users.settingSaveFailed"));
     },
   });
 }

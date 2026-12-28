@@ -1,4 +1,4 @@
-import { useMemo, useState, type ReactNode } from "react";
+import { useId, useMemo, useState } from "react";
 // useMemo is used by DeviceProfileTabs to memoize the conflict + anomaly
 // maps; useState by the tab-active state.
 import {
@@ -158,8 +158,8 @@ export interface DeviceOverrideRowProps {
    * row's `setting.value` is already that value.
    */
   inherited?: InheritedValue | null;
-  /** Shown below the description. */
-  note?: ReactNode;
+  /** Always on with no subtitle language to choose by. */
+  needsLanguage?: boolean;
   onChange: (setting: AdminDeviceSetting, value: string) => void;
   /**
    * Open the editor for a JSON-shaped setting. The parent decides which
@@ -176,12 +176,13 @@ export function DeviceOverrideRow({
   isOverride,
   anomaly = null,
   inherited = null,
-  note,
+  needsLanguage = false,
   onChange,
   onEditJson,
   onReset,
 }: DeviceOverrideRowProps) {
   const t = useT();
+  const noteId = useId();
   const definition = getSettingDefinition(setting.key);
   // Object-valued settings have no inline widget: they open a bespoke panel
   // (subtitle appearance) or the raw JSON editor.
@@ -245,7 +246,7 @@ export function DeviceOverrideRow({
             {settingDescription(definition)}
           </p>
         )}
-        {note}
+        {needsLanguage && <ChooseSubtitleLanguageNote id={noteId} />}
         <div className="text-muted-foreground pt-0.5 text-[0.71875rem]">
           <span className="text-foreground/80">
             {formatSettingValue(setting.key, setting.value)}
@@ -291,6 +292,7 @@ export function DeviceOverrideRow({
           </Button>
         ) : (
           <RegistrySettingControl
+            aria-describedby={needsLanguage ? noteId : undefined}
             definition={definition}
             value={setting.value}
             disabled={disabled}
@@ -686,11 +688,9 @@ export function DeviceProfileTabs({
               inherited={inherited}
               anomaly={anomaliesByKey.get(setting.key) ?? null}
               disabled={updatePending || isEditPending(setting)}
-              note={
+              needsLanguage={
                 setting.key === SETTING_KEYS.PLAYBACK_SUBTITLE_MODE &&
-                alwaysOnNeedsLanguage(applied.mode, applied.language) && (
-                  <ChooseSubtitleLanguageNote />
-                )
+                alwaysOnNeedsLanguage(applied.mode, applied.language)
               }
               onChange={(target, value) => {
                 if (

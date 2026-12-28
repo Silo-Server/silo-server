@@ -23,6 +23,7 @@ interface RegistrySettingControlProps {
   definition: SettingDisplay;
   value: string;
   disabled?: boolean;
+  "aria-describedby"?: string;
   onChange: (value: string) => void;
 }
 
@@ -57,6 +58,7 @@ export function RegistrySettingControl({
   definition,
   value,
   disabled = false,
+  "aria-describedby": ariaDescribedBy,
   onChange,
 }: RegistrySettingControlProps) {
   const t = useT();
@@ -100,7 +102,10 @@ export function RegistrySettingControl({
       onValueChange={(nextValue) => onChange(nextValue === EMPTY_SELECT_VALUE ? "" : nextValue)}
       disabled={disabled}
     >
-      <SelectTrigger className="w-full min-w-[180px] sm:w-[220px]">
+      <SelectTrigger
+        aria-describedby={ariaDescribedBy}
+        className="w-full min-w-[180px] sm:w-[220px]"
+      >
         <SelectValue />
       </SelectTrigger>
       <SelectContent>

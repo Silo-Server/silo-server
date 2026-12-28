@@ -157,7 +157,7 @@ function PlaybackField({
   value,
   disabled,
   hint,
-  note,
+  needsLanguage = false,
   onChange,
   children,
 }: {
@@ -165,11 +165,12 @@ function PlaybackField({
   value: string;
   disabled?: boolean;
   hint?: string;
-  note?: ReactNode;
+  needsLanguage?: boolean;
   onChange: (value: string) => void;
   children: ReactNode;
 }) {
   const controlId = useId();
+  const noteId = useId();
 
   return (
     <div className="flex flex-col gap-1.5">
@@ -177,13 +178,17 @@ function PlaybackField({
         {label}
       </Label>
       <Select value={value} onValueChange={onChange} disabled={disabled}>
-        <SelectTrigger id={controlId} className="w-full">
+        <SelectTrigger
+          id={controlId}
+          aria-describedby={needsLanguage ? noteId : undefined}
+          className="w-full"
+        >
           <SelectValue />
         </SelectTrigger>
         <SelectContent>{children}</SelectContent>
       </Select>
       {hint && <p className="text-muted-foreground text-xs leading-tight">{hint}</p>}
-      {note}
+      {needsLanguage && <ChooseSubtitleLanguageNote id={noteId} />}
     </div>
   );
 }
@@ -483,14 +488,11 @@ function LibraryCard({
             <PlaybackField
               label={t("web.settings.library.subtitleBehavior")}
               value={editorState.subtitleMode}
-              disabled={playbackPending}
+              // Until its own values load, whether a language applies here is unknown.
+              disabled={playbackPending || !effective}
               hint={getProfileDefaultSubtitleModeHint(profileDefaults.subtitleMode)}
               onChange={(value) => handlePlaybackChange("subtitleMode", value)}
-              note={
-                alwaysOnNeedsLanguage(appliedMode, appliedLanguage) && (
-                  <ChooseSubtitleLanguageNote />
-                )
-              }
+              needsLanguage={alwaysOnNeedsLanguage(appliedMode, appliedLanguage)}
             >
               <SelectItem value={INHERIT_VALUE}>
                 {buildInheritedSubtitleModeLabel(profileDefaults.subtitleMode)}
