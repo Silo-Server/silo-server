@@ -36837,7 +36837,7 @@
             "type": "boolean"
           },
           "count_only": {
-            "description": "True for an answer to count_only: title_count, movie_count and series_count are set, counting every title the rule selects, one with no file to play included; every other count is 0 and slots is empty",
+            "description": "True for an answer to count_only: title_count, movie_count and series_count are set, counting every title the rule selects, one with no file to play included and versions not applied; every other count is 0 and slots is empty",
             "type": "boolean"
           },
           "episode_count": {
@@ -36907,7 +36907,7 @@
             "type": "string"
           },
           "total_title_count": {
-            "description": "The movies and series the rule selects in all, counted without the 50,000 bound; sent with a truncated preview, and absent from one whose count could not be made. Files past the bound are not counted",
+            "description": "The movies and series the rule selects in all, counted without the 50,000 bound and without applying versions; sent with a truncated preview, and absent from one whose count could not be made. Files past the bound are not counted",
             "format": "int64",
             "minimum": 0,
             "type": "integer"
@@ -36954,7 +36954,7 @@
             "type": "string"
           },
           "count_only": {
-            "description": "Count the titles the rule selects and lay nothing out: one catalog statement, for a count that follows a form as it is edited. Send one at a time",
+            "description": "Count the titles the rule selects, without applying versions, and lay nothing out: one catalog statement, for a count that follows a form as it is edited. Send one at a time",
             "type": "boolean"
           },
           "episodes": {
@@ -36998,11 +36998,20 @@
           },
           "selector": {
             "$ref": "#/components/schemas/AdminTVScheduleSelector",
-            "description": "Deprecated: the earlier shape, still stored and played as it was. Refused together with sources or filter"
+            "description": "Deprecated: the earlier shape, still stored and played as it was. Refused together with sources, filter, episodes, versions or rotation"
           },
           "sources": {
             "$ref": "#/components/schemas/AdminTVScheduleSources",
             "description": "Where the titles come from; omitted, the whole catalog"
+          },
+          "versions": {
+            "description": "Which movies and episodes play by the versions they have in the libraries kept, judged for each movie and each episode. any, the default: all. skip_4k_only: leave out those that exist only in 4K. has_4k: only those with a version in 4K. It chooses what is scheduled, not the version a viewer gets",
+            "enum": [
+              "any",
+              "skip_4k_only",
+              "has_4k"
+            ],
+            "type": "string"
           }
         },
         "required": [
@@ -37164,6 +37173,15 @@
           },
           "sources": {
             "$ref": "#/components/schemas/AdminTVScheduleSourcesRead"
+          },
+          "versions": {
+            "description": "Which movies and episodes play by the versions they have; absent, any",
+            "enum": [
+              "any",
+              "skip_4k_only",
+              "has_4k"
+            ],
+            "type": "string"
           }
         },
         "required": [
@@ -37220,11 +37238,20 @@
           },
           "selector": {
             "$ref": "#/components/schemas/AdminTVScheduleSelector",
-            "description": "Deprecated: the earlier shape, still stored and played as it was. Refused together with sources or filter"
+            "description": "Deprecated: the earlier shape, still stored and played as it was. Refused together with sources, filter, episodes, versions or rotation"
           },
           "sources": {
             "$ref": "#/components/schemas/AdminTVScheduleSources",
             "description": "Where the titles come from; omitted, the whole catalog"
+          },
+          "versions": {
+            "description": "Which movies and episodes play by the versions they have in the libraries kept, judged for each movie and each episode. any, the default: all. skip_4k_only: leave out those that exist only in 4K. has_4k: only those with a version in 4K. It chooses what is scheduled, not the version a viewer gets",
+            "enum": [
+              "any",
+              "skip_4k_only",
+              "has_4k"
+            ],
+            "type": "string"
           }
         },
         "required": [
