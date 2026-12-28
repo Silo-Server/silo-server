@@ -419,7 +419,9 @@ export function useMyMediaRequests(
     refetchOnWindowFocus?: boolean;
   } = {},
 ) {
-  const person = useRequestsPerson();
+  const auth = useOptionalAuth();
+  const profile = auth?.profile ?? null;
+  const person = personId(auth?.user ?? null, profile);
   const key = listParamsKey(params);
   const { blockedProfile = false, enabled = true, pollDownloads = true, ...refetch } = options;
   return useQuery({
@@ -427,7 +429,14 @@ export function useMyMediaRequests(
     // Once both stop reading it, a future block must confirm the list again.
     queryKey: requestKeys.mine(person, blockedProfile ? { ...key, blockedProfile } : key),
     ...(blockedProfile && { gcTime: 0 }),
-    queryFn: (query) => listMyMediaRequestsV2(params, blockedProfile ? query.signal : undefined),
+    queryFn: async (query) => {
+      if (!blockedProfile) return listMyMediaRequestsV2(params);
+      if (!profile?.id) return [];
+      const rows = await listMyMediaRequestsV2(params, query.signal);
+      // The server applies policy at list time. Keep the restricted cache
+      // profile-scoped even when the cached status and list disagree.
+      return rows.filter((row) => row.requested_by_profile_id === profile.id);
+    },
     enabled,
     staleTime: REQUESTS_STALE_TIME,
     ...refetch,

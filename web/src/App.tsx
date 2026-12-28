@@ -425,17 +425,10 @@ export function RequireRequestsEnabled({
   const t = useT();
   const status = useRequestFeatureStatus();
   const access = requestsAccess(status.data);
-  if (status.isError && !status.data) {
-    return (
-      <div className="flex flex-col items-start gap-3 p-8" role="alert">
-        <p className="text-sm">{loadErrorDescription(status.error)}</p>
-        <Button variant="outline" size="sm" onClick={() => void status.refetch()}>
-          {t("common.tryAgain")}
-        </Button>
-      </div>
-    );
-  }
-  if (access === "unknown") {
+  const blocked = access === "blocked";
+  const canRetry = status.isError && (access === "unknown" || blocked);
+  const checkingBlockedTitle = blocked && !allowBlockedProfile && status.isFetching;
+  if (!canRetry && (access === "unknown" || checkingBlockedTitle)) {
     return (
       <div className="p-8" role="status" aria-live="polite">
         <span className="sr-only">{t("web.common.shell.loadingRequestAvailability")}</span>
@@ -443,10 +436,27 @@ export function RequireRequestsEnabled({
       </div>
     );
   }
-  if (access === "off" || (access === "blocked" && !allowBlockedProfile)) {
+  if (!canRetry && (access === "off" || (blocked && !allowBlockedProfile))) {
     return <Navigate to="/" replace />;
   }
-  return <>{children}</>;
+  return (
+    <>
+      {canRetry && (
+        <div className="flex flex-col items-start gap-3 p-8" role="alert">
+          <p className="text-sm">{loadErrorDescription(status.error)}</p>
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={status.isFetching}
+            onClick={() => void status.refetch()}
+          >
+            {t("common.tryAgain")}
+          </Button>
+        </div>
+      )}
+      {(access === "allowed" || (blocked && allowBlockedProfile)) && children}
+    </>
+  );
 }
 
 /**

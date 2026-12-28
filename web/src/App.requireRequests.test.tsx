@@ -60,6 +60,10 @@ const household = (requestsAllowed: boolean) => ({
   ...listProfilesOk,
   items: [{ ...listProfilesOk.items[0], id: "p-1", requests_allowed: requestsAllowed }],
 });
+const ownRequests = listMyRequestsOk.items.map((item) => ({
+  ...item,
+  requested_by_profile_id: "p-1",
+}));
 
 function person(
   userId: number,
@@ -106,6 +110,7 @@ function Shell() {
   return (
     <>
       {shown && <Link to="/real-hub">Requests entry</Link>}
+      <Link to="/title">Title link</Link>
       {discoveryEnabled && <p>search offers requests</p>}
     </>
   );
@@ -249,7 +254,7 @@ describe("Requests while access is checked", () => {
   it("does not list the entry for another blocked profile's requests", async () => {
     answer(STATUS, profileBlocked);
     answer(PROFILES, household(false));
-    answer(MINE, { items: listMyRequestsOk.items });
+    answer(MINE, { items: ownRequests });
     const app = load("/requests");
     await screen.findByText("hub");
     await waitFor(() => expect(app.queryClient.isFetching()).toBe(0));
@@ -367,9 +372,77 @@ describe("Requests while access is checked", () => {
     expect(entry()).toBeInTheDocument();
 
     previousRefresh.answer({ items: [] });
-    nextMine.answer({ items: listMyRequestsOk.items });
-    await waitFor(() => expect(ownList()?.data).toHaveLength(listMyRequestsOk.items.length));
+    nextMine.answer({ items: ownRequests });
+    await waitFor(() => expect(ownList()?.data).toHaveLength(ownRequests.length));
     expect(entry()).toBeInTheDocument();
+  });
+
+  it("keeps the blocked sidebar and first hub open scoped to the active profile", async () => {
+    const [own, other] = ownRequests;
+    if (!own || !other) throw new Error("Expected two requests in the fixture");
+    const ownRow = { ...own, title: "Active profile request" };
+    const otherRow = { ...other, title: "Other profile request", requested_by_profile_id: "p-2" };
+    answer(STATUS, profileBlocked);
+    answer(PROFILES, household(false));
+    answer(MINE, { items: [ownRow] });
+    const app = load("/");
+    const mine = { queryKey: requestKeys.mineAll(), type: "active" } as const;
+    const cache = () => app.queryClient.getQueryCache().findAll(mine)[0]?.state.data;
+    await waitFor(() => expect(cache()).toEqual([expect.objectContaining({ id: ownRow.id })]));
+
+    // The list refresh sees the temporary unblock before the status does.
+    answer(MINE, { items: [otherRow, ownRow] });
+    await act(() => app.queryClient.invalidateQueries(mine));
+    expect.soft(cache()).toEqual([expect.objectContaining({ id: ownRow.id })]);
+
+    // The server has reblocked the profile. Its next response is still pending.
+    const reblocked = hold(MINE);
+    act(() => void app.queryClient.invalidateQueries(mine));
+    fireEvent.click(await screen.findByText("Requests entry"));
+    expect(await screen.findByText(ownRow.title)).toBeInTheDocument();
+    expect(screen.queryByText(otherRow.title)).not.toBeInTheDocument();
+    reblocked.answer({ items: [ownRow] });
+  });
+
+  it.each([
+    ["the hub", "/real-hub", "Discover"],
+    ["a title", "/", "title page"],
+  ])("offers a retry on %s after the unblock refresh fails", async (_, path, target) => {
+    answer(STATUS, profileBlocked);
+    answer(PROFILES, household(false));
+    answer(MINE, { items: [] });
+    const app = load(path);
+    const status = { queryKey: requestKeys.status() };
+    await waitFor(() =>
+      expect(app.queryClient.getQueryCache().findAll(status)[0]?.state.status).toBe("success"),
+    );
+
+    answer(PROFILES, household(true));
+    const failedRefresh = hold(STATUS);
+    act(() => {
+      void app.queryClient.invalidateQueries({ queryKey: profileKeys.list() });
+      void app.queryClient.invalidateQueries(status);
+    });
+    await waitFor(() =>
+      expect(
+        app.queryClient.getQueryData<{ profiles: Profile[] }>(profileKeys.list())?.profiles[0]
+          ?.requests_allowed,
+      ).toBe(true),
+    );
+    if (path === "/") {
+      fireEvent.click(screen.getByText("Title link"));
+      expect(await screen.findByRole("status")).toHaveTextContent("Loading");
+    }
+    failedRefresh.fail();
+    const retry = await tryAgain();
+    expect(screen.queryByText(target)).not.toBeInTheDocument();
+    if (path === "/real-hub") expect(screen.getByText(BLOCKED_HUB)).toBeInTheDocument();
+
+    const refreshed = hold(STATUS);
+    fireEvent.click(retry);
+    expect(screen.queryByText(target)).not.toBeInTheDocument();
+    refreshed.answer(allowed);
+    expect(await screen.findByText(target)).toBeInTheDocument();
   });
 
   describe.each([
@@ -434,7 +507,7 @@ describe("Requests while access is checked", () => {
     localStorage.clear();
     answer(STATUS, profileBlocked);
     answer(PROFILES, household(false));
-    answer(MINE, { items: listMyRequestsOk.items });
+    answer(MINE, { items: ownRequests });
     load("/requests");
     expect(await screen.findByText("Requests entry")).toBeInTheDocument();
     expect(screen.getByText("hub")).toBeInTheDocument();
