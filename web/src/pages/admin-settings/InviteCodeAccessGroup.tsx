@@ -2,6 +2,7 @@ import { useId, useState } from "react";
 import type { FormEvent, ReactNode } from "react";
 
 import type { AccessGroup } from "@/api/types";
+import { readableErrorText } from "@/api/v2/request";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -18,11 +19,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import {
-  inviteCodeErrorText,
-  useSetInviteCodeAccessGroup,
-  type InviteCode,
-} from "@/hooks/queries/admin/inviteCodes";
+import { useSetInviteCodeAccessGroup, type InviteCode } from "@/hooks/queries/admin/inviteCodes";
 import { useT } from "@/i18n";
 import { cn } from "@/lib/utils";
 
@@ -229,7 +226,7 @@ export function ChangeInviteCodeGroupDialog({
             )}
             {change.isError && (
               <p role="alert" className="text-destructive text-sm break-words">
-                {inviteCodeErrorText(
+                {readableErrorText(
                   change.error,
                   t("web.admin.settings.hooks.inviteCodes.updateFailed"),
                 )}

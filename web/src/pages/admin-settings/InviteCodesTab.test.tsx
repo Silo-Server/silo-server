@@ -4,7 +4,6 @@ import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter } from "react-router";
 
-import { V2ProblemError } from "@/api/v2/request";
 import InviteCodesTab from "./InviteCodesTab";
 
 const mocks = vi.hoisted(() => ({ v2: vi.fn(), groups: vi.fn() }));
@@ -127,30 +126,6 @@ it("clears a code's group with null, and drops a refusal once the choice changes
   expect(sentBody(UPDATE)).toEqual({ access_group_id: null });
   await pickGroup("Guests");
   expect(within(dialog).queryByText("refused by the server")).not.toBeInTheDocument();
-});
-
-it("says that the chosen group no longer exists", async () => {
-  update = () =>
-    Promise.reject(
-      new V2ProblemError(UPDATE, {
-        type: "https://siloserver.org/problems/validation_failed",
-        title: "Validation failed",
-        status: 422,
-        detail: "The request did not pass validation; see errors.",
-        errors: [
-          {
-            location: "body.access_group_id",
-            code: "invalid",
-            detail: "Access group does not exist.",
-          },
-        ],
-      } as never),
-    );
-  renderTab();
-  const dialog = await openChangeDialog();
-  await pickGroup("Family (default)");
-  await userEvent.click(within(dialog).getByRole("button", { name: "Save" }));
-  expect(await within(dialog).findByText("Access group does not exist.")).toBeInTheDocument();
 });
 
 it("reopens on the code's own group, without the last refusal", async () => {

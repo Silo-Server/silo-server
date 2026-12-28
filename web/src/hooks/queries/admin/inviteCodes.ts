@@ -1,11 +1,5 @@
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import {
-  problemFieldDetail,
-  readableErrorText,
-  v2,
-  V2ProblemError,
-  type V2Result,
-} from "@/api/v2/request";
+import { v2, type V2Result } from "@/api/v2/request";
 import type {
   CreateInviteCodeRequest,
   UpdateInviteCodeRequest,
@@ -53,15 +47,6 @@ export function useInviteCodeGroupsSupport() {
   };
 }
 
-/** The text for a refused save; a group that no longer exists is named as the cause. */
-export function inviteCodeErrorText(error: unknown, fallback: string): string {
-  const groupError =
-    error instanceof V2ProblemError
-      ? error.problem.errors?.find(({ location }) => location === "body.access_group_id")
-      : undefined;
-  return groupError ? problemFieldDetail(groupError) : readableErrorText(error, fallback);
-}
-
 export function useCreateInviteCode() {
   const queryClient = useQueryClient();
   return useMutation({
@@ -76,7 +61,9 @@ export function useCreateInviteCode() {
       queryClient.invalidateQueries({ queryKey: adminKeys.inviteCodes() });
     },
     onError: (err, body) => {
-      toast.error(inviteCodeErrorText(err, t("web.admin.settings.hooks.inviteCodes.createFailed")));
+      toast.error(
+        err instanceof Error ? err.message : t("web.admin.settings.hooks.inviteCodes.createFailed"),
+      );
       // The chosen group may be gone.
       if (body.access_group_id) void queryClient.invalidateQueries({ queryKey: accessGroupsKey() });
     },
