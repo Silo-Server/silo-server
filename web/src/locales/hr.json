@@ -29773,7 +29773,7 @@
   "web.admin.common.libraryEditor.advanced.dialogueAskWithProviderDescription": [
     {
       "type": 0,
-      "value": "Kad netko pokrene epizodu, pauzira epizodu ili film ili otvori Catch me up, Silo šalje tekst titlova iz tog naslova i ranijih epizoda koje sažima, zajedno s opisima tih epizoda, pružatelju tekstnog AI-ja postavljenom u AI uslugama (trenutačno "
+      "value": "Omogućuje AI sažetke i odgovore za ovu medijateku. Kad gledatelji gledaju sadržaj ili koriste Understory, Silo šalje tekst titlova, opise epizoda i njihova pitanja pružatelju "
     },
     {
       "type": 1,
@@ -29781,39 +29781,19 @@
     },
     {
       "type": 0,
-      "value": "). Silo izrađuje sažetke, prevodi ih na jezik aplikacije gledatelja i sprema ih na ovaj poslužitelj. Kad gledatelj postavi pitanje u kartici Ask, Silo istom pružatelju šalje pitanje i tekst titlova do mjesta na kojem se gledatelj nalazi u tom naslovu i njegovim ranijim epizodama. Silo ne sprema pitanje ni odgovor. Just said radi i bez ovoga."
+      "value": "."
     }
   ],
   "web.admin.common.libraryEditor.advanced.dialogueAskWithProviderUnnamedDescription": [
     {
       "type": 0,
-      "value": "Kad netko pokrene epizodu, pauzira epizodu ili film ili otvori Catch me up, Silo šalje tekst titlova iz tog naslova i ranijih epizoda koje sažima, zajedno s opisima tih epizoda, pružatelju tekstnog AI-ja postavljenom u AI uslugama. Silo izrađuje sažetke, prevodi ih na jezik aplikacije gledatelja i sprema ih na ovaj poslužitelj. Kad gledatelj postavi pitanje u kartici Ask, Silo istom pružatelju šalje pitanje i tekst titlova do mjesta na kojem se gledatelj nalazi u tom naslovu i njegovim ranijim epizodama. Silo ne sprema pitanje ni odgovor. Just said radi i bez ovoga."
+      "value": "Omogućuje AI sažetke i odgovore za ovu medijateku. Kad gledatelji gledaju sadržaj ili koriste Understory, Silo šalje tekst titlova, opise epizoda i njihova pitanja pružatelju tekstnog AI-ja postavljenom u AI uslugama."
     }
   ],
   "web.admin.common.libraryEditor.advanced.dialogueProcessing": [
     {
       "type": 0,
-      "value": "Obrada dijaloga"
-    }
-  ],
-  "web.admin.common.libraryEditor.advanced.dialogueProcessingDescription": [
-    {
-      "type": 0,
-      "value": "Kad netko pokrene epizodu, pauzira epizodu ili film ili otvori „Podsjeti me“, Silo šalje tekst titlova tog naslova i ranijih epizoda koje sažima, uz opise tih epizoda, pružatelju tekstnog AI-ja postavljenom u AI uslugama (trenutačno "
-    },
-    {
-      "type": 1,
-      "value": "provider"
-    },
-    {
-      "type": 0,
-      "value": "). Silo zatim piše sažetke, prevodi ih na jezik aplikacije gledatelja i sprema ih na ovaj poslužitelj. „Upravo rečeno“ radi i bez ovoga."
-    }
-  ],
-  "web.admin.common.libraryEditor.advanced.dialogueProcessingDescriptionNoProvider": [
-    {
-      "type": 0,
-      "value": "Kad netko pokrene epizodu, pauzira epizodu ili film ili otvori „Podsjeti me“, Silo šalje tekst titlova tog naslova i ranijih epizoda koje sažima, uz opise tih epizoda, pružatelju tekstnog AI-ja postavljenom u AI uslugama. Silo zatim piše sažetke, prevodi ih na jezik aplikacije gledatelja i sprema ih na ovaj poslužitelj. „Upravo rečeno“ radi i bez ovoga."
+      "value": "Understory"
     }
   ],
   "web.admin.common.libraryEditor.advanced.dialogueProcessingNoProviderEnabled": [
@@ -55864,13 +55844,13 @@
   "web.admin.insights.ai.feature.dialogueAsk": [
     {
       "type": 0,
-      "value": "Watch Companion Ask"
+      "value": "Understory: Pitaj"
     }
   ],
   "web.admin.insights.ai.feature.dialogueRecap": [
     {
       "type": 0,
-      "value": "Sažeci za Watch Companion"
+      "value": "Understory: sažeci"
     }
   ],
   "web.admin.insights.ai.feature.embeddings": [
@@ -77982,7 +77962,7 @@
   "web.admin.settings.ai.companionModel.title": [
     {
       "type": 0,
-      "value": "Model za Watch Companion"
+      "value": "Model za Understory"
     }
   ],
   "web.admin.settings.ai.embeddingProvider.connect": [
@@ -78073,6 +78053,12 @@
       "value": "Na zahtjev prevodi postojeći zapis titlova na drugi jezik."
     }
   ],
+  "web.admin.settings.ai.features.understory": [
+    {
+      "type": 0,
+      "value": "Understory"
+    }
+  ],
   "web.admin.settings.ai.features.viewerTranslation": [
     {
       "type": 0,
@@ -78106,7 +78092,7 @@
   "web.admin.settings.ai.features.watchCompanionDescription": [
     {
       "type": 0,
-      "value": "Gledateljima u reproduktoru daje „Upravo rečeno“ s posljednjim izgovorenim recima, bez AI-ja. Sažeci i pitanja u kartici „Pitaj“ zahtijevaju i tekstni model te uključenu opciju „Obrada dijaloga“ u postavkama svake medijateke."
+      "value": "Prikazuje sažetke priče, posljednje izgovorene retke i odgovore na pitanja. AI koristi samo u medijatekama u kojima je uključen i Understory."
     }
   ],
   "web.admin.settings.ai.jobs.embeddings": [
@@ -86847,6 +86833,20 @@
     {
       "type": 0,
       "value": ")."
+    }
+  ],
+  "web.admin.settings.playback.hwAccel.outOfReach": [
+    {
+      "type": 0,
+      "value": "Pronađena je grafička kartica "
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": ", ali Silo je ne može koristiti."
     }
   ],
   "web.admin.settings.playback.hwAccel.software": [
@@ -175363,6 +175363,30 @@
       "value": "Transkodiranje"
     }
   ],
+  "web.player.info.diskBuffer": [
+    {
+      "type": 0,
+      "value": "Međuspremnik na disku"
+    }
+  ],
+  "web.player.info.diskBufferValue": [
+    {
+      "type": 1,
+      "value": "size"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": " unaprijed"
+    }
+  ],
   "web.player.info.droppedFrames": [
     {
       "type": 0,
@@ -191267,6 +191291,24 @@
       "value": "Sprema se samo u ovom pregledniku. Ostali preglednici i aplikacije zadržavaju vlastiti odabir."
     }
   ],
+  "web.settings.playback.browser.diskBufferDescription": [
+    {
+      "type": 0,
+      "value": "Zadržite međuspremnik videozapisa na disku kako bi premotavanje unutar njega bilo brže, a reprodukcija se nastavila ako se veza uspori ili prekine. Briše se kada reprodukcija završi, a neke datoteke koriste manji međuspremnik ili ga uopće ne koriste. Primjenjuje se od sljedećeg videozapisa koji pokrenete."
+    }
+  ],
+  "web.settings.playback.browser.diskBufferLabel": [
+    {
+      "type": 0,
+      "value": "Međuspremnik na disku"
+    }
+  ],
+  "web.settings.playback.browser.diskBufferOff": [
+    {
+      "type": 0,
+      "value": "Isključeno"
+    }
+  ],
   "web.settings.playback.browser.title": [
     {
       "type": 0,
@@ -196700,10 +196742,126 @@
       "value": "Izradite administratorski račun"
     }
   ],
+  "web.setup.ai.descriptionsDescription": [
+    {
+      "type": 0,
+      "value": "Dodaje gumb „Prevedi“ na stranice naslova kada opis nije na jeziku osobe koja ga gleda."
+    }
+  ],
+  "web.setup.ai.finishAnyway": [
+    {
+      "type": 0,
+      "value": "Dovrši bez čekanja"
+    }
+  ],
+  "web.setup.ai.lede": [
+    {
+      "type": 0,
+      "value": "Povežite OpenAI, Gemini ili pružatelja kojeg sami pokrećete, kao što je Ollama, a zatim odaberite za što će ga Silo koristiti. Ovaj je korak neobavezan; možete ga postaviti ili promijeniti kasnije u odjeljku Admin."
+    }
+  ],
+  "web.setup.ai.modelRequired": [
+    {
+      "type": 0,
+      "value": "Odaberite model."
+    }
+  ],
+  "web.setup.ai.modelsTitle": [
+    {
+      "type": 0,
+      "value": "Modeli koji će se koristiti"
+    }
+  ],
+  "web.setup.ai.providerNone": [
+    {
+      "type": 0,
+      "value": "Nijedan pružatelj nije povezan. Postavljanje možete dovršiti i bez njega."
+    }
+  ],
+  "web.setup.ai.providerTitle": [
+    {
+      "type": 0,
+      "value": "Pružatelj umjetne inteligencije"
+    }
+  ],
+  "web.setup.ai.recommendationsDescription": [
+    {
+      "type": 0,
+      "value": "Predlaže naslove na temelju onoga što svaka osoba gleda, a prijedlozi se pripremaju preko noći. Pružatelj dobiva naziv, žanrove, glumce i opis svakog naslova, ali ne i tko je što gledao."
+    }
+  ],
+  "web.setup.ai.removeProvider": [
+    {
+      "type": 0,
+      "value": "Ukloni "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "web.setup.ai.restartNote": [
+    {
+      "type": 0,
+      "value": "Kad se postavljanje dovrši, Silo se na nekoliko sekundi ponovno pokreće. Skeniranje koje je u tijeku zatim se nastavlja."
+    }
+  ],
+  "web.setup.ai.restartingBody": [
+    {
+      "type": 0,
+      "value": "Silo se ponovno pokreće kako bi primijenio vaše postavke. Postavljanje će se dovršiti kada se vrati."
+    }
+  ],
+  "web.setup.ai.restartingTitle": [
+    {
+      "type": 0,
+      "value": "Primjena vaših postavki"
+    }
+  ],
+  "web.setup.ai.title": [
+    {
+      "type": 0,
+      "value": "Značajke umjetne inteligencije"
+    }
+  ],
+  "web.setup.choices.addressHint": [
+    {
+      "type": 0,
+      "value": "Za poveznice u pozivnicama, e-porukama i obavijestima; ostavite prazno ako ga koristite samo kod kuće. Ovime se Silo ne otvara prema internetu; to čine vaša domena ili obrnuti proxy."
+    }
+  ],
+  "web.setup.choices.addressInvalid": [
+    {
+      "type": 0,
+      "value": "Unesite punu adresu, kao što je https://silo.example.com."
+    }
+  ],
+  "web.setup.choices.addressLabel": [
+    {
+      "type": 0,
+      "value": "Web-adresa izvan kuće"
+    }
+  ],
+  "web.setup.choices.addressUse": [
+    {
+      "type": 0,
+      "value": "Koristi "
+    },
+    {
+      "type": 1,
+      "value": "address"
+    }
+  ],
   "web.setup.choices.finish": [
     {
       "type": 0,
       "value": "Dovrši postavljanje"
+    }
+  ],
+  "web.setup.choices.jellyfinDescription": [
+    {
+      "type": 0,
+      "value": "Aplikacije izrađene za Jellyfin, kao što su Infuse i Swiftfin, mogu se prijaviti i reproducirati sadržaj sa Sila. Zadano je uključeno; aplikacije Silo to ne trebaju."
     }
   ],
   "web.setup.choices.lede": [
@@ -196730,16 +196888,34 @@
       "value": "Preskači uvode i odjavne špice"
     }
   ],
+  "web.setup.choices.pushAllow": [
+    {
+      "type": 0,
+      "value": "Dopusti"
+    }
+  ],
+  "web.setup.choices.pushDeny": [
+    {
+      "type": 0,
+      "value": "Ne dopusti"
+    }
+  ],
   "web.setup.choices.pushDescription": [
     {
       "type": 0,
-      "value": "Šalje obavijesti aplikacijama za iOS i Android putem posredničke usluge Silo."
+      "value": "Kako bi došao do aplikacija za iOS i Android, Silo šalje zahtjev preko posrednika za push obavijesti projekta Silo, a zatim preko Applea ili Googlea. Posrednik nikada ne prima naslove, tekst poruka ni imena. Aplikacija sadržaj preuzima s vašeg vlastitog poslužitelja."
     }
   ],
-  "web.setup.choices.pushLabel": [
+  "web.setup.choices.pushRequired": [
     {
       "type": 0,
-      "value": "Obavijesti na mobilnim uređajima"
+      "value": "Odaberite želite li dopustiti obavijesti na telefonu i tabletu."
+    }
+  ],
+  "web.setup.choices.pushTitle": [
+    {
+      "type": 0,
+      "value": "Dopustiti obavijesti na telefonu i tabletu?"
     }
   ],
   "web.setup.choices.reload": [
@@ -197274,61 +197450,6 @@
       "value": "Dodajte svoje medije"
     }
   ],
-  "web.setup.media.add": [
-    {
-      "type": 6,
-      "value": "count",
-      "options": {
-        "one": {
-          "value": [
-            {
-              "type": 0,
-              "value": "Dodaj "
-            },
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": " medijateku"
-            }
-          ]
-        },
-        "few": {
-          "value": [
-            {
-              "type": 0,
-              "value": "Dodaj "
-            },
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": " medijateke"
-            }
-          ]
-        },
-        "other": {
-          "value": [
-            {
-              "type": 0,
-              "value": "Dodaj "
-            },
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": " medijateka"
-            }
-          ]
-        }
-      },
-      "offset": 0,
-      "pluralType": "cardinal"
-    }
-  ],
   "web.setup.media.addFailed": [
     {
       "type": 0,
@@ -197537,6 +197658,12 @@
       "value": "path"
     }
   ],
+  "web.setup.playback.about": [
+    {
+      "type": 0,
+      "value": "Većina se datoteka reproducira kakva jest. Kada uređaj ne može reproducirati neku datoteku, Silo je pretvara dok gledate. Grafička kartica to znatno ubrzava."
+    }
+  ],
   "web.setup.playback.allow4kDescription": [
     {
       "type": 0,
@@ -197573,6 +197700,12 @@
       "value": "Otkrivanje hardvera…"
     }
   ],
+  "web.setup.playback.downloadsDescription": [
+    {
+      "type": 0,
+      "value": "Korisnici mogu spremati filmove i serije za gledanje izvan mreže. Silo izrađuje manju ili kompatibilniju kopiju kada je uređaju potrebna."
+    }
+  ],
   "web.setup.playback.ffmpegPathDescription": [
     {
       "type": 0,
@@ -197599,6 +197732,248 @@
       "value": "Više u izborniku Admin › Postavke › Reprodukcija."
     }
   ],
+  "web.setup.playback.fourK.about": [
+    {
+      "type": 0,
+      "value": "Ne mogu svi uređaji reproducirati 4K datoteke. Njihovo pretvaranje tijekom gledanja najzahtjevniji je posao koji Silo obavlja."
+    }
+  ],
+  "web.setup.playback.fourK.allow": [
+    {
+      "type": 0,
+      "value": "Dopusti"
+    }
+  ],
+  "web.setup.playback.fourK.deny": [
+    {
+      "type": 0,
+      "value": "Ne dopuštaj"
+    }
+  ],
+  "web.setup.playback.fourK.ifNot": [
+    {
+      "type": 0,
+      "value": "Ako to ne dopustite, 4K datoteka reproducira se samo na uređajima koji je podržavaju, osim ako imate i verziju niže kvalitete."
+    }
+  ],
+  "web.setup.playback.fourK.required": [
+    {
+      "type": 0,
+      "value": "Odaberite smije li Silo pretvarati 4K videozapise."
+    }
+  ],
+  "web.setup.playback.fourK.title": [
+    {
+      "type": 0,
+      "value": "Dopustiti Silu pretvaranje 4K videozapisa?"
+    }
+  ],
+  "web.setup.playback.fourK.withCard": [
+    {
+      "type": 0,
+      "value": "Vaša grafička kartica to čini izvedivim, pa se preporučuje dopustiti."
+    }
+  ],
+  "web.setup.playback.fourK.withoutCard": [
+    {
+      "type": 0,
+      "value": "Bez grafičke kartice većina poslužitelja ne može pratiti tempo, pa se reprodukcija može zaustavljati."
+    }
+  ],
+  "web.setup.playback.gpu.blockedTitle": [
+    {
+      "type": 0,
+      "value": "Silo još ne može koristiti vašu grafičku karticu "
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    }
+  ],
+  "web.setup.playback.gpu.checking": [
+    {
+      "type": 0,
+      "value": "Traženje grafičke kartice…"
+    }
+  ],
+  "web.setup.playback.gpu.decidedBody": [
+    {
+      "type": 0,
+      "value": "Način na koji Silo pretvara videozapise određuju vaše postavke reprodukcije ili čvorovi za transkod. Možete ih promijeniti u odjeljku Admin nakon postavljanja."
+    }
+  ],
+  "web.setup.playback.gpu.decidedTitle": [
+    {
+      "type": 0,
+      "value": "Pretvaranje videozapisa već je postavljeno"
+    }
+  ],
+  "web.setup.playback.gpu.errorHide": [
+    {
+      "type": 0,
+      "value": "Sakrij pogrešku"
+    }
+  ],
+  "web.setup.playback.gpu.errorShow": [
+    {
+      "type": 0,
+      "value": "Prikaži pogrešku"
+    }
+  ],
+  "web.setup.playback.gpu.failedBody": [
+    {
+      "type": 0,
+      "value": "Silo je vidi, ali probno pretvaranje nije uspjelo. Dok se to ne popravi, Silo pretvara videozapise pomoću procesora."
+    }
+  ],
+  "web.setup.playback.gpu.failedTitle": [
+    {
+      "type": 0,
+      "value": "Vaša grafička kartica "
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": " nije prošla test"
+    }
+  ],
+  "web.setup.playback.gpu.failedTitleGeneric": [
+    {
+      "type": 0,
+      "value": "Vaša grafička kartica nije prošla test"
+    }
+  ],
+  "web.setup.playback.gpu.guide": [
+    {
+      "type": 0,
+      "value": "Pročitajte cijeli vodič"
+    }
+  ],
+  "web.setup.playback.gpu.noDriverBody": [
+    {
+      "type": 0,
+      "value": "Nalazi se u ovom poslužitelju, ali njezin upravljački program nije pokrenut. Postavite upravljački program "
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": " na poslužitelju, a zatim ponovno pokrenite Silo."
+    }
+  ],
+  "web.setup.playback.gpu.noPermissionBody": [
+    {
+      "type": 0,
+      "value": "Nalazi se u ovom poslužitelju, ali račun pod kojim se Silo pokreće nema dopuštenje za njezino korištenje."
+    }
+  ],
+  "web.setup.playback.gpu.noneBody": [
+    {
+      "type": 0,
+      "value": "Silo pretvara videozapise pomoću procesora. To funkcionira, iako 4K može zapinjati. Ako ovaj poslužitelj ima karticu, "
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "dajte Silu pristup kartici"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.setup.playback.gpu.noneTitle": [
+    {
+      "type": 0,
+      "value": "Nije pronađena grafička kartica"
+    }
+  ],
+  "web.setup.playback.gpu.notSharedBody": [
+    {
+      "type": 0,
+      "value": "Nalazi se u ovom poslužitelju, ali spremnik Silo nema pristup kartici."
+    }
+  ],
+  "web.setup.playback.gpu.readyBody": [
+    {
+      "type": 0,
+      "value": "Silo je izveo probno pretvaranje i koristit će je pri pretvaranju videozapisa."
+    }
+  ],
+  "web.setup.playback.gpu.readyTitle": [
+    {
+      "type": 0,
+      "value": "Vaša grafička kartica "
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": " je spremna"
+    }
+  ],
+  "web.setup.playback.gpu.readyTitleGeneric": [
+    {
+      "type": 0,
+      "value": "Vaša grafička kartica je spremna"
+    }
+  ],
+  "web.setup.playback.gpu.stepCompose": [
+    {
+      "type": 0,
+      "value": "U datoteci docker-compose.yml uklonite # ispred ovih redaka. Ako ih nema, dodajte ih ispod usluge Silo:"
+    }
+  ],
+  "web.setup.playback.gpu.stepRestart": [
+    {
+      "type": 0,
+      "value": "U istoj mapi pokrenite:"
+    }
+  ],
+  "web.setup.playback.gpu.stepToolkit": [
+    {
+      "type": 0,
+      "value": "Instalirajte "
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "NVIDIA Container Toolkit"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " na poslužitelj."
+    }
+  ],
+  "web.setup.playback.gpu.stepWait": [
+    {
+      "type": 0,
+      "value": "Silo se ponovno pokreće, a ova se stranica sama ažurira."
+    }
+  ],
+  "web.setup.playback.gpu.unknownTitle": [
+    {
+      "type": 0,
+      "value": "Silo nije mogao provjeriti ima li grafičke kartice"
+    }
+  ],
   "web.setup.playback.gpuToneMapAvailable": [
     {
       "type": 0,
@@ -197621,6 +197996,12 @@
     {
       "type": 0,
       "value": "Provjereno hardversko mapiranje tonova još nije pronađeno; uključivanje ovdje ne šteti."
+    }
+  ],
+  "web.setup.playback.heading": [
+    {
+      "type": 0,
+      "value": "Postavite reprodukciju"
     }
   ],
   "web.setup.playback.hwAccelDescription": [
@@ -197721,6 +198102,12 @@
       "value": "Račun"
     }
   ],
+  "web.setup.progress.ai": [
+    {
+      "type": 0,
+      "value": "AI"
+    }
+  ],
   "web.setup.progress.choices": [
     {
       "type": 0,
@@ -197737,6 +198124,12 @@
     {
       "type": 0,
       "value": "Mediji"
+    }
+  ],
+  "web.setup.progress.playback": [
+    {
+      "type": 0,
+      "value": "Reprodukcija"
     }
   ],
   "web.setup.rail.account": [
@@ -197805,6 +198198,18 @@
       "value": "Dodaj medijateku"
     }
   ],
+  "web.setup.ready.addressAway": [
+    {
+      "type": 0,
+      "value": "Izvan kuće"
+    }
+  ],
+  "web.setup.ready.addressHome": [
+    {
+      "type": 0,
+      "value": "Kod kuće"
+    }
+  ],
   "web.setup.ready.copied": [
     {
       "type": 0,
@@ -197821,6 +198226,12 @@
     {
       "type": 0,
       "value": "Instalirajte aplikaciju Silo, unesite ovu adresu i prijavite se računom koji ste upravo stvorili."
+    }
+  ],
+  "web.setup.ready.deviceBodyBoth": [
+    {
+      "type": 0,
+      "value": "Instalirajte aplikaciju Silo, unesite jednu od ovih adresa i prijavite se računom koji ste upravo stvorili."
     }
   ],
   "web.setup.ready.deviceLocalhost": [
@@ -197847,6 +198258,12 @@
     {
       "type": 0,
       "value": "Idi na Početnu"
+    }
+  ],
+  "web.setup.ready.ledeArriving": [
+    {
+      "type": 0,
+      "value": "Naslovi pristižu dok Silo dohvaća plakate. Možete odmah početi gledati."
     }
   ],
   "web.setup.ready.ledeDone": [
@@ -197879,6 +198296,12 @@
       "value": "Vaše medijateke"
     }
   ],
+  "web.setup.ready.looking": [
+    {
+      "type": 0,
+      "value": "Traženje vaših naslova…"
+    }
+  ],
   "web.setup.ready.nextDownloads": [
     {
       "type": 0,
@@ -197903,6 +198326,12 @@
       "value": "Silo je nije pronašao pa videozapise pretvara na procesoru"
     }
   ],
+  "web.setup.ready.nextGraphicsWaiting": [
+    {
+      "type": 0,
+      "value": "Dok se kartica ne postavi, Silo pretvara videozapise pomoću procesora"
+    }
+  ],
   "web.setup.ready.nextHistory": [
     {
       "type": 0,
@@ -197925,6 +198354,18 @@
     {
       "type": 0,
       "value": "Dajte svakome vlastiti račun"
+    }
+  ],
+  "web.setup.ready.nextNotifications": [
+    {
+      "type": 0,
+      "value": "Postavite obavijesti"
+    }
+  ],
+  "web.setup.ready.nextNotificationsDetail": [
+    {
+      "type": 0,
+      "value": "E-pošta, Discord, webhookovi i obavijesti preglednika"
     }
   ],
   "web.setup.ready.nextRemote": [
@@ -197997,16 +198438,80 @@
       "value": "Skeniranje…"
     }
   ],
-  "web.setup.ready.waitingForPosters": [
-    {
-      "type": 0,
-      "value": "Posteri će se ovdje pojavljivati kako Silo bude pronalazio vaše naslove."
-    }
-  ],
   "web.setup.ready.watch": [
     {
       "type": 0,
       "value": "Počni gledati"
+    }
+  ],
+  "web.setup.s3.body": [
+    {
+      "type": 0,
+      "value": "Silo testira bucket, sprema ove postavke i sam se ponovno pokreće, a zatim se postavljanje nastavlja. Ako želite S3, odaberite ga sada; kasniji prelazak znači kopiranje datoteka."
+    }
+  ],
+  "web.setup.s3.bucketHint": [
+    {
+      "type": 0,
+      "value": "Javni pristup ostavite isključenim. Silo ovdje prema zadanim postavkama sprema privatne datoteke i daje poveznice koje istječu."
+    }
+  ],
+  "web.setup.s3.endpointHint": [
+    {
+      "type": 0,
+      "value": "Telefoni, televizori i preglednici preuzimaju plakate izravno s ove adrese. Nemojte koristiti adresu do koje može doći samo ovaj poslužitelj."
+    }
+  ],
+  "web.setup.s3.folderHint": [
+    {
+      "type": 0,
+      "value": "Neobavezno. Silo u njoj stvara mapu za slike i mapu za privatne datoteke ili, ako polje ostavite prazno, na vrhu bucketa."
+    }
+  ],
+  "web.setup.s3.keysRequired": [
+    {
+      "type": 0,
+      "value": "Unesite pristupni ključ i tajni ključ."
+    }
+  ],
+  "web.setup.s3.more": [
+    {
+      "type": 0,
+      "value": "Više opcija"
+    }
+  ],
+  "web.setup.s3.privateBucket": [
+    {
+      "type": 0,
+      "value": "Bucket za privatne datoteke"
+    }
+  ],
+  "web.setup.s3.privateBucketHint": [
+    {
+      "type": 0,
+      "value": "Za profilne slike i prijave problema; potreban je ako bilo tko može čitati glavni bucket. Ostavite prazno da biste ih držali u zasebnoj mapi u istom bucketu."
+    }
+  ],
+  "web.setup.s3.privateFailed": [
+    {
+      "type": 0,
+      "value": "Test bucketa za privatne datoteke nije uspio: "
+    },
+    {
+      "type": 1,
+      "value": "message"
+    }
+  ],
+  "web.setup.s3.submit": [
+    {
+      "type": 0,
+      "value": "Testiraj i koristi S3"
+    }
+  ],
+  "web.setup.s3.title": [
+    {
+      "type": 0,
+      "value": "Spremi slike u S3"
     }
   ],
   "web.setup.server.footnote": [

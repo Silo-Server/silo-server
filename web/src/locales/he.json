@@ -29731,7 +29731,7 @@
   "web.admin.common.libraryEditor.advanced.dialogueAskWithProviderDescription": [
     {
       "type": 0,
-      "value": "כשמתחילה הפעלה של פרק, כשפרק או סרט מושהים, או כשנפתחת האפשרות ”השלמת פערים”, Silo שולח טקסט כתוביות מהפריט הזה ומהפרקים הקודמים שהסיכום מכסה, יחד עם התיאורים של הפרקים האלה, לספק הטקסט שהוגדר בהגדרות ”שירותי AI” (כרגע: "
+      "value": "ההגדרה מאפשרת סיכומים ותשובות מבוססי AI בספרייה הזו. בזמן צפייה או שימוש ב-Understory, Silo שולח לספק "
     },
     {
       "type": 1,
@@ -29739,39 +29739,19 @@
     },
     {
       "type": 0,
-      "value": "). Silo כותב סיכומים, מתרגם אותם לשפת האפליקציה של הצופה ושומר אותם בשרת הזה. כשנשלחת שאלה בכרטיסייה ”שאלות”, Silo שולח לאותו ספק את השאלה ואת טקסט הכתוביות עד הנקודה שאליה הצופה הגיע בפריט הזה ובפרקים הקודמים שלו. Silo לא שומר את השאלה או את התשובה. ”מה נאמר עכשיו” פועל גם בלי זה."
+      "value": " את טקסט הכתוביות, את תיאורי הפרקים ואת השאלות של הצופים."
     }
   ],
   "web.admin.common.libraryEditor.advanced.dialogueAskWithProviderUnnamedDescription": [
     {
       "type": 0,
-      "value": "כשמתחילה הפעלה של פרק, כשפרק או סרט מושהים, או כשנפתחת האפשרות ”השלמת פערים”, Silo שולח טקסט כתוביות מהפריט הזה ומהפרקים הקודמים שהסיכום מכסה, יחד עם התיאורים של הפרקים האלה, לספק הטקסט שהוגדר בהגדרות ”שירותי AI”. Silo כותב סיכומים, מתרגם אותם לשפת האפליקציה של הצופה ושומר אותם בשרת הזה. כשנשלחת שאלה בכרטיסייה ”שאלות”, Silo שולח לאותו ספק את השאלה ואת טקסט הכתוביות עד הנקודה שאליה הצופה הגיע בפריט הזה ובפרקים הקודמים שלו. Silo לא שומר את השאלה או את התשובה. ”מה נאמר עכשיו” פועל גם בלי זה."
+      "value": "ההגדרה מאפשרת סיכומים ותשובות מבוססי AI בספרייה הזו. בזמן צפייה או שימוש ב-Understory, Silo שולח את טקסט הכתוביות, את תיאורי הפרקים ואת השאלות של הצופים לספק הטקסט שהוגדר בהגדרות ”שירותי AI”."
     }
   ],
   "web.admin.common.libraryEditor.advanced.dialogueProcessing": [
     {
       "type": 0,
-      "value": "עיבוד דיאלוגים"
-    }
-  ],
-  "web.admin.common.libraryEditor.advanced.dialogueProcessingDescription": [
-    {
-      "type": 0,
-      "value": "כשמתחילה צפייה בפרק, כשפרק או סרט מושהים, או כשנפתח החלון ”השלמת פערים”, Silo שולח את טקסט הכתוביות של הפריט הזה ושל הפרקים הקודמים שהוא מסכם, יחד עם התיאורים של הפרקים האלה, לספק ה-AI לטקסט שהוגדר בהגדרות ”שירותי AI” (כרגע: "
-    },
-    {
-      "type": 1,
-      "value": "provider"
-    },
-    {
-      "type": 0,
-      "value": "). Silo כותב תקצירים, מתרגם אותם לשפת האפליקציה של הצופה ושומר אותם בשרת הזה. ”מה נאמר הרגע” פועל גם בלי האפשרות הזו."
-    }
-  ],
-  "web.admin.common.libraryEditor.advanced.dialogueProcessingDescriptionNoProvider": [
-    {
-      "type": 0,
-      "value": "כשמתחילה צפייה בפרק, כשפרק או סרט מושהים, או כשנפתח החלון ”השלמת פערים”, Silo שולח את טקסט הכתוביות של הפריט הזה ושל הפרקים הקודמים שהוא מסכם, יחד עם התיאורים של הפרקים האלה, לספק ה-AI לטקסט שהוגדר בהגדרות ”שירותי AI”. Silo כותב תקצירים, מתרגם אותם לשפת האפליקציה של הצופה ושומר אותם בשרת הזה. ”מה נאמר הרגע” פועל גם בלי האפשרות הזו."
+      "value": "Understory"
     }
   ],
   "web.admin.common.libraryEditor.advanced.dialogueProcessingNoProviderEnabled": [
@@ -55108,13 +55088,13 @@
   "web.admin.insights.ai.feature.dialogueAsk": [
     {
       "type": 0,
-      "value": "שאלות ב-Watch Companion"
+      "value": "שאלות ב-Understory"
     }
   ],
   "web.admin.insights.ai.feature.dialogueRecap": [
     {
       "type": 0,
-      "value": "תקצירי Watch Companion"
+      "value": "תקצירים ב-Understory"
     }
   ],
   "web.admin.insights.ai.feature.embeddings": [
@@ -77063,13 +77043,13 @@
   "web.admin.settings.ai.companionModel.description": [
     {
       "type": 0,
-      "value": "בשימוש לסיכומים ולתשובות. ברירת המחדל היא מודל הטקסט."
+      "value": "משמש לתקצירים ולתשובות. ברירת המחדל היא מודל הטקסט."
     }
   ],
   "web.admin.settings.ai.companionModel.shared": [
     {
       "type": 0,
-      "value": "מודל טקסט ("
+      "value": "מודל הטקסט ("
     },
     {
       "type": 1,
@@ -77095,7 +77075,7 @@
   "web.admin.settings.ai.companionModel.title": [
     {
       "type": 0,
-      "value": "מודל ל-Watch Companion"
+      "value": "המודל של Understory"
     }
   ],
   "web.admin.settings.ai.embeddingProvider.connect": [
@@ -77190,6 +77170,12 @@
       "value": "המרה של רצועת כתוביות קיימת לשפה אחרת, לפי בקשה."
     }
   ],
+  "web.admin.settings.ai.features.understory": [
+    {
+      "type": 0,
+      "value": "Understory"
+    }
+  ],
   "web.admin.settings.ai.features.viewerTranslation": [
     {
       "type": 0,
@@ -77223,7 +77209,7 @@
   "web.admin.settings.ai.features.watchCompanionDescription": [
     {
       "type": 0,
-      "value": "הכרטיסייה ”נאמר הרגע” בנגן מציגה לצופים את השורות האחרונות שנאמרו, ללא AI. לסיכומים ולשאלות בכרטיסייה ”שאלות” נדרשים גם מודל הטקסט וגם הפעלה של האפשרות ”עיבוד דיאלוגים” בהגדרות של כל ספרייה."
+      "value": "ההגדרה מציגה סיכומי עלילה, את השורות האחרונות שנאמרו ותשובות לשאלות. נעשה שימוש ב-AI רק בספריות שבהן גם Understory מופעל."
     }
   ],
   "web.admin.settings.ai.jobs.embeddings": [
@@ -85937,6 +85923,20 @@
     {
       "type": 0,
       "value": ")."
+    }
+  ],
+  "web.admin.settings.playback.hwAccel.outOfReach": [
+    {
+      "type": 0,
+      "value": "נמצא כרטיס גרפי של "
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": ", אבל Silo לא יכול להשתמש בו."
     }
   ],
   "web.admin.settings.playback.hwAccel.software": [
@@ -173666,6 +173666,30 @@
       "value": "המרת קידוד"
     }
   ],
+  "web.player.info.diskBuffer": [
+    {
+      "type": 0,
+      "value": "מאגר זמני בדיסק"
+    }
+  ],
+  "web.player.info.diskBufferValue": [
+    {
+      "type": 1,
+      "value": "size"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": " קדימה"
+    }
+  ],
   "web.player.info.droppedFrames": [
     {
       "type": 0,
@@ -189370,6 +189394,24 @@
       "value": "נשמר בדפדפן הזה בלבד. דפדפנים ואפליקציות אחרים שומרים על הבחירה שלהם."
     }
   ],
+  "web.settings.playback.browser.diskBufferDescription": [
+    {
+      "type": 0,
+      "value": "שמירת מאגר זמני של הווידאו בדיסק, כדי שהמעבר למיקום אחר בתוכו יהיה מהיר יותר וההפעלה תימשך אם החיבור שלך מאט או מתנתק. המאגר מתנקה בסיום ההפעלה, וחלק מהקבצים נשמרים בו בהיקף קטן יותר או לא משתמשים בו. חל מהסרטון הבא שיופעל."
+    }
+  ],
+  "web.settings.playback.browser.diskBufferLabel": [
+    {
+      "type": 0,
+      "value": "מאגר זמני בדיסק"
+    }
+  ],
+  "web.settings.playback.browser.diskBufferOff": [
+    {
+      "type": 0,
+      "value": "כבוי"
+    }
+  ],
   "web.settings.playback.browser.title": [
     {
       "type": 0,
@@ -194720,10 +194762,126 @@
       "value": "יצירת חשבון המנהל"
     }
   ],
+  "web.setup.ai.descriptionsDescription": [
+    {
+      "type": 0,
+      "value": "כשהתיאור לא בשפה של מי שצופה בדף, מתווסף לדף הפריט כפתור ”תרגום”."
+    }
+  ],
+  "web.setup.ai.finishAnyway": [
+    {
+      "type": 0,
+      "value": "סיום בלי להמתין"
+    }
+  ],
+  "web.setup.ai.lede": [
+    {
+      "type": 0,
+      "value": "אפשר לחבר את OpenAI, את Gemini או ספק שמופעל אצלך, כמו Ollama, ולאחר מכן לבחור לאילו מטרות Silo ישתמש בו. השלב הזה אופציונלי; אפשר להגדיר אותו או לשנות אותו מאוחר יותר בממשק הניהול."
+    }
+  ],
+  "web.setup.ai.modelRequired": [
+    {
+      "type": 0,
+      "value": "יש לבחור מודל."
+    }
+  ],
+  "web.setup.ai.modelsTitle": [
+    {
+      "type": 0,
+      "value": "מודלים לשימוש"
+    }
+  ],
+  "web.setup.ai.providerNone": [
+    {
+      "type": 0,
+      "value": "לא חובר ספק. אפשר לסיים את ההגדרה גם בלי ספק."
+    }
+  ],
+  "web.setup.ai.providerTitle": [
+    {
+      "type": 0,
+      "value": "ספק AI"
+    }
+  ],
+  "web.setup.ai.recommendationsDescription": [
+    {
+      "type": 0,
+      "value": "ההמלצות מבוססות על מה שכל אחד צופה בו, והן מוכנות במהלך הלילה. הספק מקבל את השם, הז׳אנרים, השחקנים והתיאור של כל פריט, אבל לא מידע על מי צפה במה."
+    }
+  ],
+  "web.setup.ai.removeProvider": [
+    {
+      "type": 0,
+      "value": "הסרת הספק "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "web.setup.ai.restartNote": [
+    {
+      "type": 0,
+      "value": "בסיום ההגדרה Silo מופעל מחדש לכמה שניות. סריקות שמתבצעות יימשכו לאחר מכן."
+    }
+  ],
+  "web.setup.ai.restartingBody": [
+    {
+      "type": 0,
+      "value": "מתבצעת הפעלה מחדש של Silo כדי להחיל את ההגדרות שלך. ההגדרה תסתיים כשהשרת יחזור לפעול."
+    }
+  ],
+  "web.setup.ai.restartingTitle": [
+    {
+      "type": 0,
+      "value": "מתבצעת החלה של ההגדרות שלך…"
+    }
+  ],
+  "web.setup.ai.title": [
+    {
+      "type": 0,
+      "value": "תכונות AI"
+    }
+  ],
+  "web.setup.choices.addressHint": [
+    {
+      "type": 0,
+      "value": "לקישורים בהזמנות, בהודעות אימייל ובהתראות. אפשר להשאיר ריק לשימוש בבית בלבד. השדה הזה לא פותח את Silo לאינטרנט; זה התפקיד של הדומיין או של ה-reverse proxy שלך."
+    }
+  ],
+  "web.setup.choices.addressInvalid": [
+    {
+      "type": 0,
+      "value": "יש להזין כתובת מלאה, כמו https://silo.example.com."
+    }
+  ],
+  "web.setup.choices.addressLabel": [
+    {
+      "type": 0,
+      "value": "כתובת אינטרנט מחוץ לבית"
+    }
+  ],
+  "web.setup.choices.addressUse": [
+    {
+      "type": 0,
+      "value": "שימוש בכתובת "
+    },
+    {
+      "type": 1,
+      "value": "address"
+    }
+  ],
   "web.setup.choices.finish": [
     {
       "type": 0,
       "value": "סיום ההגדרה"
+    }
+  ],
+  "web.setup.choices.jellyfinDescription": [
+    {
+      "type": 0,
+      "value": "אפליקציות שנבנו ל-Jellyfin, כמו Infuse ו-Swiftfin, יכולות להתחבר ולהפעיל תוכן מ-Silo. מופעל כברירת מחדל; האפליקציות של Silo עצמו לא צריכות את זה."
     }
   ],
   "web.setup.choices.lede": [
@@ -194750,16 +194908,34 @@
       "value": "דילוג על פתיחים וקרדיטים"
     }
   ],
+  "web.setup.choices.pushAllow": [
+    {
+      "type": 0,
+      "value": "אישור"
+    }
+  ],
+  "web.setup.choices.pushDeny": [
+    {
+      "type": 0,
+      "value": "דחייה"
+    }
+  ],
   "web.setup.choices.pushDescription": [
     {
       "type": 0,
-      "value": "שליחת התראות לאפליקציות iOS ו-Android דרך שירות הממסר של Silo."
+      "value": "כדי להגיע לאפליקציות iOS ו-Android, Silo שולח בקשה דרך שירות ממסר ההתראות של פרויקט Silo, ומשם ל-Apple או ל-Google. שירות הממסר אף פעם לא מקבל שמות של פריטים, טקסט של הודעות או שמות של אנשים. האפליקציה מקבלת את התוכן מהשרת שלך."
     }
   ],
-  "web.setup.choices.pushLabel": [
+  "web.setup.choices.pushRequired": [
     {
       "type": 0,
-      "value": "התראות בנייד"
+      "value": "יש לבחור אם לאפשר התראות בטלפון ובטאבלט."
+    }
+  ],
+  "web.setup.choices.pushTitle": [
+    {
+      "type": 0,
+      "value": "לאפשר התראות בטלפון ובטאבלט?"
     }
   ],
   "web.setup.choices.reload": [
@@ -195290,54 +195466,6 @@
       "value": "הוספת המדיה שלך"
     }
   ],
-  "web.setup.media.add": [
-    {
-      "type": 6,
-      "value": "count",
-      "options": {
-        "one": {
-          "value": [
-            {
-              "type": 0,
-              "value": "הוספת ספרייה אחת"
-            }
-          ]
-        },
-        "two": {
-          "value": [
-            {
-              "type": 0,
-              "value": "הוספת "
-            },
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": " ספריות"
-            }
-          ]
-        },
-        "other": {
-          "value": [
-            {
-              "type": 0,
-              "value": "הוספת "
-            },
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": " ספריות"
-            }
-          ]
-        }
-      },
-      "offset": 0,
-      "pluralType": "cardinal"
-    }
-  ],
   "web.setup.media.addFailed": [
     {
       "type": 0,
@@ -195542,6 +195670,12 @@
       "value": "path"
     }
   ],
+  "web.setup.playback.about": [
+    {
+      "type": 0,
+      "value": "רוב הקבצים מופעלים כמו שהם. כשמכשיר לא יכול להפעיל קובץ, Silo ממיר אותו בזמן הצפייה. כרטיס גרפי מאיץ את זה מאוד."
+    }
+  ],
   "web.setup.playback.allow4kDescription": [
     {
       "type": 0,
@@ -195578,6 +195712,12 @@
       "value": "מתבצע זיהוי חומרה…"
     }
   ],
+  "web.setup.playback.downloadsDescription": [
+    {
+      "type": 0,
+      "value": "המשתמשים יכולים לשמור סרטים וסדרות לצפייה ללא חיבור לאינטרנט. כשמכשיר צריך עותק קטן יותר או תואם יותר, Silo יוצר אותו."
+    }
+  ],
   "web.setup.playback.ffmpegPathDescription": [
     {
       "type": 0,
@@ -195604,6 +195744,248 @@
       "value": "אפשרויות נוספות בניהול ← הגדרות ← הפעלה."
     }
   ],
+  "web.setup.playback.fourK.about": [
+    {
+      "type": 0,
+      "value": "לא כל מכשיר יכול להפעיל קובצי 4K. ההמרה שלהם בזמן הצפייה היא העבודה הכבדה ביותר ש-Silo מבצע."
+    }
+  ],
+  "web.setup.playback.fourK.allow": [
+    {
+      "type": 0,
+      "value": "אישור"
+    }
+  ],
+  "web.setup.playback.fourK.deny": [
+    {
+      "type": 0,
+      "value": "ללא אישור"
+    }
+  ],
+  "web.setup.playback.fourK.ifNot": [
+    {
+      "type": 0,
+      "value": "ללא אישור, קובץ 4K יופעל רק במכשירים שתומכים בו, אלא אם יש גם גרסה באיכות נמוכה יותר."
+    }
+  ],
+  "web.setup.playback.fourK.required": [
+    {
+      "type": 0,
+      "value": "יש לבחור אם Silo יכול להמיר וידאו 4K."
+    }
+  ],
+  "web.setup.playback.fourK.title": [
+    {
+      "type": 0,
+      "value": "לאפשר ל-Silo להמיר וידאו 4K?"
+    }
+  ],
+  "web.setup.playback.fourK.withCard": [
+    {
+      "type": 0,
+      "value": "הכרטיס הגרפי שלך הופך את זה למעשי, ולכן מומלץ לאשר."
+    }
+  ],
+  "web.setup.playback.fourK.withoutCard": [
+    {
+      "type": 0,
+      "value": "בלי כרטיס גרפי, רוב השרתים לא עומדים בעומס, ולכן ההפעלה עשויה להיעצר."
+    }
+  ],
+  "web.setup.playback.gpu.blockedTitle": [
+    {
+      "type": 0,
+      "value": "עדיין אין ל-Silo אפשרות להשתמש בכרטיס הגרפי של "
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    }
+  ],
+  "web.setup.playback.gpu.checking": [
+    {
+      "type": 0,
+      "value": "מתבצעת בדיקה לאיתור כרטיס גרפי…"
+    }
+  ],
+  "web.setup.playback.gpu.decidedBody": [
+    {
+      "type": 0,
+      "value": "הגדרות ההפעלה או צמתי המרת הקידוד קובעים איך Silo ממיר וידאו. אפשר לשנות אותם באזור הניהול אחרי ההגדרה."
+    }
+  ],
+  "web.setup.playback.gpu.decidedTitle": [
+    {
+      "type": 0,
+      "value": "המרת הווידאו כבר מוגדרת"
+    }
+  ],
+  "web.setup.playback.gpu.errorHide": [
+    {
+      "type": 0,
+      "value": "הסתרת השגיאה"
+    }
+  ],
+  "web.setup.playback.gpu.errorShow": [
+    {
+      "type": 0,
+      "value": "הצגת השגיאה"
+    }
+  ],
+  "web.setup.playback.gpu.failedBody": [
+    {
+      "type": 0,
+      "value": "הכרטיס מזוהה על ידי Silo, אבל המרת הניסיון נכשלה. עד שהבעיה תתוקן, Silo ממיר וידאו באמצעות המעבד."
+    }
+  ],
+  "web.setup.playback.gpu.failedTitle": [
+    {
+      "type": 0,
+      "value": "הכרטיס הגרפי של "
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": " לא עבר את הבדיקה"
+    }
+  ],
+  "web.setup.playback.gpu.failedTitleGeneric": [
+    {
+      "type": 0,
+      "value": "הכרטיס הגרפי שלך לא עבר את הבדיקה"
+    }
+  ],
+  "web.setup.playback.gpu.guide": [
+    {
+      "type": 0,
+      "value": "קריאת המדריך המלא"
+    }
+  ],
+  "web.setup.playback.gpu.noDriverBody": [
+    {
+      "type": 0,
+      "value": "הכרטיס נמצא בשרת הזה, אבל מנהל ההתקן שלו לא פועל. יש להתקין את מנהל ההתקן של "
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": " בשרת, ואז להפעיל מחדש את Silo."
+    }
+  ],
+  "web.setup.playback.gpu.noPermissionBody": [
+    {
+      "type": 0,
+      "value": "הכרטיס נמצא בשרת הזה, אבל לחשבון ש-Silo פועל תחתיו אין הרשאה להשתמש בו."
+    }
+  ],
+  "web.setup.playback.gpu.noneBody": [
+    {
+      "type": 0,
+      "value": "הווידאו מומר על ידי Silo באמצעות המעבד. זה עובד, אבל ב-4K עלולים להיות קשיים. אם יש בשרת הזה כרטיס, "
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "אפשר לתת ל-Silo גישה אליו"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.setup.playback.gpu.noneTitle": [
+    {
+      "type": 0,
+      "value": "לא נמצא כרטיס גרפי"
+    }
+  ],
+  "web.setup.playback.gpu.notSharedBody": [
+    {
+      "type": 0,
+      "value": "הכרטיס נמצא בשרת הזה, אבל לקונטיינר של Silo אין גישה אליו."
+    }
+  ],
+  "web.setup.playback.gpu.readyBody": [
+    {
+      "type": 0,
+      "value": "בוצעה המרת ניסיון, ו-Silo ישתמש בכרטיס בעת המרת וידאו."
+    }
+  ],
+  "web.setup.playback.gpu.readyTitle": [
+    {
+      "type": 0,
+      "value": "הכרטיס הגרפי של "
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": " מוכן"
+    }
+  ],
+  "web.setup.playback.gpu.readyTitleGeneric": [
+    {
+      "type": 0,
+      "value": "הכרטיס הגרפי שלך מוכן"
+    }
+  ],
+  "web.setup.playback.gpu.stepCompose": [
+    {
+      "type": 0,
+      "value": "בקובץ docker-compose.yml, יש להסיר את ה-# שלפני השורות האלה. אם הן לא קיימות, יש להוסיף אותן תחת השירות של Silo:"
+    }
+  ],
+  "web.setup.playback.gpu.stepRestart": [
+    {
+      "type": 0,
+      "value": "באותה תיקייה, יש להריץ:"
+    }
+  ],
+  "web.setup.playback.gpu.stepToolkit": [
+    {
+      "type": 0,
+      "value": "יש להתקין את "
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "NVIDIA Container Toolkit"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " בשרת."
+    }
+  ],
+  "web.setup.playback.gpu.stepWait": [
+    {
+      "type": 0,
+      "value": "לאחר מכן Silo יופעל מחדש והדף הזה יתעדכן מעצמו."
+    }
+  ],
+  "web.setup.playback.gpu.unknownTitle": [
+    {
+      "type": 0,
+      "value": "לא ניתן היה ל-Silo לבדוק אם יש כרטיס גרפי"
+    }
+  ],
   "web.setup.playback.gpuToneMapAvailable": [
     {
       "type": 0,
@@ -195626,6 +196008,12 @@
     {
       "type": 0,
       "value": "עדיין לא נמצא מיפוי גוונים בחומרה שאומת; הפעלת האפשרות כאן לא תזיק."
+    }
+  ],
+  "web.setup.playback.heading": [
+    {
+      "type": 0,
+      "value": "הגדרת ההפעלה"
     }
   ],
   "web.setup.playback.hwAccelDescription": [
@@ -195726,6 +196114,12 @@
       "value": "חשבון"
     }
   ],
+  "web.setup.progress.ai": [
+    {
+      "type": 0,
+      "value": "AI"
+    }
+  ],
   "web.setup.progress.choices": [
     {
       "type": 0,
@@ -195742,6 +196136,12 @@
     {
       "type": 0,
       "value": "מדיה"
+    }
+  ],
+  "web.setup.progress.playback": [
+    {
+      "type": 0,
+      "value": "הפעלה"
     }
   ],
   "web.setup.rail.account": [
@@ -195810,6 +196210,18 @@
       "value": "הוספת ספרייה"
     }
   ],
+  "web.setup.ready.addressAway": [
+    {
+      "type": 0,
+      "value": "מחוץ לבית"
+    }
+  ],
+  "web.setup.ready.addressHome": [
+    {
+      "type": 0,
+      "value": "בבית"
+    }
+  ],
   "web.setup.ready.copied": [
     {
       "type": 0,
@@ -195826,6 +196238,12 @@
     {
       "type": 0,
       "value": "יש להתקין את אפליקציית Silo, להזין את הכתובת הזו ולהתחבר עם החשבון שיצרת עכשיו."
+    }
+  ],
+  "web.setup.ready.deviceBodyBoth": [
+    {
+      "type": 0,
+      "value": "יש להתקין את אפליקציית Silo, להזין אחת מהכתובות האלה ולהתחבר עם החשבון שיצרת עכשיו."
     }
   ],
   "web.setup.ready.deviceLocalhost": [
@@ -195852,6 +196270,12 @@
     {
       "type": 0,
       "value": "מעבר לדף הבית"
+    }
+  ],
+  "web.setup.ready.ledeArriving": [
+    {
+      "type": 0,
+      "value": "הפריטים מתווספים בזמן ש-Silo מוריד פוסטרים. אפשר להתחיל לצפות כבר עכשיו."
     }
   ],
   "web.setup.ready.ledeDone": [
@@ -195884,6 +196308,12 @@
       "value": "הספריות שלך"
     }
   ],
+  "web.setup.ready.looking": [
+    {
+      "type": 0,
+      "value": "מתבצע חיפוש של הפריטים שלך…"
+    }
+  ],
   "web.setup.ready.nextDownloads": [
     {
       "type": 0,
@@ -195908,6 +196338,12 @@
       "value": "לא נמצא כרטיס מסך, ולכן Silo ממיר וידאו במעבד"
     }
   ],
+  "web.setup.ready.nextGraphicsWaiting": [
+    {
+      "type": 0,
+      "value": "עד שהכרטיס יוגדר, Silo ממיר וידאו באמצעות המעבד"
+    }
+  ],
   "web.setup.ready.nextHistory": [
     {
       "type": 0,
@@ -195930,6 +196366,18 @@
     {
       "type": 0,
       "value": "חשבון נפרד לכל אחד"
+    }
+  ],
+  "web.setup.ready.nextNotifications": [
+    {
+      "type": 0,
+      "value": "הגדרת התראות"
+    }
+  ],
+  "web.setup.ready.nextNotificationsDetail": [
+    {
+      "type": 0,
+      "value": "אימייל, Discord, webhooks והתראות בדפדפן"
     }
   ],
   "web.setup.ready.nextRemote": [
@@ -196002,16 +196450,80 @@
       "value": "מתבצעת סריקה…"
     }
   ],
-  "web.setup.ready.waitingForPosters": [
-    {
-      "type": 0,
-      "value": "הפוסטרים יופיעו כאן ככל ש-Silo ימצא את הפריטים שלך."
-    }
-  ],
   "web.setup.ready.watch": [
     {
       "type": 0,
       "value": "התחלת צפייה"
+    }
+  ],
+  "web.setup.s3.body": [
+    {
+      "type": 0,
+      "value": "בשלב הזה Silo בודק את ה-bucket, שומר את ההגדרות האלה ומופעל מחדש באופן אוטומטי, ואז ההגדרה ממשיכה. אם רוצים להשתמש ב-S3, כדאי לבחור בו עכשיו; מעבר מאוחר יותר מחייב העתקה של הקבצים."
+    }
+  ],
+  "web.setup.s3.bucketHint": [
+    {
+      "type": 0,
+      "value": "יש להשאיר את הגישה הציבורית כבויה. כברירת מחדל Silo שומר כאן קבצים פרטיים ומספק קישורים עם תוקף מוגבל."
+    }
+  ],
+  "web.setup.s3.endpointHint": [
+    {
+      "type": 0,
+      "value": "טלפונים, טלוויזיות ודפדפנים מורידים פוסטרים ישירות מהכתובת הזו. אין להשתמש בכתובת שרק השרת הזה יכול לגשת אליה."
+    }
+  ],
+  "web.setup.s3.folderHint": [
+    {
+      "type": 0,
+      "value": "אופציונלי. Silo יוצר בתוכה תיקייה לתמונות ותיקייה לקבצים פרטיים, או בראש ה-bucket אם השדה נשאר ריק."
+    }
+  ],
+  "web.setup.s3.keysRequired": [
+    {
+      "type": 0,
+      "value": "יש להזין את מפתח הגישה ואת המפתח הסודי."
+    }
+  ],
+  "web.setup.s3.more": [
+    {
+      "type": 0,
+      "value": "אפשרויות נוספות"
+    }
+  ],
+  "web.setup.s3.privateBucket": [
+    {
+      "type": 0,
+      "value": "bucket לקבצים פרטיים"
+    }
+  ],
+  "web.setup.s3.privateBucketHint": [
+    {
+      "type": 0,
+      "value": "לתמונות פרופיל ולדיווחים על בעיות; נדרש אם כל אחד יכול לקרוא את ה-bucket הראשי. אפשר להשאיר ריק כדי לשמור אותם בתיקייה נפרדת באותו bucket."
+    }
+  ],
+  "web.setup.s3.privateFailed": [
+    {
+      "type": 0,
+      "value": "הבדיקה של ה-bucket לקבצים פרטיים נכשלה: "
+    },
+    {
+      "type": 1,
+      "value": "message"
+    }
+  ],
+  "web.setup.s3.submit": [
+    {
+      "type": 0,
+      "value": "בדיקה ושימוש ב-S3"
+    }
+  ],
+  "web.setup.s3.title": [
+    {
+      "type": 0,
+      "value": "שמירת תמונות ב-S3"
     }
   ],
   "web.setup.server.footnote": [

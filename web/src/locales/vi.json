@@ -27359,7 +27359,7 @@
   "web.admin.common.libraryEditor.advanced.dialogueAskWithProviderDescription": [
     {
       "type": 0,
-      "value": "Khi ai đó bắt đầu một tập, tạm dừng một tập hoặc phim, hoặc mở Catch me up, Silo gửi văn bản phụ đề của nội dung đó và của các tập trước được tóm tắt, cùng mô tả của các tập đó, đến nhà cung cấp AI văn bản được đặt trong Dịch vụ AI (hiện là "
+      "value": "Cho phép AI tóm tắt nội dung và trả lời câu hỏi trong thư viện này. Khi người xem xem nội dung hoặc dùng Understory, Silo gửi văn bản phụ đề, mô tả tập và câu hỏi của người xem đến "
     },
     {
       "type": 1,
@@ -27367,39 +27367,19 @@
     },
     {
       "type": 0,
-      "value": "). Silo viết bản tóm tắt, dịch sang ngôn ngữ ứng dụng của người xem và lưu trên máy chủ này. Khi người xem đặt câu hỏi trong Hỏi, Silo gửi câu hỏi và văn bản phụ đề cho đến vị trí họ đang xem trong nội dung đó và các tập trước đến cùng nhà cung cấp đó. Silo không lưu câu hỏi hay câu trả lời. Just said vẫn hoạt động khi không bật tùy chọn này."
+      "value": "."
     }
   ],
   "web.admin.common.libraryEditor.advanced.dialogueAskWithProviderUnnamedDescription": [
     {
       "type": 0,
-      "value": "Khi ai đó bắt đầu một tập, tạm dừng một tập hoặc phim, hoặc mở Catch me up, Silo gửi văn bản phụ đề của nội dung đó và của các tập trước được tóm tắt, cùng mô tả của các tập đó, đến nhà cung cấp AI văn bản được đặt trong Dịch vụ AI. Silo viết bản tóm tắt, dịch sang ngôn ngữ ứng dụng của người xem và lưu trên máy chủ này. Khi người xem đặt câu hỏi trong Hỏi, Silo gửi câu hỏi và văn bản phụ đề cho đến vị trí họ đang xem trong nội dung đó và các tập trước đến cùng nhà cung cấp đó. Silo không lưu câu hỏi hay câu trả lời. Just said vẫn hoạt động khi không bật tùy chọn này."
+      "value": "Cho phép AI tóm tắt nội dung và trả lời câu hỏi trong thư viện này. Khi người xem xem nội dung hoặc dùng Understory, Silo gửi văn bản phụ đề, mô tả tập và câu hỏi của người xem đến nhà cung cấp AI văn bản được đặt trong Dịch vụ AI."
     }
   ],
   "web.admin.common.libraryEditor.advanced.dialogueProcessing": [
     {
       "type": 0,
-      "value": "Xử lý lời thoại"
-    }
-  ],
-  "web.admin.common.libraryEditor.advanced.dialogueProcessingDescription": [
-    {
-      "type": 0,
-      "value": "Khi ai đó bắt đầu xem một tập, tạm dừng một tập hoặc bộ phim, hay mở Ôn lại nội dung, Silo sẽ gửi văn bản phụ đề của nội dung đó và của các tập trước được tóm tắt, cùng phần mô tả của các tập đó, đến nhà cung cấp văn bản đã đặt trong Dịch vụ AI (hiện là "
-    },
-    {
-      "type": 1,
-      "value": "provider"
-    },
-    {
-      "type": 0,
-      "value": "). Silo viết bản tóm tắt, dịch sang ngôn ngữ ứng dụng của người xem và lưu trên máy chủ này. Câu vừa nói vẫn hoạt động mà không cần tùy chọn này."
-    }
-  ],
-  "web.admin.common.libraryEditor.advanced.dialogueProcessingDescriptionNoProvider": [
-    {
-      "type": 0,
-      "value": "Khi ai đó bắt đầu xem một tập, tạm dừng một tập hoặc bộ phim, hay mở Ôn lại nội dung, Silo sẽ gửi văn bản phụ đề của nội dung đó và của các tập trước được tóm tắt, cùng phần mô tả của các tập đó, đến nhà cung cấp văn bản đã đặt trong Dịch vụ AI. Silo viết bản tóm tắt, dịch sang ngôn ngữ ứng dụng của người xem và lưu trên máy chủ này. Câu vừa nói vẫn hoạt động mà không cần tùy chọn này."
+      "value": "Understory"
     }
   ],
   "web.admin.common.libraryEditor.advanced.dialogueProcessingNoProviderEnabled": [
@@ -50190,13 +50170,13 @@
   "web.admin.insights.ai.feature.dialogueAsk": [
     {
       "type": 0,
-      "value": "Hỏi trong Watch Companion"
+      "value": "Hỏi trong Understory"
     }
   ],
   "web.admin.insights.ai.feature.dialogueRecap": [
     {
       "type": 0,
-      "value": "Bản tóm tắt Watch Companion"
+      "value": "Bản tóm tắt Understory"
     }
   ],
   "web.admin.insights.ai.feature.embeddings": [
@@ -70741,7 +70721,7 @@
   "web.admin.settings.ai.companionModel.description": [
     {
       "type": 0,
-      "value": "Dùng cho phần tóm tắt và câu trả lời. Mặc định là mô hình văn bản."
+      "value": "Dùng cho bản tóm tắt và câu trả lời. Mặc định là mô hình văn bản."
     }
   ],
   "web.admin.settings.ai.companionModel.shared": [
@@ -70773,7 +70753,7 @@
   "web.admin.settings.ai.companionModel.title": [
     {
       "type": 0,
-      "value": "Mô hình Watch Companion"
+      "value": "Mô hình Understory"
     }
   ],
   "web.admin.settings.ai.embeddingProvider.connect": [
@@ -70864,6 +70844,12 @@
       "value": "Chuyển một rãnh phụ đề hiện có sang ngôn ngữ khác, theo yêu cầu."
     }
   ],
+  "web.admin.settings.ai.features.understory": [
+    {
+      "type": 0,
+      "value": "Understory"
+    }
+  ],
   "web.admin.settings.ai.features.viewerTranslation": [
     {
       "type": 0,
@@ -70897,7 +70883,7 @@
   "web.admin.settings.ai.features.watchCompanionDescription": [
     {
       "type": 0,
-      "value": "Cung cấp cho người xem thẻ “Vừa nói” trong trình phát để xem những câu thoại gần nhất, không cần AI. Phần tóm tắt và câu hỏi trong “Hỏi” còn cần mô hình văn bản và cần bật “Xử lý lời thoại” trong cài đặt của từng thư viện."
+      "value": "Hiển thị bản tóm tắt câu chuyện, những câu thoại gần nhất và câu trả lời cho câu hỏi. Chỉ dùng AI trong các thư viện cũng bật Understory."
     }
   ],
   "web.admin.settings.ai.jobs.embeddings": [
@@ -79416,6 +79402,20 @@
     {
       "type": 0,
       "value": ")."
+    }
+  ],
+  "web.admin.settings.playback.hwAccel.outOfReach": [
+    {
+      "type": 0,
+      "value": "Đã tìm thấy card đồ họa "
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": ", nhưng Silo không thể sử dụng card này."
     }
   ],
   "web.admin.settings.playback.hwAccel.software": [
@@ -161348,6 +161348,26 @@
       "value": "Chuyển mã"
     }
   ],
+  "web.player.info.diskBuffer": [
+    {
+      "type": 0,
+      "value": "Bộ đệm trên ổ đĩa"
+    }
+  ],
+  "web.player.info.diskBufferValue": [
+    {
+      "type": 1,
+      "value": "size"
+    },
+    {
+      "type": 0,
+      "value": ", đệm trước "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
   "web.player.info.droppedFrames": [
     {
       "type": 0,
@@ -176406,6 +176426,24 @@
       "value": "Chỉ lưu trong trình duyệt này. Các trình duyệt và ứng dụng khác giữ lựa chọn riêng."
     }
   ],
+  "web.settings.playback.browser.diskBufferDescription": [
+    {
+      "type": 0,
+      "value": "Lưu bộ đệm video trên ổ đĩa để tua trong phạm vi đó nhanh hơn và việc phát vẫn tiếp tục nếu kết nối chậm lại hoặc bị ngắt. Bộ đệm được xóa khi kết thúc phát, và một số tệp dùng ít bộ đệm hơn hoặc không dùng bộ đệm này. Áp dụng từ video tiếp theo bạn bắt đầu."
+    }
+  ],
+  "web.settings.playback.browser.diskBufferLabel": [
+    {
+      "type": 0,
+      "value": "Bộ đệm trên ổ đĩa"
+    }
+  ],
+  "web.settings.playback.browser.diskBufferOff": [
+    {
+      "type": 0,
+      "value": "Tắt"
+    }
+  ],
   "web.settings.playback.browser.title": [
     {
       "type": 0,
@@ -181568,10 +181606,126 @@
       "value": "Tạo tài khoản quản trị"
     }
   ],
+  "web.setup.ai.descriptionsDescription": [
+    {
+      "type": 0,
+      "value": "Thêm nút Dịch vào trang tựa phim khi mô tả không ở ngôn ngữ của người xem."
+    }
+  ],
+  "web.setup.ai.finishAnyway": [
+    {
+      "type": 0,
+      "value": "Hoàn tất mà không chờ"
+    }
+  ],
+  "web.setup.ai.lede": [
+    {
+      "type": 0,
+      "value": "Kết nối OpenAI, Gemini hoặc một nhà cung cấp bạn tự chạy, chẳng hạn Ollama, rồi chọn những việc Silo dùng nhà cung cấp đó. Bước này không bắt buộc; bạn có thể thiết lập hoặc thay đổi sau trong trang Quản trị."
+    }
+  ],
+  "web.setup.ai.modelRequired": [
+    {
+      "type": 0,
+      "value": "Chọn một mô hình."
+    }
+  ],
+  "web.setup.ai.modelsTitle": [
+    {
+      "type": 0,
+      "value": "Mô hình sử dụng"
+    }
+  ],
+  "web.setup.ai.providerNone": [
+    {
+      "type": 0,
+      "value": "Chưa kết nối nhà cung cấp nào. Bạn có thể hoàn tất thiết lập mà không cần nhà cung cấp."
+    }
+  ],
+  "web.setup.ai.providerTitle": [
+    {
+      "type": 0,
+      "value": "Nhà cung cấp AI"
+    }
+  ],
+  "web.setup.ai.recommendationsDescription": [
+    {
+      "type": 0,
+      "value": "Gợi ý tựa phim dựa trên những gì mỗi người xem, được chuẩn bị qua đêm. Nhà cung cấp nhận tên, thể loại, diễn viên và mô tả của từng tựa phim, không nhận thông tin ai đã xem gì."
+    }
+  ],
+  "web.setup.ai.removeProvider": [
+    {
+      "type": 0,
+      "value": "Gỡ "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "web.setup.ai.restartNote": [
+    {
+      "type": 0,
+      "value": "Silo khởi động lại trong vài giây khi hoàn tất thiết lập. Mọi lượt quét đang chạy sẽ tiếp tục lại."
+    }
+  ],
+  "web.setup.ai.restartingBody": [
+    {
+      "type": 0,
+      "value": "Silo đang khởi động lại để áp dụng cài đặt của bạn. Thiết lập sẽ hoàn tất khi Silo hoạt động trở lại."
+    }
+  ],
+  "web.setup.ai.restartingTitle": [
+    {
+      "type": 0,
+      "value": "Đang áp dụng cài đặt của bạn…"
+    }
+  ],
+  "web.setup.ai.title": [
+    {
+      "type": 0,
+      "value": "Tính năng AI"
+    }
+  ],
+  "web.setup.choices.addressHint": [
+    {
+      "type": 0,
+      "value": "Dùng cho liên kết trong lời mời, email và thông báo; để trống nếu chỉ dùng tại nhà. Tùy chọn này không đưa Silo ra internet; tên miền hoặc reverse proxy của bạn mới làm việc đó."
+    }
+  ],
+  "web.setup.choices.addressInvalid": [
+    {
+      "type": 0,
+      "value": "Nhập địa chỉ đầy đủ, chẳng hạn https://silo.example.com."
+    }
+  ],
+  "web.setup.choices.addressLabel": [
+    {
+      "type": 0,
+      "value": "Địa chỉ web khi không ở nhà"
+    }
+  ],
+  "web.setup.choices.addressUse": [
+    {
+      "type": 0,
+      "value": "Dùng "
+    },
+    {
+      "type": 1,
+      "value": "address"
+    }
+  ],
   "web.setup.choices.finish": [
     {
       "type": 0,
       "value": "Hoàn tất thiết lập"
+    }
+  ],
+  "web.setup.choices.jellyfinDescription": [
+    {
+      "type": 0,
+      "value": "Các ứng dụng dành cho Jellyfin, như Infuse và Swiftfin, có thể đăng nhập và phát từ Silo. Bật theo mặc định; ứng dụng riêng của Silo không cần tùy chọn này."
     }
   ],
   "web.setup.choices.lede": [
@@ -181598,16 +181752,34 @@
       "value": "Bỏ qua đoạn mở đầu và đoạn danh đề"
     }
   ],
+  "web.setup.choices.pushAllow": [
+    {
+      "type": 0,
+      "value": "Cho phép"
+    }
+  ],
+  "web.setup.choices.pushDeny": [
+    {
+      "type": 0,
+      "value": "Không cho phép"
+    }
+  ],
   "web.setup.choices.pushDescription": [
     {
       "type": 0,
-      "value": "Gửi thông báo đến ứng dụng iOS và Android qua dịch vụ chuyển tiếp của Silo."
+      "value": "Để gửi thông báo đến ứng dụng iOS và Android, Silo gửi yêu cầu qua dịch vụ chuyển tiếp thông báo đẩy của dự án Silo, rồi qua Apple hoặc Google. Dịch vụ chuyển tiếp không bao giờ nhận tựa phim, nội dung tin nhắn hay tên. Ứng dụng lấy nội dung từ chính máy chủ của bạn."
     }
   ],
-  "web.setup.choices.pushLabel": [
+  "web.setup.choices.pushRequired": [
     {
       "type": 0,
-      "value": "Thông báo trên di động"
+      "value": "Chọn có cho phép thông báo trên điện thoại và máy tính bảng hay không."
+    }
+  ],
+  "web.setup.choices.pushTitle": [
+    {
+      "type": 0,
+      "value": "Cho phép thông báo trên điện thoại và máy tính bảng?"
     }
   ],
   "web.setup.choices.reload": [
@@ -182130,46 +182302,6 @@
       "value": "Thêm nội dung của bạn"
     }
   ],
-  "web.setup.media.add": [
-    {
-      "type": 6,
-      "value": "count",
-      "options": {
-        "one": {
-          "value": [
-            {
-              "type": 0,
-              "value": "Thêm "
-            },
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": " thư viện"
-            }
-          ]
-        },
-        "other": {
-          "value": [
-            {
-              "type": 0,
-              "value": "Thêm "
-            },
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": " thư viện"
-            }
-          ]
-        }
-      },
-      "offset": 0,
-      "pluralType": "cardinal"
-    }
-  ],
   "web.setup.media.addFailed": [
     {
       "type": 0,
@@ -182374,6 +182506,12 @@
       "value": "path"
     }
   ],
+  "web.setup.playback.about": [
+    {
+      "type": 0,
+      "value": "Hầu hết tệp đều phát được ở dạng gốc. Khi thiết bị không phát được một tệp, Silo sẽ chuyển đổi tệp đó trong lúc bạn xem. Card đồ họa giúp việc này nhanh hơn nhiều."
+    }
+  ],
   "web.setup.playback.allow4kDescription": [
     {
       "type": 0,
@@ -182410,6 +182548,12 @@
       "value": "Đang phát hiện phần cứng…"
     }
   ],
+  "web.setup.playback.downloadsDescription": [
+    {
+      "type": 0,
+      "value": "Mọi người có thể lưu phim và phim bộ để xem ngoại tuyến. Silo tạo một bản sao nhỏ hơn hoặc tương thích hơn khi thiết bị cần."
+    }
+  ],
   "web.setup.playback.ffmpegPathDescription": [
     {
       "type": 0,
@@ -182436,6 +182580,252 @@
       "value": "Xem thêm trong Quản trị › Cài đặt › Phát lại."
     }
   ],
+  "web.setup.playback.fourK.about": [
+    {
+      "type": 0,
+      "value": "Không phải thiết bị nào cũng phát được tệp 4K. Chuyển đổi các tệp này trong lúc bạn xem là công việc nặng nhất mà Silo thực hiện."
+    }
+  ],
+  "web.setup.playback.fourK.allow": [
+    {
+      "type": 0,
+      "value": "Cho phép"
+    }
+  ],
+  "web.setup.playback.fourK.deny": [
+    {
+      "type": 0,
+      "value": "Không cho phép"
+    }
+  ],
+  "web.setup.playback.fourK.ifNot": [
+    {
+      "type": 0,
+      "value": "Nếu bạn không cho phép, tệp 4K chỉ phát được trên thiết bị hỗ trợ 4K, trừ khi bạn còn có một phiên bản chất lượng thấp hơn."
+    }
+  ],
+  "web.setup.playback.fourK.required": [
+    {
+      "type": 0,
+      "value": "Chọn có cho phép Silo chuyển đổi video 4K hay không."
+    }
+  ],
+  "web.setup.playback.fourK.title": [
+    {
+      "type": 0,
+      "value": "Cho phép Silo chuyển đổi video 4K?"
+    }
+  ],
+  "web.setup.playback.fourK.withCard": [
+    {
+      "type": 0,
+      "value": "Card đồ họa của bạn giúp việc này khả thi, vì vậy nên cho phép."
+    }
+  ],
+  "web.setup.playback.fourK.withoutCard": [
+    {
+      "type": 0,
+      "value": "Nếu không có card đồ họa, hầu hết máy chủ không thể theo kịp, nên việc phát có thể bị tạm dừng."
+    }
+  ],
+  "web.setup.playback.gpu.blockedTitle": [
+    {
+      "type": 0,
+      "value": "Silo chưa thể dùng card đồ họa "
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": " của bạn"
+    }
+  ],
+  "web.setup.playback.gpu.checking": [
+    {
+      "type": 0,
+      "value": "Đang kiểm tra card đồ họa…"
+    }
+  ],
+  "web.setup.playback.gpu.decidedBody": [
+    {
+      "type": 0,
+      "value": "Cài đặt phát hoặc node chuyển mã của bạn sẽ quyết định cách Silo chuyển đổi video. Bạn có thể thay đổi trong Quản trị sau khi thiết lập."
+    }
+  ],
+  "web.setup.playback.gpu.decidedTitle": [
+    {
+      "type": 0,
+      "value": "Đã thiết lập chuyển đổi video"
+    }
+  ],
+  "web.setup.playback.gpu.errorHide": [
+    {
+      "type": 0,
+      "value": "Ẩn lỗi"
+    }
+  ],
+  "web.setup.playback.gpu.errorShow": [
+    {
+      "type": 0,
+      "value": "Hiển thị lỗi"
+    }
+  ],
+  "web.setup.playback.gpu.failedBody": [
+    {
+      "type": 0,
+      "value": "Silo nhận diện được card, nhưng lần chuyển đổi thử không thành công. Cho đến khi khắc phục được, Silo sẽ chuyển đổi video bằng bộ xử lý."
+    }
+  ],
+  "web.setup.playback.gpu.failedTitle": [
+    {
+      "type": 0,
+      "value": "Card đồ họa "
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": " của bạn không vượt qua bài kiểm tra"
+    }
+  ],
+  "web.setup.playback.gpu.failedTitleGeneric": [
+    {
+      "type": 0,
+      "value": "Card đồ họa của bạn không vượt qua bài kiểm tra"
+    }
+  ],
+  "web.setup.playback.gpu.guide": [
+    {
+      "type": 0,
+      "value": "Đọc hướng dẫn đầy đủ"
+    }
+  ],
+  "web.setup.playback.gpu.noDriverBody": [
+    {
+      "type": 0,
+      "value": "Card có trong máy chủ này, nhưng trình điều khiển của card chưa chạy. Cài đặt trình điều khiển "
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": " trên máy chủ, sau đó khởi động lại Silo."
+    }
+  ],
+  "web.setup.playback.gpu.noPermissionBody": [
+    {
+      "type": 0,
+      "value": "Card có trong máy chủ này, nhưng tài khoản chạy Silo không được phép sử dụng card."
+    }
+  ],
+  "web.setup.playback.gpu.noneBody": [
+    {
+      "type": 0,
+      "value": "Silo chuyển đổi video bằng bộ xử lý. Cách này vẫn hoạt động, dù 4K có thể bị chậm. Nếu máy chủ này có card, "
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "cấp cho Silo quyền truy cập card"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.setup.playback.gpu.noneTitle": [
+    {
+      "type": 0,
+      "value": "Không tìm thấy card đồ họa"
+    }
+  ],
+  "web.setup.playback.gpu.notSharedBody": [
+    {
+      "type": 0,
+      "value": "Card có trong máy chủ này, nhưng container của Silo không có quyền truy cập card."
+    }
+  ],
+  "web.setup.playback.gpu.readyBody": [
+    {
+      "type": 0,
+      "value": "Silo đã chạy thử một lần chuyển đổi và sẽ dùng card này khi chuyển đổi video."
+    }
+  ],
+  "web.setup.playback.gpu.readyTitle": [
+    {
+      "type": 0,
+      "value": "Card đồ họa "
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": " của bạn đã sẵn sàng"
+    }
+  ],
+  "web.setup.playback.gpu.readyTitleGeneric": [
+    {
+      "type": 0,
+      "value": "Card đồ họa của bạn đã sẵn sàng"
+    }
+  ],
+  "web.setup.playback.gpu.stepCompose": [
+    {
+      "type": 0,
+      "value": "Trong docker-compose.yml, xóa dấu # ở đầu các dòng này. Nếu chưa có các dòng này, thêm chúng vào dưới dịch vụ của Silo:"
+    }
+  ],
+  "web.setup.playback.gpu.stepRestart": [
+    {
+      "type": 0,
+      "value": "Trong cùng thư mục, chạy:"
+    }
+  ],
+  "web.setup.playback.gpu.stepToolkit": [
+    {
+      "type": 0,
+      "value": "Cài đặt "
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "NVIDIA Container Toolkit"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " trên máy chủ."
+    }
+  ],
+  "web.setup.playback.gpu.stepWait": [
+    {
+      "type": 0,
+      "value": "Silo sẽ khởi động lại và trang này sẽ tự cập nhật."
+    }
+  ],
+  "web.setup.playback.gpu.unknownTitle": [
+    {
+      "type": 0,
+      "value": "Silo không thể kiểm tra card đồ họa"
+    }
+  ],
   "web.setup.playback.gpuToneMapAvailable": [
     {
       "type": 0,
@@ -182458,6 +182848,12 @@
     {
       "type": 0,
       "value": "Chưa tìm thấy bộ ánh xạ tông màu phần cứng đã xác thực; bật tùy chọn này ở đây không gây hại gì."
+    }
+  ],
+  "web.setup.playback.heading": [
+    {
+      "type": 0,
+      "value": "Thiết lập phát"
     }
   ],
   "web.setup.playback.hwAccelDescription": [
@@ -182558,6 +182954,12 @@
       "value": "Tài khoản"
     }
   ],
+  "web.setup.progress.ai": [
+    {
+      "type": 0,
+      "value": "AI"
+    }
+  ],
   "web.setup.progress.choices": [
     {
       "type": 0,
@@ -182574,6 +182976,12 @@
     {
       "type": 0,
       "value": "Nội dung"
+    }
+  ],
+  "web.setup.progress.playback": [
+    {
+      "type": 0,
+      "value": "Phát"
     }
   ],
   "web.setup.rail.account": [
@@ -182642,6 +183050,18 @@
       "value": "Thêm thư viện"
     }
   ],
+  "web.setup.ready.addressAway": [
+    {
+      "type": 0,
+      "value": "Khi không ở nhà"
+    }
+  ],
+  "web.setup.ready.addressHome": [
+    {
+      "type": 0,
+      "value": "Tại nhà"
+    }
+  ],
   "web.setup.ready.copied": [
     {
       "type": 0,
@@ -182658,6 +183078,12 @@
     {
       "type": 0,
       "value": "Cài đặt ứng dụng Silo, nhập địa chỉ này và đăng nhập bằng tài khoản bạn vừa tạo."
+    }
+  ],
+  "web.setup.ready.deviceBodyBoth": [
+    {
+      "type": 0,
+      "value": "Cài đặt ứng dụng Silo, nhập một trong các địa chỉ này và đăng nhập bằng tài khoản bạn vừa tạo."
     }
   ],
   "web.setup.ready.deviceLocalhost": [
@@ -182684,6 +183110,12 @@
     {
       "type": 0,
       "value": "Đến Trang chủ"
+    }
+  ],
+  "web.setup.ready.ledeArriving": [
+    {
+      "type": 0,
+      "value": "Các tựa phim đang xuất hiện trong khi Silo tải áp phích. Bạn có thể bắt đầu xem ngay."
     }
   ],
   "web.setup.ready.ledeDone": [
@@ -182716,6 +183148,12 @@
       "value": "Thư viện của bạn"
     }
   ],
+  "web.setup.ready.looking": [
+    {
+      "type": 0,
+      "value": "Đang tìm tựa phim của bạn…"
+    }
+  ],
   "web.setup.ready.nextDownloads": [
     {
       "type": 0,
@@ -182740,6 +183178,12 @@
       "value": "Silo không tìm thấy card đồ họa nên đang chuyển đổi video bằng bộ xử lý"
     }
   ],
+  "web.setup.ready.nextGraphicsWaiting": [
+    {
+      "type": 0,
+      "value": "Cho đến khi thiết lập xong, Silo sẽ chuyển đổi video bằng bộ xử lý"
+    }
+  ],
   "web.setup.ready.nextHistory": [
     {
       "type": 0,
@@ -182762,6 +183206,18 @@
     {
       "type": 0,
       "value": "Tạo tài khoản riêng cho mỗi người"
+    }
+  ],
+  "web.setup.ready.nextNotifications": [
+    {
+      "type": 0,
+      "value": "Thiết lập thông báo"
+    }
+  ],
+  "web.setup.ready.nextNotificationsDetail": [
+    {
+      "type": 0,
+      "value": "Email, Discord, webhook và thông báo trình duyệt"
     }
   ],
   "web.setup.ready.nextRemote": [
@@ -182834,16 +183290,80 @@
       "value": "Đang quét…"
     }
   ],
-  "web.setup.ready.waitingForPosters": [
-    {
-      "type": 0,
-      "value": "Áp phích sẽ xuất hiện ở đây khi Silo tìm thấy các tựa phim của bạn."
-    }
-  ],
   "web.setup.ready.watch": [
     {
       "type": 0,
       "value": "Bắt đầu xem"
+    }
+  ],
+  "web.setup.s3.body": [
+    {
+      "type": 0,
+      "value": "Silo kiểm tra bucket, lưu các cài đặt này và tự khởi động lại, sau đó tiếp tục thiết lập. Chọn S3 ngay bây giờ nếu bạn muốn dùng; chuyển đổi sau này đồng nghĩa với việc phải sao chép các tệp."
+    }
+  ],
+  "web.setup.s3.bucketHint": [
+    {
+      "type": 0,
+      "value": "Giữ quyền truy cập công khai ở trạng thái tắt. Theo mặc định, Silo lưu tệp riêng tư ở đây và cung cấp các liên kết có thời hạn."
+    }
+  ],
+  "web.setup.s3.endpointHint": [
+    {
+      "type": 0,
+      "value": "Điện thoại, TV và trình duyệt tải áp phích thẳng từ địa chỉ này. Đừng dùng địa chỉ mà chỉ máy chủ này truy cập được."
+    }
+  ],
+  "web.setup.s3.folderHint": [
+    {
+      "type": 0,
+      "value": "Không bắt buộc. Silo tạo bên trong thư mục này một thư mục cho hình ảnh và một thư mục cho tệp riêng tư, hoặc ở cấp cao nhất của bucket nếu để trống."
+    }
+  ],
+  "web.setup.s3.keysRequired": [
+    {
+      "type": 0,
+      "value": "Nhập access key và secret key."
+    }
+  ],
+  "web.setup.s3.more": [
+    {
+      "type": 0,
+      "value": "Tùy chọn khác"
+    }
+  ],
+  "web.setup.s3.privateBucket": [
+    {
+      "type": 0,
+      "value": "Bucket cho tệp riêng tư"
+    }
+  ],
+  "web.setup.s3.privateBucketHint": [
+    {
+      "type": 0,
+      "value": "Dành cho ảnh hồ sơ và báo cáo sự cố; cần thiết nếu ai cũng có thể đọc bucket chính. Để trống để giữ các tệp này trong thư mục riêng ở cùng bucket."
+    }
+  ],
+  "web.setup.s3.privateFailed": [
+    {
+      "type": 0,
+      "value": "Kiểm tra bucket cho tệp riêng tư không thành công: "
+    },
+    {
+      "type": 1,
+      "value": "message"
+    }
+  ],
+  "web.setup.s3.submit": [
+    {
+      "type": 0,
+      "value": "Kiểm tra và dùng S3"
+    }
+  ],
+  "web.setup.s3.title": [
+    {
+      "type": 0,
+      "value": "Lưu hình ảnh trong S3"
     }
   ],
   "web.setup.server.footnote": [

@@ -24933,7 +24933,7 @@
   "web.admin.common.libraryEditor.advanced.dialogueAskWithProviderDescription": [
     {
       "type": 0,
-      "value": "エピソードの再生を始めたとき、エピソードや映画を一時停止したとき、または「これまでのあらすじ」を開いたときに、Siloはそのタイトルと、あらすじの対象となる前のエピソードの字幕テキスト、およびそれらのエピソードの説明を、AIサービスで設定したテキストプロバイダー（現在は"
+      "value": "このライブラリでAIによるあらすじと回答を利用できるようにします。視聴者が再生するときやUnderstoryを使用するときに、Siloは字幕テキスト、エピソードの説明、視聴者の質問を"
     },
     {
       "type": 1,
@@ -24941,39 +24941,19 @@
     },
     {
       "type": 0,
-      "value": "）に送信します。あらすじを作成して視聴者のアプリの言語に翻訳し、このサーバーに保存します。視聴者が「質問」で質問すると、Siloは質問と、そのタイトルおよび前のエピソードの視聴位置までの字幕テキストを同じプロバイダーに送信します。Siloは質問も回答も保存しません。「今のセリフ」はこの設定がなくても使用できます。"
+      "value": "に送信します。"
     }
   ],
   "web.admin.common.libraryEditor.advanced.dialogueAskWithProviderUnnamedDescription": [
     {
       "type": 0,
-      "value": "エピソードの再生を始めたとき、エピソードや映画を一時停止したとき、または「これまでのあらすじ」を開いたときに、Siloはそのタイトルと、あらすじの対象となる前のエピソードの字幕テキスト、およびそれらのエピソードの説明を、AIサービスで設定したテキストプロバイダーに送信します。あらすじを作成して視聴者のアプリの言語に翻訳し、このサーバーに保存します。視聴者が「質問」で質問すると、Siloは質問と、そのタイトルおよび前のエピソードの視聴位置までの字幕テキストを同じプロバイダーに送信します。Siloは質問も回答も保存しません。「今のセリフ」はこの設定がなくても使用できます。"
+      "value": "このライブラリでAIによるあらすじと回答を利用できるようにします。視聴者が再生するときやUnderstoryを使用するときに、Siloは字幕テキスト、エピソードの説明、視聴者の質問を、AIサービスで設定したテキストプロバイダーに送信します。"
     }
   ],
   "web.admin.common.libraryEditor.advanced.dialogueProcessing": [
     {
       "type": 0,
-      "value": "セリフを処理"
-    }
-  ],
-  "web.admin.common.libraryEditor.advanced.dialogueProcessingDescription": [
-    {
-      "type": 0,
-      "value": "エピソードの再生を開始したとき、エピソードや映画を一時停止したとき、または「これまでのおさらい」を開いたときに、Siloはそのタイトルと、おさらいの対象となる前のエピソードの字幕テキスト、およびそれらのエピソードの説明を、AIサービスで設定したテキストプロバイダー（現在は"
-    },
-    {
-      "type": 1,
-      "value": "provider"
-    },
-    {
-      "type": 0,
-      "value": "）に送信します。おさらいを作成し、視聴者のアプリの言語に翻訳して、このサーバーに保存します。「直前のセリフ」はこの設定がなくても使用できます。"
-    }
-  ],
-  "web.admin.common.libraryEditor.advanced.dialogueProcessingDescriptionNoProvider": [
-    {
-      "type": 0,
-      "value": "エピソードの再生を開始したとき、エピソードや映画を一時停止したとき、または「これまでのおさらい」を開いたときに、Siloはそのタイトルと、おさらいの対象となる前のエピソードの字幕テキスト、およびそれらのエピソードの説明を、AIサービスで設定したテキストプロバイダーに送信します。おさらいを作成し、視聴者のアプリの言語に翻訳して、このサーバーに保存します。「直前のセリフ」はこの設定がなくても使用できます。"
+      "value": "Understory"
     }
   ],
   "web.admin.common.libraryEditor.advanced.dialogueProcessingNoProviderEnabled": [
@@ -44507,13 +44487,13 @@
   "web.admin.insights.ai.feature.dialogueAsk": [
     {
       "type": 0,
-      "value": "Watch Companionの質問"
+      "value": "Understoryの質問"
     }
   ],
   "web.admin.insights.ai.feature.dialogueRecap": [
     {
       "type": 0,
-      "value": "Watch Companionのおさらい"
+      "value": "Understoryのおさらい"
     }
   ],
   "web.admin.insights.ai.feature.embeddings": [
@@ -63419,7 +63399,7 @@
   "web.admin.settings.ai.companionModel.description": [
     {
       "type": 0,
-      "value": "あらすじと回答に使用します。デフォルトはテキストモデルです。"
+      "value": "おさらいと回答に使用します。デフォルトはテキストモデルです。"
     }
   ],
   "web.admin.settings.ai.companionModel.shared": [
@@ -63451,7 +63431,7 @@
   "web.admin.settings.ai.companionModel.title": [
     {
       "type": 0,
-      "value": "Watch Companionのモデル"
+      "value": "Understoryのモデル"
     }
   ],
   "web.admin.settings.ai.embeddingProvider.connect": [
@@ -63542,6 +63522,12 @@
       "value": "リクエストに応じて、既存の字幕トラックを別の言語に翻訳します。"
     }
   ],
+  "web.admin.settings.ai.features.understory": [
+    {
+      "type": 0,
+      "value": "Understory"
+    }
+  ],
   "web.admin.settings.ai.features.viewerTranslation": [
     {
       "type": 0,
@@ -63575,7 +63561,7 @@
   "web.admin.settings.ai.features.watchCompanionDescription": [
     {
       "type": 0,
-      "value": "プレーヤーに「直前のセリフ」を表示し、AIを使わずに最後に話されたセリフを確認できるようにします。あらすじと「質問」での質問には、テキストモデルに加えて、各ライブラリの設定で「セリフを処理」をオンにする必要があります。"
+      "value": "あらすじ、直前のセリフ、質問への回答を表示します。AIを使用するのは、ライブラリ側でもUnderstoryがオンになっている場合のみです。"
     }
   ],
   "web.admin.settings.ai.jobs.embeddings": [
@@ -71856,6 +71842,16 @@
     {
       "type": 0,
       "value": "）を使用します。"
+    }
+  ],
+  "web.admin.settings.playback.hwAccel.outOfReach": [
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": "のグラフィックカードが見つかりましたが、Siloでは使用できません。"
     }
   ],
   "web.admin.settings.playback.hwAccel.software": [
@@ -146400,6 +146396,30 @@
       "value": "トランスコード"
     }
   ],
+  "web.player.info.diskBuffer": [
+    {
+      "type": 0,
+      "value": "ディスクバッファー"
+    }
+  ],
+  "web.player.info.diskBufferValue": [
+    {
+      "type": 1,
+      "value": "size"
+    },
+    {
+      "type": 0,
+      "value": "、"
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": "先まで"
+    }
+  ],
   "web.player.info.droppedFrames": [
     {
       "type": 0,
@@ -160550,6 +160570,24 @@
       "value": "このブラウザーにのみ保存されます。他のブラウザーやアプリはそれぞれの設定を使用します。"
     }
   ],
+  "web.settings.playback.browser.diskBufferDescription": [
+    {
+      "type": 0,
+      "value": "動画のバッファーをディスクに保持し、その範囲内でのシークを速くして、接続が遅くなったり切れたりしても再生を続けられるようにします。バッファーは再生終了時にクリアされます。ファイルによってはバッファーが少なくなるか、使用されない場合があります。次に再生する動画から適用されます。"
+    }
+  ],
+  "web.settings.playback.browser.diskBufferLabel": [
+    {
+      "type": 0,
+      "value": "ディスクバッファー"
+    }
+  ],
+  "web.settings.playback.browser.diskBufferOff": [
+    {
+      "type": 0,
+      "value": "オフ"
+    }
+  ],
   "web.settings.playback.browser.title": [
     {
       "type": 0,
@@ -165409,10 +165447,126 @@
       "value": "管理者アカウントを作成"
     }
   ],
+  "web.setup.ai.descriptionsDescription": [
+    {
+      "type": 0,
+      "value": "説明文が視聴者の言語でない場合、タイトルページに「翻訳」ボタンを追加します。"
+    }
+  ],
+  "web.setup.ai.finishAnyway": [
+    {
+      "type": 0,
+      "value": "待たずに完了"
+    }
+  ],
+  "web.setup.ai.lede": [
+    {
+      "type": 0,
+      "value": "OpenAIやGemini、またはOllamaなどの自分で運用するプロバイダーを接続して、Siloでの用途を選択してください。この手順は省略可能です。あとで管理画面から設定または変更できます。"
+    }
+  ],
+  "web.setup.ai.modelRequired": [
+    {
+      "type": 0,
+      "value": "モデルを選択してください。"
+    }
+  ],
+  "web.setup.ai.modelsTitle": [
+    {
+      "type": 0,
+      "value": "使用するモデル"
+    }
+  ],
+  "web.setup.ai.providerNone": [
+    {
+      "type": 0,
+      "value": "接続されているプロバイダーはありません。プロバイダーなしでもセットアップを完了できます。"
+    }
+  ],
+  "web.setup.ai.providerTitle": [
+    {
+      "type": 0,
+      "value": "AIプロバイダー"
+    }
+  ],
+  "web.setup.ai.recommendationsDescription": [
+    {
+      "type": 0,
+      "value": "各ユーザーの視聴内容に基づいて、夜間に準備したおすすめのタイトルを提案します。プロバイダーに送信されるのは各タイトルの名前、ジャンル、キャスト、説明で、誰が何を視聴したかは送信されません。"
+    }
+  ],
+  "web.setup.ai.removeProvider": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "を削除"
+    }
+  ],
+  "web.setup.ai.restartNote": [
+    {
+      "type": 0,
+      "value": "セットアップが完了すると、Siloは数秒間再起動します。進行中のスキャンは再開されます。"
+    }
+  ],
+  "web.setup.ai.restartingBody": [
+    {
+      "type": 0,
+      "value": "設定を適用するためにSiloを再起動しています。再起動後にセットアップが完了します。"
+    }
+  ],
+  "web.setup.ai.restartingTitle": [
+    {
+      "type": 0,
+      "value": "設定を適用中"
+    }
+  ],
+  "web.setup.ai.title": [
+    {
+      "type": 0,
+      "value": "AI機能"
+    }
+  ],
+  "web.setup.choices.addressHint": [
+    {
+      "type": 0,
+      "value": "招待、メール、通知内のリンクに使用します。自宅でのみ使用する場合は空欄のままにしてください。これによってSiloがインターネットに公開されるわけではありません。公開はドメインまたはリバースプロキシで行います。"
+    }
+  ],
+  "web.setup.choices.addressInvalid": [
+    {
+      "type": 0,
+      "value": "https://silo.example.comのような完全なアドレスを入力してください。"
+    }
+  ],
+  "web.setup.choices.addressLabel": [
+    {
+      "type": 0,
+      "value": "外出先から使用するWebアドレス"
+    }
+  ],
+  "web.setup.choices.addressUse": [
+    {
+      "type": 1,
+      "value": "address"
+    },
+    {
+      "type": 0,
+      "value": "を使用"
+    }
+  ],
   "web.setup.choices.finish": [
     {
       "type": 0,
       "value": "セットアップを完了"
+    }
+  ],
+  "web.setup.choices.jellyfinDescription": [
+    {
+      "type": 0,
+      "value": "InfuseやSwiftfinなど、Jellyfin向けのアプリでSiloにサインインして再生できます。デフォルトでオンです。Silo独自のアプリには必要ありません。"
     }
   ],
   "web.setup.choices.lede": [
@@ -165439,16 +165593,34 @@
       "value": "イントロとクレジットをスキップ"
     }
   ],
+  "web.setup.choices.pushAllow": [
+    {
+      "type": 0,
+      "value": "許可"
+    }
+  ],
+  "web.setup.choices.pushDeny": [
+    {
+      "type": 0,
+      "value": "許可しない"
+    }
+  ],
   "web.setup.choices.pushDescription": [
     {
       "type": 0,
-      "value": "Siloのリレーを通じて、iOSとAndroidのアプリに通知を送信します。"
+      "value": "iOSとAndroidのアプリに届けるため、SiloはSiloプロジェクトのプッシュリレーを経由し、AppleまたはGoogleを通じてリクエストを送信します。リレーがタイトル、メッセージ本文、名前を受け取ることはありません。アプリはコンテンツをご自身のサーバーから取得します。"
     }
   ],
-  "web.setup.choices.pushLabel": [
+  "web.setup.choices.pushRequired": [
     {
       "type": 0,
-      "value": "モバイル通知"
+      "value": "スマートフォンとタブレットの通知を許可するかどうかを選択してください。"
+    }
+  ],
+  "web.setup.choices.pushTitle": [
+    {
+      "type": 0,
+      "value": "スマートフォンとタブレットの通知を許可しますか？"
     }
   ],
   "web.setup.choices.reload": [
@@ -165955,31 +166127,6 @@
       "value": "メディアを追加"
     }
   ],
-  "web.setup.media.add": [
-    {
-      "type": 6,
-      "value": "count",
-      "options": {
-        "other": {
-          "value": [
-            {
-              "type": 0,
-              "value": "ライブラリを"
-            },
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": "件追加"
-            }
-          ]
-        }
-      },
-      "offset": 0,
-      "pluralType": "cardinal"
-    }
-  ],
   "web.setup.media.addFailed": [
     {
       "type": 0,
@@ -166184,6 +166331,12 @@
       "value": "を使用"
     }
   ],
+  "web.setup.playback.about": [
+    {
+      "type": 0,
+      "value": "ほとんどのファイルはそのまま再生されます。デバイスで再生できないファイルは、Siloが視聴中に変換します。グラフィックカードがあれば、変換がずっと速くなります。"
+    }
+  ],
   "web.setup.playback.allow4kDescription": [
     {
       "type": 0,
@@ -166220,6 +166373,12 @@
       "value": "ハードウェアを検出中…"
     }
   ],
+  "web.setup.playback.downloadsDescription": [
+    {
+      "type": 0,
+      "value": "映画やシリーズを保存して、オフラインで視聴できます。デバイスに必要な場合、Siloはサイズの小さいコピーや互換性の高いコピーを作成します。"
+    }
+  ],
   "web.setup.playback.ffmpegPathDescription": [
     {
       "type": 0,
@@ -166246,6 +166405,244 @@
       "value": "その他の設定は「管理 › 設定 › 再生」にあります。"
     }
   ],
+  "web.setup.playback.fourK.about": [
+    {
+      "type": 0,
+      "value": "4Kファイルを再生できないデバイスもあります。視聴中の4Kの変換は、Siloで最も負荷の高い処理です。"
+    }
+  ],
+  "web.setup.playback.fourK.allow": [
+    {
+      "type": 0,
+      "value": "許可"
+    }
+  ],
+  "web.setup.playback.fourK.deny": [
+    {
+      "type": 0,
+      "value": "許可しない"
+    }
+  ],
+  "web.setup.playback.fourK.ifNot": [
+    {
+      "type": 0,
+      "value": "許可しない場合、低画質版がない限り、4Kファイルは4Kに対応したデバイスでのみ再生されます。"
+    }
+  ],
+  "web.setup.playback.fourK.required": [
+    {
+      "type": 0,
+      "value": "Siloによる4K動画の変換を許可するかどうかを選択してください。"
+    }
+  ],
+  "web.setup.playback.fourK.title": [
+    {
+      "type": 0,
+      "value": "Siloに4K動画の変換を許可しますか？"
+    }
+  ],
+  "web.setup.playback.fourK.withCard": [
+    {
+      "type": 0,
+      "value": "グラフィックカードがあるため実用的に処理できます。許可することをおすすめします。"
+    }
+  ],
+  "web.setup.playback.fourK.withoutCard": [
+    {
+      "type": 0,
+      "value": "グラフィックカードがないと、ほとんどのサーバーでは処理が追いつかず、再生が止まる場合があります。"
+    }
+  ],
+  "web.setup.playback.gpu.blockedTitle": [
+    {
+      "type": 0,
+      "value": "Siloは"
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": "のグラフィックカードをまだ使用できません"
+    }
+  ],
+  "web.setup.playback.gpu.checking": [
+    {
+      "type": 0,
+      "value": "グラフィックカードを確認中…"
+    }
+  ],
+  "web.setup.playback.gpu.decidedBody": [
+    {
+      "type": 0,
+      "value": "Siloによる動画の変換方法は、再生の設定またはトランスコードノードで決まります。セットアップ後に管理画面で変更できます。"
+    }
+  ],
+  "web.setup.playback.gpu.decidedTitle": [
+    {
+      "type": 0,
+      "value": "動画の変換は設定済みです"
+    }
+  ],
+  "web.setup.playback.gpu.errorHide": [
+    {
+      "type": 0,
+      "value": "エラーを非表示"
+    }
+  ],
+  "web.setup.playback.gpu.errorShow": [
+    {
+      "type": 0,
+      "value": "エラーを表示"
+    }
+  ],
+  "web.setup.playback.gpu.failedBody": [
+    {
+      "type": 0,
+      "value": "Siloはグラフィックカードを認識していますが、テスト変換に失敗しました。問題が解決するまで、Siloはプロセッサーで動画を変換します。"
+    }
+  ],
+  "web.setup.playback.gpu.failedTitle": [
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": "のグラフィックカードがテストに合格しませんでした"
+    }
+  ],
+  "web.setup.playback.gpu.failedTitleGeneric": [
+    {
+      "type": 0,
+      "value": "グラフィックカードがテストに合格しませんでした"
+    }
+  ],
+  "web.setup.playback.gpu.guide": [
+    {
+      "type": 0,
+      "value": "ガイドを読む"
+    }
+  ],
+  "web.setup.playback.gpu.noDriverBody": [
+    {
+      "type": 0,
+      "value": "グラフィックカードはこのサーバーにありますが、ドライバーが動作していません。サーバーに"
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": "のドライバーをセットアップしてから、Siloを再起動してください。"
+    }
+  ],
+  "web.setup.playback.gpu.noPermissionBody": [
+    {
+      "type": 0,
+      "value": "グラフィックカードはこのサーバーにありますが、Siloを実行しているアカウントには使用する権限がありません。"
+    }
+  ],
+  "web.setup.playback.gpu.noneBody": [
+    {
+      "type": 0,
+      "value": "Siloはプロセッサーで動画を変換します。これでも動作しますが、4Kは処理が追いつかない場合があります。このサーバーにグラフィックカードがある場合は、"
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "Siloにアクセスを許可してください"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": "。"
+    }
+  ],
+  "web.setup.playback.gpu.noneTitle": [
+    {
+      "type": 0,
+      "value": "グラフィックカードが見つかりません"
+    }
+  ],
+  "web.setup.playback.gpu.notSharedBody": [
+    {
+      "type": 0,
+      "value": "グラフィックカードはこのサーバーにありますが、Siloのコンテナーにはアクセス権がありません。"
+    }
+  ],
+  "web.setup.playback.gpu.readyBody": [
+    {
+      "type": 0,
+      "value": "Siloはテスト変換を実行しました。動画の変換にはこのグラフィックカードを使用します。"
+    }
+  ],
+  "web.setup.playback.gpu.readyTitle": [
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": "のグラフィックカードの準備ができました"
+    }
+  ],
+  "web.setup.playback.gpu.readyTitleGeneric": [
+    {
+      "type": 0,
+      "value": "グラフィックカードの準備ができました"
+    }
+  ],
+  "web.setup.playback.gpu.stepCompose": [
+    {
+      "type": 0,
+      "value": "docker-compose.ymlで、次の行の先頭にある#を削除してください。これらの行がない場合は、Siloのサービスの下に追加してください："
+    }
+  ],
+  "web.setup.playback.gpu.stepRestart": [
+    {
+      "type": 0,
+      "value": "同じフォルダーで次のコマンドを実行します："
+    }
+  ],
+  "web.setup.playback.gpu.stepToolkit": [
+    {
+      "type": 0,
+      "value": "サーバーに"
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "NVIDIA Container Toolkit"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": "をインストールします。"
+    }
+  ],
+  "web.setup.playback.gpu.stepWait": [
+    {
+      "type": 0,
+      "value": "Siloが再起動し、このページは自動的に更新されます。"
+    }
+  ],
+  "web.setup.playback.gpu.unknownTitle": [
+    {
+      "type": 0,
+      "value": "Siloはグラフィックカードを確認できませんでした"
+    }
+  ],
   "web.setup.playback.gpuToneMapAvailable": [
     {
       "type": 0,
@@ -166268,6 +166665,12 @@
     {
       "type": 0,
       "value": "検証済みのハードウェアトーンマッパーはまだ見つかっていません。ここでオンにしても問題はありません。"
+    }
+  ],
+  "web.setup.playback.heading": [
+    {
+      "type": 0,
+      "value": "再生のセットアップ"
     }
   ],
   "web.setup.playback.hwAccelDescription": [
@@ -166368,6 +166771,12 @@
       "value": "アカウント"
     }
   ],
+  "web.setup.progress.ai": [
+    {
+      "type": 0,
+      "value": "AI"
+    }
+  ],
   "web.setup.progress.choices": [
     {
       "type": 0,
@@ -166384,6 +166793,12 @@
     {
       "type": 0,
       "value": "メディア"
+    }
+  ],
+  "web.setup.progress.playback": [
+    {
+      "type": 0,
+      "value": "再生"
     }
   ],
   "web.setup.rail.account": [
@@ -166452,6 +166867,18 @@
       "value": "ライブラリを追加"
     }
   ],
+  "web.setup.ready.addressAway": [
+    {
+      "type": 0,
+      "value": "外出先"
+    }
+  ],
+  "web.setup.ready.addressHome": [
+    {
+      "type": 0,
+      "value": "自宅"
+    }
+  ],
   "web.setup.ready.copied": [
     {
       "type": 0,
@@ -166468,6 +166895,12 @@
     {
       "type": 0,
       "value": "Siloアプリをインストールし、このアドレスを入力して、作成したアカウントでサインインしてください。"
+    }
+  ],
+  "web.setup.ready.deviceBodyBoth": [
+    {
+      "type": 0,
+      "value": "Siloアプリをインストールし、これらのアドレスのいずれかを入力して、作成したアカウントでサインインしてください。"
     }
   ],
   "web.setup.ready.deviceLocalhost": [
@@ -166494,6 +166927,12 @@
     {
       "type": 0,
       "value": "ホームへ移動"
+    }
+  ],
+  "web.setup.ready.ledeArriving": [
+    {
+      "type": 0,
+      "value": "Siloがポスターを取得する間にもタイトルが追加されています。今すぐ視聴を開始できます。"
     }
   ],
   "web.setup.ready.ledeDone": [
@@ -166526,6 +166965,12 @@
       "value": "ライブラリ"
     }
   ],
+  "web.setup.ready.looking": [
+    {
+      "type": 0,
+      "value": "タイトルを探しています…"
+    }
+  ],
   "web.setup.ready.nextDownloads": [
     {
       "type": 0,
@@ -166550,6 +166995,12 @@
       "value": "見つからなかったため、Siloはプロセッサで動画を変換しています"
     }
   ],
+  "web.setup.ready.nextGraphicsWaiting": [
+    {
+      "type": 0,
+      "value": "セットアップが完了するまで、Siloはプロセッサーで動画を変換します"
+    }
+  ],
   "web.setup.ready.nextHistory": [
     {
       "type": 0,
@@ -166572,6 +167023,18 @@
     {
       "type": 0,
       "value": "一人ひとりに専用のアカウントを用意"
+    }
+  ],
+  "web.setup.ready.nextNotifications": [
+    {
+      "type": 0,
+      "value": "通知を設定"
+    }
+  ],
+  "web.setup.ready.nextNotificationsDetail": [
+    {
+      "type": 0,
+      "value": "メール、Discord、Webhook、ブラウザ通知"
     }
   ],
   "web.setup.ready.nextRemote": [
@@ -166644,16 +167107,80 @@
       "value": "スキャン中…"
     }
   ],
-  "web.setup.ready.waitingForPosters": [
-    {
-      "type": 0,
-      "value": "Siloがタイトルを見つけると、ここにポスターが表示されます。"
-    }
-  ],
   "web.setup.ready.watch": [
     {
       "type": 0,
       "value": "視聴を開始"
+    }
+  ],
+  "web.setup.s3.body": [
+    {
+      "type": 0,
+      "value": "Siloはバケットをテストし、これらの設定を保存して自動的に再起動した後、セットアップを続行します。S3を使用する場合は今選択してください。あとから移行するにはファイルをコピーする必要があります。"
+    }
+  ],
+  "web.setup.s3.bucketHint": [
+    {
+      "type": 0,
+      "value": "公開アクセスはオフのままにしてください。Siloはデフォルトで非公開ファイルをここに保存し、有効期限付きのリンクを発行します。"
+    }
+  ],
+  "web.setup.s3.endpointHint": [
+    {
+      "type": 0,
+      "value": "スマートフォン、テレビ、ブラウザはこのアドレスからポスターを直接ダウンロードします。このサーバーからしかアクセスできないアドレスは使用しないでください。"
+    }
+  ],
+  "web.setup.s3.folderHint": [
+    {
+      "type": 0,
+      "value": "省略可能。Siloはこのフォルダ内にアートワーク用と非公開ファイル用のフォルダを作成します。空欄の場合はバケットの最上位に作成します。"
+    }
+  ],
+  "web.setup.s3.keysRequired": [
+    {
+      "type": 0,
+      "value": "アクセスキーとシークレットキーを入力してください。"
+    }
+  ],
+  "web.setup.s3.more": [
+    {
+      "type": 0,
+      "value": "その他のオプション"
+    }
+  ],
+  "web.setup.s3.privateBucket": [
+    {
+      "type": 0,
+      "value": "非公開ファイル用のバケット"
+    }
+  ],
+  "web.setup.s3.privateBucketHint": [
+    {
+      "type": 0,
+      "value": "プロフィール画像と問題レポート用です。メインのバケットを誰でも読み取れる場合に必要です。空欄にすると、同じバケット内の専用フォルダに保存されます。"
+    }
+  ],
+  "web.setup.s3.privateFailed": [
+    {
+      "type": 0,
+      "value": "非公開ファイル用バケットのテストに失敗しました："
+    },
+    {
+      "type": 1,
+      "value": "message"
+    }
+  ],
+  "web.setup.s3.submit": [
+    {
+      "type": 0,
+      "value": "テストしてS3を使用"
+    }
+  ],
+  "web.setup.s3.title": [
+    {
+      "type": 0,
+      "value": "アートワークをS3に保存"
     }
   ],
   "web.setup.server.footnote": [
