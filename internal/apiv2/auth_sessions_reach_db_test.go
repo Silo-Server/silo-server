@@ -57,7 +57,7 @@ func newReachDBWith(t *testing.T, settings apimw.DemoSettingsReader) *reachDB {
 		t.Fatal(err)
 	}
 	t.Cleanup(pool.Close)
-	d := &reachDB{pool: pool, suffix: strconv.FormatInt(time.Now().UnixNano(), 10), users: map[int]*models.User{}, claims: map[string]*auth.Claims{}, keys: map[string]*models.APIKey{}}
+	d := &reachDB{pool: pool, suffix: uuid.NewString(), users: map[int]*models.User{}, claims: map[string]*auth.Claims{}, keys: map[string]*models.APIKey{}}
 	t.Cleanup(func() {
 		ctx := context.WithoutCancel(t.Context())
 		_, _ = pool.Exec(ctx, `DELETE FROM auth_sessions WHERE user_id IN (SELECT id FROM users WHERE username LIKE $1)`, "reach-"+d.suffix+"%")
