@@ -6381,7 +6381,20 @@ func (s *TranscodeSession) cleanSegmentsForAudioSwitch(next TranscodeOpts) bool 
 // restart point (see cleanStaleOutputForRestart), and an encoded session's
 // audio switch cleans every segment (see cleanSegmentsForAudioSwitch).
 func (s *TranscodeSession) Restart(ctx context.Context, seekSeconds float64, startSegment int) error {
-	return s.restart(ctx, seekSeconds, startSegment, 0, false, nil)
+	return s.restart(ctx, seekSeconds, startSegment, 0, false, nil, nil)
+}
+
+type restartAudioSelection struct {
+	track, channels int
+	required        bool
+}
+
+// RestartWithAudioTrack starts the selected track after any in-place retry.
+// A caller holding the lifecycle lock can still meet a background retry
+// that already built its command for the previous track.
+func (s *TranscodeSession) RestartWithAudioTrack(ctx context.Context, seekSeconds float64, startSegment, track, channels int, required bool) error {
+	selection := &restartAudioSelection{track: track, channels: channels, required: required}
+	return s.restart(ctx, seekSeconds, startSegment, 0, false, nil, selection)
 }
 
 // RestartWithCopySeekAnchor restarts a copy-video stream with the keyframe
@@ -6393,7 +6406,7 @@ func (s *TranscodeSession) RestartWithCopySeekAnchor(
 	startSegment int,
 	streamOriginSeconds float64,
 ) error {
-	return s.restart(ctx, seekSeconds, startSegment, streamOriginSeconds, true, nil)
+	return s.restart(ctx, seekSeconds, startSegment, streamOriginSeconds, true, nil, nil)
 }
 
 // RestartSegment resolves and applies one missing-segment recovery as a single
@@ -6457,7 +6470,7 @@ func (s *TranscodeSession) RestartSegmentSince(ctx context.Context, segNum int, 
 		return target, true, nil
 	}
 	if dropped != nil {
-		err = s.restart(ctx, target.SeekSeconds, target.StartSegmentNumber, 0, false, dropped)
+		err = s.restart(ctx, target.SeekSeconds, target.StartSegmentNumber, 0, false, dropped, nil)
 		if errors.Is(err, errRunReplaced) {
 			// Another restart came first, such as a seek elsewhere. This
 			// request can wait for its run, but must not end it.
@@ -6582,8 +6595,27 @@ func (s *TranscodeSession) restart(
 	streamOriginSeconds float64,
 	copySeekAnchorResolved bool,
 	dropped *shortAudioRead,
+	selection *restartAudioSelection,
 ) error {
 	s.mu.Lock()
+	// An audio switch needs its own command. Wait without holding mu,
+	// then claim the next restart before publishing any selection.
+	if selection != nil {
+		for s.restarting != nil {
+			finished := s.restarting.done
+			s.mu.Unlock()
+			select {
+			case <-ctx.Done():
+				return ctx.Err()
+			case <-finished:
+			}
+			s.mu.Lock()
+		}
+		if err := ctx.Err(); err != nil {
+			s.mu.Unlock()
+			return err
+		}
+	}
 	// Single-flight: a second caller arriving while a restart is in
 	// progress must not kill the process the first restart just started.
 	// It waits for the in-flight restart's outcome and returns it, so a
@@ -6610,6 +6642,11 @@ func (s *TranscodeSession) restart(
 	flight := &restartFlight{done: make(chan struct{}), startSegment: startSegment, replaces: s.shortAudioRead}
 	s.restarting = flight
 	opts := s.opts
+	if selection != nil {
+		opts.AudioTrackIndex = selection.track
+		opts.RequireAudioTrack = selection.required
+		opts.SourceAudioChannels = selection.channels
+	}
 	scaleFailed := s.gpuSubtitleScaleFailedLocked()
 	compositeOnCPU := !scaleFailed && s.gpuCompositeFailedLocked()
 	decodeOnCPU := !scaleFailed && s.gpuDecodeFailedFilterSetupLocked()
@@ -6845,16 +6882,18 @@ func (s *TranscodeSession) restart(
 	}
 	s.cmd = cmd
 	s.cancel = cancel
-	// An audio switch sets its options, then waits to restart FFmpeg behind
-	// this restart, which began with the old ones: keep the switch's.
 	latest := s.opts
 	s.opts = opts
 	if dropped == nil || startSegment != previousOpts.StartSegmentNumber || seekSeconds != previousOpts.SeekSeconds {
 		s.startupSuperseded = true
 	}
-	s.opts.AudioTrackIndex = latest.AudioTrackIndex
-	s.opts.RequireAudioTrack = latest.RequireAudioTrack
-	s.opts.SourceAudioChannels = latest.SourceAudioChannels
+	if selection == nil {
+		// Preserve any track staged by the individual setters for a later
+		// restart. An explicit switch publishes the command it launched.
+		s.opts.AudioTrackIndex = latest.AudioTrackIndex
+		s.opts.RequireAudioTrack = latest.RequireAudioTrack
+		s.opts.SourceAudioChannels = latest.SourceAudioChannels
+	}
 	s.shortAudioRead = soundRead
 	s.running = true
 	s.restarting = nil

@@ -179,6 +179,22 @@ func (opts TranscodeOpts) WithStartupSource() TranscodeOpts {
 	return opts
 }
 
+type reconstructionSourceError struct {
+	error
+	revision string
+}
+
+func (e *reconstructionSourceError) Unwrap() error { return e.error }
+
+// AfterReconstruction keeps a fresh fallback on the movie whose audio the
+// failed rebuild checked, even if the final encoder only reported an exit.
+func (opts TranscodeOpts) AfterReconstruction(err error) TranscodeOpts {
+	if failed, ok := errors.AsType[*reconstructionSourceError](err); ok {
+		opts.retryAudioRevision = failed.revision
+	}
+	return opts.WithStartupSource()
+}
+
 // StartAttempt starts one encoder and carries its input revision forward to
 // later attempts in this startup. The live session keeps its own revision.
 func (startup TranscodeStartup) StartAttempt(ctx context.Context, opts TranscodeOpts) (*TranscodeSession, error) {

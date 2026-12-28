@@ -3427,6 +3427,7 @@ func (h *PlaybackHandler) ensureTranscodeSessionWithToneMapMode(
 	// the transcode from it — at the recipe's position — rather than starting
 	// fresh at the original seek. On a first play there is no recipe yet, so this
 	// is a no-op and we fall through to the normal start below.
+	var failedRebuild error
 	if h.playbackStore != nil {
 		if ps, ok := h.playbackStore.Get(playSessionID); ok && compatRecipeMatchesSource(ps.Recipe, source) {
 			// A forced software failover must not reconstruct the stale hardware
@@ -3461,6 +3462,8 @@ func (h *PlaybackHandler) ensureTranscodeSessionWithToneMapMode(
 				}
 				h.recordTranscodeStreamDetails(ctx, upstreamSessionID, reconstructed.Opts())
 				return reconstructed, nil
+			} else {
+				failedRebuild = reconstructErr
 			}
 		}
 	}
@@ -3576,7 +3579,7 @@ func (h *PlaybackHandler) ensureTranscodeSessionWithToneMapMode(
 		}
 	}
 	opts.SegmentDuration = h.compatSegmentDuration()
-	opts = opts.WithStartupSource()
+	opts = opts.AfterReconstruction(failedRebuild)
 	autoPipeline := h.newCompatAutoTranscodePipeline(ctx, opts)
 
 	// Hold the per-session lifecycle lock across "check existing → spawn →
@@ -4226,19 +4229,13 @@ func (h *PlaybackHandler) restartCompatTranscodeForAudioSelection(
 		if h.tm.GetTranscodeSession(playSession.UpstreamSessionID) != transcodeSession {
 			return false, playback.ErrSessionSuperseded
 		}
-		previousOpts := transcodeSession.Opts()
-		transcodeSession.SetAudioTrackIndex(audioTrackIndex)
-		// A new selection is always mandatory, even on a runtime rebuilt from a
-		// recipe written before negotiated audio was.
-		transcodeSession.SetRequireAudioTrack(compatRequiresAudioTrack(source))
-		transcodeSession.SetSourceAudioChannels(sourceAudioChannels)
 		// A keyframe-planned session's segments vary in length, so the
 		// session maps the position to its segment.
 		startSegment := transcodeSession.SegmentAt(positionSeconds)
-		if err := transcodeSession.Restart(ctx, positionSeconds, startSegment); err != nil {
-			transcodeSession.SetAudioTrackIndex(previousOpts.AudioTrackIndex)
-			transcodeSession.SetRequireAudioTrack(previousOpts.RequireAudioTrack)
-			transcodeSession.SetSourceAudioChannels(previousOpts.SourceAudioChannels)
+		if err := transcodeSession.RestartWithAudioTrack(ctx, positionSeconds, startSegment, audioTrackIndex, sourceAudioChannels, compatRequiresAudioTrack(source)); err != nil {
+			if ctx.Err() != nil && errors.Is(err, ctx.Err()) {
+				return false, err // canceled before the switch took ownership
+			}
 			if h.tm.GetTranscodeSession(playSession.UpstreamSessionID) != transcodeSession {
 				return false, playback.ErrSessionSuperseded
 			}
@@ -4250,8 +4247,8 @@ func (h *PlaybackHandler) restartCompatTranscodeForAudioSelection(
 		}
 		// Re-persist the durable recipe so reconstruct after a central restart
 		// rebuilds ffmpeg from the newly selected audio track rather than the
-		// stale original. SetAudioTrackIndex mutated the live opts, so read them
-		// back. Best-effort: a stale recipe only costs node-restart resilience,
+		// stale original. Read the options of the encoder that actually started.
+		// Best-effort: a stale recipe only costs node-restart resilience,
 		// not the live stream. A keyframe-planned session's recipe keeps its
 		// start at the beginning, so a rebuild serves the same planned playlist.
 		opts := transcodeSession.RecipeOpts()

@@ -1210,9 +1210,17 @@ func (m *TranscodeManager) doReconstructTranscode(ctx context.Context, sessionID
 	// start, keeping a slow process rather than duplicating it. Every other
 	// recipe starts once, and only one that decodes on the GPU is waited on,
 	// so a decoder that rejects the source can move to CPU decoding.
+	opts = opts.WithStartupSource()
 	transcodeSession, err := StartReconstructTranscode(rebuildCtx, newPipeline(rebuildCtx, opts), TranscodeStartup{Start: startTranscode})
 	if err != nil {
 		slog.ErrorContext(ctx, "reconstruct transcode start failed", "component", "playback", "error", err, "session", sessionID, "playback_session_id", sessionID)
+		// Every waiter on this reconstruction must inherit the same movie
+		// if it starts fresh after the last encoder exits.
+		if opts.startupSource != nil {
+			if revision := opts.startupSource.Load(); revision != nil {
+				return nil, &reconstructionSourceError{error: err, revision: *revision}
+			}
+		}
 		return nil, err
 	}
 

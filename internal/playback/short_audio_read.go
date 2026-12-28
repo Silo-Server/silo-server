@@ -572,7 +572,7 @@ func (s *TranscodeSession) retryDroppedStart(ctx context.Context) bool {
 		return true // another caller's attempt
 	}
 	go func() {
-		err := s.restart(context.WithoutCancel(ctx), opts.SeekSeconds, opts.StartSegmentNumber, opts.StreamOriginSeconds, opts.CopySeekAnchorResolved, read)
+		err := s.restart(context.WithoutCancel(ctx), opts.SeekSeconds, opts.StartSegmentNumber, opts.StreamOriginSeconds, opts.CopySeekAnchorResolved, read, nil)
 		if err == nil || errors.Is(err, errRunReplaced) || errors.Is(err, errSessionClosing) {
 			return
 		}

@@ -116,6 +116,32 @@ func TestRegisteredAudioRetryYieldsToNewerGeneration(t *testing.T) {
 	}
 }
 
+func TestAudioSwitchCanceledWhileWaitingForRestart(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		flight := &restartFlight{done: make(chan struct{})}
+		s := &TranscodeSession{restarting: flight, opts: TranscodeOpts{AudioTrackIndex: 1}}
+		ctx, cancel := context.WithCancel(t.Context())
+		defer cancel()
+		result := make(chan error, 1)
+		go func() { result <- s.RestartWithAudioTrack(ctx, 0, 0, 0, 6, true) }()
+		synctest.Wait()
+		cancel()
+		synctest.Wait()
+		select {
+		case err := <-result:
+			if !errors.Is(err, context.Canceled) {
+				t.Fatalf("got %v, want cancellation", err)
+			}
+		default:
+			close(flight.done)
+			t.Fatal("canceled switch still waiting for the old command")
+		}
+		if opts := s.Opts(); opts.AudioTrackIndex != 1 || opts.RequireAudioTrack || opts.SourceAudioChannels != 0 || s.restarting != flight {
+			t.Fatal("canceled switch changed the running restart or its audio")
+		}
+	})
+}
+
 // The lifecycle lock can be held by another seek. A canceled segment request
 // must not wait for that seek to release it.
 func TestCanceledSegmentDoesNotWaitForDroppedRunRestart(t *testing.T) {

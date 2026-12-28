@@ -103,12 +103,22 @@ func TestCompatRegisteredStartupRetriesPendingAudio(t *testing.T) {
 	old := compatManifestStartupTimeout
 	compatManifestStartupTimeout = 3 * time.Second
 	t.Cleanup(func() { compatManifestStartupTimeout = old })
-	for _, route := range []string{"auto", "software tone map", "seek during tone map", "audio switch"} {
+	for _, route := range []string{"auto", "software tone map", "seek during tone map", "audio switch", "switch during dropped restart"} {
 		t.Run(route, func(t *testing.T) {
 			bin := t.TempDir()
+			inPlace := route == "switch during dropped restart"
+			if inPlace {
+				t.Setenv("DROP_COMMENTARY", "yes")
+			}
 			encoder := `#!/bin/sh
 set -e
 case " $* " in *" -f hls "*) ;; *) exit 0 ;; esac
+if [ "$DROP_COMMENTARY" = yes ]; then
+	case "$*" in
+	  *"[1:a:1]"*) touch "$0.dropped"; exit 1 ;;
+	  *"[1:a:0]"*|*" -map 0:a:0"*) touch "$0.main" ;;
+	esac
+fi
 case " $* " in
   *" -start_number 3 "*)
     touch "$0.seek"
@@ -128,7 +138,7 @@ mv stream.m3u8.tmp stream.m3u8
 			probe := `#!/bin/sh
 case "$*" in
 *compact*)
-	if [ -e "$0.release" ]; then
+	if [ -e "$0.release" ] || [ "$DROP_COMMENTARY" = yes ]; then
 		echo "packet|stream_index=0|pts_time=3600|duration_time=0.04"
 		exit 0
 	fi
@@ -164,8 +174,8 @@ echo '{"format":{"start_time":"0"},"streams":[{"index":0,"codec_type":"video","c
 				checkCompatSeekDuringStartup(t, h, source, bin)
 				return
 			}
-			if route == "audio switch" {
-				checkCompatSwitchDuringRetry(t, h, source)
+			if route == "audio switch" || inPlace {
+				checkCompatSwitchDuringRetry(t, h, source, inPlace)
 				return
 			}
 			s, err := h.ensureTranscodeSession(t.Context(), "play-1", "upstream-1", source)
@@ -186,16 +196,18 @@ echo '{"format":{"start_time":"0"},"streams":[{"index":0,"codec_type":"video","c
 	}
 }
 
-// Block the second launch after the old session has been detached but
-// before the new session is registered under the same key.
+// Block the replacement launch or an in-place restart after its command
+// has been built for the commentary track.
 type compatRetryGate struct {
 	playback.FFmpegLogSink
+	inPlace          bool
 	starts           atomic.Int32
 	entered, release chan struct{}
 }
 
 func (g *compatRetryGate) WriteEvent(ctx context.Context, _ string, _ playback.FFmpegLogAttrs, message string) {
-	if message == "ffmpeg process starting" && g.starts.Add(1) == 2 {
+	if g.inPlace && message == "ffmpeg process restart" && g.starts.Add(1) == 1 ||
+		!g.inPlace && message == "ffmpeg process starting" && g.starts.Add(1) == 2 {
 		close(g.entered)
 		select {
 		case <-g.release:
@@ -204,11 +216,11 @@ func (g *compatRetryGate) WriteEvent(ctx context.Context, _ string, _ playback.F
 	}
 }
 
-func checkCompatSwitchDuringRetry(t *testing.T, h *PlaybackHandler, source PlaybackMediaSource) {
+func checkCompatSwitchDuringRetry(t *testing.T, h *PlaybackHandler, source PlaybackMediaSource, inPlace bool) {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(t.Context(), 12*time.Second)
 	defer cancel()
-	gate := &compatRetryGate{FFmpegLogSink: playback.NewSlogFFmpegLogSink(nil, ""), entered: make(chan struct{}), release: make(chan struct{})}
+	gate := &compatRetryGate{FFmpegLogSink: playback.NewSlogFFmpegLogSink(nil, ""), inPlace: inPlace, entered: make(chan struct{}), release: make(chan struct{})}
 	release := sync.OnceFunc(func() { close(gate.release) })
 	defer release()
 	pipeline := h.compatAutoTranscodePipeline
@@ -230,8 +242,8 @@ func checkCompatSwitchDuringRetry(t *testing.T, h *PlaybackHandler, source Playb
 	case <-ctx.Done():
 		t.Fatal(ctx.Err())
 	}
-	if h.tm.GetTranscodeSession("upstream-1") != nil {
-		t.Fatal("expected the old generation to be detached")
+	if registered := h.tm.GetTranscodeSession("upstream-1") != nil; registered != inPlace {
+		t.Fatalf("registered during restart = %t, want %t", registered, inPlace)
 	}
 	// The progress report asks for the main track while the retry is
 	// starting on the commentary track. Release even when the report waits.
@@ -255,9 +267,28 @@ func checkCompatSwitchDuringRetry(t *testing.T, h *PlaybackHandler, source Playb
 	if selected, track, recipe := compatAudioTrackIndexOrDefault(current.MediaSources[0]), live.Opts().AudioTrackIndex, current.Recipe.AudioTrackIndex; selected != 0 || track != 0 || recipe != 0 {
 		t.Fatalf("main track requested, got selection %d, encoder %d, recipe %d", selected, track, recipe)
 	}
+	if inPlace {
+		select {
+		case <-ctx.Done():
+			t.Fatal(ctx.Err())
+		case <-live.Done():
+		}
+		if _, err := os.Stat(h.FFmpegPath + ".main"); err != nil {
+			t.Fatal("acknowledged track 0 but no encoder command selected it")
+		}
+	}
 }
 
 func TestCompatReconstructRejectsChangedMovieAfterDroppedStart(t *testing.T) {
+	for _, stage := range []string{"padded", "last software retry", "unchanged"} {
+		t.Run(stage, func(t *testing.T) {
+			checkCompatReconstructionFallback(t, stage)
+		})
+	}
+}
+
+func checkCompatReconstructionFallback(t *testing.T, stage string) {
+	t.Helper()
 	bin := t.TempDir()
 	h, source := newAutoCompatLocalHandler(t, filepath.Join(bin, "ffmpeg"))
 	file, err := h.fileResolver.GetByID(t.Context(), source.FileID)
@@ -265,19 +296,34 @@ func TestCompatReconstructRejectsChangedMovieAfterDroppedStart(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Setenv("MOVIE", file.FilePath)
+	t.Setenv("FAIL_AT", stage)
 	encoder := `#!/bin/sh
 set -e
 case " $* " in *" -f hls "*) ;; *) exit 0 ;; esac
-case "$*" in
-  *"[aout]"*) mv "$0.other" "$MOVIE"; touch "$0.swapped"; exit 1 ;;
-esac
+if [ "$FAIL_AT" != padded ] && [ ! -e "$0.exhausted" ]; then
+	case " $* " in
+	  *" -hwaccel cuda "*) echo "Hardware is lacking required capabilities" | tee /dev/stderr; exit 1 ;;
+	  *" h264_nvenc "*) touch "$0.software"; exit 1 ;;
+	  *"[aout]"*" libx264 "*) touch "$0.dropped"; exit 1 ;;
+	  *" libx264 "*) test -e "$0.dropped"; touch "$0.exhausted" ;;
+	  *) exit 2 ;;
+	esac
+	if [ "$FAIL_AT" = unchanged ]; then exit 1; fi
+fi
+if [ -e "$0.other" ] && [ "$FAIL_AT" != unchanged ]; then
+	mv "$0.other" "$MOVIE"
+	touch "$0.swapped"
+	exit 1
+fi
 touch "$0.replaced"
 cp "$0.playlist" seg_00000.ts
 dd if="$0.playlist" of=stream.m3u8.tmp
 mv stream.m3u8.tmp stream.m3u8
 `
 	probe := `#!/bin/sh
-if [ ! -e "$(dirname "$0")/ffmpeg.other" ]; then echo '{}'; exit 0; fi
+dir=$(dirname "$0")
+if [ ! -e "$dir/ffmpeg.other" ] || [ -e "$dir/ffmpeg.exhausted" ]; then echo '{}'; exit 0; fi
+if [ "$FAIL_AT" != padded ] && [ ! -e "$dir/ffmpeg.software" ]; then echo '{}'; exit 0; fi
 echo '{"format":{"start_time":"0"},"streams":[{"index":0,"codec_type":"video"},{"index":1,"codec_type":"audio"},{"index":2,"codec_type":"audio"}],"packets":[{},{},{},{},{},{},{},{},{"stream_index":0,"pts_time":"3600"}]}'
 `
 	playlist := "#EXTM3U\n#EXT-X-TARGETDURATION:2\n#EXTINF:2,\nseg_00000.ts\n#EXT-X-ENDLIST\n"
@@ -301,6 +347,17 @@ echo '{"format":{"start_time":"0"},"streams":[{"index":0,"codec_type":"video"},{
 	s, err := h.ensureTranscodeSession(t.Context(), "play-1", "upstream-1", source)
 	if s != nil {
 		h.tm.CloseTranscodeSessionIf("upstream-1", s, "")
+	}
+	if stage != "padded" {
+		if _, statErr := os.Stat(filepath.Join(bin, "ffmpeg.exhausted")); statErr != nil {
+			t.Fatalf("did not exhaust the unpadded software stage: %v, %v", statErr, err)
+		}
+	}
+	if stage == "unchanged" {
+		if s == nil || err != nil {
+			t.Fatalf("fresh startup for the same movie failed: %v", err)
+		}
+		return
 	}
 	if _, statErr := os.Stat(filepath.Join(bin, "ffmpeg.swapped")); statErr != nil {
 		t.Fatal(statErr)
