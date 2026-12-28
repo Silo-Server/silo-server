@@ -45787,7 +45787,7 @@ export interface components {
        */
       profile_token_expires_at: string | null;
       /**
-       * @description pending while waiting for the PIN; approved carries the profile token; failed after five PIN checks without a match or once the profile's PIN changed after approval
+       * @description pending while waiting for the PIN; approved carries the profile token; failed after five PIN checks without a match, or once the profile's PIN was changed or removed or the profile deleted
        * @example pending
        * @enum {string}
        */

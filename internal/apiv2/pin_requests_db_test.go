@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
@@ -194,6 +195,11 @@ func (d *pinRequestDB) enders() map[string]func(t *testing.T, id string) {
 		},
 		"PIN change":  func(t *testing.T, _ string) { d.setPIN(t, pinHash(t, grantPINRight)) },
 		"PIN removal": func(t *testing.T, _ string) { d.setPIN(t, new("")) },
+		"profile deletion": func(t *testing.T, _ string) {
+			if _, err := d.profiles.DeleteProfile(t.Context(), d.profileID); err != nil {
+				t.Error(err)
+			}
+		},
 		"session revocation": func(t *testing.T, _ string) {
 			if err := auth.NewSessionRepository(d.pool).Revoke(t.Context(), d.claims[d.tv].SessionID); err != nil {
 				t.Error(err)
@@ -350,7 +356,8 @@ func TestPINRequestChecksAreBoundedDB(t *testing.T) {
 }
 
 // TestPINRequestEndedMeansNoTokenDB: whatever ends a request, before, during
-// or after the PIN check, no approval and no token follow.
+// or after the PIN check, no approval and no token follow. A device whose
+// profile or PIN is gone reads failed at once, so it can start again.
 func TestPINRequestEndedMeansNoTokenDB(t *testing.T) {
 	for name := range (&pinRequestDB{}).enders() {
 		for _, when := range []string{"before the check", "during a right check", "during a wrong check", "after the approval"} {
@@ -382,9 +389,37 @@ func TestPINRequestEndedMeansNoTokenDB(t *testing.T) {
 				}
 				requireSamePINRequestProblem(t, d, d.call(t, http.MethodPost, "/lookup", `{"code":"`+started.Code+`"}`, ""))
 				d.requireNoToken(t, started.ID)
+				switch name {
+				case "PIN change", "PIN removal", "profile deletion":
+					if got := d.poll(t, started.ID); got.Status != "failed" {
+						t.Fatalf("poll = %+v, want failed", got)
+					}
+				}
 			})
 		}
 	}
+}
+
+// brokenStores is a user store provider that cannot be reached.
+type brokenStores struct{ userstore.UserStoreProvider }
+
+func (brokenStores) ForUser(context.Context, int) (userstore.UserStore, error) {
+	return nil, errors.New("user store unavailable")
+}
+
+// TestPINRequestPollStoreErrorDB: a profile that cannot be read is a server
+// error, not a failed request the device would give up on.
+func TestPINRequestPollStoreErrorDB(t *testing.T) {
+	d := newPINRequestDB(t, false)
+	started := d.start(t, d.tv)
+	working := d.handler
+	d.deps.PINRequests = auth.NewPINRequestService(d.pool, brokenStores{}, d.tokens, d.pins)
+	d.handler = newTestHandler(t, d.deps)
+	if rec := d.call(t, http.MethodGet, "/"+started.ID, "", d.tv); rec.Code < 500 {
+		t.Fatalf("poll = %d %s, want a server error", rec.Code, rec.Body.String())
+	}
+	d.handler = working
+	d.requireApproved(t, started.Code)
 }
 
 // requireSamePINRequestProblem checks rec is the answer an unknown code gets.

@@ -325,6 +325,18 @@ func (s *PINRequestService) Poll(ctx context.Context, userID int, sessionID, id 
 		return nil, err
 	}
 	out := &PINRequestPoll{Status: r.status(), ExpiresAt: r.ExpiresAt, PollAfter: int(pinRequestPollInterval.Seconds())}
+	if out.Status == PINRequestStatusPending {
+		store, err := s.store(ctx, userID)
+		if err != nil {
+			return nil, err
+		}
+		if _, err := s.currentProfile(ctx, store, r); errors.Is(err, ErrPINRequestNotFound) {
+			// No PIN can approve it any more, so the device can start another.
+			out.Status = PINRequestStatusFailed
+		} else if err != nil {
+			return nil, err
+		}
+	}
 	if out.Status != PINRequestStatusApproved {
 		return out, nil
 	}

@@ -68,11 +68,11 @@ minting. Nothing token-like is stored; the TV may poll again after a lost
 answer until the request expires.
 
 Revoking the TV's session or disabling the account leaves no token to collect.
-So does changing or removing the PIN, or deleting the profile; an approved
-request then reads `failed`, and a pending one stays `pending` until it
-expires while its code answers 404. Profiles in the per-user SQLite store can't
-be read inside the transaction. The token's own PIN revision covers a change
-that lands in between.
+So does changing or removing the PIN, or deleting the profile: the TV's next
+poll of a pending or approved request answers `failed`, so it can start another,
+while the code answers 404. Profiles in the per-user SQLite store can't be read
+inside the transaction. The token's own PIN revision covers a change that lands
+in between.
 
 ## Who may use it
 

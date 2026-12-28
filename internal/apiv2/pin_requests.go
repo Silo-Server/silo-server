@@ -59,7 +59,7 @@ type PINRequestInput struct {
 
 // PINRequestState is a request as the device that started it polls it.
 type PINRequestState struct {
-	Status                string          `json:"status" enum:"pending,approved,failed,canceled,expired" doc:"pending while waiting for the PIN; approved carries the profile token; failed after five PIN checks without a match or once the profile's PIN changed after approval" example:"pending"`
+	Status                string          `json:"status" enum:"pending,approved,failed,canceled,expired" doc:"pending while waiting for the PIN; approved carries the profile token; failed after five PIN checks without a match, or once the profile's PIN was changed or removed or the profile deleted" example:"pending"`
 	ExpiresAt             Instant         `json:"expires_at" doc:"When the request expires" example:"2026-01-02T03:09:05.678Z"`
 	PollAfter             int             `json:"poll_after" doc:"Seconds to wait before polling again" example:"2"`
 	ProfileToken          string          `json:"profile_token,omitempty" doc:"Only while approved: send as X-Profile-Token with X-Profile-Id to act as the unlocked profile, as after verifyProfilePIN. An approved request can be polled again for a new token until it expires" example:"pvt_5f3a9c1e7b2d4e8fa0c6"`

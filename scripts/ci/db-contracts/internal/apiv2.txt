@@ -126,6 +126,7 @@
 ./internal/apiv2 TestPINRequestEndedMeansNoTokenDB
 ./internal/apiv2 TestPINRequestMalformedInputDB
 ./internal/apiv2 TestPINRequestOpensProfileOnWaitingDeviceDB
+./internal/apiv2 TestPINRequestPollStoreErrorDB
 ./internal/apiv2 TestPINRequestResetsCountOnlyOnApprovalDB
 ./internal/apiv2 TestPINRequestRetentionDB
 ./internal/apiv2 TestPINRequestSecretsStayInTheirAnswersDB
