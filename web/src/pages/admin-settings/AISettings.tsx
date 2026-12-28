@@ -13,7 +13,9 @@ import { SettingsSubheading } from "@/components/settings/SettingsSubheading";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useCheckAdminSettingsConnection } from "@/hooks/queries/admin/settings";
+import { useAdminLibraries } from "@/hooks/queries/admin/libraries";
 import {
+  useAIProviderModels,
   useAIProviders,
   useRefreshAIProviders,
   type AIProvider,
@@ -309,16 +311,26 @@ function TextModelTile({
   // With Understory on offer, the text model writes recaps and answers questions too.
   const understoryOffered = useWatchCompanionCapability(true).data?.state === "available";
   const writesRecaps = understoryOffered && !understoryHasOwnModel;
+  const chatGPT = authMode === "chatgpt";
+  const provider = providers.find((candidate) => candidate.id === providerID);
+  const listing = useAIProviderModels(!chatGPT && provider ? provider.id : "");
+  // A provider can list a model without identifying which jobs it serves.
+  const models = listing.data?.models ?? [];
+  const unlisted =
+    ready &&
+    !chatGPT &&
+    !listing.isError &&
+    listing.data?.success &&
+    models.length > 0 &&
+    !models.some((model) => model.id === chatModel.trim());
   const failed = test != null && !test.ok;
   const state: ProviderTileState = expanded
     ? "editing"
-    : failed
+    : failed || (unlisted && !test?.ok)
       ? "error"
       : ready
         ? "connected"
         : "not_connected";
-  const chatGPT = authMode === "chatgpt";
-  const provider = providers.find((candidate) => candidate.id === providerID);
   const selected = chatGPT ? CHATGPT_PROVIDER : providerID;
   const supportsServiceTier = !chatGPT && provider?.type === "openai" && serviceTiers.length > 0;
   // A tier picked before switching to a provider or plan without tiers stays
@@ -338,7 +350,11 @@ function TextModelTile({
       logo={<Languages className="text-muted-foreground size-4" aria-hidden="true" />}
       state={state}
       statePill={
-        !expanded && ready && !test?.ok ? t("web.admin.settings.ai.tile.configured") : undefined
+        !expanded && ready && !test
+          ? unlisted
+            ? t("web.admin.settings.ai.tile.unlisted")
+            : t("web.admin.settings.ai.tile.configured")
+          : undefined
       }
       meta={
         expanded
@@ -396,6 +412,13 @@ function TextModelTile({
           providerID={provider ? providerID : ""}
           kind="chat"
           value={chatModel}
+          description={
+            unlisted && !test?.ok ? (
+              <SettingFieldStatus tone="warn">
+                {t("web.admin.settings.ai.modelField.unlisted")}
+              </SettingFieldStatus>
+            ) : undefined
+          }
           onChange={(next) => onChange("ai.chat_model", next)}
           placeholder={TEXT_MODEL_PLACEHOLDER}
         />
@@ -640,6 +663,10 @@ export default function AISettings() {
   const capabilities = useAdminAICapabilities(capabilityModel);
   const chatGPTSupported = capabilities.data?.chatgpt_sign_in === true;
   const providerList = useAIProviders();
+  const libraries = useAdminLibraries();
+  const autoTranslateCount = libraries.data?.filter(
+    (library) => library.auto_translate_metadata,
+  ).length;
   const refreshProviders = useRefreshAIProviders();
   const connection = useChatGPTStatus(false, authMode === "chatgpt" || chatGPTSupported);
   const authenticatedAccount = connection.data?.accounts.find(
@@ -1051,7 +1078,18 @@ export default function AISettings() {
           type="toggle"
           value={value("metadata_ai.enabled", "false")}
           onChange={(next) => setValue("metadata_ai.enabled", next)}
-          description={t("web.admin.settings.ai.features.translateDescriptionsDescription")}
+          description={
+            <>
+              {t("web.admin.settings.ai.features.translateDescriptionsDescription")}{" "}
+              {libraries.isError
+                ? t("web.admin.dashboard.widgets.libraries.loadFailed")
+                : autoTranslateCount != null &&
+                  t("web.admin.settings.ai.features.autoTranslateCount", {
+                    count: autoTranslateCount,
+                    count_text: autoTranslateCount,
+                  })}
+            </>
+          }
           disabled={!textReady && !descriptionEnabled}
           status={
             textReady ? undefined : (

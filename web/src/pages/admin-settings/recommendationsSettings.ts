@@ -45,6 +45,7 @@ const RECOMMENDATIONS_GENERAL_SECTION: RecSectionSpec = {
     {
       key: "recommendations.enabled",
       label: "web.admin.settings.recommendations.general.enabled",
+      hint: "web.admin.settings.recommendations.general.enabledHint",
       type: "toggle",
     },
   ],

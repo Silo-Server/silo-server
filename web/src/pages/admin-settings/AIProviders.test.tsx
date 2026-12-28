@@ -1,10 +1,12 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { MemoryRouter } from "react-router";
 import { expect, it, vi } from "vitest";
 
 import type { AIProvider } from "@/hooks/queries/admin/aiProviders";
 
+import AISettings from "./AISettings";
 import { AIProvidersList } from "./AIProviders";
 
 const mocks = vi.hoisted(() => ({ v2: vi.fn() }));
@@ -59,4 +61,37 @@ it.each([
   await waitFor(() => expect(update()).toBeDefined());
   expect(update()![1].body).toMatchObject({ name: "OpenAI work" });
   expect(update()![1].body.api_key).toBe(wantKey);
+});
+
+it("warns about an unlisted text model but still lets the admin test a manual name", async () => {
+  const client = new QueryClient({ defaultOptions: { queries: { enabled: false } } });
+  client.setQueryData(["admin", "serverSettings", null], {
+    "ai.text_provider_id": provider.id,
+    "ai.chat_model": "custom",
+  });
+  client.setQueryData(["admin", "serverSettings", "sensitive-status"], { configured: [] });
+  client.setQueryData(["admin", "ai", "providers"], { providers: [provider], types });
+  const modelsKey = ["admin", "ai", "providers", provider.id, "models"];
+  client.setQueryData(modelsKey, { success: true, models: [] });
+  const user = userEvent.setup();
+  render(
+    <MemoryRouter>
+      <QueryClientProvider client={client}>
+        <AISettings />
+      </QueryClientProvider>
+    </MemoryRouter>,
+  );
+
+  const tile = within(screen.getByRole("group", { name: "Text model" }));
+  expect(await tile.findByText("Configured")).toBeVisible();
+  client.setQueryData(modelsKey, { success: true, models: [{ id: "listed" }] });
+  expect(await tile.findByText("Model not listed")).toBeVisible();
+  await user.click(tile.getByRole("button", { name: "Manage" }));
+  const model = tile.getByRole("textbox", { name: "Model" });
+  expect(model).toHaveValue("custom");
+  expect(tile.getByRole("button", { name: "Test text model" })).toBeEnabled();
+  expect(tile.getByText(/doesn’t list this model/)).toBeVisible();
+  await user.clear(model);
+  await user.type(model, "listed");
+  expect(tile.queryByText(/doesn’t list this model/)).toBeNull();
 });
