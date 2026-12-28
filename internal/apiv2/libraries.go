@@ -25,7 +25,7 @@ import (
 // Library is a media folder as an administrator manages it.
 type Library struct {
 	ID                         ID       `json:"id" example:"1"`
-	Paths                      []string `json:"paths" doc:"Root directories the library scans" example:"[\"/media/movies\"]"`
+	Paths                      []string `json:"paths" doc:"Root directories the library scans, as absolute paths" example:"[\"/media/movies\"]"`
 	Type                       string   `json:"type" doc:"Library kind (movies, series, mixed, audiobooks, ebooks, podcasts, manga); free-form until the vocabulary is ratified (#135)" example:"movies"`
 	Name                       string   `json:"name" example:"Movies"`
 	Enabled                    bool     `json:"enabled" example:"true"`
@@ -70,6 +70,8 @@ type LibraryCreate struct {
 	TrailerKinds              []string `json:"trailer_kinds,omitempty" doc:"Remote video kinds to fetch; omitted applies the default (every provider kind), empty disables them" example:"[\"trailer\"]"`
 	RealtimeMonitoring        *bool    `json:"realtime_monitoring,omitempty" doc:"Scan automatically when files in the library's folders change; omitted means true. Takes effect only while the server-wide scanner.realtime_monitoring setting is on." example:"true"`
 	DialogueProcessingEnabled bool     `json:"dialogue_processing_enabled,omitempty" doc:"Watch Companion for this library: its subtitle dialogue may be sent to the server's AI provider to write recaps and answer viewers' questions; omitted means false" example:"false"`
+	Enabled                   *bool    `json:"enabled,omitempty" nullable:"false" doc:"Omitted means true. A library created with false is hidden from browsing and gets its first scan when it is enabled." example:"true"`
+	AutoTranslateMetadata     bool     `json:"auto_translate_metadata,omitempty" doc:"Translate descriptions when providers lack the language; omitted means false" example:"false"`
 }
 
 // LibraryUpdate is the updateLibrary body; omitted members are unchanged
@@ -1140,6 +1142,8 @@ func (reg *Registry) createLibrary(ctx context.Context, in *LibraryCreateInput) 
 		BoxSetMinMovies:           in.Body.BoxSetMinMovies,
 		BoxSetsInSearch:           in.Body.BoxSetsInSearch,
 		DialogueProcessingEnabled: in.Body.DialogueProcessingEnabled,
+		Enabled:                   in.Body.Enabled,
+		AutoTranslateMetadata:     in.Body.AutoTranslateMetadata,
 	})
 	if err != nil {
 		return nil, libraryProblem(err)

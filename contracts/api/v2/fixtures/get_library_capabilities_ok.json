@@ -1,5 +1,5 @@
 {
-  "revision": "6ce4c026c7b31d0ca0c3ac3b3deb0f6e7a8d3064ec7afb342c6c16e6742d5a2a",
+  "revision": "d5b2f67e5f270bbda9c321c3afe5424356a796d9020413594fe281377a4be575",
   "state": "available",
   "allowed": true,
   "realtime_monitoring": true,
@@ -10,5 +10,6 @@
   "batch_ignore_unmatched": true,
   "box_sets": true,
   "unlinked_episode_files": true,
+  "create_disabled": true,
   "episode_ordering": true
 }

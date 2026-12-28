@@ -261,8 +261,13 @@ export function useLibraryForm({
     if (!name.trim()) next.name = t("web.admin.common.libraryEditor.errors.nameRequired");
     if (!paths.some((p) => p.trim()))
       next.paths = t("web.admin.common.libraryEditor.errors.pathsRequired");
+    // The server keeps accepting a relative folder the library already has.
+    else if (
+      paths.some((p) => p.trim() && !p.trim().startsWith("/") && !library?.paths.includes(p))
+    )
+      next.paths = t("web.admin.common.folderBrowser.absolutePath");
     return next;
-  }, [name, paths, t]);
+  }, [library, name, paths, t]);
   const errors: LibraryFormErrors = submitAttempted ? allErrors : {};
 
   function updatePath(index: number, value: string) {

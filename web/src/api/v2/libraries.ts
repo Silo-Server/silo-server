@@ -67,9 +67,10 @@ export function libraryFromV2(library: LibraryV2): Library {
 }
 
 /**
- * The create body the form builds also carries `enabled` and
- * `auto_translate_metadata`; v1 ignored them on create and v2 rejects unknown
- * members, so only the members createLibrary declares are sent.
+ * `enabled` and `auto_translate_metadata` are sent only when they differ from
+ * the server's defaults. An older server rejects them, so during a rolling
+ * upgrade a plain create still works and a disabled one fails instead of
+ * going live.
  */
 export function libraryCreateToV2(body: CreateLibraryRequest): V2Body<"POST /api/v2/libraries"> {
   return {
@@ -77,6 +78,8 @@ export function libraryCreateToV2(body: CreateLibraryRequest): V2Body<"POST /api
     paths: body.paths,
     type: body.type,
     name: body.name,
+    ...(body.enabled === false ? { enabled: false } : {}),
+    ...(body.auto_translate_metadata ? { auto_translate_metadata: true } : {}),
     ...(body.metadata_language === undefined ? {} : { metadata_language: body.metadata_language }),
     ...(body.chapter_thumbnails_enabled === undefined
       ? {}

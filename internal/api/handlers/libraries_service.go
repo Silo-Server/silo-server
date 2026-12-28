@@ -93,7 +93,8 @@ func (h *LibraryHandler) ListLibraries(ctx context.Context) ([]LibraryView, erro
 }
 
 // CreateLibrary creates a library, seeds its sections and provider chain,
-// and queues its first scan.
+// and queues its first scan. A library created disabled is scanned when it is
+// first enabled instead.
 func (h *LibraryHandler) CreateLibrary(ctx context.Context, req LibraryCreateRequest) (LibraryView, error) {
 	if err := h.normalizeNewLibrary(&req); err != nil {
 		return LibraryView{}, err
@@ -123,6 +124,8 @@ func (h *LibraryHandler) CreateLibrary(ctx context.Context, req LibraryCreateReq
 		BoxSetMinMovies:           req.BoxSetMinMovies,
 		BoxSetsInSearch:           req.BoxSetsInSearch,
 		DialogueProcessingEnabled: req.DialogueProcessingEnabled,
+		Disabled:                  req.Enabled != nil && !*req.Enabled,
+		AutoTranslateMetadata:     req.AutoTranslateMetadata,
 	}, func(tx pgx.Tx, id int) error {
 		if len(entries) == 0 {
 			return nil
@@ -200,8 +203,12 @@ func (h *LibraryHandler) afterLibraryCreated(ctx context.Context, folder *models
 }
 
 // queueInitialScan queues a new library's first scan, or runs it here when
-// this node has no scan queue.
+// this node has no scan queue. A disabled library is not scanned: UpdateLibrary
+// queues its first scan when it is enabled.
 func (h *LibraryHandler) queueInitialScan(ctx context.Context, folder *models.MediaFolder) error {
+	if !folder.Enabled {
+		return nil
+	}
 	if h.ScanQueue != nil {
 		if _, err := h.ScanQueue.EnqueueLibraryScan(ctx, folder.ID, "library_created"); err != nil {
 			slog.WarnContext(ctx, "queue initial library scan failed", "component", "api", "library_id", folder.ID, "error", err)
@@ -313,6 +320,11 @@ func (h *LibraryHandler) UpdateLibrary(ctx context.Context, id, userID int, req 
 		slog.ErrorContext(ctx, "fetching library for update", "component", "api", "error", err)
 		return LibraryView{}, apiError(http.StatusInternalServerError, "internal_error", "Failed to fetch library")
 	}
+	if req.Paths != nil {
+		if err := requireAbsolutePaths(*req.Paths, oldFolder.Paths); err != nil {
+			return LibraryView{}, err
+		}
+	}
 
 	if req.EpisodeOrderProvider != nil && *req.EpisodeOrderProvider != oldFolder.EpisodeOrderProvider {
 		if err := h.requireNoLibraryRefresh(ctx, id); err != nil {
@@ -420,6 +432,9 @@ func (h *LibraryHandler) UpdateLibrary(ctx context.Context, id, userID int, req 
 			})
 			h.runFolderScanAsync(updateScanID, folder, "library_paths_changed")
 		}
+	} else if enabledChanged && folder.LastScannedAt == nil {
+		// Created disabled, so its first scan is still owed.
+		_ = h.queueInitialScan(ctx, folder) // logged; best effort, as on create
 	}
 
 	return h.toLibraryResponseWithPoster(ctx, folder), nil
@@ -1315,6 +1330,9 @@ func (h *LibraryHandler) normalizeNewLibrary(req *LibraryCreateRequest) error {
 	if err != nil {
 		return err
 	}
+	if err := requireAbsolutePaths(paths, nil); err != nil {
+		return err
+	}
 	req.Paths = paths
 	if req.MetadataLanguage != "" && !validMetadataLanguages[req.MetadataLanguage] {
 		return fieldError("metadata_language", "Invalid metadata_language; must be a valid ISO 639-1 code")
@@ -1816,6 +1834,18 @@ func normalizeLibraryPaths(paths []string) ([]string, error) {
 		normalized[i] = filepath.Clean(path)
 	}
 	return normalized, nil
+}
+
+// requireAbsolutePaths refuses a relative root, which would be read from
+// whatever directory each server process runs in. Roots in saved are allowed,
+// so a library stored with one can still be edited.
+func requireAbsolutePaths(paths, saved []string) error {
+	for _, path := range paths {
+		if !filepath.IsAbs(path) && !slices.ContainsFunc(saved, func(s string) bool { return filepath.Clean(s) == path }) {
+			return fieldError("paths", "Library paths must be absolute")
+		}
+	}
+	return nil
 }
 
 // validateBoxSetSettings checks the box set settings of a new library. Box

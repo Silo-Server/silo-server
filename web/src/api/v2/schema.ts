@@ -42310,7 +42310,7 @@ export interface components {
       /** @example Movies */
       name: string;
       /**
-       * @description Root directories the library scans
+       * @description Root directories the library scans, as absolute paths
        * @example [
        *       "/media/movies"
        *     ]
@@ -42385,6 +42385,11 @@ export interface components {
        * @example true
        */
       box_sets: boolean;
+      /**
+       * @description This build accepts enabled and auto_translate_metadata in createLibrary; an older build rejects them
+       * @example true
+       */
+      create_disabled?: boolean;
       /**
        * @description This build supports the library episode_order_provider setting and the series episode order and custom season operations (getAdminEpisodeOrder, getAdminCustomSeasons)
        * @example true
@@ -42501,6 +42506,11 @@ export interface components {
     };
     LibraryCreate: {
       /**
+       * @description Translate descriptions when providers lack the language; omitted means false
+       * @example false
+       */
+      auto_translate_metadata?: boolean;
+      /**
        * Format: int64
        * @description The fewest of a collection's movies that form a box set; default 2
        * @example 2
@@ -42526,6 +42536,11 @@ export interface components {
        * @example false
        */
       dialogue_processing_enabled?: boolean;
+      /**
+       * @description Omitted means true. A library created with false is hidden from browsing and gets its first scan when it is enabled.
+       * @example true
+       */
+      enabled?: boolean;
       /** @example false */
       intro_detection_enabled?: boolean;
       /**

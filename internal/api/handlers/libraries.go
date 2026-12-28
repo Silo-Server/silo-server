@@ -254,6 +254,10 @@ type createLibraryRequest struct {
 	BoxSetsInSearch *bool `json:"-"`
 	// DialogueProcessingEnabled is set only by the v2 createLibrary operation.
 	DialogueProcessingEnabled bool `json:"-"`
+	// Enabled and AutoTranslateMetadata are set only by the v2 createLibrary
+	// operation. Enabled nil means on.
+	Enabled               *bool `json:"-"`
+	AutoTranslateMetadata bool  `json:"-"`
 }
 
 // updateLibraryRequest represents the JSON body for PUT /libraries/{id}.

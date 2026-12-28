@@ -57529,7 +57529,7 @@
             "type": "string"
           },
           "paths": {
-            "description": "Root directories the library scans",
+            "description": "Root directories the library scans, as absolute paths",
             "examples": [
               [
                 "/media/movies"
@@ -57659,6 +57659,13 @@
           },
           "box_sets": {
             "description": "This build supports the per-library box set settings (box_sets_enabled, box_set_min_movies, box_sets_in_search) and the box set reads",
+            "examples": [
+              true
+            ],
+            "type": "boolean"
+          },
+          "create_disabled": {
+            "description": "This build accepts enabled and auto_translate_metadata in createLibrary; an older build rejects them",
             "examples": [
               true
             ],
@@ -57931,6 +57938,13 @@
       "LibraryCreate": {
         "additionalProperties": false,
         "properties": {
+          "auto_translate_metadata": {
+            "description": "Translate descriptions when providers lack the language; omitted means false",
+            "examples": [
+              false
+            ],
+            "type": "boolean"
+          },
           "box_set_min_movies": {
             "description": "The fewest of a collection's movies that form a box set; default 2",
             "examples": [
@@ -57966,6 +57980,13 @@
             "description": "Watch Companion for this library: its subtitle dialogue may be sent to the server's AI provider to write recaps and answer viewers' questions; omitted means false",
             "examples": [
               false
+            ],
+            "type": "boolean"
+          },
+          "enabled": {
+            "description": "Omitted means true. A library created with false is hidden from browsing and gets its first scan when it is enabled.",
+            "examples": [
+              true
             ],
             "type": "boolean"
           },
