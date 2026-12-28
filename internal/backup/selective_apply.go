@@ -708,6 +708,9 @@ func (a *applier) applyLibrary(ctx context.Context, tx pgx.Tx, id string) (appli
 	}
 	item.Outcome = OutcomeRestored
 	item.Message = "Created; its first scan is queued."
+	if input.Disabled {
+		item.Message = "Created, but off. It is scanned when you turn it on."
+	}
 	if a.rs.unverified && len(costly) > 0 {
 		item.Notes = append(item.Notes, "Created with "+joinLabels(costly)+" off: they are not restored from a backup this server cannot verify.")
 	}
