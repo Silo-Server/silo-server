@@ -89,10 +89,11 @@ plugin's loopback source is indistinguishable from any other local proxy.
 - `clientip` honours the forwarded address and scheme of a request with a valid
   token, whatever `clientip.trusted_proxies` holds, so an operator can narrow
   that list without keeping loopback for a provider. The token does not cover
-  `X-Forwarded-Host`: a provider keeps `Host` and does not set that header, so
-  it counts only when the peer is also in the list. Loopback itself is not always
-  trusted: a raw TCP tunnel to the server also arrives from there and passes
-  its client's headers through unchanged. A reverse proxy on the server's own
+  `X-Forwarded-Host` or `X-Real-IP`: the SDK's proxy contract has a provider keep
+  `Host` and does not mention those headers, so a value could be the viewer's
+  own. They count only when the peer is also in the list. Loopback itself is not
+  always trusted: a raw TCP tunnel to the server also arrives from there and
+  passes its client's headers through unchanged. A reverse proxy on the server's own
   host still needs its address in the list.
 - The OAuth start accepts the overlay origins of providers currently
   connected on this host (`StatusCache.ConnectedOrigins`) as known start

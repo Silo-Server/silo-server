@@ -60,7 +60,8 @@ func (r *Resolver) resolve(req *http.Request) (net.IP, bool) {
 	remoteIP := parseRemoteAddr(req.RemoteAddr)
 
 	// If the connecting IP is not a trusted proxy, ignore forwarding headers.
-	if !viaProvider(req) && !r.isTrusted(remoteIP) {
+	trusted := r.isTrusted(remoteIP)
+	if !trusted && !viaProvider(req) {
 		return remoteIP, HasForwardingHeaders(req.Header)
 	}
 
@@ -68,7 +69,8 @@ func (r *Resolver) resolve(req *http.Request) (net.IP, bool) {
 		return ip, forwarded
 	}
 
-	if realIP := req.Header.Values("X-Real-IP"); len(realIP) == 1 {
+	// A provider's token does not cover X-Real-IP (see viaProvider).
+	if realIP := req.Header.Values("X-Real-IP"); trusted && len(realIP) == 1 {
 		if parsed := parseForwardedAddr(strings.TrimSpace(realIP[0])); parsed != nil {
 			return parsed, false
 		}
@@ -266,11 +268,12 @@ func (r *Resolver) forwardedHost(req *http.Request) string {
 
 // viaProvider reports whether req carried a network access provider's ingress
 // token, which netaccess.Middleware validated before this package's Middleware.
-// The provider sets X-Forwarded-For and X-Forwarded-Proto itself, so they count
-// whatever the trusted proxy list holds. It keeps Host and does not set
-// X-Forwarded-Host, which can then only be the viewer's own. The token proves
-// this for one request; the provider's loopback address would not, since any
-// local forwarder shares it.
+// The SDK's proxy contract has the provider set X-Forwarded-For and
+// X-Forwarded-Proto itself, so they count whatever the trusted proxy list
+// holds. It keeps Host, and the contract does not mention X-Forwarded-Host or
+// X-Real-IP, so a value there could be the viewer's own and does not count.
+// The token proves this for one request; the provider's loopback address would
+// not, since any local forwarder shares it.
 func viaProvider(req *http.Request) bool {
 	return !netaccess.PathFromContext(req.Context()).IsDefault()
 }

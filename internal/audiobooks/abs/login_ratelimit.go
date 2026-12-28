@@ -145,9 +145,9 @@ func (l *LoginLimiter) janitor() {
 // requests on the default network path, the transport peer's key.
 //
 // When clientip.Middleware has run, FromContext holds the resolved client IP
-// (forwarding headers are trusted only when the transport peer is a configured
-// trusted proxy) and PeerIP holds the pre-overwrite transport peer. Public
-// IPv6 addresses count by their /64 (ratelimit.SourceKey). When client and
+// (forwarding headers are trusted only from a configured trusted proxy or a
+// network access provider) and PeerIP holds the pre-overwrite transport peer.
+// Public IPv6 addresses count by their /64 (ratelimit.SourceKey). When client and
 // peer differ on the default network path, peerKey is returned so the shared
 // peer cap bounds forwarding-header rotation; network access ingress writes
 // the header itself and skips the peer cap, matching the native listener.

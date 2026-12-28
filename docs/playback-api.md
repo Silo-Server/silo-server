@@ -43,10 +43,10 @@ replan requests keep their existing shape. See [delivery capabilities](architect
 
 With `connection_speed_v1` the
 response adds `bandwidth_probe_url`, the media-path probe below, on the origin
-the request arrived on, with `X-Forwarded-Proto` and `X-Forwarded-Host`
-counted only from a trusted proxy. A reverse proxy that rewrites `Host` to a
-bare IP address and names no single client host in `X-Forwarded-Host` as a
-trusted proxy leaves only the address it dialed; then the URL is on
+the request arrived on, with `X-Forwarded-Host` counted only from a trusted
+proxy, and `X-Forwarded-Proto` from one or from a validated network access
+provider. A reverse proxy that rewrites `Host` to a bare IP address and names
+no single client host in `X-Forwarded-Host` as a trusted proxy leaves only the address it dialed; then the URL is on
 `server.public_url` when one is configured. When the origin
 is the server's local-network origin (a local route), clients send the probe with the saved server's credentials and trust,
 as they do for any request to that server. The response also adds the speed

@@ -4,6 +4,8 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
+
+	"github.com/Silo-Server/silo-server/internal/netaccess"
 )
 
 func TestMiddlewareTrustBoundaryAndHotReload(t *testing.T) {
@@ -115,6 +117,41 @@ func TestClientIPForwardingHeaders(t *testing.T) {
 			}
 			if _, unknown := resolver.resolve(r); unknown != tc.unknown {
 				t.Fatalf("forwarded client unknown = %t, want %t", unknown, tc.unknown)
+			}
+		})
+	}
+}
+
+// A provider's token covers only the address and scheme its contract has it
+// set. A peer that is also a listed trusted proxy keeps that wider trust.
+func TestProviderTokenForwardingHeaders(t *testing.T) {
+	for _, tc := range []struct {
+		name, trusted, xff, realIP string
+		client, host               string
+	}{
+		{"provider replaces the viewer's entry", "10.0.0.0/8", "100.64.0.9", "8.8.8.8", "100.64.0.9", "silo.example"},
+		{"provider appends to the viewer's entry", "10.0.0.0/8", "8.8.8.8, 100.64.0.9", "", "100.64.0.9", "silo.example"},
+		{"provider names no address", "10.0.0.0/8", "", "8.8.8.8", "127.0.0.1", "silo.example"},
+		{"listed peer", "127.0.0.0/8", "", "8.8.8.8", "8.8.8.8", "forwarded.example"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			trusted, err := ParseCIDRs(tc.trusted)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var client, host string
+			h := Middleware(NewResolver(trusted))(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+				client, host = FromContext(r.Context()), RequestHost(r)
+			}))
+			r := httptest.NewRequest(http.MethodGet, "http://silo.example/", nil)
+			r = r.WithContext(netaccess.WithPath(r.Context(), netaccess.Path{Provider: "tailscale", InstallationID: 1}))
+			r.RemoteAddr = "127.0.0.1:4242"
+			r.Header.Set("X-Forwarded-For", tc.xff)
+			r.Header.Set("X-Real-IP", tc.realIP)
+			r.Header.Set("X-Forwarded-Host", "forwarded.example")
+			h.ServeHTTP(httptest.NewRecorder(), r)
+			if client != tc.client || host != tc.host {
+				t.Fatalf("client %q, host %q; want %q, %q", client, host, tc.client, tc.host)
 			}
 		})
 	}
