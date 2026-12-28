@@ -194,7 +194,7 @@ func backupKeys(t *testing.T, source *pgxpool.Pool, sourceURL string) keyRestore
 		Pool: source, DatabaseURL: sourceURL, Destination: NewStoreDestination(store),
 		Locker: PostgresLocker{Pool: source}, KeyCheck: keyCheck, ManifestKey: r.manifestKey,
 		ServerID:  func(context.Context) (string, error) { return keyBackupServerID, nil },
-		FindTools: func(context.Context) (Tools, error) { return tools, nil },
+		FindTools: func(context.Context, int) (Tools, error) { return tools, nil },
 	})
 	result, err := backupUnderLock(t, svc, KindManual)
 	if err != nil {

@@ -63,7 +63,7 @@ func newOldSchemaDatabase(t *testing.T) oldSchemaDatabase {
 	ctx := t.Context()
 	var db oldSchemaDatabase
 	var err error
-	if db.tools, err = backup.FindTools(ctx); err != nil {
+	if db.tools, err = backup.FindTools(ctx, 0); err != nil {
 		t.Skipf("PostgreSQL client tools: %v", err)
 	}
 	admin, err := pgxpool.New(ctx, dsn)

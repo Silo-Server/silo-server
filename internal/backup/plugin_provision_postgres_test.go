@@ -128,7 +128,7 @@ func backupPluginProvisionRestore(t *testing.T, pool *pgxpool.Pool, dbURL string
 		Pool: pool, DatabaseURL: dbURL, Destination: NewStoreDestination(store),
 		Locker: PostgresLocker{Pool: pool}, KeyCheck: validate.KeyCheck, ManifestKey: validate.ManifestKey,
 		ServerID:  func(_ context.Context) (string, error) { return pluginProvisionDeployment, nil },
-		FindTools: func(_ context.Context) (Tools, error) { return tools, nil },
+		FindTools: func(context.Context, int) (Tools, error) { return tools, nil },
 	})
 	result, err := backupUnderLock(t, svc, KindBeforeUpgrade)
 	if err != nil {

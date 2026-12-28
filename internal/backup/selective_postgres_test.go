@@ -233,7 +233,7 @@ func newSelectiveFixtureOn(t *testing.T, pool *pgxpool.Pool, dsn string) *select
 		Stores: blobstore.Stores{Assets: store, Operational: store}, Destination: NewStoreDestination(store),
 		Locker:    PostgresLocker{Pool: pool},
 		ServerID:  func(context.Context) (string, error) { return f.serverID, nil },
-		FindTools: func(context.Context) (Tools, error) { return tools, nil },
+		FindTools: func(context.Context, int) (Tools, error) { return tools, nil },
 	})
 	f.svc.SetRestoreTargets(RestoreTargets{
 		CheckFolder:  func(_ context.Context, path string) error { _, err := os.Stat(path); return err },

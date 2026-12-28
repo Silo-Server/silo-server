@@ -46,7 +46,7 @@ func upgradeOptions(t *testing.T) (Options, blobstore.Store) {
 		Stores: blobstore.Stores{Assets: store, Operational: store}, Destination: NewStoreDestination(store),
 		Locker:    PostgresLocker{Pool: pool},
 		ServerID:  func(context.Context) (string, error) { return serverID, nil },
-		FindTools: func(context.Context) (Tools, error) { return tools, nil },
+		FindTools: func(context.Context, int) (Tools, error) { return tools, nil },
 	}, store
 }
 

@@ -43,7 +43,7 @@ func TestSubsystemLockSerializesBackupsAndDeletesDB(t *testing.T) {
 	svc := New(Options{
 		Pool: pool, Stores: blobstore.Stores{Assets: store, Operational: store}, Destination: NewStoreDestination(store),
 		Locker: locker, ServerID: func(context.Context) (string, error) { return serverID, nil },
-		FindTools: func(context.Context) (Tools, error) { return Tools{}, ErrToolMissing },
+		FindTools: func(context.Context, int) (Tools, error) { return Tools{}, ErrToolMissing },
 		Status:    PostgresStatus{Pool: pool},
 	})
 	svc.SetTaskStarter(starter)

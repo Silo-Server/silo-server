@@ -48,7 +48,7 @@ type bucketBackup struct {
 func backupToBucket(t *testing.T) *bucketBackup {
 	t.Helper()
 	ctx := t.Context()
-	tools, err := backup.FindTools(ctx)
+	tools, err := backup.FindTools(ctx, 0)
 	if err != nil {
 		t.Skipf("PostgreSQL client tools: %v", err)
 	}
@@ -120,7 +120,7 @@ func backupToBucket(t *testing.T) *bucketBackup {
 		Locker:     backup.PostgresLocker{Pool: pool},
 		ServerID:   func(context.Context) (string, error) { return b.serverID, nil },
 		ArchiveKey: key, KeyCheck: key.Check, ManifestKey: manifestKey,
-		FindTools: func(context.Context) (backup.Tools, error) { return tools, nil },
+		FindTools: func(context.Context, int) (backup.Tools, error) { return tools, nil },
 	})
 	// Wait for the lock: the backup package's database tests take it too,
 	// and the contract runner runs both packages at once.
