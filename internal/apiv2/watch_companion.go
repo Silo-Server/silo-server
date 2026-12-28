@@ -33,7 +33,8 @@ type WatchCompanionCapability struct {
 	Capability
 	JustSaid     bool   `json:"just_said" doc:"Whether the Just said read answers: the capability is available. It needs no AI provider"`
 	Recaps       bool   `json:"recaps" doc:"Whether the viewer can ask for recaps: the capability is available, a text provider is set and working, and the session is not a granted app"`
-	TextProvider string `json:"text_provider" enum:"none,set,unknown" doc:"Whether the server has an AI text provider, for the disclosure of what recaps send. none: the settings were read and name no usable text provider (none is selected, or the selected one lacks a model or endpoint), so no subtitle text is sent. set: a provider is selected, including a ChatGPT account that is usage-paused, needs sign-in or is plan-ineligible; recaps send subtitle text to it once it works, and recaps may be false meanwhile. unknown: the provider settings could not be read; show the disclosure that a provider may be set"`
+	Ask          bool   `json:"ask" required:"false" doc:"Whether the viewer can ask a question about the story: the capability is available, a text provider is set and working, and the session is not a granted app"`
+	TextProvider string `json:"text_provider" enum:"none,set,unknown" doc:"Whether the server has an AI text provider, for the disclosure of what recaps and questions send. none: the settings were read and name no usable text provider (none is selected, or the selected one lacks a model or endpoint), so no subtitle text is sent. set: a provider is selected, including a ChatGPT account that is usage-paused, needs sign-in or is plan-ineligible; recaps and questions send subtitle text to it once it works, and recaps and ask may be false meanwhile. unknown: the provider settings could not be read; show the disclosure that a provider may be set"`
 }
 
 // WatchCompanionCapabilityOutput is the getWatchCompanionCapability response.
@@ -49,7 +50,7 @@ type WatchDialogueLinesInput struct {
 	ID       string  `path:"id" doc:"The movie or episode playing, or the series it belongs to" example:"episode:example-s03e15"`
 	FileID   ID      `query:"file_id" required:"true" doc:"The file playing; it must be one the viewer may play under the item" example:"48213"`
 	At       float64 `query:"at" required:"true" minimum:"0" maximum:"1000000" doc:"The playhead, in seconds from the start of the video" example:"1120.5"`
-	Language string  `query:"language" doc:"BCP 47 tag of the active subtitle track's language. Without text subtitles on the file in it (or absent), the profile's subtitle language is read, then the file's recap language: English when the file has English text, else its first language" example:"en"`
+	Language string  `query:"language" doc:"BCP 47 tag of the active subtitle track's language. Without text subtitles on the file in it (or absent), the profile's subtitle language is read, then the file's recap language: English when the file has English text, else the title's original language, else the one that translates best" example:"en"`
 }
 
 // WatchDialogueLine is one line just said.
@@ -80,6 +81,7 @@ func registerWatchCompanion(reg *Registry) {
 	lines.Errors = append(lines.Errors, http.StatusConflict)
 	Register(reg, lines, reg.getWatchDialogueLines)
 	registerWatchRecaps(reg, NewCursors(reg.deps.CursorSecret))
+	registerWatchAsk(reg)
 }
 
 // watchCompanionState is the state of the Watch Companion on this server.
@@ -96,11 +98,12 @@ func (reg *Registry) watchCompanionState() string {
 
 func (reg *Registry) getWatchCompanionCapability(ctx context.Context, _ *CapabilityInput) (*WatchCompanionCapabilityOutput, error) {
 	state := reg.watchCompanionState()
-	provider, recaps := reg.watchTextProvider(ctx)
+	provider, recaps, ask := reg.watchTextProvider(ctx)
 	return &WatchCompanionCapabilityOutput{Body: WatchCompanionCapability{
 		Capability:   Capability{State: state},
 		JustSaid:     state == StateAvailable,
 		Recaps:       recaps,
+		Ask:          ask,
 		TextProvider: provider,
 	}}, nil
 }

@@ -27,6 +27,12 @@ export interface AcceptedProgressReport {
 }
 
 /**
+ * The video has no position that stands for what the viewer sees: it has none yet, or it has not
+ * caught up with the playhead on screen.
+ */
+export class PlaybackPositionError extends Error {}
+
+/**
  * Reports watch progress to the server every 10 seconds, and at once when
  * the video pauses or resumes, so the server's paused timeout never judges a
  * resume it has not heard of yet.
@@ -55,6 +61,14 @@ export interface AcceptedProgressReport {
  * `onPauseBegan` runs, with the pause's number, when the video pauses: before
  * the pause's own report is sent, so a pause is numbered before any report can
  * carry its number, however late the server accepts it.
+ *
+ * Returns `flushProgress`, which a leave calls: it reports the position as
+ * paused and, once accepted, replaces the cleanup report. It also returns
+ * `reportCurrentProgress`, which reports at once with the video's own pause
+ * state, leaves the cleanup report alone, and resolves with that report once
+ * the server has accepted it. It rejects when the server refuses the report,
+ * and with a `PlaybackPositionError` when there is nothing to report: no
+ * session, or a video without metadata.
  */
 export function useWatchProgress(
   sessionId: string | null,
@@ -125,10 +139,10 @@ export function useWatchProgress(
 
   const reportProgress = useCallback(
     async (options?: { keepalive?: boolean; isPaused?: boolean }) => {
-      if (!sessionId) return;
+      if (!sessionId) return null;
 
       const snapshot = getProgressSnapshot();
-      if (!snapshot) return;
+      if (!snapshot) return null;
 
       const isPaused = options?.isPaused ?? snapshot.isPaused;
       // Read now, not after the server answers: a later pause must not lend its number to this report.
@@ -139,12 +153,14 @@ export function useWatchProgress(
         { position: snapshot.position, is_paused: isPaused },
         options?.keepalive,
       );
-      onReportAcceptedRef.current?.({
+      const report: AcceptedProgressReport = {
         sessionId,
         position: snapshot.position,
         isPaused,
         pauseId,
-      });
+      };
+      onReportAcceptedRef.current?.(report);
+      return report;
     },
     [getProgressSnapshot, sessionId],
   );
@@ -166,6 +182,12 @@ export function useWatchProgress(
     }
     skipCleanupReportRef.current = true;
   }, [reportProgress, reportSessionEnd, sessionId]);
+
+  const reportCurrentProgress = useCallback(async () => {
+    const report = await reportProgress();
+    if (!report) throw new PlaybackPositionError("There is no playback position to report.");
+    return report;
+  }, [reportProgress]);
 
   useEffect(() => {
     if (!sessionId) return;
@@ -210,5 +232,5 @@ export function useWatchProgress(
     };
   }, [reportProgress, reportSessionEnd, sessionId, videoRef]);
 
-  return flushProgress;
+  return { flushProgress, reportCurrentProgress };
 }

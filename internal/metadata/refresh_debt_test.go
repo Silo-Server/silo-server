@@ -1,6 +1,7 @@
 package metadata
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"testing"
@@ -33,6 +34,63 @@ func TestCurationScopeRefusalLeavesNoRefreshDebt(t *testing.T) {
 			}
 		})
 	}
+}
+
+// slowSweepRefreshDebtRepo keeps a series' debt pass busy past the refresh's
+// time limit. Like the database, its snapshot and its settling writes fail on a
+// finished context.
+type slowSweepRefreshDebtRepo struct{ contextRefreshDebtRepo }
+
+func (r slowSweepRefreshDebtRepo) SnapshotEpisodeDebts(ctx context.Context, seriesID string) (map[string]string, error) {
+	<-time.After(metadataOnDemandRefreshTimeout + time.Second)
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	return r.fakeRefreshDebtRepo.SnapshotEpisodeDebts(ctx, seriesID)
+}
+
+func (r slowSweepRefreshDebtRepo) MarkTargetSuccess(ctx context.Context, targetType, contentID string, priority int, reasonMask int64, nextRefreshAt time.Time) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	return r.fakeRefreshDebtRepo.MarkTargetSuccess(ctx, targetType, contentID, priority, reasonMask, nextRefreshAt)
+}
+
+func (r slowSweepRefreshDebtRepo) DeleteTargetDebt(ctx context.Context, targetType, contentID string) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	return r.fakeRefreshDebtRepo.DeleteTargetDebt(ctx, targetType, contentID)
+}
+
+// A season refresh that stored its episodes but reached its time limit in the
+// series' debt pass must be tried again later. If its row stayed due,
+// every page view would refresh the season again; if it were settled as a
+// success, nothing would be sure to finish the pass that was cut off.
+func TestSeasonCutOffInSeriesPassIsRetriedLater(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		h, _, seasonID, _ := seedTargetRefreshHarness(&targetRefreshProvider{
+			episodesBySeason: map[int][]EpisodeResult{
+				5: {{SeasonNumber: 5, EpisodeNumber: 3, Title: "Provider Episode 3", Overview: "Episode 3 overview"}},
+			},
+		})
+		debts := newFakeRefreshDebtRepo()
+		h.service.refreshDebtRepo = slowSweepRefreshDebtRepo{contextRefreshDebtRepo{debts}}
+		if err := h.service.RequestStaleMetadataRefresh(t.Context(), RefreshTargetSeason, seasonID); err != nil {
+			t.Fatal(err)
+		}
+		// The refresh runs in the background, so outlast it.
+		<-time.After(time.Hour)
+
+		episode, err := h.service.episodeRepo.GetByID(t.Context(), "episode-s05e03")
+		if err != nil || episode.Title != "Provider Episode 3" {
+			t.Fatalf("episode = %+v, error %v, want the provider's title stored", episode, err)
+		}
+		debt, err := debts.GetTarget(t.Context(), RefreshTargetSeason, seasonID)
+		if err != nil || debt.LastError == "" || !debt.NextRefreshAt.After(time.Now()) {
+			t.Fatalf("season debt = %+v, error %v, want a recorded failure that is due later", debt, err)
+		}
+	})
 }
 
 func TestRefreshDebtReasonsForItem(t *testing.T) {

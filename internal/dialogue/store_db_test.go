@@ -312,6 +312,18 @@ func (f *storeFixture) payloadsFollowTheOrderAsked(t *testing.T) {
 	if !slices.Equal(got, want) {
 		t.Fatalf("each ran for %d files in order %v, want the %d complete files in the order asked", len(got), got, len(want))
 	}
+
+	stopped := 0
+	err = f.store.Payloads(t.Context(), asked, fixtureLanguage, func(int, Identity, Source, []byte) error {
+		stopped++
+		if stopped == 5 {
+			return errStop
+		}
+		return nil
+	})
+	if err != nil || stopped != 5 {
+		t.Fatalf("after errStop: err = %v, each ran %d times; want nil and 5", err, stopped)
+	}
 }
 
 func (f *storeFixture) claimTakesARowOfAnotherSourceOrIdentity(t *testing.T) {

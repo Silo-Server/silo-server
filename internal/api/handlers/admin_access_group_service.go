@@ -9,6 +9,7 @@ import (
 
 	"github.com/Silo-Server/silo-server/internal/access"
 	"github.com/Silo-Server/silo-server/internal/auth"
+	"github.com/Silo-Server/silo-server/internal/models"
 )
 
 var ErrInvalidAccessGroup = errors.New("invalid access group configuration")
@@ -43,7 +44,7 @@ func (h *AccessGroupHandler) CreateAdminAccessGroup(ctx context.Context, in acce
 	if h == nil || h.store == nil {
 		return nil, ErrAccessGroupUnavailable
 	}
-	update := access.UpdateGroupInput{Name: &in.Name, LibraryIDs: &in.LibraryIDs, MaxPlaybackQuality: &in.MaxPlaybackQuality, MaxStreams: &in.MaxStreams, MaxTranscodes: &in.MaxTranscodes, MaxRemoteStreamBitrateKbps: &in.MaxRemoteStreamBitrateKbps, MaxLocalStreamBitrateKbps: &in.MaxLocalStreamBitrateKbps, AllowedPermissions: &in.AllowedPermissions}
+	update := access.UpdateGroupInput{Name: &in.Name, LibraryIDs: &in.LibraryIDs, MaxPlaybackQuality: &in.MaxPlaybackQuality, MaxStreams: &in.MaxStreams, ConditionalLiveStreams: &in.ConditionalLiveStreams, MaxTranscodes: &in.MaxTranscodes, MaxRemoteStreamBitrateKbps: &in.MaxRemoteStreamBitrateKbps, MaxLocalStreamBitrateKbps: &in.MaxLocalStreamBitrateKbps, AllowedPermissions: &in.AllowedPermissions}
 	if in.MaxProfiles != 0 {
 		update.MaxProfiles = &in.MaxProfiles
 	}
@@ -96,6 +97,9 @@ func (h *AccessGroupHandler) DeleteAdminAccessGroup(ctx context.Context, id int6
 		return err
 	}
 	notifyAccountsScopeChanged(ctx, h.RecWorker, members...)
+	if h.TVAccess != nil {
+		h.TVAccess.GroupAccessChanged(ctx)
+	}
 	return nil
 }
 
@@ -147,7 +151,7 @@ func normalizeAdminGroupInput(in *access.UpdateGroupInput) error {
 			}
 		}
 	}
-	if in.MaxStreams != nil && *in.MaxStreams < 0 || in.MaxTranscodes != nil && *in.MaxTranscodes < 0 || in.MaxRemoteStreamBitrateKbps != nil && *in.MaxRemoteStreamBitrateKbps < 0 || in.MaxLocalStreamBitrateKbps != nil && *in.MaxLocalStreamBitrateKbps < 0 {
+	if in.MaxStreams != nil && *in.MaxStreams < 0 || in.ConditionalLiveStreams != nil && *in.ConditionalLiveStreams < models.UnlimitedLiveStreams || in.MaxTranscodes != nil && *in.MaxTranscodes < 0 || in.MaxRemoteStreamBitrateKbps != nil && *in.MaxRemoteStreamBitrateKbps < 0 || in.MaxLocalStreamBitrateKbps != nil && *in.MaxLocalStreamBitrateKbps < 0 {
 		return ErrInvalidAccessGroup
 	}
 	if in.MaxProfiles != nil && *in.MaxProfiles < 1 {

@@ -204,7 +204,7 @@ const (
 // fixtureFile writes a Matroska file with video, a tagged English SubRip
 // track and a forced German one: tracks 2 and 3, streams 1 and 2. Without
 // cues, FFmpeg writes it to a pipe, which leaves the Cues out.
-func fixtureFile(t *testing.T, ffmpeg string, cues bool) (string, *models.MediaFile) {
+func fixtureFile(t *testing.T, ffmpeg string, cues bool, extra ...string) (string, *models.MediaFile) {
 	t.Helper()
 	dir := t.TempDir()
 	en, de := filepath.Join(dir, "en.srt"), filepath.Join(dir, "de.srt")
@@ -219,6 +219,7 @@ func fixtureFile(t *testing.T, ffmpeg string, cues bool) (string, *models.MediaF
 		"-map", "0:v", "-map", "1", "-map", "2", "-c:v", "mpeg4", "-c:s", "srt",
 		"-metadata:s:s:0", "language=eng", "-metadata:s:s:1", "language=ger", "-disposition:s:1", "forced",
 		"-f", "matroska"}
+	args = append(args, extra...)
 	cmd := exec.Command(ffmpeg, append(args, out)...)
 	if !cues {
 		f, err := os.Create(out)

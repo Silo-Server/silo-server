@@ -177,6 +177,12 @@ var apiKeyScopeRoutes = map[string][]scopeRoute{
 		{http.MethodGet, regexp.MustCompile(`^/api/v2/admin/sessions/command-capabilities$`)},
 		{http.MethodPost, regexp.MustCompile(`^/api/v2/admin/sessions/[^/]+/(pause|resume|stop|message|terminate)$`)},
 	},
+	// The two refreshes and the job they start. A source's id comes from an
+	// administrator: the scope lists nothing.
+	auth.ScopeAdminTVRefresh: {
+		{http.MethodPost, regexp.MustCompile(`^/api/v2/admin/tv/(sources|guide-sources)/[^/]+/refresh$`)},
+		{http.MethodGet, regexp.MustCompile(`^/api/v2/admin/tv/jobs/[^/]+$`)},
+	},
 	auth.ScopeAdminAccessGroupsRead: {
 		{http.MethodGet, regexp.MustCompile(`^/api/v2/admin/access-groups$`)},
 		{http.MethodGet, regexp.MustCompile(`^/api/v2/admin/access-groups/[0-9]+$`)},

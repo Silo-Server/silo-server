@@ -28,6 +28,16 @@ type orderFixture struct {
 	pool                            *pgxpool.Pool
 }
 
+func seedWebhookLibrary(t *testing.T, pool *pgxpool.Pool, name string) int {
+	t.Helper()
+	var folder int
+	if err := pool.QueryRow(t.Context(), `INSERT INTO media_folders(type,name) VALUES('movies',$1) RETURNING id`, name).Scan(&folder); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _, _ = pool.Exec(context.Background(), `DELETE FROM media_folders WHERE id=$1`, folder) })
+	return folder
+}
+
 func newOrderFixture(t *testing.T, movies int) *orderFixture {
 	t.Helper()
 	if os.Getenv("SILO_TEST_DATABASE_URL") == "" {
@@ -51,8 +61,10 @@ func newOrderFixture(t *testing.T, movies int) *orderFixture {
 	exec(`INSERT INTO user_profiles(id,user_id,name) VALUES($1,$2,'Viewer')`, f.profileID, f.userID)
 	exec(`INSERT INTO webhook_sync_connections(id,user_id,provider,webhook_secret) VALUES($1,$2,$3,$4)`, f.connectionID, f.userID, ProviderJellyfin, f.suffix)
 	exec(`INSERT INTO webhook_sync_profile_mappings(connection_id,external_user_id,external_user_name,silo_profile_id) VALUES($1,'external-user','Viewer',$2)`, f.connectionID, f.profileID)
+	folder := seedWebhookLibrary(t, f.pool, f.suffix)
 	for i := range movies {
 		exec(`INSERT INTO media_items(content_id,type,title,status,tmdb_id) VALUES($1,'movie','Movie','matched',$1)`, f.item(i))
+		exec(`INSERT INTO media_item_libraries(content_id,media_folder_id) VALUES ($1,$2)`, f.item(i), folder)
 	}
 	return f
 }
