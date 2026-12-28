@@ -78,7 +78,7 @@
   border-radius: 0.75rem !important;
   background: #0d0f14 !important;
   box-shadow: 0 1.5rem 3rem -0.75rem rgb(0 0 0 / 0.85) !important;
-  font-family: inherit;
+  font-family: var(--font-ui) !important;
 }
 
 /* ── Heading and close ────────────────────────────────────────── */
