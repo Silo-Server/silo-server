@@ -108,7 +108,8 @@ export function InviteCodeGroupSelect({
         </SelectTrigger>
         <SelectContent>
           <SelectItem value={DEFAULT_VALUE} className={TOUCH_SELECT_ITEM_CLASS}>
-            {defaultName ?? t("web.admin.settings.invitations.create.serverDefault")}
+            {/* One element, or the item's flex gap splits the name from "(default)". */}
+            <span>{defaultName ?? t("web.admin.settings.invitations.create.serverDefault")}</span>
           </SelectItem>
           {options.map((group) => (
             <SelectItem key={group.id} value={String(group.id)} className={TOUCH_SELECT_ITEM_CLASS}>
