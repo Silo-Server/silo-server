@@ -180,3 +180,12 @@ func TestTriggerLoopRunsOnlyClaimedFirings(t *testing.T) {
 		t.Fatal("a won claim did not run the task")
 	}
 }
+
+// The API reads a run's limit back from the message the runner recorded.
+func TestMaxRuntimeReachedReadsRecordedMessage(t *testing.T) {
+	limit := 90*time.Minute + 500*time.Millisecond
+	run := ExecutionResult{Status: ExecutionStatusCancelled, ErrorMessage: maxRuntimeError{limit}.Error()}
+	if got, ok := run.MaxRuntimeReached(); !ok || got != limit {
+		t.Errorf("limit read from %q = %v, %v", run.ErrorMessage, got, ok)
+	}
+}

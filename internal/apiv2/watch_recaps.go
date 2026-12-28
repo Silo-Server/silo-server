@@ -428,6 +428,8 @@ func recapRequestPoint(body WatchRecapRequestBody, req *handlers.WatchRecapReque
 			return validationProblem(locationBodyAtSeconds, codeRequired, "expected the paused position for a so_far recap")
 		}
 		req.At = time.Duration(math.Round(*body.AtSeconds * float64(time.Second)))
+	} else if body.AtSeconds != nil {
+		return validationProblem(locationBodyAtSeconds, codeInvalid, "expected at_seconds with kind so_far only")
 	}
 	return nil
 }

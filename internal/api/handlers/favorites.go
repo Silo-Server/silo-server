@@ -902,7 +902,7 @@ func resolveItemsByIDs(h *PersonalDataHandler, ctx context.Context, viewer Perso
 
 // resolveHistoryRemovalMediaItemIDs returns the media item IDs a target
 // hides and, for a series or season, its file-less episodes as candidates
-// (see seriesEpisodeIDs).
+// (see seriesHistoryIDs).
 func (h *PersonalDataHandler) resolveHistoryRemovalMediaItemIDs(
 	ctx context.Context,
 	target historyRemovalTargetRequest,
@@ -936,7 +936,7 @@ func (h *PersonalDataHandler) resolveHistoryRemovalMediaItemIDs(
 				// survives: hidden is not the same as unread.
 				return []string{item.ContentID}, nil, nil
 			case "series":
-				return h.seriesEpisodeIDs(ctx, item.ContentID)
+				return h.seriesHistoryIDs(ctx, item.ContentID)
 			}
 		case err != nil && !errors.Is(err, catalog.ErrItemNotFound):
 			return nil, nil, err
@@ -951,7 +951,7 @@ func (h *PersonalDataHandler) resolveHistoryRemovalMediaItemIDs(
 				return nil, nil, err
 			}
 			if scope == historyRemovalScopeShow {
-				return h.seriesEpisodeIDs(ctx, season.SeriesID)
+				return h.seriesHistoryIDs(ctx, season.SeriesID)
 			}
 			return h.seasonEpisodeIDs(ctx, season.ContentID)
 		case err != nil && !errors.Is(err, catalog.ErrSeasonNotFound):
@@ -971,24 +971,25 @@ func (h *PersonalDataHandler) resolveHistoryRemovalMediaItemIDs(
 		return nil, nil, err
 	}
 	if scope == historyRemovalScopeShow {
-		return h.seriesEpisodeIDs(ctx, episode.SeriesID)
+		return h.seriesHistoryIDs(ctx, episode.SeriesID)
 	}
 	return []string{episode.ContentID}, nil, nil
 }
 
-// seriesEpisodeIDs returns the series' episodes that have a library file,
-// and separately the ones that don't. History shows a watch of either kind
-// on the series card, so removal must reach both; RemoveHistory keeps only
-// the file-less episodes the profile has watched, since a long-running show
-// can have thousands of them.
-func (h *PersonalDataHandler) seriesEpisodeIDs(ctx context.Context, seriesID string) ([]string, []string, error) {
+// A split file can still be waiting for an episode link. Its plays and
+// file cutoff belong to the series itself until the episode is known.
+func (h *PersonalDataHandler) seriesHistoryIDs(ctx context.Context, seriesID string) ([]string, []string, error) {
 	if h.episodeRepo == nil {
 		return nil, nil, catalog.ErrItemNotFound
 	}
-	return h.episodeRepo.PartitionIDsBySeries(ctx, seriesID)
+	withFile, fileless, err := h.episodeRepo.PartitionIDsBySeries(ctx, seriesID)
+	if err != nil {
+		return nil, nil, err
+	}
+	return append(withFile, seriesID), fileless, nil
 }
 
-// seasonEpisodeIDs is seriesEpisodeIDs for one season.
+// Unlinked files have no known season and stay outside a season-only removal.
 func (h *PersonalDataHandler) seasonEpisodeIDs(ctx context.Context, seasonID string) ([]string, []string, error) {
 	if h.episodeRepo == nil {
 		return nil, nil, catalog.ErrItemNotFound
