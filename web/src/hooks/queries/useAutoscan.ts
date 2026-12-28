@@ -138,6 +138,25 @@ export function useUpdateAutoscanSettings() {
   };
 }
 
+/**
+ * The switch that turns Autoscan itself on and off. `enabled` is undefined
+ * until the settings have loaded.
+ */
+export function useAutoscanSwitch() {
+  const settings = useAutoscanSettings();
+  const readAuthority = captureProfileRequestContext();
+  const update = useUpdateAutoscanSettings();
+  return {
+    enabled: settings.data?.enabled,
+    isPending: update.isPending,
+    setEnabled(enabled: boolean) {
+      if (!settings.data || !readAuthority || !isCapturedProfileAuthorityActive(readAuthority))
+        return;
+      update.mutate({ ...settings.data, enabled });
+    },
+  };
+}
+
 // --- Connections ---
 
 export function useAutoscanConnections() {

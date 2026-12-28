@@ -1398,16 +1398,20 @@ func newChiRouter(deps Dependencies) chi.Router {
 				deps.AutoscanSuppressor,
 			)
 			autoscanHandler = handlers.NewAutoscanHandler(autoscanRepo, autoscanSvc)
-			if deps.OnConfigChange != nil {
-				deps.OnConfigChange(func(_, updated *config.Config) { autoscanHandler.SetPublicURL(updated.Server.PublicURL) })
-			}
 			// Wire the optional poll-task rescheduler so a settings change
 			// re-applies the poll interval without a restart.
 			if deps.TaskManager != nil {
 				autoscanHandler.SetTriggerUpdater(deps.TaskManager)
 			}
-			// Fully qualify webhook URLs when the public base URL is known.
-			autoscanHandler.SetPublicURL(deps.PublicURL)
+			// Fully qualify webhook URLs when the server's address is known. The
+			// local address stands in for a missing public URL: the admin's
+			// browser address may be localhost, which an arr elsewhere can't use.
+			autoscanHandler.SetWebhookBaseURL(func() string {
+				if cfg := deps.CurrentConfig(); cfg != nil {
+					return cmp.Or(cfg.Server.PublicURL, cfg.Server.LocalURL)
+				}
+				return deps.PublicURL
+			})
 			// The webhook route's autoscan_webhook budget only refuses unknown
 			// tokens: arr does not retry a refused delivery, so one with a real
 			// token over it is still admitted.

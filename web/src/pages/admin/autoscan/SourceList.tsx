@@ -85,13 +85,15 @@ function StatusDot({ className }: { className: string }) {
  */
 function SourceStatus({
   source,
+  autoscanOff,
   hideErrorDetail = false,
 }: {
   source: AutoscanSource;
+  autoscanOff: boolean;
   hideErrorDetail?: boolean;
 }) {
   const t = useT();
-  const health = sourceHealth(source);
+  const health = sourceHealth(source, autoscanOff);
   switch (health.kind) {
     case "off":
       return (
@@ -122,6 +124,7 @@ function SourceStatus({
           {health.headline}
         </p>
       );
+    case "autoscan-off":
     case "missing-endpoint":
       return (
         <p className="text-warning flex items-start gap-2 text-sm">
@@ -171,6 +174,7 @@ function Warning({ tone, children }: { tone: "destructive" | "warning"; children
 export function SourceListRow({
   source,
   display,
+  autoscanOff,
   descriptor,
   libraries,
   librariesLoading,
@@ -179,6 +183,8 @@ export function SourceListRow({
 }: {
   source: AutoscanSource;
   display: SourceDisplay;
+  /** Autoscan itself is off, so no source is polled or listened to. */
+  autoscanOff: boolean;
   descriptor: AutoscanScanSourceDescriptor;
   libraries: readonly Library[];
   librariesLoading: boolean;
@@ -266,7 +272,11 @@ export function SourceListRow({
       </div>
 
       <div className="min-w-0 space-y-1 [grid-area:status]">
-        <SourceStatus source={source} hideErrorDetail={connectionMissing} />
+        <SourceStatus
+          source={source}
+          autoscanOff={autoscanOff}
+          hideErrorDetail={connectionMissing}
+        />
         {connectionMissing && (
           <Warning tone="destructive">{t("web.admin.autoscan.sources.row.noServer")}</Warning>
         )}

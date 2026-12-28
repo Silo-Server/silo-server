@@ -32,6 +32,7 @@ import {
 import { useT, type MessageKey } from "@/i18n";
 import { cn } from "@/lib/utils";
 
+import { AutoscanOffNotice } from "./AutoscanOffNotice";
 import { ChoiceCard, StepTrail, type Step } from "./ChoiceCard";
 import InlineConnectionPicker, { type ConnectionOption } from "./InlineConnectionPicker";
 import { PathMappingEditor } from "./PathMappingEditor";
@@ -66,7 +67,6 @@ import {
   type SourceDraft,
 } from "./sourceForm";
 import { WebhookEndpointSection } from "./WebhookEndpoint";
-import { absoluteWebhookURL } from "./webhookURL";
 import { WebhookInstructions, WebhookProviderSelect, WebhookTriggerHint } from "./WebhookSetupStep";
 import { hasUsableMapping, newMapping, seedMappings, usableMappings } from "./webhookSetup";
 import { formatLocale } from "@/lib/appLocale";
@@ -850,9 +850,10 @@ export function SourceDialog(props: SourceDialogProps) {
             <StepTrail
               steps={steps.map((step, index) => ({ ...step, done: index < steps.length - 1 }))}
             />
+            <AutoscanOffNotice messageId="web.admin.autoscan.off.connectBody" />
             {createdWebhookSource.webhook_url ? (
               <WebhookInstructions
-                url={absoluteWebhookURL(createdWebhookSource.webhook_url)}
+                webhookURL={createdWebhookSource.webhook_url}
                 provider={webhookProviderOf(descriptor, createdWebhookSource.source_config)}
               />
             ) : (

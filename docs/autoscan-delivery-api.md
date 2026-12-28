@@ -30,19 +30,25 @@ the headers cannot multiply the lookups. A real delivery is refused only once it
 own client, or its connection, has spent that lookup budget. The per-address
 request budget and the server-wide budget still apply to every delivery.
 
-Accepted requests return `202` with `{"status":"accepted"}`. Test events,
-unsupported event types and disabled sources/global autoscan settings return the
-same acceptance without enqueuing work. Actionable deliveries are durably
-accepted through the existing ingest service before `202`. Pending processing
-is retried by that service. A failure to durably accept returns `500`; this
+Accepted requests return `202` with `{"status":"accepted"}`. Test events and
+unsupported event types return the same acceptance without enqueuing work.
+
+While Autoscan or the source is off, nothing is enqueued. A provider Test event
+returns `409` `capability_disabled`, so the Test button in Sonarr or Radarr says
+whether imports are taken; both also run that test when a connection is saved. A
+real delivery still returns `202`. Neither app resends a refused delivery, and
+after repeated failures both stop sending to the connection for up to an hour,
+which would lose imports made after Autoscan is turned back on.
+
+Actionable deliveries are durably accepted through the existing ingest service
+before `202`. Pending processing is retried by that service. A failure to durably accept returns `500`; this
 transport does not create another scheduler or claim a new durable job receipt.
 
 The endpoint's `last_received_at` (the admin source view's
-`webhook_last_received_at`, shown as "Last delivery") records deliveries the
-source took: provider Test events in any state, so the setup wiring check works
-before the source is enabled, and any delivery while both the source and
-Autoscan are enabled. A real delivery that arrives while the source or Autoscan
-is disabled still returns `202` but is dropped and leaves the timestamp unchanged.
+`webhook_last_received_at`, shown as "Last delivery") records what the
+source took while both it and Autoscan were enabled, provider Test events
+included. Anything that arrives while either is off leaves the timestamp
+unchanged.
 A delivery with paths is stamped by the same statement that durably accepts it,
 using the database clock, so one answered with `500` does not update it, and an
 error recorded while processing it is always newer than its stamp.

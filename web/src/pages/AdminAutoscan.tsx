@@ -1,4 +1,3 @@
-import { captureProfileRequestContext, isCapturedProfileAuthorityActive } from "@/api/client";
 import { Navigate, useLocation } from "react-router";
 import { Play } from "lucide-react";
 import { PageHeader } from "@/components/page/PageHeader";
@@ -9,8 +8,8 @@ import { Switch } from "@/components/ui/switch";
 import {
   useAutoscanSettings,
   useAutoscanSources,
+  useAutoscanSwitch,
   useTriggerAutoscan,
-  useUpdateAutoscanSettings,
 } from "@/hooks/queries/useAutoscan";
 import SourcesPanel from "@/pages/admin/autoscan/SourcesPanel";
 import { showRunNow } from "@/pages/admin/autoscan/runNow";
@@ -33,21 +32,13 @@ function AutoscanSourcesPage() {
   const t = useT();
   const trigger = useTriggerAutoscan();
   const settings = useAutoscanSettings();
-  const readAuthority = captureProfileRequestContext();
-  const updateSettings = useUpdateAutoscanSettings();
-
-  const enabled = settings.data?.enabled ?? false;
+  const autoscan = useAutoscanSwitch();
+  const enabled = autoscan.enabled ?? false;
 
   // Run now polls every enabled polling source at once, so hide it when
   // Autoscan is off or no loaded source polls.
   const sources = useAutoscanSources();
   const runNowVisible = showRunNow(sources.data, settings.data);
-
-  function toggleEnabled(checked: boolean) {
-    if (!settings.data || !readAuthority || !isCapturedProfileAuthorityActive(readAuthority))
-      return;
-    updateSettings.mutate({ ...settings.data, enabled: checked });
-  }
 
   return (
     <div className="space-y-6">
@@ -71,8 +62,8 @@ function AutoscanSourcesPage() {
               <Switch
                 id="autoscan-enabled"
                 checked={enabled}
-                onCheckedChange={toggleEnabled}
-                disabled={!settings.data || updateSettings.isPending}
+                onCheckedChange={autoscan.setEnabled}
+                disabled={!settings.data || autoscan.isPending}
                 aria-label={t("web.admin.autoscan.page.enableAria")}
               />
             </div>

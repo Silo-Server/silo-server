@@ -16,7 +16,9 @@ import {
 import { useT, type Translate } from "@/i18n";
 import { copyTextToClipboard } from "@/lib/clipboard";
 
+import { WebhookAddressWarning } from "./WebhookAddressWarning";
 import { settingsPathFor, triggersFor } from "./webhookSetup";
+import { absoluteWebhookURL, webhookAddressWarning } from "./webhookURL";
 
 /**
  * The copy-the-URL-into-your-arr half of webhook setup.
@@ -28,15 +30,17 @@ import { settingsPathFor, triggersFor } from "./webhookSetup";
  * actually parses rather than from memory.
  */
 export function WebhookInstructions({
-  url,
+  webhookURL,
   provider,
 }: {
-  url: string;
+  /** The source's webhook_url as the server sent it. */
+  webhookURL: string;
   provider: AutoscanWebhookProvider | "auto";
 }) {
   const t = useT();
   const [copied, setCopied] = useState(false);
   const triggers = triggersFor(provider);
+  const url = absoluteWebhookURL(webhookURL);
 
   async function copyURL() {
     try {
@@ -68,6 +72,7 @@ export function WebhookInstructions({
               : t("web.admin.autoscan.webhook.copyButton")}
           </Button>
         </div>
+        <WebhookAddressWarning message={webhookAddressWarning(webhookURL)} />
       </div>
 
       <div className="space-y-1.5">

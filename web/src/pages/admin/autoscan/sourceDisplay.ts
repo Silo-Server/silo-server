@@ -171,6 +171,7 @@ export function describeSource({
 
 export type SourceHealth =
   | { kind: "off" }
+  | { kind: "autoscan-off"; headline: string }
   | { kind: "error"; headline: string; message: string; at: string | null }
   | { kind: "ok"; headline: string; at: string }
   | { kind: "idle"; headline: string }
@@ -179,10 +180,12 @@ export type SourceHealth =
 /**
  * The status column. Poll sources report last_run_at/last_error; webhook
  * sources report their endpoint's delivery bookkeeping instead (deliveries do
- * not stamp last_run_at).
+ * not stamp last_run_at). While Autoscan itself is off, how the last delivery
+ * or poll went says nothing about whether the next one will be taken.
  */
-export function sourceHealth(source: AutoscanSource): SourceHealth {
+export function sourceHealth(source: AutoscanSource, autoscanOff: boolean): SourceHealth {
   if (!source.enabled) return { kind: "off" };
+  if (autoscanOff) return { kind: "autoscan-off", headline: t("web.admin.autoscan.off.title") };
 
   if (isWebhookSource(source)) {
     const receivedMs = source.webhook_last_received_at

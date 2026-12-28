@@ -25,6 +25,7 @@ const (
 	autoscanDeliveryNotFound      = "not_found"
 	autoscanDeliveryInternalError = "internal_error"
 	autoscanDeliveryBadRequest    = "bad_request"
+	autoscanDeliveryDisabled      = "capability_disabled"
 )
 
 // --- Public delivery endpoint ---
@@ -87,24 +88,34 @@ func (h *AutoscanHandler) DeliverAutoscanWebhook(w http.ResponseWriter, r *http.
 		return &AutoscanDeliveryFailure{Status: http.StatusBadRequest, Code: autoscanDeliveryBadRequest, Message: err.Error()}
 	}
 
-	// Test events, unsupported event types, disabled sources, and globally
-	// disabled autoscan all acknowledge without enqueueing.
+	// While Autoscan or the source is off nothing is enqueued, and the two kinds
+	// of request are answered differently because of how Sonarr and Radarr treat
+	// an error:
+	//
+	//   - A provider Test event is refused, so the Test button says whether
+	//     imports are taken.
+	//   - A real delivery is still acknowledged. Neither app resends a refused
+	//     one, and after repeated failures both stop sending to the connection
+	//     for up to an hour, which would drop imports made after Autoscan is
+	//     turned back on.
 	//
 	// last_received_at backs the admin "Last delivery" line, so it counts only
-	// deliveries the source took: a provider Test event in any state (setup
-	// tells the operator to press Test, and that wiring check must work before
-	// the source is enabled), and any delivery while the source and Autoscan
-	// are both on. A real delivery dropped because either is off is not
-	// stamped; otherwise the row reports a delivery that was thrown away.
+	// what the source took: neither of the above is stamped.
 	// A delivery with paths is stamped by IngestChanges when it is durably
 	// accepted, so one answered with an error is not stamped.
 	settings, err := h.repo.GetSettings(r.Context())
 	if err != nil {
 		return autoscanDeliveryFailure(err)
 	}
-	accepting := settings.Enabled && source.Enabled
-	if !parsed.Test && !accepting {
-		return nil
+	if !settings.Enabled || !source.Enabled {
+		if !parsed.Test {
+			return nil
+		}
+		message := "Autoscan is off in Silo, so imports are ignored"
+		if settings.Enabled {
+			message = "This Autoscan source is off in Silo, so imports are ignored"
+		}
+		return &AutoscanDeliveryFailure{Status: http.StatusConflict, Code: autoscanDeliveryDisabled, Message: message}
 	}
 	if parsed.Test || len(parsed.Changes) == 0 {
 		if terr := h.repo.TouchWebhookReceived(r.Context(), source.ID); terr != nil {

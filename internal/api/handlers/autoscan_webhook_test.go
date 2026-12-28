@@ -55,8 +55,9 @@ const sonarrTestBody = `{"eventType": "Test", "series": {"path": "C:\\testpath"}
 
 // TestDeliverAutoscanWebhook covers the public delivery seam: which failures
 // reach the sender, when a delivery is ingested, and when it stamps the
-// source's "Last delivery" (only deliveries the source took, plus provider
-// Test events in any state so setup can be checked before enabling).
+// source's "Last delivery" (only what the source took). While Autoscan or the
+// source is off a provider Test fails, but a real delivery is still accepted:
+// arr blocks a connection whose deliveries keep failing.
 func TestDeliverAutoscanWebhook(t *testing.T) {
 	cases := []struct {
 		name            string
@@ -79,10 +80,10 @@ func TestDeliverAutoscanWebhook(t *testing.T) {
 			wantStatus: http.StatusNotFound},
 		{name: "test event stamps", token: testWebhookToken, body: sonarrTestBody, sourceEnabled: true, settingsEnabled: true,
 			wantTouched: true},
-		{name: "test event stamps while source disabled", token: testWebhookToken, body: sonarrTestBody, settingsEnabled: true,
-			wantTouched: true},
-		{name: "test event stamps while autoscan disabled", token: testWebhookToken, body: sonarrTestBody, sourceEnabled: true,
-			wantTouched: true},
+		{name: "test event refused while source disabled", token: testWebhookToken, body: sonarrTestBody, settingsEnabled: true,
+			wantStatus: http.StatusConflict},
+		{name: "test event refused while autoscan disabled", token: testWebhookToken, body: sonarrTestBody, sourceEnabled: true,
+			wantStatus: http.StatusConflict},
 		{name: "unknown event type stamps without ingest", token: testWebhookToken,
 			body: `{"eventType": "Health", "series": {"path": "/data/tv/Show"}}`, sourceEnabled: true, settingsEnabled: true,
 			wantTouched: true},

@@ -81,9 +81,10 @@ type AutoscanHandler struct {
 	repo     autoscanStore
 	svc      autoscanTriggerer
 	triggers autoscanTriggerUpdater // optional; nil skips rescheduling
-	// publicURL is the server's externally reachable base URL; when empty,
-	// webhook URLs are returned as absolute paths for the UI to complete.
-	publicURL string
+	// webhookBaseURL reads the configured address webhook URLs are built on;
+	// when nil or empty they are returned as absolute paths for the UI to
+	// complete.
+	webhookBaseURL func() string
 }
 
 func NewAutoscanHandler(repo autoscanStore, svc autoscanTriggerer) *AutoscanHandler {
@@ -98,11 +99,12 @@ func (h *AutoscanHandler) SetTriggerUpdater(t autoscanTriggerUpdater) {
 	h.triggers = t
 }
 
-// SetPublicURL wires the server's public base URL so webhook URLs are returned
-// fully qualified. Optional: when unset, responses carry the absolute path and
-// the admin UI prefixes its own origin.
-func (h *AutoscanHandler) SetPublicURL(publicURL string) {
-	h.publicURL = strings.TrimRight(strings.TrimSpace(publicURL), "/")
+// SetWebhookBaseURL wires the configured server address so webhook URLs are
+// returned fully qualified. It is read per response, so a settings change
+// applies without a restart. Optional: when unset or empty, responses carry the
+// absolute path and the admin UI prefixes its own origin.
+func (h *AutoscanHandler) SetWebhookBaseURL(baseURL func() string) {
+	h.webhookBaseURL = baseURL
 }
 
 // --- Settings ---
@@ -275,8 +277,8 @@ func sourceResponse(s autoscan.Source) autoscanSourceResponse {
 	}
 }
 
-// webhookURLFor builds the delivery URL for a token: fully qualified when the
-// server knows its public URL, otherwise an absolute path the admin UI
+// webhookURLFor builds the delivery URL for a token: fully qualified when an
+// address is configured for the server, otherwise an absolute path the admin UI
 // completes with its own origin.
 //
 // Minted in the v2 namespace. The URL is copied into an external system
@@ -284,7 +286,11 @@ func sourceResponse(s autoscan.Source) autoscanSourceResponse {
 // tombstone; the bridge serves both delivery routes, so a v1 admin client
 // reading this value stays correct.
 func (h *AutoscanHandler) webhookURLFor(token string) string {
-	return h.publicURL + "/api/v2/autoscan/webhooks/" + token
+	base := ""
+	if h.webhookBaseURL != nil {
+		base = strings.TrimRight(strings.TrimSpace(h.webhookBaseURL()), "/")
+	}
+	return base + "/api/v2/autoscan/webhooks/" + token
 }
 
 // attachWebhookState decorates a source response with its endpoint status and

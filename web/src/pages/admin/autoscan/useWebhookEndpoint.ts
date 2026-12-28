@@ -14,7 +14,7 @@ import {
 import { t } from "@/i18n";
 import { copyTextToClipboard } from "@/lib/clipboard";
 
-import { absoluteWebhookURL } from "./webhookURL";
+import { absoluteWebhookURL, webhookAddressWarning } from "./webhookURL";
 
 /**
  * A webhook source's endpoint as one consumer sees it: the URL that is safe to
@@ -57,6 +57,7 @@ export function useWebhookEndpoint(source: AutoscanSource) {
   }
 
   const url = active && !uncertain && view?.webhook_url ? absoluteWebhookURL(view.webhook_url) : "";
+  const addressWarning = url && view.webhook_url ? webhookAddressWarning(view.webhook_url) : null;
 
   /**
    * Copy the URL. `from` names where the copy was asked for, which picks the
@@ -68,7 +69,10 @@ export function useWebhookEndpoint(source: AutoscanSource) {
     try {
       await copyTextToClipboard(url);
       if (isCapturedProfileAuthorityActive(authority))
-        toast.success(t("web.admin.autoscan.webhook.copy.copied"));
+        toast.success(t("web.admin.autoscan.webhook.copy.copied"), {
+          // The field shows the warning beside it; a list row has no room to.
+          description: from === "list" && addressWarning ? t(addressWarning) : undefined,
+        });
     } catch {
       if (isCapturedProfileAuthorityActive(authority))
         toast.error(
@@ -84,6 +88,8 @@ export function useWebhookEndpoint(source: AutoscanSource) {
   return {
     view,
     url,
+    /** Why the arr may not reach `url`, shown next to it. */
+    addressWarning,
     active,
     uncertain,
     generating: createWebhook.isPending,
