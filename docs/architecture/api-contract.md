@@ -2843,7 +2843,8 @@ that denies a different administrator, can still lock someone out. A person with
 a node and the server's `DATABASE_URL` then runs `silo policy disable <permission|scope|action>`,
 [as the server's own user](../admin-users-api.md#server-owner). It turns off the enabled override
 of that domain and keeps its versions; running servers apply it at their next policy poll, within
-a minute.
+a minute. If they are still locked out after that, restart Silo: a running server keeps its old
+policy while any enabled override fails to compile, and a start skips that override instead.
 
 Enablement and activation return HTTP 200 after persistence, including when local application or
 notification fails. `persisted_generation` identifies that commit, while `application.local_applied`

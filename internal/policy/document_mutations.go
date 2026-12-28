@@ -164,17 +164,16 @@ func (s *PolicyStore) setEnabled(ctx context.Context, id int64, enabled bool, ex
 }
 
 // DisableDomain turns off the enabled document of domain, keeping its versions,
-// and returns it. It is ErrDocumentNotFound when none is enabled. A server
-// loads the change at its next generation poll.
+// and returns it. It is ErrDocumentNotFound when none is enabled, and
+// ErrDocumentRevisionMismatch when the document changed meanwhile, so that
+// another one may be enabled now. A server loads the change at its next
+// generation poll.
 func (s *PolicyStore) DisableDomain(ctx context.Context, domain string) (Document, error) {
-	if !validPolicyDomain(domain) {
-		return Document{}, fmt.Errorf("%w: %s", ErrUnsupportedDomain, domain)
-	}
 	document, err := scanDocument(s.pool.QueryRow(ctx, `SELECT `+documentColumns+` FROM policy_documents WHERE domain = $1 AND enabled`, domain))
 	if err != nil {
 		return Document{}, err
 	}
-	result, err := s.setEnabled(ctx, document.ID, false, nil, defaultEvalTimeout)
+	result, err := s.setEnabled(ctx, document.ID, false, &document.Revision, defaultEvalTimeout)
 	return result.Document, err
 }
 
