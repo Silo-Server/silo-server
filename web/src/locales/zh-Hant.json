@@ -25077,7 +25077,7 @@
   "web.admin.common.libraryEditor.advanced.dialogueAskWithProviderDescription": [
     {
       "type": 0,
-      "value": "當有人開始播放一集、暫停一集或一部電影，或開啟「幫我跟上劇情」時，Silo 會將該作品及其前情提要涵蓋的先前集數的字幕文字，連同這些集數的簡介，傳送至 AI 服務中設定的文字提供者（目前為 "
+      "value": "允許此媒體庫使用 AI 前情提要與解答。當觀眾觀看或使用 Understory 時，Silo 會將字幕文字、集數簡介及觀眾的問題傳送至 "
     },
     {
       "type": 1,
@@ -25085,39 +25085,19 @@
     },
     {
       "type": 0,
-      "value": "）。Silo 會藉此撰寫前情提要、翻譯成觀眾的 App 語言，並儲存在此伺服器上。當觀眾在「提問」中提出問題時，Silo 會將問題，以及該作品與其先前集數中截至觀眾目前進度的字幕文字，傳送至同一個提供者。Silo 不會儲存問題或答案。「剛剛說了什麼」不需要此功能也能運作。"
+      "value": "。"
     }
   ],
   "web.admin.common.libraryEditor.advanced.dialogueAskWithProviderUnnamedDescription": [
     {
       "type": 0,
-      "value": "當有人開始播放一集、暫停一集或一部電影，或開啟「幫我跟上劇情」時，Silo 會將該作品及其前情提要涵蓋的先前集數的字幕文字，連同這些集數的簡介，傳送至 AI 服務中設定的文字提供者。Silo 會藉此撰寫前情提要、翻譯成觀眾的 App 語言，並儲存在此伺服器上。當觀眾在「提問」中提出問題時，Silo 會將問題，以及該作品與其先前集數中截至觀眾目前進度的字幕文字，傳送至同一個提供者。Silo 不會儲存問題或答案。「剛剛說了什麼」不需要此功能也能運作。"
+      "value": "允許此媒體庫使用 AI 前情提要與解答。當觀眾觀看或使用 Understory 時，Silo 會將字幕文字、集數簡介及觀眾的問題傳送至 AI 服務中設定的文字提供者。"
     }
   ],
   "web.admin.common.libraryEditor.advanced.dialogueProcessing": [
     {
       "type": 0,
-      "value": "處理對白"
-    }
-  ],
-  "web.admin.common.libraryEditor.advanced.dialogueProcessingDescription": [
-    {
-      "type": 0,
-      "value": "當有人開始播放某一集、暫停某一集或電影，或開啟「快速回顧」時，Silo 會將該作品及其回顧的先前各集字幕文字，連同那些集數的簡介，傳送至 AI 服務中設定的文字提供者（目前為 "
-    },
-    {
-      "type": 1,
-      "value": "provider"
-    },
-    {
-      "type": 0,
-      "value": "）。提供者會撰寫回顧、將其翻譯成觀看者的 App 語言，並儲存在此伺服器上。「剛剛說了什麼」不需要此選項也能運作。"
-    }
-  ],
-  "web.admin.common.libraryEditor.advanced.dialogueProcessingDescriptionNoProvider": [
-    {
-      "type": 0,
-      "value": "當有人開始播放某一集、暫停某一集或電影，或開啟「快速回顧」時，Silo 會將該作品及其回顧的先前各集字幕文字，連同那些集數的簡介，傳送至 AI 服務中設定的文字提供者。提供者會撰寫回顧、將其翻譯成觀看者的 App 語言，並儲存在此伺服器上。「剛剛說了什麼」不需要此選項也能運作。"
+      "value": "Understory"
     }
   ],
   "web.admin.common.libraryEditor.advanced.dialogueProcessingNoProviderEnabled": [
@@ -44909,13 +44889,13 @@
   "web.admin.insights.ai.feature.dialogueAsk": [
     {
       "type": 0,
-      "value": "Watch Companion 提問"
+      "value": "Understory 提問"
     }
   ],
   "web.admin.insights.ai.feature.dialogueRecap": [
     {
       "type": 0,
-      "value": "Watch Companion 回顧"
+      "value": "Understory 回顧"
     }
   ],
   "web.admin.insights.ai.feature.embeddings": [
@@ -63961,7 +63941,7 @@
   "web.admin.settings.ai.companionModel.title": [
     {
       "type": 0,
-      "value": "Watch Companion 模型"
+      "value": "Understory 模型"
     }
   ],
   "web.admin.settings.ai.embeddingProvider.connect": [
@@ -64052,6 +64032,12 @@
       "value": "根據請求，將現有字幕軌翻譯成其他語言。"
     }
   ],
+  "web.admin.settings.ai.features.understory": [
+    {
+      "type": 0,
+      "value": "Understory"
+    }
+  ],
   "web.admin.settings.ai.features.viewerTranslation": [
     {
       "type": 0,
@@ -64085,7 +64071,7 @@
   "web.admin.settings.ai.features.watchCompanionDescription": [
     {
       "type": 0,
-      "value": "讓觀眾在播放器中透過「剛才的對白」查看最近說出的幾句台詞，不需使用 AI。回顧及「提問」中的問答還需要文字模型，並需在每個媒體庫的設定中開啟「處理對白」。"
+      "value": "顯示前情提要、最近說出的台詞，以及問題的解答。只有在同樣開啟 Understory 的媒體庫中才會使用 AI。"
     }
   ],
   "web.admin.settings.ai.jobs.embeddings": [
@@ -72434,6 +72420,20 @@
     {
       "type": 0,
       "value": "）。"
+    }
+  ],
+  "web.admin.settings.playback.hwAccel.outOfReach": [
+    {
+      "type": 0,
+      "value": "找到 "
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": " 顯示卡，但 Silo 無法使用。"
     }
   ],
   "web.admin.settings.playback.hwAccel.software": [
@@ -148434,6 +148434,26 @@
       "value": "轉碼"
     }
   ],
+  "web.player.info.diskBuffer": [
+    {
+      "type": 0,
+      "value": "磁碟緩衝"
+    }
+  ],
+  "web.player.info.diskBufferValue": [
+    {
+      "type": 1,
+      "value": "size"
+    },
+    {
+      "type": 0,
+      "value": "，預先緩衝 "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
   "web.player.info.droppedFrames": [
     {
       "type": 0,
@@ -162812,6 +162832,24 @@
       "value": "只儲存在這個瀏覽器中。其他瀏覽器和 App 會保留各自的選擇。"
     }
   ],
+  "web.settings.playback.browser.diskBufferDescription": [
+    {
+      "type": 0,
+      "value": "在磁碟上保留影片緩衝，讓你在緩衝範圍內跳轉更快，連線變慢或中斷時也能繼續播放。播放結束時會清除緩衝，部分檔案的緩衝量較少或不使用磁碟緩衝。從你下一部開始播放的影片起生效。"
+    }
+  ],
+  "web.settings.playback.browser.diskBufferLabel": [
+    {
+      "type": 0,
+      "value": "磁碟緩衝"
+    }
+  ],
+  "web.settings.playback.browser.diskBufferOff": [
+    {
+      "type": 0,
+      "value": "關閉"
+    }
+  ],
   "web.settings.playback.browser.title": [
     {
       "type": 0,
@@ -167759,10 +167797,126 @@
       "value": "建立管理員帳號"
     }
   ],
+  "web.setup.ai.descriptionsDescription": [
+    {
+      "type": 0,
+      "value": "當簡介不是觀看者的語言時，在作品頁面加入「翻譯」按鈕。"
+    }
+  ],
+  "web.setup.ai.finishAnyway": [
+    {
+      "type": 0,
+      "value": "不等待，直接完成"
+    }
+  ],
+  "web.setup.ai.lede": [
+    {
+      "type": 0,
+      "value": "連結 OpenAI、Gemini 或你自行執行的提供者（例如 Ollama），然後選擇 Silo 要用它來做什麼。此步驟為選用；你可以之後在管理區設定或變更。"
+    }
+  ],
+  "web.setup.ai.modelRequired": [
+    {
+      "type": 0,
+      "value": "請選擇模型。"
+    }
+  ],
+  "web.setup.ai.modelsTitle": [
+    {
+      "type": 0,
+      "value": "要使用的模型"
+    }
+  ],
+  "web.setup.ai.providerNone": [
+    {
+      "type": 0,
+      "value": "尚未連結任何提供者。沒有提供者也可以完成設定。"
+    }
+  ],
+  "web.setup.ai.providerTitle": [
+    {
+      "type": 0,
+      "value": "AI 提供者"
+    }
+  ],
+  "web.setup.ai.recommendationsDescription": [
+    {
+      "type": 0,
+      "value": "根據每個人的觀看內容推薦作品，於夜間準備。提供者會取得每部作品的名稱、類型、演員陣容與簡介，但不會知道誰看了什麼。"
+    }
+  ],
+  "web.setup.ai.removeProvider": [
+    {
+      "type": 0,
+      "value": "移除 "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "web.setup.ai.restartNote": [
+    {
+      "type": 0,
+      "value": "設定完成時，Silo 會重新啟動數秒。進行中的掃描會接續進行。"
+    }
+  ],
+  "web.setup.ai.restartingBody": [
+    {
+      "type": 0,
+      "value": "Silo 正在重新啟動以套用你的設定。重新啟動完成後，設定就會完成。"
+    }
+  ],
+  "web.setup.ai.restartingTitle": [
+    {
+      "type": 0,
+      "value": "正在套用你的設定"
+    }
+  ],
+  "web.setup.ai.title": [
+    {
+      "type": 0,
+      "value": "AI 功能"
+    }
+  ],
+  "web.setup.choices.addressHint": [
+    {
+      "type": 0,
+      "value": "用於邀請、電子郵件與通知中的連結；若只在家中使用，請留空。這不會讓 Silo 對網際網路開放，開放與否取決於你的網域或反向代理。"
+    }
+  ],
+  "web.setup.choices.addressInvalid": [
+    {
+      "type": 0,
+      "value": "請輸入完整位址，例如 https://silo.example.com。"
+    }
+  ],
+  "web.setup.choices.addressLabel": [
+    {
+      "type": 0,
+      "value": "在外使用的網址"
+    }
+  ],
+  "web.setup.choices.addressUse": [
+    {
+      "type": 0,
+      "value": "使用 "
+    },
+    {
+      "type": 1,
+      "value": "address"
+    }
+  ],
   "web.setup.choices.finish": [
     {
       "type": 0,
       "value": "完成設定"
+    }
+  ],
+  "web.setup.choices.jellyfinDescription": [
+    {
+      "type": 0,
+      "value": "為 Jellyfin 打造的 App（例如 Infuse 與 Swiftfin）可以登入 Silo 並播放內容。預設為開啟；Silo 自己的 App 不需要此功能。"
     }
   ],
   "web.setup.choices.lede": [
@@ -167789,16 +167943,34 @@
       "value": "略過片頭與片尾"
     }
   ],
+  "web.setup.choices.pushAllow": [
+    {
+      "type": 0,
+      "value": "允許"
+    }
+  ],
+  "web.setup.choices.pushDeny": [
+    {
+      "type": 0,
+      "value": "不允許"
+    }
+  ],
   "web.setup.choices.pushDescription": [
     {
       "type": 0,
-      "value": "透過 Silo 的轉送服務，將通知傳送至 iOS 與 Android App。"
+      "value": "為了將通知送達 iOS 與 Android App，Silo 會透過 Silo 專案的推播轉送服務傳送請求，再經由 Apple 或 Google 送出。轉送服務絕不會收到作品名稱、訊息內容或姓名。App 會從你自己的伺服器取得內容。"
     }
   ],
-  "web.setup.choices.pushLabel": [
+  "web.setup.choices.pushRequired": [
     {
       "type": 0,
-      "value": "行動裝置通知"
+      "value": "請選擇是否允許手機與平板電腦通知。"
+    }
+  ],
+  "web.setup.choices.pushTitle": [
+    {
+      "type": 0,
+      "value": "要允許手機與平板電腦通知嗎？"
     }
   ],
   "web.setup.choices.reload": [
@@ -168309,31 +168481,6 @@
       "value": "新增你的媒體"
     }
   ],
-  "web.setup.media.add": [
-    {
-      "type": 6,
-      "value": "count",
-      "options": {
-        "other": {
-          "value": [
-            {
-              "type": 0,
-              "value": "新增 "
-            },
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": " 個媒體庫"
-            }
-          ]
-        }
-      },
-      "offset": 0,
-      "pluralType": "cardinal"
-    }
-  ],
   "web.setup.media.addFailed": [
     {
       "type": 0,
@@ -168538,6 +168685,12 @@
       "value": "path"
     }
   ],
+  "web.setup.playback.about": [
+    {
+      "type": 0,
+      "value": "大多數檔案可以直接播放。當裝置無法播放某個檔案時，Silo 會在你觀看時進行轉換。有顯示卡的話，轉換速度會快上許多。"
+    }
+  ],
   "web.setup.playback.allow4kDescription": [
     {
       "type": 0,
@@ -168574,6 +168727,12 @@
       "value": "正在偵測硬體……"
     }
   ],
+  "web.setup.playback.downloadsDescription": [
+    {
+      "type": 0,
+      "value": "使用者可以儲存電影和影集以離線觀看。當裝置需要時，Silo 會製作較小或相容性更高的副本。"
+    }
+  ],
   "web.setup.playback.ffmpegPathDescription": [
     {
       "type": 0,
@@ -168600,6 +168759,252 @@
       "value": "更多選項請見「管理 › 設定 › 播放」。"
     }
   ],
+  "web.setup.playback.fourK.about": [
+    {
+      "type": 0,
+      "value": "並非所有裝置都能播放 4K 檔案。在你觀看時轉換這些檔案，是 Silo 最吃重的工作。"
+    }
+  ],
+  "web.setup.playback.fourK.allow": [
+    {
+      "type": 0,
+      "value": "允許"
+    }
+  ],
+  "web.setup.playback.fourK.deny": [
+    {
+      "type": 0,
+      "value": "不允許"
+    }
+  ],
+  "web.setup.playback.fourK.ifNot": [
+    {
+      "type": 0,
+      "value": "如果你不允許，4K 檔案只能在支援的裝置上播放，除非你另有較低畫質的版本。"
+    }
+  ],
+  "web.setup.playback.fourK.required": [
+    {
+      "type": 0,
+      "value": "請選擇是否允許 Silo 轉換 4K 影片。"
+    }
+  ],
+  "web.setup.playback.fourK.title": [
+    {
+      "type": 0,
+      "value": "要讓 Silo 轉換 4K 影片嗎？"
+    }
+  ],
+  "web.setup.playback.fourK.withCard": [
+    {
+      "type": 0,
+      "value": "你的顯示卡足以勝任這項工作，因此建議允許。"
+    }
+  ],
+  "web.setup.playback.fourK.withoutCard": [
+    {
+      "type": 0,
+      "value": "沒有顯示卡時，大多數伺服器都跟不上，因此播放可能會暫停。"
+    }
+  ],
+  "web.setup.playback.gpu.blockedTitle": [
+    {
+      "type": 0,
+      "value": "Silo 目前還無法使用你的 "
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": " 顯示卡"
+    }
+  ],
+  "web.setup.playback.gpu.checking": [
+    {
+      "type": 0,
+      "value": "正在檢查顯示卡……"
+    }
+  ],
+  "web.setup.playback.gpu.decidedBody": [
+    {
+      "type": 0,
+      "value": "Silo 轉換影片的方式由你的播放設定或轉碼節點決定。完成設定後，你可以在「管理」中變更。"
+    }
+  ],
+  "web.setup.playback.gpu.decidedTitle": [
+    {
+      "type": 0,
+      "value": "已設定影片轉換"
+    }
+  ],
+  "web.setup.playback.gpu.errorHide": [
+    {
+      "type": 0,
+      "value": "隱藏錯誤"
+    }
+  ],
+  "web.setup.playback.gpu.errorShow": [
+    {
+      "type": 0,
+      "value": "顯示錯誤"
+    }
+  ],
+  "web.setup.playback.gpu.failedBody": [
+    {
+      "type": 0,
+      "value": "Silo 偵測得到顯示卡，但測試轉換失敗。在問題修正之前，Silo 會使用處理器轉換影片。"
+    }
+  ],
+  "web.setup.playback.gpu.failedTitle": [
+    {
+      "type": 0,
+      "value": "你的 "
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": " 顯示卡未通過測試"
+    }
+  ],
+  "web.setup.playback.gpu.failedTitleGeneric": [
+    {
+      "type": 0,
+      "value": "你的顯示卡未通過測試"
+    }
+  ],
+  "web.setup.playback.gpu.guide": [
+    {
+      "type": 0,
+      "value": "閱讀完整指南"
+    }
+  ],
+  "web.setup.playback.gpu.noDriverBody": [
+    {
+      "type": 0,
+      "value": "顯示卡已裝在這台伺服器中，但驅動程式未執行。請在伺服器上安裝 "
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": " 驅動程式，然後重新啟動 Silo。"
+    }
+  ],
+  "web.setup.playback.gpu.noPermissionBody": [
+    {
+      "type": 0,
+      "value": "顯示卡已裝在這台伺服器中，但執行 Silo 的帳號沒有使用權限。"
+    }
+  ],
+  "web.setup.playback.gpu.noneBody": [
+    {
+      "type": 0,
+      "value": "Silo 會使用處理器轉換影片。這樣可以運作，但 4K 可能會很吃力。如果這台伺服器有顯示卡，請"
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "讓 Silo 存取顯示卡"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": "。"
+    }
+  ],
+  "web.setup.playback.gpu.noneTitle": [
+    {
+      "type": 0,
+      "value": "找不到顯示卡"
+    }
+  ],
+  "web.setup.playback.gpu.notSharedBody": [
+    {
+      "type": 0,
+      "value": "顯示卡已裝在這台伺服器中，但 Silo 的容器無法存取。"
+    }
+  ],
+  "web.setup.playback.gpu.readyBody": [
+    {
+      "type": 0,
+      "value": "Silo 已執行測試轉換，並會在轉換影片時使用這張顯示卡。"
+    }
+  ],
+  "web.setup.playback.gpu.readyTitle": [
+    {
+      "type": 0,
+      "value": "你的 "
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": " 顯示卡已準備就緒"
+    }
+  ],
+  "web.setup.playback.gpu.readyTitleGeneric": [
+    {
+      "type": 0,
+      "value": "你的顯示卡已準備就緒"
+    }
+  ],
+  "web.setup.playback.gpu.stepCompose": [
+    {
+      "type": 0,
+      "value": "在 docker-compose.yml 中，移除這幾行前面的 #。如果沒有這幾行，請將其新增到 Silo 的服務下："
+    }
+  ],
+  "web.setup.playback.gpu.stepRestart": [
+    {
+      "type": 0,
+      "value": "在同一個資料夾中執行："
+    }
+  ],
+  "web.setup.playback.gpu.stepToolkit": [
+    {
+      "type": 0,
+      "value": "在伺服器上安裝 "
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "NVIDIA Container Toolkit"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": "。"
+    }
+  ],
+  "web.setup.playback.gpu.stepWait": [
+    {
+      "type": 0,
+      "value": "Silo 會重新啟動，此頁面也會自動更新。"
+    }
+  ],
+  "web.setup.playback.gpu.unknownTitle": [
+    {
+      "type": 0,
+      "value": "Silo 無法檢查顯示卡"
+    }
+  ],
   "web.setup.playback.gpuToneMapAvailable": [
     {
       "type": 0,
@@ -168622,6 +169027,12 @@
     {
       "type": 0,
       "value": "尚未找到經過驗證的硬體色調對應器；在此開啟也不會有影響。"
+    }
+  ],
+  "web.setup.playback.heading": [
+    {
+      "type": 0,
+      "value": "設定播放"
     }
   ],
   "web.setup.playback.hwAccelDescription": [
@@ -168722,6 +169133,12 @@
       "value": "帳號"
     }
   ],
+  "web.setup.progress.ai": [
+    {
+      "type": 0,
+      "value": "AI"
+    }
+  ],
   "web.setup.progress.choices": [
     {
       "type": 0,
@@ -168738,6 +169155,12 @@
     {
       "type": 0,
       "value": "媒體"
+    }
+  ],
+  "web.setup.progress.playback": [
+    {
+      "type": 0,
+      "value": "播放"
     }
   ],
   "web.setup.rail.account": [
@@ -168806,6 +169229,18 @@
       "value": "新增媒體庫"
     }
   ],
+  "web.setup.ready.addressAway": [
+    {
+      "type": 0,
+      "value": "在外"
+    }
+  ],
+  "web.setup.ready.addressHome": [
+    {
+      "type": 0,
+      "value": "在家"
+    }
+  ],
   "web.setup.ready.copied": [
     {
       "type": 0,
@@ -168822,6 +169257,12 @@
     {
       "type": 0,
       "value": "安裝 Silo App，輸入此位址，然後使用你剛建立的帳號登入。"
+    }
+  ],
+  "web.setup.ready.deviceBodyBoth": [
+    {
+      "type": 0,
+      "value": "安裝 Silo App，輸入其中一個位址，然後使用你剛建立的帳號登入。"
     }
   ],
   "web.setup.ready.deviceLocalhost": [
@@ -168848,6 +169289,12 @@
     {
       "type": 0,
       "value": "前往首頁"
+    }
+  ],
+  "web.setup.ready.ledeArriving": [
+    {
+      "type": 0,
+      "value": "Silo 擷取海報的同時，作品正陸續出現。你現在就可以開始觀看。"
     }
   ],
   "web.setup.ready.ledeDone": [
@@ -168880,6 +169327,12 @@
       "value": "你的媒體庫"
     }
   ],
+  "web.setup.ready.looking": [
+    {
+      "type": 0,
+      "value": "正在尋找你的作品……"
+    }
+  ],
   "web.setup.ready.nextDownloads": [
     {
       "type": 0,
@@ -168904,6 +169357,12 @@
       "value": "Silo 未找到顯示卡，因此會使用處理器轉換影片"
     }
   ],
+  "web.setup.ready.nextGraphicsWaiting": [
+    {
+      "type": 0,
+      "value": "在設定完成前，Silo 會使用處理器轉換影片"
+    }
+  ],
   "web.setup.ready.nextHistory": [
     {
       "type": 0,
@@ -168926,6 +169385,18 @@
     {
       "type": 0,
       "value": "讓每個人都有自己的帳號"
+    }
+  ],
+  "web.setup.ready.nextNotifications": [
+    {
+      "type": 0,
+      "value": "設定通知"
+    }
+  ],
+  "web.setup.ready.nextNotificationsDetail": [
+    {
+      "type": 0,
+      "value": "電子郵件、Discord、Webhook 與瀏覽器通知"
     }
   ],
   "web.setup.ready.nextRemote": [
@@ -168998,16 +169469,80 @@
       "value": "正在掃描……"
     }
   ],
-  "web.setup.ready.waitingForPosters": [
-    {
-      "type": 0,
-      "value": "Silo 找到你的作品後，海報就會顯示在這裡。"
-    }
-  ],
   "web.setup.ready.watch": [
     {
       "type": 0,
       "value": "開始觀看"
+    }
+  ],
+  "web.setup.s3.body": [
+    {
+      "type": 0,
+      "value": "Silo 會測試儲存貯體、儲存這些設定並自動重新啟動，然後繼續設定。如果你想使用 S3，請現在選擇；之後再搬移就必須複製檔案。"
+    }
+  ],
+  "web.setup.s3.bucketHint": [
+    {
+      "type": 0,
+      "value": "請將公開存取保持關閉。Silo 預設會將私人檔案存放在這裡，並提供會過期的連結。"
+    }
+  ],
+  "web.setup.s3.endpointHint": [
+    {
+      "type": 0,
+      "value": "手機、電視與瀏覽器會直接從此位址下載海報。請勿使用只有這台伺服器能連線的位址。"
+    }
+  ],
+  "web.setup.s3.folderHint": [
+    {
+      "type": 0,
+      "value": "選用。Silo 會在其中建立一個存放圖像的資料夾，以及一個存放私人檔案的資料夾；若留空，則建立在儲存貯體的最上層。"
+    }
+  ],
+  "web.setup.s3.keysRequired": [
+    {
+      "type": 0,
+      "value": "請輸入存取金鑰與私密金鑰。"
+    }
+  ],
+  "web.setup.s3.more": [
+    {
+      "type": 0,
+      "value": "更多選項"
+    }
+  ],
+  "web.setup.s3.privateBucket": [
+    {
+      "type": 0,
+      "value": "私人檔案的儲存貯體"
+    }
+  ],
+  "web.setup.s3.privateBucketHint": [
+    {
+      "type": 0,
+      "value": "用於個人檔案照片與問題回報；如果任何人都能讀取主要儲存貯體，就必須設定。若留空，這些檔案會存放在同一個儲存貯體中的專屬資料夾。"
+    }
+  ],
+  "web.setup.s3.privateFailed": [
+    {
+      "type": 0,
+      "value": "私人檔案儲存貯體測試失敗："
+    },
+    {
+      "type": 1,
+      "value": "message"
+    }
+  ],
+  "web.setup.s3.submit": [
+    {
+      "type": 0,
+      "value": "測試並使用 S3"
+    }
+  ],
+  "web.setup.s3.title": [
+    {
+      "type": 0,
+      "value": "將圖像儲存在 S3"
     }
   ],
   "web.setup.server.footnote": [

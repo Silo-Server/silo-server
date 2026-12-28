@@ -27143,7 +27143,7 @@
   "web.admin.common.libraryEditor.advanced.dialogueAskWithProviderDescription": [
     {
       "type": 0,
-      "value": "Biri bir bölümü başlattığında, bir bölümü veya filmi duraklattığında ya da “Catch me up” özelliğini açtığında Silo, o içerikten ve özetlediği önceki bölümlerden alınan altyazı metnini, bu bölümlerin açıklamalarıyla birlikte Yapay zekâ hizmetleri kısmında ayarlanan metin sağlayıcısına (şu anda: "
+      "value": "Bu kitaplık için yapay zekâ özetlerine ve yanıtlarına izin verir. İzleyiciler izlediğinde veya Understory özelliğini kullandığında Silo, altyazı metnini, bölüm açıklamalarını ve izleyicilerin sorularını "
     },
     {
       "type": 1,
@@ -27151,39 +27151,19 @@
     },
     {
       "type": 0,
-      "value": ") gönderir. Özetleri yazar, izleyicinin uygulama diline çevirir ve bu sunucuda saklar. Bir izleyici “Sor” kısmında soru sorduğunda Silo, soruyu ve o içerikte ve önceki bölümlerinde izleyicinin bulunduğu yere kadarki altyazı metnini aynı sağlayıcıya gönderir. Silo soruyu veya yanıtı saklamaz. “Just said” bu ayar olmadan da çalışır."
+      "value": " sağlayıcısına gönderir."
     }
   ],
   "web.admin.common.libraryEditor.advanced.dialogueAskWithProviderUnnamedDescription": [
     {
       "type": 0,
-      "value": "Biri bir bölümü başlattığında, bir bölümü veya filmi duraklattığında ya da “Catch me up” özelliğini açtığında Silo, o içerikten ve özetlediği önceki bölümlerden alınan altyazı metnini, bu bölümlerin açıklamalarıyla birlikte Yapay zekâ hizmetleri kısmında ayarlanan metin sağlayıcısına gönderir. Özetleri yazar, izleyicinin uygulama diline çevirir ve bu sunucuda saklar. Bir izleyici “Sor” kısmında soru sorduğunda Silo, soruyu ve o içerikte ve önceki bölümlerinde izleyicinin bulunduğu yere kadarki altyazı metnini aynı sağlayıcıya gönderir. Silo soruyu veya yanıtı saklamaz. “Just said” bu ayar olmadan da çalışır."
+      "value": "Bu kitaplık için yapay zekâ özetlerine ve yanıtlarına izin verir. İzleyiciler izlediğinde veya Understory özelliğini kullandığında Silo, altyazı metnini, bölüm açıklamalarını ve izleyicilerin sorularını Yapay zekâ hizmetleri kısmında ayarlanan metin sağlayıcısına gönderir."
     }
   ],
   "web.admin.common.libraryEditor.advanced.dialogueProcessing": [
     {
       "type": 0,
-      "value": "Diyaloğu işle"
-    }
-  ],
-  "web.admin.common.libraryEditor.advanced.dialogueProcessingDescription": [
-    {
-      "type": 0,
-      "value": "Biri bir bölümü başlattığında, bir bölümü veya filmi duraklattığında ya da “Hafızamı tazele” penceresini açtığında Silo, o içerikten ve özetlediği önceki bölümlerden alınan altyazı metnini, bu bölümlerin açıklamalarıyla birlikte, Yapay zekâ hizmetleri kısmında ayarlanan metin sağlayıcısına (şu anda "
-    },
-    {
-      "type": 1,
-      "value": "provider"
-    },
-    {
-      "type": 0,
-      "value": ") gönderir. Özetleri yazar, izleyicinin uygulama diline çevirir ve bu sunucuda saklar. “Az önce söylenen” bu ayar olmadan da çalışır."
-    }
-  ],
-  "web.admin.common.libraryEditor.advanced.dialogueProcessingDescriptionNoProvider": [
-    {
-      "type": 0,
-      "value": "Biri bir bölümü başlattığında, bir bölümü veya filmi duraklattığında ya da “Hafızamı tazele” penceresini açtığında Silo, o içerikten ve özetlediği önceki bölümlerden alınan altyazı metnini, bu bölümlerin açıklamalarıyla birlikte, Yapay zekâ hizmetleri kısmında ayarlanan metin sağlayıcısına gönderir. Özetleri yazar, izleyicinin uygulama diline çevirir ve bu sunucuda saklar. “Az önce söylenen” bu ayar olmadan da çalışır."
+      "value": "Understory"
     }
   ],
   "web.admin.common.libraryEditor.advanced.dialogueProcessingNoProviderEnabled": [
@@ -49506,13 +49486,13 @@
   "web.admin.insights.ai.feature.dialogueAsk": [
     {
       "type": 0,
-      "value": "Watch Companion: Sor"
+      "value": "Understory: Sor"
     }
   ],
   "web.admin.insights.ai.feature.dialogueRecap": [
     {
       "type": 0,
-      "value": "Watch Companion özetleri"
+      "value": "Understory özetleri"
     }
   ],
   "web.admin.insights.ai.feature.embeddings": [
@@ -69949,7 +69929,7 @@
   "web.admin.settings.ai.companionModel.title": [
     {
       "type": 0,
-      "value": "Watch Companion modeli"
+      "value": "Understory modeli"
     }
   ],
   "web.admin.settings.ai.embeddingProvider.connect": [
@@ -70040,6 +70020,12 @@
       "value": "İstek üzerine mevcut bir altyazı parçasını başka bir dile çevirir."
     }
   ],
+  "web.admin.settings.ai.features.understory": [
+    {
+      "type": 0,
+      "value": "Understory"
+    }
+  ],
   "web.admin.settings.ai.features.viewerTranslation": [
     {
       "type": 0,
@@ -70073,7 +70059,7 @@
   "web.admin.settings.ai.features.watchCompanionDescription": [
     {
       "type": 0,
-      "value": "İzleyicilere oynatıcıda, son söylenen satırlar için yapay zekâ kullanmadan “Az önce söylenenler” sekmesini sunar. Özetler ve “Sor” sekmesindeki sorular için ayrıca metin modelinin ve her kitaplığın ayarlarında “Diyaloğu işle” seçeneğinin açık olması gerekir."
+      "value": "Hikâye özetlerini, son söylenen satırları ve sorulara verilen yanıtları gösterir. Yapay zekâyı yalnızca Understory seçeneğinin de açık olduğu kitaplıklarda kullanır."
     }
   ],
   "web.admin.settings.ai.jobs.embeddings": [
@@ -78552,6 +78538,16 @@
     {
       "type": 0,
       "value": ")."
+    }
+  ],
+  "web.admin.settings.playback.hwAccel.outOfReach": [
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": " ekran kartı bulundu ancak Silo bu kartı kullanamıyor."
     }
   ],
   "web.admin.settings.playback.hwAccel.software": [
@@ -159044,6 +159040,30 @@
       "value": "Kod dönüştürme"
     }
   ],
+  "web.player.info.diskBuffer": [
+    {
+      "type": 0,
+      "value": "Disk arabelleği"
+    }
+  ],
+  "web.player.info.diskBufferValue": [
+    {
+      "type": 1,
+      "value": "size"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": " ileriye kadar"
+    }
+  ],
   "web.player.info.droppedFrames": [
     {
       "type": 0,
@@ -173898,6 +173918,24 @@
       "value": "Yalnızca bu tarayıcıya kaydedilir. Diğer tarayıcılar ve uygulamalar kendi seçimlerini korur."
     }
   ],
+  "web.settings.playback.browser.diskBufferDescription": [
+    {
+      "type": 0,
+      "value": "Diskte bir video arabelleği tutar; böylece arabellekteki kısım içinde sarma daha hızlı olur ve bağlantınız yavaşlarsa ya da kesilirse oynatma devam eder. Oynatma bittiğinde temizlenir; bazı dosyalar daha az arabelleğe alınır veya arabelleği kullanmaz. Başlattığınız bir sonraki videodan itibaren geçerli olur."
+    }
+  ],
+  "web.settings.playback.browser.diskBufferLabel": [
+    {
+      "type": 0,
+      "value": "Disk arabelleği"
+    }
+  ],
+  "web.settings.playback.browser.diskBufferOff": [
+    {
+      "type": 0,
+      "value": "Kapalı"
+    }
+  ],
   "web.settings.playback.browser.title": [
     {
       "type": 0,
@@ -178972,10 +179010,126 @@
       "value": "Yönetici hesabını oluşturun"
     }
   ],
+  "web.setup.ai.descriptionsDescription": [
+    {
+      "type": 0,
+      "value": "Bir açıklama izleyicinin dilinde değilse içerik sayfalarına Çevir düğmesi ekler."
+    }
+  ],
+  "web.setup.ai.finishAnyway": [
+    {
+      "type": 0,
+      "value": "Beklemeden tamamla"
+    }
+  ],
+  "web.setup.ai.lede": [
+    {
+      "type": 0,
+      "value": "OpenAI’ı, Gemini’yi ya da Ollama gibi kendi çalıştırdığınız bir sağlayıcıyı bağlayın, ardından Silo’nun bunu ne için kullanacağını seçin. Bu adım isteğe bağlıdır; daha sonra Yönetim alanından ayarlayabilir veya değiştirebilirsiniz."
+    }
+  ],
+  "web.setup.ai.modelRequired": [
+    {
+      "type": 0,
+      "value": "Bir model seçin."
+    }
+  ],
+  "web.setup.ai.modelsTitle": [
+    {
+      "type": 0,
+      "value": "Kullanılacak modeller"
+    }
+  ],
+  "web.setup.ai.providerNone": [
+    {
+      "type": 0,
+      "value": "Bağlı sağlayıcı yok. Kurulumu sağlayıcı olmadan da tamamlayabilirsiniz."
+    }
+  ],
+  "web.setup.ai.providerTitle": [
+    {
+      "type": 0,
+      "value": "Yapay zeka sağlayıcısı"
+    }
+  ],
+  "web.setup.ai.recommendationsDescription": [
+    {
+      "type": 0,
+      "value": "Her kişinin izlediklerine göre gece boyunca hazırlanan içerik önerileri sunar. Sağlayıcı her içeriğin adını, türlerini, oyuncularını ve açıklamasını alır; kimin neyi izlediğini almaz."
+    }
+  ],
+  "web.setup.ai.removeProvider": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " sağlayıcısını kaldır"
+    }
+  ],
+  "web.setup.ai.restartNote": [
+    {
+      "type": 0,
+      "value": "Kurulum tamamlandığında Silo birkaç saniyeliğine yeniden başlar. Devam eden taramalar kaldığı yerden sürer."
+    }
+  ],
+  "web.setup.ai.restartingBody": [
+    {
+      "type": 0,
+      "value": "Silo, ayarlarınızı uygulamak için yeniden başlatılıyor. Tekrar çalıştığında kurulum tamamlanır."
+    }
+  ],
+  "web.setup.ai.restartingTitle": [
+    {
+      "type": 0,
+      "value": "Ayarlarınız uygulanıyor"
+    }
+  ],
+  "web.setup.ai.title": [
+    {
+      "type": 0,
+      "value": "Yapay zeka özellikleri"
+    }
+  ],
+  "web.setup.choices.addressHint": [
+    {
+      "type": 0,
+      "value": "Davetlerdeki, e-postalardaki ve bildirimlerdeki bağlantılar için; yalnızca evde kullanacaksanız boş bırakın. Bu, Silo’yu internete açmaz; bunu alan adınız veya ters proxy’niz yapar."
+    }
+  ],
+  "web.setup.choices.addressInvalid": [
+    {
+      "type": 0,
+      "value": "https://silo.example.com gibi tam bir adres girin."
+    }
+  ],
+  "web.setup.choices.addressLabel": [
+    {
+      "type": 0,
+      "value": "Ev dışında kullanılacak web adresi"
+    }
+  ],
+  "web.setup.choices.addressUse": [
+    {
+      "type": 1,
+      "value": "address"
+    },
+    {
+      "type": 0,
+      "value": " adresini kullan"
+    }
+  ],
   "web.setup.choices.finish": [
     {
       "type": 0,
       "value": "Kurulumu tamamla"
+    }
+  ],
+  "web.setup.choices.jellyfinDescription": [
+    {
+      "type": 0,
+      "value": "Infuse ve Swiftfin gibi Jellyfin için yapılmış uygulamalar Silo’da oturum açıp oynatabilir. Varsayılan olarak açıktır; Silo’nun kendi uygulamalarının buna ihtiyacı yoktur."
     }
   ],
   "web.setup.choices.lede": [
@@ -179002,16 +179156,34 @@
       "value": "Girişleri ve jenerikleri atla"
     }
   ],
+  "web.setup.choices.pushAllow": [
+    {
+      "type": 0,
+      "value": "İzin ver"
+    }
+  ],
+  "web.setup.choices.pushDeny": [
+    {
+      "type": 0,
+      "value": "İzin verme"
+    }
+  ],
   "web.setup.choices.pushDescription": [
     {
       "type": 0,
-      "value": "Bildirimleri Silo’nun aktarma hizmeti üzerinden iOS ve Android uygulamalarına gönderir."
+      "value": "Silo, iOS ve Android uygulamalarına ulaşmak için önce Silo projesinin anlık bildirim aktarıcısı, ardından Apple veya Google üzerinden bir istek gönderir. Aktarıcı hiçbir zaman içerik adlarını, mesaj metinlerini veya kişi adlarını almaz. Uygulama içeriği kendi sunucunuzdan alır."
     }
   ],
-  "web.setup.choices.pushLabel": [
+  "web.setup.choices.pushRequired": [
     {
       "type": 0,
-      "value": "Mobil bildirimler"
+      "value": "Telefon ve tablet bildirimlerine izin verip vermeyeceğinizi seçin."
+    }
+  ],
+  "web.setup.choices.pushTitle": [
+    {
+      "type": 0,
+      "value": "Telefon ve tablet bildirimlerine izin verilsin mi?"
     }
   ],
   "web.setup.choices.reload": [
@@ -179530,38 +179702,6 @@
       "value": "Medyanızı ekleyin"
     }
   ],
-  "web.setup.media.add": [
-    {
-      "type": 6,
-      "value": "count",
-      "options": {
-        "one": {
-          "value": [
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": " kitaplık ekle"
-            }
-          ]
-        },
-        "other": {
-          "value": [
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": " kitaplık ekle"
-            }
-          ]
-        }
-      },
-      "offset": 0,
-      "pluralType": "cardinal"
-    }
-  ],
   "web.setup.media.addFailed": [
     {
       "type": 0,
@@ -179766,6 +179906,12 @@
       "value": "path"
     }
   ],
+  "web.setup.playback.about": [
+    {
+      "type": 0,
+      "value": "Çoğu dosya olduğu gibi oynatılır. Bir cihaz bir dosyayı oynatamadığında Silo, siz izlerken dosyayı dönüştürür. Ekran kartı bu işlemi çok daha hızlı hâle getirir."
+    }
+  ],
   "web.setup.playback.allow4kDescription": [
     {
       "type": 0,
@@ -179802,6 +179948,12 @@
       "value": "Donanım algılanıyor…"
     }
   ],
+  "web.setup.playback.downloadsDescription": [
+    {
+      "type": 0,
+      "value": "Kullanıcılar filmleri ve dizileri çevrimdışı izlemek için kaydedebilir. Bir cihaz gerektirdiğinde Silo daha küçük veya daha uyumlu bir kopya oluşturur."
+    }
+  ],
   "web.setup.playback.ffmpegPathDescription": [
     {
       "type": 0,
@@ -179828,6 +179980,244 @@
       "value": "Daha fazlası: Yönetici › Ayarlar › Oynatma."
     }
   ],
+  "web.setup.playback.fourK.about": [
+    {
+      "type": 0,
+      "value": "Her cihaz 4K dosyaları oynatamaz. Bu dosyaları siz izlerken dönüştürmek, Silo’nun yaptığı en ağır iştir."
+    }
+  ],
+  "web.setup.playback.fourK.allow": [
+    {
+      "type": 0,
+      "value": "İzin ver"
+    }
+  ],
+  "web.setup.playback.fourK.deny": [
+    {
+      "type": 0,
+      "value": "İzin verme"
+    }
+  ],
+  "web.setup.playback.fourK.ifNot": [
+    {
+      "type": 0,
+      "value": "İzin vermezseniz 4K dosya, daha düşük kaliteli bir sürümü de yoksa yalnızca 4K’yı destekleyen cihazlarda oynatılır."
+    }
+  ],
+  "web.setup.playback.fourK.required": [
+    {
+      "type": 0,
+      "value": "Silo’nun 4K videoyu dönüştürüp dönüştüremeyeceğini seçin."
+    }
+  ],
+  "web.setup.playback.fourK.title": [
+    {
+      "type": 0,
+      "value": "Silo 4K videoyu dönüştürsün mü?"
+    }
+  ],
+  "web.setup.playback.fourK.withCard": [
+    {
+      "type": 0,
+      "value": "Ekran kartınız bunu mümkün kılıyor; bu nedenle izin vermeniz önerilir."
+    }
+  ],
+  "web.setup.playback.fourK.withoutCard": [
+    {
+      "type": 0,
+      "value": "Ekran kartı olmadan çoğu sunucu yetişemez; bu nedenle oynatma duraklayabilir."
+    }
+  ],
+  "web.setup.playback.gpu.blockedTitle": [
+    {
+      "type": 0,
+      "value": "Silo, "
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": " ekran kartınızı henüz kullanamıyor"
+    }
+  ],
+  "web.setup.playback.gpu.checking": [
+    {
+      "type": 0,
+      "value": "Ekran kartı kontrol ediliyor…"
+    }
+  ],
+  "web.setup.playback.gpu.decidedBody": [
+    {
+      "type": 0,
+      "value": "Silo’nun videoyu nasıl dönüştüreceğini oynatma ayarlarınız veya kod dönüştürme düğümleriniz belirler. Kurulumdan sonra bunları Yönetim alanında değiştirebilirsiniz."
+    }
+  ],
+  "web.setup.playback.gpu.decidedTitle": [
+    {
+      "type": 0,
+      "value": "Video dönüştürme zaten ayarlı"
+    }
+  ],
+  "web.setup.playback.gpu.errorHide": [
+    {
+      "type": 0,
+      "value": "Hatayı gizle"
+    }
+  ],
+  "web.setup.playback.gpu.errorShow": [
+    {
+      "type": 0,
+      "value": "Hatayı göster"
+    }
+  ],
+  "web.setup.playback.gpu.failedBody": [
+    {
+      "type": 0,
+      "value": "Silo kartı görebiliyor ancak bir test dönüştürmesi başarısız oldu. Bu sorun giderilene kadar Silo videoyu işlemcide dönüştürür."
+    }
+  ],
+  "web.setup.playback.gpu.failedTitle": [
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": " ekran kartınız testi geçemedi"
+    }
+  ],
+  "web.setup.playback.gpu.failedTitleGeneric": [
+    {
+      "type": 0,
+      "value": "Ekran kartınız testi geçemedi"
+    }
+  ],
+  "web.setup.playback.gpu.guide": [
+    {
+      "type": 0,
+      "value": "Kılavuzun tamamını okuyun"
+    }
+  ],
+  "web.setup.playback.gpu.noDriverBody": [
+    {
+      "type": 0,
+      "value": "Kart bu sunucuda takılı ancak sürücüsü çalışmıyor. Sunucuya "
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": " sürücüsünü kurun, ardından Silo’yu yeniden başlatın."
+    }
+  ],
+  "web.setup.playback.gpu.noPermissionBody": [
+    {
+      "type": 0,
+      "value": "Kart bu sunucuda takılı ancak Silo’yu çalıştıran hesabın kartı kullanma izni yok."
+    }
+  ],
+  "web.setup.playback.gpu.noneBody": [
+    {
+      "type": 0,
+      "value": "Silo videoyu işlemcide dönüştürür. Bu yöntem çalışır ancak 4K’da zorlanabilir. Bu sunucuda bir kart varsa "
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "Silo’ya karta erişim verin"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.setup.playback.gpu.noneTitle": [
+    {
+      "type": 0,
+      "value": "Ekran kartı bulunamadı"
+    }
+  ],
+  "web.setup.playback.gpu.notSharedBody": [
+    {
+      "type": 0,
+      "value": "Kart bu sunucuda takılı ancak Silo’nun kapsayıcısının karta erişimi yok."
+    }
+  ],
+  "web.setup.playback.gpu.readyBody": [
+    {
+      "type": 0,
+      "value": "Silo bir test dönüştürmesi yaptı ve videoları dönüştürürken bu kartı kullanacak."
+    }
+  ],
+  "web.setup.playback.gpu.readyTitle": [
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": " ekran kartınız hazır"
+    }
+  ],
+  "web.setup.playback.gpu.readyTitleGeneric": [
+    {
+      "type": 0,
+      "value": "Ekran kartınız hazır"
+    }
+  ],
+  "web.setup.playback.gpu.stepCompose": [
+    {
+      "type": 0,
+      "value": "docker-compose.yml dosyasında bu satırların başındaki # işaretini kaldırın. Satırlar yoksa bunları Silo’nun hizmeti altına ekleyin:"
+    }
+  ],
+  "web.setup.playback.gpu.stepRestart": [
+    {
+      "type": 0,
+      "value": "Aynı klasörde şunu çalıştırın:"
+    }
+  ],
+  "web.setup.playback.gpu.stepToolkit": [
+    {
+      "type": 0,
+      "value": "Sunucuya "
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "NVIDIA Container Toolkit"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " yazılımını kurun."
+    }
+  ],
+  "web.setup.playback.gpu.stepWait": [
+    {
+      "type": 0,
+      "value": "Silo yeniden başlar ve bu sayfa kendiliğinden güncellenir."
+    }
+  ],
+  "web.setup.playback.gpu.unknownTitle": [
+    {
+      "type": 0,
+      "value": "Silo ekran kartı olup olmadığını kontrol edemedi"
+    }
+  ],
   "web.setup.playback.gpuToneMapAvailable": [
     {
       "type": 0,
@@ -179850,6 +180240,12 @@
     {
       "type": 0,
       "value": "Henüz doğrulanmış bir donanım ton eşleyici bulunamadı; burada etkinleştirmenin bir zararı yok."
+    }
+  ],
+  "web.setup.playback.heading": [
+    {
+      "type": 0,
+      "value": "Oynatmayı ayarlayın"
     }
   ],
   "web.setup.playback.hwAccelDescription": [
@@ -179950,6 +180346,12 @@
       "value": "Hesap"
     }
   ],
+  "web.setup.progress.ai": [
+    {
+      "type": 0,
+      "value": "Yapay zeka"
+    }
+  ],
   "web.setup.progress.choices": [
     {
       "type": 0,
@@ -179966,6 +180368,12 @@
     {
       "type": 0,
       "value": "Medya"
+    }
+  ],
+  "web.setup.progress.playback": [
+    {
+      "type": 0,
+      "value": "Oynatma"
     }
   ],
   "web.setup.rail.account": [
@@ -180034,6 +180442,18 @@
       "value": "Kitaplık ekle"
     }
   ],
+  "web.setup.ready.addressAway": [
+    {
+      "type": 0,
+      "value": "Ev dışında"
+    }
+  ],
+  "web.setup.ready.addressHome": [
+    {
+      "type": 0,
+      "value": "Evde"
+    }
+  ],
   "web.setup.ready.copied": [
     {
       "type": 0,
@@ -180050,6 +180470,12 @@
     {
       "type": 0,
       "value": "Silo uygulamasını yükleyin, bu adresi girin ve az önce oluşturduğunuz hesapla oturum açın."
+    }
+  ],
+  "web.setup.ready.deviceBodyBoth": [
+    {
+      "type": 0,
+      "value": "Silo uygulamasını yükleyin, bu adreslerden birini girin ve az önce oluşturduğunuz hesapla oturum açın."
     }
   ],
   "web.setup.ready.deviceLocalhost": [
@@ -180076,6 +180502,12 @@
     {
       "type": 0,
       "value": "Ana sayfaya git"
+    }
+  ],
+  "web.setup.ready.ledeArriving": [
+    {
+      "type": 0,
+      "value": "Silo posterleri getirirken içerikler geliyor. Hemen izlemeye başlayabilirsiniz."
     }
   ],
   "web.setup.ready.ledeDone": [
@@ -180108,6 +180540,12 @@
       "value": "Kitaplıklarınız"
     }
   ],
+  "web.setup.ready.looking": [
+    {
+      "type": 0,
+      "value": "İçerikleriniz aranıyor…"
+    }
+  ],
   "web.setup.ready.nextDownloads": [
     {
       "type": 0,
@@ -180132,6 +180570,12 @@
       "value": "Silo bir ekran kartı bulamadı, bu nedenle videoyu işlemcide dönüştürüyor"
     }
   ],
+  "web.setup.ready.nextGraphicsWaiting": [
+    {
+      "type": 0,
+      "value": "Kart ayarlanana kadar Silo videoyu işlemcide dönüştürür"
+    }
+  ],
   "web.setup.ready.nextHistory": [
     {
       "type": 0,
@@ -180154,6 +180598,18 @@
     {
       "type": 0,
       "value": "Herkese kendi hesabını verin"
+    }
+  ],
+  "web.setup.ready.nextNotifications": [
+    {
+      "type": 0,
+      "value": "Bildirimleri ayarla"
+    }
+  ],
+  "web.setup.ready.nextNotificationsDetail": [
+    {
+      "type": 0,
+      "value": "E-posta, Discord, webhook’lar ve tarayıcı bildirimleri"
     }
   ],
   "web.setup.ready.nextRemote": [
@@ -180226,16 +180682,80 @@
       "value": "Taranıyor…"
     }
   ],
-  "web.setup.ready.waitingForPosters": [
-    {
-      "type": 0,
-      "value": "Silo içeriklerinizi buldukça afişler burada görünür."
-    }
-  ],
   "web.setup.ready.watch": [
     {
       "type": 0,
       "value": "İzlemeye başla"
+    }
+  ],
+  "web.setup.s3.body": [
+    {
+      "type": 0,
+      "value": "Silo bucket’ı test eder, bu ayarları kaydeder ve kendiliğinden yeniden başlar; ardından kurulum devam eder. S3 kullanmak istiyorsanız şimdi seçin; sonradan geçmek dosyaların kopyalanmasını gerektirir."
+    }
+  ],
+  "web.setup.s3.bucketHint": [
+    {
+      "type": 0,
+      "value": "Herkese açık erişimi kapalı tutun. Silo özel dosyaları varsayılan olarak burada saklar ve süresi dolan bağlantılar verir."
+    }
+  ],
+  "web.setup.s3.endpointHint": [
+    {
+      "type": 0,
+      "value": "Telefonlar, TV’ler ve tarayıcılar posterleri doğrudan bu adresten indirir. Yalnızca bu sunucunun erişebildiği bir adres kullanmayın."
+    }
+  ],
+  "web.setup.s3.folderHint": [
+    {
+      "type": 0,
+      "value": "İsteğe bağlı. Silo bunun içinde biri görseller, biri özel dosyalar için iki klasör oluşturur; boş bırakılırsa bu klasörler bucket’ın en üst düzeyinde oluşturulur."
+    }
+  ],
+  "web.setup.s3.keysRequired": [
+    {
+      "type": 0,
+      "value": "Erişim anahtarını ve gizli anahtarı girin."
+    }
+  ],
+  "web.setup.s3.more": [
+    {
+      "type": 0,
+      "value": "Diğer seçenekler"
+    }
+  ],
+  "web.setup.s3.privateBucket": [
+    {
+      "type": 0,
+      "value": "Özel dosyalar için bucket"
+    }
+  ],
+  "web.setup.s3.privateBucketHint": [
+    {
+      "type": 0,
+      "value": "Profil resimleri ve sorun raporları için; ana bucket’ı herkes okuyabiliyorsa gereklidir. Bunları aynı bucket’ta kendi klasörlerinde tutmak için boş bırakın."
+    }
+  ],
+  "web.setup.s3.privateFailed": [
+    {
+      "type": 0,
+      "value": "Özel dosyalar bucket’ı testi başarısız oldu: "
+    },
+    {
+      "type": 1,
+      "value": "message"
+    }
+  ],
+  "web.setup.s3.submit": [
+    {
+      "type": 0,
+      "value": "Test et ve S3’ü kullan"
+    }
+  ],
+  "web.setup.s3.title": [
+    {
+      "type": 0,
+      "value": "Görselleri S3’e kaydet"
     }
   ],
   "web.setup.server.footnote": [

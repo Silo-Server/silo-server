@@ -32731,7 +32731,7 @@
   "web.admin.common.libraryEditor.advanced.dialogueAskWithProviderDescription": [
     {
       "type": 0,
-      "value": "Kai kas nors pradeda žiūrėti epizodą, pristabdo epizodą ar filmą arba atidaro skiltį „Kas vyko iki šiol“, „Silo“ siunčia to kūrinio ir ankstesnių apibendrinamų epizodų subtitrų tekstą bei tų epizodų aprašymus teksto teikėjui, nustatytam skiltyje „DI paslaugos“ (dabar – „"
+      "value": "Leidžia šioje bibliotekoje naudoti DI santraukas ir atsakymus. Kai žiūrovai žiūri arba naudoja „Understory“, „Silo“ siunčia subtitrų tekstą, epizodų aprašymus ir jų klausimus teikėjui „"
     },
     {
       "type": 1,
@@ -32739,39 +32739,19 @@
     },
     {
       "type": 0,
-      "value": "“). Tada „Silo“ sukuria santraukas, išverčia jas į žiūrovo programos kalbą ir išsaugo jas šiame serveryje. Kai žiūrovas užduoda klausimą skiltyje „Klausti“, „Silo“ tam pačiam teikėjui siunčia klausimą ir to kūrinio bei ankstesnių jo epizodų subtitrų tekstą iki vietos, kurią žiūrovas pasiekė. „Silo“ nesaugo nei klausimo, nei atsakymo. „Ką tik pasakyta“ veikia ir be šios parinkties."
+      "value": "“."
     }
   ],
   "web.admin.common.libraryEditor.advanced.dialogueAskWithProviderUnnamedDescription": [
     {
       "type": 0,
-      "value": "Kai kas nors pradeda žiūrėti epizodą, pristabdo epizodą ar filmą arba atidaro skiltį „Kas vyko iki šiol“, „Silo“ siunčia to kūrinio ir ankstesnių apibendrinamų epizodų subtitrų tekstą bei tų epizodų aprašymus teksto teikėjui, nustatytam skiltyje „DI paslaugos“. Tada „Silo“ sukuria santraukas, išverčia jas į žiūrovo programos kalbą ir išsaugo jas šiame serveryje. Kai žiūrovas užduoda klausimą skiltyje „Klausti“, „Silo“ tam pačiam teikėjui siunčia klausimą ir to kūrinio bei ankstesnių jo epizodų subtitrų tekstą iki vietos, kurią žiūrovas pasiekė. „Silo“ nesaugo nei klausimo, nei atsakymo. „Ką tik pasakyta“ veikia ir be šios parinkties."
+      "value": "Leidžia šioje bibliotekoje naudoti DI santraukas ir atsakymus. Kai žiūrovai žiūri arba naudoja „Understory“, „Silo“ siunčia subtitrų tekstą, epizodų aprašymus ir jų klausimus teksto teikėjui, nustatytam skiltyje „DI paslaugos“."
     }
   ],
   "web.admin.common.libraryEditor.advanced.dialogueProcessing": [
     {
       "type": 0,
-      "value": "Dialogų apdorojimas"
-    }
-  ],
-  "web.admin.common.libraryEditor.advanced.dialogueProcessingDescription": [
-    {
-      "type": 0,
-      "value": "Kai kas nors pradeda žiūrėti epizodą, pristabdo epizodą ar filmą arba atidaro „Priminti, kas buvo“, „Silo“ siunčia to kūrinio ir ankstesnių epizodų, kuriuos apima santrauka, subtitrų tekstą kartu su tų epizodų aprašymais teksto teikėjui, nustatytam skiltyje „DI paslaugos“ (dabar – „"
-    },
-    {
-      "type": 1,
-      "value": "provider"
-    },
-    {
-      "type": 0,
-      "value": "“). „Silo“ parašo santraukas, išverčia jas į žiūrovo programos kalbą ir saugo šiame serveryje. „Ką tik pasakyta“ veikia ir be šios parinkties."
-    }
-  ],
-  "web.admin.common.libraryEditor.advanced.dialogueProcessingDescriptionNoProvider": [
-    {
-      "type": 0,
-      "value": "Kai kas nors pradeda žiūrėti epizodą, pristabdo epizodą ar filmą arba atidaro „Priminti, kas buvo“, „Silo“ siunčia to kūrinio ir ankstesnių epizodų, kuriuos apima santrauka, subtitrų tekstą kartu su tų epizodų aprašymais teksto teikėjui, nustatytam skiltyje „DI paslaugos“. „Silo“ parašo santraukas, išverčia jas į žiūrovo programos kalbą ir saugo šiame serveryje. „Ką tik pasakyta“ veikia ir be šios parinkties."
+      "value": "Understory"
     }
   ],
   "web.admin.common.libraryEditor.advanced.dialogueProcessingNoProviderEnabled": [
@@ -62185,13 +62165,13 @@
   "web.admin.insights.ai.feature.dialogueAsk": [
     {
       "type": 0,
-      "value": "Watch Companion – Klausti"
+      "value": "„Understory“: Klausti"
     }
   ],
   "web.admin.insights.ai.feature.dialogueRecap": [
     {
       "type": 0,
-      "value": "„Watch Companion“ santraukos"
+      "value": "„Understory“ santraukos"
     }
   ],
   "web.admin.insights.ai.feature.embeddings": [
@@ -86276,7 +86256,7 @@
   "web.admin.settings.ai.companionModel.title": [
     {
       "type": 0,
-      "value": "„Watch Companion“ modelis"
+      "value": "„Understory“ modelis"
     }
   ],
   "web.admin.settings.ai.embeddingProvider.connect": [
@@ -86367,6 +86347,12 @@
       "value": "Pagal užklausą išverčia esamą subtitrų takelį į kitą kalbą."
     }
   ],
+  "web.admin.settings.ai.features.understory": [
+    {
+      "type": 0,
+      "value": "Understory"
+    }
+  ],
   "web.admin.settings.ai.features.viewerTranslation": [
     {
       "type": 0,
@@ -86400,7 +86386,7 @@
   "web.admin.settings.ai.features.watchCompanionDescription": [
     {
       "type": 0,
-      "value": "Be DI žiūrovams grotuve rodo skirtuką „Ką tik pasakyta“ su paskutinėmis ištartomis eilutėmis. Santraukoms ir klausimams skirtuke „Klausti“ taip pat reikia teksto modelio ir kiekvienos bibliotekos nustatymuose įjungtos parinkties „Dialogų apdorojimas“."
+      "value": "Rodo siužeto santraukas, paskutines ištartas eilutes ir atsakymus į klausimus. DI naudojamas tik tose bibliotekose, kuriose taip pat įjungta parinktis „Understory“."
     }
   ],
   "web.admin.settings.ai.jobs.embeddings": [
@@ -95367,6 +95353,20 @@
     {
       "type": 0,
       "value": ")."
+    }
+  ],
+  "web.admin.settings.playback.hwAccel.outOfReach": [
+    {
+      "type": 0,
+      "value": "Rasta „"
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": "“ vaizdo plokštė, tačiau „Silo“ negali jos naudoti."
     }
   ],
   "web.admin.settings.playback.hwAccel.software": [
@@ -191681,6 +191681,30 @@
       "value": "Perkodavimas"
     }
   ],
+  "web.player.info.diskBuffer": [
+    {
+      "type": 0,
+      "value": "Disko buferis"
+    }
+  ],
+  "web.player.info.diskBufferValue": [
+    {
+      "type": 1,
+      "value": "size"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": " į priekį"
+    }
+  ],
   "web.player.info.droppedFrames": [
     {
       "type": 0,
@@ -208591,6 +208615,24 @@
       "value": "Išsaugota tik šioje naršyklėje. Kitos naršyklės ir programėlės išlaiko savo pasirinkimą."
     }
   ],
+  "web.settings.playback.browser.diskBufferDescription": [
+    {
+      "type": 0,
+      "value": "Laikyti vaizdo įrašo buferį diske, kad persukimas jo ribose būtų greitesnis, o atkūrimas tęstųsi, jei jūsų ryšys sulėtėja ar nutrūksta. Buferis išvalomas, kai baigiasi atkūrimas, o kai kurie failai buferizuojami mažiau arba jo nenaudoja. Taikoma nuo kito paleisto vaizdo įrašo."
+    }
+  ],
+  "web.settings.playback.browser.diskBufferLabel": [
+    {
+      "type": 0,
+      "value": "Disko buferis"
+    }
+  ],
+  "web.settings.playback.browser.diskBufferOff": [
+    {
+      "type": 0,
+      "value": "Išjungta"
+    }
+  ],
   "web.settings.playback.browser.title": [
     {
       "type": 0,
@@ -214291,10 +214333,130 @@
       "value": "Sukurkite administratoriaus paskyrą"
     }
   ],
+  "web.setup.ai.descriptionsDescription": [
+    {
+      "type": 0,
+      "value": "Prideda mygtuką „Versti“ kūrinių puslapiuose, kai aprašymas nėra žiūrovo kalba."
+    }
+  ],
+  "web.setup.ai.finishAnyway": [
+    {
+      "type": 0,
+      "value": "Užbaigti nelaukiant"
+    }
+  ],
+  "web.setup.ai.lede": [
+    {
+      "type": 0,
+      "value": "Prijunkite „OpenAI“, „Gemini“ ar savo valdomą teikėją, pvz., „Ollama“, tada pasirinkite, kam „Silo“ jį naudos. Šis veiksmas neprivalomas – nustatyti ar pakeisti galėsite ir vėliau skiltyje „Administravimas“."
+    }
+  ],
+  "web.setup.ai.modelRequired": [
+    {
+      "type": 0,
+      "value": "Pasirinkite modelį."
+    }
+  ],
+  "web.setup.ai.modelsTitle": [
+    {
+      "type": 0,
+      "value": "Naudojami modeliai"
+    }
+  ],
+  "web.setup.ai.providerNone": [
+    {
+      "type": 0,
+      "value": "Neprijungtas joks teikėjas. Sąranką galite užbaigti ir be jo."
+    }
+  ],
+  "web.setup.ai.providerTitle": [
+    {
+      "type": 0,
+      "value": "DI teikėjas"
+    }
+  ],
+  "web.setup.ai.recommendationsDescription": [
+    {
+      "type": 0,
+      "value": "Siūlo kūrinius pagal tai, ką žiūri kiekvienas žmogus; pasiūlymai parengiami per naktį. Teikėjas gauna kiekvieno kūrinio pavadinimą, žanrus, aktorius ir aprašymą, bet ne tai, kas ką žiūrėjo."
+    }
+  ],
+  "web.setup.ai.removeProvider": [
+    {
+      "type": 0,
+      "value": "Pašalinti teikėją „"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "“"
+    }
+  ],
+  "web.setup.ai.restartNote": [
+    {
+      "type": 0,
+      "value": "Užbaigus sąranką, „Silo“ kelioms sekundėms paleidžiamas iš naujo. Vykdomas nuskaitymas vėliau bus tęsiamas."
+    }
+  ],
+  "web.setup.ai.restartingBody": [
+    {
+      "type": 0,
+      "value": "„Silo“ paleidžiamas iš naujo, kad būtų pritaikyti jūsų nustatymai. Sąranka bus užbaigta, kai jis vėl veiks."
+    }
+  ],
+  "web.setup.ai.restartingTitle": [
+    {
+      "type": 0,
+      "value": "Taikomi jūsų nustatymai"
+    }
+  ],
+  "web.setup.ai.title": [
+    {
+      "type": 0,
+      "value": "DI funkcijos"
+    }
+  ],
+  "web.setup.choices.addressHint": [
+    {
+      "type": 0,
+      "value": "Nuorodoms kvietimuose, el. laiškuose ir pranešimuose; jei naudosite tik namuose, palikite tuščią. Tai neatveria „Silo“ prieigos iš interneto – tai daro jūsų domenas arba atvirkštinis tarpinis serveris."
+    }
+  ],
+  "web.setup.choices.addressInvalid": [
+    {
+      "type": 0,
+      "value": "Įveskite visą adresą, pvz., https://silo.example.com."
+    }
+  ],
+  "web.setup.choices.addressLabel": [
+    {
+      "type": 0,
+      "value": "Žiniatinklio adresas ne namuose"
+    }
+  ],
+  "web.setup.choices.addressUse": [
+    {
+      "type": 0,
+      "value": "Naudoti "
+    },
+    {
+      "type": 1,
+      "value": "address"
+    }
+  ],
   "web.setup.choices.finish": [
     {
       "type": 0,
       "value": "Užbaigti sąranką"
+    }
+  ],
+  "web.setup.choices.jellyfinDescription": [
+    {
+      "type": 0,
+      "value": "„Jellyfin“ skirtos programos, pvz., „Infuse“ ir „Swiftfin“, gali prisijungti ir leisti turinį iš „Silo“. Numatytasis nustatymas – įjungta; pačioms „Silo“ programoms to nereikia."
     }
   ],
   "web.setup.choices.lede": [
@@ -214321,16 +214483,34 @@
       "value": "Praleisti įžangas ir titrus"
     }
   ],
+  "web.setup.choices.pushAllow": [
+    {
+      "type": 0,
+      "value": "Leisti"
+    }
+  ],
+  "web.setup.choices.pushDeny": [
+    {
+      "type": 0,
+      "value": "Neleisti"
+    }
+  ],
   "web.setup.choices.pushDescription": [
     {
       "type": 0,
-      "value": "Siunčia pranešimus į „iOS“ ir „Android“ programas per „Silo“ perdavimo paslaugą."
+      "value": "Kad pasiektų „iOS“ ir „Android“ programas, „Silo“ siunčia užklausą per „Silo“ projekto pranešimų perdavimo paslaugą, o tada per „Apple“ arba „Google“. Perdavimo paslauga niekada negauna kūrinių pavadinimų, pranešimų teksto ar vardų. Programa turinį gauna iš jūsų serverio."
     }
   ],
-  "web.setup.choices.pushLabel": [
+  "web.setup.choices.pushRequired": [
     {
       "type": 0,
-      "value": "Pranešimai mobiliesiems"
+      "value": "Pasirinkite, ar leisti pranešimus telefone ir planšetėje."
+    }
+  ],
+  "web.setup.choices.pushTitle": [
+    {
+      "type": 0,
+      "value": "Leisti pranešimus telefone ir planšetėje?"
     }
   ],
   "web.setup.choices.reload": [
@@ -214885,76 +215065,6 @@
       "value": "Pridėkite savo mediją"
     }
   ],
-  "web.setup.media.add": [
-    {
-      "type": 6,
-      "value": "count",
-      "options": {
-        "one": {
-          "value": [
-            {
-              "type": 0,
-              "value": "Pridėti "
-            },
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": " biblioteką"
-            }
-          ]
-        },
-        "few": {
-          "value": [
-            {
-              "type": 0,
-              "value": "Pridėti "
-            },
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": " bibliotekas"
-            }
-          ]
-        },
-        "many": {
-          "value": [
-            {
-              "type": 0,
-              "value": "Pridėti "
-            },
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": " bibliotekos"
-            }
-          ]
-        },
-        "other": {
-          "value": [
-            {
-              "type": 0,
-              "value": "Pridėti "
-            },
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": " bibliotekų"
-            }
-          ]
-        }
-      },
-      "offset": 0,
-      "pluralType": "cardinal"
-    }
-  ],
   "web.setup.media.addFailed": [
     {
       "type": 0,
@@ -215163,6 +215273,12 @@
       "value": "path"
     }
   ],
+  "web.setup.playback.about": [
+    {
+      "type": 0,
+      "value": "Dauguma failų paleidžiami tokie, kokie yra. Kai įrenginys negali paleisti failo, „Silo“ jį perkoduoja jums žiūrint. Vaizdo plokštė tai labai pagreitina."
+    }
+  ],
   "web.setup.playback.allow4kDescription": [
     {
       "type": 0,
@@ -215199,6 +215315,12 @@
       "value": "Aptinkama aparatinė įranga…"
     }
   ],
+  "web.setup.playback.downloadsDescription": [
+    {
+      "type": 0,
+      "value": "Naudotojai gali išsaugoti filmus ir serialus, kad žiūrėtų be interneto ryšio. Kai įrenginiui reikia, „Silo“ sukuria mažesnę arba suderinamesnę kopiją."
+    }
+  ],
   "web.setup.playback.ffmpegPathDescription": [
     {
       "type": 0,
@@ -215225,6 +215347,252 @@
       "value": "Daugiau – skiltyje „Administravimas › Nustatymai › Atkūrimas“."
     }
   ],
+  "web.setup.playback.fourK.about": [
+    {
+      "type": 0,
+      "value": "Ne kiekvienas įrenginys gali paleisti 4K failus. Jų perkodavimas jums žiūrint – sunkiausias „Silo“ atliekamas darbas."
+    }
+  ],
+  "web.setup.playback.fourK.allow": [
+    {
+      "type": 0,
+      "value": "Leisti"
+    }
+  ],
+  "web.setup.playback.fourK.deny": [
+    {
+      "type": 0,
+      "value": "Neleisti"
+    }
+  ],
+  "web.setup.playback.fourK.ifNot": [
+    {
+      "type": 0,
+      "value": "Jei to neleisite, 4K failas bus paleidžiamas tik jį palaikančiuose įrenginiuose, nebent turite ir žemesnės kokybės versiją."
+    }
+  ],
+  "web.setup.playback.fourK.required": [
+    {
+      "type": 0,
+      "value": "Pasirinkite, ar „Silo“ gali perkoduoti 4K vaizdo įrašus."
+    }
+  ],
+  "web.setup.playback.fourK.title": [
+    {
+      "type": 0,
+      "value": "Leisti „Silo“ perkoduoti 4K vaizdo įrašus?"
+    }
+  ],
+  "web.setup.playback.fourK.withCard": [
+    {
+      "type": 0,
+      "value": "Jūsų vaizdo plokštė leidžia tai daryti sklandžiai, todėl rekomenduojama tai leisti."
+    }
+  ],
+  "web.setup.playback.fourK.withoutCard": [
+    {
+      "type": 0,
+      "value": "Be vaizdo plokštės dauguma serverių nespėja, todėl atkūrimas gali strigti."
+    }
+  ],
+  "web.setup.playback.gpu.blockedTitle": [
+    {
+      "type": 0,
+      "value": "„Silo“ kol kas negali naudoti jūsų „"
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": "“ vaizdo plokštės"
+    }
+  ],
+  "web.setup.playback.gpu.checking": [
+    {
+      "type": 0,
+      "value": "Ieškoma vaizdo plokštės…"
+    }
+  ],
+  "web.setup.playback.gpu.decidedBody": [
+    {
+      "type": 0,
+      "value": "Tai, kaip „Silo“ perkoduoja vaizdo įrašus, lemia jūsų atkūrimo nustatymai arba perkodavimo mazgai. Po sąrankos juos galite pakeisti administravimo skiltyje."
+    }
+  ],
+  "web.setup.playback.gpu.decidedTitle": [
+    {
+      "type": 0,
+      "value": "Vaizdo perkodavimas jau nustatytas"
+    }
+  ],
+  "web.setup.playback.gpu.errorHide": [
+    {
+      "type": 0,
+      "value": "Slėpti klaidą"
+    }
+  ],
+  "web.setup.playback.gpu.errorShow": [
+    {
+      "type": 0,
+      "value": "Rodyti klaidą"
+    }
+  ],
+  "web.setup.playback.gpu.failedBody": [
+    {
+      "type": 0,
+      "value": "„Silo“ ją mato, tačiau bandomasis perkodavimas nepavyko. Kol tai nebus ištaisyta, „Silo“ perkoduoja vaizdo įrašus procesoriumi."
+    }
+  ],
+  "web.setup.playback.gpu.failedTitle": [
+    {
+      "type": 0,
+      "value": "Jūsų „"
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": "“ vaizdo plokštė neišlaikė bandymo"
+    }
+  ],
+  "web.setup.playback.gpu.failedTitleGeneric": [
+    {
+      "type": 0,
+      "value": "Jūsų vaizdo plokštė neišlaikė bandymo"
+    }
+  ],
+  "web.setup.playback.gpu.guide": [
+    {
+      "type": 0,
+      "value": "Skaityti visą vadovą"
+    }
+  ],
+  "web.setup.playback.gpu.noDriverBody": [
+    {
+      "type": 0,
+      "value": "Ji yra šiame serveryje, tačiau jos tvarkyklė neveikia. Serveryje įdiekite „"
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": "“ tvarkyklę, tada paleiskite „Silo“ iš naujo."
+    }
+  ],
+  "web.setup.playback.gpu.noPermissionBody": [
+    {
+      "type": 0,
+      "value": "Ji yra šiame serveryje, tačiau paskyra, kuria veikia „Silo“, neturi leidimo jos naudoti."
+    }
+  ],
+  "web.setup.playback.gpu.noneBody": [
+    {
+      "type": 0,
+      "value": "„Silo“ perkoduoja vaizdo įrašus procesoriumi. Tai veikia, nors su 4K gali kilti sunkumų. Jei šiame serveryje yra vaizdo plokštė, "
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "suteikite „Silo“ prieigą prie jos"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.setup.playback.gpu.noneTitle": [
+    {
+      "type": 0,
+      "value": "Vaizdo plokštė nerasta"
+    }
+  ],
+  "web.setup.playback.gpu.notSharedBody": [
+    {
+      "type": 0,
+      "value": "Ji yra šiame serveryje, tačiau „Silo“ konteineris neturi prieigos prie jos."
+    }
+  ],
+  "web.setup.playback.gpu.readyBody": [
+    {
+      "type": 0,
+      "value": "„Silo“ atliko bandomąjį perkodavimą ir naudos ją vaizdo įrašams perkoduoti."
+    }
+  ],
+  "web.setup.playback.gpu.readyTitle": [
+    {
+      "type": 0,
+      "value": "Jūsų „"
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": "“ vaizdo plokštė paruošta"
+    }
+  ],
+  "web.setup.playback.gpu.readyTitleGeneric": [
+    {
+      "type": 0,
+      "value": "Jūsų vaizdo plokštė paruošta"
+    }
+  ],
+  "web.setup.playback.gpu.stepCompose": [
+    {
+      "type": 0,
+      "value": "Faile docker-compose.yml pašalinkite # šių eilučių pradžioje. Jei jų nėra, pridėkite jas „Silo“ paslaugos skiltyje:"
+    }
+  ],
+  "web.setup.playback.gpu.stepRestart": [
+    {
+      "type": 0,
+      "value": "Tame pačiame aplanke vykdykite:"
+    }
+  ],
+  "web.setup.playback.gpu.stepToolkit": [
+    {
+      "type": 0,
+      "value": "Serveryje įdiekite "
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "„NVIDIA Container Toolkit“"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.setup.playback.gpu.stepWait": [
+    {
+      "type": 0,
+      "value": "„Silo“ pasileis iš naujo, o šis puslapis atsinaujins savaime."
+    }
+  ],
+  "web.setup.playback.gpu.unknownTitle": [
+    {
+      "type": 0,
+      "value": "„Silo“ nepavyko patikrinti, ar yra vaizdo plokštė"
+    }
+  ],
   "web.setup.playback.gpuToneMapAvailable": [
     {
       "type": 0,
@@ -215247,6 +215615,12 @@
     {
       "type": 0,
       "value": "Patikrinto aparatinio tonų atvaizdavimo įrankio kol kas nerasta; įjungti šią parinktį čia saugu."
+    }
+  ],
+  "web.setup.playback.heading": [
+    {
+      "type": 0,
+      "value": "Atkūrimo sąranka"
     }
   ],
   "web.setup.playback.hwAccelDescription": [
@@ -215347,6 +215721,12 @@
       "value": "Paskyra"
     }
   ],
+  "web.setup.progress.ai": [
+    {
+      "type": 0,
+      "value": "DI"
+    }
+  ],
   "web.setup.progress.choices": [
     {
       "type": 0,
@@ -215363,6 +215743,12 @@
     {
       "type": 0,
       "value": "Medija"
+    }
+  ],
+  "web.setup.progress.playback": [
+    {
+      "type": 0,
+      "value": "Atkūrimas"
     }
   ],
   "web.setup.rail.account": [
@@ -215431,6 +215817,18 @@
       "value": "Pridėti biblioteką"
     }
   ],
+  "web.setup.ready.addressAway": [
+    {
+      "type": 0,
+      "value": "Ne namuose"
+    }
+  ],
+  "web.setup.ready.addressHome": [
+    {
+      "type": 0,
+      "value": "Namuose"
+    }
+  ],
   "web.setup.ready.copied": [
     {
       "type": 0,
@@ -215447,6 +215845,12 @@
     {
       "type": 0,
       "value": "Įdiekite „Silo“ programą, įveskite šį adresą ir prisijunkite su ką tik sukurta paskyra."
+    }
+  ],
+  "web.setup.ready.deviceBodyBoth": [
+    {
+      "type": 0,
+      "value": "Įdiekite „Silo“ programą, įveskite vieną iš šių adresų ir prisijunkite su ką tik sukurta paskyra."
     }
   ],
   "web.setup.ready.deviceLocalhost": [
@@ -215473,6 +215877,12 @@
     {
       "type": 0,
       "value": "Eiti į pagrindinį puslapį"
+    }
+  ],
+  "web.setup.ready.ledeArriving": [
+    {
+      "type": 0,
+      "value": "Kūriniai atsiranda, kol „Silo“ gauna plakatus. Žiūrėti galite pradėti jau dabar."
     }
   ],
   "web.setup.ready.ledeDone": [
@@ -215505,6 +215915,12 @@
       "value": "Jūsų bibliotekos"
     }
   ],
+  "web.setup.ready.looking": [
+    {
+      "type": 0,
+      "value": "Ieškoma jūsų kūrinių…"
+    }
+  ],
   "web.setup.ready.nextDownloads": [
     {
       "type": 0,
@@ -215529,6 +215945,12 @@
       "value": "„Silo“ jos nerado, todėl vaizdo įrašus konvertuoja procesoriumi"
     }
   ],
+  "web.setup.ready.nextGraphicsWaiting": [
+    {
+      "type": 0,
+      "value": "Kol ji nenustatyta, „Silo“ perkoduoja vaizdo įrašus procesoriumi"
+    }
+  ],
   "web.setup.ready.nextHistory": [
     {
       "type": 0,
@@ -215551,6 +215973,18 @@
     {
       "type": 0,
       "value": "Suteikite kiekvienam atskirą paskyrą"
+    }
+  ],
+  "web.setup.ready.nextNotifications": [
+    {
+      "type": 0,
+      "value": "Nustatyti pranešimus"
+    }
+  ],
+  "web.setup.ready.nextNotificationsDetail": [
+    {
+      "type": 0,
+      "value": "El. paštas, „Discord“, webhook ir naršyklės pranešimai"
     }
   ],
   "web.setup.ready.nextRemote": [
@@ -215623,16 +216057,80 @@
       "value": "Nuskaitoma…"
     }
   ],
-  "web.setup.ready.waitingForPosters": [
-    {
-      "type": 0,
-      "value": "Plakatai atsiras čia, kai „Silo“ ras jūsų kūrinius."
-    }
-  ],
   "web.setup.ready.watch": [
     {
       "type": 0,
       "value": "Pradėti žiūrėti"
+    }
+  ],
+  "web.setup.s3.body": [
+    {
+      "type": 0,
+      "value": "„Silo“ patikrina saugyklą, išsaugo šiuos nustatymus ir automatiškai pasileidžia iš naujo, tada sąranka tęsiama. Jei norite naudoti S3, pasirinkite jį dabar; vėliau persikeliant reikėtų kopijuoti failus."
+    }
+  ],
+  "web.setup.s3.bucketHint": [
+    {
+      "type": 0,
+      "value": "Palikite viešą prieigą išjungtą. „Silo“ čia numatytai saugo privačius failus ir pateikia nuorodas, kurios po tam tikro laiko nustoja galioti."
+    }
+  ],
+  "web.setup.s3.endpointHint": [
+    {
+      "type": 0,
+      "value": "Telefonai, televizoriai ir naršyklės plakatus atsisiunčia tiesiai iš šio adreso. Nenaudokite adreso, kurį pasiekti gali tik šis serveris."
+    }
+  ],
+  "web.setup.s3.folderHint": [
+    {
+      "type": 0,
+      "value": "Neprivaloma. „Silo“ šiame aplanke sukuria aplanką iliustracijoms ir aplanką privatiems failams, o jei paliksite tuščią – saugyklos viršutiniame lygmenyje."
+    }
+  ],
+  "web.setup.s3.keysRequired": [
+    {
+      "type": 0,
+      "value": "Įveskite prieigos raktą ir slaptąjį raktą."
+    }
+  ],
+  "web.setup.s3.more": [
+    {
+      "type": 0,
+      "value": "Daugiau parinkčių"
+    }
+  ],
+  "web.setup.s3.privateBucket": [
+    {
+      "type": 0,
+      "value": "Saugykla privatiems failams"
+    }
+  ],
+  "web.setup.s3.privateBucketHint": [
+    {
+      "type": 0,
+      "value": "Profilio nuotraukoms ir pranešimams apie problemas; būtina, jei pagrindinę saugyklą gali skaityti bet kas. Palikite tuščią, kad jie būtų laikomi atskirame aplanke toje pačioje saugykloje."
+    }
+  ],
+  "web.setup.s3.privateFailed": [
+    {
+      "type": 0,
+      "value": "Nepavyko patikrinti privačių failų saugyklos: "
+    },
+    {
+      "type": 1,
+      "value": "message"
+    }
+  ],
+  "web.setup.s3.submit": [
+    {
+      "type": 0,
+      "value": "Patikrinti ir naudoti S3"
+    }
+  ],
+  "web.setup.s3.title": [
+    {
+      "type": 0,
+      "value": "Iliustracijas saugoti S3"
     }
   ],
   "web.setup.server.footnote": [
