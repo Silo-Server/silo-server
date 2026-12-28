@@ -34522,7 +34522,7 @@ export interface components {
       timeshift_window_seconds: number;
       /**
        * Format: int64
-       * @description How many live channels that are on have no content rating of their own. A profile with a rating limit is shown a live channel only while the channel's own rating, or the rating its guide gives a program, is within the limit, so it sees none of these unless their guide rates programs
+       * @description How many live channels that are on have no content rating of their own. A profile with a rating limit is shown a live channel only while the channel's own rating, or the rating its guide gives a program, is within the limit, so it sees none of these unless their guide rates programs or a collection given to it holds them
        */
       unrated_live_channel_count?: number;
     };

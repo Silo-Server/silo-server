@@ -2077,7 +2077,7 @@ The answer also carries facts of the server that no write takes.
 `unrated_live_channel_count` counts the live channels that are on and have no
 content rating. A profile with a rating limit sees a live channel only through
 that rating or the ratings its guide gives programs, so it sees none of these
-unless their guide rates programs.
+unless their guide rates programs or a collection given to it holds them.
 `guide_rated_live_channel_count` counts the live channels that are on and have
 a program on now or ahead with a rating the server can read. When it is `0`, no
 guide rates a program, and such a profile sees none of the channels without a
