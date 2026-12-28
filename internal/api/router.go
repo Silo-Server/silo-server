@@ -2468,7 +2468,7 @@ func newChiRouter(deps Dependencies) chi.Router {
 			Status:      dialogueStore,
 			Sources:     dialogueLister,
 			Transcripts: dialogueService,
-			Chat:        aiClient,
+			Chat:        newCompanionChat(aiClient, chatGPT),
 			Consent:     companion.Consent{Enabled: storedWatchCompanionEnabled(settingsRepo), Libraries: deps.FolderRepo, Files: deps.FileRepo},
 			Slots:       companion.NewSlots(deps.AppContext, aiSem),
 			Payloads:    dialogueStore,
@@ -4720,6 +4720,28 @@ func llmConfigFromServer(cfg *config.Config) llm.Config {
 		ASRAPIKey:       cfg.AI.ASRAPIKey,
 		ASRModel:        cfg.AI.ASRModel,
 	}
+}
+
+// companionChat is the shared AI client asked with the Watch Companion's own
+// text model, when an administrator has set one. A call pinned with
+// llm.WithTextConfig keeps the settings it was pinned to.
+type companionChat struct {
+	*llm.Client
+	textConfig func(context.Context) (llm.Config, error)
+}
+
+func newCompanionChat(client *llm.Client, settings *chatgpt.Service) companion.Chat {
+	if settings == nil {
+		return client
+	}
+	return companionChat{Client: client, textConfig: settings.WatchCompanionTextConfig}
+}
+
+// TextConfig bounds the settings read as the shared client does.
+func (c companionChat) TextConfig(ctx context.Context) (llm.Config, error) {
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	return c.textConfig(ctx)
 }
 
 // effectiveSubtitleAIConfig derives the subtitle AI service config from the server config.

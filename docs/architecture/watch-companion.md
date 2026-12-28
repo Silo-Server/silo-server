@@ -38,6 +38,18 @@ reports `unknown`, which the UI treats as `set`. `recaps` and `ask` come from th
 read and are `true` only while a provider is set and working, so they can be `false` while
 `text_provider` is `set`.
 
+### Its Own Model
+
+`watch_companion.chat_model` lets an admin set a separate model for recaps and Ask, with its own
+reasoning effort and service tier. The provider stays the shared text provider, so the library
+switch's disclosure still names the one place subtitle text goes. The three values are read in the
+same snapshot as the provider (`chatgpt.Service.WatchCompanionTextConfig`), so a call never pairs one
+provider with a model picked for another. When `watch_companion.chat_model` is empty, recaps and Ask
+use the shared model, effort and tier.
+
+Changing the model stops runs in progress like any other destination change. Stored recaps stay: the
+model that wrote one is recorded with it but is not part of its fingerprint.
+
 ### The Consent Gate
 
 Consent is checked at every send, not only when the request arrives. After the recap takes its AI
