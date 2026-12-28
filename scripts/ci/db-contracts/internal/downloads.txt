@@ -1,6 +1,8 @@
 # A download whose worker died on its last attempt runs past the retry limit,
 # or shows as preparing for as long as the queue stays busy.
 ./internal/downloads TestClaimNextSkipsExhaustedExpiredLeaseDB
+# A missing transcode node exhausts retries before a remote-only job can start.
+./internal/downloads TestRemoteOnlyPreparationWaitsForPlacementDB
 # An app plays any number of files at once through download URLs.
 ./internal/downloads TestTransferAdmissionHoldsTheAccountToItsLimitsDB
 # A download refused for the account's limits still sends the file, or a

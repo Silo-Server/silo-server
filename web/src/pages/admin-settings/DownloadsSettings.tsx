@@ -8,13 +8,15 @@ import { SettingsPageHeader } from "@/components/settings/SettingsPageHeader";
 import { SettingsSubheading } from "@/components/settings/SettingsSubheading";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import { useAdminNodes } from "@/hooks/queries/admin/nodes";
 import { useRestartKeys } from "@/hooks/useRestartKeys";
 import { useSettingsForm } from "@/hooks/useSettingsForm";
 import { useT } from "@/i18n";
 import { SaveBar } from "@/components/SaveBar";
 
 import { FieldGroup } from "./FieldGroup";
-import { SettingField } from "./SettingField";
+import { hasUsableTranscodeNode } from "./playbackSettings.utils";
+import { SettingField, SettingFieldStatus } from "./SettingField";
 import { effectiveDownloadArtifactDir } from "./settingsPathDefaults";
 
 // Decimal GB, matching how drives and object stores are sold and reported.
@@ -56,6 +58,13 @@ export default function DownloadsSettings() {
   const t = useT();
   const form = useSettingsForm({ keys: useMemo(() => KEYS, []) });
   const restartKeys = useRestartKeys();
+  const nodes = useAdminNodes();
+  const localFallback = form.getValue("download.local_transcode_fallback") || "true";
+  const waitingForNode =
+    localFallback === "false" && nodes.isSuccess && !hasUsableTranscodeNode(nodes.data);
+  const proxyHint = nodes.data?.some((node) => node.type === "proxy")
+    ? t("web.admin.settings.downloads.bandwidthProxyHint")
+    : undefined;
 
   const anyDirty = (keys: string[]) => keys.some((key) => form.isDirty(key));
   const allRestart = (keys: string[]) => keys.every((key) => restartKeys.has(key));
@@ -174,7 +183,9 @@ export default function DownloadsSettings() {
           <LimitField
             label={t("web.admin.settings.downloads.serverBandwidth.label")}
             unit={t("web.admin.common.units.megabitsPerSecond")}
-            hint={t("web.admin.settings.downloads.serverBandwidth.hint")}
+            hint={[t("web.admin.settings.downloads.serverBandwidth.hint"), proxyHint]
+              .filter(Boolean)
+              .join(" ")}
             value={form.getValue("download.server_bandwidth_mbps")}
             onChange={(v) => form.setValue("download.server_bandwidth_mbps", v)}
             restartRequired={restartKeys.has("download.server_bandwidth_mbps")}
@@ -190,6 +201,7 @@ export default function DownloadsSettings() {
             </SettingsSubheading>
             <LimitField
               label={t("web.admin.settings.downloads.perUser.bandwidth.label")}
+              hint={proxyHint}
               unit={t("web.admin.common.units.megabitsPerSecond")}
               value={form.getValue("download.user_bandwidth_mbps")}
               onChange={(v) => form.setValue("download.user_bandwidth_mbps", v)}
@@ -225,7 +237,14 @@ export default function DownloadsSettings() {
               label={t("web.admin.settings.downloads.server.localFallback.label")}
               type="toggle"
               description={t("web.admin.settings.downloads.server.localFallback.description")}
-              value={form.getValue("download.local_transcode_fallback") || "true"}
+              status={
+                waitingForNode ? (
+                  <SettingFieldStatus tone="warn">
+                    {t("web.admin.settings.playback.previews.noTranscodeNodes")}
+                  </SettingFieldStatus>
+                ) : undefined
+              }
+              value={localFallback}
               onChange={(v) => form.setValue("download.local_transcode_fallback", v)}
               restartRequired={restartKeys.has("download.local_transcode_fallback")}
             />

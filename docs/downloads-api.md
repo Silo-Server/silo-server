@@ -1022,7 +1022,7 @@ queue:
 
 | Field               | Type   | Notes                                                                                  |
 | ------------------- | ------ | -------------------------------------------------------------------------------------- |
-| `state`             | string | `queued`, `running`, `retrying` (an attempt failed; the job waits out its backoff), or `paused` (an administrator paused the job; it isn't claimed until resumed). |
+| `state`             | string | `queued`, `running`, `retrying` (waiting for a node, storage space or a retry after a failed attempt), or `paused` (an administrator paused the job; it isn't claimed until resumed). |
 | `queue_position`    | int    | While `queued`: 1-based place among every queued preparation on the server, in claim order. |
 | `progress`          | number | While `running` and the encode keeps reporting it: encoded fraction, 0 to 1. Omitted once reports stop for 30 seconds. |
 | `remaining_seconds` | int    | While `running`: estimated seconds left at the encode's reported speed.               |
@@ -1969,6 +1969,12 @@ artifact is kept while an in-flight download needs it and for a cache period aft
 its last use; then its bytes are deleted and the row becomes `expired`. Budgets,
 the disk ceiling, measurement, history, and revocation are described in
 [prepared download storage](architecture/download-storage.md).
+
+When local preparation is disabled and no compatible transcode node is available,
+the job releases its lease and waits a minute before it can be claimed again.
+The wait survives restarts and costs no attempt. Admins can see the reason in
+the preparation queue and cancel the job. A node that refuses work at its job
+limit still costs an attempt if Silo cannot place the job elsewhere.
 
 ### Preparation progress (admin)
 

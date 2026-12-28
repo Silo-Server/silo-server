@@ -1117,13 +1117,11 @@ func (m *ArtifactManager) encodeOne(ctx context.Context, a *Artifact) {
 			// canceled it.
 			slog.WarnContext(ctx, "download artifact encode aborted; lease lost or job stopped", "component", "downloads", "artifact_id", a.ID)
 			return
+		case errors.Is(err, errNoTranscodeNode):
+			m.deferJob(ctx, a.ID, "Waiting for a compatible transcode node", time.Minute)
+			return
 		case errors.Is(err, ErrStorageFull):
-			// Not a failure of the job: it waits, uncounted, for clean-up or
-			// an administrator to free space.
-			if _, err := m.repo.DeferJob(ctx, a.ID, m.owner, "Waiting for space: prepared-file storage is full where this job can be prepared", storageFullRetryDelay); err != nil {
-				slog.WarnContext(ctx, "deferring download artifact job failed", "component", "downloads", "artifact_id", a.ID, "error", err)
-			}
-			m.notifyPreparationChanged(ctx, a.ID)
+			m.deferJob(ctx, a.ID, "Waiting for space: prepared-file storage is full where this job can be prepared", storageFullRetryDelay)
 			return
 		default:
 			slog.WarnContext(ctx, "download artifact encode failed", "component", "downloads", "artifact_id", a.ID, "error", err)
@@ -1184,6 +1182,13 @@ func (m *ArtifactManager) encodeOne(ctx context.Context, a *Artifact) {
 	// A new ready file, and the downloads now waiting on it, appear in the
 	// storage views.
 	m.notifyStorageChanged(ctx)
+}
+
+func (m *ArtifactManager) deferJob(ctx context.Context, id, reason string, delay time.Duration) {
+	if _, err := m.repo.DeferJob(ctx, id, m.owner, reason, delay); err != nil {
+		slog.WarnContext(ctx, "deferring download artifact job failed", "component", "downloads", "artifact_id", id, "error", err)
+	}
+	m.notifyPreparationChanged(ctx, id)
 }
 
 func artifactExecutionFingerprintMatches(a *Artifact, opts playback.TranscodeOpts) bool {

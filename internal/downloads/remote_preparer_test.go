@@ -15,6 +15,7 @@ import (
 
 	"github.com/Silo-Server/silo-server/internal/config"
 	"github.com/Silo-Server/silo-server/internal/downloadprepare"
+	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/nodeauth/nodeauthtest"
 	"github.com/Silo-Server/silo-server/internal/nodepool"
 	"github.com/Silo-Server/silo-server/internal/playback"
@@ -116,6 +117,66 @@ func newPoolPreparer(local EncodePreparer, nodes ...*nodepool.Node) *NodeAwarePr
 	preparer := NewNodeAwarePreparer(local, nodepool.NewPlanner(nodepool.NewProxyPool(), pool), func() *config.Config { return cfg })
 	preparer.SetNodeKeys(nodeauthtest.NodeKey(cfg.Auth.JWTSecret))
 	return preparer
+}
+
+type remoteOnlySettings struct{}
+
+func (remoteOnlySettings) GetAll(context.Context) (map[string]string, error) {
+	return map[string]string{config.DownloadLocalTranscodeFallbackSettingKey: "false"}, nil
+}
+
+func TestRemoteOnlyPreparationWaitsForPlacementDB(t *testing.T) {
+	repo, pool, fileID := newArtifactTestRepo(t)
+	ctx := t.Context()
+	row, _, err := repo.EnsureQueued(ctx, newArtifact(t, fileID, "remote-only"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	linkRecoveryDownload(t, pool, fileID, row.ID, StatusPreparing)
+	run := func(preparer *NodeAwarePreparer) *Artifact {
+		t.Helper()
+		files := fakeFileResolver{file: &models.MediaFile{ID: fileID}}
+		manager := NewArtifactManager(repo, NewRepository(pool), files, preparer, "worker", nil, nil)
+		manager.SetSettingsReader(remoteOnlySettings{})
+		job, err := repo.ClaimNext(ctx, manager.owner, time.Minute, nil)
+		if err != nil || job.ID != row.ID {
+			t.Fatalf("claim = %v, %v", job, err)
+		}
+		manager.encodeOne(ctx, job)
+		got, err := repo.GetByID(ctx, row.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return got
+	}
+	local := &recordingEncodePreparer{}
+	waiting := run(newPoolPreparer(local))
+	if waiting.Status != ArtifactQueued || waiting.Attempts != 0 || waiting.LeaseOwner != "" ||
+		waiting.NextRetryAt == nil || waiting.ErrorMessage == "" || local.calls != 0 {
+		t.Fatalf("expected an uncounted wait with a reason and no lease, got %+v", waiting)
+	}
+	if _, err := repo.ClaimNext(ctx, "other", time.Minute, nil); !errors.Is(err, ErrNoArtifactJob) {
+		t.Fatalf("job immediately claimable: %v", err)
+	}
+
+	// A fresh worker sees a node after the delay. A refusal costs an attempt.
+	node := &nodepool.Node{ID: 1, URL: "http://transcode", Enabled: true, Healthy: true}
+	retry := func(remote downloadprepare.RemotePreparer) *Artifact {
+		t.Helper()
+		if _, err := pool.Exec(ctx, "UPDATE download_artifacts SET next_retry_at = now() WHERE id = $1", row.ID); err != nil {
+			t.Fatal(err)
+		}
+		p := newPoolPreparer(local, node)
+		p.remote = remote
+		return run(p)
+	}
+	refused := retry(&attestationRemotePreparer{prepareErr: downloadprepare.ErrNodeAtCapacity, statErr: downloadprepare.ErrArtifactNotFound})
+	if refused.Attempts != 1 || local.calls != 0 {
+		t.Fatalf("node refusal should consume an attempt, got %+v", refused)
+	}
+	if ready := retry(&recordingRemotePreparer{}); ready.Status != ArtifactReady || ready.OriginNodeID != node.ID {
+		t.Fatalf("expected remote preparation to finish, got %+v", ready)
+	}
 }
 
 // softwarePQToneMap is a software BT.2390 tone map for PQ sources.

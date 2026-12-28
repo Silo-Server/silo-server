@@ -143,22 +143,34 @@ func (p *NodeAwarePreparer) SetSettingsReader(settings SettingsReader) {
 // LocalFallbackAllowed reports whether this pooled preparer may execute on
 // the API host when no compatible node is available.
 func (p *NodeAwarePreparer) LocalFallbackAllowed(ctx context.Context) bool {
+	return p.checkLocalFallback(ctx) == nil
+}
+
+var (
+	errFallbackDisabled = errors.New("no eligible transcode node and local transcode fallback is disabled")
+	errNoTranscodeNode  = errors.New("no compatible transcode node")
+)
+
+func (p *NodeAwarePreparer) checkLocalFallback(ctx context.Context) error {
 	if p == nil || p.planner == nil || p.settings == nil {
-		return true
+		return nil
 	}
 	values, err := p.settings.GetAll(ctx)
 	if err != nil {
 		slog.WarnContext(ctx, "load local transcode fallback setting failed", "component", "downloads", "error", err)
-		return false
+		return errors.New("could not read local transcode fallback setting")
 	}
-	return !strings.EqualFold(values[config.DownloadLocalTranscodeFallbackSettingKey], "false")
+	if strings.EqualFold(values[config.DownloadLocalTranscodeFallbackSettingKey], "false") {
+		return errFallbackDisabled
+	}
+	return nil
 }
 
 // prepareLocally enforces the live local-fallback policy before delegating to
 // the API host's artifact preparer.
 func (p *NodeAwarePreparer) prepareLocally(ctx context.Context, artifactID string, opts playback.TranscodeOpts, outputPath string) (PreparedArtifact, error) {
-	if !p.LocalFallbackAllowed(ctx) {
-		return PreparedArtifact{}, errors.New("no eligible transcode node and local transcode fallback is disabled")
+	if err := p.checkLocalFallback(ctx); err != nil {
+		return PreparedArtifact{}, err
 	}
 	if p.storageFull != nil && p.storageFull(0) {
 		return PreparedArtifact{}, ErrStorageFull
@@ -191,10 +203,18 @@ func (p *NodeAwarePreparer) prepareFile(ctx context.Context, artifactID string, 
 	request := downloadprepare.NewRequest(artifactID, opts)
 	node, release, storageRejected := p.reserveNode(ctx, artifactID, request, opts, storageFull)
 	if node == nil {
-		if storageRejected && !p.LocalFallbackAllowed(ctx) {
+		prepared, err := p.prepareLocally(ctx, artifactID, opts, outputPath)
+		if !errors.Is(err, errFallbackDisabled) {
+			return prepared, err
+		}
+		if storageRejected {
 			return PreparedArtifact{}, ErrStorageFull
 		}
-		return p.prepareLocally(ctx, artifactID, opts, outputPath)
+		// A node that refused this attempt still counts against the retry limit.
+		if refusals > 0 {
+			return PreparedArtifact{}, err
+		}
+		return PreparedArtifact{}, errNoTranscodeNode
 	}
 
 	grant, err := nodesource.GrantFile(ctx, p.sourceGrants, node.ID, &models.MediaFile{ID: opts.MediaFileID, FilePath: opts.InputPath})
