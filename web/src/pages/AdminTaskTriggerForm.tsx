@@ -189,6 +189,11 @@ export function TriggerFormRow({ trigger, onChange, onRemove }: TriggerFormRowPr
                 </SelectItem>
               </SelectContent>
             </Select>
+            {trigger.interval_ms != null && trigger.interval_ms < UNIT_MS.minutes && (
+              <p role="status" className="text-warning w-full text-sm wrap-anywhere">
+                {t("web.admin.tasks.detail.shortInterval")}
+              </p>
+            )}
           </div>
         )}
 
