@@ -128287,7 +128287,55 @@
   "web.auth.unlock.failed": [
     {
       "type": 0,
-      "value": "\u200F\u202EToo many incorrect PINs. To try again, scan the new code on the TV.\u202C"
+      "value": "\u200F\u202EToo many incorrect PINs. Wait five minutes, then scan the new code on the TV.\u202C"
+    }
+  ],
+  "web.auth.unlock.limitedLater": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EToo many tries. Try again later.\u202C"
+    }
+  ],
+  "web.auth.unlock.limitedMinutes": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "\u200F\u202EToo many tries. Try again in \u202C"
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": "\u202E minute.\u202C"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "\u200F\u202EToo many tries. Try again in \u202C"
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": "\u202E minutes.\u202C"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "web.auth.unlock.missing": [

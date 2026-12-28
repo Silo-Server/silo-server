@@ -19,11 +19,19 @@ export type MobilePlatform = "android" | "ios";
 
 /** Detects a platform with a native Silo app from the user agent. */
 export function detectMobilePlatform(ua: string): MobilePlatform | null {
-  // iPadOS 13+ Safari masquerades as macOS; maxTouchPoints tells it apart,
-  // but that's a live-DOM concern — callers pass a UA and we keep this pure.
   if (/android/i.test(ua)) return "android";
   if (/iphone|ipad|ipod/i.test(ua)) return "ios";
   return null;
+}
+
+/**
+ * The platform of this browser, iPads included: Safari on iPadOS 13+ reports
+ * a Mac user agent, and only its touch support tells it apart.
+ */
+export function currentMobilePlatform(): MobilePlatform | null {
+  const { userAgent, maxTouchPoints } = navigator;
+  if (/Macintosh/.test(userAgent) && maxTouchPoints > 1) return "ios";
+  return detectMobilePlatform(userAgent);
 }
 
 /**
