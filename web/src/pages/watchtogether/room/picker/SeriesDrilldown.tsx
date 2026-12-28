@@ -1,6 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ClampedText } from "@/components/ClampedText";
-import { airDateWithTitle, episodeAirDateLabel } from "@/lib/episodeCardLabels";
+import {
+  airDateWithTitle,
+  episodeAirDateLabel,
+  episodeName,
+  episodeOwnTitle,
+} from "@/lib/episodeCardLabels";
 import { Play, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -9,7 +14,7 @@ import { useCatalogItemDetail } from "@/hooks/queries/catalogRead";
 import MachineTranslatedLabel from "@/pages/ItemDetail/components/MachineTranslatedLabel";
 import { hasMachineTranslation } from "@/pages/ItemDetail/components/machineTranslation";
 import { useEpisodeSpoilerPrefs } from "@/hooks/useEpisodeSpoilerPrefs";
-import { useT, type Translate } from "@/i18n";
+import { codeNumber, useT, type Translate } from "@/i18n";
 import EpisodeRangeBadge from "@/components/EpisodeRangeBadge";
 import { formatEpisodeNumberRange } from "@/lib/episodeRange";
 import { isEpisodeStill, isEpisodeUnwatched, SPOILER_IMAGE_CLASS } from "@/lib/episodeSpoilers";
@@ -170,6 +175,7 @@ export function SeriesDrilldown({
   // The series' episode labels: from the card, else from the fetched detail.
   const episodeLabels = series.episode_labels ?? item?.episode_labels;
   // A date-labeled series (sports) names the picked game by its air date.
+  const pickedTitle = episodeOwnTitle(picked?.episode.episode_number, picked?.episode.title);
   const pickedAirDate = picked ? episodeAirDateLabel(episodeLabels, picked.episode.air_date) : null;
   const seasons = useSeasons(series.content_id);
   const spoilerPrefs = useEpisodeSpoilerPrefs();
@@ -459,7 +465,7 @@ export function SeriesDrilldown({
                                 })}
                             </span>
                             <span dir="auto" className="bidi-text truncate text-sm font-medium">
-                              {episode.title}
+                              {episodeName(t, episode.episode_number, episode.title)}
                             </span>
                             <EpisodeRangeBadge episode={episode} />
                             <span className="text-muted-foreground shrink-0 text-xs">
@@ -521,12 +527,17 @@ export function SeriesDrilldown({
             </p>
             <p className="truncate text-sm font-semibold">
               {pickedAirDate
-                ? airDateWithTitle(pickedAirDate, picked.episode.title)
-                : t("web.watchTogether.series.pickedEpisode", {
-                    season: picked.seasonNumber,
-                    episode: picked.episode.episode_number,
-                    title: picked.episode.title,
-                  })}
+                ? airDateWithTitle(pickedAirDate, pickedTitle)
+                : t(
+                    pickedTitle
+                      ? "web.watchTogether.series.pickedEpisode"
+                      : "web.watchTogether.common.episodeCode",
+                    {
+                      season: codeNumber(picked.seasonNumber),
+                      episode: codeNumber(picked.episode.episode_number),
+                      title: pickedTitle,
+                    },
+                  )}
             </p>
             {risk ? (
               <p className="text-xs text-amber-300">

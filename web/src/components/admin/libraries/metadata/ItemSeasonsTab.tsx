@@ -25,6 +25,7 @@ import {
 } from "@/components/ui/dialog";
 import { Skeleton } from "@/components/ui/skeleton";
 import { numberText, useT } from "@/i18n";
+import { episodeOwnTitle } from "@/lib/episodeCardLabels";
 import { formatDate } from "@/lib/datetime";
 import { cn } from "@/lib/utils";
 import { ClampedBidiParagraph, RefreshErrorNotice, SlotLockToggle } from "./metadataControls";
@@ -404,7 +405,7 @@ function EpisodeList({
                     </span>
                     <span aria-hidden>{SEPARATOR}</span>
                     <span dir="auto" className="bidi-text">
-                      {ep.title ||
+                      {episodeOwnTitle(ep.episode_number, ep.title) ||
                         t("web.admin.metadata.episodeFallback", {
                           number: numberText(ep.episode_number),
                         })}

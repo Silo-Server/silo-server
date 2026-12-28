@@ -10,11 +10,8 @@ import { episodeRangeEnd, formatEpisodeRangeCode } from "@/lib/episodeRange";
 import { formatRuntimeMinutes } from "@/lib/mediaFormat";
 import { t } from "@/i18n";
 
-type EpisodeIdentity = Pick<
-  EpisodeListItem,
-  "season_number" | "episode_number" | "title" | "air_date"
-> &
-  Partial<Pick<EpisodeListItem, "episode_number_end" | "spanned_episodes">>;
+type EpisodeIdentity = Pick<EpisodeListItem, "season_number" | "episode_number" | "title"> &
+  Partial<Pick<EpisodeListItem, "air_date" | "episode_number_end" | "spanned_episodes">>;
 
 /**
  * First caption line, "S01E02 · Pilot", in two parts: the code with its

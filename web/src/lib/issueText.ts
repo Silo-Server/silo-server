@@ -9,7 +9,7 @@ import {
 } from "@/api/v2/issues";
 import { t, type MessageKey } from "@/i18n";
 import { seasonDisplayName } from "@/lib/seasonLabels";
-import { formatEpisodeCode } from "@/lib/episodeCardLabels";
+import { episodeOwnTitle, formatEpisodeCode } from "@/lib/episodeCardLabels";
 import { formatTime } from "@/player/utils/formatTime";
 
 /*
@@ -74,10 +74,9 @@ export function issueTargetDetail(target: IssueTarget): string | null {
   }
   if (target.kind === "episode") {
     const code = issueEpisodeCode(target);
-    if (code && target.episode_title) {
-      return t("web.issues.target.episodeWithTitle", { code, title: target.episode_title });
-    }
-    return code ?? target.episode_title ?? null;
+    const title = episodeOwnTitle(target.episode_number, target.episode_title);
+    if (code && title) return t("web.issues.target.episodeWithTitle", { code, title });
+    return code ?? title ?? null;
   }
   return null;
 }

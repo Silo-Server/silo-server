@@ -45,7 +45,7 @@ func TestEarlierLooksAtThePageItShows(t *testing.T) {
 	}
 	text := &unbuiltText{}
 	svc := NewService(Config{Status: text, Sources: text, Consent: Consent{
-		Libraries: &libraryFake{open: true},
+		Enabled: func(context.Context) (bool, error) { return true, nil }, Libraries: &libraryFake{open: true},
 	}})
 
 	first, err := svc.Earlier(t.Context(), plan, nil, 3)
