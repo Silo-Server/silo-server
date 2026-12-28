@@ -647,5 +647,5 @@ its PIN, including through an API key.
 
 An export or import answers `409 conflict` while another one for the same
 account runs, or when the server stays busy with others: an import before its
-body is read when eight are already arriving, or after waiting up to a minute
-to be processed; an export after waiting up to 10 seconds. Try again later.
+body is read when the server already holds eight, or after waiting up to a
+minute to be processed; an export after waiting up to 10 seconds. Try again later.

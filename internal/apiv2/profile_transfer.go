@@ -18,7 +18,7 @@ import (
 const (
 	// profileImportReadTimeout lets a slow uplink send the largest document:
 	// 64 MiB in 5 minutes is about 1.8 Mbit/s. An import holds its upload
-	// slot for as long as its body takes.
+	// slot from before its body is read until it ends.
 	profileImportReadTimeout = 5 * time.Minute
 	// profileImportWriteSlack is the time an import has after its read
 	// deadline to wait its turn, commit and answer: the wait plus the
@@ -33,7 +33,7 @@ type ProfileTransferService interface {
 	Capability() backup.ProfileExportCapability
 	Export(ctx context.Context, scope backup.ProfileImportScope) ([]byte, error)
 	// Admit takes the account's transfer and an upload slot before an
-	// import's body is read, so a busy server refuses it without buffering it.
+	// import's body is read, so a server without a free slot refuses it unread.
 	Admit(ctx context.Context, userID int) (context.Context, func(), error)
 	Import(ctx context.Context, scope backup.ProfileImportScope, data []byte) (*backup.ProfileImportResult, error)
 }

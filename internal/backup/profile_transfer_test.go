@@ -113,8 +113,8 @@ func TestUploadsDoNotTakeProcessingSlots(t *testing.T) {
 	if _, err := transfer.Export(ctx, ProfileImportScope{UserID: 9}); !errors.Is(err, errReached) {
 		t.Fatalf("an export beside eight uploads = %v, want it processed", err)
 	}
-	if _, err := transfer.Export(ctx, ProfileImportScope{UserID: 1}); err == nil || errors.Is(err, errReached) {
-		t.Fatalf("an export for an account that is uploading = %v, want it refused", err)
+	if _, err := transfer.Export(ctx, ProfileImportScope{UserID: 1}); !errors.Is(err, ErrAccountTransferBusy) {
+		t.Fatalf("an export for an account that is uploading = %v, want the account busy", err)
 	}
 	releases[0]()
 	if _, _, err := transfer.Admit(ctx, 1); err != nil {
