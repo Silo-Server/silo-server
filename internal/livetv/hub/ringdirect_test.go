@@ -226,9 +226,9 @@ func TestADirectReaderEndsWithTheStreamThatWasFound(t *testing.T) {
 
 // watchedContext tells when who holds it begins to wait on it.
 type watchedContext struct {
-	context.Context
-	asked chan struct{}
-	once  sync.Once
+	context.Context //nolint:containedctx // it is one
+	asked           chan struct{}
+	once            sync.Once
 }
 
 func (c *watchedContext) Done() <-chan struct{} {
@@ -518,5 +518,18 @@ func TestADirectReaderKeepsToItsLimitThroughABurst(t *testing.T) {
 	groups(t, r, 10, 40)
 	if got, err := drain(t, rr); !errors.Is(err, io.EOF) || len(got) > 0 {
 		t.Errorf("%d pictures from more than 20 s back, %v", pictures(got), err)
+	}
+}
+
+// A reader that is given nothing asks for nothing: what it accepts is recorded as
+// what its player had.
+func TestARefusedReaderAcceptsNothing(t *testing.T) {
+	r := NewRingOf(livetv.RingBytes)
+	groups(t, r, 0, 2)
+	r.direct.reformed = true
+	asked := false
+	rr := r.DirectReader(0, time.Hour, true, func(mpegts.Program, pictureFormat) bool { asked = true; return true })
+	if _, err := rr.Next(t.Context()); !errors.Is(err, io.EOF) || asked {
+		t.Errorf("%v, asked %t", err, asked)
 	}
 }

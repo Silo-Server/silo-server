@@ -273,7 +273,7 @@ func (d *directReader) Next(ctx context.Context) ([]byte, error) {
 		}
 		if d.stretch == nil {
 			if at, ok := r.direct.pick(d.behind, d.most, r.limit); ok {
-				if !d.accepts(r.direct.program, r.scanner.format) {
+				if !r.direct.reformed && !d.accepts(r.direct.program, r.scanner.format) {
 					r.direct.reformed = true
 				}
 				if r.direct.reformed {
