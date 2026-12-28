@@ -3431,6 +3431,11 @@ func compatSelectionMatches(ps *PlaybackSession, source PlaybackMediaSource) boo
 // launches and registration. A switch can finish while an earlier request is
 // preparing a recipe. Read the store without taking the selection lock here.
 func (h *PlaybackHandler) checkCompatLaunchSelection(playSessionID string, source PlaybackMediaSource) error {
+	// A durable update changes the cache before committing. Do not wait
+	// for the report here: it may need the lifecycle lock we hold.
+	if _, pending := h.compatAudioWrites.Load(playSessionID); pending {
+		return errCompatRecipeSourceMismatch
+	}
 	current, _ := h.playbackStore.Get(playSessionID)
 	if !compatSelectionMatches(current, source) {
 		return errCompatRecipeSourceMismatch
@@ -4121,6 +4126,12 @@ func (h *PlaybackHandler) applyCompatAudioSelection(
 		if err = h.requireLocalAudioDownmixCapability(ctx, compatHLSRecipeSourceAudioChannels(*candidateSource)); err != nil {
 			return playSession, nil, false, err
 		}
+	} else if unlock != nil {
+		// Publish the marker under the launch lock. A request that has
+		// already checked for it must finish registration before we can
+		// get here. The selection lock serializes markers for this play.
+		h.compatAudioWrites.Store(playSession.ID, struct{}{})
+		unlock()
 	}
 
 	// Key mutations by the resolved session id: after an alias or route
@@ -4128,17 +4139,21 @@ func (h *PlaybackHandler) applyCompatAudioSelection(
 	updatedPlaySession, updatedSource, err := h.setSelectedAudioStream(playSession.ID, mediaSourceID, audioStreamIndex)
 	if err != nil {
 		restored, rollbackErr := h.rollbackCompatAudioSelection(playSession.ID, mediaSourceID, *originalSource, *candidateSource)
+		h.compatAudioWrites.Delete(playSession.ID)
 		return restored, nil, false, errors.Join(err, rollbackErr)
 	}
+	h.compatAudioWrites.Delete(playSession.ID)
 	if err = h.syncUpstreamAudioSelection(updatedPlaySession, *updatedSource); err != nil {
 		restored, rollbackErr := h.rollbackCompatAudioSelection(updatedPlaySession.ID, mediaSourceID, *originalSource, *candidateSource)
 		return restored, nil, false, errors.Join(err, rollbackErr)
 	}
 	// With no local encoder we released the lock. Startup may have
-	// registered one on either track during the updates above.
+	// registered one on either track during the upstream update.
 	if local == nil {
 		local, unlock = h.lockLocalAudioEncoder(updatedPlaySession)
-		if local != nil {
+		if local == nil && unlock != nil {
+			unlock()
+		} else if local != nil {
 			defer unlock()
 			// A manifest may already have launched the selected track.
 			// That request owns the encoder and its recipe. Canceling
@@ -4160,18 +4175,14 @@ func (h *PlaybackHandler) applyCompatAudioSelection(
 	return updatedPlaySession, updatedSource, restarted, nil
 }
 
-// lockLocalAudioEncoder holds the lifecycle lock only for a local encoder.
-// A remote start acquires this lock itself when publishing its result.
+// lockLocalAudioEncoder locks registration even if no local encoder exists.
+// Release it before a remote start, which locks publication itself.
 func (h *PlaybackHandler) lockLocalAudioEncoder(ps *PlaybackSession) (*playback.TranscodeSession, func()) {
 	if h.tm == nil || ps.UpstreamSessionID == "" || ps.UpstreamPlayMethod != "transcode" {
 		return nil, nil
 	}
 	unlock := h.tm.LockSessionLifecycle(ps.UpstreamSessionID)
-	if local := h.tm.GetTranscodeSession(ps.UpstreamSessionID); local != nil {
-		return local, unlock
-	}
-	unlock()
-	return nil, nil
+	return h.tm.GetTranscodeSession(ps.UpstreamSessionID), unlock
 }
 
 func (h *PlaybackHandler) rollbackCompatAudioSelection(

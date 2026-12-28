@@ -530,6 +530,74 @@ func checkCompatRebuildSelection(t *testing.T, phase string) {
 	}
 }
 
+// Fail the first write through the durable store, then let the manifest
+// and rollback write to the same cache as if the database had recovered.
+type compatAudioWriteFailure struct {
+	*PlaybackSessionStore
+	durable      *DurableCompatPlaybackStore
+	beforeReturn func()
+}
+
+func (s *compatAudioWriteFailure) Update(id string, fn func(*PlaybackSession) error) error {
+	if s.durable == nil {
+		return s.PlaybackSessionStore.Update(id, fn)
+	}
+	err := s.durable.Update(id, fn)
+	s.durable = nil
+	s.beforeReturn()
+	return err
+}
+
+func TestCompatAudioRegistrationDuringFailedWrite(t *testing.T) {
+	ctx, cancel := context.WithTimeout(t.Context(), 12*time.Second)
+	defer cancel()
+	path, logPath := writeCompatFFmpegFailingOn(t, "never")
+	h, source := newAutoCompatLocalHandler(t, path)
+	durable := NewDurableCompatPlaybackStore(newUnreachableCompatPool(t), time.Hour, nil)
+	durable.mem.Put(PlaybackSession{
+		ID: "play-1", CompatToken: "token", RouteItemID: "item", UpstreamSessionID: "upstream-1", UpstreamPlayMethod: "transcode",
+		MediaSources: []PlaybackMediaSource{source}, ProgressPersistenceKnown: true,
+	})
+	ps, _ := durable.mem.Get("play-1")
+	t.Cleanup(func() { h.tm.CloseTranscodeSession(ps.UpstreamSessionID, "") })
+	manifest := func() *httptest.ResponseRecorder {
+		rec := httptest.NewRecorder()
+		reqCtx := context.WithValue(ctx, compatSessionKey, &Session{Token: "token", StreamAppUserID: 7, ProfileID: "profile-1"})
+		h.HandleMasterManifest(rec, httptest.NewRequestWithContext(reqCtx, http.MethodGet, "/Videos/item/master.m3u8?PlaySessionId=play-1&MediaSourceId="+source.ID, nil))
+		return rec
+	}
+	// Schedule the request after the cache mutation and before the report
+	// can observe the persistence error and restore commentary.
+	var during int
+	h.playbackStore = &compatAudioWriteFailure{durable.mem, durable, func() {
+		cached, _ := durable.mem.Get(ps.ID)
+		if compatAudioTrackIndexOrDefault(cached.MediaSources[0]) != 0 {
+			t.Fatal("pending switch did not publish track 0 to the cache")
+		}
+		during = manifest().Code
+	}}
+	if _, accepted := h.applyReportedAudioSelection(ctx, ps, source.ID, len(source.Version.VideoTracks), 0); accepted {
+		t.Fatal("accepted failed durable write")
+	}
+	if during != http.StatusServiceUnavailable || h.tm.GetTranscodeSession(ps.UpstreamSessionID) != nil {
+		t.Errorf("manifest during failed write returned %d, want retry without an encoder", during)
+	}
+	for range 2 {
+		if rec := manifest(); rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "#EXTM3U") {
+			t.Errorf("manifest after rollback: %d %s", rec.Code, rec.Body.String())
+		}
+	}
+	saved, ok := h.playbackStore.Get(ps.ID)
+	live := h.tm.GetTranscodeSession(ps.UpstreamSessionID)
+	if !ok || live == nil || saved.Recipe == nil || compatAudioTrackIndexOrDefault(saved.MediaSources[0]) != 1 ||
+		live.Opts().AudioTrackIndex != 1 || saved.Recipe.AudioTrackIndex != 1 {
+		t.Fatal("expected the selection, live encoder and recipe to agree on commentary")
+	}
+	if calls := readCompatFFmpegInvocations(t, logPath); len(calls) != 1 || !strings.Contains(calls[0], "-map 0:a:1") {
+		t.Fatalf("expected only the restored commentary encoder, got %v", calls)
+	}
+}
+
 func TestCompatAudioSwitchDuringLocalRegistration(t *testing.T) {
 	for _, tc := range []struct {
 		name                   string
