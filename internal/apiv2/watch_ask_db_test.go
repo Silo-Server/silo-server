@@ -394,8 +394,8 @@ func TestAskNeedsTheViewersLiveAttemptDB(t *testing.T) {
 	}
 }
 
-// TestAskQuestionLengthDB: a question of 2 code points once trimmed, and one of
-// 301, each answer 422 at body.question.
+// TestAskQuestionLengthDB: a question of 2 code points once trimmed, one of
+// only control characters, and one of 301, each answer 422 at body.question.
 func TestAskQuestionLengthDB(t *testing.T) {
 	pool := viewerAccessTestPool(t)
 	s := seedRecapSeries(t, pool, "PG", pgAge, plain)
@@ -404,7 +404,7 @@ func TestAskQuestionLengthDB(t *testing.T) {
 	file := s.files[0][0]
 	attempt := w.attemptAt(dialogueOwner, file, 100)
 
-	for _, question := range []string{"  ab  ", strings.Repeat("é", 301)} {
+	for _, question := range []string{"  ab  ", "\x00\x00\x00\x00", strings.Repeat("é", 301)} {
 		rec := w.askAs(memberToken, dialogueOwner, s.episodes[0], file, attempt, 100, question)
 		requireProblemAt(t, requireProblem(t, rec, TypeValidationFailed), locationBody+".question", codeInvalid)
 	}

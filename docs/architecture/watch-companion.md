@@ -104,8 +104,10 @@ its own; see [Ask](#ask).
   not rejected. A file that also holds the current episode, a later one, a special or an episode
   outside the window is left out. Among several versions the plan prefers one with text in the
   recap language, then one with the playing file's edition label, then the lowest file ID.
-- **One language.** English when the playing file has English text, else the file's own transcript
-  language. An earlier episode is read in that language or not at all.
+- **One language.** English when the playing file has English text, else the title's original
+  language, else the first the file has of a fixed list of languages that translate well
+  (`translatableLanguages`), else the first in alphabetical order. An earlier episode is read in
+  that language or not at all.
 - **Synopsis fallback.** An episode with an eligible file but no usable text in the recap language
   contributes its provider synopsis, marked as one. An episode with no eligible file contributes
   nothing.

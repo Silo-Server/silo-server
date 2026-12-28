@@ -94,7 +94,7 @@ func ExtractSubtitle(ctx context.Context, filePath string, trackIndex int, ffmpe
 	outputFormat := "srt"
 
 	args := append([]string{"-i", filePath}, subtitleFormatOutputArgs(trackIndex, outputFormat)...)
-	data, err := runSubtitleExtract(ctx, firstFFmpegPath(ffmpegPath), args, nil, trackIndex)
+	data, err := runSubtitleExtract(ctx, firstFFmpegPath(ffmpegPath), args, nil, filePath, trackIndex)
 	if err != nil {
 		return nil, "", err
 	}
@@ -108,7 +108,7 @@ func ExtractSubtitleWithFormat(ctx context.Context, filePath string, trackIndex 
 		return nil, err
 	}
 	args := append([]string{"-i", filePath}, subtitleFormatOutputArgs(trackIndex, outputFormat)...)
-	return runSubtitleExtract(ctx, firstFFmpegPath(ffmpegPath), args, nil, trackIndex)
+	return runSubtitleExtract(ctx, firstFFmpegPath(ffmpegPath), args, nil, filePath, trackIndex)
 }
 
 func checkExtractFormat(outputFormat string) error {
@@ -136,10 +136,10 @@ func firstFFmpegPath(ffmpegPath []string) string {
 	return defaultFFmpegBinary
 }
 
-// runSubtitleExtract runs ffmpeg with args, feeding it in when set, and
-// returns its whole output.
-func runSubtitleExtract(ctx context.Context, ffmpeg string, args []string, in *SubtitlePacketInput, trackIndex int) ([]byte, error) {
-	cmd := fspath.CommandContext(ctx, ffmpeg, args...)
+// runSubtitleExtract runs ffmpeg with args, which read either the file input or
+// in, fed through a pipe, and returns its whole output.
+func runSubtitleExtract(ctx context.Context, ffmpeg string, args []string, in *SubtitlePacketInput, input string, trackIndex int) ([]byte, error) {
+	cmd := fspath.CommandContext(ctx, ffmpeg, append(extractLogLevelArgs(), args...)...)
 
 	var stdout bytes.Buffer
 	var stderr bytes.Buffer
@@ -158,6 +158,9 @@ func runSubtitleExtract(ctx context.Context, ffmpeg string, args []string, in *S
 	} else if feedErr != nil {
 		return nil, fmt.Errorf("write subtitle packets to ffmpeg: %w", feedErr)
 	}
+	if _, err := sourceDemuxStopped(ctx, stderr.String(), input); err != nil {
+		return nil, err
+	}
 
 	data := stdout.Bytes()
 	if len(data) == 0 {
@@ -165,6 +168,43 @@ func runSubtitleExtract(ctx context.Context, ffmpeg string, args []string, in *S
 	}
 
 	return data, nil
+}
+
+// errSourceCutOff reports an FFmpeg run that exited 0 after a read of its
+// input failed, so its output ends early or has a gap. A later run may read
+// the whole file, so this output must not be stored as the track.
+var errSourceCutOff = errors.New("ffmpeg could not read the whole source")
+
+// subtitleDemuxErrorLog matches FFmpeg's log line for a demux error, such as
+// "[in#0/mov,mp4 @ 0x1] Error during demuxing: Input/output error", from the
+// start of the line, and captures the reason. FFmpeg can also print the
+// input's path and tags, which can hold the same words. Its progress line ends
+// in a carriage return, so a log line can follow one.
+var subtitleDemuxErrorLog = regexp.MustCompile(`(?m)(?:^|\r)(?:\[[^\]\r\n]*\] ?)+` + ffmpegDemuxErrorLine + `: ([^\r\n]*)`)
+
+// extractLogLevelArgs make a buffered extract log errors only. At its default
+// level FFmpeg prints tags from another thread, and a demux error can land in
+// the middle of one, where subtitleDemuxErrorLog can't match it.
+func extractLogLevelArgs() []string {
+	return []string{ffmpegHideBannerArg, ffmpegLogLevelArg, ffmpegErrorLogLevel}
+}
+
+// sourceDemuxStopped looks in the stderr of an FFmpeg run that exited 0 for a
+// demux error (subtitleDemuxErrorLog). err wraps errSourceCutOff when a read
+// of input failed (demuxReadFailed). Otherwise the demuxer gave up on the
+// content. It does that at the same place on every run, so the output is all
+// FFmpeg can get from the file, and stopped alone reports it. input is empty
+// for a track fed through a pipe, whose feeder reports its own failed reads.
+func sourceDemuxStopped(ctx context.Context, stderr, input string) (stopped bool, err error) {
+	line := subtitleDemuxErrorLog.FindStringSubmatchIndex(stderr)
+	if line == nil {
+		return false, nil
+	}
+	reason := strings.TrimSpace(stderr[line[2]:line[3]])
+	if input == "" || !demuxReadFailed(ctx, stderr[:line[0]], reason, input) {
+		return true, nil
+	}
+	return true, fmt.Errorf("%w: %s", errSourceCutOff, truncateStderr(reason))
 }
 
 // LoadExternalSubtitleRaw reads an external subtitle file and returns its raw

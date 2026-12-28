@@ -519,8 +519,12 @@ type Dependencies struct {
 	// TVLiveFetch checks a request on those paths before it is served here
 	// or sent to the server that holds the channel. An error is a grant this
 	// installation did not issue; a wait is for a session that has spent its
-	// budget of requests. Nil checks nothing.
-	TVLiveFetch func(*http.Request) (wait time.Duration, err error)
+	// budget of requests. Only the viewer-facing server returns the verified
+	// session ID. Nil checks nothing.
+	TVLiveFetch func(*http.Request) (viewerSessionID string, wait time.Duration, err error)
+	// ObserveTVLiveSegment measures segment bytes sent to the viewer, whether
+	// this server holds the channel or forwards the request to its owner.
+	ObserveTVLiveSegment func(http.Handler) http.Handler
 	// TVChannelLogos gives the service of the logos live sources name, or
 	// nil while the live core's logo part is not in the build. It is asked
 	// on each request.

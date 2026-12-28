@@ -756,6 +756,37 @@ describe("VideoPlayer plan failure recovery", () => {
     expect(video.getAttribute("src")).toBe(source);
   });
 
+  // Nothing measures a file the element loads itself, so its stall has to name
+  // the link or a slow one is never learned.
+  it("names the link when an original file the element loads keeps buffering", async () => {
+    const onQualitySelect = vi.fn();
+    const plan = fixturePlanV3({
+      ...directPlan,
+      source: { ...directPlan.source, bitrate_kbps: 10_000 },
+      effective_recipe: { ...directPlan.effective_recipe, bitrate_kbps: 10_000 },
+      available_qualities: [{ label: "720p", bitrate_kbps: 4_000, preserves_source: false }],
+    });
+    const { container } = renderPlayer({ plan, qualityPreference: "auto", onQualitySelect });
+    const video = container.querySelector("video")!;
+    await waitFor(() => expect(video.getAttribute("src")).toBeTruthy());
+    Object.defineProperty(video, "paused", { configurable: true, value: false });
+    const clock = vi.spyOn(performance, "now");
+    const start = performance.now();
+    clock.mockReturnValue(start);
+    fireEvent.playing(video);
+    clock.mockReturnValue(start + 20_000);
+    fireEvent.waiting(video);
+    clock.mockReturnValue(start + 27_000);
+    fireEvent.playing(video);
+
+    expect(onQualitySelect).toHaveBeenCalledWith(
+      "auto",
+      expect.any(Number),
+      expect.objectContaining({ bandwidth_estimate_source: "observed_rebuffer" }),
+      expect.any(Function),
+    );
+  });
+
   it("does not send the previous file's duplicate subtitle index to a new session", () => {
     const onSubtitleTrackChange = vi.fn();
     const track = (index: number, language: string): PlayerSubtitleInfo => ({
@@ -1879,6 +1910,34 @@ describe("VideoPlayer Watch Companion", () => {
           }),
         ],
       ]);
+    });
+
+    it("sends no request for So far when the episode ends on the Next Up screen", async () => {
+      const { container, rerenderPlayer } = renderPlayer({
+        companionContentId: "episode:1",
+        playbackAttemptId: "attempt-1",
+      });
+      const video = container.querySelector("video")!;
+      await act(() => vi.advanceTimersByTimeAsync(0));
+      setPaused(video, false);
+      rerenderPlayer({ displayMode: "postroll" });
+      // At the end a browser pauses the video, then fires `ended`.
+      Object.defineProperty(video, "ended", { configurable: true, value: true });
+      setPaused(video, true);
+      act(() => pauseBegan.current?.(1));
+      fireEvent.ended(video);
+      act(() =>
+        reportAccepted.current?.({
+          sessionId: "session-1",
+          position: 1298,
+          isPaused: true,
+          pauseId: 1,
+        }),
+      );
+
+      await act(() => vi.advanceTimersByTimeAsync(2_000));
+
+      expect(soFarRequests()).toEqual([]);
     });
   });
 });

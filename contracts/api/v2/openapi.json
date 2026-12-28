@@ -6416,6 +6416,10 @@
             "description": "listAdminCatalogItems returns poster_url, and admin poster URLs (here and on session rows) are always paths on this server",
             "type": "boolean"
           },
+          "lock_changes": {
+            "description": "updateAdminItemMetadata accepts lock_fields and unlock_fields, which add and remove single locks without replacing the others; servers that predate it omit this",
+            "type": "boolean"
+          },
           "metadata_listing": {
             "description": "listAdminMetadataItems is served: movies and series with lock counts and missing-artwork flags, filterable by locked and missing_artwork",
             "type": "boolean"
@@ -19315,7 +19319,20 @@
               "null"
             ]
           },
+          "lock_fields": {
+            "description": "Locks to add; every other stored lock stays. Null or an empty array adds none. The request returns 422 if a non-empty array is sent with locked_fields, names a lock also in unlock_fields, or contains an unknown lock number. A season or episode ignores valid lock numbers it cannot hold; the request still returns 200 and stores nothing for them. getAdminCatalogCapabilities reports lock_changes when lock_fields and unlock_fields are accepted",
+            "items": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "maxItems": 50,
+            "type": [
+              "array",
+              "null"
+            ]
+          },
           "locked_fields": {
+            "description": "Replaces the whole lock list, including locks another editor set since it was read; lock_fields and unlock_fields change single locks",
             "items": {
               "format": "int64",
               "type": "integer"
@@ -19450,6 +19467,18 @@
             "description": "TheTVDB ID, stored trimmed; an empty string clears it",
             "type": [
               "string",
+              "null"
+            ]
+          },
+          "unlock_fields": {
+            "description": "Locks to remove; every other stored lock stays. Null or an empty array removes none. A lock the item doesn't hold is ignored. A non-empty array answers 422 with locked_fields or for an unknown lock number",
+            "items": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "maxItems": 50,
+            "type": [
+              "array",
               "null"
             ]
           },
@@ -36784,7 +36813,7 @@
             "type": "boolean"
           },
           "count_only": {
-            "description": "True for an answer to count_only: title_count, movie_count and series_count are set, counting every title the rule selects, one with no file to play included; every other count is 0 and slots is empty",
+            "description": "True for an answer to count_only: title_count, movie_count and series_count are set, counting every title the rule selects, one with no file to play included and versions not applied; every other count is 0 and slots is empty",
             "type": "boolean"
           },
           "episode_count": {
@@ -36854,7 +36883,7 @@
             "type": "string"
           },
           "total_title_count": {
-            "description": "The movies and series the rule selects in all, counted without the 50,000 bound; sent with a truncated preview, and absent from one whose count could not be made. Files past the bound are not counted",
+            "description": "The movies and series the rule selects in all, counted without the 50,000 bound and without applying versions; sent with a truncated preview, and absent from one whose count could not be made. Files past the bound are not counted",
             "format": "int64",
             "minimum": 0,
             "type": "integer"
@@ -36901,7 +36930,7 @@
             "type": "string"
           },
           "count_only": {
-            "description": "Count the titles the rule selects and lay nothing out: one catalog statement, for a count that follows a form as it is edited. Send one at a time",
+            "description": "Count the titles the rule selects, without applying versions, and lay nothing out: one catalog statement, for a count that follows a form as it is edited. Send one at a time",
             "type": "boolean"
           },
           "episodes": {
@@ -36945,11 +36974,20 @@
           },
           "selector": {
             "$ref": "#/components/schemas/AdminTVScheduleSelector",
-            "description": "Deprecated: the earlier shape, still stored and played as it was. Refused together with sources or filter"
+            "description": "Deprecated: the earlier shape, still stored and played as it was. Refused together with sources, filter, episodes, versions or rotation"
           },
           "sources": {
             "$ref": "#/components/schemas/AdminTVScheduleSources",
             "description": "Where the titles come from; omitted, the whole catalog"
+          },
+          "versions": {
+            "description": "Which movies and episodes play by the versions they have in the libraries kept, judged for each movie and each episode. any, the default: all. skip_4k_only: leave out those that exist only in 4K. has_4k: only those with a version in 4K. It chooses what is scheduled, not the version a viewer gets",
+            "enum": [
+              "any",
+              "skip_4k_only",
+              "has_4k"
+            ],
+            "type": "string"
           }
         },
         "required": [
@@ -37111,6 +37149,15 @@
           },
           "sources": {
             "$ref": "#/components/schemas/AdminTVScheduleSourcesRead"
+          },
+          "versions": {
+            "description": "Which movies and episodes play by the versions they have; absent, any",
+            "enum": [
+              "any",
+              "skip_4k_only",
+              "has_4k"
+            ],
+            "type": "string"
           }
         },
         "required": [
@@ -37167,11 +37214,20 @@
           },
           "selector": {
             "$ref": "#/components/schemas/AdminTVScheduleSelector",
-            "description": "Deprecated: the earlier shape, still stored and played as it was. Refused together with sources or filter"
+            "description": "Deprecated: the earlier shape, still stored and played as it was. Refused together with sources, filter, episodes, versions or rotation"
           },
           "sources": {
             "$ref": "#/components/schemas/AdminTVScheduleSources",
             "description": "Where the titles come from; omitted, the whole catalog"
+          },
+          "versions": {
+            "description": "Which movies and episodes play by the versions they have in the libraries kept, judged for each movie and each episode. any, the default: all. skip_4k_only: leave out those that exist only in 4K. has_4k: only those with a version in 4K. It chooses what is scheduled, not the version a viewer gets",
+            "enum": [
+              "any",
+              "skip_4k_only",
+              "has_4k"
+            ],
+            "type": "string"
           }
         },
         "required": [
@@ -38661,6 +38717,12 @@
             "minLength": 1,
             "type": "string"
           },
+          "max_runtime_ms": {
+            "description": "The limit the run reached. Present when stop_reason is max_runtime.",
+            "format": "int64",
+            "minimum": 1,
+            "type": "integer"
+          },
           "result_data": {
             "$ref": "#/components/schemas/AdminTaskMarkerResult"
           },
@@ -38685,6 +38747,13 @@
               "$ref": "#/components/schemas/AdminTaskStepResult"
             },
             "type": "array"
+          },
+          "stop_reason": {
+            "description": "Why the task runner itself stopped a cancelled run. Absent for other runs, including those an administrator cancelled before the limit.",
+            "enum": [
+              "max_runtime"
+            ],
+            "type": "string"
           },
           "task_key": {
             "type": "string"
@@ -38717,6 +38786,12 @@
           "error_message": {
             "type": "string"
           },
+          "max_runtime_ms": {
+            "description": "The limit the run reached. Present when stop_reason is max_runtime.",
+            "format": "int64",
+            "minimum": 1,
+            "type": "integer"
+          },
           "result_data": {
             "$ref": "#/components/schemas/AdminTaskMarkerResult"
           },
@@ -38741,6 +38816,13 @@
               "$ref": "#/components/schemas/AdminTaskStepResult"
             },
             "type": "array"
+          },
+          "stop_reason": {
+            "description": "Why the task runner itself stopped a cancelled run. Absent for other runs, including those an administrator cancelled before the limit.",
+            "enum": [
+              "max_runtime"
+            ],
+            "type": "string"
           },
           "task_key": {
             "type": "string"
@@ -39096,6 +39178,18 @@
               "verification_failed",
               "commit_failed",
               "unknown"
+            ],
+            "type": "string"
+          },
+          "failure_reason": {
+            "description": "Why the destination check failed; absent when the cause is not one of these. The first three concern a local folder, the others an S3 bucket. Fall back to failure_category.",
+            "enum": [
+              "not_writable",
+              "read_only",
+              "storage_full",
+              "unreachable",
+              "access_denied",
+              "bucket_not_found"
             ],
             "type": "string"
           },
@@ -80874,7 +80968,7 @@
             "type": "boolean"
           },
           "playing_subtitles": {
-            "description": "The playing file's subtitles. ready: read; preparing: being read; none: it has no text subtitles; failed: they could not be read. With none or failed the answer comes from earlier episodes alone",
+            "description": "The playing file's subtitles. ready: read; preparing: being read; none: it has none the server can read; failed: they could not be read. With none or failed the answer comes from earlier episodes alone",
             "enum": [
               "ready",
               "preparing",
@@ -81421,7 +81515,7 @@
         "additionalProperties": false,
         "properties": {
           "fallback": {
-            "description": "True when the language read is not the viewer's first choice: the profile's subtitle language answered because the file has no text subtitles in the asked one, or the file's recap language answered because it has none in either. language names the one read",
+            "description": "True when the language read is not the viewer's first choice: the profile's subtitle language answered because the file has no subtitles in the asked one that the server can read, or the file's recap language answered because it has none in either. language names the one read",
             "type": "boolean"
           },
           "language": {
@@ -81439,7 +81533,7 @@
             "type": "array"
           },
           "state": {
-            "description": "ready: lines holds what was just said, possibly none; preparing: the file's subtitles are being read, ask again soon; failed: the file's subtitles could not be read and the server tries again later; no_subtitles: the file has no text subtitles in the language",
+            "description": "ready: lines holds what was just said, possibly none; preparing: the file's subtitles are being read, ask again soon; failed: the file's subtitles could not be read and the server tries again later; no_subtitles: the file has none in the language that the server can read",
             "enum": [
               "ready",
               "preparing",
@@ -82689,7 +82783,7 @@
             "type": "integer"
           },
           "state": {
-            "description": "not_started: nothing is stored for the viewer's sources and none is being written; preparing: a recap is being written, ask again soon; ready: bullets (events on So far) holds the recap; empty: the playing file has no earlier episode to recap, or on So far has no listed text subtitles, see reason; failed: the last attempt failed and the server waits retry_after_seconds before trying again; off: the library is disabled or not opted in, or no AI provider can write recaps because none is set or the selected ChatGPT account is usage-paused, needs sign-in or is plan-ineligible. On So far it is the state of the point asked for, which events may stand in for with an earlier stored point",
+            "description": "not_started: nothing is stored for the viewer's sources and none is being written; preparing: a recap is being written, ask again soon; ready: bullets (events on So far) holds the recap; empty: the playing file has no earlier episode to recap, or on So far has no subtitles the server can read, see reason; failed: the last attempt failed and the server waits retry_after_seconds before trying again; off: the library is disabled or not opted in, or no AI provider can write recaps because none is set or the selected ChatGPT account is usage-paused, needs sign-in or is plan-ineligible. On So far it is the state of the point asked for, which events may stand in for with an earlier stored point",
             "enum": [
               "not_started",
               "preparing",
@@ -88460,6 +88554,16 @@
               }
             },
             "description": "Not Acceptable"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Conflict"
           },
           "412": {
             "content": {
@@ -335164,12 +335268,12 @@
             }
           },
           {
-            "description": "BCP 47 tag of the active subtitle track's language. Without text subtitles on the file in it (or absent), the profile's subtitle language is read, then the file's recap language: English when the file has English text, else its first language",
+            "description": "BCP 47 tag of the active subtitle track's language. Without subtitles on the file in it that the server can read (or absent), the profile's subtitle language is read, then the file's recap language: English when the file has English subtitles the server can read, else the title's original language, else the one that translates best",
             "explode": false,
             "in": "query",
             "name": "language",
             "schema": {
-              "description": "BCP 47 tag of the active subtitle track's language. Without text subtitles on the file in it (or absent), the profile's subtitle language is read, then the file's recap language: English when the file has English text, else its first language",
+              "description": "BCP 47 tag of the active subtitle track's language. Without subtitles on the file in it that the server can read (or absent), the profile's subtitle language is read, then the file's recap language: English when the file has English subtitles the server can read, else the title's original language, else the one that translates best",
               "examples": [
                 "en"
               ],

@@ -20991,6 +20991,8 @@ export interface components {
       item_metadata_reset: boolean;
       /** @description listAdminCatalogItems returns poster_url, and admin poster URLs (here and on session rows) are always paths on this server */
       item_posters: boolean;
+      /** @description updateAdminItemMetadata accepts lock_fields and unlock_fields, which add and remove single locks without replacing the others; servers that predate it omit this */
+      lock_changes?: boolean;
       /** @description listAdminMetadataItems is served: movies and series with lock counts and missing-artwork flags, filterable by locked and missing_artwork */
       metadata_listing: boolean;
       /** @description Opaque revision of this document */
@@ -26404,6 +26406,9 @@ export interface components {
       imdb_id?: string | null;
       /** @description Null clears the stored date */
       last_air_date?: string | null;
+      /** @description Locks to add; every other stored lock stays. Null or an empty array adds none. The request returns 422 if a non-empty array is sent with locked_fields, names a lock also in unlock_fields, or contains an unknown lock number. A season or episode ignores valid lock numbers it cannot hold; the request still returns 200 and stores nothing for them. getAdminCatalogCapabilities reports lock_changes when lock_fields and unlock_fields are accepted */
+      lock_fields?: number[] | null;
+      /** @description Replaces the whole lock list, including locks another editor set since it was read; lock_fields and unlock_fields change single locks */
       locked_fields?: number[] | null;
       networks?: string[] | null;
       original_title?: string | null;
@@ -26447,6 +26452,8 @@ export interface components {
       tmdb_id?: string | null;
       /** @description TheTVDB ID, stored trimmed; an empty string clears it */
       tvdb_id?: string | null;
+      /** @description Locks to remove; every other stored lock stays. Null or an empty array removes none. A lock the item doesn't hold is ignored. A non-empty array answers 422 with locked_fields or for an unknown lock number */
+      unlock_fields?: number[] | null;
       /** Format: int64 */
       year?: number | null;
     };
@@ -31523,6 +31530,11 @@ export interface components {
        * @example 1
        */
       id: string;
+      /**
+       * Format: int64
+       * @description The limit the run reached. Present when stop_reason is max_runtime.
+       */
+      max_runtime_ms?: number;
       result_data?: components["schemas"]["AdminTaskMarkerResult"];
       /**
        * Format: date-time
@@ -31533,6 +31545,11 @@ export interface components {
       status: "completed" | "failed" | "cancelled";
       /** @description Per-step outcomes for tasks that run several steps, such as database_maintenance. */
       steps?: components["schemas"]["AdminTaskStepResult"][];
+      /**
+       * @description Why the task runner itself stopped a cancelled run. Absent for other runs, including those an administrator cancelled before the limit.
+       * @enum {string}
+       */
+      stop_reason?: "max_runtime";
       task_key: string;
     };
     AdminTaskExecutionSummary: {
@@ -31544,6 +31561,11 @@ export interface components {
       /** Format: int64 */
       duration_ms: number;
       error_message?: string;
+      /**
+       * Format: int64
+       * @description The limit the run reached. Present when stop_reason is max_runtime.
+       */
+      max_runtime_ms?: number;
       result_data?: components["schemas"]["AdminTaskMarkerResult"];
       /**
        * Format: date-time
@@ -31554,6 +31576,11 @@ export interface components {
       status: "completed" | "failed" | "cancelled";
       /** @description Per-step outcomes for tasks that run several steps, such as database_maintenance. */
       steps?: components["schemas"]["AdminTaskStepResult"][];
+      /**
+       * @description Why the task runner itself stopped a cancelled run. Absent for other runs, including those an administrator cancelled before the limit.
+       * @enum {string}
+       */
+      stop_reason?: "max_runtime";
       task_key: string;
     };
     AdminTaskJob: {
@@ -31702,6 +31729,17 @@ export interface components {
         | "verification_failed"
         | "commit_failed"
         | "unknown";
+      /**
+       * @description Why the destination check failed; absent when the cause is not one of these. The first three concern a local folder, the others an S3 bucket. Fall back to failure_category.
+       * @enum {string}
+       */
+      failure_reason?:
+        | "not_writable"
+        | "read_only"
+        | "storage_full"
+        | "unreachable"
+        | "access_denied"
+        | "bucket_not_found";
       manual_restart_required: boolean;
       /**
        * @description Safe transition phase. Internal progress messages and storage locations are omitted.
@@ -34094,7 +34132,7 @@ export interface components {
       candidate_count: number;
       /** @description True when the files are so short that the timeline would stop 20,000 slots ahead, before the end of its 14-day window */
       capped: boolean;
-      /** @description True for an answer to count_only: title_count, movie_count and series_count are set, counting every title the rule selects, one with no file to play included; every other count is 0 and slots is empty */
+      /** @description True for an answer to count_only: title_count, movie_count and series_count are set, counting every title the rule selects, one with no file to play included and versions not applied; every other count is 0 and slots is empty */
       count_only: boolean;
       /**
        * Format: int64
@@ -34141,7 +34179,7 @@ export interface components {
       to: string;
       /**
        * Format: int64
-       * @description The movies and series the rule selects in all, counted without the 50,000 bound; sent with a truncated preview, and absent from one whose count could not be made. Files past the bound are not counted
+       * @description The movies and series the rule selects in all, counted without the 50,000 bound and without applying versions; sent with a truncated preview, and absent from one whose count could not be made. Files past the bound are not counted
        */
       total_title_count?: number;
       /** @description True when the rule matches more than 50,000 files; the rest would be left out, and the other counts are of the 50,000 */
@@ -34158,7 +34196,7 @@ export interface components {
        * @example 1
        */
       channel_id?: string;
-      /** @description Count the titles the rule selects and lay nothing out: one catalog statement, for a count that follows a form as it is edited. Send one at a time */
+      /** @description Count the titles the rule selects, without applying versions, and lay nothing out: one catalog statement, for a count that follows a form as it is edited. Send one at a time */
       count_only?: boolean;
       /** @description Which episodes of the series play; omitted, all */
       episodes?: components["schemas"]["AdminTVScheduleEpisodes"];
@@ -34188,10 +34226,15 @@ export interface components {
        * @description Omitted, the rule keeps its seed; a channel's first rule gets a random one. A new seed reshuffles
        */
       seed?: number;
-      /** @description Deprecated: the earlier shape, still stored and played as it was. Refused together with sources or filter */
+      /** @description Deprecated: the earlier shape, still stored and played as it was. Refused together with sources, filter, episodes, versions or rotation */
       selector?: components["schemas"]["AdminTVScheduleSelector"];
       /** @description Where the titles come from; omitted, the whole catalog */
       sources?: components["schemas"]["AdminTVScheduleSources"];
+      /**
+       * @description Which movies and episodes play by the versions they have in the libraries kept, judged for each movie and each episode. any, the default: all. skip_4k_only: leave out those that exist only in 4K. has_4k: only those with a version in 4K. It chooses what is scheduled, not the version a viewer gets
+       * @enum {string}
+       */
+      versions?: "any" | "skip_4k_only" | "has_4k";
     };
     AdminTVSchedulePreviewSlot: {
       /** @description The movie's or the series' content rating, when the catalog has one */
@@ -34281,6 +34324,11 @@ export interface components {
       /** @description Deprecated: the rule as it was written before sources and filter, for a rule stored that way; empty for any other. sources and filter say the same for every rule */
       selector: components["schemas"]["AdminTVScheduleSelector"];
       sources: components["schemas"]["AdminTVScheduleSourcesRead"];
+      /**
+       * @description Which movies and episodes play by the versions they have; absent, any
+       * @enum {string}
+       */
+      versions?: "any" | "skip_4k_only" | "has_4k";
     };
     AdminTVScheduleRuleBody: {
       /**
@@ -34311,10 +34359,15 @@ export interface components {
        * @description Omitted, the rule keeps its seed; a channel's first rule gets a random one. A new seed reshuffles
        */
       seed?: number;
-      /** @description Deprecated: the earlier shape, still stored and played as it was. Refused together with sources or filter */
+      /** @description Deprecated: the earlier shape, still stored and played as it was. Refused together with sources, filter, episodes, versions or rotation */
       selector?: components["schemas"]["AdminTVScheduleSelector"];
       /** @description Where the titles come from; omitted, the whole catalog */
       sources?: components["schemas"]["AdminTVScheduleSources"];
+      /**
+       * @description Which movies and episodes play by the versions they have in the libraries kept, judged for each movie and each episode. any, the default: all. skip_4k_only: leave out those that exist only in 4K. has_4k: only those with a version in 4K. It chooses what is scheduled, not the version a viewer gets
+       * @enum {string}
+       */
+      versions?: "any" | "skip_4k_only" | "has_4k";
     };
     AdminTVScheduleRuleResult: {
       channel: components["schemas"]["AdminTVChannel"];
@@ -52408,7 +52461,7 @@ export interface components {
       /** @description Whether episodes_read is below episodes_total */
       partial: boolean;
       /**
-       * @description The playing file's subtitles. ready: read; preparing: being read; none: it has no text subtitles; failed: they could not be read. With none or failed the answer comes from earlier episodes alone
+       * @description The playing file's subtitles. ready: read; preparing: being read; none: it has none the server can read; failed: they could not be read. With none or failed the answer comes from earlier episodes alone
        * @enum {string}
        */
       playing_subtitles: "ready" | "preparing" | "none" | "failed";
@@ -52662,7 +52715,7 @@ export interface components {
       text: string;
     };
     WatchDialogueLines: {
-      /** @description True when the language read is not the viewer's first choice: the profile's subtitle language answered because the file has no text subtitles in the asked one, or the file's recap language answered because it has none in either. language names the one read */
+      /** @description True when the language read is not the viewer's first choice: the profile's subtitle language answered because the file has no subtitles in the asked one that the server can read, or the file's recap language answered because it has none in either. language names the one read */
       fallback: boolean;
       /**
        * @description The subtitle language read, as a BCP 47 tag
@@ -52672,7 +52725,7 @@ export interface components {
       /** @description Up to three lines that ended in the 30 seconds before the playhead, oldest first, a repeated line once. Empty, never null */
       lines: components["schemas"]["WatchDialogueLine"][];
       /**
-       * @description ready: lines holds what was just said, possibly none; preparing: the file's subtitles are being read, ask again soon; failed: the file's subtitles could not be read and the server tries again later; no_subtitles: the file has no text subtitles in the language
+       * @description ready: lines holds what was just said, possibly none; preparing: the file's subtitles are being read, ask again soon; failed: the file's subtitles could not be read and the server tries again later; no_subtitles: the file has none in the language that the server can read
        * @enum {string}
        */
       state: "ready" | "preparing" | "failed" | "no_subtitles";
@@ -53276,7 +53329,7 @@ export interface components {
        */
       retry_after_seconds?: number;
       /**
-       * @description not_started: nothing is stored for the viewer's sources and none is being written; preparing: a recap is being written, ask again soon; ready: bullets (events on So far) holds the recap; empty: the playing file has no earlier episode to recap, or on So far has no listed text subtitles, see reason; failed: the last attempt failed and the server waits retry_after_seconds before trying again; off: the library is disabled or not opted in, or no AI provider can write recaps because none is set or the selected ChatGPT account is usage-paused, needs sign-in or is plan-ineligible. On So far it is the state of the point asked for, which events may stand in for with an earlier stored point
+       * @description not_started: nothing is stored for the viewer's sources and none is being written; preparing: a recap is being written, ask again soon; ready: bullets (events on So far) holds the recap; empty: the playing file has no earlier episode to recap, or on So far has no subtitles the server can read, see reason; failed: the last attempt failed and the server waits retry_after_seconds before trying again; off: the library is disabled or not opted in, or no AI provider can write recaps because none is set or the selected ChatGPT account is usage-paused, needs sign-in or is plan-ineligible. On So far it is the state of the point asked for, which events may stand in for with an earlier stored point
        * @enum {string}
        */
       state: "not_started" | "preparing" | "ready" | "empty" | "failed" | "off";
@@ -56725,6 +56778,15 @@ export interface operations {
       };
       /** @description Not Acceptable */
       406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Conflict */
+      409: {
         headers: {
           [name: string]: unknown;
         };
@@ -215117,7 +215179,7 @@ export interface operations {
         at: number;
         /** @description The file playing; it must be one the viewer may play under the item */
         file_id: string;
-        /** @description BCP 47 tag of the active subtitle track's language. Without text subtitles on the file in it (or absent), the profile's subtitle language is read, then the file's recap language: English when the file has English text, else its first language */
+        /** @description BCP 47 tag of the active subtitle track's language. Without subtitles on the file in it that the server can read (or absent), the profile's subtitle language is read, then the file's recap language: English when the file has English subtitles the server can read, else the title's original language, else the one that translates best */
         language?: string;
       };
       header: {

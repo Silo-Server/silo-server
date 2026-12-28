@@ -49,6 +49,9 @@
 # NULL in both tables and reads as a library play.
 ./internal/api/handlers TestPlaybackOriginIsStoredAndReadDB
 
+# A playback request from a former library must not hide a transferred file.
+./internal/api/handlers TestPlaybackPreflightKeepsTransferredFileDB
+
 # The admin's TV lineup writes: deleting a channel or a collection takes its
 # rule, slots, memberships, favorites, grants and hidden marks with it and
 # nothing else's; a bulk channel edit applies whole or not at all; a rule

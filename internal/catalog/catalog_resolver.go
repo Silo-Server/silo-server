@@ -713,13 +713,13 @@ func (r *CatalogResolver) resolveRecentTVSectionSource(
 	seriesIDs := make([]string, 0, len(targets))
 	episodeRows := make([]episodeCatalogEntryPageRow, 0, len(targets))
 	for _, target := range targets {
+		// An episode card shows its series' poster, so its series loads too.
+		seriesIDs = append(seriesIDs, target.SeriesID)
 		if target.Type == recentTVTypeEpisode {
 			episodeRows = append(episodeRows, episodeCatalogEntryPageRow{
 				episodeID: target.ContentID,
 				addedAt:   target.AddedAt,
 			})
-		} else {
-			seriesIDs = append(seriesIDs, target.ContentID)
 		}
 	}
 	seriesItems, err := r.itemRepo.GetByIDsWithAccess(ctx, seriesIDs, access)
@@ -745,6 +745,12 @@ func (r *CatalogResolver) resolveRecentTVSectionSource(
 		t := target.AddedAt
 		itemCopy.AddedAt = &t
 		itemCopy.PlayContentID = target.PlayContentID
+		if target.Type == recentTVTypeEpisode {
+			if series := itemByKey[recentTVTypeSeries+"\x00"+target.SeriesID]; series != nil {
+				UseSeriesPoster(&itemCopy, series.PosterPath, series.PosterThumbhash)
+				itemCopy.PosterSeries = series
+			}
+		}
 		ordered = append(ordered, &itemCopy)
 	}
 	var next *QueryCursor

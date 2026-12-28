@@ -36768,6 +36768,24 @@
       "value": "Prikaži vse"
     }
   ],
+  "web.admin.common.setupBanner.action": [
+    {
+      "type": 0,
+      "value": "Dokončaj nastavitev"
+    }
+  ],
+  "web.admin.common.setupBanner.description": [
+    {
+      "type": 0,
+      "value": "Dokler nastavitev ni dokončana, Silo na spletu ne išče časov za preskok uvoda in odjavne špice."
+    }
+  ],
+  "web.admin.common.setupBanner.title": [
+    {
+      "type": 0,
+      "value": "Nastavitev ni dokončana"
+    }
+  ],
   "web.admin.common.subtitleAppearanceDialog.createsOverride": [
     {
       "type": 0,
@@ -85351,6 +85369,44 @@
       "value": "V uporabi pri: Besedilni model. Podpira samo klepet, ne pa govora ali vdelav."
     }
   ],
+  "web.admin.settings.ai.companionModel.description": [
+    {
+      "type": 0,
+      "value": "Uporablja se za povzetke in odgovore. Privzeto se uporablja besedilni model."
+    }
+  ],
+  "web.admin.settings.ai.companionModel.shared": [
+    {
+      "type": 0,
+      "value": "Besedilni model ("
+    },
+    {
+      "type": 1,
+      "value": "model"
+    },
+    {
+      "type": 0,
+      "value": ")"
+    }
+  ],
+  "web.admin.settings.ai.companionModel.test": [
+    {
+      "type": 0,
+      "value": "Preizkusi model"
+    }
+  ],
+  "web.admin.settings.ai.companionModel.testing": [
+    {
+      "type": 0,
+      "value": "Preizkušanje modela …"
+    }
+  ],
+  "web.admin.settings.ai.companionModel.title": [
+    {
+      "type": 0,
+      "value": "Model za Watch Companion"
+    }
+  ],
   "web.admin.settings.ai.embeddingProvider.connect": [
     {
       "type": 0,
@@ -100359,6 +100415,18 @@
     {
       "type": 0,
       "value": "Nekdo drug je to spremenil. Preverite nastavitve in poskusite znova."
+    }
+  ],
+  "web.admin.settings.requests.system.importExisting": [
+    {
+      "type": 0,
+      "value": "Uvozi obstoječe nastavitve"
+    }
+  ],
+  "web.admin.settings.requests.system.importExistingHelp": [
+    {
+      "type": 0,
+      "value": "Kopira omogočene strežnike aplikacije Silo za ta vtičnik, vključno z njihovimi ključi API, in združljiva pravila usmerjanja, ki so v uporabi, izvirnikov pa ne spremeni."
     }
   ],
   "web.admin.settings.requests.system.label": [
@@ -122157,6 +122225,18 @@
     {
       "type": 1,
       "value": "value"
+    }
+  ],
+  "web.admin.tv.live.activity.startBuffer": [
+    {
+      "type": 0,
+      "value": "Medpomnilnik ob začetku"
+    }
+  ],
+  "web.admin.tv.live.activity.startup": [
+    {
+      "type": 0,
+      "value": "Čas zagona"
     }
   ],
   "web.admin.tv.live.activity.title": [
@@ -211749,6 +211829,66 @@
       "value": "Ustvarite skrbniški račun"
     }
   ],
+  "web.setup.choices.finish": [
+    {
+      "type": 0,
+      "value": "Dokončaj nastavitev"
+    }
+  ],
+  "web.setup.choices.lede": [
+    {
+      "type": 0,
+      "value": "Vse to lahko pozneje spremenite v razdelku Admin."
+    }
+  ],
+  "web.setup.choices.loadFailed": [
+    {
+      "type": 0,
+      "value": "Ni bilo mogoče naložiti nastavitev strežnika."
+    }
+  ],
+  "web.setup.choices.onlineDescription": [
+    {
+      "type": 0,
+      "value": "Silo poišče, kdaj se uvodi, povzetki in odjavne špice začnejo in končajo. Spletnim storitvam, kot je TheIntroDB, pošilja ID-je filmov in serij, ne imen datotek."
+    }
+  ],
+  "web.setup.choices.onlineLabel": [
+    {
+      "type": 0,
+      "value": "Preskakovanje uvodov in odjavnih špic"
+    }
+  ],
+  "web.setup.choices.pushDescription": [
+    {
+      "type": 0,
+      "value": "Pošilja obvestila v aplikaciji za iOS in Android prek posredniške storitve Silo."
+    }
+  ],
+  "web.setup.choices.pushLabel": [
+    {
+      "type": 0,
+      "value": "Mobilna obvestila"
+    }
+  ],
+  "web.setup.choices.reload": [
+    {
+      "type": 0,
+      "value": "Naloži najnovejše nastavitve"
+    }
+  ],
+  "web.setup.choices.saveFailed": [
+    {
+      "type": 0,
+      "value": "Ni bilo mogoče shraniti vaših izbir."
+    }
+  ],
+  "web.setup.choices.title": [
+    {
+      "type": 0,
+      "value": "Nekaj izbir"
+    }
+  ],
   "web.setup.connect.addressDescription": [
     {
       "type": 0,
@@ -212275,6 +212415,284 @@
       "value": "Dodajte svojo predstavnost"
     }
   ],
+  "web.setup.media.add": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Dodaj "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " knjižnico"
+            }
+          ]
+        },
+        "two": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Dodaj "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " knjižnici"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Dodaj "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " knjižnice"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Dodaj "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " knjižnic"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.setup.media.addFailed": [
+    {
+      "type": 0,
+      "value": "Ni bilo mogoče dodati te knjižnice."
+    }
+  ],
+  "web.setup.media.addFolders": [
+    {
+      "type": 0,
+      "value": "Dodaj mape"
+    }
+  ],
+  "web.setup.media.adding": [
+    {
+      "type": 0,
+      "value": "Dodajanje …"
+    }
+  ],
+  "web.setup.media.checkAgain": [
+    {
+      "type": 0,
+      "value": "Preveri znova"
+    }
+  ],
+  "web.setup.media.emptyBody": [
+    {
+      "type": 0,
+      "value": "Če so vaše datoteke neposredno v tej mapi, jo uporabite takšno, kot je. Če ste tu pričakovali mape, preverite pot MEDIA_ROOT v datoteki .env."
+    }
+  ],
+  "web.setup.media.emptyTitle": [
+    {
+      "type": 0,
+      "value": "V mapi "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": " ni map"
+    }
+  ],
+  "web.setup.media.folderUnreadable": [
+    {
+      "type": 0,
+      "value": "Silo ne more brati te mape. Preverite, ali ima račun, pod katerim se izvaja (PUID in PGID), dostop do nje."
+    }
+  ],
+  "web.setup.media.foldersHint": [
+    {
+      "type": 0,
+      "value": "Knjižnica ima lahko poljubno število map na katerem koli disku."
+    }
+  ],
+  "web.setup.media.language": [
+    {
+      "type": 0,
+      "value": "Jezik naslovov in opisov"
+    }
+  ],
+  "web.setup.media.languageHint": [
+    {
+      "type": 0,
+      "value": "Pregledovanje se začne takoj, ko dodate knjižnico. Če to pozneje spremenite, bo treba vse znova pridobiti."
+    }
+  ],
+  "web.setup.media.later": [
+    {
+      "type": 0,
+      "value": "Dodaj vsebino pozneje"
+    }
+  ],
+  "web.setup.media.librariesFailed": [
+    {
+      "type": 0,
+      "value": "Ni bilo mogoče naložiti vaših knjižnic."
+    }
+  ],
+  "web.setup.media.librariesLede": [
+    {
+      "type": 0,
+      "value": "Ustvarite knjižnico za vsako vrsto vsebine. Silo vaše datoteke samo bere in jih nikoli ne spreminja, premika ali briše."
+    }
+  ],
+  "web.setup.media.loadFailed": [
+    {
+      "type": 0,
+      "value": "Ni bilo mogoče prebrati map na tem strežniku."
+    }
+  ],
+  "web.setup.media.metadataMissing": [
+    {
+      "type": 0,
+      "value": "Knjižnice, ki jih dodate zdaj, sprva morda ne bodo imele plakatov ali opisov, ker vtičniki, ki jih poiščejo, še niso nameščeni. Silo te vtičnike prenese ob prvem zagonu, za kar je potrebna internetna povezava."
+    }
+  ],
+  "web.setup.media.missingBody": [
+    {
+      "type": 0,
+      "value": "Če Silo teče v Dockerju, v datoteki .env nastavite MEDIA_ROOT na mapo na strežniku, v kateri je vaša vsebina, nato znova ustvarite vsebnik. Če je vaša vsebina priklopljena drugje, izberite to mapo."
+    }
+  ],
+  "web.setup.media.missingTitle": [
+    {
+      "type": 0,
+      "value": "Ni mape z vsebino"
+    }
+  ],
+  "web.setup.media.overlaps": [
+    {
+      "type": 0,
+      "value": "Ta mapa se prekriva z mapo "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": ". Izberite eno od njiju."
+    }
+  ],
+  "web.setup.media.restart": [
+    {
+      "type": 0,
+      "value": "Znova zaženi Silo"
+    }
+  ],
+  "web.setup.media.storageLocal": [
+    {
+      "type": 0,
+      "value": "Plakati in slike se shranjujejo na ta strežnik. "
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "Uporabi S3"
+        }
+      ]
+    }
+  ],
+  "web.setup.media.storageRestartBody": [
+    {
+      "type": 0,
+      "value": "Knjižnice lahko dodate po ponovnem zagonu, da bodo njihove slike shranjene na pravem mestu."
+    }
+  ],
+  "web.setup.media.storageRestartTitle": [
+    {
+      "type": 0,
+      "value": "Znova zaženite Silo, da začnete uporabljati novo shrambo"
+    }
+  ],
+  "web.setup.media.storageS3": [
+    {
+      "type": 0,
+      "value": "Plakati in slike se shranjujejo v vašo shrambo S3."
+    }
+  ],
+  "web.setup.media.storageUnknown": [
+    {
+      "type": 0,
+      "value": "Ni bilo mogoče preveriti, kam bodo shranjene slike, zato knjižnic še ni mogoče dodati."
+    }
+  ],
+  "web.setup.media.title": [
+    {
+      "type": 0,
+      "value": "Dodajte svojo vsebino"
+    }
+  ],
+  "web.setup.media.typeRequired": [
+    {
+      "type": 0,
+      "value": "Izberite vrsto knjižnice."
+    }
+  ],
+  "web.setup.media.unreadableBody": [
+    {
+      "type": 0,
+      "value": "V datoteki .env nastavite PUID in PGID na račun, ki lahko bere vašo vsebino, nato znova ustvarite vsebnik."
+    }
+  ],
+  "web.setup.media.unreadableTitle": [
+    {
+      "type": 0,
+      "value": "Silo ne more brati mape "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    }
+  ],
+  "web.setup.media.useRoot": [
+    {
+      "type": 0,
+      "value": "Uporabi mapo "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    }
+  ],
   "web.setup.playback.allow4kDescription": [
     {
       "type": 0,
@@ -212453,6 +212871,30 @@
       "value": "Prekodiranje videa"
     }
   ],
+  "web.setup.progress.account": [
+    {
+      "type": 0,
+      "value": "Račun"
+    }
+  ],
+  "web.setup.progress.choices": [
+    {
+      "type": 0,
+      "value": "Izbire"
+    }
+  ],
+  "web.setup.progress.label": [
+    {
+      "type": 0,
+      "value": "Potek nastavitve"
+    }
+  ],
+  "web.setup.progress.media": [
+    {
+      "type": 0,
+      "value": "Vsebina"
+    }
+  ],
   "web.setup.rail.account": [
     {
       "type": 0,
@@ -212511,6 +212953,216 @@
     {
       "type": 0,
       "value": "Podnapisi"
+    }
+  ],
+  "web.setup.ready.addLibrary": [
+    {
+      "type": 0,
+      "value": "Dodaj knjižnico"
+    }
+  ],
+  "web.setup.ready.copied": [
+    {
+      "type": 0,
+      "value": "Naslov je kopiran"
+    }
+  ],
+  "web.setup.ready.copyAddress": [
+    {
+      "type": 0,
+      "value": "Kopiraj naslov"
+    }
+  ],
+  "web.setup.ready.deviceBody": [
+    {
+      "type": 0,
+      "value": "Namestite aplikacijo Silo, vnesite ta naslov in se prijavite z računom, ki ste ga pravkar ustvarili."
+    }
+  ],
+  "web.setup.ready.deviceLocalhost": [
+    {
+      "type": 0,
+      "value": "Ste na samem strežniku, zato naslov tega brskalnika ne bo deloval v drugih napravah. V aplikaciji uporabite naslov IP strežnika v vašem omrežju in vrata "
+    },
+    {
+      "type": 1,
+      "value": "port"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.setup.ready.deviceTitle": [
+    {
+      "type": 0,
+      "value": "Glejte na telefonu, tabličnem računalniku ali televizorju"
+    }
+  ],
+  "web.setup.ready.goHome": [
+    {
+      "type": 0,
+      "value": "Odpri Domov"
+    }
+  ],
+  "web.setup.ready.ledeDone": [
+    {
+      "type": 0,
+      "value": "Vaša vsebina je dodana. Čas je za ogled."
+    }
+  ],
+  "web.setup.ready.ledeNoLibraries": [
+    {
+      "type": 0,
+      "value": "Manjka samo še nekaj za ogled. Ko bo vaša vsebina pripravljena, dodajte knjižnico."
+    }
+  ],
+  "web.setup.ready.ledeNothingFound": [
+    {
+      "type": 0,
+      "value": "Najdenih ni še nobenih naslovov. Spodaj preverite svoje knjižnice."
+    }
+  ],
+  "web.setup.ready.ledeScanning": [
+    {
+      "type": 0,
+      "value": "Silo pregleduje vašo vsebino. Gledati lahko začnete, takoj ko se prikažejo naslovi."
+    }
+  ],
+  "web.setup.ready.librariesTitle": [
+    {
+      "type": 0,
+      "value": "Vaše knjižnice"
+    }
+  ],
+  "web.setup.ready.nextDownloads": [
+    {
+      "type": 0,
+      "value": "Dovolite prenose"
+    }
+  ],
+  "web.setup.ready.nextDownloadsDetail": [
+    {
+      "type": 0,
+      "value": "Shranite filme in serije za ogled brez povezave"
+    }
+  ],
+  "web.setup.ready.nextGraphics": [
+    {
+      "type": 0,
+      "value": "Uporabite grafično kartico"
+    }
+  ],
+  "web.setup.ready.nextGraphicsDetail": [
+    {
+      "type": 0,
+      "value": "Grafična kartica ni bila najdena, zato se video pretvarja s procesorjem"
+    }
+  ],
+  "web.setup.ready.nextHistory": [
+    {
+      "type": 0,
+      "value": "Uvozite zgodovino ogledov"
+    }
+  ],
+  "web.setup.ready.nextHistoryDetail": [
+    {
+      "type": 0,
+      "value": "Iz Plexa, Jellyfina ali Embyja"
+    }
+  ],
+  "web.setup.ready.nextInvite": [
+    {
+      "type": 0,
+      "value": "Povabite ljudi"
+    }
+  ],
+  "web.setup.ready.nextInviteDetail": [
+    {
+      "type": 0,
+      "value": "Vsakemu omogočite lasten račun"
+    }
+  ],
+  "web.setup.ready.nextRemote": [
+    {
+      "type": 0,
+      "value": "Glejte zunaj doma"
+    }
+  ],
+  "web.setup.ready.nextRemoteDetail": [
+    {
+      "type": 0,
+      "value": "Nastavite naslov, ki ga ljudje uporabljajo zunaj vašega omrežja"
+    }
+  ],
+  "web.setup.ready.nextSubtitles": [
+    {
+      "type": 0,
+      "value": "Poiščite manjkajoče podnapise"
+    }
+  ],
+  "web.setup.ready.nextSubtitlesDetail": [
+    {
+      "type": 0,
+      "value": "Povežite OpenSubtitles, SubDL ali SubSource"
+    }
+  ],
+  "web.setup.ready.nextTitle": [
+    {
+      "type": 0,
+      "value": "Ko boste pripravljeni"
+    }
+  ],
+  "web.setup.ready.scanDone": [
+    {
+      "type": 0,
+      "value": "Pregledano"
+    }
+  ],
+  "web.setup.ready.scanNone": [
+    {
+      "type": 0,
+      "value": "Še ni pregledano"
+    }
+  ],
+  "web.setup.ready.scanNow": [
+    {
+      "type": 0,
+      "value": "Preglej zdaj"
+    }
+  ],
+  "web.setup.ready.scanPercent": [
+    {
+      "type": 0,
+      "value": "Pregledovanje, "
+    },
+    {
+      "type": 1,
+      "value": "percent"
+    }
+  ],
+  "web.setup.ready.scanQueued": [
+    {
+      "type": 0,
+      "value": "Čaka na pregled"
+    }
+  ],
+  "web.setup.ready.scanRunning": [
+    {
+      "type": 0,
+      "value": "Pregledovanje …"
+    }
+  ],
+  "web.setup.ready.waitingForPosters": [
+    {
+      "type": 0,
+      "value": "Plakati se prikazujejo tukaj, ko Silo najde vaše naslove."
+    }
+  ],
+  "web.setup.ready.watch": [
+    {
+      "type": 0,
+      "value": "Začni gledati"
     }
   ],
   "web.setup.server.footnote": [

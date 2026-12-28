@@ -19,7 +19,8 @@ const (
 	// FileFailed: the transcript could not be built or read; the server tries
 	// again after its backoff.
 	FileFailed FileStatus = "failed"
-	// FileNoSubtitles: the file has no text subtitles in the language.
+	// FileNoSubtitles: the file has no subtitles in the language that can be
+	// read: none as text, and its pictures, if any, failed.
 	FileNoSubtitles FileStatus = "no_subtitles"
 )
 
@@ -98,13 +99,29 @@ func (s *Service) Transcript(ctx context.Context, file *models.MediaFile, langua
 	case statePreparing:
 		return FileTranscript{Status: FilePreparing}, nil
 	case stateFailed:
+		// Pictures that cannot be read are no subtitles in the language, so a
+		// reader goes on to one the file has as text.
+		if cur.Chosen == nil && startsWithPictures(cur) {
+			return FileTranscript{Status: FileNoSubtitles}, nil
+		}
 		return FileTranscript{Status: FileFailed}, nil
 	default:
-		if err := s.queue.Enqueue(file, language); err != nil {
+		if err := s.queue.Enqueue(file, language, startsWithPictures(cur)); err != nil {
 			return FileTranscript{}, err
 		}
 		return FileTranscript{Status: FilePreparing}, nil
 	}
+}
+
+// startsWithPictures reports whether the first source a build of src reads is a
+// picture track: the one chosen or, for a retry, which reads every skipped
+// source again, the first of those. Text ranks before pictures, so a retry that
+// starts with them has no text.
+func startsWithPictures(src Source) bool {
+	if src.Chosen != nil {
+		return src.Chosen.Kind == KindPicture
+	}
+	return len(src.Skipped) > 0 && src.Skipped[0].Kind == KindPicture
 }
 
 // readFile decodes the stored transcript of file. A row rewritten since the

@@ -30504,6 +30504,24 @@
       "value": "Tümünü görüntüle"
     }
   ],
+  "web.admin.common.setupBanner.action": [
+    {
+      "type": 0,
+      "value": "Kurulumu tamamla"
+    }
+  ],
+  "web.admin.common.setupBanner.description": [
+    {
+      "type": 0,
+      "value": "Kurulum tamamlanana kadar Silo, giriş ve jenerik atlama zamanlarını çevrimiçi aramaz."
+    }
+  ],
+  "web.admin.common.setupBanner.title": [
+    {
+      "type": 0,
+      "value": "Kurulum tamamlanmadı"
+    }
+  ],
   "web.admin.common.subtitleAppearanceDialog.createsOverride": [
     {
       "type": 0,
@@ -69896,6 +69914,44 @@
       "value": "Metin modeli tarafından kullanılıyor. Yalnızca sohbeti destekler; konuşmayı veya gömmeyi desteklemez."
     }
   ],
+  "web.admin.settings.ai.companionModel.description": [
+    {
+      "type": 0,
+      "value": "Özetler ve yanıtlar için kullanılır. Varsayılan olarak metin modelini kullanır."
+    }
+  ],
+  "web.admin.settings.ai.companionModel.shared": [
+    {
+      "type": 0,
+      "value": "Metin modeli ("
+    },
+    {
+      "type": 1,
+      "value": "model"
+    },
+    {
+      "type": 0,
+      "value": ")"
+    }
+  ],
+  "web.admin.settings.ai.companionModel.test": [
+    {
+      "type": 0,
+      "value": "Modeli test et"
+    }
+  ],
+  "web.admin.settings.ai.companionModel.testing": [
+    {
+      "type": 0,
+      "value": "Model test ediliyor…"
+    }
+  ],
+  "web.admin.settings.ai.companionModel.title": [
+    {
+      "type": 0,
+      "value": "Watch Companion modeli"
+    }
+  ],
   "web.admin.settings.ai.embeddingProvider.connect": [
     {
       "type": 0,
@@ -84174,6 +84230,18 @@
     {
       "type": 0,
       "value": "Bunu başka biri değiştirdi. Ayarları kontrol edip tekrar deneyin."
+    }
+  ],
+  "web.admin.settings.requests.system.importExisting": [
+    {
+      "type": 0,
+      "value": "Mevcut ayarları içe aktar"
+    }
+  ],
+  "web.admin.settings.requests.system.importExistingHelp": [
+    {
+      "type": 0,
+      "value": "Silo’da bu eklenti için etkin olan sunucuları (API anahtarları dahil) ve kullanımdaki uyumlu yönlendirme kurallarını, asıllarını değiştirmeden kopyalar."
     }
   ],
   "web.admin.settings.requests.system.label": [
@@ -102879,6 +102947,18 @@
     {
       "type": 1,
       "value": "value"
+    }
+  ],
+  "web.admin.tv.live.activity.startBuffer": [
+    {
+      "type": 0,
+      "value": "Başlangıçtaki arabellek"
+    }
+  ],
+  "web.admin.tv.live.activity.startup": [
+    {
+      "type": 0,
+      "value": "Başlama süresi"
     }
   ],
   "web.admin.tv.live.activity.title": [
@@ -178892,6 +178972,66 @@
       "value": "Yönetici hesabını oluşturun"
     }
   ],
+  "web.setup.choices.finish": [
+    {
+      "type": 0,
+      "value": "Kurulumu tamamla"
+    }
+  ],
+  "web.setup.choices.lede": [
+    {
+      "type": 0,
+      "value": "Bunların hepsini daha sonra Yönetim alanından değiştirebilirsiniz."
+    }
+  ],
+  "web.setup.choices.loadFailed": [
+    {
+      "type": 0,
+      "value": "Sunucunun ayarları yüklenemedi."
+    }
+  ],
+  "web.setup.choices.onlineDescription": [
+    {
+      "type": 0,
+      "value": "Silo, girişlerin, özetlerin ve jeneriklerin ne zaman başlayıp bittiğini arar. TheIntroDB gibi çevrimiçi hizmetlere dosya adlarını değil, film ve dizi kimliklerini gönderir."
+    }
+  ],
+  "web.setup.choices.onlineLabel": [
+    {
+      "type": 0,
+      "value": "Girişleri ve jenerikleri atla"
+    }
+  ],
+  "web.setup.choices.pushDescription": [
+    {
+      "type": 0,
+      "value": "Bildirimleri Silo’nun aktarma hizmeti üzerinden iOS ve Android uygulamalarına gönderir."
+    }
+  ],
+  "web.setup.choices.pushLabel": [
+    {
+      "type": 0,
+      "value": "Mobil bildirimler"
+    }
+  ],
+  "web.setup.choices.reload": [
+    {
+      "type": 0,
+      "value": "En son ayarları yükle"
+    }
+  ],
+  "web.setup.choices.saveFailed": [
+    {
+      "type": 0,
+      "value": "Seçimleriniz kaydedilemedi."
+    }
+  ],
+  "web.setup.choices.title": [
+    {
+      "type": 0,
+      "value": "Birkaç seçim"
+    }
+  ],
   "web.setup.connect.addressDescription": [
     {
       "type": 0,
@@ -179390,6 +179530,242 @@
       "value": "Medyanızı ekleyin"
     }
   ],
+  "web.setup.media.add": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " kitaplık ekle"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " kitaplık ekle"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.setup.media.addFailed": [
+    {
+      "type": 0,
+      "value": "Bu kitaplık eklenemedi."
+    }
+  ],
+  "web.setup.media.addFolders": [
+    {
+      "type": 0,
+      "value": "Klasör ekle"
+    }
+  ],
+  "web.setup.media.adding": [
+    {
+      "type": 0,
+      "value": "Ekleniyor…"
+    }
+  ],
+  "web.setup.media.checkAgain": [
+    {
+      "type": 0,
+      "value": "Yeniden kontrol et"
+    }
+  ],
+  "web.setup.media.emptyBody": [
+    {
+      "type": 0,
+      "value": "Dosyalarınız doğrudan bu klasördeyse klasörü olduğu gibi kullanın. Burada klasörler olmasını bekliyorduysanız .env dosyanızdaki MEDIA_ROOT yolunu kontrol edin."
+    }
+  ],
+  "web.setup.media.emptyTitle": [
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": " içinde klasör yok"
+    }
+  ],
+  "web.setup.media.folderUnreadable": [
+    {
+      "type": 0,
+      "value": "Silo bu klasörü okuyamıyor. Silo’nun çalıştığı hesabın (PUID ve PGID) erişimi olduğunu kontrol edin."
+    }
+  ],
+  "web.setup.media.foldersHint": [
+    {
+      "type": 0,
+      "value": "Bir kitaplıkta, herhangi bir sürücüde istediğiniz kadar klasör olabilir."
+    }
+  ],
+  "web.setup.media.language": [
+    {
+      "type": 0,
+      "value": "Başlık ve açıklama dili"
+    }
+  ],
+  "web.setup.media.languageHint": [
+    {
+      "type": 0,
+      "value": "Bir kitaplık eklediğiniz anda tarama başlar. Bunu daha sonra değiştirmek, her şeyin yeniden alınması anlamına gelir."
+    }
+  ],
+  "web.setup.media.later": [
+    {
+      "type": 0,
+      "value": "Medyayı daha sonra ekle"
+    }
+  ],
+  "web.setup.media.librariesFailed": [
+    {
+      "type": 0,
+      "value": "Kitaplıklarınız yüklenemedi."
+    }
+  ],
+  "web.setup.media.librariesLede": [
+    {
+      "type": 0,
+      "value": "Her medya türü için bir kitaplık oluşturun. Silo dosyalarınızı yalnızca okur; hiçbir zaman değiştirmez, taşımaz veya silmez."
+    }
+  ],
+  "web.setup.media.loadFailed": [
+    {
+      "type": 0,
+      "value": "Bu sunucudaki klasörler okunamadı."
+    }
+  ],
+  "web.setup.media.metadataMissing": [
+    {
+      "type": 0,
+      "value": "Şimdi eklediğiniz kitaplıklarda başta afiş veya açıklama olmayabilir, çünkü bunları bulan eklentiler henüz yüklü değil. Silo bu eklentileri ilk başlatıldığında indirir; bunun için internet bağlantısı gerekir."
+    }
+  ],
+  "web.setup.media.missingBody": [
+    {
+      "type": 0,
+      "value": "Silo Docker’da çalışıyorsa .env dosyanızdaki MEDIA_ROOT değerini sunucunuzda medyanızı barındıran klasöre ayarlayın, ardından kapsayıcıyı yeniden oluşturun. Medyanız başka bir yere bağlanmışsa o klasörü seçin."
+    }
+  ],
+  "web.setup.media.missingTitle": [
+    {
+      "type": 0,
+      "value": "Medya klasörü bulunamadı"
+    }
+  ],
+  "web.setup.media.overlaps": [
+    {
+      "type": 0,
+      "value": "Bu klasör şu klasörle çakışıyor: "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": ". Bunlardan birini seçin."
+    }
+  ],
+  "web.setup.media.restart": [
+    {
+      "type": 0,
+      "value": "Silo’yu yeniden başlat"
+    }
+  ],
+  "web.setup.media.storageLocal": [
+    {
+      "type": 0,
+      "value": "Afişler ve görseller bu sunucuya kaydedilir. "
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "Bunun yerine S3 kullan"
+        }
+      ]
+    }
+  ],
+  "web.setup.media.storageRestartBody": [
+    {
+      "type": 0,
+      "value": "Görsellerin doğru yere kaydedilmesi için kitaplıklar yeniden başlatmadan sonra eklenebilir."
+    }
+  ],
+  "web.setup.media.storageRestartTitle": [
+    {
+      "type": 0,
+      "value": "Yeni depolamanızı kullanmak için Silo’yu yeniden başlatın"
+    }
+  ],
+  "web.setup.media.storageS3": [
+    {
+      "type": 0,
+      "value": "Afişler ve görseller S3 depolamanıza kaydedilir."
+    }
+  ],
+  "web.setup.media.storageUnknown": [
+    {
+      "type": 0,
+      "value": "Görsellerin nereye kaydedileceği kontrol edilemedi; bu nedenle henüz kitaplık eklenemiyor."
+    }
+  ],
+  "web.setup.media.title": [
+    {
+      "type": 0,
+      "value": "Medyanızı ekleyin"
+    }
+  ],
+  "web.setup.media.typeRequired": [
+    {
+      "type": 0,
+      "value": "Bir kitaplık türü seçin."
+    }
+  ],
+  "web.setup.media.unreadableBody": [
+    {
+      "type": 0,
+      "value": ".env dosyanızdaki PUID ve PGID değerlerini medyanızı okuyabilen bir hesaba ayarlayın, ardından kapsayıcıyı yeniden oluşturun."
+    }
+  ],
+  "web.setup.media.unreadableTitle": [
+    {
+      "type": 0,
+      "value": "Silo şu yolu okuyamıyor: "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    }
+  ],
+  "web.setup.media.useRoot": [
+    {
+      "type": 0,
+      "value": "Kullan: "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    }
+  ],
   "web.setup.playback.allow4kDescription": [
     {
       "type": 0,
@@ -179568,6 +179944,30 @@
       "value": "Video kod dönüştürme"
     }
   ],
+  "web.setup.progress.account": [
+    {
+      "type": 0,
+      "value": "Hesap"
+    }
+  ],
+  "web.setup.progress.choices": [
+    {
+      "type": 0,
+      "value": "Seçimler"
+    }
+  ],
+  "web.setup.progress.label": [
+    {
+      "type": 0,
+      "value": "Kurulum ilerlemesi"
+    }
+  ],
+  "web.setup.progress.media": [
+    {
+      "type": 0,
+      "value": "Medya"
+    }
+  ],
   "web.setup.rail.account": [
     {
       "type": 0,
@@ -179626,6 +180026,216 @@
     {
       "type": 0,
       "value": "Altyazılar"
+    }
+  ],
+  "web.setup.ready.addLibrary": [
+    {
+      "type": 0,
+      "value": "Kitaplık ekle"
+    }
+  ],
+  "web.setup.ready.copied": [
+    {
+      "type": 0,
+      "value": "Adres kopyalandı"
+    }
+  ],
+  "web.setup.ready.copyAddress": [
+    {
+      "type": 0,
+      "value": "Adresi kopyala"
+    }
+  ],
+  "web.setup.ready.deviceBody": [
+    {
+      "type": 0,
+      "value": "Silo uygulamasını yükleyin, bu adresi girin ve az önce oluşturduğunuz hesapla oturum açın."
+    }
+  ],
+  "web.setup.ready.deviceLocalhost": [
+    {
+      "type": 0,
+      "value": "Şu anda sunucunun kendisindesiniz; bu nedenle bu tarayıcının adresi diğer cihazlarda çalışmaz. Uygulamada sunucunun ağınızdaki IP adresini "
+    },
+    {
+      "type": 1,
+      "value": "port"
+    },
+    {
+      "type": 0,
+      "value": " numaralı bağlantı noktasıyla kullanın."
+    }
+  ],
+  "web.setup.ready.deviceTitle": [
+    {
+      "type": 0,
+      "value": "Telefonunuzda, tabletinizde veya TV’nizde izleyin"
+    }
+  ],
+  "web.setup.ready.goHome": [
+    {
+      "type": 0,
+      "value": "Ana sayfaya git"
+    }
+  ],
+  "web.setup.ready.ledeDone": [
+    {
+      "type": 0,
+      "value": "Medyanız hazır. Bir şeyler izleme zamanı."
+    }
+  ],
+  "web.setup.ready.ledeNoLibraries": [
+    {
+      "type": 0,
+      "value": "Eksik olan tek şey izlenecek bir şey. Medyanız hazır olduğunda bir kitaplık ekleyin."
+    }
+  ],
+  "web.setup.ready.ledeNothingFound": [
+    {
+      "type": 0,
+      "value": "Silo henüz hiçbir içerik bulamadı. Aşağıdan kitaplıklarınızı kontrol edin."
+    }
+  ],
+  "web.setup.ready.ledeScanning": [
+    {
+      "type": 0,
+      "value": "Silo medyanızı tarıyor. İçerikler görünür görünmez izlemeye başlayabilirsiniz."
+    }
+  ],
+  "web.setup.ready.librariesTitle": [
+    {
+      "type": 0,
+      "value": "Kitaplıklarınız"
+    }
+  ],
+  "web.setup.ready.nextDownloads": [
+    {
+      "type": 0,
+      "value": "Uygulamalarda indirmeye izin ver"
+    }
+  ],
+  "web.setup.ready.nextDownloadsDetail": [
+    {
+      "type": 0,
+      "value": "Filmleri ve dizileri çevrimdışı izlemek için kaydedin"
+    }
+  ],
+  "web.setup.ready.nextGraphics": [
+    {
+      "type": 0,
+      "value": "Ekran kartınızı kullan"
+    }
+  ],
+  "web.setup.ready.nextGraphicsDetail": [
+    {
+      "type": 0,
+      "value": "Silo bir ekran kartı bulamadı, bu nedenle videoyu işlemcide dönüştürüyor"
+    }
+  ],
+  "web.setup.ready.nextHistory": [
+    {
+      "type": 0,
+      "value": "İzleme geçmişinizi aktar"
+    }
+  ],
+  "web.setup.ready.nextHistoryDetail": [
+    {
+      "type": 0,
+      "value": "Plex, Jellyfin veya Emby’den"
+    }
+  ],
+  "web.setup.ready.nextInvite": [
+    {
+      "type": 0,
+      "value": "Kişileri davet et"
+    }
+  ],
+  "web.setup.ready.nextInviteDetail": [
+    {
+      "type": 0,
+      "value": "Herkese kendi hesabını verin"
+    }
+  ],
+  "web.setup.ready.nextRemote": [
+    {
+      "type": 0,
+      "value": "Evin dışında izle"
+    }
+  ],
+  "web.setup.ready.nextRemoteDetail": [
+    {
+      "type": 0,
+      "value": "Ağınızın dışındaki kişilerin kullandığı adresi ayarlayın"
+    }
+  ],
+  "web.setup.ready.nextSubtitles": [
+    {
+      "type": 0,
+      "value": "Eksik altyazıları bul"
+    }
+  ],
+  "web.setup.ready.nextSubtitlesDetail": [
+    {
+      "type": 0,
+      "value": "OpenSubtitles, SubDL veya SubSource hizmetini bağlayın"
+    }
+  ],
+  "web.setup.ready.nextTitle": [
+    {
+      "type": 0,
+      "value": "Hazır olduğunuzda"
+    }
+  ],
+  "web.setup.ready.scanDone": [
+    {
+      "type": 0,
+      "value": "Tarandı"
+    }
+  ],
+  "web.setup.ready.scanNone": [
+    {
+      "type": 0,
+      "value": "Henüz taranmadı"
+    }
+  ],
+  "web.setup.ready.scanNow": [
+    {
+      "type": 0,
+      "value": "Şimdi tara"
+    }
+  ],
+  "web.setup.ready.scanPercent": [
+    {
+      "type": 0,
+      "value": "Taranıyor, "
+    },
+    {
+      "type": 1,
+      "value": "percent"
+    }
+  ],
+  "web.setup.ready.scanQueued": [
+    {
+      "type": 0,
+      "value": "Tarama için bekliyor"
+    }
+  ],
+  "web.setup.ready.scanRunning": [
+    {
+      "type": 0,
+      "value": "Taranıyor…"
+    }
+  ],
+  "web.setup.ready.waitingForPosters": [
+    {
+      "type": 0,
+      "value": "Silo içeriklerinizi buldukça afişler burada görünür."
+    }
+  ],
+  "web.setup.ready.watch": [
+    {
+      "type": 0,
+      "value": "İzlemeye başla"
     }
   ],
   "web.setup.server.footnote": [
