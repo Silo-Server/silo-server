@@ -28,6 +28,7 @@ import {
   invalidateRequestPolicy,
   nextRequestPolicyOrder,
 } from "@/hooks/queries/requestPolicyRefresh";
+import { useOptionalAuth } from "@/hooks/useAuth";
 
 import { adminUsersKey } from "./users";
 
@@ -127,6 +128,7 @@ export function useCreateAdminUserProfile(userId: number) {
 export function useUpdateAdminUserProfile(userId: number) {
   const client = useQueryClient();
   const context = captureProfileRequestContext();
+  const editsOwnHousehold = useOptionalAuth()?.user?.id === userId;
   return useMutation({
     // Sent even offline, so it fails at once. The body carries every field in
     // the editor and the PATCH has no revision check, so an edit held until
@@ -137,6 +139,7 @@ export function useUpdateAdminUserProfile(userId: number) {
     retry: false,
     onMutate: () => ({
       ...captureProfileMutationScope(context),
+      editsOwnHousehold,
       saveOrder: nextRequestPolicyOrder(client),
     }),
     mutationFn: async ({ id, body }: { id: string; body: ProfileUpdate }): Promise<Profile> => {
@@ -150,7 +153,7 @@ export function useUpdateAdminUserProfile(userId: number) {
       return profileFromV2(profile);
     },
     onSuccess: (saved, { body }, original) => {
-      if (!original || !isSessionIdentityCurrent(original.session)) return;
+      if (!original?.editsOwnHousehold || !isSessionIdentityCurrent(original.session)) return;
       const household = client.getQueryData<ProfileList>(profileKeys.list());
       if (
         saved.id === original.profileId ||

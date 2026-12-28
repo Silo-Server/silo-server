@@ -464,7 +464,10 @@ describe("Requests while access is checked", () => {
     expect(screen.queryByText("search offers requests")).not.toBeInTheDocument();
   });
 
-  it("keeps an admin edit for another household out of the active household", async () => {
+  it.each([
+    ["different profile IDs", "p-2"],
+    ["matching profile IDs", "p-1"],
+  ])("keeps an admin edit for another household isolated with %s", async (_, profileId) => {
     const app = load("/real-hub");
     await screen.findByText("Discover");
     await waitFor(() =>
@@ -473,13 +476,13 @@ describe("Requests while access is checked", () => {
     hold(PROFILES).fail();
     hold(STATUS).fail();
     const blocked = household(false, "2026-12-28T00:00:00Z").items[0];
-    answer("PATCH /api/v2/admin/users/{id}/profiles/{profile_id}", { ...blocked, id: "p-2" });
+    answer("PATCH /api/v2/admin/users/{id}/profiles/{profile_id}", { ...blocked, id: profileId });
     const { result } = renderHook(() => useUpdateAdminUserProfile(2), {
       wrapper: ({ children }: { children: ReactNode }) => (
         <QueryClientProvider client={app.queryClient}>{children}</QueryClientProvider>
       ),
     });
-    act(() => result.current.mutate({ id: "p-2", body: { requests_allowed: false } }));
+    act(() => result.current.mutate({ id: profileId, body: { requests_allowed: false } }));
     await waitFor(() => {
       const status = app.queryClient.getQueryCache().findAll({ queryKey: requestKeys.status() })[0];
       expect(status?.state.status).toBe("error");
