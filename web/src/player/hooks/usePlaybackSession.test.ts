@@ -588,6 +588,66 @@ describe("usePlaybackSession quality changes", () => {
       unmount();
     });
 
+    it("keeps the latest seek on a version pick that then waits behind old audio", async () => {
+      const audio = deferred<Response>();
+      const session = await playCapped([() => audio.promise]);
+      const { result, sent, unmount } = session;
+      act(() => result.current.switchAudioTrack(1, 40));
+      await waitFor(() => expect(sent()).toHaveLength(2));
+
+      const { releaseStart, releasePick, requests } = await holdVersionSwitch(session);
+      act(() => result.current.changeQuality("2160p-low", 51));
+      act(() => result.current.reportSeek(75));
+      act(() => result.current.reportSeek(30));
+      await releaseStart();
+      await act(async () => audio.resolve(jsonResponse(playable("session-1"))));
+      await waitFor(() => expect(requests).toHaveLength(1));
+      expect(requests[0]).toMatchObject({
+        operation: "quality_change",
+        quality_preference: "2160p-low",
+        position_seconds: 30,
+      });
+      await releasePick();
+      unmount();
+    });
+
+    it("folds repeated server reanchors into the version pick without reopening the old file", async () => {
+      const session = await playCapped();
+      const { result, sent, unmount } = session;
+      const { releaseStart, releasePick, requests } = await holdVersionSwitch(session);
+      act(() => result.current.changeQuality("2160p-low", 51));
+      act(() => {
+        void result.current.reanchorSeek(90);
+        void result.current.reanchorSeek(0);
+      });
+      await releaseStart();
+      await waitFor(() => expect(requests).toHaveLength(1));
+      expect(requests[0]).toMatchObject({ operation: "quality_change", position_seconds: 0 });
+      expect(sent()).toHaveLength(1);
+      await releasePick();
+      unmount();
+    });
+
+    it("ignores a reanchor reply from the old session after the version starts", async () => {
+      const reanchor = deferred<Response>();
+      const session = await playCapped([() => reanchor.promise]);
+      const { result, sent, unmount } = session;
+      const { releaseStart, releasePick, requests } = await holdVersionSwitch(session);
+      act(() => {
+        void result.current.reanchorSeek(40);
+      });
+      await waitFor(() => expect(sent()).toHaveLength(2));
+      act(() => result.current.changeQuality("2160p-low", 41));
+      act(() => result.current.reportSeek(30));
+      await releaseStart();
+      await act(async () => reanchor.resolve(jsonResponse(playable("session-1"))));
+      expect(result.current.sessionId).toBe("session-2");
+      await waitFor(() => expect(requests).toHaveLength(1));
+      expect(requests[0]).toMatchObject({ operation: "quality_change", position_seconds: 30 });
+      await releasePick();
+      unmount();
+    });
+
     it.each([
       { failure: "before", first: "start" },
       { failure: "during", first: "start" },

@@ -761,7 +761,11 @@ export function usePlaybackSession(
   const startingRef = useRef<{
     previousSessionId: string | null;
     qualitySeq: number;
-    pendingQuality?: { send: () => void; onFailure: () => void };
+    pendingQuality?: {
+      positionSeconds: number;
+      send: (positionSeconds: number) => void;
+      onFailure: () => void;
+    };
   } | null>(null);
   const latestQualitySettingsRef = useRef({
     qualityPreference: normalizeQualityPreferenceV3(qualityPreference),
@@ -1647,7 +1651,7 @@ export function usePlaybackSession(
           const pending = startingRef.current.pendingQuality;
           startingRef.current = null;
           // Dispatch before waking tier changes so they see the whole chain.
-          if (loadSequence === loadSequenceRef.current) pending?.send();
+          if (loadSequence === loadSequenceRef.current) pending?.send(pending.positionSeconds);
           else pending?.onFailure();
         }
         endAdoption(loadSequence);
@@ -1951,6 +1955,10 @@ export function usePlaybackSession(
       });
 
       const loadSequence = loadSequenceRef.current;
+      // A replan issued while a version starts shares its load sequence
+      // but still addresses the outgoing session until the start lands.
+      const stillCurrent = () =>
+        loadSequence === loadSequenceRef.current && sessionId === sessionIdRef.current;
       // Sampled now, not when the request fails: a transport that failed is
       // torn down, and the pause that forces is not the viewer's.
       const playIntent = planTransportShownRef.current
@@ -1971,9 +1979,7 @@ export function usePlaybackSession(
       try {
         const decision = await replanV2(config, sessionId, body, serverFeaturesRef.current);
 
-        // A version switch or a fresh start that landed while this was in
-        // flight owns the session now; this plan is already superseded.
-        if (loadSequence !== loadSequenceRef.current) return false;
+        if (!stillCurrent()) return false;
 
         if (isFailureRecovery) {
           attemptedPlanKeysRef.current = attemptedPlanKeys;
@@ -2034,7 +2040,7 @@ export function usePlaybackSession(
         }
         return adopted;
       } catch (err) {
-        if (loadSequence !== loadSequenceRef.current) return false;
+        if (!stillCurrent()) return false;
         if (reconnect) throw err;
         const endReason = playbackSessionEndReason(err);
         if (endReason) {
@@ -2470,11 +2476,11 @@ export function usePlaybackSession(
       // The replan tells onAdopt as it adopts, before the new plan renders; a
       // refusal or displacement runs handleFailure synchronously before any
       // queued replan reads qualityRef.
-      const send = () =>
+      const send = (positionSeconds: number) =>
         void issueReplanRef.current(
           {
             operation: "quality_change",
-            positionSeconds: currentPosition,
+            positionSeconds,
             ...(buffering
               ? {
                   bandwidthEstimateKbps: buffering.bandwidth_estimate_kbps ?? null,
@@ -2506,6 +2512,7 @@ export function usePlaybackSession(
       if (starting) {
         starting.pendingQuality?.onFailure();
         starting.pendingQuality = {
+          positionSeconds: currentPosition,
           send,
           onFailure: () => {
             if (buffering?.learned_limit === "clear") clearOwedRef.current = true;
@@ -2513,7 +2520,7 @@ export function usePlaybackSession(
           },
         };
       } else {
-        send();
+        send(currentPosition);
       }
     },
     [],
@@ -2807,35 +2814,52 @@ export function usePlaybackSession(
     [awaitAdoptionSettled, replan, reportEvent],
   );
 
+  // Until the start lands the pick is not yet in the replan queue. Both
+  // kinds of seek must move its target before it enters that queue.
+  const seekDeferredPick = useCallback((positionSeconds: number) => {
+    const pending = startingRef.current?.pendingQuality;
+    if (!pending) return false;
+    pending.positionSeconds = positionSeconds;
+    return true;
+  }, []);
+
   const reanchorSeek = useCallback(
     (positionSeconds: number): Promise<boolean> => {
+      if (!Number.isFinite(positionSeconds) || positionSeconds < 0) return Promise.resolve(false);
       reconnectRef.current.reopened = null;
       playbackPositionRef.current = positionSeconds;
       awaitingInitialPlayerPositionRef.current = false;
       reportEvent("seek_reanchor_requested");
+      // Like a seek folded into a queued replan, this opens no separate route.
+      if (seekDeferredPick(positionSeconds)) return Promise.resolve(false);
       return replan({ operation: "seek_reanchor", positionSeconds });
     },
-    [replan, reportEvent],
+    [replan, reportEvent, seekDeferredPick],
   );
 
-  const reportSeek = useCallback((positionSeconds: number) => {
-    // A drop after a seek inside the buffer is not at the point the reopened
-    // remux could not read past, even at an earlier position.
-    reconnectRef.current.reopened = null;
-    const pending = pendingReplanRef.current;
-    if (!pending || !Number.isFinite(positionSeconds) || positionSeconds < 0) return;
-    // A recovery or reanchor names a position of its own; the other queued
-    // operations only carry where the viewer was when they were asked for.
-    const { operation } = pending.options;
-    if (
-      operation !== "quality_change" &&
-      operation !== "track_change" &&
-      operation !== "output_change"
-    ) {
-      return;
-    }
-    pendingReplanRef.current = { ...pending, options: { ...pending.options, positionSeconds } };
-  }, []);
+  const reportSeek = useCallback(
+    (positionSeconds: number) => {
+      // A drop after a seek inside the buffer is not at the point the reopened
+      // remux could not read past, even at an earlier position.
+      reconnectRef.current.reopened = null;
+      if (!Number.isFinite(positionSeconds) || positionSeconds < 0) return;
+      if (seekDeferredPick(positionSeconds)) return;
+      const pending = pendingReplanRef.current;
+      if (!pending) return;
+      // A recovery or reanchor names a position of its own; the other queued
+      // operations only carry where the viewer was when they were asked for.
+      const { operation } = pending.options;
+      if (
+        operation !== "quality_change" &&
+        operation !== "track_change" &&
+        operation !== "output_change"
+      ) {
+        return;
+      }
+      pendingReplanRef.current = { ...pending, options: { ...pending.options, positionSeconds } };
+    },
+    [seekDeferredPick],
+  );
 
   /**
    * Re-reads the subtitle inventory.
