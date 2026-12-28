@@ -18,6 +18,7 @@ import {
   useAIProviderModels,
   useAIProviders,
   useRefreshAIProviders,
+  type AIModel,
   type AIProvider,
 } from "@/hooks/queries/admin/aiProviders";
 import { useDebounce } from "@/hooks/useDebounce";
@@ -244,6 +245,15 @@ function PendingSaveNote({ dirty }: { dirty: boolean }) {
 // Model tiles
 // ---------------------------------------------------------------------------
 
+/**
+ * Whether a provider's list has the model. Ollama lists `llama3:latest` for
+ * the name `llama3`, and Gemini also accepts its names with `models/` in front.
+ */
+function listsModel(models: AIModel[], name: string): boolean {
+  const id = name.trim().replace(/^models\//, "");
+  return models.some((model) => model.id === id || model.id === `${id}:latest`);
+}
+
 function TextModelTile({
   authMode,
   providerID,
@@ -314,7 +324,6 @@ function TextModelTile({
   const chatGPT = authMode === "chatgpt";
   const provider = providers.find((candidate) => candidate.id === providerID);
   const listing = useAIProviderModels(!chatGPT && provider ? provider.id : "");
-  // A provider can list a model without identifying which jobs it serves.
   const models = listing.data?.models ?? [];
   const unlisted =
     ready &&
@@ -322,7 +331,7 @@ function TextModelTile({
     !listing.isError &&
     listing.data?.success &&
     models.length > 0 &&
-    !models.some((model) => model.id === chatModel.trim());
+    !listsModel(models, chatModel);
   const failed = test != null && !test.ok;
   const state: ProviderTileState = expanded
     ? "editing"
@@ -350,7 +359,7 @@ function TextModelTile({
       logo={<Languages className="text-muted-foreground size-4" aria-hidden="true" />}
       state={state}
       statePill={
-        !expanded && ready && !test
+        !expanded && ready && !test?.ok
           ? unlisted
             ? t("web.admin.settings.ai.tile.unlisted")
             : t("web.admin.settings.ai.tile.configured")

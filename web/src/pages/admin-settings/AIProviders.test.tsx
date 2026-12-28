@@ -86,6 +86,11 @@ it("warns about an unlisted text model but still lets the admin test a manual na
   expect(await tile.findByText("Configured")).toBeVisible();
   client.setQueryData(modelsKey, { success: true, models: [{ id: "listed" }] });
   expect(await tile.findByText("Model not listed")).toBeVisible();
+  // Ollama adds the default tag to the names it lists.
+  client.setQueryData(modelsKey, { success: true, models: [{ id: "custom:latest" }] });
+  expect(await tile.findByText("Configured")).toBeVisible();
+  client.setQueryData(modelsKey, { success: true, models: [{ id: "listed" }] });
+  expect(await tile.findByText("Model not listed")).toBeVisible();
   await user.click(tile.getByRole("button", { name: "Manage" }));
   const model = tile.getByRole("textbox", { name: "Model" });
   expect(model).toHaveValue("custom");
