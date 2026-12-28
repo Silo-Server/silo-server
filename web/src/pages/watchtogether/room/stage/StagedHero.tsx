@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { useCatalogItemDetail } from "@/hooks/queries/catalogRead";
+import { episodeOwnTitle } from "@/lib/episodeCardLabels";
 import { decodeThumbhash } from "@/lib/thumbhash";
 import { formatRuntimeMinutes } from "@/lib/mediaFormat";
 import { useT, type MessageKey, type TextValues } from "@/i18n";
@@ -19,8 +20,9 @@ export function itemHeadline(
       season: String(item.season_number ?? "?"),
       episode: String(item.episode_number ?? "?"),
     };
-    return item.title
-      ? t("web.watchTogether.hero.episodeTitled", { ...code, title: item.title })
+    const title = episodeOwnTitle(item.episode_number, item.title);
+    return title
+      ? t("web.watchTogether.hero.episodeTitled", { ...code, title })
       : t("web.watchTogether.hero.episode", code);
   }
   return item.year
