@@ -2,6 +2,8 @@ package scanignore
 
 import (
 	"io/fs"
+	"os"
+	"path/filepath"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -35,4 +37,22 @@ func TestFileFilterGivesUpOnHungDirectory(t *testing.T) {
 		}
 		close(mounted)
 	})
+}
+
+// Without the mount its ignore files look absent, which must not pass for
+// rules that admit the file.
+func TestFileFilterDistrustsLostMount(t *testing.T) {
+	mountPoint := t.TempDir()
+	root := t.TempDir()
+	if err := os.WriteFile(filepath.Join(root, "other.mkv"), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for name, c := range map[string]struct{ file, root string }{
+		"empty mount point": {filepath.Join(mountPoint, "a.mkv"), mountPoint},
+		"missing folder":    {filepath.Join(root, "Season 1", "a.mkv"), root},
+	} {
+		if _, err := make(FileFilter).FileIgnored(t.Context(), c.file, c.root); err == nil {
+			t.Errorf("%s: rules reported as readable", name)
+		}
+	}
 }

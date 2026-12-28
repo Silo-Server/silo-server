@@ -204,7 +204,8 @@ func deleteOverlappingLibrary(t *testing.T, replacePath bool) {
 	}
 
 	// Both libraries list the series, but the child lists only one of its
-	// episodes. Its unreadable rules may be what excludes the other.
+	// episodes. Its unreadable rules may be what excludes the other, which a
+	// two-episode file would bring along.
 	show := prefix + "-show"
 	batchEquivExec(t, pool, `INSERT INTO media_items (content_id, type, title, status, genres) VALUES ($1,'series',$1,'released','{}')`, show)
 	batchEquivExec(t, pool, `INSERT INTO media_item_libraries (content_id, media_folder_id) VALUES ($1,$2), ($1,$3)`, show, parent, child)
@@ -214,6 +215,8 @@ func deleteOverlappingLibrary(t *testing.T, replacePath bool) {
 		VALUES ($1 || '-listed',$2), ($1 || '-unlisted',$2), ($1 || '-listed',$3)`, show, parent, child)
 	batchEquivExec(t, pool, `INSERT INTO media_files (media_folder_id, content_id, episode_id, file_path)
 		SELECT $2, $1, $1 || e, $3 || '/Unavailable/' || e || '.mkv' FROM unnest(ARRAY['-listed','-unlisted']) e`, show, parent, kids)
+	batchEquivExec(t, pool, `INSERT INTO media_files (media_folder_id, content_id, episode_id, file_path, multi_episode_start, multi_episode_end)
+		VALUES ($2, $1, $1 || '-listed', $3 || '/Unavailable/both.mkv', 1, 2)`, show, parent, kids)
 
 	// Hold the destination path until cleanup has read the old rules and
 	// is waiting on the path. Folder edits replace even unchanged paths.
@@ -257,8 +260,8 @@ func deleteOverlappingLibrary(t *testing.T, replacePath bool) {
 	if err := <-done; err != nil {
 		t.Fatal(err)
 	}
-	if stats.MediaFiles != 4 || stats.MediaItemLinks != 3 || stats.OrphanedItems != 1 {
-		t.Errorf("deleted %d files, %d links and %d items, want 4, 3 and 1", stats.MediaFiles, stats.MediaItemLinks, stats.OrphanedItems)
+	if stats.MediaFiles != 5 || stats.MediaItemLinks != 3 || stats.OrphanedItems != 1 {
+		t.Errorf("deleted %d files, %d links and %d items, want 5, 3 and 1", stats.MediaFiles, stats.MediaItemLinks, stats.OrphanedItems)
 	}
 	var kept bool
 	if err := pool.QueryRow(ctx, `SELECT EXISTS (
@@ -295,13 +298,12 @@ func deleteOverlappingLibrary(t *testing.T, replacePath bool) {
 		t.Error("temporarily missing file lost its row or missing state")
 	}
 	var episodes []string
-	if err := pool.QueryRow(ctx, `SELECT array_agg(el.episode_id) FROM episode_libraries el
-		JOIN media_files mf ON mf.episode_id = el.episode_id AND mf.media_folder_id = el.media_folder_id
-		WHERE el.media_folder_id = $1`, child).Scan(&episodes); err != nil {
+	if err := pool.QueryRow(ctx, `SELECT array_agg(episode_id) FROM episode_libraries
+		WHERE media_folder_id = $1`, child).Scan(&episodes); err != nil {
 		t.Fatal(err)
 	}
 	if !slices.Equal(episodes, []string{show + "-listed"}) {
-		t.Errorf("child library lists episodes %v with files, want only the one it listed before", episodes)
+		t.Errorf("child library lists episodes %v, want only the one it listed before", episodes)
 	}
 	var files, titles int
 	if err := pool.QueryRow(ctx, `SELECT

@@ -24,28 +24,34 @@ type fileLibrary struct {
 	folderID int
 	root     string
 	kind     string
-	// listed is false for an episode file whose episode the library does not
-	// list, though it lists the series.
+	// listed is false when the library lists the series but not every episode
+	// the file serves.
 	listed bool
 }
 
 func fileLibraries(ctx context.Context, db rowQuerier, filter string, args []any, lock string) ([]fileLibrary, error) {
 	query := `
-		SELECT mf.id, mf.file_path, mil.media_folder_id, p.path, lib.type,
-		       mf.episode_id IS NULL OR EXISTS (
+		SELECT src.id, src.file_path, mil.media_folder_id, p.path, lib.type,
+		       src.episode_id IS NULL OR (EXISTS (
 			SELECT 1 FROM episode_libraries el
-			WHERE el.episode_id = mf.episode_id AND el.media_folder_id = mil.media_folder_id
-		       )
+			WHERE el.episode_id = src.episode_id AND el.media_folder_id = mil.media_folder_id
+		       ) AND NOT EXISTS (
+			SELECT 1 FROM (` + SpannedEpisodesSQL("mf.id = src.id") + `) spanned
+			WHERE NOT EXISTS (
+				SELECT 1 FROM episode_libraries el
+				WHERE el.episode_id = spanned.content_id AND el.media_folder_id = mil.media_folder_id
+			)
+		       ))
 		FROM (SELECT id, file_path, content_id, episode_id, extra_id, media_folder_id
-			  FROM media_files WHERE ` + filter + `) mf
-		LEFT JOIN media_extras x ON x.content_id = mf.extra_id
-		JOIN media_item_libraries mil ON mil.content_id = COALESCE(x.parent_id, mf.content_id)
+			  FROM media_files WHERE ` + filter + `) src
+		LEFT JOIN media_extras x ON x.content_id = src.extra_id
+		JOIN media_item_libraries mil ON mil.content_id = COALESCE(x.parent_id, src.content_id)
 		JOIN media_folders lib ON lib.id = mil.media_folder_id
 		JOIN media_folder_paths p ON p.media_folder_id = mil.media_folder_id
-		WHERE mil.media_folder_id <> mf.media_folder_id
+		WHERE mil.media_folder_id <> src.media_folder_id
 		  AND p.path NOT IN ('', '.')
-		  AND (mf.file_path = p.path OR starts_with(mf.file_path, rtrim(p.path, '/') || '/'))
-		ORDER BY mf.id, lib.enabled DESC, mil.media_folder_id, length(p.path)` + lock
+		  AND (src.file_path = p.path OR starts_with(src.file_path, rtrim(p.path, '/') || '/'))
+		ORDER BY src.id, lib.enabled DESC, mil.media_folder_id, length(p.path)` + lock
 	rows, err := db.Query(ctx, query, args...)
 	if err != nil {
 		return nil, err

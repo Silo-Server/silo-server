@@ -171,16 +171,27 @@ type fileRules struct {
 
 // FileIgnored is the package's FileIgnored for one file of a batch, for cleanup
 // that must finish even when the storage is gone or on a hung mount. A
-// directory that is missing or does not answer in time counts as unreadable.
+// directory that is missing, empty or too slow to answer counts as unreadable.
 func (f FileFilter) FileIgnored(ctx context.Context, file, root string) (bool, error) {
 	return f.fileIgnored(ctx, file, root, func(dir string) ([]fs.DirEntry, error) {
 		entries, err := ignoreFileEntries(dir)
 		if err == nil && len(entries) == 0 {
-			// Below a lost mount every ignore file looks absent.
-			_, err = fspath.Stat(dir)
+			// A lost mount leaves an empty directory with nothing below it,
+			// where every ignore file looks absent.
+			err = checkNotEmpty(dir)
 		}
 		return entries, err
 	})
+}
+
+func checkNotEmpty(dir string) error {
+	d, err := fspath.Open(dir)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = d.Close() }()
+	_, err = d.Readdirnames(1)
+	return err
 }
 
 func (f FileFilter) fileIgnored(ctx context.Context, file, root string, listDir func(string) ([]fs.DirEntry, error)) (bool, error) {
