@@ -64,6 +64,26 @@ func TestShortAudioInheritedSubtitleLaunch(t *testing.T) {
 	if _, err := next.GetSegment("seg_00001.ts"); err != nil {
 		t.Fatal(err)
 	}
+	// An earlier burn-in has no WebVTT spans to trigger regeneration.
+	// Go through the same cache lookup and seek as a backward request.
+	video, err := fetchSegment(ctx, next, 0, next.RestartSegmentSince)
+	if err != nil || len(video) <= len("earlier") {
+		t.Fatalf("backward recovery returned %d bytes of inherited video: %v", len(video), err)
+	}
+	waitForRun(ctx, t, next)
+	if err := next.CloseProcess(); err != nil {
+		t.Fatal(err)
+	}
+	rebuilt, err := StartReconstructTranscode(ctx, &AutoTranscodePipeline{base: opts}, TranscodeStartup{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = rebuilt.Close() }()
+	waitForRun(ctx, t, rebuilt)
+	reused, err := fetchSegment(ctx, rebuilt, 0, nil)
+	if err != nil || !bytes.Equal(video, reused) {
+		t.Fatalf("lost the verified burn-in on another rebuild: %v", err)
+	}
 }
 
 func TestShortAudioSubtitleSpans(t *testing.T) {

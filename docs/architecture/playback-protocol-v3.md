@@ -1355,9 +1355,13 @@ once the audio check covers it. If the server crashes, a previous version
 that knows nothing about audio checkpoints cannot open a withheld fragment
 by its usual name.
 
-Once a run stops, the server records the input revision seen at launch, the
-audio selection and the file revisions of the segments it could serve.
-A rebuilt session reuses earlier segments only if all three match. Before
+Once a tracked run stops, the server records the input revision seen at
+launch, the audio selection and the file revisions of the segments it
+could serve. A local burn-in records the subtitle track as well, even
+when no silence was added. A rebuilt session reuses earlier segments
+only if those values match. Without a checkpoint or a matching WebVTT
+span, a local encode with a known revision regenerates inherited video
+on demand. The earlier files stay on disk until replacement. Before
 a restart stops the current encoder, the server checks that the input still
 matches the recorded revision. This also applies to retries without padding.
 The unpadded startup retry creates its own checkpoint marker before launching
@@ -1367,7 +1371,11 @@ On Linux with procfs the server checks the opened movie against that revision
 at launch. FFmpeg reopens its inherited descriptor through `/proc/self/fd`
 for each input, so each reader has its own position. The server keeps the same
 file open for any follow-up audio probe until the run settles. Replacing a
-parent directory cannot redirect those reads. Without procfs, the server
+parent directory cannot redirect those reads. A track switch opens the
+verified input before stopping the previous encoder or removing its
+playlist and segments. If the open fails, the old run remains in place.
+The replacement uses that same open file even if the pool fills up before
+launch. Without procfs, the server
 rechecks the path at launch, before serving segments and before recording
 the result. A detected mismatch leaves that session's output untrusted.
 

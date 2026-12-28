@@ -748,7 +748,105 @@ func TestShortAudioInheritedOpenCanceled(t *testing.T) {
 	}
 }
 
-func TestAudioSwitchOpenTimeoutAfterStop(t *testing.T) {
+func TestAudioSwitchBusyBeforeStop(t *testing.T) {
+	if !audioSourceFD() {
+		t.Skip("requires Linux procfs")
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 25*time.Second)
+	defer cancel()
+	opts := shortAudioMovie(ctx, t)
+	opts.AudioTrackIndex = 0
+	bin := t.TempDir()
+	ffmpeg, probe := realFFmpeg(t)
+	if err := os.Symlink(probe, filepath.Join(bin, "ffprobe")); err != nil {
+		t.Fatal(err)
+	}
+	// Keep the first process alive with a complete, readable playlist.
+	finished := filepath.Join(bin, "finished")
+	t.Setenv("FINISHED", finished)
+	t.Setenv("REAL_FFMPEG", ffmpeg)
+	var fillAtLaunch func()
+	opts.FFmpegLogSink = swapAtLaunch{NewSlogFFmpegLogSink(nil, ""), "ffmpeg process restart", func() {
+		if fillAtLaunch != nil {
+			// The replacement must use the file it already acquired.
+			fillAtLaunch()
+		}
+	}}
+	opts.FFmpegPath = filepath.Join(bin, "ffmpeg")
+	script := `#!/bin/sh
+set -e
+if test -f "$FINISHED"; then exec "$REAL_FFMPEG" "$@"; fi
+"$REAL_FFMPEG" "$@"
+touch "$FINISHED"
+exec sleep 30
+`
+	if err := os.WriteFile(opts.FFmpegPath, []byte(script), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	release := occupyAudioOpens(t)
+	s, err := StartTranscode(ctx, opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = s.Close() }()
+	previous := s.Done()
+	for {
+		if _, err := os.Stat(finished); err == nil {
+			break
+		}
+		select {
+		case <-previous:
+			t.Fatalf("first process exited: %v", s.WaitError())
+		case <-ctx.Done():
+			t.Fatal(ctx.Err())
+		case <-time.After(10 * time.Millisecond):
+		}
+	}
+	files := make(map[string][]byte)
+	for _, name := range []string{"stream.m3u8", "seg_00000.ts", "seg_00003.ts", shortAudioRecord} {
+		files[name], err = s.readOutputFile(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	stopped, err := s.RestartWithAudioTrack(ctx, 6, 3, 1, 2, true)
+	if !errors.Is(err, fspath.ErrOpensBusy) {
+		t.Fatalf("expected busy switch refusal: %v", err)
+	}
+	if stopped {
+		// This is the compatibility handler's rollback when the old
+		// encoder was stopped. It would need another slot in the same pool.
+		t.Errorf("switch stopped the original encoder, rollback returned %v", s.Restart(ctx, 6, 3))
+	}
+	if !s.IsRunning() || s.Done() != previous || s.Opts().AudioTrackIndex != 0 || !s.audioSource().unboundLocal {
+		t.Error("refused switch did not leave the original path-only run in place")
+	}
+	for name, before := range files {
+		if after, err := s.readOutputFile(name); err != nil || !bytes.Equal(before, after) {
+			t.Errorf("refused switch changed %s: %v", name, err)
+		}
+	}
+	release()
+	var releaseAtLaunch func()
+	fillAtLaunch = func() { releaseAtLaunch = occupyAudioOpens(t) }
+	stopped, err = s.RestartWithAudioTrack(ctx, 6, 3, 1, 2, true)
+	if err != nil || !stopped || releaseAtLaunch == nil {
+		t.Fatalf("retry stopped=%v, err=%v", stopped, err)
+	}
+	releaseAtLaunch()
+	waitForRun(ctx, t, s)
+	if _, err := s.GetSegment("seg_00003.ts"); err != nil || s.Opts().AudioTrackIndex != 1 || s.audioSource().unboundLocal || len(s.cmd.ExtraFiles) != 1 {
+		t.Fatalf("retry failed to publish track 1: %v", err)
+	}
+	if _, err := s.cmd.ExtraFiles[0].Stat(); !errors.Is(err, os.ErrClosed) {
+		t.Fatalf("settled switch kept a source descriptor: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(opts.OutputDir, "seg_00000.ts")); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("successful switch kept old audio: %v", err)
+	}
+}
+
+func TestAudioSwitchOpenTimeoutBeforeStop(t *testing.T) {
 	if !audioSourceFD() {
 		t.Skip("requires Linux procfs")
 	}
@@ -756,8 +854,6 @@ func TestAudioSwitchOpenTimeoutAfterStop(t *testing.T) {
 	defer cancel()
 	opts := shortAudioMovie(ctx, t)
 	opts.AudioTrackIndex = 0
-	var stall atomic.Bool
-	opts.FFmpegLogSink = swapAtLaunch{NewSlogFFmpegLogSink(nil, ""), "ffmpeg process restart", func() { stall.Store(true) }}
 	s, err := StartTranscode(ctx, opts)
 	if err != nil {
 		t.Fatal(err)
@@ -767,9 +863,7 @@ func TestAudioSwitchOpenTimeoutAfterStop(t *testing.T) {
 	release := make(chan struct{})
 	realOpen := openAudioRevision
 	openAudioRevision = func(path, revision string) (*os.File, error) {
-		if stall.Load() {
-			<-release
-		}
+		<-release
 		return realOpen(path, revision)
 	}
 	report, stop := context.WithTimeout(ctx, time.Second)
@@ -777,15 +871,12 @@ func TestAudioSwitchOpenTimeoutAfterStop(t *testing.T) {
 	stopped, err := s.RestartWithAudioTrack(report, 0, 0, 1, 2, true)
 	openAudioRevision = realOpen
 	close(release)
-	if !stopped || !errors.Is(err, context.DeadlineExceeded) || !errors.Is(report.Err(), context.DeadlineExceeded) {
+	if stopped || !errors.Is(err, context.DeadlineExceeded) || !errors.Is(report.Err(), context.DeadlineExceeded) {
 		t.Fatalf("stopped=%v, launch error=%v, report error=%v", stopped, err, report.Err())
 	}
-	if err := s.Restart(ctx, 0, 0); err != nil {
-		t.Fatal(err)
-	}
 	waitForRun(ctx, t, s)
-	if _, err := s.GetSegment("seg_00000.ts"); err != nil || s.Done() == previous || s.Opts().AudioTrackIndex != 0 {
-		t.Fatalf("failed to restore original track: %v", err)
+	if _, err := s.GetSegment("seg_00000.ts"); err != nil || s.Done() != previous || s.Opts().AudioTrackIndex != 0 {
+		t.Fatalf("failed to preserve original track: %v", err)
 	}
 }
 

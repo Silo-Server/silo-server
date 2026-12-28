@@ -946,7 +946,7 @@ func StartTranscode(ctx context.Context, opts TranscodeOpts) (*TranscodeSession,
 	if optionalOpen {
 		optionalOpenUntil = startedAt.Add(openBudget)
 	}
-	stdinPipe, err := s.startWithAudioCheckpoint(launchCtx, cmd, opts.InputPath, input, optionalOpenUntil)
+	stdinPipe, err := s.startWithAudioCheckpoint(launchCtx, cmd, opts.InputPath, input, optionalOpenUntil, nil)
 	if err != nil {
 		processmetrics.Record(processmetrics.Transcode, nil, err, ctx.Err())
 		cancel()
@@ -6697,6 +6697,7 @@ func (s *TranscodeSession) restart(
 		opts.RequireAudioTrack = selection.required
 		opts.SourceAudioChannels = selection.channels
 	}
+	switchingAudio := selection != nil || s.segmentAudioRecipe != "" && s.segmentAudioRecipe != audioRecipeKey(opts)
 	scaleFailed := s.gpuSubtitleScaleFailedLocked()
 	compositeOnCPU := !scaleFailed && s.gpuCompositeFailedLocked()
 	decodeOnCPU := !scaleFailed && s.gpuDecodeFailedFilterSetupLocked()
@@ -6738,6 +6739,17 @@ func (s *TranscodeSession) restart(
 		input.revision, flight.err = audioSourceRevision(validationCtx, opts.InputPath)
 	}
 	cancelValidation()
+	// Switching tracks discards the old playlist and segments. Reserve
+	// the verified input before even stopping the old encoder: a full
+	// open pool would also prevent the caller from rolling back.
+	var switchSource *os.File
+	if flight.err == nil && switchingAudio && input.revision != "" && audioSourceFD() {
+		var err error
+		switchSource, err = openAudioSource(ctx, opts.InputPath, input.revision)
+		if err != nil {
+			flight.err = fmt.Errorf("%w: %w", errAudioSourceUnavailable, err)
+		}
+	}
 	if flight.err != nil {
 		s.mu.Lock()
 		s.restarting = nil
@@ -6785,6 +6797,9 @@ func (s *TranscodeSession) restart(
 		flight.err = errSessionClosing
 		s.restarting = nil
 		s.mu.Unlock()
+		if switchSource != nil {
+			_ = switchSource.Close()
+		}
 		close(flight.done)
 		return flight.err
 	}
@@ -6909,7 +6924,7 @@ func (s *TranscodeSession) restart(
 	inheritedInit := statEncodedInit(opts)
 	releaseHWDevice = trackEncoder(opts, releaseHWDevice)
 	startedAt := time.Now()
-	stdinPipe, err := s.startWithAudioCheckpoint(ctx, cmd, opts.InputPath, input, time.Time{})
+	stdinPipe, err := s.startWithAudioCheckpoint(ctx, cmd, opts.InputPath, input, time.Time{}, switchSource)
 	if err != nil {
 		processmetrics.Record(processmetrics.Transcode, nil, err, ctx.Err())
 		cancel()

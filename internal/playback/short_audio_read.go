@@ -99,10 +99,26 @@ type audioCheckpoint struct {
 	Files          map[string]string
 }
 
+// A burn-in is part of the video bytes. A checkpoint for another
+// subtitle track (or one with no burn-in) cannot certify them.
+func checkpointRecipe(opts TranscodeOpts) string {
+	recipe := audioRecipeKey(opts)
+	if opts.SubtitleBurnIn {
+		recipe += fmt.Sprintf("/burn/%d", opts.SubtitleTrackIndex)
+	}
+	return recipe
+}
+
 // A crash can precede the first checkpoint. Leave a marker even on the
 // unpadded startup retry, which starts in a new directory. Never overwrite
-// a previous verdict here.
-func (s *TranscodeSession) startWithAudioCheckpoint(ctx context.Context, cmd *exec.Cmd, path string, input sessionAudioSource, optionalOpenUntil time.Time) (io.WriteCloser, error) {
+// a previous verdict here. An audio switch hands over the file it verified
+// before stopping the previous run. Close it even on a failed launch.
+func (s *TranscodeSession) startWithAudioCheckpoint(ctx context.Context, cmd *exec.Cmd, path string, input sessionAudioSource, optionalOpenUntil time.Time, source *os.File) (io.WriteCloser, error) {
+	defer func() {
+		if source != nil {
+			_ = source.Close()
+		}
+	}()
 	if s.audioSource().unboundLocal && input.revision != "" {
 		// A recovered mount identifies only the next run. The old encoder
 		// has stopped, so record every file it left as needing regeneration.
@@ -114,23 +130,27 @@ func (s *TranscodeSession) startWithAudioCheckpoint(ctx context.Context, cmd *ex
 	if read != nil || input.unverified != nil {
 		s.audioCheckpointActive.Store(true)
 	}
-	source, err := s.bindLaunchAudioSource(ctx, cmd, path, input.revision, optionalOpenUntil)
-	if err != nil {
-		return nil, err
+	if source != nil {
+		if err := useAudioSource(cmd, path, source); err != nil {
+			return nil, err
+		}
+	} else {
+		var err error
+		source, err = s.bindLaunchAudioSource(ctx, cmd, path, input.revision, optionalOpenUntil)
+		if err != nil {
+			return nil, err
+		}
 	}
 	if source != nil {
 		input.unboundLocal = false
-		defer func() {
-			if source != nil {
-				_ = source.Close()
-			}
-		}()
 	} else if input.revision != "" && audioSourceFD() {
 		// A successful path check cannot tell which movie FFmpeg opens.
 		// Keep the revision for retries, but never certify this run's files.
 		input.unboundLocal = true
 	}
-	if input.unboundLocal {
+	// Record full-length burn-ins too. Decide after the optional open so
+	// a fresh encode can still fall back to playing without padding.
+	if input.unboundLocal || input.revision != "" && s.opts.SubtitleBurnIn {
 		s.audioCheckpointActive.Store(true)
 	}
 	if s.audioCheckpointActive.Load() {
@@ -217,21 +237,22 @@ func (s *TranscodeSession) loadAudioCheckpoint(input *sessionAudioSource, unpadd
 	data, err := s.readOutputFile(shortAudioRecord)
 	checkAudio := !errors.Is(err, os.ErrNotExist) || unpaddedRetry || fillsShortAudio(s.opts)
 	checkCues := input.revision != "" && subtitleRenditionActive(s.opts)
-	if !checkAudio && !checkCues {
+	if !checkAudio && input.revision == "" {
 		return nil
 	}
 	// Without a stable local revision (including relays), regenerate
 	// inherited segments.
 	var saved audioCheckpoint
-	if err != nil || json.Unmarshal(data, &saved) != nil || saved.Recipe != audioRecipeKey(s.opts) ||
+	if err != nil || json.Unmarshal(data, &saved) != nil || saved.Recipe != checkpointRecipe(s.opts) ||
 		input.revision == "" || saved.SourceRevision != input.revision {
 		saved = audioCheckpoint{}
 	}
 	// A cached video bypasses seek recovery. When its subtitle timeline
 	// could not be restored, only regenerating the video will produce the
-	// missing cues. Keep earlier segments covered by a matching span.
+	// missing cues. Without a rendition, only a matching checkpoint can
+	// identify inherited local video, even if the audio needed no padding.
 	err = input.excludeSegments(s.outputDir, func(number int, info os.FileInfo) bool {
-		if checkAudio {
+		if checkAudio || !checkCues {
 			revision, _, ok := fspath.FileRevision(nil, info)
 			if !ok || saved.Files[info.Name()] != revision {
 				return false
@@ -242,7 +263,7 @@ func (s *TranscodeSession) loadAudioCheckpoint(input *sessionAudioSource, unpadd
 		})
 	})
 	if !checkAudio && len(input.unverified) == 0 {
-		// A fresh rendition still allows the optional path fallback.
+		// A fresh encode still allows the optional path fallback.
 		input.unverified = nil
 	}
 	return err
@@ -289,7 +310,7 @@ func (s *TranscodeSession) saveAudioCheckpoint(run TranscodeOpts, read *shortAud
 		// Leave the empty marker in place even after a clean path-only run.
 		return
 	}
-	saved := audioCheckpoint{SourceRevision: input.revision, Recipe: audioRecipeKey(run), Files: make(map[string]string)}
+	saved := audioCheckpoint{SourceRevision: input.revision, Recipe: checkpointRecipe(run), Files: make(map[string]string)}
 	// Without inherited descriptors a path can still change while FFmpeg
 	// runs. Leave the marker untrusted if the input no longer matches.
 	if !s.audioSourceTrusted() {
