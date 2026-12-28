@@ -422,9 +422,10 @@ When library folders overlap, a path still has one `media_files` row, owned by
 the last library to scan it (`media_folder_id`). `shared_library_ids` keeps the
 other libraries that scanned it, and file access accepts either
 (`catalog.FileInLibraries` and its SQL form). Only the owner marks the file
-missing. A library's full scan drops its claim on files its folders or ignore
-rules no longer admit, and a moved file keeps only the claims of libraries whose
-folders contain the new path.
+missing. A library's full scan drops its claim on files that are gone from disk
+or that its folders or ignore rules no longer admit, except under a root it could
+not reach. A moved file keeps only the claims of libraries whose folders contain
+the new path.
 
 During a rolling upgrade an older node ignores these keys. Its scans behave
 as before this change: its trash sweep can delete a held source, and the move
