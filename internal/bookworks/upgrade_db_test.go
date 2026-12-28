@@ -237,7 +237,9 @@ func TestUpgradeCountsWhatItLeavesDB(t *testing.T) {
 	s.add(book{title: "Harbor", author: "Ada Marsh"})
 	// The edition comes in behind the walk.
 	report := func(int, int) {}
-	late := lateEdition{add: func() { s.exec(`UPDATE media_items SET content_id = '!' || content_id WHERE content_id = $1`, s.add(book{title: "Tides", author: "Bo Lund"})) }}
+	late := lateEdition{add: func() {
+		s.exec(`UPDATE media_items SET content_id = '!' || content_id WHERE content_id = $1`, s.add(book{title: "Tides", author: "Bo Lund"}))
+	}}
 	result, err := (&Upgrade{Books: s.service, Library: s.library, Search: late}).Run(t.Context(), false, report)
 	if err != nil {
 		t.Fatal(err)

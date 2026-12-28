@@ -97,11 +97,26 @@ limited to the ebook library will see neither until you grant them access to the
 library.
 
 You cannot return to the old audiobook and ebook library types without restoring a backup
-made before the update, so back up the database first.
+made before the update; `--migrate-down-to` does not undo the change. Silo backs up the
+database before migrations automatically unless `SILO_SKIP_BACKUP_BEFORE_MIGRATE` is set,
+backups are off, or no backup destination is set. Check the logs for
+"backed up the database before migrations". A server started with that variable set needs
+a fresh backup of its own first.
 
-Update the Silo apps for Apple devices and Android alongside the server; older versions do
-not show Books libraries. Audiobookshelf apps keep working as before. Release notes must
-state that Books are beta, not that they are unavailable.
+The server is not ready while the pre-migration backup and the migrations run. With a
+large database and an orchestrator that restarts a container if it is not healthy in time,
+take the backup first and set `SILO_SKIP_BACKUP_BEFORE_MIGRATE` for that one start, or run
+`silo --migrate-only` before swapping the container. On a library of a few hundred
+thousand audiobooks, migrations take about a minute and grouping takes about 20 minutes.
+The server is ready while grouping runs, and the library stays complete: each audiobook is
+replaced by its book as it is grouped.
+
+Update the Silo apps for Apple devices and Android first; the new versions also work with
+a server that has not been updated yet. Older versions keep playing audiobooks they
+already show (Continue Listening, downloads), but do not handle Books libraries: older
+Apple apps leave the library out, and older Android apps put it under Reading and open an
+audiobook's book as if it were an ebook. Audiobookshelf apps keep working as before.
+Release notes must state that Books are beta, not that they are unavailable.
 
 ## Before updating
 
