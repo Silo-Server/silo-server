@@ -2,6 +2,8 @@ package api
 
 import (
 	"context"
+	"errors"
+	"io/fs"
 	"log/slog"
 	"os"
 	"path/filepath"
@@ -63,11 +65,11 @@ func liveTVImagesPossible(deps Dependencies) bool {
 
 // newLiveTVImages makes an image service of the kind cfg names, cached in
 // the directory dirEnv names or, by default, in name beside the transcode
-// directory (falling back to os.TempDir when that sibling cannot be opened).
-// Turning live channels off stops its images on this server at once.
+// directory (falling back to os.TempDir at Start when that sibling cannot be
+// opened). Turning live channels off stops its images on this server at once.
 func newLiveTVImages(deps Dependencies, core *liveTV, dirEnv, name string, cfg channellogo.Config) *channellogo.Service {
 	server := deps.CurrentConfig()
-	cfg.Dir, cfg.FallbackDir = liveTVImageDirs(dirEnv, name, server.Playback.TranscodeDir)
+	cfg.Dir, cfg.FallbackDir = liveTVImageConfig(dirEnv, name, server.Playback.TranscodeDir)
 	cfg.Secret = server.Auth.JWTSecret
 	cfg.Requests = channellogo.SourceRequests{
 		Sources: func() livetv.SourceStore { return core.Sources },
@@ -80,28 +82,80 @@ func newLiveTVImages(deps Dependencies, core *liveTV, dirEnv, name string, cfg c
 	return service
 }
 
-// liveTVImageDirs returns the primary cache directory and optional fallback
-// for a Live TV image service. An explicit environment variable is returned
-// alone with no fallback. Otherwise the default is a sibling of transcodeDir
-// so existing caches stay put, with os.TempDir()/name as a fallback when that
-// sibling's parent is unwritable (for example a top-level mount such as
-// /transcode-ram), provided the fallback stays outside transcodeDir so
+// liveTVImageConfig returns the primary cache directory and lazy fallback
+// resolver for a Live TV image service without touching the disk. An explicit
+// environment variable is returned verbatim (cleaned) with a nil fallback.
+// Otherwise the default is a sibling of transcodeDir so existing caches stay
+// put, with os.TempDir()/name resolved at Start when that sibling cannot be
+// opened, provided the fallback resolves outside transcodeDir so
 // orphaned-transcode cleanup cannot remove it.
-func liveTVImageDirs(dirEnv, name, transcodeDir string) (dir, fallback string) {
-	if explicit := strings.TrimSpace(os.Getenv(dirEnv)); explicit != "" {
-		return filepath.Clean(explicit), ""
+func liveTVImageConfig(dirEnv, name, transcodeDir string) (dir string, fallback func() string) {
+	if explicit := os.Getenv(dirEnv); explicit != "" {
+		return filepath.Clean(explicit), nil
 	}
-	transcodeDir = strings.TrimSpace(transcodeDir)
 	if transcodeDir == "" {
 		transcodeDir = config.DefaultTranscodeDir
 	}
 	cleanTranscode := filepath.Clean(transcodeDir)
 	dir = filepath.Join(filepath.Dir(cleanTranscode), name)
-	candidate := filepath.Join(filepath.Clean(os.TempDir()), name)
-	if candidate != dir && !pathWithin(cleanTranscode, candidate) {
-		fallback = candidate
+	return dir, func() string {
+		return liveTVImageFallbackDir(dir, name, cleanTranscode)
 	}
-	return dir, fallback
+}
+
+// liveTVImageFallbackDir returns os.TempDir()/name if and only if its actual
+// resolved location is distinct from dir and outside transcodeDir (accounting
+// for relative paths, symlink aliases, and not-yet-created leaf directories).
+// If either path cannot be resolved, it fails closed and returns "".
+func liveTVImageFallbackDir(dir, name, transcodeDir string) string {
+	candidate := filepath.Join(filepath.Clean(os.TempDir()), name)
+	if candidate == dir {
+		return ""
+	}
+	resolvedTranscode, err := resolveActualPath(transcodeDir)
+	if err != nil {
+		return ""
+	}
+	resolvedCandidate, err := resolveActualPath(candidate)
+	if err != nil {
+		return ""
+	}
+	if pathWithin(resolvedTranscode, resolvedCandidate) {
+		return ""
+	}
+	if resolvedDir, err := resolveActualPath(dir); err == nil && resolvedCandidate == resolvedDir {
+		return ""
+	}
+	return candidate
+}
+
+// resolveActualPath converts p to an absolute path and resolves symlinks along
+// its deepest existing ancestor, re-appending any non-existent leaf segments.
+func resolveActualPath(p string) (string, error) {
+	abs, err := filepath.Abs(p)
+	if err != nil {
+		return "", err
+	}
+	cur := filepath.Clean(abs)
+	var tail []string
+	for {
+		resolved, err := filepath.EvalSymlinks(cur)
+		if err == nil {
+			for i := len(tail) - 1; i >= 0; i-- {
+				resolved = filepath.Join(resolved, tail[i])
+			}
+			return filepath.Clean(resolved), nil
+		}
+		if !errors.Is(err, fs.ErrNotExist) {
+			return "", err
+		}
+		parent := filepath.Dir(cur)
+		if parent == cur {
+			return "", err
+		}
+		tail = append(tail, filepath.Base(cur))
+		cur = parent
+	}
 }
 
 // pathWithin reports whether target is equal to or nested inside base.

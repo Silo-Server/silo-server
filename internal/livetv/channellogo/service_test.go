@@ -545,7 +545,7 @@ func TestServiceStartFallsBackWhenPrimaryDirCannotOpen(t *testing.T) {
 	var logs bytes.Buffer
 	svc := New(Config{
 		Dir:         primary,
-		FallbackDir: fallback,
+		FallbackDir: func() string { return fallback },
 		Secret:      "secret",
 		Log:         slog.New(slog.NewTextHandler(&logs, nil)),
 	})
@@ -566,7 +566,7 @@ func TestServiceStartFallsBackWhenPrimaryDirCannotOpen(t *testing.T) {
 	badFallback := filepath.Join(roParent, "fallback-logos")
 	failing := New(Config{
 		Dir:         primary,
-		FallbackDir: badFallback,
+		FallbackDir: func() string { return badFallback },
 		Secret:      "secret",
 		Log:         slog.New(slog.NewTextHandler(&logs, nil)),
 	})

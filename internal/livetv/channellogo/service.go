@@ -91,11 +91,12 @@ type Config struct {
 	// Kind is what the service serves: LogoKind when zero.
 	Kind Kind
 	// Dir is the cache directory, which only this process's user may
-	// control; it is made when missing. FallbackDir, when set, is tried if
-	// Dir cannot be opened at Start. MaxBytes bounds the cache,
-	// DefaultMaxCacheBytes when 0.
+	// control; it is made when missing. FallbackDir, when set, is called if
+	// Dir cannot be opened at Start and returns a fallback directory (or ""
+	// to skip fallback). MaxBytes bounds the cache, DefaultMaxCacheBytes
+	// when 0.
 	Dir         string
-	FallbackDir string
+	FallbackDir func() string
 	MaxBytes    int64
 	// Secret keys the URL signatures and the address digests: the server's
 	// signing secret, the same on every server of a deployment.
@@ -261,15 +262,17 @@ func (s *Service) Start(ctx context.Context) error {
 		return nil
 	}
 	cache, err := openDiskCacheFor(s.cfg.Dir, s.cfg.MaxBytes, s.cfg.Now, s.cfg.Kind.Sizes)
-	if err != nil && s.cfg.FallbackDir != "" && s.cfg.FallbackDir != s.cfg.Dir {
-		fallbackCache, fallbackErr := openDiskCacheFor(s.cfg.FallbackDir, s.cfg.MaxBytes, s.cfg.Now, s.cfg.Kind.Sizes)
-		if fallbackErr == nil {
-			s.cfg.Log.WarnContext(ctx, "TV image cache directory could not be opened; using fallback directory",
-				"component", "tv", "kind", s.cfg.Kind.Name, "dir", s.cfg.Dir, "fallback_dir", s.cfg.FallbackDir, "error", err)
-			s.cfg.Dir = s.cfg.FallbackDir
-			cache, err = fallbackCache, nil
-		} else {
-			err = fmt.Errorf("%w (fallback %q: %w)", err, s.cfg.FallbackDir, fallbackErr)
+	if err != nil && s.cfg.FallbackDir != nil {
+		if fallbackDir := s.cfg.FallbackDir(); fallbackDir != "" && fallbackDir != s.cfg.Dir {
+			fallbackCache, fallbackErr := openDiskCacheFor(fallbackDir, s.cfg.MaxBytes, s.cfg.Now, s.cfg.Kind.Sizes)
+			if fallbackErr == nil {
+				s.cfg.Log.WarnContext(ctx, "TV image cache directory could not be opened; using fallback directory",
+					"component", "tv", "kind", s.cfg.Kind.Name, "dir", s.cfg.Dir, "fallback_dir", fallbackDir, "error", err)
+				s.cfg.Dir = fallbackDir
+				cache, err = fallbackCache, nil
+			} else {
+				err = fmt.Errorf("%w (fallback %q: %w)", err, fallbackDir, fallbackErr)
+			}
 		}
 	}
 	if err != nil {

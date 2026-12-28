@@ -49,58 +49,173 @@ func TestLiveTVImageDirs(t *testing.T) {
 	t.Setenv(ChannelLogoDirEnv, "")
 	t.Setenv(ProgramImageDirEnv, "")
 
-	wantFallback := filepath.Join(tempRoot, "tv-channel-logos")
-
-	cases := []struct {
-		name         string
-		envVal       string
-		transcodeDir string
-		wantDir      string
-		wantFallback string
-	}{
-		{
-			name:         "top-level mount gets temp fallback outside transcode dir",
-			transcodeDir: "/transcode-ram",
-			wantDir:      "/tv-channel-logos",
-			wantFallback: wantFallback,
-		},
-		{
-			name:         "trailing slash on top-level mount is cleaned",
-			transcodeDir: "/transcode-ram/",
-			wantDir:      "/tv-channel-logos",
-			wantFallback: wantFallback,
-		},
-		{
-			name:         "explicit env path disables fallback",
-			envVal:       "/custom/logos/",
-			transcodeDir: "/transcode-ram",
-			wantDir:      "/custom/logos",
-			wantFallback: "",
-		},
-		{
-			name:         "sibling already in temp dir skips duplicate fallback",
-			transcodeDir: filepath.Join(tempRoot, "silo-transcode"),
-			wantDir:      wantFallback,
-			wantFallback: "",
-		},
-		{
-			name:         "transcode dir equal to temp dir does not nest fallback inside transcode dir",
-			transcodeDir: tempRoot,
-			wantDir:      filepath.Join(filepath.Dir(tempRoot), "tv-channel-logos"),
-			wantFallback: "",
-		},
+	resolve := func(dirEnv, name, transcodeDir string) (string, string) {
+		dir, fallbackFn := liveTVImageConfig(dirEnv, name, transcodeDir)
+		if fallbackFn == nil {
+			return dir, ""
+		}
+		return dir, fallbackFn()
 	}
 
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			t.Setenv(ChannelLogoDirEnv, tc.envVal)
-			gotDir, gotFallback := liveTVImageDirs(ChannelLogoDirEnv, "tv-channel-logos", tc.transcodeDir)
-			if gotDir != tc.wantDir || gotFallback != tc.wantFallback {
-				t.Errorf("liveTVImageDirs(%q) = (%q, %q), want (%q, %q)",
-					tc.transcodeDir, gotDir, gotFallback, tc.wantDir, tc.wantFallback)
+	for _, cache := range []struct {
+		env  string
+		name string
+	}{
+		{ChannelLogoDirEnv, "tv-channel-logos"},
+		{ProgramImageDirEnv, "tv-program-images"},
+	} {
+		t.Run(cache.name, func(t *testing.T) {
+			wantFallback := filepath.Join(tempRoot, cache.name)
+			cases := []struct {
+				name         string
+				envVal       string
+				transcodeDir string
+				wantDir      string
+				wantFallback string
+			}{
+				{
+					name:         "top-level mount gets temp fallback outside transcode dir",
+					transcodeDir: "/transcode-ram",
+					wantDir:      "/" + cache.name,
+					wantFallback: wantFallback,
+				},
+				{
+					name:         "trailing slash on top-level mount is cleaned",
+					transcodeDir: "/transcode-ram/",
+					wantDir:      "/" + cache.name,
+					wantFallback: wantFallback,
+				},
+				{
+					name:         "explicit env path disables fallback",
+					envVal:       "/custom/cache/",
+					transcodeDir: "/transcode-ram",
+					wantDir:      "/custom/cache",
+					wantFallback: "",
+				},
+				{
+					name:         "explicit env path preserves trailing spaces verbatim",
+					envVal:       "/custom/cache ",
+					transcodeDir: "/transcode-ram",
+					wantDir:      "/custom/cache ",
+					wantFallback: "",
+				},
+				{
+					name:         "sibling already in temp dir skips duplicate fallback",
+					transcodeDir: filepath.Join(tempRoot, "silo-transcode"),
+					wantDir:      wantFallback,
+					wantFallback: "",
+				},
+				{
+					name:         "transcode dir equal to temp dir does not nest fallback inside transcode dir",
+					transcodeDir: tempRoot,
+					wantDir:      filepath.Join(filepath.Dir(tempRoot), cache.name),
+					wantFallback: "",
+				},
+			}
+
+			for _, tc := range cases {
+				t.Run(tc.name, func(t *testing.T) {
+					t.Setenv(cache.env, tc.envVal)
+					gotDir, gotFallback := resolve(cache.env, cache.name, tc.transcodeDir)
+					if gotDir != tc.wantDir || gotFallback != tc.wantFallback {
+						t.Errorf("liveTVImageConfig(%q, %q, %q) = (%q, %q), want (%q, %q)",
+							cache.env, cache.name, tc.transcodeDir, gotDir, gotFallback, tc.wantDir, tc.wantFallback)
+					}
+				})
 			}
 		})
 	}
+
+	t.Run("relative transcode dir and absolute TMPDIR pointing to it suppresses fallback", func(t *testing.T) {
+		base := t.TempDir()
+		absTranscode := filepath.Join(base, "transcode-ram")
+		if err := os.MkdirAll(absTranscode, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		t.Chdir(base)
+		for _, cache := range []struct{ env, name string }{
+			{ChannelLogoDirEnv, "tv-channel-logos"},
+			{ProgramImageDirEnv, "tv-program-images"},
+		} {
+			t.Setenv(cache.env, "")
+			t.Setenv("TMPDIR", absTranscode)
+			_, gotFallback := resolve(cache.env, cache.name, "transcode-ram")
+			if gotFallback != "" {
+				t.Errorf("%s: relative transcode dir with matching absolute TMPDIR got fallback %q, want empty", cache.name, gotFallback)
+			}
+			// Absent leaf transcode dir with absolute TMPDIR pointing to the same absent path.
+			absAbsent := filepath.Join(base, "absent-transcode")
+			t.Setenv("TMPDIR", absAbsent)
+			_, gotAbsent := resolve(cache.env, cache.name, filepath.Join(".", "absent-transcode"))
+			if gotAbsent != "" {
+				t.Errorf("%s: absent relative transcode dir with matching absolute TMPDIR got fallback %q, want empty", cache.name, gotAbsent)
+			}
+		}
+	})
+
+	t.Run("symlink aliases suppress fallback inside transcode dir including absent leaves", func(t *testing.T) {
+		base := t.TempDir()
+		realTranscode := filepath.Join(base, "real-transcode")
+		if err := os.MkdirAll(realTranscode, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		linkTranscode := filepath.Join(base, "link-transcode")
+		if err := os.Symlink(realTranscode, linkTranscode); err != nil {
+			t.Fatal(err)
+		}
+		linkTmp := filepath.Join(base, "link-tmp")
+		if err := os.Symlink(realTranscode, linkTmp); err != nil {
+			t.Fatal(err)
+		}
+		// Symlinked parent directory with an absent transcode leaf under it.
+		realParent := filepath.Join(base, "real-parent")
+		if err := os.MkdirAll(realParent, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		linkParent := filepath.Join(base, "link-parent")
+		if err := os.Symlink(realParent, linkParent); err != nil {
+			t.Fatal(err)
+		}
+
+		aliasCases := []struct {
+			name         string
+			transcodeDir string
+			tmpDir       string
+		}{
+			{
+				name:         "transcode symlink to TMPDIR",
+				transcodeDir: linkTranscode,
+				tmpDir:       realTranscode,
+			},
+			{
+				name:         "TMPDIR symlink to transcode dir",
+				transcodeDir: realTranscode,
+				tmpDir:       linkTmp,
+			},
+			{
+				name:         "absent leaf under symlinked parent",
+				transcodeDir: filepath.Join(linkParent, "transcode-ram"),
+				tmpDir:       filepath.Join(realParent, "transcode-ram"),
+			},
+		}
+
+		for _, tc := range aliasCases {
+			t.Run(tc.name, func(t *testing.T) {
+				t.Setenv("TMPDIR", tc.tmpDir)
+				for _, cache := range []struct{ env, name string }{
+					{ChannelLogoDirEnv, "tv-channel-logos"},
+					{ProgramImageDirEnv, "tv-program-images"},
+				} {
+					t.Setenv(cache.env, "")
+					_, gotFallback := resolve(cache.env, cache.name, tc.transcodeDir)
+					if gotFallback != "" {
+						t.Errorf("%s: symlink alias (%q vs %q) got fallback %q, want empty",
+							cache.name, tc.transcodeDir, tc.tmpDir, gotFallback)
+					}
+				}
+			})
+		}
+	})
 }
 
 // When the transcode directory's parent cannot be written (as with a top-level
@@ -186,7 +301,7 @@ func TestLiveTVImagesFallBackWhenTranscodeParentIsUnwritable(t *testing.T) {
 		}
 	})
 
-	t.Run("writable parent preserves sibling cache without creating fallback", func(t *testing.T) {
+	t.Run("writable parent preserves sibling caches without creating fallback", func(t *testing.T) {
 		parent := t.TempDir()
 		transcodeDir := filepath.Join(parent, "transcode")
 		if err := os.MkdirAll(transcodeDir, 0o700); err != nil {
@@ -202,48 +317,155 @@ func TestLiveTVImagesFallBackWhenTranscodeParentIsUnwritable(t *testing.T) {
 		if err := buildLiveTVLogos(deps, core); err != nil {
 			t.Fatal(err)
 		}
+		if err := buildLiveTVProgramImages(deps, core); err != nil {
+			t.Fatal(err)
+		}
 		if err := startLiveTVLogos(t.Context(), core); err != nil {
 			t.Fatal(err)
 		}
-		t.Cleanup(func() { _ = closeLiveTVLogos(context.Background(), core) })
+		if err := startLiveTVProgramImages(t.Context(), core); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() {
+			_ = closeLiveTVLogos(context.Background(), core)
+			_ = closeLiveTVProgramImages(context.Background(), core)
+		})
 
-		if core.logos == nil {
-			t.Fatal("logos did not start with writable parent")
+		if core.logos == nil || core.programImages == nil {
+			t.Fatalf("expected both caches to start with writable parent, got logos=%v programImages=%v", core.logos != nil, core.programImages != nil)
 		}
-		if _, err := os.Stat(filepath.Join(parent, "tv-channel-logos")); err != nil {
-			t.Errorf("sibling cache was not used: %v", err)
-		}
-		if _, err := os.Stat(filepath.Join(fallbackRoot, "tv-channel-logos")); !os.IsNotExist(err) {
-			t.Errorf("fallback cache should not be created when sibling works")
+		for _, name := range []string{"tv-channel-logos", "tv-program-images"} {
+			if _, err := os.Stat(filepath.Join(parent, name)); err != nil {
+				t.Errorf("sibling cache %q was not used: %v", name, err)
+			}
+			if _, err := os.Stat(filepath.Join(fallbackRoot, name)); !os.IsNotExist(err) {
+				t.Errorf("fallback cache %q should not be created when sibling works", name)
+			}
 		}
 	})
 
-	t.Run("explicit env dir does not fall back when unwritable", func(t *testing.T) {
-		parent := filepath.Join(t.TempDir(), "ro-explicit")
-		if err := os.MkdirAll(parent, 0o500); err != nil {
-			t.Fatal(err)
-		}
-		t.Cleanup(func() { _ = os.Chmod(parent, 0o700) })
-
+	t.Run("explicit env dirs preserve trailing spaces and do not fall back when unwritable", func(t *testing.T) {
+		writableBase := t.TempDir()
+		logoTrailing := filepath.Join(writableBase, "logos ")
+		progTrailing := filepath.Join(writableBase, "programs ")
 		fallbackRoot := t.TempDir()
 		t.Setenv("TMPDIR", fallbackRoot)
-		t.Setenv(ChannelLogoDirEnv, filepath.Join(parent, "logos"))
+		t.Setenv(ChannelLogoDirEnv, logoTrailing)
+		t.Setenv(ProgramImageDirEnv, progTrailing)
 
 		core := &liveTV{}
 		deps := newDeps(t, "/transcode-ram")
 		if err := buildLiveTVLogos(deps, core); err != nil {
 			t.Fatal(err)
 		}
+		if err := buildLiveTVProgramImages(deps, core); err != nil {
+			t.Fatal(err)
+		}
 		if err := startLiveTVLogos(t.Context(), core); err != nil {
 			t.Fatal(err)
 		}
-		t.Cleanup(func() { _ = closeLiveTVLogos(context.Background(), core) })
-
-		if core.logos != nil {
-			t.Fatal("explicit unwritable cache dir should not fall back")
+		if err := startLiveTVProgramImages(t.Context(), core); err != nil {
+			t.Fatal(err)
 		}
-		if _, err := os.Stat(filepath.Join(fallbackRoot, "tv-channel-logos")); !os.IsNotExist(err) {
-			t.Errorf("fallback cache should not be created when explicit env dir is set")
+		t.Cleanup(func() {
+			_ = closeLiveTVLogos(context.Background(), core)
+			_ = closeLiveTVProgramImages(context.Background(), core)
+		})
+
+		if core.logos == nil || core.programImages == nil {
+			t.Fatalf("expected both explicit trailing-space dirs to start, got logos=%v programImages=%v", core.logos != nil, core.programImages != nil)
+		}
+		if _, err := os.Stat(logoTrailing); err != nil {
+			t.Errorf("explicit trailing-space logo dir was not created verbatim: %v", err)
+		}
+		if _, err := os.Stat(progTrailing); err != nil {
+			t.Errorf("explicit trailing-space program dir was not created verbatim: %v", err)
+		}
+		if _, err := os.Stat(strings.TrimSpace(logoTrailing)); !os.IsNotExist(err) {
+			t.Errorf("trimmed logo dir should not be created")
+		}
+		if _, err := os.Stat(strings.TrimSpace(progTrailing)); !os.IsNotExist(err) {
+			t.Errorf("trimmed program dir should not be created")
+		}
+
+		roParent := filepath.Join(t.TempDir(), "ro-explicit")
+		if err := os.MkdirAll(roParent, 0o500); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = os.Chmod(roParent, 0o700) })
+
+		t.Setenv(ChannelLogoDirEnv, filepath.Join(roParent, "logos "))
+		t.Setenv(ProgramImageDirEnv, filepath.Join(roParent, "programs "))
+		coreRO := &liveTV{}
+		if err := buildLiveTVLogos(deps, coreRO); err != nil {
+			t.Fatal(err)
+		}
+		if err := buildLiveTVProgramImages(deps, coreRO); err != nil {
+			t.Fatal(err)
+		}
+		if err := startLiveTVLogos(t.Context(), coreRO); err != nil {
+			t.Fatal(err)
+		}
+		if err := startLiveTVProgramImages(t.Context(), coreRO); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() {
+			_ = closeLiveTVLogos(context.Background(), coreRO)
+			_ = closeLiveTVProgramImages(context.Background(), coreRO)
+		})
+
+		if coreRO.logos != nil || coreRO.programImages != nil {
+			t.Fatalf("explicit unwritable cache dirs should not fall back, got logos=%v programImages=%v", coreRO.logos != nil, coreRO.programImages != nil)
+		}
+		for _, name := range []string{"tv-channel-logos", "tv-program-images"} {
+			if _, err := os.Stat(filepath.Join(fallbackRoot, name)); !os.IsNotExist(err) {
+				t.Errorf("fallback cache %q should not be created when explicit env dir is set", name)
+			}
+		}
+	})
+
+	t.Run("relative transcode dir with TMPDIR aliasing it never creates caches inside transcode dir", func(t *testing.T) {
+		parent := filepath.Join(t.TempDir(), "ro-rel-parent")
+		transcodeDir := filepath.Join(parent, "transcode-ram")
+		if err := os.MkdirAll(transcodeDir, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Chmod(parent, 0o500); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = os.Chmod(parent, 0o700) })
+
+		t.Chdir(parent)
+		t.Setenv("TMPDIR", transcodeDir)
+		t.Setenv(ChannelLogoDirEnv, "")
+		t.Setenv(ProgramImageDirEnv, "")
+
+		core := &liveTV{}
+		deps := newDeps(t, "transcode-ram")
+		if err := buildLiveTVLogos(deps, core); err != nil {
+			t.Fatal(err)
+		}
+		if err := buildLiveTVProgramImages(deps, core); err != nil {
+			t.Fatal(err)
+		}
+		if err := startLiveTVLogos(t.Context(), core); err != nil {
+			t.Fatal(err)
+		}
+		if err := startLiveTVProgramImages(t.Context(), core); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() {
+			_ = closeLiveTVLogos(context.Background(), core)
+			_ = closeLiveTVProgramImages(context.Background(), core)
+		})
+
+		if core.logos != nil || core.programImages != nil {
+			t.Fatalf("caches must not fall back inside transcode dir, got logos=%v programImages=%v", core.logos != nil, core.programImages != nil)
+		}
+		for _, name := range []string{"tv-channel-logos", "tv-program-images"} {
+			if _, err := os.Stat(filepath.Join(transcodeDir, name)); !os.IsNotExist(err) {
+				t.Errorf("cache %q was created inside transcode dir", name)
+			}
 		}
 	})
 }
