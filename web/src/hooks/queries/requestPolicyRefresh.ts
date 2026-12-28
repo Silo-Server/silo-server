@@ -4,6 +4,11 @@ import { profileKeys, requestKeys } from "./keys";
 
 const policyReadOrders = new WeakMap<QueryClient, number>();
 
+export interface RequestPolicyRead {
+  started: number;
+  completed: number;
+}
+
 // Order reads when they start and local writes when the server confirms them.
 // Profile timestamps have second precision and responses can arrive out of order.
 export function nextRequestPolicyOrder(client: QueryClient): number {

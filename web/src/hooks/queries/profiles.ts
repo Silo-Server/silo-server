@@ -18,6 +18,7 @@ import {
   cancelHouseholdProfileRead,
   invalidateRequestPolicy,
   nextRequestPolicyOrder,
+  type RequestPolicyRead,
 } from "./requestPolicyRefresh";
 import { toast } from "sonner";
 import { t, useAppLanguage } from "@/i18n";
@@ -71,7 +72,7 @@ export interface ProfileList {
   /** Read and observation orders for the active block, plus the latest allowed record. */
   requestPolicy?: Record<
     string,
-    { blockOrder?: number; blockObservedOrder?: number; allowedOrder?: number }
+    { blockOrder?: number; blockRead?: RequestPolicyRead; allowedRead?: RequestPolicyRead }
   >;
   /** Latest successful local save started for each profile in this cache. */
   profileSaveOrders?: Record<string, number>;
@@ -184,8 +185,7 @@ export async function listProfiles(signal?: AbortSignal): Promise<ProfileList> {
 function rememberRequestPolicy(
   list: ProfileList,
   previous: ProfileList | undefined,
-  order: number,
-  observedOrder: number,
+  read: RequestPolicyRead,
   confirmedBlockId?: string,
 ): ProfileList {
   const requestPolicy: NonNullable<ProfileList["requestPolicy"]> = {};
@@ -206,12 +206,12 @@ function rememberRequestPolicy(
       requestPolicy[profile.id] =
         !changed && profile.id !== confirmedBlockId && prior?.blockOrder !== undefined
           ? prior
-          : { blockOrder: order, blockObservedOrder: observedOrder };
+          : { blockOrder: read.started, blockRead: read };
     } else {
       // Conversely, status may have seen a block that the list missed.
       requestPolicy[profile.id] = {
         blockOrder: prior?.blockOrder,
-        allowedOrder: changed ? observedOrder : prior?.allowedOrder,
+        allowedRead: changed ? read : prior?.allowedRead,
       };
     }
     return profile;
@@ -223,14 +223,13 @@ async function readHouseholdProfiles(
   client: QueryClient,
   signal: AbortSignal,
 ): Promise<ProfileList> {
-  const order = nextRequestPolicyOrder(client);
+  const started = nextRequestPolicyOrder(client);
   const list = await listProfiles(signal);
   const previous = client.getQueryData<ProfileList>(profileKeys.list());
   return rememberRequestPolicy(
     { ...list, profileSaveOrders: previous?.profileSaveOrders },
     previous,
-    order,
-    nextRequestPolicyOrder(client),
+    { started, completed: nextRequestPolicyOrder(client) },
   );
 }
 
@@ -269,8 +268,7 @@ export function cacheHouseholdProfile(
         max_profiles: current?.max_profiles ?? null,
       },
       current,
-      order,
-      order,
+      { started: order, completed: order },
       confirmedBlock ? updated.id : undefined,
     ),
   );

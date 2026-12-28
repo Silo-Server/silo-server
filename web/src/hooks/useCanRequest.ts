@@ -3,6 +3,7 @@ import { useEffect } from "react";
 import { IncompleteProfileRequestListError } from "@/api/v2/requests";
 import { useOptionalAuth } from "@/hooks/useAuth";
 import { useProfiles } from "@/hooks/queries/profiles";
+import type { RequestPolicyRead } from "@/hooks/queries/requestPolicyRefresh";
 import {
   HUB_REQUESTS,
   useConfirmRequestsPolicy,
@@ -78,10 +79,10 @@ export function useRequestsAccess(options?: Parameters<typeof useRequestFeatureS
     policy.blockOrder > readOrder;
   // Keep confirmed restrictions until status verifies a household unblock.
   const effectiveAccess: RequestsAccess = hasNewerBlock ? "blocked" : access;
-  let observationOrder: number | undefined;
-  if (effectiveAccess === "blocked") observationOrder = policy?.allowedOrder;
-  else if (effectiveAccess === "allowed") observationOrder = policy?.blockObservedOrder;
-  useConfirmRequestsPolicy(status, options?.enabled !== false ? observationOrder : undefined);
+  let observation: RequestPolicyRead | undefined;
+  if (effectiveAccess === "blocked") observation = policy?.allowedRead;
+  else if (effectiveAccess === "allowed") observation = policy?.blockRead;
+  useConfirmRequestsPolicy(status, options?.enabled !== false ? observation : undefined);
   return { access: effectiveAccess, status };
 }
 

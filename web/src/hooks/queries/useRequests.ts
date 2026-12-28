@@ -45,7 +45,7 @@ import type {
 import { tmdbPageCount } from "@/lib/mediaRequests";
 import { useUnavailableEpisodesAvailable } from "./catalogRead";
 import { adminKeys, requestKeys, watchlistKeys } from "./keys";
-import { nextRequestPolicyOrder } from "./requestPolicyRefresh";
+import { nextRequestPolicyOrder, type RequestPolicyRead } from "./requestPolicyRefresh";
 
 export const REQUESTS_STALE_TIME = 30_000;
 const DISCOVER_BRAND_STALE_TIME = 24 * 60 * 60 * 1000;
@@ -117,7 +117,7 @@ export function useRequestsPerson(): string | null {
   return personId(auth?.user ?? null, auth?.profile ?? null);
 }
 
-const statusReadCompletions = new WeakMap<Query, number>();
+const statusReads = new WeakMap<Query, RequestPolicyRead>();
 
 export function useRequestFeatureStatus(
   options: { enabled?: boolean; refetchOnMount?: boolean; refetchOnWindowFocus?: boolean } = {},
@@ -134,7 +134,7 @@ export function useRequestFeatureStatus(
         return { ...(await v2("GET /api/v2/requests/status", { signal })), readOrder };
       } finally {
         if (query && !signal.aborted) {
-          statusReadCompletions.set(query, nextRequestPolicyOrder(client));
+          statusReads.set(query, { started: readOrder, completed: nextRequestPolicyOrder(client) });
         }
       }
     },
@@ -146,19 +146,21 @@ export function useRequestFeatureStatus(
 
 export function useConfirmRequestsPolicy(
   { fetchStatus, refetch }: ReturnType<typeof useRequestFeatureStatus>,
-  observationOrder: number | undefined,
+  observation: RequestPolicyRead | undefined,
 ) {
   const person = useRequestsPerson();
   const client = useQueryClient();
   useEffect(() => {
-    if (observationOrder === undefined || fetchStatus !== "idle") return;
+    if (!observation || fetchStatus !== "idle") return;
     const query = client.getQueryCache().find({ queryKey: requestKeys.statusFor(person) });
-    // A check that was already running can finish after the observation.
-    // Share that completion across observers, even when the check fails.
-    if (query && (statusReadCompletions.get(query) ?? 0) < observationOrder) {
+    if (!query) return;
+    const check = statusReads.get(query);
+    // Paired reads can share a check, but a status read that started before
+    // this household read may still describe the previous policy.
+    if (!check || check.started < observation.started || check.completed < observation.completed) {
       void refetch({ cancelRefetch: false });
     }
-  }, [client, fetchStatus, observationOrder, person, refetch]);
+  }, [client, fetchStatus, observation, person, refetch]);
 }
 
 /**

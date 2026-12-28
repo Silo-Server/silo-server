@@ -722,6 +722,54 @@ describe("Requests while access is checked", () => {
   });
 
   it.each([
+    ["status started first", true],
+    ["the household read started first", false],
+  ])("reconciles an unblock during paired reads when %s", async (_, statusFirst) => {
+    answer(PROFILES, household(false, "2026-12-28T00:00:00Z"));
+    answer(STATUS, profileBlocked);
+    answer(MINE, { items: ownRequests });
+    const app = load("/real-hub");
+    await screen.findByText(BLOCKED_HUB);
+    await waitFor(() =>
+      expect(app.queryClient.getQueryState(profileKeys.list())?.status).toBe("success"),
+    );
+
+    const readsBefore = mocks.statusReads;
+    const blockedStatus = hold(STATUS);
+    const householdRead = hold(PROFILES);
+    const refreshStatus = () =>
+      app.queryClient.invalidateQueries({ queryKey: requestKeys.status() });
+    const refreshHousehold = () =>
+      app.queryClient.invalidateQueries({ queryKey: profileKeys.list() });
+    act(() => {
+      if (statusFirst) {
+        void refreshStatus();
+        void refreshHousehold();
+      } else {
+        void refreshHousehold();
+        void refreshStatus();
+      }
+    });
+    await waitFor(() => expect(mocks.statusReads).toBe(readsBefore + 1));
+    await act(async () => householdRead.answer(household(true, "2026-12-28T00:00:01Z")));
+    expect(screen.getByText(BLOCKED_HUB)).toBeInTheDocument();
+
+    const fresh = hold(STATUS);
+    await act(async () => blockedStatus.answer(profileBlocked));
+    if (statusFirst) {
+      await waitFor(() => expect(mocks.statusReads).toBe(readsBefore + 2));
+      expect(screen.queryByText("Discover")).not.toBeInTheDocument();
+      await act(async () => fresh.answer(allowed));
+      expect(await screen.findByText("Discover")).toBeInTheDocument();
+      expect(screen.getByText("search offers requests")).toBeInTheDocument();
+    } else {
+      expect(screen.getByText(BLOCKED_HUB)).toBeInTheDocument();
+    }
+    await act(refreshHousehold);
+    expect(mocks.statusReads).toBe(readsBefore + (statusFirst ? 2 : 1));
+  });
+
+  it.each([
     ["confirms the block", profileBlocked],
     ["confirms access", allowed],
     ["fails", undefined],
