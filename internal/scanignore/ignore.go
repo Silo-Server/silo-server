@@ -158,7 +158,8 @@ func FileIgnored(file, root string) (bool, error) {
 // FileFilter reuses the inherited rules for files in the same directory
 // during one batch. A nested library can have different rules for that
 // directory, so the configured root is part of the key. A directory that
-// cannot be read stays unreadable for the batch.
+// cannot be read stays unreadable for the batch. An entry without a directory
+// records that something under the root did not answer in time.
 type FileFilter map[directory]fileRules
 
 type directory struct{ root, dir string }
@@ -168,18 +169,30 @@ type fileRules struct {
 	err     error
 }
 
-// FileIgnored is the package's FileIgnored for one file of a batch, except that
-// a directory which does not answer in time counts as unreadable. Library
-// cleanup must finish even when the storage is on a hung mount.
+// FileIgnored is the package's FileIgnored for one file of a batch, for cleanup
+// that must finish even when the storage is gone or on a hung mount. A
+// directory that is missing or does not answer in time counts as unreadable.
 func (f FileFilter) FileIgnored(ctx context.Context, file, root string) (bool, error) {
-	return f.fileIgnored(ctx, file, root, ignoreFileEntries)
+	return f.fileIgnored(ctx, file, root, func(dir string) ([]fs.DirEntry, error) {
+		entries, err := ignoreFileEntries(dir)
+		if err == nil && len(entries) == 0 {
+			// Below a lost mount every ignore file looks absent.
+			_, err = fspath.Stat(dir)
+		}
+		return entries, err
+	})
 }
 
 func (f FileFilter) fileIgnored(ctx context.Context, file, root string, listDir func(string) ([]fs.DirEntry, error)) (bool, error) {
 	if file == root {
 		return false, nil
 	}
+	stalled := directory{root: root}
 	_, ignored, err := ancestors(file, root, func(inherited []Rules, dir string) directoryRead {
+		// Every title folder can hang on its own, so wait only once per root.
+		if state, ok := f[stalled]; ok {
+			return directoryRead{fileRules: state}
+		}
 		// Nothing can interrupt a read blocked by a hung mount, so leave it
 		// behind. Allow a spun-down disk the time root probes give a listing.
 		ctx, cancel := context.WithTimeout(ctx, rootcheck.DefaultListTimeout)
@@ -190,7 +203,8 @@ func (f FileFilter) fileIgnored(ctx context.Context, file, root string, listDir 
 		case read := <-done:
 			return read
 		case <-ctx.Done():
-			return directoryRead{fileRules: fileRules{err: fmt.Errorf("read ignore ancestor %s: %w", dir, ctx.Err())}}
+			f[stalled] = fileRules{err: fmt.Errorf("read ignore ancestor %s: %w", dir, ctx.Err())}
+			return directoryRead{fileRules: f[stalled]}
 		}
 	}, true, nil, f)
 	return ignored, err

@@ -24,12 +24,19 @@ type fileLibrary struct {
 	folderID int
 	root     string
 	kind     string
+	// listed is false for an episode file whose episode the library does not
+	// list, though it lists the series.
+	listed bool
 }
 
 func fileLibraries(ctx context.Context, db rowQuerier, filter string, args []any, lock string) ([]fileLibrary, error) {
 	query := `
-		SELECT mf.id, mf.file_path, mil.media_folder_id, p.path, lib.type
-		FROM (SELECT id, file_path, content_id, extra_id, media_folder_id
+		SELECT mf.id, mf.file_path, mil.media_folder_id, p.path, lib.type,
+		       mf.episode_id IS NULL OR EXISTS (
+			SELECT 1 FROM episode_libraries el
+			WHERE el.episode_id = mf.episode_id AND el.media_folder_id = mil.media_folder_id
+		       )
+		FROM (SELECT id, file_path, content_id, episode_id, extra_id, media_folder_id
 			  FROM media_files WHERE ` + filter + `) mf
 		LEFT JOIN media_extras x ON x.content_id = mf.extra_id
 		JOIN media_item_libraries mil ON mil.content_id = COALESCE(x.parent_id, mf.content_id)
@@ -45,7 +52,7 @@ func fileLibraries(ctx context.Context, db rowQuerier, filter string, args []any
 	}
 	choices, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (fileLibrary, error) {
 		var c fileLibrary
-		err := row.Scan(&c.id, &c.path, &c.folderID, &c.root, &c.kind)
+		err := row.Scan(&c.id, &c.path, &c.folderID, &c.root, &c.kind, &c.listed)
 		return c, err
 	})
 	// Only the outermost matching root supplies ignore rules for each library.
@@ -57,8 +64,8 @@ func fileLibraries(ctx context.Context, db rowQuerier, filter string, args []any
 // checkFileLibraries picks the library that takes over each file. It reads
 // ignore rules without holding a connection or any row locks. The first
 // library whose rules admit the file wins. Rules that cannot be read prove
-// nothing, so the file then stays listed in the first such library, as it
-// would after a scan that could not read them.
+// nothing, so the file then goes to the first such library, but never adds an
+// episode there that the rules may exclude.
 func checkFileLibraries(ctx context.Context, choices []fileLibrary) (map[int]int, error) {
 	rules := make(scanignore.FileFilter)
 	destinations := make(map[int]int, len(choices))
@@ -75,7 +82,7 @@ func checkFileLibraries(ctx context.Context, choices []fileLibrary) (map[int]int
 			continue
 		}
 		ignored, err := rules.FileIgnored(ctx, c.path, root)
-		if _, found := destinations[c.id]; ignored || (err != nil && found) {
+		if _, found := destinations[c.id]; ignored || (err != nil && (found || !c.listed)) {
 			continue
 		}
 		destinations[c.id] = c.folderID

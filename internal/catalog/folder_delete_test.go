@@ -203,6 +203,18 @@ func deleteOverlappingLibrary(t *testing.T, replacePath bool) {
 		t.Fatal(err)
 	}
 
+	// Both libraries list the series, but the child lists only one of its
+	// episodes. Its unreadable rules may be what excludes the other.
+	show := prefix + "-show"
+	batchEquivExec(t, pool, `INSERT INTO media_items (content_id, type, title, status, genres) VALUES ($1,'series',$1,'released','{}')`, show)
+	batchEquivExec(t, pool, `INSERT INTO media_item_libraries (content_id, media_folder_id) VALUES ($1,$2), ($1,$3)`, show, parent, child)
+	batchEquivExec(t, pool, `INSERT INTO episodes (content_id, series_id, season_number, episode_number, title)
+		VALUES ($1 || '-listed',$1,1,1,'One'), ($1 || '-unlisted',$1,1,2,'Two')`, show)
+	batchEquivExec(t, pool, `INSERT INTO episode_libraries (episode_id, media_folder_id)
+		VALUES ($1 || '-listed',$2), ($1 || '-unlisted',$2), ($1 || '-listed',$3)`, show, parent, child)
+	batchEquivExec(t, pool, `INSERT INTO media_files (media_folder_id, content_id, episode_id, file_path)
+		SELECT $2, $1, $1 || e, $3 || '/Unavailable/' || e || '.mkv' FROM unnest(ARRAY['-listed','-unlisted']) e`, show, parent, kids)
+
 	// Hold the destination path until cleanup has read the old rules and
 	// is waiting on the path. Folder edits replace even unchanged paths.
 	edit, err := pool.Begin(ctx)
@@ -245,8 +257,8 @@ func deleteOverlappingLibrary(t *testing.T, replacePath bool) {
 	if err := <-done; err != nil {
 		t.Fatal(err)
 	}
-	if stats.MediaFiles != 3 || stats.MediaItemLinks != 2 || stats.OrphanedItems != 1 {
-		t.Errorf("deleted %d files, %d links and %d items, want 3, 2 and 1", stats.MediaFiles, stats.MediaItemLinks, stats.OrphanedItems)
+	if stats.MediaFiles != 4 || stats.MediaItemLinks != 3 || stats.OrphanedItems != 1 {
+		t.Errorf("deleted %d files, %d links and %d items, want 4, 3 and 1", stats.MediaFiles, stats.MediaItemLinks, stats.OrphanedItems)
 	}
 	var kept bool
 	if err := pool.QueryRow(ctx, `SELECT EXISTS (
@@ -281,6 +293,15 @@ func deleteOverlappingLibrary(t *testing.T, replacePath bool) {
 	}
 	if !kept {
 		t.Error("temporarily missing file lost its row or missing state")
+	}
+	var episodes []string
+	if err := pool.QueryRow(ctx, `SELECT array_agg(el.episode_id) FROM episode_libraries el
+		JOIN media_files mf ON mf.episode_id = el.episode_id AND mf.media_folder_id = el.media_folder_id
+		WHERE el.media_folder_id = $1`, child).Scan(&episodes); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(episodes, []string{show + "-listed"}) {
+		t.Errorf("child library lists episodes %v with files, want only the one it listed before", episodes)
 	}
 	var files, titles int
 	if err := pool.QueryRow(ctx, `SELECT
