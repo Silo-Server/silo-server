@@ -1,0 +1,42 @@
+{
+  "count_only": false,
+  "title_count": 2,
+  "movie_count": 1,
+  "series_count": 1,
+  "episode_count": 1,
+  "candidate_count": 2,
+  "truncated": false,
+  "capped": false,
+  "runtime_seconds": 7020,
+  "repeats_after_seconds": 7020,
+  "airtime": [],
+  "from": "2026-01-02T09:00:00.000Z",
+  "to": "2026-01-03T09:00:00.000Z",
+  "slots": [
+    {
+      "kind": "program",
+      "start_at": "2026-01-02T08:50:00.000Z",
+      "end_at": "2026-01-02T10:25:00.000Z",
+      "program_count": 1,
+      "media_item_id": "item-Heat",
+      "media_type": "movie",
+      "title": "Heat",
+      "year": 1995,
+      "content_rating": "R"
+    },
+    {
+      "kind": "program",
+      "start_at": "2026-01-02T10:25:00.000Z",
+      "end_at": "2026-01-02T10:47:00.000Z",
+      "program_count": 1,
+      "media_item_id": "item-Cheers",
+      "media_type": "episode",
+      "title": "Cheers",
+      "subtitle": "Pilot",
+      "season_number": 1,
+      "episode_number": 1,
+      "year": 1995,
+      "content_rating": "R"
+    }
+  ]
+}

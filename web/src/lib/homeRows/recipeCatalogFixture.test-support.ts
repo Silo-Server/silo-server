@@ -9,7 +9,7 @@ import {
 // TestRecipeCatalogMatchesWebFixture keeps it in step with the recipe registry.
 import body from "./__fixtures__/recipeCatalog.v2.json";
 
-const recipeCatalogFixture: RecipeCatalogResponse = recipeCatalogFromV2(
+export const recipeCatalogFixture: RecipeCatalogResponse = recipeCatalogFromV2(
   body as components["schemas"]["RecipeCatalog"],
 );
 

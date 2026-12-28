@@ -195,7 +195,7 @@ func newGooseProvider(sqlDB *sql.DB, migrationFS fs.FS, locker lock.SessionLocke
 		// the scanner's naming.SidecarSubtitleTags. None of these can be
 		// expressed in SQL without duplicating those rules. The invalid index rebuild, the
 		// push attempt key scope, the snapshot scope path indexes and the media
-		// item count index decide per index
+		// item count and playback reference indexes decide per index
 		// whether to drop and build it concurrently, which SQL cannot do outside a
 		// transaction.
 		goose.WithGoMigrations(goMigs...),
@@ -212,6 +212,7 @@ func goMigrations() []*goose.Migration {
 		displayPrefsMoveMigration(),
 		subtitleLanguageBackfillMigration(),
 		invalidIndexRebuildMigration(),
+		historyWitnessIndexMigration(),
 		pushAttemptKeyScopeMigration(),
 		externalSubtitleNameBackfillMigration(),
 		blobGCQueueChapterFileIndexMigration(),
@@ -219,7 +220,9 @@ func goMigrations() []*goose.Migration {
 		isbn13BackfillMigration(),
 		snapshotScopePathIndexesMigration(),
 		mediaIndexTrimMigration(),
+		episodeAirDateIndexMigration(),
 		mediaItemCountIndexMigration(),
+		playbackReferenceIndexesMigration(),
 	}
 }
 
