@@ -448,7 +448,11 @@ interface VideoPlayerProps {
   autoEnterPictureInPicture?: boolean;
   onPlaybackStateChange?: (state: PlayerPlaybackStateChange) => void;
   /** Returns the position when a frame confirms a seek or playback progress. */
-  onFramePosition?: (positionSeconds: number, canAdvance: boolean) => number | undefined;
+  onFramePosition?: (
+    positionSeconds: number,
+    canAdvance: boolean,
+    retainedSeek?: number,
+  ) => number | undefined;
   onPlaybackTransportReady?: (transport: PlayerPlaybackTransport | null) => void;
   /** Called each time a newly loaded transport shows its first frame. */
   onFirstFrame?: () => void;
@@ -3375,20 +3379,20 @@ export function VideoPlayer({
     }
     if (replanTarget !== null) {
       const planStart = toMediaTime(effectiveInitialPosition, planTimelineOffsetRef.current);
-      if (canSeekAnywhereRef.current) {
-        if (!pendingSeekIsHeld()) rememberPendingSeek(replanTarget);
-      } else if (resolvePendingSeekTime(planStart, replanTarget).pendingSeekTime === null) {
-        // The plan's start already settles the seek.
-      } else if (replanningRef.current) {
-        // Another change is already in flight; the stream it brings takes the
-        // seek instead of this one.
+      const needsStream =
+        !canSeekAnywhereRef.current &&
+        resolvePendingSeekTime(planStart, replanTarget).pendingSeekTime !== null;
+      if (canSeekAnywhereRef.current && !pendingSeekIsHeld()) rememberPendingSeek(replanTarget);
+      if (replanningRef.current) {
+        // Keep following the seek through every intermediate stream. A
+        // stream that can take it may play on before the next one arrives.
         replanSeekRef.current = {
           sessionId: sessionIdRef.current,
           revision: planRevision,
           seconds: replanTarget,
-          carriedFrom: planStart,
+          carriedFrom: needsStream ? planStart : undefined,
         };
-      } else {
+      } else if (needsStream) {
         // This stream starts where the replan was asked for and cannot seek
         // anywhere: ask for one anchored at the seek.
         reanchorAtRef.current(replanTarget);
@@ -3954,6 +3958,7 @@ export function VideoPlayer({
         const confirmedPosition = onFramePosition?.(
           position,
           event === "timeupdate" && !video.paused && !video.ended,
+          currentSeek?.seconds,
         );
         // Playback can advance past a local seek before the viewer queues
         // another change. Keep the replacement's start in sync either way.

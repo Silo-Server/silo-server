@@ -366,6 +366,14 @@ describe("seeking during a version switch or audio change", () => {
     });
   }
 
+  function showLocalProgress(video: HTMLVideoElement, target: number, position: number) {
+    video.currentTime = target;
+    showFrame(video, "seeked");
+    showFrame(video);
+    video.currentTime = position;
+    showFrame(video);
+  }
+
   async function beginAudioChange(initial: "direct" | "remux") {
     const remux = remuxPlan();
     const original = directPlan({
@@ -394,11 +402,7 @@ describe("seeking during a version switch or audio change", () => {
     const choose = () => act(() => controls.current!.onQualitySelect("2160p-low"));
     const seekLocally = async () => {
       await act(async () => controls.current!.onSeek(30));
-      video.currentTime = 30;
-      showFrame(video, "seeked");
-      showFrame(video);
-      video.currentTime = 36;
-      showFrame(video);
+      showLocalProgress(video, 30, 36);
     };
     const playIntermediateRemux = async (target: number, frame: number) => {
       const intermediate = { ...remux, plan_id: "audio" };
@@ -414,7 +418,12 @@ describe("seeking during a version switch or audio change", () => {
       video.currentTime = frame - intermediate.timeline.timeline_offset_seconds;
       showFrame(video);
     };
-    const acceptQuality = async (delivery: string, position: number, expected = position) => {
+    const acceptQuality = async (
+      delivery: string,
+      position: number,
+      expected = position,
+      response = quality,
+    ) => {
       const plan = delivery === "remux" ? remux : original;
       const origin = delivery === "remux" ? position - 0.5 : 0;
       const timeline = {
@@ -425,7 +434,9 @@ describe("seeking during a version switch or audio change", () => {
         timeline_offset_seconds: origin,
       };
       await act(async () =>
-        quality.release(jsonResponse(playable("session-1", { ...plan, plan_id: "new", timeline }))),
+        response.release(
+          jsonResponse(playable("session-1", { ...plan, plan_id: "new", timeline })),
+        ),
       );
       await waitFor(() => expect(sessionRef.current?.plan?.plan_id).toBe("new"));
       if (delivery === "direct") {
@@ -433,9 +444,23 @@ describe("seeking during a version switch or audio change", () => {
         fireEvent.loadedMetadata(video);
       }
       expect(video.currentTime + timeline.timeline_offset_seconds).toBe(expected);
-      expect(replans.map(({ body }) => body.operation)).toEqual(["track_change", "quality_change"]);
+      expect(replans.map(({ body }) => body.operation)).toEqual(
+        response === extra
+          ? ["track_change", "quality_change", "quality_change"]
+          : ["track_change", "quality_change"],
+      );
     };
-    return { video, audio, replans, choose, seekLocally, playIntermediateRemux, acceptQuality };
+    return {
+      video,
+      audio,
+      quality,
+      extra,
+      replans,
+      choose,
+      seekLocally,
+      playIntermediateRemux,
+      acceptQuality,
+    };
   }
 
   it.each(
@@ -473,31 +498,78 @@ describe("seeking during a version switch or audio change", () => {
     },
   );
 
+  const seekOrders = ["server", "local before pick", "local after pick"];
+
+  async function seekDuringAudioChange(seek: string) {
+    const change = await beginAudioChange(seek === "server" ? "remux" : "direct");
+    if (seek !== "local before pick") change.choose();
+    if (seek === "server") {
+      act(() => {
+        void controls.current!.onSeek(30);
+      });
+    } else {
+      await change.seekLocally();
+    }
+    if (seek === "local before pick") change.choose();
+    return { ...change, target: seek === "server" ? 30 : 36 };
+  }
+
   it.each(
     ["direct", "remux"].flatMap((delivery) =>
-      ["server", "local before pick", "local after pick"].flatMap((seek) =>
-        [50.04, 52].map((frame) => ({ delivery, seek, frame })),
-      ),
+      seekOrders.flatMap((seek) => [50.04, 52].map((frame) => ({ delivery, seek, frame }))),
     ),
   )(
     "keeps the $seek seek on $delivery when the intermediate remux reaches $frame",
     async ({ delivery, seek, frame }) => {
-      const { choose, seekLocally, playIntermediateRemux, acceptQuality } = await beginAudioChange(
-        seek === "server" ? "remux" : "direct",
-      );
-      if (seek !== "local before pick") choose();
-      if (seek === "server") {
-        act(() => {
-          void controls.current!.onSeek(30);
-        });
-      } else {
-        await seekLocally();
-      }
-      if (seek === "local before pick") choose();
-
-      const target = seek === "server" ? 30 : 36;
+      const { target, playIntermediateRemux, acceptQuality } = await seekDuringAudioChange(seek);
       await playIntermediateRemux(target, frame);
       await acceptQuality(delivery, target);
+    },
+  );
+
+  it.each(seekOrders.flatMap((seek) => [true, false].map((accepted) => ({ seek, accepted }))))(
+    "keeps the $seek seek for a second pick on the intermediate remux (accepted $accepted)",
+    async ({ seek, accepted }) => {
+      const { target, playIntermediateRemux, quality, extra, replans, acceptQuality } =
+        await seekDuringAudioChange(seek);
+      await playIntermediateRemux(target, 52);
+      act(() => controls.current!.onQualitySelect("1080p-medium"));
+      const first = directPlan({
+        plan_id: "first",
+        timeline: {
+          ...directPlan().timeline,
+          source_start_seconds: target,
+          player_start_seconds: target,
+        },
+      });
+      const reply = accepted ? jsonResponse(playable("session-1", first)) : jsonResponse({}, 409);
+      await act(async () => quality.release(reply));
+      await waitFor(() => expect(replans).toHaveLength(3));
+      expect(replans[2]?.body).toMatchObject({
+        quality_preference: "1080p-medium",
+        position_seconds: target,
+      });
+      await acceptQuality("direct", target, target, extra);
+    },
+  );
+
+  it.each(seekOrders)(
+    "follows intermediate direct play after a %s seek through the final quality change",
+    async (seek) => {
+      const { target, audio, video, replans, acceptQuality } = await seekDuringAudioChange(seek);
+      const position = target === 30 ? 36 : 40;
+      const intermediate = directPlan({
+        plan_id: "audio",
+        timeline: { ...directPlan().timeline, source_start_seconds: 50, player_start_seconds: 50 },
+      });
+      await act(async () => audio.release(jsonResponse(playable("session-1", intermediate))));
+      await waitFor(() => expect(replans).toHaveLength(2));
+      expect(replans[1]?.body.position_seconds).toBe(target);
+      video.currentTime = 0;
+      fireEvent.loadedMetadata(video);
+      expect(video.currentTime).toBe(target);
+      showLocalProgress(video, target, position);
+      await acceptQuality("direct", target, position);
     },
   );
 
@@ -557,8 +629,15 @@ describe("seeking during a version switch or audio change", () => {
     },
   );
 
-  async function beginSwitch({ remux = false, holdAudio = true } = {}) {
-    const outgoing = remuxPlan();
+  async function beginSwitch({
+    remux = false,
+    holdAudio = true,
+    outgoingDirect = false,
+    chooseLater = false,
+  } = {}) {
+    const outgoing = outgoingDirect
+      ? directPlan({ available_qualities: remuxPlan().available_qualities })
+      : remuxPlan();
     const replacement = directPlan({
       session_id: "session-2",
       requested_media_file_id: 8,
@@ -584,7 +663,7 @@ describe("seeking during a version switch or audio change", () => {
     const player = renderHarness({ tier: "metered" });
     const video = await startWatching();
     fireEvent.loadedMetadata(video);
-    video.currentTime = 0.5;
+    video.currentTime = outgoingDirect ? 50 : 0.5;
     showFrame(video);
     fireEvent.playing(video);
     if (holdAudio) {
@@ -593,9 +672,9 @@ describe("seeking during a version switch or audio change", () => {
     }
     act(() => sessionRef.current!.switchVersion(8, 50));
     await waitFor(() => expect(starts).toHaveLength(2));
-    video.currentTime = 1.5;
+    video.currentTime = outgoingDirect ? 51 : 1.5;
     showFrame(video);
-    act(() => controls.current!.onQualitySelect("2160p-low"));
+    if (!chooseLater) act(() => controls.current!.onQualitySelect("2160p-low"));
     const requests = () => replans.filter(({ url }) => url.endsWith("/session-2/replan"));
     const adopt = async () => {
       if (holdAudio) player.rerender(createElement(Harness, { tier: "low_data" }));
@@ -614,8 +693,58 @@ describe("seeking during a version switch or audio change", () => {
       showFrame(video);
       fireEvent.playing(video);
     };
-    return { video, adopt, releaseAudio, progress, requests, pick, reply };
+    return { video, adopt, releaseAudio, progress, requests, pick, reply, replacement };
   }
+
+  it.each([
+    { local: true, chooseLater: false, paused: false },
+    { local: true, chooseLater: true, paused: false },
+    { local: true, chooseLater: false, paused: true },
+    { local: true, chooseLater: true, paused: true },
+    { local: false, chooseLater: false, paused: false },
+  ])(
+    "uses the outgoing file's confirmed seek during version startup %j",
+    async ({ local, chooseLater, paused }) => {
+      const { video, adopt, requests, pick, replacement } = await beginSwitch({
+        holdAudio: false,
+        outgoingDirect: local,
+        chooseLater,
+      });
+      await act(async () => controls.current!.onSeek(30));
+      if (local) showLocalProgress(video, 30, 36);
+      else {
+        video.currentTime = 2.5;
+        showFrame(video);
+      }
+      if (paused) {
+        Object.defineProperty(video, "paused", { configurable: true, value: true });
+        fireEvent.pause(video);
+      }
+      if (chooseLater) act(() => controls.current!.onQualitySelect("2160p-low"));
+      await adopt();
+      await waitFor(() => expect(requests()).toHaveLength(1));
+      const position = local ? 36 : 30;
+      expect(requests()[0]?.body).toMatchObject({
+        quality_preference: "2160p-low",
+        position_seconds: position,
+      });
+      const timeline = {
+        ...replacement.timeline,
+        source_start_seconds: position,
+        player_start_seconds: position,
+      };
+      await act(async () =>
+        pick.release(
+          jsonResponse(playable("session-2", { ...replacement, plan_id: "new", timeline })),
+        ),
+      );
+      await waitFor(() => expect(sessionRef.current?.plan?.plan_id).toBe("new"));
+      video.currentTime = 0;
+      fireEvent.loadedMetadata(video);
+      expect(video.currentTime).toBe(position);
+      expect(requests()).toHaveLength(1);
+    },
+  );
 
   it.each([
     { frame: "paused", choice: "unchanged" },

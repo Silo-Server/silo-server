@@ -323,7 +323,11 @@ export interface UsePlaybackSessionResult extends PlaybackSessionState {
   /** Keeps transport state current for output-capability replans. */
   updatePlaybackState: (positionSeconds: number, playing: boolean) => void;
   /** Returns the position when a frame confirms a seek or playback progress. */
-  reportFramePosition: (positionSeconds: number, canAdvance: boolean) => number | undefined;
+  reportFramePosition: (
+    positionSeconds: number,
+    canAdvance: boolean,
+    retainedSeek?: number,
+  ) => number | undefined;
   /**
    * Called when a transport shows its first frame. Reports `first_frame` once
    * per playback attempt, with `first_frame_ms` measured from the viewer's
@@ -2847,7 +2851,7 @@ export function usePlaybackSession(
     const revision = planRevisionRef.current;
     const active =
       planTransportShownRef.current || replanInFlightRef.current?.revision === revision;
-    if (reanchor && active) {
+    if (reanchor && (active || startingRef.current)) {
       replanPositionRef.current = { source: "seek", excludedRevision: revision };
     } else if (
       startingRef.current ||
@@ -2961,10 +2965,11 @@ export function usePlaybackSession(
   );
 
   const reportFramePosition = useCallback(
-    (seconds: number, canAdvance: boolean) => {
+    (seconds: number, canAdvance: boolean, retainedSeek?: number) => {
       const owner = replanPositionRef.current;
+      const starting = startingRef.current;
       if (
-        startingRef.current ||
+        (starting && !owner) ||
         state.planRevision !== planRevisionRef.current ||
         owner?.excludedRevision === state.planRevision ||
         !Number.isFinite(seconds) ||
@@ -2979,15 +2984,23 @@ export function usePlaybackSession(
       const settling =
         last === null && resolvePendingSeekTime(seconds, start).pendingSeekTime === null;
       const advanced = canAdvance && !settling && seconds > (last ?? start);
+      // A local seek can land before another pick queues, or on a new
+      // transport while a second change is still in flight.
+      const target = owner?.source === "seek" ? playbackPositionRef.current : retainedSeek;
       const reachedTarget =
-        owner?.source === "seek" &&
-        resolvePendingSeekTime(seconds, playbackPositionRef.current).pendingSeekTime === null;
+        target !== undefined &&
+        (owner?.source !== "playback" || last === null) &&
+        resolvePendingSeekTime(seconds, target).pendingSeekTime === null;
+      // During a version switch, only a local seek that actually landed
+      // gives the outgoing file a clock the replacement should follow.
+      if (starting && owner?.source === "seek" && !reachedTarget) return;
       const confirmed = advanced || reachedTarget;
-      if (owner || pendingReplanRef.current) {
+      const retain = !!starting || !!pendingReplanRef.current || retainedSeek !== undefined;
+      if (owner || retain) {
         if (!confirmed) return;
         playbackPositionRef.current = seconds;
         awaitingInitialPlayerPositionRef.current = false;
-        replanPositionRef.current = pendingReplanRef.current ? { source: "playback" } : null;
+        replanPositionRef.current = retain ? { source: "playback" } : null;
       }
       lastFramePositionRef.current = seconds;
       return confirmed ? seconds : undefined;
