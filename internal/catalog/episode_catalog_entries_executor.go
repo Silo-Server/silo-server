@@ -425,6 +425,55 @@ func (e *QueryExecutor) episodeCatalogUserStateQuery(
 	}, true, nil
 }
 
+// episodeFileCursorPlan orders a single library by the same direct-file
+// maxima as mediaFileSortJoin. The offset page's maxima also include files
+// spanning an episode and ignore nonpositive bitrates. File and time rules
+// can likewise differ, so leave those definitions on the general relation.
+func (e *QueryExecutor) episodeFileCursorPlan(def QueryDefinition, access AccessFilter, limit int) (previewPagePlan, bool, error) {
+	// Match the expression indexes. Both overrides can be NULL.
+	var key string
+	switch def.Sort.Field {
+	case querySortBitrate:
+		key = "CASE WHEN ece.file_sort_override THEN ece.direct_bitrate ELSE ece.max_bitrate END"
+	case querySortResolution:
+		key = "CASE WHEN ece.file_sort_override THEN ece.direct_resolution_rank ELSE ece.max_resolution_rank END"
+	default:
+		return previewPagePlan{}, false, nil
+	}
+	if !e.usesEpisodeCatalogQueries() || e.SourceCTE != "" || e.InlineRulePredicates ||
+		(def.MediaScope != "" && !isEpisodeCatalogScope(def.MediaScope)) ||
+		(e.BaseRelationSQL != "" && e.BaseRelationSQL != episodeCatalogBaseRelation) {
+		return previewPagePlan{}, false, nil
+	}
+	for _, group := range def.Groups {
+		for _, rule := range group.Rules {
+			if slices.Contains(episodeCatalogTitleDeclinedFields, rule.Field) {
+				return previewPagePlan{}, false, nil
+			}
+		}
+	}
+	q, ok, err := e.episodeCatalogEntriesQuery(def, access)
+	if err != nil || !ok || q.empty {
+		return previewPagePlan{}, false, err
+	}
+	dir := cursorSQLDescending
+	if def.Sort.Order == querySortAsc {
+		dir = cursorSQLAscending
+	}
+	return previewPagePlan{
+		episodeFilePage: true,
+		fromClausePaged: fmt.Sprintf("FROM (SELECT ece.episode_id, ece.sort_key, %s AS file_key %s %s) ece", key, q.from, q.readWhere(limit+1)),
+		args:            q.args,
+		limit:           limit,
+		orderBy:         "ORDER BY ece.file_key " + dir + " NULLS LAST, ece.sort_key ASC, ece.episode_id ASC",
+		cursorTerms: []queryCursorTerm{
+			{expression: "ece.file_key", kind: cursorKindNumber, descending: dir == cursorSQLDescending, nullsLast: true, sqlType: "integer"},
+			{expression: "ece.sort_key", kind: cursorKindText, notNull: true},
+			{expression: "ece.episode_id", kind: cursorKindText, notNull: true},
+		},
+	}, true, nil
+}
+
 func (e *QueryExecutor) episodeCatalogEntriesQuery(def QueryDefinition, access AccessFilter) (episodeCatalogQuery, bool, error) {
 	def = def.Normalize()
 	effectiveScope := e.Scope

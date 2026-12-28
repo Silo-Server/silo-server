@@ -184,7 +184,7 @@ func cursorSeekSQL(terms []queryCursorTerm, after *QueryCursor, start int) (stri
 const cursorPageMax = 200
 
 // Only the cursor page reader can skip the count, run the stream with JIT off
-// and give a date-added episode page its own form. Opt in on a copy so counts,
+// and give an episode page its own form. Opt in on a copy so counts,
 // seeks, membership queries and previews sharing the executor keep the general
 // plan.
 func (e *QueryExecutor) forCursorPage() *QueryExecutor {
@@ -233,11 +233,11 @@ func (e *QueryExecutor) prepareCursorPagePlan(ctx context.Context, def QueryDefi
 	return plan, consumed, false, nil
 }
 
-// PreviewCursorPage uses a SQL keyset, including the identity tie breaker. Its
-// rows intentionally use the general episode relation until optimized
-// projections expose exactly the same typed tuple; its total is Count's,
-// except on a streamed date-viewed page, which reports an estimate, exact only
-// when the first page holds the whole result. Page rows and optional count share
+// PreviewCursorPage uses a SQL keyset, including the identity tie breaker.
+// Episode optimizations preserve the general relation's typed tuple.
+// The total is Count's, except on a streamed date-viewed page, which reports
+// an estimate, exact only when the first page holds the whole result.
+// Page rows and optional count share
 // one database snapshot; later pages observe live updates, not a retained snapshot.
 func (e *QueryExecutor) PreviewCursorPage(ctx context.Context, def QueryDefinition, access AccessFilter, limit int, after *QueryCursor, includeTotal bool) (QueryCursorPage, error) {
 	plan, consumed, empty, err := e.forCursorPage().prepareCursorPagePlan(ctx, def, access, limit, after)
@@ -410,6 +410,17 @@ func (p previewPagePlan) cursorSQLWithColumns(after *QueryCursor, baseColumns st
 		queryLimit = min(queryLimit, p.maxResults)
 	}
 	args = append(args, queryLimit)
+	if p.episodeFilePage {
+		// Keep the wide episode rows out of the sort, including when a
+		// selective rule makes a filter index cheaper than the order index.
+		return fmt.Sprintf(`WITH page AS MATERIALIZED (
+	SELECT * %s %s %s LIMIT $%d
+)
+SELECT %s FROM page ece
+JOIN LATERAL (SELECT * FROM %s OFFSET 0) mi ON true
+%s`, p.fromClausePaged, andWhere("", seek), p.orderBy, len(args),
+			columns, fmt.Sprintf(episodeCatalogSelectBody, "e.content_id = ece.episode_id"), p.orderBy), args, nil
+	}
 	if p.shows != nil {
 		dateSeek := ""
 		if after != nil {

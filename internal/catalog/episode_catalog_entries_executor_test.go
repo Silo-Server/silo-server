@@ -75,6 +75,29 @@ func TestEpisodeCursorPageFormByDateAddedInOneLibrary(t *testing.T) {
 	}
 }
 
+func TestEpisodeFileCursorPageAvoidsLibraryFileAggregate(t *testing.T) {
+	executor := (&QueryExecutor{Scope: "episode"}).forCursorPage()
+	for _, field := range []string{"bitrate", "resolution"} {
+		def := QueryDefinition{MediaScope: "episode", LibraryIDs: []int{5}, Sort: QuerySort{Field: field, Order: "desc"}}
+		for _, rules := range [][]QueryRule{nil, {{Field: "year", Op: "is", Value: 1949}}} {
+			if rules != nil {
+				def.Groups = []QueryGroup{{Match: "all", Rules: rules}}
+			}
+			plan, err := executor.buildPreviewPagePlan(def, AccessFilter{}, 60, 0)
+			if err != nil {
+				t.Fatal(err)
+			}
+			sql, _, err := plan.cursorSQL(nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if strings.Contains(sql, "GROUP BY mf.episode_id") {
+				t.Errorf("%s with %v aggregates the library's files before the page limit", field, rules)
+			}
+		}
+	}
+}
+
 func TestBuildEpisodeCatalogEntryQueryWhereParenthesizesMatchAnyGroup(t *testing.T) {
 	// Both episode preview paths append this expression to an AND-joined
 	// whereParts list that already carries the library, content-rating, and

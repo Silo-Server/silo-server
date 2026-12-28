@@ -107,8 +107,66 @@ func TestEpisodeCatalogCountsMatchCursorPagesPostgres(t *testing.T) {
 			}
 		})
 	}
+	t.Run("direct file keys", func(t *testing.T) { checkEpisodeFilePages(t, pool, f, viewer) })
 	// Last, as it adds shows to the library the cases above count.
 	t.Run("date-added page forms", func(t *testing.T) { checkDateAddedPageForms(t, pool, f, viewer) })
+}
+
+// A file spanning episodes 1–3 serves all three but ranks only the first.
+// Changing a direct file under the span must refresh the cursor key even
+// when the maxima over all serving files do not change.
+func checkEpisodeFilePages(t *testing.T, pool *pgxpool.Pool, f episodeCountLibrary, viewer AccessFilter) {
+	t.Helper()
+	ctx := t.Context()
+	id := f.id
+	if _, err := pool.Exec(ctx, `UPDATE media_files SET bitrate=9000, resolution='UHD',
+		multi_episode_start=1, multi_episode_end=3 WHERE episode_id=$1`, id("apple")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `INSERT INTO media_files(episode_id,media_folder_id,file_path,bitrate,resolution,missing_since) VALUES
+		($1,$4,$1||'-small',500,'720p',NULL),
+		($1,$4,$1||'-direct',1000,'1080p',NULL),
+		($1,$4,$1||'-missing',20000,'4320p',now()),
+		($2,$4,$2||'-zero',0,'unknown',NULL),
+		($3,$4,$3||'-tie',2000,'1080p',NULL),
+		($3,$5,$3||'-other',30000,'4320p',NULL)`,
+		id("banana"), id("date"), id("apricot"), f.library, f.disabled); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `UPDATE episodes SET sort_title='Tie' WHERE content_id IN ($1,$2)`,
+		id("banana"), id("apricot")); err != nil {
+		t.Fatal(err)
+	}
+	// Only the direct maximum changes. The smallest file and the spanning
+	// file still supply the serving minimum and maximum.
+	if _, err := pool.Exec(ctx, `UPDATE media_files SET bitrate=2000
+		WHERE episode_id=$1 AND bitrate=1000`, id("banana")); err != nil {
+		t.Fatal(err)
+	}
+	var direct, serving int
+	if err := pool.QueryRow(ctx, `SELECT direct_bitrate, max_bitrate FROM episode_catalog_entries
+		WHERE episode_id=$1 AND media_folder_id=$2`, id("banana"), f.library).Scan(&direct, &serving); err != nil {
+		t.Fatal(err)
+	}
+	if direct != 2000 || serving != 9000 {
+		t.Fatalf("banana direct and serving bitrates = %d, %d", direct, serving)
+	}
+	executor := &QueryExecutor{Pool: pool, Scope: "episode"}
+	restricted := viewer
+	restricted.MaturityLimits = access.MaturityLimits{MaxContentRating: "TV-14"}
+	restricted.DisabledLibraryIDs = []int{f.disabled}
+	for _, field := range []string{"bitrate", "resolution"} {
+		for _, order := range []string{"desc", "asc"} {
+			def := QueryDefinition{MediaScope: "episode", LibraryIDs: []int{f.library}, Sort: QuerySort{Field: field, Order: order}}
+			if got := comparePagesWithGeneral(t, executor, def, viewer, 2); got != 8 {
+				t.Fatalf("%s %s listed %d episodes, want 8", field, order, got)
+			}
+			def.Groups = []QueryGroup{{Match: "all", Rules: []QueryRule{{Field: "year", Op: "gte", Value: 0}}}}
+			if got := comparePagesWithGeneral(t, executor, def, restricted, 2); got != 5 {
+				t.Fatalf("restricted %s %s listed %d episodes, want 5", field, order, got)
+			}
+		}
+	}
 }
 
 // seedDateAddedShows adds to f's library a show with NULL genres, also filed in
@@ -199,7 +257,7 @@ func checkDateAddedPageForms(t *testing.T, pool *pgxpool.Pool, f episodeCountLib
 				if tc.access != nil {
 					access = tc.access(access)
 				}
-				if listed := comparePagesWithGeneral(t, executor, def, access); listed != tc.want {
+				if listed := comparePagesWithGeneral(t, executor, def, access, 7); listed != tc.want {
 					t.Fatalf("date-added pages listed %d episodes, want %d", listed, tc.want)
 				}
 			})
@@ -240,7 +298,7 @@ func checkDateAddedPageForms(t *testing.T, pool *pgxpool.Pool, f episodeCountLib
 				MediaScope: "episode", LibraryIDs: []int{f.library}, Match: "all", Groups: group(rule("genre", "is", "Filler")),
 				Sort: QuerySort{Field: "added_at", Order: order},
 			}
-			if listed := comparePagesWithGeneral(t, executor, def, viewer); listed != fillers {
+			if listed := comparePagesWithGeneral(t, executor, def, viewer, 7); listed != fillers {
 				t.Fatalf("date-added pages listed %d episodes, want %d", listed, fillers)
 			}
 		})
@@ -250,22 +308,22 @@ func checkDateAddedPageForms(t *testing.T, pool *pgxpool.Pool, f episodeCountLib
 // comparePagesWithGeneral reads def's cursor pages to the end, requires each to
 // hold the rows and next cursor of the general statement, which
 // PreviewCursorIDs runs, and returns how many rows they listed.
-func comparePagesWithGeneral(t *testing.T, executor *QueryExecutor, def QueryDefinition, access AccessFilter) int {
+func comparePagesWithGeneral(t *testing.T, executor *QueryExecutor, def QueryDefinition, access AccessFilter, limit int) int {
 	t.Helper()
 	ctx := t.Context()
 	listed := 0
 	var cursor *QueryCursor
 	for {
-		page, err := executor.PreviewCursorPage(ctx, def, access, 7, cursor, false)
+		page, err := executor.PreviewCursorPage(ctx, def, access, limit, cursor, false)
 		if err != nil {
 			t.Fatal(err)
 		}
-		general, err := executor.PreviewCursorIDs(ctx, def, access, 7, cursor)
+		general, err := executor.PreviewCursorIDs(ctx, def, access, limit, cursor)
 		if err != nil {
 			t.Fatal(err)
 		}
 		if got := contentIDs(page.Items); !slices.Equal(got, general.IDs) || !reflect.DeepEqual(page.Next, general.Next) {
-			t.Fatalf("date-added page differs from the general query after %d rows: %v, want %v", listed, got, general.IDs)
+			t.Fatalf("%s page differs from the general query after %d rows: %v, want %v", def.Sort.Field, listed, got, general.IDs)
 		}
 		listed += len(page.Items)
 		if !page.HasMore {
