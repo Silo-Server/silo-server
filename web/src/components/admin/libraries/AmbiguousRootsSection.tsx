@@ -203,8 +203,9 @@ export function AmbiguousRootsSection({
           <SelectContent>
             {libraries.map((library) => (
               <SelectItem key={library.id} value={String(library.id)} className="max-lg:min-h-11">
-                {/* Cut with "…" in the trigger, so a long name keeps its start. */}
-                <span dir="auto" className="in-data-[slot=select-trigger]:truncate">
+                {/* Cut with "…" in the trigger, so a long name keeps its start; wrapped in
+                    the list, its lines stay on the page's start side. */}
+                <span dir="auto" className="align-with-page in-data-[slot=select-trigger]:truncate">
                   {library.name}
                 </span>
               </SelectItem>
