@@ -18,7 +18,9 @@ const (
 )
 
 // FromMetadata uses the same classification for persisted playback observations
-// as for the start request. A provider path or unknown address is remote.
+// as for the start request. A provider path or unknown address is remote. An
+// address is local in the built-in private ranges and in the administrator's
+// local networks (ReloadLocalNetworks).
 func FromMetadata(clientIP, provider string) Location {
 	if provider != "" {
 		return Remote
@@ -27,10 +29,22 @@ func FromMetadata(clientIP, provider string) Location {
 	if ip == nil {
 		return Remote
 	}
-	if ip.IsPrivate() || ip.IsLoopback() || ip.IsLinkLocalUnicast() {
+	if isPrivate(ip) || inLocalNetworks(ip) {
 		return Local
 	}
 	return Remote
+}
+
+// IsPrivateAddress reports whether clientIP is in the built-in private ranges.
+// It ignores the administrator's local networks, whose clients need not share
+// one link: a VPN range covers a phone at home and away.
+func IsPrivateAddress(clientIP string) bool {
+	ip := net.ParseIP(clientIP)
+	return ip != nil && isPrivate(ip)
+}
+
+func isPrivate(ip net.IP) bool {
+	return ip.IsPrivate() || ip.IsLoopback() || ip.IsLinkLocalUnicast()
 }
 
 // IsRemote fails closed to remote when the resolved client address is absent

@@ -18,6 +18,11 @@ const (
 	// SettingTrustedProxies is the server_settings key holding the
 	// comma-separated CIDR list of trusted reverse proxies.
 	SettingTrustedProxies = "clientip.trusted_proxies"
+	// SettingLocalNetworks is the server_settings key holding the
+	// comma-separated CIDR list of client networks that count as local besides
+	// the built-in private ranges. It classifies clients (streamlocation) and
+	// grants no trust: the Resolver never reads it.
+	SettingLocalNetworks = "clientip.local_networks"
 	// DefaultTrustedProxies: RFC 1918 private ranges + loopback.
 	DefaultTrustedProxies = "10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,127.0.0.0/8,::1/128"
 )
@@ -49,8 +54,8 @@ func LoadTrustedCIDRs(ctx context.Context, store SettingsStore) ([]*net.IPNet, e
 }
 
 // NormalizeCIDRList validates a comma-separated CIDR list and returns it in
-// canonical form (trimmed entries joined by ", "). An empty list is valid and
-// means "use the built-in defaults".
+// canonical form (trimmed entries joined by ", "). An empty list is valid:
+// each setting defines what it means.
 func NormalizeCIDRList(raw string) (string, error) {
 	parts := strings.Split(raw, ",")
 	var out []string

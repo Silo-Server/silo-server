@@ -4,6 +4,7 @@ import { AlertTriangle } from "lucide-react";
 import { useSettingsForm } from "@/hooks/useSettingsForm";
 import { useRestartKeys } from "@/hooks/useRestartKeys";
 import { useT } from "@/i18n";
+import { AdvancedSection } from "@/components/settings/AdvancedSection";
 import { SettingsPageHeader } from "@/components/settings/SettingsPageHeader";
 import { Skeleton } from "@/components/ui/skeleton";
 import { SettingField } from "./SettingField";
@@ -22,6 +23,10 @@ const IDENTITY_KEYS = ["branding.server_name", "branding.login_subtitle"];
 // Trusted proxies sit beside the public URL, the way the setup wizard asks for
 // them: both are what an install behind a reverse proxy needs to get right.
 const TRUSTED_PROXIES_KEY = "clientip.trusted_proxies";
+// Client ranges that count as local. Unlike the trusted proxies, they grant no
+// trust, so the setup wizard does not ask for them.
+const LOCAL_NETWORKS_KEY = "clientip.local_networks";
+const NETWORK_ADVANCED_KEYS = [LOCAL_NETWORKS_KEY];
 // The local address covers what LAN discovery cannot reach: a Docker bridge
 // network, where the advert never leaves the container and names the wrong port.
 const LOCAL_URL_KEY = "server.local_url";
@@ -30,6 +35,7 @@ const NETWORK_KEYS = [
   "server.lan_discovery",
   LOCAL_URL_KEY,
   TRUSTED_PROXIES_KEY,
+  ...NETWORK_ADVANCED_KEYS,
 ];
 
 // Redis and the Postgres pool are server-wide plumbing, not storage, so they
@@ -200,6 +206,24 @@ export default function GeneralSettings() {
             restartRequired={restartKeys.has(TRUSTED_PROXIES_KEY)}
             managedByEnv={form.envVar(TRUSTED_PROXIES_KEY)}
           />
+          <AdvancedSection
+            id="general.network"
+            count={NETWORK_ADVANCED_KEYS.length}
+            forceOpen={anyDirty(NETWORK_ADVANCED_KEYS)}
+          >
+            <SettingField
+              label={t("web.admin.settings.general.network.localNetworks.label")}
+              dirty={form.isDirty(LOCAL_NETWORKS_KEY)}
+              description={t("web.admin.settings.general.network.localNetworks.description")}
+              // eslint-disable-next-line formatjs/no-literal-string-in-jsx -- an example value, not text
+              hint="2001:db8:1::/48, 100.64.0.0/10"
+              dir="ltr"
+              value={form.getValue(LOCAL_NETWORKS_KEY)}
+              onChange={(v) => form.setValue(LOCAL_NETWORKS_KEY, v)}
+              restartRequired={restartKeys.has(LOCAL_NETWORKS_KEY)}
+              managedByEnv={form.envVar(LOCAL_NETWORKS_KEY)}
+            />
+          </AdvancedSection>
         </FieldGroup>
 
         <FieldGroup

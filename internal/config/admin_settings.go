@@ -490,6 +490,7 @@ var adminSettingDefaults = map[string]string{
 	"branding.server_name":                 "Silo",
 	"branding.login_subtitle":              "Sign in with an existing account.",
 	"clientip.trusted_proxies":             "10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 127.0.0.0/8, ::1/128",
+	"clientip.local_networks":              "",
 	"theme.catalog_url":                    DefaultThemeCatalogURL,
 
 	DirectConnectionsAnnouncedEndpointsSettingKey: "",

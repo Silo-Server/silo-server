@@ -13,6 +13,7 @@ import (
 
 	"github.com/Silo-Server/silo-server/internal/clientip"
 	"github.com/Silo-Server/silo-server/internal/netaccess"
+	"github.com/Silo-Server/silo-server/internal/streamlocation"
 )
 
 // The direct class keys a connection by the device's direct key and nothing
@@ -42,6 +43,27 @@ func TestConnectionKeyClasses(t *testing.T) {
 	}
 	if key, label := Key(ctx, "secret", ClassDirect, ""); key != "" || label != labelDirect {
 		t.Fatalf("an unresolved direct path got key %q (%s), want none", key, label)
+	}
+}
+
+type storedNetworks struct {
+	clientip.SettingsStore
+	value string
+}
+
+func (s storedNetworks) Get(context.Context, string) (string, error) { return s.value, nil }
+
+// A VPN range listed as local covers a device at home and away, so its clients
+// must not share the LAN's learned limit.
+func TestConnectionKeyKeepsListedNetworksApartFromTheLAN(t *testing.T) {
+	if err := streamlocation.ReloadLocalNetworks(t.Context(), storedNetworks{value: "100.64.0.0/10"}); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = streamlocation.ReloadLocalNetworks(context.Background(), storedNetworks{}) })
+	vpn, _ := Key(clientip.SetContext(t.Context(), "100.101.102.103"), "secret", ClassRegular, "")
+	lan, _ := Key(clientip.SetContext(t.Context(), "192.168.1.10"), "secret", ClassRegular, "")
+	if vpn == lan || !strings.HasPrefix(vpn, "remote:") {
+		t.Fatalf("listed VPN client keyed %q, LAN client %q, want a key of its own", vpn, lan)
 	}
 }
 

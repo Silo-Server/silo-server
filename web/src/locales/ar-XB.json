@@ -77190,6 +77190,18 @@
       "value": "\u200F\u202EShow on the local network\u202C"
     }
   ],
+  "web.admin.settings.general.network.localNetworks.description": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EComma-separated CIDR ranges that count as local for bitrate limits and Auto quality, in addition to private ranges.\u202C"
+    }
+  ],
+  "web.admin.settings.general.network.localNetworks.label": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ELocal networks\u202C"
+    }
+  ],
   "web.admin.settings.general.network.localUrl.description": [
     {
       "type": 0,
@@ -90276,6 +90288,12 @@
     {
       "type": 0,
       "value": "\u200F\u202ELocal network address\u202C"
+    }
+  ],
+  "web.admin.settings.search.general.setting.localNetworks": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ELocal networks\u202C"
     }
   ],
   "web.admin.settings.search.general.setting.loginSubtitle": [
