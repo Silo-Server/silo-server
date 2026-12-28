@@ -6,8 +6,6 @@
 import type { LibraryCollection } from "@/api/types";
 import { isNotFoundProblem, v2 } from "@/api/v2/request";
 import type { PeekRequest, PreviewItem } from "@/components/calm/usePeekLimiter";
-import { t } from "@/i18n";
-import { episodeName } from "@/lib/episodeCardLabels";
 
 /** Titles a peek asks for. Phones show the first two. */
 export const COLLECTION_PEEK_LIMIT = 3;
@@ -56,7 +54,7 @@ export function serverCollectionPeek(
         });
         const items = page.items.map((item) => ({
           id: item.content_id,
-          title: episodeName(t, item.episode_number, item.title),
+          title: item.title,
           posterUrl: item.poster_url || undefined,
           thumbhash: item.poster_thumbhash || undefined,
         }));

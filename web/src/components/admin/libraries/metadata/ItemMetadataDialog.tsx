@@ -18,7 +18,6 @@ import {
 } from "@/components/ui/dialog";
 import { useHasUnsavedChanges } from "@/hooks/useUnsavedChanges";
 import { useT } from "@/i18n";
-import { episodeName } from "@/lib/episodeCardLabels";
 import { ItemWorkspace } from "./ItemWorkspace";
 
 export interface ItemMetadataDialogProps {
@@ -54,9 +53,7 @@ export default function ItemMetadataDialog({ item, libraryId, onClose }: ItemMet
           className="flex h-[calc(100dvh-1rem)] max-h-[calc(100dvh-1rem)] max-w-[calc(100%-1rem)] flex-col gap-0 overflow-hidden p-0 sm:h-[min(92dvh,940px)] sm:max-h-[92dvh] sm:max-w-[calc(100%-2.5rem)] lg:max-w-5xl xl:max-w-6xl"
         >
           <DialogTitle className="sr-only">
-            {t("web.item.dialog.editMetadataTitle", {
-              title: episodeName(t, item.episode_number, item.title),
-            })}
+            {t("web.item.dialog.editMetadataTitle", { title: item.title })}
           </DialogTitle>
           <DialogDescription className="sr-only">
             {t("web.admin.metadata.page.subtitle")}

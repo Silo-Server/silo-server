@@ -307,6 +307,8 @@ export function preparationSearchText(p: AdminDownloadPreparation): string {
   const worker = preparationWorker(p);
   return [
     p.media_title,
+    // The name the row shows; the raw one below keeps "Episode 2" findable.
+    preparationTitle(p),
     p.series_name,
     p.episode_name,
     // The raw kind keeps English searches ("node") working in every language.
