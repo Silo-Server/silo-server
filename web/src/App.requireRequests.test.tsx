@@ -479,22 +479,76 @@ describe("Requests while access is checked", () => {
     expect(app.queryClient.getQueryState(profileKeys.list())?.status).toBe("success");
   });
 
-  it("keeps discovery after an access retry overtakes the initial household read", async () => {
-    const beforeUnblock = hold(PROFILES);
-    hold(STATUS).fail();
-    answer(MINE, { items: [] });
+  it.each([
+    ["the old block", "2026-12-28T00:00:00Z", false],
+    ["a newer block", "2026-12-28T00:00:01Z", true],
+  ])(
+    "reconciles %s after an access retry overtakes the initial household read",
+    async (_, blockTime, isNewBlock) => {
+      const beforeUnblock = hold(PROFILES);
+      hold(STATUS).fail();
+      answer(MINE, { items: [] });
+      const app = load("/real-hub");
+      const retry = await tryAgain();
+      expect(app.queryClient.getQueryState(profileKeys.list())?.fetchStatus).toBe("fetching");
+
+      answer(STATUS, allowed);
+      fireEvent.click(retry);
+      await screen.findByText("Discover");
+
+      await act(async () => beforeUnblock.answer(household(false, "2026-12-28T00:00:00Z")));
+      expect(app.queryClient.getQueryState(profileKeys.list())?.status).toBe("success");
+      expect(screen.getByText("Discover")).toBeInTheDocument();
+      expect(screen.getByText("search offers requests")).toBeInTheDocument();
+
+      answer(PROFILES, household(false, blockTime));
+      hold(STATUS).fail();
+      act(() => invalidateAccessDependentState(app.queryClient, { allowDashboardRefetch: true }));
+      await waitFor(() => {
+        expect(app.queryClient.getQueryState(profileKeys.list())?.fetchStatus).toBe("idle");
+        const [status] = app.queryClient
+          .getQueryCache()
+          .findAll({ queryKey: requestKeys.status() });
+        expect(status?.state.status).toBe("error");
+      });
+      if (isNewBlock) {
+        await tryAgain();
+        expect(screen.getByText(BLOCKED_HUB)).toBeInTheDocument();
+        expect(screen.queryByText("Discover")).not.toBeInTheDocument();
+        expect(screen.queryByText("search offers requests")).not.toBeInTheDocument();
+      } else {
+        expect(screen.getByText("Discover")).toBeInTheDocument();
+        expect(screen.getByText("search offers requests")).toBeInTheDocument();
+      }
+    },
+  );
+
+  it("honors a new block when the household missed the intervening unblock", async () => {
+    answer(PROFILES, household(false, "2026-12-28T00:00:00Z"));
+    answer(STATUS, profileBlocked);
+    answer(MINE, { items: ownRequests });
     const app = load("/real-hub");
-    const retry = await tryAgain();
-    expect(app.queryClient.getQueryState(profileKeys.list())?.fetchStatus).toBe("fetching");
+    await screen.findByText(BLOCKED_HUB);
+    await waitFor(() =>
+      expect(app.queryClient.getQueryState(profileKeys.list())?.status).toBe("success"),
+    );
 
+    hold(PROFILES).fail();
     answer(STATUS, allowed);
-    fireEvent.click(retry);
+    act(() => invalidateAccessDependentState(app.queryClient, { allowDashboardRefetch: true }));
     await screen.findByText("Discover");
-
-    await act(async () => beforeUnblock.answer(household(false, "2026-12-28T00:00:00Z")));
-    expect(app.queryClient.getQueryState(profileKeys.list())?.status).toBe("success");
-    expect(screen.getByText("Discover")).toBeInTheDocument();
     expect(screen.getByText("search offers requests")).toBeInTheDocument();
+    await waitFor(() =>
+      expect(app.queryClient.getQueryState(profileKeys.list())?.status).toBe("error"),
+    );
+
+    answer(PROFILES, household(false, "2026-12-28T00:00:02Z"));
+    hold(STATUS).fail();
+    act(() => invalidateAccessDependentState(app.queryClient, { allowDashboardRefetch: true }));
+    await tryAgain();
+    expect(screen.getByText(BLOCKED_HUB)).toBeInTheDocument();
+    expect(screen.queryByText("Discover")).not.toBeInTheDocument();
+    expect(screen.queryByText("search offers requests")).not.toBeInTheDocument();
   });
 
   it("retains confirmed access after an unrelated profile edit", async () => {

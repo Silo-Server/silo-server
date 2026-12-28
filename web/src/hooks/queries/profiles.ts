@@ -59,7 +59,7 @@ export type ProfileVerification = V2Result<"POST /api/v2/profiles/{id}/verify-pi
 export interface ProfileList {
   profiles: Profile[];
   /** Latest confirmed request block, including when a later household edit lifts it. */
-  requestBlocks?: Record<string, { order: number; lifted: boolean }>;
+  requestBlocks?: Record<string, { order: number; lifted: boolean; profileUpdatedAt: string }>;
   avatar_upload_enabled: boolean;
   /**
    * Whether the server accepts and enforces `max_advisory_age`. The profile
@@ -177,9 +177,14 @@ function rememberRequestBlocks(
     const prior = previous?.requestBlocks?.[profile.id];
     if (
       profile.requests_allowed === false &&
-      (!prior || prior.lifted || profile.id === confirmedBlockId)
+      (!prior ||
+        prior.lifted ||
+        profile.id === confirmedBlockId ||
+        Date.parse(profile.updated_at) > Date.parse(prior.profileUpdatedAt))
     ) {
-      requestBlocks[profile.id] = { order, lifted: false };
+      // A status read may have seen an unblock that the list missed. A newer
+      // blocked record is fresh evidence even when the list also showed a block.
+      requestBlocks[profile.id] = { order, lifted: false, profileUpdatedAt: profile.updated_at };
     } else if (prior) {
       requestBlocks[profile.id] = { ...prior, lifted: profile.requests_allowed !== false };
     }
