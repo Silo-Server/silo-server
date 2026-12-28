@@ -136,6 +136,7 @@ func TestWrappedProfileHistoryDB(t *testing.T) {
 		CREATE TABLE item_people (LIKE public.item_people INCLUDING ALL);
 		CREATE TABLE people (LIKE public.people INCLUDING ALL);
 		CREATE TABLE media_item_localizations (LIKE public.media_item_localizations INCLUDING ALL);
+		CREATE TABLE ebook_reader_progress (LIKE public.ebook_reader_progress INCLUDING ALL);
 		INSERT INTO user_profiles (user_id, id, name, created_at) VALUES
 		    (1, 'default', 'Viewer', '2022-01-01Z'), (1, 'other', 'Other', '2022-01-01Z'), (2, 'default', 'Other', '2022-01-01Z');
 		INSERT INTO media_items (content_id, type, title, content_rating_age) VALUES
