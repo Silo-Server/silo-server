@@ -232,6 +232,9 @@ vi.mock("../hooks/useSubtitleDelay", async () => {
 const subtitleBrightness = vi.hoisted(() => ({
   value: { sdr: 100, hdr: 100, dolbyVision: 100 },
 }));
+vi.mock("@/hooks/queries/serverConnections", () => ({
+  usePublicServerURL: () => ({ data: null, isLoading: false }),
+}));
 vi.mock("@/hooks/queries/subtitleBrightness", () => ({
   useSubtitleBrightnessSetting: () => ({ brightness: subtitleBrightness.value }),
 }));

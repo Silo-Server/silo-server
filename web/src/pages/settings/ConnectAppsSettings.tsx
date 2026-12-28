@@ -30,11 +30,11 @@ import { useCompatConnectInfo } from "@/hooks/queries/compat";
 import { useProfiles } from "@/hooks/queries/profiles";
 import { usePublicServerURL } from "@/hooks/queries/serverConnections";
 import { copyTextToClipboard } from "@/lib/clipboard";
+import { isLoopbackURL } from "@/lib/loopbackUrl";
 import { cn } from "@/lib/utils";
 import {
   buildJellyfinPasswordHint,
   buildJellyfinUsername,
-  isLoopbackURL,
   jellyfinUsernameIssue,
   resolveSiloSignIn,
 } from "./connectApps";

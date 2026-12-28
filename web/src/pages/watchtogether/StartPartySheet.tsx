@@ -17,13 +17,19 @@ import {
 } from "@/components/ui/dialog";
 import { Switch } from "@/components/ui/switch";
 import { useOptionalAuth } from "@/hooks/useAuth";
+import { usePublicServerURL } from "@/hooks/queries/serverConnections";
 import { useSettingValue } from "@/hooks/queries/settingValues";
 import { useViewTransitionNavigate } from "@/hooks/useViewTransition";
 import { useSeasonEpisodes, useSeasons } from "@/hooks/queries/episodes";
 import { useT, type MessageKey } from "@/i18n";
 import EpisodeRangeBadge from "@/components/EpisodeRangeBadge";
 import { formatEpisodeNumberRange } from "@/lib/episodeRange";
-import { createWatchTogetherRoom, type WatchTogetherSelectionMode } from "@/lib/watchTogether";
+import {
+  buildWatchTogetherInviteUrls,
+  createWatchTogetherRoom,
+  watchTogetherInviteAddresses,
+  type WatchTogetherSelectionMode,
+} from "@/lib/watchTogether";
 import { copyWatchTogetherInvite } from "@/lib/watchTogetherActions";
 import { decodeThumbhash } from "@/lib/thumbhash";
 import { SETTING_KEYS } from "@/lib/settingsContract";
@@ -195,6 +201,7 @@ export function StartPartySheet({
   const savedPolicy = useSettingValue<string>(SETTING_KEYS.WATCH_PARTY_GUEST_CONTROL_POLICY, {
     enabled: open,
   });
+  const { data: publicUrl, isLoading: publicUrlLoading } = usePublicServerURL({ enabled: open });
   // Leave the saved profile choice intact until the host chooses a new grant.
   const upgrades = usePartyUpgrades(open);
   const [guestChoice, setGuestChoice] = useState<"everyone" | "limited" | "host" | null>(null);
@@ -310,7 +317,14 @@ export function StartPartySheet({
           title: target ? [target.title, target.subtitle].filter(Boolean).join(" · ") : undefined,
         });
       }
-      await copyWatchTogetherInvite(created.room.invite_path, created.room.code);
+      // The first link is copied unasked, so say which address it is on when
+      // the room offers another.
+      const links = buildWatchTogetherInviteUrls(created.room.invite_path, publicUrl);
+      await copyWatchTogetherInvite(
+        links[0],
+        created.room.code,
+        links.length > 1 ? watchTogetherInviteAddresses(links)[0] : undefined,
+      );
       if (!active()) return;
       const href = `/rooms/${encodeURIComponent(roomId)}?room_token=${encodeURIComponent(created.room_access_token)}`;
       // In vote mode the item becomes the first suggestion from inside the
@@ -523,7 +537,13 @@ export function StartPartySheet({
         <Button
           type="button"
           onClick={() => void create()}
-          disabled={busy || choosing || savedPolicy.isFetching || (targetLoading && !target)}
+          disabled={
+            busy ||
+            choosing ||
+            savedPolicy.isFetching ||
+            publicUrlLoading ||
+            (targetLoading && !target)
+          }
           className="h-11"
         >
           {busy

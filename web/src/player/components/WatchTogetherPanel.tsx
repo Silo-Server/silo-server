@@ -7,14 +7,20 @@ import {
 } from "@/components/watchtogether/ConnectionStatusDot";
 import { EndWatchPartyDialog } from "@/components/watchtogether/EndWatchPartyDialog";
 import { useT } from "@/i18n";
-import type { GuestControlPolicy, WatchTogetherRoomSnapshot } from "@/lib/watchTogether";
+import { useWatchTogetherInviteLinks } from "@/hooks/useWatchTogetherInviteLinks";
+import {
+  watchTogetherInviteAddresses,
+  type GuestControlPolicy,
+  type WatchTogetherRoomSnapshot,
+} from "@/lib/watchTogether";
 
 interface WatchTogetherPanelProps {
   room: WatchTogetherRoomSnapshot | null;
   sendRoomMessage?: PartyOptionsProps["sendRoomMessage"];
   connectionState: WatchTogetherConnectionState;
   visible: boolean;
-  onCopyInvite: () => void;
+  /** Gets no link when the invitation isn't ready yet. */
+  onCopyInvite: (link: string | undefined) => void;
   onToggleGuestControl: (policy: GuestControlPolicy) => void;
   onEndRoom: () => void;
   onStopPlayback: () => void;
@@ -44,6 +50,9 @@ export function WatchTogetherPanel({
 }: WatchTogetherPanelProps) {
   const t = useT();
   const [endConfirmOpen, setEndConfirmOpen] = useState(false);
+  const [linksOpen, setLinksOpen] = useState(false);
+  const { links, isLoading: linksLoading } = useWatchTogetherInviteLinks(room?.invite_path);
+  const choosesLink = links.length > 1;
   const isHost = room?.self_can_manage_room === true;
   const policy = room?.guest_control_policy ?? "host_only";
 
@@ -141,7 +150,9 @@ export function WatchTogetherPanel({
         <div className="mt-3 flex flex-wrap items-center gap-1 border-t border-white/8 pt-2.5">
           <button
             type="button"
-            onClick={onCopyInvite}
+            onClick={() => (choosesLink ? setLinksOpen((open) => !open) : onCopyInvite(links[0]))}
+            aria-expanded={choosesLink ? linksOpen : undefined}
+            disabled={linksLoading}
             aria-label={t("web.player.watchTogether.copyInviteLabel")}
             className="rounded-md bg-white/12 px-2.5 py-1 text-[0.6875rem] font-medium text-white/90 transition-colors hover:bg-white/20"
           >
@@ -177,6 +188,30 @@ export function WatchTogetherPanel({
           >
             {t("web.player.watchTogether.end")}
           </button>
+          {/* In the panel, not a menu: a menu opens on the page body, which
+              fullscreen hides. */}
+          {choosesLink && linksOpen ? (
+            <ul
+              aria-label={t("web.player.watchTogether.copyInviteLabel")}
+              className="mt-1 w-full space-y-1"
+            >
+              {watchTogetherInviteAddresses(links).map((address, index) => (
+                <li key={address}>
+                  <button
+                    type="button"
+                    dir="ltr"
+                    onClick={() => {
+                      setLinksOpen(false);
+                      onCopyInvite(links[index]);
+                    }}
+                    className="w-full rounded-md bg-white/12 px-2.5 py-1.5 text-start text-xs break-all text-white/90 transition-colors hover:bg-white/20"
+                  >
+                    {address}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          ) : null}
         </div>
       ) : null}
 

@@ -4,27 +4,23 @@ import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import { useT } from "@/i18n";
 import { copyTextToClipboard } from "@/lib/clipboard";
-import {
-  buildWatchTogetherInviteUrl,
-  type GuestControlPolicy,
-  type WatchTogetherRoomSnapshot,
-} from "@/lib/watchTogether";
+import { useWatchTogetherInviteLinks } from "@/hooks/useWatchTogetherInviteLinks";
+import type { GuestControlPolicy, WatchTogetherRoomSnapshot } from "@/lib/watchTogether";
+import { InviteLinkMenu } from "../InviteLinkMenu";
 
 export function InviteBar({
   room,
   isHost,
-  onCopyInvite,
   onSetPolicy,
   showLegacyControls = true,
 }: {
   room: WatchTogetherRoomSnapshot;
   isHost: boolean;
-  onCopyInvite: () => void;
   onSetPolicy: (policy: GuestControlPolicy) => void;
   showLegacyControls?: boolean;
 }) {
   const t = useT();
-  const inviteUrl = buildWatchTogetherInviteUrl(room.invite_path);
+  const inviteUrl = useWatchTogetherInviteLinks(room.invite_path).links[0];
   const guestsCanPause = room.guest_control_policy === "guest_play_pause";
   return (
     <div className="surface-panel-subtle flex flex-wrap items-center gap-3 rounded-xl px-4 py-3">
@@ -41,16 +37,12 @@ export function InviteBar({
         </span>
       )}
       {inviteUrl ? (
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          onClick={onCopyInvite}
-          className="gap-1.5"
-        >
-          <LinkIcon className="size-3.5" />
-          {t("web.watchTogether.inviteBar.link")}
-        </Button>
+        <InviteLinkMenu room={room}>
+          <Button type="button" variant="outline" size="sm" className="gap-1.5">
+            <LinkIcon className="size-3.5" />
+            {t("web.watchTogether.inviteBar.link")}
+          </Button>
+        </InviteLinkMenu>
       ) : null}
       <Button
         type="button"

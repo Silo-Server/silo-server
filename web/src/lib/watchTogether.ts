@@ -1,3 +1,4 @@
+import { isLoopbackURL } from "@/lib/loopbackUrl";
 import { createRoom, type RoomCreationDraft } from "@/api/v2/watchTogetherCreate";
 import { promoteRoomSuggestion } from "@/api/v2/watchTogetherSuggestionPromote";
 import {
@@ -285,12 +286,27 @@ export async function promoteWatchTogetherSuggestion(
   return promoteRoomSuggestion(roomId, roomToken, suggestionId, authority);
 }
 
-export function buildWatchTogetherInviteUrl(invitePath?: string | null) {
-  if (!invitePath) {
-    return null;
-  }
-  if (typeof window === "undefined") {
-    return invitePath;
-  }
-  return new URL(invitePath, window.location.origin).toString();
+/**
+ * The links a host can share for an invitation, the best one first: the
+ * server's public URL when one is set, then the address this page is on. Only
+ * the host knows which one a guest can open (a party on Tailscale, or a router
+ * that can't reach its own public address, needs the page's), so both are
+ * offered when they differ. Empty when there is no invitation.
+ */
+export function buildWatchTogetherInviteUrls(
+  invitePath: string | null | undefined,
+  publicOrigin: string | null | undefined,
+): string[] {
+  if (!invitePath) return [];
+  const pageLink = new URL(invitePath, window.location.origin).toString();
+  if (!publicOrigin || isLoopbackURL(publicOrigin)) return [pageLink];
+  const publicLink = new URL(invitePath, publicOrigin).toString();
+  return publicLink === pageLink ? [pageLink] : [publicLink, pageLink];
+}
+
+/** The address each link is on, with the scheme only when it tells them apart. */
+export function watchTogetherInviteAddresses(links: string[]): string[] {
+  const urls = links.map((link) => new URL(link));
+  const sameHost = new Set(urls.map((url) => url.host)).size < urls.length;
+  return urls.map((url) => (sameHost ? url.origin : url.host));
 }

@@ -13,7 +13,7 @@ const SERVER_CONNECTIONS_STALE_MS = 5 * 60 * 1000;
  * The configured public address of the server (an origin, never a path), or
  * null when none is set. Any signed-in user can read it.
  */
-export function usePublicServerURL() {
+export function usePublicServerURL({ enabled = true }: { enabled?: boolean } = {}) {
   return useQuery({
     queryKey: serverConnectionKeys.all(),
     queryFn: () => v2("GET /api/v2/system/connections"),
@@ -23,6 +23,7 @@ export function usePublicServerURL() {
       }
       return null;
     },
+    enabled,
     staleTime: SERVER_CONNECTIONS_STALE_MS,
     // Saving server.public_url does not touch this key, so drop the cached
     // result when the page unmounts: re-entry then waits for a current read.

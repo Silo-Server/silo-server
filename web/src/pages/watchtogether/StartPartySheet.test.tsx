@@ -21,6 +21,7 @@ const mocks = vi.hoisted(() => ({
   replace: vi.fn(async () => ({})),
   phase: null as "lobby" | "playing" | null,
   setPolicy: vi.fn(),
+  copyInvite: vi.fn(async () => true),
 }));
 
 vi.mock("@/components/watchtogether/usePartyUpgrades", () => ({ usePartyUpgrades: () => true }));
@@ -60,9 +61,15 @@ vi.mock("@/api/client", async (importOriginal) => ({
 vi.mock("@/api/v2/watchTogetherCreate", () => ({
   captureRoomCreationDraft: () => ({ authority: {}, body: {} }),
 }));
-vi.mock("@/lib/watchTogether", () => ({ createWatchTogetherRoom: mocks.createRoom }));
+vi.mock("@/lib/watchTogether", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/watchTogether")>()),
+  createWatchTogetherRoom: mocks.createRoom,
+}));
+vi.mock("@/hooks/queries/serverConnections", () => ({
+  usePublicServerURL: () => ({ data: "https://silo.example.com", isLoading: false }),
+}));
 vi.mock("@/api/v2/watchTogetherStage", () => ({ stageRoomItem: mocks.stage }));
-vi.mock("@/lib/watchTogetherActions", () => ({ copyWatchTogetherInvite: vi.fn(async () => {}) }));
+vi.mock("@/lib/watchTogetherActions", () => ({ copyWatchTogetherInvite: mocks.copyInvite }));
 
 beforeEach(() => {
   mocks.phase = null;
@@ -148,5 +155,12 @@ it("grants seeking only when the host explicitly chooses everyone before creatin
     "guest_play_pause",
     expect.anything(),
     true,
+  );
+  await waitFor(() =>
+    expect(mocks.copyInvite).toHaveBeenCalledWith(
+      "https://silo.example.com/join/ABCD",
+      "ABCD",
+      "silo.example.com",
+    ),
   );
 });

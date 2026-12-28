@@ -5,23 +5,20 @@ import {
 } from "@/api/client";
 import { toast } from "sonner";
 import { t } from "@/i18n";
-import {
-  buildWatchTogetherInviteUrl,
-  type GuestControlPolicy,
-  type WatchTogetherRoomSnapshot,
-} from "@/lib/watchTogether";
+import type { GuestControlPolicy, WatchTogetherRoomSnapshot } from "@/lib/watchTogether";
 import { copyTextToClipboard } from "@/lib/clipboard";
 
 /**
- * Copies the room invite link to the clipboard with toast feedback.
+ * Copies a room invite link to the clipboard with toast feedback. Pass
+ * `address` to name the link's address when the host didn't pick it.
  * Returns false when the invite link is not available yet (no toast is shown),
  * so callers can surface their own "not ready" message.
  */
 export async function copyWatchTogetherInvite(
-  invitePath: string | null | undefined,
+  inviteUrl: string | null | undefined,
   roomCode?: string | null,
+  address?: string,
 ): Promise<boolean> {
-  const inviteUrl = buildWatchTogetherInviteUrl(invitePath);
   if (!inviteUrl) {
     return false;
   }
@@ -31,6 +28,7 @@ export async function copyWatchTogetherInvite(
       roomCode
         ? t("web.watchTogether.actions.inviteCopiedWithCode", { code: roomCode })
         : t("web.watchTogether.actions.inviteCopied"),
+      { description: address },
     );
   } catch {
     toast.error(t("web.watchTogether.actions.inviteCopyFailed"));
