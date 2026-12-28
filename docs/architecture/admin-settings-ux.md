@@ -82,8 +82,8 @@ Choices, and a last page at `/setup/ready`. It is not a tour of the settings. A
 setting belongs in it only when one of these holds, however useful it is:
 
 1. Silo can't be used without it: the account, a library.
-2. It sends data out, so the admin gets a say first: online marker lookups,
-   marker sharing, the mobile push relay.
+2. It sends data out by default, so the admin gets a say first: online marker
+   lookups, the mobile push relay.
 3. It is costly to change after the first scan: the metadata language, and where
    artwork is stored, which is one line that links to the Storage page.
 4. Most admins change it, and it needs no outside account or address: the server

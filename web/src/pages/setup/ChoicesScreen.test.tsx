@@ -49,28 +49,22 @@ const finish = () => userEvent.click(screen.getByRole("button", { name: "Finish 
 it("ends setup and records the choices in one request", async () => {
   render(<ChoicesScreen onBack={() => {}} />);
   await userEvent.click(screen.getByRole("switch", { name: "Skip intros and credits" }));
-  await userEvent.click(screen.getByRole("switch", { name: "Share skip times with Silo" }));
   await finish();
   await waitFor(() => expect(save).toHaveBeenCalledTimes(1));
   expect(save.mock.calls[0]![0]).toEqual({
     // Only the online lookups go; this server still finds its own.
     "markers.mode": "local",
-    "markers.share_by_default": "false",
     "setup.completed": "true",
   });
 });
 
-it("keeps a saved no to sharing, and platforms that differ on push", async () => {
+it("keeps platforms that differ on push, and doesn't turn on marker sharing", async () => {
   stored.current = {
     ...FRESH,
-    "markers.share_by_default": "false",
     "notifications.android_push_delivery_enabled": "false",
   };
   render(<ChoicesScreen onBack={() => {}} />);
   await finish();
   await waitFor(() => expect(save).toHaveBeenCalled());
-  expect(save.mock.calls[0]![0]).toEqual({
-    "markers.share_by_default": "false",
-    "setup.completed": "true",
-  });
+  expect(save.mock.calls[0]![0]).toEqual({ "setup.completed": "true" });
 });

@@ -9,7 +9,6 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
 import { useSettingsForm } from "@/hooks/useSettingsForm";
 import { useT } from "@/i18n";
-import { MARKER_SHARING_DISCLOSURE_KEY } from "@/lib/markers";
 import {
   MARKER_LAZY_PLAYBACK_KEY,
   MARKER_MODE_KEY,
@@ -23,7 +22,6 @@ import { SetupForm, SetupHeading, SetupPage, SetupProblem } from "./SetupFrame";
 
 const NAME_KEY = "branding.server_name";
 const DEFAULT_NAME = "Silo";
-const SHARE_KEY = "markers.share_by_default";
 const PUSH_KEYS = [
   "notifications.apple_push_delivery_enabled",
   "notifications.android_push_delivery_enabled",
@@ -33,7 +31,6 @@ const KEYS = [
   MARKER_MODE_KEY,
   MARKER_LAZY_PLAYBACK_KEY,
   "markers.online_storage",
-  SHARE_KEY,
   ...PUSH_KEYS,
 ];
 
@@ -47,9 +44,6 @@ export function ChoicesScreen({ onBack }: { onBack: () => void }) {
   const [showRelay, setShowRelay] = useState(false);
 
   const sources = markerSources(form.getValue(MARKER_MODE_KEY));
-  // Nothing is shared until this screen is saved. An unanswered choice shows
-  // as on, and saving records it (silo-server#3095).
-  const share = form.getValue(SHARE_KEY) !== "false";
   // Either platform still on means push is on; both are written together, and
   // only when the switch is used, so a saved difference between them stays.
   const push = PUSH_KEYS.some((key) => form.getValue(key) === "true");
@@ -77,7 +71,6 @@ export function ChoicesScreen({ onBack }: { onBack: () => void }) {
       // choices without ending. Online marker lookups wait for setup.completed.
       const saved = await form.apply({
         ...Object.fromEntries(form.dirtyKeys.map((key) => [key, form.getValue(key)])),
-        [SHARE_KEY]: String(share),
         "setup.completed": "true",
       });
       // The wizard moves on when the settings it reads again say so. If that
@@ -106,11 +99,11 @@ export function ChoicesScreen({ onBack }: { onBack: () => void }) {
     );
   }
 
-  const on = [sources.online, share, push].filter(Boolean).length;
+  const on = [sources.online, push].filter(Boolean).length;
   const name = form.getValue(NAME_KEY).trim() || DEFAULT_NAME;
 
   return (
-    <SetupPage step="choices" words={form.isPending ? [] : [name]} progress={on / 3}>
+    <SetupPage step="choices" words={form.isPending ? [] : [name]} progress={on / 2}>
       <SetupHeading title={t("web.setup.choices.title")} lede={t("web.setup.choices.lede")} />
       {form.isPending ? (
         <div role="status" aria-label={t("common.loading")} className="space-y-4">
@@ -159,15 +152,6 @@ export function ChoicesScreen({ onBack }: { onBack: () => void }) {
               onChange={setOnlineLookups}
             >
               <p>{t("web.setup.choices.onlineDescription")}</p>
-            </Choice>
-            <Choice
-              id="setup-share"
-              label={t("web.setup.choices.shareLabel")}
-              checked={share}
-              onChange={(on) => form.setValue(SHARE_KEY, String(on))}
-            >
-              <p>{t(MARKER_SHARING_DISCLOSURE_KEY)}</p>
-              <p>{t("web.setup.choices.shareWhen")}</p>
             </Choice>
             <Choice
               id="setup-push"
