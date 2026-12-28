@@ -16,8 +16,8 @@ interface Machine<T> {
   timer: ReturnType<typeof setTimeout> | undefined;
   /** Shows the machine's state in the editor mounted on it, if any. */
   publish: ((m: Machine<T>) => void) | null;
-  /** A clear of the stored value waiting for the request in flight (clear). */
-  queuedClear: (() => Promise<void>) | null;
+  /** Clears waiting for the request in flight, in the order asked for (clear). */
+  queuedClears: (() => Promise<void>)[];
 }
 
 /**
@@ -33,10 +33,9 @@ function run<T>(m: Machine<T>, sending: Partial<T>, request: () => Promise<void>
   if (m.key !== undefined) inFlight.set(m.key, m);
   void request().finally(() => {
     m.sending = null;
-    const { queuedClear } = m;
+    const queuedClear = m.queuedClears.shift();
     // A clear goes first: it was asked for before any edit still queued.
     if (queuedClear) {
-      m.queuedClear = null;
       run(m, {}, queuedClear);
     } else if (m.queued && m.timer === undefined) {
       sendQueued(m);
@@ -124,7 +123,7 @@ export function useAutosavedDraft<T extends object>(
         queuedSave: null,
         timer: undefined,
         publish: null,
-        queuedClear: null,
+        queuedClears: [],
       },
   );
   const machine = useRef(joined);
@@ -219,11 +218,11 @@ export function useAutosavedDraft<T extends object>(
             // The stored value is unknown after a failed clear, so edits
             // queued behind it don't go out built on a guess. Edits made
             // after a later reset belong to that reset and wait for it.
-            if (m.queuedClear) return;
+            if (m.queuedClears.length > 0) return;
             dropQueued(m);
           },
         );
-      if (m.sending) m.queuedClear = op;
+      if (m.sending) m.queuedClears.push(op);
       else run(m, {}, op);
       publish(m);
     },

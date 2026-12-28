@@ -38,3 +38,17 @@ it("keeps the place, saved or not, when the style is reset", async () => {
   expect(result.current.place).toEqual({ positionY: 60 });
   expect(result.current.value.fontSize).toBe("small");
 });
+
+it("sends a reset of the whole device and one of the style made after it", async () => {
+  const { result, requests, edit } = setup("device-3");
+  const sent: string[] = [];
+  const reset = (what: string) => async () => void sent.push(what);
+  edit({ fontSize: "large" });
+  act(() => result.current.clearAll(reset("device"), () => ({ fontSize: "small" })));
+  act(() => result.current.clear(reset("style"), () => ({ fontSize: "small" })));
+  expect(sent).toEqual([]);
+  await act(async () => requests[0]!.settle());
+  expect(sent).toEqual(["device", "style"]);
+  expect(result.current.saving).toBe(false);
+  expect(result.current.place).toEqual({});
+});
