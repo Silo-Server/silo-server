@@ -817,6 +817,7 @@ export function usePlaybackSession(
   const replanPositionRef = useRef<{
     source: "seek" | "playback";
     excludedRevision?: number;
+    retryOnQualityRefusal?: boolean;
   } | null>(null);
   const lastFramePositionRef = useRef<number | null>(null);
   const playbackPlayingRef = useRef(true);
@@ -2224,6 +2225,28 @@ export function usePlaybackSession(
           pendingReplan?.onFailure?.();
           pendingReplan?.resolve(false);
         }
+        // A seek folded into a version pick has no standalone request.
+        // Retry only if the pick still owns it. Another seek or confirmed
+        // progress replaces the record, and a queued change gets first use.
+        const seek = replanPositionRef.current;
+        if (seek?.retryOnQualityRefusal && stillCurrent() && (adoptedPlan || !pendingReplan)) {
+          seek.retryOnQualityRefusal = false;
+          const target = playbackPositionRef.current;
+          const start = plan.timeline.source_start_seconds;
+          const startedAtTarget =
+            seek.excludedRevision !== planRevisionRef.current &&
+            resolvePendingSeekTime(start, target).pendingSeekTime === null;
+          if (
+            !adoptedPlan &&
+            options.operation === "quality_change" &&
+            !sessionEndedRef.current &&
+            !plan.timeline.can_seek_anywhere &&
+            !startedAtTarget
+          ) {
+            seek.excludedRevision = planRevisionRef.current;
+            void issueReplanRef.current({ operation: "seek_reanchor", positionSeconds: target });
+          }
+        }
         // Last: a queued replan dispatched just above has already counted
         // itself in, so waiters are not woken between the two links of a chain.
         endAdoption(loadSequence);
@@ -2884,14 +2907,20 @@ export function usePlaybackSession(
   const recordSeek = useCallback((positionSeconds: number, reanchor: boolean) => {
     playbackPositionRef.current = positionSeconds;
     awaitingInitialPlayerPositionRef.current = false;
-    // A server seek outside the playing stream cannot be satisfied by that
-    // stream advancing. An older session may still hold the replan queue,
-    // though, while a new transport is starting and can show real progress.
-    const revision = planRevisionRef.current;
-    const active =
-      planTransportShownRef.current || replanInFlightRef.current?.revision === revision;
-    if (reanchor && (active || startingRef.current)) {
-      replanPositionRef.current = { source: "seek", excludedRevision: revision };
+    const deferred = !!startingRef.current?.pendingQuality;
+    // A seek outside this stream's window needs another transport, even
+    // when this stream has yet to show its first frame.
+    if (reanchor) {
+      // The version pick may still be waiting on the start, or already
+      // queued on the new session behind a request from the previous one.
+      const queuedOnReplacement =
+        pendingReplanRef.current?.options.operation === "quality_change" &&
+        replanInFlightRef.current?.revision !== planRevisionRef.current;
+      replanPositionRef.current = {
+        source: "seek",
+        excludedRevision: planRevisionRef.current,
+        retryOnQualityRefusal: deferred || queuedOnReplacement,
+      };
     } else if (
       startingRef.current ||
       pendingReplanRef.current ||
@@ -2901,7 +2930,7 @@ export function usePlaybackSession(
     } else {
       replanPositionRef.current = null;
     }
-    return !!startingRef.current?.pendingQuality;
+    return deferred;
   }, []);
 
   const reanchorSeek = useCallback(

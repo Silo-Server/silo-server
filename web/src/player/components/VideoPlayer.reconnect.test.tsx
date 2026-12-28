@@ -632,6 +632,7 @@ describe("seeking during a version switch or audio change", () => {
   async function beginSwitch({
     remux = false,
     holdAudio = true,
+    changeTier = true,
     outgoingDirect = false,
     chooseLater = false,
   } = {}) {
@@ -652,11 +653,13 @@ describe("seeking during a version switch or audio change", () => {
     const start = heldResponse();
     const audio = heldResponse();
     const pick = heldResponse();
+    const reanchor = heldResponse();
     const { starts, replans } = stubServer({
       start: (_, count) =>
         count === 1 ? jsonResponse(playable("session-1", outgoing)) : start.promise,
       replan: (url, body) => {
         if (url.endsWith("/session-1/replan")) return audio.promise;
+        if (body.operation === "seek_reanchor") return reanchor.promise;
         return body.quality_preference === "auto" ? reply() : pick.promise;
       },
     });
@@ -677,7 +680,7 @@ describe("seeking during a version switch or audio change", () => {
     if (!chooseLater) act(() => controls.current!.onQualitySelect("2160p-low"));
     const requests = () => replans.filter(({ url }) => url.endsWith("/session-2/replan"));
     const adopt = async () => {
-      if (holdAudio) player.rerender(createElement(Harness, { tier: "low_data" }));
+      if (holdAudio && changeTier) player.rerender(createElement(Harness, { tier: "low_data" }));
       await act(async () => start.release(reply()));
       await waitFor(() => expect(sessionRef.current?.mediaFileId).toBe(8));
       await waitFor(() => expect(video.src).toContain("/stream/session-2"));
@@ -693,8 +696,90 @@ describe("seeking during a version switch or audio change", () => {
       showFrame(video);
       fireEvent.playing(video);
     };
-    return { video, adopt, releaseAudio, progress, requests, pick, reply, replacement };
+    return { video, adopt, releaseAudio, progress, requests, pick, reply, replacement, reanchor };
   }
+
+  it.each(["conflict", "no plan", "newer seek", "retry refused", "old audio"])(
+    "reanchors once on the new remux after a refused version pick (%s)",
+    async (scenario) => {
+      const afterSwitch = scenario === "old audio";
+      const { adopt, requests, pick, reanchor, replacement, video, releaseAudio, progress } =
+        await beginSwitch({ remux: true, holdAudio: afterSwitch, changeTier: false });
+      const seek = afterSwitch ? 30 : 75;
+      if (!afterSwitch) await act(async () => controls.current!.onSeek(seek));
+      await adopt();
+      if (afterSwitch) {
+        await act(async () => controls.current!.onSeek(seek));
+        progress();
+        await releaseAudio();
+      }
+      await waitFor(() => expect(requests()).toHaveLength(1));
+      expect(requests()[0]?.body).toMatchObject({
+        operation: "quality_change",
+        position_seconds: seek,
+      });
+      const target = scenario === "newer seek" ? 90 : seek;
+      if (target === 90) {
+        act(() => {
+          void controls.current!.onSeek(target);
+        });
+      }
+      const refusal =
+        scenario === "no plan"
+          ? jsonResponse({
+              protocol_version: 3,
+              server_features: ["playback_plan_v3"],
+              outcome: "terminal",
+              terminal: { reason: "no_playable_route", message: "No route" },
+            })
+          : jsonResponse({}, 409);
+      await act(async () => pick.release(refusal));
+      await waitFor(() => expect(requests()).toHaveLength(2));
+      expect(requests()[1]?.body).toMatchObject({
+        operation: "seek_reanchor",
+        position_seconds: target,
+      });
+      const timeline = {
+        ...replacement.timeline,
+        source_start_seconds: target,
+        timeline_offset_seconds: target - 0.5,
+        stream_origin_seconds: target - 0.5,
+      };
+      const plan = { ...replacement, plan_id: "seek", timeline };
+      const refused = scenario === "retry refused";
+      await act(async () =>
+        reanchor.release(
+          refused ? jsonResponse({}, 409) : jsonResponse(playable("session-2", plan)),
+        ),
+      );
+      await waitFor(() => expect(sessionRef.current?.replanning).toBe(false));
+      if (!refused) {
+        expect(sessionRef.current?.plan?.plan_id).toBe("seek");
+        expect(video.currentTime + timeline.timeline_offset_seconds).toBe(target);
+      }
+      expect(requests()).toHaveLength(2);
+    },
+  );
+
+  it.each(["at target", "progress", "new choice"])(
+    "leaves a superseded version seek alone after a refused pick (%s)",
+    async (scenario) => {
+      const { adopt, requests, pick, progress } = await beginSwitch({
+        remux: true,
+        holdAudio: false,
+      });
+      await act(async () => controls.current!.onSeek(scenario === "at target" ? 50 : 30));
+      await adopt();
+      await waitFor(() => expect(requests()).toHaveLength(1));
+      if (scenario === "progress") progress();
+      if (scenario === "new choice") act(() => controls.current!.onQualitySelect("auto"));
+      await act(async () => pick.release(jsonResponse({}, 409)));
+      await waitFor(() => expect(sessionRef.current?.replanning).toBe(false));
+      expect(requests().map(({ body }) => body.operation)).toEqual(
+        scenario === "new choice" ? ["quality_change", "quality_change"] : ["quality_change"],
+      );
+    },
+  );
 
   it.each([
     { local: true, chooseLater: false, paused: false },
@@ -913,7 +998,7 @@ describe("seeking during a version switch or audio change", () => {
     { choice: "auto", quality: "auto" },
     { choice: "audio", quality: "auto" },
     { choice: "unchanged", quality: "2160p-low" },
-    { choice: "progress", quality: "2160p-low" },
+    { choice: "first frame at 54", quality: "2160p-low" },
   ])(
     "uses the latest position for a seek on the replacement remux ($choice)",
     async ({ choice, quality }) => {
@@ -929,13 +1014,13 @@ describe("seeking during a version switch or audio change", () => {
         showFrame(video);
       }
       if (choice === "audio") act(() => sessionRef.current!.switchAudioTrack(1, 50));
-      else if (choice === "progress") progress();
+      else if (choice === "first frame at 54") progress();
       else if (choice !== "unchanged") act(() => controls.current!.onQualitySelect(quality));
       await releaseAudio();
       expect(requests()[0]?.body).toMatchObject({
         operation: choice === "audio" ? "track_change" : "quality_change",
         quality_preference: quality,
-        position_seconds: choice === "progress" ? 54 : 30,
+        position_seconds: 30,
       });
       await act(async () => pick.release(reply()));
     },
