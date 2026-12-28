@@ -328,7 +328,10 @@ The foundation is `internal/apiv2`. These facts about it are not derivable from 
   credential header is logged.
 - **The body read timeout.** `apiv2.BodyReadTimeout` is the server's 30 s `ReadTimeout`
   baseline, not Huma's 5 s default. Ratified on #135, 2026-09-02; the constant is the one
-  place to change it.
+  place to change the default. An operation that takes a larger document sets its own
+  `BodyReadTimeout` and extends the connection's write deadline past it, as `importProfile`
+  does (5 minutes): the listener's 120 s write timeout starts with the request, so an answer
+  to a slower upload would be lost.
 - **Request IDs.** v2 sets `X-Request-ID` from the same context value `apimw.RequestID` already stored, so the request log, activity log, and the
   Problem Details `instance` name the same request.
 - **Optimistic concurrency.** An operation opts in at registration: `Guarded` (PUT, PATCH,

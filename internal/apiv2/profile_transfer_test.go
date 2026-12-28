@@ -2,8 +2,13 @@ package apiv2
 
 import (
 	"context"
+	"io"
+	"net"
 	"net/http"
+	"net/http/httptest"
+	"strconv"
 	"testing"
+	"time"
 
 	"github.com/Silo-Server/silo-server/internal/access"
 	"github.com/Silo-Server/silo-server/internal/backup"
@@ -66,6 +71,53 @@ func TestProfileTransferActsOnTheVerifiedProfile(t *testing.T) {
 	requireProblem(t, do(t, h, http.MethodPost, Prefix+"/profile/import", doc, with(bearer(memberToken), "X-Profile-Id", "p-owner")), TypeConflict)
 	if len(f.imports) != 1 {
 		t.Fatalf("an import refused for a busy server reached the service: %+v", f.imports)
+	}
+}
+
+// TestSlowProfileImportOutlastsTheDefaultDeadlines: a document that takes
+// longer to arrive than the default body-read deadline, or than the
+// listener's write timeout, is still imported and answered.
+func TestSlowProfileImportOutlastsTheDefaultDeadlines(t *testing.T) {
+	t.Parallel()
+	const short, upload = 150 * time.Millisecond, 600 * time.Millisecond
+	for _, tc := range []struct {
+		name                      string
+		bodyRead, listenerTimeout time.Duration
+	}{
+		{name: "body-read deadline", bodyRead: short},
+		{name: "listener write timeout", listenerTimeout: short},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			f := &fakeProfileTransfer{}
+			deps := requestDeps(fixtureRequests())
+			deps.ProfileTransfer = f
+			deps.bodyReadTimeout = tc.bodyRead
+			srv := httptest.NewUnstartedServer(NewHandler(deps))
+			srv.Config.WriteTimeout = tc.listenerTimeout
+			srv.Start()
+			defer srv.Close()
+			conn, err := net.Dial("tcp", srv.Listener.Addr().String())
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer func() { _ = conn.Close() }()
+			_ = conn.SetDeadline(time.Now().Add(10 * time.Second))
+
+			head, tail := `{"format":"silo-profile-export",`, `"version":1}`
+			_, _ = io.WriteString(conn, "POST "+Prefix+"/profile/import HTTP/1.1\r\nHost: x\r\nAuthorization: Bearer "+memberToken+
+				"\r\nX-Profile-Id: p-owner\r\nContent-Type: application/json\r\nContent-Length: "+strconv.Itoa(len(head)+len(tail))+"\r\n\r\n"+head)
+			time.Sleep(upload)
+			_, _ = io.WriteString(conn, tail)
+			resp, err := http.ReadResponse(bufioReader(conn), nil)
+			if err != nil {
+				t.Fatalf("a slow import got no answer: %v", err)
+			}
+			defer func() { _ = resp.Body.Close() }()
+			if body, _ := io.ReadAll(resp.Body); resp.StatusCode != http.StatusOK {
+				t.Fatalf("a slow import = %d %s, want 200", resp.StatusCode, body)
+			}
+		})
 	}
 }
 

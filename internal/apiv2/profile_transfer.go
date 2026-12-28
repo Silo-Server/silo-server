@@ -6,12 +6,25 @@ import (
 	"errors"
 	"mime"
 	"net/http"
+	"time"
 
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/danielgtaylor/huma/v2/adapters/humachi"
 
 	"github.com/Silo-Server/silo-server/internal/access"
 	"github.com/Silo-Server/silo-server/internal/backup"
+)
+
+const (
+	// profileImportReadTimeout lets a slow uplink send the largest document:
+	// 64 MiB in 5 minutes is about 1.8 Mbit/s. An import holds its transfer
+	// slot for as long as its body takes.
+	profileImportReadTimeout = 5 * time.Minute
+	// profileImportWriteSlack is the time an import has after its read
+	// deadline to commit and answer: the listener's whole write timeout,
+	// which starts with the request and would otherwise drop the answer to
+	// an import that was slow to arrive.
+	profileImportWriteSlack = 2 * time.Minute
 )
 
 // ProfileTransferService exports and imports the signed-in profile's own
@@ -131,6 +144,7 @@ func registerProfileTransfer(reg *Registry) {
 	imp := humaOp(http.MethodPost, Prefix+"/profile/import", "importProfile", "profiles",
 		"Merge a silo-profile-export document into the acting profile: newer progress and history win, ratings, favorites, and dismissals are added where the profile has none, collections gain missing items, and preferences are overwritten. Nothing is deleted, and importing the same document again changes nothing. The target is always the acting profile; a document carrying account or access fields is refused, and items the profile cannot see are left out. A PIN-protected profile needs its PIN-verified session.")
 	imp.Errors = []int{http.StatusForbidden, http.StatusConflict}
+	imp.BodyReadTimeout = profileImportReadTimeout
 	// The service decodes and validates the raw document strictly; a generic
 	// decode for the schema check would hold a second copy of a large one.
 	imp.SkipValidateBody = true
@@ -153,6 +167,9 @@ func registerProfileTransfer(reg *Registry) {
 			return
 		}
 		defer release()
+		_, w := humachi.Unwrap(ctx)
+		// A writer without deadlines (a test recorder) leaves the listener's.
+		_ = http.NewResponseController(w).SetWriteDeadline(time.Now().Add(profileImportReadTimeout + profileImportWriteSlack))
 		next(huma.WithContext(ctx, admitted))
 	}}
 	Register(reg, Operation{Operation: imp, Class: ClassProfileScoped, ServiceBacked: true, DemoRestricted: true,

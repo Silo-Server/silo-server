@@ -1701,6 +1701,10 @@ taken before either opens a transaction. An import's slot is taken before
 its body is read (an operation middleware on `importProfile`), so a busy
 server buffers nothing; the import parses the document once into its
 top-level members, once strictly, and runs each data type's checks once.
+The body has 5 minutes to arrive, not the default 30 seconds, so a 64 MiB
+document needs about 1.8 Mbit/s. The slot is held for that time: two
+accounts sending slowly make every other transfer on that server answer 409
+until they finish or time out.
 
 Every imported document, and every account document of a restore set,
 passes one bounds check after it decodes (`userdata.CheckBounds`): a

@@ -630,7 +630,8 @@ for catalog IDs and provider IDs. Episodes follow their series, library and
 maturity limits still apply, and removed titles appear in `unmatched` alongside
 missing titles. Admin backup restores still match retained titles.
 
-`POST /profile/import` takes that document (at most 64 MiB) and merges it
+`POST /profile/import` takes that document (at most 64 MiB, received within
+5 minutes, or `408 request_timeout`) and merges it
 into the acting profile in one transaction: newer progress wins, plays,
 ratings, favorites, and dismissals are added where missing, collections gain
 missing items, and preferences are overwritten. Nothing is deleted;
