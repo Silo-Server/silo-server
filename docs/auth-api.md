@@ -800,7 +800,7 @@ budget wherever they run: the native API, and for `login` and the device budgets
 Jellyfin-compatible listener too. A budget counts per client address. That is the address
 taken from `X-Forwarded-For` or `X-Real-IP` when the connection comes from a trusted proxy
 (`clientip.trusted_proxies`; by default the RFC 1918 IPv4 ranges, `127.0.0.0/8` and
-`::1`), otherwise the
+`::1`) or through a network access provider the server validated, otherwise the
 connection's own address. A public IPv6 address counts by its /64, because one home line or
 server usually holds a whole /64; this applies to every per-address budget, including the
 per-address request budget of authenticated routes. Every other address counts on its own:

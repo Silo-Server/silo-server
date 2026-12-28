@@ -20,7 +20,8 @@ type Resolver struct {
 }
 
 // NewResolver creates a Resolver with the given trusted proxy CIDRs.
-// If trusted is nil or empty, forwarding headers never name the client.
+// If trusted is nil or empty, forwarding headers name the client only on a
+// request from a validated network access provider (see viaProvider).
 func NewResolver(trusted []*net.IPNet) *Resolver {
 	return &Resolver{trusted: trusted}
 }
@@ -218,7 +219,7 @@ func (r *Resolver) requestScheme(req *http.Request) string {
 	if req.TLS != nil {
 		scheme = "https"
 	}
-	if !r.peerTrusted(req) {
+	if !viaProvider(req) && !r.peerTrusted(req) {
 		return scheme
 	}
 	values := req.Header.Values("X-Forwarded-Proto")
@@ -245,7 +246,8 @@ func (r *Resolver) requestScheme(req *http.Request) string {
 
 // forwardedHost is the single X-Forwarded-Host value a trusted proxy sent, or
 // "" when there is none to accept. A list, several headers or a value that is
-// not a bare host[:port] is ambiguous and counts as none. Like requestScheme
+// not a bare host[:port] is ambiguous and counts as none. A network access
+// provider's token is not enough here (see viaProvider). Like requestScheme
 // it must run before Middleware replaces the transport peer address.
 func (r *Resolver) forwardedHost(req *http.Request) string {
 	if !r.peerTrusted(req) {
@@ -264,19 +266,17 @@ func (r *Resolver) forwardedHost(req *http.Request) string {
 
 // viaProvider reports whether req carried a network access provider's ingress
 // token, which netaccess.Middleware validated before this package's Middleware.
-// The provider writes the forwarding headers itself, so they count whatever
-// the trusted proxy list holds. The token proves this for one request; the
-// provider's loopback address would not, since any local forwarder shares it.
+// The provider sets X-Forwarded-For and X-Forwarded-Proto itself, so they count
+// whatever the trusted proxy list holds. It keeps Host and does not set
+// X-Forwarded-Host, which can then only be the viewer's own. The token proves
+// this for one request; the provider's loopback address would not, since any
+// local forwarder shares it.
 func viaProvider(req *http.Request) bool {
 	return !netaccess.PathFromContext(req.Context()).IsDefault()
 }
 
-// peerTrusted reports whether the transport peer of req is a trusted proxy or
-// a network access provider.
+// peerTrusted reports whether the transport peer of req is a trusted proxy.
 func (r *Resolver) peerTrusted(req *http.Request) bool {
-	if viaProvider(req) {
-		return true
-	}
 	host, _, err := net.SplitHostPort(req.RemoteAddr)
 	if err != nil {
 		host = req.RemoteAddr
