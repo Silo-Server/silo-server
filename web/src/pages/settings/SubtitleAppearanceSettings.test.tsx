@@ -1,9 +1,14 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { setAccessToken, setProfileId } from "@/api/client";
 import { createHarness, fakeSettingsServer } from "@/hooks/queries/settingsServer.test-support";
-import { SETTING_KEYS } from "@/lib/settingsContract";
+import { SETTING_DEFINITIONS, SETTING_KEYS, type SettingKey } from "@/lib/settingsContract";
 import SubtitleAppearanceSettings from "./SubtitleAppearanceSettings";
+
+// jsdom has neither, and the select calls both when it opens.
+window.HTMLElement.prototype.scrollIntoView ??= () => {};
+window.HTMLElement.prototype.hasPointerCapture ??= () => false;
 
 const v2Mock = vi.hoisted(() => vi.fn());
 vi.mock("@/api/v2/request", async (importOriginal) => ({
@@ -43,4 +48,58 @@ it("discards unsaved brightness when the active profile changes with an identica
   expect(save).toBeDisabled();
   fireEvent.click(save);
   expect(v2Mock).not.toHaveBeenCalledWith("PUT /api/v2/settings/values/{key}", expect.anything());
+});
+
+// Always on has nothing to choose by without a language, so it must never be
+// saved alone, and a failure between two writes must not leave half the choice.
+it("asks for a language before Always on and saves both in one write", async () => {
+  const writes = () => v2Mock.mock.calls.filter(([operation]) => operation.startsWith("PUT "));
+  v2Mock.mockImplementation((operation: string, options?: { query: { keys: SettingKey[] } }) =>
+    Promise.resolve(
+      operation === "GET /api/v2/settings/values/effective"
+        ? {
+            revision: 1,
+            items: options!.query.keys.map((key) => ({
+              key,
+              value: SETTING_DEFINITIONS[key].defaultValue,
+              // This browser overrides the behavior, so the save has to clear that too.
+              source: key === SETTING_KEYS.PLAYBACK_SUBTITLE_MODE ? "profile_device" : "default",
+              definition_revision: 1,
+            })),
+          }
+        : { items: [] },
+    ),
+  );
+  const { wrapper } = createHarness();
+  render(<SubtitleAppearanceSettings />, { wrapper });
+  const user = userEvent.setup();
+  const pickAlwaysOn = async () => {
+    await user.click(await screen.findByLabelText("Subtitle behavior", {}, { timeout: 10_000 }));
+    await user.click(await screen.findByRole("option", { name: "Always on" }));
+    return screen.findByRole("dialog", { name: "Choose a subtitle language" });
+  };
+
+  await pickAlwaysOn();
+  await user.keyboard("{Escape}");
+  await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  expect(writes()).toEqual([]);
+
+  const list = await pickAlwaysOn();
+  expect(within(list).queryByRole("button", { name: "None" })).not.toBeInTheDocument();
+  await user.click(within(list).getByRole("button", { name: "Dutch" }));
+  await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  expect(writes()).toEqual([
+    [
+      "PUT /api/v2/settings/values/batch",
+      {
+        body: {
+          entries: [
+            { key: SETTING_KEYS.PLAYBACK_SUBTITLE_LANGUAGE, scope: "profile", value: "nl" },
+            { key: SETTING_KEYS.PLAYBACK_SUBTITLE_MODE, scope: "profile", value: "always" },
+            { key: SETTING_KEYS.PLAYBACK_SUBTITLE_MODE, scope: "profile_device", delete: true },
+          ],
+        },
+      },
+    ],
+  ]);
 });

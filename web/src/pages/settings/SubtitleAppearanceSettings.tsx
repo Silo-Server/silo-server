@@ -85,6 +85,7 @@ function ProfileSubtitleAppearanceSettings() {
   const { data: profileValues } = useEffectiveSettings({ keys: PROFILE_KEYS });
   const {
     save: saveProfileDefault,
+    saveTogether: saveProfileDefaults,
     reset: resetProfileDefault,
     isSaving: profilePending,
   } = useProfileDefaultWriter(profileValues);
@@ -198,6 +199,16 @@ function ProfileSubtitleAppearanceSettings() {
    * library or series override still ranks above the profile row, but those
    * are edited where the content is and stay deliberately untouched here.
    */
+  function chooseAlwaysOn(language: string) {
+    return saveProfileDefaults({
+      [SETTING_KEYS.PLAYBACK_SUBTITLE_LANGUAGE]: language,
+      [SETTING_KEYS.PLAYBACK_SUBTITLE_MODE]: "always",
+    }).catch((error) => {
+      toast.error(t("web.settings.subtitleAppearance.subtitleSettingSaveFailed"));
+      throw error;
+    });
+  }
+
   function saveBehavior(key: SettingKey, value: unknown) {
     saveProfileDefault(key, value).catch(() =>
       toast.error(t("web.settings.subtitleAppearance.subtitleSettingSaveFailed")),
@@ -288,6 +299,7 @@ function ProfileSubtitleAppearanceSettings() {
           }
           disabled={profilePending}
           onChange={saveBehavior}
+          onChooseAlwaysOn={chooseAlwaysOn}
         />
       </SettingsGroup>
 

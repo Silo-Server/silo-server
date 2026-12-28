@@ -45,6 +45,7 @@ import {
   adminSettingWriteOptions,
   deleteAdminSettingValue,
   setAdminSettingValue,
+  setAdminSettingValues,
   type AdminDeviceSettingTarget,
 } from "./adminSettingWrites";
 import { useAdminUserProfiles } from "./history";
@@ -576,6 +577,45 @@ export function useUpdateAdminUserDeviceSetting() {
       queryClient.setQueryData<AdminSettingValueRow[]>(settingsKey, (rows) =>
         rows ? withSavedSettingRow(rows, stored) : rows,
       );
+      invalidateAdminDeviceCaches(queryClient, variables.userId, authority);
+      queryClient.invalidateQueries({
+        queryKey: adminKeys.deviceDetail(variables.userId, variables.deviceId),
+      });
+    },
+    onError: (err) => {
+      toastSettingWriteError(err, t("web.admin.common.users.deviceOverrideSaveFailed"));
+    },
+  });
+}
+
+/** Save Always on and its subtitle language on one device, both or neither. */
+export function useChooseAlwaysOnForAdminDevice() {
+  const queryClient = useQueryClient();
+  const authority = captureAdminSettingAuthority();
+  return useMutation({
+    ...adminSettingWriteOptions,
+    mutationFn: ({
+      userId,
+      profileId,
+      deviceId,
+      language,
+    }: {
+      userId: number;
+      profileId: string;
+      deviceId: string;
+      language: string;
+    }) =>
+      setAdminSettingValues(
+        userId,
+        { scope: "profile_device", profileId, deviceId },
+        {
+          [SETTING_KEYS.PLAYBACK_SUBTITLE_LANGUAGE]: language,
+          [SETTING_KEYS.PLAYBACK_SUBTITLE_MODE]: "always",
+        },
+        authority,
+      ),
+    onSuccess: (_stored, variables) => {
+      toast.success(t("web.admin.common.users.deviceOverrideUpdated"));
       invalidateAdminDeviceCaches(queryClient, variables.userId, authority);
       queryClient.invalidateQueries({
         queryKey: adminKeys.deviceDetail(variables.userId, variables.deviceId),

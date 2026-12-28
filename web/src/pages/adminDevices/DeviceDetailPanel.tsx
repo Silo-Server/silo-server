@@ -10,6 +10,7 @@ import {
   useAdminUserSettings,
   useDeleteAdminUserDeviceSetting,
   useDeleteAllAdminUserDeviceSettingsForDevice,
+  useChooseAlwaysOnForAdminDevice,
   useUpdateAdminUserDeviceSetting,
 } from "@/hooks/queries/admin/users";
 import { useProfilesWithPendingDeviceSettingDelete } from "@/hooks/queries/admin/adminSettingWrites";
@@ -87,6 +88,7 @@ export function DeviceDetailPanel({
     return settingsReady && (!definition || manifestRevision >= definition.introducedIn);
   };
   const updateSetting = useUpdateAdminUserDeviceSetting();
+  const chooseAlwaysOn = useChooseAlwaysOnForAdminDevice();
   const deleteSetting = useDeleteAdminUserDeviceSetting();
   const deleteProfileOverrides = useDeleteAllAdminUserDeviceSettingsForDevice();
   const pendingBrightnessResets = useProfilesWithPendingDeviceSettingDelete(
@@ -506,7 +508,15 @@ export function DeviceDetailPanel({
                     updateSetting.mutate({ ...settingTarget(setting), value });
                   }
                 }}
-                updatePending={updateSetting.isPending}
+                onChooseAlwaysOn={(setting, language) =>
+                  chooseAlwaysOn.mutateAsync({
+                    userId: setting.user_id,
+                    profileId: setting.profile_id,
+                    deviceId: setting.device_id,
+                    language,
+                  })
+                }
+                updatePending={updateSetting.isPending || chooseAlwaysOn.isPending}
                 resetPending={deleteProfileOverrides.isPending}
                 isEditPending={isEditPending}
               />

@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 // useMemo is used by DeviceProfileTabs to memoize the conflict + anomaly
 // maps; useState by the tab-active state.
 import {
@@ -11,6 +11,10 @@ import {
   Tv,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import {
+  ChooseSubtitleLanguageDialog,
+  ChooseSubtitleLanguageNote,
+} from "@/components/settings/ChooseSubtitleLanguageDialog";
 import { RegistrySettingControl } from "@/components/settings/RegistrySettingControl";
 import {
   ALL_DEVICE_SETTING_KEYS,
@@ -27,6 +31,7 @@ import type { AdminDeviceSetting, AdminUserSettingEntry } from "@/hooks/queries/
 import { deviceInheritedValue, type InheritedValue } from "@/lib/inheritedSettingValue";
 import { formatRelativeTime } from "@/lib/date";
 import { settingDescription, settingLabel } from "@/lib/settingsText";
+import { alwaysOnNeedsLanguage } from "@/lib/subtitleBehavior";
 import { useT, type Translate } from "@/i18n";
 import type { PlatformKind } from "./devicePlatformLabels";
 import { getInitial } from "@/lib/text";
@@ -153,6 +158,8 @@ export interface DeviceOverrideRowProps {
    * row's `setting.value` is already that value.
    */
   inherited?: InheritedValue | null;
+  /** Shown below the description. */
+  note?: ReactNode;
   onChange: (setting: AdminDeviceSetting, value: string) => void;
   /**
    * Open the editor for a JSON-shaped setting. The parent decides which
@@ -169,6 +176,7 @@ export function DeviceOverrideRow({
   isOverride,
   anomaly = null,
   inherited = null,
+  note,
   onChange,
   onEditJson,
   onReset,
@@ -237,6 +245,7 @@ export function DeviceOverrideRow({
             {settingDescription(definition)}
           </p>
         )}
+        {note}
         <div className="text-muted-foreground pt-0.5 text-[0.71875rem]">
           <span className="text-foreground/80">
             {formatSettingValue(setting.key, setting.value)}
@@ -375,6 +384,8 @@ export interface DeviceProfileTabsProps {
   onEditJson: (setting: AdminDeviceSetting) => void;
   onResetSetting: (setting: AdminDeviceSetting) => void;
   onChangeSetting: (setting: AdminDeviceSetting, value: string) => void;
+  /** Saves Always on and its subtitle language together, where [setting] is the behavior row. */
+  onChooseAlwaysOn: (setting: AdminDeviceSetting, language: string) => Promise<unknown>;
   updatePending: boolean;
   resetPending?: boolean;
   isEditPending: (setting: AdminDeviceSetting) => boolean;
@@ -477,12 +488,15 @@ export function DeviceProfileTabs({
   onEditJson,
   onResetSetting,
   onChangeSetting,
+  onChooseAlwaysOn,
   updatePending,
   resetPending = false,
   isEditPending,
 }: DeviceProfileTabsProps) {
   const t = useT();
   const [activeId, setActiveId] = useState<string | null>(initialProfileId ?? null);
+  // The behavior row Always on was picked on while no language applies.
+  const [languageFor, setLanguageFor] = useState<AdminDeviceSetting | null>(null);
 
   const active = useMemo(
     () => profiles.find((p) => p.profileId === activeId) ?? profiles[0] ?? null,
@@ -511,6 +525,18 @@ export function DeviceProfileTabs({
     return out;
   }, [rows, deviceStaleDays, conflictMap, t]);
 
+  // Resolved from every row: the list may show only this device's overrides.
+  const applied = useMemo(() => {
+    const all = active
+      ? buildRenderedRows(active, true, manifestRevision, device, storedSettings)
+      : [];
+    const value = (key: SettingKey) => all.find((row) => row.setting.key === key)?.setting.value;
+    return {
+      language: value(SETTING_KEYS.PLAYBACK_SUBTITLE_LANGUAGE),
+      mode: value(SETTING_KEYS.PLAYBACK_SUBTITLE_MODE),
+    };
+  }, [active, device, manifestRevision, storedSettings]);
+
   if (!active) return null;
 
   const accent = profileAccent(active.profileId);
@@ -523,6 +549,11 @@ export function DeviceProfileTabs({
     // top, the scrollbar lives only beside the rows below — not next to
     // the profiles strip itself.
     <div className="flex h-full min-h-0 flex-col">
+      <ChooseSubtitleLanguageDialog
+        open={languageFor !== null}
+        onChoose={(language) => (languageFor ? onChooseAlwaysOn(languageFor, language) : undefined)}
+        onClose={() => setLanguageFor(null)}
+      />
       <div
         role="tablist"
         aria-label={t("web.admin.common.deviceOverrides.tabs.label")}
@@ -655,7 +686,22 @@ export function DeviceProfileTabs({
               inherited={inherited}
               anomaly={anomaliesByKey.get(setting.key) ?? null}
               disabled={updatePending || isEditPending(setting)}
-              onChange={onChangeSetting}
+              note={
+                setting.key === SETTING_KEYS.PLAYBACK_SUBTITLE_MODE &&
+                alwaysOnNeedsLanguage(applied.mode, applied.language) && (
+                  <ChooseSubtitleLanguageNote />
+                )
+              }
+              onChange={(target, value) => {
+                if (
+                  target.key === SETTING_KEYS.PLAYBACK_SUBTITLE_MODE &&
+                  alwaysOnNeedsLanguage(value, applied.language)
+                ) {
+                  setLanguageFor(target);
+                } else {
+                  onChangeSetting(target, value);
+                }
+              }}
               onEditJson={onEditJson}
               onReset={onResetSetting}
             />
