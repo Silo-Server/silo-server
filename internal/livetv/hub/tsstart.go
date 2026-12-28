@@ -33,6 +33,9 @@ type startScanner struct {
 	audioOnly bool
 	// A new program or track invalidates starts held under the old map.
 	changed bool
+	// remapped is set when the program map becomes another or is lost, until the
+	// ring takes it.
+	remapped bool
 	// resized is set by a picture of another size or format, until the ring
 	// takes it.
 	resized bool
@@ -144,7 +147,7 @@ func (s *startScanner) packet(seq uint64, offset int, p []byte) (at start, found
 	before := s.tables.Current
 	if s.tables.Read(pid, pusi, p, body) {
 		if program := s.tables.Current; !program.SameStreams(before) {
-			s.changed, s.unit, s.inPES = true, false, false
+			s.changed, s.remapped, s.unit, s.inPES = true, true, false, false
 			s.width, s.height, s.format, s.lastSets = 0, 0, pictureFormat{}, nil
 			clear(s.formats)
 			clear(s.ppsSPS)
@@ -271,9 +274,11 @@ func (s *startScanner) payload(pusi bool, data []byte) {
 			s.sei = append(s.sei, b)
 		case s.code == codeNAL && len(s.nal) < s.nalMax:
 			s.nal = append(s.nal, b)
-			if s.videoType == streamTypeH264 && (s.nalType == 1 || s.nalType == 5) && len(s.nal) == s.nalMax {
+			if s.videoType == streamTypeH264 && (s.nalType == 1 || s.nalType == 5) {
 				// A picture can be one slice: its sets are looked up before it is over.
-				s.endCode()
+				if _, _, named := mpegts.SetIDs(s.nalType, s.nal); named {
+					s.endCode()
+				}
 			}
 		}
 		if s.picHeader > 0 {

@@ -411,3 +411,19 @@ func TestThePicturesDecideNotTheSetsTheProbeRead(t *testing.T) {
 		t.Error("another chroma was not noticed")
 	}
 }
+
+// The map of the program moves to another PID and names the same tracks. What
+// comes then may be another picture, which is judged anew.
+func TestAMovedProgramMapEndsADirectReader(t *testing.T) {
+	r := NewRingOf(livetv.RingBytes)
+	groups(t, r, 0, 3)
+	rr := direct(r, time.Hour)
+	if got, _ := drain(t, rr); pictures(got) != 3 {
+		t.Fatalf("%d pictures", pictures(got))
+	}
+	const moved = 0x1001
+	writeAll(t, r, psi(patPID, patSectionFor(moved)), psi(moved, pmtSection([2]int{streamTypeH264, videoPID}, [2]int{0x0f, audioPIDTest})), idrUnit(), pUnit())
+	if _, err := drain(t, rr); !errors.Is(err, io.EOF) || r.reformed() {
+		t.Errorf("%v, reformed %t", err, r.reformed())
+	}
+}

@@ -177,6 +177,8 @@ func (r *Ring) readDirect(seq uint64, offset int, p []byte, at start, found bool
 	if other && d.program.Number != 0 || resized {
 		d.reformed = true
 	}
+	remapped := r.scanner.remapped
+	r.scanner.remapped = false
 	if r.scanner.resized = false; other {
 		d.program = program
 	}
@@ -187,7 +189,7 @@ func (r *Ring) readDirect(seq uint64, offset int, p []byte, at start, found bool
 		// The picture being read brought the change: the new stretch has it.
 		pos, _ := position(unit)
 		d.cut(unit.seq, pos)
-	case resized, other, jumped:
+	case resized, remapped, other, jumped:
 		d.cut(seq, d.written+int64(offset))
 	}
 }

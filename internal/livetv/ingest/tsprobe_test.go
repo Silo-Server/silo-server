@@ -849,3 +849,42 @@ func TestProbeLeavesOutDamagedPackets(t *testing.T) {
 		t.Errorf("%+v, %v; want %+v", p.info, err, sound.info)
 	}
 }
+
+// Of several H.264 parameter sets the one its first picture names counts, whichever
+// came first.
+func TestProbeReadsTheSetItsPictureNames(t *testing.T) {
+	set := func(id, width, height uint32) []byte {
+		w := &bitWriter{}
+		w.bits(24, 0x4d0028) // main
+		w.ue(id)
+		w.ue(0)
+		w.ue(2)
+		w.ue(1)
+		w.bit(0)
+		w.ue(width/16 - 1)
+		w.ue(height/16 - 1)
+		for _, b := range []uint32{1, 1, 0, 0} { // frames, direct 8x8, no crop, no vui
+			w.bit(b)
+		}
+		w.bits(8, 0x80)
+		return append([]byte{0x67}, w.out...)
+	}
+	names := func(kind byte, fields ...uint32) []byte {
+		w := &bitWriter{}
+		for _, f := range fields {
+			w.ue(f)
+		}
+		w.bits(8, 0x80)
+		return append([]byte{kind}, w.out...)
+	}
+	for picture, want := range map[uint32]int{0: 1280, 1: 1920, 7: 1280} { // no set has the id 7
+		var es []byte
+		for _, unit := range [][]byte{set(0, 1280, 720), set(1, 1920, 1088), names(0x68, 0, 0), names(0x68, 1, 1), names(0x65, 0, 7, picture), {0x09, 0xf0}} {
+			es = append(append(es, 0, 0, 1), escapeRBSP(unit)...)
+		}
+		info, s := livetv.StreamInfo{}, esScanner{}
+		if !s.scan(es, s.h264Unit(&info)) || info.Width != want {
+			t.Errorf("a picture of set %d: read %+v, want %d wide", picture, info, want)
+		}
+	}
+}
