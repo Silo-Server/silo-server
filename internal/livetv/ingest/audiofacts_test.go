@@ -40,7 +40,7 @@ func encodedStream(t *testing.T, muxer ...string) []byte {
 // channels and profile are known to the first plan, so the plan made again
 // when the copy finds the open groups has them too.
 func TestProbeReadsTheAudioOfAnOpenGOPStream(t *testing.T) {
-	p, err := probeStream(t.Context(), bytes.NewReader(encodedStream(t)))
+	p, err := probeStream(t.Context(), bytes.NewReader(encodedStream(t)), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -56,7 +56,7 @@ func TestProbeReadsTheAudioOfAnOpenGOPStream(t *testing.T) {
 // AAC-LC is reported as its core, since HE-AAC can signal itself inside the
 // coded audio.
 func TestProbeReadsTheLATMConfiguration(t *testing.T) {
-	p, err := probeStream(t.Context(), bytes.NewReader(encodedStream(t, "-mpegts_flags", "latm")))
+	p, err := probeStream(t.Context(), bytes.NewReader(encodedStream(t, "-mpegts_flags", "latm")), nil)
 	if err != nil {
 		t.Fatal(err)
 	}

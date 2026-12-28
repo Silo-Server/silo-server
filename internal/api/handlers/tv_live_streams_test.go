@@ -21,6 +21,9 @@ func (h streamHub) Ingests() []livetv.IngestStatus { return h.ingests }
 func (h streamHub) IngestReport(string) (livetv.PlaybackReport, bool) {
 	return livetv.PlaybackReport{}, false
 }
+func (h streamHub) SessionReport(string) (livetv.PlaybackReport, bool) {
+	return livetv.PlaybackReport{}, false
+}
 func (h streamHub) OutputReports(string) []livetv.PlaybackReport { return nil }
 
 type streamSessions struct {
