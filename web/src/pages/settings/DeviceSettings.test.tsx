@@ -115,7 +115,12 @@ const close = (panel: ReturnType<typeof placeSetting>) =>
 
 it("reopens on a saved move, and steps on from it, when reading it back fails", async () => {
   let saved = false;
-  const fail: Answer = (serve) => (saved ? Promise.reject(new TypeError("offline")) : serve());
+  let failedReads = 0;
+  const fail: Answer = (serve) => {
+    if (!saved) return serve();
+    failedReads += 1;
+    return Promise.reject(new TypeError("offline"));
+  };
   const stored = await openDevice([deviceRow(PLACE_KEY, { positionY: 50 })], {
     "GET /api/v2/settings/values/effective": fail,
     [PUT]: async (serve) => {
@@ -127,7 +132,7 @@ it("reopens on a saved move, and steps on from it, when reading it back fails", 
   fireEvent.click(panel.getByRole("button", { name: "Move up" }));
   close(panel);
   await waitFor(() => expect(stored).toEqual([deviceRow(PLACE_KEY, { positionY: 51 })]));
-  await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
+  await waitFor(() => expect(failedReads).toBeGreaterThan(0));
   panel = placeSetting();
   expect(height(panel)).toBe("51");
   fireEvent.click(panel.getByRole("button", { name: "Move up" }));
@@ -141,22 +146,28 @@ it.each([
 ])("resets %s only after a move still being saved", async (_what, button) => {
   let land!: () => void;
   const landing = new Promise<void>((resolve) => (land = resolve));
+  const order: string[] = [];
+  const reset: Answer = (serve) => {
+    order.push("reset");
+    return serve();
+  };
   const stored = await openDevice([deviceRow(PLACE_KEY, { positionY: 50 })], {
     [PUT]: async (serve) => {
       await landing;
+      order.push("saved");
       return serve();
     },
+    [RESET_DEVICE]: reset,
+    "DELETE /api/v2/settings/values/{key}": reset,
   });
   const panel = placeSetting();
   fireEvent.click(panel.getByRole("button", { name: "Move up" }));
   close(panel);
   await waitFor(() => expect(v2Mock).toHaveBeenCalledWith(PUT, expect.anything()));
-  fireEvent.click(button());
-  await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
+  await act(async () => fireEvent.click(button()));
   await act(async () => land());
   await waitFor(() => expect(stored).toEqual([]));
-  await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
-  expect(stored).toEqual([]);
+  expect(order).toEqual(["saved", "reset"]);
 });
 
 it("sends nothing to the profile switched to while a preset was being saved", async () => {
@@ -171,7 +182,7 @@ it("sends nothing to the profile switched to while a preset was being saved", as
   const panel = placeSetting();
   fireEvent.click(panel.getByRole("radio", { name: "Top" }));
   await waitFor(() => expect(stored).toHaveLength(2));
-  await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
+  await panel.findByText("Changes saved automatically");
   expect(stored).toEqual([move, deviceRow(KEY, expect.objectContaining({ position: "top" }))]);
   const writes = v2Mock.mock.calls.filter(([operation]) => /^(PUT|DELETE)/.test(operation));
   for (const [, options] of writes) {
