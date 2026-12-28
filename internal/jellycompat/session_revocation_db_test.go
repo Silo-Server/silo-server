@@ -226,3 +226,53 @@ func (s deletingAfterListStore) ListProfiles(ctx context.Context) ([]userstore.P
 	}
 	return profiles, err
 }
+
+// An admin shortens "Stay signed in for" and restarts, but apps that signed in
+// under the longer limit keep their old expiry.
+func TestShorterSessionLifetimeReachesStoredSessionsDB(t *testing.T) {
+	pool, suffix := jellyfin12CompatPool(t)
+	user := loginTestAccount(t, pool, fmt.Sprintf("jfttl%d", suffix), fmt.Sprintf("jfttl%d@example.test", suffix), true)
+	cipher, err := secret.New([]byte("jellycompat-lifetime-test-key-0123456789"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	repo := NewSessionRepository(pool, cipher)
+	const limit = 720 * time.Hour
+	start := time.Now().UTC().Truncate(time.Microsecond)
+	endsSoon := start.Add(time.Hour)
+	store := func(expiresAt time.Time) string {
+		t.Helper()
+		token := uuid.NewString()
+		if err := repo.Upsert(t.Context(), Session{
+			Token: token, StreamAppUserID: user.ID, CreatedAt: start, ExpiresAt: expiresAt,
+		}); err != nil {
+			t.Fatal(err)
+		}
+		return token
+	}
+	long, short := store(start.Add(87600*time.Hour)), store(endsSoon)
+	expiry := func(token string) time.Time {
+		t.Helper()
+		var at time.Time
+		if err := pool.QueryRow(t.Context(), `SELECT expires_at FROM jellycompat_sessions WHERE token = $1`, token).Scan(&at); err != nil {
+			t.Fatal(err)
+		}
+		return at
+	}
+
+	// The interval is far off, so only the pass at startup can shorten it.
+	StartSessionCleanupWithPlaybackStore(t.Context(), repo, nil, nil, limit, time.Hour)
+	deadline := time.Now().Add(10 * time.Second)
+	for expiry(long).After(time.Now().Add(limit)) {
+		if time.Now().After(deadline) {
+			t.Fatalf("session still ends %v after sign-in, want about %v", expiry(long).Sub(start), limit)
+		}
+		time.Sleep(10 * time.Millisecond) //nolint:forbidigo // polls the stored expiry, the observable state
+	}
+	if got := expiry(long); got.Before(start.Add(limit)) {
+		t.Errorf("session ends %v after sign-in, want a full %v from the restart", got.Sub(start), limit)
+	}
+	if got := expiry(short); !got.Equal(endsSoon) {
+		t.Errorf("session that ended sooner moved from %v to %v", endsSoon, got)
+	}
+}

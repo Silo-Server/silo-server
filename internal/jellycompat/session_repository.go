@@ -270,3 +270,12 @@ func (r *SessionRepository) DeleteExpired(ctx context.Context, now time.Time) (i
 	}
 	return int(tag.RowsAffected()), nil
 }
+
+// CapExpiry shortens every compat session that would end after latest to end
+// then. It never extends one.
+func (r *SessionRepository) CapExpiry(ctx context.Context, latest time.Time) error {
+	if _, err := r.pool.Exec(ctx, `UPDATE jellycompat_sessions SET expires_at = $1 WHERE expires_at > $1`, latest); err != nil {
+		return fmt.Errorf("shorten compat sessions: %w", err)
+	}
+	return nil
+}

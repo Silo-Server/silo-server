@@ -29,12 +29,26 @@ func cleanupExpiredCompatState(ctx context.Context, repo *SessionRepository, pla
 
 // StartSessionCleanupWithPlaybackStore also sweeps expired durable playback
 // negotiation rows and batches of expired device registrations within each tick's deadline.
-func StartSessionCleanupWithPlaybackStore(ctx context.Context, repo *SessionRepository, playbackStore CompatPlaybackStore, deviceProfiles *DeviceProfileStore, interval time.Duration) {
+// Now and on each tick it shortens stored sessions that would outlast
+// sessionTTL. Repeating it catches a session that a server still running with a
+// longer limit, or a request that read the old expiry, wrote back.
+func StartSessionCleanupWithPlaybackStore(ctx context.Context, repo *SessionRepository, playbackStore CompatPlaybackStore, deviceProfiles *DeviceProfileStore, sessionTTL, interval time.Duration) {
 	playbackExpirer, _ := playbackStore.(playbackSessionExpirer)
 	if repo == nil && playbackExpirer == nil && deviceProfiles == nil {
 		return
 	}
+	capSessions := func() {
+		if repo == nil || sessionTTL <= 0 {
+			return
+		}
+		capCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
+		defer cancel()
+		if err := repo.CapExpiry(capCtx, time.Now().Add(sessionTTL)); err != nil {
+			slog.WarnContext(ctx, "jellycompat session limit not applied", "component", "jellycompat", "error", err)
+		}
+	}
 	go func() {
+		capSessions()
 		ticker := time.NewTicker(interval)
 		defer ticker.Stop()
 		for {
@@ -42,6 +56,7 @@ func StartSessionCleanupWithPlaybackStore(ctx context.Context, repo *SessionRepo
 			case <-ctx.Done():
 				return
 			case <-ticker.C:
+				capSessions()
 				cleanupCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
 				authDeleted, playbackDeleted, err := cleanupExpiredCompatState(cleanupCtx, repo, playbackExpirer, time.Now())
 				var profilesDeleted int64

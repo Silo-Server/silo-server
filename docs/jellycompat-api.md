@@ -1142,6 +1142,17 @@ login session ends the compat session with `401`; a lookup that fails is a
 retryable `503` and keeps it. `sa_` API keys have no login session and are checked
 as keys instead.
 
+A compat session also has its own expiry, `jellyfin_compat.session_ttl` after sign-in. A
+request with less than half of that left renews it in full. Refreshing the bridged
+tokens renews the login session too, so an app in regular use stays signed in. With the
+defaults, an idle app is signed out by the login session (`auth.refresh_token_expiry`,
+`720h`) long before the compat session's `87600h`.
+
+At startup and hourly after that, each server shortens stored compat sessions that would
+outlast its configured limit, so they end that long after the pass. A shorter limit
+therefore reaches apps already signed in without signing them out at the restart.
+Signing the account out ends its sessions at once.
+
 With the Postgres user store, deleting a profile deletes the compatibility sessions
 signed in as it in the same transaction, so their next request gets `401` on every
 node. With the SQLite user store they are deleted after the profile; if that fails,
