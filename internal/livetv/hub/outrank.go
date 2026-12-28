@@ -277,7 +277,7 @@ func (c *contest) ask(ctx context.Context, h *Hub, accounts map[int]bool) {
 // replaced: its player asked for that.
 func (h *Hub) endOutrankedLocked(in *ingest, leaving string, out *livetv.Attachment) {
 	if v := in.viewers[leaving]; v != nil {
-		left := []parting{{id: leaving, in: in, on: v.on, started: true}}
+		left := []parting{v.parting(leaving, in, true)}
 		h.detachLocked(leaving)
 		h.released = append(h.released, h.partLocked(left, livetv.EndReplaced))
 		out.ReleasedFirst = true
