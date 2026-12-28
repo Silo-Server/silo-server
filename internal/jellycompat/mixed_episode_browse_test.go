@@ -192,6 +192,7 @@ func TestFavoritesAndIdsWithEpisodeAndOtherTypesIncludeEpisodes(t *testing.T) {
 		{"IncludeItemTypes=Movie,Episode&Recursive=true", []string{"movie-1", "ep-1"}, "series", []string{"ep-1"}},
 		{"IncludeItemTypes=Movie&Recursive=true", []string{"movie-1"}, "series", nil},
 		{"SortBy=SortName", []string{"movie-1", "ep-2"}, "series", []string{"ep-2"}},
+		{"IsFolder=false", []string{"movie-1", "ep-1"}, "series", []string{"ep-1"}},
 		// A collection ParentId keeps only its members, the episodes of an
 		// episode-scoped smart collection included; one the viewer can't see
 		// keeps none.
@@ -209,6 +210,18 @@ func TestFavoritesAndIdsWithEpisodeAndOtherTypesIncludeEpisodes(t *testing.T) {
 		{"IncludeItemTypes=Series,Episode&Recursive=true", []string{"ep-1"}, "collection-series", nil},
 		// A leaf lookup keeps no member series, as the leaf listing replaces
 		// it with its episodes (#5670); other lookups keep it.
+		// Without a sort it keeps the order of Ids.
+		{"IsFolder=false&Recursive=true", []string{"ep-1", "collection-1", "series", "movie-2", "movie-1"}, "collection-mixed", []string{"ep-1", "movie-1"}},
+		// An unsorted, unfiltered lookup keeps to the collection too (#5771).
+		{"Recursive=true", []string{"collection-1", "ep-1", "movie-2", "movie-1"}, "collection-mixed", []string{"ep-1", "movie-1"}},
+		// Nothing left to match lists nothing, never the whole catalog.
+		{"IncludeItemTypes=BoxSet", []string{"collection-1", "movie-1"}, "collection-mixed", nil},
+		{"Filters=IsNotFolder", []string{"collection-1"}, "", nil},
+		{"IsFolder=false", nil, "series", nil},
+		{"IsFolder=false", nil, "", nil},
+		// Ids name an episode under a library without Recursive too.
+		{"IsFolder=false&ExcludeItemTypes=Season", []string{"ep-1"}, "library", []string{"ep-1"}},
+		{"ExcludeItemTypes=BoxSet&SortBy=SortName", []string{"movie-1", "ep-1"}, "", []string{"movie-1", "ep-1"}},
 		{"Filters=IsNotFolder&Recursive=true&SortBy=SortName", []string{"series", "movie-1"}, "collection-mixed", []string{"movie-1"}},
 		{"IncludeItemTypes=Series,Episode&Filters=IsNotFolder&Recursive=true", []string{"series", "ep-1"}, "collection-mixed", []string{"ep-1"}},
 		{"Recursive=true&SortBy=SortName", []string{"series", "movie-1"}, "collection-mixed", []string{"movie-1", "series"}},
@@ -239,7 +252,11 @@ func TestFavoritesAndIdsWithEpisodeAndOtherTypesIncludeEpisodes(t *testing.T) {
 			if len(tc.ids) > 0 {
 				encoded := make([]string, len(tc.ids))
 				for i, id := range tc.ids {
-					encoded[i] = h.codec.EncodeStringID(EncodedIDItem, id)
+					kind := EncodedIDItem
+					if strings.HasPrefix(id, "collection") {
+						kind = EncodedIDCollection
+					}
+					encoded[i] = h.codec.EncodeStringID(kind, id)
 				}
 				path += "&Ids=" + strings.Join(encoded, ",")
 			}
@@ -251,7 +268,11 @@ func TestFavoritesAndIdsWithEpisodeAndOtherTypesIncludeEpisodes(t *testing.T) {
 				case strings.HasPrefix(tc.parent, "collection"):
 					kind = EncodedIDCollection
 				}
-				path += "&ParentId=" + h.codec.EncodeStringID(kind, tc.parent)
+				if tc.parent == "library" {
+					path += "&ParentId=" + h.codec.EncodeIntID(EncodedIDLibrary, 1)
+				} else {
+					path += "&ParentId=" + h.codec.EncodeStringID(kind, tc.parent)
+				}
 			}
 
 			result := performItemsRequest(t, h, path)

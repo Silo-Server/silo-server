@@ -40,6 +40,12 @@ type LibraryCollectionMembership struct {
 	FallbackSort bool
 }
 
+// capped reports whether q's own limit picks its members, rather than every
+// match being one.
+func (q QueryDefinition) capped() bool {
+	return q.Limit != nil && *q.Limit < DefaultSmartCollectionItemLimit
+}
+
 // ResolveLibraryCollectionMembership decides how a library collection's
 // members are read, for every reader that lists them (rails, the collection's
 // browse page, collages), so they all agree.
@@ -232,7 +238,7 @@ func displayedMembersExecutor(base QueryExecutor, def QueryDefinition, display s
 func withDisplayRules(def, display QueryDefinition) (QueryDefinition, bool) {
 	const all = "all"
 	matchesAll := func(d QueryDefinition) bool { return len(d.Groups) < 2 || d.Match == all }
-	if (def.Limit != nil && *def.Limit < DefaultSmartCollectionItemLimit) || !matchesAll(def) || !matchesAll(display) {
+	if def.capped() || !matchesAll(def) || !matchesAll(display) {
 		return def, false
 	}
 	def.Match, def.Limit = all, nil

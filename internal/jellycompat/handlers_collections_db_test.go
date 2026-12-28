@@ -10,6 +10,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/access"
 	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/config"
+	"github.com/Silo-Server/silo-server/internal/scanner"
 )
 
 // visibleLibrariesContent is the direct content service with a fixed library
@@ -149,10 +150,110 @@ func TestBoxSetChildrenPageVisibleMembersDB(t *testing.T) {
 		}
 	}
 
+	// With G a series, a folder exclusion skips it before paging and counting.
+	jellyfin12Exec(t, h.compatPool(), `UPDATE media_items SET type = 'series' WHERE title = 'Title G' AND content_id LIKE 'jf-boxset-page-%'`)
+	if names, total := page("&Filters=IsNotFolder&Limit=2"); !slices.Equal(names, []string{"Title H", "Title E"}) || total != 4 {
+		t.Errorf("folder exclusion: got %v (total %d), want H, E (total 4)", names, total)
+	}
+
 	// A viewer without restrictions sees every member in a library.
 	h.accessFilter = nil
 	h.content.(*visibleLibrariesContent).accessFilter = nil
 	if names, total := page("&StartIndex=0&Limit=10"); len(names) != 7 || total != 7 || slices.Contains(names, "Title A") {
 		t.Errorf("unrestricted viewer: got %v (total %d), want the 7 members in a library", names, total)
+	}
+}
+
+// A folder exclusion reaches the listings a server builds from its resolver: a
+// smart collection in its own order, by the date each title entered the
+// library, and in a default one. It finds a named episode through its member
+// series. A series library lists its episodes, and a movie that ended up there.
+func TestFolderExclusionInSmartCollectionsAndSeriesLibraryDB(t *testing.T) {
+	pool, suffix := jellyfin12CompatPool(t)
+	ctx := context.Background()
+	prefix := fmt.Sprintf("jf-folders-%d", suffix)
+	var movies, shows int
+	for kind, target := range map[string]*int{"movies": &movies, "series": &shows} {
+		if err := pool.QueryRow(ctx, `INSERT INTO media_folders (type, name, enabled) VALUES ($1, $2, TRUE) RETURNING id`, kind, prefix+kind).Scan(target); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Cleanup(func() {
+		jellyfin12Exec(t, pool, `DELETE FROM library_collections WHERE slug LIKE $1`, prefix+"%")
+		jellyfin12Exec(t, pool, `DELETE FROM media_files WHERE content_id LIKE $1`, prefix+"%")
+		jellyfin12Exec(t, pool, `DELETE FROM episodes WHERE series_id LIKE $1`, prefix+"%")
+		jellyfin12Exec(t, pool, `DELETE FROM media_items WHERE content_id LIKE $1`, prefix+"%")
+		jellyfin12Exec(t, pool, `DELETE FROM media_folders WHERE id = ANY($1)`, []int{movies, shows})
+	})
+	for _, item := range []struct {
+		kind, title string
+		library     int
+	}{{"series", "A Series", shows}, {"movie", "B Movie", movies}, {"movie", "C Misfiled", shows}} {
+		jellyfin12Exec(t, pool, `INSERT INTO media_items (content_id, type, title, sort_title, poster_path, backdrop_path, logo_path) VALUES ($1, $2, $3, $3, '', '', '')`, prefix+item.title, item.kind, item.title)
+		jellyfin12Exec(t, pool, `INSERT INTO media_item_libraries (content_id, media_folder_id) VALUES ($1, $2)`, prefix+item.title, item.library)
+	}
+	// The catalog dates reverse the order the movies entered their libraries.
+	for i, title := range []string{"B Movie", "C Misfiled"} {
+		jellyfin12Exec(t, pool, `UPDATE media_items SET created_at = '2024-01-01'::timestamptz + $2 * interval '1 day' WHERE content_id = $1`, prefix+title, i)
+		jellyfin12Exec(t, pool, `UPDATE media_item_libraries SET first_seen_at = '2024-01-01'::timestamptz - $2 * interval '1 day' WHERE content_id = $1`, prefix+title, i)
+	}
+	series, episode := prefix+"A Series", prefix+"episode"
+	jellyfin12Exec(t, pool, `INSERT INTO episodes (content_id, series_id, season_number, episode_number, title, overview, runtime, still_path) VALUES ($1, $2, 1, 1, 'Pilot', '', 0, '')`, episode, series)
+	jellyfin12Exec(t, pool, `INSERT INTO episode_libraries (episode_id, media_folder_id) VALUES ($1, $2)`, episode, shows)
+	jellyfin12Exec(t, pool, `INSERT INTO media_files (content_id, episode_id, media_folder_id, file_path, file_size, duration, container) VALUES ($1, $2, $3, $2 || '.mkv', 1, 60, 'mkv')`, series, episode, shows)
+
+	browse, items := catalog.NewBrowseRepository(pool), catalog.NewItemRepository(pool)
+	collections := catalog.NewLibraryCollectionRepository(pool)
+	codec := NewResourceIDCodec()
+	h := &ItemsHandler{
+		content: &visibleLibrariesContent{
+			directContentService: &directContentService{browseRepo: browse, detailSvc: catalog.NewDetailService(items, catalog.NewEpisodeRepository(pool),
+				catalog.NewSeasonRepository(pool), catalog.NewPersonRepository(pool), scanner.NewFileRepository(pool))},
+			libraries: []upstreamUserLibrary{{ID: movies, Name: "Movies", Type: "mixed"}, {ID: shows, Name: "Shows", Type: "series"}},
+		},
+		userData: &mockUserDataService{}, codec: codec, mapper: newMapper(codec, &config.Config{}),
+		collections: collections, browseRepo: browse, itemRepo: items, episodeRepo: catalog.NewEpisodeRepository(pool),
+		queryExecutor: &catalog.QueryExecutor{Pool: pool}, resolver: catalog.NewCatalogResolver(browse, items),
+	}
+	smart := func(name, defaultSort string) string {
+		c, err := collections.Create(ctx, catalog.CreateLibraryCollectionInput{
+			LibraryID: movies, Slug: prefix + name, Title: name, CollectionType: "smart", Visibility: "visible", SortConfig: []byte(defaultSort),
+			QueryDefinition: fmt.Appendf(nil, `{"media_scope":"video","library_ids":[%d,%d],"sort":{"field":"added_at","order":"desc"}}`, movies, shows),
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return codec.EncodeStringID(EncodedIDCollection, c.ID)
+	}
+	own := smart("own", `{}`)
+	for name, tc := range map[string]struct {
+		query string
+		want  []string
+	}{
+		"own order": {"ParentId=" + own, []string{"B Movie", "C Misfiled"}},
+		// A type filter sorts the members by the catalog dates instead.
+		"no box sets":    {"ExcludeItemTypes=BoxSet&ParentId=" + own, []string{"C Misfiled", "B Movie"}},
+		"named episode":  {"Recursive=true&ParentId=" + own + "&Ids=" + codec.EncodeStringID(EncodedIDItem, episode), []string{"Pilot"}},
+		"default order":  {"ParentId=" + smart("default", `{"field":"title","order":"desc"}`), []string{"C Misfiled", "B Movie"}},
+		"series library": {"Recursive=true&ParentId=" + codec.EncodeIntID(EncodedIDLibrary, int64(shows)), []string{"C Misfiled", "Pilot"}},
+	} {
+		result := performItemsRequest(t, h, "/Items?IsFolder=false&"+tc.query)
+		var names []string
+		for _, item := range result.Items {
+			names = append(names, item.Name)
+		}
+		if !slices.Equal(names, tc.want) || result.TotalRecordCount != len(tc.want) {
+			t.Errorf("%s: got %v (total %d), want %v", name, names, result.TotalRecordCount, tc.want)
+		}
+	}
+
+	// Without Limit a library of movies returns every movie, past the default
+	// page, whatever its type.
+	jellyfin12Exec(t, pool, `INSERT INTO media_items (content_id, type, title, sort_title, poster_path, backdrop_path, logo_path)
+		SELECT $1 || n, 'movie', 'More ' || n, 'More ' || n, '', '', '' FROM generate_series(1, 30) n`, prefix+"more-")
+	jellyfin12Exec(t, pool, `INSERT INTO media_item_libraries (content_id, media_folder_id) SELECT $1 || n, $2 FROM generate_series(1, 30) n`, prefix+"more-", movies)
+	result := performItemsRequest(t, h, "/Items?IsFolder=false&Recursive=true&ParentId="+codec.EncodeIntID(EncodedIDLibrary, int64(movies)))
+	if len(result.Items) != 31 || result.TotalRecordCount != 31 {
+		t.Errorf("library of movies without a limit: got %d items (total %d), want 31", len(result.Items), result.TotalRecordCount)
 	}
 }
