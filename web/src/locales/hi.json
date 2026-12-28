@@ -70154,6 +70154,44 @@
       "value": "टेक्स्ट मॉडल में इस्तेमाल हो रहा है। सिर्फ़ चैट सपोर्ट करता है, स्पीच या एम्बेडिंग नहीं।"
     }
   ],
+  "web.admin.settings.ai.companionModel.description": [
+    {
+      "type": 0,
+      "value": "रीकैप और जवाबों के लिए इस्तेमाल होता है। डिफ़ॉल्ट रूप से टेक्स्ट मॉडल इस्तेमाल होता है।"
+    }
+  ],
+  "web.admin.settings.ai.companionModel.shared": [
+    {
+      "type": 0,
+      "value": "टेक्स्ट मॉडल ("
+    },
+    {
+      "type": 1,
+      "value": "model"
+    },
+    {
+      "type": 0,
+      "value": ")"
+    }
+  ],
+  "web.admin.settings.ai.companionModel.test": [
+    {
+      "type": 0,
+      "value": "मॉडल टेस्ट करें"
+    }
+  ],
+  "web.admin.settings.ai.companionModel.testing": [
+    {
+      "type": 0,
+      "value": "मॉडल टेस्ट हो रहा है…"
+    }
+  ],
+  "web.admin.settings.ai.companionModel.title": [
+    {
+      "type": 0,
+      "value": "Watch Companion मॉडल"
+    }
+  ],
   "web.admin.settings.ai.embeddingProvider.connect": [
     {
       "type": 0,
@@ -103373,6 +103411,18 @@
     {
       "type": 1,
       "value": "value"
+    }
+  ],
+  "web.admin.tv.live.activity.startBuffer": [
+    {
+      "type": 0,
+      "value": "शुरुआत में बफ़र"
+    }
+  ],
+  "web.admin.tv.live.activity.startup": [
+    {
+      "type": 0,
+      "value": "शुरू होने में लगा समय"
     }
   ],
   "web.admin.tv.live.activity.title": [
@@ -159944,6 +159994,30 @@
       "value": "ट्रांसकोड"
     }
   ],
+  "web.player.info.diskBuffer": [
+    {
+      "type": 0,
+      "value": "डिस्क बफ़र"
+    }
+  ],
+  "web.player.info.diskBufferValue": [
+    {
+      "type": 1,
+      "value": "size"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": " आगे तक"
+    }
+  ],
   "web.player.info.droppedFrames": [
     {
       "type": 0,
@@ -174918,6 +174992,24 @@
       "value": "सिर्फ़ इस ब्राउज़र में सेव किया जाता है। दूसरे ब्राउज़र और ऐप अपनी-अपनी पसंद रखते हैं।"
     }
   ],
+  "web.settings.playback.browser.diskBufferDescription": [
+    {
+      "type": 0,
+      "value": "डिस्क पर वीडियो का बफ़र रखें, ताकि उसके भीतर आगे-पीछे जाना तेज़ हो और आपका कनेक्शन धीमा होने या टूटने पर भी प्लेबैक जारी रहे। प्लेबैक खत्म होने पर इसे साफ़ कर दिया जाता है, और कुछ फ़ाइलें कम बफ़र करती हैं या इसका इस्तेमाल नहीं करतीं। यह अगला वीडियो शुरू करने से लागू होता है।"
+    }
+  ],
+  "web.settings.playback.browser.diskBufferLabel": [
+    {
+      "type": 0,
+      "value": "डिस्क बफ़र"
+    }
+  ],
+  "web.settings.playback.browser.diskBufferOff": [
+    {
+      "type": 0,
+      "value": "बंद"
+    }
+  ],
   "web.settings.playback.browser.title": [
     {
       "type": 0,
@@ -179992,10 +180084,126 @@
       "value": "एडमिन खाता बनाएँ"
     }
   ],
+  "web.setup.ai.descriptionsDescription": [
+    {
+      "type": 0,
+      "value": "जब विवरण देखने वाले की भाषा में न हो, तो टाइटल पेजों पर “अनुवाद करें” बटन जोड़ता है।"
+    }
+  ],
+  "web.setup.ai.finishAnyway": [
+    {
+      "type": 0,
+      "value": "इंतज़ार किए बिना पूरा करें"
+    }
+  ],
+  "web.setup.ai.lede": [
+    {
+      "type": 0,
+      "value": "OpenAI, Gemini या अपना चलाया हुआ कोई प्रोवाइडर, जैसे Ollama, कनेक्ट करें, फिर चुनें कि Silo उसे किस काम में इस्तेमाल करे। यह चरण वैकल्पिक है; इसे बाद में एडमिन में सेट अप किया या बदला जा सकता है।"
+    }
+  ],
+  "web.setup.ai.modelRequired": [
+    {
+      "type": 0,
+      "value": "कोई मॉडल चुनें।"
+    }
+  ],
+  "web.setup.ai.modelsTitle": [
+    {
+      "type": 0,
+      "value": "इस्तेमाल किए जाने वाले मॉडल"
+    }
+  ],
+  "web.setup.ai.providerNone": [
+    {
+      "type": 0,
+      "value": "कोई प्रोवाइडर कनेक्ट नहीं है। इसके बिना भी सेटअप पूरा किया जा सकता है।"
+    }
+  ],
+  "web.setup.ai.providerTitle": [
+    {
+      "type": 0,
+      "value": "AI प्रोवाइडर"
+    }
+  ],
+  "web.setup.ai.recommendationsDescription": [
+    {
+      "type": 0,
+      "value": "हर व्यक्ति जो देखता है, उसके आधार पर टाइटल सुझाता है, जो रात भर में तैयार किए जाते हैं। प्रोवाइडर को हर टाइटल का नाम, जॉनर, कलाकार और विवरण मिलता है, यह नहीं कि किसने क्या देखा।"
+    }
+  ],
+  "web.setup.ai.removeProvider": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " हटाएँ"
+    }
+  ],
+  "web.setup.ai.restartNote": [
+    {
+      "type": 0,
+      "value": "सेटअप पूरा होने पर Silo कुछ सेकंड के लिए रीस्टार्ट होता है। चल रहा कोई भी स्कैन फिर से जारी हो जाता है।"
+    }
+  ],
+  "web.setup.ai.restartingBody": [
+    {
+      "type": 0,
+      "value": "आपकी सेटिंग लागू करने के लिए Silo रीस्टार्ट हो रहा है। इसके वापस आने पर सेटअप पूरा हो जाएगा।"
+    }
+  ],
+  "web.setup.ai.restartingTitle": [
+    {
+      "type": 0,
+      "value": "आपकी सेटिंग लागू की जा रही हैं"
+    }
+  ],
+  "web.setup.ai.title": [
+    {
+      "type": 0,
+      "value": "AI सुविधाएँ"
+    }
+  ],
+  "web.setup.choices.addressHint": [
+    {
+      "type": 0,
+      "value": "आमंत्रणों, ईमेल और सूचनाओं में लिंक के लिए; सिर्फ़ घर पर इस्तेमाल के लिए इसे खाली छोड़ें। इससे Silo इंटरनेट के लिए नहीं खुलता; यह काम आपका डोमेन या रिवर्स प्रॉक्सी करता है।"
+    }
+  ],
+  "web.setup.choices.addressInvalid": [
+    {
+      "type": 0,
+      "value": "पूरा पता डालें, जैसे https://silo.example.com।"
+    }
+  ],
+  "web.setup.choices.addressLabel": [
+    {
+      "type": 0,
+      "value": "घर से बाहर के लिए वेब पता"
+    }
+  ],
+  "web.setup.choices.addressUse": [
+    {
+      "type": 1,
+      "value": "address"
+    },
+    {
+      "type": 0,
+      "value": " इस्तेमाल करें"
+    }
+  ],
   "web.setup.choices.finish": [
     {
       "type": 0,
       "value": "सेटअप पूरा करें"
+    }
+  ],
+  "web.setup.choices.jellyfinDescription": [
+    {
+      "type": 0,
+      "value": "Jellyfin के लिए बने ऐप, जैसे Infuse और Swiftfin, Silo में साइन इन करके वहाँ से मीडिया चला सकते हैं। यह डिफ़ॉल्ट रूप से चालू है; Silo के अपने ऐप को इसकी ज़रूरत नहीं होती।"
     }
   ],
   "web.setup.choices.lede": [
@@ -180022,16 +180230,34 @@
       "value": "इंट्रो और क्रेडिट स्किप करना"
     }
   ],
+  "web.setup.choices.pushAllow": [
+    {
+      "type": 0,
+      "value": "अनुमति दें"
+    }
+  ],
+  "web.setup.choices.pushDeny": [
+    {
+      "type": 0,
+      "value": "अनुमति न दें"
+    }
+  ],
   "web.setup.choices.pushDescription": [
     {
       "type": 0,
-      "value": "Silo के रिले के ज़रिए iOS और Android ऐप पर सूचनाएँ भेजता है।"
+      "value": "iOS और Android ऐप तक पहुँचने के लिए, Silo पहले Silo प्रोजेक्ट के पुश रिले और फिर Apple या Google के ज़रिए एक अनुरोध भेजता है। रिले को कभी भी टाइटल, मैसेज का टेक्स्ट या नाम नहीं मिलते। ऐप कॉन्टेंट आपके अपने सर्वर से लाता है।"
     }
   ],
-  "web.setup.choices.pushLabel": [
+  "web.setup.choices.pushRequired": [
     {
       "type": 0,
-      "value": "मोबाइल सूचनाएँ"
+      "value": "चुनें कि फ़ोन और टैबलेट पर सूचनाओं की अनुमति देनी है या नहीं।"
+    }
+  ],
+  "web.setup.choices.pushTitle": [
+    {
+      "type": 0,
+      "value": "फ़ोन और टैबलेट पर सूचनाओं की अनुमति दें?"
     }
   ],
   "web.setup.choices.reload": [
@@ -180562,38 +180788,6 @@
       "value": "अपना मीडिया जोड़ें"
     }
   ],
-  "web.setup.media.add": [
-    {
-      "type": 6,
-      "value": "count",
-      "options": {
-        "one": {
-          "value": [
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": " लाइब्रेरी जोड़ें"
-            }
-          ]
-        },
-        "other": {
-          "value": [
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": " लाइब्रेरी जोड़ें"
-            }
-          ]
-        }
-      },
-      "offset": 0,
-      "pluralType": "cardinal"
-    }
-  ],
   "web.setup.media.addFailed": [
     {
       "type": 0,
@@ -180986,6 +181180,12 @@
       "value": "खाता"
     }
   ],
+  "web.setup.progress.ai": [
+    {
+      "type": 0,
+      "value": "AI"
+    }
+  ],
   "web.setup.progress.choices": [
     {
       "type": 0,
@@ -181070,6 +181270,18 @@
       "value": "लाइब्रेरी जोड़ें"
     }
   ],
+  "web.setup.ready.addressAway": [
+    {
+      "type": 0,
+      "value": "घर से बाहर"
+    }
+  ],
+  "web.setup.ready.addressHome": [
+    {
+      "type": 0,
+      "value": "घर पर"
+    }
+  ],
   "web.setup.ready.copied": [
     {
       "type": 0,
@@ -181086,6 +181298,12 @@
     {
       "type": 0,
       "value": "Silo ऐप इंस्टॉल करें, यह पता डालें, और अभी बनाए गए खाते से साइन इन करें।"
+    }
+  ],
+  "web.setup.ready.deviceBodyBoth": [
+    {
+      "type": 0,
+      "value": "Silo ऐप इंस्टॉल करें, इनमें से कोई एक पता डालें, और अभी बनाए गए खाते से साइन इन करें।"
     }
   ],
   "web.setup.ready.deviceLocalhost": [
@@ -181112,6 +181330,12 @@
     {
       "type": 0,
       "value": "होम पर जाएँ"
+    }
+  ],
+  "web.setup.ready.ledeArriving": [
+    {
+      "type": 0,
+      "value": "Silo पोस्टर ला रहा है, और इस बीच टाइटल आ रहे हैं। अब देखना शुरू किया जा सकता है।"
     }
   ],
   "web.setup.ready.ledeDone": [
@@ -181142,6 +181366,12 @@
     {
       "type": 0,
       "value": "आपकी लाइब्रेरी"
+    }
+  ],
+  "web.setup.ready.looking": [
+    {
+      "type": 0,
+      "value": "आपके टाइटल ढूँढे जा रहे हैं…"
     }
   ],
   "web.setup.ready.nextDownloads": [
@@ -181190,6 +181420,18 @@
     {
       "type": 0,
       "value": "सबको अपना-अपना खाता दें"
+    }
+  ],
+  "web.setup.ready.nextNotifications": [
+    {
+      "type": 0,
+      "value": "सूचनाएँ सेट अप करें"
+    }
+  ],
+  "web.setup.ready.nextNotificationsDetail": [
+    {
+      "type": 0,
+      "value": "ईमेल, Discord, वेबहुक और ब्राउज़र सूचनाएँ"
     }
   ],
   "web.setup.ready.nextRemote": [
@@ -181262,16 +181504,80 @@
       "value": "स्कैन हो रहा है…"
     }
   ],
-  "web.setup.ready.waitingForPosters": [
-    {
-      "type": 0,
-      "value": "Silo को आपके टाइटल मिलते ही पोस्टर यहाँ दिखेंगे।"
-    }
-  ],
   "web.setup.ready.watch": [
     {
       "type": 0,
       "value": "देखना शुरू करें"
+    }
+  ],
+  "web.setup.s3.body": [
+    {
+      "type": 0,
+      "value": "Silo बकेट की जाँच करता है, ये सेटिंग सेव करता है और अपने-आप रीस्टार्ट होता है, फिर सेटअप जारी रहता है। अगर S3 चाहिए तो इसे अभी चुनें; बाद में बदलने पर फ़ाइलें कॉपी करनी होंगी।"
+    }
+  ],
+  "web.setup.s3.bucketHint": [
+    {
+      "type": 0,
+      "value": "सार्वजनिक ऐक्सेस बंद रखें। Silo डिफ़ॉल्ट रूप से निजी फ़ाइलें यहीं रखता है और ऐसे लिंक देता है जिनकी समय-सीमा खत्म हो जाती है।"
+    }
+  ],
+  "web.setup.s3.endpointHint": [
+    {
+      "type": 0,
+      "value": "फ़ोन, टीवी और ब्राउज़र पोस्टर सीधे इसी पते से डाउनलोड करते हैं। ऐसा पता इस्तेमाल न करें जिस तक सिर्फ़ यह सर्वर पहुँच सके।"
+    }
+  ],
+  "web.setup.s3.folderHint": [
+    {
+      "type": 0,
+      "value": "वैकल्पिक। Silo इसके अंदर आर्टवर्क के लिए एक फ़ोल्डर और निजी फ़ाइलों के लिए एक फ़ोल्डर बनाता है; खाली छोड़ने पर ये बकेट के सबसे ऊपर बनते हैं।"
+    }
+  ],
+  "web.setup.s3.keysRequired": [
+    {
+      "type": 0,
+      "value": "ऐक्सेस कुंजी और सीक्रेट कुंजी डालें।"
+    }
+  ],
+  "web.setup.s3.more": [
+    {
+      "type": 0,
+      "value": "और विकल्प"
+    }
+  ],
+  "web.setup.s3.privateBucket": [
+    {
+      "type": 0,
+      "value": "निजी फ़ाइलों के लिए बकेट"
+    }
+  ],
+  "web.setup.s3.privateBucketHint": [
+    {
+      "type": 0,
+      "value": "प्रोफ़ाइल फ़ोटो और समस्या रिपोर्ट के लिए; अगर मुख्य बकेट को कोई भी पढ़ सकता है, तो यह ज़रूरी है। इन्हें उसी बकेट में इनके अपने फ़ोल्डर में रखने के लिए खाली छोड़ें।"
+    }
+  ],
+  "web.setup.s3.privateFailed": [
+    {
+      "type": 0,
+      "value": "निजी फ़ाइलों के बकेट की जाँच विफल रही: "
+    },
+    {
+      "type": 1,
+      "value": "message"
+    }
+  ],
+  "web.setup.s3.submit": [
+    {
+      "type": 0,
+      "value": "जाँचें और S3 इस्तेमाल करें"
+    }
+  ],
+  "web.setup.s3.title": [
+    {
+      "type": 0,
+      "value": "आर्टवर्क S3 में सेव करें"
     }
   ],
   "web.setup.server.footnote": [

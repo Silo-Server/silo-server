@@ -70402,6 +70402,44 @@
       "value": "Används av Textmodell. Stöder bara chatt, inte tal eller embeddings."
     }
   ],
+  "web.admin.settings.ai.companionModel.description": [
+    {
+      "type": 0,
+      "value": "Används för sammanfattningar och svar. Använder textmodellen som standard."
+    }
+  ],
+  "web.admin.settings.ai.companionModel.shared": [
+    {
+      "type": 0,
+      "value": "Textmodell ("
+    },
+    {
+      "type": 1,
+      "value": "model"
+    },
+    {
+      "type": 0,
+      "value": ")"
+    }
+  ],
+  "web.admin.settings.ai.companionModel.test": [
+    {
+      "type": 0,
+      "value": "Testa modell"
+    }
+  ],
+  "web.admin.settings.ai.companionModel.testing": [
+    {
+      "type": 0,
+      "value": "Testar modell…"
+    }
+  ],
+  "web.admin.settings.ai.companionModel.title": [
+    {
+      "type": 0,
+      "value": "Watch Companion-modell"
+    }
+  ],
   "web.admin.settings.ai.embeddingProvider.connect": [
     {
       "type": 0,
@@ -103609,6 +103647,18 @@
     {
       "type": 1,
       "value": "value"
+    }
+  ],
+  "web.admin.tv.live.activity.startBuffer": [
+    {
+      "type": 0,
+      "value": "Buffert vid start"
+    }
+  ],
+  "web.admin.tv.live.activity.startup": [
+    {
+      "type": 0,
+      "value": "Tid till start"
     }
   ],
   "web.admin.tv.live.activity.title": [
@@ -160622,6 +160672,30 @@
       "value": "Omkodning"
     }
   ],
+  "web.player.info.diskBuffer": [
+    {
+      "type": 0,
+      "value": "Diskbuffert"
+    }
+  ],
+  "web.player.info.diskBufferValue": [
+    {
+      "type": 1,
+      "value": "size"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": " framåt"
+    }
+  ],
   "web.player.info.droppedFrames": [
     {
       "type": 0,
@@ -175660,6 +175734,24 @@
       "value": "Sparas bara i den här webbläsaren. Andra webbläsare och appar behåller sina egna val."
     }
   ],
+  "web.settings.playback.browser.diskBufferDescription": [
+    {
+      "type": 0,
+      "value": "Behåll en videobuffert på disken så att det går snabbare att spola inom den och uppspelningen fortsätter om anslutningen blir långsam eller bryts. Bufferten rensas när uppspelningen slutar, och vissa filer buffras mindre eller använder den inte. Gäller från nästa video du startar."
+    }
+  ],
+  "web.settings.playback.browser.diskBufferLabel": [
+    {
+      "type": 0,
+      "value": "Diskbuffert"
+    }
+  ],
+  "web.settings.playback.browser.diskBufferOff": [
+    {
+      "type": 0,
+      "value": "Av"
+    }
+  ],
   "web.settings.playback.browser.title": [
     {
       "type": 0,
@@ -180838,10 +180930,126 @@
       "value": "Skapa administratörskontot"
     }
   ],
+  "web.setup.ai.descriptionsDescription": [
+    {
+      "type": 0,
+      "value": "Lägger till knappen ”Översätt” på titelsidor när en beskrivning inte finns på tittarens språk."
+    }
+  ],
+  "web.setup.ai.finishAnyway": [
+    {
+      "type": 0,
+      "value": "Slutför utan att vänta"
+    }
+  ],
+  "web.setup.ai.lede": [
+    {
+      "type": 0,
+      "value": "Anslut OpenAI, Gemini eller en leverantör som du kör själv, till exempel Ollama, och välj sedan vad Silo ska använda den till. Det här steget är valfritt; konfigurera det eller ändra det senare under Admin."
+    }
+  ],
+  "web.setup.ai.modelRequired": [
+    {
+      "type": 0,
+      "value": "Välj en modell."
+    }
+  ],
+  "web.setup.ai.modelsTitle": [
+    {
+      "type": 0,
+      "value": "Modeller att använda"
+    }
+  ],
+  "web.setup.ai.providerNone": [
+    {
+      "type": 0,
+      "value": "Ingen leverantör är ansluten. Du kan slutföra konfigurationen utan en."
+    }
+  ],
+  "web.setup.ai.providerTitle": [
+    {
+      "type": 0,
+      "value": "AI-leverantör"
+    }
+  ],
+  "web.setup.ai.recommendationsDescription": [
+    {
+      "type": 0,
+      "value": "Föreslår titlar utifrån vad varje person tittar på, förberett under natten. Leverantören får varje titels namn, genrer, rollista och beskrivning, inte vem som har tittat på vad."
+    }
+  ],
+  "web.setup.ai.removeProvider": [
+    {
+      "type": 0,
+      "value": "Ta bort "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "web.setup.ai.restartNote": [
+    {
+      "type": 0,
+      "value": "Silo startar om under några sekunder när konfigurationen slutförs. Pågående genomsökningar fortsätter därefter."
+    }
+  ],
+  "web.setup.ai.restartingBody": [
+    {
+      "type": 0,
+      "value": "Silo startar om för att tillämpa dina inställningar. Konfigurationen slutförs när Silo är tillbaka."
+    }
+  ],
+  "web.setup.ai.restartingTitle": [
+    {
+      "type": 0,
+      "value": "Tillämpar dina inställningar"
+    }
+  ],
+  "web.setup.ai.title": [
+    {
+      "type": 0,
+      "value": "AI-funktioner"
+    }
+  ],
+  "web.setup.choices.addressHint": [
+    {
+      "type": 0,
+      "value": "För länkar i inbjudningar, e-post och aviseringar. Lämna tomt om du bara använder Silo hemma. Det här öppnar inte Silo mot internet; det gör din domän eller omvända proxy."
+    }
+  ],
+  "web.setup.choices.addressInvalid": [
+    {
+      "type": 0,
+      "value": "Ange en fullständig adress, till exempel https://silo.example.com."
+    }
+  ],
+  "web.setup.choices.addressLabel": [
+    {
+      "type": 0,
+      "value": "Webbadress utanför hemmet"
+    }
+  ],
+  "web.setup.choices.addressUse": [
+    {
+      "type": 0,
+      "value": "Använd "
+    },
+    {
+      "type": 1,
+      "value": "address"
+    }
+  ],
   "web.setup.choices.finish": [
     {
       "type": 0,
       "value": "Slutför konfigurationen"
+    }
+  ],
+  "web.setup.choices.jellyfinDescription": [
+    {
+      "type": 0,
+      "value": "Appar gjorda för Jellyfin, till exempel Infuse och Swiftfin, kan logga in och spela upp från Silo. På som standard; Silos egna appar behöver det inte."
     }
   ],
   "web.setup.choices.lede": [
@@ -180868,16 +181076,34 @@
       "value": "Hoppa över intro och eftertexter"
     }
   ],
+  "web.setup.choices.pushAllow": [
+    {
+      "type": 0,
+      "value": "Tillåt"
+    }
+  ],
+  "web.setup.choices.pushDeny": [
+    {
+      "type": 0,
+      "value": "Tillåt inte"
+    }
+  ],
   "web.setup.choices.pushDescription": [
     {
       "type": 0,
-      "value": "Skickar aviseringar till iOS- och Android-apparna via Silos relä."
+      "value": "För att nå iOS- och Android-apparna skickar Silo en förfrågan via Silo-projektets push-relä och sedan via Apple eller Google. Reläet tar aldrig emot titlar, meddelandetext eller namn. Appen hämtar innehållet från din egen server."
     }
   ],
-  "web.setup.choices.pushLabel": [
+  "web.setup.choices.pushRequired": [
     {
       "type": 0,
-      "value": "Mobilaviseringar"
+      "value": "Välj om du vill tillåta aviseringar på telefon och surfplatta."
+    }
+  ],
+  "web.setup.choices.pushTitle": [
+    {
+      "type": 0,
+      "value": "Vill du tillåta aviseringar på telefon och surfplatta?"
     }
   ],
   "web.setup.choices.reload": [
@@ -181400,46 +181626,6 @@
       "value": "Lägg till dina medier"
     }
   ],
-  "web.setup.media.add": [
-    {
-      "type": 6,
-      "value": "count",
-      "options": {
-        "one": {
-          "value": [
-            {
-              "type": 0,
-              "value": "Lägg till "
-            },
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": " bibliotek"
-            }
-          ]
-        },
-        "other": {
-          "value": [
-            {
-              "type": 0,
-              "value": "Lägg till "
-            },
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": " bibliotek"
-            }
-          ]
-        }
-      },
-      "offset": 0,
-      "pluralType": "cardinal"
-    }
-  ],
   "web.setup.media.addFailed": [
     {
       "type": 0,
@@ -181828,6 +182014,12 @@
       "value": "Konto"
     }
   ],
+  "web.setup.progress.ai": [
+    {
+      "type": 0,
+      "value": "AI"
+    }
+  ],
   "web.setup.progress.choices": [
     {
       "type": 0,
@@ -181912,6 +182104,18 @@
       "value": "Lägg till ett bibliotek"
     }
   ],
+  "web.setup.ready.addressAway": [
+    {
+      "type": 0,
+      "value": "Utanför hemmet"
+    }
+  ],
+  "web.setup.ready.addressHome": [
+    {
+      "type": 0,
+      "value": "Hemma"
+    }
+  ],
   "web.setup.ready.copied": [
     {
       "type": 0,
@@ -181928,6 +182132,12 @@
     {
       "type": 0,
       "value": "Installera Silo-appen, ange den här adressen och logga in med kontot du just skapade."
+    }
+  ],
+  "web.setup.ready.deviceBodyBoth": [
+    {
+      "type": 0,
+      "value": "Installera Silo-appen, ange en av de här adresserna och logga in med kontot du just skapade."
     }
   ],
   "web.setup.ready.deviceLocalhost": [
@@ -181954,6 +182164,12 @@
     {
       "type": 0,
       "value": "Gå till Hem"
+    }
+  ],
+  "web.setup.ready.ledeArriving": [
+    {
+      "type": 0,
+      "value": "Titlar dyker upp medan Silo hämtar affischer. Du kan börja titta nu."
     }
   ],
   "web.setup.ready.ledeDone": [
@@ -181984,6 +182200,12 @@
     {
       "type": 0,
       "value": "Dina bibliotek"
+    }
+  ],
+  "web.setup.ready.looking": [
+    {
+      "type": 0,
+      "value": "Letar efter dina titlar…"
     }
   ],
   "web.setup.ready.nextDownloads": [
@@ -182032,6 +182254,18 @@
     {
       "type": 0,
       "value": "Ge alla ett eget konto"
+    }
+  ],
+  "web.setup.ready.nextNotifications": [
+    {
+      "type": 0,
+      "value": "Konfigurera aviseringar"
+    }
+  ],
+  "web.setup.ready.nextNotificationsDetail": [
+    {
+      "type": 0,
+      "value": "E-post, Discord, webhooks och webbläsaraviseringar"
     }
   ],
   "web.setup.ready.nextRemote": [
@@ -182104,16 +182338,80 @@
       "value": "Genomsöker…"
     }
   ],
-  "web.setup.ready.waitingForPosters": [
-    {
-      "type": 0,
-      "value": "Affischer visas här när Silo hittar dina titlar."
-    }
-  ],
   "web.setup.ready.watch": [
     {
       "type": 0,
       "value": "Börja titta"
+    }
+  ],
+  "web.setup.s3.body": [
+    {
+      "type": 0,
+      "value": "Silo testar bucketen, sparar de här inställningarna och startar om av sig själv, sedan fortsätter konfigurationen. Välj S3 nu om du vill använda det; byter du senare måste filerna kopieras."
+    }
+  ],
+  "web.setup.s3.bucketHint": [
+    {
+      "type": 0,
+      "value": "Låt offentlig åtkomst vara avstängd. Silo sparar som standard privata filer här och delar ut länkar som slutar gälla."
+    }
+  ],
+  "web.setup.s3.endpointHint": [
+    {
+      "type": 0,
+      "value": "Telefoner, tv-apparater och webbläsare laddar ned affischer direkt från den här adressen. Använd inte en adress som bara den här servern kan nå."
+    }
+  ],
+  "web.setup.s3.folderHint": [
+    {
+      "type": 0,
+      "value": "Valfritt. Silo skapar en mapp för bilder och en för privata filer i den, eller högst upp i bucketen om fältet lämnas tomt."
+    }
+  ],
+  "web.setup.s3.keysRequired": [
+    {
+      "type": 0,
+      "value": "Ange åtkomstnyckeln och den hemliga nyckeln."
+    }
+  ],
+  "web.setup.s3.more": [
+    {
+      "type": 0,
+      "value": "Fler alternativ"
+    }
+  ],
+  "web.setup.s3.privateBucket": [
+    {
+      "type": 0,
+      "value": "Bucket för privata filer"
+    }
+  ],
+  "web.setup.s3.privateBucketHint": [
+    {
+      "type": 0,
+      "value": "För profilbilder och problemrapporter; krävs om vem som helst kan läsa huvudbucketen. Lämna tomt för att ha dem i en egen mapp i samma bucket."
+    }
+  ],
+  "web.setup.s3.privateFailed": [
+    {
+      "type": 0,
+      "value": "Testet av bucketen för privata filer misslyckades: "
+    },
+    {
+      "type": 1,
+      "value": "message"
+    }
+  ],
+  "web.setup.s3.submit": [
+    {
+      "type": 0,
+      "value": "Testa och använd S3"
+    }
+  ],
+  "web.setup.s3.title": [
+    {
+      "type": 0,
+      "value": "Spara bilder i S3"
     }
   ],
   "web.setup.server.footnote": [

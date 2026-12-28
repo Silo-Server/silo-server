@@ -70290,6 +70290,44 @@
       "value": "A Szövegmodell használja. Csak csevegést támogat, beszédátírást és beágyazásokat nem."
     }
   ],
+  "web.admin.settings.ai.companionModel.description": [
+    {
+      "type": 0,
+      "value": "Összefoglalókhoz és válaszokhoz használatos. Alapértelmezés szerint a szövegmodellt használja."
+    }
+  ],
+  "web.admin.settings.ai.companionModel.shared": [
+    {
+      "type": 0,
+      "value": "Szövegmodell ("
+    },
+    {
+      "type": 1,
+      "value": "model"
+    },
+    {
+      "type": 0,
+      "value": ")"
+    }
+  ],
+  "web.admin.settings.ai.companionModel.test": [
+    {
+      "type": 0,
+      "value": "Modell tesztelése"
+    }
+  ],
+  "web.admin.settings.ai.companionModel.testing": [
+    {
+      "type": 0,
+      "value": "Modell tesztelése…"
+    }
+  ],
+  "web.admin.settings.ai.companionModel.title": [
+    {
+      "type": 0,
+      "value": "Watch Companion-modell"
+    }
+  ],
   "web.admin.settings.ai.embeddingProvider.connect": [
     {
       "type": 0,
@@ -103497,6 +103535,18 @@
     {
       "type": 1,
       "value": "value"
+    }
+  ],
+  "web.admin.tv.live.activity.startBuffer": [
+    {
+      "type": 0,
+      "value": "Puffer induláskor"
+    }
+  ],
+  "web.admin.tv.live.activity.startup": [
+    {
+      "type": 0,
+      "value": "Indulásig eltelt idő"
     }
   ],
   "web.admin.tv.live.activity.title": [
@@ -160264,6 +160314,30 @@
       "value": "Átkódolás"
     }
   ],
+  "web.player.info.diskBuffer": [
+    {
+      "type": 0,
+      "value": "Lemezpuffer"
+    }
+  ],
+  "web.player.info.diskBufferValue": [
+    {
+      "type": 1,
+      "value": "size"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": " előre"
+    }
+  ],
   "web.player.info.droppedFrames": [
     {
       "type": 0,
@@ -175270,6 +175344,24 @@
       "value": "Csak ebben a böngészőben mentve. A többi böngésző és alkalmazás megtartja a saját beállítását."
     }
   ],
+  "web.settings.playback.browser.diskBufferDescription": [
+    {
+      "type": 0,
+      "value": "Videopuffer tárolása a lemezen, így a pufferelt részen belüli tekerés gyorsabb, és a lejátszás akkor is folytatódik, ha a kapcsolat lelassul vagy megszakad. A lejátszás végén törlődik, egyes fájlok pedig kevesebbet pufferelnek, vagy nem használják. A következő elindított videótól érvényes."
+    }
+  ],
+  "web.settings.playback.browser.diskBufferLabel": [
+    {
+      "type": 0,
+      "value": "Lemezpuffer"
+    }
+  ],
+  "web.settings.playback.browser.diskBufferOff": [
+    {
+      "type": 0,
+      "value": "Ki"
+    }
+  ],
   "web.settings.playback.browser.title": [
     {
       "type": 0,
@@ -180436,10 +180528,126 @@
       "value": "Rendszergazdai fiók létrehozása"
     }
   ],
+  "web.setup.ai.descriptionsDescription": [
+    {
+      "type": 0,
+      "value": "Fordítás gombot jelenít meg a címek oldalán, ha egy leírás nem a néző nyelvén érhető el."
+    }
+  ],
+  "web.setup.ai.finishAnyway": [
+    {
+      "type": 0,
+      "value": "Befejezés várakozás nélkül"
+    }
+  ],
+  "web.setup.ai.lede": [
+    {
+      "type": 0,
+      "value": "Csatlakoztassa az OpenAI-t, a Geminit vagy egy saját futtatású szolgáltatót, például az Ollamát, majd válassza ki, mire használja a Silo. Ez a lépés nem kötelező; később is beállíthatja vagy módosíthatja az Admin felületen."
+    }
+  ],
+  "web.setup.ai.modelRequired": [
+    {
+      "type": 0,
+      "value": "Válasszon modellt."
+    }
+  ],
+  "web.setup.ai.modelsTitle": [
+    {
+      "type": 0,
+      "value": "Használandó modellek"
+    }
+  ],
+  "web.setup.ai.providerNone": [
+    {
+      "type": 0,
+      "value": "Nincs csatlakoztatott szolgáltató. A beállítás enélkül is befejezhető."
+    }
+  ],
+  "web.setup.ai.providerTitle": [
+    {
+      "type": 0,
+      "value": "MI-szolgáltató"
+    }
+  ],
+  "web.setup.ai.recommendationsDescription": [
+    {
+      "type": 0,
+      "value": "Az egyes felhasználók megtekintései alapján javasol címeket, amelyeket éjszaka készít elő. A szolgáltató minden cím nevét, műfajait, szereplőit és leírását megkapja, azt viszont nem, hogy ki mit nézett meg."
+    }
+  ],
+  "web.setup.ai.removeProvider": [
+    {
+      "type": 0,
+      "value": "Eltávolítás: "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "web.setup.ai.restartNote": [
+    {
+      "type": 0,
+      "value": "A beállítás befejezésekor a Silo néhány másodpercre újraindul. A folyamatban lévő beolvasások ezután folytatódnak."
+    }
+  ],
+  "web.setup.ai.restartingBody": [
+    {
+      "type": 0,
+      "value": "A Silo újraindul a beállítások alkalmazásához. Amint újra elérhető, a beállítás befejeződik."
+    }
+  ],
+  "web.setup.ai.restartingTitle": [
+    {
+      "type": 0,
+      "value": "Beállítások alkalmazása"
+    }
+  ],
+  "web.setup.ai.title": [
+    {
+      "type": 0,
+      "value": "MI-funkciók"
+    }
+  ],
+  "web.setup.choices.addressHint": [
+    {
+      "type": 0,
+      "value": "A meghívókban, e-mailekben és értesítésekben szereplő linkekhez; ha csak otthon használja, hagyja üresen. Ez nem teszi elérhetővé a Silót az internetről; ezt a domain vagy a fordított proxy végzi."
+    }
+  ],
+  "web.setup.choices.addressInvalid": [
+    {
+      "type": 0,
+      "value": "Adjon meg egy teljes címet, például: https://silo.example.com."
+    }
+  ],
+  "web.setup.choices.addressLabel": [
+    {
+      "type": 0,
+      "value": "Webcím otthonon kívül"
+    }
+  ],
+  "web.setup.choices.addressUse": [
+    {
+      "type": 0,
+      "value": "Cím használata: "
+    },
+    {
+      "type": 1,
+      "value": "address"
+    }
+  ],
   "web.setup.choices.finish": [
     {
       "type": 0,
       "value": "Beállítás befejezése"
+    }
+  ],
+  "web.setup.choices.jellyfinDescription": [
+    {
+      "type": 0,
+      "value": "A Jellyfinhez készült alkalmazások, például az Infuse és a Swiftfin, bejelentkezhetnek a Silóba, és lejátszhatnak róla. Alapértelmezés szerint be van kapcsolva; a Silo saját alkalmazásainak nincs rá szükségük."
     }
   ],
   "web.setup.choices.lede": [
@@ -180466,16 +180674,34 @@
       "value": "Bevezetők és stáblisták átugrása"
     }
   ],
+  "web.setup.choices.pushAllow": [
+    {
+      "type": 0,
+      "value": "Engedélyezés"
+    }
+  ],
+  "web.setup.choices.pushDeny": [
+    {
+      "type": 0,
+      "value": "Tiltás"
+    }
+  ],
   "web.setup.choices.pushDescription": [
     {
       "type": 0,
-      "value": "Értesítéseket küld az iOS- és Android-alkalmazásoknak a Silo továbbítószolgáltatásán keresztül."
+      "value": "Az iOS- és Android-alkalmazások eléréséhez a Silo kérést küld a Silo projekt push-továbbítóján, majd az Apple vagy a Google szolgáltatásán keresztül. A továbbító soha nem kap címeket, üzenetszöveget vagy neveket. Az alkalmazás a saját szerveréről kéri le a tartalmat."
     }
   ],
-  "web.setup.choices.pushLabel": [
+  "web.setup.choices.pushRequired": [
     {
       "type": 0,
-      "value": "Mobilértesítések"
+      "value": "Döntse el, engedélyezi-e a telefonos és táblagépes értesítéseket."
+    }
+  ],
+  "web.setup.choices.pushTitle": [
+    {
+      "type": 0,
+      "value": "Engedélyezi a telefonos és táblagépes értesítéseket?"
     }
   ],
   "web.setup.choices.reload": [
@@ -180998,38 +181224,6 @@
       "value": "Média hozzáadása"
     }
   ],
-  "web.setup.media.add": [
-    {
-      "type": 6,
-      "value": "count",
-      "options": {
-        "one": {
-          "value": [
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": " könyvtár hozzáadása"
-            }
-          ]
-        },
-        "other": {
-          "value": [
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": " könyvtár hozzáadása"
-            }
-          ]
-        }
-      },
-      "offset": 0,
-      "pluralType": "cardinal"
-    }
-  ],
   "web.setup.media.addFailed": [
     {
       "type": 0,
@@ -181418,6 +181612,12 @@
       "value": "Fiók"
     }
   ],
+  "web.setup.progress.ai": [
+    {
+      "type": 0,
+      "value": "MI"
+    }
+  ],
   "web.setup.progress.choices": [
     {
       "type": 0,
@@ -181502,6 +181702,18 @@
       "value": "Könyvtár hozzáadása"
     }
   ],
+  "web.setup.ready.addressAway": [
+    {
+      "type": 0,
+      "value": "Otthonon kívül"
+    }
+  ],
+  "web.setup.ready.addressHome": [
+    {
+      "type": 0,
+      "value": "Otthon"
+    }
+  ],
   "web.setup.ready.copied": [
     {
       "type": 0,
@@ -181518,6 +181730,12 @@
     {
       "type": 0,
       "value": "Telepítse a Silo-alkalmazást, adja meg ezt a címet, és jelentkezzen be az imént létrehozott fiókkal."
+    }
+  ],
+  "web.setup.ready.deviceBodyBoth": [
+    {
+      "type": 0,
+      "value": "Telepítse a Silo-alkalmazást, adja meg az egyik címet, és jelentkezzen be az imént létrehozott fiókkal."
     }
   ],
   "web.setup.ready.deviceLocalhost": [
@@ -181544,6 +181762,12 @@
     {
       "type": 0,
       "value": "Ugrás a Kezdőlapra"
+    }
+  ],
+  "web.setup.ready.ledeArriving": [
+    {
+      "type": 0,
+      "value": "A címek folyamatosan érkeznek, miközben a Silo letölti a posztereket. Már most elkezdheti a megtekintést."
     }
   ],
   "web.setup.ready.ledeDone": [
@@ -181574,6 +181798,12 @@
     {
       "type": 0,
       "value": "Könyvtárak"
+    }
+  ],
+  "web.setup.ready.looking": [
+    {
+      "type": 0,
+      "value": "Címek keresése…"
     }
   ],
   "web.setup.ready.nextDownloads": [
@@ -181622,6 +181852,18 @@
     {
       "type": 0,
       "value": "Mindenki saját fiókot kaphat"
+    }
+  ],
+  "web.setup.ready.nextNotifications": [
+    {
+      "type": 0,
+      "value": "Értesítések beállítása"
+    }
+  ],
+  "web.setup.ready.nextNotificationsDetail": [
+    {
+      "type": 0,
+      "value": "E-mail, Discord, webhookok és böngészőértesítések"
     }
   ],
   "web.setup.ready.nextRemote": [
@@ -181694,16 +181936,80 @@
       "value": "Beolvasás…"
     }
   ],
-  "web.setup.ready.waitingForPosters": [
-    {
-      "type": 0,
-      "value": "A poszterek itt jelennek meg, ahogy a Silo megtalálja a címeket."
-    }
-  ],
   "web.setup.ready.watch": [
     {
       "type": 0,
       "value": "Megtekintés indítása"
+    }
+  ],
+  "web.setup.s3.body": [
+    {
+      "type": 0,
+      "value": "A Silo teszteli a bucketet, menti ezeket a beállításokat, és magától újraindul, majd a beállítás folytatódik. Ha S3-at szeretne, most válassza; a későbbi átállás a fájlok átmásolásával jár."
+    }
+  ],
+  "web.setup.s3.bucketHint": [
+    {
+      "type": 0,
+      "value": "Hagyja kikapcsolva a nyilvános hozzáférést. A Silo alapértelmezés szerint itt tárolja a privát fájlokat, és lejáró hivatkozásokat ad ki hozzájuk."
+    }
+  ],
+  "web.setup.s3.endpointHint": [
+    {
+      "type": 0,
+      "value": "A telefonok, TV-k és böngészők közvetlenül erről a címről töltik le a posztereket. Ne használjon olyan címet, amelyet csak ez a szerver ér el."
+    }
+  ],
+  "web.setup.s3.folderHint": [
+    {
+      "type": 0,
+      "value": "Nem kötelező. A Silo ezen belül létrehoz egy mappát a grafikáknak és egyet a privát fájloknak, vagy ha üresen hagyja, a bucket legfelső szintjén."
+    }
+  ],
+  "web.setup.s3.keysRequired": [
+    {
+      "type": 0,
+      "value": "Adja meg a hozzáférési kulcsot és a titkos kulcsot."
+    }
+  ],
+  "web.setup.s3.more": [
+    {
+      "type": 0,
+      "value": "További lehetőségek"
+    }
+  ],
+  "web.setup.s3.privateBucket": [
+    {
+      "type": 0,
+      "value": "Bucket a privát fájlokhoz"
+    }
+  ],
+  "web.setup.s3.privateBucketHint": [
+    {
+      "type": 0,
+      "value": "Profilképekhez és hibajelentésekhez; akkor szükséges, ha a fő bucketet bárki olvashatja. Ha üresen hagyja, ezek a saját mappájukban maradnak ugyanabban a bucketben."
+    }
+  ],
+  "web.setup.s3.privateFailed": [
+    {
+      "type": 0,
+      "value": "A privát fájlok bucketjének tesztje sikertelen: "
+    },
+    {
+      "type": 1,
+      "value": "message"
+    }
+  ],
+  "web.setup.s3.submit": [
+    {
+      "type": 0,
+      "value": "S3 tesztelése és használata"
+    }
+  ],
+  "web.setup.s3.title": [
+    {
+      "type": 0,
+      "value": "Grafikák mentése S3-ba"
     }
   ],
   "web.setup.server.footnote": [

@@ -70562,6 +70562,44 @@
       "value": "Käytössä: Tekstimalli. Tukee vain chattia, ei puhetta tai upotuksia."
     }
   ],
+  "web.admin.settings.ai.companionModel.description": [
+    {
+      "type": 0,
+      "value": "Käytetään kertauksiin ja vastauksiin. Oletuksena käytetään tekstimallia."
+    }
+  ],
+  "web.admin.settings.ai.companionModel.shared": [
+    {
+      "type": 0,
+      "value": "Tekstimalli ("
+    },
+    {
+      "type": 1,
+      "value": "model"
+    },
+    {
+      "type": 0,
+      "value": ")"
+    }
+  ],
+  "web.admin.settings.ai.companionModel.test": [
+    {
+      "type": 0,
+      "value": "Testaa malli"
+    }
+  ],
+  "web.admin.settings.ai.companionModel.testing": [
+    {
+      "type": 0,
+      "value": "Testataan mallia…"
+    }
+  ],
+  "web.admin.settings.ai.companionModel.title": [
+    {
+      "type": 0,
+      "value": "Watch Companion -malli"
+    }
+  ],
   "web.admin.settings.ai.embeddingProvider.connect": [
     {
       "type": 0,
@@ -103861,6 +103899,18 @@
     {
       "type": 1,
       "value": "value"
+    }
+  ],
+  "web.admin.tv.live.activity.startBuffer": [
+    {
+      "type": 0,
+      "value": "Puskuri alussa"
+    }
+  ],
+  "web.admin.tv.live.activity.startup": [
+    {
+      "type": 0,
+      "value": "Käynnistyksen kesto"
     }
   ],
   "web.admin.tv.live.activity.title": [
@@ -161132,6 +161182,30 @@
       "value": "Transkoodaus"
     }
   ],
+  "web.player.info.diskBuffer": [
+    {
+      "type": 0,
+      "value": "Levypuskuri"
+    }
+  ],
+  "web.player.info.diskBufferValue": [
+    {
+      "type": 1,
+      "value": "size"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": " eteenpäin"
+    }
+  ],
   "web.player.info.droppedFrames": [
     {
       "type": 0,
@@ -176266,6 +176340,24 @@
       "value": "Tallennetaan vain tähän selaimeen. Muut selaimet ja sovellukset säilyttävät oman valintansa."
     }
   ],
+  "web.settings.playback.browser.diskBufferDescription": [
+    {
+      "type": 0,
+      "value": "Säilytä videopuskuria levyllä, jotta kelaus puskurin sisällä on nopeampaa ja toisto jatkuu, jos yhteytesi hidastuu tai katkeaa. Puskuri tyhjennetään, kun toisto päättyy, ja jotkin tiedostot puskuroidaan vähemmän tai puskuria ei käytetä niille lainkaan. Tulee voimaan seuraavasta aloittamastasi videosta."
+    }
+  ],
+  "web.settings.playback.browser.diskBufferLabel": [
+    {
+      "type": 0,
+      "value": "Levypuskuri"
+    }
+  ],
+  "web.settings.playback.browser.diskBufferOff": [
+    {
+      "type": 0,
+      "value": "Pois"
+    }
+  ],
   "web.settings.playback.browser.title": [
     {
       "type": 0,
@@ -181428,10 +181520,126 @@
       "value": "Luo ylläpitäjän tili"
     }
   ],
+  "web.setup.ai.descriptionsDescription": [
+    {
+      "type": 0,
+      "value": "Lisää nimikesivuille Käännä-painikkeen, kun kuvaus ei ole katsojan kielellä."
+    }
+  ],
+  "web.setup.ai.finishAnyway": [
+    {
+      "type": 0,
+      "value": "Viimeistele odottamatta"
+    }
+  ],
+  "web.setup.ai.lede": [
+    {
+      "type": 0,
+      "value": "Yhdistä OpenAI, Gemini tai itse ylläpitämäsi palvelu, kuten Ollama, ja valitse sitten, mihin Silo sitä käyttää. Tämä vaihe on valinnainen; voit määrittää tai muuttaa sen myöhemmin kohdassa Ylläpito."
+    }
+  ],
+  "web.setup.ai.modelRequired": [
+    {
+      "type": 0,
+      "value": "Valitse malli."
+    }
+  ],
+  "web.setup.ai.modelsTitle": [
+    {
+      "type": 0,
+      "value": "Käytettävät mallit"
+    }
+  ],
+  "web.setup.ai.providerNone": [
+    {
+      "type": 0,
+      "value": "Palvelua ei ole yhdistetty. Voit viimeistellä käyttöönoton ilman sitä."
+    }
+  ],
+  "web.setup.ai.providerTitle": [
+    {
+      "type": 0,
+      "value": "Tekoälypalvelu"
+    }
+  ],
+  "web.setup.ai.recommendationsDescription": [
+    {
+      "type": 0,
+      "value": "Ehdottaa nimikkeitä sen perusteella, mitä kukin henkilö katsoo. Ehdotukset valmistellaan yön aikana. Palvelu saa kunkin nimikkeen nimen, lajityypit, näyttelijät ja kuvauksen, mutta ei tietoa siitä, kuka katsoi mitäkin."
+    }
+  ],
+  "web.setup.ai.removeProvider": [
+    {
+      "type": 0,
+      "value": "Poista palvelu "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "web.setup.ai.restartNote": [
+    {
+      "type": 0,
+      "value": "Silo käynnistyy uudelleen muutamaksi sekunniksi, kun käyttöönotto valmistuu. Kesken oleva skannaus jatkuu sen jälkeen."
+    }
+  ],
+  "web.setup.ai.restartingBody": [
+    {
+      "type": 0,
+      "value": "Silo käynnistyy uudelleen ottaakseen asetuksesi käyttöön. Käyttöönotto viimeistellään, kun Silo on taas käytettävissä."
+    }
+  ],
+  "web.setup.ai.restartingTitle": [
+    {
+      "type": 0,
+      "value": "Otetaan asetuksiasi käyttöön"
+    }
+  ],
+  "web.setup.ai.title": [
+    {
+      "type": 0,
+      "value": "Tekoälyominaisuudet"
+    }
+  ],
+  "web.setup.choices.addressHint": [
+    {
+      "type": 0,
+      "value": "Käytetään kutsujen, sähköpostien ja ilmoitusten linkeissä. Jätä tyhjäksi, jos käytät Siloa vain kotona. Tämä ei avaa Siloa internetiin; sen tekee verkkotunnuksesi tai käänteinen välityspalvelin."
+    }
+  ],
+  "web.setup.choices.addressInvalid": [
+    {
+      "type": 0,
+      "value": "Anna koko osoite, kuten https://silo.example.com."
+    }
+  ],
+  "web.setup.choices.addressLabel": [
+    {
+      "type": 0,
+      "value": "Verkko-osoite kodin ulkopuolella"
+    }
+  ],
+  "web.setup.choices.addressUse": [
+    {
+      "type": 0,
+      "value": "Käytä osoitetta "
+    },
+    {
+      "type": 1,
+      "value": "address"
+    }
+  ],
   "web.setup.choices.finish": [
     {
       "type": 0,
       "value": "Viimeistele käyttöönotto"
+    }
+  ],
+  "web.setup.choices.jellyfinDescription": [
+    {
+      "type": 0,
+      "value": "Jellyfinille tehdyt sovellukset, kuten Infuse ja Swiftfin, voivat kirjautua sisään Siloon ja toistaa sisältöä siitä. Päällä oletuksena; Silon omat sovellukset eivät tarvitse sitä."
     }
   ],
   "web.setup.choices.lede": [
@@ -181458,16 +181666,34 @@
       "value": "Alkutunnusten ja lopputekstien ohitus"
     }
   ],
+  "web.setup.choices.pushAllow": [
+    {
+      "type": 0,
+      "value": "Salli"
+    }
+  ],
+  "web.setup.choices.pushDeny": [
+    {
+      "type": 0,
+      "value": "Älä salli"
+    }
+  ],
   "web.setup.choices.pushDescription": [
     {
       "type": 0,
-      "value": "Lähettää ilmoitukset iOS- ja Android-sovelluksiin Silon välityspalvelun kautta."
+      "value": "Tavoittaakseen iOS- ja Android-sovellukset Silo lähettää pyynnön Silo-projektin push-välityspalvelun kautta ja sieltä Applelle tai Googlelle. Välityspalvelu ei koskaan saa nimikkeitä, viestien tekstiä tai nimiä. Sovellus hakee sisällön omalta palvelimeltasi."
     }
   ],
-  "web.setup.choices.pushLabel": [
+  "web.setup.choices.pushRequired": [
     {
       "type": 0,
-      "value": "Mobiili-ilmoitukset"
+      "value": "Valitse, sallitaanko ilmoitukset puhelimissa ja tableteissa."
+    }
+  ],
+  "web.setup.choices.pushTitle": [
+    {
+      "type": 0,
+      "value": "Sallitaanko ilmoitukset puhelimissa ja tableteissa?"
     }
   ],
   "web.setup.choices.reload": [
@@ -181990,46 +182216,6 @@
       "value": "Lisää mediasi"
     }
   ],
-  "web.setup.media.add": [
-    {
-      "type": 6,
-      "value": "count",
-      "options": {
-        "one": {
-          "value": [
-            {
-              "type": 0,
-              "value": "Lisää "
-            },
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": " kirjasto"
-            }
-          ]
-        },
-        "other": {
-          "value": [
-            {
-              "type": 0,
-              "value": "Lisää "
-            },
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": " kirjastoa"
-            }
-          ]
-        }
-      },
-      "offset": 0,
-      "pluralType": "cardinal"
-    }
-  ],
   "web.setup.media.addFailed": [
     {
       "type": 0,
@@ -182418,6 +182604,12 @@
       "value": "Tili"
     }
   ],
+  "web.setup.progress.ai": [
+    {
+      "type": 0,
+      "value": "Tekoäly"
+    }
+  ],
   "web.setup.progress.choices": [
     {
       "type": 0,
@@ -182502,6 +182694,18 @@
       "value": "Lisää kirjasto"
     }
   ],
+  "web.setup.ready.addressAway": [
+    {
+      "type": 0,
+      "value": "Kodin ulkopuolella"
+    }
+  ],
+  "web.setup.ready.addressHome": [
+    {
+      "type": 0,
+      "value": "Kotona"
+    }
+  ],
   "web.setup.ready.copied": [
     {
       "type": 0,
@@ -182518,6 +182722,12 @@
     {
       "type": 0,
       "value": "Asenna Silo-sovellus, anna tämä osoite ja kirjaudu sisään juuri luomallasi tilillä."
+    }
+  ],
+  "web.setup.ready.deviceBodyBoth": [
+    {
+      "type": 0,
+      "value": "Asenna Silo-sovellus, anna jokin näistä osoitteista ja kirjaudu sisään juuri luomallasi tilillä."
     }
   ],
   "web.setup.ready.deviceLocalhost": [
@@ -182544,6 +182754,12 @@
     {
       "type": 0,
       "value": "Siirry Etusivulle"
+    }
+  ],
+  "web.setup.ready.ledeArriving": [
+    {
+      "type": 0,
+      "value": "Nimikkeitä ilmestyy sitä mukaa, kun Silo hakee julisteita. Voit alkaa katsoa jo nyt."
     }
   ],
   "web.setup.ready.ledeDone": [
@@ -182574,6 +182790,12 @@
     {
       "type": 0,
       "value": "Kirjastosi"
+    }
+  ],
+  "web.setup.ready.looking": [
+    {
+      "type": 0,
+      "value": "Etsitään nimikkeitäsi…"
     }
   ],
   "web.setup.ready.nextDownloads": [
@@ -182622,6 +182844,18 @@
     {
       "type": 0,
       "value": "Anna jokaiselle oma tili"
+    }
+  ],
+  "web.setup.ready.nextNotifications": [
+    {
+      "type": 0,
+      "value": "Määritä ilmoitukset"
+    }
+  ],
+  "web.setup.ready.nextNotificationsDetail": [
+    {
+      "type": 0,
+      "value": "Sähköposti-, Discord-, webhook- ja selainilmoitukset"
     }
   ],
   "web.setup.ready.nextRemote": [
@@ -182694,16 +182928,80 @@
       "value": "Skannataan…"
     }
   ],
-  "web.setup.ready.waitingForPosters": [
-    {
-      "type": 0,
-      "value": "Julisteet ilmestyvät tähän sitä mukaa, kun Silo löytää nimikkeesi."
-    }
-  ],
   "web.setup.ready.watch": [
     {
       "type": 0,
       "value": "Aloita katselu"
+    }
+  ],
+  "web.setup.s3.body": [
+    {
+      "type": 0,
+      "value": "Silo testaa säilön, tallentaa nämä asetukset ja käynnistyy itsestään uudelleen, minkä jälkeen käyttöönotto jatkuu. Valitse S3 nyt, jos haluat käyttää sitä; myöhempi siirto vaatii tiedostojen kopioimista."
+    }
+  ],
+  "web.setup.s3.bucketHint": [
+    {
+      "type": 0,
+      "value": "Pidä julkinen käyttö pois päältä. Silo tallentaa yksityiset tiedostot oletuksena tänne ja jakaa niihin linkkejä, jotka vanhenevat."
+    }
+  ],
+  "web.setup.s3.endpointHint": [
+    {
+      "type": 0,
+      "value": "Puhelimet, televisiot ja selaimet lataavat julisteet suoraan tästä osoitteesta. Älä käytä osoitetta, jonka vain tämä palvelin tavoittaa."
+    }
+  ],
+  "web.setup.s3.folderHint": [
+    {
+      "type": 0,
+      "value": "Valinnainen. Silo luo tämän kansion sisään yhden kansion kuvamateriaalille ja toisen yksityisille tiedostoille, tai säilön juureen, jos kenttä jätetään tyhjäksi."
+    }
+  ],
+  "web.setup.s3.keysRequired": [
+    {
+      "type": 0,
+      "value": "Anna käyttöavain ja salainen avain."
+    }
+  ],
+  "web.setup.s3.more": [
+    {
+      "type": 0,
+      "value": "Lisää vaihtoehtoja"
+    }
+  ],
+  "web.setup.s3.privateBucket": [
+    {
+      "type": 0,
+      "value": "Säilö yksityisille tiedostoille"
+    }
+  ],
+  "web.setup.s3.privateBucketHint": [
+    {
+      "type": 0,
+      "value": "Profiilikuville ja ongelmaraporteille; tarvitaan, jos kuka tahansa voi lukea pääsäilöä. Jätä tyhjäksi, jos haluat pitää ne omassa kansiossaan samassa säilössä."
+    }
+  ],
+  "web.setup.s3.privateFailed": [
+    {
+      "type": 0,
+      "value": "Yksityisten tiedostojen säilön testi epäonnistui: "
+    },
+    {
+      "type": 1,
+      "value": "message"
+    }
+  ],
+  "web.setup.s3.submit": [
+    {
+      "type": 0,
+      "value": "Testaa ja käytä S3:a"
+    }
+  ],
+  "web.setup.s3.title": [
+    {
+      "type": 0,
+      "value": "Tallenna kuvamateriaali S3:een"
     }
   ],
   "web.setup.server.footnote": [

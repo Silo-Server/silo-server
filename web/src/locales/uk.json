@@ -85377,6 +85377,44 @@
       "value": "Використовується текстовою моделлю. Підтримує лише чат, а не мовлення чи ембединги."
     }
   ],
+  "web.admin.settings.ai.companionModel.description": [
+    {
+      "type": 0,
+      "value": "Використовується для підсумків і відповідей. Типово – текстова модель."
+    }
+  ],
+  "web.admin.settings.ai.companionModel.shared": [
+    {
+      "type": 0,
+      "value": "Текстова модель ("
+    },
+    {
+      "type": 1,
+      "value": "model"
+    },
+    {
+      "type": 0,
+      "value": ")"
+    }
+  ],
+  "web.admin.settings.ai.companionModel.test": [
+    {
+      "type": 0,
+      "value": "Перевірити модель"
+    }
+  ],
+  "web.admin.settings.ai.companionModel.testing": [
+    {
+      "type": 0,
+      "value": "Перевірка моделі…"
+    }
+  ],
+  "web.admin.settings.ai.companionModel.title": [
+    {
+      "type": 0,
+      "value": "Модель для Watch Companion"
+    }
+  ],
   "web.admin.settings.ai.embeddingProvider.connect": [
     {
       "type": 0,
@@ -122248,6 +122286,18 @@
     {
       "type": 1,
       "value": "value"
+    }
+  ],
+  "web.admin.tv.live.activity.startBuffer": [
+    {
+      "type": 0,
+      "value": "Буфер під час запуску"
+    }
+  ],
+  "web.admin.tv.live.activity.startup": [
+    {
+      "type": 0,
+      "value": "Тривалість запуску"
     }
   ],
   "web.admin.tv.live.activity.title": [
@@ -189496,6 +189546,30 @@
       "value": "Транскодування"
     }
   ],
+  "web.player.info.diskBuffer": [
+    {
+      "type": 0,
+      "value": "Буфер на диску"
+    }
+  ],
+  "web.player.info.diskBufferValue": [
+    {
+      "type": 1,
+      "value": "size"
+    },
+    {
+      "type": 0,
+      "value": ", на "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": " уперед"
+    }
+  ],
   "web.player.info.droppedFrames": [
     {
       "type": 0,
@@ -206136,6 +206210,24 @@
       "value": "Зберігається лише в цьому браузері. Інші браузери й застосунки мають власний вибір."
     }
   ],
+  "web.settings.playback.browser.diskBufferDescription": [
+    {
+      "type": 0,
+      "value": "Зберігати буфер відео на диску, щоб перемотування в його межах було швидшим, а відтворення тривало, якщо з’єднання сповільниться чи обірветься. Буфер очищується, коли відтворення завершується, а деякі файли буферизуються менше або не використовують його. Діє з наступного відео, яке ви запустите."
+    }
+  ],
+  "web.settings.playback.browser.diskBufferLabel": [
+    {
+      "type": 0,
+      "value": "Буфер на диску"
+    }
+  ],
+  "web.settings.playback.browser.diskBufferOff": [
+    {
+      "type": 0,
+      "value": "Вимк."
+    }
+  ],
   "web.settings.playback.browser.title": [
     {
       "type": 0,
@@ -211756,10 +211848,126 @@
       "value": "Створіть обліковий запис адміністратора"
     }
   ],
+  "web.setup.ai.descriptionsDescription": [
+    {
+      "type": 0,
+      "value": "Додає кнопку «Перекласти» на сторінки фільмів і серіалів, якщо опис не мовою користувача."
+    }
+  ],
+  "web.setup.ai.finishAnyway": [
+    {
+      "type": 0,
+      "value": "Завершити, не чекаючи"
+    }
+  ],
+  "web.setup.ai.lede": [
+    {
+      "type": 0,
+      "value": "Під’єднайте OpenAI, Gemini або власного постачальника, як-от Ollama, а потім виберіть, для чого Silo його використовуватиме. Цей крок необов’язковий: налаштувати чи змінити це можна пізніше в розділі адміністрування."
+    }
+  ],
+  "web.setup.ai.modelRequired": [
+    {
+      "type": 0,
+      "value": "Виберіть модель."
+    }
+  ],
+  "web.setup.ai.modelsTitle": [
+    {
+      "type": 0,
+      "value": "Моделі для використання"
+    }
+  ],
+  "web.setup.ai.providerNone": [
+    {
+      "type": 0,
+      "value": "Постачальника не під’єднано. Завершити налаштування можна й без нього."
+    }
+  ],
+  "web.setup.ai.providerTitle": [
+    {
+      "type": 0,
+      "value": "Постачальник ШІ"
+    }
+  ],
+  "web.setup.ai.recommendationsDescription": [
+    {
+      "type": 0,
+      "value": "Пропонує фільми й серіали на основі того, що дивиться кожна людина; добірки готуються вночі. Постачальник отримує назву, жанри, акторський склад і опис кожного фільму чи серіалу, але не дані про те, хто що дивився."
+    }
+  ],
+  "web.setup.ai.removeProvider": [
+    {
+      "type": 0,
+      "value": "Вилучити "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "web.setup.ai.restartNote": [
+    {
+      "type": 0,
+      "value": "Після завершення налаштування Silo перезапуститься на кілька секунд. Сканування, що триває, відновиться."
+    }
+  ],
+  "web.setup.ai.restartingBody": [
+    {
+      "type": 0,
+      "value": "Silo перезапускається, щоб застосувати ваші налаштування. Налаштування буде завершено, щойно Silo знову запрацює."
+    }
+  ],
+  "web.setup.ai.restartingTitle": [
+    {
+      "type": 0,
+      "value": "Застосування ваших налаштувань"
+    }
+  ],
+  "web.setup.ai.title": [
+    {
+      "type": 0,
+      "value": "Функції ШІ"
+    }
+  ],
+  "web.setup.choices.addressHint": [
+    {
+      "type": 0,
+      "value": "Для посилань у запрошеннях, електронних листах і сповіщеннях. Залиште порожнім, якщо користуєтеся лише вдома. Це не відкриває доступ до Silo з інтернету – це робить ваш домен або зворотний проксі."
+    }
+  ],
+  "web.setup.choices.addressInvalid": [
+    {
+      "type": 0,
+      "value": "Введіть повну адресу, як-от https://silo.example.com."
+    }
+  ],
+  "web.setup.choices.addressLabel": [
+    {
+      "type": 0,
+      "value": "Вебадреса поза домом"
+    }
+  ],
+  "web.setup.choices.addressUse": [
+    {
+      "type": 0,
+      "value": "Використати "
+    },
+    {
+      "type": 1,
+      "value": "address"
+    }
+  ],
   "web.setup.choices.finish": [
     {
       "type": 0,
       "value": "Завершити налаштування"
+    }
+  ],
+  "web.setup.choices.jellyfinDescription": [
+    {
+      "type": 0,
+      "value": "Застосунки для Jellyfin, як-от Infuse і Swiftfin, можуть входити й відтворювати медіа з Silo. Увімкнено за замовчуванням; власним застосункам Silo це не потрібно."
     }
   ],
   "web.setup.choices.lede": [
@@ -211786,16 +211994,34 @@
       "value": "Пропускати заставки й титри"
     }
   ],
+  "web.setup.choices.pushAllow": [
+    {
+      "type": 0,
+      "value": "Дозволити"
+    }
+  ],
+  "web.setup.choices.pushDeny": [
+    {
+      "type": 0,
+      "value": "Не дозволяти"
+    }
+  ],
   "web.setup.choices.pushDescription": [
     {
       "type": 0,
-      "value": "Надсилає сповіщення в застосунки для iOS і Android через ретранслятор Silo."
+      "value": "Щоб доставити сповіщення в застосунки для iOS і Android, Silo надсилає запит через push-ретранслятор проєкту Silo, а потім через Apple або Google. Ретранслятор ніколи не отримує назв, тексту повідомлень чи імен. Застосунок завантажує вміст із вашого власного сервера."
     }
   ],
-  "web.setup.choices.pushLabel": [
+  "web.setup.choices.pushRequired": [
     {
       "type": 0,
-      "value": "Сповіщення на мобільних пристроях"
+      "value": "Виберіть, чи дозволяти сповіщення на телефонах і планшетах."
+    }
+  ],
+  "web.setup.choices.pushTitle": [
+    {
+      "type": 0,
+      "value": "Дозволити сповіщення на телефонах і планшетах?"
     }
   ],
   "web.setup.choices.reload": [
@@ -212342,76 +212568,6 @@
       "value": "Додайте свої медіа"
     }
   ],
-  "web.setup.media.add": [
-    {
-      "type": 6,
-      "value": "count",
-      "options": {
-        "one": {
-          "value": [
-            {
-              "type": 0,
-              "value": "Додати "
-            },
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": " бібліотеку"
-            }
-          ]
-        },
-        "few": {
-          "value": [
-            {
-              "type": 0,
-              "value": "Додати "
-            },
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": " бібліотеки"
-            }
-          ]
-        },
-        "many": {
-          "value": [
-            {
-              "type": 0,
-              "value": "Додати "
-            },
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": " бібліотек"
-            }
-          ]
-        },
-        "other": {
-          "value": [
-            {
-              "type": 0,
-              "value": "Додати "
-            },
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": " бібліотеки"
-            }
-          ]
-        }
-      },
-      "offset": 0,
-      "pluralType": "cardinal"
-    }
-  ],
   "web.setup.media.addFailed": [
     {
       "type": 0,
@@ -212804,6 +212960,12 @@
       "value": "Обліковий запис"
     }
   ],
+  "web.setup.progress.ai": [
+    {
+      "type": 0,
+      "value": "ШІ"
+    }
+  ],
   "web.setup.progress.choices": [
     {
       "type": 0,
@@ -212888,6 +213050,18 @@
       "value": "Додати бібліотеку"
     }
   ],
+  "web.setup.ready.addressAway": [
+    {
+      "type": 0,
+      "value": "Поза домом"
+    }
+  ],
+  "web.setup.ready.addressHome": [
+    {
+      "type": 0,
+      "value": "Удома"
+    }
+  ],
   "web.setup.ready.copied": [
     {
       "type": 0,
@@ -212904,6 +213078,12 @@
     {
       "type": 0,
       "value": "Установіть застосунок Silo, введіть цю адресу й увійдіть з обліковим записом, який ви щойно створили."
+    }
+  ],
+  "web.setup.ready.deviceBodyBoth": [
+    {
+      "type": 0,
+      "value": "Установіть застосунок Silo, введіть одну з цих адрес і увійдіть з обліковим записом, який ви щойно створили."
     }
   ],
   "web.setup.ready.deviceLocalhost": [
@@ -212930,6 +213110,12 @@
     {
       "type": 0,
       "value": "Перейти на Головну"
+    }
+  ],
+  "web.setup.ready.ledeArriving": [
+    {
+      "type": 0,
+      "value": "Фільми й серіали з’являються, поки Silo завантажує постери. Почати перегляд можна вже зараз."
     }
   ],
   "web.setup.ready.ledeDone": [
@@ -212960,6 +213146,12 @@
     {
       "type": 0,
       "value": "Ваші бібліотеки"
+    }
+  ],
+  "web.setup.ready.looking": [
+    {
+      "type": 0,
+      "value": "Шукаємо ваші фільми й серіали…"
     }
   ],
   "web.setup.ready.nextDownloads": [
@@ -213008,6 +213200,18 @@
     {
       "type": 0,
       "value": "Дайте кожному власний обліковий запис"
+    }
+  ],
+  "web.setup.ready.nextNotifications": [
+    {
+      "type": 0,
+      "value": "Налаштувати сповіщення"
+    }
+  ],
+  "web.setup.ready.nextNotificationsDetail": [
+    {
+      "type": 0,
+      "value": "Електронна пошта, Discord, вебхуки й сповіщення в браузері"
     }
   ],
   "web.setup.ready.nextRemote": [
@@ -213080,16 +213284,80 @@
       "value": "Сканування…"
     }
   ],
-  "web.setup.ready.waitingForPosters": [
-    {
-      "type": 0,
-      "value": "Постери з’являтимуться тут, щойно Silo знаходитиме ваші фільми й серіали."
-    }
-  ],
   "web.setup.ready.watch": [
     {
       "type": 0,
       "value": "Почати перегляд"
+    }
+  ],
+  "web.setup.s3.body": [
+    {
+      "type": 0,
+      "value": "Silo перевірить бакет, збереже ці налаштування й самостійно перезапуститься, після чого налаштування продовжиться. Виберіть S3 зараз, якщо хочете ним користуватися: перехід пізніше означає копіювання файлів."
+    }
+  ],
+  "web.setup.s3.bucketHint": [
+    {
+      "type": 0,
+      "value": "Залиште публічний доступ вимкненим. Типово Silo зберігає тут приватні файли й видає посилання з обмеженим терміном дії."
+    }
+  ],
+  "web.setup.s3.endpointHint": [
+    {
+      "type": 0,
+      "value": "Телефони, телевізори й браузери завантажують постери безпосередньо з цієї адреси. Не використовуйте адресу, доступну лише цьому серверу."
+    }
+  ],
+  "web.setup.s3.folderHint": [
+    {
+      "type": 0,
+      "value": "Необов’язково. Silo створить у ній папку для зображень і папку для приватних файлів, а якщо поле порожнє – у корені бакета."
+    }
+  ],
+  "web.setup.s3.keysRequired": [
+    {
+      "type": 0,
+      "value": "Введіть ключ доступу й секретний ключ."
+    }
+  ],
+  "web.setup.s3.more": [
+    {
+      "type": 0,
+      "value": "Інші параметри"
+    }
+  ],
+  "web.setup.s3.privateBucket": [
+    {
+      "type": 0,
+      "value": "Бакет для приватних файлів"
+    }
+  ],
+  "web.setup.s3.privateBucketHint": [
+    {
+      "type": 0,
+      "value": "Для зображень профілів і звітів про проблеми; потрібен, якщо будь-хто може читати основний бакет. Залиште порожнім, щоб зберігати їх в окремій папці того самого бакета."
+    }
+  ],
+  "web.setup.s3.privateFailed": [
+    {
+      "type": 0,
+      "value": "Не вдалося перевірити бакет для приватних файлів: "
+    },
+    {
+      "type": 1,
+      "value": "message"
+    }
+  ],
+  "web.setup.s3.submit": [
+    {
+      "type": 0,
+      "value": "Перевірити й використовувати S3"
+    }
+  ],
+  "web.setup.s3.title": [
+    {
+      "type": 0,
+      "value": "Зберігати зображення в S3"
     }
   ],
   "web.setup.server.footnote": [

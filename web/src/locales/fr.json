@@ -77601,6 +77601,44 @@
       "value": "Utilisé par Modèle de texte. Prend en charge le chat uniquement, pas la reconnaissance vocale ni les embeddings."
     }
   ],
+  "web.admin.settings.ai.companionModel.description": [
+    {
+      "type": 0,
+      "value": "Utilisé pour les résumés et les réponses. Utilise par défaut le modèle de texte."
+    }
+  ],
+  "web.admin.settings.ai.companionModel.shared": [
+    {
+      "type": 0,
+      "value": "Modèle de texte ("
+    },
+    {
+      "type": 1,
+      "value": "model"
+    },
+    {
+      "type": 0,
+      "value": ")"
+    }
+  ],
+  "web.admin.settings.ai.companionModel.test": [
+    {
+      "type": 0,
+      "value": "Tester le modèle"
+    }
+  ],
+  "web.admin.settings.ai.companionModel.testing": [
+    {
+      "type": 0,
+      "value": "Test du modèle…"
+    }
+  ],
+  "web.admin.settings.ai.companionModel.title": [
+    {
+      "type": 0,
+      "value": "Modèle de Watch Companion"
+    }
+  ],
   "web.admin.settings.ai.embeddingProvider.connect": [
     {
       "type": 0,
@@ -112444,6 +112482,18 @@
     {
       "type": 1,
       "value": "value"
+    }
+  ],
+  "web.admin.tv.live.activity.startBuffer": [
+    {
+      "type": 0,
+      "value": "Tampon au démarrage"
+    }
+  ],
+  "web.admin.tv.live.activity.startup": [
+    {
+      "type": 0,
+      "value": "Délai de démarrage"
     }
   ],
   "web.admin.tv.live.activity.title": [
@@ -174224,6 +174274,30 @@
       "value": "Transcodage"
     }
   ],
+  "web.player.info.diskBuffer": [
+    {
+      "type": 0,
+      "value": "Tampon sur disque"
+    }
+  ],
+  "web.player.info.diskBufferValue": [
+    {
+      "type": 1,
+      "value": "size"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": " d’avance"
+    }
+  ],
   "web.player.info.droppedFrames": [
     {
       "type": 0,
@@ -190036,6 +190110,24 @@
       "value": "Enregistré dans ce navigateur uniquement. Les autres navigateurs et applications conservent leur propre choix."
     }
   ],
+  "web.settings.playback.browser.diskBufferDescription": [
+    {
+      "type": 0,
+      "value": "Conserve une mémoire tampon vidéo sur le disque pour que les déplacements dans la partie mise en mémoire soient plus rapides et que la lecture continue si votre connexion ralentit ou se coupe. Elle est effacée à la fin de la lecture, et certains fichiers en mettent moins en mémoire tampon ou ne l’utilisent pas. S’applique à partir de la prochaine vidéo que vous lancez."
+    }
+  ],
+  "web.settings.playback.browser.diskBufferLabel": [
+    {
+      "type": 0,
+      "value": "Tampon sur disque"
+    }
+  ],
+  "web.settings.playback.browser.diskBufferOff": [
+    {
+      "type": 0,
+      "value": "Désactivé"
+    }
+  ],
   "web.settings.playback.browser.title": [
     {
       "type": 0,
@@ -195457,10 +195549,126 @@
       "value": "Créez le compte administrateur"
     }
   ],
+  "web.setup.ai.descriptionsDescription": [
+    {
+      "type": 0,
+      "value": "Ajoute un bouton Traduire aux pages des titres lorsqu’une description n’est pas dans la langue de la personne qui regarde."
+    }
+  ],
+  "web.setup.ai.finishAnyway": [
+    {
+      "type": 0,
+      "value": "Terminer sans attendre"
+    }
+  ],
+  "web.setup.ai.lede": [
+    {
+      "type": 0,
+      "value": "Connectez OpenAI, Gemini ou un fournisseur que vous hébergez, comme Ollama, puis choisissez à quoi Silo l’utilise. Cette étape est facultative ; configurez-la ou modifiez-la plus tard dans Admin."
+    }
+  ],
+  "web.setup.ai.modelRequired": [
+    {
+      "type": 0,
+      "value": "Choisissez un modèle."
+    }
+  ],
+  "web.setup.ai.modelsTitle": [
+    {
+      "type": 0,
+      "value": "Modèles à utiliser"
+    }
+  ],
+  "web.setup.ai.providerNone": [
+    {
+      "type": 0,
+      "value": "Aucun fournisseur connecté. Vous pouvez terminer la configuration sans fournisseur."
+    }
+  ],
+  "web.setup.ai.providerTitle": [
+    {
+      "type": 0,
+      "value": "Fournisseur d’IA"
+    }
+  ],
+  "web.setup.ai.recommendationsDescription": [
+    {
+      "type": 0,
+      "value": "Suggère des titres en fonction de ce que chaque personne regarde, préparés pendant la nuit. Le fournisseur reçoit le nom, les genres, la distribution et la description de chaque titre, mais pas qui a regardé quoi."
+    }
+  ],
+  "web.setup.ai.removeProvider": [
+    {
+      "type": 0,
+      "value": "Retirer "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "web.setup.ai.restartNote": [
+    {
+      "type": 0,
+      "value": "Silo redémarre pendant quelques secondes à la fin de la configuration. Toute analyse en cours reprend ensuite."
+    }
+  ],
+  "web.setup.ai.restartingBody": [
+    {
+      "type": 0,
+      "value": "Silo redémarre pour appliquer vos paramètres. La configuration se terminera à son retour."
+    }
+  ],
+  "web.setup.ai.restartingTitle": [
+    {
+      "type": 0,
+      "value": "Application de vos paramètres"
+    }
+  ],
+  "web.setup.ai.title": [
+    {
+      "type": 0,
+      "value": "Fonctionnalités d’IA"
+    }
+  ],
+  "web.setup.choices.addressHint": [
+    {
+      "type": 0,
+      "value": "Pour les liens des invitations, des e-mails et des notifications ; laissez vide pour un usage à domicile uniquement. Cela n’ouvre pas Silo à Internet ; c’est le rôle de votre domaine ou de votre proxy inverse."
+    }
+  ],
+  "web.setup.choices.addressInvalid": [
+    {
+      "type": 0,
+      "value": "Saisissez une adresse complète, comme https://silo.example.com."
+    }
+  ],
+  "web.setup.choices.addressLabel": [
+    {
+      "type": 0,
+      "value": "Adresse web hors de chez vous"
+    }
+  ],
+  "web.setup.choices.addressUse": [
+    {
+      "type": 0,
+      "value": "Utiliser "
+    },
+    {
+      "type": 1,
+      "value": "address"
+    }
+  ],
   "web.setup.choices.finish": [
     {
       "type": 0,
       "value": "Terminer la configuration"
+    }
+  ],
+  "web.setup.choices.jellyfinDescription": [
+    {
+      "type": 0,
+      "value": "Les applications conçues pour Jellyfin, comme Infuse et Swiftfin, peuvent se connecter à Silo et y lire des contenus. Activé par défaut ; les applications de Silo n’en ont pas besoin."
     }
   ],
   "web.setup.choices.lede": [
@@ -195487,16 +195695,34 @@
       "value": "Passer l’introduction et le générique"
     }
   ],
+  "web.setup.choices.pushAllow": [
+    {
+      "type": 0,
+      "value": "Autoriser"
+    }
+  ],
+  "web.setup.choices.pushDeny": [
+    {
+      "type": 0,
+      "value": "Ne pas autoriser"
+    }
+  ],
   "web.setup.choices.pushDescription": [
     {
       "type": 0,
-      "value": "Envoie des notifications aux applications iOS et Android via le relais de Silo."
+      "value": "Pour joindre les applications iOS et Android, Silo envoie une demande via le relais push du projet Silo, puis via Apple ou Google. Le relais ne reçoit jamais de titres, de texte de message ni de noms. L’application récupère le contenu depuis votre propre serveur."
     }
   ],
-  "web.setup.choices.pushLabel": [
+  "web.setup.choices.pushRequired": [
     {
       "type": 0,
-      "value": "Notifications mobiles"
+      "value": "Indiquez si vous autorisez les notifications sur téléphone et tablette."
+    }
+  ],
+  "web.setup.choices.pushTitle": [
+    {
+      "type": 0,
+      "value": "Autoriser les notifications sur téléphone et tablette ?"
     }
   ],
   "web.setup.choices.reload": [
@@ -196031,61 +196257,6 @@
       "value": "Ajoutez vos médias"
     }
   ],
-  "web.setup.media.add": [
-    {
-      "type": 6,
-      "value": "count",
-      "options": {
-        "one": {
-          "value": [
-            {
-              "type": 0,
-              "value": "Ajouter "
-            },
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": " bibliothèque"
-            }
-          ]
-        },
-        "many": {
-          "value": [
-            {
-              "type": 0,
-              "value": "Ajouter "
-            },
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": " de bibliothèques"
-            }
-          ]
-        },
-        "other": {
-          "value": [
-            {
-              "type": 0,
-              "value": "Ajouter "
-            },
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": " bibliothèques"
-            }
-          ]
-        }
-      },
-      "offset": 0,
-      "pluralType": "cardinal"
-    }
-  ],
   "web.setup.media.addFailed": [
     {
       "type": 0,
@@ -196474,6 +196645,12 @@
       "value": "Compte"
     }
   ],
+  "web.setup.progress.ai": [
+    {
+      "type": 0,
+      "value": "IA"
+    }
+  ],
   "web.setup.progress.choices": [
     {
       "type": 0,
@@ -196558,6 +196735,18 @@
       "value": "Ajouter une bibliothèque"
     }
   ],
+  "web.setup.ready.addressAway": [
+    {
+      "type": 0,
+      "value": "Hors de chez vous"
+    }
+  ],
+  "web.setup.ready.addressHome": [
+    {
+      "type": 0,
+      "value": "Chez vous"
+    }
+  ],
   "web.setup.ready.copied": [
     {
       "type": 0,
@@ -196574,6 +196763,12 @@
     {
       "type": 0,
       "value": "Installez l’application Silo, saisissez cette adresse et connectez-vous avec le compte que vous venez de créer."
+    }
+  ],
+  "web.setup.ready.deviceBodyBoth": [
+    {
+      "type": 0,
+      "value": "Installez l’application Silo, saisissez l’une de ces adresses et connectez-vous avec le compte que vous venez de créer."
     }
   ],
   "web.setup.ready.deviceLocalhost": [
@@ -196600,6 +196795,12 @@
     {
       "type": 0,
       "value": "Aller à l’Accueil"
+    }
+  ],
+  "web.setup.ready.ledeArriving": [
+    {
+      "type": 0,
+      "value": "Des titres arrivent pendant que Silo récupère les affiches. Vous pouvez commencer à regarder dès maintenant."
     }
   ],
   "web.setup.ready.ledeDone": [
@@ -196630,6 +196831,12 @@
     {
       "type": 0,
       "value": "Vos bibliothèques"
+    }
+  ],
+  "web.setup.ready.looking": [
+    {
+      "type": 0,
+      "value": "Recherche de vos titres…"
     }
   ],
   "web.setup.ready.nextDownloads": [
@@ -196678,6 +196885,18 @@
     {
       "type": 0,
       "value": "Donnez à chaque personne son propre compte"
+    }
+  ],
+  "web.setup.ready.nextNotifications": [
+    {
+      "type": 0,
+      "value": "Configurer les notifications"
+    }
+  ],
+  "web.setup.ready.nextNotificationsDetail": [
+    {
+      "type": 0,
+      "value": "E-mail, Discord, webhooks et notifications du navigateur"
     }
   ],
   "web.setup.ready.nextRemote": [
@@ -196750,16 +196969,80 @@
       "value": "Analyse en cours…"
     }
   ],
-  "web.setup.ready.waitingForPosters": [
-    {
-      "type": 0,
-      "value": "Les affiches apparaissent ici à mesure que Silo trouve vos titres."
-    }
-  ],
   "web.setup.ready.watch": [
     {
       "type": 0,
       "value": "Commencer à regarder"
+    }
+  ],
+  "web.setup.s3.body": [
+    {
+      "type": 0,
+      "value": "Silo teste le bucket, enregistre ces paramètres et redémarre de lui-même, puis la configuration reprend. Choisissez S3 maintenant si vous le souhaitez ; changer plus tard implique de copier les fichiers."
+    }
+  ],
+  "web.setup.s3.bucketHint": [
+    {
+      "type": 0,
+      "value": "Laissez l’accès public désactivé. Par défaut, Silo stocke ici les fichiers privés et fournit des liens qui expirent."
+    }
+  ],
+  "web.setup.s3.endpointHint": [
+    {
+      "type": 0,
+      "value": "Les téléphones, les TV et les navigateurs téléchargent les affiches directement depuis cette adresse. N’utilisez pas une adresse que seul ce serveur peut joindre."
+    }
+  ],
+  "web.setup.s3.folderHint": [
+    {
+      "type": 0,
+      "value": "Facultatif. Silo y crée un dossier pour les illustrations et un autre pour les fichiers privés, ou à la racine du bucket si ce champ est vide."
+    }
+  ],
+  "web.setup.s3.keysRequired": [
+    {
+      "type": 0,
+      "value": "Saisissez la clé d’accès et la clé secrète."
+    }
+  ],
+  "web.setup.s3.more": [
+    {
+      "type": 0,
+      "value": "Plus d’options"
+    }
+  ],
+  "web.setup.s3.privateBucket": [
+    {
+      "type": 0,
+      "value": "Bucket pour les fichiers privés"
+    }
+  ],
+  "web.setup.s3.privateBucketHint": [
+    {
+      "type": 0,
+      "value": "Pour les photos de profil et les signalements de problèmes ; nécessaire si n’importe qui peut lire le bucket principal. Laissez vide pour les conserver dans leur propre dossier dans le même bucket."
+    }
+  ],
+  "web.setup.s3.privateFailed": [
+    {
+      "type": 0,
+      "value": "Échec du test du bucket des fichiers privés : "
+    },
+    {
+      "type": 1,
+      "value": "message"
+    }
+  ],
+  "web.setup.s3.submit": [
+    {
+      "type": 0,
+      "value": "Tester et utiliser S3"
+    }
+  ],
+  "web.setup.s3.title": [
+    {
+      "type": 0,
+      "value": "Enregistrer les illustrations dans S3"
     }
   ],
   "web.setup.server.footnote": [

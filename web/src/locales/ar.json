@@ -97959,6 +97959,44 @@
       "value": "يُستخدم في نموذج النص. يدعم المحادثة فقط، دون تحويل الكلام إلى نص أو التضمينات."
     }
   ],
+  "web.admin.settings.ai.companionModel.description": [
+    {
+      "type": 0,
+      "value": "يُستخدم للملخصات والإجابات. يُستخدم نموذج النص افتراضيًا."
+    }
+  ],
+  "web.admin.settings.ai.companionModel.shared": [
+    {
+      "type": 0,
+      "value": "نموذج النص ("
+    },
+    {
+      "type": 1,
+      "value": "model"
+    },
+    {
+      "type": 0,
+      "value": ")"
+    }
+  ],
+  "web.admin.settings.ai.companionModel.test": [
+    {
+      "type": 0,
+      "value": "اختبار النموذج"
+    }
+  ],
+  "web.admin.settings.ai.companionModel.testing": [
+    {
+      "type": 0,
+      "value": "جارٍ اختبار النموذج..."
+    }
+  ],
+  "web.admin.settings.ai.companionModel.title": [
+    {
+      "type": 0,
+      "value": "نموذج Watch Companion"
+    }
+  ],
   "web.admin.settings.ai.embeddingProvider.connect": [
     {
       "type": 0,
@@ -137064,6 +137102,18 @@
     {
       "type": 1,
       "value": "value"
+    }
+  ],
+  "web.admin.tv.live.activity.startBuffer": [
+    {
+      "type": 0,
+      "value": "المخزن المؤقت عند البدء"
+    }
+  ],
+  "web.admin.tv.live.activity.startup": [
+    {
+      "type": 0,
+      "value": "مدة البدء"
     }
   ],
   "web.admin.tv.live.activity.title": [
@@ -212083,6 +212133,30 @@
       "value": "تحويل الترميز"
     }
   ],
+  "web.player.info.diskBuffer": [
+    {
+      "type": 0,
+      "value": "التخزين المؤقت على القرص"
+    }
+  ],
+  "web.player.info.diskBufferValue": [
+    {
+      "type": 1,
+      "value": "size"
+    },
+    {
+      "type": 0,
+      "value": "، "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": " إلى الأمام"
+    }
+  ],
   "web.player.info.droppedFrames": [
     {
       "type": 0,
@@ -230104,6 +230178,24 @@
       "value": "يُحفظ في هذا المتصفح فقط. تحتفظ المتصفحات والتطبيقات الأخرى باختيارها الخاص."
     }
   ],
+  "web.settings.playback.browser.diskBufferDescription": [
+    {
+      "type": 0,
+      "value": "الاحتفاظ بمخزن مؤقت للفيديو على القرص ليصبح التنقل داخله أسرع ويستمر التشغيل إذا تباطأ اتصالك أو انقطع. يُمسح عند انتهاء التشغيل، وتُخزَّن بعض الملفات مؤقتًا بقدر أقل أو لا تستخدمه. يُطبَّق بدءًا من الفيديو التالي الذي تشغّله."
+    }
+  ],
+  "web.settings.playback.browser.diskBufferLabel": [
+    {
+      "type": 0,
+      "value": "التخزين المؤقت على القرص"
+    }
+  ],
+  "web.settings.playback.browser.diskBufferOff": [
+    {
+      "type": 0,
+      "value": "معطّل"
+    }
+  ],
   "web.settings.playback.browser.title": [
     {
       "type": 0,
@@ -236157,10 +236249,126 @@
       "value": "أنشئ حساب المسؤول"
     }
   ],
+  "web.setup.ai.descriptionsDescription": [
+    {
+      "type": 0,
+      "value": "يضيف زر «ترجمة» إلى صفحات العناوين عندما لا يكون الوصف بلغة المشاهد."
+    }
+  ],
+  "web.setup.ai.finishAnyway": [
+    {
+      "type": 0,
+      "value": "الإنهاء دون انتظار"
+    }
+  ],
+  "web.setup.ai.lede": [
+    {
+      "type": 0,
+      "value": "اربط OpenAI أو Gemini أو مزودًا تشغّله بنفسك، مثل Ollama، ثم اختر ما يستخدمه Silo من أجله. هذه الخطوة اختيارية؛ يمكنك إعدادها أو تغييرها لاحقًا في الإدارة."
+    }
+  ],
+  "web.setup.ai.modelRequired": [
+    {
+      "type": 0,
+      "value": "اختر نموذجًا."
+    }
+  ],
+  "web.setup.ai.modelsTitle": [
+    {
+      "type": 0,
+      "value": "النماذج المستخدمة"
+    }
+  ],
+  "web.setup.ai.providerNone": [
+    {
+      "type": 0,
+      "value": "لا يوجد مزود متصل. يمكنك إكمال الإعداد بدونه."
+    }
+  ],
+  "web.setup.ai.providerTitle": [
+    {
+      "type": 0,
+      "value": "مزود الذكاء الاصطناعي"
+    }
+  ],
+  "web.setup.ai.recommendationsDescription": [
+    {
+      "type": 0,
+      "value": "يقترح عناوين بناءً على ما يشاهده كل شخص، ويجهّزها خلال الليل. يتلقى المزود اسم كل عنوان وأنواعه وطاقم التمثيل ووصفه، لا من شاهد ماذا."
+    }
+  ],
+  "web.setup.ai.removeProvider": [
+    {
+      "type": 0,
+      "value": "إزالة "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "web.setup.ai.restartNote": [
+    {
+      "type": 0,
+      "value": "يُعاد تشغيل Silo لبضع ثوانٍ عند انتهاء الإعداد، ويُستأنف أي فحص جارٍ."
+    }
+  ],
+  "web.setup.ai.restartingBody": [
+    {
+      "type": 0,
+      "value": "يُعاد تشغيل Silo لتطبيق إعداداتك. يكتمل الإعداد عند عودته."
+    }
+  ],
+  "web.setup.ai.restartingTitle": [
+    {
+      "type": 0,
+      "value": "جارٍ تطبيق إعداداتك"
+    }
+  ],
+  "web.setup.ai.title": [
+    {
+      "type": 0,
+      "value": "ميزات الذكاء الاصطناعي"
+    }
+  ],
+  "web.setup.choices.addressHint": [
+    {
+      "type": 0,
+      "value": "للروابط في الدعوات ورسائل البريد الإلكتروني والإشعارات، أو اتركه فارغًا للاستخدام داخل المنزل فقط. لا يفتح هذا Silo على الإنترنت؛ بل يفعل ذلك نطاقك أو الوكيل العكسي."
+    }
+  ],
+  "web.setup.choices.addressInvalid": [
+    {
+      "type": 0,
+      "value": "أدخل عنوانًا كاملًا مثل https://silo.example.com."
+    }
+  ],
+  "web.setup.choices.addressLabel": [
+    {
+      "type": 0,
+      "value": "عنوان الويب خارج المنزل"
+    }
+  ],
+  "web.setup.choices.addressUse": [
+    {
+      "type": 0,
+      "value": "استخدام "
+    },
+    {
+      "type": 1,
+      "value": "address"
+    }
+  ],
   "web.setup.choices.finish": [
     {
       "type": 0,
       "value": "إكمال الإعداد"
+    }
+  ],
+  "web.setup.choices.jellyfinDescription": [
+    {
+      "type": 0,
+      "value": "يمكن للتطبيقات المصممة لـ Jellyfin، مثل Infuse وSwiftfin، تسجيل الدخول والتشغيل من Silo. مفعّل افتراضيًا؛ ولا تحتاج تطبيقات Silo نفسها إليه."
     }
   ],
   "web.setup.choices.lede": [
@@ -236187,16 +236395,34 @@
       "value": "تخطي المقدمات وشارات النهاية"
     }
   ],
+  "web.setup.choices.pushAllow": [
+    {
+      "type": 0,
+      "value": "السماح"
+    }
+  ],
+  "web.setup.choices.pushDeny": [
+    {
+      "type": 0,
+      "value": "عدم السماح"
+    }
+  ],
   "web.setup.choices.pushDescription": [
     {
       "type": 0,
-      "value": "يرسل الإشعارات إلى تطبيقي iOS وAndroid عبر خدمة الترحيل الخاصة بـ Silo."
+      "value": "للوصول إلى تطبيقي iOS وAndroid، يرسل Silo طلبًا عبر خدمة ترحيل الإشعارات التابعة لمشروع Silo، ثم عبر Apple أو Google. لا تتلقى خدمة الترحيل أبدًا العناوين أو نصوص الرسائل أو الأسماء، إذ يجلب التطبيق المحتوى من خادمك."
     }
   ],
-  "web.setup.choices.pushLabel": [
+  "web.setup.choices.pushRequired": [
     {
       "type": 0,
-      "value": "إشعارات الأجهزة المحمولة"
+      "value": "اختر ما إذا كنت تريد السماح بإشعارات الهاتف والجهاز اللوحي."
+    }
+  ],
+  "web.setup.choices.pushTitle": [
+    {
+      "type": 0,
+      "value": "السماح بإشعارات الهاتف والجهاز اللوحي؟"
     }
   ],
   "web.setup.choices.reload": [
@@ -236767,92 +236993,6 @@
       "value": "إضافة وسائطك"
     }
   ],
-  "web.setup.media.add": [
-    {
-      "type": 6,
-      "value": "count",
-      "options": {
-        "zero": {
-          "value": [
-            {
-              "type": 0,
-              "value": "إضافة "
-            },
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": " مكتبة"
-            }
-          ]
-        },
-        "one": {
-          "value": [
-            {
-              "type": 0,
-              "value": "إضافة مكتبة واحدة"
-            }
-          ]
-        },
-        "two": {
-          "value": [
-            {
-              "type": 0,
-              "value": "إضافة مكتبتين"
-            }
-          ]
-        },
-        "few": {
-          "value": [
-            {
-              "type": 0,
-              "value": "إضافة "
-            },
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": " مكتبات"
-            }
-          ]
-        },
-        "many": {
-          "value": [
-            {
-              "type": 0,
-              "value": "إضافة "
-            },
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": " مكتبةً"
-            }
-          ]
-        },
-        "other": {
-          "value": [
-            {
-              "type": 0,
-              "value": "إضافة "
-            },
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": " مكتبة"
-            }
-          ]
-        }
-      },
-      "offset": 0,
-      "pluralType": "cardinal"
-    }
-  ],
   "web.setup.media.addFailed": [
     {
       "type": 0,
@@ -237241,6 +237381,12 @@
       "value": "الحساب"
     }
   ],
+  "web.setup.progress.ai": [
+    {
+      "type": 0,
+      "value": "الذكاء الاصطناعي"
+    }
+  ],
   "web.setup.progress.choices": [
     {
       "type": 0,
@@ -237325,6 +237471,18 @@
       "value": "إضافة مكتبة"
     }
   ],
+  "web.setup.ready.addressAway": [
+    {
+      "type": 0,
+      "value": "خارج المنزل"
+    }
+  ],
+  "web.setup.ready.addressHome": [
+    {
+      "type": 0,
+      "value": "في المنزل"
+    }
+  ],
   "web.setup.ready.copied": [
     {
       "type": 0,
@@ -237341,6 +237499,12 @@
     {
       "type": 0,
       "value": "ثبّت تطبيق Silo، وأدخل هذا العنوان، ثم سجّل الدخول بالحساب الذي أنشأته للتو."
+    }
+  ],
+  "web.setup.ready.deviceBodyBoth": [
+    {
+      "type": 0,
+      "value": "ثبّت تطبيق Silo، وأدخل أحد هذين العنوانين، ثم سجّل الدخول بالحساب الذي أنشأته للتو."
     }
   ],
   "web.setup.ready.deviceLocalhost": [
@@ -237367,6 +237531,12 @@
     {
       "type": 0,
       "value": "الانتقال إلى الرئيسية"
+    }
+  ],
+  "web.setup.ready.ledeArriving": [
+    {
+      "type": 0,
+      "value": "تصل العناوين بينما يجلب Silo الملصقات. يمكنك بدء المشاهدة الآن."
     }
   ],
   "web.setup.ready.ledeDone": [
@@ -237397,6 +237567,12 @@
     {
       "type": 0,
       "value": "مكتباتك"
+    }
+  ],
+  "web.setup.ready.looking": [
+    {
+      "type": 0,
+      "value": "جارٍ البحث عن عناوينك…"
     }
   ],
   "web.setup.ready.nextDownloads": [
@@ -237445,6 +237621,18 @@
     {
       "type": 0,
       "value": "حساب خاص لكل شخص"
+    }
+  ],
+  "web.setup.ready.nextNotifications": [
+    {
+      "type": 0,
+      "value": "إعداد الإشعارات"
+    }
+  ],
+  "web.setup.ready.nextNotificationsDetail": [
+    {
+      "type": 0,
+      "value": "البريد الإلكتروني وDiscord وwebhooks وإشعارات المتصفح"
     }
   ],
   "web.setup.ready.nextRemote": [
@@ -237517,16 +237705,80 @@
       "value": "جارٍ الفحص…"
     }
   ],
-  "web.setup.ready.waitingForPosters": [
-    {
-      "type": 0,
-      "value": "تظهر الملصقات هنا عندما يعثر Silo على عناوينك."
-    }
-  ],
   "web.setup.ready.watch": [
     {
       "type": 0,
       "value": "بدء المشاهدة"
+    }
+  ],
+  "web.setup.s3.body": [
+    {
+      "type": 0,
+      "value": "يختبر Silo الحاوية ويحفظ هذه الإعدادات ثم يعيد التشغيل تلقائيًا، وبعدها يستمر الإعداد. اختر S3 الآن إن كنت تريده؛ فالانتقال لاحقًا يعني نسخ الملفات."
+    }
+  ],
+  "web.setup.s3.bucketHint": [
+    {
+      "type": 0,
+      "value": "أبقِ الوصول العام معطّلًا. يخزّن Silo الملفات الخاصة هنا افتراضيًا ويوزّع روابط تنتهي صلاحيتها."
+    }
+  ],
+  "web.setup.s3.endpointHint": [
+    {
+      "type": 0,
+      "value": "تنزل الهواتف وأجهزة التلفزيون والمتصفحات الملصقات مباشرةً من هذا العنوان. لا تستخدم عنوانًا لا يصل إليه إلا هذا الخادم."
+    }
+  ],
+  "web.setup.s3.folderHint": [
+    {
+      "type": 0,
+      "value": "اختياري. ينشئ Silo داخله مجلدًا للصور الفنية وآخر للملفات الخاصة، أو في المستوى الأعلى من الحاوية إذا تُرك فارغًا."
+    }
+  ],
+  "web.setup.s3.keysRequired": [
+    {
+      "type": 0,
+      "value": "أدخل مفتاح الوصول والمفتاح السري."
+    }
+  ],
+  "web.setup.s3.more": [
+    {
+      "type": 0,
+      "value": "مزيد من الخيارات"
+    }
+  ],
+  "web.setup.s3.privateBucket": [
+    {
+      "type": 0,
+      "value": "حاوية الملفات الخاصة"
+    }
+  ],
+  "web.setup.s3.privateBucketHint": [
+    {
+      "type": 0,
+      "value": "لصور الملفات الشخصية وتقارير المشكلات؛ وهي مطلوبة إذا كان بإمكان أي شخص قراءة الحاوية الرئيسية. اتركه فارغًا لإبقائها في مجلد خاص بها داخل الحاوية نفسها."
+    }
+  ],
+  "web.setup.s3.privateFailed": [
+    {
+      "type": 0,
+      "value": "فشل اختبار حاوية الملفات الخاصة: "
+    },
+    {
+      "type": 1,
+      "value": "message"
+    }
+  ],
+  "web.setup.s3.submit": [
+    {
+      "type": 0,
+      "value": "اختبار S3 واستخدامه"
+    }
+  ],
+  "web.setup.s3.title": [
+    {
+      "type": 0,
+      "value": "حفظ الصور الفنية في S3"
     }
   ],
   "web.setup.server.footnote": [
