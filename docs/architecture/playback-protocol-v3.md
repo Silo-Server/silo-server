@@ -1376,10 +1376,15 @@ Staging a text track and its fonts between those steps uses a separate
 deadline. On a fresh unpadded start, a stalled open or a full pool of opens
 can exhaust the audio budget. If the directory is empty or contains only
 this launch's subtitle input, the server then rechecks the path revision
-and lets FFmpeg open the path itself. Inherited media requires a verified
-descriptor even without a checkpoint. If the optional deadline expires,
-the required open gets up to two seconds within the caller's deadline.
-A full open pool still blocks that launch. Padding, reconstruction,
+and lets FFmpeg open the path itself. If the first revision lookup times
+out, a fresh encode can still play the file without padding.
+
+Inherited media requires a verified descriptor even without a checkpoint.
+If the first lookup failed, the server checks the local movie's revision
+again before reading any checkpoint. That check and the required open
+share up to two seconds within the caller's deadline. The server refuses
+the launch if the revision remains unknown, the file changes before the
+open or the open pool is full. Padding, reconstruction,
 source-bound retries and in-place restarts still require the usual checks.
 
 If the source has no stable local revision, as on a relay, a rebuilt session

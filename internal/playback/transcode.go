@@ -902,6 +902,21 @@ func StartTranscode(ctx context.Context, opts TranscodeOpts) (*TranscodeSession,
 		s.high10Ready = make(chan struct{})
 		cmd.Stdout = high10FrameWriter{s.high10Frame, sync.OnceFunc(func() { close(s.high10Ready) })}
 	}
+	if s.needsAudioRevision() {
+		// The mandatory stat and descriptor open share one caller-bound
+		// deadline. Do not spend it on another optional audio probe.
+		var stop context.CancelFunc
+		launchCtx, stop = context.WithTimeout(launchCtx, shortAudioProbeTimeout)
+		defer stop()
+		optionalOpen = false
+		revision, err := audioSourceRevision(launchCtx, opts.InputPath)
+		if err != nil {
+			cancel()
+			releaseHWDevice()
+			return nil, err
+		}
+		s.audioSourceRevision = revision
+	}
 	if err := s.loadAudioCheckpoint(unpaddedRetry); err != nil {
 		cancel()
 		releaseHWDevice()

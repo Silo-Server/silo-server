@@ -32,10 +32,19 @@ var audioSourceOpens = make(chan struct{}, 64)
 var errAudioSourceChanged = errors.New("audio source changed")
 var errAudioSourceUnavailable = errors.New("cannot verify audio source")
 
+var currentAudioRevision = fspath.CurrentFileRevision
+
 func audioSourceRevision(ctx context.Context, path string) (string, error) {
 	check, cancel := context.WithTimeout(ctx, shortAudioProbeTimeout)
 	defer cancel()
-	return fspath.CurrentFileRevision(check, path)
+	revision, err := currentAudioRevision(check, path)
+	if err != nil {
+		return "", fmt.Errorf("%w: %w", errAudioSourceUnavailable, err)
+	}
+	if revision == "" {
+		return "", errAudioSourceUnavailable
+	}
+	return revision, nil
 }
 
 // Every restart writes to the same checkpoint, including retries without
@@ -43,7 +52,7 @@ func audioSourceRevision(ctx context.Context, path string) (string, error) {
 func checkAudioSource(ctx context.Context, path, expected string) error {
 	revision, err := audioSourceRevision(ctx, path)
 	if err != nil {
-		return fmt.Errorf("%w: %w", errAudioSourceUnavailable, err)
+		return err
 	}
 	if revision != expected {
 		return errAudioSourceChanged
@@ -66,6 +75,13 @@ func (s *TranscodeSession) audioSourceTrusted() bool {
 		return false
 	}
 	return true
+}
+
+// A stalled initial stat can leave the optional probe without a revision.
+// Recover it before checking inherited files, including a saved checkpoint.
+func (s *TranscodeSession) needsAudioRevision() bool {
+	return s.audioSourceRevision == "" && canProbeShortAudio(s.opts) &&
+		!fspath.IsRelayed(s.opts.InputPath) && audioSourceFD() && !s.freshAudioOutput()
 }
 
 // A first, unpadded launch can use the path if the optional probe used
@@ -114,7 +130,7 @@ func (s *TranscodeSession) freshAudioOutput() bool {
 // between the probe and launch, or before either child first reads it.
 func bindAudioSource(ctx context.Context, cmd *exec.Cmd, path, revision string) (*os.File, error) {
 	if revision == "" {
-		return nil, nil
+		return nil, ctx.Err()
 	}
 	if !audioSourceFD() {
 		return nil, checkAudioSource(ctx, path, revision)

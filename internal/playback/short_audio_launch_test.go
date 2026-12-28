@@ -197,6 +197,103 @@ func TestShortAudioInheritedOpenAfterProbeTimeout(t *testing.T) {
 	}
 }
 
+func TestShortAudioInitialStatTimeout(t *testing.T) {
+	if !audioSourceFD() {
+		t.Skip("requires Linux procfs")
+	}
+	for _, mode := range []string{"recovered", "stalled", "canceled", "busy", "changed", "empty", "fresh", "fresh canceled"} {
+		t.Run(mode, func(t *testing.T) { checkInitialStatTimeout(t, mode) })
+	}
+}
+
+func checkInitialStatTimeout(t *testing.T, mode string) {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(t.Context(), 12*time.Second)
+	defer cancel()
+	opts := shortAudioMovie(ctx, t)
+	if mode != "fresh" && mode != "fresh canceled" {
+		writeRecoverySegmentFile(t, opts.OutputDir, "seg_00004.ts", "old")
+	}
+	if mode == "busy" {
+		occupyAudioOpens(t)
+	}
+	var calls int
+	stat := currentAudioRevision
+	defer func() { currentAudioRevision = stat }()
+	currentAudioRevision = func(check context.Context, path string) (string, error) {
+		calls++
+		if calls == 1 {
+			if mode == "fresh canceled" {
+				cancel()
+				return "", check.Err()
+			}
+			if mode == "recovered" {
+				<-check.Done() // the mount comes back after the optional lookup
+				return "", check.Err()
+			}
+			return "", context.DeadlineExceeded
+		}
+		switch mode {
+		case "stalled":
+			<-check.Done()
+			return "", check.Err()
+		case "canceled":
+			cancel()
+			return stat(check, path)
+		case "changed":
+			return "previous revision", nil
+		case "empty":
+			return "", nil
+		}
+		return stat(check, path)
+	}
+	s, err := StartTranscode(ctx, opts)
+	if s != nil {
+		defer func() { _ = s.Close() }()
+	}
+	if mode == "fresh canceled" {
+		if s != nil || !errors.Is(err, context.Canceled) {
+			t.Fatalf("expected cancellation before path fallback, got session=%v, err=%v", s != nil, err)
+		}
+		return
+	}
+	want := map[string]error{
+		"stalled": context.DeadlineExceeded, "canceled": context.Canceled,
+		"busy": fspath.ErrOpensBusy, "changed": errAudioSourceChanged,
+		"empty": errAudioSourceUnavailable,
+	}[mode]
+	if want != nil {
+		if s != nil || !errors.Is(err, want) || calls != 2 || mode == "stalled" && ctx.Err() != nil {
+			t.Fatalf("expected %v after two checks, got session=%v, err=%v, checks=%d", want, s != nil, err, calls)
+		}
+		if _, err := os.Stat(filepath.Join(opts.OutputDir, "seg_00004.ts")); err != nil {
+			t.Fatal(err)
+		}
+		return
+	}
+	if err != nil || fillsShortAudio(s.Opts()) {
+		t.Fatalf("expected unpadded playback, got %v", err)
+	}
+	if mode == "fresh" {
+		if calls != 1 || len(s.cmd.ExtraFiles) != 0 {
+			t.Fatal("fresh playback waited for a mandatory check")
+		}
+	} else {
+		revision, err := stat(ctx, opts.InputPath)
+		if err != nil || revision == "" || s.audioSourceRevision != revision || calls != 2 ||
+			len(s.cmd.ExtraFiles) != 1 || !slices.Contains(s.cmd.Args, "/proc/self/fd/3") {
+			t.Fatalf("expected verified input after mount recovery, got %d checks and %d descriptors", calls, len(s.cmd.ExtraFiles))
+		}
+		if _, err := s.cmd.ExtraFiles[0].Stat(); !errors.Is(err, os.ErrClosed) {
+			t.Fatalf("parent kept the encoder input open: %v", err)
+		}
+	}
+	waitForRun(ctx, t, s)
+	if _, err := s.GetSegment("seg_00000.ts"); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestShortAudioInheritedOpenCanceled(t *testing.T) {
 	if !audioSourceFD() {
 		t.Skip("requires Linux procfs")

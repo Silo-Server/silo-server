@@ -1091,8 +1091,14 @@ func TestSpawnReconstructIgnoresThePreviousProcessManifest(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	// Reconstructing over inherited output verifies the local movie before
+	// either fake encoder runs. Give both attempts the same readable input.
+	movie := filepath.Join(t.TempDir(), "movie.mkv")
+	if err := os.WriteFile(movie, []byte("movie"), 0o600); err != nil {
+		t.Fatal(err)
+	}
 	card := playback.NewRecipeCard(7, "profile-1", 42, "", playback.TranscodeOpts{
-		SessionID: sessionID, InputPath: "/media/movie.mkv",
+		SessionID: sessionID, InputPath: movie,
 		TargetCodecVideo: "h264", TargetCodecAudio: "aac", TargetResolution: "720p", TargetBitrateKbps: 2000,
 		SegmentDuration: 2,
 	})
