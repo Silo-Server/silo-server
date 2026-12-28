@@ -87,7 +87,7 @@ func registerWatchCompanion(reg *Registry) {
 // watchCompanionState is the state of the Watch Companion on this server.
 func (reg *Registry) watchCompanionState() string {
 	switch {
-	case reg.deps.WatchCompanionEnabled == nil || !reg.deps.WatchCompanionEnabled():
+	case reg.deps.UnderstoryEnabled == nil || !reg.deps.UnderstoryEnabled():
 		return StateDisabled
 	case reg.deps.WatchCompanion == nil:
 		return StateNotConfigured
