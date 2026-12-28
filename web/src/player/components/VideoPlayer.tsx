@@ -602,6 +602,15 @@ function readStringPayload(
   return null;
 }
 
+// Until a remux starts, the element can read the stream origin. Once playing,
+// it can reach a carried seek by playing forward from its start to the target.
+function hasReachedCarriedSeek(position: number, start: number, target: number): boolean {
+  const settled = (seconds: number) =>
+    resolvePendingSeekTime(position, seconds).pendingSeekTime === null;
+  const started = settled(start) || position >= start;
+  return started && (settled(target) || (target >= start && position >= target));
+}
+
 export function VideoPlayer({
   title,
   year,
@@ -1401,18 +1410,10 @@ export function VideoPlayer({
     const from = replanSeek.carriedFrom;
     const video = videoRef.current;
     if (from === undefined || !video || replanSeek.sessionId !== sessionIdRef.current) return;
-    // A stream that has reached its own start, started before the seek and
-    // played up to it took it. Until the stream loads, its clock reads the
-    // stream's origin, which can be short of its start.
     const position = toMediaTime(video.currentTime, timelineOffsetRef.current);
-    const settled = (target: number) =>
-      resolvePendingSeekTime(position, target).pendingSeekTime === null;
-    const started = settled(from) || position >= from;
-    const reached =
-      started &&
-      (settled(replanSeek.seconds) ||
-        (replanSeek.seconds >= from && position >= replanSeek.seconds));
-    if (!reached) reanchorAtRef.current(replanSeek.seconds);
+    if (!hasReachedCarriedSeek(position, from, replanSeek.seconds)) {
+      reanchorAtRef.current(replanSeek.seconds);
+    }
   }, [planRevision, replanSeekChangeInFlight]);
   // The menu is the plan's. The session's preference decides whether Auto is
   // lit, since `auto` names no rung; otherwise the plan names the entry it
@@ -3936,6 +3937,19 @@ export function VideoPlayer({
     const hasCurrentFrame = () => video.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA;
     const reportFramePosition = (position: number, event: "timeupdate" | "seeked") => {
       if (hasCurrentFrame() && !video.seeking && !directPlayOriginPendingRef.current) {
+        const seek = replanSeekRef.current;
+        const currentSeek =
+          seek?.revision === planRevisionRef.current && seek.sessionId === sessionIdRef.current
+            ? seek
+            : null;
+        // An intermediate remux can play while the next stream still owes
+        // the viewer a seek. Its clock cannot move that target until it lands.
+        if (
+          currentSeek?.carriedFrom !== undefined &&
+          !hasReachedCarriedSeek(position, currentSeek.carriedFrom, currentSeek.seconds)
+        ) {
+          return;
+        }
         // A seeked event can settle a target but cannot prove playback advanced.
         const confirmedPosition = onFramePosition?.(
           position,
@@ -3943,14 +3957,7 @@ export function VideoPlayer({
         );
         // Playback can advance past a local seek before the viewer queues
         // another change. Keep the replacement's start in sync either way.
-        const seek = replanSeekRef.current;
-        if (
-          confirmedPosition !== undefined &&
-          seek?.revision === planRevisionRef.current &&
-          seek.sessionId === sessionIdRef.current
-        ) {
-          seek.seconds = confirmedPosition;
-        }
+        if (currentSeek && confirmedPosition !== undefined) currentSeek.seconds = confirmedPosition;
       }
     };
     // Until an original file's clock origin is known the element has no media;
