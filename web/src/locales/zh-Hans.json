@@ -147924,26 +147924,6 @@
       "value": "转码"
     }
   ],
-  "web.player.info.diskBuffer": [
-    {
-      "type": 0,
-      "value": "磁盘缓冲"
-    }
-  ],
-  "web.player.info.diskBufferValue": [
-    {
-      "type": 1,
-      "value": "size"
-    },
-    {
-      "type": 0,
-      "value": "，预先缓冲"
-    },
-    {
-      "type": 1,
-      "value": "time"
-    }
-  ],
   "web.player.info.droppedFrames": [
     {
       "type": 0,
@@ -162294,24 +162274,6 @@
       "value": "仅保存在此浏览器中。其他浏览器和应用保留各自的选择。"
     }
   ],
-  "web.settings.playback.browser.diskBufferDescription": [
-    {
-      "type": 0,
-      "value": "在磁盘上保留视频缓冲，以便在已缓冲的范围内更快地跳转，并在网络连接变慢或中断时继续播放。播放结束时会清除缓冲；部分文件缓冲较少或不使用磁盘缓冲。从你开始播放的下一个视频起生效。"
-    }
-  ],
-  "web.settings.playback.browser.diskBufferLabel": [
-    {
-      "type": 0,
-      "value": "磁盘缓冲"
-    }
-  ],
-  "web.settings.playback.browser.diskBufferOff": [
-    {
-      "type": 0,
-      "value": "关闭"
-    }
-  ],
   "web.settings.playback.browser.title": [
     {
       "type": 0,
@@ -167267,126 +167229,10 @@
       "value": "创建管理员账户"
     }
   ],
-  "web.setup.ai.descriptionsDescription": [
-    {
-      "type": 0,
-      "value": "当简介不是观看者的语言时，在作品页面上添加“翻译”按钮。"
-    }
-  ],
-  "web.setup.ai.finishAnyway": [
-    {
-      "type": 0,
-      "value": "不等待，直接完成"
-    }
-  ],
-  "web.setup.ai.lede": [
-    {
-      "type": 0,
-      "value": "连接OpenAI、Gemini或你自己运行的提供商（例如Ollama），然后选择Silo将其用于哪些功能。此步骤是可选的；你可以现在设置，也可以之后在管理中设置或更改。"
-    }
-  ],
-  "web.setup.ai.modelRequired": [
-    {
-      "type": 0,
-      "value": "请选择一个模型。"
-    }
-  ],
-  "web.setup.ai.modelsTitle": [
-    {
-      "type": 0,
-      "value": "要使用的模型"
-    }
-  ],
-  "web.setup.ai.providerNone": [
-    {
-      "type": 0,
-      "value": "未连接提供商。没有提供商也可以完成设置。"
-    }
-  ],
-  "web.setup.ai.providerTitle": [
-    {
-      "type": 0,
-      "value": "AI提供商"
-    }
-  ],
-  "web.setup.ai.recommendationsDescription": [
-    {
-      "type": 0,
-      "value": "根据每个人观看的内容推荐作品，推荐会在夜间准备好。提供商会收到每部作品的名称、类型、演员表和简介，但不会知道谁看了什么。"
-    }
-  ],
-  "web.setup.ai.removeProvider": [
-    {
-      "type": 0,
-      "value": "移除"
-    },
-    {
-      "type": 1,
-      "value": "name"
-    }
-  ],
-  "web.setup.ai.restartNote": [
-    {
-      "type": 0,
-      "value": "设置完成后，Silo会重启几秒钟。正在进行的扫描会自动继续。"
-    }
-  ],
-  "web.setup.ai.restartingBody": [
-    {
-      "type": 0,
-      "value": "Silo正在重启以应用你的设置。重启完成后，设置即告完成。"
-    }
-  ],
-  "web.setup.ai.restartingTitle": [
-    {
-      "type": 0,
-      "value": "正在应用你的设置"
-    }
-  ],
-  "web.setup.ai.title": [
-    {
-      "type": 0,
-      "value": "AI功能"
-    }
-  ],
-  "web.setup.choices.addressHint": [
-    {
-      "type": 0,
-      "value": "用于邀请、电子邮件和通知中的链接；如果只在家中使用，可以留空。这不会让Silo对互联网开放，开放访问由你的域名或反向代理负责。"
-    }
-  ],
-  "web.setup.choices.addressInvalid": [
-    {
-      "type": 0,
-      "value": "请输入完整地址，例如https://silo.example.com。"
-    }
-  ],
-  "web.setup.choices.addressLabel": [
-    {
-      "type": 0,
-      "value": "在外使用的网址"
-    }
-  ],
-  "web.setup.choices.addressUse": [
-    {
-      "type": 0,
-      "value": "使用"
-    },
-    {
-      "type": 1,
-      "value": "address"
-    }
-  ],
   "web.setup.choices.finish": [
     {
       "type": 0,
       "value": "完成设置"
-    }
-  ],
-  "web.setup.choices.jellyfinDescription": [
-    {
-      "type": 0,
-      "value": "为Jellyfin开发的应用（例如Infuse和Swiftfin）可以登录Silo并播放内容。默认开启；Silo自己的应用不需要此选项。"
     }
   ],
   "web.setup.choices.lede": [
@@ -167413,34 +167259,16 @@
       "value": "跳过片头和片尾"
     }
   ],
-  "web.setup.choices.pushAllow": [
-    {
-      "type": 0,
-      "value": "允许"
-    }
-  ],
-  "web.setup.choices.pushDeny": [
-    {
-      "type": 0,
-      "value": "不允许"
-    }
-  ],
   "web.setup.choices.pushDescription": [
     {
       "type": 0,
-      "value": "为了将通知送达iOS和Android应用，Silo会通过Silo项目的推送中继服务发送请求，再经由Apple或Google送达。中继服务绝不会收到作品名称、消息文本或人名。应用会从你自己的服务器获取内容。"
+      "value": "通过Silo的中继服务向iOS和Android应用发送通知。"
     }
   ],
-  "web.setup.choices.pushRequired": [
+  "web.setup.choices.pushLabel": [
     {
       "type": 0,
-      "value": "请选择是否允许手机和平板电脑通知。"
-    }
-  ],
-  "web.setup.choices.pushTitle": [
-    {
-      "type": 0,
-      "value": "允许手机和平板电脑通知？"
+      "value": "移动设备通知"
     }
   ],
   "web.setup.choices.reload": [
@@ -167951,6 +167779,31 @@
       "value": "添加你的媒体"
     }
   ],
+  "web.setup.media.add": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "添加"
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "个媒体库"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "web.setup.media.addFailed": [
     {
       "type": 0,
@@ -168339,12 +168192,6 @@
       "value": "账户"
     }
   ],
-  "web.setup.progress.ai": [
-    {
-      "type": 0,
-      "value": "AI"
-    }
-  ],
   "web.setup.progress.choices": [
     {
       "type": 0,
@@ -168429,18 +168276,6 @@
       "value": "添加媒体库"
     }
   ],
-  "web.setup.ready.addressAway": [
-    {
-      "type": 0,
-      "value": "在外"
-    }
-  ],
-  "web.setup.ready.addressHome": [
-    {
-      "type": 0,
-      "value": "在家"
-    }
-  ],
   "web.setup.ready.copied": [
     {
       "type": 0,
@@ -168457,12 +168292,6 @@
     {
       "type": 0,
       "value": "安装Silo应用，输入此地址，然后使用你刚创建的账户登录。"
-    }
-  ],
-  "web.setup.ready.deviceBodyBoth": [
-    {
-      "type": 0,
-      "value": "安装Silo应用，输入以下任一地址，然后使用你刚创建的账户登录。"
     }
   ],
   "web.setup.ready.deviceLocalhost": [
@@ -168489,12 +168318,6 @@
     {
       "type": 0,
       "value": "前往首页"
-    }
-  ],
-  "web.setup.ready.ledeArriving": [
-    {
-      "type": 0,
-      "value": "Silo正在获取海报，作品正陆续出现。你现在就可以开始观看。"
     }
   ],
   "web.setup.ready.ledeDone": [
@@ -168525,12 +168348,6 @@
     {
       "type": 0,
       "value": "你的媒体库"
-    }
-  ],
-  "web.setup.ready.looking": [
-    {
-      "type": 0,
-      "value": "正在查找你的作品……"
     }
   ],
   "web.setup.ready.nextDownloads": [
@@ -168579,18 +168396,6 @@
     {
       "type": 0,
       "value": "为每个人提供各自的账户"
-    }
-  ],
-  "web.setup.ready.nextNotifications": [
-    {
-      "type": 0,
-      "value": "设置通知"
-    }
-  ],
-  "web.setup.ready.nextNotificationsDetail": [
-    {
-      "type": 0,
-      "value": "电子邮件、Discord、Webhook和浏览器通知"
     }
   ],
   "web.setup.ready.nextRemote": [
@@ -168663,80 +168468,16 @@
       "value": "正在扫描……"
     }
   ],
+  "web.setup.ready.waitingForPosters": [
+    {
+      "type": 0,
+      "value": "Silo找到你的作品后，海报会显示在这里。"
+    }
+  ],
   "web.setup.ready.watch": [
     {
       "type": 0,
       "value": "开始观看"
-    }
-  ],
-  "web.setup.s3.body": [
-    {
-      "type": 0,
-      "value": "Silo会测试存储桶、保存这些设置并自动重启，然后继续设置。如果你想使用S3，请现在选择；之后再迁移需要复制文件。"
-    }
-  ],
-  "web.setup.s3.bucketHint": [
-    {
-      "type": 0,
-      "value": "请保持公开访问关闭。Silo默认会在此存放私有文件，并提供会过期的链接。"
-    }
-  ],
-  "web.setup.s3.endpointHint": [
-    {
-      "type": 0,
-      "value": "手机、电视和浏览器会直接从此地址下载海报。请勿使用只有此服务器才能访问的地址。"
-    }
-  ],
-  "web.setup.s3.folderHint": [
-    {
-      "type": 0,
-      "value": "可选。Silo会在其中创建一个存放图片的文件夹和一个存放私有文件的文件夹；如果留空，则创建在存储桶的顶层。"
-    }
-  ],
-  "web.setup.s3.keysRequired": [
-    {
-      "type": 0,
-      "value": "请输入访问密钥和秘密密钥。"
-    }
-  ],
-  "web.setup.s3.more": [
-    {
-      "type": 0,
-      "value": "更多选项"
-    }
-  ],
-  "web.setup.s3.privateBucket": [
-    {
-      "type": 0,
-      "value": "私有文件存储桶"
-    }
-  ],
-  "web.setup.s3.privateBucketHint": [
-    {
-      "type": 0,
-      "value": "用于个人资料图片和问题报告；如果任何人都能读取主存储桶，则需要设置此项。留空则将它们保存在同一存储桶内的单独文件夹中。"
-    }
-  ],
-  "web.setup.s3.privateFailed": [
-    {
-      "type": 0,
-      "value": "私有文件存储桶测试失败："
-    },
-    {
-      "type": 1,
-      "value": "message"
-    }
-  ],
-  "web.setup.s3.submit": [
-    {
-      "type": 0,
-      "value": "测试并使用S3"
-    }
-  ],
-  "web.setup.s3.title": [
-    {
-      "type": 0,
-      "value": "将图片保存到S3"
     }
   ],
   "web.setup.server.footnote": [

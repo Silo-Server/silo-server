@@ -161668,30 +161668,6 @@
       "value": "Διακωδικοποίηση"
     }
   ],
-  "web.player.info.diskBuffer": [
-    {
-      "type": 0,
-      "value": "Προσωρινή μνήμη δίσκου"
-    }
-  ],
-  "web.player.info.diskBufferValue": [
-    {
-      "type": 1,
-      "value": "size"
-    },
-    {
-      "type": 0,
-      "value": ", "
-    },
-    {
-      "type": 1,
-      "value": "time"
-    },
-    {
-      "type": 0,
-      "value": " μπροστά"
-    }
-  ],
   "web.player.info.droppedFrames": [
     {
       "type": 0,
@@ -176834,24 +176810,6 @@
       "value": "Αποθηκεύεται μόνο σε αυτό το πρόγραμμα περιήγησης. Τα άλλα προγράμματα περιήγησης και οι εφαρμογές διατηρούν τη δική τους επιλογή."
     }
   ],
-  "web.settings.playback.browser.diskBufferDescription": [
-    {
-      "type": 0,
-      "value": "Διατήρηση προσωρινής μνήμης βίντεο στον δίσκο, ώστε η μετάβαση μέσα σε αυτήν να γίνεται πιο γρήγορα και η αναπαραγωγή να συνεχίζεται αν η σύνδεσή σας επιβραδυνθεί ή διακοπεί. Εκκαθαρίζεται όταν τελειώνει η αναπαραγωγή, και ορισμένα αρχεία αποθηκεύονται προσωρινά σε μικρότερο βαθμό ή δεν τη χρησιμοποιούν. Ισχύει από το επόμενο βίντεο που θα ξεκινήσετε."
-    }
-  ],
-  "web.settings.playback.browser.diskBufferLabel": [
-    {
-      "type": 0,
-      "value": "Προσωρινή μνήμη δίσκου"
-    }
-  ],
-  "web.settings.playback.browser.diskBufferOff": [
-    {
-      "type": 0,
-      "value": "Ανενεργό"
-    }
-  ],
   "web.settings.playback.browser.title": [
     {
       "type": 0,
@@ -182026,126 +181984,10 @@
       "value": "Δημιουργία του λογαριασμού διαχειριστή"
     }
   ],
-  "web.setup.ai.descriptionsDescription": [
-    {
-      "type": 0,
-      "value": "Προσθέτει ένα κουμπί «Μετάφραση» στις σελίδες τίτλων όταν μια περιγραφή δεν είναι στη γλώσσα του θεατή."
-    }
-  ],
-  "web.setup.ai.finishAnyway": [
-    {
-      "type": 0,
-      "value": "Ολοκλήρωση χωρίς αναμονή"
-    }
-  ],
-  "web.setup.ai.lede": [
-    {
-      "type": 0,
-      "value": "Συνδέστε το OpenAI, το Gemini ή έναν πάροχο που εκτελείτε εσείς, όπως το Ollama, και έπειτα επιλέξτε για ποιες λειτουργίες θα τον χρησιμοποιεί το Silo. Αυτό το βήμα είναι προαιρετικό. Μπορείτε να το ρυθμίσετε ή να το αλλάξετε αργότερα στην ενότητα «Διαχείριση»."
-    }
-  ],
-  "web.setup.ai.modelRequired": [
-    {
-      "type": 0,
-      "value": "Επιλέξτε ένα μοντέλο."
-    }
-  ],
-  "web.setup.ai.modelsTitle": [
-    {
-      "type": 0,
-      "value": "Μοντέλα προς χρήση"
-    }
-  ],
-  "web.setup.ai.providerNone": [
-    {
-      "type": 0,
-      "value": "Δεν έχει συνδεθεί πάροχος. Μπορείτε να ολοκληρώσετε τη ρύθμιση και χωρίς πάροχο."
-    }
-  ],
-  "web.setup.ai.providerTitle": [
-    {
-      "type": 0,
-      "value": "Πάροχος AI"
-    }
-  ],
-  "web.setup.ai.recommendationsDescription": [
-    {
-      "type": 0,
-      "value": "Προτείνει τίτλους με βάση όσα παρακολουθεί κάθε άτομο, με προετοιμασία κατά τη διάρκεια της νύχτας. Ο πάροχος λαμβάνει το όνομα, τα είδη, τους ηθοποιούς και την περιγραφή κάθε τίτλου, όχι ποιος είδε τι."
-    }
-  ],
-  "web.setup.ai.removeProvider": [
-    {
-      "type": 0,
-      "value": "Αφαίρεση του παρόχου "
-    },
-    {
-      "type": 1,
-      "value": "name"
-    }
-  ],
-  "web.setup.ai.restartNote": [
-    {
-      "type": 0,
-      "value": "Το Silo επανεκκινείται για λίγα δευτερόλεπτα όταν ολοκληρωθεί η ρύθμιση. Κάθε σάρωση σε εξέλιξη συνεχίζεται στη συνέχεια."
-    }
-  ],
-  "web.setup.ai.restartingBody": [
-    {
-      "type": 0,
-      "value": "Το Silo επανεκκινείται για να εφαρμόσει τις ρυθμίσεις σας. Η ρύθμιση θα ολοκληρωθεί μόλις επανέλθει."
-    }
-  ],
-  "web.setup.ai.restartingTitle": [
-    {
-      "type": 0,
-      "value": "Εφαρμογή των ρυθμίσεών σας"
-    }
-  ],
-  "web.setup.ai.title": [
-    {
-      "type": 0,
-      "value": "Λειτουργίες AI"
-    }
-  ],
-  "web.setup.choices.addressHint": [
-    {
-      "type": 0,
-      "value": "Για συνδέσμους σε προσκλήσεις, email και ειδοποιήσεις. Αφήστε το κενό για χρήση μόνο στο σπίτι. Αυτό δεν ανοίγει το Silo στο διαδίκτυο – αυτό το κάνει ο τομέας σας ή ο αντίστροφος διακομιστής μεσολάβησης."
-    }
-  ],
-  "web.setup.choices.addressInvalid": [
-    {
-      "type": 0,
-      "value": "Εισαγάγετε μια πλήρη διεύθυνση, όπως https://silo.example.com."
-    }
-  ],
-  "web.setup.choices.addressLabel": [
-    {
-      "type": 0,
-      "value": "Διαδικτυακή διεύθυνση εκτός σπιτιού"
-    }
-  ],
-  "web.setup.choices.addressUse": [
-    {
-      "type": 0,
-      "value": "Χρήση της διεύθυνσης "
-    },
-    {
-      "type": 1,
-      "value": "address"
-    }
-  ],
   "web.setup.choices.finish": [
     {
       "type": 0,
       "value": "Ολοκλήρωση ρύθμισης"
-    }
-  ],
-  "web.setup.choices.jellyfinDescription": [
-    {
-      "type": 0,
-      "value": "Οι εφαρμογές που έχουν σχεδιαστεί για το Jellyfin, όπως το Infuse και το Swiftfin, μπορούν να συνδέονται και να αναπαράγουν περιεχόμενο από το Silo. Ενεργό από προεπιλογή – οι εφαρμογές του ίδιου του Silo δεν το χρειάζονται."
     }
   ],
   "web.setup.choices.lede": [
@@ -182172,34 +182014,16 @@
       "value": "Παράλειψη εισαγωγών και τίτλων τέλους"
     }
   ],
-  "web.setup.choices.pushAllow": [
-    {
-      "type": 0,
-      "value": "Να επιτρέπονται"
-    }
-  ],
-  "web.setup.choices.pushDeny": [
-    {
-      "type": 0,
-      "value": "Να μην επιτρέπονται"
-    }
-  ],
   "web.setup.choices.pushDescription": [
     {
       "type": 0,
-      "value": "Για να φτάσουν οι ειδοποιήσεις στις εφαρμογές iOS και Android, το Silo στέλνει ένα αίτημα μέσω της υπηρεσίας αναμετάδοσης push του έργου Silo και έπειτα μέσω της Apple ή της Google. Η υπηρεσία αναμετάδοσης δεν λαμβάνει ποτέ τίτλους, κείμενο μηνυμάτων ή ονόματα. Η εφαρμογή ανακτά το περιεχόμενο από τον δικό σας διακομιστή."
+      "value": "Στέλνει ειδοποιήσεις στις εφαρμογές iOS και Android μέσω της υπηρεσίας αναμετάδοσης του Silo."
     }
   ],
-  "web.setup.choices.pushRequired": [
+  "web.setup.choices.pushLabel": [
     {
       "type": 0,
-      "value": "Επιλέξτε αν θα επιτρέπονται οι ειδοποιήσεις σε τηλέφωνο και tablet."
-    }
-  ],
-  "web.setup.choices.pushTitle": [
-    {
-      "type": 0,
-      "value": "Να επιτρέπονται οι ειδοποιήσεις σε τηλέφωνο και tablet;"
+      "value": "Ειδοποιήσεις κινητών"
     }
   ],
   "web.setup.choices.reload": [
@@ -182730,6 +182554,46 @@
       "value": "Προσθήκη των πολυμέσων σας"
     }
   ],
+  "web.setup.media.add": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Προσθήκη "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " βιβλιοθήκης"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Προσθήκη "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " βιβλιοθηκών"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "web.setup.media.addFailed": [
     {
       "type": 0,
@@ -183118,12 +182982,6 @@
       "value": "Λογαριασμός"
     }
   ],
-  "web.setup.progress.ai": [
-    {
-      "type": 0,
-      "value": "AI"
-    }
-  ],
   "web.setup.progress.choices": [
     {
       "type": 0,
@@ -183208,18 +183066,6 @@
       "value": "Προσθήκη βιβλιοθήκης"
     }
   ],
-  "web.setup.ready.addressAway": [
-    {
-      "type": 0,
-      "value": "Εκτός σπιτιού"
-    }
-  ],
-  "web.setup.ready.addressHome": [
-    {
-      "type": 0,
-      "value": "Στο σπίτι"
-    }
-  ],
   "web.setup.ready.copied": [
     {
       "type": 0,
@@ -183236,12 +183082,6 @@
     {
       "type": 0,
       "value": "Εγκαταστήστε την εφαρμογή Silo, εισαγάγετε αυτή τη διεύθυνση και συνδεθείτε με τον λογαριασμό που μόλις δημιουργήσατε."
-    }
-  ],
-  "web.setup.ready.deviceBodyBoth": [
-    {
-      "type": 0,
-      "value": "Εγκαταστήστε την εφαρμογή Silo, εισαγάγετε μία από αυτές τις διευθύνσεις και συνδεθείτε με τον λογαριασμό που μόλις δημιουργήσατε."
     }
   ],
   "web.setup.ready.deviceLocalhost": [
@@ -183268,12 +183108,6 @@
     {
       "type": 0,
       "value": "Μετάβαση στην Αρχική"
-    }
-  ],
-  "web.setup.ready.ledeArriving": [
-    {
-      "type": 0,
-      "value": "Οι τίτλοι εμφανίζονται σταδιακά, ενώ το Silo ανακτά αφίσες. Μπορείτε να αρχίσετε να βλέπετε ήδη από τώρα."
     }
   ],
   "web.setup.ready.ledeDone": [
@@ -183304,12 +183138,6 @@
     {
       "type": 0,
       "value": "Οι βιβλιοθήκες σας"
-    }
-  ],
-  "web.setup.ready.looking": [
-    {
-      "type": 0,
-      "value": "Αναζήτηση των τίτλων σας…"
     }
   ],
   "web.setup.ready.nextDownloads": [
@@ -183358,18 +183186,6 @@
     {
       "type": 0,
       "value": "Ξεχωριστός λογαριασμός για κάθε άτομο"
-    }
-  ],
-  "web.setup.ready.nextNotifications": [
-    {
-      "type": 0,
-      "value": "Ρύθμιση ειδοποιήσεων"
-    }
-  ],
-  "web.setup.ready.nextNotificationsDetail": [
-    {
-      "type": 0,
-      "value": "Email, Discord, webhook και ειδοποιήσεις προγράμματος περιήγησης"
     }
   ],
   "web.setup.ready.nextRemote": [
@@ -183442,80 +183258,16 @@
       "value": "Σάρωση…"
     }
   ],
+  "web.setup.ready.waitingForPosters": [
+    {
+      "type": 0,
+      "value": "Οι αφίσες εμφανίζονται εδώ καθώς το Silo βρίσκει τους τίτλους σας."
+    }
+  ],
   "web.setup.ready.watch": [
     {
       "type": 0,
       "value": "Έναρξη παρακολούθησης"
-    }
-  ],
-  "web.setup.s3.body": [
-    {
-      "type": 0,
-      "value": "Το Silo ελέγχει το bucket, αποθηκεύει αυτές τις ρυθμίσεις και επανεκκινείται αυτόματα. Έπειτα η ρύθμιση συνεχίζεται. Επιλέξτε το S3 τώρα, αν το θέλετε – η μετάβαση αργότερα σημαίνει αντιγραφή των αρχείων."
-    }
-  ],
-  "web.setup.s3.bucketHint": [
-    {
-      "type": 0,
-      "value": "Διατηρήστε απενεργοποιημένη τη δημόσια πρόσβαση. Το Silo αποθηκεύει εδώ τα ιδιωτικά αρχεία από προεπιλογή και δίνει συνδέσμους που λήγουν."
-    }
-  ],
-  "web.setup.s3.endpointHint": [
-    {
-      "type": 0,
-      "value": "Τα τηλέφωνα, οι τηλεοράσεις και τα προγράμματα περιήγησης κάνουν λήψη των αφισών απευθείας από αυτή τη διεύθυνση. Μη χρησιμοποιείτε διεύθυνση στην οποία έχει πρόσβαση μόνο αυτός ο διακομιστής."
-    }
-  ],
-  "web.setup.s3.folderHint": [
-    {
-      "type": 0,
-      "value": "Προαιρετικό. Το Silo δημιουργεί μέσα σε αυτόν έναν φάκελο για τις εικόνες και έναν για τα ιδιωτικά αρχεία ή, αν το αφήσετε κενό, στο ανώτατο επίπεδο του bucket."
-    }
-  ],
-  "web.setup.s3.keysRequired": [
-    {
-      "type": 0,
-      "value": "Εισαγάγετε το κλειδί πρόσβασης και το μυστικό κλειδί."
-    }
-  ],
-  "web.setup.s3.more": [
-    {
-      "type": 0,
-      "value": "Περισσότερες επιλογές"
-    }
-  ],
-  "web.setup.s3.privateBucket": [
-    {
-      "type": 0,
-      "value": "Bucket για ιδιωτικά αρχεία"
-    }
-  ],
-  "web.setup.s3.privateBucketHint": [
-    {
-      "type": 0,
-      "value": "Για εικόνες προφίλ και αναφορές προβλημάτων. Απαιτείται αν οποιοσδήποτε μπορεί να διαβάσει το κύριο bucket. Αφήστε το κενό για να διατηρούνται σε δικό τους φάκελο στο ίδιο bucket."
-    }
-  ],
-  "web.setup.s3.privateFailed": [
-    {
-      "type": 0,
-      "value": "Ο έλεγχος του bucket ιδιωτικών αρχείων απέτυχε: "
-    },
-    {
-      "type": 1,
-      "value": "message"
-    }
-  ],
-  "web.setup.s3.submit": [
-    {
-      "type": 0,
-      "value": "Έλεγχος και χρήση του S3"
-    }
-  ],
-  "web.setup.s3.title": [
-    {
-      "type": 0,
-      "value": "Αποθήκευση εικόνων στο S3"
     }
   ],
   "web.setup.server.footnote": [

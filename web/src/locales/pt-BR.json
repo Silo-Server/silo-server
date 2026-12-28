@@ -174676,30 +174676,6 @@
       "value": "Transcodificação"
     }
   ],
-  "web.player.info.diskBuffer": [
-    {
-      "type": 0,
-      "value": "Buffer em disco"
-    }
-  ],
-  "web.player.info.diskBufferValue": [
-    {
-      "type": 1,
-      "value": "size"
-    },
-    {
-      "type": 0,
-      "value": ", "
-    },
-    {
-      "type": 1,
-      "value": "time"
-    },
-    {
-      "type": 0,
-      "value": " à frente"
-    }
-  ],
   "web.player.info.droppedFrames": [
     {
       "type": 0,
@@ -190528,24 +190504,6 @@
       "value": "Salvo apenas neste navegador. Outros navegadores e apps mantêm a própria escolha."
     }
   ],
-  "web.settings.playback.browser.diskBufferDescription": [
-    {
-      "type": 0,
-      "value": "Mantém um buffer do vídeo em disco para que os saltos dentro dele sejam mais rápidos e a reprodução continue se sua conexão ficar lenta ou cair. Ele é limpo quando a reprodução termina, e alguns arquivos usam um buffer menor ou não o usam. Vale a partir do próximo vídeo que você iniciar."
-    }
-  ],
-  "web.settings.playback.browser.diskBufferLabel": [
-    {
-      "type": 0,
-      "value": "Buffer em disco"
-    }
-  ],
-  "web.settings.playback.browser.diskBufferOff": [
-    {
-      "type": 0,
-      "value": "Desativado"
-    }
-  ],
   "web.settings.playback.browser.title": [
     {
       "type": 0,
@@ -195971,126 +195929,10 @@
       "value": "Crie a conta de administrador"
     }
   ],
-  "web.setup.ai.descriptionsDescription": [
-    {
-      "type": 0,
-      "value": "Adiciona um botão Traduzir às páginas dos títulos quando uma descrição não está no idioma de quem está vendo."
-    }
-  ],
-  "web.setup.ai.finishAnyway": [
-    {
-      "type": 0,
-      "value": "Concluir sem esperar"
-    }
-  ],
-  "web.setup.ai.lede": [
-    {
-      "type": 0,
-      "value": "Conecte a OpenAI, o Gemini ou um provedor que você mesmo executa, como o Ollama, e escolha para que o Silo vai usá-lo. Esta etapa é opcional; configure ou altere depois, no Admin."
-    }
-  ],
-  "web.setup.ai.modelRequired": [
-    {
-      "type": 0,
-      "value": "Escolha um modelo."
-    }
-  ],
-  "web.setup.ai.modelsTitle": [
-    {
-      "type": 0,
-      "value": "Modelos a usar"
-    }
-  ],
-  "web.setup.ai.providerNone": [
-    {
-      "type": 0,
-      "value": "Nenhum provedor conectado. Você pode concluir a configuração sem um."
-    }
-  ],
-  "web.setup.ai.providerTitle": [
-    {
-      "type": 0,
-      "value": "Provedor de IA"
-    }
-  ],
-  "web.setup.ai.recommendationsDescription": [
-    {
-      "type": 0,
-      "value": "Sugere títulos com base no que cada pessoa assiste, preparados durante a noite. O provedor recebe o nome, os gêneros, o elenco e a descrição de cada título, não quem assistiu ao quê."
-    }
-  ],
-  "web.setup.ai.removeProvider": [
-    {
-      "type": 0,
-      "value": "Remover "
-    },
-    {
-      "type": 1,
-      "value": "name"
-    }
-  ],
-  "web.setup.ai.restartNote": [
-    {
-      "type": 0,
-      "value": "O Silo reinicia por alguns segundos quando a configuração termina. Qualquer varredura em andamento é retomada."
-    }
-  ],
-  "web.setup.ai.restartingBody": [
-    {
-      "type": 0,
-      "value": "O Silo está reiniciando para aplicar suas configurações. A configuração termina quando ele voltar."
-    }
-  ],
-  "web.setup.ai.restartingTitle": [
-    {
-      "type": 0,
-      "value": "Aplicando suas configurações"
-    }
-  ],
-  "web.setup.ai.title": [
-    {
-      "type": 0,
-      "value": "Recursos de IA"
-    }
-  ],
-  "web.setup.choices.addressHint": [
-    {
-      "type": 0,
-      "value": "Para links em convites, e-mails e notificações; deixe em branco para usar só em casa. Isso não abre o Silo para a internet; quem faz isso é seu domínio ou proxy reverso."
-    }
-  ],
-  "web.setup.choices.addressInvalid": [
-    {
-      "type": 0,
-      "value": "Informe um endereço completo, como https://silo.example.com."
-    }
-  ],
-  "web.setup.choices.addressLabel": [
-    {
-      "type": 0,
-      "value": "Endereço web fora de casa"
-    }
-  ],
-  "web.setup.choices.addressUse": [
-    {
-      "type": 0,
-      "value": "Usar "
-    },
-    {
-      "type": 1,
-      "value": "address"
-    }
-  ],
   "web.setup.choices.finish": [
     {
       "type": 0,
       "value": "Concluir configuração"
-    }
-  ],
-  "web.setup.choices.jellyfinDescription": [
-    {
-      "type": 0,
-      "value": "Apps feitos para o Jellyfin, como Infuse e Swiftfin, podem entrar e reproduzir do Silo. Ativado por padrão; os apps do próprio Silo não precisam disso."
     }
   ],
   "web.setup.choices.lede": [
@@ -196117,34 +195959,16 @@
       "value": "Pular aberturas e créditos"
     }
   ],
-  "web.setup.choices.pushAllow": [
-    {
-      "type": 0,
-      "value": "Permitir"
-    }
-  ],
-  "web.setup.choices.pushDeny": [
-    {
-      "type": 0,
-      "value": "Não permitir"
-    }
-  ],
   "web.setup.choices.pushDescription": [
     {
       "type": 0,
-      "value": "Para chegar aos apps de iOS e Android, o Silo envia uma solicitação pelo serviço de retransmissão de push do projeto Silo e, depois, pela Apple ou pelo Google. O serviço de retransmissão nunca recebe títulos, textos de mensagens nem nomes. O app busca o conteúdo no seu próprio servidor."
+      "value": "Envia notificações para os apps de iOS e Android pelo serviço de retransmissão do Silo."
     }
   ],
-  "web.setup.choices.pushRequired": [
+  "web.setup.choices.pushLabel": [
     {
       "type": 0,
-      "value": "Escolha se quer permitir notificações no celular e no tablet."
-    }
-  ],
-  "web.setup.choices.pushTitle": [
-    {
-      "type": 0,
-      "value": "Permitir notificações no celular e no tablet?"
+      "value": "Notificações no celular"
     }
   ],
   "web.setup.choices.reload": [
@@ -196679,6 +196503,61 @@
       "value": "Adicione sua mídia"
     }
   ],
+  "web.setup.media.add": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Adicionar "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " biblioteca"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Adicionar "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " de bibliotecas"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Adicionar "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " bibliotecas"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "web.setup.media.addFailed": [
     {
       "type": 0,
@@ -197067,12 +196946,6 @@
       "value": "Conta"
     }
   ],
-  "web.setup.progress.ai": [
-    {
-      "type": 0,
-      "value": "IA"
-    }
-  ],
   "web.setup.progress.choices": [
     {
       "type": 0,
@@ -197157,18 +197030,6 @@
       "value": "Adicionar uma biblioteca"
     }
   ],
-  "web.setup.ready.addressAway": [
-    {
-      "type": 0,
-      "value": "Fora de casa"
-    }
-  ],
-  "web.setup.ready.addressHome": [
-    {
-      "type": 0,
-      "value": "Em casa"
-    }
-  ],
   "web.setup.ready.copied": [
     {
       "type": 0,
@@ -197185,12 +197046,6 @@
     {
       "type": 0,
       "value": "Instale o app Silo, informe este endereço e entre com a conta que você acabou de criar."
-    }
-  ],
-  "web.setup.ready.deviceBodyBoth": [
-    {
-      "type": 0,
-      "value": "Instale o app Silo, informe um destes endereços e entre com a conta que você acabou de criar."
     }
   ],
   "web.setup.ready.deviceLocalhost": [
@@ -197217,12 +197072,6 @@
     {
       "type": 0,
       "value": "Ir para o Início"
-    }
-  ],
-  "web.setup.ready.ledeArriving": [
-    {
-      "type": 0,
-      "value": "Os títulos estão chegando enquanto o Silo busca os pôsteres. Você já pode começar a assistir."
     }
   ],
   "web.setup.ready.ledeDone": [
@@ -197253,12 +197102,6 @@
     {
       "type": 0,
       "value": "Suas bibliotecas"
-    }
-  ],
-  "web.setup.ready.looking": [
-    {
-      "type": 0,
-      "value": "Procurando seus títulos…"
     }
   ],
   "web.setup.ready.nextDownloads": [
@@ -197307,18 +197150,6 @@
     {
       "type": 0,
       "value": "Dê a cada pessoa a própria conta"
-    }
-  ],
-  "web.setup.ready.nextNotifications": [
-    {
-      "type": 0,
-      "value": "Configurar notificações"
-    }
-  ],
-  "web.setup.ready.nextNotificationsDetail": [
-    {
-      "type": 0,
-      "value": "Notificações por e-mail, Discord, webhooks e no navegador"
     }
   ],
   "web.setup.ready.nextRemote": [
@@ -197391,80 +197222,16 @@
       "value": "Varrendo…"
     }
   ],
+  "web.setup.ready.waitingForPosters": [
+    {
+      "type": 0,
+      "value": "Os pôsteres aparecem aqui conforme o Silo encontra seus títulos."
+    }
+  ],
   "web.setup.ready.watch": [
     {
       "type": 0,
       "value": "Começar a assistir"
-    }
-  ],
-  "web.setup.s3.body": [
-    {
-      "type": 0,
-      "value": "O Silo testa o bucket, salva essas configurações e reinicia sozinho; depois, a configuração continua. Escolha o S3 agora se quiser usá-lo; mudar depois significa copiar os arquivos."
-    }
-  ],
-  "web.setup.s3.bucketHint": [
-    {
-      "type": 0,
-      "value": "Mantenha o acesso público desativado. Por padrão, o Silo guarda os arquivos privados aqui e fornece links que expiram."
-    }
-  ],
-  "web.setup.s3.endpointHint": [
-    {
-      "type": 0,
-      "value": "Celulares, TVs e navegadores baixam os pôsteres direto deste endereço. Não use um endereço que só este servidor consegue acessar."
-    }
-  ],
-  "web.setup.s3.folderHint": [
-    {
-      "type": 0,
-      "value": "Opcional. O Silo cria dentro dela uma pasta para as artes e outra para arquivos privados, ou na raiz do bucket se ficar em branco."
-    }
-  ],
-  "web.setup.s3.keysRequired": [
-    {
-      "type": 0,
-      "value": "Informe a chave de acesso e a chave secreta."
-    }
-  ],
-  "web.setup.s3.more": [
-    {
-      "type": 0,
-      "value": "Mais opções"
-    }
-  ],
-  "web.setup.s3.privateBucket": [
-    {
-      "type": 0,
-      "value": "Bucket para arquivos privados"
-    }
-  ],
-  "web.setup.s3.privateBucketHint": [
-    {
-      "type": 0,
-      "value": "Para fotos de perfil e relatórios de problemas; necessário se qualquer pessoa puder ler o bucket principal. Deixe em branco para mantê-los em uma pasta própria no mesmo bucket."
-    }
-  ],
-  "web.setup.s3.privateFailed": [
-    {
-      "type": 0,
-      "value": "Falha no teste do bucket de arquivos privados: "
-    },
-    {
-      "type": 1,
-      "value": "message"
-    }
-  ],
-  "web.setup.s3.submit": [
-    {
-      "type": 0,
-      "value": "Testar e usar o S3"
-    }
-  ],
-  "web.setup.s3.title": [
-    {
-      "type": 0,
-      "value": "Salvar artes no S3"
     }
   ],
   "web.setup.server.footnote": [

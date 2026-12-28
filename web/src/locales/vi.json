@@ -161348,26 +161348,6 @@
       "value": "Chuyển mã"
     }
   ],
-  "web.player.info.diskBuffer": [
-    {
-      "type": 0,
-      "value": "Bộ đệm trên ổ đĩa"
-    }
-  ],
-  "web.player.info.diskBufferValue": [
-    {
-      "type": 1,
-      "value": "size"
-    },
-    {
-      "type": 0,
-      "value": ", đệm trước "
-    },
-    {
-      "type": 1,
-      "value": "time"
-    }
-  ],
   "web.player.info.droppedFrames": [
     {
       "type": 0,
@@ -176426,24 +176406,6 @@
       "value": "Chỉ lưu trong trình duyệt này. Các trình duyệt và ứng dụng khác giữ lựa chọn riêng."
     }
   ],
-  "web.settings.playback.browser.diskBufferDescription": [
-    {
-      "type": 0,
-      "value": "Lưu bộ đệm video trên ổ đĩa để tua trong phạm vi đó nhanh hơn và việc phát vẫn tiếp tục nếu kết nối chậm lại hoặc bị ngắt. Bộ đệm được xóa khi kết thúc phát, và một số tệp dùng ít bộ đệm hơn hoặc không dùng bộ đệm này. Áp dụng từ video tiếp theo bạn bắt đầu."
-    }
-  ],
-  "web.settings.playback.browser.diskBufferLabel": [
-    {
-      "type": 0,
-      "value": "Bộ đệm trên ổ đĩa"
-    }
-  ],
-  "web.settings.playback.browser.diskBufferOff": [
-    {
-      "type": 0,
-      "value": "Tắt"
-    }
-  ],
   "web.settings.playback.browser.title": [
     {
       "type": 0,
@@ -181606,126 +181568,10 @@
       "value": "Tạo tài khoản quản trị"
     }
   ],
-  "web.setup.ai.descriptionsDescription": [
-    {
-      "type": 0,
-      "value": "Thêm nút Dịch vào trang tựa phim khi mô tả không ở ngôn ngữ của người xem."
-    }
-  ],
-  "web.setup.ai.finishAnyway": [
-    {
-      "type": 0,
-      "value": "Hoàn tất mà không chờ"
-    }
-  ],
-  "web.setup.ai.lede": [
-    {
-      "type": 0,
-      "value": "Kết nối OpenAI, Gemini hoặc một nhà cung cấp bạn tự chạy, chẳng hạn Ollama, rồi chọn những việc Silo dùng nhà cung cấp đó. Bước này không bắt buộc; bạn có thể thiết lập hoặc thay đổi sau trong trang Quản trị."
-    }
-  ],
-  "web.setup.ai.modelRequired": [
-    {
-      "type": 0,
-      "value": "Chọn một mô hình."
-    }
-  ],
-  "web.setup.ai.modelsTitle": [
-    {
-      "type": 0,
-      "value": "Mô hình sử dụng"
-    }
-  ],
-  "web.setup.ai.providerNone": [
-    {
-      "type": 0,
-      "value": "Chưa kết nối nhà cung cấp nào. Bạn có thể hoàn tất thiết lập mà không cần nhà cung cấp."
-    }
-  ],
-  "web.setup.ai.providerTitle": [
-    {
-      "type": 0,
-      "value": "Nhà cung cấp AI"
-    }
-  ],
-  "web.setup.ai.recommendationsDescription": [
-    {
-      "type": 0,
-      "value": "Gợi ý tựa phim dựa trên những gì mỗi người xem, được chuẩn bị qua đêm. Nhà cung cấp nhận tên, thể loại, diễn viên và mô tả của từng tựa phim, không nhận thông tin ai đã xem gì."
-    }
-  ],
-  "web.setup.ai.removeProvider": [
-    {
-      "type": 0,
-      "value": "Gỡ "
-    },
-    {
-      "type": 1,
-      "value": "name"
-    }
-  ],
-  "web.setup.ai.restartNote": [
-    {
-      "type": 0,
-      "value": "Silo khởi động lại trong vài giây khi hoàn tất thiết lập. Mọi lượt quét đang chạy sẽ tiếp tục lại."
-    }
-  ],
-  "web.setup.ai.restartingBody": [
-    {
-      "type": 0,
-      "value": "Silo đang khởi động lại để áp dụng cài đặt của bạn. Thiết lập sẽ hoàn tất khi Silo hoạt động trở lại."
-    }
-  ],
-  "web.setup.ai.restartingTitle": [
-    {
-      "type": 0,
-      "value": "Đang áp dụng cài đặt của bạn…"
-    }
-  ],
-  "web.setup.ai.title": [
-    {
-      "type": 0,
-      "value": "Tính năng AI"
-    }
-  ],
-  "web.setup.choices.addressHint": [
-    {
-      "type": 0,
-      "value": "Dùng cho liên kết trong lời mời, email và thông báo; để trống nếu chỉ dùng tại nhà. Tùy chọn này không đưa Silo ra internet; tên miền hoặc reverse proxy của bạn mới làm việc đó."
-    }
-  ],
-  "web.setup.choices.addressInvalid": [
-    {
-      "type": 0,
-      "value": "Nhập địa chỉ đầy đủ, chẳng hạn https://silo.example.com."
-    }
-  ],
-  "web.setup.choices.addressLabel": [
-    {
-      "type": 0,
-      "value": "Địa chỉ web khi không ở nhà"
-    }
-  ],
-  "web.setup.choices.addressUse": [
-    {
-      "type": 0,
-      "value": "Dùng "
-    },
-    {
-      "type": 1,
-      "value": "address"
-    }
-  ],
   "web.setup.choices.finish": [
     {
       "type": 0,
       "value": "Hoàn tất thiết lập"
-    }
-  ],
-  "web.setup.choices.jellyfinDescription": [
-    {
-      "type": 0,
-      "value": "Các ứng dụng dành cho Jellyfin, như Infuse và Swiftfin, có thể đăng nhập và phát từ Silo. Bật theo mặc định; ứng dụng riêng của Silo không cần tùy chọn này."
     }
   ],
   "web.setup.choices.lede": [
@@ -181752,34 +181598,16 @@
       "value": "Bỏ qua đoạn mở đầu và đoạn danh đề"
     }
   ],
-  "web.setup.choices.pushAllow": [
-    {
-      "type": 0,
-      "value": "Cho phép"
-    }
-  ],
-  "web.setup.choices.pushDeny": [
-    {
-      "type": 0,
-      "value": "Không cho phép"
-    }
-  ],
   "web.setup.choices.pushDescription": [
     {
       "type": 0,
-      "value": "Để gửi thông báo đến ứng dụng iOS và Android, Silo gửi yêu cầu qua dịch vụ chuyển tiếp thông báo đẩy của dự án Silo, rồi qua Apple hoặc Google. Dịch vụ chuyển tiếp không bao giờ nhận tựa phim, nội dung tin nhắn hay tên. Ứng dụng lấy nội dung từ chính máy chủ của bạn."
+      "value": "Gửi thông báo đến ứng dụng iOS và Android qua dịch vụ chuyển tiếp của Silo."
     }
   ],
-  "web.setup.choices.pushRequired": [
+  "web.setup.choices.pushLabel": [
     {
       "type": 0,
-      "value": "Chọn có cho phép thông báo trên điện thoại và máy tính bảng hay không."
-    }
-  ],
-  "web.setup.choices.pushTitle": [
-    {
-      "type": 0,
-      "value": "Cho phép thông báo trên điện thoại và máy tính bảng?"
+      "value": "Thông báo trên di động"
     }
   ],
   "web.setup.choices.reload": [
@@ -182302,6 +182130,46 @@
       "value": "Thêm nội dung của bạn"
     }
   ],
+  "web.setup.media.add": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Thêm "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " thư viện"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Thêm "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " thư viện"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "web.setup.media.addFailed": [
     {
       "type": 0,
@@ -182690,12 +182558,6 @@
       "value": "Tài khoản"
     }
   ],
-  "web.setup.progress.ai": [
-    {
-      "type": 0,
-      "value": "AI"
-    }
-  ],
   "web.setup.progress.choices": [
     {
       "type": 0,
@@ -182780,18 +182642,6 @@
       "value": "Thêm thư viện"
     }
   ],
-  "web.setup.ready.addressAway": [
-    {
-      "type": 0,
-      "value": "Khi không ở nhà"
-    }
-  ],
-  "web.setup.ready.addressHome": [
-    {
-      "type": 0,
-      "value": "Tại nhà"
-    }
-  ],
   "web.setup.ready.copied": [
     {
       "type": 0,
@@ -182808,12 +182658,6 @@
     {
       "type": 0,
       "value": "Cài đặt ứng dụng Silo, nhập địa chỉ này và đăng nhập bằng tài khoản bạn vừa tạo."
-    }
-  ],
-  "web.setup.ready.deviceBodyBoth": [
-    {
-      "type": 0,
-      "value": "Cài đặt ứng dụng Silo, nhập một trong các địa chỉ này và đăng nhập bằng tài khoản bạn vừa tạo."
     }
   ],
   "web.setup.ready.deviceLocalhost": [
@@ -182840,12 +182684,6 @@
     {
       "type": 0,
       "value": "Đến Trang chủ"
-    }
-  ],
-  "web.setup.ready.ledeArriving": [
-    {
-      "type": 0,
-      "value": "Các tựa phim đang xuất hiện trong khi Silo tải áp phích. Bạn có thể bắt đầu xem ngay."
     }
   ],
   "web.setup.ready.ledeDone": [
@@ -182876,12 +182714,6 @@
     {
       "type": 0,
       "value": "Thư viện của bạn"
-    }
-  ],
-  "web.setup.ready.looking": [
-    {
-      "type": 0,
-      "value": "Đang tìm tựa phim của bạn…"
     }
   ],
   "web.setup.ready.nextDownloads": [
@@ -182930,18 +182762,6 @@
     {
       "type": 0,
       "value": "Tạo tài khoản riêng cho mỗi người"
-    }
-  ],
-  "web.setup.ready.nextNotifications": [
-    {
-      "type": 0,
-      "value": "Thiết lập thông báo"
-    }
-  ],
-  "web.setup.ready.nextNotificationsDetail": [
-    {
-      "type": 0,
-      "value": "Email, Discord, webhook và thông báo trình duyệt"
     }
   ],
   "web.setup.ready.nextRemote": [
@@ -183014,80 +182834,16 @@
       "value": "Đang quét…"
     }
   ],
+  "web.setup.ready.waitingForPosters": [
+    {
+      "type": 0,
+      "value": "Áp phích sẽ xuất hiện ở đây khi Silo tìm thấy các tựa phim của bạn."
+    }
+  ],
   "web.setup.ready.watch": [
     {
       "type": 0,
       "value": "Bắt đầu xem"
-    }
-  ],
-  "web.setup.s3.body": [
-    {
-      "type": 0,
-      "value": "Silo kiểm tra bucket, lưu các cài đặt này và tự khởi động lại, sau đó tiếp tục thiết lập. Chọn S3 ngay bây giờ nếu bạn muốn dùng; chuyển đổi sau này đồng nghĩa với việc phải sao chép các tệp."
-    }
-  ],
-  "web.setup.s3.bucketHint": [
-    {
-      "type": 0,
-      "value": "Giữ quyền truy cập công khai ở trạng thái tắt. Theo mặc định, Silo lưu tệp riêng tư ở đây và cung cấp các liên kết có thời hạn."
-    }
-  ],
-  "web.setup.s3.endpointHint": [
-    {
-      "type": 0,
-      "value": "Điện thoại, TV và trình duyệt tải áp phích thẳng từ địa chỉ này. Đừng dùng địa chỉ mà chỉ máy chủ này truy cập được."
-    }
-  ],
-  "web.setup.s3.folderHint": [
-    {
-      "type": 0,
-      "value": "Không bắt buộc. Silo tạo bên trong thư mục này một thư mục cho hình ảnh và một thư mục cho tệp riêng tư, hoặc ở cấp cao nhất của bucket nếu để trống."
-    }
-  ],
-  "web.setup.s3.keysRequired": [
-    {
-      "type": 0,
-      "value": "Nhập access key và secret key."
-    }
-  ],
-  "web.setup.s3.more": [
-    {
-      "type": 0,
-      "value": "Tùy chọn khác"
-    }
-  ],
-  "web.setup.s3.privateBucket": [
-    {
-      "type": 0,
-      "value": "Bucket cho tệp riêng tư"
-    }
-  ],
-  "web.setup.s3.privateBucketHint": [
-    {
-      "type": 0,
-      "value": "Dành cho ảnh hồ sơ và báo cáo sự cố; cần thiết nếu ai cũng có thể đọc bucket chính. Để trống để giữ các tệp này trong thư mục riêng ở cùng bucket."
-    }
-  ],
-  "web.setup.s3.privateFailed": [
-    {
-      "type": 0,
-      "value": "Kiểm tra bucket cho tệp riêng tư không thành công: "
-    },
-    {
-      "type": 1,
-      "value": "message"
-    }
-  ],
-  "web.setup.s3.submit": [
-    {
-      "type": 0,
-      "value": "Kiểm tra và dùng S3"
-    }
-  ],
-  "web.setup.s3.title": [
-    {
-      "type": 0,
-      "value": "Lưu hình ảnh trong S3"
     }
   ],
   "web.setup.server.footnote": [
