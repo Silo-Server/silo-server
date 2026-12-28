@@ -132,6 +132,16 @@ describe("useSubtitlePlaceDraft", () => {
     expect(requests[1]!.change).toEqual({ position: "bottom", place: { positionY: 20 } });
   });
 
+  it("does not send a failed preset again once the style was reset", async () => {
+    const { result, requests, move, rest } = setup();
+    act(() => result.current.pickPreset("bottom"));
+    move(20);
+    act(() => result.current.discardPreset());
+    await fail(requests[0]!);
+    await rest();
+    expect(requests[1]!.change).toEqual({ place: { positionY: 20 } });
+  });
+
   it("leaves the text's place alone for a track that follows only the preset", () => {
     const { result, requests } = setup();
     act(() => result.current.pickPreset("bottom", { keepPlace: true }));

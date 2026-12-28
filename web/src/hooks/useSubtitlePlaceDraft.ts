@@ -83,10 +83,15 @@ function change(d: Draft, next: Partial<SubtitlePosition>, save: SavePosition) {
 }
 
 function dropPreset(d: Draft) {
-  if (!d.unsent) return;
-  const { position: _position, ...rest } = d.unsent;
-  d.unsent = rest;
-  show(d, { ...d.sent, ...rest });
+  const drop = (change: Draft["sent"]) => {
+    if (!change) return null;
+    const { position: _position, ...rest } = change;
+    return rest;
+  };
+  d.unsent = drop(d.unsent);
+  // Should the one on its way fail, it is not sent again with a later move.
+  d.sent = drop(d.sent);
+  show(d, d.sent || d.unsent ? { ...d.sent, ...d.unsent } : null);
 }
 
 function failureMessage(change: Partial<SubtitlePosition>, error: unknown): MessageKey {
@@ -103,10 +108,11 @@ function send(d: Draft) {
   d.sent = sent;
   d.unsent = null;
   const settle = (failure?: { error: unknown }) => {
+    const wanted = d.sent;
     d.sent = null;
     if (d.unsent) {
       // A preset that failed still counts for the steps made after it.
-      if (failure) d.unsent = { ...sent, ...d.unsent };
+      if (failure) d.unsent = { ...wanted, ...d.unsent };
       if (d.timer === undefined) send(d);
       return;
     }
@@ -165,7 +171,7 @@ export function useSubtitlePlaceDraft(saved: SubtitlePosition, save: SavePositio
     [d, save],
   );
 
-  /** Drops a preset not sent yet, for when the appearance is being reset. */
+  /** Drops a preset still to be saved, for when the appearance is being reset. */
   const discardPreset = useCallback(() => dropPreset(d), [d]);
 
   useEffect(() => flush, [flush]);
