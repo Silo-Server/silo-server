@@ -1403,14 +1403,12 @@ func newChiRouter(deps Dependencies) chi.Router {
 			if deps.TaskManager != nil {
 				autoscanHandler.SetTriggerUpdater(deps.TaskManager)
 			}
-			// Fully qualify webhook URLs when the server's address is known. The
-			// local address stands in for a missing public URL: the admin's
-			// browser address may be localhost, which an arr elsewhere can't use.
-			autoscanHandler.SetWebhookBaseURL(func() string {
+			// Fully qualify webhook URLs when the server's address is known.
+			autoscanHandler.SetServerAddresses(func() (publicURL, localURL string) {
 				if cfg := deps.CurrentConfig(); cfg != nil {
-					return cmp.Or(cfg.Server.PublicURL, cfg.Server.LocalURL)
+					return cfg.Server.PublicURL, cfg.Server.LocalURL
 				}
-				return deps.PublicURL
+				return deps.PublicURL, ""
 			})
 			// The webhook route's autoscan_webhook budget only refuses unknown
 			// tokens: arr does not retry a refused delivery, so one with a real

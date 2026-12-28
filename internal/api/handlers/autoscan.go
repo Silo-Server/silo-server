@@ -1,6 +1,7 @@
 package handlers
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -81,10 +82,9 @@ type AutoscanHandler struct {
 	repo     autoscanStore
 	svc      autoscanTriggerer
 	triggers autoscanTriggerUpdater // optional; nil skips rescheduling
-	// webhookBaseURL reads the configured address webhook URLs are built on;
-	// when nil or empty they are returned as absolute paths for the UI to
-	// complete.
-	webhookBaseURL func() string
+	// serverAddresses reads the server's configured public URL and local network
+	// address, which webhook URLs are built on; see webhookURLFor.
+	serverAddresses func() (publicURL, localURL string)
 }
 
 func NewAutoscanHandler(repo autoscanStore, svc autoscanTriggerer) *AutoscanHandler {
@@ -99,12 +99,12 @@ func (h *AutoscanHandler) SetTriggerUpdater(t autoscanTriggerUpdater) {
 	h.triggers = t
 }
 
-// SetWebhookBaseURL wires the configured server address so webhook URLs are
-// returned fully qualified. It is read per response, so a settings change
-// applies without a restart. Optional: when unset or empty, responses carry the
-// absolute path and the admin UI prefixes its own origin.
-func (h *AutoscanHandler) SetWebhookBaseURL(baseURL func() string) {
-	h.webhookBaseURL = baseURL
+// SetServerAddresses wires the server's configured addresses so webhook URLs are
+// returned fully qualified. They are read per response, so a settings change
+// applies without a restart. Optional: when unset or both empty, responses carry
+// the absolute path and the admin UI prefixes its own origin.
+func (h *AutoscanHandler) SetServerAddresses(addresses func() (publicURL, localURL string)) {
+	h.serverAddresses = addresses
 }
 
 // --- Settings ---
@@ -277,9 +277,10 @@ func sourceResponse(s autoscan.Source) autoscanSourceResponse {
 	}
 }
 
-// webhookURLFor builds the delivery URL for a token: fully qualified when an
-// address is configured for the server, otherwise an absolute path the admin UI
-// completes with its own origin.
+// webhookURLFor builds the delivery URL for a token on the server's public URL,
+// or on its local network address when it has no public one: the admin's browser
+// address may be localhost, which an arr elsewhere can't use. With neither, it is
+// an absolute path the admin UI completes with its own origin.
 //
 // Minted in the v2 namespace. The URL is copied into an external system
 // (Sonarr/Radarr and friends) and has to keep resolving after the /api/v1
@@ -287,10 +288,11 @@ func sourceResponse(s autoscan.Source) autoscanSourceResponse {
 // reading this value stays correct.
 func (h *AutoscanHandler) webhookURLFor(token string) string {
 	base := ""
-	if h.webhookBaseURL != nil {
-		base = strings.TrimRight(strings.TrimSpace(h.webhookBaseURL()), "/")
+	if h.serverAddresses != nil {
+		publicURL, localURL := h.serverAddresses()
+		base = cmp.Or(strings.TrimSpace(publicURL), strings.TrimSpace(localURL))
 	}
-	return base + "/api/v2/autoscan/webhooks/" + token
+	return strings.TrimRight(base, "/") + "/api/v2/autoscan/webhooks/" + token
 }
 
 // attachWebhookState decorates a source response with its endpoint status and

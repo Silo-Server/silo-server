@@ -69,10 +69,7 @@ export function useWebhookEndpoint(source: AutoscanSource) {
     try {
       await copyTextToClipboard(url);
       if (isCapturedProfileAuthorityActive(authority))
-        toast.success(t("web.admin.autoscan.webhook.copy.copied"), {
-          // The field shows the warning beside it; a list row has no room to.
-          description: from === "list" && addressWarning ? t(addressWarning) : undefined,
-        });
+        toast.success(t("web.admin.autoscan.webhook.copy.copied"));
     } catch {
       if (isCapturedProfileAuthorityActive(authority))
         toast.error(

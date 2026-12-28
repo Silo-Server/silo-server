@@ -25,6 +25,7 @@ import { sourceHealth, type SourceDisplay } from "./sourceDisplay";
 import { isWebhookSource, sourceUpdateBody } from "./sourceForm";
 import { sourceTargets } from "./sourceTargets";
 import { useWebhookEndpoint } from "./useWebhookEndpoint";
+import { WebhookAddressWarning } from "./WebhookAddressWarning";
 import { RotateWebhookDialog } from "./WebhookEndpoint";
 
 /**
@@ -199,6 +200,9 @@ export function SourceListRow({
   // source is in flight, that snapshot may be older than what is stored.
   const busy = useAutoscanSourceBusy(source.id);
   const endpoint = useWebhookEndpoint(source);
+  // The row doesn't show the URL, so what may be wrong with its address appears
+  // once it is copied, and stays. Rows whose URL already works stay quiet.
+  const [copyAsked, setCopyAsked] = useState(false);
   const isWebhook = isWebhookSource(source);
   const { title } = display;
 
@@ -277,6 +281,7 @@ export function SourceListRow({
           autoscanOff={autoscanOff}
           hideErrorDetail={connectionMissing}
         />
+        {copyAsked && <WebhookAddressWarning message={endpoint.addressWarning} />}
         {connectionMissing && (
           <Warning tone="destructive">{t("web.admin.autoscan.sources.row.noServer")}</Warning>
         )}
@@ -307,7 +312,10 @@ export function SourceListRow({
             variant="outline"
             size="icon-sm"
             disabled={!endpoint.url}
-            onClick={() => endpoint.copy("list")}
+            onClick={() => {
+              setCopyAsked(true);
+              void endpoint.copy("list");
+            }}
             aria-label={t("web.admin.autoscan.sources.row.copyAria", { title })}
             title={
               endpoint.url

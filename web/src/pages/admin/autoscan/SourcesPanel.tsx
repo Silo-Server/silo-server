@@ -170,7 +170,7 @@ export default function SourcesPanel() {
         <p className="text-destructive text-sm">{t("web.admin.autoscan.sources.refreshFailed")}</p>
       )}
 
-      <AutoscanOffNotice messageId="web.admin.autoscan.off.pageBody" />
+      {list.length > 0 && <AutoscanOffNotice messageId="web.admin.autoscan.off.pageBody" />}
 
       {list.length === 0 ? (
         <div className="rounded-lg border border-dashed p-8 text-center">

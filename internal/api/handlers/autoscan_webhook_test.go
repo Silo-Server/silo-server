@@ -198,3 +198,22 @@ func (h *recordingLogHandler) WithAttrs([]slog.Attr) slog.Handler { return h }
 func (h *recordingLogHandler) WithGroup(string) slog.Handler      { return h }
 
 // --- Admin endpoint management ---
+
+// An admin pastes this URL into Sonarr or Radarr, so it must name an address
+// they can open whenever one is configured.
+func TestWebhookURLUsesPublicThenLocalAddress(t *testing.T) {
+	const path = "/api/v2/autoscan/webhooks/tok"
+	for _, tc := range []struct{ name, public, local, want string }{
+		{"public wins", "https://silo.example/base/", "http://192.0.2.1:8080", "https://silo.example/base" + path},
+		{"local without public", "", "http://192.0.2.1:8080", "http://192.0.2.1:8080" + path},
+		{"neither", "", "", path},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			h := NewAutoscanHandler(nil, nil)
+			h.SetServerAddresses(func() (string, string) { return tc.public, tc.local })
+			if got := h.webhookURLFor("tok"); got != tc.want {
+				t.Fatalf("url = %q, want %q", got, tc.want)
+			}
+		})
+	}
+}

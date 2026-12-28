@@ -21,8 +21,12 @@ export function autoscanWebhookURL(value: string, origin: string): string {
  * public URL nor a local network address, so the browser's own address fills
  * in, and that may not be one Sonarr or Radarr can open.
  */
-export function webhookAddressWarning(url: string): MessageKey | null {
-  if (isLoopbackURL(absoluteWebhookURL(url))) return "web.admin.autoscan.webhook.address.localhost";
+export function webhookAddressWarning(
+  url: string,
+  origin = window.location.origin,
+): MessageKey | null {
+  if (isLoopbackURL(autoscanWebhookURL(url, origin)))
+    return "web.admin.autoscan.webhook.address.localhost";
   return url.startsWith("/") ? "web.admin.autoscan.webhook.address.browser" : null;
 }
 
