@@ -17,6 +17,12 @@ const SEAT_KEY = "silo.partyGuest";
  * pass: the server may have accepted the first try and lost the answer.
  */
 const CLAIM_KEY = "silo.partyGuestClaim";
+/**
+ * The passes of places given up here that the server has not confirmed. Until
+ * it does, such a place counts against the party, and only its pass can end it.
+ */
+const LEAVING_KEY = "silo.partyGuestLeaving";
+const PASS_PATTERN = /^wpg_[A-Za-z0-9_-]{43}$/;
 
 export function newGuestPass(): string {
   const bytes = crypto.getRandomValues(new Uint8Array(32));
@@ -30,7 +36,7 @@ export function newGuestPass(): string {
 function load(key: string): PartyGuestSeat | null {
   try {
     const seat = JSON.parse(localStorage.getItem(key) ?? "null") as Partial<PartyGuestSeat> | null;
-    if (typeof seat?.pass !== "string" || !/^wpg_[A-Za-z0-9_-]{43}$/.test(seat.pass)) return null;
+    if (typeof seat?.pass !== "string" || !PASS_PATTERN.test(seat.pass)) return null;
     return {
       pass: seat.pass,
       name: typeof seat.name === "string" ? seat.name : "",
@@ -70,4 +76,31 @@ export const clearClaim = (pass: string) => clear(CLAIM_KEY, pass);
 export function confirmClaim(claim: PartyGuestSeat): void {
   save(SEAT_KEY, claim);
   clearClaim(claim.pass);
+}
+
+export function loadLeaving(): string[] {
+  try {
+    const passes = JSON.parse(localStorage.getItem(LEAVING_KEY) ?? "[]") as unknown;
+    if (!Array.isArray(passes)) return [];
+    return passes.filter((pass) => typeof pass === "string" && PASS_PATTERN.test(pass));
+  } catch {
+    return [];
+  }
+}
+
+function saveLeaving(passes: string[]): void {
+  try {
+    if (passes.length > 0) localStorage.setItem(LEAVING_KEY, JSON.stringify(passes));
+    else localStorage.removeItem(LEAVING_KEY);
+  } catch {
+    // Without storage the place is given up as long as this page is open.
+  }
+}
+
+export function addLeaving(pass: string): void {
+  saveLeaving([...loadLeaving().filter((other) => other !== pass), pass]);
+}
+
+export function removeLeaving(pass: string): void {
+  saveLeaving(loadLeaving().filter((other) => other !== pass));
 }

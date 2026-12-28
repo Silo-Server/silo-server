@@ -316,6 +316,60 @@ it("tells a guest before and after leaving that their link may still work", asyn
   expect(loadSeat()).toBeNull();
 });
 
+it("gives up a place the server could not be told about, once it can", async () => {
+  holdSeat();
+  answers["DELETE /session"] = () => Promise.reject(new TypeError("Failed to fetch"));
+  open("/party-guest");
+  fireEvent.click(await screen.findByRole("button", { name: "Leave party" }, { timeout: 5000 }));
+  const question = await screen.findByRole("alertdialog");
+  fireEvent.click(within(question).getByRole("button", { name: "Leave party" }));
+  await screen.findByText("You've left the party");
+  expect(loadSeat()).toBeNull();
+  await waitFor(() => expect(count("DELETE /session")).toBe(1));
+
+  // The link was for one person, so opening it again cannot free the place.
+  cleanup();
+  answers["POST /lookup"] = usedLink;
+  answers["DELETE /session"] = down;
+  open(`/party-guest#${INVITE}`);
+  await screen.findByText("This link doesn't work");
+  await waitFor(() => expect(count("DELETE /session")).toBe(2));
+
+  delete answers["DELETE /session"];
+  await act(async () => window.dispatchEvent(new Event("online")));
+  await waitFor(() => expect(count("DELETE /session")).toBe(3));
+  expect(passes("DELETE /session")).toEqual([PASS, PASS, PASS]);
+
+  // It is done: nothing is sent again.
+  await waitFor(() => expect(JSON.stringify({ ...localStorage })).not.toContain(PASS));
+  await act(async () => window.dispatchEvent(new Event("online")));
+  expect(count("DELETE /session")).toBe(3);
+});
+
+it.each([
+  ["confirms it", () => new Response(null, { status: 204 })],
+  ["says the place is gone", ended],
+])("keeps the new place while giving up the old one until the server %s", async (_, answered) => {
+  holdSeat();
+  answers["DELETE /session"] = down;
+  open(`/party-guest#${INVITE}`);
+  await join();
+  await screen.findByText("Leave your current party?");
+  fireEvent.click(screen.getByRole("button", { name: "Join" }));
+  await waitFor(() => expect(count("DELETE /session")).toBe(1));
+  const seat = loadSeat()!;
+  expect(seat.pass).not.toBe(PASS);
+
+  answers["DELETE /session"] = answered;
+  await act(async () => window.dispatchEvent(new Event("online")));
+  await waitFor(() => expect(count("DELETE /session")).toBe(2));
+  await waitFor(() => expect(JSON.stringify({ ...localStorage })).not.toContain(PASS));
+  await act(async () => window.dispatchEvent(new Event("online")));
+  expect(passes("DELETE /session")).toEqual([PASS, PASS]);
+  expect(loadSeat()).toEqual(seat);
+  expect(screen.getByText("Waiting for Sam to start")).toBeInTheDocument();
+});
+
 it("offers tracks but no way to control playback", async () => {
   holdSeat();
   room = { ...room, phase: "playing", playback_state: "playing", can_start: true };

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { leaveParty, seatEndReason, type PartyGuestEndReason } from "@/api/v2/partyGuest";
+import { seatEndReason, type PartyGuestEndReason } from "@/api/v2/partyGuest";
 import type { PartyGuestError } from "@/api/v2/partyGuest";
 import { Button } from "@/components/ui/button";
 import { useDocumentTitle } from "@/hooks/useDocumentTitle";
@@ -13,6 +13,7 @@ import { GuestLobby } from "./GuestLobby";
 import { GuestPlayer, type GuestTrackChoice } from "./GuestPlayer";
 import { InvalidInvite, JoinForm } from "./JoinForm";
 import { useGuestRoomConnection } from "./useGuestRoomConnection";
+import { useLeaveParty } from "./useLeaveParty";
 
 /**
  * A Watch Party for someone without an account. An invitation in the address
@@ -28,6 +29,7 @@ export default function PartyGuestPage() {
     return !inviteToken || stored?.invite === inviteToken ? stored : null;
   });
   const [ended, setEnded] = useState<PartyGuestEndReason | null>(null);
+  const leave = useLeaveParty();
 
   if (ended) return <GuestEnded reason={ended} />;
   if (seat) {
@@ -35,6 +37,11 @@ export default function PartyGuestPage() {
       <GuestParty
         key={seat.pass}
         pass={seat.pass}
+        onLeave={() => {
+          leave(seat.pass);
+          clearSeat(seat.pass);
+          setEnded("left");
+        }}
         onEnded={(reason) => {
           clearSeat(seat.pass);
           setEnded(reason);
@@ -49,8 +56,7 @@ export default function PartyGuestPage() {
       onJoined={(joined) => {
         const previous = loadSeat();
         confirmClaim(joined);
-        if (previous && previous.pass !== joined.pass)
-          void leaveParty(previous.pass).catch(() => undefined);
+        if (previous && previous.pass !== joined.pass) leave(previous.pass);
         setSeat(joined);
       }}
       onReturn={setSeat}
@@ -65,9 +71,11 @@ const RESTART_WITHOUT_NEWS_MS = 5_000;
 
 function GuestParty({
   pass,
+  onLeave,
   onEnded,
 }: {
   pass: string;
+  onLeave: () => void;
   onEnded: (reason: PartyGuestEndReason) => void;
 }) {
   const t = useT();
@@ -154,11 +162,7 @@ function GuestParty({
     <GuestLobby
       connection={connection}
       onRejoin={canStart && closed === revision ? () => setClosed(null) : undefined}
-      onLeave={() => {
-        // The place is given up here even when the server cannot be told.
-        void leaveParty(pass).catch(() => undefined);
-        onEnded("left");
-      }}
+      onLeave={onLeave}
     />
   );
 }
