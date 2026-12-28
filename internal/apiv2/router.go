@@ -284,6 +284,7 @@ type Dependencies struct {
 	ChatGPT                       ChatGPTService
 	AdminAIProviders              AdminAIProviderService
 	AdminSettingsInspection       AdminSettingsInspectionService
+	PostgresAutoTune              bool
 	AdminResourceSampler          AdminResourceSampler
 	AdminTaskJobs                 AdminTaskJobsService
 	AdminStorageTransition        AdminStorageTransitionService

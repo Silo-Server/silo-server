@@ -9,9 +9,10 @@ import { useAdminRestartKeys, type RestartKeysResponse } from "@/hooks/queries/a
  */
 export interface RestartKeyMatcher {
   has(key: string): boolean;
+  postgresAutoTune: boolean;
 }
 
-const EMPTY_MATCHER: RestartKeyMatcher = { has: () => false };
+const EMPTY_MATCHER: RestartKeyMatcher = { has: () => false, postgresAutoTune: false };
 
 /**
  * Builds a matcher from the endpoint payload. Anything that is not the
@@ -24,6 +25,7 @@ function createRestartKeyMatcher(data: RestartKeysResponse | undefined): Restart
   const prefixes = Array.isArray(data?.prefixes) ? data.prefixes.filter(isNonEmptyString) : [];
   if (exact.size === 0 && prefixes.length === 0) return EMPTY_MATCHER;
   return {
+    postgresAutoTune: data?.postgres_auto_tune === true,
     has: (key: string) => exact.has(key) || prefixes.some((prefix) => key.startsWith(prefix)),
   };
 }

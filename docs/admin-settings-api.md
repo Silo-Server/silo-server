@@ -14,6 +14,9 @@ no-store responses:
   absence, rejecting responses that arrive after an authority change.
 - `GET /api/v2/admin/settings/restart-keys`: the compiled `keys` and `prefixes`
   whose changes need a server restart (`internal/config/restart_keys.go`).
+  The optional `postgres_auto_tune` flag is true when the responding server
+  runs automatic PostgreSQL tuning at startup. PostgreSQL can reject individual
+  settings even with tuning enabled.
   `GET /api/v2/admin/server/status` reports whether such a change is pending
   (see [server status and restarts](admin-api.md#server-status-and-restarts)).
 - `GET /api/v2/admin/settings/profile-metadata-languages`: `languages`, a sorted
@@ -95,6 +98,15 @@ the transaction lock; the single-key PUT returns none. Read settings again befor
 preparing another edit. Retained drafts may advance automatically only when that
 read's validator exactly matches the acknowledged batch validator; an
 intervening writer's snapshot cannot rebase them.
+
+Both PUT routes accept new `database.max_connections` values from 8 through
+180 per Silo server. Existing values and `SILO_DB_MAX_CONNECTIONS` retain the
+1 through 10,000 range. An unchanged stored value can accompany other edits.
+With automatic tuning enabled, Silo uses at least the pool size plus 20
+connections (normally at least 100) to calculate PostgreSQL's `work_mem`
+and `max_connections`. The memory setting can apply on reload. The connection
+limit takes effect when PostgreSQL restarts. Tuning uses one server's pool
+size, even when several servers share the database.
 
 Batch validation considers the prospective combined values. Single-key
 validation keeps the paired-setting repair behavior. Empty values follow the

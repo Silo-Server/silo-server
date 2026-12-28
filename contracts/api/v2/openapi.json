@@ -29967,6 +29967,10 @@
             },
             "type": "array"
           },
+          "postgres_auto_tune": {
+            "description": "This server uses the pool size to tune PostgreSQL at startup.",
+            "type": "boolean"
+          },
           "prefixes": {
             "items": {
               "type": "string"

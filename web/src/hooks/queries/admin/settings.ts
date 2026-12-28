@@ -200,6 +200,7 @@ export function useCancelStorageTransition() {
 
 /** Shape of `GET /admin/settings/restart-keys`. */
 export interface RestartKeysResponse {
+  postgres_auto_tune?: boolean;
   keys: string[];
   prefixes: string[];
 }

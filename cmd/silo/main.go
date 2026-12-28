@@ -590,20 +590,22 @@ func configureOperationalLogging(
 	return opslog.NewRepo(pool), opsPM, stop
 }
 
-func maybeApplyPostgresTuning(ctx context.Context, pool *pgxpool.Pool, appMaxConnections int, mode string) {
+// maybeApplyPostgresTuning reports whether startup attempts tuning, even
+// when PostgreSQL rejects some or all of the settings.
+func maybeApplyPostgresTuning(ctx context.Context, pool *pgxpool.Pool, appMaxConnections int, mode string) bool {
 	switch strings.ToLower(strings.TrimSpace(mode)) {
 	case "", "integrated", "api":
 	default:
-		return
+		return false
 	}
 
 	opts, err := database.LoadPostgresTuneOptionsFromEnv(appMaxConnections)
 	if err != nil {
 		slog.WarnContext(ctx, "postgres auto-tuning disabled", "component", "app", "error", err)
-		return
+		return false
 	}
 	if !opts.Enabled {
-		return
+		return false
 	}
 
 	tuneCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
@@ -623,7 +625,7 @@ func maybeApplyPostgresTuning(ctx context.Context, pool *pgxpool.Pool, appMaxCon
 			"applied", result.Applied,
 			"failures", len(result.Failures),
 		)
-		return
+		return true
 	}
 
 	slog.InfoContext(ctx, "postgres auto-tuning applied", "component", "app",
@@ -653,6 +655,7 @@ func maybeApplyPostgresTuning(ctx context.Context, pool *pgxpool.Pool, appMaxCon
 			"settings", strings.Join(result.Reset, ","),
 		)
 	}
+	return true
 }
 
 // runCredentialBackfills sweeps any plaintext server-owned credential to
@@ -1304,7 +1307,7 @@ func main() {
 	slog.SetDefault(slog.New(quietFilter))
 
 	mode := cfg.Server.Mode
-	maybeApplyPostgresTuning(ctx, pool, cfg.Database.MaxConnections, mode)
+	postgresAutoTune := maybeApplyPostgresTuning(ctx, pool, cfg.Database.MaxConnections, mode)
 	queryAttribution := "off"
 	if queryattr.Initialize() {
 		queryAttribution = "on"
@@ -1596,6 +1599,7 @@ func main() {
 		BootstrapSensitiveConfigured: bootstrapSensitiveConfigured,
 		BootstrapSensitiveValues:     bootstrapSensitiveValues,
 		BootstrapEnvVars:             bootstrapEnvVars,
+		PostgresAutoTune:             postgresAutoTune,
 		RedisBootstrapAvailable:      redisBootstrapAvailable,
 		AppContext:                   appCtx,
 		RegisterShutdownWork:         registerShutdownWork,

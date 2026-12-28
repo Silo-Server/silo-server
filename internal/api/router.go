@@ -180,6 +180,7 @@ type Dependencies struct {
 	BootstrapSensitiveConfigured map[string]bool
 	BootstrapSensitiveValues     map[string]string
 	BootstrapEnvVars             map[string]string
+	PostgresAutoTune             bool
 	RedisBootstrapAvailable      bool
 	AppContext                   context.Context
 	// RegisterShutdownWork retains asynchronous cleanup completion until main's
@@ -3410,6 +3411,7 @@ func newChiRouter(deps Dependencies) chi.Router {
 		v2deps.AdminJellyfinCompatSettings = adminHandler
 		v2deps.AdminJellyfinCompatWeb = adminHandler
 		v2deps.AdminSettingsInspection = adminHandler
+		v2deps.PostgresAutoTune = deps.PostgresAutoTune
 		v2deps.AdminSettingsWrite = adminHandler
 		v2deps.AdminSignInRisk = adminHandler
 		v2deps.AdminSettingsChecks = adminHandler

@@ -1256,6 +1256,19 @@ type AdminSettingsCapabilities struct {
 	RedisBootstrapAvailable bool
 }
 
+// ValidatePostgresPoolChange limits new admin choices only. Startup and
+// environment settings still accept the original range, as do saves that
+// round-trip an existing value. Compare under the settings write lock.
+func ValidatePostgresPoolChange(stored, changes map[string]string) error {
+	const key = "database.max_connections"
+	value, changed := changes[key]
+	if !changed || value == stored[key] {
+		return nil
+	}
+	_, err := normalizeAdminInt(key, value, 8, 180)
+	return err
+}
+
 // ValidateAdminSettings validates a stored settings snapshot without external
 // bootstrap capabilities.
 func ValidateAdminSettings(values map[string]string) error {

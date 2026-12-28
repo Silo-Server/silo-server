@@ -122,3 +122,27 @@ func TestAdminSettingsSensitiveValuesStayOutOfResponses(t *testing.T) {
 		t.Fatalf("batch response = %#v, want the secret left out", batch.Values)
 	}
 }
+
+func TestAdminSettingsPostgresPoolChanges(t *testing.T) {
+	const key = "database.max_connections"
+	store := &fakeServerSettingsStore{values: map[string]string{key: "10000"}}
+	h := &AdminHandler{SettingsRepo: store}
+	ctx := t.Context()
+	if _, err := h.UpdateAdminSettings(ctx, map[string]string{key: "10000", "branding.server_name": "Test"}, nil); err != nil {
+		t.Fatalf("saving alongside the legacy limit: %v", err)
+	}
+	if _, err := h.UpdateAdminSettings(ctx, map[string]string{key: "7", "branding.server_name": "Rejected"}, nil); err == nil {
+		t.Error("batch accepted a pool below the minimum")
+	}
+	if _, err := h.UpdateAdminSetting(ctx, key, "181", nil); err == nil {
+		t.Error("single write accepted a pool above the maximum")
+	}
+	if store.values[key] != "10000" || store.values["branding.server_name"] != "Test" {
+		t.Fatal("rejected changes modified stored settings")
+	}
+	for _, limit := range []string{"8", "180"} {
+		if _, err := h.UpdateAdminSetting(ctx, key, limit, nil); err != nil {
+			t.Fatalf("saving %s: %v", limit, err)
+		}
+	}
+}
