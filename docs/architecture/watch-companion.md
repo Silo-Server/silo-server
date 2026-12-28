@@ -50,7 +50,8 @@ minute. For the provider, the gate reads the live config
 from the outer context, not the pinned one, and compares five `llm.Config` destination fields:
 provider (`ProviderID`), auth mode, base URL (endpoint), chat model and service tier. Changing an
 API key or reasoning effort does not stop the recap. Switching the signed-in ChatGPT subscription
-account is not seen as a destination change. The check runs once the attempt's request is built and
+account is not seen as a destination change. The episode digests of one recap share the destination
+the recap set out with, so one still waiting for its slot stops too. The check runs once the attempt's request is built and
 right before it is sent, because building a ChatGPT-subscription request can wait up to a minute for
 a token refresh. If any check fails, the recap stops and nothing more is sent. A provider
 switch (`ErrProviderChanged`) is handled as a consent stop: the worker releases the recap's claim,
@@ -113,6 +114,11 @@ its own; see [Ask](#ask).
 - **Synopsis fallback.** An episode with an eligible file but no usable text in the recap language
   contributes its provider synopsis, marked as one. An episode with no eligible file contributes
   nothing.
+- **Synopsis as background.** A digest also reads the synopsis of each episode its file holds, and
+  the combining call reads each episode's synopsis beside its events. The synopses show which people
+  and storylines matter. An event still cites a subtitle line, and a bullet still cites an event or a
+  fallback synopsis. "So far" reads no synopsis, because the playing episode's synopsis can reveal
+  what comes next.
 - **Cuts.** Every `recap` and `preview` marker occurrence is cut from every input. "So far" cuts the
   playing file's occurrences before the pause too.
 - **Repeats.** After the cuts and the pause cutoff, consecutive lines with the same text collapse
@@ -134,10 +140,12 @@ app language). A row is claimed under a lease; a node that dies leaves its lease
 
 - The **intent key** exists before any transcript: the kind, the anchor, the language and the source
   set key (the ordered episode and file IDs of the plan). A row is claimed under it.
-- The **fingerprint** exists once the plan's transcripts settle: each transcript's file
-  identity, source descriptor and payload version, every cut span, any synopsis text and the prompt version. A source
-  can change while a transcript builds, so it cannot be computed earlier. The model is recorded on
-  the row and is not in the fingerprint.
+- The **fingerprint** exists once the plan's transcripts settle: each transcript's file identity,
+  source descriptor and payload version, every cut span, any synopsis text and the prompt version.
+  A source can change while a transcript builds, so a fingerprint cannot be computed earlier. A
+  digest fingerprint covers its own file and the synopses of the episodes that file holds. Ask finds
+  stored digests by the same fingerprint, and its plan holds only a hash of those synopses. The
+  model is recorded on the row and is not in the fingerprint.
 
 A read builds the viewer's own plan and serves a row only when the plan's intent key and the current
 fingerprint match it. That match is the authorization: a viewer's plan holds only files that viewer
@@ -161,13 +169,14 @@ Paid work starts only from a request that is admitted:
   question's playhead must not be ahead of it, nor more than 30 seconds behind it.
 - A node holds at most 8 waiting recaps; the 9th answers `503 dependency_unavailable` with
   `Retry-After`. It holds 8 Asks apart from those, with the same answer to the 9th.
-- Calls take the shared AI semaphore (`ai.max_concurrent_jobs`) one at a time, a recap's only after its
-  transcripts settle. "So far", translation and Ask calls go before digests and combining calls. After
-  three of them have passed a waiting digest or combining call, the next slot goes to the first of
-  those in line, so a run of questions cannot hold recaps back for good.
-- The first failed provider call stops that recap's remaining calls, and the row cools down for 15
-  minutes. During the cooldown a read returns `failed` with `retry_after`. A failed Ask starts no
-  cooldown.
+- Each call takes one slot of the shared AI semaphore (`ai.max_concurrent_jobs`); a recap takes
+  slots only after its transcripts settle. A recap runs its digest calls side by side, so one recap
+  can hold every free slot until they finish. "So far", translation and Ask calls go before digests
+  and combining calls. After three of them have passed a waiting digest or combining call, the next
+  slot goes to the first of those in line, so a run of questions cannot hold recaps back for good.
+- The first failed provider call stops that recap's remaining calls, and the recap row cools down
+  for 15 minutes. Digests stopped by that failure have no cooldown of their own. During the cooldown
+  a read returns `failed` with `retry_after`. A failed Ask starts no cooldown.
 
 Only the web player sends player requests. Native clients spend nothing until they offer recaps or
 Ask.
@@ -319,8 +328,8 @@ it returns.
   for a recap.
 
 A call holds the subtitle language, labels such as `S01E03`, subtitle lines, the events of stored
-digests and the question. The plan has no field for a title, a synopsis or a profile, so none of those
-can reach a prompt.
+digests and the question. The plan has no field for a title, a synopsis or a profile, so none of
+those can reach a prompt. A digest event can still include a name from its episode's synopsis.
 
 ### One Call or Two
 
@@ -408,10 +417,11 @@ A check does not remove these. Each is accepted.
 - **Synopsis and memory.** An earlier synopsis can hint at later events, and the model remembers
   what it learned of a famous show. A recap or an answer can therefore hold later plot that the server
   never sent.
-- **A wrong sentence on a valid line.** A grounded sentence can still be wrong. The server checks that a
-  claim cites a line it offered, not that the line supports the claim. A speaker is named
-  only from an explicit label such as "MARLOW:", and a wrong-speaker sentence that matches a later
-  scene is possible. Tapping a bullet shows the line it cites.
+- **A wrong sentence on a valid line.** A grounded sentence can still be wrong. The server checks
+  that a claim cites a line it offered, not that the line supports the claim. Most subtitle lines
+  have no speaker label. Ask names a speaker only from an explicit label such as "MARLOW:". A recap
+  may infer who speaks from surrounding lines, so it can name the wrong person. Tapping a bullet
+  shows the line it cites.
 - **An unmarked preview.** Only marked spans are cut. When the preview at the end of an earlier episode
   has no marker, its lines reach the provider and can show something after the playhead.
 - **Hearing-impaired tracks** are not handled specially.
