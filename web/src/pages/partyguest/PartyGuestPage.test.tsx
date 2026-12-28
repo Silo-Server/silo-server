@@ -358,10 +358,11 @@ it("gives up a place that another tab left behind", async () => {
 it.each([
   ["confirms it", () => new Response(null, { status: 204 })],
   ["says the place is gone", ended],
+  ["does not know it any more", () => problem(401, "invalid_token")],
 ])("keeps the new place while giving up the old one until the server %s", async (_, answered) => {
   holdSeat();
   // A proxy asking for its own sign-in says nothing about the place.
-  answers["DELETE /session"] = () => new Response("sign in", { status: 401 });
+  answers["DELETE /session"] = () => problem(401, "about:blank");
   open(`/party-guest#${INVITE}`);
   await join();
   await screen.findByText("Leave your current party?");

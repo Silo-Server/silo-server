@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef } from "react";
-import { leaveParty, PartyGuestError, seatEndReason } from "@/api/v2/partyGuest";
+import { leaveParty, PartyGuestError } from "@/api/v2/partyGuest";
 import { addLeaving, loadLeaving, removeLeaving } from "@/lib/partyGuestSeat";
 
 const FIRST_RETRY_MS = 5_000;
@@ -26,8 +26,8 @@ export function useLeaveParty(): (pass: string) => void {
         await leaveParty(pass);
       } catch (error) {
         // Any other answer, such as a proxy's own page, says nothing about the place.
-        const fromSilo = error instanceof PartyGuestError && error.type !== "";
-        if (!fromSilo || seatEndReason(error) === null) return;
+        const type = error instanceof PartyGuestError ? error.type : "";
+        if (type !== "watch_party_guest_ended" && type !== "invalid_token") return;
       } finally {
         sending.delete(pass);
       }
