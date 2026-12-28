@@ -11,6 +11,7 @@ const STEPS: { id: SetupStep; label: MessageKey }[] = [
   { id: "account", label: "web.setup.progress.account" },
   { id: "media", label: "web.setup.progress.media" },
   { id: "choices", label: "web.setup.progress.choices" },
+  { id: "ai", label: "web.setup.progress.ai" },
 ];
 
 /** The page every setup screen sits on: brand, progress, one column. */
@@ -120,6 +121,8 @@ export function SetupForm({
       noValidate
       className="setup-form"
       onSubmit={(event: FormEvent) => {
+        // React passes on a submit from a dialog opened inside this form too.
+        if (event.target !== event.currentTarget) return;
         event.preventDefault();
         if (!busy) onSubmit();
       }}

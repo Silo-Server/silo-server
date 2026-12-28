@@ -1,53 +1,55 @@
 import { useState, type ReactNode } from "react";
 
-import { V2ProblemError, v2ErrorText } from "@/api/v2/request";
 import { MobilePushPrivacyDisclosure } from "@/components/notifications/MobilePushPrivacyDisclosure";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
-import { useSettingsForm } from "@/hooks/useSettingsForm";
+import type { useSettingsForm } from "@/hooks/useSettingsForm";
 import { useT } from "@/i18n";
 import {
-  MARKER_LAZY_PLAYBACK_KEY,
   MARKER_MODE_KEY,
   markerSources,
   useMarkerSourceDraft,
 } from "@/pages/admin-settings/useMarkerSourceDraft";
 
-import { SETTINGS_BUTTON } from "@/pages/admin-settings/SettingField";
-
+import { ADDRESS_KEY, JELLYFIN_KEY, JELLYFIN_WEB_KEY, NAME_KEY, PUSH_KEYS } from "./questionKeys";
 import { SetupForm, SetupHeading, SetupPage, SetupProblem } from "./SetupFrame";
+import { isWebAddress, publicOrigin, withScheme } from "./webAddress";
 
-const NAME_KEY = "branding.server_name";
 const DEFAULT_NAME = "Silo";
-const PUSH_KEYS = [
-  "notifications.apple_push_delivery_enabled",
-  "notifications.android_push_delivery_enabled",
-] as const;
-const KEYS = [
-  NAME_KEY,
-  MARKER_MODE_KEY,
-  MARKER_LAZY_PLAYBACK_KEY,
-  "markers.online_storage",
-  ...PUSH_KEYS,
-];
+const ADDRESS_EXAMPLE = "https://silo.example.com";
 
-/** The last questions. Saving ends setup, and the wizard then opens the last screen. */
-export function ChoicesScreen({ onBack }: { onBack: () => void }) {
+/**
+ * How the server presents itself and whom it talks to. The answers stay staged
+ * in `form`, and are saved when the next step ends setup.
+ */
+export function ChoicesScreen({
+  form,
+  onBack,
+  onDone,
+}: {
+  form: ReturnType<typeof useSettingsForm>;
+  onBack: () => void;
+  onDone: () => void;
+}) {
   const t = useT();
-  const form = useSettingsForm({ keys: KEYS });
   const markers = useMarkerSourceDraft(form);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<{ message: string; stale: boolean } | null>(null);
   const [showRelay, setShowRelay] = useState(false);
+  const [errors, setErrors] = useState<{ address?: string; push?: string }>({});
+  const [pushAnswer, setPushAnswer] = useState<boolean>();
 
   const sources = markerSources(form.getValue(MARKER_MODE_KEY));
-  // Either platform still on means push is on; both are written together, and
-  // only when the switch is used, so a saved difference between them stays.
-  const push = PUSH_KEYS.some((key) => form.getValue(key) === "true");
+  const jellyfin = form.getValue(JELLYFIN_KEY) === "true";
   const nameEnv = form.envVar(NAME_KEY);
+  const addressEnv = form.envVar(ADDRESS_KEY);
+  const pushEnv = PUSH_KEYS.some((key) => form.envVar(key));
+  // Push is on until someone says no, so only a saved no counts as an answer.
+  const savedPush = PUSH_KEYS.some((key) => form.getPersistedValue(key) === "true");
+  const push = pushAnswer ?? (savedPush ? undefined : false);
+  const address = form.getValue(ADDRESS_KEY);
+  const thisAddress = publicOrigin(window.location);
 
   /** Online lookups alone; whether this server detects its own stays as it is. */
   function setOnlineLookups(on: boolean) {
@@ -55,38 +57,41 @@ export function ChoicesScreen({ onBack }: { onBack: () => void }) {
     else markers.setMarkerMode(on ? "online" : "off");
   }
 
-  function setPush(on: boolean) {
-    const saved = PUSH_KEYS.some((key) => form.getPersistedValue(key) === "true");
+  /** Jellyfin's web app is served by the same listener, so it goes with it. */
+  function setJellyfin(on: boolean) {
+    form.setValue(JELLYFIN_KEY, String(on));
+    if (on) form.resetValue(JELLYFIN_WEB_KEY);
+    else form.setValue(JELLYFIN_WEB_KEY, "false");
+  }
+
+  /** Both platforms together, but a saved difference between them stays. */
+  function answerPush(on: boolean) {
+    setPushAnswer(on);
+    setErrors((current) => ({ ...current, push: undefined }));
     for (const key of PUSH_KEYS) {
-      if (on === saved) form.resetValue(key);
+      if (on === savedPush) form.resetValue(key);
       else form.setValue(key, String(on));
     }
   }
 
-  async function finish() {
-    setBusy(true);
-    setError(null);
-    try {
-      // One request, so setup never ends without the choices, or keeps the
-      // choices without ending. Online marker lookups wait for setup.completed.
-      const saved = await form.apply({
-        ...Object.fromEntries(form.dirtyKeys.map((key) => [key, form.getValue(key)])),
-        "setup.completed": "true",
-      });
-      // The wizard moves on when the settings it reads again say so. If that
-      // read failed, setup is over all the same: offer the read, not the save.
-      if (!saved.settingsSnapshot) {
-        setBusy(false);
-        setError({ message: t("web.setup.choices.loadFailed"), stale: true });
-      }
-    } catch (err) {
-      setBusy(false);
-      setError({
-        message: v2ErrorText(err, t("web.setup.choices.saveFailed")),
-        // Another admin, or another tab, saved settings since these loaded.
-        stale: err instanceof V2ProblemError && (err.status === 412 || err.status === 409),
-      });
-    }
+  function setAddress(value: string) {
+    form.setValue(ADDRESS_KEY, value);
+    setErrors((current) => ({ ...current, address: undefined }));
+  }
+
+  function next() {
+    const full = withScheme(address);
+    if (full !== address) form.setValue(ADDRESS_KEY, full);
+    const found = {
+      address:
+        full !== "" && !addressEnv && !isWebAddress(full)
+          ? t("web.setup.choices.addressInvalid")
+          : undefined,
+      push: push === undefined && !pushEnv ? t("web.setup.choices.pushRequired") : undefined,
+    };
+    setErrors(found);
+    if (!found.address && !found.push) onDone();
+    else document.getElementById(found.address ? "setup-address" : "setup-push-allow")?.focus();
   }
 
   if (form.loadError) {
@@ -99,11 +104,11 @@ export function ChoicesScreen({ onBack }: { onBack: () => void }) {
     );
   }
 
-  const on = [sources.online, push].filter(Boolean).length;
+  const on = [sources.online, jellyfin, push].filter(Boolean).length;
   const name = form.getValue(NAME_KEY).trim() || DEFAULT_NAME;
 
   return (
-    <SetupPage step="choices" words={form.isPending ? [] : [name]} progress={on / 2}>
+    <SetupPage step="choices" words={form.isPending ? [] : [name]} progress={on / 3}>
       <SetupHeading title={t("web.setup.choices.title")} lede={t("web.setup.choices.lede")} />
       {form.isPending ? (
         <div role="status" aria-label={t("common.loading")} className="space-y-4">
@@ -113,14 +118,14 @@ export function ChoicesScreen({ onBack }: { onBack: () => void }) {
         </div>
       ) : (
         <SetupForm
-          busy={busy}
-          onSubmit={() => void finish()}
+          busy={false}
+          onSubmit={next}
           actions={
             <>
-              <Button type="submit" size="lg" disabled={busy}>
-                {busy ? t("web.setup.wizard.saving") : t("web.setup.choices.finish")}
+              <Button type="submit" size="lg">
+                {t("web.ui.continue")}
               </Button>
-              <Button type="button" size="lg" variant="ghost" onClick={onBack} disabled={busy}>
+              <Button type="button" size="lg" variant="ghost" onClick={onBack}>
                 {t("common.back")}
               </Button>
             </>
@@ -144,6 +149,46 @@ export function ChoicesScreen({ onBack }: { onBack: () => void }) {
             </p>
           </div>
 
+          <div className="setup-field">
+            <Label htmlFor="setup-address">{t("web.setup.choices.addressLabel")}</Label>
+            <Input
+              id="setup-address"
+              type="url"
+              dir="ltr"
+              autoCapitalize="none"
+              spellCheck={false}
+              value={address}
+              placeholder={ADDRESS_EXAMPLE}
+              disabled={addressEnv !== undefined}
+              aria-invalid={errors.address ? true : undefined}
+              aria-describedby="setup-address-hint"
+              onChange={(event) => setAddress(event.target.value)}
+            />
+            <p
+              id="setup-address-hint"
+              role={errors.address ? "alert" : undefined}
+              className={
+                errors.address ? "text-destructive text-xs" : "text-muted-foreground text-xs"
+              }
+            >
+              {errors.address ??
+                (addressEnv
+                  ? t("web.admin.settings.fields.managedByEnv", { env: addressEnv })
+                  : t("web.setup.choices.addressHint"))}
+            </p>
+            {thisAddress && address === "" && !addressEnv ? (
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                className="justify-self-start"
+                onClick={() => setAddress(thisAddress)}
+              >
+                {t("web.setup.choices.addressUse", { address: thisAddress })}
+              </Button>
+            ) : null}
+          </div>
+
           <ul className="setup-list">
             <Choice
               id="setup-online"
@@ -154,62 +199,82 @@ export function ChoicesScreen({ onBack }: { onBack: () => void }) {
               <p>{t("web.setup.choices.onlineDescription")}</p>
             </Choice>
             <Choice
-              id="setup-push"
-              label={t("web.setup.choices.pushLabel")}
-              checked={push}
-              onChange={setPush}
+              id="setup-jellyfin"
+              label={t("web.admin.settings.compatibilityProxies.jellyfin.enable")}
+              checked={jellyfin}
+              disabled={form.envVar(JELLYFIN_KEY) !== undefined}
+              onChange={setJellyfin}
             >
-              <p>{t("web.setup.choices.pushDescription")}</p>
-              <button
-                type="button"
-                className="text-foreground justify-self-start underline underline-offset-2"
-                aria-expanded={showRelay}
-                onClick={() => setShowRelay((shown) => !shown)}
-              >
-                {showRelay
-                  ? t("web.setup.features.pushDisclosureHide")
-                  : t("web.setup.features.pushDisclosureShow")}
-              </button>
-              {showRelay ? <MobilePushPrivacyDisclosure /> : null}
+              <p>{t("web.setup.choices.jellyfinDescription")}</p>
             </Choice>
-          </ul>
-
-          {error ? (
-            <div className="setup-notice" data-tone="warn" role="alert">
-              <p>{error.message}</p>
-              {error.stale ? (
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="outline"
-                  className={SETTINGS_BUTTON}
-                  onClick={() => {
-                    form.discard();
-                    setError(null);
-                    void form.retryLoad();
-                  }}
+            {pushEnv ? null : (
+              <li className="setup-question">
+                <p id="setup-push-title" className="text-base font-medium">
+                  {t("web.setup.choices.pushTitle")}
+                </p>
+                <div id="setup-push-about" className="setup-choice-about">
+                  <p>{t("web.setup.choices.pushDescription")}</p>
+                  <button
+                    type="button"
+                    className="text-foreground justify-self-start underline underline-offset-2"
+                    aria-expanded={showRelay}
+                    onClick={() => setShowRelay((shown) => !shown)}
+                  >
+                    {showRelay
+                      ? t("web.setup.features.pushDisclosureHide")
+                      : t("web.setup.features.pushDisclosureShow")}
+                  </button>
+                  {showRelay ? <MobilePushPrivacyDisclosure /> : null}
+                </div>
+                <div
+                  role="radiogroup"
+                  aria-labelledby="setup-push-title"
+                  aria-describedby={
+                    errors.push ? "setup-push-about setup-push-error" : "setup-push-about"
+                  }
+                  aria-invalid={errors.push ? true : undefined}
+                  className="setup-types setup-answers"
                 >
-                  {t("web.setup.choices.reload")}
-                </Button>
-              ) : null}
-            </div>
-          ) : null}
+                  {[true, false].map((answer) => (
+                    <label key={String(answer)} className="setup-type">
+                      <input
+                        id={answer ? "setup-push-allow" : undefined}
+                        type="radio"
+                        name="setup-push"
+                        checked={push === answer}
+                        onChange={() => answerPush(answer)}
+                      />
+                      {answer ? t("web.setup.choices.pushAllow") : t("web.setup.choices.pushDeny")}
+                    </label>
+                  ))}
+                </div>
+                {errors.push ? (
+                  <p id="setup-push-error" role="alert" className="text-destructive text-xs">
+                    {errors.push}
+                  </p>
+                ) : null}
+              </li>
+            )}
+          </ul>
         </SetupForm>
       )}
     </SetupPage>
   );
 }
 
-function Choice({
+/** A switch with what it does under its name. */
+export function Choice({
   id,
   label,
   checked,
+  disabled,
   onChange,
   children,
 }: {
   id: string;
   label: string;
   checked: boolean;
+  disabled?: boolean;
   onChange: (on: boolean) => void;
   children: ReactNode;
 }) {
@@ -226,6 +291,7 @@ function Choice({
       <Switch
         id={id}
         checked={checked}
+        disabled={disabled}
         aria-describedby={`${id}-about`}
         onCheckedChange={onChange}
       />

@@ -1,6 +1,6 @@
 import { createContext, useContext, useEffect } from "react";
 
-export type SetupStep = "account" | "media" | "choices";
+export type SetupStep = "account" | "media" | "choices" | "ai";
 
 /** What a screen shows on the stage behind it. */
 export interface SetupScene {

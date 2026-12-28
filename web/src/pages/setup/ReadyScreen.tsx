@@ -1,4 +1,5 @@
 import {
+  Bell,
   ChevronRight,
   Captions,
   Cpu,
@@ -19,7 +20,6 @@ import { libraryScanProgressPercent } from "@/components/admin/libraries/library
 import { libraryTypeMeta } from "@/components/admin/libraries/libraryTypes";
 import { appCodesAvailable } from "@/components/appKeys/appCodeAvailability";
 import { OpenInSiloSection } from "@/components/appKeys/OpenInSiloSection";
-import { PosterArt } from "@/components/calm/PosterTile";
 import { useEventChannel } from "@/components/realtimeEventsContext";
 import { Button } from "@/components/ui/button";
 import { useAppKeyCapability } from "@/hooks/queries/appKeySession";
@@ -33,9 +33,10 @@ import { formatLocale } from "@/lib/appLocale";
 import { copyTextToClipboard } from "@/lib/clipboard";
 import { hardwareVerified } from "@/pages/admin-settings/playbackSettings.utils";
 
+import { POSTERS, PosterWall } from "./PosterWall";
+import { ADDRESS_KEY } from "./questionKeys";
 import { SetupHeading, SetupLoading, SetupPage, SetupProblem } from "./SetupFrame";
 
-const POSTERS = 14;
 const REFRESH_MS = 4_000;
 // The live channel takes a moment to report the scans adding a library queued.
 const SCAN_REPORT_MS = 10_000;
@@ -60,15 +61,19 @@ function withPosters<T extends { poster_url?: string }>(items: T[] | undefined):
   return (items ?? []).filter((item) => item.poster_url);
 }
 
-/** The newest titles, read again while a scan or its matching may add some. */
-function useNewestTitles(enabled: boolean, scanning: boolean) {
+/**
+ * The first titles Silo found, read again while a scan or its matching may add
+ * some. Artwork is fetched in the order titles were found, so these get theirs
+ * first; the newest ones go without until nearly everything else is done.
+ */
+function useFirstTitles(enabled: boolean, scanning: boolean) {
   const { profile } = useAuth();
   const matching = useRecently(scanning, MATCHING_MS);
   const query = useQuery({
-    queryKey: ["setup", "newest-titles", profile?.id],
+    queryKey: ["setup", "first-titles", profile?.id],
     queryFn: ({ signal }) =>
       v2("GET /api/v2/catalog", {
-        query: { sort: "-added_at", limit: 2 * POSTERS, skip_total: true, poster_width: 300 },
+        query: { sort: "added_at", limit: POSTERS, skip_total: true, poster_width: 300 },
         signal,
       }),
     enabled,
@@ -108,18 +113,21 @@ function Ready({ settings }: { settings: Record<string, string> }) {
   const noLibraries = librariesQuery.data !== undefined && libraries.length === 0;
   const scanning = activeScans.length > 0;
   const waiting = useRecently(scanning, SCAN_REPORT_MS);
-  const titles = useNewestTitles(libraries.length > 0, scanning);
-  const posters = withPosters(titles.data?.items);
-  const hasTitles = (titles.data?.items.length ?? 0) > 0;
+  const titles = useFirstTitles(libraries.length > 0, scanning);
+  const items = titles.data?.items ?? [];
+  const posters = withPosters(items);
+  const hasTitles = items.length > 0;
 
   // Titles are found before their posters come. Until the first one shows,
-  // the wall is empty and the page still says it is at work.
+  // the page still says it is at work.
   const arriving =
     scanning || (posters.length === 0 && (waiting || (hasTitles && titles.matching)));
 
   let lede: MessageKey | undefined;
   if (noLibraries) lede = "web.setup.ready.ledeNoLibraries";
-  else if (arriving) lede = "web.setup.ready.ledeScanning";
+  else if (arriving && hasTitles && posters.length < items.length) {
+    lede = "web.setup.ready.ledeArriving";
+  } else if (arriving) lede = "web.setup.ready.ledeScanning";
   else if (hasTitles) lede = "web.setup.ready.ledeDone";
   // Nothing found is only news once the titles were read.
   else if (titles.isSuccess) lede = "web.setup.ready.ledeNothingFound";
@@ -137,26 +145,7 @@ function Ready({ settings }: { settings: Record<string, string> }) {
         </Button>
       </div>
 
-      {libraries.length === 0 ? null : (
-        <div className="setup-posters" aria-hidden={posters.length > 0 || undefined}>
-          {Array.from({ length: POSTERS }, (_, index) => {
-            const item = posters[index];
-            return item ? (
-              <PosterArt
-                key={item.content_id}
-                posterUrl={item.poster_url}
-                thumbhash={item.poster_thumbhash}
-                className="setup-poster"
-              />
-            ) : (
-              <div key={index} className="setup-poster" data-empty="true" />
-            );
-          })}
-          {posters.length === 0 && arriving ? (
-            <p className="setup-posters-note">{t("web.setup.ready.waitingForPosters")}</p>
-          ) : null}
-        </div>
-      )}
+      {libraries.length === 0 ? null : <PosterWall items={items} arriving={arriving} />}
 
       <div className="setup-ready-columns">
         <div className="space-y-10">
@@ -176,7 +165,7 @@ function Ready({ settings }: { settings: Record<string, string> }) {
               </ul>
             </section>
           ) : null}
-          <Devices />
+          <Devices publicAddress={settings[ADDRESS_KEY] ?? ""} />
         </div>
         <NextSteps settings={settings} />
       </div>
@@ -244,11 +233,12 @@ function isThisDevice(hostname: string): boolean {
  * codes are off on most servers, and a code made on localhost names an
  * address no other device can open.
  */
-function Devices() {
+function Devices({ publicAddress }: { publicAddress: string }) {
   const t = useT();
   const capability = useAppKeyCapability();
   const { origin, hostname, port, protocol } = window.location;
   const local = isThisDevice(hostname);
+  const away = publicAddress !== "" && publicAddress !== origin ? publicAddress : null;
   return (
     <section aria-labelledby="setup-devices" className="space-y-3">
       <h2 id="setup-devices" className="setup-subheading">
@@ -261,28 +251,41 @@ function Devices() {
           })}
         </p>
       ) : (
-        <>
-          <p className="setup-note">{t("web.setup.ready.deviceBody")}</p>
-          <div className="setup-address">
-            <code dir="ltr">{origin}</code>
-            <Button
-              type="button"
-              size="sm"
-              variant="outline"
-              onClick={() =>
-                void copyTextToClipboard(origin).then(
-                  () => toast.success(t("web.setup.ready.copied")),
-                  () => {},
-                )
-              }
-            >
-              {t("web.setup.ready.copyAddress")}
-            </Button>
-          </div>
-          {appCodesAvailable(capability) ? <OpenInSiloSection /> : null}
-        </>
+        <p className="setup-note">
+          {t(away ? "web.setup.ready.deviceBodyBoth" : "web.setup.ready.deviceBody")}
+        </p>
       )}
+      {local ? null : (
+        <Address address={origin} label={away ? t("web.setup.ready.addressHome") : undefined} />
+      )}
+      {away ? <Address address={away} label={t("web.setup.ready.addressAway")} /> : null}
+      {!local && appCodesAvailable(capability) ? <OpenInSiloSection /> : null}
     </section>
+  );
+}
+
+function Address({ address, label }: { address: string; label?: string }) {
+  const t = useT();
+  return (
+    <div>
+      {label ? <p className="setup-note">{label}</p> : null}
+      <div className="setup-address">
+        <code dir="ltr">{address}</code>
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          onClick={() =>
+            void copyTextToClipboard(address).then(
+              () => toast.success(t("web.setup.ready.copied")),
+              () => {},
+            )
+          }
+        >
+          {t("web.setup.ready.copyAddress")}
+        </Button>
+      </div>
+    </div>
   );
 }
 
@@ -293,6 +296,14 @@ interface NextStep {
   detail: MessageKey;
 }
 
+/** Offered when Choices left the address blank. Invitation links need it, so it goes before them. */
+const REMOTE_STEP: NextStep = {
+  to: "/admin/settings/general",
+  icon: Globe,
+  title: "web.setup.ready.nextRemote",
+  detail: "web.setup.ready.nextRemoteDetail",
+};
+
 const NEXT_STEPS: NextStep[] = [
   {
     to: "/admin/history-import",
@@ -300,18 +311,17 @@ const NEXT_STEPS: NextStep[] = [
     title: "web.setup.ready.nextHistory",
     detail: "web.setup.ready.nextHistoryDetail",
   },
-  // Before inviting people: an invitation link needs the public address.
-  {
-    to: "/admin/settings/general",
-    icon: Globe,
-    title: "web.setup.ready.nextRemote",
-    detail: "web.setup.ready.nextRemoteDetail",
-  },
   {
     to: "/admin/users",
     icon: UserPlus,
     title: "web.setup.ready.nextInvite",
     detail: "web.setup.ready.nextInviteDetail",
+  },
+  {
+    to: "/admin/settings/notifications",
+    icon: Bell,
+    title: "web.setup.ready.nextNotifications",
+    detail: "web.setup.ready.nextNotificationsDetail",
   },
   {
     to: "/admin/settings/providers",
@@ -343,7 +353,11 @@ function NextSteps({ settings }: { settings: Record<string, string> }) {
     (settings["playback.hw_accel"] || "auto") === "auto";
   const hardware = useHWAccelDetection(automatic);
   const noHardware = automatic && hardware.data !== undefined && !hardwareVerified(hardware.data);
-  const steps = noHardware ? [...NEXT_STEPS, GRAPHICS_STEP] : NEXT_STEPS;
+  const steps = [
+    ...(settings[ADDRESS_KEY] ? [] : [REMOTE_STEP]),
+    ...NEXT_STEPS,
+    ...(noHardware ? [GRAPHICS_STEP] : []),
+  ];
   return (
     <section aria-labelledby="setup-next">
       <h2 id="setup-next" className="setup-subheading">

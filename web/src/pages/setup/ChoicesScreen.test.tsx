@@ -1,17 +1,17 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, expect, it, vi } from "vitest";
 
-import { ChoicesScreen } from "./ChoicesScreen";
+import { useSettingsForm } from "@/hooks/useSettingsForm";
 
-const { save, stored } = vi.hoisted(() => ({
-  save: vi.fn(),
-  stored: { current: {} as Record<string, string> },
-}));
+import { ChoicesScreen } from "./ChoicesScreen";
+import { QUESTION_KEYS } from "./questionKeys";
+
+const stored = vi.hoisted(() => ({ current: {} as Record<string, string> }));
 vi.mock("@/hooks/queries/admin/settings", () => ({
   useAdminServerSettings: () => ({ data: stored.current, isLoading: false, refetch: vi.fn() }),
   useAdminSensitiveStatus: () => ({ data: { configured: [], managed_by_env: [] } }),
-  useUpdateServerSettings: () => ({ mutateAsync: save, isPending: false }),
+  useUpdateServerSettings: () => ({ mutateAsync: vi.fn(), isPending: false }),
 }));
 vi.mock("./SetupFrame", async (original) => ({
   ...(await original<typeof import("./SetupFrame")>()),
@@ -20,13 +20,12 @@ vi.mock("./SetupFrame", async (original) => ({
 
 const FRESH = {
   "branding.server_name": "Silo",
+  "server.public_url": "",
   "markers.mode": "both",
-  "markers.lazy_playback": "true",
-  "markers.online_storage": "stored",
-  "markers.share_by_default": "",
+  "jellyfin_compat.enabled": "true",
+  "jellyfin_compat.web_enabled": "true",
   "notifications.apple_push_delivery_enabled": "true",
   "notifications.android_push_delivery_enabled": "true",
-  "setup.completed": "false",
 };
 
 // Radix switches measure themselves; jsdom has no ResizeObserver.
@@ -39,32 +38,53 @@ vi.stubGlobal(
   },
 );
 
+const onDone = vi.fn();
+
+/** The screen on its real form, with what it would save written out. */
+function Screen() {
+  const form = useSettingsForm({ keys: QUESTION_KEYS });
+  const staged = Object.fromEntries(form.dirtyKeys.map((key) => [key, form.getValue(key)]));
+  return (
+    <>
+      <ChoicesScreen form={form} onBack={() => {}} onDone={onDone} />
+      <output>{JSON.stringify(staged)}</output>
+    </>
+  );
+}
+
+const staged = () => JSON.parse(screen.getByRole("status").textContent!) as Record<string, string>;
+const press = (name: string) => userEvent.click(screen.getByRole("button", { name }));
+
 beforeEach(() => {
-  save.mockReset().mockResolvedValue({ values: {}, restart_required: false });
+  onDone.mockReset();
   stored.current = FRESH;
 });
 
-const finish = () => userEvent.click(screen.getByRole("button", { name: "Finish setup" }));
-
-it("ends setup and records the choices in one request", async () => {
-  render(<ChoicesScreen onBack={() => {}} />);
-  await userEvent.click(screen.getByRole("switch", { name: "Skip intros and credits" }));
-  await finish();
-  await waitFor(() => expect(save).toHaveBeenCalledTimes(1));
-  expect(save.mock.calls[0]![0]).toEqual({
-    // Only the online lookups go; this server still finds its own.
-    "markers.mode": "local",
-    "setup.completed": "true",
+it("doesn't send phones through the push relay without an answer", async () => {
+  render(<Screen />);
+  await press("Continue");
+  expect(onDone).not.toHaveBeenCalled();
+  await userEvent.click(screen.getByRole("radio", { name: "Don’t allow" }));
+  await press("Continue");
+  expect(onDone).toHaveBeenCalled();
+  expect(staged()).toEqual({
+    "notifications.apple_push_delivery_enabled": "false",
+    "notifications.android_push_delivery_enabled": "false",
   });
 });
 
-it("keeps platforms that differ on push, and doesn't turn on marker sharing", async () => {
-  stored.current = {
-    ...FRESH,
-    "notifications.android_push_delivery_enabled": "false",
-  };
-  render(<ChoicesScreen onBack={() => {}} />);
-  await finish();
-  await waitFor(() => expect(save).toHaveBeenCalled());
-  expect(save.mock.calls[0]![0]).toEqual({ "setup.completed": "true" });
+it("changes only what was asked, and keeps platforms that differ on push", async () => {
+  stored.current = { ...FRESH, "notifications.android_push_delivery_enabled": "false" };
+  render(<Screen />);
+  await userEvent.click(screen.getByRole("switch", { name: "Skip intros and credits" }));
+  await userEvent.click(screen.getByRole("switch", { name: "Allow Jellyfin apps to connect" }));
+  await userEvent.click(screen.getByRole("radio", { name: "Allow" }));
+  await press("Continue");
+  expect(onDone).toHaveBeenCalled();
+  expect(staged()).toEqual({
+    // Only the online lookups go; this server still finds its own.
+    "markers.mode": "local",
+    "jellyfin_compat.enabled": "false",
+    "jellyfin_compat.web_enabled": "false",
+  });
 });

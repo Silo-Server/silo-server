@@ -30,11 +30,19 @@ export function OffStage({ hidden, children }: { hidden: boolean; children: Reac
   );
 }
 
+/** The logo has three bars, so the last two steps stand at the same one. */
+type Bar = Exclude<SetupStep, "ai">;
+type View = Bar | "ready";
+
+function viewOf(step: SetupScene["step"]): View {
+  return step === "ai" ? "choices" : step;
+}
+
 interface StageState {
-  step: SetupScene["step"];
+  view: View;
   progress: number;
-  /** Kept for every step, so words don't blink out while the view moves on. */
-  words: Partial<Record<SetupScene["step"], string[]>>;
+  /** Kept for every view, so words don't blink out while it moves on. */
+  words: Partial<Record<View, string[]>>;
 }
 
 /**
@@ -44,14 +52,15 @@ interface StageState {
 export function SetupStage({ children }: { children: ReactNode }) {
   const [state, setState] = useState<StageState | null>(null);
   const show = useCallback<ShowScene>(({ step, words = [], progress = 0 }) => {
-    setState((prev) => ({ step, progress, words: { ...prev?.words, [step]: words } }));
+    const view = viewOf(step);
+    setState((prev) => ({ view, progress, words: { ...prev?.words, [view]: words } }));
   }, []);
   return (
     <div className="setup">
       {state ? (
         <div
           className="setup-stage"
-          data-step={state.step}
+          data-step={state.view}
           style={{ "--setup-progress": state.progress } as CSSProperties}
           aria-hidden="true"
         >
@@ -78,7 +87,7 @@ const BAR =
 const SLOT =
   "M81.167,349.097 A11,11 0 0 1 86.667,339.571 L168.667,292.228 A11,11 0 0 1 185.167,301.754 L185.167,330.351 A11,11 0 0 1 179.667,339.877 L97.667,387.220 A11,11 0 0 1 81.167,377.694 Z";
 
-const BARS: { step: SetupStep; y: number; color: string; light: string; lightY: number }[] = [
+const BARS: { step: Bar; y: number; color: string; light: string; lightY: number }[] = [
   // Bottom first: each slab stands in front of the light of the one below it.
   { step: "choices", y: 382.8, color: "#fa8a20", light: lightChoices, lightY: 370 },
   { step: "media", y: 191.4, color: "#ff2a64", light: lightMedia, lightY: 180 },

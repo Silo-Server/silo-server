@@ -77,33 +77,59 @@ filled form rather than a skeleton.
 
 ## First-run setup
 
-Setup (`web/src/pages/setup/`, `/setup`) is three screens, Account, Media and
-Choices, and a last page at `/setup/ready`. It is not a tour of the settings. A
-setting belongs in it only when one of these holds, however useful it is:
+Setup (`web/src/pages/setup/`, `/setup`) has four screens (Account, Media,
+Choices, and AI) and a last page at `/setup/ready`. It is not a tour of the
+settings. A setting belongs in setup only when one of these holds, however
+useful it is:
 
-1. Silo can't be used without it: the account, a library.
+1. Silo cannot be used without it: the admin account and a library.
 2. It sends data out by default, so the admin gets a say first: online marker
-   lookups, the mobile push relay.
-3. It is costly to change after the first scan: the metadata language, and where
-   artwork is stored, which is one line that links to the Storage page.
-4. Most admins change it, and it needs no outside account or address: the server
-   name.
+   lookups and the mobile push relay. The relay is a question with no answer
+   chosen, not a switch that starts on.
+3. It is costly to change after the first scan: metadata language and artwork
+   storage.
+4. Most admins change it or decide on it once for everyone: the server name,
+   the public address, and whether Jellyfin apps may connect.
+5. Nobody finds it otherwise, and it does nothing until connected: the AI
+   features. This is the one step that can be skipped untouched.
 
-Everything else has a default that works, and a page in the admin area. What
-people often want next (watch history, invitations, subtitles, downloads, an
-address outside the network) is a link on the last page. The graphics card is
-there only when Silo found none.
+Everything else has a working default and a page in the admin area. Common next
+steps (watch history, invitations, notification channels, subtitles, downloads)
+appear as links on the last page. The graphics card link appears only when Silo
+found no GPU, and the public address link only when it was left blank.
 
-Admins make each library themselves: its type, its name and any number of
+Setup never sends the admin out to a settings page to finish a step. Artwork
+storage is one line on Media until the admin asks for S3; its form opens in
+place, tests the bucket, saves, and waits for the restart there. By default it
+asks for one bucket and gives artwork and private files a folder each, because
+the server refuses overlapping locations (a second bucket for private files is
+optional under More options). The form tells the admin to keep public access
+off: Silo always signs artwork links here, and a public bucket would expose the
+private files. Connecting an AI provider uses the same dialog as the AI
+settings page.
+
+Admins create each library themselves: its type, name, and any number of
 folders. Setup never suggests or preselects folders or libraries; the folder
 browser only opens where media is usually mounted.
 
-Where setup is comes from the server, never from browser storage: whether an
-account exists, and `setup.completed`. The choices and `setup.completed` save in
-one request. Until then a banner on every admin page leads back
-(`SetupBanner`). Setup runs as the account's main profile, the only one with
-admin powers. Adding a library starts its scan, so what must be settled first
-sits on that screen.
+Setup progress comes from the server, never from browser storage: whether an
+account exists and whether `setup.completed` is set. Until that is saved, a
+banner on every admin page leads back (`SetupBanner`). Setup runs as the
+account's main profile, the only one with admin powers. Adding a library starts
+its scan right away, so metadata language and artwork storage sit on the Media
+screen.
+
+Choices and AI share one form that saves when setup ends. Setup writes over the
+server's latest settings rather than the copy the page loaded, so settings the
+server saved during startup never surface as a conflict. After saving, the
+server reports whether a restart is due. If so, setup restarts the server and
+writes `setup.completed` on the new process; if the restart is refused or does
+not happen, setup offers "Restart Silo" and "Finish without waiting", and both
+save any edits made in the meantime.
+
+The last page shows the first titles found, by name until each poster is ready.
+It asks for the oldest titles, not the newest: artwork is fetched in the order
+titles were added, so on a large library the newest titles get posters last.
 
 ## User settings
 

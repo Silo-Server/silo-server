@@ -4,12 +4,15 @@ import { Navigate, useLocation, useSearchParams } from "react-router";
 import { useAdminServerSettings } from "@/hooks/queries/admin/settings";
 import { useAuth } from "@/hooks/useAuth";
 import { useDocumentTitle } from "@/hooks/useDocumentTitle";
+import { useSettingsForm } from "@/hooks/useSettingsForm";
 import { useAdminMessages, useT } from "@/i18n";
 import { guardRedirectTarget } from "@/lib/authRedirect";
 
 import { AccountScreen, CreateProfileScreen } from "./setup/AccountScreen";
+import { AIScreen } from "./setup/AIScreen";
 import { ChoicesScreen } from "./setup/ChoicesScreen";
 import { MediaScreen } from "./setup/MediaScreen";
+import { QUESTION_KEYS } from "./setup/questionKeys";
 import { ReadyScreen } from "./setup/ReadyScreen";
 import { SetupLoading, SetupProblem } from "./setup/SetupFrame";
 import { OffStage, SetupStage } from "./setup/SetupStage";
@@ -47,14 +50,17 @@ function SetupAdmin({ children }: { children: ReactNode }) {
 
 /**
  * Where setup is comes from the server: an account or none, and whether
- * setup.completed was saved. The one step in the address is the second of the
- * two signed-in screens, so a reload and the Back button both work.
+ * setup.completed was saved. The address holds which signed-in screen shows, so
+ * a reload and the Back button both work.
  */
 function SetupSteps() {
   const t = useT();
   const settings = useAdminServerSettings();
   const [params, setParams] = useSearchParams();
-  const [choicesOpened, setChoicesOpened] = useState(false);
+  // The questions are saved together at the end, so one form holds them all.
+  const [questionsOpened, setQuestionsOpened] = useState(false);
+  const [choicesMade, setChoicesMade] = useState(false);
+  const [finishing, setFinishing] = useState(false);
 
   // A failed read must not reopen a finished setup, or hide an open one.
   if (settings.isError && !settings.data) {
@@ -69,16 +75,59 @@ function SetupSteps() {
   if (!settings.data) return <SetupLoading />;
   if (settings.data["setup.completed"] === "true") return <Navigate to="/setup/ready" replace />;
 
-  const onChoices = params.get("step") === "choices";
-  if (onChoices && !choicesOpened) setChoicesOpened(true);
+  // The browser's Back takes effect once the answers on their way are settled:
+  // a screen that could still be changed would show what isn't being saved.
+  const step = finishing ? "ai" : params.get("step");
+  const onQuestions = step === "choices" || step === "ai";
+  if (onQuestions && !questionsOpened) setQuestionsOpened(true);
+  // A reload on the last step loses the answers before it; ask them again.
+  const onAI = step === "ai" && choicesMade;
   return (
     <>
-      {onChoices ? null : <MediaScreen onDone={() => setParams({ step: "choices" })} />}
+      {onQuestions ? null : <MediaScreen onDone={() => setParams({ step: "choices" })} />}
       {/* Stays mounted behind Media, so going back to check a folder doesn't
           turn a switch the admin turned off on again. */}
-      {onChoices || choicesOpened ? (
-        <OffStage hidden={!onChoices}>
-          <ChoicesScreen onBack={() => setParams({})} />
+      {onQuestions || questionsOpened ? (
+        <Questions
+          on={onAI ? "ai" : onQuestions ? "choices" : null}
+          onLeave={() => setParams({})}
+          onChoicesMade={() => {
+            setChoicesMade(true);
+            setParams({ step: "ai" });
+          }}
+          onBackToChoices={() => setParams({ step: "choices" })}
+          onFinishing={setFinishing}
+        />
+      ) : null}
+    </>
+  );
+}
+
+/** The two screens of questions, on one form that the second of them saves. */
+function Questions({
+  on,
+  onLeave,
+  onChoicesMade,
+  onBackToChoices,
+  onFinishing,
+}: {
+  on: "choices" | "ai" | null;
+  onLeave: () => void;
+  onChoicesMade: () => void;
+  onBackToChoices: () => void;
+  onFinishing: (finishing: boolean) => void;
+}) {
+  const form = useSettingsForm({ keys: QUESTION_KEYS });
+  const [aiOpened, setAIOpened] = useState(false);
+  if (on === "ai" && !aiOpened) setAIOpened(true);
+  return (
+    <>
+      <OffStage hidden={on !== "choices"}>
+        <ChoicesScreen form={form} onBack={onLeave} onDone={onChoicesMade} />
+      </OffStage>
+      {aiOpened ? (
+        <OffStage hidden={on !== "ai"}>
+          <AIScreen form={form} onBack={onBackToChoices} onFinishing={onFinishing} />
         </OffStage>
       ) : null}
     </>

@@ -1,7 +1,6 @@
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { Folder, FolderPlus, Pencil, Plus, Trash2, X } from "lucide-react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Link } from "react-router";
 
 import {
   captureProfileRequestContext,
@@ -37,6 +36,7 @@ import {
   useDeleteLibrary,
   useUpdateLibrary,
 } from "@/hooks/queries/admin/libraries";
+import { useAdminSensitiveStatus } from "@/hooks/queries/admin/settings";
 import { adminKeys } from "@/hooks/queries/keys";
 import { useMounted } from "@/hooks/useMounted";
 import { numberText, useAppLanguage, useT } from "@/i18n";
@@ -52,6 +52,8 @@ import {
   sameFolders,
 } from "./mediaFolders";
 import { SetupForm, SetupHeading, SetupLoading, SetupPage, SetupProblem } from "./SetupFrame";
+import { S3Dialog } from "./S3Dialog";
+import { S3_SETUP_KEYS } from "./s3Setup";
 import { useMediaRoot } from "./useMediaRoot";
 import { useStorageReady } from "./useStorageReady";
 
@@ -111,6 +113,7 @@ export function MediaScreen({ onDone }: { onDone: () => void }) {
   // Where the folder browser was last used, as folders tend to sit together.
   const [lastFolder, setLastFolder] = useState<string>();
   const [removing, setRemoving] = useState<Library | null>(null);
+  const [s3Open, setS3Open] = useState(false);
   const listHeading = useRef<HTMLHeadingElement>(null);
   const [closedCount, setClosedCount] = useState(0);
 
@@ -503,8 +506,18 @@ export function MediaScreen({ onDone }: { onDone: () => void }) {
             {errors.form}
           </p>
         ) : null}
-        <StorageNotice storage={storage} />
+        <StorageNotice storage={storage} onUseS3={() => setS3Open(true)} />
       </SetupForm>
+
+      {/* Outside the form above, which would hear this one being sent. */}
+      <S3Dialog
+        open={s3Open}
+        onOpenChange={setS3Open}
+        onSaved={() => {
+          setS3Open(false);
+          storage.restart();
+        }}
+      />
 
       {/* Mounted when opened: it takes its first folder once. */}
       {browsing && draft ? (
@@ -804,8 +817,19 @@ function RootNotice({
   );
 }
 
-function StorageNotice({ storage }: { storage: ReturnType<typeof useStorageReady> }) {
+function StorageNotice({
+  storage,
+  onUseS3,
+}: {
+  storage: ReturnType<typeof useStorageReady>;
+  onUseS3: () => void;
+}) {
   const t = useT();
+  const { data: sensitive } = useAdminSensitiveStatus();
+  // The server refuses a change to what its environment sets, or to where
+  // files already are.
+  const fixed =
+    storage.privateLocked || S3_SETUP_KEYS.some((key) => sensitive?.managed_by_env_vars?.[key]);
   switch (storage.state) {
     case "loading":
       return null;
@@ -865,14 +889,16 @@ function StorageNotice({ storage }: { storage: ReturnType<typeof useStorageReady
           {storage.backend === "s3"
             ? t("web.setup.media.storageS3")
             : t("web.setup.media.storageLocal", {
-                link: (chunks) => (
-                  <Link
-                    to="/admin/settings/storage"
-                    className="text-foreground underline underline-offset-2"
-                  >
-                    {chunks}
-                  </Link>
-                ),
+                link: (chunks) =>
+                  fixed ? null : (
+                    <button
+                      type="button"
+                      className="text-foreground underline underline-offset-2"
+                      onClick={onUseS3}
+                    >
+                      {chunks}
+                    </button>
+                  ),
               })}
         </p>
       );
