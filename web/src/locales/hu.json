@@ -27335,7 +27335,7 @@
   "web.admin.common.libraryEditor.advanced.dialogueAskWithProviderDescription": [
     {
       "type": 0,
-      "value": "Amikor valaki elindít egy epizódot, szüneteltet egy epizódot vagy filmet, vagy megnyitja a Felzárkózás funkciót, a Silo elküldi az adott tartalom és az általa összefoglalt korábbi epizódok feliratszövegét, valamint ezeknek az epizódoknak a leírását az AI-szolgáltatásokban beállított szöveges szolgáltatónak (jelenleg: "
+      "value": "Engedélyezi az AI-összefoglalókat és -válaszokat ebben a könyvtárban. Amikor a nézők tartalmat néznek vagy az Understoryt használják, a Silo elküldi a feliratszöveget, az epizódleírásokat és a nézők kérdéseit a(z) "
     },
     {
       "type": 1,
@@ -27343,39 +27343,19 @@
     },
     {
       "type": 0,
-      "value": "). A Silo összefoglalókat ír, lefordítja őket a néző alkalmazásának nyelvére, és ezen a szerveren tárolja őket. Amikor egy néző kérdést tesz fel a Kérdezés lapon, a Silo elküldi ugyanennek a szolgáltatónak a kérdést és a feliratszöveget addig a pontig, ahol a néző az adott tartalomban és annak korábbi epizódjaiban tart. A Silo nem tárolja sem a kérdést, sem a választ. Az Elhangzott funkció enélkül is működik."
+      "value": " szolgáltatónak."
     }
   ],
   "web.admin.common.libraryEditor.advanced.dialogueAskWithProviderUnnamedDescription": [
     {
       "type": 0,
-      "value": "Amikor valaki elindít egy epizódot, szüneteltet egy epizódot vagy filmet, vagy megnyitja a Felzárkózás funkciót, a Silo elküldi az adott tartalom és az általa összefoglalt korábbi epizódok feliratszövegét, valamint ezeknek az epizódoknak a leírását az AI-szolgáltatásokban beállított szöveges szolgáltatónak. A Silo összefoglalókat ír, lefordítja őket a néző alkalmazásának nyelvére, és ezen a szerveren tárolja őket. Amikor egy néző kérdést tesz fel a Kérdezés lapon, a Silo elküldi ugyanennek a szolgáltatónak a kérdést és a feliratszöveget addig a pontig, ahol a néző az adott tartalomban és annak korábbi epizódjaiban tart. A Silo nem tárolja sem a kérdést, sem a választ. Az Elhangzott funkció enélkül is működik."
+      "value": "Engedélyezi az AI-összefoglalókat és -válaszokat ebben a könyvtárban. Amikor a nézők tartalmat néznek vagy az Understoryt használják, a Silo elküldi a feliratszöveget, az epizódleírásokat és a nézők kérdéseit az AI-szolgáltatásokban beállított szöveges szolgáltatónak."
     }
   ],
   "web.admin.common.libraryEditor.advanced.dialogueProcessing": [
     {
       "type": 0,
-      "value": "Párbeszédek feldolgozása"
-    }
-  ],
-  "web.admin.common.libraryEditor.advanced.dialogueProcessingDescription": [
-    {
-      "type": 0,
-      "value": "Amikor valaki elindít egy epizódot, szüneteltet egy epizódot vagy filmet, vagy megnyitja a Felzárkózás ablakot, a Silo elküldi az adott cím és az általa összefoglalt korábbi epizódok feliratszövegét, valamint ezen epizódok leírását az AI-szolgáltatások között beállított szöveges szolgáltatónak (jelenleg: "
-    },
-    {
-      "type": 1,
-      "value": "provider"
-    },
-    {
-      "type": 0,
-      "value": "). A Silo összefoglalókat készít, lefordítja őket a néző alkalmazásának nyelvére, és ezen a szerveren tárolja őket. Az „Imént elhangzott” funkció enélkül is működik."
-    }
-  ],
-  "web.admin.common.libraryEditor.advanced.dialogueProcessingDescriptionNoProvider": [
-    {
-      "type": 0,
-      "value": "Amikor valaki elindít egy epizódot, szüneteltet egy epizódot vagy filmet, vagy megnyitja a Felzárkózás ablakot, a Silo elküldi az adott cím és az általa összefoglalt korábbi epizódok feliratszövegét, valamint ezen epizódok leírását az AI-szolgáltatások között beállított szöveges szolgáltatónak. A Silo összefoglalókat készít, lefordítja őket a néző alkalmazásának nyelvére, és ezen a szerveren tárolja őket. Az „Imént elhangzott” funkció enélkül is működik."
+      "value": "Understory"
     }
   ],
   "web.admin.common.libraryEditor.advanced.dialogueProcessingNoProviderEnabled": [
@@ -49882,13 +49862,13 @@
   "web.admin.insights.ai.feature.dialogueAsk": [
     {
       "type": 0,
-      "value": "Watch Companion – Kérdezés"
+      "value": "Understory – Kérdezés"
     }
   ],
   "web.admin.insights.ai.feature.dialogueRecap": [
     {
       "type": 0,
-      "value": "Watch Companion-összefoglalók"
+      "value": "Understory-összefoglalók"
     }
   ],
   "web.admin.insights.ai.feature.embeddings": [
@@ -70325,7 +70305,7 @@
   "web.admin.settings.ai.companionModel.title": [
     {
       "type": 0,
-      "value": "Watch Companion-modell"
+      "value": "Understory-modell"
     }
   ],
   "web.admin.settings.ai.embeddingProvider.connect": [
@@ -70416,6 +70396,12 @@
       "value": "Kérésre egy meglévő feliratsávot másik nyelvre fordít."
     }
   ],
+  "web.admin.settings.ai.features.understory": [
+    {
+      "type": 0,
+      "value": "Understory"
+    }
+  ],
   "web.admin.settings.ai.features.viewerTranslation": [
     {
       "type": 0,
@@ -70449,7 +70435,7 @@
   "web.admin.settings.ai.features.watchCompanionDescription": [
     {
       "type": 0,
-      "value": "AI nélkül megjeleníti a nézőknek a lejátszóban az „Imént elhangzott” lapot az utoljára kimondott sorokkal. Az összefoglalókhoz és a „Kérdezés” lapon feltett kérdésekhez a szövegmodell is szükséges, valamint az, hogy a „Párbeszédek feldolgozása” be legyen kapcsolva minden könyvtár beállításaiban."
+      "value": "Megjeleníti a cselekmény összefoglalóit, az utoljára elhangzott sorokat és a kérdésekre adott válaszokat. AI-t csak azokban a könyvtárakban használ, ahol az Understory is be van kapcsolva."
     }
   ],
   "web.admin.settings.ai.jobs.embeddings": [
@@ -78948,6 +78934,20 @@
     {
       "type": 0,
       "value": ")."
+    }
+  ],
+  "web.admin.settings.playback.hwAccel.outOfReach": [
+    {
+      "type": 0,
+      "value": "A rendszer talált egy "
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": " videokártyát, de a Silo nem tudja használni."
     }
   ],
   "web.admin.settings.playback.hwAccel.software": [
@@ -160314,6 +160314,30 @@
       "value": "Átkódolás"
     }
   ],
+  "web.player.info.diskBuffer": [
+    {
+      "type": 0,
+      "value": "Lemezpuffer"
+    }
+  ],
+  "web.player.info.diskBufferValue": [
+    {
+      "type": 1,
+      "value": "size"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": " előre"
+    }
+  ],
   "web.player.info.droppedFrames": [
     {
       "type": 0,
@@ -175320,6 +175344,24 @@
       "value": "Csak ebben a böngészőben mentve. A többi böngésző és alkalmazás megtartja a saját beállítását."
     }
   ],
+  "web.settings.playback.browser.diskBufferDescription": [
+    {
+      "type": 0,
+      "value": "Videopuffer tárolása a lemezen, így a pufferelt részen belüli tekerés gyorsabb, és a lejátszás akkor is folytatódik, ha a kapcsolat lelassul vagy megszakad. A lejátszás végén törlődik, egyes fájlok pedig kevesebbet pufferelnek, vagy nem használják. A következő elindított videótól érvényes."
+    }
+  ],
+  "web.settings.playback.browser.diskBufferLabel": [
+    {
+      "type": 0,
+      "value": "Lemezpuffer"
+    }
+  ],
+  "web.settings.playback.browser.diskBufferOff": [
+    {
+      "type": 0,
+      "value": "Ki"
+    }
+  ],
   "web.settings.playback.browser.title": [
     {
       "type": 0,
@@ -180486,10 +180528,126 @@
       "value": "Rendszergazdai fiók létrehozása"
     }
   ],
+  "web.setup.ai.descriptionsDescription": [
+    {
+      "type": 0,
+      "value": "Fordítás gombot jelenít meg a címek oldalán, ha egy leírás nem a néző nyelvén érhető el."
+    }
+  ],
+  "web.setup.ai.finishAnyway": [
+    {
+      "type": 0,
+      "value": "Befejezés várakozás nélkül"
+    }
+  ],
+  "web.setup.ai.lede": [
+    {
+      "type": 0,
+      "value": "Csatlakoztassa az OpenAI-t, a Geminit vagy egy saját futtatású szolgáltatót, például az Ollamát, majd válassza ki, mire használja a Silo. Ez a lépés nem kötelező; később is beállíthatja vagy módosíthatja az Admin felületen."
+    }
+  ],
+  "web.setup.ai.modelRequired": [
+    {
+      "type": 0,
+      "value": "Válasszon modellt."
+    }
+  ],
+  "web.setup.ai.modelsTitle": [
+    {
+      "type": 0,
+      "value": "Használandó modellek"
+    }
+  ],
+  "web.setup.ai.providerNone": [
+    {
+      "type": 0,
+      "value": "Nincs csatlakoztatott szolgáltató. A beállítás enélkül is befejezhető."
+    }
+  ],
+  "web.setup.ai.providerTitle": [
+    {
+      "type": 0,
+      "value": "MI-szolgáltató"
+    }
+  ],
+  "web.setup.ai.recommendationsDescription": [
+    {
+      "type": 0,
+      "value": "Az egyes felhasználók megtekintései alapján javasol címeket, amelyeket éjszaka készít elő. A szolgáltató minden cím nevét, műfajait, szereplőit és leírását megkapja, azt viszont nem, hogy ki mit nézett meg."
+    }
+  ],
+  "web.setup.ai.removeProvider": [
+    {
+      "type": 0,
+      "value": "Eltávolítás: "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "web.setup.ai.restartNote": [
+    {
+      "type": 0,
+      "value": "A beállítás befejezésekor a Silo néhány másodpercre újraindul. A folyamatban lévő beolvasások ezután folytatódnak."
+    }
+  ],
+  "web.setup.ai.restartingBody": [
+    {
+      "type": 0,
+      "value": "A Silo újraindul a beállítások alkalmazásához. Amint újra elérhető, a beállítás befejeződik."
+    }
+  ],
+  "web.setup.ai.restartingTitle": [
+    {
+      "type": 0,
+      "value": "Beállítások alkalmazása"
+    }
+  ],
+  "web.setup.ai.title": [
+    {
+      "type": 0,
+      "value": "MI-funkciók"
+    }
+  ],
+  "web.setup.choices.addressHint": [
+    {
+      "type": 0,
+      "value": "A meghívókban, e-mailekben és értesítésekben szereplő linkekhez; ha csak otthon használja, hagyja üresen. Ez nem teszi elérhetővé a Silót az internetről; ezt a domain vagy a fordított proxy végzi."
+    }
+  ],
+  "web.setup.choices.addressInvalid": [
+    {
+      "type": 0,
+      "value": "Adjon meg egy teljes címet, például: https://silo.example.com."
+    }
+  ],
+  "web.setup.choices.addressLabel": [
+    {
+      "type": 0,
+      "value": "Webcím otthonon kívül"
+    }
+  ],
+  "web.setup.choices.addressUse": [
+    {
+      "type": 0,
+      "value": "Cím használata: "
+    },
+    {
+      "type": 1,
+      "value": "address"
+    }
+  ],
   "web.setup.choices.finish": [
     {
       "type": 0,
       "value": "Beállítás befejezése"
+    }
+  ],
+  "web.setup.choices.jellyfinDescription": [
+    {
+      "type": 0,
+      "value": "A Jellyfinhez készült alkalmazások, például az Infuse és a Swiftfin, bejelentkezhetnek a Silóba, és lejátszhatnak róla. Alapértelmezés szerint be van kapcsolva; a Silo saját alkalmazásainak nincs rá szükségük."
     }
   ],
   "web.setup.choices.lede": [
@@ -180516,16 +180674,34 @@
       "value": "Bevezetők és stáblisták átugrása"
     }
   ],
+  "web.setup.choices.pushAllow": [
+    {
+      "type": 0,
+      "value": "Engedélyezés"
+    }
+  ],
+  "web.setup.choices.pushDeny": [
+    {
+      "type": 0,
+      "value": "Tiltás"
+    }
+  ],
   "web.setup.choices.pushDescription": [
     {
       "type": 0,
-      "value": "Értesítéseket küld az iOS- és Android-alkalmazásoknak a Silo továbbítószolgáltatásán keresztül."
+      "value": "Az iOS- és Android-alkalmazások eléréséhez a Silo kérést küld a Silo projekt push-továbbítóján, majd az Apple vagy a Google szolgáltatásán keresztül. A továbbító soha nem kap címeket, üzenetszöveget vagy neveket. Az alkalmazás a saját szerveréről kéri le a tartalmat."
     }
   ],
-  "web.setup.choices.pushLabel": [
+  "web.setup.choices.pushRequired": [
     {
       "type": 0,
-      "value": "Mobilértesítések"
+      "value": "Döntse el, engedélyezi-e a telefonos és táblagépes értesítéseket."
+    }
+  ],
+  "web.setup.choices.pushTitle": [
+    {
+      "type": 0,
+      "value": "Engedélyezi a telefonos és táblagépes értesítéseket?"
     }
   ],
   "web.setup.choices.reload": [
@@ -181048,38 +181224,6 @@
       "value": "Média hozzáadása"
     }
   ],
-  "web.setup.media.add": [
-    {
-      "type": 6,
-      "value": "count",
-      "options": {
-        "one": {
-          "value": [
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": " könyvtár hozzáadása"
-            }
-          ]
-        },
-        "other": {
-          "value": [
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": " könyvtár hozzáadása"
-            }
-          ]
-        }
-      },
-      "offset": 0,
-      "pluralType": "cardinal"
-    }
-  ],
   "web.setup.media.addFailed": [
     {
       "type": 0,
@@ -181284,6 +181428,12 @@
       "value": "path"
     }
   ],
+  "web.setup.playback.about": [
+    {
+      "type": 0,
+      "value": "A legtöbb fájl változtatás nélkül lejátszható. Ha egy eszköz nem tud lejátszani egy fájlt, a Silo megtekintés közben átalakítja. Egy videokártya ezt jelentősen felgyorsítja."
+    }
+  ],
   "web.setup.playback.allow4kDescription": [
     {
       "type": 0,
@@ -181320,6 +181470,12 @@
       "value": "Hardver felismerése…"
     }
   ],
+  "web.setup.playback.downloadsDescription": [
+    {
+      "type": 0,
+      "value": "A felhasználók filmeket és sorozatokat menthetnek offline megtekintésre. A Silo kisebb vagy kompatibilisebb másolatot készít, ha egy eszköznek erre van szüksége."
+    }
+  ],
   "web.setup.playback.ffmpegPathDescription": [
     {
       "type": 0,
@@ -181346,6 +181502,252 @@
       "value": "További beállítások: Adminisztráció › Beállítások › Lejátszás."
     }
   ],
+  "web.setup.playback.fourK.about": [
+    {
+      "type": 0,
+      "value": "Nem minden eszköz tudja lejátszani a 4K-s fájlokat. Ezek megtekintés közbeni átalakítása a Silo legnagyobb terhelést jelentő feladata."
+    }
+  ],
+  "web.setup.playback.fourK.allow": [
+    {
+      "type": 0,
+      "value": "Engedélyezés"
+    }
+  ],
+  "web.setup.playback.fourK.deny": [
+    {
+      "type": 0,
+      "value": "Tiltás"
+    }
+  ],
+  "web.setup.playback.fourK.ifNot": [
+    {
+      "type": 0,
+      "value": "Ha nem engedélyezi, egy 4K-s fájl csak az azt támogató eszközökön játszható le, hacsak nincs alacsonyabb minőségű változata is."
+    }
+  ],
+  "web.setup.playback.fourK.required": [
+    {
+      "type": 0,
+      "value": "Válassza ki, hogy a Silo átalakíthatja-e a 4K-s videókat."
+    }
+  ],
+  "web.setup.playback.fourK.title": [
+    {
+      "type": 0,
+      "value": "Átalakíthatja a Silo a 4K-s videókat?"
+    }
+  ],
+  "web.setup.playback.fourK.withCard": [
+    {
+      "type": 0,
+      "value": "A videokártyával ez jól megoldható, ezért ajánlott engedélyezni."
+    }
+  ],
+  "web.setup.playback.fourK.withoutCard": [
+    {
+      "type": 0,
+      "value": "Videokártya nélkül a legtöbb szerver nem bírja a tempót, ezért a lejátszás megakadhat."
+    }
+  ],
+  "web.setup.playback.gpu.blockedTitle": [
+    {
+      "type": 0,
+      "value": "A Silo még nem tudja használni a(z) "
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": " videokártyát"
+    }
+  ],
+  "web.setup.playback.gpu.checking": [
+    {
+      "type": 0,
+      "value": "Videokártya keresése…"
+    }
+  ],
+  "web.setup.playback.gpu.decidedBody": [
+    {
+      "type": 0,
+      "value": "A lejátszási beállítások vagy az átkódolási csomópontok határozzák meg, hogyan alakítja át a Silo a videókat. Ezeket a kezdeti beállítás után az Admin területen módosíthatja."
+    }
+  ],
+  "web.setup.playback.gpu.decidedTitle": [
+    {
+      "type": 0,
+      "value": "A videóátalakítás már be van állítva"
+    }
+  ],
+  "web.setup.playback.gpu.errorHide": [
+    {
+      "type": 0,
+      "value": "Hiba elrejtése"
+    }
+  ],
+  "web.setup.playback.gpu.errorShow": [
+    {
+      "type": 0,
+      "value": "Hiba megjelenítése"
+    }
+  ],
+  "web.setup.playback.gpu.failedBody": [
+    {
+      "type": 0,
+      "value": "A Silo látja a videokártyát, de egy tesztátalakítás nem sikerült. Amíg ez nincs kijavítva, a Silo a processzoron alakítja át a videókat."
+    }
+  ],
+  "web.setup.playback.gpu.failedTitle": [
+    {
+      "type": 0,
+      "value": "A(z) "
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": " videokártya nem ment át a teszten"
+    }
+  ],
+  "web.setup.playback.gpu.failedTitleGeneric": [
+    {
+      "type": 0,
+      "value": "A videokártya nem ment át a teszten"
+    }
+  ],
+  "web.setup.playback.gpu.guide": [
+    {
+      "type": 0,
+      "value": "A teljes útmutató elolvasása"
+    }
+  ],
+  "web.setup.playback.gpu.noDriverBody": [
+    {
+      "type": 0,
+      "value": "A videokártya megtalálható ebben a szerverben, de az illesztőprogramja nem fut. Telepítse a(z) "
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": " illesztőprogramot a szerverre, majd indítsa újra a Silót."
+    }
+  ],
+  "web.setup.playback.gpu.noPermissionBody": [
+    {
+      "type": 0,
+      "value": "A videokártya megtalálható ebben a szerverben, de a fióknak, amelynek nevében a Silo fut, nincs engedélye a használatára."
+    }
+  ],
+  "web.setup.playback.gpu.noneBody": [
+    {
+      "type": 0,
+      "value": "A Silo a processzoron alakítja át a videókat. Ez működik, bár 4K esetén akadozhat. Ha a szerverben van videokártya, "
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "adjon hozzáférést a Silónak"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.setup.playback.gpu.noneTitle": [
+    {
+      "type": 0,
+      "value": "Nem található videokártya"
+    }
+  ],
+  "web.setup.playback.gpu.notSharedBody": [
+    {
+      "type": 0,
+      "value": "A videokártya megtalálható ebben a szerverben, de a Silo konténere nem fér hozzá."
+    }
+  ],
+  "web.setup.playback.gpu.readyBody": [
+    {
+      "type": 0,
+      "value": "A Silo lefuttatott egy tesztátalakítást, és a videók átalakításakor ezt a kártyát fogja használni."
+    }
+  ],
+  "web.setup.playback.gpu.readyTitle": [
+    {
+      "type": 0,
+      "value": "A(z) "
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": " videokártya használatra kész"
+    }
+  ],
+  "web.setup.playback.gpu.readyTitleGeneric": [
+    {
+      "type": 0,
+      "value": "A videokártya használatra kész"
+    }
+  ],
+  "web.setup.playback.gpu.stepCompose": [
+    {
+      "type": 0,
+      "value": "A docker-compose.yml fájlban távolítsa el a # jelet a következő sorok elől. Ha a sorok nincsenek ott, adja hozzá őket a Silo szolgáltatása alá:"
+    }
+  ],
+  "web.setup.playback.gpu.stepRestart": [
+    {
+      "type": 0,
+      "value": "Ugyanebben a mappában futtassa a következőt:"
+    }
+  ],
+  "web.setup.playback.gpu.stepToolkit": [
+    {
+      "type": 0,
+      "value": "Telepítse a szerverre az "
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "NVIDIA Container Toolkit"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " csomagot."
+    }
+  ],
+  "web.setup.playback.gpu.stepWait": [
+    {
+      "type": 0,
+      "value": "A Silo újraindul, és ez az oldal magától frissül."
+    }
+  ],
+  "web.setup.playback.gpu.unknownTitle": [
+    {
+      "type": 0,
+      "value": "A Silo nem tudta ellenőrizni, van-e videokártya"
+    }
+  ],
   "web.setup.playback.gpuToneMapAvailable": [
     {
       "type": 0,
@@ -181368,6 +181770,12 @@
     {
       "type": 0,
       "value": "Még nem található ellenőrzött hardveres tónusleképező; ha itt bekapcsolja, az nem okoz kárt."
+    }
+  ],
+  "web.setup.playback.heading": [
+    {
+      "type": 0,
+      "value": "Lejátszás beállítása"
     }
   ],
   "web.setup.playback.hwAccelDescription": [
@@ -181468,6 +181876,12 @@
       "value": "Fiók"
     }
   ],
+  "web.setup.progress.ai": [
+    {
+      "type": 0,
+      "value": "MI"
+    }
+  ],
   "web.setup.progress.choices": [
     {
       "type": 0,
@@ -181484,6 +181898,12 @@
     {
       "type": 0,
       "value": "Média"
+    }
+  ],
+  "web.setup.progress.playback": [
+    {
+      "type": 0,
+      "value": "Lejátszás"
     }
   ],
   "web.setup.rail.account": [
@@ -181552,6 +181972,18 @@
       "value": "Könyvtár hozzáadása"
     }
   ],
+  "web.setup.ready.addressAway": [
+    {
+      "type": 0,
+      "value": "Otthonon kívül"
+    }
+  ],
+  "web.setup.ready.addressHome": [
+    {
+      "type": 0,
+      "value": "Otthon"
+    }
+  ],
   "web.setup.ready.copied": [
     {
       "type": 0,
@@ -181568,6 +182000,12 @@
     {
       "type": 0,
       "value": "Telepítse a Silo-alkalmazást, adja meg ezt a címet, és jelentkezzen be az imént létrehozott fiókkal."
+    }
+  ],
+  "web.setup.ready.deviceBodyBoth": [
+    {
+      "type": 0,
+      "value": "Telepítse a Silo-alkalmazást, adja meg az egyik címet, és jelentkezzen be az imént létrehozott fiókkal."
     }
   ],
   "web.setup.ready.deviceLocalhost": [
@@ -181594,6 +182032,12 @@
     {
       "type": 0,
       "value": "Ugrás a Kezdőlapra"
+    }
+  ],
+  "web.setup.ready.ledeArriving": [
+    {
+      "type": 0,
+      "value": "A címek folyamatosan érkeznek, miközben a Silo letölti a posztereket. Már most elkezdheti a megtekintést."
     }
   ],
   "web.setup.ready.ledeDone": [
@@ -181626,6 +182070,12 @@
       "value": "Könyvtárak"
     }
   ],
+  "web.setup.ready.looking": [
+    {
+      "type": 0,
+      "value": "Címek keresése…"
+    }
+  ],
   "web.setup.ready.nextDownloads": [
     {
       "type": 0,
@@ -181650,6 +182100,12 @@
       "value": "A Silo nem talált ilyet, ezért a processzoron alakítja át a videót"
     }
   ],
+  "web.setup.ready.nextGraphicsWaiting": [
+    {
+      "type": 0,
+      "value": "Amíg nincs beállítva, a Silo a processzoron alakítja át a videókat"
+    }
+  ],
   "web.setup.ready.nextHistory": [
     {
       "type": 0,
@@ -181672,6 +182128,18 @@
     {
       "type": 0,
       "value": "Mindenki saját fiókot kaphat"
+    }
+  ],
+  "web.setup.ready.nextNotifications": [
+    {
+      "type": 0,
+      "value": "Értesítések beállítása"
+    }
+  ],
+  "web.setup.ready.nextNotificationsDetail": [
+    {
+      "type": 0,
+      "value": "E-mail, Discord, webhookok és böngészőértesítések"
     }
   ],
   "web.setup.ready.nextRemote": [
@@ -181744,16 +182212,80 @@
       "value": "Beolvasás…"
     }
   ],
-  "web.setup.ready.waitingForPosters": [
-    {
-      "type": 0,
-      "value": "A poszterek itt jelennek meg, ahogy a Silo megtalálja a címeket."
-    }
-  ],
   "web.setup.ready.watch": [
     {
       "type": 0,
       "value": "Megtekintés indítása"
+    }
+  ],
+  "web.setup.s3.body": [
+    {
+      "type": 0,
+      "value": "A Silo teszteli a bucketet, menti ezeket a beállításokat, és magától újraindul, majd a beállítás folytatódik. Ha S3-at szeretne, most válassza; a későbbi átállás a fájlok átmásolásával jár."
+    }
+  ],
+  "web.setup.s3.bucketHint": [
+    {
+      "type": 0,
+      "value": "Hagyja kikapcsolva a nyilvános hozzáférést. A Silo alapértelmezés szerint itt tárolja a privát fájlokat, és lejáró hivatkozásokat ad ki hozzájuk."
+    }
+  ],
+  "web.setup.s3.endpointHint": [
+    {
+      "type": 0,
+      "value": "A telefonok, TV-k és böngészők közvetlenül erről a címről töltik le a posztereket. Ne használjon olyan címet, amelyet csak ez a szerver ér el."
+    }
+  ],
+  "web.setup.s3.folderHint": [
+    {
+      "type": 0,
+      "value": "Nem kötelező. A Silo ezen belül létrehoz egy mappát a grafikáknak és egyet a privát fájloknak, vagy ha üresen hagyja, a bucket legfelső szintjén."
+    }
+  ],
+  "web.setup.s3.keysRequired": [
+    {
+      "type": 0,
+      "value": "Adja meg a hozzáférési kulcsot és a titkos kulcsot."
+    }
+  ],
+  "web.setup.s3.more": [
+    {
+      "type": 0,
+      "value": "További lehetőségek"
+    }
+  ],
+  "web.setup.s3.privateBucket": [
+    {
+      "type": 0,
+      "value": "Bucket a privát fájlokhoz"
+    }
+  ],
+  "web.setup.s3.privateBucketHint": [
+    {
+      "type": 0,
+      "value": "Profilképekhez és hibajelentésekhez; akkor szükséges, ha a fő bucketet bárki olvashatja. Ha üresen hagyja, ezek a saját mappájukban maradnak ugyanabban a bucketben."
+    }
+  ],
+  "web.setup.s3.privateFailed": [
+    {
+      "type": 0,
+      "value": "A privát fájlok bucketjének tesztje sikertelen: "
+    },
+    {
+      "type": 1,
+      "value": "message"
+    }
+  ],
+  "web.setup.s3.submit": [
+    {
+      "type": 0,
+      "value": "S3 tesztelése és használata"
+    }
+  ],
+  "web.setup.s3.title": [
+    {
+      "type": 0,
+      "value": "Grafikák mentése S3-ba"
     }
   ],
   "web.setup.server.footnote": [

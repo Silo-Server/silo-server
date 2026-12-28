@@ -18,6 +18,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/access"
 	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/embeddingvectors"
+	"github.com/Silo-Server/silo-server/internal/models"
 )
 
 func ensureCanonicalDimensions(vec []float32) ([]float32, error) {
@@ -191,6 +192,7 @@ const (
 type Repo struct {
 	pool        *pgxpool.Pool
 	titleCounts *titleCountCache
+	keywords    *keywordCounts
 	topGenre    topGenreCache
 	tasteSeed   *catalog.IDListCache
 }
@@ -200,6 +202,7 @@ func NewRepo(pool *pgxpool.Pool) *Repo {
 	return &Repo{
 		pool:        pool,
 		titleCounts: newTitleCountCache(),
+		keywords:    &keywordCounts{},
 		tasteSeed:   catalog.NewIDListCache(5*time.Minute, 128*tasteSeedPoolSize),
 	}
 }
@@ -661,6 +664,28 @@ func (r *Repo) GetCandidateDetails(ctx context.Context, itemIDs []string) (map[s
 	return result, rows.Err()
 }
 
+// TopDirectors returns up to limit names credited as director on the most of
+// itemIDs, most titles first, ties by name. Two people of one name count as
+// one, since only the name is shown.
+func (r *Repo) TopDirectors(ctx context.Context, itemIDs []string, limit int) ([]string, error) {
+	rows, err := r.pool.Query(ctx, `
+		SELECT p.name
+		FROM   item_people ip
+		JOIN   people p ON p.id = ip.person_id
+		WHERE  ip.content_id = ANY($1) AND ip.kind = $2
+		GROUP  BY p.name
+		ORDER  BY COUNT(DISTINCT ip.content_id) DESC, p.name
+		LIMIT  $3`, itemIDs, models.PersonKindDirector, limit)
+	if err != nil {
+		return nil, fmt.Errorf("top directors: %w", err)
+	}
+	names, err := pgx.AppendRows([]string{}, rows, pgx.RowTo[string])
+	if err != nil {
+		return nil, fmt.Errorf("top directors: %w", err)
+	}
+	return names, nil
+}
+
 // FindTasteProfileCandidates returns full-library discover candidates for a
 // user's taste-profile embedding: matched titles of recommendableMediaTypes,
 // optionally constrained to items sharing at least one selected genre and to
@@ -1063,25 +1088,31 @@ func (r *Repo) Now(ctx context.Context) (time.Time, error) {
 	return now, nil
 }
 
-// UpsertTasteProfile stores or updates a user's precomputed taste profile.
+// UpsertTasteProfile stores or updates a user's precomputed taste profile: its
+// vector and the terms ranked beside it.
 // updatedAt is when the refresh that built it started reading signals, so a
 // stale mark written after that stays newer than the profile.
-func (r *Repo) UpsertTasteProfile(ctx context.Context, userID int, profileID string, embedding []float32, signalCounts map[string]int, maxContentRating string, updatedAt time.Time) error {
+func (r *Repo) UpsertTasteProfile(ctx context.Context, userID int, profileID string, embedding []float32, terms tasteTerms, signalCounts map[string]int, maxContentRating string, updatedAt time.Time) error {
 	countsJSON, err := json.Marshal(signalCounts)
 	if err != nil {
 		return fmt.Errorf("marshaling signal counts: %w", err)
 	}
+	termsJSON, err := json.Marshal(terms)
+	if err != nil {
+		return fmt.Errorf("marshaling taste terms: %w", err)
+	}
 
 	_, err = r.pool.Exec(ctx, `
 		INSERT INTO user_taste_profiles
-			(user_id, profile_id, embedding, signal_counts, max_content_rating, updated_at)
-		VALUES ($1, $2, $3, $4, $5, $6)
+			(user_id, profile_id, embedding, signal_counts, max_content_rating, updated_at, taste_terms)
+		VALUES ($1, $2, $3, $4, $5, $6, $7)
 		ON CONFLICT (user_id, profile_id) DO UPDATE
 			SET embedding          = EXCLUDED.embedding,
+			    taste_terms        = EXCLUDED.taste_terms,
 			    signal_counts      = EXCLUDED.signal_counts,
 			    max_content_rating = EXCLUDED.max_content_rating,
 			    updated_at         = EXCLUDED.updated_at
-	`, userID, profileID, pgvector.NewVector(embedding), countsJSON, maxContentRating, updatedAt)
+	`, userID, profileID, pgvector.NewVector(embedding), countsJSON, maxContentRating, updatedAt, termsJSON)
 	if err != nil {
 		return fmt.Errorf("upsert taste profile for user %d profile %s: %w", userID, profileID, err)
 	}
@@ -1094,6 +1125,7 @@ func (r *Repo) UpsertTasteProfile(ctx context.Context, userID int, profileID str
 const clearTasteVectorQuery = `
 		UPDATE user_taste_profiles
 		SET    embedding          = NULL,
+		       taste_terms        = DEFAULT,
 		       signal_counts      = $3,
 		       max_content_rating = $4,
 		       updated_at         = $5
@@ -1107,6 +1139,7 @@ const createClearedTasteProfileQuery = `
 		VALUES ($1, $2, NULL, $3, $4, $5)
 		ON CONFLICT (user_id, profile_id) DO UPDATE
 			SET embedding          = NULL,
+			    taste_terms        = DEFAULT,
 			    signal_counts      = EXCLUDED.signal_counts,
 			    max_content_rating = EXCLUDED.max_content_rating,
 			    updated_at         = EXCLUDED.updated_at`

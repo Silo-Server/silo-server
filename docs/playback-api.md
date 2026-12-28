@@ -419,7 +419,7 @@ validation_failed` at `header.x-profile-id`.
 ## Watch Companion
 
 The Watch Companion shows what a viewer needs while watching. It follows the
-`watch_companion.enabled` server setting, off by default and applied without a restart. The `/api/v2/watch/` reads and the recap request below
+`understory.enabled` server setting, off by default and applied without a restart. The `/api/v2/watch/` reads and the recap request below
 answer `503 dependency_unavailable` with `Retry-After` when the database cannot answer for a
 passing reason, such as a lost connection or a timeout.
 

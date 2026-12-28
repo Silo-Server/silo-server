@@ -13,12 +13,12 @@ type settingRow struct {
 
 func (r *settingRow) Get(context.Context, string) (string, error) { return r.value, r.err }
 
-// TestStoredWatchCompanionEnabledFollowsTheRow: the consent check sees a save at
+// TestStoredUnderstoryEnabledFollowsTheRow: the consent check sees a save at
 // once, a switch nobody has set is off, and a setting that cannot be read is an
 // error and never on.
-func TestStoredWatchCompanionEnabledFollowsTheRow(t *testing.T) {
+func TestStoredUnderstoryEnabledFollowsTheRow(t *testing.T) {
 	row := &settingRow{}
-	enabled := storedWatchCompanionEnabled(row)
+	enabled := storedUnderstoryEnabled(row)
 	for _, tc := range []struct {
 		row     settingRow
 		want    bool

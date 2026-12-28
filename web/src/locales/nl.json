@@ -27195,7 +27195,7 @@
   "web.admin.common.libraryEditor.advanced.dialogueAskWithProviderDescription": [
     {
       "type": 0,
-      "value": "Wanneer iemand een aflevering start, een aflevering of film pauzeert of Catch me up opent, stuurt Silo ondertiteltekst van die titel en van de eerdere afleveringen die worden samengevat, plus de beschrijvingen van die afleveringen, naar de tekstprovider die in AI-services is ingesteld (nu "
+      "value": "Staat AI-samenvattingen en -antwoorden toe voor deze bibliotheek. Als kijkers kijken of Understory gebruiken, stuurt Silo ondertiteltekst, beschrijvingen van afleveringen en hun vragen naar "
     },
     {
       "type": 1,
@@ -27203,39 +27203,19 @@
     },
     {
       "type": 0,
-      "value": "). Silo schrijft samenvattingen, vertaalt ze naar de apptaal van de kijker en slaat ze op deze server op. Als een kijker een vraag stelt in Ask, stuurt Silo de vraag en de ondertiteltekst tot het punt waar de kijker in die titel is, en van de eerdere afleveringen, naar dezelfde provider. Silo slaat de vraag en het antwoord niet op. Just said werkt ook zonder dit."
+      "value": "."
     }
   ],
   "web.admin.common.libraryEditor.advanced.dialogueAskWithProviderUnnamedDescription": [
     {
       "type": 0,
-      "value": "Wanneer iemand een aflevering start, een aflevering of film pauzeert of Catch me up opent, stuurt Silo ondertiteltekst van die titel en van de eerdere afleveringen die worden samengevat, plus de beschrijvingen van die afleveringen, naar de tekstprovider die in AI-services is ingesteld. Silo schrijft samenvattingen, vertaalt ze naar de apptaal van de kijker en slaat ze op deze server op. Als een kijker een vraag stelt in Ask, stuurt Silo de vraag en de ondertiteltekst tot het punt waar de kijker in die titel is, en van de eerdere afleveringen, naar dezelfde provider. Silo slaat de vraag en het antwoord niet op. Just said werkt ook zonder dit."
+      "value": "Staat AI-samenvattingen en -antwoorden toe voor deze bibliotheek. Als kijkers kijken of Understory gebruiken, stuurt Silo ondertiteltekst, beschrijvingen van afleveringen en hun vragen naar de tekstprovider die in AI-services is ingesteld."
     }
   ],
   "web.admin.common.libraryEditor.advanced.dialogueProcessing": [
     {
       "type": 0,
-      "value": "Dialogen verwerken"
-    }
-  ],
-  "web.admin.common.libraryEditor.advanced.dialogueProcessingDescription": [
-    {
-      "type": 0,
-      "value": "Als iemand een aflevering start, een aflevering of film pauzeert of Bijpraten opent, stuurt Silo ondertiteltekst van die titel en van de eerdere afleveringen die worden samengevat, plus de beschrijvingen van die afleveringen, naar de tekstprovider die in AI-services is ingesteld (nu "
-    },
-    {
-      "type": 1,
-      "value": "provider"
-    },
-    {
-      "type": 0,
-      "value": "). Silo schrijft samenvattingen, vertaalt ze naar de apptaal van de kijker en slaat ze op deze server op. Net gezegd werkt ook zonder deze optie."
-    }
-  ],
-  "web.admin.common.libraryEditor.advanced.dialogueProcessingDescriptionNoProvider": [
-    {
-      "type": 0,
-      "value": "Als iemand een aflevering start, een aflevering of film pauzeert of Bijpraten opent, stuurt Silo ondertiteltekst van die titel en van de eerdere afleveringen die worden samengevat, plus de beschrijvingen van die afleveringen, naar de tekstprovider die in AI-services is ingesteld. Silo schrijft samenvattingen, vertaalt ze naar de apptaal van de kijker en slaat ze op deze server op. Net gezegd werkt ook zonder deze optie."
+      "value": "Understory"
     }
   ],
   "web.admin.common.libraryEditor.advanced.dialogueProcessingNoProviderEnabled": [
@@ -49770,13 +49750,13 @@
   "web.admin.insights.ai.feature.dialogueAsk": [
     {
       "type": 0,
-      "value": "Watch Companion Ask"
+      "value": "Understory-vragen"
     }
   ],
   "web.admin.insights.ai.feature.dialogueRecap": [
     {
       "type": 0,
-      "value": "Watch Companion-samenvattingen"
+      "value": "Understory-samenvattingen"
     }
   ],
   "web.admin.insights.ai.feature.embeddings": [
@@ -70217,7 +70197,7 @@
   "web.admin.settings.ai.companionModel.title": [
     {
       "type": 0,
-      "value": "Watch Companion-model"
+      "value": "Understory-model"
     }
   ],
   "web.admin.settings.ai.embeddingProvider.connect": [
@@ -70308,6 +70288,12 @@
       "value": "Zet op aanvraag een bestaand ondertitelspoor om naar een andere taal."
     }
   ],
+  "web.admin.settings.ai.features.understory": [
+    {
+      "type": 0,
+      "value": "Understory"
+    }
+  ],
   "web.admin.settings.ai.features.viewerTranslation": [
     {
       "type": 0,
@@ -70341,7 +70327,7 @@
   "web.admin.settings.ai.features.watchCompanionDescription": [
     {
       "type": 0,
-      "value": "Geeft kijkers “Net gezegd” in de speler voor de laatst uitgesproken regels, zonder AI. Samenvattingen en vragen via “Vragen” vereisen daarnaast het tekstmodel en dat “Dialogen verwerken” aan staat in de instellingen van elke bibliotheek."
+      "value": "Toont samenvattingen van het verhaal, de laatst uitgesproken regels en antwoorden op vragen. Gebruikt AI alleen in bibliotheken waar Understory ook aan staat."
     }
   ],
   "web.admin.settings.ai.jobs.embeddings": [
@@ -78832,6 +78818,16 @@
     {
       "type": 0,
       "value": ")."
+    }
+  ],
+  "web.admin.settings.playback.hwAccel.outOfReach": [
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": "-videokaart gevonden, maar Silo kan deze niet gebruiken."
     }
   ],
   "web.admin.settings.playback.hwAccel.software": [
@@ -159860,6 +159856,30 @@
       "value": "Transcoderen"
     }
   ],
+  "web.player.info.diskBuffer": [
+    {
+      "type": 0,
+      "value": "Schijfbuffer"
+    }
+  ],
+  "web.player.info.diskBufferValue": [
+    {
+      "type": 1,
+      "value": "size"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": " vooruit"
+    }
+  ],
   "web.player.info.droppedFrames": [
     {
       "type": 0,
@@ -174854,6 +174874,24 @@
       "value": "Alleen in deze browser opgeslagen. Andere browsers en apps houden hun eigen keuze."
     }
   ],
+  "web.settings.playback.browser.diskBufferDescription": [
+    {
+      "type": 0,
+      "value": "Houd een videobuffer op schijf bij, zodat spoelen daarbinnen sneller gaat en het afspelen doorgaat als je verbinding trager wordt of wegvalt. De buffer wordt gewist wanneer het afspelen stopt, en sommige bestanden bufferen minder of gebruiken hem niet. Geldt vanaf de volgende video die je start."
+    }
+  ],
+  "web.settings.playback.browser.diskBufferLabel": [
+    {
+      "type": 0,
+      "value": "Schijfbuffer"
+    }
+  ],
+  "web.settings.playback.browser.diskBufferOff": [
+    {
+      "type": 0,
+      "value": "Uit"
+    }
+  ],
   "web.settings.playback.browser.title": [
     {
       "type": 0,
@@ -179992,10 +180030,126 @@
       "value": "Maak het beheerdersaccount aan"
     }
   ],
+  "web.setup.ai.descriptionsDescription": [
+    {
+      "type": 0,
+      "value": "Voegt een knop Vertalen toe aan titelpagina’s als een beschrijving niet in de taal van de kijker is."
+    }
+  ],
+  "web.setup.ai.finishAnyway": [
+    {
+      "type": 0,
+      "value": "Voltooien zonder te wachten"
+    }
+  ],
+  "web.setup.ai.lede": [
+    {
+      "type": 0,
+      "value": "Koppel OpenAI, Gemini of een provider die je zelf draait, zoals Ollama, en kies waarvoor Silo die gebruikt. Deze stap is optioneel; je kunt dit later instellen of wijzigen in Admin."
+    }
+  ],
+  "web.setup.ai.modelRequired": [
+    {
+      "type": 0,
+      "value": "Kies een model."
+    }
+  ],
+  "web.setup.ai.modelsTitle": [
+    {
+      "type": 0,
+      "value": "Te gebruiken modellen"
+    }
+  ],
+  "web.setup.ai.providerNone": [
+    {
+      "type": 0,
+      "value": "Geen provider gekoppeld. Je kunt de installatie ook zonder voltooien."
+    }
+  ],
+  "web.setup.ai.providerTitle": [
+    {
+      "type": 0,
+      "value": "AI-provider"
+    }
+  ],
+  "web.setup.ai.recommendationsDescription": [
+    {
+      "type": 0,
+      "value": "Stelt titels voor op basis van wat iedereen kijkt, ’s nachts voorbereid. De provider krijgt van elke titel de naam, genres, cast en beschrijving, niet wie wat heeft gekeken."
+    }
+  ],
+  "web.setup.ai.removeProvider": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " verwijderen"
+    }
+  ],
+  "web.setup.ai.restartNote": [
+    {
+      "type": 0,
+      "value": "Silo start een paar seconden opnieuw op als de installatie klaar is. Een lopende scan gaat daarna verder."
+    }
+  ],
+  "web.setup.ai.restartingBody": [
+    {
+      "type": 0,
+      "value": "Silo start opnieuw op om je instellingen toe te passen. De installatie wordt voltooid zodra Silo terug is."
+    }
+  ],
+  "web.setup.ai.restartingTitle": [
+    {
+      "type": 0,
+      "value": "Je instellingen worden toegepast"
+    }
+  ],
+  "web.setup.ai.title": [
+    {
+      "type": 0,
+      "value": "AI-functies"
+    }
+  ],
+  "web.setup.choices.addressHint": [
+    {
+      "type": 0,
+      "value": "Voor links in uitnodigingen, e-mails en meldingen, of laat leeg als je alleen thuis kijkt. Dit stelt Silo niet open voor internet; dat doet je domein of reverse proxy."
+    }
+  ],
+  "web.setup.choices.addressInvalid": [
+    {
+      "type": 0,
+      "value": "Voer een volledig adres in, zoals https://silo.example.com."
+    }
+  ],
+  "web.setup.choices.addressLabel": [
+    {
+      "type": 0,
+      "value": "Webadres buitenshuis"
+    }
+  ],
+  "web.setup.choices.addressUse": [
+    {
+      "type": 1,
+      "value": "address"
+    },
+    {
+      "type": 0,
+      "value": " gebruiken"
+    }
+  ],
   "web.setup.choices.finish": [
     {
       "type": 0,
       "value": "Installatie voltooien"
+    }
+  ],
+  "web.setup.choices.jellyfinDescription": [
+    {
+      "type": 0,
+      "value": "Apps voor Jellyfin, zoals Infuse en Swiftfin, kunnen inloggen bij Silo en ervan afspelen. Standaard aan; de eigen apps van Silo hebben dit niet nodig."
     }
   ],
   "web.setup.choices.lede": [
@@ -180022,16 +180176,34 @@
       "value": "Intro’s en aftiteling overslaan"
     }
   ],
+  "web.setup.choices.pushAllow": [
+    {
+      "type": 0,
+      "value": "Toestaan"
+    }
+  ],
+  "web.setup.choices.pushDeny": [
+    {
+      "type": 0,
+      "value": "Niet toestaan"
+    }
+  ],
   "web.setup.choices.pushDescription": [
     {
       "type": 0,
-      "value": "Stuurt meldingen naar de iOS- en Android-apps via de relayservice van Silo."
+      "value": "Om de iOS- en Android-apps te bereiken, stuurt Silo een verzoek via de pushrelay van het Silo-project en daarna via Apple of Google. De relay ontvangt nooit titels, berichttekst of namen. De app haalt de inhoud op van je eigen server."
     }
   ],
-  "web.setup.choices.pushLabel": [
+  "web.setup.choices.pushRequired": [
     {
       "type": 0,
-      "value": "Mobiele meldingen"
+      "value": "Kies of je meldingen op telefoon en tablet wilt toestaan."
+    }
+  ],
+  "web.setup.choices.pushTitle": [
+    {
+      "type": 0,
+      "value": "Meldingen op telefoon en tablet toestaan?"
     }
   ],
   "web.setup.choices.reload": [
@@ -180550,38 +180722,6 @@
       "value": "Voeg je media toe"
     }
   ],
-  "web.setup.media.add": [
-    {
-      "type": 6,
-      "value": "count",
-      "options": {
-        "one": {
-          "value": [
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": " bibliotheek toevoegen"
-            }
-          ]
-        },
-        "other": {
-          "value": [
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": " bibliotheken toevoegen"
-            }
-          ]
-        }
-      },
-      "offset": 0,
-      "pluralType": "cardinal"
-    }
-  ],
   "web.setup.media.addFailed": [
     {
       "type": 0,
@@ -180790,6 +180930,12 @@
       "value": " gebruiken"
     }
   ],
+  "web.setup.playback.about": [
+    {
+      "type": 0,
+      "value": "De meeste bestanden worden afgespeeld zoals ze zijn. Als een apparaat een bestand niet kan afspelen, zet Silo het om terwijl je kijkt. Een videokaart maakt dat veel sneller."
+    }
+  ],
   "web.setup.playback.allow4kDescription": [
     {
       "type": 0,
@@ -180826,6 +180972,12 @@
       "value": "Hardware detecteren…"
     }
   ],
+  "web.setup.playback.downloadsDescription": [
+    {
+      "type": 0,
+      "value": "Gebruikers kunnen films en series opslaan om offline te kijken. Silo maakt een kleinere of beter compatibele kopie als een apparaat die nodig heeft."
+    }
+  ],
   "web.setup.playback.ffmpegPathDescription": [
     {
       "type": 0,
@@ -180852,6 +181004,252 @@
       "value": "Meer in Beheer › Instellingen › Afspelen."
     }
   ],
+  "web.setup.playback.fourK.about": [
+    {
+      "type": 0,
+      "value": "Niet elk apparaat kan 4K-bestanden afspelen. Ze omzetten terwijl je kijkt, is het zwaarste werk dat Silo doet."
+    }
+  ],
+  "web.setup.playback.fourK.allow": [
+    {
+      "type": 0,
+      "value": "Toestaan"
+    }
+  ],
+  "web.setup.playback.fourK.deny": [
+    {
+      "type": 0,
+      "value": "Niet toestaan"
+    }
+  ],
+  "web.setup.playback.fourK.ifNot": [
+    {
+      "type": 0,
+      "value": "Als je het niet toestaat, wordt een 4K-bestand alleen afgespeeld op apparaten die het ondersteunen, tenzij je ook een versie van lagere kwaliteit hebt."
+    }
+  ],
+  "web.setup.playback.fourK.required": [
+    {
+      "type": 0,
+      "value": "Kies of Silo 4K-video mag omzetten."
+    }
+  ],
+  "web.setup.playback.fourK.title": [
+    {
+      "type": 0,
+      "value": "Silo 4K-video laten omzetten?"
+    }
+  ],
+  "web.setup.playback.fourK.withCard": [
+    {
+      "type": 0,
+      "value": "Met je videokaart is dit goed te doen, dus toestaan wordt aanbevolen."
+    }
+  ],
+  "web.setup.playback.fourK.withoutCard": [
+    {
+      "type": 0,
+      "value": "Zonder videokaart kunnen de meeste servers het niet bijhouden, waardoor het afspelen kan stilvallen."
+    }
+  ],
+  "web.setup.playback.gpu.blockedTitle": [
+    {
+      "type": 0,
+      "value": "Silo kan je "
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": "-videokaart nog niet gebruiken"
+    }
+  ],
+  "web.setup.playback.gpu.checking": [
+    {
+      "type": 0,
+      "value": "Zoeken naar een videokaart…"
+    }
+  ],
+  "web.setup.playback.gpu.decidedBody": [
+    {
+      "type": 0,
+      "value": "Je afspeelinstellingen of transcodeernodes bepalen hoe Silo video omzet. Je kunt ze na het instellen wijzigen in Beheer."
+    }
+  ],
+  "web.setup.playback.gpu.decidedTitle": [
+    {
+      "type": 0,
+      "value": "Videoconversie is al ingesteld"
+    }
+  ],
+  "web.setup.playback.gpu.errorHide": [
+    {
+      "type": 0,
+      "value": "Fout verbergen"
+    }
+  ],
+  "web.setup.playback.gpu.errorShow": [
+    {
+      "type": 0,
+      "value": "Fout tonen"
+    }
+  ],
+  "web.setup.playback.gpu.failedBody": [
+    {
+      "type": 0,
+      "value": "Silo ziet de kaart wel, maar een testconversie is mislukt. Tot dat is opgelost, zet Silo video om op de processor."
+    }
+  ],
+  "web.setup.playback.gpu.failedTitle": [
+    {
+      "type": 0,
+      "value": "Je "
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": "-videokaart heeft de test niet doorstaan"
+    }
+  ],
+  "web.setup.playback.gpu.failedTitleGeneric": [
+    {
+      "type": 0,
+      "value": "Je videokaart heeft de test niet doorstaan"
+    }
+  ],
+  "web.setup.playback.gpu.guide": [
+    {
+      "type": 0,
+      "value": "Volledige handleiding lezen"
+    }
+  ],
+  "web.setup.playback.gpu.noDriverBody": [
+    {
+      "type": 0,
+      "value": "De kaart zit in deze server, maar de driver draait niet. Installeer de "
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": "-driver op de server en start Silo daarna opnieuw."
+    }
+  ],
+  "web.setup.playback.gpu.noPermissionBody": [
+    {
+      "type": 0,
+      "value": "De kaart zit in deze server, maar het account waaronder Silo draait, mag hem niet gebruiken."
+    }
+  ],
+  "web.setup.playback.gpu.noneBody": [
+    {
+      "type": 0,
+      "value": "Silo zet video om op de processor. Dat werkt, al kan 4K moeizaam gaan. Als deze server een videokaart heeft, "
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "geef Silo er dan toegang toe"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.setup.playback.gpu.noneTitle": [
+    {
+      "type": 0,
+      "value": "Geen videokaart gevonden"
+    }
+  ],
+  "web.setup.playback.gpu.notSharedBody": [
+    {
+      "type": 0,
+      "value": "De kaart zit in deze server, maar de container van Silo heeft er geen toegang toe."
+    }
+  ],
+  "web.setup.playback.gpu.readyBody": [
+    {
+      "type": 0,
+      "value": "Silo heeft een testconversie uitgevoerd en gebruikt de kaart bij het omzetten van video."
+    }
+  ],
+  "web.setup.playback.gpu.readyTitle": [
+    {
+      "type": 0,
+      "value": "Je "
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": "-videokaart is klaar voor gebruik"
+    }
+  ],
+  "web.setup.playback.gpu.readyTitleGeneric": [
+    {
+      "type": 0,
+      "value": "Je videokaart is klaar voor gebruik"
+    }
+  ],
+  "web.setup.playback.gpu.stepCompose": [
+    {
+      "type": 0,
+      "value": "Verwijder in docker-compose.yml de # voor deze regels. Staan ze er niet, voeg ze dan toe onder de service van Silo:"
+    }
+  ],
+  "web.setup.playback.gpu.stepRestart": [
+    {
+      "type": 0,
+      "value": "Voer in dezelfde map uit:"
+    }
+  ],
+  "web.setup.playback.gpu.stepToolkit": [
+    {
+      "type": 0,
+      "value": "Installeer de "
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "NVIDIA Container Toolkit"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " op de server."
+    }
+  ],
+  "web.setup.playback.gpu.stepWait": [
+    {
+      "type": 0,
+      "value": "Silo start opnieuw en deze pagina wordt vanzelf bijgewerkt."
+    }
+  ],
+  "web.setup.playback.gpu.unknownTitle": [
+    {
+      "type": 0,
+      "value": "Silo kon niet controleren of er een videokaart is"
+    }
+  ],
   "web.setup.playback.gpuToneMapAvailable": [
     {
       "type": 0,
@@ -180874,6 +181272,12 @@
     {
       "type": 0,
       "value": "Nog geen gevalideerde hardware-tonemapper gevonden; inschakelen kan hier geen kwaad."
+    }
+  ],
+  "web.setup.playback.heading": [
+    {
+      "type": 0,
+      "value": "Afspelen instellen"
     }
   ],
   "web.setup.playback.hwAccelDescription": [
@@ -180974,6 +181378,12 @@
       "value": "Account"
     }
   ],
+  "web.setup.progress.ai": [
+    {
+      "type": 0,
+      "value": "AI"
+    }
+  ],
   "web.setup.progress.choices": [
     {
       "type": 0,
@@ -180990,6 +181400,12 @@
     {
       "type": 0,
       "value": "Media"
+    }
+  ],
+  "web.setup.progress.playback": [
+    {
+      "type": 0,
+      "value": "Afspelen"
     }
   ],
   "web.setup.rail.account": [
@@ -181058,6 +181474,18 @@
       "value": "Bibliotheek toevoegen"
     }
   ],
+  "web.setup.ready.addressAway": [
+    {
+      "type": 0,
+      "value": "Buitenshuis"
+    }
+  ],
+  "web.setup.ready.addressHome": [
+    {
+      "type": 0,
+      "value": "Thuis"
+    }
+  ],
   "web.setup.ready.copied": [
     {
       "type": 0,
@@ -181074,6 +181502,12 @@
     {
       "type": 0,
       "value": "Installeer de Silo-app, voer dit adres in en log in met het account dat je net hebt aangemaakt."
+    }
+  ],
+  "web.setup.ready.deviceBodyBoth": [
+    {
+      "type": 0,
+      "value": "Installeer de Silo-app, voer een van deze adressen in en log in met het account dat je net hebt aangemaakt."
     }
   ],
   "web.setup.ready.deviceLocalhost": [
@@ -181100,6 +181534,12 @@
     {
       "type": 0,
       "value": "Naar Home"
+    }
+  ],
+  "web.setup.ready.ledeArriving": [
+    {
+      "type": 0,
+      "value": "Er komen titels binnen terwijl Silo posters ophaalt. Je kunt nu al gaan kijken."
     }
   ],
   "web.setup.ready.ledeDone": [
@@ -181132,6 +181572,12 @@
       "value": "Je bibliotheken"
     }
   ],
+  "web.setup.ready.looking": [
+    {
+      "type": 0,
+      "value": "Op zoek naar je titels…"
+    }
+  ],
   "web.setup.ready.nextDownloads": [
     {
       "type": 0,
@@ -181156,6 +181602,12 @@
       "value": "Silo heeft er geen gevonden en zet video dus om op de processor"
     }
   ],
+  "web.setup.ready.nextGraphicsWaiting": [
+    {
+      "type": 0,
+      "value": "Tot de kaart is ingesteld, zet Silo video om op de processor"
+    }
+  ],
   "web.setup.ready.nextHistory": [
     {
       "type": 0,
@@ -181178,6 +181630,18 @@
     {
       "type": 0,
       "value": "Geef iedereen een eigen account"
+    }
+  ],
+  "web.setup.ready.nextNotifications": [
+    {
+      "type": 0,
+      "value": "Meldingen instellen"
+    }
+  ],
+  "web.setup.ready.nextNotificationsDetail": [
+    {
+      "type": 0,
+      "value": "E-mail, Discord, webhooks en browsermeldingen"
     }
   ],
   "web.setup.ready.nextRemote": [
@@ -181250,16 +181714,80 @@
       "value": "Scannen…"
     }
   ],
-  "web.setup.ready.waitingForPosters": [
-    {
-      "type": 0,
-      "value": "Posters verschijnen hier zodra Silo je titels vindt."
-    }
-  ],
   "web.setup.ready.watch": [
     {
       "type": 0,
       "value": "Beginnen met kijken"
+    }
+  ],
+  "web.setup.s3.body": [
+    {
+      "type": 0,
+      "value": "Silo test de bucket, slaat deze instellingen op en start vanzelf opnieuw op, waarna de installatie verdergaat. Kies nu voor S3 als je dat wilt; later overstappen betekent de bestanden kopiëren."
+    }
+  ],
+  "web.setup.s3.bucketHint": [
+    {
+      "type": 0,
+      "value": "Laat openbare toegang uit. Silo bewaart hier standaard privébestanden en deelt links uit die verlopen."
+    }
+  ],
+  "web.setup.s3.endpointHint": [
+    {
+      "type": 0,
+      "value": "Telefoons, tv’s en browsers downloaden posters rechtstreeks van dit adres. Gebruik geen adres dat alleen deze server kan bereiken."
+    }
+  ],
+  "web.setup.s3.folderHint": [
+    {
+      "type": 0,
+      "value": "Optioneel. Silo maakt hierin een map voor artwork en een voor privébestanden, of bovenaan de bucket als je dit leeg laat."
+    }
+  ],
+  "web.setup.s3.keysRequired": [
+    {
+      "type": 0,
+      "value": "Voer de toegangssleutel en de geheime sleutel in."
+    }
+  ],
+  "web.setup.s3.more": [
+    {
+      "type": 0,
+      "value": "Meer opties"
+    }
+  ],
+  "web.setup.s3.privateBucket": [
+    {
+      "type": 0,
+      "value": "Bucket voor privébestanden"
+    }
+  ],
+  "web.setup.s3.privateBucketHint": [
+    {
+      "type": 0,
+      "value": "Voor profielfoto’s en probleemmeldingen; nodig als iedereen de hoofdbucket kan lezen. Laat leeg om ze in een eigen map in dezelfde bucket te bewaren."
+    }
+  ],
+  "web.setup.s3.privateFailed": [
+    {
+      "type": 0,
+      "value": "Test van de bucket voor privébestanden mislukt: "
+    },
+    {
+      "type": 1,
+      "value": "message"
+    }
+  ],
+  "web.setup.s3.submit": [
+    {
+      "type": 0,
+      "value": "S3 testen en gebruiken"
+    }
+  ],
+  "web.setup.s3.title": [
+    {
+      "type": 0,
+      "value": "Artwork opslaan in S3"
     }
   ],
   "web.setup.server.footnote": [
