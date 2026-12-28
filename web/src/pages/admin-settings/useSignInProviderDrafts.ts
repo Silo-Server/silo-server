@@ -319,6 +319,7 @@ export function useSignInProviderDrafts(installations: PluginInstallation[] | un
     layoutOf,
     valuesOf,
     draftOf,
+    providerDraftOf: (installation: PluginInstallation) => drafts[installation.id],
     setField,
     toggleClearSecret,
     autoProvisionOf,

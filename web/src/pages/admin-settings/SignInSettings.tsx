@@ -418,6 +418,7 @@ export default function SignInSettings() {
               failed={installations.isError}
               drafts={drafts}
               localLoginOn={form.getPersistedValue(LOCAL_LOGIN_KEY) !== "false"}
+              emailMatchOn={emailMatchOn}
               publicUrlSet={publicUrlSet}
               connectionTestServed={caps?.connection_test === true}
             />
