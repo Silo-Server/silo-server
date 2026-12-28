@@ -73,8 +73,32 @@ func TestResolveInsightsWindowMidnightDST(t *testing.T) {
 	}
 }
 
-func TestAdminInsightsLegacyTimezoneAliasDB(t *testing.T) {
-	pool := insightsTestPool(t)
+func TestResolveInsightsWindowLegacyTimezoneAlias(t *testing.T) {
+	now := time.Date(2026, 12, 28, 2, 35, 51, 0, time.UTC)
+	calcutta, err := resolveInsightsWindow(now, InsightsRange30d, "", "", "Asia/Calcutta")
+	if err != nil {
+		t.Fatalf("resolveInsightsWindow(Asia/Calcutta): %v", err)
+	}
+	kolkata, err := resolveInsightsWindow(now, InsightsRange30d, "", "", "Asia/Kolkata")
+	if err != nil {
+		t.Fatalf("resolveInsightsWindow(Asia/Kolkata): %v", err)
+	}
+	if calcutta.TZ != "Asia/Calcutta" {
+		t.Fatalf("calcutta.TZ = %q, want %q", calcutta.TZ, "Asia/Calcutta")
+	}
+	if !calcutta.From.Equal(kolkata.From) || !calcutta.To.Equal(kolkata.To) ||
+		calcutta.FromLocalDate != kolkata.FromLocalDate || calcutta.ToLocalDate != kolkata.ToLocalDate {
+		t.Fatalf("window mismatch: calcutta=%+v kolkata=%+v", calcutta, kolkata)
+	}
+}
+
+type insightsTimezoneSeed struct {
+	dayStr string
+	asOf   time.Time
+}
+
+func seedInsightsTimezoneData(t *testing.T, pool *pgxpool.Pool) insightsTimezoneSeed {
+	t.Helper()
 	ctx := t.Context()
 
 	var userID, libID, fileID int
@@ -129,52 +153,89 @@ func TestAdminInsightsLegacyTimezoneAliasDB(t *testing.T) {
 	); err != nil {
 		t.Fatal(err)
 	}
+	return insightsTimezoneSeed{dayStr: dayStr, asOf: asOf}
+}
 
-	h := &AdminHandler{pool: pool}
+func assertInsightsActivityInTZ(t *testing.T, h *AdminHandler, seed insightsTimezoneSeed, tz string) *AdminInsightsActivity {
+	t.Helper()
+	res, err := h.ReadAdminInsightsActivity(t.Context(), AdminInsightsWindowQuery{
+		Range:    InsightsRangeCustom,
+		FromDate: seed.dayStr,
+		ToDate:   seed.dayStr,
+		TZ:       tz,
+	}, false)
+	if err != nil {
+		t.Fatalf("ReadAdminInsightsActivity(%q): %v", tz, err)
+	}
+	if res.TZ != tz {
+		t.Fatalf("TZ = %q, want %q", res.TZ, tz)
+	}
+	if res.Summary.Plays != 1 || res.Summary.Sessions != 2 {
+		t.Fatalf("summary plays/sessions = %d/%d, want 1/2", res.Summary.Plays, res.Summary.Sessions)
+	}
+	if len(res.Buckets) != 1 || res.Buckets[0].LabelDate != seed.dayStr {
+		t.Fatalf("buckets = %+v, want single bucket on %s", res.Buckets, seed.dayStr)
+	}
+	if len(res.Heatmap) != 1 || res.Heatmap[0].Hour != 0 || res.Heatmap[0].Plays != 1 {
+		t.Fatalf("heatmap = %+v, want single cell at hour 0 with 1 play", res.Heatmap)
+	}
+	return res
+}
 
+func assertInsightsProblemsInTZ(t *testing.T, h *AdminHandler, seed insightsTimezoneSeed, groupBy string, legacy bool, tz string) *AdminInsightsProblems {
+	t.Helper()
+	res, err := h.ReadAdminInsightsProblems(t.Context(), AdminInsightsProblemsQuery{
+		AdminInsightsWindowQuery: AdminInsightsWindowQuery{
+			Range:    InsightsRangeCustom,
+			FromDate: seed.dayStr,
+			ToDate:   seed.dayStr,
+			TZ:       tz,
+		},
+		Legacy:        legacy,
+		AsOf:          seed.asOf,
+		GroupBy:       groupBy,
+		GroupsLimit:   10,
+		ProblemsLimit: 10,
+		RefusalsLimit: 10,
+	}, false)
+	if err != nil {
+		t.Fatalf("ReadAdminInsightsProblems(%q): %v", tz, err)
+	}
+	if res.TZ != tz {
+		t.Fatalf("TZ = %q, want %q", res.TZ, tz)
+	}
+	if res.Totals.FailedStarts != 1 || res.Totals.RefusedStarts.Fault != 1 {
+		t.Fatalf("totals = %+v, want 1 failed start and 1 fault refusal", res.Totals)
+	}
+	if !legacy {
+		wantTimeline := []AdminInsightsProblemsDay{{
+			Date:         seed.dayStr,
+			FailedStarts: 1,
+			Fault:        1,
+		}}
+		if !reflect.DeepEqual(res.Timeline, wantTimeline) {
+			t.Fatalf("timeline = %+v, want %+v", res.Timeline, wantTimeline)
+		}
+	}
+	return res
+}
+
+func assertInsightsAliasParity(t *testing.T, h *AdminHandler, seed insightsTimezoneSeed) {
+	t.Helper()
 	t.Run("activity", func(t *testing.T) {
-		read := func(tz string) *AdminInsightsActivity {
-			t.Helper()
-			res, err := h.ReadAdminInsightsActivity(ctx, AdminInsightsWindowQuery{
-				Range:    InsightsRangeCustom,
-				FromDate: dayStr,
-				ToDate:   dayStr,
-				TZ:       tz,
-			}, false)
-			if err != nil {
-				t.Fatalf("ReadAdminInsightsActivity(%q): %v", tz, err)
-			}
-			return res
-		}
-		calcutta := read("Asia/Calcutta")
-		kolkata := read("Asia/Kolkata")
-
-		if calcutta.TZ != "Asia/Calcutta" {
-			t.Fatalf("calcutta.TZ = %q, want %q", calcutta.TZ, "Asia/Calcutta")
-		}
-		if kolkata.TZ != "Asia/Kolkata" {
-			t.Fatalf("kolkata.TZ = %q, want %q", kolkata.TZ, "Asia/Kolkata")
-		}
+		calcutta := assertInsightsActivityInTZ(t, h, seed, "Asia/Calcutta")
+		kolkata := assertInsightsActivityInTZ(t, h, seed, "Asia/Kolkata")
 		if !calcutta.From.Equal(kolkata.From) || !calcutta.To.Equal(kolkata.To) {
 			t.Fatalf("window mismatch: calcutta=[%v,%v) kolkata=[%v,%v)", calcutta.From, calcutta.To, kolkata.From, kolkata.To)
 		}
 		if calcutta.Summary != kolkata.Summary {
 			t.Fatalf("summary mismatch: calcutta=%+v kolkata=%+v", calcutta.Summary, kolkata.Summary)
 		}
-		if calcutta.Summary.Plays != 1 || calcutta.Summary.Sessions != 2 {
-			t.Fatalf("summary plays/sessions = %d/%d, want 1/2", calcutta.Summary.Plays, calcutta.Summary.Sessions)
-		}
 		if !reflect.DeepEqual(calcutta.Buckets, kolkata.Buckets) {
 			t.Fatalf("buckets mismatch:\ncalcutta=%+v\nkolkata =%+v", calcutta.Buckets, kolkata.Buckets)
 		}
-		if len(calcutta.Buckets) != 1 || calcutta.Buckets[0].LabelDate != dayStr {
-			t.Fatalf("buckets = %+v, want single bucket on %s", calcutta.Buckets, dayStr)
-		}
 		if !reflect.DeepEqual(calcutta.Heatmap, kolkata.Heatmap) {
 			t.Fatalf("heatmap mismatch:\ncalcutta=%+v\nkolkata =%+v", calcutta.Heatmap, kolkata.Heatmap)
-		}
-		if len(calcutta.Heatmap) != 1 || calcutta.Heatmap[0].Hour != 0 || calcutta.Heatmap[0].Plays != 1 {
-			t.Fatalf("heatmap = %+v, want single cell at hour 0 with 1 play", calcutta.Heatmap)
 		}
 	})
 
@@ -189,57 +250,16 @@ func TestAdminInsightsLegacyTimezoneAliasDB(t *testing.T) {
 			{name: "legacy_client", groupBy: InsightsProblemsGroupClient, legacy: true},
 		} {
 			t.Run(tc.name, func(t *testing.T) {
-				read := func(tz string) *AdminInsightsProblems {
-					t.Helper()
-					res, err := h.ReadAdminInsightsProblems(ctx, AdminInsightsProblemsQuery{
-						AdminInsightsWindowQuery: AdminInsightsWindowQuery{
-							Range:    InsightsRangeCustom,
-							FromDate: dayStr,
-							ToDate:   dayStr,
-							TZ:       tz,
-						},
-						Legacy:        tc.legacy,
-						AsOf:          asOf,
-						GroupBy:       tc.groupBy,
-						GroupsLimit:   10,
-						ProblemsLimit: 10,
-						RefusalsLimit: 10,
-					}, false)
-					if err != nil {
-						t.Fatalf("ReadAdminInsightsProblems(%q): %v", tz, err)
-					}
-					return res
-				}
-				calcutta := read("Asia/Calcutta")
-				kolkata := read("Asia/Kolkata")
-
-				if calcutta.TZ != "Asia/Calcutta" {
-					t.Fatalf("calcutta.TZ = %q, want %q", calcutta.TZ, "Asia/Calcutta")
-				}
-				if kolkata.TZ != "Asia/Kolkata" {
-					t.Fatalf("kolkata.TZ = %q, want %q", kolkata.TZ, "Asia/Kolkata")
-				}
+				calcutta := assertInsightsProblemsInTZ(t, h, seed, tc.groupBy, tc.legacy, "Asia/Calcutta")
+				kolkata := assertInsightsProblemsInTZ(t, h, seed, tc.groupBy, tc.legacy, "Asia/Kolkata")
 				if !calcutta.From.Equal(kolkata.From) || !calcutta.To.Equal(kolkata.To) {
 					t.Fatalf("window mismatch: calcutta=[%v,%v) kolkata=[%v,%v)", calcutta.From, calcutta.To, kolkata.From, kolkata.To)
 				}
 				if calcutta.Totals != kolkata.Totals {
 					t.Fatalf("totals mismatch: calcutta=%+v kolkata=%+v", calcutta.Totals, kolkata.Totals)
 				}
-				if calcutta.Totals.FailedStarts != 1 || calcutta.Totals.RefusedStarts.Fault != 1 {
-					t.Fatalf("totals = %+v, want 1 failed start and 1 fault refusal", calcutta.Totals)
-				}
 				if !reflect.DeepEqual(calcutta.Timeline, kolkata.Timeline) {
 					t.Fatalf("timeline mismatch:\ncalcutta=%+v\nkolkata =%+v", calcutta.Timeline, kolkata.Timeline)
-				}
-				if !tc.legacy {
-					wantTimeline := []AdminInsightsProblemsDay{{
-						Date:         dayStr,
-						FailedStarts: 1,
-						Fault:        1,
-					}}
-					if !reflect.DeepEqual(calcutta.Timeline, wantTimeline) {
-						t.Fatalf("timeline = %+v, want %+v", calcutta.Timeline, wantTimeline)
-					}
 				}
 				if !reflect.DeepEqual(calcutta.Groups, kolkata.Groups) {
 					t.Fatalf("groups mismatch:\ncalcutta=%+v\nkolkata =%+v", calcutta.Groups, kolkata.Groups)
@@ -253,4 +273,64 @@ func TestAdminInsightsLegacyTimezoneAliasDB(t *testing.T) {
 			})
 		}
 	})
+}
+
+// TestAdminInsightsTimezoneBucketingDB is the portable DB contract: it verifies
+// IST (+05:30) UTC-midnight-crossing bucketing in both Insights Activity and
+// Insights Problems on every PostgreSQL host (including hosts without
+// tzdata-legacy), and also verifies Asia/Calcutta parity when PostgreSQL carries
+// legacy timezone aliases.
+func TestAdminInsightsTimezoneBucketingDB(t *testing.T) {
+	pool := insightsTestPool(t)
+	seed := seedInsightsTimezoneData(t, pool)
+	h := &AdminHandler{pool: pool}
+
+	t.Run("activity_kolkata", func(t *testing.T) {
+		assertInsightsActivityInTZ(t, h, seed, "Asia/Kolkata")
+	})
+	t.Run("problems_kolkata", func(t *testing.T) {
+		for _, tc := range []struct {
+			name    string
+			groupBy string
+			legacy  bool
+		}{
+			{name: "page_client", groupBy: InsightsProblemsGroupClient, legacy: false},
+			{name: "page_play_method", groupBy: InsightsProblemsGroupPlayMethod, legacy: false},
+			{name: "legacy_client", groupBy: InsightsProblemsGroupClient, legacy: true},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				assertInsightsProblemsInTZ(t, h, seed, tc.groupBy, tc.legacy, "Asia/Kolkata")
+			})
+		}
+	})
+
+	var hasLegacyAlias bool
+	if err := pool.QueryRow(t.Context(), `SELECT EXISTS (SELECT 1 FROM pg_timezone_names WHERE name = 'Asia/Calcutta')`).Scan(&hasLegacyAlias); err != nil {
+		t.Fatal(err)
+	}
+	if hasLegacyAlias {
+		t.Run("legacy_alias_parity", func(t *testing.T) {
+			assertInsightsAliasParity(t, h, seed)
+		})
+	}
+}
+
+// TestAdminInsightsLegacyTimezoneAliasDB verifies Asia/Calcutta vs Asia/Kolkata
+// parity in both Insights paths. Set SILO_REQUIRE_LEGACY_TZDATA=1 (such as when
+// validating the omnibus image's bundled PostgreSQL) to fail instead of skipping
+// if the database host lacks tzdata-legacy.
+func TestAdminInsightsLegacyTimezoneAliasDB(t *testing.T) {
+	pool := insightsTestPool(t)
+	if os.Getenv("SILO_REQUIRE_LEGACY_TZDATA") != "1" {
+		var hasLegacyAlias bool
+		if err := pool.QueryRow(t.Context(), `SELECT EXISTS (SELECT 1 FROM pg_timezone_names WHERE name = 'Asia/Calcutta')`).Scan(&hasLegacyAlias); err != nil {
+			t.Fatal(err)
+		}
+		if !hasLegacyAlias {
+			t.Skip("PostgreSQL host lacks legacy timezone alias Asia/Calcutta (tzdata-legacy not installed)")
+		}
+	}
+	seed := seedInsightsTimezoneData(t, pool)
+	h := &AdminHandler{pool: pool}
+	assertInsightsAliasParity(t, h, seed)
 }

@@ -309,8 +309,6 @@ RUN apt-get update && \
     sed -ri 's/^#?(create_main_cluster)\s*=.*/\1 = false/' /etc/postgresql-common/createcluster.conf && \
     apt-get install -y --no-install-recommends \
       "postgresql-${PG_MAJOR}" "postgresql-${PG_MAJOR}-pgvector" redis-server tzdata-legacy && \
-    test -e /usr/share/zoneinfo/Asia/Calcutta && \
-    test -e /usr/share/zoneinfo/Asia/Kolkata && \
     rm -rf /var/lib/apt/lists/* /var/lib/postgresql /etc/postgresql
 
 # s6-overlay
@@ -351,6 +349,12 @@ RUN rm -rf /var/lib/silo && \
 # as the service account and keep the fixtures out of the image layers.
 RUN --network=none --mount=type=bind,source=omnibus,target=/mnt/omnibus \
     /bin/bash /mnt/omnibus/tests/redis-aof.sh
+
+# Check the packaged PostgreSQL resolves legacy IANA timezone aliases (such as
+# Asia/Calcutta) from /usr/share/zoneinfo. Run offline as the service account
+# and keep the temporary cluster out of the image layers.
+RUN --network=none --mount=type=bind,source=omnibus,target=/mnt/omnibus \
+    /bin/bash /mnt/omnibus/tests/postgres-tzdata.sh
 
 # The published image (docs/architecture/omnibus-image.md).
 FROM omnibus_deps AS omnibus

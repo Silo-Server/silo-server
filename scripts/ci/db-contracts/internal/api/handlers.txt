@@ -1,5 +1,5 @@
-# Admin Insights Activity and Problems accept legacy IANA timezone aliases such as Asia/Calcutta and preserve the requested alias while bucketing identically to Asia/Kolkata.
-./internal/api/handlers TestAdminInsightsLegacyTimezoneAliasDB
+# Admin Insights Activity and Problems preserve the requested IANA timezone and bucket UTC-midnight-crossing IST sessions on the local IST date (and verify Asia/Calcutta parity when PostgreSQL carries legacy timezone aliases).
+./internal/api/handlers TestAdminInsightsTimezoneBucketingDB
 
 # A library's Watch Companion opt-in is off for a new library, create and update save it, an update that leaves it out keeps it, and the library list shows what was saved.
 ./internal/api/handlers TestLibraryDialogueProcessingPersistsDB
