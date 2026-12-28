@@ -17,6 +17,12 @@ import (
 // its video holds.
 const maxProbeUnits = 4096
 
+// maxSPS and maxPPS are how many H.264 parameter sets there can be at once.
+const (
+	maxSPS = 32
+	maxPPS = 256
+)
+
 // esScanner reads an elementary stream's headers as its bytes arrive, each
 // byte once: from is where the unit not yet complete begins, and only a
 // unit whose end has arrived is examined.
@@ -24,6 +30,10 @@ type esScanner struct {
 	from      int
 	units     int
 	headerSet bool
+	// sps and pps are H.264 parameter sets by id: what each sequence set holds, and
+	// which of them each picture set names.
+	sps map[int][]byte
+	pps map[int]int
 	// extension is set once an MPEG-2 sequence extension was read.
 	extension bool
 	// preferred is the dynamic range an H.265 stream asks for in place of its
@@ -74,20 +84,51 @@ func (s *esScanner) scan(es []byte, unit func(u []byte) bool) bool {
 	}
 }
 
+// forget lets go of what was scanned of es, and gives the rest.
+func (s *esScanner) forget(es []byte) []byte {
+	rest := append(es[:0], es[s.from:]...)
+	s.next = max(0, s.next-s.from)
+	s.from = 0
+	return rest
+}
+
 var startCode = []byte{0, 0, 1}
 
 // h264Unit reads the sequence parameter set of an H.264
-// stream. It reports done once a picture follows a parsed sequence
+// stream: the one its first picture names, or the first where that cannot be
+// told. It reports done once a picture follows a parsed sequence
 // parameter set: by then the SEI messages of that access unit, which carry
 // captions, have passed.
 func (s *esScanner) h264Unit(info *livetv.StreamInfo) func([]byte) bool {
 	return func(unit []byte) bool {
-		switch unit[0] & 0x1F {
+		kind := unit[0] & 0x1F
+		id, names, named := mpegts.SetIDs(kind, unit[1:])
+		switch kind {
 		case 7:
 			if !s.headerSet && mpegts.ParseSPS(unit[1:], info) == nil {
 				s.headerSet = true
 			}
+			if named && id < maxSPS {
+				if s.sps == nil {
+					s.sps = map[int][]byte{}
+				}
+				s.sps[id] = bytes.Clone(unit[1:])
+			}
+		case 8:
+			if named && id < maxPPS { // a stream is joined anywhere: it can come first
+				if s.pps == nil {
+					s.pps = map[int]int{}
+				}
+				s.pps[id] = names
+			}
 		case 1, 5:
+			if set, ok := s.pps[names]; ok && named && s.headerSet {
+				used := *info
+				used.FrameRate, used.Chroma = 0, "" // not every set gives them
+				if mpegts.ParseSPS(s.sps[set], &used) == nil {
+					*info = used
+				}
+			}
 			return s.headerSet
 		}
 		return false

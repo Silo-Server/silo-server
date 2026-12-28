@@ -524,6 +524,8 @@ type Dependencies struct {
 	// ObserveTVLiveSegment measures segment bytes sent to the viewer, whether
 	// this server holds the channel or forwards the request to its owner.
 	ObserveTVLiveSegment func(http.Handler) http.Handler
+	// ObserveTVLiveStream is that for the stream of a direct session.
+	ObserveTVLiveStream func(http.Handler) http.Handler
 	// TVChannelLogos gives the service of the logos live sources name, or
 	// nil while the live core's logo part is not in the build. It is asked
 	// on each request.
