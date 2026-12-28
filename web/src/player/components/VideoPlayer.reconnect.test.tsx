@@ -829,11 +829,14 @@ describe("seeking during a version switch or audio change", () => {
       if (expectRequest) await waitFor(() => expect(requests().length).toBeGreaterThan(0));
       else await waitFor(() => expect(sessionRef.current?.replanning).toBe(false));
     };
+    const advance = (position: number) => {
+      video.currentTime = position - replacement.timeline.timeline_offset_seconds;
+      showFrame(video);
+    };
     const progress = (position = 54) => {
       video.currentTime = 0;
       fireEvent.loadedMetadata(video);
-      video.currentTime = position - replacement.timeline.timeline_offset_seconds;
-      showFrame(video);
+      advance(position);
       fireEvent.playing(video);
     };
     const remuxAt = (position: number) =>
@@ -854,6 +857,7 @@ describe("seeking during a version switch or audio change", () => {
       adopt,
       releaseOld,
       progress,
+      advance,
       replans,
       requests,
       pick,
@@ -1369,33 +1373,50 @@ describe("seeking during a version switch or audio change", () => {
     },
   );
 
+  const backward = { target: 30, confirmed: 36, frame: 54, retry: true };
+  const directToRemux = [
+    backward,
+    { target: 75, confirmed: 81, frame: 77, retry: true },
+    { target: 75, confirmed: 81, frame: 83, retry: false },
+  ];
   it.each([
-    { target: 30, confirmed: 36, frame: 54, holdAudio: false, retry: true },
-    { target: 30, confirmed: 36, frame: 54, holdAudio: true, retry: true },
-    { target: 75, confirmed: 81, frame: 54, holdAudio: false, retry: true },
-    { target: 75, confirmed: 81, frame: 54, holdAudio: true, retry: true },
-    { target: 75, confirmed: 81, frame: 77, holdAudio: true, retry: true },
-    { target: 30, confirmed: 36, frame: 54, holdAudio: true, retry: true, chooseLater: true },
-    { target: 75, confirmed: 81, frame: 83, holdAudio: true, retry: false },
-    { target: 75, confirmed: 81, frame: 83, holdAudio: false, retry: false },
+    ...["before seek", "after adoption", "after first frame"].flatMap((when) =>
+      directToRemux.flatMap((playback) =>
+        [true, false].map((holdAudio) => ({ ...playback, holdAudio, when })),
+      ),
+    ),
+    ...[true, false].map((holdAudio) => ({
+      target: 75,
+      confirmed: 81,
+      frame: 54,
+      retry: true,
+      holdAudio,
+      when: "before seek",
+    })),
+    { ...backward, holdAudio: true, when: "after seek" },
   ])(
     "carries confirmed playback from direct to remux until reached %j",
-    async ({ target, confirmed, frame, holdAudio, retry, chooseLater = false }) => {
-      const { video, adopt, progress, releaseOld, requests, pick, reanchor, remuxAt } =
+    async ({ target, confirmed, frame, holdAudio, retry, when }) => {
+      const { video, adopt, progress, advance, releaseOld, requests, pick, reanchor, remuxAt } =
         await beginSwitch({
           outgoingDirect: true,
           remux: true,
           holdAudio,
           changeTier: false,
-          chooseLater,
+          chooseLater: when !== "before seek",
         });
       await act(async () => controls.current!.onSeek(target));
       showLocalProgress(video, target, confirmed);
-      if (chooseLater) act(() => controls.current!.onQualitySelect("2160p-low"));
+      if (when === "after seek") act(() => controls.current!.onQualitySelect("2160p-low"));
       await adopt();
       expect(sessionRef.current?.plan?.delivery).toBe("server_remux_progressive");
+      if (when === "after first frame") progress(50.04);
+      if (when === "after adoption" || when === "after first frame") {
+        act(() => controls.current!.onQualitySelect("2160p-low"));
+      }
       if (!holdAudio) await waitFor(() => expect(requests()).toHaveLength(1));
-      progress(frame);
+      if (when === "after first frame") advance(frame);
+      else progress(frame);
       if (holdAudio) await releaseOld();
       expect(requests()[0]?.body).toMatchObject({
         operation: "quality_change",

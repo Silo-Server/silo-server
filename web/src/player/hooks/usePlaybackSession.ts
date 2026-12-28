@@ -1153,10 +1153,10 @@ export function usePlaybackSession(
           : answered;
       if (!inPlace) {
         // A local seek can land and keep playing on the outgoing file while
-        // the version starts. The queued pick still owes that last position
-        // until the replacement remux itself reaches it.
+        // the version starts. Keep that position until the new remux reaches
+        // it, even if the viewer hasn't picked a quality yet.
         if (
-          startingRef.current?.pendingQuality &&
+          startingRef.current &&
           replanPositionRef.current?.source === "playback" &&
           !plan.timeline.can_seek_anywhere
         ) {
