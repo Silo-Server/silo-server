@@ -4143,13 +4143,10 @@ func (h *PlaybackHandler) applyCompatAudioSelection(
 		return restored, nil, false, errors.Join(err, rollbackErr)
 	}
 	h.compatAudioWrites.Delete(playSession.ID)
-	if err = h.syncUpstreamAudioSelection(updatedPlaySession, *updatedSource); err != nil {
-		restored, rollbackErr := h.rollbackCompatAudioSelection(updatedPlaySession.ID, mediaSourceID, *originalSource, *candidateSource)
-		return restored, nil, false, errors.Join(err, rollbackErr)
-	}
+	err = h.syncUpstreamAudioSelection(updatedPlaySession, *updatedSource)
 	// With no local encoder we released the lock. Startup may have
 	// registered one on either track during the upstream update.
-	if local == nil {
+	if err == nil && local == nil {
 		local, unlock = h.lockLocalAudioEncoder(updatedPlaySession)
 		if local == nil && unlock != nil {
 			unlock()
@@ -4169,6 +4166,18 @@ func (h *PlaybackHandler) applyCompatAudioSelection(
 		restarted, err = h.restartCompatTranscodeForAudioSelection(ctx, updatedPlaySession, *updatedSource, positionSeconds, local)
 	}
 	if err != nil {
+		if local == nil {
+			// A manifest can rebuild a missing native session while the
+			// update or subsequent lookup fails. Adopt its matching encoder
+			// or keep registration locked until rollback restores the cache.
+			live, release := h.lockLocalAudioEncoder(updatedPlaySession)
+			if release != nil {
+				defer release()
+			}
+			if compatLiveTranscodeMatchesAudioSource(live, *updatedSource) {
+				return updatedPlaySession, updatedSource, false, nil
+			}
+		}
 		restored, rollbackErr := h.rollbackCompatAudioSelection(updatedPlaySession.ID, mediaSourceID, *originalSource, *candidateSource)
 		return restored, nil, false, errors.Join(err, rollbackErr)
 	}

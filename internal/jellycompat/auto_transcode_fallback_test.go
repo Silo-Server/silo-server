@@ -426,17 +426,13 @@ func TestCompatAudioSelectionOnReconstruction(t *testing.T) {
 	}
 }
 
-func checkCompatRebuildSelection(t *testing.T, phase string) {
+func newCompatSavedCommentary(t *testing.T, ctx context.Context, path string, sessions *playback.SessionManager) (*PlaybackHandler, PlaybackMediaSource, *PlaybackSession) {
 	t.Helper()
-	ctx, cancel := context.WithTimeout(t.Context(), 12*time.Second)
-	defer cancel()
-	path, logPath := writeCompatFFmpegFailingOn(t, "never")
 	h, source := newAutoCompatLocalHandler(t, path)
 	file, err := h.fileResolver.GetByID(ctx, source.FileID)
 	if err != nil {
 		t.Fatal(err)
 	}
-	sessions := playback.NewSessionManager(0, 0)
 	sessions.RegisterReconstructed(&playback.Session{
 		ID: "upstream-1", UserID: 7, ProfileID: "profile-1", MediaFileID: source.FileID, AudioTrackIndex: 1,
 		PlayMethod: playback.PlayTranscode, BasePlayMethod: playback.PlayTranscode, IsJellyfinCompat: true,
@@ -452,10 +448,24 @@ func checkCompatRebuildSelection(t *testing.T, phase string) {
 	})
 	ps, _ := h.playbackStore.Get("play-1")
 	t.Cleanup(func() { h.tm.CloseTranscodeSession(ps.UpstreamSessionID, "") })
+	h.tm.Config = func() playback.TranscodeRuntimeConfig {
+		return playback.TranscodeRuntimeConfig{FFmpegPath: path, TranscodeDir: h.TranscodeDir, HWAccel: playback.HWAccelNone}
+	}
+	return h, source, ps
+}
+
+func checkCompatRebuildSelection(t *testing.T, phase string) {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(t.Context(), 12*time.Second)
+	defer cancel()
+	path, logPath := writeCompatFFmpegFailingOn(t, "never")
+	sessions := playback.NewSessionManager(0, 0)
+	h, source, ps := newCompatSavedCommentary(t, ctx, path, sessions)
 	entered, release := make(chan struct{}), make(chan struct{})
 	if phase == "master lookup" {
 		h.fileResolver = &compatPausedFileLookup{h.fileResolver, entered, release}
 	}
+	config := h.tm.Config
 	h.tm.Config = func() playback.TranscodeRuntimeConfig {
 		// At this point the manager already has a copy of the old card
 		// but has not yet acquired the lock protecting the encoder.
@@ -470,7 +480,7 @@ func checkCompatRebuildSelection(t *testing.T, phase string) {
 				}
 			}
 		}
-		return playback.TranscodeRuntimeConfig{FFmpegPath: path, TranscodeDir: h.TranscodeDir, HWAccel: playback.HWAccelNone}
+		return config()
 	}
 	request := func(segment bool) *httptest.ResponseRecorder {
 		rec := httptest.NewRecorder()
@@ -595,6 +605,100 @@ func TestCompatAudioRegistrationDuringFailedWrite(t *testing.T) {
 	}
 	if calls := readCompatFFmpegInvocations(t, logPath); len(calls) != 1 || !strings.Contains(calls[0], "-map 0:a:1") {
 		t.Fatalf("expected only the restored commentary encoder, got %v", calls)
+	}
+}
+
+// Run a manifest after the real manager has observed the missing session
+// and released its mutex, before the report gets the error.
+type compatLostAudioSession struct {
+	*playback.SessionManager
+	loseAfterUpdate bool
+	onMissing       func()
+}
+
+func (m *compatLostAudioSession) observeMissing(err error) {
+	if f := m.onMissing; f != nil && errors.Is(err, playback.ErrSessionNotFound) {
+		m.onMissing = nil
+		f()
+	}
+}
+
+func (m *compatLostAudioSession) UpdateAudioTrack(id string, track int, method playback.PlayMethod) error {
+	err := m.SessionManager.UpdateAudioTrack(id, track, method)
+	if err == nil && m.loseAfterUpdate {
+		m.loseAfterUpdate = false
+		return m.StopSession(id)
+	}
+	m.observeMissing(err)
+	return err
+}
+
+func (m *compatLostAudioSession) GetSession(id string) (*playback.Session, error) {
+	s, err := m.SessionManager.GetSession(id)
+	m.observeMissing(err)
+	return s, err
+}
+
+func TestCompatAudioSwitchAfterNativeSessionLoss(t *testing.T) {
+	for _, phase := range []string{"update", "lookup", "no manifest"} {
+		t.Run(phase, func(t *testing.T) {
+			checkCompatLostAudioSession(t, phase)
+		})
+	}
+}
+
+func checkCompatLostAudioSession(t *testing.T, phase string) {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(t.Context(), 12*time.Second)
+	defer cancel()
+	path, logPath := writeCompatFFmpegFailingOn(t, "never")
+	sessions := &compatLostAudioSession{SessionManager: playback.NewSessionManager(0, 0), loseAfterUpdate: phase == "lookup"}
+	h, source, ps := newCompatSavedCommentary(t, ctx, path, sessions.SessionManager)
+	h.sessionMgr = sessions
+	if !sessions.loseAfterUpdate {
+		if err := sessions.StopSession(ps.UpstreamSessionID); err != nil {
+			t.Fatal(err)
+		}
+	}
+	manifest := func() {
+		t.Helper()
+		rec := httptest.NewRecorder()
+		reqCtx := context.WithValue(ctx, compatSessionKey, &Session{Token: "token", StreamAppUserID: 7, ProfileID: "profile-1"})
+		h.HandleMasterManifest(rec, httptest.NewRequestWithContext(reqCtx, http.MethodGet, "/Videos/item/master.m3u8?PlaySessionId=play-1&MediaSourceId="+source.ID, nil))
+		if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "#EXTM3U") {
+			t.Errorf("master manifest: %d %s", rec.Code, rec.Body.String())
+		}
+	}
+	want := 0
+	if phase == "no manifest" {
+		want = 1
+	}
+	sessions.onMissing = func() {
+		if want == 1 {
+			return
+		}
+		manifest()
+		if live := h.tm.GetTranscodeSession(ps.UpstreamSessionID); live == nil || live.Opts().AudioTrackIndex != 0 {
+			t.Fatal("manifest did not register the main track before rollback")
+		}
+	}
+	_, accepted := h.applyReportedAudioSelection(ctx, ps, source.ID, len(source.Version.VideoTracks), 0)
+	if sessions.onMissing != nil || accepted != (want == 0) {
+		t.Errorf("observed loss=%v, accepted=%v, want track %d", sessions.onMissing == nil, accepted, want)
+	}
+	manifest()
+	manifest()
+	saved, ok := h.playbackStore.Get(ps.ID)
+	live := h.tm.GetTranscodeSession(ps.UpstreamSessionID)
+	if !ok || live == nil || saved.Recipe == nil || compatAudioTrackIndexOrDefault(saved.MediaSources[0]) != want ||
+		live.Opts().AudioTrackIndex != want || saved.Recipe.AudioTrackIndex != want {
+		t.Fatalf("expected selection, encoder and recipe on track %d", want)
+	}
+	if _, err := live.WaitForGenerationManifestContext(ctx, 3*time.Second); err != nil {
+		t.Fatal(err)
+	}
+	if calls := readCompatFFmpegInvocations(t, logPath); len(calls) != 1 || !strings.Contains(calls[0], "-map 0:a:"+strconv.Itoa(want)) {
+		t.Fatalf("expected one launch on track %d, got %v", want, calls)
 	}
 }
 
