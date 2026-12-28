@@ -95,7 +95,10 @@ type AdminPlaybackHistoryRow struct {
 	ClientIP *string
 	// The play's device, client, stream decisions and end reason; nil when
 	// unknown, which includes every row written before they were recorded.
-	DeviceID, DevicePlatform     *string
+	DeviceID, DevicePlatform *string
+	// Origin is "tv" for a play started from a TV channel and empty for a
+	// library play, which includes every row written before it was recorded.
+	Origin                       string
 	ClientName, ClientVersion    *string
 	ClientBuild                  *string
 	VideoDecision, AudioDecision *string
@@ -375,6 +378,7 @@ func adminPlaybackHistorySelectSQL(history string, outsidePostgres bool) string 
 		host(h.client_ip),
 		h.device_id,
 		h.device_platform,
+		COALESCE(h.origin, ''),
 		h.client_name,
 		h.client_version,
 		h.client_build,
@@ -462,7 +466,7 @@ func scanAdminPlaybackHistoryRow(rows pgx.Rows) (AdminPlaybackHistoryRow, error)
 		&row.StartedAt, &row.EndedAt, &row.EndPositionSeconds, &row.DurationSeconds, &row.Completed,
 		&row.PlayedSeconds, &row.Measured, &row.StartPositionSeconds, &row.PausedSeconds,
 		&row.MeasuredSince, &row.MeasuredUntil, &row.ClientIP,
-		&row.DeviceID, &row.DevicePlatform, &row.ClientName, &row.ClientVersion, &row.ClientBuild,
+		&row.DeviceID, &row.DevicePlatform, &row.Origin, &row.ClientName, &row.ClientVersion, &row.ClientBuild,
 		&row.VideoDecision, &row.AudioDecision, &row.EndReason, &row.LifecycleSeq,
 		&row.SeriesTitle, &row.SeasonNumber, &row.EpisodeNumber, &row.Subtitle,
 		&row.TargetVideoCodec, &row.TargetResolution, &row.TargetAudioCodec,

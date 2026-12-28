@@ -9,7 +9,11 @@ import {
 } from "@dnd-kit/core";
 import { SortableContext, arrayMove, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { useGripDragSensors, useMotionSafeSortable } from "@/hooks/useSortableList";
+import {
+  rowByRowKeyboardCoordinates,
+  useGripDragSensors,
+  useMotionSafeSortable,
+} from "@/hooks/useSortableList";
 import type { HomeRow } from "@/lib/homeRows/types";
 import type { ListRowProps } from "@/components/calm/ListRow";
 import { useT } from "@/i18n";
@@ -38,7 +42,8 @@ function SortableRow({
   } = useMotionSafeSortable({ id, disabled });
   return children({
     ref: setNodeRef,
-    style: { transform: CSS.Transform.toString(transform), transition },
+    // Moved, never scaled: rows differ in height, and the scale would squash the dragged one.
+    style: { transform: CSS.Translate.toString(transform), transition },
     dragging: isDragging,
     handleProps: { ...attributes, ...listeners, ref: setActivatorNodeRef },
   });
@@ -73,7 +78,7 @@ export function RowList({
   // would talk over "Picked up". Only a change of position is announced.
   const lastOver = useRef<UniqueIdentifier | null>(null);
   const shownRows = drag?.rows ?? rows;
-  const sensors = useGripDragSensors();
+  const sensors = useGripDragSensors(rowByRowKeyboardCoordinates);
 
   const announcements = useMemo<Announcements>(() => {
     const titleOf = (id: UniqueIdentifier) => {

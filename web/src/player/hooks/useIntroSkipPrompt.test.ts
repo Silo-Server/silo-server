@@ -14,6 +14,7 @@ interface Props {
   playing: boolean;
   enabled: boolean;
   controlsVisible?: boolean;
+  holdAutoSkipFor?: number;
 }
 
 describe("useIntroSkipPrompt", () => {
@@ -44,9 +45,11 @@ describe("useIntroSkipPrompt", () => {
         useIntroSkipPrompt({
           ...current,
           controlsVisible: current.controlsVisible ?? false,
+          holdAutoSkipFor: current.holdAutoSkipFor,
           intro,
           introKey: "session:file:intro",
           onSeek,
+          onAutoSkip: onSeek,
         }),
       { initialProps: props },
     );
@@ -67,6 +70,35 @@ describe("useIntroSkipPrompt", () => {
     rerender({ mode: "always", currentTime: 12, playing: true, enabled: true });
     expect(onSeek).toHaveBeenCalledTimes(2);
     expect(result.current.prompt).toBeNull();
+  });
+
+  it("does not skip the intro a jump's line is in, though playback runs into it", () => {
+    // The jump started at 8 s for a line at 10.5 s: playback enters the intro
+    // and stays in it.
+    const { result, rerender } = renderPrompt({ mode: "always", holdAutoSkipFor: 10.5 });
+    rerender({
+      mode: "always",
+      currentTime: 11,
+      playing: true,
+      enabled: true,
+      holdAutoSkipFor: 10.5,
+    });
+
+    expect(onSeek).not.toHaveBeenCalled();
+    expect(result.current.prompt).toBeNull();
+  });
+
+  it("still skips an intro that a jump's line is not in", () => {
+    const { rerender } = renderPrompt({ mode: "always", holdAutoSkipFor: 40 });
+    rerender({
+      mode: "always",
+      currentTime: 12,
+      playing: true,
+      enabled: true,
+      holdAutoSkipFor: 40,
+    });
+
+    expect(onSeek).toHaveBeenCalledExactlyOnceWith(20);
   });
 
   it("does not skip again when the stream reloads before the undo expires", async () => {

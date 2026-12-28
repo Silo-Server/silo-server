@@ -80,6 +80,7 @@ type RecipeCard struct {
 	ClientUserAgent  string `json:"client_user_agent,omitempty"`
 	DeviceID         string `json:"device_id,omitempty"`
 	DevicePlatform   string `json:"device_platform,omitempty"`
+	Origin           string `json:"origin,omitempty"`
 	IsJellyfinCompat bool   `json:"is_jellyfin_compat,omitempty"`
 	// AdaptationReasons is the admin views' account of why the route adapts,
 	// kept like the client metadata above and never projected into claims.
