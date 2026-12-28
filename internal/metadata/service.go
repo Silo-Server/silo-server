@@ -6366,7 +6366,7 @@ func (s *MetadataService) pendingOwnedEpisodeStills(ctx context.Context, seriesI
 			providerContentID = findContentID(series, providerID)
 		}
 		job := episodeStillJobInput(seriesID, providerID, providerContentID, episode)
-		forceCopy := reread && isLocalSidecarSource(job.SourcePath)
+		forceCopy := reread && isLocalImageSourcePath(job.SourcePath)
 		if canCheck && !job.RequeueSucceeded && !forceCopy {
 			cached = append(cached, job)
 			continue
@@ -6426,7 +6426,7 @@ func (s *MetadataService) enqueueImageCacheJobs(ctx context.Context, targetKind,
 	}
 	enqueueCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 30*time.Second)
 	defer cancel()
-	// An admin's refresh reads the title's local files again, even a copy that
+	// An admin's refresh reads the title's local artwork again, even a copy that
 	// is already running (see EnqueueImageCacheJobInput.Reread). A person's
 	// photo is not part of that request.
 	if ExplicitRereadRequested(ctx) && targetKind != "person" {
