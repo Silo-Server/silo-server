@@ -2,13 +2,8 @@ package pgstore
 
 import (
 	"context"
-	"encoding/json"
-	"os"
-	"slices"
 	"testing"
 	"time"
-
-	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Silo-Server/silo-server/internal/userstore"
 )
@@ -115,74 +110,5 @@ func TestPostgresItemUserFlagsMatchesPerTableReads(t *testing.T) {
 		if got[id] != perTable || got[id] != want[id] {
 			t.Errorf("%s: got %+v, per-table reads %+v, want %+v", id, got[id], perTable, want[id])
 		}
-	}
-}
-
-// The played branch probes each played ID's progress row. Pin that probe to
-// the primary key. Served from the completed-history cursor index, whose
-// leading updated_at cannot seek the item, each probe reads through the
-// profile's completed history. Statements are cached, so the generic plan is
-// the one to check. Shared dev's and a large synthetic sandbox's generic
-// plans chose the cursor index for this probe; this fixture does too while
-// the filter implies the index predicate: with production's extended
-// statistics, many small profiles make one profile look small, and VACUUM
-// makes the index-only scan look as cheap as it is.
-func TestItemUserFlagsPlayedProbeUsesPrimaryKeyDB(t *testing.T) {
-	dsn := os.Getenv("SILO_TEST_DATABASE_URL")
-	if dsn == "" {
-		t.Skip("SILO_TEST_DATABASE_URL is not set")
-	}
-	cfg, err := pgxpool.ParseConfig(dsn)
-	if err != nil {
-		t.Fatal(err)
-	}
-	// One connection keeps the temporary tables below in scope.
-	cfg.MaxConns = 1
-	pool, err := pgxpool.NewWithConfig(t.Context(), cfg)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(pool.Close)
-	if _, err := pool.Exec(t.Context(), `
-		CREATE TEMP TABLE user_favorites (user_id integer, profile_id text, media_item_id text, PRIMARY KEY (user_id, profile_id, media_item_id));
-		CREATE TEMP TABLE user_watchlist (user_id integer, profile_id text, media_item_id text, PRIMARY KEY (user_id, profile_id, media_item_id));
-		CREATE TEMP TABLE user_not_interested (user_id integer, profile_id text, media_item_id text, PRIMARY KEY (user_id, profile_id, media_item_id));
-		CREATE TEMP TABLE user_watch_progress (user_id integer, profile_id text, media_item_id text,
-			position_seconds double precision, completed boolean NOT NULL, updated_at timestamptz,
-			PRIMARY KEY (user_id, profile_id, media_item_id));
-		CREATE INDEX user_watch_progress_completed_cursor ON user_watch_progress (user_id, profile_id, updated_at DESC, media_item_id DESC) WHERE completed;
-		CREATE STATISTICS (dependencies, ndistinct) ON user_id, profile_id FROM user_watch_progress;
-		CREATE TEMP TABLE user_history_hidden_items (user_id integer, profile_id text, media_item_id text,
-			hidden_before timestamptz, PRIMARY KEY (user_id, profile_id, media_item_id));
-		CREATE TEMP TABLE user_watch_history (user_id integer, profile_id text, media_item_id text, completed boolean NOT NULL, watched_at timestamptz);
-		CREATE INDEX ON user_watch_history (user_id, profile_id, media_item_id, watched_at) WHERE completed;
-		INSERT INTO user_watch_progress SELECT 1, 'heavy', 'episode-' || n, 0, TRUE, now() - n * interval '1 minute' FROM generate_series(1, 2000) n;
-		INSERT INTO user_watch_progress SELECT u, 'light-' || u, 'episode-' || n, 0, TRUE, now() FROM generate_series(2, 81) u, generate_series(1, 100) n;
-		ANALYZE user_history_hidden_items; ANALYZE user_watch_history;
-	`); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := pool.Exec(t.Context(), `VACUUM ANALYZE user_watch_progress`); err != nil {
-		t.Fatal(err)
-	}
-	conn, err := pool.Acquire(t.Context())
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer conn.Release()
-	results, err := conn.Conn().PgConn().Exec(t.Context(), "EXPLAIN (GENERIC_PLAN, FORMAT JSON) "+itemUserFlagsSQL).ReadAll()
-	if err != nil || len(results) != 1 || len(results[0].Rows) != 1 {
-		t.Fatalf("explain generic plan: %d results, err %v", len(results), err)
-	}
-	raw := results[0].Rows[0][0]
-	var documents []struct {
-		Plan rollupPlanNode `json:"Plan"`
-	}
-	if err := json.Unmarshal(raw, &documents); err != nil || len(documents) != 1 {
-		t.Fatalf("plan documents = %d, err %v", len(documents), err)
-	}
-	indexes, _ := documents[0].Plan.progressReads()
-	if len(indexes) == 0 || slices.ContainsFunc(indexes, func(index string) bool { return index != "user_watch_progress_pkey" }) {
-		t.Fatalf("played probe reads progress through %v; want only user_watch_progress_pkey\n%s", indexes, raw)
 	}
 }

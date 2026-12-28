@@ -19,7 +19,7 @@ func TestFastMatchersAgreeWithRegexps(t *testing.T) {
 		" ", "  ", ".", "..", "_", "-", "(", ")", "[", "]", "{", "}", "\t", "\n", "'", "&",
 		"tmdb", "imdb", "tvdb", "tt1234567", "season", "Season", "temporada", "kausi", "series", "part", "cd", "disc", "pt",
 		"multi", "MULTI", "1080p", "4k", "x264", "h.265", "1920x1080", "aac", "DDP5.1", "dts", "hdr", "web-dl", "BluRay",
-		"remux", "atmos", "dv", "edition",
+		"remux", "atmos", "dv", "edition", "[edition-", "(Edition-",
 		"hevc", "avc", "av1", "xvid", "divx", "mpeg-4", "eac3", "flac", "opus", "truehd", "uhd", "ultra hd", "sdr", "dvdrip",
 		"hdtv", "pdtv", "nvenc", "720p", "2160p", "h264", "remastered", "uncut", "special", "collector", "black", "chrome", "Extended", "director's", "cut", "imax", "justice", "anniversary", "noir",
 		"ſ", "K", "é", "é", "シーズン", "\xff",
@@ -45,12 +45,14 @@ func TestFastMatchersAgreeWithRegexps(t *testing.T) {
 		{"release token", inferReleaseTokenRe, mayHaveReleaseToken},
 		{"air date", airDateRe, mayHaveAirDate},
 		{"folder tag", folderTagRe, mayHaveProviderTag},
+		{"edition tag", editionTagRe, mayHaveEditionTag},
 		{"provider tag", inferProviderTagRe, func(s string) bool { return strings.ContainsAny(s, "{[") && containsFoldASCII(s, "db") }},
 		{"season token", seasonDirectoryTokenRe, func(s string) bool { return !isASCIIText(s) || mayHaveSeasonLabel(s) }},
 		{"dotted acronym", nameAcronymRe, mayHaveDottedAcronym},
 		{"presentation part", presentationPartRe, mayHavePresentationPart},
 		{"edition", regexp.MustCompile(`(?i)` + editionAlternation()), func(s string) bool { return !isASCIIText(s) || mayNameEdition(s) }},
 	}
+	spaceRunRe, separatorRunRe := regexp.MustCompile(`\s+`), regexp.MustCompile(`[.\-_]+`)
 	for range 20000 {
 		s := random()
 		for _, p := range prefilters {
@@ -74,10 +76,10 @@ func TestFastMatchersAgreeWithRegexps(t *testing.T) {
 		if got, want := nameSeparatorMatches(s), nameSeparatorRe.FindAllStringIndex(s, -1); !slices.EqualFunc(got, want, slices.Equal[[]int]) {
 			t.Fatalf("nameSeparatorMatches(%q) = %v, want %v", s, got, want)
 		}
-		if got, want := collapseRegexpSpace(s), regexp.MustCompile(`\s+`).ReplaceAllString(s, " "); got != want {
+		if got, want := collapseRegexpSpace(s), spaceRunRe.ReplaceAllString(s, " "); got != want {
 			t.Fatalf("collapseRegexpSpace(%q) = %q, want %q", s, got, want)
 		}
-		if got, want := replaceSeparatorRuns(s), regexp.MustCompile(`[.\-_]+`).ReplaceAllString(s, " "); got != want {
+		if got, want := replaceSeparatorRuns(s), separatorRunRe.ReplaceAllString(s, " "); got != want {
 			t.Fatalf("replaceSeparatorRuns(%q) = %q, want %q", s, got, want)
 		}
 		if got, want := collapseWhitespace(s), strings.Join(strings.Fields(s), " "); got != want {

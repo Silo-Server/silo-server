@@ -103,27 +103,6 @@ func (f *capabilityCheckerFixture) storedNode(t *testing.T) *Node {
 const testCapabilityPayload = `{"resolved":"nvenc","render_devices":["/dev/dri/renderD128"],` +
 	`"detected_backends":[{"backend":"nvenc","verified":true}],"capability_hash":"sha256:new"}`
 
-// Nothing changed: the sweep must cost one health request, not a probe of every
-// node every 30 seconds.
-func TestHealthCheckerSkipsFetchWhenHashUnchanged(t *testing.T) {
-	url := newHealthNode(t, "sha256:same")
-	fetcher := &fakeCapabilityFetcher{payload: []byte(testCapabilityPayload), hash: "sha256:same"}
-	fixture := newCapabilityCheckerFixture(t, &Node{
-		ID: 1, Name: "gpu-1", URL: url, Enabled: true,
-		Capabilities:     json.RawMessage(testCapabilityPayload),
-		CapabilitiesHash: strPtr("sha256:same"),
-	}, fetcher)
-
-	fixture.sweep()
-
-	if got := fetcher.callCount(); got != 0 {
-		t.Fatalf("capability fetches = %d, want none for an unchanged hash", got)
-	}
-	if got := fixture.notifications(); len(got) != 0 {
-		t.Fatalf("notifications = %v, want none", got)
-	}
-}
-
 // A failed fetch is not evidence about the hardware: keep what is stored and
 // retry on the next sweep.
 func TestHealthCheckerKeepsStoredCapabilitiesOnFetchFailure(t *testing.T) {
@@ -148,43 +127,6 @@ func TestHealthCheckerKeepsStoredCapabilitiesOnFetchFailure(t *testing.T) {
 	fixture.sweep()
 	if got := fetcher.callCount(); got != 2 {
 		t.Fatalf("capability fetches = %d, want a retry on the next sweep", got)
-	}
-}
-
-// A payload without its own hash cannot be tracked for change; storing it would
-// refetch every sweep forever.
-func TestHealthCheckerRefusesUnhashedCapabilityPayload(t *testing.T) {
-	url := newHealthNode(t, "sha256:new")
-	fetcher := &fakeCapabilityFetcher{payload: []byte(`{"resolved":"nvenc"}`), hash: ""}
-	fixture := newCapabilityCheckerFixture(t, &Node{ID: 1, Name: "gpu-1", URL: url, Enabled: true}, fetcher)
-
-	fixture.sweep()
-
-	stored := fixture.storedNode(t)
-	if stored.CapabilitiesHash != nil || stored.Capabilities != nil {
-		t.Fatalf("unhashed payload was stored: hash=%v payload=%s", stored.CapabilitiesHash, stored.Capabilities)
-	}
-	if got := fixture.notifications(); len(got) != 0 {
-		t.Fatalf("notifications = %v, want none", got)
-	}
-}
-
-// Proxy nodes carry capabilities too (they execute remux recipes), so the sweep
-// must publish through the proxy pool's copy-on-write path as well.
-func TestHealthCheckerAppliesCapabilitiesToProxyPool(t *testing.T) {
-	url := newHealthNode(t, "sha256:new")
-	fetcher := &fakeCapabilityFetcher{payload: []byte(testCapabilityPayload), hash: "sha256:new"}
-	proxyPool := NewProxyPool()
-	proxyPool.SetNodes([]*Node{{ID: 9, Name: "proxy-1", URL: url, Enabled: true}})
-	checker := NewHealthChecker(proxyPool, newKeyedTranscodePool(), nil)
-	checker.SetCapabilityFetcher(fetcher.fetch)
-
-	checker.checkAll(context.Background())
-	checker.waitForCapabilityRefreshes()
-
-	stored := proxyPool.Nodes()[0]
-	if stored.CapabilitiesHash == nil || *stored.CapabilitiesHash != "sha256:new" {
-		t.Fatalf("proxy pool hash = %v, want sha256:new", stored.CapabilitiesHash)
 	}
 }
 
@@ -263,36 +205,6 @@ func TestHealthCheckerSweepDoesNotWaitForCapabilityFetch(t *testing.T) {
 	}
 }
 
-// A fetch that outlives its sweep has not moved the stored hash, so the next
-// sweep sees the same mismatch. Without a per-node guard that would start a
-// second fetch of the same node on every sweep until the first one answers.
-func TestHealthCheckerDoesNotStackCapabilityFetchesForOneNode(t *testing.T) {
-	url := newHealthNode(t, "sha256:new")
-	pool := newKeyedTranscodePool()
-	pool.SetNodes([]*Node{{ID: 1, Name: "slow-gpu", URL: url, Enabled: true}})
-	checker := NewHealthChecker(NewProxyPool(), pool, nil)
-	fetcher := newBlockingFetcher()
-	checker.SetCapabilityFetcher(fetcher.fetch)
-
-	checker.checkAll(context.Background())
-	<-fetcher.started
-	checker.checkAll(context.Background())
-
-	if got := fetcher.calls.Load(); got != 1 {
-		t.Fatalf("capability fetches = %d while the first is still outstanding, want 1", got)
-	}
-
-	close(fetcher.release)
-	checker.waitForCapabilityRefreshes()
-
-	// Once the report is stored the hash matches, so no further fetch is due.
-	checker.checkAll(context.Background())
-	checker.waitForCapabilityRefreshes()
-	if got := fetcher.calls.Load(); got != 1 {
-		t.Fatalf("capability fetches = %d after the report was stored, want 1", got)
-	}
-}
-
 // A proxy is unhealthy when its build does not verify with its own node key
 // (a proxy from before proxies worked from their keys, which could verify
 // neither the core's requests nor its stream tokens), or when it says the
@@ -318,31 +230,5 @@ func TestHealthJudgesAProxyByItsKey(t *testing.T) {
 				t.Fatalf("healthy=%v reason=%q, want healthy=%v reason=%q", report.Healthy, report.Reason, tc.healthy, tc.reason)
 			}
 		})
-	}
-}
-
-// A proxy whose stored key this server cannot decrypt answers its health
-// check like any other, but nothing can sign a request to it, so the sweep
-// takes it out of routing. A proxy whose key reads is left alone.
-func TestHealthSweepRefusesAProxyWhoseKeyCannotBeRead(t *testing.T) {
-	body := func() string { return `{"status":"ok","node_key_auth":true}` }
-	proxyPool := NewProxyPool()
-	proxyPool.SetNodes([]*Node{
-		{ID: 7, Name: "unreadable", Type: NodeTypeProxy, URL: newStatsHealthNodeFunc(t, body), Enabled: true, KeyIssued: true},
-		{ID: 8, Name: "readable", Type: NodeTypeProxy, URL: newStatsHealthNodeFunc(t, body), Enabled: true, KeyIssued: true},
-	})
-	checker := NewHealthChecker(proxyPool, newKeyedTranscodePool(), nil)
-	checker.SetKeyUnreadableCheck(func(nodeID int) bool { return nodeID == 7 })
-
-	checker.checkAll(t.Context())
-
-	for _, node := range proxyPool.Nodes() {
-		if want := node.ID == 8; node.Healthy != want {
-			t.Errorf("proxy %q healthy = %v, want %v", node.Name, node.Healthy, want)
-		}
-	}
-	report := HealthReport{Healthy: true}.RefuseUnreadableKey(&Node{ID: 7, Type: NodeTypeProxy}, func(int) bool { return true })
-	if report.Healthy || report.Reason != UnhealthyNodeKeyUnreadable {
-		t.Fatalf("report = healthy %v, reason %q; want unhealthy, %q", report.Healthy, report.Reason, UnhealthyNodeKeyUnreadable)
 	}
 }

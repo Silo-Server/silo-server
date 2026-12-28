@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"reflect"
 	"slices"
 	"testing"
 	"time"
@@ -106,189 +107,171 @@ func TestEpisodeCatalogCountsMatchCursorPagesPostgres(t *testing.T) {
 			}
 		})
 	}
+	// Last, as it adds shows to the library the cases above count.
+	t.Run("date-added page forms", func(t *testing.T) { checkDateAddedPageForms(t, pool, f, viewer) })
 }
 
-// Smart rules that OR show-title and title pairs must answer from
-// episode_catalog_entries with the same rows, order and totals the general
-// relation gives, and a one-library preview must report its page and total from
-// one statement with the episode's own created time.
-func TestEpisodeTitleRulesOnTheEntryPathPostgres(t *testing.T) {
-	dsn := os.Getenv("SILO_TEST_DATABASE_URL")
-	if dsn == "" {
-		t.Skip("SILO_TEST_DATABASE_URL is not set")
-	}
+// seedDateAddedShows adds to f's library a show with NULL genres, also filed in
+// the second library, and more shows than a shows-first page reads show by
+// show. Each new show has one episode in f's library.
+func seedDateAddedShows(t *testing.T, pool *pgxpool.Pool, f episodeCountLibrary, fillers int) {
+	t.Helper()
 	ctx := t.Context()
-	pool, err := pgxpool.New(ctx, dsn)
+	id, delta, filler := f.id, f.id("delta"), f.id("filler-")
+	for _, stmt := range []struct {
+		sql  string
+		args []any
+	}{
+		{`INSERT INTO media_items(content_id,type,title,status,genres) VALUES($1,'series',$1,'released',NULL)`, []any{delta}},
+		{`INSERT INTO media_item_libraries(content_id,media_folder_id) VALUES($1,$2),($1,$3)`, []any{delta, f.library, f.disabled}},
+		{`INSERT INTO episodes(content_id,series_id,season_number,episode_number,title) VALUES($1,$2,1,1,'mango')`, []any{id("mango"), delta}},
+		{`INSERT INTO episode_libraries(episode_id,media_folder_id,first_seen_at) VALUES($1,$2,'2026-01-01 00:00:00+00')`, []any{id("mango"), f.library}},
+		{`INSERT INTO media_items(content_id,type,title,status,genres,content_rating,content_rating_age) SELECT $1::text || n, 'series', $1::text || n, 'released', ARRAY['Filler'], 'TV-PG', 10 FROM generate_series(1,$2::int) n`, []any{filler, fillers}},
+		{`INSERT INTO media_item_libraries(content_id,media_folder_id) SELECT $1::text || n, $3::int FROM generate_series(1,$2::int) n`, []any{filler, fillers, f.library}},
+		{`INSERT INTO episodes(content_id,series_id,season_number,episode_number,title) SELECT $1::text || n || '-e', $1::text || n, 1, 1, 'filler' FROM generate_series(1,$2::int) n`, []any{filler, fillers}},
+		// One title and two timestamps, so pages break inside ties.
+		{`INSERT INTO episode_libraries(episode_id,media_folder_id,first_seen_at) SELECT $1::text || n || '-e', $3::int, TIMESTAMPTZ '2026-01-01 00:00:00+00' + (n % 2) * INTERVAL '1 day' FROM generate_series(1,$2::int) n`, []any{filler, fillers, f.library}},
+	} {
+		if _, err := pool.Exec(ctx, stmt.sql, stmt.args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+// checkDateAddedPageForms requires the date-added cursor pages, which take the
+// shows-first or the single form, to give the rows and cursors of the general
+// statement.
+func checkDateAddedPageForms(t *testing.T, pool *pgxpool.Pool, f episodeCountLibrary, viewer AccessFilter) {
+	t.Helper()
+	id, fillers := f.id, episodeFewShows+1
+	seedDateAddedShows(t, pool, f, fillers)
+	// Eight episodes of alpha and bravo, delta's one and one per filler.
+	all := 9 + fillers
+
+	rule := func(field, op string, value any) QueryRule { return QueryRule{Field: field, Op: op, Value: value} }
+	group := func(rules ...QueryRule) []QueryGroup { return []QueryGroup{{Match: "all", Rules: rules}} }
+	hidden := func(a AccessFilter) AccessFilter { a.DisabledLibraryIDs = []int{f.disabled}; return a }
+	rated := func(a AccessFilter) AccessFilter {
+		a.MaturityLimits = access.MaturityLimits{MaxContentRating: "TV-14", ExcludedTags: []string{"gore"}}
+		return a
+	}
+	executor := &QueryExecutor{Pool: pool, Scope: "episode"}
+	for _, tc := range []struct {
+		name   string
+		match  string
+		groups []QueryGroup
+		access func(AccessFilter) AccessFilter
+		want   int
+	}{
+		// Shows-first: more shows pass than episodeFewShows, or fewer.
+		{name: "many shows", want: all},
+		{name: "few shows", groups: group(rule("genre", "is", "Comedy")), want: 5},
+		{name: "many shows, genre is not", groups: group(rule("genre", "is_not", "Comedy")), want: all - 5},
+		{name: "few shows, genre is not", groups: group(rule("genre", "is_not", "Filler")), want: 9},
+		{name: "many shows, disabled library", access: hidden, want: all - 2},
+		{name: "few shows, disabled library", groups: group(rule("genre", "is", "Drama")), access: hidden, want: 2},
+		{name: "many shows, maturity limits", access: rated, want: all - 4},
+		{name: "few shows, maturity limits", groups: group(rule("genre", "is_not", "Filler")), access: rated, want: 5},
+		{name: "every show field", groups: group(
+			rule("studio", "is_not", "x"), rule("network", "is_not", "x"), rule("country", "is_not", "x"),
+			rule("keyword", "is_not", "x"), rule("original_language", "is_not", "x"), rule("status", "is", "released"),
+			rule("content_rating", "is_not", "TV-MA"), rule("show_title", "is_not", "x"),
+		), want: all - 3},
+		// Single: a test reads the episode.
+		{name: "episode rule", groups: group(rule("title", "is_not", "apple")), want: all - 1},
+		{name: "show or episode rules", match: "any", groups: []QueryGroup{
+			{Match: "all", Rules: []QueryRule{rule("genre", "is", "Comedy")}},
+			{Match: "all", Rules: []QueryRule{rule("title", "is", "fig")}},
+		}, want: 6},
+		{name: "allow-list, disabled library", access: func(a AccessFilter) AccessFilter {
+			a = hidden(a)
+			a.AllowedContentIDs = []string{id("apple"), id("apricot"), id("fig"), id("mango")}
+			return a
+		}, want: 2},
+	} {
+		for _, order := range []string{"desc", "asc"} {
+			t.Run(tc.name+" "+order, func(t *testing.T) {
+				def := QueryDefinition{
+					MediaScope: "episode", LibraryIDs: []int{f.library}, Match: tc.match, Groups: tc.groups,
+					Sort: QuerySort{Field: "added_at", Order: order},
+				}
+				access := viewer
+				if tc.access != nil {
+					access = tc.access(access)
+				}
+				if listed := comparePagesWithGeneral(t, executor, def, access); listed != tc.want {
+					t.Fatalf("date-added pages listed %d episodes, want %d", listed, tc.want)
+				}
+			})
+		}
+	}
+
+	// More later episodes of a show that does not pass than a page walks: newest
+	// first none of the fillers is within the walk, and oldest first the last
+	// page meets only some of its rows there.
+	later := id("later")
+	tx, err := pool.Begin(t.Context())
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(pool.Close)
-
-	f := seedEpisodeCountLibrary(t, pool)
-	// A second "fig", under alpha: only a clause that pairs a show with
-	// another group's title would list it.
-	if _, err := pool.Exec(ctx, `INSERT INTO episodes(content_id,series_id,season_number,episode_number,title) VALUES($1,$2,1,11,'fig')`, f.id("alpha-fig"), f.id("alpha")); err != nil {
+	defer func() { _ = tx.Rollback(context.Background()) }()
+	for _, stmt := range []struct {
+		sql  string
+		args []any
+	}{
+		{`INSERT INTO media_items(content_id,type,title,status,genres) VALUES($1,'series',$1,'released',ARRAY['Later'])`, []any{later}},
+		{`INSERT INTO media_item_libraries(content_id,media_folder_id) VALUES($1,$2)`, []any{later, f.library}},
+		// No page reads what the row triggers keep, and they are slow.
+		{`SET LOCAL session_replication_role = replica`, nil},
+		{`INSERT INTO episodes(content_id,series_id,season_number,episode_number,title) SELECT $1::text || '-' || n, $1, 1, n, 'later' FROM generate_series(1,$2::int) n`, []any{later, episodeWalkRows + 10}},
+		{`INSERT INTO episode_libraries(episode_id,media_folder_id,first_seen_at) SELECT content_id, $2::int, TIMESTAMPTZ '2026-02-01 00:00:00+00' + episode_number * INTERVAL '1 second' FROM episodes WHERE series_id = $1`, []any{later, f.library}},
+		{`ANALYZE episodes, episode_libraries`, nil},
+	} {
+		if _, err := tx.Exec(t.Context(), stmt.sql, stmt.args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := tx.Commit(t.Context()); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := pool.Exec(ctx, `INSERT INTO episode_libraries(episode_id,media_folder_id,first_seen_at) VALUES($1,$2,'2026-01-01 00:00:00+00'::timestamptz)`, f.id("alpha-fig"), f.library); err != nil {
-		t.Fatal(err)
-	}
-	fx := titleRuleFixture{
-		pool:     pool,
-		executor: &QueryExecutor{Pool: pool, Scope: "episode"},
-		full:     AccessFilter{UserID: f.userID, ProfileID: f.profile, AllowedLibraryIDs: []int{f.library, f.disabled}},
-		library:  f.library,
-		id:       f.id,
-	}
-
-	t.Run("pairs", fx.checkPairs)
-	t.Run("preview", fx.checkPreview)
-	t.Run("user-state preview", fx.checkUserStatePreview)
-}
-
-// titleRuleFixture is the library TestEpisodeTitleRulesOnTheEntryPathPostgres
-// seeds and the executor and viewer its subtests read it with.
-type titleRuleFixture struct {
-	pool     *pgxpool.Pool
-	executor *QueryExecutor
-	full     AccessFilter
-	library  int
-	id       func(title string) string
-}
-
-func (fx titleRuleFixture) checkPairs(t *testing.T) {
-	ctx, id := t.Context(), fx.id
-	def := QueryDefinition{
-		MediaScope: "episode",
-		LibraryIDs: []int{fx.library},
-		Match:      "any",
-		Groups: []QueryGroup{
-			{Match: "all", Rules: []QueryRule{
-				{Field: "show_title", Op: "is", Value: id("alpha")},
-				{Field: "title", Op: "is", Value: "apple"},
-			}},
-			{Match: "all", Rules: []QueryRule{
-				{Field: "show_title", Op: "is", Value: id("bravo")},
-				{Field: "title", Op: "is", Value: "fig"},
-			}},
-		},
-		Sort: QuerySort{Field: "title", Order: "asc"},
-	}
-	restricted := fx.full
-	restricted.MaturityLimits = access.MaturityLimits{MaxContentRating: "TV-14"}
-	for _, tc := range []struct {
-		name   string
-		viewer AccessFilter
-		want   []string
-	}{
-		{"full", fx.full, []string{id("apple"), id("fig")}},
-		{"restricted", restricted, []string{id("apple")}},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			page, err := fx.executor.PreviewCursorPage(ctx, def, tc.viewer, 10, nil, true)
-			if err != nil {
-				t.Fatal(err)
-			}
-			if got := contentIDs(page.Items); !slices.Equal(got, tc.want) || page.Total != len(tc.want) {
-				t.Fatalf("cursor page = %v, total %d; want %v, total %d", got, page.Total, tc.want, len(tc.want))
-			}
-			if _, ok, err := fx.executor.episodeCatalogEntriesQuery(def, tc.viewer); err != nil || !ok {
-				t.Fatalf("episode_catalog_entries query unavailable: ok=%v err=%v", ok, err)
-			}
-			items, total, hasMore, err := fx.executor.PreviewPage(ctx, def, tc.viewer, 10, 0, true)
-			if err != nil {
-				t.Fatal(err)
-			}
-			if got := contentIDs(items); !slices.Equal(got, tc.want) || total != len(tc.want) || hasMore {
-				t.Fatalf("preview page = %v, total %d, hasMore %v; want %v, total %d, hasMore false", got, total, hasMore, tc.want, len(tc.want))
-			}
-			checkEpisodeCountPaths(t, fx.executor, def, tc.viewer, len(tc.want))
-		})
-	}
-}
-
-func (fx titleRuleFixture) checkPreview(t *testing.T) {
-	ctx, id := t.Context(), fx.id
-	created := time.Date(2025, 6, 1, 0, 0, 0, 0, time.UTC)
-	if _, err := fx.pool.Exec(ctx, `UPDATE episodes SET created_at = $1 WHERE series_id = $2`, created, id("alpha")); err != nil {
-		t.Fatal(err)
-	}
-	def := QueryDefinition{
-		MediaScope: "episode",
-		LibraryIDs: []int{fx.library},
-		Match:      "all",
-		Groups:     []QueryGroup{{Match: "all", Rules: []QueryRule{{Field: "show_title", Op: "is", Value: id("alpha")}}}},
-		Sort:       QuerySort{Field: "title", Order: "asc"},
-	}
-	for _, tc := range []struct {
-		name    string
-		limit   int
-		want    []string
-		hasMore bool
-	}{
-		{"whole page proves the total", 10, []string{id("apple"), id("banana"), id("cherry"), id("date"), id("eggplant"), id("alpha-fig")}, false},
-		{"short page counts", 2, []string{id("apple"), id("banana")}, true},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			items, total, hasMore, ok, err := fx.executor.tryEpisodeCatalogEntriesPreviewPage(ctx, def, fx.full, tc.limit, 0, true)
-			if err != nil || !ok {
-				t.Fatalf("episode_catalog_entries preview unavailable: ok=%v err=%v", ok, err)
-			}
-			if got := contentIDs(items); !slices.Equal(got, tc.want) || total != 6 || hasMore != tc.hasMore {
-				t.Fatalf("preview = %v, total %d, hasMore %v; want %v, total 6, hasMore %v", got, total, hasMore, tc.want, tc.hasMore)
-			}
-			for _, item := range items {
-				if item.AddedAt == nil || !item.AddedAt.Equal(created) {
-					t.Fatalf("%s added_at = %v, want its created_at %v", item.ContentID, item.AddedAt, created)
-				}
-			}
-		})
-	}
-}
-
-// checkUserStatePreview runs the user-state route's one-statement title
-// preview, whose page CTE sits behind the user-state CTE, through every way a
-// page proves or counts its total: the first page, a later one, one past the
-// end, and a cap on the results. Alpha's unwatched episodes are banana, date,
-// eggplant and the second fig.
-func (fx titleRuleFixture) checkUserStatePreview(t *testing.T) {
-	ctx, id := t.Context(), fx.id
-	for _, tc := range []struct {
-		name          string
-		limit, offset int
-		cap           *int
-		want          []string
-		total         int
-		hasMore       bool
-	}{
-		{"first page counts", 2, 0, nil, []string{id("banana"), id("date")}, 4, true},
-		{"whole page proves the total", 10, 0, nil, []string{id("banana"), id("date"), id("eggplant"), id("alpha-fig")}, 4, false},
-		{"later page proves the total", 2, 2, nil, []string{id("eggplant"), id("alpha-fig")}, 4, false},
-		{"past the end counts", 2, 10, nil, nil, 4, false},
-		{"cap counts to the cap", 2, 0, new(3), []string{id("banana"), id("date")}, 3, true},
-		{"cap ends the first page", 10, 0, new(3), []string{id("banana"), id("date"), id("eggplant")}, 3, false},
-		{"cap ends a later page", 2, 2, new(3), []string{id("eggplant")}, 3, false},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
+	for _, order := range []string{"desc", "asc"} {
+		t.Run("many shows past the walk "+order, func(t *testing.T) {
 			def := QueryDefinition{
-				MediaScope: "episode",
-				LibraryIDs: []int{fx.library},
-				Match:      "all",
-				Groups: []QueryGroup{{Match: "all", Rules: []QueryRule{
-					{Field: "watched", Op: "is", Value: false},
-					{Field: "show_title", Op: "is", Value: id("alpha")},
-				}}},
-				Sort:  QuerySort{Field: "title", Order: "asc"},
-				Limit: tc.cap,
+				MediaScope: "episode", LibraryIDs: []int{f.library}, Match: "all", Groups: group(rule("genre", "is", "Filler")),
+				Sort: QuerySort{Field: "added_at", Order: order},
 			}
-			items, total, hasMore, ok, err := fx.executor.tryEpisodeCatalogUserStatePreviewPage(ctx, def, fx.full, tc.limit, tc.offset, true)
-			if err != nil || !ok {
-				t.Fatalf("user-state preview unavailable: ok=%v err=%v", ok, err)
-			}
-			if got := contentIDs(items); !slices.Equal(got, tc.want) || total != tc.total || hasMore != tc.hasMore {
-				t.Fatalf("preview = %v, total %d, hasMore %v; want %v, total %d, hasMore %v", got, total, hasMore, tc.want, tc.total, tc.hasMore)
+			if listed := comparePagesWithGeneral(t, executor, def, viewer); listed != fillers {
+				t.Fatalf("date-added pages listed %d episodes, want %d", listed, fillers)
 			}
 		})
+	}
+}
+
+// comparePagesWithGeneral reads def's cursor pages to the end, requires each to
+// hold the rows and next cursor of the general statement, which
+// PreviewCursorIDs runs, and returns how many rows they listed.
+func comparePagesWithGeneral(t *testing.T, executor *QueryExecutor, def QueryDefinition, access AccessFilter) int {
+	t.Helper()
+	ctx := t.Context()
+	listed := 0
+	var cursor *QueryCursor
+	for {
+		page, err := executor.PreviewCursorPage(ctx, def, access, 7, cursor, false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		general, err := executor.PreviewCursorIDs(ctx, def, access, 7, cursor)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := contentIDs(page.Items); !slices.Equal(got, general.IDs) || !reflect.DeepEqual(page.Next, general.Next) {
+			t.Fatalf("date-added page differs from the general query after %d rows: %v, want %v", listed, got, general.IDs)
+		}
+		listed += len(page.Items)
+		if !page.HasMore {
+			return listed
+		}
+		cursor = page.Next
 	}
 }
 

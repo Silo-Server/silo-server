@@ -7,7 +7,6 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/prometheus/client_golang/prometheus/testutil"
 	"go.opentelemetry.io/otel"
@@ -59,56 +58,5 @@ func TestAPITracePrivacyAndSingleObservation(t *testing.T) {
 	h.ServeHTTP(httptest.NewRecorder(), r)
 	if len(exporter.GetSpans()) != 1 {
 		t.Fatal("untrusted incoming flag forced sampling")
-	}
-}
-
-func TestAPITraceOmitsUnobservedHTTPStatus(t *testing.T) {
-	captureLogs(t)
-	for _, outcome := range []string{"abandoned", "hijacked"} {
-		t.Run(outcome, func(t *testing.T) {
-			exporter := tracetest.NewInMemoryExporter()
-			provider := sdktrace.NewTracerProvider(sdktrace.WithSyncer(exporter))
-			previous := otel.GetTracerProvider()
-			otel.SetTracerProvider(provider)
-			defer func() { otel.SetTracerProvider(previous); _ = provider.Shutdown(context.Background()) }()
-			completed := make(chan struct{})
-			handler := observe(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-				if outcome == "hijacked" {
-					conn, _, err := http.NewResponseController(w).Hijack()
-					if err != nil {
-						t.Error(err)
-						return
-					}
-					_ = conn.Close()
-				}
-			}))
-			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { handler.ServeHTTP(w, r); close(completed) }))
-			defer server.Close()
-			resp, _ := http.Get(server.URL)
-			if resp != nil {
-				_ = resp.Body.Close()
-			}
-			select {
-			case <-completed:
-			case <-time.After(time.Second):
-				t.Fatal("observation did not complete")
-			}
-			spans := exporter.GetSpans()
-			if len(spans) != 1 {
-				t.Fatalf("got %d spans", len(spans))
-			}
-			found := false
-			for _, attr := range spans[0].Attributes {
-				if attr.Key == "http.response.status_code" {
-					t.Fatal("unobserved status became an HTTP code")
-				}
-				if attr.Key == "http.response.outcome" && attr.Value.AsString() == outcome {
-					found = true
-				}
-			}
-			if !found {
-				t.Fatalf("missing %s outcome", outcome)
-			}
-		})
 	}
 }

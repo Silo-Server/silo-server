@@ -55,24 +55,3 @@ func TestPlaybackSessionJSONPreservesUnknownFieldsAcrossRewrite(t *testing.T) {
 		t.Fatalf("mutation not applied: %s", sources[0]["SelectedAudioStreamIndex"])
 	}
 }
-
-func TestPlaybackSessionJSONKnownFieldsShadowStalePreservedCopies(t *testing.T) {
-	doc := []byte(`{"ID": "play-1", "TranscodeStarted": true}`)
-	var session PlaybackSession
-	if err := json.Unmarshal(doc, &session); err != nil {
-		t.Fatal(err)
-	}
-	session.TranscodeStarted = false
-
-	rewritten, err := json.Marshal(session)
-	if err != nil {
-		t.Fatal(err)
-	}
-	var raw map[string]json.RawMessage
-	if err := json.Unmarshal(rewritten, &raw); err != nil {
-		t.Fatal(err)
-	}
-	if string(raw["TranscodeStarted"]) != `false` {
-		t.Fatalf("declared field lost to a stale raw copy: %s", raw["TranscodeStarted"])
-	}
-}

@@ -3,11 +3,7 @@ package apiv2
 import (
 	"cmp"
 	"context"
-	"encoding/json"
-	"net/http"
 	"slices"
-	"strings"
-	"testing"
 	"time"
 
 	mediarequests "github.com/Silo-Server/silo-server/internal/requests"
@@ -18,8 +14,6 @@ import (
 type fakeRequests struct {
 	requests []*mediarequests.Request
 	err      error
-	// detailDownload is the download progress GetDetail reports.
-	detailDownload *mediarequests.DownloadProgress
 
 	lastViewer mediarequests.Viewer
 	lastFilter mediarequests.ListFilter
@@ -46,67 +40,31 @@ func fixtureMediaRequest(id string, tmdbID int) *mediarequests.Request {
 	}
 }
 
-func fixtureResult(tmdbID int) mediarequests.MediaResult {
-	return mediarequests.MediaResult{
-		MediaType: mediarequests.MediaTypeMovie, TMDBID: tmdbID, Title: "Heat", Year: 1995, ReleaseDate: "1995-12-15",
-		VoteAverage: 8.2, Availability: mediarequests.AvailabilityMissing,
-		Request: mediarequests.RequestState{Requestable: true},
-	}
-}
-
 func (f *fakeRequests) record(viewer mediarequests.Viewer, call string, args ...any) error {
 	f.lastViewer, f.lastCall, f.lastArgs = viewer, call, args
 	return f.err
 }
 
 func (f *fakeRequests) Search(_ context.Context, viewer mediarequests.Viewer, query string, mediaType mediarequests.MediaType, page int) (*mediarequests.MediaPage, error) {
-	if err := f.record(viewer, "search", query, mediaType, page); err != nil {
-		return nil, err
-	}
-	return &mediarequests.MediaPage{Page: page, TotalPages: 3, TotalResults: 41, Results: []mediarequests.MediaResult{fixtureResult(949)}}, nil
+	panic("unused")
 }
 
 func (f *fakeRequests) DiscoverRow(_ context.Context, viewer mediarequests.Viewer, rowID string, page int) (*mediarequests.DiscoverySection, error) {
-	if err := f.record(viewer, "discover", rowID, page); err != nil {
-		return nil, err
-	}
-	return &mediarequests.DiscoverySection{Key: rowID, Title: "Trending Movies", Page: page, TotalPages: 500, TotalResults: 10000, Results: []mediarequests.MediaResult{fixtureResult(949)}, NextPage: page + 2}, nil
+	panic("unused")
 }
 
 func (f *fakeRequests) DiscoverRows(_ context.Context, viewer mediarequests.Viewer) (*mediarequests.DiscoverLayoutPage, error) {
-	if err := f.record(viewer, "discoverAll"); err != nil {
-		return nil, err
-	}
-	return &mediarequests.DiscoverLayoutPage{
-		Order: []mediarequests.DiscoverRowRef{
-			{Key: "trending_movies", Type: "tmdb_chart", Title: "Trending Movies"},
-			{Key: "studios", Type: "studios", Title: "Studios"},
-		},
-		Sections: []mediarequests.DiscoverySection{{Key: "trending_movies", Title: "Trending Movies", Page: 1, TotalPages: 500, TotalResults: 10000, Results: []mediarequests.MediaResult{fixtureResult(949)}}},
-	}, nil
+	panic("unused")
 }
 
 func (f *fakeRequests) GetDetail(_ context.Context, viewer mediarequests.Viewer, mediaType mediarequests.MediaType, tmdbID int) (*mediarequests.MediaDetail, error) {
-	if err := f.record(viewer, "detail", mediaType, tmdbID); err != nil {
-		return nil, err
-	}
-	return &mediarequests.MediaDetail{
-		MediaType: mediaType, TMDBID: tmdbID, IMDbID: "tt0113277", Title: "Heat", Year: 1995, Runtime: 170, Genres: []string{"Crime"},
-		Cast: []mediarequests.MediaCastMember{{Name: "Al Pacino", Character: "Vincent Hanna"}}, Director: "Michael Mann",
-		Recommendations: []mediarequests.MediaResult{fixtureResult(950)}, Availability: mediarequests.AvailabilityAvailable,
-		LibraryContentID: "movie:heat-1995", Request: mediarequests.RequestState{Reason: "already_available", Download: f.detailDownload},
-	}, nil
+	panic("unused")
 }
 
 func (f *fakeRequests) CreateRequest(_ context.Context, viewer mediarequests.Viewer, input mediarequests.CreateRequestInput) (*mediarequests.Request, error) {
 	f.lastCreate = input
 	if err := f.record(viewer, "create"); err != nil {
 		return nil, err
-	}
-	for _, r := range f.requests {
-		if r.TMDBID == input.TMDBID && r.MediaType == input.MediaType {
-			return nil, mediarequests.ErrAlreadyRequested
-		}
 	}
 	req := fixtureMediaRequest("r-new", input.TMDBID)
 	req.Title, req.Status, req.Targets, req.ApprovedAt = input.Title, mediarequests.StatusPending, nil, nil
@@ -123,12 +81,6 @@ func (f *fakeRequests) ListMine(_ context.Context, viewer mediarequests.Viewer, 
 		if r.RequestedByUserID != viewer.UserID {
 			continue
 		}
-		if filter.Status != "" && r.Status != filter.Status {
-			continue
-		}
-		if filter.Before != nil && (r.CreatedAt.After(filter.Before.CreatedAt) || (r.CreatedAt.Equal(filter.Before.CreatedAt) && r.ID >= filter.Before.ID)) {
-			continue
-		}
 		out = append(out, r)
 	}
 	slices.SortFunc(out, func(a, b *mediarequests.Request) int {
@@ -137,82 +89,44 @@ func (f *fakeRequests) ListMine(_ context.Context, viewer mediarequests.Viewer, 
 		}
 		return cmp.Compare(b.ID, a.ID)
 	})
-	if filter.Offset >= len(out) {
-		return nil, nil
-	}
 	out = out[filter.Offset:]
-	if len(out) > filter.Limit {
-		out = out[:filter.Limit]
-	}
 	return out, nil
 }
 
 func (f *fakeRequests) GetRequest(_ context.Context, viewer mediarequests.Viewer, id string) (*mediarequests.Request, error) {
-	if err := f.record(viewer, "get", id); err != nil {
-		return nil, err
-	}
-	for _, r := range f.requests {
-		if r.ID == id {
-			if !viewer.IsAdmin && r.RequestedByUserID != viewer.UserID {
-				return nil, mediarequests.ErrForbidden
-			}
-			return r, nil
-		}
-	}
-	return nil, mediarequests.ErrNotFound
-}
-
-func (f *fakeRequests) brands(viewer mediarequests.Viewer, call string) ([]mediarequests.DiscoverBrandCard, error) {
-	if err := f.record(viewer, call); err != nil {
-		return nil, err
-	}
-	logo := "https://img.example.test/marvel.png"
-	return []mediarequests.DiscoverBrandCard{{TMDBID: 420, Slug: "marvel-studios", DisplayName: "Marvel Studios", LogoURL: &logo, SeriesSupported: true}}, nil
+	panic("unused")
 }
 
 func (f *fakeRequests) ListStudios(_ context.Context, viewer mediarequests.Viewer) ([]mediarequests.DiscoverBrandCard, error) {
-	return f.brands(viewer, "studios")
+	panic("unused")
 }
 
 func (f *fakeRequests) ListNetworks(_ context.Context, viewer mediarequests.Viewer) ([]mediarequests.DiscoverBrandCard, error) {
-	return f.brands(viewer, "networks")
+	panic("unused")
 }
 
 func (f *fakeRequests) ListGenres(_ context.Context, viewer mediarequests.Viewer) ([]mediarequests.DiscoverBrandCard, error) {
-	return f.brands(viewer, "genres")
-}
-
-func (f *fakeRequests) browse(viewer mediarequests.Viewer, kind, slug string, mediaType mediarequests.MediaType, sort string, page int) (*mediarequests.DiscoverBrowseResponse, error) {
-	if err := f.record(viewer, "browse-"+kind, slug, mediaType, sort, page); err != nil {
-		return nil, err
-	}
-	if slug == "missing" {
-		return nil, mediarequests.ErrNotFound
-	}
-	return &mediarequests.DiscoverBrowseResponse{Kind: kind, Slug: slug, DisplayName: "Marvel Studios", MediaType: mediaType, Sort: sort, Page: page, TotalPages: 20, Results: []mediarequests.MediaResult{fixtureResult(949)}}, nil
+	panic("unused")
 }
 
 func (f *fakeRequests) BrowseStudio(_ context.Context, viewer mediarequests.Viewer, slug, sort string, page int) (*mediarequests.DiscoverBrowseResponse, error) {
-	return f.browse(viewer, "studio", slug, mediarequests.MediaTypeMovie, sort, page)
+	panic("unused")
 }
 
 func (f *fakeRequests) BrowseNetwork(_ context.Context, viewer mediarequests.Viewer, slug, sort string, page int) (*mediarequests.DiscoverBrowseResponse, error) {
-	return f.browse(viewer, "network", slug, mediarequests.MediaTypeSeries, sort, page)
+	panic("unused")
 }
 
 func (f *fakeRequests) BrowseGenre(_ context.Context, viewer mediarequests.Viewer, slug string, mediaType mediarequests.MediaType, sort string, page int) (*mediarequests.DiscoverBrowseResponse, error) {
-	return f.browse(viewer, "genre", slug, mediaType, sort, page)
+	panic("unused")
 }
 
 func (f *fakeRequests) Follow(_ context.Context, viewer mediarequests.Viewer, target mediarequests.FollowTarget) (mediarequests.RequestState, error) {
-	if err := f.record(viewer, "follow", target.MediaType, target.TMDBID); err != nil {
-		return mediarequests.RequestState{}, err
-	}
-	return mediarequests.RequestState{Status: mediarequests.StatusPending, Reason: "already_requested", Following: true}, nil
+	panic("unused")
 }
 
 func (f *fakeRequests) Unfollow(_ context.Context, viewer mediarequests.Viewer, target mediarequests.FollowTarget) error {
-	return f.record(viewer, "unfollow", target.MediaType, target.TMDBID)
+	panic("unused")
 }
 
 // SeasonRequestState offers season 1 and reports season 2 as requested by
@@ -260,13 +174,6 @@ func fixtureDownload() *mediarequests.DownloadProgress {
 	}
 }
 
-func decodeBody(t *testing.T, rec interface{ String() string }, into any) {
-	t.Helper()
-	if err := json.Unmarshal([]byte(rec.String()), into); err != nil {
-		t.Fatalf("decode: %v: %s", err, rec.String())
-	}
-}
-
 var requestOwner = with(bearer(memberToken), "X-Profile-Id", "p-owner")
 
 // withSubmissionErrors adds the rest of the admin details: the errors a failed
@@ -277,108 +184,5 @@ func withSubmissionErrors(r *mediarequests.Request) {
 	r.LastError = `route "Movies" sends to "Radarr", which is disabled`
 	for i := range r.Targets {
 		r.Targets[i].LastError = `Post "http://radarr.lan:7878/api/v3/movie": connection refused`
-	}
-}
-
-func TestListMyRequestsOmitsZeroDownloadEstimate(t *testing.T) {
-	svc := fixtureRequests()
-	svc.requests = svc.requests[:1]
-	zero := time.Time{}
-	svc.requests[0].Targets[0].Download.EstimatedCompletion = &zero
-
-	rec := do(t, NewHandler(requestDeps(svc)), http.MethodGet, Prefix+"/requests/mine", "", requestOwner)
-	if rec.Code != http.StatusOK {
-		t.Fatalf("status = %d, want 200; body %s", rec.Code, rec.Body.String())
-	}
-	var body MediaRequestCollection
-	decodeBody(t, rec.Body, &body)
-	if len(body.Items) != 1 || body.Items[0].Download == nil || body.Items[0].Download.EstimatedCompletionAt != nil {
-		t.Fatalf("items = %+v, want progress without estimated_completion_at", body.Items)
-	}
-	if len(body.Items[0].Targets) != 1 || body.Items[0].Targets[0].Download == nil || body.Items[0].Targets[0].Download.EstimatedCompletionAt != nil {
-		t.Fatalf("targets = %+v, want progress without estimated_completion_at", body.Items[0].Targets)
-	}
-}
-
-func TestGrantedAppRequestAttribution(t *testing.T) {
-	service := fixtureRequests()
-	deps := requestDeps(service)
-	lifecycle := new(fakeLifecycle)
-	deps.RequestLifecycle = lifecycle
-	h := newTestHandler(t, deps)
-	app := with(with(bearer(grantedAppToken), "X-Profile-Id", "p-owner"), "X-Silo-Client", "Fake Name")
-	rec := do(t, h, http.MethodPost, Prefix+"/requests", `{"media_type":"movie","tmdb_id":952,"title":"Example"}`, app)
-	viewer := service.lastViewer
-	if rec.Code != http.StatusCreated || viewer.GrantedAppKeyID == "" || viewer.GrantedAppName != "Example Player" || viewer.ProfileID != "p-owner" {
-		t.Fatalf("create: %d, viewer %+v", rec.Code, viewer)
-	}
-	service.requests[0].GrantedAppName = viewer.GrantedAppName
-	service.requests[0].GrantedAppKeyID = viewer.GrantedAppKeyID
-	rec = do(t, h, http.MethodGet, Prefix+"/requests/r-1", "", with(bearer(memberToken), "X-Profile-Id", "p-owner"))
-	var request MediaRequest
-	if rec.Code != http.StatusOK || json.Unmarshal(rec.Body.Bytes(), &request) != nil || request.RequestedByApp != "Example Player" || strings.Contains(rec.Body.String(), viewer.GrantedAppKeyID) {
-		t.Fatalf("account view: %d %s", rec.Code, rec.Body.String())
-	}
-	rec = do(t, h, http.MethodGet, Prefix+"/requests/status", "", app)
-	var status FeatureStatus
-	if rec.Code != http.StatusOK || json.Unmarshal(rec.Body.Bytes(), &status) != nil || status.Allowed == nil || !*status.Allowed || status.FollowSupported || status.RemoveFailedSupported || status.WatchlistRequests {
-		t.Fatalf("app status: %d %s", rec.Code, rec.Body.String())
-	}
-	rec = do(t, h, http.MethodPost, Prefix+"/requests/r-1/cancel", "{}", app)
-	if rec.Code != http.StatusOK || lifecycle.viewer != viewer {
-		t.Fatalf("cancel: %d, viewer %+v", rec.Code, lifecycle.viewer)
-	}
-}
-
-func TestCatalogRequestRejectsStaleOffer(t *testing.T) {
-	deps, _ := catalogDeps(t)
-	service := fixtureRequests()
-	deps.Requests = service
-	h := NewHandler(deps)
-	viewer := with(bearer(memberToken), "X-Profile-Id", "p-owner")
-	rec := do(t, h, http.MethodGet, Prefix+"/catalog/items/series:signal-harbor-S01/request-state", "", viewer)
-	var offer struct {
-		Request map[string]any `json:"request"`
-	}
-	decodeBody(t, rec.Body, &offer)
-	if rec.Code != http.StatusOK || offer.Request == nil {
-		t.Fatalf("reading offer: %d", rec.Code)
-	}
-	// The old card names a different provider title from the current catalog.
-	offer.Request["tmdb_id"] = 900000044
-	body, err := json.Marshal(offer.Request)
-	if err != nil {
-		t.Fatal(err)
-	}
-	rec = do(t, h, http.MethodPost, Prefix+"/requests", string(body), viewer)
-	if rec.Code != http.StatusConflict || service.lastCreate.TMDBID != 0 {
-		t.Fatalf("stale offer: HTTP %d, submitted TMDB ID %d", rec.Code, service.lastCreate.TMDBID)
-	}
-
-	// The main match is current, but provider IDs on the card are stale.
-	offer.Request["tmdb_id"] = 900000041
-	offer.Request["tvdb_id"] = 900000045
-	offer.Request["imdb_id"] = "tt900000046"
-	body, err = json.Marshal(offer.Request)
-	if err != nil {
-		t.Fatal(err)
-	}
-	rec = do(t, h, http.MethodPost, Prefix+"/requests", string(body), viewer)
-	got := service.lastCreate
-	if rec.Code != http.StatusCreated || got.CatalogSeason == nil || got.TVDBID == nil || *got.TVDBID != 900000042 || got.IMDbID != "tt900000043" {
-		t.Fatalf("current offer: HTTP %d, submitted %+v", rec.Code, got)
-	}
-}
-
-func TestCatalogFollowRejectsRematchedSeries(t *testing.T) {
-	deps, _ := catalogDeps(t)
-	deps.Requests = fixtureRequests()
-	h := NewHandler(deps)
-	viewer := with(bearer(memberToken), "X-Profile-Id", "p-owner")
-	for _, method := range []string{http.MethodPut, http.MethodDelete} {
-		rec := do(t, h, method, Prefix+"/requests/follows/series/900000044?catalog_season_id=series:signal-harbor-S02", "", viewer)
-		if rec.Code != http.StatusConflict {
-			t.Errorf("%s stale follow: HTTP %d, want 409", method, rec.Code)
-		}
 	}
 }

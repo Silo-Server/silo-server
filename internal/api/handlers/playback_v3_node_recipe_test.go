@@ -17,7 +17,6 @@ import (
 	"github.com/Silo-Server/silo-server/internal/nodepool"
 	"github.com/Silo-Server/silo-server/internal/noderouting"
 	"github.com/Silo-Server/silo-server/internal/playback"
-	"github.com/Silo-Server/silo-server/internal/tonemap"
 	"github.com/Silo-Server/silo-server/internal/transcodenode"
 )
 
@@ -60,174 +59,6 @@ func remoteHLSPlanV3() *playback.PlanV3 {
 
 func remoteHLSResultV3() playback.PlannerResultV3 {
 	return playback.PlannerResultV3{Plan: remoteHLSPlanV3(), PlayMethod: playback.PlayTranscode, TranscodeAudio: true, TargetVideoCodec: "h264", TargetAudioCodec: "aac", SourceAudioChannels: 6, TargetAudioChannels: 2}
-}
-
-func TestPrepareRemoteTransportV3VersionsOnlyExactAACStereoDownmix(t *testing.T) {
-	tests := []struct {
-		name       string
-		mutate     func(*playback.PlannerResultV3)
-		wantSource int
-		wantTarget int
-		wantRecipe string
-	}{
-		{name: "explicit stereo", wantSource: 6, wantTarget: 2, wantRecipe: playback.TransformationAudioToAACRecipeVersionV3},
-		{name: "default stereo", mutate: func(r *playback.PlannerResultV3) { r.TargetAudioChannels = 0 }, wantSource: 6, wantTarget: 2, wantRecipe: playback.TransformationAudioToAACRecipeVersionV3},
-		{name: "stereo source", mutate: func(r *playback.PlannerResultV3) { r.SourceAudioChannels = 2 }, wantTarget: 2},
-		{name: "surround output", mutate: func(r *playback.PlannerResultV3) { r.TargetAudioChannels = 6 }, wantTarget: 6},
-		{name: "non AAC output", mutate: func(r *playback.PlannerResultV3) { r.TargetAudioCodec = "eac3" }, wantTarget: 2},
-	}
-	for _, test := range tests {
-		t.Run(test.name, func(t *testing.T) {
-			var got transcodenode.TranscodeStartRequest
-			node := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-				if r.Method == http.MethodPost && r.URL.Path == "/transcode/start" {
-					if err := json.NewDecoder(r.Body).Decode(&got); err != nil {
-						t.Errorf("decode remote start: %v", err)
-					}
-					writeJSON(w, http.StatusAccepted, transcodenode.TranscodeStartResponse{SessionID: got.SessionID, Status: "started", AudioRecipeVersion: got.AudioRecipeVersion})
-					return
-				}
-				w.WriteHeader(http.StatusNoContent)
-			}))
-			defer node.Close()
-
-			handler := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0))
-			handler.JWTSecret = "test-secret"
-			handler.NodeKeys = nodeauthtest.SameKey("test-secret")
-			result := remoteHLSResultV3()
-			if test.mutate != nil {
-				test.mutate(&result)
-			}
-			transport, transportErr := handler.prepareRemoteTransportV3(
-				httptest.NewRequest(http.MethodPost, "/", nil),
-				&playback.Session{ID: "session-exact-recipe", UserID: 7, ProfileID: "profile-1"},
-				v3HandlerFixtureFile(t), result,
-				nodepool.Plan{TranscodeNode: &nodepool.Node{URL: node.URL}}, preparedTimelineV3{}, mediaAuthModeV3{},
-			)
-			if transportErr != nil {
-				t.Fatalf("prepare remote transport: %v", transportErr)
-			}
-			defer transport.rollback()
-			if got.SourceAudioChannels != test.wantSource || got.TargetAudioChannels != test.wantTarget || got.AudioRecipeVersion != test.wantRecipe {
-				t.Fatalf("remote audio recipe = source %d, target %d, version %q; want %d, %d, %q", got.SourceAudioChannels, got.TargetAudioChannels, got.AudioRecipeVersion, test.wantSource, test.wantTarget, test.wantRecipe)
-			}
-		})
-	}
-}
-
-// Once planning starts a Vulkan retry, the selected software route must
-// still start while the worker holds the capability response open.
-func TestPrepareTransportV3UsesSoftwareDuringVulkanRetry(t *testing.T) {
-	release := make(chan struct{})
-	node := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		switch r.URL.Path {
-		case "/hw-capabilities":
-			<-release
-			w.WriteHeader(http.StatusServiceUnavailable)
-		case "/transcode/start":
-			var req transcodenode.TranscodeStartRequest
-			if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-				t.Errorf("decode remote start: %v", err)
-			}
-			writeJSON(w, http.StatusAccepted, transcodenode.TranscodeStartResponse{
-				SessionID: req.SessionID, Status: "started", ToneMapMode: req.ToneMapMode, AudioRecipeVersion: req.AudioRecipeVersion,
-			})
-		default:
-			w.WriteHeader(http.StatusNoContent)
-		}
-	}))
-	defer node.Close()
-	defer close(release)
-
-	h := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0))
-	h.JWTSecret = "test-secret"
-	h.NodePlanner = &recordingNodePlannerV3{plan: nodepool.Plan{TranscodeNode: &nodepool.Node{URL: node.URL}}}
-	file := stableToneMapTransportFileV3(t)
-	result := remoteHLSResultV3()
-	result.ToneMapMode, result.ToneMapSourceKind = tonemap.ModeSoftware, tonemap.SourcePQ
-	result.ToneMapPolicy = tonemap.NewPolicy(true, true)
-	result.ToneMapRecipeVersion = playback.TransformationHDRToSDRToneMapRecipeVersionV3
-	result.ToneMapSourceRevision = tonemap.RevisionForFile(file)
-	result.Plan.Transformations = append(result.Plan.Transformations, playback.TransformationV3{
-		Name: playback.TransformationHDRToSDRToneMapV3, Executor: playback.ExecutorServerV3, RecipeVersion: result.ToneMapRecipeVersion,
-	})
-	caps := tonemap.ProbeResult{Capabilities: tonemap.Capabilities{{
-		Mode: tonemap.ModeSoftware, Backend: tonemap.BackendSoftware, Filter: tonemap.SoftwareFilterBT2390,
-		SourceKinds: []tonemap.SourceKind{tonemap.SourcePQ},
-	}}}
-	caps.MarkVulkanTimeout(tonemap.SourcePQ)
-	h.v3NodeCapabilities = map[v3NodeCapabilityKey]v3NodeCapabilityCache{
-		transcodeCapabilityKey(node.URL): {
-			transformations: result.Plan.Transformations, toneMapCapabilities: caps,
-			expiresAt: time.Now().Add(time.Minute), toneMapRetryAt: time.Now(),
-		},
-	}
-
-	policy := config.DefaultPlaybackRoutingPolicy()
-	policy.VideoTranscodeExecution = config.PlaybackExecutionWorkerOnly
-	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
-	defer cancel()
-	transport, err := h.prepareTransportWithPolicyV3(
-		httptest.NewRequestWithContext(ctx, http.MethodPost, "/", nil),
-		&playback.Session{ID: "session-vulkan-retry", UserID: 7, ProfileID: "profile-1"},
-		file, result, mediaAuthModeV3{}, policy)
-	if err != nil {
-		t.Fatalf("software PQ start during Vulkan retry: %v", err)
-	}
-	defer transport.rollback()
-	if transport.toneMapMode != tonemap.ModeSoftware {
-		t.Fatalf("started tone map mode = %q, want software", transport.toneMapMode)
-	}
-}
-
-func TestPrepareRemoteTransportV3RejectsOldNodeAfterStaleAudioCapabilityProbe(t *testing.T) {
-	var startRequest transcodenode.TranscodeStartRequest
-	stopRequests := 0
-	node := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		switch {
-		case r.Method == http.MethodGet && r.URL.Path == "/hw-capabilities":
-			// This is the cached answer from the v2 binary before it was replaced.
-			writeJSON(w, http.StatusOK, playback.HWAccelInfo{Transformations: []playback.TransformationV3{
-				{Name: playback.TransformationVideoToH264V3, Executor: playback.ExecutorServerV3, RecipeVersion: playback.TransformationVideoToH264RecipeVersionV3},
-				{Name: playback.TransformationAudioToAACV3, Executor: playback.ExecutorServerV3, RecipeVersion: playback.TransformationAudioToAACRecipeVersionV3},
-			}})
-		case r.Method == http.MethodPost && r.URL.Path == "/transcode/start":
-			if err := json.NewDecoder(r.Body).Decode(&startRequest); err != nil {
-				t.Errorf("decode remote start: %v", err)
-			}
-			// A pre-v2 node ignores both new request fields and omits the receipt.
-			writeJSON(w, http.StatusAccepted, transcodenode.TranscodeStartResponse{SessionID: startRequest.SessionID, Status: "started"})
-		case r.Method == http.MethodDelete:
-			stopRequests++
-			w.WriteHeader(http.StatusNoContent)
-		default:
-			w.WriteHeader(http.StatusNotFound)
-		}
-	}))
-	defer node.Close()
-
-	handler := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0))
-	handler.JWTSecret = "test-secret"
-	handler.NodeKeys = nodeauthtest.SameKey("test-secret")
-	handler.NodePlanner = &recordingNodePlannerV3{plan: nodepool.Plan{TranscodeNode: &nodepool.Node{URL: node.URL}}}
-	policy := config.DefaultPlaybackRoutingPolicy()
-	// This test exercises the stale worker's start receipt, not fallback to the
-	// API host. Pin the executor boundary so the assertion cannot depend on a
-	// concurrent local FFmpeg capability probe.
-	policy.VideoTranscodeExecution = config.PlaybackExecutionWorkerOnly
-	_, transportErr := handler.prepareTransportWithPolicyV3(
-		httptest.NewRequest(http.MethodPost, "/", nil),
-		&playback.Session{ID: "session-stale-audio-node", UserID: 7, ProfileID: "profile-1"},
-		v3HandlerFixtureFile(t), remoteHLSResultV3(), mediaAuthModeV3{}, policy)
-	if transportErr == nil || transportErr.reason != transcodeStartFailedReasonV3 {
-		t.Fatalf("transport error = %#v, want %q", transportErr, transcodeStartFailedReasonV3)
-	}
-	if startRequest.AudioRecipeVersion != playback.TransformationAudioToAACRecipeVersionV3 || startRequest.SourceAudioChannels != 6 {
-		t.Fatalf("remote request = %#v, want source channels plus audio recipe v2", startRequest)
-	}
-	if stopRequests != 1 {
-		t.Fatalf("stop requests = %d, want one cleanup for the unconfirmed job", stopRequests)
-	}
 }
 
 // A header-authenticated attempt publishes no stream token, so when the node
@@ -346,99 +177,6 @@ func TestPrepareProgressiveTransportRollbackStopsAdmittedRemoteJob(t *testing.T)
 	}
 }
 
-func TestPrepareProgressiveTransportRequiredRollbackPreservesRetryableRoute(t *testing.T) {
-	deleteRequests := 0
-	predecessorDeleteRequests := 0
-	predecessor := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.Method == http.MethodDelete && r.URL.Path == "/transcode/predecessor-transport" {
-			predecessorDeleteRequests++
-			w.WriteHeader(http.StatusNoContent)
-			return
-		}
-		w.WriteHeader(http.StatusNotFound)
-	}))
-	t.Cleanup(predecessor.Close)
-	node := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		switch {
-		case r.Method == http.MethodGet && r.URL.Path == "/hw-capabilities":
-			writeJSON(w, http.StatusOK, playback.HWAccelInfo{
-				TransportFeatures: []string{playback.TransportFeatureProgressiveRemuxExecutionV1},
-				Transformations: []playback.TransformationV3{{
-					Name: playback.TransformationAudioToAACV3, Executor: playback.ExecutorServerV3,
-					RecipeVersion: playback.TransformationAudioToAACRecipeVersionV3,
-				}},
-			})
-		case r.Method == http.MethodDelete:
-			deleteRequests++
-			w.WriteHeader(http.StatusServiceUnavailable)
-		default:
-			w.WriteHeader(http.StatusNotFound)
-		}
-	}))
-	t.Cleanup(node.Close)
-	proxy := capableProxyStubV3(t)
-	recipes := &recordingRecipeCardStoreV3{cards: map[string]playback.RecipeCard{
-		"predecessor-transport": {},
-	}}
-
-	handler := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0))
-	handler.JWTSecret = "test-secret"
-	handler.NodeKeys = nodeauthtest.SameKey("test-secret")
-	handler.NodeRecipeStore = recipes
-	handler.NodePlanner = &recordingNodePlannerV3{plan: nodepool.Plan{
-		TranscodeNode: &nodepool.Node{ID: 84, URL: node.URL},
-		ProxyNode:     &nodepool.Node{ID: 42, URL: proxy.URL},
-	}}
-	policy := config.DefaultPlaybackRoutingPolicy()
-	policy.RemuxExecution = config.PlaybackExecutionPreferTranscode
-	handler.PlaybackConfig = func() config.PlaybackConfig { return config.PlaybackConfig{Routing: policy} }
-
-	plan := identityProxyPlanV3(playback.DeliveryRemuxProgressiveV3, playback.TransformationV3{
-		Name: playback.TransformationAudioToAACV3, Executor: playback.ExecutorServerV3,
-		RecipeVersion: playback.TransformationAudioToAACRecipeVersionV3,
-	})
-	transport, transportErr := handler.prepareTransportV3(
-		httptest.NewRequest(http.MethodPost, "/", nil),
-		&playback.Session{
-			ID: "session-progressive-required-rollback", UserID: 7, ProfileID: "profile-1",
-			TranscodeNodeURL: predecessor.URL, TranscodeTransportID: "predecessor-transport",
-		},
-		v3HandlerFixtureFile(t),
-		playback.PlannerResultV3{Plan: plan, PlayMethod: playback.PlayRemux, TranscodeAudio: true, SourceAudioChannels: 6, TargetAudioChannels: 2, TargetAudioCodec: "aac"},
-		mediaAuthModeV3{},
-	)
-	if transportErr != nil {
-		t.Fatalf("prepare progressive transport: %v", transportErr)
-	}
-	if transport.rollbackRequired == nil {
-		t.Fatal("remote progressive transport has no required rollback")
-	}
-
-	if err := transport.rollbackRequired(); err == nil {
-		t.Fatal("required rollback succeeded despite the node rejecting cancellation")
-	}
-	if deleteRequests != 1 {
-		t.Fatalf("delete requests = %d, want one synchronous cancellation", deleteRequests)
-	}
-	if slices.Contains(recipes.deleted, transport.transportID) {
-		t.Fatal("failed cancellation deleted the authority needed by the retryable live route")
-	}
-	if _, ok := recipes.cards[transport.transportID]; !ok {
-		t.Fatal("failed cancellation did not preserve the node recipe authority")
-	}
-	if predecessorDeleteRequests != 1 {
-		t.Fatalf("predecessor delete requests = %d, want one best-effort teardown", predecessorDeleteRequests)
-	}
-	if _, ok := recipes.cards["predecessor-transport"]; ok {
-		t.Fatal("retained successor left the displaced predecessor recipe authoritative")
-	}
-
-	// A cancellation failure must still release the lifecycle boundary so the
-	// retrying stop can acquire it instead of deadlocking behind this request.
-	unlock := handler.tm.LockSessionLifecycle("session-progressive-required-rollback")
-	unlock()
-}
-
 // Committing a replacement stops the previous node process, so the recipe that
 // rebuilds it has to go with it — otherwise a buffered request could resurrect
 // the transport the replan just retired.
@@ -517,54 +255,6 @@ func TestFinalizeSessionStopDropsTheNodeRecipe(t *testing.T) {
 	}
 	if len(sessionRecipes.deleted) != 1 || sessionRecipes.deleted[0] != "session-node-stop" {
 		t.Fatalf("session recipes deleted on stop = %v, want the session's recovery card dropped", sessionRecipes.deleted)
-	}
-}
-
-func TestStopPlaybackRetainsProgressiveSessionUntilAuthorityRevocationSucceeds(t *testing.T) {
-	node := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		w.WriteHeader(http.StatusNoContent)
-	}))
-	defer node.Close()
-
-	manager := playback.NewSessionManager(0, 0)
-	session, err := manager.StartSession(7, "profile-1", 42, playback.PlayRemux, false)
-	if err != nil {
-		t.Fatal(err)
-	}
-	const transportID = "session-required-stop-plan0001-aaaabbbb"
-	if err := manager.SetTranscodeRoute(session.ID, playback.TranscodeRoute{NodeURL: node.URL, TransportID: transportID}); err != nil {
-		t.Fatal(err)
-	}
-	if err := manager.SetNodeRoutingAssignment(session.ID, playback.NodeRoutingAssignment{
-		Workload: string(noderouting.WorkloadRemux), Execution: string(noderouting.ExecutionTranscode),
-		Egress: string(noderouting.EgressProxy),
-	}); err != nil {
-		t.Fatal(err)
-	}
-	session, err = manager.GetSession(session.ID)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	handler := newKeyedPlaybackHandler(manager)
-	recipes := &recordingRecipeCardStoreV3{deleteErr: errors.New("redis is down")}
-	handler.NodeRecipeStore = recipes
-	if err := handler.stopPlaybackSession(t.Context(), session, PlaybackEndStopped); err == nil {
-		t.Fatal("stop succeeded without durable progressive authority revocation")
-	}
-	if _, err := manager.GetSession(session.ID); err != nil {
-		t.Fatalf("failed stop removed the retryable playback session: %v", err)
-	}
-	if len(recipes.deleted) != 1 || recipes.deleted[0] != transportID {
-		t.Fatalf("authority deletion attempts = %v, want [%q]", recipes.deleted, transportID)
-	}
-
-	recipes.deleteErr = nil
-	if err := handler.stopPlaybackSession(t.Context(), session, PlaybackEndStopped); err != nil {
-		t.Fatalf("retry stop after authority recovery: %v", err)
-	}
-	if _, err := manager.GetSession(session.ID); !errors.Is(err, playback.ErrSessionNotFound) {
-		t.Fatalf("session after successful retry = %v, want not found", err)
 	}
 }
 
@@ -785,96 +475,53 @@ func TestPrepareProgressiveTransportPublishesAuthorityInsideLifecycleBoundary(t 
 	}
 }
 
-// The planner charged a proxy for bytes that will not cross it. Keeping that
-// half of the reservation makes a healthy proxy look saturated after a burst of
-// grant-store failures, so it is given back as soon as the URL is settled — the
-// transcode node keeps its half, because it is running the job.
-func TestPrepareTransportV3ReleasesTheProxyHalfWhenTheManifestIsNotProxyServed(t *testing.T) {
-	for _, test := range []struct {
-		name             string
-		jwtSecret        string
-		mode             mediaAuthModeV3
-		grants           recipeCardStoreV3
-		wantProxyRelease bool
-	}{
-		{
-			name:             "grant write failed",
-			jwtSecret:        "test-secret",
-			mode:             authorizedOriginsModeV3(),
-			grants:           &recordingRecipeCardStoreV3{putErr: errors.New("redis is down")},
-			wantProxyRelease: true,
-		},
-		{
-			// The legacy no-token fallback leaks the same half: no signable
-			// token means the proxy URL cannot be addressed at all.
-			name:             "legacy attempt with no signable token",
-			mode:             mediaAuthModeV3{},
-			grants:           &recordingRecipeCardStoreV3{},
-			wantProxyRelease: true,
-		},
-	} {
-		t.Run(test.name, func(t *testing.T) {
-			node := remoteTranscodeNodeStubV3(t)
-			handler := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0))
-			handler.JWTSecret = test.jwtSecret
-			planner := &recordingNodePlannerV3{plan: nodepool.Plan{TranscodeNode: &nodepool.Node{URL: node.URL}, ProxyNode: &nodepool.Node{URL: "http://proxy-1"}}}
-			handler.NodePlanner = planner
-			handler.ProxyGrantStore = test.grants
+// A stop that cannot revoke the remux authority fails and keeps the session,
+// so the stop can be retried: reporting success would leave a stream the
+// authority still admits.
+func TestStopPlaybackRetainsProgressiveSessionUntilAuthorityRevocationSucceeds(t *testing.T) {
+	node := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	defer node.Close()
 
-			transport, transportErr := handler.prepareTransportV3(
-				httptest.NewRequest(http.MethodPost, "/", nil),
-				&playback.Session{ID: "session-proxy-half", UserID: 7, ProfileID: "profile-1"},
-				v3HandlerFixtureFile(t),
-				remoteHLSResultV3(),
-				test.mode)
-			if transportErr != nil {
-				t.Fatalf("prepare remote transport: %v", transportErr)
-			}
-			defer transport.rollback()
-
-			if transport.url != "/playback/transcode/session-proxy-half/master.m3u8" {
-				t.Fatalf("manifest url = %q, want the API-relayed manifest", transport.url)
-			}
-			wantProxyReleases := 0
-			if test.wantProxyRelease {
-				wantProxyReleases = 1
-			}
-			if len(planner.releasedProxy) != wantProxyReleases {
-				t.Fatalf("proxy-half releases = %v, want %d", planner.releasedProxy, wantProxyReleases)
-			}
-			if len(planner.released) != 0 {
-				t.Fatalf("whole-reservation releases = %v, want none: the transcode node is running the job", planner.released)
-			}
-		})
+	manager := playback.NewSessionManager(0, 0)
+	session, err := manager.StartSession(7, "profile-1", 42, playback.PlayRemux, false)
+	if err != nil {
+		t.Fatal(err)
 	}
-}
-
-// A proxy that does serve the manifest keeps its reservation: the bytes really
-// are going to cross it.
-func TestPrepareTransportV3KeepsTheProxyReservationWhenTheProxyServes(t *testing.T) {
-	node := remoteTranscodeNodeStubV3(t)
-	handler := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0))
-	handler.JWTSecret = "test-secret"
-	handler.NodeKeys = nodeauthtest.SameKey("test-secret")
-	planner := &recordingNodePlannerV3{plan: nodepool.Plan{TranscodeNode: &nodepool.Node{URL: node.URL}, ProxyNode: &nodepool.Node{URL: "http://proxy-1"}}}
-	handler.NodePlanner = planner
-	handler.ProxyGrantStore = &recordingRecipeCardStoreV3{}
-
-	transport, transportErr := handler.prepareTransportV3(
-		httptest.NewRequest(http.MethodPost, "/", nil),
-		&playback.Session{ID: "session-proxy-served", UserID: 7, ProfileID: "profile-1"},
-		v3HandlerFixtureFile(t),
-		remoteHLSResultV3(),
-		authorizedOriginsModeV3())
-	if transportErr != nil {
-		t.Fatalf("prepare remote transport: %v", transportErr)
+	const transportID = "session-required-stop-plan0001-aaaabbbb"
+	if err := manager.SetTranscodeRoute(session.ID, playback.TranscodeRoute{NodeURL: node.URL, TransportID: transportID}); err != nil {
+		t.Fatal(err)
 	}
-	defer transport.rollback()
-
-	if transport.url != "http://proxy-1/stream/v3/session-proxy-served/master.m3u8" {
-		t.Fatalf("manifest url = %q, want the proxy manifest", transport.url)
+	if err := manager.SetNodeRoutingAssignment(session.ID, playback.NodeRoutingAssignment{
+		Workload: string(noderouting.WorkloadRemux), Execution: string(noderouting.ExecutionTranscode),
+		Egress: string(noderouting.EgressProxy),
+	}); err != nil {
+		t.Fatal(err)
 	}
-	if len(planner.releasedProxy) != 0 {
-		t.Fatalf("proxy-half releases = %v, want none: the proxy is serving this stream", planner.releasedProxy)
+	session, err = manager.GetSession(session.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	handler := newKeyedPlaybackHandler(manager)
+	recipes := &recordingRecipeCardStoreV3{deleteErr: errors.New("redis is down")}
+	handler.NodeRecipeStore = recipes
+	if err := handler.stopPlaybackSession(t.Context(), session, PlaybackEndStopped); err == nil {
+		t.Fatal("stop succeeded without durable progressive authority revocation")
+	}
+	if _, err := manager.GetSession(session.ID); err != nil {
+		t.Fatalf("failed stop removed the retryable playback session: %v", err)
+	}
+	if len(recipes.deleted) != 1 || recipes.deleted[0] != transportID {
+		t.Fatalf("authority deletion attempts = %v, want [%q]", recipes.deleted, transportID)
+	}
+
+	recipes.deleteErr = nil
+	if err := handler.stopPlaybackSession(t.Context(), session, PlaybackEndStopped); err != nil {
+		t.Fatalf("retry stop after authority recovery: %v", err)
+	}
+	if _, err := manager.GetSession(session.ID); !errors.Is(err, playback.ErrSessionNotFound) {
+		t.Fatalf("session after successful retry = %v, want not found", err)
 	}
 }

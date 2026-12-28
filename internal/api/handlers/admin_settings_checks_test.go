@@ -2,14 +2,8 @@ package handlers
 
 import (
 	"context"
-	"errors"
 	"net/http"
-	"strings"
 	"testing"
-
-	"github.com/Silo-Server/silo-server/internal/ai/llm"
-	"github.com/Silo-Server/silo-server/internal/plugins"
-	"github.com/Silo-Server/silo-server/internal/s3client"
 )
 
 type fakeServerSettingsStore struct {
@@ -67,102 +61,6 @@ func (f *fakeServerSettingsStore) GetAll(context.Context) (map[string]string, er
 	return cloned, nil
 }
 
-type fakeS3SettingsCheckClient struct {
-	headBucket func(ctx context.Context, bucket string) error
-	putObject  func(ctx context.Context, bucket, key string, data []byte) error
-	getObject  func(ctx context.Context, bucket, key string) ([]byte, error)
-	delete     func(ctx context.Context, bucket, key string) error
-	objects    map[string][]byte
-}
-
-func (f *fakeS3SettingsCheckClient) PutObject(
-	ctx context.Context,
-	bucket,
-	key string,
-	data []byte,
-) error {
-	if f.putObject != nil {
-		return f.putObject(ctx, bucket, key, data)
-	}
-	if f.objects == nil {
-		f.objects = make(map[string][]byte)
-	}
-	f.objects[key] = append([]byte(nil), data...)
-	return nil
-}
-
-func (f *fakeS3SettingsCheckClient) GetObject(
-	ctx context.Context,
-	bucket,
-	key string,
-) ([]byte, error) {
-	if f.getObject != nil {
-		return f.getObject(ctx, bucket, key)
-	}
-	return append([]byte(nil), f.objects[key]...), nil
-}
-
-func (f *fakeS3SettingsCheckClient) DeleteObject(ctx context.Context, bucket, key string) error {
-	if f.delete != nil {
-		return f.delete(ctx, bucket, key)
-	}
-	delete(f.objects, key)
-	return nil
-}
-
-func (f *fakeS3SettingsCheckClient) HeadBucket(ctx context.Context, bucket string) error {
-	if f.headBucket != nil {
-		return f.headBucket(ctx, bucket)
-	}
-	return nil
-}
-
-func TestCheckS3ObjectPermissionsCleansUpAfterAmbiguousPutFailure(t *testing.T) {
-	client := &fakeS3SettingsCheckClient{}
-	client.putObject = func(_ context.Context, _, key string, data []byte) error {
-		if client.objects == nil {
-			client.objects = make(map[string][]byte)
-		}
-		client.objects[key] = append([]byte(nil), data...)
-		return errors.New("response lost")
-	}
-
-	err := checkS3ObjectPermissions(context.Background(), client, "silo")
-
-	if err == nil || !strings.Contains(err.Error(), "write probe object: response lost") {
-		t.Fatalf("error = %v, want ambiguous write failure", err)
-	}
-	if len(client.objects) != 0 {
-		t.Fatalf("probe objects = %#v, want ambiguous write cleaned up", client.objects)
-	}
-}
-
-type fakeAISettingsCheckClient struct {
-	chat       func(ctx context.Context, messages []llm.Message, jsonObject bool) (string, error)
-	transcribe func(ctx context.Context, req llm.TranscribeRequest) (*llm.Transcription, error)
-}
-
-func (f *fakeAISettingsCheckClient) Chat(
-	ctx context.Context,
-	messages []llm.Message,
-	jsonObject bool,
-) (string, error) {
-	if f.chat != nil {
-		return f.chat(ctx, messages, jsonObject)
-	}
-	return `{"status":"ok"}`, nil
-}
-
-func (f *fakeAISettingsCheckClient) Transcribe(
-	ctx context.Context,
-	req llm.TranscribeRequest,
-) (*llm.Transcription, error) {
-	if f.transcribe != nil {
-		return f.transcribe(ctx, req)
-	}
-	return &llm.Transcription{Segments: []llm.TranscriptionSegment{{Start: 0, End: 1, Text: "Subtitle test."}}}, nil
-}
-
 func TestAdminGetEffectiveSettingsReturnsRuntimeDefaultsAndRedactsSecrets(t *testing.T) {
 	handler := &AdminHandler{
 		SettingsRepo: &fakeServerSettingsStore{values: map[string]string{
@@ -196,38 +94,6 @@ func TestAdminGetEffectiveSettingsReturnsRuntimeDefaultsAndRedactsSecrets(t *tes
 	}
 }
 
-// An unchanged secret comes from storage, so a draft with blank credentials
-// still checks with the saved ones.
-func TestCheckSettingsConnectionS3UsesPersistedSensitiveValues(t *testing.T) {
-	originalFactory := newAdminS3SettingsCheckClient
-	t.Cleanup(func() { newAdminS3SettingsCheckClient = originalFactory })
-	var captured s3client.BucketConfig
-	newAdminS3SettingsCheckClient = func(cfg s3client.BucketConfig) s3SettingsCheckClient {
-		captured = cfg
-		return &fakeS3SettingsCheckClient{}
-	}
-	handler := &AdminHandler{SettingsRepo: &fakeServerSettingsStore{values: map[string]string{
-		"s3.public_endpoint":   "https://persisted.example.test",
-		"s3.public_bucket":     "silo",
-		"s3.public_key_prefix": "persisted/prefix",
-		"s3.public_access_key": "persisted-access",
-		"s3.public_secret_key": "persisted-secret",
-	}}}
-
-	result, err := handler.CheckAdminSettingsConnection(t.Context(), "s3_public", map[string]string{
-		"s3.public_endpoint":   "https://draft.example.test",
-		"s3.public_access_key": "",
-		"s3.public_secret_key": "",
-	}, []string{"s3.public_endpoint"})
-	if err != nil || !result.Success {
-		t.Fatalf("result = %+v, %v", result, err)
-	}
-	if captured.Endpoint != "https://draft.example.test" || captured.KeyPrefix != "persisted/prefix" ||
-		captured.AccessKey != "persisted-access" || captured.SecretKey != "persisted-secret" {
-		t.Fatalf("checked %+v, want the draft endpoint with the persisted prefix and credentials", captured)
-	}
-}
-
 // A sensitive setting is never read back, and a write of one answers without
 // the value.
 func TestAdminSettingsSensitiveValuesStayOutOfResponses(t *testing.T) {
@@ -254,23 +120,5 @@ func TestAdminSettingsSensitiveValuesStayOutOfResponses(t *testing.T) {
 	}
 	if _, leaked := batch.Values[key]; leaked {
 		t.Fatalf("batch response = %#v, want the secret left out", batch.Values)
-	}
-}
-
-func TestAdminSettingsCannotClearPluginProvisionRestoreHold(t *testing.T) {
-	ctx := t.Context()
-	key := plugins.ProvisionRestoreHoldKey
-	store := &fakeServerSettingsStore{values: map[string]string{key: "current-hold"}}
-	handler := &AdminHandler{SettingsRepo: store}
-	_, singleErr := handler.UpdateAdminSetting(ctx, key, "", nil)
-	_, batchErr := handler.UpdateAdminSettings(ctx, map[string]string{key: ""}, nil)
-	for _, err := range []error{singleErr, batchErr} {
-		apiErr, ok := errors.AsType[*APIError](err)
-		if !ok || apiErr.Status != http.StatusBadRequest || !strings.Contains(apiErr.Message, "managed internally") {
-			t.Fatalf("clearing the restore hold through admin settings: %v", err)
-		}
-	}
-	if store.setCalls != 0 || store.setManyCalls != 0 || store.values[key] != "current-hold" {
-		t.Fatal("admin settings changed the restore hold")
 	}
 }

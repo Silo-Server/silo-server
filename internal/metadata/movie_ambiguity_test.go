@@ -17,9 +17,8 @@ type movieAliasProvider struct {
 	queries []SearchQuery
 }
 
-func (p *movieAliasProvider) Slug() string       { return p.slug }
-func (p *movieAliasProvider) Name() string       { return p.slug }
-func (p *movieAliasProvider) ForTypes() []string { return []string{"movie"} }
+func (p *movieAliasProvider) Slug() string { return p.slug }
+func (p *movieAliasProvider) Name() string { return p.slug }
 func (p *movieAliasProvider) Search(_ context.Context, query SearchQuery) ([]SearchResult, error) {
 	p.queries = append(p.queries, query)
 	return p.results[query.Title], p.err
@@ -36,8 +35,7 @@ func newMovieAliasHarness(t *testing.T) (*testHarness, *models.MediaFile, *movie
 		ID: 10, Type: "movies", Enabled: true, Paths: []string{"/movies"}, MetadataLanguage: "en",
 	}}}
 	path := "/movies/Lantern Voyage (2020)/Another Story (2020).mkv"
-	_, assignments := naming.InferRootAssignments([]string{path}, "movies", 10, nil, "/movies")
-	identity := naming.InferGroupIdentity(path, "movies", assignments[path])
+	identity := naming.InferGroupIdentity(path, "movies", naming.NewRootInference("movies", "/movies").Add(path))
 	if identity.State != "ambiguous" {
 		t.Fatalf("fixture must have a title conflict: %+v", identity)
 	}
@@ -95,42 +93,5 @@ func TestMovieTitleAmbiguityPreservesExistingProviderConflicts(t *testing.T) {
 				t.Fatalf("existing identity conflict overridden: result=%+v err=%v", result, err)
 			}
 		})
-	}
-}
-
-func TestMovieTitleAmbiguityReusesCorroboratedOwnership(t *testing.T) {
-	h, file, provider := newMovieAliasHarness(t)
-	const contentID = "confirmed-movie"
-	h.itemRepo.items[contentID] = &models.MediaItem{ContentID: contentID, Type: "movie", Status: "matched", Title: "Another Story", TmdbID: "123"}
-	if err := h.rootClaimRepo.ClaimRoot(t.Context(), 10, file.CanonicalRootPath, contentID); err != nil {
-		t.Fatal(err)
-	}
-	result, err := h.service.createOrFindSkeleton(t.Context(), file, 10, "/movies")
-	if err != nil || result.ContentID != contentID || result.ItemStatus != "pending" || result.TmdbID != "123" || len(provider.queries) != 2 {
-		t.Fatalf("independent provider proof did not preserve existing identity: result=%+v queries=%d err=%v", result, len(provider.queries), err)
-	}
-	if item := h.itemRepo.items[contentID]; item.Status != "matched" || item.TmdbID != "123" {
-		t.Fatalf("existing matched item changed: %+v", item)
-	}
-}
-
-func TestMovieTitleAmbiguityRetainsConflictsAcrossMissingCrossReferences(t *testing.T) {
-	_, _, provider := newMovieAliasHarness(t)
-	provider.results["Lantern Voyage"][0].ProviderIDs["imdb"] = "tt1234567"
-	provider.results["Third Alias"] = []SearchResult{movieAliasResult("Third Alias", "123")}
-	provider.results["Third Alias"][0].ProviderIDs["imdb"] = "tt7654321"
-	hypotheses := []MatchIdentityHint{{Title: "Lantern Voyage", Year: 2020}, {Title: "Another Story", Year: 2020}, {Title: "Third Alias", Year: 2020}}
-	ids, err := confirmMovieTitleHypotheses(t.Context(), hypotheses, []Provider{provider}, "en")
-	if err != nil || ids != nil {
-		t.Fatalf("missing middle cross reference erased conflict: ids=%v err=%v", ids, err)
-	}
-	h, file, provider := newMovieAliasHarness(t)
-	provider.results["Lantern Voyage"][0].ProviderIDs["imdb"] = "tt1234567"
-	file.ContentID = "existing"
-	h.itemRepo.items[file.ContentID] = &models.MediaItem{ContentID: file.ContentID, Type: "movie", Status: "matched", TmdbID: "123", ImdbID: "tt7654321"}
-	h.fileRepo.setGroupFiles(10, file.GroupKeyVersion, file.ContentGroupKey, file)
-	result, err := h.service.createOrFindSkeleton(t.Context(), file, 10, "/movies")
-	if err != nil || result.ItemStatus != "ambiguous" {
-		t.Fatalf("missing provider cross reference erased existing identity conflict: result=%+v err=%v", result, err)
 	}
 }

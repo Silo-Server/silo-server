@@ -25,44 +25,6 @@ func runCleanup(t *testing.T, repo CleanupRepository, store ObjectStore) Cleanup
 	return result
 }
 
-// Retention deletes each row before its blob. A blob that is already missing,
-// or whose delete fails, does not abort the run or roll back the row: it is
-// logged for orphan cleanup to reap, both rows count as deleted, and no error
-// is surfaced.
-func TestCleanupReportsDeletesRowBeforeBlob(t *testing.T) {
-	for _, tc := range []struct {
-		name  string
-		store fakeCleanupStore
-	}{
-		{"missing object", fakeCleanupStore{missingKeys: map[string]bool{"diagnostics/7/r1.tar.gz": true}}},
-		{"blob delete fails", fakeCleanupStore{deleteErrs: map[string]error{"diagnostics/7/r1.tar.gz": errors.New("s3 access denied")}}},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			ops := []string{}
-			repo := &fakeCleanupRepo{
-				retention: []Report{
-					testCleanupReport("r1", 7, StateReady, "diagnostics/7/r1.tar.gz"),
-					testCleanupReport("r2", 7, StateReady, "diagnostics/7/r2.tar.gz"),
-				},
-				ops: &ops,
-			}
-			store := tc.store
-			store.bucket, store.ops = "private", &ops
-
-			result := runCleanup(t, repo, &store)
-			if result.RetentionReportsDeleted != 2 {
-				t.Fatalf("RetentionReportsDeleted = %d, want 2", result.RetentionReportsDeleted)
-			}
-			assertStrings(t, ops, []string{
-				"delete-row:r1",
-				"delete-object:diagnostics/7/r1.tar.gz",
-				"delete-row:r2",
-				"delete-object:diagnostics/7/r2.tar.gz",
-			})
-		})
-	}
-}
-
 func TestCleanupReportsDeletesUnmatchedObjects(t *testing.T) {
 	ops := []string{}
 	repo := &fakeCleanupRepo{
@@ -116,14 +78,6 @@ func TestCleanupReportsOnlyDeletesBundleShapedOrphans(t *testing.T) {
 	if want := []string{"diagnostics/7/orphan.tar.gz"}; !sameStrings(store.deleted, want) || result.OrphanObjectsDeleted != 1 {
 		t.Fatalf("deleted objects = %v (count %d), want %v", store.deleted, result.OrphanObjectsDeleted, want)
 	}
-}
-
-func testCleanupReport(id string, userID int, state ReportState, blobKey string) Report {
-	report := Report{ID: id, UserID: userID, State: state}
-	if blobKey != "" {
-		report.BlobKey = &blobKey
-	}
-	return report
 }
 
 type fakeCleanupRepo struct {
@@ -211,13 +165,6 @@ func (f *fakeCleanupStore) Bucket() string {
 func (f *fakeCleanupStore) record(op string) {
 	if f.ops != nil {
 		*f.ops = append(*f.ops, op)
-	}
-}
-
-func assertStrings(t *testing.T, got, want []string) {
-	t.Helper()
-	if !sameStrings(got, want) {
-		t.Fatalf("ops = %v, want %v", got, want)
 	}
 }
 

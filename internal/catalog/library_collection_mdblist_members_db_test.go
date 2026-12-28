@@ -818,3 +818,107 @@ func TestSeasonMemberKeepsASpanLinkedFromAHiddenEpisodeDB(t *testing.T) {
 		t.Errorf("resolution is 2160p = %v, want %v", got, []string{later, season})
 	}
 }
+
+// A collection that hides watched titles hides the episodes and seasons the
+// viewer finished and keeps the others, on its page, its card, shuffle, a Home
+// row and the by-ID page alike. A TV channel following it reads its titles.
+func TestHideWatchedCollectionJudgesEpisodeAndSeasonMembersDB(t *testing.T) {
+	ctx := t.Context()
+	pool := newTestPool(t)
+	prefix := fmt.Sprintf("collection-member-hide-%d", time.Now().UnixNano())
+	series, movie := prefix+"-series", prefix+"-movie"
+	seen, seenEpisode, fresh, freshEpisode := prefix+"-s1", prefix+"-s1e1", prefix+"-s2", prefix+"-s2e1"
+	profile := uuid.NewString()
+	var tv, userID int
+	if err := pool.QueryRow(ctx, `INSERT INTO media_folders (type, name, enabled) VALUES ('mixed', $1, true) RETURNING id`, prefix).Scan(&tv); err != nil {
+		t.Fatal(err)
+	}
+	if err := pool.QueryRow(ctx, `INSERT INTO users (username, role) VALUES ($1, 'user') RETURNING id`, prefix).Scan(&userID); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		cleanup := context.Background()
+		_, _ = pool.Exec(cleanup, `DELETE FROM library_collections WHERE slug = $1`, prefix)
+		_, _ = pool.Exec(cleanup, `DELETE FROM media_items WHERE content_id = ANY($1)`, []string{series, movie})
+		_, _ = pool.Exec(cleanup, `DELETE FROM users WHERE id = $1`, userID)
+		_, _ = pool.Exec(cleanup, `DELETE FROM media_folders WHERE id = $1`, tv)
+	})
+	for _, q := range []struct {
+		sql  string
+		args []any
+	}{
+		{`INSERT INTO user_profiles (id, user_id, name) VALUES ($1, $2, 'p')`, []any{profile, userID}},
+		{`INSERT INTO media_items (content_id, type, title, status, genres) VALUES ($1, 'series', 'Show', 'matched', '{}'::text[]), ($2, 'movie', 'Movie', 'matched', '{}'::text[])`, []any{series, movie}},
+		{`INSERT INTO media_item_libraries (content_id, media_folder_id) VALUES ($1, $3), ($2, $3)`, []any{series, movie, tv}},
+		{`INSERT INTO seasons (content_id, series_id, season_number, title) VALUES ($1, $3, 1, 'Season 1'), ($2, $3, 2, 'Season 2')`, []any{seen, fresh, series}},
+		{`INSERT INTO episodes (content_id, series_id, season_id, season_number, episode_number, title) VALUES ($1, $5, $2, 1, 1, 'One'), ($3, $5, $4, 2, 1, 'Two')`, []any{seenEpisode, seen, freshEpisode, fresh, series}},
+		{`INSERT INTO episode_libraries (episode_id, media_folder_id) VALUES ($1, $3), ($2, $3)`, []any{seenEpisode, freshEpisode, tv}},
+		{`INSERT INTO user_watch_history (id, user_id, profile_id, media_item_id, completed, watched_at) VALUES ($1 || '-h', $2, $3, $1, true, NOW())`, []any{seenEpisode, userID, profile}},
+	} {
+		if _, err := pool.Exec(ctx, q.sql, q.args...); err != nil {
+			t.Fatalf("seed: %v", err)
+		}
+	}
+	repo := NewLibraryCollectionRepository(pool)
+	c, err := repo.Create(ctx, CreateLibraryCollectionInput{LibraryID: tv, LibraryIDs: []int{tv},
+		Slug: prefix, Title: "Holiday", CollectionType: "mdblist", Visibility: "visible", HideWatched: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := repo.ReplaceItems(ctx, c.ID, []LibraryCollectionItemInput{
+		{MediaItemID: seenEpisode, Kind: CollectionMemberEpisode},
+		{MediaItemID: fresh, Kind: CollectionMemberSeason},
+		{MediaItemID: seen, Kind: CollectionMemberSeason},
+		{MediaItemID: movie},
+		{MediaItemID: freshEpisode, Kind: CollectionMemberEpisode},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if c, err = repo.GetByID(ctx, c.ID); err != nil {
+		t.Fatal(err)
+	}
+
+	want := []string{fresh, movie, freshEpisode}
+	resolver := NewCatalogResolver(NewBrowseRepository(pool), NewItemRepository(pool)).WithUserStoreProvider(pgstore.NewPostgresProvider(pool))
+	for name, viewer := range map[string]AccessFilter{
+		"one library": {UserID: userID, ProfileID: profile, AllowedLibraryIDs: []int{tv}},
+		"unlimited":   {UserID: userID, ProfileID: profile},
+	} {
+		t.Run(name, func(t *testing.T) {
+			check := func(surface string, items []*models.MediaItem, err error, want []string) {
+				t.Helper()
+				if err != nil {
+					t.Fatalf("%s: %v", surface, err)
+				}
+				if got := contentIDsFromMediaItems(items); !slices.Equal(got, want) {
+					t.Errorf("%s = %v, want %v", surface, got, want)
+				}
+			}
+			req := CatalogRequest{Source: CatalogSourceLibraryCollection, CollectionID: c.ID, CursorPaging: true, Limit: 1}
+			walkCollectionPages(t, resolver, req, viewer, want)
+			req.Query.Sort = QuerySort{Field: "title", Order: "asc"}
+			walkCollectionPages(t, resolver, req, viewer, []string{movie, fresh, freshEpisode})
+
+			_, members, err := resolver.CollectionMembers(ctx, CatalogSourceLibraryCollection, c.ID, viewer)
+			check("shuffle members", members, err, want)
+			display := LibraryCollectionDisplayFor(c, viewer)
+			row, _, err := PreviewLibraryCollectionMembers(ctx, pool, c.ID, QueryDefinition{}, display, viewer, 10, false)
+			check("Home row", row, err, want)
+			page, err := NewItemRepository(pool).GetListedMembersByIDsWithAccess(ctx, []string{seenEpisode, fresh, seen, movie, freshEpisode}, viewer)
+			if err == nil {
+				page, err = FilterLibraryCollectionMembersByDisplayQuery(ctx, pool, c.ID, page, display, viewer)
+			}
+			slices.SortFunc(page, func(a, b *models.MediaItem) int {
+				return slices.Index(want, a.ContentID) - slices.Index(want, b.ContentID)
+			})
+			check("by-ID page", page, err, want)
+			counts, err := repo.ViewerCollectionCounts(ctx, []*models.LibraryCollection{c}, viewer)
+			if err != nil || counts[c.ID].Count != len(want) {
+				t.Errorf("card count = %+v err=%v, want %d", counts[c.ID], err, len(want))
+			}
+		})
+	}
+	if order, err := CollectionItemOrder(ctx, pool, c.ID, 10); err != nil || !slices.Equal(order, []string{movie}) {
+		t.Errorf("TV channel order = %v err=%v, want the movie", order, err)
+	}
+}

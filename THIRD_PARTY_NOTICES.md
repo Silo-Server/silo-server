@@ -18,6 +18,37 @@ To rebuild that stage alone, run `docker build --target libvips .`.
 This product includes Radiance software (http://radsite.lbl.gov/) developed
 by the Lawrence Berkeley National Laboratory (http://www.lbl.gov/).
 
+## dovi_tool
+
+The Dolby Vision metadata conversion in `internal/playback/dovirpu` is a Go port
+of part of [dovi_tool](https://github.com/quietvoid/dovi_tool), licensed under
+the MIT License. The server images include this notice at
+`/usr/local/share/doc/dovi_tool/LICENSE`:
+
+```text
+MIT License
+
+Copyright (c) 2026 quietvoid
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
 ## Jellyfin Web
 
 Silo does not bundle Jellyfin Web in this repository or in the default runtime
@@ -59,6 +90,21 @@ General Public License, version 2.1 or later. The [build script](web/wasm/audio-
 links `bridge.c` with `libavcodec` and `libavutil` without GPL components.
 The commit corresponding to the included release is recorded in
 `web/src/player/engine/wasm/silo-audio-decoders.ffmpeg-revision`.
+
+## FFmpeg in the server image
+
+The server and development images install silo-ffmpeg
+(https://github.com/Silo-Server/silo-ffmpeg), a build of FFmpeg and the
+jellyfin-ffmpeg patch series with Silo's own filters, under `/opt/silo-ffmpeg`.
+`Dockerfile` and `Dockerfile.dev` pin the release and its checksums. The
+binaries are licensed under the GNU General Public License, version 3 or
+later. The release installs license texts and a `SOURCE` file listing each
+component's repository, tag and commit under
+`/opt/silo-ffmpeg/share/licenses/silo-ffmpeg`.
+
+On amd64 the images also install Intel's VA-API driver from Debian's
+non-free component. Its license is in
+`/usr/share/doc/intel-media-va-driver-non-free/copyright`.
 
 ## Mediabunny
 

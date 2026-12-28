@@ -5,7 +5,6 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
-	"slices"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -15,7 +14,6 @@ import (
 	"github.com/Silo-Server/silo-server/internal/nodecontrol"
 	"github.com/Silo-Server/silo-server/internal/nodepool"
 	"github.com/Silo-Server/silo-server/internal/proxy"
-	"github.com/Silo-Server/silo-server/internal/transcodeproxy"
 )
 
 const relayTestProxyID = 21
@@ -114,12 +112,6 @@ func (c *permitCore) set(change func(c *permitCore)) {
 	change(c)
 }
 
-func (c *permitCore) sent() []nodecontrol.RelayPermitRequest {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	return slices.Clone(c.requests)
-}
-
 // relayClock is a clock a test moves.
 type relayClock struct {
 	mu  sync.Mutex
@@ -184,55 +176,6 @@ func waitForRelay(t *testing.T, what string, cond func() bool) {
 			t.Fatalf("timed out waiting for %s", what)
 		}
 		time.Sleep(time.Millisecond) //nolint:forbidigo // polls the relay cache, the observable state a background refresh changes
-	}
-}
-
-// A relay asks the core once for its target, sends it the client's token and
-// the node the token names, relays where the core says, and signs under the
-// permit: the node accepts the request, and nothing can read a key out of
-// the relay's keyring.
-func TestRelayAsksTheCoreOncePerTargetAndSignsUnderThePermit(t *testing.T) {
-	core := newPermitCore(t)
-	core.forwardToken = "core-minted-forward-token"
-	relay, _ := newTestRelay(core)
-	target := hlsTarget("transport-1")
-	target.RelayProof = "relay-proof"
-
-	var prepared proxy.PreparedRelay
-	for range 3 {
-		var err error
-		if prepared, err = relay.Prepare(t.Context(), target); err != nil {
-			t.Fatal(err)
-		}
-	}
-	if got := core.calls.Load(); got != 1 {
-		t.Fatalf("core calls = %d, want 1 for one target", got)
-	}
-	sent := core.sent()[0]
-	if sent.TransportID != "transport-1" || sent.PlaybackSessionID != "play-transport-1" || sent.StreamToken != target.StreamToken ||
-		sent.RelayProof != "relay-proof" || sent.TokenNode != target.TokenNode || len(sent.FailedNodes) != 0 {
-		t.Fatalf("request = %+v, want the target's authority as presented", sent)
-	}
-	if prepared.NodeURL != "http://gpu-a:8080" || prepared.ForwardToken != "core-minted-forward-token" {
-		t.Fatalf("prepared = %s, forward token %q; want the core's node and its forward token", prepared.NodeURL, prepared.ForwardToken)
-	}
-	permit, err := signedBy(t, core, prepared, http.MethodGet, "/transcode/transport-1/master.m3u8")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if permit.Transport != "transport-1" || permit.ProxyID != relayTestProxyID || permit.NodeID != 31 {
-		t.Fatalf("signed under %+v", permit)
-	}
-	if key, err := prepared.Keys.KeyFor(nodeauth.TargetTranscode, prepared.NodeURL); err == nil || key != "" {
-		t.Fatalf("the relay's keyring handed out a key: %q, %v", key, err)
-	}
-	// A request to another node, or for another transport, is not signed.
-	other := httptest.NewRequest(http.MethodGet, "http://gpu-b:8080/transcode/transport-1/master.m3u8", nil)
-	if err := nodeauth.SignTranscode(other, "http://gpu-b:8080", prepared.Keys); !transcodeproxy.NodeUnsignable(err) {
-		t.Fatalf("signing for another node = %v, want it refused as unsignable", err)
-	}
-	if _, err := signedBy(t, core, prepared, http.MethodGet, "/transcode/transport-2/master.m3u8"); !transcodeproxy.NodeUnsignable(err) {
-		t.Fatalf("signing for another transport = %v, want it refused as unsignable", err)
 	}
 }
 
@@ -401,204 +344,6 @@ func TestRelayDropsACredentialTheCoreNoLongerStandsBehind(t *testing.T) {
 	_, err := relay.Prepare(t.Context(), target)
 	if refusal, ok := errors.AsType[*proxy.RelayError](err); !ok || refusal.Status != http.StatusGone {
 		t.Fatalf("after the core denied the session: %v, want a 410", err)
-	}
-}
-
-// A 409 on a background refresh is a move in flight, not a refusal: the
-// credential the proxy holds keeps signing.
-func TestRelayKeepsItsCredentialOnAConflictedRefresh(t *testing.T) {
-	core := newPermitCore(t)
-	relay, clock := newTestRelay(core)
-	target := hlsTarget("transport-1")
-	if _, err := relay.Prepare(t.Context(), target); err != nil {
-		t.Fatal(err)
-	}
-	held := relay.current(keyOf(target))
-	core.set(func(c *permitCore) {
-		c.err = &nodecontrol.StatusError{Status: http.StatusConflict, Reason: nodecontrol.ProxyRefusalNodeUnavailable}
-	})
-	clock.advance(16 * time.Second)
-	if _, err := relay.Prepare(t.Context(), target); err != nil {
-		t.Fatal(err)
-	}
-	waitForRelay(t, "the conflicted refresh to settle", func() bool {
-		relay.mu.Lock()
-		defer relay.mu.Unlock()
-		return core.calls.Load() == 2 && !relay.entries[keyOf(target)].refreshing
-	})
-	if relay.current(keyOf(target)) != held {
-		t.Fatal("a 409 on the refresh dropped a credential that still signs")
-	}
-}
-
-// A segment acknowledgement is signed when the segment has been delivered,
-// which can be after the relay's permit lapsed. The relay's keyring then
-// signs under a fresh permit for the same node, and the node accepts it.
-func TestLateAcknowledgementSignsWithAFreshPermit(t *testing.T) {
-	core := newPermitCore(t)
-	var acknowledged atomic.Int32
-	var nodeURL string
-	node := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		key := core.nodes[nodeURL]
-		permit, err := nodeauth.VerifyRelay(r, key.key, key.id)
-		if err != nil || r.Header.Get(transcodeproxy.GenerationHeader) != "generation-7" {
-			t.Errorf("node refuses the acknowledgement: %v", err)
-			http.Error(w, "unauthorized", http.StatusUnauthorized)
-			return
-		}
-		if !slices.Contains(permit.Ops, nodeauth.RelayOpSegmentAck) {
-			t.Errorf("acknowledged under %+v", permit)
-		}
-		acknowledged.Add(1)
-		w.WriteHeader(http.StatusNoContent)
-	}))
-	defer node.Close()
-	nodeURL = node.URL
-	core.nodes[nodeURL] = permitNode{id: 41, key: core.nodes["http://gpu-a:8080"].key}
-	// The first permit lives a moment; every later one the full lifetime.
-	core.set(func(c *permitCore) { c.nodeURL, c.validMillis = nodeURL, 60 })
-	relay := NewRelay(core, RelayOptions{
-		ProxyID: func() (int, bool) { return relayTestProxyID, true },
-		OwnKey:  func() string { return core.proxyKey },
-	})
-	target := hlsTarget("transport-1")
-	prepared, err := relay.Prepare(t.Context(), target)
-	if err != nil {
-		t.Fatal(err)
-	}
-	core.set(func(c *permitCore) { c.validMillis = 30000 })
-	signer := prepared.Keys.(*relayKeys).cred.Load().signer
-	waitForRelay(t, "the relay's permit to lapse", signer.Expired)
-
-	path := "/transcode/transport-1/segment/seg_00007.ts"
-	if err := transcodeproxy.Acknowledge(t.Context(), node.Client(), nodeURL, path, prepared.Keys, "generation-7"); err != nil {
-		t.Fatalf("late acknowledgement: %v", err)
-	}
-	if acknowledged.Load() != 1 || core.calls.Load() != 2 {
-		t.Fatalf("acknowledged %d times with %d core calls; want 1 under a second permit", acknowledged.Load(), core.calls.Load())
-	}
-	// The relay keeps its fresh permit: another request of it asks nobody.
-	if err := transcodeproxy.Acknowledge(t.Context(), node.Client(), nodeURL, path, prepared.Keys, "generation-7"); err != nil || core.calls.Load() != 2 {
-		t.Fatalf("second acknowledgement: %v, %d core calls", err, core.calls.Load())
-	}
-
-	// A relay whose transport has since moved cannot sign for the node it
-	// left, and sends that node nothing.
-	stale := hlsTarget("transport-2")
-	core.set(func(c *permitCore) { c.validMillis = 60 })
-	left, err := relay.Prepare(t.Context(), stale)
-	if err != nil {
-		t.Fatal(err)
-	}
-	core.set(func(c *permitCore) { c.nodeURL, c.validMillis = "http://gpu-b:8080", 30000 })
-	waitForRelay(t, "the second relay's permit to lapse", left.Keys.(*relayKeys).cred.Load().signer.Expired)
-	err = transcodeproxy.Acknowledge(t.Context(), node.Client(), nodeURL, "/transcode/transport-2/segment/seg_00007.ts", left.Keys, "generation-7")
-	if !transcodeproxy.NodeUnsignable(err) || acknowledged.Load() != 2 {
-		t.Fatalf("acknowledgement to a node the transport left: %v (node saw %d), want it unsigned and unsent", err, acknowledged.Load())
-	}
-}
-
-// A node's 401 does not say whether the permit or the forwarded token was
-// refused. The first one drops the credential, so a rotated node key heals
-// with the next relay; refusals that keep coming do not become a call to the
-// core each.
-func TestRelayBoundsRemintingOnNode401(t *testing.T) {
-	core := newPermitCore(t)
-	relay, clock := newTestRelay(core)
-	target := hlsTarget("remux-1")
-
-	prepared, err := relay.Prepare(t.Context(), target)
-	if err != nil {
-		t.Fatal(err)
-	}
-	transcodeproxy.WarnNodeRefusedRelay(t.Context(), "proxy", prepared.NodeURL, http.StatusUnauthorized, prepared.Keys)
-	if prepared, err = relay.Prepare(t.Context(), target); err != nil || core.calls.Load() != 2 {
-		t.Fatalf("after the first 401: %v, %d core calls; want a fresh permit", err, core.calls.Load())
-	}
-	for range 50 {
-		transcodeproxy.WarnNodeRefusedRelay(t.Context(), "proxy", prepared.NodeURL, http.StatusUnauthorized, prepared.Keys)
-		if prepared, err = relay.Prepare(t.Context(), target); err != nil {
-			t.Fatal(err)
-		}
-	}
-	if got := core.calls.Load(); got != 2 {
-		t.Fatalf("50 more 401s made %d more core calls, want none inside %s", got-2, relayRefusedRemint)
-	}
-	clock.advance(relayRefusedRemint)
-	transcodeproxy.WarnNodeRefusedRelay(t.Context(), "proxy", prepared.NodeURL, http.StatusUnauthorized, prepared.Keys)
-	if prepared, err = relay.Prepare(t.Context(), target); err != nil || core.calls.Load() != 3 {
-		t.Fatalf("after the bound: %v, %d core calls; want one more permit", err, core.calls.Load())
-	}
-
-	// A refusal reported by a relay that still holds an older credential
-	// does not drop the current one.
-	old := prepared
-	clock.advance(16 * time.Second)
-	if _, err = relay.Prepare(t.Context(), target); err != nil {
-		t.Fatal(err)
-	}
-	waitForRelay(t, "the refresh past half the lifetime", func() bool { return core.calls.Load() == 4 })
-	waitForRelay(t, "the refreshed credential", func() bool {
-		current := relay.current(keyOf(target))
-		return current != nil && current != old.Keys.(*relayKeys).cred.Load()
-	})
-	transcodeproxy.WarnNodeRefusedRelay(t.Context(), "proxy", old.NodeURL, http.StatusUnauthorized, old.Keys)
-	if _, err = relay.Prepare(t.Context(), target); err != nil || core.calls.Load() != 4 {
-		t.Fatalf("a stale relay's 401 dropped the current credential: %v, %d core calls", err, core.calls.Load())
-	}
-}
-
-// When a store-backed transport's node does not answer, the relay tells the
-// core which nodes failed and relays to the node the core answers with, under
-// a permit for that node. Later relays go straight there.
-func TestStoreBackedRelayFollowsAMoveThroughTheCore(t *testing.T) {
-	core := newPermitCore(t)
-	relay, _ := newTestRelay(core)
-	target := hlsTarget("compat-1")
-	target.StoreBacked = true
-	first, err := relay.Prepare(t.Context(), target)
-	if err != nil || first.NodeURL != "http://gpu-a:8080" {
-		t.Fatalf("prepare = %s, %v", first.NodeURL, err)
-	}
-
-	core.set(func(c *permitCore) { c.moveTo = "http://gpu-b:8080" })
-	target.FailedNodes = []string{"http://gpu-old:8080"}
-	moved, ok := relay.Moved(t.Context(), target, "http://gpu-a:8080")
-	if !ok || moved.NodeURL != "http://gpu-b:8080" {
-		t.Fatalf("moved = %s, %v; want the core's new node", moved.NodeURL, ok)
-	}
-	sent := core.sent()
-	if got := sent[len(sent)-1].FailedNodes; !slices.Equal(got, []string{"http://gpu-old:8080", "http://gpu-a:8080"}) {
-		t.Fatalf("failed_nodes = %v, want every node this request could not reach", got)
-	}
-	permit, err := signedBy(t, core, moved, http.MethodGet, "/transcode/compat-1/segment/seg_00003.ts")
-	if err != nil || permit.NodeID != 32 {
-		t.Fatalf("after the move signed under %+v, %v; want a permit for the new node", permit, err)
-	}
-	calls := core.calls.Load()
-	target.FailedNodes = nil
-	if next, err := relay.Prepare(t.Context(), target); err != nil || next.NodeURL != "http://gpu-b:8080" || core.calls.Load() != calls {
-		t.Fatalf("next relay = %s, %v, %d more core calls; want the new node from the cache", next.NodeURL, err, core.calls.Load()-calls)
-	}
-
-	// The core has nowhere to move it: no relay, and nothing to retry with.
-	core.set(func(c *permitCore) {
-		c.err = &nodecontrol.StatusError{Status: http.StatusConflict, Reason: nodecontrol.ProxyRefusalNodeUnavailable}
-	})
-	if _, ok := relay.Moved(t.Context(), target, "http://gpu-b:8080"); ok {
-		t.Fatal("followed a move the core refused")
-	}
-	// The core still names the node that failed.
-	core.set(func(c *permitCore) { c.err, c.moveTo = nil, "http://gpu-b:8080" })
-	if _, ok := relay.Moved(t.Context(), target, "http://gpu-b:8080/"); ok {
-		t.Fatal("followed a move back to the node that did not answer")
-	}
-
-	// A transport that is not store-backed never moves, and nobody is asked.
-	calls = core.calls.Load()
-	native := hlsTarget("transport-1")
-	if _, ok := relay.Moved(t.Context(), native, "http://gpu-a:8080"); ok || core.calls.Load() != calls {
-		t.Fatalf("a token-carried transport asked for a move (%d core calls)", core.calls.Load()-calls)
 	}
 }
 

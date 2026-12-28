@@ -3,6 +3,7 @@ package watchlist
 import (
 	"context"
 	"os"
+	"strconv"
 	"testing"
 	"time"
 
@@ -10,6 +11,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Silo-Server/silo-server/internal/catalog"
+	"github.com/Silo-Server/silo-server/internal/userstore"
 )
 
 // A delete reads the original title. Another request removes the last
@@ -107,4 +109,57 @@ func TestRemoveObservedTitleKeepsReplacementDB(t *testing.T) {
 			t.Fatalf("unexpected title after promotion: %+v", current)
 		}
 	}
+}
+
+// memoryWatchlist is a library watchlist outside PostgreSQL, as the per-user
+// SQLite store keeps it.
+type memoryWatchlist map[string]time.Time
+
+func (m memoryWatchlist) AddPromotedWatchlistEntry(_ context.Context, _, mediaItemID string, addedAt time.Time, _ string) (bool, error) {
+	if _, ok := m[mediaItemID]; ok {
+		return false, nil
+	}
+	m[mediaItemID] = addedAt
+	return true, nil
+}
+
+func (m memoryWatchlist) GetWatchlistEntry(_ context.Context, profileID, mediaItemID string) (*userstore.WatchlistEntry, error) {
+	at, ok := m[mediaItemID]
+	if !ok {
+		return nil, nil
+	}
+	return &userstore.WatchlistEntry{ProfileID: profileID, MediaItemID: mediaItemID, AddedAt: at.UTC().Format(time.RFC3339Nano)}, nil
+}
+
+func (m memoryWatchlist) ListWatchlistByMediaItems(_ context.Context, _ string, ids []string) (map[string]bool, error) {
+	out := map[string]bool{}
+	for _, id := range ids {
+		_, out[id] = m[id]
+	}
+	return out, nil
+}
+
+// seedLibraryMovie adds a library folder holding one movie with the IDs.
+func seedLibraryMovie(ctx context.Context, t *testing.T, pool *pgxpool.Pool, sfx string, tmdbID int, imdbID string) (folder int, movie string) {
+	t.Helper()
+	if err := pool.QueryRow(ctx, `INSERT INTO media_folders (type, name, enabled) VALUES ('movie', $1, true) RETURNING id`, "wlws-"+sfx).Scan(&folder); err != nil {
+		t.Fatal(err)
+	}
+	movie = "wlws-movie-" + sfx
+	t.Cleanup(func() {
+		_, _ = pool.Exec(context.Background(), `DELETE FROM media_items WHERE content_id = $1`, movie)
+		_, _ = pool.Exec(context.Background(), `DELETE FROM media_folders WHERE id = $1`, folder)
+	})
+	for _, sql := range []struct {
+		query string
+		args  []any
+	}{
+		{`INSERT INTO media_items (content_id, type, title, tmdb_id, imdb_id) VALUES ($1, 'movie', 'Movie', $2, $3)`, []any{movie, strconv.Itoa(tmdbID), imdbID}},
+		{`INSERT INTO media_item_libraries (content_id, media_folder_id) VALUES ($1, $2)`, []any{movie, folder}},
+	} {
+		if _, err := pool.Exec(ctx, sql.query, sql.args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return folder, movie
 }

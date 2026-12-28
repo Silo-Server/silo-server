@@ -16,6 +16,7 @@ import (
 	sdkcapability "github.com/Silo-Server/silo-plugin-sdk/pkg/pluginsdk/capability"
 	"github.com/Silo-Server/silo-plugin-sdk/pkg/pluginsdk/manifest"
 
+	"github.com/Silo-Server/silo-server/internal/pace"
 	"github.com/Silo-Server/silo-server/internal/plugins"
 )
 
@@ -103,7 +104,7 @@ func (r *PluginProviderRegistry) RunRebuilds(ctx context.Context, interval, retr
 	if r == nil {
 		return
 	}
-	timer := time.NewTimer(interval)
+	timer := time.NewTimer(pace.Offset(interval))
 	defer timer.Stop()
 	for {
 		select {

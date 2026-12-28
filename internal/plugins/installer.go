@@ -2,6 +2,7 @@ package plugins
 
 import (
 	"archive/zip"
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -149,15 +150,27 @@ func (i *Installer) InstallBinary(ctx context.Context, req InstallBinaryRequest)
 	if err != nil {
 		return nil, err
 	}
-	return i.installBinary(ctx, pkg.data, pkg.checksum, pkg.manifest, pkg.manifestJSON, req.RepositoryID, pkg.signature, req.automatic)
+	defer pkg.close()
+	return i.installBinary(ctx, pkg.binary, pkg.checksum, pkg.manifest, pkg.manifestJSON, req.RepositoryID, pkg.signature, req.automatic)
 }
 
 // PreparedReplacement is a downloaded package that passed the checks an
 // installer runs before it writes anything. Apply replaces the installation
 // it was prepared for, and returns ErrInstallationChanged without writing
 // when another install or update replaced that installation's package first.
+//
+// Close it once it is applied or dropped: it can hold the downloaded binary's
+// file, whose disk space is free only then.
 type PreparedReplacement struct {
 	apply func(ctx context.Context) (*InstallResult, error)
+	file  *os.File
+}
+
+// Close releases the package. Apply must not be called after it.
+func (p *PreparedReplacement) Close() {
+	if p.file != nil {
+		_ = p.file.Close()
+	}
 }
 
 // Apply replaces the installation with the prepared package.
@@ -219,17 +232,65 @@ func (i *Installer) prepareBinaryReplacement(ctx context.Context, existing *Inst
 	if err != nil {
 		return nil, err
 	}
-	return i.prepareBinary(existing, pkg.data, pkg.checksum, pkg.manifest, pkg.manifestJSON, req.RepositoryID, pkg.signature, req.automatic)
+	prepared, err := i.prepareBinary(existing, pkg.binary, pkg.checksum, pkg.manifest, pkg.manifestJSON, req.RepositoryID, pkg.signature, req.automatic)
+	if err != nil {
+		pkg.close()
+		return nil, err
+	}
+	prepared.file = pkg.file
+	return prepared, nil
 }
 
 // downloadedBinary is a catalog binary that passed every check before
 // installation.
 type downloadedBinary struct {
-	data         []byte
+	binary       *io.SectionReader
+	file         *os.File // holds binary; nil when nothing needs closing
 	checksum     string
 	manifest     *pluginv1.PluginManifest
 	manifestJSON []byte
 	signature    Signature
+}
+
+func (b *downloadedBinary) close() {
+	if b.file != nil {
+		_ = b.file.Close()
+	}
+}
+
+// wholeBinary returns a reader of all of binary, wherever earlier reads left
+// it. Plugin binaries are passed as sections, of a downloaded or uploaded
+// file, so that none is read into memory.
+func wholeBinary(binary *io.SectionReader) *io.SectionReader {
+	return io.NewSectionReader(binary, 0, binary.Size())
+}
+
+// writeBinary copies binary to path, refusing any bytes but those with the
+// checksum the package was checked by. The file behind binary can change after
+// the checks: a plugin runs as the server's own user, first to report its
+// manifest, and can reach the server's open files.
+func writeBinary(path string, binary *io.SectionReader, checksum string) error {
+	hash := sha256.New()
+	if err := writeFileFrom(path, io.TeeReader(wholeBinary(binary), hash), 0o755); err != nil {
+		return err
+	}
+	if actual := hex.EncodeToString(hash.Sum(nil)); actual != checksum {
+		return packageError(fmt.Errorf("plugin binary changed after it was checked: expected %s, got %s", checksum, actual), packageChangedMessage)
+	}
+	return nil
+}
+
+const packageChangedMessage = "The plugin's file changed while Silo was installing it, so Silo didn't install it."
+
+// checkReportedChecksum refuses a binary whose own manifest names another
+// checksum than the one it was checked by. Building its archive then proves
+// the archived bytes too: openPluginArchive holds them to the manifest's.
+func checkReportedChecksum(manifest *pluginv1.PluginManifest, checksum string) error {
+	if manifest.GetChecksum() == checksum {
+		return nil
+	}
+	return packageError(fmt.Errorf("plugin manifest reports checksum %q for a binary with %s", manifest.GetChecksum(), checksum),
+		"The plugin's manifest doesn't match its file, so Silo didn't install it.")
 }
 
 // downloadBinary downloads a catalog binary and checks it in an order that
@@ -243,12 +304,12 @@ func (i *Installer) downloadBinary(ctx context.Context, req InstallBinaryRequest
 
 // downloadBinaryChecked is downloadBinary with accept, when set, run on the
 // binary and its signature result before the binary runs.
-func (i *Installer) downloadBinaryChecked(ctx context.Context, req InstallBinaryRequest, accept func(data []byte, signature Signature) error) (*downloadedBinary, error) {
+func (i *Installer) downloadBinaryChecked(ctx context.Context, req InstallBinaryRequest, accept func(binary io.ReaderAt, signature Signature) error) (_ *downloadedBinary, err error) {
 	var limit int64
 	if req.requireVerified {
 		limit = maxProvisionBinaryBytes
 	}
-	binaryData, err := fetchPackageResourceLimited(ctx, i.httpClient, req.BinaryURL, "the plugin", limit)
+	file, checksum, err := fetchPackageFile(ctx, i.httpClient, req.BinaryURL, "the plugin", limit, i.baseDir)
 	if errors.Is(err, errPackageResourceTooLarge) {
 		return nil, packageError(err, "The plugin download exceeds the size limit.")
 	}
@@ -256,7 +317,17 @@ func (i *Installer) downloadBinaryChecked(ctx context.Context, req InstallBinary
 		return nil, err
 	}
 
-	checksum := sha256.Sum256(binaryData)
+	defer func() {
+		if err != nil {
+			_ = file.Close()
+		}
+	}()
+	info, err := file.Stat()
+	if err != nil {
+		return nil, fmt.Errorf("stat plugin download: %w", err)
+	}
+	binary := io.NewSectionReader(file, 0, info.Size())
+
 	actualChecksum := hex.EncodeToString(checksum[:])
 	if actualChecksum != req.Checksum {
 		return nil, packageError(fmt.Errorf("binary checksum mismatch: expected %s, got %s", req.Checksum, actualChecksum),
@@ -273,36 +344,23 @@ func (i *Installer) downloadBinaryChecked(ctx context.Context, req InstallBinary
 		return nil, packageError(ErrProvisionPackageUntrusted, signatureInvalidMessage)
 	}
 	if accept != nil {
-		if err := accept(binaryData, signature); err != nil {
+		if err := accept(binary, signature); err != nil {
 			return nil, err
 		}
 	}
 
-	manifest, manifestJSON, err := i.loadManifestFromBinary(ctx, binaryData)
+	manifest, manifestJSON, err := i.loadManifestFromBinary(ctx, binary, actualChecksum)
 	if err != nil {
+		return nil, err
+	}
+	if err := checkReportedChecksum(manifest, actualChecksum); err != nil {
 		return nil, err
 	}
 	if err := checkCatalogIdentity(manifest, req.PluginID, req.Version); err != nil {
 		return nil, err
 	}
 
-	return &downloadedBinary{data: binaryData, checksum: actualChecksum, manifest: manifest, manifestJSON: manifestJSON, signature: signature}, nil
-}
-
-func (i *Installer) InstallBinaryUpload(ctx context.Context, binaryData []byte) (*InstallResult, error) {
-	if len(binaryData) == 0 {
-		return nil, fmt.Errorf("binary data is required")
-	}
-
-	manifest, manifestJSON, err := i.loadManifestFromBinary(ctx, binaryData)
-	if err != nil {
-		return nil, err
-	}
-
-	checksum := sha256.Sum256(binaryData)
-	actualChecksum := hex.EncodeToString(checksum[:])
-
-	return i.installBinary(ctx, binaryData, actualChecksum, manifest, manifestJSON, nil, unsignedSignature, false)
+	return &downloadedBinary{binary: binary, file: file, checksum: actualChecksum, manifest: manifest, manifestJSON: manifestJSON, signature: signature}, nil
 }
 
 // binaryReplacement is a binary package that passed every check for
@@ -310,7 +368,7 @@ func (i *Installer) InstallBinaryUpload(ctx context.Context, binaryData []byte) 
 type binaryReplacement struct {
 	automatic     bool
 	existing      *Installation
-	binaryData    []byte
+	binary        *io.SectionReader
 	checksum      string
 	manifest      *pluginv1.PluginManifest
 	manifestBytes []byte
@@ -329,7 +387,7 @@ type binaryReplacement struct {
 // not carry over to a package from elsewhere.
 func (i *Installer) prepareBinary(
 	existing *Installation,
-	binaryData []byte,
+	binary *io.SectionReader,
 	checksum string,
 	manifest *pluginv1.PluginManifest,
 	manifestJSON []byte,
@@ -340,7 +398,7 @@ func (i *Installer) prepareBinary(
 	if existing == nil {
 		return nil, errors.New("existing installation is required")
 	}
-	if len(binaryData) == 0 {
+	if binary == nil || binary.Size() == 0 {
 		return nil, errors.New("binary data is required")
 	}
 	if checksum == "" {
@@ -360,7 +418,7 @@ func (i *Installer) prepareBinary(
 	if err != nil {
 		return nil, err
 	}
-	archiveBytes, err := buildBinaryPluginArchive(manifestBytes, binaryData)
+	archiveBytes, err := buildBinaryPluginArchive(manifestBytes, binary)
 	if err != nil {
 		return nil, fmt.Errorf("package plugin archive: %w", err)
 	}
@@ -375,7 +433,7 @@ func (i *Installer) prepareBinary(
 	replacement := &binaryReplacement{
 		automatic:     automatic,
 		existing:      existing,
-		binaryData:    binaryData,
+		binary:        binary,
 		checksum:      checksum,
 		manifest:      manifest,
 		manifestBytes: manifestBytes,
@@ -391,7 +449,7 @@ func (i *Installer) prepareBinary(
 }
 
 func (i *Installer) writeBinaryReplacement(ctx context.Context, r *binaryReplacement) (*InstallResult, error) {
-	existing, binaryData, checksum, manifest := r.existing, r.binaryData, r.checksum, r.manifest
+	existing, binary, checksum, manifest := r.existing, r.binary, r.checksum, r.manifest
 	manifestBytes, archiveBytes, installRoot := r.manifestBytes, r.archiveBytes, r.installRoot
 	capabilities, repositoryID := r.capabilities, r.repositoryID
 	if err := os.MkdirAll(installRoot, 0755); err != nil {
@@ -413,7 +471,7 @@ func (i *Installer) writeBinaryReplacement(ctx context.Context, r *binaryReplace
 	binaryPath := filepath.Join(installDir, "plugin")
 	manifestPath := filepath.Join(installDir, "manifest.json")
 
-	if err := os.WriteFile(binaryPath, binaryData, 0755); err != nil {
+	if err := writeBinary(binaryPath, binary, checksum); err != nil {
 		return nil, fmt.Errorf("write plugin binary %q: %w", binaryPath, err)
 	}
 	if err := os.WriteFile(manifestPath, manifestBytes, 0644); err != nil {
@@ -493,7 +551,7 @@ func (i *Installer) prepareArchive(existing *Installation, data []byte, req Inst
 		if file.FileInfo().IsDir() {
 			continue
 		}
-		if _, err := readZipFile(file); err != nil {
+		if err := copyZipFile(io.Discard, file); err != nil {
 			return nil, packageError(err, "The plugin archive couldn't be read.")
 		}
 	}
@@ -589,12 +647,12 @@ func (i *Installer) writeArchiveReplacement(ctx context.Context, r *archiveRepla
 	}, nil
 }
 
-func (i *Installer) installBinary(ctx context.Context, binaryData []byte, checksum string, manifest *pluginv1.PluginManifest, manifestJSON []byte, repositoryID *int, signature Signature, automatic bool) (*InstallResult, error) {
+func (i *Installer) installBinary(ctx context.Context, binary *io.SectionReader, checksum string, manifest *pluginv1.PluginManifest, manifestJSON []byte, repositoryID *int, signature Signature, automatic bool) (*InstallResult, error) {
 	manifestBytes, err := binaryManifestBytes(manifest, manifestJSON)
 	if err != nil {
 		return nil, err
 	}
-	archiveBytes, err := buildBinaryPluginArchive(manifestBytes, binaryData)
+	archiveBytes, err := buildBinaryPluginArchive(manifestBytes, binary)
 	if err != nil {
 		return nil, fmt.Errorf("package plugin archive: %w", err)
 	}
@@ -622,7 +680,7 @@ func (i *Installer) installBinary(ctx context.Context, binaryData []byte, checks
 	binaryPath := filepath.Join(installDir, "plugin")
 	manifestPath := filepath.Join(installDir, "manifest.json")
 
-	if err := os.WriteFile(binaryPath, binaryData, 0755); err != nil {
+	if err := writeBinary(binaryPath, binary, checksum); err != nil {
 		return nil, fmt.Errorf("write plugin binary %q: %w", binaryPath, err)
 	}
 	if err := os.WriteFile(manifestPath, manifestBytes, 0644); err != nil {
@@ -759,7 +817,7 @@ func LoadManifestBytes(data []byte) (*pluginv1.PluginManifest, error) {
 
 // loadManifestFromBinary runs the plugin's manifest command and returns the
 // manifest it prints, both decoded and as printed.
-func (i *Installer) loadManifestFromBinary(ctx context.Context, binaryData []byte) (*pluginv1.PluginManifest, []byte, error) {
+func (i *Installer) loadManifestFromBinary(ctx context.Context, binary *io.SectionReader, checksum string) (*pluginv1.PluginManifest, []byte, error) {
 	stage, err := newProvisionPackageStage(i.baseDir)
 	if err != nil {
 		return nil, nil, fmt.Errorf("create temp dir for binary manifest: %w", err)
@@ -767,7 +825,7 @@ func (i *Installer) loadManifestFromBinary(ctx context.Context, binaryData []byt
 	defer func() { _ = stage.remove() }()
 
 	tmpBinary := filepath.Join(stage.dir, "plugin")
-	if err := os.WriteFile(tmpBinary, binaryData, 0755); err != nil {
+	if err := writeBinary(tmpBinary, binary, checksum); err != nil {
 		return nil, nil, fmt.Errorf("write temp binary for manifest: %w", err)
 	}
 
@@ -824,33 +882,46 @@ func extractZipFile(file *zip.File, root string) error {
 		return fmt.Errorf("create plugin parent dir %q: %w", targetPath, err)
 	}
 
-	data, err := readZipFile(file)
-	if err != nil {
-		return err
-	}
-
 	mode := os.FileMode(0644)
 	if filepath.Base(file.Name) == "plugin" {
 		mode = 0755
 	}
-	if err := os.WriteFile(targetPath, data, mode); err != nil {
+	target, err := os.OpenFile(targetPath, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, mode) //nolint:gosec // G304: checked to be inside root above
+	if err != nil {
 		return fmt.Errorf("write plugin file %q: %w", targetPath, err)
 	}
-	return nil
+	return errors.Join(copyZipFile(target, file), target.Close())
 }
 
+// writeFileFrom is os.WriteFile for a body read from r.
+func writeFileFrom(path string, r io.Reader, mode os.FileMode) error {
+	file, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, mode) //nolint:gosec // G304: a path the installer derived
+	if err != nil {
+		return err
+	}
+	_, err = io.Copy(file, r)
+	return errors.Join(err, file.Close())
+}
+
+// readZipFile reads a small entry, such as the manifest.
 func readZipFile(file *zip.File) ([]byte, error) {
+	var data bytes.Buffer
+	if err := copyZipFile(&data, file); err != nil {
+		return nil, err
+	}
+	return data.Bytes(), nil
+}
+
+func copyZipFile(w io.Writer, file *zip.File) error {
 	reader, err := file.Open()
 	if err != nil {
-		return nil, fmt.Errorf("open plugin archive entry %q: %w", file.Name, err)
+		return fmt.Errorf("open plugin archive entry %q: %w", file.Name, err)
 	}
 	defer reader.Close()
-
-	data, err := io.ReadAll(reader)
-	if err != nil {
-		return nil, fmt.Errorf("read plugin archive entry %q: %w", file.Name, err)
+	if _, err := io.Copy(w, reader); err != nil { //nolint:gosec // G110: the reader stops at the entry's declared size, and only an administrator installs plugins
+		return fmt.Errorf("read plugin archive entry %q: %w", file.Name, err)
 	}
-	return data, nil
+	return nil
 }
 
 func sanitizeFilesystemSegment(value string) string {

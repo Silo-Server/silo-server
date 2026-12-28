@@ -44,15 +44,16 @@ A cluster-wide lock lets one server back up; the others record a skip. See
 by default: processed search index events, activity log, task history, autoscan
 events, expired login sessions, device sign-in requests, OAuth sign-in flows, policy
 decision log, and notifications. The log steps also
-create upcoming partitions, which startup creates as well. Every server fires
-the same trigger, so a PostgreSQL advisory lock lets one server run the steps;
-the others record a completed run that did nothing. Each step keeps its
-own retention settings. A failing step does not stop the later ones; the run
-fails if any step failed. Its history entries carry a `steps` array with each
-step's `key`, `name`, and `status`; error text stays in the server log, like
+create upcoming partitions, which startup and an hourly check on each server
+create as well. Every server fires the same trigger, so a PostgreSQL advisory
+lock lets one server run the steps; the others record a completed run that did
+nothing. Each step keeps its own retention settings. A failing step does not
+stop the later ones; the run fails if any step failed. Its history entries carry
+a `steps` array with each step's `key`, `name`, and `status`; error text stays in the server log, like
 other task failures.
 Operational log and client diagnostics cleanup stay separate tasks because
-their caps need a 15-minute cadence.
+their caps need a 15-minute cadence. The hourly check creates operational log
+partitions too, whatever that task's schedule.
 
 `bulk_metadata_enrichment` looks movies and series up with enrichment-only
 metadata providers that batch their requests, such as MDBList, many titles at a
@@ -106,6 +107,9 @@ request sends, so a task stops wherever it stops on cancel and keeps the
 progress it saved. Unlike a cancel request, the task stays `running` until it
 returns. The run is then recorded as `cancelled` with an `error_message` naming
 the limit, including when an administrator cancelled it after the limit passed.
+Its `stop_reason` is `max_runtime` and its `max_runtime_ms` is the limit, so a
+client can say so in its own language; `error_message` is the English fallback.
+Both fields are absent from every other run.
 Runs that no trigger started, such as manual runs, are not bounded, and a value
 too large to represent as a duration counts as no limit.
 
@@ -127,12 +131,15 @@ expand into a whole-history read. Live last-execution summaries have no saved ID
 persisted history entries have opaque string IDs.
 
 History holds finished runs only. While a run is in progress its server holds
-a lease on it in `task_execution_leases` and renews it every 30 seconds. When a
-lease goes three minutes without renewal by the database clock (the server
-crashed or was killed), any API server records the run as `failed` with the
-message `Interrupted: the server stopped before the task finished`, ending at
-its last renewal. A graceful shutdown cancels runs in progress, records them
-the same way, and waits up to five seconds for those writes. The admin API
+a lease on it in `task_execution_leases` and renews it every 30 seconds. When no
+renewal reaches the database for three minutes by its clock, usually because
+the server crashed or was killed, any API server records the run as `failed`
+with the message `Interrupted: the server stopped before the task finished`,
+ending at its last renewal. A server that only lost database access keeps
+running the task, and its real outcome is recorded too when it finishes, so
+that run has two entries. A graceful shutdown cancels runs in progress and
+records each one that stops on the cancellation the same way; a task that
+returns its own error keeps it. It waits up to five seconds for those writes. The admin API
 reports these as ordinary failures. A task's interval counts from its last run
 that wasn't interrupted, so a run cut off by a restart runs again once due.
 Plugin tasks and `sync_watch_providers` run each firing on at most one server,
@@ -176,13 +183,20 @@ Storage-transition jobs include `storage_transition_result` throughout their
 lifecycle. Its `phase` is a fixed status value, `verified_objects` counts
 objects whose destination content was checked in the current copy pass, and
 `failure_category` classifies a failed phase without exposing provider errors,
-bucket names, object keys, or local paths. The count can restart when an
-interrupted pass resumes. A completed copy reports `restart_pending` until the
-new storage is active after restart. The job's raw message and error remain
-available only to internal diagnostics. Administrator-job responses and
-the jobs realtime channel use the same safe storage-transition receipt,
-including the websocket snapshot; they omit the raw request and result
-documents for this job type.
+bucket names, object keys, or local paths. When the destination check fails for
+a cause Silo recognizes, `failure_reason` names it: `not_writable`,
+`read_only`, or `storage_full` for a local folder, and `unreachable`,
+`access_denied`, or `bucket_not_found` for an S3 bucket. Other causes, such as
+a server error or a bad certificate, have no `failure_reason`. Clients fall
+back to `failure_category` when it is absent or a value they don't know. The
+server log records the error that stopped a transition under the `adminjob`
+component, without the S3 provider's message text or any credential in the
+endpoint URL. The count can restart when an interrupted pass resumes. A
+completed copy reports `restart_pending` until the new storage is active after
+restart. The job's raw message and error remain available only to internal
+diagnostics. Administrator-job responses and the jobs realtime channel use the
+same safe storage-transition receipt, including the websocket snapshot; they
+omit the raw request and result documents for this job type.
 
 Backup restore jobs (`backup_restore`) include `backup_restore_result`, the
 restore report described in [backups-api.md](backups-api.md#restore): each

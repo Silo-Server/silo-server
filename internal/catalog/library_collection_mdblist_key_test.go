@@ -18,6 +18,10 @@ func (configuredMDBList) ListItems(context.Context, collectionutil.MDBListRef, i
 	return nil, nil
 }
 
+type roundTripFunc func(*http.Request) (*http.Response, error)
+
+func (f roundTripFunc) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
+
 func feedAnswering(body string, requests *int) *http.Client {
 	return &http.Client{Transport: roundTripFunc(func(*http.Request) (*http.Response, error) {
 		*requests++

@@ -131,6 +131,10 @@ type upstreamItemDetail struct {
 	Crew             []catalog.CrewCredit    `json:"crew,omitempty"`
 	Videos           []catalog.ItemVideoInfo `json:"videos,omitempty"`
 	Extras           []catalog.ItemExtraInfo `json:"extras,omitempty"`
+	// DownloadFileID is the version a download that names none gets, when a
+	// resumed part is listed before it. Zero means the first version. Resuming
+	// moves with every play, and a download must not change files partway.
+	DownloadFileID int `json:"-"`
 	// Effective subtitle defaults for this viewer (profile, library and series
 	// scopes). ModeSet is false when no scope stores a subtitle mode.
 	SubtitleLanguage    string `json:"-"`
@@ -206,6 +210,10 @@ type upstreamProgress struct {
 	DurationSeconds float64 `json:"duration_seconds"`
 	Completed       bool    `json:"completed"`
 	UpdatedAt       string  `json:"updated_at"`
+	// LastFileID and FilePositionSeconds place a multipart item's position
+	// inside the part last played (see userstore.WatchProgress).
+	LastFileID          *int     `json:"last_file_id,omitempty"`
+	FilePositionSeconds *float64 `json:"file_position_seconds,omitempty"`
 }
 
 type upstreamItemFiltersResponse struct {

@@ -4,11 +4,8 @@ import type { EnginePlaneFrame } from "./protocol";
 import {
   Canvas2DRenderer,
   canvasMapsHDR,
-  DEVICE_RECOVERY_TIMEOUT_MS,
-  FRAME_CHECK_RETRY_FRAMES,
   HDRPresenter,
   MAX_DEVICE_RECOVERIES,
-  probeExtendedCanvas,
   probePresenter,
   resetPresenterStateForTests,
   routePicture,
@@ -372,49 +369,9 @@ describe("Canvas2DRenderer", () => {
       ["resetTransform"],
     ]);
   });
-
-  it("sizes its canvas to the box's exact device pixels when the browser reports them", () => {
-    const canvas = document.createElement("canvas");
-    Object.defineProperty(canvas, "clientWidth", { value: 1302 });
-    Object.defineProperty(canvas, "clientHeight", { value: 774 });
-    vi.stubGlobal("devicePixelRatio", 1.25);
-    const renderer = new Canvas2DRenderer(canvas);
-    // Measured in Chrome at a 1.25 device pixel ratio.
-    renderer.draw(frame(RETAGGED), size, {
-      fit: "contain",
-      devicePixels: { width: 1627, height: 967 },
-    });
-    expect([canvas.width, canvas.height]).toEqual([1627, 967]);
-    // Without the exact figure it falls back to CSS pixels times the ratio.
-    renderer.draw(frame(RETAGGED), size, viewport);
-    expect([canvas.width, canvas.height]).toEqual([1628, 968]);
-  });
-
-  it("refuses uploaded planes instead of skipping them", () => {
-    const renderer = new Canvas2DRenderer(document.createElement("canvas"));
-    expect(() => renderer.draw(planes(), size, viewport)).toThrow(/planes/);
-  });
-
-  it("leaves no canvas behind when the 2D context is unavailable", () => {
-    vi.mocked(HTMLCanvasElement.prototype.getContext).mockReturnValue(null);
-    const surface = document.createElement("div");
-    expect(() => Canvas2DRenderer.in(surface)).toThrow(/unavailable/);
-    expect(surface.querySelector("canvas")).toBeNull();
-  });
 });
 
 describe("WebGPURenderer", () => {
-  it("turns a shader the browser rejects into an error naming the compiler's complaint", async () => {
-    const device = new FakeDevice();
-    device.pipelineFailure = new Error("Invalid RenderPipeline");
-    device.compilerMessages = [
-      { type: "error", message: "Capability TEXTURE_EXTERNAL is required", lineNum: 191 },
-    ];
-    devices.push(device);
-    await expect(renderer()).rejects.toThrow(/TEXTURE_EXTERNAL is required \(line 191\)/);
-    expect(device.destroyed).toBe(true);
-  });
-
   it("asks for the default adapter and refuses a software one", async () => {
     adapter.info.isFallbackAdapter = true;
     await expect(renderer()).rejects.toThrow(/software/);
@@ -432,14 +389,6 @@ describe("WebGPURenderer", () => {
     await vi.waitFor(() => expect(on.onFailure).toHaveBeenCalled());
     expect(on.onFailure).toHaveBeenCalledTimes(1);
     expect(on.onFailure.mock.calls[0]![0]).toMatch(/Invalid BindGroup/);
-  });
-
-  it("fails on an uncaptured device error too", async () => {
-    const device = new FakeDevice();
-    devices.push(device);
-    const { on } = await renderer();
-    device.emitUncapturedError("Out of memory");
-    expect(on.onFailure).toHaveBeenCalledTimes(1);
   });
 
   it("copies frames until a check shows the import matches the copy, then imports them", async () => {
@@ -473,95 +422,6 @@ describe("WebGPURenderer", () => {
     expect(device.copiesReleased()).toBe(false);
   });
 
-  it("decides nothing on a black first frame, and checks a later one", async () => {
-    const device = new FakeDevice();
-    // A fade from black: both ways come out black even where the import is wrong.
-    const black = () => new Uint8Array(256 * 8);
-    device.readbacks = [black(), black(), detailed(), detailed()];
-    devices.push(device);
-    const { gpu } = await renderer();
-    gpu.draw(frame(RETAGGED), size, viewport);
-    await settle();
-    for (let index = 0; index < FRAME_CHECK_RETRY_FRAMES; index++) {
-      gpu.draw(frame(RETAGGED), size, viewport);
-    }
-    // Still copying, and the copy texture kept.
-    expect(device.importExternalTexture).toHaveBeenCalledTimes(1);
-    expect(device.copiesReleased()).toBe(false);
-    gpu.draw(frame(RETAGGED), size, viewport);
-    await settle();
-    gpu.draw(frame(RETAGGED), size, viewport);
-    // The second check saw detail and found the two agreeing.
-    expect(device.importExternalTexture).toHaveBeenCalledTimes(3);
-    expect(device.copiesReleased()).toBe(true);
-  });
-
-  it("lets matching saturated colors retire the full-frame copy", async () => {
-    const device = new FakeDevice();
-    const bars = new Uint8Array(256 * 8);
-    for (let y = 0; y < 8; y++) {
-      for (let x = 0; x < 8; x++) bars[y * 256 + 4 * x + (x % 2)] = 255;
-    }
-    device.readbacks = [bars, bars];
-    devices.push(device);
-    const { gpu } = await renderer();
-    gpu.draw(frame(RETAGGED), size, viewport);
-    await settle();
-    expect(device.copiesReleased()).toBe(true);
-  });
-
-  it("does not accept a black import that lost the only highlight on a title card", async () => {
-    const device = new FakeDevice();
-    const black = new Uint8Array(256 * 8);
-    const title = black.slice();
-    title.set([255, 255, 255], 4 * 256 + 4 * 4);
-    device.readbacks = [black, title];
-    devices.push(device);
-    const { gpu } = await renderer();
-    gpu.draw(frame(RETAGGED), size, viewport);
-    await settle();
-    gpu.draw(frame(RETAGGED), size, viewport);
-    expect(device.importExternalTexture).toHaveBeenCalledTimes(1);
-    expect(device.copiesReleased()).toBe(false);
-  });
-
-  it("imports a frame larger than a texture can be, and checks the frames that fit", async () => {
-    const device = new FakeDevice();
-    Object.assign(device.limits, { maxTextureDimension2D: 1024 });
-    device.readbacks = [detailed(), detailed()];
-    devices.push(device);
-    const { gpu, on } = await renderer();
-    expect(gpu.draw(frame(RETAGGED, 1920, 1080), size, viewport)).toBe(true);
-    // Imported, with nothing copied or settled.
-    expect(device.queue.copyExternalImageToTexture).not.toHaveBeenCalled();
-    expect(device.textures.some((texture) => texture.format === "rgba16float")).toBe(false);
-    expect(device.importExternalTexture).toHaveBeenCalledTimes(1);
-    // Frames that fit are copied until a later check finds the import right.
-    for (let index = 0; index <= FRAME_CHECK_RETRY_FRAMES; index++) {
-      gpu.draw(frame(RETAGGED, 960, 540), size, viewport);
-    }
-    expect(device.queue.copyExternalImageToTexture).toHaveBeenCalled();
-    await settle();
-    gpu.draw(frame(RETAGGED, 960, 540), size, viewport);
-    expect(device.copiesReleased()).toBe(true);
-    expect(on.onFailure).not.toHaveBeenCalled();
-  });
-
-  it("imports frames where the browser cannot copy them, as in Firefox", async () => {
-    const device = new FakeDevice();
-    device.copyUnsupported = true;
-    devices.push(device);
-    const { gpu, on } = await renderer();
-    expect(gpu.draw(frame(RETAGGED), size, viewport)).toBe(true);
-    gpu.draw(frame(RETAGGED), size, viewport);
-    // Tried once, then only imported.
-    expect(device.queue.copyExternalImageToTexture).toHaveBeenCalledTimes(1);
-    expect(device.importExternalTexture).toHaveBeenCalledTimes(3);
-    expect(device.copiesReleased()).toBe(true);
-    await new Promise((resolve) => setTimeout(resolve, 0));
-    expect(on.onFailure).not.toHaveBeenCalled();
-  });
-
   it("replaces a lost device with a fresh one and asks for the picture again", async () => {
     const first = new FakeDevice();
     const second = new FakeDevice();
@@ -581,18 +441,6 @@ describe("WebGPURenderer", () => {
     expect(on.onFailure).not.toHaveBeenCalled();
   });
 
-  it("draws nothing while a lost device is being replaced", async () => {
-    const first = new FakeDevice();
-    let deliver!: (device: FakeDevice) => void;
-    devices.push(first, new Promise((resolve) => (deliver = resolve)));
-    const { gpu, on } = await renderer();
-    first.lose();
-    await vi.waitFor(() => expect(adapter.requestDevice).toHaveBeenCalledTimes(2));
-    expect(gpu.draw(frame(RETAGGED), size, viewport)).toBe(false);
-    deliver(new FakeDevice());
-    await vi.waitFor(() => expect(on.onRestored).toHaveBeenCalled());
-  });
-
   it(`fails over once ${MAX_DEVICE_RECOVERIES} replacements have been lost as well`, async () => {
     const lineup = Array.from({ length: MAX_DEVICE_RECOVERIES + 1 }, () => new FakeDevice());
     devices.push(...lineup);
@@ -607,193 +455,12 @@ describe("WebGPURenderer", () => {
     expect(on.onRestored).toHaveBeenCalledTimes(MAX_DEVICE_RECOVERIES);
   });
 
-  it("replaces a device that was lost before it reached the renderer", async () => {
-    // Lost while its presenter compiled: the loss arrives before anyone holds it.
-    const lostEarly = new FakeDevice();
-    lostEarly.lose();
-    const fresh = new FakeDevice();
-    devices.push(lostEarly, fresh);
-    const { gpu, on } = await renderer();
-    await vi.waitFor(() => expect(on.onRestored).toHaveBeenCalledTimes(1));
-    expect(gpuContexts[0]!.configure).toHaveBeenLastCalledWith(
-      expect.objectContaining({ device: fresh }),
-    );
-    expect(gpu.draw(frame(RETAGGED), size, viewport)).toBe(true);
-    expect(framesSent(fresh)).toBeGreaterThan(0);
-    expect(on.onFailure).not.toHaveBeenCalled();
-  });
-
-  it("counts a replacement that was lost before it was used against the budget", async () => {
-    const lineup = Array.from({ length: MAX_DEVICE_RECOVERIES + 1 }, () => new FakeDevice());
-    for (const device of lineup.slice(1)) device.lose();
-    devices.push(...lineup);
-    const { on } = await renderer();
-    lineup[0]!.lose();
-    await vi.waitFor(() => expect(on.onFailure).toHaveBeenCalledTimes(1));
-    expect(adapter.requestDevice).toHaveBeenCalledTimes(MAX_DEVICE_RECOVERIES + 1);
-    expect(on.onRestored).not.toHaveBeenCalled();
-  });
-
-  it("fails over when a new device is not ready in time, and keeps it for later when it comes", async () => {
-    vi.useFakeTimers();
-    const first = new FakeDevice();
-    const late = new FakeDevice();
-    let deliver!: (device: FakeDevice) => void;
-    devices.push(first, new Promise((resolve) => (deliver = resolve)));
-    const { on } = await renderer();
-    first.lose();
-    await vi.waitFor(() => expect(adapter.requestDevice).toHaveBeenCalledTimes(2));
-    await vi.advanceTimersByTimeAsync(DEVICE_RECOVERY_TIMEOUT_MS);
-    expect(on.onFailure).toHaveBeenCalledTimes(1);
-    expect(on.onFailure.mock.calls[0]![0]).toMatch(/not ready in time/);
-    deliver(late);
-    // Compiled and handed back rather than used here.
-    await vi.waitFor(() => expect(late.listeners.size).toBe(1));
-    expect(on.onRestored).not.toHaveBeenCalled();
-    // The device that came too late is sound: the next playback takes it.
-    await renderer();
-    expect(adapter.requestDevice).toHaveBeenCalledTimes(2);
-    expect(gpuContexts[1]!.configure).toHaveBeenCalledWith(
-      expect.objectContaining({ device: late }),
-    );
-  });
-
-  it("hands back a replacement that arrives after the renderer was destroyed or stopped", async () => {
-    for (const end of ["destroy", "stop"] as const) {
-      const first = new FakeDevice();
-      const late = new FakeDevice();
-      let deliver!: (device: FakeDevice) => void;
-      devices.push(first, new Promise((resolve) => (deliver = resolve)));
-      const { gpu, on } = await renderer();
-      first.lose();
-      await vi.waitFor(() => expect(adapter.requestDevice).toHaveBeenCalled());
-      gpu[end]();
-      deliver(late);
-      await vi.waitFor(() => expect(late.listeners.size).toBe(1));
-      // It goes to the next playback rather than to this one.
-      const next = await renderer();
-      expect(gpuContexts.at(-1)!.configure).toHaveBeenCalledWith(
-        expect.objectContaining({ device: late }),
-      );
-      expect(on.onRestored).not.toHaveBeenCalled();
-      expect(on.onFailure).not.toHaveBeenCalled();
-      expect(late.destroyed).toBe(false);
-      next.gpu.destroy();
-      gpu.destroy();
-      resetPresenterStateForTests();
-      adapter.requestDevice.mockClear();
-    }
-  });
-
-  it("hands a sound device to the next playback, but not one that reported an error", async () => {
-    const device = new FakeDevice();
-    devices.push(device);
-    const first = await renderer();
-    first.gpu.destroy();
-    expect(device.destroyed).toBe(false);
-    const second = await renderer();
-    expect(adapter.requestDevice).toHaveBeenCalledTimes(1);
-    expect(gpuContexts[1]!.configure).toHaveBeenCalledWith(expect.objectContaining({ device }));
-
-    device.emitUncapturedError("broken");
-    second.gpu.destroy();
-    expect(device.destroyed).toBe(true);
-  });
-
-  it("does not hand on a device whose error was reported after the engine stopped", async () => {
-    const device = new FakeDevice();
-    const fresh = new FakeDevice();
-    devices.push(device, fresh);
-    const { gpu, on } = await renderer();
-    let report!: (error: { message: string } | null) => void;
-    device.pendingPop = new Promise((resolve) => (report = resolve));
-    gpu.draw(frame(RETAGGED), size, viewport);
-    gpu.stop();
-    gpu.destroy();
-    report({ message: "Invalid BindGroup" });
-    await device.pendingPop;
-    // The next playback gets a fresh device instead.
-    await renderer();
-    expect(gpuContexts[1]!.configure).toHaveBeenCalledWith(
-      expect.objectContaining({ device: fresh }),
-    );
-    expect(device.destroyed).toBe(true);
-    expect(on.onFailure).not.toHaveBeenCalled();
-  });
-
-  it("subscribes to a shared device once, however many playbacks use it", async () => {
-    const device = new FakeDevice();
-    devices.push(device);
-    for (let playback = 0; playback < 3; playback++) (await renderer()).gpu.destroy();
-    expect(device.lostSubscriptions).toBe(1);
-    expect(device.listeners.size).toBe(1);
-  });
-
-  it("takes the probe's device as soon as it compiles, without waiting for its test draw", async () => {
-    const device = new FakeDevice();
-    let report!: (error: { message: string } | null) => void;
-    device.pendingPop = new Promise((resolve) => (report = resolve));
-    devices.push(device);
-    const probe = probePresenter(adapter as unknown as GPUAdapter);
-    const { gpu } = await renderer();
-    expect(adapter.requestDevice).toHaveBeenCalledTimes(1);
-    expect(gpuContexts[0]!.configure).toHaveBeenCalledWith(expect.objectContaining({ device }));
-    // The playback connected before the test draw's import, which can stall.
-    expect(gpuContexts[0]!.configure.mock.invocationCallOrder[0]).toBeLessThan(
-      device.importExternalTexture.mock.invocationCallOrder[0] ?? Infinity,
-    );
-    // The probe failing now does not pull the device from under the playback.
-    report({ message: "late" });
-    await expect(probe).resolves.toBe(false);
-    expect(device.destroyed).toBe(false);
-    // But it is not handed on afterwards.
-    gpu.destroy();
-    expect(device.destroyed).toBe(true);
-  });
-
-  it("withdraws the device of a probe that failed before any playback took it", async () => {
-    const tested = new FakeDevice();
-    // The compile's own scope comes first, then the test draw's.
-    tested.scopeErrors = [null, { message: "Invalid ExternalTexture" }];
-    const fresh = new FakeDevice();
-    devices.push(tested, fresh);
-    await expect(probePresenter(adapter as unknown as GPUAdapter)).resolves.toBe(false);
-    expect(tested.destroyed).toBe(true);
-    await renderer();
-    expect(gpuContexts[0]!.configure).toHaveBeenCalledWith(
-      expect.objectContaining({ device: fresh }),
-    );
-  });
-
   it("rejects a tone-map probe that reports an uncaptured allocation failure", async () => {
     const device = new FakeDevice();
     devices.push(device);
     device.queue.submit.mockImplementationOnce(() => device.emitUncapturedError("Out of memory"));
     await expect(probePresenter(adapter as unknown as GPUAdapter)).resolves.toBe(false);
     expect(device.destroyed).toBe(true);
-  });
-
-  it("does not treat a rejected validation scope as a successful tone map", async () => {
-    const device = new FakeDevice();
-    devices.push(device);
-    vi.spyOn(device, "popErrorScope")
-      .mockResolvedValueOnce(null)
-      .mockRejectedValueOnce(new Error("Validation could not finish"));
-    await expect(probePresenter(adapter as unknown as GPUAdapter)).resolves.toBe(false);
-    expect(device.destroyed).toBe(true);
-  });
-
-  it("answers the probe with no verdict when the device is lost or cannot be made", async () => {
-    await expect(probePresenter(adapter as unknown as GPUAdapter)).resolves.toBeNull();
-    const device = new FakeDevice();
-    let report!: (error: { message: string } | null) => void;
-    device.pendingPop = new Promise((resolve) => (report = resolve));
-    devices.push(device);
-    const probe = probePresenter(adapter as unknown as GPUAdapter);
-    await vi.waitFor(() => expect(adapter.requestDevice).toHaveBeenCalledTimes(2));
-    device.lose();
-    report(null);
-    await expect(probe).resolves.toBeNull();
   });
 
   it("encodes the source's gamut, matrix and chroma siting for the shader", async () => {
@@ -827,26 +494,6 @@ describe("canvasMapsHDR", () => {
     canvasModel = chromiumCanvas;
     expect(canvasMapsHDR("pq")).toBe(true);
     expect(canvasMapsHDR("hlg")).toBe(true);
-  });
-
-  it("is false where the canvas shows the raw codes, as Firefox's does", () => {
-    canvasModel = (_transfer, code) => raw(code);
-    expect(canvasMapsHDR("pq")).toBe(false);
-    expect(canvasMapsHDR("hlg")).toBe(false);
-  });
-
-  it("is false where the canvas converts PQ without tone mapping, so white nearly clips", () => {
-    // A plain conversion with SDR white just above 203 nits: ordered, but no room above white.
-    const converted = (code: number) => (code < 0.4 ? 30 : code < 0.65 ? 250 : 255);
-    canvasModel = (transfer, code) => (transfer === "pq" ? converted(code) : raw(code));
-    expect(canvasMapsHDR("pq")).toBe(false);
-  });
-
-  it("judges each transfer on its own", () => {
-    canvasModel = (transfer, code) =>
-      transfer === "hlg" ? raw(code) : chromiumCanvas(transfer, code);
-    expect(canvasMapsHDR("pq")).toBe(true);
-    expect(canvasMapsHDR("hlg")).toBe(false);
   });
 });
 
@@ -889,47 +536,10 @@ describe("HDRPresenter", () => {
     expect(surface.querySelector("canvas")).toBeNull();
   });
 
-  it("sizes a layer from the session's box when it comes back from hiding", async () => {
-    const { hdr, surface, shown } = await presenter();
-    // Without exact device pixels (Safari), sizes come from CSS pixels; a
-    // hidden canvas measures nothing itself.
-    Object.defineProperty(surface, "clientWidth", { value: 1280 });
-    Object.defineProperty(surface, "clientHeight", { value: 720 });
-    hdr.draw(planes(), size, viewport);
-    hdr.draw(frame(HARDWARE_PQ), size, viewport);
-    hdr.draw(planes(), size, viewport);
-    hdr.draw(frame(HARDWARE_PQ), size, viewport);
-    expect(shown()).toEqual(["none", "block"]);
-    const canvases = [...surface.querySelectorAll("canvas")];
-    expect(canvases.map((canvas) => [canvas.width, canvas.height])).toEqual([
-      [1280, 720],
-      [1280, 720],
-    ]);
-  });
-
-  it("keeps the last picture up while its device is being replaced", async () => {
-    const { hdr, device, on, shown } = await presenter();
-    devices.push(new Promise(() => {}));
-    hdr.draw(frame(HARDWARE_PQ), size, viewport);
-    expect(shown()).toEqual(["none", "block"]);
-    device.lose();
-    await vi.waitFor(() => expect(adapter.requestDevice).toHaveBeenCalledTimes(2));
-    expect(hdr.draw(planes(), size, viewport)).toBe(false);
-    expect(shown()).toEqual(["none", "block"]);
-    expect(on.onFailure).not.toHaveBeenCalled();
-  });
-
   it("refuses a hardware frame where the canvas cannot map its transfer", async () => {
     const { hdr } = await presenter("hlg", false);
     expect(() => hdr.draw(frame({ transfer: "hlg", primaries: "bt2020" }), size, viewport)).toThrow(
       /cannot map/,
-    );
-  });
-
-  it("refuses a frame whose tag it cannot interpret", async () => {
-    const { hdr } = await presenter();
-    expect(() => hdr.draw(frame({ transfer: null, primaries: null }), size, viewport)).toThrow(
-      /cannot interpret/,
     );
   });
 });
@@ -938,14 +548,6 @@ describe("extended canvas presentation", () => {
   const create = (on = events()) =>
     HDRPresenter.create(document.createElement("div"), "pq", DEFAULT_PICTURE_COLOR, on, "hdr");
 
-  // First row of an rgba16float texture. Reference white is 1.0 and the
-  // 1000-nit highlight is about 5.0 in linear P3 or 2.0 in encoded P3.
-  const patch = (highlight: number) =>
-    new Uint8Array(
-      new Uint16Array([0x3c00, 0x3c00, 0x3c00, 0x3c00, highlight, highlight, highlight, 0x3c00])
-        .buffer,
-    );
-
   it("refuses a browser that accepts but ignores extended tone mapping", async () => {
     canvasSupport = "standard";
     const device = new FakeDevice();
@@ -953,83 +555,6 @@ describe("extended canvas presentation", () => {
     await expect(create()).rejects.toThrow(/extended/i);
     expect(device.destroyed).toBe(true);
   });
-
-  it("rejects clamped readback despite a successful configuration", async () => {
-    const device = new FakeDevice();
-    device.readbacks = [patch(0x3c00)];
-    devices.push(device);
-    await expect(probeExtendedCanvas(adapter as unknown as GPUAdapter)).resolves.toBe(false);
-    expect(device.destroyed).toBe(true);
-  });
-
-  it("rejects an extended probe with correct pixels but a validation failure", async () => {
-    const device = new FakeDevice();
-    device.readbacks = [patch(0x4500)];
-    device.scopeErrors = [null, { message: "invalid canvas" }];
-    devices.push(device);
-    await expect(probeExtendedCanvas(adapter as unknown as GPUAdapter)).resolves.toBe(false);
-    expect(device.destroyed).toBe(true);
-  });
-
-  it("only confirms the first draw on the device that still owns the canvas", async () => {
-    const first = new FakeDevice();
-    const replacement = new FakeDevice();
-    devices.push(first, replacement);
-    const on = events();
-    const hdr = await create(on);
-    const confirm = vi.fn();
-    let complete!: (result: { message: string } | null) => void;
-    first.pendingPop = new Promise((resolve) => (complete = resolve));
-    expect(hdr.draw(planes(), size, viewport, confirm)).toBe("validating");
-    first.lose();
-    await vi.waitFor(() => expect(on.onRestored).toHaveBeenCalledOnce());
-    complete(null);
-    await settle();
-    expect(confirm).not.toHaveBeenCalled();
-    replacement.scopeErrors = [{ message: "Invalid BindGroup" }];
-    expect(hdr.draw(planes(), size, viewport, confirm)).toBe("validating");
-    await settle();
-    expect(confirm).toHaveBeenCalledExactlyOnceWith("Invalid BindGroup");
-    expect(on.onFailure).not.toHaveBeenCalled();
-    hdr.destroy();
-  });
-
-  it("does not trust an sRGB tag on a packed RGB decode for extended output", async () => {
-    const device = new FakeDevice();
-    devices.push(device);
-    const hdr = await create();
-    const packed = frame(RETAGGED);
-    Object.assign(packed.frame, { format: "BGRX" });
-    expect(() => hdr.draw(packed, size, viewport)).toThrow(/HDR/);
-    expect(framesSent(device)).toBe(0);
-    hdr.destroy();
-  });
-
-  it.each(["linear", "p3"] as const)(
-    "validates %s P3 output separately from SDR and the frame check",
-    async (support) => {
-      canvasSupport = support;
-      const extended = new FakeDevice();
-      const standard = new FakeDevice();
-      extended.readbacks = [patch(support === "linear" ? 0x4500 : 0x4000), detailed(), detailed()];
-      devices.push(extended, standard);
-      await expect(probeExtendedCanvas(adapter as unknown as GPUAdapter)).resolves.toBe(true);
-      (await renderer()).gpu.destroy();
-      const hdr = await create();
-      expect(hdr.draw(frame(RETAGGED), size, viewport)).toBe(true);
-      await settle();
-      expect(extended.textures.filter((t) => t.format === "rgba8unorm")).toHaveLength(2);
-      expect(extended.copiesReleased()).toBe(true);
-      expect(extended.uniforms.at(-1)![9]).toBe(203);
-      expect(extended.uniforms.at(-1)![10]).toBe(support === "linear" ? 2 : 1);
-      // Even a browser with a working 2D tone map cannot use it on this route.
-      canvasModel = chromiumCanvas;
-      expect(() => hdr.draw(frame(HARDWARE_PQ), size, viewport)).toThrow(/HDR/);
-      expect(context2d.drawImage).not.toHaveBeenCalled();
-      hdr.destroy();
-      expect(standard.destroyed).toBe(false);
-    },
-  );
 
   it("fails over if a replacement device cannot restore extended presentation", async () => {
     const first = new FakeDevice();

@@ -205,6 +205,9 @@ type ResolvedUserPolicy struct {
 	UserID   int
 	Policy   EffectiveUserPolicy
 	Resolved bool
+	// Enabled and Permissions are the account's own, before its access group.
+	Enabled     bool
+	Permissions []string
 }
 
 // ProfileTokenClaims are the claims embedded in a verified profile token.

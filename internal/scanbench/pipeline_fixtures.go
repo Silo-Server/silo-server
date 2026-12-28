@@ -608,10 +608,8 @@ func (p *benchProvider) sleep(ctx context.Context) error {
 	}
 }
 
-func (p *benchProvider) Slug() string       { return providerTMDB }
-func (p *benchProvider) Name() string       { return "ScanBench Provider" }
-func (p *benchProvider) ForTypes() []string { return []string{kindMovie, kindSeries} }
-
+func (p *benchProvider) Slug() string { return providerTMDB }
+func (p *benchProvider) Name() string { return "ScanBench Provider" }
 func (p *benchProvider) lookupByID(kind string, ids map[string]string) (SyntheticTitle, bool) {
 	p.mu.RLock()
 	defer p.mu.RUnlock()

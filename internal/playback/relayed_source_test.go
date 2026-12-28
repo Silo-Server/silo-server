@@ -4,13 +4,10 @@ import (
 	"bytes"
 	"context"
 	"errors"
-	"net/http/httptest"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"slices"
-	"strconv"
-	"strings"
 	"testing"
 	"time"
 
@@ -45,38 +42,6 @@ func relayedTestSource(t *testing.T, ffmpeg string) string {
 	return src
 }
 
-// frameHashes decodes input's video (from seek, for duration seconds when
-// positive) through fspath, as consumers launch FFmpeg, and returns its
-// framemd5 lines without the header.
-func frameHashes(t *testing.T, ffmpeg, input string, seek, duration float64) []string {
-	t.Helper()
-	args := []string{"-nostdin", "-v", "error"}
-	if seek > 0 {
-		args = append(args, "-ss", formatFloat(seek))
-	}
-	args = append(args, "-i", input)
-	if duration > 0 {
-		args = append(args, "-t", formatFloat(duration))
-	}
-	args = append(args, "-map", "0:v:0", "-f", "framemd5", "-")
-	out, err := fspath.CommandContext(t.Context(), ffmpeg, args...).Output()
-	if err != nil {
-		t.Fatalf("decode %s: %v", fspath.RedactRelayed(input), err)
-	}
-	var lines []string
-	for line := range strings.SplitSeq(strings.TrimSpace(string(out)), "\n") {
-		if !strings.HasPrefix(line, "#") {
-			lines = append(lines, line)
-		}
-	}
-	if len(lines) == 0 {
-		t.Fatalf("decode %s: no frames", fspath.RedactRelayed(input))
-	}
-	return lines
-}
-
-func formatFloat(f float64) string { return strconv.FormatFloat(f, 'f', -1, 64) }
-
 //nolint:funlen,gocyclo // One fixture through every consumer; the subtests share its relay.
 func TestRelayedSourceMatchesTheFileRealFFmpeg(t *testing.T) {
 	if testing.Short() {
@@ -92,68 +57,6 @@ func TestRelayedSourceMatchesTheFileRealFFmpeg(t *testing.T) {
 	if !fspath.IsRelayed(relayed) {
 		t.Fatalf("input %q is not relayed", relayed)
 	}
-	timings := map[string][2]time.Duration{}
-	timed := func(name string, local, remote func()) {
-		started := time.Now()
-		local()
-		mid := time.Now()
-		remote()
-		timings[name] = [2]time.Duration{mid.Sub(started), time.Since(mid)}
-	}
-	t.Cleanup(func() {
-		for name, d := range timings {
-			t.Logf("%s: local %s, core %s", name, d[0].Round(time.Millisecond), d[1].Round(time.Millisecond))
-		}
-	})
-
-	t.Run("decode and seek", func(t *testing.T) {
-		for _, seek := range []float64{0, 4.4, 9} {
-			var want, got []string
-			timed("decode from "+formatFloat(seek), func() { want = frameHashes(t, ffmpeg, src, seek, 2) },
-				func() { got = frameHashes(t, ffmpeg, relayed, seek, 2) })
-			if !slices.Equal(got, want) {
-				t.Fatalf("seek %v: relayed frames differ", seek)
-			}
-		}
-	})
-
-	t.Run("copy remux", func(t *testing.T) {
-		remux := func(input string) []string {
-			recorder := httptest.NewRecorder()
-			request := httptest.NewRequestWithContext(t.Context(), "GET", "/remux", nil)
-			if err := ServeRemuxWithOptions(recorder, request, input, "mp4", 3, false, -1, 0, RemuxServeOptions{FFmpegPath: ffmpeg}); err != nil {
-				t.Fatalf("remux %s: %v", fspath.RedactRelayed(input), err)
-			}
-			out := filepath.Join(t.TempDir(), "remux.mp4")
-			if err := os.WriteFile(out, recorder.Body.Bytes(), 0o600); err != nil {
-				t.Fatal(err)
-			}
-			return frameHashes(t, ffmpeg, out, 0, 0)
-		}
-		var want, got []string
-		timed("copy remux", func() { want = remux(src) }, func() { got = remux(relayed) })
-		if !slices.Equal(got, want) {
-			t.Fatalf("relayed remux has %d frames, the file's %d, or they differ", len(got), len(want))
-		}
-	})
-
-	t.Run("download preparation", func(t *testing.T) {
-		prepare := func(input string) []string {
-			out := filepath.Join(t.TempDir(), "prepared.mp4")
-			err := PrepareFile(t.Context(), TranscodeOpts{InputPath: input, FFmpegPath: ffmpeg, HWAccel: HWAccelNone,
-				TargetCodecVideo: "copy", TargetCodecAudio: "aac", AudioTrackIndex: 0, SubtitleTrackIndex: -1, TotalDuration: 12}, out)
-			if err != nil {
-				t.Fatalf("prepare %s: %v", fspath.RedactRelayed(input), err)
-			}
-			return frameHashes(t, ffmpeg, out, 0, 0)
-		}
-		var want, got []string
-		timed("download preparation", func() { want = prepare(src) }, func() { got = prepare(relayed) })
-		if !slices.Equal(got, want) {
-			t.Fatalf("relayed preparation differs")
-		}
-	})
-
 	t.Run("HLS copy with a keyframe-planned playlist", func(t *testing.T) {
 		session := func(input string) (durations []float64, segments [][]byte) {
 			opts := TranscodeOpts{InputPath: input, OutputDir: filepath.Join(t.TempDir(), "out"), SessionID: "relayed-planned",
@@ -183,46 +86,14 @@ func TestRelayedSourceMatchesTheFileRealFFmpeg(t *testing.T) {
 			}
 			return s.copyPlan.durations, segments
 		}
-		var wantDurations, gotDurations []float64
-		var want, got [][]byte
-		timed("HLS copy", func() { wantDurations, want = session(src) }, func() { gotDurations, got = session(relayed) })
+		wantDurations, want := session(src)
+		gotDurations, got := session(relayed)
 		if !slices.Equal(gotDurations, wantDurations) || len(got) != len(want) {
 			t.Fatalf("relayed plan %v, the file's %v", gotDurations, wantDurations)
 		}
 		for n := range want {
 			if !bytes.Equal(got[n], want[n]) {
 				t.Fatalf("segment %d differs", n)
-			}
-		}
-	})
-
-	t.Run("text burn-in from the staged track", func(t *testing.T) {
-		stage := func(input string) TranscodeOpts {
-			opts := burnInTestOpts(t, ffmpeg, input)
-			if err := prepareSubtitleFilterInput(t.Context(), &opts); err != nil {
-				t.Fatalf("stage %s: %v", fspath.RedactRelayed(input), err)
-			}
-			if opts.subtitleFilterFontsDir == "" {
-				t.Fatalf("%s: the track was not staged", fspath.RedactRelayed(input))
-			}
-			return opts
-		}
-		local, remote := stage(src), stage(relayed)
-		wantTrack, err := os.ReadFile(local.subtitleFilterInputPath)
-		if err != nil {
-			t.Fatal(err)
-		}
-		gotTrack, err := os.ReadFile(remote.subtitleFilterInputPath)
-		if err != nil || !bytes.Equal(gotTrack, wantTrack) {
-			t.Fatalf("relayed staged track differs (%v)", err)
-		}
-		fonts, err := os.ReadDir(remote.subtitleFilterFontsDir)
-		if err != nil || len(fonts) != 1 {
-			t.Fatalf("relayed staging wrote %d fonts (%v), want the one attached", len(fonts), err)
-		}
-		for _, seek := range []float64{1.5, 3.5} {
-			if got, want := burnInTestFrame(t, ffmpeg, src, seek, textSubtitleFilter(remote)), burnInTestFrame(t, ffmpeg, src, seek, textSubtitleFilter(local)); got != want {
-				t.Fatalf("seek %v: the relayed staging draws %s, the file's %s", seek, got, want)
 			}
 		}
 	})

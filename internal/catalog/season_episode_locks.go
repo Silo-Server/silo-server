@@ -11,11 +11,6 @@ import (
 	"github.com/Silo-Server/silo-server/internal/models"
 )
 
-// The upsert assignments a refresh writes a season's or episode's own fields
-// through. They read the row's locks inside the write, because a refresh reads
-// the row long before it writes: an edit saved in between must still win.
-var seasonLockableAssignments = lockedAssignments(seasonsTable, seasonLockedColumns)
-
 const (
 	seasonsTable  = "seasons"
 	episodesTable = "episodes"
@@ -69,8 +64,7 @@ var (
 	}
 )
 
-// The image slots a season or episode shows, each with its own lock. The
-// artwork upserts read them (childSlotLockedSQL), not lockedAssignments.
+// Each image slot has its own lock, checked by childSlotLockedSQL.
 var (
 	seasonArtworkLocks  = []int{fieldPosterLocked, fieldBackdropLocked}
 	episodeArtworkLocks = []int{fieldStillLocked}
@@ -86,10 +80,22 @@ var (
 	episodeEditedColumns   = childEditedTextColumns
 )
 
-func lockedAssignments(table string, columns []childLockedColumn) string {
-	return joinColumns(columns, ",\n", func(c childLockedColumn) string {
-		return c.column + " = " + lockedExpression(table, c)
-	})
+// A refresh reads a season or episode long before it writes. Its conflict
+// update applies the row's current locks and compares those same expressions
+// to the stored values, so unchanged fields never cause a timestamp-only write.
+type childConflictAssignment struct{ column, expr string }
+
+func renderChildConflictUpdate(table string, list []childConflictAssignment) string {
+	sets := make([]string, len(list))
+	stored := make([]string, len(list))
+	written := make([]string, len(list))
+	for i, a := range list {
+		sets[i] = a.column + " = " + a.expr
+		stored[i] = table + "." + a.column
+		written[i] = a.expr
+	}
+	return "DO UPDATE SET\n\t\t\t" + strings.Join(sets, ",\n\t\t\t") + ",\n\t\t\tupdated_at = NOW()" +
+		"\n\t\tWHERE (" + strings.Join(stored, ", ") + ")\n\t\t\tIS DISTINCT FROM (" + strings.Join(written, ", ") + ")"
 }
 
 // lockedExpression is the value a refresh's conflict update gives c: the stored
@@ -124,11 +130,11 @@ func lockableFields(fields []int, columns []childLockedColumn, artwork []int) []
 	return kept
 }
 
-// childOverviewApplies reports whether a localized overview shows over a season
-// or episode's own. Provider text doesn't cover a locked overview. A manual or
+// overviewApplies reports whether a localized overview shows over an item's,
+// season's or episode's own. Provider text doesn't cover a locked overview. A manual or
 // AI translation does: it is a translation for that language, not a provider's
 // competing text.
-func childOverviewApplies(locks []int, source string) bool {
+func overviewApplies(locks []int, source string) bool {
 	return !slices.Contains(locks, fieldOverviewLocked) || source != models.LocalizationSourceProvider
 }
 

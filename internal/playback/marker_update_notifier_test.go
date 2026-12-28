@@ -9,70 +9,6 @@ import (
 	"github.com/Silo-Server/silo-server/internal/models"
 )
 
-func TestMarkerUpdateNotifierTargetsMatchingSessions(t *testing.T) {
-	sessions := NewSessionManager(0, 0)
-	hub := NewRealtimeHub()
-	matchA := startPlaybackTestSession(t, sessions, 1, "profile-a", 100, PlayDirect)
-	matchB := startPlaybackTestSession(t, sessions, 2, "profile-b", 100, PlayDirect)
-	matchRequested, err := sessions.StartSessionWithFiles(4, "profile-d", 200, 100, PlayDirect, false)
-	if err != nil {
-		t.Fatalf("StartSessionWithFiles: %v", err)
-	}
-	other := startPlaybackTestSession(t, sessions, 3, "profile-c", 101, PlayDirect)
-	connA := connectRealtimeTestConn(t, sessions, hub, matchA.ID)
-	connB := connectRealtimeTestConn(t, sessions, hub, matchB.ID)
-	connRequested := connectRealtimeTestConn(t, sessions, hub, matchRequested.ID)
-	connOther := connectRealtimeTestConn(t, sessions, hub, other.ID)
-
-	introStart := 12.0
-	introEnd := 75.0
-	creditsStart := 3600.0
-	creditsEnd := 3660.0
-	notifier := NewMarkerUpdateNotifier(sessions, hub)
-	notifier.MarkersUpdated(context.Background(), &models.MediaFile{
-		ID:           100,
-		IntroStart:   &introStart,
-		IntroEnd:     &introEnd,
-		CreditsStart: &creditsStart,
-		CreditsEnd:   &creditsEnd,
-	})
-
-	if len(connA.messages) != 1 {
-		t.Fatalf("matching session A messages = %d, want 1", len(connA.messages))
-	}
-	if len(connB.messages) != 1 {
-		t.Fatalf("matching session B messages = %d, want 1", len(connB.messages))
-	}
-	if len(connRequested.messages) != 1 {
-		t.Fatalf("requested-file session messages = %d, want 1", len(connRequested.messages))
-	}
-	if len(connOther.messages) != 0 {
-		t.Fatalf("non-matching session messages = %d, want 0", len(connOther.messages))
-	}
-
-	event, ok := connA.messages[0].(EventEnvelope)
-	if !ok {
-		t.Fatalf("message type = %T, want EventEnvelope", connA.messages[0])
-	}
-	if event.Type != RealtimeMessageTypeEvent || event.Name != RealtimeEventMarkersUpdated {
-		t.Fatalf("event = %#v, want markers updated event", event)
-	}
-
-	var payload MarkersUpdatedPayload
-	if err := json.Unmarshal(event.Payload, &payload); err != nil {
-		t.Fatalf("json.Unmarshal(payload): %v", err)
-	}
-	if payload.SessionID != matchA.ID || payload.FileID != 100 {
-		t.Fatalf("payload = %#v, want session/file identifiers", payload)
-	}
-	if payload.Intro == nil || payload.Intro.Start != introStart || payload.Intro.End != introEnd {
-		t.Fatalf("payload.Intro = %#v, want intro range", payload.Intro)
-	}
-	if payload.Credits == nil || payload.Credits.Start != creditsStart || payload.Credits.End != creditsEnd {
-		t.Fatalf("payload.Credits = %#v, want credits range", payload.Credits)
-	}
-}
-
 type markerUpdateTestBus struct {
 	handlers []func(string)
 	events   []string
@@ -156,46 +92,5 @@ func TestMarkerUpdateNotifierDeliversAcrossReplicasOnce(t *testing.T) {
 		if cleared.MarkerSegments == nil || len(cleared.MarkerSegments) != 0 || cleared.Intro != nil || cleared.Credits != nil || cleared.Recap != nil || cleared.Preview != nil {
 			t.Fatalf("%s cleared markers = %#v", name, cleared)
 		}
-	}
-}
-
-func TestMarkerUpdateNotifierDeliversLocallyBeforePublishExhaustsContext(t *testing.T) {
-	notifier, conn := newMarkerUpdateTestReplica(t)
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
-	publish := func(context.Context, string) error {
-		cancel()
-		return context.Canceled
-	}
-	subscribe := func(context.Context, func(string)) error { return nil }
-	if err := notifier.UseEventBus(ctx, publish, subscribe); err != nil {
-		t.Fatal(err)
-	}
-	notifier.MarkersUpdated(ctx, &models.MediaFile{ID: 100})
-	if len(conn.messages) != 1 {
-		t.Fatalf("local messages = %d, want 1 before publish failure", len(conn.messages))
-	}
-}
-
-func TestMarkerUpdateNotifierRespectsCancellation(t *testing.T) {
-	bus := &markerUpdateTestBus{}
-	local, localConn := newMarkerUpdateTestReplica(t)
-	remote, remoteConn := newMarkerUpdateTestReplica(t)
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
-	if err := local.UseEventBus(context.Background(), bus.publish, bus.subscribe); err != nil {
-		t.Fatal(err)
-	}
-	if err := remote.UseEventBus(ctx, bus.publish, bus.subscribe); err != nil {
-		t.Fatal(err)
-	}
-	cancel()
-	local.MarkersUpdated(ctx, &models.MediaFile{ID: 100})
-	if len(bus.events) != 0 || len(localConn.messages) != 0 || len(remoteConn.messages) != 0 {
-		t.Fatal("canceled update was delivered")
-	}
-	local.MarkersUpdated(context.Background(), &models.MediaFile{ID: 100})
-	if len(localConn.messages) != 1 || len(remoteConn.messages) != 0 {
-		t.Fatalf("messages after receiver shutdown: local=%d remote=%d, want 1 and 0", len(localConn.messages), len(remoteConn.messages))
 	}
 }

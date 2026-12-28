@@ -19,9 +19,6 @@ func (f *fakeTrickplay) SignedManifest(_ context.Context, fileID int) (trickplay
 	if f.err != nil {
 		return trickplay.SignedManifest{}, false, f.err
 	}
-	if fileID != 42 {
-		return trickplay.SignedManifest{}, false, nil
-	}
 	return trickplay.SignedManifest{
 		Manifest: trickplay.Manifest{FileID: 42, Revision: 9913, Width: 300, Height: 126, TileColumns: 10, TileRows: 10,
 			IntervalMS: 10000, ThumbnailCount: 1020, SheetCount: 11, Bandwidth: 1600},

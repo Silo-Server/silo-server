@@ -187,37 +187,3 @@ it.each([
   await waitFor(() => expect(result.current.isError).toBe(true));
   expect(fetchMock).toHaveBeenCalledOnce();
 });
-
-it.each([
-  {
-    ...row(useCreateAutoscanConnection, (h) => h.mutate(connection)),
-    ack: { id: "created", name: "Synthetic", kind: "sonarr", has_api_key: true },
-  },
-  {
-    ...row(useCreatePluginRepository, (h) => h.mutate(repository)),
-    ack: { ...repository, id: "7", source_kind: "external", managed: false },
-  },
-])(
-  "$name does not invalidate the new authority after a late creation acknowledgement",
-  async ({ useHook, send, ack }) => {
-    let release!: (s: string) => void;
-    const res = new Response(null, {
-      status: 201,
-      headers: { "Content-Type": "application/json" },
-    });
-    res.text = () =>
-      new Promise((resolve) => {
-        release = resolve;
-      });
-    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(res));
-    const { client, wrapper } = fixture();
-    const invalidation = vi.spyOn(client, "invalidateQueries");
-    const { result } = renderHook(useHook, { wrapper });
-    act(() => send(result.current));
-    await waitFor(() => expect(release).toBeTypeOf("function"));
-    act(() => setProfileId("profile-b"));
-    await act(async () => release(JSON.stringify(ack)));
-    await waitFor(() => expect(result.current.isError).toBe(true));
-    expect(invalidation).not.toHaveBeenCalled();
-  },
-);

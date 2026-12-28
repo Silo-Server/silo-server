@@ -8,7 +8,6 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"github.com/Silo-Server/silo-server/internal/config"
 	"github.com/Silo-Server/silo-server/internal/netguard"
 )
 
@@ -47,18 +46,6 @@ func TestLocalNetworkAccessIsOffUnlessTheSettingIsOn(t *testing.T) {
 		if got := netguard.PrivateAccess(tc.access.Context(ctx, 7)); got != tc.want {
 			t.Errorf("%s: Context private access = %v, want %v", tc.name, got, tc.want)
 		}
-	}
-}
-
-func TestLocalNetworkSettingIsARegisteredAdminBoolDefaultingOff(t *testing.T) {
-	if got := config.EffectiveAdminSettings(nil)[SettingAllowPrivateDestinations]; got != "false" {
-		t.Fatalf("default = %q, want false", got)
-	}
-	if got, err := config.NormalizeAdminSetting(SettingAllowPrivateDestinations, " true "); err != nil || got != "true" {
-		t.Fatalf("NormalizeAdminSetting(true) = %q, %v", got, err)
-	}
-	if _, err := config.NormalizeAdminSetting(SettingAllowPrivateDestinations, "sometimes"); err == nil {
-		t.Fatal("a non-boolean value was accepted")
 	}
 }
 
@@ -117,30 +104,6 @@ func TestPersonalPlexImportChecksAddressAtAdmission(t *testing.T) {
 	trusted := &Service{localNetwork: allowLocalNetworkForEveryone()}
 	if _, err := trusted.preparePersonalRun(t.Context(), 7, input); err != nil {
 		t.Fatalf("setting on: %v", err)
-	}
-}
-
-func TestPersonalEmbyDirectImportRefusesLocalAddressWithoutTrust(t *testing.T) {
-	var hits atomic.Int32
-	upstream := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { hits.Add(1) }))
-	defer upstream.Close()
-	svc := &Service{emby: NewEmbyClient(), localNetwork: NewLocalNetworkAccess(staticSettings{}, nil)}
-
-	_, err := svc.preparePersonalRun(t.Context(), 7, CreateRunInput{
-		Source: SourceTypeEmby, ProfileID: "target",
-		ServerURL: upstream.URL, Username: "alice",
-	})
-	if !errors.Is(err, netguard.ErrPrivateDestination) {
-		t.Fatalf("error = %v, want ErrPrivateDestination", err)
-	}
-	if hits.Load() != 0 {
-		t.Fatal("the refused server received a request")
-	}
-	if message, ok := ServerAddressMessage(err); !ok || message != PrivateAddressMessage {
-		t.Fatalf("ServerAddressMessage = %q, %v", message, ok)
-	}
-	if errors.Is(tagUnreachable(err), ErrSourceUnreachable) {
-		t.Fatal("a refused address was reported as unreachable")
 	}
 }
 

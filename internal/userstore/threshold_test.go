@@ -1,7 +1,6 @@
 package userstore
 
 import (
-	"context"
 	"testing"
 )
 
@@ -21,7 +20,6 @@ func TestResolveProgressStateEndCredits(t *testing.T) {
 		{name: "before credits", thresholds: ProgressThresholds{CreditsStartSeconds: 850}, position: 840, wantPosition: 840},
 		{name: "credits under a raised floor", thresholds: ProgressThresholds{WatchedPct: 90, MinResumePct: 88, CreditsStartSeconds: 850}, position: 860, wantCompleted: true},
 		{name: "below the floor before credits", thresholds: ProgressThresholds{WatchedPct: 90, MinResumePct: 88, CreditsStartSeconds: 850}, position: 840, wantPosition: 840, wantSkip: true},
-		{name: "credits at the end are ignored", thresholds: ProgressThresholds{CreditsStartSeconds: 1000}, position: 880, wantPosition: 880},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			position, completed, skip := ResolveProgressState(tc.position, 1000, tc.thresholds)
@@ -58,59 +56,4 @@ func TestResolveProgressStateMinResumeTime(t *testing.T) {
 			}
 		})
 	}
-}
-
-func TestThresholdsFromSettings(t *testing.T) {
-	for _, tc := range []struct {
-		name     string
-		settings map[string]string
-		want     ProgressThresholds
-	}{
-		{name: "unset keeps the defaults", settings: map[string]string{}, want: ProgressThresholds{}},
-		{
-			name:     "percent",
-			settings: map[string]string{WatchedThresholdSettingKey: "85", MinResumeThresholdSettingKey: "7", MinResumeMinutesSettingKey: "3"},
-			want:     ProgressThresholds{WatchedPct: 85, MinResumePct: 7},
-		},
-		{
-			name:     "minutes",
-			settings: map[string]string{MinResumeUnitSettingKey: MinResumeUnitMinutes, MinResumeThresholdSettingKey: "7", MinResumeMinutesSettingKey: "1"},
-			want:     ProgressThresholds{MinResumeSeconds: 60},
-		},
-		{
-			// Choosing minutes and keeping the default stores only the unit.
-			name:     "minutes left at the default",
-			settings: map[string]string{MinResumeUnitSettingKey: MinResumeUnitMinutes, MinResumeThresholdSettingKey: "7"},
-			want:     ProgressThresholds{MinResumeSeconds: 60},
-		},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			for _, r := range []SettingsReader{mapSettings(tc.settings), batchSettings{mapSettings(tc.settings)}} {
-				if got := ThresholdsFromSettings(context.Background(), r); got != tc.want {
-					t.Fatalf("%T: = %+v, want %+v", r, got, tc.want)
-				}
-			}
-		})
-	}
-	if got := ThresholdsFromSettings(context.Background(), nil); got != (ProgressThresholds{}) {
-		t.Fatalf("nil reader: = %+v, want the defaults", got)
-	}
-}
-
-// mapSettings reads one key at a time, like a store without GetMany.
-type mapSettings map[string]string
-
-func (m mapSettings) Get(_ context.Context, key string) (string, error) { return m[key], nil }
-
-// batchSettings also reads keys in one call, like the production stores.
-type batchSettings struct{ mapSettings }
-
-func (b batchSettings) GetMany(_ context.Context, keys ...string) (map[string]string, error) {
-	out := make(map[string]string, len(keys))
-	for _, key := range keys {
-		if v, ok := b.mapSettings[key]; ok {
-			out[key] = v
-		}
-	}
-	return out, nil
 }

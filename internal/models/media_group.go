@@ -104,6 +104,7 @@ type MediaGroupLocation struct {
 }
 
 // SeriesRootMatchQueueEntry represents one pending or parked series-root job.
+// The queue query fills its fields by position.
 type SeriesRootMatchQueueEntry struct {
 	MediaFolderID             int
 	ObservedRootPath          string
@@ -123,6 +124,7 @@ type SeriesRootMatchQueueEntry struct {
 }
 
 // SeriesRootMatchJob is the claimed work payload returned to the matcher.
+// The queue query fills its fields by position.
 type SeriesRootMatchJob struct {
 	MediaFolderID     int
 	ObservedRootPath  string
@@ -154,6 +156,7 @@ type MovieExtraBatch struct {
 }
 
 // MovieMatchQueueEntry represents one pending or parked movie-file job.
+// The queue query fills its fields by position.
 type MovieMatchQueueEntry struct {
 	MediaFileID               int
 	MediaFolderID             int

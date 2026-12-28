@@ -15,6 +15,7 @@ import {
   useLoginEmbyConnect,
 } from "@/hooks/queries/history-import";
 import type { CreateHistoryImportRunRequest, EmbyConnectLoginResponse } from "@/api/types";
+import { readableErrorText } from "@/api/v2/request";
 import { SettingsGroup } from "@/components/settings/SettingsGroup";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -330,9 +331,7 @@ export default function HistoryImportSettings() {
         setPlexHome(emptyPlexHome);
         setPlexHomeUserId("");
         setPlexAuthError(
-          error instanceof Error
-            ? error.message
-            : t("web.settings.historyImport.plexError.finishFailed"),
+          readableErrorText(error, t("web.settings.historyImport.plexError.finishFailed")),
         );
       } finally {
         if (!cancelled) {
@@ -377,9 +376,7 @@ export default function HistoryImportSettings() {
     } catch (error) {
       setPlexAuthPending(false);
       setPlexAuthError(
-        error instanceof Error
-          ? error.message
-          : t("web.settings.historyImport.plexError.startFailed"),
+        readableErrorText(error, t("web.settings.historyImport.plexError.startFailed")),
       );
     }
   }
@@ -458,9 +455,7 @@ export default function HistoryImportSettings() {
             accountToken = resolved.accountToken;
           } catch (error) {
             setPlexSwitchError(
-              error instanceof Error
-                ? error.message
-                : t("web.settings.historyImport.plexHome.switchFailed"),
+              readableErrorText(error, t("web.settings.historyImport.plexHome.switchFailed")),
             );
             return;
           } finally {

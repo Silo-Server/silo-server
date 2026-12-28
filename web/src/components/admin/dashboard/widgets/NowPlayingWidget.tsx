@@ -3,7 +3,9 @@ import { Link } from "react-router";
 import { useLivePlaybackPosition } from "@/hooks/admin/useLivePlaybackPosition";
 import { Pause, Play } from "lucide-react";
 import { JellyfinSessionPill } from "@/components/JellyfinSessionPill";
+import { TvOriginPill } from "@/components/admin/TvOriginPill";
 import { PlaybackRouteBadges } from "@/components/PlaybackRouteBadges";
+import { SiloDirectBadge } from "@/components/SiloDirectBadge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useAdminSessions } from "@/hooks/queries/admin/stats";
 import { useMediaQuery } from "@/hooks/useMediaQuery";
@@ -14,14 +16,22 @@ import {
   getPlaybackSessionSubtitle,
   getSessionClientLabel,
   isEpisodeSession,
+  isSiloDirectSession,
 } from "@/pages/adminActivityPresentation";
 import type { AdminSession } from "@/api/types";
+import { ChannelBadge } from "@/components/tv/ChannelBadge";
+import {
+  liveChannelBadge,
+  liveClientLabel,
+  useLiveTvEntries,
+  type LiveEntry,
+} from "@/pages/admin-insights/liveTvViewers";
 import { formatRelativeTime } from "@/lib/date";
 import { cn } from "@/lib/utils";
 import { SectionError } from "../feedback";
 import { useReportCollapsed } from "../widgetChrome";
 import { SessionProfilePill } from "./SessionProfilePill";
-import { useT } from "@/i18n";
+import { useT, type Translate } from "@/i18n";
 import { getInitial } from "@/lib/text";
 
 /**
@@ -38,18 +48,28 @@ const MAX_RENDERED_STREAMS = 40;
 const STACKED_STREAM_LIMIT = 4;
 const FIXED_ROWS_QUERY = "(min-width: 64rem) and (min-width: 1024px)";
 
+/** One card: a library playback session, or someone watching a live channel. */
+type Stream = { key: string } & ({ session: AdminSession } | { entry: LiveEntry });
+
 export function NowPlayingWidget() {
   const t = useT();
   const sessionsQuery = useAdminSessions();
-  const sessions = sessionsQuery.data ?? [];
+  const live = useLiveTvEntries();
+  const streams: Stream[] = [
+    ...(sessionsQuery.data ?? []).map((session) => ({ key: session.session_id, session })),
+    ...live.entries.map((entry) => ({ key: entry.viewer.session_id, entry })),
+  ];
+  // Library streams show as soon as they are read, whatever the live list does.
+  const isLoading = sessionsQuery.isLoading || (live.pending && streams.length === 0);
+  const failed = !!sessionsQuery.error;
   const fixedRows = useMediaQuery(FIXED_ROWS_QUERY, true);
-  const rendered = sessions.slice(0, fixedRows ? MAX_RENDERED_STREAMS : STACKED_STREAM_LIMIT);
+  const rendered = streams.slice(0, fixedRows ? MAX_RENDERED_STREAMS : STACKED_STREAM_LIMIT);
   const { setViewport, setGrid, observeCard, visibleCount } = useFittedCardCount(rendered.length);
 
   // Only a successful, genuinely empty load earns the strip. A skeleton or an
   // error keeps its full height: shrinking the widget to announce a failure
   // would hide the failure.
-  const isIdle = !sessionsQuery.isLoading && !sessionsQuery.error && sessions.length === 0;
+  const isIdle = !isLoading && !failed && !live.failed && streams.length === 0;
   useReportCollapsed(isIdle);
 
   if (isIdle) {
@@ -77,14 +97,14 @@ export function NowPlayingWidget() {
         <div className="text-base font-bold">
           {t("web.admin.dashboard.widgets.nowPlaying.title")}
         </div>
-        {sessions.length > 0 && (
+        {streams.length > 0 && (
           <Link
             to="/admin/insights"
             className="text-muted-foreground hover:text-primary text-[0.6875rem] transition-colors"
           >
             {t("web.admin.dashboard.widgets.nowPlaying.viewAll", {
-              count: sessions.length,
-              count_text: sessions.length,
+              count: streams.length,
+              count_text: streams.length,
             })}
           </Link>
         )}
@@ -96,14 +116,19 @@ export function NowPlayingWidget() {
           half-width widget shows one full-width card per row. The viewport
           stays positioned so it is the cards' offsetParent: the fit compares
           their offsetTop with its height. */}
+      {live.failed ? (
+        <p role="status" className="text-muted-foreground mb-2 shrink-0 text-xs">
+          {t("web.admin.dashboard.widgets.liveUnread")}
+        </p>
+      ) : null}
       <div ref={setViewport} className="@container relative min-h-0 flex-1 overflow-hidden">
-        {sessionsQuery.isLoading ? (
+        {isLoading ? (
           <div className="grid grid-cols-1 gap-3.5 @2xl:grid-cols-2">
             {Array.from({ length: 2 }).map((_, i) => (
               <Skeleton key={i} className="h-[120px] rounded-2xl" />
             ))}
           </div>
-        ) : sessionsQuery.error ? (
+        ) : failed ? (
           <SectionError message={t("web.admin.dashboard.widgets.nowPlaying.loadFailed")} />
         ) : (
           /* The empty case never reaches here — it returned the collapsed strip
@@ -114,18 +139,22 @@ export function NowPlayingWidget() {
                 size every row to the tallest card, hidden ones included, and
                 one wrapped hidden card would push rows out of the fit. */}
             <div ref={setGrid} className="grid grid-cols-1 gap-3.5 @2xl:grid-cols-2">
-              {rendered.map((session, index) => {
+              {rendered.map((stream, index) => {
                 // Cards past the fit stay laid out, so a taller widget can
                 // measure them, but are hidden from sight, focus, and readers.
                 const hidden = index >= visibleCount;
                 return (
                   <div
-                    key={session.session_id}
+                    key={stream.key}
                     ref={observeCard}
                     className={cn("flex", hidden && "invisible")}
                     inert={hidden}
                   >
-                    <StreamCard session={session} showPoster={!hidden} />
+                    {"session" in stream ? (
+                      <StreamCard session={stream.session} showPoster={!hidden} />
+                    ) : (
+                      <LiveStreamCard entry={stream.entry} />
+                    )}
                   </div>
                 );
               })}
@@ -244,13 +273,9 @@ function StreamCard({ session, showPoster }: { session: AdminSession; showPoster
   const username =
     session.username ||
     t("web.admin.dashboard.widgets.nowPlaying.userFallback", { id: session.user_id });
-  const elapsed = formatRelativeTime(session.started_at, {
-    rounding: "floor",
-    justNowLabel: t("web.admin.dashboard.widgets.nowPlaying.justNow"),
-  });
+  const elapsed = startedAgo(t, session.started_at);
   const clientLabel = getSessionClientLabel(session);
   const method = classifyActivityMethod(session);
-  const methodMeta = activityMethodMeta(method);
 
   return (
     <div className="surface-panel flex min-w-0 flex-1 gap-3.5 rounded-2xl border-0 p-3.5 transition-colors duration-150">
@@ -308,23 +333,16 @@ function StreamCard({ session, showPoster }: { session: AdminSession; showPoster
             padding, and 2px of border. Keep it in rem so it grows with
             Text Size. */}
         <div className="mb-1.5 flex max-h-[calc(1rem+2px)] flex-wrap gap-1 overflow-hidden leading-3 [&>*]:leading-3">
-          <span
-            className={`inline-flex rounded border px-1.5 py-0.5 text-[0.5625rem] font-semibold ${methodMeta.badgeClass}`}
-          >
-            {methodMeta.label}
-          </span>
+          <MethodPill method={method} />
           <JellyfinSessionPill session={session} />
+          <TvOriginPill origin={session.origin} />
+          {/* Ahead of the client, so a narrow card's one line keeps it; the
+              route badges below then leave the network out. */}
+          <SiloDirectBadge session={session} />
           {clientLabel ? (
-            <span
-              title={session.client_user_agent || clientLabel}
-              className="border-border/60 bg-muted/30 text-muted-foreground inline-flex max-w-[9rem] rounded border px-1.5 py-0.5 text-[0.5625rem] font-semibold"
-            >
-              <span dir="auto" className="truncate">
-                {clientLabel}
-              </span>
-            </span>
+            <ClientPill title={session.client_user_agent || clientLabel} label={clientLabel} />
           ) : null}
-          <PlaybackRouteBadges session={session} />
+          <PlaybackRouteBadges session={session} showNetwork={!isSiloDirectSession(session)} />
           {(session.profile_name || session.profile_id) && (
             <SessionProfilePill label={session.profile_name || session.profile_id} />
           )}
@@ -333,31 +351,104 @@ function StreamCard({ session, showPoster }: { session: AdminSession; showPoster
         {/* User. One line at every width, so the card never grows taller:
             the name truncates and the times keep their full width. */}
         <div className="mt-auto flex items-center gap-1.5">
-          <Link
-            to={`/admin/users/${session.user_id}`}
-            title={username}
-            className="group flex min-w-0 items-center gap-1.5"
-          >
-            <div
-              aria-hidden="true"
-              className="text-primary-foreground flex h-5.5 w-5.5 shrink-0 items-center justify-center rounded-full text-[0.5625rem] font-bold"
-              style={{ background: `var(--primary)` }}
-            >
-              {getInitial(username)}
-            </div>
-            <span
-              dir="auto"
-              className="group-hover:text-primary min-w-0 truncate text-xs font-medium transition-colors group-hover:underline"
-            >
-              {username}
-            </span>
-          </Link>
+          <StreamUser id={session.user_id} name={username} />
           <span className="text-muted-foreground ms-auto shrink-0 text-[0.625rem] whitespace-nowrap">
             <span className="tabular-nums">
               <LivePosition session={session} />
             </span>
             {/* eslint-disable-next-line formatjs/no-literal-string-in-jsx -- punctuation separating two already-formatted times */}
             <span> · {elapsed}</span>
+          </span>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function startedAgo(t: Translate, startedAt: string) {
+  return formatRelativeTime(startedAt, {
+    rounding: "floor",
+    justNowLabel: t("web.admin.dashboard.widgets.nowPlaying.justNow"),
+  });
+}
+
+function MethodPill({ method }: { method: string }) {
+  const meta = activityMethodMeta(method);
+  return (
+    <span
+      className={`inline-flex rounded border px-1.5 py-0.5 text-[0.5625rem] font-semibold ${meta.badgeClass}`}
+    >
+      {meta.label}
+    </span>
+  );
+}
+
+function ClientPill({ label, title }: { label: string; title: string }) {
+  return (
+    <span
+      title={title}
+      className="border-border/60 bg-muted/30 text-muted-foreground inline-flex max-w-[9rem] rounded border px-1.5 py-0.5 text-[0.5625rem] font-semibold"
+    >
+      <span dir="auto" className="truncate">
+        {label}
+      </span>
+    </span>
+  );
+}
+
+function StreamUser({ id, name }: { id: string | number; name: string }) {
+  return (
+    <Link
+      to={`/admin/users/${id}`}
+      title={name}
+      className="group flex min-w-0 items-center gap-1.5"
+    >
+      <div
+        aria-hidden="true"
+        className="text-primary-foreground flex h-5.5 w-5.5 shrink-0 items-center justify-center rounded-full text-[0.5625rem] font-bold"
+        style={{ background: `var(--primary)` }}
+      >
+        {getInitial(name)}
+      </div>
+      <span
+        dir="auto"
+        className="group-hover:text-primary min-w-0 truncate text-xs font-medium transition-colors group-hover:underline"
+      >
+        {name}
+      </span>
+    </Link>
+  );
+}
+
+/** Someone watching a live channel: the channel leads, and what is on it follows. */
+function LiveStreamCard({ entry }: { entry: LiveEntry }) {
+  const t = useT();
+  const { viewer } = entry;
+  const client = liveClientLabel(viewer);
+  return (
+    <div className="surface-panel flex min-w-0 flex-1 gap-3.5 rounded-2xl border-0 p-3.5 transition-colors duration-150">
+      <ChannelBadge channel={liveChannelBadge(entry)} size="xl" className="size-[60px] shrink-0" />
+      <div className="flex min-w-0 flex-1 flex-col">
+        <div className="mb-1.5 flex min-w-0 flex-col">
+          <div dir="auto" title={entry.channel} className="bidi-text truncate text-sm font-bold">
+            {entry.channel}
+          </div>
+          {viewer.program_title ? (
+            <div dir="auto" className="bidi-text text-muted-foreground truncate text-xs">
+              {viewer.program_title}
+            </div>
+          ) : null}
+        </div>
+        <div className="mb-1.5 flex max-h-[calc(1rem+2px)] flex-wrap gap-1 overflow-hidden leading-3 [&>*]:leading-3">
+          <MethodPill method={entry.method} />
+          <TvOriginPill origin="tv" />
+          {client ? <ClientPill title={client} label={client} /> : null}
+          {viewer.profile_name ? <SessionProfilePill label={viewer.profile_name} /> : null}
+        </div>
+        <div className="mt-auto flex items-center gap-1.5">
+          <StreamUser id={viewer.user_id} name={entry.userName} />
+          <span className="text-muted-foreground ms-auto shrink-0 text-[0.625rem] whitespace-nowrap">
+            {startedAgo(t, viewer.started_at)}
           </span>
         </div>
       </div>

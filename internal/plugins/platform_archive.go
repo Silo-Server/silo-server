@@ -1,10 +1,10 @@
 package plugins
 
 import (
-	"bytes"
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"runtime"
 	"sync"
@@ -215,9 +215,10 @@ func (p *platformArchives) fetchBuild(ctx context.Context, installation *Install
 	if err != nil {
 		return nil, err
 	}
+	defer build.close()
 	// The fetcher runs these checks before the build runs; they are repeated
 	// here for any fetcher that doesn't.
-	if err := checkPlatformBuild(installation, build.data, build.signature); err != nil {
+	if err := checkPlatformBuild(installation, build.binary, build.signature); err != nil {
 		return nil, err
 	}
 	if !sameRelease(storedManifest, build.manifest) {
@@ -227,7 +228,7 @@ func (p *platformArchives) fetchBuild(ctx context.Context, installation *Install
 	if err != nil {
 		return nil, err
 	}
-	archiveBytes, err := buildBinaryPluginArchive(manifestBytes, build.data)
+	archiveBytes, err := buildBinaryPluginArchive(manifestBytes, build.binary)
 	if err != nil {
 		return nil, fmt.Errorf("package plugin archive: %w", err)
 	}
@@ -245,8 +246,8 @@ func (p *platformArchives) fetchBuild(ctx context.Context, installation *Install
 // checkPlatformBuild refuses a fetched build that isn't a binary for this
 // platform, or whose release signature proves less than the installed
 // build's.
-func checkPlatformBuild(installation *Installation, data []byte, signature Signature) error {
-	if goos, goarch, ok := binaryPlatformOf(bytes.NewReader(data)); ok && (goos != runtime.GOOS || goarch != runtime.GOARCH) {
+func checkPlatformBuild(installation *Installation, binary io.ReaderAt, signature Signature) error {
+	if goos, goarch, ok := binaryPlatformOf(binary); ok && (goos != runtime.GOOS || goarch != runtime.GOARCH) {
 		return fmt.Errorf("the catalog's build for this platform is a %s/%s binary", goos, goarch)
 	}
 	return checkBuildSignature(installation, signature)
@@ -333,8 +334,8 @@ func (s *Service) fetchPlatformBuild(ctx context.Context, installation *Installa
 	}
 	// Refuse a build for another platform, or one signed with less than the
 	// installed build, before it runs to read its manifest.
-	return s.installer.downloadBinaryChecked(ctx, target.BinaryRequest(), func(data []byte, signature Signature) error {
-		return checkPlatformBuild(installation, data, signature)
+	return s.installer.downloadBinaryChecked(ctx, target.BinaryRequest(), func(binary io.ReaderAt, signature Signature) error {
+		return checkPlatformBuild(installation, binary, signature)
 	})
 }
 

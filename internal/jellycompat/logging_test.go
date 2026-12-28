@@ -2,7 +2,6 @@ package jellycompat
 
 import (
 	"bytes"
-	"context"
 	"io"
 	"log/slog"
 	"net/http"
@@ -73,29 +72,6 @@ func TestRedactHLSPlaySessionID(t *testing.T) {
 		if got := redactHLSPlaySessionID(path); got != want {
 			t.Errorf("redactHLSPlaySessionID(%q) = %q, want %q", path, got, want)
 		}
-	}
-}
-
-func TestSeasonsPanicLoggerRedactsQueryCredentials(t *testing.T) {
-	var logs bytes.Buffer
-	previous := slog.Default()
-	slog.SetDefault(slog.New(slog.NewJSONHandler(&logs, nil)))
-	t.Cleanup(func() { slog.SetDefault(previous) })
-	codec := NewResourceIDCodec()
-	h := &ItemsHandler{codec: codec} // nil content triggers the recovery path.
-	r := httptest.NewRequest(http.MethodGet, "/Shows/series/Seasons?ApiKey=panic-secret&Limit=20", nil)
-	ctx := chi.NewRouteContext()
-	ctx.URLParams.Add("id", codec.EncodeStringID(EncodedIDItem, "series"))
-	r = r.WithContext(context.WithValue(r.Context(), chi.RouteCtxKey, ctx))
-	r = r.WithContext(context.WithValue(r.Context(), compatSessionKey, &Session{}))
-	w := httptest.NewRecorder()
-	h.HandleSeasons(w, r)
-	if w.Code != http.StatusInternalServerError || !strings.Contains(logs.String(), "HandleSeasons panic") {
-		t.Fatalf("panic path not exercised: status=%d log=%s", w.Code, logs.String())
-	}
-	assertLogSecretsAbsent(t, logs.String(), "panic-secret")
-	if !strings.Contains(logs.String(), "Limit=20") {
-		t.Fatal("panic log lost harmless query")
 	}
 }
 

@@ -332,7 +332,7 @@ func (h *PlaybackHandler) moveTranscodeOffNodeV3(
 		return nil
 	}
 	transportID := remoteTransportID(session)
-	card, fromStore := h.rehomeRecipeCardV3(ctx, session, transportID, tokenCard)
+	card := h.rehomeRecipeCardV3(ctx, session, transportID, tokenCard)
 	if card == nil {
 		return errRehomeRecipeUnavailable
 	}
@@ -415,7 +415,7 @@ func (h *PlaybackHandler) moveTranscodeOffNodeV3(
 			return errors.New("transcode move attempt limit reached with an untried executor")
 		}
 		if decision.Shape.Execution == noderouting.ExecutionAPI {
-			moveErr := h.moveTranscodeToLocalV3(ctx, mover, session, dead, *card, plan, fromStore, requestedSegment)
+			moveErr := h.moveTranscodeToLocalV3(ctx, mover, session, dead, *card, plan, requestedSegment)
 			if moveErr == nil {
 				return nil
 			}
@@ -427,7 +427,7 @@ func (h *PlaybackHandler) moveTranscodeOffNodeV3(
 			continue
 		}
 		node := decision.Plan.TranscodeNode
-		moveErr := h.moveTranscodeToNodeV3(ctx, mover, session, dead, *card, plan, fromStore, node, decision.Plan.Reservation, requestedSegment)
+		moveErr := h.moveTranscodeToNodeV3(ctx, mover, session, dead, *card, plan, node, decision.Plan.Reservation, requestedSegment)
 		if moveErr == nil {
 			return nil
 		}
@@ -471,27 +471,26 @@ func (h *PlaybackHandler) rehomePlanV3(ctx context.Context, session *playback.Se
 
 // rehomeRecipeCardV3 finds the recipe of the transport being moved: the one the
 // client carries in its stream token, or, for a session whose URLs carry no
-// token, the one stored for the node to rebuild from. The second result is true
-// when the card came from the store, which then has to follow the move.
+// token, the one stored for the node to rebuild from.
 func (h *PlaybackHandler) rehomeRecipeCardV3(
 	ctx context.Context,
 	session *playback.Session,
 	transportID string,
 	tokenCard *playback.RecipeCard,
-) (*playback.RecipeCard, bool) {
+) *playback.RecipeCard {
 	if tokenCard != nil && rehomeRecipeServesV3(*tokenCard, session, transportID) {
 		card := *tokenCard
 		h.withRecordedRenditionTracksV3(ctx, &card)
 		h.withStoredKeyframePlanV3(ctx, &card, session, transportID)
-		return &card, false
+		return &card
 	}
 	if h.NodeRecipeStore != nil && h.NodeRecipeStore.Enabled() {
 		if stored, ok := h.NodeRecipeStore.Get(ctx, transportID); ok && stored != nil && rehomeRecipeServesV3(*stored, session, transportID) {
 			card := *stored
-			return &card, true
+			return &card
 		}
 	}
-	return nil, false
+	return nil
 }
 
 // withRecordedRenditionTracksV3 gives the on-demand renditions of a card
@@ -536,7 +535,6 @@ func (h *PlaybackHandler) moveTranscodeToLocalV3(
 	dead playback.TranscodeRoute,
 	card playback.RecipeCard,
 	plan playback.PlannerResultV3,
-	fromStore bool,
 	requestedSegment int,
 ) error {
 	if capabilityErr := h.validateLocalTransportCapabilitiesV3(ctx, plan); capabilityErr != nil {
@@ -573,9 +571,7 @@ func (h *PlaybackHandler) moveTranscodeToLocalV3(
 	// the node the transport left would let that node rebuild it. A session
 	// moved before carries a card even when its URLs carry a token.
 	h.deleteNodeRecipeV3(ctx, remoteTransportID(session))
-	if fromStore {
-		h.followSessionRecipeMoveV3(ctx, session.ID, local)
-	}
+	h.followSessionRecipeMoveV3(ctx, session.ID, local)
 	h.retireUnreachableTransportV3(ctx, dead.NodeURL, remoteTransportID(session))
 	slog.WarnContext(ctx, "moved a transcode off an unreachable node", "component", "api",
 		"from_node", logredact.SanitizeURL(dead.NodeURL), "executor", "api",
@@ -592,7 +588,6 @@ func (h *PlaybackHandler) moveTranscodeToNodeV3(
 	dead playback.TranscodeRoute,
 	card playback.RecipeCard,
 	plan playback.PlannerResultV3,
-	fromStore bool,
 	node *nodepool.Node,
 	reservation nodepool.Reservation,
 	requestedSegment int,
@@ -734,9 +729,7 @@ func (h *PlaybackHandler) moveTranscodeToNodeV3(
 	// the move has committed whether or not the client is still there.
 	h.putNodeRecipeIfRouteV3(context.WithoutCancel(ctx), session.ID, playback.TranscodeRoute{NodeURL: node.URL, TransportID: transportID}, next)
 	h.retireUnreachableTransportV3(ctx, dead.NodeURL, transportID)
-	if fromStore {
-		h.followSessionRecipeMoveV3(ctx, session.ID, next)
-	}
+	h.followSessionRecipeMoveV3(ctx, session.ID, next)
 	slog.WarnContext(ctx, "moved a transcode off an unreachable node", "component", "api",
 		"from_node", logredact.SanitizeURL(dead.NodeURL), "executor", "transcode_node",
 		"to_node", logredact.SanitizeURL(node.URL), "playback_session_id", session.ID,
@@ -817,6 +810,7 @@ func rehomeStartRequestV3(card playback.RecipeCard, transportID, hwAccel string,
 		KeyframePlaylist:           card.KeyframePlaylist && (!resume || plannedResume),
 		KeyframePlanResume:         plannedResume,
 		KeyframePlanTimeline:       card.KeyframePlanTimeline,
+		HLSVariableSubstitution:    card.HLSVariableSubstitution,
 		SeekSeconds:                card.SeekSeconds,
 		StreamOriginSeconds:        card.StreamOriginSeconds,
 		CopySeekAnchorResolved:     card.CopySeekAnchorResolved,

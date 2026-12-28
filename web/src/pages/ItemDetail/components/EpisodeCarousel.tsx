@@ -291,6 +291,7 @@ export default function EpisodeCarousel({
         <div
           ref={emblaRef}
           key={`${season.content_id}:${page}`}
+          data-nav-group
           className="embla__viewport -mx-1 overflow-hidden px-1 py-1"
         >
           <ul className="embla__container flex cursor-grab list-none gap-4" role="list">

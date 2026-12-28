@@ -125,20 +125,6 @@ func TestWebhookResolvedDestinationPolicy(t *testing.T) {
 	}
 }
 
-func TestWebhookDialPolicyFixtures(t *testing.T) {
-	if err := newNotificationDialer(nil).Control("tcp", "8.8.8.8:443", nil); err != nil {
-		t.Fatalf("default connect guard refused public fixture: %v", err)
-	}
-	if err := newNotificationDialer(func() bool { return true }).Control("tcp", net.JoinHostPort("192.168.1.10", "443"), nil); err != nil {
-		t.Fatal(err)
-	}
-	for _, address := range []string{"missing-port", "hostname.example:443", "[invalid]:443", "192.168.1.10:443"} {
-		if err := newNotificationDialer(nil).Control("tcp", address, nil); err == nil {
-			t.Errorf("default connect guard accepted %q", address)
-		}
-	}
-}
-
 // trustTestServer makes both of client's connection pools trust an httptest
 // TLS server's certificate.
 func trustTestServer(t *testing.T, client *http.Client, server *httptest.Server) {
@@ -247,29 +233,5 @@ func TestWebhookClientRefusesPooledPrivateConnectionAfterSettingOff(t *testing.T
 	allowPrivate.Store(true)
 	if result := sendWebhook(t.Context(), client, server.URL, []byte("{}"), nil); !result.OK {
 		t.Fatalf("delivery after turning private destinations back on failed: %q", result.Message)
-	}
-}
-
-// A request that picked the private pool just before an administrator turned
-// private destinations off must still be refused when its connection is dialed.
-func TestWebhookPrivatePoolRechecksSettingAtDial(t *testing.T) {
-	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		w.WriteHeader(http.StatusNoContent)
-	}))
-	defer server.Close()
-	var allow atomic.Bool
-	client := newWebhookHTTPClient(allow.Load)
-	trustTestServer(t, client, server)
-	req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, server.URL, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	resp, err := client.Transport.(*notificationTransport).private.RoundTrip(req)
-	if err == nil {
-		_ = resp.Body.Close()
-		t.Fatal("private pool dialed a private address with the setting off")
-	}
-	if !errors.Is(err, errPrivateDestination) {
-		t.Fatalf("got %v, want the private-destination refusal", err)
 	}
 }

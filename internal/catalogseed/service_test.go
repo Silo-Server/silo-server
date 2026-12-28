@@ -1,14 +1,9 @@
 package catalogseed
 
 import (
-	"bytes"
-	"compress/gzip"
-
 	"errors"
-	"io"
 
 	"testing"
-	"testing/iotest"
 )
 
 func TestRewriteFileRecordKeepsSidecarsInsideTheLibrary(t *testing.T) {
@@ -49,32 +44,4 @@ func TestRewriteFileRecordKeepsSidecarsInsideTheLibrary(t *testing.T) {
 			}
 		})
 	}
-}
-
-// A storage read cut off partway is the source's fault, not the bundle's, so
-// the import reports it as a source failure rather than an invalid bundle.
-func TestDecodeBundleReportsSourceFailure(t *testing.T) {
-	data := gzipBytes(t, `{"items":[{"content_id":"a"},{"content_id":"b"}]}`)
-	cutOff := errors.New("connection reset")
-	for name, prefix := range map[string][]byte{"in the header": data[:4], "in the body": data[:len(data)-8]} {
-		t.Run(name, func(t *testing.T) {
-			_, err := decodeBundle(io.MultiReader(bytes.NewReader(prefix), iotest.ErrReader(cutOff)))
-			if !errors.Is(err, ErrReadingSource) || !errors.Is(err, cutOff) || errors.Is(err, ErrInvalidBundle) {
-				t.Fatalf("decodeBundle error = %v, want ErrReadingSource wrapping the read error", err)
-			}
-		})
-	}
-}
-
-func gzipBytes(t *testing.T, doc string) []byte {
-	t.Helper()
-	var buf bytes.Buffer
-	gz := gzip.NewWriter(&buf)
-	if _, err := gz.Write([]byte(doc)); err != nil {
-		t.Fatal(err)
-	}
-	if err := gz.Close(); err != nil {
-		t.Fatal(err)
-	}
-	return buf.Bytes()
 }

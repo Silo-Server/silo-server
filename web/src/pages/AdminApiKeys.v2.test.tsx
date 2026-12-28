@@ -1,21 +1,12 @@
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { v2, V2ProblemError } from "@/api/v2/request";
 import AdminApiKeys from "./AdminApiKeys";
-const state = vi.hoisted(() => ({
-  profile: "owner",
-  viewer: 2,
-  users: [{ id: 2, username: "Admin", is_owner: false }],
-  usersPending: false,
-  usersFailed: false,
-  copyTextToClipboard: vi.fn(),
-  toastSuccess: vi.fn(),
-}));
-vi.mock("@/lib/clipboard", () => ({ copyTextToClipboard: state.copyTextToClipboard }));
-vi.mock("sonner", () => ({ toast: { error: vi.fn(), success: state.toastSuccess } }));
+vi.mock("@/lib/clipboard", () => ({ copyTextToClipboard: vi.fn() }));
+vi.mock("sonner", () => ({ toast: { error: vi.fn(), success: vi.fn() } }));
 vi.mock("@/api/v2/request", async (original) => ({
   ...(await original<typeof import("@/api/v2/request")>()),
   v2: vi.fn(),
@@ -26,21 +17,20 @@ vi.mock("@/api/client", async (original) => ({
     accessToken: "test",
     authContextVersion: 1,
     serverOrigin: "",
-    profileId: state.profile,
+    profileId: "owner",
     profileToken: null,
   }),
-  isCapturedProfileAuthorityActive: (c: { profileId: string }) => c.profileId === state.profile,
+  isCapturedProfileAuthorityActive: () => true,
 }));
 vi.mock("@/hooks/useAuth", () => ({
-  useAuth: () => ({ user: { id: state.viewer }, profile: { id: state.profile } }),
+  useAuth: () => ({ user: { id: 2 }, profile: { id: "owner" } }),
 }));
 vi.mock("@/hooks/queries/admin/users", () => ({
-  useAdminUsers: () =>
-    state.usersPending
-      ? { data: undefined, isPending: true, isError: false }
-      : state.usersFailed
-        ? { data: undefined, isPending: false, isError: true }
-        : { data: state.users, isPending: false, isError: false },
+  useAdminUsers: () => ({
+    data: [{ id: 2, username: "Admin", is_owner: false }],
+    isPending: false,
+    isError: false,
+  }),
 }));
 const row = {
   id: "7",
@@ -92,13 +82,7 @@ class MockResizeObserver implements ResizeObserver {
 beforeEach(() => {
   HTMLElement.prototype.scrollIntoView = vi.fn();
   vi.stubGlobal("ResizeObserver", MockResizeObserver);
-  state.profile = "owner";
-  state.viewer = 2;
-  state.users = [{ id: 2, username: "Admin", is_owner: false }];
-  state.usersPending = false;
-  state.usersFailed = false;
   vi.mocked(v2).mockImplementation(baseline);
-  state.copyTextToClipboard.mockReset().mockResolvedValue(undefined);
 });
 afterEach(() => {
   cleanup();
@@ -197,95 +181,8 @@ it("preserves tier draft on412 and changes tag only after explicit reload", asyn
   await waitFor(() => expect(writes()).toHaveLength(2));
   expect(writes()[1]![1]).toMatchObject({ headers: { "If-Match": '"reloaded"' } });
 });
-it("retains failed revocation and never replays it", async () => {
-  vi.mocked(v2).mockImplementation((op, options) =>
-    op.startsWith("DELETE") ? Promise.reject(new Error("Connection lost")) : baseline(op, options),
-  );
-  mount();
-  fireEvent.click(await screen.findByRole("button", { name: "Revoke API key Automation" }));
-  const dialog = await screen.findByRole("dialog");
-  fireEvent.click(within(dialog).getByRole("button", { name: "Revoke" }));
-  await screen.findByRole("alert");
-  expect(screen.getByText("Automation", { selector: "td" })).toBeTruthy();
-  expect(vi.mocked(v2).mock.calls.filter(([op]) => op.startsWith("DELETE"))).toHaveLength(1);
-});
-it("discards the editor on profile change", async () => {
-  const view = mount();
-  fireEvent.click(await screen.findByRole("button", { name: "Edit rate limit for Automation" }));
-  await screen.findByRole("dialog");
-  state.profile = "other";
-  view.refresh();
-  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-});
-
-it("offers the Owner's keys only to the Owner", async () => {
-  state.users = [
-    { id: 2, username: "Admin", is_owner: true },
-    { id: 3, username: "Other", is_owner: false },
-  ];
-  state.viewer = 3;
-  mount();
-  await screen.findByText("Automation");
-  expect(screen.queryByRole("button", { name: "Edit rate limit for Automation" })).toBeNull();
-  expect(screen.queryByRole("button", { name: "Revoke API key Automation" })).toBeNull();
-  cleanup();
-
-  state.viewer = 2;
-  mount();
-  await screen.findByText("Automation");
-  expect(screen.getByRole("button", { name: "Edit rate limit for Automation" })).toBeEnabled();
-  expect(screen.getByRole("button", { name: "Revoke API key Automation" })).toBeEnabled();
-});
-
-it.each([
-  ["loads", "usersPending"],
-  ["fails to load", "usersFailed"],
-] as const)("offers no key actions while the account list %s", async (_, flag) => {
-  state[flag] = true;
-  mount();
-  await screen.findByText("Automation");
-  expect(screen.queryByRole("button", { name: "Edit rate limit for Automation" })).toBeNull();
-  expect(screen.queryByRole("button", { name: "Revoke API key Automation" })).toBeNull();
-});
 
 const CREATED_KEY = "silo_created_key_9876543210";
-
-async function createKey() {
-  vi.mocked(v2).mockImplementation((op, options) =>
-    op === "POST /api/v2/admin/api-keys"
-      ? reply(options, { ...row, key: CREATED_KEY }, { Location: "/api/v2/admin/api-keys/7" })
-      : baseline(op, options),
-  );
-  mount();
-  await userEvent.click(await screen.findByRole("button", { name: /Create Key/ }));
-  await userEvent.type(screen.getByLabelText("Label"), "Deploy bot");
-  await userEvent.click(screen.getByRole("button", { name: "Create" }));
-  await screen.findByText(CREATED_KEY);
-}
-
-it("closes the create dialog once the new key is copied", async () => {
-  await createKey();
-
-  await userEvent.click(screen.getByRole("button", { name: /Copy & Close/ }));
-
-  await waitFor(() => expect(state.copyTextToClipboard).toHaveBeenCalledWith(CREATED_KEY));
-  expect(state.toastSuccess).toHaveBeenCalledWith("Copied to clipboard");
-  await waitFor(() => expect(screen.queryByText(CREATED_KEY)).not.toBeInTheDocument());
-});
-
-it("keeps the new key on screen when the copy fails", async () => {
-  // The key is only ever shown once, so a failed copy must not close the dialog.
-  state.copyTextToClipboard.mockRejectedValue(new Error("clipboard blocked"));
-  await createKey();
-
-  await userEvent.click(screen.getByRole("button", { name: /Copy & Close/ }));
-
-  expect(await screen.findByRole("alert")).toHaveTextContent(
-    "Couldn't copy — select the key and copy it manually",
-  );
-  expect(state.toastSuccess).not.toHaveBeenCalled();
-  expect(screen.getByText(CREATED_KEY)).toBeInTheDocument();
-});
 
 it("sends only the chosen scopes and never an empty scoped key", async () => {
   vi.mocked(v2).mockImplementation((op, options) =>

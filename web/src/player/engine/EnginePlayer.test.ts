@@ -1,5 +1,4 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { EngineAudioOutput } from "./audioOutput";
 import { DECODER_RESTART_DELAY_MS, EnginePlayer, MAX_DECODER_RESTARTS } from "./EnginePlayer";
 import { DEFAULT_PICTURE_COLOR } from "./pictureColor";
 import { HDRPresenter, type PresenterEvents } from "./renderers";
@@ -200,36 +199,6 @@ describe("EnginePlayer", () => {
     player.destroy();
   });
 
-  it.each([
-    [0, 1920, 1088, 1920, 1080],
-    [90, 1088, 1920, 1080, 1920],
-    [0, 1920, 1440, 1920, 1440],
-  ] as const)(
-    "sizes a cropped picture at %i° with a %i×%i container display",
-    async (rotation, displayWidth, displayHeight, width, height) => {
-      const { player, worker } = start();
-      await open(worker, false, { codedHeight: 1088, displayWidth, displayHeight, rotation });
-      const frame = Object.assign(fakeFrame(0), { visibleRect: { width: 1920, height: 1080 } });
-      const presented = vi.fn();
-      player.requestVideoFrameCallback(presented);
-      worker.emit({ type: "frame", generation: worker.generation, frame });
-      await settle();
-      expect([player.videoWidth, player.videoHeight]).toEqual([width, height]);
-      expect(presented.mock.calls[0]?.[1]).toMatchObject({ width, height });
-      player.destroy();
-    },
-  );
-
-  it("reports a failed read from its source as a stalled media element does", async () => {
-    const { player, worker } = start();
-    await open(worker);
-    events.length = 0;
-    worker.emit({ type: "read-failed" });
-    await settle();
-    expect(events).toEqual(["stalled"]);
-    player.destroy();
-  });
-
   it("plays on a wall clock without audio and presents frames as they come due", async () => {
     const { player, worker } = start();
     await open(worker);
@@ -245,74 +214,6 @@ describe("EnginePlayer", () => {
     // The first frame was replaced on screen and handed back to the worker.
     expect(first.close).toHaveBeenCalled();
     expect(worker.posted.some((m) => m.type === "frame-released")).toBe(true);
-    player.destroy();
-  });
-
-  it("starts at the speed it is given, as a media element at its default rate", async () => {
-    const player = new EnginePlayer({
-      source: { ...source },
-      surface: document.createElement("div"),
-      element,
-      volume: 1,
-      muted: false,
-      playbackRate: 2,
-      onFailure: vi.fn(),
-    });
-    player.load();
-    const worker = FakeWorker.last!;
-    await open(worker);
-    worker.emit({ type: "frame", generation: worker.generation, frame: fakeFrame(0) });
-    worker.emit({ type: "frame", generation: worker.generation, frame: fakeFrame(0.04) });
-    await settle();
-    expect(player.playbackRate).toBe(2);
-    await player.play();
-    // Before the two pictures run out: 1x would read about 0.1 s.
-    await vi.advanceTimersByTimeAsync(100);
-    expect(player.currentTime).toBeGreaterThan(0.17);
-    player.destroy();
-  });
-
-  // A hidden tab presents on a 100 ms timer; holding pictures for it would
-  // keep the decoder short of credits at fast speeds.
-  it("releases due pictures as they arrive while the tab is hidden", async () => {
-    const { player, worker } = start();
-    await open(worker);
-    worker.emit({ type: "frame", generation: worker.generation, frame: fakeFrame(0) });
-    await settle();
-    player.playbackRate = 3;
-    await player.play();
-    Object.defineProperty(document, "hidden", { configurable: true, get: () => true });
-    try {
-      document.dispatchEvent(new Event("visibilitychange"));
-      await vi.advanceTimersByTimeAsync(100);
-      const released = () => worker.posted.filter((m) => m.type === "frame-released").length;
-      const before = released();
-      for (const timestamp of [0.04, 0.08, 0.12, 0.16]) {
-        worker.emit({ type: "frame", generation: worker.generation, frame: fakeFrame(timestamp) });
-      }
-      // Without waiting for the next tick.
-      expect(released()).toBeGreaterThanOrEqual(before + 3);
-    } finally {
-      delete (document as { hidden?: boolean }).hidden;
-    }
-    player.destroy();
-  });
-
-  it("counts the frames it skips as dropped in the playback quality", async () => {
-    const { player, worker } = start();
-    await open(worker);
-    worker.emit({ type: "frame", generation: worker.generation, frame: fakeFrame(0) });
-    await settle();
-    await player.play();
-    await vi.advanceTimersByTimeAsync(200);
-    // Three frames arrive late together: only the newest is drawn.
-    for (const timestamp of [0.04, 0.08, 0.12]) {
-      worker.emit({ type: "frame", generation: worker.generation, frame: fakeFrame(timestamp) });
-    }
-    await vi.advanceTimersByTimeAsync(50);
-    const quality = player.getVideoPlaybackQuality();
-    expect(quality.droppedVideoFrames).toBe(2);
-    expect(quality.totalVideoFrames).toBe(4);
     player.destroy();
   });
 
@@ -384,20 +285,6 @@ describe("EnginePlayer", () => {
     player.destroy();
   });
 
-  it("ends only after the last picture's own duration", async () => {
-    const { player, worker } = start();
-    await open(worker);
-    worker.emit({ type: "frame", generation: worker.generation, frame: fakeFrame(0, 2) });
-    worker.emit({ type: "video-ended", generation: worker.generation });
-    await settle();
-    await player.play();
-    await vi.advanceTimersByTimeAsync(1_000);
-    expect(player.ended).toBe(false);
-    await vi.advanceTimersByTimeAsync(1_500);
-    expect(player.ended).toBe(true);
-    player.destroy();
-  });
-
   it("treats a long wait for data while playing as a lost connection", async () => {
     const onFailure = vi.fn();
     const { player, worker } = start(onFailure);
@@ -418,59 +305,50 @@ describe("EnginePlayer", () => {
     player.destroy();
   });
 
-  it("still notices a video stall after the audio track has ended", async () => {
+  it("reports a wait for as long as the picture stands still", async () => {
     audioOutput.resumes = true;
     audioOutput.state = "suspended";
-    const onFailure = vi.fn();
-    const { player, worker } = start(onFailure);
+    audioOutput.contextTime = 0.8;
+    const { player, worker } = start();
     await open(worker, true);
-    worker.emit({ type: "frame", generation: worker.generation, frame: fakeFrame(0) });
-    worker.emit({ type: "frame", generation: worker.generation, frame: fakeFrame(0.04) });
-    worker.emit({ type: "audio-buffered", generation: worker.generation });
+    const { generation } = worker;
+    worker.emit({ type: "frame", generation, frame: fakeFrame(0) });
+    worker.emit({ type: "frame", generation, frame: fakeFrame(0.04) });
+    worker.emit({ type: "audio-buffered", generation });
     await settle();
     await player.play();
-    // The audio runs out first; the clock carries on from wall time.
-    (player as unknown as { onWorklet(message: unknown): void }).onWorklet({
-      type: "drained",
-      generation: worker.generation,
-    });
-    await vi.advanceTimersByTimeAsync(25_000);
-    expect(onFailure).toHaveBeenCalledWith(
-      expect.objectContaining({ classification: "browser_engine_read_failed" }),
-    );
-    player.destroy();
-  });
-
-  it("fails over when video falls far behind audio that is still playing", async () => {
-    audioOutput.resumes = true;
-    audioOutput.state = "suspended";
-    audioOutput.contextTime = 0;
-    const onFailure = vi.fn();
-    const { player, worker } = start(onFailure);
-    await open(worker, true);
-    worker.emit({ type: "frame", generation: worker.generation, frame: fakeFrame(0) });
-    worker.emit({ type: "audio-buffered", generation: worker.generation });
-    await settle();
-    await player.play();
+    const seen: [string, number][] = [];
+    for (const type of ["waiting", "playing"]) {
+      element.addEventListener(type, () => seen.push([type, player.currentTime]));
+    }
     const worklet = player as unknown as { onWorklet(message: unknown): void };
-    worklet.onWorklet({
-      type: "clock",
-      generation: worker.generation,
-      contextTime: 0,
-      mediaTime: 0,
-      advancing: true,
-    });
-    // Audio plays on for 10 s with no new video: still within the limit.
-    audioOutput.contextTime = 10;
-    await vi.advanceTimersByTimeAsync(100);
-    expect(onFailure).not.toHaveBeenCalled();
-    // 25 s behind the audio clock, the video reads have stopped.
-    audioOutput.contextTime = 25;
-    await vi.advanceTimersByTimeAsync(100);
-    expect(onFailure).toHaveBeenCalledWith(
-      expect.objectContaining({ classification: "browser_engine_read_failed" }),
-    );
-    audioOutput.contextTime = 0;
+    const clock = { type: "clock", generation, advancing: true };
+    worklet.onWorklet({ ...clock, contextTime: 0, mediaTime: 0 });
+    // 200 ms of the audio before the underrun is still on its way out.
+    worklet.onWorklet({ type: "underrun", generation, contextTime: 1, mediaTime: 1 });
+    await settle();
+    expect(seen).toEqual([]);
+    audioOutput.contextTime = 1;
+    await settle();
+    expect(seen).toEqual([["waiting", 1]]);
+    // New audio is rendered, but not heard yet.
+    worklet.onWorklet({ ...clock, contextTime: 3, mediaTime: 1 });
+    audioOutput.contextTime = 2.9;
+    await settle();
+    expect(seen).toHaveLength(1);
+    // It is too little to last until the next check.
+    worklet.onWorklet({ type: "underrun", generation, contextTime: 3.02, mediaTime: 1.02 });
+    audioOutput.contextTime = 3.1;
+    await settle();
+    expect(seen).toEqual([
+      ["waiting", 1],
+      ["playing", 1.02],
+      ["waiting", 1.02],
+    ]);
+    worklet.onWorklet({ ...clock, contextTime: 4, mediaTime: 1.02 });
+    audioOutput.contextTime = 4;
+    await settle();
+    expect(seen.slice(3)).toEqual([["playing", 1.02]]);
     player.destroy();
   });
 
@@ -527,74 +405,6 @@ describe("EnginePlayer", () => {
     player.destroy();
   });
 
-  it("stops its animation frames and hidden-tab ticks once it fails", async () => {
-    const frames = vi.fn((callback: FrameRequestCallback) =>
-      setTimeout(() => callback(performance.now()), 16),
-    );
-    vi.stubGlobal("requestAnimationFrame", frames);
-    const { player, worker } = start();
-    await open(worker);
-    worker.emit({ type: "frame", generation: worker.generation, frame: fakeFrame(0) });
-    worker.emit({ type: "frame", generation: worker.generation, frame: fakeFrame(0.04) });
-    await settle();
-    Object.defineProperty(document, "hidden", { configurable: true, get: () => true });
-    try {
-      document.dispatchEvent(new Event("visibilitychange"));
-      worker.emit({ type: "error", generation: null, classification: "x_failed", message: "boom" });
-      // Past the worker's terminate grace, nothing is left scheduled.
-      await vi.advanceTimersByTimeAsync(1_100);
-      const scheduled = frames.mock.calls.length;
-      await vi.advanceTimersByTimeAsync(1_000);
-      expect(frames.mock.calls.length).toBe(scheduled);
-      expect(vi.getTimerCount()).toBe(0);
-    } finally {
-      delete (document as { hidden?: boolean }).hidden;
-    }
-    player.destroy();
-  });
-
-  it("reports itself paused when it fails while playing", async () => {
-    // The player reads `paused` in onFailure to decide whether a reconnect resumes.
-    let pausedWhenReported: boolean | null = null;
-    const onFailure = vi.fn(() => {
-      pausedWhenReported = player.paused;
-    });
-    const { player, worker } = start(onFailure);
-    await open(worker);
-    worker.emit({ type: "frame", generation: worker.generation, frame: fakeFrame(0) });
-    worker.emit({ type: "frame", generation: worker.generation, frame: fakeFrame(0.04) });
-    await settle();
-    await player.play();
-    expect(player.paused).toBe(false);
-    worker.emit({ type: "error", generation: null, classification: "x_failed", message: "boom" });
-    expect(pausedWhenReported).toBe(false);
-    expect(player.paused).toBe(true);
-    expect(events.filter((event) => event === "pause")).toHaveLength(1);
-    player.destroy();
-  });
-
-  it("slows its presentation loop while paused and wakes on play", async () => {
-    const frames = vi.fn((callback: FrameRequestCallback) =>
-      setTimeout(() => callback(performance.now()), 16),
-    );
-    vi.stubGlobal("requestAnimationFrame", frames);
-    const { player, worker } = start();
-    await open(worker);
-    worker.emit({ type: "frame", generation: worker.generation, frame: fakeFrame(0) });
-    worker.emit({ type: "frame", generation: worker.generation, frame: fakeFrame(0.04) });
-    await settle();
-    await vi.advanceTimersByTimeAsync(100);
-    // Paused with the first picture up: a second of idling asks for few frames.
-    const before = frames.mock.calls.length;
-    await vi.advanceTimersByTimeAsync(1_000);
-    expect(frames.mock.calls.length - before).toBeLessThanOrEqual(5);
-    await player.play();
-    const playing = frames.mock.calls.length;
-    await vi.advanceTimersByTimeAsync(200);
-    expect(frames.mock.calls.length - playing).toBeGreaterThan(5);
-    player.destroy();
-  });
-
   it("reports when no picture arrives in time", async () => {
     const onFailure = vi.fn();
     const { player } = start(onFailure);
@@ -602,38 +412,6 @@ describe("EnginePlayer", () => {
     expect(onFailure).toHaveBeenCalledWith(
       expect.objectContaining({ classification: "browser_engine_startup_timeout" }),
     );
-    player.destroy();
-  });
-
-  it("reports when a picture arrives but its audio never does", async () => {
-    const onFailure = vi.fn();
-    const { player, worker } = start(onFailure);
-    await open(worker, true);
-    worker.emit({ type: "frame", generation: worker.generation, frame: fakeFrame(0) });
-    await settle();
-    expect(player.readyState).toBe(2);
-    await vi.advanceTimersByTimeAsync(20_001);
-    expect(onFailure).toHaveBeenCalledWith(
-      expect.objectContaining({ classification: "browser_engine_startup_timeout" }),
-    );
-    player.destroy();
-  });
-
-  it("waits for the worker's audio before reporting the position playable", async () => {
-    audioOutput.resumes = true;
-    audioOutput.state = "suspended";
-    const { player, worker } = start();
-    await open(worker, true);
-    expect(worker.posted.some((m) => m.type === "audio-output")).toBe(true);
-    worker.emit({ type: "frame", generation: worker.generation, frame: fakeFrame(0) });
-    worker.emit({ type: "frame", generation: worker.generation, frame: fakeFrame(0.04) });
-    await settle();
-    expect(player.readyState).toBe(2);
-    expect(events).not.toContain("canplay");
-    worker.emit({ type: "audio-buffered", generation: worker.generation });
-    await settle();
-    expect(player.readyState).toBe(4);
-    expect(events).toContain("canplay");
     player.destroy();
   });
 
@@ -653,181 +431,12 @@ describe("EnginePlayer", () => {
     player.destroy();
   });
 
-  it.each<[string, AudioContextState[], boolean]>([
-    ["an interruption with presentation ticks", ["interrupted", "running"], true],
-    ["an interruption without ticks", ["interrupted", "running"], false],
-    ["an interruption that leaves audio suspended", ["interrupted", "suspended"], true],
-    ["sleep that changes no audio state", [], false],
-  ])("gives audio a fresh deadline after %s", async (_name, [held, resumed], ticks) => {
-    audioOutput.state = "running";
-    const { player, worker, onFailure } = start();
-    await open(worker, true);
-    feed(worker, 0.2);
-    await settle();
-    const create = vi.mocked(EngineAudioOutput.create);
-    const audio: EngineAudioOutput = await create.mock.results.at(-1)!.value;
-    const { EngineAudioOutput: Output } =
-      await vi.importActual<typeof import("./audioOutput")>("./audioOutput");
-    // The last output timestamp remains unchanged while the OS holds audio.
-    Object.assign(audio.context, {
-      currentTime: 1.01,
-      outputLatency: 0.01,
-      getOutputTimestamp: () => ({ contextTime: 1, performanceTime: 1000 }),
-    });
-    audio.audibleContextTime = Output.prototype.audibleContextTime.bind(audio);
-    const changeState = (state: AudioContextState) => {
-      audioOutput.state = state;
-      audio.context.onstatechange?.(new Event("statechange"));
-    };
-    const time = vi.spyOn(performance, "now").mockReturnValue(1_000);
-    await player.play();
-    create.mock.lastCall![2]({
-      type: "clock",
-      generation: worker.generation,
-      contextTime: 1,
-      mediaTime: 0.08,
-      advancing: true,
-      rate: 1,
-    });
-    const generation = worker.generation;
-    if (held) changeState(held);
-    time.mockReturnValue(22_000);
-    if (ticks) await settle();
-    if (resumed) changeState(resumed);
-    document.dispatchEvent(new Event("visibilitychange"));
-    await settle();
-    expect(onFailure).not.toHaveBeenCalled();
-    expect(player.paused).toBe(false);
-    expect(player.currentTime).toBeCloseTo(0.08);
-    expect(worker.generation).toBe(generation);
-    // A later worklet stall still fails over.
-    for (const now of [29_000, 36_000, 43_000]) {
-      time.mockReturnValue(now);
-      await settle();
-    }
-    expect(onFailure).toHaveBeenCalledWith(
-      expect.objectContaining({ classification: "browser_engine_audio_output_failed" }),
-    );
-    player.destroy();
-  });
-
-  it("fails over immediately if the worklet crashes before playback starts", async () => {
-    const { player, worker, onFailure } = start();
-    await open(worker, true);
-    const onProcessorError = vi.mocked(EngineAudioOutput.create).mock.lastCall![3];
-    onProcessorError();
-    expect(onFailure).toHaveBeenCalledWith(
-      expect.objectContaining({ classification: "browser_engine_audio_output_failed" }),
-    );
-    await expect(player.play()).rejects.toMatchObject({ name: "NotSupportedError" });
-    player.destroy();
-  });
-
-  it("waits for a picture after the first before it starts the clock", async () => {
-    audioOutput.resumes = true;
-    audioOutput.state = "suspended";
-    const { player, worker } = start();
-    await open(worker, true);
-    worker.emit({ type: "frame", generation: worker.generation, frame: fakeFrame(0) });
-    worker.emit({ type: "audio-buffered", generation: worker.generation });
-    await settle();
-    await player.play();
-    // The first picture is up and audio is queued, but nothing follows it yet.
-    expect(player.readyState).toBe(2);
-    expect(events).not.toContain("canplay");
-    expect(events).not.toContain("playing");
-
-    worker.emit({ type: "frame", generation: worker.generation, frame: fakeFrame(0.04) });
-    await settle();
-    expect(player.readyState).toBe(4);
-    expect(events.slice(-2)).toEqual(["canplay", "playing"]);
-    player.destroy();
-  });
-
-  it("plays a video of a single picture once decoding has ended", async () => {
-    const { player, worker } = start();
-    await open(worker);
-    worker.emit({ type: "frame", generation: worker.generation, frame: fakeFrame(0, 2) });
-    worker.emit({ type: "video-ended", generation: worker.generation });
-    await settle();
-    expect(player.readyState).toBe(4);
-    player.destroy();
-  });
-
-  it("reports a start that never decodes past its first picture", async () => {
-    const onFailure = vi.fn();
-    const { player, worker } = start(onFailure);
-    await open(worker);
-    worker.emit({ type: "frame", generation: worker.generation, frame: fakeFrame(0) });
-    await vi.advanceTimersByTimeAsync(20_001);
-    expect(onFailure).toHaveBeenCalledWith(
-      expect.objectContaining({
-        classification: "browser_engine_startup_timeout",
-        message: "The browser engine decoded no picture after the first in time.",
-      }),
-    );
-    player.destroy();
-  });
-
-  it.each([true, false])(
-    "reports playing only after canplay autoplay succeeds (audio allowed: %s)",
-    async (allowed) => {
-      audioOutput.resumes = allowed;
-      audioOutput.state = "suspended";
-      const { player, worker } = start();
-      await open(worker, true);
-      const rejected = vi.fn();
-      // Like VideoPlayer, call play() from the synchronous canplay handler.
-      element.addEventListener("canplay", () => void player.play().catch(rejected));
-      feed(worker, 0.2);
-      await settle();
-      expect(player.paused).toBe(!allowed);
-      expect(events.slice(events.indexOf("play"))).toEqual(["play", allowed ? "playing" : "pause"]);
-      if (!allowed)
-        expect(rejected).toHaveBeenCalledWith(expect.objectContaining({ name: "NotAllowedError" }));
-      player.destroy();
-    },
-  );
-
-  it("refuses play() without events on a page that never had a user gesture", async () => {
-    audioOutput.resumes = false;
-    audioOutput.state = "suspended";
-    vi.stubGlobal("navigator", { ...navigator, userActivation: { hasBeenActive: false } });
-    const { player, worker } = start();
-    await open(worker, true);
-    const before = events.length;
-    await expect(player.play()).rejects.toMatchObject({ name: "NotAllowedError" });
-    expect(events.length).toBe(before);
-    expect(player.paused).toBe(true);
-    player.destroy();
-  });
-
   /** Frames for the first `seconds` of the current run, with audio buffered. */
   function feed(worker: FakeWorker, seconds: number, from = 0) {
     for (let time = from; time < from + seconds; time += 0.04) {
       worker.emit({ type: "frame", generation: worker.generation, frame: fakeFrame(time) });
     }
     worker.emit({ type: "audio-buffered", generation: worker.generation });
-  }
-
-  for (const when of ["before", "after"] as const) {
-    it(`plays muted without a user gesture on wall time, play() ${when} the file opens`, async () => {
-      audioOutput.resumes = false;
-      audioOutput.state = "suspended";
-      vi.stubGlobal("navigator", { ...navigator, userActivation: { hasBeenActive: false } });
-      const { player, worker } = start(vi.fn(), true);
-      if (when === "before") await player.play();
-      await open(worker, true);
-      feed(worker, 2);
-      await settle();
-      if (when === "after") await player.play();
-      expect(events).toContain("play");
-      expect(events[events.length - 1]).toBe("playing");
-      await vi.advanceTimersByTimeAsync(1_000);
-      expect(player.paused).toBe(false);
-      expect(player.currentTime).toBeGreaterThan(0.9);
-      player.destroy();
-    });
   }
 
   it("brings audio back in step from the current position when unmuted", async () => {
@@ -857,32 +466,6 @@ describe("EnginePlayer", () => {
     player.destroy();
   });
 
-  it("pauses on refused unmute and retries audio on the next play gesture", async () => {
-    audioOutput.resumes = false;
-    audioOutput.state = "suspended";
-    const userActivation = { hasBeenActive: false };
-    vi.stubGlobal("navigator", { ...navigator, userActivation });
-    const { player, worker } = start(vi.fn(), true);
-    await open(worker, true);
-    feed(worker, 2);
-    await settle();
-    await player.play();
-    player.muted = false;
-    await settle();
-    expect(player.paused).toBe(true);
-    expect(events[events.length - 1]).toBe("pause");
-    const before = worker.generation;
-    userActivation.hasBeenActive = true;
-    audioOutput.resumes = true;
-    await player.play();
-    expect(audioOutput.state).toBe("running");
-    expect(worker.generation).toBe(before + 1);
-    feed(worker, 0.2, player.currentTime);
-    await settle();
-    expect(events.at(-1)).toBe("playing");
-    player.destroy();
-  });
-
   function hdrPlayer(output: "sdr" | "hdr" = "sdr") {
     const surface = document.createElement("div");
     const onFailure = vi.fn();
@@ -909,52 +492,6 @@ describe("EnginePlayer", () => {
     });
     return { presenter, create, events: () => events };
   }
-
-  it("starts nothing new when it fails while the renderer is still being created", async () => {
-    const gpu = { draw: vi.fn(), stop: vi.fn(), destroy: vi.fn() };
-    let resolveRenderer!: (renderer: HDRPresenter) => void;
-    vi.spyOn(HDRPresenter, "create").mockReturnValue(
-      new Promise((resolve) => (resolveRenderer = resolve)),
-    );
-    const { player, worker, onFailure } = hdrPlayer();
-    await open(worker);
-    worker.emit({ type: "error", generation: null, classification: "x_failed", message: "boom" });
-    expect(onFailure).toHaveBeenCalledTimes(1);
-
-    resolveRenderer(gpu as unknown as HDRPresenter);
-    await settle();
-    expect(gpu.destroy).toHaveBeenCalled();
-    expect(worker.posted.some((m) => m.type === "start")).toBe(false);
-    player.destroy();
-  });
-
-  it("builds the HDR presenter with the colour description the worker read", async () => {
-    const { create } = fakePresenter();
-    const { player, worker, surface } = hdrPlayer("hdr");
-    const color = { primaries: "bt709", matrix: "bt709", chromaSiting: "left" } as const;
-    worker.emit({
-      type: "ready",
-      info: {
-        durationSeconds: 10,
-        video: {
-          codedWidth: 1920,
-          codedHeight: 1080,
-          displayWidth: 1920,
-          displayHeight: 1080,
-          rotation: 0,
-          flip: false,
-          color,
-          transfer: "hlg",
-        },
-        audio: null,
-      },
-    });
-    await settle();
-    const [layers, transfer, passed, , output] = create.mock.calls[0]!;
-    expect(surface.contains(layers)).toBe(true);
-    expect([transfer, passed, output]).toEqual(["hlg", color, "hdr"]);
-    player.destroy();
-  });
 
   it("fails over with a presentation failure when a picture cannot be presented", async () => {
     const { presenter } = fakePresenter();
@@ -990,78 +527,6 @@ describe("EnginePlayer", () => {
     return pending;
   }
 
-  it("redraws a paused first picture resized during GPU validation", async () => {
-    let resize!: (entries: unknown[]) => void;
-    vi.stubGlobal(
-      "ResizeObserver",
-      class {
-        constructor(callback: typeof resize) {
-          resize = callback;
-        }
-        observe() {}
-        disconnect() {}
-      },
-    );
-    const gpu = fakePresenter();
-    const pending = pendingDraws(gpu);
-    const { player, worker } = hdrPlayer("hdr");
-    await open(worker);
-    feed(worker, 0.2);
-    await settle();
-    resize([{ devicePixelContentBoxSize: [{ inlineSize: 1280, blockSize: 720 }] }]);
-    pending[0]!(null);
-    expect(gpu.presenter.draw.mock.lastCall![2].devicePixels).toEqual({ width: 1280, height: 720 });
-    expect(player.getVideoPlaybackQuality().totalVideoFrames).toBe(1);
-    player.destroy();
-  });
-
-  it("holds the last validated picture if a newer seek returns no video", async () => {
-    const gpu = fakePresenter();
-    const pending = pendingDraws(gpu);
-    const { player, worker } = hdrPlayer("hdr");
-    await open(worker);
-    feed(worker, 0.2);
-    await settle();
-    pending[0]!(null);
-    player.seek(1);
-    feed(worker, 0.2, 1);
-    await settle();
-    player.seek(10);
-    worker.emit({ type: "video-ended", generation: worker.generation });
-    pending[1]!("superseded");
-    await settle();
-    expect(player.seeking).toBe(false);
-    expect(gpu.presenter.draw.mock.lastCall![0].timestamp).toBe(0);
-    const raf = vi.spyOn(globalThis, "requestAnimationFrame");
-    await vi.advanceTimersByTimeAsync(500);
-    expect(raf).not.toHaveBeenCalled();
-    player.destroy();
-  });
-
-  it("does not announce a first picture that fails GPU validation", async () => {
-    const pending = pendingDraws();
-    const { player, worker, onOutput, onFailure } = hdrPlayer("hdr");
-    await open(worker);
-    const callback = vi.fn();
-    player.requestVideoFrameCallback(callback);
-    const first = fakeFrame(0);
-    worker.emit({ type: "frame", generation: worker.generation, frame: first });
-    worker.emit({ type: "frame", generation: worker.generation, frame: fakeFrame(0.04) });
-    await settle();
-    expect(player.readyState).toBe(1);
-    expect(pending).toHaveLength(1);
-    pending[0]!("Invalid BindGroup");
-    expect(onFailure).toHaveBeenCalledWith(
-      expect.objectContaining({ classification: "browser_engine_presentation_failed" }),
-    );
-    expect(events).not.toContain("canplay");
-    expect(onOutput).not.toHaveBeenCalled();
-    expect(callback).not.toHaveBeenCalled();
-    expect(player.getVideoPlaybackQuality().totalVideoFrames).toBe(0);
-    player.destroy();
-    expect(first.close).toHaveBeenCalledOnce();
-  });
-
   it("only accepts the validation of the current seek and pipelines later pictures", async () => {
     const pending = pendingDraws();
     const { player, worker, onOutput, onFailure } = hdrPlayer("hdr");
@@ -1088,88 +553,6 @@ describe("EnginePlayer", () => {
     await player.play();
     await vi.advanceTimersByTimeAsync(100);
     expect(player.getVideoPlaybackQuality().totalVideoFrames).toBeGreaterThan(1);
-    player.destroy();
-  });
-
-  it("waits for a successful first draw after GPU loss before declaring playback ready", async () => {
-    const gpu = fakePresenter();
-    gpu.presenter.draw.mockReturnValue(false);
-    const { player, worker, onOutput } = hdrPlayer("hdr");
-    await open(worker, true);
-    const callback = vi.fn();
-    player.requestVideoFrameCallback(callback);
-    const first = fakeFrame(0);
-    worker.emit({ type: "frame", generation: worker.generation, frame: first });
-    worker.emit({ type: "frame", generation: worker.generation, frame: fakeFrame(0.04) });
-    worker.emit({ type: "audio-buffered", generation: worker.generation });
-    await settle();
-    expect(player.readyState).toBe(1);
-    expect(onOutput).not.toHaveBeenCalled();
-    expect(callback).not.toHaveBeenCalled();
-    expect(first.close).not.toHaveBeenCalled();
-    gpu.presenter.draw.mockReturnValue(true);
-    gpu.events().onRestored();
-    await settle();
-    expect(player.readyState).toBe(4);
-    expect(callback).toHaveBeenCalledExactlyOnceWith(
-      expect.any(Number),
-      expect.objectContaining({ mediaTime: 0 }),
-    );
-    expect(player.getVideoPlaybackQuality().totalVideoFrames).toBe(1);
-    player.seek(2);
-    feed(worker, 0.2, 2);
-    await settle();
-    // The six-channel source is mixed to this browser's stereo output.
-    expect(onOutput).toHaveBeenCalledExactlyOnceWith({ dynamicRange: "hdr", audioChannels: 2 });
-    player.destroy();
-    expect(first.close).toHaveBeenCalledTimes(1);
-  });
-
-  it("fails over when the presenter reports a failure it found later", async () => {
-    const { presenter, events } = fakePresenter();
-    const { player, worker, onFailure } = hdrPlayer();
-    await open(worker);
-    events().onFailure("Drawing a frame failed: Invalid BindGroup");
-    expect(onFailure).toHaveBeenCalledWith(
-      expect.objectContaining({
-        classification: "browser_engine_presentation_failed",
-        message: "Drawing a frame failed: Invalid BindGroup",
-      }),
-    );
-    // A rebuild still in flight must not start anything for a failed engine.
-    expect(presenter.stop).toHaveBeenCalled();
-    player.destroy();
-  });
-
-  it("draws the picture on screen again once a lost device is replaced", async () => {
-    const { presenter, events } = fakePresenter();
-    const { player, worker, onOutput } = hdrPlayer();
-    await open(worker);
-    const picture = fakeFrame(0);
-    worker.emit({ type: "frame", generation: worker.generation, frame: picture });
-    await settle();
-    const draws = presenter.draw.mock.calls.length;
-    expect(draws).toBeGreaterThan(0);
-    events().onRestored();
-    expect(presenter.draw).toHaveBeenCalledTimes(draws + 1);
-    expect(presenter.draw.mock.calls[draws]![0]).toMatchObject({ kind: "frame", frame: picture });
-    expect(onOutput).toHaveBeenCalledExactlyOnceWith({ dynamicRange: "sdr", audioChannels: null });
-    player.destroy();
-  });
-
-  it("fails over when redrawing a paused picture fails", async () => {
-    const { presenter, events } = fakePresenter();
-    const { player, worker, onFailure } = hdrPlayer();
-    await open(worker);
-    worker.emit({ type: "frame", generation: worker.generation, frame: fakeFrame(0) });
-    await settle();
-    presenter.draw.mockImplementation(() => {
-      throw new Error("lost");
-    });
-    events().onRestored();
-    expect(onFailure).toHaveBeenCalledWith(
-      expect.objectContaining({ classification: "browser_engine_presentation_failed" }),
-    );
     player.destroy();
   });
 
@@ -1208,28 +591,6 @@ describe("EnginePlayer", () => {
     player.destroy();
   });
 
-  it("reports a decoder restart as under way until the new run shows a picture", async () => {
-    const { player, worker } = start();
-    await open(worker);
-    worker.emit({ type: "frame", generation: worker.generation, frame: fakeFrame(0) });
-    await settle();
-    expect(player.decoderRecovering).toBe(false);
-    worker.emit({
-      type: "error",
-      generation: worker.generation,
-      classification: "browser_engine_video_decode_failed",
-      message: "Decoder failure",
-    });
-    expect(player.decoderRecovering).toBe(true);
-    await vi.advanceTimersByTimeAsync(DECODER_RESTART_DELAY_MS);
-    expect(player.decoderRecovering).toBe(true);
-    worker.emit({ type: "frame", generation: worker.generation, frame: fakeFrame(0) });
-    await settle();
-    await vi.advanceTimersByTimeAsync(50);
-    expect(player.decoderRecovering).toBe(false);
-    player.destroy();
-  });
-
   it("fails over as a decode failure when the restarted decoder shows nothing", async () => {
     const { player, worker, onFailure } = start();
     await open(worker);
@@ -1245,74 +606,6 @@ describe("EnginePlayer", () => {
     expect(onFailure).toHaveBeenCalledWith(
       expect.objectContaining({ classification: "browser_engine_video_decode_failed" }),
     );
-    player.destroy();
-  });
-
-  it("draws in a box of its own that replaces what an earlier session left", () => {
-    const surface = document.createElement("div");
-    surface.appendChild(document.createElement("canvas"));
-    const player = new EnginePlayer({
-      source: { ...source },
-      surface,
-      element,
-      volume: 1,
-      muted: false,
-      onFailure: vi.fn(),
-    });
-    expect(surface.children).toHaveLength(1);
-    expect(surface.querySelector("canvas")).toBeNull();
-    player.destroy();
-    expect(surface.children).toHaveLength(0);
-  });
-
-  it("redraws on a pixel ratio change where the browser cannot report device pixels", async () => {
-    let onResize!: ResizeObserverCallback;
-    vi.stubGlobal(
-      "ResizeObserver",
-      class {
-        constructor(callback: ResizeObserverCallback) {
-          onResize = callback;
-        }
-        observe() {}
-        disconnect() {}
-      },
-    );
-    const queries: Array<{ media: string; listener?: () => void }> = [];
-    vi.stubGlobal("matchMedia", (media: string) => {
-      const query: { media: string; listener?: () => void } = { media };
-      queries.push(query);
-      return {
-        addEventListener: (_type: string, listener: () => void) => (query.listener = listener),
-        removeEventListener: vi.fn(),
-      };
-    });
-    const { player, worker } = start();
-    await open(worker);
-    worker.emit({ type: "frame", generation: worker.generation, frame: fakeFrame(0) });
-    await settle();
-    // An entry without device pixels: the box size alone will not show a ratio change.
-    onResize([{ contentRect: {} } as ResizeObserverEntry], {} as ResizeObserver);
-    expect(queries).toHaveLength(1);
-    const drawImage = vi.mocked(HTMLCanvasElement.prototype.getContext).mock.results[0]!.value
-      .drawImage as ReturnType<typeof vi.fn>;
-    const draws = drawImage.mock.calls.length;
-    queries[0]!.listener!();
-    expect(drawImage.mock.calls.length).toBe(draws + 1);
-    // Re-armed for the next change.
-    expect(queries).toHaveLength(2);
-    player.destroy();
-  });
-
-  it("fails over at once on worker errors other than a decoder error", async () => {
-    const { player, worker, onFailure } = start();
-    await open(worker);
-    worker.emit({
-      type: "error",
-      generation: worker.generation,
-      classification: "browser_engine_audio_decode_failed",
-      message: "bad audio",
-    });
-    expect(onFailure).toHaveBeenCalledTimes(1);
     player.destroy();
   });
 

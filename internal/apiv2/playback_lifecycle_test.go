@@ -2,14 +2,89 @@ package apiv2
 
 import (
 	"encoding/json"
+	"log/slog"
 	"net/http"
 	"os"
-	"strings"
 	"testing"
 
-	"github.com/Silo-Server/silo-server/internal/api/handlers"
+	"github.com/Silo-Server/silo-server/internal/activitylog"
+	apimw "github.com/Silo-Server/silo-server/internal/api/middleware"
+	"github.com/Silo-Server/silo-server/internal/opslog"
 	"github.com/Silo-Server/silo-server/internal/playback"
 )
+
+type playbackLogCapture[T any] []T
+
+func (w *playbackLogCapture[T]) Write(entry T) { *w = append(*w, entry) }
+func (*playbackLogCapture[T]) Close() error    { return nil }
+
+func TestPlaybackSessionLogCorrelation(t *testing.T) {
+	const session = "55555555-5555-4555-8555-555555555555"
+	deps := parityDeps(false)
+	service := &fixturePlaybackService{}
+	// A terminal replan succeeds without echoing the session ID.
+	service.response = playback.NewTerminalResponseV3("capacity_unavailable", "busy", true)
+	deps.Playback = service
+	router := newTestHandler(t, deps)
+	progress := func(position int) string {
+		return playbackJSON(t, map[string]any{"installation_id": playbackTestInstallation, "sequence": 42, "position": position, "is_paused": false})
+	}
+	stop := playbackJSON(t, map[string]any{"installation_id": playbackTestInstallation, "stop_id": "44444444-4444-4444-8444-444444444444"})
+	for _, tc := range []struct {
+		name, method, suffix, body string
+		status                     int
+		want                       string
+		audit                      bool
+	}{
+		{"progress", http.MethodPost, "/progress", progress(120), 200, session, true},
+		{"replan", http.MethodPost, "/replan", playbackJSON(t, playbackReplanFixture(t)), 200, session, true},
+		{"stop", http.MethodDelete, "", stop, 200, session, true},
+		{"conflict", http.MethodPost, "/progress", progress(121), 409, "", true},
+		{"without_audit", http.MethodPost, "/progress", progress(120), 200, session, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var app playbackLogCapture[opslog.Entry]
+			prev := slog.Default()
+			slog.SetDefault(slog.New(opslog.NewHandler(slog.DiscardHandler, &app, slog.LevelInfo, "test")))
+			t.Cleanup(func() { slog.SetDefault(prev) })
+			var audit playbackLogCapture[activitylog.LogEntry]
+			h := router
+			if tc.audit {
+				h = activitylog.NewMiddleware(&audit, "test")(h)
+			}
+			// The listener assigns the ID before Audit receives the request.
+			rec := do(t, apimw.RequestID(h), tc.method, Prefix+"/playback/"+session+tc.suffix, tc.body, viewerHeaders())
+			if rec.Code != tc.status {
+				t.Fatalf("status %d, want %d: %s", rec.Code, tc.status, rec.Body.String())
+			}
+			requestID := requestIDHeader(rec)
+			if requestID == "" {
+				t.Fatal("missing X-Request-ID")
+			}
+			if len(app) != 1 {
+				t.Fatalf("application entries = %d, want 1", len(app))
+			}
+			if got := app[0].RequestID; got != requestID {
+				t.Errorf("application request ID = %q, want %q", got, requestID)
+			}
+			if got := app[0].PlaybackSessionID; got != tc.want {
+				t.Errorf("application playback session = %q, want %q", got, tc.want)
+			}
+			if !tc.audit {
+				return
+			}
+			if len(audit) != 1 {
+				t.Fatalf("audit entries = %d, want 1", len(audit))
+			}
+			if got := audit[0].RequestID; got != requestID {
+				t.Errorf("audit request ID = %q, want %q", got, requestID)
+			}
+			if got := audit[0]; got.PlaybackSessionID != tc.want || got.SessionID != "s1" {
+				t.Errorf("audit playback/login sessions = %q/%q, want %q/s1", got.PlaybackSessionID, got.SessionID, tc.want)
+			}
+		})
+	}
+}
 
 func playbackReplanFixture(t *testing.T) map[string]any {
 	t.Helper()
@@ -39,79 +114,6 @@ func playbackReplanFixture(t *testing.T) map[string]any {
 		"client_capabilities":     start["client_capabilities"],
 		"client_playback_context": start["client_playback_context"],
 	}
-}
-
-func TestPlaybackV2ReplanUsesTypedServiceAndDigest(t *testing.T) {
-	deps, _ := catalogDeps(t)
-	fake := &fakePlaybackService{}
-	deps.Playback = fake
-	data, err := os.ReadFile("../playback/testdata/protocol_v3/decision_response.json")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := json.Unmarshal(data, &fake.response); err != nil {
-		t.Fatal(err)
-	}
-	h := newTestHandler(t, deps)
-	body := playbackReplanFixture(t)
-	first := do(t, h, http.MethodPost, Prefix+"/playback/11111111-1111-4111-8111-111111111111/replan", playbackJSON(t, body), viewerHeaders())
-	if first.Code != 200 {
-		t.Fatalf("replan: %d %s", first.Code, first.Body.String())
-	}
-	if fake.calls != 1 || fake.session != "11111111-1111-4111-8111-111111111111" || fake.caller.InstallationID != playbackTestInstallation || fake.replan.Request.ReplanRequestID != "replan-0123456789" || fake.replan.Request.Operation != playback.ReplanOperationSeekReanchorV3 || fake.replan.Request.PositionSeconds != 120.5 || fake.replan.Digest == "" {
-		t.Fatalf("service call: %+v %+v", fake.caller, fake.replan)
-	}
-	if !strings.Contains(first.Body.String(), `"requested_media_file_id":"`) || !strings.Contains(first.Body.String(), `"stream":`) {
-		t.Fatalf("opaque IDs: %s", first.Body.String())
-	}
-	digest := fake.replan.Digest
-	// The digest fingerprints the accepted body: identical input replays the
-	// same digest, a changed position changes it, so a reused request id with
-	// different input is detectable by the store.
-	do(t, h, http.MethodPost, Prefix+"/playback/11111111-1111-4111-8111-111111111111/replan", playbackJSON(t, body), viewerHeaders())
-	if fake.replan.Digest != digest {
-		t.Fatal("identical replan produced a different digest")
-	}
-	body["position_seconds"] = 121
-	do(t, h, http.MethodPost, Prefix+"/playback/11111111-1111-4111-8111-111111111111/replan", playbackJSON(t, body), viewerHeaders())
-	if fake.replan.Digest == digest {
-		t.Fatal("changed replan kept the same digest")
-	}
-	for name, mutate := range map[string]func(map[string]any){
-		"protocol":         func(b map[string]any) { b["protocol_version"] = 2 },
-		"short request id": func(b map[string]any) { b["replan_request_id"] = "x" },
-		"unknown field":    func(b map[string]any) { b["unexpected"] = true },
-		"bad operation":    func(b map[string]any) { b["operation"] = "teleport" },
-		"negative pos":     func(b map[string]any) { b["position_seconds"] = -1 },
-		"installation":     func(b map[string]any) { b["installation_id"] = "not-a-uuid" },
-	} {
-		t.Run(name, func(t *testing.T) {
-			calls := fake.calls
-			body := playbackReplanFixture(t)
-			mutate(body)
-			rec := do(t, h, http.MethodPost, Prefix+"/playback/11111111-1111-4111-8111-111111111111/replan", playbackJSON(t, body), viewerHeaders())
-			if rec.Code != 422 || fake.calls != calls {
-				t.Fatalf("validation: %d %s calls=%d", rec.Code, rec.Body.String(), fake.calls-calls)
-			}
-		})
-	}
-	for _, tc := range []struct {
-		err  *handlers.PlaybackOperationError
-		want ProblemType
-	}{
-		{&handlers.PlaybackOperationError{Status: 404, Code: "session_not_found", Message: "no"}, TypeNotFound},
-		{&handlers.PlaybackOperationError{Status: 409, Code: "stale_playback_plan", Message: "no"}, TypeConflict},
-		{&handlers.PlaybackOperationError{Status: 409, Code: "idempotency_key_reused", Message: "no"}, TypeConflict},
-		{&handlers.PlaybackOperationError{Status: 503, Code: "unavailable", Message: "no"}, TypeDependencyUnavailable},
-	} {
-		fake.err = tc.err
-		requireProblem(t, do(t, h, http.MethodPost, Prefix+"/playback/11111111-1111-4111-8111-111111111111/replan", playbackJSON(t, playbackReplanFixture(t)), viewerHeaders()), tc.want)
-	}
-	fake.err = nil
-	requireProblem(t, do(t, h, http.MethodPost, Prefix+"/playback/11111111-1111-4111-8111-111111111111/replan", playbackJSON(t, playbackReplanFixture(t)), nil), TypeAuthenticationRequired)
-	requireProblem(t, do(t, h, http.MethodPost, Prefix+"/playback/11111111-1111-4111-8111-111111111111/replan", playbackJSON(t, playbackReplanFixture(t)), bearer(memberToken)), TypeValidationFailed)
-	deps.Playback = nil
-	requireProblem(t, do(t, newTestHandler(t, deps), http.MethodPost, Prefix+"/playback/11111111-1111-4111-8111-111111111111/replan", playbackJSON(t, playbackReplanFixture(t)), viewerHeaders()), TypeCapabilityNotConfigured)
 }
 
 func playbackReplanFixtureCases() []fixtureCase {

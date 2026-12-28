@@ -120,7 +120,7 @@ export const PROBE_TIMEOUT_MS = 4_000;
  * How long, once a hardware adapter is found, playback start waits for the
  * rest of the HDR check before trusting the adapter alone.
  */
-export const HDR_CHECK_GRACE_MS = 1_000;
+const HDR_CHECK_GRACE_MS = 1_000;
 
 /** The full HDR check's answer, once it has a definite one; later probes use it. */
 let presenterVerdict: boolean | undefined;

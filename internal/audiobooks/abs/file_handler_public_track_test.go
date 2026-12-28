@@ -13,6 +13,8 @@ import (
 // fakePlaybackSessionStore is an in-memory ABSPlaybackSessionStore for the
 // handler tests.
 type fakePlaybackSessionStore struct {
+	ABSPlaybackSessionStore
+
 	sessions map[string]ABSPlaybackSession
 	order    []string          // session ids in insertion order
 	reported map[string]string // client session id → open reported play id
@@ -55,9 +57,6 @@ func (f *fakePlaybackSessionStore) ClosePlaybackSession(_ context.Context, id st
 	f.sessions[id] = s
 	return true, nil
 }
-func (f *fakePlaybackSessionStore) CloseOpenSessionsForPrincipal(context.Context, string, string) error {
-	return nil
-}
 
 // ListListeningSessions lists the sessions with listening in the order the
 // test inserted them.
@@ -75,32 +74,6 @@ func (f *fakePlaybackSessionStore) ListListeningSessions(_ context.Context, q Li
 		out = out[min(q.Offset, total):min(q.Offset+q.Limit, total)]
 	}
 	return out, total, nil
-}
-
-// UpdateReportedPlay and StartReportedPlay keep one open reported play per
-// client session; a play counts as announced from its second report.
-func (f *fakePlaybackSessionStore) UpdateReportedPlay(_ context.Context, p ReportedPlay) (ReportedPlayState, bool, error) {
-	id, ok := f.reported[p.ClientSessionID]
-	if !ok || f.sessions[id].ClosedAt != nil {
-		return ReportedPlayState{}, false, nil
-	}
-	s := f.sessions[id]
-	s.CurrentPositionSeconds = p.PositionSeconds
-	f.sessions[id] = s
-	return ReportedPlayState{ID: id, StartedAt: s.StartedAt, Announced: true}, true, nil
-}
-
-func (f *fakePlaybackSessionStore) StartReportedPlay(_ context.Context, p ReportedPlay, newID string, _ int) (ReportedPlayState, error) {
-	if f.sessions == nil {
-		f.sessions = map[string]ABSPlaybackSession{}
-	}
-	if f.reported == nil {
-		f.reported = map[string]string{}
-	}
-	f.reported[p.ClientSessionID] = newID
-	f.sessions[newID] = ABSPlaybackSession{ID: newID, UserID: p.UserID, ProfileID: p.ProfileID, ContentID: p.ContentID,
-		MediaFileID: p.MediaFileID, CurrentPositionSeconds: p.PositionSeconds, StartedAt: time.Now(), ReportOnly: true}
-	return ReportedPlayState{ID: newID, StartedAt: f.sessions[newID].StartedAt}, nil
 }
 
 // RecordLocalSession keeps one row per client session, as the Postgres store

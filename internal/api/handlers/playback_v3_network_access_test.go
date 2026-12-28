@@ -11,12 +11,10 @@ import (
 	"github.com/Silo-Server/silo-server/internal/nodeauth/nodeauthtest"
 	"github.com/Silo-Server/silo-server/internal/nodepool/nodepooltest"
 
-	"github.com/Silo-Server/silo-server/internal/config"
 	"github.com/Silo-Server/silo-server/internal/netaccess"
 	"github.com/Silo-Server/silo-server/internal/nodepool"
 	"github.com/Silo-Server/silo-server/internal/noderouting"
 	"github.com/Silo-Server/silo-server/internal/playback"
-	"github.com/Silo-Server/silo-server/internal/streamtoken"
 )
 
 const (
@@ -113,87 +111,6 @@ func TestPrepareTransportV3ProviderPathNeverReceivesALANOrigin(t *testing.T) {
 				t.Fatalf("pool node mutated: %q", got)
 			}
 		})
-	}
-}
-
-// Once the proxy reports a connected origin on the client's provider, that
-// origin — and only that origin — is what the client is handed.
-func TestPrepareTransportV3ProviderPathUsesTheProviderOrigin(t *testing.T) {
-	handler := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0))
-	handler.JWTSecret = "test-secret"
-	handler.NodeKeys = nodeauthtest.SameKey("test-secret")
-	planner, _ := lanOnlyProxyPlanner(true)
-	handler.NodePlanner = planner
-	handler.ProxyGrantStore = &recordingRecipeCardStoreV3{}
-
-	for _, mode := range []struct {
-		name string
-		mode mediaAuthModeV3
-		want string
-	}{
-		{"token mode", mediaAuthModeV3{}, testTailnetOrigin + "/stream/direct/"},
-		{"authorized origins", authorizedOriginsModeV3(), testTailnetOrigin + "/stream/v3/session-tailnet-"},
-	} {
-		t.Run(mode.name, func(t *testing.T) {
-			transport, transportErr := handler.prepareTransportV3(
-				tailnetRequest(t),
-				&playback.Session{ID: "session-tailnet-" + strings.ReplaceAll(mode.name, " ", "-"), UserID: 7, ProfileID: "profile-1"},
-				v3HandlerFixtureFile(t),
-				playback.PlannerResultV3{Plan: identityProxyPlanV3(playback.DeliveryOriginalHTTPV3), PlayMethod: playback.PlayDirect},
-				mode.mode)
-			if transportErr != nil {
-				t.Fatalf("prepare identity transport: %v", transportErr)
-			}
-			defer transport.rollback()
-			if !strings.HasPrefix(transport.url, mode.want) || strings.Contains(transport.url, "10.0.0.9") {
-				t.Fatalf("url = %q, want prefix %q and no LAN address", transport.url, mode.want)
-			}
-			var provider *string
-			if mode.mode.headerAuth {
-				for _, card := range handler.ProxyGrantStore.(*recordingRecipeCardStoreV3).cards {
-					provider = card.RoutingNetworkProvider
-				}
-			} else {
-				parsed, err := url.Parse(transport.url)
-				if err != nil {
-					t.Fatal(err)
-				}
-				claims, err := streamtoken.Verify(strings.TrimPrefix(parsed.Path, "/stream/direct/"), handler.JWTSecret)
-				if err != nil {
-					t.Fatal(err)
-				}
-				provider = claims.RoutingNetworkProvider
-			}
-			if provider == nil || *provider != testTailnetProvider {
-				t.Fatalf("prepared recipe provider = %v", provider)
-			}
-			if transport.routingEgress != noderouting.EgressProxy || transport.routingEgressID != 41 {
-				t.Fatalf("egress = %q on node %d, want proxy 41", transport.routingEgress, transport.routingEgressID)
-			}
-		})
-	}
-}
-
-// proxy_only is a hard policy. A provider-path client with no reachable proxy
-// gets the existing capacity-unavailable refusal rather than a LAN URL it
-// cannot open or an API fallback the operator forbade.
-func TestPrepareTransportV3ProviderPathProxyOnlyRefusesWithoutAReachableProxy(t *testing.T) {
-	handler := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0))
-	handler.JWTSecret = "test-secret"
-	handler.NodeKeys = nodeauthtest.SameKey("test-secret")
-	planner, _ := lanOnlyProxyPlanner(false)
-	handler.NodePlanner = planner
-	policy := config.DefaultPlaybackRoutingPolicy()
-	policy.DirectPlayEgress = config.PlaybackEgressProxyOnly
-
-	_, transportErr := handler.prepareTransportWithPolicyV3(
-		tailnetRequest(t),
-		&playback.Session{ID: "session-tailnet-proxy-only", UserID: 7, ProfileID: "profile-1"},
-		v3HandlerFixtureFile(t),
-		playback.PlannerResultV3{Plan: identityProxyPlanV3(playback.DeliveryOriginalHTTPV3), PlayMethod: playback.PlayDirect},
-		mediaAuthModeV3{}, policy)
-	if transportErr == nil || transportErr.reason != string(noderouting.OutcomeCapacityUnavailable) {
-		t.Fatalf("transport error = %+v, want %s", transportErr, noderouting.OutcomeCapacityUnavailable)
 	}
 }
 

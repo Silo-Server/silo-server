@@ -228,13 +228,6 @@ func (p *Payload) checkDeviceSig(env Envelope, purpose Purpose) error {
 	return nil
 }
 
-// KeyBody is the body of the routes where the signing person key travels
-// beside its envelope: enroll and app-code redeem.
-type KeyBody struct {
-	PersonKey string   `json:"person_key"`
-	Message   Envelope `json:"message"`
-}
-
 // ParseKeyBody decodes a body of exactly person_key and message and checks
 // the message's shape for the purpose.
 func ParseKeyBody(data []byte, purpose Purpose) (PublicKey, Envelope, error) {

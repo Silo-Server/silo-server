@@ -21,10 +21,8 @@ type languageTextProvider struct {
 	requested []string
 }
 
-func (p *languageTextProvider) Slug() string       { return p.slug }
-func (p *languageTextProvider) Name() string       { return p.slug }
-func (p *languageTextProvider) ForTypes() []string { return p.types }
-
+func (p *languageTextProvider) Slug() string { return p.slug }
+func (p *languageTextProvider) Name() string { return p.slug }
 func (p *languageTextProvider) record(language string) error {
 	p.mu.Lock()
 	defer p.mu.Unlock()

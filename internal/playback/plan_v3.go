@@ -1802,15 +1802,6 @@ func ladderRungPublishableV3(rung ladderRungV3, source SourceDescriptorV3) bool 
 	return source.BitrateKbps > 0 && rung.BitrateKbps < source.BitrateKbps
 }
 
-func SortedTransformationNamesV3(values []TransformationV3) []string {
-	result := make([]string, 0, len(values))
-	for _, v := range values {
-		result = append(result, v.Name)
-	}
-	sort.Strings(result)
-	return result
-}
-
 func deliveryAvailableV3(request StartRequestV3, deliveryClass string) bool {
 	capability, ok := request.ClientPlaybackContext.Deliveries[deliveryClass]
 	if !ok {

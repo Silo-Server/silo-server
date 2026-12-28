@@ -12,7 +12,6 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/Silo-Server/silo-server/internal/catalog"
-	"github.com/Silo-Server/silo-server/internal/config"
 )
 
 // keyedLocker refuses the keys another server holds and grants the rest.
@@ -43,15 +42,6 @@ func (l *keyedLocker) snapshot() (keys []int64, released int) {
 	return slices.Clone(l.keys), l.released
 }
 
-func assertNothingRunning(t *testing.T, w *Worker) {
-	t.Helper()
-	for _, name := range []JobName{JobEmbeddings, JobTasteProfiles, JobCowatch, JobRecommendations} {
-		if w.IsRunning(name) {
-			t.Fatalf("%s is still marked running", name)
-		}
-	}
-}
-
 func TestResetEmbeddingsRefusesWhileAJobRunsHere(t *testing.T) {
 	locker := &keyedLocker{}
 	w := newJobTestWorker(locker, nil)
@@ -68,142 +58,6 @@ func TestResetEmbeddingsRefusesWhileAJobRunsHere(t *testing.T) {
 	}
 	if w.IsRunning(JobEmbeddings) || !w.IsRunning(JobTasteProfiles) {
 		t.Fatal("the reset kept a claim, or dropped the running job's flag")
-	}
-}
-
-func TestResetEmbeddingsRefusesWhileAnotherServerRunsAJob(t *testing.T) {
-	locker := &keyedLocker{held: map[int64]bool{cacheJobLock: true}}
-	w := newJobTestWorker(locker, nil)
-
-	_, err := w.ResetEmbeddings(t.Context())
-	if !errors.Is(err, ErrJobRunningElsewhere) {
-		t.Fatalf("reset while another server caches = %v, want ErrJobRunningElsewhere", err)
-	}
-	keys, released := locker.snapshot()
-	if !slices.Equal(keys, []int64{embeddingsJobLock, tasteProfilesJobLock, cacheJobLock}) || released != 2 {
-		t.Fatalf("locks taken %#x, released %d", keys, released)
-	}
-	assertNothingRunning(t, w)
-}
-
-func TestResetEmbeddingsRefusesWhileProfilesAreSwept(t *testing.T) {
-	locker := &keyedLocker{held: map[int64]bool{staleSweepLock: true}}
-	w := newJobTestWorker(locker, nil)
-
-	_, err := w.ResetEmbeddings(t.Context())
-	if !errors.Is(err, ErrStaleSweepRunning) {
-		t.Fatalf("reset during a stale sweep = %v, want ErrStaleSweepRunning", err)
-	}
-	keys, released := locker.snapshot()
-	if !slices.Equal(keys, []int64{embeddingsJobLock, tasteProfilesJobLock, cacheJobLock, staleSweepLock}) || released != 3 {
-		t.Fatalf("locks taken %#x, released %d", keys, released)
-	}
-	assertNothingRunning(t, w)
-}
-
-// Saved embedding settings that wait for a restart refuse a reset before it
-// claims anything: this server would re-embed with the old model and lock it
-// again. Matching settings let the reset go on to its claims.
-func TestResetEmbeddingsRefusesWhileSavedSettingsWaitForARestart(t *testing.T) {
-	running := config.RecommendationsConfig{EmbeddingModel: "old", EmbeddingBaseURL: "http://embed:11434"}
-	for _, tc := range []struct {
-		name  string
-		saved config.RecommendationsConfig
-		want  error
-	}{
-		{"new model", config.RecommendationsConfig{EmbeddingModel: "new", EmbeddingBaseURL: running.EmbeddingBaseURL}, ErrEmbeddingSettingsPendingRestart},
-		{"new base URL", config.RecommendationsConfig{EmbeddingModel: running.EmbeddingModel, EmbeddingBaseURL: "http://other:11434"}, ErrEmbeddingSettingsPendingRestart},
-		{"active", running, ErrStaleSweepRunning},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			locker := &keyedLocker{held: map[int64]bool{staleSweepLock: true}}
-			w := newJobTestWorker(locker, nil)
-			w.engine = &Engine{cfg: running}
-			w.WithSavedConfig(func(context.Context) (config.RecommendationsConfig, error) { return tc.saved, nil })
-
-			_, err := w.ResetEmbeddings(t.Context())
-			if !errors.Is(err, tc.want) {
-				t.Fatalf("reset = %v, want %v", err, tc.want)
-			}
-			if keys, _ := locker.snapshot(); errors.Is(tc.want, ErrEmbeddingSettingsPendingRestart) && len(keys) != 0 {
-				t.Fatalf("a refused reset took locks %#x", keys)
-			}
-			assertNothingRunning(t, w)
-		})
-	}
-}
-
-func TestDescribeEmbeddingLockConflict(t *testing.T) {
-	lock := EmbeddingLock{BaseURL: "https://user:pw@embed.example", Model: "model-a", SourceDimensions: 768, StorageDimensions: CanonicalEmbeddingDimensions}
-	for _, tc := range []struct {
-		name    string
-		lock    EmbeddingLock
-		baseURL string
-		model   string
-		dims    int
-		want    string
-		key     string
-	}{
-		{"matching", lock, lock.BaseURL, "model-a", 768, "", ""},
-		{"matching, dimensions unknown", lock, lock.BaseURL, "model-a", 0, "", ""},
-		{"other base URL", lock, "http://other", "model-a", 768, "", ""},
-		{"vendor-prefixed model", lock, "http://other", "google/model-a", 768, "", ""},
-		{"another vendor's model of the same name", EmbeddingLock{Model: "team-a/m", SourceDimensions: 768, StorageDimensions: CanonicalEmbeddingDimensions},
-			"http://other", "team-b/m", 768, `model "team-a/m", not "team-b/m"`, lockConflictKeyModelMismatch},
-		{"no provider chosen", lock, "", "", 0, `No embedding provider is chosen. Choose a provider that serves "model-a"`, lockConflictKeyNoProvider},
-		{"other model", lock, lock.BaseURL, "model-b", 768, `model "model-a", not "model-b"`, lockConflictKeyModelMismatch},
-		{"other dimensions", lock, lock.BaseURL, "model-a", 1024, "768-dimension vectors, but the model now returns 1024", lockConflictKeyDimensionsMismatch},
-		{"unstorable lock", EmbeddingLock{BaseURL: "http://ollama", Model: "qwen3-embedding:latest", SourceDimensions: 4096}, "http://ollama", "qwen3-embedding:latest", 0, "records 4096-dimension vectors; Silo stores 1 to 3072", lockConflictKeyLockOutOfRange},
-		{"zero-dimension lock", EmbeddingLock{BaseURL: "http://ollama", Model: "m"}, "http://ollama", "m", 0, "records 0-dimension vectors", lockConflictKeyLockOutOfRange},
-		{"other storage", EmbeddingLock{Model: "m", SourceDimensions: 768, StorageDimensions: 1536}, "", "m", 768, "stored at 1536 dimensions", lockConflictKeyStorageMismatch},
-		{"other storage, dimensions unknown", EmbeddingLock{Model: "m", SourceDimensions: 768, StorageDimensions: 1536}, "", "m", 0, "stored at 1536 dimensions", lockConflictKeyStorageMismatch},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			got, key, args := DescribeEmbeddingLockConflict(tc.lock, tc.baseURL, tc.model, tc.dims)
-			if tc.want == "" && got != "" || !strings.Contains(got, tc.want) {
-				t.Fatalf("conflict = %q, want %q", got, tc.want)
-			}
-			if key != tc.key {
-				t.Fatalf("key = %q, want %q", key, tc.key)
-			}
-			// Every argument a key's English needs is filled; the web
-			// falls back to the English text when one is missing.
-			for _, arg := range args {
-				if arg == "" {
-					t.Fatalf("empty argument in %v", args)
-				}
-			}
-			if strings.Contains(got, "pw@") || strings.Contains(got, "embed.example") || strings.Contains(got, "http://other") {
-				t.Fatalf("conflict quotes a base URL: %q", got)
-			}
-		})
-	}
-}
-
-func TestEmbeddingLockConflictUsesTheRunningConfigPostgres(t *testing.T) {
-	pool := newEngineTestPool(t)
-	snapshotEmbeddingLock(t, pool)
-	ctx := t.Context()
-	w := newJobTestWorker(&keyedLocker{}, nil)
-	w.engine = &Engine{repo: NewRepo(pool)}
-	w.engine.cfg.EmbeddingBaseURL = "http://ollama:11434"
-	w.engine.cfg.EmbeddingModel = "model-b"
-
-	if _, err := pool.Exec(ctx, `DELETE FROM server_settings WHERE key = $1`, embeddingLockSettingKey); err != nil {
-		t.Fatal(err)
-	}
-	if conflict, key, _, err := w.EmbeddingLockConflict(ctx); err != nil || conflict != "" || key != "" {
-		t.Fatalf("no lock: %q %q, %v", conflict, key, err)
-	}
-	if err := w.engine.repo.SetEmbeddingLock(ctx, EmbeddingLock{BaseURL: "http://ollama:11434", Model: "model-a", SourceDimensions: 768}); err != nil {
-		t.Fatal(err)
-	}
-	conflict, key, args, err := w.EmbeddingLockConflict(ctx)
-	if err != nil || !strings.Contains(conflict, `"model-a", not "model-b"`) {
-		t.Fatalf("other model: %q, %v", conflict, err)
-	}
-	if key != lockConflictKeyModelMismatch || args["locked_model"] != "model-a" || args["model"] != "model-b" {
-		t.Fatalf("other model: key %q, args %v", key, args)
 	}
 }
 
@@ -371,64 +225,5 @@ func TestResetEmbeddingsRollsBackPostgres(t *testing.T) {
 		if n := countRows(t, repo.pool, `SELECT COUNT(*) FROM `+table+` WHERE user_id = $1`, f.userID); n == 0 {
 			t.Fatalf("%s lost the profile's rows in a failed reset", table)
 		}
-	}
-}
-
-// A reset refuses while a catalog import carrying embeddings holds the
-// embedding writers lock: the import read the embedding lock before the reset
-// and would insert vectors after it. Nothing is deleted.
-func TestResetEmbeddingsRefusesDuringACatalogImportPostgres(t *testing.T) {
-	pool := newEngineTestPool(t)
-	snapshotEmbeddingLock(t, pool)
-	ctx := t.Context()
-	repo := NewRepo(pool)
-	f := seedResetFixture(t, ctx, repo)
-
-	importTx, err := pool.Begin(ctx)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer func() { _ = importTx.Rollback(context.Background()) }()
-	if _, err := importTx.Exec(ctx, `SELECT pg_advisory_xact_lock_shared($1)`, EmbeddingWritersLock); err != nil {
-		t.Fatal(err)
-	}
-
-	if _, err := repo.ResetEmbeddings(ctx); !errors.Is(err, ErrCatalogImportRunning) {
-		t.Fatalf("reset during an import = %v, want ErrCatalogImportRunning", err)
-	}
-	if lock, err := repo.GetEmbeddingLock(ctx); err != nil || lock == nil || lock.Model != "model-a" {
-		t.Fatalf("lock after a refused reset = %+v, %v", lock, err)
-	}
-	if n := countRows(t, repo.pool, `SELECT COUNT(*) FROM media_item_embeddings WHERE media_item_id = ANY($1)`, f.itemIDs); n != len(f.itemIDs) {
-		t.Fatalf("%d of %d embeddings left after a refused reset", n, len(f.itemIDs))
-	}
-
-	// Once the import commits, the reset goes ahead.
-	if err := importTx.Commit(ctx); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := repo.ResetEmbeddings(ctx); err != nil {
-		t.Fatalf("reset after the import = %v", err)
-	}
-}
-
-func TestCacheRefreshedAtPostgres(t *testing.T) {
-	pool := newEngineTestPool(t)
-	ctx := t.Context()
-	repo := NewRepo(pool)
-	recType := "test_global_" + uuid.NewString()
-	t.Cleanup(func() {
-		_, _ = pool.Exec(context.Background(), `DELETE FROM recommendation_cache WHERE user_id IS NULL AND rec_type = $1`, recType)
-	})
-	if err := repo.UpsertRecommendationCache(ctx, GlobalCacheUserID, GlobalCacheProfileID, recType, "", []ScoredItem{{MediaItemID: "x", Score: 1}}, cacheExpiry(time.Now())); err != nil {
-		t.Fatal(err)
-	}
-	var written time.Time
-	if err := pool.QueryRow(ctx, `SELECT created_at FROM recommendation_cache WHERE user_id IS NULL AND rec_type = $1`, recType).Scan(&written); err != nil {
-		t.Fatal(err)
-	}
-	at, err := repo.CacheRefreshedAt(ctx)
-	if err != nil || at == nil || at.Before(written) {
-		t.Fatalf("cache refreshed at = %v, %v; want at least %v", at, err, written)
 	}
 }

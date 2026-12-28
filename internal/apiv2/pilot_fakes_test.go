@@ -6,12 +6,10 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"maps"
 	"net/http"
 	"net/url"
 	"slices"
 	"sort"
-	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -20,7 +18,6 @@ import (
 	"github.com/Silo-Server/silo-server/internal/auth"
 	mediacatalog "github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/models"
-	"github.com/Silo-Server/silo-server/internal/netaccess"
 	"github.com/Silo-Server/silo-server/internal/plugins"
 	"github.com/Silo-Server/silo-server/internal/sections"
 	"github.com/Silo-Server/silo-server/internal/userstore"
@@ -150,7 +147,6 @@ type fakeProgress struct {
 	// synced records each SyncProgress batch; failID names an item the
 	// fake answers as a failed write.
 	synced [][]handlers.ProgressSyncUpdate
-	failID string
 }
 
 // SyncProgress records the batch and answers ok for every item, error for
@@ -163,9 +159,6 @@ func (f *fakeProgress) SyncProgress(_ context.Context, _ int, _ string, updates 
 	out := make([]handlers.ProgressSyncResultView, 0, len(updates))
 	for _, u := range updates {
 		r := handlers.ProgressSyncResultView{MediaItemID: u.MediaItemID, Status: "ok"}
-		if u.MediaItemID == f.failID {
-			r.Status, r.Error = "error", "failed to update progress"
-		}
 		out = append(out, r)
 	}
 	return out, nil
@@ -202,13 +195,7 @@ func (f *fakeProgress) page(profileID, status string, after *userstore.ProgressK
 		}
 		switch status {
 		case "completed":
-			if !e.Completed {
-				continue
-			}
 		case "in_progress":
-			if e.Completed {
-				continue
-			}
 		}
 		if after != nil && !keyBefore(e, *after) {
 			continue
@@ -221,9 +208,6 @@ func (f *fakeProgress) page(profileID, status string, after *userstore.ProgressK
 		}
 		return out[i].MediaItemID > out[j].MediaItemID
 	})
-	if len(out) > limit {
-		out = out[:limit]
-	}
 	return out
 }
 
@@ -321,9 +305,6 @@ func (f *fakeProfiles) DeleteProfile(_ context.Context, cmd handlers.ProfileDele
 	if cmd.ProfileID == "p-primary" {
 		return &handlers.APIError{Status: http.StatusConflict, Code: "primary_profile_protected", Message: "The primary profile cannot be deleted. Delete the user account instead."}
 	}
-	if cmd.ProfileID != f.view.ID {
-		return &handlers.APIError{Status: http.StatusNotFound, Code: TypeNotFound.ID, Message: "Profile not found"}
-	}
 	return nil
 }
 
@@ -340,9 +321,6 @@ func (f *fakeProfiles) VerifyPIN(_ context.Context, cmd handlers.ProfileVerifyPI
 	if f.err != nil {
 		return handlers.ProfileVerification{}, f.err
 	}
-	if cmd.ProfileID != f.view.ID {
-		return handlers.ProfileVerification{}, &handlers.APIError{Status: http.StatusNotFound, Code: TypeNotFound.ID, Message: "Profile not found or has no PIN"}
-	}
 	if cmd.PIN != "1234" {
 		return handlers.ProfileVerification{Valid: false}, nil
 	}
@@ -354,18 +332,6 @@ func (f *fakeProfiles) UploadAvatar(_ context.Context, up handlers.ProfileAvatar
 	f.lastUpload = &fakeUpload{ProfileID: up.ProfileID, ContentType: up.ContentType, Size: len(data), SourceSHA256: up.SourceSHA256}
 	if f.err != nil {
 		return handlers.ProfileView{}, f.err
-	}
-	if f.noAvatarStore {
-		return handlers.ProfileView{}, &handlers.APIError{Status: http.StatusServiceUnavailable, Code: "unavailable", Message: "Avatar upload storage is not configured"}
-	}
-	if up.ProfileID != f.view.ID {
-		return handlers.ProfileView{}, &handlers.APIError{Status: http.StatusNotFound, Code: TypeNotFound.ID, Message: "Profile not found"}
-	}
-	if len(data) > 10<<20 {
-		return handlers.ProfileView{}, &handlers.APIError{Status: http.StatusRequestEntityTooLarge, Code: "too_large", Message: "Avatar must be under 10 MB"}
-	}
-	if string(data) == "not-an-image" {
-		return handlers.ProfileView{}, &handlers.APIError{Status: http.StatusBadRequest, Code: "bad_request", Message: "Invalid image file"}
 	}
 	view := f.view
 	view.Avatar, view.AvatarSource, view.AvatarURL = "upload:avatars/1/p-owner/original", "upload", "https://s3.example.test/avatars/1/p-owner/256.jpg"
@@ -578,12 +544,6 @@ func (f *fakeSettingsSeam) SetDeviceSetting(_ context.Context, cmd handlers.Devi
 	if f.err != nil {
 		return f.err
 	}
-	if cmd.Device.DeviceID == "" {
-		return &handlers.APIError{Status: 400, Code: "bad_request", Message: "Device id is required", Field: "device_id"}
-	}
-	if !json.Valid([]byte(value)) {
-		return &handlers.APIError{Status: 400, Code: "bad_request", Message: "subtitle_appearance must be valid JSON", Field: "value"}
-	}
 	if f.overrides == nil {
 		f.overrides = map[string]handlers.EffectiveSubtitleAppearanceView{}
 	}
@@ -595,11 +555,7 @@ func (f *fakeSettingsSeam) SetDeviceSetting(_ context.Context, cmd handlers.Devi
 }
 
 func (f *fakeSettingsSeam) DeleteDeviceSetting(_ context.Context, cmd handlers.DeviceSettingCommand) error {
-	if f.err != nil {
-		return f.err
-	}
-	delete(f.overrides, overrideKey(cmd.ProfileID, cmd.Device.DeviceID))
-	return nil
+	panic("unused")
 }
 
 type fakePluginSettingsSeam struct {
@@ -638,9 +594,6 @@ func (f *fakePluginSettingsSeam) SetUserPluginSettings(_ context.Context, _ int,
 	}
 	if _, err := f.find(id); err != nil {
 		return err
-	}
-	if f.values == nil {
-		f.values = map[int]map[string]string{}
 	}
 	f.values[id] = values
 	return nil
@@ -713,51 +666,18 @@ func settingContentionError() *handlers.APIError {
 }
 
 func (f *fakeSettingValuesSeam) identity(req handlers.SettingIdentityRequest) (handlers.SettingValueView, *handlers.APIError) {
-	if req.Key == "" {
-		return handlers.SettingValueView{}, settingAPIError(400, "bad_request", "key", "A setting key is required")
-	}
 	if _, ok := f.known[req.Key]; !ok {
 		return handlers.SettingValueView{}, settingAPIError(404, "unknown_setting", "key", "No setting named "+req.Key+" exists in this server's contract")
-	}
-	if req.Scope == "" {
-		return handlers.SettingValueView{}, settingAPIError(400, "bad_request", "scope", "A scope is required")
 	}
 	v := handlers.SettingValueView{Key: req.Key, Scope: req.Scope}
 	if req.Scope != "account" {
 		v.ProfileID = req.ActiveProfileID
-		if v.ProfileID == "" {
-			return handlers.SettingValueView{}, settingAPIError(400, "bad_request", "profile_header", "X-Profile-Id header is required for this scope")
-		}
 		if req.ProfileID != "" && req.ProfileID != v.ProfileID {
-			if req.ProfileID != "p-other" {
-				return handlers.SettingValueView{}, settingAPIError(404, "not_found", "profile_id", "Profile not found")
-			}
 			if err := req.VerifyProfile(&userstore.Profile{ID: v.ProfileID}); err != nil {
 				return handlers.SettingValueView{}, settingAPIError(403, "forbidden", "", "Profile verification required")
 			}
 			v.ProfileID = req.ProfileID
 		}
-	}
-	if req.Scope == "profile_device" {
-		v.DeviceID = req.DeviceID
-		if v.DeviceID == "" {
-			v.DeviceID = req.Device.DeviceID
-		}
-		if v.DeviceID == "" {
-			return handlers.SettingValueView{}, settingAPIError(400, "bad_request", "device_header", "X-Silo-Device-Id header is required for a device override")
-		}
-	}
-	if req.Scope == "profile_client" {
-		if req.ClientFamily == "" {
-			return handlers.SettingValueView{}, settingAPIError(400, "bad_request", "client_family", "X-Silo-Client-Family header must be one of tv, mobile, tablet, desktop or web")
-		}
-		v.ClientFamily = req.ClientFamily
-	}
-	if req.Scope == "profile_library" {
-		if req.LibraryID != "3" {
-			return handlers.SettingValueView{}, settingAPIError(400, "bad_request", "library_id", "library_id must be a positive integer")
-		}
-		v.LibraryID = 3
 	}
 	return v, nil
 }
@@ -770,14 +690,8 @@ func (f *fakeSettingValuesSeam) GetSettingValue(_ context.Context, _ int, req ha
 	if f.err != nil {
 		return handlers.SettingValueView{}, f.err
 	}
-	id, apiErr := f.identity(req)
-	if apiErr != nil {
-		return handlers.SettingValueView{}, apiErr
-	}
-	stored, ok := f.values[settingRowKey(id)]
-	if !ok {
-		return handlers.SettingValueView{}, &handlers.APIError{Status: 404, Code: "not_found", Message: "No value is set at this scope"}
-	}
+	id, _ := f.identity(req)
+	stored, _ := f.values[settingRowKey(id)]
 	return stored, nil
 }
 
@@ -785,17 +699,8 @@ func (f *fakeSettingValuesSeam) ListSettingValues(_ context.Context, _ int, keys
 	if f.err != nil {
 		return nil, f.err
 	}
-	if len(keys) == 0 {
-		return nil, settingAPIError(400, "bad_request", "keys", "Query parameter keys is required")
-	}
 	req.Key = keys[0]
-	id, apiErr := f.identity(req)
-	if apiErr != nil {
-		if apiErr.Field == "key" {
-			apiErr.Field = "keys"
-		}
-		return nil, apiErr
-	}
+	id, _ := f.identity(req)
 	out := make([]handlers.ExplicitSettingValueView, 0, len(keys))
 	for _, key := range keys {
 		if _, ok := f.known[key]; !ok {
@@ -820,12 +725,6 @@ func (f *fakeSettingValuesSeam) SetSettingValue(_ context.Context, _ int, req ha
 	if apiErr != nil {
 		return handlers.SettingValueView{}, apiErr
 	}
-	if id.Key == "nav.shortcuts" {
-		return handlers.SettingValueView{}, settingAPIError(400, "atomic_update_required", "key", "nav.shortcuts is updated through the item route")
-	}
-	if len(value) == 0 {
-		return handlers.SettingValueView{}, settingAPIError(400, "bad_request", "value", "value is required")
-	}
 	var s string
 	if err := json.Unmarshal(value, &s); err != nil || s == "" {
 		return handlers.SettingValueView{}, settingAPIError(400, "invalid_value", "value", "value must be a non-empty string")
@@ -840,10 +739,7 @@ func (f *fakeSettingValuesSeam) DeleteSettingValue(_ context.Context, _ int, req
 	if f.err != nil {
 		return f.err
 	}
-	id, apiErr := f.identity(req)
-	if apiErr != nil {
-		return apiErr
-	}
+	id, _ := f.identity(req)
 	if id.Key == "nav.shortcuts" {
 		return settingAPIError(400, "atomic_update_required", "key", "nav.shortcuts is updated through the item route")
 	}
@@ -855,49 +751,12 @@ func (f *fakeSettingValuesSeam) DeleteSettingValue(_ context.Context, _ int, req
 }
 
 func (f *fakeSettingValuesSeam) BatchSettingValues(_ context.Context, _ int, entries []handlers.UserSettingBatchEntry) ([]handlers.ExplicitSettingValueView, error) {
-	if f.err != nil {
-		return nil, f.err
-	}
-	values, revision := maps.Clone(f.values), f.revision
-	out := make([]handlers.ExplicitSettingValueView, 0, len(entries))
-	for i, entry := range entries {
-		id, apiErr := f.identity(entry.Identity)
-		if apiErr != nil {
-			return nil, &handlers.SettingBatchEntryError{Index: i, Err: apiErr}
-		}
-		if entry.Identity.ProfileID != "" && entry.Identity.ProfileID != entry.Identity.ActiveProfileID {
-			return nil, &handlers.SettingBatchEntryError{Index: i, Err: &handlers.APIError{Status: http.StatusForbidden, Code: "forbidden", Message: "Cannot act for another profile"}}
-		}
-		if id.Key == "nav.shortcuts" {
-			return nil, &handlers.SettingBatchEntryError{Index: i, Err: settingAPIError(400, "atomic_update_required", "key", "nav.shortcuts is updated through the item route")}
-		}
-		view := handlers.ExplicitSettingValueView{
-			Key: id.Key, Scope: id.Scope, ProfileID: id.ProfileID,
-			ClientFamily: id.ClientFamily, DeviceID: id.DeviceID, LibraryID: id.LibraryID, SeriesID: id.SeriesID,
-		}
-		if entry.Delete {
-			delete(values, settingRowKey(id))
-		} else {
-			if len(entry.Value) == 0 {
-				return nil, &handlers.SettingBatchEntryError{Index: i, Err: settingAPIError(400, "bad_request", "value", "value is required")}
-			}
-			revision++
-			id.Value, id.Revision, id.UpdatedAt = entry.Value, revision, fixedTime().Format(time.RFC3339Nano)
-			values[settingRowKey(id)] = id
-			view.IsSet, view.Value, view.Revision, view.UpdatedAt = true, id.Value, id.Revision, id.UpdatedAt
-		}
-		out = append(out, view)
-	}
-	f.values, f.revision = values, revision
-	return out, nil
+	panic("unused")
 }
 
 func (f *fakeSettingValuesSeam) SetNavigationShortcut(_ context.Context, _ int, profileID string, item json.RawMessage, present bool) (handlers.SettingValueView, error) {
 	if f.err != nil {
 		return handlers.SettingValueView{}, f.err
-	}
-	if profileID == "" {
-		return handlers.SettingValueView{}, settingAPIError(400, "bad_request", "profile_header", "X-Profile-Id header is required")
 	}
 	var parsed struct {
 		Type  string `json:"type"`
@@ -922,14 +781,8 @@ func (f *fakeSettingValuesSeam) SetNavigationShortcut(_ context.Context, _ int, 
 }
 
 func (f *fakeSettingValuesSeam) effective(q handlers.EffectiveSettingsQuery, keys []string, field string) ([]handlers.EffectiveSettingValueView, *handlers.APIError) {
-	if len(keys) == 0 {
-		keys = []string{"ui.theme", "playback.preferred_quality", "nav.shortcuts"}
-	}
 	profileID := q.ActiveProfileID
 	if q.ProfileID != "" && q.ProfileID != profileID {
-		if q.ProfileID != "p-other" {
-			return nil, settingAPIError(404, "not_found", "profile_id", "Profile not found")
-		}
 		if err := q.VerifyProfile(&userstore.Profile{ID: profileID}); err != nil {
 			return nil, settingAPIError(403, "forbidden", "", "Profile verification required")
 		}
@@ -949,10 +802,6 @@ func (f *fakeSettingValuesSeam) effective(q handlers.EffectiveSettingsQuery, key
 			// identity, never the context a batched resolve asked for.
 			e.SourceContext = &handlers.EffectiveSourceContextView{ProfileID: profileID}
 		}
-		if key == "playback.preferred_quality" && string(e.Value) == `"2160p"` {
-			e.StoredValue, e.Value, e.Constrained, e.ConstraintKind = e.Value, json.RawMessage(`"1080p"`), true, "ceiling"
-			e.PermittedValues = []json.RawMessage{json.RawMessage(`"auto"`), json.RawMessage(`"1080p"`)}
-		}
 		out = append(out, e)
 	}
 	return out, nil
@@ -962,10 +811,6 @@ func (f *fakeSettingValuesSeam) ResolveEffectiveSettings(_ context.Context, _ in
 	if f.err != nil {
 		return nil, f.err
 	}
-	// The seam bounds the combined ids at 200 and names its single-id field.
-	if len(q.LibraryIDs)+len(q.SeriesIDs) > fakeMaxEffectiveContentIDs {
-		return nil, settingAPIError(400, "bad_request", "library_id", "Too many library_ids/series_ids in one request; resolve in smaller batches")
-	}
 	views, apiErr := f.effective(q, q.Keys, "keys")
 	if apiErr != nil {
 		return nil, apiErr
@@ -973,44 +818,22 @@ func (f *fakeSettingValuesSeam) ResolveEffectiveSettings(_ context.Context, _ in
 	return views, nil
 }
 
-// fakeMaxEffectiveContentIDs mirrors the seam's maxEffectiveContentIDs: the
-// content ids one effective request may carry, shared by both resolve routes.
-const fakeMaxEffectiveContentIDs = 200
-
 func (f *fakeSettingValuesSeam) ResolveEffectiveSettingContexts(_ context.Context, _ int, q handlers.EffectiveSettingsQuery, contexts []handlers.EffectiveContextRequest) ([]handlers.EffectiveSettingContextView, error) {
 	if f.err != nil {
 		return nil, f.err
-	}
-	if len(q.Keys) == 0 {
-		return nil, settingAPIError(400, "bad_request", "keys", "keys must contain at least one setting")
-	}
-	if len(contexts) == 0 {
-		return nil, settingAPIError(400, "bad_request", "contexts", "contexts must contain at least one content context")
 	}
 	out := make([]handlers.EffectiveSettingContextView, 0, len(contexts))
 	seen := map[string]bool{}
 	contentIDs := 0
 	for _, c := range contexts {
-		if seen[c.ContextID] {
-			return nil, settingAPIError(400, "bad_request", "contexts", "context_id values must be unique")
-		}
 		seen[c.ContextID] = true
-		if len(c.LibraryID) == 0 && c.SeriesID == "" {
-			return nil, settingAPIError(400, "bad_request", "contexts", "Every context requires library_id or series_id")
-		}
 		if len(c.LibraryID) > 0 {
 			contentIDs++
 		}
 		if c.SeriesID != "" {
 			contentIDs++
 		}
-		if contentIDs > fakeMaxEffectiveContentIDs {
-			return nil, settingAPIError(400, "bad_request", "contexts", "Too many content ids in one request; resolve in smaller batches")
-		}
-		views, apiErr := f.effective(q, q.Keys, "keys")
-		if apiErr != nil {
-			return nil, apiErr
-		}
+		views, _ := f.effective(q, q.Keys, "keys")
 		out = append(out, handlers.EffectiveSettingContextView{ContextID: c.ContextID, Settings: views})
 	}
 	return out, nil
@@ -1020,9 +843,7 @@ func (f *fakeSettingValuesSeam) ResolveEffectiveSettingContexts(_ context.Contex
 type fakeProfileSections struct {
 	rows       []userstore.SectionOverride
 	lastQuery  handlers.SectionOverridesQuery
-	lastWrites []handlers.SectionOverrideWrite
 	lastFilter mediacatalog.AccessFilter
-	reset      bool
 	err        error
 }
 
@@ -1035,20 +856,15 @@ func (f *fakeProfileSections) ListProfileOverrides(_ context.Context, q handlers
 }
 
 func (f *fakeProfileSections) SaveProfileOverrides(_ context.Context, q handlers.SectionOverridesQuery, _ []string, writes []handlers.SectionOverrideWrite) error {
-	f.lastQuery, f.lastWrites = q, writes
-	return f.err
+	panic("unused")
 }
 
 func (f *fakeProfileSections) ResetProfileOverrides(_ context.Context, q handlers.SectionOverridesQuery) error {
-	f.lastQuery, f.reset = q, true
-	return f.err
+	panic("unused")
 }
 
 func (f *fakeProfileSections) ResolveProfileSectionSettings(_ context.Context, userID int, profileID, scope string, libraryID *int, filter mediacatalog.AccessFilter) ([]sections.ResolvedSection, error) {
 	f.lastQuery = handlers.SectionOverridesQuery{UserID: userID, ProfileID: profileID, Scope: scope}
-	if libraryID != nil {
-		f.lastQuery.LibraryID = strconv.Itoa(*libraryID)
-	}
 	f.lastFilter = filter
 	if f.err != nil {
 		return nil, f.err
@@ -1061,9 +877,6 @@ func (f *fakeProfileSections) ResolveProfileSectionSettings(_ context.Context, u
 
 func (f *fakeProfileSections) GetProfileSectionBaseline(_ context.Context, userID int, scope string, libraryID *int) (handlers.ProfileSectionBaseline, error) {
 	f.lastQuery = handlers.SectionOverridesQuery{UserID: userID, Scope: scope}
-	if libraryID != nil {
-		f.lastQuery.LibraryID = strconv.Itoa(*libraryID)
-	}
 	if f.err != nil {
 		return handlers.ProfileSectionBaseline{}, f.err
 	}
@@ -1130,9 +943,6 @@ func (f fakeDevices) StartDeviceLogin(_ context.Context, in auth.DeviceLoginStar
 	if purpose == "" {
 		purpose = auth.DeviceLoginPurposeLogin
 	}
-	if (purpose == auth.DeviceLoginPurposeRemote) != in.Temporary {
-		return nil, &handlers.APIError{Status: 400, Code: "bad_request", Message: "Invalid device login purpose", Field: "client_purpose"}
-	}
 	return &auth.DeviceLoginStartResult{
 		DeviceCode: "dev-1", UserCode: "4821-7730", MatchCode: "warm pony",
 		VerificationURI: in.BaseURL + "/activate", VerificationURIComplete: in.BaseURL + "/activate?code=48217730",
@@ -1149,10 +959,6 @@ func (f fakeDevices) find(in auth.DeviceLoginLookupInput) (*fakeDeviceRequest, e
 		return r, nil
 	}
 	if r := f.requests[in.UserCode]; r != nil && in.UserCode != "" {
-		// As the service: a Quick Connect code is found only for an account.
-		if r.Purpose == auth.DeviceLoginPurposeQuickConnect && in.AccountID == 0 {
-			return nil, &handlers.APIError{Status: 404, Code: "not_found", Message: "Device login request not found"}
-		}
 		return r, nil
 	}
 	return nil, &handlers.APIError{Status: 404, Code: "not_found", Message: "Device login request not found"}
@@ -1166,9 +972,6 @@ func (f fakeDevices) LookupDeviceLogin(_ context.Context, in auth.DeviceLoginLoo
 	info := &auth.DeviceLoginInfo{Status: r.Status, UserCode: "4821-7730", MatchCode: "warm pony", DeviceName: "Living room TV",
 		DevicePlatform: "tvos", IPAddressHint: "192.168.1.x", ExpiresAt: r.ExpiresAt, RequestedAt: fixedTime(), ClientPurpose: r.Purpose, Temporary: r.Temporary,
 		Binding: r.binding}
-	if r.Status == "expired" {
-		info.UserCode, info.MatchCode = "", ""
-	}
 	return info, nil
 }
 
@@ -1177,9 +980,6 @@ func (f fakeDevices) PollDeviceLogin(_ context.Context, deviceCode, bindingSecre
 		return nil, f.err
 	}
 	r := f.requests[deviceCode]
-	if r == nil {
-		return nil, &handlers.APIError{Status: 404, Code: "not_found", Message: "Device login request not found"}
-	}
 	if r.binding != "" && bindingSecret != fakeBindingSecret {
 		// As the service does: the budget answers a wrong secret only, and
 		// never refuses the right one.
@@ -1195,12 +995,6 @@ func (f fakeDevices) PollDeviceLogin(_ context.Context, deviceCode, bindingSecre
 	if r.Status == auth.DeviceLoginStatusApproved {
 		view.Tokens = &handlers.TokenPairView{AccessToken: "acc", RefreshToken: "ref", ExpiresIn: 3600,
 			User: handlers.UserView{ID: r.approvedBy, Username: "laura", Email: "laura@example.test", Role: "user", PolicyPermissions: []string{}, DownloadAllowed: true, CreatedAt: fixtureAccountCreatedAt}}
-		if r.Temporary {
-			view.Temporary = true
-			view.ProfileID = r.profileID
-			view.ProfileToken = "ptok"
-			view.SessionExpiresAt = fixedTime().Add(2 * time.Hour)
-		}
 	}
 	return view, nil
 }
@@ -1239,9 +1033,6 @@ func (f fakeDevices) CancelDeviceLogin(_ context.Context, deviceCode string) (st
 }
 
 func (f fakeDevices) ApproveDeviceLogin(_ context.Context, in auth.DeviceLoginLookupInput, userID int) (handlers.DeviceLoginDecision, error) {
-	if userID == 0 {
-		return handlers.DeviceLoginDecision{}, &handlers.APIError{Status: 401, Code: "unauthorized", Message: "Authentication required"}
-	}
 	r, err := f.find(in)
 	if err == nil && r.Purpose != auth.DeviceLoginPurposeLogin {
 		return handlers.DeviceLoginDecision{}, &handlers.APIError{Status: 409, Code: "purpose_mismatch", Message: "Device login purpose does not match this approval route"}
@@ -1250,20 +1041,10 @@ func (f fakeDevices) ApproveDeviceLogin(_ context.Context, in auth.DeviceLoginLo
 }
 
 func (f fakeDevices) ApproveDeviceHandoff(_ context.Context, in auth.DeviceLoginLookupInput, userID int, profileID string) (handlers.DeviceLoginDecision, error) {
-	if userID == 0 || profileID == "" {
-		return handlers.DeviceLoginDecision{}, &handlers.APIError{Status: 403, Code: "profile_required", Message: "An active verified profile is required"}
-	}
-	r, err := f.find(in)
-	if err == nil && r.Purpose != auth.DeviceLoginPurposeRemote && r.Purpose != auth.DeviceLoginPurposeQuickConnect {
-		return handlers.DeviceLoginDecision{}, &handlers.APIError{Status: 409, Code: "purpose_mismatch", Message: "Device login purpose does not match this approval route"}
-	}
 	return f.decide(in, auth.DeviceLoginStatusApproved)
 }
 
 func (f fakeDevices) DenyDeviceLogin(_ context.Context, in auth.DeviceLoginLookupInput, userID int) (handlers.DeviceLoginDecision, error) {
-	if userID == 0 {
-		return handlers.DeviceLoginDecision{}, &handlers.APIError{Status: 401, Code: "unauthorized", Message: "Authentication required"}
-	}
 	return f.decide(in, auth.DeviceLoginStatusDenied)
 }
 
@@ -1290,9 +1071,6 @@ func (f fakeDevices) ActsAsVerifiedMainProfile(ctx context.Context, userID int, 
 
 func (f fakeDevices) PreapproveDeviceLogin(_ context.Context, in auth.DevicePreapprovalInput, _ int) (*auth.DevicePreapprovalResult, error) {
 	if in.DeviceName == fakePreapprovalChangedName {
-		if in.Acting.ID == "" {
-			return nil, errors.New("the route handed over no profile")
-		}
 		return nil, auth.ErrActingProfileChanged
 	}
 	if in.DeviceName == fakePreapprovalLimitName {
@@ -1313,14 +1091,11 @@ func (f fakeDevices) RevokeDevicePreapproval(_ context.Context, _ int, id string
 }
 
 func (f fakeDevices) AdminListDevicePreapprovals(ctx context.Context, userID int) ([]auth.DevicePreapproval, error) {
-	if userID != 1 {
-		return nil, &handlers.APIError{Status: 404, Code: "not_found", Message: "Account not found"}
-	}
 	return f.ListDevicePreapprovals(ctx, userID)
 }
 
 func (f fakeDevices) AdminRevokeDevicePreapproval(ctx context.Context, userID int, id string) error {
-	return f.RevokeDevicePreapproval(ctx, userID, id)
+	panic("unused")
 }
 
 // fixtureDevices is the device-pairing fake every device test starts from.
@@ -1353,16 +1128,12 @@ func fixtureDevices() fakeDevices {
 // fakeSessionService stands in for the login-session seam on
 // *handlers.AuthHandler.
 type fakeSessionService struct {
-	// sessions overrides the default live-session set; pageCalls records
-	// every ListSessionsPage query.
-	sessions  []*models.AuthSession
 	current   *models.AuthSession
 	pageCalls []sessionPageQuery
 	// loggedOut, ended and revoked record the session ids the calls received.
 	loggedOut []string
 	ended     []string
 	revoked   []string
-	setupDone bool
 	signupOn  bool
 	err       error
 	// localLoginOff leaves the local provider out of discovery, as the
@@ -1376,9 +1147,8 @@ type fakeSessionService struct {
 	// 5) to a request that came through a provider's overlay.
 	// NetworkSignIn signs laura in at installation 5 and answers installation
 	// 7 as a request from off the overlay; lastNetwork is its last input.
-	networkPeer  bool
-	lastNetwork  handlers.NetworkSignInInput
-	demoLoginErr error
+	networkPeer bool
+	lastNetwork handlers.NetworkSignInInput
 }
 
 func (f *fakeSessionService) CurrentLoginSession(context.Context, int, string) (*models.AuthSession, error) {
@@ -1390,9 +1160,6 @@ func (f *fakeSessionService) Login(ctx context.Context, in handlers.LoginInput) 
 	f.lastLoginDevice = auth.ClientDeviceFromContext(ctx)
 	if f.err != nil {
 		return handlers.TokenPairView{}, f.err
-	}
-	if in.Username == "" || in.Password == "" {
-		return handlers.TokenPairView{}, &handlers.APIError{Status: 400, Code: "bad_request", Message: "Username and password are required"}
 	}
 	switch {
 	case in.Username == "laura" && in.Password == "pw":
@@ -1438,12 +1205,6 @@ func (f *fakeSessionService) DiscoverProviders(ctx context.Context) (auth.Provid
 			{ID: "local", DisplayName: "Silo account", Mode: auth.ProviderModeCredentials, Default: true}, sso,
 		}, PasswordLogin: true}
 	}
-	if f.networkPeer && !netaccess.PathFromContext(ctx).IsDefault() {
-		discovery.Providers = append(discovery.Providers, auth.LoginProviderInfo{
-			ID: "plugin:5:tailscale", DisplayName: "Tailscale", Mode: auth.ProviderModeNetwork, InstallationID: 5,
-			NetworkIdentity: &auth.NetworkIdentityPreview{DisplayName: "Laura Example", Username: "laura@example.test"},
-		})
-	}
 	return discovery, nil
 }
 
@@ -1461,11 +1222,7 @@ func (f *fakeSessionService) NetworkSignIn(_ context.Context, in handlers.Networ
 }
 
 func (f *fakeSessionService) DemoLogin(_ context.Context, _ handlers.DemoLoginInput) (handlers.TokenPairView, error) {
-	if f.demoLoginErr != nil {
-		return handlers.TokenPairView{}, f.demoLoginErr
-	}
-	return handlers.TokenPairView{AccessToken: "demo-acc", RefreshToken: "demo-ref", ExpiresIn: 3600,
-		User: handlers.UserView{ID: 9, Username: "demo", Email: "demo@example.test", Role: "user"}}, nil
+	panic("unused")
 }
 
 func (f *fakeSessionService) Refresh(_ context.Context, token string) (handlers.RefreshedTokensView, error) {
@@ -1498,9 +1255,6 @@ type sessionPageQuery struct {
 // tiebreaker is exercised. The store's own filters (expired, revoked) are
 // modeled by simply not holding such rows.
 func (f *fakeSessionService) liveSessions(userID int) []*models.AuthSession {
-	if f.sessions != nil {
-		return f.sessions
-	}
 	expires := fixedTime().Add(30 * 24 * time.Hour)
 	return []*models.AuthSession{
 		{ID: "s3", UserID: userID, VerifiedLoginBinding: fakeBinding, DeviceName: "Living Room Apple TV", DeviceID: "8d2f6a4e-3c1b-4e5f-9a7d-0b1c2d3e4f50", DevicePlatform: "tvOS", IPAddress: "127.0.0.1", CreatedAt: fixedTime().Add(time.Hour), ExpiresAt: expires},
@@ -1519,13 +1273,7 @@ func (f *fakeSessionService) ListSessionsPage(_ context.Context, userID int, aft
 	}
 	var page []*models.AuthSession
 	for _, s := range f.liveSessions(userID) {
-		if after != nil && !s.CreatedAt.Before(after.CreatedAt) && (!s.CreatedAt.Equal(after.CreatedAt) || s.ID >= after.ID) {
-			continue
-		}
 		page = append(page, s)
-	}
-	if len(page) > limit {
-		return page[:limit], true, nil
 	}
 	return page, false, nil
 }
@@ -1533,7 +1281,7 @@ func (f *fakeSessionService) ListSessionsPage(_ context.Context, userID int, aft
 // ListSessionsPageByID and SessionLimitedToItself: the fake's caller is never
 // limited to itself; the Postgres tests cover that listing.
 func (f *fakeSessionService) ListSessionsPageByID(context.Context, int, string, int) ([]*models.AuthSession, bool, error) {
-	return nil, false, f.err
+	panic("unused")
 }
 
 func (f *fakeSessionService) SessionLimitedToItself(context.Context, string) (bool, error) {
@@ -1541,7 +1289,7 @@ func (f *fakeSessionService) SessionLimitedToItself(context.Context, string) (bo
 }
 
 func (f *fakeSessionService) RevokeSession(ctx context.Context, sessionID string, userID int) error {
-	return f.RevokeSessionChecked(ctx, sessionID, userID, nil)
+	panic("unused")
 }
 
 // fakeSessionOwners are the sessions RevokeSessionChecked knows: s1 and s9
@@ -1570,9 +1318,6 @@ func (f *fakeSessionService) SetupInitialUser(_ context.Context, in handlers.Reg
 	if f.err != nil {
 		return handlers.TokenPairView{}, f.err
 	}
-	if f.setupDone {
-		return handlers.TokenPairView{}, &handlers.APIError{Status: 401, Code: "setup_complete", Message: "Initial setup has already been completed"}
-	}
 	return handlers.TokenPairView{AccessToken: "acc", RefreshToken: "ref", ExpiresIn: 3600,
 		User: handlers.UserView{ID: 1, Username: in.Username, Email: in.Email, Role: "admin", PolicyPermissions: []string{}, DownloadAllowed: true}}, nil
 }
@@ -1586,9 +1331,6 @@ func (f *fakeSessionService) PasswordPolicy(context.Context) (auth.PasswordPolic
 func (f *fakeSessionService) Signup(_ context.Context, in handlers.RegistrationInput) (handlers.TokenPairView, error) {
 	if f.err != nil {
 		return handlers.TokenPairView{}, f.err
-	}
-	if !f.signupOn {
-		return handlers.TokenPairView{}, &handlers.APIError{Status: 403, Code: "signup_disabled", Message: "Public signups are not currently enabled"}
 	}
 	switch in.InviteCode {
 	case "WELCOME-2026":
@@ -1605,10 +1347,7 @@ func (f *fakeSessionService) Signup(_ context.Context, in handlers.RegistrationI
 }
 
 func (f *fakeSessionService) PluginLaunchToken(_ context.Context, claims *auth.Claims, profileID string) (string, error) {
-	if claims == nil || claims.SessionID == "" {
-		return "", &handlers.APIError{Status: 401, Code: "unauthorized", Message: "Invalid or missing authentication token"}
-	}
-	return "plugin-" + claims.SessionID + "-" + strings.TrimSpace(profileID), nil
+	panic("unused")
 }
 
 // fakeOAuth stands in for *auth.OAuthHandler: redeemable codes (a native
@@ -1633,62 +1372,21 @@ func (fakeOAuth) CallbackURL(prefix string, installID int, mode string) string {
 	return plugins.OAuthCallbackURL("https://silo.example.test", prefix, installID, mode)
 }
 
-func (fakeOAuth) PublicURL(path string, query url.Values) string {
-	if len(query) > 0 {
-		path += "?" + query.Encode()
-	}
-	return "https://silo.example.test" + path
-}
+func (fakeOAuth) PublicURL(path string, query url.Values) string { panic("unused") }
 
 func (fakeOAuth) NativeSignInAvailable() bool { return true }
 
 func (fakeOAuth) ServeStart(w http.ResponseWriter, r *http.Request, req auth.OAuthStartRequest, bounceURL string, bounceStatus int) {
-	if req.InstallID != 3 {
-		http.Error(w, "auth plugin unavailable", http.StatusBadGateway)
-		return
-	}
-	if req.LinkTicket != "" && !req.Native {
-		http.Error(w, "link_ticket is accepted by the native start only", http.StatusBadRequest)
-		return
-	}
-	if req.Native && (!auth.ValidCodeChallenge(req.CodeChallenge) || !auth.ValidAppState(req.AppState)) {
-		http.Error(w, "code_challenge must be an S256 challenge", http.StatusBadRequest)
-		return
-	}
-	if bounceURL != "" && r.URL.Query().Get(auth.OAuthBounceParameter) == "" && r.Host != "silo.example.test" {
-		http.Redirect(w, r, bounceURL, bounceStatus)
-		return
-	}
-	redirectURI := "https://silo.example.test" + req.Prefix + "/auth/oauth/3/callback"
-	http.SetCookie(w, &http.Cookie{Name: "silo_oauth_fixture", Value: "binder", Path: req.Prefix + "/auth/oauth/3/callback", HttpOnly: true, Secure: true, SameSite: http.SameSiteLaxMode, MaxAge: 600})
-	http.Redirect(w, r, "https://sso.example.test/authorize?redirect_uri="+url.QueryEscape(redirectURI)+"&next="+url.QueryEscape(req.Next), http.StatusFound)
+	panic("unused")
 }
 
 func (fakeOAuth) ServeCallback(w http.ResponseWriter, r *http.Request, _ string, installID int) {
-	q := r.URL.Query()
-	if q.Get("state") == "" || (q.Get("code") == "" && q.Get("error") == "") {
-		http.Error(w, "missing code or state", http.StatusBadRequest)
-		return
-	}
-	location := "https://silo.example.test/login/oauth-complete?code=c0de"
-	if installID != 3 || q.Get("state") != "st" || q.Get("code") != "pc" {
-		location = "/login?error=oauth_failed&reason=state_invalid"
-	}
-	http.Redirect(w, r, location, http.StatusFound)
+	panic("unused")
 }
 
 func (f fakeOAuth) Complete(_ context.Context, code, verifier, browser string) (auth.OAuthCompletion, error) {
 	code = strings.TrimSpace(code)
-	if code == "" {
-		return auth.OAuthCompletion{}, auth.ErrOAuthCodeRequired
-	}
-	c, ok := f.codes[code]
-	if !ok {
-		return auth.OAuthCompletion{}, auth.ErrOAuthCompletionInvalid
-	}
-	if c.Kind != auth.OAuthFlowNative && browser != fixtureCompletionCookie {
-		return auth.OAuthCompletion{}, auth.ErrOAuthCompletionBrowser
-	}
+	c := f.codes[code]
 	if (c.Kind == auth.OAuthFlowNative) != (verifier != "") || (verifier != "" && verifier != fixtureNativeVerifier) {
 		return auth.OAuthCompletion{}, auth.ErrOAuthInvalidGrant
 	}

@@ -113,7 +113,10 @@ export function SubtitleAppearancePanelView({
         {/* Backdrop — dims whatever's behind the panel. A press that starts on
             it closes the panel; a text selection dragged out of the panel
             does not. */}
-        <DialogPrimitive.Overlay className="player-subtitle-panel fixed inset-0 z-[70] flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm">
+        <DialogPrimitive.Overlay
+          data-page-dim="70"
+          className="player-subtitle-panel fixed inset-0 z-[70] flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm"
+        >
           <DialogPrimitive.Content
             aria-describedby={undefined}
             onOpenAutoFocus={() => {

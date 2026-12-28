@@ -53,10 +53,10 @@ overlay-config and plugin operations. `X-Profile-Token` is optional everywhere.
 
 ### Contract discovery and capabilities
 
-`GET /api/v2/settings/contract` returns the canonical public manifest bytes and their `ETag`,
-with `Cache-Control: private, no-cache`. It does not answer a conditional `If-None-Match` GET
-with `304`, so a client compares the `ETag` (or the capability document's `contract_etag`)
-itself and re-fetches.
+`GET /api/v2/settings/contract` returns the canonical public manifest bytes and a weak `ETag`
+(`W/"…"`), with `Cache-Control: private, no-cache`. It answers `304` to an `If-None-Match` naming
+either that tag or the strong spelling in the capability document's `contract_etag`. A client that
+compares the two itself must ignore the `W/` prefix.
 
 `GET /api/v2/settings/contract/capabilities` reports settings features alongside the
 common `revision`, `state` and `allowed` fields. The numeric `manifest_revision` identifies
@@ -190,8 +190,8 @@ constraint members when a policy constrained it, and — when a stored row won �
 plus the winning row's own scope and identity members. A default winner has none of the row
 members.
 
-A definition marked `admin_default` (today `ui.title_art`, `ui.next_up_mode` and
-`ui.next_up_new_releases_first`) can have its default replaced for the
+A definition marked `admin_default` (today `ui.title_art`, `ui.next_up_mode`,
+`ui.next_up_new_releases_first` and `tv.live_buffer_seconds`) can have its default replaced for the
 whole server by an administrator. The value is stored as JSON text in the server setting
 `defaults.<key>` (for example `defaults.ui.title_art`), written through the admin settings API and
 validated against the definition's value schema; an empty value removes it. A viewer with no stored
@@ -1082,8 +1082,9 @@ artwork location and `artwork_storage.private_locked` for the operational
 location. `artwork_storage.status_known` is true only when the server read the
 settings successfully; when false, the lock values must not be used to permit
 location edits.
-Selecting `s3` without a configured `s3.public_bucket`, or clearing the bucket
-while `s3` is selected, is rejected as `invalid_settings`.
+If the artwork location is still unlocked, selecting `s3` without a configured
+`s3.public_bucket` or clearing the bucket while `s3` is selected returns
+`422 validation_failed`. A change to a locked location returns `409 conflict` first.
 
 `metadata.image_workers` sizes the pool that downloads and encodes provider
 artwork in parallel. The same per-server limit also covers manual refreshes
@@ -1115,6 +1116,20 @@ English, language-neutral, then any other language. This applies to English
 libraries too, where a textless poster now beats one titled in another
 language. With it off, a poster in any language still beats a textless one.
 The setting applies without a restart.
+
+`metadata.saved_languages` (default empty) is a server-wide setting listing the
+languages in which refreshes save movie and series titles, descriptions and
+taglines from metadata providers (TMDB, TVDB). The value is empty for none,
+`all` for every language the providers supply, or comma-separated language tags
+such as `ar,es,pt-BR`. Profiles using a saved language as their metadata
+language see items in that language, and search finds their titles. Existing
+items get text for newly listed languages on their next scheduled or manual
+refresh. Each language uses about 0.5 MB of database space per 1,000 movies and
+series, and `all` uses about 10 MB. Libraries always save text in their own
+language. Removing a language stops refreshes from saving new text in it; text
+already saved stays visible and titles stay searchable. Seasons and episodes
+are not covered. See "Localized titles and descriptions" in
+[catalog-api.md](catalog-api.md).
 
 `metadata.cache_images` defaults to `true` on fresh installations. It no longer
 requires a public S3 bucket because local artwork storage is available. With it

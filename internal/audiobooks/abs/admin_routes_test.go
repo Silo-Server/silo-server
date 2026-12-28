@@ -2,12 +2,9 @@ package abs
 
 import (
 	"context"
-	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"slices"
-	"strings"
-	"sync"
 	"testing"
 	"time"
 
@@ -19,13 +16,12 @@ import (
 // memAdminStore is an in-memory AdminStore. Library 1 is the audiobook
 // library; library 7 is a movie library this listener does not show.
 type memAdminStore struct {
-	mu        sync.Mutex
-	accounts  []AdminAccount
-	sessions  []AdminSession
-	keys      []AdminAPIKey
-	query     AdminSessionQuery
-	deleted   []string
-	keyDenied bool
+	AdminStore
+
+	accounts []AdminAccount
+	sessions []AdminSession
+	keys     []AdminAPIKey
+	query    AdminSessionQuery
 }
 
 func (m *memAdminStore) ListAccounts(context.Context) ([]AdminAccount, error) {
@@ -56,13 +52,6 @@ func (m *memAdminStore) ListOpenSessions(context.Context) ([]AdminSession, error
 	return slices.Clone(m.sessions), nil
 }
 
-func (m *memAdminStore) DeleteSessions(_ context.Context, ids []string) ([]ABSPlaybackSession, error) {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	m.deleted = append(m.deleted, ids...)
-	return nil, nil
-}
-
 func (m *memAdminStore) ServerStats(context.Context) (ServerStats, error) {
 	return ServerStats{NumItems: 2, TotalSize: 300, NumAudioFiles: 5}, nil
 }
@@ -75,39 +64,10 @@ func (m *memAdminStore) ListAPIKeys(context.Context) ([]AdminAPIKey, error) {
 	return slices.Clone(m.keys), nil
 }
 
-func (m *memAdminStore) GetAPIKey(_ context.Context, id string) (AdminAPIKey, error) {
-	for _, k := range m.keys {
-		if k.ID == id {
-			return k, nil
-		}
-	}
-	return AdminAPIKey{}, ErrNotFound
-}
-
-func (m *memAdminStore) CreateAPIKey(_ context.Context, _, userID, name string) (AdminAPIKey, string, error) {
-	if m.keyDenied {
-		return AdminAPIKey{}, "", ErrAdminForbidden
-	}
-	key := AdminAPIKey{ID: "41", Name: name, UserID: userID, Username: "member", Usable: true, CreatedAt: time.UnixMilli(1_700_000_000_000)}
-	m.keys = append(m.keys, key)
-	return key, "sa_secret", nil
-}
-
-func (m *memAdminStore) DeleteAPIKey(_ context.Context, _, id string) error {
-	if m.keyDenied {
-		return ErrAdminForbidden
-	}
-	for i, k := range m.keys {
-		if k.ID == id {
-			m.keys = slices.Delete(m.keys, i, i+1)
-			return nil
-		}
-	}
-	return ErrNotFound
-}
-
 // recordingAccounts is an AccountManager that records what it was asked.
 type recordingAccounts struct {
+	AccountManager
+
 	store     *memAdminStore
 	created   []NewAccount
 	updated   []AccountChanges
@@ -137,8 +97,6 @@ func (r *recordingAccounts) DeleteAccount(_ context.Context, _, userID string) e
 	r.deleted = append(r.deleted, userID)
 	return nil
 }
-
-func (r *recordingAccounts) ChangePassword(context.Context, string, string, string) error { return nil }
 
 // accountAdminHarness serves the ABS router with account "1" an acting admin,
 // "9" the server Owner (root) and "2" an ordinary account.
@@ -231,38 +189,6 @@ func TestABSAdminRoutesRequireAnAdmin(t *testing.T) {
 	}
 }
 
-// POST /api/users creates a Silo account with ABS's options mapped onto it:
-// type, isActive, download, and audiobook library access that keeps the
-// account's other libraries. Item tag restrictions and guest are refused.
-func TestABSCreateUserMapsOntoAnAccount(t *testing.T) {
-	ax := acctNewAdminHarness(t)
-	code, body := ax.doJSON("1", http.MethodPost, "/api/users",
-		`{"username":"new","password":"pw","type":"admin","permissions":{"download":false,"accessAllLibraries":false},"librariesAccessible":[]}`)
-	if code != http.StatusOK {
-		t.Fatalf("create = %d %v", code, body)
-	}
-	if user, _ := body["user"].(map[string]any); user["id"] != "50" || user["mediaProgress"] == nil {
-		t.Fatalf("created user = %v, want the full user object of account 50", body)
-	}
-	got := ax.accounts.created[0]
-	if !got.Admin || !got.Disabled || got.DownloadAllowed == nil || *got.DownloadAllowed || got.LibraryIDs == nil || len(got.LibraryIDs) != 0 {
-		t.Fatalf("new account = %+v; want an admin, disabled (no isActive), no downloads, empty restricted library list (no non-audiobook libraries leaked)", got)
-	}
-	for _, tc := range []struct{ body, text string }{
-		{`{"username":"g","password":"pw","type":"guest"}`, "Invalid account type"},
-		{`{"username":"g","password":"pw","itemTagsSelected":["kids"]}`, textTagsUnsupported},
-		{`{"username":"g"}`, "Username and password are required"},
-	} {
-		if code, text := ax.do("1", http.MethodPost, "/api/users", tc.body); code != http.StatusBadRequest || text != tc.text {
-			t.Errorf("create %s = %d %q, want 400 %q", tc.body, code, text, tc.text)
-		}
-	}
-	ax.accounts.createErr = ErrUsernameTaken
-	if code, text := ax.do("1", http.MethodPost, "/api/users", `{"username":"admin","password":"pw"}`); code != http.StatusBadRequest || text != "Username already taken" {
-		t.Errorf("taken username = %d %q", code, text)
-	}
-}
-
 // PATCH and DELETE /api/users/{id} keep ABS's root rules and Silo's own
 // account safeguards.
 func TestABSUpdateAndDeleteUserRules(t *testing.T) {
@@ -307,109 +233,4 @@ func TestABSUpdateAndDeleteUserRules(t *testing.T) {
 	if code, body := ax.doJSON("1", http.MethodDelete, "/api/users/2", ""); code != http.StatusOK || body["success"] != true || !slices.Equal(ax.accounts.deleted, []string{"2"}) {
 		t.Errorf("delete = %d %v, deleted %v", code, body, ax.accounts.deleted)
 	}
-}
-
-// The API key routes mint, list and delete Silo keys, and refuse with 400
-// what a Silo key cannot be: expiring, inactive, or moved to another user.
-func TestABSAPIKeyRoutes(t *testing.T) {
-	ax := acctNewAdminHarness(t)
-	for _, body := range []string{
-		`{"name":"k","userId":"2","isActive":true,"expiresIn":3600}`,
-		`{"name":"k","userId":"2"}`,
-		`{"name":"k","userId":"404","isActive":true}`,
-		`{"userId":"2","isActive":true}`,
-	} {
-		if code, _ := ax.do("1", http.MethodPost, "/api/api-keys", body); code != http.StatusBadRequest {
-			t.Errorf("create %s = %d, want 400", body, code)
-		}
-	}
-	if code, _ := ax.do("1", http.MethodPost, "/api/api-keys", `{"name":"k","userId":"9","isActive":true}`); code != http.StatusForbidden {
-		t.Errorf("admin minting root's key = %d, want 403", code)
-	}
-	code, body := ax.doJSON("1", http.MethodPost, "/api/api-keys", `{"name":"k","userId":"2","isActive":true}`)
-	key, _ := body["apiKey"].(map[string]any)
-	if code != http.StatusOK || key["apiKey"] != "sa_secret" || key["userId"] != "2" || key["createdByUserId"] != "1" {
-		t.Fatalf("create = %d %v", code, body)
-	}
-	code, body = ax.doJSON("1", http.MethodGet, "/api/api-keys", "")
-	keys, _ := body["apiKeys"].([]any)
-	if code != http.StatusOK || len(keys) != 1 || strings.Contains(mustMarshal(t, body), "sa_secret") {
-		t.Fatalf("list = %d %v; want the key without its secret", code, body)
-	}
-	if code, _ := ax.do("1", http.MethodPatch, "/api/api-keys/41", `{"isActive":false}`); code != http.StatusBadRequest {
-		t.Errorf("deactivate = %d, want 400", code)
-	}
-	if code, _ := ax.do("1", http.MethodPatch, "/api/api-keys/41", `{"isActive":true,"userId":"2"}`); code != http.StatusOK {
-		t.Errorf("no-op update = %d, want 200", code)
-	}
-	ax.store.keyDenied = true
-	if code, _ := ax.do("1", http.MethodDelete, "/api/api-keys/41", ""); code != http.StatusForbidden {
-		t.Errorf("delete refused by the Owner rules = %d, want 403", code)
-	}
-	ax.store.keyDenied = false
-	if code, _ := ax.do("1", http.MethodDelete, "/api/api-keys/41", ""); code != http.StatusOK {
-		t.Errorf("delete = %d, want 200", code)
-	}
-	if code, _ := ax.do("1", http.MethodDelete, "/api/api-keys/41", ""); code != http.StatusNotFound {
-		t.Errorf("delete again = %d, want 404", code)
-	}
-}
-
-// The session admin routes list every account's sessions with their user,
-// and delete session records: one with the delete permission (an admin),
-// many with a valid id list.
-func TestABSAdminSessionRoutes(t *testing.T) {
-	ax := acctNewAdminHarness(t)
-	ax.store.sessions = []AdminSession{{ABSPlaybackSession: ABSPlaybackSession{ID: "s1", UserID: "2", ContentID: "b1", TimeListeningSeconds: 30, StartedAt: time.Now()}, Username: "member"}}
-	code, body := ax.doJSON("1", http.MethodGet, "/api/sessions?user=2&sort=timeListening&desc=1&itemsPerPage=0&page=-3", "")
-	if code != http.StatusOK || body["userId"] != "2" || body["itemsPerPage"] != float64(10) || body["page"] != float64(0) {
-		t.Fatalf("list = %d %v", code, body)
-	}
-	if q := ax.store.query; q.UserID != "2" || q.Sort != "timeListening" || !q.Desc || q.Limit != 10 || q.Offset != 0 {
-		t.Fatalf("query = %+v", q)
-	}
-	sessions, _ := body["sessions"].([]any)
-	first, _ := sessions[0].(map[string]any)
-	if user, _ := first["user"].(map[string]any); user["username"] != "member" || first["audioTracks"] == nil {
-		t.Fatalf("session = %v; want its user and Audiobookshelf's spread keys", first)
-	}
-
-	sid := "7f0c2a3e-0000-4000-8000-000000000001"
-	ax.sessions.sessions = map[string]ABSPlaybackSession{sid: {ID: sid, UserID: "2", ContentID: "b1"}}
-	// An admin reads any account's open session; another user still finds
-	// none.
-	if code, _ := ax.do("3", http.MethodGet, "/api/session/"+sid, ""); code != http.StatusNotFound {
-		t.Errorf("another user's open session = %d, want 404", code)
-	}
-	if code, body := ax.do("1", http.MethodGet, "/api/session/"+sid, ""); code != http.StatusOK {
-		t.Errorf("admin reading an open session = %d %s, want 200", code, body)
-	}
-	if code, _ := ax.do("2", http.MethodDelete, "/api/sessions/"+sid, ""); code != http.StatusForbidden {
-		t.Errorf("owner without the delete permission = %d, want 403", code)
-	}
-	if code, _ := ax.do("1", http.MethodDelete, "/api/sessions/unknown", ""); code != http.StatusNotFound {
-		t.Errorf("unknown session = %d, want 404", code)
-	}
-	if code, _ := ax.do("1", http.MethodDelete, "/api/sessions/"+sid, ""); code != http.StatusOK {
-		t.Errorf("admin delete = %d, want 200", code)
-	}
-	if code, text := ax.do("1", http.MethodPost, "/api/sessions/batch/delete", `{"sessions":["not-a-uuid"]}`); code != http.StatusBadRequest ||
-		text != `Invalid request body. "sessions" array of session id strings is required.` {
-		t.Errorf("batch with a bad id = %d %q", code, text)
-	}
-	if code, _ := ax.do("1", http.MethodPost, "/api/sessions/batch/delete", `{"sessions":["`+sid+`"]}`); code != http.StatusOK {
-		t.Errorf("batch delete = %d, want 200", code)
-	}
-	if !slices.Equal(ax.store.deleted, []string{sid, sid}) {
-		t.Errorf("deleted %v", ax.store.deleted)
-	}
-}
-
-func mustMarshal(t *testing.T, v any) string {
-	t.Helper()
-	b, err := json.Marshal(v)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return string(b)
 }

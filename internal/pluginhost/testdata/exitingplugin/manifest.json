@@ -15,6 +15,16 @@
       "id": "exiting",
       "display_name": "Exiting Fixture",
       "description": "Test fixture that exits on command."
+    },
+    {
+      "type": "network_access_provider.v1",
+      "id": "stub",
+      "display_name": "Exiting Fixture",
+      "description": "Makes the host issue an ingress token.",
+      "network_access_provider": {
+        "provider": "stub",
+        "display_name": "Exiting Fixture"
+      }
     }
   ]
 }

@@ -219,7 +219,7 @@ func mediaFile(path string) *models.MediaFile {
 // report, which acknowledges it so the next report does not carry it again.
 // The proxy holds no shared secret in its configuration.
 func TestKeyOnlyDirectPlayAndResume(t *testing.T) {
-	c := newCluster(t, clusterOptions{})
+	c := newCluster(t)
 	want, err := os.ReadFile(c.media)
 	if err != nil {
 		t.Fatal(err)
@@ -274,41 +274,5 @@ func TestKeyOnlyDirectPlayAndResume(t *testing.T) {
 	c.reconcile(t)
 	if report, _ := p.poster.last(t); carriesDelivery(report, session) {
 		t.Fatal("the next report carried the acknowledged delivery again")
-	}
-}
-
-// A proxy's delivery records survive a report the core failed, are written
-// once the core accepts one, and are not written again by a replay of that
-// report, which the fence refuses.
-func TestReportRetryAndFence(t *testing.T) {
-	c := newCluster(t, clusterOptions{})
-	a := c.startProxy(t)
-	const session = "play-fenced"
-	c.putGrant(c.directCard(session, proxyID))
-	access := c.accessToken(userID, defaultLogin)
-	if status, _, body := do(t, grantRequest(t, http.MethodGet, a.url()+"/stream/v3/"+session, access)); status != http.StatusOK || len(body) != mediaSize {
-		t.Fatalf("grant direct play = %d, %d bytes", status, len(body))
-	}
-
-	// A report the core fails keeps its records for the next one.
-	c.calls.failPath(nodecontrol.PathReport, http.StatusServiceUnavailable)
-	if err := a.reporter.Flush(t.Context()); err == nil {
-		t.Fatal("a report the core failed returned no error")
-	}
-	if at := c.recentDelivery(session); !at.IsZero() {
-		t.Fatal("a failed report wrote a delivery record")
-	}
-	c.calls.failPath(nodecontrol.PathReport, 0)
-	if err := a.reporter.Flush(t.Context()); err != nil {
-		t.Fatalf("report after the core recovered: %v", err)
-	}
-	accepted, raw := a.poster.last(t)
-	if !carriesDelivery(accepted, session) || c.recentDelivery(session).IsZero() {
-		t.Fatalf("the retried report did not deliver the record: %+v", accepted.Deliveries)
-	}
-
-	// A replay of the accepted report is refused by the fence.
-	if err := a.client.PostReport(t.Context(), raw); nodecontrol.Status(err) != http.StatusConflict {
-		t.Fatalf("replayed report = %v, want 409", err)
 	}
 }

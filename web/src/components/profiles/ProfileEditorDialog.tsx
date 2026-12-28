@@ -214,7 +214,7 @@ function ProfileEditorForm({
   const category =
     avatarCategories.find((option) => option.id === categoryID) ??
     selectedCategory ??
-    avatarCategories[0]!;
+    avatarCategories[0];
   const [errors, setErrors] = useState<ValidationErrors>({});
   const [contentRatingTouched, setContentRatingTouched] = useState(false);
   const [libraryAccessTouched, setLibraryAccessTouched] = useState(false);
@@ -511,7 +511,7 @@ function ProfileEditorForm({
           </div>
         </div>
 
-        {farmAvatarsSupported && (
+        {farmAvatarsSupported && category && (
           <div className="space-y-3">
             <div className="space-y-1">
               <Label>{t("web.profiles.editor.presets")}</Label>

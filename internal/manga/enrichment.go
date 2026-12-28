@@ -9,10 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"os"
-	"reflect"
 	"regexp"
-	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -21,7 +18,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"github.com/Silo-Server/silo-server/internal/bookid"
+	"github.com/Silo-Server/silo-server/internal/bookenrich"
 	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/metadata"
 	"github.com/Silo-Server/silo-server/internal/models"
@@ -58,30 +55,22 @@ var errEnrichmentSkipped = errors.New("manga enrichment skipped")
 // enrichment nor a failure.
 var errEnrichmentNoMatch = errors.New("manga enrichment: no confident match")
 
-func mangaContentType() string {
-	return "manga"
+const mangaItemType = "manga"
+
+var mangaKind = bookenrich.Kind{
+	ContentType:        mangaItemType,
+	Component:          mangaItemType,
+	ArtworkProviderID:  mangaMetadataImageProviderID,
+	ArtworkContentType: mangaItemType,
+	IgnoreProvider:     isInternalMangaProvider,
 }
 
 func mangaEnrichWorkers() int {
-	n := defaultEnrichWorkers
-	if v := os.Getenv("SILO_MANGA_ENRICH_WORKERS"); v != "" {
-		if parsed, err := strconv.Atoi(v); err == nil && parsed > 0 {
-			n = parsed
-		}
-	}
-	if n > mangaEnrichBatchSize() {
-		n = mangaEnrichBatchSize()
-	}
-	return n
+	return min(bookenrich.PositiveEnv("SILO_MANGA_ENRICH_WORKERS", defaultEnrichWorkers), mangaEnrichBatchSize())
 }
 
 func mangaEnrichBatchSize() int {
-	if v := os.Getenv("SILO_MANGA_ENRICH_BATCH"); v != "" {
-		if parsed, err := strconv.Atoi(v); err == nil && parsed > 0 {
-			return parsed
-		}
-	}
-	return defaultEnrichBatchSize
+	return bookenrich.PositiveEnv("SILO_MANGA_ENRICH_BATCH", defaultEnrichBatchSize)
 }
 
 type enrichmentItemRow struct {
@@ -116,7 +105,6 @@ type Enricher struct {
 	itemRepo       *catalog.ItemRepository
 	personRepo     *catalog.PersonRepository
 	providerIDs    mangaProviderIDRepository
-	imageCacher    metadata.ImageCacher
 	imageCacheJobs metadata.ImageCacheJobEnqueuer
 	batchSize      int
 	workers        int
@@ -140,13 +128,6 @@ func NewEnricher(
 		batchSize:   mangaEnrichBatchSize(),
 		workers:     mangaEnrichWorkers(),
 	}
-}
-
-func (e *Enricher) SetImageCacher(cacher metadata.ImageCacher) {
-	if e == nil {
-		return
-	}
-	e.imageCacher = cacher
 }
 
 func (e *Enricher) SetImageCacheJobEnqueuer(enqueuer metadata.ImageCacheJobEnqueuer) {
@@ -356,7 +337,7 @@ func (e *Enricher) claimBatch(ctx context.Context) ([]enrichmentItemRow, error) 
 		}
 		if byID, err := e.providerIDs.GetByContentIDs(ctx, ids); err == nil {
 			for i := range items {
-				items[i].ProviderIDs = providerIDMapFromRows(byID[items[i].ContentID])
+				items[i].ProviderIDs = mangaKind.StoredProviderIDs(byID[items[i].ContentID])
 			}
 		}
 	}
@@ -373,7 +354,7 @@ func (e *Enricher) enrichItem(ctx context.Context, item enrichmentItemRow) error
 		return fmt.Errorf("%w: item %s has no library folder yet", errEnrichmentSkipped, item.ContentID)
 	}
 
-	providers, err := metadata.ResolveChain(ctx, item.FolderID, mangaContentType(), e.chainRepo, e.resolver)
+	providers, err := metadata.ResolveChain(ctx, item.FolderID, mangaKind.ContentType, e.chainRepo, e.resolver)
 	if err != nil {
 		return fmt.Errorf("resolving manga chain for folder %d: %w", item.FolderID, err)
 	}
@@ -397,8 +378,9 @@ func (e *Enricher) enrichWithProviders(ctx context.Context, item enrichmentItemR
 	if e.providerIDs != nil {
 		owner = e.providerIDs
 	}
-	accumulator, accumulatedIDs, providerErrs, authorMismatch := collectMangaMetadata(ctx, item, providers, owner)
-	if authorMismatch {
+	found := findManga(ctx, item, providers, owner)
+	accumulator, providerErrs := found.Metadata, found.ProviderErrors
+	if found.AuthorMismatch {
 		if len(providerErrs) > 0 {
 			return fmt.Errorf("author mismatch observed after %d provider error(s): %w",
 				len(providerErrs), errors.Join(providerErrs...))
@@ -434,10 +416,10 @@ func (e *Enricher) enrichWithProviders(ctx context.Context, item enrichmentItemR
 		return errEnrichmentNoMatch
 	}
 
-	if err := e.persist(ctx, item.ContentID, accumulatedIDs, accumulator); err != nil {
+	if err := e.persist(ctx, item.ContentID, accumulator); err != nil {
 		return fmt.Errorf("persisting enrichment for %s: %w", item.ContentID, err)
 	}
-	e.enqueueRemoteArtwork(ctx, item.ContentID, accumulator)
+	mangaKind.EnqueueArtwork(ctx, e.imageCacheJobs, item.ContentID, accumulator)
 
 	slog.InfoContext(ctx, "manga enrichment: enriched", "component", "manga",
 		"content_id", item.ContentID,
@@ -445,7 +427,7 @@ func (e *Enricher) enrichWithProviders(ctx context.Context, item enrichmentItemR
 		"poster", accumulator.PosterPath != "",
 		"backdrop", accumulator.BackdropPath != "",
 		"overview", accumulator.Overview != "",
-		"people", len(filterMangaPeople(accumulator.People)),
+		"people", len(bookenrich.Authors(accumulator.People)),
 	)
 
 	return nil
@@ -462,7 +444,7 @@ func (e *Enricher) enrichSecondaryOnly(ctx context.Context, item enrichmentItemR
 		upd := &catalog.MetadataUpdate{}
 		if result.BackdropPath != "" && !item.HasBackdrop {
 			upd.BackdropPath = &result.BackdropPath
-			if isRemoteHTTPImage(result.BackdropPath) {
+			if bookenrich.IsRemoteImage(result.BackdropPath) {
 				upd.BackdropSourcePath = &result.BackdropPath
 			}
 		}
@@ -498,7 +480,7 @@ func (e *Enricher) enrichSecondaryOnly(ctx context.Context, item enrichmentItemR
 	}
 	upd = secondaryUpdate(result)
 	if upd.BackdropPath != nil {
-		e.enqueueRemoteImage(ctx, item.ContentID, result.BackdropPath, metadata.ImageBackdrop)
+		mangaKind.EnqueueArtwork(ctx, e.imageCacheJobs, item.ContentID, &metadata.MetadataResult{BackdropPath: result.BackdropPath})
 	}
 
 	slog.InfoContext(ctx, "manga enrichment: secondary metadata added", "component", "manga",
@@ -510,330 +492,11 @@ func (e *Enricher) enrichSecondaryOnly(ctx context.Context, item enrichmentItemR
 	return nil
 }
 
-// collectMangaMetadata queries every provider in the chain and accumulates
-// IDs and metadata. Individual provider failures are collected (not fatal) so
-// the caller can distinguish "providers answered, no match" from "providers
-// were unreachable". The search pass is skipped when the item already carries
-// provider IDs (a previously matched item only needs the by-ID fetch).
-func collectMangaMetadata(ctx context.Context, item enrichmentItemRow, providers []metadata.Provider, owner metadata.ProviderIDOwnerLookup) (*metadata.MetadataResult, map[string]string, []error, bool) {
-	searchQuery, accumulatedIDs := buildMangaSearchQuery(item)
-	var providerErrs []error
-
-	// The title the first accepting provider settled on; later providers must
-	// agree with it before their IDs are merged in.
-	var agreedTitle string
-
-	// An item that already carries provider IDs was matched before; the by-ID
-	// fetch below is enough and re-searching would spend a rate-limited
-	// request (and risk re-matching differently).
-	searchProviders := providers
-	if len(accumulatedIDs) > 0 {
-		searchProviders = nil
-	}
-
-	for _, p := range searchProviders {
-		sp, ok := p.(metadata.SearchProvider)
-		if !ok {
-			continue
-		}
-		results, searchErr := sp.Search(ctx, searchQuery)
-		if searchErr != nil {
-			slog.WarnContext(ctx, "manga enrichment: search error", "component", "manga",
-				"provider", p.Slug(),
-				"content_id", item.ContentID,
-				"error", searchErr,
-			)
-			providerErrs = append(providerErrs, fmt.Errorf("%s search: %w", p.Slug(), searchErr))
-			continue
-		}
-		if len(results) == 0 {
-			continue
-		}
-		admission, admitErr := metadata.AdmitSearchMatch(ctx, metadata.SearchMatchAdmissionRequest{
-			WantTitle:           item.Title,
-			WantYear:            item.Year,
-			Results:             results,
-			AgreedTitle:         agreedTitle,
-			ExistingProviderIDs: accumulatedIDs,
-			Owner:               owner,
-			ItemType:            mangaContentType(),
-			ContentID:           item.ContentID,
-			NoAuthor:            strings.TrimSpace(item.Author) == "",
-			NoAuthorTitle:       mangaIdentityTitle(item.Title),
-		})
-		if admitErr != nil {
-			providerErrs = append(providerErrs, fmt.Errorf("%s candidate admission: %w", p.Slug(), admitErr))
-			continue
-		}
-		for _, conflict := range admission.Conflicts {
-			slog.InfoContext(ctx, "manga enrichment: provider id already owned by another item; skipping", "component", "manga",
-				"provider", conflict.Provider,
-				"provider_id", conflict.ProviderID,
-				"content_id", item.ContentID,
-				"owned_by", conflict.OwnedBy,
-			)
-		}
-
-		switch admission.Status {
-		case metadata.SearchMatchNoCredibleMatch:
-			// Info, not Debug: the rejection rate is what separates "threshold
-			// too strict" from "providers answering badly", and it cannot be
-			// read from a log level nobody enables.
-			slog.InfoContext(ctx, "manga enrichment: no credible match", "component", "manga",
-				"provider", p.Slug(),
-				"content_id", item.ContentID,
-				"title", item.Title,
-				"candidates", len(results),
-			)
-			continue
-		case metadata.SearchMatchProviderDisagreement:
-			slog.WarnContext(ctx, "manga enrichment: provider disagreement; skipping", "component", "manga",
-				"provider", p.Slug(),
-				"content_id", item.ContentID,
-				"accepted_title", agreedTitle,
-				"rejected_title", admission.MatchedTitle,
-			)
-			continue
-		case metadata.SearchMatchProviderIDConflict:
-			slog.WarnContext(ctx, "manga enrichment: provider identity contradicts an existing ID; skipping", "component", "manga",
-				"provider", p.Slug(),
-				"content_id", item.ContentID,
-			)
-			continue
-		case metadata.SearchMatchNoUsableProviderIDs:
-			continue
-		}
-		agreedTitle = admission.AgreedTitle
-		for k, v := range admission.ProviderIDs {
-			accumulatedIDs[k] = v
-		}
-		slog.DebugContext(ctx, "manga enrichment: search result", "component", "manga",
-			"provider", p.Slug(),
-			"content_id", item.ContentID,
-			"matched_ids", accumulatedIDs,
-		)
-	}
-
-	accumulator := &metadata.MetadataResult{
-		ProviderIDs: accumulatedIDs,
-	}
-
-	for _, p := range providers {
-		mp, ok := p.(metadata.MetadataProvider)
-		if !ok {
-			continue
-		}
-		result, getErr := mp.GetMetadata(ctx, buildMangaMetadataRequest(accumulator.ProviderIDs, item.Language))
-		if getErr != nil {
-			slog.WarnContext(ctx, "manga enrichment: GetMetadata error", "component", "manga",
-				"provider", p.Slug(),
-				"content_id", item.ContentID,
-				"error", getErr,
-			)
-			providerErrs = append(providerErrs, fmt.Errorf("%s metadata: %w", p.Slug(), getErr))
-			continue
-		}
-		if result == nil || !result.HasMetadata {
-			continue
-		}
-		if !metadata.AuthorsAgree(item.Author, result.People) {
-			slog.InfoContext(ctx, "manga enrichment: author mismatch; treating as no match", "component", "manga",
-				"provider", p.Slug(),
-				"content_id", item.ContentID,
-				"title", item.Title,
-				"item_author", item.Author,
-			)
-			return accumulator, accumulator.ProviderIDs, providerErrs, true
-		}
-		identity, identityErr := metadata.AdmitProviderIDs(ctx, metadata.ProviderIDAdmissionRequest{
-			CandidateProviderIDs: filterMangaProviderIDs(result.ProviderIDs),
-			ExistingProviderIDs:  accumulator.ProviderIDs,
-			Owner:                owner,
-			ItemType:             mangaContentType(),
-			ContentID:            item.ContentID,
-		})
-		if identityErr != nil {
-			providerErrs = append(providerErrs, fmt.Errorf("%s metadata identity admission: %w", p.Slug(), identityErr))
-			continue
-		}
-		if identity.ContradictsExisting {
-			slog.WarnContext(ctx, "manga enrichment: metadata identity contradicts an existing ID; skipping", "component", "manga",
-				"provider", p.Slug(),
-				"content_id", item.ContentID,
-			)
-			continue
-		}
-		for _, conflict := range identity.Conflicts {
-			slog.InfoContext(ctx, "manga enrichment: metadata provider id already owned by another item; skipping", "component", "manga",
-				"provider", conflict.Provider,
-				"provider_id", conflict.ProviderID,
-				"content_id", item.ContentID,
-				"owned_by", conflict.OwnedBy,
-			)
-		}
-		admittedResult := *result
-		admittedResult.ProviderIDs = identity.ProviderIDs
-		result = &admittedResult
-		metadata.MergeMetadata(result, accumulator, nil, metadata.MergeFillEmpty)
-		// MergeMetadata does not propagate HasMetadata; without this a confident
-		// match carrying only genres/authors/status/year (no cover, no overview)
-		// would fail the no-match check below and be discarded + stamped.
-		accumulator.HasMetadata = true
-
-		slog.DebugContext(ctx, "manga enrichment: metadata received", "component", "manga",
-			"provider", p.Slug(),
-			"content_id", item.ContentID,
-			"has_poster", result.PosterPath != "",
-			"has_overview", result.Overview != "",
-		)
-	}
-
-	return accumulator, accumulator.ProviderIDs, providerErrs, false
-}
-
-// cacheRemoteImages localizes the remote poster and backdrop URLs on a full
-// enrichment result, replacing each with the cached path + thumbhash when
-// caching succeeds (the provider URL is kept as a fallback otherwise).
-func (e *Enricher) cacheRemoteImages(ctx context.Context, contentID string, result *metadata.MetadataResult) {
-	if e == nil || result == nil {
-		return
-	}
-	if path, thumbhash := e.cacheRemoteImage(ctx, contentID, result.PosterPath, metadata.ImagePoster); path != "" {
-		result.PosterPath = path
-		if thumbhash != "" {
-			result.PosterThumbhash = thumbhash
-		}
-	}
-	if path, thumbhash := e.cacheRemoteImage(ctx, contentID, result.BackdropPath, metadata.ImageBackdrop); path != "" {
-		result.BackdropPath = path
-		if thumbhash != "" {
-			result.BackdropThumbhash = thumbhash
-		}
-	}
-}
-
-// cacheRemoteImage downloads and caches one remote image, returning the
-// stored path and thumbhash. On any failure it returns the original URL (a
-// remote URL in the column still renders; the cache is an optimization).
-func (e *Enricher) cacheRemoteImage(ctx context.Context, contentID, url string, imageType metadata.ImageType) (string, string) {
-	if e == nil || url == "" {
-		return url, ""
-	}
-	if !strings.HasPrefix(url, "http://") && !strings.HasPrefix(url, "https://") {
-		return url, ""
-	}
-	if isNilImageCacher(e.imageCacher) {
-		return url, ""
-	}
-
-	cached, err := e.imageCacher.CacheImage(ctx, metadata.CacheImageRequest{
-		SourceURL:   url,
-		ProviderID:  mangaMetadataImageProviderID,
-		ContentType: "manga",
-		ContentID:   contentID,
-		ImageType:   imageType,
-	})
-	if err != nil {
-		slog.WarnContext(ctx, "manga enrichment: image cache failed, keeping provider URL", "component", "manga",
-			"content_id", contentID,
-			"url", url,
-			"error", err,
-		)
-		return url, ""
-	}
-	if cached == nil {
-		slog.WarnContext(ctx, "manga enrichment: image cache returned no result, keeping provider URL", "component", "manga",
-			"content_id", contentID,
-			"url", url,
-		)
-		return url, ""
-	}
-
-	storedPath := metadata.CachedImageOriginalPath(cached)
-	if storedPath == "" {
-		return url, ""
-	}
-	return storedPath, cached.Thumbhash
-}
-
-func isNilImageCacher(cacher metadata.ImageCacher) bool {
-	if cacher == nil {
-		return true
-	}
-	value := reflect.ValueOf(cacher)
-	switch value.Kind() {
-	case reflect.Chan, reflect.Func, reflect.Interface, reflect.Map, reflect.Ptr, reflect.Slice:
-		return value.IsNil()
-	default:
-		return false
-	}
-}
-
-// mangaMetadataUpdate builds the update for the fields the provider returned.
-func mangaMetadataUpdate(result *metadata.MetadataResult) *catalog.MetadataUpdate {
-	upd := &catalog.MetadataUpdate{}
-
-	if result.PosterPath != "" {
-		upd.PosterPath = &result.PosterPath
-		if isRemoteHTTPImage(result.PosterPath) {
-			upd.PosterSourcePath = &result.PosterPath
-		}
-	}
-	if result.PosterThumbhash != "" {
-		upd.PosterThumbhash = &result.PosterThumbhash
-	}
-	if result.BackdropPath != "" {
-		upd.BackdropPath = &result.BackdropPath
-		if isRemoteHTTPImage(result.BackdropPath) {
-			upd.BackdropSourcePath = &result.BackdropPath
-		}
-	}
-	if result.BackdropThumbhash != "" {
-		upd.BackdropThumbhash = &result.BackdropThumbhash
-	}
-	if result.LogoPath != "" {
-		upd.LogoPath = &result.LogoPath
-		if isRemoteHTTPImage(result.LogoPath) {
-			upd.LogoSourcePath = &result.LogoPath
-		}
-	}
-	if result.Overview != "" {
-		upd.Overview = &result.Overview
-	}
-	if result.Tagline != "" {
-		upd.Tagline = &result.Tagline
-	}
-	if result.ReleaseDate != "" {
-		upd.ReleaseDate = &result.ReleaseDate
-	}
-	if len(result.Genres) > 0 {
-		genres := append([]string(nil), result.Genres...)
-		upd.Genres = &genres
-	}
-	if len(result.Studios) > 0 {
-		studios := append([]string(nil), result.Studios...)
-		upd.Studios = &studios
-	}
-	if result.ContentRating != "" {
-		upd.ContentRating = &result.ContentRating
-	}
-	if result.Runtime > 0 {
-		upd.Runtime = &result.Runtime
-	}
-	if result.Year > 0 {
-		upd.Year = &result.Year
-	}
-	if status := normalizeMangaStatus(result.ShowStatus); status != "" {
-		upd.ShowStatus = &status
-	}
-	return upd
-}
-
 // persist writes the enriched metadata. It first clears from result what an
 // admin has locked by now, so the artwork queued from result afterwards skips
 // locked images too.
-func (e *Enricher) persist(ctx context.Context, contentID string, providerIDs map[string]string, result *metadata.MetadataResult) error {
-	providerIDs = filterMangaProviderIDs(providerIDs)
+func (e *Enricher) persist(ctx context.Context, contentID string, result *metadata.MetadataResult) error {
+	providerIDs := mangaKind.FilterProviderIDs(result.ProviderIDs)
 	if e.providerIDs != nil && len(providerIDs) > 0 {
 		if err := e.providerIDs.ReplaceByContentID(ctx, contentID, providerIDs); err != nil {
 			return fmt.Errorf("persisting manga provider IDs: %w", err)
@@ -844,55 +507,14 @@ func (e *Enricher) persist(ctx context.Context, contentID string, providerIDs ma
 		return err
 	}
 
-	authors := filterMangaPeople(result.People)
-	if len(authors) > 0 && e.personRepo != nil && e.itemRepo != nil {
-		if err := e.persistPeople(ctx, contentID, authors); err != nil {
-			slog.WarnContext(ctx, "manga enrichment: failed to persist people", "component", "manga",
-				"content_id", contentID,
-				"error", err,
-			)
-		}
-	}
-
-	return nil
-}
-
-func (e *Enricher) enqueueRemoteArtwork(ctx context.Context, contentID string, result *metadata.MetadataResult) {
-	if e == nil || result == nil || contentID == "" {
-		return
-	}
-	e.enqueueRemoteImage(ctx, contentID, result.PosterPath, metadata.ImagePoster)
-	e.enqueueRemoteImage(ctx, contentID, result.BackdropPath, metadata.ImageBackdrop)
-	e.enqueueRemoteImage(ctx, contentID, result.LogoPath, metadata.ImageLogo)
-}
-
-func (e *Enricher) enqueueRemoteImage(ctx context.Context, contentID, sourcePath string, imageType metadata.ImageType) {
-	if e == nil || e.imageCacheJobs == nil || contentID == "" || !isRemoteHTTPImage(sourcePath) {
-		return
-	}
-	enqueueCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 30*time.Second)
-	defer cancel()
-	_, err := e.imageCacheJobs.EnqueueBatch(enqueueCtx, []metadata.EnqueueImageCacheJobInput{{
-		TargetType:        metadata.ImageCacheTargetItem,
-		TargetContentID:   contentID,
-		SeriesID:          contentID,
-		SourcePath:        sourcePath,
-		ProviderID:        mangaMetadataImageProviderID,
-		ProviderContentID: contentID,
-		ContentType:       mangaContentType(),
-		ImageType:         metadata.ImageTypeToString(imageType),
-	}})
-	if err != nil {
-		slog.WarnContext(ctx, "manga enrichment: failed to enqueue image cache job", "component", "manga",
+	if err := bookenrich.PersistAuthors(ctx, e.itemRepo, e.personRepo, contentID, result.People); err != nil {
+		slog.WarnContext(ctx, "manga enrichment: failed to persist people", "component", "manga",
 			"content_id", contentID,
-			"image_type", metadata.ImageTypeToString(imageType),
 			"error", err,
 		)
 	}
-}
 
-func isRemoteHTTPImage(path string) bool {
-	return strings.HasPrefix(path, "http://") || strings.HasPrefix(path, "https://")
+	return nil
 }
 
 // updateMetadataAndTimestamps clears the locked fields from result, stores the
@@ -921,14 +543,7 @@ func (e *Enricher) stampLastRefreshed(ctx context.Context, contentID string) err
 	if e.pool == nil {
 		return nil
 	}
-	now := time.Now().UTC()
-	if _, err := e.pool.Exec(ctx, `
-		UPDATE media_items
-		SET last_refreshed = $1,
-		    matched_at = COALESCE(matched_at, $1),
-		    status = CASE WHEN status = 'pending' THEN 'matched' ELSE status END
-		WHERE content_id = $2
-	`, now, contentID); err != nil {
+	if err := bookenrich.StampRefreshed(ctx, e.pool, contentID); err != nil {
 		return err
 	}
 	// Success clears the enrichment failure backlog. media_items.refresh_failures
@@ -1000,94 +615,6 @@ func mangaEnrichmentBackoff(class metadata.ProviderErrorClass, retryAfter time.D
 	}
 }
 
-func (e *Enricher) persistPeople(ctx context.Context, contentID string, people []models.ItemPerson) error {
-	people = filterMangaPeople(people)
-	if len(people) == 0 {
-		return nil
-	}
-
-	persons := make([]models.Person, len(people))
-	for i := range people {
-		persons[i] = people[i].Person
-	}
-
-	personIDs, err := e.personRepo.BatchFindOrCreate(ctx, persons)
-	if err != nil {
-		return fmt.Errorf("BatchFindOrCreate people: %w", err)
-	}
-
-	linked := make([]models.ItemPerson, 0, len(people))
-	for i := range people {
-		if i >= len(personIDs) || personIDs[i] == 0 {
-			continue
-		}
-		ip := people[i]
-		ip.Person.ID = personIDs[i]
-		linked = append(linked, ip)
-	}
-
-	if len(linked) == 0 {
-		return nil
-	}
-
-	existing, err := e.itemRepo.GetPeople(ctx, contentID)
-	if err != nil {
-		return fmt.Errorf("get existing people: %w", err)
-	}
-	merged := mergeMangaAuthorCredits(existing, linked)
-	return e.itemRepo.WithFieldLocks(ctx, contentID, func(tx pgx.Tx, locks catalog.ItemFieldLocks) error {
-		if metadata.BookAuthorsLocked(locks) {
-			return nil
-		}
-		return e.itemRepo.ReplacePeopleTx(ctx, tx, contentID, merged)
-	})
-}
-
-// mergeMangaAuthorCredits mirrors the scanner's mergeEbookPeople semantics:
-// the provider authors replace existing author (and stale narrator) credits,
-// while every other curated people kind on the item is preserved.
-func mergeMangaAuthorCredits(existing []models.ItemPerson, authors []models.ItemPerson) []models.ItemPerson {
-	merged := make([]models.ItemPerson, 0, len(existing)+len(authors))
-	for _, p := range existing {
-		if p.Kind == models.PersonKindAuthor || p.Kind == models.PersonKindNarrator {
-			continue
-		}
-		p.SortOrder = len(merged)
-		merged = append(merged, p)
-	}
-	for _, a := range authors {
-		a.SortOrder = len(merged)
-		merged = append(merged, a)
-	}
-	return merged
-}
-
-func filterMangaPeople(people []models.ItemPerson) []models.ItemPerson {
-	authors := make([]models.ItemPerson, 0, len(people))
-	for _, person := range people {
-		if person.Kind != models.PersonKindAuthor {
-			continue
-		}
-		person.SortOrder = len(authors)
-		authors = append(authors, person)
-	}
-	return authors
-}
-
-func buildMangaSearchQuery(item enrichmentItemRow) (metadata.SearchQuery, map[string]string) {
-	accumulatedIDs := filterMangaProviderIDs(item.ProviderIDs)
-	if accumulatedIDs == nil {
-		accumulatedIDs = map[string]string{}
-	}
-	return metadata.SearchQuery{
-		Title:       item.Title,
-		Year:        item.Year,
-		ContentType: mangaContentType(),
-		ProviderIDs: accumulatedIDs,
-		Language:    item.Language,
-	}, accumulatedIDs
-}
-
 // mangaTrailingTagRE matches one trailing (...) or [...] group.
 var mangaTrailingTagRE = regexp.MustCompile(`\s*[\(\[][^\)\]]*[\)\]]\s*$`)
 
@@ -1104,35 +631,30 @@ func mangaIdentityTitle(title string) string {
 	}
 }
 
-func buildMangaMetadataRequest(providerIDs map[string]string, language string) metadata.MetadataRequest {
-	return metadata.MetadataRequest{
-		ProviderIDs: filterMangaProviderIDs(providerIDs),
-		ContentType: mangaContentType(),
-		Language:    language,
-	}
+// findManga looks a series up in the provider chain. An item that already has
+// provider IDs was matched before: the by-ID fetch is enough, and searching
+// again would spend a rate-limited request and could match differently.
+func findManga(ctx context.Context, item enrichmentItemRow, providers []metadata.Provider, owner metadata.ProviderIDOwnerLookup) bookenrich.Result {
+	return mangaKind.Find(ctx, bookenrich.Lookup{
+		ContentID:     item.ContentID,
+		Title:         item.Title,
+		Author:        item.Author,
+		Year:          item.Year,
+		Language:      item.Language,
+		ProviderIDs:   item.ProviderIDs,
+		SearchTitle:   item.Title,
+		NoAuthorTitle: mangaIdentityTitle(item.Title),
+		SkipSearch:    len(mangaKind.FilterProviderIDs(item.ProviderIDs)) > 0,
+	}, providers, owner)
 }
 
-func filterMangaProviderIDs(providerIDs map[string]string) map[string]string {
-	if len(providerIDs) == 0 {
-		return nil
+// mangaMetadataUpdate builds the update for the fields the provider returned.
+func mangaMetadataUpdate(result *metadata.MetadataResult) *catalog.MetadataUpdate {
+	upd := bookenrich.MetadataUpdate(result)
+	if status := normalizeMangaStatus(result.ShowStatus); status != "" {
+		upd.ShowStatus = &status
 	}
-	filtered := make(map[string]string, len(providerIDs))
-	for provider, providerID := range providerIDs {
-		provider = strings.TrimSpace(provider)
-		providerID = strings.TrimSpace(providerID)
-		if provider == "" || providerID == "" {
-			continue
-		}
-		provider = strings.ToLower(provider)
-		if bookid.IsASINProvider(provider) || isInternalMangaProvider(provider) {
-			continue
-		}
-		filtered[provider] = providerID
-	}
-	if len(filtered) == 0 {
-		return nil
-	}
-	return filtered
+	return upd
 }
 
 // normalizeMangaStatus maps the varied publication-status strings returned by
@@ -1170,21 +692,4 @@ func normalizeMangaStatus(raw string) string {
 // stamped as no-match without a single search.
 func isInternalMangaProvider(provider string) bool {
 	return strings.ReplaceAll(provider, "-", "_") == "manga_series"
-}
-
-func providerIDMapFromRows(rows []*models.MediaItemProviderID) map[string]string {
-	if len(rows) == 0 {
-		return nil
-	}
-	m := make(map[string]string, len(rows))
-	for _, r := range rows {
-		if r != nil {
-			for provider, providerID := range filterMangaProviderIDs(map[string]string{
-				r.Provider: r.ProviderID,
-			}) {
-				m[provider] = providerID
-			}
-		}
-	}
-	return m
 }

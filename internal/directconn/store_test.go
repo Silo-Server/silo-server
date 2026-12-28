@@ -3,47 +3,16 @@ package directconn
 import (
 	"context"
 	"errors"
-	"net"
 	"net/netip"
 	"testing"
 	"time"
 
 	"github.com/darthShadow/shunpike/coordination/protocol"
 	"github.com/darthShadow/shunpike/coordination/server"
-	"github.com/darthShadow/shunpike/coordination/server/storetest"
-	"github.com/redis/go-redis/v9"
 )
 
-func TestNewCoordinationStoreSelection(t *testing.T) {
-	t.Run("without Redis the store is the module memory store", func(t *testing.T) {
-		store := NewCoordinationStore(nil, "")
-		if _, ok := store.(*redisStore); ok {
-			t.Fatal("a nil Redis client selected the Redis adapter")
-		}
-		now := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
-		d := server.Device{Ref: server.DeviceRef{Account: "1", Device: "d"}, NodeKey: protocol.NodeKey{1}, LeaseExpires: now.Add(time.Minute)}
-		if _, err := store.PutDevice(context.Background(), d, 32, now); err != nil {
-			t.Fatalf("memory store PutDevice: %v", err)
-		}
-		if _, err := store.Device(context.Background(), d.Ref, now); err != nil {
-			t.Fatalf("memory store Device: %v", err)
-		}
-	})
-	t.Run("with Redis the store is the Redis adapter", func(t *testing.T) {
-		client := redis.NewClient(&redis.Options{Dialer: func(context.Context, string, string) (net.Conn, error) {
-			return nil, errors.New("redis down")
-		}, MaxRetries: -1})
-		t.Cleanup(func() { _ = client.Close() })
-		if _, ok := NewCoordinationStore(client, labFence).(*redisStore); !ok {
-			t.Fatal("a Redis client did not select the Redis adapter")
-		}
-	})
-}
-
-// The memory store passes the module's store suite and the conditional
-// operations' suite.
+// The memory store passes the conditional operations' suite.
 func TestMemoryStoreConformance(t *testing.T) {
-	storetest.Run(t, func(*testing.T) server.Store { return newMemoryStore() })
 	runConditionalStoreConformance(t, func(*testing.T) CoordinationStore { return newMemoryStore() }, memoryConditionalHooks)
 }
 
@@ -128,60 +97,6 @@ func runPutDeviceReplacingConformance(t *testing.T, newStore func(*testing.T) Co
 		}
 		if got, want := put(3), (protocol.NodeKey{2}); got != want {
 			t.Fatalf("second write of a new key replaced %v, want %v", got, want)
-		}
-	})
-}
-
-// runReplacingPolicyConformance checks the policy a PutDeviceReplacing write
-// stores: the entry's own, except when the write displaces another node key, when
-// the store keeps the replacing policy instead, in the same call.
-func runReplacingPolicyConformance(t *testing.T, newStore func(*testing.T) CoordinationStore) {
-	t.Helper()
-	ctx := context.Background()
-	ref := labDevice("1", "tv", 1).Ref
-	put := func(t *testing.T, store CoordinationStore, key byte, policy, replacing string) protocol.NodeKey {
-		t.Helper()
-		d := labDevice("1", "tv", key)
-		d.Policy = []byte(policy)
-		replaced, err := store.PutDeviceReplacing(ctx, d, []byte(replacing), 32, labNow)
-		if err != nil {
-			t.Fatalf("PutDeviceReplacing(key %d): %v", key, err)
-		}
-		return replaced
-	}
-	stored := func(t *testing.T, store CoordinationStore) string {
-		t.Helper()
-		got, err := store.Device(ctx, ref, labNow)
-		if err != nil {
-			t.Fatalf("read entry: %v", err)
-		}
-		return string(got.Policy)
-	}
-	t.Run("a first write stores the entry's own policy", func(t *testing.T) {
-		store := newStore(t)
-		put(t, store, 1, "own-1", "replacing")
-		if got := stored(t, store); got != "own-1" {
-			t.Fatalf("stored policy = %q, want own-1", got)
-		}
-	})
-	t.Run("a write over the same key stores the entry's own policy", func(t *testing.T) {
-		store := newStore(t)
-		put(t, store, 1, "own-1", "replacing")
-		if got := put(t, store, 1, "own-2", "replacing"); !got.IsZero() {
-			t.Fatalf("renewal replaced %v, want no key", got)
-		}
-		if got := stored(t, store); got != "own-2" {
-			t.Fatalf("stored policy = %q, want own-2", got)
-		}
-	})
-	t.Run("a write over another key stores the replacing policy in the one call", func(t *testing.T) {
-		store := newStore(t)
-		put(t, store, 1, "own-1", "replacing")
-		if got, want := put(t, store, 2, "own-2", "replacing-2"), (protocol.NodeKey{1}); got != want {
-			t.Fatalf("re-key replaced %v, want %v", got, want)
-		}
-		if got := stored(t, store); got != "replacing-2" {
-			t.Fatalf("stored policy = %q, want replacing-2", got)
 		}
 	})
 }

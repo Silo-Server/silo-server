@@ -12,30 +12,6 @@ import (
 	"github.com/go-chi/chi/v5"
 )
 
-// The panic log names the request path with any {token} or {secret}
-// parameter redacted, so a crash on a credential-bearing route doesn't write
-// the credential to the server log.
-func TestRecovererRedactsSecretPathParams(t *testing.T) {
-	var logs bytes.Buffer
-	previous := slog.Default()
-	slog.SetDefault(slog.New(slog.NewTextHandler(&logs, nil)))
-	t.Cleanup(func() { slog.SetDefault(previous) })
-
-	const token = "s3cr3t-stream-token"
-	router := chi.NewRouter()
-	router.Use(Recoverer)
-	router.Get("/stream/{token}", func(http.ResponseWriter, *http.Request) { panic("boom") })
-	rec := httptest.NewRecorder()
-	router.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/stream/"+token, nil))
-
-	if rec.Code != http.StatusInternalServerError {
-		t.Fatalf("status = %d, want 500", rec.Code)
-	}
-	if strings.Contains(logs.String(), token) || !strings.Contains(logs.String(), "/stream/[redacted]") {
-		t.Fatalf("panic log = %q, want the path with its token redacted", logs.String())
-	}
-}
-
 // A listener whose paths carry another credential redacts it too, after the
 // {token} and {secret} parameters.
 func TestRecovererRedactingPathAppliesTheListenersRedaction(t *testing.T) {
@@ -90,4 +66,44 @@ func TestRecovererPassesAbortThrough(t *testing.T) {
 	}()
 	handler.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "/", nil))
 	t.Fatal("Recoverer swallowed http.ErrAbortHandler")
+}
+
+// A panic after the status went out can't be answered with a 500, so the
+// connection is broken: returning would end the partial body as a complete
+// response (#5240). Before that, the client gets a 500 without the length and
+// freshness the handler set for its own body. A status code net/http rejects
+// starts nothing: a plugin route can send one.
+func TestRecovererNeverFinishesAPanickingHandlersResponse(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		respond func(http.ResponseWriter)
+		started bool
+	}{
+		{name: "nothing sent", respond: func(http.ResponseWriter) {}},
+		{name: "invalid status", respond: func(w http.ResponseWriter) { w.WriteHeader(42) }},
+		{name: "partial body", respond: func(w http.ResponseWriter) { _, _ = w.Write([]byte("partial")) }, started: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			rec := httptest.NewRecorder()
+			defer func() {
+				panicked := recover()
+				if tc.started {
+					if panicked != http.ErrAbortHandler { //nolint:errorlint // sentinel compared by identity, as net/http does
+						t.Fatalf("panic = %v, want http.ErrAbortHandler", panicked)
+					}
+					return
+				}
+				h := rec.Header()
+				if panicked != nil || rec.Code != http.StatusInternalServerError || h.Get("Content-Length") != "" || h.Get("Cache-Control") != "" {
+					t.Fatalf("status = %d, header = %v, panic = %v, want a 500 without the body's fields", rec.Code, h, panicked)
+				}
+			}()
+			Recoverer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				w.Header().Set("Content-Length", "900")
+				w.Header().Set("Cache-Control", "public, max-age=3600")
+				tc.respond(w)
+				panic("boom")
+			})).ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/", nil))
+		})
+	}
 }

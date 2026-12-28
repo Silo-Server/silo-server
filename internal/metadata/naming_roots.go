@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"slices"
 
+	"github.com/jackc/pgx/v5"
+
 	"github.com/Silo-Server/silo-server/internal/models"
 )
 
@@ -36,6 +38,37 @@ func (s *MetadataService) configuredNamingRootsForFiles(ctx context.Context, fil
 			return nil, err
 		}
 		byFolder[file.MediaFolderID] = roots
+	}
+	return byFolder, nil
+}
+
+// namingRootsOfFiles is configuredNamingRootsForFiles read through db, for a
+// caller in a transaction, which must not wait for a second connection.
+func namingRootsOfFiles(ctx context.Context, db interface {
+	Query(ctx context.Context, sql string, args ...any) (pgx.Rows, error)
+}, files []*models.MediaFile) (map[int][]string, error) {
+	folderIDs := make([]int, 0, 1)
+	for _, file := range files {
+		if !slices.Contains(folderIDs, file.MediaFolderID) {
+			folderIDs = append(folderIDs, file.MediaFolderID)
+		}
+	}
+	rows, err := db.Query(ctx, `SELECT media_folder_id, path FROM media_folder_paths WHERE media_folder_id = ANY($1) ORDER BY id`, folderIDs)
+	if err != nil {
+		return nil, fmt.Errorf("loading library roots for filename matching: %w", err)
+	}
+	defer rows.Close()
+	byFolder := make(map[int][]string, len(folderIDs))
+	for rows.Next() {
+		var folderID int
+		var path string
+		if err := rows.Scan(&folderID, &path); err != nil {
+			return nil, fmt.Errorf("loading library roots for filename matching: %w", err)
+		}
+		byFolder[folderID] = append(byFolder[folderID], path)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("loading library roots for filename matching: %w", err)
 	}
 	return byFolder, nil
 }

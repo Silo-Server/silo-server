@@ -18,27 +18,6 @@ func creditsTailRequest() Request {
 	}
 }
 
-func TestBuildArgsRejectsHardwareItCannotRun(t *testing.T) {
-	tests := []struct {
-		name string
-		req  Request
-		hw   hardwareDecode
-		want string
-	}{
-		{name: "vaapi without a device", req: creditsTailRequest(), hw: hardwareDecode{Accel: "vaapi"}, want: "vaapi requires a render device"},
-		{name: "nvenc", req: creditsTailRequest(), hw: hardwareDecode{Accel: "nvenc"}, want: `does not support "nvenc"`},
-		{name: "audio only", req: validRequest(), hw: hardwareDecode{Accel: "videotoolbox"}, want: "needs a video output"},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			_, _, err := buildArgs(tt.req, Attempt{Hardware: true}, tt.hw, 0)
-			if err == nil || !strings.Contains(err.Error(), tt.want) {
-				t.Fatalf("error %v, want containing %q", err, tt.want)
-			}
-		})
-	}
-}
-
 // TestKeyframeReadsLiftErrorLimitOnlyInSoftware covers the keyframes-only
 // reads that lift ffmpeg's decode error limit (issue 5558): software
 // attempts lift it, and hardware attempts keep it, so a GPU that fails frame

@@ -37,17 +37,6 @@ type Server struct {
 	// maxPart is the largest multipart part received.
 	maxPart int64
 	parts   int
-	// partsInFlight and maxPartsInFlight count part uploads being served at
-	// once (see MaxPartsInFlight).
-	partsInFlight    int
-	maxPartsInFlight int
-	// holdFor, when set, holds each part upload until holdFor of them are
-	// in flight at once (closing peersArrived) or holdTimeout passes.
-	holdFor      int
-	holdTimeout  time.Duration
-	peersArrived chan struct{}
-	// listRequests counts ListObjectsV2 requests.
-	listRequests atomic.Int64
 	// getRequests and headRequests count object reads; bodyBytesSent counts
 	// object payload bytes (see BodyBytesSent).
 	getRequests   atomic.Int64
@@ -113,9 +102,6 @@ func (s *Server) Put(bucket, key string, data []byte) {
 	s.buckets[bucket][key] = object{data: append([]byte(nil), data...), modified: time.Now()}
 }
 
-// ListRequests is the number of listing requests served so far.
-func (s *Server) ListRequests() int64 { return s.listRequests.Load() }
-
 // GetRequests is the number of object GET requests served so far.
 func (s *Server) GetRequests() int64 { return s.getRequests.Load() }
 
@@ -139,24 +125,6 @@ func (s *Server) Parts() (count int, largest int64) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.parts, s.maxPart
-}
-
-// HoldParts holds every multipart part upload until n part uploads are in
-// flight at once, or for at most timeout. An uploader that sends parts in
-// parallel reaches n however slowly its requests arrive; one that sends them
-// one at a time waits out the timeout on every part.
-func (s *Server) HoldParts(n int, timeout time.Duration) {
-	s.mu.Lock()
-	s.holdFor, s.holdTimeout = n, timeout
-	s.peersArrived = make(chan struct{})
-	s.mu.Unlock()
-}
-
-// MaxPartsInFlight is the most part uploads served at the same time.
-func (s *Server) MaxPartsInFlight() int {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return s.maxPartsInFlight
 }
 
 type s3Error struct {
@@ -235,25 +203,6 @@ func (s *Server) multipart(w http.ResponseWriter, r *http.Request, bucketName, k
 		}
 		n, _ := strconv.Atoi(q.Get("partNumber"))
 		s.mu.Lock()
-		s.partsInFlight++
-		s.maxPartsInFlight = max(s.maxPartsInFlight, s.partsInFlight)
-		hold, holdTimeout, peers := s.holdFor, s.holdTimeout, s.peersArrived
-		if hold > 0 && s.partsInFlight >= hold {
-			select {
-			case <-peers:
-			default:
-				close(peers)
-			}
-		}
-		s.mu.Unlock()
-		if hold > 0 {
-			select {
-			case <-peers:
-			case <-time.After(holdTimeout):
-			}
-		}
-		s.mu.Lock()
-		s.partsInFlight--
 		u := s.uploads[id]
 		if u != nil {
 			u.parts[n] = data
@@ -374,7 +323,6 @@ func (s *Server) list(w http.ResponseWriter, bucket, prefix, token, startAfter, 
 	if n, err := strconv.Atoi(maxKeys); err == nil && n > 0 && n < pageSize {
 		pageSize = n
 	}
-	s.listRequests.Add(1)
 	end := min(start+pageSize, len(keys))
 	type content struct {
 		Key          string `xml:"Key"`

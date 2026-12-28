@@ -37,6 +37,7 @@ type Store interface {
 	CreateEvent(ctx context.Context, event EventCreate) (int64, error)
 	FinishEvent(ctx context.Context, event EventFinish) error
 	CreateWebhookDelivery(ctx context.Context, in ChangeIngest) (WebhookDelivery, error)
+	HasDueWebhookDeliveries(ctx context.Context) (bool, error)
 	ClaimWebhookDeliveries(ctx context.Context, workerID string, limit int) ([]WebhookDelivery, error)
 	CompleteWebhookDelivery(ctx context.Context, id int64, lockedBy string) error
 	RetryWebhookDelivery(ctx context.Context, id int64, lockedBy string, delay time.Duration, msg string) error
@@ -641,6 +642,12 @@ func (s *Service) IngestChanges(ctx context.Context, in ChangeIngest) (IngestRes
 		return IngestResult{}, err
 	}
 	return s.processWebhookDelivery(ctx, delivery), nil
+}
+
+// HasDueWebhookDeliveries reports whether RetryPendingWebhookDeliveries could
+// have a delivery to claim.
+func (s *Service) HasDueWebhookDeliveries(ctx context.Context) (bool, error) {
+	return s.store.HasDueWebhookDeliveries(ctx)
 }
 
 // RetryPendingWebhookDeliveries claims and consumes a bounded batch of durable

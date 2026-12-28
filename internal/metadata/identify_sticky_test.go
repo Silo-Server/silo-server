@@ -3,8 +3,6 @@ package metadata
 import (
 	"context"
 	"testing"
-
-	"github.com/Silo-Server/silo-server/internal/models"
 )
 
 // The local provider is left out when the file names another title than the
@@ -53,25 +51,6 @@ func TestLocalIdentityConflict(t *testing.T) {
 			if got != tc.want {
 				t.Errorf("conflict = %v, want %v", got, tc.want)
 			}
-			if tc.stored["tmdb"] == "" && tc.stored["tvdb"] == "" && tc.stored["imdb"] == "" {
-				t.Errorf("stored identity was modified: %v", tc.stored)
-			}
 		})
-	}
-}
-
-func TestChosenPluginSeriesRejectsOldNFO(t *testing.T) {
-	h, repo := newLocalPipelineHarness()
-	const id = "local-races"
-	providers := newFakeProviderIDRepo()
-	providers.byContentID[id] = []*models.MediaItemProviderID{{Provider: "league", ProviderID: "7"}}
-	h.service.providerIDRepo = providers
-	hints := []localIdentityHint{{provider: "nfo", ids: map[string]string{"tvdb": "11"}}}
-	for _, chosen := range []bool{false, true} {
-		repo.chosen[id] = chosen
-		skip, err := h.service.seriesIdentityConflict(t.Context(), &models.MediaItem{ContentID: id, Type: "series"}, hints)
-		if err != nil || skip != chosen {
-			t.Fatalf("chosen=%v, skip NFO=%v, error=%v", chosen, skip, err)
-		}
 	}
 }

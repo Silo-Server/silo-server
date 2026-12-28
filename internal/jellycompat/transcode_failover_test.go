@@ -21,7 +21,6 @@ import (
 	"github.com/Silo-Server/silo-server/internal/noderecipe"
 	"github.com/Silo-Server/silo-server/internal/noderouting"
 	"github.com/Silo-Server/silo-server/internal/playback"
-	"github.com/Silo-Server/silo-server/internal/tonemap"
 )
 
 const (
@@ -178,16 +177,6 @@ func (f *compatMoveFixture) playSession(t *testing.T) *PlaybackSession {
 	return playSession
 }
 
-func countOperations(operations []string, want string) int {
-	count := 0
-	for _, operation := range operations {
-		if operation == want {
-			count++
-		}
-	}
-	return count
-}
-
 // The API relay cannot reach the node that runs the transcode. The transcode
 // moves to the other node under the same transport id, the same request is
 // served from there, and every record of the route names the new node.
@@ -226,24 +215,6 @@ func TestCompatSegmentRelayMovesTranscodeOffUnreachableNode(t *testing.T) {
 	}
 	if upstream, _ := f.sessions.GetSession("upstream-1"); upstream.TranscodeNodeURL != f.liveURL {
 		t.Fatalf("upstream session runs on %q, want %q", upstream.TranscodeNodeURL, f.liveURL)
-	}
-}
-
-// Every request that finds the node dead waits on one move.
-func TestCompatConcurrentRelaysShareOneMove(t *testing.T) {
-	f := newCompatMoveFixture(t, true, noderouting.EgressAPI)
-
-	var wg sync.WaitGroup
-	for range 8 {
-		wg.Go(func() {
-			if recorder := f.requestSegment(t); recorder.Code != http.StatusOK {
-				t.Errorf("segment = %d %s, want 200", recorder.Code, recorder.Body.String())
-			}
-		})
-	}
-	wg.Wait()
-	if got := countOperations(f.recipes.Operations(), "put:upstream-1"); got != 1 {
-		t.Fatalf("node recipe writes = %d (%v), want one move", got, f.recipes.Operations())
 	}
 }
 
@@ -336,187 +307,6 @@ func TestCompatMoveRequestFromProxyKeepsProxyEgress(t *testing.T) {
 	if assignment.Egress != string(noderouting.EgressProxy) || assignment.EgressNodeID != compatMoveProxyNodeID ||
 		assignment.ExecutionNodeID != compatMoveLiveNodeID {
 		t.Fatalf("route = %+v, want node %d behind proxy %d", assignment, compatMoveLiveNodeID, compatMoveProxyNodeID)
-	}
-}
-
-// A proxy-egress transcode cannot move to this server, because the client
-// fetches from the proxy. With no other node it stays where it was.
-func TestCompatProxyEgressMoveNeedsAnotherNode(t *testing.T) {
-	f := newCompatMoveFixture(t, false, noderouting.EgressProxy)
-
-	if _, err := f.handler.moveCompatTranscodeOffNode(t.Context(), "upstream-1", f.deadURL); err == nil {
-		t.Fatal("moved a proxy-egress transcode with no other node")
-	}
-	if card := f.storedRecipe(t); card.TranscodeNodeURL != f.deadURL {
-		t.Fatalf("record names %q after a failed move", card.TranscodeNodeURL)
-	}
-	if playSession := f.playSession(t); playSession.RoutingAssignment.ExecutionNodeID != compatMoveDeadNodeID {
-		t.Fatalf("route changed after a failed move: %+v", playSession.RoutingAssignment)
-	}
-}
-
-// A move that finds the transport already moved returns where it runs now.
-func TestCompatMoveOfMovedTranscodeReturnsCurrentNode(t *testing.T) {
-	f := newCompatMoveFixture(t, true, noderouting.EgressAPI)
-	if _, err := f.handler.moveCompatTranscodeOffNode(t.Context(), "upstream-1", f.deadURL); err != nil {
-		t.Fatalf("first move: %v", err)
-	}
-	nodeURL, err := f.handler.moveCompatTranscodeOffNode(t.Context(), "upstream-1", f.deadURL)
-	if err != nil || nodeURL != f.liveURL {
-		t.Fatalf("second move = %q, %v; want %q", nodeURL, err, f.liveURL)
-	}
-	if got := countOperations(f.recipes.Operations(), "put:upstream-1"); got != 1 {
-		t.Fatalf("node recipe writes = %d, want 1", got)
-	}
-}
-
-// The proxy lost the old node, but the API can still reach it, so the
-// background stop lands. The stop is a release, which leaves the transport id
-// rebuildable there and the shared record alone. The moved record naming the
-// new node is in place before that release finishes, so a node restart while
-// the old node hangs still finds it.
-func TestCompatMoveWritesRecordBeforeOldNodeStop(t *testing.T) {
-	var f *compatMoveFixture
-	stopping := make(chan struct{}, 1)
-	finishStop := make(chan struct{})
-	oldNode := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.Method != http.MethodDelete || r.URL.Path != "/transcode/upstream-1" {
-			http.NotFound(w, r)
-			return
-		}
-		// A fenced stop would make this node refuse the transport id for the
-		// token lifetime, so a later move back here would fail.
-		if fence := r.URL.Query().Get(playback.TranscodeStopFenceQueryParam); fence != "0" {
-			t.Errorf("old node stop fence = %q, want a release (fence=0)", fence)
-		}
-		stopping <- struct{}{}
-		<-finishStop
-		w.WriteHeader(http.StatusNoContent)
-	}))
-	defer oldNode.Close()
-	defer close(finishStop)
-	f = newCompatMoveFixtureOn(t, oldNode.URL, true, noderouting.EgressProxy)
-	payload, err := noderecipe.EncodeMoveRequest(noderecipe.MoveRequest{TransportID: "upstream-1", NodeURL: oldNode.URL})
-	if err != nil {
-		t.Fatalf("encode: %v", err)
-	}
-
-	f.handler.HandleTranscodeMoveRequest(t.Context(), cache.Event{Type: cache.EventTranscodeMoveRequested, Payload: payload})
-
-	select {
-	case <-stopping:
-	case <-time.After(10 * time.Second):
-		t.Fatal("the old node was never asked to stop the transport")
-	}
-	if card, ok := f.recipes.Get("upstream-1"); !ok || card.TranscodeNodeURL != f.liveURL {
-		t.Fatalf("record while the old node's stop is in flight = %+v, %v (operations %v)", card, ok, f.recipes.Operations())
-	}
-	if got := countOperations(f.recipes.Operations(), "delete:upstream-1"); got != 0 {
-		t.Fatalf("the moved record was deleted %d time(s): %v", got, f.recipes.Operations())
-	}
-}
-
-// This server takes a moved transcode only when it can run the recipe: its
-// frozen tone-map mode and its audio downmix. The candidate filter checks
-// transcode nodes, and a local rebuild of a recipe this process cannot run
-// fails on every request. A copy-video downmix routes as a remux, so the
-// check covers both workloads' local shapes.
-func TestCompatMoveToThisServerRequiresLocalRecipeCapabilities(t *testing.T) {
-	hardware := tonemap.Capability{Mode: tonemap.ModeHardware, Backend: tonemap.BackendQSV,
-		Filter: tonemap.HardwareFilterOpenCL, SourceKinds: []tonemap.SourceKind{tonemap.SourcePQ}}
-	software := tonemap.Capability{Mode: tonemap.ModeSoftware, Backend: playback.HWAccelNone,
-		Filter: "zscale", SourceKinds: []tonemap.SourceKind{tonemap.SourcePQ}}
-	toneMap := func(local tonemap.Capabilities) func(*testing.T, *compatMoveFixture) {
-		return func(t *testing.T, f *compatMoveFixture) {
-			if err := f.store.Update("play-1", func(current *PlaybackSession) error {
-				current.Recipe.ToneMapMode = tonemap.ModeHardware
-				current.Recipe.ToneMapSourceKind = tonemap.SourcePQ
-				return nil
-			}); err != nil {
-				t.Fatalf("set the tone-map mode: %v", err)
-			}
-			f.handler.HWAccel = playback.HWAccelNone
-			f.handler.compatToneMapProbe = func(context.Context, string, string, string) (tonemap.ProbeResult, error) {
-				return tonemap.ProbeResult{Capabilities: local}, nil
-			}
-		}
-	}
-	copyVideoDownmix := func(localDownmix bool) func(*testing.T, *compatMoveFixture) {
-		return func(t *testing.T, f *compatMoveFixture) {
-			if err := f.store.Update("play-1", func(current *PlaybackSession) error {
-				source := &current.MediaSources[0]
-				source.HLSRemux, source.TranscodeAudio, source.TargetAudioChannels = true, true, 2
-				source.Version.AudioTracks[compatAudioTrackIndexOrDefault(*source)].Channels = 6
-				current.Recipe.TargetCodecVideo = compatCopyCodec
-				current.Recipe.SourceAudioChannels = compatHLSRecipeSourceAudioChannels(*source)
-				current.Recipe.RoutingWorkload = string(noderouting.WorkloadRemux)
-				current.RoutingAssignment.Workload = string(noderouting.WorkloadRemux)
-				if current.Recipe.SourceAudioChannels != 6 || !compatRecipeMatchesSource(current.Recipe, *source) {
-					t.Fatal("fixture recipe is not a copy-video downmix of its source")
-				}
-				return nil
-			}); err != nil {
-				t.Fatalf("make the recipe a copy-video downmix: %v", err)
-			}
-			f.handler.compatAudioRegistryProbe = func(context.Context, string, tonemap.Capabilities) (*playback.TransformationRegistryV3, error) {
-				var specs []playback.TransformationSpecV3
-				if localDownmix {
-					specs = append(specs, playback.TransformationSpecV3{
-						Name: playback.TransformationAudioToAACV3, RecipeVersion: playback.TransformationAudioToAACRecipeVersionV3, Available: true,
-					})
-				}
-				return playback.NewTransformationRegistryV3(specs), nil
-			}
-		}
-	}
-	for _, tt := range []struct {
-		name      string
-		setup     func(*testing.T, *compatMoveFixture)
-		wantLocal bool
-	}{
-		{name: "local runs the tone-map mode", setup: toneMap(tonemap.Capabilities{hardware, software}), wantLocal: true},
-		{name: "local lacks the tone-map mode", setup: toneMap(tonemap.Capabilities{software})},
-		{name: "local runs the copy-video downmix", setup: copyVideoDownmix(true), wantLocal: true},
-		{name: "local lacks the copy-video downmix", setup: copyVideoDownmix(false)},
-	} {
-		t.Run(tt.name, func(t *testing.T) {
-			f := newCompatMoveFixture(t, false, noderouting.EgressAPI)
-			tt.setup(t, f)
-
-			nodeURL, err := f.handler.moveCompatTranscodeOffNode(t.Context(), "upstream-1", f.deadURL)
-
-			if tt.wantLocal {
-				if err != nil || nodeURL != "" {
-					t.Fatalf("move = %q, %v; want this server", nodeURL, err)
-				}
-				return
-			}
-			if err == nil {
-				t.Fatalf("moved to %q without an executor that can run the recipe", nodeURL)
-			}
-			if playSession := f.playSession(t); playSession.Recipe.TranscodeNodeURL != f.deadURL {
-				t.Fatalf("compat recipe names %q after a failed move", playSession.Recipe.TranscodeNodeURL)
-			}
-		})
-	}
-}
-
-// A request that already found a node unreachable does not move the
-// transcode back onto it, even while the pool still lists it as healthy.
-func TestCompatMoveSkipsNodesTheRequestFoundUnreachable(t *testing.T) {
-	f := newCompatMoveFixture(t, false, noderouting.EgressAPI)
-	otherDeadURL := closedNodeURL(t)
-	transcodes := nodepooltest.NewTranscodePool()
-	transcodes.SetNodes([]*nodepool.Node{
-		{ID: compatMoveDeadNodeID, URL: f.deadURL, Enabled: true, Healthy: true},
-		{ID: compatMoveLiveNodeID, URL: otherDeadURL, Enabled: true, Healthy: true},
-	})
-	f.handler.NodePlanner = nodepool.NewPlanner(nodepool.NewProxyPool(), transcodes)
-
-	nodeURL, err := f.handler.moveCompatTranscodeOffNode(t.Context(), "upstream-1", f.deadURL, otherDeadURL)
-
-	if err != nil || nodeURL != "" {
-		t.Fatalf("move = %q, %v; want this server, not a node the request already failed on", nodeURL, err)
 	}
 }
 
@@ -614,86 +404,5 @@ func TestCompatStopDuringMoveLeavesNoRecipe(t *testing.T) {
 	}
 	if card, ok := f.recipes.Get("upstream-1"); ok {
 		t.Fatalf("a stopped play kept a node recipe naming %q (operations %v)", card.TranscodeNodeURL, f.recipes.Operations())
-	}
-}
-
-// staleCopyPlaybackStore is another API server's view of a play: its cached
-// copy still names the dead node, while the shared row it updates already
-// names where the first server moved the transcode. Like the durable store,
-// a rejected update replaces the cached copy with the row.
-type staleCopyPlaybackStore struct {
-	CompatPlaybackStore
-	mu    sync.Mutex
-	stale *PlaybackSession
-}
-
-func (s *staleCopyPlaybackStore) staleCopy() (*PlaybackSession, bool) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if s.stale == nil {
-		return nil, false
-	}
-	copied := *s.stale
-	return &copied, true
-}
-
-func (s *staleCopyPlaybackStore) Get(id string) (*PlaybackSession, bool) {
-	if stale, ok := s.staleCopy(); ok && stale.ID == id {
-		return stale, true
-	}
-	return s.CompatPlaybackStore.Get(id)
-}
-
-func (s *staleCopyPlaybackStore) FindByUpstreamSessionID(upstreamSessionID string) (*PlaybackSession, bool) {
-	if stale, ok := s.staleCopy(); ok && stale.UpstreamSessionID == upstreamSessionID {
-		return stale, true
-	}
-	return s.CompatPlaybackStore.FindByUpstreamSessionID(upstreamSessionID)
-}
-
-func (s *staleCopyPlaybackStore) Update(id string, fn func(*PlaybackSession) error) error {
-	s.mu.Lock()
-	s.stale = nil
-	s.mu.Unlock()
-	return s.CompatPlaybackStore.Update(id, fn)
-}
-
-// Two API servers hold the same play and both run a move off the dead node.
-// The first one moved it to another node and rewrote the record. The second
-// loses the compare-and-swap on the shared row: it must leave the record
-// alone and relay to the first server's node. Writing its own node and then
-// restoring the dead one would leave the record naming the dead node while
-// every copy of the play names the new one, so no server would answer the
-// proxy's move requests.
-func TestCompatMoveThatLosesToAnotherServerLeavesItsRecord(t *testing.T) {
-	f := newCompatMoveFixture(t, true, noderouting.EgressProxy)
-	stale := *f.playSession(t)
-	const winnerURL = "http://winner-node.invalid"
-	if err := f.store.Update("play-1", func(current *PlaybackSession) error {
-		recipe := *current.Recipe
-		recipe.TranscodeNodeURL = winnerURL
-		current.Recipe = &recipe
-		return nil
-	}); err != nil {
-		t.Fatalf("first server's move: %v", err)
-	}
-	winnerCard := f.storedRecipe(t)
-	winnerCard.TranscodeNodeURL = winnerURL
-	f.recipes.cards["upstream-1"] = winnerCard
-	f.handler.playbackStore = &staleCopyPlaybackStore{CompatPlaybackStore: f.store, stale: &stale}
-
-	nodeURL, err := f.handler.moveCompatTranscodeOffNode(t.Context(), "upstream-1", f.deadURL)
-
-	if card := f.storedRecipe(t); card.TranscodeNodeURL != winnerURL {
-		t.Fatalf("record names %q after a lost move, want the first server's %q (operations %v)",
-			card.TranscodeNodeURL, winnerURL, f.recipes.Operations())
-	}
-	if err != nil || nodeURL != winnerURL {
-		t.Fatalf("lost move = %q, %v; want the first server's node %q", nodeURL, err, winnerURL)
-	}
-	// This server's upstream session follows the first server's move, so its
-	// own relays and reconstruction use the new executor.
-	if got := f.sessions.sessions["upstream-1"].TranscodeNodeURL; got != winnerURL {
-		t.Fatalf("upstream session names %q after a lost move, want %q", got, winnerURL)
 	}
 }

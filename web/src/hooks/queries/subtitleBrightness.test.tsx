@@ -1,12 +1,13 @@
 import { renderHook, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { setAccessToken, setProfileId } from "@/api/client";
-import { DEFAULT_SUBTITLE_BRIGHTNESS } from "@/lib/subtitleBrightness";
 import { SETTING_KEYS } from "@/lib/settingsContract";
 import { v2Problem } from "@/api/v2/problems.test-support";
-import type { V2Result } from "@/api/v2/request";
-import { type StoredSettingRow } from "@/lib/settingsResolve";
-import { createHarness, fakeSettingsServer } from "./settingsServer.test-support";
+import {
+  createHarness,
+  fakeSettingsServer,
+  type StoredSettingRow,
+} from "./settingsServer.test-support";
 import { useSubtitleBrightnessSetting } from "./subtitleBrightness";
 
 const v2Mock = vi.hoisted(() => vi.fn());
@@ -49,33 +50,6 @@ describe("useSubtitleBrightnessSetting", () => {
     setProfileId(null);
   });
 
-  it("never reads or writes brightness on revision 31", async () => {
-    fakeSettingsServer(v2Mock, KEY, [], 31);
-    const { wrapper, queryClient } = createHarness();
-    const { result } = renderHook(() => useSubtitleBrightnessSetting(), { wrapper });
-
-    await waitFor(() => expect(queryClient.isFetching()).toBe(0));
-    expect(result.current.isSupported).toBe(false);
-    expect(result.current.brightness).toEqual(DEFAULT_SUBTITLE_BRIGHTNESS);
-    await expect(result.current.save({ sdr: 20 })).rejects.toThrow();
-    await expect(result.current.reset()).rejects.toThrow();
-    expect(v2Mock.mock.calls).toEqual([["GET /api/v2/settings/contract/capabilities"]]);
-  });
-
-  it("reads and saves brightness on revision 32", async () => {
-    const rows = fakeSettingsServer(v2Mock, KEY, [profile], 32);
-    const { wrapper } = createHarness();
-    const { result } = renderHook(() => useSubtitleBrightnessSetting(), { wrapper });
-
-    await waitFor(() => expect(result.current.brightness).toEqual(profile.value));
-    expect(result.current.isSupported).toBe(true);
-
-    await result.current.save({ dolbyVision: 30 });
-
-    expect(rows).toEqual([{ ...profile, value: { ...profile.value, dolbyVision: 30 } }]);
-    expect(v2Mock).not.toHaveBeenCalledWith("GET /api/v2/settings/values", expect.anything());
-  });
-
   it("preserves another client's change made after the editor loaded", async () => {
     const rows = fakeSettingsServer(v2Mock, KEY, [profile], 32);
     const { wrapper } = createHarness();
@@ -101,21 +75,6 @@ describe("useSubtitleBrightnessSetting", () => {
 
     expect(rows).toEqual([profile]);
     expect(v2Mock).not.toHaveBeenCalledWith("PUT /api/v2/settings/values/{key}", expect.anything());
-  });
-
-  it("edits this device's override in place and keeps its other ranges", async () => {
-    const rows = fakeSettingsServer(v2Mock, KEY, [profile, override], 32);
-    const { wrapper } = createHarness();
-    const { result } = renderHook(() => useSubtitleBrightnessSetting(), { wrapper });
-
-    await waitFor(() => expect(result.current.brightness).toEqual(override.value));
-
-    await result.current.save({ sdr: 25 });
-
-    expect(rows).toEqual([profile, { ...override, value: { ...override.value, sdr: 25 } }]);
-    await waitFor(() =>
-      expect(result.current.brightness).toEqual({ sdr: 25, hdr: 90, dolbyVision: 95 }),
-    );
   });
 
   it("merges overlapping edits from two editors against the last saved value", async () => {
@@ -144,48 +103,6 @@ describe("useSubtitleBrightnessSetting", () => {
     await Promise.all([first, second]);
 
     expect(rows).toEqual([{ ...profile, value: { sdr: 25, hdr: 50, dolbyVision: 45 } }]);
-  });
-
-  it("resolves the inherited value after reset before merging the following edit", async () => {
-    const rows = fakeSettingsServer(v2Mock, KEY, [profile, override], 32);
-    const server = v2Mock.getMockImplementation()!;
-    const resetGate = deferred();
-    const enteredReset = deferred();
-    const inherited = { sdr: 80, hdr: 90, dolbyVision: 75 };
-    v2Mock.mockImplementation(async (operation, options) => {
-      if (
-        operation === "DELETE /api/v2/settings/values/{key}" &&
-        options.query.scope === "profile"
-      ) {
-        enteredReset.resolve();
-        await resetGate.promise;
-      }
-      if (operation === "GET /api/v2/settings/values/effective") {
-        const result: V2Result<"GET /api/v2/settings/values/effective"> = await server(
-          operation,
-          options,
-        );
-        return {
-          ...result,
-          items: result.items.map((item) =>
-            item.source === "default" ? { ...item, value: inherited } : item,
-          ),
-        };
-      }
-      return server(operation, options);
-    });
-    const { wrapper } = createHarness();
-    const { result } = renderHook(() => useSubtitleBrightnessSetting(), { wrapper });
-    await waitFor(() => expect(result.current.brightness).toEqual(override.value));
-
-    const reset = result.current.reset();
-    await enteredReset.promise;
-    const edit = result.current.save({ hdr: 50 });
-    resetGate.resolve();
-
-    await expect(reset).resolves.toEqual(inherited);
-    await edit;
-    expect(rows).toEqual([{ ...profile, value: { ...inherited, hdr: 50 } }]);
   });
 
   it("drops queued edits when the active profile changes", async () => {

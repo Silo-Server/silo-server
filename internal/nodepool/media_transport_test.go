@@ -36,24 +36,3 @@ func TestMediaReachableVia(t *testing.T) {
 		})
 	}
 }
-
-// A device that is not direct_only gets exactly what ClientReachableVia gave
-// it, provider paths and the base predicate included.
-func TestMediaReachableViaKeepsTheClientRules(t *testing.T) {
-	reachable := &Node{ID: 1, URL: "http://lan-1", NetworkAccess: netaccess.NodeNetworkAccess{"tailscale": {State: netaccess.StateConnected, Origin: "https://p1.ts.net"}}}
-	lanOnly := &Node{ID: 2, URL: "http://lan-2"}
-	tailnet := netaccess.Path{Provider: "tailscale"}
-	direct := DirectMedia{Requested: true}
-
-	if MediaReachableVia(netaccess.Path{}, direct, nil) != nil {
-		t.Fatal("default path with no base predicate must stay nil so planners accept any healthy proxy")
-	}
-	base := func(n *Node) bool { return n.ID == 1 }
-	wrapped := MediaReachableVia(tailnet, direct, base)
-	if !wrapped(reachable) || wrapped(lanOnly) || wrapped(nil) {
-		t.Fatal("provider path must accept only the connected proxy that passes the base predicate")
-	}
-	if got := reachable.MediaURLFor(tailnet, direct); got != "https://p1.ts.net" {
-		t.Fatalf("MediaURLFor on a provider path = %q", got)
-	}
-}

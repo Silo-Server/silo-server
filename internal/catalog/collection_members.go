@@ -119,7 +119,7 @@ var collectionMemberRelations = []collectionMemberRelation{
 // needs. A series can span libraries with different access.
 func (rel collectionMemberRelation) accessConditions(access AccessFilter, args *[]any, argIdx *int) []string {
 	var conditions []string
-	appendListedLibraryAccessConditions(rel.seriesColumn, access, &conditions, args, argIdx)
+	ApplyListedLibraryAccessFilter(rel.seriesColumn, access, &conditions, args, argIdx)
 	if file := EpisodeFileLibraryAccessSQL("fl", access, args, argIdx); file != "" {
 		conditions = append(conditions, fmt.Sprintf(rel.onDiskIn, file))
 	}
@@ -325,10 +325,62 @@ func (r *ItemRepository) GetListedMembersByIDsWithAccess(ctx context.Context, co
 	return items, nil
 }
 
-func allLibraryCollectionMembers(ctx context.Context, pool *pgxpool.Pool, collectionID string, access AccessFilter) ([]*models.MediaItem, error) {
+// applyMembersDisplay narrows executor, which reads a stored collection's
+// members, to those display (LibraryCollectionDisplayFor) admits for the
+// viewer in access.
+func applyMembersDisplay(executor *QueryExecutor, display string, access AccessFilter) error {
+	fragment, err := displayFilterDefinition(display)
+	if err != nil || len(fragment.Groups) == 0 {
+		return err
+	}
+	return applyDisplayPredicate(executor, libraryMembershipSourceWhere, fragment, access)
+}
+
+// displayedLibraryCollectionMembers returns an executor over a stored
+// collection's members, with the display filter and the access to run over it.
+func displayedLibraryCollectionMembers(pool *pgxpool.Pool, collectionID, display string, access AccessFilter) (*QueryExecutor, QueryDefinition, AccessFilter, error) {
+	def, err := displayFilterDefinition(display)
+	if err != nil {
+		return nil, def, access, err
+	}
+	executor := &QueryExecutor{Pool: pool, SourceWhere: libraryMembershipSourceWhere, SourceArgs: []any{collectionID}}
+	def, access = useLibraryCollectionMembersRelation(executor, collectionID, def, access)
+	return executor, def, access, nil
+}
+
+// FilterLibraryCollectionMembersByDisplayQuery is
+// FilterCollectionItemsByDisplayQuery for a stored collection's members, which
+// can be episodes and seasons that a read of media_items would drop.
+func FilterLibraryCollectionMembersByDisplayQuery(ctx context.Context, pool *pgxpool.Pool, collectionID string, items []*models.MediaItem, display string, access AccessFilter) ([]*models.MediaItem, error) {
+	isEpisodeOrSeason := func(item *models.MediaItem) bool {
+		return item.Type == CollectionMemberEpisode || item.Type == CollectionMemberSeason
+	}
+	if display == "" || !slices.ContainsFunc(items, isEpisodeOrSeason) {
+		return FilterCollectionItemsByDisplayQuery(ctx, pool, items, display, access)
+	}
+	executor, def, access, err := displayedLibraryCollectionMembers(pool, collectionID, display, access)
+	if err != nil {
+		return nil, err
+	}
+	access.AllowedContentIDs = contentIDsFromMediaItems(items)
+	matched, _, err := executor.Preview(ctx, def, access, len(items))
+	if err != nil {
+		return nil, fmt.Errorf("filtering collection members: %w", err)
+	}
+	shown := make(map[string]bool, len(matched))
+	for _, item := range matched {
+		shown[item.ContentID] = true
+	}
+	return slices.DeleteFunc(slices.Clone(items), func(item *models.MediaItem) bool { return !shown[item.ContentID] }), nil
+}
+
+func allLibraryCollectionMembers(ctx context.Context, pool *pgxpool.Pool, collectionID, display string, access AccessFilter) ([]*models.MediaItem, error) {
 	executor := &QueryExecutor{Pool: pool, SourceArgs: []any{collectionID}}
 	applyCollectionPositionOrder(executor, libraryMembershipOrderJoin, "member_id")
 	def, access := useLibraryCollectionMembersRelation(executor, collectionID, QueryDefinition{}, access)
+	if err := applyMembersDisplay(executor, display, access); err != nil {
+		return nil, err
+	}
 	plan, err := executor.buildPreviewPagePlan(def, access, 0, 0)
 	if err != nil {
 		return nil, err
@@ -346,9 +398,9 @@ func allLibraryCollectionMembers(ctx context.Context, pool *pgxpool.Pool, collec
 // members that the viewer can see in def's libraries, titles, episodes and
 // seasons alike: in curated order when def.Sort names no field, otherwise by
 // it, as the collection's catalog page lists them. With includeTotal it also
-// counts them. It is for a reader of a collection that holds episodes or
-// seasons.
-func PreviewLibraryCollectionMembers(ctx context.Context, pool *pgxpool.Pool, collectionID string, def QueryDefinition, access AccessFilter, limit int, includeTotal bool) ([]*models.MediaItem, int, error) {
+// counts them, less those display (LibraryCollectionDisplayFor) hides. It is
+// for a reader of a collection that holds episodes or seasons.
+func PreviewLibraryCollectionMembers(ctx context.Context, pool *pgxpool.Pool, collectionID string, def QueryDefinition, display string, access AccessFilter, limit int, includeTotal bool) ([]*models.MediaItem, int, error) {
 	executor := &QueryExecutor{Pool: pool, SourceArgs: []any{collectionID}}
 	if def.Sort.Field == "" {
 		applyCollectionPositionOrder(executor, libraryMembershipOrderJoin, "member_id")
@@ -356,6 +408,9 @@ func PreviewLibraryCollectionMembers(ctx context.Context, pool *pgxpool.Pool, co
 		executor.SourceWhere = libraryMembershipSourceWhere
 	}
 	def, access = useLibraryCollectionMembersRelation(executor, collectionID, QueryDefinition{Sort: def.Sort, LibraryIDs: def.LibraryIDs}, access)
+	if err := applyMembersDisplay(executor, display, access); err != nil {
+		return nil, 0, err
+	}
 	items, total, _, err := executor.PreviewPage(ctx, def.Normalize(), access, limit, 0, includeTotal)
 	if err != nil {
 		return nil, 0, fmt.Errorf("listing collection members: %w", err)

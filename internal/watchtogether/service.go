@@ -479,7 +479,6 @@ func NewService(
 	go s.runJanitor()
 	if _, shared := repo.(*Repository); shared {
 		go s.runReconciler()
-		go s.runHostExpirySweeper()
 	}
 	return s
 }
@@ -1863,19 +1862,6 @@ func (s *Service) clearLobbyReadyLocked(live *liveRoom) {
 			member.lobbyReady = false
 		}
 	}
-}
-
-// SelectItem sets what the room plays at the host's direct request. In a vote
-// room that request is refused: the vote decides, and PromoteSuggestion is the
-// only way in.
-func (s *Service) SelectItem(
-	ctx context.Context,
-	roomID string,
-	userID int,
-	profileID string,
-	input SelectItemInput,
-) (Snapshot, error) {
-	return s.selectItem(ctx, roomID, userID, profileID, input, false)
 }
 
 // selectItem carries out a selection. viaVote is set only by PromoteSuggestion

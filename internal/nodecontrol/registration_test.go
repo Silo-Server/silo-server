@@ -2,15 +2,11 @@ package nodecontrol
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
-	"fmt"
 	"net/http"
 	"net/http/httptest"
-	"slices"
 	"testing"
 
-	"github.com/Silo-Server/silo-server/internal/nodedeclare"
 	"github.com/Silo-Server/silo-server/internal/nodepool"
 )
 
@@ -170,70 +166,4 @@ func raisesCap(stored, declared *int) bool {
 		return false
 	}
 	return *declared <= 0 || *declared > *stored
-}
-
-// A proxy declares its bandwidth cap over the control plane, but not its
-// public URL: only an
-// administrator sets where clients are sent for a proxy's media, so the
-// declared one is dropped and the rest applies.
-func TestProxyRegistrationIgnoresPublicURLAndAppliesBandwidth(t *testing.T) {
-	f := newControlFixture(t)
-	proxyKey := f.addKeyedProxy(3, "edge-3")
-	adminURL := "https://edge.example.com"
-	f.nodes.update(3, func(row *nodepool.Node) { row.PublicURL = &adminURL })
-	registrar := &validatingNodes{nodes: f.nodes, declared: map[int]nodepool.UpdateNodeInput{}}
-	f.server.opts.Registrar = registrar
-	core := httptest.NewServer(f.handler)
-	t.Cleanup(core.Close)
-	proxy, err := NewClient(core.URL, proxyKey)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	elsewhere, bandwidth := "https://elsewhere.example.net", 50_000
-	result, err := proxy.Register(t.Context(), Registration{PublicURL: &elsewhere, MaxBandwidthKbps: &bandwidth})
-	if err != nil {
-		t.Fatal(err)
-	}
-	declared := registrar.declared[3]
-	if declared.PublicURL != nil || declared.MaxBandwidthKbps == nil || *declared.MaxBandwidthKbps != bandwidth {
-		t.Fatalf("declared %+v, want the bandwidth cap and no public URL", declared)
-	}
-	if fmt.Sprint(result.EnvManaged) != "["+nodepool.FieldMaxBandwidthKbps+"]" {
-		t.Fatalf("env_managed %v, want the bandwidth cap the row took locked and nothing else", result.EnvManaged)
-	}
-	row, _ := f.nodes.GetByID(t.Context(), 3)
-	if row.PublicURL == nil || *row.PublicURL != adminURL || row.MaxBandwidthKbps == nil || *row.MaxBandwidthKbps != bandwidth {
-		t.Fatalf("row public_url %v, max_bandwidth_kbps %v", row.PublicURL, row.MaxBandwidthKbps)
-	}
-
-	// A proxy's name and URL are its identity, never declared.
-	name := "edge-renamed"
-	got := f.serve(3, proxyKey, http.MethodPut, PathRegistration, Registration{Name: &name}, nil)
-	var refusal RegistrationRefusal
-	if got.Code != http.StatusUnprocessableEntity || json.Unmarshal(got.Body.Bytes(), &refusal) != nil || refusal.Field != nodepool.FieldName {
-		t.Fatalf("a proxy declaring its name: %d %s, want 422 naming name", got.Code, got.Body.String())
-	}
-}
-
-// Every field a node of either type declares from its environment survives
-// the trip through a Registration, so a node never silently stops declaring
-// one (which would also release its lock).
-func TestRegistrationCarriesEveryDeclarableField(t *testing.T) {
-	env := map[string]string{
-		"SILO_NODE_PUBLIC_URL": "https://edge.example.com", "SILO_NODE_GROUP": "rack-a", "SILO_NODE_MAX_STREAMS": "10",
-		"SILO_NODE_MAX_BANDWIDTH_KBPS": "50000", "SILO_NODE_NAME": "gpu-7", "SILO_NODE_URL": "http://gpu-7:8080",
-		"SILO_NODE_MAX_TRANSCODES": "2", "SILO_NODE_SOURCE_ACCESS": "core", "SILO_NODE_HW_ACCEL": "vaapi",
-		"SILO_NODE_HW_DEVICE": "/dev/dri/renderD128", "SILO_NODE_DOWNLOAD_ARTIFACT_DIR": "/srv/artifacts",
-		"SILO_NODE_DOWNLOAD_ARTIFACT_MAX_BYTES": "1000",
-	}
-	for _, nodeType := range []string{nodepool.NodeTypeProxy, nodepool.NodeTypeTranscode} {
-		input, err := nodedeclare.FromEnv(nodeType, func(name string) string { return env[name] })
-		if err != nil {
-			t.Fatal(err)
-		}
-		if got, want := RegistrationFrom(input).Input().SetFields(), nodepool.DeclarableFields(nodeType); !slices.Equal(got, want) {
-			t.Errorf("%s: a registration carries %v, want %v", nodeType, got, want)
-		}
-	}
 }

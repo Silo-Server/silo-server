@@ -27,16 +27,12 @@ linters:
     - bodyclose
     - errcheck
     - errorlint
-    - goconst
     - govet
     - ineffassign
-    - misspell
     - nilerr
     - sloglint
     - staticcheck
-    - unconvert
     - unused
-    - wastedassign
     - noctx
     - nilnesserr
     - durationcheck
@@ -44,7 +40,6 @@ linters:
     - asasalint
     - gocheckcompilerdirectives
     - nosprintfhostport
-    - usetesting
     - rowserrcheck
     - sqlclosecheck
     - errchkjson
@@ -56,64 +51,16 @@ linters:
     - gosec
     - bidichk
     - nolintlint
-    - perfsprint
-    - predeclared
-    - iface
-    - interfacebloat
-    - errname
-    - recvcheck
     - forbidigo
     - gocritic
-    - funlen
-    - gocyclo
-    - nestif
-    - asciicheck
-    - exptostd
     - gochecksumtype
     - gomoddirectives
-    - iotamixing
-    - zerologlint
     - reassign
-    - goprintffuncname
-    - mirror
 
-  # Unenrolled checks retain their selection reason. Failed scans are unmeasured.
-  # - prealloc # 222 findings; disabled pending review.
-  # - gocognit # Declined: funlen, gocyclo, and nestif own function limits.
-  # - mnd # Declined: broad style cleanup.
-  # - dupl # Declined: broad style cleanup.
-  # - wrapcheck # Declined: broad style cleanup.
-  # - contextcheck # not measured; needs a prototype for detached Background cancellation.
-  # - canonicalheader # 41 findings; disabled pending review.
-  # - nilnil # 879 findings; TEST nil/value contracts require review.
-  # - thelper # 195 findings; disabled pending review.
-  # - unparam # 227 findings; TEST public parameters require consumer review.
-  # - usestdlibvars # 244 findings; disabled pending review.
-  # - dupword # 43 findings; disabled pending review.
-  # - nakedret # 12 findings; disabled pending review.
-  # - intrange # 278 findings; disabled pending review.
-  # - modernize # 1405 findings; disabled pending review.
-  # - varnamelen # 7302 findings; disabled pending review.
-  # - tagliatelle # 1046 findings; disabled pending review.
-  # - copyloopvar # 83 findings; disabled pending review.
-  # - musttag # 108 findings; disabled pending review.
-  # - dogsled # 40 findings; disabled pending review.
-  # - embeddedstructfieldcheck # 765 findings; TEST mutex/embedding contracts require review.
-  # - whitespace # 57 findings; disabled pending review.
-  # - spancheck # Declined for six tracing sites.
-  # - err113 # Declined: error-style cleanup.
-  # - lll # Declined: line wrapping.
-  # - fieldalignment # Declined: struct reordering.
+  # A linter belongs here only if its findings are bugs or security problems.
+  # Style and size findings send a pull request through CI again for nothing.
 
   settings:
-    funlen:
-      lines: 100
-      statements: -1
-    gocyclo:
-      min-complexity: 30
-    nestif:
-      min-complexity: 4
-
     gocritic:
       disable-all: true
       enabled-checks:
@@ -309,22 +256,6 @@ linters:
       analyze-types: true
       exclude-godoc-examples: false
 
-    perfsprint:
-      int-conversion: true
-      err-error: true
-      errorf: true
-      sprintf1: true
-
-    iface:
-      enable: [identical, unused, opaque]
-
-    interfacebloat:
-      max: 20
-      # max: 10 # The agreed interface limit is 20.
-
-    recvcheck:
-      disable-builtin: false
-
     sloglint:
       # Require the context-carrying slog variants (InfoContext, …) wherever a
       # context.Context is in scope, so log records correlate with the active
@@ -346,13 +277,6 @@ linters:
       errorf: true
       asserts: true
       comparison: true
-
-    goconst:
-      min-len: 3
-      min-occurrences: 3
-
-    misspell:
-      locale: US
 
   exclusions:
     # Anchored regexes, not directory names: `paths` matches anywhere in the
@@ -388,11 +312,6 @@ linters:
         text: applies the device's direct_only rule
         linters:
           - forbidigo
-      # Allow repeated strings in test files
-      - path: _test\.go
-        linters:
-          - goconst
-
       # Allow unchecked errors in test cleanup/defer
       - path: _test\.go
         text: "Error return value is not checked"

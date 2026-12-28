@@ -14,6 +14,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/Silo-Server/silo-server/internal/database/workpoll"
 	"github.com/Silo-Server/silo-server/internal/workmetrics"
 )
 
@@ -99,22 +100,26 @@ func New(appCtx context.Context, sem chan struct{}, store Store, label string, l
 // job"), so it is safe when multiple instances share one database: a job
 // still being heartbeat-updated by a live worker is never reset. Call once at
 // startup; jobs and the reaper derive from the application context, so they
-// stop on shutdown.
-func (r *Runner) Recover() {
+// stop on shutdown. table is the job table, whose pending and running rows are
+// the ones a reaper can find stale.
+func (r *Runner) Recover(queues *workpoll.Poller, table string) {
 	r.reapStaleJobs()
-	go r.reaperLoop()
+	go r.reaperLoop(queues.Watch(workpoll.Queue{
+		Name:    table,
+		HasWork: `EXISTS (SELECT 1 FROM ` + table + ` WHERE status IN ('pending', 'running'))`,
+		Every:   ReaperInterval,
+	}))
 }
 
-func (r *Runner) reaperLoop() {
-	ticker := time.NewTicker(ReaperInterval)
-	defer ticker.Stop()
+func (r *Runner) reaperLoop(active workpoll.Signal) {
 	for {
 		select {
 		case <-r.baseCtx.Done():
 			return
-		case <-ticker.C:
-			r.reapStaleJobs()
+		case <-active.C:
+		case <-time.After(active.Interval):
 		}
+		r.reapStaleJobs()
 	}
 }
 

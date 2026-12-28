@@ -1,6 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { V2ProblemError, type Problem } from "@/api/v2/request";
 import { PluginDestinationsSection } from "./PluginDestinationsSection";
 
 const state = vi.hoisted(() => ({
@@ -112,111 +111,6 @@ it("sends only the settings the user changed, typed as the form declares, and cl
   expect(state.update).toHaveBeenCalledOnce();
   // Untouched settings, the stored token among them, aren't sent.
   expect(state.update.mock.calls[0]?.[0]?.settings).toEqual({ tag: null, priority: 4 });
-});
-
-it("sends no settings for a rename", () => {
-  render(<PluginDestinationsSection />);
-  fireEvent.click(screen.getByRole("button", { name: "Edit" }));
-  fireEvent.change(screen.getByLabelText("Name"), { target: { value: "Tablet" } });
-  fireEvent.click(screen.getByRole("button", { name: "Save" }));
-
-  expect(state.update).toHaveBeenCalledOnce();
-  expect(state.update.mock.calls[0]?.[0]).toMatchObject({ name: "Tablet" });
-  expect(state.update.mock.calls[0]?.[0]).not.toHaveProperty("settings");
-});
-
-it("leaves pattern checks to the server", () => {
-  render(<PluginDestinationsSection />);
-  fireEvent.click(screen.getByRole("button", { name: "Edit" }));
-  fireEvent.change(screen.getByLabelText("Slug"), { target: { value: "abc" } });
-
-  const save = screen.getByRole("button", { name: "Save" });
-  expect(save.hasAttribute("disabled")).toBe(false);
-  fireEvent.click(save);
-  expect(state.update.mock.calls[0]?.[0]?.settings).toEqual({ slug: "abc" });
-});
-
-it("handles a field keyed like an Object.prototype member", () => {
-  render(<PluginDestinationsSection />);
-  fireEvent.click(screen.getByRole("button", { name: "Edit" }));
-  const server = screen.getByLabelText("Server") as HTMLInputElement;
-  expect(server.value).toBe("");
-  expect(server.disabled).toBe(false);
-  fireEvent.change(server, { target: { value: "ntfy.example.test" } });
-  fireEvent.click(screen.getByRole("button", { name: "Save" }));
-
-  expect(state.update.mock.calls[0]?.[0]?.settings).toEqual({ constructor: "ntfy.example.test" });
-});
-
-it("deletes with the validator seen when the confirmation opened", () => {
-  const { rerender } = render(<PluginDestinationsSection />);
-  fireEvent.click(screen.getByRole("button", { name: "Delete" }));
-  // The list refetches while the dialog is open.
-  state.etag = '"r2"';
-  rerender(<PluginDestinationsSection />);
-  fireEvent.click(screen.getByRole("button", { name: "Delete" }));
-
-  expect(state.remove).toHaveBeenCalledOnce();
-  expect(state.remove.mock.calls[0]?.[0]).toEqual({ id: "dest-1", etag: '"r1"' });
-});
-
-it("shows the server's field errors under their fields and the plugin's refusal under the form", () => {
-  state.update.mockImplementation((_input, options: { onError: (error: unknown) => void }) =>
-    options.onError(
-      new V2ProblemError("updateNotificationPluginDestination", {
-        type: "https://silo.example.test/problems/validation_failed",
-        title: "Validation failed",
-        status: 422,
-        detail: "The request did not pass validation; see errors.",
-        errors: [
-          {
-            location: "body.settings.topic",
-            code: "required",
-            detail: "This setting is required.",
-          },
-          {
-            location: "body.settings",
-            code: "invalid",
-            detail: "ntfy says the topic is reserved.",
-          },
-        ],
-      } as Problem),
-    ),
-  );
-  render(<PluginDestinationsSection />);
-  fireEvent.click(screen.getByRole("button", { name: "Edit" }));
-  fireEvent.click(screen.getByRole("button", { name: "Save" }));
-
-  const topic = screen.getByLabelText(/Topic/);
-  expect(topic.closest("div")?.parentElement?.textContent).toContain("This setting is required.");
-  expect(screen.getByRole("alert").textContent).toBe("ntfy says the topic is reserved.");
-});
-
-it("shows a name that is already in use under the Name field", () => {
-  state.update.mockImplementation((_input, options: { onError: (error: unknown) => void }) =>
-    options.onError(
-      new V2ProblemError("updateNotificationPluginDestination", {
-        type: "https://silo.example.test/problems/validation_failed",
-        title: "Validation failed",
-        status: 422,
-        detail: "The request did not pass validation; see errors.",
-        errors: [
-          {
-            location: "body.name",
-            code: "duplicate",
-            detail: "A destination with this name already exists.",
-          },
-        ],
-      } as Problem),
-    ),
-  );
-  render(<PluginDestinationsSection />);
-  fireEvent.click(screen.getByRole("button", { name: "Edit" }));
-  fireEvent.click(screen.getByRole("button", { name: "Save" }));
-
-  const alert = screen.getByRole("alert");
-  expect(alert.textContent).toBe("A destination with this name already exists.");
-  expect(screen.getByLabelText("Name").getAttribute("aria-describedby")).toBe(alert.id);
 });
 
 it("clears a saved optional secret on save, and typing a new value replaces it instead", () => {

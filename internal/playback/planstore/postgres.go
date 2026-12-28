@@ -138,7 +138,7 @@ func (s *Postgres) SaveAttempt(ctx context.Context, record playback.AttemptRecor
 	}
 	if _, err := tx.Exec(ctx, `
 		DELETE FROM playback_v3_attempts
-		WHERE expires_at <= NOW() AND (
+		WHERE expires_at <= NOW() AND NOT `+pendingRemoteStopSQL+` AND (
 			playback_attempt_id = $1 OR session_id = NULLIF($2, '')::uuid
 			OR ($3::text <> '' AND party_preparation_revision IS NOT NULL AND stopped_at IS NULL
 				AND normalized_request #>> '{watch_party_preparation,room_id}' = $3
@@ -306,6 +306,9 @@ func (s *Postgres) getAttempt(ctx context.Context, predicate string, value any) 
 	if record.LastSample, err = decodeProgressSample(sampleJSON); err != nil {
 		return nil, err
 	}
+	if record.PauseSequence, err = decodePauseSequence(sampleJSON); err != nil {
+		return nil, err
+	}
 	if len(desiredJSON) > 0 {
 		record.DesiredTracks = &playback.DesiredTracksV3{}
 		if err := json.Unmarshal(desiredJSON, record.DesiredTracks); err != nil {
@@ -344,14 +347,15 @@ func (s *Postgres) GetProgressAttempt(ctx context.Context, sessionID string) (*p
 		       COALESCE(current_plan->>'delivery', ''), (current_plan->'source'->>'duration_seconds')::float8,
 		       COALESCE(normalized_request->>'progress_persistence', ''),
 		       NULLIF(normalized_request->'watch_party_preparation', 'null'::jsonb),
-		       COALESCE(normalized_request->'client_features', '[]'::jsonb)
+		       COALESCE(normalized_request->'client_features', '[]'::jsonb),
+		       NULLIF(normalized_request->'multipart_start', 'null'::jsonb)
 		FROM playback_v3_attempts
 		WHERE session_id = $1::uuid AND expires_at > NOW()`, sessionID).Scan(
 		&record.PlaybackAttemptID, &record.SessionID, &record.UserID, &record.ProfileID,
 		&record.RequestedMediaFileID, &record.EffectiveMediaFileID,
 		&record.StoppedAt, &record.StopID, &record.LoginSessionID, &record.PartyPreparationRevision,
 		&plan.Delivery, &plan.Source.DurationSeconds,
-		&request.ProgressPersistence, &request.WatchPartyPreparation, &request.ClientFeatures,
+		&request.ProgressPersistence, &request.WatchPartyPreparation, &request.ClientFeatures, &request.MultipartStart,
 	)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, playback.ErrSessionNotFound
@@ -499,7 +503,10 @@ func (s *Postgres) CompleteReplan(ctx context.Context, sessionID, requestID, lea
 		UPDATE playback_v3_attempts SET
 			effective_media_file_id = $2, current_plan_id = $3,
 			current_replan_request_id = $4, current_plan = $5, frozen_recipe = $6,
-			normalized_request = $7, start_response = $8, expires_at = $9, desired_tracks = $11,
+			-- A hold released while this replan ran stays released.
+			normalized_request = CASE WHEN normalized_request ? 'multipart_start'
+				AND NOT normalized_request->'multipart_start' ? 'hold_until_seconds'
+				THEN $7::jsonb #- '{multipart_start,hold_until_seconds}' ELSE $7::jsonb END, start_response = $8, expires_at = $9, desired_tracks = $11,
 			plan_attribution = $12, updated_at = NOW()
 		WHERE session_id = $1::uuid AND current_replan_request_id = $10 AND stopped_at IS NULL`,
 		sessionID, record.EffectiveMediaFileID, record.CurrentPlanID, record.CurrentReplanRequestID, planJSON, recipeJSON, requestJSON, startResponseJSON, record.ExpiresAt, baseReplanRequestID, desiredJSON, attributionJSON)
@@ -566,6 +573,19 @@ func (s *Postgres) RecordRouteEvent(ctx context.Context, record playback.RouteEv
 	return tag.RowsAffected() == 1, nil
 }
 
+// decodePauseSequence reads which sample last changed the pause state. ApplyProgress
+// stores it with the sample; a server too old to do so leaves it out.
+func decodePauseSequence(data []byte) (int64, error) {
+	if len(data) == 0 {
+		return 0, nil
+	}
+	var stored struct {
+		PauseSequence int64 `json:"pause_sequence"`
+	}
+	err := json.Unmarshal(data, &stored)
+	return stored.PauseSequence, err
+}
+
 func decodeProgressSample(data []byte) (*playback.ProgressSampleV3, error) {
 	if len(data) == 0 {
 		return nil, nil
@@ -583,16 +603,33 @@ const progressAppliesSQL = `session_id = $1::uuid AND expires_at > NOW() AND sto
 		      AND party_preparation_revision IS NULL AND last_sequence < $2`
 
 const lockProgressAttemptSQL = `
-		SELECT 1 FROM playback_v3_attempts
+		SELECT COALESCE((last_sample->>'is_paused')::boolean, FALSE) FROM playback_v3_attempts
 		WHERE ` + progressAppliesSQL + `
 		FOR NO KEY UPDATE`
+
+// savesSinceLastSampleSQL is true for a screen that took over saving for its
+// Remote group after its last report. Its next one is new even if it only
+// repeats a paused position, or the screen could never save.
+const savesSinceLastSampleSQL = `EXISTS (
+			          SELECT FROM playback_remote_history h
+			          WHERE h.user_id = playback_v3_attempts.user_id AND h.profile_id = playback_v3_attempts.profile_id
+			            AND h.playback_attempt_id = playback_v3_attempts.playback_attempt_id
+			            AND h.writer_since > (last_sample->>'accepted_at')::timestamptz)`
 
 // applyProgressSQL stores a sample and moves the announced pause state with
 // it. A sample that does not apply moves nothing.
 const applyProgressSQL = `
 		WITH applied AS (
 			UPDATE playback_v3_attempts
-			SET last_sequence = $2, last_sample = $3::jsonb || jsonb_build_object('accepted_at', clock_timestamp()), updated_at = NOW()
+			SET last_sequence = $2, updated_at = NOW(),
+			    last_sample = $3::jsonb || jsonb_build_object('accepted_at', CASE
+			        WHEN ($3::jsonb->>'is_paused')::boolean AND (last_sample->>'is_paused')::boolean
+			         AND last_sample->'position' = $3::jsonb->'position' AND last_sample ? 'accepted_at'
+			         AND NOT ` + savesSinceLastSampleSQL + `
+			        THEN last_sample->'accepted_at' ELSE to_jsonb(clock_timestamp()) END,
+			        'pause_sequence', CASE
+			        WHEN ($3::jsonb->>'is_paused')::boolean = COALESCE((last_sample->>'is_paused')::boolean, FALSE)
+			        THEN COALESCE(last_sample->'pause_sequence', '0'::jsonb) ELSE $3::jsonb->'sequence' END)
 			WHERE ` + progressAppliesSQL + `
 			RETURNING (last_sample->>'accepted_at')::timestamptz AS accepted_at
 		), changed AS (
@@ -619,16 +656,27 @@ func (s *Postgres) ApplyProgress(ctx context.Context, sessionID string, sample p
 	// commit, orders concurrent samples, and the statement after it reads a
 	// fresh snapshot, so the announced state is always the latest accepted
 	// sample's. The stored sample carries its accept time (accepted_at), which
-	// a replan's updated_at does not move; a stop receipt copies it as
-	// accepted_sample_at.
+	// a replan's updated_at does not move; a stop receipt copies it. It orders
+	// this session's position against other sessions, so a paused client that
+	// only repeats its position keeps the time it last played.
 	// A sample that applies locks the row first and is stamped by the later
 	// statement: an UPDATE computes its SET values before it waits on a FOR
 	// UPDATE holder (the previous sample's progress writer), and the stamp must
 	// follow that writer's commit. A sample that does not apply matches no row
 	// in either statement, so it takes no lock and changes nothing.
 	batch := &pgx.Batch{}
-	batch.Queue(lockProgressAttemptSQL, sessionID, sample.Sequence)
 	receipt := playback.ProgressReceiptV3{Outcome: playback.ProgressAppliedV3, Accepted: &sample}
+	batch.Queue(lockProgressAttemptSQL, sessionID, sample.Sequence).QueryRow(func(row pgx.Row) error {
+		var wasPaused bool
+		if err := row.Scan(&wasPaused); err != nil {
+			if errors.Is(err, pgx.ErrNoRows) {
+				return nil
+			}
+			return err
+		}
+		receipt.PauseChanged = sample.IsPaused != wasPaused
+		return nil
+	})
 	applied := false
 	batch.Queue(applyProgressSQL, sessionID, sample.Sequence, sampleJSON, state).QueryRow(func(row pgx.Row) error {
 		var changedSeq *int64
@@ -675,6 +723,14 @@ func (s *Postgres) ApplyProgress(ctx context.Context, sessionID string, sample p
 	return playback.ResolveUnappliedProgressV3(lastSequence, last, sample, acceptedAt.Time)
 }
 
+// ReleaseMultipartHold drops the attempt's hold (playback.MultipartStartV3).
+func (s *Postgres) ReleaseMultipartHold(ctx context.Context, sessionID string) error {
+	_, err := s.db.Exec(ctx, `
+		UPDATE playback_v3_attempts SET normalized_request = normalized_request #- '{multipart_start,hold_until_seconds}'
+		WHERE session_id = $1::uuid AND normalized_request #> '{multipart_start,hold_until_seconds}' IS NOT NULL`, sessionID)
+	return err
+}
+
 func (s *Postgres) StopAttempt(ctx context.Context, sessionID, stopID string, final *playback.ProgressSampleV3) (playback.StopReceiptV3, bool, error) {
 	if _, err := uuid.Parse(stopID); err != nil {
 		return playback.StopReceiptV3{}, false, playback.ErrInvalidStopIDV3
@@ -690,7 +746,8 @@ func (s *Postgres) StopAttempt(ctx context.Context, sessionID, stopID string, fi
 	}
 	// SET expressions all read the pre-update row, so the "final sample is
 	// newer" test repeats verbatim for the sequence, the sample and the
-	// receipt's accepted sample.
+	// receipt's accepted sample. played_at is the time before the stop: a stop
+	// that arrives late must not outrank a session that has played since.
 	var receiptJSON []byte
 	err := s.db.QueryRow(ctx, `
 		UPDATE playback_v3_attempts
@@ -701,7 +758,8 @@ func (s *Postgres) StopAttempt(ctx context.Context, sessionID, stopID string, fi
 		    stop_receipt = jsonb_strip_nulls(jsonb_build_object(
 		        'stop_id', $2::uuid::text, 'unplayed', party_preparation_revision IS NOT NULL,
 		        'accepted', CASE WHEN party_preparation_revision IS NULL AND $3::bigint > last_sequence THEN $4::jsonb ELSE last_sample END,
-		        'accepted_sample_at', CASE WHEN party_preparation_revision IS NULL AND $3::bigint > last_sequence THEN to_jsonb(clock_timestamp()) ELSE last_sample->'accepted_at' END)),
+		        'accepted_sample_at', CASE WHEN party_preparation_revision IS NULL AND $3::bigint > last_sequence THEN to_jsonb(clock_timestamp()) ELSE last_sample->'accepted_at' END,
+		        'played_at', COALESCE(last_sample->'accepted_at', to_jsonb(created_at)))),
 		    updated_at = NOW()
 		WHERE session_id = $1::uuid AND expires_at > NOW() AND stopped_at IS NULL
 		RETURNING stop_receipt`, sessionID, stopID, finalSequence, finalJSON).Scan(&receiptJSON)
@@ -717,7 +775,9 @@ func (s *Postgres) StopAttempt(ctx context.Context, sessionID, stopID string, fi
 	}
 	err = s.db.QueryRow(ctx, `
 		SELECT stop_receipt FROM playback_v3_attempts
-		WHERE session_id = $1::uuid AND expires_at > NOW() AND stopped_at IS NOT NULL`, sessionID).Scan(&receiptJSON)
+		WHERE session_id = $1::uuid AND stopped_at IS NOT NULL
+		  AND (expires_at > NOW() OR (stop_id = $2::uuid AND `+replayableRemoteStopSQL+`))`,
+		sessionID, stopID).Scan(&receiptJSON)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return playback.StopReceiptV3{}, false, playback.ErrSessionNotFound
 	}
@@ -844,13 +904,14 @@ func (s *Postgres) RecordStopReceipt(ctx context.Context, sessionID string, rece
 
 func (s *Postgres) ClaimStopFinalization(ctx context.Context, sessionID string, leaseUntil time.Time) (bool, error) {
 	// One UPDATE claims the lease only when nobody finalized and no live
-	// lease exists, so concurrent replays cannot both run the writers.
+	// lease exists. A Remote stop can cross expiry between winning the
+	// attempt and claiming this lease. Only its finalizer needs the row.
 	result, err := s.db.Exec(ctx, `
 		UPDATE playback_v3_attempts
 		SET stop_receipt = jsonb_set(stop_receipt, '{finalizing_until}', to_jsonb($2::timestamptz), true),
 		    updated_at = NOW()
-		WHERE session_id = $1::uuid AND expires_at > NOW() AND stopped_at IS NOT NULL
-		  AND COALESCE((stop_receipt->>'finalized')::boolean, false) = false
+		WHERE session_id = $1::uuid AND (expires_at > NOW() OR `+replayableRemoteStopSQL+`) AND stopped_at IS NOT NULL
+		  AND NOT `+remoteStopFinalizedSQL+`
 		  AND COALESCE((stop_receipt->>'finalizing_until')::timestamptz, 'epoch'::timestamptz) < NOW()`,
 		sessionID, leaseUntil)
 	if err != nil {
@@ -860,7 +921,8 @@ func (s *Postgres) ClaimStopFinalization(ctx context.Context, sessionID string, 
 		return true, nil
 	}
 	var exists bool
-	if err := s.db.QueryRow(ctx, `SELECT true FROM playback_v3_attempts WHERE session_id = $1::uuid AND expires_at > NOW() AND stopped_at IS NOT NULL`, sessionID).Scan(&exists); err != nil {
+	if err := s.db.QueryRow(ctx, `SELECT true FROM playback_v3_attempts
+		WHERE session_id = $1::uuid AND (expires_at > NOW() OR `+replayableRemoteStopSQL+`) AND stopped_at IS NOT NULL`, sessionID).Scan(&exists); err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return false, playback.ErrSessionNotFound
 		}
@@ -873,7 +935,7 @@ func (s *Postgres) CleanupExpired(ctx context.Context, now time.Time) (int64, er
 	if _, err := s.db.Exec(ctx, `DELETE FROM playback_route_events WHERE received_at < $1`, now.Add(-30*24*time.Hour)); err != nil {
 		return 0, err
 	}
-	result, err := s.db.Exec(ctx, `DELETE FROM playback_v3_attempts WHERE expires_at <= $1`, now)
+	result, err := s.db.Exec(ctx, `DELETE FROM playback_v3_attempts WHERE expires_at <= $1 AND NOT `+pendingRemoteStopSQL, now)
 	if err != nil {
 		return 0, err
 	}

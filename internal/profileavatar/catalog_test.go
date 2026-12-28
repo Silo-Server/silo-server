@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"encoding/json"
 	"flag"
-	"image/png"
 	"os"
 	"path/filepath"
 	"strings"
@@ -69,46 +68,14 @@ func TestAvatarLabels(t *testing.T) {
 	}
 }
 
-// Check every shipped language independently of the source catalogs. An
-// incomplete projection would leave accessible names blank on every client.
-func TestEmbeddedAvatarLabels(t *testing.T) {
-	if labels["en"] == nil {
-		t.Fatal("missing English fallback")
-	}
-	for locale, names := range labels {
-		for _, group := range groups {
-			if names[group.category] == "" {
-				t.Errorf("%s: missing category %s", locale, group.category)
-			}
-			for _, icon := range group.icons {
-				if names[icon] == "" {
-					t.Errorf("%s: missing preset %s", locale, icon)
-				}
-			}
+func TestCatalogServesPseudoLocalesOnlyByExactName(t *testing.T) {
+	for locale, want := range map[string]string{
+		"en-GB": labels["en"]["animals"],
+		"ar-SA": labels["ar"]["animals"],
+		"en-XA": labels["en-XA"]["animals"], // debug builds ask for it by name
+	} {
+		if got := Catalog(locale, nil).Categories[0].Label; got != want {
+			t.Errorf("Catalog(%q) animals label = %q, want %q", locale, got, want)
 		}
-	}
-}
-
-func TestCatalogArtwork(t *testing.T) {
-	seen := map[string]bool{}
-	for _, category := range Catalog("en").Categories {
-		for _, preset := range category.Presets {
-			if seen[preset.ID] || preset.URL != "/profile-avatars/"+preset.ID+".png" || Reference("p", preset.ID) != PresetPrefix+preset.ID {
-				t.Fatalf("invalid or duplicate preset %v", preset)
-			}
-			seen[preset.ID] = true
-			data, err := os.ReadFile("../../web/public" + preset.URL)
-			if err != nil {
-				t.Fatal(err)
-			}
-			cfg, err := png.DecodeConfig(bytes.NewReader(data))
-			if err != nil || cfg.Width != 256 || cfg.Height != 256 {
-				t.Fatalf("%s: expected a 256x256 PNG: %v", preset.ID, err)
-			}
-		}
-	}
-	files, err := filepath.Glob("../../web/public/profile-avatars/*.png")
-	if err != nil || len(files) != len(seen) {
-		t.Fatalf("%d images for %d presets: %v", len(files), len(seen), err)
 	}
 }

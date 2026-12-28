@@ -140,6 +140,7 @@ type AdminCollectionCapabilityOutputBody struct {
 	MDBListAccountLists bool                       `json:"mdblist_account_lists" doc:"listAdminMDBListLists returns the lists of the account that owns the server's MDBList API key, and server collections sync that account's private lists; false when the server has no MDBList API key" example:"true"`
 	ScheduleTimeZone    CollectionScheduleTimeZone `json:"schedule_time_zone"`
 	SectionReferences   bool                       `json:"section_references" doc:"listAdminCollectionSections lists the rows that show a collection, and listAdminCollections items carry home_row_count and row_count" example:"true"`
+	HideWatched         bool                       `json:"hide_watched" required:"false" doc:"Collections take hide_watched on create and update, and answer it; servers that predate it omit this" example:"true"`
 }
 
 func adminCollectionOperation(method, path, id, summary string, guarded bool) Operation {
@@ -203,6 +204,7 @@ func registerAdminCollections(reg *Registry) {
 			out.Body.MaxItemsPerPatch = handlers.AdminCollectionMaxPatchItems
 		}
 		out.Body.TemplateSummaries = true
+		out.Body.HideWatched = true
 		return out, nil
 	})
 	check := adminCollectionOperation(http.MethodGet, "/admin/collections/mdblist/link", "checkAdminMDBListLink", "Report whether a server collection following an MDBList link syncs only with an MDBList API key the server lacks. Reads the list's public feed once when the server has no key.", false)

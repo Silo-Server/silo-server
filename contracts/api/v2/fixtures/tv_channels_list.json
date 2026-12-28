@@ -1,0 +1,33 @@
+{
+  "items": [
+    {
+      "id": "ch-000",
+      "number": "1",
+      "name": "Movies",
+      "mode": "scheduled",
+      "tags": [
+        "films"
+      ],
+      "favorite": true,
+      "listed": true
+    },
+    {
+      "id": "ch-001",
+      "number": "2",
+      "name": "Cartoons",
+      "mode": "scheduled",
+      "tags": [],
+      "content_rating": "TV-Y7",
+      "favorite": false,
+      "listed": true
+    }
+  ],
+  "page": {
+    "has_more": false
+  },
+  "lineup_revision": "3f6c1d0a9b8e4c57a1d2e3f405162738",
+  "position": {
+    "offset": 0,
+    "total": 2
+  }
+}

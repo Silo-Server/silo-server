@@ -763,6 +763,7 @@ func (s *Service) writeRestoreSet(ctx context.Context, t target, tx pgx.Tx, clos
 	if err != nil {
 		return ObjectEntry{}, nil, err
 	}
+	defer build.spool.close()
 	pr, pw := io.Pipe()
 	var entry ObjectEntry
 	putDone := make(chan error, 1)

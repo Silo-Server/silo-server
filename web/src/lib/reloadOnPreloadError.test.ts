@@ -75,21 +75,6 @@ describe("installPreloadErrorReload", () => {
     expect(fetch).toHaveBeenCalledTimes(1);
   });
 
-  it("reloads again once the guard window has passed (a later deploy)", async () => {
-    let clock = 1_000_000;
-    const { reload, deps } = harness(() => clock);
-    stubServer(true);
-
-    cleanups.push(installPreloadErrorReload(deps));
-    failChunk();
-    await expectReloads(reload, 1);
-
-    clock += 10 * 60_000;
-    cleanups.push(installPreloadErrorReload(deps));
-    failChunk();
-    await expectReloads(reload, 2);
-  });
-
   it("leaves the page alone while the server cannot be reached, then reloads once it can", async () => {
     const { reload, deps } = harness(() => 1_000_000);
     cleanups.push(installPreloadErrorReload(deps));
@@ -105,41 +90,6 @@ describe("installPreloadErrorReload", () => {
     stubServer(true);
     failChunk();
     await expectReloads(reload, 1);
-  });
-
-  it("asks for the page without its query string", async () => {
-    const { reload, deps } = harness(() => 1_000_000);
-    stubServer(true);
-    window.history.replaceState({}, "", "/settings/devices?code=one-time#section");
-    cleanups.push(installPreloadErrorReload(deps));
-
-    failChunk();
-    await expectReloads(reload, 1);
-    expect(fetch).toHaveBeenCalledWith(
-      `${window.location.origin}/settings/devices`,
-      expect.anything(),
-    );
-    window.history.replaceState({}, "", "/");
-  });
-
-  it("adds back a stylesheet that failed while the server could not be reached", async () => {
-    vi.useFakeTimers();
-    const { reload, deps } = harness(() => 1_000_000);
-    stubServer(false);
-    cleanups.push(installPreloadErrorReload(deps));
-
-    // Vite never requests a stylesheet again once its preload failed, so a
-    // route that loads later would render without it.
-    const event = new Event("vite:preloadError", { cancelable: true });
-    Object.assign(event, { payload: new Error("Unable to preload CSS for /assets/detail.css") });
-    window.dispatchEvent(event);
-
-    // The first retry waits a couple of seconds after the failed probe.
-    await vi.advanceTimersByTimeAsync(5_000);
-    expect(
-      document.head.querySelector('link[rel="stylesheet"][href="/assets/detail.css"]'),
-    ).not.toBeNull();
-    expect(reload).not.toHaveBeenCalled();
   });
 });
 

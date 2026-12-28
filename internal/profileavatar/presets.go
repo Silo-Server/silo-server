@@ -54,7 +54,8 @@ func knownPreset(id string) bool {
 	return ok
 }
 
-// PresetURL only serves bundled, allowlisted images.
+// PresetURL is the public static path of a bundled, allowlisted image. Released
+// apps still build it; new links come from PresetImages.
 func PresetURL(ref string) string {
 	id := strings.TrimPrefix(ref, PresetPrefix)
 	if !knownPreset(id) {

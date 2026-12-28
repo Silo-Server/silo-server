@@ -925,6 +925,7 @@ func (r *Repository) UpsertImportedProgress(
 			position_seconds = excluded.position_seconds,
 			duration_seconds = excluded.duration_seconds,
 			completed = user_watch_progress.completed OR excluded.completed,
+			last_file_position_seconds = NULL,
 			updated_at = excluded.updated_at`,
 		userID, profileID, mediaItemID, positionSeconds, durationSeconds, completed, updatedAt,
 	)
@@ -1025,6 +1026,7 @@ func (l catalogLookup) MatchMediaByExternalID(ctx context.Context, kind, column,
 		SELECT content_id, title, COALESCE(year, 0)
 		FROM media_items
 		WHERE type = $1 AND status = 'matched' AND `+column+` = $2
+		  AND `+catalog.InSomeLibraryWhere("media_items.content_id")+`
 		ORDER BY content_id ASC`,
 		kind, value,
 	)
@@ -1055,6 +1057,7 @@ func (l catalogLookup) MatchEpisodeByExternalID(ctx context.Context, column, val
 		FROM episodes e
 		LEFT JOIN media_items series ON series.content_id = e.series_id
 		WHERE e.`+column+` = $1
+		  AND `+catalog.InSomeLibraryWhere("e.series_id")+`
 		ORDER BY e.content_id ASC`,
 		value,
 	)
@@ -1092,6 +1095,7 @@ func (l catalogLookup) MatchEpisodeBySeriesExternalID(
 		WHERE series.type = 'series'
 		  AND series.status = 'matched'
 		  AND series.`+column+` <> '' AND series.`+column+` = $1
+		  AND `+catalog.InSomeLibraryWhere("series.content_id")+`
 		ORDER BY e.content_id ASC`,
 		value, seasonNumber, episodeNumber,
 	)
@@ -1118,7 +1122,8 @@ func (l catalogLookup) MatchEpisodeBySeries(ctx context.Context, seriesID string
 	row := l.q.QueryRow(ctx, `
 		SELECT e.content_id, COALESCE(e.title, ''), COALESCE(series.year, 0)
 		FROM `+catalog.EpisodesByProviderNumberSQL("$1", "$2", "$3")+` e
-		LEFT JOIN media_items series ON series.content_id = e.series_id`,
+		LEFT JOIN media_items series ON series.content_id = e.series_id
+		WHERE `+catalog.InSomeLibraryWhere("e.series_id"),
 		seriesID, seasonNumber, episodeNumber,
 	)
 	var match Match
@@ -1287,23 +1292,6 @@ func (r *Repository) scanConnectSession(scanner interface{ Scan(dest ...any) err
 	return &session, nil
 }
 
-// scanRun is the legacy scanner for queries that do NOT include mapping_id.
-// Kept for backward compatibility with UpdateRunProgress/CompleteRun/FailRun paths
-// that use Exec and do not scan rows.
-func scanRun(scanner interface{ Scan(dest ...any) error }) (*Run, error) {
-	var run Run
-	var warningsJSON []byte
-	var unmatchedJSON []byte
-	if err := scanner.Scan(
-		&run.ID, &run.UserID, &run.ProfileID, &run.SourceType, &run.ConnectionMode, &run.Status,
-		&run.Fetched, &run.Matched, &run.Unmatched, &run.ProgressUpdated, &run.HistoryCreated, &run.WatchlistAdded, &run.FavoritesImported, &run.RatingsImported, &run.Skipped,
-		&warningsJSON, &unmatchedJSON, &run.ErrorMessage, &run.CreatedAt, &run.StartedAt, &run.CompletedAt, &run.CancelRequested,
-	); err != nil {
-		return nil, err
-	}
-	return finalizeRunScan(&run, warningsJSON, unmatchedJSON)
-}
-
 // scanRunWithMappingID reads the shared run columns, then any extra columns a
 // query selects after them into extra.
 func scanRunWithMappingID(scanner interface{ Scan(dest ...any) error }, extra ...any) (*Run, error) {
@@ -1339,18 +1327,6 @@ func finalizeRunScan(run *Run, warningsJSON, unmatchedJSON []byte) (*Run, error)
 		run.UnmatchedSamples = []UnmatchedSample{}
 	}
 	return run, nil
-}
-
-func scanRuns(rows pgx.Rows) ([]Run, error) {
-	var runs []Run
-	for rows.Next() {
-		run, err := scanRun(rows)
-		if err != nil {
-			return nil, err
-		}
-		runs = append(runs, *run)
-	}
-	return runs, rows.Err()
 }
 
 func scanRunsWithMappingID(rows pgx.Rows) ([]Run, error) {

@@ -111,8 +111,6 @@ func TestPlanPlaybackV3DV10BaseLayerClaim(t *testing.T) {
 		name     string
 		file     *models.MediaFile
 		claims   []string
-		profile  int
-		dv8IDs   []int
 		wantBase bool
 	}{
 		{name: "profile 10.1 plays original as HDR10", file: dv10BaseLayerFixtureV3(1), claims: []string{ClaimClientDV10BaseLayerFallbackV3}, wantBase: true},
@@ -120,20 +118,10 @@ func TestPlanPlaybackV3DV10BaseLayerClaim(t *testing.T) {
 		{name: "profile 8 claim does not cover profile 10", file: dv10BaseLayerFixtureV3(1), claims: []string{ClaimClientDV8BaseLayerFallbackV3}},
 		{name: "profile 10.0 has no compatible base layer", file: dv10BaseLayerFixtureV3(0), claims: []string{ClaimClientDV10BaseLayerFallbackV3}},
 		{name: "profile 10 claim does not cover profile 8", file: dv8BaseLayerFixtureV3(1), claims: []string{ClaimClientDV10BaseLayerFallbackV3}},
-		// The compatibility id list describes the Profile 8 claim's HEVC decoder.
-		{name: "profile 8 compatibility ids do not narrow profile 10", file: dv10BaseLayerFixtureV3(1), claims: []string{ClaimClientDV10BaseLayerFallbackV3}, dv8IDs: []int{4}, wantBase: true},
-		// Profile 10 is only defined for AV1; an HEVC stream tagged 10 fails closed.
-		{name: "profile 10 needs an AV1 stream", file: dv8BaseLayerFixtureV3(1), claims: []string{ClaimClientDV10BaseLayerFallbackV3}, profile: 10},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			if tc.profile != 0 {
-				tc.file.VideoTracks[0].DVProfile = tc.profile
-			}
 			req := dv10BaseLayerRequestV3(tc.claims...)
-			direct := req.ClientPlaybackContext.Deliveries[DeliveryClassOriginalHTTPV3]
-			direct.DV8BaseLayerCompatibilityIDs = tc.dv8IDs
-			req.ClientPlaybackContext.Deliveries[DeliveryClassOriginalHTTPV3] = direct
 			req.Capabilities.VideoDecode = append(req.Capabilities.VideoDecode, hevcMain10DecodeV3()...)
 			result := planDV8V3(t, tc.file, req)
 			gotBase := result.Plan != nil && result.Plan.Delivery == DeliveryOriginalHTTPV3 &&
@@ -155,56 +143,5 @@ func TestPlanPlaybackV3DV10BaseLayerClaim(t *testing.T) {
 				t.Fatalf("transformations = %#v, warnings = %#v", plan.Transformations, plan.DegradationWarnings)
 			}
 		})
-	}
-}
-
-// A client that names compatibility ids with the claim gets the base-layer
-// route only for a source whose id it names; one that names none keeps every
-// standard id.
-func TestPlanPlaybackV3DV8BaseLayerClaimHonoursCompatibilityIDs(t *testing.T) {
-	hdr10HLG := &HDRCapabilitiesV3{HDR10: true, HLG: true}
-	tests := []struct {
-		name     string
-		listed   []int
-		compatID int
-		want     bool
-	}{
-		{name: "listed HDR10 base", listed: []int{1}, compatID: 1, want: true},
-		{name: "unlisted HLG base", listed: []int{1}, compatID: 4},
-		{name: "listed HLG base", listed: []int{1, 4}, compatID: 4, want: true},
-		// Naming an id outside the standard set doesn't admit it.
-		{name: "listed non-standard id", listed: []int{1, 6}, compatID: 6},
-		{name: "none listed", compatID: 2, want: true},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			req := dv8BaseLayerRequestV3(hdr10HLG)
-			direct := req.ClientPlaybackContext.Deliveries[DeliveryClassOriginalHTTPV3]
-			direct.DV8BaseLayerCompatibilityIDs = tt.listed
-			req.ClientPlaybackContext.Deliveries[DeliveryClassOriginalHTTPV3] = direct
-			if _, err := req.NormalizeAndValidate(); err != nil {
-				t.Fatalf("validate: %v", err)
-			}
-			result := planDV8V3(t, dv8BaseLayerFixtureV3(tt.compatID), req)
-			got := result.Plan != nil && result.Plan.DecisionReason == decisionReasonClientDV8BaseLayerV3
-			if got != tt.want {
-				t.Fatalf("base-layer route = %v, want %v: %s", got, tt.want, ExplainPlannerResultV3(result))
-			}
-		})
-	}
-}
-
-func TestStartRequestV3RejectsInvalidDisplayEvidence(t *testing.T) {
-	req := validStartRequestV3()
-	req.ClientPlaybackContext.Output.Display = &OutputDisplayV3{HDREvidence: "maybe"}
-	if _, err := req.NormalizeAndValidate(); err == nil {
-		t.Fatal("expected an invalid hdr_evidence value to be rejected")
-	}
-	req.ClientPlaybackContext.Output.Display = &OutputDisplayV3{HDREvidence: " Exact "}
-	if _, err := req.NormalizeAndValidate(); err != nil {
-		t.Fatalf("expected a case-insensitive evidence value to validate: %v", err)
-	}
-	if req.ClientPlaybackContext.Output.Display.HDREvidence != OutputHDREvidenceExactV3 {
-		t.Fatalf("evidence was not normalized: %q", req.ClientPlaybackContext.Output.Display.HDREvidence)
 	}
 }

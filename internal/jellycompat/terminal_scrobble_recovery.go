@@ -5,26 +5,26 @@ import (
 	"log/slog"
 	"sync"
 	"time"
+
+	"github.com/Silo-Server/silo-server/internal/database/workpoll"
 )
 
 const compatTerminalRecoveryBatchSize = 100
 
 // StartTerminalScrobbleRecovery resumes terminal provider events that survived
 // a server exit after staging but before delivery. The first scan runs at
-// startup; periodic scans also recover expired leases from crashed peers.
+// startup; later scans, whenever pending signals one, also recover expired
+// leases from crashed peers.
 func StartTerminalScrobbleRecovery(
 	ctx context.Context,
 	store CompatPlaybackStore,
 	scrobbler PlaybackWatchScrobbler,
-	interval time.Duration,
+	pending workpoll.Signal,
 ) <-chan struct{} {
 	initialScanDone := make(chan struct{})
 	if store == nil || scrobbler == nil {
 		close(initialScanDone)
 		return initialScanDone
-	}
-	if interval <= 0 {
-		interval = 30 * time.Second
 	}
 	handler := &PlaybackHandler{playbackStore: store, WatchScrobbler: scrobbler}
 	run := func(runCtx context.Context) {
@@ -39,15 +39,14 @@ func StartTerminalScrobbleRecovery(
 				"component", "jellycompat", "error", err)
 		}
 		close(initialScanDone)
-		ticker := time.NewTicker(interval)
-		defer ticker.Stop()
 		for {
 			select {
 			case <-ctx.Done():
 				return
-			case <-ticker.C:
-				run(ctx)
+			case <-pending.C:
+			case <-time.After(pending.Interval):
 			}
+			run(ctx)
 		}
 	}()
 	return initialScanDone

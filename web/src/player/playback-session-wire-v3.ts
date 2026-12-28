@@ -6,6 +6,7 @@ import {
   type ClientPlaybackContextV3,
   type FailureV3,
   type PlanV3,
+  type PlayOriginV3,
   type ProgressPersistenceV3,
   type ReplanOperationV3,
   type ReplanRequestV3,
@@ -32,13 +33,15 @@ const BASE_CLIENT_FEATURES_V3 = [FEATURE_PLAYBACK_PLAN_V3];
 /**
  * The features the video watch page adds: it executes the realtime
  * `plan_invalidated` command (see `VideoPlayer`) and replans off the plan the
- * server names, and it leaves with its own notice when the server ends a
- * session paused too long (410 `playback_session_paused_timeout`).
+ * server names, it leaves with its own notice when the server ends a session
+ * paused too long (410 `playback_session_paused_timeout`), and it leaves out
+ * the start position of a multipart item so the server opens the right part.
  */
 export const VIDEO_CLIENT_FEATURES_V3 = [
   FEATURE_PLAN_INVALIDATED_V3,
   "marker_thumbnails_v1",
   "paused_timeout_v1",
+  "multipart_item_timeline_v1",
 ];
 
 /**
@@ -116,6 +119,8 @@ export interface StartRequestInput {
   forceStartPosition: boolean;
   /** Omitted means the server owns durable item progress. */
   progressPersistence?: ProgressPersistenceV3;
+  /** `tv` for a tuned channel; the server refuses it without client-owned progress. */
+  origin?: PlayOriginV3;
   explicitAudioTrackIndex?: number | null;
   subtitleTrackIndex?: number | null;
   bandwidthEstimateKbps?: number | null;
@@ -157,6 +162,7 @@ export function buildStartRequestV3(input: StartRequestInput): StartRequestV3 {
       ? { start_position: clampPosition(input.position) }
       : {}),
     ...(input.progressPersistence ? { progress_persistence: input.progressPersistence } : {}),
+    ...(input.origin ? { origin: input.origin } : {}),
     ...(input.explicitAudioTrackIndex != null && input.explicitAudioTrackIndex >= 0
       ? { audio_track_index: input.explicitAudioTrackIndex }
       : {}),

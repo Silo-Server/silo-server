@@ -758,7 +758,6 @@ func findBestContentID(item *models.MediaItem, providerID string) string {
 }
 
 type AdminImageEntryView = itemImageEntry
-type AdminCurrentImagesView = currentImages
 
 // ArtworkRestored announces artwork a backup restore published for
 // contentID (a season's parentContentID is its series), as an upload does.

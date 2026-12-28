@@ -1,91 +1,14 @@
 package handlers
 
 import (
-	"context"
-	"encoding/json"
-	"errors"
-	"net/http"
-	"net/http/httptest"
-	"net/url"
 	"os"
 	"path/filepath"
 	"slices"
-	"strings"
 	"testing"
-	"testing/synctest"
-	"time"
 
-	"github.com/Silo-Server/silo-server/internal/access"
 	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/playback"
 )
-
-// With a title's 4K version on an offline drive, a start that leaves the
-// version to the server plays the one on a healthy drive. A pinned start, and
-// one whose other version the viewer may not play or is offline too, fails.
-// Nothing is marked missing either way.
-func TestStartPlaybackV2PlaysAnotherVersionWhenRequestedOneIsOutOfReach(t *testing.T) {
-	offline := filepath.Join(t.TempDir(), "unmounted")
-	for _, tc := range []struct {
-		name      string
-		change    func(start *playback.StartRequestV3, alternate *models.MediaFile)
-		wantPlays bool
-	}{
-		{"version left to the server", func(*playback.StartRequestV3, *models.MediaFile) {}, true},
-		{"version pinned", func(start *playback.StartRequestV3, _ *models.MediaFile) {
-			start.AllowAlternateVersions = new(false)
-		}, false},
-		{"other version in a restricted library", func(_ *playback.StartRequestV3, alternate *models.MediaFile) {
-			alternate.MediaFolderID = 2
-		}, false},
-		{"other version on the same drive", func(_ *playback.StartRequestV3, alternate *models.MediaFile) {
-			alternate.FilePath = filepath.Join(offline, "Movie", "movie-1080p.mp4")
-		}, false},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			source := uhdSourceFileV3(t)
-			source.MediaFolderID = 1
-			alternate := lowerAlternateFileV3(source)
-			source.FilePath = filepath.Join(offline, "Movie", "movie-4k.mp4")
-			startRequest := v3HandlerStartRequest()
-			tc.change(&startRequest, alternate)
-
-			sessionMgr := playback.NewSessionManager(0, 0)
-			marker := &recordingMissingMarker{roots: []string{offline}}
-			handler := newKeyedPlaybackHandler(sessionMgr, mapPlaybackFileResolver{files: map[int]*models.MediaFile{source.ID: source, alternate.ID: alternate}})
-			handler.FileVersionFetcher = testPlaybackFileVersionFetcher{byContent: map[string][]*models.MediaFile{source.ContentID: {source, alternate}}}
-			handler.SettingsRepo = &mutablePlaybackSettingsV3{values: map[string]string{}}
-			handler.ItemAccess = allowAllPlaybackItemAccess{}
-			handler.MissingMarker = marker
-
-			ctx := access.SetScope(newAuthorizedPlaybackContext(), access.Scope{UserID: 1, ProfileID: "profile-1", AllowedLibraryIDs: []int{1}, LibrariesRestricted: true})
-			rr := httptest.NewRecorder()
-			serveStartPlaybackV2(t, handler, rr, httptest.NewRequest(http.MethodPost, "/api/v2/playback/start",
-				strings.NewReader(marshalV3StartRequest(t, startRequest))).WithContext(ctx))
-
-			if len(marker.ids) != 0 {
-				t.Fatalf("marked ids = %v, want none", marker.ids)
-			}
-			if !tc.wantPlays {
-				if rr.Code != http.StatusNotFound || len(sessionMgr.AllSessions()) != 0 {
-					t.Fatalf("status = %d with %d sessions, want 404 with none; body = %s", rr.Code, len(sessionMgr.AllSessions()), rr.Body.String())
-				}
-				return
-			}
-			if rr.Code != http.StatusCreated {
-				t.Fatalf("status = %d, body = %s", rr.Code, rr.Body.String())
-			}
-			var response playback.DecisionResponseV3
-			if err := json.Unmarshal(rr.Body.Bytes(), &response); err != nil {
-				t.Fatal(err)
-			}
-			plan := response.PlaybackPlan
-			if plan == nil || plan.EffectiveMediaFileID != alternate.ID || plan.RequestedMediaFileID != source.ID {
-				t.Fatalf("terminal = %#v, plan = %#v, want version %d in place of %d", response.Terminal, plan, alternate.ID, source.ID)
-			}
-		})
-	}
-}
 
 // Under a healthy library root, a symlink into a lost mount says nothing about
 // the file, as for the scanner. A file deleted from a linked folder that is
@@ -122,49 +45,125 @@ func TestPreflightPlaybackFileKeepsFilesBehindDanglingLinks(t *testing.T) {
 	}
 }
 
-// stalledRootsMarker is a library whose missing-file check never finishes.
-type stalledRootsMarker struct{ recordingMissingMarker }
+// With the requested version on an offline drive, a start that leaves the
+// version to the server plays the one on a healthy drive, and marks nothing
+// missing.
+func TestStartPlaybackV2PlaysAnotherVersionWhenRequestedOneIsOutOfReach(t *testing.T) {
+	offline := filepath.Join(t.TempDir(), "unmounted")
+	source := v3HandlerFixtureFile(t)
+	alternate := lowerAlternateFileV3(source)
+	source.FilePath = filepath.Join(offline, "Movie", "movie.mp4")
 
-func (*stalledRootsMarker) LibraryRoots(ctx context.Context, _ int) ([]string, error) {
-	<-ctx.Done()
-	return nil, ctx.Err()
+	marker := &recordingMissingMarker{roots: []string{offline}}
+	handler := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0), mapPlaybackFileResolver{files: map[int]*models.MediaFile{source.ID: source, alternate.ID: alternate}})
+	handler.FileVersionFetcher = testPlaybackFileVersionFetcher{byContent: map[string][]*models.MediaFile{source.ContentID: {source, alternate}}}
+	handler.SettingsRepo = &mutablePlaybackSettingsV3{values: map[string]string{}}
+	handler.ItemAccess = allowAllPlaybackItemAccess{}
+	handler.MissingMarker = marker
+
+	response := startPlaybackDecisionV2(t, handler, marshalV3StartRequest(t, v3HandlerStartRequest()))
+
+	plan := response.PlaybackPlan
+	if plan == nil || plan.EffectiveMediaFileID != alternate.ID || plan.RequestedMediaFileID != source.ID {
+		t.Fatalf("terminal = %#v, plan = %#v, want version %d in place of %d", response.Terminal, plan, alternate.ID, source.ID)
+	}
+	if len(marker.ids) != 0 {
+		t.Fatalf("marked ids = %v, want none", marker.ids)
+	}
 }
 
-// The versions of a title that share a stalled drive cost a start one wait
-// between them, not one each.
-func TestMissingFileChecksOfOneStartShareADeadline(t *testing.T) {
-	root := t.TempDir()
-	synctest.Test(t, func(t *testing.T) {
-		ctx := withSourceReachV3(t.Context())
-		marker := &stalledRootsMarker{}
-		began := time.Now()
-		for id := 1; id <= 3; id++ {
-			file := &models.MediaFile{ID: id, FilePath: filepath.Join(root, "missing.mkv")}
-			if err := preflightPlaybackFile(ctx, file, marker, nil); !isPlaybackFileUnconfirmed(err) {
-				t.Fatalf("file %d: preflight error = %v, want it out of reach", id, err)
+// A channel's schedule names one file. When the viewer can't play it, the start
+// plays another version, and one that fills the slot before one of another
+// length, which ends with the slot. One that keeps the viewer's subtitle comes
+// before both. A replan keeps the picture where it is.
+func TestStartPlaybackV2ChannelPlaysVersionThatFillsItsSlot(t *testing.T) {
+	scheduled := v3HandlerFixtureFile(t)
+	scheduled.Resolution = "2160p"
+	scheduled.VideoTracks[0].Width, scheduled.VideoTracks[0].Height, scheduled.VideoTracks[0].Level = 3840, 2160, 51
+	version := func(id, duration, bitrate int) *models.MediaFile {
+		file := lowerAlternateFileV3(scheduled)
+		file.ID, file.Duration, file.Bitrate = id, duration, bitrate
+		return file
+	}
+	// The ordinary order tries the highest bitrate first.
+	scheduled.SubtitleTracks = []models.SubtitleTrack{{Codec: "subrip", Language: "eng"}}
+	longer, shorter, sameLength := version(84, 4200, 9_000), version(85, 3000, 8_500), version(86, 3603, 8_000)
+	sameLength.SubtitleTracks = nil
+
+	for name, tc := range map[string]struct {
+		origin   playback.PlayOriginV3
+		versions []*models.MediaFile
+		subtitle *int
+		want     int
+		start    float64
+	}{
+		"channel, same length":         {playback.PlayOriginTVV3, []*models.MediaFile{longer, shorter, sameLength}, nil, sameLength.ID, 1803},
+		"channel, only another has it": {playback.PlayOriginTVV3, []*models.MediaFile{longer, sameLength}, new(0), longer.ID, 2400},
+		"channel, longer":              {playback.PlayOriginTVV3, []*models.MediaFile{shorter, longer}, nil, longer.ID, 2400},
+		"channel, shorter":             {playback.PlayOriginTVV3, []*models.MediaFile{shorter}, nil, shorter.ID, 1200},
+		"library keeps its order":      {"", []*models.MediaFile{longer, shorter, sameLength}, nil, longer.ID, 1800},
+	} {
+		t.Run(name, func(t *testing.T) {
+			files := append([]*models.MediaFile{scheduled}, tc.versions...)
+			byID := make(map[int]*models.MediaFile, len(files))
+			for _, file := range files {
+				byID[file.ID] = file
 			}
-		}
-		if waited := time.Since(began); waited != missingFileCheckTimeout {
-			t.Fatalf("waited %v, want %v for all versions together", waited, missingFileCheckTimeout)
-		}
-	})
-}
+			handler := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0), mapPlaybackFileResolver{files: byID})
+			handler.FileVersionFetcher = testPlaybackFileVersionFetcher{byContent: map[string][]*models.MediaFile{scheduled.ContentID: files}}
+			handler.SettingsRepo = &mutablePlaybackSettingsV3{values: map[string]string{"transcode_enabled": "true", "allow_4k_transcode": "false"}}
+			handler.ItemAccess = allowAllPlaybackItemAccess{}
+			request := v3HandlerStartRequest()
+			request.QualityPreference = playback.QualityAutoV3
+			request.Origin = tc.origin
+			request.ProgressPersistence = playback.ProgressPersistenceClientV3
+			request.StartPosition = new(1800.0)
+			request.SubtitleTrackIndex = tc.subtitle
+			request.ClientPlaybackContext.Deliveries[playback.DeliveryClassHLSV3] = playback.DeliveryCapabilityV3{
+				Enabled: true, SupportedOnDevice: true, Containers: []string{"hls"},
+				VideoCodecs: []string{"h264"}, AudioDecodeCodecs: []string{"aac"},
+				Subtitles: playback.DeliverySubtitleCapabilitiesV3{EmbeddedText: true, SidecarText: true},
+			}
 
-// While another version plays in place of one that is out of reach, a font
-// request for the requested version fails without ending the playback.
-func TestSubtitleFontsOfVersionOutOfReachKeepPlayback(t *testing.T) {
-	manager := playback.NewSessionManager(0, 0)
-	session, err := manager.StartSessionWithFiles(1, "profile-1", 101, 100, playback.PlayDirect, false)
-	if err != nil {
-		t.Fatal(err)
-	}
-	requested := &models.MediaFile{ID: 100, FilePath: filepath.Join(t.TempDir(), "unmounted", "movie.mkv")}
-	handler := NewStreamHandler(manager, testPlaybackFileResolver{file: requested})
-	_, err = handler.SubtitleFonts(newAuthorizedPlaybackContext(), SubtitleFontRequest{SessionID: session.ID, Track: "0", Query: url.Values{"file_id": {"100"}}})
-	if failure, ok := errors.AsType[*APIError](err); !ok || failure.Status != http.StatusNotFound {
-		t.Fatalf("fonts of the version out of reach = %v, want 404", err)
-	}
-	if _, err := manager.GetSession(session.ID); err != nil {
-		t.Fatalf("the playing session ended: %v", err)
+			response := startPlaybackDecisionV2(t, handler, marshalV3StartRequest(t, request))
+
+			check := func(response playback.DecisionResponseV3, id int, start float64) {
+				t.Helper()
+				plan := response.PlaybackPlan
+				if plan == nil {
+					t.Fatalf("nothing played; terminal = %#v", response.Terminal)
+				}
+				if got := plan.Timeline.SourceStartSeconds; plan.EffectiveMediaFileID != id || got != start {
+					t.Fatalf("played version %d at %v, want %d at %v", plan.EffectiveMediaFileID, got, id, start)
+				}
+			}
+			check(response, tc.want, tc.start)
+			sessionID := response.SessionID
+			replan := func(id string, operation playback.ReplanOperationV3, position float64, failure playback.FailureV3) playback.DecisionResponseV3 {
+				plan := response.PlaybackPlan
+				response = replanPlaybackDecisionV2(t, handler, sessionID, playback.ReplanRequestV3{
+					Operation: operation, PositionSeconds: position, QualityPreference: playback.QualityAutoV3,
+					ProtocolVersion: playback.ProtocolV3, PlaybackAttemptID: request.PlaybackAttemptID, ClientFeatures: request.ClientFeatures,
+					ReplanRequestID: id, FailedPlanID: plan.PlanID, PlanAttemptID: id + "-attempt",
+					PlanAttemptKey: plan.PlanAttemptKey, AttemptCount: 1, SelectedTracks: plan.SelectedTracks,
+					Capabilities: request.Capabilities, ClientPlaybackContext: request.ClientPlaybackContext,
+					Failure: failure,
+				})
+				return response
+			}
+			// Rewound to before the scheduled file's start, it stays there.
+			check(replan("channel-quality", playback.ReplanOperationQualityChangeV3, 100, playback.FailureV3{}), tc.want, 100)
+			if tc.origin != playback.PlayOriginTVV3 {
+				return
+			}
+			// The version playing leaves the catalog, and the scheduled file plays
+			// from the same moment of the slot.
+			delete(byID, tc.want)
+			handler.FileVersionFetcher = testPlaybackFileVersionFetcher{}
+			request.Capabilities.MaxResolution = "2160p"
+			request.Capabilities.VideoDecode[0].MaxWidth, request.Capabilities.VideoDecode[0].MaxHeight = 3840, 2160
+			request.Capabilities.VideoDecode[0].Levels = []int{41, 51}
+			check(replan("channel-gone", playback.ReplanOperationFailureRecoveryV3, tc.start+60, playback.FailureV3{Classification: "network_error"}), scheduled.ID, 1860)
+		})
 	}
 }

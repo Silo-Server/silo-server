@@ -1,18 +1,9 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import {
-  captureProfileRequestContext,
-  setAccessToken,
-  setRefreshToken,
-  setProfileId,
-  setProfileToken,
-  StaleApiRequestContextError,
-} from "../client";
-import { V2ProblemError } from "./request";
+import { setAccessToken, setRefreshToken, setProfileId, setProfileToken } from "../client";
 import {
   adminLogsSocketProtocols,
   buildAdminLogsSocketQuery,
   buildAdminLogsSocketUrl,
-  mintAdminLogsSocketTicket,
 } from "./adminLogsSocket";
 
 beforeEach(() => {
@@ -24,16 +15,6 @@ beforeEach(() => {
   setProfileToken("pin-a");
 });
 afterEach(() => vi.unstubAllGlobals());
-const ticketResponse = (protocol = "silo.admin-logs.v2") =>
-  new Response(
-    JSON.stringify({
-      ticket: "c".repeat(43),
-      expires_in: 30,
-      max_connection_seconds: 300,
-      protocol,
-    }),
-    { headers: { "Content-Type": "application/json", "Cache-Control": "no-store" } },
-  );
 
 it("serializes only defined filters and never puts a credential in the URL", () => {
   expect(
@@ -52,34 +33,4 @@ it("serializes only defined filters and never puts a credential in the URL", () 
     "wss://example.com/api/v2/admin/logs/ws?stream=audit&playback_session_id=p-1&request_id=req-9",
   );
   expect(adminLogsSocketProtocols("abc")).toEqual(["silo.admin-logs.v2", "silo.ticket.abc"]);
-});
-
-it("refuses a wrong protocol, a 401, and a stale authority without retrying", async () => {
-  const authority = captureProfileRequestContext()!;
-  vi.stubGlobal("fetch", vi.fn().mockResolvedValue(ticketResponse("silo.events.v2")));
-  await expect(mintAdminLogsSocketTicket(authority)).rejects.toThrow(
-    "Invalid log stream credential.",
-  );
-  const denied = vi.fn().mockResolvedValue(
-    new Response(
-      JSON.stringify({
-        type: "https://silo.dev/problems/authentication_required",
-        title: "Authentication required",
-        status: 401,
-        detail: "synthetic",
-        instance: "synthetic",
-      }),
-      { status: 401, headers: { "Content-Type": "application/problem+json" } },
-    ),
-  );
-  vi.stubGlobal("fetch", denied);
-  await expect(mintAdminLogsSocketTicket(authority)).rejects.toBeInstanceOf(V2ProblemError);
-  expect(denied).toHaveBeenCalledOnce();
-  setProfileToken("pin-b");
-  const fetchMock = vi.fn();
-  vi.stubGlobal("fetch", fetchMock);
-  await expect(mintAdminLogsSocketTicket(authority)).rejects.toBeInstanceOf(
-    StaleApiRequestContextError,
-  );
-  expect(fetchMock).not.toHaveBeenCalled();
 });

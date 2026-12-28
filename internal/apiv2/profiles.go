@@ -18,7 +18,7 @@ import (
 // ProfileAvatar is a profile's avatar as every profile projection reports it.
 type ProfileAvatar struct {
 	Avatar       string `json:"avatar" doc:"Avatar reference; empty when none" example:"preset:farm-cow"`
-	AvatarURL    string `json:"avatar_url,omitempty" format:"uri-reference" doc:"Where to fetch the avatar; absent when there is none to fetch" example:"/profile-avatars/farm-cow.png"`
+	AvatarURL    string `json:"avatar_url,omitempty" format:"uri-reference" doc:"Where to fetch the avatar; absent when there is none to fetch" example:"/api/v2/profile-avatars/farm-cow.5d41402abc4b2a76b9719d911017c592.png?exp=1767225600&sig=abc"`
 	AvatarSource string `json:"avatar_source" enum:"none,preset,upload" example:"preset"`
 }
 
@@ -207,8 +207,8 @@ type AvatarCatalogOutput struct {
 	Body profileavatar.AvatarCatalog
 }
 
-func getAvatarCatalog(_ context.Context, in *AvatarCatalogInput) (*AvatarCatalogOutput, error) {
-	return &AvatarCatalogOutput{Body: profileavatar.Catalog(in.Locale)}, nil
+func (reg *Registry) getAvatarCatalog(_ context.Context, in *AvatarCatalogInput) (*AvatarCatalogOutput, error) {
+	return &AvatarCatalogOutput{Body: profileavatar.Catalog(in.Locale, reg.deps.PresetAvatars)}, nil
 }
 
 func registerProfiles(reg *Registry) {
@@ -229,7 +229,7 @@ func registerProfiles(reg *Registry) {
 		Class:           ClassProfileScoped,
 		ProfileOptional: true,
 		Origins:         grantedWhoItIs,
-	}, getAvatarCatalog)
+	}, reg.getAvatarCatalog)
 
 	create := humaOp(http.MethodPost, Prefix+"/profiles", "createProfile", "profiles",
 		"Create a household profile.")

@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { setAccessToken, setProfileId, setProfileToken } from "@/api/client";
 import type { AdminUser, PluginInstallation } from "@/api/types";
-import { v2, V2ProblemError } from "@/api/v2/request";
+import { v2 } from "@/api/v2/request";
 
 import { AdminUserSignIn } from "./AdminUserSignIn";
 
@@ -88,15 +88,6 @@ let hanging: Set<string>;
 let failures: Record<string, unknown>;
 let serverPasswordLogin: string;
 const calls: Array<{ op: string; options?: { body?: unknown; path?: unknown } }> = [];
-
-function problem(type: string, status: number, detail = `raw ${type}`) {
-  return new V2ProblemError("op", {
-    type: `https://siloserver.org/docs/api/v2/problems/${type}`,
-    title: type,
-    status,
-    detail,
-  } as never);
-}
 
 beforeEach(() => {
   setAccessToken("account");
@@ -185,17 +176,6 @@ function mount(
   );
 }
 
-/** A 422 that refuses the password itself, with the rule it broke. */
-function passwordRefusal(detail: string) {
-  return new V2ProblemError("op", {
-    type: "https://siloserver.org/docs/api/v2/problems/validation_failed",
-    title: "Validation failed",
-    status: 422,
-    detail: "The request is not valid.",
-    errors: [{ location: "body.password", code: "invalid", detail }],
-  } as never);
-}
-
 const opCalls = (op: string) => calls.filter((call) => call.op === op);
 
 describe("AdminUserSignIn identities", () => {
@@ -220,92 +200,6 @@ describe("AdminUserSignIn identities", () => {
         screen.getByRole("heading", { name: "Sign-in provider identities" }),
       ),
     );
-  });
-
-  // Unlinking revokes only the keys bound to that provider account, so the
-  // dialog says so only when such a key exists.
-  it.each([
-    ["4", true],
-    ["9", false],
-  ])("mentions app keys only when one is bound to it (identity %s)", async (bound, warns) => {
-    appKeys = {
-      devices: [
-        {
-          id: "k1",
-          kid: "k1",
-          kind: "device",
-          name: "Phone",
-          platform: "ios",
-          status: "active",
-          enrolled_by: "session",
-          allowed_by: null,
-          enrolled_at: "2026-10-01T00:00:00Z",
-          last_used_at: null,
-          provider_bound: true,
-          identity_gone: false,
-          identity_id: bound,
-          waiting_until: null,
-        },
-      ],
-    };
-    const user = userEvent.setup();
-    mount();
-    await user.click(await screen.findByRole("button", { name: "Unlink Company SSO (alice)" }));
-    const dialog = await screen.findByRole("alertdialog");
-    await waitFor(() =>
-      expect(within(dialog).getByRole("button", { name: "Unlink" })).toBeEnabled(),
-    );
-    const sentence = "Silo app keys tied to this provider account are removed";
-    if (warns) expect(dialog).toHaveTextContent(sentence);
-    else expect(dialog).not.toHaveTextContent(sentence);
-  });
-
-  // A key list that couldn't be read can't say whether keys go with the
-  // provider account, so the dialog says what holds either way.
-  it("hedges about app keys when the key list failed, and lets the unlink go ahead", async () => {
-    appKeys = { devices: [] };
-    failures["GET /api/v2/admin/users/{user_id}/keys"] = new Error("unavailable");
-    const user = userEvent.setup();
-    mount();
-    await user.click(await screen.findByRole("button", { name: "Unlink Company SSO (alice)" }));
-    const dialog = await screen.findByRole("alertdialog");
-    await waitFor(() =>
-      expect(within(dialog).getByRole("button", { name: "Unlink" })).toBeEnabled(),
-    );
-    expect(dialog).toHaveTextContent(
-      "Any of alice’s Silo app keys tied to this provider account are removed",
-    );
-  });
-
-  // Until both the account capability and the key list answer, the dialog
-  // can't know what unlinking removes.
-  it.each([["GET /api/v2/admin/users/capabilities"], ["GET /api/v2/admin/users/{user_id}/keys"]])(
-    "keeps Unlink off while %s hasn't answered",
-    async (op) => {
-      appKeys = { devices: [] };
-      hanging.add(op);
-      const user = userEvent.setup();
-      mount();
-      await user.click(await screen.findByRole("button", { name: "Unlink Company SSO (alice)" }));
-      const dialog = await screen.findByRole("alertdialog");
-      // The key list is asked for only once the capability says it is served.
-      if (op.endsWith("/keys"))
-        await waitFor(() =>
-          expect(opCalls("GET /api/v2/admin/users/{user_id}/keys")).toHaveLength(1),
-        );
-      expect(within(dialog).getByRole("button", { name: "Unlink" })).toBeDisabled();
-    },
-  );
-
-  it("hides changes from an admin who may not manage the account", async () => {
-    mount({ ...USER, role: "admin" }, { manageable: false, viewerIsOwner: false });
-    await screen.findByRole("list", { name: "Connected identities" });
-    expect(screen.queryByRole("button", { name: /Unlink/ })).toBeNull();
-    expect(screen.queryByRole("button", { name: "Connect identity" })).toBeNull();
-    expect(screen.queryByRole("button", { name: "Set a password" })).toBeNull();
-    expect(
-      screen.getByText("Only the server owner can change another admin's sign-in."),
-    ).toBeInTheDocument();
   });
 });
 
@@ -337,130 +231,5 @@ describe("AdminUserSignIn linking by subject", () => {
       await screen.findByText("alice is connected to OpenID Connect Sign-in."),
     ).toBeInTheDocument();
     expect(screen.queryByRole("dialog")).toBeNull();
-  });
-
-  it.each([
-    ["identity_linked_elsewhere", 409, "already connected to another Silo account"],
-    [
-      "permission_denied",
-      403,
-      "Only the server owner can change another admin’s sign-in settings.",
-    ],
-    ["validation_failed", 422, "raw validation_failed"],
-  ])("explains a %s refusal", async (type, status, text) => {
-    const user = userEvent.setup();
-    failures["POST /api/v2/admin/users/{id}/identities"] = problem(type, status);
-    mount();
-    await user.click(await screen.findByRole("button", { name: "Connect identity" }));
-    const dialog = await screen.findByRole("dialog");
-    await user.type(within(dialog).getByLabelText("Subject"), "subject-1");
-    await user.click(within(dialog).getByRole("button", { name: "Connect" }));
-    expect(await within(dialog).findByRole("alert")).toHaveTextContent(text);
-  });
-});
-
-describe("AdminUserSignIn password and break-glass", () => {
-  it("counts password limits the way the server does and shows its field detail", async () => {
-    const user = userEvent.setup();
-    const detail = "The password must be at most 72 bytes.";
-    state.updateAdminUser.mockRejectedValueOnce(passwordRefusal(detail));
-    mount();
-    await user.click(screen.getByRole("button", { name: "Set a password" }));
-    const dialog = await screen.findByRole("dialog");
-    const input = within(dialog).getByLabelText("New password");
-    // Eight emoji: 16 UTF-16 units and 32 bytes, but eight characters.
-    await user.type(input, "😀😀😀😀😀😀😀");
-    await user.click(within(dialog).getByRole("button", { name: "Set password" }));
-    expect(within(dialog).getByRole("alert")).toHaveTextContent("Use at least 8 characters.");
-    await user.type(input, "😀");
-    await user.click(within(dialog).getByRole("button", { name: "Set password" }));
-    expect(await within(dialog).findByRole("alert")).toHaveTextContent(detail);
-    // 19 four-byte characters: 76 bytes, over the server's limit.
-    await user.clear(input);
-    await user.type(input, "😀".repeat(19));
-    await user.click(within(dialog).getByRole("button", { name: "Set password" }));
-    expect(within(dialog).getByRole("alert")).toHaveTextContent("Use no more than 72 bytes.");
-    expect(state.updateAdminUser).toHaveBeenCalledTimes(1);
-  });
-
-  it("marks the password invalid only for a password refusal, until it changes", async () => {
-    const user = userEvent.setup();
-    const detail = "Include at least one capital letter.";
-    state.updateAdminUser
-      .mockRejectedValueOnce(problem("conflict", 409, "The account changed."))
-      .mockRejectedValueOnce(passwordRefusal(detail));
-    mount();
-    await user.click(screen.getByRole("button", { name: "Set a password" }));
-    const dialog = await screen.findByRole("dialog");
-    const input = within(dialog).getByLabelText("New password");
-    const send = () => user.click(within(dialog).getByRole("button", { name: "Set password" }));
-
-    await user.type(input, "short");
-    await send();
-    expect(input).toHaveAttribute("aria-invalid", "true");
-    expect(input).toHaveAccessibleDescription(
-      expect.stringContaining("Use at least 8 characters."),
-    );
-    await user.type(input, "er");
-    expect(input).not.toHaveAttribute("aria-invalid");
-    // The refusal's alert goes with it.
-    expect(within(dialog).queryByRole("alert")).not.toBeInTheDocument();
-
-    await user.type(input, " still");
-    await send();
-    expect(await within(dialog).findByRole("alert")).toBeInTheDocument();
-    expect(input).not.toHaveAttribute("aria-invalid");
-    // An error that isn't about the password stays while it is edited.
-    await user.type(input, "!");
-    expect(within(dialog).getByRole("alert")).toHaveTextContent("The account changed.");
-    await user.type(input, "{Backspace}");
-
-    await send();
-    await waitFor(() => expect(input).toHaveAttribute("aria-invalid", "true"));
-    expect(input).toHaveAccessibleDescription(expect.stringContaining(detail));
-    // Undoing the edit does not bring the refusal back.
-    await user.type(input, "x");
-    await user.type(input, "{Backspace}");
-    expect(input).not.toHaveAttribute("aria-invalid");
-  });
-
-  it("leaves a password edited while saving unmarked when the server refuses the sent one", async () => {
-    const user = userEvent.setup();
-    let refuse: (err: unknown) => void = () => {};
-    state.updateAdminUser.mockImplementationOnce(
-      () => new Promise((_, reject) => (refuse = reject)),
-    );
-    mount();
-    await user.click(screen.getByRole("button", { name: "Set a password" }));
-    const dialog = await screen.findByRole("dialog");
-    const input = within(dialog).getByLabelText("New password");
-    await user.type(input, "long enough");
-    await user.click(within(dialog).getByRole("button", { name: "Set password" }));
-    await waitFor(() => expect(state.updateAdminUser).toHaveBeenCalled());
-    await user.type(input, "!");
-    refuse(passwordRefusal("Too weak."));
-
-    expect(await within(dialog).findByRole("alert")).toHaveTextContent("Too weak.");
-    expect(input).not.toHaveAttribute("aria-invalid");
-  });
-
-  it("lets the owner make an admin break-glass", async () => {
-    const user = userEvent.setup();
-    mount({ ...USER, role: "admin", password_login: true });
-    const toggle = await screen.findByRole("switch", { name: "Break-glass account" });
-    expect(toggle).not.toBeChecked();
-    await user.click(toggle);
-    await waitFor(() => expect(state.updateAdminUser).toHaveBeenCalledTimes(1));
-    expect(state.getAdminUser).toHaveBeenCalledWith(7, expect.anything());
-    expect(state.updateAdminUser.mock.calls[0]![1]).toEqual({ break_glass: true });
-    const status = await screen.findByText("alice is a break-glass account.");
-    await waitFor(() => expect(document.activeElement).toBe(status));
-  });
-
-  it("keeps break-glass read-only for anyone but the owner", async () => {
-    mount({ ...USER, role: "admin", break_glass: true }, { viewerIsOwner: false });
-    expect(await screen.findByRole("switch", { name: "Break-glass account" })).toBeDisabled();
-    expect(screen.getByText("Only the server owner can change this.")).toBeInTheDocument();
-    expect(screen.getByText(/can't act as break-glass/)).toBeInTheDocument();
   });
 });

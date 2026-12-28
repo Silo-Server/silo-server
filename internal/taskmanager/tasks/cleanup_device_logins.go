@@ -63,7 +63,6 @@ func (t *DeviceLoginCleanupTask) Execute(ctx context.Context, progress taskmanag
 		progress.SetResultData(data)
 	}
 	if err != nil {
-		slog.WarnContext(ctx, "device sign-in request cleanup failed", "component", "taskmanager", "task", t.Key(), "error", err)
 		progress.Report(100, "Device sign-in request cleanup failed")
 		return err
 	}

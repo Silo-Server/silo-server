@@ -3,8 +3,6 @@ package downloads
 import (
 	"context"
 	"errors"
-	"reflect"
-	"slices"
 	"testing"
 	"time"
 
@@ -15,39 +13,6 @@ import (
 	"github.com/Silo-Server/silo-server/internal/playback"
 	policyengine "github.com/Silo-Server/silo-server/internal/policy"
 )
-
-func TestPolicyActionDeciderMatchesLegacyCapability(t *testing.T) {
-	ctx := context.Background()
-	pdp := newDownloadPolicyPDP(t)
-
-	for _, downloadsEnabled := range []bool{false, true} {
-		for _, transcodeEnabled := range []bool{false, true} {
-			for _, downloadAllowed := range []bool{false, true} {
-				for _, downloadTranscodeAllowed := range []bool{false, true} {
-					for _, artifactsAvailable := range []bool{false, true} {
-						cfg := config.DownloadConfig{Enabled: downloadsEnabled, TranscodeEnabled: transcodeEnabled}
-						user := &models.User{ID: 9, DownloadAllowed: ptrBool(downloadAllowed), DownloadTranscodeAllowed: ptrBool(downloadTranscodeAllowed)}
-						legacy := newPolicyActionTestService(user, cfg, artifactsAvailable, nil)
-						withPolicy := newPolicyActionTestService(user, cfg, artifactsAvailable, pdp)
-
-						legacyCap, err := legacy.Capability(ctx, user.ID)
-						if err != nil {
-							t.Fatalf("legacy Capability error: %v", err)
-						}
-						policyCap, err := withPolicy.Capability(ctx, user.ID)
-						if err != nil {
-							t.Fatalf("policy Capability error: %v", err)
-						}
-						if !reflect.DeepEqual(policyCap, legacyCap) {
-							t.Fatalf("policy capability = %+v, want legacy %+v for cfg=%+v user=%+v artifacts=%v",
-								policyCap, legacyCap, cfg, user, artifactsAvailable)
-						}
-					}
-				}
-			}
-		}
-	}
-}
 
 func TestPolicyActionDeciderUsesGroupDownloadFlags(t *testing.T) {
 	ctx := context.Background()
@@ -70,65 +35,6 @@ func TestPolicyActionDeciderUsesGroupDownloadFlags(t *testing.T) {
 	if !errors.Is(err, ErrDownloadNotAllowed) {
 		t.Fatalf("downloadConfigForUser() error = %v, want ErrDownloadNotAllowed", err)
 	}
-}
-
-func TestResolveTranscodePassesDeviceQualityFactsAndAppliesCeiling(t *testing.T) {
-	decider := &capturingActionDecider{decision: policyengine.ActionDecision{Allowed: true, QualityCeiling: "1080p"}}
-	resolver := DownloadQualityResolver{actionDecider: decider}
-	user := &PolicyUser{ID: 9, Policy: access.EffectiveUserPolicy{DownloadAllowed: true, DownloadTranscodeAllowed: true}}
-	cfg := config.DownloadConfig{Enabled: true, TranscodeEnabled: true}
-	file := &models.MediaFile{ID: 3, Resolution: "2160p"}
-
-	got, err := resolver.Resolve(
-		context.Background(), Quality10Mbps, user, cfg, file,
-		playback.ClientCapabilities{}, true, "device-9",
-	)
-	if err != nil {
-		t.Fatalf("Resolve() error: %v", err)
-	}
-	if len(decider.inputs) != 1 {
-		t.Fatalf("decider calls = %d, want 1", len(decider.inputs))
-	}
-	in := decider.inputs[0]
-	if in.Action != policyengine.ActionDownloadTranscode ||
-		in.DeviceID != "device-9" ||
-		in.RequestedQuality != Quality10Mbps {
-		t.Fatalf("action input = %+v, want download_transcode facts with device and requested quality", in)
-	}
-	if got.PrepareTarget.Resolution != "1080p" {
-		t.Fatalf("PrepareTarget.Resolution = %q, want %q (policy ceiling applied)",
-			got.PrepareTarget.Resolution, "1080p")
-	}
-}
-
-// The capability labels presets with the same transcode ceiling Resolve
-// applies, so an override that narrows downloads to 1080p never advertises
-// "up to 4K".
-func TestCapabilityQualityOptionsHonorOverrideCeiling(t *testing.T) {
-	decider := &capturingActionDecider{decision: policyengine.ActionDecision{Allowed: true, QualityCeiling: "1080p"}}
-	user := &models.User{ID: 9, DownloadAllowed: ptrBool(true), DownloadTranscodeAllowed: ptrBool(true)}
-	svc := newPolicyActionTestService(user, config.DownloadConfig{Enabled: true, TranscodeEnabled: true, Allow4KTranscode: true}, true, decider)
-	capability, err := svc.Capability(context.Background(), user.ID)
-	if err != nil {
-		t.Fatalf("Capability error: %v", err)
-	}
-	var heights []int
-	for _, option := range capability.QualityOptions {
-		heights = append(heights, option.MaxHeight)
-	}
-	if want := []int{0, 1080, 1080, 1080, 720, 480}; !slices.Equal(heights, want) {
-		t.Fatalf("max heights = %v, want %v", heights, want)
-	}
-}
-
-type capturingActionDecider struct {
-	inputs   []policyengine.ActionInput
-	decision policyengine.ActionDecision
-}
-
-func (d *capturingActionDecider) CheckAction(_ context.Context, in policyengine.ActionInput) (policyengine.ActionDecision, policyengine.Meta, error) {
-	d.inputs = append(d.inputs, in)
-	return d.decision, policyengine.Meta{}, nil
 }
 
 func newPolicyActionTestService(

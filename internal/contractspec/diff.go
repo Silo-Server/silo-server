@@ -20,8 +20,7 @@ import (
 )
 
 // The semantic diff is oasdiff (github.com/oasdiff/oasdiff), pinned by exact
-// version in go.mod and by checksum in go.sum like every other dependency;
-// TestDiffToolIsPinned refuses a replace directive or a pseudo-version.
+// version in go.mod and by checksum in go.sum like every other dependency.
 // Upgrading it is a dedicated dependency PR: the seeded fixture in
 // testdata/breaking must still be detected before the upgrade is accepted.
 

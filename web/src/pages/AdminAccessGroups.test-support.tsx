@@ -1,19 +1,9 @@
 // Fixtures and helpers shared by the access group page's test files.
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen } from "@testing-library/react";
-import type userEvent from "@testing-library/user-event";
+import { render } from "@testing-library/react";
 import { createMemoryRouter, RouterProvider } from "react-router";
 
 import AdminAccessGroups from "./AdminAccessGroups";
-
-export async function pickOption(
-  user: ReturnType<typeof userEvent.setup>,
-  combobox: string,
-  option: string,
-) {
-  await user.click(screen.getByRole("combobox", { name: combobox }));
-  await user.click(await screen.findByRole("option", { name: option }));
-}
 
 export const GROUP = {
   id: "1",
@@ -26,6 +16,7 @@ export const GROUP = {
   transcode_allowed: true,
   audio_transcode_allowed: true,
   max_streams: 1,
+  conditional_live_streams: -1,
   max_transcodes: 0,
   max_remote_stream_bitrate_kbps: 0,
   max_local_stream_bitrate_kbps: 0,
@@ -55,18 +46,3 @@ export function renderPage(initialPath = "/admin/access-groups") {
   );
   return router;
 }
-
-export const REQUEST_SETTINGS = {
-  requests_enabled: true,
-  global_max_requests: 12,
-  global_window_days: 14,
-  global_auto_approval_enabled: true,
-  force_dual_quality: false,
-};
-export const INHERIT_LIMIT = {
-  group_id: "1",
-  limit_mode: "inherit",
-  max_requests: null,
-  window_days: null,
-  approval_mode: "inherit",
-};

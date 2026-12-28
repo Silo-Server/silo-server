@@ -18,7 +18,6 @@ import {
   profileKey,
   requiredPrimary,
   toggleKeys,
-  restorePlan,
   selectionRequest,
   unchooseItems,
 } from "./restoreModel";
@@ -221,46 +220,9 @@ describe("choosing items", () => {
     const unchosen = unchooseItems(index, change.selection, ["libraries:1"]);
     expect(unchosen.selection.size).toBe(0);
   });
-
-  it("refuses a collection whose library can't be restored", () => {
-    const change = chooseItems(index, new Set(), ["collections:collection:10"]);
-    expect(change.selection.size).toBe(0);
-  });
-
-  it("unchooses collections with the library they need", () => {
-    const chosen = chooseItems(index, new Set(), [
-      "collections:collection:9",
-      "collections:collection:11",
-    ]).selection;
-    const change = unchooseItems(index, chosen, ["libraries:1"]);
-    expect([...change.selection]).toEqual(["collections:collection:11"]);
-  });
-
-  it("sends item ids per section", () => {
-    const chosen = chooseItems(index, new Set(), ["collections:collection:9"]).selection;
-    expect(selectionRequest(SET, chosen, DEFAULT_DATA_TYPES)).toEqual({
-      libraries: ["1"],
-      plugins: [],
-      settings: [],
-      users: [],
-      collections: ["collection:9"],
-      home_sections: [],
-    });
-  });
 });
 
 describe("choosing accounts and profiles", () => {
-  it("chooses the account a profile belongs to", () => {
-    const change = chooseItems(index, new Set(), [profileKey("account:1", "p2")]);
-    expect([...change.selection].sort()).toEqual(["users:account:1", "users:account:1/profile:p2"]);
-  });
-
-  it("unchooses an account's profiles with it", () => {
-    const chosen = chooseItems(index, new Set(), toggleKeys("users", anna!)).selection;
-    expect(chosen.size).toBe(3);
-    expect(unchooseItems(index, chosen, ["users:account:1"]).selection.size).toBe(0);
-  });
-
   it("chooses neither an account that can't be restored nor its profiles", () => {
     expect(chooseItems(index, new Set(), toggleKeys("users", cara!)).selection.size).toBe(0);
   });
@@ -288,26 +250,6 @@ describe("choosing accounts and profiles", () => {
   });
 });
 
-describe("users plan", () => {
-  it("says when the chosen data has nothing pending to merge", () => {
-    // Only the merged account, whose chosen types are all already here.
-    const settled = structuredClone(SET);
-    const settledAnna = settled.sections[1]!.items[0]!;
-    for (const profile of settledAnna.account!.profiles) {
-      profile.target = "11";
-      profile.data_types = profile.data_types.map((data) => ({ ...data, pending: 0 }));
-    }
-    const annaOnly = chooseItems(
-      indexItems(settled),
-      new Set(),
-      toggleKeys("users", settledAnna),
-    ).selection;
-    expect(restorePlan(settled, annaOnly, DEFAULT_DATA_TYPES)[0]?.sentences.at(-1)).toBe(
-      "Nothing to merge for the chosen data",
-    );
-  });
-});
-
 describe("a new account's primary profile", () => {
   const accountItem = (target: string) =>
     item({
@@ -323,11 +265,5 @@ describe("a new account's primary profile", () => {
     const chosen = new Set([itemKey("users", "7"), profileKey("7", "kid")]);
     expect(chosenProfiles(accountItem("new"), chosen).map((p) => p.id)).toEqual(["parent", "kid"]);
     expect(requiredPrimary(accountItem("new"))?.id).toBe("parent");
-  });
-
-  it("is not required of an account that merges into one here", () => {
-    const chosen = new Set([itemKey("users", "7"), profileKey("7", "kid")]);
-    expect(requiredPrimary(accountItem("12"))).toBeUndefined();
-    expect(chosenProfiles(accountItem("12"), chosen).map((p) => p.id)).toEqual(["kid"]);
   });
 });

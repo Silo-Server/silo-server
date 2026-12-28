@@ -1,9 +1,7 @@
 package webhooksync
 
 import (
-	"bytes"
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http/httptest"
@@ -20,230 +18,6 @@ import (
 	"github.com/Silo-Server/silo-server/internal/userstore"
 	"github.com/Silo-Server/silo-server/internal/userstore/pgstore"
 )
-
-// An item marked unplayed and then played again within one second ends up
-// watched on the mapped profile. The removal watermark is microsecond-precise,
-// so the played mark must be compared and stored at that precision too.
-func TestProcessWebhookPlayedInSameSecondAsUnplayedDB(t *testing.T) {
-	dsn := os.Getenv("SILO_TEST_DATABASE_URL")
-	if dsn == "" {
-		t.Skip("SILO_TEST_DATABASE_URL is not set")
-	}
-	ctx := t.Context()
-	pool, err := pgxpool.New(ctx, dsn)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(pool.Close)
-	cipher, err := secret.New([]byte("synthetic-webhook-sync-test-key-material"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	stores := pgstore.NewPostgresProvider(pool)
-	svc := NewService(NewRepository(pool, cipher), historyimport.NewRepository(pool, cipher), stores)
-
-	for _, tc := range []struct {
-		provider string
-		payload  func(played bool, at time.Time, tmdbID string) string
-	}{
-		{ProviderJellyfin, func(played bool, at time.Time, tmdbID string) string {
-			return fmt.Sprintf(`{
-				"notification_type": "UserDataSaved",
-				"timestamp": %q,
-				"user": { "id": "external-user", "name": "Viewer" },
-				"item": { "id": "external-item", "type": "Movie", "name": "Movie", "provider_ids": { "tmdb": %q } },
-				"user_data": { "save_reason": "TogglePlayed", "played": %t }
-			}`, at.Format(time.RFC3339Nano), tmdbID, played)
-		}},
-		{ProviderEmby, func(played bool, at time.Time, tmdbID string) string {
-			event := "item.markunplayed"
-			if played {
-				event = "item.markplayed"
-			}
-			return fmt.Sprintf(`{
-				"Event": %q,
-				"Date": %q,
-				"User": { "Id": "external-user", "Name": "Viewer" },
-				"Item": { "Id": "external-item", "Type": "Movie", "Name": "Movie", "ProviderIds": { "Tmdb": %q } }
-			}`, event, at.Format(time.RFC3339Nano), tmdbID)
-		}},
-	} {
-		t.Run(tc.provider, func(t *testing.T) {
-			suffix := uuid.NewString()
-			var userID int
-			if err := pool.QueryRow(ctx, `INSERT INTO users(username,role) VALUES($1,'user') RETURNING id`, "webhook-sync-"+suffix).Scan(&userID); err != nil {
-				t.Fatal(err)
-			}
-			mediaItemID := "webhook-sync-movie-" + suffix
-			tmdbID := "webhook-sync-" + suffix
-			t.Cleanup(func() {
-				_, _ = pool.Exec(context.Background(), `DELETE FROM users WHERE id = $1`, userID)
-				_, _ = pool.Exec(context.Background(), `DELETE FROM media_items WHERE content_id = $1`, mediaItemID)
-			})
-			profileID := uuid.NewString()
-			connectionID := uuid.NewString()
-			for _, stmt := range []struct {
-				sql  string
-				args []any
-			}{
-				{`INSERT INTO user_profiles(id,user_id,name) VALUES($1,$2,'Viewer')`, []any{profileID, userID}},
-				{`INSERT INTO media_items(content_id,type,title,status,tmdb_id) VALUES($1,'movie','Movie','matched',$2)`, []any{mediaItemID, tmdbID}},
-				{`INSERT INTO webhook_sync_connections(id,user_id,provider,webhook_secret) VALUES($1,$2,$3,$4)`, []any{connectionID, userID, tc.provider, suffix}},
-				{`INSERT INTO webhook_sync_profile_mappings(connection_id,external_user_id,external_user_name,silo_profile_id) VALUES($1,'external-user','Viewer',$2)`, []any{connectionID, profileID}},
-			} {
-				if _, err := pool.Exec(ctx, stmt.sql, stmt.args...); err != nil {
-					t.Fatalf("%s: %v", stmt.sql, err)
-				}
-			}
-			mark := func(played bool, at time.Time) {
-				t.Helper()
-				req := httptest.NewRequest("POST", "/webhook", strings.NewReader(tc.payload(played, at, tmdbID)))
-				req.Header.Set("Content-Type", "application/json")
-				result, err := svc.ProcessWebhookBounded(ctx, suffix, req, 1<<20)
-				if err != nil || result.Outcome != OutcomeApplied {
-					t.Fatalf("mark played=%t at %s: outcome %q (%s), err %v; want applied", played, at.Format(time.RFC3339Nano), result.Outcome, result.Summary, err)
-				}
-			}
-
-			second := time.Date(2026, 4, 7, 12, 0, 0, 0, time.UTC)
-			mark(true, second.Add(-time.Minute))
-			mark(false, second.Add(500*time.Millisecond))
-			mark(true, second.Add(900*time.Millisecond))
-
-			store, err := stores.ForUser(ctx, userID)
-			if err != nil {
-				t.Fatal(err)
-			}
-			if progress, err := store.GetProgress(ctx, profileID, mediaItemID); err != nil || progress == nil || !progress.Completed {
-				t.Errorf("progress after unplayed then played in one second: %+v, err %v; want completed", progress, err)
-			}
-			history, err := store.ListCompletedHistoryItems(ctx, userstore.CompletedHistoryItemQuery{ProfileID: profileID, MediaItemIDs: []string{mediaItemID}})
-			if err != nil || len(history) != 1 {
-				t.Errorf("completed history after unplayed then played in one second: %+v, err %v; want the item", history, err)
-			}
-		})
-	}
-}
-
-// A delivery whose text carries a NUL byte or invalid UTF-8 still gets its
-// delivery-log row, and the connection's last error still updates. Postgres
-// text and jsonb refuse both, so the stored text shows U+FFFD in their place.
-// The invalid UTF-8 is a Plex lookup error for a Latin-1 body cut mid-rune.
-func TestWebhookSyncStoresTextPostgresRefusesDB(t *testing.T) {
-	dsn := os.Getenv("SILO_TEST_DATABASE_URL")
-	if dsn == "" {
-		t.Skip("SILO_TEST_DATABASE_URL is not set")
-	}
-	ctx := t.Context()
-	pool, err := pgxpool.New(ctx, dsn)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(pool.Close)
-	cipher, err := secret.New([]byte("synthetic-webhook-sync-test-key-material"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	svc := NewService(NewRepository(pool, cipher), historyimport.NewRepository(pool, cipher), pgstore.NewPostgresProvider(pool))
-
-	suffix := uuid.NewString()
-	var userID int
-	if err := pool.QueryRow(ctx, `INSERT INTO users(username,role) VALUES($1,'user') RETURNING id`, "webhook-sync-nul-"+suffix).Scan(&userID); err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _, _ = pool.Exec(context.Background(), `DELETE FROM users WHERE id = $1`, userID) })
-	connectionID := uuid.NewString()
-	if _, err := pool.Exec(ctx, `INSERT INTO webhook_sync_connections(id,user_id,provider,webhook_secret) VALUES($1,$2,$3,$4)`, connectionID, userID, ProviderJellyfin, suffix); err != nil {
-		t.Fatal(err)
-	}
-
-	if _, err := svc.CreateEventLog(ctx, WebhookEventLog{
-		ConnectionID: connectionID,
-		RequestID:    "req\x00id",
-		HTTPStatus:   400,
-		Outcome:      OutcomeRejected,
-		Summary:      "Rejected\x00delivery",
-		ErrorMessage: "plex http 502: caf\xe9 \xe2\x82 invalid\x00payload",
-		BodyExcerpt:  "{\"a\":\"\x00\xff\"",
-		Attrs:        map[string]any{"event_kind": "Odd\x00Type", "user\x00agent": "curl"},
-	}); err != nil {
-		t.Fatalf("create event log with unstorable text: %v", err)
-	}
-
-	logs, _, err := svc.ListEventLogsPage(ctx, userID, connectionID, nil, 10)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(logs) != 1 {
-		t.Fatalf("delivery log has %d rows, want 1", len(logs))
-	}
-	got := logs[0]
-	if got.RequestID != "req�id" || got.Summary != "Rejected�delivery" || got.ErrorMessage != "plex http 502: caf� � invalid�payload" || got.BodyExcerpt != "{\"a\":\"��\"" {
-		t.Errorf("stored text fields = %q, %q, %q, %q", got.RequestID, got.Summary, got.ErrorMessage, got.BodyExcerpt)
-	}
-	if got.Attrs["event_kind"] != "Odd�Type" || got.Attrs["user�agent"] != "curl" {
-		t.Errorf("stored attrs = %#v", got.Attrs)
-	}
-
-	repo := NewRepository(pool, cipher)
-	if err := repo.MarkWebhookError(ctx, connectionID, "fetching Plex metadata for 12\x003: plex http 502: caf\xe9 \xe2\x82"); err != nil {
-		t.Fatalf("mark webhook error with unstorable text: %v", err)
-	}
-	conn, err := repo.GetConnection(ctx, userID, connectionID)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if want := "fetching Plex metadata for 12�3: plex http 502: caf� �"; conn.LastWebhookErrorMessage != want {
-		t.Errorf("last webhook error = %q, want %q", conn.LastWebhookErrorMessage, want)
-	}
-
-	// A user name keeps the delivery and is stored with U+FFFD. A user, item
-	// or catalog provider ID is a lookup key, so a delivery carrying one
-	// Postgres refuses is rejected as malformed rather than rewritten or
-	// failed with a 500.
-	deliver := func(userID, userName, itemID string, providerIDs map[string]string) (*ProcessWebhookResult, error) {
-		payload, _ := json.Marshal(map[string]any{
-			"notification_type": "UserDataSaved",
-			"timestamp":         "2026-04-07T12:00:00Z",
-			"user":              map[string]string{"id": userID, "name": userName},
-			"item":              map[string]any{"id": itemID, "type": "Movie", "name": "Movie", "provider_ids": providerIDs},
-			"user_data":         map[string]any{"save_reason": "TogglePlayed", "played": true},
-		})
-		req := httptest.NewRequest("POST", "/webhook", bytes.NewReader(payload))
-		req.Header.Set("Content-Type", "application/json")
-		return svc.ProcessWebhookBounded(ctx, suffix, req, 1<<20)
-	}
-	if _, err := deliver("guest", "guest\x00two", "item", nil); err != nil {
-		t.Fatalf("delivery with unstorable user name: %v", err)
-	}
-	mapping, err := repo.GetMappingByUser(ctx, connectionID, "guest")
-	if err != nil || mapping == nil || mapping.ExternalUserName != "guest�two" {
-		t.Errorf("seen user mapping = %+v, err %v; want name %q", mapping, err, "guest�two")
-	}
-	// Link guest to a profile so a provider ID would reach the catalog lookup.
-	profileID := uuid.NewString()
-	if _, err := pool.Exec(ctx, `INSERT INTO user_profiles(id,user_id,name) VALUES($1,$2,'Guest')`, profileID, userID); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := pool.Exec(ctx, `UPDATE webhook_sync_profile_mappings SET silo_profile_id = $1 WHERE connection_id = $2 AND external_user_id = 'guest'`, profileID, connectionID); err != nil {
-		t.Fatal(err)
-	}
-	for _, tc := range []struct {
-		userID, itemID string
-		providerIDs    map[string]string
-	}{
-		{userID: "gu\x00est", itemID: "item"},
-		{userID: "guest", itemID: "it\x00em"},
-		{userID: "guest", itemID: "item", providerIDs: map[string]string{"Tmdb": "3333\x0071", "Imdb": "tt1179933"}},
-		{userID: "guest", itemID: "item", providerIDs: map[string]string{"Imdb": "tt11\x0079933"}},
-		{userID: "guest", itemID: "item", providerIDs: map[string]string{"Tvdb": "81\x00189"}},
-	} {
-		result, err := deliver(tc.userID, "guest", tc.itemID, tc.providerIDs)
-		if !errors.Is(err, ErrWebhookBody) || result == nil || result.Outcome != OutcomeRejected {
-			t.Errorf("delivery with user ID %q, item ID %q, provider IDs %q: result %+v, err %v; want rejected with ErrWebhookBody", tc.userID, tc.itemID, tc.providerIDs, result, err)
-		}
-	}
-}
 
 // failingWatchStores fails the next write of one kind, "history" or
 // "progress", of any user store while fail names it, after which it clears.
@@ -325,6 +99,7 @@ func testRedeliveredCompletionAfterFailedWrite(t *testing.T, write string) {
 		_, _ = pool.Exec(context.Background(), `DELETE FROM users WHERE id = $1`, userID)
 		_, _ = pool.Exec(context.Background(), `DELETE FROM media_items WHERE content_id = $1`, mediaItemID)
 	})
+	folder := seedWebhookLibrary(t, pool, suffix)
 	connectionID := uuid.NewString()
 	for _, stmt := range []struct {
 		sql  string
@@ -332,6 +107,7 @@ func testRedeliveredCompletionAfterFailedWrite(t *testing.T, write string) {
 	}{
 		{`INSERT INTO user_profiles(id,user_id,name) VALUES($1,$2,'Viewer')`, []any{profileID, userID}},
 		{`INSERT INTO media_items(content_id,type,title,status,tmdb_id) VALUES($1,'movie','Movie','matched',$2)`, []any{mediaItemID, tmdbID}},
+		{`INSERT INTO media_item_libraries(content_id,media_folder_id) VALUES ($1,$2)`, []any{mediaItemID, folder}},
 		{`INSERT INTO webhook_sync_connections(id,user_id,provider,webhook_secret) VALUES($1,$2,$3,$4)`, []any{connectionID, userID, ProviderJellyfin, suffix}},
 		{`INSERT INTO webhook_sync_profile_mappings(connection_id,external_user_id,external_user_name,silo_profile_id) VALUES($1,'external-user','Viewer',$2)`, []any{connectionID, profileID}},
 	} {

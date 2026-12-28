@@ -59,6 +59,12 @@ import (
 
 const (
 	controlRelayLaneKeyPrefix = "silo:playback:lane:"
+	// controlRelayReadyKeyPrefix keys the replica whose connection holds the
+	// lane, written and dropped with its claim. The value is the replica's id once
+	// that connection said hello, and "-" before the id until then. It counts only
+	// while the lane key names the same replica: one too old to write it can have
+	// taken the lane since.
+	controlRelayReadyKeyPrefix = "silo:playback:lane-ready:"
 
 	// controlRelayLaneTTL bounds how long a dead replica's claim survives.
 	controlRelayLaneTTL = 30 * time.Second
@@ -114,12 +120,17 @@ type ControlRelayOwners interface {
 	// Claim names owner, whose lane took its connection at connectedAt, and
 	// extends the key's TTL, unless the key names another replica with a
 	// newer connection (equal times go to the greater owner id). The newest
-	// connection wins whatever order the claims arrive in.
-	Claim(ctx context.Context, sessionID, owner string, connectedAt time.Time) error
-	// Release deletes the key if it still names owner.
+	// connection wins whatever order the claims arrive in. ready says whether
+	// that connection's player said hello, so it takes commands. changed reports
+	// that the session's player started or stopped taking commands.
+	Claim(ctx context.Context, sessionID, owner string, connectedAt time.Time, ready bool) (changed bool, err error)
+	// Release deletes the key, and the readiness, if it still names owner.
 	Release(ctx context.Context, sessionID, owner string) error
 	// Owner returns the replica holding the lane, or "" when none does.
 	Owner(ctx context.Context, sessionID string) (string, error)
+	// Ready says, for each of sessionIDs with a recorded connection on any
+	// replica, whether that connection is ready.
+	Ready(ctx context.Context, sessionIDs []string) (map[string]bool, error)
 }
 
 type controlRelayMessage struct {
@@ -146,9 +157,13 @@ type ControlRelay struct {
 	mu      sync.Mutex
 	handler ControlRelayHandler
 	publish func(context.Context, string) error
-	pending map[string]chan controlRelayMessage
-	events  chan string
-	started bool
+	// ready holds the readiness this replica last recorded for each session it
+	// has yet to release; readyObserver learns of its changes.
+	ready         map[string]bool
+	readyObserver func(sessionID string, ready bool)
+	pending       map[string]chan controlRelayMessage
+	events        chan string
+	started       bool
 }
 
 // NewControlRelay returns a relay for hub backed by client, or nil without
@@ -173,6 +188,7 @@ func NewControlRelayWithOwners(hub *RealtimeHub, owners ControlRelayOwners) *Con
 		replyTimeout:    controlRelayReplyTimeout,
 		refreshInterval: controlRelayRefreshInterval,
 		pending:         make(map[string]chan controlRelayMessage),
+		ready:           make(map[string]bool),
 		events:          make(chan string, controlRelayQueueSize),
 	}
 }
@@ -256,6 +272,31 @@ func (r *ControlRelay) startSubscribed(ctx context.Context, publish func(context
 	r.mu.Unlock()
 	r.hub.SetLaneObserver(r.observeLane)
 	go r.run(ctx)
+}
+
+// ConnectedPlayers says, for each of sessionIDs whose newest connection is
+// recorded, whether its player takes commands, on this replica or another. A
+// session it leaves out has no record: no connection, one on a server too old to
+// record it, or a relay that has not started. Only while the ownership store does
+// not answer does this replica's own state count, and then only a ready player:
+// another replica can hold a newer connection.
+func (r *ControlRelay) ConnectedPlayers(ctx context.Context, sessionIDs []string) map[string]bool {
+	if r == nil || len(sessionIDs) == 0 {
+		return nil
+	}
+	ctx, cancel := context.WithTimeout(ctx, controlRelayRedisTimeout)
+	defer cancel()
+	connected, err := r.owners.Ready(ctx, sessionIDs)
+	if err != nil {
+		slog.WarnContext(ctx, "playback control relay: connection lookup failed", "component", "playback", "error", err)
+		connected = make(map[string]bool)
+		for _, id := range sessionIDs {
+			if r.hub.Ready(id) {
+				connected[id] = true
+			}
+		}
+	}
+	return connected
 }
 
 // Forward runs op for sessionID on the replica holding the session's newest
@@ -445,22 +486,43 @@ func (r *ControlRelay) applyLaneEvent(ctx context.Context, sessionID string) {
 	defer cancel()
 	var err error
 	if connectedAt, open := r.hub.LaneConnectedAt(sessionID); open {
-		err = r.owners.Claim(opCtx, sessionID, r.id, connectedAt)
-	} else {
-		err = r.owners.Release(opCtx, sessionID, r.id)
+		err = r.claim(opCtx, sessionID, connectedAt)
+	} else if err = r.owners.Release(opCtx, sessionID, r.id); err == nil {
+		r.recordReady(sessionID, false, false)
+		r.mu.Lock()
+		delete(r.ready, sessionID)
+		r.mu.Unlock()
 	}
 	if err != nil && ctx.Err() == nil {
 		slog.WarnContext(ctx, "playback control relay: lane ownership update failed", "component", "playback", "playback_session_id", sessionID, "error", err)
 	}
 }
 
-// refresh re-asserts the claim of every open lane. The claims go out in
-// concurrent batches, and lane events that queued meanwhile are applied
-// between batches to reduce renewal delays and avoid holding a new lane's first
+// heldSessionIDs lists, once each, the sessions with an open lane here and those
+// whose lane closed but whose release failed or was never applied.
+func (r *ControlRelay) heldSessionIDs() []string {
+	sessionIDs := r.hub.LaneSessionIDs()
+	open := make(map[string]struct{}, len(sessionIDs))
+	for _, sessionID := range sessionIDs {
+		open[sessionID] = struct{}{}
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for sessionID := range r.ready {
+		if _, ok := open[sessionID]; !ok {
+			sessionIDs = append(sessionIDs, sessionID)
+		}
+	}
+	return sessionIDs
+}
+
+// refresh re-asserts the claim of every open lane and releases closed ones. The
+// claims go out in concurrent batches, and lane events that queued meanwhile are
+// applied between batches to reduce renewal delays and avoid holding a new lane's first
 // claim until the sweep ends. Renewal within the TTL still depends on load and
 // Redis latency. A session's refresh claim never overlaps its own lane event.
 func (r *ControlRelay) refresh(ctx context.Context) {
-	sessionIDs := r.hub.LaneSessionIDs()
+	sessionIDs := r.heldSessionIDs()
 	for start := 0; start < len(sessionIDs); start += controlRelayRefreshBatch {
 		if ctx.Err() != nil {
 			return
@@ -496,18 +558,54 @@ func (r *ControlRelay) applyQueuedLaneEvents(ctx context.Context) {
 	wg.Wait()
 }
 
-// reclaim re-asserts this replica's claim for a lane that is still open.
+// reclaim re-asserts this replica's claim for a lane that is still open, and
+// releases one that closed.
 func (r *ControlRelay) reclaim(ctx context.Context, sessionID string) {
 	connectedAt, open := r.hub.LaneConnectedAt(sessionID)
 	if !open {
+		r.applyLaneEvent(ctx, sessionID)
 		return
 	}
 	opCtx, cancel := context.WithTimeout(ctx, controlRelayRedisTimeout)
-	err := r.owners.Claim(opCtx, sessionID, r.id, connectedAt)
+	err := r.claim(opCtx, sessionID, connectedAt)
 	cancel()
 	if err != nil && ctx.Err() == nil {
 		slog.WarnContext(ctx, "playback control relay: lane claim refresh failed", "component", "playback", "playback_session_id", sessionID, "error", err)
 	}
+}
+
+// claim records this replica's lane and whether its player said hello.
+func (r *ControlRelay) claim(ctx context.Context, sessionID string, connectedAt time.Time) error {
+	ready := r.hub.Ready(sessionID)
+	changed, err := r.owners.Claim(ctx, sessionID, r.id, connectedAt, ready)
+	if err != nil {
+		return err
+	}
+	r.recordReady(sessionID, ready, changed)
+	return nil
+}
+
+// recordReady notes what this replica last wrote about the session's player and
+// reports a change. changed says the write replaced what another replica had
+// recorded, or what had expired.
+func (r *ControlRelay) recordReady(sessionID string, ready, changed bool) {
+	r.mu.Lock()
+	changed = changed || r.ready[sessionID] != ready
+	r.ready[sessionID] = ready
+	observer := r.readyObserver
+	r.mu.Unlock()
+	if changed && observer != nil {
+		observer(sessionID, ready)
+	}
+}
+
+// ObserveReady installs observer, which learns that this replica recorded a
+// player as connected, or as gone: a reader the observer notifies finds the
+// record already changed. It must not block. Call it before Start.
+func (r *ControlRelay) ObserveReady(observer func(sessionID string, ready bool)) {
+	r.mu.Lock()
+	r.readyObserver = observer
+	r.mu.Unlock()
 }
 
 // releaseAll gives up this replica's claims on shutdown so requests stop
@@ -515,7 +613,7 @@ func (r *ControlRelay) reclaim(ctx context.Context, sessionID string) {
 func (r *ControlRelay) releaseAll() {
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 	defer cancel()
-	for _, sessionID := range r.hub.LaneSessionIDs() {
+	for _, sessionID := range r.heldSessionIDs() {
 		if ctx.Err() != nil {
 			return
 		}
@@ -533,7 +631,9 @@ type redisControlRelayOwners struct {
 var (
 	// controlRelayClaimScript writes the caller's claim unless the key names
 	// another replica whose connection is newer (equal times go to the greater
-	// owner id). ARGV: owner, connected-at microseconds, TTL milliseconds.
+	// owner id). The claim also records whether its connection is ready, and
+	// returns 1 when that differs from before; no record counts as not ready.
+	// ARGV: owner, connected-at microseconds, TTL milliseconds, ready ('1').
 	controlRelayClaimScript = redis.NewScript(`
 local current = redis.call('GET', KEYS[1])
 if current then
@@ -548,10 +648,18 @@ if current then
   end
 end
 redis.call('SET', KEYS[1], ARGV[2] .. ' ' .. ARGV[1], 'PX', ARGV[3])
-return 1`)
-	// controlRelayReleaseScript deletes the key only if it names the caller.
+local before = redis.call('GET', KEYS[2])
+local wasReady = before and string.sub(before, 1, 1) ~= '-'
+local ready = ARGV[4] == '1'
+redis.call('SET', KEYS[2], (ready and '' or '-') .. ARGV[1], 'PX', ARGV[3])
+return ready ~= wasReady and 1 or 0`)
+	// controlRelayReleaseScript deletes each key only if it names the caller.
 	controlRelayReleaseScript = redis.NewScript(`
 local current = redis.call('GET', KEYS[1])
+local ready = redis.call('GET', KEYS[2])
+if ready == ARGV[1] or ready == '-' .. ARGV[1] then
+  redis.call('DEL', KEYS[2])
+end
 if current then
   local sep = string.find(current, ' ', 1, true)
   if sep and string.sub(current, sep + 1) == ARGV[1] then
@@ -565,12 +673,13 @@ func controlRelayLaneKey(sessionID string) string {
 	return controlRelayLaneKeyPrefix + sessionID
 }
 
-func (o *redisControlRelayOwners) Claim(ctx context.Context, sessionID, owner string, connectedAt time.Time) error {
-	return controlRelayClaimScript.Run(ctx, o.client, []string{controlRelayLaneKey(sessionID)}, owner, connectedAt.UnixMicro(), o.ttl.Milliseconds()).Err()
+func (o *redisControlRelayOwners) Claim(ctx context.Context, sessionID, owner string, connectedAt time.Time, ready bool) (bool, error) {
+	return controlRelayClaimScript.Run(ctx, o.client, []string{controlRelayLaneKey(sessionID), controlRelayReadyKeyPrefix + sessionID},
+		owner, connectedAt.UnixMicro(), o.ttl.Milliseconds(), ready).Bool()
 }
 
 func (o *redisControlRelayOwners) Release(ctx context.Context, sessionID, owner string) error {
-	return controlRelayReleaseScript.Run(ctx, o.client, []string{controlRelayLaneKey(sessionID)}, owner).Err()
+	return controlRelayReleaseScript.Run(ctx, o.client, []string{controlRelayLaneKey(sessionID), controlRelayReadyKeyPrefix + sessionID}, owner).Err()
 }
 
 func (o *redisControlRelayOwners) Owner(ctx context.Context, sessionID string) (string, error) {
@@ -581,9 +690,37 @@ func (o *redisControlRelayOwners) Owner(ctx context.Context, sessionID string) (
 	if err != nil {
 		return "", err
 	}
-	at, owner, ok := strings.Cut(value, " ")
-	if _, parseErr := strconv.ParseInt(at, 10, 64); !ok || parseErr != nil || owner == "" {
+	owner, ok := controlRelayClaimOwner(value)
+	if !ok {
 		return "", errors.New("playback control relay: malformed lane claim")
 	}
 	return owner, nil
+}
+
+// controlRelayClaimOwner returns the replica a lane key's value names.
+func controlRelayClaimOwner(value string) (owner string, ok bool) {
+	at, owner, ok := strings.Cut(value, " ")
+	_, err := strconv.ParseInt(at, 10, 64)
+	return owner, ok && err == nil && owner != ""
+}
+
+func (o *redisControlRelayOwners) Ready(ctx context.Context, sessionIDs []string) (map[string]bool, error) {
+	keys := make([]string, 0, 2*len(sessionIDs))
+	for _, id := range sessionIDs {
+		keys = append(keys, controlRelayLaneKey(id), controlRelayReadyKeyPrefix+id)
+	}
+	values, err := o.client.MGet(ctx, keys...).Result()
+	if err != nil {
+		return nil, err
+	}
+	ready := make(map[string]bool, len(sessionIDs))
+	for i, id := range sessionIDs {
+		claim, _ := values[2*i].(string)
+		record, _ := values[2*i+1].(string)
+		recorded, unready := strings.CutPrefix(record, "-")
+		if owner, ok := controlRelayClaimOwner(claim); ok && owner == recorded {
+			ready[id] = !unready
+		}
+	}
+	return ready, nil
 }

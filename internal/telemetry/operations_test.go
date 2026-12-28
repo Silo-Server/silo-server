@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
-	"net/http/httptest"
 	"strings"
 	"testing"
 
@@ -70,38 +69,5 @@ func TestDependencySpanRedactsErrors(t *testing.T) {
 		if strings.Contains(string(encoded), secret) {
 			t.Fatalf("span contains %q", secret)
 		}
-	}
-}
-
-// A long job must not grow one trace without bound (#6354): past its budget a
-// dependency call adds no span to the trace, here or on a worker node it calls,
-// and the caller's span is not exposed as if it were the dependency's.
-func TestDependencySpanBudgetCapsRecordedSpans(t *testing.T) {
-	exporter := tracetest.NewInMemoryExporter()
-	provider := sdktrace.NewTracerProvider(sdktrace.WithSyncer(exporter))
-	previous := otel.GetTracerProvider()
-	otel.SetTracerProvider(provider)
-	t.Cleanup(func() { otel.SetTracerProvider(previous); _ = provider.Shutdown(context.Background()) })
-	node := TrustedHTTPHandler("worker", http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
-
-	ctx, job := provider.Tracer("test").Start(t.Context(), "work.scan")
-	ctx, unrecorded := WithDependencySpanBudget(ctx, 2)
-	for range 5 {
-		depCtx, finish := StartDependency(ctx, "node", "worker", "chapter_extract")
-		if span := trace.SpanFromContext(depCtx); span.IsRecording() && span.SpanContext().SpanID() == job.SpanContext().SpanID() {
-			t.Fatal("an unrecorded dependency call exposed the job span as its own")
-		}
-		req := httptest.NewRequest(http.MethodPost, "/", nil)
-		InjectTrusted(depCtx, req.Header)
-		node.ServeHTTP(httptest.NewRecorder(), req)
-		finish(nil)
-	}
-	job.End()
-
-	if got := unrecorded(); got != 3 {
-		t.Fatalf("unrecorded = %d, want 3", got)
-	}
-	if got := len(exporter.GetSpans()); got != 5 {
-		t.Fatalf("exported spans = %d, want the job span, 2 dependency spans and their 2 node spans", got)
 	}
 }

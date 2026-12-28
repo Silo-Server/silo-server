@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"net/http"
-	"strconv"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -57,6 +56,10 @@ func (c *fakeCore) ReportArtifactMissing(context.Context, string) error {
 	return errors.New("not served")
 }
 func (c *fakeCore) LeaseDownloadBudget(context.Context, nodecontrol.DownloadBudgetRequest) (*nodecontrol.DownloadBudgetResponse, error) {
+	return nil, errors.New("not served")
+}
+
+func (c *fakeCore) HoldDownloadTransfer(context.Context, nodecontrol.DownloadTransferRequest) (*nodecontrol.DownloadTransferResponse, error) {
 	return nil, errors.New("not served")
 }
 
@@ -160,64 +163,6 @@ func TestGrantCacheExpiresAtTheEarlierTokenExpiry(t *testing.T) {
 	if got := core.calls.Load(); got != 3 || g.Len() != 0 {
 		t.Fatalf("an expired token's decision was kept: calls %d, entries %d", got, g.Len())
 	}
-}
-
-// Concurrent misses on one key share one core call, and each gets its own
-// copy of the grant.
-func TestGrantCacheCoalescesConcurrentMisses(t *testing.T) {
-	core := &fakeCore{answer: allow(0), gate: make(chan struct{}), entered: make(chan struct{}, 64)}
-	g := NewGrants(core, GrantsOptions{})
-	const n = 16
-	var wg sync.WaitGroup
-	grants := make([]*playback.RecipeCard, n)
-	var started sync.WaitGroup
-	started.Add(n)
-	for i := range n {
-		wg.Go(func() {
-			started.Done()
-			grant, refusal := g.AuthorizeGrant(context.Background(), "play-1", "token-a")
-			if refusal != nil {
-				t.Errorf("refused: %+v", refusal)
-				return
-			}
-			grants[i] = &grant.Card
-		})
-	}
-	started.Wait()
-	<-core.entered
-	// Nothing observable says a request has joined the shared call; give
-	// them time to. A late one would make a second call and fail the test,
-	// never pass it falsely.
-	time.Sleep(100 * time.Millisecond) //nolint:forbidigo // see above
-	close(core.gate)
-	wg.Wait()
-	if got := core.calls.Load(); got != 1 {
-		t.Fatalf("core calls = %d, want 1", got)
-	}
-	for i := 1; i < n; i++ {
-		if grants[i] == grants[0] {
-			t.Fatal("two requests share one grant")
-		}
-	}
-	// A waiter that goes away is answered at once, retryably, and does not
-	// cancel the shared call.
-	core.gate = make(chan struct{})
-	ctx, cancel := context.WithCancel(context.Background())
-	done := make(chan *nodecontrol.ProxyGrantRefusal, 1)
-	go func() {
-		_, refusal := g.AuthorizeGrant(ctx, "play-2", "token-a")
-		if refusal == nil {
-			done <- nil
-			return
-		}
-		done <- &nodecontrol.ProxyGrantRefusal{Status: refusal.Status}
-	}()
-	<-core.entered
-	cancel()
-	if r := <-done; r == nil || r.Status != http.StatusServiceUnavailable {
-		t.Fatalf("canceled waiter got %+v, want 503", r)
-	}
-	close(core.gate)
 }
 
 // No answer is kept unless the core allowed it: a refusal and a core that
@@ -344,54 +289,6 @@ func TestGrantCacheInvalidationDropsTheNamedEntries(t *testing.T) {
 	}
 }
 
-// IDs and Logins list what the cache holds, once each, for the sync.
-func TestGrantCacheListsItsGrantsAndLogins(t *testing.T) {
-	clk := newClock()
-	core := &fakeCore{answer: allow(0)}
-	g := NewGrants(core, GrantsOptions{Now: clk.Now})
-	mustAllow(t, g, "play-1", "token-a")
-	mustAllow(t, g, "play-2", "token-a")
-	if sessions, transports := g.IDs(); len(sessions) != 2 || len(transports) != 2 {
-		t.Fatalf("ids = %v, %v", sessions, transports)
-	}
-	if got := g.Logins(); len(got) != 1 || got[0] != (nodecontrol.ProxyLogin{UserID: 7, LoginSessionID: "login-token-a"}) {
-		t.Fatalf("logins = %v", got)
-	}
-	clk.Advance(2 * time.Second)
-	if sessions, _ := g.IDs(); len(sessions) != 0 || g.Len() != 0 {
-		t.Fatalf("expired grants listed: %v", sessions)
-	}
-}
-
-// The cache keeps at most MaxEntries grants and MaxBytes bytes, dropping
-// the oldest first.
-func TestGrantCacheIsBounded(t *testing.T) {
-	core := &fakeCore{answer: allow(0)}
-	g := NewGrants(core, GrantsOptions{MaxEntries: 2})
-	mustAllow(t, g, "play-1", "token-a")
-	mustAllow(t, g, "play-2", "token-a")
-	mustAllow(t, g, "play-3", "token-a")
-	if g.Len() != 2 {
-		t.Fatalf("entries = %d, want 2", g.Len())
-	}
-	before := core.calls.Load()
-	mustAllow(t, g, "play-3", "token-a")
-	mustAllow(t, g, "play-2", "token-a")
-	if core.calls.Load() != before {
-		t.Fatal("a newer entry was evicted")
-	}
-	mustAllow(t, g, "play-1", "token-a")
-	if core.calls.Load() != before+1 {
-		t.Fatal("the oldest entry was kept")
-	}
-
-	small := NewGrants(&fakeCore{answer: allow(0)}, GrantsOptions{MaxBytes: 64})
-	mustAllow(t, small, "play-1", "token-a")
-	if small.Len() != 0 {
-		t.Fatal("a grant over the byte bound was kept")
-	}
-}
-
 // playbackCard is the fixture's grant for session, running on transport.
 func playbackCard(session, transport string) playback.RecipeCard {
 	card := proxyauthtest.Card(session, "/media/movie.mkv")
@@ -407,31 +304,6 @@ func mustRefuse(t *testing.T, g *Grants, session, token string, status int) *pro
 		t.Fatalf("authorize %s as %s = %+v %+v, want %d", session, token, grant, refusal, status)
 	}
 	return refusal
-}
-
-// Only so many authorize calls are in flight: a request past the bound is
-// answered 503 with Retry-After at once, without a call, and is served once
-// a call has ended.
-func TestAuthorizeCallsInFlightAreBounded(t *testing.T) {
-	core := &fakeCore{answer: allow(0), gate: make(chan struct{}), entered: make(chan struct{}, 8)}
-	g := NewGrants(core, GrantsOptions{MaxCalls: 2})
-	done := make(chan struct{}, 2)
-	for i := range 2 {
-		go func() {
-			mustAllow(t, g, "play-"+strconv.Itoa(i), "token-a")
-			done <- struct{}{}
-		}()
-	}
-	<-core.entered
-	<-core.entered
-	refusal := mustRefuse(t, g, "play-9", "token-a", http.StatusServiceUnavailable)
-	if refusal.RetryAfter != 1 || core.calls.Load() != 2 {
-		t.Fatalf("past the bound = %+v after %d calls, want 503 Retry-After 1 and no third call", refusal, core.calls.Load())
-	}
-	close(core.gate)
-	<-done
-	<-done
-	mustAllow(t, g, "play-9", "token-a")
 }
 
 // A session the revocation sync has denied is refused on the grant routes

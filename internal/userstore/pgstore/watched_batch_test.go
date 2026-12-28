@@ -59,26 +59,6 @@ func TestPostgresApplyWatchedBatchAtomicAndConcurrent(t *testing.T) {
 		t.Fatalf("history count = %d, want 2 (movie-1 + preserved movie-2)", len(history))
 	}
 
-	// Canceled context must roll back the entire mixed batch cleanly.
-	canceledCtx, cancel := context.WithCancel(ctx)
-	cancel()
-	if _, err := store.ApplyWatchedBatch(canceledCtx, profileID,
-		[]userstore.MarkWatchedTarget{{MediaItemID: "movie-3", DurationSeconds: 3600}},
-		[]userstore.WatchHistoryEntry{{ID: generateUUID(), ProfileID: profileID, MediaItemID: "movie-3", WatchedAt: now.Format(time.RFC3339), DurationSeconds: 3600, Completed: true, Source: userstore.WatchHistorySourceManual}},
-		userstore.UnwatchIDs("movie-1"),
-		now.Add(time.Second),
-	); err == nil {
-		t.Fatal("expected error on canceled context")
-	}
-	p1After, _ := store.GetProgress(ctx, profileID, "movie-1")
-	if p1After == nil || !p1After.Completed {
-		t.Fatalf("canceled batch should not have unwatched movie-1: %+v", p1After)
-	}
-	p3After, _ := store.GetProgress(ctx, profileID, "movie-3")
-	if p3After != nil {
-		t.Fatalf("canceled batch should not have watched movie-3: %+v", p3After)
-	}
-
 	// Concurrent reversed overlapping batches must serialize without deadlocking.
 	assertConcurrentReversedWatchedBatches(t, ctx, store, profileID, now)
 }

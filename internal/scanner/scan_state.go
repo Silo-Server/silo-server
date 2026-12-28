@@ -279,16 +279,6 @@ func scanScanStateRows(rows pgx.Rows) ([]*scanStateFile, error) {
 	return files, nil
 }
 
-// GetScanStateByFolder returns the lightweight scan-state rows for a folder.
-func (r *FileRepository) GetScanStateByFolder(ctx context.Context, folderID int) ([]*scanStateFile, error) {
-	query := `SELECT ` + scanStateColumns + ` FROM media_files WHERE media_folder_id = $1 ORDER BY file_path ASC`
-	rows, err := r.pool.Query(ctx, query, folderID)
-	if err != nil {
-		return nil, fmt.Errorf("querying scan state by folder: %w", err)
-	}
-	return scanScanStateRows(rows)
-}
-
 // GetScanStateByFolderAndPathPrefix returns lightweight scan-state rows for a
 // folder subtree.
 func (r *FileRepository) GetScanStateByFolderAndPathPrefix(ctx context.Context, folderID int, pathPrefix string) ([]*scanStateFile, error) {

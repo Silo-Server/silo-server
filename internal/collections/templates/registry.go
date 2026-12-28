@@ -178,26 +178,11 @@ func (r *Registry) Catalog() Catalog {
 // Default is the package-level registry seeded with built-in templates.
 var Default = NewRegistry()
 
-// Register is shorthand for Default.Register.
-func Register(t Template) { Default.Register(t) }
-
-// RegisterBundle is shorthand for Default.RegisterBundle.
-func RegisterBundle(b Bundle) { Default.RegisterBundle(b) }
-
 // Get is shorthand for Default.Get.
 func Get(id string) (Template, bool) { return Default.Get(id) }
-
-// GetBundle is shorthand for Default.GetBundle.
-func GetBundle(id string) (Bundle, bool) { return Default.GetBundle(id) }
 
 // List is shorthand for Default.List.
 func List() []Template { return Default.List() }
 
-// ListBundles is shorthand for Default.ListBundles.
-func ListBundles() []Bundle { return Default.ListBundles() }
-
 // CatalogDefault is shorthand for Default.Catalog.
 func CatalogDefault() Catalog { return Default.Catalog() }
-
-// BundleCatalogDefault is shorthand for Default.BundleCatalog.
-func BundleCatalogDefault() BundleCatalog { return Default.BundleCatalog() }

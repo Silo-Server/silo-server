@@ -39,13 +39,6 @@ type mkvCue struct {
 	pos  matroska.CueTrackPosition
 }
 
-// ProbeMatroska uses the seek index and verifies the blocks it points to.
-// When tailSeek is present, only verify reachability at that timestamp.
-func ProbeMatroska(source io.ReaderAt, size int64, tailSeconds float64, tailSeek *float64) (*ContainerProbe, bool) {
-	res := probeMatroskaResult(context.Background(), source, size, tailSeconds, tailSeek)
-	return res.Probe, res.Whole
-}
-
 func probeMatroskaResult(ctx context.Context, source io.ReaderAt, size int64, tailSeconds float64, tailSeek *float64) ContainerProbeResult {
 	r := newProbeReader(source, size)
 	defer r.release()

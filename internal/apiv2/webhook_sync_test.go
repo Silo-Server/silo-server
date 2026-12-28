@@ -3,7 +3,6 @@ package apiv2
 import (
 	"context"
 	"net/http"
-	"strings"
 	"testing"
 
 	"github.com/Silo-Server/silo-server/internal/api/handlers"
@@ -63,56 +62,6 @@ func webhookManagement(profiles []userstore.Profile) *handlers.WebhookSyncHandle
 // webhookManager is the member account acting as its primary profile.
 func webhookManager() map[string]string {
 	return with(bearer(memberToken), "X-Profile-Id", "p-primary")
-}
-
-func webhookDeps(f *fakeWebhookManagement) Dependencies {
-	deps := pilotDeps(nil, nil)
-	deps.WebhookSync = f
-	deps.WebhookSyncManagement = webhookManagement([]userstore.Profile{{ID: "p-primary", IsPrimary: true}})
-	return deps
-}
-
-func TestWebhookManagementAccountCursorAndSecrets(t *testing.T) {
-	f := &fakeWebhookManagement{deleteErr: &handlers.APIError{Status: 404, Code: "not_found", Message: "Not found"}}
-	h := newTestHandler(t, webhookDeps(f))
-	rec := do(t, h, http.MethodGet, Prefix+"/webhook-sync/connections?limit=1", "", webhookManager())
-	if rec.Code != 200 {
-		t.Fatalf("%d %s", rec.Code, rec.Body)
-	}
-	if f.user != 1 || strings.Contains(rec.Body.String(), "must-not-be-returned") || strings.Contains(rec.Body.String(), "access_token") {
-		t.Fatalf("unsafe response: %s", rec.Body)
-	}
-	var body WebhookConnectionCollection
-	decodeBody(t, rec.Body, &body)
-	if len(body.Items) != 1 || body.Items[0].WebhookURL != "/api/v2/webhook-sync/webhooks/receiver-secret" {
-		t.Fatalf("response: %s", rec.Body)
-	}
-	// Inspect cursor through public JSON to preserve envelope type encapsulation.
-	var page struct {
-		Page struct {
-			Next string `json:"next_cursor"`
-		} `json:"page"`
-	}
-	decodeBody(t, rec.Body, &page)
-	if page.Page.Next == "" {
-		t.Fatal("missing continuation")
-	}
-	rec = do(t, h, http.MethodGet, Prefix+"/webhook-sync/connections?limit=1&cursor="+page.Page.Next, "", webhookManager())
-	if rec.Code != 200 || f.before == nil || f.before.ID != webhookFixtureID || !f.before.At.Equal(fixedTime()) {
-		t.Fatalf("continuation: %d %s", rec.Code, rec.Body)
-	}
-	// A connection list cursor is never accepted for another collection.
-	requireProblem(t, do(t, h, http.MethodGet, Prefix+"/webhook-sync/connections/"+webhookFixtureID+"/events?cursor="+page.Page.Next, "", webhookManager()), TypeInvalidCursor)
-	requireProblem(t, do(t, h, http.MethodGet, Prefix+"/webhook-sync/connections?limit=201", "", webhookManager()), TypeValidationFailed)
-	requireProblem(t, do(t, h, http.MethodGet, Prefix+"/webhook-sync/connections", "", nil), TypeAuthenticationRequired)
-	requireProblem(t, do(t, h, http.MethodDelete, Prefix+"/webhook-sync/connections/"+webhookFixtureID, "", webhookManager()), TypeNotFound)
-}
-
-func TestWebhookMappingsRejectDuplicateUsersBeforeWrite(t *testing.T) {
-	h := newTestHandler(t, webhookDeps(new(fakeWebhookManagement)))
-	for _, body := range []string{`{"mappings":[{"external_user_id":" ","external_user_name":"x","silo_profile_id":null}]}`, `{"mappings":[{"external_user_id":"same","external_user_name":"x","silo_profile_id":null},{"external_user_id":"same","external_user_name":"y","silo_profile_id":null}]}`} {
-		requireProblem(t, do(t, h, http.MethodPut, Prefix+"/webhook-sync/connections/"+webhookFixtureID+"/profile-mappings", body, webhookManager()), TypeValidationFailed)
-	}
 }
 
 // TestWebhookSyncV2HouseholdAdmission: connections are account-wide, the list

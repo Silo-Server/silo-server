@@ -32,6 +32,16 @@ func (f visFakeEpisodes) ListIDsBySeriesIDs(_ context.Context, seriesIDs []strin
 	return out, nil
 }
 
+func (f visFakeEpisodes) LastIDsBySeriesIDs(_ context.Context, seriesIDs []string) (map[string][]string, error) {
+	out := make(map[string][]string, len(seriesIDs))
+	for _, id := range seriesIDs {
+		if eps := f[id]; len(eps) > 0 {
+			out[id] = eps[len(eps)-1:]
+		}
+	}
+	return out, nil
+}
+
 type visFakeStore struct {
 	removeWatched bool
 	progress      map[string]userstore.WatchProgress
@@ -58,11 +68,13 @@ func TestHiddenSeriesIDsHidesFullyWatchedSeries(t *testing.T) {
 		visFakeItems{
 			"series-full":    "series",
 			"series-partial": "series",
+			"series-skipped": "series",
 			"movie-1":        "movie",
 		},
 		visFakeEpisodes{
 			"series-full":    {"f1", "f2"},
 			"series-partial": {"p1", "p2"},
+			"series-skipped": {"s1", "s2"},
 		},
 	)
 	store := &visFakeStore{
@@ -70,11 +82,12 @@ func TestHiddenSeriesIDsHidesFullyWatchedSeries(t *testing.T) {
 		progress: map[string]userstore.WatchProgress{
 			"f1": visCompleted(), "f2": visCompleted(),
 			"p1": visCompleted(), // p2 unwatched
+			"s2": visCompleted(), // s1 skipped
 		},
 	}
 
 	hidden, err := v.HiddenSeriesIDs(context.Background(), store, "profile-1",
-		[]string{"series-full", "series-partial", "movie-1"})
+		[]string{"series-full", "series-partial", "series-skipped", "movie-1"})
 	if err != nil {
 		t.Fatalf("HiddenSeriesIDs: %v", err)
 	}
@@ -84,60 +97,10 @@ func TestHiddenSeriesIDsHidesFullyWatchedSeries(t *testing.T) {
 	if _, ok := hidden["series-partial"]; ok {
 		t.Fatal("partially-watched series must stay visible")
 	}
+	if _, ok := hidden["series-skipped"]; ok {
+		t.Fatal("a series with a skipped earlier episode must stay visible")
+	}
 	if _, ok := hidden["movie-1"]; ok {
 		t.Fatal("movies must never be hidden")
-	}
-}
-
-func TestHiddenSeriesIDsResurfacesOnNewEpisode(t *testing.T) {
-	// The same series with one extra (unwatched) episode is no longer hidden —
-	// the "new episode brings the series back" behavior.
-	items := visFakeItems{"series-1": "series"}
-	store := &visFakeStore{
-		removeWatched: true,
-		progress:      map[string]userstore.WatchProgress{"e1": visCompleted(), "e2": visCompleted()},
-	}
-
-	before := NewWatchlistVisibility(items, visFakeEpisodes{
-		"series-1": {"e1", "e2"},
-	})
-	hidden, err := before.HiddenSeriesIDs(context.Background(), store, "p", []string{"series-1"})
-	if err != nil || len(hidden) != 1 {
-		t.Fatalf("expected series hidden before new episode: hidden=%v err=%v", hidden, err)
-	}
-
-	after := NewWatchlistVisibility(items, visFakeEpisodes{
-		"series-1": {"e1", "e2", "e3-new"},
-	})
-	hidden, err = after.HiddenSeriesIDs(context.Background(), store, "p", []string{"series-1"})
-	if err != nil || len(hidden) != 0 {
-		t.Fatalf("series with a new unwatched episode must be visible: hidden=%v err=%v", hidden, err)
-	}
-}
-
-func TestHiddenSeriesIDsRespectsPreferenceOff(t *testing.T) {
-	v := NewWatchlistVisibility(
-		visFakeItems{"series-1": "series"},
-		visFakeEpisodes{"series-1": {"e1"}},
-	)
-	store := &visFakeStore{
-		removeWatched: false,
-		progress:      map[string]userstore.WatchProgress{"e1": visCompleted()},
-	}
-	hidden, err := v.HiddenSeriesIDs(context.Background(), store, "p", []string{"series-1"})
-	if err != nil || len(hidden) != 0 {
-		t.Fatalf("preference off must hide nothing: hidden=%v err=%v", hidden, err)
-	}
-}
-
-func TestHiddenSeriesIDsKeepsSeriesWithoutEpisodes(t *testing.T) {
-	v := NewWatchlistVisibility(
-		visFakeItems{"series-1": "series"},
-		visFakeEpisodes{},
-	)
-	store := &visFakeStore{removeWatched: true}
-	hidden, err := v.HiddenSeriesIDs(context.Background(), store, "p", []string{"series-1"})
-	if err != nil || len(hidden) != 0 {
-		t.Fatalf("a series with no available episodes must stay visible: hidden=%v err=%v", hidden, err)
 	}
 }

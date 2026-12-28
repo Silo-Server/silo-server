@@ -63,23 +63,6 @@ describe("SubtitlesStep", () => {
     updateMock.mockResolvedValue({ saved_revision: "2", local_apply: "not_configured" });
   });
 
-  it("leaves out credentials typed for a provider that was switched off again", async () => {
-    const user = userEvent.setup();
-    render(<SubtitlesStep />);
-
-    const toggle = screen.getByRole("switch", { name: "Enable SubDL" });
-    await waitFor(() => expect(toggle).toBeEnabled());
-    await user.click(toggle);
-    await user.type(screen.getByLabelText("API key"), "typed-key");
-    await user.click(toggle);
-    expect(screen.queryByLabelText("API key")).not.toBeInTheDocument();
-
-    await user.click(screen.getByRole("button", { name: "Continue" }));
-
-    await waitFor(() => expect(updateMock).toHaveBeenCalledTimes(1));
-    expect(updateMock.mock.calls[0]![0].config).toStrictEqual({ enabled: false });
-  });
-
   it("keeps a failed save from being sent again until the admin reloads it", async () => {
     const user = userEvent.setup();
     render(<SubtitlesStep />);

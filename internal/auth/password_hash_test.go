@@ -1,7 +1,6 @@
 package auth
 
 import (
-	"errors"
 	"os"
 	"testing"
 
@@ -19,21 +18,4 @@ func TestMain(m *testing.M) {
 	}
 	externalSignInPasswordHash = string(hash)
 	os.Exit(m.Run())
-}
-
-func assertTestPasswordHash(t *testing.T, hash, password string) {
-	t.Helper()
-	cost, err := bcrypt.Cost([]byte(hash))
-	if err != nil {
-		t.Fatalf("bcrypt.Cost() error = %v, want nil", err)
-	}
-	if cost != bcrypt.MinCost {
-		t.Fatalf("bcrypt.Cost() = %d, want bcrypt.MinCost (%d)", cost, bcrypt.MinCost)
-	}
-	if err := bcrypt.CompareHashAndPassword([]byte(hash), []byte(password)); err != nil {
-		t.Fatalf("matching password error = %v, want nil", err)
-	}
-	if err := bcrypt.CompareHashAndPassword([]byte(hash), []byte("wrong password")); !errors.Is(err, bcrypt.ErrMismatchedHashAndPassword) {
-		t.Fatalf("wrong password error = %v, want %v", err, bcrypt.ErrMismatchedHashAndPassword)
-	}
 }

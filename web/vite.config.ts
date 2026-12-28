@@ -1,7 +1,8 @@
+import { createHash } from "node:crypto";
 import { existsSync, readdirSync, readFileSync, renameSync, rmdirSync } from "node:fs";
-import { readdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
+import { mkdir, readdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import { promisify } from "node:util";
-import { brotliCompress, constants, gzip } from "node:zlib";
+import { brotliCompress, brotliDecompress, constants, gunzip, gzip } from "node:zlib";
 import { defineConfig, loadEnv, transformWithEsbuild, type Plugin } from "vite";
 import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
@@ -16,15 +17,14 @@ const PRECOMPRESS_MIN_BYTES = 1024;
 // Large lazy JS chunks (primarily the precompiled non-core locale catalogs)
 // compress with Brotli quality 10 rather than 11: ~10% smaller than quality 6
 // (~1.1 MiB off the embedded bundle) while adding only a few seconds to release
-// builds (PR builds skip precompression via SILO_SKIP_PRECOMPRESS=1).
+// builds (the Web CI job skips precompression via SILO_SKIP_PRECOMPRESS=1).
 // Keep quality 11 for the launch chunks, CSS, WASM, and smaller JS chunks.
 const BROTLI_FAST_JS_MIN_BYTES = 512 * 1024;
 const BROTLI_QUALITY_MAX = 11;
 const BROTLI_QUALITY_LARGE_LAZY_JS = 10;
 const EAGER_OR_VENDOR_CHUNK = /(?:^|[\\/])(?:index|vendor-react)-[A-Za-z0-9_-]+\.js$/;
 
-// Exported for vite.config.test.ts.
-export function brotliQualityForAsset(fileName: string, byteLength: number): number {
+function brotliQualityForAsset(fileName: string, byteLength: number): number {
   if (
     fileName.endsWith(".js") &&
     byteLength >= BROTLI_FAST_JS_MIN_BYTES &&
@@ -35,12 +35,16 @@ export function brotliQualityForAsset(fileName: string, byteLength: number): num
   return BROTLI_QUALITY_MAX;
 }
 
-// These tests need globals or Node APIs unavailable or non-configurable in VM
-// contexts, so they run on the threads pool and everything else on vmThreads.
+// These tests need isolation between files or Node APIs unavailable in VM
+// contexts. They run on the threads pool and everything else on vmThreads.
 // TODO: make each one VM-safe (see the TODO in the file) and empty this list.
 const THREADS_TESTS = [
+  // With one worker vmThreads runs these suites in the same VM. The first
+  // request mock then answers later suites' guarded reads without their
+  // ETags. Keep each TV admin page and write suite in its own context.
+  "src/pages/admin-tv/**/*.test.tsx",
+  "src/pages/admin-tv/channelSave.test.ts",
   "src/api/v2/request.deadline.test.ts",
-  "src/lib/pointerCapability.test.ts",
   "src/player/client-context-v3.test.ts",
   "src/player/player-auth-refresh.test.ts",
   "src/hooks/queries/authCore.v2.test.ts",
@@ -66,7 +70,9 @@ function vendorChunk(id: string): string | undefined {
 }
 
 const brotliCompressAsync = promisify(brotliCompress);
+const brotliDecompressAsync = promisify(brotliDecompress);
 const gzipAsync = promisify(gzip);
+const gunzipAsync = promisify(gunzip);
 
 // Formats that are not compressed already. WASM compresses well (the JASSUB
 // subtitle renderer shrinks from 2.1 MB to 0.7 MB with brotli), and so do the
@@ -85,10 +91,36 @@ const PRECOMPRESSIBLE = /\.(?:css|ico|js|json|mjs|otf|svg|ttf|txt|wasm|webmanife
  * An output directory reused from an earlier build may still hold that
  * build's sidecars, which the server would serve for the new file, so every
  * sidecar of a compressible file is rewritten or removed.
+ *
+ * Compressing takes longer than the rest of the build, and most files are the
+ * same from one commit to the next. With cacheDir set, the build reuses the
+ * compressed copies an earlier build left there, named by the file's hash, and
+ * keeps only the ones it used. A copy counts only if it decompresses to the
+ * file.
  */
 // Exported for vite.config.test.ts.
-export function precompressStaticAssets(): Plugin {
+export function precompressStaticAssets(cacheDir?: string): Plugin {
   let outDir = "";
+
+  async function reuseOrCompress(
+    bytes: Buffer,
+    cacheName: string,
+    compress: () => Promise<Buffer>,
+    decompress: (encoded: Buffer) => Promise<Buffer>,
+  ): Promise<Buffer> {
+    if (!cacheDir) return compress();
+    const cachePath = path.join(cacheDir, cacheName);
+    try {
+      const encoded = await readFile(cachePath);
+      if (bytes.equals(await decompress(encoded))) return encoded;
+    } catch {
+      // Not cached, or damaged: compress it again.
+    }
+    const encoded = await compress();
+    await writeFile(cachePath, encoded);
+    return encoded;
+  }
+
   return {
     name: "precompress-static-assets",
     apply: "build",
@@ -101,6 +133,8 @@ export function precompressStaticAssets(): Plugin {
     async closeBundle(error) {
       if (error) return;
       const entries = await readdir(outDir, { recursive: true, withFileTypes: true });
+      const cached = new Set<string>();
+      if (cacheDir) await mkdir(cacheDir, { recursive: true });
 
       // The async zlib calls run on the libuv thread pool, so files compress
       // in parallel. Brotli-11 on the two 2 MB JASSUB WASM files alone takes
@@ -133,15 +167,28 @@ export function precompressStaticAssets(): Plugin {
           }
 
           const quality = brotliQualityForAsset(entry.name, bytes.byteLength);
+          const hash = createHash("sha256").update(bytes).digest("hex");
+          const brName = `${hash}.${quality}.br`;
+          const gzName = `${hash}.gz`;
+          cached.add(brName).add(gzName);
           const [br, gz] = await Promise.all([
-            brotliCompressAsync(bytes, {
-              params: { [constants.BROTLI_PARAM_QUALITY]: quality },
-            }),
-            gzipAsync(bytes, { level: 9 }),
+            reuseOrCompress(
+              bytes,
+              brName,
+              () =>
+                brotliCompressAsync(bytes, {
+                  params: { [constants.BROTLI_PARAM_QUALITY]: quality },
+                }),
+              brotliDecompressAsync,
+            ),
+            reuseOrCompress(bytes, gzName, () => gzipAsync(bytes, { level: 9 }), gunzipAsync),
           ]);
           await Promise.all([replaceSidecar(".br", br), replaceSidecar(".gz", gz)]);
         }),
       );
+      if (!cacheDir) return;
+      const unused = (await readdir(cacheDir)).filter((name) => !cached.has(name));
+      await Promise.all(unused.map((name) => rm(path.join(cacheDir, name), { force: true })));
     },
   };
 }
@@ -217,7 +264,7 @@ const ADMIN_MESSAGE_PREFIX = "web.admin.";
 /**
  * Non-launch route namespaces split into `?part=extra` and loaded alongside
  * lazy routes so initial launch never downloads settings, collections, player,
- * watch-party, setup, reader, or curator dialog strings up front.
+ * watch-party, setup, reader, Live TV, or curator dialog strings up front.
  */
 const EXTRA_MESSAGE_PREFIXES = [
   "web.settings.",
@@ -247,10 +294,14 @@ const EXTRA_MESSAGE_PREFIXES = [
   "web.item.translate.",
   "web.item.match.",
   "web.item.images.",
+  "web.tv.",
+  "tv.",
+  "settings.liveBuffer.",
 ] as const;
 
 /** Sub-prefixes inside EXTRA_MESSAGE_PREFIXES used directly by the eager launch shell. */
 const EAGER_EXTRA_EXCEPTIONS = [
+  "web.home.rows.kinds.tvOnNow",
   "web.settings.overlays.",
   "web.settings.notifications.push.error.",
   "web.settings.offlineChangeNotSaved",
@@ -264,6 +315,7 @@ const EAGER_EXTRA_EXCEPTIONS = [
   "web.player.error.",
   "web.player.watch.",
   // Home and search expose party actions before the room route loads.
+  "watchParty.soloGuard.confirm",
   "web.player.room.leave",
   "web.watchTogether.actions.genericFailed",
   "web.watchTogether.candidate.stageForRoom",
@@ -274,7 +326,10 @@ const EAGER_EXTRA_EXCEPTIONS = [
   "web.watchTogether.hub.codeLabel",
   "web.watchTogether.playing.guestNote",
   "web.watchTogether.playing.hostNote",
+  "web.watchTogether.room.hostFooter",
   "web.watchTogether.voting.playForEveryone",
+  // The sidebar's entry.
+  "web.tv.title",
 ] as const;
 
 export type CatalogPart = "app" | "extra" | "admin";
@@ -496,8 +551,8 @@ export default defineConfig(({ mode }) => {
   const webVersion = (
     JSON.parse(readFileSync(path.resolve(__dirname, "package.json"), "utf8")) as { version: string }
   ).version;
-  // Pull-request builds verify compilation and bundle budget without shipping
-  // dist/, so CI sets SILO_SKIP_PRECOMPRESS=1 to skip writing .br/.gz sidecars.
+  // The Web job verifies compilation and bundle budget without shipping
+  // dist/, so it sets SILO_SKIP_PRECOMPRESS=1 to skip writing .br/.gz sidecars.
   const skipPrecompress = env.SILO_SKIP_PRECOMPRESS === "1";
 
   return {
@@ -508,7 +563,7 @@ export default defineConfig(({ mode }) => {
       react(),
       tailwindcss(),
       themeBootScript(),
-      ...(skipPrecompress ? [] : [precompressStaticAssets()]),
+      ...(skipPrecompress ? [] : [precompressStaticAssets(env.SILO_PRECOMPRESS_CACHE)]),
       moveManifestOutOfDist(),
     ],
     json: {

@@ -52,11 +52,12 @@ const authExchangeOperations = new Set<V2OperationKey>([
   "POST /api/v2/auth/device/poll",
 ]);
 
-// Reads sent as POST because their input is a JSON document. They wait for
-// the server only as long as a GET does.
+// Read operations sent as POST use the same deadline as GET.
 const readOnlyPostOperations = new Set<V2OperationKey>([
   "POST /api/v2/catalog/query",
+  "POST /api/v2/tv/channels/{channel_id}/tune",
   "POST /api/v2/admin/sections/preview",
+  "POST /api/v2/admin/tv/sources/{source_id}/groups/lookup",
   "POST /api/v2/direct-download/links",
   // The link's token goes in the body to stay out of the URL.
   "POST /api/v2/password-resets/lookup",
@@ -75,9 +76,6 @@ function defaultTimeoutMs(method: string, key: V2OperationKey): number | false {
   }
   return false;
 }
-
-/** The operation id the spec assigns to a `METHOD /path`. */
-export type V2OperationId<K extends V2OperationKey> = (typeof v2Operations)[K];
 
 type SplitKey<K extends string> = K extends `${infer M} ${infer P}` ? [Lowercase<M>, P] : never;
 
@@ -355,13 +353,16 @@ export function v2ErrorText(error: unknown, fallback: string): string {
  * Like `v2ErrorText`, for actions whose own code also throws translated
  * `Error`s (a value that doesn't parse, a batch that stopped part-way): any
  * `Error`'s message, except the ones written in developer English: a failed
- * fetch (`TypeError`), a `V2TimeoutError`, a `V2TransportError`, or a
+ * fetch (`TypeError`), an unparseable body (`SyntaxError`), a browser API's
+ * refusal (`DOMException`), a `V2TimeoutError`, a `V2TransportError`, or a
  * `StaleApiRequestContextError`. Those, and anything that isn't an `Error`,
  * get `fallback`.
  */
 export function readableErrorText(error: unknown, fallback: string): string {
   const developerText =
     error instanceof TypeError ||
+    error instanceof SyntaxError ||
+    error instanceof DOMException ||
     error instanceof V2TimeoutError ||
     error instanceof V2TransportError ||
     error instanceof StaleApiRequestContextError;

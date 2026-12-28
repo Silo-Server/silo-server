@@ -151,27 +151,7 @@ func (r *ArtifactRepository) ReadyBytesByLocation(ctx context.Context) (map[int]
 // advisory lock. It returns false without running fn when another replica
 // holds it. The lock is held on a dedicated session for the length of fn.
 func (r *ArtifactRepository) WithMaintenanceLock(ctx context.Context, fn func(context.Context) error) (bool, error) {
-	// The lock lives on its own session, not a pooled connection: fn runs its
-	// queries through the pool, which a held pooled connection could exhaust
-	// (database.max_connections may be 1). Closing the session releases the
-	// lock, whatever state a canceled caller left it in.
-	session, err := pgx.ConnectConfig(ctx, r.pool.Config().ConnConfig)
-	if err != nil {
-		return false, fmt.Errorf("opening storage maintenance lock session: %w", err)
-	}
-	defer func() {
-		closeCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
-		defer cancel()
-		_ = session.Close(closeCtx)
-	}()
-	var locked bool
-	if err := session.QueryRow(ctx, `SELECT pg_try_advisory_lock($1, $2)`, storageMaintenanceLockClassID, storageMaintenanceLockObjID).Scan(&locked); err != nil {
-		return false, fmt.Errorf("taking storage maintenance lock: %w", err)
-	}
-	if !locked {
-		return false, nil
-	}
-	return true, fn(ctx)
+	return tryWithSessionLock(ctx, r.pool.Config().ConnConfig, storageMaintenanceLockClassID, storageMaintenanceLockObjID, fn)
 }
 
 // storageSampleUntracked is the reconciliation half of a storage sample.

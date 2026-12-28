@@ -159,10 +159,6 @@ func (r *RefreshDebtRepository) GetTarget(ctx context.Context, targetType, conte
 	`, targetType, contentID))
 }
 
-func (r *RefreshDebtRepository) UpsertDebt(ctx context.Context, contentID string, priority int, reasonMask int64, nextRefreshAt time.Time) error {
-	return r.UpsertTargetDebt(ctx, RefreshTargetItem, contentID, priority, reasonMask, nextRefreshAt)
-}
-
 // ErrMatchRefreshPending protects a different library's unresolved match
 // on the same destination. Its providers must still be able to finish.
 var ErrMatchRefreshPending = errors.New("another library has an outstanding match on this series")
@@ -218,23 +214,6 @@ const upsertTargetDebtSQL = `
 				  AND l.media_folder_id=metadata_refresh_debt.match_folder_id AND f.enabled
 		   )
 	`
-
-func (r *RefreshDebtRepository) UpsertTargetDebt(ctx context.Context, targetType, contentID string, priority int, reasonMask int64, nextRefreshAt time.Time) error {
-	if err := r.requireConfigured(); err != nil {
-		return err
-	}
-	targetType = NormalizeRefreshTargetType(targetType)
-	contentID = strings.TrimSpace(contentID)
-	if targetType == "" || contentID == "" || reasonMask == 0 {
-		return nil
-	}
-
-	_, err := r.pool.Exec(ctx, upsertTargetDebtSQL, targetType, contentID, priority, reasonMask, nextRefreshAt.UTC(), nil, nil)
-	if err != nil {
-		return fmt.Errorf("upserting metadata refresh debt: %w", err)
-	}
-	return nil
-}
 
 func (r *RefreshDebtRepository) RequestDue(
 	ctx context.Context,

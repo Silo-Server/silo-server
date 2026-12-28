@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"log/slog"
 	"math"
 	"net/http"
@@ -134,28 +135,47 @@ func MacOSFFmpegPaths() []string {
 // advertised at planning time is guaranteed present in the binary that later
 // runs.
 func ResolveFFmpegPath(configured string) string {
-	return resolveFFmpegPath(configured, exec.LookPath, ffmpegBinary)
+	return resolveFFmpegPath(configured, exec.LookPath, ffmpegBinary, func(stored, used string) {
+		warnFFmpegFallback(slog.Default(), &ffmpegFallbackWarned, stored, used)
+	})
 }
 
 func resolveFFmpegPath(
 	configured string,
 	lookPath func(string) (string, error),
 	discover func() string,
+	fellBack func(stored, used string),
 ) string {
 	configured = strings.TrimSpace(configured)
 	if configured == "" {
 		return discover()
 	}
-	// Older and container-oriented settings use Silo's or Jellyfin's default
-	// install path. Treat those conventional defaults as discovery only when
-	// absent on this host so upgrades and mixed macOS/Linux clusters switch
-	// cleanly; genuinely custom invalid paths must still fail loudly.
+	// An image upgrade or a different node may lack the stored default.
+	// Keep explicit custom paths so a configuration error stays visible.
 	if configured == siloFFmpegPath || configured == jellyfinFFmpegPath {
-		if _, err := lookPath(configured); err != nil {
-			return discover()
+		// Only a missing file falls back: one that exists but cannot run is
+		// kept, so its failure is reported rather than hidden.
+		if _, err := lookPath(configured); errors.Is(err, fs.ErrNotExist) {
+			used := discover()
+			fellBack(configured, used)
+			return used
 		}
 	}
 	return configured
+}
+
+// ffmpegFallbackWarned latches warnFFmpegFallback per stored and used path.
+var ffmpegFallbackWarned sync.Map
+
+// warnFFmpegFallback says once per process and pair of paths that the stored
+// FFmpeg path is not installed and which binary runs instead: the resolver
+// runs on every playback start.
+func warnFFmpegFallback(logger *slog.Logger, warned *sync.Map, stored, used string) {
+	if _, seen := warned.LoadOrStore(stored+"\x00"+used, struct{}{}); seen {
+		return
+	}
+	logger.Warn("Using the discovered FFmpeg because the configured default is missing",
+		"stored", stored, "using", used)
 }
 
 // supportsDoviRPUFilter reports whether the given FFmpeg binary can run
@@ -207,7 +227,7 @@ func supportsLeadingPictureDropFilter(bin string) bool {
 
 // remuxDVProfile neutralizes a Dolby Vision profile the local ffmpeg cannot
 // handle. Profile 7 is the only profile that triggers an RPU strip in
-// buildRemuxArgs; when the strip is unavailable — the dovi_rpu filter is
+// the remux arguments; when the strip is unavailable — the dovi_rpu filter is
 // missing, or this source's RPU cannot be parsed — the remux must still start
 // (an unknown bitstream filter aborts ffmpeg immediately, and a filter that
 // rejects every packet hangs the session), so fall back to the pre-strip
@@ -280,8 +300,8 @@ func (e *remuxStderr) snapshot() (tail string, demuxError bool) {
 	return strings.TrimSpace(string(e.tail)), e.demuxError
 }
 
-// errRemuxSourceEndedEarly reports an FFmpeg run that exited 0 after its
-// demuxer failed, so its output ends before the source does.
+// errRemuxSourceEndedEarly reports an FFmpeg run whose demuxer failed, so its
+// output ends before the source does, even when FFmpeg exits 0.
 var errRemuxSourceEndedEarly = errors.New("ffmpeg stopped reading the source on a demux error")
 
 // RemuxDVMode makes Profile 7 handling an explicit byte-level recipe choice.
@@ -294,27 +314,6 @@ const (
 	RemuxDVStripToHDR10V3 RemuxDVMode = "strip_to_hdr10"
 	RemuxDVRejectP7V3     RemuxDVMode = "reject_profile_7"
 )
-
-// buildRemuxArgs constructs the ffmpeg argument list for a remux operation.
-// The args perform codec copy (-c copy) into the target container format,
-// using fragmented output for streaming (delay_moov+default_base_moof, 500 ms
-// fragments, 2 s for audio-only output) and pipe:1 for stdout output.
-// When transcodeAudio is true, video is copied but audio is transcoded to
-// stereo AAC (handles cases like DTS/TrueHD that browsers cannot decode).
-// dvProfile is the file's Dolby Vision profile (0 = none). Profile 7 remuxes
-// run DV7ToHDR10BitstreamFilter: the video map drops a separate
-// enhancement-layer track, but a single-track source interleaves it as NAL
-// unit type 63, and its RPUs would dangle either way. The result is a clean
-// HDR10 base layer (the Apple-parity fallback for devices without a P7
-// decoder). Profile 8 RPUs stay: the base layer is self-contained and DV
-// clients can render it.
-func buildRemuxArgs(filePath, outputFormat string, seekSeconds float64, transcodeAudio bool, audioTrackIndex int, dvProfile int, tagSampleEntry, audioOnly bool) []string {
-	return buildRemuxArgsWithAudioV3(filePath, outputFormat, seekSeconds, transcodeAudio, audioTrackIndex, dvProfile, tagSampleEntry, audioOnly, 0, 0, 0)
-}
-
-func buildRemuxArgsWithAudioV3(filePath, outputFormat string, seekSeconds float64, transcodeAudio bool, audioTrackIndex int, dvProfile int, tagSampleEntry, audioOnly bool, sourceAudioChannels, targetAudioChannels, targetAudioBitrateKbps int) []string {
-	return buildRemuxArgsWithLeadingPictureDropV3(filePath, outputFormat, seekSeconds, transcodeAudio, audioTrackIndex, dvProfile, tagSampleEntry, audioOnly, sourceAudioChannels, targetAudioChannels, targetAudioBitrateKbps, false, "", nil)
-}
 
 // remuxIDRPrimer puts the source's first frame ahead of a seeked HEVC copy.
 // The copy starts on the keyframe before the seek, and in an open-GOP encode
@@ -616,17 +615,6 @@ func buildRemuxArgsWithLeadingPictureDropV3(filePath, outputFormat string, seekS
 	return args
 }
 
-// StartRemux starts an ffmpeg process that copies codecs to a new container.
-// When transcodeAudio is false the command is:
-//
-//	ffmpeg -i {input} -c copy -f {format} -movflags delay_moov+default_base_moof -frag_duration 500000 pipe:1
-//
-// When transcodeAudio is true video is copied but audio is transcoded to AAC.
-// The caller must call Close() when done to clean up resources.
-func StartRemux(ctx context.Context, filePath, outputFormat string, seekSeconds float64, transcodeAudio bool, audioTrackIndex int, dvProfile int) (*RemuxSession, error) {
-	return StartRemuxWithDVMode(ctx, filePath, outputFormat, seekSeconds, transcodeAudio, audioTrackIndex, dvProfile, RemuxDVLegacyAutoV3, "")
-}
-
 // StartRemuxWithDVMode starts a remux with explicit Dolby Vision behavior.
 // ffmpegPath selects the binary to execute (empty = process-global discovery);
 // v3 callers must pass the configured playback path so the strip capability
@@ -665,7 +653,7 @@ func startRemuxWithOptions(ctx context.Context, filePath, outputFormat string, s
 			cancel()
 			return nil, fmt.Errorf("this source's Dolby Vision RPU cannot be stripped to HDR10")
 		}
-		// buildRemuxArgs uses profile 7 as the explicit strip sentinel; the
+		// The remux arguments use profile 7 as the explicit strip sentinel; the
 		// filter is equally required for a compatible profile 8 base layer.
 		// The explicit recipe also labels the output hvc1: the web HDR10
 		// probe collects evidence for that sample entry, and the plan must
@@ -908,21 +896,6 @@ func RemuxContentType(audioOnly bool) string {
 		return AudioOnlyRemuxMIMEV3
 	}
 	return ""
-}
-
-// ServeRemux streams a remuxed file to the HTTP response.
-// It starts an ffmpeg remux session and copies the output directly to the
-// response writer. The response is streamed (chunked transfer) since the
-// total size is not known in advance.
-// When transcodeAudio is true, audio is transcoded to AAC while video is copied.
-func ServeRemux(w http.ResponseWriter, r *http.Request, filePath, outputFormat string, seekSeconds float64, transcodeAudio bool, audioTrackIndex int, dvProfile int) error {
-	return ServeRemuxWithOptions(w, r, filePath, outputFormat, seekSeconds, transcodeAudio, audioTrackIndex, dvProfile, RemuxServeOptions{})
-}
-
-// ServeRemuxWithDVMode streams an explicitly declared Dolby Vision recipe.
-// ffmpegPath selects the binary to execute (empty = process-global discovery).
-func ServeRemuxWithDVMode(w http.ResponseWriter, r *http.Request, filePath, outputFormat string, seekSeconds float64, transcodeAudio bool, audioTrackIndex int, dvProfile int, mode RemuxDVMode, ffmpegPath string) error {
-	return ServeRemuxWithOptions(w, r, filePath, outputFormat, seekSeconds, transcodeAudio, audioTrackIndex, dvProfile, RemuxServeOptions{DVMode: mode, FFmpegPath: ffmpegPath})
 }
 
 // ServeRemuxWithOptions is the full remux transport, taking its optional

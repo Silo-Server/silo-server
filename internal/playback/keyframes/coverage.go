@@ -268,14 +268,9 @@ func readBlockHeader(r io.ReaderAt, off, size int64) (track uint64, rel int64, f
 	return track, rel, buf[trackLen+2], int64(trackLen + 3), nil
 }
 
-// readBlockGroup reads a BlockGroup's block header, whether it is a keyframe
-// (a block without a ReferenceBlock references no other frame), and its
-// BlockDuration in ticks, or 0 when it has none.
-func readBlockGroup(r io.ReaderAt, off, size int64) (track uint64, rel int64, key bool, duration int64, err error) {
-	track, rel, key, duration, _, _, err = readBlockGroupContext(context.Background(), r, off, size, maxBlockGroupChildren)
-	return track, rel, key, duration, err
-}
-
+// readBlockGroupContext reads a BlockGroup's block header, whether it is a
+// keyframe (a block without a ReferenceBlock references no other frame), and
+// its BlockDuration in ticks, or 0 when it has none.
 func readBlockGroupContext(ctx context.Context, r io.ReaderAt, off, size int64, maxChildren int) (track uint64, rel int64, key bool, duration int64, children, padding int, err error) {
 	if size < 0 || size > math.MaxInt64-off {
 		return 0, 0, false, 0, 0, 0, fmt.Errorf("block group at %d has invalid size %d", off, size)

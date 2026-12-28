@@ -8,9 +8,10 @@ import { toast } from "sonner";
 import { t, useAppLanguage } from "@/i18n";
 import { avatarCategories, legacyAvatarCategories } from "@/lib/profile-avatars";
 
+/** Empty until the server answers, so the public pictures load only on a server without the catalog. */
 export function useAvatarCategories(enabled: boolean) {
   const locale = useAppLanguage();
-  const { data } = useQuery({
+  const { data, isPending } = useQuery({
     queryKey: profileKeys.avatarCatalog(locale),
     queryFn: ({ signal }) =>
       v2("GET /api/v2/profiles/avatar-catalog", { query: { locale }, signal }),
@@ -19,7 +20,7 @@ export function useAvatarCategories(enabled: boolean) {
     staleTime: 5 * 60_000,
     select: avatarCategories,
   });
-  return data ?? legacyAvatarCategories;
+  return data ?? (isPending ? [] : legacyAvatarCategories);
 }
 
 function replaceProfileInList(profiles: Profile[] | undefined, updatedProfile: Profile) {

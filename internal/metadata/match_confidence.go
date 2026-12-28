@@ -533,17 +533,6 @@ func matchThreshold() float64 {
 	return v
 }
 
-// BestMatch returns the highest-scoring credible candidate. ok is false when
-// nothing clears the bar, which callers must treat as "no match" rather than
-// falling back to results[0].
-//
-// want should be the title as it exists on disk, not a cleaned or truncated
-// search query: the point is to check the answer against what we actually
-// have. wantYear may be 0 when unknown.
-func BestMatch(want string, results []SearchResult) (SearchResult, bool) {
-	return BestMatchYear(want, 0, results)
-}
-
 // BestMatchYear is BestMatch with the item's year used to break ties.
 //
 // Year is deliberately a tiebreak and never a gate. For books it is weak
@@ -618,14 +607,6 @@ func selectBestMatchYear(want string, wantYear int, results []SearchResult) (bes
 		return bestMatchSelection{}, false
 	}
 	return best, true
-}
-
-func BestMatchYear(want string, wantYear int, results []SearchResult) (SearchResult, bool) {
-	best, ok := selectBestMatchYear(want, wantYear, results)
-	if !ok {
-		return SearchResult{}, false
-	}
-	return best.result, true
 }
 
 // yearIsCloser reports whether candidate's year sits nearer to want than the

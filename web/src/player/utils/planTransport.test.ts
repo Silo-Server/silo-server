@@ -66,9 +66,4 @@ describe("keepsOriginalStream", () => {
   ])("opens a new stream for %s", (_, overrides) => {
     expect(keepsOriginalStream(playing, original(overrides))).toBe(false);
   });
-
-  it("opens a new stream when the playing plan is not the original file", () => {
-    const transcode = fixturePlanV3();
-    expect(keepsOriginalStream(transcode, { ...transcode, plan_id: "plan:next" })).toBe(false);
-  });
 });

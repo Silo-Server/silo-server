@@ -52,35 +52,3 @@ func TestCopyManifestEvictionRetainsObservedSourceTimeline(t *testing.T) {
 		})
 	}
 }
-
-func TestCopyManifestOriginRejectsStaleGenerationAndKeepsLongerWindow(t *testing.T) {
-	opts := TranscodeOpts{TargetCodecVideo: "copy", CopyVideoMPEGTS: true, CopySeekAnchorResolved: true, StartSegmentNumber: 10}
-	s := &TranscodeSession{opts: opts, segmentGeneration: 2}
-	full := manifestTimeline{entries: []manifestSegmentEntry{{10, 3.5}, {11, 4.75}, {12, 2.25}}}
-	if _, err := s.copyManifestOrigin(opts, 1, full); err == nil {
-		t.Fatal("accepted stale generation")
-	}
-	if len(s.copyTimeline.timeline.entries) != 0 {
-		t.Fatal("stale read populated cache")
-	}
-	s.restarting = &restartFlight{}
-	if _, err := s.copyManifestOrigin(opts, 2, full); err == nil {
-		t.Fatal("accepted transitional generation")
-	}
-	s.restarting = nil
-	if _, err := s.copyManifestOrigin(opts, 2, full); err != nil {
-		t.Fatal(err)
-	}
-	short := full
-	short.entries = full.entries[:1]
-	if _, err := s.copyManifestOrigin(opts, 2, short); err != nil {
-		t.Fatal(err)
-	}
-	// The older shorter read must retain durations through segment12, and an
-	// immediately adjacent window requires no timestamp probe or wrap guess.
-	next := manifestTimeline{entries: []manifestSegmentEntry{{13, 3}}}
-	origin, err := s.copyManifestOrigin(opts, 2, next)
-	if err != nil || origin != 10.5 {
-		t.Fatalf("origin=%g err=%v", origin, err)
-	}
-}

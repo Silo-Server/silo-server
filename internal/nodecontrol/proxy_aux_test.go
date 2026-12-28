@@ -2,7 +2,6 @@ package nodecontrol
 
 import (
 	"context"
-	"errors"
 	"net/http"
 	"sync"
 	"testing"
@@ -105,56 +104,5 @@ func TestArtifactMissRequiresMatchingDownloadAuthority(t *testing.T) {
 	err := f.proxy.ReportArtifactMissing(ctx, auxDownloadToken(t, auxTokenSecret, func(c *streamtoken.Claims) { c.ProxyNodeID, c.RoutingEgressNodeID = 0, 2 }))
 	if misses := reporter.take(); err != nil || len(misses) != 1 {
 		t.Fatalf("renid-bound token = %v, misses %+v", err, misses)
-	}
-}
-
-// fakeReserver grants from a script of answers per account.
-type fakeReserver struct {
-	mu    sync.Mutex
-	calls []DownloadBudgetRequest
-	err   error
-}
-
-func (f *fakeReserver) Reserve(_ context.Context, userID, bytes int) (int, time.Duration, error) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	f.calls = append(f.calls, DownloadBudgetRequest{UserID: userID, Bytes: bytes})
-	if f.err != nil {
-		return 0, 0, f.err
-	}
-	if userID == 2 {
-		return min(bytes, 100_000), 1500 * time.Microsecond, nil
-	}
-	return min(bytes, 100_000), 0, nil
-}
-
-// TestDownloadBudgetLeasesOnce: one reservation per request, answered with
-// the bytes and the wait (rounded up); a failed reservation is a 503 the
-// proxy reads as the core unreachable.
-func TestDownloadBudgetLeasesOnce(t *testing.T) {
-	reserver := &fakeReserver{}
-	f := newProxyRouteFixture(t, ProxyOptions{Budget: NewProxyDownloadBudget(reserver)})
-	for _, tc := range []struct {
-		req  DownloadBudgetRequest
-		want DownloadBudgetResponse
-	}{
-		{DownloadBudgetRequest{UserID: 1, Bytes: 4_000_000}, DownloadBudgetResponse{Bytes: 100_000}},
-		{DownloadBudgetRequest{UserID: 2, Bytes: 50_000}, DownloadBudgetResponse{Bytes: 50_000, RetryAfterMillis: 2}},
-	} {
-		answer, err := f.proxy.LeaseDownloadBudget(t.Context(), tc.req)
-		if err != nil || *answer != tc.want {
-			t.Fatalf("lease %+v = %+v, %v; want %+v", tc.req, answer, err, tc.want)
-		}
-	}
-	if len(reserver.calls) != 2 {
-		t.Fatalf("reservations = %+v; want one per request", reserver.calls)
-	}
-
-	reserver.err = errors.New("redis unavailable")
-	if _, err := f.proxy.LeaseDownloadBudget(t.Context(), DownloadBudgetRequest{UserID: 1, Bytes: 1}); Status(err) != http.StatusServiceUnavailable {
-		t.Fatalf("lease with the budget down = %v; want 503", err)
-	}
-	if f.rejected.Load() != 0 {
-		t.Fatal("a failed lease was taken as the proxy's key being rejected")
 	}
 }

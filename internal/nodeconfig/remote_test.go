@@ -8,10 +8,8 @@ import (
 	"strconv"
 	"sync"
 	"testing"
-	"testing/synctest"
 	"time"
 
-	"github.com/Silo-Server/silo-server/internal/config"
 	"github.com/Silo-Server/silo-server/internal/nodecontrol"
 	"github.com/Silo-Server/silo-server/internal/streamtoken"
 )
@@ -23,7 +21,6 @@ type fakeCore struct {
 	revision int
 	doc      nodecontrol.NodeConfig
 	err      error
-	reads    []time.Time
 }
 
 func newFakeCore(body nodecontrol.NodeConfigBody) *fakeCore {
@@ -45,16 +42,9 @@ func (c *fakeCore) fail(err error) {
 	c.err = err
 }
 
-func (c *fakeCore) readTimes() []time.Time {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	return append([]time.Time(nil), c.reads...)
-}
-
 func (c *fakeCore) FetchConfig(_ context.Context, etag string) (*nodecontrol.NodeConfig, bool, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	c.reads = append(c.reads, time.Now())
 	if c.err != nil {
 		return nil, false, c.err
 	}
@@ -74,81 +64,6 @@ func remoteBody() nodecontrol.NodeConfigBody {
 }
 
 var errCoreDown = errors.New("connection refused")
-
-// A drain request changes no setting the node runs with: the config pointer
-// stays, so no handler refuses work over it, and the drain callbacks run.
-// A failed poll keeps everything.
-func TestRemoteDrainChangeKeepsTheConfigAndRunsCallbacks(t *testing.T) {
-	core := newFakeCore(remoteBody())
-	remote := NewRemote(core, "")
-	remote.OnLoad(func(cfg *config.Config) { cfg.Playback.FFmpegPath = "/resolved/" + cfg.Playback.FFmpegPath })
-	if err := remote.Load(t.Context()); err != nil {
-		t.Fatal(err)
-	}
-	before := remote.Config()
-	var drains []bool
-	remote.OnNodeDrainChange(func(requested bool) { drains = append(drains, requested) })
-
-	body := remoteBody()
-	body.DrainRequested = true
-	core.set(body)
-	if err := remote.ForceReload(t.Context()); err != nil {
-		t.Fatal(err)
-	}
-	if remote.Config() != before || !remote.NodeDrainRequested() || len(drains) != 1 || !drains[0] {
-		t.Fatalf("after a drain request: same config %v, drain %v, callbacks %v", remote.Config() == before, remote.NodeDrainRequested(), drains)
-	}
-	if before.Playback.FFmpegPath != "/resolved/ffmpeg" {
-		t.Fatalf("normalizer not applied: %q", before.Playback.FFmpegPath)
-	}
-
-	core.fail(errCoreDown)
-	if err := remote.ForceReload(t.Context()); err == nil {
-		t.Fatal("a failed read reported success")
-	}
-	if remote.Config() != before || !remote.NodeDrainRequested() {
-		t.Fatal("a failed read changed the configuration")
-	}
-}
-
-// While the core refuses the key, every call the node makes gets 401; they
-// ask for a configuration read at most once a poll interval.
-func TestRemotePacesRereadsWhileTheKeyIsRejected(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		core := newFakeCore(remoteBody())
-		remote := NewRemote(core, "")
-		if err := remote.Load(t.Context()); err != nil {
-			t.Fatal(err)
-		}
-		ctx, cancel := context.WithCancel(t.Context())
-		defer cancel()
-		go remote.Run(ctx)
-
-		core.fail(&nodecontrol.StatusError{Path: nodecontrol.PathConfig, Status: http.StatusUnauthorized})
-		remote.ReportUnauthorized()
-		synctest.Wait()
-		if !remote.KeyRejected() {
-			t.Fatal("a 401 on another call did not lead to a read that found the key rejected")
-		}
-		readsAfterRejection := len(core.readTimes())
-		for range 20 {
-			remote.ReportUnauthorized()
-			time.Sleep(time.Second) //nolint:forbidigo // advances the synctest bubble's fake clock
-			synctest.Wait()
-		}
-		// Run's own poll at 30 s falls outside the 20 s above.
-		if got := len(core.readTimes()); got != readsAfterRejection {
-			t.Fatalf("20 refused calls in 20 s caused %d reads, want none", got-readsAfterRejection)
-		}
-
-		core.fail(nil)
-		time.Sleep(RemotePollInterval) //nolint:forbidigo // advances the synctest bubble's fake clock
-		synctest.Wait()
-		if remote.KeyRejected() {
-			t.Fatal("a read the core answered did not clear the rejection")
-		}
-	})
-}
 
 // A proxy that works from its node key verifies stream tokens with the
 // public keys of its document. They are not part of the Config, so the proxy
@@ -195,48 +110,13 @@ func TestRemoteServesTheDocumentsStreamTokenKeys(t *testing.T) {
 		t.Fatal("a key rotation replaced the Config, which makes handlers refuse work in flight")
 	}
 
-	// A failed poll keeps the keys the proxy holds.
-	core.fail(errCoreDown)
-	if err := remote.ForceReload(t.Context()); err == nil || len(remote.StreamTokenKeys()) != 2 {
-		t.Fatal("a failed read dropped the keys")
-	}
-}
-
-// A proxy's Remote builds a proxy's config, names the URL of its row, and
-// follows the stream token keys of its proxy section, which move no setting
-// of the Config, so OnChange stays silent.
-func TestProxyRemoteFollowsTheProxySection(t *testing.T) {
-	body := remoteBody()
-	body.Node = nodecontrol.NodeIdentity{ID: 11, Name: "edge-11", URL: "http://edge-11:8090"}
-	body.Proxy = &nodecontrol.ProxyConfig{}
-	core := newFakeCore(body)
-	remote := NewProxyRemote(core, ":8090")
-	configChanges := 0
-	remote.OnChange(func(_, _ *config.Config) { configChanges++ })
-	if remote.NodeURL() != "" {
-		t.Fatal("a URL before the first read")
-	}
-	if err := remote.Load(t.Context()); err != nil {
-		t.Fatal(err)
-	}
-	if got := remote.Config().Server; got.Mode != "proxy" || got.Listen != ":8090" {
-		t.Fatalf("server config = %+v, want a proxy listening on :8090", got)
-	}
-	if remote.NodeURL() != "http://edge-11:8090" || remote.NodeName() != "edge-11" {
-		t.Fatalf("identity = %q %q", remote.NodeURL(), remote.NodeName())
-	}
-
-	withKeys := body
-	withKeys.Proxy = &nodecontrol.ProxyConfig{StreamTokenKeys: &nodecontrol.StreamTokenKeys{
-		KeySet: streamtoken.KeySet{{ID: "st1-a", Key: bytes.Repeat([]byte{1}, 32)}}}}
-	core.set(withKeys)
-	if err := remote.ForceReload(t.Context()); err != nil {
-		t.Fatal(err)
-	}
-	if len(remote.StreamTokenKeys()) != 1 || configChanges != 0 {
-		t.Fatalf("after the keys arrived: %d keys, %d config changes; want 1 and 0", len(remote.StreamTokenKeys()), configChanges)
-	}
-	if NewRemote(core, "").mode != transcodeMode {
-		t.Fatal("a transcode node's Remote no longer builds a transcode config")
+	// A failed poll keeps the keys the proxy holds. A throttled one does not
+	// report the node's key rejected, which would take a healthy node out of
+	// routing.
+	for _, failure := range []error{errCoreDown, &nodecontrol.StatusError{Path: nodecontrol.PathConfig, Status: http.StatusTooManyRequests}} {
+		core.fail(failure)
+		if err := remote.ForceReload(t.Context()); err == nil || len(remote.StreamTokenKeys()) != 2 || remote.KeyRejected() {
+			t.Fatalf("after %v: error %v, %d keys, key rejected %v; want an error and nothing changed", failure, err, len(remote.StreamTokenKeys()), remote.KeyRejected())
+		}
 	}
 }

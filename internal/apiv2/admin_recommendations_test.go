@@ -18,17 +18,11 @@ type fakeAdminRecommendations struct {
 	last  recommendations.JobName
 	err   error
 
-	runsErr      error
-	noRuns       bool
 	conflict     string
 	conflictKey  string
 	conflictArgs map[string]string
 	conflictErr  error
-	noRefresh    bool
-	refreshErr   error
 	resets       int
-	resetErr     error
-	sweepErr     error
 }
 
 func (f *fakeAdminRecommendations) StatusCounts(context.Context) (int, int, int, int, int, error) {
@@ -38,9 +32,6 @@ func (*fakeAdminRecommendations) IsRunning(job recommendations.JobName) bool {
 	return job == recommendations.JobEmbeddings
 }
 func (f *fakeAdminRecommendations) LastRuns(context.Context) (map[recommendations.JobName]recommendations.JobRuns, error) {
-	if f.runsErr != nil || f.noRuns {
-		return map[recommendations.JobName]recommendations.JobRuns{}, f.runsErr
-	}
 	return map[recommendations.JobName]recommendations.JobRuns{
 		recommendations.JobEmbeddings: {
 			Full: &taskmanager.ExecutionResult{
@@ -68,19 +59,10 @@ func (f *fakeAdminRecommendations) EmbeddingLockConflict(context.Context) (strin
 	return f.conflict, f.conflictKey, f.conflictArgs, f.conflictErr
 }
 func (f *fakeAdminRecommendations) CacheRefreshedAt(context.Context) (*time.Time, error) {
-	if f.refreshErr != nil || f.noRefresh {
-		return nil, f.refreshErr
-	}
 	at := fakeAdminRecommendationsTime.Add(2*time.Hour + time.Minute)
 	return &at, nil
 }
 func (f *fakeAdminRecommendations) StaleSweep(context.Context) (recommendations.StaleSweepStatus, error) {
-	if f.sweepErr != nil {
-		return recommendations.StaleSweepStatus{}, f.sweepErr
-	}
-	if f.noRuns {
-		return recommendations.StaleSweepStatus{}, nil
-	}
 	return recommendations.StaleSweepStatus{Pending: 7, LastRun: &taskmanager.ExecutionResult{
 		TaskKey: "recommendations.stale_sweep", Status: "completed",
 		StartedAt: fakeAdminRecommendationsTime.Add(3 * time.Hour), CompletedAt: fakeAdminRecommendationsTime.Add(3*time.Hour + 20*time.Second),
@@ -89,9 +71,6 @@ func (f *fakeAdminRecommendations) StaleSweep(context.Context) (recommendations.
 }
 func (f *fakeAdminRecommendations) ResetEmbeddings(context.Context) (recommendations.EmbeddingsReset, error) {
 	f.resets++
-	if f.resetErr != nil {
-		return recommendations.EmbeddingsReset{}, f.resetErr
-	}
 	return recommendations.EmbeddingsReset{Embeddings: 120, TasteProfiles: 3, TasteClusters: 9, CachedRows: 41}, nil
 }
 func (f *fakeAdminRecommendations) start(job recommendations.JobName) error {

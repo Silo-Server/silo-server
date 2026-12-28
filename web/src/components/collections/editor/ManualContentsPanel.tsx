@@ -30,6 +30,7 @@ import { CSS } from "@dnd-kit/utilities";
 import { useMotionSafeSortable } from "@/hooks/useSortableList";
 import { Check, GripVertical, Loader2, Plus, Search, Undo2, X } from "lucide-react";
 
+import { fetchAdminTitles } from "@/api/adminCollections";
 import type { BrowseItem } from "@/api/types";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -89,7 +90,9 @@ interface TitleInfo {
 /** The title types `manual.typeLabel` names; any other shows as the server sent it. */
 const TYPE_LABELS: ReadonlySet<string> = new Set(["movie", "series", "season", "episode"]);
 
-function infoOf(item: BrowseItem): TitleInfo {
+function infoOf(
+  item: Pick<BrowseItem, "title" | "type"> & { year?: number; poster_url?: string },
+): TitleInfo {
   return {
     title: item.title,
     year: item.year || undefined,
@@ -329,8 +332,14 @@ function TitleSearch({
 }
 
 function Poster({ url }: { url?: string }) {
-  return url ? (
-    <img src={url} alt="" className="bg-muted aspect-[2/3] w-9 shrink-0 rounded-md object-cover" />
+  const [failedUrl, setFailedUrl] = useState<string>();
+  return url && url !== failedUrl ? (
+    <img
+      src={url}
+      alt=""
+      onError={() => setFailedUrl(url)}
+      className="bg-muted aspect-[2/3] w-9 shrink-0 rounded-md object-cover"
+    />
   ) : (
     <span aria-hidden className="bg-muted aspect-[2/3] w-9 shrink-0 rounded-md" />
   );
@@ -465,6 +474,8 @@ export interface ManualContentsPanelProps {
   scope: CollectionScope;
   /** Unset until the collection exists: titles are staged instead. */
   collectionId?: string;
+  /** Saved to hide watched titles, which the catalog then leaves out for this profile. */
+  hidesWatched?: boolean;
   /** The libraries the search covers: a server collection's own; none means all the viewer's. */
   searchLibraries: Array<{ id: number; name: string }>;
   /** The Libraries line, server only. */
@@ -496,6 +507,7 @@ export interface TitleWrites {
 export function ManualContentsPanel({
   scope,
   collectionId,
+  hidesWatched = false,
   searchLibraries,
   librariesLine,
   staged,
@@ -554,10 +566,26 @@ export function ManualContentsPanel({
     enabled: created,
     staleTime: 60 * 1000,
   });
+  const shownIds = new Set(catalogTitles.data?.map((item) => item.content_id));
+  const hiddenIds =
+    hidesWatched && catalogTitles.data
+      ? loaded.map((item) => item.media_item_id).filter((id) => !shownIds.has(id))
+      : [];
+  const hiddenTitles = useQuery({
+    queryKey: [...catalogKeys.all, "collectionHiddenTitles", collectionId, "page", hiddenIds],
+    queryFn: ({ signal }) => fetchAdminTitles(hiddenIds, signal),
+    enabled: hiddenIds.length > 0,
+    staleTime: 60 * 1000,
+  });
   const catalogInfo = useMemo(
     () =>
-      Object.fromEntries((catalogTitles.data ?? []).map((item) => [item.content_id, infoOf(item)])),
-    [catalogTitles.data],
+      Object.fromEntries(
+        [...(catalogTitles.data ?? []), ...(hiddenTitles.data ?? [])].map((item) => [
+          item.content_id,
+          infoOf(item),
+        ]),
+      ),
+    [catalogTitles.data, hiddenTitles.data],
   );
   const infoFor = useCallback(
     (id: string, title?: string): TitleInfo | undefined => {

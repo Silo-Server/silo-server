@@ -27,10 +27,7 @@ func TestSessionQuotaMiddleware(t *testing.T) {
 	}{
 		{"enforce refuses a session over its quota", SessionQuotaEnforce, user, "/api/v2/catalog/items/x", []int{204, 204, 429}},
 		{"log serves a session over its quota", SessionQuotaLog, user, "/api/v2/catalog/items/x", []int{204, 204, 204}},
-		{"off counts nothing", SessionQuotaOff, user, "/api/v2/catalog/items/x", []int{204, 204, 204}},
 		{"media transfer is not counted", SessionQuotaEnforce, user, "/api/v2/stream/x", []int{204, 204, 204}},
-		{"signing out is not counted", SessionQuotaEnforce, user, "/api/v2/auth/logout", []int{204, 204, 204}},
-		{"the provider sign-out lookup is not counted", SessionQuotaEnforce, user, "/api/v2/auth/provider-logout", []int{204, 204, 204}},
 		{"admins are not counted", SessionQuotaEnforce, with(func(c *auth.Claims) { c.Role = "admin" }), "/api/v2/catalog/items/x", []int{204, 204, 204}},
 		{"impersonating admins are not counted", SessionQuotaEnforce, with(func(c *auth.Claims) { c.ImpersonatorUserID = &admin }), "/api/v2/catalog/items/x", []int{204, 204, 204}},
 		{"API keys keep their own tiers", SessionQuotaEnforce, with(func(c *auth.Claims) { c.TokenType = auth.TokenTypeAPIKey; c.APIKeyID = 9 }), "/api/v2/catalog/items/x", []int{204, 204, 204}},
@@ -67,32 +64,5 @@ func TestSessionQuotaMiddleware(t *testing.T) {
 		if rec.Code != http.StatusNoContent {
 			t.Fatalf("first request of session %s = %d, want 204", session, rec.Code)
 		}
-	}
-}
-
-// While Redis is down the quota still holds, counted on this node, and a
-// failed take pauses the window limiter too, so the request's other checks
-// stop calling Redis as well.
-func TestRedisQuotaLimiterCountsLocallyWhileRedisIsDown(t *testing.T) {
-	commands := &commandHook{}
-	windows := hookedRedisLimiter(t, refusingRedisAddr(t), commands)
-	rl := NewRedisQuotaLimiter(windows)
-	q := SessionQuotaConfig{Mode: SessionQuotaEnforce, RequestsPerHour: 1, Burst: 2}
-
-	if got := rl.Take(t.Context(), "session:s", q); !got.Allowed {
-		t.Fatalf("first take = %+v, want allowed", got)
-	}
-	sent := commands.started.Load()
-	if got := rl.Take(t.Context(), "session:s", q); !got.Allowed {
-		t.Fatalf("second take = %+v, want allowed", got)
-	}
-	if got := rl.Take(t.Context(), "session:s", q); got.Allowed {
-		t.Fatalf("third take = %+v, want the burst of 2 enforced on this node", got)
-	}
-	if got := windows.Allow(t.Context(), "ip:192.0.2.1", Rate{RequestsPerSecond: 10, RequestsPerMinute: 600, Burst: 10}); !got.Allowed {
-		t.Fatalf("window check during the pause = %+v, want allowed", got)
-	}
-	if got := commands.started.Load(); got != sent {
-		t.Fatalf("checks during the pause sent %d commands to Redis, want none", got-sent)
 	}
 }

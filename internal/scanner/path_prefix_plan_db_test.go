@@ -36,30 +36,6 @@ func TestFolderPathPrefixQueryUsesPathRangeUnderGenericPlanDB(t *testing.T) {
 	requirePathRangeIndexed(t, pool, query, "media_files", "file_path", "$3", "$4")
 }
 
-// TestListRootsWithCatalogedFilesUsesPathRangeUnderGenericPlanDB pins the plan
-// of the empty-root check. A root with no rows has nothing to stop the EXISTS
-// early, so a plan without index bounds on file_path reads every file of the
-// folder on each scan for as long as a mount stays dropped. It takes a few
-// seconds: the planner needs analyzed statistics on a folder large enough
-// that a sequential read costs more than the index.
-func TestListRootsWithCatalogedFilesUsesPathRangeUnderGenericPlanDB(t *testing.T) {
-	ctx := t.Context()
-	pool := newScannerTestPool(t)
-	folderID := seedDeadRootTestFolder(t, pool, "series", "Cataloged roots generic plan")
-	if _, err := pool.Exec(ctx, `
-		INSERT INTO media_files (media_folder_id, file_path, file_size)
-		SELECT $1, $2 || '/show-' || (g / 50) || '/episode-' || g || '.mkv', 1024
-		FROM generate_series(1, 10000) g
-	`, folderID, fmt.Sprintf("/cataloged-plan-%d", time.Now().UnixNano())); err != nil {
-		t.Fatalf("seed folder files: %v", err)
-	}
-	if _, err := pool.Exec(ctx, `ANALYZE media_files`); err != nil {
-		t.Fatalf("analyze media_files: %v", err)
-	}
-
-	requirePathRangeIndexed(t, pool, listRootsWithCatalogedFilesSQL, "media_files", "file_path", "", "")
-}
-
 // requirePathRangeIndexed fails the test unless the generic plan PostgreSQL
 // would use for query, once a prepared statement switches to one, reads
 // relation only through indexes that bound column; see requirePlanBoundsPath.

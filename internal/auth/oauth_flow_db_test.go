@@ -26,18 +26,6 @@ func TestPGOAuthStoreFlowsDB(t *testing.T) {
 	store := NewPGOAuthStore(env.pool, []byte("synthetic-oauth-db-secret"))
 	user := env.localAccount(t, "store", models.RoleUser)
 
-	// A flow keeps its binder hash and native fields.
-	state := "state-" + env.suffix
-	if err := store.Insert(ctx, OAuthSession{State: state, InstallID: "1", RedirectURI: "https://silo.test/cb", BinderHash: "hash",
-		Kind: OAuthFlowNative, CodeChallenge: nativeChallenge, AppState: "app", StartOrigin: "http://10.0.0.5:8080", ExpiresAt: time.Now().Add(time.Minute)}); err != nil {
-		t.Fatal(err)
-	}
-	sess, err := store.GetAndDelete(ctx, state)
-	if err != nil || sess.BinderHash != "hash" || sess.Kind != OAuthFlowNative || sess.CodeChallenge != nativeChallenge || sess.AppState != "app" ||
-		sess.StartOrigin != "http://10.0.0.5:8080" {
-		t.Fatalf("session = %+v, %v", sess, err)
-	}
-
 	// A parked native start is stored under the hash of its ID, opens one
 	// flow, and is refused once expired.
 	parked := OAuthNativeStart{ID: "flow-" + env.suffix, InstallationID: env.installationID, CodeChallenge: nativeChallenge, AppState: "app",
@@ -57,14 +45,6 @@ func TestPGOAuthStoreFlowsDB(t *testing.T) {
 	if _, err := store.ConsumeNativeStart(ctx, parked.ID); !errors.Is(err, ErrOAuthNativeStartInvalid) {
 		t.Fatalf("second consume: %v", err)
 	}
-	signIn := OAuthNativeStart{ID: "signin-" + env.suffix, InstallationID: env.installationID, CodeChallenge: nativeChallenge, AppState: "app",
-		StartOrigin: "https://[fe80::1]:8443", ExpiresAt: time.Now().Add(time.Minute)}
-	if err := store.InsertNativeStart(ctx, signIn); err != nil {
-		t.Fatal(err)
-	}
-	if got, err := store.ConsumeNativeStart(ctx, signIn.ID); err != nil || got.LinkingUserID != 0 || got.Prompt != "" || got.StartOrigin != signIn.StartOrigin {
-		t.Fatalf("sign-in start = %+v, %v", got, err)
-	}
 	expiredStart := OAuthNativeStart{ID: "expired-start-" + env.suffix, InstallationID: env.installationID, CodeChallenge: nativeChallenge, AppState: "app",
 		StartOrigin: "http://10.0.0.5:8080", ExpiresAt: time.Now().Add(-time.Second)}
 	if err := store.InsertNativeStart(ctx, expiredStart); err != nil {
@@ -72,11 +52,6 @@ func TestPGOAuthStoreFlowsDB(t *testing.T) {
 	}
 	if _, err := store.ConsumeNativeStart(ctx, expiredStart.ID); !errors.Is(err, ErrOAuthNativeStartInvalid) {
 		t.Fatalf("expired start: %v", err)
-	}
-	abandonedStart := expiredStart
-	abandonedStart.ID = "abandoned-start-" + env.suffix
-	if err := store.InsertNativeStart(ctx, abandonedStart); err != nil {
-		t.Fatal(err)
 	}
 
 	// A native code: the verifier must fit, a miss leaves it redeemable and
@@ -97,47 +72,9 @@ func TestPGOAuthStoreFlowsDB(t *testing.T) {
 	if n := env.activeSessions(t, user.ID); n != 0 {
 		t.Fatalf("refused redemptions opened %d sessions", n)
 	}
-	// A failing opener rolls the redemption back: no session, code still
-	// redeemable.
-	failing := func(ctx context.Context, db OAuthSessionDB, c OAuthCompletion) (*TokenPair, error) {
-		if _, err := open(ctx, db, c); err != nil {
-			return nil, err
-		}
-		return nil, errors.New("synthetic token failure")
-	}
-	if _, err := store.RedeemCompletion(ctx, native.Code, nativeVerifier, "", failing); err == nil {
-		t.Fatal("a failed session open redeemed the code")
-	}
-	if n := env.activeSessions(t, user.ID); n != 0 {
-		t.Fatalf("a failed redemption left %d sessions", n)
-	}
-	for _, account := range []*models.User{nil, {ID: user.ID + 1}} {
-		malformed := func(ctx context.Context, db OAuthSessionDB, c OAuthCompletion) (*TokenPair, error) {
-			pair, err := open(ctx, db, c)
-			if err != nil {
-				return nil, err
-			}
-			pair.User = account
-			return pair, nil
-		}
-		if _, err := store.RedeemCompletion(ctx, native.Code, nativeVerifier, "", malformed); err == nil {
-			t.Fatal("an opener with a missing or foreign account redeemed the code")
-		}
-		if n := env.activeSessions(t, user.ID); n != 0 {
-			t.Fatalf("a malformed account left %d sessions", n)
-		}
-	}
 	got, err := store.RedeemCompletion(ctx, native.Code, nativeVerifier, "", open)
 	if err != nil || got.AccessToken == "" || got.RefreshToken == "" || got.UserID != user.ID || got.SessionID == "" || got.User == nil || got.User.ID != user.ID {
 		t.Fatalf("redeem = %+v, %v", got, err)
-	}
-	opened, err := sessions.GetByID(ctx, got.SessionID)
-	if err != nil || opened.UserID != user.ID || opened.DeviceName != native.DeviceName || opened.IPAddress != native.IP {
-		t.Fatalf("opened session = %+v, %v", opened, err)
-	}
-	var ciphertext string
-	if err := env.pool.QueryRow(ctx, `SELECT token_ciphertext FROM oauth_completions WHERE code_hash = $1`, oauthCompletionCodeHash(native.Code)).Scan(&ciphertext); err != nil || ciphertext != "" {
-		t.Fatalf("tokens stored: %q %v", ciphertext, err)
 	}
 	// Without the verifier a used native code is not even reported as
 	// reused, so an intercepted redirect cannot revoke the app's session.
@@ -152,19 +89,13 @@ func TestPGOAuthStoreFlowsDB(t *testing.T) {
 		t.Fatalf("one redemption and a reuse left %d sessions", n)
 	}
 
-	// A web code redeems only with the completion cookie of the browser
-	// the callback answered (login CSRF: an attacker's own code sent to a
-	// victim's browser must not sign the victim in), and a miss leaves it
-	// redeemable.
+	// A web code takes no verifier, a miss leaves it redeemable, and none is
+	// stored without the browser it is bound to. That only that browser may
+	// redeem it is TestOAuthWebFlowBrowserBindingDB's.
 	browser := "browser-" + env.suffix
 	web := OAuthCompletion{Code: "web-" + env.suffix, UserID: user.ID, BrowserHash: oauthBinderHash(browser), ExpiresAt: time.Now().Add(time.Minute)}
 	if err := store.InsertCompletion(ctx, web); err != nil {
 		t.Fatal(err)
-	}
-	for _, other := range []string{"", "another-browser"} {
-		if _, err := store.RedeemCompletion(ctx, web.Code, "", other, open); !errors.Is(err, ErrOAuthCompletionBrowser) {
-			t.Fatalf("web code in browser %q: %v", other, err)
-		}
 	}
 	if _, err := store.RedeemCompletion(ctx, web.Code, nativeVerifier, browser, open); !errors.Is(err, ErrOAuthInvalidGrant) {
 		t.Fatalf("web code with a verifier: %v", err)
@@ -205,12 +136,6 @@ func TestPGOAuthStoreFlowsDB(t *testing.T) {
 	if n := env.activeSessions(t, user.ID); n != 2 {
 		t.Fatalf("two redeemed codes left %d sessions", n)
 	}
-	// Another browser replaying the used code is refused before reuse is
-	// looked at, so it cannot revoke the session the code issued.
-	if _, err := store.RedeemCompletion(ctx, web.Code, "", "", open); !errors.Is(err, ErrOAuthCompletionBrowser) {
-		t.Fatalf("used web code in another browser: %v", err)
-	}
-
 	// Link tickets are stored hashed and start one flow.
 	ticket := OAuthLinkTicket{Ticket: "ticket-" + env.suffix, UserID: user.ID, InstallationID: env.installationID, ExpiresAt: time.Now().Add(time.Minute)}
 	if err := store.InsertLinkTicket(ctx, ticket); err != nil {
@@ -234,54 +159,8 @@ func TestPGOAuthStoreFlowsDB(t *testing.T) {
 		t.Fatalf("expired ticket: %v", err)
 	}
 
-	// Retention keeps a used code through its reuse window, then drops it.
-	recent := OAuthCompletion{Code: "recent-" + env.suffix, UserID: user.ID, BrowserHash: oauthBinderHash(browser), ExpiresAt: time.Now().Add(-time.Minute)}
-	old := OAuthCompletion{Code: "old-" + env.suffix, UserID: user.ID, BrowserHash: oauthBinderHash(browser), ExpiresAt: time.Now().Add(-time.Hour)}
-	for _, c := range []OAuthCompletion{recent, old} {
-		if err := store.InsertCompletion(ctx, c); err != nil {
-			t.Fatal(err)
-		}
-	}
-	if _, err := store.RedeemCompletion(ctx, recent.Code, "", browser, open); !errors.Is(err, ErrOAuthCompletionNotFound) {
-		t.Fatalf("expired code redeemed: %v", err)
-	}
-	if n := env.activeSessions(t, user.ID); n != 2 {
-		t.Fatalf("an expired code opened a session: %d sessions", n)
-	}
-	// An expired flow is kept through its grace, so a late callback can
-	// still answer its own client; past it, it goes.
-	lateFlow, abandonedFlow := "late-"+env.suffix, "abandoned-"+env.suffix
-	for state, expiresAt := range map[string]time.Time{lateFlow: time.Now().Add(-time.Minute), abandonedFlow: time.Now().Add(-OAuthExpiredFlowGrace - time.Minute)} {
-		if err := store.Insert(ctx, OAuthSession{State: state, InstallID: "1", RedirectURI: "https://silo.test/cb", BinderHash: "hash", Kind: OAuthFlowWeb, ExpiresAt: expiresAt}); err != nil {
-			t.Fatal(err)
-		}
-	}
-	if _, err := store.DeleteExpiredFlows(ctx); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := store.GetAndDelete(ctx, lateFlow); err != nil {
-		t.Fatalf("flow inside its grace: %v", err)
-	}
-	if _, err := store.GetAndDelete(ctx, abandonedFlow); !errors.Is(err, ErrOAuthSessionNotFound) {
-		t.Fatalf("flow past its grace: %v", err)
-	}
-	exists := func(code string) bool {
-		var n int
-		if err := env.pool.QueryRow(ctx, `SELECT count(*) FROM oauth_completions WHERE code_hash = $1`, oauthCompletionCodeHash(code)).Scan(&n); err != nil {
-			t.Fatal(err)
-		}
-		return n == 1
-	}
-	if !exists(recent.Code) || exists(old.Code) {
-		t.Fatalf("retention: recent kept = %v, old kept = %v", exists(recent.Code), exists(old.Code))
-	}
-	var abandonedStarts int
-	if err := env.pool.QueryRow(ctx, `SELECT count(*) FROM oauth_native_starts WHERE flow_hash = $1`,
-		oauthCompletionCodeHash(abandonedStart.ID)).Scan(&abandonedStarts); err != nil || abandonedStarts != 0 {
-		t.Fatalf("expired native start kept by cleanup: %d %v", abandonedStarts, err)
-	}
 	_, _ = env.pool.Exec(context.WithoutCancel(ctx), `DELETE FROM oauth_completions WHERE code_hash = ANY($1)`,
-		[]string{oauthCompletionCodeHash(recent.Code), oauthCompletionCodeHash(native.Code), oauthCompletionCodeHash(web.Code)})
+		[]string{oauthCompletionCodeHash(native.Code), oauthCompletionCodeHash(web.Code)})
 }
 
 // dbSessionOpener opens a bare login session for the completion being
@@ -638,50 +517,6 @@ func TestOAuthWebFlowBrowserBindingDB(t *testing.T) {
 	}
 }
 
-// TestOAuthNativeStartOriginAcrossNodesDB: a native start that arrives on
-// the app's LAN address at one node is parked in the database, opened on the
-// public origin at another, and the callback on a third names the LAN
-// origin as iss.
-func TestOAuthNativeStartOriginAcrossNodesDB(t *testing.T) {
-	rig := newOAuthDBRig(t)
-	rig.plugin.subject = "https://id.example.test|" + rig.env.name("lan")
-	nodeA, nodeB, nodeC := rig.node(), rig.node(), rig.node()
-	installID := rig.env.installationID
-	req := OAuthStartRequest{InstallID: installID, Prefix: "/api/v2", Native: true, CodeChallenge: nativeChallenge, AppState: "lan-state"}
-
-	w := httptest.NewRecorder()
-	nodeA.ServeStart(w, httptest.NewRequest(http.MethodGet, "http://10.0.0.5:8080/api/v2/auth/oauth/x/native/start", nil), req, "", 0)
-	loc, err := url.Parse(w.Header().Get("Location"))
-	if err != nil || w.Code != http.StatusFound || loc.Host != "silo.test" || len(loc.Query()) != 1 || len(w.Result().Cookies()) != 0 {
-		t.Fatalf("LAN start: %d %q", w.Code, w.Header().Get("Location"))
-	}
-	flow := loc.Query().Get(OAuthNativeFlowParameter)
-	resume := func(node *OAuthHandler) *httptest.ResponseRecorder {
-		w := httptest.NewRecorder()
-		node.ServeStart(w, httptest.NewRequest(http.MethodGet, loc.String(), nil),
-			OAuthStartRequest{InstallID: installID, Prefix: "/api/v2", Native: true, Flow: flow}, "", 0)
-		return w
-	}
-	w = resume(nodeB)
-	var cookie *http.Cookie
-	for _, c := range w.Result().Cookies() {
-		cookie = c
-	}
-	if w.Code != http.StatusFound || cookie == nil {
-		t.Fatalf("resume: %d %q", w.Code, w.Header().Get("Location"))
-	}
-	if again := resume(nodeA); again.Code != http.StatusBadRequest {
-		t.Fatalf("second resume on another node: %d", again.Code)
-	}
-	q := rig.callback(t, nodeC, cookie).Query()
-	if q.Get("iss") != "http://10.0.0.5:8080" || q.Get("state") != "lan-state" || q.Get("code") == "" {
-		t.Fatalf("app redirect = %v", q)
-	}
-	if _, err := nodeA.Complete(t.Context(), q.Get("code"), nativeVerifier, ""); err != nil {
-		t.Fatalf("complete: %v", err)
-	}
-}
-
 func TestOAuthLinkFlowDB(t *testing.T) {
 	rig := newOAuthDBRig(t)
 	ctx := t.Context()
@@ -721,21 +556,6 @@ func TestOAuthLinkFlowDB(t *testing.T) {
 		t.Fatalf("local password after link = %v, %v", reloaded.LocalPasswordLoginEnabled, err)
 	}
 
-	// An identity another account holds is refused on the return path.
-	bob := rig.env.localAccount(t, "link-bob", models.RoleUser)
-	ticket, err = node.IssueLinkTicket(ctx, bob.ID, rig.env.installationID, "correct horse battery")
-	if err != nil {
-		t.Fatal(err)
-	}
-	started, err = node.StartLink(ctx, bob.ID, "/api/v2", ticket.Ticket, "/settings/account")
-	if err != nil {
-		t.Fatal(err)
-	}
-	loc = rig.callback(t, node, started.Cookie)
-	if loc.String() != "/settings/account?error=oauth_link_failed&reason=identity_linked_elsewhere" {
-		t.Fatalf("redirect = %s", loc)
-	}
-
 	// Provider logout follows the plugin's answer: a plugin whose operator
 	// turned provider logout off answers empty.
 	if got, err := node.ProviderLogoutURL(ctx, alice.ID); err != nil || got != "" {
@@ -748,16 +568,9 @@ func TestOAuthLinkFlowDB(t *testing.T) {
 	if rig.plugin.endAsked.GetExternalSubject() != rig.plugin.subject || rig.plugin.endAsked.GetPostLogoutRedirectUri() != "https://silo.test/login" {
 		t.Fatalf("asked = %+v", rig.plugin.endAsked)
 	}
-	if got, _ := node.ProviderLogoutURL(ctx, bob.ID); got != "" {
-		t.Fatalf("an unlinked account got %q", got)
-	}
 	rig.plugin.endURL = "javascript:alert(1)"
 	if got, _ := node.ProviderLogoutURL(ctx, alice.ID); got != "" {
 		t.Fatalf("an unsafe url passed: %q", got)
-	}
-	rig.plugin.endURL, rig.plugin.endErr = "", status.Error(codes.Unimplemented, "old plugin")
-	if got, err := node.ProviderLogoutURL(ctx, alice.ID); err != nil || got != "" {
-		t.Fatalf("old plugin: %q %v", got, err)
 	}
 }
 

@@ -404,6 +404,10 @@ func artworkSweepSurfaces() []artworkSweepSurface {
 		// be uploaded again.
 		{name: "arranged season posters", table: "series_custom_seasons", keyCols: []artworkSweepKey{textSweepKey("series_id"), int64SweepKey("number")}, pathCol: posterPathColumn, clearSet: `poster_path = '', poster_source = '', poster_thumbhash = ''`, alwaysVerify: true},
 		{name: "arranged season poster uploads", table: "series_custom_season_uploads", keyCols: []artworkSweepKey{textSweepKey("series_id"), textSweepKey("source")}, pathCol: "path", clearSet: `path = '', thumbhash = ''`, alwaysVerify: true},
+		// Live TV images in object storage (channellogo.Shared). A cleared
+		// row is an image not stored: list reads hand out the server's route
+		// again, which fetches it from its source and stores it anew.
+		{name: "live TV images", table: "tv_image_objects", keyCols: []artworkSweepKey{textSweepKey("kind"), textSweepKey("digest")}, pathCol: "original_key", clearSet: `original_key = ''`},
 	}
 }
 
@@ -1302,14 +1306,6 @@ type chapterFileRow struct {
 	id       int64
 	raw      []byte
 	chapters []map[string]any
-}
-
-func (r *ArtworkCacheReconciler) sweepChapterThumbnails(ctx context.Context, stats *ArtworkReconcileStats, onProgress func(done int)) error {
-	return r.sweepChapterThumbnailsFrom(ctx, stats, 0, 0,
-		func(_ int64, done int, _ bool) error {
-			onProgress(done)
-			return nil
-		})
 }
 
 func (r *ArtworkCacheReconciler) sweepChapterThumbnailsFrom(

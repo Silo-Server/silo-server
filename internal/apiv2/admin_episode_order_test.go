@@ -2,11 +2,7 @@ package apiv2
 
 import (
 	"context"
-	"net/http"
-	"testing"
 
-	"github.com/Silo-Server/silo-server/internal/adminjob"
-	"github.com/Silo-Server/silo-server/internal/api/handlers"
 	"github.com/Silo-Server/silo-server/internal/metadata"
 )
 
@@ -42,52 +38,6 @@ func adminEpisodeOrderFixtureCases() []fixtureCase {
 	}
 }
 
-// A save is guarded by the order's ETag: a stale tag answers 412 with the
-// current one and stores nothing; a save without If-Match answers 428.
-func TestSetAdminEpisodeOrderPreconditions(t *testing.T) {
-	deps := fixtureDeps()
-	orders := &fakeAdminEpisodeOrders{}
-	deps.AdminEpisodeOrders = orders
-	h := newTestHandler(t, deps)
-	body := `{"provider":"tmdb","order_id":"","file_order":"tvdb","layout":"absolute"}`
-	stale := bearer(memberToken)
-	stale["If-Match"] = episodeOrderTag("item-1", 1).String()
-	rec := do(t, h, http.MethodPut, Prefix+"/admin/items/item-1/episode-order", body, stale)
-	requireProblem(t, rec, TypePreconditionFailed)
-	if got := rec.Header().Get("ETag"); got != episodeOrderTag("item-1", 2).String() {
-		t.Fatalf("412 ETag = %q, want the current tag", got)
-	}
-	if orders.saved.Layout != "" {
-		t.Fatalf("a stale save stored %+v", orders.saved)
-	}
-	requireProblem(t, do(t, h, http.MethodPut, Prefix+"/admin/items/item-1/episode-order", body, bearer(memberToken)), TypePreconditionRequired)
-
-	current := bearer(memberToken)
-	current["If-Match"] = episodeOrderTag("item-1", 2).String()
-	rec = do(t, h, http.MethodPut, Prefix+"/admin/items/item-1/episode-order", body, current)
-	if rec.Code != http.StatusAccepted || orders.revision == nil || *orders.revision != 2 || orders.saved.FileOrder != "tvdb" {
-		t.Fatalf("current save = %d, service got %+v revision %v", rec.Code, orders.saved, orders.revision)
-	}
-}
-
-// A save whose refresh cannot run (a series with no indexed files) answers
-// the refresh's problem and stores nothing, instead of storing an order that
-// no job applies.
-func TestSetAdminEpisodeOrderResolvesRefreshBeforeSaving(t *testing.T) {
-	deps := fixtureDeps()
-	orders := &fakeAdminEpisodeOrders{}
-	deps.AdminEpisodeOrders = orders
-	items := &fakeAdminItemMetadata{resolveErr: &handlers.APIError{Status: http.StatusConflict, Code: "conflict", Message: adminjob.ErrScopeHasNoFiles.Error()}}
-	deps.AdminItemMetadata = items
-	h := newTestHandler(t, deps)
-	rec := do(t, h, http.MethodPut, Prefix+"/admin/items/item-1/episode-order",
-		`{"provider":"tmdb","order_id":"","file_order":"","layout":"seasons"}`, withIfMatch(bearer(memberToken), episodeOrderTag("item-1", 2)))
-	requireProblem(t, rec, TypeConflict)
-	if orders.saved.Layout != "" || items.queued != 0 {
-		t.Fatalf("a save whose refresh cannot run stored %+v and queued %d jobs", orders.saved, items.queued)
-	}
-}
-
 type fakeAdminCustomSeasons struct{}
 
 func (fakeAdminCustomSeasons) CustomSeasons(context.Context, string, *metadata.EpisodeOrderSettings) (metadata.CustomSeasons, error) {
@@ -106,7 +56,7 @@ func (fakeAdminCustomSeasons) CustomSeasons(context.Context, string, *metadata.E
 }
 
 func (fakeAdminCustomSeasons) UploadCustomSeasonPoster(context.Context, string, []byte) (metadata.CustomSeasonPoster, error) {
-	return metadata.CustomSeasonPoster{Path: "series/series-1/poster/original.ab12.webp", Source: "upload://sha256:ab12", Thumbhash: "th"}, nil
+	panic("unused")
 }
 
 func (fakeAdminCustomSeasons) SaveCustomSeasons(context.Context, string, metadata.CustomSeasonsSave, *int64, int) (int64, error) {

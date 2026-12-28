@@ -14,6 +14,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/Silo-Server/silo-server/internal/database/workpoll"
 	"github.com/Silo-Server/silo-server/internal/lantls"
 	"github.com/Silo-Server/silo-server/internal/nodepool"
 )
@@ -248,18 +249,22 @@ func (s *Service) Revoke(ctx context.Context, id string) error {
 
 // StartSweep deletes expired unconfirmed pairings and their nodes every
 // minute until ctx ends. Any API server may run it; the delete is idempotent.
-func (s *Service) StartSweep(ctx context.Context) {
+func (s *Service) StartSweep(ctx context.Context, queues *workpoll.Poller) {
+	unconfirmed := queues.Watch(workpoll.Queue{
+		Name:    "node_pairings",
+		HasWork: `EXISTS (SELECT 1 FROM node_pairings WHERE confirmed_at IS NULL)`,
+		Every:   time.Minute,
+	})
 	go func() {
-		ticker := time.NewTicker(time.Minute)
-		defer ticker.Stop()
 		for {
 			select {
 			case <-ctx.Done():
 				return
-			case <-ticker.C:
-				if n, err := s.store.SweepExpired(ctx, s.now()); err == nil && n > 0 {
-					s.changed(ctx, 0)
-				}
+			case <-unconfirmed.C:
+			case <-time.After(unconfirmed.Interval):
+			}
+			if n, err := s.store.SweepExpired(ctx, s.now()); err == nil && n > 0 {
+				s.changed(ctx, 0)
 			}
 		}
 	}()

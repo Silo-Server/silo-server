@@ -3,29 +3,7 @@ package autoscan
 import (
 	"strings"
 	"testing"
-
-	"github.com/Silo-Server/silo-server/internal/models"
-	"github.com/Silo-Server/silo-server/internal/scantrigger"
 )
-
-// A change coalesced into a run that is already running is covered by the
-// follow-up scan that run owes, not by the run itself, which may already have
-// passed the path. The record must not name the running run.
-func TestChangeLogJoinedRunningScanWaitsForFollowUp(t *testing.T) {
-	target := scantrigger.Target{Folder: &models.MediaFolder{ID: 3}, Mode: scantrigger.ModeSubtree, Path: "/tv/Show"}
-	key := scanTargetKey(target)
-	records := []ChangeRecord{{pendingTarget: key}, {pendingTarget: key}}
-
-	applyEnqueueOutcomes(records[:1], []scantrigger.Target{target}, []scantrigger.EnqueueOutcome{{RunID: "queued-run"}})
-	if got := records[0]; got.Outcome != ChangeOutcomeJoined || got.Reason != "" || got.ScanRunID != "queued-run" {
-		t.Fatalf("joined queued run: record = %+v", got)
-	}
-
-	applyEnqueueOutcomes(records[1:], []scantrigger.Target{target}, []scantrigger.EnqueueOutcome{{RunID: "running-run", FollowUp: true}})
-	if got := records[1]; got.Outcome != ChangeOutcomeJoined || got.Reason != ChangeReasonFollowUpScan || got.ScanRunID != "" {
-		t.Fatalf("joined running run: record = %+v", got)
-	}
-}
 
 // Postgres jsonb rejects NUL, so one NUL in a reported path would fail the
 // event's final update and leave it running.

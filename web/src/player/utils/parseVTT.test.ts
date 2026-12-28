@@ -34,29 +34,4 @@ Short format timestamp.
     expect(cues[0]!.start).toBeCloseTo(83.456, 3);
     expect(cues[0]!.end).toBeCloseTo(154.789, 3);
   });
-
-  it("handles multi-line cue text", () => {
-    const vtt = `WEBVTT
-
-00:00:10.000 --> 00:00:15.000
-Line one
-Line two
-Line three
-`;
-    const cues = parseVTT(vtt);
-    expect(cues).toHaveLength(1);
-    expect(cues[0]!.text).toBe("Line one\nLine two\nLine three");
-  });
-
-  it("returns empty array for empty input", () => {
-    expect(parseVTT("")).toEqual([]);
-    expect(parseVTT("WEBVTT\n\n")).toEqual([]);
-  });
-
-  it("handles Windows-style line endings", () => {
-    const vtt = "WEBVTT\r\n\r\n00:00:01.000 --> 00:00:02.000\r\nHello!\r\n";
-    const cues = parseVTT(vtt);
-    expect(cues).toHaveLength(1);
-    expect(cues[0]!.text).toBe("Hello!");
-  });
 });

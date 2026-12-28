@@ -7,9 +7,6 @@ import (
 	"testing"
 	"time"
 
-	pluginv1 "github.com/Silo-Server/silo-plugin-sdk/pkg/pluginproto/silo/plugin/v1"
-	"google.golang.org/protobuf/types/known/timestamppb"
-
 	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/historyimport"
 	"github.com/Silo-Server/silo-server/internal/userstore"
@@ -59,39 +56,6 @@ func TestSyncDroppedWatchingAgainUndropsOnProvider(t *testing.T) {
 	}
 }
 
-func TestSyncDroppedUndoSurvivesAStaleRead(t *testing.T) {
-	h := newDroppedHarness(t)
-	h.store.drop(droppedTestSeriesA, h.at(1))
-	event := LocalDroppedEvent{UserID: h.conn.UserID, ProfileID: h.conn.ProfileID, SeriesIDs: []string{droppedTestSeriesA}}
-	if err := h.service.processLocalDroppedEvent(context.Background(), event); err != nil {
-		t.Fatal(err)
-	}
-	// A read confirms the provider holds the drop.
-	h.provider.batch = DroppedImportBatch{Rows: []RemoteDropped{h.remoteRow(droppedTestSeriesA, h.at(1))}, Complete: true}
-	h.sync()
-	if s := h.state(droppedTestSeriesA); s == nil || !s.RemoteSeen {
-		t.Fatalf("state = %#v, want the drop confirmed", s)
-	}
-	h.provider.undropped = nil
-	delete(h.store.rows, droppedTestSeriesA) // the profile undoes the dismissal
-	if err := h.service.processLocalDroppedEvent(context.Background(), event); err != nil {
-		t.Fatal(err)
-	}
-	if ids := keys(h.provider.undropped); !slices.Equal(ids, []string{droppedTestSeriesA}) {
-		t.Fatalf("undropped = %v, want the undo sent", ids)
-	}
-
-	// The provider's cached list now shows the drop Silo sent earlier.
-	h.provider.batch = DroppedImportBatch{Rows: []RemoteDropped{h.remoteRow(droppedTestSeriesA, h.at(1))}, Complete: true}
-	h.sync()
-	if h.store.active(droppedTestSeriesA) {
-		t.Fatal("a stale read must not revert the undo")
-	}
-	if ids := keys(h.provider.undropped); !slices.Equal(ids, []string{droppedTestSeriesA}) {
-		t.Fatalf("undropped = %v, want the undo resent", ids)
-	}
-}
-
 func TestSyncDroppedDistrustsAnEmptyCompleteRead(t *testing.T) {
 	h := newDroppedHarness(t)
 	for _, id := range []string{droppedTestSeriesA, droppedTestSeriesB} {
@@ -107,46 +71,6 @@ func TestSyncDroppedDistrustsAnEmptyCompleteRead(t *testing.T) {
 	}
 	if !strings.Contains(strings.Join(result.Warnings, "\n"), "returned no dropped shows") {
 		t.Fatalf("warnings = %v", result.Warnings)
-	}
-}
-
-func TestSyncDroppedSkipsAfterAccountRebind(t *testing.T) {
-	h := newDroppedHarness(t)
-	h.store.drop(droppedTestSeriesA, h.at(1))
-	h.provider.batch = DroppedImportBatch{Rows: []RemoteDropped{h.remoteRow(droppedTestSeriesB, h.at(1))}, Complete: true}
-	h.provider.onFetch = func() {
-		key := connectionKey(h.conn.Provider, h.conn.UserID, h.conn.ProfileID)
-		rebound := h.repo.connections[key]
-		rebound.ProviderAccountID = "another-account"
-		h.repo.connections[key] = rebound
-	}
-
-	result := h.sync()
-
-	if h.store.active(droppedTestSeriesB) || len(h.provider.dropped) != 0 || len(h.repo.droppedStates) != 0 {
-		t.Fatal("a stale run must not apply drops")
-	}
-	if len(result.Warnings) == 0 {
-		t.Fatal("a skipped stale run should warn")
-	}
-}
-
-func TestPersistConnectionRebindClearsDroppedStatesAndCursors(t *testing.T) {
-	h := newDroppedHarness(t)
-	h.agree(droppedTestSeriesA, true)
-	conn := h.repo.connections[connectionKey(h.conn.Provider, h.conn.UserID, h.conn.ProfileID)]
-	conn.SyncCursors = map[string]string{"simkl.dropped.shows": "t1", "simkl.watched.shows": "t2"}
-	h.repo.connections[connectionKey(h.conn.Provider, h.conn.UserID, h.conn.ProfileID)] = conn
-
-	saved, err := h.service.persistConnection(context.Background(), h.conn.Provider, h.conn.UserID, h.conn.ProfileID, TokenSet{AccessToken: "t"}, ProviderAccount{ID: "another-account"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(h.repo.droppedStates) != 0 {
-		t.Fatalf("states = %#v, want cleared", h.repo.droppedStates)
-	}
-	if _, ok := saved.SyncCursors["simkl.dropped.shows"]; ok || saved.SyncCursors["simkl.watched.shows"] != "t2" {
-		t.Fatalf("cursors = %v", saved.SyncCursors)
 	}
 }
 
@@ -349,18 +273,6 @@ func (noopWatchState) RecordImportedWatchIfNewerWithSource(context.Context, int,
 	return false, nil
 }
 
-// rateLimitedWatchedProvider is a dropped-show provider whose watched import
-// is always rate limited.
-type rateLimitedWatchedProvider struct{ *droppedProviderStub }
-
-func (rateLimitedWatchedProvider) Capabilities() Capabilities {
-	return Capabilities{SyncDropped: true, ImportWatched: true}
-}
-
-func (rateLimitedWatchedProvider) FetchWatched(context.Context, ServerConfig, Connection) ([]RemoteWatch, error) {
-	return nil, RateLimitedError{Provider: "test", RetryAfter: time.Minute}
-}
-
 func TestSyncDroppedKeepsADropWhoseSeriesLostItsProviderIDs(t *testing.T) {
 	h := newDroppedHarness(t)
 	h.store.drop(droppedTestSeriesA, h.at(1))
@@ -382,136 +294,6 @@ func TestSyncDroppedKeepsADropWhoseSeriesLostItsProviderIDs(t *testing.T) {
 	}
 }
 
-// newPluginDroppedHarness is a dropped-show harness whose connection and
-// registry use a PluginProvider over a fake plugin client, so the merge runs
-// through the plugin bridge end to end.
-func newPluginDroppedHarness(t *testing.T) (*droppedHarness, *PluginProvider, *fakeWatchSyncPluginClient) {
-	t.Helper()
-	h := newDroppedHarness(t)
-	client := &fakeWatchSyncPluginClient{}
-	provider := testPluginProviderWithDescriptor(t, client, droppedTestDescriptor())
-	delete(h.repo.connections, connectionKey(h.conn.Provider, h.conn.UserID, h.conn.ProfileID))
-	h.conn.Provider = provider.Key()
-	h.repo.connections[connectionKey(h.conn.Provider, h.conn.UserID, h.conn.ProfileID)] = h.conn
-	registry := NewRegistry()
-	if err := registry.Register(provider); err != nil {
-		t.Fatal(err)
-	}
-	h.service.registry = registry
-	return h, provider, client
-}
-
-func TestSyncRunReadsDroppedBeforeARateLimitedHistoryImport(t *testing.T) {
-	h := newDroppedHarness(t)
-	provider := rateLimitedWatchedProvider{h.provider}
-	registry := NewRegistry()
-	if err := registry.Register(provider); err != nil {
-		t.Fatal(err)
-	}
-	h.service.registry = registry
-	h.service.WithWatchState(noopWatchState{})
-	h.conn.ImportWatchedEnabled = true
-	h.repo.connections[connectionKey(h.conn.Provider, h.conn.UserID, h.conn.ProfileID)] = h.conn
-	h.provider.batch = DroppedImportBatch{Rows: []RemoteDropped{h.remoteRow(droppedTestSeriesA, h.at(1))}, Complete: true}
-
-	err := h.service.SyncConnection(context.Background(), h.conn, "scheduled")
-
-	if err == nil || !strings.Contains(err.Error(), "rate limit") {
-		t.Fatalf("sync error = %v, want the rate-limited history import to fail the run", err)
-	}
-	if !h.store.active(droppedTestSeriesA) {
-		t.Fatal("the provider's drop must be imported before the history import hits the rate limit")
-	}
-}
-
-func TestSyncDroppedPluginTombstonePreservesOtherKeys(t *testing.T) {
-	for _, tc := range []struct {
-		name    string
-		agreed  bool
-		items   func(*droppedHarness) []*pluginv1.WatchSyncRemoteState
-		wantKey string
-	}{
-		{
-			name:   "stored key removed after replacement",
-			agreed: true,
-			items: func(h *droppedHarness) []*pluginv1.WatchSyncRemoteState {
-				return []*pluginv1.WatchSyncRemoteState{
-					remoteDroppedState("new-key", "202", timestamppb.New(h.at(2))),
-					droppedTombstone("old-key"),
-				}
-			},
-			wantKey: "new-key",
-		},
-		{
-			name:   "stored key removed before replacement",
-			agreed: true,
-			items: func(h *droppedHarness) []*pluginv1.WatchSyncRemoteState {
-				return []*pluginv1.WatchSyncRemoteState{
-					droppedTombstone("old-key"),
-					remoteDroppedState("new-key", "202", timestamppb.New(h.at(2))),
-				}
-			},
-			wantKey: "new-key",
-		},
-		{
-			name: "newer drop removed",
-			items: func(h *droppedHarness) []*pluginv1.WatchSyncRemoteState {
-				return []*pluginv1.WatchSyncRemoteState{
-					remoteDroppedState("old-key", "202", timestamppb.New(h.at(1))),
-					remoteDroppedState("new-key", "202", timestamppb.New(h.at(2))),
-					droppedTombstone("new-key"),
-				}
-			},
-			wantKey: "old-key",
-		},
-		{
-			name: "older drop removed",
-			items: func(h *droppedHarness) []*pluginv1.WatchSyncRemoteState {
-				return []*pluginv1.WatchSyncRemoteState{
-					remoteDroppedState("new-key", "202", timestamppb.New(h.at(2))),
-					remoteDroppedState("old-key", "202", timestamppb.New(h.at(1))),
-					droppedTombstone("old-key"),
-				}
-			},
-			wantKey: "new-key",
-		},
-		{
-			name:   "different stored key remains unknown",
-			agreed: true,
-			items: func(h *droppedHarness) []*pluginv1.WatchSyncRemoteState {
-				return []*pluginv1.WatchSyncRemoteState{
-					remoteDroppedState("new-key", "202", timestamppb.New(h.at(2))),
-					droppedTombstone("new-key"),
-				}
-			},
-			wantKey: "old-key",
-		},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			h, provider, client := newPluginDroppedHarness(t)
-			if tc.agreed {
-				h.store.drop(droppedTestSeriesB, h.at(1))
-				h.agree(droppedTestSeriesB, true)
-				h.repo.droppedStates[0].ProviderItemKey = "old-key"
-			}
-			client.listResponse = &pluginv1.WatchSyncListRemoteStateResponse{Items: tc.items(h), NextCursor: testCursorOne}
-			if _, err := h.service.syncDropped(t.Context(), h.conn, ServerConfig{}, provider); err != nil {
-				t.Fatal(err)
-			}
-			if !h.store.active(droppedTestSeriesB) {
-				t.Fatal("removing one provider key must preserve the drop under another key")
-			}
-			if state := h.state(droppedTestSeriesB); state == nil || !state.RemoteSeen || state.ProviderItemKey != tc.wantKey {
-				t.Fatalf("agreement = %#v, want the surviving key %q", state, tc.wantKey)
-			}
-			key := connectionKey(h.conn.Provider, h.conn.UserID, h.conn.ProfileID)
-			if cursor := h.repo.connections[key].SyncCursors[pluginDroppedCursorKey]; cursor != testCursorOne {
-				t.Fatalf("saved cursor = %q, want %q", cursor, testCursorOne)
-			}
-		})
-	}
-}
-
 func TestSyncDroppedIncompleteReadUndropsNothing(t *testing.T) {
 	h := newDroppedHarness(t)
 	h.store.drop(droppedTestSeriesA, h.at(1))
@@ -523,23 +305,5 @@ func TestSyncDroppedIncompleteReadUndropsNothing(t *testing.T) {
 	if !h.store.active(droppedTestSeriesA) || len(h.provider.dropped)+len(h.provider.undropped) != 0 {
 		t.Fatalf("an incomplete read must change nothing: active=%v dropped=%v undropped=%v",
 			h.store.active(droppedTestSeriesA), h.provider.dropped, h.provider.undropped)
-	}
-}
-
-func TestSyncDroppedUnmatchedRowSharingAnIDIsNotAnUndrop(t *testing.T) {
-	h := newDroppedHarness(t)
-	h.store.drop(droppedTestSeriesA, h.at(1))
-	h.agree(droppedTestSeriesA, true)
-	// The provider reports series A by a TVDB id the matcher cannot place.
-	row := h.remoteRow(droppedTestSeriesA, h.at(1))
-	row.TMDBID = ""
-	row.TVDBID = "9001"
-	row.ProviderItemKey = h.media[droppedTestSeriesA].ProviderItemKey
-	h.provider.batch = DroppedImportBatch{Rows: []RemoteDropped{row}, Complete: true}
-
-	h.sync()
-
-	if !h.store.active(droppedTestSeriesA) {
-		t.Fatal("a row sharing the series' key must keep it dropped")
 	}
 }

@@ -615,6 +615,7 @@ func (s *AutoUpdateService) autoUpdatePlugin(ctx context.Context, existing *Inst
 	if err != nil {
 		return fmt.Errorf("install updated plugin %s from %s to %s: %w", pluginID, oldVersion, newVersion, err)
 	}
+	defer prepared.Close()
 
 	if err := checkUnchanged(ctx, s.installations.GetByID, existing); err != nil {
 		return fmt.Errorf("install updated plugin %s from %s to %s: %w", pluginID, oldVersion, newVersion, err)

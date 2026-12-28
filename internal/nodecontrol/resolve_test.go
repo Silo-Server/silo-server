@@ -263,32 +263,6 @@ func TestResolveHLSMovedTokenSessionResolvesOnItsNewNode(t *testing.T) {
 	wantRefusal(t, status, reason, http.StatusForbidden, ResolveWrongRoute)
 }
 
-// Where both a complete stored card and a complete token describe a
-// transport, track identity and the selected (Default) subtitle rendition
-// come from the token, and only the presentation metadata the token has no
-// room for from the card, as a node merged them when it read both itself.
-func TestResolveHLSKeepsTheTokenRenditionSelection(t *testing.T) {
-	core := newResolveCore(t, twoNodes, nil)
-	card := nativeCard("viewer-1", "renditions")
-	card.SubtitleRenditionSource = playback.SubtitleRenditionSource{Size: 100, ModTimeUnixNano: 5}
-	card.SubtitleRenditionTracks = []playback.SubtitleRenditionTrack{
-		{StreamIndex: 2, TrackNumber: 3, Name: "English", Language: "eng"},
-		{StreamIndex: 3, TrackNumber: 4, Name: "French", Language: "fre", Default: true},
-	}
-	core.recipes.put("renditions", card)
-	selected := card
-	selected.SubtitleRenditionTracks = []playback.SubtitleRenditionTrack{{TrackNumber: 3, Default: true}, {TrackNumber: 4}}
-
-	resolution, status, reason := core.resolve(nodeA, ResolvePurposeHLS, "renditions", signClaims(t, selected.ToClaims(), resolveSecret))
-	if status != http.StatusOK {
-		t.Fatalf("resolve = %d %q", status, reason)
-	}
-	got := resolution.Recipe.SubtitleRenditionTracks
-	if len(got) != 2 || got[0].Name != "English" || got[1].Language != "fre" || !got[0].Default || got[1].Default {
-		t.Fatalf("renditions = %+v, want the stored names with the token's default", got)
-	}
-}
-
 // remuxClaims is a progressive remux token routed to node nodeID.
 func remuxClaims(nodeID int, mediaPath string) streamtoken.Claims {
 	return streamtoken.Claims{

@@ -190,6 +190,9 @@ export function VolumeControl({
         ref={sliderRef}
         role="slider"
         tabIndex={0}
+        // It uses all four arrows, so a remote could not leave it. A remote has
+        // its own volume keys, and Mute stays reachable.
+        data-nav-skip
         aria-label={t("web.player.volume.label")}
         aria-valuemin={0}
         aria-valuemax={100}

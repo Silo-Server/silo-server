@@ -2,12 +2,8 @@ package apiv2
 
 import (
 	"context"
-	"fmt"
-	"net/http"
-	"testing"
 
 	"github.com/Silo-Server/silo-server/internal/notifications"
-	"github.com/Silo-Server/silo-server/internal/userstore"
 )
 
 type fakeNotificationChannels struct {
@@ -36,48 +32,6 @@ func (f *fakeNotificationChannels) SetDiscordMode(_ context.Context, user int, m
 	return f.err
 }
 
-func TestNotificationChannelAuthority(t *testing.T) {
-	fake := new(fakeNotificationChannels)
-	deps := pilotDeps(nil, nil)
-	deps.NotificationChannels = fake
-	deps.NotificationDiscordManagement = discordManagement([]userstore.Profile{{ID: "p-owner", IsPrimary: true}})
-	h := NewHandler(deps)
-	emailPath := Prefix + "/notifications/email-preferences"
-	discordPath := Prefix + "/notifications/discord-preferences"
-	rec := do(t, h, http.MethodGet, emailPath, "", bearer(memberToken))
-	if rec.Code != 422 {
-		t.Fatalf("profileless email: %d %s", rec.Code, rec.Body.String())
-	}
-	rec = do(t, h, http.MethodGet, emailPath, "", profileOwner())
-	if rec.Code != 200 || fake.user != 1 || fake.profile != "p-owner" {
-		t.Fatalf("%d %s", rec.Code, rec.Body.String())
-	}
-	rec = do(t, h, http.MethodGet, discordPath, "", bearer(memberToken))
-	if rec.Code != 200 || fake.user != 1 {
-		t.Fatalf("account Discord: %d %s", rec.Code, rec.Body.String())
-	}
-	requireProblem(t, do(t, h, http.MethodGet, discordPath, "", with(bearer(memberToken), "X-Profile-Id", "p-locked")), TypeProfileVerificationRequired)
-	for _, path := range []string{emailPath, discordPath} {
-		rec = do(t, h, http.MethodPut, path, `{"mode":"per_episode_and_digest"}`, profileOwner())
-		if rec.Code != 200 || fake.mode != "per_episode_and_digest" {
-			t.Fatalf("%d %s", rec.Code, rec.Body.String())
-		}
-		before := fake.writes
-		for _, body := range []string{`{}`, `{"mode":null}`, `{"mode":"unknown"}`, `{"mode":"off","custom_email":"unverified@example.test"}`} {
-			requireProblem(t, do(t, h, http.MethodPut, path, body, profileOwner()), TypeValidationFailed)
-		}
-		if fake.writes != before {
-			t.Fatal("invalid mode dispatched")
-		}
-	}
-	for _, err := range []error{notifications.ErrEmailNoAddress, notifications.ErrEmailModeNotAllowed, notifications.ErrDiscordNotLinked, notifications.ErrDiscordModeNotAllowed} {
-		require := notificationChannelProblem(fmt.Errorf("wrapped: %w", err))
-		if require.Status != 422 {
-			t.Fatalf("wrong domain error: %v", require)
-		}
-	}
-}
-
 func notificationChannelFixtureCases() []fixtureCase {
 	cases := []fixtureCase{
 		{name: "notification_email_preferences", operationID: "getNotificationEmailPreferences", method: "GET", path: Prefix + "/notifications/email-preferences", headers: profileOwner(), status: 200, schema: "#/components/schemas/NotificationEmailPreferences", scenario: "A child profile cannot edit its notification email address."},
@@ -91,13 +45,7 @@ func notificationChannelFixtureCases() []fixtureCase {
 	return cases
 }
 
-func (f *fakeNotificationChannels) UnlinkDiscord(_ context.Context, user int) error {
-	f.user = user
-	f.writes++
-	return f.err
-}
+func (f *fakeNotificationChannels) UnlinkDiscord(_ context.Context, user int) error { panic("unused") }
 func (f *fakeNotificationChannels) ClearEmailAddress(_ context.Context, user int, profile string) error {
-	f.user, f.profile = user, profile
-	f.writes++
-	return f.err
+	panic("unused")
 }

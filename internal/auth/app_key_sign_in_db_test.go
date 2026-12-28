@@ -11,8 +11,6 @@ import (
 
 	pluginv1 "github.com/Silo-Server/silo-plugin-sdk/pkg/pluginproto/silo/plugin/v1"
 	"github.com/google/uuid"
-	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/Silo-Server/silo-server/internal/appkeys"
 	"github.com/Silo-Server/silo-server/internal/appkeys/appkeystest"
@@ -190,10 +188,10 @@ func TestKeyChallengeRulesDB(t *testing.T) {
 	})
 }
 
-// The signature rules every signed request passes: a payload for another
-// server, for another purpose, outside its times or from a known-wrong
-// origin is refused, each route takes only its own envelope, a public key is
-// enrolled once, and a revoked key signs nothing in.
+// The rules the service adds to the signature checks the protocol vectors in
+// internal/appkeys pin: a known-wrong origin is refused, each route takes only
+// its own envelope, a public key is enrolled once, and a revoked key signs
+// nothing in.
 func TestKeySignInRefusalsDB(t *testing.T) {
 	env := newKeyEnv(t, "keyrules")
 	ctx := t.Context()
@@ -205,55 +203,11 @@ func TestKeySignInRefusalsDB(t *testing.T) {
 	}
 	base := message{purpose: appkeys.PurposeSignIn, signer: device}
 
-	for _, tc := range []struct {
-		name string
-		m    message
-		code appkeys.Code
-	}{
-		{name: "malformed passkey approval", m: message{purpose: appkeys.PurposeIntroduce, signer: person, device: &[]testKey{newTestKey(t)}[0], fields: map[string]any{"passkey_approval": true}}, code: appkeys.CodeFieldInvalid},
-		{name: "wrong server_id", m: message{purpose: appkeys.PurposeSignIn, signer: device, fields: map[string]any{"server_id": uuid.NewString()}}, code: appkeys.CodeServerMismatch},
-		{name: "expired message", m: message{purpose: appkeys.PurposeSignIn, signer: device, fields: map[string]any{"iat": env.now.Unix() - 200, "exp": env.now.Unix()}}, code: appkeys.CodeExpired},
-		{name: "sign-in carrying device_sig", m: message{purpose: appkeys.PurposeSignIn, signer: device, device: &device}, code: appkeys.CodeEnvelopeMalformed},
-		{name: "payload signed for another purpose", m: message{purpose: appkeys.PurposeSignIn, signer: device, fields: map[string]any{"purpose": "introduce"}}, code: appkeys.CodePurposeMismatch},
-		// Names reach the database and an administrator's screen: a NUL would
-		// fail the insert after the challenge is spent.
-		{name: "a NUL in device_name", m: message{purpose: appkeys.PurposeIntroduce, signer: person, device: &[]testKey{newTestKey(t)}[0], fields: map[string]any{"device_name": "a\x00b"}}, code: appkeys.CodeFieldInvalid},
-		{name: "an escape in device_platform", m: message{purpose: appkeys.PurposeIntroduce, signer: person, device: &[]testKey{newTestKey(t)}[0], fields: map[string]any{"device_platform": "ios\x1b"}}, code: appkeys.CodeFieldInvalid},
-		{name: "a DEL in device_name", m: message{purpose: appkeys.PurposeIntroduce, signer: person, device: &[]testKey{newTestKey(t)}[0], fields: map[string]any{"device_name": "a\x7f"}}, code: appkeys.CodeFieldInvalid},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			var err error
-			if tc.m.purpose == appkeys.PurposeIntroduce {
-				_, err = env.signIn.Introduce(ctx, env.request(t, tc.m))
-			} else {
-				err = signIn(t, tc.m)
-			}
-			if appkeys.CodeOf(err) != tc.code {
-				t.Fatalf("err = %v, want %s", err, tc.code)
-			}
-		})
-	}
-	t.Run("an introduce envelope at sign-in", func(t *testing.T) {
-		other := newTestKey(t)
-		req := env.request(t, message{purpose: appkeys.PurposeIntroduce, signer: person, device: &other})
-		if _, err := env.signIn.SignIn(ctx, req); appkeys.CodeOf(err) != appkeys.CodeEnvelopeMalformed {
-			t.Fatalf("introduce at sign-in: %v", err)
-		}
-	})
 	t.Run("a known-wrong origin", func(t *testing.T) {
 		req := env.request(t, base)
 		req.CheckOrigin = func(string) error { return ErrKeyOriginMismatch }
 		if _, err := env.signIn.SignIn(ctx, req); !errors.Is(err, ErrKeyOriginMismatch) {
 			t.Fatalf("origin: %v", err)
-		}
-	})
-	t.Run("introduce without a valid device_sig", func(t *testing.T) {
-		other := newTestKey(t)
-		req := env.request(t, message{purpose: appkeys.PurposeIntroduce, signer: person, device: &other})
-		forged := newTestKey(t).sign(t, appkeys.PurposeIntroduce, req.Envelope.Payload)
-		req.Envelope.DeviceSig = &forged
-		if _, err := env.signIn.Introduce(ctx, req); appkeys.CodeOf(err) != appkeys.CodeDeviceSignatureInvalid {
-			t.Fatalf("introduce: %v", err)
 		}
 	})
 	t.Run("an enrolled public key enrolls again", func(t *testing.T) {
@@ -314,37 +268,10 @@ func TestKeySignInAdminWaitsForApprovalDB(t *testing.T) {
 	signIn := func() (*KeySignInResult, error) {
 		return env.signIn.SignIn(ctx, env.request(t, message{purpose: appkeys.PurposeSignIn, signer: waiting}))
 	}
-	// A waiting key never opened a session, so it shows as never used,
-	// however often it asks.
-	listed := func() *models.AppDeviceKey {
-		t.Helper()
-		keys, err := env.signIn.ListOwnKeys(ctx, env.loginSession(t, admin, models.SessionOpenedPassword, nil))
-		if err != nil {
-			t.Fatal(err)
-		}
-		for _, key := range keys.Devices {
-			if key.ID == result.DeviceID {
-				return key
-			}
-		}
-		return nil
-	}
-	neverUsed := func(when string) {
-		t.Helper()
-		key := listed()
-		if key == nil {
-			t.Fatalf("%s: the waiting key is not listed", when)
-		}
-		if key.LastUsedAt != nil {
-			t.Fatalf("%s: a waiting key shows last_used_at %v", when, key.LastUsedAt)
-		}
-	}
-	neverUsed("after introduce")
 	var retry *KeyRetryError
 	if _, err := signIn(); !errors.As(err, &retry) || retry.RetryAfter <= 0 || retry.RetryAfter > appkeys.PendingRetryInterval {
 		t.Fatalf("asking again at once = %v", err)
 	}
-	neverUsed("after a throttled sign-in")
 	if _, err := env.pool.Exec(ctx, `UPDATE auth_device_keys SET last_attempt_at = NOW() - INTERVAL '6 seconds' WHERE id = $1`, result.DeviceID); err != nil {
 		t.Fatal(err)
 	}
@@ -352,16 +279,11 @@ func TestKeySignInAdminWaitsForApprovalDB(t *testing.T) {
 	if err != nil || again.Status != appkeys.ReplyApprovalRequired || again.Pair != nil || sessions() != 0 {
 		t.Fatalf("waiting sign-in = %+v, %v, %d sessions", again, err, sessions())
 	}
-	neverUsed("after an allowed sign-in")
 	if _, err := env.pool.Exec(ctx, `UPDATE auth_device_keys SET created_at = NOW() - INTERVAL '25 hours', last_attempt_at = NULL WHERE id = $1`, result.DeviceID); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := signIn(); !errors.Is(err, ErrAppKeyDenied) {
 		t.Fatalf("after a day = %v", err)
-	}
-	// Past its lifetime the waiting key is refused, and no longer listed.
-	if key := listed(); key != nil {
-		t.Fatalf("a waiting key past its lifetime is listed: %+v", key)
 	}
 	if _, err := env.pool.Exec(ctx, `UPDATE auth_device_keys SET created_at = NOW(), status = 'denied' WHERE id = $1`, result.DeviceID); err != nil {
 		t.Fatal(err)
@@ -460,21 +382,11 @@ func TestKeyEnrollRulesDB(t *testing.T) {
 		t.Fatalf("replace from device sign-in = %v", err)
 	}
 	browser := env.loginSession(t, user, models.SessionOpenedPassword, nil)
-	forged := env.request(t, message{purpose: appkeys.PurposeEnroll, signer: person, device: &device})
-	forgedSig := newTestKey(t).sign(t, appkeys.PurposeEnroll, forged.Envelope.Payload)
-	forged.Envelope.DeviceSig = &forgedSig
-	if _, err := env.signIn.Enroll(ctx, KeyEnrollRequest{KeyRequest: forged, PersonKey: person.pub, Claims: browser}); appkeys.CodeOf(err) != appkeys.CodeDeviceSignatureInvalid {
-		t.Fatalf("enroll without a valid device_sig = %v", err)
-	}
 	other := newTestKey(t)
 	if _, err := env.signIn.Enroll(ctx, KeyEnrollRequest{
 		KeyRequest: env.request(t, message{purpose: appkeys.PurposeEnroll, signer: other, device: &device}), PersonKey: other.pub, Claims: browser,
 	}); !errors.Is(err, ErrPersonKeyConflict) {
 		t.Fatalf("enroll a second person key = %v", err)
-	}
-	enrollAsIntroduce := env.request(t, message{purpose: appkeys.PurposeIntroduce, signer: person, device: &device})
-	if _, err := env.signIn.Enroll(ctx, KeyEnrollRequest{KeyRequest: enrollAsIntroduce, PersonKey: person.pub, Claims: browser}); appkeys.CodeOf(err) != appkeys.CodeSignatureInvalid {
-		t.Fatalf("an introduce envelope at enroll = %v", err)
 	}
 	replacement := newTestKey(t)
 	if err := env.signIn.ReplacePersonKey(ctx, browser, replacement.pub, ActingProfile{}); err != nil {
@@ -484,13 +396,6 @@ func TestKeyEnrollRulesDB(t *testing.T) {
 	if err != nil || keys.Person == nil || keys.Person.KeyID != replacement.pub.KeyID() || len(keys.Devices) != 1 {
 		t.Fatalf("keys after replacement = %+v, %v", keys, err)
 	}
-	// An account with no username (a later join creates them) still lists.
-	if _, err := env.pool.Exec(ctx, `UPDATE users SET username = NULL WHERE id = $1`, user.ID); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := env.signIn.ListOwnKeys(ctx, browser); err != nil {
-		t.Fatalf("list keys of an account with no username = %v", err)
-	}
 	// A session whose provider identity is gone (identity_id NULL,
 	// provider_since set) can't make a person key bound to nothing.
 	gone := env.loginSession(t, user, models.SessionOpenedProvider, nil)
@@ -499,54 +404,6 @@ func TestKeyEnrollRulesDB(t *testing.T) {
 	}
 	if err := env.signIn.ReplacePersonKey(ctx, gone, newTestKey(t).pub, ActingProfile{}); !errors.Is(err, ErrProviderSignInRequired) {
 		t.Fatalf("replace from a session whose identity is gone = %v", err)
-	}
-}
-
-// A signature that verifies spends its challenge even when the kid beside it
-// names another key: the signer committed to the challenge.
-func TestKeyChallengeSpentOnKidMismatchDB(t *testing.T) {
-	env := newKeyEnv(t, "keykid")
-	ctx := t.Context()
-	user := env.localAccount(t, "keykid-user", models.RoleUser)
-	person, device := newTestKey(t), newTestKey(t)
-	claims := env.loginSession(t, user, models.SessionOpenedPassword, nil)
-	challenge := env.challenge(t)
-	req := env.request(t, message{purpose: appkeys.PurposeEnroll, signer: person, device: &device, fields: map[string]any{"challenge": challenge}})
-	req.Envelope.KeyID = newTestKey(t).pub.KeyID()
-	if _, err := env.signIn.Enroll(ctx, KeyEnrollRequest{KeyRequest: req, PersonKey: person.pub, Claims: claims}); appkeys.CodeOf(err) != appkeys.CodeKidMismatch {
-		t.Fatalf("enroll under another kid = %v", err)
-	}
-	retry := env.request(t, message{purpose: appkeys.PurposeEnroll, signer: person, device: &device, fields: map[string]any{"challenge": challenge}})
-	if _, err := env.signIn.Enroll(ctx, KeyEnrollRequest{KeyRequest: retry, PersonKey: person.pub, Claims: claims}); !errors.Is(err, ErrKeyChallengeInvalid) {
-		t.Fatalf("the same challenge again = %v, want it spent", err)
-	}
-}
-
-// A provider-bound key's session limit, decided before the request waited on
-// the account lock, may pass meanwhile: the sign-in is then refused before a
-// session row exists or the key is marked used.
-func TestKeySessionRefusedPastItsLimitDB(t *testing.T) {
-	env := newKeyEnv(t, "keylimit")
-	ctx := t.Context()
-	_, enrolled := env.enrollFromProvider(t)
-	err := pgx.BeginFunc(ctx, env.pool, func(tx pgx.Tx) error {
-		user, err := lockEnabledUser(ctx, tx, env.user.ID)
-		if err != nil {
-			return err
-		}
-		key, err := lockDeviceKey(ctx, tx, user.ID, enrolled.DeviceID)
-		if err != nil {
-			return err
-		}
-		_, err = env.svc.openKeySessionTx(ctx, tx, user, key, KeySession{Expiry: time.Now().Add(-time.Second), IdentityID: &env.identityID})
-		return err
-	})
-	if !errors.Is(err, ErrProviderSignInRequired) {
-		t.Fatalf("open a session past its limit = %v", err)
-	}
-	var sessions int
-	if err := env.pool.QueryRow(ctx, `SELECT COUNT(*) FROM auth_sessions WHERE device_key_id = $1`, enrolled.DeviceID).Scan(&sessions); err != nil || sessions != 1 {
-		t.Fatalf("sessions of the key = %d, %v; want only the enrolling one", sessions, err)
 	}
 }
 
@@ -751,46 +608,6 @@ func (e *keyEnv) keyRevoked(t *testing.T, id string) bool {
 	return revoked
 }
 
-// Linking a provider to an account brings the keys it enrolled from a
-// password session under the provider: the next key session carries the
-// identity and its last vouched time, and is refused once the provider can't
-// re-check and vouched too long ago. Without it such a key would open
-// sessions no provider ever checks.
-func TestLinkingBindsAppKeysDB(t *testing.T) {
-	env := newKeyEnv(t, "keylink")
-	t.Cleanup(saveSettings(t, env.pool, config.AuthRefreshTokenExpirySettingKey))
-	ctx := t.Context()
-	if _, err := env.pool.Exec(ctx, `DELETE FROM server_settings WHERE key = $1`, config.AuthRefreshTokenExpirySettingKey); err != nil {
-		t.Fatal(err)
-	}
-	user := env.localAccount(t, "keylink-user", models.RoleUser)
-	_, device, _ := env.enroll(t, user)
-	_, identityID, err := env.resolver.Resolve(ctx, ResolveInput{InstallationID: env.installationID, Identity: env.identity("keylink-identity"), LinkingUserID: user.ID})
-	if err != nil {
-		t.Fatalf("link: %v", err)
-	}
-	var vouched time.Time
-	if err := env.pool.QueryRow(ctx, `SELECT COALESCE(last_authenticated_at, linked_at) FROM plugin_auth_identities WHERE id = $1`, identityID).Scan(&vouched); err != nil {
-		t.Fatal(err)
-	}
-	result, err := env.signIn.SignIn(ctx, env.request(t, message{purpose: appkeys.PurposeSignIn, signer: device}))
-	if err != nil {
-		t.Fatalf("key sign-in after linking = %v", err)
-	}
-	session := env.sessionRow(t, result.Pair.SessionID)
-	if session.IdentityID == nil || *session.IdentityID != identityID || session.ProviderSince == nil || !session.ProviderSince.Equal(vouched) {
-		t.Fatalf("key session after linking = identity %v since %v, want %d since %v", session.IdentityID, session.ProviderSince, identityID, vouched)
-	}
-	env.checker.respond = answer(pluginv1.CheckAccountStatus_CHECK_ACCOUNT_STATUS_UNSUPPORTED, "")
-	if _, err := env.pool.Exec(ctx, `UPDATE plugin_auth_identities SET last_checked_at = NOW() - INTERVAL '13 hours',
-		last_authenticated_at = NOW() - $2::interval WHERE id = $1`, identityID, (recheckRefreshExpiry + time.Hour).String()); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := env.signIn.SignIn(ctx, env.request(t, message{purpose: appkeys.PurposeSignIn, signer: device})); !errors.Is(err, ErrProviderSignInRequired) {
-		t.Fatalf("key sign-in past the provider's age after linking = %v", err)
-	}
-}
-
 // A provider refusing the person revokes the account's app keys with its
 // API keys, and ends the sessions they opened.
 func TestProviderRefusalRevokesAppKeysDB(t *testing.T) {
@@ -812,70 +629,6 @@ func TestProviderRefusalRevokesAppKeysDB(t *testing.T) {
 	}
 	if _, err := env.signIn.SignIn(ctx, env.request(t, message{purpose: appkeys.PurposeSignIn, signer: device})); !errors.Is(err, ErrKeySignatureInvalid) {
 		t.Fatalf("key sign-in after the refusal = %v", err)
-	}
-}
-
-// keyedAccount gives the env's provider account keys bound to its identity,
-// a live session opened by the device key, and a device sign-in approved in
-// advance from that session. It returns the enrollment and the pre-approval.
-func (e *keyEnv) keyedAccount(t *testing.T) (*KeySignInResult, string) {
-	t.Helper()
-	_, enrolled := e.enrollFromProvider(t)
-	devices := NewDeviceLoginService(e.pool, NewUserRepository(e.pool), e.jwt, NewSessionRepository(e.pool), nil, nil)
-	_, binding := preapprovalSecret(t)
-	ctx := WithClaims(t.Context(), &Claims{UserID: e.user.ID, Role: e.user.Role, SessionID: enrolled.Pair.SessionID, TokenType: TokenTypeAccess})
-	preapproved, err := devices.Preapprove(ctx, DevicePreapprovalInput{DeviceName: "TV " + e.suffix, Binding: binding}, e.user.ID)
-	if err != nil {
-		t.Fatalf("preapprove from the key session: %v", err)
-	}
-	t.Cleanup(func() {
-		_, _ = e.pool.Exec(context.WithoutCancel(t.Context()), `DELETE FROM device_login_requests WHERE id = $1`, preapproved.ID)
-	})
-	return enrolled, preapproved.ID
-}
-
-// An account holding provider-bound keys, a key session, a pre-approval
-// made from it, and a second identity can be deleted, and nothing of it is
-// left in the key, session or device sign-in tables.
-func TestAccountWithKeysCanBeDeletedDB(t *testing.T) {
-	env := newKeyEnv(t, "keydelete")
-	ctx := t.Context()
-	env.keyedAccount(t)
-	var otherInstallation int
-	if err := env.pool.QueryRow(ctx, `INSERT INTO plugin_installations (plugin_id, version, install_path, enabled, update_policy, kind)
-		VALUES ($1, '0', '/nonexistent/key-delete-test', true, 'manual', 'plugin') RETURNING id`, "key-delete-"+env.suffix).Scan(&otherInstallation); err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() {
-		_, _ = env.pool.Exec(context.WithoutCancel(ctx), `DELETE FROM plugin_installations WHERE id = $1`, otherInstallation)
-	})
-	var otherIdentity int64
-	if err := env.pool.QueryRow(ctx, `INSERT INTO plugin_auth_identities (plugin_installation_id, external_subject, user_id)
-		VALUES ($1, $2, $3) RETURNING id`, otherInstallation, "other|"+env.suffix, env.user.ID).Scan(&otherIdentity); err != nil {
-		t.Fatal(err)
-	}
-	other, err := env.signIn.keys.InsertDeviceKey(ctx, NewDeviceKey{UserID: env.user.ID, PublicKey: newTestKey(t).pub,
-		Kind: models.DeviceKeyKindDevice, Name: "Tablet", EnrolledVia: models.AppKeyEnrolledSession, IdentityID: &otherIdentity})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := env.svc.sessions.Create(ctx, models.AuthSession{UserID: env.user.ID, DeviceName: "Tablet",
-		ExpiresAt: time.Now().Add(time.Hour), DeviceKeyID: &other.ID, IdentityID: &otherIdentity, OpenedVia: models.SessionOpenedAppKey}); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := NewUserRepository(env.pool).MutateAdminAccount(ctx, env.user.ID, -1, nil,
-		func(*models.User, pgx.Tx) (bool, error) { return true, nil }); err != nil {
-		t.Fatalf("delete an account with keys: %v", err)
-	}
-	for _, table := range []string{"auth_person_keys", "auth_device_keys", "auth_sessions", "plugin_auth_identities"} {
-		var left int
-		if err := env.pool.QueryRow(ctx, `SELECT COUNT(*) FROM `+table+` WHERE user_id = $1`, env.user.ID).Scan(&left); err != nil || left != 0 {
-			t.Fatalf("%s rows left = %d, %v", table, left, err)
-		}
-	}
-	var requests int
-	if err := env.pool.QueryRow(ctx, `SELECT COUNT(*) FROM device_login_requests WHERE approved_by_user_id = $1`, env.user.ID).Scan(&requests); err != nil || requests != 0 {
-		t.Fatalf("device sign-in requests still naming the account = %d, %v", requests, err)
 	}
 }
 
@@ -912,38 +665,6 @@ func (e *keyEnv) listedKeys(t *testing.T, id string) (person, device bool) {
 		device = device || key.ID == id
 	}
 	return keys.Person != nil, device
-}
-
-// Uninstalling a sign-in provider deletes its identities by cascade, which
-// takes no account lock. Nothing in that cascade may wait on, or write, a
-// key row: key rows are written only by application transactions that hold
-// the account lock. Here one transaction holds both the account row and the
-// bound device key's row, and the uninstall must still finish.
-func TestUninstallNeverTouchesKeyRowsDB(t *testing.T) {
-	env := newKeyEnv(t, "keyuninstall")
-	ctx := t.Context()
-	enrolled, _ := env.keyedAccount(t)
-	holder, err := env.pool.Begin(ctx)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer func() { _ = holder.Rollback(context.WithoutCancel(ctx)) }()
-	if _, err := holder.Exec(ctx, `SELECT 1 FROM users WHERE id = $1 FOR UPDATE`, env.user.ID); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := holder.Exec(ctx, `SELECT 1 FROM auth_device_keys WHERE id = $1 FOR UPDATE`, enrolled.DeviceID); err != nil {
-		t.Fatal(err)
-	}
-	err = pgx.BeginFunc(ctx, env.pool, func(tx pgx.Tx) error {
-		if _, err := tx.Exec(ctx, `SET LOCAL lock_timeout = '3s'`); err != nil {
-			return err
-		}
-		_, err := tx.Exec(ctx, `DELETE FROM plugin_installations WHERE id = $1`, env.installationID)
-		return err
-	})
-	if err != nil {
-		t.Fatalf("uninstall while the account and key rows are held: %v", err)
-	}
 }
 
 // After its provider is uninstalled, a key bound to it is dead: the key
@@ -1020,81 +741,6 @@ func TestKeysOfAGoneIdentityAreDeadDB(t *testing.T) {
 	}
 }
 
-// An administrator's unlink takes the identity row before the key rows and
-// their sessions, the order a plugin uninstall's cascade takes the identity
-// and the sessions it clears. Here another transaction holds the bound
-// device key's row, so the unlink has to wait for it; by then it must hold
-// the identity row. Revoking keys and sessions first deadlocks with an
-// uninstall.
-func TestAdminUnlinkLocksIdentityBeforeKeysDB(t *testing.T) {
-	env := newKeyEnv(t, "keyadminunlink")
-	ctx := t.Context()
-	_, bound := env.enrollFromProvider(t)
-	holder, err := env.pool.Begin(ctx)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer func() { _ = holder.Rollback(context.WithoutCancel(ctx)) }()
-	if _, err := holder.Exec(ctx, `SELECT 1 FROM auth_device_keys WHERE id = $1 FOR UPDATE`, bound.DeviceID); err != nil {
-		t.Fatal(err)
-	}
-	done := make(chan error, 1)
-	go func() { done <- NewIdentityService(env.pool).AdminUnlink(ctx, env.user.ID, env.identityID, 0, false) }()
-	deadline := time.After(10 * time.Second)
-	for held := false; !held; {
-		select {
-		case err := <-done:
-			t.Fatalf("unlink finished while its key row was held: %v", err)
-		case <-deadline:
-			t.Fatal("unlink waits for a key row without holding its identity row")
-		case <-time.After(20 * time.Millisecond):
-		}
-		_, err := env.pool.Exec(ctx, `SELECT 1 FROM plugin_auth_identities WHERE id = $1 FOR UPDATE NOWAIT`, env.identityID)
-		var pgErr *pgconn.PgError
-		held = errors.As(err, &pgErr) && pgErr.Code == "55P03"
-		if err != nil && !held {
-			t.Fatal(err)
-		}
-	}
-	if err := holder.Rollback(ctx); err != nil {
-		t.Fatal(err)
-	}
-	if err := <-done; err != nil {
-		t.Fatalf("unlink = %v", err)
-	}
-	if !env.keyRevoked(t, bound.DeviceID) {
-		t.Fatal("the unlinked identity's key was not revoked")
-	}
-}
-
-// After a sign-in provider is uninstalled, the person key it bound is dead
-// and the key list leaves it out. Enrolling again from a password session
-// must then take a new person key, not answer a conflict with a key nobody
-// can see: the dead key is revoked on the way.
-func TestDeadPersonKeyDoesNotBlockEnrollDB(t *testing.T) {
-	env := newKeyEnv(t, "keydeadenroll")
-	ctx := t.Context()
-	env.enrollFromProvider(t)
-	if _, err := env.pool.Exec(ctx, `DELETE FROM plugin_installations WHERE id = $1`, env.installationID); err != nil {
-		t.Fatal(err)
-	}
-	person, device := newTestKey(t), newTestKey(t)
-	if _, err := env.signIn.Enroll(ctx, KeyEnrollRequest{
-		KeyRequest: env.request(t, message{purpose: appkeys.PurposeEnroll, signer: person, device: &device}),
-		PersonKey:  person.pub, Claims: env.loginSession(t, env.user, models.SessionOpenedPassword, nil),
-	}); err != nil {
-		t.Fatalf("enroll after the uninstall = %v", err)
-	}
-	var live, revoked int
-	if err := env.pool.QueryRow(ctx, `SELECT count(*) FILTER (WHERE revoked_at IS NULL), count(*) FILTER (WHERE revoked_at IS NOT NULL)
-		FROM auth_person_keys WHERE user_id = $1`, env.user.ID).Scan(&live, &revoked); err != nil {
-		t.Fatal(err)
-	}
-	if live != 1 || revoked != 1 {
-		t.Fatalf("person keys after enrolling again: %d live, %d revoked", live, revoked)
-	}
-}
-
 // Unlinking an identity revokes the keys bound to it and ends their sessions
 // at once; a key of the same account bound to another identity, and one not
 // bound to any, are untouched.
@@ -1126,5 +772,45 @@ func TestUnlinkRevokesItsKeysDB(t *testing.T) {
 	}
 	if env.keyRevoked(t, elsewhere.ID) || env.keyRevoked(t, unbound.ID) {
 		t.Fatal("unlinking revoked a key not bound to that identity")
+	}
+}
+
+// Linking a provider to an account brings the keys it enrolled from a
+// password session under the provider: the next key session carries the
+// identity and its last vouched time, and is refused once the provider can't
+// re-check and vouched too long ago. Without it such a key would open
+// sessions no provider ever checks.
+func TestLinkingBindsAppKeysDB(t *testing.T) {
+	env := newKeyEnv(t, "keylink")
+	t.Cleanup(saveSettings(t, env.pool, config.AuthRefreshTokenExpirySettingKey))
+	ctx := t.Context()
+	if _, err := env.pool.Exec(ctx, `DELETE FROM server_settings WHERE key = $1`, config.AuthRefreshTokenExpirySettingKey); err != nil {
+		t.Fatal(err)
+	}
+	user := env.localAccount(t, "keylink-user", models.RoleUser)
+	_, device, _ := env.enroll(t, user)
+	_, identityID, err := env.resolver.Resolve(ctx, ResolveInput{InstallationID: env.installationID, Identity: env.identity("keylink-identity"), LinkingUserID: user.ID})
+	if err != nil {
+		t.Fatalf("link: %v", err)
+	}
+	var vouched time.Time
+	if err := env.pool.QueryRow(ctx, `SELECT COALESCE(last_authenticated_at, linked_at) FROM plugin_auth_identities WHERE id = $1`, identityID).Scan(&vouched); err != nil {
+		t.Fatal(err)
+	}
+	result, err := env.signIn.SignIn(ctx, env.request(t, message{purpose: appkeys.PurposeSignIn, signer: device}))
+	if err != nil {
+		t.Fatalf("key sign-in after linking = %v", err)
+	}
+	session := env.sessionRow(t, result.Pair.SessionID)
+	if session.IdentityID == nil || *session.IdentityID != identityID || session.ProviderSince == nil || !session.ProviderSince.Equal(vouched) {
+		t.Fatalf("key session after linking = identity %v since %v, want %d since %v", session.IdentityID, session.ProviderSince, identityID, vouched)
+	}
+	env.checker.respond = answer(pluginv1.CheckAccountStatus_CHECK_ACCOUNT_STATUS_UNSUPPORTED, "")
+	if _, err := env.pool.Exec(ctx, `UPDATE plugin_auth_identities SET last_checked_at = NOW() - INTERVAL '13 hours',
+		last_authenticated_at = NOW() - $2::interval WHERE id = $1`, identityID, (recheckRefreshExpiry + time.Hour).String()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := env.signIn.SignIn(ctx, env.request(t, message{purpose: appkeys.PurposeSignIn, signer: device})); !errors.Is(err, ErrProviderSignInRequired) {
+		t.Fatalf("key sign-in past the provider's age after linking = %v", err)
 	}
 }

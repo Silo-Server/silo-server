@@ -41,7 +41,7 @@ func (r *MovieMatchQueueRepository) DeferMovieExtras(ctx context.Context, folder
  FROM movie_match_queue q JOIN media_files mf ON mf.id=q.media_file_id
  LEFT JOIN media_items mi ON mi.content_id=mf.content_id
  WHERE q.media_folder_id=$1 AND mf.media_folder_id=$1 AND q.state IN ('pending', 'parked')
-   AND `+movieQueueFileNeedsMatchCond, folderID)
+   AND `+matchQueueFileNeedsMatchSQL, folderID)
 	if err != nil {
 		return nil, err
 	}
@@ -77,7 +77,7 @@ func (r *MovieMatchQueueRepository) DeferMovieExtras(ctx context.Context, folder
  FROM media_files mf LEFT JOIN media_items mi ON mi.content_id=mf.content_id
  WHERE q.media_folder_id=$1 AND q.media_file_id=$2 AND q.state IN ('pending', 'parked')
    AND mf.id=$2 AND mf.media_folder_id=$1 AND mf.file_path=$4
-   AND `+movieQueueFileNeedsMatchCond+`
+   AND `+matchQueueFileNeedsMatchSQL+`
  RETURNING q.failure_kind='' AND lower(trim(COALESCE(mi.status, 'pending')))='pending'`, folderID, m.id, paths, m.path).Scan(&waitForMatch)
 		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 			return nil, err

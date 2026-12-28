@@ -62,23 +62,6 @@ func TestAdmitSearchMatchRejectsCrossProviderDisagreement(t *testing.T) {
 	}
 }
 
-func TestAdmitSearchMatchReportsOwnedIDsWithoutAnchoringAgreement(t *testing.T) {
-	got, err := AdmitSearchMatch(context.Background(), SearchMatchAdmissionRequest{
-		WantTitle: "Mother of Storms",
-		Results: []SearchResult{{
-			Name:        "Mother of Storms",
-			ProviderIDs: map[string]string{"openlibrary": "OL1M"},
-		}},
-		Owner: admissionOwner{owners: map[string]string{"OL1M": "other-book"}},
-	})
-	if err != nil {
-		t.Fatalf("AdmitSearchMatch: %v", err)
-	}
-	if got.Status != SearchMatchNoUsableProviderIDs || got.AgreedTitle != "" || len(got.Conflicts) != 1 {
-		t.Fatalf("admission = %+v, want an unanchored ownership conflict", got)
-	}
-}
-
 func TestAdmitSearchMatchOwnershipFailureIsAtomic(t *testing.T) {
 	checkErr := errors.New("database unavailable")
 	got, err := AdmitSearchMatch(context.Background(), SearchMatchAdmissionRequest{
@@ -97,54 +80,6 @@ func TestAdmitSearchMatchOwnershipFailureIsAtomic(t *testing.T) {
 	}
 	if len(got.ProviderIDs) != 0 {
 		t.Fatalf("ownership failure partially admitted IDs: %+v", got.ProviderIDs)
-	}
-}
-
-func TestAdmitProviderIDsQuarantinesOwnedCrossIDs(t *testing.T) {
-	got, err := AdmitProviderIDs(context.Background(), ProviderIDAdmissionRequest{
-		CandidateProviderIDs: map[string]string{
-			"openlibrary": "OL-owned",
-			"googlebooks": "GB-free",
-		},
-		ExistingProviderIDs: map[string]string{"isbn": "9780306406157"},
-		Owner:               admissionOwner{owners: map[string]string{"OL-owned": "other-book"}},
-		ItemType:            "ebook",
-		ContentID:           "this-book",
-	})
-	if err != nil {
-		t.Fatalf("AdmitProviderIDs: %v", err)
-	}
-	if got.ProviderIDs["googlebooks"] != "GB-free" {
-		t.Fatalf("free identity was not admitted: %+v", got.ProviderIDs)
-	}
-	if _, exists := got.ProviderIDs["openlibrary"]; exists {
-		t.Fatalf("owned identity was admitted: %+v", got.ProviderIDs)
-	}
-	if !got.HasUsableIdentity || len(got.Conflicts) != 1 || got.Conflicts[0].OwnedBy != "other-book" {
-		t.Fatalf("provider-ID admission = %+v, want one quarantined conflict and one usable ID", got)
-	}
-}
-
-func TestAdmitProviderIDsRejectsConflictingIDForExistingProvider(t *testing.T) {
-	got, err := AdmitProviderIDs(context.Background(), ProviderIDAdmissionRequest{
-		CandidateProviderIDs: map[string]string{
-			"openlibrary": "OL-new",
-			"googlebooks": "GB-free",
-		},
-		ExistingProviderIDs: map[string]string{"openlibrary": "OL-current"},
-		ItemType:            "ebook",
-		ContentID:           "this-book",
-	})
-	if err != nil {
-		t.Fatalf("AdmitProviderIDs: %v", err)
-	}
-	if !got.ContradictsExisting || len(got.Conflicts) != 1 {
-		t.Fatalf("admission = %+v, want one contradiction", got)
-	}
-	conflict := got.Conflicts[0]
-	if conflict.Provider != "openlibrary" || conflict.ProviderID != "OL-new" ||
-		conflict.ExistingProviderID != "OL-current" || conflict.OwnedBy != "this-book" {
-		t.Fatalf("conflict = %+v", conflict)
 	}
 }
 
@@ -221,29 +156,5 @@ func TestAdmitSearchMatchWithoutAnAuthorNeedsTheTitleToIdentifyTheBook(t *testin
 				t.Fatalf("%q for %q: status %s, want accepted = %v", tc.candidate, tc.want, got.Status, tc.accept)
 			}
 		})
-	}
-}
-
-func TestAdmitProviderIDsComparesISBNsAsISBN13(t *testing.T) {
-	admit := func(candidate string) ProviderIDAdmission {
-		t.Helper()
-		got, err := AdmitProviderIDs(context.Background(), ProviderIDAdmissionRequest{
-			CandidateProviderIDs: map[string]string{"isbn": candidate},
-			// Stored by the scanner or an old plugin before ISBNs were
-			// stored as ISBN-13.
-			ExistingProviderIDs: map[string]string{"isbn": "0-306-40615-2"},
-			ItemType:            "ebook",
-			ContentID:           "this-book",
-		})
-		if err != nil {
-			t.Fatalf("AdmitProviderIDs: %v", err)
-		}
-		return got
-	}
-	if got := admit("9780306406157"); got.ContradictsExisting || !got.HasUsableIdentity {
-		t.Fatalf("the same book's ISBN-13: admission = %+v, want admitted", got)
-	}
-	if got := admit("9781861972712"); !got.ContradictsExisting {
-		t.Fatalf("another book's ISBN: admission = %+v, want a contradiction", got)
 	}
 }

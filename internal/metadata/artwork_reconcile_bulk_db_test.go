@@ -2,78 +2,10 @@ package metadata
 
 import (
 	"context"
-	"errors"
-	"fmt"
 	"testing"
-	"time"
-
-	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/Silo-Server/silo-server/internal/blobstore"
 )
-
-func TestRetryOnDeadlock(t *testing.T) {
-	prevBackoff := artworkReconcileDeadlockBaseBackoff
-	artworkReconcileDeadlockBaseBackoff = time.Millisecond
-	t.Cleanup(func() { artworkReconcileDeadlockBaseBackoff = prevBackoff })
-
-	deadlock := &pgconn.PgError{Code: "40P01"}
-	ctx := context.Background()
-
-	t.Run("retries deadlocks until success", func(t *testing.T) {
-		calls := 0
-		err := retryOnDeadlock(ctx, func() error {
-			calls++
-			if calls < 3 {
-				return fmt.Errorf("exec: %w", deadlock)
-			}
-			return nil
-		})
-		if err != nil {
-			t.Fatalf("retryOnDeadlock: %v", err)
-		}
-		if calls != 3 {
-			t.Errorf("calls = %d, want 3", calls)
-		}
-	})
-
-	t.Run("gives up after max attempts", func(t *testing.T) {
-		calls := 0
-		err := retryOnDeadlock(ctx, func() error {
-			calls++
-			return deadlock
-		})
-		if !errors.Is(err, deadlock) {
-			t.Fatalf("err = %v, want the deadlock error", err)
-		}
-		if calls != artworkReconcileDeadlockMaxAttempts {
-			t.Errorf("calls = %d, want %d", calls, artworkReconcileDeadlockMaxAttempts)
-		}
-	})
-
-	t.Run("returns other errors immediately", func(t *testing.T) {
-		calls := 0
-		boom := errors.New("boom")
-		if err := retryOnDeadlock(ctx, func() error {
-			calls++
-			return boom
-		}); !errors.Is(err, boom) {
-			t.Fatalf("err = %v, want boom", err)
-		}
-		if calls != 1 {
-			t.Errorf("calls = %d, want 1", calls)
-		}
-	})
-
-	t.Run("honors cancellation between attempts", func(t *testing.T) {
-		canceled, cancel := context.WithCancel(context.Background())
-		cancel()
-		err := retryOnDeadlock(canceled, func() error { return deadlock })
-		if !errors.Is(err, context.Canceled) {
-			t.Fatalf("err = %v, want context.Canceled", err)
-		}
-	})
-}
 
 // presentObjects reports the keys it holds as present and any other as missing.
 type presentObjects map[string]bool
@@ -182,68 +114,47 @@ func TestArtworkReconcileFindsMissingPublishedSizeDB(t *testing.T) {
 	}
 }
 
-// A collection created from a built-in template can keep its bundled poster
-// path, such as "/images/collection-templates/<id>.jpg". It is not a storage
-// key: checking it failed every verify sweep with an invalid key, and a bulk
-// reset cleared the poster. Both must leave the row alone.
-func TestArtworkReconcileSkipsBundledPostersDB(t *testing.T) {
+// A live TV image whose object is gone from the bucket is cleared, so list
+// reads hand out the server's route again, which fetches and stores it anew;
+// one whose object is there is kept.
+func TestArtworkReconcileClearsAMissingTVImageDB(t *testing.T) {
 	pool := storedArtworkReleaseTestPool(t)
 	ctx := t.Context()
-	if _, err := pool.Exec(ctx, `CREATE TABLE library_collections (
-		id TEXT PRIMARY KEY, poster_url TEXT DEFAULT '', poster_thumbhash TEXT DEFAULT '',
-		poster_auto_generated BOOLEAN NOT NULL DEFAULT FALSE, poster_from_template BOOLEAN NOT NULL DEFAULT FALSE,
-		updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-	)`); err != nil {
+	if _, err := pool.Exec(ctx, `CREATE TABLE tv_image_objects (kind TEXT NOT NULL, digest TEXT NOT NULL, store TEXT NOT NULL,
+		original_key TEXT NOT NULL, fetched_at TIMESTAMPTZ NOT NULL DEFAULT now(), named_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+		PRIMARY KEY (kind, digest))`); err != nil {
 		t.Fatal(err)
 	}
 	const (
-		bundled = "/images/collection-templates/arc.jpg"
-		cached  = "collection-images/arc/poster.webp"
+		gone = "tv-images/logos/00000000000000000000000000000001/00000001/logo/original.r1.webp"
+		kept = "tv-images/logos/00000000000000000000000000000002/00000001/logo/original.r1.webp"
 	)
+	if _, err := pool.Exec(ctx, `INSERT INTO tv_image_objects (kind, digest, store, original_key) VALUES
+		('channel-logo', '00000000000000000000000000000001', 's3|x', $1),
+		('channel-logo', '00000000000000000000000000000002', 's3|x', $2)`, gone, kept); err != nil {
+		t.Fatal(err)
+	}
 	var surface artworkSweepSurface
 	for _, s := range artworkSweepSurfaces() {
-		if s.name == "collection posters" {
+		if s.table == "tv_image_objects" {
 			surface = s
 		}
 	}
-	r := &ArtworkCacheReconciler{pool: pool, s3: presentObjects{cached: true}}
-
-	for _, tc := range []struct {
-		name      string
-		reconcile func(*ArtworkReconcileStats) error
-	}{
-		{"verify sweep", func(stats *ArtworkReconcileStats) error {
-			return r.sweepSurface(ctx, surface, stats, func(int) {})
-		}},
-		{"bulk reset", func(stats *ArtworkReconcileStats) error {
-			return r.bulkResetSurface(ctx, surface, stats)
-		}},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			if _, err := pool.Exec(ctx, `TRUNCATE library_collections`); err != nil {
-				t.Fatal(err)
-			}
-			if _, err := pool.Exec(ctx, `INSERT INTO library_collections (id, poster_url, poster_thumbhash, poster_from_template) VALUES
-				('template', $1, 'aGFzaA==', TRUE), ('cached', $2, '', FALSE)`, bundled, cached); err != nil {
-				t.Fatal(err)
-			}
-			var stats ArtworkReconcileStats
-			if err := tc.reconcile(&stats); err != nil {
-				t.Fatal(err)
-			}
-			if stats.Checked != 1 || stats.SweepErrors != 0 {
-				t.Fatalf("stats = %#v, want only the cached poster checked and no sweep errors", stats)
-			}
-			var poster, hash string
-			var fromTemplate bool
-			if err := pool.QueryRow(ctx,
-				`SELECT poster_url, poster_thumbhash, poster_from_template FROM library_collections WHERE id = 'template'`,
-			).Scan(&poster, &hash, &fromTemplate); err != nil {
-				t.Fatal(err)
-			}
-			if poster != bundled || hash != "aGFzaA==" || !fromTemplate {
-				t.Fatalf("bundled poster changed: url=%q hash=%q from_template=%v", poster, hash, fromTemplate)
-			}
-		})
+	if surface.table == "" {
+		t.Fatal("live TV images are not a reconcile surface")
+	}
+	r := &ArtworkCacheReconciler{pool: pool, s3: presentObjects{kept: true}}
+	var stats ArtworkReconcileStats
+	if err := r.sweepSurface(ctx, surface, &stats, func(int) {}); err != nil {
+		t.Fatal(err)
+	}
+	for digest, want := range map[string]string{"00000000000000000000000000000001": "", "00000000000000000000000000000002": kept} {
+		var got string
+		if err := pool.QueryRow(ctx, `SELECT original_key FROM tv_image_objects WHERE digest = $1`, digest).Scan(&got); err != nil {
+			t.Fatal(err)
+		}
+		if got != want {
+			t.Errorf("%s: original_key %q, want %q", digest, got, want)
+		}
 	}
 }

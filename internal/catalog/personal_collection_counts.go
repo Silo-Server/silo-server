@@ -2,7 +2,6 @@ package catalog
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"maps"
@@ -29,40 +28,39 @@ type PersonalCollectionDefinition struct {
 // personalCollectionCountQuery uses the catalog view's predicates for visible
 // members or smart matches, including its display filter and item limit.
 func personalCollectionCountQuery(userID int, c PersonalCollectionDefinition, access AccessFilter) (string, []any, error) {
-	display := QueryDefinition{}.Normalize()
-	canonical, err := NormalizeDisplayQueryFragment([]byte(c.DisplayQueryDefinition))
-	if err != nil {
-		return "", nil, err
-	}
-	if canonical != "" {
-		if err := json.Unmarshal([]byte(canonical), &display); err != nil {
-			return "", nil, err
-		}
-	}
-	executor := &QueryExecutor{BaseRelationSQL: catalogBaseRelationForScope("")}
 	if !IsLiveQueryType(c.CollectionType) {
-		executor.SourceWhere = personalMembershipSourceWhere
-		executor.SourceArgs = []any{userID, c.ID}
-		return executor.buildCountQuery(display, access)
+		return displayedMemberCountQuery(personalMembershipSourceWhere, []any{userID, c.ID}, nil, c.DisplayQueryDefinition, access, access)
 	}
 	def, err := parseCatalogCollectionQueryDefinition([]byte(c.QueryDefinition))
 	if err != nil {
 		return "", nil, err
 	}
 	def = ApplySmartCollectionItemLimit(def)
-	base := &QueryExecutor{Scope: def.MediaScope, BaseRelationSQL: catalogBaseRelationForScope(def.MediaScope)}
-	if canonical == "" {
-		return base.buildCountQuery(def, access)
+	return displayedMemberCountQuery("", nil, &def, c.DisplayQueryDefinition, access, access)
+}
+
+// displayedMemberCountQuery counts a collection's members, as its catalog
+// page lists them for access, less those display hides: stored members
+// admitted by storedWhere (with storedArgs), or the matches of live, read
+// with memberAccess.
+func displayedMemberCountQuery(storedWhere string, storedArgs []any, live *QueryDefinition, display string, memberAccess, access AccessFilter) (string, []any, error) {
+	if live == nil {
+		executor := QueryExecutor{BaseRelationSQL: catalogBaseRelationForScope(""), SourceWhere: storedWhere, SourceArgs: storedArgs}
+		outer, err := displayFilterDefinition(display)
+		if err != nil {
+			return "", nil, err
+		}
+		return executor.buildCountQuery(outer, access)
 	}
-	predicate, args, err := collectionDefinitionPredicate(base, def, access)
+	base := QueryExecutor{Scope: live.MediaScope, BaseRelationSQL: catalogBaseRelationForScope(live.MediaScope)}
+	if strings.TrimSpace(display) == "" {
+		return base.buildCountQuery(*live, memberAccess)
+	}
+	executor, outer, err := displayedMembersExecutor(base, *live, display, QuerySort{}, true, memberAccess)
 	if err != nil {
 		return "", nil, err
 	}
-	executor.Scope = def.MediaScope
-	executor.SourceWhere = predicate
-	executor.SourceArgs = args
-	display.MediaScope = def.MediaScope
-	return executor.buildCountQuery(display, access)
+	return executor.buildCountQuery(outer, access)
 }
 
 // Collection counts run as at most collectionCountConcurrency concurrent
@@ -74,6 +72,9 @@ const (
 	collectionCountConcurrency = 4
 	collectionCountBatchSize   = 32
 )
+
+// maxStatementArgs is the most parameters PostgreSQL accepts in a statement.
+const maxStatementArgs = 65535
 
 type collectionCountStatement struct {
 	id, sql string
@@ -130,15 +131,13 @@ func runCollectionCountStatements(ctx context.Context, pool *pgxpool.Pool, queri
 	if len(queries) == 0 {
 		return counts, nil
 	}
-	batchSize := min(collectionCountBatchSize, (len(queries)+collectionCountConcurrency-1)/collectionCountConcurrency)
 	var (
 		mu       sync.Mutex
 		wg       sync.WaitGroup
 		failures []error
 		sem      = make(chan struct{}, collectionCountConcurrency)
 	)
-	for start := 0; start < len(queries); start += batchSize {
-		batch := queries[start:min(start+batchSize, len(queries))]
+	for _, batch := range collectionCountBatches(queries) {
 		wg.Go(func() {
 			sem <- struct{}{}
 			defer func() { <-sem }()
@@ -151,6 +150,23 @@ func runCollectionCountStatements(ctx context.Context, pool *pgxpool.Pool, queri
 	}
 	wg.Wait()
 	return counts, failures
+}
+
+// collectionCountBatches splits queries into the batches the constants above
+// describe, ending one early when its parameters would not fit a statement.
+func collectionCountBatches(queries []collectionCountStatement) [][]collectionCountStatement {
+	size := min(collectionCountBatchSize, (len(queries)+collectionCountConcurrency-1)/collectionCountConcurrency)
+	var batches [][]collectionCountStatement
+	start, args := 0, 0
+	for i, q := range queries {
+		queryArgs := len(q.args) + 1 // and the collection's ID
+		if i > start && (i-start == size || args+queryArgs > maxStatementArgs) {
+			batches = append(batches, queries[start:i])
+			start, args = i, 0
+		}
+		args += queryArgs
+	}
+	return append(batches, queries[start:])
 }
 
 // countCollectionBatch evaluates one batch in a single statement. A

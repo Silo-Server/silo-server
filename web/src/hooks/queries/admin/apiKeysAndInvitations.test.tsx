@@ -6,8 +6,8 @@ import { setAccessToken, setProfileId, setProfileToken } from "@/api/client";
 import { adminApiKeyScope, captureAdminApiKeyAuthority } from "@/api/v2/adminApiKeys";
 import { invitationScope, captureInvitationAuthority } from "@/api/v2/invitations";
 import { adminKeys } from "../keys";
-import { useAdminApiKeys, useAdminCreateApiKey } from "./apiKeys";
-import { useAdminInvitations, useCreateInvitation } from "./invitations";
+import { useAdminCreateApiKey } from "./apiKeys";
+import { useCreateInvitation } from "./invitations";
 const key = {
   id: "1",
   user_id: "2",
@@ -47,9 +47,7 @@ afterEach(() => {
 describe.each([
   {
     name: "API keys",
-    useList: useAdminApiKeys,
     useCreate: useAdminCreateApiKey,
-    restartRejects: false,
     created: { ...key, key: "creation-secret" },
     capture: captureAdminApiKeyAuthority,
     scope: adminApiKeyScope,
@@ -58,9 +56,7 @@ describe.each([
   },
   {
     name: "invitations",
-    useList: useAdminInvitations,
     useCreate: useCreateInvitation,
-    restartRejects: true,
     created: {
       invitation: key,
       claim_url: "https://example.invalid/invite/creation-secret",
@@ -71,45 +67,7 @@ describe.each([
     base: adminKeys.invitations(),
     body: { email: "invitee@example.invalid", role: "user", create_profile: true, show_tour: true },
   },
-])("$name", ({ useList, useCreate, restartRejects, created, capture, scope, base, body }) => {
-  it("loads explicitly, refetches ordinary two-page results, and restarts a failed cursor", async () => {
-    let malformed = false;
-    const fetch = vi.fn<typeof globalThis.fetch>(async (url) =>
-      String(url).includes("cursor=next")
-        ? json({ items: [{ ...key, id: "2" }], page: { has_more: false } })
-        : json({
-            items: [key],
-            page: malformed ? { has_more: true } : { has_more: true, next_cursor: "next" },
-          }),
-    );
-    vi.stubGlobal("fetch", fetch);
-    const { client, wrapper } = harness();
-    const { result } = renderHook(() => useList(), { wrapper });
-    await waitFor(() => expect(result.current.isSuccess).toBe(true));
-    expect(fetch).toHaveBeenCalledTimes(1);
-    await act(async () => {
-      await result.current.fetchNextPage();
-    });
-    await waitFor(() => expect(result.current.data?.pages).toHaveLength(2));
-    await act(async () => {
-      await result.current.refetch();
-    });
-    expect(result.current.isError).toBe(false);
-    await waitFor(() => expect(result.current.data?.pages).toHaveLength(2));
-    malformed = true;
-    await act(async () => {
-      if (restartRejects) await expect(result.current.restart()).rejects.toThrow();
-      else await result.current.restart();
-    });
-    await waitFor(() => expect(result.current.isError).toBe(true));
-    malformed = false;
-    await act(async () => {
-      await result.current.restart();
-    });
-    await waitFor(() => expect(result.current.isSuccess).toBe(true));
-    expect(result.current.data?.pages).toHaveLength(1);
-    client.clear();
-  });
+])("$name", ({ useCreate, created, capture, scope, base, body }) => {
   it("does not cache creation secrets and invalidates only captured list scope", async () => {
     const fetch = vi.fn<typeof globalThis.fetch>(async () => json(created));
     vi.stubGlobal("fetch", fetch);

@@ -101,6 +101,11 @@ for a single item does not take the lock.
    withdrawals to that pass, which can compare the whole group.
 2. **Chromaprint with silence edges** (`chromaprint:v5`). Remaining files are
    grouped by library, season, and presentation (edition and audio language).
+   A file whose audio has no language joins the language most episodes of its
+   season and edition have, or the first by name on a tie. Only when no file
+   has a language do the untagged files form a group of their own. An untagged
+   dub with its own theme still matches only its own episodes, but counts in
+   the group's usual intro duration.
    One ffmpeg pass over each file's opening audio (25 percent of the runtime,
    at most ten minutes, with the [late chapter exception](#recap-offsets))
    computes a Chromaprint fingerprint and runs
@@ -499,6 +504,54 @@ tombstone is no marker to clients, as a manual clear is.
   without tail passes ignores the chapters when it checks for a group a
   tail-capable run settled, so changed chapters never let its audio-only
   result replace audio and video credits.
+- These signatures are stored, so the bytes `InputSignature`,
+  `groupInputSignature` and `creditsInputSignature` produce must not change:
+  an upgrade that changes them analyzes every season on every server again.
+  `TestStoredSeasonSignaturesDoNotChange` pins them.
+- The scheduled run takes the seasons no run has tried yet first, then the ones
+  tried longest ago (`ListEpisodeSeasons`), and orders a season's groups of both
+  kinds the same way (`sortGroupJobs`). Before a worker starts on a group it
+  stores the attempt, as a row of `intro_season_analysis_state` under
+  `seasonAttemptHash` instead of an analysis hash. A group that fails, comes due
+  or is cut off on every run therefore goes behind the others, so runs that a
+  restart keeps cutting short still get to every group.
+- An attempt only sets the order. It has its own row because the analysis it
+  repeats can still count elsewhere: a server without tail passes keeps off a
+  group a tail-capable run settled, even once the group's chapters change.
+- A run lists the seasons once, when it starts, so a season added later waits
+  for the next run. The chapter passes over a page record no attempt: a run cut
+  short there leaves the page where it was in the order.
+- The scheduled run records in `marker_season_checks` each season it finds
+  nothing to do in, and does not load that season's files again while the
+  record holds. Finding nothing to do means that every season group's stored
+  analysis stands and no chapter marker in the season failed to write. The
+  record holds a digest of the row versions (`xmin`) of the season's eligible
+  files and of the season states the run reads, so any write to those rows
+  brings the season back, whoever made it: a scan that changed a file, a probe,
+  a marker edit, a rematch, or an unsettled analysis. The digest, the files and
+  the season states are read in one snapshot, so a record never covers rows the
+  run did not check, and a write during the check brings the season back. A
+  season with a `partial` analysis comes back when that analysis stops standing.
+- The chapter rules are code and have no version of their own, so a season
+  check also names the server build, along with the analysis hashes. Each new
+  build checks every season once. A build that cannot be told from another,
+  such as a local one with uncommitted changes and no build date, records
+  nothing and checks every season on every run.
+- Row versions are transaction IDs, which mean nothing in another database
+  cluster. Each record names the transaction that wrote it and holds only while
+  that is its own row version, so one that a restore wrote back does not hold,
+  unless the new cluster happens to load both it and the season's rows under
+  the transaction IDs they had before. Silo's backups leave the records out.
+  Any other write to a record, or deleting it, only costs that season one check.
+- A run's marker kinds, and whether its ffmpeg can fingerprint and run tail
+  passes, select the record, so servers that cover different ones do not
+  replace each other's. A server without Chromaprint reads only chapters, so
+  its record ignores the season states and holds while a season still waits for
+  a comparison elsewhere.
+- Every run still reads the row version of each eligible file. PostgreSQL's
+  table write counters cannot replace that: they lag behind the commit, for as
+  long as the writing session stays in its next transaction, and miss a session
+  that turned `track_counts` off.
 - Algorithm identifiers are stored with each marker. Between two scanner
   results, `markers.scannerAlgorithmPriority` decides which may replace the
   other before confidence is compared. A new identifier needs a rank above the
@@ -842,8 +895,12 @@ playback priority. Admin refresh of a movie analyzes each of its files.
 Providers with contribution enabled receive this server's markers through
 `markers.ContributionService`: a manual save sends the saved kinds at once,
 and the daily "Share detected markers" task (`contribute_markers`) sends the
-scanner intros and credits of episodes and movies, not specials, at or above
-each provider's minimum confidence to providers with automatic sharing on.
+scanner intros and credits of episodes and movies to providers with automatic
+sharing on. It includes only markers at or above each provider's minimum
+confidence and skips specials; its queries also leave out single parts of a
+split movie or episode, including for resends and corrections. `Claim` refuses a
+single part of a split movie or episode for every caller, covering automatic
+sharing, manual saves, and `POST /api/v2/admin/files/{fileId}/contribute`.
 Automatic sharing excludes intro chapters following a leading recap,
 including silence refinements, and all version copies of intros, which
 lack the source file's chapters. The candidate query and submission check
@@ -897,9 +954,8 @@ the file before a save, a new detection, a re-probe, or a metadata change,
 never replaces a newer payload at the provider.
 
 `Claim` and both daily candidate queries use `currentAmendHashSQL`, which
-must hash exactly as `newContributionRow` does; the database contract tests
-`TestContributionStoreAmendResubmitsChangedMarkers` and
-`TestContributionStoreAmendSendsAnUnsentManualCorrection` check that. The
+must hash exactly as `newContributionRow` does; the database contract test
+`TestContributionStoreAmendResubmitsChangedMarkers` checks that. The
 queries offer a marker again when it no longer matches its active claim.
 
 A save's background contribution tries each provider once and never waits,
@@ -932,7 +988,11 @@ manual clear is resent only to a provider that declares `supports_absent`.
 Each resend names one provider, so a run of failures there ends only the
 resend pass, and the scanner passes still run for the other providers. A
 manual marker that never reached `Claim` (the save's server stopped first)
-leaves no row and is not resent.
+leaves no row and is not resent. Because a refused part leaves no row in
+`marker_contributions`, a marker first saved by hand while the file is a part is
+not sent on its own once the file becomes whole. The nightly task offers it only
+if the provider already has a row for that file and kind that still qualifies
+for a resend or correction.
 
 A manual save of a kind whose bounds are both within a second of a marker an
 online or plugin provider supplied, as the user was shown it, may repeat that

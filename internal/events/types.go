@@ -30,6 +30,18 @@ const (
 	// managed device downloads: identifiers and state, never paths, so an
 	// admin:monitor:read key may subscribe.
 	ChannelDownloads EventChannel = "downloads"
+	// ChannelTV carries tv.guide_changed and tv.collections_changed to a
+	// profile-bound connection. What a server publishes on it for those is
+	// a cue for each connection to check its own profile's lineup against,
+	// never a frame: a connection is sent an event only when something its
+	// profile sees changed, and the event carries that profile's lineup
+	// revision and nothing else. It also carries tv.session_ended, which is
+	// published addressed to one profile and forwarded to it as it is.
+	ChannelTV EventChannel = "tv"
+	// ChannelTVAdmin is admin-only, as ChannelDownloads is. It carries
+	// tv.source_updated and tv.capacity_changed: identifiers, never an
+	// address or a credential.
+	ChannelTVAdmin EventChannel = "tv_admin"
 	// ChannelAudiobookshelf carries the Audiobookshelf-compatible Socket.IO
 	// events between API servers (internal/audiobooks/abssocket). Like
 	// ChannelPlugins it is granted to no websocket client, so it is in
@@ -51,6 +63,8 @@ var AllChannels = []EventChannel{
 	ChannelNotifications,
 	ChannelDownloadPreparations,
 	ChannelDownloads,
+	ChannelTV,
+	ChannelTVAdmin,
 }
 
 // ClientChannels is every channel a websocket client may subscribe to: it is
@@ -71,6 +85,8 @@ var ClientChannels = []EventChannel{
 	ChannelNotifications,
 	ChannelDownloadPreparations,
 	ChannelDownloads,
+	ChannelTV,
+	ChannelTVAdmin,
 }
 
 // PlaybackFileItem is the catalog item linked to a playing file. For an
@@ -180,10 +196,4 @@ type EventsEventMessage struct {
 // right after it; see docs/realtime-api.md.
 type EventsAccessChangedMessage struct {
 	Type string `json:"type"`
-}
-
-type EventsErrorMessage struct {
-	Type    string `json:"type"`
-	Code    string `json:"code"`
-	Message string `json:"message"`
 }

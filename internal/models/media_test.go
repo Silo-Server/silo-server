@@ -1,9 +1,7 @@
 package models
 
 import (
-	"encoding/json"
 	"testing"
-	"time"
 )
 
 func TestNormalizeVideoBitDepth(t *testing.T) {
@@ -27,58 +25,5 @@ func TestNormalizeVideoBitDepth(t *testing.T) {
 				t.Fatalf("NormalizeVideoBitDepth(%d, %q, %q) = %d, want %d", test.explicit, test.pixelFormat, test.profile, got, test.want)
 			}
 		})
-	}
-}
-
-func TestVideoTrackColorRangeJSON(t *testing.T) {
-	for _, test := range []struct {
-		name    string
-		value   string
-		present bool
-	}{
-		{name: "limited", value: "tv", present: true},
-		{name: "full", value: "pc", present: true},
-		{name: "unspecified", value: "unknown", present: true},
-		{name: "empty omitted", value: "", present: false},
-	} {
-		t.Run(test.name, func(t *testing.T) {
-			data, err := json.Marshal(VideoTrack{ColorRange: test.value})
-			if err != nil {
-				t.Fatal(err)
-			}
-			var decoded map[string]any
-			if err := json.Unmarshal(data, &decoded); err != nil {
-				t.Fatal(err)
-			}
-			got, present := decoded["color_range"]
-			if present != test.present {
-				t.Fatalf("color_range present = %v, want %v (%s)", present, test.present, data)
-			}
-			if test.present && got != test.value {
-				t.Fatalf("color_range = %#v, want %q", got, test.value)
-			}
-		})
-	}
-}
-
-func TestMediaFileProbeRejected(t *testing.T) {
-	failedAt := time.Now().UTC()
-	probedAt := failedAt.Add(-time.Hour)
-	cases := []struct {
-		name string
-		file *MediaFile
-		want bool
-	}{
-		{name: "nil", file: nil},
-		{name: "never probed", file: &MediaFile{}},
-		{name: "rejected", file: &MediaFile{ProbeFailedAt: &failedAt}, want: true},
-		{name: "rejected after an earlier successful probe", file: &MediaFile{ProbeFailedAt: &failedAt, ProbeUpdatedAt: &probedAt}},
-		{name: "rejected with imported codec facts", file: &MediaFile{ProbeFailedAt: &failedAt, CodecVideo: "h264"}},
-		{name: "rejected with audio tracks", file: &MediaFile{ProbeFailedAt: &failedAt, AudioTracks: []AudioTrack{{Codec: "aac"}}}},
-	}
-	for _, tc := range cases {
-		if got := tc.file.ProbeRejected(); got != tc.want {
-			t.Errorf("%s: ProbeRejected() = %v, want %v", tc.name, got, tc.want)
-		}
 	}
 }

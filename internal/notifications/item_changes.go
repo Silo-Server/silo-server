@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/Silo-Server/silo-server/internal/catalog"
+	"github.com/Silo-Server/silo-server/internal/database/workpoll"
 	evt "github.com/Silo-Server/silo-server/internal/events"
 )
 
@@ -18,9 +19,9 @@ import (
 const (
 	itemChangeBatch         = 32
 	itemChangeDrainInterval = 100 * time.Millisecond
-	// itemChangeIdlePoll is how often a server checks an outbox it found
-	// empty, or that another server drained.
-	itemChangeIdlePoll = time.Second
+	// itemChangePoll is how often a server checks whether the outbox holds
+	// changes, also after another server drained it.
+	itemChangePoll = time.Second
 	// itemChangeRetention drops changes nobody published for a day, such as
 	// those queued while no API server ran.
 	itemChangeRetention = 24 * time.Hour
@@ -68,11 +69,16 @@ type ItemChangeOutbox interface {
 // files_changed changes as catalog.item.changed until ctx ends. They reach
 // administrators on v2 connections only; the metadata_updated events other
 // code publishes keep their audience.
-func (h *Hub) RunItemChangePublisher(ctx context.Context, outbox ItemChangeOutbox) {
+func (h *Hub) RunItemChangePublisher(ctx context.Context, outbox ItemChangeOutbox, queues *workpoll.Poller) {
 	if h == nil || h.inner == nil || outbox == nil {
 		return
 	}
-	timer := time.NewTimer(itemChangeIdlePoll)
+	queued := queues.Watch(workpoll.Queue{
+		Name:    "catalog_item_changes",
+		HasWork: `EXISTS (SELECT 1 FROM catalog_item_change_events)`,
+		Every:   itemChangePoll,
+	})
+	timer := time.NewTimer(itemChangePoll)
 	defer timer.Stop()
 	// Each failure is logged once until the next success, so an outage
 	// draining a backlog ten times a second logs one line.
@@ -81,6 +87,7 @@ func (h *Hub) RunItemChangePublisher(ctx context.Context, outbox ItemChangeOutbo
 		select {
 		case <-ctx.Done():
 			return
+		case <-queued.C:
 		case <-timer.C:
 		}
 		changes, more, err := outbox.Claim(ctx, itemChangeBatch, itemChangeDrainInterval, itemChangeRetention)
@@ -110,7 +117,7 @@ func (h *Hub) RunItemChangePublisher(ctx context.Context, outbox ItemChangeOutbo
 		if more {
 			timer.Reset(itemChangeDrainInterval)
 		} else {
-			timer.Reset(itemChangeIdlePoll)
+			timer.Reset(queued.Interval)
 		}
 	}
 }

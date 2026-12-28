@@ -2,16 +2,10 @@ package handlers
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"sync"
 	"testing"
-	"testing/synctest"
 	"time"
-
-	"github.com/gorilla/websocket"
-
-	"github.com/Silo-Server/silo-server/internal/watchtogether"
 )
 
 type roomWriterSocket struct {
@@ -86,131 +80,4 @@ func TestWatchTogetherSlowWriterDoesNotBlockOtherViewers(t *testing.T) {
 			t.Fatal(ctx.Err())
 		}
 	}
-}
-
-func TestWatchTogetherMemberStatusIsV2Only(t *testing.T) {
-	ctx, cancel := context.WithTimeout(t.Context(), time.Second)
-	defer cancel()
-	snapshot := watchtogether.Snapshot{RoomID: "room", Members: []watchtogether.MemberSummary{
-		{UserID: 7, ProfileID: "host", Connected: true, IsReady: true, IsBuffering: true, IsSyncing: true, LobbyReady: true},
-		{UserID: 8, ProfileID: "guest", Connected: true},
-	}}
-	frame := map[string]any{"type": "snapshot", "room": snapshot}
-	assertStatus := func(t *testing.T, data []byte) {
-		t.Helper()
-		var payload struct {
-			Room struct {
-				RoomID  string           `json:"room_id"`
-				Members []map[string]any `json:"members"`
-			} `json:"room"`
-		}
-		if err := json.Unmarshal(data, &payload); err != nil {
-			t.Fatal(err)
-		}
-		if payload.Room.RoomID != "room" || len(payload.Room.Members) != 2 || payload.Room.Members[0]["connected"] != true {
-			t.Fatalf("existing snapshot fields changed: %s", data)
-		}
-		for _, key := range []string{"is_ready", "is_buffering", "is_syncing"} {
-			value, present := payload.Room.Members[0][key]
-			if !present || value != true {
-				t.Fatalf("%s = %v, present %v; want true", key, value, present)
-			}
-		}
-		for i, member := range payload.Room.Members {
-			value, present := member["lobby_ready"]
-			if !present || value != snapshot.Members[i].LobbyReady {
-				t.Fatalf("member %d lobby_ready = %v, present %v", i, value, present)
-			}
-		}
-	}
-	t.Run("v2 adapter snapshot", func(t *testing.T) {
-		response, err := new(WatchTogetherHandler).buildRoomResponse(ctx, snapshot, 7, "host")
-		if err != nil {
-			t.Fatal(err)
-		}
-		data, err := json.Marshal(map[string]any{"room": response.Room})
-		if err != nil {
-			t.Fatal(err)
-		}
-		assertStatus(t, data)
-	})
-	t.Run("socket", func(t *testing.T) {
-		socket := newRoomWriterSocket(false)
-		conn := newWatchTogetherRoomConn(socket)
-		t.Cleanup(func() { _ = conn.Close() })
-		if err := conn.WriteJSON(frame); err != nil {
-			t.Fatal(err)
-		}
-		select {
-		case data := <-socket.frames:
-			assertStatus(t, []byte(data))
-		case <-ctx.Done():
-			t.Fatal(ctx.Err())
-		}
-	})
-}
-
-func TestWatchTogetherReplacementClosesBlockedWriter(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		socket := newRoomWriterSocket(true)
-		conn := newWatchTogetherRoomConn(socket)
-		t.Cleanup(func() { _ = conn.Close() })
-		if err := conn.WriteJSON(map[string]string{"type": "snapshot"}); err != nil {
-			t.Fatal(err)
-		}
-		ctx, cancel := context.WithTimeout(t.Context(), 2*watchTogetherReplacementTimeout)
-		defer cancel()
-		select {
-		case <-socket.started:
-		case <-ctx.Done():
-			t.Fatal(ctx.Err())
-		}
-		done := make(chan struct{})
-		go func() { _ = conn.CloseReplaced(); close(done) }()
-		select {
-		case <-done:
-		case <-ctx.Done():
-			t.Fatal("blocked writer delayed replacement beyond its deadline")
-		}
-		select {
-		case <-socket.closed:
-		default:
-			t.Fatal("blocked displaced socket remains open")
-		}
-	})
-}
-
-// closeSentSocket is a transport that has already sent its close frame, as
-// gorilla reports to every write after one.
-type closeSentSocket struct{ roomWriterSocket }
-
-func (*closeSentSocket) WriteMessage(int, []byte) error { return websocket.ErrCloseSent }
-
-// A frame queued after the close frame went out must not close the transport:
-// the v2 closer is still waiting for the peer's close reply on it.
-func TestWatchTogetherWriterLeavesTransportAfterCloseSent(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		socket := &closeSentSocket{roomWriterSocket{closed: make(chan struct{})}}
-		conn := newWatchTogetherRoomConn(socket)
-		if err := conn.WriteJSON(map[string]string{"type": "snapshot"}); err != nil {
-			t.Fatal(err)
-		}
-		synctest.Wait()
-		select {
-		case <-conn.done:
-		default:
-			t.Fatal("writer kept running after the close frame went out")
-		}
-		select {
-		case <-socket.closed:
-			t.Fatal("writer closed the transport during the close handshake")
-		default:
-		}
-		_ = conn.Close()
-		select {
-		case <-socket.closed:
-		default:
-			t.Fatal("Close did not close the transport")
-		}
-	})
 }

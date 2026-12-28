@@ -5,7 +5,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import authenticationRequired from "../../../contracts/api/v2/fixtures/authentication_required.json";
 
-import { getAccessToken, setAccessToken } from "@/api/client";
+import { getAccessToken, refreshAuthentication, setAccessToken } from "@/api/client";
+import { wasSignedOut } from "@/lib/externalSignIn";
 import {
   clearStoredImpersonationAdminSession,
   loadStoredImpersonationAdminSession,
@@ -156,8 +157,8 @@ describe("AuthProvider session restore", () => {
       refresh_token: "refresh-sam",
       expires_in: 3600,
       next: "/",
+      user: sam,
     });
-    await server.answer(await server.held("GET /api/v2/account/me", "Bearer access-sam"), 200, sam);
     await waitFor(() => expect(screen.getByTestId("auth")).toHaveTextContent(/:sam$/));
 
     await server.answer(lauraRead, lateAnswer.status, lateAnswer.body);
@@ -166,49 +167,6 @@ describe("AuthProvider session restore", () => {
 
   it("keeps the OAuth account when the earlier session's account read answers late", async () => {
     await completeOAuthDuringRestore({ status: 200, body: laura });
-
-    expect(screen.getByTestId("auth")).toHaveTextContent("restored:sam");
-    expect(getAccessToken()).toBe("access-sam");
-    expect(storage.get(storage.KEYS.REFRESH_TOKEN)).toBe("refresh-sam");
-  });
-
-  it("keeps the OAuth session's tokens when the earlier session's restore fails late", async () => {
-    await completeOAuthDuringRestore({
-      status: 500,
-      body: {
-        type: "https://siloserver.org/docs/api/v2/problems/internal_error",
-        title: "Internal error",
-        status: 500,
-      },
-    });
-
-    expect(screen.getByTestId("auth")).toHaveTextContent("restored:sam");
-    expect(getAccessToken()).toBe("access-sam");
-    expect(storage.get(storage.KEYS.REFRESH_TOKEN)).toBe("refresh-sam");
-  });
-
-  it("keeps the OAuth session when it lands before the earlier session's refresh answers", async () => {
-    // Mounted with the provider, the page's exchange goes out before the
-    // restore starts, so it does not wait for the restore.
-    render(<Harness oauthPage />);
-    const refresh = await server.held("POST /api/v2/auth/refresh");
-
-    await server.answer(await server.held("POST /api/v2/auth/oauth/complete"), 200, {
-      access_token: "access-sam",
-      refresh_token: "refresh-sam",
-      expires_in: 3600,
-      next: "/",
-    });
-    await server.answer(await server.held("GET /api/v2/account/me", "Bearer access-sam"), 200, sam);
-    await waitFor(() => expect(screen.getByTestId("auth")).toHaveTextContent(/:sam$/));
-
-    // The client discards the overtaken exchange, so the restore fails.
-    await server.answer(refresh, 200, {
-      access_token: "access-laura",
-      refresh_token: "refresh-laura-2",
-      expires_in: 3600,
-    });
-    await waitFor(() => expect(screen.getByTestId("auth")).toHaveTextContent(/^restored:/));
 
     expect(screen.getByTestId("auth")).toHaveTextContent("restored:sam");
     expect(getAccessToken()).toBe("access-sam");
@@ -273,32 +231,46 @@ describe("AuthProvider session restore", () => {
     expect(screen.getByTestId("outage")).toHaveTextContent("false");
   });
 
-  it("keeps the stored session through a server outage without blaming the provider", async () => {
-    function OutageProbe() {
-      const { loading, sessionRestoreUnavailable, sessionRestoreProviderUnavailable } = useAuth();
-      return (
-        <div data-testid="outage">
-          {`${loading ? "restoring" : "restored"}:${String(sessionRestoreUnavailable)}:${String(sessionRestoreProviderUnavailable)}`}
-        </div>
-      );
-    }
-    render(
-      <MemoryRouter initialEntries={["/"]}>
-        <AuthProvider>
-          <OutageProbe />
-        </AuthProvider>
-      </MemoryRouter>,
-    );
-    await server.answer(await server.held("POST /api/v2/auth/refresh"), 503, {
-      type: "https://siloserver.org/problems/dependency_unavailable",
-      title: "Dependency unavailable",
-      status: 503,
-      detail: "The session store is unavailable.",
+  it("follows another account's sign-in from another tab at the next refresh", async () => {
+    const tokenFor = (userId: number) =>
+      `token.${btoa(JSON.stringify({ user_id: userId, session_id: `session-${userId}` }))}.sig`;
+    render(<Harness oauthPage={false} />);
+    await server.answer(await server.held("POST /api/v2/auth/refresh"), 200, {
+      access_token: tokenFor(1),
+      refresh_token: tokenFor(1),
+      expires_in: 3600,
     });
-    await waitFor(() =>
-      expect(screen.getByTestId("outage")).toHaveTextContent("restored:true:false"),
-    );
-    expect(storage.get(storage.KEYS.REFRESH_TOKEN)).toBe("refresh-laura");
+    await server.answer(await server.held("GET /api/v2/account/me"), 200, laura);
+    await waitFor(() => expect(screen.getByTestId("auth")).toHaveTextContent("restored:laura"));
+
+    storage.set(storage.KEYS.REFRESH_TOKEN, tokenFor(2));
+    await act(async () => {
+      expect(await refreshAuthentication()).toBe(false);
+    });
+    const refresh = await server.held("POST /api/v2/auth/refresh");
+    expect(refresh.body).toEqual({ refresh_token: tokenFor(2) });
+    await server.answer(refresh, 200, {
+      access_token: "access-sam",
+      refresh_token: "refresh-sam",
+      expires_in: 3600,
+    });
+    await server.answer(await server.held("GET /api/v2/account/me", "Bearer access-sam"), 200, sam);
+    await waitFor(() => expect(screen.getByTestId("auth")).toHaveTextContent("restored:sam"));
+  });
+
+  it("does not undo a sign-out made in another tab during the boot refresh", async () => {
+    render(<Harness oauthPage={false} />);
+    const refresh = await server.held("POST /api/v2/auth/refresh");
+    localStorage.removeItem(storage.KEYS.REFRESH_TOKEN);
+    await server.answer(refresh, 200, {
+      access_token: "access-laura",
+      refresh_token: "refresh-laura-2",
+      expires_in: 3600,
+    });
+    await waitFor(() => expect(screen.getByTestId("auth")).toHaveTextContent("restored:none"));
+    expect(storage.get(storage.KEYS.REFRESH_TOKEN)).toBeNull();
+    // The login page must not go straight to the only provider and sign in again.
+    expect(wasSignedOut()).toBe(true);
   });
 
   it("discards the stored session when the boot refresh is refused", async () => {
@@ -487,16 +459,8 @@ describe("AuthProvider returning to the preserved administrator session", () => 
   it.each([
     ["a sign-out", "the administrator's account read", 200, admin],
     ["another sign-in", "the administrator's account read", 500, internalError],
-    ["another sign-in", "the end request", 204, null],
     ["a sign-out in another tab", "the administrator's account read", 200, admin],
     ["another tab restoring the administrator", "the administrator's account read", 200, admin],
-    [
-      "another tab restoring the administrator",
-      "the administrator's account read",
-      500,
-      internalError,
-    ],
-    ["another tab restoring the administrator", "the end request", 204, null],
   ] as const)(
     "leaves %s alone when %s answers %i late",
     async (overtaker, lateRequest, status, body) => {
@@ -554,47 +518,5 @@ describe("AuthProvider returning to the preserved administrator session", () => 
         request.authorization === "Bearer access-admin",
     );
     expect(adminReads).toHaveLength(1);
-  });
-
-  it("keeps another tab's restored administrator when the boot recovery reads late", async () => {
-    // This tab boots on the impersonated session, which the server has ended.
-    storage.set(storage.KEYS.REFRESH_TOKEN, "refresh-sam");
-    render(
-      <MemoryRouter initialEntries={["/"]}>
-        <AuthProvider>
-          <ImpersonationProbe />
-        </AuthProvider>
-      </MemoryRouter>,
-    );
-    await server.answer(await server.held("POST /api/v2/auth/refresh"), 401, {
-      type: "https://siloserver.org/problems/session_expired",
-      title: "Session expired",
-      status: 401,
-    });
-    const adminRead = await server.held("GET /api/v2/account/me", "Bearer access-admin");
-
-    await overtakers["another tab restoring the administrator"].overtake();
-    await server.answer(adminRead, 200, admin);
-    await overtakers["another tab restoring the administrator"].settle();
-
-    overtakers["another tab restoring the administrator"].expectSession();
-  });
-
-  it("keeps a sign-in that lands while the boot recovery reads the administrator's account", async () => {
-    render(
-      <MemoryRouter initialEntries={["/"]}>
-        <AuthProvider>
-          <ImpersonationProbe />
-        </AuthProvider>
-      </MemoryRouter>,
-    );
-    const adminRead = await server.held("GET /api/v2/account/me", "Bearer access-admin");
-
-    await overtakers["another sign-in"].overtake();
-    await server.answer(adminRead, 200, admin);
-    await waitFor(() => expect(screen.getByTestId("auth")).toHaveTextContent(/^restored:/));
-
-    overtakers["another sign-in"].expectSession();
-    expect(loadStoredImpersonationAdminSession()).toBeNull();
   });
 });

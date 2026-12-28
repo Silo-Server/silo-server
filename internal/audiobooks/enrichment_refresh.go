@@ -280,7 +280,7 @@ func (e *Enricher) refreshMatched(ctx context.Context, item enrichmentItemRow) e
 	if err := e.persist(ctx, item, match.ids, match.metadata); err != nil {
 		return fmt.Errorf("persisting refreshed audiobook %s: %w", item.ContentID, err)
 	}
-	e.enqueueRemoteArtwork(ctx, item.ContentID, match.metadata)
+	audiobookKind.EnqueueArtwork(ctx, e.imageCacheJobs, item.ContentID, match.metadata)
 	slog.InfoContext(ctx, "audiobook enrichment: refreshed matched record", "component", "audiobooks",
 		"content_id", item.ContentID)
 	return nil

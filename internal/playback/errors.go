@@ -27,7 +27,9 @@ var (
 	// found.
 	ErrPastEndOfStream = fmt.Errorf("past the end of the stream: %w", ErrSegmentNotFound)
 	// ErrManifestQueryTooLong rejects a playlist request whose query is longer
-	// than maxManifestQueryBytes.
+	// than maxManifestQueryBytes, or would make the playlist larger than
+	// maxManifestBytes. Retrying the request or moving the transcode cannot
+	// help: answer a 400.
 	ErrManifestQueryTooLong = errors.New("playlist request query too long")
 	// ErrToneMapSourceValidationUnavailable reports that the executor could not
 	// freshly probe the source metadata needed to validate a tone-map recipe.

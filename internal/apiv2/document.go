@@ -158,8 +158,8 @@ func documentDeclaration(op *Operation, input reflect.Type) {
 // profileHeaderFor documents X-Profile-Id for one profile-resolving
 // operation, structured or raw: the class's rule (profileHeaderParam), with
 // a profile-optional operation documented as optional, the household rule on
-// an operation that runs the household profile gate, and the Apple push
-// display operation's token exception.
+// an operation that runs the household profile gate, and exceptions for the
+// Apple push display token and the profile-specific server invitation.
 func profileHeaderFor(op *Operation) *huma.Param {
 	class := op.Class
 	if op.ProfileOptional {
@@ -172,6 +172,10 @@ func profileHeaderFor(op *Operation) *huma.Param {
 	if op.OperationID == notificationApplePushDisplayOperation {
 		profile.Required = false
 		profile.Description = "Required for access tokens and API keys. Display tokens bind the profile from their claims and ignore this header; a display token is accepted only by this operation."
+	}
+	if op.OperationID == opAdminWrappedInvitation {
+		profile.Required = true
+		profile.Description = "Verified primary profile ID of the authenticated admin account"
 	}
 	return profile
 }
@@ -462,7 +466,7 @@ func resolvesProfile(class Class) bool {
 // X-Profile-Id before the handler runs); a service-backed handler adds 503
 // (its service is not wired); every gated class adds 401, 429 and 503 (a
 // gate the wiring lacks fails closed); an operation naming a rate-limit
-// bucket adds 429 on any class, public included (gateChain runs its
+// bucket adds 429 on any class, public included (buildGateChain runs its
 // limiter); a class that resolves a profile or a demo-restricted mutation
 // adds 403; a guarded mutation adds 412 and 428; a conditional read adds
 // 304; a create-only PUT adds 412. Statuses an operation produces on its own
@@ -564,6 +568,29 @@ func registerAll(reg *Registry) {
 	registerWatchTogetherMemberState(reg)
 	registerWatchTogetherPicker(reg)
 	registerWatchTogetherCapabilities(reg)
+	registerTVCapabilities(reg)
+	registerAdminTVSettings(reg)
+	registerTVCollections(reg)
+	registerTVGroups(reg)
+	registerTVChannels(reg)
+	registerTVGuide(reg)
+	registerTVOnNow(reg)
+	registerTVPrograms(reg)
+	registerTVTune(reg)
+	registerTVLive(reg)
+	registerTVLiveDelivery(reg)
+	registerTVChannelLogos(reg)
+	registerTVProgramImages(reg)
+	registerTVFavorites(reg)
+	registerTVHomeRows(reg)
+	registerTVHiddenCollections(reg)
+	registerAdminTVChannels(reg)
+	registerAdminTVSchedule(reg)
+	registerAdminTVCollections(reg)
+	registerAdminTVAccess(reg)
+	registerAdminTVSchedulePreview(reg)
+	registerAdminTVBuilder(reg)
+	registerAdminTVLive(reg)
 	registerWatchTogetherCreate(reg)
 	registerWatchTogetherSocket(reg)
 	registerOrderedAndroidPush(reg)
@@ -800,9 +827,11 @@ func registerAll(reg *Registry) {
 	registerAdminPlaybackCommands(reg)
 	registerAdminPlaybackTerminate(reg)
 	registerAdminNodeSessions(reg)
+	registerAdminMediaTransfers(reg)
 	registerUserLibraries(reg)
 	registerPolicyCapability(reg)
 	registerArtwork(reg)
+	registerPresetAvatars(reg)
 	registerItemPosters(reg)
 	registerAdminRequestPoster(reg)
 	registerBranding(reg)
@@ -818,6 +847,7 @@ func registerAll(reg *Registry) {
 	registerWatchlist(reg)
 	registerWatchlistTitles(reg)
 	registerWatch(reg)
+	registerWatchCompanion(reg)
 	registerWatchTrickplay(reg)
 	registerAdminTrickplay(reg)
 	registerOpenAPIDocument(reg)

@@ -19,6 +19,7 @@ import (
 	"golang.org/x/sync/singleflight"
 
 	"github.com/Silo-Server/silo-server/internal/access"
+	"github.com/Silo-Server/silo-server/internal/cache"
 	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/contentid"
 	evt "github.com/Silo-Server/silo-server/internal/events"
@@ -301,6 +302,26 @@ func InvalidateResolvedListCache() {
 // safe to call for every catalog event, and more than once for one event.
 func NoteResolvedListCatalogChange() {
 	resolvedListCatalogRevision.Add(1)
+}
+
+// ObserveCatalogPublishes tracks local catalog changes. Without Redis it also
+// schedules the Recently Added refresh normally triggered by the subscriber.
+func ObserveCatalogPublishes(bus *cache.ObservedEventBus) {
+	// Redis sends the publisher its own scan completion. Invalidating here
+	// too would schedule a second refresh at the end of the coalescing window.
+	_, localOnly := bus.EventBus.(*cache.NoopEventBus)
+	bus.ObservePublishes(func(channel string, event cache.Event) {
+		if channel != cache.ChannelCatalog {
+			return
+		}
+		if localOnly && event.Type == cache.EventScanComplete {
+			InvalidateResolvedListCache()
+			return
+		}
+		if event.Type == cache.EventScanComplete || event.Type == cache.EventMetadataUpdated {
+			NoteResolvedListCatalogChange()
+		}
+	})
 }
 
 // WatchCatalogEvents calls NoteResolvedListCatalogChange for every catalog
@@ -816,8 +837,11 @@ func resolvedListCacheKey(resolved ResolvedSection, libraryID *int, libraryIDs [
 // the list in season, so the row changes with the season rather than showing
 // the last season's titles until the entry expires. An anniversaries row's key
 // carries the month its titles were picked for, for the same reason.
-func (f *Fetcher) resolvedListKey(ctx context.Context, resolved ResolvedSection, libraryID *int, libraryIDs []int, filter catalog.AccessFilter) (string, error) {
-	key := resolvedListCacheKey(resolved, libraryID, libraryIDs, filter)
+//
+// shared is false for a library collection row that hides watched titles: its
+// items depend on the viewing profile, so it must not be cached for others.
+func (f *Fetcher) resolvedListKey(ctx context.Context, resolved ResolvedSection, libraryID *int, libraryIDs []int, filter catalog.AccessFilter) (key string, shared bool, err error) {
+	key = resolvedListCacheKey(resolved, libraryID, libraryIDs, filter)
 	if dailyMixSectionTypes[resolved.SectionType] {
 		key += "|day=" + strconv.FormatInt(dailyMixDay(f.now()), 10)
 	}
@@ -829,17 +853,17 @@ func (f *Fetcher) resolvedListKey(ctx context.Context, resolved ResolvedSection,
 		key += "|month=" + f.now().Format("2006-01")
 	}
 	if resolved.SectionType != SectionCollection || f.CollectionRepo == nil {
-		return key, nil
+		return key, true, nil
 	}
 	collectionID := strings.TrimSpace(ParseCollectionConfig(resolved.Config).LibraryCollectionID)
 	if collectionID == "" {
-		return key, nil
+		return key, true, nil
 	}
-	revision, err := f.CollectionRepo.CollectionRevision(ctx, collectionID)
+	revision, hideWatched, err := f.CollectionRepo.CollectionRowState(ctx, collectionID)
 	if err != nil {
-		return "", fmt.Errorf("loading library collection revision: %w", err)
+		return "", false, fmt.Errorf("loading library collection revision: %w", err)
 	}
-	return key + "|collection_revision=" + strconv.FormatInt(revision, 10), nil
+	return key + "|collection_revision=" + strconv.FormatInt(revision, 10), !hideWatched, nil
 }
 
 func hashSectionConfig(config json.RawMessage) string {

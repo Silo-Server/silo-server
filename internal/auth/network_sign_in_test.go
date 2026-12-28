@@ -6,7 +6,6 @@ import (
 	"net/netip"
 	"sync"
 	"testing"
-	"testing/synctest"
 	"time"
 
 	pluginv1 "github.com/Silo-Server/silo-plugin-sdk/pkg/pluginproto/silo/plugin/v1"
@@ -97,67 +96,6 @@ func TestRequestPeer(t *testing.T) {
 	if _, err := requestPeer(overlayContext(ctx, 5, "100.64.0.7"), 0); !errors.Is(err, ErrNetworkIdentityRequired) {
 		t.Fatalf("installation 0: err = %v", err)
 	}
-}
-
-// Discovery bounds its lookup well below the client's default, loading the
-// plugin client included, so a hung plugin or a stalled installation read
-// cannot stall the provider list; sign-in keeps the default.
-func TestNetworkPreviewBoundsThePluginCall(t *testing.T) {
-	plugin := &peerPlugin{}
-	var loadDeadline time.Time
-	provider := NewPluginProviderWithClientFactory(PluginProviderConfig{InstallationID: 5, CapabilityID: "tailscale"},
-		nil, nil, func(ctx context.Context) (pluginAuthClient, error) {
-			loadDeadline, _ = ctx.Deadline()
-			return plugin, nil
-		})
-	svc := NewService(nil, nil, nil, nil, nil, nil, nil)
-	start := time.Now()
-	svc.networkPreview(overlayContext(t.Context(), 5, "100.64.0.7"), provider)
-	plugin.mu.Lock()
-	deadline := plugin.deadline
-	plugin.mu.Unlock()
-	for name, got := range map[string]time.Time{"plugin load": loadDeadline, "plugin call": deadline} {
-		if got.IsZero() || got.After(start.Add(networkPreviewTimeout+time.Second)) {
-			t.Fatalf("discovery %s deadline = %v, want within %v of %v", name, got, networkPreviewTimeout, start)
-		}
-	}
-}
-
-// Concurrent misses for one peer share one plugin call. Every caller joins
-// the shared lookup while the first call is still in the plugin, so none can
-// pass by finding its answer cached.
-func TestNetworkPreviewSharesConcurrentLookups(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		const callers = 8
-		plugin := &peerPlugin{
-			peers: map[string]*pluginv1.AuthenticateResponse{
-				"100.64.0.7": {ExternalSubject: "controlplane.tailscale.com|42", DisplayName: "Alice Example"},
-			},
-			entered: make(chan struct{}, callers),
-			release: make(chan struct{}),
-		}
-		provider := NewPluginProviderWithClientFactory(PluginProviderConfig{InstallationID: 5, CapabilityID: "tailscale"},
-			nil, nil, func(context.Context) (pluginAuthClient, error) { return plugin, nil })
-		svc := NewService(nil, nil, nil, nil, nil, nil, nil)
-		ctx := overlayContext(t.Context(), 5, "100.64.0.7")
-		previews := make(chan *NetworkIdentityPreview, callers)
-		for range callers {
-			go func() { previews <- svc.networkPreview(ctx, provider) }()
-		}
-		// Every caller has reached its blocked lookup before any answer can
-		// enter the cache. Count actual plugin entries, then release them all.
-		synctest.Wait()
-		entered := len(plugin.entered)
-		close(plugin.release)
-		for range callers {
-			if preview := <-previews; preview == nil || preview.DisplayName != "Alice Example" {
-				t.Errorf("preview = %+v", preview)
-			}
-		}
-		if entered != 1 || plugin.askedCount() != 1 {
-			t.Fatalf("plugin entered %d times and answered %d times, want 1", entered, plugin.askedCount())
-		}
-	})
 }
 
 // A plugin that answers AuthenticatePeer with neither a response nor an

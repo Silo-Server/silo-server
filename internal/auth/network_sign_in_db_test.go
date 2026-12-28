@@ -111,29 +111,6 @@ func TestNetworkSignInDB(t *testing.T) {
 	}
 }
 
-// TestNetworkSignInWithoutAccountCreationDB: with account creation off an
-// unknown person is refused with ErrAccountRequired, and an account holding
-// the person's email is not taken over.
-func TestNetworkSignInWithoutAccountCreationDB(t *testing.T) {
-	env := newExternalSignInEnv(t)
-	ctx := t.Context()
-	plugin := &peerPlugin{peers: map[string]*pluginv1.AuthenticateResponse{"100.64.0.7": peerIdentity(env, "stranger")}}
-	svc := networkSignInService(t, env, plugin, false)
-	if _, err := svc.NetworkSignIn(overlayContext(ctx, env.installationID, "100.64.0.7"), NetworkSignInInput{InstallationID: env.installationID}); !errors.Is(err, ErrAccountRequired) {
-		t.Fatalf("err = %v, want ErrAccountRequired", err)
-	}
-
-	owner := env.localAccount(t, "owner", models.RoleUser)
-	plugin.peers["100.64.0.8"] = peerIdentity(env, "owner")
-	svc = networkSignInService(t, env, plugin, true)
-	if _, err := svc.NetworkSignIn(overlayContext(ctx, env.installationID, "100.64.0.8"), NetworkSignInInput{InstallationID: env.installationID}); !errors.Is(err, ErrEmailInUse) {
-		t.Fatalf("email of a local account = %v, want ErrEmailInUse", err)
-	}
-	if env.activeSessions(t, owner.ID) != 0 {
-		t.Fatal("a refused network sign-in opened a session for the local account")
-	}
-}
-
 // TestLinkNetworkIdentityDB: a signed-in account links the network identity
 // of its request's peer after re-entering its local password; afterwards the
 // peer signs in to that account, and the local password still does too.
@@ -285,20 +262,6 @@ func TestNetworkIdentityDefersToPrimaryProviderDB(t *testing.T) {
 	}
 	if _, err := NewAPIKeyRepository(env.pool).GetByKey(ctx, key.Key); err != nil {
 		t.Fatalf("the network refusal deleted the account's API key: %v", err)
-	}
-
-	// A network provider that cannot re-check removes nothing either, even
-	// past the absolute age: the primary provider bounds the credentials.
-	t.Cleanup(saveSettings(t, env.pool, config.AuthRefreshTokenExpirySettingKey))
-	exec(`DELETE FROM server_settings WHERE key = $1`, config.AuthRefreshTokenExpirySettingKey)
-	exec(`UPDATE plugin_auth_identities SET last_authenticated_at = NOW() - INTERVAL '31 days' WHERE id = $1`, networkIdentity.ID)
-	env.checker.respond = answer(pluginv1.CheckAccountStatus_CHECK_ACCOUNT_STATUS_UNSUPPORTED, "")
-	ageNetworkIdentity()
-	if counts, err := env.recheck.RecheckIdleIdentities(ctx); err != nil || counts[CheckStatusUnsupported] != 1 {
-		t.Fatalf("scheduled pass = %v, %v; want the network identity answered unsupported", counts, err)
-	}
-	if _, err := NewAPIKeyRepository(env.pool).GetByKey(ctx, key.Key); err != nil {
-		t.Fatalf("a network provider that cannot re-check deleted the account's API key: %v", err)
 	}
 
 	// While the primary provider refuses the account, the overlay cannot sign

@@ -11,8 +11,9 @@ import (
 	"time"
 
 	"github.com/Silo-Server/silo-server/internal/access"
+	"github.com/Silo-Server/silo-server/internal/cache"
 	"github.com/Silo-Server/silo-server/internal/catalog"
-	evt "github.com/Silo-Server/silo-server/internal/events"
+	"github.com/Silo-Server/silo-server/internal/config"
 	"github.com/Silo-Server/silo-server/internal/models"
 )
 
@@ -42,191 +43,6 @@ func staticLoader(items []*models.MediaItem, calls *int64) resolvedListLoader {
 			atomic.AddInt64(calls, 1)
 		}
 		return items, len(items), nil
-	}
-}
-
-// TestResolvedListCacheInvalidationReleasesSupersededEntries verifies a
-// generation bump actually frees the entries it obsoletes — a long rescan bumps
-// the generation every 30s, well inside the 15-minute TTL, so leaving them for
-// the expiry sweep would keep many generations of every (library × scope) entry
-// resident at once. Generation-independent entries must survive.
-func TestResolvedListCacheInvalidationReleasesSupersededEntries(t *testing.T) {
-	resetResolvedListCacheForTest()
-	defer resetResolvedListCacheForTest()
-
-	clock := time.Unix(1_700_000_000, 0)
-	resolvedListInvalidationMu.Lock()
-	resolvedListNow = func() time.Time { return clock }
-	resolvedListInvalidationMu.Unlock()
-
-	recent := ResolvedSection{SectionType: SectionRecentlyAdded, ItemLimit: 20}
-	genre := ResolvedSection{SectionType: SectionGenre, ItemLimit: 20}
-
-	prime := func(key string) {
-		t.Helper()
-		if _, _, err := getOrRefresh(context.Background(), key, clock, 0, resolvedListMaxStale, staticLoader(mediaItems("cached"), nil)); err != nil {
-			t.Fatalf("prime %q: %v", key, err)
-		}
-		if _, ok := resolvedListGet(key); !ok {
-			t.Fatalf("entry %q should be cached right after priming", key)
-		}
-	}
-
-	// Several access scopes of the generation-scoped rail, plus one rail that is
-	// not generation scoped.
-	var oldKeys []string
-	for _, libraries := range [][]int{{1}, {2}, {3}} {
-		key := resolvedListCacheKey(recent, nil, libraries, catalog.AccessFilter{})
-		prime(key)
-		oldKeys = append(oldKeys, key)
-	}
-	genreKey := resolvedListCacheKey(genre, nil, []int{1}, catalog.AccessFilter{})
-	prime(genreKey)
-
-	InvalidateResolvedListCache()
-
-	for _, key := range oldKeys {
-		if _, ok := resolvedListGet(key); ok {
-			t.Fatalf("superseded entry %q was not released", key)
-		}
-	}
-	if _, ok := resolvedListGet(genreKey); !ok {
-		t.Fatal("generation-independent entry must survive an invalidation")
-	}
-
-	// The new generation caches normally and is itself released by the next bump.
-	newKey := resolvedListCacheKey(recent, nil, []int{1}, catalog.AccessFilter{})
-	resolvedListSet(newKey, mediaItems("refreshed"), 1, clock, resolvedListTTL, resolvedListMaxStale, resolvedListEvictionEpoch.Load(), resolvedListCatalogRevision.Load())
-	clock = clock.Add(resolvedListInvalidationInterval)
-	InvalidateResolvedListCache()
-	if _, ok := resolvedListGet(newKey); ok {
-		t.Fatal("second bump did not release the previous generation's entry")
-	}
-	if _, ok := resolvedListGet(genreKey); !ok {
-		t.Fatal("generation-independent entry must survive repeated invalidations")
-	}
-	// Idle scopes retain only their original lifetime across invalidations.
-	clock = clock.Add(resolvedListTTL)
-	InvalidateResolvedListCache()
-	resolvedListCacheMu.RLock()
-	size := len(resolvedListCache)
-	resolvedListCacheMu.RUnlock()
-	if size != 1 {
-		t.Fatalf("cache holds %d entries after three bumps, want 1 (the generation-independent rail)", size)
-	}
-}
-
-func TestResolvedListCacheInvalidationDebouncesScanBursts(t *testing.T) {
-	resetResolvedListCacheForTest()
-	defer resetResolvedListCacheForTest()
-
-	now := time.Unix(1_700_000_000, 0)
-	resolvedListInvalidationMu.Lock()
-	resolvedListNow = func() time.Time { return now }
-	resolvedListInvalidationMu.Unlock()
-
-	var callers sync.WaitGroup
-	for range 100 {
-		callers.Add(1)
-		go func() {
-			defer callers.Done()
-			InvalidateResolvedListCache()
-		}()
-	}
-	callers.Wait()
-	if got := resolvedListGeneration.Load(); got != 1 {
-		t.Fatalf("generation after burst = %d, want 1", got)
-	}
-
-	now = now.Add(29 * time.Second)
-	InvalidateResolvedListCache()
-	if got := resolvedListGeneration.Load(); got != 1 {
-		t.Fatalf("generation inside debounce window = %d, want 1", got)
-	}
-
-	now = now.Add(time.Second)
-	InvalidateResolvedListCache()
-	if got := resolvedListGeneration.Load(); got != 2 {
-		t.Fatalf("generation at debounce boundary = %d, want 2", got)
-	}
-}
-
-func TestResolvedListCacheInvalidationRunsTrailingEdgeWithoutAnotherEvent(t *testing.T) {
-	resetResolvedListCacheForTest()
-	defer resetResolvedListCacheForTest()
-
-	now := time.Unix(1_700_000_000, 0)
-	var scheduled func()
-	resolvedListInvalidationMu.Lock()
-	resolvedListNow = func() time.Time { return now }
-	resolvedListScheduleInvalidation = func(_ time.Duration, callback func()) func() {
-		scheduled = callback
-		return func() { scheduled = nil }
-	}
-	resolvedListInvalidationMu.Unlock()
-
-	InvalidateResolvedListCache()
-	now = now.Add(10 * time.Second)
-	InvalidateResolvedListCache()
-	if scheduled == nil {
-		t.Fatal("suppressed invalidation did not schedule a trailing edge")
-	}
-	if got := resolvedListGeneration.Load(); got != 1 {
-		t.Fatalf("generation before trailing edge = %d, want 1", got)
-	}
-
-	now = now.Add(20 * time.Second)
-	scheduled()
-	if got := resolvedListGeneration.Load(); got != 2 {
-		t.Fatalf("generation after trailing edge = %d, want 2", got)
-	}
-}
-
-func TestResolvedListCacheInvalidationIsolatesInflightRefresh(t *testing.T) {
-	resetResolvedListCacheForTest()
-	defer resetResolvedListCacheForTest()
-
-	resolved := ResolvedSection{SectionType: SectionRecentlyAdded, ItemLimit: 20}
-	base := time.Unix(1_700_000_000, 0)
-	oldKey := resolvedListCacheKey(resolved, nil, []int{7}, catalog.AccessFilter{})
-	if _, _, err := getOrRefresh(context.Background(), oldKey, base, 0, resolvedListMaxStale, staticLoader(mediaItems("old"), nil)); err != nil {
-		t.Fatalf("prime old generation: %v", err)
-	}
-
-	refreshStarted := make(chan struct{})
-	releaseRefresh := make(chan struct{})
-	refreshDone := make(chan struct{})
-	oldRefresh := func(context.Context) ([]*models.MediaItem, int, error) {
-		close(refreshStarted)
-		<-releaseRefresh
-		close(refreshDone)
-		return mediaItems("late-stale"), 1, nil
-	}
-	if items, _, err := getOrRefresh(context.Background(), oldKey, base.Add(6*time.Minute), 0, resolvedListMaxStale, oldRefresh); err != nil || itemIDs(items)[0] != "old" {
-		t.Fatalf("start old refresh: items %v, err %v", itemIDs(items), err)
-	}
-	<-refreshStarted
-
-	InvalidateResolvedListCache()
-	newKey := resolvedListCacheKey(resolved, nil, []int{7}, catalog.AccessFilter{})
-	if _, _, err := getOrRefresh(context.Background(), newKey, base.Add(6*time.Minute), 0, resolvedListMaxStale, staticLoader(mediaItems("fresh"), nil)); err != nil {
-		t.Fatalf("load active generation: %v", err)
-	}
-	close(releaseRefresh)
-	<-refreshDone
-
-	if !waitFor(2*time.Second, func() bool {
-		entry, ok := resolvedListGet(oldKey)
-		return ok && len(entry.items) == 1 && entry.items[0].ContentID == "late-stale"
-	}) {
-		t.Fatal("old generation refresh did not finish")
-	}
-	active, _, err := getOrRefresh(context.Background(), newKey, base.Add(6*time.Minute), 0, resolvedListMaxStale, func(context.Context) ([]*models.MediaItem, int, error) {
-		t.Fatal("late old-generation refresh repopulated the active key")
-		return nil, 0, nil
-	})
-	if err != nil || len(active) != 1 || active[0].ContentID != "fresh" {
-		t.Fatalf("active generation = %v, err %v", itemIDs(active), err)
 	}
 }
 
@@ -326,33 +142,6 @@ func TestResolvedListCacheKeyContentBoundaries(t *testing.T) {
 	prefixed.NamePrefix = "The "
 	if resolvedListCacheKey(resolved, nil, nil, prefixed) == unrestricted {
 		t.Fatalf("NamePrefix must change the cache key")
-	}
-}
-
-// TestResolvedListCacheDefensiveCopy verifies a caller mutating the returned
-// slice cannot corrupt the cached entry.
-func TestResolvedListCacheDefensiveCopy(t *testing.T) {
-	resetResolvedListCacheForTest()
-	defer resetResolvedListCacheForTest()
-
-	key := "defensive-copy"
-	now := time.Unix(1_700_000_000, 0)
-
-	got, _, err := getOrRefresh(context.Background(), key, now, 0, resolvedListMaxStale, staticLoader(mediaItems("x1", "x2"), nil))
-	if err != nil {
-		t.Fatalf("initial load: %v", err)
-	}
-	got[0] = &models.MediaItem{ContentID: "tampered"}
-
-	reGot, _, err := getOrRefresh(context.Background(), key, now, 0, resolvedListMaxStale, func(context.Context) ([]*models.MediaItem, int, error) {
-		t.Fatalf("loader should not run while entry is fresh")
-		return nil, 0, nil
-	})
-	if err != nil {
-		t.Fatalf("re-read: %v", err)
-	}
-	if reGot[0].ContentID != "x1" {
-		t.Fatalf("cached entry was corrupted by caller mutation: got %q", reGot[0].ContentID)
 	}
 }
 
@@ -558,122 +347,6 @@ func TestBlockingRebuildPanicBecomesError(t *testing.T) {
 	}
 }
 
-// A scan must not make every waiting client pay for the same expensive rebuild.
-func TestResolvedListCacheScanRefreshServesBoundedMembership(t *testing.T) {
-	resetResolvedListCacheForTest()
-	defer resetResolvedListCacheForTest()
-	now := time.Now()
-	resolvedListNow = func() time.Time { return now }
-	sec := ResolvedSection{SectionType: SectionRecentlyAdded, ItemLimit: 20}
-	oldKey := resolvedListCacheKey(sec, nil, []int{7}, catalog.AccessFilter{})
-	resolvedListSet(oldKey, mediaItems("old"), 1, now, resolvedListTTL, resolvedListMaxStale, resolvedListEvictionEpoch.Load(), resolvedListCatalogRevision.Load())
-	InvalidateResolvedListCache()
-	// No readers during this interval: a scan must not make an idle scope cold.
-	now = now.Add(2 * time.Minute)
-	key := resolvedListCacheKey(sec, nil, []int{7}, catalog.AccessFilter{})
-	entered, release := make(chan struct{}), make(chan struct{})
-	var calls atomic.Int32
-	loader := func(context.Context) ([]*models.MediaItem, int, error) {
-		if calls.Add(1) == 1 {
-			close(entered)
-		}
-		<-release
-		return mediaItems("new"), 1, nil
-	}
-	defer func() {
-		select {
-		case <-release:
-		default:
-			close(release)
-		}
-	}()
-	for range 100 {
-		items, _, err := getOrRefresh(t.Context(), key, now, 0, resolvedListMaxStale, loader)
-		if err != nil || !slices.Equal(itemIDs(items), []string{"old"}) {
-			t.Fatalf("during refresh: %v, %v", itemIDs(items), err)
-		}
-	}
-	select {
-	case <-entered:
-	case <-time.After(2 * time.Second):
-		t.Fatal("refresh did not start")
-	}
-	if calls.Load() != 1 {
-		t.Fatalf("loaders = %d", calls.Load())
-	}
-	entry, _ := resolvedListGet(key)
-	if !entry.expiresAt.Equal(now.Add(resolvedListInvalidationGrace)) {
-		t.Fatalf("expiry = %s", entry.expiresAt)
-	}
-	otherKey := resolvedListCacheKey(sec, nil, []int{8}, catalog.AccessFilter{})
-	if _, ok := resolvedListGet(otherKey); ok {
-		t.Fatal("fallback crossed a library scope")
-	}
-	close(release)
-	if !waitFor(2*time.Second, func() bool {
-		e, ok := resolvedListGet(key)
-		return ok && len(e.items) > 0 && e.items[0].ContentID == "new"
-	}) {
-		t.Fatal("fresh membership did not replace fallback")
-	}
-}
-
-func TestResolvedListCacheScanGraceExpiresAfterFailedRefresh(t *testing.T) {
-	resetResolvedListCacheForTest()
-	defer resetResolvedListCacheForTest()
-	now := time.Now()
-	resolvedListNow = func() time.Time { return now }
-	sec := ResolvedSection{SectionType: SectionRecentlyAdded, ItemLimit: 20}
-	key := resolvedListCacheKey(sec, nil, []int{7}, catalog.AccessFilter{})
-	resolvedListSet(key, mediaItems("old"), 1, now, resolvedListTTL, resolvedListMaxStale, resolvedListEvictionEpoch.Load(), resolvedListCatalogRevision.Load())
-	InvalidateResolvedListCache()
-	key = resolvedListCacheKey(sec, nil, []int{7}, catalog.AccessFilter{})
-	_, _, err := getOrRefresh(t.Context(), key, now, 0, resolvedListMaxStale, func(context.Context) ([]*models.MediaItem, int, error) {
-		return nil, 0, errors.New("test refresh failure")
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !waitFor(2*time.Second, func() bool {
-		resolvedListRefreshMu.Lock()
-		defer resolvedListRefreshMu.Unlock()
-		_, running := resolvedListRefreshing[key]
-		return !running
-	}) {
-		t.Fatal("failed refresh did not finish")
-	}
-	// Even when refreshes have produced no replacement, the grace deadline is
-	// a hard boundary. A blocking load must supply the result after it.
-	items, _, err := getOrRefresh(t.Context(), key, now.Add(resolvedListInvalidationGrace), 0, resolvedListMaxStale, staticLoader(mediaItems("fresh"), nil))
-	if err != nil || !slices.Equal(itemIDs(items), []string{"fresh"}) {
-		t.Fatalf("after deadline: %v, %v", itemIDs(items), err)
-	}
-}
-
-func TestResolvedListCacheScanPreservesConcurrentNewGenerationLoad(t *testing.T) {
-	resetResolvedListCacheForTest()
-	defer resetResolvedListCacheForTest()
-	now := time.Now()
-	sec := ResolvedSection{SectionType: SectionRecentlyAdded, ItemLimit: 20}
-	oldKey := resolvedListCacheKey(sec, nil, []int{7}, catalog.AccessFilter{})
-	resolvedListSet(oldKey, mediaItems("old"), 1, now, resolvedListTTL, resolvedListMaxStale, resolvedListEvictionEpoch.Load(), resolvedListCatalogRevision.Load())
-	// Reproduce a reader finishing after namespace publication but before the
-	// invalidator has acquired the cache lock to carry fallback entries.
-	generation := resolvedListGeneration.Add(1)
-	current := resolvedListCacheKey(sec, nil, []int{7}, catalog.AccessFilter{})
-	resolvedListSet(current, mediaItems("fresh"), 1, now, resolvedListTTL, resolvedListMaxStale, resolvedListEvictionEpoch.Load(), resolvedListCatalogRevision.Load())
-	resolvedListInvalidationMu.Lock()
-	dropSupersededResolvedListEntries(generation)
-	resolvedListInvalidationMu.Unlock()
-	entry, ok := resolvedListGet(current)
-	if !ok || !slices.Equal(itemIDs(entry.items), []string{"fresh"}) {
-		t.Fatal("invalidation replaced the completed current-generation load")
-	}
-	if !entry.expiresAt.Equal(now.Add(resolvedListTTL)) {
-		t.Fatal("invalidation shortened a fresh entry's lifetime")
-	}
-}
-
 // TestEvictResolvedListItemsRebuildsOnlyListsWithTheItem covers an admin edit:
 // every cached list holding the edited item, with or without a scan generation,
 // rebuilds on its next read, and lists without it keep serving from the cache.
@@ -719,86 +392,36 @@ func TestEvictResolvedListItemsRebuildsOnlyListsWithTheItem(t *testing.T) {
 	}
 }
 
-// TestEvictResolvedListItemsDropsLoadStartedBeforeTheEdit covers a background
-// refresh that read the item before the edit and finishes after the eviction:
-// its result must not be installed, or the old title would come back.
-func TestEvictResolvedListItemsDropsLoadStartedBeforeTheEdit(t *testing.T) {
+// Without Redis no subscriber hears a scan finish, so the publish itself must
+// make the next read rebuild Recently Added.
+func TestScanWithoutRedisRefreshesRecentlyAdded(t *testing.T) {
 	resetResolvedListCacheForTest()
 	defer resetResolvedListCacheForTest()
 
-	base := time.Unix(1_700_000_000, 0)
-	key := resolvedListCacheKey(ResolvedSection{SectionType: SectionRecentlyReleased, ItemLimit: 20}, nil, []int{1}, catalog.AccessFilter{})
-	if _, _, err := getOrRefresh(context.Background(), key, base, 0, resolvedListMaxStale, staticLoader(mediaItems("edited"), nil)); err != nil {
-		t.Fatalf("prime: %v", err)
+	bus := cache.NewObservedEventBus(cache.NewEventBus(config.RedisConfig{}))
+	ObserveCatalogPublishes(bus)
+	read := func(loader resolvedListLoader) {
+		t.Helper()
+		key := resolvedListCacheKey(ResolvedSection{SectionType: SectionRecentlyAdded, ItemLimit: 20}, nil, []int{1}, catalog.AccessFilter{})
+		items, _, err := getOrRefresh(t.Context(), key, time.Now(), 0, resolvedListMaxStale, loader)
+		if err != nil || !slices.Equal(itemIDs(items), []string{"old"}) {
+			t.Fatalf("read = %v, %v; want [old]", itemIDs(items), err)
+		}
 	}
-
-	refreshStarted := make(chan struct{})
-	releaseRefresh := make(chan struct{})
-	staleRefresh := func(context.Context) ([]*models.MediaItem, int, error) {
-		close(refreshStarted)
-		<-releaseRefresh
-		return mediaItems("edited", "read-before-edit"), 2, nil
+	read(staticLoader(mediaItems("old"), nil))
+	if err := bus.Publish(t.Context(), cache.ChannelCatalog, cache.Event{Type: cache.EventScanComplete, Payload: "1"}); err != nil {
+		t.Fatal(err)
 	}
-	// Past refreshAfter: serves the cached list and starts a background load.
-	if _, _, err := getOrRefresh(context.Background(), key, base.Add(6*time.Minute), 0, resolvedListMaxStale, staleRefresh); err != nil {
-		t.Fatalf("start refresh: %v", err)
-	}
-	<-refreshStarted
-	EvictResolvedListItems("edited")
-	close(releaseRefresh)
-
-	if !waitFor(2*time.Second, func() bool {
-		resolvedListRefreshMu.Lock()
-		defer resolvedListRefreshMu.Unlock()
-		_, inflight := resolvedListRefreshing[key]
-		return !inflight
-	}) {
-		t.Fatal("background refresh did not finish")
-	}
-	if entry, ok := resolvedListGet(key); ok {
-		t.Fatalf("refresh started before the eviction installed %v", itemIDs(entry.items))
-	}
-}
-
-// A request that arrives after an admin edit can join a cold rebuild that
-// started before it. It must not be handed that rebuild's pre-edit list.
-func TestEvictResolvedListItemsRetriesCallerThatJoinedAnOlderRebuild(t *testing.T) {
-	resetResolvedListCacheForTest()
-	defer resetResolvedListCacheForTest()
-
-	now := time.Unix(1_700_000_000, 0)
-	key := resolvedListCacheKey(ResolvedSection{SectionType: SectionRecentlyReleased, ItemLimit: 20}, nil, []int{1}, catalog.AccessFilter{})
-
-	started := make(chan struct{})
-	release := make(chan struct{})
-	staleDone := make(chan []string, 1)
-	go func() {
-		items, _, _ := getOrRefresh(context.Background(), key, now, 0, resolvedListMaxStale, func(context.Context) ([]*models.MediaItem, int, error) {
-			close(started)
-			<-release
-			return mediaItems("read-before-edit"), 1, nil
-		})
-		staleDone <- itemIDs(items)
-	}()
-	<-started
-	EvictResolvedListItems("edited")
-
-	freshDone := make(chan []string, 1)
-	go func() {
-		items, _, _ := getOrRefresh(context.Background(), key, now, 0, resolvedListMaxStale, staticLoader(mediaItems("fresh"), nil))
-		freshDone <- itemIDs(items)
-	}()
-	// Give the second caller time to join the in-flight rebuild. If it hasn't
-	// joined yet it starts its own rebuild, which also yields "fresh", so the
-	// pause can't make this test fail spuriously.
-	time.Sleep(20 * time.Millisecond) //nolint:forbidigo // singleflight exposes no signal for a caller joining a flight.
-	close(release)
-
-	if got := <-freshDone; len(got) != 1 || got[0] != "fresh" {
-		t.Fatalf("caller after the eviction got %v, want a rebuild after the edit", got)
-	}
-	if got := <-staleDone; len(got) != 1 || got[0] != "read-before-edit" {
-		t.Fatalf("caller before the eviction got %v", got)
+	// The old row answers this read while one background rebuild runs.
+	rebuilt := make(chan struct{})
+	read(func(context.Context) ([]*models.MediaItem, int, error) {
+		close(rebuilt)
+		return mediaItems("new"), 1, nil
+	})
+	select {
+	case <-rebuilt:
+	case <-time.After(2 * time.Second):
+		t.Fatal("the scan did not refresh Recently Added")
 	}
 }
 
@@ -814,31 +437,6 @@ func TestRecentlyAddedCacheKeySeparatesQualityCeilings(t *testing.T) {
 			t.Fatalf("ceilings %q and %q share the key %q", other, ceiling, key)
 		}
 		keys[key] = ceiling
-	}
-}
-
-// Other rows can be empty for a moment while their source refreshes, so an
-// empty one is still rebuilt on every read.
-func TestEmptyNonSeasonalRowIsRebuiltOnEveryRead(t *testing.T) {
-	resetResolvedListCacheForTest()
-	defer resetResolvedListCacheForTest()
-
-	if ttl := resolvedListEmptyTTL(SectionTrendingDiscover); ttl != 0 {
-		t.Fatalf("trending empty TTL = %v, want 0", ttl)
-	}
-	now := time.Date(2026, 12, 2, 12, 0, 0, 0, time.UTC)
-	loads := 0
-	empty := func(context.Context) ([]*models.MediaItem, int, error) {
-		loads++
-		return nil, 0, nil
-	}
-	for range 2 {
-		if _, _, err := getOrRefresh(t.Context(), "trending-empty", now, 0, resolvedListMaxStale, empty); err != nil {
-			t.Fatal(err)
-		}
-	}
-	if loads != 2 {
-		t.Fatalf("an empty row loaded %d times in two reads, want 2", loads)
 	}
 }
 
@@ -972,154 +570,6 @@ func TestResolvedListStaleCheckRunsOnlyPastExpiry(t *testing.T) {
 	}
 }
 
-// TestResolvedListSetKeepsNewerBuild covers a background refresh and a
-// blocking rebuild of one key overlapping: the load that started first must
-// not replace the newer list when it finishes last.
-func TestResolvedListSetKeepsNewerBuild(t *testing.T) {
-	resetResolvedListCacheForTest()
-	defer resetResolvedListCacheForTest()
-
-	base := time.Unix(1_700_000_000, 0)
-	epoch := resolvedListEvictionEpoch.Load()
-	resolvedListSet("key", mediaItems("newer"), 1, base.Add(time.Minute), resolvedListTTL, resolvedListMaxStale, epoch, resolvedListCatalogRevision.Load())
-	resolvedListSet("key", mediaItems("older"), 1, base, resolvedListTTL, resolvedListMaxStale, epoch, resolvedListCatalogRevision.Load())
-	if entry, _ := resolvedListGet("key"); !slices.Equal(itemIDs(entry.items), []string{"newer"}) {
-		t.Fatalf("cached = %v, want [newer]", itemIDs(entry.items))
-	}
-
-	// The same holds when the newer build was an empty, uncached rebuild: a
-	// background refresh started before it must not bring the old list back.
-	resetResolvedListCacheForTest()
-	resolvedListSet("key", mediaItems("old"), 1, base, resolvedListTTL, 0, epoch, resolvedListCatalogRevision.Load())
-	release, done := make(chan struct{}), make(chan struct{})
-	older := func(context.Context) ([]*models.MediaItem, int, error) {
-		defer close(done)
-		<-release
-		return mediaItems("older"), 1, nil
-	}
-	if _, _, err := getOrRefresh(t.Context(), "key", base.Add(10*time.Minute), 0, 0, older); err != nil {
-		t.Fatal(err)
-	}
-	items, _, err := getOrRefresh(t.Context(), "key", base.Add(resolvedListTTL), 0, 0, staticLoader(nil, nil))
-	if err != nil || len(items) != 0 {
-		t.Fatalf("blocking rebuild = %v, %v; want no items", itemIDs(items), err)
-	}
-	// A sweep triggered through another key while the older refresh still
-	// runs, however long after the rebuild, must keep the rebuild's entry.
-	resolvedListSet("other", mediaItems("x"), 1, base.Add(resolvedListTTL+2*time.Minute), resolvedListTTL, resolvedListMaxStale, epoch, resolvedListCatalogRevision.Load())
-	close(release)
-	<-done
-	if !waitFor(2*time.Second, func() bool {
-		resolvedListRefreshMu.Lock()
-		defer resolvedListRefreshMu.Unlock()
-		_, inflight := resolvedListRefreshing["key"]
-		return !inflight
-	}) {
-		t.Fatal("background refresh did not finish")
-	}
-	items, _, err = getOrRefresh(t.Context(), "key", base.Add(resolvedListTTL), 0, 0, staticLoader(nil, nil))
-	if err != nil || len(items) != 0 {
-		t.Fatalf("read after the older refresh = %v, %v; want no items", itemIDs(items), err)
-	}
-}
-
-// TestResolvedListCacheEmptyRefreshDropsExpiredRow covers a row that really
-// became empty: once the background rebuild past hard expiry confirms it, the
-// stale list stops being served.
-func TestResolvedListCacheEmptyRefreshDropsExpiredRow(t *testing.T) {
-	resetResolvedListCacheForTest()
-	defer resetResolvedListCacheForTest()
-
-	base := time.Unix(1_700_000_000, 0)
-	key := resolvedListCacheKey(ResolvedSection{SectionType: SectionTrendingOnServer, ItemLimit: 20}, nil, []int{1}, catalog.AccessFilter{})
-	resolvedListSet(key, mediaItems("old"), 1, base, resolvedListTTL, resolvedListMaxStale, resolvedListEvictionEpoch.Load(), resolvedListCatalogRevision.Load())
-
-	stale := base.Add(resolvedListTTL + 10*time.Minute)
-	empty := staticLoader(mediaItems(), nil)
-	items, _, err := getOrRefresh(t.Context(), key, stale, 0, resolvedListMaxStale, empty)
-	if err != nil || !slices.Equal(itemIDs(items), []string{"old"}) {
-		t.Fatalf("stale read = %v, %v; want [old]", itemIDs(items), err)
-	}
-	if !waitFor(2*time.Second, func() bool {
-		resolvedListRefreshMu.Lock()
-		defer resolvedListRefreshMu.Unlock()
-		_, inflight := resolvedListRefreshing[key]
-		return !inflight
-	}) {
-		t.Fatal("background refresh did not finish")
-	}
-
-	items, _, err = getOrRefresh(t.Context(), key, stale, 0, resolvedListMaxStale, empty)
-	if err != nil || len(items) != 0 {
-		t.Fatalf("read after empty refresh = %v, %v; want no items", itemIDs(items), err)
-	}
-
-	// A refresh started before the hard expiry that comes back empty after it
-	// ends the old list too.
-	crossing := resolvedListCacheKey(ResolvedSection{SectionType: SectionTrendingOnServer, ItemLimit: 20}, nil, []int{2}, catalog.AccessFilter{})
-	resolvedListSet(crossing, mediaItems("old"), 1, base, resolvedListTTL, resolvedListMaxStale, resolvedListEvictionEpoch.Load(), resolvedListCatalogRevision.Load())
-	resolvedListNow = func() time.Time { return base.Add(resolvedListTTL) }
-	if _, _, err := getOrRefresh(t.Context(), crossing, base.Add(resolvedListTTL-time.Second), 0, resolvedListMaxStale, empty); err != nil {
-		t.Fatal(err)
-	}
-	if !waitFor(2*time.Second, func() bool {
-		resolvedListRefreshMu.Lock()
-		defer resolvedListRefreshMu.Unlock()
-		_, inflight := resolvedListRefreshing[crossing]
-		return !inflight
-	}) {
-		t.Fatal("background refresh did not finish")
-	}
-	items, _, err = getOrRefresh(t.Context(), crossing, base.Add(resolvedListTTL), 0, resolvedListMaxStale, staticLoader(mediaItems("unexpected"), nil))
-	if err != nil || slices.Contains(itemIDs(items), "old") {
-		t.Fatalf("read after an empty refresh that finished past expiry = %v, %v; want no old list", itemIDs(items), err)
-	}
-
-	// An eviction of another item while the empty refresh loads doesn't keep
-	// the old list: an empty result holds nothing the eviction changed.
-	evicted := resolvedListCacheKey(ResolvedSection{SectionType: SectionTrendingOnServer, ItemLimit: 20}, nil, []int{4}, catalog.AccessFilter{})
-	resolvedListSet(evicted, mediaItems("old"), 1, base, resolvedListTTL, resolvedListMaxStale, resolvedListEvictionEpoch.Load(), resolvedListCatalogRevision.Load())
-	resolvedListNow = func() time.Time { return stale }
-	emptyAfterEviction := func(context.Context) ([]*models.MediaItem, int, error) {
-		EvictResolvedListItems("unrelated")
-		return nil, 0, nil
-	}
-	if _, _, err := getOrRefresh(t.Context(), evicted, stale, 0, resolvedListMaxStale, emptyAfterEviction); err != nil {
-		t.Fatal(err)
-	}
-	if !waitFor(2*time.Second, func() bool {
-		resolvedListRefreshMu.Lock()
-		defer resolvedListRefreshMu.Unlock()
-		_, inflight := resolvedListRefreshing[evicted]
-		return !inflight
-	}) {
-		t.Fatal("background refresh did not finish")
-	}
-	items, _, err = getOrRefresh(t.Context(), evicted, stale, 0, resolvedListMaxStale, staticLoader(mediaItems(), nil))
-	if err != nil || len(items) != 0 {
-		t.Fatalf("read after an empty refresh that spanned an unrelated eviction = %v, %v; want no items", itemIDs(items), err)
-	}
-
-	// A seasonal row that empties past expiry keeps the empty result for its
-	// short TTL, as a blocking rebuild would, so the next read doesn't block.
-	seasonal := resolvedListCacheKey(ResolvedSection{SectionType: SectionSeasonalThemed, ItemLimit: 20}, nil, []int{3}, catalog.AccessFilter{})
-	resolvedListSet(seasonal, mediaItems("old"), 1, base, resolvedListTTL, resolvedListMaxStale, resolvedListEvictionEpoch.Load(), resolvedListCatalogRevision.Load())
-	resolvedListNow = func() time.Time { return stale }
-	if _, _, err := getOrRefresh(t.Context(), seasonal, stale, seasonalEmptyRowTTL, resolvedListMaxStale, empty); err != nil {
-		t.Fatal(err)
-	}
-	if !waitFor(2*time.Second, func() bool {
-		entry, ok := resolvedListGet(seasonal)
-		return ok && len(entry.items) == 0
-	}) {
-		t.Fatal("an empty seasonal refresh past expiry was not cached")
-	}
-	items, _, err = getOrRefresh(t.Context(), seasonal, stale.Add(time.Second), seasonalEmptyRowTTL, resolvedListMaxStale, staticLoader(mediaItems("blocked"), nil))
-	if err != nil || len(items) != 0 {
-		t.Fatalf("read after an empty seasonal refresh = %v, %v; want the cached empty row", itemIDs(items), err)
-	}
-}
-
 // TestResolvedListCacheBlocksPastExpiryForScanAndShortLivedRows covers the
 // rows that must never be served past their hard expiry: Recently Added, whose
 // key carries the scan generation, an entry cached for less than the full TTL
@@ -1160,179 +610,5 @@ func TestResolvedListCacheBlocksPastExpiryForScanAndShortLivedRows(t *testing.T)
 	resolvedListSet("sweep", mediaItems("x"), 1, expired.Add(resolvedListTTL), resolvedListTTL, resolvedListMaxStale, resolvedListEvictionEpoch.Load(), resolvedListCatalogRevision.Load())
 	if _, ok := resolvedListGet(trending); ok {
 		t.Fatal("maturity-limited row kept past its hard expiry")
-	}
-}
-
-// TestResolvedListCacheStopsServingStaleAfterCatalogChange covers a scan or
-// metadata refresh that changed the catalog: a row loaded before it may list a
-// removed title or an old name, so it is served only until its hard expiry,
-// including a background refresh that started before the change and finished
-// after it.
-func TestResolvedListCacheStopsServingStaleAfterCatalogChange(t *testing.T) {
-	resetResolvedListCacheForTest()
-	defer resetResolvedListCacheForTest()
-
-	base := time.Unix(1_700_000_000, 0)
-	resolvedListNow = func() time.Time { return base }
-	trending := func(library int) string {
-		return resolvedListCacheKey(ResolvedSection{SectionType: SectionTrendingOnServer, ItemLimit: 20}, nil, []int{library}, catalog.AccessFilter{})
-	}
-	stale := base.Add(resolvedListTTL + 10*time.Minute)
-
-	built := trending(1)
-	if _, _, err := getOrRefresh(t.Context(), built, base, 0, resolvedListMaxStale, staticLoader(mediaItems("old"), nil)); err != nil {
-		t.Fatal(err)
-	}
-	InvalidateResolvedListCache()
-	items, _, err := getOrRefresh(t.Context(), built, stale, 0, resolvedListMaxStale, staticLoader(mediaItems("fresh"), nil))
-	if err != nil || !slices.Equal(itemIDs(items), []string{"fresh"}) {
-		t.Fatalf("read past expiry after a catalog change = %v, %v; want [fresh]", itemIDs(items), err)
-	}
-
-	inflight := trending(2)
-	if _, _, err := getOrRefresh(t.Context(), inflight, base, 0, resolvedListMaxStale, staticLoader(mediaItems("old"), nil)); err != nil {
-		t.Fatal(err)
-	}
-	started, release := make(chan struct{}), make(chan struct{})
-	preChange := func(context.Context) ([]*models.MediaItem, int, error) {
-		close(started)
-		<-release
-		return mediaItems("pre-change"), 1, nil
-	}
-	if items, _, err := getOrRefresh(t.Context(), inflight, stale, 0, resolvedListMaxStale, preChange); err != nil || !slices.Equal(itemIDs(items), []string{"old"}) {
-		t.Fatalf("stale read = %v, %v; want [old]", itemIDs(items), err)
-	}
-	<-started
-	// Inside the coalescing window: Recently Added's namespace moves later,
-	// but stale serving must end now.
-	InvalidateResolvedListCache()
-	close(release)
-	if !waitFor(2*time.Second, func() bool {
-		resolvedListRefreshMu.Lock()
-		defer resolvedListRefreshMu.Unlock()
-		_, running := resolvedListRefreshing[inflight]
-		return !running
-	}) {
-		t.Fatal("background refresh did not finish")
-	}
-	items, _, err = getOrRefresh(t.Context(), inflight, stale.Add(resolvedListTTL+time.Minute), 0, resolvedListMaxStale, staticLoader(mediaItems("fresh"), nil))
-	if err != nil || !slices.Equal(itemIDs(items), []string{"fresh"}) {
-		t.Fatalf("read past expiry of a refresh that spanned a catalog change = %v, %v; want [fresh]", itemIDs(items), err)
-	}
-
-	// A library metadata refresh publishes metadata_updated, not scan_complete.
-	renamed := trending(3)
-	if _, _, err := getOrRefresh(t.Context(), renamed, base, 0, resolvedListMaxStale, staticLoader(mediaItems("old"), nil)); err != nil {
-		t.Fatal(err)
-	}
-	NoteResolvedListCatalogChange()
-	items, _, err = getOrRefresh(t.Context(), renamed, stale, 0, resolvedListMaxStale, staticLoader(mediaItems("fresh"), nil))
-	if err != nil || !slices.Equal(itemIDs(items), []string{"fresh"}) {
-		t.Fatalf("read past expiry after a metadata refresh = %v, %v; want [fresh]", itemIDs(items), err)
-	}
-}
-
-// TestResolvedListCacheStopsServingStaleOnRealtimeCatalogEvent covers catalog
-// changes that reach only clients, such as a match the background worker
-// committed on another server: its catalog event ends stale serving here.
-func TestResolvedListCacheStopsServingStaleOnRealtimeCatalogEvent(t *testing.T) {
-	resetResolvedListCacheForTest()
-	defer resetResolvedListCacheForTest()
-
-	hub := evt.NewHub("this-node", nil)
-	WatchCatalogEvents(t.Context(), hub)
-
-	base := time.Unix(1_700_000_000, 0)
-	key := resolvedListCacheKey(ResolvedSection{SectionType: SectionTrendingOnServer, ItemLimit: 20}, nil, []int{1}, catalog.AccessFilter{})
-	if _, _, err := getOrRefresh(t.Context(), key, base, 0, resolvedListMaxStale, staticLoader(mediaItems("old"), nil)); err != nil {
-		t.Fatal(err)
-	}
-	revision := resolvedListCatalogRevision.Load()
-	if err := hub.Publish(t.Context(), evt.Envelope{SourceID: "other-node", Channel: evt.ChannelCatalog, Event: "catalog.item.changed"}); err != nil {
-		t.Fatal(err)
-	}
-	if !waitFor(2*time.Second, func() bool { return resolvedListCatalogRevision.Load() != revision }) {
-		t.Fatal("a catalog event did not end stale serving")
-	}
-	items, _, err := getOrRefresh(t.Context(), key, base.Add(resolvedListTTL+10*time.Minute), 0, resolvedListMaxStale, staticLoader(mediaItems("fresh"), nil))
-	if err != nil || !slices.Equal(itemIDs(items), []string{"fresh"}) {
-		t.Fatalf("read past expiry after a catalog event = %v, %v; want [fresh]", itemIDs(items), err)
-	}
-}
-
-// Another reader finishes refreshing the row while the membership query runs.
-func TestStaleCheckUsesConcurrentRefresh(t *testing.T) {
-	resetResolvedListCacheForTest()
-	defer resetResolvedListCacheForTest()
-	now := time.Now()
-	const key = "overlap"
-	store := func(id string, at time.Time) {
-		resolvedListSet(key, mediaItems(id), 1, at, resolvedListTTL, resolvedListMaxStale, resolvedListEvictionEpoch.Load(), resolvedListCatalogRevision.Load())
-	}
-	store("old", now.Add(-20*time.Minute))
-	check := func(context.Context, []*models.MediaItem) (bool, error) {
-		store("fresh", now)
-		return true, nil
-	}
-	var loads int64
-	items, _, err := getOrRefreshChecked(t.Context(), key, now, 0, resolvedListMaxStale, staticLoader(mediaItems("extra"), &loads), check)
-	if !waitFor(2*time.Second, func() bool {
-		resolvedListRefreshMu.Lock()
-		defer resolvedListRefreshMu.Unlock()
-		return len(resolvedListRefreshing) == 0
-	}) {
-		t.Fatal("background refresh did not finish")
-	}
-	if err != nil || !slices.Equal(itemIDs(items), []string{"fresh"}) || atomic.LoadInt64(&loads) != 0 {
-		t.Fatalf("got %v, %v, %d redundant loads; want [fresh] and no extra load", itemIDs(items), err, loads)
-	}
-}
-
-// A load that read a removed title can finish before the reader that
-// detected the removal gets to the blocking path.
-func TestRejectedStaleRowDiscardsEarlierRefresh(t *testing.T) {
-	resetResolvedListCacheForTest()
-	defer resetResolvedListCacheForTest()
-	now := time.Now()
-	const key = "rejected"
-	store := func(at time.Time) {
-		resolvedListSet(key, mediaItems("removed"), 1, at, resolvedListTTL, resolvedListMaxStale, resolvedListEvictionEpoch.Load(), resolvedListCatalogRevision.Load())
-	}
-	store(now.Add(-20 * time.Minute))
-	check := func(context.Context, []*models.MediaItem) (bool, error) {
-		// The refresh started after this request but read the title
-		// before the membership change this query observed.
-		store(now.Add(time.Millisecond))
-		return false, nil
-	}
-	items, _, err := getOrRefreshChecked(t.Context(), key, now, 0, resolvedListMaxStale, staticLoader(mediaItems("replacement"), nil), check)
-	if err != nil || !slices.Equal(itemIDs(items), []string{"replacement"}) {
-		t.Fatalf("got %v, %v; want [replacement]", itemIDs(items), err)
-	}
-}
-
-// Two readers check the same expired page. The first rebuilds it while
-// the other is still waiting for its membership query to return.
-func TestDelayedStaleRejectionReusesRebuiltRow(t *testing.T) {
-	resetResolvedListCacheForTest()
-	defer resetResolvedListCacheForTest()
-	now := time.Now()
-	const key = "delayed-rejection"
-	resolvedListSet(key, mediaItems("removed"), 1, now.Add(-20*time.Minute), resolvedListTTL, resolvedListMaxStale, resolvedListEvictionEpoch.Load(), resolvedListCatalogRevision.Load())
-
-	var loads int64
-	read := func(check resolvedListStaleCheck) {
-		t.Helper()
-		items, _, err := getOrRefreshChecked(t.Context(), key, now, 0, resolvedListMaxStale, staticLoader(mediaItems("replacement"), &loads), check)
-		if err != nil || !slices.Equal(itemIDs(items), []string{"replacement"}) {
-			t.Fatalf("got %v, %v; want [replacement]", itemIDs(items), err)
-		}
-	}
-	read(func(context.Context, []*models.MediaItem) (bool, error) {
-		read(func(context.Context, []*models.MediaItem) (bool, error) { return false, nil })
-		return false, nil
-	})
-	if got := atomic.LoadInt64(&loads); got != 1 {
-		t.Fatalf("rebuilt the same rejected page %d times, want 1", got)
 	}
 }

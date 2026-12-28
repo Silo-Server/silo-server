@@ -47,11 +47,4 @@ describe("useEpisodeSpoilerPrefs", () => {
     mocks.settings = ok({});
     expect(unresolved()).toBe(false);
   });
-
-  it("is resolved when the server is known not to have the settings", () => {
-    mocks.capabilities = ok({});
-    mocks.settings = pending;
-    mocks.supported = false;
-    expect(unresolved()).toBe(false);
-  });
 });

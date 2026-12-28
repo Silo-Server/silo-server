@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/Silo-Server/silo-server/internal/models"
+	"github.com/Silo-Server/silo-server/internal/pathscope"
 )
 
 const movieRetryBatchSize = 1000
@@ -52,7 +53,7 @@ func (r *MovieMatchQueueRepository) rejectedMovieInputs(ctx context.Context, fol
 		  AND q.failure_kind = 'candidate_rejected' AND q.deterministic_attempt_count > 0
 		  AND NOT q.rerun_requested AND NOT q.lease_forced_rerun AND q.lease_token = ''
 		  AND (q.state = 'parked' OR q.available_at > NOW())
-	`, folderID, pathPrefix, pathPrefixLike(pathPrefix), ids)
+	`, folderID, pathPrefix, pathscope.PrefixLike(pathPrefix), ids)
 	if err != nil {
 		return nil, err
 	}
@@ -80,8 +81,7 @@ func (r *MovieMatchQueueRepository) rejectedMovieInputs(ctx context.Context, fol
 func (r *MovieMatchQueueRepository) wakeLocalMovie(ctx context.Context, input rejectedMovieInput) (bool, error) {
 	tag, err := r.pool.Exec(ctx, `
 		UPDATE movie_match_queue
-		SET state = 'pending', available_at = NOW(), parked_at = NULL, deterministic_attempt_count = 0,
-			failure_kind = '', failure_detail = '{}'::jsonb, last_error = '', updated_at = NOW()
+		SET `+matchQueueResetSQL+`, available_at = NOW()
 		WHERE media_file_id = $1 AND updated_at = $2 AND lease_token = ''
 		  AND failure_kind = 'candidate_rejected' AND NOT rerun_requested AND NOT lease_forced_rerun
 	`, input.id, input.updatedAt)
@@ -94,9 +94,6 @@ func (r *MovieMatchQueueRepository) wakeLocalMovie(ctx context.Context, input re
 // since the rejection (a change wakes the row and requests a rerun), so
 // matching them again would repeat the same provider lookups.
 func (r *MovieMatchQueueRepository) RejectedContentIDsAwaitingBackoff(ctx context.Context, contentIDs []string) (map[string]struct{}, error) {
-	if err := r.requireConfigured(); err != nil {
-		return nil, err
-	}
 	rejected := make(map[string]struct{})
 	for batch := range slices.Chunk(contentIDs, movieRetryBatchSize) {
 		if err := r.collectRejectedMovies(ctx, batch, rejected); err != nil {

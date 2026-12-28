@@ -10,7 +10,7 @@ import { useIntersectionObserver } from "@/hooks/useIntersectionObserver";
 
 /** Peeks loading at once across the page. */
 export const PEEK_MAX_IN_FLIGHT = 4;
-export const PEEK_STALE_MS = 5 * 60 * 1000;
+const PEEK_STALE_MS = 5 * 60 * 1000;
 export const PEEK_GC_MS = 30 * 60 * 1000;
 
 /** One title in a peek or a preview strip. */

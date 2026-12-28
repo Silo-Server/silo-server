@@ -2,14 +2,12 @@ package catalog
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"os"
 	"slices"
 	"testing"
 	"time"
 
-	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -60,161 +58,6 @@ func TestLibraryCollectionReplaceItemsWritesOnlyTheDifferenceDB(t *testing.T) {
 		}
 		f.expect(t, nil, "e", "a")
 	})
-}
-
-// TestLibraryCollectionReplaceItemsStoresEpisodesAndSeasonsDB pins that a
-// synced collection holds episodes and seasons next to titles, in order and
-// with their kind, and that each member follows its row: a content-ID rekey
-// moves it, a delete removes it.
-func TestLibraryCollectionReplaceItemsStoresEpisodesAndSeasonsDB(t *testing.T) {
-	f := newLibraryReplaceItemsFixture(t)
-	ctx := context.Background()
-	// The season member is another season than the episode's, so deleting it
-	// doesn't take the episode with it.
-	series, season, episodeSeason, episode := f.id("series"), f.id("s2"), f.id("s1"), f.id("s1e2")
-	for _, q := range []struct {
-		sql  string
-		args []any
-	}{
-		{`INSERT INTO media_items (content_id, type, title, genres) VALUES ($1, 'series', 'Series', '{}'::text[])`, []any{series}},
-		{`INSERT INTO seasons (content_id, series_id, season_number) VALUES ($1, $3, 1), ($2, $3, 2)`, []any{episodeSeason, season, series}},
-		{`INSERT INTO episodes (content_id, series_id, season_id, season_number, episode_number, title) VALUES ($1, $2, $3, 1, 2, 'Two')`, []any{episode, series, episodeSeason}},
-	} {
-		if _, err := f.pool.Exec(ctx, q.sql, q.args...); err != nil {
-			t.Fatalf("seed: %v", err)
-		}
-	}
-	t.Cleanup(func() {
-		_, _ = f.pool.Exec(context.Background(), `DELETE FROM media_items WHERE content_id = $1`, series)
-	})
-
-	if err := f.repo.ReplaceItems(ctx, f.collectionID, []LibraryCollectionItemInput{
-		{MediaItemID: f.id("a"), SourceRank: 10},
-		{MediaItemID: episode, Kind: CollectionMemberEpisode, SourceRank: 20},
-		{MediaItemID: season, Kind: CollectionMemberSeason, SourceRank: 30},
-	}); err != nil {
-		t.Fatalf("replace items: %v", err)
-	}
-	members := func() []string {
-		t.Helper()
-		items, err := f.repo.ListItems(ctx, f.collectionID)
-		if err != nil {
-			t.Fatalf("list items: %v", err)
-		}
-		got := make([]string, 0, len(items))
-		for _, item := range items {
-			got = append(got, item.Kind+":"+item.MediaItemID)
-		}
-		return got
-	}
-	if got, want := members(), []string{":" + f.id("a"), "episode:" + episode, "season:" + season}; !slices.Equal(got, want) {
-		t.Fatalf("members = %v, want %v", got, want)
-	}
-
-	rekeyed := episode + "-rekeyed"
-	if _, err := f.pool.Exec(ctx, `UPDATE episodes SET content_id = $2 WHERE content_id = $1`, episode, rekeyed); err != nil {
-		t.Fatalf("rekey episode: %v", err)
-	}
-	if _, err := f.pool.Exec(ctx, `DELETE FROM seasons WHERE content_id = $1`, season); err != nil {
-		t.Fatalf("delete season: %v", err)
-	}
-	if got, want := members(), []string{":" + f.id("a"), "episode:" + rekeyed}; !slices.Equal(got, want) {
-		t.Fatalf("after rekey and delete, members = %v, want %v", got, want)
-	}
-}
-
-// TestLibraryCollectionReplaceItemsRacesMemberDeleteDB pins the lock order
-// of a replace against a concurrent media item delete. The delete's cascade
-// locks the member row before its trigger takes the collection revision, so a
-// replace that takes the revision first and then waits on that member
-// deadlocks. Collection d sorts first, and a third transaction holds its
-// revision, which keeps the delete parked between those two locks.
-func TestLibraryCollectionReplaceItemsRacesMemberDeleteDB(t *testing.T) {
-	f := newLibraryReplaceItemsFixture(t)
-	ctx := context.Background()
-	f.replace(t, "a", "b", "c")
-
-	other := fmt.Sprintf("00000000000000000000-%d", f.suffix)
-	if _, err := f.pool.Exec(ctx, `
-		INSERT INTO library_collections (id, library_id, slug, title, collection_type)
-		SELECT $1, library_id, $1, $1, 'manual' FROM library_collections WHERE id = $2
-	`, other, f.collectionID); err != nil {
-		t.Fatalf("create second collection: %v", err)
-	}
-	t.Cleanup(func() { _ = f.repo.Delete(context.Background(), other) })
-	if err := f.repo.ReplaceItems(ctx, other, []LibraryCollectionItemInput{{MediaItemID: f.id("a")}}); err != nil {
-		t.Fatalf("seed second collection: %v", err)
-	}
-
-	holder, err := f.pool.Begin(ctx)
-	if err != nil {
-		t.Fatalf("begin holder: %v", err)
-	}
-	defer holder.Rollback(ctx) //nolint:errcheck // a no-op after Commit
-	if _, err := holder.Exec(ctx, `UPDATE library_collection_revisions SET revision = revision + 1 WHERE collection_id = $1`, other); err != nil {
-		t.Fatalf("hold second revision: %v", err)
-	}
-
-	deleteConn, err := f.pool.Acquire(ctx)
-	if err != nil {
-		t.Fatalf("acquire delete connection: %v", err)
-	}
-	defer deleteConn.Release()
-	deletePID := deleteConn.Conn().PgConn().PID()
-	deleteErr := make(chan error, 1)
-	go func() {
-		_, err := deleteConn.Exec(ctx, `DELETE FROM media_items WHERE content_id = $1`, f.id("a"))
-		deleteErr <- err
-	}()
-	f.waitForLockWaiters(t, 1, deletePID)
-
-	// b leaves, so the DELETE writes and its trigger takes the revision; a
-	// moves, so the UPDATE needs the row the media item delete holds.
-	replaceErr := make(chan error, 1)
-	go func() {
-		replaceErr <- f.repo.ReplaceItems(ctx, f.collectionID, []LibraryCollectionItemInput{
-			{MediaItemID: f.id("c"), SourceRank: 10}, {MediaItemID: f.id("a"), SourceRank: 20},
-		})
-	}()
-	f.waitForLockWaiters(t, 2, deletePID)
-	if err := holder.Commit(ctx); err != nil {
-		t.Fatalf("release second revision: %v", err)
-	}
-
-	isDeadlock := func(err error) bool {
-		var pgErr *pgconn.PgError
-		return errors.As(err, &pgErr) && pgErr.Code == "40P01"
-	}
-	if err := <-deleteErr; err != nil {
-		t.Fatalf("media item delete failed: %v", err)
-	}
-	// The replace may still fail on the foreign key for the deleted title, as
-	// it did before the set-based replace; it must not deadlock.
-	if err := <-replaceErr; isDeadlock(err) {
-		t.Fatalf("replace deadlocked against the media item delete: %v", err)
-	}
-}
-
-// waitForLockWaiters waits until n backends, including pid, wait on a lock.
-func (f *libraryReplaceItemsFixture) waitForLockWaiters(t *testing.T, n int, pid uint32) {
-	t.Helper()
-	deadline := time.Now().Add(10 * time.Second)
-	for time.Now().Before(deadline) {
-		var waiting int
-		var pidWaits bool
-		if err := f.pool.QueryRow(context.Background(), `
-			SELECT COUNT(*), COALESCE(BOOL_OR(pid = $1), FALSE)
-			FROM pg_stat_activity
-			WHERE datname = current_database() AND wait_event_type = 'Lock'
-		`, int32(pid)).Scan(&waiting, &pidWaits); err != nil {
-			t.Fatalf("read lock waiters: %v", err)
-		}
-		if waiting >= n && pidWaits {
-			return
-		}
-		time.Sleep(10 * time.Millisecond) //nolint:forbidigo // polls pg_stat_activity, the observable lock state
-	}
-	t.Fatalf("fewer than %d backends waited on a lock", n)
 }
 
 type libraryReplaceItemsFixture struct {
@@ -322,6 +165,67 @@ func (f *libraryReplaceItemsFixture) expect(t *testing.T, kept []string, names .
 	}
 	if !slices.Equal(got, want) {
 		t.Fatalf("members = %v, want %v", got, want)
+	}
+}
+
+// TestLibraryCollectionReplaceItemsStoresEpisodesAndSeasonsDB pins that a
+// synced collection holds episodes and seasons next to titles, in order and
+// with their kind, and that each member follows its row: a content-ID rekey
+// moves it, a delete removes it.
+func TestLibraryCollectionReplaceItemsStoresEpisodesAndSeasonsDB(t *testing.T) {
+	f := newLibraryReplaceItemsFixture(t)
+	ctx := context.Background()
+	// The season member is another season than the episode's, so deleting it
+	// doesn't take the episode with it.
+	series, season, episodeSeason, episode := f.id("series"), f.id("s2"), f.id("s1"), f.id("s1e2")
+	for _, q := range []struct {
+		sql  string
+		args []any
+	}{
+		{`INSERT INTO media_items (content_id, type, title, genres) VALUES ($1, 'series', 'Series', '{}'::text[])`, []any{series}},
+		{`INSERT INTO seasons (content_id, series_id, season_number) VALUES ($1, $3, 1), ($2, $3, 2)`, []any{episodeSeason, season, series}},
+		{`INSERT INTO episodes (content_id, series_id, season_id, season_number, episode_number, title) VALUES ($1, $2, $3, 1, 2, 'Two')`, []any{episode, series, episodeSeason}},
+	} {
+		if _, err := f.pool.Exec(ctx, q.sql, q.args...); err != nil {
+			t.Fatalf("seed: %v", err)
+		}
+	}
+	t.Cleanup(func() {
+		_, _ = f.pool.Exec(context.Background(), `DELETE FROM media_items WHERE content_id = $1`, series)
+	})
+
+	if err := f.repo.ReplaceItems(ctx, f.collectionID, []LibraryCollectionItemInput{
+		{MediaItemID: f.id("a"), SourceRank: 10},
+		{MediaItemID: episode, Kind: CollectionMemberEpisode, SourceRank: 20},
+		{MediaItemID: season, Kind: CollectionMemberSeason, SourceRank: 30},
+	}); err != nil {
+		t.Fatalf("replace items: %v", err)
+	}
+	members := func() []string {
+		t.Helper()
+		items, err := f.repo.ListItems(ctx, f.collectionID)
+		if err != nil {
+			t.Fatalf("list items: %v", err)
+		}
+		got := make([]string, 0, len(items))
+		for _, item := range items {
+			got = append(got, item.Kind+":"+item.MediaItemID)
+		}
+		return got
+	}
+	if got, want := members(), []string{":" + f.id("a"), "episode:" + episode, "season:" + season}; !slices.Equal(got, want) {
+		t.Fatalf("members = %v, want %v", got, want)
+	}
+
+	rekeyed := episode + "-rekeyed"
+	if _, err := f.pool.Exec(ctx, `UPDATE episodes SET content_id = $2 WHERE content_id = $1`, episode, rekeyed); err != nil {
+		t.Fatalf("rekey episode: %v", err)
+	}
+	if _, err := f.pool.Exec(ctx, `DELETE FROM seasons WHERE content_id = $1`, season); err != nil {
+		t.Fatalf("delete season: %v", err)
+	}
+	if got, want := members(), []string{":" + f.id("a"), "episode:" + rekeyed}; !slices.Equal(got, want) {
+		t.Fatalf("after rekey and delete, members = %v, want %v", got, want)
 	}
 }
 

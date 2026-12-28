@@ -33,11 +33,47 @@ const manifestParamVariablePrefix = "silo_"
 const manifestVariableMinVersion = 8
 
 // maxManifestQueryBytes bounds the request query a playlist repeats on its
-// URIs. A client without EXT-X-DEFINE gets the query on every URI of FFmpeg's
-// real playlist, up to maxSyntheticManifestSegments of them, so an unbounded
-// query multiplies into gigabytes. The largest real query, a stream token
-// carrying a PATH_MAX media path plus an account token, is about 7 KB.
+// URIs. The largest real query, a stream token carrying a PATH_MAX media path
+// plus an account token, is about 10 KB. maxManifestBytes bounds what the
+// query adds up to over a whole playlist.
 const maxManifestQueryBytes = 16 * 1024
+
+// maxManifestBytes bounds a rendered playlist, since a client without
+// EXT-X-DEFINE gets the query on every URI and the bounds on the query and on
+// the segment count alone allow about 800 MB. It covers the longest complete
+// playlist, maxSyntheticManifestSegments, with a 2.6 KB query: a stream token
+// with every claim set and a 400-byte media path is 2.5 KB. A playlist whose
+// URIs carry no query stays under 10 MB, so only a query can reach the limit.
+const maxManifestBytes = 128 << 20
+
+// manifestSegmentBytes is more than a segment takes in a playlist the server
+// builds, apart from the query: its EXTINF line and its URI's path.
+const manifestSegmentBytes = 64
+
+// manifestSize is the size of a playlist of size bytes once uris URIs each
+// gain added bytes, or ErrManifestQueryTooLong past maxManifestBytes. Builders
+// call it before they allocate the result.
+func manifestSize(size, uris, added int) (int, error) {
+	total := int64(size) + int64(uris)*int64(added)
+	if total > maxManifestBytes {
+		return 0, ErrManifestQueryTooLong
+	}
+	return int(total), nil
+}
+
+// countManifestURIs counts the URIs rewriteManifestPaths and
+// appendManifestQueryParam add a query to.
+func countManifestURIs(lines [][]byte) int {
+	uris := 0
+	for _, line := range lines {
+		trimmed := bytes.TrimSpace(line)
+		if len(trimmed) > 0 && (trimmed[0] != '#' ||
+			bytes.HasPrefix(trimmed, []byte("#EXT-X-MAP:")) || bytes.HasPrefix(trimmed, []byte("#EXT-X-MEDIA:"))) {
+			uris++
+		}
+	}
+	return uris
+}
 
 // manifestQueryEscaper percent-encodes the characters an EXT-X-DEFINE value
 // (a quoted-string) cannot hold, so substitution applies to any query. Real
@@ -58,14 +94,15 @@ func manifestQuery(rawQuery string) (string, error) {
 	return query, nil
 }
 
-// minRewrittenURISavings is the per-URI saving below which a playlist the
-// server rewrites (FFmpeg's real playlist, a relayed node playlist) keeps the
-// literal form. Only a credential-sized value (a signed stream token or an
-// account token, hundreds of bytes) is worth substituting there; short
-// queries such as the Jellyfin-compatibility source_timeline flag stay
-// literal for clients that may not support EXT-X-DEFINE. The decision depends
-// on the value alone, never on how many segments the playlist lists yet, so a
-// growing EVENT playlist keeps one form from its first fetch to its last.
+// minRewrittenURISavings is the per-URI saving below which a playlist keeps
+// the literal form even for a client that negotiated
+// hls_variable_substitution_v1. Only a credential-sized value (a signed stream
+// token or an account token, hundreds of bytes) is worth a version 8 playlist.
+// A playlist the server rewrites (FFmpeg's real playlist, a relayed node
+// playlist) decides on this value alone, never on how many segments it lists
+// yet, so a growing EVENT playlist keeps one form from its first fetch to its
+// last. One the server builds must also save
+// minManifestQuerySubstitutionSavings in total.
 const minRewrittenURISavings = 64
 
 // PlaylistSizeWarnBytes is the rendered-playlist size above which a served
@@ -89,19 +126,29 @@ func manifestVariable(name, value string, minSavingPerURI int) (definition, refe
 
 // syntheticManifestQuery returns the header line, URI suffix, and minimum HLS
 // version for a playlist the server builds whose segmentCount URIs all end in
-// ?rawQuery. As in a rewritten playlist, only a credential-sized query is
-// substituted: a short one (the silo_transport marker alone, on a
-// header-authenticated plan) stays literal however long the title, so a client
-// without EXT-X-DEFINE support keeps the playlist version it was served before.
-func syntheticManifestQuery(segmentCount int, rawQuery string) (definition, suffix string, minVersion int) {
+// ?rawQuery. As in a rewritten playlist, the query is substituted only for a
+// client that negotiated hls_variable_substitution_v1 (substitute), and only
+// when it is credential-sized: a short one (the silo_transport marker alone,
+// on a header-authenticated plan) stays literal however long the title. A
+// client without the feature always gets the literal form, since players such
+// as webOS's and Tizen AVPlay's do not resolve EXT-X-DEFINE.
+//
+// A literal form past maxManifestBytes is ErrManifestQueryTooLong.
+func syntheticManifestQuery(segmentCount int, rawQuery string, substitute bool) (definition, suffix string, minVersion int, err error) {
 	if rawQuery == "" {
-		return "", "", 0
+		return "", "", 0, nil
 	}
-	definition, reference := manifestVariable(manifestQueryVariable, rawQuery, minRewrittenURISavings)
-	if definition == "" || int64(segmentCount)*int64(len(rawQuery)-len(reference)) < minManifestQuerySubstitutionSavings {
-		return "", "?" + rawQuery, 0
+	if substitute {
+		definition, reference := manifestVariable(manifestQueryVariable, rawQuery, minRewrittenURISavings)
+		if definition != "" && int64(segmentCount)*int64(len(rawQuery)-len(reference)) >= minManifestQuerySubstitutionSavings {
+			return definition + "\n", "?" + reference, manifestVariableMinVersion, nil
+		}
 	}
-	return definition + "\n", "?" + reference, manifestVariableMinVersion
+	suffix = "?" + rawQuery
+	if _, err := manifestSize(0, segmentCount, manifestSegmentBytes+len(suffix)); err != nil {
+		return "", "", 0, err
+	}
+	return "", suffix, 0, nil
 }
 
 // isMediaPlaylist reports whether lines form a media playlist rather than a

@@ -2,9 +2,10 @@ package recommendations
 
 import (
 	"context"
-	"reflect"
+	"slices"
 	"testing"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -16,23 +17,6 @@ func seedRecoMediaItem(t *testing.T, pool *pgxpool.Pool, contentID, mediaType, s
 	seedRecoMediaItemTitled(t, pool, contentID, mediaType, status, contentID)
 }
 
-// seedRecoEmbedding inserts a zero-vector embedding row with an explicit model
-// and canonical_text. The vector width matches the migrated column (3072).
-func seedRecoEmbedding(t *testing.T, pool *pgxpool.Pool, contentID, model, canonicalText string) {
-	t.Helper()
-	if _, err := pool.Exec(context.Background(), `
-		INSERT INTO media_item_embeddings (media_item_id, embedding, model, canonical_text)
-		VALUES (
-			$1,
-			(SELECT array_agg(0.0::real) FROM generate_series(1, 3072))::vector,
-			$2,
-			$3
-		)
-	`, contentID, model, canonicalText); err != nil {
-		t.Fatalf("seed embedding %s: %v", contentID, err)
-	}
-}
-
 func cleanupRecoMediaItems(t *testing.T, pool *pgxpool.Pool, prefix string) {
 	t.Helper()
 	t.Cleanup(func() {
@@ -41,64 +25,36 @@ func cleanupRecoMediaItems(t *testing.T, pool *pgxpool.Pool, prefix string) {
 	})
 }
 
-// candidateDetailsOf reads the candidate details of ids.
-func candidateDetailsOf(t *testing.T, repo *Repo, ids []string) map[string]CandidateDetails {
-	t.Helper()
-	details, err := repo.GetCandidateDetails(t.Context(), ids)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return details
-}
-
-// candidateQualities maps each of ids whose candidate details carry a
-// quality rating to it.
-func candidateQualities(t *testing.T, repo *Repo, ids []string) map[string]float64 {
-	t.Helper()
-	out := map[string]float64{}
-	for id, d := range candidateDetailsOf(t, repo, ids) {
-		if d.Quality != nil {
-			out[id] = *d.Quality
-		}
-	}
-	return out
-}
-
-func TestRecentCompletedItemIDsGroupsSeriesBeforeLimit(t *testing.T) {
-	pool := newEngineTestPool(t)
+// Short vectors are padded to 3072 dimensions for the shared HNSW index.
+// Persisting that tail uncompressed wastes pages on every embedded item.
+func TestPaddedEmbeddingStoragePostgres(t *testing.T) {
 	ctx := t.Context()
-	const prefix = "t612-recent-"
-	const profile = "66100000-0000-4000-8000-000000000001"
-	var userID int
-	if err := pool.QueryRow(ctx, `INSERT INTO users(username,role) VALUES($1,'user') RETURNING id`, prefix).Scan(&userID); err != nil {
+	pool := newEngineTestPool(t)
+	id := "padded-" + uuid.NewString()
+	cleanupRecoMediaItems(t, pool, id)
+	seedRecoMediaItem(t, pool, id, "movie", "matched")
+	vec := make([]float32, 768)
+	for i := range vec {
+		vec[i] = float32(i*i%9887) / 10003
+	}
+	if err := NewRepo(pool).UpsertEmbedding(ctx, id, vec, "test", id); err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { _, _ = pool.Exec(context.Background(), `DELETE FROM users WHERE id=$1`, userID) })
-	if _, err := pool.Exec(ctx, `INSERT INTO user_profiles(id,user_id,name) VALUES($1,$2,'anchor test')`, profile, userID); err != nil {
+	var supported bool
+	var method string
+	var stored []float32
+	if err := pool.QueryRow(ctx, `
+		SELECT 'lz4' = ANY(s.enumvals), COALESCE(pg_column_compression(e.embedding), ''), e.embedding::real[]
+		FROM media_item_embeddings e, pg_settings s
+		WHERE e.media_item_id = $1 AND s.name = 'default_toast_compression'`, id).Scan(&supported, &method, &stored); err != nil {
 		t.Fatal(err)
 	}
-	cleanupRecoMediaItems(t, pool, prefix)
-	seedRecoMediaItem(t, pool, prefix+"series", "series", "matched")
-	seedRecoMediaItem(t, pool, prefix+"movie-a", "movie", "matched")
-	seedRecoMediaItem(t, pool, prefix+"movie-b", "movie", "matched")
-	for i, id := range []string{prefix + "episode-1", prefix + "episode-2"} {
-		if _, err := pool.Exec(ctx, `INSERT INTO episodes(content_id,series_id,season_number,episode_number,title) VALUES($1,$2,1,$3,'Episode')`, id, prefix+"series", i+1); err != nil {
-			t.Fatal(err)
-		}
+	want := make([]float32, CanonicalEmbeddingDimensions)
+	copy(want, vec)
+	if !slices.Equal(stored, want) {
+		t.Fatal("embedding values or zero padding changed")
 	}
-	for i, id := range []string{prefix + "episode-1", prefix + "episode-2", prefix + "movie-b", prefix + "movie-a"} {
-		// The movies tie; the final order must use canonical ID ascending.
-		age := min(i, 2)
-		if _, err := pool.Exec(ctx, `INSERT INTO user_watch_progress(user_id,profile_id,media_item_id,completed,updated_at) VALUES($1,$2,$3,true,TIMESTAMPTZ '2026-08-10 12:00:00Z' - $4 * INTERVAL '1 second')`, userID, profile, id, age); err != nil {
-			t.Fatal(err)
-		}
-	}
-	got, err := NewRepo(pool).GetRecentCompletedItemIDs(ctx, userID, profile, 3)
-	if err != nil {
-		t.Fatal(err)
-	}
-	want := []string{prefix + "series", prefix + "movie-a", prefix + "movie-b"}
-	if !reflect.DeepEqual(got, want) {
-		t.Fatalf("recent completed = %v, want %v", got, want)
+	if supported && method != "lz4" {
+		t.Errorf("stored padded vector with compression %q, want lz4", method)
 	}
 }

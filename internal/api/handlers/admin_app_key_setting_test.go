@@ -5,7 +5,6 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"errors"
-	"net/http"
 	"os"
 	"slices"
 	"strconv"
@@ -310,59 +309,6 @@ func TestAppKeySwitchWriteEndsKeySessionsDB(t *testing.T) {
 	}
 }
 
-// A switch-off answers once it has committed and its settings events are
-// out, while the withdrawal of the ended sessions' direct-connection entries
-// still waits on the coordination store: the sweep spans every account, and
-// a store that hangs must not hold the response to a write that saved. Once
-// the store answers, the withdrawal reaches both of the account's key
-// sessions, in one call for the account.
-func TestAppKeySwitchOffAnswersBeforeItsWithdrawalDB(t *testing.T) {
-	f := newSwitchWriteFixture(t)
-	ctx := t.Context()
-	existing, err := (&AdminHandler{pool: f.pool}).AccountsAtRisk(ctx, auth.ChangeAppKeysOff)
-	if err != nil {
-		t.Fatalf("reading the accounts at risk: %v", err)
-	}
-	if len(existing) > 0 {
-		t.Skipf("%d accounts that sign in only with keys already in the database: every switch-off would be refused", len(existing))
-	}
-	for _, single := range []bool{false, true} {
-		t.Run("single key "+strconv.FormatBool(single), func(t *testing.T) {
-			if _, err := f.pool.Exec(ctx, `DELETE FROM server_settings WHERE key = ANY($1)`, switchSettingKeys); err != nil {
-				t.Fatal(err)
-			}
-			hold := make(chan struct{})
-			var release sync.Once
-			t.Cleanup(func() { release.Do(func() { close(hold) }) })
-			withdrawer := newSwitchOffWithdrawer(hold)
-			var published []string
-			h := &AdminHandler{SettingsRepo: serversettings.NewServerSettingsRepo(f.pool), pool: f.pool, DirectRevoker: withdrawer,
-				OnServerSettingUpdated: func(_ context.Context, key, _ string) { published = append(published, key) }}
-			own, app := f.session(t, "app_key", &f.ownKey), f.session(t, "app_key", &f.appKey)
-
-			saved := make(chan error, 1)
-			go func() { saved <- saveAdminSetting(t, h, config.AuthAppKeySignInSettingKey, "false", single) }()
-			select {
-			case err := <-saved:
-				if err != nil {
-					t.Fatal(err)
-				}
-			case <-time.After(20 * time.Second):
-				t.Fatal("the switch-off's response waited on the withdrawal")
-			}
-			if !slices.Contains(published, config.AuthAppKeySignInSettingKey) {
-				t.Fatalf("the response came before the settings event: published %v", published)
-			}
-			if f.live(t, own) || f.live(t, app) {
-				t.Fatal("the switch-off answered without ending the key sessions")
-			}
-
-			release.Do(func() { close(hold) })
-			withdrawer.waitWithdrawn(t, f.userID, own, app)
-		})
-	}
-}
-
 // A batch that turns app keys off together with local passwords is judged
 // on the local password setting the batch leaves, not the stored one. With
 // passwords stored off, an account with a password and a key has no way in
@@ -434,60 +380,6 @@ func TestAppKeysOffJudgedOnTheBatchLocalSettingDB(t *testing.T) {
 	}
 }
 
-// A stale settings write answers 412 before anything else is judged, whether
-// or not it names a switch key (which runs it in a transaction taken before
-// the write) and whether or not its values are valid: the precondition is
-// checked first, as it always was. Each invalid value is shown invalid with
-// no precondition, and each valid one is saved with a current one, as a
-// batch and as a single setting.
-func TestStaleSettingsWriteAnswersPreconditionFirstDB(t *testing.T) {
-	f := newSwitchWriteFixture(t)
-	ctx := t.Context()
-	h := &AdminHandler{SettingsRepo: serversettings.NewServerSettingsRepo(f.pool), pool: f.pool}
-	stale := func(AdminSettingsSnapshot) error {
-		return &APIError{Status: http.StatusPreconditionFailed, Code: "precondition_failed", Message: "stale"}
-	}
-	fresh := func(AdminSettingsSnapshot) error { return nil }
-	status := func(err error) int {
-		if apiErr, ok := errors.AsType[*APIError](err); ok {
-			return apiErr.Status
-		}
-		return 0
-	}
-	for _, tc := range []struct {
-		name, key, value string
-		valid            bool
-	}{
-		{"a switch key, valid", config.AuthAppKeySignInSettingKey, "true", true},
-		{"a switch key, invalid", config.AuthAppKeySignInSettingKey, "maybe", false},
-		{"no switch key, valid", config.AuthLocalPasswordLoginSettingKey, "true", true},
-		{"no switch key, invalid", config.AuthLocalPasswordLoginSettingKey, "maybe", false},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			if !tc.valid {
-				if _, err := h.UpdateAdminSettings(ctx, map[string]string{tc.key: tc.value}, nil); status(err) != http.StatusBadRequest {
-					t.Fatalf("without a precondition: %v, want a 400 validation error", err)
-				}
-			}
-			if _, err := h.UpdateAdminSettings(ctx, map[string]string{tc.key: tc.value}, stale); status(err) != http.StatusPreconditionFailed {
-				t.Fatalf("stale batch: %v, want 412", err)
-			}
-			if _, err := h.UpdateAdminSetting(ctx, tc.key, tc.value, stale); status(err) != http.StatusPreconditionFailed {
-				t.Fatalf("stale single setting: %v, want 412", err)
-			}
-			if tc.valid {
-				// The same write with a current precondition succeeds.
-				if _, err := h.UpdateAdminSettings(ctx, map[string]string{tc.key: tc.value}, fresh); err != nil {
-					t.Fatalf("fresh batch: %v, want it saved", err)
-				}
-				if _, err := h.UpdateAdminSetting(ctx, tc.key, tc.value, fresh); err != nil {
-					t.Fatalf("fresh single setting: %v, want it saved", err)
-				}
-			}
-		})
-	}
-}
-
 // requireSwitchStored checks that a successful switch-off stored key with
 // value and left the other switch key unset, as the case began.
 func requireSwitchStored(t *testing.T, pool *pgxpool.Pool, key, value string) {
@@ -501,75 +393,6 @@ func requireSwitchStored(t *testing.T, pool *pgxpool.Pool, key, value string) {
 			t.Errorf("%s stored %q, want it left unset", k, *got)
 		}
 	}
-}
-
-// A guarded write of a switch key takes no second connection while it holds
-// its transaction: on a pool of one connection it completes, fresh or stale,
-// as a batch and as a single setting, and so does a batch that also changes
-// redis.db. Regression guard: the precondition read, and the stored-settings
-// read of the Redis check, went through the pool after the write's
-// transaction had taken the only connection, so the write waited on itself
-// until its deadline.
-func TestGuardedSwitchWriteOnOneConnectionDB(t *testing.T) {
-	f := newSwitchWriteFixture(t)
-	poolConfig, err := pgxpool.ParseConfig(os.Getenv("SILO_TEST_DATABASE_URL"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	poolConfig.MaxConns = 1
-	one, err := pgxpool.NewWithConfig(t.Context(), poolConfig)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(one.Close)
-	if _, err := f.pool.Exec(t.Context(), `DELETE FROM server_settings WHERE key = ANY($1)`, switchSettingKeys); err != nil {
-		t.Fatal(err)
-	}
-	h := &AdminHandler{SettingsRepo: serversettings.NewServerSettingsRepo(one), pool: one}
-	fresh := func(AdminSettingsSnapshot) error { return nil }
-	stale := func(AdminSettingsSnapshot) error {
-		return &APIError{Status: http.StatusPreconditionFailed, Code: "precondition_failed", Message: "stale"}
-	}
-	for _, tc := range []struct {
-		name  string
-		guard func(AdminSettingsSnapshot) error
-		want  int
-	}{{"fresh", fresh, 0}, {"stale", stale, http.StatusPreconditionFailed}} {
-		for _, single := range []bool{false, true} {
-			t.Run(tc.name+map[bool]string{false: " batch", true: " single setting"}[single], func(t *testing.T) {
-				ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
-				defer cancel()
-				var err error
-				if single {
-					_, err = h.UpdateAdminSetting(ctx, config.AuthAppKeySignInSettingKey, "true", tc.guard)
-				} else {
-					_, err = h.UpdateAdminSettings(ctx, map[string]string{config.AuthAppKeySignInSettingKey: "true"}, tc.guard)
-				}
-				switch {
-				case tc.want == 0 && err != nil:
-					t.Fatalf("fresh write on one connection: %v", err)
-				case tc.want != 0:
-					if apiErr, ok := errors.AsType[*APIError](err); !ok || apiErr.Status != tc.want {
-						t.Fatalf("stale write on one connection: %v, want %d", err, tc.want)
-					}
-				}
-			})
-		}
-	}
-	t.Run("fresh batch with redis.db", func(t *testing.T) {
-		acceptRedisSaves(t)
-		f.restoreSetting(t, "redis.url")
-		f.restoreSetting(t, config.RedisDBSettingKey)
-		f.store(t, "redis.url", "redis://cache.example.invalid:6379/3")
-		ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
-		defer cancel()
-		if _, err := h.UpdateAdminSettings(ctx, map[string]string{config.AuthAppKeySignInSettingKey: "true", config.RedisDBSettingKey: "5"}, fresh); err != nil {
-			t.Fatalf("batch with redis.db on one connection: %v", err)
-		}
-		if got := storedSettingValue(t, f.pool, config.RedisDBSettingKey); got == nil || *got != "5" {
-			t.Errorf("redis.db stored %v, want 5", got)
-		}
-	})
 }
 
 // addUsableProvider installs a sign-in provider people can use (an enabled

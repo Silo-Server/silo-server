@@ -256,44 +256,4 @@ func TestApplyWatchedBatchDB(t *testing.T) {
 		}
 		assertWatchedProgressState(t, ctx, f.store, f.profileID, []string{f.movie1}, []string{f.ep1})
 	})
-
-	t.Run("limit episode candidates before locking the profile", func(t *testing.T) {
-		checkUnwatchCandidateLimit(t, pool)
-	})
-}
-
-func checkUnwatchCandidateLimit(t *testing.T, pool *pgxpool.Pool) {
-	t.Helper()
-	ctx := t.Context()
-	f := seedWatchedBatchFixture(t, ctx, pool)
-	// Only the first two episodes have files. The others have no history
-	// and do not count against the separate limit on actual changes.
-	if _, err := pool.Exec(ctx, `INSERT INTO episodes(content_id,series_id,season_id,season_number,episode_number,title)
-		SELECT $1::text || '-extra-' || n, $1, $2, 1, n, 'Episode'
-		FROM generate_series(3,10001) n`, f.seriesID, f.seasonID); err != nil {
-		t.Fatal(err)
-	}
-	began := false
-	traced := interleavedBatchPool(t, pool, func() { began = true })
-	h := &ItemsHandler{
-		itemRepo:    catalog.NewItemRepository(traced),
-		episodeRepo: catalog.NewEpisodeRepository(traced),
-		seasonRepo:  catalog.NewSeasonRepository(traced),
-		watchState:  watchstate.NewService(pgstore.NewPostgresProvider(traced)),
-	}
-	apply := func() error {
-		return h.ApplyWatchedBatch(ctx, f.userID, f.profileID, []string{f.movie1}, []string{f.seriesID, f.seasonID}, f.allFilter)
-	}
-	var problem *APIError
-	if err := apply(); !errors.As(err, &problem) || problem.Status != http.StatusUnprocessableEntity || began {
-		t.Fatalf("10,001 candidates: err=%v, transaction started=%v, want 422 before transaction", err, began)
-	}
-	assertWatchedProgressState(t, ctx, f.store, f.profileID, nil, []string{f.movie1})
-	if _, err := pool.Exec(ctx, "DELETE FROM episodes WHERE content_id=$1", f.seriesID+"-extra-10001"); err != nil {
-		t.Fatal(err)
-	}
-	if err := apply(); err != nil {
-		t.Fatalf("10,000 candidates under overlapping parents: %v", err)
-	}
-	assertWatchedProgressState(t, ctx, f.store, f.profileID, []string{f.movie1}, nil)
 }

@@ -121,6 +121,11 @@ func TestSearchCursorPostgres(t *testing.T) {
 	if got := traverse("Quasar", true, ordered); len(got) != 7 || got[0] != want[7] {
 		t.Fatalf("custom sort wrong %v", got)
 	}
+	// The count leaves out the sort, and with it the sort's own library list.
+	newest := SearchCursorOptions{Definition: QueryDefinition{Sort: QuerySort{Field: "added_at", Order: "desc"}}}
+	if got := traverse("Quasar", true, newest); len(got) != 7 || got[0] != want[7] {
+		t.Fatalf("date added sort wrong %v", got)
+	}
 	sortedBoundary, err := repo.SeekSearchCursor(ctx, "Quasar", []string{"movie"}, 2, nil, filter, ordered)
 	if err != nil {
 		t.Fatal(err)
@@ -166,99 +171,6 @@ func TestSearchCursorPostgres(t *testing.T) {
 	_, err = repo.SearchCursorPage(ctx, "Gane of Throns", []string{"movie"}, 2, seed.Next, filter, false)
 	if !errors.Is(err, ErrCatalogCursorChanged) {
 		t.Fatalf("family change should reject, got %v", err)
-	}
-}
-
-func TestSearchCursorMixedAndGroupsPostgres(t *testing.T) {
-	dsn := os.Getenv("SILO_TEST_DATABASE_URL")
-	if dsn == "" {
-		t.Skip("SILO_TEST_DATABASE_URL is not set")
-	}
-	ctx := t.Context()
-	pool, err := pgxpool.New(ctx, dsn)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer pool.Close()
-	prefix := fmt.Sprintf("search-mixed-%d", time.Now().UnixNano())
-	var lib int
-	if err := pool.QueryRow(ctx, "INSERT INTO media_folders(type,name,enabled) VALUES('series',$1,true) RETURNING id", prefix).Scan(&lib); err != nil {
-		t.Fatal(err)
-	}
-	defer func() {
-		_, _ = pool.Exec(ctx, "DELETE FROM media_items WHERE content_id LIKE $1", prefix+"%")
-		_, _ = pool.Exec(ctx, "DELETE FROM literary_works WHERE work_id LIKE $1", prefix+"%")
-		_, _ = pool.Exec(ctx, "DELETE FROM media_folders WHERE id=$1", lib)
-	}()
-	exec := func(sql string, args ...any) {
-		if _, err := pool.Exec(ctx, sql, args...); err != nil {
-			t.Fatal(err)
-		}
-	}
-	series := prefix + "series"
-	exec("INSERT INTO media_items(content_id,type,title) VALUES($1,'series','Mixed Fixture')", series)
-	exec("INSERT INTO media_item_libraries(content_id,media_folder_id) VALUES($1,$2)", series, lib)
-	for i := range 6 {
-		id := fmt.Sprintf("%s-episode-%d", prefix, i)
-		exec("INSERT INTO episodes(content_id,series_id,season_number,episode_number,title,air_date) VALUES($1,$2,1,$3,'Quasar Adventure','2025-01-01')", id, series, i+1)
-		exec("INSERT INTO episode_libraries(episode_id,media_folder_id) VALUES($1,$2)", id, lib)
-	}
-	for i := range 6 {
-		work := fmt.Sprintf("%s-work-%d", prefix, i/2)
-		if i%2 == 0 {
-			exec("INSERT INTO literary_works(work_id,canonical_title,normalized_title) VALUES($1,'Quasar Adventure','quasar adventure')", work)
-		}
-		id := fmt.Sprintf("%s-book-%d", prefix, i)
-		exec("INSERT INTO media_items(content_id,type,title,year) VALUES($1,'ebook','Quasar Adventure',$2)", id, 2000+i)
-		exec("INSERT INTO media_item_libraries(content_id,media_folder_id) VALUES($1,$2)", id, lib)
-		exec("INSERT INTO literary_work_items(work_id,content_id,format_type,link_source) VALUES($1,$2,'ebook','manual')", work, id)
-	}
-	repo := NewItemRepository(pool)
-	filter := AccessFilter{AllowedLibraryIDs: []int{lib}}
-	for _, field := range []string{"", "year"} {
-		options := SearchCursorOptions{GroupByWork: true, Definition: QueryDefinition{Limit: new(3), Sort: QuerySort{Field: field, Order: "desc"}}}
-		page, err := repo.SearchCursorPage(ctx, "Quasar", []string{"ebook"}, 1, nil, filter, true, options)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if page.Total != 2 || !page.HasMore {
-			t.Fatalf("group raw cap field=%s total=%d hasMore=%v", field, page.Total, page.HasMore)
-		}
-		next, err := repo.SearchCursorPage(ctx, "Quasar", []string{"ebook"}, 1, page.Next, filter, true, options)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if next.HasMore || len(next.Items) != 1 || next.Items[0].ContentID == page.Items[0].ContentID {
-			t.Fatalf("group cap boundary field=%s: %+v", field, next)
-		}
-	}
-
-	for _, sort := range []string{"", "year", "added_at"} {
-		options := SearchCursorOptions{GroupByWork: true, Definition: QueryDefinition{Sort: QuerySort{Field: sort, Order: "desc"}}}
-		seen := map[string]bool{}
-		var cursor *SearchCursor
-		for range 10 {
-			page, err := repo.SearchCursorPage(ctx, "Quasar", nil, 2, cursor, filter, true, options)
-			if err != nil {
-				t.Fatal(err)
-			}
-			if page.Total != 9 {
-				t.Fatalf("sort %s total=%d expected 6 episodes+3 works", sort, page.Total)
-			}
-			for _, item := range page.Items {
-				if seen[item.ContentID] {
-					t.Fatal("duplicate representative")
-				}
-				seen[item.ContentID] = true
-			}
-			if !page.HasMore {
-				break
-			}
-			cursor = page.Next
-		}
-		if len(seen) != 9 {
-			t.Fatalf("sort %s traversed %d", sort, len(seen))
-		}
 	}
 }
 

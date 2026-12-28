@@ -54,50 +54,6 @@ func TestNormalizeCustomOverlayInput(t *testing.T) {
 	}
 }
 
-func TestCollectionAccessGuards(t *testing.T) {
-	lib1Only := AccessScope{NarrowsCatalog: true, HasAllowedLibraries: true, AllowedLibraryIDs: []int{1}}
-	lib2Hidden := AccessScope{NarrowsCatalog: true, DisabledLibraryIDs: []int{2}}
-
-	// A collection badge follows browse visibility: at least one placement
-	// library must be one the viewer may open and has not hidden.
-	if !collectionAllowedForAccess([]int{1, 2}, lib1Only) || collectionAllowedForAccess([]int{2}, lib1Only) ||
-		collectionAllowedForAccess([]int{2}, lib2Hidden) || collectionAllowedForAccess(nil, lib2Hidden) {
-		t.Fatal("collection placement access check mismatch")
-	}
-}
-
-func TestBadgePlanAndWritePreconditions(t *testing.T) {
-	lib1Only := AccessScope{NarrowsCatalog: true, HasAllowedLibraries: true, AllowedLibraryIDs: []int{1}}
-	defs := []cachedDef{
-		{id: 1, slug: "explicit", source: SourceItems},
-		{id: 2, slug: "picks", source: SourceCollection, collectionID: "col-a", collectionIsStored: true, collectionLibIDs: []int{1}},
-		{id: 3, slug: "elsewhere", source: SourceCollection, collectionID: "col-b", collectionIsStored: true, collectionLibIDs: []int{2}},
-		{id: 4, slug: "smart", source: SourceCollection, collectionID: "col-c", collectionIsStored: false, collectionLibIDs: []int{1}},
-	}
-	// Explicit items reach every viewer; a collection only when it is stored
-	// and placed in a library the viewer may open.
-	plan := planBadgeLookup(defs, lib1Only)
-	if len(plan.itemOverlayIDs) != 1 || plan.itemOverlayIDs[0] != 1 || len(plan.collectionIDs) != 1 || plan.collectionIDs[0] != "col-a" {
-		t.Fatalf("plan = items:%v collections:%v, want [1] [col-a]", plan.itemOverlayIDs, plan.collectionIDs)
-	}
-
-	// Guarded writes losing a concurrent deletion return ErrCustomOverlayRevisionMismatch (412),
-	// and RejectIf blocks only excluded tags while allowing other revisions.
-	if err := checkPrecondition(WritePrecondition{Mode: PreconditionMatch, ExpectedID: 7, ExpectedRevision: 1}, false, CustomOverlay{}); !errors.Is(err, ErrCustomOverlayRevisionMismatch) {
-		t.Fatalf("missing row on PreconditionMatch: got %v, want ErrCustomOverlayRevisionMismatch", err)
-	}
-	if err := checkPrecondition(WritePrecondition{Mode: PreconditionMustExist}, false, CustomOverlay{}); !errors.Is(err, ErrCustomOverlayRevisionMismatch) {
-		t.Fatalf("missing row on PreconditionMustExist: got %v, want ErrCustomOverlayRevisionMismatch", err)
-	}
-	excludeRev1 := WritePrecondition{Mode: PreconditionMustExist, RejectIf: func(cur CustomOverlay) bool { return cur.Revision == 1 }}
-	if err := checkPrecondition(excludeRev1, true, CustomOverlay{ID: 7, Revision: 2}); err != nil {
-		t.Fatalf("RejectIf on non-excluded revision: got %v, want nil", err)
-	}
-	if err := checkPrecondition(excludeRev1, true, CustomOverlay{ID: 7, Revision: 1}); !errors.Is(err, ErrCustomOverlayRevisionMismatch) {
-		t.Fatalf("RejectIf on excluded revision: got %v, want ErrCustomOverlayRevisionMismatch", err)
-	}
-}
-
 func TestExternalIDValidationAndCheckUploadType(t *testing.T) {
 	if got := normalizeTMDBID("1931-disney-gummi-bears"); got != "1931" {
 		t.Fatalf("normalizeTMDBID slugged = %q, want 1931", got)

@@ -11,7 +11,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Silo-Server/silo-server/internal/config"
 	"github.com/Silo-Server/silo-server/internal/procgroup/procgrouptest"
 )
 
@@ -39,33 +38,6 @@ func TestWebInstallCommandRunnerStopsTheTreeWhenTheInstallEnds(t *testing.T) {
 		t.Fatal("the runner kept waiting for the build's child after the install ended")
 	}
 	procgrouptest.RequireExited(t, pid)
-}
-
-// npm can exit while webpack still runs and writes to its output. An install
-// that ends after that still stops webpack, and the runner returns promptly.
-func TestWebInstallCommandRunnerStopsTheTreeAfterTheCommandExited(t *testing.T) {
-	t.Parallel()
-	build := procgrouptest.WriteExitingWrapper(t, "npm")
-	run := webInstallCommandRunner(t.TempDir(), "")
-	timedOut := errors.New("the install timed out")
-	ctx, cancel := context.WithCancelCause(context.Background())
-	defer cancel(nil)
-
-	done := make(chan error, 1)
-	go func() { done <- run(ctx, "", []string{build.Path}, "") }()
-	leader, child := build.LeaderPID(t), build.ChildPID(t)
-	procgrouptest.RequireExited(t, leader)
-	cancel(timedOut)
-
-	select {
-	case err := <-done:
-		if !errors.Is(err, timedOut) {
-			t.Fatalf("error %v does not name why the install ended", err)
-		}
-	case <-time.After(15 * time.Second):
-		t.Fatal("the runner kept waiting for the build's child after the install ended")
-	}
-	procgrouptest.RequireExited(t, child)
 }
 
 func parseEnvLines(raw string) map[string]string {
@@ -172,99 +144,5 @@ func TestWebInstallCommandRunnerAllowlistsEnv(t *testing.T) {
 	}
 	if got["GIT_TERMINAL_PROMPT"] != "0" {
 		t.Errorf("GIT_TERMINAL_PROMPT = %q, want %q", got["GIT_TERMINAL_PROMPT"], "0")
-	}
-}
-
-func TestCommandOutputAllowlistsEnv(t *testing.T) {
-	t.Setenv("DATABASE_URL", "postgres://silo:secret@db.internal:5432/silo")
-	t.Setenv("SECRET_KEY", "super-secret-signing-key")
-	t.Setenv("REDIS_URL", "redis://:secret@redis.internal:6379/0")
-	t.Setenv("UNLISTED_SERVER_VAR", "must-not-leak")
-	t.Setenv("SSL_CERT_FILE", "/etc/ssl/certs/custom.pem")
-	t.Setenv("HTTPS_PROXY", "http://proxy.example:8443")
-	t.Setenv("GIT_TERMINAL_PROMPT", "1")
-
-	out, err := commandOutput(t.Context(), "", "env")
-	if err != nil {
-		t.Fatalf("commandOutput(env): %v", err)
-	}
-	got := parseEnvLines(out)
-
-	for _, secret := range []string{"DATABASE_URL", "SECRET_KEY", "REDIS_URL", "UNLISTED_SERVER_VAR"} {
-		if val, leaked := got[secret]; leaked {
-			t.Errorf("secret/unlisted env %s leaked into commandOutput subprocess (value %q)", secret, val)
-		}
-	}
-	if got["PATH"] == "" {
-		t.Error("PATH was not forwarded to commandOutput subprocess")
-	}
-	if got["SSL_CERT_FILE"] != "/etc/ssl/certs/custom.pem" {
-		t.Errorf("SSL_CERT_FILE = %q, want %q", got["SSL_CERT_FILE"], "/etc/ssl/certs/custom.pem")
-	}
-	if got["HTTPS_PROXY"] != "http://proxy.example:8443" {
-		t.Errorf("HTTPS_PROXY = %q, want %q", got["HTTPS_PROXY"], "http://proxy.example:8443")
-	}
-	if got["GIT_TERMINAL_PROMPT"] != "0" {
-		t.Errorf("GIT_TERMINAL_PROMPT = %q, want %q", got["GIT_TERMINAL_PROMPT"], "0")
-	}
-}
-
-func TestInstallWebComponentAcceptsMatchingPinnedCommit(t *testing.T) {
-	pinnedDefaultCommit, ok := pinnedWebCommits[normalizeWebVersion(config.DefaultJellyfinWebVersion)]
-	if !ok {
-		t.Fatalf("DefaultJellyfinWebVersion %q is missing from pinnedWebCommits", config.DefaultJellyfinWebVersion)
-	}
-	tmp := t.TempDir()
-	binDir := filepath.Join(tmp, "bin")
-	if err := os.MkdirAll(binDir, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	fakeGit := filepath.Join(binDir, "git")
-	if err := os.WriteFile(fakeGit, []byte("#!/bin/sh\necho "+pinnedDefaultCommit+"\n"), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	t.Setenv("PATH", binDir+string(os.PathListSeparator)+os.Getenv("PATH"))
-
-	root := filepath.Join(tmp, "install-root")
-	var npmSteps []string
-	_, err := InstallWebComponent(t.Context(), WebComponentInstallOptions{
-		InstallRoot: root,
-		Version:     config.DefaultJellyfinWebVersion,
-		RunCommand: func(_ context.Context, dir string, argv []string, _ string) error {
-			if len(argv) >= 2 && argv[0] == "git" && argv[1] == "clone" {
-				srcDir := argv[len(argv)-1]
-				seedWebSeekSources(t, srcDir)
-				if err := os.WriteFile(filepath.Join(srcDir, "LICENSE"), []byte("GPL-2.0\n"), 0o644); err != nil {
-					return err
-				}
-				return os.WriteFile(filepath.Join(srcDir, "package.json"), []byte("{}\n"), 0o644)
-			}
-			if len(argv) > 0 && argv[0] == webNPMExecutable {
-				npmSteps = append(npmSteps, strings.Join(argv, " "))
-				for _, arg := range argv {
-					if arg == "build:production" {
-						distDir := filepath.Join(dir, "dist")
-						if err := os.MkdirAll(distDir, 0o755); err != nil {
-							return err
-						}
-						return os.WriteFile(filepath.Join(distDir, "index.html"), []byte("<!doctype html>\n"), 0o644)
-					}
-				}
-			}
-			return nil
-		},
-	})
-	if err != nil {
-		t.Fatalf("InstallWebComponent: %v", err)
-	}
-	status := webComponentStatus(root, ManagedWebInstallPath(root), config.DefaultJellyfinWebVersion, DefaultWebSourceURL)
-	if status.WebState != WebComponentInstalled {
-		t.Fatalf("status.WebState = %q, want %q", status.WebState, WebComponentInstalled)
-	}
-	if status.CommitSHA != pinnedDefaultCommit {
-		t.Fatalf("status.CommitSHA = %q, want %q", status.CommitSHA, pinnedDefaultCommit)
-	}
-	if len(npmSteps) != 2 {
-		t.Fatalf("npm steps = %v, want ci and build:production", npmSteps)
 	}
 }

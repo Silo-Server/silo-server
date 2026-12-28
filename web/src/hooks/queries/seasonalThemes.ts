@@ -2,7 +2,6 @@ import { useQuery } from "@tanstack/react-query";
 import { v2 } from "@/api/v2/request";
 import type { components } from "@/api/v2/schema";
 
-export type SeasonalThemeCatalog = components["schemas"]["SeasonalThemeCatalog"];
 export type SeasonalTheme = components["schemas"]["SeasonalTheme"];
 export type SeasonalVibe = components["schemas"]["SeasonalVibe"];
 

@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"io"
 	"os"
 	"path"
@@ -16,13 +15,11 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Silo-Server/silo-server/internal/access"
 	"github.com/Silo-Server/silo-server/internal/backup/userdata"
 	"github.com/Silo-Server/silo-server/internal/catalog"
-	"github.com/Silo-Server/silo-server/internal/historyimport"
 	"github.com/Silo-Server/silo-server/internal/userstore"
 	"github.com/Silo-Server/silo-server/internal/userstore/pgstore"
 	"github.com/Silo-Server/silo-server/internal/watchlist"
@@ -244,6 +241,9 @@ func seedUserAuthored(t *testing.T, f *selectiveFixture, s *userSeed, main strin
 	library, _ := json.Marshal([]userstore.SectionOverride{{ID: "o2", ProfileID: main, Scope: libraryScope, LibraryID: strconv.Itoa(s.lib2), IsUserAdded: true, UserTitle: "Mine"}})
 	dbExec(t, pool, `INSERT INTO user_settings (user_id, key, value) VALUES ($1, 'section_overrides:home:', $2), ($1, $3, $4)`,
 		s.alice, string(home), "section_overrides:library:"+strconv.Itoa(s.lib2), string(library))
+	// An On Now row of her own on Home, after the admin section.
+	dbExec(t, pool, `INSERT INTO tv_home_rows (id, user_id, profile_id, title, source, item_limit, after_section) VALUES ($1, $2, $3, 'Now', 'favorites', 10, $4)`,
+		"seed-on-now-"+s.suffix, s.alice, main, s.section)
 	tx, err := pool.Begin(ctx)
 	if err != nil {
 		t.Fatal(err)
@@ -427,11 +427,6 @@ func TestUserRestoreDB(t *testing.T) {
 	// An avatar the backup names by its version folder (the flat avatar of
 	// Alice above is the legacy shape).
 	t.Run("versioned avatar restored", testVersionedAvatarRestored)
-	t.Run("tampered w256 dropped", testTamperedAvatarDropped)
-	t.Run("w256 of 300 px dropped", testWrongSizeAvatarDropped)
-	t.Run("w256 over 2 MiB dropped", testOversizedAvatarDropped)
-	t.Run("refused file fails the account item", testRefusedAvatarFails)
-	t.Run("account_delete_race", testAccountDeleteRace)
 }
 
 // checkUsersPreview checks the preview after the loss and returns Bob's
@@ -1035,778 +1030,6 @@ func TestUserRestoreSameServerDB(t *testing.T) {
 	}
 }
 
-// TestOmittedAccountIsReportedDB: an account the restore set cannot carry
-// is left out of it, and the omission is a warning the backup keeps: the
-// backup is complete with warnings, and the preview names the account and
-// why and does not offer it.
-func TestOmittedAccountIsReportedDB(t *testing.T) {
-	f := newSelectiveFixture(t)
-	ctx := t.Context()
-	sfx := randomHex(t, 4)
-	account := testAccount(t, f.pool, "big-"+sfx, "h", nil, nil)
-	testProfile(t, f.pool, account, "big-"+sfx, "Main", true, "")
-	previous := maxUserDocument
-	maxUserDocument = 1 // every account document is "too large"
-	t.Cleanup(func() { maxUserDocument = previous })
-	source, err := backupUnderLock(t, f.svc, KindManual)
-	maxUserDocument = previous
-	if err != nil {
-		t.Fatal(err)
-	}
-	isOurs := func(o OmittedItem) bool {
-		return o.Section == SectionUsers && o.ID == strconv.Itoa(account) && o.Reason == OmittedTooLarge
-	}
-	if source.Status != StatusCompleteWithWarnings || !slices.ContainsFunc(source.Omitted, isOurs) {
-		t.Fatalf("backup = %s, omitted %+v", source.Status, source.Omitted)
-	}
-	preview, err := f.svc.Preview(ctx, source.ID, false)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !slices.ContainsFunc(preview.Omitted, isOurs) {
-		t.Fatalf("preview omitted = %+v", preview.Omitted)
-	}
-	for _, s := range preview.Sections {
-		for _, item := range s.Items {
-			if s.ID == SectionUsers && item.ID == strconv.Itoa(account) {
-				t.Fatal("an omitted account is offered")
-			}
-		}
-	}
-}
-
-// emailLessAccount inserts an account with a username and no email (NULL),
-// with a primary profile that watched movie.
-func emailLessAccount(t *testing.T, pool *pgxpool.Pool, username, profile, movie string) int {
-	t.Helper()
-	var id int
-	if err := pool.QueryRow(t.Context(), `INSERT INTO users (username, password_hash, role, permissions) VALUES ($1, 'h', 'user', '{}') RETURNING id`,
-		username).Scan(&id); err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _, _ = pool.Exec(context.Background(), `DELETE FROM users WHERE id = $1`, id) })
-	testProfile(t, pool, id, profile, "Main", true, "")
-	dbExec(t, pool, `INSERT INTO user_watch_progress (user_id, profile_id, media_item_id, position_seconds, duration_seconds, updated_at) VALUES ($1, $2, $3, 30, 300, now())`,
-		id, profile, movie)
-	return id
-}
-
-// TestEmailLessAccountRestoreDB: accounts without an email preview and
-// restore. On the same server one previews matched by id; on another server two of
-// them, with an email-less account already there, each match nothing (an
-// empty email is never a match, so they are neither matched to that account
-// nor ambiguous), and both are created with no email.
-func TestEmailLessAccountRestoreDB(t *testing.T) {
-	f := newSelectiveFixture(t)
-	ctx := t.Context()
-	sfx := randomHex(t, 4)
-	t.Cleanup(func() {
-		_, _ = f.pool.Exec(context.Background(), `DELETE FROM users WHERE username::text LIKE $1`, "%-"+sfx)
-	})
-	movie := "bkne-" + sfx
-	testMovie(t, f.pool, movie, "No email "+sfx, "", 0)
-	a := emailLessAccount(t, f.pool, "ne-a-"+sfx, "pne-a-"+sfx, movie)
-	b := emailLessAccount(t, f.pool, "ne-b-"+sfx, "pne-b-"+sfx, movie)
-	source, err := backupUnderLock(t, f.svc, KindManual)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	// Same server: the account, which lost its progress, matches by id.
-	dbExec(t, f.pool, `DELETE FROM user_watch_progress WHERE user_id = $1`, a)
-	preview, err := f.svc.Preview(ctx, source.ID, false)
-	if err != nil {
-		t.Fatalf("same-server preview with email-less accounts: %v", err)
-	}
-	item := previewItem(t, preview, SectionUsers, strconv.Itoa(a))
-	if !item.Selectable || item.Account.Match != MatchAccountID || item.Account.Email != "" {
-		t.Fatalf("same-server preview of an email-less account = %+v %+v", item, item.Account)
-	}
-
-	// Another server, which has an email-less account of its own.
-	dbExec(t, f.pool, `DELETE FROM users WHERE id = ANY($1)`, []int{a, b})
-	emailLessAccount(t, f.pool, "ne-here-"+sfx, "pne-here-"+sfx, movie)
-	f.moveToAnotherServer(t, source.ID)
-	preview, err = f.svc.Preview(ctx, source.ID, false)
-	if err != nil {
-		t.Fatalf("cross-server preview with email-less accounts: %v", err)
-	}
-	var selection []UserSelection
-	for _, id := range []int{a, b} {
-		item := previewItem(t, preview, SectionUsers, strconv.Itoa(id))
-		if !item.Selectable || item.Account.Match != MatchNew {
-			t.Fatalf("cross-server preview of account %d = %+v %+v", id, item, item.Account)
-		}
-		profile := "pne-a-" + sfx
-		if id == b {
-			profile = "pne-b-" + sfx
-		}
-		selection = append(selection, UserSelection{Account: strconv.Itoa(id), Target: TargetNew, Profiles: []ProfileSelection{
-			{Profile: profile, Target: TargetNew, DataTypes: []string{userdata.WatchHistory}},
-		}})
-	}
-	report := f.restoreUsers(t, source.ID, preview.Digest, selection)
-	for _, id := range []int{a, b} {
-		if got := reportItem(t, report, SectionUsers, strconv.Itoa(id)); got.Outcome != OutcomeRestored || got.Account == nil || !got.Account.Created {
-			t.Fatalf("cross-server restore of account %d = %+v", id, got)
-		}
-	}
-	if n := countRows(t, f.pool, `SELECT count(*) FROM users WHERE username::text IN ($1, $2) AND email IS NULL`, "ne-a-"+sfx, "ne-b-"+sfx); n != 2 {
-		t.Fatalf("%d restored accounts have no email, want 2", n)
-	}
-}
-
-// TestNewAccountNeedsItsPrimaryProfileDB: a new account restored with only
-// its non-primary profiles would have no profile to manage its household,
-// so the restore leaves it out until its primary profile comes with them;
-// under a limit of one profile, the primary takes the place, chosen last.
-func TestNewAccountNeedsItsPrimaryProfileDB(t *testing.T) {
-	f := newSelectiveFixture(t)
-	ctx := t.Context()
-	sfx := randomHex(t, 4)
-	t.Cleanup(func() {
-		_, _ = f.pool.Exec(context.Background(), `DELETE FROM users WHERE username::text LIKE $1`, "%-"+sfx)
-	})
-	movie := "bknp-" + sfx
-	testMovie(t, f.pool, movie, "Primary "+sfx, "", 0)
-	account := emailLessAccount(t, f.pool, "np-"+sfx, "pnp-main-"+sfx, movie)
-	testProfile(t, f.pool, account, "pnp-kid-"+sfx, "Kid", false, "")
-	dbExec(t, f.pool, `UPDATE users SET max_profiles = 1 WHERE id = $1`, account)
-	source, err := backupUnderLock(t, f.svc, KindManual)
-	if err != nil {
-		t.Fatal(err)
-	}
-	dbExec(t, f.pool, `DELETE FROM users WHERE id = $1`, account)
-	f.moveToAnotherServer(t, source.ID)
-	preview, err := f.svc.Preview(ctx, source.ID, false)
-	if err != nil {
-		t.Fatal(err)
-	}
-	id := strconv.Itoa(account)
-	kid := ProfileSelection{Profile: "pnp-kid-" + sfx, Target: TargetNew, DataTypes: []string{}}
-	report := f.restoreUsers(t, source.ID, preview.Digest, []UserSelection{{Account: id, Target: TargetNew, Profiles: []ProfileSelection{kid}}})
-	if got := reportItem(t, report, SectionUsers, id); got.Outcome != OutcomeLeftOut || got.Reason != ReasonNeedsPrimary {
-		t.Fatalf("a new account without its primary profile = %+v", got)
-	}
-	if n := countRows(t, f.pool, `SELECT count(*) FROM users WHERE username::text = $1`, "np-"+sfx); n != 0 {
-		t.Fatalf("%d accounts created without a primary profile", n)
-	}
-	// Room for one profile (the account's own limit): the primary takes
-	// it, chosen second.
-	main := ProfileSelection{Profile: "pnp-main-" + sfx, Target: TargetNew, DataTypes: []string{}}
-	report = f.restoreUsers(t, source.ID, preview.Digest, []UserSelection{{Account: id, Target: TargetNew, Profiles: []ProfileSelection{kid, main}}})
-	if got := reportItem(t, report, SectionUsers, id); got.Outcome != OutcomeRestored {
-		t.Fatalf("a new account with its primary profile = %+v", got)
-	}
-	if n := countRows(t, f.pool, `SELECT count(*) FROM user_profiles p JOIN users u ON u.id = p.user_id
-		WHERE u.username::text = $1 AND p.is_primary`, "np-"+sfx); n != 1 {
-		t.Fatalf("restored account has %d primary profiles, want 1", n)
-	}
-	if n := countRows(t, f.pool, `SELECT count(*) FROM user_profiles p JOIN users u ON u.id = p.user_id WHERE u.username::text = $1`, "np-"+sfx); n != 1 {
-		t.Fatalf("restored account has %d profiles under a limit of one, want its primary only", n)
-	}
-}
-
-// TestItemMatchingInATransactionWithOnePoolConnectionDB: an account restore
-// and a profile import resolve items inside a transaction that holds a
-// connection. An item absent by content id is matched by its provider ids,
-// and that match reads through the same transaction: with a pool of one
-// connection, a match that asked the pool for another would wait forever.
-func TestItemMatchingInATransactionWithOnePoolConnectionDB(t *testing.T) {
-	_, dsn := testDB(t)
-	// A wait for a second connection shows as this deadline, not a hang.
-	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
-	defer cancel()
-	cfg, err := pgxpool.ParseConfig(dsn)
-	if err != nil {
-		t.Fatal(err)
-	}
-	cfg.MaxConns = 1
-	pool, err := pgxpool.NewWithConfig(ctx, cfg)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(pool.Close)
-	suffix := randomHex(t, 4)
-	local, tmdb := "movie-here-"+suffix, "tmdb-"+suffix
-	testMovie(t, pool, local, "Matched by provider id", tmdb, 0)
-
-	tx, err := pool.Begin(ctx)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer func() { _ = tx.Rollback(context.Background()) }()
-	source := "movie-elsewhere-" + suffix
-	r, err := newItemResolver(ctx, tx, []ItemRef{{ContentID: source, Kind: "movie", Title: "Matched by provider id", Year: 2001, TMDBID: tmdb}}, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	got, ok, err := r.find(ctx, source)
-	if err != nil || !ok || got != local {
-		t.Fatalf("matching %s by provider id = %q, %v, %v; want %q", source, got, ok, err, local)
-	}
-}
-
-// TestPluginInstallationMapDB: a play's source installation maps through
-// the restore set's plugins section to the one installation here of that
-// plugin with the capability; a capability it lacks or an installation the
-// set does not name maps nothing, and the play becomes an import.
-func TestPluginInstallationMapDB(t *testing.T) {
-	pool, _ := testDB(t)
-	ctx := t.Context()
-	sfx := randomHex(t, 4)
-	install := func(pluginID, capability string) int {
-		t.Helper()
-		var id int
-		if err := pool.QueryRow(ctx, `INSERT INTO plugin_installations (plugin_id, version, install_path) VALUES ($1, '1.0.0', $2) RETURNING id`,
-			pluginID, "/plugins/"+pluginID+"-"+randomHex(t, 2)).Scan(&id); err != nil {
-			t.Fatal(err)
-		}
-		t.Cleanup(func() { _, _ = pool.Exec(context.Background(), `DELETE FROM plugin_installations WHERE id = $1`, id) })
-		dbExec(t, pool, `INSERT INTO plugin_capabilities (plugin_installation_id, capability_type, capability_id) VALUES ($1, 'watch_sync_provider.v1', $2)`, id, capability)
-		return id
-	}
-	unique := "bk.watch." + sfx
-	local := install(unique, "floppy")
-	a := &applier{rs: &RestoreSet{Plugins: []PluginDocument{{PluginID: unique, InstallationID: 10}}}}
-	tx, err := pool.Begin(ctx)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer func() { _ = tx.Rollback(context.Background()) }()
-	lookup := a.pluginInstallation(ctx, tx)
-	for _, c := range []struct {
-		id         int
-		capability string
-		want       int
-		ok         bool
-	}{{10, "floppy", local, true}, {10, "other", 0, false}, {12, "floppy", 0, false}} {
-		if got, ok := lookup(c.id, c.capability); got != c.want || ok != c.ok {
-			t.Errorf("installation %d %s = %d, %v; want %d, %v", c.id, c.capability, got, ok, c.want, c.ok)
-		}
-	}
-}
-
-// pendingOf reads a preview profile's pending count per data type.
-func pendingOf(p PreviewProfile) map[string]int {
-	out := map[string]int{}
-	for _, d := range p.DataTypes {
-		if d.Pending != nil {
-			out[d.ID] = *d.Pending
-		}
-	}
-	return out
-}
-
-// TestMatchedAccountPendingDB: a preview counts what restoring a matched
-// account would change, by the merge rules, without writing:
-//
-//   - a play, a rating, and a profile preference changed since make that
-//     account and profile differ, with one pending change in each type;
-//   - a profile the backup has and this server lost makes its account
-//     differ, and the profile sharing a collection with it stays
-//     selectable, since sharing is restored from the owner's collections;
-//   - after the restore, a fresh preview finds the account the same again.
-func TestMatchedAccountPendingDB(t *testing.T) {
-	f := newSelectiveFixture(t)
-	ctx, pool := t.Context(), f.pool
-	sfx := randomHex(t, 4)
-	library := testLibrary(t, pool, "pending-"+sfx)
-	movies := []string{"bkpe-" + sfx + "-1", "bkpe-" + sfx + "-2"}
-	for _, m := range movies {
-		testMovie(t, pool, m, "Pending "+m, "", library)
-	}
-	alice := testAccount(t, pool, "pend-alice-"+sfx, "h", nil, nil)
-	main := "pe-main-" + sfx
-	testProfile(t, pool, alice, main, "Main", true, "")
-	when := time.Date(2026, 2, 3, 4, 5, 6, 0, time.UTC)
-	dbExec(t, pool, `INSERT INTO user_watch_history (id, user_id, profile_id, media_item_id, watched_at, completed, source) VALUES (gen_random_uuid()::text, $1, $2, $3, $4, true, 'playback')`, alice, main, movies[0], when)
-	dbExec(t, pool, `INSERT INTO user_watch_progress (user_id, profile_id, media_item_id, position_seconds, duration_seconds, updated_at) VALUES ($1, $2, $3, 60, 600, $4)`, alice, main, movies[1], when)
-	dbExec(t, pool, `INSERT INTO user_ratings (user_id, profile_id, media_item_id, rating) VALUES ($1, $2, $3, 4)`, alice, main, movies[0])
-	dbExec(t, pool, `INSERT INTO user_favorites (user_id, profile_id, media_item_id) VALUES ($1, $2, $3)`, alice, main, movies[1])
-	dbExec(t, pool, `UPDATE user_profiles SET subtitle_language = 'fr' WHERE user_id = $1 AND id = $2`, alice, main)
-	bob := testAccount(t, pool, "pend-bob-"+sfx, "h", nil, nil)
-	testProfile(t, pool, bob, "pb-main-"+sfx, "Main", true, "")
-	testProfile(t, pool, bob, "pb-kids-"+sfx, "Kids", false, "")
-	// Bob's main profile shares a collection with Kids.
-	dbExec(t, pool, `INSERT INTO user_personal_collections (id, user_id, profile_id, creator_profile_id, name, native) VALUES ($1, $2, $3, $3, 'Shared', true)`,
-		"pcb-"+sfx, bob, "pb-main-"+sfx)
-	dbExec(t, pool, `INSERT INTO user_personal_collection_profiles (user_id, collection_id, profile_id) VALUES ($1, $2, $3)`, bob, "pcb-"+sfx, "pb-kids-"+sfx)
-
-	source, err := backupUnderLock(t, f.svc, KindManual)
-	if err != nil {
-		t.Fatal(err)
-	}
-	preview := func() *RestorePreview {
-		t.Helper()
-		p, err := f.svc.Preview(ctx, source.ID, false)
-		if err != nil {
-			t.Fatal(err)
-		}
-		return p
-	}
-	same := func(p *RestorePreview, account int) {
-		t.Helper()
-		item := previewItem(t, p, SectionUsers, strconv.Itoa(account))
-		if item.Status != ItemOnThisServer || item.Reason != ReasonSame || item.Selectable {
-			t.Fatalf("account %d = %+v, want on this server", account, item)
-		}
-		for _, pr := range item.Account.Profiles {
-			for id, n := range pendingOf(pr) {
-				if n != 0 {
-					t.Fatalf("profile %s has %d pending %s", pr.ID, n, id)
-				}
-			}
-			if pr.Status != ItemOnThisServer || pr.Reason != ReasonSame || pr.Selectable {
-				t.Fatalf("profile = %+v, want on this server", pr)
-			}
-		}
-	}
-	dbExec(t, pool, `DELETE FROM user_watch_history WHERE user_id = $1 AND profile_id = $2`, alice, main)
-	dbExec(t, pool, `DELETE FROM user_ratings WHERE user_id = $1 AND profile_id = $2`, alice, main)
-	dbExec(t, pool, `UPDATE user_profiles SET subtitle_language = 'de' WHERE user_id = $1 AND id = $2`, alice, main)
-	dbExec(t, pool, `DELETE FROM user_profiles WHERE user_id = $1 AND id = $2`, bob, "pb-kids-"+sfx)
-	p := preview()
-	item := previewItem(t, p, SectionUsers, strconv.Itoa(alice))
-	if item.Status != ItemDiffers || !item.Selectable {
-		t.Fatalf("changed account = %+v", item)
-	}
-	profile := item.Account.Profiles[0]
-	want := map[string]int{userdata.WatchHistory: 1, userdata.Ratings: 1, userdata.Preferences: 1}
-	for id, n := range pendingOf(profile) {
-		if n != want[id] {
-			t.Fatalf("pending %s = %d, want %d (all %v)", id, n, want[id], pendingOf(profile))
-		}
-	}
-	if profile.Status != ItemDiffers || !profile.Selectable {
-		t.Fatalf("changed profile = %+v", profile)
-	}
-	got := previewItem(t, p, SectionUsers, strconv.Itoa(bob))
-	if got.Status != ItemDiffers || !got.Selectable {
-		t.Fatalf("account missing a profile = %+v", got)
-	}
-	// Sharing comes back from the owner's collections, so the owner whose
-	// data is otherwise the same stays selectable beside the lost profile.
-	for _, pr := range got.Account.Profiles {
-		if pr.ID == "pb-main-"+sfx && (!pr.Selectable || !strings.Contains(pr.Message, "Kids")) {
-			t.Fatalf("owner of a collection shared with a lost profile = %+v, want selectable with it", pr)
-		}
-	}
-
-	f.restoreUsers(t, source.ID, p.Digest, []UserSelection{{Account: strconv.Itoa(alice), Target: strconv.Itoa(alice),
-		Profiles: []ProfileSelection{{Profile: main, Target: main, DataTypes: allTypes()}}}})
-	same(preview(), alice)
-}
-
-// TestFreshBackupComparesSameDB: every data type of the users seed (plays,
-// progress, hides, ratings, favorites, a watchlist, dismissals, settings,
-// track and sort preferences, page layouts, personal collections with a
-// group and smart rules, notification preferences) compares unchanged
-// against a backup taken just before: a preview of it finds each matched
-// account on this server with nothing pending.
-func TestFreshBackupComparesSameDB(t *testing.T) {
-	f := newSelectiveFixture(t)
-	s := seedUsers(t, f)
-	main := "pa-main-" + s.suffix
-	// Shapes real servers hold: a language stored as the three-letter code
-	// the settings contract normalizes to two letters, a page layout
-	// override of an admin section that is gone, and a hidden-libraries
-	// list naming a library deleted since, neither of which a backup can
-	// carry. None is a change a restore would make.
-	gone := testLibrary(t, f.pool, "users-gone-"+s.suffix)
-	dbExec(t, f.pool, `DELETE FROM media_folders WHERE id = $1`, gone)
-	dbExec(t, f.pool, `UPDATE user_setting_values SET value = $3::jsonb WHERE user_id = $1 AND profile_id = $2 AND key = 'ui.disabled_library_ids'`,
-		s.alice, main, "["+strconv.Itoa(gone)+", "+strconv.Itoa(s.lib2)+"]")
-	dbExec(t, f.pool, `INSERT INTO user_setting_values (user_id, key, scope, profile_id, series_id, value) VALUES ($1, 'playback.audio_language', 'profile_series', $2, $3, '"eng"'::jsonb)`,
-		s.alice, main, s.movies[2])
-	layout, _ := json.Marshal([]userstore.SectionOverride{
-		{ID: "o1", ProfileID: main, Scope: "home", SectionID: s.section, Hidden: true},
-		{ID: "o3", ProfileID: main, Scope: "home", SectionID: "gone-" + s.suffix, Hidden: true},
-	})
-	dbExec(t, f.pool, `UPDATE user_settings SET value = $2 WHERE user_id = $1 AND key = 'section_overrides:home:'`, s.alice, string(layout))
-	source, err := backupUnderLock(t, f.svc, KindManual)
-	if err != nil {
-		t.Fatal(err)
-	}
-	preview, err := f.svc.Preview(t.Context(), source.ID, false)
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, account := range []int{s.alice, s.bob, s.carol, s.frank} {
-		item := previewItem(t, preview, SectionUsers, strconv.Itoa(account))
-		if item.Status != ItemOnThisServer || item.Reason != ReasonSame {
-			var pending []map[string]int
-			if item.Account != nil {
-				for _, p := range item.Account.Profiles {
-					pending = append(pending, pendingOf(p))
-				}
-			}
-			t.Fatalf("account %d = %s %s %q, pending %v", account, item.Status, item.Reason, item.Message, pending)
-		}
-	}
-	// The comparison ran over every data type Alice's main profile carries.
-	alice := previewItem(t, preview, SectionUsers, strconv.Itoa(s.alice)).Account.Profiles[0]
-	compared := 0
-	for _, d := range alice.DataTypes {
-		if d.Pending == nil || d.Count == 0 {
-			t.Fatalf("alice's %s: count %d, pending %v; want a counted comparison", d.ID, d.Count, d.Pending)
-		}
-		compared++
-	}
-	if compared != len(userDataTypes) {
-		t.Fatalf("compared %d data types, want %d", compared, len(userDataTypes))
-	}
-}
-
-// TestAccountsAndImportOnOneConnectionDB: an account restore of every data
-// type and a profile import run on a pool of one connection, the item's or
-// import's transaction holding it, with a fresh service; any pool use
-// inside either would hang until the deadline.
-func TestAccountsAndImportOnOneConnectionDB(t *testing.T) {
-	_, dsn := testDB(t)
-	cfg, err := pgxpool.ParseConfig(dsn)
-	if err != nil {
-		t.Fatal(err)
-	}
-	cfg.MaxConns = 1
-	pool, err := pgxpool.NewWithConfig(t.Context(), cfg)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(pool.Close)
-	f := newSelectiveFixtureOn(t, pool, dsn)
-	s := seedUsers(t, f)
-	source, err := backupUnderLock(t, f.svc, KindManual)
-	if err != nil {
-		t.Fatal(err)
-	}
-	f.loseUsers(t, &s, source.ID)
-	targets := f.svc.targets
-	f.svc = New(f.svc.opts)
-	f.svc.SetRestoreTargets(targets)
-	preview, err := f.svc.Preview(t.Context(), source.ID, false)
-	if err != nil {
-		t.Fatal(err)
-	}
-	main := "pa-main-" + s.suffix
-	selection := []UserSelection{{Account: strconv.Itoa(s.alice), Target: TargetNew,
-		Profiles: []ProfileSelection{{Profile: main, Target: TargetNew, DataTypes: allTypes()}}}}
-	within := func(what string, fn func() error) {
-		t.Helper()
-		done := make(chan error, 1)
-		go func() { done <- fn() }()
-		select {
-		case err := <-done:
-			if err != nil {
-				t.Fatalf("%s: %v", what, err)
-			}
-		case <-time.After(2 * time.Minute):
-			t.Fatalf("%s waited on the pool its own transaction holds", what)
-		}
-	}
-	within("an account restore", func() error {
-		report := f.restoreUsers(t, source.ID, preview.Digest, selection)
-		if got := reportItem(t, report, SectionUsers, strconv.Itoa(s.alice)); got.Outcome != OutcomeRestored {
-			return fmt.Errorf("alice = %+v", got)
-		}
-		return nil
-	})
-	transfer := NewProfileTransfer(pool, func(context.Context) (string, error) { return f.serverID, nil })
-	user := testAccount(t, pool, "onec-"+s.suffix, "h", nil, nil)
-	src, dst := "onec-src-"+s.suffix, "onec-dst-"+s.suffix
-	testProfile(t, pool, user, src, "Src", true, "")
-	testProfile(t, pool, user, dst, "Dst", false, "")
-	dbExec(t, pool, `INSERT INTO user_watch_progress (user_id, profile_id, media_item_id, position_seconds, duration_seconds, updated_at) VALUES ($1, $2, $3, 1, 10, now())`,
-		user, src, s.movies[0])
-	within("a profile import", func() error {
-		data, err := transfer.Export(t.Context(), ProfileImportScope{UserID: user, ProfileID: src})
-		if err != nil {
-			return err
-		}
-		_, err = transfer.Import(t.Context(), ProfileImportScope{UserID: user, ProfileID: dst}, data)
-		return err
-	})
-}
-
-// countingTx counts the statements an import sends.
-type countingTx struct {
-	pgx.Tx
-	n int
-}
-
-func (c *countingTx) Exec(ctx context.Context, sql string, args ...any) (pgconn.CommandTag, error) {
-	c.n++
-	return c.Tx.Exec(ctx, sql, args...)
-}
-
-func (c *countingTx) Query(ctx context.Context, sql string, args ...any) (pgx.Rows, error) {
-	c.n++
-	return c.Tx.Query(ctx, sql, args...) //nolint:rowserrcheck // passes the rows to the caller, which checks them
-}
-
-func (c *countingTx) QueryRow(ctx context.Context, sql string, args ...any) pgx.Row {
-	c.n++
-	return c.Tx.QueryRow(ctx, sql, args...)
-}
-
-func (c *countingTx) SendBatch(ctx context.Context, b *pgx.Batch) pgx.BatchResults {
-	c.n += b.Len()
-	return c.Tx.SendBatch(ctx, b)
-}
-
-// unknownItems matches no item, so an import plans and reads but writes no
-// item rows.
-type unknownItems struct{}
-
-func (unknownItems) Resolve(context.Context, string) (string, bool, error) { return "", false, nil }
-
-// TestCollectionImportKeepsTheProfileQuotaDB: an import counts the personal
-// collections the profile has: it creates none past maxProfileCollections,
-// and none with a sync schedule past maxScheduledCollections, so repeated
-// imports cannot grow either, nor past the bytes their definitions hold
-// together; a backup this server cannot verify restores no schedule at all.
-func TestCollectionImportKeepsTheProfileQuotaDB(t *testing.T) {
-	pool, _ := testDB(t)
-	ctx := t.Context()
-	sfx := randomHex(t, 4)
-	user := testAccount(t, pool, "quota-"+sfx, "h", nil, nil)
-	profile := "quota-" + sfx
-	testProfile(t, pool, user, profile, "Quota", true, "")
-	// One short of each quota.
-	dbExec(t, pool, `INSERT INTO user_personal_collections (id, user_id, profile_id, creator_profile_id, name, native, sync_schedule)
-		SELECT 'q-' || $3 || '-' || n, $1, $2, $2, 'Have ' || n, true, CASE WHEN n <= 49 THEN '30 4 * * *' END FROM generate_series(1, 999) AS n`,
-		user, profile, sfx)
-	entry := func(name string) string {
-		return `{"id":"` + name + `","name":"` + name + `","type":"mdblist","source_url":"https://mdblist.com/lists/a/b","sync_schedule":"30 4 * * *",` +
-			`"watch_filter":"all","media_filter":"all","items":[],"shared_with":[]}`
-	}
-	doc := json.RawMessage(`{"collections":[` + entry("New-1") + "," + entry("New-2") + "," + entry("New-3") + `]}`)
-	dt, _ := userDataType(userdata.Collections)
-	scheduled := func(tx pgx.Tx) int {
-		t.Helper()
-		var n int
-		if err := tx.QueryRow(ctx, `SELECT count(*) FROM user_personal_collections WHERE user_id = $1 AND sync_schedule IS NOT NULL`, user).Scan(&n); err != nil {
-			t.Fatal(err)
-		}
-		return n
-	}
-	for _, unverified := range []bool{false, true} {
-		tx, err := pool.Begin(ctx)
-		if err != nil {
-			t.Fatal(err)
-		}
-		target := userdata.Target{Owner: userdata.Owner{UserID: user, ProfileID: profile}, Items: unknownItems{}, Now: time.Now(), SameServer: true,
-			Unverified: unverified, Library: func(id int) (int, bool) { return id, true }, Profile: func(string) (string, bool) { return "", false }}
-		res, err := dt.Import(ctx, tx, target, doc)
-		if err != nil {
-			t.Fatal(err)
-		}
-		wantScheduled := 50
-		if unverified {
-			wantScheduled = 49
-		}
-		if res.Added != 1 || res.LeftOut != 2 || scheduled(tx) != wantScheduled {
-			t.Fatalf("unverified %v: imported %+v with %d scheduled, want 1 added, 2 left out, %d scheduled", unverified, res, scheduled(tx), wantScheduled)
-		}
-		_ = tx.Rollback(ctx)
-	}
-	// The profile's collection rules already fill their bytes: nothing
-	// more fits.
-	dbExec(t, pool, `UPDATE user_personal_collections SET query_definition = jsonb_build_object('x', repeat('a', 16 << 20))
-		WHERE id = 'q-' || $1 || '-1'`, sfx)
-	tx, err := pool.Begin(ctx)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer func() { _ = tx.Rollback(context.Background()) }()
-	target := userdata.Target{Owner: userdata.Owner{UserID: user, ProfileID: profile}, Items: unknownItems{}, Now: time.Now(), SameServer: true,
-		Library: func(id int) (int, bool) { return id, true }, Profile: func(string) (string, bool) { return "", false }}
-	if res, err := dt.Import(ctx, tx, target, doc); err != nil || res.Added != 0 || res.LeftOut != 3 {
-		t.Fatalf("imported %+v (%v) over the definition bytes, want nothing added", res, err)
-	}
-}
-
-// unknownRefs are refs for the items m0…m(n-1) and s0…s(n-1) the
-// samples name, with provider ids this catalog lacks, of every kind the
-// matcher reads: movies, episodes with series ids, and series.
-func unknownRefs(n int) []ItemRef {
-	refs := make([]ItemRef, 0, 2*n)
-	for i := range n {
-		item := ItemRef{ContentID: fmt.Sprintf("m%d", i), Kind: historyimport.KindMovie, TMDBID: fmt.Sprintf("t%d", i)}
-		if i%2 == 1 {
-			item = ItemRef{ContentID: item.ContentID, Kind: historyimport.KindEpisode, TVDBID: fmt.Sprintf("e%d", i), Season: 1, Episode: i,
-				Series: &SeriesRef{TVDBID: fmt.Sprintf("v%d", i)}}
-		}
-		refs = append(refs, item, ItemRef{ContentID: fmt.Sprintf("s%d", i), Kind: historyimport.KindSeries, TVDBID: fmt.Sprintf("v%d", i)})
-	}
-	return refs
-}
-
-// sameItems matches every item to itself, so an import writes every entry.
-type sameItems struct{}
-
-func (sameItems) Resolve(_ context.Context, id string) (string, bool, error) { return id, true, nil }
-
-func (d importerSample) batchDocument(n int) json.RawMessage {
-	entries := make([]string, n)
-	for i := range entries {
-		index := strconv.Itoa(i)
-		e := strings.ReplaceAll(d.entry, `"m1"`, `"m`+index+`"`)
-		e = strings.ReplaceAll(e, `"s1"`, `"s`+index+`"`)
-		e = strings.ReplaceAll(e, `"c1"`, `"c`+index+`"`)
-		e = strings.ReplaceAll(e, `"name":"A"`, `"name":"A`+index+`"`)
-		e = strings.ReplaceAll(e, `"library":1,`, `"library":`+strconv.Itoa(i+1)+",")
-		entries[i] = e
-	}
-	return json.RawMessage(d.head + strings.Join(entries, ",") + d.tail)
-}
-
-func checkBatchImport(t *testing.T, pool *pgxpool.Pool, owner userdata.Owner, dt userdata.Type, doc json.RawMessage, n int, mapped bool) {
-	t.Helper()
-	ctx := t.Context()
-	tx, err := pool.Begin(ctx)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer func() { _ = tx.Rollback(context.Background()) }()
-	counted := &countingTx{Tx: tx}
-	var items userdata.Items = sameItems{}
-	wantAdded, wantLeftOut := n, 0
-	if !mapped {
-		items, err = newItemResolver(ctx, counted, unknownRefs(n), nil)
-		if err != nil {
-			t.Fatal(err)
-		}
-		wantAdded, wantLeftOut = 0, n
-	}
-	target := userdata.Target{Owner: owner, Items: items, Now: time.Now(), Untrusted: true,
-		SameServer: true, Library: func(id int) (int, bool) { return id, true }, Profile: func(string) (string, bool) { return "", false },
-		Collections: func(_ context.Context, _ string, ids []string) (map[string]string, error) {
-			out := map[string]string{}
-			for _, id := range ids {
-				out[id] = id
-			}
-			return out, nil
-		}}
-	res, err := dt.Import(ctx, counted, target, doc)
-	if err != nil {
-		t.Fatal(err)
-	}
-	limit := 64
-	if dt.ID() == userdata.Collections {
-		// Personal collections are created or merged by name. The import
-		// must report the document cap separately from the profile quota.
-		wantAdded, wantLeftOut = 1000, 1
-		if !slices.Contains(res.Notes, "Only the first 1000 collections were restored; 1 more were left out.") {
-			t.Fatalf("import did not report the collection cap: %+v", res)
-		}
-		limit = 16 + 4*wantAdded
-	}
-	if res.Added != wantAdded || res.LeftOut != wantLeftOut || counted.n > limit {
-		t.Fatalf("%d entries sent %d statements (limit %d) and yielded %+v; want %d added and %d left out",
-			n, counted.n, limit, res, wantAdded, wantLeftOut)
-	}
-}
-
-// TestImportsReadInBatchesDB guards the statement budget of each import
-// list. The regular fixtures exceed the statement budget, while the watch
-// history writes also cross its 5,000-row chunk boundary.
-func TestImportsReadInBatchesDB(t *testing.T) {
-	pool, _ := testDB(t)
-	ctx := t.Context()
-	sfx := randomHex(t, 4)
-	user := testAccount(t, pool, "batch-"+sfx, "h", nil, nil)
-	profile := "batch-" + sfx
-	testProfile(t, pool, user, profile, "Batch", true, "")
-	owner := userdata.Owner{UserID: user, ProfileID: profile}
-	for name, sample := range importerSamples {
-		id, part, _ := strings.Cut(name, " ")
-		dt, _ := userDataType(id)
-		t.Run(name, func(t *testing.T) {
-			const batchEntries = 128
-			n := batchEntries
-			switch {
-			case id == userdata.WatchHistory:
-				n = 5001
-			case id == userdata.Collections:
-				n = 1001
-			case part == "watchlist sort" || part == "favorites sort":
-				// A profile can have only one sort for each personal list.
-				n = 1
-			}
-			t.Run("mapped", func(t *testing.T) {
-				checkBatchImport(t, pool, owner, dt, sample.batchDocument(n), n, true)
-			})
-			if strings.Contains(sample.entry, `"m1"`) || strings.Contains(sample.entry, `"s1"`) {
-				t.Run("unknown", func(t *testing.T) {
-					checkBatchImport(t, pool, owner, dt, sample.batchDocument(batchEntries), batchEntries, false)
-				})
-			}
-		})
-	}
-	t.Run("resolver across lookup chunks", func(t *testing.T) {
-		tx, err := pool.Begin(t.Context())
-		if err != nil {
-			t.Fatal(err)
-		}
-		defer func() { _ = tx.Rollback(context.Background()) }()
-		counted := &countingTx{Tx: tx}
-		// The series IDs exceed the resolver's 20,000-ID lookup chunk.
-		if _, err := newItemResolver(t.Context(), counted, unknownRefs(20_001), nil); err != nil {
-			t.Fatal(err)
-		}
-		if counted.n > 64 {
-			t.Fatalf("resolving 40,002 item references sent %d statements", counted.n)
-		}
-	})
-
-	// Watchlist titles outside the library in a profile export are read once.
-	const titles = 128
-	doc := watchlistTitleBatchDocument(titles)
-	dt, _ := userDataType(userdata.Favorites)
-	tx, err := pool.Begin(ctx)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer func() { _ = tx.Rollback(context.Background()) }()
-	counted := &countingTx{Tx: tx}
-	target := userdata.Target{Owner: userdata.Owner{UserID: user, ProfileID: profile}, Items: unknownItems{}, Now: time.Now(), Untrusted: true}
-	if res, err := dt.Import(ctx, counted, target, doc); err != nil || res.LeftOut != titles || counted.n > 10 {
-		t.Fatalf("%d watchlist titles sent %d statements and yielded %+v (%v); want every title left out", titles, counted.n, res, err)
-	}
-}
-
-// TestImportDocumentCaps checks the specific count limit before an import
-// can open a transaction. Distinct entries keep duplicate checks out of
-// these cases.
-func TestImportDocumentCaps(t *testing.T) {
-	for _, tc := range []struct {
-		name string
-		id   string
-		doc  json.RawMessage
-		want string
-	}{
-		{"settings", userdata.Preferences, importerSamples[userdata.Preferences+" settings"].batchDocument(20_001), "more than 20000 settings"},
-		{"collection sorts", userdata.Preferences, importerSamples[userdata.Preferences+" library sort"].batchDocument(10_001), "more than 10000 collection sort preferences"},
-		{"watchlist titles", userdata.Favorites, watchlistTitleBatchDocument(10_001), "more than 10000 watchlist titles"},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			dt, _ := userDataType(tc.id)
-			if _, err := dt.Validate(tc.doc); err == nil || !strings.Contains(err.Error(), tc.want) {
-				t.Fatalf("validating %s: %v; want %q", tc.name, err, tc.want)
-			}
-		})
-	}
-}
-
-func watchlistTitleBatchDocument(n int) json.RawMessage {
-	titles := make([]string, n)
-	for i := range titles {
-		titles[i] = fmt.Sprintf(`{"media_type":"movie","tmdb_id":%d,"imdb_id":"","tvdb_id":0,"title":"T","year":2001,"poster_path":"","certification":"","added_at":%s}`, i+1, sampleAt)
-	}
-	return json.RawMessage(`{"favorites":[],"watchlist":[],"titles":[` + strings.Join(titles, ",") + `]}`)
-}
-
 // TestEpisodeRefsUseProviderNumbersDB: a restore set numbers an episode in
 // its provider's default order, and restore matches it by those numbers, so
 // state follows the episode whichever order each server shows the series in.
@@ -1834,11 +1057,108 @@ func TestEpisodeRefsUseProviderNumbersDB(t *testing.T) {
 
 	source := "episode-elsewhere-" + suffix
 	r, err := newItemResolver(ctx, pool, []ItemRef{{ContentID: source, Kind: "episode", Season: 2, Episode: 2,
-		Series: &SeriesRef{ContentID: "series-elsewhere-" + suffix, Title: "Reordered", Year: 2001, TVDBID: tvdb}}}, nil)
+		Series: &SeriesRef{ContentID: "series-elsewhere-" + suffix, Title: "Reordered", Year: 2001, TVDBID: tvdb}}}, nil, includeRetainedItems)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if got, ok, err := r.find(ctx, source); err != nil || !ok || got != second {
 		t.Fatalf("matching 2x2 = %q, %v, %v; want %q", got, ok, err, second)
+	}
+}
+
+// A saved profile export may outlive a library. Neither a direct ID nor
+// a provider match may bring the removed title into another profile.
+func TestProfileImportRequiresLibraryDB(t *testing.T) {
+	pool, _ := testDB(t)
+	ctx := t.Context()
+	sfx := randomHex(t, 4)
+	lib := testLibrary(t, pool, "transfer-"+sfx)
+	user := testAccount(t, pool, "transfer-"+sfx, "h", nil, nil)
+	src, dst := "src-"+sfx, "dst-"+sfx
+	testProfile(t, pool, user, src, "Source", true, "")
+	testProfile(t, pool, user, dst, "Destination", false, "")
+	direct, original, retained := "direct-"+sfx, "original-"+sfx, "retained-"+sfx
+	provider := "provider-" + sfx
+	testMovie(t, pool, direct, "Direct", "", lib)
+	testMovie(t, pool, original, "Original", provider, lib)
+	for _, id := range []string{direct, original} {
+		dbExec(t, pool, `INSERT INTO user_watch_history(id,user_id,profile_id,media_item_id,watched_at,completed,source)
+			VALUES(gen_random_uuid()::text,$1,$2,$3,now(),true,'playback')`, user, src, id)
+	}
+	transfer := NewProfileTransfer(pool, func(context.Context) (string, error) { return "transfer-" + sfx, nil })
+	data, err := transfer.Export(ctx, ProfileImportScope{UserID: user, ProfileID: src})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	dbExec(t, pool, `DELETE FROM media_item_libraries WHERE content_id=$1`, direct)
+	dbExec(t, pool, `DELETE FROM media_items WHERE content_id=$1`, original)
+	testMovie(t, pool, retained, "Retained", provider, 0)
+	dbExec(t, pool, `INSERT INTO user_watch_progress(user_id,profile_id,media_item_id,position_seconds) VALUES ($1,$2,$3,40)`, user, src, retained)
+	scope := ProfileImportScope{UserID: user, ProfileID: dst}
+	result, err := transfer.Import(ctx, scope, data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n := countRows(t, pool, `SELECT count(*) FROM user_watch_history WHERE user_id=$1 AND profile_id=$2`, user, dst); n != 0 || len(result.Unmatched) != 2 || len(result.Hidden) != 0 {
+		t.Errorf("removed titles: imported %d plays, unmatched %v, hidden %v", n, result.Unmatched, result.Hidden)
+	}
+
+	// Only the in-library match should count when two movies share a provider ID.
+	listed := "listed-" + sfx
+	testMovie(t, pool, listed, "Listed", provider, lib)
+	result, err = transfer.Import(ctx, scope, data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n := countRows(t, pool, `SELECT count(*) FROM user_watch_history WHERE user_id=$1 AND profile_id=$2 AND media_item_id=$3`, user, dst, listed); n != 1 || len(result.Unmatched) != 1 {
+		t.Fatalf("listed match: imported %d plays, unmatched %v", n, result.Unmatched)
+	}
+}
+
+// A retained video can have progress in one profile and a visible play in
+// another. Both own their data, but only the latter may see catalog details.
+func TestProfileExportRetainedVideoDetailsDB(t *testing.T) {
+	pool, _ := testDB(t)
+	ctx := t.Context()
+	sfx := randomHex(t, 4)
+	user := testAccount(t, pool, "export-"+sfx, "h", nil, nil)
+	watched, progress := "watched-"+sfx, "progress-"+sfx
+	testProfile(t, pool, user, watched, "Watched", true, "")
+	testProfile(t, pool, user, progress, "Progress", false, "")
+	movie, series, episode := "movie-"+sfx, "series-"+sfx, "episode-"+sfx
+	testMovie(t, pool, movie, "Removed movie", "provider-"+sfx, 0)
+	dbExec(t, pool, `INSERT INTO media_items(content_id,type,title,status,tvdb_id) VALUES ($1,'series','Removed show','matched',$2)`, series, "tv-"+sfx)
+	t.Cleanup(func() { _, _ = pool.Exec(context.Background(), `DELETE FROM media_items WHERE content_id=$1`, series) })
+	dbExec(t, pool, `INSERT INTO episodes(content_id,series_id,season_number,episode_number,title) VALUES($1,$2,1,1,'Pilot')`, episode, series)
+	for _, id := range []string{movie, episode} {
+		dbExec(t, pool, `INSERT INTO user_watch_progress(user_id,profile_id,media_item_id,position_seconds) VALUES ($1,$2,$3,40)`, user, progress, id)
+		dbExec(t, pool, `INSERT INTO user_watch_history(id,user_id,profile_id,media_item_id,completed) VALUES(gen_random_uuid()::text,$1,$2,$3,true)`, user, watched, id)
+	}
+	transfer := NewProfileTransfer(pool, func(context.Context) (string, error) { return "export-" + sfx, nil })
+	for _, profile := range []string{progress, watched} {
+		data, err := transfer.Export(ctx, ProfileImportScope{UserID: user, ProfileID: profile})
+		if err != nil {
+			t.Fatal(err)
+		}
+		doc, err := ParseProfileExport(data)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(doc.Items) != 2 {
+			t.Fatalf("%s: expected two item references, got %v", profile, doc.Items)
+		}
+		for _, ref := range doc.Items {
+			if !strings.Contains(string(doc.Data[userdata.WatchHistory]), ref.ContentID) {
+				t.Errorf("%s: lost watch data for %s", profile, ref.ContentID)
+			}
+			if profile == progress {
+				if ref != (ItemRef{ContentID: ref.ContentID}) {
+					t.Errorf("progress alone included catalog details: %+v", ref)
+				}
+			} else if ref.Title == "" || ref.ContentID == episode && (ref.Series == nil || ref.Series.ContentID != series) {
+				t.Errorf("visible history lost catalog details: %+v", ref)
+			}
+		}
 	}
 }

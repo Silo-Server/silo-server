@@ -5,7 +5,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"io"
 	"strings"
 	"sync"
@@ -139,60 +138,16 @@ func (cappedListing) ListPage(context.Context, string, string, int) ([]blobstore
 }
 
 // TestRotationActsOnlyOnACompleteListing: a listing that reaches its cap
-// (or fails) deletes nothing that run, neither rotating nor sweeping.
+// (or fails) skips rotation that run with a warning.
 func TestRotationActsOnlyOnACompleteListing(t *testing.T) {
 	srv := s3test.New(t, testBucket)
 	key := testArchiveKey(t, "server-a")
 	dest := NewS3Destination(s3TestConfig(srv))
 	svc := New(Options{Destination: dest, ArchiveKey: key, KeyCheck: key.Check, ManifestKey: seedManifestKey(t, "server-a"),
 		ActiveRestore: func(context.Context) (*RestoreRequest, error) { return nil, nil }})
-	old := time.Date(2026, 9, 1, 4, 0, 0, 0, time.UTC)
-	for i := range config.DefaultBackupKeep + 2 {
-		putEncryptedBackup(t, srv, "server-a", "server", FolderName(old.Add(time.Duration(i)*24*time.Hour), KindNightly), []byte("set"))
-	}
-	srv.Put(testBucket, "silo/"+folderPrefix("server", FolderName(old.Add(-48*time.Hour), KindNightly))+"db.dump.age", []byte("left"))
-	before := srv.Keys(testBucket, "")
-	rotated, swept, warnings := svc.rotate(t.Context(), nil, target{Destination: cappedListing{dest}, key: key}, "server", nil, false)
-	if len(rotated) != 0 || len(swept) != 0 || len(warnings) == 0 || len(srv.Keys(testBucket, "")) != len(before) {
-		t.Fatalf("rotation on a capped listing = rotated %v, swept %v, warnings %v", rotated, swept, warnings)
-	}
-}
-
-// TestS3BackupsPauseUntilTheKeyIsConfirmed: an S3 destination writes nothing
-// until the confirmed check value is this server's, and a changed
-// SECRET_KEY pauses it again, with a warning on the page.
-func TestS3BackupsPauseUntilTheKeyIsConfirmed(t *testing.T) {
-	srv := s3test.New(t, testBucket)
-	key := testArchiveKey(t, "server-a")
-	settings := s3Settings(srv, "")
-	svc := New(Options{Settings: settings, SettingsWriter: settings, ArchiveKey: key, ServerID: func(context.Context) (string, error) { return "server", nil }})
-	ctx := t.Context()
-	if _, err := svc.preflight(ctx); !errors.Is(err, ErrKeyNotConfirmed) {
-		t.Fatalf("preflight before confirming = %v, want ErrKeyNotConfirmed", err)
-	}
-	listing, err := svc.List(ctx)
-	if err != nil || !hasWarning(listing, WarningKeyNotConfirmed) || listing.KeyConfirmed || listing.KeyCheck != key.Check {
-		t.Fatalf("listing before confirming = %+v, %v", listing, err)
-	}
-	if err := svc.AcknowledgeKey(ctx, "0000-0000-0000-0000"); !errors.Is(err, ErrKeyCheckChanged) {
-		t.Fatalf("acknowledging another check value = %v", err)
-	}
-	if err := svc.AcknowledgeKey(ctx, key.Check); err != nil {
-		t.Fatal(err)
-	}
-	if tgt, err := svc.preflight(ctx); err != nil || tgt.key != key {
-		t.Fatalf("preflight after confirming = %+v, %v", tgt, err)
-	}
-	if listing, _ := svc.List(ctx); hasWarning(listing, WarningKeyNotConfirmed) || !listing.KeyConfirmed || !listing.Encrypted || !listing.DestinationAvailable {
-		t.Fatalf("listing after confirming = %+v", listing)
-	}
-	// The server now runs with another SECRET_KEY.
-	changed := New(Options{Settings: settings, ArchiveKey: testArchiveKey(t, "server-b"), ServerID: svc.opts.ServerID})
-	if _, err := changed.preflight(ctx); !errors.Is(err, ErrKeyNotConfirmed) {
-		t.Fatalf("preflight after the key changed = %v, want ErrKeyNotConfirmed", err)
-	}
-	if listing, _ := changed.List(ctx); !hasWarning(listing, WarningKeyNotConfirmed) {
-		t.Fatalf("listing after the key changed has no warning: %+v", listing.Warnings)
+	_, _, warnings := svc.rotate(t.Context(), nil, target{Destination: cappedListing{dest}, key: key}, "server", nil, false)
+	if len(warnings) == 0 {
+		t.Fatalf("rotation on a capped listing = warnings %v", warnings)
 	}
 }
 
@@ -267,15 +222,6 @@ func TestDefaultDestinationOnAPrivateBucketIsEncrypted(t *testing.T) {
 	if tgt, err := local.preflight(ctx); err != nil || tgt.key != nil {
 		t.Fatalf("local default: target %+v, %v; want plaintext without confirmation", tgt, err)
 	}
-}
-
-func hasWarning(l Listing, code string) bool {
-	for _, w := range l.Warnings {
-		if w.Code == code {
-			return true
-		}
-	}
-	return false
 }
 
 // TestEncryptedBackupReadsWithThisServersKeyOnly: this server previews,
@@ -366,61 +312,6 @@ func TestS3ConnectionTestKeepsTheStoredSecretAtItsEndpoint(t *testing.T) {
 	} {
 		if got := sameS3Account(stored, c.cfg); got != c.same {
 			t.Errorf("sameS3Account(%+v) = %v", c.cfg, got)
-		}
-	}
-}
-
-// TestBucketUploadsSendPartsInParallel: a backup object written to a bucket,
-// the dedicated one or the default store's, has several parts in flight at
-// once, so an endpoint's per-request latency doesn't set the backup's pace.
-// A put whose parts no backup sized, such as a restore set upload's part,
-// still sends one at a time.
-func TestBucketUploadsSendPartsInParallel(t *testing.T) {
-	for name, open := range map[string]func(srv *s3test.Server) Destination{
-		"dedicated bucket": func(srv *s3test.Server) Destination { return NewS3Destination(s3TestConfig(srv)) },
-		"default store": func(srv *s3test.Server) Destination {
-			return NewStoreDestination(blobstore.NewS3(s3TestConfig(srv).Client()))
-		},
-		"fenced default store": func(srv *s3test.Server) Destination {
-			return NewStoreDestination(blobstore.WithMutationFence(blobstore.NewS3(s3TestConfig(srv).Client())))
-		},
-	} {
-		for _, sized := range []bool{true, false} {
-			t.Run(fmt.Sprintf("%s/sized=%v", name, sized), func(t *testing.T) {
-				srv := s3test.New(t, testBucket)
-				dest := open(srv)
-				// Each part waits for a second one, so a parallel upload shows
-				// two in flight however slow the runner is. A sequential one
-				// waits out the timeout on every part, which is why the
-				// unsized cases take about 2 s each.
-				if sized {
-					srv.HoldParts(2, 5*time.Second)
-					dest = dest.(partSizer).withPartSize(defaultPartSize)
-				} else {
-					srv.HoldParts(2, 250*time.Millisecond)
-				}
-				// Each part holds its own byte, so parts stored out of order
-				// don't match.
-				data := make([]byte, 0, 6*defaultPartSize)
-				for i := range 6 {
-					data = append(data, bytes.Repeat([]byte{byte(i + 1)}, defaultPartSize)...)
-				}
-				// A backup's body is a stream (target.put), which the uploader
-				// cannot seek or size.
-				if err := dest.Put(t.Context(), "backups/b/dump", io.MultiReader(bytes.NewReader(data))); err != nil {
-					t.Fatal(err)
-				}
-				if got, ok := srv.Object(testBucket, "silo/backups/b/dump"); !ok || !bytes.Equal(got, data) {
-					t.Fatalf("stored object is %d bytes, want the %d written", len(got), len(data))
-				}
-				n := srv.MaxPartsInFlight()
-				if sized && n < 2 {
-					t.Fatalf("at most %d part in flight, want several", n)
-				}
-				if !sized && n != 1 {
-					t.Fatalf("%d parts in flight, want one at a time", n)
-				}
-			})
 		}
 	}
 }

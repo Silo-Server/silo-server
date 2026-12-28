@@ -84,19 +84,19 @@ func withRootPath(root RootAssignment, path string) RootAssignment {
 	return root
 }
 
-// Without provider IDs the same folder/file title conflict must still be
-// flagged ambiguous — there is nothing to anchor the identity.
-func TestInferGroupIdentity_TitleConflictWithoutIDsStaysAmbiguous(t *testing.T) {
-	group := InferGroupIdentity(
-		"/movies/20s/On Fire (2024)/Soul on Fire (2025) [WEBDL-1080p 8-bit h264 EAC3 5.1]-FLUX.mkv",
-		"movies",
-		RootAssignment{
-			RootPath:     "/movies/20s/On Fire (2024)",
-			InferredType: "movie",
-		},
-	)
-
-	if got, want := group.State, "ambiguous"; got != want {
-		t.Fatalf("State = %q, want %q", got, want)
+// A full scan derives both the root and the group for every episode. Leave
+// headroom for runtime variation but catch a return to repeated parsing and
+// normalization even for an ordinary dated show.
+func TestSeriesIdentityAllocationBudget(t *testing.T) {
+	const file = "/tv/The Amber Valley (2026)/Season 01/The Amber Valley - S01E03.mkv"
+	roots := NewRootInference("series", "/tv")
+	allocs := testing.AllocsPerRun(50, func() {
+		group := InferGroupIdentity(file, "series", roots.Add(file))
+		if group.ContentGroupKey != "v1|series|amber valley|2026" {
+			t.Fatalf("unexpected group key %q", group.ContentGroupKey)
+		}
+	})
+	if allocs > 128 {
+		t.Fatalf("root and group inference allocated %.0f times per file, want at most 128", allocs)
 	}
 }

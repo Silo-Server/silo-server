@@ -80,6 +80,21 @@ Omitted update fields preserve their values. Nullable policy overrides accept
 `false`, and zero concurrency limits retain their distinct meanings. Account
 identity and ordinary boolean fields reject null.
 
+`reserved_live_streams` and `conditional_live_streams` limit concurrent tuner
+and playlist sessions across an account's profiles; an account may have as many
+as the two together. When a source has no connection left, a reserved stream
+goes before a conditional one, which the web interface calls a standard live
+stream. With both at `0` the account sees no live channels. The conditional
+count is an integer on access groups, where `-1` is unlimited and the default,
+and a nullable override on accounts, where `null` inherits the group's. The
+reserved count is an integer on the account, `0` by default, and cannot be
+unlimited. No access group sets it, and it cannot be `null`. An omitted update
+keeps the current value. Live sessions also count toward `max_streams`.
+
+`live_stream_priority` is a number from 0 to 100 on the account, 50 by default.
+It decides between two reserved or two conditional streams: the higher goes
+first. No access group sets it.
+
 `max_remote_stream_bitrate_kbps` and `max_local_stream_bitrate_kbps` are separate
 nullable account overrides. `null` inherits the corresponding access-group
 value; `0` explicitly allows unlimited bitrate. Both access-group fields
@@ -321,6 +336,11 @@ access on their next request, as for a single account moved between groups.
 A group that a sign-in provider's group mapping uses, as a rule's target or its
 fallback, is not deleted: 409 `conflict` names the plugin. Change the mapping
 first ([Access groups from provider groups](architecture/external-sign-in.md#access-groups-from-provider-groups)).
+A group used by pending, unexpired invitations is not deleted either: 409
+`conflict` gives the count. Revoke them first. Deleting a group also revokes its
+expired invitations in the same transaction, so resending one cannot create an
+account in the default group. Accepted and already revoked invitations do not
+block deletion; they only lose their group reference.
 
 Changing an account's `access_group_id` pins it: a linked sign-in provider's
 group rules leave the account alone until an administrator hands it back with

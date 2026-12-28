@@ -266,6 +266,7 @@ func (s *ABSProgressStore) ApplyProgress(ctx context.Context, p abs.ProgressPatc
 		  duration_seconds   = EXCLUDED.duration_seconds,
 		  completed          = EXCLUDED.completed,
 		  hide_from_continue = EXCLUDED.hide_from_continue,
+		  last_file_position_seconds = NULL,
 		  updated_at         = EXCLUDED.updated_at`,
 		uid, p.ProfileID, p.ContentID, next.CurrentSeconds, next.DurationSeconds, next.IsFinished,
 		next.HideFromContinue, next.UpdatedAt,

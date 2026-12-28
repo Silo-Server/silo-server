@@ -26,10 +26,6 @@ type fakeLibraryAdmin struct {
 	lastUpdate      *handlers.LibraryUpdateRequest
 	lastUpdateID    int
 	lastUserID      int
-	lastReorder     []catalogpkg.FolderReorderEntry
-	lastOverride    *handlers.RootOverrideUpsertRequest
-	lastDelete      *handlers.RootOverrideDeleteRequest
-	lastRematch     string
 	lastRootsQ      [4]int // libraryID, limit, offset, len(state)
 	lastRootsSearch string
 	lastSearch      string
@@ -40,9 +36,6 @@ type fakeLibraryAdmin struct {
 	lastRefreshMode adminjob.LibraryRefreshMode
 	lastPosterType  string
 	lastPosterSize  int
-	lastChain       map[string][]handlers.ProviderChainEntryInput
-	// providers overrides the chain LibraryProviders answers when set.
-	providers map[string][]handlers.ChainLevelEntryView
 }
 
 func libraryFixture(id int, name string) handlers.LibraryView {
@@ -69,18 +62,10 @@ func (f *fakeLibraryAdmin) CreateLibrary(_ context.Context, req handlers.Library
 		return handlers.LibraryView{}, f.err
 	}
 	f.lastCreate = &req
-	if req.MetadataLanguage == "zz" {
-		return handlers.LibraryView{}, &handlers.APIError{Status: http.StatusBadRequest, Code: "bad_request", Message: "Invalid metadata_language", Field: "metadata_language"}
-	}
-	if req.Paths[0] == "/media/taken" {
-		return handlers.LibraryView{}, &handlers.APIError{Status: http.StatusConflict, Code: "conflict", Message: "A library with this path already exists"}
-	}
 	v := libraryFixture(3, req.Name)
 	v.Paths = req.Paths
 	v.Type = req.Type
-	if req.RealtimeMonitoring != nil {
-		v.RealtimeMonitoring = *req.RealtimeMonitoring
-	}
+	v.DialogueProcessingEnabled = req.DialogueProcessingEnabled
 	return v, nil
 }
 
@@ -89,13 +74,16 @@ func (f *fakeLibraryAdmin) UpdateLibrary(_ context.Context, id, userID int, req 
 		return handlers.LibraryView{}, f.err
 	}
 	f.lastUpdate, f.lastUpdateID, f.lastUserID = &req, id, userID
-	for _, v := range f.libraries {
+	for i, v := range f.libraries {
 		if v.ID == id {
 			if req.Name != nil {
 				v.Name = *req.Name
 			}
-			if req.RealtimeMonitoring != nil {
-				v.RealtimeMonitoring = *req.RealtimeMonitoring
+			// The opt-in is the one member the double keeps, so a later list
+			// shows what an update saved.
+			if req.DialogueProcessingEnabled != nil {
+				f.libraries[i].DialogueProcessingEnabled = *req.DialogueProcessingEnabled
+				v.DialogueProcessingEnabled = *req.DialogueProcessingEnabled
 			}
 			return v, nil
 		}
@@ -151,17 +139,13 @@ func (f *fakeLibraryAdmin) LibraryProviderDefaults(_ context.Context, libraryTyp
 	if f.err != nil {
 		return nil, f.err
 	}
-	if libraryType != "movies" {
-		return map[string][]handlers.ChainLevelEntryView{}, nil
-	}
 	return map[string][]handlers.ChainLevelEntryView{
 		"movie": {{PluginInstallationID: 3, CapabilityID: "tmdb", ProviderSlug: "tmdb", Priority: 0, Enabled: true}},
 	}, nil
 }
 
 func (f *fakeLibraryAdmin) ReorderLibraries(_ context.Context, entries []catalogpkg.FolderReorderEntry) error {
-	f.lastReorder = entries
-	return f.err
+	panic("unused")
 }
 
 func (f *fakeLibraryAdmin) ListLibraryRoots(_ context.Context, libraryID int, state, search string, limit, offset int) ([]handlers.LibraryRootView, int, error) {
@@ -170,48 +154,17 @@ func (f *fakeLibraryAdmin) ListLibraryRoots(_ context.Context, libraryID int, st
 	}
 	f.lastRootsQ = [4]int{libraryID, limit, offset, len(state)}
 	f.lastRootsSearch = search
-	if libraryID != 1 {
-		return nil, 0, notFoundLibrary()
-	}
 	roots := f.roots
-	if search != "" {
-		roots = nil
-		for _, root := range f.roots {
-			if strings.Contains(strings.ToLower(root.RootPath), strings.ToLower(search)) || strings.Contains(strings.ToLower(root.Title), strings.ToLower(search)) {
-				roots = append(roots, root)
-			}
-		}
-	}
 	end := min(offset+limit, len(roots))
-	if offset > len(roots) {
-		return []handlers.LibraryRootView{}, len(roots), nil
-	}
 	return roots[offset:end], len(roots), nil
 }
 
 func (f *fakeLibraryAdmin) SetRootOverride(_ context.Context, userID int, req handlers.RootOverrideUpsertRequest) error {
-	f.lastUserID, f.lastOverride = userID, &req
-	if f.err != nil {
-		return f.err
-	}
-	switch req.RootPath {
-	case "/media/movies/Missing":
-		return &handlers.APIError{Status: http.StatusNotFound, Code: "not_found", Message: "Root not found"}
-	case "/media/movies/Mixed":
-		return &handlers.APIError{Status: http.StatusConflict, Code: "ambiguous_root", Message: "Root contains files from multiple items"}
-	}
-	return nil
+	panic("unused")
 }
 
 func (f *fakeLibraryAdmin) DeleteRootOverride(_ context.Context, req handlers.RootOverrideDeleteRequest) error {
-	f.lastDelete = &req
-	if f.err != nil {
-		return f.err
-	}
-	if req.RootPath == "/media/movies/Missing" {
-		return &handlers.APIError{Status: http.StatusNotFound, Code: "not_found", Message: "Root not found"}
-	}
-	return nil
+	panic("unused")
 }
 
 func (f *fakeLibraryAdmin) ListSkippedRoots(_ context.Context, search string, limit, offset int) ([]handlers.SkippedRootView, int, error) {
@@ -241,25 +194,10 @@ func (f *fakeLibraryAdmin) ListStaleIDs(_ context.Context, search string, limit,
 		{ContentID: "series:lost-2004", LibraryID: 0, LibraryName: "", Title: "Lost", Year: 2004, ContentType: "series", Provider: "tvdb", ProviderID: "73739",
 			FirstSeenAt: "2026-01-02T03:04:05Z", LastSeenAt: "2026-01-02T03:04:05Z", FirstSeen: fixedTime(), LastSeen: fixedTime()},
 	}
-	if search != "" {
-		matches := all[:0]
-		for _, row := range all {
-			if strings.Contains(strings.ToLower(row.Title), strings.ToLower(search)) {
-				matches = append(matches, row)
-			}
-		}
-		all = matches
-	}
-	if offset > len(all) {
-		return []handlers.StaleMediaIDView{}, len(all), nil
-	}
 	return all[offset:min(offset+limit, len(all))], len(all), nil
 }
 
-func (f *fakeLibraryAdmin) RematchStaleID(_ context.Context, contentID string) error {
-	f.lastRematch = contentID
-	return f.err
-}
+func (f *fakeLibraryAdmin) RematchStaleID(_ context.Context, contentID string) error { panic("unused") }
 
 func (f *fakeLibraryAdmin) ListUnmatchedItems(_ context.Context, search string, ignored bool, limit, offset int) ([]handlers.UnmatchedItemView, int, error) {
 	if f.err != nil {
@@ -271,9 +209,6 @@ func (f *fakeLibraryAdmin) ListUnmatchedItems(_ context.Context, search string, 
 		if (r.IgnoredAt != nil) == ignored && strings.Contains(strings.ToLower(r.Title), strings.ToLower(search)) {
 			rows = append(rows, r)
 		}
-	}
-	if offset > len(rows) {
-		return []handlers.UnmatchedItemView{}, len(rows), nil
 	}
 	return rows[offset:min(offset+limit, len(rows))], len(rows), nil
 }
@@ -298,38 +233,7 @@ func (f *fakeLibraryAdmin) SetUnmatchedItemIgnored(_ context.Context, contentID 
 }
 
 func (f *fakeLibraryAdmin) PatchUnmatchedItemsIgnored(_ context.Context, ignoreIDs, unignoreIDs []string) (handlers.UnmatchedIgnoreBatchResult, error) {
-	if f.err != nil {
-		return handlers.UnmatchedIgnoreBatchResult{}, f.err
-	}
-	byID := make(map[string]int, len(f.unmatched))
-	for i := range f.unmatched {
-		byID[f.unmatched[i].ContentID] = i
-	}
-	for _, id := range append(append([]string(nil), ignoreIDs...), unignoreIDs...) {
-		if _, ok := byID[id]; !ok {
-			return handlers.UnmatchedIgnoreBatchResult{}, &handlers.APIError{Status: http.StatusNotFound, Code: "not_found", Message: "Item not found"}
-		}
-	}
-	var res handlers.UnmatchedIgnoreBatchResult
-	for _, id := range ignoreIDs {
-		idx := byID[id]
-		if f.unmatched[idx].IgnoredAt != nil {
-			res.Unchanged++
-			continue
-		}
-		f.unmatched[idx].IgnoredAt = ptr(fixedTime())
-		res.Ignored++
-	}
-	for _, id := range unignoreIDs {
-		idx := byID[id]
-		if f.unmatched[idx].IgnoredAt == nil {
-			res.Unchanged++
-			continue
-		}
-		f.unmatched[idx].IgnoredAt = nil
-		res.Unignored++
-	}
-	return res, nil
+	panic("unused")
 }
 
 func libraryDeps(t *testing.T) (Dependencies, *fakeLibraryAdmin) {
@@ -392,22 +296,69 @@ func unmatchedItemIgnoreFixtureCases() []fixtureCase {
 	}
 }
 
-func TestCreateLibraryWithProviders(t *testing.T) {
+// TestLibraryDialogueProcessingRoundTrip: an administrator saves the Watch
+// Companion opt-in through createLibrary and updateLibrary and reads it on
+// listLibraries. An update that leaves it out keeps it, and false saves with
+// no AI provider behind the double.
+func TestLibraryDialogueProcessingRoundTrip(t *testing.T) {
 	deps, svc := libraryDeps(t)
 	h := newTestHandler(t, deps)
-	body := `{"paths":["/media/sports"],"type":"series","name":"Sports","providers":{"levels":[{"content_level":"series","entries":[{"plugin_installation_id":"5","capability_id":"league","priority":0,"enabled":true}]}]}}`
-	rec := do(t, h, http.MethodPost, Prefix+"/libraries", body, bearer(adminToken))
-	if rec.Code != http.StatusCreated {
-		t.Fatalf("create with initial providers: %d %s", rec.Code, rec.Body)
+	type libraryBody struct {
+		ID                        string `json:"id"`
+		DialogueProcessingEnabled bool   `json:"dialogue_processing_enabled"`
 	}
-	chain := svc.lastCreate.Providers["series"]
-	if len(chain) != 1 || chain[0].PluginInstallationID != 5 || !chain[0].Enabled {
-		t.Fatalf("initial chain %+v", chain)
+	patch := func(body string) bool {
+		t.Helper()
+		rec := do(t, h, http.MethodPatch, Prefix+"/libraries/1", body, bearer(adminToken))
+		if rec.Code != http.StatusOK {
+			t.Fatalf("PATCH %s: %d %s", body, rec.Code, rec.Body)
+		}
+		var lib libraryBody
+		decodeJSON(t, rec.Body, &lib)
+		return lib.DialogueProcessingEnabled
 	}
-	bad := strings.Replace(body, `"5"`, `"bad"`, 1)
-	rec = do(t, h, http.MethodPost, Prefix+"/libraries", bad, bearer(adminToken))
-	p := requireProblem(t, rec, TypeValidationFailed)
-	if len(p.Errors) != 1 || p.Errors[0].Location != "body.providers.levels[0].entries[0].plugin_installation_id" {
-		t.Fatalf("provider validation %+v", p.Errors)
+	listed := func() bool {
+		t.Helper()
+		rec := do(t, h, http.MethodGet, Prefix+"/libraries", "", bearer(adminToken))
+		var list struct {
+			Items []libraryBody `json:"items"`
+		}
+		decodeJSON(t, rec.Body, &list)
+		for _, lib := range list.Items {
+			if lib.ID == "1" {
+				return lib.DialogueProcessingEnabled
+			}
+		}
+		t.Fatalf("library 1 is not listed: %s", rec.Body)
+		return false
+	}
+
+	if listed() {
+		t.Fatal("a library starts with the opt-in on")
+	}
+	if !patch(`{"dialogue_processing_enabled":true}`) || !listed() {
+		t.Error("true did not read back true")
+	}
+	if !patch(`{"name":"Films"}`) || !listed() {
+		t.Error("an update without the field changed it")
+	}
+	if patch(`{"dialogue_processing_enabled":false}`) || listed() {
+		t.Error("false did not read back false")
+	}
+
+	for _, tc := range []struct {
+		body string
+		want bool
+	}{{`{"paths":["/media/a"],"type":"movies","name":"A","dialogue_processing_enabled":true}`, true},
+		{`{"paths":["/media/b"],"type":"movies","name":"B"}`, false}} {
+		rec := do(t, h, http.MethodPost, Prefix+"/libraries", tc.body, bearer(adminToken))
+		if rec.Code != http.StatusCreated {
+			t.Fatalf("POST %s: %d %s", tc.body, rec.Code, rec.Body)
+		}
+		var lib libraryBody
+		decodeJSON(t, rec.Body, &lib)
+		if lib.DialogueProcessingEnabled != tc.want || svc.lastCreate.DialogueProcessingEnabled != tc.want {
+			t.Errorf("create %s: answered %v, sent on %v, want %v", tc.body, lib.DialogueProcessingEnabled, svc.lastCreate.DialogueProcessingEnabled, tc.want)
+		}
 	}
 }

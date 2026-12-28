@@ -17,8 +17,7 @@ type fakeAdminCatalogTransfer struct {
 }
 
 func (f *fakeAdminCatalogTransfer) ExportCatalog(context.Context, catalogseed.ExportOptions) ([]byte, error) {
-	f.calls++
-	return []byte{31, 139, 8, 0, 1, 2, 3}, f.err
+	panic("unused")
 }
 func (f *fakeAdminCatalogTransfer) CreateCatalogExportJob(context.Context, int, catalogseed.ExportOptions) (*models.AdminJob, error) {
 	f.calls++

@@ -5,6 +5,8 @@ import (
 	"errors"
 	"log/slog"
 	"time"
+
+	"github.com/Silo-Server/silo-server/internal/pace"
 )
 
 const previewWidthPoll = time.Minute
@@ -15,7 +17,9 @@ var errPreviewWidthChanged = errors.New("preview image width changed during back
 // after a width or library eligibility change. Extraction stays with the
 // configured workers, and each scan keeps at most one page in memory.
 func (s *Service) followPreviewWidth(ctx context.Context) {
-	s.followPreviewWidthTicks(ctx, time.Tick(previewWidthPoll))
+	ticker := pace.NewTicker(previewWidthPoll)
+	defer ticker.Stop()
+	s.followPreviewWidthTicks(ctx, ticker.C)
 }
 
 func (s *Service) followPreviewWidthTicks(ctx context.Context, ticks <-chan time.Time) {

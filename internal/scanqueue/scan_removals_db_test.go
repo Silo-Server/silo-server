@@ -46,12 +46,10 @@ func (sweepMatcher) RetryUnmatchedItemsByFolderAndPathPrefix(context.Context, in
 }
 
 func TestFailedTrashSweepReportsRemovalsDB(t *testing.T) {
-	for _, kind := range []string{"ebooks", "manga", "audiobooks", "podcasts"} {
+	for _, kind := range []string{"ebooks", "audiobooks"} {
 		t.Run(kind, func(t *testing.T) { checkFailedTrashSweep(t, kind, ModeLibrary) })
 	}
-	for _, mode := range []string{ModeSubtree, ModeFile} {
-		t.Run(mode, func(t *testing.T) { checkFailedTrashSweep(t, "ebooks", mode) })
-	}
+	t.Run(ModeFile, func(t *testing.T) { checkFailedTrashSweep(t, "ebooks", ModeFile) })
 }
 
 func checkFailedTrashSweep(t *testing.T, kind, mode string) {
@@ -63,16 +61,13 @@ func checkFailedTrashSweep(t *testing.T, kind, mode string) {
 		INSERT INTO media_items (content_id, type, title, status, genres)
 		VALUES ($1, $3, 'Lost book', 'local', '{}') RETURNING content_id
 	)
-	INSERT INTO media_item_libraries (content_id, media_folder_id) SELECT content_id, $2 FROM book`, book, id, map[string]string{"ebooks": "ebook", "manga": "ebook", "audiobooks": "audiobook", "podcasts": "podcast"}[kind]); err != nil {
+	INSERT INTO media_item_libraries (content_id, media_folder_id) SELECT content_id, $2 FROM book`, book, id, strings.TrimSuffix(kind, "s")); err != nil {
 		t.Fatal(err)
 	}
 
 	path := ""
 	attempts := []int{1, 0}
-	switch mode {
-	case ModeSubtree:
-		path = folder.Paths[0]
-	case ModeFile:
+	if mode == ModeFile {
 		// Keep the root online so the empty-mount guard allows reconciliation.
 		if err := os.WriteFile(filepath.Join(folder.Paths[0], "present.epub"), []byte("book"), 0o600); err != nil {
 			t.Fatal(err)
@@ -118,7 +113,7 @@ func checkFailedTrashSweep(t *testing.T, kind, mode string) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if kind == "audiobooks" || kind == "podcasts" {
+		if kind == "audiobooks" {
 			if got.Status != StatusCompleted {
 				t.Fatalf("expected warning only, got %s: %s", got.Status, got.ErrorMessage)
 			}

@@ -32,10 +32,8 @@ The example plan under `testdata/plan.example.json` names all of them; copy it
 and fill in the `${SILO_BENCH_*}` environment references. Its playback bodies
 (`playback-start.json`, `playback-replan.json`, `playback-progress.json`,
 `playback-stop.json`) sit next to the plan; `body_file` resolves relative to
-the plan file's directory. `TestExamplePlanMatchesContract` validates every
-request the example plan makes against `contracts/api/v2/openapi.json`, with
-its variables filled in, so a contract change that breaks a body fails the
-test.
+the plan file's directory. Nothing checks the bodies against
+`contracts/api/v2/openapi.json`, so update them when the contract changes.
 
 ## Plan fields
 

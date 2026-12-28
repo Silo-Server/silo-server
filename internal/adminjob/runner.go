@@ -16,8 +16,10 @@ import (
 	"github.com/Silo-Server/silo-server/internal/workmetrics"
 
 	"github.com/Silo-Server/silo-server/internal/catalogseed"
+	"github.com/Silo-Server/silo-server/internal/database/workpoll"
 	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/notifications"
+	"github.com/Silo-Server/silo-server/internal/s3client"
 )
 
 type ArtifactStore interface {
@@ -117,11 +119,23 @@ type StorageTransitionProgress struct {
 
 const storageTransitionPhaseRestartPending = "restart_pending"
 
+// Reasons a storage transition's destination check failed. They name no path,
+// bucket or endpoint, so API responses may carry them.
+const (
+	StorageTargetNotWritable    = "not_writable"
+	StorageTargetReadOnly       = "read_only"
+	StorageTargetFull           = "storage_full"
+	StorageTargetUnreachable    = "unreachable"
+	StorageTargetAccessDenied   = "access_denied"
+	StorageTargetBucketNotFound = "bucket_not_found"
+)
+
 type StorageTransitionReceipt struct {
 	Phase                 string `json:"phase"`
 	VerifiedObjects       int    `json:"verified_objects"`
 	ClaimGeneration       int64  `json:"claim_generation,omitzero"`
 	FailureCategory       string `json:"failure_category,omitempty"`
+	FailureReason         string `json:"failure_reason,omitempty"`
 	RestartRequired       bool   `json:"restart_required,omitzero"`
 	ManualRestartRequired bool   `json:"manual_restart_required,omitzero"`
 }
@@ -136,6 +150,11 @@ type storageTransitionCancellationRecorder interface {
 
 type storageTransitionCommitResult interface {
 	StorageTransitionCommitUnknown() bool
+}
+
+type storageTransitionFailure interface {
+	error
+	StorageTransitionFailureReason() string
 }
 
 type storageTransitionRestartResult interface {
@@ -188,26 +207,49 @@ func (r *Runner) SetStorageTransitionCommitted(callback func(context.Context) er
 	r.storageTransitionCommitted = callback
 }
 
-func (r *Runner) Start() {
+// Start runs queued jobs until Stop. A job counts as work while it runs too:
+// this server recovers it if the one running it dies.
+func (r *Runner) Start(queues *workpoll.Poller) {
+	queued := queues.Watch(workpoll.Queue{
+		Name:    "admin_jobs",
+		HasWork: `EXISTS (SELECT 1 FROM admin_jobs WHERE status IN ('queued', 'running'))`,
+		Every:   r.pollInterval,
+	})
 	go func() {
 		r.requeueStaleJobs()
 
-		pollTicker := time.NewTicker(r.pollInterval)
+		poll := time.NewTimer(r.pollInterval)
 		cleanupTicker := time.NewTicker(r.cleanupInterval)
-		defer pollTicker.Stop()
+		defer poll.Stop()
 		defer cleanupTicker.Stop()
 
 		for {
 			select {
 			case <-r.stop:
 				return
-			case <-pollTicker.C:
+			case <-queued.C:
 				r.runNext()
+				poll.Reset(queued.Interval)
+			case <-poll.C:
+				r.runNext()
+				poll.Reset(queued.Interval)
 			case <-cleanupTicker.C:
 				r.cleanupExpired()
 			}
 		}
 	}()
+}
+
+// catalogJobTypes run before queued image cache cleanups.
+var catalogJobTypes = []string{
+	JobTypeCatalogImport,
+	JobTypeCatalogExport,
+	JobTypeItemRefresh,
+	JobTypeLibraryRefresh,
+	JobTypeDeleteLibrary,
+	JobTypeTemplateBundleApply,
+	JobTypeStorageTransition,
+	JobTypeBackupRestore,
 }
 
 func (r *Runner) Stop() {
@@ -220,16 +262,7 @@ func (r *Runner) runNext() {
 	r.requeueStaleJobs()
 
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-	job, err := r.repo.ClaimNextQueuedByTypes(ctx, []string{
-		JobTypeCatalogImport,
-		JobTypeCatalogExport,
-		JobTypeItemRefresh,
-		JobTypeLibraryRefresh,
-		JobTypeDeleteLibrary,
-		JobTypeTemplateBundleApply,
-		JobTypeStorageTransition,
-		JobTypeBackupRestore,
-	})
+	job, err := r.repo.ClaimNextQueuedByTypes(ctx, catalogJobTypes)
 	cancel()
 	if err != nil {
 		slog.Warn("admin jobs: failed to claim next catalog job", "error", err)
@@ -380,9 +413,15 @@ func (r *Runner) executeStorageTransition(job *models.AdminJob) {
 			r.cancelJob(job.ID, current, total, "Storage transition canceled; verified copy checkpoints retained")
 			return
 		}
-		r.failJobWithResult(job.ID, current, total, "Storage transition failed", err.Error(), StorageTransitionReceipt{
+		slog.ErrorContext(ctx, "admin jobs: storage transition failed", "component", "adminjob",
+			"job_id", job.ID, "phase", phase, "policy", req.Policy, "error", s3client.LogText(err))
+		receipt := StorageTransitionReceipt{
 			Phase: "failed", VerifiedObjects: max(current, 0), ClaimGeneration: job.ClaimGeneration, FailureCategory: storageTransitionFailureCategory(phase),
-		})
+		}
+		if failure, ok := errors.AsType[storageTransitionFailure](err); ok {
+			receipt.FailureReason = failure.StorageTransitionFailureReason()
+		}
+		r.failJobWithResult(job.ID, current, total, "Storage transition failed", err.Error(), receipt)
 		return
 	}
 	if total == 0 {

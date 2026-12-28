@@ -6,12 +6,16 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log/slog"
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -35,11 +39,15 @@ type CatalogSearchIndexSyncStats struct {
 	Events           int    `json:"events"`
 	Upserted         int    `json:"upserted"`
 	Deleted          int    `json:"deleted"`
-	ActiveIndexUID   string `json:"active_index_uid,omitempty"`
-	DocumentCount    int    `json:"document_count"`
-	VectorDocCount   int    `json:"vector_document_count"`
-	RemovedIndexes   int    `json:"removed_indexes"`
-	LastProcessedID  int64  `json:"last_processed_event_id,omitempty"`
+	// Unchanged counts the titles a run needed no write for, and VectorsOmitted
+	// the non-empty vectors it left out of a document the index already held.
+	Unchanged       int    `json:"unchanged"`
+	VectorsOmitted  int    `json:"vectors_omitted"`
+	ActiveIndexUID  string `json:"active_index_uid,omitempty"`
+	DocumentCount   int    `json:"document_count"`
+	VectorDocCount  int    `json:"vector_document_count"`
+	RemovedIndexes  int    `json:"removed_indexes"`
+	LastProcessedID int64  `json:"last_processed_event_id,omitempty"`
 }
 
 type CatalogSearchIndexRebuildStats struct {
@@ -88,6 +96,14 @@ type CatalogSearchIndexer struct {
 	// of that model, the ones the coverage gate counts and query vectors are
 	// compared with. Nil indexes every stored vector.
 	models CatalogSemanticModelProvider
+
+	// clientMu guards the cached indexing client, which loadClient reuses while
+	// the Meilisearch URL and key stay the same, so the client's per-endpoint
+	// state (the gzip-refused flag, the fetch-failing flag) outlives one run.
+	clientMu  sync.Mutex
+	client    *meilisearchClient
+	clientURL string
+	clientKey string
 }
 
 func NewCatalogSearchIndexer(pool *pgxpool.Pool, settingsStore SearchSettingsStore) *CatalogSearchIndexer {
@@ -214,7 +230,7 @@ func (i *CatalogSearchIndexer) SyncOutbox(ctx context.Context, progress SearchIn
 				"component", "catalog", "index", state.ActiveIndexUID, "err", settingsErr)
 		}
 	}
-	stats, err = i.syncPendingEventsLocked(ctx, progress, settings, client, state, stats)
+	stats, err = i.syncPendingEventsLocked(ctx, lock.Conn(), progress, settings, client, state, stats)
 	if err == nil && settingsErr != nil {
 		err = fmt.Errorf("applying catalog search index settings: %w", settingsErr)
 	}
@@ -255,69 +271,141 @@ func (i *CatalogSearchIndexer) rebuildForSync(ctx context.Context, progress Sear
 	return stats, rebuildErr
 }
 
-// syncPendingEventsLocked applies one run of pending catalog events to the
-// active index. The caller must hold searchIndexMaintenanceLockID.
+// searchIndexSyncBudget is how long a sync run keeps starting rounds. It is
+// checked between rounds, so it never interrupts one. It bounds how long a run
+// keeps going under the maintenance lock, not how many events it may sync.
+const searchIndexSyncBudget = 45 * time.Second
+
+// searchIndexBacklogBatchMultiple sets how many events a sync run's rounds after
+// the first read, as a multiple of the sync batch size. A server whose admin
+// lowered that size to limit memory or Meilisearch load keeps smaller rounds
+// through a backlog too. At the default sizes it reaches RebuildBatchSize.
+const searchIndexBacklogBatchMultiple = 10
+
+// searchIndexRebuildLockWait is how long a requested rebuild waits for the
+// maintenance lock: long enough for a sync run to use up searchIndexSyncBudget
+// and finish its last round, unless that round is unusually slow.
+const searchIndexRebuildLockWait = 2 * time.Minute
+
+// searchIndexRebuildLockRetry is how often a waiting rebuild tries the lock.
+const searchIndexRebuildLockRetry = time.Second
+
+// syncPendingEventsLocked applies pending catalog events to the active index in
+// rounds (syncPendingRoundLocked) until a round's read of ready events comes
+// back short, a round fails, or searchIndexSyncBudget is spent. The caller must
+// hold searchIndexMaintenanceLockID on session.
 //
-// A run starts from the oldest ready events (the anchors, at most
-// settings.SyncBatchSize) and merges other pending upsert and delete events of
-// the anchors' titles, at most searchIndexFanOutBatchMultiple times the batch
-// size of them, so a title with many pending events is sent once per run, not
-// once per batch. It reconciles each title the events name against PostgreSQL: a
-// title with a row is upserted, one without is deleted, whatever action the
-// events carry. It marks exactly the events its two reads returned, the anchors
-// and the fan-out, in one statement, so a run marks at most the anchors plus the
-// cap. A matching event that commits before the fan-out read can be read, and
-// only the events a read returns are marked: one that neither read returns,
-// including one the cap leaves out, stays pending for a later run. A node lost
-// before the mark commits leaves every event it read pending. Only a failure
-// before the mark (a read, the document load or Meilisearch) backs off the
-// anchors; the merged events keep their attempts and stay pending.
-func (i *CatalogSearchIndexer) syncPendingEventsLocked(ctx context.Context, progress SearchIndexProgressReporter, settings CatalogSearchSettings, client *meilisearchClient, state SearchIndexState, stats CatalogSearchIndexSyncStats) (CatalogSearchIndexSyncStats, error) {
+// The first round reads settings.SyncBatchSize events. When that read is full,
+// the later rounds read searchIndexBacklogBatchMultiple times as many, because
+// much of what Meilisearch spends on a write is paid once per batch. They read
+// no more than RebuildBatchSize, the number of titles a rebuild loads at a
+// time, or MaxMeilisearchSyncBatchSize, unless SyncBatchSize itself is larger.
+//
+// Each round marks its own events, so a failure keeps what the earlier rounds
+// synced. A run with a deadline (a trigger's maximum runtime) starts no round in
+// the second half of its time, so that limit is less likely to cut off a round
+// the run did not have to start. A round it does cut off stays pending.
+func (i *CatalogSearchIndexer) syncPendingEventsLocked(ctx context.Context, session searchIndexSession, progress SearchIndexProgressReporter, settings CatalogSearchSettings, client *meilisearchClient, state SearchIndexState, stats CatalogSearchIndexSyncStats) (CatalogSearchIndexSyncStats, error) {
 	stats.ActiveIndexUID = state.ActiveIndexUID
+	stats.DocumentCount = state.DocumentCount
+
+	budget := searchIndexSyncBudget
+	if deadline, ok := ctx.Deadline(); ok {
+		budget = min(budget, time.Until(deadline)/2)
+	}
+	started := time.Now()
 
 	reportSearchIndexProgress(progress, 0, "Loading pending catalog search events")
-	anchors, err := i.events.ListPending(ctx, SearchProviderMeilisearch, settings.SyncBatchSize)
-	if err != nil {
-		return stats, err
-	}
-	if len(anchors) == 0 {
-		stats.DocumentCount = state.DocumentCount
-		if vectorCount, err := i.countIndexedVectors(ctx, settings.IndexTypes); err == nil {
-			stats.VectorDocCount = vectorCount
+	batchSize := settings.SyncBatchSize
+	more, err := i.syncPendingRoundLocked(ctx, session, progress, settings, batchSize, client, state, &stats)
+	batchSize = max(batchSize, min(searchIndexBacklogBatchMultiple*batchSize, settings.RebuildBatchSize, MaxMeilisearchSyncBatchSize))
+	for err == nil && more && time.Since(started) < budget {
+		reportSearchIndexProgress(progress, 0, fmt.Sprintf("Synced %d catalog search events; loading more", stats.Events))
+		// The lock ends with its session. Another server may then have published
+		// a new index, and this run must not mark events against the old one.
+		if _, err = session.Exec(ctx, `SELECT 1`); err != nil {
+			err = fmt.Errorf("checking the search index maintenance lock session: %w", err)
+			break
 		}
-		setSearchIndexTaskResult(progress, stats)
-		reportSearchIndexProgress(progress, 100, "Catalog search index is already current")
-		return stats, nil
+		if time.Since(started) >= budget {
+			break
+		}
+		more, err = i.syncPendingRoundLocked(ctx, session, progress, settings, batchSize, client, state, &stats)
 	}
-	anchorIDs := searchIndexEventIDs(anchors)
+	if err != nil && stats.Events == 0 {
+		return stats, err
+	}
 
-	ids, titles, err := i.mergePendingEvents(ctx, anchors, searchIndexFanOutBatchMultiple*settings.SyncBatchSize)
-	if err != nil {
-		_ = i.events.MarkFailed(ctx, anchorIDs, err)
-		return stats, err
-	}
-	docCount, err := i.reconcileTitles(ctx, progress, settings, client, state, titles, &stats)
-	if err != nil {
-		_ = i.events.MarkFailed(ctx, anchorIDs, err)
-		return stats, err
-	}
-	stats.DocumentCount = docCount
-	if vectorCount, err := i.countIndexedVectors(ctx, settings.IndexTypes); err == nil {
+	if vectorCount, countErr := i.countIndexedVectors(ctx, settings.IndexTypes); countErr == nil {
 		stats.VectorDocCount = vectorCount
 	}
+	setSearchIndexTaskResult(progress, stats)
+	if err != nil {
+		return stats, err
+	}
+	message := "Catalog search index is already current"
+	if stats.Events > 0 {
+		message = fmt.Sprintf("Synced %d catalog search events", stats.Events)
+	}
+	reportSearchIndexProgress(progress, 100, message)
+	return stats, nil
+}
+
+// syncPendingRoundLocked applies one round of pending catalog events to the
+// active index, adds what it did to stats, and reports whether its read of
+// ready events was full, so more may be waiting.
+//
+// A round starts from the oldest ready events (the anchors, at most batchSize)
+// and merges other pending upsert and delete events of the anchors' titles, at
+// most searchIndexFanOutBatchMultiple times the batch size of them, so a title
+// with many pending events is sent once per round, not once per batch. It
+// reconciles each title the events name against PostgreSQL: a title with a row
+// is upserted, one without is deleted, whatever action the events carry. It
+// marks exactly the events its two reads returned, the anchors and the fan-out,
+// in one statement, so a round marks at most the anchors plus the cap. A
+// matching event that commits before the fan-out read can be read, and only the
+// events a read returns are marked: one that neither read returns, including
+// one the cap leaves out, stays pending for a later round. A node lost before
+// the mark commits leaves every event the round read pending.
+//
+// Only a failure before the mark (a read, the document load or Meilisearch)
+// backs off the anchors, and only in a round no larger than
+// settings.SyncBatchSize; the merged events keep their attempts and stay
+// pending. A larger round backs off nothing, because its size may be what
+// failed. The failure ends the run, and the next run starts with the same oldest
+// events in a round of the normal size, which backs them off if it fails too.
+func (i *CatalogSearchIndexer) syncPendingRoundLocked(ctx context.Context, session searchIndexSession, progress SearchIndexProgressReporter, settings CatalogSearchSettings, batchSize int, client *meilisearchClient, state SearchIndexState, stats *CatalogSearchIndexSyncStats) (more bool, err error) {
+	anchors, err := i.events.ListPending(ctx, SearchProviderMeilisearch, batchSize)
+	if err != nil || len(anchors) == 0 {
+		return false, err
+	}
+	var backOffIDs []int64
+	if batchSize <= settings.SyncBatchSize {
+		backOffIDs = searchIndexEventIDs(anchors)
+	}
+
+	ids, titles, err := i.mergePendingEvents(ctx, anchors, searchIndexFanOutBatchMultiple*batchSize)
+	if err != nil {
+		_ = i.events.MarkFailed(ctx, backOffIDs, err)
+		return false, err
+	}
+	docCount, err := i.reconcileTitles(ctx, session, progress, settings, client, state, titles, stats)
+	if err != nil {
+		_ = i.events.MarkFailed(ctx, backOffIDs, err)
+		return false, err
+	}
+	stats.DocumentCount = docCount
 
 	if err := i.events.MarkProcessed(ctx, ids); err != nil {
-		return stats, err
+		return false, err
 	}
 	maxID := slices.Max(ids)
-	stats.Events = len(ids)
-	stats.LastProcessedID = maxID
+	stats.Events += len(ids)
+	stats.LastProcessedID = max(stats.LastProcessedID, maxID)
 	if err := i.events.UpdateStateAfterSync(ctx, SearchProviderMeilisearch, maxID, docCount); err != nil {
-		return stats, err
+		return false, err
 	}
-	setSearchIndexTaskResult(progress, stats)
-	reportSearchIndexProgress(progress, 100, fmt.Sprintf("Synced %d catalog search events", len(ids)))
-	return stats, nil
+	return len(anchors) == batchSize, nil
 }
 
 func searchIndexEventIDs(events []SearchIndexEvent) []int64 {
@@ -328,16 +416,16 @@ func searchIndexEventIDs(events []SearchIndexEvent) []int64 {
 	return ids
 }
 
-// searchIndexFanOutBatchMultiple sets how many other events one run's fan-out
+// searchIndexFanOutBatchMultiple sets how many other events one round's fan-out
 // read may return, as a multiple of the batch size. The measured backlog head
-// held about 23 more pending events per anchor title, so 25 leaves such a run
+// held about 23 more pending events per anchor title, so 25 leaves such a round
 // whole, and an outlier title with a huge backlog costs at most 25 batches of
-// fan-out reads per run. The anchors add one more batch to the mark, so a run
-// marks at most 26 batches. Events the cap leaves out stay pending, because a
-// run marks exactly the events it read.
+// fan-out reads per round. The anchors add one more batch to the mark, so a
+// round marks at most 26 batches. Events the cap leaves out stay pending,
+// because a round marks exactly the events it read.
 const searchIndexFanOutBatchMultiple = 25
 
-// mergePendingEvents returns the IDs a run marks and the titles it reconciles.
+// mergePendingEvents returns the IDs a round marks and the titles it reconciles.
 // The IDs are the anchors' followed by those of up to fanOutLimit other pending
 // upsert and delete events of the anchors' titles, so at most the anchors plus
 // fanOutLimit. The titles are the distinct non-blank content IDs of the anchors,
@@ -375,55 +463,151 @@ func (i *CatalogSearchIndexer) mergePendingEvents(ctx context.Context, anchors [
 	return ids, compactNonEmptyStrings(titles), nil
 }
 
-// reconcileTitles loads titles from PostgreSQL, deletes the ones with no
-// document from the active index, upserts the rest, and returns the index's
-// document count. It adds what it sent to stats.
-func (i *CatalogSearchIndexer) reconcileTitles(ctx context.Context, progress SearchIndexProgressReporter, settings CatalogSearchSettings, client *meilisearchClient, state SearchIndexState, titles []string, stats *CatalogSearchIndexSyncStats) (int, error) {
+// reconcileTitles loads titles from PostgreSQL, compares them with what the
+// active index holds, writes the titles that differ (a title with no document
+// is deleted, the rest are upserted), and returns the index's document count. It
+// adds what it sent to stats.
+//
+// A title the index already holds unchanged is not sent, and a changed title
+// whose vector the index holds is sent without its vector. A title with a write
+// Silo has not seen finish is always sent in full (planSearchWrites).
+func (i *CatalogSearchIndexer) reconcileTitles(ctx context.Context, session searchIndexSession, progress SearchIndexProgressReporter, settings CatalogSearchSettings, client *meilisearchClient, state SearchIndexState, titles []string, stats *CatalogSearchIndexSyncStats) (int, error) {
 	reportSearchIndexProgress(progress, 20, "Building changed catalog search documents")
 	docs, err := i.LoadDocumentsByIDs(ctx, titles, settings.IndexTypes, settings.Embedder, settings.SemanticEnabled, settings.BinaryQuantized)
 	if err != nil {
 		return 0, err
 	}
-	found := make(map[string]struct{}, len(docs))
-	for _, doc := range docs {
-		found[doc.ContentID] = struct{}{}
+	plan, err := i.planSearchWrites(ctx, client, state.ActiveIndexUID, titles, docs)
+	if err != nil {
+		return 0, err
 	}
-	var deleteIDs []string
-	for _, title := range titles {
-		if _, ok := found[title]; !ok {
-			deleteIDs = append(deleteIDs, title)
-		}
-	}
-
-	if len(deleteIDs) > 0 {
-		reportSearchIndexProgress(progress, 45, "Deleting stale catalog search documents")
-		taskID, err := client.DeleteDocuments(ctx, state.ActiveIndexUID, deleteIDs)
-		if err != nil {
-			return 0, err
-		}
-		if err := client.WaitTask(ctx, taskID); err != nil {
-			return 0, err
-		}
-		stats.Deleted = len(deleteIDs)
-	}
-	if len(docs) > 0 {
-		reportSearchIndexProgress(progress, 70, "Upserting catalog search documents")
-		err := forEachCatalogSearchDocumentPayload(docs, meilisearchMaxDocumentPayloadBytes, func(payload catalogSearchDocumentPayload) error {
-			taskID, err := client.AddDocuments(ctx, state.ActiveIndexUID, payload.body)
-			if err != nil {
-				return err
-			}
-			if err := client.WaitTask(ctx, taskID); err != nil {
-				return err
-			}
-			stats.Upserted += len(payload.docs)
-			return nil
-		})
-		if err != nil {
-			return 0, err
-		}
+	stats.Unchanged += plan.unchanged
+	stats.VectorsOmitted += plan.vectorsOmitted
+	if err := i.sendSearchWrites(ctx, session, progress, client, state.ActiveIndexUID, plan, stats); err != nil {
+		return 0, err
 	}
 	return client.Stats(ctx, state.ActiveIndexUID)
+}
+
+// planSearchWrites decides what one round writes. It first clears the rows of
+// tasks that have finished, then fetches the digests of the titles that have no
+// row, in one request.
+//
+// A fetch that fails for a reason other than a missing index, or answers with
+// fewer documents than its total, makes the plan write every title as today: a
+// key without the documents.get action, a proxy that blocks the route, or a
+// server error costs the saving, not the sync. A missing index fails the run
+// (a post would create it with no settings; the next run's Stats call starts a
+// rebuild), and so does a canceled context.
+func (i *CatalogSearchIndexer) planSearchWrites(ctx context.Context, client *meilisearchClient, indexUID string, titles []string, docs []catalogSearchDocument) (searchWritePlan, error) {
+	if err := i.resolveUnconfirmedTasks(ctx, client, indexUID); err != nil {
+		return searchWritePlan{}, err
+	}
+	pinned, err := i.events.PinnedTitles(ctx, SearchProviderMeilisearch, indexUID, titles)
+	if err != nil {
+		return searchWritePlan{}, err
+	}
+	unpinned := make([]string, 0, len(titles))
+	for _, title := range titles {
+		if _, isPinned := pinned[title]; !isPinned {
+			unpinned = append(unpinned, title)
+		}
+	}
+	indexed, known, err := i.fetchIndexedDigests(ctx, client, indexUID, unpinned)
+	if err != nil {
+		return searchWritePlan{}, err
+	}
+	return planCatalogSearchWrites(titles, docs, pinned, indexed, known), nil
+}
+
+// fetchIndexedDigests reads the digests of ids from the index. known is false
+// when the fetch failed in a way that only costs the saving; the first such
+// failure after a success logs once, and the first success after it logs once.
+func (i *CatalogSearchIndexer) fetchIndexedDigests(ctx context.Context, client *meilisearchClient, indexUID string, ids []string) (indexed map[string]meilisearchDocumentDigests, known bool, err error) {
+	if len(ids) == 0 {
+		return nil, true, nil
+	}
+	indexed, err = client.FetchDocumentDigests(ctx, indexUID, ids)
+	if err != nil {
+		if ctx.Err() != nil || isMeilisearchErrorCode(err, "index_not_found") {
+			return nil, false, fmt.Errorf("fetching catalog search document digests: %w", err)
+		}
+		if client.fetchFailing.CompareAndSwap(false, true) {
+			slog.WarnContext(ctx, "catalog search: document fetch failed; sending changed titles in full until it works",
+				"component", "catalog", "index", indexUID, "err", err)
+		}
+		return nil, false, nil
+	}
+	if client.fetchFailing.CompareAndSwap(true, false) {
+		slog.InfoContext(ctx, "catalog search: document fetch works again", "component", "catalog", "index", indexUID)
+	}
+	return indexed, true, nil
+}
+
+// sendSearchWrites sends plan to the index and records each title's write in
+// catalog_search_unconfirmed_writes around the calls: one statement replaces
+// every row with one that has no task UID before the first HTTP call, and one
+// statement settles the rows after the last, whether the round succeeded or
+// failed. It is the only place a sync run calls AddDocuments or
+// DeleteDocuments.
+//
+// The rows are what keep a later round from skipping a title a write of this
+// round can still apply to. A settle that fails is returned beside the send's own
+// error: the rows stay without a task UID and cost only a full write later. Both
+// statements run on session, which holds the maintenance lock, so a run that
+// lost the lock cannot settle rows another server's run has marked since.
+func (i *CatalogSearchIndexer) sendSearchWrites(ctx context.Context, session searchIndexSession, progress SearchIndexProgressReporter, client *meilisearchClient, indexUID string, plan searchWritePlan, stats *CatalogSearchIndexSyncStats) error {
+	titles := plan.titles()
+	if len(titles) == 0 {
+		return nil
+	}
+	prior, err := i.events.MarkUnconfirmedWrites(ctx, session, SearchProviderMeilisearch, indexUID, titles)
+	if err != nil {
+		return err
+	}
+	tracker := newSearchWriteTracker(prior)
+	sendErr := sendPlannedSearchWrites(ctx, progress, client, indexUID, plan, stats, tracker)
+
+	settleCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), searchSettleTimeout)
+	defer cancel()
+	if settleErr := i.events.SettleUnconfirmedWrites(settleCtx, session, SearchProviderMeilisearch, indexUID, tracker.settle(titles)); settleErr != nil {
+		return errors.Join(sendErr, settleErr)
+	}
+	return sendErr
+}
+
+// sendPlannedSearchWrites sends the deletes, then the upserts, and stops at the
+// first failure; the titles of a request it never reached keep the finished
+// outcome the tracker starts them with.
+func sendPlannedSearchWrites(ctx context.Context, progress SearchIndexProgressReporter, client *meilisearchClient, indexUID string, plan searchWritePlan, stats *CatalogSearchIndexSyncStats, tracker *searchWriteTracker) error {
+	if len(plan.deletes) > 0 {
+		reportSearchIndexProgress(progress, 45, "Deleting stale catalog search documents")
+		err := tracker.send(ctx, client, plan.deletes, func() (meilisearchTaskRef, error) {
+			return client.DeleteDocuments(ctx, indexUID, plan.deletes)
+		})
+		if err != nil {
+			return err
+		}
+		stats.Deleted += len(plan.deletes)
+	}
+	if len(plan.upserts) == 0 {
+		return nil
+	}
+	reportSearchIndexProgress(progress, 70, "Upserting catalog search documents")
+	return forEachCatalogSearchDocumentPayload(plan.upserts, meilisearchMaxDocumentPayloadBytes, func(payload catalogSearchDocumentPayload) error {
+		ids := make([]string, 0, len(payload.docs))
+		for _, doc := range payload.docs {
+			ids = append(ids, doc.ContentID)
+		}
+		err := tracker.send(ctx, client, ids, func() (meilisearchTaskRef, error) {
+			return client.AddDocuments(ctx, indexUID, payload.body)
+		})
+		if err != nil {
+			return err
+		}
+		stats.Upserted += len(payload.docs)
+		return nil
+	})
 }
 
 // catalogSearchIndexMaintenance is what the sync task must do to the active
@@ -551,19 +735,10 @@ func (i *CatalogSearchIndexer) Rebuild(ctx context.Context, progress SearchIndex
 		return stats, nil
 	}
 	stats.Configured = true
-	matches, err := i.runtimeMatchesDesiredSettings(ctx, settings)
-	if err != nil {
-		return stats, err
-	}
-	if !matches {
-		stats.Skipped = true
-		stats.Reason = "saved search settings are waiting for a server restart"
-		setSearchIndexTaskResult(progress, stats)
-		reportSearchIndexProgress(progress, 100, "Restart Silo before rebuilding the catalog search index")
-		return stats, nil
-	}
-
-	lock, locked, err := pglock.TryAcquire(ctx, i.pool, searchIndexMaintenanceLockID)
+	// A sync run working through a backlog holds the lock for most of a minute,
+	// so wait for it instead of dropping the request.
+	reportSearchIndexProgress(progress, 0, "Waiting for other catalog search index maintenance to finish")
+	lock, locked, err := i.waitForMaintenanceLock(ctx)
 	if err != nil {
 		return stats, err
 	}
@@ -580,6 +755,18 @@ func (i *CatalogSearchIndexer) Rebuild(ctx context.Context, progress SearchIndex
 				"component", "catalog", "error", err)
 		}
 	}()
+	// Checked after the wait, during which an admin may have saved other settings.
+	matches, err := i.runtimeMatchesDesiredSettings(ctx, settings)
+	if err != nil {
+		return stats, err
+	}
+	if !matches {
+		stats.Skipped = true
+		stats.Reason = "saved search settings are waiting for a server restart"
+		setSearchIndexTaskResult(progress, stats)
+		reportSearchIndexProgress(progress, 100, "Restart Silo before rebuilding the catalog search index")
+		return stats, nil
+	}
 	state, err := i.events.GetState(ctx, SearchProviderMeilisearch)
 	if err != nil {
 		return stats, err
@@ -593,6 +780,33 @@ func (i *CatalogSearchIndexer) Rebuild(ctx context.Context, progress SearchIndex
 	}
 
 	return i.rebuildLocked(ctx, progress, settings, client)
+}
+
+// waitForMaintenanceLock tries the maintenance lock until it gets it or
+// searchIndexRebuildLockWait has passed, which also ends a try that is waiting
+// for a pooled connection. It holds no connection between tries: the sync run it
+// waits for needs the pool to finish.
+func (i *CatalogSearchIndexer) waitForMaintenanceLock(ctx context.Context) (*pglock.Lock, bool, error) {
+	waitCtx, cancel := context.WithTimeout(ctx, searchIndexRebuildLockWait)
+	defer cancel()
+	for {
+		lock, locked, err := pglock.TryAcquire(waitCtx, i.pool, searchIndexMaintenanceLockID)
+		if locked {
+			return lock, true, nil
+		}
+		if err == nil {
+			select {
+			case <-time.After(searchIndexRebuildLockRetry):
+				continue
+			case <-waitCtx.Done():
+				err = waitCtx.Err()
+			}
+		}
+		if waitCtx.Err() != nil && ctx.Err() == nil {
+			return nil, false, nil
+		}
+		return nil, false, err
+	}
 }
 
 // rebuildLocked builds and atomically publishes a replacement index. The
@@ -613,6 +827,10 @@ func (i *CatalogSearchIndexer) rebuildLocked(
 	stats = CatalogSearchIndexRebuildStats{Configured: true}
 
 	rebuildEventHighWater, err := i.events.MaxEventID(ctx, SearchProviderMeilisearch)
+	if err != nil {
+		return stats, err
+	}
+	coveredEventIDs, rebuildEventHighWater, err := i.rebuildCoverage(ctx, rebuildEventHighWater)
 	if err != nil {
 		return stats, err
 	}
@@ -720,8 +938,10 @@ func (i *CatalogSearchIndexer) rebuildLocked(
 	if err := i.events.UpdateStateAfterRebuild(ctx, SearchProviderMeilisearch, buildIndexUID, catalogSearchMeilisearchSchemaVersion(settings.Embedder, settings.IndexTypes, settings.SemanticEnabled, settings.BinaryQuantized), catalogSearchMeilisearchSettingsFingerprint, docCount, rebuildEventHighWater); err != nil {
 		return stats, err
 	}
-	if err := i.events.MarkProcessedThrough(ctx, SearchProviderMeilisearch, rebuildEventHighWater); err != nil {
-		return stats, err
+	for chunk := range slices.Chunk(coveredEventIDs, rebuildMarkChunkSize) {
+		if err := i.events.MarkProcessed(ctx, chunk); err != nil {
+			return stats, err
+		}
 	}
 	reportSearchIndexProgress(progress, 95, "Removing superseded catalog search indexes")
 	removed, err = cleanupSupersededMeilisearchIndexes(ctx, client, settings.MeilisearchIndex, buildIndexUID, priorState.ActiveIndexUID)
@@ -735,6 +955,29 @@ func (i *CatalogSearchIndexer) rebuildLocked(
 	reportSearchIndexProgress(progress, 100, fmt.Sprintf("Rebuilt catalog search index with %d documents", docCount))
 	return stats, nil
 }
+
+// rebuildCoverage returns the events a rebuild covers, those pending before it
+// scans, and highWater raised to the last of them. Event IDs come from a
+// sequence, so a transaction can hold an ID below the high-water mark and commit
+// after the scan read its title. Marking every event up to the mark would mark
+// that one processed without indexing it; marking only the IDs read here leaves
+// it, and any event committed later, pending for the next sync. An event that
+// commits between the caller's high-water read and this one is covered too, and
+// PruneProcessed never prunes above the published mark, so the mark follows it.
+func (i *CatalogSearchIndexer) rebuildCoverage(ctx context.Context, highWater int64) ([]int64, int64, error) {
+	ids, err := i.events.PendingEventIDs(ctx, SearchProviderMeilisearch)
+	if err != nil {
+		return nil, 0, err
+	}
+	if len(ids) > 0 {
+		highWater = max(highWater, ids[len(ids)-1])
+	}
+	return ids, highWater, nil
+}
+
+// rebuildMarkChunkSize is how many events one statement marks processed after a
+// rebuild publishes, so a long backlog is not one huge parameter array.
+const rebuildMarkChunkSize = 10_000
 
 // rebuildIndexingPercent maps rebuild document progress onto the 5-90% band of
 // the task's progress bar (index creation sits below, finalization above).
@@ -892,11 +1135,16 @@ func (i *CatalogSearchIndexer) loadClient(ctx context.Context) (CatalogSearchSet
 	if err != nil || !ok {
 		return settings, nil, ok, err
 	}
-	client, err := newMeilisearchClient(settings.MeilisearchURL, settings.MeilisearchAPIKey, meilisearchIndexingTimeout)
-	if err != nil {
-		return settings, nil, false, err
+	i.clientMu.Lock()
+	defer i.clientMu.Unlock()
+	if i.client == nil || i.clientURL != settings.MeilisearchURL || i.clientKey != settings.MeilisearchAPIKey {
+		client, err := newMeilisearchClient(settings.MeilisearchURL, settings.MeilisearchAPIKey, meilisearchIndexingTimeout)
+		if err != nil {
+			return settings, nil, false, err
+		}
+		i.client, i.clientURL, i.clientKey = client, settings.MeilisearchURL, settings.MeilisearchAPIKey
 	}
-	return settings, client, true, nil
+	return settings, i.client, true, nil
 }
 
 func (i *CatalogSearchIndexer) loadMeilisearchRuntime(ctx context.Context) (CatalogSearchSettings, bool, error) {
@@ -1110,6 +1358,12 @@ type catalogSearchDocument struct {
 	// equally well in the same attribute (catalogSearchTypeRank). Always sent,
 	// as Popularity is.
 	TypeRank int `json:"type_rank"`
+	// DocDigest and VectorDigest fingerprint the document and its vector so a
+	// sync can skip what the index already holds (see
+	// setCatalogSearchDocumentDigests). Neither is a searchable, filterable or
+	// displayed attribute, so Meilisearch stores them and never reads them.
+	DocDigest    string `json:"doc_digest,omitempty"`
+	VectorDigest string `json:"vector_digest,omitempty"`
 }
 
 // catalogSearchTypeRank is a document's type_rank: 1 for an episode, 0 for
@@ -1148,6 +1402,9 @@ func (i *CatalogSearchIndexer) LoadDocumentsAfter(ctx context.Context, afterCont
 	if err := i.attachDocumentVectors(ctx, docs, embedder, semanticEnabled); err != nil {
 		return nil, err
 	}
+	if err := setCatalogSearchDocumentDigests(docs); err != nil {
+		return nil, err
+	}
 	return docs, nil
 }
 
@@ -1175,6 +1432,9 @@ func (i *CatalogSearchIndexer) LoadDocumentsByIDs(ctx context.Context, contentID
 	}
 	setCatalogSearchDocumentSchemaVersion(docs, catalogSearchMeilisearchSchemaVersion(embedder, itemTypes, semanticEnabled, binaryQuantized))
 	if err := i.attachDocumentVectors(ctx, docs, embedder, semanticEnabled); err != nil {
+		return nil, err
+	}
+	if err := setCatalogSearchDocumentDigests(docs); err != nil {
 		return nil, err
 	}
 	return docs, nil
@@ -1268,6 +1528,11 @@ func mixedCatalogSearchDocumentSQL(mediaPredicate, episodePredicate string, type
 				WHERE rs.content_id = mi.content_id
 			) popularity ON true
 			UNION ALL
+			-- An episode's document reads these episode columns: content_id,
+			-- series_id (the join to its series), title, episode_number and
+			-- air_date, plus its episode_libraries rows. The episodes update
+			-- trigger (catalog_search_capture_episode_update) ignores every other
+			-- column, so a column read here must come off its ignore list.
 			SELECT
 				e.content_id,
 				'episode'::text,
@@ -1444,14 +1709,22 @@ func setCatalogSearchDocumentSchemaVersion(docs []catalogSearchDocument, schemaV
 func catalogSearchVectorDocumentCount(docs []catalogSearchDocument) int {
 	count := 0
 	for _, doc := range docs {
-		for _, vector := range doc.Vectors {
-			if len(vector) > 0 {
-				count++
-				break
-			}
+		if catalogSearchDocumentHasVector(doc) {
+			count++
 		}
 	}
 	return count
+}
+
+// catalogSearchDocumentHasVector reports whether doc carries a non-empty vector,
+// not only the explicit `_vectors.<embedder>: null` opt-out.
+func catalogSearchDocumentHasVector(doc catalogSearchDocument) bool {
+	for _, vector := range doc.Vectors {
+		if len(vector) > 0 {
+			return true
+		}
+	}
+	return false
 }
 
 // countCatalogSearchVectorDocuments returns the total number of embed-eligible
@@ -1465,7 +1738,7 @@ func countCatalogSearchVectorDocuments(ctx context.Context, q coverageQuerier, i
 		return 0, nil
 	}
 	// Shares the eligibility + model + type predicate with
-	// semanticCoverageVectorizedByTypeSQL (the per-type numerator); this is the
+	// semanticCoverageByTypeSQL (the per-type numerator); this is the
 	// same count summed across types. $1 is always referenced (the explicit
 	// ::text[] cast lets Postgres infer the type when it is NULL), so a nil type
 	// filter does not trip an "undetermined parameter" error.
@@ -1520,17 +1793,61 @@ func countCatalogSearchEligibleDocuments(ctx context.Context, q *pgxpool.Pool, i
 	return count, nil
 }
 
+// catalogSearchTitleVariants returns the spellings of a title a search may use,
+// for the title_variants attribute. Meilisearch splits words at apostrophes and
+// spaces and counts a query word that spans a split as a typo, and a search
+// drops every hit with more typos than its best one
+// (meilisearchKeywordMatchCount). So "queens gambit" and "bladerunner" need
+// variants spelled that way to find "The Queen's Gambit" and "Blade Runner".
 func catalogSearchTitleVariants(doc catalogSearchDocument) []string {
-	variants := []string{
-		doc.Title,
-		doc.SortTitle,
-		doc.OriginalTitle,
-		normalizeTitleForComparison(doc.Title),
-		normalizeTitleForComparison(doc.SortTitle),
-		normalizeTitleForComparison(doc.OriginalTitle),
-	}
-	for _, alias := range doc.Aliases {
-		variants = append(variants, alias, normalizeTitleForComparison(alias))
+	var variants []string
+	for _, title := range slices.Concat([]string{doc.Title, doc.SortTitle, doc.OriginalTitle}, doc.Aliases) {
+		// normalizeTitleForComparison turns number words into digits, and the
+		// query is sent as typed, so each spelling is indexed both ways.
+		unquoted := titleApostrophes.Replace(title)
+		variants = append(variants, title, normalizeTitleForComparison(title), unquoted, normalizeTitleForComparison(unquoted))
+		// Episodes outnumber every other type, and each joined word is a new
+		// word in the index, so they get none.
+		if doc.Type != browseTypeEpisode {
+			variants = append(variants, joinedTitleWordVariants(unquoted)...)
+		}
 	}
 	return compactNonEmptyStrings(variants)
+}
+
+// titleApostrophes removes apostrophes and the marks typed for them, so
+// "Queen's" reads "Queens".
+var titleApostrophes = strings.NewReplacer("'", "", "`", "", "\u00b4", "", "\u2018", "", "\u2019", "", "\u02bc", "", "\u2032", "", "\uff07", "")
+
+// joinedTitleWordMinRunes is the shortest word joined to its neighbor. A search
+// matches its last word as a prefix, so joining short words or stopwords would
+// make everyday words match unrelated titles: "these" would match "The Sea" as
+// "thesea".
+const joinedTitleWordMinRunes = 3
+
+// joinedTitleWordVariants returns one variant for each pair of adjacent title
+// words, with the pair written as one word between its neighbors, so both
+// "bladerunner" and "bladerunner 2099" match "Blade Runner 2099" in order.
+func joinedTitleWordVariants(title string) []string {
+	words := strings.FieldsFunc(strings.ToLower(foldSearchDiacritics(title)), func(r rune) bool {
+		return !unicode.IsLetter(r) && !unicode.IsDigit(r)
+	})
+	joinable := func(word string) bool {
+		return utf8.RuneCountInString(word) >= joinedTitleWordMinRunes && word != "and" && !fuzzyStopwords[word] && !hasOnlyDigits(word)
+	}
+	var variants []string
+	for i := 0; i+1 < len(words); i++ {
+		if !joinable(words[i]) || !joinable(words[i+1]) {
+			continue
+		}
+		near := []string{words[i] + words[i+1]}
+		if i > 0 {
+			near = slices.Insert(near, 0, words[i-1])
+		}
+		if i+2 < len(words) {
+			near = append(near, words[i+2])
+		}
+		variants = append(variants, strings.Join(near, " "))
+	}
+	return variants
 }

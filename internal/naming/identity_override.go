@@ -8,7 +8,8 @@ import (
 
 // IdentityOverride carries operator-forced identity values applied to a single
 // file's inferred group identity (see models.MediaIdentityOverride). Empty
-// fields leave the inferred value in place.
+// fields leave the inferred value in place, except that an inferred provider ID
+// can be dropped (see CorrectedProviderIDs).
 type IdentityOverride struct {
 	ForcedType   string
 	ForcedTitle  string
@@ -43,15 +44,10 @@ func ApplyIdentityOverride(identity *GroupIdentity, override IdentityOverride) b
 	if override.ForcedYear > 0 {
 		identity.BaseYear = override.ForcedYear
 	}
-	if forced := strings.TrimSpace(override.ForcedTmdbID); forced != "" {
-		identity.TmdbID = forced
-	}
-	if forced := strings.TrimSpace(override.ForcedImdbID); forced != "" {
-		identity.ImdbID = forced
-	}
-	if forced := strings.TrimSpace(override.ForcedTvdbID); forced != "" {
-		identity.TvdbID = forced
-	}
+	ids := CorrectedProviderIDs(identity.BaseType,
+		FolderIDHints{TmdbID: identity.TmdbID, ImdbID: identity.ImdbID, TvdbID: identity.TvdbID},
+		FolderIDHints{TmdbID: override.ForcedTmdbID, ImdbID: override.ForcedImdbID, TvdbID: override.ForcedTvdbID})
+	identity.TmdbID, identity.ImdbID, identity.TvdbID = ids.TmdbID, ids.ImdbID, ids.TvdbID
 
 	identity.Confidence = "high"
 	identity.State = "resolved"
@@ -59,6 +55,23 @@ func ApplyIdentityOverride(identity *GroupIdentity, override IdentityOverride) b
 	identity.ContentGroupKey = overriddenGroupKey(identity, override)
 	identity.EvidenceJSON = mergeOverrideEvidence(identity.EvidenceJSON, override)
 	return true
+}
+
+// CorrectedProviderIDs returns the provider IDs of a file whose identity an
+// operator forced. Its path can still carry the tags of the title it was moved
+// from, so they fill the providers the operator left out only when they anchor
+// the same group. A leftover tag could otherwise outrank the group's own ID.
+func CorrectedProviderIDs(contentType string, path, forced FolderIDHints) FolderIDHints {
+	forced.TmdbID = strings.TrimSpace(forced.TmdbID)
+	forced.ImdbID = strings.TrimSpace(forced.ImdbID)
+	forced.TvdbID = strings.TrimSpace(forced.TvdbID)
+	anchor := func(ids FolderIDHints) string {
+		return anchoredGroupKey(ContentGroupKeyVersion, contentType, ids.TmdbID, ids.ImdbID, ids.TvdbID)
+	}
+	if anchor(path) == anchor(forced) {
+		forced.fill(path)
+	}
+	return forced
 }
 
 // overriddenGroupKey derives the group key for an overridden identity. A

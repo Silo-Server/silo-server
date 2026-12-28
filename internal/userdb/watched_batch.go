@@ -42,7 +42,7 @@ func (s *SQLiteUserStore) ApplyWatchedBatch(
 		}
 		if hasWatched {
 			var err error
-			result.Entries, err = markWatchedBatchTx(ctx, tx, profileID, watchedTargets, watchedEntries, at, nil)
+			result.Entries, err = markWatchedBatchTx(ctx, tx, profileID, watchedTargets, watchedEntries, at, playbackOrder{})
 			if err != nil {
 				return err
 			}

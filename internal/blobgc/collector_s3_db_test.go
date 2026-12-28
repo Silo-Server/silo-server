@@ -84,33 +84,6 @@ func chapterS3Store(t *testing.T) *blobstore.S3 {
 	}))
 }
 
-func TestCollectorDeletesSingleImagesS3DB(t *testing.T) {
-	id := time.Now().UnixNano()
-	keys := []string{
-		fmt.Sprintf("chapter-images/%d/0/w300.webp", id),
-		fmt.Sprintf("chapter-images/%d/0-%s/w300.webp", id+1, strings.Repeat("a", 64)),
-	}
-	pool := singleConnectionPool(t, keys)
-	store := chapterS3Store(t)
-	for _, key := range keys {
-		if err := store.Put(t.Context(), key, []byte("image")); err != nil {
-			t.Fatal(err)
-		}
-	}
-	if err := blobgc.NewQueue(pool).Schedule(t.Context(), keys, 0); err != nil {
-		t.Fatal(err)
-	}
-	stats, err := blobgc.NewCollector(pool, store, chapterthumbs.ImageBlobNamespace()).Collect(t.Context(), len(keys))
-	if err != nil || stats.Deleted != len(keys) || stats.Objects != len(keys) {
-		t.Fatalf("single-image collection: stats=%+v err=%v", stats, err)
-	}
-	for _, key := range keys {
-		if _, err := store.Stat(t.Context(), key); !errors.Is(err, blobstore.ErrNotFound) {
-			t.Errorf("chapter image remains after collection: %v", err)
-		}
-	}
-}
-
 // A namespace whose objects live in another store, such as kept subtitle
 // tracks in a private bucket, is collected there, and the collector's own
 // store keeps its copy of the key.

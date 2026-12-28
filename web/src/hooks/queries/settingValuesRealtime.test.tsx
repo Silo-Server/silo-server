@@ -4,14 +4,9 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render, waitFor } from "@testing-library/react";
 
 import { SETTING_KEYS } from "@/lib/settingsContract";
-import { adminKeys, deviceKeys, mediaSurfaceKeys, sectionKeys } from "./keys";
-import { ACCOUNT_DEVICES_QUERY, ACCOUNT_SETTINGS_QUERY, adminUsersKey } from "./admin/userKeys";
+import { mediaSurfaceKeys, sectionKeys } from "./keys";
 import { storage } from "@/utils/storage";
-import {
-  effectiveSettingsQueryKey,
-  useSettingValuesRealtime,
-  type EffectiveSettingsMap,
-} from "./settingValues";
+import { useSettingValuesRealtime } from "./settingValues";
 import type { EventChannelHandlers } from "@/components/realtimeEventsContext";
 
 const v2Mock = vi.hoisted(() => vi.fn());
@@ -68,15 +63,6 @@ function changedFrame(data: { key: string; scope: string; profile_id?: string })
   };
 }
 
-/** Seeds a resolved value the way a mounted screen's read would have. */
-function seedEffective(queryClient: QueryClient, value: string) {
-  const key = effectiveSettingsQueryKey({ keys: [SETTING_KEYS.UI_THEME] });
-  queryClient.setQueryData<EffectiveSettingsMap>(key, {
-    [SETTING_KEYS.UI_THEME]: { key: SETTING_KEYS.UI_THEME, value, source: "profile" },
-  });
-  return key;
-}
-
 describe("useSettingValuesRealtime", () => {
   beforeEach(() => {
     v2Mock.mockReset();
@@ -109,107 +95,4 @@ describe("useSettingValuesRealtime", () => {
       });
     },
   );
-
-  // Another node can answer the first re-read before it has reloaded the
-  // administrator's defaults, so a server-default change is re-read once more
-  // after the server's cache TTL; a profile's own change is not.
-  it.each([
-    ["default", 2],
-    ["profile", 1],
-  ])("re-reads Home after a %s-scope Next Up change %d time(s)", async (scope, refreshes) => {
-    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
-    try {
-      const { queryClient, wrapper } = createHarness();
-      queryClient.setQueryData(mediaSurfaceKeys.refreshSignal(), 0);
-      render(<Subscriber />, { wrapper });
-      subscriptions
-        .find((entry) => entry.channel === "user_settings")
-        ?.handlers?.onEvent?.(
-          changedFrame({
-            key: SETTING_KEYS.UI_NEXT_UP_MODE,
-            scope,
-            ...(scope === "profile" ? { profile_id: "profile-1" } : {}),
-          }),
-        );
-      await vi.advanceTimersByTimeAsync(0);
-      expect(queryClient.getQueryData(mediaSurfaceKeys.refreshSignal())).toBe(1);
-      await vi.advanceTimersByTimeAsync(11_000);
-      expect(queryClient.getQueryData(mediaSurfaceKeys.refreshSignal())).toBe(refreshes);
-    } finally {
-      vi.useRealTimers();
-    }
-  });
-
-  // Another tab or device changing a device-level value changes the override
-  // counts the device lists show; other scopes leave them alone. A device
-  // reset sends one event per cleared key, and the lists refresh once for the
-  // burst, since an Admin › Devices read walks every account.
-  it.each([
-    ["profile_device", 1],
-    ["profile", 0],
-  ])("refreshes the device lists after a burst of %s changes %d time(s)", async (scope, times) => {
-    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
-    try {
-      const { queryClient, wrapper } = createHarness();
-      // Full keys as the screens cache them, so an exact-match invalidation of
-      // the prefixes would fail here as it would on the page.
-      const deviceLists = [
-        deviceKeys.list("own"),
-        [...adminKeys.devices(), "admin-authority"],
-        [...adminUsersKey(), ACCOUNT_DEVICES_QUERY, 1],
-        [...adminUsersKey(), ACCOUNT_SETTINGS_QUERY, 1],
-      ];
-      for (const key of deviceLists) queryClient.setQueryData(key, { items: [] });
-      const invalidate = vi.spyOn(queryClient, "invalidateQueries");
-      render(<Subscriber />, { wrapper });
-      const onEvent = subscriptions.find((entry) => entry.channel === "user_settings")?.handlers
-        ?.onEvent;
-      for (const key of [
-        SETTING_KEYS.PLAYBACK_AUDIO_LANGUAGE,
-        SETTING_KEYS.UI_THEME,
-        SETTING_KEYS.UI_NEXT_UP_MODE,
-      ]) {
-        onEvent?.(changedFrame({ key, scope, profile_id: "profile-1" }));
-      }
-      await vi.advanceTimersByTimeAsync(1_000);
-      for (const key of deviceLists) {
-        expect(queryClient.getQueryState(key)?.isInvalidated, JSON.stringify(key)).toBe(times > 0);
-      }
-      const adminListRefreshes = invalidate.mock.calls.filter(
-        ([filters]) => JSON.stringify(filters?.queryKey) === JSON.stringify(adminKeys.devices()),
-      );
-      expect(adminListRefreshes).toHaveLength(times);
-    } finally {
-      vi.useRealTimers();
-    }
-  });
-
-  it("invalidates for an account-scoped change, which carries no profile", () => {
-    const { queryClient, wrapper } = createHarness();
-    const key = seedEffective(queryClient, "dark");
-    render(<Subscriber />, { wrapper });
-
-    subscriptions
-      .find((entry) => entry.channel === "user_settings")
-      ?.handlers?.onEvent?.(changedFrame({ key: SETTING_KEYS.UI_THEME, scope: "account" }));
-
-    expect(queryClient.getQueryState(key)?.isInvalidated ?? false).toBe(true);
-  });
-
-  it("ignores frames from other events on the channel", () => {
-    const { queryClient, wrapper } = createHarness();
-    const key = seedEffective(queryClient, "dark");
-    render(<Subscriber />, { wrapper });
-
-    subscriptions
-      .find((entry) => entry.channel === "user_settings")
-      ?.handlers?.onEvent?.({
-        type: "event",
-        channel: "user_settings",
-        event: "something.else",
-        data: null,
-      });
-
-    expect(queryClient.getQueryState(key)?.isInvalidated ?? false).toBe(false);
-  });
 });

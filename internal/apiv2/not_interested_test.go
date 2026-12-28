@@ -37,9 +37,6 @@ func (f *fakeNotInterested) ListNotInterestedPage(_ context.Context, viewer hand
 }
 
 func (f *fakeNotInterested) GetNotInterested(_ context.Context, viewer handlers.PersonalListViewer, itemID string) (userstore.NotInterestedEntry, bool, error) {
-	if f.missing[itemID] {
-		return userstore.NotInterestedEntry{}, false, &handlers.APIError{Status: http.StatusNotFound, Code: "not_found", Message: "Item not found"}
-	}
 	for _, e := range f.marks {
 		if e.ProfileID == viewer.ProfileID && e.MediaItemID == itemID {
 			return e, true, nil
@@ -55,46 +52,16 @@ func (f *fakeNotInterested) MarkNotInterested(_ context.Context, viewer handlers
 	if strings.HasPrefix(itemID, "episode:") {
 		return &handlers.APIError{Status: http.StatusUnprocessableEntity, Code: "validation_failed", Message: "Only a movie or series can be marked Not interested"}
 	}
-	for _, e := range f.marks {
-		if e.ProfileID == viewer.ProfileID && e.MediaItemID == itemID {
-			return nil
-		}
-	}
 	f.marks = append([]userstore.NotInterestedEntry{{ProfileID: viewer.ProfileID, MediaItemID: itemID, AddedAt: "2026-01-03T00:00:00Z"}}, f.marks...)
 	return nil
 }
 
 func (f *fakeNotInterested) UnmarkNotInterested(_ context.Context, viewer handlers.PersonalListViewer, itemID string) error {
-	kept := f.marks[:0]
-	for _, e := range f.marks {
-		if e.ProfileID != viewer.ProfileID || e.MediaItemID != itemID {
-			kept = append(kept, e)
-		}
-	}
-	f.marks = kept
-	return nil
+	panic("unused")
 }
 
 func (f *fakeNotInterested) PatchNotInterested(ctx context.Context, viewer handlers.PersonalListViewer, addIDs, removeIDs []string) error {
-	for _, id := range addIDs {
-		if f.missing[id] {
-			return &handlers.APIError{Status: http.StatusNotFound, Code: "not_found", Message: "Item not found"}
-		}
-		if strings.HasPrefix(id, "episode:") {
-			return &handlers.APIError{Status: http.StatusUnprocessableEntity, Code: "validation_failed", Message: "Only a movie or series can be marked Not interested"}
-		}
-	}
-	for _, id := range addIDs {
-		if err := f.MarkNotInterested(ctx, viewer, id); err != nil {
-			return err
-		}
-	}
-	for _, id := range removeIDs {
-		if err := f.UnmarkNotInterested(ctx, viewer, id); err != nil {
-			return err
-		}
-	}
-	return nil
+	panic("unused")
 }
 
 func notInterestedRows() []userstore.NotInterestedEntry {

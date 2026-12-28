@@ -64,7 +64,6 @@ func (t *OAuthFlowCleanupTask) Execute(ctx context.Context, progress taskmanager
 		progress.SetResultData(data)
 	}
 	if err != nil {
-		slog.WarnContext(ctx, "oauth sign-in flow cleanup failed", "component", "taskmanager", "task", t.Key(), "error", err)
 		progress.Report(100, "OAuth sign-in flow cleanup failed")
 		return err
 	}

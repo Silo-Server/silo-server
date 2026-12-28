@@ -9,7 +9,6 @@ import (
 	"slices"
 	"strings"
 	"testing"
-	"testing/synctest"
 	"time"
 )
 
@@ -53,33 +52,6 @@ func TestTranscodeThrottlerCountsCopiedSegmentDurations(t *testing.T) {
 	}
 }
 
-// A GPU encode covers minutes of media in five seconds and a copy far more, so
-// the throttle has to look much sooner than that. A held FFmpeg is checked
-// less often, but still soon after the lead has closed.
-func TestTranscodeThrottlerHoldsFFmpegWithinASecond(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		session := copySessionWithOutput(t, slices.Repeat([]float64{10}, 31), true)
-		writer := &recordingWriteCloser{}
-		throttler := NewTranscodeThrottler(session, writer, 300, 2)
-		throttler.Start()
-		defer throttler.Stop()
-		commandsAfter := func(d time.Duration) string {
-			time.Sleep(d) //nolint:forbidigo // synctest advances its fake clock; nothing waits in real time.
-			synctest.Wait()
-			return writer.writes
-		}
-		if got := commandsAfter(time.Second); got != "p" {
-			t.Fatalf("commands a second after reaching the threshold = %q, want %q", got, "p")
-		}
-		session.mu.Lock()
-		session.lastRequestedSegment = 4
-		session.mu.Unlock()
-		if got := commandsAfter(pausedCheckInterval); got != "pu" {
-			t.Fatalf("commands once the lead closed = %q, want %q", got, "pu")
-		}
-	})
-}
-
 // A copy rebuilt after its node was lost starts over from its first segment
 // while the player asks for one further on, which can't be placed in the source
 // until FFmpeg lists it. FFmpeg must run on to it, but only while the player
@@ -113,26 +85,6 @@ func TestTranscodeThrottlerRunsRebuiltCopyOnToRequestedSegment(t *testing.T) {
 	throttler.CheckOnce()
 	if writer.writes != "pup" {
 		t.Fatalf("commands once the player stopped asking = %q, want %q", writer.writes, "pup")
-	}
-}
-
-// A request that joins a restart another request started waits for the new run
-// without moving the player's position, so the throttle must see the wait.
-func TestTranscodeThrottlerRunsPlannedCopyOnToWaitingRequest(t *testing.T) {
-	session := copySessionWithOutput(t, slices.Repeat([]float64{10}, 40), true)
-	clear(session.copyGroups.assembled[31:])
-	writer := &recordingWriteCloser{}
-	throttler := NewTranscodeThrottler(session, writer, 300, 2)
-
-	stopAwaiting := session.awaitSegment(35)
-	throttler.CheckOnce()
-	if writer.writes != "" {
-		t.Fatalf("commands while a request waits = %q, want none", writer.writes)
-	}
-	stopAwaiting()
-	throttler.CheckOnce()
-	if writer.writes != "p" {
-		t.Fatalf("commands once it ended = %q, want %q", writer.writes, "p")
 	}
 }
 

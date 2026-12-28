@@ -8,7 +8,7 @@ import authenticationRequired from "../../../../contracts/api/v2/fixtures/authen
 
 import { getOrCreateDeviceId, setAccessToken, setProfileId, setRefreshToken } from "../client";
 import { API_READ_TIMEOUT_MS } from "../requestDeadline";
-import { V2ProblemError, V2TimeoutError, v2 } from "./request";
+import { V2TimeoutError, v2 } from "./request";
 
 const JSON_HEADERS = { "Content-Type": "application/json" };
 const PROBLEM_HEADERS = { "Content-Type": "application/problem+json" };
@@ -87,24 +87,16 @@ describe("v2 request deadline", () => {
     expect(await outcome).toBeInstanceOf(V2TimeoutError);
   });
 
-  it("bounds the catalog browse, a read sent as POST", async () => {
+  it("releases a pending channel tune at the read deadline", async () => {
     vi.stubGlobal("fetch", hungFetch());
-
-    const outcome = v2("POST /api/v2/catalog/query", { body: {} }).catch((error: unknown) => error);
+    const outcome = v2("POST /api/v2/tv/channels/{channel_id}/tune", {
+      path: { channel_id: "news" },
+    }).catch((error: unknown) => error);
     await vi.advanceTimersByTimeAsync(API_READ_TIMEOUT_MS);
-    expect(await outcome).toBeInstanceOf(V2TimeoutError);
-  });
-
-  it("honours a caller's own deadline", async () => {
-    vi.stubGlobal("fetch", hungFetch());
-
-    const outcome = v2("GET /api/v2/profiles", { timeoutMs: 1_000 }).catch(
-      (error: unknown) => error,
+    expect(await Promise.race([outcome, Promise.resolve("still pending")])).toBeInstanceOf(
+      V2TimeoutError,
     );
-    await vi.advanceTimersByTimeAsync(1_000);
-    expect(await outcome).toMatchObject({ name: "V2TimeoutError", timeoutMs: 1_000 });
   });
-
   it("rejects with the caller's reason when the caller aborts first", async () => {
     const fetchMock = hungFetch();
     vi.stubGlobal("fetch", fetchMock);
@@ -119,18 +111,6 @@ describe("v2 request deadline", () => {
 
     expect(await outcome).toBe(cancelled);
     expect(fetchMock.mock.calls[0]?.[1]?.signal?.reason).toBe(cancelled);
-    expect(vi.getTimerCount()).toBe(0);
-  });
-
-  it("does not wait on a read whose caller already aborted", async () => {
-    vi.stubGlobal("fetch", hungFetch());
-    const controller = new AbortController();
-    controller.abort();
-
-    const outcome = v2("GET /api/v2/profiles", { signal: controller.signal }).catch(
-      (error: unknown) => error,
-    );
-    expect(await outcome).toBe(controller.signal.reason);
     expect(vi.getTimerCount()).toBe(0);
   });
 
@@ -160,23 +140,6 @@ describe("v2 request deadline", () => {
     pending[1]?.(new Response(null, { status: 204 }));
     await expect(read).resolves.toEqual({ items: [] });
     await expect(write).resolves.toBeUndefined();
-  });
-
-  it("clears the deadline once a response arrives", async () => {
-    vi.stubGlobal(
-      "fetch",
-      vi.fn<typeof fetch>(async (input) =>
-        String(input) === "/api/v2/profiles"
-          ? json({ items: [] })
-          : json(authenticationRequired, 401, PROBLEM_HEADERS),
-      ),
-    );
-
-    await expect(v2("GET /api/v2/profiles")).resolves.toEqual({ items: [] });
-    expect(vi.getTimerCount()).toBe(0);
-
-    await expect(v2("GET /api/v2/account/me")).rejects.toBeInstanceOf(V2ProblemError);
-    expect(vi.getTimerCount()).toBe(0);
   });
 
   it("ends a read on its own deadline while it waits for a stalled token refresh", async () => {

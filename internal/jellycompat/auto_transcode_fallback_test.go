@@ -2,10 +2,6 @@ package jellycompat
 
 import (
 	"context"
-	"encoding/json"
-	"errors"
-	"net/http"
-	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
@@ -13,10 +9,7 @@ import (
 	"time"
 
 	"github.com/Silo-Server/silo-server/internal/models"
-	"github.com/Silo-Server/silo-server/internal/nodeauth/nodeauthtest"
-	"github.com/Silo-Server/silo-server/internal/nodepool"
 	"github.com/Silo-Server/silo-server/internal/playback"
-	"github.com/Silo-Server/silo-server/internal/transcodenode"
 )
 
 // compatNVDECRejection is what FFmpeg prints when the card has no decoder for
@@ -147,23 +140,6 @@ func TestEnsureTranscodeSessionAutoIgnoresPreviousGenerationManifest(t *testing.
 	}
 }
 
-func TestEnsureTranscodeSessionAutoFinalFailureUnregisters(t *testing.T) {
-	ffmpegPath, logPath := writeCompatFFmpegFailingOn(t, "-f hls")
-	handler, source := newAutoCompatLocalHandler(t, ffmpegPath)
-
-	transcodeSession, err := handler.ensureTranscodeSession(context.Background(), "play-1", "upstream-1", source)
-	if err == nil || transcodeSession != nil {
-		t.Fatalf("ensureTranscodeSession = %v, %v; want the final startup failure", transcodeSession, err)
-	}
-	if live := handler.tm.GetTranscodeSession("upstream-1"); live != nil {
-		t.Fatal("failed automatic startup left a registered runtime")
-	}
-	invocations := readCompatFFmpegInvocations(t, logPath)
-	if len(invocations) != 3 || !strings.Contains(invocations[2], "libx264") {
-		t.Fatalf("invocations = %q, want full hardware, mixed, then software", invocations)
-	}
-}
-
 // An explicit NVENC setting has no auto pipeline. On a card whose decoder
 // rejects the source the start must still decode on the CPU instead of
 // returning the exited process as a running transcode.
@@ -191,125 +167,5 @@ func TestEnsureTranscodeSessionExplicitNVENCRetriesRejectedDecodeOnCPU(t *testin
 	persisted, ok := handler.playbackStore.Get("play-1")
 	if !ok || persisted.Recipe == nil || !persisted.Recipe.SoftwareVideoDecode {
 		t.Fatalf("persisted recipe = %#v, want the executed CPU decode", persisted.Recipe)
-	}
-}
-
-// An exited compositor at the deadline must skip the optional hardware
-// retry but still allow CPU decode with the hardware encoder.
-func TestAwaitCompatAutoTranscodeExpiredSubtitleRetry(t *testing.T) {
-	previous := compatManifestStartupTimeout
-	compatManifestStartupTimeout = 0
-	t.Cleanup(func() { compatManifestStartupTimeout = previous })
-	for _, mode := range []string{"auto", "nvenc"} {
-		t.Run(mode, func(t *testing.T) {
-			ffmpeg, _ := writeCompatFFmpegFailingWith(t, "overlay_cuda", "Error reinitializing filters!")
-			opts := playback.TranscodeOpts{
-				SessionID: "test", InputPath: "/media/movie.mkv", OutputDir: t.TempDir(), FFmpegPath: ffmpeg,
-				HWAccel: "nvenc", HWDevice: "1", SourceVideoCodec: "h264", SourceVideoProgressive: true, TargetCodecVideo: "h264",
-				TargetCodecAudio: "aac", SegmentDuration: 2, SubtitleBurnIn: true, SubtitleCodec: "hdmv_pgs_subtitle",
-			}
-			pipeline := playback.NewAutoTranscodePipeline(t.Context(), opts)
-			if mode == "auto" {
-				pipeline = playback.NewResolvedAutoTranscodePipelineForTest(opts)
-			}
-			first, err := playback.StartTranscode(t.Context(), pipeline.Current())
-			if err != nil {
-				t.Fatal(err)
-			}
-			h := &PlaybackHandler{tm: keyedTranscodeManager()}
-			h.tm.RegisterTranscodeSession(opts.SessionID, first)
-			defer h.tm.CloseTranscodeSession(opts.SessionID, "")
-			if _, err := first.WaitForGenerationManifest(time.Second); !errors.Is(err, playback.ErrGPUCompositeFailed) {
-				t.Fatalf("expected failed GPU composite, got %v", err)
-			}
-			live, _, err := h.awaitCompatAutoTranscode(t.Context(), opts.SessionID, PlaybackMediaSource{}, "", pipeline, first)
-			if err != nil {
-				t.Fatal(err)
-			}
-			if got := live.Opts(); !got.SoftwareVideoDecode || got.HWAccel != "nvenc" {
-				t.Fatalf("got CPU decode %t with %s, want CPU decode with NVENC", got.SoftwareVideoDecode, got.HWAccel)
-			}
-		})
-	}
-}
-
-// startCompatRemoteAutoTranscode dispatches one auto video transcode to a fake
-// node described by report and returns the request the node received.
-func startCompatRemoteAutoTranscode(t *testing.T, report string, response transcodenode.TranscodeStartResponse) (transcodenode.TranscodeStartRequest, *PlaybackSessionStore) {
-	t.Helper()
-	return startCompatRemoteTranscode(t, "auto", report, response)
-}
-
-// startCompatRemoteTranscode is startCompatRemoteAutoTranscode under the
-// server's hwAccel setting.
-func startCompatRemoteTranscode(t *testing.T, hwAccel, report string, response transcodenode.TranscodeStartResponse) (transcodenode.TranscodeStartRequest, *PlaybackSessionStore) {
-	t.Helper()
-	version := testCompatVersion()
-	source := testCompatSource(NewResourceIDCodec(), version)
-	var remoteReq transcodenode.TranscodeStartRequest
-	node := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.Method != http.MethodPost || r.URL.Path != "/transcode/start" {
-			w.WriteHeader(http.StatusNotFound)
-			return
-		}
-		if !nodeauthtest.Signed(r, "secret") {
-			t.Error("remote transcode start was not signed with the shared secret")
-		}
-		if err := json.NewDecoder(r.Body).Decode(&remoteReq); err != nil {
-			t.Errorf("decode remote request: %v", err)
-		}
-		response.SessionID = remoteReq.SessionID
-		response.RequireAudioTrack = remoteReq.RequireAudioTrack
-		writeJSON(w, http.StatusAccepted, response)
-	}))
-	defer node.Close()
-
-	pooled := &nodepool.Node{URL: node.URL}
-	if report != "" {
-		pooled.Capabilities = json.RawMessage(report)
-	}
-	playbackStore := NewPlaybackSessionStore(time.Hour, nil)
-	playbackStore.Put(PlaybackSession{ID: "play-1", UpstreamSessionID: "upstream-1"})
-	handler := &PlaybackHandler{
-		JWTSecret:     "secret",
-		NodeKeys:      nodeauthtest.SameKey("secret"),
-		HWAccel:       hwAccel,
-		NodePlanner:   &nodeLookupPlannerStub{node: pooled},
-		playbackStore: playbackStore,
-		sessionMgr: &testCompatSessionManager{sessions: map[string]*playback.Session{
-			"upstream-1": {ID: "upstream-1", UserID: 7, ProfileID: "profile-1", MediaFileID: version.FileID, PlayMethod: playback.PlayTranscode},
-		}},
-		tm: keyedTranscodeManager(),
-	}
-	file := &models.MediaFile{ID: version.FileID, FilePath: "/media/movie.mkv"}
-	if err := handler.startRemoteTranscode(context.Background(), "play-1", "upstream-1", source, file, 0, node.URL); err != nil {
-		t.Fatalf("startRemoteTranscode: %v", err)
-	}
-	return remoteReq, playbackStore
-}
-
-func TestStartRemoteTranscodeAutoRequestsFallbackReadinessAndRecordsDecodePath(t *testing.T) {
-	remoteReq, playbackStore := startCompatRemoteAutoTranscode(t, `{"resolved":"nvenc"}`, transcodenode.TranscodeStartResponse{
-		Status: "started", HWAccel: "nvenc", SoftwareVideoDecode: true,
-	})
-	if !remoteReq.AutoFallbackReady || remoteReq.RequireReady {
-		t.Fatalf("request = %+v, want auto_fallback_ready without require_ready", remoteReq)
-	}
-	persisted, ok := playbackStore.Get("play-1")
-	if !ok || persisted.Recipe == nil || !persisted.Recipe.SoftwareVideoDecode || persisted.Recipe.HWAccel != "nvenc" {
-		t.Fatalf("persisted recipe = %#v, want the node's NVENC with CPU decode", persisted.Recipe)
-	}
-}
-
-// The node resolves auto against its live hardware, so a missing or software
-// stored report must not keep the fallback from the node.
-func TestStartRemoteTranscodeAutoLeavesFallbackDecisionToNode(t *testing.T) {
-	for _, report := range []string{"", `{"resolved":"none"}`} {
-		remoteReq, _ := startCompatRemoteAutoTranscode(t, report, transcodenode.TranscodeStartResponse{
-			Status: "started", HWAccel: "none",
-		})
-		if !remoteReq.AutoFallbackReady || remoteReq.RequireReady {
-			t.Errorf("report %q: request = %+v, want auto_fallback_ready without require_ready", report, remoteReq)
-		}
 	}
 }

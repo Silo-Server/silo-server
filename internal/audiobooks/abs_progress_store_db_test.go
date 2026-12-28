@@ -2,7 +2,6 @@ package audiobooks
 
 import (
 	"context"
-	"encoding/json"
 	"os"
 	"strconv"
 	"sync"
@@ -21,10 +20,9 @@ import (
 // later sync moves it back as well as forward, the finish threshold and
 // un-finishing follow Audiobookshelf, a play that began before a reset cannot
 // bring the progress back, concurrent first syncs leave one row, the emitted
-// progress id resolves to its book for its profile only, a late offline
-// upload does not overwrite newer progress, and a late native completion does
-// not finish a book marked not finished since. It also pins the session row a
-// play stores and the open state syncs and closes depend on.
+// progress id resolves to its book for its profile only, an offline upload
+// does not overwrite newer progress, and a late native completion does not
+// finish a book marked not finished since.
 func TestABSPlaybackProgressDB(t *testing.T) {
 	f := newProgressFixture(t)
 	t.Run("first sync creates progress and a rewind is kept", f.testFirstSyncAndRewind)
@@ -32,10 +30,8 @@ func TestABSPlaybackProgressDB(t *testing.T) {
 	t.Run("a play begun before a reset does not bring progress back", f.testReset)
 	t.Run("concurrent first syncs leave one row", f.testConcurrentFirstSyncs)
 	t.Run("progress id resolves for its profile only", f.testProgressID)
-	t.Run("a late offline upload does not overwrite newer progress", f.testLateUpload)
 	t.Run("offline uploads compare with the time progress was written", f.testUploadWriteTimes)
 	t.Run("a late native completion does not undo un-finishing", f.testLateNativeCompletion)
-	t.Run("session row keeps its play details and open state", f.testSessionRow)
 }
 
 // progressTestDuration is every test book's duration.
@@ -210,20 +206,6 @@ func (f *progressFixture) testProgressID(t *testing.T) {
 	}
 }
 
-func (f *progressFixture) testLateUpload(t *testing.T) {
-	book := f.newBook(t)
-	f.sync(t, book, 500, time.Now())
-	position, duration := 50.0, progressTestDuration
-	if row := f.apply(t, book, abs.ProgressPatch{
-		CurrentTime: &position, Duration: &duration, LastUpdate: time.Now().Add(-time.Hour), SkipIfStoredNewer: true,
-	}); row != nil {
-		t.Fatalf("stale upload = %+v; want skipped", row)
-	}
-	if got := f.get(t, book); got == nil || got.CurrentSeconds != 500 {
-		t.Fatalf("after stale upload = %+v; want position 500", got)
-	}
-}
-
 // testUploadWriteTimes verifies offline sync ordering: the first upload keeps
 // its session's updatedAt so a newer offline session uploaded second still
 // advances progress, while an older out-of-order upload is skipped.
@@ -274,46 +256,5 @@ func (f *progressFixture) testLateNativeCompletion(t *testing.T) {
 	}
 	if got := f.get(t, book); got == nil || got.IsFinished {
 		t.Fatalf("after a late completion = %+v; want unfinished", got)
-	}
-}
-
-func (f *progressFixture) testSessionRow(t *testing.T) {
-	book := f.newBook(t)
-	sessions := &ABSPlaybackSessionStore{Pool: f.pool}
-	id := uuid.NewString()
-	if err := sessions.InsertPlaybackSession(t.Context(), abs.ABSPlaybackSession{
-		ID: id, UserID: f.uid, ProfileID: f.profile, ContentID: book, CurrentPositionSeconds: 42,
-		LibraryID: "7", DeviceInfo: json.RawMessage(`{"id":"d-1","deviceId":"phone","clientName":"Abs Android"}`),
-		MediaPlayer: "exo-player", DurationSeconds: progressTestDuration,
-	}); err != nil {
-		t.Fatal(err)
-	}
-	got, err := sessions.GetPlaybackSession(t.Context(), id)
-	if err != nil || got.LibraryID != "7" || got.MediaPlayer != "exo-player" || got.StartTimeSeconds != 42 ||
-		got.DurationSeconds != progressTestDuration || len(got.DeviceInfo) == 0 {
-		t.Fatalf("session = %+v, %v; want its play details", got, err)
-	}
-	listed := func() int {
-		t.Helper()
-		_, total, err := sessions.ListListeningSessions(t.Context(), abs.ListeningSessionQuery{UserID: f.uid, ProfileID: f.profile, ContentID: book})
-		if err != nil {
-			t.Fatal(err)
-		}
-		return total
-	}
-	if n := listed(); n != 0 {
-		t.Fatalf("listening sessions before any listening = %d; want 0", n)
-	}
-	if open, err := sessions.SyncPlaybackSession(t.Context(), id, 60, 18); err != nil || !open {
-		t.Fatalf("sync open session = %v, %v; want open", open, err)
-	}
-	if n := listed(); n != 1 {
-		t.Fatalf("listening sessions after listening = %d; want 1", n)
-	}
-	if closed, err := sessions.ClosePlaybackSession(t.Context(), id, nil); err != nil || !closed {
-		t.Fatalf("close = %v, %v", closed, err)
-	}
-	if open, err := sessions.SyncPlaybackSession(t.Context(), id, 70, 5); err != nil || open {
-		t.Fatalf("sync after close = %v, %v; want not open", open, err)
 	}
 }

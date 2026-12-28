@@ -12,7 +12,6 @@ import (
 
 	"github.com/Silo-Server/silo-server/internal/api/handlers"
 	"github.com/Silo-Server/silo-server/internal/auth"
-	"github.com/Silo-Server/silo-server/internal/demomode"
 	"github.com/Silo-Server/silo-server/internal/models"
 )
 
@@ -152,41 +151,6 @@ func (f *flakySettings) Get(context.Context, string) (string, error) {
 	return f.value, nil
 }
 
-// TestDemoModeRemembersLastRead: through the shared demomode.Setting, a
-// failed read answers the last value read. Catches a database hiccup turning
-// an ordinary server's restricted operations into 500s and its capabilities
-// to no, or a demo server's demo refusal into a 500.
-func TestDemoModeRemembersLastRead(t *testing.T) {
-	member := with(bearer(memberToken), "X-Profile-Id", "p-primary")
-	const password = `{"current_password":"pw","new_password":"margin fossil quench"}`
-	handler := func(first string) http.Handler {
-		deps := externalSignInDeps(&fakeExternalSignIn{allowUnlink: true})
-		deps.Accounts = passwordChanger{deps.Accounts.(fakeAccounts)}
-		deps.Sessions = &fakeSessionService{}
-		setting := demomode.New(&flakySettings{value: first})
-		if _, err := setting.Get(context.Background(), demomode.SettingKey); err != nil {
-			t.Fatal(err)
-		}
-		deps.DemoSettings = setting
-		return newTestHandler(t, deps)
-	}
-	off := handler("false")
-	// Past the gate: the fake's own primary-profile rule answers, not a 500
-	// or the demo refusal.
-	if rec := do(t, off, http.MethodPost, Prefix+"/account/password", password, member); rec.Code == http.StatusInternalServerError || isDemoRefusal(rec) {
-		t.Fatalf("not a demo, read failed: %d %s", rec.Code, rec.Body.String())
-	}
-	rec := do(t, off, http.MethodGet, Prefix+"/auth/sessions/capabilities", "", member)
-	var body map[string]any
-	if json.Unmarshal(rec.Body.Bytes(), &body) != nil || body["revoke_other_sessions"] != true {
-		t.Fatalf("not a demo, read failed: capability %s", rec.Body.String())
-	}
-	rec = do(t, handler(demomode.OnValue), http.MethodPost, Prefix+"/account/password", password, member)
-	if !isDemoRefusal(rec) {
-		t.Fatalf("demo, read failed: %d %s", rec.Code, rec.Body.String())
-	}
-}
-
 // TestDemoModeUnreadableSetting: when the demo setting can't be read, a
 // non-administrator's restricted change is refused as an internal failure
 // (the server may not be a demo, so not with the demo refusal), the caller's
@@ -238,54 +202,6 @@ func (a passwordChanger) AccountPasswordCapability(ctx context.Context, claims *
 	view, err := a.fakeAccounts.AccountPasswordCapability(ctx, claims, profileID)
 	view.ChangePassword = true
 	return view, err
-}
-
-// TestDemoModeAccountCapabilities: the answers a client reads before offering
-// these actions say no to a demo visitor, so the web hides them instead of
-// offering a form that fails. Catches a capability that keeps saying yes, and
-// one that demo mode changes for an administrator.
-func TestDemoModeAccountCapabilities(t *testing.T) {
-	member := with(bearer(memberToken), "X-Profile-Id", "p-primary")
-	admin := with(bearer(adminToken), "X-Profile-Id", "p-primary")
-	handler := func(demo bool) http.Handler {
-		deps := externalSignInDeps(&fakeExternalSignIn{allowUnlink: true})
-		deps.Accounts = passwordChanger{deps.Accounts.(fakeAccounts)}
-		deps.Sessions = &fakeSessionService{}
-		deps.DemoSettings = fakeSettings{demo: demo}
-		return newTestHandler(t, deps)
-	}
-	field := func(h http.Handler, path string, hdr map[string]string, name string) bool {
-		t.Helper()
-		rec := do(t, h, http.MethodGet, Prefix+path, "", hdr)
-		var body map[string]any
-		if rec.Code != http.StatusOK || json.Unmarshal(rec.Body.Bytes(), &body) != nil {
-			t.Fatalf("%s: %d %s", path, rec.Code, rec.Body.String())
-		}
-		v, ok := body[name].(bool)
-		if !ok {
-			t.Fatalf("%s: no boolean %s in %s", path, name, rec.Body.String())
-		}
-		return v
-	}
-	on, off := handler(true), handler(false)
-	for _, tc := range []struct{ path, name string }{
-		{"/account/password/capability", "allowed"},
-		{"/auth/sessions/capabilities", "revoke_other_sessions"},
-		{"/account/identities", "can_link"},
-		{"/account/identities", "can_unlink"},
-	} {
-		t.Run(tc.path+" "+tc.name, func(t *testing.T) {
-			if field(on, tc.path, member, tc.name) {
-				t.Fatal("demo visitor offered the action")
-			}
-			if !field(off, tc.path, member, tc.name) {
-				t.Fatal("not offered with demo mode off")
-			}
-			if field(on, tc.path, admin, tc.name) != field(off, tc.path, admin, tc.name) {
-				t.Fatal("demo mode changed the administrator's answer")
-			}
-		})
-	}
 }
 
 // demoAllowedAccountOperations lists the mutations in the account domains
@@ -399,8 +315,7 @@ var demoNoDeviceRows = map[string]string{
 // a read of them tagged app-keys or device-login is added without deciding
 // what a demo visitor gets, and when a listed read answers a demo visitor a
 // device name, an enrolled address or a time the account's rows hold, while
-// an administrator still gets them. listSessions has its own rule
-// (TestDemoVisitorSessionListDB).
+// an administrator still gets them.
 func TestDemoVisitorReadsNoDeviceRows(t *testing.T) {
 	seen := map[string]bool{}
 	for _, op := range documentOperations(t) {

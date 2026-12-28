@@ -119,7 +119,7 @@ func TestCollectionMemberLibraryAddedAtDB(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		preview, _, err := PreviewLibraryCollectionMembers(t.Context(), f.pool, c.ID, req.Query, AccessFilter{}, req.Limit, false)
+		preview, _, err := PreviewLibraryCollectionMembers(t.Context(), f.pool, c.ID, req.Query, "", AccessFilter{}, req.Limit, false)
 		if err != nil {
 			t.Fatal(err)
 		}

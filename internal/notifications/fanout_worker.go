@@ -10,6 +10,7 @@ import (
 	"slices"
 	"time"
 
+	"github.com/Silo-Server/silo-server/internal/database/workpoll"
 	"github.com/Silo-Server/silo-server/internal/telemetry"
 	"github.com/Silo-Server/silo-server/internal/watchlist"
 	"github.com/Silo-Server/silo-server/internal/workmetrics"
@@ -134,9 +135,15 @@ func (w *FanoutWorker) Nudge() {
 }
 
 // Run processes release events until ctx is canceled. Local events wake it
-// promptly via Nudge; while empty the fallback poll backs off up to
-// fanoutMaxIdlePoll.
-func (w *FanoutWorker) Run(ctx context.Context) {
+// promptly via Nudge and other servers' within fanoutMaxIdlePoll; its own poll
+// backs off while the queue is empty.
+func (w *FanoutWorker) Run(ctx context.Context, queues *workpoll.Poller) {
+	unprocessed := queues.Watch(workpoll.Queue{
+		Name: "release_events",
+		HasWork: `EXISTS (SELECT 1 FROM release_events WHERE processed_at IS NULL)
+			OR EXISTS (SELECT 1 FROM watchlist_title_promotions WHERE retry_at <= now())`,
+		Every: fanoutMaxIdlePoll,
+	})
 	interval := fanoutPollInterval
 	timer := time.NewTimer(interval)
 	defer timer.Stop()
@@ -146,6 +153,8 @@ func (w *FanoutWorker) Run(ctx context.Context) {
 		case <-ctx.Done():
 			return
 		case <-timer.C:
+		case <-unprocessed.C:
+			timer.Stop()
 		case <-w.nudge:
 			timer.Stop()
 			// Wait out the settle delay so the nudging events are claimable.
@@ -173,7 +182,7 @@ func (w *FanoutWorker) Run(ctx context.Context) {
 		if hadWork || wasNudge {
 			interval = fanoutPollInterval
 		} else {
-			interval = min(interval*2, fanoutMaxIdlePoll)
+			interval = min(interval*2, unprocessed.Interval)
 		}
 		timer.Reset(interval)
 	}

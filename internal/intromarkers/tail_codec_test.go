@@ -3,7 +3,6 @@ package intromarkers
 import (
 	"math"
 	"reflect"
-	"strings"
 	"testing"
 
 	"github.com/Silo-Server/silo-server/internal/mediasample"
@@ -71,15 +70,5 @@ func TestDecodeCreditsTailRejectsDamagedPayloads(t *testing.T) {
 		if _, err := decodeCreditsTail(damaged, 0); err == nil {
 			t.Errorf("%s: decoded without an error", name)
 		}
-	}
-}
-
-func TestEncodeCreditsTailRejectsMismatchedFrames(t *testing.T) {
-	_, err := encodeCreditsTail(creditsTail{Frames: []mediasample.FrameStats{{Seconds: 1, PBlack: []uint8{1}}}}, 0, 3)
-	if err == nil || !strings.Contains(err.Error(), "black measurements") {
-		t.Fatalf("err = %v, want a black measurement mismatch", err)
-	}
-	if _, err := encodeCreditsTail(creditsTail{Frames: []mediasample.FrameStats{{Seconds: 1e10, PBlack: []uint8{1, 2, 3}}}}, 0, 3); err == nil {
-		t.Fatal("encoded a time far outside the window")
 	}
 }

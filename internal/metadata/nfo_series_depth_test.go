@@ -74,10 +74,8 @@ type remoteEpisodeStubProvider struct {
 	images   []metadata.RemoteImage
 }
 
-func (p *remoteEpisodeStubProvider) Slug() string       { return p.slug }
-func (p *remoteEpisodeStubProvider) Name() string       { return p.slug }
-func (p *remoteEpisodeStubProvider) ForTypes() []string { return []string{"movie", "series"} }
-
+func (p *remoteEpisodeStubProvider) Slug() string { return p.slug }
+func (p *remoteEpisodeStubProvider) Name() string { return p.slug }
 func (p *remoteEpisodeStubProvider) GetMetadata(_ context.Context, _ metadata.MetadataRequest) (*metadata.MetadataResult, error) {
 	p.mu.Lock()
 	defer p.mu.Unlock()

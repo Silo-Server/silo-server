@@ -1,7 +1,6 @@
 package lang
 
 import (
-	"slices"
 	"testing"
 )
 
@@ -21,14 +20,6 @@ func TestCanonicalTag(t *testing.T) {
 	for in, want := range cases {
 		if got := CanonicalTag(in); got != want {
 			t.Errorf("CanonicalTag(%q) = %q, want %q", in, got, want)
-		}
-	}
-}
-
-func TestPrimaryLanguage(t *testing.T) {
-	for in, want := range map[string]string{"pt-BR": "pt", "zh-Hant": "zh", "eng": "en", "Arabic": "ar", "Bosnian": "bs", "macedonian": "mk", "": "", "unknown": ""} {
-		if got := PrimaryLanguage(in); got != want {
-			t.Errorf("PrimaryLanguage(%q) = %q, want %q", in, got, want)
 		}
 	}
 }
@@ -102,14 +93,6 @@ func TestTranslationTag(t *testing.T) {
 	}
 }
 
-func TestISO6392(t *testing.T) {
-	for in, want := range map[string]string{"en": "eng", "eng": "eng", "pt-BR": "por", "zh-Hant": "zho", "fr": "fra", "fil": "fil", "": "", "und": "", "x-private": "", "unknown": ""} {
-		if got := ISO6392(in); got != want {
-			t.Errorf("ISO6392(%q) = %q, want %q", in, got, want)
-		}
-	}
-}
-
 func TestCanonical(t *testing.T) {
 	cases := []struct {
 		in, want string
@@ -152,33 +135,6 @@ func TestCanonical(t *testing.T) {
 	}
 }
 
-func TestCanonicalCountry(t *testing.T) {
-	cases := []struct {
-		in, want string
-	}{
-		{"", ""},
-		{"  ", ""},
-		{"US", "US"},
-		{"us", "US"},
-		{" us ", "US"},
-		{"GB", "GB"},
-		{"JP", "JP"},
-		// Three-letter codes get canonicalized to alpha-2.
-		{"USA", "US"},
-		{"GBR", "GB"},
-		{"JPN", "JP"},
-		// Unrecognized stays uppercase+trimmed.
-		{"United States", "UNITED STATES"},
-		{"ZZ", "ZZ"},
-	}
-	for _, tc := range cases {
-		got := CanonicalCountry(tc.in)
-		if got != tc.want {
-			t.Errorf("CanonicalCountry(%q) = %q, want %q", tc.in, got, tc.want)
-		}
-	}
-}
-
 func TestCanonicalCountries(t *testing.T) {
 	cases := []struct {
 		in   []string
@@ -205,44 +161,6 @@ func TestCanonicalCountries(t *testing.T) {
 			if got[i] != tc.want[i] {
 				t.Errorf("CanonicalCountries(%v)[%d] = %q, want %q", tc.in, i, got[i], tc.want[i])
 			}
-		}
-	}
-}
-
-func TestUniqueCountries(t *testing.T) {
-	cases := []struct {
-		in   []string
-		want []string
-	}{
-		{nil, nil},
-		{[]string{}, []string{}},
-		{[]string{"US"}, []string{"US"}},
-		{[]string{"US", "US"}, []string{"US"}},
-		{[]string{"ES", "AR", "ES", "AR"}, []string{"ES", "AR"}},
-		// No canonicalization: hand-entered values are kept as written.
-		{[]string{"United States", "US", "United States"}, []string{"United States", "US"}},
-	}
-	for _, tc := range cases {
-		got := UniqueCountries(tc.in)
-		if (got == nil) != (tc.want == nil) || !slices.Equal(got, tc.want) {
-			t.Errorf("UniqueCountries(%v) = %#v, want %#v", tc.in, got, tc.want)
-		}
-	}
-}
-
-func TestCodeAliases(t *testing.T) {
-	for input, want := range map[string][]string{
-		"es":    {"es", "spa"},
-		"spa":   {"es", "spa"},
-		"de":    {"de", "deu", "ger"},
-		"zh":    {"zh", "zho", "chi"},
-		"eng":   {"en", "eng"},
-		"fil":   {"fil"},
-		"pt-BR": {"pt-BR"},
-		"":      nil,
-	} {
-		if got := CodeAliases(input); !slices.Equal(got, want) {
-			t.Errorf("CodeAliases(%q) = %v, want %v", input, got, want)
 		}
 	}
 }

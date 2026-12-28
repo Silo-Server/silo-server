@@ -289,10 +289,10 @@ func (f *Filesystem) publish(ctx context.Context, key string, size int64, exclus
 		err = tmp.Sync()
 	}
 	if !stop() {
-		// The context ended: the file is closed, so report why, whatever
-		// the write or sync saw (often "file already closed").
+		// The context ended: the file is closed, so report why. "File
+		// already closed" is that close, not an error of its own.
 		<-closed
-		if err != nil {
+		if err != nil && !errors.Is(err, fs.ErrClosed) {
 			return fmt.Errorf("%w: %w", context.Cause(ctx), err)
 		}
 		return context.Cause(ctx)

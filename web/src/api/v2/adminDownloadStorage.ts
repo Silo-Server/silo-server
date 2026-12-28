@@ -4,7 +4,6 @@ import { v2, type V2Query, type V2Result } from "./request";
 
 export type AdminDownloadStorage = V2Result<"GET /api/v2/admin/downloads/storage">;
 export type AdminDownloadStorageLocation = AdminDownloadStorage["locations"][number];
-export type AdminDownloadStorageUsage = NonNullable<AdminDownloadStorageLocation["usage"]>;
 export type AdminDownloadStorageFilesPage = V2Result<"GET /api/v2/admin/downloads/storage/files">;
 export type AdminDownloadStorageFile = AdminDownloadStorageFilesPage["items"][number];
 export type AdminDownloadStorageFilesQuery = V2Query<"GET /api/v2/admin/downloads/storage/files">;

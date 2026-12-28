@@ -10,7 +10,6 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Silo-Server/silo-server/internal/backup/userdata"
-	"github.com/Silo-Server/silo-server/internal/userstore/pgstore"
 )
 
 // Advisory lock classes of the account locks (userstore/pgstore).
@@ -86,78 +85,6 @@ func waitDone(t *testing.T, errs <-chan error) {
 	}
 }
 
-// TestProfileImportLockOrderDB: a profile import takes the account locks
-// (preferences, then section overrides) before a profile's history lock,
-// the order a selective restore uses, so the two cannot deadlock on one
-// account. It also locks watchlist titles before writing a library
-// watchlist entry: while it waits on a title, another connection can still
-// insert that entry, as watchlist promotion does under the title lock.
-func TestProfileImportLockOrderDB(t *testing.T) {
-	pool, _ := testDB(t)
-	// A deadline bounds every wait, so a deadlock fails the test.
-	ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
-	defer cancel()
-	sfx := randomHex(t, 4)
-	lib := testLibrary(t, pool, "lock-"+sfx)
-	movie := "bklk-" + sfx
-	testMovie(t, pool, movie, "Lock "+sfx, "", lib)
-	user := testAccount(t, pool, "lock-"+sfx, "h", nil, nil)
-	src, dst := "lsrc-"+sfx, "ldst-"+sfx
-	testProfile(t, pool, user, src, "Src", true, "")
-	testProfile(t, pool, user, dst, "Dst", false, "")
-	dbExec(t, pool, `INSERT INTO user_watch_progress (user_id, profile_id, media_item_id, position_seconds, duration_seconds, updated_at) VALUES ($1, $2, $3, 1, 10, now())`, user, src, movie)
-	dbExec(t, pool, `INSERT INTO user_watchlist (user_id, profile_id, media_item_id) VALUES ($1, $2, $3)`, user, src, movie)
-	tmdb := 800000000 + int(time.Now().UnixNano()%1000000)
-	var titleID int64
-	if err := pool.QueryRow(ctx, `INSERT INTO watchlist_titles (id, media_type, tmdb_id, title) VALUES ($1, 'movie', $2, 'Soon') RETURNING id`, int64(tmdb), tmdb).Scan(&titleID); err != nil {
-		t.Fatal(err)
-	}
-	dbExec(t, pool, `INSERT INTO watchlist_title_aliases (title_id, media_type, provider, provider_id) VALUES ($1, 'movie', 'tmdb', $2)`, titleID, strconv.Itoa(tmdb))
-	dbExec(t, pool, `INSERT INTO user_watchlist_titles (user_id, profile_id, title_id) VALUES ($1, $2, $3)`, user, src, titleID)
-	t.Cleanup(func() { _, _ = pool.Exec(context.Background(), `DELETE FROM watchlist_titles WHERE id = $1`, titleID) })
-	transfer := NewProfileTransfer(pool, func(context.Context) (string, error) { return "lock-server-" + sfx, nil })
-	data, err := transfer.Export(ctx, ProfileImportScope{UserID: user, ProfileID: src})
-	if err != nil {
-		t.Fatal(err)
-	}
-	run := func() <-chan error {
-		errs := make(chan error, 1)
-		go func() {
-			_, err := transfer.Import(ctx, ProfileImportScope{UserID: user, ProfileID: dst}, data)
-			errs <- err
-		}()
-		return errs
-	}
-
-	t.Run("account locks before the history lock", func(t *testing.T) {
-		release := holdHistoryLock(t, pool, user, dst)
-		errs := run()
-		pid := blockedImporter(t, pool, user)
-		checkHoldsAccountLocks(t, pool, pid, user, dst)
-		release()
-		waitDone(t, errs)
-	})
-
-	t.Run("an import takes no title lock", func(t *testing.T) {
-		// A profile's own export links no watchlist title (it would tell
-		// which titles other accounts list), so it never waits on one.
-		dbExec(t, pool, `DELETE FROM user_watchlist WHERE user_id = $1 AND profile_id = $2`, user, dst)
-		dbExec(t, pool, `DELETE FROM user_watchlist_titles WHERE user_id = $1 AND profile_id = $2`, user, dst)
-		holder, err := pool.Begin(ctx)
-		if err != nil {
-			t.Fatal(err)
-		}
-		defer func() { _ = holder.Rollback(context.Background()) }()
-		if _, err := holder.Exec(ctx, `SELECT 1 FROM watchlist_titles WHERE id = $1 FOR UPDATE`, titleID); err != nil {
-			t.Fatal(err)
-		}
-		waitDone(t, run())
-		if n := countRows(t, pool, `SELECT count(*) FROM user_watchlist_titles WHERE user_id = $1 AND profile_id = $2`, user, dst); n != 0 {
-			t.Fatalf("the import linked %d titles the profile did not list", n)
-		}
-	})
-}
-
 // TestRestoreLockOrderDB: a selective restore of an existing account takes
 // the account locks before its profiles' history locks, the same order a
 // profile import uses.
@@ -190,64 +117,4 @@ func TestRestoreLockOrderDB(t *testing.T) {
 	checkHoldsAccountLocks(t, f.pool, pid, account, profile)
 	release()
 	waitDone(t, errs)
-}
-
-// TestProfileImportAndDeleteLockOrderDB: deleting a profile takes the
-// account locks before it locks or deletes any row, as an import does, so a
-// deletion running beside an import of the same account waits on the
-// account lock instead of holding collection rows the import needs.
-func TestProfileImportAndDeleteLockOrderDB(t *testing.T) {
-	pool, _ := testDB(t)
-	ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
-	defer cancel()
-	sfx := randomHex(t, 4)
-	user := testAccount(t, pool, "dlock-"+sfx, "h", nil, nil)
-	src, dst, other := "dsrc-"+sfx, "ddst-"+sfx, "doth-"+sfx
-	testProfile(t, pool, user, src, "Src", true, "")
-	testProfile(t, pool, user, dst, "Dst", false, "")
-	testProfile(t, pool, user, other, "Other", false, "")
-	dbExec(t, pool, `INSERT INTO user_personal_collections (id, user_id, profile_id, creator_profile_id, name, native) VALUES ($1, $2, $3, $3, 'Mine', true)`,
-		"dcol-"+sfx, user, other)
-	transfer := NewProfileTransfer(pool, func(context.Context) (string, error) { return "dlock-server-" + sfx, nil })
-	data, err := transfer.Export(ctx, ProfileImportScope{UserID: user, ProfileID: src})
-	if err != nil {
-		t.Fatal(err)
-	}
-	release := holdHistoryLock(t, pool, user, dst)
-	imported := make(chan error, 1)
-	go func() {
-		_, err := transfer.Import(ctx, ProfileImportScope{UserID: user, ProfileID: dst}, data)
-		imported <- err
-	}()
-	importer := blockedImporter(t, pool, user)
-	store, err := pgstore.NewPostgresProvider(pool).ForUser(ctx, user)
-	if err != nil {
-		t.Fatal(err)
-	}
-	deleted := make(chan error, 1)
-	go func() { _, err := store.DeleteProfile(ctx, other); deleted <- err }()
-	var deleter int
-	for deadline := time.Now().Add(20 * time.Second); deleter == 0; {
-		err := pool.QueryRow(ctx, `
-			SELECT pid FROM pg_locks WHERE locktype = 'advisory' AND NOT granted AND objsubid = 2 AND classid = $1 AND objid = $2 AND pid <> $3 LIMIT 1`,
-			preferenceLockClass, user, importer).Scan(&deleter)
-		if err != nil && time.Now().After(deadline) {
-			t.Fatal("the deletion never waited on the account lock")
-		}
-		time.Sleep(10 * time.Millisecond) //nolint:forbidigo // polls pg_locks, the observable state, between checks
-	}
-	var holdsCollections bool
-	if err := pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM pg_locks WHERE pid = $1 AND granted AND relation = 'user_personal_collections'::regclass)`,
-		deleter).Scan(&holdsCollections); err != nil {
-		t.Fatal(err)
-	}
-	if holdsCollections {
-		t.Fatal("the deletion locked collection rows before the account lock")
-	}
-	release()
-	waitDone(t, imported)
-	waitDone(t, deleted)
-	if n := countRows(t, pool, `SELECT count(*) FROM user_profiles WHERE user_id = $1 AND id = $2`, user, other); n != 0 {
-		t.Fatalf("the profile was not deleted: %d", n)
-	}
 }

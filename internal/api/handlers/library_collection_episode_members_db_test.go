@@ -2,6 +2,7 @@ package handlers
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"slices"
@@ -260,5 +261,61 @@ func TestLibraryCollectionCreditsEpisodePlaysToSeasonMembersDB(t *testing.T) {
 		if !slices.Equal(got, want) {
 			t.Errorf("in progress %v = %v, want %v", value, got, want)
 		}
+	}
+}
+
+// A synced list converted to manual keeps the episodes and seasons a
+// replacement lists, and one that was removed can be put back while the
+// collection's libraries still hold it.
+func TestManualCollectionEditsKeepEpisodeAndSeasonMembersDB(t *testing.T) {
+	f := seedEpisodeMembersFixture(t)
+	ctx := t.Context()
+	missing := f.series + "-s9"
+	for _, q := range []struct {
+		sql  string
+		args []any
+	}{
+		{`UPDATE library_collections SET collection_type = 'manual' WHERE id = $1`, []any{f.collectionID}},
+		{`INSERT INTO seasons (content_id, series_id, season_number) VALUES ($1, $2, 9)`, []any{missing, f.series}},
+	} {
+		if _, err := f.pool.Exec(ctx, q.sql, q.args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	h := &LibraryCollectionHandler{repo: f.repo, itemRepo: catalog.NewItemRepository(f.pool)}
+	members := func() []string {
+		t.Helper()
+		items, err := f.repo.ListItems(ctx, f.collectionID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		got := make([]string, 0, len(items))
+		for _, item := range items {
+			got = append(got, item.Kind+":"+item.MediaItemID)
+		}
+		return got
+	}
+	refs := []AdminCollectionItemRef{{ContentID: f.season}, {ContentID: missing}, {ContentID: f.episode}}
+	res, err := h.ReplaceAdminCollectionItems(WithAdminCollectionExpectedRevision(ctx, -1), f.collectionID, refs)
+	if err != nil || res.Matched != 2 || res.Unmatched != 1 || res.Removed != 1 {
+		t.Fatalf("replace = %+v err=%v, want 2 kept, 1 removed and the new season unmatched", res, err)
+	}
+	want := []string{"season:" + f.season, "episode:" + f.episode}
+	if got := members(); !slices.Equal(got, want) {
+		t.Fatalf("members = %v, want %v", got, want)
+	}
+	for position, id := range []string{f.season, f.episode} {
+		if err := h.RemoveAdminCollectionItem(ctx, f.collectionID, id); err != nil {
+			t.Fatal(err)
+		}
+		if err := h.AddAdminCollectionItem(ctx, f.collectionID, id, position); err != nil {
+			t.Errorf("putting back %s: %v", id, err)
+		}
+	}
+	if got := members(); !slices.Equal(got, want) {
+		t.Errorf("members after undo = %v, want %v", got, want)
+	}
+	if err := h.AddAdminCollectionItem(ctx, f.collectionID, missing, 0); !errors.Is(err, catalog.ErrLibraryCollectionItemNotFound) {
+		t.Errorf("adding a season without a file: err = %v, want not found", err)
 	}
 }

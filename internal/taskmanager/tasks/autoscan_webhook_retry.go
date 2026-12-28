@@ -13,6 +13,7 @@ const (
 )
 
 type AutoscanWebhookRetrier interface {
+	HasDueWebhookDeliveries(ctx context.Context) (bool, error)
 	RetryPendingWebhookDeliveries(ctx context.Context, limit int) (int, error)
 }
 
@@ -42,6 +43,14 @@ func (t *AutoscanWebhookRetryTask) DefaultTriggers() []taskmanager.TriggerConfig
 		Type:       taskmanager.TriggerTypeInterval,
 		IntervalMs: autoscanWebhookRetryIntervalMs,
 	}}
+}
+
+// ShouldRun keeps an empty inbox from recording a run every 15 seconds.
+func (t *AutoscanWebhookRetryTask) ShouldRun(ctx context.Context) (bool, error) {
+	if t.retrier == nil {
+		return false, nil
+	}
+	return t.retrier.HasDueWebhookDeliveries(ctx)
 }
 
 func (t *AutoscanWebhookRetryTask) Execute(ctx context.Context, progress taskmanager.ProgressReporter) error {

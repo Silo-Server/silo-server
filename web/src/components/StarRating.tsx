@@ -210,6 +210,9 @@ function StarRating({ value, onChange, size = 20, verticalArrows = true }: StarR
   return (
     <div
       role="radiogroup"
+      // Arrows rate as they move, so a remote passing over the stars on its way
+      // to the next button would change the rating.
+      data-nav-skip
       aria-label={t("web.item.rating.label")}
       className="star-rating flex touch-pan-y items-center rounded-full px-2.5 py-2 select-none"
       data-suppress-preview={suppressPreview || dragScore !== null || undefined}

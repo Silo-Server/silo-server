@@ -7,6 +7,8 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/Silo-Server/silo-server/internal/partman"
 )
 
 const (
@@ -26,7 +28,7 @@ type PartitionManager interface {
 	EnsureFuturePartitions(ctx context.Context) error
 	DropExpiredPartitions(ctx context.Context, cutoff time.Time) ([]string, error)
 	DeleteExpiredRowsFromDefault(ctx context.Context, cutoff time.Time) (int64, error)
-	EnsureIndexes(ctx context.Context, names ...string) error
+	ReplaceIndexes(ctx context.Context, indexes []partman.IndexReplacement) error
 }
 
 // SeedDefaults writes default activity log settings if not already set.
@@ -39,25 +41,6 @@ func SeedDefaults(ctx context.Context, store SettingsStore) error {
 		return nil
 	}
 	return store.Set(ctx, keyRetentionDays, defaultRetentionStr)
-}
-
-// RunCleanup starts a background goroutine that runs batched deletes daily.
-// Blocks until ctx is cancelled.
-func RunCleanup(ctx context.Context, pool *pgxpool.Pool, store SettingsStore, pm PartitionManager) {
-	// Run once at startup, then every 24 hours
-	CleanupOnce(ctx, pool, store, pm)
-
-	ticker := time.NewTicker(24 * time.Hour)
-	defer ticker.Stop()
-
-	for {
-		select {
-		case <-ctx.Done():
-			return
-		case <-ticker.C:
-			CleanupOnce(ctx, pool, store, pm)
-		}
-	}
 }
 
 // CleanupOnce runs a single activity log retention pass.

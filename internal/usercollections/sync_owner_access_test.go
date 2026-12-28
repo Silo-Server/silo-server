@@ -4,9 +4,12 @@ import (
 	"context"
 	"errors"
 	"log/slog"
-	"slices"
+	"os"
 	"testing"
 	"time"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/userstore"
@@ -85,63 +88,39 @@ func TestRunSyncFailsVisiblyWhenOwnerAccessIsUnavailable(t *testing.T) {
 	}
 }
 
-func TestPickMembersFillsTheLimitWithAllowedTitles(t *testing.T) {
-	limit := func(n int) *int { return &n }
-	// One entry per source position; "" is an entry the catalog has no title for.
-	entries := []string{"hidden-1", "a", "", "hidden-2", "a", "b", "c", "d"}
-	allowed := map[string]bool{"a": true, "b": true, "c": true, "d": true}
-
-	cases := []struct {
-		name          string
-		limit         *int
-		want          []string
-		wantScanned   int
-		wantUnmatched int
-	}{
-		// Titles outside the owner's access count as unmatched, like titles
-		// the server lacks, and scanning continues past them.
-		{"limit reached", limit(3), []string{"a", "b", "c"}, 7, 3},
-		{"limit not reached", limit(10), []string{"a", "b", "c", "d"}, 8, 3},
-		{"no limit", nil, []string{"a", "b", "c", "d"}, 8, 3},
+func TestSyncSkipsRemovedTitlesBeforeLimitDB(t *testing.T) {
+	dsn := os.Getenv("SILO_TEST_DATABASE_URL")
+	if dsn == "" {
+		t.Skip("SILO_TEST_DATABASE_URL is not set")
 	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			members, scanned, unmatched := pickMembers(entries, allowed, tc.limit)
-			var got []string
-			for i, m := range members {
-				if m.Position != i {
-					t.Fatalf("member %d has position %d", i, m.Position)
-				}
-				got = append(got, m.MediaItemID)
-			}
-			if !slices.Equal(got, tc.want) || scanned != tc.wantScanned || unmatched != tc.wantUnmatched {
-				t.Fatalf("pickMembers = %v, scanned %d, unmatched %d; want %v, %d, %d",
-					got, scanned, unmatched, tc.want, tc.wantScanned, tc.wantUnmatched)
-			}
-		})
+	ctx := t.Context()
+	pool, err := pgxpool.New(ctx, dsn)
+	if err != nil {
+		t.Fatal(err)
 	}
-}
-
-// Two syncs can run at once. One that started earlier and fails later must
-// not record its failure over the result of the one that finished first.
-func TestRunSyncKeepsAResultThatFinishedFirst(t *testing.T) {
-	started := time.Date(2026, 11, 4, 9, 0, 0, 0, time.UTC)
-	newer := started.Add(time.Minute)
-	svc := NewService(nil, nil, nil, &staticOwners{}, nil, slog.New(slog.DiscardHandler))
-	svc.TMDBLists = &recordingTMDBListFetcher{err: errors.New("list unavailable")}
-	store := newMockSyncUserStore(userstore.Collection{ID: "c", LastSyncAt: &newer, LastSyncStatus: "success", ItemCount: 30})
-	collection := &userstore.Collection{
-		ID:               "c",
-		CreatorProfileID: "owner",
-		SourceConfig:     `{"mode":"tmdb_list","url":"https://www.themoviedb.org/list/310"}`,
-		LastSyncAt:       &started,
-		ItemCount:        12,
+	defer pool.Close()
+	removed, listed := uuid.NewString(), uuid.NewString()
+	ids := []string{removed, listed}
+	var folder int
+	if err := pool.QueryRow(ctx, `INSERT INTO media_folders(type,name) VALUES ('movies',$1) RETURNING id`, listed).Scan(&folder); err != nil {
+		t.Fatal(err)
 	}
-
-	if _, _, err := svc.RunSync(t.Context(), 7, store, collection); err == nil {
-		t.Fatal("RunSync succeeded although the source failed")
+	defer func() {
+		_, _ = pool.Exec(ctx, `DELETE FROM media_items WHERE content_id=ANY($1)`, ids)
+		_, _ = pool.Exec(ctx, `DELETE FROM media_folders WHERE id=$1`, folder)
+	}()
+	if _, err := pool.Exec(ctx, `INSERT INTO media_items(content_id,type,title) SELECT id,'movie',id FROM unnest($1::text[]) id`, ids); err != nil {
+		t.Fatal(err)
 	}
-	if store.stored.LastSyncStatus != "success" || store.stored.ItemCount != 30 || !store.stored.LastSyncAt.Equal(newer) {
-		t.Fatalf("stored %s with %d items at %v, want the newer success kept", store.stored.LastSyncStatus, store.stored.ItemCount, store.stored.LastSyncAt)
+	if _, err := pool.Exec(ctx, `INSERT INTO media_item_libraries(content_id,media_folder_id) VALUES ($1,$2)`, listed, folder); err != nil {
+		t.Fatal(err)
+	}
+	svc := Service{items: catalog.NewItemRepository(pool)}
+	members, _, unmatched, err := svc.selectMembers(ctx, catalog.AccessFilter{}, SourceConfig{Limit: new(1)}, ids)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(members) != 1 || members[0].MediaItemID != listed || unmatched != 1 {
+		t.Fatalf("got %v and %d unmatched, want only the listed title and one unmatched", members, unmatched)
 	}
 }

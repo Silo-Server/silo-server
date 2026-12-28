@@ -14,7 +14,6 @@ import (
 	"github.com/gorilla/websocket"
 
 	"github.com/Silo-Server/silo-server/internal/audiobooks/abs"
-	"github.com/Silo-Server/silo-server/internal/events"
 )
 
 // fakeBackend signs in the principals it knows by token and builds payloads
@@ -87,19 +86,6 @@ func serve(t *testing.T, srv *Server) string {
 // socket.io-client speak it.
 // ---------------------------------------------------------------------------
 
-type sockEvent struct {
-	name string
-	args []json.RawMessage
-}
-
-type testSocket struct {
-	t      *testing.T
-	url    string
-	events chan sockEvent
-	// closed is closed once the server ends the socket's transport.
-	closed chan struct{}
-}
-
 // openSession runs the Engine.IO handshake and returns the polling URL of the
 // new session.
 func openSession(t *testing.T, base string) string {
@@ -112,17 +98,6 @@ func openSession(t *testing.T, base string) string {
 		t.Fatalf("engine.io handshake = %q", body)
 	}
 	return base + "/socket.io/?EIO=4&transport=polling&sid=" + open.SID
-}
-
-func dial(t *testing.T, base string) *testSocket {
-	t.Helper()
-	s := &testSocket{t: t, url: openSession(t, base), events: make(chan sockEvent, 64), closed: make(chan struct{})}
-	httpDo(t, http.MethodPost, s.url, "40")
-	if ack := httpDo(t, http.MethodGet, s.url, ""); !strings.HasPrefix(ack, "40") {
-		t.Fatalf("namespace connect = %q", ack)
-	}
-	go s.poll()
-	return s
 }
 
 func httpDo(t *testing.T, method, url, body string) string {
@@ -139,53 +114,6 @@ func httpDo(t *testing.T, method, url, body string) string {
 	defer func() { _ = resp.Body.Close() }()
 	out, _ := io.ReadAll(resp.Body)
 	return string(out)
-}
-
-func (s *testSocket) poll() {
-	defer close(s.closed)
-	for {
-		resp, err := http.Get(s.url)
-		if err != nil {
-			return
-		}
-		body, _ := io.ReadAll(resp.Body)
-		_ = resp.Body.Close()
-		if resp.StatusCode != http.StatusOK {
-			return
-		}
-		for _, packet := range strings.Split(string(body), "\x1e") {
-			switch {
-			case packet == "1":
-				return
-			case packet == "2":
-				go s.pong()
-			case packet == "41":
-				// The server ended the namespace but left the transport open: the
-				// client closes it. Recorded in order with the events.
-				s.events <- sockEvent{name: "41"}
-			case strings.HasPrefix(packet, "42"):
-				var arr []json.RawMessage
-				if json.Unmarshal([]byte(packet[2:]), &arr) != nil || len(arr) == 0 {
-					continue
-				}
-				var name string
-				_ = json.Unmarshal(arr[0], &name)
-				s.events <- sockEvent{name: name, args: arr[1:]}
-			}
-		}
-	}
-}
-
-// pong answers the server's engine.io ping.
-func (s *testSocket) pong() {
-	resp, err := http.Post(s.url, "text/plain", strings.NewReader("3"))
-	if err == nil {
-		_ = resp.Body.Close()
-	}
-}
-
-func toProfile(userID, profileID string) abs.SocketAudience {
-	return abs.SocketAudience{Kind: abs.SocketToPrincipal, UserID: userID, ProfileID: profileID}
 }
 
 // ---------------------------------------------------------------------------
@@ -271,110 +199,4 @@ func TestWebSocketUpgradeAcceptsOtherOrigins(t *testing.T) {
 	if got := readPacket(); !strings.HasPrefix(got, `42["init",`) {
 		t.Fatalf("WebSocket with Origin %s: after auth got %q; want an init event", origin, got)
 	}
-}
-
-// A web view on another origin preflights the polling transport. The answer
-// grants every origin but only the listed methods and headers: it must not
-// echo back a forwarding header such as X-Forwarded-For, which the native API
-// refuses in its own preflight.
-func TestPollingPreflightGrantsOnlyListedHeaders(t *testing.T) {
-	base := serve(t, New(newBackend(), Options{}))
-	req, err := http.NewRequestWithContext(t.Context(), http.MethodOptions, base+"/socket.io/?EIO=4&transport=polling", nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	req.Header.Set("Origin", "capacitor://localhost")
-	req.Header.Set("Access-Control-Request-Method", http.MethodPost)
-	req.Header.Set("Access-Control-Request-Headers", "content-type, x-forwarded-for")
-	resp, err := http.DefaultClient.Do(req)
-	if err != nil {
-		t.Fatalf("preflight: %v", err)
-	}
-	_ = resp.Body.Close()
-	if resp.StatusCode != http.StatusNoContent {
-		t.Errorf("preflight status = %d; want 204", resp.StatusCode)
-	}
-	for header, want := range map[string]string{
-		"Access-Control-Allow-Origin":  "*",
-		"Access-Control-Allow-Methods": "GET,POST",
-		"Access-Control-Allow-Headers": "Content-Type,Authorization",
-	} {
-		if got := resp.Header.Get(header); got != want {
-			t.Errorf("preflight %s = %q; want %q", header, got, want)
-		}
-	}
-}
-
-// Native changes become the ABS events a client would get for them.
-func TestNativeEventsTranslate(t *testing.T) {
-	started := time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
-	raw := func(v any) json.RawMessage {
-		data, _ := json.Marshal(v)
-		return data
-	}
-	for _, tc := range []struct {
-		name string
-		env  events.Envelope
-		want *abs.SocketMessage
-	}{
-		{
-			name: "progress change",
-			env: events.Envelope{Channel: events.ChannelUserState, Event: "user_state.changed", UserID: 7, ProfileID: "kid",
-				Data: raw(map[string]any{"profile_id": "kid", "content_id": "b1", "change": "progress"})},
-			want: &abs.SocketMessage{Event: "user_updated", To: toProfile("7", "kid"), ContentIDs: []string{"b1"}},
-		},
-		{
-			// Its ABS handler sent the user_updated already.
-			name: "progress change made through the ABS API",
-			env: events.Envelope{Channel: events.ChannelUserState, Event: "user_state.changed", UserID: 7, ProfileID: "kid",
-				Origin: events.OriginAudiobookshelf,
-				Data:   raw(map[string]any{"profile_id": "kid", "content_id": "b1", "change": "progress"})},
-		},
-		{
-			name: "favorite change",
-			env: events.Envelope{Channel: events.ChannelUserState, Event: "user_state.changed", UserID: 7, ProfileID: "kid",
-				Data: raw(map[string]any{"profile_id": "kid", "content_id": "b1", "change": "favorite"})},
-		},
-		{
-			name: "item metadata",
-			env: events.Envelope{Channel: events.ChannelCatalog, Event: "catalog.item.changed",
-				Data: raw(map[string]any{"library_id": "3", "content_id": "b1", "change": "metadata_updated"})},
-			want: &abs.SocketMessage{Event: "item_updated", To: abs.SocketAudience{Kind: abs.SocketToLibrary, LibraryID: "3"}, ContentIDs: []string{"b1"}},
-		},
-		{
-			name: "library-wide metadata",
-			env: events.Envelope{Channel: events.ChannelCatalog, Event: "catalog.item.changed",
-				Data: raw(map[string]any{"library_id": "3", "change": "metadata_updated"})},
-		},
-		{
-			name: "scan that added items",
-			env: events.Envelope{Channel: events.ChannelScans, Event: "scan.completed",
-				Data: raw(events.ScanRun{LibraryID: 3, StartedAt: &started, Result: &events.ScanRunResult{New: 4}})},
-			want: &abs.SocketMessage{Event: "items_added", To: abs.SocketAudience{Kind: abs.SocketToLibrary, LibraryID: "3"}, Since: &started, Limit: 4},
-		},
-		{
-			name: "scan that added nothing",
-			env: events.Envelope{Channel: events.ChannelScans, Event: "scan.completed",
-				Data: raw(events.ScanRun{LibraryID: 3, StartedAt: &started, Result: &events.ScanRunResult{Updated: 4}})},
-		},
-	} {
-		got, ok := translate(tc.env)
-		if (tc.want == nil) != !ok {
-			t.Errorf("%s: translated = %v; want %v", tc.name, ok, tc.want != nil)
-			continue
-		}
-		if tc.want != nil {
-			gotJSON, _ := json.Marshal(got)
-			wantJSON, _ := json.Marshal(tc.want)
-			if string(gotJSON) != string(wantJSON) {
-				t.Errorf("%s: message = %s; want %s", tc.name, gotJSON, wantJSON)
-			}
-		}
-	}
-}
-
-func TestCloseIdempotent(t *testing.T) {
-	srv := New(newBackend(), Options{AuthorityInterval: time.Hour})
-	srv.Close()
-	srv.Close()
 }

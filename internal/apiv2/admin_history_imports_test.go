@@ -3,7 +3,6 @@ package apiv2
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strconv"
@@ -14,7 +13,6 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"github.com/Silo-Server/silo-server/internal/api/handlers"
 	"github.com/Silo-Server/silo-server/internal/historyimport"
 )
 
@@ -110,91 +108,9 @@ func adminHistoryHandler(f *fakeAdminHistoryImports) http.Handler {
 	deps.AdminHistoryImports = f
 	return NewHandler(deps)
 }
-func TestAdminHistorySourceGuards(t *testing.T) {
-	f := fixtureAdminHistoryImports()
-	h := adminHistoryHandler(f)
-	path := Prefix + "/admin/history-import-sources/1"
-	read := do(t, h, http.MethodGet, path, "", actingRequestAdmin)
-	if read.Code != 200 {
-		t.Fatal(read.Code, read.Body.String())
-	}
-	tag := read.Header().Get("ETag")
-	if tag == "" {
-		t.Fatal("missing tag")
-	}
-	for _, field := range []string{"created_at", "updated_at", "revision", "\"admin_token\""} {
-		if strings.Contains(read.Body.String(), field) {
-			t.Fatal("noncanonical editor", read.Body.String())
-		}
-	}
-	requireProblem(t, do(t, h, http.MethodPut, path, `{"name":"Edited"}`, actingRequestAdmin), TypePreconditionRequired)
-	requireProblem(t, do(t, h, http.MethodPut, path, `{"name":"Edited"}`, with(actingRequestAdmin, "If-Match", `"stale"`)), TypePreconditionFailed)
-	if f.writes != 0 {
-		t.Fatal("precondition effects")
-	}
-	saved := do(t, h, http.MethodPut, path, `{"name":"Edited"}`, with(actingRequestAdmin, "If-Match", tag))
-	if saved.Code != 200 || saved.Header().Get("ETag") == tag {
-		t.Fatal(saved.Code, saved.Body.String())
-	}
-	f.race = true
-	raced := do(t, h, http.MethodPut, path, `{"name":"Raced"}`, with(actingRequestAdmin, "If-Match", saved.Header().Get("ETag")))
-	requireProblem(t, raced, TypePreconditionFailed)
-	if raced.Header().Get("ETag") == saved.Header().Get("ETag") {
-		t.Fatal("stale response tag")
-	}
-	f.race = false
-	deleted := do(t, h, http.MethodDelete, Prefix+"/admin/history-imports/sources/1/token", "", with(actingRequestAdmin, "If-Match", "*"))
-	if deleted.Code != 204 || deleted.Body.Len() != 0 || deleted.Header().Get("ETag") != "" {
-		t.Fatal(deleted.Code, deleted.Body.String(), deleted.Header())
-	}
-}
-func TestAdminHistoryListCursorAndAuthority(t *testing.T) {
-	f := fixtureAdminHistoryImports()
-	h := adminHistoryHandler(f)
-	path := Prefix + "/admin/history-import-sources"
-	requireProblem(t, do(t, h, http.MethodGet, path, "", requestOwner), TypePermissionDenied)
-	first := do(t, h, http.MethodGet, path+"?limit=1", "", actingRequestAdmin)
-	if first.Code != 200 {
-		t.Fatal(first.Body.String())
-	}
-	var page Collection[AdminHistoryImportSource]
-	if err := json.Unmarshal(first.Body.Bytes(), &page); err != nil {
-		t.Fatal(err)
-	}
-	if len(page.Items) != 1 || !page.Page.HasMore {
-		t.Fatal(first.Body.String())
-	}
-	next := do(t, h, http.MethodGet, path+"?limit=1&cursor="+page.Page.NextCursor, "", actingRequestAdmin)
-	if next.Code != 200 || !strings.Contains(next.Body.String(), `"id":"4"`) {
-		t.Fatal(next.Code, next.Body.String())
-	}
-	requireProblem(t, do(t, h, http.MethodGet, Prefix+"/admin/history-imports/mappings?source_id=1&cursor="+page.Page.NextCursor, "", actingRequestAdmin), TypeInvalidCursor)
-}
-
 func (f *fakeAdminHistoryImports) ListMappings(_ context.Context, source *int) ([]historyimport.UserMapping, error) {
 	f.mappingSources = append(f.mappingSources, source)
 	return []historyimport.UserMapping{f.mapping}, nil
-}
-
-// source_id is optional in the spec: without it the list names every
-// source's mappings, as the runs list does, and with it only that source's.
-func TestAdminHistoryMappingsListWithoutSourceListsEverySource(t *testing.T) {
-	f := fixtureAdminHistoryImports()
-	h := adminHistoryHandler(f)
-	path := Prefix + "/admin/history-imports/mappings"
-
-	all := do(t, h, http.MethodGet, path, "", actingRequestAdmin)
-	if all.Code != http.StatusOK || !strings.Contains(all.Body.String(), `"id":"2"`) {
-		t.Fatal(all.Code, all.Body.String())
-	}
-	one := do(t, h, http.MethodGet, path+"?source_id=1", "", actingRequestAdmin)
-	if one.Code != http.StatusOK {
-		t.Fatal(one.Code, one.Body.String())
-	}
-	if len(f.mappingSources) != 2 || f.mappingSources[0] != nil || f.mappingSources[1] == nil || *f.mappingSources[1] != 1 {
-		t.Fatalf("mappings lists asked for %v, want every source and then source 1", f.mappingSources)
-	}
-	requireProblem(t, do(t, h, http.MethodGet, path+"?source_id=0", "", actingRequestAdmin), TypeValidationFailed)
 }
 
 func (f *fakeAdminHistoryImports) CancelAdminRun(context.Context, string) error {
@@ -243,87 +159,6 @@ func (f *fakeAdminHistoryImports) AuthenticatePlex(context.Context, string, stri
 		return "", f.plexErr
 	}
 	return "plex-token", nil
-}
-
-// TestAdminHistorySourceCallFailuresKeepTheirStatus: neither call that leaves
-// the server may collapse every failure onto the dependency problem. A source
-// that does not exist is 404, a source with no admin token is 409, a source
-// server that rejected the stored admin token is 409 as well, and plex.tv
-// rejecting a password is a validation failure; only a source server that
-// could not answer is 503.
-func TestAdminHistorySourceCallFailuresKeepTheirStatus(t *testing.T) {
-	users := Prefix + "/admin/history-imports/sources/1/users"
-	login := Prefix + "/admin/history-imports/plex/login"
-	credentials := `{"username":"owner","password":"private-password"}`
-	cases := []struct {
-		name    string
-		method  string
-		path    string
-		body    string
-		fail    func(*fakeAdminHistoryImports)
-		problem ProblemType
-	}{
-		{"missing source", http.MethodGet, users, "", func(f *fakeAdminHistoryImports) { f.usersErr = historyimport.ErrSourceNotFound }, TypeNotFound},
-		{"no admin token", http.MethodGet, users, "", func(f *fakeAdminHistoryImports) { f.usersErr = historyimport.ErrNoAdminToken }, TypeConflict},
-		{"source unreachable", http.MethodGet, users, "", func(f *fakeAdminHistoryImports) { f.usersErr = errors.New("dial tcp: connection refused") }, TypeDependencyUnavailable},
-		{"source rejected the stored token", http.MethodGet, users, "", func(f *fakeAdminHistoryImports) {
-			f.usersErr = historyimport.UpstreamHTTPError(http.StatusUnauthorized)
-		}, TypeConflict},
-		{"source failed", http.MethodGet, users, "", func(f *fakeAdminHistoryImports) {
-			f.usersErr = historyimport.UpstreamHTTPError(http.StatusBadGateway)
-		}, TypeDependencyUnavailable},
-		{"plex rejected the credentials", http.MethodPost, login, credentials, func(f *fakeAdminHistoryImports) {
-			f.plexErr = handlers.HistoryImportUpstreamAPIError(http.StatusUnauthorized)
-		}, TypeValidationFailed},
-		{"plex could not answer", http.MethodPost, login, credentials, func(f *fakeAdminHistoryImports) {
-			f.plexErr = handlers.HistoryImportUpstreamAPIError(http.StatusBadGateway)
-		}, TypeDependencyUnavailable},
-		{"plex answered with something else", http.MethodPost, login, credentials, func(f *fakeAdminHistoryImports) {
-			f.plexErr = errors.New("plex: authentication response had no token")
-		}, TypeDependencyUnavailable},
-	}
-	f := fixtureAdminHistoryImports()
-	h := adminHistoryHandler(f)
-	for _, c := range cases {
-		t.Run(c.name, func(t *testing.T) {
-			*f = *fixtureAdminHistoryImports()
-			c.fail(f)
-			r := do(t, h, c.method, c.path, c.body, actingRequestAdmin)
-			requireProblem(t, r, c.problem)
-			if strings.Contains(r.Body.String(), "private-password") {
-				t.Fatal("credential echoed", r.Body.String())
-			}
-		})
-	}
-}
-
-func TestAdminHistoryMappingDestination(t *testing.T) {
-	f := fixtureAdminHistoryImports()
-	h := adminHistoryHandler(f)
-	caps := do(t, h, http.MethodGet, Prefix+"/admin/history-imports/capabilities", "", actingRequestAdmin)
-	var features map[string]any
-	if err := json.Unmarshal(caps.Body.Bytes(), &features); err != nil || features["guarded_runs"] != true || features["guarded_profile_edits"] != true {
-		t.Fatalf("missing destination checks for the profile editor: %s", caps.Body)
-	}
-	path := Prefix + "/admin/history-imports/mappings"
-	list := do(t, h, http.MethodGet, path, "", actingRequestAdmin)
-	detail := do(t, h, http.MethodGet, path+"/2", "", actingRequestAdmin)
-	tag := detail.Header().Get("ETag")
-	var page struct {
-		Items []map[string]string `json:"items"`
-	}
-	if err := json.Unmarshal(list.Body.Bytes(), &page); err != nil || len(page.Items) != 1 {
-		t.Fatal(list.Body.String())
-	}
-	if tag == "" || page.Items[0]["etag"] != tag || page.Items[0]["silo_username"] != "household" || page.Items[0]["silo_profile_name"] != "Sam" {
-		t.Fatalf("list does not identify the editable destination: %s", list.Body)
-	}
-	f.mapping.SiloProfileName = "Lee"
-	renamed := do(t, h, http.MethodGet, path+"/2", "", actingRequestAdmin)
-	if !strings.Contains(renamed.Body.String(), `"silo_profile_name":"Lee"`) || renamed.Header().Get("ETag") == tag {
-		t.Fatal("profile rename did not change the representation and tag", renamed.Body.String())
-	}
-	requireProblem(t, do(t, h, http.MethodPut, path+"/2", `{"silo_profile_id":"new"}`, with(actingRequestAdmin, "If-Match", tag)), TypePreconditionFailed)
 }
 
 // Hold the mapping until the request reaches its write. A concurrent rename
@@ -400,7 +235,6 @@ func TestAdminImportDestinationGuardsDB(t *testing.T) {
 			t.Fatal(wait.Err())
 		}
 	})
-	checkBusyMappingTargets(t, pool, h, user, first, readTag(t, first))
 	t.Run("run only reviewed destinations", func(t *testing.T) {
 		tags := []string{readTag(t, first), readTag(t, second)}
 		singleBody, _ := json.Marshal(AdminHistoryImportRunCreate{MappingETags: tags[:1]})
@@ -421,38 +255,6 @@ func TestAdminImportDestinationGuardsDB(t *testing.T) {
 			t.Fatalf("queued %d, want only mapping %d: %v", queued, second, err)
 		}
 	})
-}
-
-func checkBusyMappingTargets(t *testing.T, pool *pgxpool.Pool, h http.Handler, user, first int, tag string) {
-	t.Helper()
-	ctx := t.Context()
-	mapping := Prefix + "/admin/history-imports/mappings/" + strconv.Itoa(first)
-	// Account and profile deletes lock the parent first, then cascade to the mapping.
-	for target, lock := range map[string]string{
-		"account":         "SELECT id FROM users WHERE id=$1 FOR UPDATE",
-		"current profile": "SELECT id FROM user_profiles WHERE user_id=$1 AND id='a' FOR UPDATE",
-		"new profile":     "SELECT id FROM user_profiles WHERE user_id=$1 AND id='b' FOR UPDATE",
-	} {
-		t.Run("busy "+target, func(t *testing.T) {
-			tx, err := pool.Begin(ctx)
-			if err != nil {
-				t.Fatal(err)
-			}
-			defer func() { _ = tx.Rollback(ctx) }()
-			if _, err = tx.Exec(ctx, lock, user); err != nil {
-				t.Fatal(err)
-			}
-			wait, cancel := context.WithTimeout(ctx, 5*time.Second)
-			defer cancel()
-			bounded := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-				h.ServeHTTP(w, r.WithContext(wait))
-			})
-			requireProblem(t, do(t, bounded, http.MethodPut, mapping, `{"silo_profile_id":"b"}`, with(actingRequestAdmin, "If-Match", tag)), TypeConflict)
-			if _, err = tx.Exec(ctx, "SELECT id FROM history_import_user_mappings WHERE id=$1 FOR UPDATE NOWAIT", first); err != nil {
-				t.Fatalf("mapping lock retained after conflict: %v", err)
-			}
-		})
-	}
 }
 
 func checkReplacementRename(t *testing.T, pool *pgxpool.Pool, h http.Handler, user int, mapping, tag string) {

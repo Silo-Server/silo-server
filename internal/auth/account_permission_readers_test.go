@@ -62,7 +62,10 @@ var accountPermissionReaders = map[string]string{
 	"internal/apiv2/account.go:accountFromView":                  accountView,
 	"internal/api/handlers/admin.go:toAdminUserResponse":         adminView,
 	// Its one caller, CanViewFilePaths, answers false for such a session first.
-	"internal/api/handlers/items.go:hasMaskedMetadataCuration":                       refusesGrantedApp,
+	"internal/api/handlers/items.go:hasMaskedMetadataCuration": refusesGrantedApp,
+	// Called by CanViewFilePaths, which answers false for such a session first,
+	// and by canViewFilePaths for an administrator's view of another account.
+	"internal/api/handlers/items.go:accountCuratesMetadata":                          refusesGrantedApp,
 	"internal/api/middleware/permissions.go:authorizeCurator":                        operationGate,
 	"internal/api/middleware/permissions.go:RequireMarkerEdit":                       operationGate,
 	"internal/api/middleware/policy_gates.go:RequireMetadataCurationForItem":         operationGate,
@@ -87,13 +90,15 @@ var accountPermissionReaders = map[string]string{
 	"internal/apiv2/admin_users.go:adminUserFromView":                                adminView,
 	"internal/access/groups.go:ApplyGroupPolicy":                                     policyResolution,
 	"internal/access/groups.go:WiderThan":                                            policyResolution,
-	"internal/auditmutation/mutation.go:UserValues":                                  auditRecord,
-	"internal/backup/restoreset_users.go:access":                                     restore,
-	"internal/backup/restoreset_users.go:effectivePolicyOf":                          restore,
-	"internal/backup/restoreset_users.go:readBackupAccounts":                         restore,
-	"internal/backup/restoreset_users.go:user":                                       restore,
-	"internal/backup/restoreset_users.go:validateAccountEntry":                       restore,
-	"internal/backup/users_apply.go:restoredAccount":                                 restore,
+	// Keeps the account's permissions with the policy it resolved for the request.
+	"internal/access/resolver.go:Resolve":                      policyResolution,
+	"internal/auditmutation/mutation.go:UserValues":            auditRecord,
+	"internal/backup/restoreset_users.go:access":               restore,
+	"internal/backup/restoreset_users.go:effectivePolicyOf":    restore,
+	"internal/backup/restoreset_users.go:readBackupAccounts":   restore,
+	"internal/backup/restoreset_users.go:user":                 restore,
+	"internal/backup/restoreset_users.go:validateAccountEntry": restore,
+	"internal/backup/users_apply.go:restoredAccount":           restore,
 }
 
 func TestEveryAccountPermissionReaderIsListed(t *testing.T) {

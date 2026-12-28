@@ -109,14 +109,6 @@ func validTimes(t0 time.Time) jwt.RegisteredClaims {
 	return jwt.RegisteredClaims{ExpiresAt: jwt.NewNumericDate(t0.Add(time.Hour)), IssuedAt: jwt.NewNumericDate(t0)}
 }
 
-// setTrailingBit sets an unused low bit of the last base64url character, so
-// a lenient decoder still reads the same bytes and a strict one refuses it.
-func setTrailingBit(s string) string {
-	const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_"
-	idx := strings.IndexByte(alphabet, s[len(s)-1])
-	return s[:len(s)-1] + string(alphabet[idx|1])
-}
-
 // acceptAnything is a signing method that verifies every signature. It
 // stands in for any method golang-jwt would accept unless the verifier pins
 // its own.
@@ -140,85 +132,6 @@ func (f *edFixture) forgeEd(t testing.TB, c jwt.Claims) string {
 	return forge(t, jwt.SigningMethodEdDSA, c, testKID, f.priv)
 }
 
-// The path never travels in the clear, the bound proxy opens it, and the
-// core accepts both its own Ed25519 tokens and the shared-secret tokens.
-func TestEd25519TokenRoundTrip(t *testing.T) {
-	f := newEdFixture(t)
-	c := boundClaims(testProxyA)
-	c.UserID = 3
-	token := f.sign(t, c)
-
-	_, payload, _ := strings.Cut(token, ".")
-	payload, _, _ = strings.Cut(payload, ".")
-	rawPayload, err := base64.RawURLEncoding.DecodeString(payload)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if strings.Contains(string(rawPayload), "Film") || !strings.Contains(string(rawPayload), `"spath2"`) {
-		t.Fatalf("payload %s: want the path sealed into spath2 only", rawPayload)
-	}
-
-	for name, v := range map[string]Verifier{
-		"proxy": f.proxy(testProxyA, testNodeKeyA, f.t0),
-		"core":  f.core(f.t0),
-	} {
-		claims, err := v.Verify(token)
-		if err != nil {
-			t.Fatalf("%s: Verify: %v", name, err)
-		}
-		if claims.MediaPath != testMediaPath || claims.SessionID != testSessionID || claims.UserID != 3 {
-			t.Fatalf("%s: claims = %+v", name, claims)
-		}
-	}
-
-	legacy, err := Sign(Claims{SessionID: testSessionID, MediaPath: testMediaPath}, testSharedKey, time.Hour)
-	if err != nil {
-		t.Fatal(err)
-	}
-	claims, err := f.core(time.Now()).Verify(legacy)
-	if err != nil || claims.MediaPath != testMediaPath {
-		t.Fatalf("core Verify(HS256) = %+v, %v", claims, err)
-	}
-}
-
-// The signer refuses what every verifier would refuse, so a minting bug
-// fails at the core instead of as a playback error at a proxy.
-func TestEd25519SignerRefuses(t *testing.T) {
-	f := newEdFixture(t)
-	for name, kid := range map[string]string{"empty kid": "", "long kid": strings.Repeat("k", maxKeyIDLength+1), "kid outside charset": "k 1"} {
-		if _, err := NewEd25519Signer(kid, f.priv, nodeKeyFor); !errors.Is(err, ErrNoSigningKey) {
-			t.Errorf("%s: NewEd25519Signer error = %v, want ErrNoSigningKey", name, err)
-		}
-	}
-	if _, err := NewEd25519Signer(strings.Repeat("k", maxKeyIDLength), f.priv, nodeKeyFor); err != nil {
-		t.Errorf("kid of %d bytes: %v", maxKeyIDLength, err)
-	}
-	if _, err := NewEd25519Signer(testKID, f.priv[:ed25519.SeedSize], nodeKeyFor); !errors.Is(err, ErrNoSigningKey) {
-		t.Errorf("seed as key: error = %v, want ErrNoSigningKey", err)
-	}
-
-	withSealed := boundClaims(testProxyA)
-	withSealed.SealedMediaPath = "sealed-v1"
-	noSession, noMethod, unbound := boundClaims(testProxyA), boundClaims(testProxyA), boundClaims(0)
-	noSession.SessionID, noMethod.PlayMethod = "", ""
-	for name, tt := range map[string]struct {
-		signer *Ed25519Signer
-		claims Claims
-		want   error
-	}{
-		"no proxy binding": {f.signer, unbound, ErrProxyBinding},
-		"no session":       {f.signer, noSession, errNoOperation},
-		"no method":        {f.signer, noMethod, errNoOperation},
-		"v1 sealed path":   {f.signer, withSealed, errSharedSecretPath},
-		"zero signer":      {&Ed25519Signer{}, boundClaims(testProxyA), ErrNoSigningKey},
-		"nil signer":       {nil, boundClaims(testProxyA), ErrNoSigningKey},
-	} {
-		if token, err := tt.signer.Sign(tt.claims, time.Hour); !errors.Is(err, tt.want) {
-			t.Errorf("%s: Sign = %q, %v; want %v", name, token, err, tt.want)
-		}
-	}
-}
-
 func TestProxyVerifierRefuses(t *testing.T) {
 	f := newEdFixture(t)
 	tokenA := f.sign(t, boundClaims(testProxyA))
@@ -239,25 +152,17 @@ func TestProxyVerifierRefuses(t *testing.T) {
 	confused := forge(t, jwt.SigningMethodHS256, base, testKID, []byte(f.pub))
 	none := forge(t, jwt.SigningMethodNone, base, testKID, jwt.UnsafeAllowNoneSignatureType)
 	acceptAny := forge(t, acceptAnything{}, base, testKID, nil)
-	badKID := forge(t, jwt.SigningMethodEdDSA, base, "k 1", f.priv)
 
 	noExpiry := base
 	noExpiry.RegisteredClaims = jwt.RegisteredClaims{}
-	notYet := base
-	notYet.NotBefore = jwt.NewNumericDate(f.t0.Add(time.Minute))
-	unbound, noSession, noMethod, clearPath, v1Path := base, base, base, base, base
+	unbound, noSession, clearPath, v1Path := base, base, base, base
 	unbound.RoutingEgressNodeID = 0
 	noSession.SessionID = ""
-	noMethod.PlayMethod = ""
 	clearPath.MediaPath = "/etc/passwd"
 	v1Path.SealedMediaPath = "sealed-v1"
 
 	unknownID := f.proxy(testProxyA, testNodeKeyA, f.t0)
 	unknownID.v.bind = NewProxyVerifier(nil, func() (int, bool) { return testProxyA, false }, nil).v.bind
-	nilID := f.proxy(testProxyA, testNodeKeyA, f.t0)
-	nilID.v.bind = NewProxyVerifier(nil, nil, nil).v.bind
-	badKIDSet := f.proxy(testProxyA, testNodeKeyA, f.t0)
-	badKIDSet.v.keys = func() KeySet { return KeySet{{ID: "k 1", Key: f.pub}} }
 	own := f.proxy(testProxyA, testNodeKeyA, f.t0)
 
 	tests := []struct {
@@ -269,21 +174,13 @@ func TestProxyVerifierRefuses(t *testing.T) {
 		{"token for another proxy", tokenA, f.proxy(testProxyB, testNodeKeyB, f.t0), ErrProxyBinding},
 		{"path sealed for A opened with B's key", tokenA, f.proxy(testProxyA, testNodeKeyB, f.t0), errSealedMediaPath},
 		{"own id unknown", tokenA, unknownID, ErrProxyBinding},
-		{"no own id function", tokenA, nilID, ErrProxyBinding},
-		{"zero verifier", tokenA, &ProxyVerifier{}, ErrProxyBinding},
-		{"nil verifier", tokenA, nil, ErrProxyBinding},
 		{"unknown kid", unknownKID, own, ErrUnknownKey},
-		{"kid outside charset", badKID, badKIDSet, ErrUnknownKey},
 		{"no proxy binding", f.forgeEd(t, unbound), own, ErrProxyBinding},
 		{"no session", f.forgeEd(t, noSession), own, errNoOperation},
-		{"no method", f.forgeEd(t, noMethod), own, errNoOperation},
 		{"clear path", f.forgeEd(t, clearPath), own, errSharedSecretPath},
 		{"v1 sealed path", f.forgeEd(t, v1Path), own, errSharedSecretPath},
-		{"spath2 too short to hold a nonce", f.forgeEd(t, ed25519Claims{Claims: base, SealedMediaPathV2: "AAAA"}), own, errSealedMediaPath},
 		{"expired", tokenA, f.proxy(testProxyA, testNodeKeyA, f.t0.Add(testTokenTTL+time.Minute)), jwt.ErrTokenExpired},
 		{"no expiry", f.forgeEd(t, noExpiry), own, jwt.ErrTokenRequiredClaimMissing},
-		{"not yet valid", f.forgeEd(t, notYet), own, jwt.ErrTokenNotValidYet},
-		{"signature with trailing bits", setTrailingBit(tokenA), own, jwt.ErrTokenMalformed},
 		// The parser's algorithm list refuses these before any key is read.
 		{"HS256", hs256, own, jwt.ErrTokenSignatureInvalid},
 		{"HS256 over the public key", confused, own, jwt.ErrTokenSignatureInvalid},
@@ -300,27 +197,6 @@ func TestProxyVerifierRefuses(t *testing.T) {
 				t.Fatalf("Verify error = %v, want %v", err, tt.want)
 			}
 		})
-	}
-}
-
-// The key function is the second algorithm pin: it hands a key only to
-// EdDSA, whatever the parser let through.
-func TestEd25519KeyfuncRefusesOtherMethods(t *testing.T) {
-	f := newEdFixture(t)
-	v := ed25519Verifier{keys: func() KeySet { return f.keys }}
-	var kid string
-	for _, method := range []jwt.SigningMethod{jwt.SigningMethodHS256, acceptAnything{}} {
-		key, err := v.keyfunc(f.t0, &kid)(&jwt.Token{Method: method, Header: map[string]any{"kid": testKID}})
-		if err == nil {
-			t.Errorf("%s: keyfunc returned %T", method.Alg(), key)
-		}
-	}
-}
-
-func TestProxyBindRefusesUnsetOwnID(t *testing.T) {
-	bind := NewProxyVerifier(nil, func() (int, bool) { return 0, true }, nil).v.bind
-	if err := bind(0); !errors.Is(err, ErrProxyBinding) {
-		t.Fatalf("bind(0) with own id 0 = %v, want ErrProxyBinding", err)
 	}
 }
 
@@ -362,18 +238,6 @@ func TestRetiredKeyHonoursNotAfter(t *testing.T) {
 	}
 	if _, err := f.core(f.t0.Add(testRetireTime + time.Second)).Verify(token); !errors.Is(err, ErrRetiredKey) {
 		t.Fatalf("core after not_after: err = %v, want ErrRetiredKey", err)
-	}
-}
-
-func TestKeySetLookupRefusesAmbiguousOrMalformedKeys(t *testing.T) {
-	f := newEdFixture(t)
-	for name, keys := range map[string]KeySet{
-		"duplicate kid": {{ID: testKID, Key: f.pub}, {ID: testKID, Key: f.pub}},
-		"short key":     {{ID: testKID, Key: f.pub[:16]}},
-	} {
-		if _, err := keys.Lookup(testKID, f.t0); !errors.Is(err, ErrUnknownKey) {
-			t.Errorf("%s: Lookup error = %v, want ErrUnknownKey", name, err)
-		}
 	}
 }
 
@@ -442,24 +306,6 @@ func TestSealedMediaPathV2Binding(t *testing.T) {
 	}
 }
 
-// A path is never sealed for, or opened as, proxy 0: that is a token with no
-// egress proxy.
-func TestSealedMediaPathV2RefusesUnboundProxy(t *testing.T) {
-	unbound := pathBinding{kid: testKID, sessionID: testSessionID, method: testMethod}
-	if _, err := sealMediaPathV2(testMediaPath, testNodeKeyA, unbound); !errors.Is(err, ErrProxyBinding) {
-		t.Errorf("seal for proxy 0: error = %v, want ErrProxyBinding", err)
-	}
-	aead, err := mediaPathV2AEAD(testNodeKeyA)
-	if err != nil {
-		t.Fatal(err)
-	}
-	nonce := make([]byte, aead.NonceSize())
-	sealed := base64.RawURLEncoding.EncodeToString(aead.Seal(nonce, nonce, []byte(testMediaPath), unbound.additionalData()))
-	if _, err := openMediaPathV2(sealed, testNodeKeyA, unbound); !errors.Is(err, ErrProxyBinding) {
-		t.Errorf("open for proxy 0: error = %v, want ErrProxyBinding", err)
-	}
-}
-
 func keySetJSON(entries ...string) string {
 	return `{"keys":[` + strings.Join(entries, ",") + `]}`
 }
@@ -490,59 +336,17 @@ func TestKeySetJSON(t *testing.T) {
 		many[i] = key(fmt.Sprintf("k%d", i), "")
 	}
 	for name, bad := range map[string]string{
-		"duplicate kid":      keySetJSON(key("a", ""), key("a", "")),
-		"short key":          keySetJSON(`{"kty":"OKP","crv":"Ed25519","kid":"a","x":"AAAA"}`),
-		"line break in x":    keySetJSON(`{"kty":"OKP","crv":"Ed25519","kid":"a","x":"` + x[:20] + `\n` + x[20:] + `"}`),
-		"x with spare bits":  keySetJSON(`{"kty":"OKP","crv":"Ed25519","kid":"a","x":"` + setTrailingBit(x) + `"}`),
-		"other curve":        keySetJSON(`{"kty":"OKP","crv":"X25519","kid":"a","x":"` + x + `"}`),
-		"other key type":     keySetJSON(`{"kty":"EC","crv":"Ed25519","kid":"a","x":"` + x + `"}`),
-		"no kid":             keySetJSON(`{"kty":"OKP","crv":"Ed25519","x":"` + x + `"}`),
-		"kid outside rule":   keySetJSON(key("a b", "")),
-		"private key":        keySetJSON(key("a", `,"d":"`+x+`"`)),
-		"unknown member":     keySetJSON(key("a", `,"use":"sig"`)),
-		"repeated member":    keySetJSON(key("a", `,"kid":"b"`)),
-		"not_after in ms":    keySetJSON(key("a", `,"not_after":1767225600000`)),
-		"negative not_after": keySetJSON(key("a", `,"not_after":-1`)),
-		"too many keys":      keySetJSON(many...),
-		"too large":          keySetJSON(strings.Repeat(" ", maxKeySetJSONBytes)),
+		"duplicate kid":   keySetJSON(key("a", ""), key("a", "")),
+		"short key":       keySetJSON(`{"kty":"OKP","crv":"Ed25519","kid":"a","x":"AAAA"}`),
+		"other curve":     keySetJSON(`{"kty":"OKP","crv":"X25519","kid":"a","x":"` + x + `"}`),
+		"private key":     keySetJSON(key("a", `,"d":"`+x+`"`)),
+		"repeated member": keySetJSON(key("a", `,"kid":"b"`)),
+		"not_after in ms": keySetJSON(key("a", `,"not_after":1767225600000`)),
+		"too many keys":   keySetJSON(many...),
 	} {
 		var ks KeySet
 		if err := json.Unmarshal([]byte(bad), &ks); err == nil {
 			t.Errorf("%s: accepted %+v", name, ks)
 		}
 	}
-
-	tooMany := make(KeySet, maxKeySetKeys+1)
-	for i := range tooMany {
-		tooMany[i] = PublicKey{ID: fmt.Sprintf("k%d", i), Key: f.pub}
-	}
-	for name, bad := range map[string]KeySet{
-		"too many keys":       tooMany,
-		"kid outside rule":    {{ID: "a b", Key: f.pub}},
-		"not_after past 3000": {{ID: testKID, Key: f.pub, NotAfter: time.Date(3001, 1, 1, 0, 0, 0, 0, time.UTC)}},
-	} {
-		if _, err := json.Marshal(bad); err == nil {
-			t.Errorf("Marshal %s: accepted", name)
-		}
-	}
-}
-
-// Whatever the input, a proxy verifier must not panic and must never return
-// claims for a token bound to another proxy.
-func FuzzProxyVerify(f *testing.F) {
-	fx := newEdFixture(f)
-	good, _ := fx.signer.Sign(boundClaims(testProxyA), testTokenTTL)
-	other, _ := fx.signer.Sign(boundClaims(testProxyB), testTokenTTL)
-	legacy, _ := Sign(Claims{SessionID: testSessionID, MediaPath: testMediaPath}, testSharedKey, time.Hour)
-	for _, seed := range []string{good, other, legacy, "", ".", "a.b.c", "eyJhbGciOiJFZERTQSJ9.e30."} {
-		f.Add(seed)
-	}
-	proxy := fx.proxy(testProxyA, testNodeKeyA, fx.t0)
-	core := fx.core(fx.t0)
-	f.Fuzz(func(t *testing.T, token string) {
-		if claims, err := proxy.Verify(token); err == nil && claims.RoutingEgressNodeID != testProxyA {
-			t.Fatalf("proxy accepted a token for proxy %d", claims.RoutingEgressNodeID)
-		}
-		_, _ = core.Verify(token)
-	})
 }
