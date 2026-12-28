@@ -259,3 +259,23 @@ func TestAGuideIDOnlyAStrayResemblesIsShared(t *testing.T) {
 		}
 	}
 }
+
+// Looking up one channel should not build two temporary strings for every
+// other channel in a guide. Use names with words and no channel numbers.
+func TestGuideSuggestionAllocationBudget(t *testing.T) {
+	channels := []GuideChannel{{Key: "harbor", DisplayNames: []string{"Harbor Music"}}}
+	for i := range 256 {
+		key := fmt.Sprintf("station%d", i)
+		channels = append(channels, GuideChannel{Key: key, DisplayNames: []string{"River Valley " + key}})
+	}
+	guide := NewGuideNames("guide", channels)
+	allocs := testing.AllocsPerRun(10, func() {
+		got := SuggestGuideChannels(SuggestionFor{Name: "Harbor Music HD"}, 5, guide)
+		if len(got) != 1 || got[0].ChannelKey != "harbor" || got[0].Reason != GuideSuggestedBySimilarName {
+			t.Fatalf("unexpected guide suggestions %v", got)
+		}
+	})
+	if allocs > 80 {
+		t.Fatalf("one guide lookup allocated %.0f times, want at most 80", allocs)
+	}
+}
