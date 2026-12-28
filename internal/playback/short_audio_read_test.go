@@ -679,13 +679,13 @@ func testSwapAtRestart(t *testing.T, when string) {
 }
 
 func TestPendingAudioRetryRejectsSwappedDirectory(t *testing.T) {
-	for _, route := range []string{"ordinary", "Vulkan queue", "registered", "during launch"} {
+	for _, route := range []string{"ordinary", "Vulkan queue", "registered", "during launch", "dropped Vulkan queue", "dropped registered"} {
 		t.Run(route, func(t *testing.T) {
 			ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
 			defer cancel()
 			opts := shortAudioMovie(ctx, t)
 			opts.FastStart = true
-			if route == "Vulkan queue" {
+			if route == "Vulkan queue" || route == "dropped Vulkan queue" {
 				opts.TargetCodecVideo = transcodeCodecHEVC
 			}
 			padded, revision := initialShortAudio(ctx, opts)
@@ -695,9 +695,14 @@ func TestPendingAudioRetryRejectsSwappedDirectory(t *testing.T) {
 			first := fakeStartupSession(t, padded, opts.OutputDir, false, true)
 			first.audioSourceRevision = revision
 			first.shortAudioRead = newShortAudioRead(padded, opts.OutputDir)
-			producedRun(0, 1, time.Second, 0)(t, opts.OutputDir, time.Now())
-			// The media is ready but the padded run has not verified its
-			// audio. Replace the containing directory before the retry.
+			if route == "dropped Vulkan queue" || route == "dropped registered" {
+				first.running = false
+				first.shortAudioRead.dropped = true
+			} else {
+				producedRun(0, 1, time.Second, 0)(t, opts.OutputDir, time.Now())
+			}
+			// Replace the directory before retrying a dropped read or
+			// a run with ready media that has yet to verify the audio.
 			dir := filepath.Dir(opts.InputPath)
 			if err := os.Mkdir(dir+".new", 0o700); err != nil {
 				t.Fatal(err)
@@ -721,9 +726,9 @@ func TestPendingAudioRetryRejectsSwappedDirectory(t *testing.T) {
 			var retry *TranscodeSession
 			var err error
 			switch route {
-			case "Vulkan queue":
+			case "Vulkan queue", "dropped Vulkan queue":
 				retry, err = startup.waitVulkan(ctx, first, opts, deadline)
-			case "registered":
+			case "registered", "dropped registered":
 				m := NewTranscodeManager()
 				if !m.RegisterTranscodeSession("play", first) {
 					t.Fatal("register fixture")

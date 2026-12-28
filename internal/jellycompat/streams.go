@@ -3654,6 +3654,11 @@ func (h *PlaybackHandler) ensureTranscodeSessionWithToneMapMode(
 				}
 				return nil, readyErr
 			}
+			if transcodeSession.StartupSuperseded() {
+				// A seek kept the registered pointer but owns the encoder now.
+				replaceUnlock()
+				break
+			}
 			if !h.tm.CloseTranscodeSessionIf(upstreamSessionID, transcodeSession, "") {
 				replaceUnlock()
 				return nil, playback.ErrSessionSuperseded
@@ -3823,6 +3828,10 @@ func (h *PlaybackHandler) awaitCompatAutoTranscode(
 				return nil, nil, errHDRTranscodeUnsupported
 			}
 			return nil, nil, readyErr
+		}
+		if transcodeSession.StartupSuperseded() {
+			replaceUnlock()
+			return transcodeSession, nil, nil
 		}
 		if !h.tm.CloseTranscodeSessionIf(upstreamSessionID, transcodeSession, "") {
 			replaceUnlock()

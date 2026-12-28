@@ -74,6 +74,15 @@ func (e *TranscodeStartupError) Error() string {
 
 func (e *TranscodeStartupError) Unwrap() error { return e.Err }
 
+func unsafeStartupRetry(err error) bool {
+	failure, ok := errors.AsType[*TranscodeStartupError](err)
+	return ok && failure.RetryUnsafe
+}
+
+func startupSourceChanged(err error) bool {
+	return errors.Is(err, errAudioSourceChanged) || errors.Is(err, tonemap.ErrSourceRevisionChanged)
+}
+
 // StartReadyTranscode starts FFmpeg for a fresh generation and returns only
 // after its first playable manifest. When FFmpeg exits before that manifest,
 // an enabled pipeline moves to its next safer path, and a disabled one takes
@@ -132,6 +141,10 @@ func startReconstructOnce(ctx context.Context, opts TranscodeOpts, startup Trans
 	detached := context.WithoutCancel(ctx)
 	deadline := time.Now().Add(startup.timeout())
 	_, waitErr := session.WaitForGenerationManifestContext(detached, startup.timeout())
+	if unsafeStartupRetry(waitErr) {
+		_ = session.Close()
+		return nil, waitErr
+	}
 	decodeRetry := session.DecodeRetryPipeline(opts, waitErr)
 	if !decodeRetry.Enabled() {
 		return session, nil
@@ -240,6 +253,10 @@ func runTranscodeStartup(ctx context.Context, pipeline *AutoTranscodePipeline, s
 			if session == nil {
 				return nil, err
 			}
+		}
+		if unsafeStartupRetry(err) {
+			_ = session.Close()
+			return nil, err
 		}
 		if retry {
 			if closeErr := session.Close(); closeErr != nil {
@@ -379,15 +396,31 @@ func (startup TranscodeStartup) startWithoutPadding(ctx context.Context, session
 // another viewer's startup. A nil session means the launch failed.
 func (m *TranscodeManager) WaitForRegisteredManifest(id string, session *TranscodeSession, deadline time.Time) (*TranscodeSession, error) {
 	_, err := session.waitForStartupManifest(context.Background(), deadline)
-	if !errors.Is(err, errStartupAudioPending) {
-		return session, err
+	if errors.Is(err, errStartupAudioPending) {
+		session, err = m.retryRegisteredAudio(id, session, deadline)
+		if err != nil {
+			return session, err
+		}
+		_, err = session.WaitForGenerationManifest(max(0, time.Until(deadline)))
 	}
-	session, err = m.retryRegisteredAudio(id, session, deadline)
-	if err != nil {
-		return session, err
+	if unsafeStartupRetry(err) {
+		unlock := m.LockSessionLifecycle(id)
+		defer unlock()
+		if !session.StartupSuperseded() && m.CloseTranscodeSessionIf(id, session, "") {
+			return nil, err
+		}
+		// Let the handler check and adopt the successor under its lock.
+		return session, ErrSessionSuperseded
 	}
-	_, err = session.WaitForGenerationManifest(max(0, time.Until(deadline)))
 	return session, err
+}
+
+// StartupSuperseded reports whether a restart took over this same session.
+// Call under the lifecycle lock before closing a failed registered start.
+func (s *TranscodeSession) StartupSuperseded() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.startupSuperseded
 }
 
 // Keep both readiness waits outside the lifecycle lock. Recheck ownership
@@ -452,7 +485,27 @@ func (s *TranscodeSession) waitForStartupManifest(ctx context.Context, deadline 
 	remaining := max(0, time.Until(deadline))
 	// Keep the last third for an unpadded start only if the files
 	// are ready and their audio is still unverified.
-	return s.waitForManifest(ctx, remaining, true, deadline.Add(-remaining/3))
+	return s.waitForGenerationManifest(ctx, remaining, deadline.Add(-remaining/3))
+}
+
+func (s *TranscodeSession) waitForGenerationManifest(ctx context.Context, timeout time.Duration, retryAudioAt time.Time) ([]byte, error) {
+	manifest, err := s.waitForManifest(ctx, timeout, true, retryAudioAt)
+	if err == nil || errors.Is(err, context.Canceled) {
+		return manifest, err
+	}
+	// Validation can finish between a manifest read and the check for
+	// another attempt. Don't fall back from a generic encoder error if
+	// the file changed or the deadline beat the validation result.
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if startupSourceChanged(s.waitErr) {
+		return nil, &TranscodeStartupError{Err: s.waitErr, FailedDevice: s.opts.HWDevice, RetryUnsafe: true}
+	}
+	if !s.running && s.audioSourceRevision != "" && s.shortAudioRead.isRetried() &&
+		(errors.Is(err, context.DeadlineExceeded) || errors.Is(err, ErrManifestNotReady)) {
+		return nil, &TranscodeStartupError{Err: err, FailedDevice: s.opts.HWDevice, RetryUnsafe: true}
+	}
+	return nil, err
 }
 
 // hardwareDecodeUnsupportedMarkers are FFmpeg startup errors that mean the

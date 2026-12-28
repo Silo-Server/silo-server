@@ -100,12 +100,19 @@ func TestCompatRegisteredStartupRetriesPendingAudio(t *testing.T) {
 	old := compatManifestStartupTimeout
 	compatManifestStartupTimeout = 3 * time.Second
 	t.Cleanup(func() { compatManifestStartupTimeout = old })
-	for _, route := range []string{"auto", "software tone map"} {
+	for _, route := range []string{"auto", "software tone map", "seek during tone map"} {
 		t.Run(route, func(t *testing.T) {
 			bin := t.TempDir()
 			encoder := `#!/bin/sh
 set -e
 case " $* " in *" -f hls "*) ;; *) exit 0 ;; esac
+case " $* " in
+  *" -start_number 3 "*)
+    touch "$0.seek"
+    while [ ! -e "$0.release" ]; do sleep 0.02; done
+    cp "$0.playlist" seg_00003.ts
+    exit 0 ;;
+esac
 case "$*" in
   *"[aout]"*) touch "$0.padded" ;;
   *) touch "$0.plain" ;;
@@ -117,6 +124,10 @@ cp "$0.playlist" stream.m3u8
 			probe := `#!/bin/sh
 case "$*" in
 *compact*)
+	if [ -e "$0.release" ]; then
+		echo "packet|stream_index=0|pts_time=3600|duration_time=0.04"
+		exit 0
+	fi
 	touch "$0.checking"
 	while true; do
 		echo "packet|stream_index=0|pts_time=12|duration_time=0.04"
@@ -133,7 +144,7 @@ echo '{"format":{"start_time":"0"},"streams":[{"index":0,"codec_type":"video","c
 			}
 			path := filepath.Join(bin, "ffmpeg")
 			h, source := newAutoCompatLocalHandler(t, path)
-			if route == "software tone map" {
+			if route != "auto" {
 				h, _, _, _, source = newManifestToneMapFailoverHandler(t, "", true)
 				h.HWAccel, h.FFmpegPath, h.TranscodeDir = playback.HWAccelNone, path, t.TempDir()
 				h.compatToneMapProbe = func(context.Context, string, string, string) (tonemap.ProbeResult, error) {
@@ -145,6 +156,10 @@ echo '{"format":{"start_time":"0"},"streams":[{"index":0,"codec_type":"video","c
 					h.tm.CloseTranscodeSessionIf("upstream-1", live, "")
 				}
 			}()
+			if route == "seek during tone map" {
+				checkCompatSeekDuringStartup(t, h, source, bin)
+				return
+			}
 			s, err := h.ensureTranscodeSession(t.Context(), "play-1", "upstream-1", source)
 			for _, name := range []string{"ffmpeg.padded", "ffprobe.checking", "ffmpeg.plain"} {
 				if _, statErr := os.Stat(filepath.Join(bin, name)); statErr != nil {
@@ -161,6 +176,68 @@ echo '{"format":{"start_time":"0"},"streams":[{"index":0,"codec_type":"video","c
 			_ = lease.Close()
 		})
 	}
+}
+
+// Hold the seek's encoder until the first generation has spent its entire
+// startup budget. The pointer in the manager stays the same across a seek.
+func checkCompatSeekDuringStartup(t *testing.T, h *PlaybackHandler, source PlaybackMediaSource, bin string) {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(t.Context(), 12*time.Second)
+	defer cancel()
+	type result struct {
+		s   *playback.TranscodeSession
+		err error
+	}
+	ready := make(chan result, 1)
+	go func() {
+		s, err := h.ensureTranscodeSession(ctx, "play-1", "upstream-1", source)
+		ready <- result{s, err}
+	}()
+	for {
+		if _, err := os.Stat(filepath.Join(bin, "ffprobe.checking")); err == nil {
+			break
+		}
+		select {
+		case <-ctx.Done():
+			t.Fatal(ctx.Err())
+		case got := <-ready:
+			t.Fatalf("startup finished before the audio check: %v", got.err)
+		case <-time.After(10 * time.Millisecond):
+		}
+	}
+	s := h.tm.GetTranscodeSession("upstream-1")
+	if s == nil {
+		t.Fatal("no registered startup")
+	}
+	if err := h.tm.RestartSessionLocked(ctx, "upstream-1", s, 6, 3); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-ctx.Done():
+		t.Fatal(ctx.Err())
+	case got := <-ready:
+		if got.err != nil || got.s != s || h.tm.GetTranscodeSession("upstream-1") != s || !s.IsRunning() {
+			t.Fatalf("the first startup deadline closed the seek: %v", got.err)
+		}
+	}
+	if _, err := os.Stat(filepath.Join(bin, "ffmpeg.seek")); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"ffprobe.release", "ffmpeg.release"} {
+		if err := os.WriteFile(filepath.Join(bin, name), nil, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	select {
+	case <-ctx.Done():
+		t.Fatal(ctx.Err())
+	case <-s.Done():
+	}
+	lease, err := s.OpenSegment("seg_00003.ts")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = lease.Close()
 }
 
 // A reused output directory still holds an earlier generation's manifest and

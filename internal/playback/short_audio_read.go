@@ -579,6 +579,11 @@ func (s *TranscodeSession) retryDroppedStart(ctx context.Context) bool {
 		slog.WarnContext(ctx, "transcode not started again", "component", "playback", "playback_session_id", opts.LogSessionID(), "error", err)
 		s.mu.Lock()
 		if s.shortAudioRead == read {
+			// Validation can fail before restart touches the process state.
+			// Preserve its cause for the startup waiter choosing a fallback.
+			if startupSourceChanged(err) {
+				s.waitErr = err
+			}
 			s.shortAudioRead = nil // ends the callers' wait
 		}
 		s.mu.Unlock()

@@ -449,6 +449,9 @@ type TranscodeSession struct {
 	parsedPlaylist       atomic.Pointer[parsedManifest]
 	segmentGeneration    uint64
 	segmentIncarnation   string
+	// A seek takes ownership from the registered startup waiter. Retrying
+	// a dropped read at the original position is still part of startup.
+	startupSuperseded bool
 	// segmentAudioRecipe is the audioRecipeKey of the run that owns the
 	// segments on disk. It is separate from opts because an audio switch
 	// changes opts before it restarts FFmpeg. StartTranscode sets it, then only
@@ -4845,7 +4848,7 @@ func (s *TranscodeSession) WaitForGenerationManifest(timeout time.Duration) ([]b
 // WaitForGenerationManifestContext is WaitForGenerationManifest that also
 // returns ctx.Err() as soon as ctx ends. It does not stop FFmpeg.
 func (s *TranscodeSession) WaitForGenerationManifestContext(ctx context.Context, timeout time.Duration) ([]byte, error) {
-	return s.waitForManifest(ctx, timeout, true, time.Time{})
+	return s.waitForGenerationManifest(ctx, timeout, time.Time{})
 }
 
 func (s *TranscodeSession) waitForManifest(ctx context.Context, timeout time.Duration, currentGeneration bool, retryAudioAt time.Time) ([]byte, error) {
@@ -6844,6 +6847,9 @@ func (s *TranscodeSession) restart(
 	// this restart, which began with the old ones: keep the switch's.
 	latest := s.opts
 	s.opts = opts
+	if dropped == nil || startSegment != previousOpts.StartSegmentNumber || seekSeconds != previousOpts.SeekSeconds {
+		s.startupSuperseded = true
+	}
 	s.opts.AudioTrackIndex = latest.AudioTrackIndex
 	s.opts.RequireAudioTrack = latest.RequireAudioTrack
 	s.opts.SourceAudioChannels = latest.SourceAudioChannels

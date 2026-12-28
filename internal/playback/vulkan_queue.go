@@ -104,7 +104,7 @@ func (startup TranscodeStartup) waitVulkan(ctx context.Context, session *Transco
 		// Spending the hardware deadline rules out another hardware start.
 		// The caller can still fall back to a software tone map, as it does
 		// for the ordinary renderer.
-		failure.RetryUnsafe = ctx.Err() != nil
+		failure.RetryUnsafe = ctx.Err() != nil || unsafeStartupRetry(err)
 		if !time.Now().Before(deadline) {
 			failure.HardwareRetryUsed = true
 		}
