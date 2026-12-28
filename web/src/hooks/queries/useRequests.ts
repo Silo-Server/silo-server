@@ -117,7 +117,7 @@ export function useRequestsPerson(): string | null {
   return personId(auth?.user ?? null, auth?.profile ?? null);
 }
 
-const statusReadAttempts = new WeakMap<Query, number>();
+const statusReadCompletions = new WeakMap<Query, number>();
 
 export function useRequestFeatureStatus(
   options: { enabled?: boolean; refetchOnMount?: boolean; refetchOnWindowFocus?: boolean } = {},
@@ -133,7 +133,9 @@ export function useRequestFeatureStatus(
       try {
         return { ...(await v2("GET /api/v2/requests/status", { signal })), readOrder };
       } finally {
-        if (query && !signal.aborted) statusReadAttempts.set(query, readOrder);
+        if (query && !signal.aborted) {
+          statusReadCompletions.set(query, nextRequestPolicyOrder(client));
+        }
       }
     },
     staleTime: REQUESTS_STALE_TIME,
@@ -151,9 +153,9 @@ export function useConfirmRequestsPolicy(
   useEffect(() => {
     if (observationOrder === undefined || fetchStatus !== "idle") return;
     const query = client.getQueryCache().find({ queryKey: requestKeys.statusFor(person) });
-    // Share the attempt across observers, including when it fails or the
-    // conflict remains after the answer. Later observations can check again.
-    if (query && (statusReadAttempts.get(query) ?? 0) < observationOrder) {
+    // A check that was already running can finish after the observation.
+    // Share that completion across observers, even when the check fails.
+    if (query && (statusReadCompletions.get(query) ?? 0) < observationOrder) {
       void refetch({ cancelRefetch: false });
     }
   }, [client, fetchStatus, observationOrder, person, refetch]);

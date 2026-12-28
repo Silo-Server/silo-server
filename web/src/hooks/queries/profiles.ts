@@ -73,6 +73,8 @@ export interface ProfileList {
     string,
     { blockOrder?: number; blockObservedOrder?: number; allowedOrder?: number }
   >;
+  /** Latest successful local save started for each profile in this cache. */
+  profileSaveOrders?: Record<string, number>;
   avatar_upload_enabled: boolean;
   /**
    * Whether the server accepts and enforces `max_advisory_age`. The profile
@@ -209,7 +211,7 @@ function rememberRequestPolicy(
       // Conversely, status may have seen a block that the list missed.
       requestPolicy[profile.id] = {
         blockOrder: prior?.blockOrder,
-        allowedOrder: changed ? order : prior?.allowedOrder,
+        allowedOrder: changed ? observedOrder : prior?.allowedOrder,
       };
     }
     return profile;
@@ -224,17 +226,28 @@ async function readHouseholdProfiles(
   const order = nextRequestPolicyOrder(client);
   const list = await listProfiles(signal);
   const previous = client.getQueryData<ProfileList>(profileKeys.list());
-  return rememberRequestPolicy(list, previous, order, nextRequestPolicyOrder(client));
+  return rememberRequestPolicy(
+    { ...list, profileSaveOrders: previous?.profileSaveOrders },
+    previous,
+    order,
+    nextRequestPolicyOrder(client),
+  );
 }
 
 export function cacheHouseholdProfile(
   client: QueryClient,
   updated: Profile,
+  saveOrder: number,
   confirmedBlock = false,
 ): void {
   const current = client.getQueryData<ProfileList>(profileKeys.list());
   const existing = current?.profiles.find((profile) => profile.id === updated.id);
-  if (existing && Date.parse(existing.updated_at) > Date.parse(updated.updated_at)) return;
+  const previousSave = current?.profileSaveOrders?.[updated.id] ?? 0;
+  const cachedTime = Date.parse(existing?.updated_at ?? "");
+  const savedTime = Date.parse(updated.updated_at);
+  // Server revisions have whole-second precision. For a tie, prefer the
+  // response from the later successful save of this profile.
+  if (cachedTime > savedTime || (cachedTime === savedTime && saveOrder < previousSave)) return;
 
   cancelHouseholdProfileRead(client);
   const order = nextRequestPolicyOrder(client);
@@ -243,6 +256,10 @@ export function cacheHouseholdProfile(
     rememberRequestPolicy(
       {
         profiles: replaceProfileInList(current?.profiles, updated),
+        profileSaveOrders: {
+          ...current?.profileSaveOrders,
+          [updated.id]: Math.max(previousSave, saveOrder),
+        },
         avatar_upload_enabled: current?.avatar_upload_enabled ?? false,
         max_advisory_age_supported: current?.max_advisory_age_supported ?? false,
         require_advisory_age_supported: current?.require_advisory_age_supported ?? false,
@@ -354,12 +371,20 @@ export function useUpdateProfile() {
   const queryClient = useQueryClient();
   return useMutation({
     networkMode: PROFILE_EDIT_NETWORK_MODE,
-    onMutate: captureSessionIdentity,
+    onMutate: () => ({
+      session: captureSessionIdentity(),
+      order: nextRequestPolicyOrder(queryClient),
+    }),
     mutationFn: ({ id, body }: { id: string; body: ProfileUpdate }) =>
       v2("PATCH /api/v2/profiles/{id}", { path: { id }, body }).then(profileFromV2),
-    onSuccess: (updatedProfile, { body }, session) => {
-      if (!session || !isSessionIdentityCurrent(session)) return;
-      cacheHouseholdProfile(queryClient, updatedProfile, body.requests_allowed === false);
+    onSuccess: (updatedProfile, { body }, save) => {
+      if (!save || !isSessionIdentityCurrent(save.session)) return;
+      cacheHouseholdProfile(
+        queryClient,
+        updatedProfile,
+        save.order,
+        body.requests_allowed === false,
+      );
       toast.success(t("web.common.toast.profiles.updated"));
       queryClient.invalidateQueries({ queryKey: profileKeys.list() });
       // The edited profile may be the active one, whose request status and
@@ -378,12 +403,15 @@ export function useUploadProfileAvatar(profileContext?: ProfileRequestContextSna
   const queryClient = useQueryClient();
   return useMutation({
     networkMode: PROFILE_EDIT_NETWORK_MODE,
-    onMutate: captureSessionIdentity,
+    onMutate: () => ({
+      session: captureSessionIdentity(),
+      order: nextRequestPolicyOrder(queryClient),
+    }),
     mutationFn: ({ id, file }: { id: string; file: File }) =>
       uploadProfileAvatar(id, file, profileContext),
-    onSuccess: (updatedProfile, _variables, session) => {
-      if (!session || !isSessionIdentityCurrent(session)) return;
-      cacheHouseholdProfile(queryClient, updatedProfile);
+    onSuccess: (updatedProfile, _variables, save) => {
+      if (!save || !isSessionIdentityCurrent(save.session)) return;
+      cacheHouseholdProfile(queryClient, updatedProfile, save.order);
       toast.success(t("web.common.toast.profiles.avatarUpdated"));
       queryClient.invalidateQueries({ queryKey: profileKeys.list() });
     },

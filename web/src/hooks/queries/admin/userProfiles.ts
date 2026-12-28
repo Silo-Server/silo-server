@@ -26,6 +26,7 @@ import {
 import {
   invalidateHouseholdProfiles,
   invalidateRequestPolicy,
+  nextRequestPolicyOrder,
 } from "@/hooks/queries/requestPolicyRefresh";
 
 import { adminUsersKey } from "./users";
@@ -134,7 +135,10 @@ export function useUpdateAdminUserProfile(userId: number) {
     // and server are unchanged.
     networkMode: "always",
     retry: false,
-    onMutate: () => captureProfileMutationScope(context),
+    onMutate: () => ({
+      ...captureProfileMutationScope(context),
+      saveOrder: nextRequestPolicyOrder(client),
+    }),
     mutationFn: async ({ id, body }: { id: string; body: ProfileUpdate }): Promise<Profile> => {
       const authority = context ?? captureAdminUserAuthority();
       requireAdminUserAuthority(authority);
@@ -152,7 +156,7 @@ export function useUpdateAdminUserProfile(userId: number) {
         saved.id === original.profileId ||
         household?.profiles.some((profile) => profile.id === saved.id)
       ) {
-        cacheHouseholdProfile(client, saved, body.requests_allowed === false);
+        cacheHouseholdProfile(client, saved, original.saveOrder, body.requests_allowed === false);
       }
     },
     onError: failed("web.admin.common.userProfiles.saveFailed"),

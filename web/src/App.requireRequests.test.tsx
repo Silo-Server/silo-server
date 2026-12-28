@@ -530,6 +530,56 @@ describe("Requests while access is checked", () => {
   });
 
   it.each([
+    ["without a household observer", false, "p-1"],
+    ["after a household refresh fails", true, "p-1"],
+    ["for different profiles", false, "p-2"],
+  ])("keeps overlapping profile saves in order %s", async (_, observed, newerId) => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const wrapper = ({ children }: { children: ReactNode }) => (
+      <QueryClientProvider client={client}>{children}</QueryClientProvider>
+    );
+    if (observed) {
+      const profiles = renderHook(useProfiles, { wrapper });
+      await waitFor(() => expect(profiles.result.current.isSuccess).toBe(true));
+      hold(PROFILES).fail();
+    }
+    const operation = "PATCH /api/v2/profiles/{id}";
+    const saves = () => mocks.called.mock.calls.filter(([name]) => name === operation).length;
+    const mutation = renderHook(useUpdateProfile, { wrapper });
+    const older = hold(operation);
+    act(() => mutation.result.current.mutate({ id: "p-1", body: { requests_allowed: false } }));
+    await waitFor(() => expect(saves()).toBe(1));
+    const newer = hold(operation);
+    act(() =>
+      mutation.result.current.mutate({
+        id: newerId,
+        body: { name: "Newer name", requests_allowed: true },
+      }),
+    );
+    await waitFor(() => expect(saves()).toBe(2));
+
+    const time = "2026-12-28T00:00:00Z";
+    await act(async () => {
+      newer.answer(household(true, time, { id: newerId, name: "Newer name" }).items[0]);
+    });
+    await waitFor(() => expect(client.isMutating()).toBe(1));
+    await act(async () => older.answer(household(false, time, { name: "Older name" }).items[0]));
+    await waitFor(() => expect(client.isMutating()).toBe(0));
+
+    const cached = client.getQueryData<{ profiles: Profile[] }>(profileKeys.list())?.profiles;
+    expect(cached?.find((profile) => profile.id === newerId)).toMatchObject({
+      name: "Newer name",
+      requests_allowed: true,
+    });
+    if (newerId !== "p-1") {
+      expect(cached?.find((profile) => profile.id === "p-1")).toMatchObject({
+        name: "Older name",
+        requests_allowed: false,
+      });
+    }
+  });
+
+  it.each([
     ["the same session", false],
     ["a replacement session", true],
   ])("scopes a request settings save to %s", async (_, replaced) => {
@@ -650,6 +700,25 @@ describe("Requests while access is checked", () => {
     expect(screen.getByText("search offers requests")).toBeInTheDocument();
     await act(async () => afterUnblock.answer(household(true, "2026-12-28T00:00:01Z")));
     expect(app.queryClient.getQueryState(profileKeys.list())?.status).toBe("success");
+  });
+
+  it("rechecks a late household unblock after status confirms a block", async () => {
+    const householdRead = hold(PROFILES);
+    answer(STATUS, profileBlocked);
+    answer(MINE, { items: ownRequests });
+    const app = load("/real-hub");
+    await screen.findByText(BLOCKED_HUB);
+    expect(app.queryClient.getQueryState(profileKeys.list())?.fetchStatus).toBe("fetching");
+    const readsBefore = mocks.statusReads;
+    const confirmation = hold(STATUS);
+    await act(async () => householdRead.answer(household(true, "2026-12-28T00:00:00Z")));
+    await waitFor(() => expect(mocks.statusReads).toBe(readsBefore + 1));
+    expect(screen.getByText(BLOCKED_HUB)).toBeInTheDocument();
+    expect(screen.queryByText("Discover")).not.toBeInTheDocument();
+    await act(async () => confirmation.answer(allowed));
+    expect(await screen.findByText("Discover")).toBeInTheDocument();
+    await act(() => app.queryClient.invalidateQueries({ queryKey: profileKeys.list() }));
+    expect(mocks.statusReads).toBe(readsBefore + 1);
   });
 
   it.each([
@@ -794,6 +863,7 @@ describe("Requests while access is checked", () => {
         });
       }
       const unblockStatus = hold(STATUS);
+      const readsBeforeUnblock = mocks.statusReads;
       act(() => invalidateAccessDependentState(app.queryClient, { allowDashboardRefetch: true }));
       await waitFor(() => {
         const profiles = app.queryClient.getQueryData<{ profiles: Profile[] }>(profileKeys.list());
@@ -801,6 +871,7 @@ describe("Requests while access is checked", () => {
       });
       await act(async () => unblockStatus.fail());
       const retry = await tryAgain();
+      expect(mocks.statusReads).toBe(readsBeforeUnblock + 1);
       const retryHistory =
         history === "complete" ? null : await screen.findByRole("button", { name: "Retry" });
       expect(screen.getByText(BLOCKED_HUB)).toBeInTheDocument();
@@ -952,9 +1023,11 @@ describe("Requests while access is checked", () => {
   });
 
   it.each([
-    ["the active profile's request", true],
-    ["only another profile's requests", false],
-  ])("handles an incomplete first history scan that finds %s", async (_, foundOwn) => {
+    ["reaches the cap with an own match", true, false],
+    ["reaches the cap with other matches", false, false],
+    ["fails after an own match", true, true],
+    ["fails after other matches", false, true],
+  ])("handles an incomplete first history scan that %s", async (_, foundOwn, pageFails) => {
     answer(STATUS, profileBlocked);
     const { user, profile } = person(1, "p-1");
     const personKey = personId(user, profile);
@@ -969,8 +1042,9 @@ describe("Requests while access is checked", () => {
     };
     const minePage = vi.fn((cursor?: string) => {
       const page = Number(cursor ?? 0);
+      if (pageFails && page === 1) throw new Error("Offline");
       return {
-        items: foundOwn && page === 2 ? [foreign, own] : [foreign],
+        items: foundOwn && page === (pageFails ? 0 : 2) ? [foreign, own] : [foreign],
         page: { has_more: true, next_cursor: String(page + 1) },
       };
     });
@@ -980,7 +1054,7 @@ describe("Requests while access is checked", () => {
     const history = () => app.queryClient.getQueryCache().findAll(active)[0]?.state;
     await waitFor(() => expect(history()?.status).toBe("error"));
     expect(history()?.data).toBeUndefined();
-    expect(minePage).toHaveBeenCalledTimes(4);
+    expect(minePage).toHaveBeenCalledTimes(pageFails ? 2 : 4);
 
     if (!foundOwn) {
       expect(entry()).not.toBeInTheDocument();
@@ -998,6 +1072,21 @@ describe("Requests while access is checked", () => {
     fireEvent.click(retry);
     expect(await screen.findByText(own.title)).toBeInTheDocument();
     expect(screen.queryByText(foreign.title)).not.toBeInTheDocument();
+  });
+
+  it("preserves cancellation after finding an own request on the previous page", async () => {
+    const controller = new AbortController();
+    const abort = new DOMException("Cancelled", "AbortError");
+    mocks.minePage = (cursor) => {
+      if (cursor) {
+        controller.abort(abort);
+        throw abort;
+      }
+      return { items: ownRequests, page: { has_more: true, next_cursor: "next" } };
+    };
+    await expect(
+      listMyMediaRequestsV2({ limit: 100 }, { profileId: "p-1", signal: controller.signal }),
+    ).rejects.toBe(abort);
   });
 
   it("keeps the entry until a blocked profile's own list confirms it is empty", async () => {
