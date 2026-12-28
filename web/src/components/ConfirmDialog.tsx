@@ -17,6 +17,7 @@ interface ConfirmDialogProps {
   title: string;
   description: ReactNode;
   confirmLabel?: string;
+  alternativeAction?: ReactNode;
   /** Label for the dismiss button; change it when "Cancel" would read as the action. */
   cancelLabel?: string;
   variant?: "default" | "destructive";
@@ -42,6 +43,7 @@ export function ConfirmDialog({
   title,
   description,
   confirmLabel,
+  alternativeAction,
   cancelLabel,
   variant = "default",
   onConfirm,
@@ -70,6 +72,7 @@ export function ConfirmDialog({
   const buttons = (
     <>
       <AlertDialogCancel>{cancelLabel ?? t("common.cancel")}</AlertDialogCancel>
+      {alternativeAction}
       <AlertDialogAction
         onClick={onConfirm}
         variant={variant === "destructive" ? "destructive" : "default"}
