@@ -381,10 +381,12 @@ func TestScanResultStoragePreservesZeroOutcomeDB(t *testing.T) {
 // error (Postgres logs each one as ERROR whether or not the caller handles
 // it). When afterEmptyInsert is set, it runs once right after an INSERT that
 // stored no row, before the caller can look up the run that owns the scope.
+// afterEmptyUpdate runs once after an UPDATE that found no row.
 type scanRunStatementTracer struct {
 	mu               sync.Mutex
 	rejected         []error
 	afterEmptyInsert func()
+	afterEmptyUpdate func()
 }
 
 func (t *scanRunStatementTracer) TraceQueryStart(ctx context.Context, _ *pgx.Conn, _ pgx.TraceQueryStartData) context.Context {
@@ -400,6 +402,9 @@ func (t *scanRunStatementTracer) TraceQueryEnd(_ context.Context, _ *pgx.Conn, d
 	if data.Err == nil && data.CommandTag.String() == "INSERT 0 0" {
 		hook, t.afterEmptyInsert = t.afterEmptyInsert, nil
 	}
+	if data.Err == nil && data.CommandTag.String() == "UPDATE 0" {
+		hook, t.afterEmptyUpdate = t.afterEmptyUpdate, nil
+	}
 	t.mu.Unlock()
 	if hook != nil {
 		hook()
@@ -410,6 +415,12 @@ func (t *scanRunStatementTracer) arm(hook func()) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	t.afterEmptyInsert = hook
+}
+
+func (t *scanRunStatementTracer) armEmptyUpdate(hook func()) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.afterEmptyUpdate = hook
 }
 
 func (t *scanRunStatementTracer) rejectedStatements() []error {
@@ -472,6 +483,44 @@ func TestCreateOnClaimedScopeJoinsTheActiveRunDB(t *testing.T) {
 	next, created, err := repo.Create(ctx, subtree)
 	if err != nil || !created || next.ID == claim.ID {
 		t.Fatalf("request after the active run finished: created=%v err=%v run=%#v", created, err, next)
+	}
+}
+
+// Another request can claim the scope again after its run ends, and that run
+// can end before this request joins it too. The request must still be queued.
+func TestCreateOutlastsRepeatedlyEndingRunsDB(t *testing.T) {
+	tracer := &scanRunStatementTracer{}
+	ctx, _, repo, folderID := openDirectRunTestRepository(t, tracer)
+	input := CreateInput{LibraryID: folderID, Mode: ModeLibrary, Trigger: "scheduled"}
+	claim := func() string {
+		run, created, err := repo.Create(ctx, input)
+		if err != nil || !created {
+			t.Errorf("claim the scope: created=%v err=%v", created, err)
+			return ""
+		}
+		return run.ID
+	}
+	end := func(id string) {
+		if _, ended, err := repo.MarkCancelled(ctx, id); err != nil || !ended {
+			t.Errorf("end run %q: ended=%v err=%v", id, ended, err)
+		}
+	}
+
+	first := claim()
+	var second string
+	tracer.arm(func() {
+		end(first)
+		tracer.armEmptyUpdate(func() {
+			second = claim()
+			tracer.arm(func() { end(second) })
+		})
+	})
+	run, created, err := repo.Create(ctx, input)
+	if second == "" {
+		t.Fatal("the scope was not claimed a second time")
+	}
+	if err != nil || !created || run.Status != StatusAccepted || run.ID == first || run.ID == second {
+		t.Fatalf("request after two runs ended: created=%v err=%v run=%#v", created, err, run)
 	}
 }
 

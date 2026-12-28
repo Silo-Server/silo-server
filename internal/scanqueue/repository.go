@@ -112,10 +112,11 @@ func (r *Repository) Create(ctx context.Context, input CreateInput) (*models.Sca
 // and reports created=false. The insert names idx_scan_runs_active_scope as
 // its conflict arbiter, so a claimed scope is an ordinary empty result rather
 // than a unique violation Postgres would log as an ERROR; any other conflict
-// still fails. If the owning run finishes between the insert and the
-// coalesce, the scope is free again and the insert is retried once.
+// still fails. If the owning run finishes before the coalesce gets its row,
+// the insert is retried. Each retry means another run of the scope finished,
+// so the limit only stops a request that never gets its turn.
 func (r *Repository) createOrCoalesce(ctx context.Context, db dbExecutor, input CreateInput) (*models.ScanRun, bool, error) {
-	for range 2 {
+	for range 10 {
 		run, err := scanRunRow(db.QueryRow(ctx, `
 			INSERT INTO scan_runs (
 				id, media_folder_id, mode, path, trigger, status, autoscan_event_id
