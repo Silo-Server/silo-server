@@ -48,18 +48,22 @@ func TestRequestAvailabilityUpgradePostgres(t *testing.T) {
 			(100, 'dual', 'completed', 'presence_confirmed', '2160p'),
 			(101, 'dual', 'downloading', 'importing', '1080p'),
 			(102, 'retired', 'completed', 'presence_confirmed', '1080p');
-		INSERT INTO operational_logs (request_id, component, level, message, node_id, attrs)
+		-- The API clock can trail the database clock even though the
+		-- warning follows the committed target update.
+		INSERT INTO operational_logs (request_id, component, level, message, node_id, attrs, "timestamp")
 		SELECT request_id, 'requests', 'warn', 'requests: retired stalled target on presence', 'api',
-			jsonb_build_object('target_id', id, 'quality', quality, 'target_status', 'queued')
+			jsonb_build_object('target_id', id, 'quality', quality, 'target_status', 'queued'),
+			updated_at - interval '20 milliseconds'
 		FROM media_request_targets WHERE id IN (100, 102);
-		-- A different target or quality, or a log shipped from a remote
-		-- node, cannot establish that Silo set this router-visible text.
+		-- Ignore warnings for another request, target or quality and
+		-- warnings with a remote node suffix.
 		INSERT INTO operational_logs (request_id, component, level, message, node_id, attrs)
-		SELECT request_id, 'requests', 'warn', 'requests: retired stalled target on presence', node,
+		SELECT logged_request, 'requests', 'warn', 'requests: retired stalled target on presence', node,
 			jsonb_build_object('target_id', id + delta, 'quality', tier, 'target_status', 'queued')
 		FROM media_request_targets CROSS JOIN (VALUES
-			('api', 1, '1080p'), ('api', 0, '2160p'), ('worker#7', 0, '1080p')
-		) AS source(node, delta, tier)
+			('dual', 'api', 0, '1080p'), ('marker', 'api', 1, '1080p'),
+			('marker', 'api', 0, '2160p'), ('marker', 'api#2', 0, '1080p')
+		) AS source(logged_request, node, delta, tier)
 		WHERE request_id = 'marker';
 		INSERT INTO notification_deliveries VALUES ('request.fulfilled', '{"request_id":"delivery"}'),
 			('request.approved', '{"request_id":"import"}');`)
