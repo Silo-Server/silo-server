@@ -797,7 +797,10 @@ instead of failing on what it does not know, and a set that claims an older
 version while holding something added later (`users` in version 1,
 `home_sections` or template collections in version 2, a `web_only` section
 in version 3, a `title_key` section in version 5, a library episode order in
-version 7) is refused. A set without
+version 7) is refused. The reader rejects a set older than version 9 if a
+library sets `trickplay_generate` to `true` or `false`. If the field is absent
+or `null`, Silo defaults it to `true` when it creates the library.
+A set without
 `web_only` reads it as false, the column's default. A set without `title_key`
 reads every title as typed text, so a restored title never gains a key; a
 keyed title keeps its key and arguments when a restore creates or replaces the
@@ -1463,11 +1466,12 @@ row (`userdata.Preparer`, `internal/backup/users_locks.go`):
 2. each data type's own locks over every profile of the import: the
    profiles' history locks in profile id order (`watch_history`), then every
    watchlist title the import names, in media type and TMDB id order, created
-   when this server lacks it (`watchlist.EnsureTitlesInTx`, `favorites`). A
-   profile's own export (`userdata.Target.Untrusted`) creates no title and
-   writes none of its snapshot to one other accounts read: it only locks and
-   links titles this server already has (`watchlist.LockTitlesInTx`,
-   `LinkExistingTitleInTx`), and reports the rest as left out;
+   when this server lacks it (`watchlist.EnsureTitlesInTx`, `favorites`).
+   Importing a profile's own export (`userdata.Target.Untrusted`) skips these
+   title locks. For watchlist titles outside the library, `importTitles`
+   leaves titles the profile already lists unchanged and reports the rest
+   as left out. It never creates a title, links one to the profile or writes
+   the exported snapshot to a shared title.
 3. the data rows.
 
 Ordinary writers take a subset of these in the same order (checked: profile
