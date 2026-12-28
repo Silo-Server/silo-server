@@ -20,6 +20,7 @@ import {
 import { parseOptionalLibraryId } from "@/components/sidebarItemNavigation";
 import { useShowAdvisoryAge } from "@/hooks/useShowAdvisoryAge";
 import { holdsBookFormat } from "@/lib/bookFormats";
+import { episodeName } from "@/lib/episodeCardLabels";
 import { markItemDetailShown } from "@/lib/itemNavigationTiming";
 import { useShowTitleArt } from "@/hooks/useTitleArt";
 import { ITEM_CONTENT_IMPORTS } from "@/pages/itemDetailRoute";
@@ -214,7 +215,10 @@ export default function ItemDetail() {
             ? "audiobook"
             : undefined;
 
-  const tabTitle = item?.type === "season" ? (series?.title ?? item.series_title) : item?.title;
+  const tabTitle =
+    item?.type === "season"
+      ? (series?.title ?? item.series_title)
+      : item && episodeName(t, item.episode_number, item.title);
   useDocumentTitle(
     itemNotFound
       ? t("web.detail.page.notFoundTitle")

@@ -341,6 +341,18 @@ does not silently fall back after a provider rejection. Switching to another
 provider or a ChatGPT plan keeps the setting but omits it from requests. Speech
 and embedding requests do not use this setting.
 
+`watch_companion.chat_model` gives Watch Companion recaps and answers their own
+model using the same text provider. Its default, an empty string, uses
+`ai.chat_model` with `ai.reasoning_effort` and `ai.service_tier`. While
+`watch_companion.chat_model` is set, `watch_companion.reasoning_effort` and
+`watch_companion.service_tier` apply instead of the text model's effort and
+tier. Both default to an empty string, take the same values, follow the same
+rules, and are ignored while `watch_companion.chat_model` is empty. With a
+ChatGPT plan, the model must be one the active account offers; activating an
+account without it clears `watch_companion.chat_model` and
+`watch_companion.reasoning_effort`. Backups do not restore these three keys to
+another server, as with `ai.chat_model`.
+
 The following operations require an acting administrator:
 
 - `GET /api/v2/admin/ai/capabilities?model=...` discovers supported reasoning

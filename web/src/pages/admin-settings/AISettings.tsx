@@ -30,6 +30,7 @@ import { providerOptions } from "@/lib/aiProviders";
 import { useWatchCompanionCapability } from "@/player/companion/useWatchCompanion";
 import { AIProvidersList } from "./AIProviders";
 import { ModelField } from "./AIModelField";
+import { ReasoningLevelField, ServiceTierField } from "./AITextModelFields";
 import { FieldGroup } from "./FieldGroup";
 import { SettingField, SettingFieldStatus } from "./SettingField";
 import {
@@ -38,6 +39,8 @@ import {
   useChatGPTModels,
 } from "@/hooks/queries/admin/chatgpt";
 import { ChatGPTConnection } from "./ChatGPTConnection";
+import { WatchCompanionModel } from "./WatchCompanionModel";
+import { WATCH_COMPANION_MODEL_KEYS } from "./watchCompanionModelKeys";
 
 // ---------------------------------------------------------------------------
 // Setting keys
@@ -65,6 +68,8 @@ const AI_FEATURE_KEYS = [
   "subtitle_ai.transcribe_enabled",
   "metadata_ai.enabled",
   "metadata_ai.on_view",
+  "watch_companion.enabled",
+  ...WATCH_COMPANION_MODEL_KEYS,
 ];
 
 const AI_ADVANCED_KEYS = [
@@ -250,6 +255,7 @@ function TextModelTile({
   serviceTierDirty,
   chatGPTSupported,
   chatModel,
+  companionHasOwnModel,
   ready,
   canTest,
   dirty,
@@ -282,6 +288,8 @@ function TextModelTile({
   serviceTierDirty: boolean;
   chatGPTSupported: boolean;
   chatModel: string;
+  /** The Watch Companion has its own model, so this one writes no recaps. */
+  companionHasOwnModel: boolean;
   ready: boolean;
   canTest: boolean;
   dirty: boolean;
@@ -299,7 +307,8 @@ function TextModelTile({
 }) {
   const t = useT();
   // With the companion on offer, the text model writes recaps and answers questions too.
-  const writesRecaps = useWatchCompanionCapability(true).data?.state === "available";
+  const companionOffered = useWatchCompanionCapability(true).data?.state === "available";
+  const writesRecaps = companionOffered && !companionHasOwnModel;
   const failed = test != null && !test.ok;
   const state: ProviderTileState = expanded
     ? "editing"
@@ -317,17 +326,6 @@ function TextModelTile({
   // see.
   const serviceTierKept = !supportsServiceTier && serviceTierDirty;
   const showServiceTier = supportsServiceTier || serviceTierKept;
-  // A kept tier may not be one the current model lists, and the list is empty
-  // while capabilities load or after they fail; Default and the saved tier are
-  // always offered so the kept edit can still be set back.
-  const tierOptions = [
-    ...new Set([
-      "default",
-      ...serviceTiers,
-      savedServiceTier || "default",
-      serviceTier || "default",
-    ]),
-  ];
 
   return (
     <ProviderTile
@@ -407,47 +405,20 @@ function TextModelTile({
         count={showServiceTier ? 2 : 1}
         forceOpen={reasoningAttention || serviceTierDirty}
       >
-        <SettingField
-          label={t("web.admin.settings.ai.text.reasoningLevel")}
-          type="select"
-          value={reasoningEffort || "default"}
+        <ReasoningLevelField
+          value={reasoningEffort}
+          levels={reasoningLevels}
           description={t("web.admin.settings.ai.text.reasoningDescription")}
-          onChange={(next) => onChange("ai.reasoning_effort", next === "default" ? "" : next)}
+          onChange={(next) => onChange("ai.reasoning_effort", next)}
           restartRequired={restartKeys.has("ai.reasoning_effort")}
-          options={[
-            { value: "default", label: t("web.admin.settings.ai.text.reasoningDefault") },
-            ...reasoningLevels.map((level) => ({
-              value: level,
-              label: t("web.admin.settings.ai.text.reasoningOption", {
-                level,
-                fallback: level.charAt(0).toUpperCase() + level.slice(1),
-              }),
-            })),
-            ...(reasoningEffort && !reasoningLevels.includes(reasoningEffort)
-              ? [
-                  {
-                    value: reasoningEffort,
-                    label: t("web.admin.settings.ai.text.reasoningUnsupported", {
-                      level: reasoningEffort,
-                    }),
-                    disabled: true,
-                  },
-                ]
-              : []),
-          ]}
         />
         {showServiceTier && (
-          <SettingField
-            label={t("web.admin.settings.ai.text.serviceTier")}
+          <ServiceTierField
+            value={serviceTier}
+            savedValue={savedServiceTier}
+            tiers={serviceTiers}
             dirty={serviceTierKept}
-            type="select"
-            value={serviceTier || "default"}
-            description={t("web.admin.settings.ai.text.serviceTierDescription")}
-            onChange={(next) => onChange("ai.service_tier", next === "default" ? "" : next)}
-            options={tierOptions.map((tier) => ({
-              value: tier,
-              label: t("web.admin.settings.ai.text.serviceTierOption", { tier }),
-            }))}
+            onChange={(next) => onChange("ai.service_tier", next)}
           />
         )}
       </AdvancedSection>
@@ -795,6 +766,18 @@ export default function AISettings() {
   // text, so switching back restores it; a staged one is taken back, since the
   // provider select no longer shows it.
   function selectTextProvider(next: string) {
+    // The Watch Companion's model was picked at the saved provider: another one
+    // may not serve it, so clear it, and restore it with the saved provider.
+    const savedMode = form.getPersistedValue("ai.auth_mode") || "api_key";
+    const saved =
+      next === CHATGPT_PROVIDER
+        ? savedMode === "chatgpt"
+        : savedMode === "api_key" &&
+          form.getPersistedValue("ai.text_provider_id") === (next === NO_PROVIDER ? "" : next);
+    for (const key of WATCH_COMPANION_MODEL_KEYS) {
+      if (saved) form.resetValue(key);
+      else if (form.getValue(key) !== "") form.setValue(key, "");
+    }
     if (next === CHATGPT_PROVIDER) {
       setValue("ai.auth_mode", "chatgpt");
       form.resetValue("ai.text_provider_id");
@@ -977,6 +960,7 @@ export default function AISettings() {
               serviceTierDirty={form.isDirty("ai.service_tier")}
               chatGPTSupported={chatGPTSupported}
               chatModel={chatModel}
+              companionHasOwnModel={value("watch_companion.chat_model") !== ""}
               ready={textReady}
               canTest={textCanTest}
               dirty={textDirty}
@@ -1095,6 +1079,29 @@ export default function AISettings() {
               : t("web.admin.settings.ai.features.viewerTranslationInactive")
           }
           restartRequired={restartKeys.has("metadata_ai.on_view")}
+        />
+        {/* Not tied to the text model: Just said works without one. */}
+        <SettingField
+          label={t("web.player.companion.title")}
+          type="toggle"
+          value={value("watch_companion.enabled", "false")}
+          onChange={(next) => setValue("watch_companion.enabled", next)}
+          description={t("web.admin.settings.ai.features.watchCompanionDescription")}
+          restartRequired={restartKeys.has("watch_companion.enabled")}
+        />
+        <WatchCompanionModel
+          form={form}
+          chatGPT={authMode === "chatgpt"}
+          chatGPTModels={chatGPTModels.data?.models ?? []}
+          provider={providers.find(
+            (provider) => provider.id === textProviderID && provider.capabilities.includes("chat"),
+          )}
+          sharedModel={chatModel}
+          onChecked={() => {
+            if (authMode !== "chatgpt") return;
+            void connection.refetch();
+            void chatGPTModels.refetch();
+          }}
         />
         <AdvancedSection
           id="ai.tuning"
