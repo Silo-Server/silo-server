@@ -108,9 +108,10 @@ func TestImportedEpisodesAreVisibleAndMatchedDB(t *testing.T) {
 	}
 }
 
-// An overwrite import replaces titles, but a library already here stays as its
-// administrator left it: off stays off, and a new name stays.
-func TestOverwriteImportKeepsExistingLibraryDB(t *testing.T) {
+// An import does not decide for this server's administrator: a library it
+// creates cannot be emptied without their confirmation, and an overwrite leaves
+// an existing library's name, type and on or off state alone.
+func TestImportLeavesLibraryChoicesToThisServerDB(t *testing.T) {
 	dsn := os.Getenv("SILO_TEST_DATABASE_URL")
 	if dsn == "" {
 		t.Skip("SILO_TEST_DATABASE_URL is not set")
@@ -129,6 +130,7 @@ func TestOverwriteImportKeepsExistingLibraryDB(t *testing.T) {
 		}
 	}
 	bundle := importTestBundle(root, time.Now().UnixNano(), 0, 0)
+	bundle.Libraries[0].AllowEmptyCleanupOnce = true
 	movieID, moviesPath := bundle.Items[0].ContentID, root+"/movies"
 	t.Cleanup(func() {
 		bg := context.Background()
@@ -147,6 +149,19 @@ func TestOverwriteImportKeepsExistingLibraryDB(t *testing.T) {
 		}
 	}
 	importBundle()
+
+	// The exporting server's permission to remove an empty folder's titles must
+	// not reach a library the import creates.
+	var cleanupAllowed bool
+	if err := pool.QueryRow(ctx, `
+		SELECT mf.allow_empty_cleanup_once
+		FROM media_folders mf JOIN media_folder_paths p ON p.media_folder_id = mf.id
+		WHERE p.path = $1`, moviesPath).Scan(&cleanupAllowed); err != nil {
+		t.Fatal(err)
+	}
+	if cleanupAllowed {
+		t.Error("the created library lets its next scan remove the titles of an empty folder")
+	}
 
 	if _, err := pool.Exec(ctx, `
 		UPDATE media_folders SET name = 'Renamed', type = 'mixed', enabled = false

@@ -1220,6 +1220,8 @@ func underAnyRoot(path string, roots []string) bool {
 // importLibrary creates library, or matches it to the local one holding any of
 // its paths. A matched library only gains paths it lacks: its name, type,
 // settings and whether it is on belong to this server in every conflict mode.
+// AllowEmptyCleanupOnce is never imported: it lets one scan remove the titles of
+// an empty folder, and an administrator confirmed that on the exporting server.
 func importLibrary(ctx context.Context, tx pgx.Tx, library LibraryRecord) (localID int, created bool, matched bool, err error) {
 	existingIDs, err := lookupFolderIDsByPaths(ctx, tx, library.Paths)
 	if err != nil {
@@ -1230,8 +1232,8 @@ func importLibrary(ctx context.Context, tx pgx.Tx, library LibraryRecord) (local
 		err = tx.QueryRow(ctx, `
 			INSERT INTO media_folders (
 				type, name, enabled, last_scanned_at,
-				scan_warning_code, scan_warning_message, scan_warning_at, allow_empty_cleanup_once
-			) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+				scan_warning_code, scan_warning_message, scan_warning_at
+			) VALUES ($1, $2, $3, $4, $5, $6, $7)
 			RETURNING id`,
 			library.Type,
 			library.Name,
@@ -1240,7 +1242,6 @@ func importLibrary(ctx context.Context, tx pgx.Tx, library LibraryRecord) (local
 			library.ScanWarningCode,
 			library.ScanWarningMessage,
 			library.ScanWarningAt,
-			library.AllowEmptyCleanupOnce,
 		).Scan(&localID)
 		if err != nil {
 			return 0, false, false, fmt.Errorf("creating imported library %q: %w", library.Name, err)

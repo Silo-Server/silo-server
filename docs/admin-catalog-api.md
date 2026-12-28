@@ -241,7 +241,8 @@ library already on the server, matched by folder path, gains any folders it lack
 and keeps its name, type, settings, and whether it is on. A library the import
 creates takes its name, type, folders, and whether it is on from the bundle. The
 bundle holds no other library settings, such as metadata language, trailer types,
-or provider order, so those start at their defaults.
+or provider order, so those start at their defaults. A one-time permission to
+clean up an empty library, confirmed on the exporting server, is not imported.
 
 Direct import runs the existing catalog transaction and returns its committed
 counts. If a response is lost, callers must inspect the catalog before deciding
