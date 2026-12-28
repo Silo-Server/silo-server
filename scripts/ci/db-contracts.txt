@@ -495,7 +495,6 @@
 ./internal/subtitles/subsync TestExternalTimingAndJobsPostgres
 ./internal/subtitles/ai TestReusableJobRequiresAStoredResultPostgres
 ./internal/subtitles/ai TestTranslateQuotaCountsBilledFailuresPostgres
-./internal/notifications TestNotifyFulfilledDeliversOncePerAccountForSharedProfileID
 ./internal/notifications TestPushDeviceRepositoryUpsertApplePreservesStableIDs
 ./internal/notifications TestRetireApplePushStopsDeliveryAndOrdersAgainstRegistrationDB
 ./internal/notifications TestSendPushTestStaysOnTheCallersAccount
@@ -506,10 +505,8 @@
 ./internal/notifications TestPluginDestinationTextNeverCarriesSecretsDB
 ./internal/notifications TestFanoutSkipsRecipientsWithoutAccess
 ./internal/notifications TestFanoutSkipsSecondLibraryCopy
-./internal/notifications TestNotifyFulfilledSkipsRecipientWithoutAccess
 ./internal/notifications TestFanoutRetriesWhenRecipientScopeFails
 ./internal/notifications TestFanoutNotifiesOnlyTheNextUpEpisode
-./internal/notifications TestWatchlistArrivalTellsEachWatcherOnce
 ./internal/notifications TestFanoutSkipsProfilesThatMutedTheSeries
 ./internal/notifications TestWebhookRejectionsAutoDisableDB
 ./internal/notifications TestWebhookLateFinishAfterReclaimCountsOnceDB
@@ -517,14 +514,8 @@
 ./internal/metadata TestCanonicalizeMediaItemReferencesMergesNotificationMutesPostgres
 ./internal/catalog/reattribute TestMovedHistoryKeepsItsCutoffsDB
 ./internal/catalog/reattribute TestMoveStartRefusalsDB
-./internal/requests TestIntegrationKeyStaysWithItsAddressDatabase
-./internal/requests TestRebindOrphanedRouterServersDatabase
-./internal/requests TestDeleteReinstalledRouterServerRebindsFirstDatabase
-./internal/requests TestAvailableRequestedContentIDsDatabase
 
-# Request cleanup, prepared downloads and user-store transactions.
-./internal/requests TestReplaceFailedIsScopedToRequesterDatabase
-./internal/requests TestClaimedTargetWritesNeedTheClaimDatabase
+# Prepared downloads and user-store transactions.
 ./internal/downloads TestConcurrentArtifactCreatesCannotBypassQuotaDB
 ./internal/downloads TestDownloadStartsFinishOnASmallPoolDB
 ./internal/downloads TestParkedDownloadIsNotServedOrPreparedFromItsOldFileDB
@@ -1324,7 +1315,6 @@
 ./internal/requestsystem TestDeliveredAndEndedStayOverDB
 ./internal/requestsystem TestCommitAndDeletionTakeTurnsDB
 ./internal/requestsystem TestConcurrentWritersDoNotDeadlockDB
-./internal/requestsystem TestRepeatedKeyAfterACrashDB
 ./internal/requestsystem TestRepeatedRequestForAFoundTitleDB
 ./internal/requestsystem TestFinishActionKeepsTheFirstResultDB
 ./internal/requestsystem TestConcurrentKeyRunsOnceDB
@@ -1341,7 +1331,6 @@
 ./internal/requestsystem TestAskingAgainKeepsWhatIsKnownDB
 ./internal/requestsystem TestTitleArrivesBeforeApprovalDB
 ./internal/pluginhost TestRequestSystemAcrossServersDB
-./internal/requestsystem/assembly TestWaitersDB
 ./internal/requestsystem/portal TestChoosingARequestSystemDB
 ./internal/requestsystem/portal TestChangedPluginSettingsAreNoticedDB
 ./internal/requestsystem/portal TestSettingsOfAnotherServerReachThePluginDB

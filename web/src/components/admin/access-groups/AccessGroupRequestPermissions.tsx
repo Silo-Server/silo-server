@@ -27,8 +27,7 @@ import {
 
 /**
  * A group's settings for the permissions of the request plugin that runs, as
- * one more record the group editor saves. Without a plugin it holds no
- * changes and shows nothing.
+ * one more record the group editor saves.
  */
 export function useGroupRequestPermissions(groupID: number, authority: AdminAuthority | undefined) {
   const t = useT();
@@ -40,7 +39,7 @@ export function useGroupRequestPermissions(groupID: number, authority: AdminAuth
   return {
     ...staged,
     system,
-    /** It is not known whether a plugin runs requests. */
+    /** The active plugin could not be determined. */
     lookupFailed: lookup.isError && !lookup.data,
     lookUpAgain: () => void lookup.refetch(),
     server,
@@ -83,7 +82,7 @@ export function AccessGroupRequestPermissions({
       {staged.error}
     </p>
   ) : null;
-  // A save can fail after the built-in system took over; that still needs saying.
+  // A pending save can fail while the plugin list is reloading.
   if (!system && !staged.lookupFailed) return error;
   const inherited = (row: PermissionRow) => {
     if (!server || (row.basic && !(limits && serverSettings))) return undefined;

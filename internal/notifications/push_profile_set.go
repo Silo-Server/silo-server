@@ -403,7 +403,7 @@ func (r *PushDeviceRepository) failUnfinishedProfileSetWakes(ctx context.Context
 }
 
 // sendProfileSetWakeDetached sends the wake on its own goroutine, as the
-// service's other detached sends do (PostServerChannelRequestEvent): the
+// service's other detached sends do (PostRequestChange): the
 // caller never waits for the relay. The phones are started in order,
 // profileSetWakeConcurrency at a time, each under what is left of
 // profileSetWakeBudget, which starts now; the relay requests, the database

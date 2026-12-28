@@ -1,115 +1,13 @@
-import type { PluginAdminForm, PluginAdminFormField, RequestIntegration } from "@/api/types";
 import { joinList } from "@/lib/appLocale";
 import type {
-  RequestRoute,
-  RequestRouteBody,
   RequestRouteConditions,
-  RequestRouteDestination,
   RequestRouteFacts,
   RequestRouteMediaType,
-  RequestRoutePreviewRule,
   RequestRouteTitle,
 } from "@/api/v2/adminRequests";
-import { evaluateShowWhen } from "@/components/admin/plugins/schemaFormUtils";
 import { numberText, t, type MessageKey, type TextValues } from "@/i18n";
 import { routingCountryName, routingLanguageName } from "@/lib/requestRoutingOptions";
 import { tmdbGenreName } from "@/lib/tmdbGenres";
-
-import {
-  ROUTING_OWNED_CONFIG_KEYS,
-  SERVICE_KIND_KEY,
-  serverConfigSchema,
-  serverInstallation,
-  type RequestRouterInstallation,
-} from "./requestServerModel";
-
-/* ------------------------------------------------------------------------ */
-/* Drafts and wire bodies                                                    */
-/* ------------------------------------------------------------------------ */
-
-/** One tier's destination while it is being edited. */
-export interface RouteDestinationDraft {
-  integration_id: string;
-  overrides: Record<string, unknown>;
-}
-
-export function destinationDraft(dest: RequestRouteDestination | undefined): RouteDestinationDraft {
-  return { integration_id: dest?.integration_id ?? "", overrides: { ...(dest?.overrides ?? {}) } };
-}
-
-/** The wire form of a destination: nothing at all when no server is chosen. */
-export function destinationBody(draft: RouteDestinationDraft): RequestRouteDestination {
-  if (!draft.integration_id) return {};
-  const overrides = Object.fromEntries(
-    Object.entries(draft.overrides).filter(([, value]) => value !== undefined),
-  );
-  return Object.keys(overrides).length > 0
-    ? { integration_id: draft.integration_id, overrides }
-    : { integration_id: draft.integration_id };
-}
-
-/** A media type's Everything else while it is being edited. */
-export interface FallbackDraft {
-  hd: RouteDestinationDraft;
-  uhd: RouteDestinationDraft;
-}
-
-/** Everything else's body: no conditions, always on, and no 4K server means no 4K copy. */
-export function fallbackBody(route: RequestRoute, draft: FallbackDraft): RequestRouteBody {
-  return {
-    name: route.name,
-    enabled: true,
-    conditions: {},
-    hd: destinationBody(draft.hd),
-    uhd: destinationBody(draft.uhd),
-    skip_uhd: false,
-  };
-}
-
-/** A tier's destination as an editor holds it: a server, or (4K) no copy. */
-export interface DestinationChoice {
-  dest: RouteDestinationDraft;
-  skip: boolean;
-}
-
-/** A rule's two destinations as its editor starts them. */
-export function initialChoices(source: RequestRoute | null): {
-  hd: DestinationChoice;
-  uhd: DestinationChoice;
-} {
-  return {
-    hd: { dest: destinationDraft(source?.hd), skip: false },
-    uhd: { dest: destinationDraft(source?.uhd), skip: source?.skip_uhd ?? false },
-  };
-}
-
-/** The caption under the 4K version. */
-export function fourKCaption(forceDual: boolean): string {
-  return forceDual
-    ? t("web.admin.settings.requests.destination.fourKCaptionForceDual")
-    : t("web.admin.settings.requests.destination.fourKCaption");
-}
-
-/** A routing rule while it is being edited. */
-export interface RouteRuleDraft {
-  name: string;
-  enabled: boolean;
-  conditions: RequestRouteConditions;
-  hd: RouteDestinationDraft;
-  uhd: RouteDestinationDraft;
-  skipUhd: boolean;
-}
-
-function ruleDraft(route: RequestRoute | null): RouteRuleDraft {
-  return {
-    name: route?.name ?? "",
-    enabled: route?.enabled ?? true,
-    conditions: { ...(route?.conditions ?? {}) },
-    hd: destinationDraft(route?.hd),
-    uhd: destinationDraft(route?.uhd),
-    skipUhd: route?.skip_uhd ?? false,
-  };
-}
 
 /** The list conditions, each an include field and its exclude twin. */
 export const LIST_CONDITION_FIELDS = {
@@ -152,26 +50,6 @@ export function cleanConditions(conditions: RequestRouteConditions): RequestRout
   if (conditions.year_to) out.year_to = conditions.year_to;
   if (conditions.max_content_rating) out.max_content_rating = conditions.max_content_rating;
   return out;
-}
-
-export function ruleBody(
-  draft: RouteRuleDraft,
-  mediaType?: RequestRouteMediaType,
-): RequestRouteBody {
-  return {
-    ...(mediaType ? { media_type: mediaType } : {}),
-    name: draft.name.trim(),
-    enabled: draft.enabled,
-    conditions: cleanConditions(draft.conditions),
-    hd: destinationBody(draft.hd),
-    uhd: draft.skipUhd ? {} : destinationBody(draft.uhd),
-    skip_uhd: draft.skipUhd,
-  };
-}
-
-/** A saved rule's body, e.g. to flip its switch without opening it. */
-export function routeBody(route: RequestRoute): RequestRouteBody {
-  return ruleBody(ruleDraft(route));
 }
 
 /* ------------------------------------------------------------------------ */
@@ -697,141 +575,6 @@ export function autoRuleName(
 }
 
 /* ------------------------------------------------------------------------ */
-/* Destinations                                                              */
-/* ------------------------------------------------------------------------ */
-
-export function needsOverrideOptions(
-  fields: readonly PluginAdminFormField[],
-  overrides: Record<string, unknown> | undefined,
-): boolean {
-  return fields.some((field) => field.dynamic_options && overrides?.[field.key] !== undefined);
-}
-
-export interface OverrideNames {
-  /** The server's loaded options by field key. */
-  options?: Readonly<Record<string, readonly { value: string; label: string }[]>>;
-  /** The server's plugin form, for field labels and fixed choices. */
-  fields?: readonly PluginAdminFormField[];
-}
-
-function overrideValueLabel(key: string, value: unknown, names: OverrideNames): string {
-  if (Array.isArray(value)) return joinList(value.map((v) => overrideValueLabel(key, v, names)));
-  if (typeof value === "boolean") {
-    return t(
-      value
-        ? "web.admin.settings.requests.model.override.on"
-        : "web.admin.settings.requests.model.override.off",
-    );
-  }
-  const raw = String(value);
-  const choices = names.options?.[key] ?? names.fields?.find((f) => f.key === key)?.options;
-  return choices?.find((choice) => choice.value === raw)?.label ?? raw;
-}
-
-/** Show the server and the plugin's labels for each override, with stored values as fallbacks. */
-export function destinationSentence(
-  dest: RequestRouteDestination,
-  servers: readonly Pick<RequestIntegration, "id" | "name">[],
-  names: OverrideNames = {},
-): string {
-  const server = servers.find((candidate) => candidate.id === dest.integration_id);
-  const parts = [server?.name ?? t("web.admin.settings.requests.model.missingServer")];
-  for (const [key, value] of Object.entries(dest.overrides ?? {})) {
-    if (value == null || (Array.isArray(value) && value.length === 0)) continue;
-    parts.push(
-      t("web.admin.settings.requests.model.overrideSetting", {
-        setting: names.fields?.find((field) => field.key === key)?.label || key,
-        value: overrideValueLabel(key, value, names),
-      }),
-    );
-  }
-  return parts.join(" · ");
-}
-
-/** Whether two destinations send a copy to the same place with the same settings. */
-export function sameDestination(a: RequestRouteDestination, b: RequestRouteDestination): boolean {
-  return (
-    (a.integration_id ?? "") === (b.integration_id ?? "") &&
-    stableJSON(a.overrides ?? {}) === stableJSON(b.overrides ?? {})
-  );
-}
-
-function stableJSON(value: unknown): string {
-  if (Array.isArray(value)) return `[${value.map(stableJSON).join(",")}]`;
-  if (value && typeof value === "object") {
-    const entries = Object.entries(value as Record<string, unknown>)
-      .filter(([, v]) => v !== undefined)
-      .sort(([a], [b]) => a.localeCompare(b));
-    return `{${entries.map(([k, v]) => `${JSON.stringify(k)}:${stableJSON(v)}`).join(",")}}`;
-  }
-  return JSON.stringify(value ?? null);
-}
-
-export type Tier = "hd" | "uhd";
-
-/** Whether a rule decides a tier for the titles it matches: sends it, or (4K) makes none. */
-export function decidesTier(route: Pick<RequestRoute, "hd" | "uhd" | "skip_uhd">, tier: Tier) {
-  return tier === "hd"
-    ? Boolean(route.hd.integration_id)
-    : Boolean(route.uhd.integration_id) || route.skip_uhd;
-}
-
-/**
- * What a rule's "pass it on" choice means for a tier: Everything else's
- * destination when no enabled rule below decides that copy, and the rules
- * below otherwise. `below` is every rule after this one.
- */
-export function passThroughLabel(
-  tier: Tier,
-  below: readonly RequestRoute[],
-  fallback: Pick<RequestRoute, "hd" | "uhd"> | undefined,
-  servers: readonly Pick<RequestIntegration, "id" | "name">[],
-): string {
-  if (below.some((rule) => rule.enabled && decidesTier(rule, tier))) {
-    return t("web.admin.settings.requests.model.passThrough.rulesBelow");
-  }
-  const dest = tier === "hd" ? fallback?.hd : fallback?.uhd;
-  const server = servers.find((candidate) => candidate.id === dest?.integration_id);
-  if (server)
-    return t("web.admin.settings.requests.model.passThrough.fallback", { server: server.name });
-  return t(
-    tier === "hd"
-      ? "web.admin.settings.requests.model.passThrough.fallbackNone"
-      : "web.admin.settings.requests.model.passThrough.fallbackNo4K",
-  );
-}
-
-const OVERRIDABLE_CONTROLS = new Set(["SELECT", "MULTI_SELECT", "SWITCH"]);
-
-/**
- * The plugin fields a route can override on this server: the server's own
- * form minus the keys routing sets and the service kind, and minus fields the
- * form would not show for this server.
- */
-function overrideFields(
-  descriptor: PluginAdminForm | undefined,
-  serverConfig: Record<string, unknown>,
-): PluginAdminFormField[] {
-  if (!descriptor) return [];
-  return descriptor.fields.filter(
-    (field) =>
-      OVERRIDABLE_CONTROLS.has(field.control) &&
-      field.key !== SERVICE_KIND_KEY &&
-      !ROUTING_OWNED_CONFIG_KEYS.includes(field.key) &&
-      evaluateShowWhen(field.show_when, serverConfig, descriptor.fields),
-  );
-}
-
-/** The fields a route can override on a server, from its plugin's form. */
-export function serverOverrideFields(
-  server: RequestIntegration,
-  installations: RequestRouterInstallation[],
-): PluginAdminFormField[] {
-  const entry = serverInstallation(installations, server.installation_id, server.capability_id);
-  return overrideFields(serverConfigSchema(entry).descriptor, server.plugin_config ?? {});
-}
-
-/* ------------------------------------------------------------------------ */
 /* Content ratings                                                           */
 /* ------------------------------------------------------------------------ */
 
@@ -857,7 +600,7 @@ const RATING_AGES: Readonly<Record<string, number>> = {
 };
 
 /** The minimum age a US rating stands for; undefined for one the server would not read. */
-export function ratingAge(rating: string | undefined): number | undefined {
+function ratingAge(rating: string | undefined): number | undefined {
   const canon = (rating ?? "")
     .trim()
     .replace(/^rated\s+/i, "")
@@ -1098,55 +841,4 @@ export function traceMisses(
     (key, i) => key !== "year_to" || !unmet.slice(0, i).includes("year_from"),
   );
   return keys.map((key) => traceMissSentence(key, conditions, ctx));
-}
-
-/** What a matching rule did: "decides HD", "decides HD and 4K", "decides HD: none", "decides 4K: none". */
-function traceDecision(rule: Pick<RequestRoutePreviewRule, "hd" | "uhd">): string {
-  const parts: string[] = [];
-  if (rule.hd === "sends" && rule.uhd === "sends")
-    return t("web.admin.settings.requests.model.trace.decidesBoth");
-  if (rule.hd === "sends") parts.push(t("web.admin.settings.requests.model.trace.decidesHd"));
-  if (rule.hd === "skips") parts.push(t("web.admin.settings.requests.model.trace.decidesHdNone"));
-  if (rule.uhd === "sends") parts.push(t("web.admin.settings.requests.model.trace.decidesUhd"));
-  if (rule.uhd === "skips") parts.push(t("web.admin.settings.requests.model.trace.decidesUhdNone"));
-  if (parts.length > 0) return parts.join(" · ");
-  const passed = rule.hd === "passes" || rule.uhd === "passes";
-  return t(
-    passed
-      ? "web.admin.settings.requests.model.trace.passesOn"
-      : "web.admin.settings.requests.model.trace.alreadyDecided",
-  );
-}
-
-/**
- * One line of "How it was decided" for a rule of the preview:
- * "1. Anime — matches · decides HD", "Off: Old anime",
- * "3. Kids & family — doesn't match: genre is Animation (wants Family or Kids)".
- */
-export function traceLine(
-  rule: RequestRoutePreviewRule,
-  number: number,
-  conditions: RequestRouteConditions | undefined,
-  ctx: TraceContext,
-): string {
-  if (rule.is_fallback)
-    return t("web.admin.settings.requests.model.trace.fallbackLine", {
-      decision: traceDecision(rule),
-    });
-  if (!rule.enabled)
-    return t("web.admin.settings.requests.model.trace.offLine", { rule: rule.route_name });
-  const head = { number: String(number), rule: rule.route_name };
-  if (rule.unmet_conditions.length === 0) {
-    return t("web.admin.settings.requests.model.trace.matchLine", {
-      ...head,
-      decision: traceDecision(rule),
-    });
-  }
-  const misses = conditions
-    ? traceMisses(rule.unmet_conditions, conditions, ctx)
-    : rule.unmet_conditions;
-  return t("web.admin.settings.requests.model.trace.missLine", {
-    ...head,
-    misses: misses.join("; "),
-  });
 }

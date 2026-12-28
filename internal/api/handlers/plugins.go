@@ -9,12 +9,10 @@ import (
 	"log/slog"
 	"net/http"
 	"os"
-	"slices"
 	"strings"
 	"time"
 
 	pluginv1 "github.com/Silo-Server/silo-plugin-sdk/pkg/pluginproto/silo/plugin/v1"
-	sdkcapability "github.com/Silo-Server/silo-plugin-sdk/pkg/pluginsdk/capability"
 
 	"github.com/Silo-Server/silo-server/internal/auth"
 	"github.com/Silo-Server/silo-server/internal/logredact"
@@ -250,11 +248,6 @@ type PluginCapabilityView struct {
 	// admin view derives the binding's sign-in URLs from them; the frozen
 	// v1 projection does not carry them.
 	AuthModes []string `json:"-"`
-	// RequestRouter is a request_router.v1 capability's descriptor, nil when
-	// the manifest declares none. The v2 admin view reads which connection
-	// fields the plugin can do without from it; the frozen v1 projection does
-	// not carry it.
-	RequestRouter *pluginv1.RequestRouterDescriptor `json:"-"`
 	// ScheduledTask is a scheduled_task.v1 capability's descriptor, nil when
 	// the manifest declares none. The v2 admin view reports its default
 	// schedule; the frozen v1 projection does not carry it.
@@ -719,17 +712,10 @@ func (h *PluginHandler) ListUserPluginSettings(ctx context.Context) ([]PluginUse
 			continue
 		}
 		manifest, err := plugins.LoadManifestFile(plugins.InstalledManifestPath(installation.InstallPath))
-		if errors.Is(err, plugins.ErrInvalidPluginIdentity) || errors.Is(err, plugins.ErrNonCanonicalPluginRoute) {
-			// A row admitted before these checks never loads. It has
-			// no settings to offer and must not hide the other plugins.
-			slog.WarnContext(ctx, "skipping plugin with an invalid identity or route", "component", "api", "installation_id", installation.ID, "error", err)
-			continue
-		}
-		if errors.Is(err, os.ErrNotExist) {
-			// Its files are missing, for example because a damaged stored
-			// archive couldn't restore them. It has no settings to read and
-			// must not hide the other plugins either.
-			slog.WarnContext(ctx, "skipping plugin with no installed manifest", "component", "api", "installation_id", installation.ID, "error", err)
+		if errors.Is(err, os.ErrNotExist) || errors.Is(err, plugins.ErrArchiveUnreadable) {
+			// Missing files and packages with retired capabilities have no
+			// usable settings. Keep other installations visible during upgrades.
+			slog.WarnContext(ctx, "skipping unavailable plugin settings", "component", "api", "installation_id", installation.ID, "error", logredact.SanitizeText(err.Error()))
 			continue
 		}
 		if err != nil {
@@ -1117,7 +1103,6 @@ func capabilitiesToJSON(descriptors []*pluginv1.CapabilityDescriptor) []PluginCa
 			ConfigSchema:  configSchemasToJSON(descriptor.GetConfigSchema()),
 			Metadata:      structToMap(descriptor.GetMetadata()),
 			AuthModes:     append([]string(nil), descriptor.GetAuthModes()...),
-			RequestRouter: descriptor.GetRequestRouter(),
 			ScheduledTask: descriptor.GetScheduledTask(),
 		})
 	}
@@ -1266,8 +1251,7 @@ func (h *PluginHandler) loadInstallationCapabilities(
 	manifest *pluginv1.PluginManifest,
 ) ([]PluginCapabilityView, error) {
 	if manifest != nil {
-		views := capabilitiesToJSON(manifest.GetCapabilities())
-		return views, h.useStoredRequestRouters(ctx, installation, views)
+		return capabilitiesToJSON(manifest.GetCapabilities()), nil
 	}
 
 	records, err := h.installations.ListCapabilities(ctx, installation.ID)
@@ -1284,44 +1268,6 @@ func (h *PluginHandler) loadInstallationCapabilities(
 		response = append(response, capabilitiesToJSON([]*pluginv1.CapabilityDescriptor{descriptor})...)
 	}
 	return response, nil
-}
-
-// useStoredRequestRouters gives each request_router.v1 capability the
-// descriptor stored when the plugin was installed, which is what the requests
-// service reads. The installed manifest can declare flags that a host built on
-// an older SDK dropped when it stored the capability, and the admin form must
-// not offer a server setup that routing then refuses.
-func (h *PluginHandler) useStoredRequestRouters(ctx context.Context, installation *plugins.Installation, views []PluginCapabilityView) error {
-	if !slices.ContainsFunc(views, func(v PluginCapabilityView) bool { return v.Type == sdkcapability.RequestRouter }) {
-		return nil
-	}
-	records, err := h.installations.ListCapabilities(ctx, installation.ID)
-	if err != nil {
-		return err
-	}
-	return applyStoredRequestRouters(views, records)
-}
-
-// applyStoredRequestRouters sets each request_router.v1 view's descriptor to
-// the stored record's with the same ID, or none when no record has one.
-func applyStoredRequestRouters(views []PluginCapabilityView, records []*plugins.Capability) error {
-	stored := map[string]*pluginv1.RequestRouterDescriptor{}
-	for _, record := range records {
-		if record == nil || record.Type != sdkcapability.RequestRouter {
-			continue
-		}
-		descriptor, err := plugins.DecodeCapability(record)
-		if err != nil {
-			return err
-		}
-		stored[record.ID] = descriptor.GetRequestRouter()
-	}
-	for i := range views {
-		if views[i].Type == sdkcapability.RequestRouter {
-			views[i].RequestRouter = stored[views[i].ID]
-		}
-	}
-	return nil
 }
 
 func loadPluginManifest(installation *plugins.Installation) (*pluginv1.PluginManifest, error) {

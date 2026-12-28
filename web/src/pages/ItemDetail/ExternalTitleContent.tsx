@@ -12,11 +12,10 @@ import PageBack from "@/components/PageBack";
 import { tmdbRating } from "@/components/ratings/ratings";
 import { MoreLikeThisRow } from "@/components/RecommendationGrid";
 import RequestPosterCard from "@/components/RequestPosterCard";
-import { SeasonStatus } from "@/components/RequestSeasonsDialog";
 import { useWatchlistTitleToggle } from "@/hooks/useWatchlistTitleToggle";
 import { seasonDisplayName } from "@/lib/seasonLabels";
 import { formatRuntimeMinutes } from "@/lib/mediaFormat";
-import { formatRequestSeasonMeta, tmdbImageURL } from "@/lib/mediaRequests";
+import { formatRequestSeasonMeta, seasonHasAired, tmdbImageURL } from "@/lib/mediaRequests";
 import DetailHero from "./DetailHero";
 import DetailLayout, { DetailSection } from "./DetailLayout";
 import HeroCrewLine from "./components/HeroCrewLine";
@@ -129,11 +128,34 @@ function TitleSeasons({ seasons }: { seasons: RequestMediaSeason[] }) {
             <p className="text-muted-foreground truncate px-0.5 text-xs">
               {formatRequestSeasonMeta(season)}
             </p>
-            <SeasonStatus season={season} className="mt-0.5 block px-0.5" />
+            <SeasonStatus season={season} />
           </li>
         );
       })}
     </SeasonRail>
+  );
+}
+
+/** Where a season stands: in the library, requested, or not out yet. */
+function SeasonStatus({ season }: { season: RequestMediaSeason }) {
+  const t = useT();
+  const label =
+    season.availability === "available"
+      ? t("web.requests.seasons.inLibrary")
+      : season.requested
+        ? t("web.requests.seasons.requested")
+        : season.availability === "partial"
+          ? t("web.requests.seasons.partlyInLibrary")
+          : seasonHasAired(season)
+            ? null
+            : season.air_date && season.episode_count > 0
+              ? t("web.requests.seasons.notAired")
+              : t("web.requests.seasons.notAnnounced");
+  if (!label) return null;
+  return (
+    <span className="text-muted-foreground mt-0.5 block shrink-0 px-0.5 text-xs whitespace-nowrap">
+      {label}
+    </span>
   );
 }
 
@@ -146,7 +168,6 @@ function TitleRecommendations({ items }: { items: RequestMediaResult[] }) {
       itemKey={(item) => `${item.media_type}-${item.tmdb_id}`}
       renderItem={(item) => (
         <RequestPosterCard
-          variant="discover"
           fluid
           item={item}
           onToggleWatchlist={watchlist.enabled ? () => watchlist.toggle(item) : undefined}

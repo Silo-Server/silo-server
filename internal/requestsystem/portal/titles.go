@@ -100,15 +100,6 @@ func (s *Service) titleToRequest(ctx context.Context, system *System, viewer Vie
 	if err != nil {
 		return nil, nil, err
 	}
-	// The built-in system finishes what it had open when the plugin took over.
-	key := mediarequests.WatchlistKey{MediaType: title.MediaType, TMDBID: action.TMDBID}
-	open, err := s.access.OpenTitles(ctx, []mediarequests.WatchlistKey{key})
-	if err != nil {
-		return nil, nil, err
-	}
-	if open[key] {
-		return nil, nil, mediarequests.ErrAlreadyRequested
-	}
 	return &wanted{
 		title: titleOf(title), seasons: seasonsOf(title), facts: factsOf(title), source: requestsystem.Source{PosterPath: title.PosterPath, Facts: &title.Facts},
 	}, grants, nil

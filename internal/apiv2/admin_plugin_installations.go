@@ -138,21 +138,12 @@ type AdminPluginCapability struct {
 	// SignInMode, CallbackURL and PostLogoutRedirectURL describe an
 	// auth_provider.v1 capability whether or not a binding row exists yet,
 	// so the admin page can show a fresh installation's registration URLs.
-	SignInMode            string                    `json:"sign_in_mode,omitempty" enum:"oauth,credentials,network" doc:"How an auth_provider.v1 capability signs people in: oauth (a provider button and browser handshake, such as OIDC), credentials (a username and password form, such as LDAP) or network (a network access plugin, such as Tailscale, that signs in the owner of the device a request came from; one network binding may be on beside the one oauth or credentials binding). Omitted for other capability types" example:"oauth"`
-	CallbackURL           *string                   `json:"callback_url,omitempty" format:"uri-reference" doc:"On an installation's OAuth sign-in capability: the redirect URI to register at the provider, the v2 callback on the public URL (server.public_url). Empty while no public URL is configured; omitted for other capabilities and in the catalog" example:"https://silo.example.test/api/v2/auth/oauth/3/callback"`
-	PostLogoutRedirectURL *string                   `json:"post_logout_redirect_url,omitempty" format:"uri-reference" doc:"On an installation's OAuth sign-in capability: the post-logout redirect URI to register at the provider for provider logout, the login page on the public URL. Empty while no public URL is configured; omitted for other capabilities and in the catalog" example:"https://silo.example.test/login"`
-	RequestRouter         *AdminPluginRequestRouter `json:"request_router,omitempty" doc:"On a request_router.v1 capability: which request server fields its plugin can do without. Omitted for other capability types"`
-	DefaultSchedule       *AdminTaskTrigger         `json:"default_schedule,omitempty" doc:"On a scheduled_task.v1 capability: the schedule its manifest declares, which the task runs unless it has a saved schedule or its binding sets a trigger the server can run. Omitted when the manifest declares none the server can run; without a saved schedule or runnable binding trigger, the task then runs once at server start"`
+	SignInMode            string            `json:"sign_in_mode,omitempty" enum:"oauth,credentials,network" doc:"How an auth_provider.v1 capability signs people in: oauth (a provider button and browser handshake, such as OIDC), credentials (a username and password form, such as LDAP) or network (a network access plugin, such as Tailscale, that signs in the owner of the device a request came from; one network binding may be on beside the one oauth or credentials binding). Omitted for other capability types" example:"oauth"`
+	CallbackURL           *string           `json:"callback_url,omitempty" format:"uri-reference" doc:"On an installation's OAuth sign-in capability: the redirect URI to register at the provider, the v2 callback on the public URL (server.public_url). Empty while no public URL is configured; omitted for other capabilities and in the catalog" example:"https://silo.example.test/api/v2/auth/oauth/3/callback"`
+	PostLogoutRedirectURL *string           `json:"post_logout_redirect_url,omitempty" format:"uri-reference" doc:"On an installation's OAuth sign-in capability: the post-logout redirect URI to register at the provider for provider logout, the login page on the public URL. Empty while no public URL is configured; omitted for other capabilities and in the catalog" example:"https://silo.example.test/login"`
+	DefaultSchedule       *AdminTaskTrigger `json:"default_schedule,omitempty" doc:"On a scheduled_task.v1 capability: the schedule its manifest declares, which the task runs unless it has a saved schedule or its binding sets a trigger the server can run. Omitted when the manifest declares none the server can run; without a saved schedule or runnable binding trigger, the task then runs once at server start"`
 }
 
-// AdminPluginRequestRouter says which request server fields a
-// request_router.v1 plugin can do without, from its manifest. Both are false
-// for a plugin that declares neither, including every plugin built before
-// the flags existed.
-type AdminPluginRequestRouter struct {
-	APIKeyOptional  bool `json:"api_key_optional" doc:"The plugin works without an API key: a request server for it can be saved and tested without one, and gets requests without one"`
-	BaseURLOptional bool `json:"base_url_optional" doc:"The plugin works without a base URL: a request server for it can be saved and tested without one"`
-}
 type AdminPluginConfigValue struct {
 	Key               string          `json:"key"`
 	Value             PluginJSONValue `json:"value" doc:"Public fields only; manifest-declared secrets are redacted"`
@@ -359,12 +350,6 @@ func adminPluginCapabilitiesOf(views []handlers.PluginCapabilityView) ([]AdminPl
 		if v.Type == sdkcapability.ScheduledTask {
 			if trigger := plugins.ManifestDefaultTrigger(v.ScheduledTask); trigger != nil {
 				capability.DefaultSchedule = &AdminTaskTrigger{Type: string(trigger.Type), IntervalMs: trigger.IntervalMs, TimeOfDay: trigger.TimeOfDay, DayOfWeek: trigger.DayOfWeek}
-			}
-		}
-		if v.Type == sdkcapability.RequestRouter {
-			capability.RequestRouter = &AdminPluginRequestRouter{
-				APIKeyOptional:  v.RequestRouter.GetApiKeyOptional(),
-				BaseURLOptional: v.RequestRouter.GetBaseUrlOptional(),
 			}
 		}
 		out = append(out, capability)

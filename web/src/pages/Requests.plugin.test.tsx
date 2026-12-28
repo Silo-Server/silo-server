@@ -17,19 +17,6 @@ vi.mock("@/hooks/useCurrentProfile", () => ({
   useCurrentProfile: () => ({ profile: { id: "p1", ...profile } }),
 }));
 
-const builtIn = (id: string, title: string, tmdb: number) => ({
-  id,
-  media_type: "movie",
-  tmdb_id: tmdb,
-  title,
-  status: "approved",
-  outcome: "active",
-  state: "approved",
-  targets: [],
-  created_at: "2026-11-01T10:00:00Z",
-  updated_at: "2026-11-01T10:00:00Z",
-});
-
 function open(tab: string) {
   render(
     <RequestTestApp path={`/requests?tab=${tab}`}>
@@ -47,29 +34,22 @@ afterEach(() => {
 });
 
 describe("Requests while a plugin runs them", () => {
-  it("lists the plugin's requests, and the built-in system's from before whatever became of them", async () => {
+  it("reads migrated history and current requests in one list, even for a blocked profile", async () => {
+    profile.requests_allowed = false;
     const server = requestServer({
-      "GET /request-system/status": () => json(systemStatus()),
+      "GET /request-system/status": () =>
+        json(systemStatus({ plugin_id: "silo.requests.manual", allowed: false })),
       "GET /request-system/requests": () =>
-        recordsPage([record({ id: "plugin-1", title: "From the plugin", tmdb_id: 1 })]),
-      "GET /requests/mine": () =>
-        json({
-          items: [
-            builtIn("7", "From before", 2),
-            { ...builtIn("8", "Failed before", 3), outcome: "failed", state: "failed" },
-          ],
-          page: { has_more: false },
-        }),
+        recordsPage([
+          record({ id: "current", title: "Just requested", tmdb_id: 1 }),
+          record({ id: "7", title: "From before", tmdb_id: 2, phase: "done", label: "" }),
+        ]),
     });
     open("yours");
-    const earlier = await screen.findByRole("region", { name: "Earlier requests" });
-    expect(within(earlier).getByText("From before")).toBeInTheDocument();
-    expect(within(earlier).getByText("Failed before")).toBeInTheDocument();
-    expect(screen.getByText("From the plugin")).toBeInTheDocument();
-    expect(screen.getByText("Label from the plugin")).toBeInTheDocument();
-    // Its own alone: the plugin's are in the plugin's list.
-    const lists = server.calls.filter((call) => call.route === "GET /requests/mine");
-    expect(lists.at(-1)?.url.searchParams.get("system")).toBe("built_in");
+    expect(await screen.findByText("From before")).toBeInTheDocument();
+    expect(screen.getByText("Just requested")).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "From before" })).toBeNull();
+    expect(server.sent("GET /requests/mine")).toEqual([]);
   });
 
   it("shows a request for a title of any other type, in the plugin's words", async () => {
@@ -88,33 +68,12 @@ describe("Requests while a plugin runs them", () => {
             image_url: "https://covers.example/1.jpg",
           }),
         ]),
-      "GET /requests/mine": () => json({ items: [], page: { has_more: false } }),
     });
     open("yours");
     expect(await screen.findByText("Records · The Lanterns · 1998")).toBeInTheDocument();
     // There is no title page to open.
     expect(screen.queryByRole("link", { name: "Blue Harbor" })).not.toBeInTheDocument();
     expect(document.querySelector('img[src="https://covers.example/1.jpg"]')).not.toBeNull();
-  });
-
-  it("says there are no requests only once the built-in system's are read too", async () => {
-    const none = recordsPage([]);
-    let land = () => {};
-    requestServer({
-      "GET /request-system/status": () => json(systemStatus()),
-      "GET /request-system/requests": () => none,
-      "GET /requests/mine": () =>
-        new Promise((resolve) => {
-          land = () => resolve(json({ items: [], page: { has_more: false } }));
-        }),
-    });
-    open("yours");
-    await waitFor(() => expect(none.bodyUsed).toBe(true));
-    await act(async () => {});
-    expect(screen.queryByText("You haven’t requested anything.")).toBeNull();
-    expect(screen.getByRole("status", { name: "Loading requests…" })).toBeInTheDocument();
-    land();
-    expect(await screen.findByText("You haven’t requested anything.")).toBeInTheDocument();
   });
 
   it.each([
@@ -235,7 +194,6 @@ describe("Requests while a plugin runs them", () => {
       "GET /request-system/status": () =>
         json(systemStatus({ allowed: false, approves: ["movie"] })),
       "GET /request-system/requests": () => recordsPage([record({ mine: false })]),
-      "GET /requests/mine": () => json({ items: [], page: { has_more: false } }),
     });
     open("queue");
     expect(await screen.findByRole("tab", { name: "Queue" })).toBeInTheDocument();
@@ -266,7 +224,6 @@ describe("Requests while a plugin runs them", () => {
         url.searchParams.get("cursor") === "next"
           ? recordsPage([record({ id: "b", title: "Second" })])
           : recordsPage([record({ id: "a", title: "First" })], "next"),
-      "GET /requests/mine": () => json({ items: [], page: { has_more: false } }),
     });
     const user = open("yours");
     expect(await screen.findByText("First")).toBeInTheDocument();
@@ -274,20 +231,4 @@ describe("Requests while a plugin runs them", () => {
     expect(await screen.findByText("Second")).toBeInTheDocument();
     expect(server.sent("GET /request-system/requests")).toHaveLength(2);
   });
-});
-
-it("uses only the built-in operations while no plugin runs", async () => {
-  const server = requestServer({
-    "GET /request-system/status": () => json(systemStatus({ active: false, approves: [] })),
-    "GET /requests/mine": () =>
-      json({ items: [builtIn("7", "A Movie", 2)], page: { has_more: false } }),
-  });
-  open("yours");
-  expect(await screen.findByText("A Movie")).toBeInTheDocument();
-  expect(screen.getByText("On the way")).toBeInTheDocument();
-  expect(
-    server.calls
-      .map((call) => call.route)
-      .filter((route) => route.includes("/request-system/") && !route.endsWith("/status")),
-  ).toEqual([]);
 });

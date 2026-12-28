@@ -1,3 +1,270 @@
 {
-  "approvals": []
+  "approvals": [
+    {
+      "operation_id": "listRequestIntegrations",
+      "change_id": "response-required-property-removed",
+      "fingerprint": "b31bfb808497d8e87683ba827086901ba26fc55fc1b81fde8a5b73303245f880",
+      "reason": "GET /admin/request-integrations now returns only ID, name, service kind, enabled state, and installation for autoscan and issues, retiring old admin setup metadata. Only the web client used the retired fields in our source audit, and web is updated in this PR.",
+      "approved_in": "#7213"
+    },
+    {
+      "operation_id": "listRequestIntegrations",
+      "change_id": "response-required-property-removed",
+      "fingerprint": "ddfaed9ca1d2cc15ee66b80f4801f4a7454c72e0fb14549dee92b4a6408d54da",
+      "reason": "GET /admin/request-integrations now returns only ID, name, service kind, enabled state, and installation for autoscan and issues, retiring old admin setup metadata. Only the web client used the retired fields in our source audit, and web is updated in this PR.",
+      "approved_in": "#7213"
+    },
+    {
+      "operation_id": "listRequestIntegrations",
+      "change_id": "response-required-property-removed",
+      "fingerprint": "a5e473204b6895d366c6bcd6b681ac9f33295e505f0e37015bcc8931c7b9339d",
+      "reason": "GET /admin/request-integrations now returns only ID, name, service kind, enabled state, and installation for autoscan and issues, retiring old admin setup metadata. Only the web client used the retired fields in our source audit, and web is updated in this PR.",
+      "approved_in": "#7213"
+    },
+    {
+      "operation_id": "listRequestIntegrations",
+      "change_id": "response-required-property-removed",
+      "fingerprint": "43940424248a314180dd89a94cac73eb03e3e51dba69b29398c6853320e627fb",
+      "reason": "GET /admin/request-integrations now returns only ID, name, service kind, enabled state, and installation for autoscan and issues, retiring old admin setup metadata. Only the web client used the retired fields in our source audit, and web is updated in this PR.",
+      "approved_in": "#7213"
+    },
+    {
+      "operation_id": "listRequestIntegrations",
+      "change_id": "response-required-property-removed",
+      "fingerprint": "dd94022e368190d704c1cb204eae17e7b330f50704dd295710ad8f2b4c7fd76b",
+      "reason": "GET /admin/request-integrations now returns only ID, name, service kind, enabled state, and installation for autoscan and issues, retiring old admin setup metadata. Only the web client used the retired fields in our source audit, and web is updated in this PR.",
+      "approved_in": "#7213"
+    },
+    {
+      "operation_id": "listRequestIntegrations",
+      "change_id": "response-required-property-removed",
+      "fingerprint": "326370f181973ed7e462dd8933c08038891672522a8a8671c2a0259d7e6cedc1",
+      "reason": "GET /admin/request-integrations now returns only ID, name, service kind, enabled state, and installation for autoscan and issues, retiring old admin setup metadata. Only the web client used the retired fields in our source audit, and web is updated in this PR.",
+      "approved_in": "#7213"
+    },
+    {
+      "operation_id": "listRequestIntegrations",
+      "change_id": "response-required-property-removed",
+      "fingerprint": "a92ac00c659cb16f812ce21c8442e30dc7019a0ac6ac405435e03571d488f382",
+      "reason": "GET /admin/request-integrations now returns only ID, name, service kind, enabled state, and installation for autoscan and issues, retiring old admin setup metadata. Only the web client used the retired fields in our source audit, and web is updated in this PR.",
+      "approved_in": "#7213"
+    },
+    {
+      "operation_id": "listRequestIntegrations",
+      "change_id": "response-required-property-removed",
+      "fingerprint": "e4d519b7817b9535f4b6f823d8bd4d3a4bb7dcde232a51629fe796f8be9fad92",
+      "reason": "GET /admin/request-integrations now returns only ID, name, service kind, enabled state, and installation for autoscan and issues, retiring old admin setup metadata. Only the web client used the retired fields in our source audit, and web is updated in this PR.",
+      "approved_in": "#7213"
+    },
+    {
+      "operation_id": "createRequestIntegration",
+      "change_id": "api-removed-without-deprecation",
+      "fingerprint": "74d8d6d54e04c750a5186a0f0d0cadc252f2a14c376beaea2b92a89682fff7b9",
+      "reason": "Admin integration CRUD and options endpoints are removed because the active plugin is configured in Settings > Requests. Only the web client used these endpoints in our source audit, and web is updated in this PR.",
+      "approved_in": "#7213"
+    },
+    {
+      "operation_id": "deleteRequestIntegration",
+      "change_id": "api-path-removed-without-deprecation",
+      "fingerprint": "323a4b24bbdb99c7f4e3e805c222bc826aa526c06470f477c1ef3eeba1a4ad57",
+      "reason": "Admin integration CRUD and options endpoints are removed because the active plugin is configured in Settings > Requests. Only the web client used these endpoints in our source audit, and web is updated in this PR.",
+      "approved_in": "#7213"
+    },
+    {
+      "operation_id": "getRequestIntegration",
+      "change_id": "api-path-removed-without-deprecation",
+      "fingerprint": "fbbe419aa3d3c449126f32edded9caf6f7e5ad9e18a905fc1bed4c86d4c7d255",
+      "reason": "Admin integration CRUD and options endpoints are removed because the active plugin is configured in Settings > Requests. Only the web client used these endpoints in our source audit, and web is updated in this PR.",
+      "approved_in": "#7213"
+    },
+    {
+      "operation_id": "updateRequestIntegration",
+      "change_id": "api-path-removed-without-deprecation",
+      "fingerprint": "71d9dc19c9918572aed9ded4e941db2b9514007895f3deb3dda7757303104af5",
+      "reason": "Admin integration CRUD and options endpoints are removed because the active plugin is configured in Settings > Requests. Only the web client used these endpoints in our source audit, and web is updated in this PR.",
+      "approved_in": "#7213"
+    },
+    {
+      "operation_id": "loadRequestIntegrationOptions",
+      "change_id": "api-path-removed-without-deprecation",
+      "fingerprint": "1a4a9f62bb78bc78a256ab7256d7b7da5d9cf9cd42e1e770c315b193d63facc9",
+      "reason": "Admin integration CRUD and options endpoints are removed because the active plugin is configured in Settings > Requests. Only the web client used these endpoints in our source audit, and web is updated in this PR.",
+      "approved_in": "#7213"
+    },
+    {
+      "operation_id": "listRequestRoutes",
+      "change_id": "api-path-removed-without-deprecation",
+      "fingerprint": "3741615e89e76670eda5f727a7994c60342b98bf4e417b34483fef46811c72a2",
+      "reason": "Legacy request routing mode, rules, and preview endpoints are removed because /admin/request-system/rules handles plugin rules. Only the web client used the retired endpoints in our source audit, and web is updated in this PR.",
+      "approved_in": "#7213"
+    },
+    {
+      "operation_id": "createRequestRoute",
+      "change_id": "api-path-removed-without-deprecation",
+      "fingerprint": "0c38669e4474f3d69343e5a866ce30db3b6de7b74f424c5fee1370e348c56e71",
+      "reason": "Legacy request routing mode, rules, and preview endpoints are removed because /admin/request-system/rules handles plugin rules. Only the web client used the retired endpoints in our source audit, and web is updated in this PR.",
+      "approved_in": "#7213"
+    },
+    {
+      "operation_id": "reorderRequestRoutes",
+      "change_id": "api-path-removed-without-deprecation",
+      "fingerprint": "25e62b5a7e0195f329b091eed729960bfdc15b3d3207b1e460b71e61d94f925e",
+      "reason": "Legacy request routing mode, rules, and preview endpoints are removed because /admin/request-system/rules handles plugin rules. Only the web client used the retired endpoints in our source audit, and web is updated in this PR.",
+      "approved_in": "#7213"
+    },
+    {
+      "operation_id": "previewRequestRoute",
+      "change_id": "api-path-removed-without-deprecation",
+      "fingerprint": "1dfa53dc5d538290675dc7b763726e6a7d044d18d4b5fea66dc17526a37f7bc7",
+      "reason": "Legacy request routing mode, rules, and preview endpoints are removed because /admin/request-system/rules handles plugin rules. Only the web client used the retired endpoints in our source audit, and web is updated in this PR.",
+      "approved_in": "#7213"
+    },
+    {
+      "operation_id": "deleteRequestRoute",
+      "change_id": "api-path-removed-without-deprecation",
+      "fingerprint": "508ab6a3507876cd0470e63daf23bc36bb4e159ce975c5def70442f58530736f",
+      "reason": "Legacy request routing mode, rules, and preview endpoints are removed because /admin/request-system/rules handles plugin rules. Only the web client used the retired endpoints in our source audit, and web is updated in this PR.",
+      "approved_in": "#7213"
+    },
+    {
+      "operation_id": "getRequestRoute",
+      "change_id": "api-path-removed-without-deprecation",
+      "fingerprint": "480926f06a160f5ab053b7d41421aa49363befb5ef51620227e4a5a54ea2ba1c",
+      "reason": "Legacy request routing mode, rules, and preview endpoints are removed because /admin/request-system/rules handles plugin rules. Only the web client used the retired endpoints in our source audit, and web is updated in this PR.",
+      "approved_in": "#7213"
+    },
+    {
+      "operation_id": "updateRequestRoute",
+      "change_id": "api-path-removed-without-deprecation",
+      "fingerprint": "6c46c2e5711a0733a8f623f0a349ecc5ee3d8ca6e4ca56fdf683ef16479bf885",
+      "reason": "Legacy request routing mode, rules, and preview endpoints are removed because /admin/request-system/rules handles plugin rules. Only the web client used the retired endpoints in our source audit, and web is updated in this PR.",
+      "approved_in": "#7213"
+    },
+    {
+      "operation_id": "getRequestRouting",
+      "change_id": "api-path-removed-without-deprecation",
+      "fingerprint": "440aba5057a19edce34b3ec85cfd1371f5080a69f67432d2c53d313ec51f45ca",
+      "reason": "Legacy request routing mode, rules, and preview endpoints are removed because /admin/request-system/rules handles plugin rules. Only the web client used the retired endpoints in our source audit, and web is updated in this PR.",
+      "approved_in": "#7213"
+    },
+    {
+      "operation_id": "updateRequestRouting",
+      "change_id": "api-path-removed-without-deprecation",
+      "fingerprint": "c964b7419bab2962c3a38e9955ee90073e02d8968e80cd82e29910705ddba2db",
+      "reason": "Legacy request routing mode, rules, and preview endpoints are removed because /admin/request-system/rules handles plugin rules. Only the web client used the retired endpoints in our source audit, and web is updated in this PR.",
+      "approved_in": "#7213"
+    },
+    {
+      "operation_id": "getAdminRequestSettings",
+      "change_id": "response-required-property-removed",
+      "fingerprint": "4657c678d7ba9941430e94bf515e5fb4d06ffd376eebcfd260d4e74ea829509a",
+      "reason": "Removed force_dual_quality and queue-only capabilities because version selection now comes from the active plugin form. Only the web client used these fields in our source audit, and web is updated in this PR.",
+      "approved_in": "#7213"
+    },
+    {
+      "operation_id": "updateAdminRequestSettings",
+      "change_id": "request-property-removed",
+      "fingerprint": "f403315af8e254a9d860e8f55f2d623b27d96bb231c91e17fdc80b46d93d18ab",
+      "reason": "Removed force_dual_quality and queue-only capabilities because version selection now comes from the active plugin form. Only the web client used these fields in our source audit, and web is updated in this PR.",
+      "approved_in": "#7213"
+    },
+    {
+      "operation_id": "updateAdminRequestSettings",
+      "change_id": "response-required-property-removed",
+      "fingerprint": "938022ccb442a224428950f95e8d93794259d4675b101812e8d46a0313709650",
+      "reason": "Removed force_dual_quality and queue-only capabilities because version selection now comes from the active plugin form. Only the web client used these fields in our source audit, and web is updated in this PR.",
+      "approved_in": "#7213"
+    },
+    {
+      "operation_id": "listAdminRequests",
+      "change_id": "api-path-removed-without-deprecation",
+      "fingerprint": "e8c8aed11c2f13499000cd83c27a101e82b132e466bf48c5de9a3f031fbfa024",
+      "reason": "Legacy admin request queue, counts, actions, and target, event, and poster detail endpoints are removed because /request-system/status, /request-system/requests, and /request-system/actions handle the workflow. Only the web client used the retired endpoints in our source audit, and web is updated in this PR.",
+      "approved_in": "#7213"
+    },
+    {
+      "operation_id": "getAdminRequestCapabilities",
+      "change_id": "response-required-property-removed",
+      "fingerprint": "faf743d69a5f155cc8b4a67f201027c3a99fac2a7d9fbbc13f8a836ce5fabd57",
+      "reason": "Removed force_dual_quality and queue-only capabilities because version selection now comes from the active plugin form. Only the web client used these fields in our source audit, and web is updated in this PR.",
+      "approved_in": "#7213"
+    },
+    {
+      "operation_id": "getAdminRequestCapabilities",
+      "change_id": "response-required-property-removed",
+      "fingerprint": "3e76f9289d338194681b9a7c8e1e6e4a6008971f5b4bfa1ebf3745f9aa4484a9",
+      "reason": "Removed force_dual_quality and queue-only capabilities because version selection now comes from the active plugin form. Only the web client used these fields in our source audit, and web is updated in this PR.",
+      "approved_in": "#7213"
+    },
+    {
+      "operation_id": "getAdminRequestCapabilities",
+      "change_id": "response-required-property-removed",
+      "fingerprint": "c0b8bc6a272307190acf08ef104fdc52347661dd2377260267f4ed6fef7579a5",
+      "reason": "Removed force_dual_quality and queue-only capabilities because version selection now comes from the active plugin form. Only the web client used these fields in our source audit, and web is updated in this PR.",
+      "approved_in": "#7213"
+    },
+    {
+      "operation_id": "getAdminRequestCounts",
+      "change_id": "api-path-removed-without-deprecation",
+      "fingerprint": "c95a92c303f2f3e5d65080e327ec935afbe332968e918951fc5cd78313a2ccdc",
+      "reason": "Legacy admin request queue, counts, actions, and target, event, and poster detail endpoints are removed because /request-system/status, /request-system/requests, and /request-system/actions handle the workflow. Only the web client used the retired endpoints in our source audit, and web is updated in this PR.",
+      "approved_in": "#7213"
+    },
+    {
+      "operation_id": "adminApproveRequest",
+      "change_id": "api-path-removed-without-deprecation",
+      "fingerprint": "6b986d06426bbf9c009bc47f55d021f3ecd6b1526d22b0ae34fddc0e3d55d87a",
+      "reason": "Legacy admin request queue, counts, actions, and target, event, and poster detail endpoints are removed because /request-system/status, /request-system/requests, and /request-system/actions handle the workflow. Only the web client used the retired endpoints in our source audit, and web is updated in this PR.",
+      "approved_in": "#7213"
+    },
+    {
+      "operation_id": "adminCancelRequest",
+      "change_id": "api-path-removed-without-deprecation",
+      "fingerprint": "4e0f22c5540cb2821f8070f54743f201daf0c368c023bda7ec9e6097eb01d7e8",
+      "reason": "Legacy admin request queue, counts, actions, and target, event, and poster detail endpoints are removed because /request-system/status, /request-system/requests, and /request-system/actions handle the workflow. Only the web client used the retired endpoints in our source audit, and web is updated in this PR.",
+      "approved_in": "#7213"
+    },
+    {
+      "operation_id": "adminDeclineRequest",
+      "change_id": "api-path-removed-without-deprecation",
+      "fingerprint": "39c4a1549eed499d1f7ab2d7c421841b9a908b4058f0cb4ade0d28279db366d6",
+      "reason": "Legacy admin request queue, counts, actions, and target, event, and poster detail endpoints are removed because /request-system/status, /request-system/requests, and /request-system/actions handle the workflow. Only the web client used the retired endpoints in our source audit, and web is updated in this PR.",
+      "approved_in": "#7213"
+    },
+    {
+      "operation_id": "listAdminRequestEvents",
+      "change_id": "api-path-removed-without-deprecation",
+      "fingerprint": "04aa55c6cb0d85965d3b8d21d351c1a5b5297e7320f900df5ae286eee162de34",
+      "reason": "Legacy admin request queue, counts, actions, and target, event, and poster detail endpoints are removed because /request-system/status, /request-system/requests, and /request-system/actions handle the workflow. Only the web client used the retired endpoints in our source audit, and web is updated in this PR.",
+      "approved_in": "#7213"
+    },
+    {
+      "operation_id": "getAdminRequestPoster",
+      "change_id": "api-path-removed-without-deprecation",
+      "fingerprint": "46204831448e694b61a621ef5a584b7bf5ca471511ba549d68d826d1711cf737",
+      "reason": "Legacy admin request queue, counts, actions, and target, event, and poster detail endpoints are removed because /request-system/status, /request-system/requests, and /request-system/actions handle the workflow. Only the web client used the retired endpoints in our source audit, and web is updated in this PR.",
+      "approved_in": "#7213"
+    },
+    {
+      "operation_id": "adminRetryRequest",
+      "change_id": "api-path-removed-without-deprecation",
+      "fingerprint": "f798ca615f8643b5b4dc260b6f1a4d9d550afa6b27466a78f50f79a231153d1a",
+      "reason": "Legacy admin request queue, counts, actions, and target, event, and poster detail endpoints are removed because /request-system/status, /request-system/requests, and /request-system/actions handle the workflow. Only the web client used the retired endpoints in our source audit, and web is updated in this PR.",
+      "approved_in": "#7213"
+    },
+    {
+      "operation_id": "searchRequestSystemTitles",
+      "change_id": "response-required-property-removed",
+      "fingerprint": "2ba726f7e25db9fd34534a9e7043696ca6b329b32e7a28411328026986e0abe4",
+      "reason": "Removed built_in_open from title checks and search because previous built-in records migrated to the bundled Manual requests plugin. Only the web client used this field in our source audit, and web is updated in this PR to read the active plugin only.",
+      "approved_in": "#7213"
+    },
+    {
+      "operation_id": "queryRequestSystemTitles",
+      "change_id": "response-required-property-removed",
+      "fingerprint": "4a116b7e20fce2871f334669f5c9644f1c26bfb8d3d672de4170fb7777cd0a52",
+      "reason": "Removed built_in_open from title checks and search because previous built-in records migrated to the bundled Manual requests plugin. Only the web client used this field in our source audit, and web is updated in this PR to read the active plugin only.",
+      "approved_in": "#7213"
+    }
+  ]
 }

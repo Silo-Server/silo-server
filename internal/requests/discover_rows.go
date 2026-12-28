@@ -74,7 +74,6 @@ func (s *Service) DiscoverRows(ctx context.Context, viewer Viewer) (*DiscoverLay
 	if s == nil || s.store == nil || s.tmdb == nil {
 		return nil, errRequestServiceNotConfigured
 	}
-	ctx = withPolicyCache(ctx)
 	if err := s.ensureDiscoveryAllowed(ctx, viewer); err != nil {
 		return nil, err
 	}
@@ -111,7 +110,7 @@ func (s *Service) DiscoverRows(ctx context.Context, viewer Viewer) (*DiscoverLay
 	for i, tr := range titleRows {
 		group.Go(func() error {
 			// A row's failure is kept, not returned, so the others finish.
-			sections[i], errs[i] = s.firstRowPage(ctx, viewer, tr.row, tr.source, ceiling)
+			sections[i], errs[i] = s.firstRowPage(ctx, tr.row, tr.source, ceiling)
 			return nil
 		})
 	}
@@ -138,12 +137,12 @@ func (s *Service) DiscoverRows(ctx context.Context, viewer Viewer) (*DiscoverLay
 // firstRowPage renders a title row for the Discover page: at most its limit
 // of titles. A trimmed row loses its resume cursor; its see all page starts
 // again at page 1.
-func (s *Service) firstRowPage(ctx context.Context, viewer Viewer, row discoverrows.Row, source discoverrows.Source, ceiling string) (*DiscoverySection, error) {
+func (s *Service) firstRowPage(ctx context.Context, row discoverrows.Row, source discoverrows.Source, ceiling string) (*DiscoverySection, error) {
 	budget := (row.Limit + sectionResultsPerPage - 1) / sectionResultsPerPage
 	if ceiling != "" || row.HideAvailable {
 		budget++
 	}
-	page, nextPage, err := s.fillRowPage(ctx, viewer, rowPageRequest{
+	page, nextPage, err := s.fillRowPage(ctx, rowPageRequest{
 		source: source, page: 1, want: row.Limit, budget: budget,
 		ceiling: ceiling, hideAvailable: row.HideAvailable, endCursor: true,
 	})
@@ -163,7 +162,6 @@ func (s *Service) DiscoverRow(ctx context.Context, viewer Viewer, rowID string, 
 	if s == nil || s.store == nil || s.tmdb == nil {
 		return nil, errRequestServiceNotConfigured
 	}
-	ctx = withPolicyCache(ctx)
 	if err := s.ensureDiscoveryAllowed(ctx, viewer); err != nil {
 		return nil, err
 	}
@@ -189,7 +187,7 @@ func (s *Service) DiscoverRow(ctx context.Context, viewer Viewer, rowID string, 
 	if err != nil {
 		return nil, err
 	}
-	result, nextPage, err := s.fillRowPage(ctx, viewer, rowPageRequest{
+	result, nextPage, err := s.fillRowPage(ctx, rowPageRequest{
 		source: source, page: page, want: sectionResultsPerPage, budget: sectionBackfillBudgetSingle,
 		ceiling: ceiling, hideAvailable: row.HideAvailable, endCursor: true,
 	})
@@ -229,7 +227,7 @@ type rowPageRequest struct {
 // unfiltered row that read one page, where page+1 applies, and 0 once the
 // source is exhausted (past the last page with req.endCursor). Totals stay
 // the source's unfiltered counts; see the Row backfill comment.
-func (s *Service) fillRowPage(ctx context.Context, viewer Viewer, req rowPageRequest) (*MediaPage, int, error) {
+func (s *Service) fillRowPage(ctx context.Context, req rowPageRequest) (*MediaPage, int, error) {
 	page := max(req.page, 1)
 	budget := max(req.budget, 1)
 	in := discoverrows.PageInput{ViewerCertification: func(tmdbMediaType string) string {
@@ -261,7 +259,7 @@ func (s *Service) fillRowPage(ctx context.Context, viewer Viewer, req rowPageReq
 			totalPages = raw.TotalPages
 			out.TotalResults = raw.TotalResults
 		}
-		enriched, err := s.enrichPageWithCeiling(ctx, viewer, raw, req.ceiling)
+		enriched, err := s.enrichPageWithCeiling(ctx, raw, req.ceiling)
 		if err != nil {
 			return nil, 0, err
 		}

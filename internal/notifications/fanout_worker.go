@@ -63,10 +63,8 @@ type FanoutWorker struct {
 	webPush       *WebPushRepository
 	pushDevices   *PushDeviceRepository
 
-	// Watchlist arrivals (SetWatchlistArrivals): who waits for an arriving
-	// title, and whether a request of it tells them instead.
+	// Profiles waiting for watchlisted titles to arrive.
 	watchlist *watchlist.Arrivals
-	requests  RequestWaiters
 }
 
 // SetWebhookOutbox wires durable webhook attempt enqueueing into the fanout

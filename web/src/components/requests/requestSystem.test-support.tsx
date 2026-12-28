@@ -132,7 +132,6 @@ export function titlesRoute(known: Record<number, Partial<RequestSystemTitle>>) 
         (title) => ({
           ...title,
           requestable: true,
-          built_in_open: false,
           records: [],
           ...known[title.tmdb_id],
         }),

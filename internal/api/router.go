@@ -1092,7 +1092,6 @@ func newChiRouter(deps Dependencies) chi.Router {
 	var catalogSearchService *catalog.CatalogSearchService
 	var webhookSyncHandler *handlers.WebhookSyncHandler
 	var requestSvc *mediarequests.Service
-	// requestFront answers for the built-in system and the active plugin.
 	var requestFront *assembly.Front
 	// watchlistTitles is the one watchlist.Titles every surface shares: the
 	// v2 title operations, promotion on library watchlist reads, the title
@@ -1107,7 +1106,6 @@ func newChiRouter(deps Dependencies) chi.Router {
 	var ebookProgressStore *handlers.PGEbookReaderProgressStore
 	var ebookConfigStore *handlers.PGEbookReaderConfigStore
 	var ebookAnnotationStore *handlers.PGEbookReaderAnnotationStore
-	var watchlistRequestWithdrawer *mediarequests.Service
 	if deps.DB != nil {
 		ebookProgressStore = handlers.NewPGEbookReaderProgressStore(deps.DB)
 		ebookConfigStore = handlers.NewPGEbookReaderConfigStore(deps.DB)
@@ -1282,16 +1280,13 @@ func newChiRouter(deps Dependencies) chi.Router {
 		requestSvc.SetTitleObserver(watchlistTitles)
 		discoverLists := discoverrows.NewSnapshotRepository(deps.DB)
 		requestSvc.SetDiscoverLists(discoverLists, discoverrows.NewRefresher(requestsRepo, discoverLists, deps.TMDB))
-		watchlistRequestWithdrawer = requestSvc
 		requestSvc.SetWatchlistPreference(mediarequests.StoreWatchlistPreference{Stores: deps.UserStoreProvider})
-		AttachRequestRouter(requestSvc, deps.PluginService)
 		requestSvc.SetAnimeIndex(animeids.NewStore(deps.DB))
 		requestSvc.SetGroupPolicyProvider(accessGroupStore)
 		if userRepo != nil {
 			requestSvc.SetUserRepository(userRepo)
 		}
 		requestSvc.SetProfileStores(deps.UserStoreProvider)
-		requestSvc.SetRequesterIdentityResolver(plugins.RequesterIdentityFromLookup(plugins.NewPgUserIdentityLookup(deps.DB)))
 		if tvdbResolver, ok := deps.MetadataService.(mediarequests.TVDBIDResolver); ok {
 			requestSvc.SetTVDBIDResolver(tvdbResolver)
 		}
@@ -1302,14 +1297,6 @@ func newChiRouter(deps Dependencies) chi.Router {
 			front := deps.RequestSystem.Front(requestSvc)
 			requestFront = &front
 		}
-		// Request lifecycle notifications (submitted / approved / declined):
-		// server-channel broadcasts plus personal deliveries to the requester
-		// on manual approve/decline. Fulfilled rides the reconcile service's
-		// fulfillment notifier instead.
-		if lifecycle := notifications.NewRequestLifecycleNotifier(deps.Notifications); lifecycle != nil {
-			requestSvc.SetLifecycleNotifier(lifecycle)
-		}
-
 		// Onboarding tour manifest: gates consult live state at request time
 		// so admin toggles apply without a restart. The watch-together gate
 		// reads the handler variable assigned later in this function — by the
@@ -1488,9 +1475,6 @@ func newChiRouter(deps Dependencies) chi.Router {
 			if shared, ok := deps.UserStoreProvider.(interface{ StoresAccountsIn(*pgxpool.Pool) bool }); ok {
 				profileHandler.ProfileSetAvailable = shared.StoresAccountsIn(deps.DB)
 			}
-		}
-		if watchlistRequestWithdrawer != nil {
-			profileHandler.WatchlistRequestWithdrawer = watchlistRequestWithdrawer
 		}
 		profileHandler.ProfileTokens = profileTokenService
 		profileHandler.PINAttempts = deps.ProfilePINAttempts
@@ -2601,9 +2585,6 @@ func newChiRouter(deps Dependencies) chi.Router {
 		sectionFetcher.RatingSources = deps.RatingSources
 		if watchlistTitles != nil {
 			sectionFetcher.WatchlistPromoter = watchlistTitles
-		}
-		if requestSvc != nil {
-			sectionFetcher.RequestedTitles = requestSvc
 		}
 		if requestFront != nil {
 			sectionFetcher.RequestedTitles = requestFront.Requests
@@ -4004,33 +3985,20 @@ func newChiRouter(deps Dependencies) chi.Router {
 		v2deps.AdminHistoryImports = historyImportHandler.Service()
 	}
 	v2deps.WatchProviders = deps.WatchProviderService
-	if requestSvc != nil {
-		v2deps.Requests = requestSvc
-		v2deps.RequestLifecycle = requestSvc
-		v2deps.AdminRequests = requestSvc
-		v2deps.AdminRequestUsage = requestSvc
-		if personalDataHandler != nil && watchlistTitles != nil {
-			v2deps.WatchlistTitles = personalDataHandler
-			v2deps.WatchlistRequests = requestSvc
-			// Titles watch provider sync adds are requested like ones added
-			// by hand.
-			if watchSync, ok := deps.WatchProviderService.(interface {
-				SetWatchlistTitles(watchsync.WatchlistTitles)
-			}); ok {
-				syncRequests := watchlistSyncRequests{requests: requestSvc}
-				if requestFront != nil {
-					syncRequests.requests = requestFront.Requests
-				}
-				watchSync.SetWatchlistTitles(watchlistTitles.WatchSync(syncRequests))
-			}
-		}
-	}
 	if requestFront != nil {
 		v2deps.Requests = requestFront.Requests
 		v2deps.RequestLifecycle = requestFront.Requests
+		v2deps.AdminRequests = requestSvc
 		v2deps.AdminRequestUsage = requestFront.Requests
-		if v2deps.WatchlistRequests != nil {
+		if personalDataHandler != nil && watchlistTitles != nil {
+			v2deps.WatchlistTitles = personalDataHandler
 			v2deps.WatchlistRequests = requestFront.Requests
+			if watchSync, ok := deps.WatchProviderService.(interface {
+				SetWatchlistTitles(watchsync.WatchlistTitles)
+			}); ok {
+				syncRequests := watchlistSyncRequests{requests: requestFront.Requests}
+				watchSync.SetWatchlistTitles(watchlistTitles.WatchSync(syncRequests))
+			}
 		}
 		v2deps.RequestSystem = requestFront.Portal
 		v2deps.RequestRules = requestFront.Rules
@@ -4738,14 +4706,6 @@ func effectiveSubtitleAIConfig(cfg *config.Config) subtitleai.Config {
 
 type scopeEntitlementResolver struct {
 	resolver apimw.ViewerResolver
-}
-
-func (r scopeEntitlementResolver) MaxPlaybackQuality(ctx context.Context, userID int, profileID string) (string, error) {
-	scope, err := r.resolveScope(ctx, userID, profileID)
-	if err != nil {
-		return "", err
-	}
-	return scope.MaxPlaybackQuality, nil
 }
 
 // MaxContentRating implements mediarequests.ContentRatingResolver so request

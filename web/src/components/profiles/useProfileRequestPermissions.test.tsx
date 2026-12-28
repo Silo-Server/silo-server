@@ -139,7 +139,13 @@ it.each([
     true,
   ],
   ["fails", "another plugin", () => problem("internal", 500), "Not saved", true],
-  ["fails", "the built-in system", () => problem("internal", 500), "Not saved", true],
+  [
+    "fails",
+    "a plugin with no additional permissions",
+    () => problem("internal", 500),
+    "Not saved",
+    true,
+  ],
 ])(
   "shows only the outcome of a save that %s after %s took over",
   async (_end, next, answer, outcome, explained) => {
@@ -149,16 +155,14 @@ it.each([
     let land = () => {};
     open({
       "GET /request-system/status": () => json(running),
-      [`GET ${SECOND}`]: permissions("Second"),
+      [`GET ${SECOND}`]: pluginNext
+        ? permissions("Second")
+        : () => json({ permissions: [], settings: [] }, 200, { ETag: `"none"` }),
       [`PUT ${PATH}`]: () => new Promise((resolve) => (land = () => resolve(answer()))),
     });
     await choose("Access", "Off");
     fireEvent.click(screen.getByText("Save profile"));
-    running = systemStatus(
-      pluginNext
-        ? { plugin_id: "b.plugin" }
-        : { active: false, plugin_id: undefined, capability_id: undefined },
-    );
+    running = systemStatus({ plugin_id: "b.plugin" });
     fireEvent.click(screen.getByText("Read the status again"));
     await waitFor(() => expect(screen.queryByText("Extra")).toBeNull());
     if (pluginNext) await screen.findByText("Second");

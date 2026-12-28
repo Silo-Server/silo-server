@@ -1,12 +1,21 @@
 # Request systems
 
-A plugin can run media requests end to end: deciding what users can ask for, describing each request's status, and carrying out orders. Silo enforces who can do what, stores the plugin's records, and renders them across clients. The plugin contract is `request_system.v1`, documented in `docs/request-system.md` in `silo-plugin-sdk`.
+Every request runs through a `request_system.v1` plugin. Silo checks access, stores records, and delivers actions and events. The plugin decides what people can request, how to fulfill it, and what status to show. See `docs/request-system.md` in `silo-plugin-sdk` for the contract.
 
-A new server starts with requests enabled and no plugin installed. Each request waits for an administrator's approval, the administrator obtains the title by hand, and the built-in system ([media requests](media-requests.md)) completes it when it reaches the library. Existing servers keep their setting; the migration applies only where no account exists.
+## Manual requests
 
-Only one request system is active on a server at a time. Installing a request plugin leaves manual requests running in the built-in system until the plugin reports ready. Once it reports ready, it becomes active automatically if it is the only request plugin installed, no request system has ever been chosen, and the built-in system has no configured servers. Earlier manual requests do not block activation and stay in the built-in system until they finish. An administrator can configure the plugin from its installed plugin page, or choose and configure it explicitly on **Settings > Requests**. Servers already using the built-in system keep it until an administrator switches.
+New servers start with requests enabled. **Manual requests** (`silo.requests.manual`, capability `requests`) runs in the server process and needs no installation. It uses the same host interface, permissions, records and library events as an installed plugin. It accepts movies, series and selected seasons. An approver can approve or decline a pending request, and a requester can cancel an open one. The plugin places no external orders. An administrator obtains the title, and the plugin marks the request delivered once a matching copy is visible to the requesting profile.
 
-The built-in system is planned for deprecation. By-hand requests on a server without a plugin are part of it, so they need a replacement before it can be removed.
+Only one plugin is active at a time. In **Settings > Requests**, **Run requests with** lists Manual requests and the installed request plugins. When nobody has chosen a plugin, there are no saved legacy connections, and there are no open Manual requests records, a single installed external request plugin takes over automatically once ready. Switching hides the previous plugin's requests and pauses work on them until it becomes active again. Switching cannot recall an order already sent to an outside service.
+
+## Upgrading existing requests
+
+Migration `20261228144939` replaces the former request queue with plugin records. Manual requests replaces the former built-in system. Servers that already selected a plugin keep it. The migration preserves the server's requests switch.
+
+- The manual plugin takes over requests with a matching profile. They keep their IDs, owners, titles, seasons and timestamps. A request with no profile ID uses the account's main profile. A request tied to a deleted profile stays in the archive and is never assigned to someone else. A deleted profile's prior request usage still counts toward the account limit until the original quota window expires.
+- Pending requests still need a decision. Approved and in-progress requests wait until a matching copy is visible to the requesting profile. The migration never resubmits orders. Migrated pending or approved unsent requests that came from a watchlist still withdraw when the title is removed from the watchlist. Requests that were already submitted before the upgrade stay open. Completed requests keep their delivery state and closed requests stay closed.
+- Active [follows](media-requests.md#following-a-title) move with their open requests when the follower profile still exists.
+- `request_system_archive` keeps the original rows, targets, events and follows for history. The server removes the four old queue tables. Restoring the pre-upgrade backup is the only way back to the old queue. See the [upgrade checklist](../update-to-1.0.md#request-plugins).
 
 ## Who decides what
 
@@ -28,19 +37,20 @@ A plugin can apply stricter rules than Silo, never looser ones. Because plugins 
 | `internal/requestsystem` | Records, atomic commits, actions, and due work |
 | `internal/requestsystem/permissions` | Permission catalog and effective grant resolution |
 | `internal/requestsystem/rules` | The administrator's rules for a plugin |
-| `internal/requests/conditions` | Rule conditions and matching, shared with the built-in router |
+| `internal/requestsystem/manual` | Manual fulfillment and library completion |
+| `internal/requests/conditions` | Rule conditions and matching |
 | `internal/requestsystem/portal` | Pre-call access checks, read APIs, active system state, and background runner |
 | `internal/requestsystem/library` | Library facts and change detection |
 | `internal/requestsystem/events` | Durable outbox for plugin events |
 | `internal/requestsystem/notices` | Notification dispatch for plugin records |
-| `internal/requestsystem/bridge` | Legacy `/requests` compatibility while a plugin is active |
+| `internal/requestsystem/bridge` | Adapts `/requests` operations for older clients |
 | `internal/requestsystem/assembly` | Startup wiring across plugin host, notifications, and API |
 
 ## How an action runs
 
 After confirming the active plugin is ready, Silo checks whether the client's `submission_id` already has a saved result (retained for 24 hours, up to the latest 100 per profile) and returns it before running permission checks or calling the plugin. Otherwise:
 
-1. For a new request, the portal verifies that requests are enabled, the account and profile have access, the title fits the profile's rating limit, and for movies and series that the built-in system has no open request for that title. For movies and series, clients send only a TMDB ID and the portal resolves the title metadata itself. For other media types (`internal/requestsystem/portal/titles.go`), clients send `external_ids` and the portal resolves the title through the plugin's `FindTitles` instead of trusting the client, storing the title the plugin returns. For actions on an existing record, it verifies the user can view the record and take that offered action, checking the rating limit again if the requester retries or triggers an `OTHER` action.
+1. For a new request, the portal verifies that requests are enabled, the account and profile have access, and the title fits the profile's rating limit. For movies and series, clients identify the title by TMDB ID and the portal resolves the metadata. A [catalog season request](../catalog-api.md#upcoming-and-missing-episodes) also carries the season item ID so the server can recheck the mapping before calling the plugin. For other media types (`internal/requestsystem/portal/titles.go`), clients send `external_ids` and the portal resolves the title through the plugin's `FindTitles` instead of trusting the client, storing the title the plugin returns. For actions on an existing record, it verifies the user can view the record and take that offered action, checking the rating limit again if the requester retries or triggers an `OTHER` action.
 2. The portal resolves the user's effective permissions, removes disallowed actions and form options, and validates submitted form values against the form shown to that user.
 3. Silo records the action with a random one-time token (storing only its SHA-256 hash) and invokes the plugin. Only that token identifies the actor, and it expires when the call ends.
 4. The plugin commits records using the token. Inside one database transaction, Silo checks permissions, counts limits, enforces approval rules, and claims unique keys for open records.
@@ -70,7 +80,7 @@ Three keys are owned by Silo:
 
 | Key | Behavior |
 | --- | --- |
-| `request` | Follows the existing [request settings and limits](media-requests.md#who-can-request), shared with the built-in system, counted over all media types together. Auto-approval maps to allowed; otherwise requests need approval. A setting for one media type overrides them; this applies only while a plugin is active. The nearer scope wins (account, then group, then server), and within a scope the type's setting wins over the general limits. A type with its own limit is not counted in the shared one. For an administrator's main profile, only a setting on their own account counts. It cannot be narrowed per profile. |
+| `request` | Follows the existing [request settings and limits](media-requests.md#who-can-request), counted across media types for the active plugin. Auto-approval maps to allowed. Otherwise requests need approval. A setting for one media type overrides the general policy. The nearer scope wins (account, then group, then server), and within a scope the type's setting wins over the general limits. A type with its own limit is not counted in the shared one. For an administrator's main profile, only a setting on their own account counts. It cannot be narrowed per profile. |
 | `request.approve` | Always available, set to off or allowed. |
 | `request.4k` | Available whenever the active plugin declares it, using Silo's own label and description. Settings are stored without a plugin ID so they persist across plugin switches. |
 
@@ -93,7 +103,7 @@ Silo re-evaluates permissions on every commit, so policy changes affect waiting 
 
 Administrators can create rules such as "send anime to its own server" for any plugin whose `request_system` descriptor sets `supports_rules`. Silo owns the rule list, its per-media-type order, the conditions, and the matching, so plugins do not have to build their own. A plugin only defines what a rule can set (`RuleForm`) and describes what its rules do (`DescribeRules`). Silo knows nothing about servers, versions, or folders: it stores each rule's values under the plugin's field IDs and passes them back.
 
-Rules use the same JSON condition format as built-in [routing rules](media-requests.md#routing) (`internal/requests/conditions`). Silo looks up movies and series itself. For any other media type, Silo knows only the year, the content rating, and the requester, so rules for other types accept only those conditions.
+Rules match [title facts and the requester](media-requests.md#rules) through `internal/requests/conditions`. Silo looks up movies and series itself. For any other media type, Silo knows only the year, the content rating, and the requester, so rules for other types accept only those conditions.
 
 Each `Act` call that can lead to an order carries every matching enabled rule in order, and the plugin decides how they combine. A plugin explains how it combines matching rules through its form help text and the rule preview outcomes. For a new request, the requester is the person acting. For an action on an existing record, the requester is the person who originally made the request regardless of who acts, evaluated against the current rules, so approvals and retries use the latest rules. Canceling and declining place no orders, so those calls carry no rules.
 
@@ -117,13 +127,15 @@ The plugin declares its settings as `global_config_schema` entries. Silo renders
 
 An entry declared `repeatable`, such as one per extra server, can be added up to 50 times. Each instance is stored as its own entry under `<key>/<id>`, using a permanent ID generated by Silo, so checks, secrets, destination fields, and environment-managed fields work the same way as on any other entry. Editing an entry that was already removed fails instead of recreating it. If the entry uses `check_before_save`, Silo also asks the plugin before removing it.
 
-## Importing built-in settings
+## Importing saved settings
 
-A plugin that also ships `request_router.v1` and sets `import_from_router` can copy its enabled built-in connections and compatible rules during a one-time switch, as long as the plugin has no existing settings, provisioned fields, or rules.
+A plugin that used to provide a router can name its former capability ID in `import_from_router` and implement `RequestImport.PlanImport`. This field identifies saved connections. The host no longer runs `request_router.v1` or the scheduled tasks for reconciliation and download updates.
 
-`internal/requestsystem/portal/import.go` sends only that router's enabled connections and, in Advanced mode, its routes to `PlanImport`. Addresses and API keys never pass through the planner or the browser. Silo binds each returned entry to its original `url` and `api_key`, then checks every staged setting, `Describe` readiness, and every converted rule inside a temporary plugin process before writing anything. In one transaction, Silo verifies that the built-in source has not changed, saves the plugin settings and copied Advanced matching rules with their original order, names, conditions, and enabled flags, and activates the plugin.
+**Import existing settings** is an opt-in choice when switching to the updated plugin. Silo requires enabled connections with the same installation ID, plugin ID and former capability ID. The plugin must have no saved settings, provisioned fields or rules. Importing settings never moves request records.
 
-The built-in connections, rules, and existing requests remain untouched so an administrator can switch back. Routes that reference a disabled server or another plugin, or any incompatible override, are denied without writing partial settings. On `record_due` events, Silo supplies `RequestEvent.requester_email` only when the plugin declares `uses_requester_email` and the administrator has allowed email sharing.
+`internal/requestsystem/portal/import.go` sends the matching saved connections and, when the saved routing mode was Advanced, their routes to `PlanImport`. The planner receives neither addresses nor API keys. Silo binds each entry to its original address and key, checks the staged settings and readiness, and validates each rule in a temporary plugin process. Routes that reference disabled connections or another plugin prevent import. Compatible rules retain their names, order, conditions and enabled state. Silo rechecks the source before saving the settings, rules and plugin selection in one transaction. A failure leaves the selection and settings unchanged.
+
+Requester email sharing requires separate consent. Silo includes `requester_email` on a due event only for a plugin declaring `uses_requester_email` and checks consent again at delivery.
 
 ## Multiple servers
 
@@ -147,7 +159,7 @@ Records are keyed by plugin ID and capability ID rather than installation ID, so
 
 ## Older clients
 
-Clients that use only the `/requests` endpoints continue to work while a plugin is active. The bridge submits their requests using the plugin's defaults and maps plugin records onto the legacy states:
+Clients that use the `/requests` endpoints can browse, request, list and cancel movies and series through the active plugin. The bridge submits their requests using the plugin's defaults and maps plugin records onto the legacy states:
 
 | Record | State shown to older clients |
 | --- | --- |
@@ -158,11 +170,11 @@ Clients that use only the `/requests` endpoints continue to work while a plugin 
 | Ended | Declined or canceled |
 | Removed | Hidden; the title can be requested again |
 
-Open requests in the built-in system remain there until they finish, and duplicate requests for those titles are refused. Clients that support request systems check `built_in_open` and read legacy requests through `GET /requests/mine?system=built_in`. Followers and admin queue operations remain tied to the built-in system. Older clients know only TMDB IDs, so they do not see requests for other media types.
+The compatibility filter `GET /requests/mine?system=built_in` lists manual requests only while Manual requests is active. Older clients see only movies and series with a TMDB ID. Clients that need a plugin's forms, progress or approval queue use [the request system API](api-contract.md#request-administration).
 
 ## Not covered
 
-- Migrating existing requests from the built-in system into a plugin.
-- Following another user's request, or requesting on someone else's behalf.
+- Transferring a request from one plugin to another.
+- Requesting on someone else's behalf.
 - A search screen for other media types in any client.
 - Finding media types other than movies, series, audiobooks, and ebooks in the library.

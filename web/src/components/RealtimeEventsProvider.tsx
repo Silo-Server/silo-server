@@ -129,10 +129,10 @@ const CATALOG_ITEM_CHANGED_EVENTS = new Set([
 ]);
 
 // Everything that shows a title's request state: the request list, title
-// pages, season pages, Discover, and request search results. The feature
-// status and brand lists don't depend on it.
+// pages, season pages, Discover, and request search results. Include the
+// approver count when a waiting request changes.
 const REQUEST_STATE_QUERIES: QueryFilters[] = [
-  { queryKey: requestKeys.mineAll() },
+  { queryKey: requestKeys.system() },
   { queryKey: requestKeys.seasonStateAll() },
   { queryKey: requestKeys.detailAll() },
   { queryKey: requestKeys.discovery() },

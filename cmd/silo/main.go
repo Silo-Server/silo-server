@@ -2184,21 +2184,6 @@ func main() {
 		// supervisor through the host's exit watcher so they restart with
 		// backoff instead of waiting for the next lazy RPC.
 		pluginHost.SetExitHandler(pluginService.HandleResidentExit)
-		// A request router plugin installed again has a new installation id;
-		// its request servers follow it. Registering runs this once at startup,
-		// which also rebinds servers orphaned before this hook existed, and a
-		// failed rebind is retried on later lifecycle polls.
-		requestServers := mediarequests.NewRepository(deps.DB, deps.SecretCipher)
-		pluginService.AddRetryableLifecycleHook(appCtx, "request server rebind", func(ctx context.Context) error {
-			rebound, err := requestServers.RebindOrphanedIntegrations(ctx)
-			if err != nil {
-				return err
-			}
-			if len(rebound) > 0 {
-				slog.InfoContext(ctx, "rebound request servers to their reinstalled plugin", "component", "app", "integration_ids", rebound)
-			}
-			return nil
-		})
 		if watchProviderRegistry != nil {
 			reloadWatchProviders := func(ctx context.Context) {
 				if err := reloadWatchSyncPluginProviders(ctx, watchProviderRegistry, installationStore, pluginService, watchProviderRepo, watchProviderRepo); err != nil {
@@ -2898,10 +2883,7 @@ func main() {
 		)
 		// A title arriving tells the profiles whose watchlist waited for it,
 		// unless a request of it tells them.
-		notificationSystem.SetWatchlistArrivals(
-			&watchlist.Arrivals{},
-			assembly.Waiters{Repository: mediarequests.NewRepository(deps.DB, deps.SecretCipher)},
-		)
+		notificationSystem.SetWatchlistArrivals(&watchlist.Arrivals{})
 		if deps.RequestSystem != nil {
 			deps.RequestSystem.UseNotifications(notificationSystem, notificationScopes)
 		}
@@ -4020,36 +4002,6 @@ func main() {
 		if watchProviderService != nil {
 			taskMgr.Register(tasks.NewSyncWatchProvidersTask(watchProviderService))
 		}
-		// The reconcile pass routes requests, which reads TMDB for requests
-		// whose routing facts were never captured. The TMDB client also lets a
-		// submission started here pick up a TVDB ID added on TMDB after the
-		// request was created.
-		requestReconcileSvc := mediarequests.NewService(
-			mediarequests.NewRepository(deps.DB, deps.SecretCipher),
-			tmdbClient,
-			mediarequests.NewCatalogPresence(
-				catalog.NewItemRepository(deps.DB),
-				catalog.NewProviderIDRepository(deps.DB),
-			),
-		)
-		requestReconcileSvc.SetAnimeIndex(animeids.NewStore(deps.DB))
-		requestReconcileSvc.SetRequesterIdentityResolver(plugins.RequesterIdentityFromLookup(plugins.NewPgUserIdentityLookup(deps.DB)))
-		if metadataService != nil {
-			requestReconcileSvc.SetTVDBIDResolver(metadataService)
-		}
-		api.AttachRequestRouter(requestReconcileSvc, pluginService)
-		requestReconcileSvc.SetGroupPolicyProvider(accessGroupStore)
-		if userStoreProvider != nil {
-			userRepo := auth.NewUserRepository(deps.DB)
-			profileTokens := access.NewProfileTokenService(cfg.Auth.JWTSecret, 0)
-			reconcileResolver := newViewerResolver(userRepo, profileTokens)
-			requestReconcileSvc.SetEntitlementResolver(scopeEntitlementResolver{resolver: reconcileResolver})
-		}
-		if notificationSystem != nil {
-			requestReconcileSvc.SetFulfillmentNotifier(notifications.NewRequestFulfillmentNotifier(notificationSystem))
-		}
-		taskMgr.Register(tasks.NewReconcileRequestsTask(requestReconcileSvc, 100, deps.DB))
-		taskMgr.Register(tasks.NewRefreshRequestDownloadsTask(requestReconcileSvc, 200, deps.DB))
 		registerIssues(appCtx, &deps, taskMgr, pluginService)
 		taskMgr.Register(tasks.NewRefreshRequestDiscoverListsTask(discoverrows.NewRefresher(
 			mediarequests.NewRepository(deps.DB, deps.SecretCipher),
@@ -6023,36 +5975,6 @@ func mapFolderTypeToMediaType(t string) string {
 
 type scopeResolver interface {
 	Resolve(ctx context.Context, input access.ResolveInput) (access.Scope, error)
-}
-
-type scopeEntitlementResolver struct {
-	resolver scopeResolver
-}
-
-func (r scopeEntitlementResolver) MaxPlaybackQuality(ctx context.Context, userID int, profileID string) (string, error) {
-	scope, err := r.resolveScope(ctx, userID, profileID)
-	if err != nil {
-		return "", err
-	}
-	return scope.MaxPlaybackQuality, nil
-}
-
-// MaxContentRating implements mediarequests.ContentRatingResolver so request
-// discovery honors the profile's parental rating ceiling.
-func (r scopeEntitlementResolver) MaxContentRating(ctx context.Context, userID int, profileID string) (string, error) {
-	scope, err := r.resolveScope(ctx, userID, profileID)
-	if err != nil {
-		return "", err
-	}
-	return scope.MaxContentRating, nil
-}
-
-func (r scopeEntitlementResolver) resolveScope(ctx context.Context, userID int, profileID string) (access.Scope, error) {
-	return r.resolver.Resolve(ctx, access.ResolveInput{
-		UserID:              userID,
-		ProfileID:           profileID,
-		SkipPINVerification: true,
-	})
 }
 
 // audiobooksSettingsAdapter bridges serversettings.ServerSettingsRepo (which

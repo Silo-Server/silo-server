@@ -1,0 +1,7 @@
+{
+  "type": "https://siloserver.org/docs/api/v2/problems/validation_failed",
+  "title": "Validation failed",
+  "status": 422,
+  "detail": "Cannot map the saved settings.",
+  "instance": "urn:silo:request:00000000000000000000015e"
+}

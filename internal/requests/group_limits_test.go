@@ -52,34 +52,25 @@ func TestEffectivePolicyLayersAccountGroupServer(t *testing.T) {
 	}
 }
 
-// While another system takes the requests, what an account used here no longer
-// keeps it from asking. That system has limits per media type, so whether one
-// is reached is not decided here.
-func TestLimitFollowsTheSystemThatTakesRequests(t *testing.T) {
-	store := newFakeStore()
-	store.settings.RequestsEnabled, store.settings.GlobalMaxRequests, store.count = true, 5, 5
-	svc := newTestService(store)
+// The account usage display reflects requests counted by the active plugin.
+// Only the portal knows which titles have reached a per-type limit.
+func TestUsageFollowsTheActivePlugin(t *testing.T) {
+	svc := newTestService(newFakeStore())
+	svc.SetUsage(func(context.Context, int, int) (int, error) { return 6, nil })
+	policy, err := svc.EffectivePolicy(t.Context(), 1)
+	if err != nil || policy.Used != 6 || policy.Remaining != 0 {
+		t.Fatalf("used %d with %d left, %v", policy.Used, policy.Remaining, err)
+	}
+	// Requestability depends on grants per media type. The account report
+	// must never be consulted while preparing the watchlist's title states.
+	svc.SetUsage(func(context.Context, int, int) (int, error) {
+		t.Fatal("watchlist read the account quota")
+		return 0, nil
+	})
 	title := WatchlistTitle{MediaType: MediaTypeMovie, TMDBID: 550}
-	for _, tc := range []struct {
-		name            string
-		elsewhere       bool
-		reported        int // by the other system
-		used, remaining int
-		reason          string
-	}{
-		{name: "used up here", used: 5, reason: "quota_exceeded"},
-		{name: "room there", elsewhere: true, reported: 1, used: 1, remaining: 4},
-		{name: "used up there, which that system says itself", elsewhere: true, reported: 6, used: 6},
-	} {
-		svc.SetUsageElsewhere(func(context.Context, int, int) (int, bool, error) { return tc.reported, tc.elsewhere, nil })
-		policy, err := svc.EffectivePolicy(t.Context(), 1)
-		if err != nil || policy.Used != tc.used || policy.Remaining != tc.remaining {
-			t.Errorf("%s: used %d with %d left, %v; want %d with %d", tc.name, policy.Used, policy.Remaining, err, tc.used, tc.remaining)
-		}
-		states, err := svc.WatchlistRequestStates(t.Context(), testViewer(1), []WatchlistTitle{title})
-		if got := states[WatchlistKey{MediaType: title.MediaType, TMDBID: title.TMDBID}]; err != nil || got.Requestable != (tc.reason == "") || got.Reason != tc.reason {
-			t.Errorf("%s: state %+v, %v; want reason %q", tc.name, got, err, tc.reason)
-		}
+	states, err := svc.WatchlistRequestStates(t.Context(), testViewer(1), []WatchlistTitle{title})
+	if got := states[WatchlistKey{MediaType: title.MediaType, TMDBID: title.TMDBID}]; err != nil || !got.Requestable {
+		t.Fatalf("state %+v, %v", got, err)
 	}
 }
 

@@ -275,17 +275,11 @@ account may request. `GET /api/v2/requests/status` reports that effective value
 as `watchlist_requests`. If the profile's setting cannot be read, the add does
 not request.
 
-The entry is saved first and the request step runs after it, so a refused or
-failed request never loses the entry, and a repeated add is a no-op once either
-step has succeeded. Removing the title withdraws a request the watchlist made
-while it is still withdrawable and drops the profile's follows.
-
-A request keeps the TMDB ID it was made under; repair never rewrites
-`media_requests`. So every request lookup for a title (the add, the card's
-request state, the withdrawal) checks the title's current TMDB ID and each
-former one, and a follow goes under the request's own ID. Matching a title to
-the library also uses every TMDB ID it has had, so a library copy known only by
-a replaced ID still counts.
+Silo saves the entry before asking the active plugin to request it. A
+refusal leaves the entry intact. A request keeps its original TMDB ID
+when watchlist repair changes the title's ID. Removing the title queues
+removal events under the current and former IDs. Each plugin decides
+whether to withdraw its own open requests.
 
 ## API
 
@@ -298,7 +292,7 @@ kept. Promotion on library reads does not depend on that gate.
   bound to the account, profile and viewer policy. Titles whose stored US
   certification is above the viewer's rating ceiling are omitted (a title with
   no certification fails closed under a ceiling). Each item carries its request
-  state for the viewer, with `download` while it downloads.
+  state for the viewer.
 - `PUT /api/v2/watchlist/titles/{media_type}/{tmdb_id}` (`addWatchlistTitle`):
   a title already tracked under that ID (current or former) uses its stored
   snapshot; otherwise the server reads the TMDB detail and answers 404 when TMDB
@@ -308,24 +302,17 @@ kept. Promotion on library reads does not depend on that gate.
   and watchlist requests apply.
 - `DELETE /api/v2/watchlist/titles/{media_type}/{tmdb_id}`
   (`deleteWatchlistTitle`): finds the title by a current or former TMDB ID and
-  first withdraws the watchlist's request under every TMDB ID the title has
-  had, since a request keeps the ID it was made under. Only then does it remove
-  the library watchlist entry of the one visible library item that has the
-  title (matched by every ID while the entry still stands), then the entry, and
-  that library watchlist entry once more for a promotion that moved the entry
-  onto it in between. Last, it withdraws once more if the title is still off
-  the watchlist. The order matters: removing the last entry deletes the title and
-  its former IDs, so a withdrawal that fails part way leaves the entry and a
-  retry still knows every ID. The second withdrawal, together with the add
-  rechecking after it requests and withdrawing when the title is off the
-  watchlist, means an overlapping add and delete of the same title don't leave
-  a request without an entry. "Off the watchlist" (`WatchlistTitleOff`) means
-  both forms: no entry outside the library and no library watchlist entry for
-  its library copy. A title promotion moved while an add was requesting, or
+  queues removal events before deleting the entry and its former IDs.
+  Silo removes the watchlist entry for the matching library item before and
+  after deleting the external entry to catch a concurrent promotion. If the title
+  is still off the watchlist, Silo sends another removal event to cover a
+  concurrent add. The add also checks
+  the watchlist again after requesting. `WatchlistTitleOff` checks for both
+  an external entry and a library entry. A title promotion moved while an add was requesting, or
   one a re-add put back, is on the watchlist and keeps its request. An absent
   entry succeeds with 204.
 
-Both mutations are `non_retryable`: an add can create or follow a request and a removal can
+Both mutations are `non_retryable`. An add can create a request and a removal can
 cancel a watchlist-made request. The library watchlist mutations they reuse are
 `natural_idempotent`, because they notify only for a changed row.
 Discovery results and the title detail carry `in_watchlist`, hydrated with two
@@ -346,9 +333,8 @@ the `ribbons` group (default on, top-left, with an icon), so it follows the
 viewer's overlay preset, corner, accent and `ui.card_overlays_enabled`. It has a
 value only for titles outside the library. Attention states (`needs_review`,
 `removed`) use an amber accent through the overlay's `getAccent`, unless the
-viewer picked an accent for the badge. While a title downloads, the card draws
-a progress bar that belongs to this badge: it shows only when overlays and the
-badge are both on. The card caption always states the status in words, so the
+viewer picked an accent for the badge. When the active plugin reports progress,
+the card can draw a progress bar if overlays and the badge are both on. The card caption always states the status in words, so the
 tab reads the same with overlays off. TMDB rating and content rating badges use
 the snapshot's `vote_average` and certification; file-based badges have no
 value.

@@ -18,9 +18,9 @@ const plugin = (id: string) => ({ plugin_id: id, capability_id: "requests" });
 const path = (id: string) => `/admin/request-permissions/${id}/requests`;
 const tagged = (etag: string) => ({ ETag: `"${etag}"` });
 
-function system(active: ReturnType<typeof plugin> | null) {
+function system(active: ReturnType<typeof plugin>) {
   return json(
-    { active, share_requester_email: false, ready: active !== null, available: [] },
+    { active, share_requester_email: false, ready: true, available: [] },
     200,
     tagged("system"),
   );
@@ -182,11 +182,10 @@ it("keeps edits made while a reload is on its way", async () => {
 });
 
 it.each([
-  ["another plugin", plugin("b.plugin"), "internal", 500],
-  ["another plugin", plugin("b.plugin"), "precondition_failed", 412],
-  ["the built-in system", null, "internal", 500],
-])("says that a save failed after %s took over", async (_name, next, type, status) => {
-  let running: ReturnType<typeof plugin> | null = plugin("a.plugin");
+  ["internal", 500],
+  ["precondition_failed", 412],
+])("reports %s when saving fails after another plugin takes over", async (type, status) => {
+  let running = plugin("a.plugin");
   let fail = () => {};
   open({
     "GET /admin/request-system": () => system(running),
@@ -195,10 +194,10 @@ it.each([
   });
   await choose("Allowed");
   fireEvent.click(screen.getByText("Save group"));
-  running = next;
+  running = plugin("b.plugin");
   fireEvent.click(screen.getByText("Read the system again"));
   await waitFor(() => expect(screen.queryByText("First permission")).toBeNull());
-  if (next) await screen.findByText("Second permission");
+  await screen.findByText("Second permission");
   fail();
   expect(await screen.findByText("Not saved")).toBeInTheDocument();
   expect(screen.getByRole("alert")).toHaveTextContent("Couldn’t save request permissions.");

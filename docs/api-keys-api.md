@@ -227,7 +227,7 @@ Treat a missing batch flag as unsupported.
 | `watch:read` | `/history`, `/progress`, progress snapshots, `/favorites`, `/ratings`, `/watchlist`, `/not-interested`, and `/profile/export` |
 | `watch:write` | `POST` and `DELETE /watched/{id}`, `PATCH /watched`, `POST /sync/progress`, `POST /history/remove`, `DELETE /progress/{id}/position`, single `PUT` and `DELETE` operations and batch `PATCH` writes to favorites, ratings, hidden titles and watchlist entries for titles in the library. `POST /profile/import` stays outside it, because an import also overwrites the profile's settings and notification preferences |
 | `notifications` | `GET /notifications`, `/notifications/sync`, `/notifications/unread-count`, `/notifications/capabilities`, and marking read with `POST /notifications/{id}/read`, `POST /notifications/read` and `/notifications/read-all`. No preferences, webhooks, email, Discord or push registrations |
-| `requests` | Request discovery and search, and reading, creating, following, cancelling and removing requests as the profile's own session can: the account's requests, or only the profile's own when it is blocked from requests. Also adding and removing watchlist titles that are not in the library (`PUT` and `DELETE /watchlist/titles/{media_type}/{tmdb_id}`), which can create or withdraw a request |
+| `requests` | Request discovery and search, reading, creating and cancelling authorized requests, following and unfollowing movies and series, and adding or removing watchlist titles outside the library (`PUT` and `DELETE /watchlist/titles/{media_type}/{tmdb_id}`). Watchlist changes can create or withdraw a request. |
 | `libraries:read` | See [Restricted discovery scopes](#restricted-discovery-scopes) |
 
 `catalog:read`, `watch:read` and `notifications` also open the realtime events socket
@@ -276,26 +276,18 @@ answers any owner.
 | Downloads | `/admin/downloads/entries`, `/admin/downloads/devices`, `/admin/downloads/storage/capabilities`, `/admin/downloads/preparations`, `/admin/downloads/preparations/capabilities` |
 | Hosts and nodes | `/admin/system/resources`, `/admin/system/resources/capabilities`, `/admin/nodes/summary`, `/admin/nodes/capabilities`, `/admin/server/status` |
 | Catalog | `/admin/catalog/items`, `/admin/catalog/capabilities`, `POST /admin/catalog/items/lookup` |
-| Media requests | `/admin/requests`, `/admin/requests/counts`, `/admin/requests/capabilities`, `/admin/requests/{id}/events`, `/admin/requests/{id}/poster` |
+| Media requests | `/admin/requests/capabilities` |
 
 The scope never returns filesystem paths, node addresses, storage keys, setting
 values or credentials. Operations that carry them stay outside it: item files, download
 storage other than its capabilities, settings, logs, API keys, audit, per-device setting values, node
-sessions, and the request integrations, settings and routes. The one setting value
-it returns is `requests_enabled` on `/admin/requests/counts`, the server-wide
-requests switch, so a monitor can tell a disabled feature from an empty queue. Five monitored
-reads withhold details from scoped keys:
+sessions, request integrations, settings and rules. The following reads
+limit the details visible to scoped keys.
 
 - `/admin/system/resources` omits each disk's `path`.
 - `/admin/catalog/items` and `POST /admin/catalog/items/lookup` refuse `include_file_paths` with `403` unless the key
   also holds `admin:catalog:paths`.
 - `/admin/downloads/preparations` omits each job's `error`.
-- `/admin/requests` omits `last_error` on each request and its targets, and
-  `/admin/requests/{id}/events` omits each event's `message`. Both are free
-  text that can name download servers, their addresses and routing rules.
-  `/admin/requests` also omits each target's `instance_name` and `route_name`,
-  the names the administrator gave a download server and a routing rule;
-  `integration_kind` still says what kind of server took the target.
 - Nodes are read through `/admin/nodes/summary`, which has no addresses, paths,
   overrides or capability documents. `/admin/nodes` stays outside the scope.
 

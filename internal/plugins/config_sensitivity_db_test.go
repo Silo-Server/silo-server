@@ -16,6 +16,29 @@ func repeated(key, schema string) *pluginv1.ConfigSchema {
 		AdminForm: &pluginv1.AdminFormDescriptor{Fields: []*pluginv1.AdminFormField{{Key: "token", Label: "Token", Control: pluginv1.AdminFormControl_ADMIN_FORM_CONTROL_TEXT, Required: true}}}}
 }
 
+// Retired capability metadata may be read to preserve credential protection
+// on upgrade, but must not make the old package installable or runnable.
+func TestRetiredRouterCredentialSchema(t *testing.T) {
+	installed := &Installation{PluginID: "acme.requests", Version: "1.0.0"}
+	old := packageErrorTestManifest(installed.PluginID, installed.Version)
+	old.Capabilities = []*pluginv1.CapabilityDescriptor{{Type: "request_router.v1", Id: "legacy"}}
+	old.GlobalConfigSchema = []*pluginv1.ConfigSchema{{Key: "app", JsonSchema: `{"type":"object","properties":{"token":{"type":"string","writeOnly":true}}}`}}
+	data, err := protojson.Marshal(old)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := LoadManifestBytes(data); err == nil {
+		t.Fatal("the retired router could still be installed")
+	}
+	previous, err := previousConfigManifest(data, installed)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if removed := removedCredentialPaths(previous, "app", nil); len(removed) != 1 || removed[0][0] != "token" {
+		t.Fatalf("lost credential protection on upgrade: %v", removed)
+	}
+}
+
 func TestLegacyReplacementPreservesCredentialProtectionDB(t *testing.T) {
 	pool := builtinGuardTestPool(t)
 	ctx := t.Context()

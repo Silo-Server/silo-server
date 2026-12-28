@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"maps"
-	"slices"
 	"testing"
 
 	"github.com/Silo-Server/silo-server/internal/metadata/tmdb"
@@ -56,30 +55,6 @@ func TestWithinRatingLimits(t *testing.T) {
 		if err != nil || len(got) != tc.want || tc.want > 0 && !got[titles[0]] {
 			t.Errorf("%s: %v, %v; want %d", name, got, err, tc.want)
 		}
-	}
-}
-
-func (f *fakeStore) ListRequestedTMDB(_ context.Context, viewer Viewer, mediaType MediaType, ids []int) (map[int]bool, error) {
-	out := map[int]bool{}
-	for _, req := range f.requests {
-		if req.MediaType == mediaType && slices.Contains(ids, req.TMDBID) && req.RequestedByUserID == viewer.UserID && req.RequestedByProfileID == viewer.ProfileID {
-			out[req.TMDBID] = true
-		}
-	}
-	return out, nil
-}
-
-// A title counts as requested under an ID TMDB has replaced since, and
-// whatever became of the request.
-func TestRequestedBefore(t *testing.T) {
-	store := newFakeStore()
-	viewer := Viewer{UserID: 7, ProfileID: "main"}
-	store.requests["1"] = &Request{ID: "1", MediaType: MediaTypeMovie, TMDBID: 80, RequestedByUserID: 7, RequestedByProfileID: "main", Outcome: OutcomeDeclined}
-	service := NewService(store, &certTMDBClient{}, &fakePresence{})
-	titles := []WatchlistTitle{{MediaType: MediaTypeMovie, TMDBID: 8, FormerTMDBIDs: []int{80}}, {MediaType: MediaTypeMovie, TMDBID: 9}, {MediaType: MediaTypeSeries, TMDBID: 80}}
-	got, err := service.RequestedBefore(context.Background(), viewer, titles)
-	if want := map[WatchlistKey]bool{{MediaTypeMovie, 8}: true}; err != nil || !maps.Equal(got, want) {
-		t.Fatalf("requested before: %v, %v; want %v", got, err, want)
 	}
 }
 

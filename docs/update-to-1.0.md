@@ -154,10 +154,36 @@ the pre-1.0 release that retired `/api/v1` skips them here; otherwise run them n
    operation.
 8. Reconnect OAuth-backed authentication or notification integrations so the provider records the
    1.0 callback URL.
-9. Open every installed plugin page through the 1.0 UI. Refresh or reinstall a plugin when its
-   own release notes require a version compatible with Silo 1.0.
+9. Open every installed plugin page through the 1.0 UI. Follow the plugin’s upgrade notes.
+   For request plugins, use the [in-place update steps](#request-plugins).
 10. Restart downloads and playback instead of attempting to resume an alpha-issued URL.
 11. Resend any pre-1.0 tokenized email action that still needs to be completed.
+
+## Request plugins
+
+- [ ] Before upgrading, verify the database backup and preserve the server secret. Stop
+  every old server and background worker before starting the migration. Reverting the queue
+  requires restoring the pre-upgrade backup.
+- [ ] Upgrade to a Silo server that supports `request_system.v1` first. Do not allow
+  automatic updates to a router-free plugin release before upgrading Silo, because older
+  servers cannot run those plugins. Confirm **Manual requests** is active under **Settings >
+  Requests** if no plugin was previously selected, and check migrated requests on the
+  **Requests** page. Pending requests still need approval. Orders already sent to another
+  service are never sent again by the migration. Check those orders before requesting the
+  same title elsewhere.
+- [ ] Update the installed request plugin in place to a version supporting
+  `request_system.v1`. Uninstalling breaks the link to the saved connections.
+- [ ] Under **Run requests with**, choose the updated plugin. Silo offers **Import existing
+  settings** only when the updated plugin keeps its original installation, has saved enabled
+  connections from an earlier version of Silo, and has no saved plugin settings, provisioned
+  fields, or rules yet. Select it to copy enabled connections, API keys and compatible
+  rules. If import fails, the active plugin and its settings stay unchanged. Switch without
+  importing and configure the plugin manually. Enable requester email sharing separately if
+  the plugin needs it.
+- [ ] Verify the selected plugin, its permissions and its rules before placing a test
+  request. Switching plugins hides the previous plugin's requests and puts them on hold
+  until you switch back. [Request systems](architecture/request-systems.md) explains what
+  happens to existing records.
 
 ## Transcode nodes
 

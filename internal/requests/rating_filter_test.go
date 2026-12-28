@@ -94,22 +94,3 @@ func TestGetDetailBlocksTitleAboveCeiling(t *testing.T) {
 		t.Fatalf("detail id = %d, want 42", detail.TMDBID)
 	}
 }
-
-func TestCreateRequestBlocksTitleAboveCeiling(t *testing.T) {
-	store := newFakeStore()
-	store.settings.RequestsEnabled = true
-	client := &certTMDBClient{certs: map[int]string{7: "R"}}
-	service := newRatedService(store, client, nil, "PG")
-
-	_, err := service.CreateRequest(context.Background(), testViewer(1), CreateRequestInput{
-		MediaType: MediaTypeMovie,
-		TMDBID:    7,
-		Title:     "Adult Movie",
-	})
-	if !errors.Is(err, ErrForbidden) {
-		t.Fatalf("CreateRequest error = %v, want ErrForbidden", err)
-	}
-	if store.count != 0 {
-		t.Fatalf("stored requests = %d, want 0", store.count)
-	}
-}

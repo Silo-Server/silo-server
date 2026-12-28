@@ -16,7 +16,7 @@ import {
 import { t, type MessageKey } from "@/i18n";
 import { adminKeys } from "../keys";
 import { REQUESTS_STALE_TIME } from "../useRequests";
-import { routeMutationError } from "./requests";
+import { problemFieldDetail, V2ProblemError } from "@/api/v2/request";
 
 function systemName(system: RequestSystemRef): string {
   return `${system.plugin_id}/${system.capability_id}`;
@@ -88,7 +88,7 @@ export function useSaveRequestRule() {
       const failed: MessageKey = rule
         ? "web.admin.requests.toast.ruleSaveFailed"
         : "web.admin.requests.toast.ruleAddFailed";
-      routeMutationError(error, t(failed), true);
+      ruleMutationError(error, t(failed), true);
     },
     onSettled: () => refreshRules(queryClient),
   });
@@ -107,7 +107,7 @@ export function useToggleRequestRule() {
       toast.success(t("web.admin.requests.toast.ruleSaved"));
     },
     onError: (error) => {
-      routeMutationError(error, t("web.admin.requests.toast.ruleSaveFailed"));
+      ruleMutationError(error, t("web.admin.requests.toast.ruleSaveFailed"));
     },
     onSettled: () => refreshRules(queryClient),
   });
@@ -122,7 +122,7 @@ export function useDeleteRequestRule() {
       toast.success(t("web.admin.requests.toast.ruleDeleted"));
     },
     onError: (error) => {
-      routeMutationError(error, t("web.admin.requests.toast.ruleDeleteFailed"));
+      ruleMutationError(error, t("web.admin.requests.toast.ruleDeleteFailed"));
     },
     onSettled: () => refreshRules(queryClient),
   });
@@ -151,8 +151,26 @@ export function useReorderRequestRules(system: RequestSystemRef) {
     },
     onError: (error, _change, context) => {
       if (context?.previous) queryClient.setQueryData(queryKey, context.previous);
-      routeMutationError(error, t("web.admin.requests.toast.reorderFailed"));
+      ruleMutationError(error, t("web.admin.requests.toast.reorderFailed"));
     },
     onSettled: () => refreshRules(queryClient),
   });
+}
+
+/** A problem in one line: its detail and every field error it carries. */
+function problemMessage(err: unknown, fallback: string): string {
+  if (!(err instanceof Error)) return fallback;
+  if (!(err instanceof V2ProblemError)) return err.message;
+  const details = [err.message, ...(err.problem.errors ?? []).map(problemFieldDetail)];
+  return [...new Set(details.filter(Boolean))].join(" ");
+}
+
+/**
+ * Toasts a failed rule write. A caller that shows validation errors beside
+ * its fields passes `inline`; anyone else (a toggle, a reorder) would
+ * otherwise fail without a word.
+ */
+function ruleMutationError(err: unknown, fallback: string, inline = false) {
+  if (inline && err instanceof V2ProblemError && err.problemType === "validation_failed") return;
+  toast.error(problemMessage(err, fallback));
 }

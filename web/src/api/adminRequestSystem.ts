@@ -8,11 +8,7 @@ type Schemas = components["schemas"];
 /** Names a request system by its plugin. */
 export type RequestSystemRef = Schemas["AdminRequestSystemRef"];
 export type RequestSystemOption = Schemas["AdminRequestSystemOption"];
-export type AdminRequestSystem = Omit<Schemas["AdminRequestSystem"], "active"> & {
-  /** null while the built-in system runs. */
-  active: RequestSystemRef | null;
-  etag: string;
-};
+export type AdminRequestSystem = Schemas["AdminRequestSystem"] & { etag: string };
 export type RequestPermissionCatalog = Schemas["AdminRequestPermissionCatalog"] & { etag: string };
 
 /** What one scope says about a system's permissions, with the validator a save needs. */

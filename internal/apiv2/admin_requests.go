@@ -7,33 +7,16 @@ import (
 	"net/http"
 	"slices"
 	"strconv"
-	"strings"
 
-	"github.com/Silo-Server/silo-server/internal/api/handlers"
+	"github.com/Silo-Server/silo-server/internal/metadata/tmdb"
 	mediarequests "github.com/Silo-Server/silo-server/internal/requests"
 )
 
-const adminActionApprove = "approve"
-const adminActionDecline = "decline"
-const adminActionCancel = "cancel"
-const adminActionRetry = "retry"
-const adminRequestSort = "-created_at"
 const opGetAdminRequestCapabilities = "getAdminRequestCapabilities"
-const opAdminApproveRequest = "adminApproveRequest"
-const opAdminDeclineRequest = "adminDeclineRequest"
-const opAdminCancelRequest = "adminCancelRequest"
-const opAdminRetryRequest = "adminRetryRequest"
 const opGetAdminRequestSettings = "getAdminRequestSettings"
 const opUpdateAdminRequestSettings = "updateAdminRequestSettings"
 const opGetAdminRequestUserLimit = "getAdminRequestUserLimit"
 const opUpdateAdminRequestUserLimit = "updateAdminRequestUserLimit"
-const opGetRequestIntegration = "getRequestIntegration"
-const opCreateRequestIntegration = "createRequestIntegration"
-const opUpdateRequestIntegration = "updateRequestIntegration"
-const opDeleteRequestIntegration = "deleteRequestIntegration"
-const opLoadRequestIntegrationOptions = "loadRequestIntegrationOptions"
-
-const opListAdminRequests = "listAdminRequests"
 const opListRequestIntegrations = "listRequestIntegrations"
 
 type AdminRequestPreconditions struct {
@@ -41,12 +24,15 @@ type AdminRequestPreconditions struct {
 	IfNoneMatch string `header:"If-None-Match"`
 }
 
-type guardedAdminRequests interface {
-	GetIntegration(context.Context, mediarequests.Viewer, string) (*mediarequests.Integration, error)
+// AdminRequestService manages shared request settings. Legacy connections
+// are read only, for other features that can borrow a saved connection.
+type AdminRequestService interface {
+	GetSettings(context.Context, mediarequests.Viewer) (mediarequests.Settings, error)
 	UpdateSettingsConditional(context.Context, mediarequests.Viewer, mediarequests.Settings, int64) (mediarequests.Settings, error)
+	GetUserLimit(context.Context, mediarequests.Viewer, int) (*mediarequests.UserLimit, error)
 	UpsertUserLimitConditional(context.Context, mediarequests.Viewer, mediarequests.UserLimit, int64) (*mediarequests.UserLimit, error)
-	UpdateIntegrationConditional(context.Context, mediarequests.Viewer, mediarequests.Integration, int64) (*mediarequests.Integration, error)
-	DeleteIntegrationConditional(context.Context, mediarequests.Viewer, string, int64) error
+	ListIntegrations(context.Context, mediarequests.Viewer) ([]mediarequests.Integration, error)
+	SearchRouteTitles(context.Context, mediarequests.Viewer, mediarequests.MediaType, string) ([]tmdb.MediaResult, error)
 }
 
 type AdminRequestSettings struct {
@@ -54,7 +40,6 @@ type AdminRequestSettings struct {
 	GlobalMaxRequests         int  `json:"global_max_requests" minimum:"0"`
 	GlobalWindowDays          int  `json:"global_window_days" minimum:"1"`
 	GlobalAutoApprovalEnabled bool `json:"global_auto_approval_enabled"`
-	ForceDualQuality          bool `json:"force_dual_quality"`
 	// WatchlistRequests is optional on update so a client that predates it
 	// keeps the stored value; responses always carry it.
 	WatchlistRequests *bool `json:"watchlist_requests,omitempty" doc:"Adding a title that is not in the library to a watchlist also requests it; absent on update keeps the stored value" example:"true"`
@@ -96,75 +81,15 @@ type AdminRequestLimitOutput struct {
 	Body AdminRequestUserLimit
 }
 
-type AdminRequestIntegrationBody struct {
-	Name                string         `json:"name" minLength:"1"`
-	CapabilityID        string         `json:"capability_id" minLength:"1"`
-	InstallationID      ID             `json:"installation_id" pattern:"^[1-9][0-9]*$"`
-	SupportedMediaTypes []string       `json:"supported_media_types"`
-	PluginConfig        map[string]any `json:"plugin_config"`
-	Enabled             bool           `json:"enabled"`
-	BaseURL             string         `json:"base_url" doc:"Service base URL; a host[:port] without a scheme gets http://; not validated as a URI"`
-	APIKey              string         `json:"api_key_ref,omitempty" writeOnly:"true" doc:"New credential; omitted or blank preserves the saved credential on update"`
-}
 type AdminRequestIntegration struct {
-	ID                  ID              `json:"id"`
-	Name                string          `json:"name"`
-	CapabilityID        string          `json:"capability_id"`
-	InstallationID      *ID             `json:"installation_id" nullable:"true"`
-	SupportedMediaTypes []string        `json:"supported_media_types"`
-	PluginConfig        map[string]any  `json:"plugin_config"`
-	Enabled             bool            `json:"enabled"`
-	BaseURL             string          `json:"base_url" doc:"Service base URL as stored; not validated as a URI"`
-	HasAPIKey           bool            `json:"has_api_key"`
-	LastCheckAt         NullableInstant `json:"last_check_at"`
-	LastCheckStatus     string          `json:"last_check_status"`
-	LastCheckError      string          `json:"last_check_error"`
-	UpdatedAt           Instant         `json:"updated_at"`
-}
-type AdminRequestIntegrationOutput struct {
-	ETag string `header:"ETag"`
-	Body AdminRequestIntegration
-}
-type AdminRequestIntegrationCreateOutput struct {
-	Location string `header:"Location"`
-	ETag     string `header:"ETag"`
-	Body     AdminRequestIntegration
-}
-type AdminRequestIntegrationCreateInput struct{ Body AdminRequestIntegrationBody }
-type AdminRequestIntegrationInput struct {
-	MediaRequestGetInput
-	IfMatch     string `header:"If-Match"`
-	IfNoneMatch string `header:"If-None-Match"`
-	Body        AdminRequestIntegrationBody
-}
-type AdminRequestIntegrationDeleteInput struct {
-	MediaRequestGetInput
-	IfMatch     string `header:"If-Match"`
-	IfNoneMatch string `header:"If-None-Match"`
+	ID             ID                `json:"id"`
+	Name           string            `json:"name"`
+	InstallationID *ID               `json:"installation_id" nullable:"true"`
+	PluginConfig   map[string]string `json:"plugin_config"`
+	Enabled        bool              `json:"enabled"`
 }
 type AdminRequestIntegrationCollectionOutput struct {
 	Body Collection[AdminRequestIntegration]
-}
-type AdminRequestOptionsInput struct {
-	MediaRequestGetInput
-	Body struct {
-		Name           string         `json:"name,omitempty"`
-		CapabilityID   string         `json:"capability_id,omitempty"`
-		InstallationID *ID            `json:"installation_id,omitempty" pattern:"^[1-9][0-9]*$"`
-		BaseURL        *string        `json:"base_url,omitempty" doc:"Service base URL; a host[:port] without a scheme gets http://, and empty clears it; not validated as a URI"`
-		APIKey         string         `json:"api_key_ref,omitempty" writeOnly:"true"`
-		PluginConfig   map[string]any `json:"plugin_config,omitempty"`
-	}
-}
-type AdminRequestOptions struct {
-	Options map[string][]mediarequests.RouterOption `json:"options"`
-}
-type AdminRequestOptionsOutput struct{ Body AdminRequestOptions }
-type AdminRequestActionInput struct {
-	MediaRequestGetInput
-	Body struct {
-		Reason string `json:"reason,omitempty"`
-	}
 }
 type AdminRequestCapabilitiesOutput struct {
 	Status       int
@@ -177,28 +102,18 @@ type AdminRequestCapabilitiesOutputBody struct {
 	Capability
 	Available            bool `json:"available"`
 	GuardedConfiguration bool `json:"guarded_configuration"`
-	Routing              bool `json:"routing" doc:"Whether request routing is available: the routing rules under /admin/request-routes and the Standard/Advanced routing mode under /admin/request-routing"`
-	RoutingSeriesStatus  bool `json:"routing_series_status" doc:"Whether series routing rules take series_statuses and exclude_series_statuses conditions. Send them only when true. With several API servers, add such conditions only once every server reports true: a server without them ignores them and routes as if the rule had none"`
 	DiscoverLayout       bool `json:"discover_layout" doc:"Whether the Requests Discover page's layout can be edited under /admin/request-discover"`
 	DiscoverListOrder    bool `json:"discover_list_order" doc:"Whether an mdblist Discover row takes list.order. Send it only when true"`
-	RequestPosters       bool `json:"request_posters" doc:"Whether admin request reads return poster_url, a path on this server that serves the request's TMDB poster (getAdminRequestPoster)"`
 }
 
 func adminRequestViewer(ctx context.Context) mediarequests.Viewer {
 	return mediarequests.Viewer{UserID: claimsFrom(ctx).UserID, ProfileID: profileFrom(ctx), IsAdmin: true}
 }
-func (reg *Registry) adminRequestService() (handlers.RequestService, *Problem) {
+func (reg *Registry) adminRequestService() (AdminRequestService, *Problem) {
 	if reg.deps.AdminRequests == nil {
 		return nil, unavailable("request administration")
 	}
 	return reg.deps.AdminRequests, nil
-}
-func (reg *Registry) guardedAdminRequestService() (guardedAdminRequests, *Problem) {
-	s, ok := reg.deps.AdminRequests.(guardedAdminRequests)
-	if !ok {
-		return nil, unavailable("guarded request configuration")
-	}
-	return s, nil
 }
 func adminRequestTag(ctx context.Context, kind, id string, revision int64) EntityTag {
 	return RenderETag("admin-requests/"+strconv.Itoa(claimsFrom(ctx).UserID)+"/"+profileFrom(ctx)+"/"+kind, id, revision)
@@ -224,48 +139,11 @@ func registerAdminRequests(reg *Registry) {
 	Register(reg, op(http.MethodGet, "/admin/requests/capabilities", opGetAdminRequestCapabilities, false), func(_ context.Context, _ *CapabilityInput) (*AdminRequestCapabilitiesOutput, error) {
 		out := new(AdminRequestCapabilitiesOutput)
 		out.Body.Available = reg.deps.AdminRequests != nil
-		_, out.Body.GuardedConfiguration = reg.deps.AdminRequests.(guardedAdminRequests)
-		_, out.Body.Routing = reg.deps.AdminRequests.(adminRequestRoutes)
-		out.Body.RoutingSeriesStatus = out.Body.Routing
+		out.Body.GuardedConfiguration = out.Body.Available
 		_, out.Body.DiscoverLayout = reg.deps.AdminRequests.(adminRequestDiscover)
 		out.Body.DiscoverListOrder = out.Body.DiscoverLayout
-		_, out.Body.RequestPosters = reg.requestPosters()
 		return out, nil
 	})
-	Register(reg, op(http.MethodGet, "/admin/requests", opListAdminRequests, false), func(ctx context.Context, in *AdminMediaRequestListInput) (*MediaRequestCollectionOutput, error) {
-		return reg.listAdminRequests(ctx, cursors, in)
-	})
-	for _, action := range []string{adminActionApprove, adminActionDecline, adminActionCancel, adminActionRetry} {
-		Register(reg, op(http.MethodPost, "/admin/requests/{id}/"+action, "admin"+strings.ToUpper(action[:1])+action[1:]+"Request", false), func(ctx context.Context, in *AdminRequestActionInput) (*MediaRequestOutput, error) {
-			s, p := reg.adminRequestService()
-			if p != nil {
-				return nil, p
-			}
-			v := adminRequestViewer(ctx)
-			var r *mediarequests.Request
-			var err error
-			switch action {
-			case adminActionApprove:
-				r, err = s.Approve(ctx, v, string(in.ID))
-			case adminActionDecline:
-				r, err = s.Decline(ctx, v, string(in.ID), in.Body.Reason)
-			case adminActionCancel:
-				if closer, ok := s.(adminRequestCloser); ok {
-					r, err = closer.AdminCancel(ctx, v, string(in.ID), in.Body.Reason)
-				} else {
-					r, err = s.Cancel(ctx, v, string(in.ID), in.Body.Reason)
-				}
-			case adminActionRetry:
-				r, err = s.Retry(ctx, v, string(in.ID))
-			}
-			if err != nil {
-				return nil, requestProblem(err)
-			}
-			out := mediaRequestOf(r, v)
-			reg.setRequestPosterURL(&out, r)
-			return &MediaRequestOutput{Body: out}, nil
-		})
-	}
 	Register(reg, op(http.MethodGet, "/admin/request-settings", opGetAdminRequestSettings, false), reg.getAdminRequestSettings)
 	Register(reg, op(http.MethodPut, "/admin/request-settings", opUpdateAdminRequestSettings, true), reg.updateAdminRequestSettings)
 	Register(reg, op(http.MethodGet, "/admin/request-users/{user_id}/limit", opGetAdminRequestUserLimit, false), reg.getAdminRequestUserLimit)
@@ -273,62 +151,8 @@ func registerAdminRequests(reg *Registry) {
 	Register(reg, op(http.MethodGet, "/admin/request-integrations", opListRequestIntegrations, false), func(ctx context.Context, in *CursorListInput) (*AdminRequestIntegrationCollectionOutput, error) {
 		return reg.listAdminRequestIntegrations(ctx, cursors, in)
 	})
-	Register(reg, op(http.MethodGet, "/admin/request-integrations/{id}", opGetRequestIntegration, false), reg.getAdminRequestIntegration)
-	create := op(http.MethodPost, "/admin/request-integrations", opCreateRequestIntegration, false)
-	create.DefaultStatus = http.StatusCreated
-	Register(reg, create, reg.createAdminRequestIntegration)
-	Register(reg, op(http.MethodPut, "/admin/request-integrations/{id}", opUpdateRequestIntegration, true), reg.updateAdminRequestIntegration)
-	Register(reg, op(http.MethodDelete, "/admin/request-integrations/{id}", opDeleteRequestIntegration, true), reg.deleteAdminRequestIntegration)
-	Register(reg, op(http.MethodPost, "/admin/request-integrations/{id}/options", opLoadRequestIntegrationOptions, false), reg.loadAdminRequestOptions)
 }
 
-func (reg *Registry) listAdminRequests(ctx context.Context, cursors *Cursors, in *AdminMediaRequestListInput) (*MediaRequestCollectionOutput, error) {
-	s, p := reg.adminRequestService()
-	if p != nil {
-		return nil, p
-	}
-	v := adminRequestViewer(ctx)
-	scope := CursorScope{OperationID: opListAdminRequests, Security: strconv.Itoa(v.UserID) + "/" + v.ProfileID, Filter: in.filterKey(), Sort: adminRequestSort, Tiebreaker: "id"}
-	var before *mediarequests.RequestPageKey
-	if in.Cursor != "" {
-		before = new(mediarequests.RequestPageKey)
-		if p := cursors.Decode(scope, in.Cursor, before); p != nil {
-			return nil, p
-		}
-		if before.ID == "" || before.CreatedAt.IsZero() {
-			return nil, NewProblem(TypeInvalidCursor, "The cursor position is invalid.")
-		}
-	}
-	filter, p := adminListFilter(in)
-	if p != nil {
-		return nil, p
-	}
-	filter.Limit, filter.Before = in.Limit+1, before
-	rows, err := s.ListAdmin(ctx, v, filter)
-	if err != nil {
-		return nil, requestProblem(err)
-	}
-	next := ""
-	if len(rows) > in.Limit {
-		rows = rows[:in.Limit]
-		last := rows[len(rows)-1]
-		next, err = cursors.Encode(scope, mediarequests.RequestPageKey{ID: last.ID, CreatedAt: last.CreatedAt})
-		if err != nil {
-			return nil, NewProblem(TypeInternalError, "Unable to encode cursor.")
-		}
-	}
-	items := make([]MediaRequest, 0, len(rows))
-	withhold := scopedAPIKey(ctx)
-	for _, r := range rows {
-		item := mediaRequestOf(r, v)
-		reg.setRequestPosterURL(&item, r)
-		if withhold {
-			withholdRequestDeployment(&item)
-		}
-		items = append(items, item)
-	}
-	return &MediaRequestCollectionOutput{Body: MediaRequestCollection{Collection: Paginated(items, next)}}, nil
-}
 func adminSettingsOf(s mediarequests.Settings) AdminRequestSettings {
 	watchlist := s.WatchlistRequests
 	return AdminRequestSettings{
@@ -336,7 +160,6 @@ func adminSettingsOf(s mediarequests.Settings) AdminRequestSettings {
 		GlobalMaxRequests:         s.GlobalMaxRequests,
 		GlobalWindowDays:          s.GlobalWindowDays,
 		GlobalAutoApprovalEnabled: s.GlobalAutoApprovalEnabled,
-		ForceDualQuality:          s.ForceDualQuality,
 		WatchlistRequests:         &watchlist,
 	}
 }
@@ -347,7 +170,7 @@ func (b AdminRequestSettings) domain(current mediarequests.Settings) mediareques
 	if b.WatchlistRequests != nil {
 		watchlist = *b.WatchlistRequests
 	}
-	return mediarequests.Settings{RequestsEnabled: b.RequestsEnabled, GlobalMaxRequests: b.GlobalMaxRequests, GlobalWindowDays: b.GlobalWindowDays, GlobalAutoApprovalEnabled: b.GlobalAutoApprovalEnabled, ForceDualQuality: b.ForceDualQuality, WatchlistRequests: watchlist}
+	return mediarequests.Settings{RequestsEnabled: b.RequestsEnabled, GlobalMaxRequests: b.GlobalMaxRequests, GlobalWindowDays: b.GlobalWindowDays, GlobalAutoApprovalEnabled: b.GlobalAutoApprovalEnabled, WatchlistRequests: watchlist}
 }
 func (reg *Registry) getAdminRequestSettings(ctx context.Context, _ *struct{}) (*AdminRequestSettingsOutput, error) {
 	s, p := reg.adminRequestService()
@@ -365,10 +188,6 @@ func (reg *Registry) updateAdminRequestSettings(ctx context.Context, in *AdminRe
 	if p != nil {
 		return nil, p
 	}
-	g, p := reg.guardedAdminRequestService()
-	if p != nil {
-		return nil, p
-	}
 	v := adminRequestViewer(ctx)
 	r, err := s.GetSettings(ctx, v)
 	if err != nil {
@@ -378,7 +197,7 @@ func (reg *Registry) updateAdminRequestSettings(ctx context.Context, in *AdminRe
 	if p != nil {
 		return nil, p
 	}
-	r, err = g.UpdateSettingsConditional(ctx, v, in.Body.domain(r), rev)
+	r, err = s.UpdateSettingsConditional(ctx, v, in.Body.domain(r), rev)
 	if errors.Is(err, mediarequests.ErrStaleRevision) {
 		current, e := reg.getAdminRequestSettings(ctx, &struct{}{})
 		if e != nil {
@@ -414,10 +233,6 @@ func (reg *Registry) updateAdminRequestUserLimit(ctx context.Context, in *AdminR
 	if p != nil {
 		return nil, p
 	}
-	g, p := reg.guardedAdminRequestService()
-	if p != nil {
-		return nil, p
-	}
 	id, err := strconv.Atoi(string(in.UserID))
 	if err != nil || id <= 0 {
 		return nil, NewProblem(TypeValidationFailed, "Invalid account ID.")
@@ -432,7 +247,7 @@ func (reg *Registry) updateAdminRequestUserLimit(ctx context.Context, in *AdminR
 		return nil, p
 	}
 	b := in.Body
-	r, err = g.UpsertUserLimitConditional(ctx, v, mediarequests.UserLimit{UserID: id, LimitMode: mediarequests.LimitMode(b.LimitMode), MaxRequests: b.MaxRequests, WindowDays: b.WindowDays, ApprovalMode: mediarequests.ApprovalMode(b.ApprovalMode)}, rev)
+	r, err = s.UpsertUserLimitConditional(ctx, v, mediarequests.UserLimit{UserID: id, LimitMode: mediarequests.LimitMode(b.LimitMode), MaxRequests: b.MaxRequests, WindowDays: b.WindowDays, ApprovalMode: mediarequests.ApprovalMode(b.ApprovalMode)}, rev)
 	if errors.Is(err, mediarequests.ErrStaleRevision) {
 		current, e := reg.getAdminRequestUserLimit(ctx, &in.AdminRequestUserInput)
 		if e != nil {
@@ -450,47 +265,15 @@ func adminIntegrationOf(r mediarequests.Integration) AdminRequestIntegration {
 	if r.InstallationID != nil {
 		install = new(ID(strconv.Itoa(*r.InstallationID)))
 	}
-	types := r.SupportedMediaTypes
-	if types == nil {
-		types = []string{}
+	// Autoscan needs only the kind. Never expose arbitrary plugin settings,
+	// connection URLs, or stored credentials in a connection picker.
+	config := map[string]string{}
+	if kind, ok := r.PluginConfig["service_kind"].(string); ok {
+		config["service_kind"] = kind
 	}
-	config := r.PluginConfig
-	if config == nil {
-		config = map[string]any{}
-	}
-	var checked NullableInstant
-	if r.LastCheckAt != nil {
-		checked = NullableInstant{Time: NewInstant(*r.LastCheckAt), Valid: true}
-	}
-	return AdminRequestIntegration{ID: ID(r.ID), Name: r.Name, CapabilityID: r.CapabilityID, InstallationID: install, SupportedMediaTypes: types, PluginConfig: config, Enabled: r.Enabled, BaseURL: r.BaseURL, HasAPIKey: strings.TrimSpace(r.APIKeyRef) != "", LastCheckAt: checked, LastCheckStatus: r.LastCheckStatus, LastCheckError: r.LastCheckError, UpdatedAt: NewInstant(r.UpdatedAt)}
+	return AdminRequestIntegration{ID: ID(r.ID), Name: r.Name, InstallationID: install, PluginConfig: config, Enabled: r.Enabled}
 }
 
-// adminRequestBaseURL is the address a v2 probe or save sends on: http://
-// assumed and no trailing slash, so the probe and the saved row agree. A blank
-// address, spaces included, is "": the save stores it blank, and a probe that
-// sends it blank tests no address for a router that needs none.
-func adminRequestBaseURL(raw string) (string, *Problem) {
-	if strings.TrimSpace(raw) == "" {
-		return "", nil
-	}
-	normalized, err := mediarequests.NormalizeIntegrationBaseURL(raw)
-	if err != nil {
-		return "", requestProblem(err)
-	}
-	return normalized, nil
-}
-
-func (b AdminRequestIntegrationBody) domain() (mediarequests.Integration, *Problem) {
-	id, err := strconv.Atoi(string(b.InstallationID))
-	if err != nil || id <= 0 {
-		return mediarequests.Integration{}, NewProblem(TypeValidationFailed, "Invalid installation ID.")
-	}
-	baseURL, p := adminRequestBaseURL(b.BaseURL)
-	if p != nil {
-		return mediarequests.Integration{}, p
-	}
-	return mediarequests.Integration{Name: b.Name, CapabilityID: b.CapabilityID, InstallationID: &id, SupportedMediaTypes: b.SupportedMediaTypes, PluginConfig: b.PluginConfig, Enabled: b.Enabled, BaseURL: baseURL, APIKeyRef: b.APIKey}, nil
-}
 func (reg *Registry) listAdminRequestIntegrations(ctx context.Context, cursors *Cursors, in *CursorListInput) (*AdminRequestIntegrationCollectionOutput, error) {
 	s, p := reg.adminRequestService()
 	if p != nil {
@@ -529,124 +312,6 @@ func (reg *Registry) listAdminRequestIntegrations(ctx context.Context, cursors *
 	}
 	return &AdminRequestIntegrationCollectionOutput{Body: Paginated(items, next)}, nil
 }
-func (reg *Registry) getAdminRequestIntegration(ctx context.Context, in *MediaRequestGetInput) (*AdminRequestIntegrationOutput, error) {
-	g, p := reg.guardedAdminRequestService()
-	if p != nil {
-		return nil, p
-	}
-	r, err := g.GetIntegration(ctx, adminRequestViewer(ctx), string(in.ID))
-	if err != nil {
-		return nil, requestProblem(err)
-	}
-	return &AdminRequestIntegrationOutput{ETag: adminRequestTag(ctx, "integration", r.ID, r.Revision).String(), Body: adminIntegrationOf(*r)}, nil
-}
-func (reg *Registry) createAdminRequestIntegration(ctx context.Context, in *AdminRequestIntegrationCreateInput) (*AdminRequestIntegrationCreateOutput, error) {
-	s, p := reg.adminRequestService()
-	if p != nil {
-		return nil, p
-	}
-	b, p := in.Body.domain()
-	if p != nil {
-		return nil, p
-	}
-	r, err := s.CreateIntegration(ctx, adminRequestViewer(ctx), b)
-	if err != nil {
-		return nil, requestProblem(err)
-	}
-	return &AdminRequestIntegrationCreateOutput{Location: Prefix + "/admin/request-integrations/" + r.ID, ETag: adminRequestTag(ctx, "integration", r.ID, r.Revision).String(), Body: adminIntegrationOf(*r)}, nil
-}
-func (reg *Registry) updateAdminRequestIntegration(ctx context.Context, in *AdminRequestIntegrationInput) (*AdminRequestIntegrationOutput, error) {
-	g, p := reg.guardedAdminRequestService()
-	if p != nil {
-		return nil, p
-	}
-	v := adminRequestViewer(ctx)
-	r, err := g.GetIntegration(ctx, v, string(in.ID))
-	if err != nil {
-		return nil, requestProblem(err)
-	}
-	rev, p := adminRequestGuard(AdminRequestPreconditions{in.IfMatch, in.IfNoneMatch}, adminRequestTag(ctx, "integration", r.ID, r.Revision), r.Revision)
-	if p != nil {
-		return nil, p
-	}
-	b, p := in.Body.domain()
-	if p != nil {
-		return nil, p
-	}
-	b.ID = string(in.ID)
-	r, err = g.UpdateIntegrationConditional(ctx, v, b, rev)
-	if errors.Is(err, mediarequests.ErrStaleRevision) {
-		current, e := reg.getAdminRequestIntegration(ctx, &in.MediaRequestGetInput)
-		if e != nil {
-			return nil, e
-		}
-		return nil, NewProblem(TypePreconditionFailed, "The integration changed; reload before saving.").WithHeader("ETag", current.ETag)
-	}
-	if err != nil {
-		return nil, requestProblem(err)
-	}
-	return &AdminRequestIntegrationOutput{ETag: adminRequestTag(ctx, "integration", r.ID, r.Revision).String(), Body: adminIntegrationOf(*r)}, nil
-}
-func (reg *Registry) deleteAdminRequestIntegration(ctx context.Context, in *AdminRequestIntegrationDeleteInput) (*struct{}, error) {
-	g, p := reg.guardedAdminRequestService()
-	if p != nil {
-		return nil, p
-	}
-	v := adminRequestViewer(ctx)
-	r, err := g.GetIntegration(ctx, v, string(in.ID))
-	if err != nil {
-		return nil, requestProblem(err)
-	}
-	rev, p := adminRequestGuard(AdminRequestPreconditions{in.IfMatch, in.IfNoneMatch}, adminRequestTag(ctx, "integration", r.ID, r.Revision), r.Revision)
-	if p != nil {
-		return nil, p
-	}
-	err = g.DeleteIntegrationConditional(ctx, v, r.ID, rev)
-	if errors.Is(err, mediarequests.ErrStaleRevision) {
-		current, e := reg.getAdminRequestIntegration(ctx, &in.MediaRequestGetInput)
-		if e != nil {
-			return nil, e
-		}
-		return nil, NewProblem(TypePreconditionFailed, "The integration changed; reload before deleting.").WithHeader("ETag", current.ETag)
-	}
-	if err != nil {
-		return nil, requestProblem(err)
-	}
-	return nil, nil
-}
-func (reg *Registry) loadAdminRequestOptions(ctx context.Context, in *AdminRequestOptionsInput) (*AdminRequestOptionsOutput, error) {
-	s, p := reg.adminRequestService()
-	if p != nil {
-		return nil, p
-	}
-	b := in.Body
-	var install *int
-	if b.InstallationID != nil {
-		id, e := strconv.Atoi(string(*b.InstallationID))
-		if e != nil || id <= 0 {
-			return nil, NewProblem(TypeValidationFailed, "Invalid installation ID.")
-		}
-		install = &id
-	}
-	// An omitted base_url tests the saved address; a blank one tests none,
-	// for a router that needs none.
-	var baseURL string
-	if b.BaseURL != nil {
-		if baseURL, p = adminRequestBaseURL(*b.BaseURL); p != nil {
-			return nil, p
-		}
-	}
-	cleared := b.BaseURL != nil && baseURL == ""
-	options, err := s.LoadIntegrationOptions(ctx, adminRequestViewer(ctx), mediarequests.Integration{ID: string(in.ID), Name: b.Name, CapabilityID: b.CapabilityID, InstallationID: install, BaseURL: baseURL, BaseURLCleared: cleared, TestConnection: true, APIKeyRef: b.APIKey, PluginConfig: b.PluginConfig})
-	if err != nil {
-		return nil, requestProblem(err)
-	}
-	if options == nil {
-		options = map[string][]mediarequests.RouterOption{}
-	}
-	return &AdminRequestOptionsOutput{Body: AdminRequestOptions{Options: options}}, nil
-}
-
 func (c AdminRequestCapabilitiesOutputBody) capabilityState() string {
 	return configuredCapabilityState(c.Available)
 }

@@ -13,7 +13,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/oklog/ulid/v2"
 
-	"github.com/Silo-Server/silo-server/internal/requests"
+	"github.com/Silo-Server/silo-server/internal/requestsystem"
 	"github.com/Silo-Server/silo-server/internal/watchlist"
 )
 
@@ -38,17 +38,8 @@ type TitleFlags struct {
 	MediaType string `json:"media_type"`
 }
 
-// RequestWaiters reports which profiles a title's open request will still
-// tell it arrived. *requests.Repository implements it.
-type RequestWaiters interface {
-	AwaitingFulfillment(ctx context.Context, tx pgx.Tx, mediaType requests.MediaType, tmdbIDs []int, profiles []requests.Follower) (map[requests.Follower]bool, error)
-}
-
-// SetWatchlistArrivals wires the watchlist arrival notice into fanout. Call
-// it before Start. Without it a watchlisted title arriving notifies nobody
-// unless a request covers it. requestRepo may be nil on a server without
-// requests; prior request.fulfilled deliveries are still honored.
-func (s *System) SetWatchlistArrivals(waiters *watchlist.Arrivals, requestRepo RequestWaiters) {
+// SetWatchlistArrivals wires watchlist arrivals into fanout before Start.
+func (s *System) SetWatchlistArrivals(waiters *watchlist.Arrivals) {
 	if s == nil || s.Fanout == nil || waiters == nil {
 		return
 	}
@@ -58,9 +49,6 @@ func (s *System) SetWatchlistArrivals(waiters *watchlist.Arrivals, requestRepo R
 		waiters.ExternalStores = s.stores
 	}
 	s.Fanout.watchlist = waiters
-	if requestRepo != nil {
-		s.Fanout.requests = requestRepo
-	}
 }
 
 // watchlistArrival is one profile to tell that a catalog item it watchlisted
@@ -188,30 +176,7 @@ func (w *FanoutWorker) titleToldElsewhere(ctx context.Context, tx pgx.Tx, waiter
 			}
 		}
 	}
-	// Requests still to tell are read before deliveries already sent. The
-	// request notifier commits its delivery before it stamps the request, so
-	// a fulfillment that lands between these two statements is seen by one
-	// of them; in the other order it could slip past both.
-	awaiting := map[requests.Follower]bool{}
-	if w.requests != nil {
-		followers := make([]requests.Follower, len(keys))
-		for i, key := range keys {
-			followers[i] = requests.Follower{UserID: key.userID, ProfileID: key.profileID}
-		}
-		var err error
-		awaiting, err = w.requests.AwaitingFulfillment(ctx, tx, requests.MediaType(mediaType), tmdbIDs, followers)
-		if err != nil {
-			return nil, err
-		}
-	}
-	told, err := w.deliveries.TitleFulfilledFor(ctx, tx, keys, mediaType, tmdbIDs)
-	if err != nil {
-		return nil, err
-	}
-	for follower := range awaiting {
-		told[profileKey{follower.UserID, follower.ProfileID}] = true
-	}
-	return told, nil
+	return w.deliveries.TitleFulfilledFor(ctx, tx, keys, mediaType, tmdbIDs)
 }
 
 // deliverWatchlistArrivals inserts one watchlist.available delivery per
@@ -297,10 +262,9 @@ func (w *FanoutWorker) dispatchInserted(ctx context.Context, inserted []Inserted
 	}
 }
 
-// TitleFulfilledFor reports which of the account profiles already have a
-// request.fulfilled delivery for the title, under any TMDB ID it has held.
-// The type is a literal so the planner can use the request.fulfilled partial
-// index, which leads with (user_id, profile_id).
+// TitleFulfilledFor checks existing deliveries and active requests together.
+// A just-completed request can still have its notification in flight. The
+// manual plugin runs in-process and has no plugin installation row.
 func (r *DeliveryRepository) TitleFulfilledFor(ctx context.Context, tx pgx.Tx, keys []profileKey, mediaType string, tmdbIDs []int) (map[profileKey]bool, error) {
 	told := make(map[profileKey]bool)
 	if len(keys) == 0 || len(tmdbIDs) == 0 {
@@ -312,8 +276,10 @@ func (r *DeliveryRepository) TitleFulfilledFor(ctx context.Context, tx pgx.Tx, k
 		userIDs[i], profileIDs[i] = key.userID, key.profileID
 	}
 	ids := make([]string, len(tmdbIDs))
+	titles := make([]string, len(tmdbIDs))
 	for i, id := range tmdbIDs {
 		ids[i] = strconv.Itoa(id)
+		titles[i] = mediaType + ":tmdb:" + ids[i]
 	}
 	rows, err := tx.Query(ctx, `
 		SELECT p.user_id, p.profile_id
@@ -322,8 +288,18 @@ func (r *DeliveryRepository) TitleFulfilledFor(ctx context.Context, tx pgx.Tx, k
 			SELECT 1 FROM notification_deliveries
 			WHERE type = '`+DeliveryTypeRequestFulfilled+`'
 			  AND user_id = p.user_id AND profile_id = p.profile_id
-			  AND reason_flags->>'media_type' = $3 AND reason_flags->>'tmdb_id' = ANY($4))`,
-		userIDs, profileIDs, mediaType, ids)
+			  AND reason_flags->>'media_type' = $3 AND reason_flags->>'tmdb_id' = ANY($4))
+		OR EXISTS (
+			SELECT 1 FROM request_system_records r
+			JOIN request_system_settings s USING (plugin_id, capability_id)
+			WHERE r.title_keys && $5
+			  AND ((r.user_id, r.profile_id) = (p.user_id, p.profile_id) OR EXISTS (
+				SELECT 1 FROM request_system_follows f
+				WHERE f.record_id = r.id AND f.user_id = p.user_id AND f.profile_id = p.profile_id))
+			  AND (r.phase IN ('waiting', 'working', 'attention') OR r.phase = 'done' AND r.updated_at > now() - interval '24 hours')
+			  AND s.ready AND (r.plugin_id = $6 OR EXISTS (
+				SELECT 1 FROM plugin_installations i WHERE i.plugin_id = r.plugin_id AND i.enabled)))`,
+		userIDs, profileIDs, mediaType, ids, titles, requestsystem.ManualPluginID)
 	if err != nil {
 		return nil, fmt.Errorf("check title request.fulfilled deliveries: %w", err)
 	}

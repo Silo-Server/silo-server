@@ -13,7 +13,6 @@ import { useAmbientColor } from "@/hooks/useAmbientColor";
 import { useAuth } from "@/hooks/useAuth";
 import { useIsActingAdmin } from "@/hooks/useIsActingAdmin";
 import { useCurrentProfile } from "@/hooks/useCurrentProfile";
-import { useMissingSeasonsRequestable } from "@/hooks/useCanRequest";
 import CastCarousel from "@/components/CastCarousel";
 import { buildCrewGroups } from "@/components/castCrewGroups";
 import EpisodeOrderSummary from "@/components/EpisodeOrderSummary";
@@ -56,12 +55,6 @@ const MediaInfoDialog = lazy(() => import("./components/MediaInfoDialog"));
 const EpisodeOrderDialog = lazy(() => import("@/components/EpisodeOrderDialog"));
 const MatchItemDialog = lazy(() => import("@/components/MatchItemDialog"));
 const SplitItemDialog = lazy(() => import("@/components/SplitItemDialog"));
-const RequestSeasonsDialog = lazy(() =>
-  import("@/components/RequestSeasonsDialog").then((module) => ({
-    default: module.RequestSeasonsDialog,
-  })),
-);
-
 /** Series lead with their creators; one without Creator credits keeps showing its directors. */
 const SERIES_LEAD_JOBS = ["Creator", "Director"] as const;
 
@@ -113,14 +106,10 @@ export default function SeriesContent({
   const [matchOpen, setMatchOpen] = useState(false);
   const [splitOpen, setSplitOpen] = useState(false);
   const [orderOpen, setOrderOpen] = useState(false);
-  const [requestSeasonsOpen, setRequestSeasonsOpen] = useState(false);
   // Lazy dialogs mount on first open and stay mounted (see useOpenedOnce).
   const matchMounted = useOpenedOnce(matchOpen);
   const splitMounted = useOpenedOnce(splitOpen);
   const orderMounted = useOpenedOnce(orderOpen);
-  const requestSeasonsMounted = useOpenedOnce(requestSeasonsOpen);
-  const tmdbID = Number(item.tmdb_id) || 0;
-  const canRequestSeasons = useMissingSeasonsRequestable(Boolean(currentProfile?.id) && tmdbID > 0);
   const {
     data: seasonsData,
     isLoading: seasonsLoading,
@@ -281,107 +270,90 @@ export default function SeriesContent({
                     onShowMediaInfo={openMediaInfo}
                   />
                 ) : (
-                  <>
-                    <DetailHero
-                      variant="series"
-                      title={title}
-                      topNav={<PageBack />}
-                      context={t("web.detail.hero.typeSeries")}
-                      studioLabel={firstNetwork}
-                      studioHref={
-                        firstNetwork
-                          ? buildFieldFilterHref("network", firstNetwork, {
-                              libraryId,
-                              mediaType: "series",
-                            })
-                          : undefined
-                      }
-                      hidePoster
-                      logoUrl={item.logo_url}
-                      tagline={item.tagline || undefined}
-                      metadata={
-                        <MetadataBadges
-                          year={yearDisplay || undefined}
-                          contentRating={item.content_rating || undefined}
-                          advisoryAge={
-                            showAdvisoryAge ? (item.advisory_age ?? undefined) : undefined
-                          }
-                          advisorySource={item.advisory_source || undefined}
-                          seasonCount={seasons.length || undefined}
-                          episodeCount={episodeCount || undefined}
-                        />
-                      }
-                      scoreRow={<ScoreRow ratings={item.ratings} />}
-                      overview={item.overview}
-                      overviewTranslating={overviewTranslating}
-                      onTranslateOverview={onTranslateOverview}
-                      overviewMachineTranslated={hasMachineTranslation(
-                        item.machine_translated_fields,
-                      )}
-                      taglineMachineTranslated={hasMachineTranslation(
-                        item.machine_translated_fields,
-                        "tagline",
-                      )}
-                      crewLine={
-                        <HeroCrewLine
-                          crew={item.crew ?? []}
-                          genres={item.genres}
-                          jobLabel={t("web.detail.overview.createdBy")}
-                          leadJobs={SERIES_LEAD_JOBS}
-                        />
-                      }
-                      actions={
-                        <MediaUserActionBar
-                          compactMobile
-                          item={item}
-                          contentId={item.content_id}
-                          reportKind="series"
-                          watchTogether={watchTogether.menu}
-                          playHref={primaryAction.href}
-                          playLabel={primaryAction.label}
-                          playProgress={
-                            playTarget ? resolveLeafPrimaryAction(playTarget).progress : undefined
-                          }
-                          onRefresh={
-                            canCurateMetadata
-                              ? (mode) =>
-                                  refreshMetadataMutation.mutate({
-                                    item: scopedItem,
-                                    mode,
-                                    onReplaced: followReplacedItem,
-                                  })
-                              : undefined
-                          }
-                          isRefreshing={refreshMetadataMutation.isPending}
-                          isAdmin={isAdmin}
-                          canManageTrickplay={canManageTrickplay}
-                          canCurateMetadata={canCurateMetadata}
-                          onEditMetadata={canCurateMetadata ? () => setEditOpen(true) : undefined}
-                          onMatchItem={canCurateMetadata ? () => setMatchOpen(true) : undefined}
-                          onSplitItem={canCurateMetadata ? () => setSplitOpen(true) : undefined}
-                          onArrangeSeries={canCurateMetadata ? () => setOrderOpen(true) : undefined}
-                          onRequestSeasons={
-                            canRequestSeasons ? () => setRequestSeasonsOpen(true) : undefined
-                          }
-                          onShuffle={
-                            episodeCount > 1
-                              ? () => startShuffle({ kind: "series", id: item.content_id })
-                              : undefined
-                          }
-                        />
-                      }
-                    />
-                    {canRequestSeasons && requestSeasonsMounted ? (
-                      <Suspense fallback={null}>
-                        <RequestSeasonsDialog
-                          open={requestSeasonsOpen}
-                          onOpenChange={setRequestSeasonsOpen}
-                          tmdbID={tmdbID}
-                          title={title}
-                        />
-                      </Suspense>
-                    ) : null}
-                  </>
+                  <DetailHero
+                    variant="series"
+                    title={title}
+                    topNav={<PageBack />}
+                    context={t("web.detail.hero.typeSeries")}
+                    studioLabel={firstNetwork}
+                    studioHref={
+                      firstNetwork
+                        ? buildFieldFilterHref("network", firstNetwork, {
+                            libraryId,
+                            mediaType: "series",
+                          })
+                        : undefined
+                    }
+                    hidePoster
+                    logoUrl={item.logo_url}
+                    tagline={item.tagline || undefined}
+                    metadata={
+                      <MetadataBadges
+                        year={yearDisplay || undefined}
+                        contentRating={item.content_rating || undefined}
+                        advisoryAge={showAdvisoryAge ? (item.advisory_age ?? undefined) : undefined}
+                        advisorySource={item.advisory_source || undefined}
+                        seasonCount={seasons.length || undefined}
+                        episodeCount={episodeCount || undefined}
+                      />
+                    }
+                    scoreRow={<ScoreRow ratings={item.ratings} />}
+                    overview={item.overview}
+                    overviewTranslating={overviewTranslating}
+                    onTranslateOverview={onTranslateOverview}
+                    overviewMachineTranslated={hasMachineTranslation(
+                      item.machine_translated_fields,
+                    )}
+                    taglineMachineTranslated={hasMachineTranslation(
+                      item.machine_translated_fields,
+                      "tagline",
+                    )}
+                    crewLine={
+                      <HeroCrewLine
+                        crew={item.crew ?? []}
+                        genres={item.genres}
+                        jobLabel={t("web.detail.overview.createdBy")}
+                        leadJobs={SERIES_LEAD_JOBS}
+                      />
+                    }
+                    actions={
+                      <MediaUserActionBar
+                        compactMobile
+                        item={item}
+                        contentId={item.content_id}
+                        reportKind="series"
+                        watchTogether={watchTogether.menu}
+                        playHref={primaryAction.href}
+                        playLabel={primaryAction.label}
+                        playProgress={
+                          playTarget ? resolveLeafPrimaryAction(playTarget).progress : undefined
+                        }
+                        onRefresh={
+                          canCurateMetadata
+                            ? (mode) =>
+                                refreshMetadataMutation.mutate({
+                                  item: scopedItem,
+                                  mode,
+                                  onReplaced: followReplacedItem,
+                                })
+                            : undefined
+                        }
+                        isRefreshing={refreshMetadataMutation.isPending}
+                        isAdmin={isAdmin}
+                        canManageTrickplay={canManageTrickplay}
+                        canCurateMetadata={canCurateMetadata}
+                        onEditMetadata={canCurateMetadata ? () => setEditOpen(true) : undefined}
+                        onMatchItem={canCurateMetadata ? () => setMatchOpen(true) : undefined}
+                        onSplitItem={canCurateMetadata ? () => setSplitOpen(true) : undefined}
+                        onArrangeSeries={canCurateMetadata ? () => setOrderOpen(true) : undefined}
+                        onShuffle={
+                          episodeCount > 1
+                            ? () => startShuffle({ kind: "series", id: item.content_id })
+                            : undefined
+                        }
+                      />
+                    }
+                  />
                 )}
               </div>
             </DialogPortalsSuspended.Provider>

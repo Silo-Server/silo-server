@@ -17,14 +17,14 @@ type CatalogItemRequestStateInput struct {
 // CatalogItemRequestState is what a season page offers for requesting that
 // season (getCatalogItemRequestState).
 type CatalogItemRequestState struct {
-	State        string              `json:"state" enum:"requestable,requested,none" doc:"requestable: the series is in the library, the season is not complete and no active request covers it, and the profile may request it now, by POSTing request to createRequest. The read does not know TMDB's season list, so createRequest can still refuse a season TMDB does not list when it can read the series from TMDB; when that read fails, it skips its season checks (whether TMDB lists the season and whether the library already has it complete) and accepts the named season; its other checks still apply. requested: the title's active request covers the season. none: nothing to offer (requests off or not allowed for this profile, the profile has an age-rating limit, missing seasons not requestable, the season complete, another season of the title already requested, the series has no TMDB ID, or the configured or recorded order can renumber seasons). Without an explicit order the check uses the first remote episode provider. In a mixed chain led by TMDB, episodes without recorded numbering can still name the wrong TMDB season." example:"requestable"`
+	State        string              `json:"state" enum:"requestable,requested,none" doc:"Season offer state from local checks of the season mapping and active plugin, reported as requestable, requested, or none." example:"requestable"`
 	SeasonNumber int                 `json:"season_number" doc:"The season's number" example:"2"`
-	Request      *MediaRequestCreate `json:"request,omitempty" doc:"Present only when state is requestable: the createRequest body that requests exactly this season (seasons holds its number)"`
+	Request      *MediaRequestCreate `json:"request,omitempty" doc:"Present only when state is requestable, carrying the createRequest body for the offered season and its catalog_season_id rechecked at submission."`
 	// The follow fields let a missing card offer following someone else's
 	// request instead of a bare Requested.
 	RequestedByViewer bool `json:"requested_by_viewer" doc:"When state is requested: whether the viewing profile made the active request. False otherwise." example:"false"`
-	Following         bool `json:"following" doc:"When state is requested: whether the viewing profile will be notified when the title becomes available, because it made the request or follows it (followRequestMedia). False otherwise." example:"false"`
-	TMDBID            int  `json:"tmdb_id,omitempty" doc:"Present when state is requested: the series' TMDB ID, which followRequestMedia and unfollowRequestMedia take with media_type series" example:"95396"`
+	Following         bool `json:"following" doc:"True when state is requested and the viewing profile made or follows the open request covering this season." example:"false"`
+	TMDBID            int  `json:"tmdb_id,omitempty" doc:"Present when state is requested and identifies the series on TMDB." example:"95396"`
 }
 
 // CatalogItemRequestStateOutput is the getCatalogItemRequestState response.
@@ -34,7 +34,7 @@ type CatalogItemRequestStateOutput struct {
 
 func registerCatalogItemRequestState(reg *Registry) {
 	Register(reg, withOrigins(viewerOperation(humaOp(http.MethodGet, Prefix+"/catalog/items/{id}/request-state", "getCatalogItemRequestState", "catalog",
-		"Whether the viewer can request a season item's season, has it requested already, or neither, with the createRequest body that requests it. It never offers more than the series' request detail (getRequestMediaDetail) offers for that season, with one exception. It does not know TMDB's season list, so it can offer a season TMDB does not list; createRequest refuses that season when it can read the series from TMDB. When it cannot, it skips its season checks and accepts the season; its other checks still apply. It counts the same catalog copy as createRequest. It may also offer less. It reads the server's own data only, so a season page can read it on every view. Covered by the unavailable-episodes capability.")), grantedRequests), reg.getCatalogItemRequestState)
+		"Check locally whether a catalog season item is none, requestable, or requested under the active request plugin and current season mapping.")), grantedRequests), reg.getCatalogItemRequestState)
 }
 
 func (reg *Registry) catalogSeasonTitle(ctx context.Context, id string, libraryID ID) (*mediarequests.SeasonRequestTitle, *Problem) {

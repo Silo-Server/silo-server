@@ -8,6 +8,14 @@
   "problem": "Add a server first.",
   "available": [
     {
+      "plugin_id": "silo.requests.manual",
+      "capability_id": "requests",
+      "installation_id": "0",
+      "name": "Manual requests",
+      "description": "",
+      "uses_requester_email": false
+    },
+    {
       "plugin_id": "silo.requests.example",
       "capability_id": "requests",
       "installation_id": "12",

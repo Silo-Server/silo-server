@@ -4,7 +4,6 @@ import (
 	"cmp"
 	"context"
 	"errors"
-	"math/bits"
 	"net/http"
 	"slices"
 	"strconv"
@@ -22,17 +21,15 @@ import (
 // RequestMediaState is the request state of one piece of media for the
 // acting viewer.
 type RequestMediaState struct {
-	Status      string `json:"status,omitempty" doc:"Status of the active request, when one exists" example:"pending"`
-	State       string `json:"state,omitempty" doc:"User-facing state of the active request, when one exists: pending, approved or processing" example:"pending"`
-	Requestable bool   `json:"requestable" doc:"Whether the viewer may request this media now" example:"true"`
-	Reason      string `json:"reason,omitempty" doc:"Why the media is not requestable" example:"already_requested"`
-	RequestID   ID     `json:"request_id,omitempty" doc:"The active request, when one exists" example:"1834729"`
-	Following   bool   `json:"following" doc:"Whether the viewer will be notified when the media becomes available: they requested it or follow it" example:"false"`
-	// RequestedByViewer tells a client whether to offer a follow toggle.
-	RequestedByViewer bool `json:"requested_by_viewer" doc:"Whether the viewing profile made the active request, so there is nothing to follow" example:"false"`
-	// Download is filled on the title detail and the watchlist titles only:
-	// search and discovery do not load each result's targets.
-	Download *RequestDownload `json:"download,omitempty" doc:"How far the active request's downloads are, while its download server reports them. Only the title detail (getRequestMediaDetail) and the watchlist titles (listWatchlistTitles) carry it"`
+	Status            string `json:"status,omitempty" doc:"Status of the active request, when one exists" example:"pending"`
+	State             string `json:"state,omitempty" doc:"User-facing state of the active request, when one exists: pending, approved or processing" example:"pending"`
+	Requestable       bool   `json:"requestable" doc:"Whether the viewer may request this media now" example:"true"`
+	Reason            string `json:"reason,omitempty" doc:"Why the media is not requestable" example:"already_requested"`
+	RequestID         ID     `json:"request_id,omitempty" doc:"The active request, when one exists" example:"1834729"`
+	Following         bool   `json:"following" doc:"Whether the viewer will be notified when the media becomes available: they requested it or follow it" example:"false"`
+	RequestedByViewer bool   `json:"requested_by_viewer" doc:"Whether the viewing profile made the active request, so there is nothing to follow" example:"false"`
+	// Unused on plugin records. Retained for older clients.
+	Download *RequestDownload `json:"download,omitempty" doc:"Compatibility field omitted by request-system plugins. Read progress from request-system record parts."`
 }
 
 // RequestDownload is how far downloads are, as the download server last
@@ -186,26 +183,23 @@ type DiscoverBrowsePage struct {
 	Results     []RequestMediaResult `json:"results" doc:"Empty, never null"`
 }
 
-// RequestTarget is one fulfillment of a request against one integration
-// instance at one quality. The download server details are for admins only:
-// see mediaRequestOf.
+// RequestTarget keeps the older client schema. The plugin adapter returns an empty target list.
 type RequestTarget struct {
-	ID              ID      `json:"id" example:"42"`
-	RequestID       ID      `json:"request_id" example:"1834729"`
-	IntegrationID   string  `json:"integration_id,omitempty" doc:"Admins only: the download server holding this target"`
-	IntegrationKind string  `json:"integration_kind,omitempty" doc:"Admins only: the download server's kind" example:"download"`
-	InstanceName    string  `json:"instance_name,omitempty" doc:"Admins only, and left out of the admin request list for API keys with scopes: the download server's name"`
-	Quality         string  `json:"quality" example:"1080p"`
-	IsAnime         bool    `json:"is_anime"`
-	ExternalID      string  `json:"external_id,omitempty" doc:"Admins only: the integration's own identifier"`
-	ExternalStatus  string  `json:"external_status,omitempty" doc:"Admins only: the status as the download server reports it"`
-	Status          string  `json:"status" example:"queued"`
-	LastError       string  `json:"last_error,omitempty" doc:"Admins only, and left out of the admin request list for API keys with scopes: why the download server failed this target"`
-	RouteName       string  `json:"route_name,omitempty" doc:"Admins only, and left out of the admin request list for API keys with scopes: the routing rule that sent this target to its server, as named when it was sent"`
-	CreatedAt       Instant `json:"created_at" example:"2026-01-02T03:04:05.000Z"`
-	UpdatedAt       Instant `json:"updated_at" example:"2026-01-02T03:04:05.000Z"`
-	// Download is set while the target's router plugin reports progress.
-	Download *RequestDownload `json:"download,omitempty" doc:"How far this target's downloads are, while its download server reports them"`
+	ID              ID               `json:"id" example:"42"`
+	RequestID       ID               `json:"request_id" example:"1834729"`
+	IntegrationID   string           `json:"integration_id,omitempty" doc:"Admins only: the download server holding this target"`
+	IntegrationKind string           `json:"integration_kind,omitempty" doc:"Admins only: the download server's kind" example:"download"`
+	InstanceName    string           `json:"instance_name,omitempty" doc:"Admins only, and left out of the admin request list for API keys with scopes: the download server's name"`
+	Quality         string           `json:"quality" example:"1080p"`
+	IsAnime         bool             `json:"is_anime"`
+	ExternalID      string           `json:"external_id,omitempty" doc:"Admins only: the integration's own identifier"`
+	ExternalStatus  string           `json:"external_status,omitempty" doc:"Admins only: the status as the download server reports it"`
+	Status          string           `json:"status" example:"queued"`
+	LastError       string           `json:"last_error,omitempty" doc:"Admins only, and left out of the admin request list for API keys with scopes: why the download server failed this target"`
+	RouteName       string           `json:"route_name,omitempty" doc:"Admins only, and left out of the admin request list for API keys with scopes: the routing rule that sent this target to its server, as named when it was sent"`
+	CreatedAt       Instant          `json:"created_at" example:"2026-01-02T03:04:05.000Z"`
+	UpdatedAt       Instant          `json:"updated_at" example:"2026-01-02T03:04:05.000Z"`
+	Download        *RequestDownload `json:"download,omitempty" doc:"Compatibility field omitted by request-system plugins. Read progress from request-system record parts."`
 }
 
 // MediaRequest is one media request.
@@ -222,7 +216,6 @@ type MediaRequest struct {
 	Overview             string                  `json:"overview,omitempty"`
 	PosterPath           string                  `json:"poster_path,omitempty" doc:"TMDB image path"`
 	BackdropPath         string                  `json:"backdrop_path,omitempty" doc:"TMDB image path"`
-	PosterURL            string                  `json:"poster_url,omitempty" format:"uri-reference" doc:"Admin request reads only (listAdminRequests and the admin request actions): the poster as a root-relative path on this server, getAdminRequestPoster, which serves the TMDB poster through the server. Fetch it with the credentials that read the row. It does not expire. Absent when the request has no TMDB poster, and on a server that cannot fetch posters (the admin request capabilities then report request_posters false)" example:"/api/v2/admin/requests/1834729/poster"`
 	Status               string                  `json:"status" doc:"pending, approved, queued, downloading, completed" example:"pending"`
 	Outcome              string                  `json:"outcome" doc:"active, declined, cancelled, failed" example:"active"`                                                                                                                                                    //nolint:misspell // the store's spelling
 	State                string                  `json:"state" doc:"The one state to show a user: pending, approved, processing, partially_available (some requested seasons are in the library), available (in the library), declined, cancelled or failed" example:"pending"` //nolint:misspell // the store's spelling
@@ -234,7 +227,7 @@ type MediaRequest struct {
 	RequestedByProfileID ID                      `json:"requested_by_profile_id,omitempty" example:"p-owner"`
 	IntegrationKind      string                  `json:"integration_kind,omitempty" doc:"Admins only: the download server's kind" example:"download"`
 	IsAnime              bool                    `json:"is_anime"`
-	Targets              []RequestTarget         `json:"targets" doc:"Empty, never null"`
+	Targets              []RequestTarget         `json:"targets" doc:"Compatibility list that is always empty under request-system plugins."`
 	ExternalID           string                  `json:"external_id,omitempty" doc:"Admins only: the integration's own identifier"`
 	ExternalStatus       string                  `json:"external_status,omitempty" doc:"Admins only: the status as the download server reports it"`
 	LibraryContentID     string                  `json:"library_content_id,omitempty" doc:"The catalog item once the media is in the library"`
@@ -243,7 +236,7 @@ type MediaRequest struct {
 	UpdatedAt            Instant                 `json:"updated_at" example:"2026-01-02T03:04:05.000Z"`
 	ApprovedAt           *Instant                `json:"approved_at,omitempty"`
 	CompletedAt          *Instant                `json:"completed_at,omitempty"`
-	Download             *RequestDownload        `json:"download,omitempty" doc:"How far the request's downloads are over all its servers (1080p and 4K together), while any reports them: bytes summed, the phase that needs the most attention, the latest estimate, and the oldest report's time"`
+	Download             *RequestDownload        `json:"download,omitempty" doc:"Compatibility field omitted by request-system plugins. Read progress from request-system record parts."`
 }
 
 // MediaRequestOutput is a single-request response.
@@ -282,7 +275,7 @@ type MediaRequestCreateInput struct {
 type MediaRequestListInput struct {
 	Status  string `query:"status" enum:"pending,approved,queued,downloading,completed" doc:"Only requests in this status" example:"pending"`
 	Outcome string `query:"outcome" enum:"active,declined,cancelled,failed" doc:"Only requests with this outcome" example:"active"` //nolint:misspell // the store's spelling
-	System  string `query:"system" enum:"built_in" doc:"built_in: leave out the requests a plugin runs, which listRequestSystemRecords lists in full. Both systems' requests when left out" example:"built_in"`
+	System  string `query:"system" enum:"built_in" doc:"Use built_in to list requests only when Manual requests is active. Returns an empty list for other plugins." example:"built_in"`
 	Limit   int    `query:"limit" minimum:"1" maximum:"50" default:"50" doc:"Page size; default 50, maximum 50" example:"50"`
 	Cursor  string `query:"cursor" doc:"Opaque cursor from page.next_cursor" example:"eyJvIjo1MH0"`
 }
@@ -472,16 +465,13 @@ func registerRequests(reg *Registry) {
 			})
 		})
 
-	// Following is keyed by title: the viewer follows a title someone else
-	// already requested, without learning whose request it is.
 	follow := humaOp(http.MethodPut, Prefix+"/requests/follows/{media_type}/{tmdb_id}", opFollowRequestMedia, requestsTag,
-		"Get notified when a title that already has an active request becomes available.")
-	// 409 when the title has no active request (request it instead).
+		"Subscribe the current profile to availability notifications for an open movie or series request, scoped to a season when catalog_season_id is supplied.")
 	follow.Errors = []int{http.StatusNotFound, http.StatusConflict}
 	Register(reg, Operation{Operation: follow, Class: ClassProfileScoped, DemoRestricted: true, ServiceBacked: true, RetrySafety: RetrySafetyNaturalIdempotent, Origins: grantedRefusedRequestFlow}, reg.followRequestMedia)
 
 	unfollow := humaOp(http.MethodDelete, Prefix+"/requests/follows/{media_type}/{tmdb_id}", opUnfollowRequestMedia, requestsTag,
-		"Stop following a title.")
+		"Remove the current profile's availability notification subscription for a movie or series request, scoped to a season when catalog_season_id is supplied.")
 	unfollow.DefaultStatus = http.StatusNoContent
 	unfollow.Errors = []int{http.StatusConflict}
 	Register(reg, Operation{Operation: unfollow, Class: ClassProfileScoped, DemoRestricted: true, ServiceBacked: true, RetrySafety: RetrySafetyNaturalIdempotent, Origins: grantedRefusedRequestFlow}, reg.unfollowRequestMedia)
@@ -520,24 +510,12 @@ func (reg *Registry) createRequest(ctx context.Context, in *MediaRequestCreateIn
 	if p != nil {
 		return nil, p
 	}
-	var season *mediarequests.SeasonRequestTitle
 	if id := in.Body.CatalogSeasonID; id != "" {
-		season, p = reg.catalogSeasonTitle(ctx, id, "")
-		if p != nil && p.Status != http.StatusNotFound {
-			return nil, p
+		if err := reg.checkRequestedSeason(ctx, id, in.Body.MediaType, in.Body.TMDBID, in.Body.Seasons); err != nil {
+			return nil, err
 		}
-		if season == nil || season.Order.Renumbered || !reg.unavailableEpisodesShown(ctx) || in.Body.MediaType != "series" ||
-			season.TMDBID != in.Body.TMDBID || len(in.Body.Seasons) != 1 || in.Body.Seasons[0] != season.Season {
-			return nil, NewProblem(TypeConflict, "The season request has changed. Refresh the season and try again.")
-		}
-		// Routers may use the TVDB ID alone. Take secondary identifiers from
-		// the current match even if the card predates a correction.
-		in.Body.TVDBID, in.Body.IMDbID = season.TVDBID, season.IMDbID
-		in.Body.Title, in.Body.Year = season.Title, season.Year
 	}
 	req, err := svc.CreateRequest(ctx, viewer, mediarequests.CreateRequestInput{
-		CatalogSeason: season,
-
 		MediaType:    mediarequests.MediaType(in.Body.MediaType),
 		TMDBID:       in.Body.TMDBID,
 		TVDBID:       in.Body.TVDBID,
@@ -552,7 +530,21 @@ func (reg *Registry) createRequest(ctx context.Context, in *MediaRequestCreateIn
 	if err != nil {
 		return nil, requestProblem(err)
 	}
-	return &MediaRequestOutput{Body: mediaRequestOf(req, viewer)}, nil
+	return &MediaRequestOutput{Body: mediaRequestOf(req)}, nil
+}
+
+// A catalog card can outlive a change to a series match or numbering.
+// The plugin action checks this after resolving any previously saved result.
+func (reg *Registry) checkRequestedSeason(ctx context.Context, id, mediaType string, tmdbID int, seasons []int) error {
+	season, p := reg.catalogSeasonTitle(ctx, id, "")
+	if p != nil && p.Status != http.StatusNotFound {
+		return p
+	}
+	if season == nil || season.Order.Renumbered || !reg.unavailableEpisodesShown(ctx) || mediaType != "series" ||
+		season.TMDBID != tmdbID || len(seasons) != 1 || seasons[0] != season.Season {
+		return NewProblem(TypeConflict, "The season request has changed. Refresh the season and try again.")
+	}
+	return nil
 }
 
 // listMyRequests pages by the last emitted creation time and unique request ID.
@@ -603,7 +595,7 @@ func (reg *Registry) listMyRequests(ctx context.Context, cursors *Cursors, in *M
 	}
 	items := make([]MediaRequest, 0, len(rows))
 	for _, r := range rows {
-		items = append(items, mediaRequestOf(r, viewer))
+		items = append(items, mediaRequestOf(r))
 	}
 	return &MediaRequestCollectionOutput{Body: MediaRequestCollection{Collection: Paginated(items, next)}}, nil
 }
@@ -618,7 +610,7 @@ func (reg *Registry) getRequest(ctx context.Context, in *MediaRequestGetInput) (
 	if err != nil {
 		return nil, requestProblem(err)
 	}
-	return &MediaRequestOutput{Body: mediaRequestOf(req, viewer)}, nil
+	return &MediaRequestOutput{Body: mediaRequestOf(req)}, nil
 }
 
 // searchRequestMedia is v1 GET /requests/search.
@@ -675,10 +667,10 @@ func (reg *Registry) followTarget(ctx context.Context, in *RequestFollowInput) (
 	if p != nil && p.Status != http.StatusNotFound {
 		return target, p
 	}
-	if title == nil || title.SeriesContentID == "" || title.TMDBID != in.TMDBID || target.MediaType != mediarequests.MediaTypeSeries {
+	if title == nil || title.Order.Renumbered || title.SeriesContentID == "" || title.TMDBID != in.TMDBID || target.MediaType != mediarequests.MediaTypeSeries {
 		return target, NewProblem(TypeConflict, "The season or its series match has changed. Refresh the season and try again.")
 	}
-	target.CatalogSeriesID = title.SeriesContentID
+	target.CatalogSeriesID, target.Season = title.SeriesContentID, &title.Season
 	return target, nil
 }
 
@@ -815,12 +807,6 @@ func requireSlug(slug string) *Problem {
 	return nil
 }
 
-// requestProblem renders a request-service failure with the decisions v1's
-// writeRequestServiceError makes, as v2 problems: invalid input and
-// provider validation are 422, a disabled feature is 409
-// capability_disabled, an exhausted quota is 429, duplicates and state
-// conflicts are 409, an unreachable integration is 503
-// dependency_unavailable, and anything else is an internal error.
 func requestProblem(err error) *Problem {
 	if verr, ok := errors.AsType[*mediarequests.ValidationError](err); ok {
 		p := NewProblem(TypeValidationFailed, "The request did not pass validation; see errors.")
@@ -834,10 +820,7 @@ func requestProblem(err error) *Problem {
 		slices.SortFunc(errs, func(a, b ProblemError) int { return cmp.Compare(a.Location, b.Location) })
 		return p.WithErrors(errs...)
 	}
-	var quota mediarequests.QuotaError
 	switch {
-	case errors.As(err, &quota):
-		return NewProblem(TypeRateLimited, "Request quota exceeded: "+strconv.Itoa(quota.Used)+" of "+strconv.Itoa(quota.Limit)+" requests used in the last "+strconv.Itoa(quota.WindowDays)+" days.")
 	case errors.Is(err, mediarequests.ErrInvalidMediaType):
 		return NewProblem(TypeValidationFailed, "The request did not pass validation; see errors.").
 			WithErrors(ProblemError{Location: "query.media_type", Code: codeInvalid, Detail: "expected movie or series"})
@@ -845,14 +828,13 @@ func requestProblem(err error) *Problem {
 		return NewProblem(TypeValidationFailed, "The request did not pass validation.")
 	case errors.Is(err, mediarequests.ErrRequestsDisabled):
 		return CapabilityProblem(StateDisabled, "requests")
-	case errors.Is(err, mediarequests.ErrUserBlocked):
-		return NewProblem(TypePermissionDenied, "This account is blocked from requesting media.")
 	case errors.Is(err, mediarequests.ErrAlreadyAvailable):
 		return NewProblem(TypeConflict, "The media is already available in the library.")
 	case errors.Is(err, mediarequests.ErrAlreadyRequested):
 		return NewProblem(TypeConflict, "The media already has an active request.")
-	case errors.Is(err, mediarequests.ErrNotRequested):
-		return NewProblem(TypeConflict, "The media has no active request to follow; request it instead.")
+	case errors.Is(err, mediarequests.ErrQuotaExceeded):
+		// The plugin doesn't supply a reset time. Ask clients to wait at least a minute.
+		return NewProblem(TypeRateLimited, "You have reached your request limit.").WithRetryAfter(60)
 	case errors.Is(err, mediarequests.ErrForbidden):
 		return NewProblem(TypePermissionDenied, "Request access denied.")
 	case errors.Is(err, mediarequests.ErrNotFound):
@@ -881,12 +863,7 @@ func requestSourceOf(s mediarequests.Source) mediarequests.Source {
 	return s
 }
 
-// mediaRequestOf maps a request for the viewer. The download server details
-// (which server and routing rule took each target, the server's own ids and
-// raw statuses, and the submission and target errors, which can name servers
-// and routing rules) go to an admin only. A requester keeps each target's
-// quality, status and download progress.
-func mediaRequestOf(r *mediarequests.Request, viewer mediarequests.Viewer) MediaRequest {
+func mediaRequestOf(r *mediarequests.Request) MediaRequest {
 	out := MediaRequest{
 		RequestedByApp:   r.GrantedAppName,
 		ID:               ID(r.ID),
@@ -907,82 +884,18 @@ func mediaRequestOf(r *mediarequests.Request, viewer mediarequests.Viewer) Media
 		SeasonProgress:   requestSeasonProgressOf(r.SeasonProgress),
 		OutcomeReason:    r.OutcomeReason,
 		Source:           string(requestSourceOf(r.Source)),
-		IsAnime:          r.IsAnime,
-		Targets:          make([]RequestTarget, 0, len(r.Targets)),
+		Targets:          []RequestTarget{},
 		LibraryContentID: r.LibraryContentID,
 		CreatedAt:        NewInstant(r.CreatedAt),
 		UpdatedAt:        NewInstant(r.UpdatedAt),
 		ApprovedAt:       instantPtr(r.ApprovedAt),
 		CompletedAt:      instantPtr(r.CompletedAt),
-		Download:         requestDownloadOf(r.Download()),
-	}
-	if viewer.IsAdmin {
-		out.IntegrationKind, out.ExternalID, out.ExternalStatus, out.LastError = r.IntegrationKind, r.ExternalID, r.ExternalStatus, r.LastError
 	}
 	if r.RequestedByUserID != 0 {
 		out.RequestedByUserID = IDFromInt(int64(r.RequestedByUserID))
 	}
 	out.RequestedByProfileID = ID(r.RequestedByProfileID)
-	for _, t := range r.Targets {
-		target := RequestTarget{
-			ID: IDFromInt(t.ID), RequestID: ID(t.RequestID), Quality: string(t.Quality), IsAnime: t.IsAnime,
-			Status: string(t.Status), CreatedAt: NewInstant(t.CreatedAt), UpdatedAt: NewInstant(t.UpdatedAt),
-			Download: requestDownloadOf(t.Download),
-		}
-		if viewer.IsAdmin {
-			target.IntegrationID, target.IntegrationKind, target.InstanceName = t.IntegrationID, t.IntegrationKind, t.InstanceName
-			target.ExternalID, target.ExternalStatus, target.LastError, target.RouteName = t.ExternalID, t.ExternalStatus, t.LastError, t.RouteName
-		}
-		out.Targets = append(out.Targets, target)
-	}
 	return out
-}
-
-// withholdRequestDeployment drops what names the admin's download setup from
-// a request and its targets for a scoped key: the free-text failures, which
-// can name download servers, their addresses and routing rules, and each
-// target's server name and routing-rule name. The monitoring scope never
-// reads that configuration; integration_kind still says what kind of server
-// took the target.
-func withholdRequestDeployment(r *MediaRequest) {
-	r.LastError = ""
-	for i := range r.Targets {
-		r.Targets[i].LastError, r.Targets[i].InstanceName, r.Targets[i].RouteName = "", "", ""
-	}
-}
-
-// requestDownloadOf maps download progress. The byte counts and percent are
-// left out while the size is unknown (a total of 0). Progress with no report
-// time, which only an out-of-band database edit can leave behind, is left out
-// whole: a zero Instant cannot be marshaled and would fail the entire response.
-// A zero estimate is left out for the same reason. Both stay on the domain value
-// so the download refresh pass can still clear them.
-func requestDownloadOf(d *mediarequests.DownloadProgress) *RequestDownload {
-	if d == nil || d.UpdatedAt.IsZero() {
-		return nil
-	}
-	out := &RequestDownload{
-		Phase:     string(d.Phase),
-		Downloads: max(d.Downloads, 0),
-		UpdatedAt: NewInstant(d.UpdatedAt),
-	}
-	if d.EstimatedCompletion != nil && !d.EstimatedCompletion.IsZero() {
-		out.EstimatedCompletionAt = instantPtr(d.EstimatedCompletion)
-	}
-	if d.BytesTotal > 0 {
-		total, left := d.BytesTotal, min(max(d.BytesLeft, 0), d.BytesTotal)
-		percent := downloadPercent(total, left)
-		out.BytesTotal, out.BytesLeft, out.Percent = &total, &left, &percent
-	}
-	return out
-}
-
-// downloadPercent is floor((total-left)*100/total) for 0 <= left <= total and
-// total > 0. The product is taken in 128 bits, so no total can overflow it.
-func downloadPercent(total, left int64) int {
-	hi, lo := bits.Mul64(uint64(total-left), 100)
-	percent, _ := bits.Div64(hi, lo, uint64(total))
-	return int(percent)
 }
 
 func requestSeasonProgressOf(progress []mediarequests.SeasonProgress) []RequestSeasonProgress {
@@ -994,7 +907,7 @@ func requestSeasonProgressOf(progress []mediarequests.SeasonProgress) []RequestS
 }
 
 func requestMediaStateOf(s mediarequests.RequestState) RequestMediaState {
-	return RequestMediaState{Status: string(s.Status), Requestable: s.Requestable, Reason: s.Reason, RequestID: ID(s.RequestID), Following: s.Following, RequestedByViewer: s.RequestedByViewer, State: string(s.State), Download: requestDownloadOf(s.Download)}
+	return RequestMediaState{Status: string(s.Status), Requestable: s.Requestable, Reason: s.Reason, RequestID: ID(s.RequestID), Following: s.Following, RequestedByViewer: s.RequestedByViewer, State: string(s.State)}
 }
 
 func requestMediaResultsOf(results []mediarequests.MediaResult) []RequestMediaResult {

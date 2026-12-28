@@ -70,7 +70,7 @@ func (h *Host) requestSystemServer(manifest *pluginv1.PluginManifest, installati
 			declared++
 		}
 	}
-	if h.requestRecords == nil || declared == 0 || installationID <= 0 {
+	if h.requestRecords == nil || declared == 0 || installationID <= 0 || owner.PluginID == requestsystem.ManualPluginID {
 		return nil
 	}
 	if declared > 1 || owner.PluginID == "" || owner.CapabilityID == "" {

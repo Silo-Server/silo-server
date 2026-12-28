@@ -15,8 +15,7 @@ function titleKey(item: Pick<RequestMediaResult, "media_type" | "tmdb_id">): str
 
 /**
  * Adds TMDB titles to the watchlist from a list of cards, or removes them,
- * and tracks which cards have a change in flight (see useSubmitMediaRequest
- * for why each card waits on its own call). `enabled` is false until the
+ * and tracks pending changes per card. `enabled` is false until the
  * server reports it keeps watchlist entries for titles outside the library.
  */
 export function useWatchlistTitleToggle() {

@@ -28,7 +28,6 @@ import { useAdminNavTopics } from "@/hooks/useAdminNavTopics";
 import { useAdminPluginInstallations } from "@/hooks/queries/admin/plugins";
 import { usePolicyCapability } from "@/hooks/queries/admin/policy";
 import { useBuildInfo } from "@/hooks/queries/admin/system";
-import { useAdminRequestCounts } from "@/hooks/queries/admin/requests";
 import { useRequestSystemStatus } from "@/hooks/queries/useRequestSystem";
 import { useAdminIssueCounts } from "@/hooks/queries/admin/issues";
 import { usePrefetchAdminServerSettings } from "@/hooks/queries/admin/settings";
@@ -113,10 +112,7 @@ export default function AdminSidebar({
         })}
       </span>
     ) : undefined;
-  // The page lists a plugin's requests and the built-in ones still open.
-  const pendingRequests =
-    (useAdminRequestCounts().data?.needs_approval ?? 0) +
-    (useRequestSystemStatus({ poll: true }).data?.waiting ?? 0);
+  const pendingRequests = useRequestSystemStatus({ poll: true }).data?.waiting ?? 0;
   const requestsBadge =
     pendingRequests > 0 ? (
       <span className="bg-primary text-primary-foreground rounded-full px-1.5 py-px text-[0.625rem] font-semibold tabular-nums">

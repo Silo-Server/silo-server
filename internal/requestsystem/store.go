@@ -25,6 +25,9 @@ var ErrTooMany = errors.New("too many request records asked for in one call")
 // ErrPageToken reports a page token this server did not hand out.
 var ErrPageToken = errors.New("the page token is not valid")
 
+// ManualPluginID is reserved for the in-process manual request plugin.
+const ManualPluginID = "silo.requests.manual"
+
 // Owner is the plugin capability records belong to. It comes from the
 // connection a call arrives on, never from the call.
 type Owner struct {
@@ -45,6 +48,7 @@ type Store struct {
 	cipher    *secret.Cipher
 	grants    GrantResolver
 	inLibrary InLibrary
+	notify    func(context.Context, *pluginv1.RequestRecord, *pluginv1.RequestRecord)
 }
 
 // InLibrary reports, in the transaction it is given, whether the library has
@@ -54,6 +58,12 @@ type InLibrary func(ctx context.Context, tx pgx.Tx, title *pluginv1.RequestTitle
 // UseLibrary lets a request nobody approved yet be done once the library has
 // what it asked for. Call it before the store is used.
 func (s *Store) UseLibrary(has InLibrary) { s.inLibrary = has }
+
+// UseNotifications registers a callback for newly committed records and
+// updates. Call it before the store is used. A replay posts nothing.
+func (s *Store) UseNotifications(post func(ctx context.Context, before, after *pluginv1.RequestRecord)) {
+	s.notify = post
+}
 
 // NewStore creates the store. The cipher is required: a plugin's private data
 // is never written in plaintext.

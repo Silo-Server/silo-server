@@ -22,7 +22,6 @@ import {
   UpcomingEpisodeCard,
 } from "./components/UnavailableEpisodeCards";
 import type { UnavailableEpisodeCard } from "./seriesNavigation";
-import { usePluginSeasonRequest } from "./usePluginSeasonRequest";
 
 /** The selected season and its parent series. */
 export interface UnavailableEpisodesSeason {
@@ -73,10 +72,10 @@ export function useUnavailableEpisodeCards(
   item: UnavailableEpisodesSeason,
   episodes: EpisodeListItem[],
   episodesLoading: boolean,
+  requestControls: Pick<RequestActionControls, "start" | "isPending">,
   libraryId?: number,
   episodeLabels?: string,
   revealCard?: (key: string) => void,
-  requestControls?: Pick<RequestActionControls, "request" | "isPending">,
 ): UnavailableEpisodeCard[] {
   const t = useT();
   const { profile } = useCurrentProfile();
@@ -123,9 +122,10 @@ export function useUnavailableEpisodeCards(
       onSeasonPosterFail: () => setFailedSeasonPoster(item.poster_url ?? null),
     });
 
-  const seasonRequest = usePluginSeasonRequest(
-    useSeasonRequest(item, libraryId, Boolean(profile?.id) && split.missing.length > 0),
-    item.season_number,
+  const seasonRequest = useSeasonRequest(
+    item,
+    libraryId,
+    Boolean(profile?.id) && split.missing.length > 0,
     requestControls,
   );
   // The server never offers season 0 (specials), so the season is numbered.
@@ -139,13 +139,7 @@ export function useUnavailableEpisodeCards(
           onRequest: seasonRequest.request,
         }
       : seasonRequest.kind === "followable"
-        ? {
-            kind: "followable",
-            seasonLabel,
-            following: seasonRequest.following,
-            pending: seasonRequest.pending,
-            onToggle: seasonRequest.toggle,
-          }
+        ? { ...seasonRequest, seasonLabel }
         : seasonRequest;
 
   const toggleStack = (key: string, firstId?: string) => {

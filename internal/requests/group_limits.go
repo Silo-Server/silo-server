@@ -75,7 +75,7 @@ func (r *Repository) UpsertGroupLimitConditional(ctx context.Context, in GroupLi
 	if err != nil {
 		return nil, err
 	}
-	if err = lockRevision(ctx, tx, `SELECT revision FROM request_group_limits WHERE group_id=$1 FOR UPDATE`, []any{in.GroupID}, expected, true); err != nil {
+	if err = lockRevision(ctx, tx, `SELECT revision FROM request_group_limits WHERE group_id=$1 FOR UPDATE`, []any{in.GroupID}, expected); err != nil {
 		return nil, err
 	}
 	out, err := scanGroupLimit(tx.QueryRow(ctx, `

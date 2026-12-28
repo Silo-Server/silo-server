@@ -460,7 +460,7 @@ export function RequestsCard({
       }
       actions={
         <Button asChild variant="ghost" size="xs">
-          <Link to={`/admin/requests?user=${user.id}`}>
+          <Link to="/admin/requests">
             {t("web.admin.users.detail.access.requests.openRequests")}
             <ArrowUpRight aria-hidden="true" />
           </Link>

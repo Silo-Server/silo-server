@@ -2,28 +2,9 @@ package requests
 
 import (
 	"context"
-	"fmt"
-	"slices"
-	"time"
 
 	"github.com/Silo-Server/silo-server/internal/metadata/tmdb"
 )
-
-// Season requests: a series request names the seasons it wants. A request
-// made before season requests (no seasons) wants the whole series and keeps
-// the old rule that any episode in the library fulfills it. A season is
-// complete when every aired episode of it has a file in an enabled library
-// (the library's own provider metadata dates the episodes, so no external
-// service is involved); a season whose episodes have no air dates yet counts
-// as complete once any of its episodes is present. A season dated to air
-// later is not complete before its first episode airs, even if one arrived
-// early.
-//
-// Once a request is completed, the rule relaxes to the old one per season
-// (see seasonDelivered): an episode the server could not find would otherwise
-// hold its notification open for good. A request router's report alone does
-// not complete a season request (see pluginCompletionStands); the library
-// does.
 
 // SeasonCounts is one season's episodes: aired, dated to air later, and
 // present in a library.
@@ -45,39 +26,6 @@ func (c SeasonCounts) Complete() bool {
 // library, by series content ID. CatalogPresence implements it.
 type SeasonPresenceResolver interface {
 	SeasonAvailability(ctx context.Context, seriesContentIDs []string) (map[string]map[int]SeasonCounts, error)
-}
-
-// SeasonDetail is one requested season as TMDB numbers it: its first air
-// date (YYYY-MM-DD, empty when unknown) and episode count when the request
-// was made. Download services split or merge some series' seasons
-// differently, so plugins can match episodes by air date and count.
-type SeasonDetail struct {
-	Number       int    `json:"number"`
-	FirstAirDate string `json:"first_air_date,omitempty"`
-	EpisodeCount int    `json:"episode_count,omitempty"`
-}
-
-// seasonDetails describes the requested seasons from TMDB's detail, in
-// request order. A season TMDB does not list (no detail) gets no entry, and
-// one without an air date yet gets no episode count either, so a plugin
-// matches it by number.
-func seasonDetails(detail *tmdb.MediaDetail, seasons []int) []SeasonDetail {
-	if detail == nil {
-		return nil
-	}
-	var out []SeasonDetail
-	for _, number := range seasons {
-		i := slices.IndexFunc(detail.Seasons, func(s tmdb.SeasonSummary) bool { return s.Number == number })
-		if i >= 0 {
-			season := detail.Seasons[i]
-			d := SeasonDetail{Number: number, FirstAirDate: season.AirDate}
-			if d.FirstAirDate != "" {
-				d.EpisodeCount = season.EpisodeCount
-			}
-			out = append(out, d)
-		}
-	}
-	return out
 }
 
 // SeasonProgress is one requested season's episode counts.
@@ -148,157 +96,9 @@ func seasonsDelivered(progress []SeasonProgress, completed bool) bool {
 	return len(progress) > 0
 }
 
-// pluginCompletionStands reports whether a request router's word that a
-// target completed is enough to complete it. It is for a movie or a
-// whole-series request. A season request completes only once every requested
-// season is complete in the library: a router may answer for the whole series
-// (Seerr's AVAILABLE does), so its word says nothing about the seasons this
-// request asked for. The request is still in flight here, so the relaxed rule
-// a finished request gets (seasonDelivered) does not apply. A series that is
-// not in the library, or a library that cannot report seasons, holds the
-// target open.
-func (s *Service) pluginCompletionStands(ctx context.Context, req Request) (bool, error) {
-	if !isSeasonRequest(req) {
-		return true, nil
-	}
-	matches, err := s.lookupPresence(ctx, req.MediaType, []PresenceCandidate{requestPresenceCandidate(req)})
-	if err != nil {
-		return false, err
-	}
-	counts, err := s.seasonCounts(ctx, matches[req.TMDBID])
-	if err != nil || counts == nil {
-		return false, err
-	}
-	return seasonsDelivered(seasonProgress(req.Seasons, counts), false), nil
-}
-
-// completionCheck answers pluginCompletionStands for one request while its
-// targets' statuses are applied, reading the library at most once.
-type completionCheck struct {
-	req    Request
-	known  bool
-	stands bool
-	err    error
-}
-
-// newCompletionCheck starts a check for req. present, when set, is the
-// reconcile pass's batched answer for req (presentRequests). For an in-flight
-// season request that answer is the same full-rule check, so it is used
-// instead of a second library read.
-func newCompletionCheck(req Request, present *bool) *completionCheck {
-	c := &completionCheck{req: req}
-	if present != nil && isSeasonRequest(req) && req.Status != StatusCompleted {
-		c.known, c.stands = true, *present
-	}
-	return c
-}
-
-// reported returns the status a router's report moves a target to: the one
-// reported, except that a completion that does not stand, or that could not be
-// checked, keeps the target's status. The check's error is kept for the caller.
-func (c *completionCheck) reported(ctx context.Context, s *Service, current, reported Status) Status {
-	if reported != StatusCompleted || current == StatusCompleted {
-		return reported
-	}
-	if !c.known {
-		c.stands, c.err = s.pluginCompletionStands(ctx, c.req)
-		c.known = true
-	}
-	if c.err != nil || !c.stands {
-		return current
-	}
-	return reported
-}
-
-func isSeasonRequest(req Request) bool {
-	return req.MediaType == MediaTypeSeries && len(req.Seasons) > 0
-}
-
-// requestFulfilled reports whether a request's media is in the library: a
-// movie or a whole-series request when the title is, a season request when
-// every requested season is complete. progress is set for season requests
-// whose series is in the library.
-func (s *Service) requestFulfilled(ctx context.Context, req Request, match PresenceMatch) (bool, []SeasonProgress, error) {
-	if req.MediaType != MediaTypeSeries || len(req.Seasons) == 0 {
-		return match.Available, nil, nil
-	}
-	counts, err := s.seasonCounts(ctx, match)
-	if err != nil || counts == nil {
-		return false, nil, err
-	}
-	progress := seasonProgress(req.Seasons, counts)
-	return seasonsDelivered(progress, req.Status == StatusCompleted), progress, nil
-}
-
-// airedSeasons returns the numbers of a series' regular seasons that have
-// started airing, by TMDB's dates.
-func airedSeasons(detail *tmdb.MediaDetail, today time.Time) []int {
-	var out []int
-	for _, season := range detail.Seasons {
-		if season.Number <= 0 || season.AirDate == "" || season.EpisodeCount == 0 {
-			continue
-		}
-		aired, err := time.Parse(time.DateOnly, season.AirDate)
-		if err == nil && !aired.After(today) {
-			out = append(out, season.Number)
-		}
-	}
-	return out
-}
-
-// resolveRequestedSeasons decides which seasons a new series request asks
-// for: the ones named, or every aired season, minus the seasons already
-// complete in the library. It answers ErrAlreadyAvailable when nothing is left
-// and ErrInvalidInput for a season TMDB does not know. With no TMDB detail it
-// returns the named seasons as they are (none means the whole series).
-func (s *Service) resolveRequestedSeasons(ctx context.Context, named []int, detail *tmdb.MediaDetail, match PresenceMatch) ([]int, error) {
-	named = normalizeSeasons(named)
-	if detail == nil {
-		if match.Available && len(named) == 0 {
-			return nil, ErrAlreadyAvailable
-		}
-		return named, nil
-	}
-	known := map[int]bool{}
-	for _, season := range detail.Seasons {
-		known[season.Number] = true
-	}
-	for _, season := range named {
-		if !known[season] {
-			return nil, fmt.Errorf("%w: season %d is not a season of this series", ErrInvalidInput, season)
-		}
-	}
-	candidates := named
-	if len(candidates) == 0 {
-		candidates = airedSeasons(detail, s.now())
-	}
-	counts, err := s.seasonCounts(ctx, match)
-	if err != nil {
-		return nil, err
-	}
-	wanted := slices.DeleteFunc(slices.Clone(candidates), func(season int) bool {
-		return counts[season].Complete()
-	})
-	if len(wanted) == 0 {
-		if len(candidates) == 0 && !match.Available {
-			// TMDB lists no aired season yet: request the whole series.
-			return nil, nil
-		}
-		return nil, ErrAlreadyAvailable
-	}
-	return wanted, nil
-}
-
-func normalizeSeasons(seasons []int) []int {
-	out := slices.DeleteFunc(slices.Clone(seasons), func(season int) bool { return season <= 0 })
-	slices.Sort(out)
-	return slices.Compact(out)
-}
-
 // requestSeasons builds the detail page's season list: TMDB's regular
-// seasons with their library availability and whether the active request
-// covers them.
-func requestSeasons(detail *tmdb.MediaDetail, counts map[int]SeasonCounts, active *Request) []RequestSeason {
+// seasons with their library availability.
+func requestSeasons(detail *tmdb.MediaDetail, counts map[int]SeasonCounts) []RequestSeason {
 	var out []RequestSeason
 	for _, season := range detail.Seasons {
 		if season.Number <= 0 {
@@ -310,10 +110,9 @@ func requestSeasons(detail *tmdb.MediaDetail, counts map[int]SeasonCounts, activ
 		} else if c.Have > 0 {
 			availability = AvailabilityPartial
 		}
-		requested := active != nil && (len(active.Seasons) == 0 || slices.Contains(active.Seasons, season.Number))
 		out = append(out, RequestSeason{
 			Number: season.Number, Name: season.Name, EpisodeCount: season.EpisodeCount, AirDate: season.AirDate,
-			PosterPath: season.PosterPath, Availability: availability, Requested: requested,
+			PosterPath: season.PosterPath, Availability: availability,
 		})
 	}
 	return out

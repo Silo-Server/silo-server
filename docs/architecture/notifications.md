@@ -347,43 +347,33 @@ inbox rows to make rollback possible.
 
 ## Request notifications
 
-Request lifecycle deliveries (`request.fulfilled`, `request.approved`,
-`request.declined`) are operational notices posted directly to the requesting
-profile — no interest index, no fanout. `request.fulfilled` also goes to every
-profile that followed the title (see
-[media-requests.md](media-requests.md#following-a-title)), with `follower: true`
-in its `reason_flags` so every channel words it as a followed title rather than
-the recipient's own request. Their `reason_flags` carry request
-identifiers (request ID, TMDB ID, media type; approved/declined also carry
-the title since no catalog item exists yet) rather than the `next_up`
-reason. Partial unique indexes make the inserts idempotent:
-`request.fulfilled` per `(user_id, profile_id, request_id)`, because a
-follower on another account can share the requester's profile id (every
-account from before profiles has a `default` profile), and approved/declined,
-which only reach the requester, per `(profile_id, request_id, type)`. An
-operational delivery's webhook, web push and mobile push targets are the
-recipient profile's on the recipient's account. The per-webhook
-`notify_requests` flag gates the webhook channel for them.
+The [active request plugin](request-systems.md) sends `NotifyRequest` for a
+record, addressed to the requester or eligible approvers. Silo checks the
+record's owner, the recipient's profile and notification preferences, and
+access to the title. For a library title reported as available, the recipient
+must be able to open a matching item. For other notices Silo applies the
+recipient's rating ceiling. A submitted notice skips the requester even if
+they can approve.
 
-An operational delivery that names a catalog item (`request.fulfilled`,
-through `series_id`) is created only when the recipient can open that item,
-checked as fanout checks an episode. A requester or follower without access
-is skipped, and the request still counts as notified. A scope that cannot be
-resolved fails that recipient's dispatch and the request is retried; the
-other recipients are still told, and the retry skips every recipient that
-already has its delivery. The scope is resolved before the dispatch
-transaction opens, because the resolver reads through the connection pool. `request.approved` and `request.declined` name no catalog
-item; they repeat the title the requester submitted.
+Silo uses `request.approved`, `request.declined` and `request.fulfilled` for
+the corresponding requester notices. Other notices use `request.update`.
+The delivery's `reason_flags` include `record_id`, `dedupe_key`, `kind`,
+`message` and title information. Silo remembers each delivery by record,
+deduplication key, account and profile. A plugin can retry a delivery without
+notifying the same person again. Webhooks and plugin destinations use
+`notify_requests`.
 
-Approval is the one transition whose two destinations disagree. Server
-channels see `request.approved` for every approval; the requester only gets a
-`request.approved` delivery when an administrator approved a pending request.
-Auto-approval is the policy answering the requester's own submission, so a
-notice about it is noise. The approval paths that notify say who approved with
-a `requests.ApprovalOrigin`, and the requester notice requires
-`ApprovalOriginAdmin` explicitly: any other origin is skipped, and an
-unrecognized one is logged, so a new policy-driven path cannot reintroduce the
-notice by omission.
+A [follower](media-requests.md#following-a-title) receives only the
+`request.fulfilled` notice. Silo checks the follower's own permissions,
+notification preferences and library access at delivery. The notice uses
+an opaque follow ID and `reason_flags.follower: true`. Silo keeps the
+original request ID and the plugin's message private. Multiple versions
+arriving for the same follow produce a single notice.
+
+Server channels receive submission, approval, decline and fulfillment
+events after a successful record commit. An automatically approved request
+can produce both submission and approval events. Personal notices remain
+under the plugin's control.
 
 ## Watchlist arrivals
 
@@ -445,9 +435,9 @@ Fanout checks each item's waiting profiles together. Each is told unless:
 - its notifications are off (the master switch; there is no per-type switch),
 - it may not open the item (the access check episodes use, against any
   library),
-- a request of the title will tell it: it requested or follows an active
-  request whose fulfilled notice has not gone out, under any TMDB ID the
-  title held (`requests.Repository.AwaitingFulfillment`), or
+- the profile made or follows a matching request on the active, ready
+  plugin in `waiting`, `working` or `attention`, or a `done` record updated
+  in the last 24 hours under any TMDB ID the title held, or
 - a `request.fulfilled` for the title already reached it.
 
 So a profile that both requested and watchlisted a title hears once, from the

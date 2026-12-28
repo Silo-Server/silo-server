@@ -1,8 +1,4 @@
-import type {
-  RequestRoute,
-  RequestRouteConditions,
-  RequestRouteMediaType,
-} from "@/api/v2/adminRequests";
+import type { RequestRouteConditions, RequestRouteMediaType } from "@/api/v2/adminRequests";
 import { englishText, t } from "@/i18n";
 import { ROUTING_LANGUAGES, routingLanguageName } from "@/lib/requestRoutingOptions";
 
@@ -34,10 +30,6 @@ export interface RulePreset {
   ruleName: string;
   description: string;
   conditions: RequestRouteConditions;
-  /** "anime series", for "Where should anime series go?". */
-  noun: string;
-  /** "series that are anime", for "Matches: …". */
-  matches: string;
 }
 
 /** A preset for a media type, in the admin's language where one is needed. */
@@ -57,8 +49,6 @@ export function rulePreset(
           media_type: "other",
         }),
         conditions: { anime: true },
-        noun: t("web.admin.settings.requests.presets.anime.noun", values),
-        matches: t("web.admin.settings.requests.presets.anime.matches", values),
       };
     case "foreign": {
       const named = { ...values, language: routingLanguageName(language) };
@@ -68,8 +58,6 @@ export function rulePreset(
         ruleName: englishText("web.admin.settings.requests.presets.foreign.name"),
         description: t("web.admin.settings.requests.presets.foreign.description", named),
         conditions: { exclude_original_languages: [language] },
-        noun: t("web.admin.settings.requests.presets.foreign.noun", values),
-        matches: t("web.admin.settings.requests.presets.foreign.matches", named),
       };
     }
     case "kids":
@@ -82,8 +70,6 @@ export function rulePreset(
           genre_ids: mediaType === "series" ? [FAMILY_GENRE, KIDS_GENRE] : [FAMILY_GENRE],
           max_content_rating: "PG",
         },
-        noun: t("web.admin.settings.requests.presets.kids.noun", values),
-        matches: t("web.admin.settings.requests.presets.kids.matches", values),
       };
   }
 }
@@ -110,7 +96,7 @@ function sameConditions(a: RequestRouteConditions, b: RequestRouteConditions): b
 
 /** The presets a media type's rules already hold, by their exact conditions. */
 export function presetsInUse(
-  rules: readonly Pick<RequestRoute, "conditions">[],
+  rules: readonly { conditions: RequestRouteConditions }[],
   mediaType: RequestRouteMediaType,
   language: string,
 ): Set<RulePresetId> {

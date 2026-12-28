@@ -53,11 +53,6 @@ func (h *ProfileHandler) afterProfileDeleted(
 	if h.JellyfinSessionPurger != nil {
 		purge("Jellyfin session purge", func(c context.Context) error { return h.JellyfinSessionPurger.PurgeProfile(c, userID, profileID) })
 	}
-	if h.WatchlistRequestWithdrawer != nil {
-		purge("watchlist request withdrawal", func(c context.Context) error {
-			return h.WatchlistRequestWithdrawer.WithdrawProfileWatchlistRequests(c, userID, profileID)
-		})
-	}
 	removeDeletedCollectionArtwork(ctx, h.ArtworkStore, userCollectionImagePrefix, collections...)
 	if h.DeviceLibraryPurger != nil {
 		purge("device-library purge", func(c context.Context) error { return h.DeviceLibraryPurger.PurgeProfileDevices(c, userID, profileID) })

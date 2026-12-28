@@ -1,0 +1,2 @@
+# The saved connection picker must work without loading credentials.
+./internal/requests TestSavedConnectionPickerNeedsNoCredentialsDB

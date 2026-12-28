@@ -11,7 +11,6 @@ import {
   record,
   RequestTestApp,
   requestServer,
-  systemStatus,
 } from "@/components/requests/requestSystem.test-support";
 import type { RequestActionTarget } from "@/lib/requestActions";
 import { useRequestAction } from "./useRequestAction";
@@ -31,19 +30,11 @@ const pick = field({
 });
 const note = field({ id: "note" });
 
-function Harness({ target, builtIn }: { target: RequestActionTarget; builtIn?: () => void }) {
+function Harness({ target }: { target: RequestActionTarget }) {
   const controls = useRequestAction();
   return (
     <>
-      <button
-        onClick={() =>
-          target.type === "create"
-            ? controls.request(target, builtIn ?? (() => {}))
-            : controls.start(target)
-        }
-      >
-        Go
-      </button>
+      <button onClick={() => controls.start(target)}>Go</button>
       {controls.dialog}
     </>
   );
@@ -54,7 +45,6 @@ function plugin(previews: unknown[], submits: (() => Response | Promise<Response
   let previewed = 0;
   let submitted = 0;
   return requestServer({
-    "GET /request-system/status": () => json(systemStatus()),
     "POST /request-system/actions": (body) =>
       (body as RequestSystemActionBody).preview
         ? json(previews[Math.min(previewed++, previews.length - 1)])
@@ -62,10 +52,10 @@ function plugin(previews: unknown[], submits: (() => Response | Promise<Response
   });
 }
 
-function open(target: RequestActionTarget = movie, builtIn?: () => void) {
+function open(target: RequestActionTarget = movie) {
   render(
     <RequestTestApp>
-      <Harness target={target} builtIn={builtIn} />
+      <Harness target={target} />
     </RequestTestApp>,
   );
   return userEvent.setup();
@@ -86,16 +76,6 @@ afterEach(() => {
 });
 
 describe("requesting a title", () => {
-  it("leaves the request to the built-in system while no plugin runs", async () => {
-    const server = requestServer({
-      "GET /request-system/status": () => json(systemStatus({ active: false })),
-    });
-    const builtIn = vi.fn();
-    await open(movie, builtIn).click(screen.getByText("Go"));
-    await waitFor(() => expect(builtIn).toHaveBeenCalledTimes(1));
-    expect(server.actions()).toEqual([]);
-  });
-
   it("sends a form with nothing to fill in straight away", async () => {
     const server = plugin([formResult([])], [done]);
     await open().click(screen.getByText("Go"));
@@ -217,7 +197,6 @@ describe("requesting a title", () => {
     const text = field({ id: "note", reloads: true });
     let land = () => {};
     const server = requestServer({
-      "GET /request-system/status": () => json(systemStatus()),
       "POST /request-system/actions": (body) => {
         const answer = json(formResult([text]));
         return (body as RequestSystemActionBody).values?.note === "a"
@@ -263,7 +242,6 @@ describe("requesting a title", () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     let previews = 0;
     requestServer({
-      "GET /request-system/status": () => json(systemStatus()),
       "POST /request-system/actions": () =>
         previews++ ? json(formResult([note])) : new Promise<Response>(() => {}),
     });

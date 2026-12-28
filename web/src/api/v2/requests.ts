@@ -2,124 +2,21 @@ import type {
   DiscoverBrandCard,
   DiscoverBrowseKind,
   DiscoverBrowseResponse,
-  MediaRequest,
-  MediaRequestOutcome,
-  MediaRequestStatus,
   RequestDiscoverLayout,
   RequestDiscoverySection,
-  RequestListParams,
   RequestMediaDetail,
   RequestMediaPage,
   RequestMediaResult,
   RequestMediaType,
   RequestSearchMediaType,
-  RequestTarget,
-  RequestUserState,
 } from "@/api/types";
-import { v2, type V2Body } from "@/api/v2/request";
+import { v2 } from "@/api/v2/request";
 import type { components } from "@/api/v2/schema";
 
 type Schemas = components["schemas"];
 
-// The v2 request bodies stay close to v1 (the mobile clients consume them);
-// the adapters below only narrow the wire strings to the web's literal unions
-// and unwrap the {items} envelopes, so the pages keep their existing types.
-
 function mediaResultFromV2(r: Schemas["RequestMediaResult"]): RequestMediaResult {
   return r as RequestMediaResult;
-}
-
-function requestTargetFromV2(t: Schemas["RequestTarget"]): RequestTarget {
-  return { ...t, id: Number(t.id) } as RequestTarget;
-}
-
-export function mediaRequestFromV2(r: Schemas["MediaRequest"]): MediaRequest {
-  const { requested_by_user_id, targets, media_type, status, outcome, state, ...rest } = r;
-  return {
-    ...rest,
-    media_type: media_type as RequestMediaType,
-    status: status as MediaRequestStatus,
-    outcome: outcome as MediaRequestOutcome,
-    state: state as RequestUserState,
-    ...(requested_by_user_id !== undefined
-      ? { requested_by_user_id: Number(requested_by_user_id) }
-      : {}),
-    targets: targets.map(requestTargetFromV2),
-  };
-}
-
-export function createMediaRequestV2(body: V2Body<"POST /api/v2/requests">): Promise<MediaRequest> {
-  return v2("POST /api/v2/requests", { body }).then(mediaRequestFromV2);
-}
-
-// The server lets an owner cancel only while the request is still pending.
-export function cancelMediaRequestV2(id: string, reason?: string): Promise<MediaRequest> {
-  return v2("POST /api/v2/requests/{id}/cancel", { path: { id }, body: { reason } }).then(
-    mediaRequestFromV2,
-  );
-}
-
-// Removes a failed request that delivered nothing, with its error and history.
-export function removeFailedMediaRequestV2(id: string): Promise<void> {
-  return v2("DELETE /api/v2/requests/{id}", { path: { id } }).then(() => undefined);
-}
-
-// Following is keyed by title: a viewer asks to hear when a title someone else
-// already requested becomes available.
-export function followRequestMediaV2(
-  mediaType: RequestMediaType,
-  tmdbID: number,
-  catalogSeasonId?: string,
-) {
-  return v2("PUT /api/v2/requests/follows/{media_type}/{tmdb_id}", {
-    path: { media_type: mediaType, tmdb_id: tmdbID },
-    query: catalogSeasonId ? { catalog_season_id: catalogSeasonId } : {},
-  });
-}
-
-export function unfollowRequestMediaV2(
-  mediaType: RequestMediaType,
-  tmdbID: number,
-  catalogSeasonId?: string,
-) {
-  return v2("DELETE /api/v2/requests/follows/{media_type}/{tmdb_id}", {
-    path: { media_type: mediaType, tmdb_id: tmdbID },
-    query: catalogSeasonId ? { catalog_season_id: catalogSeasonId } : {},
-  });
-}
-
-// v2 pages by cursor with a page size of at most 50; callers that asked for a
-// larger window (the Requests page shows up to 100) walk the pages.
-export async function listMyMediaRequestsV2(
-  params: RequestListParams = {},
-): Promise<MediaRequest[]> {
-  const wanted =
-    params.limit != null && Number.isFinite(params.limit) && params.limit > 0
-      ? Math.min(100, Math.floor(params.limit))
-      : 50;
-  const status = params.status && params.status !== "all" ? params.status : undefined;
-  const outcome = params.outcome && params.outcome !== "all" ? params.outcome : undefined;
-  const out: MediaRequest[] = [];
-  let cursor: string | undefined;
-  while (out.length < wanted) {
-    const page = await v2("GET /api/v2/requests/mine", {
-      query: {
-        system: params.system,
-        status,
-        outcome,
-        limit: Math.min(50, wanted - out.length),
-        cursor,
-      },
-    });
-    out.push(...page.items.map(mediaRequestFromV2));
-    if (!page.page?.has_more || !page.page.next_cursor) break;
-    cursor = page.page.next_cursor;
-  }
-  return out;
-}
-
-export function getMediaRequestV2(id: string): Promise<MediaRequest> {
-  return v2("GET /api/v2/requests/{id}", { path: { id } }).then(mediaRequestFromV2);
 }
 
 export function searchRequestMediaV2(

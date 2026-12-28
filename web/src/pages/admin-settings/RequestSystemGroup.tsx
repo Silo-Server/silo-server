@@ -16,16 +16,11 @@ import { useT, type MessageKey } from "@/i18n";
 import { FieldGroup } from "./FieldGroup";
 import { SettingField, SettingFieldStatus } from "./SettingField";
 
-const BUILT_IN = "built-in";
-
-function refValue(ref: RequestSystemRef | null): string {
-  return ref ? `${ref.plugin_id}/${ref.capability_id}` : BUILT_IN;
+function refValue(ref: RequestSystemRef): string {
+  return `${ref.plugin_id}/${ref.capability_id}`;
 }
 
-/**
- * What runs media requests: Silo's built-in system or a plugin. A choice is
- * asked about and saved on its own, apart from the page's staged settings.
- */
+/** Switching plugins and sharing an address each require a separate decision. */
 export function RequestSystemGroup({
   system,
   settingsShown,
@@ -36,8 +31,7 @@ export function RequestSystemGroup({
 }) {
   const t = useT();
   const update = useUpdateAdminRequestSystem();
-  // undefined while nothing is asked; null asks about the built-in system.
-  const [asked, setAsked] = useState<RequestSystemOption | null | undefined>(undefined);
+  const [asked, setAsked] = useState<RequestSystemOption>();
   const [importExisting, setImportExisting] = useState(false);
   const importHelp = useId();
   const [error, setError] = useState<string | null>(null);
@@ -45,12 +39,9 @@ export function RequestSystemGroup({
   const switching = useRef(false);
 
   const { active, available } = system;
-  const builtInName = t("web.admin.settings.requests.system.builtIn");
-  const optionOf = (ref: RequestSystemRef | null) =>
-    available.find((option) => refValue(option) === refValue(ref));
-  const nameOf = (ref: RequestSystemRef | null) =>
-    ref ? (optionOf(ref)?.name ?? ref.plugin_id) : builtInName;
-  const current = active ? optionOf(active) : undefined;
+  if (!active) return null;
+  const current = available.find((option) => refValue(option) === refValue(active));
+  const activeName = current?.name ?? active.plugin_id;
 
   function failure(cause: unknown, otherwise: MessageKey): string {
     return isRequestEditorConflict(cause)
@@ -58,8 +49,8 @@ export function RequestSystemGroup({
       : v2ErrorText(cause, t(otherwise));
   }
 
-  async function switchTo(next: RequestSystemOption | null) {
-    const importing = next?.can_import && importExisting;
+  async function switchTo(next: RequestSystemOption) {
+    const importing = next.can_import && importExisting;
     setError(null);
     switching.current = true;
     try {
@@ -67,7 +58,7 @@ export function RequestSystemGroup({
         current: system,
         // Another plugin gets to see addresses only once someone says so again.
         change: {
-          active: next && { plugin_id: next.plugin_id, capability_id: next.capability_id },
+          active: { plugin_id: next.plugin_id, capability_id: next.capability_id },
           share_requester_email: false,
           ...(importing && { import_existing: true }),
         },
@@ -108,10 +99,9 @@ export function RequestSystemGroup({
         type="select"
         description={t("web.admin.settings.requests.system.choiceDescription")}
         options={[
-          { value: BUILT_IN, label: builtInName },
           ...available.map((option) => ({ value: refValue(option), label: option.name })),
           // A plugin that is gone still has the requests until another choice is made.
-          ...(active && !current
+          ...(!current
             ? [
                 {
                   value: refValue(active),
@@ -127,20 +117,20 @@ export function RequestSystemGroup({
           if (value === refValue(active)) return;
           setError(null);
           setImportExisting(false);
-          setAsked(available.find((option) => refValue(option) === value) ?? null);
+          setAsked(available.find((option) => refValue(option) === value));
         }}
         disabled={update.isPending}
         status={
-          active && !system.ready ? (
+          !system.ready ? (
             <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
               <SettingFieldStatus tone="warn">
                 {system.problem
                   ? t("web.admin.settings.requests.system.notReady", {
-                      name: nameOf(active),
+                      name: activeName,
                       problem: system.problem,
                     })
                   : t("web.admin.settings.requests.system.notReadyNoReason", {
-                      name: nameOf(active),
+                      name: activeName,
                     })}
               </SettingFieldStatus>
               {settingsShown ? null : (
@@ -173,14 +163,12 @@ export function RequestSystemGroup({
           if (!open && !switching.current) setAsked(undefined);
         }}
         title={t("web.admin.settings.requests.system.confirmTitle", {
-          name: nameOf(asked ?? null),
+          name: asked?.name ?? "",
         })}
         description={
           <>
-            {t("web.admin.settings.requests.system.confirmNew", { name: nameOf(asked ?? null) })}{" "}
-            {active
-              ? t("web.admin.settings.requests.system.confirmStayPlugin", { name: nameOf(active) })
-              : t("web.admin.settings.requests.system.confirmStayBuiltIn")}
+            {t("web.admin.settings.requests.system.confirmNew", { name: asked?.name ?? "" })}{" "}
+            {t("web.admin.settings.requests.system.confirmStayPlugin", { name: activeName })}
             {asked?.can_import ? (
               <span className="mt-4 flex items-start gap-2 text-start">
                 <Checkbox

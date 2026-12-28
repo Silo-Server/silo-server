@@ -22,6 +22,8 @@ func TestAPIKeyScopesAllow(t *testing.T) {
 	monitor := []string{auth.ScopeAdminMonitorRead}
 	control := []string{auth.ScopeAdminSessionsControl}
 	tvRefresh := []string{auth.ScopeAdminTVRefresh}
+	requests := []string{auth.ScopeRequests}
+	const record = "/api/v2/requests/01959cef-3a07-7ecc-9df1-a71849439c0c"
 
 	tests := []struct {
 		name   string
@@ -88,6 +90,11 @@ func TestAPIKeyScopesAllow(t *testing.T) {
 
 		{"watch write marks watched", []string{auth.ScopeWatchWrite}, http.MethodPatch, "/api/v2/watched", true},
 		{"watch read cannot mark watched", []string{auth.ScopeWatchRead}, http.MethodPatch, "/api/v2/watched", false},
+		{"request reads plugin record", requests, http.MethodGet, record, true},
+		{"request cancels plugin record", requests, http.MethodPost, record + "/cancel", true},
+		{"request cancels migrated record", requests, http.MethodPost, "/api/v2/requests/42/cancel", true},
+		{"request rejects arbitrary action path", requests, http.MethodPost, "/api/v2/requests/actions/cancel", false},
+		{"request denies plugin approval", requests, http.MethodPost, "/api/v2/request-system/actions", false},
 		{"user scopes deny settings", []string{auth.ScopeCatalogRead, auth.ScopeWatchWrite, auth.ScopeNotifications, auth.ScopeRequests}, http.MethodPut, "/api/v2/settings/values/batch", false},
 
 		{"groups read list", groups, http.MethodGet, "/api/v2/admin/access-groups", true},

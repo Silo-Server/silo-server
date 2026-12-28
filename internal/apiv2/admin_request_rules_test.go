@@ -39,6 +39,9 @@ func fixtureRequestRules() *fakeRequestRules {
 }
 
 func (f *fakeRequestRules) List(context.Context, string) (*portal.RuleList, error) {
+	if f.rule.ID == "" {
+		return &portal.RuleList{}, f.err
+	}
 	return &portal.RuleList{Supported: true, Described: true,
 		MediaTypes: []portal.RuleMediaType{{MediaType: "series", Conditions: conditions.Kinds("series"), Requestable: true}, {MediaType: "audiobook", Name: "Audiobooks", Conditions: conditions.Kinds("audiobook"), Requestable: true}},
 		Rules:      []portal.DescribedRule{{Rule: f.rule, Summary: "Anime Sonarr, no 4K"}},
@@ -152,7 +155,7 @@ func TestRequestRuleProblems(t *testing.T) {
 		"a setting the plugin refused": {&mediarequests.ValidationError{FieldErrors: map[string]string{"values.server": "Marked 4K."}}, TypeValidationFailed, `"body.values.server"`},
 		"too many":                     {rules.ErrTooMany, TypeValidationFailed, "Delete one"},
 		"no rules here":                {portal.ErrNoRules, TypeCapabilityUnsupported, ""},
-		"built-in system":              {portal.ErrInactive, TypeCapabilityDisabled, ""},
+		"no active plugin":             {portal.ErrInactive, TypeCapabilityDisabled, ""},
 		"plugin is down":               {portal.ErrUnavailable, TypeDependencyUnavailable, ""},
 	} {
 		svc.err = c.err

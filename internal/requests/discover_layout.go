@@ -75,7 +75,7 @@ func (r *Repository) ReplaceDiscoverLayoutConditional(ctx context.Context, rows 
 		return DiscoverLayout{}, err
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
-	if err := lockRevision(ctx, tx, `SELECT revision FROM request_discover_layout WHERE id FOR UPDATE`, nil, expected, true); err != nil {
+	if err := lockRevision(ctx, tx, `SELECT revision FROM request_discover_layout WHERE id FOR UPDATE`, nil, expected); err != nil {
 		return DiscoverLayout{}, err
 	}
 	// A missing row cannot be locked; the conflict predicate turns a
@@ -100,7 +100,7 @@ func (r *Repository) ResetDiscoverLayoutConditional(ctx context.Context, expecte
 		return err
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
-	if err := lockRevision(ctx, tx, `SELECT revision FROM request_discover_layout WHERE id FOR UPDATE`, nil, expected, true); err != nil {
+	if err := lockRevision(ctx, tx, `SELECT revision FROM request_discover_layout WHERE id FOR UPDATE`, nil, expected); err != nil {
 		return err
 	}
 	// A missing row cannot be locked: a reset of the default layout must not
@@ -245,8 +245,7 @@ func (s *Service) PreviewDiscoverRow(ctx context.Context, v Viewer, row discover
 		kind, _ := discoverrows.KindOf(normalized.Type)
 		source = kind.Source(s.discoverEnv(), normalized)
 	}
-	ctx = withPolicyCache(ctx)
-	page, _, err := s.fillRowPage(ctx, v, rowPageRequest{
+	page, _, err := s.fillRowPage(ctx, rowPageRequest{
 		source: source, page: 1, want: sectionResultsPerPage, budget: sectionBackfillBudgetAggregate,
 		hideAvailable: normalized.HideAvailable,
 	})

@@ -45,7 +45,7 @@ func (s *Service) RequestSystems(ctx context.Context) ([]RequestSystem, error) {
 	var out []RequestSystem
 	listed := make(map[string]struct{})
 	for _, installation := range installations {
-		if installation == nil || installation.IsBuiltin() {
+		if installation == nil || installation.IsBuiltin() || isReservedPluginID(installation.PluginID) {
 			continue
 		}
 		if _, dup := listed[installation.PluginID]; dup {

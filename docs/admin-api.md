@@ -4263,12 +4263,9 @@ by `id`. Both listeners share one projection: global configuration values contai
 public fields the manifest declares and list configured secret names in
 `configured_secrets`; a configuration whose schema is missing from the manifest is projected
 empty. The reserved built-in host row is excluded and a projection that contains it is an
-internal error. Timestamps are RFC 3339 UTC milliseconds. In every plugin view that lists
-capabilities (installations, catalog entries, and the install, upload and update responses), a
-`request_router.v1` capability carries `request_router`, whose `api_key_optional` and
-`base_url_optional` say which request server fields its plugin can do without; both are false
-when the plugin declares neither. For an installation they come from the capability stored at
-install or update, which is what routing reads.
+internal error. Timestamps are RFC 3339 UTC milliseconds. Request plugins provide
+`request_system.v1`. See [request administration](architecture/api-contract.md#request-administration)
+for plugin selection and settings import.
 
 An installation whose last automatic update failed carries `update_failure`: the `version`
 Silo tried, the `reason` (the same administrator-facing text a manual update would show, or a

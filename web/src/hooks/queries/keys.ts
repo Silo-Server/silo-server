@@ -176,8 +176,6 @@ export const requestKeys = {
   search: (mediaType: string, query: string, page: number, viewerKey: string) =>
     ["requests", "search", viewerKey, mediaType, query, page] as const,
   detail: (mediaType: string, tmdbID: number) => ["requests", "detail", mediaType, tmdbID] as const,
-  mine: (params: Record<string, unknown>) => ["requests", "mine", params] as const,
-  one: (id: string) => ["requests", "one", id] as const,
   /** A season's request state (getCatalogItemRequestState), grouped by series so one request re-reads the title's seasons. */
   seasonState: (seriesId: string, seasonId: string, libraryId?: number) =>
     ["requests", "season-state", seriesId, seasonId, libraryId ?? "default"] as const,
@@ -186,10 +184,10 @@ export const requestKeys = {
   // Prefixes for refreshing every params variant at once.
   discoverBrowseAll: () => ["requests", "discover", "browse"] as const,
   detailAll: () => ["requests", "detail"] as const,
-  mineAll: () => ["requests", "mine"] as const,
   searchAll: () => ["requests", "search"] as const,
   // Requests run by a plugin. Under "requests", so every request action and a
   // profile switch refresh or drop them with the rest.
+  system: () => ["requests", "system"] as const,
   systemStatus: () => ["requests", "system", "status"] as const,
   systemTitle: (mediaType: string, tmdbID: number) =>
     ["requests", "system", "title", mediaType, tmdbID] as const,
@@ -521,40 +519,16 @@ export const adminKeys = {
   issueTrackerKinds: () => ["admin", "issueTrackers", "kinds"] as const,
   issueTrackerConnections: () => ["admin", "issueTrackers", "connections"] as const,
   requestsRoot: () => ["admin", "requests"] as const,
-  // The queue, its view counts, and a request's history sit under
-  // requestsRoot, so every request action refreshes them.
-  requestQueueRoot: () => ["admin", "requests", "queue"] as const,
-  requestQueue: (params: Record<string, unknown>) =>
-    ["admin", "requests", "queue", params] as const,
-  requestCounts: () => ["admin", "requests", "counts"] as const,
-  requestEvents: (id: string) => ["admin", "requests", "events", id] as const,
   requestSettings: () => ["admin", "requests", "settings"] as const,
   requestIntegrations: () => ["admin", "requests", "integrations"] as const,
-  // The route and option keys sit outside requestsRoot on purpose: every request, server,
-  // and settings write invalidates that root. Only adding or deleting a server
-  // changes a route (it can set or clear Everything else), and those writes
-  // refresh the routes themselves; reading the routes is one GET per route; the
-  // options each call out to the request plugin.
-  requestRoutes: () => ["admin", "requestRoutes"] as const,
-  // Under requestRoutes: switching it changes the routes (Everything else can
-  // be filled in) and what a preview answers.
-  requestRouting: () => ["admin", "requestRoutes", "mode"] as const,
-  // Under requestRoutes, so saving a rule refreshes an open preview.
-  requestRoutePreviewRoot: () => ["admin", "requestRoutes", "preview"] as const,
-  requestRoutePreview: (mediaType: string, tmdbId: number, requesterUserId?: number) =>
-    ["admin", "requestRoutes", "preview", mediaType, tmdbId, requesterUserId ?? null] as const,
-  // Outside requestRoutes: a rule save changes nothing TMDB answers.
   requestRouteTitles: (mediaType: string, q: string) =>
     ["admin", "requestRouteTitles", mediaType, q] as const,
-  requestIntegrationOptionsRoot: () => ["admin", "requestIntegrationOptions"] as const,
   // The Discover layout sits outside requestsRoot: a request or settings write
   // changes nothing it holds.
   requestDiscoverLayout: () => ["admin", "requestDiscover", "layout"] as const,
   requestDiscoverPreview: (row: unknown) => ["admin", "requestDiscover", "preview", row] as const,
   requestWatchProviders: (mediaType: string, region: string) =>
     ["admin", "requestDiscover", "watchProviders", mediaType, region] as const,
-  requestIntegrationOptions: (integrationId: string) =>
-    ["admin", "requestIntegrationOptions", integrationId] as const,
   requestUserLimit: (userId: number) => ["admin", "requests", "users", userId, "limit"] as const,
   /** Which request system runs, and the plugins that could. */
   requestSystem: () => ["admin", "requests", "system"] as const,

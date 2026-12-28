@@ -1,0 +1,2 @@
+# A follower can only receive an accessible title, without private request details.
+./internal/requestsystem/notices TestFollowerAvailabilityDB

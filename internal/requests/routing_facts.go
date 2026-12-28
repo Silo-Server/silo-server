@@ -2,8 +2,6 @@ package requests
 
 import (
 	"context"
-	"encoding/json"
-	"fmt"
 	"strings"
 	"time"
 
@@ -90,23 +88,4 @@ func (s *Service) requestDetail(ctx context.Context, mediaType MediaType, tmdbID
 		return nil
 	}
 	return detail
-}
-
-func encodeRoutingFacts(facts RoutingFacts) ([]byte, error) {
-	raw, err := json.Marshal(facts)
-	if err != nil {
-		return nil, fmt.Errorf("encode routing facts: %w", err)
-	}
-	return raw, nil
-}
-
-func decodeRoutingFacts(raw []byte) (RoutingFacts, error) {
-	var facts RoutingFacts
-	if len(raw) == 0 {
-		return facts, nil
-	}
-	if err := json.Unmarshal(raw, &facts); err != nil {
-		return RoutingFacts{}, fmt.Errorf("decode routing facts: %w", err)
-	}
-	return facts, nil
 }

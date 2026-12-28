@@ -1,5 +1,4 @@
-// Package conditions says which requests a rule applies to. The built-in
-// request router and the rules of a request plugin share it.
+// Package conditions matches plugin rules to requests.
 package conditions
 
 import (
@@ -22,7 +21,7 @@ var (
 	countryCode  = regexp.MustCompile(`^[A-Z]{2}$`)
 )
 
-// Facts is what rules can match a title on. The built-in router stores them
+// Facts is what rules can match a title on. The portal stores them
 // with a request when it is created, so rules evaluate the same way at
 // approval, on another server, or after TMDB changes.
 type Facts struct {

@@ -74,7 +74,7 @@ const KINDS: [string, KnownKind][] = [
     },
   ],
   [
-    "request_router.v1",
+    "request_system.v1",
     {
       job: "requests",
       labelKey: "web.admin.plugins.capabilities.requests",

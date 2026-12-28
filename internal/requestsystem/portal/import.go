@@ -29,7 +29,7 @@ type ImportProblem struct{ Message string }
 
 func (p *ImportProblem) Error() string { return p.Message }
 
-var errCannotImport = &ImportProblem{"The plugin could not map the saved settings. Check the connections and routing rules."}
+var errCannotImport = &ImportProblem{"Could not import the saved settings. Enter the plugin settings manually."}
 
 func (m *Manager) canImport(ctx context.Context, target plugins.RequestSystem) (bool, error) {
 	var ok bool
@@ -44,7 +44,7 @@ func (m *Manager) canImport(ctx context.Context, target plugins.RequestSystem) (
 
 // ImportAndChoose checks the original connections in a temporary process.
 // Nothing becomes active until settings, rules, permissions and selection
-// commit together. The built-in system retains all its data.
+// commit together. Imported settings never modify the original connection rows.
 func (m *Manager) ImportAndChoose(ctx context.Context, owner requestsystem.Owner, shareEmail bool, expected int64) (*Settings, error) {
 	ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
 	defer cancel()
@@ -57,7 +57,7 @@ func (m *Manager) ImportAndChoose(ctx context.Context, owner requestsystem.Owner
 		return nil, err
 	}
 	if !ok || target.ImportFromRouter == "" {
-		return nil, &ImportProblem{"Import requires enabled built-in connections for this plugin and no existing plugin settings or rules."}
+		return nil, &ImportProblem{"Import requires saved enabled connections from an earlier version of Silo for this plugin installation and no existing plugin settings or rules."}
 	}
 	source, err := m.source.RouterSettings(ctx, nil, target.InstallationID, target.PluginID, target.ImportFromRouter)
 	if err != nil {
@@ -95,7 +95,7 @@ func (m *Manager) ImportAndChoose(ctx context.Context, owner requestsystem.Owner
 		}
 		for i := range converted {
 			if err := checkRule(ctx, system, &converted[i], nil, "", ask); err != nil {
-				return &ImportProblem{fmt.Sprintf("Check the destinations and overrides for the rule %q before importing.", converted[i].Name)}
+				return &ImportProblem{fmt.Sprintf("Could not import the saved rule %q. Enter the plugin settings and rules manually.", converted[i].Name)}
 			}
 		}
 		return nil
@@ -116,7 +116,7 @@ func (m *Manager) ImportAndChoose(ctx context.Context, owner requestsystem.Owner
 		if err := rules.Import(ctx, tx, owner, converted); err != nil {
 			return err
 		}
-		saved, err = m.saveChoice(ctx, tx, &owner, shareEmail, expected, false, asked, description)
+		saved, err = m.saveChoice(ctx, tx, owner, shareEmail, expected, false, asked, description)
 		return err
 	}
 	err = m.plugins.ImportRequestConfig(ctx, *target, entries, check, save)
@@ -155,7 +155,7 @@ func importRequest(source mediarequests.RouterSettings) (*pluginv1.PlanRequestIm
 			return nil, nil
 		}
 		if !owns[dest.IntegrationID] {
-			return nil, &ImportProblem{"A routing rule uses a disabled server or a different plugin. Check the destinations before importing."}
+			return nil, &ImportProblem{"A saved routing rule uses a disabled server or a different plugin and cannot be imported. Enter the plugin settings manually."}
 		}
 		values, err := structpb.NewStruct(dest.Overrides)
 		if err != nil {

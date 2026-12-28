@@ -232,13 +232,7 @@ func TestAvailableNeedsAccessDB(t *testing.T) {
 	w := newWorld(t)
 	w.must("requester", "available", "here")
 	w.expect("not in the library", w.who)
-	library := w.id(`INSERT INTO media_folders (type, name, enabled) VALUES ('movies', $1, true) RETURNING id`, uuid.NewString())
-	t.Cleanup(func() { w.exec(`DELETE FROM media_folders WHERE id = $1`, library) })
-	item := "test-" + w.tmdb
-	w.exec(`INSERT INTO media_items (content_id, type, title, tmdb_id, status) VALUES ($1, 'movie', 'Film', $2, 'matched')`, item, w.tmdb)
-	t.Cleanup(func() { w.exec(`DELETE FROM media_items WHERE content_id = $1`, item) })
-	w.exec(`INSERT INTO media_item_libraries (content_id, media_folder_id) VALUES ($1, $2)`, item, library)
-	w.exec(`INSERT INTO media_files (media_folder_id, content_id, file_path) VALUES ($1, $2, $2)`, library, item)
+	item := w.addMovie()
 
 	scope, err := w.scopes.Resolve(t.Context(), access.ResolveInput{UserID: w.who.AccountID, ProfileID: w.who.ProfileID, SkipPINVerification: true})
 	if err != nil {
@@ -257,6 +251,53 @@ func TestAvailableNeedsAccessDB(t *testing.T) {
 	w.expect("now they can open it", w.who, "request.fulfilled")
 	if n := w.id(`SELECT count(*) FROM notification_deliveries WHERE user_id = $1 AND series_id = $2`, w.who.AccountID, item); n != 1 {
 		t.Fatal("the notice does not name the item it opens")
+	}
+}
+
+func (w *world) addMovie() string {
+	t := w.t
+	t.Helper()
+	library := w.id(`INSERT INTO media_folders (type, name, enabled) VALUES ('movies', $1, true) RETURNING id`, uuid.NewString())
+	t.Cleanup(func() { w.exec(`DELETE FROM media_folders WHERE id = $1`, library) })
+	item := "test-" + w.tmdb
+	w.exec(`INSERT INTO media_items (content_id, type, title, tmdb_id, status) VALUES ($1, 'movie', 'Film', $2, 'matched')`, item, w.tmdb)
+	t.Cleanup(func() { w.exec(`DELETE FROM media_items WHERE content_id = $1`, item) })
+	w.exec(`INSERT INTO media_item_libraries (content_id, media_folder_id) VALUES ($1, $2)`, item, library)
+	w.exec(`INSERT INTO media_files (media_folder_id, content_id, file_path) VALUES ($1, $2, $2)`, library, item)
+	return item
+}
+
+// A follower hears only that a title they can open has arrived. Their
+// eligibility is independent of the requester's, including on retries.
+func TestFollowerAvailabilityDB(t *testing.T) {
+	w := newWorld(t)
+	item := w.addMovie()
+	w.exec(`UPDATE request_system_records SET phase = 'working', name = 'private' WHERE id = $1`, w.record)
+	follower, blocked, silent, hidden := w.person(), w.person(), w.person(), w.person()
+	for _, p := range []requestsystem.Person{follower, blocked, silent, hidden} {
+		w.exec(`INSERT INTO request_system_follows (record_id, user_id, profile_id) VALUES ($1, $2, $3)`, w.record, p.AccountID, p.ProfileID)
+	}
+	w.people.blocked[blocked] = true
+	w.exec(`INSERT INTO notification_preferences (user_id, profile_id, enabled) VALUES ($1, $2, false)`, silent.AccountID, silent.ProfileID)
+	w.set(hidden, "library_restrictions_enabled", "true")
+	w.must("requester", "declined", "private")
+	w.must("approvers", "available", "private")
+	w.expect("other notices", follower)
+	w.people.blocked[w.who] = true
+	w.must("requester", "available", "private-version-one")
+	w.must("requester", "available", "private-version-two")
+	w.expect("requester now blocked", w.who, "request.declined")
+	w.expect("follower", follower, "request.fulfilled")
+	w.expect("no request grant", blocked)
+	w.expect("notifications off", silent)
+	w.expect("no library access", hidden)
+	if n := w.id(`SELECT count(*) FROM notification_deliveries d
+		JOIN request_system_follows f ON f.user_id = d.user_id AND f.profile_id = d.profile_id
+		WHERE d.user_id = $1 AND d.series_id = $2 AND d.reason_flags->>'follower' = 'true'
+		  AND d.reason_flags->>'record_id' = f.id::text
+		  AND NOT d.reason_flags ?| ARRAY['message','reason','title','year']
+		  AND d.reason_flags::text NOT LIKE '%private%'`, follower.AccountID, item); n != 1 {
+		t.Fatal("follower notice exposed request data or omitted the library item")
 	}
 }
 

@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"slices"
 	"strings"
 
 	"github.com/Silo-Server/silo-server/internal/access"
@@ -16,15 +15,6 @@ import (
 	"github.com/Silo-Server/silo-server/internal/settingsresolve"
 	"github.com/Silo-Server/silo-server/internal/userstore"
 )
-
-// Watchlist requests: adding a title the library doesn't have to a watchlist
-// also requests it, or follows the request someone else already made. The
-// watchlist entry is written first and is kept whatever happens here; these
-// calls only report the request state the entry's card shows.
-
-// withdrawnFromWatchlist is the outcome reason on a request canceled because
-// its title left the watchlist that created it.
-const withdrawnFromWatchlist = "Removed from the watchlist"
 
 // WatchlistPreference reads a profile's own opt-out,
 // requests.watchlist_auto_request.
@@ -183,25 +173,6 @@ type WatchlistTitle struct {
 	// Synced marks an automatic import. A provider can list a title again
 	// after its request was declined, withdrawn or removed.
 	Synced bool
-	// FollowOnly allows following an open request without creating another
-	// when the profile has requested this title before.
-	FollowOnly bool
-}
-
-// tmdbIDs returns the title's current TMDB ID followed by its former ones.
-func (t WatchlistTitle) tmdbIDs() []int {
-	return append([]int{t.TMDBID}, t.FormerTMDBIDs...)
-}
-
-// requestOf returns the title's active request: the one under its current
-// TMDB ID, else one under a former ID.
-func (t WatchlistTitle) requestOf(active map[int]*Request) *Request {
-	for _, id := range t.tmdbIDs() {
-		if req := active[id]; req != nil {
-			return req
-		}
-	}
-	return nil
 }
 
 func (t WatchlistTitle) presenceCandidate() PresenceCandidate {
@@ -219,307 +190,13 @@ type WatchlistKey struct {
 	TMDBID    int
 }
 
-// RequestFromWatchlist applies watchlist requests to a title just added to
-// the viewer's watchlist, and returns the title's request state.
-//
-//   - No open request: request it as the viewer, recorded as source watchlist.
-//     A series gets the default seasons, every aired season still missing.
-//   - Someone else's open request: follow it.
-//   - The viewer's own open request: nothing.
-//
-// A refused request (quota, blocked, requests disabled for the account) is
-// logged and reported through the state's reason; it never fails the call,
-// so the caller keeps the entry. Repeating the call is a no-op once the
-// request or follow exists.
-func (s *Service) RequestFromWatchlist(ctx context.Context, viewer Viewer, title WatchlistTitle) (RequestState, error) {
-	if err := validateViewer(viewer); err != nil {
-		return RequestState{}, err
-	}
-	ctx = withPolicyCache(ctx)
-	if err := s.ensureRequestsEnabled(ctx); err != nil {
-		return RequestState{}, err
-	}
-	mediaType, err := normalizeMediaType(title.MediaType)
-	if err != nil {
-		return RequestState{}, err
-	}
-	title.MediaType = mediaType
-	enabled, err := s.WatchlistRequestsEnabled(ctx, viewer)
-	if err != nil {
-		return RequestState{}, err
-	}
-	refusal := ""
-	if enabled {
-		// A failure is logged and leaves the state as computed.
-		refusal, _ = s.applyWatchlistRequest(ctx, viewer, title)
-	}
-	states, err := s.WatchlistRequestStates(ctx, viewer, []WatchlistTitle{title})
-	if err != nil {
-		return RequestState{}, err
-	}
-	state := states[WatchlistKey{MediaType: mediaType, TMDBID: title.TMDBID}]
-	if refusal != "" && state.RequestID == "" && state.Status == "" {
-		state.Requestable = false
-		state.Reason = refusal
-	}
-	return state, nil
-}
-
-// RequestQueuedWatchlistTitles applies watchlist requests, in order, to
-// titles watch provider sync keeps on the viewer's watchlist, so a title the
-// quota refused when it was imported is requested on a later run, once the
-// window has room. It only ever requests: a title with an open request is
-// left alone, since a follow the profile dropped must stay dropped, and a
-// title the profile requested before, whatever became of that request, is
-// skipped, so a decline or a withdrawal is never undone. The queue stops at
-// the first title the quota or a block refuses, so a later title never takes
-// an earlier one's place. A title whose request fails otherwise is skipped
-// until the next run, so one title that keeps failing can't hold up the rest.
-// It makes no call while watchlist requests don't apply to the viewer.
-func (s *Service) RequestQueuedWatchlistTitles(ctx context.Context, viewer Viewer, titles []WatchlistTitle) error {
-	if err := validateViewer(viewer); err != nil || len(titles) == 0 {
-		return err
-	}
-	enabled, err := s.WatchlistRequestsEnabled(withPolicyCache(ctx), viewer)
-	if err != nil || !enabled {
-		return err
-	}
-	byType := map[MediaType][]int{}
-	for i := range titles {
-		mediaType, err := normalizeMediaType(titles[i].MediaType)
-		if err != nil {
-			continue
-		}
-		titles[i].MediaType = mediaType
-		byType[mediaType] = append(byType[mediaType], titles[i].tmdbIDs()...)
-	}
-	active := map[MediaType]map[int]*Request{}
-	requested := map[MediaType]map[int]bool{}
-	for mediaType, ids := range byType {
-		if active[mediaType], err = s.store.ListActiveByTMDB(ctx, mediaType, ids); err != nil {
-			return err
-		}
-		if requested[mediaType], err = s.store.ListRequestedTMDB(ctx, viewer, mediaType, ids); err != nil {
-			return err
-		}
-	}
-	for _, title := range titles {
-		if byType[title.MediaType] == nil || title.TMDBID <= 0 {
-			continue
-		}
-		if title.requestOf(active[title.MediaType]) != nil {
-			continue
-		}
-		if slices.ContainsFunc(title.tmdbIDs(), func(id int) bool { return requested[title.MediaType][id] }) {
-			continue
-		}
-		// A fresh policy read per title: each request uses up the quota.
-		policy, err := s.EffectivePolicy(ctx, viewer.UserID)
-		if err != nil {
-			return err
-		}
-		if policy.Blocked || (!policy.Unlimited && policy.Remaining <= 0) {
-			return nil
-		}
-		// applyWatchlistRequest logs a failure; the title waits for the next run.
-		refusal, _ := s.applyWatchlistRequest(ctx, viewer, title)
-		if refusal == reasonQuotaExceeded || refusal == reasonBlocked {
-			return nil
-		}
-	}
-	return nil
-}
-
-// applyWatchlistRequest creates or follows the title's request. It returns the
-// reason a refused request gives, if any, and the error of a request that
-// failed for another reason; both are logged here.
-func (s *Service) applyWatchlistRequest(ctx context.Context, viewer Viewer, title WatchlistTitle) (string, error) {
-	active, err := s.store.ListActiveByTMDB(ctx, title.MediaType, title.tmdbIDs())
-	if err != nil {
-		s.logWatchlistRequest(ctx, "reading the title's request failed", viewer, title, err)
-		return "", err
-	}
-	if req := title.requestOf(active); req != nil {
-		s.followFromWatchlist(ctx, viewer, title, req)
-		return "", nil
-	}
-	if title.FollowOnly {
-		return "", nil
-	}
-	input := CreateRequestInput{
-		MediaType:    title.MediaType,
-		TMDBID:       title.TMDBID,
-		IMDbID:       title.IMDbID,
-		Title:        title.Title,
-		Overview:     title.Overview,
-		PosterPath:   title.PosterPath,
-		BackdropPath: title.BackdropPath,
-		Source:       SourceWatchlist,
-	}
-	if title.TVDBID > 0 {
-		tvdb := title.TVDBID
-		input.TVDBID = &tvdb
-	}
-	if title.Year > 0 {
-		year := title.Year
-		input.Year = &year
-	}
-	_, err = s.CreateRequest(ctx, viewer, input)
-	switch {
-	case err == nil:
-		return "", nil
-	case errors.Is(err, ErrAlreadyRequested):
-		// Another request landed between the read and the create.
-		active, err := s.store.ListActiveByTMDB(ctx, title.MediaType, title.tmdbIDs())
-		if err != nil {
-			s.logWatchlistRequest(ctx, "reading the title's request failed", viewer, title, err)
-			return "", err
-		}
-		if req := title.requestOf(active); req != nil {
-			s.followFromWatchlist(ctx, viewer, title, req)
-		}
-		return "", nil
-	}
-	s.logWatchlistRequest(ctx, "watchlist request refused", viewer, title, err)
-	refusal := watchlistRefusalReason(err)
-	if refusal == "" {
-		return "", err
-	}
-	return refusal, nil
-}
-
-func (s *Service) followFromWatchlist(ctx context.Context, viewer Viewer, title WatchlistTitle, req *Request) {
-	if req.requestedBy(viewer) {
-		return
-	}
-	// Follow under the request's own ID, which differs from the title's once
-	// TMDB repointed the title.
-	if _, err := s.Follow(ctx, viewer, FollowTarget{MediaType: title.MediaType, TMDBID: req.TMDBID}); err != nil && !errors.Is(err, ErrNotRequested) {
-		s.logWatchlistRequest(ctx, "following the title's request failed", viewer, title, err)
-	}
-}
-
-func (s *Service) logWatchlistRequest(ctx context.Context, msg string, viewer Viewer, title WatchlistTitle, err error) {
-	slog.InfoContext(ctx, "watchlist request not made", "component", "requests", "outcome", msg,
-		"user_id", viewer.UserID, "profile_id", viewer.ProfileID,
-		"media_type", title.MediaType, "tmdb_id", title.TMDBID, "error", err)
-}
-
-// Request-state reasons a refused watchlist request reports.
-const (
-	reasonQuotaExceeded    = "quota_exceeded"
-	reasonBlocked          = "blocked"
-	reasonRequestsDisabled = "requests_disabled"
-	reasonAlreadyAvailable = "already_available"
-)
-
-// watchlistRefusalReason maps a refused create onto the request-state reasons
-// clients already know. An error without one (a transient failure) leaves the
-// state as computed.
-func watchlistRefusalReason(err error) string {
-	var quota QuotaError
-	switch {
-	case errors.As(err, &quota), errors.Is(err, ErrQuotaExceeded):
-		return reasonQuotaExceeded
-	case errors.Is(err, ErrUserBlocked):
-		return reasonBlocked
-	case errors.Is(err, ErrRequestsDisabled), errors.Is(err, ErrForbidden):
-		return reasonRequestsDisabled
-	case errors.Is(err, ErrAlreadyAvailable):
-		return reasonAlreadyAvailable
-	default:
-		return ""
-	}
-}
-
-// WithdrawWatchlistRequest undoes watchlist requests for a title leaving the
-// viewer's watchlist: it cancels the viewer's open request for it when the
-// watchlist created that request and nothing has been sent for it yet, then
-// drops the viewer's follows. Any other request is left alone.
-func (s *Service) WithdrawWatchlistRequest(ctx context.Context, viewer Viewer, mediaType MediaType, tmdbID int) error {
-	if err := validateViewer(viewer); err != nil {
-		return err
-	}
-	mediaType, err := normalizeMediaType(mediaType)
-	if err != nil {
-		return err
-	}
-	active, err := s.store.ListActiveByTMDB(ctx, mediaType, []int{tmdbID})
-	if err != nil {
-		return err
-	}
-	if req := active[tmdbID]; req != nil && req.Source == SourceWatchlist && req.requestedBy(viewer) {
-		// The guard decides under the row lock: a request sent meanwhile
-		// stays in the pipeline.
-		if _, err := s.store.SetOutcome(ctx, req.ID, guardWithdrawable, OutcomeCancelled, viewer, withdrawnFromWatchlist); err != nil &&
-			!errors.Is(err, ErrInvalidState) && !errors.Is(err, ErrNotFound) {
-			return err
-		}
-	}
-	return s.store.UnfollowTitle(ctx, FollowTarget{MediaType: mediaType, TMDBID: tmdbID}, viewer)
-}
-
-// WithdrawProfileWatchlistRequests cancels the requests a profile's watchlist
-// made that nothing has been sent for yet, for a profile being deleted. It
-// needs no watchlist entries, which the profile delete removes: a request
-// names the profile that made it. Requests already sent stay in the pipeline,
-// as they do when the profile removes a title.
-func (s *Service) WithdrawProfileWatchlistRequests(ctx context.Context, userID int, profileID string) error {
-	reqs, err := s.store.ListProfileWatchlistRequests(ctx, userID, profileID)
-	if err != nil {
-		return err
-	}
-	actor := Viewer{UserID: userID, ProfileID: profileID}
-	var errs []error
-	for _, req := range reqs {
-		if _, err := s.store.SetOutcome(ctx, req.ID, guardWithdrawable, OutcomeCancelled, actor, withdrawnFromWatchlist); err != nil &&
-			!errors.Is(err, ErrInvalidState) && !errors.Is(err, ErrNotFound) {
-			errs = append(errs, err)
-		}
-	}
-	return errors.Join(errs...)
-}
-
-// OpenTitles returns which titles have an open request here, whoever made it.
-func (s *Service) OpenTitles(ctx context.Context, titles []WatchlistKey) (map[WatchlistKey]bool, error) {
-	ids := map[MediaType][]int{}
-	for _, title := range titles {
-		ids[title.MediaType] = append(ids[title.MediaType], title.TMDBID)
-	}
-	out := map[WatchlistKey]bool{}
-	for mediaType, group := range ids {
-		active, err := s.store.ListActiveByTMDB(ctx, mediaType, group)
-		if err != nil {
-			return nil, err
-		}
-		for tmdbID := range active {
-			out[WatchlistKey{MediaType: mediaType, TMDBID: tmdbID}] = true
-		}
-	}
-	return out, nil
-}
-
-// WatchlistRequestStates returns the request state of each watchlist title for
-// the viewer, the way Discover hydrates a page, plus the download progress of
-// titles being downloaded from one read of the page's targets. It uses the
-// stored IDs and makes no TMDB call.
+// WatchlistRequestStates checks availability using stored IDs, without a TMDB call.
+// The bridge adds plugin records and per-title limits.
 func (s *Service) WatchlistRequestStates(ctx context.Context, viewer Viewer, titles []WatchlistTitle) (map[WatchlistKey]RequestState, error) {
 	out := make(map[WatchlistKey]RequestState, len(titles))
 	if len(titles) == 0 {
 		return out, nil
 	}
-	ctx = withPolicyCache(ctx)
-	policy, err := s.EffectivePolicy(ctx, viewer.UserID)
-	if err != nil {
-		return nil, err
-	}
-	// The policy is the account's; a profile blocked from requests cannot
-	// request a title from its watchlist either.
-	blocked, err := s.profileRequestsBlocked(ctx, viewer)
-	if err != nil {
-		return nil, err
-	}
-	policy.Blocked = policy.Blocked || blocked
 	byType := map[MediaType][]WatchlistTitle{}
 	for _, t := range titles {
 		mediaType, err := normalizeMediaType(t.MediaType)
@@ -529,52 +206,19 @@ func (s *Service) WatchlistRequestStates(ctx context.Context, viewer Viewer, tit
 		t.MediaType = mediaType
 		byType[mediaType] = append(byType[mediaType], t)
 	}
-	downloading := map[string]WatchlistKey{}
 	for mediaType, group := range byType {
-		ids := make([]int, 0, len(group))
 		candidates := make([]PresenceCandidate, len(group))
 		for i, t := range group {
-			ids = append(ids, t.tmdbIDs()...)
 			candidates[i] = t.presenceCandidate()
 		}
 		presence, err := s.lookupPresence(ctx, mediaType, candidates)
 		if err != nil {
 			return nil, err
 		}
-		active, err := s.store.ListActiveByTMDB(ctx, mediaType, ids)
-		if err != nil {
-			return nil, err
-		}
-		following, err := s.followedTitles(ctx, viewer, mediaType, active)
-		if err != nil {
-			return nil, err
-		}
 		for _, t := range group {
-			req := t.requestOf(active)
-			state := requestStateFor(viewer, policy, presence[t.TMDBID].Available, req)
-			state.Following = req != nil && following[req.TMDBID]
 			key := WatchlistKey{MediaType: mediaType, TMDBID: t.TMDBID}
-			out[key] = state
-			if req != nil && req.Outcome == OutcomeActive && (req.Status == StatusQueued || req.Status == StatusDownloading) {
-				downloading[req.ID] = key
-			}
+			out[key] = requestStateFor(presence[t.TMDBID].Available)
 		}
-	}
-	if len(downloading) == 0 {
-		return out, nil
-	}
-	ids := make([]string, 0, len(downloading))
-	for id := range downloading {
-		ids = append(ids, id)
-	}
-	targets, err := s.store.ListTargetsForRequests(ctx, ids)
-	if err != nil {
-		return nil, err
-	}
-	for id, key := range downloading {
-		state := out[key]
-		state.Download = (&Request{Targets: targets[id]}).Download()
-		out[key] = state
 	}
 	return out, nil
 }

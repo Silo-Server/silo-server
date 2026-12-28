@@ -16,6 +16,7 @@ import (
 
 	"github.com/Silo-Server/silo-server/internal/plugins"
 	"github.com/Silo-Server/silo-server/internal/requestsystem"
+	"github.com/Silo-Server/silo-server/internal/requestsystem/manual"
 	"github.com/Silo-Server/silo-server/internal/requestsystem/portal"
 )
 
@@ -115,7 +116,12 @@ func (f *fakeRequestSystem) Get(_ context.Context, viewer portal.Viewer, id stri
 	return fixtureRequestRecord(), nil
 }
 
-func (f *fakeRequestSystem) Act(_ context.Context, viewer portal.Viewer, action portal.Action) (*pluginv1.RequestActionResponse, error) {
+func (f *fakeRequestSystem) Act(ctx context.Context, viewer portal.Viewer, action portal.Action) (*pluginv1.RequestActionResponse, error) {
+	if action.CheckSeason != nil {
+		if err := action.CheckSeason(ctx); err != nil {
+			return nil, err
+		}
+	}
 	f.got = action
 	if err := f.ready(viewer); err != nil {
 		return nil, err
@@ -151,14 +157,17 @@ func (f *fakeRequestSystemSettings) Settings(context.Context) (*portal.Settings,
 }
 
 func (f *fakeRequestSystemSettings) Available(context.Context) ([]portal.Available, error) {
-	return []portal.Available{{RequestSystem: plugins.RequestSystem{
-		PluginID: "silo.requests.example", CapabilityID: "requests", InstallationID: 12, DisplayName: "Example Requests", Description: "Sends requests to an example service.", UsesRequesterEmail: true,
-	}}}, nil
+	return []portal.Available{
+		{RequestSystem: plugins.RequestSystem{PluginID: manual.Owner.PluginID, CapabilityID: manual.Owner.CapabilityID, DisplayName: manual.Name}},
+		{CanImport: *f.settings.Active == manual.Owner, RequestSystem: plugins.RequestSystem{
+			PluginID: "silo.requests.example", CapabilityID: "requests", InstallationID: 12, DisplayName: "Example Requests", Description: "Sends requests to an example service.", UsesRequesterEmail: true,
+		}},
+	}, nil
 }
 
 func (f *fakeRequestSystemSettings) Active(context.Context) (*portal.System, error) {
-	if f.settings.Active == nil {
-		return nil, nil
+	if *f.settings.Active == manual.Owner {
+		return &portal.System{Owner: manual.Owner, Name: manual.Name, Ready: true}, nil
 	}
 	return &portal.System{Name: "Example Requests", Problem: "Add a server first."}, nil
 }
@@ -176,6 +185,9 @@ func (f *fakeRequestSystemSettings) Update(_ context.Context, active *requestsys
 	}
 	if expected != f.settings.Revision {
 		return nil, portal.ErrStaleSettings
+	}
+	if active == nil {
+		active = &manual.Owner
 	}
 	f.settings = portal.Settings{Active: active, ShareEmail: share, Revision: expected + 1}
 	return f.Settings(context.Background())
@@ -263,6 +275,22 @@ func TestRequestActionsCarryTheChoice(t *testing.T) {
 	}
 	if system.got.ID != "" {
 		t.Fatalf("an unusable request reached the plugin: %+v", system.got)
+	}
+}
+
+// A season card can outlive a change to the series match. Neither the
+// preview nor the submission should send a stale selection to the plugin.
+func TestRequestActionRechecksCatalogSeason(t *testing.T) {
+	h, system, _ := requestSystemHandler()
+	body := `{"submission_id":"sub-00000011","action_id":"create","kind":"create","media_type":"series","tmdb_id":900000041,"catalog_season_id":"series:signal-harbor-S01","seasons":[1]}`
+	stale := strings.Replace(body, "S01", "S02", 1)
+	requireProblem(t, do(t, h, http.MethodPost, requestActionPath, stale, requestViewer), TypeConflict)
+	requireProblem(t, do(t, h, http.MethodPost, requestActionPath, strings.Replace(stale, `"submission_id":"sub-00000011"`, `"preview":true`, 1), requestViewer), TypeConflict)
+	if system.got.ID != "" {
+		t.Fatal("stale season reached the plugin")
+	}
+	if got := do(t, h, http.MethodPost, requestActionPath, body, requestViewer); got.Code != http.StatusOK || !slices.Equal(system.got.Seasons, []int32{1}) {
+		t.Fatal(got.Code, got.Body.String())
 	}
 }
 
@@ -370,7 +398,7 @@ func TestRequestSystemChoiceIsGuarded(t *testing.T) {
 	}
 	tag, guarded = latest, with(actingRequestAdmin, "If-Match", latest)
 	saved := do(t, h, http.MethodPut, requestSystemPath, body, guarded)
-	if saved.Code != http.StatusOK || settings.settings.Active != nil || saved.Header().Get("ETag") == tag {
+	if saved.Code != http.StatusOK || *settings.settings.Active != manual.Owner || saved.Header().Get("ETag") == tag {
 		t.Fatalf("save = %d %s", saved.Code, saved.Body)
 	}
 	requireProblem(t, do(t, h, http.MethodPut, requestSystemPath, body, guarded), TypePreconditionFailed)
@@ -386,7 +414,7 @@ func requestSystemFixtureCases() []fixtureCase {
 	cases := []fixtureCase{
 		{name: "request_system_status_ok", operationID: opGetRequestSystemStatus, scenario: "A plugin runs requests here, and the viewer may approve movies.",
 			path: Prefix + "/request-system/status", schema: "RequestSystemStatus"},
-		{name: "request_system_status_inactive", operationID: opGetRequestSystemStatus, scenario: "The built-in request system runs: clients use the /requests operations.",
+		{name: "request_system_status_inactive", operationID: opGetRequestSystemStatus, scenario: "No request plugin is available.",
 			path: Prefix + "/request-system/status", schema: "RequestSystemStatus", deps: inactive},
 		{name: "request_system_search_ok", operationID: opSearchRequestSystem, scenario: "A title of a type Silo does not look up, as the request system found it.",
 			path: Prefix + "/request-system/search?media_type=audiobook&query=example", schema: "CollectionRequestSystemMatch"},

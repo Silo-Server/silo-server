@@ -1,0 +1,2 @@
+# Imported request settings stay encrypted and cannot overwrite a running configuration.
+./internal/plugins TestImportRequestConfigDB

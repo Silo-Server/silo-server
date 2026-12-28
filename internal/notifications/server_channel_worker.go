@@ -2,8 +2,10 @@ package notifications
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
+	"strconv"
 	"sync"
 	"time"
 
@@ -352,9 +354,8 @@ func loadContentMeta(ctx context.Context, tx pgx.Tx, events []ReleaseEvent) (map
 }
 
 // requestEventChannels returns the request-subscribed channel list through a
-// short TTL cache: every request lifecycle event posts through here, and a
-// reconcile pass can fulfill up to 100 requests back-to-back — the common
-// no-subscriber case must be a memory check, not a query per event. Newly
+// short TTL cache. A library scan can complete many requests at once.
+// Keep the common no-subscriber case free of per-event queries. Newly
 // toggled channels start posting within the TTL (same staleness budget as
 // the settings cache).
 func (w *serverChannelWorker) requestEventChannels(ctx context.Context) ([]ServerChannel, error) {
@@ -372,10 +373,9 @@ func (w *serverChannelWorker) requestEventChannels(ctx context.Context) ([]Serve
 	return channels, nil
 }
 
-// PostRequestEvent posts one request lifecycle event to every opted-in
-// channel, best-effort: failures are recorded for backoff/auto-disable but
-// never propagate to the request flow.
-func (w *serverChannelWorker) PostRequestEvent(ctx context.Context, event string, info RequestEventInfo) {
+// postRequestEvents posts a committed record's transitions in order. Look up
+// only the public title and requester fields, and only for subscribed channels.
+func (w *serverChannelWorker) postRequestEvents(ctx context.Context, events []string, id string) {
 	if w == nil || !w.settings.ServerChannelsEnabled(ctx) {
 		return
 	}
@@ -384,11 +384,33 @@ func (w *serverChannelWorker) PostRequestEvent(ctx context.Context, event string
 		w.logger.WarnContext(ctx, "server channel request post: list channels failed", "error", err)
 		return
 	}
-	// Request posters are raw TMDB paths rendered by the Discord builder;
-	// "off" is the only poster mode that changes them.
+	if len(channels) == 0 {
+		return
+	}
+	info := RequestEventInfo{RequestID: id}
+	var ids map[string]string
+	err = w.pool.QueryRow(ctx, `
+		SELECT r.user_id, u.username, r.media_type, r.name, r.year, r.external_ids, r.poster_path
+		FROM request_system_records r JOIN users u ON u.id = r.user_id WHERE r.id = $1`, id).
+		Scan(&info.RequesterUserID, &info.RequesterName, &info.MediaType, &info.Title, &info.Year, &ids, &info.PosterPath)
+	if err != nil {
+		if !errors.Is(err, pgx.ErrNoRows) {
+			w.logger.WarnContext(ctx, "server channel request post: loading request failed", "error", err)
+		}
+		return
+	}
+	info.TMDBID, _ = strconv.Atoi(ids["tmdb"])
+	info.TVDBID, _ = strconv.Atoi(ids["tvdb"])
+	info.IMDBID = ids["imdb"]
 	if w.settings.DiscordPosterMode(ctx) == DiscordPostersOff {
 		info.PosterPath = ""
 	}
+	for _, event := range events {
+		w.postRequestEvent(ctx, channels, event, info)
+	}
+}
+
+func (w *serverChannelWorker) postRequestEvent(ctx context.Context, channels []ServerChannel, event string, info RequestEventInfo) {
 	now := time.Now()
 	mentionResolved := false
 	for _, ch := range channels {

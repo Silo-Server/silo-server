@@ -8,7 +8,6 @@ import WatchlistTitleCard from "@/components/watchlist/WatchlistTitleCard";
 import { useOverlayPrefs } from "@/hooks/useOverlayPrefs";
 import { useAppLanguage, useT } from "@/i18n";
 import { useRequestAction } from "@/hooks/useRequestAction";
-import { useSubmitMediaRequest } from "@/hooks/useSubmitMediaRequest";
 import { useWatchlistTitleToggle } from "@/hooks/useWatchlistTitleToggle";
 import { cardGridClasses } from "@/lib/uiCustomization";
 import {
@@ -42,7 +41,6 @@ export default function WatchlistTitlesTab({
   // The status text is built by a plain helper, so a language change rebuilds it.
   const language = useAppLanguage();
   const { prefs: overlayPrefs } = useOverlayPrefs();
-  const { submit, isSubmitting } = useSubmitMediaRequest();
   const controls = useRequestAction();
   const watchlist = useWatchlistTitleToggle();
   const entries = useMemo(() => {
@@ -122,20 +120,8 @@ export default function WatchlistTitlesTab({
               title={title}
               status={status}
               overlayPrefs={overlayPrefs}
-              onRequest={() =>
-                controls.request(target, () =>
-                  submit({
-                    media_type: title.media_type,
-                    tmdb_id: title.tmdb_id,
-                    title: title.title,
-                    year: title.year,
-                    poster_path: title.poster_path,
-                    availability: "missing",
-                    request: title.request,
-                  }),
-                )
-              }
-              isRequesting={isSubmitting(title) || controls.isPending(target)}
+              onRequest={() => controls.start(target)}
+              isRequesting={controls.isPending(target)}
               requestDisabled={controls.isBusy}
               onRemove={() => watchlist.toggle({ ...title, in_watchlist: true })}
               isRemoving={watchlist.isPending(title)}

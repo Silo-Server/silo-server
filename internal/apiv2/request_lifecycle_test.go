@@ -2,6 +2,7 @@ package apiv2
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
 	"strings"
 	"testing"
@@ -27,14 +28,9 @@ func (f *fakeLifecycle) Cancel(_ context.Context, v mediarequests.Viewer, id, re
 	f.reason = reason
 	return fixtureMediaRequest(id, 949), f.err
 }
-func (f *fakeLifecycle) RemoveFailed(_ context.Context, v mediarequests.Viewer, id string) error {
-	f.viewer = v
-	f.id = id
-	return f.err
-}
 func (f *fakeLifecycle) GetFeatureStatus(_ context.Context, v mediarequests.Viewer) (mediarequests.FeatureStatus, error) {
 	f.viewer = v
-	return mediarequests.FeatureStatus{RequestsEnabled: !f.requestsDisabled, RatingRestrictionsEnforced: true, ProfileRequestsBlocked: f.profileBlocked}, f.err
+	return mediarequests.FeatureStatus{RequestsEnabled: !f.requestsDisabled, RatingRestrictionsEnforced: true, FollowSupported: true, ProfileRequestsBlocked: f.profileBlocked}, f.err
 }
 
 type fakeWatchLifecycle struct {
@@ -89,6 +85,20 @@ func lifecycleHandler(r *fakeLifecycle, w *fakeWatchLifecycle) http.Handler {
 	return NewHandler(deps)
 }
 
+// An older app uses these flags to choose which actions it can offer.
+// Plugin records never carry router targets and are never deleted on failure.
+func TestRequestStatusOmitsRetiredRouterFeatures(t *testing.T) {
+	h := lifecycleHandler(&fakeLifecycle{}, &fakeWatchLifecycle{})
+	rec := do(t, h, http.MethodGet, Prefix+"/requests/status", "", requestOwner)
+	var status FeatureStatus
+	if err := json.Unmarshal(rec.Body.Bytes(), &status); err != nil || rec.Code != http.StatusOK || !status.RequestsEnabled {
+		t.Fatalf("requests status: %d %s", rec.Code, rec.Body)
+	}
+	if status.DownloadProgressSupported || status.RemoveFailedSupported || status.SeasonRequestsSupported || !status.FollowSupported {
+		t.Fatalf("offered unsupported requests features: %+v", status)
+	}
+}
+
 func TestWatchProviderLifecycleScopeAndSecrets(t *testing.T) {
 	w := &fakeWatchLifecycle{}
 	h := lifecycleHandler(&fakeLifecycle{}, w)
@@ -135,7 +145,7 @@ func requestLifecycleFixtureCases() []fixtureCase {
 		{name: "watch_provider_sync_ok", operationID: "triggerWatchProviderSync", method: http.MethodPost, path: Prefix + "/watch-providers/trakt/sync", schema: "WatchProviderSyncOutputBody", status: http.StatusAccepted},
 		{name: "watch_provider_delete_ok", operationID: "deleteWatchProviderConnection", method: http.MethodDelete, path: Prefix + "/watch-providers/trakt/connection", status: http.StatusNoContent},
 		{name: "request_status_ok", operationID: "getRequestStatus", method: http.MethodGet, path: Prefix + "/requests/status", schema: "FeatureStatus"},
-		{name: "remove_failed_request_ok", operationID: "removeFailedRequest", method: http.MethodDelete, path: Prefix + "/requests/r-1", status: http.StatusNoContent},
+		{name: "remove_failed_request_unsupported", operationID: "removeFailedRequest", method: http.MethodDelete, path: Prefix + "/requests/r-1", status: http.StatusConflict, schema: "Problem"},
 		{name: "cancel_request_ok", operationID: "cancelRequest", method: http.MethodPost, path: Prefix + "/requests/r-1/cancel", body: `{"reason":"No longer needed"}`, schema: "MediaRequest"},
 		{name: "watch_provider_connection_ok", operationID: opGetWatchProviderConnection, method: http.MethodGet, path: Prefix + "/watch-providers/trakt/connection", schema: "WatchProviderConnection"},
 		{name: "watch_provider_device_auth_ok", operationID: "startWatchProviderDeviceAuth", method: http.MethodPost, path: Prefix + "/watch-providers/trakt/auth/device-code", schema: "WatchProviderDeviceAuth"},

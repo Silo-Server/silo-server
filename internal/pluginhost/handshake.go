@@ -28,9 +28,6 @@ const (
 	// Watch-sync providers may resolve cold external metadata before applying
 	// an event. Bound that work without cutting off valid slow provider calls.
 	DefaultWatchSyncTimeout = 2 * time.Minute
-	// DefaultRequestRouterTimeout bounds a single request_router RPC.
-	// Fulfillment hits remote arr instances, so allow generous headroom.
-	DefaultRequestRouterTimeout = 60 * time.Second
 	// DefaultIssueTrackerTimeout bounds a single issue_tracker RPC; the SDK
 	// documents it to plugin authors (docs/issue-tracker.md).
 	DefaultIssueTrackerTimeout = 30 * time.Second

@@ -131,7 +131,15 @@ describe("The settings of a request plugin", () => {
       [`POST ${CONFIG}/test`]: () => json(found),
       [`PUT ${CONFIG}`]: () => new Response(null, { status: 204 }),
       "GET /admin/request-system": () =>
-        json({ active: null, available: [], ready }, 200, { ETag: '"1"' }),
+        json(
+          {
+            active: { plugin_id: installation.plugin_id, capability_id: "requests" },
+            available: [],
+            ready,
+          },
+          200,
+          { ETag: '"1"' },
+        ),
     });
     function Ready() {
       return <p>{useAdminRequestSystem().data?.ready ? "Takes requests" : "Not yet"}</p>;

@@ -5,6 +5,24 @@ import (
 	"testing"
 )
 
+// severanceInLibrary puts the series in the library with season 1 complete
+// and season 2 partly present.
+func severanceInLibrary() *fakePresence {
+	return &fakePresence{
+		available: map[MediaType]map[int]bool{MediaTypeSeries: {95396: true}},
+		seasons: map[string]map[int]SeasonCounts{
+			fakePresenceContentID(MediaTypeSeries, 95396): {1: {Aired: 9, Have: 9}, 2: {Aired: 10, Have: 4}},
+		},
+	}
+}
+
+func seasonService(store *fakeStore, presence *fakePresence) *Service {
+	svc := NewService(store, &fakeTMDBClient{}, presence)
+	svc.SetPluginSupport(func(context.Context) (bool, bool, error) { return true, true, nil })
+	svc.SetUserRepository(requestUserRepo{})
+	return svc
+}
+
 func severanceSeasonTitle(season int) SeasonRequestTitle {
 	year := 2022
 	return SeasonRequestTitle{SeriesContentID: fakePresenceContentID(MediaTypeSeries, 95396), TMDBID: 95396, Title: "Severance", Year: &year, Season: season}
@@ -30,12 +48,10 @@ func TestSeasonRequestStateOffersNothingUnderAnAgeRatingLimit(t *testing.T) {
 
 func TestActiveRequestSystemOwnsMissingSeasonSupport(t *testing.T) {
 	store := newFakeStore()
-	store.integrations = []Integration{{ID: "old", Enabled: true, InstallationID: new(1), CapabilityID: "router"}}
 	svc := seasonService(store, severanceInLibrary())
 	svc.SetEntitlementResolver(ratedCeiling{})
-	svc.SetRouterProvider(&fakeRouterProvider{})
 	active := false
-	svc.SetSeasonsElsewhere(func(context.Context) (bool, bool, error) { return true, active, nil })
+	svc.SetPluginSupport(func(context.Context) (bool, bool, error) { return active, true, nil })
 	for _, active = range []bool{false, true} {
 		status, err := svc.GetFeatureStatus(t.Context(), testViewer(1))
 		if err != nil || status.MissingSeasonsRequestable != active {

@@ -796,27 +796,21 @@ seasons; it is offered under the same conditions as requesting a missing season 
 page.
 
 `GET /api/v2/catalog/items/{id}/request-state` (`getCatalogItemRequestState`) answers what a
-missing card offers for a season item: `state` is `requestable`, `requested` (the title's active
-request covers the season), or `none`, with `season_number`. A `requestable` answer carries
-`request`, a `MediaRequestCreate` body naming only that season, which the client posts to
-`createRequest` unchanged. A `requested` answer also carries `requested_by_viewer` (the viewing
-profile made the active request), `following` (it will be notified when the title arrives, because
-it made the request or follows it) and the series' `tmdb_id`. When someone else made the request,
-the card offers following it with `followRequestMedia` (`PUT /api/v2/requests/follows/series/{tmdb_id}`)
-and stops following with `unfollowRequestMedia`. For both operations send the season's
-`catalog_season_id` as a query parameter. If the series match changes or the season no longer
-resolves, the server returns 409 without changing the follow. For example, a reorder can move
-every episode out of a synthetic season. Refresh the card before trying again. A change to
-numbering still permits a follow when the season resolves to the same series. A follow covers the title's
-active request. Stopping removes every follow the profile has on the title, including one on an
-earlier request still waiting for its episodes. It is read from the database alone: no TMDB call and no watchlist
-update, so a season page can read it on every view. `requestable` promises that the series is in
-the library, the season is not complete there and no active request covers it, and the profile
-may request it now, as the series request page decides it. One exception: the read does not know
-TMDB's season list, so a season TMDB does not list (yet, or under another number) can answer
-`requestable`. `createRequest` then refuses it with a 4xx when it can read the series from TMDB;
-when that TMDB read fails, it skips its season checks (whether TMDB lists the season and whether the library already has it complete) and accepts the named season; its other checks still apply. When several catalog copies share a title, the read counts the copy
-selected by the same external ID lookup as `createRequest`, without writing provider IDs. A profile with an age-rating limit
+missing card offers for a season item. The `state` is `requestable`, `requested`
+or `none`. An open request covering the season gives `requested`, with the
+series' `tmdb_id`. The `requested_by_viewer` flag identifies the viewing
+profile's own request. The `following` flag also covers a subscription to
+someone else's request. If the viewer can follow and someone else made the
+request, offer `followRequestMedia` or `unfollowRequestMedia` as appropriate.
+Send the season's `catalog_season_id` query parameter with either
+[operation](architecture/api-contract.md#personal-requests). Refresh the
+card after HTTP 409.
+
+A `requestable` response carries `request`, a `MediaRequestCreate` body naming
+that season. The season must be incomplete, and the active plugin must support
+individual seasons. The plugin checks the final selection during submission.
+The catalog read does not fetch TMDB's season list or write provider IDs.
+A profile with an age-rating limit
 always gets `none`, because checking the title's certification needs TMDB; it requests from the
 request page. A series without a TMDB ID answers `none`, and so does a series an admin gave an
 episode order that can renumber its seasons (another order than the provider's default, another
@@ -832,11 +826,13 @@ the offer even when the episode rows have no recorded provider. A chain led by T
 If that chain also includes TVDB and a row has no recorded numbering, the two providers can
 still disagree about which episodes belong to the requested TMDB season.
 
-Send the complete offered body to `createRequest`, including `catalog_season_id`. The server
-checks the visible season again and locks the series and season mapping while inserting the
-request. It rechecks saved episode order and applied numbering in that transaction. If a
-refresh is writing the order or the mapping has changed, refresh the offer after HTTP 409.
-Requests made from discovery omit the catalog ID.
+For a plugin action, send the offered `media_type`, `tmdb_id`, `seasons` and
+`catalog_season_id` to `POST /api/v2/request-system/actions` with the create
+action. Keep these fields unchanged through preview and submission. The server
+rechecks the visible season and numbering before calling the plugin. Refresh
+the offer after HTTP 409. A repeated `submission_id` can still return the
+saved result of an accepted request. Older clients send the complete offered
+body to `createRequest`. Discovery requests omit the catalog ID.
 
 The read takes the same
 `library_id` parameter and visibility rules as the season itself, so a season the viewer cannot

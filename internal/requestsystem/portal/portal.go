@@ -32,7 +32,6 @@ const (
 )
 
 var (
-	// ErrInactive means the built-in request system runs.
 	ErrInactive = errors.New("no request system plugin is active")
 	// ErrNotReady means the active plugin is not set up.
 	ErrNotReady = errors.New("the request system is not set up")
@@ -70,8 +69,7 @@ type System struct {
 
 // Systems finds the active request system.
 type Systems interface {
-	// Active returns nil while the built-in request system runs. It does not
-	// start the plugin.
+	// Active reports the selection without starting the plugin.
 	Active(ctx context.Context) (*System, error)
 	// Plugin returns the running plugin, starting it when needed.
 	Plugin(ctx context.Context, owner requestsystem.Owner) (requestsystem.Plugin, error)
@@ -90,8 +88,6 @@ type Access interface {
 	// WithinCeiling reports which of these ratings are within the viewer's
 	// rating limit, false for an empty one.
 	WithinCeiling(ctx context.Context, viewer mediarequests.Viewer, ratings ...string) ([]bool, error)
-	// OpenTitles returns which titles the built-in system has an open request for.
-	OpenTitles(ctx context.Context, titles []mediarequests.WatchlistKey) (map[mediarequests.WatchlistKey]bool, error)
 	TitleLookup
 }
 
@@ -113,6 +109,8 @@ type People interface {
 
 // Records is the slice of *requestsystem.Store the portal uses.
 type Records interface {
+	Followed(ctx context.Context, owner requestsystem.Owner, person requestsystem.Person, ids []string) (map[string]bool, error)
+	SetFollow(ctx context.Context, owner requestsystem.Owner, person requestsystem.Person, target mediarequests.FollowTarget, id string) error
 	GetRecords(ctx context.Context, owner requestsystem.Owner, ids []string) ([]*pluginv1.RequestRecord, error)
 	TitleRecords(ctx context.Context, owner requestsystem.Owner, titles []*pluginv1.RequestTitle) ([][]*pluginv1.RequestRecord, error)
 	ListRecords(ctx context.Context, owner requestsystem.Owner, filter requestsystem.ListFilter, after *requestsystem.Cursor, limit int) ([]*pluginv1.RequestRecord, *requestsystem.Cursor, error)
@@ -190,7 +188,7 @@ func (s *Service) reach(ctx context.Context, system *System, viewer Viewer, gran
 }
 
 // aboveLimit finds the requests an approver may decide on by permission but
-// not see. An administrator sees every request, as in the built-in system:
+// not see. An administrator sees every request because
 // someone has to be able to decide on it.
 func (s *Service) aboveLimit(ctx context.Context, own reach, grants held, records []*pluginv1.RequestRecord) (map[string]bool, error) {
 	if own.viewer.IsAdmin {
@@ -336,7 +334,7 @@ func (s *Service) waiting(ctx context.Context, system *System, viewer Viewer, gr
 	}
 }
 
-// Active returns the active system, nil while the built-in one runs.
+// Active returns the selected request system.
 func (s *Service) Active(ctx context.Context) (*System, error) { return s.systems.Active(ctx) }
 
 // Delivered returns the newest delivered requests of one person, or of
@@ -365,6 +363,9 @@ func (s *Service) active(ctx context.Context) (*System, error) {
 
 // Record is a request as one viewer may see it.
 type Record struct {
+	// followID stays inside the portal even when the request itself is private.
+	followID  string
+	Following bool
 	*pluginv1.RequestRecord
 	// Mine is set when the viewer's own profile made it.
 	Mine bool
@@ -419,7 +420,7 @@ func mayAct(own reach, grants held, record *pluginv1.RequestRecord, action *plug
 type View string
 
 const (
-	// ViewMine lists the household's requests, as the built-in system does,
+	// ViewMine lists the household's requests,
 	// or only the profile's own (see reach).
 	ViewMine View = "mine"
 	// ViewQueue lists what waits for an approver.
@@ -538,6 +539,10 @@ func (s *Service) name(ctx context.Context, records []*Record) error {
 
 // Title is what a card or a title page shows about requests.
 type Title struct {
+	// Owner ties compatibility reads to the same system as the records.
+	Owner requestsystem.Owner
+	// Following means the profile requested or follows an open record.
+	Following bool
 	// Records are the title's requests, open ones first. One the viewer may
 	// not see in full keeps only its phase, label, seasons and parts, and is
 	// left out for a title they may not ask for themselves: its name alone
@@ -548,10 +553,6 @@ type Title struct {
 	Requestable bool
 	// LimitReached says the viewer has no request of this media type left.
 	LimitReached bool
-	// BuiltInOpen says the built-in system still has a request for the title
-	// open, from before the plugin took over. Nothing new can be asked for
-	// until it is finished.
-	BuiltInOpen bool
 }
 
 // Titles answers up to requestsystem.MaxTitles titles in the order given.
@@ -592,21 +593,28 @@ func (s *Service) titles(ctx context.Context, system *System, viewer Viewer, ask
 	if err != nil {
 		return nil, err
 	}
-	keys := []mediarequests.WatchlistKey{}
-	for _, title := range titles {
-		if requestsystem.LooksUp(title.GetMediaType()) {
-			keys = append(keys, titleKey(title))
-		}
-	}
-	builtIn, err := s.access.OpenTitles(ctx, keys)
-	if err != nil {
-		return nil, err
-	}
 	suitable := make([]bool, len(titles))
 	if allowed {
 		if suitable, err = s.withinLimits(ctx, viewer, asked); err != nil {
 			return nil, err
 		}
+	}
+	var ids []string
+	if !viewer.connectedApp() {
+		for i, records := range found {
+			if !suitable[i] || !requestsystem.LooksUp(titles[i].GetMediaType()) {
+				continue
+			}
+			for _, r := range records {
+				if contract.OpenPhase(r.GetPhase()) {
+					ids = append(ids, r.GetId())
+				}
+			}
+		}
+	}
+	followed, err := s.records.Followed(ctx, system.Owner, viewer.person(), ids)
+	if err != nil {
+		return nil, err
 	}
 	out := make([]Title, len(titles))
 	for i, title := range titles {
@@ -619,11 +627,17 @@ func (s *Service) titles(ctx context.Context, system *System, viewer Viewer, ask
 			}
 			suitable[i] = suitable[i] || asked[i].rating == "" && !slices.Contains(within, false)
 		}
-		out[i].BuiltInOpen = requestsystem.LooksUp(title.GetMediaType()) && builtIn[titleKey(title)]
-		out[i].Requestable = suitable[i] && system.Ready && !out[i].BuiltInOpen && slices.Contains(system.MediaTypes, title.GetMediaType()) &&
+		out[i].Owner = system.Owner
+		out[i].Requestable = suitable[i] && system.Ready && slices.Contains(system.MediaTypes, title.GetMediaType()) &&
 			grants.has(title.GetMediaType(), requestsystem.PermissionRequest)
 		out[i].LimitReached = grants.limitReached(title.GetMediaType())
 		out[i].Records = s.showTitle(own, grants, found[i], within)
+		for _, r := range out[i].Records {
+			r.Following = followed[r.followID]
+			if contract.OpenPhase(r.GetPhase()) && (r.Mine || r.Following) {
+				out[i].Following = true
+			}
+		}
 	}
 	return out, nil
 }
@@ -660,13 +674,76 @@ func (s *Service) showTitle(own reach, grants held, records []*pluginv1.RequestR
 				Title: record.GetTitle(), Seasons: record.GetSeasons(), Phase: record.GetPhase(), Label: record.GetLabel(), Parts: record.GetParts(),
 			}}
 		}
+		shown.followID = record.GetId()
 		out = append(out, shown)
 	}
 	return out
 }
 
+// OpenRecord returns a title's open request for the given season, or for
+// any season when the caller asked about a whole title.
+func (t Title) OpenRecord(season *int) *Record {
+	// Records are newest first. Preserve an existing subscription when a
+	// later request for another version arrives.
+	var selected *Record
+	for _, r := range t.Records {
+		if !contract.OpenPhase(r.GetPhase()) {
+			continue
+		}
+		if season != nil && len(r.GetSeasons()) != 0 && !slices.ContainsFunc(r.GetSeasons(), func(n int32) bool { return int(n) == *season }) {
+			continue
+		}
+		if r.Mine {
+			return r
+		}
+		if selected == nil || r.Following && !selected.Following {
+			selected = r
+		}
+	}
+	return selected
+}
+
+// SetFollowing chooses among the records the caller may see using the
+// same permissions and rating checks as the title card.
+func (s *Service) SetFollowing(ctx context.Context, viewer Viewer, target mediarequests.FollowTarget, on bool) (*Record, error) {
+	if viewer.connectedApp() || viewer.UserID <= 0 || viewer.ProfileID == "" {
+		return nil, ErrForbidden
+	}
+	media := string(target.MediaType)
+	if !requestsystem.LooksUp(media) || target.TMDBID <= 0 {
+		return nil, mediarequests.ErrInvalidInput
+	}
+	system, err := s.active(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if !on {
+		return nil, s.records.SetFollow(ctx, system.Owner, viewer.person(), target, "")
+	}
+	found, err := s.titles(ctx, system, viewer, []rated{{title: &pluginv1.RequestTitle{MediaType: media, ExternalIds: map[string]string{"tmdb": strconv.Itoa(target.TMDBID)}}}})
+	if err != nil {
+		return nil, err
+	}
+	if !found[0].Requestable {
+		return nil, ErrForbidden
+	}
+	selected := found[0].OpenRecord(target.Season)
+	if selected == nil {
+		return nil, mediarequests.ErrInvalidState
+	}
+	if selected.Mine {
+		return selected, nil
+	}
+	if err := s.records.SetFollow(ctx, system.Owner, viewer.person(), target, selected.followID); err != nil {
+		return nil, err
+	}
+	return selected, nil
+}
+
 // Action is one thing a person wants done.
 type Action struct {
+	// CheckSeason revalidates a catalog season after any replay was answered.
+	CheckSeason func(context.Context) error
 	// SubmissionID names this attempt. A repeated one gets the first result.
 	SubmissionID string
 	ID           string
@@ -719,6 +796,11 @@ func (s *Service) Act(ctx context.Context, viewer Viewer, action Action) (*plugi
 	var grants held
 	var about subject
 	if action.Kind == kindCreate {
+		if action.CheckSeason != nil {
+			if err := action.CheckSeason(ctx); err != nil {
+				return nil, err
+			}
+		}
 		var want *wanted
 		if want, grants, err = s.titleToRequest(ctx, system, viewer, action); err == nil {
 			req.Title, req.TitleSeasons, req.TitleFacts = want.title, want.seasons, want.facts

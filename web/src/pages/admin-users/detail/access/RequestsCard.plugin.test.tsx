@@ -112,7 +112,6 @@ function serve(routes: Parameters<typeof requestServer>[0]) {
           global_max_requests: 50,
           global_window_days: 7,
           global_auto_approval_enabled: true,
-          force_dual_quality: false,
           updated_at: "2026-01-01T00:00:00Z",
         },
         200,

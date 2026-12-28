@@ -11,8 +11,8 @@ import (
 	"strings"
 
 	pluginv1 "github.com/Silo-Server/silo-plugin-sdk/pkg/pluginproto/silo/plugin/v1"
-	publicmanifest "github.com/Silo-Server/silo-plugin-sdk/pkg/pluginsdk/manifest"
 	"github.com/jackc/pgx/v5"
+	"google.golang.org/protobuf/encoding/protojson"
 )
 
 // removedCredentialPaths finds saved credential paths the next manifest no
@@ -123,20 +123,24 @@ func populatedCredential(value any) bool {
 	}
 }
 
-// Only the credential comparison may read a pre-canonicalization route.
-// Validate the old release with a single trailing slash removed in memory.
-// Never install or serve this copy.
+// Only the credential comparison may read a retired router or a route
+// with a trailing slash. Remove these in memory before validating the old
+// release's configuration schemas. Never install or serve this copy.
 func previousConfigManifest(data []byte, installation *Installation) (*pluginv1.PluginManifest, error) {
-	manifest, err := publicmanifest.Load(data)
-	if err != nil {
+	manifest := new(pluginv1.PluginManifest)
+	if err := (protojson.UnmarshalOptions{DiscardUnknown: true}).Unmarshal(data, manifest); err != nil {
 		return nil, err
 	}
+	before := len(manifest.Capabilities)
+	manifest.Capabilities = slices.DeleteFunc(manifest.Capabilities, func(c *pluginv1.CapabilityDescriptor) bool {
+		return c.GetType() == "request_router.v1"
+	})
 	for _, route := range manifest.GetHttpRoutes() {
 		if base, ok := strings.CutSuffix(route.GetPath(), "/"); ok && base != "" && base != "/" {
 			route.Path = base
 		}
 	}
-	if err := ValidateManifest(manifest); err != nil {
+	if err := validatePackageManifest(manifest, len(manifest.Capabilities) < before); err != nil {
 		return nil, err
 	}
 	if manifest.GetPluginId() != installation.PluginID || manifest.GetVersion() != installation.Version {

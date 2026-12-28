@@ -6,21 +6,16 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Silo-Server/silo-server/internal/api/handlers"
 	mediarequests "github.com/Silo-Server/silo-server/internal/requests"
+	"github.com/Silo-Server/silo-server/internal/requestsystem/manual"
 )
 
 type fakeAdminRequests struct {
-	handlers.RequestService
+	AdminRequestService
 	settings    mediarequests.Settings
 	integration mediarequests.Integration
 	limit       mediarequests.UserLimit
 	viewer      mediarequests.Viewer
-	writes      int
-	filter      mediarequests.ListFilter
-	// failed gives every returned request the errors a failed submission
-	// leaves (withSubmissionErrors).
-	failed bool
 }
 
 func fixtureAdminRequests() *fakeAdminRequests {
@@ -40,70 +35,9 @@ func (f *fakeAdminRequests) GetUserLimit(_ context.Context, v mediarequests.View
 func (f *fakeAdminRequests) UpsertUserLimitConditional(_ context.Context, v mediarequests.Viewer, r mediarequests.UserLimit, rev int64) (*mediarequests.UserLimit, error) {
 	panic("unused")
 }
-func (f *fakeAdminRequests) GetIntegration(_ context.Context, v mediarequests.Viewer, id string) (*mediarequests.Integration, error) {
-	f.viewer = v
-	if id != f.integration.ID {
-		return nil, mediarequests.ErrNotFound
-	}
-	return &f.integration, nil
-}
 func (f *fakeAdminRequests) ListIntegrations(_ context.Context, v mediarequests.Viewer) ([]mediarequests.Integration, error) {
 	f.viewer = v
 	return []mediarequests.Integration{f.integration}, nil
-}
-func (f *fakeAdminRequests) CreateIntegration(_ context.Context, v mediarequests.Viewer, r mediarequests.Integration) (*mediarequests.Integration, error) {
-	f.viewer = v
-	f.writes++
-	r.ID = "created-1"
-	r.UpdatedAt = fixedTime()
-	r.Revision = 4
-	return &r, nil
-}
-func (f *fakeAdminRequests) UpdateIntegrationConditional(_ context.Context, v mediarequests.Viewer, r mediarequests.Integration, rev int64) (*mediarequests.Integration, error) {
-	f.viewer = v
-	f.writes++
-	r.Revision = f.integration.Revision + 1
-	r.UpdatedAt = fixedTime()
-	f.integration = r
-	return &r, nil
-}
-func (f *fakeAdminRequests) DeleteIntegrationConditional(_ context.Context, v mediarequests.Viewer, _ string, rev int64) error {
-	f.viewer = v
-	f.writes++
-	return nil
-}
-func (f *fakeAdminRequests) LoadIntegrationOptions(_ context.Context, v mediarequests.Viewer, r mediarequests.Integration) (map[string][]mediarequests.RouterOption, error) {
-	panic("unused")
-}
-
-func (f *fakeAdminRequests) ListAdmin(_ context.Context, v mediarequests.Viewer, filter mediarequests.ListFilter) ([]*mediarequests.Request, error) {
-	f.viewer = v
-	f.filter = filter
-	rows := []*mediarequests.Request{f.request("r-3", 3), f.request("r-2", 2), f.request("r-1", 1)}
-	out := []*mediarequests.Request{}
-	for _, r := range rows {
-		out = append(out, r)
-	}
-	return out, nil
-}
-func (f *fakeAdminRequests) request(id string, tmdbID int) *mediarequests.Request {
-	r := fixtureMediaRequest(id, tmdbID)
-	if f.failed {
-		withSubmissionErrors(r)
-	}
-	return r
-}
-func (f *fakeAdminRequests) Approve(_ context.Context, v mediarequests.Viewer, id string) (*mediarequests.Request, error) {
-	panic("unused")
-}
-func (f *fakeAdminRequests) Decline(_ context.Context, v mediarequests.Viewer, id, reason string) (*mediarequests.Request, error) {
-	panic("unused")
-}
-func (f *fakeAdminRequests) Cancel(_ context.Context, v mediarequests.Viewer, id, reason string) (*mediarequests.Request, error) {
-	panic("unused")
-}
-func (f *fakeAdminRequests) Retry(_ context.Context, v mediarequests.Viewer, id string) (*mediarequests.Request, error) {
-	panic("unused")
 }
 func adminRequestsHandler(f *fakeAdminRequests) http.Handler {
 	deps := requestDeps(fixtureRequests())
@@ -113,36 +47,13 @@ func adminRequestsHandler(f *fakeAdminRequests) http.Handler {
 
 var actingRequestAdmin = with(bearer(adminToken), "X-Profile-Id", "p-primary")
 
-const requestIntegrationBody = `{"name":"Router","capability_id":"arr","installation_id":"7","supported_media_types":["movie"],"plugin_config":{},"enabled":true,"base_url":"https://router.example.test","api_key_ref":"private-key"}`
-
-func TestAdminRequestIntegrationSecretsAndGuard(t *testing.T) {
+func TestAdminRequestIntegrationListHidesCredentials(t *testing.T) {
 	f := fixtureAdminRequests()
-	h := adminRequestsHandler(f)
-	path := Prefix + "/admin/request-integrations/integration-1"
-	r := do(t, h, http.MethodGet, path, "", actingRequestAdmin)
-	if r.Code != 200 || strings.Contains(r.Body.String(), "private-key") || strings.Contains(r.Body.String(), "api_key_ref") || !strings.Contains(r.Body.String(), `"has_api_key":true`) {
-		t.Fatal(r.Code, r.Body.String())
-	}
-	tag := r.Header().Get("ETag")
-	requireProblem(t, do(t, h, http.MethodDelete, path, "", actingRequestAdmin), TypePreconditionRequired)
-	missing := do(t, h, http.MethodDelete, Prefix+"/admin/request-integrations/missing", "", with(actingRequestAdmin, "If-Match", `"stale"`))
-	requireProblem(t, missing, TypeNotFound)
-	f.integration.Revision++
-	requireProblem(t, do(t, h, http.MethodDelete, path, "", with(actingRequestAdmin, "If-Match", tag)), TypePreconditionFailed)
-	if f.writes != 0 {
-		t.Fatal("stale delete changed state")
-	}
-	saved := do(t, h, http.MethodPut, path, requestIntegrationBody, with(actingRequestAdmin, "If-Match", "*"))
-	if saved.Code != 200 || strings.Contains(saved.Body.String(), "private-key") {
-		t.Fatal(saved.Code, saved.Body.String())
-	}
-	deleted := do(t, h, http.MethodDelete, path, "", with(actingRequestAdmin, "If-Match", saved.Header().Get("ETag")))
-	if deleted.Code != 204 || deleted.Header().Get("ETag") != "" {
-		t.Fatal(deleted.Code, deleted.Body.String())
-	}
-	created := do(t, h, http.MethodPost, Prefix+"/admin/request-integrations", requestIntegrationBody, actingRequestAdmin)
-	if created.Code != 201 || created.Header().Get("Location") != Prefix+"/admin/request-integrations/created-1" {
-		t.Fatal(created.Code, created.Body.String())
+	f.integration.PluginConfig = map[string]any{"service_kind": "movie", "private": "sensitive"}
+	r := do(t, adminRequestsHandler(f), http.MethodGet, Prefix+"/admin/request-integrations", "", actingRequestAdmin)
+	body := r.Body.String()
+	if r.Code != http.StatusOK || !strings.Contains(body, `"service_kind":"movie"`) || strings.Contains(body, f.integration.BaseURL) || strings.Contains(body, f.integration.APIKeyRef) || strings.Contains(body, "sensitive") {
+		t.Fatal("expected only public connection metadata", r.Code)
 	}
 }
 
@@ -150,29 +61,35 @@ func adminRequestFixtureCases() []fixtureCase {
 	cases := []fixtureCase{
 		{name: "admin_request_settings_ok", operationID: "getAdminRequestSettings", path: Prefix + "/admin/request-settings", schema: "AdminRequestSettings"},
 		{name: "admin_request_limit_ok", operationID: "getAdminRequestUserLimit", path: Prefix + "/admin/request-users/2/limit", schema: "AdminRequestUserLimit"},
-		{name: "admin_request_integration_ok", operationID: "getRequestIntegration", path: Prefix + "/admin/request-integrations/integration-1", schema: "AdminRequestIntegration"},
 		{name: "admin_request_integrations_ok", operationID: opListRequestIntegrations, path: Prefix + "/admin/request-integrations", schema: "CollectionAdminRequestIntegration"},
-		{name: "admin_requests_ok", operationID: opListAdminRequests, path: Prefix + "/admin/requests", schema: "MediaRequestCollection"},
-		{name: "admin_request_integration_created", operationID: "createRequestIntegration", method: http.MethodPost, path: Prefix + "/admin/request-integrations", body: requestIntegrationBody, schema: "AdminRequestIntegration", status: 201},
 	}
 	for i := range cases {
 		c := &cases[i]
-		if c.method == "" {
-			c.method = http.MethodGet
-		}
-		if c.status == 0 {
-			c.status = 200
-		}
+		c.method, c.status = http.MethodGet, http.StatusOK
 		c.headers = actingRequestAdmin
 		c.scenario = "Acting administrator reads or configures requests with synthetic integration state."
 		c.schema = "#/components/schemas/" + c.schema
 		c.assertHeaders = []string{"Content-Type", "Cache-Control"}
-		if strings.Contains(c.name, "settings") || strings.Contains(c.name, "limit") || c.name == "admin_request_integration_ok" || c.status == 201 {
+		if strings.Contains(c.name, "settings") || strings.Contains(c.name, "limit") {
 			c.assertHeaders = append(c.assertHeaders, "ETag")
 		}
-		if c.status == 201 {
-			c.assertHeaders = append(c.assertHeaders, "Location")
-		}
 	}
-	return cases
+	upgraded := func(_ *testing.T, deps *Dependencies) {
+		settings := fixtureRequestSystemSettings()
+		settings.settings.Active = &manual.Owner
+		deps.RequestSystemSettings, deps.RequestRules = settings, &fakeRequestRules{}
+	}
+	return append(cases,
+		fixtureCase{name: "admin_request_system_manual", operationID: "getAdminRequestSystem", method: http.MethodGet, path: requestSystemPath,
+			scenario: "Manual requests is active. The server can import saved settings when switching to the installed plugin.",
+			headers:  actingRequestAdmin, status: http.StatusOK, schema: "#/components/schemas/AdminRequestSystem", assertHeaders: []string{"Content-Type", "Cache-Control", "ETag"}, deps: upgraded},
+		fixtureCase{name: "admin_request_import_refused", operationID: "updateAdminRequestSystem", method: http.MethodPut, path: requestSystemPath,
+			scenario: "The plugin cannot import these settings. Saved settings are read-only, so the administrator must enter settings manually after switching.",
+			headers:  with(actingRequestAdmin, "If-Match", requestSystemSettingsTag(5).String()), status: http.StatusUnprocessableEntity, schema: "#/components/schemas/Problem",
+			body:          `{"active":{"plugin_id":"silo.requests.example","capability_id":"requests"},"share_requester_email":false,"import_existing":true}`,
+			assertHeaders: []string{"Content-Type", "Cache-Control"}, deps: upgraded},
+		fixtureCase{name: "admin_request_rules_manual", operationID: "listRequestRules", method: http.MethodGet, path: requestRulesPath,
+			scenario: "Manual requests does not support request rules.",
+			headers:  actingRequestAdmin, status: http.StatusOK, schema: "#/components/schemas/AdminRequestRuleList", assertHeaders: []string{"Content-Type", "Cache-Control"}, deps: upgraded},
+	)
 }

@@ -1,11 +1,8 @@
-// Package bridge keeps the /requests operations working while a plugin runs
-// requests. Clients that predate request systems see the plugin's requests in
-// the states they know, next to those the built-in system still finishes.
-// While no plugin is active it adds nothing.
+// Package bridge serves the /requests API for clients that predate plugin
+// forms. Every action goes through the active request system.
 package bridge
 
 import (
-	"cmp"
 	"context"
 	"errors"
 	"log/slog"
@@ -19,6 +16,7 @@ import (
 
 	mediarequests "github.com/Silo-Server/silo-server/internal/requests"
 	"github.com/Silo-Server/silo-server/internal/requestsystem"
+	"github.com/Silo-Server/silo-server/internal/requestsystem/manual"
 	"github.com/Silo-Server/silo-server/internal/requestsystem/portal"
 )
 
@@ -37,46 +35,13 @@ const needsChoices = "This title needs a choice this app can't show. Request it 
 
 // System is the slice of *portal.Service the bridge uses.
 type System interface {
+	SetFollowing(ctx context.Context, viewer portal.Viewer, target mediarequests.FollowTarget, on bool) (*portal.Record, error)
 	Active(ctx context.Context) (*portal.System, error)
 	Titles(ctx context.Context, viewer portal.Viewer, titles []*pluginv1.RequestTitle) ([]portal.Title, error)
 	List(ctx context.Context, viewer portal.Viewer, view portal.View, after *requestsystem.Cursor, limit int) ([]*portal.Record, *requestsystem.Cursor, error)
 	Get(ctx context.Context, viewer portal.Viewer, id string) (*portal.Record, error)
 	Act(ctx context.Context, viewer portal.Viewer, action portal.Action) (*pluginv1.RequestActionResponse, error)
 	Delivered(ctx context.Context, person *requestsystem.Person, limit int) ([]*pluginv1.RequestRecord, error)
-}
-
-// Browsing is where the built-in system shows titles to ask for.
-type Browsing interface {
-	Search(ctx context.Context, viewer mediarequests.Viewer, query string, mediaType mediarequests.MediaType, page int) (*mediarequests.MediaPage, error)
-	DiscoverRows(ctx context.Context, viewer mediarequests.Viewer) (*mediarequests.DiscoverLayoutPage, error)
-	DiscoverRow(ctx context.Context, viewer mediarequests.Viewer, rowID string, page int) (*mediarequests.DiscoverySection, error)
-	BrowseStudio(ctx context.Context, viewer mediarequests.Viewer, slug, sort string, page int) (*mediarequests.DiscoverBrowseResponse, error)
-	BrowseNetwork(ctx context.Context, viewer mediarequests.Viewer, slug, sort string, page int) (*mediarequests.DiscoverBrowseResponse, error)
-	BrowseGenre(ctx context.Context, viewer mediarequests.Viewer, slug string, mediaType mediarequests.MediaType, sort string, page int) (*mediarequests.DiscoverBrowseResponse, error)
-	GetDetail(ctx context.Context, viewer mediarequests.Viewer, mediaType mediarequests.MediaType, tmdbID int) (*mediarequests.MediaDetail, error)
-}
-
-// BuiltIn is what the bridge calls on the built-in system.
-// *requests.Service implements it.
-type BuiltIn interface {
-	Browsing
-	CreateRequest(ctx context.Context, viewer mediarequests.Viewer, input mediarequests.CreateRequestInput) (*mediarequests.Request, error)
-	ListMine(ctx context.Context, viewer mediarequests.Viewer, filter mediarequests.ListFilter) ([]*mediarequests.Request, error)
-	GetRequest(ctx context.Context, viewer mediarequests.Viewer, id string) (*mediarequests.Request, error)
-	Cancel(ctx context.Context, viewer mediarequests.Viewer, id, reason string) (*mediarequests.Request, error)
-	RemoveFailed(ctx context.Context, viewer mediarequests.Viewer, id string) error
-	GetFeatureStatus(ctx context.Context, viewer mediarequests.Viewer) (mediarequests.FeatureStatus, error)
-	Follow(ctx context.Context, viewer mediarequests.Viewer, target mediarequests.FollowTarget) (mediarequests.RequestState, error)
-	SeasonRequestState(ctx context.Context, viewer mediarequests.Viewer, title mediarequests.SeasonRequestTitle) (mediarequests.SeasonRequestState, error)
-	WatchlistRequestsEnabled(ctx context.Context, viewer mediarequests.Viewer) (bool, error)
-	RequestFromWatchlist(ctx context.Context, viewer mediarequests.Viewer, title mediarequests.WatchlistTitle) (mediarequests.RequestState, error)
-	RequestQueuedWatchlistTitles(ctx context.Context, viewer mediarequests.Viewer, titles []mediarequests.WatchlistTitle) error
-	WithdrawWatchlistRequest(ctx context.Context, viewer mediarequests.Viewer, mediaType mediarequests.MediaType, tmdbID int) error
-	WatchlistRequestStates(ctx context.Context, viewer mediarequests.Viewer, titles []mediarequests.WatchlistTitle) (map[mediarequests.WatchlistKey]mediarequests.RequestState, error)
-	AvailableRequestedContentIDs(ctx context.Context, userID int, profileID string) ([]string, error)
-	AttachLibrary(ctx context.Context, reqs ...*mediarequests.Request) error
-	RequestsEnabled(ctx context.Context) (bool, error)
-	RequestedBefore(ctx context.Context, viewer mediarequests.Viewer, titles []mediarequests.WatchlistTitle) (map[mediarequests.WatchlistKey]bool, error)
 }
 
 // Records is what Silo keeps about the requests of plugins.
@@ -92,26 +57,23 @@ type Records interface {
 	AskedFor(ctx context.Context, person requestsystem.Person, keys []string) (map[string]bool, error)
 }
 
-// Service is the built-in request service with the active plugin's requests
-// in it. What it does not override goes to the built-in service.
+// Service adds request state and actions to discovery and library reads.
 type Service struct {
 	*mediarequests.Service
-	builtIn BuiltIn
 	system  System
 	records Records
 }
 
-// New wraps the built-in service, which then counts the requests of whichever
-// system takes them, and leaves its limits to that system.
-func New(builtIn *mediarequests.Service, system System, records Records) *Service {
-	s := &Service{Service: builtIn, builtIn: builtIn, system: system, records: records}
-	builtIn.SetUsageElsewhere(s.used)
-	builtIn.SetSeasonsElsewhere(func(ctx context.Context) (bool, bool, error) {
+func New(catalog *mediarequests.Service, system System, records Records) *Service {
+	s := &Service{Service: catalog, system: system, records: records}
+	catalog.SetUsage(s.used)
+	catalog.SetPluginSupport(func(ctx context.Context) (bool, bool, error) {
 		active, err := system.Active(ctx)
-		if err != nil || active == nil {
+		if err != nil || active == nil || !active.Ready {
 			return false, false, err
 		}
-		return active.Ready && !active.WholeSeriesOnly && slices.Contains(active.MediaTypes, string(mediarequests.MediaTypeSeries)), true, nil
+		seasons := !active.WholeSeriesOnly && slices.Contains(active.MediaTypes, string(mediarequests.MediaTypeSeries))
+		return seasons, slices.ContainsFunc(active.MediaTypes, requestsystem.LooksUp), nil
 	})
 	return s
 }
@@ -128,17 +90,7 @@ func titleRef(mediaType mediarequests.MediaType, tmdbID int) *pluginv1.RequestTi
 	return &pluginv1.RequestTitle{MediaType: string(mediaType), ExternalIds: map[string]string{"tmdb": strconv.Itoa(tmdbID)}}
 }
 
-// isRecord tells the plugin's requests from the built-in system's, whose IDs
-// are numbers.
-func isRecord(id string) bool { return uuid.Validate(id) == nil }
-
-func isOpen(record *pluginv1.RequestRecord) bool {
-	return record.GetPhase() != phaseDone && record.GetPhase() != phaseEnded && record.GetPhase() != phaseRemoved
-}
-
-// statusOf puts a record in the terms of the built-in system. ok is false for
-// one those terms cannot tell: a title delivered and deleted since would read
-// as still on its way.
+// Older clients would show a removed title as still on its way, so omit it.
 func statusOf(record *pluginv1.RequestRecord) (status mediarequests.Status, outcome mediarequests.Outcome, ok bool) {
 	pending := record.GetApproval() == pluginv1.RequestApproval_REQUEST_APPROVAL_PENDING
 	switch record.GetPhase() {
@@ -228,6 +180,8 @@ func (s *Service) perform(ctx context.Context, viewer mediarequests.Viewer, acti
 		return "", mediarequests.ErrAlreadyRequested
 	case refused.GetCode() == contract.RefusedAvailable:
 		return "", mediarequests.ErrAlreadyAvailable
+	case refused.GetCode() == "limit":
+		return "", mediarequests.ErrQuotaExceeded
 	case refused != nil:
 		return "", &mediarequests.InvalidStateError{Detail: refused.GetMessage()}
 	case response.GetStale() != nil:
@@ -236,7 +190,8 @@ func (s *Service) perform(ctx context.Context, viewer mediarequests.Viewer, acti
 	return "", &mediarequests.InvalidStateError{Detail: needsChoices}
 }
 
-func (s *Service) read(ctx context.Context, viewer mediarequests.Viewer, id string) (*mediarequests.Request, error) {
+// GetRequest looks up both migrated and new IDs in the active plugin.
+func (s *Service) GetRequest(ctx context.Context, viewer mediarequests.Viewer, id string) (*mediarequests.Request, error) {
 	record, err := s.system.Get(ctx, viewerOf(viewer), id)
 	if err != nil {
 		return nil, answer(err)
@@ -245,23 +200,16 @@ func (s *Service) read(ctx context.Context, viewer mediarequests.Viewer, id stri
 	if request == nil {
 		return nil, mediarequests.ErrNotFound
 	}
-	return request, s.builtIn.AttachLibrary(ctx, request)
+	return request, s.AttachLibrary(ctx, request)
 }
 
 // CreateRequest asks the active system for the title with its defaults.
 func (s *Service) CreateRequest(ctx context.Context, viewer mediarequests.Viewer, input mediarequests.CreateRequestInput) (*mediarequests.Request, error) {
-	active, err := s.system.Active(ctx)
-	if err != nil {
-		return nil, err
-	}
-	if active == nil {
-		return s.builtIn.CreateRequest(ctx, viewer, input)
-	}
 	id, err := s.create(ctx, viewer, input.MediaType, input.TMDBID, input.Seasons, string(mediarequests.SourceDirect))
 	if err != nil {
 		return nil, err
 	}
-	return s.read(ctx, viewer, id)
+	return s.GetRequest(ctx, viewer, id)
 }
 
 func (s *Service) create(ctx context.Context, viewer mediarequests.Viewer, mediaType mediarequests.MediaType, tmdbID int, seasons []int, origin string) (string, error) {
@@ -272,19 +220,8 @@ func (s *Service) create(ctx context.Context, viewer mediarequests.Viewer, media
 	return s.perform(ctx, viewer, action)
 }
 
-// GetRequest reads a request of either system.
-func (s *Service) GetRequest(ctx context.Context, viewer mediarequests.Viewer, id string) (*mediarequests.Request, error) {
-	if !isRecord(id) {
-		return s.builtIn.GetRequest(ctx, viewer, id)
-	}
-	return s.read(ctx, viewer, id)
-}
-
-// Cancel withdraws a request of either system.
-func (s *Service) Cancel(ctx context.Context, viewer mediarequests.Viewer, id, reason string) (*mediarequests.Request, error) {
-	if !isRecord(id) {
-		return s.builtIn.Cancel(ctx, viewer, id, reason)
-	}
+// Cancel uses the action offered to this viewer and the displayed revision.
+func (s *Service) Cancel(ctx context.Context, viewer mediarequests.Viewer, id, _ string) (*mediarequests.Request, error) {
 	record, err := s.system.Get(ctx, viewerOf(viewer), id)
 	if err != nil {
 		return nil, answer(err)
@@ -298,39 +235,28 @@ func (s *Service) Cancel(ctx context.Context, viewer mediarequests.Viewer, id, r
 	}); err != nil {
 		return nil, err
 	}
-	return s.read(ctx, viewer, id)
+	return s.GetRequest(ctx, viewer, id)
 }
 
-// RemoveFailed deletes a failed request of the built-in system. A plugin's
-// request never reads as failed here.
-func (s *Service) RemoveFailed(ctx context.Context, viewer mediarequests.Viewer, id string) error {
-	if isRecord(id) {
-		return mediarequests.ErrInvalidState
-	}
-	return s.builtIn.RemoveFailed(ctx, viewer, id)
-}
-
-// ListMine merges both systems' requests, newest first, unless the filter asks
-// for the built-in system's alone.
+// ListMine translates the active plugin's records in their original page order.
 func (s *Service) ListMine(ctx context.Context, viewer mediarequests.Viewer, filter mediarequests.ListFilter) ([]*mediarequests.Request, error) {
-	old, err := s.builtIn.ListMine(ctx, viewer, filter)
-	if err != nil || filter.BuiltInOnly {
-		return old, err
+	if filter.BuiltInOnly {
+		active, err := s.system.Active(ctx)
+		if err != nil || active == nil || active.Owner != manual.Owner {
+			return nil, err
+		}
 	}
-	active, err := s.system.Active(ctx)
-	if err != nil || active == nil {
-		return old, err
-	}
-	limit := filter.Limit
-	if limit < 1 || limit > requestsystem.MaxPage {
+	// The API asks for one extra record to decide whether to issue a cursor.
+	limit := min(filter.Limit, requestsystem.MaxPage+1)
+	if limit < 1 {
 		limit = requestsystem.MaxPage
 	}
 	var after *requestsystem.Cursor
 	if filter.Before != nil {
 		after = &requestsystem.Cursor{CreatedAt: filter.Before.CreatedAt, ID: filter.Before.ID}
 	}
-	page := limit
-	if filter.Status != "" || filter.Outcome != "" || filter.MediaType != "" && filter.MediaType != mediarequests.MediaTypeAll {
+	page := min(limit, requestsystem.MaxPage)
+	if filter.Status != "" || filter.Outcome != "" {
 		page = requestsystem.MaxPage // most of it may be left out
 	}
 	var made []*mediarequests.Request
@@ -341,8 +267,7 @@ func (s *Service) ListMine(ctx context.Context, viewer mediarequests.Viewer, fil
 		}
 		for _, record := range records {
 			request := requestOf(record)
-			if request == nil || filter.Status != "" && request.Status != filter.Status || filter.Outcome != "" && request.Outcome != filter.Outcome ||
-				filter.MediaType != "" && filter.MediaType != mediarequests.MediaTypeAll && request.MediaType != filter.MediaType {
+			if request == nil || filter.Status != "" && request.Status != filter.Status || filter.Outcome != "" && request.Outcome != filter.Outcome {
 				continue
 			}
 			made = append(made, request)
@@ -350,60 +275,44 @@ func (s *Service) ListMine(ctx context.Context, viewer mediarequests.Viewer, fil
 				break
 			}
 		}
-		// Read past filtered records until this page is full. Once every
-		// remaining record is older than a full built-in page, none can fit.
-		if next == nil || len(made) == limit || len(old) >= limit && next.CreatedAt.Before(old[limit-1].CreatedAt) {
+		// Read past filtered records until this page is full.
+		if next == nil || len(made) == limit {
 			break
 		}
-		after, page = next, requestsystem.MaxPage
+		after = next
 	}
-	if err := s.builtIn.AttachLibrary(ctx, made...); err != nil {
-		return nil, err
-	}
-	all := append(old, made...)
-	slices.SortStableFunc(all, func(a, b *mediarequests.Request) int {
-		return cmp.Or(b.CreatedAt.Compare(a.CreatedAt), cmp.Compare(b.ID, a.ID))
-	})
-	return all[:min(len(all), limit)], nil
+	return made, s.AttachLibrary(ctx, made...)
 }
 
-// GetFeatureStatus says what older clients may offer. A plugin has no
-// followers and may not take single seasons of a series in the library; the
-// title's own state says what can be asked for.
-func (s *Service) GetFeatureStatus(ctx context.Context, viewer mediarequests.Viewer) (mediarequests.FeatureStatus, error) {
-	status, err := s.builtIn.GetFeatureStatus(ctx, viewer)
-	if err != nil {
-		return status, err
-	}
-	active, err := s.system.Active(ctx)
-	if err != nil {
-		return status, err
-	}
-	status.FollowUnavailable = active != nil
-	return status, nil
-}
-
-// used counts what an account used of its limit in the plugin that takes its
-// requests now. Each system counts its own.
-func (s *Service) used(ctx context.Context, userID, days int) (int, bool, error) {
+func (s *Service) used(ctx context.Context, userID, days int) (int, error) {
 	active, err := s.system.Active(ctx)
 	if err != nil || active == nil {
-		return 0, false, err
+		return 0, err
 	}
-	used, err := s.records.RequestsUsed(ctx, active.Owner, userID, days)
-	return used, true, err
+	return s.records.RequestsUsed(ctx, active.Owner, userID, days)
 }
 
-// Follow follows a request of the built-in system.
 func (s *Service) Follow(ctx context.Context, viewer mediarequests.Viewer, target mediarequests.FollowTarget) (mediarequests.RequestState, error) {
-	state, err := s.builtIn.Follow(ctx, viewer, target)
-	if !errors.Is(err, mediarequests.ErrNotRequested) {
-		return state, err
+	r, err := s.system.SetFollowing(ctx, viewerOf(viewer), target, true)
+	if err != nil {
+		return mediarequests.RequestState{}, answer(err)
 	}
-	if active, activeErr := s.system.Active(ctx); activeErr != nil || active == nil {
-		return state, err
+	state := requestedState(r)
+	state.Following = true
+	return state, nil
+}
+
+func (s *Service) Unfollow(ctx context.Context, viewer mediarequests.Viewer, target mediarequests.FollowTarget) error {
+	_, err := s.system.SetFollowing(ctx, viewerOf(viewer), target, false)
+	return answer(err)
+}
+
+func requestedState(r *portal.Record) mediarequests.RequestState {
+	status, _, _ := statusOf(r.RequestRecord)
+	return mediarequests.RequestState{
+		Status: status, State: (&mediarequests.Request{Status: status, Outcome: mediarequests.OutcomeActive}).State(),
+		Reason: "already_requested", RequestID: r.GetId(), RequestedByViewer: r.Mine, Following: r.Mine || r.Following,
 	}
-	return state, &mediarequests.InvalidStateError{Detail: "This server's request system has no followers."}
 }
 
 // title is one title whose state an answer carries.
@@ -414,23 +323,14 @@ type title struct {
 	seasons   []mediarequests.RequestSeason // of a title page
 }
 
-// overlay fills in what the active system says about the titles the built-in
-// system has no open request for.
-func (s *Service) overlay(ctx context.Context, viewer mediarequests.Viewer, titles []title) error {
-	active, err := s.system.Active(ctx)
-	if err != nil || active == nil {
-		return err
-	}
-	titles = slices.DeleteFunc(titles, func(t title) bool { return t.state.Status != "" || t.tmdbID <= 0 })
+// fillStates looks up the active plugin's records for each page of titles.
+func (s *Service) fillStates(ctx context.Context, viewer mediarequests.Viewer, titles []title) error {
 	for page := range slices.Chunk(titles, requestsystem.MaxTitles) {
 		refs := make([]*pluginv1.RequestTitle, len(page))
 		for i, t := range page {
 			refs[i] = titleRef(t.mediaType, t.tmdbID)
 		}
 		found, err := s.system.Titles(ctx, viewerOf(viewer), refs)
-		if errors.Is(err, portal.ErrInactive) {
-			return nil // switched off meanwhile
-		}
 		if err != nil {
 			return answer(err)
 		}
@@ -442,8 +342,8 @@ func (s *Service) overlay(ctx context.Context, viewer mediarequests.Viewer, titl
 }
 
 func apply(t title, found portal.Title) {
-	open := slices.DeleteFunc(slices.Clone(found.Records), func(record *portal.Record) bool { return !isOpen(record.RequestRecord) })
-	if len(open) == 0 {
+	first := found.OpenRecord(nil)
+	if first == nil {
 		switch {
 		case !t.state.Requestable:
 		case !found.Requestable:
@@ -453,47 +353,32 @@ func apply(t title, found portal.Title) {
 		}
 		return
 	}
-	// One's own request is the one to show and to cancel.
-	first := open[0]
-	if mine := slices.IndexFunc(open, func(record *portal.Record) bool { return record.Mine }); mine >= 0 {
-		first = open[mine]
-	}
-	status, _, _ := statusOf(first.RequestRecord)
-	*t.state = mediarequests.RequestState{
-		Status: status, State: (&mediarequests.Request{Status: status, Outcome: mediarequests.OutcomeActive}).State(),
-		Reason: "already_requested", RequestID: first.GetId(), RequestedByViewer: first.Mine,
-	}
+	*t.state = requestedState(first)
 	for i := range t.seasons {
-		t.seasons[i].Requested = t.seasons[i].Requested || slices.ContainsFunc(open, func(record *portal.Record) bool {
-			return covers(record.RequestRecord, t.seasons[i].Number)
-		})
+		t.seasons[i].Requested = found.OpenRecord(&t.seasons[i].Number) != nil
 	}
-}
-
-func covers(record *pluginv1.RequestRecord, season int) bool {
-	return len(record.GetSeasons()) == 0 || slices.Contains(record.GetSeasons(), int32(season)) //nolint:gosec // a season number
 }
 
 func titlesOf(results []mediarequests.MediaResult) []title {
-	out := make([]title, len(results))
+	out := make([]title, 0, len(results))
 	for i := range results {
-		out[i] = title{mediaType: results[i].MediaType, tmdbID: results[i].TMDBID, state: &results[i].Request}
+		if results[i].TMDBID > 0 {
+			out = append(out, title{mediaType: results[i].MediaType, tmdbID: results[i].TMDBID, state: &results[i].Request})
+		}
 	}
 	return out
 }
 
-// Search, the Discover rows, browsing and title pages show both systems.
-
 func (s *Service) Search(ctx context.Context, viewer mediarequests.Viewer, query string, mediaType mediarequests.MediaType, page int) (*mediarequests.MediaPage, error) {
-	out, err := s.builtIn.Search(ctx, viewer, query, mediaType, page)
+	out, err := s.Service.Search(ctx, viewer, query, mediaType, page)
 	if err != nil || out == nil {
 		return out, err
 	}
-	return out, s.overlay(ctx, viewer, titlesOf(out.Results))
+	return out, s.fillStates(ctx, viewer, titlesOf(out.Results))
 }
 
 func (s *Service) DiscoverRows(ctx context.Context, viewer mediarequests.Viewer) (*mediarequests.DiscoverLayoutPage, error) {
-	out, err := s.builtIn.DiscoverRows(ctx, viewer)
+	out, err := s.Service.DiscoverRows(ctx, viewer)
 	if err != nil || out == nil {
 		return out, err
 	}
@@ -501,68 +386,64 @@ func (s *Service) DiscoverRows(ctx context.Context, viewer mediarequests.Viewer)
 	for i := range out.Sections {
 		titles = append(titles, titlesOf(out.Sections[i].Results)...)
 	}
-	return out, s.overlay(ctx, viewer, titles)
+	return out, s.fillStates(ctx, viewer, titles)
 }
 
 func (s *Service) DiscoverRow(ctx context.Context, viewer mediarequests.Viewer, rowID string, page int) (*mediarequests.DiscoverySection, error) {
-	out, err := s.builtIn.DiscoverRow(ctx, viewer, rowID, page)
+	out, err := s.Service.DiscoverRow(ctx, viewer, rowID, page)
 	if err != nil || out == nil {
 		return out, err
 	}
-	return out, s.overlay(ctx, viewer, titlesOf(out.Results))
+	return out, s.fillStates(ctx, viewer, titlesOf(out.Results))
 }
 
 func (s *Service) browsed(ctx context.Context, viewer mediarequests.Viewer, out *mediarequests.DiscoverBrowseResponse, err error) (*mediarequests.DiscoverBrowseResponse, error) {
 	if err != nil || out == nil {
 		return out, err
 	}
-	return out, s.overlay(ctx, viewer, titlesOf(out.Results))
+	return out, s.fillStates(ctx, viewer, titlesOf(out.Results))
 }
 
 func (s *Service) BrowseStudio(ctx context.Context, viewer mediarequests.Viewer, slug, sort string, page int) (*mediarequests.DiscoverBrowseResponse, error) {
-	out, err := s.builtIn.BrowseStudio(ctx, viewer, slug, sort, page)
+	out, err := s.Service.BrowseStudio(ctx, viewer, slug, sort, page)
 	return s.browsed(ctx, viewer, out, err)
 }
 
 func (s *Service) BrowseNetwork(ctx context.Context, viewer mediarequests.Viewer, slug, sort string, page int) (*mediarequests.DiscoverBrowseResponse, error) {
-	out, err := s.builtIn.BrowseNetwork(ctx, viewer, slug, sort, page)
+	out, err := s.Service.BrowseNetwork(ctx, viewer, slug, sort, page)
 	return s.browsed(ctx, viewer, out, err)
 }
 
 func (s *Service) BrowseGenre(ctx context.Context, viewer mediarequests.Viewer, slug string, mediaType mediarequests.MediaType, sort string, page int) (*mediarequests.DiscoverBrowseResponse, error) {
-	out, err := s.builtIn.BrowseGenre(ctx, viewer, slug, mediaType, sort, page)
+	out, err := s.Service.BrowseGenre(ctx, viewer, slug, mediaType, sort, page)
 	return s.browsed(ctx, viewer, out, err)
 }
 
 func (s *Service) GetDetail(ctx context.Context, viewer mediarequests.Viewer, mediaType mediarequests.MediaType, tmdbID int) (*mediarequests.MediaDetail, error) {
-	out, err := s.builtIn.GetDetail(ctx, viewer, mediaType, tmdbID)
+	out, err := s.Service.GetDetail(ctx, viewer, mediaType, tmdbID)
 	if err != nil || out == nil {
 		return out, err
 	}
 	page := title{mediaType: out.MediaType, tmdbID: out.TMDBID, state: &out.Request, seasons: out.Seasons}
-	return out, s.overlay(ctx, viewer, append(titlesOf(out.Recommendations), page))
+	return out, s.fillStates(ctx, viewer, append(titlesOf(out.Recommendations), page))
 }
 
 // SeasonRequestState answers a season page.
 func (s *Service) SeasonRequestState(ctx context.Context, viewer mediarequests.Viewer, season mediarequests.SeasonRequestTitle) (mediarequests.SeasonRequestState, error) {
-	state, err := s.builtIn.SeasonRequestState(ctx, viewer, season)
+	state, err := s.Service.SeasonRequestState(ctx, viewer, season)
 	if err != nil || state.State != mediarequests.SeasonRequestRequestable {
-		return state, err
-	}
-	active, err := s.system.Active(ctx)
-	if err != nil || active == nil {
 		return state, err
 	}
 	found, err := s.system.Titles(ctx, viewerOf(viewer), []*pluginv1.RequestTitle{titleRef(mediarequests.MediaTypeSeries, season.TMDBID)})
 	if err != nil {
 		return mediarequests.SeasonRequestState{State: mediarequests.SeasonRequestNone}, answer(err)
 	}
-	for _, record := range found[0].Records {
-		if isOpen(record.RequestRecord) && covers(record.RequestRecord, season.Season) {
-			return mediarequests.SeasonRequestState{State: mediarequests.SeasonRequestRequested, RequestedByViewer: record.Mine, Following: record.Mine, TMDBID: season.TMDBID}, nil
-		}
+	if record := found[0].OpenRecord(&season.Season); record != nil {
+		return mediarequests.SeasonRequestState{State: mediarequests.SeasonRequestRequested, RequestedByViewer: record.Mine, Following: record.Mine || record.Following, TMDBID: season.TMDBID}, nil
 	}
-	if !found[0].Requestable || found[0].LimitReached {
+	// Manual requests use one open record per title, even when only a
+	// single season was requested. Other plugins may split the order.
+	if !found[0].Requestable || found[0].LimitReached || found[0].Owner == manual.Owner && found[0].OpenRecord(nil) != nil {
 		return mediarequests.SeasonRequestState{State: mediarequests.SeasonRequestNone}, nil
 	}
 	return state, nil
@@ -570,22 +451,19 @@ func (s *Service) SeasonRequestState(ctx context.Context, viewer mediarequests.V
 
 // WatchlistRequestStates returns the state of watchlist titles.
 func (s *Service) WatchlistRequestStates(ctx context.Context, viewer mediarequests.Viewer, list []mediarequests.WatchlistTitle) (map[mediarequests.WatchlistKey]mediarequests.RequestState, error) {
-	out, err := s.builtIn.WatchlistRequestStates(ctx, viewer, list)
+	out, err := s.Service.WatchlistRequestStates(ctx, viewer, list)
 	if err != nil {
 		return nil, err
 	}
-	keys := make([]mediarequests.WatchlistKey, 0, len(out))
 	titles := make([]title, 0, len(out))
 	for key, state := range out {
-		keys = append(keys, key)
 		titles = append(titles, title{mediaType: key.MediaType, tmdbID: key.TMDBID, state: &state})
 	}
-	all := slices.Clone(titles)
-	if err := s.overlay(ctx, viewer, titles); err != nil {
+	if err := s.fillStates(ctx, viewer, titles); err != nil {
 		return nil, err
 	}
-	for i, key := range keys {
-		out[key] = *all[i].state
+	for _, t := range titles {
+		out[mediarequests.WatchlistKey{MediaType: t.mediaType, TMDBID: t.tmdbID}] = *t.state
 	}
 	return out, nil
 }
@@ -593,22 +471,7 @@ func (s *Service) WatchlistRequestStates(ctx context.Context, viewer mediareques
 // RequestFromWatchlist asks for a title added to a watchlist. A refusal keeps
 // the entry and only shows in the state.
 func (s *Service) RequestFromWatchlist(ctx context.Context, viewer mediarequests.Viewer, added mediarequests.WatchlistTitle) (mediarequests.RequestState, error) {
-	if added.Synced {
-		fresh, err := s.neverAsked(ctx, viewer, []mediarequests.WatchlistTitle{added})
-		if err != nil {
-			return mediarequests.RequestState{}, err
-		}
-		// Built-in requests can still follow someone else's open request.
-		added.FollowOnly = len(fresh) == 0
-	}
-	active, err := s.system.Active(ctx)
-	if err != nil {
-		return mediarequests.RequestState{}, err
-	}
-	if active == nil {
-		return s.builtIn.RequestFromWatchlist(ctx, viewer, added)
-	}
-	enabled, err := s.builtIn.WatchlistRequestsEnabled(ctx, viewer)
+	enabled, err := s.WatchlistRequestsEnabled(ctx, viewer)
 	if err != nil {
 		return mediarequests.RequestState{}, err
 	}
@@ -617,8 +480,14 @@ func (s *Service) RequestFromWatchlist(ctx context.Context, viewer mediarequests
 	if err != nil {
 		return mediarequests.RequestState{}, err
 	}
-	if !enabled || added.FollowOnly || !before[key].Requestable {
+	if !enabled || !before[key].Requestable {
 		return before[key], nil
+	}
+	if added.Synced {
+		fresh, err := s.neverAsked(ctx, viewer, []mediarequests.WatchlistTitle{added})
+		if err != nil || len(fresh) == 0 {
+			return before[key], err
+		}
 	}
 	if _, err := s.create(ctx, viewer, added.MediaType, added.TMDBID, nil, string(mediarequests.SourceWatchlist)); err != nil {
 		slog.InfoContext(ctx, "watchlist title was not requested", "component", "requests", "tmdb_id", added.TMDBID, "media_type", added.MediaType, "err", err)
@@ -629,24 +498,17 @@ func (s *Service) RequestFromWatchlist(ctx context.Context, viewer mediarequests
 }
 
 // RequestQueuedWatchlistTitles asks for titles a watch provider keeps on the
-// watchlist. A title the profile asked for before, of either system, is never
+// watchlist. A title the profile asked any plugin for before is never
 // asked for again, whatever became of it: a decline, a withdrawal or a
 // deletion stays, also after another system took over. An exhausted limit
 // only stops the titles of that type.
 func (s *Service) RequestQueuedWatchlistTitles(ctx context.Context, viewer mediarequests.Viewer, queued []mediarequests.WatchlistTitle) error {
-	enabled, err := s.builtIn.WatchlistRequestsEnabled(ctx, viewer)
+	enabled, err := s.WatchlistRequestsEnabled(ctx, viewer)
 	if err != nil || !enabled {
 		return err
 	}
 	if queued, err = s.neverAsked(ctx, viewer, queued); err != nil {
 		return err
-	}
-	active, err := s.system.Active(ctx)
-	if err != nil {
-		return err
-	}
-	if active == nil {
-		return s.builtIn.RequestQueuedWatchlistTitles(ctx, viewer, queued)
 	}
 	full := map[mediarequests.MediaType]bool{}
 	for page := range slices.Chunk(queued, requestsystem.MaxTitles) {
@@ -674,21 +536,16 @@ func (s *Service) RequestQueuedWatchlistTitles(ctx context.Context, viewer media
 
 // neverAsked leaves out the titles the profile requested before.
 func (s *Service) neverAsked(ctx context.Context, viewer mediarequests.Viewer, queued []mediarequests.WatchlistTitle) ([]mediarequests.WatchlistTitle, error) {
-	builtIn, err := s.builtIn.RequestedBefore(ctx, viewer, queued)
-	if err != nil {
-		return nil, err
-	}
 	var all []string
 	for _, title := range queued {
 		all = append(all, keysOf(title)...)
 	}
-	ofPlugins, err := s.records.AskedFor(ctx, personOf(viewer), all)
+	asked, err := s.records.AskedFor(ctx, personOf(viewer), all)
 	if err != nil {
 		return nil, err
 	}
 	return slices.DeleteFunc(slices.Clone(queued), func(title mediarequests.WatchlistTitle) bool {
-		return builtIn[mediarequests.WatchlistKey{MediaType: title.MediaType, TMDBID: title.TMDBID}] ||
-			slices.ContainsFunc(keysOf(title), func(key string) bool { return ofPlugins[key] })
+		return slices.ContainsFunc(keysOf(title), func(key string) bool { return asked[key] })
 	}), nil
 }
 
@@ -706,35 +563,23 @@ func keysOf(title mediarequests.WatchlistTitle) []string {
 // whichever runs. A plugin decides about its own request: only it knows whether
 // anything was ordered yet.
 func (s *Service) WithdrawWatchlistRequest(ctx context.Context, viewer mediarequests.Viewer, mediaType mediarequests.MediaType, tmdbID int) error {
-	if err := s.builtIn.WithdrawWatchlistRequest(ctx, viewer, mediaType, tmdbID); err != nil {
-		return err
-	}
 	return s.records.WatchlistRemoved(ctx, personOf(viewer), titleRef(mediaType, tmdbID))
 }
 
-// deliveredWindow is how many delivered requests a Home row reads, as the
-// built-in system does.
-const deliveredWindow = 200
-
 // AvailableRequestedContentIDs lists the requested titles that arrived, for
-// the Home rows. The plugin's come first: they are the newer ones.
+// the Home rows. A profile is only unique within its account.
 func (s *Service) AvailableRequestedContentIDs(ctx context.Context, userID int, profileID string) ([]string, error) {
-	old, err := s.builtIn.AvailableRequestedContentIDs(ctx, userID, profileID)
-	if err != nil || (userID > 0) != (profileID != "") {
-		return old, err
+	if (userID > 0) != (profileID != "") {
+		return nil, nil
 	}
-	active, err := s.system.Active(ctx)
-	if err != nil || active == nil {
-		return old, err
-	}
-	if enabled, err := s.builtIn.RequestsEnabled(ctx); err != nil || !enabled {
-		return old, err
+	if enabled, err := s.RequestsEnabled(ctx); err != nil || !enabled {
+		return nil, err
 	}
 	var person *requestsystem.Person
 	if userID > 0 {
 		person = &requestsystem.Person{AccountID: userID, ProfileID: profileID}
 	}
-	records, err := s.system.Delivered(ctx, person, deliveredWindow)
+	records, err := s.system.Delivered(ctx, person, requestsystem.MaxPage)
 	if err != nil {
 		return nil, err
 	}
@@ -744,18 +589,13 @@ func (s *Service) AvailableRequestedContentIDs(ctx context.Context, userID int, 
 			made = append(made, request)
 		}
 	}
-	if err := s.builtIn.AttachLibrary(ctx, made...); err != nil {
+	if err := s.AttachLibrary(ctx, made...); err != nil {
 		return nil, err
 	}
-	out := make([]string, 0, len(made)+len(old))
+	out := make([]string, 0, len(made))
 	for _, request := range made {
 		if request.LibraryContentID != "" && !slices.Contains(out, request.LibraryContentID) {
 			out = append(out, request.LibraryContentID)
-		}
-	}
-	for _, id := range old {
-		if !slices.Contains(out, id) {
-			out = append(out, id)
 		}
 	}
 	return out, nil

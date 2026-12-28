@@ -37,7 +37,6 @@ type pluginClient interface {
 	MediaAnalyzer(capabilityID string) (*pluginhost.MediaAnalyzerClient, error)
 	ScheduledTask(capabilityID string) (*pluginhost.ScheduledTaskClient, error)
 	ScanSource(capabilityID string) (*pluginhost.ScanSourceClient, error)
-	RequestRouter(capabilityID string) (*pluginhost.RequestRouterClient, error)
 	EventConsumer(capabilityID string) (*pluginhost.EventConsumerClient, error)
 	AuthProvider(capabilityID string) (*pluginhost.AuthProviderClient, error)
 	HTTPRoutes(capabilityID string) (*pluginhost.HTTPRoutesClient, error)
@@ -1051,18 +1050,6 @@ func (s *Service) ScanSourceClient(
 		return nil, err
 	}
 	return client.ScanSource(capabilityID)
-}
-
-func (s *Service) RequestRouterClient(
-	ctx context.Context,
-	installationID int,
-	capabilityID string,
-) (*pluginhost.RequestRouterClient, error) {
-	client, err := s.ensureClient(ctx, installationID)
-	if err != nil {
-		return nil, err
-	}
-	return client.RequestRouter(capabilityID)
 }
 
 func (s *Service) ScanSourceClientByPluginID(

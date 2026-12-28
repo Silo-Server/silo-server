@@ -2,12 +2,7 @@ import type { WatchlistTitle } from "@/api/v2/watchlistTitles";
 import { appLanguage } from "@/lib/appLocale";
 import { t } from "@/i18n";
 import { parseCalendarDate, preferredDateLocale } from "@/lib/datetime";
-import {
-  formatRequestDisplayState,
-  formatRequestReason,
-  requestDisplayState,
-} from "@/lib/mediaRequests";
-import { formatRequestDownload, requestDownloadPercent } from "@/lib/requestDownload";
+import { formatRequestDisplayState, formatRequestReason } from "@/lib/mediaRequests";
 import type { OverlayIconId } from "@/lib/overlays";
 
 /**
@@ -25,8 +20,6 @@ export interface WatchlistTitleStatus {
   attention: boolean;
   /** Download progress for the card's bar, while a download reports a size. */
   downloadPercent?: number;
-  /** The title has no active request, and the viewer may request it now. */
-  requestable: boolean;
   /** Sort group for "Soonest first"; lower sorts first. */
   rank: WatchlistTitleRank;
 }
@@ -73,7 +66,6 @@ export function watchlistTitleStatus(
       badgeIcon: "alert",
       caption: t("web.library.watchlist.statusListedTwice"),
       attention: true,
-      requestable: false,
       rank: WATCHLIST_TITLE_RANK.attention,
     };
   }
@@ -83,33 +75,15 @@ export function watchlistTitleStatus(
       badgeIcon: "alert",
       caption: t("web.library.watchlist.statusNoLongerListed"),
       attention: true,
-      requestable: false,
       rank: WATCHLIST_TITLE_RANK.attention,
     };
   }
 
-  const state = requestDisplayState(request.status, undefined, request.state);
+  const state = request.state;
   const release = parseCalendarDate(title.release_date);
   const upcoming = release !== null && release.getTime() > startOfDay(now).getTime();
   const releaseDay = upcoming && release ? formatReleaseDay(release, now) : null;
   const out = releaseDay ? t("web.library.watchlist.statusOut", { date: releaseDay }) : null;
-
-  if (request.download) {
-    const percent = requestDownloadPercent(request.download);
-    const downloading = request.download.phase === "downloading";
-    return {
-      badge:
-        downloading && percent !== undefined
-          ? t("web.library.watchlist.statusDownloading", { percent })
-          : formatRequestDownload(request.download, { now }).split(" · ")[0]!,
-      badgeIcon: "download",
-      caption: formatRequestDownload(request.download, { now }),
-      attention: false,
-      downloadPercent: percent,
-      requestable: false,
-      rank: WATCHLIST_TITLE_RANK.downloading,
-    };
-  }
 
   switch (state) {
     case undefined:
@@ -129,7 +103,6 @@ export function watchlistTitleStatus(
             ? t("web.library.watchlist.statusNotRequestedOut", { date: lower(releaseDay) })
             : t("web.library.watchlist.statusNotRequested"),
         attention: false,
-        requestable: request.requestable,
         rank: WATCHLIST_TITLE_RANK.notRequested,
       };
     }
@@ -139,7 +112,6 @@ export function watchlistTitleStatus(
         badgeIcon: "download",
         caption: t("web.requests.status.processing"),
         attention: false,
-        requestable: false,
         rank: WATCHLIST_TITLE_RANK.downloading,
       };
     case "pending":
@@ -150,7 +122,6 @@ export function watchlistTitleStatus(
           ? t("web.library.watchlist.statusOutAwaitingApproval", { date: releaseDay })
           : t("web.library.watchlist.statusAwaitingApproval"),
         attention: false,
-        requestable: false,
         rank: out ? WATCHLIST_TITLE_RANK.dated : WATCHLIST_TITLE_RANK.awaitingApproval,
       };
     case "approved":
@@ -161,7 +132,6 @@ export function watchlistTitleStatus(
           ? t("web.library.watchlist.statusOutApproved", { date: releaseDay })
           : t("web.library.watchlist.statusApprovedWaiting"),
         attention: false,
-        requestable: false,
         rank: WATCHLIST_TITLE_RANK.dated,
       };
     default: {
@@ -171,7 +141,6 @@ export function watchlistTitleStatus(
         badgeIcon: null,
         caption: label,
         attention: false,
-        requestable: false,
         rank: WATCHLIST_TITLE_RANK.dated,
       };
     }

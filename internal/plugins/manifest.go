@@ -3,11 +3,14 @@ package plugins
 import (
 	"errors"
 	"fmt"
+	"os"
 	"path/filepath"
 	"strings"
 
 	pluginv1 "github.com/Silo-Server/silo-plugin-sdk/pkg/pluginproto/silo/plugin/v1"
 	publicmanifest "github.com/Silo-Server/silo-plugin-sdk/pkg/pluginsdk/manifest"
+
+	"github.com/Silo-Server/silo-server/internal/requestsystem"
 )
 
 const DefaultSiloAPIVersion = "v1"
@@ -17,7 +20,11 @@ const DefaultSiloAPIVersion = "v1"
 var ErrNonCanonicalPluginRoute = errors.New("must be a clean canonical path")
 
 func ValidateManifest(manifest *pluginv1.PluginManifest) error {
-	if err := validateManifestShared(manifest); err != nil {
+	return validatePackageManifest(manifest, false)
+}
+
+func validatePackageManifest(manifest *pluginv1.PluginManifest, hadRetiredRouter bool) error {
+	if err := validateManifestShared(manifest, hadRetiredRouter); err != nil {
 		return err
 	}
 	if err := validateHostShellPageContract(manifest); err != nil {
@@ -33,16 +40,19 @@ func ValidateManifest(manifest *pluginv1.PluginManifest) error {
 }
 
 func ValidateCatalogManifest(manifest *pluginv1.PluginManifest) error {
-	return validateManifestShared(manifest)
+	return validateManifestShared(manifest, false)
 }
 
 func LoadManifestFile(path string) (*pluginv1.PluginManifest, error) {
-	manifest, err := publicmanifest.LoadFromDisk(path)
+	data, err := os.ReadFile(filepath.Clean(path))
 	if err != nil {
-		return nil, fmt.Errorf("load manifest file %q: %w", path, err)
-	}
-	if err := ValidateManifest(manifest); err != nil {
 		return nil, err
+	}
+	// Only bad package contents belong in the admin list. Keep filesystem
+	// failures separate and local paths out of the diagnostic.
+	manifest, err := LoadManifestBytes(data)
+	if err != nil {
+		return nil, &unreadableArchiveError{err: err}
 	}
 	return manifest, nil
 }
@@ -66,15 +76,12 @@ func capabilityKey(kind, id string) string {
 	return kind + "\x00" + id
 }
 
-// isReservedPluginID reports whether a plugin id is reserved for the host and
-// must never be installable. Only the exact builtin registration id is
-// reserved: first-party plugins legitimately use the "silo." prefix
-// (silo.tmdb, silo.tvdb).
+// Only the host's own IDs are reserved. First-party plugins use the same prefix.
 func isReservedPluginID(pluginID string) bool {
-	return pluginID == "silo.builtin"
+	return pluginID == "silo.builtin" || pluginID == requestsystem.ManualPluginID
 }
 
-func validateManifestShared(manifest *pluginv1.PluginManifest) error {
+func validateManifestShared(manifest *pluginv1.PluginManifest, hadRetiredRouter bool) error {
 	for i, capability := range manifest.GetCapabilities() {
 		if capability == nil {
 			return fmt.Errorf("plugin manifest capability at index %d is null", i)
@@ -92,7 +99,7 @@ func validateManifestShared(manifest *pluginv1.PluginManifest) error {
 	if manifest.GetSiloApiVersion() == "" {
 		return fmt.Errorf("plugin manifest silo_api_version is required")
 	}
-	if len(manifest.GetCapabilities()) == 0 {
+	if len(manifest.GetCapabilities()) == 0 && !hadRetiredRouter {
 		return fmt.Errorf("plugin manifest capabilities are required")
 	}
 

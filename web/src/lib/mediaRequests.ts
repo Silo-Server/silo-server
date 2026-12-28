@@ -1,139 +1,36 @@
 import type {
-  CreateMediaRequestInput,
-  MediaRequest,
-  MediaRequestOutcome,
-  MediaRequestStatus,
   RequestMediaResult,
   RequestMediaSeason,
-  RequestSeasonProgress,
   RequestMediaType,
   RequestSearchMediaType,
   RequestUserState,
 } from "@/api/types";
 import { numberText, t } from "@/i18n";
 import { joinList } from "@/lib/appLocale";
-import { formatDate } from "@/lib/datetime";
 
 export function formatMediaType(mediaType: RequestMediaType): string {
   return mediaType === "series" ? t("web.requests.toAdd.series") : t("web.requests.toAdd.movie");
 }
 
-export function formatRequestStatus(status?: MediaRequestStatus): string {
-  switch (status) {
+export function formatRequestDisplayState(state: RequestUserState): string {
+  switch (state) {
     case "pending":
       return t("web.requests.status.pending");
     case "approved":
       return t("web.requests.status.approved");
-    case "queued":
-      return t("web.requests.status.queued");
-    case "downloading":
-      return t("web.requests.status.downloading");
-    case "completed":
-      return t("web.requests.status.completed");
-    default:
-      return t("web.requests.status.requested");
-  }
-}
-
-export function formatRequestOutcome(outcome?: MediaRequestOutcome): string {
-  switch (outcome) {
-    case "active":
-      return t("web.requests.status.active");
-    case "declined":
-      return t("web.requests.status.declined");
-    case "cancelled":
-      return t("web.requests.status.cancelled");
-    case "failed":
-      return t("web.requests.status.failed");
-    default:
-      return t("web.requests.status.active");
-  }
-}
-
-/**
- * The request states the user-facing request pages show. Admin views keep the
- * raw status and outcome. The server derives this state (v2 `state`), and its
- * value wins; the fallback for older servers collapses status and outcome the
- * same way: queued and downloading read as Processing, completed as
- * Available, and a closed outcome wins over the status it closed at.
- */
-export type RequestDisplayState = RequestUserState;
-
-export function requestDisplayState(
-  status?: MediaRequestStatus,
-  outcome?: MediaRequestOutcome,
-  state?: RequestUserState,
-): RequestDisplayState | undefined {
-  if (state) return state;
-  if (outcome === "declined" || outcome === "cancelled" || outcome === "failed") return outcome;
-  switch (status) {
-    case "pending":
-    case "approved":
-      return status;
-    case "queued":
-    case "downloading":
-      return "processing";
-    case "completed":
-      return "available";
-    default:
-      return undefined;
-  }
-}
-
-export function formatRequestDisplayState(state: RequestDisplayState): string {
-  switch (state) {
-    case "pending":
-    case "approved":
-      return formatRequestStatus(state);
     case "processing":
       return t("web.requests.status.processing");
     case "partially_available":
       return t("web.requests.status.partiallyAvailable");
     case "available":
       return t("web.requests.status.available");
-    default:
-      return formatRequestOutcome(state);
+    case "declined":
+      return t("web.requests.status.declined");
+    case "cancelled":
+      return t("web.requests.status.cancelled");
+    case "failed":
+      return t("web.requests.status.failed");
   }
-}
-
-/**
- * Mirrors the server's rule for withdrawing a request, which decline and
- * cancel share: a request can be withdrawn until something has been sent for
- * it, so while it is pending, or approved with no target yet other than failed
- * ones a retry has yet to resend. (The server also refuses the moment a send
- * is in flight.)
- */
-export function canWithdrawRequest(
-  request: Pick<MediaRequest, "status" | "outcome" | "targets">,
-): boolean {
-  if (request.outcome !== "active") return false;
-  if (request.status === "pending") return true;
-  return (
-    request.status === "approved" &&
-    (request.targets ?? []).every((target) => target.status === "failed")
-  );
-}
-
-/**
- * Whether an owner can cancel their request: the withdrawal rule above.
- * Callers must already know the viewer owns the request.
- */
-export function canCancelOwnRequest(
-  request: Pick<MediaRequest, "status" | "outcome" | "targets">,
-): boolean {
-  return canWithdrawRequest(request);
-}
-
-/**
- * Mirrors the server's rule for removing a failed request: it failed and
- * delivered nothing. One that delivered a quality before failing stays for an
- * admin to retry. Callers must already know the viewer owns the request.
- */
-export function canRemoveOwnRequest(request: Pick<MediaRequest, "outcome" | "targets">): boolean {
-  return (
-    request.outcome === "failed" &&
-    !(request.targets ?? []).some((target) => target.status === "completed")
-  );
 }
 
 /**
@@ -285,52 +182,6 @@ export function seasonHasAired(season: RequestMediaSeason, now = new Date()): bo
   );
 }
 
-/** A season a new request can still ask for: not complete in the library, not already asked for. */
-export function seasonRequestable(season: RequestMediaSeason): boolean {
-  return season.availability !== "available" && !season.requested;
-}
-
-/**
- * The seasons a series request asks for unless the viewer changes them: every
- * aired season not yet in the library, as the server picks when given none.
- */
-export function defaultRequestSeasons(seasons: RequestMediaSeason[], now = new Date()): number[] {
-  return seasons
-    .filter((season) => seasonRequestable(season) && seasonHasAired(season, now))
-    .map((season) => season.season_number);
-}
-
-/**
- * The series' latest regular season: the newest one that has aired, or the
- * first announced one when none has. Null when that season can't be requested.
- */
-export function latestRequestSeason(
-  seasons: RequestMediaSeason[],
-  now = new Date(),
-): number | null {
-  const regular = seasons.filter((season) => season.season_number > 0);
-  const aired = regular.filter((season) => seasonHasAired(season, now));
-  const latest = aired.length
-    ? aired.reduce((a, b) => (b.season_number > a.season_number ? b : a))
-    : regular
-        .filter((season) => season.air_date)
-        .reduce<RequestMediaSeason | null>(
-          (a, b) => (a === null || b.season_number < a.season_number ? b : a),
-          null,
-        );
-  return latest && seasonRequestable(latest) ? latest.season_number : null;
-}
-
-/** The requestable regular seasons that haven't aired yet, announced or not. */
-export function upcomingRequestSeasons(seasons: RequestMediaSeason[], now = new Date()): number[] {
-  return seasons
-    .filter(
-      (season) =>
-        season.season_number > 0 && seasonRequestable(season) && !seasonHasAired(season, now),
-    )
-    .map((season) => season.season_number);
-}
-
 /** "2022 · 9 episodes", or "Not announced" before TMDB dates or fills the season. */
 export function formatRequestSeasonMeta(season: RequestMediaSeason): string {
   const parts: string[] = [];
@@ -346,42 +197,7 @@ export function formatRequestSeasonMeta(season: RequestMediaSeason): string {
   return parts.join(" · ") || t("web.requests.seasons.notAnnounced");
 }
 
-/**
- * "14 of 20 episodes in the library", counting the aired episodes of the
- * requested seasons; "" when none has aired by the library's dates.
- */
-export function formatSeasonProgress(progress: RequestSeasonProgress[]): string {
-  let aired = 0;
-  let have = 0;
-  for (const season of progress) {
-    aired += season.episodes_aired;
-    have += Math.min(season.episodes_available, season.episodes_aired);
-  }
-  if (aired === 0) return "";
-  return t("web.requests.status.seasonProgress", {
-    aired,
-    have: have,
-    aired_text: aired,
-  });
-}
-
-export function formatRequestDate(request: Pick<MediaRequest, "created_at">): string {
-  return formatDate(request.created_at, "medium");
-}
-
 export function tmdbImageURL(path?: string, size = "w342"): string | null {
   if (!path) return null;
   return `https://image.tmdb.org/t/p/${size}${path}`;
-}
-
-export function requestInputFromMediaResult(item: RequestMediaResult): CreateMediaRequestInput {
-  return {
-    media_type: item.media_type,
-    tmdb_id: item.tmdb_id,
-    title: item.title,
-    year: item.year || undefined,
-    overview: item.overview || undefined,
-    poster_path: item.poster_path || undefined,
-    backdrop_path: item.backdrop_path || undefined,
-  };
 }

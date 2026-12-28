@@ -43,6 +43,9 @@ func userEventScope(routes ...scopeRoute) []scopeRoute {
 	)
 }
 
+// A migrated request keeps its numeric ID. New requests have canonical UUIDs.
+const requestRecordID = `([0-9]+|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})`
+
 var apiKeyScopeRoutes = map[string][]scopeRoute{
 	// The user scopes. None lists playback, a stream, a download, a setting,
 	// household management or a credential, and GET /watch/{id} stays out
@@ -89,16 +92,14 @@ var apiKeyScopeRoutes = map[string][]scopeRoute{
 		scopeRoute{http.MethodPost, regexp.MustCompile(`^/api/v2/notifications/(read|read-all|[^/]+/read)$`)},
 	),
 	auth.ScopeRequests: userScope(
-		scopeRoute{http.MethodGet, regexp.MustCompile(`^/api/v2/requests/(mine|status|search|[0-9]+)$`)},
+		scopeRoute{http.MethodGet, regexp.MustCompile(`^/api/v2/requests/(mine|status|search|` + requestRecordID + `)$`)},
 		scopeRoute{http.MethodGet, regexp.MustCompile(`^/api/v2/requests/detail/[^/]+/[^/]+$`)},
 		scopeRoute{http.MethodGet, regexp.MustCompile(`^/api/v2/requests/discover(/(genres|networks|studios|[^/]+|rows/[^/]+|browse/(genre|network|studio)/[^/]+))?$`)},
-		scopeRoute{http.MethodPost, regexp.MustCompile(`^/api/v2/requests(/[0-9]+/cancel)?$`)},
+		scopeRoute{http.MethodPost, regexp.MustCompile(`^/api/v2/requests(/` + requestRecordID + `/cancel)?$`)},
 		scopeRoute{http.MethodDelete, regexp.MustCompile(`^/api/v2/requests/[0-9]+$`)},
 		scopeRoute{http.MethodPut, regexp.MustCompile(`^/api/v2/requests/follows/[^/]+/[^/]+$`)},
 		scopeRoute{http.MethodDelete, regexp.MustCompile(`^/api/v2/requests/follows/[^/]+/[^/]+$`)},
-		// Watchlisting a title that is not in the library can create,
-		// follow or withdraw a media request, so it belongs here and not to
-		// watch:write.
+		// Watchlisting a missing title can create or withdraw a request.
 		scopeRoute{http.MethodPut, regexp.MustCompile(`^/api/v2/watchlist/titles/[^/]+/[^/]+$`)},
 		scopeRoute{http.MethodDelete, regexp.MustCompile(`^/api/v2/watchlist/titles/[^/]+/[^/]+$`)},
 	),
@@ -127,9 +128,8 @@ var apiKeyScopeRoutes = map[string][]scopeRoute{
 	// storage keys, setting values or credentials stay off this list (item
 	// files, storage, settings, logs, API keys, audit, per-device setting
 	// values, node sessions, request integrations, settings and routes), and
-	// node rows are read through their summary. Host resources, download
-	// preparations and media requests withhold paths and failure text from
-	// scoped keys in their handlers.
+	// node rows are read through their summary. Host resources and download
+	// preparations withhold paths and failure text from scoped keys.
 	auth.ScopeAdminMonitorRead: {
 		{http.MethodGet, regexp.MustCompile(`^/api/v2/admin/sessions$`)},
 		{http.MethodGet, regexp.MustCompile(`^/api/v2/admin/sessions/capabilities$`)},
@@ -160,9 +160,7 @@ var apiKeyScopeRoutes = map[string][]scopeRoute{
 		{http.MethodGet, regexp.MustCompile(`^/api/v2/admin/server/status$`)},
 		{http.MethodGet, regexp.MustCompile(`^/api/v2/admin/catalog/(items|capabilities)$`)},
 		{http.MethodPost, regexp.MustCompile(`^/api/v2/admin/catalog/items/lookup$`)},
-		{http.MethodGet, regexp.MustCompile(`^/api/v2/admin/requests$`)},
-		{http.MethodGet, regexp.MustCompile(`^/api/v2/admin/requests/(counts|capabilities)$`)},
-		{http.MethodGet, regexp.MustCompile(`^/api/v2/admin/requests/[^/]+/(events|poster)$`)},
+		{http.MethodGet, regexp.MustCompile(`^/api/v2/admin/requests/capabilities$`)},
 		// Problem counts only: the queue carries reporters' words and
 		// tracker errors.
 		{http.MethodGet, regexp.MustCompile(`^/api/v2/admin/issues/counts$`)},

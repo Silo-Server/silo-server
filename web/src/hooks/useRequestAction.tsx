@@ -4,7 +4,6 @@ import { toast } from "sonner";
 import type { RequestSystemForm } from "@/api/requestSystem";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { RequestActionDialog } from "@/components/requests/RequestActionDialog";
-import { useResolveRequestSystem } from "@/hooks/queries/useRequestSystem";
 import { invalidateRequestSurfaces } from "@/hooks/queries/useRequests";
 import { useT } from "@/i18n";
 import {
@@ -21,17 +20,11 @@ import {
 } from "@/lib/requestForm";
 import { actionText } from "@/lib/requestSystem";
 
-type CreateTarget = Extract<RequestActionTarget, { type: "create" }>;
 type RecordTarget = Extract<RequestActionTarget, { type: "record" }>;
 
 export interface RequestActionControls {
   /** Starts an action of a request run by a plugin, or a new request for a title. */
   start: (target: RequestActionTarget) => void;
-  /**
-   * Requests a title with whichever system runs requests: the plugin's form
-   * when one does, else `builtIn`. Safe to call before the status is known.
-   */
-  request: (target: CreateTarget, builtIn: () => void) => void;
   /** Whether this target waits for an answer outside the dialog. */
   isPending: (target: RequestActionTarget) => boolean;
   /** Some action does; the others wait for it. */
@@ -64,7 +57,6 @@ export function useRequestAction({
 } = {}): RequestActionControls {
   const t = useT();
   const queryClient = useQueryClient();
-  const resolveSystem = useResolveRequestSystem();
   const [sender] = useState(() => new RequestActionSender());
   const [pendingKey, setPendingKey] = useState<string | null>(null);
   const busy = useRef(false);
@@ -195,16 +187,6 @@ export function useRequestAction({
     [begin, run],
   );
 
-  const request = useCallback(
-    (target: CreateTarget, builtIn: () => void) => {
-      void run(requestTargetKey(target), async () => {
-        if (await resolveSystem()) await begin(target);
-        else builtIn();
-      });
-    },
-    [begin, resolveSystem, run],
-  );
-
   const isPending = useCallback(
     (target: RequestActionTarget) => pendingKey === requestTargetKey(target),
     [pendingKey],
@@ -250,5 +232,5 @@ export function useRequestAction({
     </>
   );
 
-  return { start, request, isPending, isBusy: pendingKey !== null, dialog };
+  return { start, isPending, isBusy: pendingKey !== null, dialog };
 }

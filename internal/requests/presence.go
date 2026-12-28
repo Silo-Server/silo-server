@@ -16,9 +16,8 @@ type PresenceCandidate struct {
 }
 
 type PresenceMatch struct {
-	Available       bool
-	ContentID       string
-	MatchedProvider string
+	Available bool
+	ContentID string
 }
 
 type PresenceResolver interface {
@@ -119,9 +118,8 @@ func (p *CatalogPresence) Lookup(ctx context.Context, mediaType MediaType, candi
 			continue
 		}
 		out[id] = PresenceMatch{
-			Available:       true,
-			ContentID:       row.MediaID,
-			MatchedProvider: row.MatchedProvider,
+			Available: true,
+			ContentID: row.MediaID,
 		}
 		if row.MatchedProvider != "tmdb" && p.tmdbBackfill != nil && presenceBackfillAllowed(ctx) {
 			if err := p.tmdbBackfill.AttachTMDBID(ctx, row.MediaID, string(mediaType), id); err != nil {
@@ -137,20 +135,15 @@ func (p *CatalogPresence) Lookup(ctx context.Context, mediaType MediaType, candi
 	return out, nil
 }
 
-func (p *CatalogPresence) LookupTMDB(ctx context.Context, mediaType MediaType, tmdbIDs []int) (map[int]bool, error) {
-	candidates := make([]PresenceCandidate, 0, len(tmdbIDs))
-	for _, id := range tmdbIDs {
-		if id > 0 {
-			candidates = append(candidates, PresenceCandidate{TMDBID: id})
-		}
-	}
-	matches, err := p.Lookup(ctx, mediaType, candidates)
-	if err != nil {
-		return nil, err
-	}
-	out := map[int]bool{}
-	for id, match := range matches {
-		out[id] = match.Available
-	}
-	return out, nil
+type skipPresenceBackfillKey struct{}
+
+// withoutPresenceBackfill marks a read whose presence lookups must not write
+// the TMDB ID they matched by another ID, for example when viewing a season.
+func withoutPresenceBackfill(ctx context.Context) context.Context {
+	return context.WithValue(ctx, skipPresenceBackfillKey{}, true)
+}
+
+func presenceBackfillAllowed(ctx context.Context) bool {
+	skip, _ := ctx.Value(skipPresenceBackfillKey{}).(bool)
+	return !skip
 }

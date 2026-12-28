@@ -149,7 +149,7 @@ func (s *Service) BrowseStudio(ctx context.Context, viewer Viewer, slug, sort st
 	if err != nil {
 		return nil, err
 	}
-	enriched, err := s.enrichPageWithCeiling(ctx, viewer, tmdbPage, ceiling)
+	enriched, err := s.enrichPageWithCeiling(ctx, tmdbPage, ceiling)
 	if err != nil {
 		return nil, err
 	}
@@ -194,7 +194,7 @@ func (s *Service) BrowseNetwork(ctx context.Context, viewer Viewer, slug, sort s
 	if err != nil {
 		return nil, err
 	}
-	enriched, err := s.enrichPageWithCeiling(ctx, viewer, tmdbPage, ceiling)
+	enriched, err := s.enrichPageWithCeiling(ctx, tmdbPage, ceiling)
 	if err != nil {
 		return nil, err
 	}
@@ -260,7 +260,7 @@ func (s *Service) BrowseGenre(ctx context.Context, viewer Viewer, slug string, r
 	if err != nil {
 		return nil, err
 	}
-	enriched, err := s.enrichPageWithCeiling(ctx, viewer, tmdbPage, ceiling)
+	enriched, err := s.enrichPageWithCeiling(ctx, tmdbPage, ceiling)
 	if err != nil {
 		return nil, err
 	}

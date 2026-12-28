@@ -544,11 +544,9 @@ type Dependencies struct {
 	ProfileSections ProfileSectionService
 	// AdminProfileSections reads and writes any account's profile page
 	// layouts for an administrator (*handlers.SectionHandler).
-	AdminProfileSections AdminProfileSectionService
-	// Requests serves media requests and the discovery surface
-	// (*requests.Service).
+	AdminProfileSections    AdminProfileSectionService
 	AdminSubtitleInspection AdminSubtitleInspectionService
-	AdminRequests           handlers.RequestService
+	AdminRequests           AdminRequestService
 	RequestPermissions      RequestPermissionService
 	RequestSystem           RequestSystemService
 	RequestSystemSettings   RequestSystemSettingsService
@@ -1307,8 +1305,7 @@ type RecommendationService interface {
 	WatchTonightCards(ctx context.Context, userID int, profileID string, filter mediacatalog.AccessFilter, mode string, genres []string, excludeIDs map[string]struct{}, limit int) (handlers.WatchTonightCardsView, error)
 }
 
-// MediaRequestService is the slice of *requests.Service (the v1
-// handlers.RequestService) the profile-facing request operations use.
+// MediaRequestService adapts request records for clients using /requests.
 type MediaRequestService interface {
 	Search(ctx context.Context, viewer mediarequests.Viewer, query string, mediaType mediarequests.MediaType, page int) (*mediarequests.MediaPage, error)
 	DiscoverRows(ctx context.Context, viewer mediarequests.Viewer) (*mediarequests.DiscoverLayoutPage, error)

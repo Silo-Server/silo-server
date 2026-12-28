@@ -3,8 +3,7 @@
 // which record; Silo decides who hears it and on which channels.
 //
 // The headline of a notice comes from its type, so each client shows it in
-// the reader's language, as for the built-in request system. The plugin's own
-// text is shown as it was written.
+// the reader's language. The plugin's text is shown as written.
 package notices
 
 import (
@@ -28,11 +27,6 @@ import (
 	"github.com/Silo-Server/silo-server/internal/requestsystem"
 	"github.com/Silo-Server/silo-server/internal/requestsystem/library"
 )
-
-// DeliveryTypeRequestUpdate is a notice no type of the built-in request system
-// covers: one for approvers, or that a request failed. Clients that do not
-// know it show their generic notification.
-const DeliveryTypeRequestUpdate = "request.update"
 
 const (
 	audienceApprovers = "approvers"
@@ -85,14 +79,15 @@ type record struct {
 }
 
 // flags are the reason_flags of a notice. They use the names of
-// notifications.RequestFlags where they mean the same, without its
-// request_id: that names a request of the built-in system, of which a profile
-// gets each type once.
+// notifications.RequestFlags. A plugin can send more than one notice of a
+// kind per record, each with a different dedupe key.
 type flags struct {
 	RecordID  string `json:"record_id"`
 	DedupeKey string `json:"dedupe_key"`
 	Kind      string `json:"kind"`
-	Message   string `json:"message"`
+	Message   string `json:"message,omitempty"`
+	Follower  bool   `json:"follower,omitempty"`
+	Approvers bool   `json:"-"`
 	MediaType string `json:"media_type"`
 	TMDBID    int    `json:"tmdb_id,omitempty"`
 	Title     string `json:"title,omitempty"`
@@ -102,8 +97,9 @@ type flags struct {
 }
 
 // NotifyRequest tells the requester, or everyone who may approve, about a
-// record. Each person is told once for each record and dedupe key, however
-// often the plugin asks and whatever happened to the first notice since.
+// record. Followers hear only that the title arrived. Each person is told
+// once for each record and dedupe key, however often the plugin asks and
+// whatever happened to the first notice since.
 //
 // Someone who has notifications off, is blocked from requests, or has a rating
 // limit the title is over is left out. That a title is available is told only
@@ -128,31 +124,71 @@ func (n *Notifier) NotifyRequest(ctx context.Context, owner requestsystem.Owner,
 		return fmt.Errorf("reading the record of a notice: %w", err)
 	}
 
+	said := flags{
+		RecordID: about.id, DedupeKey: req.GetDedupeKey(), Kind: req.GetKind(), Message: req.GetText(),
+		Title: about.title.GetName(), Year: about.title.GetYear(), Approvers: req.GetAudience() == audienceApprovers,
+	}
 	recipients := []requestsystem.Person{about.person}
-	if req.GetAudience() == audienceApprovers {
+	if said.Approvers {
 		if recipients, err = n.people.Approvers(ctx, owner, about.title.GetMediaType()); err != nil {
 			return fmt.Errorf("listing who may approve a request: %w", err)
 		}
-		if req.GetKind() == kindSubmitted {
+		if said.Kind == kindSubmitted {
 			// They know: it is theirs.
 			recipients = slices.DeleteFunc(slices.Clone(recipients), func(p requestsystem.Person) bool { return p == about.person })
 		}
-	} else if blocked, err := n.blocked(ctx, owner, about); err != nil || blocked {
-		return err
 	}
 	var errs []error
 	for _, person := range recipients {
-		if err := n.tell(ctx, person, about, req); err != nil {
+		if err := n.tell(ctx, owner, person, about, said); err != nil {
+			errs = append(errs, err)
+		}
+	}
+	if !said.Approvers && said.Kind == kindAvailable && requestsystem.LooksUp(about.title.GetMediaType()) {
+		if err := n.tellFollowers(ctx, owner, about); err != nil {
 			errs = append(errs, err)
 		}
 	}
 	return errors.Join(errs...)
 }
 
-func (n *Notifier) blocked(ctx context.Context, owner requestsystem.Owner, about record) (bool, error) {
+// A follow covers the title, even when a plugin reports multiple versions.
+// Only its opaque ID goes into the inbox. Keep the original record ID for
+// internal delivery accounting and use a fixed key independent of the plugin.
+func (n *Notifier) tellFollowers(ctx context.Context, owner requestsystem.Owner, about record) error {
+	rows, err := n.pool.Query(ctx, `
+		SELECT f.user_id, f.profile_id, f.id::text
+		FROM request_system_follows f JOIN request_system_records r ON r.id = f.record_id
+		WHERE f.record_id = $1 AND r.phase NOT IN ('ended','removed')`, about.id)
+	if err != nil {
+		return fmt.Errorf("listing request followers: %w", err)
+	}
+	type follower struct {
+		UserID        int
+		ProfileID, ID string
+	}
+	followers, err := pgx.CollectRows(rows, pgx.RowToStructByPos[follower])
+	if err != nil {
+		return err
+	}
+	var errs []error
+	for _, f := range followers {
+		person := requestsystem.Person{AccountID: f.UserID, ProfileID: f.ProfileID}
+		if person == about.person {
+			continue
+		}
+		notice := flags{RecordID: f.ID, Kind: kindAvailable, Follower: true, DedupeKey: "follow:" + f.ID}
+		if err := n.tell(ctx, owner, person, about, notice); err != nil {
+			errs = append(errs, err)
+		}
+	}
+	return errors.Join(errs...)
+}
+
+func (n *Notifier) blocked(ctx context.Context, owner requestsystem.Owner, person requestsystem.Person, mediaType string) (bool, error) {
 	var grants map[string]requestsystem.Grant
 	err := pgx.BeginTxFunc(ctx, n.pool, pgx.TxOptions{AccessMode: pgx.ReadOnly}, func(tx pgx.Tx) (err error) {
-		grants, err = n.people.ResolveGrants(ctx, tx, owner, about.person, about.title.GetMediaType())
+		grants, err = n.people.ResolveGrants(ctx, tx, owner, person, mediaType)
 		return err
 	})
 	if err != nil {
@@ -163,18 +199,23 @@ func (n *Notifier) blocked(ctx context.Context, owner requestsystem.Owner, about
 }
 
 // tell gives one person the notice, unless they had it or are left out.
-func (n *Notifier) tell(ctx context.Context, person requestsystem.Person, about record, req *pluginv1.NotifyRequestRequest) error {
+func (n *Notifier) tell(ctx context.Context, owner requestsystem.Owner, person requestsystem.Person, about record, said flags) error {
 	var told bool
 	if err := n.pool.QueryRow(ctx, `
 		SELECT EXISTS (SELECT 1 FROM request_system_notices WHERE record_id = $1 AND dedupe_key = $2 AND user_id = $3 AND profile_id = $4)`,
-		about.id, req.GetDedupeKey(), person.AccountID, person.ProfileID).Scan(&told); err != nil || told {
+		about.id, said.DedupeKey, person.AccountID, person.ProfileID).Scan(&told); err != nil || told {
 		return err
+	}
+	if !said.Approvers {
+		if blocked, err := n.blocked(ctx, owner, person, about.title.GetMediaType()); err != nil || blocked {
+			return err
+		}
 	}
 	preferences, err := n.system.Preferences.Get(ctx, person.AccountID, person.ProfileID)
 	if err != nil || !preferences.Enabled {
 		return err
 	}
-	delivery, err := n.delivery(ctx, person, about, req)
+	delivery, err := n.delivery(ctx, person, about, said)
 	if err != nil || delivery == nil {
 		return err
 	}
@@ -192,7 +233,7 @@ func (n *Notifier) tell(ctx context.Context, person requestsystem.Person, about 
 		if err := n.pool.QueryRow(ctx, `
 			SELECT EXISTS (SELECT 1 FROM notification_deliveries WHERE user_id = $1 AND profile_id = $2
 				AND reason_flags ? 'record_id' AND reason_flags ->> 'record_id' = $3 AND reason_flags ->> 'dedupe_key' = $4)`,
-			person.AccountID, person.ProfileID, about.id, req.GetDedupeKey()).Scan(&told); err != nil {
+			person.AccountID, person.ProfileID, said.RecordID, said.DedupeKey).Scan(&told); err != nil {
 			return fmt.Errorf("looking for a request notice: %w", err)
 		}
 		if !told {
@@ -201,7 +242,7 @@ func (n *Notifier) tell(ctx context.Context, person requestsystem.Person, about 
 	}
 	_, err = n.pool.Exec(ctx, `
 		INSERT INTO request_system_notices (record_id, dedupe_key, user_id, profile_id) VALUES ($1, $2, $3, $4)
-		ON CONFLICT DO NOTHING`, about.id, req.GetDedupeKey(), person.AccountID, person.ProfileID)
+		ON CONFLICT DO NOTHING`, about.id, said.DedupeKey, person.AccountID, person.ProfileID)
 	if pgErr, ok := errors.AsType[*pgconn.PgError](err); ok && pgErr.Code == "23503" {
 		return nil // the record was deleted meanwhile
 	}
@@ -212,15 +253,15 @@ func (n *Notifier) tell(ctx context.Context, person requestsystem.Person, about 
 }
 
 // delivery is the notice for one person, or nil when they are to be left out.
-func (n *Notifier) delivery(ctx context.Context, person requestsystem.Person, about record, req *pluginv1.NotifyRequestRequest) (*notifications.Delivery, error) {
+func (n *Notifier) delivery(ctx context.Context, person requestsystem.Person, about record, said flags) (*notifications.Delivery, error) {
 	scope, err := library.ScopeOf(ctx, n.pool, n.scopes, person)
 	if err != nil || scope == nil {
 		return nil, err
 	}
 	out := &notifications.Delivery{
-		ID: ulid.Make().String(), UserID: person.AccountID, ProfileID: person.ProfileID, Type: DeliveryTypeRequestUpdate,
+		ID: ulid.Make().String(), UserID: person.AccountID, ProfileID: person.ProfileID, Type: notifications.DeliveryTypeRequestUpdate,
 	}
-	if req.GetKind() == kindAvailable && library.Tracked(about.title.GetMediaType()) {
+	if said.Kind == kindAvailable && library.Tracked(about.title.GetMediaType()) {
 		item, err := library.FindFor(ctx, n.pool, about.title, scope)
 		if err != nil || item == "" {
 			return nil, err
@@ -231,16 +272,13 @@ func (n *Notifier) delivery(ctx context.Context, person requestsystem.Person, ab
 			return nil, err
 		}
 	}
-	said := flags{
-		RecordID: about.id, DedupeKey: req.GetDedupeKey(), Kind: req.GetKind(), Message: req.GetText(),
-		MediaType: about.title.GetMediaType(), Title: about.title.GetName(), Year: about.title.GetYear(),
-	}
+	said.MediaType = about.title.GetMediaType()
 	if requestsystem.LooksUp(said.MediaType) {
 		said.TMDBID, _ = strconv.Atoi(about.title.GetExternalIds()["tmdb"])
 	}
-	if req.GetAudience() != audienceApprovers {
+	if !said.Approvers {
 		// The types existing clients know speak to the requester.
-		switch req.GetKind() {
+		switch said.Kind {
 		case kindApproved:
 			out.Type = notifications.DeliveryTypeRequestApproved
 		case kindDeclined:

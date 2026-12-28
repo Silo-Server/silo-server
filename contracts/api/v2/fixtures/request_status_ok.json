@@ -1,15 +1,15 @@
 {
-  "revision": "e4c71a296c2a0ebb2a1bb4ac60ea47b3a1b10c7287b3f49195a62b79cbaebb4e",
+  "revision": "56b4164cd474558c09caf1fd83b81cf83eeef1f99e173b6d99bc8f91a093261f",
   "state": "available",
   "allowed": true,
   "requests_enabled": true,
   "rating_restrictions_enforced": true,
   "follow_supported": true,
-  "season_requests_supported": true,
+  "season_requests_supported": false,
   "missing_seasons_requestable": false,
-  "download_progress_supported": true,
+  "download_progress_supported": false,
   "watchlist_titles_supported": false,
   "watchlist_requests": false,
   "discover_rows_supported": true,
-  "remove_failed_supported": true
+  "remove_failed_supported": false
 }

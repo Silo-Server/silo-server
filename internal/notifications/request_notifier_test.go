@@ -1,25 +1,17 @@
 package notifications
 
 import (
-	"log/slog"
 	"slices"
 	"strings"
 	"testing"
 
-	"github.com/Silo-Server/silo-server/internal/requests"
+	pluginv1 "github.com/Silo-Server/silo-plugin-sdk/pkg/pluginproto/silo/plugin/v1"
+	"github.com/jackc/pgx/v5"
+	"github.com/oklog/ulid/v2"
 )
 
-func fulfilledRequest(followers ...requests.Follower) requests.Request {
-	return requests.Request{
-		ID: "req-1", MediaType: requests.MediaTypeMovie, TMDBID: 949, Title: "Heat",
-		RequestedByUserID: 1, RequestedByProfileID: "requester", Followers: followers,
-	}
-}
-
-// Two accounts' legacy "default" profiles, one the requester and one a
-// follower, each get exactly one request.fulfilled delivery, on their own
-// account, and only their own account's devices are pushed. A second pass is
-// deduped per account.
+// Each account's "default" profile gets its own plugin notice and push,
+// even when the two share an ID and the plugin retries.
 func TestNotifyFulfilledDeliversOncePerAccountForSharedProfileID(t *testing.T) {
 	p := inboxPageDB(t)
 	ctx := t.Context()
@@ -37,65 +29,35 @@ func TestNotifyFulfilledDeliversOncePerAccountForSharedProfileID(t *testing.T) {
 		t.Fatalf("create push tables: %v", err)
 	}
 	catalogItem := seedAccessCatalog(t, p).series
-	system := &System{
-		pool:           p,
-		Settings:       NewSettings(mapSettingReader{SettingApplePushDeliveryEnabled: "true"}),
-		Deliveries:     NewDeliveryRepository(p),
-		Preferences:    NewPreferencesRepository(p),
-		pushDeviceRepo: NewPushDeviceRepository(p),
-		dispatcher:     NewMultiDispatcher(),
-		scopes:         scopeByProfile{"default": {}},
-		logger:         slog.New(slog.DiscardHandler),
-	}
-	notifier := NewRequestFulfillmentNotifier(system)
-	req := fulfilledRequest(requests.Follower{UserID: 2, ProfileID: "default"})
-	req.RequestedByProfileID = "default"
-
+	system := newAccessSystem(p, scopeByProfile{"default": {}})
+	system.Settings = NewSettings(mapSettingReader{SettingApplePushDeliveryEnabled: "true"})
+	system.pushDeviceRepo = NewPushDeviceRepository(p)
 	for range 2 {
-		if err := notifier.NotifyFulfilled(ctx, req, catalogItem); err != nil {
-			t.Fatalf("NotifyFulfilled: %v", err)
+		for _, user := range []int{1, 2} {
+			_, err := system.DispatchOperational(ctx, Delivery{
+				ID: ulid.Make().String(), UserID: user, ProfileID: "default", SeriesID: &catalogItem,
+				Type:        DeliveryTypeRequestFulfilled,
+				ReasonFlags: []byte(`{"record_id":"r1","dedupe_key":"available"}`),
+			}, OperationalDispatch{})
+			if err != nil {
+				t.Fatal(err)
+			}
 		}
 	}
 
 	rows, err := p.Query(ctx, `
-		SELECT d.id, d.user_id, d.reason_flags, a.push_device_id
+		SELECT d.user_id::text || '/' || coalesce(a.push_device_id,'')
 		FROM notification_deliveries d
 		LEFT JOIN push_delivery_attempts a ON a.notification_delivery_id = d.id
 		WHERE d.type = $1
 		ORDER BY d.user_id, a.push_device_id`, DeliveryTypeRequestFulfilled)
 	if err != nil {
-		t.Fatalf("query deliveries: %v", err)
+		t.Fatal(err)
 	}
-	type got struct {
-		userID   int
-		follower bool
-		device   *string
-	}
-	var out []got
-	for rows.Next() {
-		var id string
-		var row got
-		var flags []byte
-		if err := rows.Scan(&id, &row.userID, &flags, &row.device); err != nil {
-			t.Fatalf("scan delivery: %v", err)
-		}
-		row.follower = parseRequestFlags(flags).Follower
-		out = append(out, row)
-	}
-	if err := rows.Err(); err != nil {
-		t.Fatalf("read deliveries: %v", err)
-	}
-	if len(out) != 2 {
-		t.Fatalf("deliveries with push attempts = %+v, want one per account", out)
-	}
-	for i, want := range []struct {
-		userID   int
-		follower bool
-		device   string
-	}{{1, false, "device-account-1"}, {2, true, "device-account-2"}} {
-		if out[i].userID != want.userID || out[i].follower != want.follower || out[i].device == nil || *out[i].device != want.device {
-			t.Fatalf("delivery %d = {user %d follower %v device %v}, want %+v", i, out[i].userID, out[i].follower, out[i].device, want)
-		}
+	got, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	want := []string{"1/device-account-1", "2/device-account-2"}
+	if err != nil || !slices.Equal(got, want) {
+		t.Fatalf("deliveries with push attempts = %v, %v; want %v", got, err, want)
 	}
 }
 
@@ -120,6 +82,33 @@ func TestRequestPluginNoticeText(t *testing.T) {
 		if n := slices.IndexFunc(embed.Fields, func(f discordEmbedField) bool { return f.Name == "Details" }); n < 0 ||
 			!strings.Contains(embed.Fields[n].Value, `\[Click\](https\://`) {
 			t.Errorf("%s: embed fields = %+v", row.Type, embed.Fields)
+		}
+	}
+}
+
+// Server-channel broadcasts follow committed transitions. A progress write
+// or a previously delivered title returning to the library is not a new event.
+func TestRequestChannelEvents(t *testing.T) {
+	pending := &pluginv1.RequestRecord{Phase: pluginv1.RequestPhase_REQUEST_PHASE_WAITING, Approval: pluginv1.RequestApproval_REQUEST_APPROVAL_PENDING}
+	auto := &pluginv1.RequestRecord{Phase: pluginv1.RequestPhase_REQUEST_PHASE_WAITING, Approval: pluginv1.RequestApproval_REQUEST_APPROVAL_NOT_NEEDED}
+	approved := &pluginv1.RequestRecord{Phase: pluginv1.RequestPhase_REQUEST_PHASE_WORKING, Approval: pluginv1.RequestApproval_REQUEST_APPROVAL_GRANTED}
+	declined := &pluginv1.RequestRecord{Phase: pluginv1.RequestPhase_REQUEST_PHASE_ENDED, Approval: pluginv1.RequestApproval_REQUEST_APPROVAL_DECLINED}
+	done := &pluginv1.RequestRecord{Phase: pluginv1.RequestPhase_REQUEST_PHASE_DONE, Approval: pluginv1.RequestApproval_REQUEST_APPROVAL_NOT_NEEDED}
+	removed := &pluginv1.RequestRecord{Phase: pluginv1.RequestPhase_REQUEST_PHASE_REMOVED, Approval: pluginv1.RequestApproval_REQUEST_APPROVAL_NOT_NEEDED}
+	for _, tc := range []struct {
+		before, after *pluginv1.RequestRecord
+		want          []string
+	}{
+		{nil, pending, []string{"request.submitted"}},
+		{nil, auto, []string{"request.submitted", "request.approved"}},
+		{pending, approved, []string{"request.approved"}},
+		{pending, declined, []string{"request.declined"}},
+		{approved, approved, nil},
+		{pending, done, []string{"request.fulfilled"}},
+		{removed, done, nil},
+	} {
+		if got := requestChannelEvents(tc.before, tc.after); !slices.Equal(got, tc.want) {
+			t.Errorf("from %v to %v: got %v want %v", tc.before, tc.after, got, tc.want)
 		}
 	}
 }

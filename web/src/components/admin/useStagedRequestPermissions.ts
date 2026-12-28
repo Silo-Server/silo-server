@@ -57,8 +57,7 @@ function countChanges(draft: PermissionDrafts, base: PermissionDrafts): number {
 
 /**
  * A staged edit of the server's or a group's request permissions, saved with
- * the rest of its page. `system` is undefined while the built-in system runs:
- * nothing is read then, and there is nothing to show.
+ * the rest of its page. Read only after the active plugin is known.
  */
 export function useStagedRequestPermissions(
   system: RequestSystemRef | undefined,

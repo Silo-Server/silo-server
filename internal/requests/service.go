@@ -2,22 +2,16 @@ package requests
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"log/slog"
 	"maps"
 	"slices"
 	"strings"
-	"sync"
 	"time"
-	"unicode/utf8"
 
 	"golang.org/x/sync/errgroup"
-	"google.golang.org/grpc/codes"
-	"google.golang.org/grpc/status"
 
 	"github.com/Silo-Server/silo-server/internal/access"
-	"github.com/Silo-Server/silo-server/internal/idgen"
 	"github.com/Silo-Server/silo-server/internal/metadata/tmdb"
 	"github.com/Silo-Server/silo-server/internal/requests/discoverrows"
 	"github.com/Silo-Server/silo-server/internal/userstore"
@@ -56,26 +50,10 @@ const externalIDHydrationConcurrency = 4
 
 const certificationHydrationConcurrency = 8
 
-type EntitlementResolver interface {
-	// MaxPlaybackQuality returns the requester's effective playback-quality
-	// ceiling (already combining account- and profile-level caps). Empty string
-	// means "no cap".
-	MaxPlaybackQuality(ctx context.Context, userID int, profileID string) (string, error)
-}
-
-// ContentRatingResolver resolves the viewer's effective parental rating
-// ceiling. Detected by type assertion on the service's EntitlementResolver so
-// existing EntitlementResolver fakes keep compiling.
 type ContentRatingResolver interface {
 	// MaxContentRating returns the profile's content-rating ceiling. Empty
 	// string means "no ceiling".
 	MaxContentRating(ctx context.Context, userID int, profileID string) (string, error)
-}
-
-// RequesterIdentityResolver resolves a requesting user id into the identity a
-// per-user request_router plugin needs (e.g. Seerr attribution by email).
-type RequesterIdentityResolver interface {
-	ResolveRequester(ctx context.Context, userID int) (email, username string, err error)
 }
 
 // TVDBIDResolver finds a series' TVDB ID from its other IDs when TMDB has no
@@ -90,21 +68,17 @@ type Service struct {
 	tmdb              TMDBClient
 	animeIndex        AnimeIndex
 	presence          PresenceResolver
-	router            RequestRouterProvider
-	entitlements      EntitlementResolver
+	entitlements      ContentRatingResolver
 	groupProvider     access.GroupPolicyProvider
 	users             access.UserRepository
 	profiles          userstore.UserStoreProvider
-	requesterIdentity RequesterIdentityResolver
 	tvdbResolver      TVDBIDResolver
-	notifier          FulfillmentNotifier
-	lifecycle         LifecycleNotifier
 	watchlistPref     WatchlistPreference
 	titleObserver     TitleObserver
 	discoverSnapshots DiscoverSnapshots
 	discoverRefresher DiscoverListRefresher
-	usageElsewhere    UsageElsewhere
-	seasonsElsewhere  func(context.Context) (supported, active bool, err error)
+	usage             func(context.Context, int, int) (int, error)
+	pluginSupport     func(context.Context) (seasons, follows bool, err error)
 	Now               func() time.Time
 }
 
@@ -133,9 +107,7 @@ func NewService(store Store, tmdbClient TMDBClient, presence PresenceResolver) *
 	}
 }
 
-func (s *Service) SetRouterProvider(p RequestRouterProvider) { s.router = p }
-
-func (s *Service) SetEntitlementResolver(r EntitlementResolver) { s.entitlements = r }
+func (s *Service) SetEntitlementResolver(r ContentRatingResolver) { s.entitlements = r }
 
 func (s *Service) SetGroupPolicyProvider(p access.GroupPolicyProvider) { s.groupProvider = p }
 
@@ -147,73 +119,33 @@ func (s *Service) SetUserRepository(users access.UserRepository) { s.users = use
 // applies on top of the account's switch. Without it no profile is blocked.
 func (s *Service) SetProfileStores(stores userstore.UserStoreProvider) { s.profiles = stores }
 
-// UsageElsewhere counts what an account requested in the last days from the
-// system that takes requests instead of this one. ok is false while this one
-// takes them.
-type UsageElsewhere func(ctx context.Context, userID, days int) (used int, ok bool, err error)
+// SetUsage supplies the active plugin's count for account usage reports.
+func (s *Service) SetUsage(count func(context.Context, int, int) (int, error)) { s.usage = count }
 
-// SetUsageElsewhere makes an account's usage follow the system that takes its
-// requests. Whether that system's limit leaves room for a title is for its
-// caller to say.
-func (s *Service) SetUsageElsewhere(count UsageElsewhere) { s.usageElsewhere = count }
-
-// SetSeasonsElsewhere lets the active request system report its own season support.
-func (s *Service) SetSeasonsElsewhere(check func(context.Context) (supported, active bool, err error)) {
-	s.seasonsElsewhere = check
+// SetPluginSupport reads both flags from one selection, so a plugin
+// switch cannot give a client a mix of two plugins' capabilities.
+func (s *Service) SetPluginSupport(check func(context.Context) (seasons, follows bool, err error)) {
+	s.pluginSupport = check
 }
 
-func (s *Service) SetRequesterIdentityResolver(r RequesterIdentityResolver) {
-	s.requesterIdentity = r
+func (s *Service) moreSeasonsRequestable(ctx context.Context) (bool, error) {
+	if s.pluginSupport == nil {
+		return false, nil
+	}
+	seasons, _, err := s.pluginSupport(ctx)
+	return seasons, err
 }
 
 // SetTVDBIDResolver wires the metadata-provider fallback used when TMDB has no
 // TVDB ID for a requested series.
 func (s *Service) SetTVDBIDResolver(r TVDBIDResolver) { s.tvdbResolver = r }
 
-// populateRequesterIdentity fills req.RequesterEmail/Username from the resolver.
-// Nil resolver or any error leaves them empty (the plugin then behaves as admin).
-func (s *Service) populateRequesterIdentity(ctx context.Context, req *Request) {
-	if s.requesterIdentity == nil || req.RequestedByUserID <= 0 {
-		return
-	}
-	email, username, err := s.requesterIdentity.ResolveRequester(ctx, req.RequestedByUserID)
-	if err != nil {
-		slog.WarnContext(ctx, "requests: requester identity resolve failed; attributing to admin", "component", "requests", "user_id", req.RequestedByUserID, "error", err)
-		return
-	}
-	req.RequesterEmail, req.RequesterUsername = email, username
-}
-
-// requesterCeiling resolves the requester's playback quality ceiling. resolved
-// is false when the lookup failed and the HD-only fail-safe was used instead.
-func (s *Service) requesterCeiling(ctx context.Context, userID int, profileID string) (ceiling string, resolved bool) {
-	if s.entitlements == nil {
-		return "", true // no resolver -> unlimited (1080p baseline still applies)
-	}
-	q, err := s.entitlements.MaxPlaybackQuality(ctx, userID, profileID)
-	if err != nil {
-		return access.PlaybackQualityStandard, false // fail safe: HD only
-	}
-	return q, true
-}
-
-// viewerContentCeiling resolves the viewer's parental rating ceiling. Empty
-// string means unrestricted. Unlike the quality ceiling this is a safety
-// filter, so a resolver error propagates instead of degrading: silently
-// treating a failed lookup as "unrestricted" would leak adult content to a
-// kid profile, and treating it as "restricted" would render every carousel
-// empty with no visible cause.
-//
-// access.unrated_content does not apply here. It governs titles already in
-// the library; a TMDB title with no US certification stays hidden from a
-// ceilinged profile, which is also all the certification.lte push-down can
-// express.
+// Propagate lookup errors. Treating them as an unrestricted rating could leak adult content.
 func (s *Service) viewerContentCeiling(ctx context.Context, viewer Viewer) (string, error) {
-	resolver, ok := s.entitlements.(ContentRatingResolver)
-	if !ok {
+	if s.entitlements == nil {
 		return "", nil
 	}
-	return resolver.MaxContentRating(ctx, viewer.UserID, viewer.ProfileID)
+	return s.entitlements.MaxContentRating(ctx, viewer.UserID, viewer.ProfileID)
 }
 
 type certKey struct {
@@ -355,260 +287,6 @@ func (s *Service) filterPageByCeiling(ctx context.Context, raw *tmdb.MediaPage, 
 	return &filtered, nil
 }
 
-// allowedQualities returns the qualities a request may receive: 1080p always,
-// plus 2160p when force-dual is on or the requester's entitlement ceiling allows 4K.
-// allowedQualities returns the qualities the request should be fulfilled in.
-// resolved is false when the requester's entitlement could not be looked up,
-// so the answer is the HD-only fail-safe rather than the real policy.
-func (s *Service) allowedQualities(ctx context.Context, req Request, settings Settings) (qualities []Quality, resolved bool) {
-	out := []Quality{Quality1080p}
-	ceiling, resolved := s.requesterCeiling(ctx, req.RequestedByUserID, req.RequestedByProfileID)
-	// QualityAllowed treats an empty ceiling as "no cap" (the "Any" preset), so a
-	// requester with unlimited playback quality correctly gets 4K. A raw
-	// CompareQuality would rank "" as the LOWEST quality and wrongly drop 4K.
-	if settings.ForceDualQuality || access.QualityAllowed(access.PlaybackQuality4K, ceiling) {
-		out = append(out, Quality2160p)
-	}
-	return out, resolved
-}
-
-// fulfillContext caches the global fulfillment inputs for one reconcile cycle
-// (or a single Approve/Retry) so integrations and settings are fetched once
-// instead of per request. API keys need no cache here: the repository decrypts
-// api_key_ref on read, so Integration.APIKeyRef already holds the literal key.
-type fulfillContext struct {
-	integrations []Integration
-	settings     Settings
-	routes       []Route
-	// standard holds where Standard routing sends each media type, when
-	// Standard is on and the servers allow it.
-	standard []StandardDestination
-	// standardOn is set when Standard routing is in effect.
-	standardOn bool
-
-	// mu guards features, which caches the features each router capability
-	// declares (see routerFeatures).
-	mu       sync.Mutex
-	features map[routerCapabilityKey]RouterFeatures
-}
-
-// routesFor returns the media type's routing rules; none means the router
-// plugin routes the media type itself. Under Standard the rules are paused
-// and the media type's one server decides.
-func (fc *fulfillContext) routesFor(mediaType MediaType) []Route {
-	if fc.standardOn {
-		return standardRoutes(fc.integrations, fc.standard, mediaType)
-	}
-	var out []Route
-	for _, route := range fc.routes {
-		if route.MediaType == mediaType {
-			out = append(out, route)
-		}
-	}
-	return out
-}
-
-func (s *Service) newFulfillContext(ctx context.Context) (*fulfillContext, error) {
-	// The mode is read before the servers and the rules, in separate queries.
-	// A switch to Advanced writes Everything else and the mode in one commit,
-	// so reading the mode first sees either Standard, which ignores the rules
-	// (and routes with the rules read after it when the servers read after it
-	// no longer allow Standard), or Advanced with the rules it was committed
-	// with. Reading the rules first could pair the old rules with Advanced.
-	mode := RoutingAdvanced
-	if store, ok := s.store.(RoutingModeStore); ok {
-		routing, err := store.GetRoutingSettings(ctx)
-		if err != nil {
-			return nil, err
-		}
-		mode = routing.Mode
-	}
-	integrations, err := s.store.ListIntegrations(ctx)
-	if err != nil {
-		return nil, err
-	}
-	settings, err := s.store.GetSettings(ctx)
-	if err != nil {
-		return nil, err
-	}
-	routes, err := s.store.ListRoutes(ctx)
-	if err != nil {
-		return nil, err
-	}
-	fc := &fulfillContext{integrations: integrations, settings: settings, routes: routes}
-	if mode == RoutingStandard {
-		// Standard with two servers of a kind (saved around a server
-		// change) routes with the rules until an admin sorts it out.
-		layout, blocker := standardLayout(integrations)
-		fc.standard, fc.standardOn = layout, blocker == ""
-	}
-	return fc, nil
-}
-
-// resolveRouterConnections turns enabled request_router integrations that serve
-// the given media type into ResolvedRouterConnections (api key resolved to
-// plaintext, plugin_config attached), and returns the installation+capability to
-// dispatch to.
-//
-// It filters by media type (so a series-only connection is never used for a
-// movie request). Multi-
-// installation routing isn't supported yet: it picks the first eligible
-// connection's installation and includes ONLY connections belonging to it, so a
-// second installation's resolved plaintext credentials are never handed to the
-// first plugin. A connection without the api key its plugin needs (see
-// missingAPIKey) is skipped rather than aborting the whole request — a sibling
-// healthy connection can still fulfill it, and an unauthenticated request is
-// never sent to a plugin that needs a key. So is one whose plugin's
-// declaration cannot be read; that error is returned only when no connection
-// is left, and unread reports it otherwise.
-func (s *Service) resolveRouterConnections(ctx context.Context, fc *fulfillContext, mediaType MediaType) (conns []ResolvedRouterConnection, installationID int, capabilityID string, unread bool, err error) {
-	chosen := false
-	var readErr error
-	for _, in := range fc.integrations {
-		if !eligibleRouterConnection(in, mediaType) {
-			continue
-		}
-		// Contain to the first chosen (installation, capability): a plugin may
-		// expose more than one request_router capability, and a connection of a
-		// different capability must never be handed to the chosen one.
-		if chosen && (*in.InstallationID != installationID || in.CapabilityID != capabilityID) {
-			continue
-		}
-		missing, err := s.missingAPIKey(ctx, fc, in)
-		if err != nil {
-			slog.WarnContext(ctx, "requests: skipping router connection whose plugin's api key declaration cannot be read", "component", "requests", "connection_id", in.ID, "err", err)
-			readErr = err
-			continue
-		}
-		if missing {
-			slog.WarnContext(ctx, "requests: skipping router connection with no api key", "component", "requests", "connection_id", in.ID)
-			continue
-		}
-		// Lock on the first SUCCESSFULLY resolved connection so a skipped
-		// bad-key connection never pins the installation/capability.
-		if !chosen {
-			installationID, capabilityID, chosen = *in.InstallationID, in.CapabilityID, true
-		}
-		conns = append(conns, ResolvedRouterConnection{ID: in.ID, BaseURL: in.BaseURL, APIKey: strings.TrimSpace(in.APIKeyRef), Config: in.PluginConfig})
-	}
-	if len(conns) == 0 && readErr != nil {
-		return nil, 0, "", true, readErr
-	}
-	return conns, installationID, capabilityID, readErr != nil, nil
-}
-
-// missingAPIKey reports whether a connection has no API key although its
-// router capability needs one. in.APIKeyRef was decrypted by the repo on
-// read, and empty means none was saved. A capability that declares
-// api_key_optional takes connections without a key; its declaration is read
-// only for a connection without one, so a connection with a key never
-// depends on it. When the declaration cannot be read, the key counts as
-// missing and the error is returned.
-func (s *Service) missingAPIKey(ctx context.Context, fc *fulfillContext, in Integration) (bool, error) {
-	if strings.TrimSpace(in.APIKeyRef) != "" {
-		return false, nil
-	}
-	if in.InstallationID == nil || in.CapabilityID == "" {
-		return true, nil
-	}
-	features, err := s.routerFeatures(ctx, fc, *in.InstallationID, in.CapabilityID)
-	if err != nil {
-		return true, err
-	}
-	return !features.APIKeyOptional, nil
-}
-
-// Reasons no router connection can take a submission, recorded in the
-// request's last_error.
-const (
-	msgRouterUnbound = "request backend connection is not bound to a plugin installation; re-save it in admin"
-	msgRouterNoKey   = "request backend connection has no API key; add it in admin"
-	msgNoRouter      = "no request backend serves this media type; add one in admin"
-)
-
-// unusableRouterMessage explains why no configured connection could take a
-// submission, for the request's last_error.
-func (s *Service) unusableRouterMessage(ctx context.Context, fc *fulfillContext, mediaType MediaType) string {
-	for _, in := range fc.integrations {
-		if !in.Enabled || in.CapabilityID == "" || !integrationSupportsMediaType(in, mediaType) {
-			continue
-		}
-		if in.InstallationID == nil {
-			// The migration left installation_id NULL on rows that predate the
-			// plugin install and were never re-bound.
-			return msgRouterUnbound
-		}
-		if missing, _ := s.missingAPIKey(ctx, fc, in); missing {
-			return msgRouterNoKey
-		}
-	}
-	return "no usable request backend connection"
-}
-
-// moreSeasonsRequestable reports whether a series already in the library can
-// be requested for the seasons it is missing. The library fulfills such a
-// request when no download server takes series. A download server fetches
-// only the missing seasons when its router plugin declares supports_seasons;
-// any other plugin would add the whole series again, refused by a download
-// server that has it and every season downloaded by one that does not. So it
-// is offered when every download server that takes series is bound to a
-// plugin that takes seasons. A request made before a server that cannot was
-// set up waits for the library (see submitApprovedRequest).
-func (s *Service) moreSeasonsRequestable(ctx context.Context) (bool, error) {
-	if s.seasonsElsewhere != nil {
-		if supported, active, err := s.seasonsElsewhere(ctx); active || err != nil {
-			return supported, err
-		}
-	}
-	if s.router == nil {
-		return true, nil
-	}
-	fc, err := s.newFulfillContext(ctx)
-	if err != nil {
-		return false, err
-	}
-	return s.allTakeSeasons(ctx, fc, seriesRouterConnections(fc))
-}
-
-// routerConfiguredFor reports whether any enabled router connection is meant to
-// serve the media type, including a misconfigured one (no installation bound,
-// no key). Only when none is does a request fall back to waiting for the
-// library; a misconfigured connection surfaces as a submission failure instead.
-func routerConfiguredFor(fc *fulfillContext, mediaType MediaType) bool {
-	for _, in := range fc.integrations {
-		if in.Enabled && in.CapabilityID != "" && integrationSupportsMediaType(in, mediaType) {
-			return true
-		}
-	}
-	return false
-}
-
-// skippedRouterConnection reports whether resolveRouterConnections leaves out
-// a connection that would otherwise serve the media type, because it has no
-// API key and its plugin needs one. A declaration that failed to read during
-// the resolve can succeed here and hide that skip, so callers also check the
-// resolve's unread.
-func (s *Service) skippedRouterConnection(ctx context.Context, fc *fulfillContext, mediaType MediaType) bool {
-	for _, in := range fc.integrations {
-		if !eligibleRouterConnection(in, mediaType) {
-			continue
-		}
-		if missing, _ := s.missingAPIKey(ctx, fc, in); missing {
-			return true
-		}
-	}
-	return false
-}
-
-// eligibleRouterConnection reports whether a connection is a candidate fulfillment
-// backend for the media type: enabled, bound to an installation, and naming a
-// capability sub-id that serves the media type. resolveRouterConnections then
-// resolves credentials for the ones it uses.
-func eligibleRouterConnection(in Integration, mediaType MediaType) bool {
-	return in.Enabled && in.CapabilityID != "" && in.InstallationID != nil &&
-		integrationSupportsMediaType(in, mediaType)
-}
-
 func (s *Service) Search(ctx context.Context, viewer Viewer, query string, mediaType MediaType, page int) (*MediaPage, error) {
 	if s == nil || s.store == nil || s.tmdb == nil {
 		return nil, fmt.Errorf("request service is not configured")
@@ -638,7 +316,6 @@ func (s *Service) GetDetail(ctx context.Context, viewer Viewer, mediaType MediaT
 	if s == nil || s.store == nil || s.tmdb == nil {
 		return nil, fmt.Errorf("request service is not configured")
 	}
-	ctx = withPolicyCache(ctx)
 	if err := s.ensureDiscoveryAllowed(ctx, viewer); err != nil {
 		return nil, err
 	}
@@ -684,24 +361,11 @@ func (s *Service) GetDetail(ctx context.Context, viewer Viewer, mediaType MediaT
 		}
 	}
 
-	policy, err := s.EffectivePolicy(ctx, viewer.UserID)
-	if err != nil {
-		return nil, err
-	}
-
 	primaryPresence, err := s.lookupAvailable(ctx, mediaType, []int{raw.ID})
 	if err != nil {
 		return nil, err
 	}
 	primaryMatch := primaryPresence[raw.ID]
-	primaryRequests, err := s.store.ListActiveByTMDB(ctx, mediaType, []int{raw.ID})
-	if err != nil {
-		return nil, err
-	}
-	primaryFollowing, err := s.followedTitles(ctx, viewer, mediaType, primaryRequests)
-	if err != nil {
-		return nil, err
-	}
 	// A series counts as available only when every aired season is complete;
 	// until then its missing seasons can be requested.
 	available := primaryMatch.Available
@@ -711,15 +375,7 @@ func (s *Service) GetDetail(ctx context.Context, viewer Viewer, mediaType MediaT
 		if err != nil {
 			return nil, err
 		}
-		seasons = requestSeasons(raw, counts, primaryRequests[raw.ID])
-		if active := primaryRequests[raw.ID]; active != nil && len(active.Seasons) > 0 && counts != nil {
-			// Attach the season progress the request lists attach, so the
-			// state can read partially available or available.
-			withProgress := *active
-			withProgress.LibraryContentID = primaryMatch.ContentID
-			withProgress.SeasonProgress = seasonProgress(active.Seasons, counts)
-			primaryRequests[raw.ID] = &withProgress
-		}
+		seasons = requestSeasons(raw, counts)
 		if available && seriesHasOpenSeason(raw, counts) {
 			more, err := s.moreSeasonsRequestable(ctx)
 			if err != nil {
@@ -728,11 +384,7 @@ func (s *Service) GetDetail(ctx context.Context, viewer Viewer, mediaType MediaT
 			available = !more
 		}
 	}
-	primaryState := requestStateFor(viewer, policy, available, primaryRequests[raw.ID])
-	primaryState.Following = primaryRequests[raw.ID] != nil && primaryFollowing[raw.ID]
-	if primaryState.Download, err = s.activeRequestDownload(ctx, primaryRequests[raw.ID]); err != nil {
-		return nil, err
-	}
+	primaryState := requestStateFor(available)
 
 	detail := &MediaDetail{
 		MediaType:           mediaType,
@@ -772,7 +424,7 @@ func (s *Service) GetDetail(ctx context.Context, viewer Viewer, mediaType MediaT
 	}
 	if len(raw.Recommendations) > 0 {
 		recPage := &tmdb.MediaPage{Results: raw.Recommendations}
-		enriched, err := s.enrichPageWithCeiling(ctx, viewer, recPage, ceiling)
+		enriched, err := s.enrichPageWithCeiling(ctx, recPage, ceiling)
 		if err != nil {
 			return nil, err
 		}
@@ -800,270 +452,6 @@ func (s *Service) GetDetail(ctx context.Context, viewer Viewer, mediaType MediaT
 	}
 
 	return detail, nil
-}
-
-func (s *Service) CreateRequest(ctx context.Context, viewer Viewer, input CreateRequestInput) (*Request, error) {
-	if err := validateViewer(viewer); err != nil {
-		return nil, err
-	}
-	if s == nil || s.store == nil {
-		return nil, fmt.Errorf("request service is not configured")
-	}
-	if err := s.ensureRequestsEnabled(ctx); err != nil {
-		return nil, err
-	}
-	if err := s.ensureViewerRequestsAllowed(ctx, viewer); err != nil {
-		return nil, err
-	}
-	normalized, err := normalizeCreateInput(input)
-	if err != nil {
-		return nil, err
-	}
-	if err := s.ensureCreateAllowedByCeiling(ctx, viewer, normalized); err != nil {
-		return nil, err
-	}
-	s.enrichExternalIDs(ctx, &normalized)
-
-	// A stale card must not restore a provider ID that an administrator removed.
-	if normalized.CatalogSeason != nil {
-		ctx = withoutPresenceBackfill(ctx)
-	}
-	matches, err := s.lookupPresence(ctx, normalized.MediaType, []PresenceCandidate{createPresenceCandidate(normalized)})
-	if err != nil {
-		return nil, err
-	}
-	match := matches[normalized.TMDBID]
-	if match.Available {
-		if normalized.MediaType == MediaTypeMovie || normalized.WholeSeries {
-			return nil, ErrAlreadyAvailable
-		}
-		more, err := s.moreSeasonsRequestable(ctx)
-		if err != nil {
-			return nil, err
-		}
-		if !more {
-			return nil, ErrAlreadyAvailable
-		}
-	}
-
-	active, err := s.store.ListActiveByTMDB(ctx, normalized.MediaType, []int{normalized.TMDBID})
-	if err != nil {
-		return nil, err
-	}
-	if active[normalized.TMDBID] != nil {
-		return nil, ErrAlreadyRequested
-	}
-
-	// One TMDB detail read, after the cheap refusals, serves routing and the
-	// stored title: the server's copy of the title and year wins over the
-	// client's.
-	detail := s.requestDetail(ctx, normalized.MediaType, normalized.TMDBID)
-	if detail != nil {
-		if title := strings.TrimSpace(detail.Title); title != "" {
-			normalized.Title = title
-		}
-		if detail.Year > 0 {
-			year := detail.Year
-			normalized.Year = &year
-		}
-		// A caller without the display fields (a watchlist add keeps only
-		// its own snapshot) gets TMDB's; one that sent them keeps its own.
-		if normalized.Overview == "" {
-			normalized.Overview = strings.TrimSpace(detail.Overview)
-		}
-		if normalized.PosterPath == "" {
-			normalized.PosterPath = tmdbImagePathOrEmpty(detail.PosterPath)
-		}
-		if normalized.BackdropPath == "" {
-			normalized.BackdropPath = tmdbImagePathOrEmpty(detail.BackdropPath)
-		}
-	}
-	facts := s.routingFacts(ctx, detail)
-	if normalized.MediaType == MediaTypeSeries && !normalized.WholeSeries {
-		// A series partly in the library can still be requested for the
-		// seasons it is missing.
-		seasons, err := s.resolveRequestedSeasons(ctx, normalized.Seasons, detail, match)
-		if err != nil {
-			return nil, err
-		}
-		normalized.Seasons = seasons
-	}
-
-	policy, err := s.EffectivePolicy(ctx, viewer.UserID)
-	if err != nil {
-		return nil, err
-	}
-	if err := validateCreateAccess(policy); err != nil {
-		return nil, err
-	}
-
-	id, err := idgen.NextID()
-	if err != nil {
-		return nil, err
-	}
-	// Auto-approval does not depend on a router: without one, an approved
-	// request waits for the title to appear in the library.
-	status := StatusPending
-	if policy.AutoApprove {
-		status = StatusApproved
-	}
-	record := CreateRequestRecord{
-		ID:            id,
-		Input:         normalized,
-		Status:        status,
-		Outcome:       OutcomeActive,
-		IsAnime:       facts.Anime,
-		Facts:         facts,
-		SeasonDetails: seasonDetails(detail, normalized.Seasons),
-		Requester:     viewer,
-		Now:           s.now(),
-		// Re-requesting a title that failed for this user (e.g. a transient
-		// integration error) replaces their failed row.
-		ReplaceFailed: true,
-	}
-	if !policy.Unlimited {
-		record.Quota = &QuotaCheck{
-			UserID:      viewer.UserID,
-			WindowStart: policy.WindowStart,
-			MaxRequests: policy.MaxRequests,
-		}
-	}
-	req, err := s.store.CreateRequest(ctx, record)
-	if err != nil {
-		if errors.Is(err, ErrAlreadyRequested) {
-			return nil, ErrAlreadyRequested
-		}
-		if errors.Is(err, ErrQuotaExceeded) {
-			return nil, QuotaError{
-				Used:       policy.MaxRequests,
-				Limit:      policy.MaxRequests,
-				WindowDays: policy.WindowDays,
-			}
-		}
-		return nil, err
-	}
-	s.notifyLifecycle(ctx, *req, LifecycleNotifier.RequestSubmitted)
-	if req.Status == StatusApproved {
-		// Auto-approval is a real approval transition; channels subscribed to
-		// approvals see it alongside the submission.
-		s.notifyApproval(ctx, *req, ApprovalOriginPolicy)
-		req.externalIDsResolved = true
-		return s.withLibraryContent(ctx, s.submitAfterCommit(ctx, *req, viewer)), nil
-	}
-	return s.withLibraryContent(ctx, req), nil
-}
-
-func (s *Service) ListMine(ctx context.Context, viewer Viewer, filter ListFilter) ([]*Request, error) {
-	if viewer.UserID == 0 {
-		return nil, ErrForbidden
-	}
-	if err := s.ensureRequestsEnabled(ctx); err != nil {
-		return nil, err
-	}
-	filter = normalizeListFilter(filter)
-	// The account's list holds every profile's requests. A profile blocked
-	// from requests sees only its own: the others' titles come from TMDB,
-	// which the block keeps it out of.
-	blocked, err := s.profileRequestsBlocked(ctx, viewer)
-	if err != nil {
-		return nil, err
-	}
-	filter.RequestedByProfileID = ""
-	if blocked {
-		filter.RequestedByProfileID = viewer.ProfileID
-	}
-	reqs, err := s.store.ListMine(ctx, viewer.UserID, filter)
-	if err != nil {
-		return nil, err
-	}
-	if err := s.attachTargets(ctx, reqs...); err != nil {
-		return nil, err
-	}
-	if err := s.attachLibraryContent(ctx, reqs...); err != nil {
-		return nil, err
-	}
-	return reqs, nil
-}
-
-func (s *Service) ListAdmin(ctx context.Context, viewer Viewer, filter ListFilter) ([]*Request, error) {
-	if !viewer.IsAdmin {
-		return nil, ErrForbidden
-	}
-	if filter.View != "" && !filter.View.Valid() {
-		return nil, fmt.Errorf("%w: unknown view %q", ErrInvalidInput, filter.View)
-	}
-	if filter.MediaType != "" {
-		mediaType, err := normalizeMediaType(filter.MediaType)
-		if err != nil {
-			return nil, err
-		}
-		filter.MediaType = mediaType
-	}
-	if utf8.RuneCountInString(filter.Query) > maxAdminQueryLength {
-		return nil, fmt.Errorf("%w: search is longer than %d characters", ErrInvalidInput, maxAdminQueryLength)
-	}
-	reqs, err := s.store.ListAdmin(ctx, normalizeListFilter(filter))
-	if err != nil {
-		return nil, err
-	}
-	if err := s.attachTargets(ctx, reqs...); err != nil {
-		return nil, err
-	}
-	if err := s.attachLibraryContent(ctx, reqs...); err != nil {
-		return nil, err
-	}
-	return reqs, nil
-}
-
-// maxAdminQueryLength bounds the admin queue's title search.
-const maxAdminQueryLength = 200
-
-// maxRequestEvents bounds a request's history as the admin queue reads it.
-const maxRequestEvents = 200
-
-// CountAdminViews counts the requests in each admin queue view.
-func (s *Service) CountAdminViews(ctx context.Context, viewer Viewer) (AdminViewCounts, error) {
-	if !viewer.IsAdmin {
-		return AdminViewCounts{}, ErrForbidden
-	}
-	return s.store.CountAdminViews(ctx)
-}
-
-// ListRequestEvents returns a request's history, newest first, for admins.
-func (s *Service) ListRequestEvents(ctx context.Context, viewer Viewer, id string) ([]RequestEvent, error) {
-	if !viewer.IsAdmin {
-		return nil, ErrForbidden
-	}
-	id = strings.TrimSpace(id)
-	if _, err := s.store.GetRequest(ctx, id); err != nil {
-		return nil, err
-	}
-	return s.store.ListEvents(ctx, id, maxRequestEvents)
-}
-
-// attachTargets loads and attaches the per-instance fulfillment targets for each
-// request so callers (admin queue, detail view) can surface multi-target status.
-// One query serves the whole page.
-func (s *Service) attachTargets(ctx context.Context, reqs ...*Request) error {
-	ids := make([]string, 0, len(reqs))
-	for _, r := range reqs {
-		if r != nil {
-			ids = append(ids, r.ID)
-		}
-	}
-	if len(ids) == 0 {
-		return nil
-	}
-	byRequest, err := s.store.ListTargetsForRequests(ctx, ids)
-	if err != nil {
-		return err
-	}
-	for _, r := range reqs {
-		if r != nil {
-			r.Targets = byRequest[r.ID]
-		}
-	}
-	return nil
 }
 
 func (s *Service) attachLibraryContent(ctx context.Context, reqs ...*Request) error {
@@ -1128,247 +516,6 @@ func (s *Service) attachLibraryContent(ctx context.Context, reqs ...*Request) er
 	return nil
 }
 
-// withLibraryContent attaches the library match and season progress to a
-// request a mutation returns, so its state reads as a detail or list read
-// would. The mutation has committed, so a lookup failure is logged and the
-// request returned without them rather than reported as a failed mutation.
-func (s *Service) withLibraryContent(ctx context.Context, req *Request) *Request {
-	if err := s.attachLibraryContent(ctx, req); err != nil {
-		slog.WarnContext(ctx, "requests: attach library content to mutation response failed", "component", "requests",
-			"request_id", req.ID, "err", err)
-	}
-	return req
-}
-
-func (s *Service) GetRequest(ctx context.Context, viewer Viewer, id string) (*Request, error) {
-	if err := s.ensureRequestsEnabled(ctx); err != nil {
-		return nil, err
-	}
-	req, err := s.store.GetRequest(ctx, strings.TrimSpace(id))
-	if err != nil {
-		return nil, err
-	}
-	if err := s.ensureViewerMayManage(ctx, viewer, req); err != nil {
-		return nil, err
-	}
-	if err := s.attachTargets(ctx, req); err != nil {
-		return nil, err
-	}
-	if err := s.attachLibraryContent(ctx, req); err != nil {
-		return nil, err
-	}
-	return req, nil
-}
-
-// ensureViewerMayManage lets a viewer read or withdraw a request: an admin
-// any, others their account's, and a profile blocked from requests only the
-// ones it made, as ListMine shows it.
-func (s *Service) ensureViewerMayManage(ctx context.Context, viewer Viewer, req *Request) error {
-	if viewer.IsAdmin {
-		return nil
-	}
-	if req.RequestedByUserID != viewer.UserID {
-		return ErrForbidden
-	}
-	if req.RequestedByProfileID == viewer.ProfileID {
-		return nil
-	}
-	blocked, err := s.profileRequestsBlocked(ctx, viewer)
-	if err != nil {
-		return err
-	}
-	if blocked {
-		return ErrForbidden
-	}
-	return nil
-}
-
-func (s *Service) Approve(ctx context.Context, viewer Viewer, id string) (*Request, error) {
-	if !viewer.IsAdmin {
-		return nil, ErrForbidden
-	}
-	approved, err := s.store.SetStatus(ctx, strings.TrimSpace(id), guardPending, StatusApproved, viewer)
-	if err != nil {
-		return nil, err
-	}
-	s.notifyApproval(ctx, *approved, ApprovalOriginAdmin)
-	return s.withLibraryContent(ctx, s.submitAfterCommit(ctx, *approved, viewer)), nil
-}
-
-// Decline rejects a request nothing has been sent for: a pending one, or an
-// approved one still waiting for the library or backing off. Once a submission
-// is in flight or a target other than a failed one exists, declining could
-// leave the downstream service's state diverged from Silo's, so the guard
-// refuses it.
-func (s *Service) Decline(ctx context.Context, viewer Viewer, id, reason string) (*Request, error) {
-	if !viewer.IsAdmin {
-		return nil, ErrForbidden
-	}
-	declined, err := s.store.SetOutcome(ctx, strings.TrimSpace(id), guardWithdrawable, OutcomeDeclined, viewer, reason)
-	if err != nil {
-		return nil, err
-	}
-	s.notifyLifecycle(ctx, *declined, LifecycleNotifier.RequestDeclined)
-	return declined, nil
-}
-
-// Cancel withdraws a request that has not been sent to a downstream service:
-// pending, or approved but not yet sent (see guardWithdrawable). Owners can
-// withdraw their own; admins can withdraw any. Once a submission is in flight
-// or a target other than a failed one exists, the request stays in the
-// pipeline until it completes or fails.
-func (s *Service) Cancel(ctx context.Context, viewer Viewer, id, reason string) (*Request, error) {
-	return s.cancel(ctx, viewer, id, reason, false)
-}
-
-// AdminCancel is Cancel for the admin queue, which may also close a failed
-// request instead of retrying it. The v1 cancel keeps refusing failed
-// requests.
-func (s *Service) AdminCancel(ctx context.Context, viewer Viewer, id, reason string) (*Request, error) {
-	if !viewer.IsAdmin {
-		return nil, ErrForbidden
-	}
-	return s.cancel(ctx, viewer, id, reason, true)
-}
-
-// ownedRequest loads a request the viewer may withdraw or remove: its own
-// account's, or any for an admin. Requesters are refused while requests are
-// turned off; admins are not.
-func (s *Service) ownedRequest(ctx context.Context, viewer Viewer, id string) (*Request, error) {
-	if viewer.UserID == 0 {
-		return nil, ErrForbidden
-	}
-	if !viewer.IsAdmin {
-		if err := s.ensureRequestsEnabled(ctx); err != nil {
-			return nil, err
-		}
-	}
-	req, err := s.store.GetRequest(ctx, strings.TrimSpace(id))
-	if err != nil {
-		return nil, err
-	}
-	if err := s.ensureViewerMayManage(ctx, viewer, req); err != nil {
-		return nil, err
-	}
-	// The account may manage its household's requests. A connected app
-	// may withdraw only a request this installation made as this profile.
-	if viewer.GrantedAppKeyID != "" && (req.GrantedAppKeyID != viewer.GrantedAppKeyID ||
-		req.RequestedByProfileID != viewer.ProfileID || req.RequestedByUserID != viewer.UserID) {
-		return nil, ErrForbidden
-	}
-	return req, nil
-}
-
-func (s *Service) cancel(ctx context.Context, viewer Viewer, id, reason string, closeFailed bool) (*Request, error) {
-	req, err := s.ownedRequest(ctx, viewer, id)
-	if err != nil {
-		return nil, err
-	}
-	guard := guardWithdrawable
-	if closeFailed && req.Outcome == OutcomeFailed {
-		// Closing a failed request moves it out of the admin's failed view;
-		// nothing more is sent for it.
-		guard = guardFailed
-	}
-	withdrawn, err := s.store.SetOutcome(ctx, req.ID, guard, OutcomeCancelled, viewer, reason)
-	if err != nil {
-		return nil, err
-	}
-	return withdrawn, nil
-}
-
-// RemoveFailed deletes a failed request for good. Owners can remove their
-// own; admins can remove any. Nothing is sent downstream: a failed request has
-// nothing in flight, and the guarded delete refuses one an admin is retrying
-// or one that delivered a copy before failing.
-func (s *Service) RemoveFailed(ctx context.Context, viewer Viewer, id string) error {
-	req, err := s.ownedRequest(ctx, viewer, id)
-	if err != nil {
-		return err
-	}
-	return s.store.DeleteFailed(ctx, req.ID)
-}
-
-func (s *Service) Retry(ctx context.Context, viewer Viewer, id string) (*Request, error) {
-	if !viewer.IsAdmin {
-		return nil, ErrForbidden
-	}
-	reopened, err := s.store.ReopenFailed(ctx, strings.TrimSpace(id), viewer)
-	if err != nil {
-		return nil, err
-	}
-	return s.withLibraryContent(ctx, s.submitAfterCommit(ctx, *reopened, viewer)), nil
-}
-
-func (s *Service) ReconcileRequests(ctx context.Context, limit int) (ReconcileResult, error) {
-	if s == nil || s.store == nil {
-		return ReconcileResult{}, fmt.Errorf("request service is not configured")
-	}
-	if limit <= 0 || limit > 500 {
-		limit = 100
-	}
-	candidates, err := s.store.ListReconciliationCandidates(ctx, limit)
-	if err != nil {
-		return ReconcileResult{}, err
-	}
-	fc, err := s.newFulfillContext(ctx)
-	if err != nil {
-		return ReconcileResult{}, err
-	}
-	present, err := s.presentRequests(ctx, candidates)
-	if err != nil {
-		return ReconcileResult{}, err
-	}
-	result := ReconcileResult{Checked: len(candidates)}
-	for _, req := range candidates {
-		if err := ctx.Err(); err != nil {
-			return result, err
-		}
-		change, err := s.reconcileRequest(ctx, *req, fc, present[req.ID])
-		// Stamp every candidate, including ones that errored, so the next pass
-		// starts with the requests this one did not reach.
-		if markErr := s.store.MarkReconciled(ctx, req.ID); markErr != nil {
-			slog.WarnContext(ctx, "request reconcile stamp failed", "component", "requests", "request_id", req.ID, "err", markErr)
-		}
-		if err != nil {
-			slog.WarnContext(ctx, "request reconcile failed", "component", "requests",
-				"request_id", req.ID,
-				"media_type", req.MediaType,
-				"tmdb_id", req.TMDBID,
-				"status", req.Status,
-				"integration_kind", req.IntegrationKind,
-				"err", err,
-			)
-			result.Errors++
-			continue
-		}
-		switch change {
-		case reconcileSubmitted:
-			result.Submitted++
-		case reconcileDownloading:
-			result.Downloading++
-		case reconcileCompleted:
-			result.Completed++
-		case reconcileFailed:
-			result.Failed++
-		case reconcileDeferred:
-			result.Deferred++
-		case reconcileSkipped:
-			result.Skipped++
-		}
-	}
-	if err := s.completeWaitingFromLibrary(ctx, 2*limit, &result); err != nil {
-		return result, err
-	}
-	// Presence-gated fulfillment notifications: completion above (and via the
-	// per-target aggregate path) only marks status; the notification fires
-	// once the media is confirmed present in the catalog.
-	if s.notifier != nil {
-		s.notifyFulfilledPending(ctx)
-	}
-	return result, nil
-}
-
 func (s *Service) GetSettings(ctx context.Context, viewer Viewer) (Settings, error) {
 	if !viewer.IsAdmin {
 		return Settings{}, ErrForbidden
@@ -1384,15 +531,18 @@ func (s *Service) GetFeatureStatus(ctx context.Context, viewer Viewer) (FeatureS
 	// Rating enforcement is active when the wiring can resolve both a
 	// profile ceiling and per-title certifications; with either missing the
 	// server behaves like an older version, and clients should know that.
-	_, hasRatings := s.entitlements.(ContentRatingResolver)
+	hasRatings := s.entitlements != nil
 	_, hasCerts := s.tmdb.(TMDBCertificationClient)
 	status := FeatureStatus{
 		RequestsEnabled:            settings.RequestsEnabled,
 		RatingRestrictionsEnforced: hasRatings && hasCerts,
 	}
 	if settings.RequestsEnabled {
-		if status.MissingSeasonsRequestable, err = s.moreSeasonsRequestable(ctx); err != nil {
-			return FeatureStatus{}, err
+		if s.pluginSupport != nil {
+			status.MissingSeasonsRequestable, status.FollowSupported, err = s.pluginSupport(ctx)
+			if err != nil {
+				return FeatureStatus{}, err
+			}
 		}
 		// The account's own permission is left to the caller, which reads
 		// it for the request capability anyway.
@@ -1400,6 +550,7 @@ func (s *Service) GetFeatureStatus(ctx context.Context, viewer Viewer) (FeatureS
 		if status.ProfileRequestsBlocked, err = s.profileRequestsBlocked(ctx, viewer); err != nil {
 			return FeatureStatus{}, err
 		}
+		status.FollowSupported = status.FollowSupported && !status.ProfileRequestsBlocked && viewer.GrantedAppKeyID == ""
 	}
 	return status, nil
 }
@@ -1497,16 +648,6 @@ func (s *Service) profileRequestsBlocked(ctx context.Context, viewer Viewer) (bo
 	return profile == nil || profile.RequestsBlocked, nil
 }
 
-func (s *Service) UpdateSettings(ctx context.Context, viewer Viewer, settings Settings) (Settings, error) {
-	if !viewer.IsAdmin {
-		return Settings{}, ErrForbidden
-	}
-	if settings.GlobalMaxRequests < 0 || settings.GlobalWindowDays <= 0 {
-		return Settings{}, fmt.Errorf("%w: invalid request settings", ErrInvalidInput)
-	}
-	return s.store.UpdateSettings(ctx, settings)
-}
-
 func (s *Service) GetUserLimit(ctx context.Context, viewer Viewer, userID int) (*UserLimit, error) {
 	if !viewer.IsAdmin {
 		return nil, ErrForbidden
@@ -1539,282 +680,11 @@ func (s *Service) GetUserLimit(ctx context.Context, viewer Viewer, userID int) (
 	}, nil
 }
 
-func (s *Service) UpsertUserLimit(ctx context.Context, viewer Viewer, limit UserLimit) (*UserLimit, error) {
-	if !viewer.IsAdmin {
-		return nil, ErrForbidden
-	}
-	normalized, err := normalizeUserLimit(limit)
-	if err != nil {
-		return nil, err
-	}
-	return s.store.UpsertUserLimit(ctx, normalized)
-}
-
 func (s *Service) ListIntegrations(ctx context.Context, viewer Viewer) ([]Integration, error) {
 	if !viewer.IsAdmin {
 		return nil, ErrForbidden
 	}
 	return s.store.ListIntegrations(ctx)
-}
-
-func (s *Service) CreateIntegration(ctx context.Context, viewer Viewer, in Integration) (*Integration, error) {
-	if !viewer.IsAdmin {
-		return nil, ErrForbidden
-	}
-	id, err := idgen.NextID()
-	if err != nil {
-		return nil, err
-	}
-	in.ID = id
-	if err := validateInstance(&in); err != nil {
-		return nil, err
-	}
-	if err := s.validateViaPlugin(ctx, in); err != nil {
-		return nil, err
-	}
-	return s.store.SaveIntegrationWithDefaults(ctx, in, true)
-}
-
-func (s *Service) UpdateIntegration(ctx context.Context, viewer Viewer, in Integration) (*Integration, error) {
-	if !viewer.IsAdmin {
-		return nil, ErrForbidden
-	}
-	if strings.TrimSpace(in.ID) == "" {
-		return nil, fmt.Errorf("%w: integration id required", ErrInvalidInput)
-	}
-	if err := validateInstance(&in); err != nil {
-		return nil, err
-	}
-	if err := s.ensureRoutesKeepServerKind(ctx, in); err != nil {
-		return nil, err
-	}
-	if err := s.validateViaPlugin(ctx, in); err != nil {
-		return nil, err
-	}
-	return s.store.SaveIntegrationWithDefaults(ctx, in, false)
-}
-
-// validateViaPlugin asks the bound request_router plugin to validate the
-// connection config on save. Field/form errors are surfaced as *ValidationError
-// so the API layer can render them inline.
-func (s *Service) validateViaPlugin(ctx context.Context, in Integration) error {
-	if s.router == nil || in.InstallationID == nil {
-		return nil
-	}
-	// On UPDATE the client omits api_key_ref ("leave blank to keep saved key"),
-	// so we would otherwise validate against an empty credential. Mirror
-	// LoadIntegrationOptions's backfill: load the stored row by id and reuse the
-	// saved (already-decrypted) api key (and PluginConfig if also blank). The
-	// base URL is validated as sent, since that is what the save stores.
-	// Nil-safe — a brand-new id has no stored row, so just proceed with what the
-	// body carries.
-	if strings.TrimSpace(in.APIKeyRef) == "" && strings.TrimSpace(in.ID) != "" {
-		stored, err := s.store.GetIntegration(ctx, in.ID)
-		if err != nil && !errors.Is(err, ErrNotFound) {
-			return err
-		}
-		if stored != nil {
-			// Don't pair a stored API key with a caller-changed base URL: require the
-			// key to be re-entered when the server URL changes (defense against
-			// exfiltrating a stored, API-unreadable key to an attacker-supplied URL).
-			// A cleared URL is a change too, since the save stores it blank. A
-			// server saved without a key has none to protect.
-			if strings.TrimSpace(stored.APIKeyRef) != "" && !sameIntegrationBaseURL(in.BaseURL, stored.BaseURL) {
-				return &ValidationError{FieldErrors: map[string]string{integrationKeyField: integrationKeyReentry}}
-			}
-			in.APIKeyRef = stored.APIKeyRef
-			if in.PluginConfig == nil {
-				in.PluginConfig = stored.PluginConfig
-			}
-		}
-	}
-	// in.APIKeyRef is the decrypted literal (from the body, or backfilled from the
-	// stored row above).
-	apiKey := strings.TrimSpace(in.APIKeyRef)
-	conn := ResolvedRouterConnection{ID: in.ID, BaseURL: in.BaseURL, APIKey: apiKey, Config: in.PluginConfig}
-	siblings, err := s.siblingConnections(ctx, in)
-	if err != nil {
-		return err
-	}
-	fe, form, err := s.router.Validate(ctx, *in.InstallationID, in.CapabilityID, conn, siblings)
-	if err != nil {
-		return err
-	}
-	if len(fe) > 0 || form != "" {
-		return &ValidationError{FieldErrors: fe, FormError: form}
-	}
-	return nil
-}
-
-// siblingConnections returns the other connections bound to the same plugin
-// installation as `in` (self excluded), carrying only id + config so a plugin
-// can enforce cross-connection rules without the host resolving sibling
-// credentials.
-func (s *Service) siblingConnections(ctx context.Context, in Integration) ([]ResolvedRouterConnection, error) {
-	if in.InstallationID == nil {
-		return nil, nil
-	}
-	all, err := s.store.ListIntegrations(ctx)
-	if err != nil {
-		return nil, err
-	}
-	var out []ResolvedRouterConnection
-	for _, other := range all {
-		if other.ID == in.ID || other.InstallationID == nil || *other.InstallationID != *in.InstallationID {
-			continue
-		}
-		out = append(out, ResolvedRouterConnection{ID: other.ID, Config: other.PluginConfig})
-	}
-	return out, nil
-}
-
-func (s *Service) DeleteIntegration(ctx context.Context, viewer Viewer, id string) error {
-	if !viewer.IsAdmin {
-		return ErrForbidden
-	}
-	return s.store.DeleteIntegration(ctx, strings.TrimSpace(id))
-}
-
-func validateInstance(in *Integration) error {
-	if strings.TrimSpace(in.Name) == "" {
-		return fmt.Errorf("%w: name is required", ErrInvalidInput)
-	}
-	// The plugin validates the capability sub-ID.
-	in.CapabilityID = strings.TrimSpace(in.CapabilityID)
-	if in.CapabilityID == "" {
-		return fmt.Errorf("%w: capability_id is required", ErrInvalidInput)
-	}
-	if in.InstallationID == nil {
-		return fmt.Errorf("%w: installation_id is required", ErrInvalidInput)
-	}
-	if !selfRouted(*in) && len(in.SupportedMediaTypes) == 0 {
-		return &ValidationError{FieldErrors: map[string]string{"supported_media_types": "Choose movies, series, or both for this connection."}}
-	}
-	// The is_default/is_4k/is_default_4k cross-field consistency check is owned by
-	// the request_router plugin's Validate RPC, which surfaces it as an inline
-	// field error (better UX than a generic host 400). See validateViaPlugin.
-	return nil
-}
-
-func (s *Service) LoadIntegrationOptions(ctx context.Context, viewer Viewer, integration Integration) (map[string][]RouterOption, error) {
-	if !viewer.IsAdmin {
-		return nil, ErrForbidden
-	}
-	// For a saved instance the request body carries only the path id (no creds and
-	// often no plugin wiring), so resolve the saved row by id and backfill what the
-	// body omitted. This makes "Test connection" reuse the correct per-instance key
-	// (each plugin can have multiple connections) instead of borrowing a sibling's.
-	if id := strings.TrimSpace(integration.ID); id != "" && id != "new" {
-		stored, err := s.store.GetIntegration(ctx, id)
-		if err != nil && !errors.Is(err, ErrNotFound) {
-			return nil, err
-		}
-		if stored != nil {
-			submittedBaseURL := strings.TrimSpace(integration.BaseURL)
-			if strings.TrimSpace(integration.CapabilityID) == "" {
-				integration.CapabilityID = stored.CapabilityID
-			}
-			if integration.InstallationID == nil {
-				integration.InstallationID = stored.InstallationID
-			}
-			if submittedBaseURL == "" && (!integration.BaseURLCleared || s.blankURLMeansSaved(ctx, integration)) {
-				integration.BaseURL = stored.BaseURL
-			}
-			// The saved key goes only to the address it was saved for, so a
-			// changed or cleared address is probed without it.
-			if strings.TrimSpace(integration.APIKeyRef) == "" && sameIntegrationBaseURL(integration.BaseURL, stored.BaseURL) {
-				integration.APIKeyRef = stored.APIKeyRef
-			}
-			if integration.PluginConfig == nil {
-				integration.PluginConfig = stored.PluginConfig
-			}
-		}
-	}
-
-	// Without a key a plugin that needs one could only fail; say so on the key
-	// field. The address is passed as given: the v2 adapter normalizes it
-	// first, and the frozen v1 route keeps sending what the client submitted.
-	missing, err := s.missingAPIKey(ctx, &fulfillContext{}, integration)
-	if err != nil {
-		return nil, err
-	}
-	if missing {
-		return nil, probeValidation(&ValidationError{FieldErrors: map[string]string{integrationKeyField: integrationKeyMissing}})
-	}
-	if s.router == nil || integration.InstallationID == nil {
-		return nil, fmt.Errorf("no fulfillment backend configured")
-	}
-	conn := ResolvedRouterConnection{ID: integration.ID, BaseURL: integration.BaseURL, APIKey: strings.TrimSpace(integration.APIKeyRef), Config: integration.PluginConfig}
-	if integration.TestConnection {
-		if err := s.testIntegrationConnection(ctx, integration, conn); err != nil {
-			return nil, err
-		}
-	}
-	options, err := s.router.ListConfigOptions(ctx, *integration.InstallationID, integration.CapabilityID, conn)
-	if err != nil {
-		return nil, classifyIntegrationError(err)
-	}
-	return options, nil
-}
-
-// testIntegrationConnection asks the router whether it can reach and sign in
-// to the server, since a router may answer an empty option list for a server
-// it cannot reach. The test is sent without the plugin config: the options
-// probe runs while that config is being edited, and a stale choice in it (a
-// server the router no longer lists) must not stop the options that replace
-// it from loading; save-time validation checks the config. A router that does
-// not implement the test is judged by its options. A failed test is
-// classified like a failed options load.
-func (s *Service) testIntegrationConnection(ctx context.Context, integration Integration, conn ResolvedRouterConnection) error {
-	conn.Config = nil
-	ok, message, err := s.router.TestConnection(ctx, *integration.InstallationID, integration.CapabilityID, conn)
-	switch {
-	case status.Code(err) == codes.Unimplemented:
-		return nil
-	case err != nil:
-		return classifyIntegrationError(err)
-	case !ok:
-		if strings.TrimSpace(message) == "" {
-			message = "connection test failed"
-		}
-		return classifyIntegrationError(errors.New(message))
-	}
-	return nil
-}
-
-func (s *Service) EffectivePolicy(ctx context.Context, userID int) (EffectivePolicy, error) {
-	cache, _ := ctx.Value(policyCacheKey{}).(*policyCache)
-	if cache == nil {
-		return s.resolvePolicy(ctx, userID)
-	}
-	// Held while resolving, so sections enriched concurrently wait for the
-	// first rather than each reading the account, group and quota again.
-	cache.mu.Lock()
-	defer cache.mu.Unlock()
-	if policy, ok := cache.byUser[userID]; ok {
-		return policy, nil
-	}
-	policy, err := s.resolvePolicy(ctx, userID)
-	if err == nil {
-		cache.byUser[userID] = policy
-	}
-	return policy, err
-}
-
-// policyCache shares a viewer's resolved policy across the page enrichments
-// of one call (DiscoverAll's sections, a detail and its recommendations).
-type policyCache struct {
-	mu     sync.Mutex
-	byUser map[int]EffectivePolicy
-}
-
-type policyCacheKey struct{}
-
-func withPolicyCache(ctx context.Context) context.Context {
-	if _, ok := ctx.Value(policyCacheKey{}).(*policyCache); ok {
-		return ctx
-	}
-	return context.WithValue(ctx, policyCacheKey{}, &policyCache{byUser: map[int]EffectivePolicy{}})
 }
 
 // LayeredPolicy is the request policy an account gets, without its usage:
@@ -1881,7 +751,9 @@ func LayeredPolicy(settings Settings, allowed bool, group *GroupLimit, limit *Us
 	return policy
 }
 
-func (s *Service) resolvePolicy(ctx context.Context, userID int) (EffectivePolicy, error) {
+// EffectivePolicy supplies the account usage report. Decisions about a
+// specific title go through the request portal's media-type grants.
+func (s *Service) EffectivePolicy(ctx context.Context, userID int) (EffectivePolicy, error) {
 	settings, err := s.store.GetSettings(ctx)
 	if err != nil {
 		return EffectivePolicy{}, err
@@ -1895,31 +767,18 @@ func (s *Service) resolvePolicy(ctx context.Context, userID int) (EffectivePolic
 		return EffectivePolicy{}, err
 	}
 
-	var group *GroupLimit
-	if viewerAccess.group != nil {
-		group = viewerAccess.group
-	}
-	policy := LayeredPolicy(settings, viewerAccess.allowed, group, limit, viewerAccess.admin)
+	policy := LayeredPolicy(settings, viewerAccess.allowed, viewerAccess.group, limit, viewerAccess.admin)
 	policy.WindowStart = s.now().AddDate(0, 0, -policy.WindowDays)
 	if !policy.Unlimited {
-		policy.Used, policy.LimitElsewhere, err = s.requestsUsed(ctx, userID, policy)
-		if err != nil {
-			return EffectivePolicy{}, err
+		if s.usage != nil {
+			policy.Used, err = s.usage(ctx, userID, policy.WindowDays)
+			if err != nil {
+				return EffectivePolicy{}, err
+			}
 		}
 		policy.Remaining = max(0, policy.MaxRequests-policy.Used)
 	}
 	return policy, nil
-}
-
-// requestsUsed also reports whether another system took the requests.
-func (s *Service) requestsUsed(ctx context.Context, userID int, policy EffectivePolicy) (int, bool, error) {
-	if s.usageElsewhere != nil {
-		if used, ok, err := s.usageElsewhere(ctx, userID, policy.WindowDays); err != nil || ok {
-			return used, ok, err
-		}
-	}
-	used, err := s.store.CountUserRequestsSince(ctx, userID, policy.WindowStart)
-	return used, false, err
 }
 
 func (s *Service) enrichPage(ctx context.Context, viewer Viewer, raw *tmdb.MediaPage) (*MediaPage, error) {
@@ -1927,7 +786,7 @@ func (s *Service) enrichPage(ctx context.Context, viewer Viewer, raw *tmdb.Media
 	if err != nil {
 		return nil, err
 	}
-	return s.enrichPageWithCeiling(ctx, viewer, raw, ceiling)
+	return s.enrichPageWithCeiling(ctx, raw, ceiling)
 }
 
 // enrichPageWithCeiling is enrichPage for callers that already resolved the
@@ -1935,24 +794,19 @@ func (s *Service) enrichPage(ctx context.Context, viewer Viewer, raw *tmdb.Media
 // resolver loads the user, profile, and policy on every call, so resolving
 // once per request instead of again per page matters — DiscoverAll otherwise
 // doubles to 12 resolutions per load.
-func (s *Service) enrichPageWithCeiling(ctx context.Context, viewer Viewer, raw *tmdb.MediaPage, ceiling string) (*MediaPage, error) {
+func (s *Service) enrichPageWithCeiling(ctx context.Context, raw *tmdb.MediaPage, ceiling string) (*MediaPage, error) {
 	if raw == nil {
 		return &MediaPage{Results: []MediaResult{}}, nil
 	}
 	var err error
 	if ceiling != "" {
-		// Filtering before the presence/active-request lookups below means
+		// Filtering before the presence lookups below means
 		// those (and their external-ID hydration) only pay for surviving items.
 		raw, err = s.filterPageByCeiling(ctx, raw, ceiling)
 		if err != nil {
 			return nil, err
 		}
 	}
-	policy, err := s.EffectivePolicy(ctx, viewer.UserID)
-	if err != nil {
-		return nil, err
-	}
-
 	idsByType := map[MediaType][]int{}
 	for _, item := range raw.Results {
 		mediaType, err := normalizeMediaType(MediaType(item.MediaType))
@@ -1963,22 +817,12 @@ func (s *Service) enrichPageWithCeiling(ctx context.Context, viewer Viewer, raw 
 	}
 
 	available := map[MediaType]map[int]PresenceMatch{}
-	active := map[MediaType]map[int]*Request{}
-	following := map[MediaType]map[int]bool{}
 	for mediaType, ids := range idsByType {
 		presence, err := s.lookupAvailable(ctx, mediaType, ids)
 		if err != nil {
 			return nil, err
 		}
 		available[mediaType] = presence
-		requests, err := s.store.ListActiveByTMDB(ctx, mediaType, ids)
-		if err != nil {
-			return nil, err
-		}
-		active[mediaType] = requests
-		if following[mediaType], err = s.followedTitles(ctx, viewer, mediaType, requests); err != nil {
-			return nil, err
-		}
 	}
 
 	out := &MediaPage{
@@ -1993,9 +837,7 @@ func (s *Service) enrichPageWithCeiling(ctx context.Context, viewer Viewer, raw 
 			continue
 		}
 		match := available[mediaType][item.ID]
-		activeRequest := active[mediaType][item.ID]
-		state := requestStateFor(viewer, policy, match.Available, activeRequest)
-		state.Following = activeRequest != nil && following[mediaType][item.ID]
+		state := requestStateFor(match.Available)
 		out.Results = append(out.Results, MediaResult{
 			MediaType:        mediaType,
 			TMDBID:           item.ID,
@@ -2029,18 +871,6 @@ func requestPresenceCandidate(req Request) PresenceCandidate {
 	}
 	if req.TVDBID != nil && *req.TVDBID > 0 {
 		tvdbID := *req.TVDBID
-		candidate.TVDBID = &tvdbID
-	}
-	return candidate
-}
-
-func createPresenceCandidate(input CreateRequestInput) PresenceCandidate {
-	candidate := PresenceCandidate{
-		TMDBID: input.TMDBID,
-		IMDbID: strings.TrimSpace(input.IMDbID),
-	}
-	if input.TVDBID != nil && *input.TVDBID > 0 {
-		tvdbID := *input.TVDBID
 		candidate.TVDBID = &tvdbID
 	}
 	return candidate
@@ -2169,1405 +999,6 @@ func (s *Service) enrichExternalIDs(ctx context.Context, input *CreateRequestInp
 	}
 }
 
-// ensureSeriesTVDBID looks up a series request's missing TVDB ID again right
-// before submission (approve, Retry, reconcile), so an ID added on TMDB or TVDB
-// since the request was created is used, and records it on the request.
-func (s *Service) ensureSeriesTVDBID(ctx context.Context, req *Request) error {
-	if req.MediaType != MediaTypeSeries || (req.TVDBID != nil && *req.TVDBID > 0) || req.externalIDsResolved {
-		return nil
-	}
-	input := CreateRequestInput{MediaType: req.MediaType, TMDBID: req.TMDBID, IMDbID: strings.TrimSpace(req.IMDbID)}
-	s.enrichExternalIDs(ctx, &input)
-	if input.TVDBID == nil {
-		return nil
-	}
-	// Save before submitting: a backend that accepted the series under an ID
-	// the request row doesn't carry would leave the two out of step.
-	// Submit the ID the row holds: a concurrent submission may have saved a
-	// different one first, and SetExternalIDs keeps it.
-	saved, err := s.store.SetExternalIDs(ctx, req.ID, *input.TVDBID, input.IMDbID)
-	if err != nil {
-		return err
-	}
-	req.TVDBID = &saved
-	if req.IMDbID == "" {
-		req.IMDbID = input.IMDbID
-	}
-	return nil
-}
-
-// integrationSupportsMediaType reports whether a router connection serves the
-// given media type. An empty SupportedMediaTypes is treated as "supports all".
-func integrationSupportsMediaType(in Integration, mediaType MediaType) bool {
-	if len(in.SupportedMediaTypes) == 0 {
-		return true
-	}
-	for _, mt := range in.SupportedMediaTypes {
-		if mt == string(mediaType) {
-			return true
-		}
-	}
-	return false
-}
-
-// submitLease bounds how long one server's submission claim keeps the others
-// out. It must outlast a router call; if the claiming server dies mid-call, a
-// reconcile pass after the lease picks the request up.
-const submitLease = 10 * time.Minute
-
-// maxSubmitAttempts is how many claimed submissions may fail before the request
-// is marked failed for an admin to retry. With submitBackoff that is about six
-// hours of retries, enough to ride out a restarting or briefly offline service.
-const maxSubmitAttempts = 10
-
-// submitBackoff is the wait after the given number of failed attempts: 5
-// minutes doubling to a one-hour cap. The reconcile pass runs every 5 minutes,
-// so shorter waits would not be honored anyway.
-func submitBackoff(attempts int) time.Duration {
-	d := 5 * time.Minute
-	for i := 1; i < attempts && d < time.Hour; i++ {
-		d *= 2
-	}
-	return min(d, time.Hour)
-}
-
-// submitAfterCommit submits a request whose approval is already committed. The
-// approval stands whatever happens next, so a submission error is logged and
-// the committed request returned: answering an error would tell the caller the
-// approval failed, and the reconcile pass retries the submission anyway.
-func (s *Service) submitAfterCommit(ctx context.Context, req Request, actor Viewer) *Request {
-	submitted, err := s.submitApprovedRequest(ctx, req, actor, nil)
-	if err != nil {
-		slog.WarnContext(ctx, "requests: submission after approval failed; reconcile will retry", "component", "requests",
-			"request_id", req.ID, "err", err)
-		return &req
-	}
-	return submitted
-}
-
-// submitApprovedRequest sends an approved request to the router plugin. Only
-// the caller that claims the submission sends it, so concurrent approvals and
-// reconcile passes on any server cannot double-submit. A failed attempt is
-// recorded on the request and retried with backoff until maxSubmitAttempts,
-// after which the request is marked failed.
-func (s *Service) submitApprovedRequest(ctx context.Context, req Request, actor Viewer, fc *fulfillContext) (*Request, error) {
-	if req.Outcome != OutcomeActive || req.Status != StatusApproved {
-		return &req, nil
-	}
-	if fc == nil {
-		built, err := s.newFulfillContext(ctx)
-		if err != nil {
-			return nil, err
-		}
-		fc = built
-	}
-	noRouter := s.router == nil || !routerConfiguredFor(fc, req.MediaType)
-	if noRouter {
-		// No router serves this media type: the request stays approved and
-		// the reconcile pass completes it when the title reaches the library.
-		// A retry of a request that delivered a quality is the exception: the
-		// library holds that copy and does not complete it (MarkAvailable), so
-		// the retry goes through the claim below and backs off, then fails,
-		// with the reason.
-		retrying, err := s.deliveredSome(ctx, req.ID)
-		if err != nil {
-			return nil, err
-		}
-		if !retrying {
-			return &req, nil
-		}
-	}
-	missingSeasons := false
-	if req.MediaType == MediaTypeSeries && len(req.Seasons) > 0 {
-		// A season request for a series already in the library goes only to
-		// a server whose plugin takes seasons; any other would add the whole
-		// series (see moreSeasonsRequestable). Otherwise it waits for the
-		// library, even when the server was set up after it was made.
-		matches, err := s.lookupPresence(ctx, req.MediaType, []PresenceCandidate{requestPresenceCandidate(req)})
-		if err != nil {
-			return nil, err
-		}
-		if match := matches[req.TMDBID]; match.Available {
-			// A retry of a request that delivered one quality resends the
-			// others. The library holds the delivered copy, so its seasons
-			// say nothing about the tiers being resent, and only the servers
-			// those tiers go to need to take seasons (checked after the claim).
-			retrying, err := s.deliveredSome(ctx, req.ID)
-			if err != nil {
-				return nil, err
-			}
-			if !retrying {
-				// Seasons that reached the library since the request was made
-				// need no download: the reconcile pass completes the request.
-				fulfilled, _, err := s.requestFulfilled(ctx, req, match)
-				if err != nil {
-					return nil, err
-				}
-				if fulfilled {
-					return &req, nil
-				}
-				deliverable, err := s.missingSeasonsDeliverable(ctx, fc, req)
-				if err != nil {
-					return nil, err
-				}
-				if !deliverable {
-					return &req, nil
-				}
-			}
-			missingSeasons = true
-		}
-	}
-	claimed, ok, err := s.store.ClaimSubmission(ctx, req.ID, submitLease)
-	if err != nil {
-		return nil, err
-	}
-	if !ok {
-		// Another caller holds the claim, or a failed attempt's backoff has
-		// not elapsed; a later reconcile pass submits it.
-		return &req, nil
-	}
-	// The claim reloads the row; keep this call's external-ID lookup result.
-	claimed.externalIDsResolved = req.externalIDsResolved
-	var submitted *Request
-	var submitErr error
-	if noRouter {
-		// A settling error backs off like any failed attempt.
-		submitted, submitErr = s.settleUnsendableRetry(ctx, *claimed, actor, fc)
-		if submitted == nil && submitErr == nil {
-			submitErr = errors.New(msgNoRouter)
-		}
-	} else {
-		submitted, submitErr = s.submitClaimed(ctx, *claimed, actor, fc, missingSeasons)
-	}
-	if submitErr == nil {
-		return submitted, nil
-	}
-	if claimed.SubmitAttempts >= maxSubmitAttempts {
-		return s.markSubmissionFailed(ctx, *claimed, actor, submitErr)
-	}
-	deferred, err := s.store.DeferSubmission(ctx, claimed.ID, claimLease(*claimed), submitBackoff(claimed.SubmitAttempts), submitErr.Error())
-	if err != nil {
-		if errors.Is(err, ErrInvalidState) {
-			// The attempt created targets before failing, which moved the
-			// request past approved and the per-target state now owns it; or
-			// this attempt outlived its lease and another claim holds the
-			// request now.
-			return s.store.GetRequest(ctx, claimed.ID)
-		}
-		return nil, fmt.Errorf("submit request: %w; schedule retry: %w", submitErr, err)
-	}
-	slog.WarnContext(ctx, "requests: submission failed; will retry", "component", "requests",
-		"request_id", claimed.ID,
-		"attempt", claimed.SubmitAttempts,
-		"retry_in", submitBackoff(claimed.SubmitAttempts),
-		"err", submitErr,
-	)
-	return deferred, nil
-}
-
-// submitClaimed does the submission work for a request whose claim the caller
-// holds. missingSeasons marks a request for seasons of a series already in the
-// library, which only a router that takes seasons may receive.
-func (s *Service) submitClaimed(ctx context.Context, req Request, actor Viewer, fc *fulfillContext, missingSeasons bool) (*Request, error) {
-	// Resolve before planSubmission drops failed targets for qualities no
-	// longer wanted, so a failed save leaves their error records in place.
-	if err := s.ensureSeriesTVDBID(ctx, &req); err != nil {
-		return nil, err
-	}
-	if routes := fc.routesFor(req.MediaType); len(routes) > 0 {
-		return s.submitRouted(ctx, req, actor, fc, routes, missingSeasons)
-	}
-	conns, installationID, capabilityID, unread, err := s.resolveRouterConnections(ctx, fc, req.MediaType)
-	if err != nil {
-		return nil, err
-	}
-	if len(conns) == 0 {
-		// A connection is configured for the media type (routerConfiguredFor)
-		// but none is usable. That is an admin-fixable setup problem, so it is
-		// returned as a submission error: the request keeps its approval and
-		// retries with backoff, and goes through once the connection is fixed.
-		return nil, errors.New(s.unusableRouterMessage(ctx, fc, req.MediaType))
-	}
-	if missingSeasons {
-		// missingSeasonsDeliverable checked every series connection (except
-		// on a retry of a request that delivered a quality); this guards the
-		// plugin actually chosen.
-		ok, err := s.routerSupportsSeasons(ctx, fc, installationID, capabilityID)
-		if err != nil {
-			return nil, err
-		}
-		if !ok {
-			return nil, errMissingSeasonsUnsupported("The request backend")
-		}
-	}
-	wanted, resolved := s.unroutedQualities(ctx, req, fc, conns)
-	plan, done, err := s.planSubmission(ctx, req, actor, wanted, resolved && !unread && !s.skippedRouterConnection(ctx, fc, req.MediaType))
-	if done != nil || err != nil {
-		return done, err
-	}
-	s.populateRequesterIdentity(ctx, &req)
-	targets, msg, err := s.router.Fulfill(ctx, installationID, capabilityID, req, plan.want, conns)
-	if err != nil {
-		return nil, err
-	}
-	if len(targets) == 0 {
-		if msg == "" {
-			msg = "fulfillment backend created no targets"
-		}
-		return s.markSubmissionFailed(ctx, req, actor, errors.New(msg))
-	}
-	return s.recordTargets(ctx, req, actor, plan, targets, connectionKindByID(conns), nil, nil)
-}
-
-// unroutedQualities returns the qualities a request should have when the
-// plugin picks the server among conns. resolved is false when the requester's
-// entitlement could not be looked up. The set is also smaller than it should
-// be when conns lacks a connection (see skippedRouterConnection).
-func (s *Service) unroutedQualities(ctx context.Context, req Request, fc *fulfillContext, conns []ResolvedRouterConnection) (wanted []Quality, resolved bool) {
-	wanted, resolved = s.allowedQualities(ctx, req, fc.settings)
-	if !fc.settings.ForceDualQuality {
-		wanted = filterUnconfiguredOptionalQualities(wanted, conns)
-	}
-	return wanted, resolved
-}
-
-// routedQualities returns the qualities a request should have when the routing
-// rules pick the server, with the rules' decisions. The request's routing
-// facts must be current (ensureRoutingFacts). certain is false when the
-// requester's entitlement could not be looked up.
-func (s *Service) routedQualities(ctx context.Context, req Request, fc *fulfillContext, routes []Route) (wanted []Quality, decisions map[Quality]RouteDecision, certain bool) {
-	wanted, certain = s.allowedQualities(ctx, req, fc.settings)
-	decisions = decideRoutes(routes, req, wanted)
-	wanted = slices.DeleteFunc(wanted, func(q Quality) bool {
-		decision, routed := decisions[q]
-		switch {
-		case routed && decision.Skip:
-			// A matching route skips the tier: no copy, even with force-dual.
-			return true
-		case !routed && q == Quality2160p && !fc.settings.ForceDualQuality:
-			// No route gives this title a 4K destination: it does not get a
-			// 4K copy, the same as when no 4K server is configured.
-			return true
-		}
-		return false
-	})
-	return wanted, decisions, certain
-}
-
-// submitRouted sends each wanted tier to the server the routing rules chose
-// for it, one plugin call per tier with only that server, so the plugin
-// cannot pick another.
-func (s *Service) submitRouted(ctx context.Context, req Request, actor Viewer, fc *fulfillContext, routes []Route, missingSeasons bool) (*Request, error) {
-	if err := s.ensureRoutingFacts(ctx, &req, routes); err != nil {
-		return nil, err
-	}
-	wanted, decisions, certain := s.routedQualities(ctx, req, fc, routes)
-	plan, done, err := s.planSubmission(ctx, req, actor, wanted, certain)
-	if done != nil || err != nil {
-		return done, err
-	}
-	s.populateRequesterIdentity(ctx, &req)
-	var targets []RouterTarget
-	connKind := map[string]string{}
-	failures := map[Quality]string{}
-	for _, q := range plan.want {
-		decision, ok := decisions[q]
-		if !ok {
-			failures[q] = unroutedMessage(routes, req.MediaType, q)
-			continue
-		}
-		conn, installationID, capabilityID, err := s.routedConnection(ctx, fc, decision, req.MediaType, q)
-		if err != nil {
-			if len(targets) == 0 {
-				// The chosen server is gone, disabled or not set up: an
-				// admin-fixable problem. Nothing reached a server yet, so the
-				// submission retries with backoff and goes through once the
-				// server or the route is fixed.
-				return nil, err
-			}
-			failures[q] = err.Error()
-			continue
-		}
-		if missingSeasons {
-			// Routing facts read after the claim can choose a server
-			// missingSeasonsDeliverable did not check.
-			ok, err := s.routerSupportsSeasons(ctx, fc, installationID, capabilityID)
-			if err == nil && !ok {
-				err = errMissingSeasonsUnsupported(fmt.Sprintf("%q (route %q)", integrationName(fc, conn.ID), decision.RouteName))
-			}
-			if err != nil {
-				if len(targets) == 0 {
-					return nil, err
-				}
-				failures[q] = err.Error()
-				continue
-			}
-		}
-		maps.Copy(connKind, connectionKindByID([]ResolvedRouterConnection{conn}))
-		got, msg, err := s.router.Fulfill(ctx, installationID, capabilityID, req, []Quality{q}, []ResolvedRouterConnection{conn})
-		if err != nil {
-			if len(targets) == 0 {
-				// Nothing reached a server yet: retry the whole submission.
-				return nil, err
-			}
-			failures[q] = err.Error()
-			continue
-		}
-		// The call asked for this tier only. A target labeled with the other
-		// tier would sit on this tier's server and could win the other tier's
-		// slot in recordTargets over that tier's real target, so drop it.
-		var tier []RouterTarget
-		for _, t := range got {
-			if t.Quality != q {
-				slog.WarnContext(ctx, "requests: plugin returned a target for another quality; skipping", "component", "requests",
-					"request_id", req.ID, "requested_quality", string(q), "quality", string(t.Quality))
-				continue
-			}
-			// The plugin was handed only this server, so a target it returns
-			// without a connection is on it; recording that keeps the target
-			// checked through the plugin that owns the server.
-			if t.ConnectionID == "" {
-				t.ConnectionID = conn.ID
-			}
-			tier = append(tier, t)
-		}
-		if len(tier) == 0 && msg != "" {
-			failures[q] = msg
-		}
-		targets = append(targets, tier...)
-	}
-	return s.recordTargets(ctx, req, actor, plan, targets, connKind, decisions, failures)
-}
-
-// unroutedMessage says why a tier went nowhere. Under Standard it can only be
-// HD, when the media type's one server is marked 4K.
-func unroutedMessage(routes []Route, mediaType MediaType, q Quality) string {
-	if isStandardRouting(routes, mediaType) {
-		return fmt.Sprintf("no server takes %s %s: the only one is marked 4K", qualityLabel(q), mediaTypePlural(mediaType))
-	}
-	return "no routing rule sends " + qualityLabel(q) + " for this title"
-}
-
-// qualityLabel names a tier in messages.
-func qualityLabel(q Quality) string {
-	if q == Quality2160p {
-		return "4K"
-	}
-	return "HD"
-}
-
-// unratedRecheck is how long a title with no US rating goes before routing
-// asks TMDB again.
-const unratedRecheck = 24 * time.Hour
-
-// TMDBCertificationsClient reads every country's certifications, for the
-// routing rating's fallback to a title's own country.
-type TMDBCertificationsClient interface {
-	GetCertifications(ctx context.Context, mediaType string, id int) (map[string][]string, error)
-}
-
-// routingRatingOf reads a captured request's rating again: its US rating, or
-// its own country's when it has none. A client without the per-country read
-// answers with the US rating alone.
-func (s *Service) routingRatingOf(ctx context.Context, req Request) (string, error) {
-	if certs, ok := s.tmdb.(TMDBCertificationsClient); ok {
-		all, err := certs.GetCertifications(ctx, string(req.MediaType), req.TMDBID)
-		if err != nil {
-			return "", err
-		}
-		us := tmdb.USCertificationFrom(string(req.MediaType), all)
-		return routingRating(us, all, req.RoutingFacts.OriginCountries), nil
-	}
-	one, ok := s.tmdb.(TMDBCertificationClient)
-	if !ok {
-		return "", errors.New("no certification client")
-	}
-	return one.GetCertification(ctx, string(req.MediaType), req.TMDBID)
-}
-
-// ensureRoutingFacts fetches the routing facts of a request created before
-// they were captured, or while TMDB was unreachable, and stores them. Routing
-// without them could send a title to the wrong server, so a TMDB failure is a
-// submission error and the submission retries. A request captured before its
-// rating (or, for a series, its status) was is given one, only when an
-// enabled route checks it.
-func (s *Service) ensureRoutingFacts(ctx context.Context, req *Request, routes []Route) error {
-	if req.RoutingFacts.Captured() {
-		return s.recheckCapturedFacts(ctx, req, routes)
-	}
-	detail := s.requestDetail(ctx, req.MediaType, req.TMDBID)
-	if detail == nil {
-		if !routesUseConditions(routes, req.MediaType) {
-			// Only Everything else decides: the facts would
-			// not change where the request goes, so it is sent without them.
-			return nil
-		}
-		return errors.New("could not read the title's details from TMDB to route it")
-	}
-	// A request created while TMDB was unreachable has no season details
-	// either; the same read gives them.
-	updated, err := s.store.SetRoutingFacts(ctx, req.ID, s.routingFacts(ctx, detail), seasonDetails(detail, req.Seasons))
-	if err != nil {
-		return err
-	}
-	req.RoutingFacts, req.IsAnime, req.SeasonDetails = updated.RoutingFacts, updated.IsAnime, updated.SeasonDetails
-	// Another API server may have stored its capture first, without what
-	// this one reads (a server not yet upgraded has no series status).
-	return s.recheckCapturedFacts(ctx, req, routes)
-}
-
-// recheckCapturedFacts gives captured facts what an enabled route needs and
-// they lack: a rating TMDB had not given yet, or a series' status.
-func (s *Service) recheckCapturedFacts(ctx context.Context, req *Request, routes []Route) error {
-	if err := s.recheckRoutingRating(ctx, req, routes); err != nil {
-		return err
-	}
-	return s.ensureSeriesStatus(ctx, req, routes)
-}
-
-// recheckRoutingRating reads a captured request's rating again when it has
-// none and an enabled route checks ratings: a title TMDB had not rated yet
-// (unreleased) is asked again a day later, so a rating route can still match
-// it once it is rated. Only the rating and its capture time are written, so
-// the read never replaces a fact another API server stored meanwhile.
-func (s *Service) recheckRoutingRating(ctx context.Context, req *Request, routes []Route) error {
-	stored := req.RoutingFacts.ContentRating
-	known := stored != nil && (*stored != "" || s.now().Sub(*req.RoutingFacts.CapturedAt) < unratedRecheck)
-	if known || !routesCheckRating(routes, req.MediaType) {
-		return nil
-	}
-	rating, err := s.routingRatingOf(ctx, *req)
-	if err != nil {
-		return fmt.Errorf("could not read the title's rating from TMDB to route it: %w", err)
-	}
-	now := s.now()
-	updated, err := s.store.UpdateRoutingFacts(ctx, req.ID, RoutingFacts{ContentRating: &rating, CapturedAt: &now})
-	if err != nil {
-		return err
-	}
-	req.RoutingFacts = updated.RoutingFacts
-	return nil
-}
-
-// ensureSeriesStatus gives a series captured before status was one, only
-// when an enabled route checks status. It is read once, like the facts
-// captured with the request: a status TMDB has none for is not asked again,
-// and the capture time is left alone, since it times the rating's recheck.
-// A series TMDB no longer lists has no status, rather than a request that
-// can never be sent. The first status any API server stores wins, so every
-// server routes the request on the same one.
-func (s *Service) ensureSeriesStatus(ctx context.Context, req *Request, routes []Route) error {
-	if req.RoutingFacts.SeriesStatus != nil || !routesCheckSeriesStatus(routes, req.MediaType) {
-		return nil
-	}
-	if s.tmdb == nil {
-		return errors.New("could not read the series' status from TMDB to route it")
-	}
-	var status *string
-	switch detail, err := s.tmdb.GetMediaDetail(ctx, tmdbMediaType(req.MediaType), req.TMDBID); {
-	case errors.Is(err, tmdb.ErrNotFound):
-		status = new("")
-	case err != nil || detail == nil:
-		return fmt.Errorf("could not read the series' status from TMDB to route it: %w", err)
-	default:
-		status = seriesStatusOf(detail)
-	}
-	updated, err := s.store.FillRoutingFacts(ctx, req.ID, RoutingFacts{SeriesStatus: status})
-	if err != nil {
-		return err
-	}
-	req.RoutingFacts = updated.RoutingFacts
-	return nil
-}
-
-// submissionPlan is what a submission still has to send.
-type submissionPlan struct {
-	// healthy holds the qualities that already have a live or finished target.
-	healthy map[Quality]bool
-	// want is the qualities to send now.
-	want []Quality
-}
-
-// planSubmission compares the qualities a request should have with its
-// targets. It drops failed targets for qualities no longer wanted (4K turned
-// off, the requester lost 4K, the 4K destination removed), which would keep the
-// request failed forever, but only when allowed is certain: an entitlement
-// lookup error or a skipped connection also shrinks it, and a transient error
-// must not discard a failure an admin still needs to see. The failed targets
-// of the qualities it resends stay until RecordSubmission replaces them, so a
-// resend that errors keeps the failure. done is set when nothing is left to
-// send.
-func (s *Service) planSubmission(ctx context.Context, req Request, actor Viewer, allowed []Quality, certain bool) (submissionPlan, *Request, error) {
-	existing, err := s.store.ListTargets(ctx, req.ID)
-	if err != nil {
-		return submissionPlan{}, nil, err
-	}
-	plan := submissionPlan{healthy: map[Quality]bool{}}
-	for _, t := range existing {
-		if t.Status != StatusFailed {
-			plan.healthy[t.Quality] = true
-		}
-	}
-	if certain {
-		for _, t := range existing {
-			if t.Status == StatusFailed && !slices.Contains(allowed, t.Quality) {
-				err := s.store.DeleteTarget(ctx, req.ID, t.ID, claimLease(req))
-				if errors.Is(err, ErrInvalidState) {
-					// This attempt outlived its claim: a newer claim plans the
-					// request now, so leave its targets and status alone (#4184).
-					current, getErr := s.store.GetRequest(ctx, req.ID)
-					return submissionPlan{}, current, getErr
-				}
-				if err != nil && !errors.Is(err, ErrNotFound) {
-					return submissionPlan{}, nil, err
-				}
-			}
-		}
-	}
-	for _, q := range allowed {
-		if !plan.healthy[q] {
-			plan.want = append(plan.want, q)
-		}
-	}
-	if len(plan.want) == 0 {
-		// Nothing left to send: let the remaining targets decide the status so
-		// the request does not sit in approved. A request no longer approved,
-		// or claimed again since this attempt, is left as it is.
-		updated, err := s.store.RecomputeStatus(ctx, req.ID, claimLease(req), actor)
-		if errors.Is(err, ErrInvalidState) {
-			updated, err = s.store.GetRequest(ctx, req.ID)
-		}
-		if err != nil {
-			return submissionPlan{}, nil, err
-		}
-		return submissionPlan{}, updated, nil
-	}
-	return plan, nil, nil
-}
-
-// msgNoTargetForQuality is recorded on a wanted quality the plugin returned no
-// target for.
-const msgNoTargetForQuality = "fulfillment backend returned no target for this quality"
-
-// recordTargets stores what the plugin returned for a submission. The plugin
-// is an out-of-process trust boundary: every returned target is validated
-// against the DB CHECK constraints (quality, status), and a quality duplicated
-// in the batch or already holding a healthy target is skipped, so a
-// misbehaving plugin can't violate UNIQUE(request_id, quality) and wedge the
-// request. Any wanted quality left without a target is recorded as a failed
-// target rather than silently dropped, so it stays visible and Retry
-// re-attempts it; failures carries the reason when one is known. decisions,
-// when routing chose the servers, stamps each target with its route.
-func (s *Service) recordTargets(ctx context.Context, req Request, actor Viewer, plan submissionPlan, targets []RouterTarget,
-	connKind map[string]string, decisions map[Quality]RouteDecision, failures map[Quality]string) (*Request, error) {
-	validQuality := map[Quality]bool{Quality1080p: true, Quality2160p: true}
-	validStatus := map[Status]bool{StatusQueued: true, StatusDownloading: true, StatusCompleted: true, StatusFailed: true}
-	returned := map[Quality]bool{}
-	var record []Target
-	completion := newCompletionCheck(req, nil)
-	for _, rt := range targets {
-		if !validQuality[rt.Quality] {
-			slog.WarnContext(ctx, "requests: plugin returned unknown quality; skipping", "component", "requests", "request_id", req.ID, "quality", string(rt.Quality))
-			continue
-		}
-		if returned[rt.Quality] || plan.healthy[rt.Quality] {
-			continue // dup-in-batch, or a healthy target already exists for this quality
-		}
-		if rt.ConnectionID != "" {
-			if _, ok := connKind[rt.ConnectionID]; !ok {
-				slog.WarnContext(ctx, "requests: plugin returned unknown connection id; skipping target", "component", "requests", "request_id", req.ID, "connection_id", rt.ConnectionID)
-				continue
-			}
-		}
-		returned[rt.Quality] = true
-		decision := decisions[rt.Quality]
-		status := rt.Status
-		if status == "" || !validStatus[status] {
-			status = StatusQueued // coerce unknown/empty status to the DB-valid default
-		}
-		// The plugin has already acted, so a completion that does not stand,
-		// or that could not be checked, is recorded as queued rather than
-		// dropped; reconcile completes it once the seasons are in.
-		status = completion.reported(ctx, s, StatusQueued, status)
-		record = append(record, Target{
-			IntegrationID: rt.ConnectionID, IntegrationKind: connKind[rt.ConnectionID],
-			Quality: rt.Quality, IsAnime: req.IsAnime, Status: status,
-			ExternalID: rt.ExternalID, ExternalStatus: rt.ExternalStatus, LastError: rt.Message,
-			RouteID: decision.RouteID, RouteName: decision.RouteName,
-		})
-	}
-	if completion.err != nil {
-		slog.WarnContext(ctx, "requests: could not check the requested seasons; holding the target", "component", "requests",
-			"request_id", req.ID, "err", completion.err)
-	}
-	for _, q := range plan.want {
-		if returned[q] {
-			continue
-		}
-		msg := failures[q]
-		if msg == "" {
-			msg = msgNoTargetForQuality
-		}
-		decision := decisions[q]
-		record = append(record, Target{
-			IntegrationID: decision.IntegrationID, Quality: q, IsAnime: req.IsAnime,
-			Status: StatusFailed, LastError: msg, RouteID: decision.RouteID, RouteName: decision.RouteName,
-		})
-	}
-	recorded, err := s.store.RecordSubmission(ctx, req.ID, claimLease(req), record, actor)
-	if errors.Is(err, ErrInvalidState) {
-		// The router call outlived this claim's lease, and meanwhile the
-		// request was withdrawn, completed from the library, or claimed
-		// again. That state stands; the downstream service may still hold
-		// what this call added.
-		slog.WarnContext(ctx, "requests: submission outlived its claim; result dropped", "component", "requests",
-			"request_id", req.ID, "targets", len(record))
-		return s.store.GetRequest(ctx, req.ID)
-	}
-	return recorded, err
-}
-
-// connectionKindByID maps each connection id to its plugin-declared service kind
-// for the integration_kind column on persisted targets. Missing kinds map to "".
-func connectionKindByID(conns []ResolvedRouterConnection) map[string]string {
-	out := make(map[string]string, len(conns))
-	for _, c := range conns {
-		out[c.ID] = ""
-		if c.Config != nil {
-			if kind, ok := c.Config[configServiceKind].(string); ok {
-				out[c.ID] = kind
-			}
-		}
-	}
-	return out
-}
-
-func filterUnconfiguredOptionalQualities(qualities []Quality, conns []ResolvedRouterConnection) []Quality {
-	out := make([]Quality, 0, len(qualities))
-	for _, q := range qualities {
-		if q == Quality2160p && !routerQualityConfigured(q, conns) {
-			continue
-		}
-		out = append(out, q)
-	}
-	return out
-}
-
-func routerQualityConfigured(q Quality, conns []ResolvedRouterConnection) bool {
-	usesTieredDefaults := false
-	for _, conn := range conns {
-		if conn.Config == nil {
-			continue
-		}
-		if hasRouterQualityKey(conn.Config) {
-			usesTieredDefaults = true
-		}
-		if q == Quality2160p && (boolConfig(conn.Config, configIsDefault4K) || boolConfig(conn.Config, configSupports4K)) {
-			return true
-		}
-	}
-	// Generic request_router implementations may not expose an HD/4K flag
-	// in their configuration. In that case, preserve the
-	// host's requested qualities and let the plugin decide what it can fulfill.
-	return !usesTieredDefaults
-}
-
-func hasRouterQualityKey(config map[string]any) bool {
-	for _, key := range []string{configIsDefault, configIsDefault4K, configIs4K, configSupports4K} {
-		if _, ok := config[key]; ok {
-			return true
-		}
-	}
-	return false
-}
-
-func boolConfig(config map[string]any, key string) bool {
-	v, ok := config[key]
-	if !ok {
-		return false
-	}
-	b, ok := v.(bool)
-	return ok && b
-}
-
-// claimLease returns the lease a claimed request holds, which fences the
-// writes that end the claim.
-func claimLease(claimed Request) time.Time {
-	if claimed.SubmitLeaseUntil == nil {
-		return time.Time{}
-	}
-	return *claimed.SubmitLeaseUntil
-}
-
-// markSubmissionFailed ends a claimed submission as failed. claimed is the
-// request as ClaimSubmission returned it; its lease fences the write.
-func (s *Service) markSubmissionFailed(ctx context.Context, claimed Request, actor Viewer, submitErr error) (*Request, error) {
-	failed, err := s.store.FailSubmission(ctx, claimed.ID, claimLease(claimed), actor, submitErr.Error())
-	if err != nil {
-		if errors.Is(err, ErrInvalidState) {
-			// The attempt created targets before failing, or it outlived its
-			// lease and another claim holds the request now.
-			return s.store.GetRequest(ctx, claimed.ID)
-		}
-		return nil, fmt.Errorf("submit request failed: %w; mark failed: %v", submitErr, err) //nolint:errorlint // callers classify the submission error; the mark-failed error is only reported
-	}
-	return failed, nil
-}
-
-type reconcileChange string
-
-const (
-	reconcileUnchanged   reconcileChange = "unchanged"
-	reconcileSkipped     reconcileChange = "skipped"
-	reconcileSubmitted   reconcileChange = "submitted"
-	reconcileDownloading reconcileChange = "downloading"
-	reconcileCompleted   reconcileChange = "completed"
-	reconcileFailed      reconcileChange = "failed"
-	reconcileDeferred    reconcileChange = "deferred"
-)
-
-// completeWaitingFromLibrary completes pending and recently failed requests
-// whose title has reached the library. Nothing is in flight for them, so they
-// run in their own rotation, apart from the requests that need router calls,
-// and one batched presence lookup per media type covers the whole batch.
-func (s *Service) completeWaitingFromLibrary(ctx context.Context, limit int, result *ReconcileResult) error {
-	waiting, err := s.store.ListLibraryWaitCandidates(ctx, limit)
-	if err != nil {
-		return err
-	}
-	present, err := s.presentRequests(ctx, waiting)
-	if err != nil {
-		return err
-	}
-	result.Checked += len(waiting)
-	for _, req := range waiting {
-		if err := ctx.Err(); err != nil {
-			return err
-		}
-		if present[req.ID] {
-			if _, err := s.store.MarkAvailable(ctx, req.ID, Viewer{}); err == nil {
-				result.Completed++
-			} else if !errors.Is(err, ErrInvalidState) {
-				slog.WarnContext(ctx, "request library completion failed", "component", "requests", "request_id", req.ID, "err", err)
-				result.Errors++
-			}
-		}
-		if err := s.store.MarkReconciled(ctx, req.ID); err != nil {
-			slog.WarnContext(ctx, "request reconcile stamp failed", "component", "requests", "request_id", req.ID, "err", err)
-		}
-	}
-	return nil
-}
-
-// presentRequests reports which requests are fulfilled by the library, with
-// one presence lookup per media type and one season lookup for every season
-// request: the title is in, or, for a season request, every requested season
-// is complete.
-func (s *Service) presentRequests(ctx context.Context, reqs []*Request) (map[string]bool, error) {
-	byType := map[MediaType][]*Request{}
-	for _, req := range reqs {
-		if req != nil && req.TMDBID > 0 {
-			byType[req.MediaType] = append(byType[req.MediaType], req)
-		}
-	}
-	out := make(map[string]bool, len(reqs))
-	// Season requests whose series is in the library, by series content ID.
-	seasonRequests := map[string][]*Request{}
-	for mediaType, group := range byType {
-		candidates := make([]PresenceCandidate, 0, len(group))
-		for _, req := range group {
-			candidates = append(candidates, requestPresenceCandidate(*req))
-		}
-		matches, err := s.lookupPresence(ctx, mediaType, candidates)
-		if err != nil {
-			return nil, err
-		}
-		for _, req := range group {
-			match := matches[req.TMDBID]
-			if req.MediaType != MediaTypeSeries || len(req.Seasons) == 0 {
-				out[req.ID] = match.Available
-				continue
-			}
-			out[req.ID] = false
-			if match.Available && match.ContentID != "" {
-				seasonRequests[match.ContentID] = append(seasonRequests[match.ContentID], req)
-			}
-		}
-	}
-	resolver, ok := s.presence.(SeasonPresenceResolver)
-	if !ok || len(seasonRequests) == 0 {
-		return out, nil
-	}
-	bySeries, err := resolver.SeasonAvailability(ctx, slices.Collect(maps.Keys(seasonRequests)))
-	if err != nil {
-		return nil, err
-	}
-	for series, group := range seasonRequests {
-		for _, req := range group {
-			progress := seasonProgress(req.Seasons, bySeries[series])
-			out[req.ID] = seasonsDelivered(progress, req.Status == StatusCompleted)
-		}
-	}
-	return out, nil
-}
-
-// reconcileRequest moves one in-flight request forward. present reports
-// whether its title is already in the library.
-func (s *Service) reconcileRequest(ctx context.Context, req Request, fc *fulfillContext, present bool) (reconcileChange, error) {
-	// An approved request whose title is not in the library goes straight to
-	// submission, which reads its own targets.
-	var targets []Target
-	if present || req.Status != StatusApproved {
-		var err error
-		if targets, err = s.store.ListTargets(ctx, req.ID); err != nil {
-			return reconcileUnchanged, err
-		}
-	}
-	if req.Status == StatusQueued || req.Status == StatusDownloading {
-		// Before anything below completes a target: an unwanted failed tier
-		// would then fail the request. The dropped ones stay in targets, where
-		// nothing below acts on a failed target.
-		if err := s.dropUnwantedTargets(ctx, req, targets, fc); err != nil {
-			return reconcileUnchanged, err
-		}
-	}
-	if present {
-		// The presence check is quality-agnostic (TMDB id only), so it must not
-		// force-complete a request whose targets are still in flight — that would
-		// orphan in-progress downloads. Only take the shortcut for requests with
-		// no live target (pending, failed, waiting for the library without a
-		// router, or legacy); otherwise let per-target reconcile + aggregate drive
-		// completion.
-		if !slices.ContainsFunc(targets, isLiveTarget) {
-			if req.Status == StatusCompleted {
-				return reconcileUnchanged, nil
-			}
-			_, err := s.store.MarkAvailable(ctx, req.ID, Viewer{})
-			switch {
-			case err == nil:
-				return reconcileCompleted, nil
-			case !errors.Is(err, ErrInvalidState):
-				return reconcileUnchanged, err
-			case req.Status != StatusApproved:
-				// Another actor moved it first; a later pass completes it.
-				return reconcileUnchanged, nil
-			}
-			// A retry resending a quality the library can't vouch for is
-			// settled by the submission below. Anything else was refused for
-			// a submission holding the claim; a later pass completes it.
-			if !slices.ContainsFunc(targets, isDeliveredTarget) {
-				return reconcileUnchanged, nil
-			}
-		} else {
-			updated, retired, err := s.retireStalledTargets(ctx, req, targets)
-			if err != nil {
-				return reconcileUnchanged, err
-			}
-			if retired && updated != nil && updated.Status == StatusCompleted {
-				return reconcileCompleted, nil
-			}
-			if retired {
-				if targets, err = s.store.ListTargets(ctx, req.ID); err != nil {
-					return reconcileUnchanged, err
-				}
-			}
-		}
-	}
-
-	if req.Status == StatusApproved {
-		updated, err := s.submitApprovedRequest(ctx, req, Viewer{}, fc)
-		if err != nil {
-			return reconcileUnchanged, err
-		}
-		switch {
-		case updated.Outcome == OutcomeFailed:
-			return reconcileFailed, nil
-		case updated.Status == StatusQueued:
-			return reconcileSubmitted, nil
-		case updated.Status == StatusApproved && updated.SubmitAttempts > req.SubmitAttempts:
-			// This pass made an attempt and it failed; a request still in
-			// backoff comes back unchanged and counts as skipped.
-			return reconcileDeferred, nil
-		default:
-			return reconcileSkipped, nil
-		}
-	}
-
-	if s.router == nil {
-		return reconcileUnchanged, nil
-	}
-	statuses, checkErr := s.checkTargetStatuses(ctx, req, targets, fc)
-	change, err := s.applyTargetStatuses(ctx, newCompletionCheck(req, &present), targets, statuses)
-	if err != nil {
-		return reconcileUnchanged, errors.Join(err, checkErr)
-	}
-	return change, checkErr
-}
-
-// dropUnwantedTargets deletes the failed targets of an active queued or
-// downloading request for qualities it no longer wants, as a submission does
-// (see planSubmission), so they do not fail it once its other targets finish.
-// The failed targets stay when the wanted qualities cannot be worked out for
-// certain; a later pass tries again.
-//
-// fc is as old as the pass, so before anything is deleted the settings, servers
-// and routes are read again: an admin may have turned 4K back on since. Only
-// the targets read here are deleted, never one a Retry recorded meanwhile.
-func (s *Service) dropUnwantedTargets(ctx context.Context, req Request, targets []Target, fc *fulfillContext) error {
-	unwanted := s.unwantedTargets(ctx, req, targets, fc)
-	if len(unwanted) == 0 {
-		return nil
-	}
-	current, err := s.newFulfillContext(ctx)
-	if err != nil {
-		return err
-	}
-	if unwanted = s.unwantedTargets(ctx, req, targets, current); len(unwanted) == 0 {
-		return nil
-	}
-	slog.InfoContext(ctx, "requests: dropping failed targets for qualities no longer wanted", "component", "requests",
-		"request_id", req.ID, "target_ids", unwanted)
-	return s.store.DeleteUnwantedTargets(ctx, req.ID, unwanted)
-}
-
-// unwantedTargets returns the ids of the failed targets for qualities the
-// request certainly no longer wants. Two kinds are kept for a Retry even then:
-// one that failed because its server was deleted, since the delete promises it
-// can be retried, and one whose quality has an idle server (see idleServer).
-func (s *Service) unwantedTargets(ctx context.Context, req Request, targets []Target, fc *fulfillContext) []int64 {
-	if !slices.ContainsFunc(targets, func(t Target) bool { return t.Status == StatusFailed }) {
-		return nil
-	}
-	wanted, certain, err := s.wantedQualities(ctx, req, fc)
-	if err != nil {
-		slog.WarnContext(ctx, "requests: keeping failed targets; wanted qualities unknown", "component", "requests",
-			"request_id", req.ID, "err", err)
-		return nil
-	}
-	if !certain {
-		return nil
-	}
-	var ids []int64
-	for _, t := range targets {
-		if t.Status == StatusFailed && !slices.Contains(wanted, t.Quality) &&
-			t.LastError != msgServerDeleted && !idleServer(fc, req.MediaType, t.Quality) {
-			ids = append(ids, t.ID)
-		}
-	}
-	return ids
-}
-
-// wantedQualities returns the qualities a submission of the request would
-// want now. certain is false when the set may be smaller than it should be: the
-// requester's entitlement could not be looked up, or, when the plugin picks the
-// server, a connection was skipped or none is usable.
-func (s *Service) wantedQualities(ctx context.Context, req Request, fc *fulfillContext) (wanted []Quality, certain bool, err error) {
-	if routes := fc.routesFor(req.MediaType); len(routes) > 0 {
-		if err := s.ensureRoutingFacts(ctx, &req, routes); err != nil {
-			return nil, false, err
-		}
-		wanted, _, certain = s.routedQualities(ctx, req, fc, routes)
-		return wanted, certain, nil
-	}
-	conns, _, _, unread, err := s.resolveRouterConnections(ctx, fc, req.MediaType)
-	if err != nil || len(conns) == 0 {
-		return nil, false, err
-	}
-	wanted, resolved := s.unroutedQualities(ctx, req, fc, conns)
-	return wanted, resolved && !unread && !s.skippedRouterConnection(ctx, fc, req.MediaType), nil
-}
-
-// idleServer reports whether a server for the quality exists but takes no
-// requests for now, because it is disabled or bound to no plugin. Standard and
-// a plugin that picks the server leave such a server out, as if the quality
-// were turned off. Advanced routes name their servers, so there it never is.
-func idleServer(fc *fulfillContext, mediaType MediaType, q Quality) bool {
-	if routes := fc.routesFor(mediaType); len(routes) > 0 && !isStandardRouting(routes, mediaType) {
-		return false
-	}
-	return slices.ContainsFunc(fc.integrations, func(in Integration) bool {
-		if (in.Enabled && in.InstallationID != nil) || !integrationSupportsMediaType(in, mediaType) {
-			return false
-		}
-		if q == Quality2160p {
-			return is4KServer(in) || boolConfig(in.PluginConfig, configSupports4K)
-		}
-		return !is4KServer(in)
-	})
-}
-
-// applyTargetStatuses writes the statuses a router reported for the given
-// targets, matched by quality and connection, and the download progress of
-// each target still queued or downloading afterwards. A target that reports
-// no progress has any it had cleared; one that had none is not written, so an
-// idle target costs no write per pass. A target with progress that got no
-// status back (its server was skipped or failed, or the call did) keeps it
-// until it goes stale; see settleUnansweredDownload. Both reconcile and the
-// download refresh pass apply statuses here. A completion the plugin reports
-// for a season request stands only once the requested seasons are in the
-// library (see completionCheck); until then the target keeps its status and
-// only the raw status is written. When the library cannot be read, the other
-// statuses are still applied and the error is returned afterwards.
-func (s *Service) applyTargetStatuses(ctx context.Context, check *completionCheck, targets []Target, statuses []RouterTargetStatus) (reconcileChange, error) {
-	change := reconcileUnchanged
-	answered := make([]bool, len(targets))
-	for _, st := range statuses {
-		// Match the returned status to the live target by (quality, connection).
-		var target *Target
-		for i := range targets {
-			if targets[i].Quality == st.Quality && targets[i].IntegrationID == st.ConnectionID {
-				target = &targets[i]
-				answered[i] = true
-				break
-			}
-		}
-		if target == nil || target.Status == StatusCompleted || target.Status == StatusFailed {
-			continue
-		}
-		status := target.Status
-		if newStatus := check.reported(ctx, s, target.Status, st.Status); newStatus != "" && newStatus != target.Status {
-			_, err := s.store.UpdateTargetStatus(ctx, target.ID, newStatus, "", st.ExternalStatus, st.Message, Viewer{})
-			if errors.Is(err, ErrInvalidState) {
-				// Another pass finished the target since it was read.
-				continue
-			}
-			if err != nil {
-				return reconcileUnchanged, err
-			}
-			status = newStatus
-			change = mergeReconcileChange(change, newStatus)
-		} else if st.ExternalStatus != "" && st.ExternalStatus != target.ExternalStatus {
-			// The server's own state moved without changing the target's
-			// status (say, a download went from importing to stalled). Keep
-			// the raw status in step with the progress shown beside it.
-			if err := s.store.UpdateTargetExternalStatus(ctx, target.ID, st.ExternalStatus); err != nil {
-				return reconcileUnchanged, err
-			}
-		}
-		if (status == StatusQueued || status == StatusDownloading) && (st.Progress != nil || target.Download != nil) {
-			if err := s.store.UpdateTargetDownload(ctx, target.ID, st.Progress); err != nil {
-				return reconcileUnchanged, err
-			}
-		}
-	}
-	for i, target := range targets {
-		if answered[i] {
-			continue
-		}
-		if err := s.settleUnansweredDownload(ctx, target); err != nil {
-			return reconcileUnchanged, err
-		}
-	}
-	return change, check.err
-}
-
-// mergeReconcileChange folds a target's new status into a pass's change: a
-// completion wins, and otherwise the first change seen stands.
-func mergeReconcileChange(change reconcileChange, status Status) reconcileChange {
-	switch {
-	case status == StatusCompleted:
-		return reconcileCompleted
-	case change != reconcileUnchanged:
-		return change
-	case status == StatusDownloading:
-		return reconcileDownloading
-	case status == StatusFailed:
-		return reconcileFailed
-	}
-	return change
-}
-
-// checkTargetStatuses asks each live target's plugin for its status. Targets
-// are grouped by the installation and capability that own their server, so a
-// target sent through one plugin is never checked through another (routing
-// can send a request's tiers through different plugins, and an admin can
-// rebind a server). A target the plugin returned without a connection is
-// checked through the plugin that routes the media type without rules, with
-// all its connections, as before routing. A target whose server is gone,
-// disabled or unusable is skipped; the library presence check retires it if
-// the media arrives.
-func (s *Service) checkTargetStatuses(ctx context.Context, req Request, targets []Target, fc *fulfillContext) ([]RouterTargetStatus, error) {
-	type owner struct {
-		installationID int
-		capabilityID   string
-	}
-	type group struct {
-		refs  []RouterTargetRef
-		conns []ResolvedRouterConnection
-		seen  map[string]bool
-	}
-	groups := map[owner]*group{}
-	var order []owner
-	var errs []error
-	groupFor := func(key owner) *group {
-		g := groups[key]
-		if g == nil {
-			g = &group{seen: map[string]bool{}}
-			groups[key] = g
-			order = append(order, key)
-		}
-		return g
-	}
-	addConn := func(g *group, conn ResolvedRouterConnection) {
-		if !g.seen[conn.ID] {
-			g.seen[conn.ID] = true
-			g.conns = append(g.conns, conn)
-		}
-	}
-	for _, t := range targets {
-		if t.Status != StatusQueued && t.Status != StatusDownloading {
-			continue
-		}
-		ref := RouterTargetRef{Quality: t.Quality, ConnectionID: t.IntegrationID, ExternalID: t.ExternalID}
-		if t.IntegrationID == "" {
-			conns, installationID, capabilityID, _, err := s.resolveRouterConnections(ctx, fc, req.MediaType)
-			if err != nil || len(conns) == 0 {
-				continue
-			}
-			g := groupFor(owner{installationID, capabilityID})
-			g.refs = append(g.refs, ref)
-			for _, conn := range conns {
-				addConn(g, conn)
-			}
-			continue
-		}
-		in := integrationByID(fc, t.IntegrationID)
-		checkable, err := s.statusCheckable(ctx, fc, in)
-		if err != nil {
-			errs = append(errs, err)
-		}
-		if !checkable {
-			continue
-		}
-		g := groupFor(owner{*in.InstallationID, in.CapabilityID})
-		g.refs = append(g.refs, ref)
-		addConn(g, ResolvedRouterConnection{ID: in.ID, BaseURL: in.BaseURL, APIKey: strings.TrimSpace(in.APIKeyRef), Config: in.PluginConfig})
-	}
-	// One plugin being down must not hide the statuses another reported, so
-	// every group is asked and the errors are returned alongside them.
-	var out []RouterTargetStatus
-	for _, key := range order {
-		g := groups[key]
-		statuses, err := s.router.CheckStatus(ctx, key.installationID, key.capabilityID, req, g.refs, g.conns)
-		if err != nil {
-			errs = append(errs, err)
-			continue
-		}
-		keepProgress, err := s.keepsReportedProgress(ctx, fc, key.installationID, key.capabilityID, statuses)
-		if err != nil {
-			errs = append(errs, err)
-		}
-		// A plugin that omits connection_id from its statuses omits it from
-		// its targets too, and a routed target was recorded on its server
-		// anyway. When every target in the group is on one server, a status
-		// without a connection is that server's.
-		server := soleRefConnection(g.refs)
-		for _, st := range statuses {
-			if st.ConnectionID == "" {
-				st.ConnectionID = server
-			}
-			if !keepProgress {
-				st.Progress = nil
-			}
-			out = append(out, st)
-		}
-	}
-	return out, errors.Join(errs...)
-}
-
-// soleRefConnection returns the one connection all refs are on, or "" when
-// they are on several or any is on none.
-func soleRefConnection(refs []RouterTargetRef) string {
-	server := ""
-	for _, ref := range refs {
-		if ref.ConnectionID == "" || (server != "" && ref.ConnectionID != server) {
-			return ""
-		}
-		server = ref.ConnectionID
-	}
-	return server
-}
-
-// statusCheckable reports whether a target's server can be asked for the
-// target's status: it still exists, is enabled, is bound to a router
-// capability, and has an API key unless its plugin needs none. The error is
-// from reading that declaration; the server is not asked then.
-func (s *Service) statusCheckable(ctx context.Context, fc *fulfillContext, in *Integration) (bool, error) {
-	if in == nil || !in.Enabled || in.InstallationID == nil || in.CapabilityID == "" {
-		return false, nil
-	}
-	missing, err := s.missingAPIKey(ctx, fc, *in)
-	return !missing && err == nil, err
-}
-
-func integrationByID(fc *fulfillContext, id string) *Integration {
-	if id == "" {
-		return nil
-	}
-	for i := range fc.integrations {
-		if fc.integrations[i].ID == id {
-			return &fc.integrations[i]
-		}
-	}
-	return nil
-}
-
-// settleUnsendableRetry settles a claimed retry that no router can send when
-// every quality it still wants has arrived, as a submission with nothing left
-// to send does: failed tiers it no longer wants are dropped and its targets
-// decide its status. It returns nil while a wanted tier is missing or the
-// wanted qualities are unknown, and then keeps the failed targets, since
-// nothing is sent in their place.
-func (s *Service) settleUnsendableRetry(ctx context.Context, claimed Request, actor Viewer, fc *fulfillContext) (*Request, error) {
-	allowed, resolved := s.allowedQualities(ctx, claimed, fc.settings)
-	if !resolved {
-		return nil, nil
-	}
-	targets, err := s.store.ListTargets(ctx, claimed.ID)
-	if err != nil {
-		return nil, err
-	}
-	for _, q := range allowed {
-		if !slices.ContainsFunc(targets, func(t Target) bool { return t.Quality == q && t.Status != StatusFailed }) {
-			return nil, nil
-		}
-	}
-	_, done, err := s.planSubmission(ctx, claimed, actor, allowed, true)
-	return done, err
-}
-
-// deliveredSome reports whether any of the request's targets completed. An
-// approved request that delivered a quality is a retry resending the rest.
-func (s *Service) deliveredSome(ctx context.Context, requestID string) (bool, error) {
-	targets, err := s.store.ListTargets(ctx, requestID)
-	if err != nil {
-		return false, err
-	}
-	return slices.ContainsFunc(targets, isDeliveredTarget), nil
-}
-
-// isLiveTarget reports whether a fulfillment target is still in flight
-// (queued or downloading).
-func isLiveTarget(t Target) bool {
-	return t.Status == StatusQueued || t.Status == StatusDownloading
-}
-
-// isDeliveredTarget reports whether a fulfillment target completed.
-func isDeliveredTarget(t Target) bool {
-	return t.Status == StatusCompleted
-}
-
-// stalledTargetHorizon is how long a queued target may go without a single
-// status transition before presence-confirmed media is allowed to retire it.
-// Reconciliation runs on a schedule measured in minutes and only writes on a
-// real status change, so a target older than this has had many chances to move
-// and has not.
-const stalledTargetHorizon = 24 * time.Hour
-
-// stalledDownloadHorizon is the same horizon for a downloading target. A
-// router that says a download is under way is a stronger sign of work in
-// flight than one that says queued, so presence waits longer before it
-// overrules it. A router can still report downloading for good: Seerr keeps a
-// movie in PROCESSING when its own availability check never runs, even after
-// the file is imported.
-const stalledDownloadHorizon = 72 * time.Hour
-
-// ExternalStatusPresenceConfirmed marks a target closed out by the presence
-// backstop rather than by a router-reported completion. Exported so clients can
-// distinguish "the plugin said it finished" from "we found the media ourselves".
-const ExternalStatusPresenceConfirmed = "presence_confirmed"
-
-// retireStalledTargets is the backstop for a router that never reports
-// completion. The presence shortcut in reconcileRequest stays disabled for as
-// long as any target looks live, so a router that reports "queued" forever — a
-// buggy plugin, a connection pointing at an instance that no longer tracks the
-// item — pins the request open permanently even though the media is sitting in
-// the library.
-//
-// A queued target is closed out once it has gone stalledTargetHorizon without
-// a status change. A downloading target can be stuck the same way (see
-// stalledDownloadHorizon), but it may also be a real download that the
-// quality-agnostic presence check must not orphan, so it is closed out only
-// when all of these hold (see downloadRetirable):
-//   - it has gone stalledDownloadHorizon without a status change;
-//   - it has no download progress on record, which only a plugin that
-//     reports progress keeps, and which an unanswered check clears;
-//   - the request is for a movie or for named seasons, never a whole series,
-//     whose presence any one episode satisfies (present already requires every
-//     requested season to be complete);
-//   - every other target of the request is at its quality, failed, or
-//     itself closed out by presence, since presence cannot tell a 1080p copy
-//     from a 2160p one.
-//
-// targets is every target of req. The request status follows from the usual
-// target aggregate. It returns the request as of the last retirement, if any.
-func (s *Service) retireStalledTargets(ctx context.Context, req Request, targets []Target) (*Request, bool, error) {
-	now := s.now()
-	queuedCutoff := now.Add(-stalledTargetHorizon)
-	downloadCutoff := now.Add(-stalledDownloadHorizon)
-	var updated *Request
-	retired := false
-	for _, t := range targets {
-		switch t.Status {
-		case StatusQueued:
-			if t.UpdatedAt.After(queuedCutoff) {
-				continue
-			}
-		case StatusDownloading:
-			if !downloadRetirable(req, t, targets, downloadCutoff) {
-				continue
-			}
-		default:
-			continue
-		}
-		next, err := s.store.UpdateTargetStatus(ctx, t.ID, StatusCompleted, "", ExternalStatusPresenceConfirmed, "", Viewer{})
-		if errors.Is(err, ErrInvalidState) {
-			// Another pass finished the target since it was read.
-			continue
-		}
-		if err != nil {
-			return updated, retired, err
-		}
-		updated, retired = next, true
-		slog.WarnContext(ctx, "requests: retired stalled target on presence", "component", "requests",
-			"request_id", req.ID,
-			"target_id", t.ID,
-			"media_type", req.MediaType,
-			"tmdb_id", req.TMDBID,
-			"quality", t.Quality,
-			"integration_kind", t.IntegrationKind,
-			"external_id", t.ExternalID,
-			"external_status", t.ExternalStatus,
-			"target_status", t.Status,
-			"target_updated_at", t.UpdatedAt,
-		)
-	}
-	return updated, retired, nil
-}
-
-// downloadRetirable reports whether presence may close out a downloading
-// target t of req, whose targets are all, once it has gone without a status
-// change since cutoff; see retireStalledTargets.
-func downloadRetirable(req Request, t Target, all []Target, cutoff time.Time) bool {
-	if t.UpdatedAt.After(cutoff) || t.Download != nil {
-		return false
-	}
-	if req.MediaType != MediaTypeMovie && !isSeasonRequest(req) {
-		return false
-	}
-	for _, other := range all {
-		// A failed target fetched nothing, so the file is not its own. A
-		// quality no server could take is recorded as one (recordTargets).
-		// A target this backstop completed proved no file of its own either:
-		// presence closed it out on the title alone.
-		if other.Quality == t.Quality || other.Status == StatusFailed || other.ExternalStatus == ExternalStatusPresenceConfirmed {
-			continue
-		}
-		return false
-	}
-	return true
-}
-
 func (s *Service) now() time.Time {
 	if s.Now != nil {
 		return s.Now()
@@ -3575,53 +1006,12 @@ func (s *Service) now() time.Time {
 	return time.Now().UTC()
 }
 
-func requestStateFor(viewer Viewer, policy EffectivePolicy, available bool, req *Request) RequestState {
-	if req != nil {
-		return activeRequestState(viewer, req)
+// The request portal applies permissions, open records and per-type limits.
+func requestStateFor(available bool) RequestState {
+	if available {
+		return RequestState{Reason: "already_available"}
 	}
-	switch {
-	case available:
-		return RequestState{Requestable: false, Reason: "already_available"}
-	case !policy.RequestsEnabled:
-		return RequestState{Requestable: false, Reason: "requests_disabled"}
-	case policy.Blocked:
-		return RequestState{Requestable: false, Reason: "blocked"}
-	case !policy.Unlimited && !policy.LimitElsewhere && policy.Used >= policy.MaxRequests:
-		return RequestState{Requestable: false, Reason: "quota_exceeded"}
-	default:
-		return RequestState{Requestable: true}
-	}
-}
-
-// activeRequestState is the state of a title that already has an active
-// request: not requestable, and the request is visible to its account and to
-// admins.
-func activeRequestState(viewer Viewer, req *Request) RequestState {
-	state := RequestState{
-		Status:      req.Status,
-		Requestable: false,
-		Reason:      "already_requested",
-	}
-	if viewer.IsAdmin || req.RequestedByUserID == viewer.UserID {
-		state.RequestID = req.ID
-	}
-	state.State = req.State()
-	state.RequestedByViewer = req.requestedBy(viewer)
-	return state
-}
-
-// validateCreateAccess applies the policy rules a create decides up front. The
-// quota is not one of them: the store checks it under the requester's lock, so
-// concurrent creates cannot both take the last slot.
-func validateCreateAccess(policy EffectivePolicy) error {
-	switch {
-	case !policy.RequestsEnabled:
-		return ErrRequestsDisabled
-	case policy.Blocked:
-		return ErrUserBlocked
-	default:
-		return nil
-	}
+	return RequestState{Requestable: true}
 }
 
 func validateViewer(viewer Viewer) error {
@@ -3632,41 +1022,6 @@ func validateViewer(viewer Viewer) error {
 		return fmt.Errorf("%w: profile is required", ErrInvalidInput)
 	}
 	return nil
-}
-
-func normalizeCreateInput(input CreateRequestInput) (CreateRequestInput, error) {
-	mediaType, err := normalizeMediaType(input.MediaType)
-	if err != nil {
-		return CreateRequestInput{}, err
-	}
-	input.MediaType = mediaType
-	input.Title = strings.TrimSpace(input.Title)
-	input.IMDbID = strings.TrimSpace(input.IMDbID)
-	input.Overview = strings.TrimSpace(input.Overview)
-	// Art a client sent in another shape is dropped, not refused: the TMDB
-	// detail read fills it, and a watchlist add never fails over a poster.
-	input.PosterPath = tmdbImagePathOrEmpty(input.PosterPath)
-	input.BackdropPath = tmdbImagePathOrEmpty(input.BackdropPath)
-	if input.TVDBID != nil && *input.TVDBID <= 0 {
-		input.TVDBID = nil
-	}
-	if input.TMDBID <= 0 {
-		return CreateRequestInput{}, fmt.Errorf("%w: tmdb_id is required", ErrInvalidInput)
-	}
-	if input.Title == "" {
-		return CreateRequestInput{}, fmt.Errorf("%w: title is required", ErrInvalidInput)
-	}
-	if len(input.Seasons) > 0 && mediaType != MediaTypeSeries {
-		return CreateRequestInput{}, fmt.Errorf("%w: only a series request names seasons", ErrInvalidInput)
-	}
-	for _, season := range input.Seasons {
-		if season <= 0 {
-			// Refused, never dropped: an emptied list would mean every
-			// missing season.
-			return CreateRequestInput{}, &ValidationError{FieldErrors: map[string]string{"seasons": "Season numbers start at 1."}}
-		}
-	}
-	return input, nil
 }
 
 func normalizeUserLimit(limit UserLimit) (UserLimit, error) {
@@ -3725,27 +1080,56 @@ func normalizeSearchMediaType(mediaType MediaType) (MediaType, error) {
 	}
 }
 
-const (
-	defaultRequestListLimit = 50
-	maxRequestListLimit     = 100
-)
-
-func normalizeListFilter(filter ListFilter) ListFilter {
-	if filter.Limit <= 0 {
-		filter.Limit = defaultRequestListLimit
-	}
-	if filter.Limit > maxRequestListLimit {
-		filter.Limit = maxRequestListLimit
-	}
-	if filter.Offset < 0 {
-		filter.Offset = 0
-	}
-	return filter
-}
-
 func availabilityValue(available bool) Availability {
 	if available {
 		return AvailabilityAvailable
 	}
 	return AvailabilityMissing
+}
+
+// maxRouteTitleResults bounds the admin title search.
+const maxRouteTitleResults = 10
+
+// SearchRouteTitles finds titles to try the routing rules on. It is the
+// admins' own search: it works while requests are turned off and applies no
+// viewer's rating ceiling.
+func (s *Service) SearchRouteTitles(ctx context.Context, viewer Viewer, mediaType MediaType, query string) ([]tmdb.MediaResult, error) {
+	if !viewer.IsAdmin {
+		return nil, ErrForbidden
+	}
+	mediaType, err := normalizeMediaType(mediaType)
+	if err != nil {
+		return nil, err
+	}
+	query = strings.TrimSpace(query)
+	if query == "" {
+		return nil, fmt.Errorf("%w: search text is required", ErrInvalidInput)
+	}
+	if s.tmdb == nil {
+		return nil, ErrIntegrationUnreachable
+	}
+	page, err := s.tmdb.SearchMedia(ctx, string(mediaType), query, 1)
+	if err != nil {
+		return nil, fmt.Errorf("%w: %w", ErrIntegrationUnreachable, err)
+	}
+	out := []tmdb.MediaResult{}
+	if page == nil {
+		return out, nil
+	}
+	for _, result := range page.Results {
+		if len(out) == maxRouteTitleResults {
+			break
+		}
+		if resultType, err := normalizeMediaType(MediaType(result.MediaType)); err == nil && resultType == mediaType && result.ID > 0 {
+			out = append(out, result)
+		}
+	}
+	return out, nil
+}
+
+// RequestsEnabled reports whether requests are on for the server, so a
+// surface that offers request features can leave them out while they are off.
+func (s *Service) RequestsEnabled(ctx context.Context) (bool, error) {
+	settings, err := s.store.GetSettings(ctx)
+	return settings.RequestsEnabled, err
 }

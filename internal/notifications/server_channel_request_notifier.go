@@ -4,50 +4,53 @@ import (
 	"context"
 	"time"
 
-	"github.com/Silo-Server/silo-server/internal/requests"
+	pluginv1 "github.com/Silo-Server/silo-plugin-sdk/pkg/pluginproto/silo/plugin/v1"
 )
 
-// serverChannelRequestPostTimeout bounds one detached lifecycle post fan-out
-// (up to serverChannelMaxChannels sequential sends at 10s each is the
-// theoretical worst case; in practice a couple of channels are subscribed).
+// Bound the detached fan-out, including approval on an automatic submission.
 const serverChannelRequestPostTimeout = 60 * time.Second
 
-// requestEventInfoFor converts a request into the payload-layer shape.
-func requestEventInfoFor(req requests.Request) RequestEventInfo {
-	info := RequestEventInfo{
-		RequestID:       req.ID,
-		TMDBID:          req.TMDBID,
-		IMDBID:          req.IMDbID,
-		MediaType:       string(req.MediaType),
-		Title:           req.Title,
-		Overview:        req.Overview,
-		PosterPath:      req.PosterPath,
-		RequesterName:   req.RequesterUsername,
-		RequesterUserID: req.RequestedByUserID,
-	}
-	if req.Year != nil {
-		info.Year = *req.Year
-	}
-	if req.TVDBID != nil {
-		info.TVDBID = *req.TVDBID
-	}
-	return info
-}
-
-// PostServerChannelRequestEvent posts one request lifecycle event to opted-in
-// server channels on a detached goroutine. No-op when server channels are not
-// configured. Best-effort: the caller's flow never blocks on it.
-func (s *System) PostServerChannelRequestEvent(ctx context.Context, event string, info RequestEventInfo) {
+// PostRequestChange broadcasts changes after the host commits. Personal
+// notifications still come from the plugin and follow profile preferences.
+func (s *System) PostRequestChange(ctx context.Context, before, after *pluginv1.RequestRecord) {
 	if s == nil || s.serverChannelWorker == nil {
 		return
 	}
-	// The caller's context ends with its HTTP request or reconcile pass;
-	// posting continues on its own deadline (the detector's detach pattern).
+	events := requestChannelEvents(before, after)
+	if len(events) == 0 {
+		return
+	}
+	id := after.GetId()
 	postCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), serverChannelRequestPostTimeout)
 	go func() {
 		defer cancel()
-		s.serverChannelWorker.PostRequestEvent(postCtx, event, info)
+		s.serverChannelWorker.postRequestEvents(postCtx, events, id)
 	}()
+}
+
+func requestChannelEvents(before, after *pluginv1.RequestRecord) []string {
+	var events []string
+	if before == nil {
+		events = append(events, ServerChannelEventRequestSubmitted)
+	}
+	if before.GetApproval() != after.GetApproval() {
+		switch after.GetApproval() {
+		case pluginv1.RequestApproval_REQUEST_APPROVAL_GRANTED:
+			events = append(events, ServerChannelEventRequestApproved)
+		case pluginv1.RequestApproval_REQUEST_APPROVAL_NOT_NEEDED:
+			// A title that arrives while waiting bypasses approval.
+			if before == nil {
+				events = append(events, ServerChannelEventRequestApproved)
+			}
+		case pluginv1.RequestApproval_REQUEST_APPROVAL_DECLINED:
+			events = append(events, ServerChannelEventRequestDeclined)
+		}
+	}
+	if after.GetPhase() == pluginv1.RequestPhase_REQUEST_PHASE_DONE &&
+		before.GetPhase() != after.GetPhase() && before.GetPhase() != pluginv1.RequestPhase_REQUEST_PHASE_REMOVED {
+		events = append(events, ServerChannelEventRequestFulfilled)
+	}
+	return events
 }
 
 // requesterDiscordID resolves a requester's OAuth-linked Discord user id for

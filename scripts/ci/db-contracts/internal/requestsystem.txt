@@ -1,0 +1,6 @@
+# A follow belongs to one profile and must not race a completed order or plugin switch.
+./internal/requestsystem TestFollowingActivePluginRecordsDB
+# Manual requests must obey approvals and wait for the requested seasons in the requester's own library.
+./internal/requestsystem TestManualRequestsDB
+# Replaying a committed action must not post it to server channels twice.
+./internal/requestsystem TestRepeatedKeyAfterACrashDB

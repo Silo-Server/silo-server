@@ -6,6 +6,7 @@ import (
 	"slices"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
 
 	pluginv1 "github.com/Silo-Server/silo-plugin-sdk/pkg/pluginproto/silo/plugin/v1"
 )
@@ -16,8 +17,8 @@ import (
 // started. It goes by enabled libraries and by nobody's access, and it takes
 // no locks.
 //
-// A season is complete under the built-in request system's rule: every
-// episode that has aired has a file or, when none has an air date, one has.
+// Every aired episode must have a file. If no episode in the season has an
+// air date, one file is enough.
 //
 // It says nothing about versions. A request that uses any permission beside
 // "request" may want a copy the library does not have, so do not call it
@@ -50,6 +51,24 @@ func Complete(ctx context.Context, tx pgx.Tx, title *pluginv1.RequestTitle, seas
 	if len(seasons) == 0 && gaps {
 		return false, nil
 	}
+	return CompleteSeasons(facts, seasons, today), nil
+}
+
+// CompleteSeries confirms a whole series against the same catalog and
+// metadata checks that the store uses before finishing a pending request.
+func CompleteSeries(ctx context.Context, pool *pgxpool.Pool, title *pluginv1.RequestTitle) (bool, error) {
+	var complete bool
+	err := pgx.BeginTxFunc(ctx, pool, snapshot, func(tx pgx.Tx) error {
+		var err error
+		complete, err = Complete(ctx, tx, title, nil)
+		return err
+	})
+	return complete, err
+}
+
+// CompleteSeasons checks a selection against the episodes visible to a viewer
+// or to the whole server. An empty selection covers regular seasons only.
+func CompleteSeasons(facts *pluginv1.LibraryTitleFacts, seasons []int32, today string) bool {
 	whole := len(seasons) == 0
 	for _, season := range facts.GetSeasons() {
 		aired, upcoming, have := count(season, today)
@@ -61,13 +80,13 @@ func Complete(ctx context.Context, tx pgx.Tx, title *pluginv1.RequestTitle, seas
 			complete = have >= aired
 		}
 		if slices.Contains(seasons, season.GetNumber()) && !complete {
-			return false, nil
+			return false
 		}
 	}
 	// Every season asked for has to be on record at all.
 	return len(seasons) > 0 && !slices.ContainsFunc(seasons, func(number int32) bool {
 		return !slices.ContainsFunc(facts.GetSeasons(), func(season *pluginv1.LibrarySeasonFacts) bool { return season.GetNumber() == number })
-	}), nil
+	})
 }
 
 // count returns a season's episodes that have aired, that are dated to air

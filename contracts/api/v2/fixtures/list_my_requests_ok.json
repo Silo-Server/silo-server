@@ -16,17 +16,7 @@
       "requested_by_user_id": "1",
       "requested_by_profile_id": "p-owner",
       "is_anime": false,
-      "targets": [
-        {
-          "id": "42",
-          "request_id": "r-2",
-          "quality": "1080p",
-          "is_anime": false,
-          "status": "queued",
-          "created_at": "2026-01-02T03:04:05.678Z",
-          "updated_at": "2026-01-02T03:04:05.678Z"
-        }
-      ],
+      "targets": [],
       "created_at": "2026-01-02T03:04:05.678Z",
       "updated_at": "2026-01-02T03:04:05.678Z",
       "approved_at": "2026-01-02T03:04:05.678Z"
@@ -38,47 +28,19 @@
       "tmdb_id": 949,
       "title": "Heat",
       "year": 1995,
-      "status": "downloading",
+      "status": "approved",
       "outcome": "active",
-      "state": "processing",
+      "state": "approved",
       "seasons": [],
       "season_progress": [],
       "source": "direct",
       "requested_by_user_id": "1",
       "requested_by_profile_id": "p-owner",
       "is_anime": false,
-      "targets": [
-        {
-          "id": "42",
-          "request_id": "r-1",
-          "quality": "1080p",
-          "is_anime": false,
-          "status": "downloading",
-          "created_at": "2026-01-02T03:04:05.678Z",
-          "updated_at": "2026-01-02T03:04:05.678Z",
-          "download": {
-            "phase": "downloading",
-            "percent": 43,
-            "bytes_total": 4294967296,
-            "bytes_left": 2448131358,
-            "estimated_completion_at": "2026-01-02T03:16:05.678Z",
-            "downloads": 1,
-            "updated_at": "2026-01-02T03:04:05.678Z"
-          }
-        }
-      ],
+      "targets": [],
       "created_at": "2026-01-02T03:04:05.678Z",
       "updated_at": "2026-01-02T03:04:05.678Z",
-      "approved_at": "2026-01-02T03:04:05.678Z",
-      "download": {
-        "phase": "downloading",
-        "percent": 43,
-        "bytes_total": 4294967296,
-        "bytes_left": 2448131358,
-        "estimated_completion_at": "2026-01-02T03:16:05.678Z",
-        "downloads": 1,
-        "updated_at": "2026-01-02T03:04:05.678Z"
-      }
+      "approved_at": "2026-01-02T03:04:05.678Z"
     }
   ],
   "page": {

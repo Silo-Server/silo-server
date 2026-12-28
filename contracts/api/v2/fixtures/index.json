@@ -3857,50 +3857,27 @@
       "body_file": "admin_recommendations_taste_profiles.json"
     },
     {
-      "name": "admin_request_integration_created",
-      "operation_id": "createRequestIntegration",
-      "scenario": "Acting administrator reads or configures requests with synthetic integration state.",
+      "name": "admin_request_import_refused",
+      "operation_id": "updateAdminRequestSystem",
+      "scenario": "The plugin cannot import these settings. Saved settings are read-only, so the administrator must enter settings manually after switching.",
       "request": {
-        "method": "POST",
-        "path": "/api/v2/admin/request-integrations",
+        "method": "PUT",
+        "path": "/api/v2/admin/request-system",
         "headers": {
           "Authorization": "Bearer tok-admin",
+          "If-Match": "\"bfcc4b8ff460f744713b6a81.2l0wy2wrxnz84\"",
           "X-Profile-Id": "p-primary"
         },
-        "body": "{\"name\":\"Router\",\"capability_id\":\"arr\",\"installation_id\":\"7\",\"supported_media_types\":[\"movie\"],\"plugin_config\":{},\"enabled\":true,\"base_url\":\"https://router.example.test\",\"api_key_ref\":\"private-key\"}"
+        "body": "{\"active\":{\"plugin_id\":\"silo.requests.example\",\"capability_id\":\"requests\"},\"share_requester_email\":false,\"import_existing\":true}"
       },
-      "expected_status": 201,
+      "expected_status": 422,
       "response_headers": {
         "Cache-Control": "no-store",
-        "Content-Type": "application/json",
-        "ETag": "\"4621897e4bcb2f35a2683f97.1704vd3atxdla\"",
-        "Location": "/api/v2/admin/request-integrations/created-1"
+        "Content-Type": "application/problem+json"
       },
-      "response_media_type": "application/json",
-      "schema": "#/components/schemas/AdminRequestIntegration",
-      "body_file": "admin_request_integration_created.json"
-    },
-    {
-      "name": "admin_request_integration_ok",
-      "operation_id": "getRequestIntegration",
-      "scenario": "Acting administrator reads or configures requests with synthetic integration state.",
-      "request": {
-        "method": "GET",
-        "path": "/api/v2/admin/request-integrations/integration-1",
-        "headers": {
-          "Authorization": "Bearer tok-admin",
-          "X-Profile-Id": "p-primary"
-        }
-      },
-      "expected_status": 200,
-      "response_headers": {
-        "Cache-Control": "no-store",
-        "Content-Type": "application/json",
-        "ETag": "\"020c277a063c8179cec2afcc.2eiyly5arof7b\""
-      },
-      "response_media_type": "application/json",
-      "schema": "#/components/schemas/AdminRequestIntegration",
-      "body_file": "admin_request_integration_ok.json"
+      "response_media_type": "application/problem+json",
+      "schema": "#/components/schemas/Problem",
+      "body_file": "admin_request_import_refused.json"
     },
     {
       "name": "admin_request_integrations_ok",
@@ -4033,6 +4010,27 @@
       "body_file": "admin_request_permission_catalog_ok.json"
     },
     {
+      "name": "admin_request_rules_manual",
+      "operation_id": "listRequestRules",
+      "scenario": "Manual requests does not support request rules.",
+      "request": {
+        "method": "GET",
+        "path": "/api/v2/admin/request-system/rules",
+        "headers": {
+          "Authorization": "Bearer tok-admin",
+          "X-Profile-Id": "p-primary"
+        }
+      },
+      "expected_status": 200,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/json"
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/AdminRequestRuleList",
+      "body_file": "admin_request_rules_manual.json"
+    },
+    {
       "name": "admin_request_settings_ok",
       "operation_id": "getAdminRequestSettings",
       "scenario": "Acting administrator reads or configures requests with synthetic integration state.",
@@ -4053,6 +4051,28 @@
       "response_media_type": "application/json",
       "schema": "#/components/schemas/AdminRequestSettings",
       "body_file": "admin_request_settings_ok.json"
+    },
+    {
+      "name": "admin_request_system_manual",
+      "operation_id": "getAdminRequestSystem",
+      "scenario": "Manual requests is active. The server can import saved settings when switching to the installed plugin.",
+      "request": {
+        "method": "GET",
+        "path": "/api/v2/admin/request-system",
+        "headers": {
+          "Authorization": "Bearer tok-admin",
+          "X-Profile-Id": "p-primary"
+        }
+      },
+      "expected_status": 200,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/json",
+        "ETag": "\"bfcc4b8ff460f744713b6a81.2l0wy2wrxnz84\""
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/AdminRequestSystem",
+      "body_file": "admin_request_system_manual.json"
     },
     {
       "name": "admin_request_system_ok",
@@ -4118,27 +4138,6 @@
       "response_media_type": "application/json",
       "schema": "#/components/schemas/AdminRequestUserUsage",
       "body_file": "admin_request_user_usage.json"
-    },
-    {
-      "name": "admin_requests_ok",
-      "operation_id": "listAdminRequests",
-      "scenario": "Acting administrator reads or configures requests with synthetic integration state.",
-      "request": {
-        "method": "GET",
-        "path": "/api/v2/admin/requests",
-        "headers": {
-          "Authorization": "Bearer tok-admin",
-          "X-Profile-Id": "p-primary"
-        }
-      },
-      "expected_status": 200,
-      "response_headers": {
-        "Cache-Control": "no-store",
-        "Content-Type": "application/json"
-      },
-      "response_media_type": "application/json",
-      "schema": "#/components/schemas/MediaRequestCollection",
-      "body_file": "admin_requests_ok.json"
     },
     {
       "name": "admin_resource_capabilities",
@@ -17781,7 +17780,7 @@
       "body_file": "remote_sync.json"
     },
     {
-      "name": "remove_failed_request_ok",
+      "name": "remove_failed_request_unsupported",
       "operation_id": "removeFailedRequest",
       "scenario": "Profile-scoped lifecycle response with synthetic provider state.",
       "request": {
@@ -17792,13 +17791,14 @@
           "X-Profile-Id": "p-owner"
         }
       },
-      "expected_status": 204,
+      "expected_status": 409,
       "response_headers": {
-        "Cache-Control": "no-store"
+        "Cache-Control": "no-store",
+        "Content-Type": "application/problem+json"
       },
-      "response_media_type": null,
-      "schema": null,
-      "body_file": null
+      "response_media_type": "application/problem+json",
+      "schema": "#/components/schemas/Problem",
+      "body_file": "remove_failed_request_unsupported.json"
     },
     {
       "name": "remove_history_entries_not_found",
@@ -18171,7 +18171,7 @@
     {
       "name": "request_system_status_inactive",
       "operation_id": "getRequestSystemStatus",
-      "scenario": "The built-in request system runs: clients use the /requests operations.",
+      "scenario": "No request plugin is available.",
       "request": {
         "method": "GET",
         "path": "/api/v2/request-system/status",

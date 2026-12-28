@@ -7,7 +7,7 @@ import { cn } from "@/lib/utils";
 
 type BadgeProps = ComponentProps<typeof Badge>;
 
-// Theme variants only, like RequestStatusBadge: the one phase that needs a
+// Theme variants only: the one phase that needs a
 // person is the destructive one, and closed requests recede.
 const PHASE_STYLES: Record<RequestPhase, Pick<BadgeProps, "variant" | "className">> = {
   waiting: { variant: "outline" },

@@ -56,7 +56,7 @@ type AdminRequestRuleListing struct {
 }
 
 type AdminRequestRuleList struct {
-	Supported  bool                        `json:"supported" doc:"False while the built-in request system runs, or a plugin that takes no rules. The other operations here then answer 409 or, for such a plugin, 501"`
+	Supported  bool                        `json:"supported" doc:"Whether the active plugin supports rules. Other rule operations return 501 for plugins without rule support."`
 	Described  bool                        `json:"described" doc:"False when the request system did not say what its rules do: summary and problem are missing"`
 	MediaTypes []AdminRequestRuleMediaType `json:"media_types"`
 	Rules      []AdminRequestRuleListing   `json:"rules" doc:"By media type, each in the order the request system gets them. It decides how they combine; usually the first rule that sets something wins"`
@@ -173,6 +173,8 @@ func registerAdminRequestRules(reg *Registry) {
 		o.RetrySafety, o.DemoRestricted = RetrySafetyNaturalIdempotent, false
 		return o
 	}
+	// Keep the existing search URL for the rule editor.
+	Register(reg, Operation{Operation: humaOp(http.MethodGet, Prefix+"/admin/request-routes/titles", "searchRequestRouteTitles", "admin", "Search TMDB for titles to test request rules. Works when requests are turned off."), Class: ClassActingAdmin, ServiceBacked: true}, reg.searchAdminRequestRouteTitles)
 	Register(reg, op(http.MethodGet, "", "listRequestRules", "List the rules of the plugin that runs requests, in order per media type.", false), reg.listRequestRules)
 	Register(reg, op(http.MethodGet, "/{id}", "getRequestRule", "Get one request rule.", false), reg.getRequestRule)
 	create := op(http.MethodPost, "", "createRequestRule", "Add a request rule after the media type's others. The plugin checks what it sets first.", false)

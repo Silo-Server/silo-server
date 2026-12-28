@@ -8,7 +8,6 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"github.com/Silo-Server/silo-server/internal/requests"
 	"github.com/Silo-Server/silo-server/internal/watchlist"
 )
 
@@ -17,7 +16,7 @@ import (
 // matched by any TMDB ID the title held, once each, and also tells a profile
 // whose entry promotion already moved onto the library watchlist. It leaves
 // out profiles that added the series after it arrived, the profiles a request
-// of the title tells instead (its requester and followers, or a profile it
+// of the title tells instead (its requester, followers, or a profile it
 // already told), profiles with notifications off, and profiles that may not
 // open the series. Once the series is older than the staleness horizon, a new
 // episode tells nobody.
@@ -30,11 +29,9 @@ func TestWatchlistArrivalTellsEachWatcherOnce(t *testing.T) {
 
 	worker := newAccessFanoutWorker(pool, scopeByProfile{
 		"watcher": {}, "requester": {}, "follower": {}, "told": {}, "off": {}, "promoted": {}, "later": {}, "later-entry": {},
-		"failed-requester": {},
-		"blocked":          {AllowedLibraryIDs: []int{c.otherLibrary + 1}},
+		"blocked": {AllowedLibraryIDs: []int{c.otherLibrary + 1}},
 	})
 	worker.watchlist = &watchlist.Arrivals{}
-	worker.requests = requests.NewRepository(pool, nil)
 	arrivals := func() []string {
 		t.Helper()
 		return deliveryRecipientsByAccount(t, pool, `type = 'watchlist.available' AND series_id = '`+c.series+`'
@@ -75,9 +72,8 @@ func TestWatchlistArrivalTellsEachWatcherOnce(t *testing.T) {
 		t.Fatalf("watchlist arrivals after a second episode = %v, want %v", got, want)
 	}
 
-	// A declined request no longer tells its requester or followers, so the
-	// watchlist does.
-	if _, err := pool.Exec(ctx, `UPDATE media_requests SET outcome = 'declined' WHERE id = 'req-open'`); err != nil {
+	// A declined request leaves the watchlist to alert requester and followers.
+	if _, err := pool.Exec(ctx, `UPDATE request_system_records SET phase = 'ended', approval = 'declined' WHERE id = 'req-open'`); err != nil {
 		t.Fatal(err)
 	}
 	nextEvent("event-3", 4)
@@ -124,13 +120,13 @@ func TestWatchlistArrivalTellsEachWatcherOnce(t *testing.T) {
 // seedWatchlistArrival creates the watchlist and request tables in the test
 // schema and seeds TestWatchlistArrivalTellsEachWatcherOnce's profiles for
 // c's series: watchers under its current and former TMDB IDs, one entry newer
-// than the series, two promoted entries, an open request with its requester
-// and a follower, a recently failed request's requester, a profile a request
-// already told, and one with notifications off.
+// than the series, two promoted entries, an open manual request, a profile
+// a request already told, and one with notifications off.
 func seedWatchlistArrival(t *testing.T, pool *pgxpool.Pool, c accessCatalog) {
 	t.Helper()
 	ctx := t.Context()
-	const currentTMDB, formerTMDB = 424242, 4242
+	const currentTMDB = 424242
+	seedRequestTables(t, pool)
 	for _, stmt := range []struct {
 		sql  string
 		args []any
@@ -138,10 +134,7 @@ func seedWatchlistArrival(t *testing.T, pool *pgxpool.Pool, c accessCatalog) {
 		{`CREATE TABLE watchlist_titles (LIKE public.watchlist_titles INCLUDING ALL);
 		  CREATE TABLE watchlist_title_aliases (LIKE public.watchlist_title_aliases INCLUDING ALL);
 		  CREATE TABLE user_watchlist_titles (LIKE public.user_watchlist_titles INCLUDING ALL);
-		  CREATE TABLE watchlist_title_promotions (LIKE public.watchlist_title_promotions INCLUDING ALL);
-		  CREATE TABLE media_requests (LIKE public.media_requests INCLUDING ALL);
-		  CREATE TABLE media_request_targets (LIKE public.media_request_targets INCLUDING ALL);
-		  CREATE TABLE media_request_follows (LIKE public.media_request_follows INCLUDING ALL)`, nil},
+		  CREATE TABLE watchlist_title_promotions (LIKE public.watchlist_title_promotions INCLUDING ALL)`, nil},
 		{`UPDATE media_items SET tmdb_id = $2 WHERE content_id = $1`, []any{c.series, "424242"}},
 		{`INSERT INTO watchlist_titles (id, media_type, tmdb_id, title) VALUES (1, 'series', $1, 'Series')`, []any{currentTMDB}},
 		{`INSERT INTO watchlist_title_aliases (title_id, media_type, provider, provider_id)
@@ -149,7 +142,7 @@ func seedWatchlistArrival(t *testing.T, pool *pgxpool.Pool, c accessCatalog) {
 		{`INSERT INTO user_watchlist_titles (user_id, profile_id, title_id, added_at)
 			SELECT user_id, profile_id, 1, now() - interval '1 day'
 			FROM (VALUES (1, 'watcher'), (2, 'watcher'), (1, 'requester'), (1, 'follower'),
-			             (1, 'told'), (1, 'off'), (1, 'blocked'), (1, 'failed-requester')) AS p(user_id, profile_id)`, nil},
+			             (1, 'told'), (1, 'off'), (1, 'blocked')) AS p(user_id, profile_id)`, nil},
 		// A profile whose entry is newer than the series was not waiting.
 		{`INSERT INTO user_watchlist_titles (user_id, profile_id, title_id, added_at)
 			VALUES (1, 'later-entry', 1, now() + interval '1 minute')`, nil},
@@ -159,14 +152,12 @@ func seedWatchlistArrival(t *testing.T, pool *pgxpool.Pool, c accessCatalog) {
 		{`INSERT INTO watchlist_title_promotions (user_id, profile_id, media_item_id, title_added_at) VALUES
 			(1, 'promoted', $1, now() - interval '1 day'), (1, 'later', $1, now() + interval '1 minute')`, []any{c.series}},
 		// The open request was made under the title's former TMDB ID.
-		{`INSERT INTO media_requests (id, media_type, tmdb_id, title, status, requested_by_user_id, requested_by_profile_id)
-			VALUES ('req-open', 'series', $1, 'Series', 'approved', 1, 'requester')`, []any{formerTMDB}},
-		// A request that failed recently without delivering anything: the
-		// library completes it and it then tells its requester.
-		{`INSERT INTO media_requests (id, media_type, tmdb_id, title, status, outcome, requested_by_user_id, requested_by_profile_id)
-			VALUES ('req-failed', 'series', $1, 'Series', 'approved', 'failed', 1, 'failed-requester')`, []any{currentTMDB}},
-		{`INSERT INTO media_request_follows (media_type, tmdb_id, user_id, profile_id, request_id)
-			VALUES ('series', $1, 1, 'follower', 'req-open')`, []any{formerTMDB}},
+		{`INSERT INTO request_system_settings (plugin_id, capability_id, ready) VALUES ('silo.requests.manual', 'requests', true)`, nil},
+		{`INSERT INTO request_system_records (id, plugin_id, capability_id, user_id, profile_id, media_type, external_ids, title_keys,
+			name, year, seasons, permissions, approval, approved_permissions, phase, label, detail, reason, content, unique_keys, data)
+			VALUES ('req-open', 'silo.requests.manual', 'requests', 1, 'requester', 'series', '{"tmdb":"4242"}', '{series:tmdb:4242}',
+				'Series', 2026, '{}', '{}', 'pending', '{}', 'waiting', '', '', '', '{}', '{}', '')`, nil},
+		{`INSERT INTO request_system_follows (record_id, user_id, profile_id) VALUES ('req-open', 1, 'follower')`, nil},
 		{`INSERT INTO notification_deliveries (id, user_id, profile_id, series_id, type, reason_flags)
 			VALUES ('told-before', 1, 'told', $1, 'request.fulfilled', $2)`,
 			[]any{c.series, `{"request_id":"req-done","tmdb_id":424242,"media_type":"series"}`}},
@@ -192,4 +183,77 @@ func deliveryRecipientsByAccount(t *testing.T, pool *pgxpool.Pool, where string)
 		t.Fatalf("read deliveries: %v", err)
 	}
 	return got
+}
+
+func seedRequestTables(t *testing.T, pool *pgxpool.Pool) {
+	t.Helper()
+	if _, err := pool.Exec(t.Context(), `
+		CREATE TABLE request_system_records (LIKE public.request_system_records INCLUDING ALL);
+		CREATE TABLE request_system_settings (LIKE public.request_system_settings INCLUDING ALL);
+		CREATE TABLE request_system_follows (LIKE public.request_system_follows INCLUDING ALL);
+		CREATE TABLE plugin_installations (LIKE public.plugin_installations INCLUDING ALL)`); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// A request only replaces the watchlist notice while its plugin can tell the
+// requester. A recently completed record counts while its notice is in flight.
+func TestWaitersDB(t *testing.T) {
+	pool := inboxPageDB(t)
+	seedRequestTables(t, pool)
+	_, err := pool.Exec(t.Context(), `
+		INSERT INTO plugin_installations (plugin_id, version, install_path)
+			VALUES ('test.requests', '1', '/test'), ('test.other', '1', '/other');
+		INSERT INTO request_system_settings (plugin_id, capability_id, ready)
+			VALUES ('test.requests', 'requests', true);
+		INSERT INTO request_system_records (id, plugin_id, capability_id, user_id, profile_id, media_type, external_ids, title_keys,
+				name, year, seasons, permissions, approval, approved_permissions, phase, label, detail, reason, content, unique_keys, data, updated_at)
+			SELECT phase, 'test.requests', 'requests', 1, phase, 'movie', '{"tmdb":"603"}', '{movie:tmdb:603}',
+					'Film', 1999, '{}', '{}', 'not_needed', '{}', phase, '', '', '', '{}', '{}', '', now()
+			FROM unnest(ARRAY['waiting','working','attention','done','ended','removed']) phase`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var keys []profileKey
+	for _, name := range []string{"waiting", "working", "attention", "done", "ended", "removed"} {
+		keys = append(keys, profileKey{1, name}, profileKey{2, name})
+	}
+	check := func(what string, ids []int, want ...string) {
+		t.Helper()
+		tx, err := pool.Begin(t.Context())
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() { _ = tx.Rollback(t.Context()) }()
+		got, err := NewDeliveryRepository(pool).TitleFulfilledFor(t.Context(), tx, keys, "movie", ids)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(got) != len(want) {
+			t.Fatalf("%s: got %v, want %v", what, got, want)
+		}
+		for _, name := range want {
+			if !got[profileKey{1, name}] {
+				t.Fatalf("%s: missing %s for account 1 in %v", what, name, got)
+			}
+		}
+	}
+	ids := []int{603}
+	check("active plugin", ids, "waiting", "working", "attention", "done")
+	check("another title", []int{604})
+	for _, tc := range []struct {
+		state, sql string
+		want       []string
+	}{
+		{"older requests", `UPDATE request_system_records SET updated_at=now()-interval '2 days'`, []string{"waiting", "working", "attention"}},
+		{"other plugin", `UPDATE request_system_settings SET plugin_id='test.other'`, nil},
+		{"not ready", `UPDATE request_system_settings SET plugin_id='test.requests', ready=false`, nil},
+		{"turned off", `UPDATE request_system_settings SET ready=true; UPDATE plugin_installations SET enabled=false`, nil},
+		{"uninstalled", `DELETE FROM plugin_installations`, nil},
+	} {
+		if _, err := pool.Exec(t.Context(), tc.sql); err != nil {
+			t.Fatal(err)
+		}
+		check(tc.state, ids, tc.want...)
+	}
 }

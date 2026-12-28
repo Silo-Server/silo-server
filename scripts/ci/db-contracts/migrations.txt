@@ -2,6 +2,10 @@
 # range type a fresh scan stores; other tracks keep their values and order.
 ./migrations TestProfile10RangeTypeBackfillPostgres
 
+# Old media requests keep their owners, permissions, history and limits.
+./migrations TestManualRequestUpgradePostgres
+./migrations TestRequestSystemFollowsUpgradePostgres
+
 # Live TV upgrades: only the old default schedule moves, channels refused for
 # HEVC alone may play again, the guide's check is validated apart, and a seeded
 # FFmpeg path is cleared.

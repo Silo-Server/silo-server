@@ -13,9 +13,7 @@ plugin. The code lives in `internal/issues`; the API is in
 A tracker mirrors issues; it never replaces Silo's store. A tracker outage
 loses nothing, clients behave the same whatever the backend, a tracker that
 can't take a title (Seerr without a media row for it) leaves the issue in
-Silo, and the playback context only Silo knows stays with the issue. This is
-the split media requests use ([media-requests.md](media-requests.md)): Silo owns
-the state, a plugin mirrors it to an outside service.
+Silo, and the playback context only Silo knows stays with the issue.
 
 ## Issues and reports
 

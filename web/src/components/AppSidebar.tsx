@@ -36,8 +36,8 @@ import { useUnreadNotificationCount } from "@/hooks/queries/notifications";
 import { useNotificationCapability } from "@/hooks/queries/notificationWebhooks";
 import { usePluginSettingsList } from "@/hooks/queries/pluginSettings";
 import { useCriticalContentLoaded } from "@/lib/startupPriority";
-import { useMyMediaRequests, useRequestFeatureStatus } from "@/hooks/queries/useRequests";
-import { useRequestSystemStatus } from "@/hooks/queries/useRequestSystem";
+import { useRequestFeatureStatus } from "@/hooks/queries/useRequests";
+import { useRequestSystemRecords, useRequestSystemStatus } from "@/hooks/queries/useRequestSystem";
 import { WaitingRequestsText } from "@/components/requests/WaitingRequestsText";
 import { canReportIssues } from "@/api/v2/issues";
 import { useIssueStatus } from "@/hooks/queries/issues";
@@ -312,16 +312,16 @@ export default function AppSidebar({ onNavigate, collapsed = false, swap }: AppS
   // requests it made itself, so the link shows only when it has some. For
   // such a profile the server lists only its own requests.
   const profileRequestsBlocked = profile?.requests_allowed === false;
-  const ownRequests = useMyMediaRequests(
-    { limit: 1 },
-    { enabled: requestsEnabled && profileRequestsBlocked, pollDownloads: false },
-  );
+  const ownRequests = useRequestSystemRecords("mine", {
+    enabled: requestsEnabled && profileRequestsBlocked,
+    poll: false,
+  });
   // A blocked profile can still be the one who approves requests.
   const requestSystem = useRequestSystemStatus({ enabled: requestsEnabled, poll: true });
   const showRequestsNav =
     requestsEnabled &&
     (!profileRequestsBlocked ||
-      (ownRequests.data?.length ?? 0) > 0 ||
+      ownRequests.records.length > 0 ||
       (requestSystem.data?.approves.length ?? 0) > 0);
   const waitingRequests = requestSystem.data?.waiting ?? 0;
   const showIssuesNav = canReportIssues(useIssueStatus().data);

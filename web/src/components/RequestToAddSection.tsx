@@ -9,11 +9,9 @@ import { usePluginTitle } from "@/hooks/queries/useRequestSystem";
 import type { RequestMediaResult, RequestSearchMediaType } from "@/api/types";
 import {
   formatMediaType,
-  formatRequestDisplayState,
   formatRequestReason,
   REQUEST_DIALOG_SUGGESTION_LIMIT,
   requestDetailHref,
-  requestDisplayState,
   requestSuggestions,
   tmdbImageURL,
   tmdbPageCount,
@@ -22,7 +20,6 @@ import { cn } from "@/lib/utils";
 import { EnterKeyHint } from "@/components/ui/kbd";
 import ViewTransitionLink from "./ViewTransitionLink";
 import { RequestPhaseBadge } from "./requests/RequestPhaseBadge";
-import { RequestStatusBadge } from "./RequestStatusBadge";
 import RequestResultsGrid, { RequestResultsPager } from "./RequestResultsGrid";
 import { numberText, useT, type Translate } from "@/i18n";
 import { recordText } from "@/lib/requestSystem";
@@ -232,11 +229,8 @@ function DialogRow({
   const Icon = item.media_type === "series" ? Tv : Film;
   const plugin = usePluginTitle(item);
   const record = plugin?.record;
-  const requestable = plugin ? plugin.requestable : item.request.requestable;
-  const state = item.request.status
-    ? requestDisplayState(item.request.status, undefined, item.request.state)
-    : undefined;
-  const reasonLabel = !record && !state && !requestable ? unavailableReasonLabel(t, item) : null;
+  const requestable = plugin?.requestable ?? item.request.requestable;
+  const reasonLabel = !record && !requestable ? unavailableReasonLabel(t, item) : null;
 
   // A plain click goes through the host so it can close the dialog; modified
   // clicks keep the link's own new-tab and new-window behavior.
@@ -259,7 +253,7 @@ function DialogRow({
           item.title,
           item.year ? numberText(item.year) : null,
           formatMediaType(item.media_type),
-          record ? recordText(t, record) : state ? formatRequestDisplayState(state) : reasonLabel,
+          record ? recordText(t, record) : reasonLabel,
         ].filter((part): part is string => Boolean(part)),
       )}
       data-selected={isSelected || undefined}
@@ -300,8 +294,6 @@ function DialogRow({
       </div>
       {record ? (
         <RequestPhaseBadge record={record} className="max-w-[45%] shrink-0" />
-      ) : state ? (
-        <RequestStatusBadge state={state} className="shrink-0" />
       ) : reasonLabel ? (
         <span className="text-muted-foreground shrink-0 text-[0.6875rem]" title={reasonLabel}>
           {reasonLabel}

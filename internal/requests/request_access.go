@@ -3,7 +3,6 @@ package requests
 import (
 	"context"
 	"errors"
-	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -23,7 +22,7 @@ type RequestTitle struct {
 	ExternalIDs map[string]string
 	// Seasons are a series' seasons as TMDB lists them, the specials included.
 	Seasons []tmdb.SeasonSummary
-	// Facts are what the built-in system's routing rules match on.
+	// Facts are what plugin rules match on.
 	Facts RoutingFacts
 }
 
@@ -121,7 +120,7 @@ func (s *Service) CheckRequestAccess(ctx context.Context, viewer Viewer) error {
 	return s.ensureViewerRequestsAllowed(ctx, viewer)
 }
 
-// AttachLibrary fills in, for requests another system made, what the library
+// AttachLibrary fills in, for plugin records, what the library
 // holds of their titles: the content ID and the progress of their seasons.
 func (s *Service) AttachLibrary(ctx context.Context, reqs ...*Request) error {
 	if len(reqs) == 0 {
@@ -164,29 +163,6 @@ func (s *Service) WithinRatingLimits(ctx context.Context, viewer Viewer, titles 
 		})
 	}
 	return out, group.Wait()
-}
-
-// RequestedBefore returns which of these titles the viewer's profile ever
-// requested, whatever became of the request.
-func (s *Service) RequestedBefore(ctx context.Context, viewer Viewer, titles []WatchlistTitle) (map[WatchlistKey]bool, error) {
-	ids := map[MediaType][]int{}
-	for _, title := range titles {
-		ids[title.MediaType] = append(ids[title.MediaType], title.tmdbIDs()...)
-	}
-	requested := map[MediaType]map[int]bool{}
-	for mediaType, group := range ids {
-		var err error
-		if requested[mediaType], err = s.store.ListRequestedTMDB(ctx, viewer, mediaType, group); err != nil {
-			return nil, err
-		}
-	}
-	out := map[WatchlistKey]bool{}
-	for _, title := range titles {
-		if slices.ContainsFunc(title.tmdbIDs(), func(id int) bool { return requested[title.MediaType][id] }) {
-			out[WatchlistKey{MediaType: title.MediaType, TMDBID: title.TMDBID}] = true
-		}
-	}
-	return out, nil
 }
 
 // WithinRatingLimit reports whether a title is within the profile's rating

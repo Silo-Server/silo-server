@@ -101,3 +101,30 @@ it("offers more of a requested title when the plugin does, asking only about the
     [1, true],
   ]);
 });
+
+it("shows plugin progress without combining parts measured in different units", async () => {
+  const part = { label: "First", phase: "working", done: 4, total: 10 };
+  requestServer({
+    "GET /request-system/status": () => json(systemStatus()),
+    "POST /request-system/titles": titlesRoute({
+      1: {
+        records: [record({ tmdb_id: 1, phase: "working", label: "Getting it", parts: [part] })],
+      },
+      2: {
+        records: [
+          record({
+            tmdb_id: 2,
+            phase: "working",
+            label: "Getting both",
+            parts: [part, { ...part, label: "Second", done: 600, total: 1000 }],
+          }),
+        ],
+      },
+    }),
+  });
+  open();
+  await screen.findByText("Getting both");
+  const captions = screen.getAllByTestId("watchlist-title-caption");
+  expect(captions[0]).toHaveTextContent(/Getting it.*40%/);
+  expect(captions[1]).toHaveTextContent(/^Getting both$/);
+});

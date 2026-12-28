@@ -53,7 +53,7 @@ type RequestSystemService interface {
 
 type RequestSystemStatus struct {
 	Capability
-	Active         bool              `json:"active" doc:"Whether a plugin runs requests on this server. When false, the /requests operations are the request system and the others here answer 409 capability_disabled"`
+	Active         bool              `json:"active" doc:"Whether the server has an active request plugin, including Manual requests"`
 	Name           string            `json:"name" doc:"The active request system's name" example:"Example Requests"`
 	PluginID       string            `json:"plugin_id,omitempty" doc:"With capability_id, names the active request system to the request permission operations" example:"silo.requests.example"`
 	CapabilityID   string            `json:"capability_id,omitempty" example:"requests"`
@@ -107,8 +107,8 @@ type RequestSystemTitle struct {
 
 // RequestSystemTitleState is what can be said about requests for a title.
 type RequestSystemTitleState struct {
+	Following   bool                  `json:"following,omitempty" doc:"True when the current profile follows this title for availability notifications, omitted otherwise."`
 	Requestable bool                  `json:"requestable" doc:"Whether to offer a request, also for a title that has one: the form says what is left to ask for"`
-	BuiltInOpen bool                  `json:"built_in_open" doc:"The built-in system still has a request for the title open, from before the plugin took over. It is not in records, and nothing new can be requested until it is finished"`
 	Records     []RequestSystemRecord `json:"records" doc:"The title's requests, open ones first. Someone else's has no id, requester, reason or actions"`
 }
 
@@ -218,19 +218,20 @@ type RequestSystemForm struct {
 }
 
 type RequestSystemActionBody struct {
-	SubmissionID   string            `json:"submission_id,omitempty" minLength:"8" maxLength:"64" doc:"A client-generated id, such as a UUID, for this attempt. Required unless preview is set. Repeating an attempt with the same id answers with its first result; use a new one after changing anything"`
-	ActionID       string            `json:"action_id" minLength:"1" maxLength:"64" doc:"The id of an action the record offers, or create" example:"create"`
-	Kind           string            `json:"kind" enum:"create,approve,decline,cancel,retry,other"`
-	MediaType      string            `json:"media_type,omitempty" pattern:"^[a-z0-9._-]{1,64}$" doc:"For create"`
-	TMDBID         int               `json:"tmdb_id,omitempty" minimum:"1" doc:"For create of a movie or series"`
-	ExternalIDs    map[string]string `json:"external_ids,omitempty" doc:"For create of any other type, the IDs searchRequestSystemTitles gave"`
-	Seasons        []int             `json:"seasons,omitempty" maxItems:"200" doc:"For create: only these seasons. Leave it out for the whole series, or when the form asks"`
-	RecordID       ID                `json:"record_id,omitempty" doc:"For every other kind"`
-	RecordRevision int64             `json:"record_revision,omitempty" minimum:"0" doc:"The revision that was on screen"`
-	Values         map[string]any    `json:"values,omitempty" doc:"Form values by field id"`
-	Preview        bool              `json:"preview,omitempty" doc:"Only return the form. Nothing changes"`
-	Interactive    *bool             `json:"interactive,omitempty" doc:"False when the client cannot show a form: the request system then uses its defaults or refuses. True when left out"`
-	Vocabulary     int               `json:"vocabulary,omitempty" minimum:"1" doc:"Newest form vocabulary the client draws; 1 when left out"`
+	CatalogSeasonID string            `json:"catalog_season_id,omitempty" doc:"Season item ID supplied by getCatalogItemRequestState. Send it unchanged with the offered title and season. A changed mapping returns 409. Omit for discovery requests."`
+	SubmissionID    string            `json:"submission_id,omitempty" minLength:"8" maxLength:"64" doc:"A client-generated id, such as a UUID, for this attempt. Required unless preview is set. Repeating an attempt with the same id answers with its first result; use a new one after changing anything"`
+	ActionID        string            `json:"action_id" minLength:"1" maxLength:"64" doc:"The id of an action the record offers, or create" example:"create"`
+	Kind            string            `json:"kind" enum:"create,approve,decline,cancel,retry,other"`
+	MediaType       string            `json:"media_type,omitempty" pattern:"^[a-z0-9._-]{1,64}$" doc:"For create"`
+	TMDBID          int               `json:"tmdb_id,omitempty" minimum:"1" doc:"For create of a movie or series"`
+	ExternalIDs     map[string]string `json:"external_ids,omitempty" doc:"For create of any other type, the IDs searchRequestSystemTitles gave"`
+	Seasons         []int             `json:"seasons,omitempty" maxItems:"200" doc:"For create: only these seasons. Leave it out for the whole series, or when the form asks"`
+	RecordID        ID                `json:"record_id,omitempty" doc:"For every other kind"`
+	RecordRevision  int64             `json:"record_revision,omitempty" minimum:"0" doc:"The revision that was on screen"`
+	Values          map[string]any    `json:"values,omitempty" doc:"Form values by field id"`
+	Preview         bool              `json:"preview,omitempty" doc:"Only return the form. Nothing changes"`
+	Interactive     *bool             `json:"interactive,omitempty" doc:"False when the client cannot show a form: the request system then uses its defaults or refuses. True when left out"`
+	Vocabulary      int               `json:"vocabulary,omitempty" minimum:"1" doc:"Newest form vocabulary the client draws; 1 when left out"`
 }
 
 type RequestSystemActionInput struct {
@@ -387,7 +388,7 @@ func (reg *Registry) queryRequestSystemTitles(ctx context.Context, in *RequestSy
 }
 
 func requestSystemStateOf(title portal.Title) RequestSystemTitleState {
-	out := RequestSystemTitleState{Requestable: title.Requestable, BuiltInOpen: title.BuiltInOpen, Records: []RequestSystemRecord{}}
+	out := RequestSystemTitleState{Requestable: title.Requestable, Following: title.Following, Records: []RequestSystemRecord{}}
 	for _, record := range title.Records {
 		out.Records = append(out.Records, requestSystemRecordOf(record))
 	}
@@ -534,6 +535,11 @@ func (reg *Registry) performRequestAction(ctx context.Context, in *RequestSystem
 		ref := RequestSystemTitleRef{MediaType: body.MediaType, TMDBID: body.TMDBID, ExternalIDs: body.ExternalIDs}
 		if _, p := ref.title("body"); p != nil {
 			return nil, p
+		}
+		if body.CatalogSeasonID != "" {
+			action.CheckSeason = func(ctx context.Context) error {
+				return reg.checkRequestedSeason(ctx, body.CatalogSeasonID, body.MediaType, body.TMDBID, body.Seasons)
+			}
 		}
 	}
 	for _, season := range body.Seasons {

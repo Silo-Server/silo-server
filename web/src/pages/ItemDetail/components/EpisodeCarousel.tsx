@@ -101,10 +101,10 @@ export default function EpisodeCarousel({
     { ...season, series_id: seriesId },
     episodes,
     loading || error,
+    requestControls,
     libraryId,
     episodeLabels,
     (key) => setBrowse({ key }),
-    requestControls,
   );
   // Keep the playable list separate for search, resume, and playback.
   const slides = extra.length

@@ -25,6 +25,8 @@ func TestRequestSystemServerFollowsTheManifest(t *testing.T) {
 		}
 		return manifest
 	}
+	claimedManual := declares("requests")
+	claimedManual.PluginId = "silo.requests.manual"
 	host := NewHost(Config{RequestRecords: &requestsystem.Store{}})
 	for name, tc := range map[string]struct {
 		manifest     *pluginv1.PluginManifest
@@ -35,6 +37,7 @@ func TestRequestSystemServerFollowsTheManifest(t *testing.T) {
 		"not declared":    {declares(), 7, false},
 		"declared twice":  {declares("requests", "more"), 7, false},
 		"config test run": {declares("requests"), -7, false},
+		"manual owner":    {claimedManual, 7, false},
 	} {
 		server := host.requestSystemServer(tc.manifest, tc.installation)
 		if (server != nil) != tc.served {

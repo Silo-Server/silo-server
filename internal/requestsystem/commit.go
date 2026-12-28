@@ -26,6 +26,7 @@ type commit struct {
 	tx       pgx.Tx
 	action   *action // nil when no person's action is being answered
 	resolved map[grantKey]map[string]Grant
+	changes  []*effect // empty on replay
 }
 
 // Commit applies every write or none, in one transaction. A conflict the
@@ -62,6 +63,18 @@ func (s *Store) Commit(ctx context.Context, owner Owner, req *pluginv1.CommitReq
 	}
 	if err := tx.Commit(ctx); err != nil {
 		return nil, fmt.Errorf("committing request records: %w", err)
+	}
+	if s.notify != nil {
+		for _, change := range c.changes {
+			if change.next == nil {
+				continue
+			}
+			var before *pluginv1.RequestRecord
+			if change.old != nil {
+				before = change.old.RequestRecord
+			}
+			s.notify(ctx, before, change.next.RequestRecord)
+		}
 	}
 	return response, nil
 }
@@ -162,6 +175,7 @@ func (c *commit) run(ctx context.Context, req *pluginv1.CommitRequestRecordsRequ
 			return nil, fmt.Errorf("recording the committed action: %w", err)
 		}
 	}
+	c.changes = changes
 	return response, nil
 }
 

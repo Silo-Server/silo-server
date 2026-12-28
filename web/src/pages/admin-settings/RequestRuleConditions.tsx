@@ -19,7 +19,6 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { useAdminRequestCapabilities } from "@/hooks/queries/admin/requests";
 import { useT, type Translate } from "@/i18n";
 import {
   ROUTING_COUNTRIES,
@@ -520,8 +519,7 @@ export function RuleConditionsEditor({
   errors,
 }: {
   mediaType: string;
-  /** The kinds of condition the rule can have; without it, those of a routing rule. */
-  kinds?: readonly string[];
+  kinds: readonly string[];
   rows: readonly ConditionRow[];
   onChange: (rows: ConditionRow[]) => void;
   lookups: ConditionLookups;
@@ -530,18 +528,8 @@ export function RuleConditionsEditor({
 }) {
   const t = useT();
   const headingId = useId();
-  // A server without the status condition refuses it in a save and ignores
-  // it in a rule another server saved, so it is offered only where the server
-  // says it takes it. A saved status row still shows.
-  const statusSupported = useAdminRequestCapabilities().data?.routing_series_status ?? false;
-  const menu = kinds
-    ? OFFERED_KINDS.filter((kind) => kinds.includes(kind))
-    : OFFERED_KINDS.filter(
-        (kind) =>
-          (kind !== "status" || (mediaType === "series" && statusSupported)) &&
-          kind !== (mediaType === "series" ? "studio" : "network"),
-      );
-  const keywords = kinds?.includes("keyword") ?? true;
+  const menu = OFFERED_KINDS.filter((kind) => kinds.includes(kind));
+  const keywords = kinds.includes("keyword");
   // The rule in words, as the list shows it: "When a movie is Action or
   // Documentary and came out in 1970–1979".
   const conditions = rowsToConditions(rows);

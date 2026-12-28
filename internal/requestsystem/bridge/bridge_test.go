@@ -12,8 +12,10 @@ import (
 
 	pluginv1 "github.com/Silo-Server/silo-plugin-sdk/pkg/pluginproto/silo/plugin/v1"
 
+	"github.com/Silo-Server/silo-server/internal/models"
 	mediarequests "github.com/Silo-Server/silo-server/internal/requests"
 	"github.com/Silo-Server/silo-server/internal/requestsystem"
+	"github.com/Silo-Server/silo-server/internal/requestsystem/manual"
 	"github.com/Silo-Server/silo-server/internal/requestsystem/portal"
 )
 
@@ -31,68 +33,78 @@ const (
 
 var me = mediarequests.Viewer{UserID: 1, ProfileID: "one"}
 
-// both fakes the built-in system and the active plugin. A call neither fakes
-// panics.
-type both struct {
-	BuiltIn
-	inactive  bool
-	system    portal.System
-	old       map[int]mediarequests.RequestState // open built-in requests by TMDB ID
-	oldList   []*mediarequests.Request
-	library   map[int]string // content IDs by TMDB ID
-	records   map[int][]*portal.Record
-	response  *pluginv1.RequestActionResponse
-	acted     []portal.Action
-	asked     []string // calls that reached the built-in system
-	left      []int    // titles reported as off the watchlist
-	watchlist bool
-	lookups   int             // reads of the active system for a page or a single title
-	room      int             // requests the profile has left
-	full      string          // a media type with no room of its own
-	before    map[int]bool    // titles the profile asked the built-in system for
-	ofPlugins map[string]bool // keys of titles it asked any plugin for
+// The catalog service reads its normal settings and library facts.
+type fixture struct {
+	mediarequests.Store
+	inactive    bool
+	activeCalls int
+	system      portal.System
+	library     map[int]string
+	records     map[int][]*portal.Record
+	response    *pluginv1.RequestActionResponse
+	acted       []portal.Action
+	left        []int
+	watchlist   bool
+	lookups     int
+	room        int
+	full        string
+	ofPlugins   map[string]bool
 }
 
-func (b *both) service() *Service { return &Service{builtIn: b, system: b, records: b} }
+func (b *fixture) service() *Service {
+	catalog := mediarequests.NewService(b, nil, b)
+	catalog.SetUserRepository(b)
+	return New(catalog, b, b)
+}
 
-func (b *both) WatchlistRemoved(_ context.Context, _ requestsystem.Person, title *pluginv1.RequestTitle) error {
+func (b *fixture) GetSettings(context.Context) (mediarequests.Settings, error) {
+	return mediarequests.Settings{RequestsEnabled: true, WatchlistRequests: b.watchlist}, nil
+}
+
+func (*fixture) GetUserLimit(context.Context, int) (*mediarequests.UserLimit, error) {
+	return nil, nil
+}
+
+func (*fixture) GetByID(_ context.Context, id int) (*models.User, error) {
+	return &models.User{ID: id, Role: models.RoleAdmin}, nil
+}
+
+func (b *fixture) Lookup(_ context.Context, _ mediarequests.MediaType, candidates []mediarequests.PresenceCandidate) (map[int]mediarequests.PresenceMatch, error) {
+	out := map[int]mediarequests.PresenceMatch{}
+	for _, c := range candidates {
+		if id := b.library[c.TMDBID]; id != "" {
+			out[c.TMDBID] = mediarequests.PresenceMatch{Available: true, ContentID: id}
+		}
+	}
+	return out, nil
+}
+
+func (b *fixture) WatchlistRemoved(_ context.Context, _ requestsystem.Person, title *pluginv1.RequestTitle) error {
 	id, _ := strconv.Atoi(title.GetExternalIds()["tmdb"])
 	b.left = append(b.left, id)
 	return nil
 }
-func (b *both) RequestsUsed(_ context.Context, _ requestsystem.Owner, accountID, days int) (int, error) {
+
+func (b *fixture) RequestsUsed(_ context.Context, _ requestsystem.Owner, accountID, days int) (int, error) {
 	return accountID * days, nil
 }
-func (b *both) AskedFor(context.Context, requestsystem.Person, []string) (map[string]bool, error) {
+
+func (b *fixture) AskedFor(context.Context, requestsystem.Person, []string) (map[string]bool, error) {
 	return b.ofPlugins, nil
 }
-func (b *both) RequestedBefore(_ context.Context, _ mediarequests.Viewer, titles []mediarequests.WatchlistTitle) (map[mediarequests.WatchlistKey]bool, error) {
-	out := map[mediarequests.WatchlistKey]bool{}
-	for _, title := range titles {
-		out[mediarequests.WatchlistKey{MediaType: title.MediaType, TMDBID: title.TMDBID}] = b.before[title.TMDBID]
-	}
-	return out, nil
-}
-func (b *both) RequestFromWatchlist(_ context.Context, _ mediarequests.Viewer, added mediarequests.WatchlistTitle) (mediarequests.RequestState, error) {
-	if !added.FollowOnly {
-		b.asked = append(b.asked, "create")
-	}
-	return mediarequests.RequestState{Following: true}, nil
-}
-func (b *both) RequestQueuedWatchlistTitles(_ context.Context, _ mediarequests.Viewer, titles []mediarequests.WatchlistTitle) error {
-	for _, title := range titles {
-		b.asked = append(b.asked, strconv.Itoa(title.TMDBID))
-	}
-	return nil
-}
 
-func (b *both) Active(context.Context) (*portal.System, error) {
+func (b *fixture) Active(context.Context) (*portal.System, error) {
+	b.activeCalls++
 	if b.inactive {
 		return nil, nil
 	}
 	return &b.system, nil
 }
-func (b *both) Titles(_ context.Context, _ portal.Viewer, titles []*pluginv1.RequestTitle) ([]portal.Title, error) {
+
+func (*fixture) SetFollowing(context.Context, portal.Viewer, mediarequests.FollowTarget, bool) (*portal.Record, error) {
+	panic("unexpected follow")
+}
+func (b *fixture) Titles(_ context.Context, _ portal.Viewer, titles []*pluginv1.RequestTitle) ([]portal.Title, error) {
 	b.lookups++
 	if len(titles) > requestsystem.MaxTitles {
 		return nil, requestsystem.ErrTooMany
@@ -100,11 +112,15 @@ func (b *both) Titles(_ context.Context, _ portal.Viewer, titles []*pluginv1.Req
 	out := make([]portal.Title, len(titles))
 	for i, title := range titles {
 		id, _ := strconv.Atoi(title.GetExternalIds()["tmdb"])
-		out[i] = portal.Title{Records: b.records[id], Requestable: id != 666, LimitReached: title.GetMediaType() == b.full || b.room > 0 && len(b.acted) >= b.room}
+		out[i] = portal.Title{Owner: b.system.Owner, Records: b.records[id], Requestable: id != 666, LimitReached: title.GetMediaType() == b.full || b.room > 0 && len(b.acted) >= b.room}
 	}
 	return out, nil
 }
-func (b *both) List(_ context.Context, _ portal.Viewer, _ portal.View, after *requestsystem.Cursor, limit int) ([]*portal.Record, *requestsystem.Cursor, error) {
+
+func (b *fixture) List(_ context.Context, _ portal.Viewer, _ portal.View, after *requestsystem.Cursor, limit int) ([]*portal.Record, *requestsystem.Cursor, error) {
+	if limit > requestsystem.MaxPage {
+		return nil, nil, requestsystem.ErrTooMany
+	}
 	var out []*portal.Record
 	for _, records := range b.records {
 		out = append(out, records...)
@@ -118,7 +134,8 @@ func (b *both) List(_ context.Context, _ portal.Viewer, _ portal.View, after *re
 	}
 	return out[:limit], &requestsystem.Cursor{ID: out[limit-1].GetId()}, nil
 }
-func (b *both) Get(_ context.Context, _ portal.Viewer, id string) (*portal.Record, error) {
+
+func (b *fixture) Get(_ context.Context, _ portal.Viewer, id string) (*portal.Record, error) {
 	if b.inactive {
 		return nil, portal.ErrInactive
 	}
@@ -131,47 +148,14 @@ func (b *both) Get(_ context.Context, _ portal.Viewer, id string) (*portal.Recor
 	}
 	return nil, portal.ErrNotFound
 }
-func (b *both) Act(_ context.Context, _ portal.Viewer, action portal.Action) (*pluginv1.RequestActionResponse, error) {
+
+func (b *fixture) Act(_ context.Context, _ portal.Viewer, action portal.Action) (*pluginv1.RequestActionResponse, error) {
 	b.acted = append(b.acted, action)
 	return b.response, nil
 }
-func (b *both) Delivered(context.Context, *requestsystem.Person, int) ([]*pluginv1.RequestRecord, error) {
+
+func (b *fixture) Delivered(context.Context, *requestsystem.Person, int) ([]*pluginv1.RequestRecord, error) {
 	return nil, nil
-}
-func (b *both) CreateRequest(context.Context, mediarequests.Viewer, mediarequests.CreateRequestInput) (*mediarequests.Request, error) {
-	b.asked = append(b.asked, "create")
-	return &mediarequests.Request{ID: "1"}, nil
-}
-func (b *both) Cancel(context.Context, mediarequests.Viewer, string, string) (*mediarequests.Request, error) {
-	b.asked = append(b.asked, "cancel")
-	return &mediarequests.Request{ID: "1"}, nil
-}
-func (b *both) ListMine(context.Context, mediarequests.Viewer, mediarequests.ListFilter) ([]*mediarequests.Request, error) {
-	return slices.Clone(b.oldList), nil
-}
-func (b *both) WatchlistRequestStates(_ context.Context, _ mediarequests.Viewer, titles []mediarequests.WatchlistTitle) (map[mediarequests.WatchlistKey]mediarequests.RequestState, error) {
-	out := map[mediarequests.WatchlistKey]mediarequests.RequestState{}
-	for _, title := range titles {
-		state, open := b.old[title.TMDBID]
-		if !open {
-			state.Requestable = b.library[title.TMDBID] == ""
-		}
-		out[mediarequests.WatchlistKey{MediaType: title.MediaType, TMDBID: title.TMDBID}] = state
-	}
-	return out, nil
-}
-func (b *both) WatchlistRequestsEnabled(context.Context, mediarequests.Viewer) (bool, error) {
-	return b.watchlist, nil
-}
-func (b *both) WithdrawWatchlistRequest(context.Context, mediarequests.Viewer, mediarequests.MediaType, int) error {
-	b.asked = append(b.asked, "withdraw")
-	return nil
-}
-func (b *both) AttachLibrary(_ context.Context, reqs ...*mediarequests.Request) error {
-	for _, req := range reqs {
-		req.LibraryContentID = b.library[req.TMDBID]
-	}
-	return nil
 }
 
 func done(ids ...string) *pluginv1.RequestActionResponse {
@@ -199,11 +183,11 @@ func record(tmdb int, phase pluginv1.RequestPhase, approval pluginv1.RequestAppr
 func TestOlderClientsReadStates(t *testing.T) {
 	collection := record(10, waiting, pending)
 	collection.Title.MediaType = "collection"
-	b := &both{library: map[int]string{5: "content"}, records: map[int][]*portal.Record{
+	b := &fixture{library: map[int]string{5: "content"}, records: map[int][]*portal.Record{
 		1: {record(1, waiting, pending)}, 2: {record(2, waiting, granted)}, 3: {record(3, working, granted)},
 		5: {record(5, phaseDone, granted)}, 6: {record(6, phaseEnded, declined)}, 7: {record(7, phaseEnded, granted)}, 8: {record(8, phaseRemoved, granted)},
 		9: {record(9, pluginv1.RequestPhase_REQUEST_PHASE_ATTENTION, granted)}, 10: {collection},
-	}, oldList: []*mediarequests.Request{{ID: "77", TMDBID: 77, Status: mediarequests.StatusQueued, Outcome: mediarequests.OutcomeActive, CreatedAt: time.Unix(1004, 0)}}}
+	}}
 	got, err := b.service().ListMine(t.Context(), me, mediarequests.ListFilter{Limit: 50})
 	if err != nil {
 		t.Fatal(err)
@@ -213,7 +197,7 @@ func TestOlderClientsReadStates(t *testing.T) {
 		state mediarequests.State
 	}{
 		{9, mediarequests.StateProcessing}, {7, mediarequests.StateCancelled}, {6, mediarequests.StateDeclined}, {5, mediarequests.StateAvailable},
-		{77, mediarequests.StateProcessing}, {3, mediarequests.StateProcessing}, {2, mediarequests.StateApproved}, {1, mediarequests.StatePending},
+		{3, mediarequests.StateProcessing}, {2, mediarequests.StateApproved}, {1, mediarequests.StatePending},
 	}
 	if len(got) != len(want) {
 		t.Fatalf("%d requests, want %d", len(got), len(want))
@@ -226,38 +210,48 @@ func TestOlderClientsReadStates(t *testing.T) {
 	if got, err = b.service().ListMine(t.Context(), me, mediarequests.ListFilter{Limit: 2}); err != nil || len(got) != 2 || got[1].TMDBID != 7 {
 		t.Errorf("a page of 2 = %v, %v", got, err)
 	}
-	if got, err = b.service().ListMine(t.Context(), me, mediarequests.ListFilter{Limit: 50, BuiltInOnly: true}); err != nil || len(got) != 1 || got[0].ID != "77" {
-		t.Errorf("the built-in system's alone = %v, %v", got, err)
+}
+
+func TestManualHistoryFilterUsesActiveOwner(t *testing.T) {
+	b := &fixture{records: map[int][]*portal.Record{1: {record(1, waiting, pending)}}}
+	filter := mediarequests.ListFilter{BuiltInOnly: true}
+	if got, err := b.service().ListMine(t.Context(), me, filter); err != nil || len(got) != 0 {
+		t.Fatalf("manual-only filter exposed records of another plugin: %v, %v", got, err)
+	}
+	b.system.Owner = manual.Owner
+	b.records[1][0].Id = "1834729"
+	if got, err := b.service().ListMine(t.Context(), me, filter); err != nil || len(got) != 1 || got[0].ID != "1834729" {
+		t.Fatalf("missing migrated record in manual history: %v, %v", got, err)
 	}
 }
 
 // A filter finds a request however many others are newer.
 func TestFilteredListReadsFarBack(t *testing.T) {
-	b := &both{records: map[int][]*portal.Record{1: {record(1, waiting, pending)}}}
+	b := &fixture{records: map[int][]*portal.Record{1: {record(1, waiting, pending)}}}
 	for id := range 4000 {
 		b.records[id+2] = []*portal.Record{record(id+2, phaseDone, granted)}
 	}
-	got, err := b.service().ListMine(t.Context(), me, mediarequests.ListFilter{Limit: 20, Status: mediarequests.StatusPending})
+	// /requests/mine looks one record beyond a full page to decide whether
+	// to emit a cursor. No one call to the portal may exceed MaxPage.
+	got, err := b.service().ListMine(t.Context(), me, mediarequests.ListFilter{Limit: requestsystem.MaxPage + 1})
+	if err != nil || len(got) != requestsystem.MaxPage+1 {
+		t.Fatalf("full page with lookahead = %d records, %v", len(got), err)
+	}
+	got, err = b.service().ListMine(t.Context(), me, mediarequests.ListFilter{Limit: 20, Status: mediarequests.StatusPending})
 	if err != nil || len(got) != 1 || got[0].TMDBID != 1 {
 		t.Fatalf("the pending request = %v, %v", got, err)
 	}
 }
 
-// A create goes to the system that runs requests, and to no other.
-func TestCreateGoesToOneSystem(t *testing.T) {
-	b := &both{response: done(recordID(1)), records: map[int][]*portal.Record{1: {record(1, waiting, pending)}}}
+func TestCreateUsesPluginDefaults(t *testing.T) {
+	b := &fixture{response: done(recordID(1)), records: map[int][]*portal.Record{1: {record(1, waiting, pending)}}}
 	got, err := b.service().CreateRequest(t.Context(), me, mediarequests.CreateRequestInput{MediaType: movie, TMDBID: 1})
-	if err != nil || got.ID != recordID(1) || len(b.asked) != 0 {
-		t.Fatalf("CreateRequest = %v, %v; built-in calls %v", got, err, b.asked)
+	if err != nil || got.ID != recordID(1) || len(b.acted) != 1 {
+		t.Fatalf("CreateRequest = %v, %v", got, err)
 	}
 	sent := b.acted[0]
 	if sent.Interactive || sent.SubmissionID == "" || sent.TMDBID != 1 || sent.Origin != "direct" {
 		t.Errorf("sent %+v", sent)
-	}
-
-	b = &both{inactive: true}
-	if _, err := b.service().CreateRequest(t.Context(), me, mediarequests.CreateRequestInput{MediaType: movie, TMDBID: 1}); err != nil || !slices.Equal(b.asked, []string{"create"}) {
-		t.Errorf("without a plugin = %v, built-in calls %v", err, b.asked)
 	}
 }
 
@@ -271,10 +265,11 @@ func TestRefusalsForOlderClients(t *testing.T) {
 	}{
 		"duplicate":    {refused("already_requested", "x"), mediarequests.ErrAlreadyRequested, ""},
 		"available":    {refused("already_available", "x"), mediarequests.ErrAlreadyAvailable, ""},
+		"limit":        {refused("limit", "x"), mediarequests.ErrQuotaExceeded, ""},
 		"own rule":     {refused("too-long", "Films over three hours are not taken."), mediarequests.ErrInvalidState, "Films over three hours are not taken."},
 		"needs a form": {&pluginv1.RequestActionResponse{Result: &pluginv1.RequestActionResponse_Form{Form: &pluginv1.RequestForm{}}}, mediarequests.ErrInvalidState, needsChoices},
 	} {
-		b := &both{response: tc.response}
+		b := &fixture{response: tc.response}
 		_, err := b.service().CreateRequest(t.Context(), me, mediarequests.CreateRequestInput{MediaType: movie, TMDBID: 1})
 		if !errors.Is(err, tc.want) || tc.says != "" && err.Error() != tc.says {
 			t.Errorf("%s = %v, want %v %q", name, err, tc.want, tc.says)
@@ -282,18 +277,22 @@ func TestRefusalsForOlderClients(t *testing.T) {
 	}
 }
 
-func TestCancelGoesToTheSystemThatHasIt(t *testing.T) {
+func TestCancelUsesOfferedActionForNewAndMigratedIDs(t *testing.T) {
 	mine := record(1, waiting, pending)
 	mine.Actions = []*pluginv1.RequestAction{{Id: "withdraw", Kind: kindCancel}}
-	b := &both{response: done(recordID(1)), records: map[int][]*portal.Record{1: {mine}, 2: {record(2, working, granted)}}}
+	b := &fixture{response: done(recordID(1)), records: map[int][]*portal.Record{1: {mine}, 2: {record(2, working, granted)}}}
 	if _, err := b.service().Cancel(t.Context(), me, recordID(1), ""); err != nil || len(b.acted) != 1 || b.acted[0].ID != "withdraw" || b.acted[0].RecordRevision != 1 {
 		t.Errorf("cancel = %v, sent %+v", err, b.acted)
 	}
 	if _, err := b.service().Cancel(t.Context(), me, recordID(2), ""); !errors.Is(err, mediarequests.ErrInvalidState) {
 		t.Errorf("cancel of one that offers none = %v", err)
 	}
-	if _, err := b.service().Cancel(t.Context(), me, "1834729", ""); err != nil || !slices.Equal(b.asked, []string{"cancel"}) || len(b.acted) != 1 {
-		t.Errorf("cancel of a built-in request = %v, calls %v", err, b.asked)
+	// The upgrade preserves the IDs used by older clients and links.
+	migrated := record(3, waiting, pending)
+	migrated.Id, migrated.Actions = "1834729", mine.Actions
+	b.records[3] = []*portal.Record{migrated}
+	if got, err := b.service().Cancel(t.Context(), me, migrated.Id, ""); err != nil || got.ID != migrated.Id || len(b.acted) != 2 || b.acted[1].RecordID != migrated.Id {
+		t.Errorf("cancel of a migrated request = %v, %v, sent %+v", got, err, b.acted)
 	}
 	b.inactive = true
 	if _, err := b.service().GetRequest(t.Context(), me, recordID(1)); !errors.Is(err, mediarequests.ErrNotFound) {
@@ -301,22 +300,20 @@ func TestCancelGoesToTheSystemThatHasIt(t *testing.T) {
 	}
 }
 
-// Titles show the plugin's open request, keep the built-in system's, and can
-// be asked for again after a decline, a withdrawal or a deletion.
-func TestTitlesShowEitherSystem(t *testing.T) {
+func TestTitlesShowOpenRequests(t *testing.T) {
 	theirs := record(2, working, granted)
 	theirs.Mine, theirs.Id = false, ""
 	partial := record(4, working, granted)
 	partial.Title.MediaType, partial.Seasons = "series", []int32{2}
-	b := &both{records: map[int][]*portal.Record{
+	b := &fixture{records: map[int][]*portal.Record{
 		1: {record(1, waiting, pending)}, 2: {theirs}, 3: {record(3, phaseRemoved, granted), record(3, phaseEnded, declined)}, 4: {partial},
-	}, old: map[int]mediarequests.RequestState{9: {Status: mediarequests.StatusDownloading, RequestID: "9"}}}
+	}}
 	open := mediarequests.RequestState{Requestable: true}
 	results := []mediarequests.MediaResult{
 		{MediaType: movie, TMDBID: 1, Request: open}, {MediaType: movie, TMDBID: 2, Request: open}, {MediaType: movie, TMDBID: 3, Request: open},
-		{MediaType: movie, TMDBID: 9, Request: b.old[9]}, {MediaType: movie, TMDBID: 666, Request: open},
+		{MediaType: movie, TMDBID: 666, Request: open},
 	}
-	if err := b.service().overlay(t.Context(), me, titlesOf(results)); err != nil {
+	if err := b.service().fillStates(t.Context(), me, titlesOf(results)); err != nil {
 		t.Fatal(err)
 	}
 	if got := results[0].Request; got.Requestable || got.State != mediarequests.StatePending || got.RequestID != recordID(1) || !got.RequestedByViewer {
@@ -328,31 +325,62 @@ func TestTitlesShowEitherSystem(t *testing.T) {
 	if got := results[2].Request; !got.Requestable || got.Status != "" {
 		t.Errorf("a deleted title = %+v, want requestable", got)
 	}
-	if got := results[3].Request; got.RequestID != "9" {
-		t.Errorf("a built-in request = %+v", got)
-	}
-	if got := results[4].Request; got.Requestable || got.Reason != "blocked" {
+	if got := results[3].Request; got.Requestable || got.Reason != "blocked" {
 		t.Errorf("a title the viewer may not ask for = %+v", got)
 	}
 
 	// The plugin's limit decides, for the title's own media type.
 	b.full = "series"
 	mixed := []mediarequests.MediaResult{{MediaType: series, TMDBID: 5, Request: open}, {MediaType: movie, TMDBID: 5, Request: open}}
-	if err := b.service().overlay(t.Context(), me, titlesOf(mixed)); err != nil || mixed[0].Request.Requestable || mixed[0].Request.Reason != "quota_exceeded" || !mixed[1].Request.Requestable {
+	if err := b.service().fillStates(t.Context(), me, titlesOf(mixed)); err != nil || mixed[0].Request.Requestable || mixed[0].Request.Reason != "quota_exceeded" || !mixed[1].Request.Requestable {
 		t.Errorf("with no series left: %+v and %+v, %v", mixed[0].Request, mixed[1].Request, err)
 	}
 	b.full = ""
 
 	page := title{mediaType: series, tmdbID: 4, state: &mediarequests.RequestState{Requestable: true}, seasons: []mediarequests.RequestSeason{{Number: 1}, {Number: 2}}}
-	if err := b.service().overlay(t.Context(), me, []title{page}); err != nil || page.seasons[0].Requested || !page.seasons[1].Requested {
+	if err := b.service().fillStates(t.Context(), me, []title{page}); err != nil || page.seasons[0].Requested || !page.seasons[1].Requested {
 		t.Errorf("seasons = %+v, %v", page.seasons, err)
+	}
+
+	// A newer request for another version must not hide the existing
+	// subscription or make a season look like somebody else's request.
+	newer := record(4, waiting, pending)
+	newer.Title.MediaType, newer.Seasons, newer.Mine = "series", []int32{2}, false
+	b.records[4] = []*portal.Record{newer, partial}
+	b.system = portal.System{Ready: true, MediaTypes: []string{"series"}}
+	card := mediarequests.SeasonRequestTitle{SeriesContentID: "s", TMDBID: 4, Season: 2}
+	got, err := b.service().SeasonRequestState(t.Context(), me, card)
+	if err != nil || !got.RequestedByViewer || !got.Following {
+		t.Errorf("viewer season was hidden: %+v, %v", got, err)
+	}
+	partial.Mine, partial.Following = false, true
+	got, err = b.service().SeasonRequestState(t.Context(), me, card)
+	if err != nil || got.RequestedByViewer || !got.Following {
+		t.Errorf("followed season was hidden: %+v, %v", got, err)
+	}
+
+	// Manual requests reserve the entire title. A plugin that allows
+	// separate orders per season can still offer the missing season.
+	card.Season = 3
+	for _, tc := range []struct {
+		owner requestsystem.Owner
+		state mediarequests.SeasonRequestStateKind
+	}{
+		{manual.Owner, mediarequests.SeasonRequestNone},
+		{requestsystem.Owner{PluginID: "other", CapabilityID: "requests"}, mediarequests.SeasonRequestRequestable},
+	} {
+		b.system.Owner = tc.owner
+		got, err = b.service().SeasonRequestState(t.Context(), me, card)
+		if err != nil || got.State != tc.state {
+			t.Errorf("another season on %v = %v, %v; want %v", tc.owner, got, err, tc.state)
+		}
 	}
 
 	many := make([]mediarequests.MediaResult, 250)
 	for i := range many {
 		many[i] = mediarequests.MediaResult{MediaType: movie, TMDBID: i + 1, Request: open}
 	}
-	if err := b.service().overlay(t.Context(), me, titlesOf(many)); err != nil || many[0].Request.Status == "" {
+	if err := b.service().fillStates(t.Context(), me, titlesOf(many)); err != nil || many[0].Request.Status == "" {
 		t.Errorf("a page of 250 titles = %+v, %v", many[0].Request, err)
 	}
 }
@@ -369,8 +397,8 @@ func TestWatchlistNeverUndoesADecision(t *testing.T) {
 	theirs.Mine = false
 	open := record(3, working, granted)
 	open.Mine = false
-	b := &both{watchlist: true, room: 9, response: done(recordID(6)), library: map[int]string{4: "content"}, records: map[int][]*portal.Record{3: {open}, 5: {theirs}},
-		before: map[int]bool{1: true}, ofPlugins: map[string]bool{"movie:tmdb:2": true, "movie:tmdb:80": true},
+	b := &fixture{watchlist: true, room: 9, response: done(recordID(6)), library: map[int]string{4: "content"}, records: map[int][]*portal.Record{3: {open}, 5: {theirs}},
+		ofPlugins: map[string]bool{"movie:tmdb:1": true, "movie:tmdb:2": true, "movie:tmdb:80": true},
 	}
 	if err := b.service().RequestQueuedWatchlistTitles(t.Context(), me, queue); err != nil {
 		t.Fatal(err)
@@ -401,13 +429,6 @@ func TestWatchlistNeverUndoesADecision(t *testing.T) {
 	}
 	b.full = ""
 
-	// The built-in system does not know what a plugin was asked for.
-	b.inactive = true
-	if err := b.service().RequestQueuedWatchlistTitles(t.Context(), me, queue); err != nil || !slices.Equal(b.asked, []string{"3", "4", "5", "6", "7", "9"}) {
-		t.Fatalf("after switching back the built-in system was given %v, %v", b.asked, err)
-	}
-	b.inactive, b.asked = false, nil
-
 	b.watchlist, b.acted = false, nil
 	if state, err := b.service().RequestFromWatchlist(t.Context(), me, queue[5]); err != nil || len(b.acted) != 0 || !state.Requestable {
 		t.Errorf("a profile that opted out = %+v, %v; sent %v", state, err, b.acted)
@@ -417,43 +438,35 @@ func TestWatchlistNeverUndoesADecision(t *testing.T) {
 		t.Errorf("a refusal = %+v, %v; want the entry kept", state, err)
 	}
 	b.inactive = true // its requests wait, and so does what it has to know
-	if err := b.service().WithdrawWatchlistRequest(t.Context(), me, movie, 3); err != nil || !slices.Equal(b.left, []int{3}) || !slices.Equal(b.asked, []string{"withdraw"}) {
-		t.Errorf("removal = %v; plugin told %v, built-in %v", err, b.left, b.asked)
+	if err := b.service().WithdrawWatchlistRequest(t.Context(), me, movie, 3); err != nil || !slices.Equal(b.left, []int{3}) {
+		t.Errorf("removal = %v; plugin told %v", err, b.left)
 	}
 }
 
 // The provider can import a title again after its library copy was removed.
 // Only someone adding the title themselves may ask for it again.
 func TestWatchlistImportRespectsRequestHistory(t *testing.T) {
-	b := &both{watchlist: true, room: 1, response: done(recordID(1)), ofPlugins: map[string]bool{"movie:tmdb:1": true}}
+	b := &fixture{watchlist: true, room: 1, response: done(recordID(1)), ofPlugins: map[string]bool{"movie:tmdb:1": true}}
 	title := mediarequests.WatchlistTitle{MediaType: movie, TMDBID: 1, Synced: true}
 	if _, err := b.service().RequestFromWatchlist(t.Context(), me, title); err != nil || len(b.acted) != 0 {
 		t.Fatalf("automatic import made %d requests, error %v", len(b.acted), err)
 	}
-	// Switching back to built-in requests still allows a follow, never a new order.
-	b.inactive = true
-	if state, err := b.service().RequestFromWatchlist(t.Context(), me, title); err != nil || !state.Following || len(b.asked) != 0 {
-		t.Errorf("after switching back: state %+v, calls %v, error %v", state, b.asked, err)
-	}
-	b.inactive = false
 	title.Synced = false
 	if _, err := b.service().RequestFromWatchlist(t.Context(), me, title); err != nil || len(b.acted) != 1 {
 		t.Errorf("manual add made %d requests, error %v", len(b.acted), err)
 	}
 }
 
-type manualStore struct{ mediarequests.Store }
-
-func (manualStore) GetSettings(context.Context) (mediarequests.Settings, error) {
-	return mediarequests.Settings{RequestsEnabled: true}, nil
-}
-
 func TestSeasonSupportFollowsTheSystemThatTakesRequests(t *testing.T) {
-	b := &both{system: portal.System{Ready: true, MediaTypes: []string{"movie"}}}
-	service := New(mediarequests.NewService(manualStore{}, nil, nil), b, b)
+	b := &fixture{system: portal.System{Ready: true, MediaTypes: []string{"movie"}}}
+	service := b.service()
 	check := func(want bool) {
 		t.Helper()
+		b.activeCalls = 0
 		status, err := service.GetFeatureStatus(t.Context(), me)
+		if b.activeCalls != 1 || status.FollowSupported != b.system.Ready {
+			t.Errorf("season and follow flags read %d plugin selections, follow=%t", b.activeCalls, status.FollowSupported)
+		}
 		if err != nil || status.MissingSeasonsRequestable != want {
 			t.Fatalf("can request missing seasons = %t, %v, want %t", status.MissingSeasonsRequestable, err, want)
 		}
@@ -466,15 +479,4 @@ func TestSeasonSupportFollowsTheSystemThatTakesRequests(t *testing.T) {
 	b.system.WholeSeriesOnly = false
 	b.system.Ready = false
 	check(false)
-	b.inactive = true
-	check(true)
-}
-
-func TestUsageIsOfTheSystemThatTakesRequests(t *testing.T) {
-	if used, ok, err := (&both{}).service().used(t.Context(), 3, 7); used != 21 || !ok || err != nil {
-		t.Errorf("with a plugin: used %d, %t, %v; want what the plugin was asked for", used, ok, err)
-	}
-	if _, ok, err := (&both{inactive: true}).service().used(t.Context(), 3, 7); ok || err != nil {
-		t.Errorf("without a plugin: %t, %v; want the built-in system to count its own", ok, err)
-	}
 }

@@ -122,13 +122,13 @@ export function IssueTrackerConnectionEditor({
 
   // Request servers of the same plugin: only those can lend a URL and key.
   const pluginByInstallation = useMemo(
-    () => new Map((installations.data ?? []).map((entry) => [entry.id, entry.plugin_id])),
+    () => new Map((installations.data ?? []).map((entry) => [String(entry.id), entry.plugin_id])),
     [installations.data],
   );
   const borrowable = (requestServers.data ?? []).filter(
     (server) =>
       kind !== undefined &&
-      server.installation_id !== undefined &&
+      server.installation_id != null &&
       pluginByInstallation.get(server.installation_id) === kind.plugin_id,
   );
   const borrowing = requestServer !== NO_REQUEST_SERVER;

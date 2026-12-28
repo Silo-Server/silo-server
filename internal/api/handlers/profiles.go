@@ -94,11 +94,6 @@ type ProfileHandler struct {
 	RecommendationsPurger interface {
 		PurgeProfile(ctx context.Context, userID int, profileID string) error
 	}
-	// WatchlistRequestWithdrawer cancels the unsent requests a deleted
-	// profile's watchlist made, as removing each title would.
-	WatchlistRequestWithdrawer interface {
-		WithdrawProfileWatchlistRequests(ctx context.Context, userID int, profileID string) error
-	}
 	// EventsHub, when set, receives a user_settings.changed event for every
 	// canonical setting row a profile mutation syncs (see
 	// profiles_settings_sync.go). Nil (as in tests) simply skips publishing.

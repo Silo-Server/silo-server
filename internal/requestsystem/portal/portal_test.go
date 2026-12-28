@@ -34,28 +34,28 @@ const (
 // desk fakes everything around the portal: one active system, the records in
 // it, what each account holds, and a plugin that answers with form.
 type desk struct {
-	system  *portal.System
-	records []*pluginv1.RequestRecord
-	holds   map[int][]string                    // permission keys by account
-	refuse  error                               // Silo's own check
-	above   error                               // the rating limit on a title
-	within  map[mediarequests.WatchlistKey]bool // titles within the limit, instead of above
-	alone   bool                                // the profile sees only its own requests
-	paged   bool                                // lists give one record at a time
-	app     string                              // the connected app that made every record
-	form    *pluginv1.RequestForm
+	followed string
+	system   *portal.System
+	records  []*pluginv1.RequestRecord
+	holds    map[int][]string                    // permission keys by account
+	refuse   error                               // Silo's own check
+	above    error                               // the rating limit on a title
+	within   map[mediarequests.WatchlistKey]bool // titles within the limit, instead of above
+	alone    bool                                // the profile sees only its own requests
+	paged    bool                                // lists give one record at a time
+	app      string                              // the connected app that made every record
+	form     *pluginv1.RequestForm
 	// acted are the calls that would have changed something, asked the ones
 	// that only looked.
 	acted, asked []*pluginv1.RequestActionRequest
 	answered     *pluginv1.RequestActionResponse
-	late         bool                                // answered while the plugin was asked for the form
-	left         *int32                              // requests left of every permission
-	builtIn      map[mediarequests.WatchlistKey]bool // titles the built-in system has open
-	ceiling      string                              // the only rating the viewer may see
-	rating       string                              // of every record
-	kept         *conditions.Facts                   // with every record
-	ratings      map[string]string                   // of some records, by ID
-	finds        []*pluginv1.RequestTitleMatch       // what the plugin finds
+	late         bool                          // answered while the plugin was asked for the form
+	left         *int32                        // requests left of every permission
+	ceiling      string                        // the only rating the viewer may see
+	rating       string                        // of every record
+	kept         *conditions.Facts             // with every record
+	ratings      map[string]string             // of some records, by ID
+	finds        []*pluginv1.RequestTitleMatch // what the plugin finds
 	looked       []*pluginv1.FindRequestTitlesRequest
 	source       requestsystem.Source // of the last action
 	rules        []rules.Rule
@@ -143,6 +143,16 @@ func (d *desk) Names(context.Context, []requestsystem.Person) (map[requestsystem
 func (d *desk) GetRecords(_ context.Context, _ requestsystem.Owner, ids []string) ([]*pluginv1.RequestRecord, error) {
 	return slices.DeleteFunc(slices.Clone(d.records), func(r *pluginv1.RequestRecord) bool { return !slices.Contains(ids, r.GetId()) }), nil
 }
+func (d *desk) Followed(context.Context, requestsystem.Owner, requestsystem.Person, []string) (map[string]bool, error) {
+	if d.followed == "" {
+		return nil, nil
+	}
+	return map[string]bool{d.followed: true}, nil
+}
+func (d *desk) SetFollow(_ context.Context, _ requestsystem.Owner, _ requestsystem.Person, _ mediarequests.FollowTarget, id string) error {
+	d.followed = id
+	return nil
+}
 func (d *desk) TitleRecords(_ context.Context, _ requestsystem.Owner, titles []*pluginv1.RequestTitle) ([][]*pluginv1.RequestRecord, error) {
 	out := make([][]*pluginv1.RequestRecord, len(titles))
 	for i := range out {
@@ -170,9 +180,6 @@ func (d *desk) CountRecords(_ context.Context, _ requestsystem.Owner, filter req
 		return 0, fmt.Errorf("counted %+v", filter)
 	}
 	return len(d.records), nil
-}
-func (d *desk) OpenTitles(context.Context, []mediarequests.WatchlistKey) (map[mediarequests.WatchlistKey]bool, error) {
-	return d.builtIn, nil
 }
 func (d *desk) Answered(context.Context, requestsystem.Owner, *pluginv1.RequestActionRequest, requestsystem.Source) (*pluginv1.RequestActionResponse, error) {
 	if d.late && len(d.asked) == 0 {
@@ -379,28 +386,6 @@ func TestActionNotOfferedIsStale(t *testing.T) {
 	}
 	if len(d.acted) != 0 {
 		t.Fatalf("forwarded %v", d.acted)
-	}
-}
-
-// The built-in system finishes what it had open when a plugin took over. Two
-// systems must not order one title.
-func TestTitleOfTheBuiltInSystemIsTaken(t *testing.T) {
-	d, s := newDesk()
-	d.builtIn = map[mediarequests.WatchlistKey]bool{{MediaType: "movie", TMDBID: 1}: true}
-	titles, err := s.Titles(t.Context(), viewer(requester, "one"), []*pluginv1.RequestTitle{
-		{MediaType: "movie", ExternalIds: map[string]string{"tmdb": "1"}}, {MediaType: "movie", ExternalIds: map[string]string{"tmdb": "2"}},
-	})
-	if err != nil || !titles[0].BuiltInOpen || titles[0].Requestable || titles[1].BuiltInOpen || !titles[1].Requestable {
-		t.Errorf("Titles = %+v, %v; want only the first taken", titles, err)
-	}
-	for _, preview := range []bool{true, false} {
-		response, err := s.Act(t.Context(), viewer(requester, "one"), portal.Action{ID: "create", Kind: create, MediaType: "movie", TMDBID: 1, Preview: preview, SubmissionID: "submission"})
-		if err != nil || response.GetRefused().GetCode() != "already_requested" || response.GetRefused().GetMessage() == "" {
-			t.Errorf("preview %v = %v, %v; want a refusal", preview, response, err)
-		}
-	}
-	if len(d.acted)+len(d.asked) != 0 {
-		t.Fatalf("the plugin was called: %v %v", d.acted, d.asked)
 	}
 }
 
@@ -797,6 +782,42 @@ func TestLimitedProfileSeesNoEditionAboveItsLimit(t *testing.T) {
 		}
 		if !slices.Equal(got, tc.want) || cards[0].Requestable {
 			t.Errorf("%s: shown %v, requestable %v; want %v and not", name, got, cards[0].Requestable, tc.want)
+		}
+	}
+}
+
+// The private request ID stays on the server. Following never requires a
+// spare quota slot, but it does require access to the title.
+func TestFollowByTitleKeepsTheRequesterPrivate(t *testing.T) {
+	d, s := newDesk()
+	who := viewer(stranger, "two")
+	target := mediarequests.FollowTarget{MediaType: "movie", TMDBID: 1}
+	d.left = new(int32)
+	visible, err := s.SetFollowing(t.Context(), who, target, true)
+	if err != nil || visible.GetId() != "" || visible.GetAccountId() != "" || d.followed != "r1" {
+		t.Fatalf("follow = %v, %v, id %q", visible, err, d.followed)
+	}
+	other := proto.CloneOf(d.records[0])
+	other.Id = "newer"
+	d.records = append([]*pluginv1.RequestRecord{other}, d.records...)
+	cards, err := s.Titles(t.Context(), who, []*pluginv1.RequestTitle{{MediaType: "movie", ExternalIds: map[string]string{"tmdb": "1"}}})
+	if err != nil || !cards[0].Following || cards[0].Records[0].Following || !cards[0].Records[1].Following || cards[0].Records[1].GetId() != "" {
+		t.Fatalf("followed title = %v, %v", cards, err)
+	}
+	if _, err = s.SetFollowing(t.Context(), who, target, true); err != nil || d.followed != "r1" {
+		t.Fatalf("a repeated follow moved to %q, %v", d.followed, err)
+	}
+	d.above = mediarequests.ErrForbidden
+	if _, err = s.SetFollowing(t.Context(), who, target, false); err != nil || d.followed != "" {
+		t.Fatalf("a withdrawn follow remained after rating limits changed: %v", err)
+	}
+	if _, err = s.SetFollowing(t.Context(), who, target, true); !errors.Is(err, portal.ErrForbidden) {
+		t.Fatalf("follow above rating limit: %v", err)
+	}
+	d.above = nil
+	for _, blocked := range []portal.Viewer{app(stranger, "two"), viewer(approver, "one")} {
+		if _, err = s.SetFollowing(t.Context(), blocked, target, true); !errors.Is(err, portal.ErrForbidden) || d.followed != "" {
+			t.Fatalf("follow without permission: %v", err)
 		}
 	}
 }

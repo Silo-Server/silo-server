@@ -3,7 +3,6 @@ package requests
 import (
 	"context"
 	"errors"
-	"slices"
 	"strconv"
 	"strings"
 
@@ -40,7 +39,7 @@ type SeasonRequestTitle struct {
 	Season          int
 }
 
-// SetProviderIDs normalizes the catalog IDs identically at offer and insert.
+// SetProviderIDs normalizes the catalog IDs when showing or rechecking a season offer.
 func (t *SeasonRequestTitle) SetProviderIDs(tmdb, tvdb, imdb string) {
 	t.TMDBID, _ = strconv.Atoi(catalog.NormalizeTMDBID(tmdb))
 	t.TVDBID = nil
@@ -55,37 +54,21 @@ func (t *SeasonRequestTitle) SetProviderIDs(tmdb, tvdb, imdb string) {
 type SeasonRequestState struct {
 	State   SeasonRequestStateKind
 	Request *CreateRequestInput
-	// When requested: whether the viewing profile made the active request,
-	// whether it will be notified when the title arrives (it requested or
-	// follows it), and the title's TMDB ID, which following is keyed by.
+	// The viewing profile may have requested this season or followed it.
 	RequestedByViewer bool
 	Following         bool
 	TMDBID            int
 }
 
-// SeasonRequestState answers what may be requested for one season of a series
-// in the library, never offering more than the series request page (GetDetail
-// and its season list, gated on the request capability and on missing seasons
-// being requestable) offers for it, except a season TMDB does not list (see
-// below), and sometimes less. It reads the database
-// alone and writes nothing: no TMDB call, no watchlist observation
-// and no provider ID backfill. A season page
-// reads it for every view, so it must stay that cheap.
-//
-// requestable promises that the season is in the library series, not
-// complete, not covered by an active request, and that the viewer may request
-// it. One input of the page is not available here: the page lists TMDB's
-// seasons, so a season TMDB does not list (yet, or under another number) is
-// answered requestable and createRequest then refuses it when it can read
-// the series from TMDB. The page also hides
-// titles above the profile's US certification ceiling, which needs TMDB, so a
-// profile with an age-rating limit gets none here and requests from that page.
+// SeasonRequestState checks catalog availability without making TMDB calls
+// or writing provider IDs. The bridge overlays the active plugin's requests.
+// Profiles with a rating ceiling must use discovery, where the certification
+// can be checked.
 func (s *Service) SeasonRequestState(ctx context.Context, viewer Viewer, title SeasonRequestTitle) (SeasonRequestState, error) {
 	none := SeasonRequestState{State: SeasonRequestNone}
 	if s == nil || s.store == nil || title.SeriesContentID == "" || title.TMDBID <= 0 || title.Season <= 0 || title.Order.Renumbered {
 		return none, nil
 	}
-	ctx = withPolicyCache(ctx)
 	if err := s.ensureDiscoveryAllowed(ctx, viewer); err != nil {
 		if errors.Is(err, ErrRequestsDisabled) || errors.Is(err, ErrForbidden) {
 			return none, nil
@@ -105,24 +88,6 @@ func (s *Service) SeasonRequestState(ctx context.Context, viewer Viewer, title S
 		return none, err
 	}
 
-	active, err := s.store.ListActiveByTMDB(ctx, MediaTypeSeries, []int{title.TMDBID})
-	if err != nil {
-		return none, err
-	}
-	request := active[title.TMDBID]
-	if request != nil && (len(request.Seasons) == 0 || slices.Contains(request.Seasons, title.Season)) {
-		following, err := s.followedTitles(ctx, viewer, MediaTypeSeries, map[int]*Request{title.TMDBID: request})
-		if err != nil {
-			return none, err
-		}
-		return SeasonRequestState{State: SeasonRequestRequested, RequestedByViewer: request.requestedBy(viewer),
-			Following: following[title.TMDBID], TMDBID: title.TMDBID}, nil
-	}
-	// An active request for other seasons rules out requesting this one (one
-	// active request per title), so the counts below are not needed.
-	if request != nil {
-		return none, nil
-	}
 	// Use the same copy as Create when several series share external IDs.
 	// Reading a season page must never attach a provider ID to a library item.
 	matches, err := s.lookupPresence(withoutPresenceBackfill(ctx), MediaTypeSeries, []PresenceCandidate{{
@@ -140,16 +105,6 @@ func (s *Service) SeasonRequestState(ctx context.Context, viewer Viewer, title S
 		return none, err
 	}
 	if counts[title.Season].Complete() {
-		return none, nil
-	}
-	policy, err := s.EffectivePolicy(ctx, viewer.UserID)
-	if err != nil {
-		return none, err
-	}
-	// The series is in the library but lacks this season, and missing seasons
-	// are requestable (checked above), so the title counts as not available,
-	// as GetDetail decides it.
-	if !requestStateFor(viewer, policy, false, nil).Requestable {
 		return none, nil
 	}
 	return SeasonRequestState{State: SeasonRequestRequestable, Request: &CreateRequestInput{

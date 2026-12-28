@@ -18,7 +18,7 @@ import { isRequestEditorConflict } from "@/api/v2/adminRequests";
 import { adminKeys, requestKeys } from "../keys";
 import { REQUESTS_STALE_TIME } from "../useRequests";
 
-/** The request system that runs. Without `active`, the built-in one does. */
+/** The active request plugin and the alternatives available to administrators. */
 export function useAdminRequestSystem(options: { enabled?: boolean } = {}) {
   return useQuery({
     queryKey: adminKeys.requestSystem(),

@@ -1,0 +1,6 @@
+# Request notifications must stay on the right profile, obey library access,
+# and never duplicate a watchlist arrival.
+./internal/notifications TestNotifyFulfilledDeliversOncePerAccountForSharedProfileID
+./internal/notifications TestNotifyFulfilledSkipsRecipientWithoutAccess
+./internal/notifications TestWaitersDB
+./internal/notifications TestWatchlistArrivalTellsEachWatcherOnce

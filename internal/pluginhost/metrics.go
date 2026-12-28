@@ -6,12 +6,13 @@ import (
 	"strings"
 
 	pluginv1 "github.com/Silo-Server/silo-plugin-sdk/pkg/pluginproto/silo/plugin/v1"
-	"github.com/Silo-Server/silo-server/internal/telemetry"
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/codes"
 	"go.opentelemetry.io/otel/trace"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/metadata"
+
+	"github.com/Silo-Server/silo-server/internal/telemetry"
 )
 
 // Only methods shipped by the pinned SDK can become a label. Installation IDs,
@@ -23,7 +24,9 @@ var pluginOperations = func() map[string]string {
 		&pluginv1.MetadataProvider_ServiceDesc, &pluginv1.ImageResolver_ServiceDesc,
 		&pluginv1.MarkerProvider_ServiceDesc, &pluginv1.MediaAnalyzer_ServiceDesc,
 		&pluginv1.ScheduledTask_ServiceDesc, &pluginv1.ScanSource_ServiceDesc,
-		&pluginv1.RequestRouter_ServiceDesc, &pluginv1.EventConsumer_ServiceDesc,
+		&pluginv1.RequestSystem_ServiceDesc, &pluginv1.RequestRules_ServiceDesc,
+		&pluginv1.RequestImport_ServiceDesc, &pluginv1.RequestSystemHost_ServiceDesc,
+		&pluginv1.EventConsumer_ServiceDesc,
 		&pluginv1.AuthProvider_ServiceDesc, &pluginv1.HttpRoutes_ServiceDesc,
 		&pluginv1.WatchSyncProvider_ServiceDesc, &pluginv1.WatchSyncDeviceAuthorizationService_ServiceDesc,
 		&pluginv1.WatchSyncCustomListService_ServiceDesc,

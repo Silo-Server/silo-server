@@ -12,8 +12,10 @@ import (
 // The reserved builtin plugin id must be rejected at install time so a
 // malicious or accidental catalog entry cannot hijack the reserved row.
 func TestReservedPluginIDRejected(t *testing.T) {
-	if !isReservedPluginID("silo.builtin") {
-		t.Error("silo.builtin must be reserved")
+	for _, id := range []string{"silo.builtin", "silo.requests.manual"} {
+		if !isReservedPluginID(id) {
+			t.Errorf("%s must be reserved", id)
+		}
 	}
 	if isReservedPluginID("silo.tmdb") || isReservedPluginID("silo.tvdb") {
 		t.Error("first-party plugin ids must stay installable")

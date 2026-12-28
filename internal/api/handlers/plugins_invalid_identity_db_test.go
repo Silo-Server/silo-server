@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 	"time"
 
@@ -21,12 +22,13 @@ func TestPluginListsKeepWorkingWithAnUnreadableArchiveDB(t *testing.T) {
 	pool, h := newPluginHandlerDB(t)
 
 	pluginID := fmt.Sprintf("test.unreadable-archive-%d", time.Now().UnixNano())
+	dir := t.TempDir()
 	var brokenID int
 	err := pool.QueryRow(t.Context(),
 		`INSERT INTO plugin_installations (plugin_id, version, install_path, enabled, update_policy)
 		 VALUES ($1, '1.0.0', $2, true, 'manual')
 		 RETURNING id`,
-		pluginID, filepath.Join(t.TempDir(), "plugin")).Scan(&brokenID)
+		pluginID, filepath.Join(dir, "plugin")).Scan(&brokenID)
 	if err != nil {
 		t.Fatalf("seed installation: %v", err)
 	}
@@ -58,6 +60,25 @@ func TestPluginListsKeepWorkingWithAnUnreadableArchiveDB(t *testing.T) {
 
 	if _, err := h.ListUserPluginSettings(t.Context()); err != nil {
 		t.Fatalf("ListUserPluginSettings() error = %v", err)
+	}
+
+	// An old package can also be present on disk after an upgrade, with a
+	// capability the current host has retired.
+	old := fmt.Sprintf(`{"plugin_id":%q,"version":"1.0.0","silo_api_version":"v1","capabilities":[{"type":"request_router.v1","id":"old"}]}`, pluginID)
+	if err := os.WriteFile(filepath.Join(dir, "manifest.json"), []byte(old), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := h.ListUserPluginSettings(t.Context()); err != nil {
+		t.Fatalf("retired capability blocked other plugin settings: %v", err)
+	}
+
+	for _, service := range []*plugins.Service{nil, {}} {
+		disk := *h
+		disk.service = service
+		rows, err := disk.ListAdminPluginInstallations(t.Context())
+		if err != nil || !slices.ContainsFunc(rows, func(row PluginInstallationView) bool { return row.ID == brokenID }) {
+			t.Errorf("admin list without archive cache omitted installation %d: %v", brokenID, err)
+		}
 	}
 
 	disabled := false

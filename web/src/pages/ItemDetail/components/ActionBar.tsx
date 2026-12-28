@@ -303,8 +303,6 @@ export interface ActionBarProps {
   onSelectEdition?: (key: string) => void;
   onDownload?: () => void;
   onSearchSubtitles?: () => void;
-  /** Opens the season picker to request seasons the library is missing. */
-  onRequestSeasons?: () => void;
   /** Asks the request plugin for more of a title the library has. */
   onRequestMore?: () => void;
   /** Shuffles this series' or season's episodes. */
@@ -405,7 +403,6 @@ export default function ActionBar({
   onSelectEdition,
   onDownload,
   onSearchSubtitles,
-  onRequestSeasons,
   onRequestMore,
   onShuffle,
   rating,
@@ -905,16 +902,6 @@ export default function ActionBar({
       <DetailOverflowMenuItem key="download" closeMenu={closeOverflowMenu} onAction={onDownload}>
         <Download className="size-4" />
         {t("web.detail.actions.download")}
-      </DetailOverflowMenuItem>
-    ),
-    onRequestSeasons && (
-      <DetailOverflowMenuItem
-        key="request-seasons"
-        closeMenu={closeOverflowMenu}
-        onAction={onRequestSeasons}
-      >
-        <Inbox className="size-4" />
-        {t("web.detail.actions.requestSeasons")}
       </DetailOverflowMenuItem>
     ),
     onRequestMore && (

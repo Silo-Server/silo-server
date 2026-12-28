@@ -22,7 +22,7 @@ import {
   requestDownloadBarPercent,
   type CardOverlayPrefs,
 } from "@/lib/overlays";
-import { isOpenRecord, recordText } from "@/lib/requestSystem";
+import { isOpenRecord, partPercent, recordText } from "@/lib/requestSystem";
 import { cn } from "@/lib/utils";
 import type { WatchlistTitleStatus } from "@/lib/watchlistTitles";
 
@@ -56,27 +56,33 @@ export default function WatchlistTitleCard({
   isRemoving?: boolean;
 }) {
   const t = useT();
-  const plugin = usePluginTitle(title);
+  const plugin = usePluginTitle(title, { poll: true });
   // A title with an open request can have more to ask for, which only the
   // plugin can say. The button shows on hover and focus, so it is asked then,
   // not for every card of the list.
   const [approached, setApproached] = useState(false);
   const open = plugin?.record !== undefined && isOpenRecord(plugin.record);
   const moreToRequest = useMoreToRequest(title, approached && open && plugin.requestable);
-  // A plugin that runs requests says in its own words where the title stands.
-  // A title TMDB lost has to be found again first.
-  const status: WatchlistTitleStatus =
-    plugin && !titleStatus.attention
-      ? {
-          ...titleStatus,
-          ...(plugin.record && {
-            badge: recordText(t, plugin.record),
-            badgeIcon: null,
-            caption: recordText(t, plugin.record),
-          }),
-          requestable: open ? moreToRequest : plugin.requestable,
-        }
-      : titleStatus;
+  // A request can mix units (episodes, bytes, etc.). Only a single part
+  // can describe the whole request with one progress bar.
+  const record = titleStatus.attention ? undefined : plugin?.record;
+  const part = record?.parts?.length === 1 ? record.parts[0] : undefined;
+  const progress =
+    record?.phase === "working" && part?.phase === "working" ? partPercent(part) : undefined;
+  const badge = record ? recordText(t, record) : titleStatus.badge;
+  const status: WatchlistTitleStatus = record
+    ? {
+        ...titleStatus,
+        badge,
+        badgeIcon: null,
+        caption:
+          progress === undefined
+            ? badge
+            : [badge, t("web.common.format.percent", { percent: progress })].join(" · "),
+        downloadPercent: progress,
+      }
+    : titleStatus;
+  const requestable = !titleStatus.attention && (open ? moreToRequest : plugin?.requestable);
   const href = requestDetailHref(title.media_type, title.tmdb_id);
   const meta = [formatMediaType(title.media_type), title.year ? numberText(title.year) : null]
     .filter(Boolean)
@@ -117,7 +123,7 @@ export default function WatchlistTitleCard({
             ) : null}
           </MediaCardArtwork>
         </ViewTransitionLink>
-        {status.requestable && onRequest ? (
+        {requestable && onRequest ? (
           <RequestAction
             title={label}
             pending={isRequesting}

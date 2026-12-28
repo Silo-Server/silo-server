@@ -85,13 +85,12 @@ export interface PluginTitleState {
   record: RequestSystemRecord | undefined;
   /** Every request of the title, open ones first. */
   records: readonly RequestSystemRecord[];
-  /** The built-in system still has an open request for the title, which `records` leaves out. */
-  builtInOpen: boolean;
   requestable: boolean;
+  following: boolean;
 }
 
 export function pluginTitleState(
-  title: Pick<RequestSystemTitle, "records" | "requestable" | "built_in_open">,
+  title: Pick<RequestSystemTitle, "records" | "requestable" | "following">,
   inLibrary: boolean,
 ): PluginTitleState {
   const open = title.records.filter(isOpenRecord);
@@ -103,8 +102,8 @@ export function pluginTitleState(
   return {
     record,
     records: title.records,
-    builtInOpen: title.built_in_open,
     requestable: title.requestable,
+    following: title.following === true,
   };
 }
 

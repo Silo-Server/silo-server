@@ -24,7 +24,6 @@ const opUpdateWatchProviderConnection = "updateWatchProviderConnection"
 // RequestLifecycleService preserves the domain's viewer checks for cancellation.
 type RequestLifecycleService interface {
 	Cancel(context.Context, mediarequests.Viewer, string, string) (*mediarequests.Request, error)
-	RemoveFailed(context.Context, mediarequests.Viewer, string) error
 	GetFeatureStatus(context.Context, mediarequests.Viewer) (mediarequests.FeatureStatus, error)
 	RequestCapabilityAllowed(context.Context, mediarequests.Viewer) (bool, error)
 }
@@ -46,16 +45,16 @@ type FeatureStatus struct {
 	RatingRestrictionsEnforced bool `json:"rating_restrictions_enforced"`
 	// FollowSupported advertises PUT/DELETE /requests/follows/{media_type}/{tmdb_id}
 	// and the following flag on request state.
-	FollowSupported bool `json:"follow_supported"`
+	FollowSupported bool `json:"follow_supported" doc:"Whether this session can follow movie and series requests for availability notifications. False for connected app sessions."`
 	// SeasonRequestsSupported advertises seasons on createRequest, the season
 	// list on series detail, and season progress on requests.
-	SeasonRequestsSupported bool `json:"season_requests_supported"`
+	SeasonRequestsSupported bool `json:"season_requests_supported" doc:"Whether the active request plugin accepts individual seasons on createRequest and series season cards."`
 	// MissingSeasonsRequestable reports whether a series already in the
 	// library can be requested for its missing seasons.
-	MissingSeasonsRequestable bool `json:"missing_seasons_requestable" doc:"Whether a series already in the library can be requested for the seasons it is missing. False while a download server that takes series uses a request plugin that cannot fetch individual seasons, so such a series stays already_available."`
+	MissingSeasonsRequestable bool `json:"missing_seasons_requestable" doc:"Whether a series already in the library can be requested for missing seasons when the active request plugin supports individual seasons."`
 	// DownloadProgressSupported advertises download on requests, their
 	// targets, and the title detail's request state.
-	DownloadProgressSupported bool `json:"download_progress_supported" doc:"Whether the server reports download progress (download on requests, their targets, the title detail's request state, and watchlist titles). Whether a given request has any depends on its download server's request plugin."`
+	DownloadProgressSupported bool `json:"download_progress_supported" doc:"Always false on the legacy /requests endpoints because download progress is reported through request-system record parts."`
 	// WatchlistTitlesSupported advertises the /watchlist/titles operations
 	// and in_watchlist on discovery results and title detail. It follows
 	// RequestsEnabled because the operations answer 409 capability_disabled
@@ -63,11 +62,11 @@ type FeatureStatus struct {
 	WatchlistTitlesSupported bool `json:"watchlist_titles_supported" doc:"Whether the server keeps watchlist entries for titles the library doesn't have: the /watchlist/titles operations, and in_watchlist on discovery results and the title detail. False while requests are disabled, when those operations answer 409 capability_disabled, and for a profile blocked from requests, when they answer 403; the entries are kept."`
 	// WatchlistRequests is the effective watchlist-requests setting for the
 	// viewer.
-	WatchlistRequests bool `json:"watchlist_requests" doc:"Whether adding a title the library doesn't have to the watchlist also requests it (or follows its request) for this viewer: requests and watchlist requests are on for the server, the profile has not opted out, and the viewer may request."`
+	WatchlistRequests bool `json:"watchlist_requests" doc:"Whether adding a title outside the library to the watchlist submits a request through the active plugin based on server settings, profile preferences, and viewer permissions."`
 	// DiscoverRowsSupported advertises the admin-defined Discover layout.
 	DiscoverRowsSupported bool `json:"discover_rows_supported" doc:"Whether the Discover page follows an admin-defined layout: listDiscoverSections may hold rows beyond the six built-in ones, in any order, and lists every row in row_order; getDiscoverRow pages any title row."`
 	// RemoveFailedSupported advertises DELETE /requests/{id}.
-	RemoveFailedSupported bool `json:"remove_failed_supported" doc:"Whether removeFailedRequest is available: a requester can delete their own failed request that delivered nothing."`
+	RemoveFailedSupported bool `json:"remove_failed_supported" doc:"Always false because deleting failed requests through removeFailedRequest is unsupported."`
 }
 type RequestFeatureStatusOutput struct {
 	Status       int
@@ -238,12 +237,12 @@ func registerRequestLifecycle(reg *Registry, requests RequestLifecycleService, p
 			Capability:                 Capability{State: enabledCapabilityState(status.RequestsEnabled), Allowed: &allowed},
 			RequestsEnabled:            status.RequestsEnabled,
 			RatingRestrictionsEnforced: status.RatingRestrictionsEnforced,
-			FollowSupported:            !status.FollowUnavailable && reg.memberPermitted(ctx, "getRequestStatus follow_supported"),
-			SeasonRequestsSupported:    true,
+			FollowSupported:            status.FollowSupported && allowed && reg.memberPermitted(ctx, "getRequestStatus follow_supported"),
+			SeasonRequestsSupported:    status.MissingSeasonsRequestable,
 			MissingSeasonsRequestable:  status.MissingSeasonsRequestable,
-			DownloadProgressSupported:  true,
+			DownloadProgressSupported:  false,
 			DiscoverRowsSupported:      true,
-			RemoveFailedSupported:      reg.memberPermitted(ctx, "getRequestStatus remove_failed_supported"),
+			RemoveFailedSupported:      false,
 			WatchlistTitlesSupported:   status.RequestsEnabled && !status.ProfileRequestsBlocked && reg.deps.WatchlistTitles != nil && reg.deps.WatchlistRequests != nil,
 			WatchlistRequests:          status.WatchlistRequests && allowed && viewer.GrantedAppKeyID == "",
 		}}, nil
@@ -260,22 +259,12 @@ func registerRequestLifecycle(reg *Registry, requests RequestLifecycleService, p
 		if err != nil {
 			return nil, requestProblem(err)
 		}
-		return &MediaRequestOutput{Body: mediaRequestOf(result, viewer)}, nil
+		return &MediaRequestOutput{Body: mediaRequestOf(result)}, nil
 	})
-	remove := op(http.MethodDelete, "/requests/{id}", "removeFailedRequest", "Delete an accessible failed request that delivered nothing. Answers 409 when the request is no longer failed (an admin retried it, or the library completed it) or delivered a copy before failing.")
+	remove := op(http.MethodDelete, "/requests/{id}", "removeFailedRequest", "Unsupported compatibility endpoint for older clients. Returns 409 after authentication because request-system plugins handle failures through record actions.")
 	remove.DefaultStatus = http.StatusNoContent
-	Register(reg, withOrigins(remove, grantedRefusedRequestFlow), func(ctx context.Context, in *RequestRemoveInput) (*struct{}, error) {
-		if requests == nil {
-			return nil, unavailable("requests")
-		}
-		viewer, p := lifecycleViewer(ctx)
-		if p != nil {
-			return nil, p
-		}
-		if err := requests.RemoveFailed(ctx, viewer, string(in.ID)); err != nil {
-			return nil, requestProblem(err)
-		}
-		return nil, nil
+	Register(reg, withOrigins(remove, grantedRefusedRequestFlow), func(context.Context, *RequestRemoveInput) (*struct{}, error) {
+		return nil, requestProblem(mediarequests.ErrInvalidState)
 	})
 	scope := func(ctx context.Context) (int, string, error) {
 		if providers == nil {

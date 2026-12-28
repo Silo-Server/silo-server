@@ -45,6 +45,10 @@ func finished(message string, records ...string) *pluginv1.RequestActionResponse
 // the key answers with what was committed and the plugin is not asked again.
 func TestRepeatedKeyAfterACrashDB(t *testing.T) {
 	w := newWorld(t)
+	var posted []string
+	w.store.UseNotifications(func(_ context.Context, before, after *pluginv1.RequestRecord) {
+		posted = append(posted, after.GetId())
+	})
 	who := w.person(basic())
 	_, other := w.server()
 	key := uuid.NewString()
@@ -103,6 +107,9 @@ func TestRepeatedKeyAfterACrashDB(t *testing.T) {
 	}
 	if n := w.count(`SELECT count(*) FROM request_system_records WHERE plugin_id = $1`, w.owner.PluginID); n != 1 {
 		t.Fatalf("%d records for one action", n)
+	}
+	if !slices.Equal(posted, []string{first.GetId()}) {
+		t.Fatalf("posted %v, want only the committed request once", posted)
 	}
 	// The same try, when TMDB says something else about the title by now.
 	later := proto.CloneOf(act)
@@ -675,7 +682,7 @@ func TestDueRequesterEmailRequiresCurrentConsentDB(t *testing.T) {
 	w.exec(`UPDATE users SET email='current@example.test' WHERE id=$1`, who.AccountID)
 	w.exec(`UPDATE request_system_settings SET plugin_id=$1,capability_id=$2,share_requester_email=true`, w.owner.PluginID, w.owner.CapabilityID)
 	t.Cleanup(func() {
-		if _, err := w.pool.Exec(context.Background(), `UPDATE request_system_settings SET plugin_id=NULL, capability_id=NULL, share_requester_email=false WHERE plugin_id=$1`, w.owner.PluginID); err != nil {
+		if _, err := w.pool.Exec(context.Background(), `UPDATE request_system_settings SET plugin_id=DEFAULT, capability_id=DEFAULT, share_requester_email=false WHERE plugin_id=$1`, w.owner.PluginID); err != nil {
 			t.Error(err)
 		}
 	})

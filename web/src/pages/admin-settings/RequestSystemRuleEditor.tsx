@@ -36,7 +36,6 @@ import {
 
 import { FieldError } from "./RequestRouteFields";
 import { RuleConditionsEditor, type ConditionLookups } from "./RequestRuleConditions";
-import { EditorErrors } from "./RequestRuleEditor";
 import {
   autoRuleName,
   conditionRows,
@@ -437,5 +436,33 @@ function RuleEditor({
         </Button>
       </DialogFooter>
     </>
+  );
+}
+
+/** A form-level error box: the problem's sentence and any error with no field to sit by. */
+function EditorErrors({
+  message,
+  fieldErrors,
+}: {
+  message: string | null;
+  fieldErrors: Record<string, string>;
+}) {
+  const unplaced = Object.entries(fieldErrors).filter(
+    ([key]) => key !== "name" && key !== "conditions" && !key.startsWith("conditions."),
+  );
+  // A refusal with one field error carries that error as its message too; skip
+  // the message when this box already shows the same text.
+  const summary = message && !unplaced.some(([, detail]) => detail === message) ? message : null;
+  if (!summary && unplaced.length === 0) return null;
+  return (
+    <div
+      role="alert"
+      className="border-destructive/40 bg-destructive/10 text-destructive-label space-y-1 rounded-md border px-3 py-2 text-sm"
+    >
+      {summary ? <p>{summary}</p> : null}
+      {unplaced.map(([key, detail]) => (
+        <p key={key}>{detail}</p>
+      ))}
+    </div>
   );
 }

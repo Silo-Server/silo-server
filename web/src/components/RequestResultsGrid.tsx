@@ -35,7 +35,6 @@ export default function RequestResultsGrid({
       {results.map((item) => (
         <RequestPosterCard
           key={`${item.media_type}-${item.tmdb_id}`}
-          variant="discover"
           item={item}
           onToggleWatchlist={watchlist.enabled ? () => watchlist.toggle(item) : undefined}
           isWatchlistPending={watchlist.isPending(item)}

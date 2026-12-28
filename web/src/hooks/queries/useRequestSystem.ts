@@ -1,5 +1,5 @@
-import { queryOptions, useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useCallback, useMemo } from "react";
+import { queryOptions, useInfiniteQuery, useQuery } from "@tanstack/react-query";
+import { useMemo } from "react";
 import {
   getRequestSystemStatus,
   listRequestSystemRecords,
@@ -12,9 +12,6 @@ import { isOpenRecord, pluginTitleState, type PluginTitleState } from "@/lib/req
 import { loadRequestSystemTitle } from "@/lib/requestTitleLoader";
 import { requestKeys } from "./keys";
 import { REQUEST_DOWNLOAD_REFETCH_INTERVAL, REQUESTS_STALE_TIME } from "./requestTiming";
-
-// Reads for requests run by a plugin. While the built-in system runs, only the
-// status is read, and none of the other queries here start.
 
 /** How often what somebody else decides on is read again while it is on screen. */
 const DECISION_POLL_INTERVAL = 60_000;
@@ -61,23 +58,6 @@ export function useRequestSystemStatus(
   });
 }
 
-/**
- * Whether a plugin runs requests, for a click that can come before the status
- * has loaded. An unreadable status counts as no: the older operation then
- * reports what is wrong, and never sends a request the plugin did not check.
- */
-export function useResolveRequestSystem(): () => Promise<boolean> {
-  const queryClient = useQueryClient();
-  return useCallback(
-    () =>
-      queryClient.ensureQueryData(statusQuery).then(
-        (status) => status.active,
-        () => false,
-      ),
-    [queryClient],
-  );
-}
-
 export interface PluginTitleInput {
   media_type: string;
   tmdb_id: number;
@@ -92,8 +72,7 @@ function titleRef(title: PluginTitleInput | undefined): RequestTitleRef | undefi
 }
 
 /**
- * What a title's card or page shows while a plugin runs requests; undefined
- * while the built-in system does, and until the answer is there. Cards ask one
+ * What a title's card or page shows when its state arrives. Cards ask one
  * by one and share calls (loadRequestSystemTitle). With `poll` the title is
  * read again while a request for it is open.
  */
@@ -142,7 +121,7 @@ export function useMoreToRequest(title: PluginTitleInput, enabled: boolean): boo
 /** One view of the plugin's requests, a page at a time, newest first. */
 export function useRequestSystemRecords(
   view: RequestSystemView,
-  options: { enabled?: boolean } = {},
+  options: { enabled?: boolean; poll?: boolean } = {},
 ) {
   const query = useInfiniteQuery({
     queryKey: requestKeys.systemRecords(view),
@@ -154,10 +133,13 @@ export function useRequestSystemRecords(
       last.nextCursor && !params.includes(last.nextCursor) ? last.nextCursor : undefined,
     enabled: options.enabled ?? true,
     staleTime: REQUESTS_STALE_TIME,
-    refetchInterval: (state) =>
-      pollInterval(state.state.data?.pages.flatMap((page) => page.items)) ||
-      // Others add to a queue, an empty one too.
-      (view === "queue" && DECISION_POLL_INTERVAL),
+    refetchInterval:
+      options.poll === false
+        ? false
+        : (state) =>
+            pollInterval(state.state.data?.pages.flatMap((page) => page.items)) ||
+            // Others add to a queue, an empty one too.
+            (view === "queue" && DECISION_POLL_INTERVAL),
   });
   const pages = query.data?.pages;
   // A request made while the pages load moves the rest down, onto two pages.

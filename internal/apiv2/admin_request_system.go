@@ -31,16 +31,16 @@ type AdminRequestSystemOption struct {
 	InstallationID     ID     `json:"installation_id"`
 	Name               string `json:"name"`
 	Description        string `json:"description"`
-	CanImport          bool   `json:"can_import,omitempty" doc:"Setup can copy enabled built-in connections and compatible rules for this plugin"`
+	CanImport          bool   `json:"can_import,omitempty" doc:"Setup can import saved connections and compatible rules from an earlier version of Silo"`
 	UsesRequesterEmail bool   `json:"uses_requester_email" doc:"The plugin matches people to accounts on another service by email address, once share_requester_email allows it"`
 }
 
 type AdminRequestSystem struct {
-	Active              NullableObject[AdminRequestSystemRef] `json:"active" doc:"The plugin that runs requests; null while the built-in request system does"`
+	Active              NullableObject[AdminRequestSystemRef] `json:"active" doc:"The plugin that runs requests, including Manual requests"`
 	ShareRequesterEmail bool                                  `json:"share_requester_email" doc:"The active plugin sees requesters' email addresses, if it asks for them"`
 	Ready               bool                                  `json:"ready" doc:"The active plugin can take requests"`
 	Problem             string                                `json:"problem,omitempty" doc:"What keeps the active plugin from taking requests"`
-	Available           []AdminRequestSystemOption            `json:"available" doc:"Installed plugins that can run requests"`
+	Available           []AdminRequestSystemOption            `json:"available" doc:"Plugins that can run requests, including Manual requests"`
 }
 
 type AdminRequestSystemOutput struct {
@@ -52,8 +52,8 @@ type AdminRequestSystemInput struct {
 	IfMatch     string `header:"If-Match"`
 	IfNoneMatch string `header:"If-None-Match"`
 	Body        struct {
-		ImportExisting      bool                                  `json:"import_existing,omitempty" doc:"Copy this plugin's enabled built-in servers, credentials, and compatible rules when switching to a plugin with no settings yet"`
-		Active              NullableObject[AdminRequestSystemRef] `json:"active" doc:"null returns to the built-in request system. Requests made so far stay with the system that has them"`
+		ImportExisting      bool                                  `json:"import_existing,omitempty" doc:"Import enabled servers, credentials, and compatible rules from an earlier version of Silo when switching to a plugin with no settings yet"`
+		Active              NullableObject[AdminRequestSystemRef] `json:"active" doc:"Send null to select Manual requests. Existing requests stay with the plugin that created them."`
 		ShareRequesterEmail bool                                  `json:"share_requester_email"`
 	}
 }

@@ -26,6 +26,7 @@ export type RequestActionTarget =
       /** Names the title in the dialog. */
       title: string;
       seasons?: number[];
+      catalogSeasonID?: string;
     }
   | { type: "record"; record: RequestSystemRecord; action: RequestSystemAction };
 
@@ -65,6 +66,7 @@ function actionBody(
       kind: "create",
       media_type: target.mediaType,
       tmdb_id: target.tmdbID,
+      ...(target.catalogSeasonID ? { catalog_season_id: target.catalogSeasonID } : {}),
       ...(target.seasons?.length ? { seasons: target.seasons } : {}),
       ...given,
     };

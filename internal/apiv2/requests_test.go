@@ -3,8 +3,9 @@ package apiv2
 import (
 	"cmp"
 	"context"
+	"net/http"
 	"slices"
-	"time"
+	"testing"
 
 	mediarequests "github.com/Silo-Server/silo-server/internal/requests"
 )
@@ -22,20 +23,12 @@ type fakeRequests struct {
 	lastArgs   []any
 }
 
-// fixtureMediaRequest is an approved movie request with one queued target.
-// The target names its download server and routing rule, which only an
-// admin sees.
 func fixtureMediaRequest(id string, tmdbID int) *mediarequests.Request {
 	year := 1995
 	approved := fixedTime()
 	return &mediarequests.Request{
 		ID: id, Provider: "tmdb", MediaType: mediarequests.MediaTypeMovie, TMDBID: tmdbID, Title: "Heat", Year: &year,
 		Status: mediarequests.StatusApproved, Outcome: mediarequests.OutcomeActive, RequestedByUserID: 1, RequestedByProfileID: "p-owner",
-		IntegrationKind: "radarr", Targets: []mediarequests.Target{{
-			ID: 42, RequestID: id, IntegrationID: "integration-1", IntegrationKind: "radarr", InstanceName: "Radarr",
-			Quality: mediarequests.Quality1080p, ExternalID: "7", ExternalStatus: "queued", Status: mediarequests.StatusQueued,
-			RouteName: "Movies", CreatedAt: fixedTime(), UpdatedAt: fixedTime(),
-		}},
 		CreatedAt: fixedTime(), UpdatedAt: fixedTime(), ApprovedAt: &approved,
 	}
 }
@@ -67,7 +60,7 @@ func (f *fakeRequests) CreateRequest(_ context.Context, viewer mediarequests.Vie
 		return nil, err
 	}
 	req := fixtureMediaRequest("r-new", input.TMDBID)
-	req.Title, req.Status, req.Targets, req.ApprovedAt = input.Title, mediarequests.StatusPending, nil, nil
+	req.Title, req.Status, req.ApprovedAt = input.Title, mediarequests.StatusPending, nil
 	return req, nil
 }
 
@@ -89,7 +82,6 @@ func (f *fakeRequests) ListMine(_ context.Context, viewer mediarequests.Viewer, 
 		}
 		return cmp.Compare(b.ID, a.ID)
 	})
-	out = out[filter.Offset:]
 	return out, nil
 }
 
@@ -122,11 +114,11 @@ func (f *fakeRequests) BrowseGenre(_ context.Context, viewer mediarequests.Viewe
 }
 
 func (f *fakeRequests) Follow(_ context.Context, viewer mediarequests.Viewer, target mediarequests.FollowTarget) (mediarequests.RequestState, error) {
-	panic("unused")
+	return mediarequests.RequestState{Following: true}, f.record(viewer, http.MethodPut, target)
 }
 
 func (f *fakeRequests) Unfollow(_ context.Context, viewer mediarequests.Viewer, target mediarequests.FollowTarget) error {
-	panic("unused")
+	return f.record(viewer, http.MethodDelete, target)
 }
 
 // SeasonRequestState offers season 1 and reports season 2 as requested by
@@ -156,33 +148,46 @@ func fixtureRequests() *fakeRequests {
 	other.RequestedByUserID, other.RequestedByProfileID = 2, "p-primary"
 	pending := fixtureMediaRequest("r-2", 950)
 	pending.Status = mediarequests.StatusPending
-	// r-1 is downloading, so the fixtures show a request with download
-	// progress next to ones without.
-	downloading := fixtureMediaRequest("r-1", 949)
-	downloading.Status = mediarequests.StatusDownloading
-	downloading.Targets[0].Status = mediarequests.StatusDownloading
-	downloading.Targets[0].Download = fixtureDownload()
-	return &fakeRequests{requests: []*mediarequests.Request{downloading, pending, other}}
-}
-
-// fixtureDownload is a 4 GiB download 43% of the way.
-func fixtureDownload() *mediarequests.DownloadProgress {
-	eta := fixedTime().Add(12 * time.Minute)
-	return &mediarequests.DownloadProgress{
-		Phase: mediarequests.DownloadPhaseDownloading, BytesTotal: 4294967296, BytesLeft: 2448131358,
-		EstimatedCompletion: &eta, Downloads: 1, UpdatedAt: fixedTime(),
-	}
+	return &fakeRequests{requests: []*mediarequests.Request{fixtureMediaRequest("r-1", 949), pending, other}}
 }
 
 var requestOwner = with(bearer(memberToken), "X-Profile-Id", "p-owner")
 
-// withSubmissionErrors adds the rest of the admin details: the errors a failed
-// submission leaves, which name a server and a routing rule, and the request's
-// own server fields.
-func withSubmissionErrors(r *mediarequests.Request) {
-	r.ExternalID, r.ExternalStatus = "3", "5"
-	r.LastError = `route "Movies" sends to "Radarr", which is disabled`
-	for i := range r.Targets {
-		r.Targets[i].LastError = `Post "http://radarr.lan:7878/api/v3/movie": connection refused`
+func TestCreateRequestOverQuota(t *testing.T) {
+	requests := fixtureRequests()
+	requests.err = mediarequests.ErrQuotaExceeded
+	h := NewHandler(requestDeps(requests))
+	rec := do(t, h, http.MethodPost, Prefix+"/requests", `{"media_type":"movie","tmdb_id":12345,"title":"Example"}`, requestOwner)
+	requireProblem(t, rec, TypeRateLimited)
+	if rec.Header().Get("Retry-After") == "" {
+		t.Error("missing Retry-After")
+	}
+}
+
+// A season card follows the request covering its season, never a different
+// season or the series that replaced the one on the card.
+func TestFollowFromSeasonCard(t *testing.T) {
+	deps := fixtureDeps()
+	requests := fixtureRequests()
+	deps.Requests = requests
+	h := NewHandler(deps)
+	path := Prefix + "/requests/follows/series/900000041?catalog_season_id=series:signal-harbor-S02"
+	requireProblem(t, do(t, h, http.MethodPut, path, "", nil), TypeAuthenticationRequired)
+	requireProblem(t, do(t, h, http.MethodPut, Prefix+"/requests/follows/series/1?catalog_season_id=series:signal-harbor-S02", "", requestOwner), TypeConflict)
+	if requests.lastCall != "" {
+		t.Fatal("followed a stale season card")
+	}
+	for _, method := range []string{http.MethodPut, http.MethodDelete} {
+		rec := do(t, h, method, path, "", requestOwner)
+		if rec.Code != http.StatusOK && rec.Code != http.StatusNoContent {
+			t.Fatalf("%s: %d %s", method, rec.Code, rec.Body)
+		}
+		if requests.lastCall != method || len(requests.lastArgs) != 1 {
+			t.Fatalf("missing %s target", method)
+		}
+		target := requests.lastArgs[0].(mediarequests.FollowTarget)
+		if target.CatalogSeriesID != "series:signal-harbor" || target.Season == nil || *target.Season != 2 {
+			t.Fatalf("got %+v", target)
+		}
 	}
 }

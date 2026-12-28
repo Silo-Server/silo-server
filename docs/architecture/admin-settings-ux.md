@@ -130,16 +130,11 @@ terms* is a row beside the subtitle and list providers, with a cross-link
 each way. Watch providers (Simkl, MDBList) open the Providers page, since each
 profile connects its own account to them. A provider only reads "Connected" when the provider could actually serve
 a request — its configuration saved and the provider switched on — so an
-installed plugin whose API key was never entered reads "Needs setup". Request
-servers (Sonarr, Radarr) are the exception to the provider-page rule: they are
-destinations that request routing chooses between, not interchangeable
-providers, so the Requests page holds the servers, the routing rules that pick
-one, and the request limits together. Routing starts on Standard, which needs
-no setup (each request goes to the server for its type) and shows only a line
-per media type; the rules appear under Advanced, which a second server of a
-kind turns on. The Standard/Advanced switch, each routing rule and each media
-type's Everything else carry their own validators and save as the admin goes;
-the save pill covers only the general request settings. Staged edits raise
+installed plugin whose API key was never entered reads "Needs setup". Under
+**Settings > Requests**, an administrator chooses a
+[request plugin](request-systems.md). The page shows that plugin's
+settings, permissions and any rules it supports alongside the server's
+general request settings. Staged edits raise
 one floating save pill (`SaveBar`) and arm the shell's unsaved-changes prompt;
 the restart prompt is a single `RestartBanner` (`web/src/components/admin/`)
 rendered by the admin shell (`AdminLayout`), never per page. A restart is owed

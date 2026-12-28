@@ -10,7 +10,6 @@ import (
 	"time"
 
 	"github.com/Silo-Server/silo-server/internal/access"
-	"github.com/Silo-Server/silo-server/internal/requests"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
@@ -328,19 +327,22 @@ func TestFanoutNotifiesOnlyTheNextUpEpisode(t *testing.T) {
 	}
 }
 
-// TestNotifyFulfilledSkipsRecipientWithoutAccess sends request.fulfilled for
-// a title the follower's content-rating ceiling hides. The requester is told;
-// the follower is not, and the request still counts as handled.
+// A request notice is dropped if the profile lost access before dispatch.
 func TestNotifyFulfilledSkipsRecipientWithoutAccess(t *testing.T) {
 	pool := inboxPageDB(t)
 	c := seedAccessCatalog(t, pool)
 	system := newAccessSystem(pool, scopeByProfile{
-		"requester": {},
-		"follower":  {MaturityLimits: access.MaturityLimits{MaxContentRating: "PG"}},
+		"requester":  {},
+		"restricted": {MaturityLimits: access.MaturityLimits{MaxContentRating: "PG"}},
 	})
-	req := fulfilledRequest(requests.Follower{UserID: 2, ProfileID: "follower"})
-	if err := NewRequestFulfillmentNotifier(system).NotifyFulfilled(t.Context(), req, c.series); err != nil {
-		t.Fatalf("NotifyFulfilled: %v", err)
+	for _, profile := range []string{"requester", "restricted"} {
+		_, err := system.DispatchOperational(t.Context(), Delivery{
+			ID: profile, UserID: 1, ProfileID: profile, SeriesID: &c.series,
+			Type: DeliveryTypeRequestFulfilled, ReasonFlags: []byte(`{"record_id":"r1","dedupe_key":"available"}`),
+		}, OperationalDispatch{})
+		if err != nil {
+			t.Fatal(err)
+		}
 	}
 
 	got := deliveryRecipients(t, pool, `type = '`+DeliveryTypeRequestFulfilled+`'`)

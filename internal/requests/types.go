@@ -1,8 +1,6 @@
 package requests
 
-import (
-	"time"
-)
+import "time"
 
 type MediaType string
 
@@ -25,14 +23,11 @@ const (
 type Status string
 
 const (
-	StatusPending     Status = "pending"
-	StatusApproved    Status = "approved"
-	StatusQueued      Status = "queued"
-	StatusDownloading Status = "downloading"
-	StatusCompleted   Status = "completed"
+	StatusPending   Status = "pending"
+	StatusApproved  Status = "approved"
+	StatusQueued    Status = "queued"
+	StatusCompleted Status = "completed"
 )
-
-const StatusFailed Status = "failed" // target-only status; requests use outcome=failed
 
 type Outcome string
 
@@ -42,130 +37,6 @@ const (
 	OutcomeCancelled Outcome = "cancelled"
 	OutcomeFailed    Outcome = "failed"
 )
-
-type Quality string
-
-const (
-	Quality1080p Quality = "1080p"
-	Quality2160p Quality = "2160p"
-)
-
-// Target is one fulfillment of a request against a single instance at a single
-// quality. A request fans out to one Target per resolved quality.
-type Target struct {
-	ID              int64     `json:"id"`
-	RequestID       string    `json:"request_id"`
-	IntegrationID   string    `json:"integration_id,omitempty"`
-	IntegrationKind string    `json:"integration_kind,omitempty"`
-	InstanceName    string    `json:"instance_name,omitempty"`
-	Quality         Quality   `json:"quality"`
-	IsAnime         bool      `json:"is_anime"`
-	ExternalID      string    `json:"external_id,omitempty"`
-	ExternalStatus  string    `json:"external_status,omitempty"`
-	Status          Status    `json:"status"`
-	LastError       string    `json:"last_error,omitempty"`
-	CreatedAt       time.Time `json:"created_at"`
-	UpdatedAt       time.Time `json:"updated_at"`
-	// RouteID and RouteName record which routing rule sent the target (v2
-	// only); empty when the plugin routed it.
-	RouteID   string `json:"-"`
-	RouteName string `json:"-"`
-	// Download is how far the target's downloads are, while its plugin reports
-	// any (v2 only).
-	Download *DownloadProgress `json:"-"`
-}
-
-// DownloadPhase is where a target's downloads are, as its router plugin
-// reports them. The set is open: clients read an unknown phase as downloading.
-type DownloadPhase string
-
-const (
-	DownloadPhaseQueued        DownloadPhase = "queued"
-	DownloadPhaseDownloading   DownloadPhase = "downloading"
-	DownloadPhasePaused        DownloadPhase = "paused"
-	DownloadPhaseStalled       DownloadPhase = "stalled"
-	DownloadPhaseImporting     DownloadPhase = "importing"
-	DownloadPhaseImportBlocked DownloadPhase = "import_blocked"
-)
-
-// downloadPhaseRank orders phases for aggregation, highest first:
-// import_blocked > stalled > downloading > importing > paused > queued. A
-// download that needs attention outranks the rest; otherwise downloading wins
-// while anything still downloads. An unknown phase ranks as downloading.
-func downloadPhaseRank(phase DownloadPhase) int {
-	switch phase {
-	case DownloadPhaseImportBlocked:
-		return 5
-	case DownloadPhaseStalled:
-		return 4
-	case DownloadPhaseImporting:
-		return 2
-	case DownloadPhasePaused:
-		return 1
-	case DownloadPhaseQueued:
-		return 0
-	default:
-		return 3
-	}
-}
-
-// DownloadProgress is how far a target's downloads are, as the downstream
-// service last reported them. BytesTotal is 0 while the size is unknown.
-// UpdatedAt is when the server last heard from the plugin.
-type DownloadProgress struct {
-	Phase               DownloadPhase
-	BytesTotal          int64
-	BytesLeft           int64
-	EstimatedCompletion *time.Time
-	Downloads           int
-	UpdatedAt           time.Time
-}
-
-// Download aggregates the progress of the request's live (queued or
-// downloading) targets, 1080p and 4K together: bytes and downloads are
-// summed, the phase is the highest ranked, the estimate is the latest, and
-// UpdatedAt is the oldest report, so the figure is only as fresh as its
-// stalest part. The total is unknown (0) when any target's is. It is nil when
-// no live target reports progress.
-func (r *Request) Download() *DownloadProgress {
-	var out *DownloadProgress
-	sizeKnown := true
-	for _, t := range r.Targets {
-		if t.Status != StatusQueued && t.Status != StatusDownloading {
-			continue
-		}
-		if t.Download == nil {
-			// A live target reporting nothing yet still has a size to come; a
-			// percentage without it would cover only part of the request.
-			sizeKnown = false
-			continue
-		}
-		d := *t.Download
-		if d.BytesTotal <= 0 {
-			sizeKnown = false
-		}
-		if out == nil {
-			out = &d
-			continue
-		}
-		if downloadPhaseRank(d.Phase) > downloadPhaseRank(out.Phase) {
-			out.Phase = d.Phase
-		}
-		out.BytesTotal += d.BytesTotal
-		out.BytesLeft += d.BytesLeft
-		out.Downloads += d.Downloads
-		if d.EstimatedCompletion != nil && (out.EstimatedCompletion == nil || d.EstimatedCompletion.After(*out.EstimatedCompletion)) {
-			out.EstimatedCompletion = d.EstimatedCompletion
-		}
-		if d.UpdatedAt.Before(out.UpdatedAt) {
-			out.UpdatedAt = d.UpdatedAt
-		}
-	}
-	if out != nil && !sizeKnown {
-		out.BytesTotal, out.BytesLeft = 0, 0
-	}
-	return out
-}
 
 type Availability string
 
@@ -206,19 +77,14 @@ type Settings struct {
 	GlobalMaxRequests         int   `json:"global_max_requests"`
 	GlobalWindowDays          int   `json:"global_window_days"`
 	GlobalAutoApprovalEnabled bool  `json:"global_auto_approval_enabled"`
-	ForceDualQuality          bool  `json:"force_dual_quality"`
-	// WatchlistRequests lets adding a title that is not in the library to a
-	// watchlist request it too. v2 only; the frozen v1 shape does not carry
-	// it, and a v1 settings write keeps the stored value.
+	// WatchlistRequests allows requests for watchlist additions.
 	WatchlistRequests bool      `json:"-"`
 	UpdatedAt         time.Time `json:"updated_at"`
 }
 
 type FeatureStatus struct {
-	// FollowUnavailable reports that the active request system has no
-	// followers (v2 only).
-	FollowUnavailable bool `json:"-"`
-	RequestsEnabled   bool `json:"requests_enabled"`
+	FollowSupported bool `json:"-"`
+	RequestsEnabled bool `json:"requests_enabled"`
 	// RatingRestrictionsEnforced advertises that discovery/search results are
 	// filtered by the profile's max content rating and that over-ceiling
 	// detail (404) and create (403) requests are rejected. Additive v1
@@ -258,11 +124,9 @@ type EffectivePolicy struct {
 	Used            int
 	Remaining       int
 	WindowStart     time.Time
-	// LimitElsewhere says another system takes the requests and holds them to
-	// its own limits, which can differ by media type. Used counts what it took.
-	LimitElsewhere bool
 }
 
+// Request is the compatibility view of a plugin record for /requests clients.
 type Request struct {
 	GrantedAppKeyID      string    `json:"-"`
 	GrantedAppName       string    `json:"-"`
@@ -281,86 +145,24 @@ type Request struct {
 	Outcome              Outcome   `json:"outcome"`
 	RequestedByUserID    int       `json:"requested_by_user_id,omitempty"`
 	RequestedByProfileID string    `json:"requested_by_profile_id,omitempty"`
-	RequesterEmail       string    `json:"-"`
-	RequesterUsername    string    `json:"-"`
 	// OutcomeReason is why the request was declined or withdrawn, when a
 	// reason was given. v2 only; the frozen v1 shape does not carry it.
 	OutcomeReason string `json:"-"`
 	// Source is what created the request. v2 only.
 	Source           Source     `json:"-"`
-	IntegrationKind  string     `json:"integration_kind,omitempty"`
-	IsAnime          bool       `json:"is_anime"`
-	Targets          []Target   `json:"targets,omitempty"`
-	ExternalID       string     `json:"external_id,omitempty"`
-	ExternalStatus   string     `json:"external_status,omitempty"`
 	LibraryContentID string     `json:"library_content_id,omitempty"`
-	LastError        string     `json:"last_error,omitempty"`
 	CreatedAt        time.Time  `json:"created_at"`
 	UpdatedAt        time.Time  `json:"updated_at"`
 	ApprovedAt       *time.Time `json:"approved_at,omitempty"`
 	CompletedAt      *time.Time `json:"completed_at,omitempty"`
-	// SubmitAttempts counts router submissions claimed for the current
-	// approval. SubmitLeaseUntil is set while a claimed submission is in
-	// flight; NextSubmitAt is the backoff after a failed attempt.
-	SubmitAttempts   int        `json:"-"`
-	SubmitLeaseUntil *time.Time `json:"-"`
-	NextSubmitAt     *time.Time `json:"-"`
-	// RoutingFacts is the TMDB snapshot routing rules match on.
-	RoutingFacts RoutingFacts `json:"-"`
 	// Seasons are the season numbers a series request asks for; empty means
 	// the whole series. SeasonProgress is attached on reads: each requested
 	// season's episode counts once the series is in the library.
 	Seasons        []int            `json:"-"`
 	SeasonProgress []SeasonProgress `json:"-"`
-	// SeasonDetails describe the requested seasons as TMDB had them when the
-	// request was made (see SeasonDetail); empty for whole-series requests
-	// and requests from before they were kept.
-	SeasonDetails []SeasonDetail `json:"-"`
-	// Followers are the profiles, other than the requester's, that asked to be
-	// told when the title is available; loaded for the fulfilled notification.
-	Followers []Follower `json:"-"`
-
-	// externalIDsResolved marks a request whose external IDs were just looked
-	// up in this call (CreateRequest), so an immediate submission does not
-	// repeat the provider searches.
-	externalIDsResolved bool
 }
 
-// StateGuard names the states a transition may start from. The store applies
-// the write only while the row is still in one of them and otherwise answers
-// ErrInvalidState, so two actors racing on one request (two admins, or an
-// admin and the reconciler) cannot both apply a transition. An empty list
-// accepts any value.
-type StateGuard struct {
-	Statuses []Status
-	Outcomes []Outcome
-	// UnsentOnly admits an approved request only while nothing has gone
-	// downstream for it: no submission is in flight and every target it has
-	// failed (a retry backing off keeps its failed targets until it resends).
-	UnsentOnly bool
-}
-
-// guardPending matches a request that is still waiting for an admin.
-var guardPending = StateGuard{Statuses: []Status{StatusPending}, Outcomes: []Outcome{OutcomeActive}}
-
-// guardWithdrawable matches a request nobody has sent anywhere yet: pending,
-// or approved but waiting for the library (no router), or backing off after a
-// failed attempt. Decline and cancel accept these; once a submission is in
-// flight or a target other than a failed one exists, the request stays in the
-// pipeline.
-var guardWithdrawable = StateGuard{
-	Statuses:   []Status{StatusPending, StatusApproved},
-	Outcomes:   []Outcome{OutcomeActive},
-	UnsentOnly: true,
-}
-
-// guardFailed accepts a failed request, which an admin may close instead of
-// retrying it.
-var guardFailed = StateGuard{Outcomes: []Outcome{OutcomeFailed}}
-
-// State is the one lifecycle state a user sees for a request, derived from
-// its status, outcome and library presence. Status and outcome stay on the
-// wire for admin detail and older clients.
+// State combines a record's status, outcome and library presence for older clients.
 type State string
 
 const (
@@ -417,41 +219,16 @@ func (r *Request) State() State {
 	}
 }
 
-// requestedBy reports whether the viewer's profile made the request. A profile
-// id is unique only within its account, so the account must match too.
-func (r *Request) requestedBy(viewer Viewer) bool {
-	return r.RequestedByUserID == viewer.UserID && r.RequestedByProfileID == viewer.ProfileID
-}
-
-// RequestEvent is one entry of a request's history. ActorUsername is set
-// when the actor's account still exists.
-type RequestEvent struct {
-	ID             int64     `json:"id"`
-	RequestID      string    `json:"request_id"`
-	EventType      string    `json:"event_type"`
-	ActorUserID    *int      `json:"actor_user_id,omitempty"`
-	ActorProfileID string    `json:"actor_profile_id,omitempty"`
-	ActorUsername  string    `json:"-"`
-	Message        string    `json:"message,omitempty"`
-	CreatedAt      time.Time `json:"created_at"`
-}
-
 type RequestState struct {
 	Status      Status `json:"status,omitempty"`
 	Requestable bool   `json:"requestable"`
 	Reason      string `json:"reason,omitempty"`
 	RequestID   string `json:"request_id,omitempty"`
-	// Following reports that the viewer will be notified when the title
-	// becomes available: they requested it or follow it. RequestedByViewer
-	// reports that the viewing profile made the active request, so there is
-	// nothing to follow. v2 only; the frozen v1 shape carries neither.
+	// Following includes the viewing profile’s own requests and any it follows.
 	Following         bool `json:"-"`
 	RequestedByViewer bool `json:"-"`
 	// State is the active request's user-facing state (v2 only).
 	State State `json:"-"`
-	// Download is the active request's download progress. Only the title
-	// detail fills it; search and discovery do not load targets (v2 only).
-	Download *DownloadProgress `json:"-"`
 }
 
 type MediaResult struct {
@@ -523,10 +300,6 @@ type MediaDetail struct {
 }
 
 type CreateRequestInput struct {
-	// CatalogSeason binds a card offer to the catalog rows checked at insert.
-	// Only the catalog adapter sets it. Discovery requests have no local subject.
-	CatalogSeason *SeasonRequestTitle `json:"-"`
-
 	MediaType    MediaType `json:"media_type"`
 	TMDBID       int       `json:"tmdb_id"`
 	TVDBID       *int      `json:"tvdb_id,omitempty"`
@@ -537,16 +310,8 @@ type CreateRequestInput struct {
 	PosterPath   string    `json:"poster_path,omitempty"`
 	BackdropPath string    `json:"backdrop_path,omitempty"`
 	// Seasons are the season numbers a series request asks for; none means
-	// every aired season still missing. v2 only; the frozen v1 body does not
-	// carry it.
+	// the plugin's default selection.
 	Seasons []int `json:"-"`
-	// WholeSeries keeps the rule from before season requests, for v1: a
-	// series request asks for the whole series and is refused once the
-	// series is in the library.
-	WholeSeries bool `json:"-"`
-	// Source records what created the request; empty means SourceDirect.
-	// Set by the watchlist path, never read from a client body.
-	Source Source `json:"-"`
 }
 
 // RequestPageKey identifies the last emitted request in descending creation order.
@@ -559,77 +324,18 @@ type ListFilter struct {
 	Before  *RequestPageKey
 	Status  Status
 	Outcome Outcome
-	// Admin queue filters.
-	View              AdminView
-	Query             string
-	MediaType         MediaType
-	RequestedByUserID int
-	// RequestedByProfileID narrows the list to one profile's requests. The
-	// service sets it for a profile blocked from requests; no client input
-	// reaches it.
-	RequestedByProfileID string
-	// BuiltInOnly leaves out the requests a plugin runs. This service has no
-	// others; requestsystem/bridge, which adds a plugin's, reads it.
+	// BuiltInOnly selects manual requests for clients that used the old system.
 	BuiltInOnly bool
-	// AvailableCandidates narrows the list to requests whose state can be
-	// available: completed ones, and season requests past pending, which
-	// turn available once their seasons are in (Request.State).
-	AvailableCandidates bool
-	Limit               int
-	Offset              int
-}
-
-// AdminView groups the admin queue by what an admin does next.
-type AdminView string
-
-const (
-	// AdminViewNeedsApproval: pending, waiting for an admin.
-	AdminViewNeedsApproval AdminView = "needs_approval"
-	// AdminViewInProgress: approved and on its way to the library.
-	AdminViewInProgress AdminView = "in_progress"
-	// AdminViewFailed: failed; Retry sends it again.
-	AdminViewFailed AdminView = "failed"
-	// AdminViewDone: completed, or closed by a decline or cancellation.
-	AdminViewDone AdminView = "done"
-)
-
-// Valid reports whether v names a view.
-func (v AdminView) Valid() bool {
-	switch v {
-	case AdminViewNeedsApproval, AdminViewInProgress, AdminViewFailed, AdminViewDone:
-		return true
-	}
-	return false
-}
-
-// AdminViewCounts counts the requests in each admin view.
-type AdminViewCounts struct {
-	NeedsApproval int
-	InProgress    int
-	Failed        int
-	Done          int
+	Limit       int
 }
 
 type Integration struct {
-	Revision int64  `json:"-"`
-	ID       string `json:"id"`
-	Name     string `json:"name"`
-	Enabled  bool   `json:"enabled"`
-	BaseURL  string `json:"base_url"`
-	// BaseURLCleared marks a connection test of a saved server that sent a
-	// blank base_url on purpose, rather than leaving it out. Only then does
-	// LoadIntegrationOptions test a router that needs no URL without one;
-	// an omitted URL means the saved one.
-	BaseURLCleared bool `json:"-"`
-	// TestConnection asks LoadIntegrationOptions to run the router's
-	// connection test before loading options, so a router that answers an
-	// empty option list for a server it cannot reach is not reported as
-	// connected. The v2 options probe sets it; the frozen v1 route does not.
-	TestConnection      bool           `json:"-"`
-	APIKeyRef           string         `json:"api_key_ref,omitempty"`
-	LastCheckAt         *time.Time     `json:"last_check_at,omitempty"`
-	LastCheckStatus     string         `json:"last_check_status,omitempty"`
-	LastCheckError      string         `json:"last_check_error,omitempty"`
+	Revision            int64          `json:"-"`
+	ID                  string         `json:"id"`
+	Name                string         `json:"name"`
+	Enabled             bool           `json:"enabled"`
+	BaseURL             string         `json:"base_url"`
+	APIKeyRef           string         `json:"-"`
 	UpdatedAt           time.Time      `json:"updated_at"`
 	CapabilityID        string         `json:"capability_id"`
 	InstallationID      *int           `json:"installation_id,omitempty"`
@@ -637,23 +343,11 @@ type Integration struct {
 	PluginConfig        map[string]any `json:"plugin_config"`
 }
 
-type ReconcileResult struct {
-	Checked     int `json:"checked"`
-	Submitted   int `json:"submitted"`
-	Downloading int `json:"downloading"`
-	Completed   int `json:"completed"`
-	Failed      int `json:"failed"`
-	Skipped     int `json:"skipped"`
-	// Deferred counts submissions that failed and were rescheduled.
-	Deferred int `json:"deferred"`
-	Errors   int `json:"errors"`
-}
-
-// DownloadRefreshResult counts one download refresh pass. Checked counts the
-// requests whose targets were asked about, Updated those where a target's
-// status moved.
-type DownloadRefreshResult struct {
-	Checked int `json:"checked"`
-	Updated int `json:"updated"`
-	Errors  int `json:"errors"`
+// FollowTarget identifies a title to follow through its plugin records.
+// A season card also names the local series whose match must still agree.
+type FollowTarget struct {
+	MediaType       MediaType
+	TMDBID          int
+	CatalogSeriesID string
+	Season          *int
 }

@@ -1,5 +1,4 @@
 import { getDefaultQuerySortOrder, normalizeQuerySortField } from "@/lib/querySortOptions";
-import type { SchemaOption } from "@/components/admin/plugins/schemaFormUtils";
 import type { components as V2Components } from "@/api/v2/schema";
 
 export interface LoginResponse {
@@ -1759,7 +1758,6 @@ export interface UserCollectionSyncResult {
 export type RequestMediaType = "movie" | "series";
 export type RequestSearchMediaType = RequestMediaType | "all";
 export type MediaRequestStatus = "pending" | "approved" | "queued" | "downloading" | "completed";
-export type MediaRequestOutcome = "active" | "declined" | "cancelled" | "failed";
 export type RequestAvailability = "missing" | "available";
 /** The one request state the server derives for users (v2 `state`). */
 export type RequestUserState =
@@ -1779,36 +1777,9 @@ export interface RequestState {
   requestable: boolean;
   reason?: string;
   request_id?: string;
-  /** The viewer is notified when the title becomes available: they requested or follow it. */
-  following?: boolean;
-  /** The viewing profile made the active request, so there is nothing to follow. */
   requested_by_viewer?: boolean;
   /** User-facing state of the active request. */
   state?: RequestUserState;
-  /** How far the active request's downloads are. Only the title detail carries it. */
-  download?: RequestDownload;
-}
-
-/**
- * How far a request's downloads are, while its download server reports them:
- * for one server on a target, summed over its servers on a request.
- */
-export interface RequestDownload {
-  /**
-   * queued, downloading, paused, stalled, importing or import_blocked. The
-   * server may add phases; read one this client does not know as downloading.
-   */
-  phase: string;
-  /** Rounded down; absent while the size is unknown. */
-  percent?: number;
-  bytes_total?: number;
-  bytes_left?: number;
-  /** Absent when the download server cannot tell. */
-  estimated_completion_at?: string;
-  /** Distinct downloads in flight; a season pack counts once. */
-  downloads: number;
-  /** When the server last heard from the download server. */
-  updated_at: string;
 }
 
 export interface RequestMediaResult {
@@ -1901,14 +1872,6 @@ export interface RequestMediaSeason {
   requested: boolean;
 }
 
-/** How far one requested season is, once the series is in the library. */
-export interface RequestSeasonProgress {
-  season_number: number;
-  /** Aired episodes by the library's own metadata; 0 when it has no air dates yet. */
-  episodes_aired: number;
-  episodes_available: number;
-}
-
 export interface RequestDiscoverySection extends RequestMediaPage, SectionTitleKey {
   key: string;
   title: string;
@@ -1961,86 +1924,6 @@ export interface DiscoverBrowseResponse {
   results: RequestMediaResult[];
 }
 
-export interface CreateMediaRequestInput {
-  media_type: RequestMediaType;
-  tmdb_id: number;
-  tvdb_id?: number;
-  imdb_id?: string;
-  title: string;
-  year?: number;
-  overview?: string;
-  poster_path?: string;
-  backdrop_path?: string;
-  /** Series only: the seasons to request. Omitted: every aired season not yet in the library. */
-  seasons?: number[];
-}
-
-/** The download server details (integration_*, instance_name, route_name, external_*, last_error) reach admins only. */
-export interface RequestTarget {
-  id: number;
-  request_id: string;
-  integration_id?: string;
-  integration_kind?: string;
-  instance_name?: string;
-  /** The routing rule that sent this target to its server, as named when it was sent. */
-  route_name?: string;
-  quality: "1080p" | "2160p";
-  is_anime: boolean;
-  external_id?: string;
-  external_status?: string;
-  status: MediaRequestStatus | "failed";
-  last_error?: string;
-  download?: RequestDownload;
-  created_at: string;
-  updated_at: string;
-}
-
-/** integration_kind, external_id, external_status and last_error reach admins only. */
-export interface MediaRequest {
-  id: string;
-  provider: string;
-  media_type: RequestMediaType;
-  tmdb_id: number;
-  tvdb_id?: number;
-  imdb_id?: string;
-  title: string;
-  year?: number;
-  overview?: string;
-  poster_path?: string;
-  backdrop_path?: string;
-  status: MediaRequestStatus;
-  outcome: MediaRequestOutcome;
-  /** The one state to show users; derived by the server from status, outcome and library presence. */
-  state?: RequestUserState;
-  /** Why the request was declined or cancelled, when a reason was given. */
-  outcome_reason?: string;
-  requested_by_app?: string;
-  requested_by_user_id?: number;
-  requested_by_profile_id?: string;
-  is_anime?: boolean;
-  /** Series: the requested seasons; empty means the whole series. */
-  seasons?: number[];
-  /** Series season requests: each requested season's episodes, once the series is in the library. */
-  season_progress?: RequestSeasonProgress[];
-  targets?: RequestTarget[];
-  /** Over every server of the request: the phase that needs the most attention, the latest estimate. */
-  download?: RequestDownload;
-  integration_kind?: string;
-  external_id?: string;
-  external_status?: string;
-  library_content_id?: string;
-  last_error?: string;
-  /**
-   * What created the request: direct (the Request button) or watchlist
-   * (adding the title to a watchlist). The server may add values.
-   */
-  source?: string;
-  created_at: string;
-  updated_at: string;
-  approved_at?: string;
-  completed_at?: string;
-}
-
 export interface RequestSettings {
   /** Validator captured when this editor representation was loaded. */
   etag?: string;
@@ -2048,7 +1931,6 @@ export interface RequestSettings {
   global_max_requests: number;
   global_window_days: number;
   global_auto_approval_enabled: boolean;
-  force_dual_quality: boolean;
   /**
    * Adding a title the library doesn't have to a watchlist also requests it.
    * Absent from servers that predate it; left out of an update, the stored
@@ -2069,40 +1951,8 @@ export interface RequestUserLimit {
   updated_at?: string;
 }
 
-export interface RequestIntegration {
-  /** Validator captured when this editor representation was loaded. */
-  etag?: string;
-  id: string;
-  name: string;
-  enabled: boolean;
-  base_url: string;
-  api_key_ref?: string;
-  has_api_key?: boolean;
-  // Two-tier plugin-driven connection model. Generic fields above are owned by
-  // the host; the plugin's settings live in plugin_config. Optional for
-  // backward-compatible reads of legacy rows that predate the refactor.
-  capability_id?: string;
-  installation_id?: number;
-  supported_media_types?: string[];
-  plugin_config?: Record<string, unknown>;
-  last_check_at?: string | null;
-  last_check_status?: string;
-  last_check_error?: string;
-  updated_at?: string;
-}
-
-export type RequestIntegrationOptions = Record<string, SchemaOption[]>;
-
-export interface LoadRequestIntegrationOptionsRequest {
-  base_url: string;
-  api_key_ref?: string;
-  // For unsaved connections the host cannot backfill from a stored row, so the
-  // body must carry enough to resolve the plugin (installation + capability +
-  // config) when testing the connection.
-  capability_id?: string;
-  installation_id?: number;
-  plugin_config?: Record<string, unknown>;
-}
+/** A saved connection that Autoscan or an issue tracker can reference. */
+export type RequestIntegration = V2Components["schemas"]["AdminRequestIntegration"];
 
 // --- Autoscan v2 types (matched to autoscan.go handler DTOs) ---
 
@@ -2372,15 +2222,6 @@ export interface AutoscanScan {
   event_status?: AutoscanEventStatus;
   event_completed_at?: string;
   result?: AutoscanScanResult;
-}
-
-export interface RequestListParams {
-  /** Leaves out the requests a plugin runs. */
-  system?: "built_in";
-  status?: MediaRequestStatus | "all";
-  outcome?: MediaRequestOutcome | "all";
-  limit?: number;
-  offset?: number;
 }
 
 // Admin
@@ -3815,8 +3656,6 @@ export interface PluginCapability {
   post_logout_redirect_url?: string;
   /** A scheduled_task.v1 capability: its manifest default schedule, when the server can run it. */
   default_schedule?: TriggerConfig;
-  /** A request_router.v1 capability: the request server fields its plugin can do without. */
-  request_router?: { api_key_optional: boolean; base_url_optional: boolean };
 }
 
 export interface PluginRoute {

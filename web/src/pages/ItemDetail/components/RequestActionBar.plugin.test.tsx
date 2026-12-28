@@ -1,4 +1,4 @@
-import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import type { RequestSystemActionResult } from "@/api/requestSystem";
 import {
@@ -77,6 +77,8 @@ it.each<{ left: string; answer: RequestSystemActionResult; offered: boolean }>([
 ])("offers another request only while the plugin does: $left is left", async (row) => {
   const server = requestServer({
     "GET /request-system/status": () => json(systemStatus()),
+    "GET /requests/status": () =>
+      json({ requests_enabled: true, allowed: true, follow_supported: true }),
     "GET /requests/detail/movie/550": () =>
       json({
         media_type: "movie",
@@ -100,9 +102,53 @@ it.each<{ left: string; answer: RequestSystemActionResult; offered: boolean }>([
   expect(await screen.findByRole("button", { name: "Waiting for approval" })).toBeDisabled();
   await waitFor(() => expect(server.actions()).toHaveLength(1));
   expect(server.actions()[0]).toMatchObject({ kind: "create", preview: true });
+  expect(screen.queryByRole("button", { name: "Notify me when available" })).toBeNull();
   if (row.offered) await screen.findByRole("button", { name: "Make another request" });
   else {
     await act(async () => {});
     expect(screen.queryByRole("button", { name: "Make another request" })).toBeNull();
   }
+});
+
+it("follows and unfollows someone else's plugin request without submitting a new one", async () => {
+  let following = false;
+  const server = requestServer({
+    "GET /request-system/status": () => json(systemStatus()),
+    "GET /requests/status": () =>
+      json({ requests_enabled: true, allowed: true, follow_supported: true }),
+    "GET /requests/detail/movie/550": () =>
+      json({
+        media_type: "movie",
+        tmdb_id: 550,
+        title: "A Movie",
+        availability: "missing",
+        recommendations: [],
+        request: {},
+      }),
+    "POST /request-system/titles": (body) =>
+      titlesRoute({ 550: { following, records: [record({ mine: false, id: undefined })] } })(body),
+    "POST /request-system/actions": () => json({ result: "refused" }),
+    "PUT /requests/follows/movie/550": () => {
+      following = true;
+      return json({ following });
+    },
+    "DELETE /requests/follows/movie/550": () => {
+      following = false;
+      return new Response(null, { status: 204 });
+    },
+  });
+  render(
+    <RequestTestApp>
+      <TitlePage />
+    </RequestTestApp>,
+  );
+  const notify = await screen.findByRole("button", { name: "Notify me when available" });
+  fireEvent.click(notify);
+  const stop = await screen.findByRole("button", { name: "Stop notifying me", pressed: true });
+  await waitFor(() => expect(stop).toBeEnabled());
+  fireEvent.click(stop);
+  await screen.findByRole("button", { name: "Notify me when available", pressed: false });
+  expect(server.sent("PUT /requests/follows/movie/550")).toHaveLength(1);
+  expect(server.sent("DELETE /requests/follows/movie/550")).toHaveLength(1);
+  expect(server.actions().every((action) => action.preview)).toBe(true);
 });

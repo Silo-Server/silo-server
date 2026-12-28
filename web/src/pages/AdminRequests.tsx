@@ -9,10 +9,9 @@ import { Button } from "@/components/ui/button";
 import { useAdminRequestCapabilities } from "@/hooks/queries/admin/requests";
 import { useRequestSystemStatus } from "@/hooks/queries/useRequestSystem";
 import { useT } from "@/i18n";
-import { RequestQueue } from "@/pages/admin-requests/RequestQueue";
 import { EmptyPanel, RowsSkeleton } from "@/pages/admin-requests/queueParts";
 
-/** Where request settings, servers, and routing live now. */
+/** The settings page also hosts each request plugin’s configuration. */
 export const REQUEST_SETTINGS_HREF = "/admin/settings/requests";
 
 // Tabs this page used to have. Settings and servers moved to Settings →
@@ -53,7 +52,7 @@ function RequestQueuePage() {
   const capabilities = useAdminRequestCapabilities();
   const system = useRequestSystemStatus();
   if (capabilities.isLoading || system.isLoading) return <RowsSkeleton />;
-  if (!capabilities.data?.available) {
+  if (!capabilities.data?.available || !system.data?.active) {
     return (
       <EmptyPanel
         title={t("web.admin.requests.page.unavailable.title")}
@@ -66,7 +65,7 @@ function RequestQueuePage() {
     <div className="space-y-6">
       <PageHeader
         title={t("web.admin.requests.page.title")}
-        subtitle={t("web.admin.requests.page.subtitle")}
+        subtitle={t("web.admin.shell.nav.page.requests.description")}
         actions={
           <Button asChild variant="outline" size="sm">
             <Link to={REQUEST_SETTINGS_HREF}>
@@ -77,25 +76,8 @@ function RequestQueuePage() {
         }
       />
 
-      {system.data?.active ? (
-        <>
-          <RequestSystemOffline status={system.data} />
-          {system.data.approves.length > 0 ? <RequestSystemQueue /> : null}
-          <section aria-labelledby="built-in-requests" className="space-y-4 border-t pt-6">
-            <div>
-              <h2 id="built-in-requests" className="text-lg font-semibold">
-                {t("web.admin.requests.page.system.earlierTitle")}
-              </h2>
-              <p className="text-muted-foreground text-sm">
-                {t("web.admin.requests.page.system.earlierDetail")}
-              </p>
-            </div>
-            <RequestQueue />
-          </section>
-        </>
-      ) : (
-        <RequestQueue />
-      )}
+      <RequestSystemOffline status={system.data} />
+      {system.data.approves.length > 0 ? <RequestSystemQueue /> : null}
     </div>
   );
 }

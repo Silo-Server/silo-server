@@ -68,18 +68,7 @@ func TestBlockedProfileIsKeptOutOfRequestsAndDiscovery(t *testing.T) {
 			}
 			return err
 		},
-		"create": func(s *Service, v Viewer) error {
-			_, err := s.CreateRequest(ctx, v, CreateRequestInput{MediaType: MediaTypeMovie, TMDBID: 550, Title: "Fight Club"})
-			return err
-		},
-		"follow": func(s *Service, v Viewer) error {
-			_, err := s.Follow(ctx, v, FollowTarget{MediaType: MediaTypeMovie, TMDBID: 550})
-			if errors.Is(err, ErrNotRequested) {
-				// Nothing to follow is past the gate.
-				return nil
-			}
-			return err
-		},
+		"request": func(s *Service, v Viewer) error { return s.CheckTitleAccess(ctx, v, MediaTypeMovie, 550) },
 		"search": func(s *Service, v Viewer) error {
 			_, err := s.Search(ctx, v, "fight", MediaTypeMovie, 1)
 			return err
@@ -128,9 +117,6 @@ func TestBlockedProfileIsKeptOutOfRequestsAndDiscovery(t *testing.T) {
 			if err := run(service, kidViewer); !errors.Is(err, ErrForbidden) {
 				t.Fatalf("blocked profile: err = %v, want ErrForbidden", err)
 			}
-			if len(store.created) != 0 {
-				t.Fatalf("blocked profile created %d requests", len(store.created))
-			}
 			if err := run(service, parentViewer); err != nil {
 				t.Fatalf("allowed profile on the same account: %v", err)
 			}
@@ -138,45 +124,13 @@ func TestBlockedProfileIsKeptOutOfRequestsAndDiscovery(t *testing.T) {
 	}
 }
 
-// A blocked profile still reads the requests it made before the block, and
-// only those: the account's other profiles' requests are TMDB titles the
-// block keeps it out of. An allowed profile keeps the account's list.
-func TestBlockedProfileKeepsItsRequestList(t *testing.T) {
-	ctx := context.Background()
-	store := newFakeStore()
-	service := newProfileBlockService(store)
-	own := &Request{ID: "req-1", MediaType: MediaTypeMovie, TMDBID: 550, RequestedByUserID: 1, RequestedByProfileID: "kid", Status: StatusPending, Outcome: OutcomeActive}
-	parents := &Request{ID: "req-2", MediaType: MediaTypeMovie, TMDBID: 603, RequestedByUserID: 1, RequestedByProfileID: "parent", Status: StatusPending, Outcome: OutcomeActive}
-	store.requests[own.ID] = own
-	store.requests[parents.ID] = parents
-	store.mine = []*Request{parents, own}
-
-	ids := func(reqs []*Request) []string {
-		out := make([]string, 0, len(reqs))
-		for _, req := range reqs {
-			out = append(out, req.ID)
+func TestBlockedProfileCanOnlySeeOwnRequests(t *testing.T) {
+	service := newProfileBlockService(newFakeStore())
+	for _, v := range []Viewer{parentViewer, kidViewer} {
+		all, err := service.SeesHousehold(t.Context(), v)
+		if err != nil || all != (v == parentViewer) {
+			t.Fatalf("profile %s: SeesHousehold = %v, %v", v.ProfileID, all, err)
 		}
-		return out
-	}
-	listed, err := service.ListMine(ctx, kidViewer, ListFilter{RequestedByProfileID: "parent"})
-	if err != nil || len(listed) != 1 || listed[0].ID != own.ID {
-		t.Fatalf("blocked ListMine = %v, %v; want only req-1", ids(listed), err)
-	}
-	if listed, err = service.ListMine(ctx, parentViewer, ListFilter{}); err != nil || len(listed) != 2 {
-		t.Fatalf("allowed ListMine = %v, %v; want the account's two", ids(listed), err)
-	}
-
-	if _, err := service.GetRequest(ctx, kidViewer, own.ID); err != nil {
-		t.Fatalf("GetRequest own: %v", err)
-	}
-	if _, err := service.GetRequest(ctx, kidViewer, parents.ID); !errors.Is(err, ErrForbidden) {
-		t.Fatalf("GetRequest another profile's: err = %v, want ErrForbidden", err)
-	}
-	if _, err := service.Cancel(ctx, kidViewer, parents.ID, ""); !errors.Is(err, ErrForbidden) {
-		t.Fatalf("Cancel another profile's: err = %v, want ErrForbidden", err)
-	}
-	if _, err := service.GetRequest(ctx, parentViewer, own.ID); err != nil {
-		t.Fatalf("allowed profile GetRequest another profile's: %v", err)
 	}
 }
 

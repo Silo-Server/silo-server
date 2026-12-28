@@ -2168,39 +2168,39 @@ kept that cost temporary; the v1 retirement removed the second surface.
 
 ### Personal requests
 
-The bundled web client reads discovery and creates media requests through v2.
-`GET /api/v2/requests/mine` returns at most 50 requests per page, ordered by
-creation time and unique request ID descending. Its signed cursor binds the account,
-profile, filters and ordering; deleting an emitted request or inserting a newer one
-does not shift continuation. Request lists belong to the account; profile gates still
-apply to every call. While a [request system](request-systems.md) runs requests the
-list holds its requests too; `system=built_in` leaves them out. Provider discovery retains the provider's page numbers.
+The web client uses `/api/v2/requests` for discovery and the
+[request system operations](#request-administration) to create and manage
+requests. Older clients can still submit, list, read and cancel movies and
+series under `/api/v2/requests`. The adapter uses the active plugin's defaults
+when a client cannot show a form. A plugin may refuse if a choice is required.
 
-`POST /api/v2/requests` is non-retryable after an uncertain response. The database
-prevents concurrent active requests for the same media, but terminal requests no
-longer hold that uniqueness key. Safe automatic retries require a durable client
-request identity across terminal states. The web mutation disables retries.
+`GET /api/v2/requests/mine` uses a signed cursor bound to the account, profile,
+filters and ordering. It lists the active plugin's movie and series requests
+visible to the caller, newest first. The compatibility filter
+`system=built_in` returns an empty list unless Manual requests is active.
+Treat request IDs as opaque strings. Migrated records keep their old IDs.
 
-A series request can name its seasons (`seasons` on `POST /api/v2/requests`);
-series detail lists the regular seasons with availability and request coverage;
-requests carry `seasons`, `season_progress` and the `partially_available` state;
-`GET /api/v2/requests/status` advertises `season_requests_supported`.
+`POST /api/v2/requests` remains non-retryable after an uncertain response.
+Clients that need safe retries use `POST /api/v2/request-system/actions`
+with a stable `submission_id`. A series request can name specific `seasons`
+if the plugin supports them. On a
+[catalog season card](../catalog-api.md#upcoming-and-missing-episodes), pass
+the returned `catalog_season_id` with the offered title and season. A changed
+mapping returns 409.
 
-While a request downloads, requests, their targets and the title detail's
-request state carry `download` (phase, percent, bytes, estimated completion,
-and when the server last heard from the download server), and
-`GET /api/v2/requests/status` advertises `download_progress_supported`. The
-phase is an open set: clients render an unknown one like `downloading`. See
-[Media requests](media-requests.md#download-progress).
+Use the active plugin's record parts for progress and its offered actions
+for handling failures. Deleting a failed request is unsupported. The
+compatibility operation returns 409 on an otherwise valid request.
 
-A profile can follow a title another profile already requested, to be notified
-when it becomes available, with `PUT` and `DELETE
-/api/v2/requests/follows/{media_type}/{tmdb_id}`. Both are naturally idempotent.
-Request state gains `following` and `requested_by_viewer`, and
-`GET /api/v2/requests/status` advertises `follow_supported`.
+When `GET /api/v2/requests/status` reports `follow_supported`, a viewer can
+[follow an open movie or series request](media-requests.md#following-a-title)
+with `PUT /api/v2/requests/follows/{media_type}/{tmdb_id}` and stop following
+with `DELETE` at the same path. Both operations are idempotent. From a season
+card, include the `catalog_season_id` query parameter. A stale mapping returns
+409. Connected apps cannot follow requests. The optional `following` field
+on a title returned by `POST /api/v2/request-system/titles` indicates whether
+the viewing profile follows it.
 
-Requests carry `source`: `direct` for a request someone made, `watchlist` for
-one a watchlist add made. It is an open set; the admin queue reads it too.
 Discovery results (search, the Discover sections and browse operations, and a
 title detail's recommendations) and the title detail carry `in_watchlist`,
 true when the acting profile has the title on its watchlist, in or out of the
@@ -2235,7 +2235,7 @@ by TMDB ID, under the `watchlist` tag:
   account, profile and viewer policy. Each `WatchlistTitle` carries the current
   `tmdb_id`, a snapshot for display (`title`, `year`, `release_date`,
   `poster_path`, `vote_average`, `content_rating`), `added_at`, `status` and the
-  viewer's `request` state, with `download` while it downloads. `status` is
+  viewer's `request` state. `status` is
   `active`, `needs_review` (TMDB now lists the title twice) or `removed` (TMDB
   no longer lists it); it is an open set and clients read an unknown value as
   `active`. Titles above the viewer's rating ceiling are omitted, and `has_more`
@@ -2507,42 +2507,22 @@ and collection authorization checks remain enforced at the native service bounda
 
 ### Request administration
 
-The v2 administration surface ports the fourteen request moderation, settings,
-account-limit and integration-management operations. Two additional reads support
-those workflows: `GET /admin/requests/capabilities` reports whether administration
-and guarded configuration are available, and `GET /admin/request-integrations/{id}`
-returns one canonical integration with its validator. All operations require the
-acting administrator gate and preserve demo restrictions. Native Apple and Android
-have no request-administration consumers; the bundled web migrates these workflows.
-Jellyfin compatibility has no corresponding administration contract.
+Use `GET /admin/requests/capabilities` to check support for guarded configuration
+and Discover layout. The queue and decisions now use the active plugin's
+request operations. The old administrator queue, counts, request events,
+poster and moderation endpoints have been removed. Use a request record's
+`poster_path` for a movie or series with a TMDB poster.
 
-Moderation uses signed `(created_at, id)` cursors scoped to the administrator,
-profile and filters. The v2 queue adds filters v1 never had: a `view`
-(`needs_approval`, `in_progress`, `failed`, `done`), a title or TMDB ID search
-(`q`), `media_type` and `requested_by_user_id`. Two v2-only reads serve the queue:
-`GET /admin/requests/counts` counts each view, and
-`GET /admin/requests/{id}/events` returns a request's history, newest first and
-bounded to 200 entries. An access group's request approval and limit
-(`/admin/request-groups/{group_id}/limit`) is v2-only and guarded by `If-Match`
-like an account's; a group with none saved reads as revision zero. Integration lists return bounded ID-ordered pages over the
-configured integrations. The service currently loads that small configuration set
-before slicing a page; it does not claim database-bounded enumeration.
+Administrators edit general settings under `/admin/request-settings` and
+limits under `/admin/request-users/{user_id}/limit` and
+`/admin/request-groups/{group_id}/limit`. These operations require the
+acting administrator gate and preserve demo restrictions.
 
-Request routing rules (`/admin/request-routes`) are v2-only: list (bounded,
-unpaginated, in evaluation order, always including each media type's fallback),
-read, create, replace and delete by ID, reorder a media type's rules, and a
-read-only `preview` that shows which server each quality tier of a title would
-go to and, rule by rule, why, plus an admin title search
-(`GET /admin/request-routes/titles`) for trying titles while requests are off. Replacement and deletion require `If-Match` on the rule's revision; a
-fallback that was never saved reads as revision zero and its first replacement
-creates it. The fallback cannot be deleted, and a rule cannot be created until
-its media type's fallback has an HD server.
-`GET`/`PUT /admin/request-routing` reads and switches the routing mode
-(`standard` or `advanced`) with `If-Match` on its revision; the read also says
-where Standard sends each media type, or why it cannot be used, and switching
-to Standard is refused with a validation problem while it cannot. The `routing`
-field of `getAdminRequestCapabilities` reports whether the server offers both
-the routing rule operations and the routing mode operations.
+The administrator API no longer edits individual request integrations,
+routing modes or fixed destinations. `GET /admin/request-integrations`
+remains a read-only, paged directory of saved connections for features
+that reference them. `GET /admin/request-routes/titles` still searches
+titles for rule previews even when requests are turned off.
 
 The Discover layout (`/admin/request-discover`) is v2-only:
 `GET`/`PUT`/`DELETE /admin/request-discover/layout` read, replace and reset the
@@ -2560,9 +2540,7 @@ plugin needs no new client. `GET /request-system/status` says whether one is
 active, which media types it takes, whether the viewer may request, what they
 may approve, and how many requests wait for them. `POST /request-system/titles`
 answers up to 100 titles at once with their requests and whether each can be
-requested. `built_in_open` marks a title the built-in system still has a request
-for, from before the plugin took over: nothing new can be requested until that
-one is finished. `GET /request-system/requests` lists the viewer's own requests or,
+requested. `GET /request-system/requests` lists the viewer's own requests or,
 with `view=queue`, those they may decide on, and
 `GET /request-system/requests/{id}` reads one.
 `POST /request-system/actions` performs an action. With `preview` it only
@@ -2572,19 +2550,23 @@ the first result. It keeps results for 24 hours, up to the latest 100 per
 profile, and separately for each request system: after an administrator
 switched systems, a repeat is a new attempt with the one that is active. An
 unknown field type in a form is skipped when optional, and sends the person to
-the web when required. While no plugin is active the status says so, and the
-other operations answer 409 `capability_disabled`.
-`GET`/`PUT /admin/request-system` chooses which system runs requests, with
-`If-Match`.
+the web when required.
+
+`GET /admin/request-system` lists Manual requests and installed plugins. Send
+`PUT /admin/request-system` with `If-Match` to change the selection. For older
+clients, `active: null` selects Manual requests. If the chosen option has
+`can_import`, send `import_existing: true` to
+[import saved settings](request-systems.md#importing-saved-settings) in the
+same transaction. Import is optional and never transfers requests between
+plugins.
 
 The active plugin's [rules](request-systems.md#rules) live under
 `/admin/request-system/rules`: list, read, create, replace, delete, `POST
 .../order` (listing every rule for that media type once), `POST .../form`
 (what a rule can set for the values entered so far), and `POST .../preview` (a
 title and an optional account). Replacing and deleting require `If-Match`. The
-list returns `supported: false` when no rule-capable plugin is active. The other
-endpoints then return 409 `capability_disabled` without an active plugin, and 501
-`capability_unsupported` for one that takes no rules.
+list returns `supported: false` when the plugin has no rule support. The other
+rule endpoints then return 501 `capability_unsupported`.
 
 The permissions of a [request system](request-systems.md#permissions) are
 v2-only, under `/admin/request-permissions/{plugin_id}/{capability_id}`. The
@@ -2601,54 +2583,13 @@ available. A household's main profile narrows its own profiles through
 `GET`/`PUT /profiles/{id}/request-permissions/{plugin_id}/{capability_id}`,
 which needs the acting profile and, when it has one, its verified PIN.
 
-Settings, account limits and integrations require `If-Match` for replacement and
-integration deletion. A shared PostgreSQL sequence assigns a new revision on every
-insert or update, including legacy and background writers, and distinguishes a
-recreated integration from its deleted predecessor. A missing settings or account
-limit row has a version-zero default representation; a nonexistent target account
-returns 404. Row locks and conditional upserts arbitrate concurrent writers. Explicit
-wildcards overwrite atomically; first-party clients never supply them automatically.
+Settings and limits require `If-Match` for replacement. A missing settings
+or limit row has a version-zero default representation. An unknown account
+returns 404. A stale validator returns 412.
 
 The v2 request settings add `watchlist_requests` (default on): whether a
 watchlist add of a title outside the library requests it. An update that omits
 it keeps the stored value; responses always carry it.
-
-Settings and limits expose only their editable fields (plus the target account ID
-for limits), without volatile metadata. Integration reads include persisted public
-configuration and check status, all covered by the row revision, and a credential
-presence flag. API credentials are write-only. A blank update preserves the saved
-credential and retains the existing requirement to re-enter it when changing the
-base URL, which applies only when a credential is saved; clearing the base URL
-counts as changing it. Plugin validation happens before the storage
-transaction; an intervening edit still fails the final comparison instead of overwriting it. A failed plugin
-validation uses structured v2 problem errors for the web's inline field messages.
-
-A v2 integration's `base_url` is normalized before option loading and before
-create or update: `http://` is assumed when no scheme is given and a trailing
-slash is dropped, so the saved address is the one the options probe used. An
-address with credentials, a query or a fragment, or another scheme, is a
-`validation_failed` problem on `body.base_url`. An options request that leaves
-`base_url` out tests the saved address; one that sends it blank tests a router
-that declares `base_url_optional` without an address. The options request first runs
-the router's `TestConnection` without the plugin config, because a router can
-answer an empty option list for a server it cannot reach; a failed test
-answers like a failed option load, and a router that does not implement the
-check is judged by its options. When `POST
-/admin/request-integrations/{id}/options` fails, the host answers with its own
-sentences and never echoes the plugin's upstream text. What the admin must fix
-is a `validation_failed` problem on `body.base_url` (wrong address, missing URL
-base, https on an http port) or `body.api_key_ref` (missing or rejected key). A
-message the plugin wrote as gRPC `InvalidArgument` or `FailedPrecondition` is
-the problem detail. A server that cannot be reached stays `dependency_unavailable`,
-with a detail naming the cause when known (nothing listening, unknown host,
-timeout, rejected certificate). A plugin may return a single `service_kind`
-option naming the service it found; the Sonarr and Radarr plugin does, and the
-web uses it to set the server type.
-
-All mutations remain non-retryable after an uncertain response. Approve, retry and
-option loading retain their owning service behavior and may invoke a plugin; they
-have no new accepted-job or durable-dispatch guarantee. Configuration guards prevent
-lost updates but do not make external validation or whole moderation flows atomic.
 
 ### Self-service device settings
 

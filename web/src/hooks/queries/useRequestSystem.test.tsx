@@ -15,9 +15,7 @@ function Card({ title, poll }: { title: PluginTitleInput; poll?: boolean }) {
   const state = usePluginTitle(title, { poll });
   return (
     <p data-testid={title.tmdb_id}>
-      {state
-        ? `${state.record?.label ?? "none"} ${state.requestable} ${state.builtInOpen}`
-        : "unknown"}
+      {state ? `${state.record?.label ?? "none"} ${state.requestable}` : "unknown"}
     </p>
   );
 }
@@ -56,26 +54,26 @@ it("reads a page of cards a hundred titles per call, leaving out what the server
   expect(screen.getByTestId("0")).toHaveTextContent("unknown");
 });
 
-it("shows the viewer's own open request first, and what the built-in system still has", async () => {
+it("shows the viewer's own open request first and leaves delivered titles free of outdated refusals", async () => {
   const other = record({ id: undefined, mine: false, label: "Someone's" });
   requestServer({
     ...active,
     "POST /request-system/titles": titlesRoute({
       1: { records: [other, record({ label: "Mine" })] },
       2: { records: [record({ phase: "removed", label: "Gone" })] },
-      3: { requestable: false, built_in_open: true },
+      3: { requestable: false },
       4: { records: [record({ phase: "ended", label: "Declined" })] },
     }),
   });
   cards([movie(1), movie(2), movie(3), movie(4, { availability: "available" })]);
-  await waitFor(() => expect(screen.getByTestId("1")).toHaveTextContent("Mine true false"));
-  expect(screen.getByTestId("2")).toHaveTextContent("Gone true false");
-  expect(screen.getByTestId("3")).toHaveTextContent("none false true");
+  await waitFor(() => expect(screen.getByTestId("1")).toHaveTextContent("Mine true"));
+  expect(screen.getByTestId("2")).toHaveTextContent("Gone true");
+  expect(screen.getByTestId("3")).toHaveTextContent("none false");
   // The title is there now; that it was declined once says nothing any more.
-  expect(screen.getByTestId("4")).toHaveTextContent("none true false");
+  expect(screen.getByTestId("4")).toHaveTextContent("none true");
 });
 
-it("asks nothing about titles while the built-in system runs, or its status is unreadable", async () => {
+it("asks nothing about titles while the system is inactive or its status is unreadable", async () => {
   for (const status of [
     () => json(systemStatus({ active: false })),
     () => problem("internal_error", 500),

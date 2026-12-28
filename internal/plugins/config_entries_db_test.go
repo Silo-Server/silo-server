@@ -112,7 +112,6 @@ func TestImportRequestConfigDB(t *testing.T) {
 	}
 	m := testPluginManifest(t, installed.PluginID, installed.Version)
 	m.Capabilities = []*pluginv1.CapabilityDescriptor{
-		{Type: "request_router.v1", Id: "router"},
 		{Type: "request_system.v1", Id: "requests", RequestSystem: &pluginv1.RequestSystemDescriptor{Revision: 1, ImportFromRouter: "router"}},
 	}
 	m.Metadata, err = structpb.NewStruct(map[string]any{"configuration_check": true})
