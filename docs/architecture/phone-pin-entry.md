@@ -57,7 +57,8 @@ state and expiry. Only the update that approves the request clears the
 household's count.
 
 If a node stops between steps 3 and 5, the check stays spent. A request whose
-fifth check was lost this way reads `failed` after 30 seconds.
+fifth check was lost this way reads `failed` 30 seconds after that check began,
+and from then on a check that still finishes can't approve it.
 
 ## Collecting the token
 

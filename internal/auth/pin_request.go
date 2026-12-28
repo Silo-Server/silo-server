@@ -155,6 +155,11 @@ func (r *pinRequestRecord) status() string {
 	return r.Status
 }
 
+// pinRequestSpent is Spent for the profile_pin_requests row r. Reading and
+// settling share it, so a request that has read as failed is never approved.
+var pinRequestSpent = fmt.Sprintf(`(r.status = 'pending' AND r.attempts >= %d
+	AND r.updated_at < clock_timestamp() - make_interval(secs => %g))`, pinRequestMaxAttempts, pinRequestCheckGrace.Seconds())
+
 // find reads the request matching where, whose account is enabled and whose
 // starting session is live.
 func (s *PINRequestService) find(ctx context.Context, db rowQuerier, where string, args ...any) (*pinRequestRecord, error) {
@@ -162,8 +167,7 @@ func (s *PINRequestService) find(ctx context.Context, db rowQuerier, where strin
 	err := db.QueryRow(ctx, `
 		SELECT r.id::text, r.auth_session_id, r.user_id, r.profile_id, r.code_hash, r.device_name, r.device_platform,
 			r.status, r.pin_revision, r.expires_at, r.expires_at <= clock_timestamp(),
-			r.status = 'pending' AND r.attempts >= `+fmt.Sprint(pinRequestMaxAttempts)+`
-				AND r.updated_at < clock_timestamp() - make_interval(secs => `+fmt.Sprint(pinRequestCheckGrace.Seconds())+`)
+			`+pinRequestSpent+`
 		FROM profile_pin_requests r
 		JOIN auth_sessions s ON s.id = r.auth_session_id AND s.revoked_at IS NULL AND s.expires_at > clock_timestamp()
 		JOIN users u ON u.id = r.user_id AND u.enabled
@@ -502,17 +506,19 @@ func (s *PINRequestService) takeAttempt(ctx context.Context, r *pinRequestRecord
 // settle records a finished check: a match approves the request, and the
 // fifth wrong PIN fails it. Only finished checks count towards that, so a
 // right PIN still being compared is not refused because a later check
-// finished first.
+// finished first. A check that finishes after the request counts as spent
+// changes nothing. updated_at stays when the last check began, so settling
+// one check gives the others no more time.
 func (s *PINRequestService) settle(ctx context.Context, r *pinRequestRecord, valid bool) (string, error) {
 	var status string
 	err := s.inLiveSession(ctx, r.UserID, r.SessionID, func(tx pgx.Tx, _ *models.User, store userstore.UserStore) error {
 		if _, err := s.currentProfile(ctx, store, r); err != nil {
 			return err
 		}
-		err := tx.QueryRow(ctx, `UPDATE profile_pin_requests SET
+		err := tx.QueryRow(ctx, `UPDATE profile_pin_requests r SET
 				wrong_checks = wrong_checks + CASE WHEN $4 THEN 0 ELSE 1 END,
 				status = CASE WHEN $4 THEN 'approved' WHEN wrong_checks + 1 >= $5 THEN 'failed' ELSE status END
-			WHERE `+pinRequestWaiting+` RETURNING status`,
+			WHERE `+pinRequestWaiting+` AND NOT `+pinRequestSpent+` RETURNING status`,
 			r.ID, r.CodeHash, r.PINRevision, valid, pinRequestMaxAttempts).Scan(&status)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return ErrPINRequestNotFound

@@ -372,6 +372,24 @@ func TestPINRequestChecksAreBoundedDB(t *testing.T) {
 			t.Fatalf("poll = %+v, want failed", got)
 		}
 	})
+	// The fifth check outlasts the time a spent request is given: the TV has
+	// read that it failed, so the right PIN must not approve it any more.
+	t.Run("late last check", func(t *testing.T) {
+		t.Parallel()
+		d := newPINRequestDB(t, false)
+		started := d.start(t, d.tv)
+		d.exec(t, `UPDATE profile_pin_requests SET attempts = 4 WHERE id = $1::uuid`, started.ID)
+		d.pins.afterHash = func() {
+			d.exec(t, `UPDATE profile_pin_requests SET updated_at = now() - interval '31 seconds' WHERE id = $1::uuid`, started.ID)
+			if got := d.poll(t, started.ID); got.Status != "failed" {
+				t.Errorf("poll during the check = %+v, want failed", got)
+			}
+		}
+		requireSamePINRequestProblem(t, d, d.verifyCode(t, started.Code, grantPINRight))
+		if got := d.poll(t, started.ID); got.Status != "failed" {
+			t.Fatalf("poll after the check = %+v, want failed", got)
+		}
+	})
 }
 
 // TestPINRequestEndedMeansNoTokenDB: whatever ends a request, before, during
