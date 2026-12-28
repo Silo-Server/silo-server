@@ -154,8 +154,8 @@ func TestABSSignInEndsWithItsLoginSessionDB(t *testing.T) {
 // TestABSRotationOnOlderServerKeepsLoginSessionDB: a server that does not know
 // the link yet stores a rotated token pair without it. The session is found
 // through the family, so ending it ends that pair, both before and after the
-// next refresh here; a sign-in made there has no session to end and is not
-// renewed.
+// next refresh here; a sign-in made there has no session to end, so it is not
+// renewed and ends, playback included, when its access token expires.
 func TestABSRotationOnOlderServerKeepsLoginSessionDB(t *testing.T) {
 	pool, _, user := absTestAccount(t)
 	ctx := t.Context()
@@ -213,6 +213,19 @@ func TestABSRotationOnOlderServerKeepsLoginSessionDB(t *testing.T) {
 
 	foreign := uuid.NewString()
 	storeOlder(foreign, foreign+"-access", foreign)
+	for _, live := range []bool{true, false} {
+		if _, err := pool.Exec(ctx, `UPDATE abs_sessions SET expires_at = now() + CASE
+			WHEN token_type = 'refresh' OR $2 THEN interval '1 hour' ELSE interval '-1 second' END
+			WHERE family_id = $1`, foreign, live); err != nil {
+			t.Fatal(err)
+		}
+		if got := revoked(foreign + "-access"); got == live {
+			t.Errorf("unlinked access token, unexpired %v: revoked %v", live, got)
+		}
+		if active, err := store.IsSignInFamilyActive(ctx, uid, "", foreign); err != nil || active != live {
+			t.Errorf("unlinked sign-in, access token unexpired %v: active %v, %v", live, active, err)
+		}
+	}
 	if err := store.IssueTokens(ctx, abs.TokenSource{JTI: foreign, Rotate: true}, token(foreign+"-next")); !errors.Is(err, abs.ErrNotFound) {
 		t.Errorf("renewing a sign-in without a login session: %v, want ErrNotFound", err)
 	}

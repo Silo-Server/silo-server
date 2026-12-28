@@ -51,11 +51,14 @@ func absLoginIDSQL(alias string) string {
 
 // absLoginLiveSQL is the condition that the login session of the abs_sessions
 // row aliased alias is live: auth.SessionRepository.IsValid's predicate. A
-// session row that is gone is not live. A row with no known login session
-// passes: it lasts until it expires, because IssueTokens refuses to renew it.
+// session row that is gone is not live. Of a sign-in with no known login
+// session only an unexpired access token passes: ending its session can't
+// reach it, so its sockets and playback must end with that token, and
+// IssueTokens refuses to renew it. Never NULL, so callers may negate it.
 func absLoginLiveSQL(alias string) string {
 	id := absLoginIDSQL(alias)
-	return `(` + id + ` IS NULL OR EXISTS (SELECT 1 FROM auth_sessions login
+	return `((` + id + ` IS NULL AND ` + alias + `.token_type = 'access' AND COALESCE(` + alias + `.expires_at > now(), FALSE))
+		OR EXISTS (SELECT 1 FROM auth_sessions login
 		WHERE login.id = ` + id + ` AND login.user_id = ` + alias + `.user_id
 		  AND login.revoked_at IS NULL AND login.expires_at > now()))`
 }
