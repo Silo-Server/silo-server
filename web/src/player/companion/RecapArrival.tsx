@@ -89,30 +89,37 @@ export function RecapArrival({
   children,
 }: RecapArrivalProps) {
   const boxRef = useRef<HTMLDivElement>(null);
-  /** Where the wait leaves off: the height, and where the standing row stood. */
-  const from = useRef({ height: 0, standing: 0 });
+  /** What is on screen: the height, and where the standing row stands. */
+  const seen = useRef({ height: 0, standing: 0 });
   const motions = useRef<Animation[]>([]);
   const [phase, setPhase] = useState<"still" | "leaving" | "arriving">("still");
-  const [last, setLast] = useState({ busy, version });
+  // `changes` counts the times what is shown was replaced.
+  const [last, setLast] = useState({ busy, version, changes: 0 });
   if (last.busy !== busy || last.version !== version) {
-    setLast({ busy, version });
+    setLast({ busy, version, changes: last.changes + 1 });
     if (busy || notice !== null) setPhase("still");
     else setPhase(last.busy ? "leaving" : "arriving");
   }
 
+  // A row opened inside changes the height without a render here, so it is observed. The observer
+  // reports after the layout effect below, which therefore still finds what was there before.
   useLayoutEffect(() => {
-    if (!busy) return;
+    if (typeof ResizeObserver === "undefined") return;
     const box = boxRef.current!;
-    for (const motion of motions.current.splice(0)) motion.cancel();
-    from.current = { height: box.offsetHeight, standing: standingRow(box)?.offsetTop ?? 0 };
-  });
+    const observer = new ResizeObserver(() => {
+      seen.current = { height: box.offsetHeight, standing: standingRow(box)?.offsetTop ?? 0 };
+    });
+    observer.observe(box);
+    return () => observer.disconnect();
+  }, []);
 
   useLayoutEffect(() => {
-    if (phase !== "leaving" || prefersReducedMotion()) return;
     const box = boxRef.current!;
-    // An old TV's browser may lack it, and the recap shows without.
-    if (typeof box.animate !== "function") return;
-    const { height, standing } = from.current;
+    const { height, standing } = seen.current;
+    for (const motion of motions.current.splice(0)) motion.cancel();
+    // An old TV's browser may lack the animation, and the recap shows without.
+    if (last.changes === 0 || height === 0 || typeof box.animate !== "function") return;
+    if (prefersReducedMotion()) return;
     const row = standingRow(box);
     if (row) {
       const moved = standing - row.offsetTop;
@@ -129,7 +136,7 @@ export function RecapArrival({
         { ...GROW, id: "recap-height" },
       ),
     );
-  }, [phase]);
+  }, [last.changes]);
 
   useEffect(() => {
     if (phase === "still") return;
