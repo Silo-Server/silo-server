@@ -34,6 +34,20 @@ var errAudioSourceUnavailable = errors.New("cannot verify audio source")
 
 var currentAudioRevision = fspath.CurrentFileRevision
 
+// An immutable snapshot for readers that can outlive a restart.
+type sessionAudioSource struct {
+	revision     string
+	unboundLocal bool // the initial local lookup failed and FFmpeg used the path
+	unverified   map[string]os.FileInfo
+}
+
+func (s *TranscodeSession) audioSource() sessionAudioSource {
+	if input := s.audioInput.Load(); input != nil {
+		return *input
+	}
+	return sessionAudioSource{}
+}
+
 func audioSourceRevision(ctx context.Context, path string) (string, error) {
 	check, cancel := context.WithTimeout(ctx, shortAudioProbeTimeout)
 	defer cancel()
@@ -64,47 +78,41 @@ func checkAudioSource(ctx context.Context, path, expected string) error {
 // and at the end of the run. Restoring the original path cannot vouch for
 // segments written while it pointed elsewhere.
 func (s *TranscodeSession) audioSourceTrusted() bool {
-	if !s.audioCheckpointActive.Load() || s.audioSourceRevision == "" || audioSourceFD() {
+	revision := s.audioSource().revision
+	if !s.audioCheckpointActive.Load() || revision == "" || audioSourceFD() {
 		return true
 	}
 	if s.audioSourceLost.Load() {
 		return false
 	}
-	if checkAudioSource(context.Background(), s.Opts().InputPath, s.audioSourceRevision) != nil {
+	if checkAudioSource(context.Background(), s.Opts().InputPath, revision) != nil {
 		s.audioSourceLost.Store(true)
 		return false
 	}
 	return true
 }
 
-// A stalled initial stat can leave the optional probe without a revision.
-// Recover it before checking inherited files, including a saved checkpoint.
-func (s *TranscodeSession) needsAudioRevision() bool {
-	return s.audioSourceRevision == "" && canProbeShortAudio(s.opts) &&
-		!fspath.IsRelayed(s.opts.InputPath) && audioSourceFD() && !s.freshAudioOutput()
-}
-
 // A first, unpadded launch can use the path if the optional probe used
 // up the open budget. Never do this for a checkpoint, retry or inherited
 // media. Recheck the path even when the descriptor is unavailable.
-func (s *TranscodeSession) bindLaunchAudioSource(ctx context.Context, cmd *exec.Cmd, path string, optionalUntil time.Time) (*os.File, error) {
-	if optionalUntil.IsZero() || s.audioCheckpointActive.Load() || s.audioSourceRevision == "" || !audioSourceFD() {
-		return bindAudioSource(ctx, cmd, path, s.audioSourceRevision)
+func (s *TranscodeSession) bindLaunchAudioSource(ctx context.Context, cmd *exec.Cmd, path, revision string, optionalUntil time.Time) (*os.File, error) {
+	if optionalUntil.IsZero() || s.audioCheckpointActive.Load() || revision == "" || !audioSourceFD() {
+		return bindAudioSource(ctx, cmd, path, revision)
 	}
 	check, cancel := context.WithDeadline(ctx, optionalUntil)
 	defer cancel()
-	file, err := bindAudioSource(check, cmd, path, s.audioSourceRevision)
+	file, err := bindAudioSource(check, cmd, path, revision)
 	if err == nil || ctx.Err() != nil || !errors.Is(err, fspath.ErrOpensBusy) && !errors.Is(err, context.DeadlineExceeded) {
 		return file, err
 	}
 	if s.freshAudioOutput() {
-		return nil, checkAudioSource(ctx, path, s.audioSourceRevision)
+		return nil, checkAudioSource(ctx, path, revision)
 	}
 	// Inherited output requires a descriptor even if ffprobe consumed the
 	// entire optional budget. Give the mandatory open its own bounded wait
 	// under the caller's context. A full open pool still fails immediately.
 	if errors.Is(err, context.DeadlineExceeded) {
-		return bindAudioSource(ctx, cmd, path, s.audioSourceRevision)
+		return bindAudioSource(ctx, cmd, path, revision)
 	}
 	return nil, err
 }

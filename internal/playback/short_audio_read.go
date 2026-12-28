@@ -102,9 +102,16 @@ type audioCheckpoint struct {
 // A crash can precede the first checkpoint. Leave a marker even on the
 // unpadded startup retry, which starts in a new directory. Never overwrite
 // a previous verdict here.
-func (s *TranscodeSession) startWithAudioCheckpoint(ctx context.Context, cmd *exec.Cmd, path string, optionalOpenUntil time.Time) (io.WriteCloser, error) {
+func (s *TranscodeSession) startWithAudioCheckpoint(ctx context.Context, cmd *exec.Cmd, path string, input sessionAudioSource, optionalOpenUntil time.Time) (io.WriteCloser, error) {
+	if s.audioSource().unboundLocal && input.revision != "" {
+		// A recovered mount identifies only the next run. The old encoder
+		// has stopped, so record every file it left as needing regeneration.
+		if err := input.excludeSegments(s.outputDir, nil); err != nil {
+			return nil, err
+		}
+	}
 	read, _ := cmd.Stdout.(*shortAudioRead)
-	if read != nil || s.unverifiedAudio != nil {
+	if read != nil || input.unverified != nil {
 		s.audioCheckpointActive.Store(true)
 	}
 	if s.audioCheckpointActive.Load() {
@@ -120,7 +127,7 @@ func (s *TranscodeSession) startWithAudioCheckpoint(ctx context.Context, cmd *ex
 			return nil, fmt.Errorf("mark pending audio: %w", err)
 		}
 	}
-	source, err := s.bindLaunchAudioSource(ctx, cmd, path, optionalOpenUntil)
+	source, err := s.bindLaunchAudioSource(ctx, cmd, path, input.revision, optionalOpenUntil)
 	if err != nil {
 		return nil, err
 	}
@@ -148,6 +155,8 @@ func (s *TranscodeSession) startWithAudioCheckpoint(ctx context.Context, cmd *ex
 	if err := cmd.Start(); err != nil {
 		return nil, err
 	}
+	// Until launch succeeds the previous run still owns its segments.
+	s.audioInput.Store(&input)
 	if read != nil {
 		read.source, source = source, nil // the monitor owns it now
 	}
@@ -188,7 +197,7 @@ func (r *shortAudioRead) publishSegments() {
 
 // loadAudioCheckpoint runs before FFmpeg can replace any files. Keep the
 // excluded revisions across seeks, even if the next run uses one input.
-func (s *TranscodeSession) loadAudioCheckpoint(unpaddedRetry bool) error {
+func (s *TranscodeSession) loadAudioCheckpoint(input *sessionAudioSource, unpaddedRetry bool) error {
 	data, err := s.readOutputFile(shortAudioRecord)
 	if errors.Is(err, os.ErrNotExist) && !unpaddedRetry && !fillsShortAudio(s.opts) {
 		return nil
@@ -197,14 +206,18 @@ func (s *TranscodeSession) loadAudioCheckpoint(unpaddedRetry bool) error {
 	// inherited segments.
 	var saved audioCheckpoint
 	if err != nil || json.Unmarshal(data, &saved) != nil || saved.Recipe != audioRecipeKey(s.opts) ||
-		s.audioSourceRevision == "" || saved.SourceRevision != s.audioSourceRevision {
+		input.revision == "" || saved.SourceRevision != input.revision {
 		saved = audioCheckpoint{}
 	}
-	entries, err := os.ReadDir(s.outputDir)
+	return input.excludeSegments(s.outputDir, saved.Files)
+}
+
+func (input *sessionAudioSource) excludeSegments(dir string, verified map[string]string) error {
+	entries, err := os.ReadDir(dir)
 	if err != nil {
 		return err
 	}
-	s.unverifiedAudio = make(map[string]os.FileInfo)
+	input.unverified = make(map[string]os.FileInfo)
 	for _, entry := range entries {
 		name := entry.Name()
 		if _, err := ParseSegmentNumber(name); err != nil {
@@ -217,15 +230,15 @@ func (s *TranscodeSession) loadAudioCheckpoint(unpaddedRetry bool) error {
 		if err != nil {
 			return err
 		}
-		if revision, _, ok := fspath.FileRevision(nil, info); !ok || saved.Files[name] != revision {
-			s.unverifiedAudio[name] = info
+		if revision, _, ok := fspath.FileRevision(nil, info); !ok || verified[name] != revision {
+			input.unverified[name] = info
 		}
 	}
 	return nil
 }
 
 func (s *TranscodeSession) audioCovered(read *shortAudioRead, number int, info os.FileInfo) bool {
-	if old := s.unverifiedAudio[info.Name()]; old != nil && sameManifestFile(info, old) {
+	if old := s.audioSource().unverified[info.Name()]; old != nil && sameManifestFile(info, old) {
 		return false
 	}
 	return read.covers(number, info)
@@ -237,7 +250,7 @@ func (s *TranscodeSession) saveAudioCheckpoint(run TranscodeOpts, read *shortAud
 	if !s.audioCheckpointActive.Load() {
 		return
 	}
-	saved := audioCheckpoint{SourceRevision: s.audioSourceRevision, Recipe: audioRecipeKey(run), Files: make(map[string]string)}
+	saved := audioCheckpoint{SourceRevision: s.audioSource().revision, Recipe: audioRecipeKey(run), Files: make(map[string]string)}
 	// Without inherited descriptors a path can still change while FFmpeg
 	// runs. Leave the marker untrusted if the input no longer matches.
 	if !s.audioSourceTrusted() {

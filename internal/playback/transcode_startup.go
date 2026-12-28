@@ -220,9 +220,10 @@ func (startup TranscodeStartup) StartAttempt(ctx context.Context, opts Transcode
 	session, err := start(ctx, opts)
 	// An ordinary decoder probe without an audio checkpoint keeps its
 	// existing fallback policy, including High 10 rotation verification.
-	if source != nil && session != nil && session.audioCheckpointActive.Load() && session.audioSourceRevision != "" {
-		revision := session.audioSourceRevision
-		source.CompareAndSwap(nil, &revision)
+	if source != nil && session != nil && session.audioCheckpointActive.Load() {
+		if revision := session.audioSource().revision; revision != "" {
+			source.CompareAndSwap(nil, &revision)
+		}
 	}
 	if (source != nil || opts.retryAudioRevision != "") && startupSourceUnverified(err) {
 		return nil, &TranscodeStartupError{Err: err, FailedDevice: opts.HWDevice, RetryUnsafe: true}
@@ -423,7 +424,7 @@ func (startup TranscodeStartup) startWithoutPadding(ctx context.Context, session
 	// This retry waits only for a playlist and cannot verify NVDEC rotation.
 	opts.resetHigh10NVDEC()
 	opts.skipShortAudio = true
-	opts.retryAudioRevision = session.audioSourceRevision
+	opts.retryAudioRevision = session.audioSource().revision
 	if closeErr := session.Close(); closeErr != nil {
 		return nil, &TranscodeStartupError{Err: closeErr, FailedDevice: opts.HWDevice, RetryUnsafe: true}
 	}
@@ -553,7 +554,7 @@ func (s *TranscodeSession) waitForGenerationManifest(ctx context.Context, timeou
 	if startupSourceUnverified(s.waitErr) {
 		return nil, &TranscodeStartupError{Err: s.waitErr, FailedDevice: s.opts.HWDevice, RetryUnsafe: true}
 	}
-	if !s.running && s.audioSourceRevision != "" && s.shortAudioRead.isRetried() &&
+	if !s.running && s.audioSource().revision != "" && s.shortAudioRead.isRetried() &&
 		(errors.Is(err, context.DeadlineExceeded) || errors.Is(err, ErrManifestNotReady)) {
 		return nil, &TranscodeStartupError{Err: err, FailedDevice: s.opts.HWDevice, RetryUnsafe: true}
 	}

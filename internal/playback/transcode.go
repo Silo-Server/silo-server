@@ -478,13 +478,10 @@ type TranscodeSession struct {
 	stderrWriter       *ffmpegStderrWriter
 	// shortAudioRead is the last run's, or nil when it fills no short audio.
 	shortAudioRead *shortAudioRead
-	// unverifiedAudio is immutable after launch. A reconstructed session
-	// cannot vouch for these inherited files, even after a restart.
-	unverifiedAudio map[string]os.FileInfo
-	// Capture the revision before the first probe. A replacement at the
-	// same path must not inherit this session's verified silence.
-	audioSourceRevision string
-	audioSourceLost     atomic.Bool
+	// Publish the movie revision and excluded segments together. A fresh
+	// unbound run may first acquire a verified input on a later seek.
+	audioInput      atomic.Pointer[sessionAudioSource]
+	audioSourceLost atomic.Bool
 	// Once any track needs padding, keep checkpointing even on unpadded retries.
 	audioCheckpointActive atomic.Bool
 	// droppedAudioRead is that of the last run that dropCutShortAudio ended.
@@ -862,7 +859,6 @@ func StartTranscode(ctx context.Context, opts TranscodeOpts) (*TranscodeSession,
 		requestFrontier:        opts.StartSegmentNumber - 1,
 		segmentIncarnation:     uuid.NewString(),
 		segmentAudioRecipe:     audioRecipeKey(opts),
-		audioSourceRevision:    sourceRevision,
 		hwWorkloadDevice:       hwWorkloadDevice,
 		copyPlan:               copyPlan,
 		copyGroups:             copyGroups,
@@ -902,7 +898,9 @@ func StartTranscode(ctx context.Context, opts TranscodeOpts) (*TranscodeSession,
 		s.high10Ready = make(chan struct{})
 		cmd.Stdout = high10FrameWriter{s.high10Frame, sync.OnceFunc(func() { close(s.high10Ready) })}
 	}
-	if s.needsAudioRevision() {
+	input := sessionAudioSource{revision: sourceRevision}
+	input.unboundLocal = sourceRevision == "" && canProbeShortAudio(opts) && !fspath.IsRelayed(opts.InputPath) && audioSourceFD()
+	if input.unboundLocal && !s.freshAudioOutput() {
 		// The mandatory stat and descriptor open share one caller-bound
 		// deadline. Do not spend it on another optional audio probe.
 		var stop context.CancelFunc
@@ -915,9 +913,9 @@ func StartTranscode(ctx context.Context, opts TranscodeOpts) (*TranscodeSession,
 			releaseHWDevice()
 			return nil, err
 		}
-		s.audioSourceRevision = revision
+		input = sessionAudioSource{revision: revision}
 	}
-	if err := s.loadAudioCheckpoint(unpaddedRetry); err != nil {
+	if err := s.loadAudioCheckpoint(&input, unpaddedRetry); err != nil {
 		cancel()
 		releaseHWDevice()
 		return nil, fmt.Errorf("check inherited audio segments: %w", err)
@@ -940,7 +938,7 @@ func StartTranscode(ctx context.Context, opts TranscodeOpts) (*TranscodeSession,
 	if optionalOpen {
 		optionalOpenUntil = startedAt.Add(openBudget)
 	}
-	stdinPipe, err := s.startWithAudioCheckpoint(launchCtx, cmd, opts.InputPath, optionalOpenUntil)
+	stdinPipe, err := s.startWithAudioCheckpoint(launchCtx, cmd, opts.InputPath, input, optionalOpenUntil)
 	if err != nil {
 		processmetrics.Record(processmetrics.Transcode, nil, err, ctx.Err())
 		cancel()
@@ -6709,13 +6707,19 @@ func (s *TranscodeSession) restart(
 	// Validate before stopping a working generation. A planned remux or
 	// a session with an audio checkpoint can retain earlier segments and
 	// must never fill a gap with bytes from a replacement file.
+	input := s.audioSource()
 	validationCtx, cancelValidation := context.WithTimeout(context.WithoutCancel(ctx), restartToneMapValidationTimeout)
 	if s.copyPlan != nil {
 		flight.err = s.copyPlan.checkSource(validationCtx, opts.InputPath)
 	} else if err := validateToneMapSource(validationCtx, opts); err != nil {
 		flight.err = fmt.Errorf("validate tone-map source before restart: %w", err)
-	} else if s.audioSourceRevision != "" {
-		flight.err = checkAudioSource(validationCtx, opts.InputPath, s.audioSourceRevision)
+	} else if input.revision != "" {
+		flight.err = checkAudioSource(validationCtx, opts.InputPath, input.revision)
+	} else if input.unboundLocal {
+		// The fresh run could start unpadded without a revision. A seek
+		// needs one before stopping that run and again at descriptor open.
+		input.revision, flight.err = audioSourceRevision(validationCtx, opts.InputPath)
+		input.unboundLocal = false
 	}
 	cancelValidation()
 	if flight.err != nil {
@@ -6725,7 +6729,7 @@ func (s *TranscodeSession) restart(
 		close(flight.done)
 		return flight.err
 	}
-	opts = resolveShortAudio(context.WithoutCancel(ctx), opts, s.audioSourceRevision)
+	opts = resolveShortAudio(context.WithoutCancel(ctx), opts, input.revision)
 	previousThrottleSeconds := s.StopThrottler()
 	if s.copyGroups != nil && done != nil {
 		// Let the run being replaced set the session's timeline first.
@@ -6889,7 +6893,7 @@ func (s *TranscodeSession) restart(
 	inheritedInit := statEncodedInit(opts)
 	releaseHWDevice = trackEncoder(opts, releaseHWDevice)
 	startedAt := time.Now()
-	stdinPipe, err := s.startWithAudioCheckpoint(ctx, cmd, opts.InputPath, time.Time{})
+	stdinPipe, err := s.startWithAudioCheckpoint(ctx, cmd, opts.InputPath, input, time.Time{})
 	if err != nil {
 		processmetrics.Record(processmetrics.Transcode, nil, err, ctx.Err())
 		cancel()

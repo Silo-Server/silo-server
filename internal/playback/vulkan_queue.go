@@ -110,7 +110,7 @@ func (startup TranscodeStartup) waitVulkan(ctx context.Context, session *Transco
 		}
 		if errors.Is(err, errStartupAudioPending) && !attempt.skipShortAudio && stage.Err() == nil && time.Now().Before(deadline) {
 			attempt.skipShortAudio = true
-			attempt.retryAudioRevision = session.audioSourceRevision
+			attempt.retryAudioRevision = session.audioSource().revision
 		} else if failure.RetryUnsafe || failure.WasRunning || failure.HardwareRetryUsed {
 			return nil, failure
 		} else {

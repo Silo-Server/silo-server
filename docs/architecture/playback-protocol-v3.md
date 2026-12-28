@@ -1387,6 +1387,14 @@ the launch if the revision remains unknown, the file changes before the
 open or the open pool is full. Padding, reconstruction,
 source-bound retries and in-place restarts still require the usual checks.
 
+If a fresh unpadded Linux encode started without a revision, an in-place
+seek checks the movie before stopping the old encoder and verifies the
+descriptor before starting the new one. A revision learned at seek time
+cannot identify the earlier run's segments. After a successful launch,
+the session excludes those files from playback and the checkpoint until
+they are regenerated. A failed launch leaves the earlier run's source
+state intact. Later seeks check the revision the new encoder used.
+
 If the source has no stable local revision, as on a relay, a rebuilt session
 regenerates the segments on demand. A file without a matching record, including
 one written just before a crash, has to be encoded again. These checks also

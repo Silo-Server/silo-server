@@ -698,7 +698,7 @@ func TestPendingAudioRetryRejectsSwappedDirectory(t *testing.T) {
 				t.Fatal("expected a short track with a local revision")
 			}
 			first := fakeStartupSession(t, padded, opts.OutputDir, false, true)
-			first.audioSourceRevision = revision
+			first.audioInput.Store(&sessionAudioSource{revision: revision})
 			first.shortAudioRead = newShortAudioRead(padded, opts.OutputDir)
 			if route == "dropped Vulkan queue" || route == "dropped registered" {
 				first.running = false
@@ -836,7 +836,7 @@ func TestPendingAudioRetryTracksSource(t *testing.T) {
 				t.Fatal("expected a short track with a local revision")
 			}
 			first := fakeStartupSession(t, padded, opts.OutputDir, false, true)
-			first.audioSourceRevision = revision
+			first.audioInput.Store(&sessionAudioSource{revision: revision})
 			first.shortAudioRead = newShortAudioRead(padded, opts.OutputDir)
 			writeRecoverySegmentFile(t, opts.OutputDir, shortAudioRecord, "")
 			producedRun(0, 1, time.Second, 0)(t, opts.OutputDir, time.Now())

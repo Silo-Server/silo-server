@@ -2,6 +2,7 @@ package playback
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"os"
 	"os/exec"
@@ -280,7 +281,7 @@ func checkInitialStatTimeout(t *testing.T, mode string) {
 		}
 	} else {
 		revision, err := stat(ctx, opts.InputPath)
-		if err != nil || revision == "" || s.audioSourceRevision != revision || calls != 2 ||
+		if err != nil || revision == "" || s.audioSource().revision != revision || calls != 2 ||
 			len(s.cmd.ExtraFiles) != 1 || !slices.Contains(s.cmd.Args, "/proc/self/fd/3") {
 			t.Fatalf("expected verified input after mount recovery, got %d checks and %d descriptors", calls, len(s.cmd.ExtraFiles))
 		}
@@ -294,6 +295,103 @@ func checkInitialStatTimeout(t *testing.T, mode string) {
 	}
 }
 
+func TestShortAudioSeekAfterStatTimeout(t *testing.T) {
+	if !audioSourceFD() {
+		t.Skip("requires Linux procfs")
+	}
+	for _, mode := range []string{"restart event", "before seek", "recovered", "unavailable", "busy"} {
+		t.Run(mode, func(t *testing.T) { checkSeekAfterStatTimeout(t, mode) })
+	}
+}
+
+func checkSeekAfterStatTimeout(t *testing.T, mode string) {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
+	defer cancel()
+	opts := shortAudioMovie(ctx, t)
+	opts.AudioTrackIndex = 0
+	stat := currentAudioRevision
+	defer func() { currentAudioRevision = stat }()
+	currentAudioRevision = func(check context.Context, _ string) (string, error) {
+		if mode == "restart event" {
+			<-check.Done()
+		}
+		return "", context.DeadlineExceeded
+	}
+	replacement := filepath.Join(t.TempDir(), "replacement.mkv")
+	makeSoundSource(ctx, t, opts.FFmpegPath, replacement, []soundSpan{{0, 23}})
+	swap := func() {
+		if err := os.Rename(replacement, opts.InputPath); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if mode == "restart event" {
+		opts.FFmpegLogSink = swapAtLaunch{NewSlogFFmpegLogSink(nil, ""), "ffmpeg process restart", swap}
+	}
+	s, err := StartTranscode(ctx, opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = s.Close() }()
+	waitForRun(ctx, t, s)
+	if _, err := s.GetSegment("seg_00000.ts"); err != nil || len(s.cmd.ExtraFiles) != 0 {
+		t.Fatalf("expected segment 0 from an unbound launch: %v", err)
+	}
+	currentAudioRevision = stat
+	switch mode {
+	case "before seek":
+		swap()
+	case "unavailable":
+		if err := os.Remove(opts.InputPath); err != nil {
+			t.Fatal(err)
+		}
+	case "busy":
+		occupyAudioOpens(t)
+	}
+	err = s.Restart(ctx, 12, 6)
+	want := map[string]error{
+		"restart event": errAudioSourceChanged, "unavailable": os.ErrNotExist, "busy": fspath.ErrOpensBusy,
+	}[mode]
+	if want != nil {
+		if !errors.Is(err, want) {
+			t.Fatalf("restart returned %v, want %v", err, want)
+		}
+		if _, err := s.GetSegment("seg_00000.ts"); err != nil {
+			t.Fatalf("refused restart lost the first run's segment: %v", err)
+		}
+		return
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	waitForRun(ctx, t, s)
+	if _, err := s.GetSegment("seg_00006.ts"); err != nil || len(s.cmd.ExtraFiles) != 1 {
+		t.Fatalf("expected a bound run from segment 6: %v", err)
+	}
+	if _, err := s.GetSegment("seg_00000.ts"); !errors.Is(err, ErrSegmentNotFound) {
+		t.Fatalf("reused a segment without a source revision: %v", err)
+	}
+	data, err := s.readOutputFile(shortAudioRecord)
+	var saved audioCheckpoint
+	if err != nil || json.Unmarshal(data, &saved) != nil || saved.SourceRevision == "" ||
+		saved.Files["seg_00000.ts"] != "" || saved.Files["seg_00006.ts"] == "" {
+		t.Fatalf("checkpoint mixed the two runs: %s, %v", data, err)
+	}
+	if mode == "recovered" {
+		swap()
+		if err := s.Restart(ctx, 0, 0); !errors.Is(err, errAudioSourceChanged) {
+			t.Fatalf("later restart lost the recovered revision: %v", err)
+		}
+	} else if err := s.Restart(ctx, 0, 0); err != nil {
+		t.Fatal(err)
+	} else {
+		waitForRun(ctx, t, s)
+		if _, err := s.GetSegment("seg_00000.ts"); err != nil {
+			t.Fatalf("could not regenerate the excluded segment: %v", err)
+		}
+	}
+}
+
 func TestShortAudioInheritedOpenCanceled(t *testing.T) {
 	if !audioSourceFD() {
 		t.Skip("requires Linux procfs")
@@ -302,7 +400,7 @@ func TestShortAudioInheritedOpenCanceled(t *testing.T) {
 	defer cancel()
 	dir := t.TempDir()
 	writeRecoverySegmentFile(t, dir, "seg_00004.ts", "old")
-	s := &TranscodeSession{outputDir: dir, audioSourceRevision: "expected"}
+	s := &TranscodeSession{outputDir: dir}
 	realOpen := openAudioRevision
 	release := make(chan struct{})
 	openAudioRevision = func(string, string) (*os.File, error) {
@@ -315,7 +413,7 @@ func TestShortAudioInheritedOpenCanceled(t *testing.T) {
 		close(release)
 	}()
 	cmd := &exec.Cmd{Args: []string{"ffmpeg", "-i", "movie.mkv"}}
-	_, err := s.bindLaunchAudioSource(ctx, cmd, "movie.mkv", time.Now().Add(-time.Second))
+	_, err := s.bindLaunchAudioSource(ctx, cmd, "movie.mkv", "expected", time.Now().Add(-time.Second))
 	if !errors.Is(err, context.Canceled) || len(cmd.ExtraFiles) != 0 {
 		t.Fatalf("expected cancellation during mandatory open, got %v", err)
 	}
@@ -394,7 +492,7 @@ func TestReconstructRefusedAudioRetryKeepsSegments(t *testing.T) {
 			}
 			start := func(_ context.Context, run TranscodeOpts) (*TranscodeSession, error) {
 				s := fakeStartupSession(t, run, opts.OutputDir, false, false)
-				s.audioSourceRevision = revision
+				s.audioInput.Store(&sessionAudioSource{revision: revision})
 				s.audioCheckpointActive.Store(true)
 				s.saveAudioCheckpoint(run, nil)
 				// The movie can disappear before validation, or between
