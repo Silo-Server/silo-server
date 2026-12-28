@@ -610,8 +610,8 @@ func TestRecapConsentIsCheckedAtEverySendDB(t *testing.T) {
 		w.sem <- struct{}{}
 		request(t, w, s)
 		// Consent must be read after the wait, so turn the library off only once
-		// the run is waiting for the slot.
-		recapWait(t, "the run to wait for the slot", func() bool { return w.slots.Waiting() == 1 })
+		// the digests of both episodes are waiting for the slot.
+		recapWait(t, "both digests to wait for the slot", func() bool { return w.slots.Waiting() == 2 })
 		w.setLibrary(s.library, false)
 		<-w.sem
 		requireStopped(t, w, s, 0)
