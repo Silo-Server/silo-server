@@ -215,7 +215,9 @@ func (r *shortAudioRead) publishSegments() {
 // excluded revisions across seeks, even if the next run uses one input.
 func (s *TranscodeSession) loadAudioCheckpoint(input *sessionAudioSource, unpaddedRetry bool) error {
 	data, err := s.readOutputFile(shortAudioRecord)
-	if errors.Is(err, os.ErrNotExist) && !unpaddedRetry && !fillsShortAudio(s.opts) {
+	checkAudio := !errors.Is(err, os.ErrNotExist) || unpaddedRetry || fillsShortAudio(s.opts)
+	checkCues := input.revision != "" && subtitleRenditionActive(s.opts)
+	if !checkAudio && !checkCues {
 		return nil
 	}
 	// Without a stable local revision (including relays), regenerate
@@ -225,10 +227,28 @@ func (s *TranscodeSession) loadAudioCheckpoint(input *sessionAudioSource, unpadd
 		input.revision == "" || saved.SourceRevision != input.revision {
 		saved = audioCheckpoint{}
 	}
-	return input.excludeSegments(s.outputDir, saved.Files)
+	// A cached video bypasses seek recovery. When its subtitle timeline
+	// could not be restored, only regenerating the video will produce the
+	// missing cues. Keep earlier segments covered by a matching span.
+	err = input.excludeSegments(s.outputDir, func(number int, info os.FileInfo) bool {
+		if checkAudio {
+			revision, _, ok := fspath.FileRevision(nil, info)
+			if !ok || saved.Files[info.Name()] != revision {
+				return false
+			}
+		}
+		return !checkCues || slices.ContainsFunc(s.subtitleSpans, func(span subtitleCueSpan) bool {
+			return span.start <= number && number <= span.end
+		})
+	})
+	if !checkAudio && len(input.unverified) == 0 {
+		// A fresh rendition still allows the optional path fallback.
+		input.unverified = nil
+	}
+	return err
 }
 
-func (input *sessionAudioSource) excludeSegments(dir string, verified map[string]string) error {
+func (input *sessionAudioSource) excludeSegments(dir string, verified func(int, os.FileInfo) bool) error {
 	entries, err := os.ReadDir(dir)
 	if err != nil {
 		return err
@@ -236,7 +256,8 @@ func (input *sessionAudioSource) excludeSegments(dir string, verified map[string
 	input.unverified = make(map[string]os.FileInfo)
 	for _, entry := range entries {
 		name := entry.Name()
-		if _, err := ParseSegmentNumber(name); err != nil {
+		number, err := ParseSegmentNumber(name)
+		if err != nil {
 			continue
 		}
 		info, err := entry.Info()
@@ -246,7 +267,7 @@ func (input *sessionAudioSource) excludeSegments(dir string, verified map[string
 		if err != nil {
 			return err
 		}
-		if revision, _, ok := fspath.FileRevision(nil, info); !ok || verified[name] != revision {
+		if verified == nil || !verified(number, info) {
 			input.unverified[name] = info
 		}
 	}

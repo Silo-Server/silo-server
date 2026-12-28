@@ -272,7 +272,7 @@ func (s *TranscodeSession) saveSubtitleSpans() {
 	s.subtitleRecordMu.Lock()
 	defer s.subtitleRecordMu.Unlock()
 	s.mu.Lock()
-	if s.outputRemoved {
+	if s.closing {
 		s.mu.Unlock()
 		return
 	}

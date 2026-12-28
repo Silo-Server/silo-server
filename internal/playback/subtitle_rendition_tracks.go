@@ -350,7 +350,6 @@ func (s *TranscodeSession) subtitleTrackSegmentVTT(ctx context.Context, number u
 	originDeadline := started.Add(subtitleSegmentProductionWait)
 	poll := subtitleCuePollInterval
 	for {
-		unbound := s.audioSource().unboundLocal
 		span, found, originPending, waitable, restarting := s.onDemandSegmentSpan(segNum)
 		waitable = waitable || s.plannedSegmentRestartable(segNum)
 		if restarting || s.copyPlan != nil {
@@ -365,7 +364,7 @@ func (s *TranscodeSession) subtitleTrackSegmentVTT(ctx context.Context, number u
 			window.restartGrid = s.segmentNeedsRestart(opts, span, segNum)
 			if window.observed || !originPending || !time.Now().Before(originDeadline) {
 				doc, err := onDemandSegmentDocument(ctx, opts, number, segNum, span, window)
-				if unbound && !s.audioSource().unboundLocal {
+				if !s.ownsSubtitleSpan(span.file) {
 					continue
 				}
 				return doc, err

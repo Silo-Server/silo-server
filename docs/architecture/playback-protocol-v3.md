@@ -2488,8 +2488,8 @@ document it would keep. That holds after FFmpeg has exited too, since the
 segment's video request restarts it there, unless the session is closing. Subtitle
 segments never return `503` and never trigger a seek restart. Each seek restart
 writes a new cue file and keeps earlier cues for the same source. On
-FFmpeg's own playlist a generation keeps the
-segment durations its playlist listed, which the next generation's playlist
+FFmpeg's own playlist a generation keeps the segment durations its
+playlist listed, which the next generation's playlist
 replaces. The output directory records each generation's cue file, the
 segments it finished, and those durations (`subtitle_spans.json`), so a session
 rebuilt from its recipe on the same directory can reuse earlier cues. It
@@ -2497,9 +2497,17 @@ reserves all recorded filenames even when it discards a generation.
 An encode with a local source revision requires the same revision in the
 record. A Linux run that let FFmpeg open the path itself keeps its cues
 only for that run. A successful verified restart drops its timing and cues,
-including for subtitle requests still reading the old timeline. An earlier
-segment without a matching span gets an empty WebVTT document until video
-playback regenerates it. Bitmap tracks keep their sidecar or burn-in routes.
+including for subtitle requests still reading the old timeline.
+
+On a local encode with a source revision, a cached video segment needs
+a matching subtitle span even when the audio required no checkpoint.
+The server leaves the files in place. A backward video request regenerates
+the segment and cues together if the span is missing. Until then the
+subtitle request returns an empty WebVTT document. Closing a session
+retires its spans and waits for any record write already in progress.
+A late timestamp probe cannot overwrite a rebuilt session's record or
+return cues from the closed session. Bitmap tracks keep their sidecar
+or burn-in routes.
 
 The rendition is part of the stream's recipe. Turning subtitles on or
 choosing another track therefore starts a new HLS generation at the current

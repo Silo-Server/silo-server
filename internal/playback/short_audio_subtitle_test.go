@@ -3,6 +3,7 @@ package playback
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
@@ -79,6 +80,7 @@ func TestShortAudioSubtitleSpans(t *testing.T) {
 		{"verified seek", "same", false},
 		{"verified rebuild", "same", true},
 		{"changed rebuild", "changed", true},
+		{"legacy rebuild", "legacy", true},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			checkSubtitleSpanSource(t, test.source, test.rebuild)
@@ -125,6 +127,17 @@ func checkSubtitleSpanSource(t *testing.T, source string, rebuild bool) {
 	defer func() { _ = s.CloseProcess() }()
 	waitForRun(ctx, t, s)
 	checkRenditionLine(ctx, t, s, oldLine)
+	// Hold the original inode so its number cannot be recycled on a seek.
+	segment := filepath.Join(opts.OutputDir, "seg_00001.ts")
+	original, err := os.Open(segment)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = original.Close() }()
+	before, err := original.Stat()
+	if err != nil {
+		t.Fatal(err)
+	}
 	if source == "busy" {
 		restoreMovie(t, dir)
 	} else if source != "same" {
@@ -136,6 +149,21 @@ func checkSubtitleSpanSource(t *testing.T, source string, rebuild bool) {
 		if err := s.CloseProcess(); err != nil {
 			t.Fatal(err)
 		}
+		if source == "legacy" {
+			var record subtitleSpanRecord
+			data, err := s.readOutputFile(subtitleSpanRecordName)
+			if err != nil || json.Unmarshal(data, &record) != nil || record.SourceRevision == "" {
+				t.Fatalf("missing original span revision: %v", err)
+			}
+			record.SourceRevision = ""
+			data, err = json.Marshal(record)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := writeFileAtomic(opts.OutputDir, subtitleSpanRecordName, data); err != nil {
+				t.Fatal(err)
+			}
+		}
 		opts.Reconstructed, opts.StartSegmentNumber, opts.SeekSeconds = true, 3, 6
 	}
 	retry := func() (*TranscodeSession, error) {
@@ -146,6 +174,10 @@ func checkSubtitleSpanSource(t *testing.T, source string, rebuild bool) {
 		return s, err
 	}
 	if source != "same" {
+		saved, err := s.readOutputFile(subtitleSpanRecordName)
+		if err != nil {
+			t.Fatal(err)
+		}
 		release := occupyAudioOpens(t)
 		refused, err := retry()
 		release()
@@ -155,7 +187,19 @@ func checkSubtitleSpanSource(t *testing.T, source string, rebuild bool) {
 		if !errors.Is(err, fspath.ErrOpensBusy) {
 			t.Fatalf("expected a refused launch, got %v", err)
 		}
-		checkRenditionLine(ctx, t, s, oldLine)
+		if rebuild {
+			if data, err := s.readOutputFile(subtitleSpanRecordName); err != nil || !bytes.Equal(data, saved) {
+				t.Fatalf("refusal changed the earlier subtitle record: %v", err)
+			}
+			if data, err := s.readOutputFile(s.Opts().subtitleCueFile); err != nil || !bytes.Contains(data, []byte(oldLine)) {
+				t.Fatalf("refusal lost the earlier cue: %v", err)
+			}
+		} else {
+			checkRenditionLine(ctx, t, s, oldLine)
+		}
+		if info, err := os.Stat(segment); err != nil || !os.SameFile(before, info) {
+			t.Fatalf("refusal lost earlier video: %v", err)
+		}
 	}
 	next, err := retry()
 	if err != nil {
@@ -166,15 +210,18 @@ func checkSubtitleSpanSource(t *testing.T, source string, rebuild bool) {
 	if _, err := next.GetSegment("seg_00003.ts"); err != nil {
 		t.Fatal(err)
 	}
-	if source == "same" {
-		checkRenditionLine(ctx, t, next, oldLine)
-		return
+	if source != "same" {
+		checkRenditionLine(ctx, t, next, "")
+	} else {
+		newLine = oldLine
 	}
-	checkRenditionLine(ctx, t, next, "")
-	if err := next.Restart(ctx, 0, 0); err != nil {
+	if _, err := fetchSegment(ctx, next, 1, next.RestartSegmentSince); err != nil {
 		t.Fatal(err)
 	}
 	waitForRun(ctx, t, next)
+	if info, err := os.Stat(segment); err != nil || os.SameFile(before, info) != (source == "same") {
+		t.Errorf("unexpected reuse of video on backward recovery for %s: %v", source, err)
+	}
 	checkRenditionLine(ctx, t, next, newLine)
 }
 
@@ -182,6 +229,12 @@ func TestShortAudioSubtitleReadAcrossRebind(t *testing.T) {
 	if !audioSourceFD() {
 		t.Skip("requires Linux procfs")
 	}
+	t.Run("seek", func(t *testing.T) { checkSubtitleReadAcrossRebind(t, false) })
+	t.Run("rebuild", func(t *testing.T) { checkSubtitleReadAcrossRebind(t, true) })
+}
+
+func checkSubtitleReadAcrossRebind(t *testing.T, rebuild bool) {
+	t.Helper()
 	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
 	defer cancel()
 	ffmpeg, probe := realFFmpeg(t)
@@ -238,7 +291,25 @@ exec "$REAL_PROBE" "$@"
 	if err := os.Rename(replacement, opts.InputPath); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.Restart(ctx, 6, 3); err != nil {
+	var record []byte
+	if rebuild {
+		if err := s.CloseProcess(); err != nil {
+			t.Fatal(err)
+		}
+		opts.Reconstructed, opts.StartSegmentNumber, opts.SeekSeconds = true, 3, 6
+		// The replacement probes the movie normally. Only the old
+		// generation's timestamp read stays paused.
+		opts.FFmpegPath = ffmpeg
+		next, err := StartReconstructTranscode(ctx, &AutoTranscodePipeline{base: opts}, TranscodeStartup{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() { _ = next.Close() }()
+		record, err = next.readOutputFile(subtitleSpanRecordName)
+		if err != nil {
+			t.Fatal(err)
+		}
+	} else if err := s.Restart(ctx, 6, 3); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.Remove(started); err != nil {
@@ -247,10 +318,15 @@ exec "$REAL_PROBE" "$@"
 	select {
 	case data := <-doc:
 		if !bytes.HasPrefix(data, []byte("WEBVTT")) || bytes.Contains(data, []byte("-->")) {
-			t.Fatalf("expected an empty document after a rebind, got %q", data)
+			t.Errorf("expected an empty document after a rebind, got %q", data)
 		}
 	case <-ctx.Done():
 		t.Fatal("subtitle request did not finish")
+	}
+	if rebuild {
+		if data, err := s.readOutputFile(subtitleSpanRecordName); err != nil || !bytes.Equal(data, record) {
+			t.Errorf("late origin read overwrote the new session's subtitle record: %v", err)
+		}
 	}
 }
 
