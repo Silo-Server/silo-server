@@ -32496,6 +32496,24 @@
       "value": "\u200F\u202EView all\u202C"
     }
   ],
+  "web.admin.common.setupBanner.action": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EFinish setup\u202C"
+    }
+  ],
+  "web.admin.common.setupBanner.description": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESilo won’t look up intro and credits skip times online until setup is complete.\u202C"
+    }
+  ],
+  "web.admin.common.setupBanner.title": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESetup isn’t finished\u202C"
+    }
+  ],
   "web.admin.common.subtitleAppearanceDialog.createsOverride": [
     {
       "type": 0,
@@ -74440,6 +74458,44 @@
       "value": "\u200F\u202EUsed by Text model. Supports chat only, not speech or embeddings.\u202C"
     }
   ],
+  "web.admin.settings.ai.companionModel.description": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EUsed for recaps and answers. Defaults to the text model.\u202C"
+    }
+  ],
+  "web.admin.settings.ai.companionModel.shared": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EText model (\u202C"
+    },
+    {
+      "type": 1,
+      "value": "model"
+    },
+    {
+      "type": 0,
+      "value": "\u202E)\u202C"
+    }
+  ],
+  "web.admin.settings.ai.companionModel.test": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ETest model\u202C"
+    }
+  ],
+  "web.admin.settings.ai.companionModel.testing": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ETesting model...\u202C"
+    }
+  ],
+  "web.admin.settings.ai.companionModel.title": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EWatch Companion model\u202C"
+    }
+  ],
   "web.admin.settings.ai.embeddingProvider.connect": [
     {
       "type": 0,
@@ -89290,6 +89346,18 @@
     {
       "type": 0,
       "value": "\u200F\u202ESomeone else changed this. Check the settings and try again.\u202C"
+    }
+  ],
+  "web.admin.settings.requests.system.importExisting": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EImport existing settings\u202C"
+    }
+  ],
+  "web.admin.settings.requests.system.importExistingHelp": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ECopies Silo’s enabled servers for this plugin, including their API keys, and compatible routing rules in use without changing the originals.\u202C"
     }
   ],
   "web.admin.settings.requests.system.label": [
@@ -108971,6 +109039,18 @@
     {
       "type": 1,
       "value": "value"
+    }
+  ],
+  "web.admin.tv.live.activity.startBuffer": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EBuffer at start\u202C"
+    }
+  ],
+  "web.admin.tv.live.activity.startup": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ETime to start\u202C"
     }
   ],
   "web.admin.tv.live.activity.title": [
@@ -189738,6 +189818,66 @@
       "value": "\u200F\u202ECreate the admin account\u202C"
     }
   ],
+  "web.setup.choices.finish": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EFinish setup\u202C"
+    }
+  ],
+  "web.setup.choices.lede": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EYou can change any of these later in Admin.\u202C"
+    }
+  ],
+  "web.setup.choices.loadFailed": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ECouldn’t load the server’s settings.\u202C"
+    }
+  ],
+  "web.setup.choices.onlineDescription": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESilo looks up when intros, recaps and credits start and end. It sends movie and show IDs, not file names, to online services such as TheIntroDB.\u202C"
+    }
+  ],
+  "web.setup.choices.onlineLabel": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESkip intros and credits\u202C"
+    }
+  ],
+  "web.setup.choices.pushDescription": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESends notifications to the iOS and Android apps through Silo’s relay.\u202C"
+    }
+  ],
+  "web.setup.choices.pushLabel": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EMobile notifications\u202C"
+    }
+  ],
+  "web.setup.choices.reload": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ELoad the latest settings\u202C"
+    }
+  ],
+  "web.setup.choices.saveFailed": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ECouldn’t save your choices.\u202C"
+    }
+  ],
+  "web.setup.choices.title": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EA few choices\u202C"
+    }
+  ],
   "web.setup.connect.addressDescription": [
     {
       "type": 0,
@@ -190252,6 +190392,250 @@
       "value": "\u200F\u202EAdd your media\u202C"
     }
   ],
+  "web.setup.media.add": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "\u200F\u202EAdd \u202C"
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "\u202E library\u202C"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "\u200F\u202EAdd \u202C"
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "\u202E libraries\u202C"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.setup.media.addFailed": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ECouldn’t add this library.\u202C"
+    }
+  ],
+  "web.setup.media.addFolders": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EAdd folders\u202C"
+    }
+  ],
+  "web.setup.media.adding": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EAdding…\u202C"
+    }
+  ],
+  "web.setup.media.checkAgain": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ECheck again\u202C"
+    }
+  ],
+  "web.setup.media.emptyBody": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EIf your files are right in this folder, use it as it is. If you expected folders here, check the MEDIA_ROOT path in your .env file.\u202C"
+    }
+  ],
+  "web.setup.media.emptyTitle": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ENo folders in \u202C"
+    },
+    {
+      "type": 1,
+      "value": "path"
+    }
+  ],
+  "web.setup.media.folderUnreadable": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESilo can’t read this folder. Check that the account it runs as (PUID and PGID) has access.\u202C"
+    }
+  ],
+  "web.setup.media.foldersHint": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EA library can have as many folders as you like, on any drive.\u202C"
+    }
+  ],
+  "web.setup.media.language": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ETitles and descriptions in\u202C"
+    }
+  ],
+  "web.setup.media.languageHint": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EScanning starts as soon as you add a library. Changing this later means fetching everything again.\u202C"
+    }
+  ],
+  "web.setup.media.later": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EAdd media later\u202C"
+    }
+  ],
+  "web.setup.media.librariesFailed": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ECouldn’t load your libraries.\u202C"
+    }
+  ],
+  "web.setup.media.librariesLede": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ECreate a library for each kind of media. Silo only reads your files and never changes, moves, or deletes them.\u202C"
+    }
+  ],
+  "web.setup.media.loadFailed": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ECouldn’t read the folders on this server.\u202C"
+    }
+  ],
+  "web.setup.media.metadataMissing": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ELibraries you add now may have no posters or descriptions at first because the plugins that find them aren’t installed yet. Silo downloads those plugins the first time it starts, which needs an internet connection.\u202C"
+    }
+  ],
+  "web.setup.media.missingBody": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EIf Silo runs in Docker, set MEDIA_ROOT in your .env file to the folder on your server that holds your media, then recreate the container. If your media is mounted somewhere else, choose that folder.\u202C"
+    }
+  ],
+  "web.setup.media.missingTitle": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ENo media folder found\u202C"
+    }
+  ],
+  "web.setup.media.overlaps": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EThis overlaps with \u202C"
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": "\u202E. Choose one of them.\u202C"
+    }
+  ],
+  "web.setup.media.restart": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ERestart Silo\u202C"
+    }
+  ],
+  "web.setup.media.storageLocal": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EPosters and artwork are saved on this server. \u202C"
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "\u202EUse S3 instead\u202C"
+        }
+      ]
+    }
+  ],
+  "web.setup.media.storageRestartBody": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ELibraries can be added after the restart, so their artwork goes to the right place.\u202C"
+    }
+  ],
+  "web.setup.media.storageRestartTitle": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ERestart Silo to use your new storage\u202C"
+    }
+  ],
+  "web.setup.media.storageS3": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EPosters and artwork are saved in your S3 storage.\u202C"
+    }
+  ],
+  "web.setup.media.storageUnknown": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ECouldn’t check where artwork will be saved, so libraries can’t be added yet.\u202C"
+    }
+  ],
+  "web.setup.media.title": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EAdd your media\u202C"
+    }
+  ],
+  "web.setup.media.typeRequired": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EChoose a library type.\u202C"
+    }
+  ],
+  "web.setup.media.unreadableBody": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESet PUID and PGID in your .env file to an account that can read your media, then recreate the container.\u202C"
+    }
+  ],
+  "web.setup.media.unreadableTitle": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESilo can’t read \u202C"
+    },
+    {
+      "type": 1,
+      "value": "path"
+    }
+  ],
+  "web.setup.media.useRoot": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EUse \u202C"
+    },
+    {
+      "type": 1,
+      "value": "path"
+    }
+  ],
   "web.setup.playback.allow4kDescription": [
     {
       "type": 0,
@@ -190430,6 +190814,30 @@
       "value": "\u200F\u202EVideo transcoding\u202C"
     }
   ],
+  "web.setup.progress.account": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EAccount\u202C"
+    }
+  ],
+  "web.setup.progress.choices": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EChoices\u202C"
+    }
+  ],
+  "web.setup.progress.label": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESetup progress\u202C"
+    }
+  ],
+  "web.setup.progress.media": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EMedia\u202C"
+    }
+  ],
   "web.setup.rail.account": [
     {
       "type": 0,
@@ -190488,6 +190896,216 @@
     {
       "type": 0,
       "value": "\u200F\u202ESubtitles\u202C"
+    }
+  ],
+  "web.setup.ready.addLibrary": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EAdd a library\u202C"
+    }
+  ],
+  "web.setup.ready.copied": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EAddress copied\u202C"
+    }
+  ],
+  "web.setup.ready.copyAddress": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ECopy address\u202C"
+    }
+  ],
+  "web.setup.ready.deviceBody": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EInstall the Silo app, enter this address, and sign in with the account you just created.\u202C"
+    }
+  ],
+  "web.setup.ready.deviceLocalhost": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EYou’re on the server itself, so this browser’s address won’t work on other devices. In the app, use the server’s IP address on your network with port \u202C"
+    },
+    {
+      "type": 1,
+      "value": "port"
+    },
+    {
+      "type": 0,
+      "value": "\u202E.\u202C"
+    }
+  ],
+  "web.setup.ready.deviceTitle": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EWatch on your phone, tablet or TV\u202C"
+    }
+  ],
+  "web.setup.ready.goHome": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EGo to Home\u202C"
+    }
+  ],
+  "web.setup.ready.ledeDone": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EYour media is in. Time to watch something.\u202C"
+    }
+  ],
+  "web.setup.ready.ledeNoLibraries": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EAll that’s missing is something to watch. Add a library when your media is ready.\u202C"
+    }
+  ],
+  "web.setup.ready.ledeNothingFound": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESilo hasn’t found any titles yet. Check your libraries below.\u202C"
+    }
+  ],
+  "web.setup.ready.ledeScanning": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESilo is scanning your media. You can start watching as soon as titles appear.\u202C"
+    }
+  ],
+  "web.setup.ready.librariesTitle": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EYour libraries\u202C"
+    }
+  ],
+  "web.setup.ready.nextDownloads": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EAllow downloads\u202C"
+    }
+  ],
+  "web.setup.ready.nextDownloadsDetail": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESave movies and shows to watch offline\u202C"
+    }
+  ],
+  "web.setup.ready.nextGraphics": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EUse your graphics card\u202C"
+    }
+  ],
+  "web.setup.ready.nextGraphicsDetail": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESilo didn’t find one, so it converts video on the processor\u202C"
+    }
+  ],
+  "web.setup.ready.nextHistory": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EBring your watch history\u202C"
+    }
+  ],
+  "web.setup.ready.nextHistoryDetail": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EFrom Plex, Jellyfin or Emby\u202C"
+    }
+  ],
+  "web.setup.ready.nextInvite": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EInvite people\u202C"
+    }
+  ],
+  "web.setup.ready.nextInviteDetail": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EGive everyone their own account\u202C"
+    }
+  ],
+  "web.setup.ready.nextRemote": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EWatch away from home\u202C"
+    }
+  ],
+  "web.setup.ready.nextRemoteDetail": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESet the address people use outside your network\u202C"
+    }
+  ],
+  "web.setup.ready.nextSubtitles": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EFind missing subtitles\u202C"
+    }
+  ],
+  "web.setup.ready.nextSubtitlesDetail": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EConnect OpenSubtitles, SubDL or SubSource\u202C"
+    }
+  ],
+  "web.setup.ready.nextTitle": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EWhen you’re ready\u202C"
+    }
+  ],
+  "web.setup.ready.scanDone": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EScanned\u202C"
+    }
+  ],
+  "web.setup.ready.scanNone": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ENot scanned yet\u202C"
+    }
+  ],
+  "web.setup.ready.scanNow": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EScan now\u202C"
+    }
+  ],
+  "web.setup.ready.scanPercent": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EScanning, \u202C"
+    },
+    {
+      "type": 1,
+      "value": "percent"
+    }
+  ],
+  "web.setup.ready.scanQueued": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EWaiting to scan\u202C"
+    }
+  ],
+  "web.setup.ready.scanRunning": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EScanning…\u202C"
+    }
+  ],
+  "web.setup.ready.waitingForPosters": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EPosters appear here as Silo finds your titles.\u202C"
+    }
+  ],
+  "web.setup.ready.watch": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EStart watching\u202C"
     }
   ],
   "web.setup.server.footnote": [
