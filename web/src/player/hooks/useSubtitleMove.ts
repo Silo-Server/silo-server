@@ -1,23 +1,36 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from "react";
-import { useSubtitlePlaceDraft, type SavePlace } from "@/hooks/useSubtitlePlaceDraft";
-import type { SubtitleAppearance } from "@/lib/subtitleAppearance";
+import type { Translate } from "@/i18n";
+import { useSubtitlePlaceDraft, type SavePosition } from "@/hooks/useSubtitlePlaceDraft";
 import {
-  DEFAULT_SUBTITLE_PLACE,
-  moveSubtitlePlace,
+  drawnSubtitleAt,
   nudgeSubtitlePlace,
-  subtitlePlaceOf,
+  subtitlePlaceAt,
+  UNMOVED,
+  type DrawnSubtitle,
   type SubtitleMoveDirection,
   type SubtitlePlace,
+  type SubtitlePreset,
 } from "@/lib/subtitlePosition";
 
 /** Why the text on screen can't be moved right now. */
 export type SubtitleMoveBlock = "track" | "output" | null;
 
-/** What the subtitle menu's Position row needs. */
+export function moveBlockedText(t: Translate, blocked: NonNullable<SubtitleMoveBlock>): string {
+  return blocked === "track"
+    ? t("web.subtitles.move.unavailableTrack")
+    : t("web.subtitles.move.unavailableOutput");
+}
+
+/** What the subtitle menu's position controls need. */
 export interface SubtitleMoveRow {
+  position: SubtitlePreset;
+  /** Where the subtitles on screen were moved to; a fixed track is never moved. */
   place: SubtitlePlace;
-  /** Where the text is drawn while no height is chosen. */
-  measured: number | undefined;
+  /** Where the text is drawn, once that is known. */
+  drawn: DrawnSubtitle | undefined;
+  pickPreset: (position: SubtitlePreset) => void;
+  /** Whether the server stores a place, so moving is offered at all. */
+  canMove: boolean;
   blocked: SubtitleMoveBlock;
   /** Starts moving; focus returns to the element when it ends. */
   begin: (returnFocus: HTMLElement | null) => void;
@@ -60,7 +73,8 @@ function useOutputElsewhere(videoRef: RefObject<HTMLVideoElement | null>): boole
  * moved, and keeps the place until it is saved.
  */
 export function useSubtitleMove({
-  appearance,
+  position: savedPosition,
+  place: savedPlace,
   canMove,
   save,
   videoRef,
@@ -73,10 +87,12 @@ export function useSubtitleMove({
   setMoving,
   onDone,
 }: {
-  appearance: SubtitleAppearance;
+  position: SubtitlePreset;
+  /** Where this browser moved the text to. */
+  place: SubtitlePlace;
   /** Whether the server stores a free position. */
   canMove: boolean;
-  save: SavePlace;
+  save: SavePosition;
   videoRef: RefObject<HTMLVideoElement | null>;
   subtitlesOn: boolean;
   /** A bitmap, styled or burned-in track. */
@@ -91,15 +107,19 @@ export function useSubtitleMove({
   /** Brings the controls back, so focus has somewhere to return to. */
   onDone: () => void;
 }) {
-  const saved = useMemo(() => subtitlePlaceOf(appearance), [appearance]);
-  const { place, move, flush } = useSubtitlePlaceDraft(saved, save);
+  const saved = useMemo(
+    () => ({ position: savedPosition, place: savedPlace }),
+    [savedPosition, savedPlace],
+  );
+  const { position, place, move, pickPreset, flush } = useSubtitlePlaceDraft(saved, save);
   const outputElsewhere = useOutputElsewhere(videoRef);
-  const [drawnHeight, setMeasured] = useState<number>();
+  const [measured, setMeasured] = useState<DrawnSubtitle>();
 
   const blocked: SubtitleMoveBlock =
     captionsElsewhere || outputElsewhere ? "output" : fixedTrack ? "track" : null;
   // The overlay last measured a text that could be moved, not the one on now.
-  const measured = blocked === null ? drawnHeight : undefined;
+  const drawnOnScreen = blocked === null ? measured : undefined;
+  const drawn = drawnOnScreen ?? drawnSubtitleAt(position);
   const offered = foreground && canMove && subtitlesOn;
   const lost = !offered || blocked !== null || interrupted;
 
@@ -137,9 +157,10 @@ export function useSubtitleMove({
     wasMovingRef.current = moving;
   }, [moving]);
 
-  const resetPlace = () => move(DEFAULT_SUBTITLE_PLACE);
+  const resetPlace = () => move(UNMOVED);
 
   return {
+    position,
     place,
     moving: moving && !lost,
     /** Just done: a press that was meant for the bar may still come. */
@@ -148,17 +169,32 @@ export function useSubtitleMove({
       setSettling(true);
       end();
     },
-    measured,
-    /** Reports the height the text is drawn at while none is chosen. */
+    drawn,
+    /** Whether to keep `setMeasured` told of where the text is drawn. */
+    measuring: offered && blocked === null,
     setMeasured,
-    nudge: (direction: SubtitleMoveDirection) =>
-      move(nudgeSubtitlePlace(place, direction, measured)),
+    nudge: (direction: SubtitleMoveDirection) => {
+      const next = nudgeSubtitlePlace(place, direction, drawn);
+      if (next) move(next);
+    },
     /** Without `y` the height stays as it is, chosen or not. */
-    moveTo: (x: number, y?: number) => move(moveSubtitlePlace(place, x, y)),
+    moveTo: (x: number, y = place.positionY) => move(subtitlePlaceAt(x, y)),
+    move,
     resetPlace,
-    row: offered
-      ? ({ place, measured, blocked, begin, reset: resetPlace } satisfies SubtitleMoveRow)
-      : undefined,
+    row:
+      foreground && subtitlesOn
+        ? ({
+            position,
+            place: fixedTrack ? UNMOVED : place,
+            drawn: drawnOnScreen,
+            // Subtitles that follow only the preset leave the text's place be.
+            pickPreset: (next) => pickPreset(next, { keepPlace: fixedTrack }),
+            canMove,
+            blocked,
+            begin,
+            reset: resetPlace,
+          } satisfies SubtitleMoveRow)
+        : undefined,
   };
 }
 

@@ -2,7 +2,6 @@ import { useEffect, useMemo, useState, type CSSProperties, type RefObject } from
 import { computeSubtitleFontScale, computeSubtitlePositionStyle } from "@/lib/subtitleAppearance";
 import type { SubtitleAppearance } from "@/lib/subtitleAppearance";
 import type { VideoFitMode } from "../types";
-import { useElementSize } from "./useElementSize";
 import { computeCoverCrop, NO_COVER_CROP, type CoverCrop } from "../utils/assFillMargins";
 
 export interface SubtitleLayout {
@@ -30,8 +29,18 @@ export function useSubtitleLayout(
   position: SubtitleAppearance["position"],
   videoFit: VideoFitMode = "contain",
 ): SubtitleLayout {
-  const { width, height } = useElementSize(containerRef);
+  const [playerSize, setPlayerSize] = useState<{ w: number; h: number }>({ w: 0, h: 0 });
   const [videoAspect, setVideoAspect] = useState(0);
+
+  useEffect(() => {
+    const el = containerRef.current;
+    if (!el) return;
+    const update = () => setPlayerSize({ w: el.clientWidth, h: el.clientHeight });
+    update();
+    const ro = new ResizeObserver(update);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [containerRef]);
 
   useEffect(() => {
     const video = videoRef.current;
@@ -52,12 +61,20 @@ export function useSubtitleLayout(
 
   return useMemo(
     () => ({
-      positionStyle: computeSubtitlePositionStyle(position, width, height, videoAspect, videoFit),
-      fontScale: computeSubtitleFontScale(width, height, videoFit),
+      positionStyle: computeSubtitlePositionStyle(
+        position,
+        playerSize.w,
+        playerSize.h,
+        videoAspect,
+        videoFit,
+      ),
+      fontScale: computeSubtitleFontScale(playerSize.w, playerSize.h, videoFit),
       coverCrop:
-        videoFit === "cover" ? computeCoverCrop(width, height, videoAspect) : NO_COVER_CROP,
+        videoFit === "cover"
+          ? computeCoverCrop(playerSize.w, playerSize.h, videoAspect)
+          : NO_COVER_CROP,
       videoAspect,
     }),
-    [position, width, height, videoAspect, videoFit],
+    [position, playerSize.w, playerSize.h, videoAspect, videoFit],
   );
 }

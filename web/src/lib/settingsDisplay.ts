@@ -1,5 +1,6 @@
 import {
   SETTING_DEFINITIONS,
+  SETTING_KEYS,
   type SettingDefinition,
   type SettingKey,
 } from "@/lib/settingsContract";
@@ -7,6 +8,7 @@ import { formatBitrateKbps } from "@/lib/bitrateOptions";
 import { languageOptionsFor, languagePickerValue, type SettingOption } from "@/lib/languageOptions";
 import { t } from "@/i18n";
 import { settingOptionLabel, settingUnsetLabel } from "@/lib/settingsText";
+import { isMoved, movedPlaceText, parseSubtitlePlace } from "@/lib/subtitlePosition";
 
 /**
  * Display helpers over the generated settings contract.
@@ -101,6 +103,10 @@ export function formatSettingValue(key: string, value: string | null | undefined
   const definition = getSettingDefinition(key);
   if (!definition) {
     return value ?? t("web.settings.value.unset");
+  }
+  if (key === SETTING_KEYS.PLAYER_SUBTITLE_PLACE) {
+    const place = parseSubtitlePlace(value);
+    return isMoved(place) ? movedPlaceText(t, place) : t("web.settings.value.usingFallback");
   }
   if (controlKindFor(definition) === "switch") {
     return value === "true" ? t("web.settings.value.enabled") : t("web.settings.value.disabled");

@@ -7,6 +7,7 @@ import {
 } from "@/api/client";
 import { adminAuthorityScope } from "@/api/v2/adminAuthority";
 import { v2 } from "@/api/v2/request";
+import type { SettingIdentity, SettingSource } from "@/hooks/queries/settingValues";
 import type { SettingKey } from "@/lib/settingsContract";
 
 // The settings page and the player edit the same documents. Keep each one's
@@ -47,16 +48,22 @@ export function queueProfileSettingChange<T>(
   return result;
 }
 
-/** The value in effect right now, read past the cache. */
-export async function readEffectiveSetting(
-  key: SettingKey,
+/** The values in effect right now, read past the cache. */
+export async function readEffectiveSettings<Key extends SettingKey>(
+  keys: readonly Key[],
   profileContext: ProfileRequestContextSnapshot,
+  /** A device or profile other than this browser's own. */
+  { deviceId, profileId }: Pick<SettingIdentity, "deviceId" | "profileId"> = {},
 ) {
   const { items } = await v2("GET /api/v2/settings/values/effective", {
-    query: { keys: [key] },
+    query: { keys: [...keys], device_id: deviceId, profile_id: profileId },
     profileContext,
   });
-  const resolved = items.find((item) => item.key === key);
-  if (!resolved) throw new Error(`${key} has not loaded`);
-  return resolved;
+  const values = {} as Record<Key, { value: unknown; source: SettingSource }>;
+  for (const key of keys) {
+    const item = items.find((candidate) => candidate.key === key);
+    if (!item) throw new Error(`${key} has not loaded`);
+    values[key] = { value: item.value, source: item.source as SettingSource };
+  }
+  return values;
 }

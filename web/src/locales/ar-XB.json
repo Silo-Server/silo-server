@@ -192382,10 +192382,16 @@
       "value": "value"
     }
   ],
-  "web.subtitles.move.defaultPlace": [
+  "web.subtitles.move.clearFailed": [
     {
       "type": 0,
-      "value": "\u200F\u202ENormal place\u202C"
+      "value": "\u200F\u202EThe position was saved, but these subtitles are still moved on this device. Try again.\u202C"
+    }
+  ],
+  "web.subtitles.move.deviceNote": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EMoving subtitles only affects this device.\u202C"
     }
   ],
   "web.subtitles.move.down": [
@@ -192418,22 +192424,28 @@
       "value": "\u200F\u202EMove left\u202C"
     }
   ],
+  "web.subtitles.move.moved": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EMoved\u202C"
+    }
+  ],
   "web.subtitles.move.reset": [
     {
       "type": 0,
       "value": "\u200F\u202EReset position\u202C"
     }
   ],
+  "web.subtitles.move.resetFailed": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ECouldn’t reset the subtitle position.\u202C"
+    }
+  ],
   "web.subtitles.move.right": [
     {
       "type": 0,
       "value": "\u200F\u202EMove right\u202C"
-    }
-  ],
-  "web.subtitles.move.row": [
-    {
-      "type": 0,
-      "value": "\u200F\u202EPosition\u202C"
     }
   ],
   "web.subtitles.move.sample": [
@@ -192452,6 +192464,18 @@
     {
       "type": 0,
       "value": "\u200F\u202EMove subtitles\u202C"
+    }
+  ],
+  "web.subtitles.move.unavailableImage": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EImage subtitles can’t be moved freely. Choose a position instead.\u202C"
+    }
+  ],
+  "web.subtitles.move.unavailableLive": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ELive TV captions can’t be moved freely. Choose a position instead.\u202C"
     }
   ],
   "web.subtitles.move.unavailableOutput": [
@@ -192494,6 +192518,26 @@
     {
       "type": 0,
       "value": "\u202E, left \u202C"
+    },
+    {
+      "type": 1,
+      "value": "steps"
+    }
+  ],
+  "web.subtitles.move.valueOnlyLeft": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ELeft \u202C"
+    },
+    {
+      "type": 1,
+      "value": "steps"
+    }
+  ],
+  "web.subtitles.move.valueOnlyRight": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ERight \u202C"
     },
     {
       "type": 1,

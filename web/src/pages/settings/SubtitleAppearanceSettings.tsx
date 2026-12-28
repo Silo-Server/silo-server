@@ -18,13 +18,18 @@ import { SelectItem } from "@/components/ui/select";
 import {
   SettingRow,
   SubtitleBehaviorFields,
-  SubtitlePreview,
   SubtitleTextFields,
   SubtitleBackgroundFields,
   SubtitlePositionFields,
 } from "@/components/settings/SubtitleFields";
-import { useSubtitleAppearanceSetting } from "@/hooks/queries/subtitleAppearance";
-import { isDefaultSubtitlePlace } from "@/lib/subtitlePosition";
+import { SubtitlePreviewText } from "@/components/settings/SubtitlePreviewText";
+import { usePreviewedSubtitle } from "@/hooks/usePreviewedSubtitle";
+import {
+  SubtitleStillMovedError,
+  useSubtitleAppearanceSetting,
+  type SubtitleChange,
+} from "@/hooks/queries/subtitleAppearance";
+import { isMoved, isSamePlace, UNMOVED } from "@/lib/subtitlePosition";
 import { useSubtitleSyncSetting } from "@/hooks/queries/subtitleSync";
 import { useEffectiveSettings } from "@/hooks/queries/settingValues";
 import { useProfileDefaultWriter } from "@/hooks/queries/profileDefaults";
@@ -37,7 +42,11 @@ import {
   normalizeMetadataLanguageOverrides,
   type MetadataLanguageOverrides,
 } from "@/lib/metadataLanguagePreferences";
-import type { SubtitleAppearance } from "@/lib/subtitleAppearance";
+import {
+  parseSubtitleAppearance,
+  storedSubtitleAppearance,
+  type SubtitleAppearance,
+} from "@/lib/subtitleAppearance";
 import { toast } from "sonner";
 
 import { ResetButton } from "./ResetButton";
@@ -65,6 +74,8 @@ function ProfileSubtitleAppearanceSettings() {
   const authority = captureProfileRequestContext();
   const {
     appearance: effectiveSettings,
+    stored: storedStyle,
+    place: savedPlace,
     isCustomized,
     isReady: appearanceReady,
     loadFailure: appearanceLoadFailure,
@@ -77,7 +88,6 @@ function ProfileSubtitleAppearanceSettings() {
   const canReset = appearanceReady && brightnessSetting.canReset;
   const loadFailure = appearanceLoadFailure ?? brightnessSetting.loadFailure;
   const previewRangeName = useId();
-  const [previewHeight, setPreviewHeight] = useState<number>();
   const [previewRange, setPreviewRange] = useState<SubtitleDynamicRange>("sdr");
   const [brightnessPatch, setBrightnessPatch] = useState<Partial<SubtitleBrightness>>({});
   const hasBrightnessChanges =
@@ -127,52 +137,55 @@ function ProfileSubtitleAppearanceSettings() {
     (profileValues?.[SETTING_KEYS.PLAYBACK_SHOW_FORCED_SUBTITLES]?.value as boolean | undefined) ??
     true;
 
-  const [draftState, setDraftState] = useState<{
-    key: string;
-    settings: SubtitleAppearance;
-  }>({
-    key: JSON.stringify(effectiveSettings),
-    settings: effectiveSettings,
-  });
+  // Unsaved edits, over the stored values as they are: a stored font only
+  // another client has is not the one shown in its place.
+  const [edits, setEdits] = useState<SubtitleChange>({});
+  const stored = {
+    ...effectiveSettings,
+    ...storedSubtitleAppearance(storedStyle),
+    place: savedPlace,
+  };
+  const { place, ...style } = { ...stored, ...edits };
+  const settings = parseSubtitleAppearance(style);
+  const { drawn, setMeasured } = usePreviewedSubtitle(settings.position);
 
-  const baselineKey = JSON.stringify(effectiveSettings);
-  const settings = draftState.key === baselineKey ? draftState.settings : effectiveSettings;
+  const appearanceChange: SubtitleChange = Object.fromEntries(
+    Object.entries(edits).filter(([key, value]) =>
+      key === "place"
+        ? !isSamePlace(place, savedPlace)
+        : value !== stored[key as keyof SubtitleAppearance],
+    ),
+  );
+  // A preset and the move it takes back are saved as one, even when it is the
+  // preset the text was moved from.
+  if (appearanceChange.place && edits.position) appearanceChange.position = edits.position;
+  const hasAppearanceChanges = Object.keys(appearanceChange).length > 0;
 
-  // Only what was edited is saved: the stored style can name a font this page can't.
-  const appearancePatch = Object.fromEntries(
-    (Object.keys({ ...effectiveSettings, ...settings }) as (keyof SubtitleAppearance)[])
-      .filter((key) => settings[key] !== effectiveSettings[key])
-      .map((key) => [key, settings[key]]),
-  ) as Partial<SubtitleAppearance>;
-  // A stored style may hold nothing but a place, and the server refuses an empty
-  // one, so going back to the normal place names it.
-  const clearsPlace = "positionX" in appearancePatch || "positionY" in appearancePatch;
-  if (clearsPlace && isDefaultSubtitlePlace(settings)) appearancePatch.position = settings.position;
-  const hasAppearanceChanges = Object.keys(appearancePatch).length > 0;
-
-  function updateAll(patch: Partial<SubtitleAppearance>) {
-    setDraftState((prev) => ({
-      key: baselineKey,
-      settings: { ...(prev.key === baselineKey ? prev.settings : effectiveSettings), ...patch },
-    }));
-  }
+  const edit = (patch: SubtitleChange) => setEdits((previous) => ({ ...previous, ...patch }));
 
   function update<K extends keyof SubtitleAppearance>(key: K, value: SubtitleAppearance[K]) {
-    updateAll({ [key]: value });
+    edit({ [key]: value, ...(key === "position" ? { place: UNMOVED } : {}) });
   }
 
   function discardLocalChanges() {
     setBrightnessPatch({});
-    setDraftState({
-      key: baselineKey,
-      settings: effectiveSettings,
-    });
+    setEdits({});
   }
 
   async function handleSave() {
     setPending(true);
     try {
-      if (hasAppearanceChanges) await saveAppearance(appearancePatch);
+      if (hasAppearanceChanges) {
+        await saveAppearance(appearanceChange);
+        // An edit made while this was saving stays.
+        setEdits((now) =>
+          Object.fromEntries(
+            Object.entries(now).filter(
+              ([key, value]) => value !== edits[key as keyof SubtitleChange],
+            ),
+          ),
+        );
+      }
       if (hasBrightnessChanges) {
         await brightnessSetting.save(brightnessPatch, authority);
         setBrightnessPatch({});
@@ -180,7 +193,13 @@ function ProfileSubtitleAppearanceSettings() {
       toast.success(t("web.settings.subtitleAppearance.saved"));
     } catch (error) {
       if (error instanceof StaleApiRequestContextError) return;
-      toast.error(t("web.settings.subtitleAppearance.saveFailed"));
+      toast.error(
+        t(
+          error instanceof SubtitleStillMovedError
+            ? "web.subtitles.move.clearFailed"
+            : "web.settings.subtitleAppearance.saveFailed",
+        ),
+      );
     } finally {
       setPending(false);
     }
@@ -321,15 +340,25 @@ function ProfileSubtitleAppearanceSettings() {
         }
       >
         {loadFailure && <SubtitleSettingsLoadError failure={loadFailure} />}
-        <SubtitlePreview
-          settings={settings}
-          onMeasure={setPreviewHeight}
-          filter={
-            brightnessSetting.isSupported
-              ? subtitleBrightnessFilter(brightness[previewRange])
-              : undefined
-          }
-        />
+        <div
+          className="surface-panel-subtle relative overflow-hidden rounded-[1.3rem]"
+          style={{ aspectRatio: "16 / 9", background: "linear-gradient(135deg, #0f0f1a, #1a1a3e)" }}
+        >
+          <SubtitlePreviewText
+            settings={settings}
+            place={place}
+            onMeasure={setMeasured}
+            lines={[
+              t("web.settings.subtitleAppearance.preview.sampleLine1"),
+              t("web.settings.subtitleAppearance.preview.sampleLine2"),
+            ]}
+            filter={
+              brightnessSetting.isSupported
+                ? subtitleBrightnessFilter(brightness[previewRange])
+                : undefined
+            }
+          />
+        </div>
         {brightnessSetting.isSupported && (
           <fieldset className="flex flex-wrap gap-2">
             <legend className="mb-2 text-sm font-medium">
@@ -402,19 +431,23 @@ function ProfileSubtitleAppearanceSettings() {
         title={t("web.settings.subtitleAppearance.text.title")}
         description={t("web.settings.subtitleAppearance.text.description")}
       >
-        <SubtitleTextFields settings={settings} update={update} />
+        <SubtitleTextFields
+          settings={{ ...settings, fontFamily: style.fontFamily }}
+          update={update}
+        />
       </SettingsGroup>
 
       <SettingsGroup
         title={t("web.settings.subtitleAppearance.background.title")}
         description={t("web.settings.subtitleAppearance.background.description")}
       >
-        <SubtitleBackgroundFields settings={settings} update={update} />
+        <SubtitleBackgroundFields settings={settings} update={update} moved={isMoved(place)} />
         {canMove && (
           <SubtitlePositionFields
-            settings={settings}
-            measured={previewHeight}
-            onChange={updateAll}
+            position={settings.position}
+            place={place}
+            drawn={drawn}
+            onChange={(next) => edit({ place: next })}
           />
         )}
       </SettingsGroup>

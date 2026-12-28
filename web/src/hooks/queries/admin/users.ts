@@ -43,6 +43,7 @@ import { refusedOffline, toastSettingWriteError } from "../settingWriteOffline";
 import {
   adminDeviceSettingDeleteKey,
   adminSettingWriteOptions,
+  changeAdminSettingValues,
   deleteAdminSettingValue,
   setAdminSettingValue,
   type AdminDeviceSettingTarget,
@@ -53,6 +54,17 @@ import {
   withSavedSettingRow,
   type AdminSettingValueRow,
 } from "./mirroredSettings";
+import {
+  sendSettingChanges,
+  settingsCapabilitiesQuery,
+  type SettingChange,
+} from "../settingValues";
+import {
+  sendSubtitleChange,
+  subtitleDeviceChanges,
+  SubtitleStillMovedError,
+  type SubtitleChange,
+} from "../subtitleAppearance";
 import { toast } from "sonner";
 import { t } from "@/i18n";
 
@@ -583,6 +595,103 @@ export function useUpdateAdminUserDeviceSetting() {
     },
     onError: (err) => {
       toastSettingWriteError(err, t("web.admin.common.users.deviceOverrideSaveFailed"));
+    },
+  });
+}
+
+/**
+ * Saves a device's subtitle style, where its text was moved to, or both. A
+ * preset and the move it takes back go out together.
+ */
+export function useChangeAdminDeviceSubtitles() {
+  const queryClient = useQueryClient();
+  const authority = captureAdminSettingAuthority();
+  return useMutation({
+    ...adminSettingWriteOptions,
+    mutationFn: async ({
+      userId,
+      profileId,
+      deviceId,
+      change,
+    }: AdminDeviceSettingTarget & { change: SubtitleChange }) => {
+      const identity = { scope: "profile_device", profileId, deviceId } as const;
+      const changes = subtitleDeviceChanges(change, identity);
+      const { supports_batched_writes: batched } =
+        await queryClient.ensureQueryData(settingsCapabilitiesQuery);
+      const storedValue = (rows: readonly AdminSettingValueRow[], key: SettingKey) =>
+        rows.find(
+          (row) =>
+            row.key === key &&
+            row.scope === identity.scope &&
+            row.profile_id === profileId &&
+            row.device_id === deviceId,
+        )?.value;
+      await sendSubtitleChange(
+        change,
+        () =>
+          sendSettingChanges<SettingChange>(
+            changes,
+            batched === true,
+            (all) => changeAdminSettingValues(userId, all, authority),
+            ({ key, ...one }) =>
+              "delete" in one
+                ? deleteAdminSettingValueIfPresent(userId, key, identity, authority)
+                : setAdminSettingValue(userId, key, identity, one.value, authority),
+          ),
+        async () => {
+          const { values } = await listAdminSettingValues(userId, authority);
+          return {
+            style: storedValue(values, SETTING_KEYS.PLAYBACK_SUBTITLE_APPEARANCE),
+            place: storedValue(values, SETTING_KEYS.PLAYER_SUBTITLE_PLACE),
+          };
+        },
+      );
+      return changes;
+    },
+    onSuccess: async (changes, { userId, profileId, deviceId }) => {
+      toast.success(t("web.admin.common.users.deviceOverrideUpdated"));
+      // Ahead of the refetch, as for a single setting above. That read brings
+      // the rows' revisions, which nothing here uses.
+      const settingsKey = adminUserSettingValuesKey(authority, userId);
+      await queryClient.cancelQueries({ queryKey: settingsKey });
+      queryClient.setQueryData<AdminSettingValueRow[]>(settingsKey, (rows) =>
+        rows
+          ? changes.reduce(
+              (next, change) =>
+                "delete" in change
+                  ? next
+                  : withSavedSettingRow(next, {
+                      key: change.key,
+                      scope: "profile_device",
+                      profile_id: profileId,
+                      device_id: deviceId,
+                      value: change.value,
+                      client_family: undefined,
+                      library_id: undefined,
+                      revision: 0,
+                      updated_at: new Date().toISOString(),
+                    }),
+              rows,
+            )
+          : rows,
+      );
+      await dropAdminDeviceOverrideRows(queryClient, authority, {
+        userId,
+        profileId,
+        deviceId,
+        keys: changes.filter((change) => "delete" in change).map((change) => change.key),
+      });
+    },
+    onError: (err) => {
+      if (err instanceof SubtitleStillMovedError) {
+        toast.error(t("web.subtitles.move.clearFailed"));
+      } else {
+        toastSettingWriteError(err, t("web.admin.common.users.deviceOverrideSaveFailed"));
+      }
+    },
+    onSettled: (_changes, _error, { userId, deviceId }) => {
+      invalidateAdminDeviceCaches(queryClient, userId, authority);
+      queryClient.invalidateQueries({ queryKey: adminKeys.deviceDetail(userId, deviceId) });
     },
   });
 }

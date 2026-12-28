@@ -1,4 +1,4 @@
-import { useId, useRef, useState, type ReactNode } from "react";
+import { useId, useRef, type ReactNode } from "react";
 import { RotateCcw, X } from "lucide-react";
 import { Dialog as DialogPrimitive } from "radix-ui";
 import { usePercentDraft } from "@/hooks/usePercentDraft";
@@ -9,6 +9,7 @@ import {
   FONT_COLOR_PALETTE,
   FONT_FAMILY_OPTIONS,
   FONT_SIZE_OPTIONS,
+  POSITION_OPTIONS,
   type SubtitleAppearance,
 } from "@/lib/subtitleAppearance";
 import {
@@ -17,16 +18,23 @@ import {
   type SubtitleBrightness,
   type SubtitleDynamicRange,
 } from "@/lib/subtitleBrightness";
-import { subtitlePlaceOf, subtitlePlaceText } from "@/lib/subtitlePosition";
+import {
+  isMoved,
+  subtitlePlaceText,
+  UNMOVED,
+  type DrawnSubtitle,
+  type SubtitlePlace,
+} from "@/lib/subtitlePosition";
 import {
   SubtitlePlaceReset,
   SubtitlePlaceStepper,
 } from "@/components/settings/SubtitlePositionControls";
 import { SubtitlePreviewText } from "@/components/settings/SubtitlePreviewText";
+import { usePreviewedSubtitle } from "@/hooks/usePreviewedSubtitle";
 import { isImeComposing } from "@/lib/imeComposition";
 
 const STEP_BUTTON =
-  "inline-flex h-9 min-w-9 items-center justify-center rounded-full bg-white/[0.06] text-white/75 transition-colors hover:bg-white/10 hover:text-white focus-visible:ring-2 focus-visible:ring-white/70 focus-visible:outline-none disabled:pointer-events-none disabled:opacity-40";
+  "inline-flex h-9 min-w-9 items-center justify-center rounded-full bg-white/[0.06] text-white/75 transition-colors hover:bg-white/10 hover:text-white focus-visible:ring-2 focus-visible:ring-white/70 focus-visible:outline-none ";
 
 export interface SubtitleAppearancePanelViewProps {
   /** Whether the panel is open. */
@@ -39,13 +47,14 @@ export interface SubtitleAppearancePanelViewProps {
    * expected to feed the next value back via `value` (optimistic OK).
    */
   onChange: (patch: Partial<SubtitleAppearance>) => void;
-  /** Whether the server stores a free position; the controls hide without it. */
-  canMove?: boolean;
-  /**
-   * Where the player draws its text while no height is chosen. Elsewhere the
-   * steps start from where the preview draws its own.
-   */
-  drawnHeight?: number;
+  /** Where the text was moved to on the device. A preset picked takes it back. */
+  place?: SubtitlePlace;
+  /** Moves the text; without it only the presets show. */
+  onPlaceChange?: (place: SubtitlePlace) => void;
+  /** Why the subtitles on screen can't be moved. */
+  moveBlockedReason?: string;
+  /** Where the player draws its text. Elsewhere steps start from the preview's. */
+  drawn?: DrawnSubtitle;
   brightnessSupported?: boolean;
   brightness?: SubtitleBrightness;
   brightnessDisabled?: boolean;
@@ -80,8 +89,10 @@ export function SubtitleAppearancePanelView({
   open,
   value,
   onChange,
-  canMove = false,
-  drawnHeight,
+  place = UNMOVED,
+  onPlaceChange,
+  moveBlockedReason,
+  drawn: drawnInPlayer,
   brightnessSupported,
   brightness = DEFAULT_SUBTITLE_BRIGHTNESS,
   brightnessDisabled,
@@ -105,11 +116,9 @@ export function SubtitleAppearancePanelView({
     hdr: t("web.settings.subtitlePanel.brightnessHdr"),
     dolbyVision: t("web.settings.subtitlePanel.brightnessDolbyVision"),
   };
-  const place = subtitlePlaceOf(value);
-  const [previewHeight, setPreviewHeight] = useState<number>();
-  const measured = drawnHeight ?? previewHeight;
-  const heightLabelId = useId();
-  const horizontalLabelId = useId();
+  const previewed = usePreviewedSubtitle(value.position);
+  const drawn = drawnInPlayer ?? previewed.drawn;
+  const moveLabelId = useId();
 
   // Escape, a press outside the panel, and the × button all close through
   // here. Blur first: the panel unmounts on close, and React does not
@@ -180,8 +189,9 @@ export function SubtitleAppearancePanelView({
                 }}
               />
               <SubtitlePreviewText
-                settings={{ ...value, positionY: value.positionY ?? drawnHeight }}
-                onMeasure={setPreviewHeight}
+                settings={value}
+                place={place}
+                onMeasure={previewed.setMeasured}
                 filter={
                   brightnessSupported
                     ? subtitleBrightnessFilter(brightness[activeDynamicRange ?? "sdr"])
@@ -296,39 +306,49 @@ export function SubtitleAppearancePanelView({
                 )}
               </Section>
 
-              {canMove && (
-                <>
-                  <Divider />
-                  <Section label={t("web.settings.subtitlePanel.position")}>
-                    <Row label={t("web.subtitles.move.height")} labelId={heightLabelId}>
-                      <SubtitlePlaceStepper
-                        axis="height"
-                        place={place}
-                        measured={measured}
-                        onChange={onChange}
-                        labelId={heightLabelId}
-                        buttonClassName={STEP_BUTTON}
-                      />
-                    </Row>
-                    <Row label={t("web.subtitles.move.horizontal")} labelId={horizontalLabelId}>
-                      <SubtitlePlaceStepper
-                        axis="horizontal"
-                        place={place}
-                        onChange={onChange}
-                        labelId={horizontalLabelId}
-                        buttonClassName={STEP_BUTTON}
-                      />
-                    </Row>
-                    <Row label={subtitlePlaceText(t, place, measured)}>
+              <Divider />
+
+              {/* Position */}
+              <Section label={t("web.settings.subtitlePanel.position")}>
+                <Row label={t("web.settings.subtitlePanel.vertical")}>
+                  <PillGroup
+                    options={POSITION_OPTIONS}
+                    value={isMoved(place) ? null : value.position}
+                    onChange={(v) => onChange({ position: v })}
+                  />
+                </Row>
+                {onPlaceChange && (
+                  <>
+                    {(["height", "horizontal"] as const).map((axis) => (
+                      <Row
+                        key={axis}
+                        label={t(`web.subtitles.move.${axis}`)}
+                        labelId={`${moveLabelId}-${axis}`}
+                      >
+                        <SubtitlePlaceStepper
+                          axis={axis}
+                          place={place}
+                          drawn={drawn}
+                          onChange={onPlaceChange}
+                          disabled={Boolean(moveBlockedReason)}
+                          labelId={`${moveLabelId}-${axis}`}
+                          buttonClassName={STEP_BUTTON}
+                        />
+                      </Row>
+                    ))}
+                    <Row label={subtitlePlaceText(t, place, value.position)}>
                       <SubtitlePlaceReset
                         place={place}
-                        onChange={onChange}
+                        onChange={onPlaceChange}
                         className={`${STEP_BUTTON} px-3 text-[0.8125rem]`}
                       />
                     </Row>
-                  </Section>
-                </>
-              )}
+                    <p className="text-[0.8125rem] text-white/65">
+                      {moveBlockedReason ?? t("web.subtitles.move.deviceNote")}
+                    </p>
+                  </>
+                )}
+              </Section>
             </div>
 
             {/* Footer */}
@@ -404,7 +424,8 @@ function PillGroup<T extends string>({
   onChange,
 }: {
   options: readonly PillOption<T>[];
-  value: T;
+  /** Null when none of the options is the current one. */
+  value: T | null;
   onChange: (v: T) => void;
 }) {
   return (

@@ -6,40 +6,43 @@ import {
   type ProfileRequestContextSnapshot,
 } from "@/api/client";
 import { adminAuthorityScope } from "@/api/v2/adminAuthority";
-import { t } from "@/i18n";
-import { isDefaultSubtitlePlace, type SubtitlePlace } from "@/lib/subtitlePosition";
+import { SubtitleStillMovedError } from "@/hooks/queries/subtitleAppearance";
+import { t, type MessageKey } from "@/i18n";
+import { isMoved, UNMOVED, type SubtitlePlace, type SubtitlePreset } from "@/lib/subtitlePosition";
 
 /** How long the text must rest before its place is saved. */
 export const SUBTITLE_PLACE_SAVE_DELAY_MS = 400;
 
-/** What choosing a place writes: a move leaves the preset older apps draw alone. */
-export function subtitlePlaceChange(place: SubtitlePlace): Partial<SubtitlePlace> {
-  const { position, ...coordinates } = place;
-  return isDefaultSubtitlePlace(place) ? { position, ...coordinates } : coordinates;
+/** The preset, and where this device moved the text from it. */
+export interface SubtitlePosition {
+  position: SubtitlePreset;
+  place: SubtitlePlace;
 }
 
-export type SavePlace = (
-  change: Partial<SubtitlePlace>,
+export type SavePosition = (
+  change: Partial<SubtitlePosition>,
   authority: ProfileRequestContextSnapshot | null,
 ) => Promise<unknown>;
 
 /**
- * One profile's place while someone moves the text, shared by every surface
- * that moves or draws it.
+ * One profile's subtitle position in this browser while someone changes it,
+ * shared by every surface that changes or draws it.
  *
- * idle      nothing here; the saved place shows
- * moved     `unsent` waits for the text to rest, or for `sent` to settle
- * saving    `sent` is on its way, perhaps with newer steps in `unsent`
+ * idle      nothing here; the saved position shows
+ * changed   `unsent` waits for the text to rest, or for `sent` to settle
+ * saving    `sent` is on its way, perhaps with newer changes in `unsent`
  *
- * A save that fails returns to idle, unless newer steps wait: they go out next.
+ * A preset and the place it clears are one change, so neither goes out without
+ * the other, and it replaces a move not sent yet. A save that fails returns to
+ * idle, unless newer changes wait: they go out next, over the failed ones.
  */
 interface Draft {
-  place: SubtitlePlace | null;
-  unsent: Partial<SubtitlePlace> | null;
-  sent: Partial<SubtitlePlace> | null;
+  shown: Partial<SubtitlePosition> | null;
+  unsent: Partial<SubtitlePosition> | null;
+  sent: Partial<SubtitlePosition> | null;
   timer: ReturnType<typeof setTimeout> | undefined;
   authority: ProfileRequestContextSnapshot | null;
-  save: SavePlace;
+  save: SavePosition;
   listeners: Set<() => void>;
 }
 
@@ -49,7 +52,7 @@ function draftFor(scope: string): Draft {
   let draft = drafts.get(scope);
   if (!draft) {
     draft = {
-      place: null,
+      shown: null,
       unsent: null,
       sent: null,
       timer: undefined,
@@ -62,8 +65,8 @@ function draftFor(scope: string): Draft {
   return draft;
 }
 
-function show(d: Draft, place: SubtitlePlace | null) {
-  d.place = place;
+function show(d: Draft, shown: Draft["shown"]) {
+  d.shown = shown;
   for (const listener of d.listeners) listener();
 }
 
@@ -72,66 +75,64 @@ function wait(d: Draft, ms?: number) {
   d.timer = ms === undefined ? undefined : setTimeout(() => send(d), ms);
 }
 
-function moveTo(d: Draft, place: SubtitlePlace, save: SavePlace) {
-  d.unsent = { ...d.unsent, ...subtitlePlaceChange(place) };
+function change(d: Draft, next: Partial<SubtitlePosition>, save: SavePosition) {
+  d.unsent = { ...d.unsent, ...next };
   d.save = save;
   d.authority = captureProfileRequestContext();
-  show(d, place);
-  wait(d, SUBTITLE_PLACE_SAVE_DELAY_MS);
+  show(d, { ...d.shown, ...next });
+}
+
+function dropPreset(d: Draft) {
+  if (!d.unsent) return;
+  const { position: _position, ...rest } = d.unsent;
+  d.unsent = rest;
+  show(d, { ...d.sent, ...rest });
+}
+
+function failureMessage(change: Partial<SubtitlePosition>, error: unknown): MessageKey {
+  if (error instanceof SubtitleStillMovedError) return "web.subtitles.move.clearFailed";
+  const reset = change.position === undefined && change.place && !isMoved(change.place);
+  return reset ? "web.subtitles.move.resetFailed" : "web.subtitles.move.saveFailed";
 }
 
 /** Saves the draft now, or behind the save in flight. */
 function send(d: Draft) {
   wait(d);
   if (!d.unsent || d.sent) return;
-  const change = d.unsent;
-  d.sent = change;
+  const sent = d.unsent;
+  d.sent = sent;
   d.unsent = null;
   const settle = (failure?: { error: unknown }) => {
     d.sent = null;
     if (d.unsent) {
-      // A reset that failed still counts for the steps made after it.
-      if (failure) d.unsent = { ...change, ...d.unsent };
+      // A preset that failed still counts for the steps made after it.
+      if (failure) d.unsent = { ...sent, ...d.unsent };
       if (d.timer === undefined) send(d);
       return;
     }
-    if (!d.place) return;
     show(d, null);
     if (failure && !(failure.error instanceof StaleApiRequestContextError)) {
-      toast.error(t("web.subtitles.move.saveFailed"));
+      toast.error(t(failureMessage(sent, failure.error)));
     }
   };
-  d.save(change, d.authority).then(
+  d.save(sent, d.authority).then(
     () => settle(),
     (error: unknown) => settle({ error }),
   );
 }
 
 /**
- * Forgets a place not sent yet, for when the whole appearance is being reset:
- * it would otherwise be saved after the reset and undo it.
- */
-export function discardSubtitlePlace(scope: string) {
-  const d = drafts.get(scope);
-  if (!d) return;
-  wait(d);
-  d.unsent = null;
-  show(d, null);
-}
-
-/**
- * Local copy of the profile's subtitle place while someone moves the text.
+ * Local copy of this browser's subtitle position while someone changes it.
  * Every step shows at once, in every open editor; the place is saved when the
  * text rests, on `flush`, and when an editor goes away. Saves go out one at a
- * time and only ever carry the latest place. When that one fails the text
- * returns to the saved place and the viewer is told; an older failed save is
+ * time and only ever carry the latest position. When that one fails the text
+ * returns to the saved position and the viewer is told; an older failed save is
  * left to the newer one behind it. A page closed before the text rests loses
- * that move, like any other setting still being saved: writing it without
- * reading first could put back an older style.
+ * that move, like any other setting still being saved.
  */
-export function useSubtitlePlaceDraft(saved: SubtitlePlace, save: SavePlace) {
+export function useSubtitlePlaceDraft(saved: SubtitlePosition, save: SavePosition) {
   const d = draftFor(adminAuthorityScope());
-  const place = useSyncExternalStore(
+  const shown = useSyncExternalStore(
     useCallback(
       (listener) => {
         d.listeners.add(listener);
@@ -139,14 +140,42 @@ export function useSubtitlePlaceDraft(saved: SubtitlePlace, save: SavePlace) {
       },
       [d],
     ),
-    () => d.place,
+    () => d.shown,
   );
 
   const flush = useCallback(() => send(d), [d]);
 
-  const move = useCallback((next: SubtitlePlace) => moveTo(d, next, save), [d, save]);
+  const move = useCallback(
+    (place: SubtitlePlace) => {
+      change(d, { place }, save);
+      wait(d, SUBTITLE_PLACE_SAVE_DELAY_MS);
+    },
+    [d, save],
+  );
+
+  /**
+   * Picks a preset, which also takes back a move, unless `keepPlace`: a
+   * picture subtitle follows only the preset, so the text's place stays.
+   */
+  const pickPreset = useCallback(
+    (position: SubtitlePreset, { keepPlace = false } = {}) => {
+      change(d, keepPlace ? { position } : { position, place: UNMOVED }, save);
+      send(d);
+    },
+    [d, save],
+  );
+
+  /** Drops a preset not sent yet, for when the appearance is being reset. */
+  const discardPreset = useCallback(() => dropPreset(d), [d]);
 
   useEffect(() => flush, [flush]);
 
-  return { place: place ?? saved, move, flush };
+  return {
+    position: shown?.position ?? saved.position,
+    place: shown?.place ?? saved.place,
+    move,
+    pickPreset,
+    discardPreset,
+    flush,
+  };
 }

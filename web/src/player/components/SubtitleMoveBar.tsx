@@ -8,8 +8,10 @@ import { useT } from "@/i18n";
 import {
   subtitleHeight,
   subtitlePlaceText,
+  type DrawnSubtitle,
   type SubtitleMoveDirection,
   type SubtitlePlace,
+  type SubtitlePreset,
 } from "@/lib/subtitlePosition";
 
 const DIRECTIONS = ["left", "down", "up", "right"] as const;
@@ -26,8 +28,10 @@ const REPEAT_MS = 65;
 
 interface SubtitleMoveBarProps {
   place: SubtitlePlace;
-  /** Where the text is drawn while no height is chosen. */
-  measured: number | undefined;
+  position: SubtitlePreset;
+  /** Where the text is drawn now. */
+  drawn: DrawnSubtitle;
+  onMove: (place: SubtitlePlace) => void;
   onNudge: (direction: SubtitleMoveDirection) => void;
   onReset: () => void;
   onDone: () => void;
@@ -39,7 +43,7 @@ interface SubtitleMoveBarProps {
  * nothing seeks, changes the volume or leaves the player.
  */
 export function SubtitleMoveBar(props: SubtitleMoveBarProps) {
-  const { place, measured, onNudge, onReset, onDone } = props;
+  const { position, place, drawn, onMove, onReset, onDone } = props;
   const t = useT();
   const barRef = useRef<HTMLDivElement>(null);
   const latest = useRef(props);
@@ -86,7 +90,7 @@ export function SubtitleMoveBar(props: SubtitleMoveBarProps) {
     return () => window.removeEventListener("keydown", onKeyDown, true);
   }, []);
 
-  const textIsHigh = subtitleHeight(place, measured) >= 50;
+  const textIsHigh = subtitleHeight(place, drawn) >= 50;
   return (
     <div
       className={`pointer-events-none absolute inset-x-0 z-[56] flex justify-center px-4 ${
@@ -114,8 +118,8 @@ export function SubtitleMoveBar(props: SubtitleMoveBarProps) {
                 key={direction}
                 direction={direction}
                 place={place}
-                measured={measured}
-                onNudge={onNudge}
+                drawn={drawn}
+                onChange={onMove}
                 className="hud-mini-btn size-11!"
               />
             ))}
@@ -124,7 +128,7 @@ export function SubtitleMoveBar(props: SubtitleMoveBarProps) {
             aria-live="polite"
             className="min-w-[9.5rem] text-center text-sm font-semibold tabular-nums"
           >
-            {subtitlePlaceText(t, place, measured)}
+            {subtitlePlaceText(t, place, position)}
           </output>
           <div className="flex gap-1.5">
             <SubtitlePlaceReset

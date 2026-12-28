@@ -206,15 +206,27 @@ export function useAutosavedDraft<T extends object>(
    * waiting: those edits then wait for that one. The clear outlives the
    * editor: the value stays in flight under its key until the clear settles,
    * so an editor reopened meanwhile queues behind it.
+   *
+   * A field named in `keep` is stored apart from what is cleared: an edit to it
+   * not sent yet still goes out, after the clear.
    */
   const clear = useCallback(
-    (request: () => Promise<unknown>, cleared: () => T) => {
+    (
+      request: () => Promise<unknown>,
+      cleared: (confirmed: T) => T,
+      { keep }: { keep?: keyof T } = {},
+    ) => {
       const m = machine.current;
+      const { queued, queuedSave } = m;
       dropQueued(m);
+      if (keep !== undefined && queued && keep in queued) {
+        m.queued = { [keep]: queued[keep] } as Partial<T>;
+        m.queuedSave = queuedSave;
+      }
       const op = () =>
         request().then(
           () => {
-            m.confirmed = cleared();
+            m.confirmed = cleared(m.confirmed);
           },
           () => {
             // The stored value is unknown after a failed clear, so edits

@@ -1,7 +1,7 @@
 import type { CSSProperties } from "react";
 import { t } from "@/i18n";
+import { storedObject } from "@/lib/storedObject";
 import type { VideoFitMode } from "@/player/types";
-import { SUBTITLE_MAX_X } from "./subtitlePosition";
 
 // ─── Types ──────────────────────────────────────────────────────────────────
 
@@ -16,12 +16,7 @@ export interface SubtitleAppearance {
   backgroundOpacity: number;
   textOutline: boolean;
   textOutlineColor: string;
-  /** Decides the height while positionY is unset. Older clients always draw it. */
   position: "bottom" | "lower-third" | "top";
-  /** Shift of the text's centre in percent of the player's width, -20 to 20. Unset means 0. */
-  positionX?: number;
-  /** Height from 0 (lowest) to 100 (highest). Unset means `position` decides. */
-  positionY?: number;
 }
 
 // ─── Defaults ───────────────────────────────────────────────────────────────
@@ -118,6 +113,27 @@ export const BACKGROUND_STYLE_OPTIONS = [
     value: "none" as const,
     get label() {
       return t("web.settings.subtitleOptions.backgroundStyle.none");
+    },
+  },
+];
+
+export const POSITION_OPTIONS = [
+  {
+    value: "bottom" as const,
+    get label() {
+      return t("web.settings.subtitleOptions.position.bottom");
+    },
+  },
+  {
+    value: "lower-third" as const,
+    get label() {
+      return t("web.settings.subtitleOptions.position.lowerThird");
+    },
+  },
+  {
+    value: "top" as const,
+    get label() {
+      return t("web.settings.subtitleOptions.position.top");
     },
   },
 ];
@@ -224,86 +240,81 @@ export const BG_COLOR_PALETTE: ColorSwatch[] = [
 const VALID_FONT_SIZES: Set<string> = new Set(FONT_SIZE_OPTIONS.map((o) => o.value));
 const VALID_FONT_FAMILIES: Set<string> = new Set(FONT_FAMILY_OPTIONS.map((o) => o.value));
 const VALID_BG_STYLES: Set<string> = new Set(BACKGROUND_STYLE_OPTIONS.map((o) => o.value));
-const VALID_POSITIONS: Set<string> = new Set(["bottom", "lower-third", "top"]);
-
-function integerIn(value: unknown, min: number, max: number): number | undefined {
-  return typeof value === "number" && Number.isInteger(value) && value >= min && value <= max
-    ? value
-    : undefined;
-}
+const VALID_POSITIONS: Set<string> = new Set(POSITION_OPTIONS.map((o) => o.value));
 
 /**
  * The stored subtitle appearance as it is, to save an edit over: it may leave
  * fields out, or name a font only another client has.
+ */
+export function storedSubtitleAppearance(value: unknown): Partial<SubtitleAppearance> {
+  return storedObject(value);
+}
+
+/**
+ * Coerces a stored subtitle appearance into a complete, valid one.
  *
  * Accepts both shapes the value has had: the canonical settings API stores it
  * as a typed JSON object, while the legacy string-only endpoint stored the same
  * object JSON-encoded into a string. Taking `unknown` means a caller never has
- * to know which surface it read from.
- */
-export function storedSubtitleAppearance(value: unknown): Partial<SubtitleAppearance> {
-  try {
-    const stored: unknown = typeof value === "string" ? JSON.parse(value) : value;
-    return stored && typeof stored === "object" && !Array.isArray(stored) ? stored : {};
-  } catch {
-    return {};
-  }
-}
-
-/**
- * Coerces a stored subtitle appearance into a complete, valid one. Every field
- * falls back to the default individually, so a partial or corrupt value degrades
- * one field at a time rather than resetting the whole appearance.
+ * to know which surface it read from, and every field still falls back to the
+ * default individually, so a partial or corrupt value degrades one field at a
+ * time rather than resetting the whole appearance.
  */
 export function parseSubtitleAppearance(value: unknown): SubtitleAppearance {
-  const p = storedSubtitleAppearance(value) as Record<string, unknown>;
-  const positionX = integerIn(p.positionX, -SUBTITLE_MAX_X, SUBTITLE_MAX_X);
-  const positionY = integerIn(p.positionY, 0, 100);
-  return {
-    fontSize: VALID_FONT_SIZES.has(p.fontSize as string)
-      ? (p.fontSize as SubtitleAppearance["fontSize"])
-      : DEFAULT_SUBTITLE_APPEARANCE.fontSize,
-    fontFamily: VALID_FONT_FAMILIES.has(p.fontFamily as string)
-      ? (p.fontFamily as SubtitleAppearance["fontFamily"])
-      : DEFAULT_SUBTITLE_APPEARANCE.fontFamily,
-    fontColor:
-      typeof p.fontColor === "string" && /^#[0-9a-fA-F]{6}$/.test(p.fontColor)
-        ? p.fontColor
-        : DEFAULT_SUBTITLE_APPEARANCE.fontColor,
-    textOpacity:
-      typeof p.textOpacity === "number" &&
-      Number.isInteger(p.textOpacity) &&
-      p.textOpacity >= 1 &&
-      p.textOpacity <= 100
-        ? p.textOpacity
-        : DEFAULT_SUBTITLE_APPEARANCE.textOpacity,
-    backgroundColor:
-      typeof p.backgroundColor === "string" && /^#[0-9a-fA-F]{6}$/.test(p.backgroundColor)
-        ? p.backgroundColor
-        : DEFAULT_SUBTITLE_APPEARANCE.backgroundColor,
-    backgroundStyle: VALID_BG_STYLES.has(p.backgroundStyle as string)
-      ? (p.backgroundStyle as SubtitleAppearance["backgroundStyle"])
-      : DEFAULT_SUBTITLE_APPEARANCE.backgroundStyle,
-    backgroundOpacity:
-      typeof p.backgroundOpacity === "number" &&
-      p.backgroundOpacity >= 0 &&
-      p.backgroundOpacity <= 100
-        ? p.backgroundOpacity
-        : DEFAULT_SUBTITLE_APPEARANCE.backgroundOpacity,
-    textOutline:
-      typeof p.textOutline === "boolean" ? p.textOutline : DEFAULT_SUBTITLE_APPEARANCE.textOutline,
-    textOutlineColor:
-      typeof p.textOutlineColor === "string" && /^#[0-9a-fA-F]{6}$/.test(p.textOutlineColor)
-        ? p.textOutlineColor
-        : DEFAULT_SUBTITLE_APPEARANCE.textOutlineColor,
-    position: VALID_POSITIONS.has(p.position as string)
-      ? (p.position as SubtitleAppearance["position"])
-      : DEFAULT_SUBTITLE_APPEARANCE.position,
-    // Left out rather than set to a default: no height is itself a choice
-    // (`position` decides), and no shift is the same as 0.
-    ...(positionX ? { positionX } : {}),
-    ...(positionY !== undefined ? { positionY } : {}),
-  };
+  if (value === null || value === undefined || value === "") {
+    return { ...DEFAULT_SUBTITLE_APPEARANCE };
+  }
+  try {
+    const p = (typeof value === "string" ? JSON.parse(value) : value) as Record<string, unknown>;
+    if (typeof p !== "object" || p === null || Array.isArray(p)) {
+      return { ...DEFAULT_SUBTITLE_APPEARANCE };
+    }
+    return {
+      fontSize: VALID_FONT_SIZES.has(p.fontSize as string)
+        ? (p.fontSize as SubtitleAppearance["fontSize"])
+        : DEFAULT_SUBTITLE_APPEARANCE.fontSize,
+      fontFamily: VALID_FONT_FAMILIES.has(p.fontFamily as string)
+        ? (p.fontFamily as SubtitleAppearance["fontFamily"])
+        : DEFAULT_SUBTITLE_APPEARANCE.fontFamily,
+      fontColor:
+        typeof p.fontColor === "string" && /^#[0-9a-fA-F]{6}$/.test(p.fontColor)
+          ? p.fontColor
+          : DEFAULT_SUBTITLE_APPEARANCE.fontColor,
+      textOpacity:
+        typeof p.textOpacity === "number" &&
+        Number.isInteger(p.textOpacity) &&
+        p.textOpacity >= 1 &&
+        p.textOpacity <= 100
+          ? p.textOpacity
+          : DEFAULT_SUBTITLE_APPEARANCE.textOpacity,
+      backgroundColor:
+        typeof p.backgroundColor === "string" && /^#[0-9a-fA-F]{6}$/.test(p.backgroundColor)
+          ? p.backgroundColor
+          : DEFAULT_SUBTITLE_APPEARANCE.backgroundColor,
+      backgroundStyle: VALID_BG_STYLES.has(p.backgroundStyle as string)
+        ? (p.backgroundStyle as SubtitleAppearance["backgroundStyle"])
+        : DEFAULT_SUBTITLE_APPEARANCE.backgroundStyle,
+      backgroundOpacity:
+        typeof p.backgroundOpacity === "number" &&
+        p.backgroundOpacity >= 0 &&
+        p.backgroundOpacity <= 100
+          ? p.backgroundOpacity
+          : DEFAULT_SUBTITLE_APPEARANCE.backgroundOpacity,
+      textOutline:
+        typeof p.textOutline === "boolean"
+          ? p.textOutline
+          : DEFAULT_SUBTITLE_APPEARANCE.textOutline,
+      textOutlineColor:
+        typeof p.textOutlineColor === "string" && /^#[0-9a-fA-F]{6}$/.test(p.textOutlineColor)
+          ? p.textOutlineColor
+          : DEFAULT_SUBTITLE_APPEARANCE.textOutlineColor,
+      position: VALID_POSITIONS.has(p.position as string)
+        ? (p.position as SubtitleAppearance["position"])
+        : DEFAULT_SUBTITLE_APPEARANCE.position,
+    };
+  } catch {
+    return { ...DEFAULT_SUBTITLE_APPEARANCE };
+  }
 }
 
 // ─── Style Computation ──────────────────────────────────────────────────────
@@ -375,6 +386,7 @@ function buildTextShadow(settings: SubtitleAppearance): string | undefined {
 }
 
 export interface SubtitleStyles {
+  containerStyle: CSSProperties;
   cueStyle: CSSProperties;
 }
 
@@ -390,6 +402,7 @@ const FONT_FAMILY_STACKS: Record<SubtitleAppearance["fontFamily"], string> = {
 };
 
 export function computeSubtitleStyles(settings: SubtitleAppearance, fontScale = 1): SubtitleStyles {
+  const containerStyle: CSSProperties = computePositionStyle(settings.position);
   const cueStyle: CSSProperties = {};
 
   // Font
@@ -412,7 +425,7 @@ export function computeSubtitleStyles(settings: SubtitleAppearance, fontScale = 
     cueStyle.textShadow = textShadow;
   }
 
-  return { cueStyle };
+  return { containerStyle, cueStyle };
 }
 
 // ─── Position (aspect-aware) ────────────────────────────────────────────────
@@ -427,7 +440,7 @@ const POSITION_OFFSETS: Record<SubtitleAppearance["position"], number> = {
 
 /**
  * Percentage-of-container fallback used before the video's intrinsic aspect
- * ratio is known.
+ * ratio is known (or in the preview pane where there's no real video).
  */
 function computePositionStyle(position: SubtitleAppearance["position"]): CSSProperties {
   if (position === "top") return { top: "8%", bottom: "auto" };

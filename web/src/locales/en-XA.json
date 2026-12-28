@@ -198922,10 +198922,16 @@
       "value": "~~~~~⟧"
     }
   ],
-  "web.subtitles.move.defaultPlace": [
+  "web.subtitles.move.clearFailed": [
     {
       "type": 0,
-      "value": "⟦Ñöŕɱåļ þļåçé~~~~~⟧"
+      "value": "⟦Ţĥé þöšîţîöñ ŵåš šåṽéđ, ƀûţ ţĥéšé šûƀţîţļéš åŕé šţîļļ ɱöṽéđ öñ ţĥîš đéṽîçé. Ţŕý åĝåîñ.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.subtitles.move.deviceNote": [
+    {
+      "type": 0,
+      "value": "⟦Ṁöṽîñĝ šûƀţîţļéš öñļý åƒƒéçţš ţĥîš đéṽîçé.~~~~~~~~~~~~~~~~~⟧"
     }
   ],
   "web.subtitles.move.down": [
@@ -198958,22 +198964,28 @@
       "value": "⟦Ṁöṽé ļéƒţ~~~~⟧"
     }
   ],
+  "web.subtitles.move.moved": [
+    {
+      "type": 0,
+      "value": "⟦Ṁöṽéđ~~⟧"
+    }
+  ],
   "web.subtitles.move.reset": [
     {
       "type": 0,
       "value": "⟦Ŕéšéţ þöšîţîöñ~~~~~~⟧"
     }
   ],
+  "web.subtitles.move.resetFailed": [
+    {
+      "type": 0,
+      "value": "⟦Çöûļđñ’ţ ŕéšéţ ţĥé šûƀţîţļé þöšîţîöñ.~~~~~~~~~~~~~~~⟧"
+    }
+  ],
   "web.subtitles.move.right": [
     {
       "type": 0,
       "value": "⟦Ṁöṽé ŕîĝĥţ~~~~⟧"
-    }
-  ],
-  "web.subtitles.move.row": [
-    {
-      "type": 0,
-      "value": "⟦Þöšîţîöñ~~~~⟧"
     }
   ],
   "web.subtitles.move.sample": [
@@ -198992,6 +199004,18 @@
     {
       "type": 0,
       "value": "⟦Ṁöṽé šûƀţîţļéš~~~~~~⟧"
+    }
+  ],
+  "web.subtitles.move.unavailableImage": [
+    {
+      "type": 0,
+      "value": "⟦Îɱåĝé šûƀţîţļéš çåñ’ţ ƀé ɱöṽéđ ƒŕééļý. Çĥööšé å þöšîţîöñ îñšţéåđ.~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.subtitles.move.unavailableLive": [
+    {
+      "type": 0,
+      "value": "⟦Ļîṽé ŢṼ çåþţîöñš çåñ’ţ ƀé ɱöṽéđ ƒŕééļý. Çĥööšé å þöšîţîöñ îñšţéåđ.~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
     }
   ],
   "web.subtitles.move.unavailableOutput": [
@@ -199046,6 +199070,34 @@
     {
       "type": 0,
       "value": "~~~~~~⟧"
+    }
+  ],
+  "web.subtitles.move.valueOnlyLeft": [
+    {
+      "type": 0,
+      "value": "⟦Ļéƒţ "
+    },
+    {
+      "type": 1,
+      "value": "steps"
+    },
+    {
+      "type": 0,
+      "value": "~~⟧"
+    }
+  ],
+  "web.subtitles.move.valueOnlyRight": [
+    {
+      "type": 0,
+      "value": "⟦Ŕîĝĥţ "
+    },
+    {
+      "type": 1,
+      "value": "steps"
+    },
+    {
+      "type": 0,
+      "value": "~~~⟧"
     }
   ],
   "web.subtitles.move.valueRight": [

@@ -5,9 +5,9 @@ import type { SubtitleAppearance, SubtitleStyles } from "@/lib/subtitleAppearanc
 
 export function useSubtitleAppearance(): SubtitleStyles & {
   settings: SubtitleAppearance;
-} & Pick<ReturnType<typeof useSubtitleAppearanceSetting>, "canMove" | "save"> {
-  const { appearance, canMove, save } = useSubtitleAppearanceSetting();
+} & Pick<ReturnType<typeof useSubtitleAppearanceSetting>, "place" | "canMove" | "save"> {
+  const { appearance, place, canMove, save } = useSubtitleAppearanceSetting();
   const styles = useMemo(() => computeSubtitleStyles(appearance), [appearance]);
 
-  return { settings: appearance, canMove, save, ...styles };
+  return { settings: appearance, place, canMove, save, ...styles };
 }

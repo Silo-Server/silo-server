@@ -1,7 +1,7 @@
 import { useT } from "@/i18n";
-import { useSubtitlePositionGate } from "@/hooks/queries/subtitleAppearance";
+import { useSubtitlePlaceSupported, type SubtitleChange } from "@/hooks/queries/subtitleAppearance";
 import { useSubtitleAppearanceDraft } from "@/hooks/useSubtitleAppearanceDraft";
-import type { SubtitleAppearance } from "@/lib/subtitleAppearance";
+import { UNMOVED } from "@/lib/subtitlePosition";
 import { SubtitleAppearancePanelView } from "@/components/settings/SubtitleAppearancePanelView";
 import type { AdminDeviceSetting } from "@/hooks/queries/admin/users";
 
@@ -20,14 +20,16 @@ interface AdminSubtitleAppearanceDialogProps {
    * "Reset override" affordance.
    */
   isOverride: boolean;
+  /** The stored place on the device, null when the text was not moved there. */
+  place: unknown;
   /** Close affordance — clear the parent's `setting` state. */
   onClose: () => void;
   /**
-   * Persist a new value as a JSON string, settling once the server answers.
+   * Persist the style, the place or both, settling once the server answers.
    * The parent fires the actual mutation (so the dialog stays decoupled from
    * the network layer) and reports failures.
    */
-  onSave: (setting: AdminDeviceSetting, value: string) => Promise<unknown>;
+  onSave: (setting: AdminDeviceSetting, change: SubtitleChange) => Promise<unknown>;
   /**
    * Removes the override on the device. Only invoked when `isOverride`. A
    * returned promise settles when the clear does.
@@ -53,22 +55,25 @@ interface AdminSubtitleAppearanceDialogProps {
 export function AdminSubtitleAppearanceDialog({
   setting,
   isOverride,
+  place,
   onClose,
   onSave,
   onReset,
   inherited,
 }: AdminSubtitleAppearanceDialogProps) {
   const t = useT();
-  const draft = useSubtitleAppearanceDraft(setting.value, [
+  const draft = useSubtitleAppearanceDraft({ style: setting.value, place }, [
     setting.user_id,
     setting.profile_id,
     setting.device_id,
     setting.key,
   ]);
-  const { canMove, forWrite } = useSubtitlePositionGate();
+  const canMove = useSubtitlePlaceSupported();
 
-  const handleChange = (patch: Partial<SubtitleAppearance>) =>
-    draft.edit(patch, (next) => onSave(setting, JSON.stringify(forWrite(next))));
+  const handleChange = (patch: SubtitleChange) =>
+    draft.edit(canMove && patch.position ? { ...patch, place: UNMOVED } : patch, (change) =>
+      onSave(setting, change),
+    );
 
   // Reset wins over every save made before it and loses to every edit made
   // after it: the clear goes out once a save already sent has settled (or it
@@ -98,8 +103,12 @@ export function AdminSubtitleAppearanceDialog({
       open
       value={draft.value}
       onChange={handleChange}
-      canMove={canMove}
-      onClose={onClose}
+      place={draft.place}
+      onPlaceChange={canMove ? (next) => handleChange({ place: next }) : undefined}
+      onClose={() => {
+        draft.flush();
+        onClose();
+      }}
       canReset={isOverride}
       onReset={handleReset}
       resetLabel={t("web.admin.common.subtitleAppearanceDialog.resetOverride")}

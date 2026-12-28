@@ -12,8 +12,9 @@ import {
   SlidersHorizontal,
 } from "lucide-react";
 import { useT, type MessageKey } from "@/i18n";
-import { isDefaultSubtitlePlace, subtitlePlaceText } from "@/lib/subtitlePosition";
-import type { SubtitleMoveRow } from "../hooks/useSubtitleMove";
+import { POSITION_OPTIONS } from "@/lib/subtitleAppearance";
+import { isMoved, subtitlePlaceText } from "@/lib/subtitlePosition";
+import { moveBlockedText, type SubtitleMoveRow } from "../hooks/useSubtitleMove";
 import type { PlayerAudioTrack, PlayerSubtitleInfo } from "../types";
 import type { PlayerConfig } from "../context/PlayerConfigContext";
 import { SubtitleSearchModal } from "./SubtitleSearchModal";
@@ -44,7 +45,7 @@ interface SubtitleMenuProps {
   onSelect: (index: number | null) => void;
   delayMs: number;
   onDelayChange: (ms: number) => void;
-  /** Moving the text; absent on a server that can't store a place. */
+  /** Where the subtitles go; absent while there are none to place. */
   move?: SubtitleMoveRow;
   preferredSubtitleLanguage?: string | null;
   mediaFileId?: number;
@@ -413,6 +414,29 @@ export function SubtitleMenu({
               </button>
             )}
             {move && (
+              <div
+                role="group"
+                aria-label={t("web.settings.subtitlePanel.position")}
+                className="flex flex-wrap items-center gap-1.5 px-3 py-2"
+              >
+                {POSITION_OPTIONS.map((option) => {
+                  const current = !isMoved(move.place) && move.position === option.value;
+                  return (
+                    <button
+                      key={option.value}
+                      role="menuitemradio"
+                      type="button"
+                      aria-checked={current}
+                      className="hud-mini-btn aria-checked:bg-white! aria-checked:text-black!"
+                      onClick={() => move.pickPreset(option.value)}
+                    >
+                      {option.label}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+            {move?.canMove && (
               <button
                 role="menuitem"
                 type="button"
@@ -427,19 +451,24 @@ export function SubtitleMenu({
                 <span aria-hidden="true" className="hud-item-icon">
                   <Move />
                 </span>
-                <span className="flex min-w-0 flex-1 flex-wrap items-baseline justify-between gap-x-3">
-                  <span>{t("web.subtitles.move.row")}</span>
+                <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                  <span className="flex flex-wrap items-baseline justify-between gap-x-3">
+                    <span>{t("web.subtitles.move.title")}</span>
+                    {!move.blocked && (
+                      <span className="hud-item-secondary">
+                        {subtitlePlaceText(t, move.place, move.position)}
+                      </span>
+                    )}
+                  </span>
                   <span className="hud-item-secondary">
-                    {move.blocked === "track"
-                      ? t("web.subtitles.move.unavailableTrack")
-                      : move.blocked === "output"
-                        ? t("web.subtitles.move.unavailableOutput")
-                        : subtitlePlaceText(t, move.place, move.measured)}
+                    {move.blocked
+                      ? moveBlockedText(t, move.blocked)
+                      : t("web.subtitles.move.deviceNote")}
                   </span>
                 </span>
               </button>
             )}
-            {move && !isDefaultSubtitlePlace(move.place) && (
+            {move?.canMove && isMoved(move.place) && (
               <button
                 role="menuitem"
                 type="button"
@@ -479,7 +508,7 @@ export function SubtitleMenu({
       <SubtitleAppearancePanel
         open={appearanceOpen}
         activeDynamicRange={activeDynamicRange}
-        drawnHeight={move?.measured}
+        onScreen={move}
         onClose={() => setAppearanceOpen(false)}
       />
 

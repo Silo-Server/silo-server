@@ -276,7 +276,8 @@ export function DeviceOverrideRow({
           >
             {setting.key === SETTING_KEYS.PLAYBACK_SUBTITLE_BRIGHTNESS
               ? t("web.settings.device.changeBrightness")
-              : setting.key === SETTING_KEYS.PLAYBACK_SUBTITLE_APPEARANCE
+              : setting.key === SETTING_KEYS.PLAYBACK_SUBTITLE_APPEARANCE ||
+                  setting.key === SETTING_KEYS.PLAYER_SUBTITLE_PLACE
                 ? t("web.admin.common.deviceOverrides.edit.customize")
                 : t("web.admin.common.deviceOverrides.edit.json")}
           </Button>

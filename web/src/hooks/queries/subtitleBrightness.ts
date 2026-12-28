@@ -14,7 +14,7 @@ import {
 import { captureProfileRequestContext } from "@/api/client";
 import {
   queueProfileSettingChange,
-  readEffectiveSetting,
+  readEffectiveSettings,
 } from "@/hooks/queries/profileSettingQueue";
 import { SETTING_KEYS } from "@/lib/settingsContract";
 import { parseSubtitleBrightness, type SubtitleBrightness } from "@/lib/subtitleBrightness";
@@ -45,7 +45,7 @@ export function useSubtitleBrightnessSetting() {
         async (profileContext, assertActive) => {
           // The PUT replaces the whole value. Another client may have changed
           // an untouched range since this editor's query last ran.
-          const read = await readEffectiveSetting(KEY, profileContext);
+          const read = (await readEffectiveSettings(KEYS, profileContext))[KEY];
           assertActive();
           // A device override wins as a whole object, so an edit made where one
           // applies goes into that row. Writing the profile and clearing the
@@ -70,7 +70,7 @@ export function useSubtitleBrightnessSetting() {
         async (profileContext, assertActive) => {
           await resetKey(KEY, assertActive);
           assertActive();
-          const resolved = await readEffectiveSetting(KEY, profileContext);
+          const resolved = (await readEffectiveSettings(KEYS, profileContext))[KEY];
           assertActive();
           return parseSubtitleBrightness(resolved.value);
         },

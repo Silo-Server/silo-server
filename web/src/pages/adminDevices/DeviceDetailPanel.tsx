@@ -10,6 +10,7 @@ import {
   useAdminUserSettings,
   useDeleteAdminUserDeviceSetting,
   useDeleteAllAdminUserDeviceSettingsForDevice,
+  useChangeAdminDeviceSubtitles,
   useUpdateAdminUserDeviceSetting,
 } from "@/hooks/queries/admin/users";
 import { useProfilesWithPendingDeviceSettingDelete } from "@/hooks/queries/admin/adminSettingWrites";
@@ -32,6 +33,7 @@ import { useSettingsCapabilities } from "@/hooks/queries/settingValues";
 import { SETTING_KEYS } from "@/lib/settingsContract";
 import { getSettingDefinition } from "@/lib/settingsDisplay";
 import { deviceInheritedValue } from "@/lib/inheritedSettingValue";
+import type { SubtitleChange } from "@/hooks/queries/subtitleAppearance";
 import { AdminSubtitleAppearanceDialog } from "@/components/admin/AdminSubtitleAppearanceDialog";
 import { AdminSubtitleBrightnessDialog } from "@/components/admin/AdminSubtitleBrightnessDialog";
 import { cn } from "@/lib/utils";
@@ -87,6 +89,7 @@ export function DeviceDetailPanel({
     return settingsReady && (!definition || manifestRevision >= definition.introducedIn);
   };
   const updateSetting = useUpdateAdminUserDeviceSetting();
+  const changeSubtitles = useChangeAdminDeviceSubtitles();
   const deleteSetting = useDeleteAdminUserDeviceSetting();
   const deleteProfileOverrides = useDeleteAllAdminUserDeviceSettingsForDevice();
   const pendingBrightnessResets = useProfilesWithPendingDeviceSettingDelete(
@@ -107,6 +110,11 @@ export function DeviceDetailPanel({
     if (!supportsSetting(setting.key)) throw new Error("Setting is unavailable");
     if (isEditPending(setting)) throw new Error("Setting reset is pending");
     await updateSetting.mutateAsync({ ...settingTarget(setting), value });
+  };
+  const saveSubtitles = async (setting: AdminDeviceSetting, change: SubtitleChange) => {
+    if (!supportsSetting(setting.key)) throw new Error("Setting is unavailable");
+    const { userId, profileId, deviceId } = settingTarget(setting);
+    await changeSubtitles.mutateAsync({ userId, profileId, deviceId, change });
   };
   const resetPanelSetting = async (setting: AdminDeviceSetting) => {
     if (!supportsSetting(setting.key)) throw new Error("Setting is unavailable");
@@ -192,14 +200,16 @@ export function DeviceDetailPanel({
     );
   }
 
-  const editorOverride = jsonEditor
-    ? overrides.find(
-        (setting) =>
-          setting.key === jsonEditor.setting.key &&
-          (setting.profile_id || UNKNOWN_PROFILE_ID) ===
-            (jsonEditor.setting.profile_id || UNKNOWN_PROFILE_ID),
-      )
-    : undefined;
+  const editedOverride = (key: string | undefined) =>
+    jsonEditor
+      ? overrides.find(
+          (setting) =>
+            setting.key === key &&
+            (setting.profile_id || UNKNOWN_PROFILE_ID) ===
+              (jsonEditor.setting.profile_id || UNKNOWN_PROFILE_ID),
+        )
+      : undefined;
+  const editorOverride = editedOverride(jsonEditor?.setting.key);
 
   const kind = classifyPlatform(data.device_platform);
   // Counted from the canonical rows rather than the endpoint's override_count,
@@ -273,7 +283,8 @@ export function DeviceDetailPanel({
             setting={editorOverride ?? jsonEditor.setting}
             isOverride={editorOverride !== undefined}
             onClose={closeJsonEditor}
-            onSave={savePanelSetting}
+            place={editedOverride(SETTING_KEYS.PLAYER_SUBTITLE_PLACE)?.value}
+            onSave={saveSubtitles}
             onReset={resetPanelSetting}
             inherited={inheritedDeviceSettingValue(jsonEditor.setting, storedSettings)}
           />
@@ -497,6 +508,16 @@ export function DeviceDetailPanel({
                 }
                 onEditJson={(setting) => {
                   if (!supportsSetting(setting.key) || isEditPending(setting)) return;
+                  if (setting.key === SETTING_KEYS.PLAYER_SUBTITLE_PLACE) {
+                    // Moved in the appearance editor, over a preview.
+                    const appearance = {
+                      ...setting,
+                      key: SETTING_KEYS.PLAYBACK_SUBTITLE_APPEARANCE,
+                    };
+                    const value = inheritedDeviceSettingValue(appearance, storedSettings);
+                    setJsonEditor({ setting: { ...appearance, value } });
+                    return;
+                  }
                   setJsonEditor({ setting });
                   setJsonValue(setting.value);
                 }}

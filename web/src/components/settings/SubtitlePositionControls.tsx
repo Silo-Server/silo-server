@@ -2,24 +2,23 @@ import type { ReactNode } from "react";
 import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp } from "lucide-react";
 import { numberText, useT } from "@/i18n";
 import {
-  canNudgeSubtitlePlace,
-  DEFAULT_SUBTITLE_PLACE,
-  isDefaultSubtitlePlace,
+  isMoved,
   nudgeSubtitlePlace,
   subtitleHeight,
   SUBTITLE_MOVE_LABELS,
+  UNMOVED,
+  type DrawnSubtitle,
   type SubtitleMoveDirection,
   type SubtitlePlace,
 } from "@/lib/subtitlePosition";
 
 interface PlaceControlProps {
   place: SubtitlePlace;
-  /** Where the text is drawn while no height is chosen. */
-  measured?: number;
+  /** Where the text is drawn now. */
+  drawn: DrawnSubtitle;
   onChange: (place: SubtitlePlace) => void;
-  /** Look of the buttons, so the control fits the surface it is on. */
-  buttonClassName: string;
-  labelId: string;
+  /** The text on screen can't be moved, so every button is off. */
+  disabled?: boolean;
 }
 
 const ICONS = { up: ArrowUp, down: ArrowDown, left: ArrowLeft, right: ArrowRight };
@@ -57,25 +56,20 @@ function PlaceButton({
 export function SubtitleNudgeButton({
   direction,
   place,
-  measured,
-  onNudge,
+  drawn,
+  onChange,
+  disabled = false,
   className,
-}: {
-  direction: SubtitleMoveDirection;
-  place: SubtitlePlace;
-  /** Where the text is drawn while no height is chosen. */
-  measured?: number;
-  onNudge: (direction: SubtitleMoveDirection) => void;
-  className: string;
-}) {
+}: PlaceControlProps & { direction: SubtitleMoveDirection; className: string }) {
   const t = useT();
   const Icon = ICONS[direction];
+  const next = nudgeSubtitlePlace(place, direction, drawn);
   return (
     <PlaceButton
       className={className}
       aria-label={t(SUBTITLE_MOVE_LABELS[direction])}
-      off={!canNudgeSubtitlePlace(place, direction, measured)}
-      onPress={() => onNudge(direction)}
+      off={disabled || next === null}
+      onPress={() => next && onChange(next)}
     >
       <Icon className="size-4" />
     </PlaceButton>
@@ -87,24 +81,26 @@ const AXES = { height: ["down", "up"], horizontal: ["left", "right"] } as const;
 /** Moves subtitles one step at a time along one axis. */
 export function SubtitlePlaceStepper({
   axis,
-  place,
-  measured,
-  onChange,
-  buttonClassName,
   labelId,
-}: PlaceControlProps & { axis: keyof typeof AXES }) {
+  buttonClassName,
+  ...control
+}: PlaceControlProps & {
+  axis: keyof typeof AXES;
+  labelId: string;
+  /** Look of the buttons, so the control fits the surface it is on. */
+  buttonClassName: string;
+}) {
+  const { place, drawn } = control;
   const x = place.positionX ?? 0;
   const value =
     axis === "height"
-      ? numberText(subtitleHeight(place, measured))
+      ? numberText(subtitleHeight(place, drawn))
       : `${x > 0 ? "+" : x < 0 ? "−" : ""}${numberText(Math.abs(x))}`;
   const [back, forward] = AXES[axis].map((direction) => (
     <SubtitleNudgeButton
       key={direction}
       direction={direction}
-      place={place}
-      measured={measured}
-      onNudge={() => onChange(nudgeSubtitlePlace(place, direction, measured))}
+      {...control}
       className={buttonClassName}
     />
   ));
@@ -120,18 +116,19 @@ export function SubtitlePlaceStepper({
   );
 }
 
-/** Puts subtitles back in their normal place, leaving the rest of the style alone. */
+/** Takes a move back: the text returns to the preset. */
 export function SubtitlePlaceReset({
   place,
   onChange,
+  disabled = false,
   className,
-}: Pick<PlaceControlProps, "place" | "onChange"> & { className: string }) {
+}: Omit<PlaceControlProps, "drawn"> & { className: string }) {
   const t = useT();
   return (
     <PlaceButton
       className={className}
-      off={isDefaultSubtitlePlace(place)}
-      onPress={() => onChange(DEFAULT_SUBTITLE_PLACE)}
+      off={disabled || !isMoved(place)}
+      onPress={() => onChange(UNMOVED)}
     >
       {t("web.subtitles.move.reset")}
     </PlaceButton>

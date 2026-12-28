@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient, type Query } from "@tanstack/react-query";
 import { isProfileRequestContextCurrent, type ProfileRequestContextSnapshot } from "@/api/client";
 import { v2, V2ProblemError, type V2Query, type V2Result } from "@/api/v2/request";
 import type { paths } from "@/api/v2/schema";
@@ -212,6 +212,37 @@ export function useEffectiveSettings(options?: {
         : fetchEffectiveSettings({ libraryIds, seriesIds, deviceId, profileId }),
     enabled: hasActiveProfile && (options?.enabled ?? true),
     staleTime: 5 * 60 * 1000,
+  });
+}
+
+/**
+ * Puts values just stored or read into this browser's cached reads, ahead of
+ * their refresh: should that one fail, they stay in effect.
+ */
+export async function rememberEffectiveValues(
+  queryClient: ReturnType<typeof useQueryClient>,
+  profileId: string,
+  values: Partial<Record<SettingKey, { value: unknown; source: SettingSource }>>,
+) {
+  const keys = Object.keys(values) as SettingKey[];
+  const scope = [...settingsKeys.all, "values", "effective", profileId, ""];
+  const reads = {
+    predicate: ({ queryKey, state }: Pick<Query, "queryKey" | "state">) =>
+      scope.every((part, i) => queryKey[i] === part) &&
+      keys.some((key) => (state.data as EffectiveSettingsMap | undefined)?.[key]),
+  };
+  // A read already on its way may answer with the value from before.
+  await queryClient.cancelQueries(reads);
+  queryClient.setQueriesData<EffectiveSettingsMap>(reads, (cached) => {
+    if (!cached) return cached;
+    const next = { ...cached };
+    for (const key of keys) {
+      const { value, source } = values[key]!;
+      const scope = source === "default" ? undefined : source;
+      if (cached[key])
+        next[key] = { ...cached[key], value, source, scope, stored_value: undefined };
+    }
+    return next;
   });
 }
 
@@ -591,12 +622,6 @@ export function useSetSettingValue() {
        * value. Ordinary callers should leave this enabled.
        */
       invalidateOnSettled?: boolean;
-      /**
-       * Refresh the reads without making the write wait for them. For an
-       * editor that shows its own draft and queues its next write behind this
-       * one, where a slow read would otherwise hold that write back.
-       */
-      refreshInBackground?: boolean;
     }) =>
       v2("PUT /api/v2/settings/values/{key}", {
         path: { key },
@@ -608,14 +633,12 @@ export function useSetSettingValue() {
       // Keep ordinary controls pending until their active effective-value
       // reads reconcile. Otherwise a rapid follow-up edit can spread a stale
       // object and silently undo the first field that was just saved.
-      const refresh = invalidateSettingValueQueries(qc, variables.identity, variables.key);
-      return variables.refreshInBackground ? undefined : refresh;
+      return invalidateSettingValueQueries(qc, variables.identity, variables.key);
     },
     onError: (error, variables) => {
       if (variables.invalidateOnSettled === false) return;
       if (shouldReconcileAfterMutationError(error)) {
-        const refresh = invalidateSettingValueQueries(qc, variables.identity, variables.key);
-        return variables.refreshInBackground ? undefined : refresh;
+        return invalidateSettingValueQueries(qc, variables.identity, variables.key);
       }
     },
   });
@@ -667,6 +690,105 @@ export function useSetNavigationShortcutPresence() {
   return { mutateAsync };
 }
 
+/** A value to store at one scope, or to clear there. */
+export type SettingChange = { key: SettingKey; identity: SettingIdentity } & (
+  | { value: unknown }
+  | { delete: true }
+);
+
+/** Some of several changes were stored before one failed. */
+export class PartialSettingChangeError extends Error {
+  constructor(cause: unknown) {
+    super("Only some of the settings were saved", { cause });
+    this.name = "PartialSettingChangeError";
+  }
+}
+
+/**
+ * Sends changes that belong together: as one all-or-nothing batch where the
+ * server has one, else one after the other in the order given.
+ */
+export async function sendSettingChanges<T>(
+  changes: readonly T[],
+  batched: boolean,
+  sendAll: (changes: readonly T[]) => Promise<unknown>,
+  sendOne: (change: T) => Promise<unknown>,
+) {
+  if (batched && changes.length > 1) {
+    try {
+      await sendAll(changes);
+      return;
+    } catch (error) {
+      // The server's store can't write several values at once.
+      if (settingMutationStatus(error) !== 501) throw error;
+    }
+  }
+  let stored = false;
+  for (const change of changes) {
+    try {
+      await sendOne(change);
+    } catch (error) {
+      throw stored ? new PartialSettingChangeError(error) : error;
+    }
+    stored = true;
+  }
+}
+
+/**
+ * Store and clear values that belong together. It refreshes nothing: a caller
+ * showing its own draft calls refreshChangedSettings once that has caught up.
+ */
+export function useChangeSettingValues() {
+  const qc = useQueryClient();
+
+  return useMutation({
+    ...settingWriteOptions,
+    mutationFn: async (changes: readonly SettingChange[]) => {
+      const batched =
+        changes.length > 1 &&
+        (await qc.ensureQueryData(settingsCapabilitiesQuery)).supports_batched_writes === true;
+      await sendSettingChanges(
+        changes,
+        batched,
+        (all) =>
+          v2("PUT /api/v2/settings/values/batch", {
+            body: {
+              entries: all.map(({ key, identity, ...change }) => ({
+                key,
+                ...identityQuery(identity),
+                ...change,
+              })),
+            },
+          }),
+        ({ key, identity, ...change }) =>
+          "delete" in change
+            ? v2("DELETE /api/v2/settings/values/{key}", {
+                path: { key },
+                query: identityQuery(identity),
+              }).catch((error: unknown) => {
+                // Nothing to clear is the state this asks for.
+                if (!isSettingValueMissing(error)) throw error;
+              })
+            : v2("PUT /api/v2/settings/values/{key}", {
+                path: { key },
+                query: identityQuery(identity),
+                body: { value: change.value },
+              }),
+      );
+    },
+  });
+}
+
+/** Refreshes the reads several setting changes affect, without waiting for them. */
+export function refreshChangedSettings(
+  queryClient: ReturnType<typeof useQueryClient>,
+  changes: readonly SettingChange[],
+) {
+  for (const { identity, key } of changes) {
+    void invalidateSettingValueQueries(queryClient, identity, key);
+  }
+}
+
 /** Clear the value at one scope, so the setting inherits again. */
 export function useClearSettingValue() {
   const qc = useQueryClient();
@@ -705,6 +827,7 @@ type SettingsCapabilities = Pick<
       | "supports_atomic_shortcuts"
       | "supports_device_rename"
       | "supports_custom_overlays"
+      | "supports_batched_writes"
     >
   >;
 
@@ -753,22 +876,24 @@ export function settingsCapabilitiesSupportAtomicShortcuts(
   );
 }
 
+/** The capabilities read, for a save that has to know them before it goes out. */
+export const settingsCapabilitiesQuery = {
+  queryKey: [...settingsKeys.all, "capabilities"] as const,
+  queryFn: async (): Promise<SettingsCapabilities> => {
+    const capabilities = await v2("GET /api/v2/settings/contract/capabilities");
+    // The server's flag describes the v1 header. Report replay only when
+    // the v2 writes this client uses can actually carry a mutation id.
+    return {
+      ...capabilities,
+      supports_idempotent_writes:
+        V2_WRITES_DECLARE_MUTATION_ID && capabilities.supports_idempotent_writes,
+    };
+  },
+  staleTime: 30 * 60 * 1000,
+};
+
 export function useSettingsCapabilities(options?: { enabled?: boolean }) {
-  return useQuery({
-    queryKey: [...settingsKeys.all, "capabilities"] as const,
-    enabled: options?.enabled ?? true,
-    queryFn: async (): Promise<SettingsCapabilities> => {
-      const capabilities = await v2("GET /api/v2/settings/contract/capabilities");
-      // The server's flag describes the v1 header. Report replay only when
-      // the v2 writes this client uses can actually carry a mutation id.
-      return {
-        ...capabilities,
-        supports_idempotent_writes:
-          V2_WRITES_DECLARE_MUTATION_ID && capabilities.supports_idempotent_writes,
-      };
-    },
-    staleTime: 30 * 60 * 1000,
-  });
+  return useQuery({ ...settingsCapabilitiesQuery, enabled: options?.enabled ?? true });
 }
 
 /** The user_settings.changed payload. Identity only — never a value. */

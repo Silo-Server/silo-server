@@ -63,3 +63,8 @@ export function deleteAdminSettingValue(...args: Parameters<typeof api.deleteAdm
   refuseOffline();
   return api.deleteAdminSettingValue(...args);
 }
+
+export function changeAdminSettingValues(...args: Parameters<typeof api.changeAdminSettingValues>) {
+  refuseOffline();
+  return api.changeAdminSettingValues(...args);
+}

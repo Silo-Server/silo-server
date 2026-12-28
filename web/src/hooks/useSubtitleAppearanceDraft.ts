@@ -1,52 +1,57 @@
 import { adminAuthorityScope } from "@/api/v2/adminAuthority";
+import type { SubtitleChange } from "@/hooks/queries/subtitleAppearance";
 import { useAutosavedDraft } from "@/hooks/useAutosavedDraft";
-import { SUBTITLE_PLACE_SAVE_DELAY_MS, subtitlePlaceChange } from "@/hooks/useSubtitlePlaceDraft";
-import {
-  parseSubtitleAppearance,
-  storedSubtitleAppearance,
-  type SubtitleAppearance,
-} from "@/lib/subtitleAppearance";
-import { subtitlePlaceOf } from "@/lib/subtitlePosition";
+import { SUBTITLE_PLACE_SAVE_DELAY_MS } from "@/hooks/useSubtitlePlaceDraft";
+import { parseSubtitleAppearance, storedSubtitleAppearance } from "@/lib/subtitleAppearance";
+import { parseSubtitlePlace, UNMOVED } from "@/lib/subtitlePosition";
+
+const draftOf = (style: unknown, place: unknown): SubtitleChange => ({
+  ...storedSubtitleAppearance(style),
+  place: parseSubtitlePlace(place),
+});
 
 /**
- * Autosaved draft of one device's subtitle appearance. Keyed by the signed-in
- * session and the stored row `target` names, so reopening during a save
- * continues from it, but a later sign-in or another server never joins a save
- * the earlier one started. Steps of the position save once, when the text
- * rests or the editor closes. Every save is the stored object as it is with
- * the edited fields over it, so a font this app can't show survives.
+ * Autosaved draft of one device's subtitle appearance and of where its text was
+ * moved to. Keyed by the signed-in session and the stored row `target` names,
+ * so reopening during a save continues from it, but a later sign-in or another
+ * server never joins a save the earlier one started. Steps of the place save
+ * once, when the text rests or the editor closes. A style saves as the stored
+ * object with the edited fields over it, so a font this app can't show
+ * survives.
  */
 export function useSubtitleAppearanceDraft(
-  stored: unknown,
+  stored: { style: unknown; place: unknown },
   target: readonly (string | number | null | undefined)[],
 ) {
   const draft = useAutosavedDraft(
-    storedSubtitleAppearance(stored),
+    draftOf(stored.style, stored.place),
     JSON.stringify([adminAuthorityScope(), "appearance", ...target]),
     { sendQueuedOnUnmount: true },
   );
-  const value = parseSubtitleAppearance(draft.value);
-  const edit = (
-    patch: Partial<SubtitleAppearance>,
-    save: (next: Partial<SubtitleAppearance>) => Promise<unknown>,
-  ) => {
-    if ("position" in patch) {
-      const place = subtitlePlaceOf({ ...value, ...patch });
-      // A preset that isn't the stored one is a reset still on its way. The step
-      // carries it: were the reset refused, it would start from the old one again.
-      const resetting = place.position !== parseSubtitleAppearance(stored).position;
-      const change = resetting ? place : subtitlePlaceChange(place);
-      draft.edit(change, save, SUBTITLE_PLACE_SAVE_DELAY_MS);
-    } else {
-      draft.edit(patch, save);
-    }
-  };
   return {
     ...draft,
-    value,
-    edit,
-    reset: (stored: unknown) => draft.reset(storedSubtitleAppearance(stored)),
+    value: parseSubtitleAppearance(draft.value),
+    place: draft.value.place ?? UNMOVED,
+    /** `save` gets what to store: the whole style if any of it changed, and the place if that did. */
+    edit: (patch: SubtitleChange, save: (change: SubtitleChange) => Promise<unknown>) =>
+      draft.editPatch(
+        patch,
+        async (changed, next) => {
+          const { place, ...edited } = changed;
+          const { place: _place, ...style } = next;
+          await save({
+            ...(Object.keys(edited).length > 0 ? style : {}),
+            ...(place ? { place } : {}),
+          });
+          return next;
+        },
+        Object.keys(patch).every((key) => key === "place") ? SUBTITLE_PLACE_SAVE_DELAY_MS : 0,
+      ),
+    reset: (style: unknown, place: unknown) => draft.reset(draftOf(style, place)),
+    /** Clears the style's row. Where the text was moved to stays. */
     clear: (request: () => Promise<unknown>, cleared: () => unknown) =>
-      draft.clear(request, () => storedSubtitleAppearance(cleared())),
+      draft.clear(request, ({ place }) => ({ ...storedSubtitleAppearance(cleared()), place }), {
+        keep: "place",
+      }),
   };
 }

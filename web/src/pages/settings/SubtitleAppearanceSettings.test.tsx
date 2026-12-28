@@ -12,6 +12,8 @@ vi.mock("@/api/v2/request", async (importOriginal) => ({
 }));
 
 beforeEach(() => {
+  // jsdom has none, and an open select scrolls to its option.
+  Element.prototype.scrollIntoView = vi.fn();
   setAccessToken("account-token");
   setProfileId("profile-1");
 });
@@ -45,38 +47,63 @@ it("discards unsaved brightness when the active profile changes with an identica
   expect(v2Mock).not.toHaveBeenCalledWith("PUT /api/v2/settings/values/{key}", expect.anything());
 });
 
-it("keeps a font this page can't name when only the position is saved", async () => {
-  const key = SETTING_KEYS.PLAYBACK_SUBTITLE_APPEARANCE;
-  const row = { key, scope: "profile", profileId: "profile-1" } as const;
-  const stored = fakeSettingsServer(
-    v2Mock,
-    key,
-    [{ ...row, value: { fontFamily: "Avenir Next", positionY: 30 } }],
-    40,
-  );
+const KEY = SETTING_KEYS.PLAYBACK_SUBTITLE_APPEARANCE;
+const PLACE_KEY = SETTING_KEYS.PLAYER_SUBTITLE_PLACE;
+const styleRow = (value: unknown) =>
+  ({ key: KEY, scope: "profile", profileId: "profile-1", value }) as const;
+const placeRow = (value: unknown) =>
+  ({
+    key: PLACE_KEY,
+    scope: "profile_device",
+    profileId: "profile-1",
+    deviceId: "device-1",
+    value,
+  }) as const;
+
+function openPage(...rows: Parameters<typeof fakeSettingsServer>[2] & object) {
+  const stored = fakeSettingsServer(v2Mock, [KEY, PLACE_KEY], rows, 40);
   const { wrapper } = createHarness();
   render(<SubtitleAppearanceSettings />, { wrapper });
-  fireEvent.click(await screen.findByRole("button", { name: "Move up" }));
+  return stored;
+}
+
+async function saveChanges() {
   const save = screen.getByRole("button", { name: /^Save/ });
   await waitFor(() => expect(save).toBeEnabled());
   fireEvent.click(save);
-  await waitFor(() =>
-    expect(stored[0]!.value).toEqual({ fontFamily: "Avenir Next", positionY: 31 }),
-  );
+  await waitFor(() => expect(save).toBeDisabled());
+}
+
+async function pick(label: string, option: string) {
+  fireEvent.keyDown(await screen.findByLabelText(label), { key: "Enter" });
+  fireEvent.click(await screen.findByRole("option", { name: option }));
+}
+
+it("saves a move on this device and leaves the profile's style alone", async () => {
+  const style = styleRow({ fontFamily: "Avenir Next" });
+  const stored = openPage(style, placeRow({ positionY: 30 }));
+  fireEvent.click(await screen.findByRole("button", { name: "Move up" }));
+  await saveChanges();
+  expect(stored).toEqual([style, placeRow({ positionY: 31 })]);
 });
 
-it("resets the position of a style that holds nothing else", async () => {
-  // The server refuses an empty style, so the reset has to leave something in it.
-  const key = SETTING_KEYS.PLAYBACK_SUBTITLE_APPEARANCE;
-  const row = { key, scope: "profile", profileId: "profile-1" } as const;
-  const stored = fakeSettingsServer(v2Mock, key, [{ ...row, value: { positionY: 30 } }], 40);
-  const { wrapper } = createHarness();
-  render(<SubtitleAppearanceSettings />, { wrapper });
-  fireEvent.click(await screen.findByRole("button", { name: "Reset position" }));
-  const save = screen.getByRole("button", { name: /^Save/ });
-  await waitFor(() => expect(save).toBeEnabled());
-  fireEvent.click(save);
+it("replaces a stored font this page can't name with the one shown in its place", async () => {
+  const stored = openPage(styleRow({ fontFamily: "Avenir Next", fontSize: "small" }));
   await waitFor(() =>
-    expect(JSON.parse(JSON.stringify(stored[0]!.value))).toEqual({ position: "bottom" }),
+    expect(screen.getByLabelText("Font family")).toHaveTextContent("Avenir Next"),
   );
+  await pick("Font family", "Sans-serif");
+  await saveChanges();
+  expect(stored).toEqual([styleRow({ fontFamily: "sans-serif", fontSize: "small" })]);
+});
+
+it("takes a move back with the preset it was moved from", async () => {
+  const stored = openPage(styleRow({ position: "top" }), placeRow({ positionX: 4 }));
+  await waitFor(() =>
+    expect(screen.getByLabelText("Subtitle position")).toHaveTextContent("Moved"),
+  );
+  await pick("Subtitle position", "Top");
+  await saveChanges();
+  expect(stored).toEqual([styleRow({ position: "top" })]);
+  expect(screen.getByLabelText("Subtitle position")).toHaveTextContent("Top");
 });

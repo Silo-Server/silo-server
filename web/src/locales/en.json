@@ -183554,10 +183554,16 @@
       "value": "value"
     }
   ],
-  "web.subtitles.move.defaultPlace": [
+  "web.subtitles.move.clearFailed": [
     {
       "type": 0,
-      "value": "Normal place"
+      "value": "The position was saved, but these subtitles are still moved on this device. Try again."
+    }
+  ],
+  "web.subtitles.move.deviceNote": [
+    {
+      "type": 0,
+      "value": "Moving subtitles only affects this device."
     }
   ],
   "web.subtitles.move.down": [
@@ -183590,22 +183596,28 @@
       "value": "Move left"
     }
   ],
+  "web.subtitles.move.moved": [
+    {
+      "type": 0,
+      "value": "Moved"
+    }
+  ],
   "web.subtitles.move.reset": [
     {
       "type": 0,
       "value": "Reset position"
     }
   ],
+  "web.subtitles.move.resetFailed": [
+    {
+      "type": 0,
+      "value": "Couldn’t reset the subtitle position."
+    }
+  ],
   "web.subtitles.move.right": [
     {
       "type": 0,
       "value": "Move right"
-    }
-  ],
-  "web.subtitles.move.row": [
-    {
-      "type": 0,
-      "value": "Position"
     }
   ],
   "web.subtitles.move.sample": [
@@ -183624,6 +183636,18 @@
     {
       "type": 0,
       "value": "Move subtitles"
+    }
+  ],
+  "web.subtitles.move.unavailableImage": [
+    {
+      "type": 0,
+      "value": "Image subtitles can’t be moved freely. Choose a position instead."
+    }
+  ],
+  "web.subtitles.move.unavailableLive": [
+    {
+      "type": 0,
+      "value": "Live TV captions can’t be moved freely. Choose a position instead."
     }
   ],
   "web.subtitles.move.unavailableOutput": [
@@ -183666,6 +183690,26 @@
     {
       "type": 0,
       "value": ", left "
+    },
+    {
+      "type": 1,
+      "value": "steps"
+    }
+  ],
+  "web.subtitles.move.valueOnlyLeft": [
+    {
+      "type": 0,
+      "value": "Left "
+    },
+    {
+      "type": 1,
+      "value": "steps"
+    }
+  ],
+  "web.subtitles.move.valueOnlyRight": [
+    {
+      "type": 0,
+      "value": "Right "
     },
     {
       "type": 1,

@@ -364,7 +364,7 @@ function DeviceSettingControl({
   const control = controlKindFor(definition);
 
   if (control === "panel" || definition.type === "object") {
-    return (
+    const button = (
       <Button
         variant="outline"
         disabled={disabled}
@@ -375,6 +375,15 @@ function DeviceSettingControl({
           ? t("web.settings.device.changeBrightness")
           : t("web.settings.deviceSettingGroups.changeAppearance")}
       </Button>
+    );
+    if (settingKey !== SETTING_KEYS.PLAYER_SUBTITLE_PLACE) return button;
+    return (
+      <div className="flex w-full flex-wrap items-center gap-x-3 gap-y-2 @lg:justify-end">
+        <span className="text-muted-foreground text-sm">
+          {formatSettingValue(settingKey, value ? JSON.stringify(value) : null)}
+        </span>
+        {button}
+      </div>
     );
   }
 

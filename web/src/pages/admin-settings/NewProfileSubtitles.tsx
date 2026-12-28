@@ -1,10 +1,8 @@
-import { useState } from "react";
 import { AdvancedSection } from "@/components/settings/AdvancedSection";
 import { SettingsGroup } from "@/components/settings/SettingsGroup";
 import {
   SubtitleBackgroundFields,
   SubtitleBehaviorFields,
-  SubtitlePositionFields,
   SubtitlePreview,
   SubtitleTextFields,
 } from "@/components/settings/SubtitleFields";
@@ -13,7 +11,6 @@ import { useT } from "@/i18n";
 import { SETTING_DEFINITIONS, SETTING_KEYS } from "@/lib/settingsContract";
 import { settingLabel } from "@/lib/settingsText";
 import { parseSubtitleAppearance, type SubtitleAppearance } from "@/lib/subtitleAppearance";
-import { useSubtitlePositionGate } from "@/hooks/queries/subtitleAppearance";
 import { ResetButton } from "../settings/ResetButton";
 import { NEW_PROFILE_SUBTITLES_KEY as KEY } from "./playbackSettings.keys";
 
@@ -44,8 +41,6 @@ function readDefaults(raw: string): Defaults {
 
 export function NewProfileSubtitles({ form }: { form: ReturnType<typeof useSettingsForm> }) {
   const t = useT();
-  const { canMove, forWrite } = useSubtitlePositionGate();
-  const [previewHeight, setPreviewHeight] = useState<number>();
   const raw = form.getValue(KEY);
   // Older servers omit this key from the effective settings snapshot.
   if (!raw) return null;
@@ -57,11 +52,8 @@ export function NewProfileSubtitles({ form }: { form: ReturnType<typeof useSetti
   function change(key: string, value: unknown) {
     form.setValue(KEY, JSON.stringify({ ...values, [key]: value }));
   }
-  function updateAll(patch: Partial<SubtitleAppearance>) {
-    change(styleKey, forWrite({ ...appearance, ...patch }));
-  }
   function update<K extends keyof SubtitleAppearance>(key: K, value: SubtitleAppearance[K]) {
-    updateAll({ [key]: value });
+    change(styleKey, { ...appearance, [key]: value });
   }
 
   return (
@@ -86,16 +78,9 @@ export function NewProfileSubtitles({ form }: { form: ReturnType<typeof useSetti
       />
       <AdvancedSection id={KEY} title={settingLabel(SETTING_DEFINITIONS[styleKey])}>
         <div className="space-y-4">
-          <SubtitlePreview settings={settings} onMeasure={setPreviewHeight} />
+          <SubtitlePreview settings={settings} />
           <SubtitleTextFields settings={settings} update={update} />
           <SubtitleBackgroundFields settings={settings} update={update} />
-          {canMove && (
-            <SubtitlePositionFields
-              settings={settings}
-              measured={previewHeight}
-              onChange={updateAll}
-            />
-          )}
         </div>
       </AdvancedSection>
     </SettingsGroup>

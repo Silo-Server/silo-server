@@ -39,6 +39,8 @@ import {
   isSettingValueMissing,
   settingsCapabilitiesSupportKey,
   useSettingsCapabilities,
+  refreshChangedSettings,
+  useChangeSettingValues,
   useClearSettingValue,
   useEffectiveSettings,
   useSetSettingValue,
@@ -50,8 +52,14 @@ import { useIsActingAdmin } from "@/hooks/useIsActingAdmin";
 import { deviceSettingKeysForRevision } from "@/lib/settingsDisplay";
 import { useLiveBufferDefault, useLiveTVAvailable } from "@/hooks/queries/tv";
 import { SETTING_DEFINITIONS, SETTING_KEYS, type SettingKey } from "@/lib/settingsContract";
-import { useSubtitlePositionGate } from "@/hooks/queries/subtitleAppearance";
-import type { SubtitleAppearance } from "@/lib/subtitleAppearance";
+import {
+  sendSubtitleChange,
+  subtitleDeviceChanges,
+  SubtitleStillMovedError,
+  type SubtitleChange,
+} from "@/hooks/queries/subtitleAppearance";
+import { readEffectiveSettings } from "@/hooks/queries/profileSettingQueue";
+import { UNMOVED } from "@/lib/subtitlePosition";
 import { cn } from "@/lib/utils";
 
 import { DeviceNameEditor } from "./DeviceNameEditor";
@@ -293,7 +301,6 @@ function DeviceDetail({
   const targetProfileId = forSomeoneElse ? device.profile_id : undefined;
 
   const capabilities = useSettingsCapabilities();
-  const position = useSubtitlePositionGate();
   const hasLiveChannels = useLiveBufferDefault() !== undefined;
   const { available: hasLiveTV } = useLiveTVAvailable();
   const supportedKeys = useMemo(
@@ -322,6 +329,7 @@ function DeviceDetail({
   const queryClient = useQueryClient();
   const setValue = useSetSettingValue();
   const clearValue = useClearSettingValue();
+  const changeValues = useChangeSettingValues();
   const clearDevice = useClearDeviceSettings();
   const forgetDevice = useForgetDevice();
 
@@ -379,11 +387,64 @@ function DeviceDetail({
   const brightnessSetting = settings?.[brightnessKey];
   const appearanceSetting = settings?.[SETTING_KEYS.PLAYBACK_SUBTITLE_APPEARANCE];
   // Keyed like the admin editor's draft, so a remounted view joins a reset in flight.
-  const appearance = useSubtitleAppearanceDraft(appearanceSetting?.value, [
+  const placeKey = SETTING_KEYS.PLAYER_SUBTITLE_PLACE;
+  const placeSupported = supportedKeys.includes(placeKey);
+  const storedSubtitles = {
+    style: appearanceSetting?.value,
+    place: settings?.[placeKey]?.value,
+  };
+  const appearance = useSubtitleAppearanceDraft(storedSubtitles, [
     device.profile_id,
     device.device_id,
   ]);
   const appearanceAuthority = useRef<ProfileRequestContextSnapshot | null>(null);
+
+  function editSubtitles(patch: SubtitleChange) {
+    // A queued save goes out once the one in flight settles, and the
+    // request carries whichever profile is active then. Drop it if the
+    // person has switched profiles since, so it can't land on another
+    // one: before this edit merges into it, and again when it is sent.
+    const previous = appearanceAuthority.current;
+    if (previous && !isCapturedProfileAuthorityActive(previous)) {
+      appearance.discardQueued();
+    }
+    const authority = captureProfileRequestContext();
+    appearanceAuthority.current = authority;
+    appearance.edit(patch, async (change) => {
+      if (!authority || !isCapturedProfileAuthorityActive(authority)) {
+        throw new Error("profile changed before the save was sent");
+      }
+      const changes = subtitleDeviceChanges(change, identity);
+      try {
+        await sendSubtitleChange(
+          change,
+          () => changeValues.mutateAsync(changes),
+          async () => {
+            const keys = [
+              SETTING_KEYS.PLAYBACK_SUBTITLE_APPEARANCE,
+              ...(placeSupported ? [placeKey] : []),
+            ];
+            const now = await readEffectiveSettings(keys, authority, identity);
+            return {
+              style: now[SETTING_KEYS.PLAYBACK_SUBTITLE_APPEARANCE].value,
+              place: now[placeKey]?.value,
+            };
+          },
+        );
+      } catch (error) {
+        toast.error(
+          error instanceof SubtitleStillMovedError
+            ? t("web.subtitles.move.clearFailed")
+            : v2ErrorText(error, t("web.settings.device.saveFailed")),
+        );
+        throw error;
+      } finally {
+        // The panel shows its own draft, so the next queued save needn't wait
+        // for the settings reads to refetch.
+        refreshChangedSettings(queryClient, changes);
+      }
+    });
+  }
 
   const changedCount = device.changed_count;
   const kind = classifyPlatform(device.device_platform);
@@ -630,8 +691,8 @@ function DeviceDetail({
             if (key === brightnessKey && brightnessSupported && brightnessSetting) {
               setBrightnessOpen(true);
             }
-            if (key === SETTING_KEYS.PLAYBACK_SUBTITLE_APPEARANCE) {
-              appearance.reset(appearanceSetting?.value);
+            if (key === SETTING_KEYS.PLAYBACK_SUBTITLE_APPEARANCE || key === placeKey) {
+              appearance.reset(storedSubtitles.style, storedSubtitles.place);
               setAppearanceOpen(true);
             }
           }}
@@ -660,38 +721,11 @@ function DeviceDetail({
       <SubtitleAppearancePanelView
         open={appearanceOpen}
         value={appearance.value}
-        canMove={position.canMove}
-        onChange={(patch) => {
-          // A queued save goes out once the one in flight settles, and the
-          // request carries whichever profile is active then. Drop it if the
-          // person has switched profiles since, so it can't land on another
-          // one: before this edit merges into it, and again when it is sent.
-          const previous = appearanceAuthority.current;
-          if (previous && !isCapturedProfileAuthorityActive(previous)) {
-            appearance.discardQueued();
-          }
-          const authority = captureProfileRequestContext();
-          appearanceAuthority.current = authority;
-          const save = async (next: Partial<SubtitleAppearance>) => {
-            if (authority && !isCapturedProfileAuthorityActive(authority)) {
-              throw new Error("profile changed before the save was sent");
-            }
-            try {
-              await setValue.mutateAsync({
-                key: SETTING_KEYS.PLAYBACK_SUBTITLE_APPEARANCE,
-                value: position.forWrite(next),
-                identity,
-                // The panel shows its own draft, so the next queued save
-                // needn't wait for the settings reads to refetch.
-                refreshInBackground: true,
-              });
-            } catch (error) {
-              toast.error(v2ErrorText(error, t("web.settings.device.saveFailed")));
-              throw error;
-            }
-          };
-          appearance.edit(patch, save);
-        }}
+        place={appearance.place}
+        onPlaceChange={placeSupported ? (place) => editSubtitles({ place }) : undefined}
+        onChange={(patch) =>
+          editSubtitles(placeSupported && patch.position ? { ...patch, place: UNMOVED } : patch)
+        }
         onClose={() => {
           appearance.flush();
           setAppearanceOpen(false);

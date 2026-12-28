@@ -1,20 +1,16 @@
 import { act, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { setAccessToken, setProfileId } from "@/api/client";
-import {
-  DEFAULT_SUBTITLE_PLACE,
-  moveSubtitlePlace,
-  type SubtitlePlace,
-} from "@/lib/subtitlePosition";
-import { useSubtitlePlaceDraft } from "./useSubtitlePlaceDraft";
+import { UNMOVED } from "@/lib/subtitlePosition";
+import { useSubtitlePlaceDraft, type SubtitlePosition } from "./useSubtitlePlaceDraft";
 
 const toastError = vi.hoisted(() => vi.fn());
 vi.mock("sonner", () => ({ toast: { error: toastError } }));
 
-const SAVED: SubtitlePlace = { position: "top" };
+const SAVED: SubtitlePosition = { position: "top", place: {} };
 
 interface Request {
-  place: Partial<SubtitlePlace>;
+  change: Partial<SubtitlePosition>;
   resolve: () => void;
   reject: (error: Error) => void;
 }
@@ -22,11 +18,11 @@ interface Request {
 function setup() {
   const requests: Request[] = [];
   const save = vi.fn(
-    (place: Partial<SubtitlePlace>) =>
-      new Promise<void>((resolve, reject) => requests.push({ place, resolve, reject })),
+    (change: Partial<SubtitlePosition>) =>
+      new Promise<void>((resolve, reject) => requests.push({ change, resolve, reject })),
   );
   const hook = renderHook(() => useSubtitlePlaceDraft(SAVED, save));
-  const move = (y: number) => act(() => hook.result.current.move(moveSubtitlePlace(SAVED, 0, y)));
+  const move = (y: number) => act(() => hook.result.current.move({ positionY: y }));
   const rest = () => act(() => vi.advanceTimersByTimeAsync(400));
   return { ...hook, save, requests, move, rest };
 }
@@ -60,7 +56,7 @@ describe("useSubtitlePlaceDraft", () => {
     expect(result.current.place.positionY).toBe(12);
     expect(requests).toHaveLength(0);
     await rest();
-    expect(requests.map((r) => r.place.positionY)).toEqual([12]);
+    expect(requests.map((r) => r.change.place?.positionY)).toEqual([12]);
   });
 
   it("holds the next save until the one in flight settles", async () => {
@@ -73,7 +69,7 @@ describe("useSubtitlePlaceDraft", () => {
     await rest();
     expect(requests).toHaveLength(1);
     await act(async () => requests[0]!.resolve());
-    expect(requests.map((r) => r.place.positionY)).toEqual([10, 30]);
+    expect(requests.map((r) => r.change.place?.positionY)).toEqual([10, 30]);
   });
 
   it("returns to the saved place and says so when the latest save fails", async () => {
@@ -81,7 +77,7 @@ describe("useSubtitlePlaceDraft", () => {
     move(10);
     await rest();
     await fail(requests[0]!);
-    expect(result.current.place).toEqual(SAVED);
+    expect(result.current.place).toEqual({});
     expect(toastError).toHaveBeenCalledTimes(1);
   });
 
@@ -94,29 +90,52 @@ describe("useSubtitlePlaceDraft", () => {
     expect(result.current.place.positionY).toBe(20);
     expect(toastError).not.toHaveBeenCalled();
     await rest();
-    expect(requests.map((r) => r.place.positionY)).toEqual([10, 20]);
+    expect(requests.map((r) => r.change.place?.positionY)).toEqual([10, 20]);
   });
 
-  it("writes the preset older apps draw only on a reset, even one followed by a move", async () => {
+  it("sends a preset at once with the move it takes back, in place of a waiting one", async () => {
+    const { result, requests, move, rest } = setup();
+    move(10);
+    act(() => result.current.pickPreset("bottom"));
+    expect(result.current).toMatchObject({ position: "bottom", place: UNMOVED });
+    await act(async () => requests[0]!.resolve());
+    await rest();
+    expect(requests.map((r) => r.change)).toEqual([{ position: "bottom", place: UNMOVED }]);
+  });
+
+  it("clears the move for the preset the text was moved from", () => {
+    const { result, requests } = setup();
+    act(() => result.current.pickPreset("top"));
+    expect(requests[0]!.change).toEqual({ position: "top", place: UNMOVED });
+  });
+
+  it("sends a preset after the move in flight, then a newer move after the preset", async () => {
     const { result, requests, move, rest } = setup();
     move(10);
     await rest();
-    expect(requests[0]!.place).not.toHaveProperty("position");
-    act(() => result.current.move(DEFAULT_SUBTITLE_PLACE));
-    act(() => result.current.move(moveSubtitlePlace(result.current.place, 0, 20)));
+    act(() => result.current.pickPreset("bottom"));
+    expect(requests).toHaveLength(1);
     await act(async () => requests[0]!.resolve());
+    expect(requests[1]!.change).toEqual({ position: "bottom", place: UNMOVED });
+    move(20);
     await rest();
-    expect(requests[1]!.place).toEqual({ position: "bottom", positionY: 20 });
+    await act(async () => requests[1]!.resolve());
+    expect(requests[2]!.change).toEqual({ place: { positionY: 20 } });
   });
 
-  it("still writes that preset when the reset itself was refused", async () => {
+  it("still sends a refused preset with the move made after it", async () => {
     const { requests, move, rest, result } = setup();
-    act(() => result.current.move(DEFAULT_SUBTITLE_PLACE));
-    await rest();
+    act(() => result.current.pickPreset("bottom"));
     move(20);
     await fail(requests[0]!);
     await rest();
-    expect(requests[1]!.place).toEqual({ position: "bottom", positionY: 20 });
+    expect(requests[1]!.change).toEqual({ position: "bottom", place: { positionY: 20 } });
+  });
+
+  it("leaves the text's place alone for a track that follows only the preset", () => {
+    const { result, requests } = setup();
+    act(() => result.current.pickPreset("bottom", { keepPlace: true }));
+    expect(requests[0]!.change).toEqual({ position: "bottom" });
   });
 
   it("shows one move in every open editor, and saves it once", async () => {
@@ -132,6 +151,6 @@ describe("useSubtitlePlaceDraft", () => {
     const { requests, move, unmount } = setup();
     move(10);
     unmount();
-    expect(requests.map((r) => r.place.positionY)).toEqual([10]);
+    expect(requests.map((r) => r.change.place?.positionY)).toEqual([10]);
   });
 });

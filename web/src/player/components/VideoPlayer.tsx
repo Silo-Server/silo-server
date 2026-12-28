@@ -4399,8 +4399,9 @@ export function VideoPlayer({
   const {
     settings: subtitleSettings,
     cueStyle,
+    place: subtitlePlace,
     canMove: canMoveSubtitles,
-    save: saveSubtitlePlace,
+    save: saveSubtitlePosition,
   } = useSubtitleAppearance();
   // The same output queries the capability probe reads, without a second probe.
   const hdrOutput = useMediaQuery("(dynamic-range: high)");
@@ -4422,9 +4423,10 @@ export function VideoPlayer({
       : null;
   const activeSubtitleCodec = activeSubtitleTrack?.codec;
   const subtitleMove = useSubtitleMove({
-    appearance: subtitleSettings,
+    position: subtitleSettings.position,
+    place: subtitlePlace,
     canMove: canMoveSubtitles,
-    save: saveSubtitlePlace,
+    save: saveSubtitlePosition,
     videoRef,
     subtitlesOn: activeSubtitleIndex !== null,
     fixedTrack:
@@ -4444,7 +4446,7 @@ export function VideoPlayer({
     fontScale: subtitleFontScale,
     coverCrop,
     videoAspect,
-  } = useSubtitleLayout(containerRef, videoRef, subtitleMove.place.position, videoFit);
+  } = useSubtitleLayout(containerRef, videoRef, subtitleMove.position, videoFit);
   // Scale cue text with the player window so subtitles stay proportionally
   // the same size as the window grows or shrinks.
   const scaledCueStyle = useMemo(
