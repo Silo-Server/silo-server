@@ -62,9 +62,10 @@ func buildEpisodeExactTierSQL(parsed parsedSearchQuery, filter AccessFilter, cur
 		args = append(args, after.Keys[5].Value, after.Keys[7].Value, after.Keys[8].Value)
 		// Compare the constant prefix score in PostgreSQL's float8 type, matching
 		// the rank and cursor text representation without a Go approximation.
+		_, words := lookup.titleScoresSQL([]string{fmt.Sprintf("$%d::text", exactIdx)})
 		conditions = append(conditions,
 			fmt.Sprintf("%s = $%d::float8", titlePrefixRankSQL(
-				titleWordsSQL([]string{fmt.Sprintf("$%d::text", exactIdx)}, exactIdx),
+				words,
 				titleRankSQL(fmt.Sprintf("setweight(to_tsvector('simple', $%d::text), 'A')", exactIdx), titlePrefixQuery)), index),
 			fmt.Sprintf("(LOWER(ece.title), ece.episode_id) > ($%d::text, $%d::text)", index+1, index+2),
 		)
@@ -87,7 +88,7 @@ func buildEpisodeExactTierSQL(parsed parsedSearchQuery, filter AccessFilter, cur
 	) ece`, strings.Join(conditions, " AND "), strings.Join(policyConditions, " AND "), limitIdx)
 	scored := buildMixedSearchCandidateBranch("ece.episode_id", "'episode'::text", episodeSearchTitleExpr, "ece.year",
 		episodeSearchTitleVector, episodeSearchOverviewVector, []string{"ece.search_title_normalized"}, "", entries,
-		[]string{"$1::text IS NOT NULL"}, exactIdx, yearIdx, phraseIdx, nil, false, false)
+		[]string{"$1::text IS NOT NULL"}, lookup, yearIdx, phraseIdx, nil, false, false)
 	return fmt.Sprintf(`/* exact episode tier */ WITH scored AS (%s), page AS (SELECT * FROM scored)
 		SELECT %s%s
 		FROM page

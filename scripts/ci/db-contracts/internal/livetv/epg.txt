@@ -33,6 +33,7 @@
 ./internal/livetv/epg TestPublicationWaitsForAnotherWriterDB
 ./internal/livetv/epg TestPublishFollowsTheMappingDB
 ./internal/livetv/epg TestPublishKeepsProgramIDsDB
+./internal/livetv/epg TestPublishOverExpiredProgramsDB
 ./internal/livetv/epg TestRefreshMapsEveryRuleDB
 ./internal/livetv/epg TestRepublishingNeverShowsAHoleDB
 ./internal/livetv/epg TestStoredTitlesLoseTheirRaisedMarksDB

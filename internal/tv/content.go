@@ -63,10 +63,25 @@ type Content struct {
 	// Episodes narrows the episodes of the series that play. It says nothing
 	// of movies.
 	Episodes *EpisodeChoice `json:"episodes,omitempty"`
+	// Versions keeps movies and episodes by whether they have a version in
+	// 4K. It chooses what is scheduled, not the version a viewer gets.
+	Versions VersionChoice `json:"versions,omitempty"`
 	// Rotation is how a shuffle takes turns. Nil is a rule stored before
 	// rotations, or one that is not shuffled.
 	Rotation *Rotation `json:"rotation,omitempty"`
 }
+
+// VersionChoice is which movies and episodes play by the versions they have.
+type VersionChoice string
+
+const (
+	// VersionsAny plays them all. It is stored as no choice.
+	VersionsAny VersionChoice = "any"
+	// VersionsSkip4KOnly leaves out those that exist only in 4K.
+	VersionsSkip4KOnly VersionChoice = "skip_4k_only"
+	// VersionsHas4K plays only those with a version in 4K.
+	VersionsHas4K VersionChoice = "has_4k"
+)
 
 // Bounds of an EpisodeChoice.
 const (
@@ -251,8 +266,9 @@ func MarshalContent(content Content) json.RawMessage {
 		Sources  ContentSources `json:"sources"`
 		Filter   *storedFilter  `json:"filter,omitempty"`
 		Episodes *EpisodeChoice `json:"episodes,omitempty"`
+		Versions VersionChoice  `json:"versions,omitempty"`
 		Rotation *Rotation      `json:"rotation,omitempty"`
-	}{Version: contentVersion, Sources: content.Sources, Episodes: content.Episodes, Rotation: content.Rotation}
+	}{Version: contentVersion, Sources: content.Sources, Episodes: content.Episodes, Versions: content.Versions, Rotation: content.Rotation}
 	if f := content.Filter; f != nil {
 		stored.Filter = &storedFilter{LibraryIDs: f.LibraryIDs, MediaScope: f.MediaScope, Match: f.Match, Groups: f.Groups}
 		if stored.Filter.Groups == nil {
@@ -330,6 +346,13 @@ func NormalizeContent(content Content) (Content, error) {
 			return Content{}, err
 		}
 		content.Episodes = episodes
+	}
+	switch content.Versions {
+	case "", VersionsAny:
+		content.Versions = ""
+	case VersionsSkip4KOnly, VersionsHas4K:
+	default:
+		return Content{}, &FieldError{Field: "versions", Detail: "must be any, skip_4k_only or has_4k"}
 	}
 	if content.Rotation != nil {
 		rotation, err := content.Rotation.normalized()

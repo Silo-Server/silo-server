@@ -83,6 +83,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/opslog"
 	"github.com/Silo-Server/silo-server/internal/overlays"
 	"github.com/Silo-Server/silo-server/internal/passwordreset"
+	"github.com/Silo-Server/silo-server/internal/pgstext"
 	"github.com/Silo-Server/silo-server/internal/playback"
 	"github.com/Silo-Server/silo-server/internal/playback/connectionstore"
 	"github.com/Silo-Server/silo-server/internal/playback/planstore"
@@ -492,7 +493,8 @@ type absHandler interface {
 // manager) is left out and counts as a failed source when a file needs it.
 func newDialogueService(deps *Dependencies, repo *subtitles.PgRepository, manager *subtitles.Manager) (*dialogue.Service, *dialogue.Store, *dialogue.Lister) {
 	store := dialogue.NewStore(deps.DB)
-	lister := &dialogue.Lister{Reads: repo}
+	pictures := pgstext.NewReader()
+	lister := &dialogue.Lister{Reads: repo, Pictures: pictures, Rows: store}
 	cfg := dialogue.BuilderConfig{
 		Node:       deps.NodeID,
 		Store:      store,
@@ -504,6 +506,7 @@ func newDialogueService(deps *Dependencies, repo *subtitles.PgRepository, manage
 	}
 	if deps.DialogueIndex != nil {
 		cfg.Index = deps.DialogueIndex
+		cfg.Pictures, cfg.PictureText = deps.DialogueIndex, pictures
 	}
 	if manager != nil {
 		cfg.Downloads = manager
@@ -3196,6 +3199,7 @@ func newChiRouter(deps Dependencies) chi.Router {
 	v2deps.ObserveBandwidthProbe = func(handler http.Handler) http.Handler {
 		return observeNative(deps.StreamTelemetry, http.MethodGet, "/api/v2/playback/bandwidth-probe", handler.ServeHTTP)
 	}
+	v2deps.ObserveTVLiveSegment = deps.StreamTelemetry.Observe(nativeMediaRoute(http.MethodGet, liveSegmentPattern))
 
 	if deps.BrandingService != nil {
 		v2deps.Branding = deps.BrandingService
@@ -3319,6 +3323,9 @@ func newChiRouter(deps Dependencies) chi.Router {
 
 	if personalDataHandler != nil {
 		v2deps.History = personalDataHandler
+		v2deps.Wrapped = &handlers.WrappedService{
+			Pool: deps.DB, Stores: deps.UserStoreProvider, Details: detailSvc,
+		}
 	}
 	if itemsHandler != nil {
 		v2deps.Watch = itemsHandler

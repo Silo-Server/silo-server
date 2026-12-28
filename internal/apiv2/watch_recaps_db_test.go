@@ -153,7 +153,7 @@ type recapQueue struct {
 	files []int
 }
 
-func (q *recapQueue) Enqueue(file *models.MediaFile, _ string) error {
+func (q *recapQueue) Enqueue(file *models.MediaFile, _ string, _ bool) error {
 	q.mu.Lock()
 	defer q.mu.Unlock()
 	q.files = append(q.files, file.ID)
@@ -893,6 +893,20 @@ func TestARecapRequestMustCarryTheViewersLiveAttemptDB(t *testing.T) {
 	}
 
 	requireAccepted(t, w.post(dialogueOwner, s.episodes[1], playing, w.attempt(dialogueOwner, playing, nil)))
+}
+
+// TestOnlySoFarTakesAPositionDB: a player's request of another kind that names
+// a position answers 422 on at_seconds, with nothing claimed, queued or sent.
+func TestOnlySoFarTakesAPositionDB(t *testing.T) {
+	pool := viewerAccessTestPool(t)
+	s := seedRecapSeries(t, pool, "PG", 10, plain, plain)
+	w := newRecapWorld(t, pool, recapViewers(s.library), newRecapProvider(t))
+	playing := s.files[1][0]
+
+	body := fmt.Sprintf(`{"file_id":%q,"kind":"previously","playback_attempt_id":%q,"at_seconds":300}`, strconv.Itoa(playing), w.attempt(dialogueOwner, playing, nil))
+	rec := do(t, w.h, http.MethodPost, "/api/v2/watch/"+s.episodes[1]+"/companion/recaps", body, with(bearer(memberToken), "X-Profile-Id", dialogueOwner))
+	requireProblemAt(t, requireProblem(t, rec, TypeValidationFailed), locationBodyAtSeconds, codeInvalid)
+	w.requireUntouched(s)
 }
 
 // TestTheNinthWaitingRecapIsRefusedDB: one node holds at most eight waiting

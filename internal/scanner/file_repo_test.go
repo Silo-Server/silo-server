@@ -1,6 +1,7 @@
 package scanner
 
 import (
+	"bytes"
 	"slices"
 	"testing"
 	"time"
@@ -8,6 +9,35 @@ import (
 	"github.com/Silo-Server/silo-server/internal/markers"
 	"github.com/Silo-Server/silo-server/internal/models"
 )
+
+func TestSubtitleJSONBRoundTripAcrossFiles(t *testing.T) {
+	// A track at index zero with no flags must not inherit the previous
+	// file's stream index or change which subtitles the player selects.
+	file := models.MediaFile{
+		SubtitleTracks:    []models.SubtitleTrack{{Index: 5, Forced: true, Default: true, HearingImpaired: true, External: true}},
+		ExternalSubtitles: []models.ExternalSubtitle{{Forced: true, Default: true, HearingImpaired: true}},
+	}
+	tracks := []models.SubtitleTrack{{Codec: "subrip"}, {Index: 4, Codec: "webvtt", IndexOnly: true, Forced: true}}
+	sidecars := []models.ExternalSubtitle{{Path: "film.en.srt"}, {Path: "film.de.sdh.srt", HearingImpaired: true}}
+	embedded, err := serializeJSONB(tracks)
+	if err != nil {
+		t.Fatal(err)
+	}
+	external, err := serializeJSONB(sidecars)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if bytes.Contains(embedded, []byte(":false")) || bytes.Contains(external, []byte(":false")) {
+		t.Errorf("stored redundant flags in %s or %s", embedded, external)
+	}
+	row := mediaFileRowScan{subtitleTracksJSON: embedded, externalSubtitlesJSON: external}
+	if err := row.apply(&file); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(file.SubtitleTracks, tracks) || !slices.Equal(file.ExternalSubtitles, sidecars) {
+		t.Fatalf("read back tracks %+v and sidecars %+v", file.SubtitleTracks, file.ExternalSubtitles)
+	}
+}
 
 func TestRecomputeSharedMarkerAttributionPromotesHigherPrioritySource(t *testing.T) {
 	scannerSource := models.MarkerSourceScanner

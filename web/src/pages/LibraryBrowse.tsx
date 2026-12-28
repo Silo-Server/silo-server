@@ -409,6 +409,7 @@ export default function LibraryBrowse({
   // viewer's place in it.
   const browseFailed =
     catalogQuery.isPaused || (catalogQuery.isError && (!pages.has(0) || totalItems === 0));
+  const showsLetterBar = reservesLetterBar && !browseFailed;
   const browsePartlyFailed = (catalogQuery.isError || catalogQuery.isPagePaused) && !browseFailed;
   let refreshFailedMessage: string | undefined;
   if (browsePartlyFailed) {
@@ -418,12 +419,6 @@ export default function LibraryBrowse({
   } else if (lettersRefreshFailed) {
     refreshFailedMessage = t("web.library.browse.lettersRefreshFailed");
   }
-
-  const besideLetterBar = reservesLetterBar
-    ? letterBarColumns === 1
-      ? "pe-6 sm:pe-9"
-      : "pe-14"
-    : undefined;
 
   if (isGroupedAxis) {
     const groupedAxis = bookAxis as Exclude<BookBrowseAxis, "books">;
@@ -465,7 +460,16 @@ export default function LibraryBrowse({
   }
 
   return (
-    <div className="space-y-5 py-2 sm:space-y-6">
+    <div
+      className={cn(
+        "space-y-5 py-2 sm:space-y-6",
+        // Keep everything on the page clear of the letter rail, which has no
+        // panel of its own. The library header reserves the same 3.5rem for the
+        // two-column rail at the end of its tab strip (app.css,
+        // .library-marquee-header).
+        showsLetterBar && (letterBarColumns === 1 ? "pe-6 sm:pe-9" : "pe-14"),
+      )}
+    >
       {libraryType === "series" ? (
         <div className="flex flex-wrap items-center gap-3">
           <span className="text-muted-foreground text-sm font-medium">
@@ -487,7 +491,7 @@ export default function LibraryBrowse({
       ) : null}
       {bookAxis != null && (
         // The same key as above the groups, so that arrow keys keep their focus from tab to tab.
-        <div key="axes" className={besideLetterBar}>
+        <div key="axes">
           <BookAxisTabs
             axes={bookAxes}
             value={bookAxis}
@@ -495,53 +499,46 @@ export default function LibraryBrowse({
           />
         </div>
       )}
-      <div className={bookAxis != null ? besideLetterBar : undefined}>
-        <CatalogFiltersPanel
-          state={state}
-          onStateChange={(nextState) =>
-            onQueryDefinitionChange({
-              ...nextState.query_definition,
-              library_ids: [],
-            })
-          }
-          allowLibrarySelection={false}
-          showMediaScopeSelector={showMediaScopeSelector}
-          allowPersonalizedFilters
-          allowPersonalizedSorts
-          sortRelevanceScope={sortRelevanceScope}
-          libraryType={libraryType}
-          leading={
-            isBooksLibraryType(libraryType) ? (
-              <BookFormatFilter
-                value={(scopedQueryDefinition.media_scope ?? "book") as BookFormatScope}
-                onChange={(scope) =>
-                  onQueryDefinitionChange({
-                    ...queryDefinition,
-                    media_scope: scope,
-                    groups:
-                      scope === "ebook"
-                        ? withoutNarratorRules(queryDefinition.groups)
-                        : queryDefinition.groups,
-                  })
-                }
-              />
-            ) : undefined
-          }
-          resultCountLabel={resultCountLabel}
-          resultCountLoading={resultCountLoading}
-        />
-      </div>
+      <CatalogFiltersPanel
+        state={state}
+        onStateChange={(nextState) =>
+          onQueryDefinitionChange({
+            ...nextState.query_definition,
+            library_ids: [],
+          })
+        }
+        allowLibrarySelection={false}
+        showMediaScopeSelector={showMediaScopeSelector}
+        allowPersonalizedFilters
+        allowPersonalizedSorts
+        sortRelevanceScope={sortRelevanceScope}
+        libraryType={libraryType}
+        leading={
+          isBooksLibraryType(libraryType) ? (
+            <BookFormatFilter
+              value={(scopedQueryDefinition.media_scope ?? "book") as BookFormatScope}
+              onChange={(scope) =>
+                onQueryDefinitionChange({
+                  ...queryDefinition,
+                  media_scope: scope,
+                  groups:
+                    scope === "ebook"
+                      ? withoutNarratorRules(queryDefinition.groups)
+                      : queryDefinition.groups,
+                })
+              }
+            />
+          ) : undefined
+        }
+        resultCountLabel={resultCountLabel}
+        resultCountLoading={resultCountLoading}
+      />
       {refreshFailedMessage ? (
         <RefreshFailedNotice
           message={refreshFailedMessage}
           error={browsePartlyFailed ? catalogQuery.error : lettersQuery.error}
           onRetry={retryBrowse}
           sticky={browsePartlyFailed ? "library" : undefined}
-          // Stay clear of the letter rail, as the grid below does; a stuck
-          // notice would otherwise sit under it.
-          className={
-            reservesLetterBar ? (letterBarColumns === 1 ? "me-6 sm:me-9" : "me-14") : undefined
-          }
           // A retry while offline pauses and settles only on reconnect, so the
           // button is busy only while a read really runs.
           retrying={retrying && (catalogQuery.isFetching || lettersQuery.isFetching)}
@@ -559,29 +556,23 @@ export default function LibraryBrowse({
           retrying={retrying && catalogQuery.isFetching}
         />
       ) : (
-        <div
-          // The library header reserves the same 3.5rem for the two-column
-          // rail at the end of its tab strip (app.css, .library-marquee-header).
-          className={besideLetterBar}
-        >
-          <ItemGrid
-            gridRef={gridRef}
-            totalItems={gridTotalItems}
-            // The letter index's total is exact.
-            knownItems={showLetterBar ? gridTotalItems : catalogQuery.data?.knownItems}
-            pages={pages}
-            pageSize={limit}
-            libraryId={libraryId}
-            loading={isLoading}
-            onVisibleRangeChange={handleVisibleRangeChange}
-            onTopRowChange={showLetterBar ? handleTopRowChange : undefined}
-            stickyInsetKey={browsePartlyFailed}
-            sortField={scopedQueryDefinition.sort.field}
-            emptyState={emptyState}
-          />
-        </div>
+        <ItemGrid
+          gridRef={gridRef}
+          totalItems={gridTotalItems}
+          // The letter index's total is exact.
+          knownItems={showLetterBar ? gridTotalItems : catalogQuery.data?.knownItems}
+          pages={pages}
+          pageSize={limit}
+          libraryId={libraryId}
+          loading={isLoading}
+          onVisibleRangeChange={handleVisibleRangeChange}
+          onTopRowChange={showLetterBar ? handleTopRowChange : undefined}
+          stickyInsetKey={browsePartlyFailed}
+          sortField={scopedQueryDefinition.sort.field}
+          emptyState={emptyState}
+        />
       )}
-      {reservesLetterBar && !browseFailed ? (
+      {showsLetterBar ? (
         <LetterBar
           letters={showLetterBar ? letterIndex.letters : undefined}
           activeLetter={

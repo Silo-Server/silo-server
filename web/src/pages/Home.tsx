@@ -5,6 +5,7 @@ import { useT, type Translate } from "@/i18n";
 import { isCancelledError, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { Link } from "react-router";
 import { LayoutDashboard } from "lucide-react";
+import { SeasonalWrapped } from "@/components/wrapped/SeasonalWrapped";
 import HeroBanner from "@/components/HeroBanner";
 import { loadErrorDescription } from "@/components/loadErrorDescription";
 import SectionRow from "@/components/SectionRow";
@@ -73,10 +74,8 @@ export default function Home() {
     .join("|");
   const cacheResetKey = `${homeRefreshSignal}:${layoutResetKey}`;
   const [initialCachedSections] = useState(() => readCachedHomeSections(queryClient, layout));
-  // Home mounted while the sidebar is still collapsed for a title's details,
-  // so it opens again as Home appears. Only then do cached rows wait out
-  // Home's first commit (see DeferredHomeSection): rows another screen loaded
-  // a moment ago, such as the profile picker, draw at once.
+  // DeferredHomeSection delays cached rows only while the sidebar reopens
+  // after a title's details. Rows loaded by the profile picker draw at once.
   const [sidebarReturning] = useState(sidebarVisuallyCollapsed);
   const cacheResetKeyRef = useRef(cacheResetKey);
 
@@ -419,6 +418,7 @@ export default function Home() {
         className={`space-y-10 ${hasHeroSlot ? "pb-2" : "first-row-clears-activity-button pt-6 pb-2 lg:pt-14"}`}
       >
         {heroSlot}
+        <SeasonalWrapped ready={hasFirstContent && rowRestorationReady} />
 
         {withOnNowRows(viewModel.rows, (slot) => slot.layout.id, onNowItems).map((place) => {
           if (place.kind === "onNow") {

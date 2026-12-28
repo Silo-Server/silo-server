@@ -34,7 +34,7 @@ type rowBuilder struct {
 
 // withAversion applies the builder's aversion to a pool fetched around
 // query, before MMR ranks it.
-func (b rowBuilder) withAversion(pool []ScoredItem, embeddings map[string][]float32, query []float32) ([]ScoredItem, aversionResult) {
+func (b rowBuilder) withAversion(pool []ScoredItem, embeddings embeddingLookup, query []float32) ([]ScoredItem, aversionResult) {
 	pool, res := b.aversion.apply(pool, embeddings, query)
 	if b.penalized != nil {
 		*b.penalized += res.penalized

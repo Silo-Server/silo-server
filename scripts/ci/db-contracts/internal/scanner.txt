@@ -4,6 +4,12 @@
 ./internal/scanner TestAudiobookInfoFilesDB
 # A copy of an audiobook whose library root is offline does not take its item.
 ./internal/scanner TestAudiobookUnderOfflineRootKeepsItsItemDB
+
+# Losing the inventory lock must stop a full scan before it sweeps missing files.
+./internal/scanner TestFullScanStopsCleanupWhenInventoryLockDropsDB
+
+# Removing a library path can leave stale snapshots or delete a file another library still serves.
+./internal/scanner TestLibraryPathReplacementPrunesRemovedPathSnapshotsDB
 # An edit made without a lock survives an info file written again with the same content.
 ./internal/scanner TestBookFilesChangeOnlyWhatTheySayDB
 # A scan deletes every book, which has no file of its own, with its favorites.

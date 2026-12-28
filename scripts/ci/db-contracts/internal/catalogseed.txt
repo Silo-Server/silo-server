@@ -4,3 +4,5 @@
 ./internal/catalogseed TestHiddenBooksSurviveExportAndImportDB
 # An overwriting import neither shows a book its formats hide nor strands a library's files under another type.
 ./internal/catalogseed TestOverwriteImportFollowsBookLibraryRulesDB
+# Keep unchanged credits on cast replay to avoid churn while preserving tie order when credits change.
+./internal/catalogseed TestReplayImportCreditsDB

@@ -1,4 +1,5 @@
 import type { ItemDetail } from "@/api/types";
+import type { UpdateItemMetadataRequest } from "@/hooks/queries/items";
 import type { MessageKey } from "@/i18n";
 
 // MetadataField enum values matching internal/metadata/types.go
@@ -126,13 +127,7 @@ export function initFormState(item: ItemDetail) {
   };
 }
 
-export function toggleLockedField(
-  fields: number[] | undefined,
-  field: number,
-  on: boolean,
-): number[] {
-  const set = new Set(fields ?? []);
-  if (on) set.add(field);
-  else set.delete(field);
-  return [...set].sort((a, b) => a - b);
+/** The request that sets or clears one lock and leaves the item's others alone. */
+export function lockChange(field: number, on: boolean): UpdateItemMetadataRequest {
+  return on ? { lock_fields: [field] } : { unlock_fields: [field] };
 }

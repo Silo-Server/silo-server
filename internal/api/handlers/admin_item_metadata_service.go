@@ -124,9 +124,9 @@ func (h *AdminHandler) UpdateCatalogItemMetadata(ctx context.Context, contentID 
 		RatingRTCritic: req.RatingRTCritic, RatingRTAudience: req.RatingRTAudience,
 		ImdbID: req.ImdbID, TmdbID: req.TmdbID, TvdbID: req.TvdbID,
 		SeasonNumber: req.SeasonNumber, EpisodeNumber: req.EpisodeNumber,
-		LockedFields: req.LockedFields,
-		CustomTags:   req.CustomTags,
-		Clear:        cleared,
+		LockedFields: req.LockedFields, LockFields: req.LockFields, UnlockFields: req.UnlockFields,
+		CustomTags: req.CustomTags,
+		Clear:      cleared,
 	}
 
 	// Try media_items first, then seasons, then episodes.

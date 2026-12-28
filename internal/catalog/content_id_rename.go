@@ -20,6 +20,10 @@ func RenameContentIDsTx(ctx context.Context, tx pgx.Tx, from, to []string) (int,
 	if len(from) == 0 || len(from) != len(to) {
 		return 0, fmt.Errorf("rename content ids: %d sources but %d targets", len(from), len(to))
 	}
+	// Move session records while the original profile cutoffs still exist.
+	if _, err := reattribute.MovePlaybackHistory(ctx, tx, from, to, nil); err != nil {
+		return 0, fmt.Errorf("rename content_id %s -> %s: %w", from[0], to[0], err)
+	}
 	// The rename drops a source cutoff row that collides with a leftover one
 	// on the new id, and the source's history moves either way, so merge the
 	// cutoffs first or an unmarked play would count as watched again.

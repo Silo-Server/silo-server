@@ -89,13 +89,13 @@ func (s *Scanner) formatShown(ctx context.Context, folder *models.MediaFolder, f
 // library it returns catalog.ErrFormatNotShown once the format is not shown.
 func (s *Scanner) markFileMissing(ctx context.Context, folder *models.MediaFolder, format string, id int, path string, since, before time.Time) error {
 	if !librarykind.IsBooks(folder.Type) {
-		return s.fileRepo.MarkMissingWrittenBefore(ctx, id, path, since, before)
+		return s.fileRepo.MarkMissingWrittenBefore(ctx, folder.ID, id, path, since, before)
 	}
 	return pgx.BeginFunc(ctx, s.fileRepo.Pool(), func(tx pgx.Tx) error {
 		if err := catalog.LockShownFormatTx(ctx, tx, folder.ID, format); err != nil {
 			return err
 		}
-		return markMissingWrittenBefore(ctx, tx, id, path, since, before, false)
+		return markMissing(ctx, tx, folder.ID, id, path, since, &before, false)
 	})
 }
 

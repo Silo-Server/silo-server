@@ -1570,17 +1570,22 @@ func (s *DetailService) localizeItemModelWith(item *models.MediaItem, language s
 // localization row are returned unchanged; the result preserves input order and
 // length. A lookup that fails is logged and leaves the items untranslated: callers
 // answer an error with their own items, which may have the text of an edition the
-// viewer may not see.
+// viewer may not see. An episode card showing its series' poster (PosterSeries) gets the
+// series' localized one.
 func (s *DetailService) LocalizeItemModels(ctx context.Context, items []*models.MediaItem, filter AccessFilter) ([]*models.MediaItem, error) {
 	if len(items) == 0 {
 		return items, nil
 	}
 	items = s.ShowBooksTo(ctx, items, filter)
 	localized := make([]*models.MediaItem, len(items))
+	lookups := slices.Clone(items)
 	for i, item := range items {
 		localized[i] = cloneMediaItem(item)
+		if item != nil && item.PosterSeries != nil {
+			lookups = append(lookups, item.PosterSeries)
+		}
 	}
-	targets, locs, err := s.loadItemLocalizations(ctx, items, filter)
+	targets, locs, err := s.loadItemLocalizations(ctx, lookups, filter)
 	if err != nil {
 		logUntranslated(ctx, "items", err)
 	}
@@ -1590,6 +1595,10 @@ func (s *DetailService) LocalizeItemModels(ctx context.Context, items []*models.
 		}
 		if loc := locs[item.ContentID]; loc != nil {
 			localized[i] = s.localizeItemModelWith(item, targets[item.ContentID], loc)
+		}
+		if series := item.PosterSeries; series != nil {
+			shown := s.localizeItemModelWith(series, targets[series.ContentID], locs[series.ContentID])
+			UseSeriesPoster(localized[i], shown.PosterPath, shown.PosterThumbhash)
 		}
 	}
 	return localized, nil

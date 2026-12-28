@@ -324,7 +324,7 @@ func keepBookListing(ctx context.Context, path, canonical string, entries []os.D
 		name := entry.Name()
 		switch {
 		case entry.IsDir(), entry.Type()&fs.ModeSymlink != 0, SupportsEbookFile(name), IsBookInfoFile(name),
-			name == ignoreMarkerNoMedia, name == ignoreFileName, name == siloIgnoreFileName:
+			IsIgnoreFile(name):
 			kept = append(kept, entry)
 		}
 	}
