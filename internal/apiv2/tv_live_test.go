@@ -64,7 +64,7 @@ func (f *fakeTVLive) HeartbeatTVLiveSession(ctx context.Context, scope access.Sc
 	return f.Heartbeat(ctx, f.viewer(scope), id, beat)
 }
 
-func (f *fakeTVLive) StopTVLiveSession(ctx context.Context, scope access.Scope, id string) error {
+func (f *fakeTVLive) StopTVLiveSession(ctx context.Context, scope access.Scope, id string, _ bool) error {
 	return f.Stop(ctx, f.viewer(scope), id)
 }
 

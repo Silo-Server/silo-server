@@ -209981,7 +209981,10 @@ export interface operations {
   };
   stopTVLiveSession: {
     parameters: {
-      query?: never;
+      query?: {
+        /** @description Also give the channel's connection to its source back at once when nobody else watches it, instead of keeping it a few seconds for a viewer who comes back. A player sends it when it goes to another channel, as soon as it knows, and starts that one after. A server without live_direct ignores it */
+        release?: boolean;
+      };
       header: {
         /** @description The household profile acting for this request; it must belong to the authenticated account. */
         "X-Profile-Id": string;

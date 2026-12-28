@@ -27,7 +27,7 @@ type TVLiveService interface {
 	StartTVLiveSession(ctx context.Context, scope access.Scope, req livetv.StartRequest) (livetv.Session, error)
 	TVLiveSession(ctx context.Context, scope access.Scope, id string) (livetv.Session, error)
 	HeartbeatTVLiveSession(ctx context.Context, scope access.Scope, id string, beat livetv.Beat) (livetv.Session, error)
-	StopTVLiveSession(ctx context.Context, scope access.Scope, id string) error
+	StopTVLiveSession(ctx context.Context, scope access.Scope, id string, release bool) error
 }
 
 // TVClientCapabilities are what the player can take beyond the common
@@ -117,6 +117,10 @@ type TVLiveSessionStartInput struct {
 }
 type TVLiveSessionInput struct {
 	SessionID string `path:"session_id" maxLength:"128" doc:"A live session's id"`
+}
+type TVLiveStopInput struct {
+	SessionID string `path:"session_id" maxLength:"128" doc:"A live session's id"`
+	Release   bool   `query:"release" doc:"Also give the channel's connection to its source back at once when nobody else watches it, instead of keeping it a few seconds for a viewer who comes back. A player sends it when it goes to another channel, as soon as it knows, and starts that one after. A server without live_direct ignores it"`
 }
 type TVLiveHeartbeatInput struct {
 	RawBody   []byte
@@ -451,12 +455,12 @@ func registerTVLive(reg *Registry) {
 	stop := reg.liveOperation(humaOp(http.MethodDelete, Prefix+"/tv/sessions/{session_id}", "stopTVLiveSession", "tv",
 		"Stop a live session of the acting profile. A client calls it when the player closes and before it switches profile. Stopping a session that is already gone answers 204 too."))
 	stop.RetrySafety = RetrySafetyNaturalIdempotent
-	Register(reg, stop, func(ctx context.Context, in *TVLiveSessionInput) (*struct{}, error) {
+	Register(reg, stop, func(ctx context.Context, in *TVLiveStopInput) (*struct{}, error) {
 		svc, scope, p := reg.tvLive(ctx)
 		if p != nil {
 			return nil, p
 		}
-		if err := svc.StopTVLiveSession(ctx, scope, in.SessionID); err != nil && !errors.Is(err, livetv.ErrNotFound) {
+		if err := svc.StopTVLiveSession(ctx, scope, in.SessionID, in.Release); err != nil && !errors.Is(err, livetv.ErrNotFound) {
 			return nil, liveProblem(err, tvLiveSessionNoun)
 		}
 		return nil, nil

@@ -483,6 +483,9 @@ type Sessions interface {
 	// Stop ends the session, and a start still on its way with it. Stopping
 	// one that is gone is not an error.
 	Stop(ctx context.Context, viewer Viewer, id string) error
+	// Release is Stop for a player that goes to another channel: the source's
+	// connection is not kept for a while when nobody else watches.
+	Release(ctx context.Context, viewer Viewer, id string) error
 	// EndFor ends every session a filter matches: a profile switched away
 	// from on one player, a login session that ended, a channel whose source
 	// changed. It reports how many it ended.

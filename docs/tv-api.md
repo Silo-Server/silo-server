@@ -1652,6 +1652,12 @@ profile switch**: the web app switches profile without ending the login
 session, and a session belongs to the profile that started it. Signing out
 ends the login session's live sessions on the server (`signed_out`).
 
+With `?release=true` the channel's connection to its source is closed at once when
+nobody else watches, instead of being kept a few seconds for a viewer who comes back.
+A player whose picture is gone anyway, as with `direct`, sends it the moment the viewer
+changes channel. The provider then has the time it needs to notice while the player
+still waits for the next press. A server without `live_direct` ignores it.
+
 A live session writes no watch progress, history or Continue Watching entry.
 
 ### Playback information

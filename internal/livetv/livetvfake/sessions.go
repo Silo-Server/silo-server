@@ -351,6 +351,10 @@ func (s *Sessions) end(ctx context.Context, id string, reason livetv.EndReason) 
 	_ = s.Store.End(ctx, id, reason)
 }
 
+func (s *Sessions) Release(ctx context.Context, viewer livetv.Viewer, id string) error {
+	return s.Stop(ctx, viewer, id)
+}
+
 func (s *Sessions) Stop(ctx context.Context, viewer livetv.Viewer, id string) error {
 	if _, err := s.owned(ctx, viewer, id); err != nil {
 		if errors.Is(err, livetv.ErrNotFound) {
