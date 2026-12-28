@@ -3777,6 +3777,18 @@
       "value": "Default sleep timer"
     }
   ],
+  "settingsManifest.player.subtitle_place.description": [
+    {
+      "type": 0,
+      "value": "Where subtitles were moved to on this device."
+    }
+  ],
+  "settingsManifest.player.subtitle_place.label": [
+    {
+      "type": 0,
+      "value": "Subtitle place"
+    }
+  ],
   "settingsManifest.player.subtitle_sync_ms.description": [
     {
       "type": 0,
@@ -183636,18 +183648,6 @@
     {
       "type": 0,
       "value": "Move subtitles"
-    }
-  ],
-  "web.subtitles.move.unavailableImage": [
-    {
-      "type": 0,
-      "value": "Image subtitles can’t be moved freely. Choose a position instead."
-    }
-  ],
-  "web.subtitles.move.unavailableLive": [
-    {
-      "type": 0,
-      "value": "Live TV captions can’t be moved freely. Choose a position instead."
     }
   ],
   "web.subtitles.move.unavailableOutput": [

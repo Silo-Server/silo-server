@@ -3809,6 +3809,18 @@
       "value": "\u200F\u202EDefault sleep timer\u202C"
     }
   ],
+  "settingsManifest.player.subtitle_place.description": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EWhere subtitles were moved to on this device.\u202C"
+    }
+  ],
+  "settingsManifest.player.subtitle_place.label": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESubtitle place\u202C"
+    }
+  ],
   "settingsManifest.player.subtitle_sync_ms.description": [
     {
       "type": 0,
@@ -192464,18 +192476,6 @@
     {
       "type": 0,
       "value": "\u200F\u202EMove subtitles\u202C"
-    }
-  ],
-  "web.subtitles.move.unavailableImage": [
-    {
-      "type": 0,
-      "value": "\u200F\u202EImage subtitles can’t be moved freely. Choose a position instead.\u202C"
-    }
-  ],
-  "web.subtitles.move.unavailableLive": [
-    {
-      "type": 0,
-      "value": "\u200F\u202ELive TV captions can’t be moved freely. Choose a position instead.\u202C"
     }
   ],
   "web.subtitles.move.unavailableOutput": [

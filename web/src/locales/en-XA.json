@@ -3845,6 +3845,18 @@
       "value": "⟦Đéƒåûļţ šļééþ ţîɱéŕ~~~~~~~~⟧"
     }
   ],
+  "settingsManifest.player.subtitle_place.description": [
+    {
+      "type": 0,
+      "value": "⟦Ŵĥéŕé šûƀţîţļéš ŵéŕé ɱöṽéđ ţö öñ ţĥîš đéṽîçé.~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "settingsManifest.player.subtitle_place.label": [
+    {
+      "type": 0,
+      "value": "⟦Šûƀţîţļé þļåçé~~~~~~⟧"
+    }
+  ],
   "settingsManifest.player.subtitle_sync_ms.description": [
     {
       "type": 0,
@@ -199004,18 +199016,6 @@
     {
       "type": 0,
       "value": "⟦Ṁöṽé šûƀţîţļéš~~~~~~⟧"
-    }
-  ],
-  "web.subtitles.move.unavailableImage": [
-    {
-      "type": 0,
-      "value": "⟦Îɱåĝé šûƀţîţļéš çåñ’ţ ƀé ɱöṽéđ ƒŕééļý. Çĥööšé å þöšîţîöñ îñšţéåđ.~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
-    }
-  ],
-  "web.subtitles.move.unavailableLive": [
-    {
-      "type": 0,
-      "value": "⟦Ļîṽé ŢṼ çåþţîöñš çåñ’ţ ƀé ɱöṽéđ ƒŕééļý. Çĥööšé å þöšîţîöñ îñšţéåđ.~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
     }
   ],
   "web.subtitles.move.unavailableOutput": [
