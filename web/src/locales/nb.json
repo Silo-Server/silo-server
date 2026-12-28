@@ -27255,7 +27255,7 @@
   "web.admin.common.libraryEditor.advanced.dialogueAskWithProviderDescription": [
     {
       "type": 0,
-      "value": "Når noen starter en episode, setter en episode eller film på pause eller åpner Catch me up, sender Silo underteksttekst fra tittelen og de tidligere episodene som oppsummeres, sammen med beskrivelsene av disse episodene, til leverandøren av tekst-AI som er angitt i AI-tjenester (nå "
+      "value": "Tillater AI-oppsummeringer og svar for dette biblioteket. Når seerne ser på noe eller bruker Understory, sender Silo underteksttekst, episodebeskrivelser og spørsmålene deres til "
     },
     {
       "type": 1,
@@ -27263,39 +27263,19 @@
     },
     {
       "type": 0,
-      "value": "). Silo skriver oppsummeringer, oversetter dem til appspråket til seeren og lagrer dem på denne serveren. Når en seer stiller et spørsmål i Ask, sender Silo spørsmålet og underteksttekst frem til der seeren er i tittelen og de tidligere episodene, til den samme leverandøren. Silo lagrer ikke spørsmålet eller svaret. Just said fungerer uten dette."
+      "value": "."
     }
   ],
   "web.admin.common.libraryEditor.advanced.dialogueAskWithProviderUnnamedDescription": [
     {
       "type": 0,
-      "value": "Når noen starter en episode, setter en episode eller film på pause eller åpner Catch me up, sender Silo underteksttekst fra tittelen og de tidligere episodene som oppsummeres, sammen med beskrivelsene av disse episodene, til leverandøren av tekst-AI som er angitt i AI-tjenester. Silo skriver oppsummeringer, oversetter dem til appspråket til seeren og lagrer dem på denne serveren. Når en seer stiller et spørsmål i Ask, sender Silo spørsmålet og underteksttekst frem til der seeren er i tittelen og de tidligere episodene, til den samme leverandøren. Silo lagrer ikke spørsmålet eller svaret. Just said fungerer uten dette."
+      "value": "Tillater AI-oppsummeringer og svar for dette biblioteket. Når seerne ser på noe eller bruker Understory, sender Silo underteksttekst, episodebeskrivelser og spørsmålene deres til leverandøren av tekst-AI som er angitt i AI-tjenester."
     }
   ],
   "web.admin.common.libraryEditor.advanced.dialogueProcessing": [
     {
       "type": 0,
-      "value": "Behandle dialog"
-    }
-  ],
-  "web.admin.common.libraryEditor.advanced.dialogueProcessingDescription": [
-    {
-      "type": 0,
-      "value": "Når noen starter en episode, setter en episode eller film på pause eller åpner Oppsummer for meg, sender Silo underteksttekst fra den tittelen og fra de tidligere episodene som oppsummeres, samt beskrivelsene av disse episodene, til tekstleverandøren som er angitt i AI-tjenester (nå "
-    },
-    {
-      "type": 1,
-      "value": "provider"
-    },
-    {
-      "type": 0,
-      "value": "). Silo skriver oppsummeringer, oversetter dem til seerens appspråk og lagrer dem på denne serveren. Nettopp sagt fungerer uten dette."
-    }
-  ],
-  "web.admin.common.libraryEditor.advanced.dialogueProcessingDescriptionNoProvider": [
-    {
-      "type": 0,
-      "value": "Når noen starter en episode, setter en episode eller film på pause eller åpner Oppsummer for meg, sender Silo underteksttekst fra den tittelen og fra de tidligere episodene som oppsummeres, samt beskrivelsene av disse episodene, til tekstleverandøren som er angitt i AI-tjenester. Silo skriver oppsummeringer, oversetter dem til seerens appspråk og lagrer dem på denne serveren. Nettopp sagt fungerer uten dette."
+      "value": "Understory"
     }
   ],
   "web.admin.common.libraryEditor.advanced.dialogueProcessingNoProviderEnabled": [
@@ -50102,13 +50082,13 @@
   "web.admin.insights.ai.feature.dialogueAsk": [
     {
       "type": 0,
-      "value": "Watch Companion Ask"
+      "value": "Understory Spør"
     }
   ],
   "web.admin.insights.ai.feature.dialogueRecap": [
     {
       "type": 0,
-      "value": "Watch Companion-oppsummeringer"
+      "value": "Understory-oppsummeringer"
     }
   ],
   "web.admin.insights.ai.feature.embeddings": [
@@ -70517,7 +70497,7 @@
   "web.admin.settings.ai.companionModel.description": [
     {
       "type": 0,
-      "value": "Brukes til sammendrag og svar. Bruker tekstmodellen som standard."
+      "value": "Brukes til oppsummeringer og svar. Bruker tekstmodellen som standard."
     }
   ],
   "web.admin.settings.ai.companionModel.shared": [
@@ -70537,19 +70517,19 @@
   "web.admin.settings.ai.companionModel.test": [
     {
       "type": 0,
-      "value": "Test modell"
+      "value": "Test modellen"
     }
   ],
   "web.admin.settings.ai.companionModel.testing": [
     {
       "type": 0,
-      "value": "Tester modell …"
+      "value": "Tester modellen …"
     }
   ],
   "web.admin.settings.ai.companionModel.title": [
     {
       "type": 0,
-      "value": "Watch Companion-modell"
+      "value": "Understory-modell"
     }
   ],
   "web.admin.settings.ai.embeddingProvider.connect": [
@@ -70640,6 +70620,12 @@
       "value": "Gjør et eksisterende underteksttspor om til et annet språk, på forespørsel."
     }
   ],
+  "web.admin.settings.ai.features.understory": [
+    {
+      "type": 0,
+      "value": "Understory"
+    }
+  ],
   "web.admin.settings.ai.features.viewerTranslation": [
     {
       "type": 0,
@@ -70673,7 +70659,7 @@
   "web.admin.settings.ai.features.watchCompanionDescription": [
     {
       "type": 0,
-      "value": "Gir seerne «Nettopp sagt» i avspilleren for de siste replikkene, uten AI. Sammendrag og spørsmål i «Spør» krever i tillegg tekstmodellen og at «Behandle dialog» er slått på i innstillingene for hvert bibliotek."
+      "value": "Viser oppsummeringer av handlingen, de siste replikkene og svar på spørsmål. Bruker AI bare i biblioteker der Understory også er slått på."
     }
   ],
   "web.admin.settings.ai.jobs.embeddings": [

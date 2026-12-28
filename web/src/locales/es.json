@@ -29805,7 +29805,7 @@
   "web.admin.common.libraryEditor.advanced.dialogueAskWithProviderDescription": [
     {
       "type": 0,
-      "value": "Cuando alguien empieza un episodio, pausa un episodio o una película, o abre Ponme al día, Silo envía el texto de los subtítulos de ese título y de los episodios anteriores que resume, junto con las descripciones de esos episodios, al proveedor de texto configurado en Servicios de IA (ahora "
+      "value": "Permite resúmenes y respuestas con IA en esta biblioteca. Cuando los espectadores ven contenido o usan Understory, Silo envía el texto de los subtítulos, las descripciones de los episodios y sus preguntas a "
     },
     {
       "type": 1,
@@ -29813,39 +29813,19 @@
     },
     {
       "type": 0,
-      "value": "). Escribe resúmenes, los traduce al idioma de la app de cada espectador y los guarda en este servidor. Cuando alguien hace una pregunta en Preguntar, Silo envía al mismo proveedor la pregunta y el texto de los subtítulos hasta el punto en que se encuentra en ese título y en sus episodios anteriores. Silo no guarda la pregunta ni la respuesta. Recién dicho funciona sin esto."
+      "value": "."
     }
   ],
   "web.admin.common.libraryEditor.advanced.dialogueAskWithProviderUnnamedDescription": [
     {
       "type": 0,
-      "value": "Cuando alguien empieza un episodio, pausa un episodio o una película, o abre Ponme al día, Silo envía el texto de los subtítulos de ese título y de los episodios anteriores que resume, junto con las descripciones de esos episodios, al proveedor de texto configurado en Servicios de IA. Escribe resúmenes, los traduce al idioma de la app de cada espectador y los guarda en este servidor. Cuando alguien hace una pregunta en Preguntar, Silo envía al mismo proveedor la pregunta y el texto de los subtítulos hasta el punto en que se encuentra en ese título y en sus episodios anteriores. Silo no guarda la pregunta ni la respuesta. Recién dicho funciona sin esto."
+      "value": "Permite resúmenes y respuestas con IA en esta biblioteca. Cuando los espectadores ven contenido o usan Understory, Silo envía el texto de los subtítulos, las descripciones de los episodios y sus preguntas al proveedor de texto configurado en Servicios de IA."
     }
   ],
   "web.admin.common.libraryEditor.advanced.dialogueProcessing": [
     {
       "type": 0,
-      "value": "Procesar diálogos"
-    }
-  ],
-  "web.admin.common.libraryEditor.advanced.dialogueProcessingDescription": [
-    {
-      "type": 0,
-      "value": "Cuando alguien empieza un episodio, pausa un episodio o una película, o abre Ponme al día, Silo envía el texto de los subtítulos de ese título y de los episodios anteriores que resume, junto con las descripciones de esos episodios, al proveedor de texto configurado en Servicios de IA (ahora "
-    },
-    {
-      "type": 1,
-      "value": "provider"
-    },
-    {
-      "type": 0,
-      "value": "). Escribe resúmenes, los traduce al idioma de la app de cada persona y los guarda en este servidor. Recién dicho funciona sin esto."
-    }
-  ],
-  "web.admin.common.libraryEditor.advanced.dialogueProcessingDescriptionNoProvider": [
-    {
-      "type": 0,
-      "value": "Cuando alguien empieza un episodio, pausa un episodio o una película, o abre Ponme al día, Silo envía el texto de los subtítulos de ese título y de los episodios anteriores que resume, junto con las descripciones de esos episodios, al proveedor de texto configurado en Servicios de IA. Escribe resúmenes, los traduce al idioma de la app de cada persona y los guarda en este servidor. Recién dicho funciona sin esto."
+      "value": "Understory"
     }
   ],
   "web.admin.common.libraryEditor.advanced.dialogueProcessingNoProviderEnabled": [
@@ -55844,13 +55824,13 @@
   "web.admin.insights.ai.feature.dialogueAsk": [
     {
       "type": 0,
-      "value": "Preguntar de Watch Companion"
+      "value": "Preguntas de Understory"
     }
   ],
   "web.admin.insights.ai.feature.dialogueRecap": [
     {
       "type": 0,
-      "value": "Resúmenes de Watch Companion"
+      "value": "Resúmenes de Understory"
     }
   ],
   "web.admin.insights.ai.feature.embeddings": [
@@ -77880,7 +77860,7 @@
   "web.admin.settings.ai.companionModel.title": [
     {
       "type": 0,
-      "value": "Modelo de Watch Companion"
+      "value": "Modelo de Understory"
     }
   ],
   "web.admin.settings.ai.embeddingProvider.connect": [
@@ -77971,6 +77951,12 @@
       "value": "Convierte una pista de subtítulos existente a otro idioma, cuando se solicita."
     }
   ],
+  "web.admin.settings.ai.features.understory": [
+    {
+      "type": 0,
+      "value": "Understory"
+    }
+  ],
   "web.admin.settings.ai.features.viewerTranslation": [
     {
       "type": 0,
@@ -78004,7 +77990,7 @@
   "web.admin.settings.ai.features.watchCompanionDescription": [
     {
       "type": 0,
-      "value": "Ofrece a los espectadores “Recién dicho” en el reproductor para las últimas frases dichas, sin IA. Los resúmenes y las preguntas en “Preguntar” también requieren el modelo de texto y “Procesar diálogos” activado en la configuración de cada biblioteca."
+      "value": "Muestra resúmenes de la historia, las últimas frases dichas y respuestas a preguntas. Solo usa IA en las bibliotecas que también tienen Understory activado."
     }
   ],
   "web.admin.settings.ai.jobs.embeddings": [

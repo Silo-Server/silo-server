@@ -32731,7 +32731,7 @@
   "web.admin.common.libraryEditor.advanced.dialogueAskWithProviderDescription": [
     {
       "type": 0,
-      "value": "Kai kas nors pradeda žiūrėti epizodą, pristabdo epizodą ar filmą arba atidaro skiltį „Kas vyko iki šiol“, „Silo“ siunčia to kūrinio ir ankstesnių apibendrinamų epizodų subtitrų tekstą bei tų epizodų aprašymus teksto teikėjui, nustatytam skiltyje „DI paslaugos“ (dabar – „"
+      "value": "Leidžia šioje bibliotekoje naudoti DI santraukas ir atsakymus. Kai žiūrovai žiūri arba naudoja „Understory“, „Silo“ siunčia subtitrų tekstą, epizodų aprašymus ir jų klausimus teikėjui „"
     },
     {
       "type": 1,
@@ -32739,39 +32739,19 @@
     },
     {
       "type": 0,
-      "value": "“). Tada „Silo“ sukuria santraukas, išverčia jas į žiūrovo programos kalbą ir išsaugo jas šiame serveryje. Kai žiūrovas užduoda klausimą skiltyje „Klausti“, „Silo“ tam pačiam teikėjui siunčia klausimą ir to kūrinio bei ankstesnių jo epizodų subtitrų tekstą iki vietos, kurią žiūrovas pasiekė. „Silo“ nesaugo nei klausimo, nei atsakymo. „Ką tik pasakyta“ veikia ir be šios parinkties."
+      "value": "“."
     }
   ],
   "web.admin.common.libraryEditor.advanced.dialogueAskWithProviderUnnamedDescription": [
     {
       "type": 0,
-      "value": "Kai kas nors pradeda žiūrėti epizodą, pristabdo epizodą ar filmą arba atidaro skiltį „Kas vyko iki šiol“, „Silo“ siunčia to kūrinio ir ankstesnių apibendrinamų epizodų subtitrų tekstą bei tų epizodų aprašymus teksto teikėjui, nustatytam skiltyje „DI paslaugos“. Tada „Silo“ sukuria santraukas, išverčia jas į žiūrovo programos kalbą ir išsaugo jas šiame serveryje. Kai žiūrovas užduoda klausimą skiltyje „Klausti“, „Silo“ tam pačiam teikėjui siunčia klausimą ir to kūrinio bei ankstesnių jo epizodų subtitrų tekstą iki vietos, kurią žiūrovas pasiekė. „Silo“ nesaugo nei klausimo, nei atsakymo. „Ką tik pasakyta“ veikia ir be šios parinkties."
+      "value": "Leidžia šioje bibliotekoje naudoti DI santraukas ir atsakymus. Kai žiūrovai žiūri arba naudoja „Understory“, „Silo“ siunčia subtitrų tekstą, epizodų aprašymus ir jų klausimus teksto teikėjui, nustatytam skiltyje „DI paslaugos“."
     }
   ],
   "web.admin.common.libraryEditor.advanced.dialogueProcessing": [
     {
       "type": 0,
-      "value": "Dialogų apdorojimas"
-    }
-  ],
-  "web.admin.common.libraryEditor.advanced.dialogueProcessingDescription": [
-    {
-      "type": 0,
-      "value": "Kai kas nors pradeda žiūrėti epizodą, pristabdo epizodą ar filmą arba atidaro „Priminti, kas buvo“, „Silo“ siunčia to kūrinio ir ankstesnių epizodų, kuriuos apima santrauka, subtitrų tekstą kartu su tų epizodų aprašymais teksto teikėjui, nustatytam skiltyje „DI paslaugos“ (dabar – „"
-    },
-    {
-      "type": 1,
-      "value": "provider"
-    },
-    {
-      "type": 0,
-      "value": "“). „Silo“ parašo santraukas, išverčia jas į žiūrovo programos kalbą ir saugo šiame serveryje. „Ką tik pasakyta“ veikia ir be šios parinkties."
-    }
-  ],
-  "web.admin.common.libraryEditor.advanced.dialogueProcessingDescriptionNoProvider": [
-    {
-      "type": 0,
-      "value": "Kai kas nors pradeda žiūrėti epizodą, pristabdo epizodą ar filmą arba atidaro „Priminti, kas buvo“, „Silo“ siunčia to kūrinio ir ankstesnių epizodų, kuriuos apima santrauka, subtitrų tekstą kartu su tų epizodų aprašymais teksto teikėjui, nustatytam skiltyje „DI paslaugos“. „Silo“ parašo santraukas, išverčia jas į žiūrovo programos kalbą ir saugo šiame serveryje. „Ką tik pasakyta“ veikia ir be šios parinkties."
+      "value": "Understory"
     }
   ],
   "web.admin.common.libraryEditor.advanced.dialogueProcessingNoProviderEnabled": [
@@ -62185,13 +62165,13 @@
   "web.admin.insights.ai.feature.dialogueAsk": [
     {
       "type": 0,
-      "value": "Watch Companion – Klausti"
+      "value": "„Understory“: Klausti"
     }
   ],
   "web.admin.insights.ai.feature.dialogueRecap": [
     {
       "type": 0,
-      "value": "„Watch Companion“ santraukos"
+      "value": "„Understory“ santraukos"
     }
   ],
   "web.admin.insights.ai.feature.embeddings": [
@@ -86276,7 +86256,7 @@
   "web.admin.settings.ai.companionModel.title": [
     {
       "type": 0,
-      "value": "„Watch Companion“ modelis"
+      "value": "„Understory“ modelis"
     }
   ],
   "web.admin.settings.ai.embeddingProvider.connect": [
@@ -86367,6 +86347,12 @@
       "value": "Pagal užklausą išverčia esamą subtitrų takelį į kitą kalbą."
     }
   ],
+  "web.admin.settings.ai.features.understory": [
+    {
+      "type": 0,
+      "value": "Understory"
+    }
+  ],
   "web.admin.settings.ai.features.viewerTranslation": [
     {
       "type": 0,
@@ -86400,7 +86386,7 @@
   "web.admin.settings.ai.features.watchCompanionDescription": [
     {
       "type": 0,
-      "value": "Be DI žiūrovams grotuve rodo skirtuką „Ką tik pasakyta“ su paskutinėmis ištartomis eilutėmis. Santraukoms ir klausimams skirtuke „Klausti“ taip pat reikia teksto modelio ir kiekvienos bibliotekos nustatymuose įjungtos parinkties „Dialogų apdorojimas“."
+      "value": "Rodo siužeto santraukas, paskutines ištartas eilutes ir atsakymus į klausimus. DI naudojamas tik tose bibliotekose, kuriose taip pat įjungta parinktis „Understory“."
     }
   ],
   "web.admin.settings.ai.jobs.embeddings": [

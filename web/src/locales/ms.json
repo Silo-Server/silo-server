@@ -24789,7 +24789,7 @@
   "web.admin.common.libraryEditor.advanced.dialogueAskWithProviderDescription": [
     {
       "type": 0,
-      "value": "Apabila seseorang memulakan episod, menjeda episod atau filem, atau membuka Catch me up, Silo menghantar teks sari kata daripada tajuk itu dan episod terdahulu yang diringkaskan, serta penerangan episod tersebut, kepada pembekal teks yang ditetapkan dalam Perkhidmatan AI (kini "
+      "value": "Membenarkan ringkasan dan jawapan AI untuk pustaka ini. Apabila penonton menonton atau menggunakan Understory, Silo menghantar teks sari kata, penerangan episod dan soalan mereka kepada "
     },
     {
       "type": 1,
@@ -24797,39 +24797,19 @@
     },
     {
       "type": 0,
-      "value": "). Silo menulis ringkasan, menterjemahkannya ke dalam bahasa apl penonton dan menyimpannya pada pelayan ini. Apabila penonton bertanya soalan dalam Tanya, Silo menghantar soalan itu dan teks sari kata sehingga kedudukan penonton dalam tajuk itu dan episod terdahulunya kepada pembekal yang sama. Silo tidak menyimpan soalan atau jawapan. Just said berfungsi tanpa pilihan ini."
+      "value": "."
     }
   ],
   "web.admin.common.libraryEditor.advanced.dialogueAskWithProviderUnnamedDescription": [
     {
       "type": 0,
-      "value": "Apabila seseorang memulakan episod, menjeda episod atau filem, atau membuka Catch me up, Silo menghantar teks sari kata daripada tajuk itu dan episod terdahulu yang diringkaskan, serta penerangan episod tersebut, kepada pembekal teks yang ditetapkan dalam Perkhidmatan AI. Silo menulis ringkasan, menterjemahkannya ke dalam bahasa apl penonton dan menyimpannya pada pelayan ini. Apabila penonton bertanya soalan dalam Tanya, Silo menghantar soalan itu dan teks sari kata sehingga kedudukan penonton dalam tajuk itu dan episod terdahulunya kepada pembekal yang sama. Silo tidak menyimpan soalan atau jawapan. Just said berfungsi tanpa pilihan ini."
+      "value": "Membenarkan ringkasan dan jawapan AI untuk pustaka ini. Apabila penonton menonton atau menggunakan Understory, Silo menghantar teks sari kata, penerangan episod dan soalan mereka kepada pembekal teks yang ditetapkan dalam Perkhidmatan AI."
     }
   ],
   "web.admin.common.libraryEditor.advanced.dialogueProcessing": [
     {
       "type": 0,
-      "value": "Pemprosesan dialog"
-    }
-  ],
-  "web.admin.common.libraryEditor.advanced.dialogueProcessingDescription": [
-    {
-      "type": 0,
-      "value": "Apabila seseorang memulakan episod, menjeda episod atau filem, atau membuka Ikuti perkembangan, Silo menghantar teks sari kata daripada tajuk itu dan episod terdahulu yang diringkaskan, serta penerangan episod tersebut, kepada pembekal teks yang ditetapkan dalam Perkhidmatan AI (kini "
-    },
-    {
-      "type": 1,
-      "value": "provider"
-    },
-    {
-      "type": 0,
-      "value": "). Silo menulis ringkasan, menterjemahkannya ke dalam bahasa apl penonton dan menyimpannya pada pelayan ini. Baru disebut berfungsi tanpa pilihan ini."
-    }
-  ],
-  "web.admin.common.libraryEditor.advanced.dialogueProcessingDescriptionNoProvider": [
-    {
-      "type": 0,
-      "value": "Apabila seseorang memulakan episod, menjeda episod atau filem, atau membuka Ikuti perkembangan, Silo menghantar teks sari kata daripada tajuk itu dan episod terdahulu yang diringkaskan, serta penerangan episod tersebut, kepada pembekal teks yang ditetapkan dalam Perkhidmatan AI. Silo menulis ringkasan, menterjemahkannya ke dalam bahasa apl penonton dan menyimpannya pada pelayan ini. Baru disebut berfungsi tanpa pilihan ini."
+      "value": "Understory"
     }
   ],
   "web.admin.common.libraryEditor.advanced.dialogueProcessingNoProviderEnabled": [
@@ -44419,13 +44399,13 @@
   "web.admin.insights.ai.feature.dialogueAsk": [
     {
       "type": 0,
-      "value": "Tanya Watch Companion"
+      "value": "Tanya Understory"
     }
   ],
   "web.admin.insights.ai.feature.dialogueRecap": [
     {
       "type": 0,
-      "value": "Ringkasan Watch Companion"
+      "value": "Ringkasan Understory"
     }
   ],
   "web.admin.insights.ai.feature.embeddings": [
@@ -63271,7 +63251,7 @@
   "web.admin.settings.ai.companionModel.title": [
     {
       "type": 0,
-      "value": "Model Watch Companion"
+      "value": "Model Understory"
     }
   ],
   "web.admin.settings.ai.embeddingProvider.connect": [
@@ -63362,6 +63342,12 @@
       "value": "Menukar trek sari kata sedia ada kepada bahasa lain, atas permintaan."
     }
   ],
+  "web.admin.settings.ai.features.understory": [
+    {
+      "type": 0,
+      "value": "Understory"
+    }
+  ],
   "web.admin.settings.ai.features.viewerTranslation": [
     {
       "type": 0,
@@ -63395,7 +63381,7 @@
   "web.admin.settings.ai.features.watchCompanionDescription": [
     {
       "type": 0,
-      "value": "Memaparkan “Baru disebut” kepada penonton dalam pemain untuk baris terakhir yang dituturkan, tanpa AI. Ringkasan dan soalan dalam “Tanya” juga memerlukan model teks dan “Pemprosesan dialog” dihidupkan dalam tetapan setiap pustaka."
+      "value": "Memaparkan ringkasan cerita, baris terakhir yang dituturkan dan jawapan kepada soalan. Menggunakan AI hanya dalam pustaka dengan Understory turut dihidupkan."
     }
   ],
   "web.admin.settings.ai.jobs.embeddings": [

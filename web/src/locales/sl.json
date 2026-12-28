@@ -32335,7 +32335,7 @@
   "web.admin.common.libraryEditor.advanced.dialogueAskWithProviderDescription": [
     {
       "type": 0,
-      "value": "Ko nekdo začne predvajati epizodo, začasno ustavi epizodo ali film ali odpre „Povzetek do zdaj“, Silo pošlje besedilo podnapisov iz tega naslova in prejšnjih epizod, ki jih povzema, skupaj z opisi teh epizod ponudniku besedilne UI, nastavljenemu v razdelku Storitve UI (trenutno: "
+      "value": "Omogoča povzetke in odgovore z UI za to knjižnico. Ko gledalci gledajo vsebino ali uporabljajo Understory, Silo ponudniku "
     },
     {
       "type": 1,
@@ -32343,39 +32343,19 @@
     },
     {
       "type": 0,
-      "value": "). Povzetki se napišejo, prevedejo v jezik aplikacije gledalca in shranijo na tem strežniku. Ko gledalec zastavi vprašanje v zavihku Vprašaj, Silo istemu ponudniku pošlje vprašanje in besedilo podnapisov do trenutnega mesta predvajanja v tem naslovu in njegovih prejšnjih epizodah. Silo ne shrani ne vprašanja ne odgovora. „Pravkar rečeno“ deluje tudi brez tega."
+      "value": " pošlje besedilo podnapisov, opise epizod in vprašanja gledalcev."
     }
   ],
   "web.admin.common.libraryEditor.advanced.dialogueAskWithProviderUnnamedDescription": [
     {
       "type": 0,
-      "value": "Ko nekdo začne predvajati epizodo, začasno ustavi epizodo ali film ali odpre „Povzetek do zdaj“, Silo pošlje besedilo podnapisov iz tega naslova in prejšnjih epizod, ki jih povzema, skupaj z opisi teh epizod ponudniku besedilne UI, nastavljenemu v razdelku Storitve UI. Povzetki se napišejo, prevedejo v jezik aplikacije gledalca in shranijo na tem strežniku. Ko gledalec zastavi vprašanje v zavihku Vprašaj, Silo istemu ponudniku pošlje vprašanje in besedilo podnapisov do trenutnega mesta predvajanja v tem naslovu in njegovih prejšnjih epizodah. Silo ne shrani ne vprašanja ne odgovora. „Pravkar rečeno“ deluje tudi brez tega."
+      "value": "Omogoča povzetke in odgovore z UI za to knjižnico. Ko gledalci gledajo vsebino ali uporabljajo Understory, Silo ponudniku besedilne UI, nastavljenemu v razdelku Storitve UI, pošlje besedilo podnapisov, opise epizod in vprašanja gledalcev."
     }
   ],
   "web.admin.common.libraryEditor.advanced.dialogueProcessing": [
     {
       "type": 0,
-      "value": "Obdelava dialogov"
-    }
-  ],
-  "web.admin.common.libraryEditor.advanced.dialogueProcessingDescription": [
-    {
-      "type": 0,
-      "value": "Ko nekdo začne epizodo, začasno ustavi epizodo ali film ali odpre „Povzetek dogajanja“, Silo pošlje besedilo podnapisov tega naslova in prejšnjih epizod, ki jih povzema, skupaj z opisi teh epizod, ponudniku besedilne UI, nastavljenemu v razdelku Storitve UI (trenutno "
-    },
-    {
-      "type": 1,
-      "value": "provider"
-    },
-    {
-      "type": 0,
-      "value": "). Ta napiše povzetke, jih prevede v jezik aplikacije gledalca, Silo pa jih shrani na tem strežniku. „Pravkar izrečeno“ deluje tudi brez tega."
-    }
-  ],
-  "web.admin.common.libraryEditor.advanced.dialogueProcessingDescriptionNoProvider": [
-    {
-      "type": 0,
-      "value": "Ko nekdo začne epizodo, začasno ustavi epizodo ali film ali odpre „Povzetek dogajanja“, Silo pošlje besedilo podnapisov tega naslova in prejšnjih epizod, ki jih povzema, skupaj z opisi teh epizod, ponudniku besedilne UI, nastavljenemu v razdelku Storitve UI. Ta napiše povzetke, jih prevede v jezik aplikacije gledalca, Silo pa jih shrani na tem strežniku. „Pravkar izrečeno“ deluje tudi brez tega."
+      "value": "Understory"
     }
   ],
   "web.admin.common.libraryEditor.advanced.dialogueProcessingNoProviderEnabled": [
@@ -61445,13 +61425,13 @@
   "web.admin.insights.ai.feature.dialogueAsk": [
     {
       "type": 0,
-      "value": "Watch Companion: Vprašaj"
+      "value": "Understory: Vprašaj"
     }
   ],
   "web.admin.insights.ai.feature.dialogueRecap": [
     {
       "type": 0,
-      "value": "Povzetki Watch Companion"
+      "value": "Understory: povzetki"
     }
   ],
   "web.admin.insights.ai.feature.embeddings": [
@@ -85404,7 +85384,7 @@
   "web.admin.settings.ai.companionModel.title": [
     {
       "type": 0,
-      "value": "Model za Watch Companion"
+      "value": "Model za Understory"
     }
   ],
   "web.admin.settings.ai.embeddingProvider.connect": [
@@ -85495,6 +85475,12 @@
       "value": "Na zahtevo prevede obstoječe podnapise v drug jezik."
     }
   ],
+  "web.admin.settings.ai.features.understory": [
+    {
+      "type": 0,
+      "value": "Understory"
+    }
+  ],
   "web.admin.settings.ai.features.viewerTranslation": [
     {
       "type": 0,
@@ -85528,7 +85514,7 @@
   "web.admin.settings.ai.features.watchCompanionDescription": [
     {
       "type": 0,
-      "value": "Gledalcem v predvajalniku omogoči zavihek „Pravkar izrečeno“ z zadnjimi izrečenimi vrsticami, brez UI. Povzetki in vprašanja v zavihku „Vprašaj“ potrebujejo tudi besedilni model in vklopljeno možnost „Obdelava dialogov“ v nastavitvah vsake knjižnice."
+      "value": "Prikazuje povzetke zgodbe, zadnje izrečene vrstice in odgovore na vprašanja. UI uporablja samo v knjižnicah, v katerih je vklopljena tudi funkcija Understory."
     }
   ],
   "web.admin.settings.ai.jobs.embeddings": [

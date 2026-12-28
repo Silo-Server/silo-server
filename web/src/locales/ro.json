@@ -29745,7 +29745,7 @@
   "web.admin.common.libraryEditor.advanced.dialogueAskWithProviderDescription": [
     {
       "type": 0,
-      "value": "Când cineva pornește un episod, întrerupe un episod sau un film ori deschide „Catch me up”, Silo trimite textul subtitrărilor din titlul respectiv și din episoadele anterioare pe care le recapitulează, împreună cu descrierile acestor episoade, furnizorului de text setat în Servicii AI (în prezent, furnizorul "
+      "value": "Permite recapitulări și răspunsuri generate de AI pentru această bibliotecă. Când spectatorii vizionează conținut sau folosesc Understory, Silo trimite furnizorului "
     },
     {
       "type": 1,
@@ -29753,39 +29753,19 @@
     },
     {
       "type": 0,
-      "value": "). Silo scrie recapitulările, le traduce în limba aplicației spectatorului și le stochează pe acest server. Când un spectator pune o întrebare în fila Întrebări, Silo trimite aceluiași furnizor întrebarea și textul subtitrărilor până la punctul în care se află spectatorul în titlul respectiv și în episoadele anterioare ale acestuia. Silo nu stochează întrebarea sau răspunsul. „Just said” funcționează și fără această opțiune."
+      "value": " textul subtitrărilor, descrierile episoadelor și întrebările spectatorilor."
     }
   ],
   "web.admin.common.libraryEditor.advanced.dialogueAskWithProviderUnnamedDescription": [
     {
       "type": 0,
-      "value": "Când cineva pornește un episod, întrerupe un episod sau un film ori deschide „Catch me up”, Silo trimite textul subtitrărilor din titlul respectiv și din episoadele anterioare pe care le recapitulează, împreună cu descrierile acestor episoade, furnizorului de text setat în Servicii AI. Silo scrie recapitulările, le traduce în limba aplicației spectatorului și le stochează pe acest server. Când un spectator pune o întrebare în fila Întrebări, Silo trimite aceluiași furnizor întrebarea și textul subtitrărilor până la punctul în care se află spectatorul în titlul respectiv și în episoadele anterioare ale acestuia. Silo nu stochează întrebarea sau răspunsul. „Just said” funcționează și fără această opțiune."
+      "value": "Permite recapitulări și răspunsuri generate de AI pentru această bibliotecă. Când spectatorii vizionează conținut sau folosesc Understory, Silo trimite furnizorului de text setat în Servicii AI textul subtitrărilor, descrierile episoadelor și întrebările spectatorilor."
     }
   ],
   "web.admin.common.libraryEditor.advanced.dialogueProcessing": [
     {
       "type": 0,
-      "value": "Procesarea dialogului"
-    }
-  ],
-  "web.admin.common.libraryEditor.advanced.dialogueProcessingDescription": [
-    {
-      "type": 0,
-      "value": "Când cineva pornește un episod, întrerupe un episod sau un film ori deschide „Puneți-mă la curent”, Silo trimite textul subtitrărilor din titlul respectiv și din episoadele anterioare pe care le rezumă, împreună cu descrierile acestor episoade, furnizorului de AI pentru text setat în Servicii AI (în prezent: "
-    },
-    {
-      "type": 1,
-      "value": "provider"
-    },
-    {
-      "type": 0,
-      "value": "). Silo scrie rezumate, le traduce în limba aplicației spectatorului și le stochează pe acest server. Funcția „Tocmai s-a spus” funcționează și fără această opțiune."
-    }
-  ],
-  "web.admin.common.libraryEditor.advanced.dialogueProcessingDescriptionNoProvider": [
-    {
-      "type": 0,
-      "value": "Când cineva pornește un episod, întrerupe un episod sau un film ori deschide „Puneți-mă la curent”, Silo trimite textul subtitrărilor din titlul respectiv și din episoadele anterioare pe care le rezumă, împreună cu descrierile acestor episoade, furnizorului de AI pentru text setat în Servicii AI. Silo scrie rezumate, le traduce în limba aplicației spectatorului și le stochează pe acest server. Funcția „Tocmai s-a spus” funcționează și fără această opțiune."
+      "value": "Understory"
     }
   ],
   "web.admin.common.libraryEditor.advanced.dialogueProcessingNoProviderEnabled": [
@@ -55800,13 +55780,13 @@
   "web.admin.insights.ai.feature.dialogueAsk": [
     {
       "type": 0,
-      "value": "Watch Companion: Întrebări"
+      "value": "Understory: Întrebări"
     }
   ],
   "web.admin.insights.ai.feature.dialogueRecap": [
     {
       "type": 0,
-      "value": "Rezumate Watch Companion"
+      "value": "Understory: Rezumate"
     }
   ],
   "web.admin.insights.ai.feature.embeddings": [
@@ -77988,7 +77968,7 @@
   "web.admin.settings.ai.companionModel.title": [
     {
       "type": 0,
-      "value": "Model pentru Watch Companion"
+      "value": "Model pentru Understory"
     }
   ],
   "web.admin.settings.ai.embeddingProvider.connect": [
@@ -78079,6 +78059,12 @@
       "value": "Traduce o pistă de subtitrări existentă în altă limbă, la cerere."
     }
   ],
+  "web.admin.settings.ai.features.understory": [
+    {
+      "type": 0,
+      "value": "Understory"
+    }
+  ],
   "web.admin.settings.ai.features.viewerTranslation": [
     {
       "type": 0,
@@ -78112,7 +78098,7 @@
   "web.admin.settings.ai.features.watchCompanionDescription": [
     {
       "type": 0,
-      "value": "Oferă spectatorilor fila „Spus recent” în player, cu ultimele replici rostite, fără AI. Rezumatele și întrebările din „Întrebări” necesită, de asemenea, modelul text și activarea opțiunii „Procesarea dialogului” în setările fiecărei biblioteci."
+      "value": "Afișează recapitulări ale poveștii, ultimele replici rostite și răspunsuri la întrebări. Folosește AI doar în bibliotecile în care este activată și opțiunea Understory."
     }
   ],
   "web.admin.settings.ai.jobs.embeddings": [

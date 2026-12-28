@@ -32455,7 +32455,7 @@
   "web.admin.common.libraryEditor.advanced.dialogueAskWithProviderDescription": [
     {
       "type": 0,
-      "value": "Když někdo spustí díl, pozastaví díl nebo film nebo otevře „Catch me up“, Silo odešle text titulků z daného titulu a z předchozích dílů, které shrnuje, spolu s popisy těchto dílů poskytovateli textové AI nastavenému v nastavení Služby AI (aktuálně: "
+      "value": "Umožní v této knihovně shrnutí a odpovědi od AI. Když diváci sledují obsah nebo používají Understory, Silo odešle text titulků, popisy dílů a jejich otázky poskytovateli "
     },
     {
       "type": 1,
@@ -32463,39 +32463,19 @@
     },
     {
       "type": 0,
-      "value": "). Silo z nich napíše shrnutí, přeloží je do jazyka aplikace diváka a uloží je na tento server. Když divák položí otázku v části Zeptat se, Silo odešle stejnému poskytovateli otázku a text titulků až po místo, kde se divák v daném titulu a jeho předchozích dílech nachází. Silo otázku ani odpověď neukládá. Funkce „Just said“ funguje i bez toho."
+      "value": "."
     }
   ],
   "web.admin.common.libraryEditor.advanced.dialogueAskWithProviderUnnamedDescription": [
     {
       "type": 0,
-      "value": "Když někdo spustí díl, pozastaví díl nebo film nebo otevře „Catch me up“, Silo odešle text titulků z daného titulu a z předchozích dílů, které shrnuje, spolu s popisy těchto dílů poskytovateli textové AI nastavenému v nastavení Služby AI. Silo z nich napíše shrnutí, přeloží je do jazyka aplikace diváka a uloží je na tento server. Když divák položí otázku v části Zeptat se, Silo odešle stejnému poskytovateli otázku a text titulků až po místo, kde se divák v daném titulu a jeho předchozích dílech nachází. Silo otázku ani odpověď neukládá. Funkce „Just said“ funguje i bez toho."
+      "value": "Umožní v této knihovně shrnutí a odpovědi od AI. Když diváci sledují obsah nebo používají Understory, Silo odešle text titulků, popisy dílů a jejich otázky poskytovateli textové AI nastavenému v nastavení Služby AI."
     }
   ],
   "web.admin.common.libraryEditor.advanced.dialogueProcessing": [
     {
       "type": 0,
-      "value": "Zpracovávat dialogy"
-    }
-  ],
-  "web.admin.common.libraryEditor.advanced.dialogueProcessingDescription": [
-    {
-      "type": 0,
-      "value": "Když někdo spustí díl, pozastaví díl nebo film nebo otevře Připomenout děj, Silo odešle text titulků z tohoto titulu a z dřívějších dílů, které shrnuje, spolu s popisy těchto dílů poskytovateli textové AI vybranému v nastavení Služby AI (nyní "
-    },
-    {
-      "type": 1,
-      "value": "provider"
-    },
-    {
-      "type": 0,
-      "value": "). Ten napíše shrnutí, přeloží je do jazyka aplikace diváka a Silo je uloží na tomto serveru. Funkce Právě zaznělo funguje i bez této možnosti."
-    }
-  ],
-  "web.admin.common.libraryEditor.advanced.dialogueProcessingDescriptionNoProvider": [
-    {
-      "type": 0,
-      "value": "Když někdo spustí díl, pozastaví díl nebo film nebo otevře Připomenout děj, Silo odešle text titulků z tohoto titulu a z dřívějších dílů, které shrnuje, spolu s popisy těchto dílů poskytovateli textové AI vybranému v nastavení Služby AI. Ten napíše shrnutí, přeloží je do jazyka aplikace diváka a Silo je uloží na tomto serveru. Funkce Právě zaznělo funguje i bez této možnosti."
+      "value": "Understory"
     }
   ],
   "web.admin.common.libraryEditor.advanced.dialogueProcessingNoProviderEnabled": [
@@ -61738,13 +61718,13 @@
   "web.admin.insights.ai.feature.dialogueAsk": [
     {
       "type": 0,
-      "value": "Watch Companion: Zeptat se"
+      "value": "Understory: Zeptat se"
     }
   ],
   "web.admin.insights.ai.feature.dialogueRecap": [
     {
       "type": 0,
-      "value": "Shrnutí Watch Companion"
+      "value": "Understory: shrnutí"
     }
   ],
   "web.admin.insights.ai.feature.embeddings": [
@@ -85599,7 +85579,7 @@
   "web.admin.settings.ai.companionModel.title": [
     {
       "type": 0,
-      "value": "Model pro Watch Companion"
+      "value": "Model pro Understory"
     }
   ],
   "web.admin.settings.ai.embeddingProvider.connect": [
@@ -85690,6 +85670,12 @@
       "value": "Na vyžádání převede existující stopu titulků do jiného jazyka."
     }
   ],
+  "web.admin.settings.ai.features.understory": [
+    {
+      "type": 0,
+      "value": "Understory"
+    }
+  ],
   "web.admin.settings.ai.features.viewerTranslation": [
     {
       "type": 0,
@@ -85723,7 +85709,7 @@
   "web.admin.settings.ai.features.watchCompanionDescription": [
     {
       "type": 0,
-      "value": "Zpřístupní divákům v přehrávači kartu „Právě zaznělo“ s posledními vyslovenými řádky, bez AI. Shrnutí a otázky na kartě „Zeptat se“ navíc vyžadují textový model a zapnutou možnost „Zpracovávat dialogy“ v nastavení každé knihovny."
+      "value": "Zobrazuje shrnutí děje, poslední vyslovené repliky a odpovědi na otázky. AI používá jen v knihovnách, kde je zapnutá i funkce Understory."
     }
   ],
   "web.admin.settings.ai.jobs.embeddings": [

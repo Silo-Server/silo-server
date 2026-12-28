@@ -27663,7 +27663,7 @@
   "web.admin.common.libraryEditor.advanced.dialogueAskWithProviderDescription": [
     {
       "type": 0,
-      "value": "Kui keegi alustab osa vaatamist, peatab osa või filmi või avab vaate „Too mind kurssi“, saadab Silo selle pealkirja ja kokkuvõttes käsitletavate varasemate osade subtiitrite teksti ning nende osade kirjeldused tekstiteenusepakkujale, mis on määratud jaotises „AI-teenused“ (praegu "
+      "value": "Lubab selles meediakogus AI-kokkuvõtted ja vastused. Kui vaatajad vaatavad sisu või kasutavad funktsiooni Understory, saadab Silo subtiitrite teksti, osade kirjeldused ja vaatajate küsimused teenusepakkujale "
     },
     {
       "type": 1,
@@ -27671,39 +27671,19 @@
     },
     {
       "type": 0,
-      "value": "). Silo koostab kokkuvõtted, tõlgib need vaataja rakenduse keelde ja salvestab need selles serveris. Kui vaataja esitab vahekaardil „Küsi“ küsimuse, saadab Silo samale teenusepakkujale küsimuse ja subtiitrite teksti kuni kohani, kuhu vaataja on selles pealkirjas ja selle varasemates osades jõudnud. Silo ei salvesta küsimust ega vastust. „Just öeldi“ töötab ka ilma selleta."
+      "value": "."
     }
   ],
   "web.admin.common.libraryEditor.advanced.dialogueAskWithProviderUnnamedDescription": [
     {
       "type": 0,
-      "value": "Kui keegi alustab osa vaatamist, peatab osa või filmi või avab vaate „Too mind kurssi“, saadab Silo selle pealkirja ja kokkuvõttes käsitletavate varasemate osade subtiitrite teksti ning nende osade kirjeldused tekstiteenusepakkujale, mis on määratud jaotises „AI-teenused“. Silo koostab kokkuvõtted, tõlgib need vaataja rakenduse keelde ja salvestab need selles serveris. Kui vaataja esitab vahekaardil „Küsi“ küsimuse, saadab Silo samale teenusepakkujale küsimuse ja subtiitrite teksti kuni kohani, kuhu vaataja on selles pealkirjas ja selle varasemates osades jõudnud. Silo ei salvesta küsimust ega vastust. „Just öeldi“ töötab ka ilma selleta."
+      "value": "Lubab selles meediakogus AI-kokkuvõtted ja vastused. Kui vaatajad vaatavad sisu või kasutavad funktsiooni Understory, saadab Silo subtiitrite teksti, osade kirjeldused ja vaatajate küsimused tekstiteenusepakkujale, mis on määratud jaotises „AI-teenused“."
     }
   ],
   "web.admin.common.libraryEditor.advanced.dialogueProcessing": [
     {
       "type": 0,
-      "value": "Dialoogi töötlemine"
-    }
-  ],
-  "web.admin.common.libraryEditor.advanced.dialogueProcessingDescription": [
-    {
-      "type": 0,
-      "value": "Kui keegi alustab osa vaatamist, peatab osa või filmi või avab vaate „Vii mind kurssi“, saadab Silo jaotises „AI-teenused“ määratud tekstiteenusepakkujale (praegu "
-    },
-    {
-      "type": 1,
-      "value": "provider"
-    },
-    {
-      "type": 0,
-      "value": ") selle pealkirja ja kokkuvõttes käsitletavate varasemate osade subtiitrite teksti ning nende osade kirjeldused. Silo kirjutab kokkuvõtted, tõlgib need vaataja rakenduse keelde ja salvestab need selles serveris. Funktsioon „Äsja öeldud“ töötab ka ilma selleta."
-    }
-  ],
-  "web.admin.common.libraryEditor.advanced.dialogueProcessingDescriptionNoProvider": [
-    {
-      "type": 0,
-      "value": "Kui keegi alustab osa vaatamist, peatab osa või filmi või avab vaate „Vii mind kurssi“, saadab Silo jaotises „AI-teenused“ määratud tekstiteenusepakkujale selle pealkirja ja kokkuvõttes käsitletavate varasemate osade subtiitrite teksti ning nende osade kirjeldused. Silo kirjutab kokkuvõtted, tõlgib need vaataja rakenduse keelde ja salvestab need selles serveris. Funktsioon „Äsja öeldud“ töötab ka ilma selleta."
+      "value": "Understory"
     }
   ],
   "web.admin.common.libraryEditor.advanced.dialogueProcessingNoProviderEnabled": [
@@ -50510,13 +50490,13 @@
   "web.admin.insights.ai.feature.dialogueAsk": [
     {
       "type": 0,
-      "value": "Watch Companion – Küsi"
+      "value": "Understory – Küsi"
     }
   ],
   "web.admin.insights.ai.feature.dialogueRecap": [
     {
       "type": 0,
-      "value": "Watch Companioni kokkuvõtted"
+      "value": "Understory kokkuvõtted"
     }
   ],
   "web.admin.insights.ai.feature.embeddings": [
@@ -71129,7 +71109,7 @@
   "web.admin.settings.ai.companionModel.title": [
     {
       "type": 0,
-      "value": "Watch Companioni mudel"
+      "value": "Understory mudel"
     }
   ],
   "web.admin.settings.ai.embeddingProvider.connect": [
@@ -71220,6 +71200,12 @@
       "value": "Tõlgib taotluse korral olemasoleva subtiitriraja teise keelde."
     }
   ],
+  "web.admin.settings.ai.features.understory": [
+    {
+      "type": 0,
+      "value": "Understory"
+    }
+  ],
   "web.admin.settings.ai.features.viewerTranslation": [
     {
       "type": 0,
@@ -71253,7 +71239,7 @@
   "web.admin.settings.ai.features.watchCompanionDescription": [
     {
       "type": 0,
-      "value": "Pakub vaatajatele mängijas vahelehte „Äsja öeldud“ viimati öeldud ridadega, ilma AI-ta. Kokkuvõtted ja küsimused vahelehel „Küsi“ vajavad lisaks tekstimudelit ning iga meediakogu seadetes sisse lülitatud valikut „Dialoogi töötlemine“."
+      "value": "Näitab loo kokkuvõtteid, viimati öeldud ridu ja vastuseid küsimustele. Kasutab AI-d ainult meediakogudes, kus on sisse lülitatud ka Understory."
     }
   ],
   "web.admin.settings.ai.jobs.embeddings": [

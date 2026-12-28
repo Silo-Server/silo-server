@@ -25077,7 +25077,7 @@
   "web.admin.common.libraryEditor.advanced.dialogueAskWithProviderDescription": [
     {
       "type": 0,
-      "value": "當有人開始播放一集、暫停一集或一部電影，或開啟「幫我跟上劇情」時，Silo 會將該作品及其前情提要涵蓋的先前集數的字幕文字，連同這些集數的簡介，傳送至 AI 服務中設定的文字提供者（目前為 "
+      "value": "允許此媒體庫使用 AI 前情提要與解答。當觀眾觀看或使用 Understory 時，Silo 會將字幕文字、集數簡介及觀眾的問題傳送至 "
     },
     {
       "type": 1,
@@ -25085,39 +25085,19 @@
     },
     {
       "type": 0,
-      "value": "）。Silo 會藉此撰寫前情提要、翻譯成觀眾的 App 語言，並儲存在此伺服器上。當觀眾在「提問」中提出問題時，Silo 會將問題，以及該作品與其先前集數中截至觀眾目前進度的字幕文字，傳送至同一個提供者。Silo 不會儲存問題或答案。「剛剛說了什麼」不需要此功能也能運作。"
+      "value": "。"
     }
   ],
   "web.admin.common.libraryEditor.advanced.dialogueAskWithProviderUnnamedDescription": [
     {
       "type": 0,
-      "value": "當有人開始播放一集、暫停一集或一部電影，或開啟「幫我跟上劇情」時，Silo 會將該作品及其前情提要涵蓋的先前集數的字幕文字，連同這些集數的簡介，傳送至 AI 服務中設定的文字提供者。Silo 會藉此撰寫前情提要、翻譯成觀眾的 App 語言，並儲存在此伺服器上。當觀眾在「提問」中提出問題時，Silo 會將問題，以及該作品與其先前集數中截至觀眾目前進度的字幕文字，傳送至同一個提供者。Silo 不會儲存問題或答案。「剛剛說了什麼」不需要此功能也能運作。"
+      "value": "允許此媒體庫使用 AI 前情提要與解答。當觀眾觀看或使用 Understory 時，Silo 會將字幕文字、集數簡介及觀眾的問題傳送至 AI 服務中設定的文字提供者。"
     }
   ],
   "web.admin.common.libraryEditor.advanced.dialogueProcessing": [
     {
       "type": 0,
-      "value": "處理對白"
-    }
-  ],
-  "web.admin.common.libraryEditor.advanced.dialogueProcessingDescription": [
-    {
-      "type": 0,
-      "value": "當有人開始播放某一集、暫停某一集或電影，或開啟「快速回顧」時，Silo 會將該作品及其回顧的先前各集字幕文字，連同那些集數的簡介，傳送至 AI 服務中設定的文字提供者（目前為 "
-    },
-    {
-      "type": 1,
-      "value": "provider"
-    },
-    {
-      "type": 0,
-      "value": "）。提供者會撰寫回顧、將其翻譯成觀看者的 App 語言，並儲存在此伺服器上。「剛剛說了什麼」不需要此選項也能運作。"
-    }
-  ],
-  "web.admin.common.libraryEditor.advanced.dialogueProcessingDescriptionNoProvider": [
-    {
-      "type": 0,
-      "value": "當有人開始播放某一集、暫停某一集或電影，或開啟「快速回顧」時，Silo 會將該作品及其回顧的先前各集字幕文字，連同那些集數的簡介，傳送至 AI 服務中設定的文字提供者。提供者會撰寫回顧、將其翻譯成觀看者的 App 語言，並儲存在此伺服器上。「剛剛說了什麼」不需要此選項也能運作。"
+      "value": "Understory"
     }
   ],
   "web.admin.common.libraryEditor.advanced.dialogueProcessingNoProviderEnabled": [
@@ -44909,13 +44889,13 @@
   "web.admin.insights.ai.feature.dialogueAsk": [
     {
       "type": 0,
-      "value": "Watch Companion 提問"
+      "value": "Understory 提問"
     }
   ],
   "web.admin.insights.ai.feature.dialogueRecap": [
     {
       "type": 0,
-      "value": "Watch Companion 回顧"
+      "value": "Understory 回顧"
     }
   ],
   "web.admin.insights.ai.feature.embeddings": [
@@ -63961,7 +63941,7 @@
   "web.admin.settings.ai.companionModel.title": [
     {
       "type": 0,
-      "value": "Watch Companion 模型"
+      "value": "Understory 模型"
     }
   ],
   "web.admin.settings.ai.embeddingProvider.connect": [
@@ -64052,6 +64032,12 @@
       "value": "根據請求，將現有字幕軌翻譯成其他語言。"
     }
   ],
+  "web.admin.settings.ai.features.understory": [
+    {
+      "type": 0,
+      "value": "Understory"
+    }
+  ],
   "web.admin.settings.ai.features.viewerTranslation": [
     {
       "type": 0,
@@ -64085,7 +64071,7 @@
   "web.admin.settings.ai.features.watchCompanionDescription": [
     {
       "type": 0,
-      "value": "讓觀眾在播放器中透過「剛才的對白」查看最近說出的幾句台詞，不需使用 AI。回顧及「提問」中的問答還需要文字模型，並需在每個媒體庫的設定中開啟「處理對白」。"
+      "value": "顯示前情提要、最近說出的台詞，以及問題的解答。只有在同樣開啟 Understory 的媒體庫中才會使用 AI。"
     }
   ],
   "web.admin.settings.ai.jobs.embeddings": [

@@ -57500,7 +57500,7 @@
             "type": "boolean"
           },
           "dialogue_processing_enabled": {
-            "description": "Watch Companion for this library: its subtitle dialogue may be sent to the server's AI provider to write recaps and answer viewers' questions. Takes effect only while the server's watch_companion.enabled setting is on. Servers that predate it omit this, which reads as false",
+            "description": "Understory for this library: its subtitle dialogue may be sent to the server's AI provider to write recaps and answer viewers' questions. Takes effect only while the server's understory.enabled setting is on. Servers that predate it omit this, which reads as false",
             "examples": [
               false
             ],
@@ -57990,7 +57990,7 @@
             "type": "boolean"
           },
           "dialogue_processing_enabled": {
-            "description": "Watch Companion for this library: its subtitle dialogue may be sent to the server's AI provider to write recaps and answer viewers' questions; omitted means false",
+            "description": "Understory for this library: its subtitle dialogue may be sent to the server's AI provider to write recaps and answer viewers' questions; omitted means false",
             "examples": [
               false
             ],
@@ -58824,7 +58824,7 @@
             "type": "boolean"
           },
           "dialogue_processing_enabled": {
-            "description": "Watch Companion for this library: its subtitle dialogue may be sent to the server's AI provider to write recaps and answer viewers' questions. Turning it off needs no AI provider",
+            "description": "Understory for this library: its subtitle dialogue may be sent to the server's AI provider to write recaps and answer viewers' questions. Turning it off needs no AI provider",
             "examples": [
               false
             ],

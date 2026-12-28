@@ -28899,7 +28899,7 @@
   "web.admin.common.libraryEditor.advanced.dialogueAskWithProviderDescription": [
     {
       "type": 0,
-      "value": "\u200F\u202EWhen someone starts an episode, pauses an episode or movie, or opens Catch me up, Silo sends subtitle text from that title and the earlier episodes it recaps, plus those episodes’ descriptions, to the text provider set in AI Services (now \u202C"
+      "value": "\u200F\u202EAllows AI recaps and answers for this library. When viewers watch or use Understory, Silo sends subtitle text, episode descriptions, and their questions to \u202C"
     },
     {
       "type": 1,
@@ -28907,39 +28907,19 @@
     },
     {
       "type": 0,
-      "value": "\u202E). It writes recaps, translates them into the viewer’s app language, and stores them on this server. When a viewer asks a question in Ask, Silo sends the question and subtitle text up to where they are in that title and its earlier episodes to the same provider. Silo does not store the question or the answer. Just said works without this.\u202C"
+      "value": "\u202E.\u202C"
     }
   ],
   "web.admin.common.libraryEditor.advanced.dialogueAskWithProviderUnnamedDescription": [
     {
       "type": 0,
-      "value": "\u200F\u202EWhen someone starts an episode, pauses an episode or movie, or opens Catch me up, Silo sends subtitle text from that title and the earlier episodes it recaps, plus those episodes’ descriptions, to the text provider set in AI Services. It writes recaps, translates them into the viewer’s app language, and stores them on this server. When a viewer asks a question in Ask, Silo sends the question and subtitle text up to where they are in that title and its earlier episodes to the same provider. Silo does not store the question or the answer. Just said works without this.\u202C"
+      "value": "\u200F\u202EAllows AI recaps and answers for this library. When viewers watch or use Understory, Silo sends subtitle text, episode descriptions, and their questions to the text provider set in AI Services.\u202C"
     }
   ],
   "web.admin.common.libraryEditor.advanced.dialogueProcessing": [
     {
       "type": 0,
-      "value": "\u200F\u202EProcess dialogue\u202C"
-    }
-  ],
-  "web.admin.common.libraryEditor.advanced.dialogueProcessingDescription": [
-    {
-      "type": 0,
-      "value": "\u200F\u202EWhen someone starts an episode, pauses an episode or movie, or opens Catch me up, Silo sends subtitle text from that title and the earlier episodes it recaps, plus those episodes’ descriptions, to the text provider set in AI Services (now \u202C"
-    },
-    {
-      "type": 1,
-      "value": "provider"
-    },
-    {
-      "type": 0,
-      "value": "\u202E). It writes recaps, translates them into the viewer’s app language, and stores them on this server. Just said works without this.\u202C"
-    }
-  ],
-  "web.admin.common.libraryEditor.advanced.dialogueProcessingDescriptionNoProvider": [
-    {
-      "type": 0,
-      "value": "\u200F\u202EWhen someone starts an episode, pauses an episode or movie, or opens Catch me up, Silo sends subtitle text from that title and the earlier episodes it recaps, plus those episodes’ descriptions, to the text provider set in AI Services. It writes recaps, translates them into the viewer’s app language, and stores them on this server. Just said works without this.\u202C"
+      "value": "\u200F\u202EUnderstory\u202C"
     }
   ],
   "web.admin.common.libraryEditor.advanced.dialogueProcessingNoProviderEnabled": [
@@ -53022,13 +53002,13 @@
   "web.admin.insights.ai.feature.dialogueAsk": [
     {
       "type": 0,
-      "value": "\u200F\u202EWatch Companion Ask\u202C"
+      "value": "\u200F\u202EUnderstory Ask\u202C"
     }
   ],
   "web.admin.insights.ai.feature.dialogueRecap": [
     {
       "type": 0,
-      "value": "\u200F\u202EWatch Companion Recaps\u202C"
+      "value": "\u200F\u202EUnderstory Recaps\u202C"
     }
   ],
   "web.admin.insights.ai.feature.embeddings": [
@@ -74493,7 +74473,7 @@
   "web.admin.settings.ai.companionModel.title": [
     {
       "type": 0,
-      "value": "\u200F\u202EWatch Companion model\u202C"
+      "value": "\u200F\u202EUnderstory model\u202C"
     }
   ],
   "web.admin.settings.ai.embeddingProvider.connect": [
@@ -74588,6 +74568,12 @@
       "value": "\u200F\u202ETurns an existing subtitle track into another language, on request.\u202C"
     }
   ],
+  "web.admin.settings.ai.features.understory": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EUnderstory\u202C"
+    }
+  ],
   "web.admin.settings.ai.features.viewerTranslation": [
     {
       "type": 0,
@@ -74621,7 +74607,7 @@
   "web.admin.settings.ai.features.watchCompanionDescription": [
     {
       "type": 0,
-      "value": "\u200F\u202EGives viewers “Just said” in the player for the last lines spoken, without AI. Recaps and questions in “Ask” also need the text model and “Process dialogue” turned on in each library’s settings.\u202C"
+      "value": "\u200F\u202EShows story recaps, the last spoken lines, and answers to questions. Uses AI only in libraries where Understory is also on.\u202C"
     }
   ],
   "web.admin.settings.ai.jobs.embeddings": [

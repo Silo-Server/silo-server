@@ -27195,7 +27195,7 @@
   "web.admin.common.libraryEditor.advanced.dialogueAskWithProviderDescription": [
     {
       "type": 0,
-      "value": "Wanneer iemand een aflevering start, een aflevering of film pauzeert of Catch me up opent, stuurt Silo ondertiteltekst van die titel en van de eerdere afleveringen die worden samengevat, plus de beschrijvingen van die afleveringen, naar de tekstprovider die in AI-services is ingesteld (nu "
+      "value": "Staat AI-samenvattingen en -antwoorden toe voor deze bibliotheek. Als kijkers kijken of Understory gebruiken, stuurt Silo ondertiteltekst, beschrijvingen van afleveringen en hun vragen naar "
     },
     {
       "type": 1,
@@ -27203,39 +27203,19 @@
     },
     {
       "type": 0,
-      "value": "). Silo schrijft samenvattingen, vertaalt ze naar de apptaal van de kijker en slaat ze op deze server op. Als een kijker een vraag stelt in Ask, stuurt Silo de vraag en de ondertiteltekst tot het punt waar de kijker in die titel is, en van de eerdere afleveringen, naar dezelfde provider. Silo slaat de vraag en het antwoord niet op. Just said werkt ook zonder dit."
+      "value": "."
     }
   ],
   "web.admin.common.libraryEditor.advanced.dialogueAskWithProviderUnnamedDescription": [
     {
       "type": 0,
-      "value": "Wanneer iemand een aflevering start, een aflevering of film pauzeert of Catch me up opent, stuurt Silo ondertiteltekst van die titel en van de eerdere afleveringen die worden samengevat, plus de beschrijvingen van die afleveringen, naar de tekstprovider die in AI-services is ingesteld. Silo schrijft samenvattingen, vertaalt ze naar de apptaal van de kijker en slaat ze op deze server op. Als een kijker een vraag stelt in Ask, stuurt Silo de vraag en de ondertiteltekst tot het punt waar de kijker in die titel is, en van de eerdere afleveringen, naar dezelfde provider. Silo slaat de vraag en het antwoord niet op. Just said werkt ook zonder dit."
+      "value": "Staat AI-samenvattingen en -antwoorden toe voor deze bibliotheek. Als kijkers kijken of Understory gebruiken, stuurt Silo ondertiteltekst, beschrijvingen van afleveringen en hun vragen naar de tekstprovider die in AI-services is ingesteld."
     }
   ],
   "web.admin.common.libraryEditor.advanced.dialogueProcessing": [
     {
       "type": 0,
-      "value": "Dialogen verwerken"
-    }
-  ],
-  "web.admin.common.libraryEditor.advanced.dialogueProcessingDescription": [
-    {
-      "type": 0,
-      "value": "Als iemand een aflevering start, een aflevering of film pauzeert of Bijpraten opent, stuurt Silo ondertiteltekst van die titel en van de eerdere afleveringen die worden samengevat, plus de beschrijvingen van die afleveringen, naar de tekstprovider die in AI-services is ingesteld (nu "
-    },
-    {
-      "type": 1,
-      "value": "provider"
-    },
-    {
-      "type": 0,
-      "value": "). Silo schrijft samenvattingen, vertaalt ze naar de apptaal van de kijker en slaat ze op deze server op. Net gezegd werkt ook zonder deze optie."
-    }
-  ],
-  "web.admin.common.libraryEditor.advanced.dialogueProcessingDescriptionNoProvider": [
-    {
-      "type": 0,
-      "value": "Als iemand een aflevering start, een aflevering of film pauzeert of Bijpraten opent, stuurt Silo ondertiteltekst van die titel en van de eerdere afleveringen die worden samengevat, plus de beschrijvingen van die afleveringen, naar de tekstprovider die in AI-services is ingesteld. Silo schrijft samenvattingen, vertaalt ze naar de apptaal van de kijker en slaat ze op deze server op. Net gezegd werkt ook zonder deze optie."
+      "value": "Understory"
     }
   ],
   "web.admin.common.libraryEditor.advanced.dialogueProcessingNoProviderEnabled": [
@@ -49770,13 +49750,13 @@
   "web.admin.insights.ai.feature.dialogueAsk": [
     {
       "type": 0,
-      "value": "Watch Companion Ask"
+      "value": "Understory-vragen"
     }
   ],
   "web.admin.insights.ai.feature.dialogueRecap": [
     {
       "type": 0,
-      "value": "Watch Companion-samenvattingen"
+      "value": "Understory-samenvattingen"
     }
   ],
   "web.admin.insights.ai.feature.embeddings": [
@@ -70217,7 +70197,7 @@
   "web.admin.settings.ai.companionModel.title": [
     {
       "type": 0,
-      "value": "Watch Companion-model"
+      "value": "Understory-model"
     }
   ],
   "web.admin.settings.ai.embeddingProvider.connect": [
@@ -70308,6 +70288,12 @@
       "value": "Zet op aanvraag een bestaand ondertitelspoor om naar een andere taal."
     }
   ],
+  "web.admin.settings.ai.features.understory": [
+    {
+      "type": 0,
+      "value": "Understory"
+    }
+  ],
   "web.admin.settings.ai.features.viewerTranslation": [
     {
       "type": 0,
@@ -70341,7 +70327,7 @@
   "web.admin.settings.ai.features.watchCompanionDescription": [
     {
       "type": 0,
-      "value": "Geeft kijkers “Net gezegd” in de speler voor de laatst uitgesproken regels, zonder AI. Samenvattingen en vragen via “Vragen” vereisen daarnaast het tekstmodel en dat “Dialogen verwerken” aan staat in de instellingen van elke bibliotheek."
+      "value": "Toont samenvattingen van het verhaal, de laatst uitgesproken regels en antwoorden op vragen. Gebruikt AI alleen in bibliotheken waar Understory ook aan staat."
     }
   ],
   "web.admin.settings.ai.jobs.embeddings": [

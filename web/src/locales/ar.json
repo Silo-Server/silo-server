@@ -37230,7 +37230,7 @@
   "web.admin.common.libraryEditor.advanced.dialogueAskWithProviderDescription": [
     {
       "type": 0,
-      "value": "عندما يبدأ أحدهم حلقة، أو يوقف حلقة أو فيلمًا مؤقتًا، أو يفتح «ما فاتني»، يرسل Silo نص الترجمة من ذلك العمل ومن الحلقات السابقة التي يلخّصها، مع أوصاف تلك الحلقات، إلى مزود النصوص المحدد في خدمات الذكاء الاصطناعي (حاليًا "
+      "value": "يتيح الملخصات والإجابات بالذكاء الاصطناعي في هذه المكتبة. عندما يشاهد المشاهدون أو يستخدمون Understory، يرسل Silo نص الترجمة وأوصاف الحلقات وأسئلتهم إلى "
     },
     {
       "type": 1,
@@ -37238,39 +37238,19 @@
     },
     {
       "type": 0,
-      "value": "). ويكتب الملخصات ويترجمها إلى لغة التطبيق لدى المشاهد ويخزّنها على هذا الخادم. وعندما يطرح مشاهد سؤالًا في «اسأل»، يرسل Silo السؤال ونص الترجمة حتى موضعه في ذلك العمل وحلقاته السابقة إلى المزود نفسه. لا يخزّن Silo السؤال ولا الإجابة. تعمل «قيل للتو» من دون هذا."
+      "value": "."
     }
   ],
   "web.admin.common.libraryEditor.advanced.dialogueAskWithProviderUnnamedDescription": [
     {
       "type": 0,
-      "value": "عندما يبدأ أحدهم حلقة، أو يوقف حلقة أو فيلمًا مؤقتًا، أو يفتح «ما فاتني»، يرسل Silo نص الترجمة من ذلك العمل ومن الحلقات السابقة التي يلخّصها، مع أوصاف تلك الحلقات، إلى مزود النصوص المحدد في خدمات الذكاء الاصطناعي. ويكتب الملخصات ويترجمها إلى لغة التطبيق لدى المشاهد ويخزّنها على هذا الخادم. وعندما يطرح مشاهد سؤالًا في «اسأل»، يرسل Silo السؤال ونص الترجمة حتى موضعه في ذلك العمل وحلقاته السابقة إلى المزود نفسه. لا يخزّن Silo السؤال ولا الإجابة. تعمل «قيل للتو» من دون هذا."
+      "value": "يتيح الملخصات والإجابات بالذكاء الاصطناعي في هذه المكتبة. عندما يشاهد المشاهدون أو يستخدمون Understory، يرسل Silo نص الترجمة وأوصاف الحلقات وأسئلتهم إلى مزود النصوص المحدد في خدمات الذكاء الاصطناعي."
     }
   ],
   "web.admin.common.libraryEditor.advanced.dialogueProcessing": [
     {
       "type": 0,
-      "value": "معالجة الحوار"
-    }
-  ],
-  "web.admin.common.libraryEditor.advanced.dialogueProcessingDescription": [
-    {
-      "type": 0,
-      "value": "عندما يبدأ شخص ما حلقة، أو يوقف حلقة أو فيلمًا مؤقتًا، أو يفتح «ملخص ما فاتني»، يرسل Silo نص الترجمة من هذا العنوان ومن الحلقات السابقة التي يلخّصها، مع أوصاف تلك الحلقات، إلى مزود الذكاء الاصطناعي النصي المُعيَّن في خدمات الذكاء الاصطناعي (حاليًا "
-    },
-    {
-      "type": 1,
-      "value": "provider"
-    },
-    {
-      "type": 0,
-      "value": "). يكتب الملخصات، ويترجمها إلى لغة التطبيق لدى المشاهد، ويخزّنها على هذا الخادم. تعمل ميزة «ما قيل للتو» دون هذا الخيار."
-    }
-  ],
-  "web.admin.common.libraryEditor.advanced.dialogueProcessingDescriptionNoProvider": [
-    {
-      "type": 0,
-      "value": "عندما يبدأ شخص ما حلقة، أو يوقف حلقة أو فيلمًا مؤقتًا، أو يفتح «ملخص ما فاتني»، يرسل Silo نص الترجمة من هذا العنوان ومن الحلقات السابقة التي يلخّصها، مع أوصاف تلك الحلقات، إلى مزود الذكاء الاصطناعي النصي المُعيَّن في خدمات الذكاء الاصطناعي. يكتب الملخصات، ويترجمها إلى لغة التطبيق لدى المشاهد، ويخزّنها على هذا الخادم. تعمل ميزة «ما قيل للتو» دون هذا الخيار."
+      "value": "Understory"
     }
   ],
   "web.admin.common.libraryEditor.advanced.dialogueProcessingNoProviderEnabled": [
@@ -71787,13 +71767,13 @@
   "web.admin.insights.ai.feature.dialogueAsk": [
     {
       "type": 0,
-      "value": "«اسأل» في Watch Companion"
+      "value": "«اسأل» في Understory"
     }
   ],
   "web.admin.insights.ai.feature.dialogueRecap": [
     {
       "type": 0,
-      "value": "ملخصات Watch Companion"
+      "value": "ملخصات Understory"
     }
   ],
   "web.admin.insights.ai.feature.embeddings": [
@@ -97962,7 +97942,7 @@
   "web.admin.settings.ai.companionModel.description": [
     {
       "type": 0,
-      "value": "يُستخدم للملخصات والإجابات. يُستخدم نموذج النص افتراضيًا."
+      "value": "يُستخدم للملخصات والإجابات. الافتراضي هو نموذج النص."
     }
   ],
   "web.admin.settings.ai.companionModel.shared": [
@@ -97994,7 +97974,7 @@
   "web.admin.settings.ai.companionModel.title": [
     {
       "type": 0,
-      "value": "نموذج Watch Companion"
+      "value": "نموذج Understory"
     }
   ],
   "web.admin.settings.ai.embeddingProvider.connect": [
@@ -98085,6 +98065,12 @@
       "value": "يحوّل مسار ترجمة موجودًا إلى لغة أخرى، عند الطلب."
     }
   ],
+  "web.admin.settings.ai.features.understory": [
+    {
+      "type": 0,
+      "value": "Understory"
+    }
+  ],
   "web.admin.settings.ai.features.viewerTranslation": [
     {
       "type": 0,
@@ -98118,7 +98104,7 @@
   "web.admin.settings.ai.features.watchCompanionDescription": [
     {
       "type": 0,
-      "value": "يوفّر للمشاهدين «قيل للتو» في المشغّل لعرض آخر الأسطر المنطوقة، دون ذكاء اصطناعي. وتتطلب الملخصات والأسئلة في «اسأل» أيضًا نموذج النص وتفعيل «معالجة الحوار» في إعدادات كل مكتبة."
+      "value": "يعرض ملخصات القصة وآخر الأسطر المنطوقة والإجابات عن الأسئلة. لا يستخدم الذكاء الاصطناعي إلا في المكتبات التي فُعّل فيها Understory أيضًا."
     }
   ],
   "web.admin.settings.ai.jobs.embeddings": [

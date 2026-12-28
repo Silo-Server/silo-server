@@ -27359,7 +27359,7 @@
   "web.admin.common.libraryEditor.advanced.dialogueAskWithProviderDescription": [
     {
       "type": 0,
-      "value": "Khi ai đó bắt đầu một tập, tạm dừng một tập hoặc phim, hoặc mở Catch me up, Silo gửi văn bản phụ đề của nội dung đó và của các tập trước được tóm tắt, cùng mô tả của các tập đó, đến nhà cung cấp AI văn bản được đặt trong Dịch vụ AI (hiện là "
+      "value": "Cho phép AI tóm tắt nội dung và trả lời câu hỏi trong thư viện này. Khi người xem xem nội dung hoặc dùng Understory, Silo gửi văn bản phụ đề, mô tả tập và câu hỏi của người xem đến "
     },
     {
       "type": 1,
@@ -27367,39 +27367,19 @@
     },
     {
       "type": 0,
-      "value": "). Silo viết bản tóm tắt, dịch sang ngôn ngữ ứng dụng của người xem và lưu trên máy chủ này. Khi người xem đặt câu hỏi trong Hỏi, Silo gửi câu hỏi và văn bản phụ đề cho đến vị trí họ đang xem trong nội dung đó và các tập trước đến cùng nhà cung cấp đó. Silo không lưu câu hỏi hay câu trả lời. Just said vẫn hoạt động khi không bật tùy chọn này."
+      "value": "."
     }
   ],
   "web.admin.common.libraryEditor.advanced.dialogueAskWithProviderUnnamedDescription": [
     {
       "type": 0,
-      "value": "Khi ai đó bắt đầu một tập, tạm dừng một tập hoặc phim, hoặc mở Catch me up, Silo gửi văn bản phụ đề của nội dung đó và của các tập trước được tóm tắt, cùng mô tả của các tập đó, đến nhà cung cấp AI văn bản được đặt trong Dịch vụ AI. Silo viết bản tóm tắt, dịch sang ngôn ngữ ứng dụng của người xem và lưu trên máy chủ này. Khi người xem đặt câu hỏi trong Hỏi, Silo gửi câu hỏi và văn bản phụ đề cho đến vị trí họ đang xem trong nội dung đó và các tập trước đến cùng nhà cung cấp đó. Silo không lưu câu hỏi hay câu trả lời. Just said vẫn hoạt động khi không bật tùy chọn này."
+      "value": "Cho phép AI tóm tắt nội dung và trả lời câu hỏi trong thư viện này. Khi người xem xem nội dung hoặc dùng Understory, Silo gửi văn bản phụ đề, mô tả tập và câu hỏi của người xem đến nhà cung cấp AI văn bản được đặt trong Dịch vụ AI."
     }
   ],
   "web.admin.common.libraryEditor.advanced.dialogueProcessing": [
     {
       "type": 0,
-      "value": "Xử lý lời thoại"
-    }
-  ],
-  "web.admin.common.libraryEditor.advanced.dialogueProcessingDescription": [
-    {
-      "type": 0,
-      "value": "Khi ai đó bắt đầu xem một tập, tạm dừng một tập hoặc bộ phim, hay mở Ôn lại nội dung, Silo sẽ gửi văn bản phụ đề của nội dung đó và của các tập trước được tóm tắt, cùng phần mô tả của các tập đó, đến nhà cung cấp văn bản đã đặt trong Dịch vụ AI (hiện là "
-    },
-    {
-      "type": 1,
-      "value": "provider"
-    },
-    {
-      "type": 0,
-      "value": "). Silo viết bản tóm tắt, dịch sang ngôn ngữ ứng dụng của người xem và lưu trên máy chủ này. Câu vừa nói vẫn hoạt động mà không cần tùy chọn này."
-    }
-  ],
-  "web.admin.common.libraryEditor.advanced.dialogueProcessingDescriptionNoProvider": [
-    {
-      "type": 0,
-      "value": "Khi ai đó bắt đầu xem một tập, tạm dừng một tập hoặc bộ phim, hay mở Ôn lại nội dung, Silo sẽ gửi văn bản phụ đề của nội dung đó và của các tập trước được tóm tắt, cùng phần mô tả của các tập đó, đến nhà cung cấp văn bản đã đặt trong Dịch vụ AI. Silo viết bản tóm tắt, dịch sang ngôn ngữ ứng dụng của người xem và lưu trên máy chủ này. Câu vừa nói vẫn hoạt động mà không cần tùy chọn này."
+      "value": "Understory"
     }
   ],
   "web.admin.common.libraryEditor.advanced.dialogueProcessingNoProviderEnabled": [
@@ -50190,13 +50170,13 @@
   "web.admin.insights.ai.feature.dialogueAsk": [
     {
       "type": 0,
-      "value": "Hỏi trong Watch Companion"
+      "value": "Hỏi trong Understory"
     }
   ],
   "web.admin.insights.ai.feature.dialogueRecap": [
     {
       "type": 0,
-      "value": "Bản tóm tắt Watch Companion"
+      "value": "Bản tóm tắt Understory"
     }
   ],
   "web.admin.insights.ai.feature.embeddings": [
@@ -70741,7 +70721,7 @@
   "web.admin.settings.ai.companionModel.description": [
     {
       "type": 0,
-      "value": "Dùng cho phần tóm tắt và câu trả lời. Mặc định là mô hình văn bản."
+      "value": "Dùng cho bản tóm tắt và câu trả lời. Mặc định là mô hình văn bản."
     }
   ],
   "web.admin.settings.ai.companionModel.shared": [
@@ -70773,7 +70753,7 @@
   "web.admin.settings.ai.companionModel.title": [
     {
       "type": 0,
-      "value": "Mô hình Watch Companion"
+      "value": "Mô hình Understory"
     }
   ],
   "web.admin.settings.ai.embeddingProvider.connect": [
@@ -70864,6 +70844,12 @@
       "value": "Chuyển một rãnh phụ đề hiện có sang ngôn ngữ khác, theo yêu cầu."
     }
   ],
+  "web.admin.settings.ai.features.understory": [
+    {
+      "type": 0,
+      "value": "Understory"
+    }
+  ],
   "web.admin.settings.ai.features.viewerTranslation": [
     {
       "type": 0,
@@ -70897,7 +70883,7 @@
   "web.admin.settings.ai.features.watchCompanionDescription": [
     {
       "type": 0,
-      "value": "Cung cấp cho người xem thẻ “Vừa nói” trong trình phát để xem những câu thoại gần nhất, không cần AI. Phần tóm tắt và câu hỏi trong “Hỏi” còn cần mô hình văn bản và cần bật “Xử lý lời thoại” trong cài đặt của từng thư viện."
+      "value": "Hiển thị bản tóm tắt câu chuyện, những câu thoại gần nhất và câu trả lời cho câu hỏi. Chỉ dùng AI trong các thư viện cũng bật Understory."
     }
   ],
   "web.admin.settings.ai.jobs.embeddings": [

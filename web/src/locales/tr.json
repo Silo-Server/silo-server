@@ -27143,7 +27143,7 @@
   "web.admin.common.libraryEditor.advanced.dialogueAskWithProviderDescription": [
     {
       "type": 0,
-      "value": "Biri bir bölümü başlattığında, bir bölümü veya filmi duraklattığında ya da “Catch me up” özelliğini açtığında Silo, o içerikten ve özetlediği önceki bölümlerden alınan altyazı metnini, bu bölümlerin açıklamalarıyla birlikte Yapay zekâ hizmetleri kısmında ayarlanan metin sağlayıcısına (şu anda: "
+      "value": "Bu kitaplık için yapay zekâ özetlerine ve yanıtlarına izin verir. İzleyiciler izlediğinde veya Understory özelliğini kullandığında Silo, altyazı metnini, bölüm açıklamalarını ve izleyicilerin sorularını "
     },
     {
       "type": 1,
@@ -27151,39 +27151,19 @@
     },
     {
       "type": 0,
-      "value": ") gönderir. Özetleri yazar, izleyicinin uygulama diline çevirir ve bu sunucuda saklar. Bir izleyici “Sor” kısmında soru sorduğunda Silo, soruyu ve o içerikte ve önceki bölümlerinde izleyicinin bulunduğu yere kadarki altyazı metnini aynı sağlayıcıya gönderir. Silo soruyu veya yanıtı saklamaz. “Just said” bu ayar olmadan da çalışır."
+      "value": " sağlayıcısına gönderir."
     }
   ],
   "web.admin.common.libraryEditor.advanced.dialogueAskWithProviderUnnamedDescription": [
     {
       "type": 0,
-      "value": "Biri bir bölümü başlattığında, bir bölümü veya filmi duraklattığında ya da “Catch me up” özelliğini açtığında Silo, o içerikten ve özetlediği önceki bölümlerden alınan altyazı metnini, bu bölümlerin açıklamalarıyla birlikte Yapay zekâ hizmetleri kısmında ayarlanan metin sağlayıcısına gönderir. Özetleri yazar, izleyicinin uygulama diline çevirir ve bu sunucuda saklar. Bir izleyici “Sor” kısmında soru sorduğunda Silo, soruyu ve o içerikte ve önceki bölümlerinde izleyicinin bulunduğu yere kadarki altyazı metnini aynı sağlayıcıya gönderir. Silo soruyu veya yanıtı saklamaz. “Just said” bu ayar olmadan da çalışır."
+      "value": "Bu kitaplık için yapay zekâ özetlerine ve yanıtlarına izin verir. İzleyiciler izlediğinde veya Understory özelliğini kullandığında Silo, altyazı metnini, bölüm açıklamalarını ve izleyicilerin sorularını Yapay zekâ hizmetleri kısmında ayarlanan metin sağlayıcısına gönderir."
     }
   ],
   "web.admin.common.libraryEditor.advanced.dialogueProcessing": [
     {
       "type": 0,
-      "value": "Diyaloğu işle"
-    }
-  ],
-  "web.admin.common.libraryEditor.advanced.dialogueProcessingDescription": [
-    {
-      "type": 0,
-      "value": "Biri bir bölümü başlattığında, bir bölümü veya filmi duraklattığında ya da “Hafızamı tazele” penceresini açtığında Silo, o içerikten ve özetlediği önceki bölümlerden alınan altyazı metnini, bu bölümlerin açıklamalarıyla birlikte, Yapay zekâ hizmetleri kısmında ayarlanan metin sağlayıcısına (şu anda "
-    },
-    {
-      "type": 1,
-      "value": "provider"
-    },
-    {
-      "type": 0,
-      "value": ") gönderir. Özetleri yazar, izleyicinin uygulama diline çevirir ve bu sunucuda saklar. “Az önce söylenen” bu ayar olmadan da çalışır."
-    }
-  ],
-  "web.admin.common.libraryEditor.advanced.dialogueProcessingDescriptionNoProvider": [
-    {
-      "type": 0,
-      "value": "Biri bir bölümü başlattığında, bir bölümü veya filmi duraklattığında ya da “Hafızamı tazele” penceresini açtığında Silo, o içerikten ve özetlediği önceki bölümlerden alınan altyazı metnini, bu bölümlerin açıklamalarıyla birlikte, Yapay zekâ hizmetleri kısmında ayarlanan metin sağlayıcısına gönderir. Özetleri yazar, izleyicinin uygulama diline çevirir ve bu sunucuda saklar. “Az önce söylenen” bu ayar olmadan da çalışır."
+      "value": "Understory"
     }
   ],
   "web.admin.common.libraryEditor.advanced.dialogueProcessingNoProviderEnabled": [
@@ -49506,13 +49486,13 @@
   "web.admin.insights.ai.feature.dialogueAsk": [
     {
       "type": 0,
-      "value": "Watch Companion: Sor"
+      "value": "Understory: Sor"
     }
   ],
   "web.admin.insights.ai.feature.dialogueRecap": [
     {
       "type": 0,
-      "value": "Watch Companion özetleri"
+      "value": "Understory özetleri"
     }
   ],
   "web.admin.insights.ai.feature.embeddings": [
@@ -69949,7 +69929,7 @@
   "web.admin.settings.ai.companionModel.title": [
     {
       "type": 0,
-      "value": "Watch Companion modeli"
+      "value": "Understory modeli"
     }
   ],
   "web.admin.settings.ai.embeddingProvider.connect": [
@@ -70040,6 +70020,12 @@
       "value": "İstek üzerine mevcut bir altyazı parçasını başka bir dile çevirir."
     }
   ],
+  "web.admin.settings.ai.features.understory": [
+    {
+      "type": 0,
+      "value": "Understory"
+    }
+  ],
   "web.admin.settings.ai.features.viewerTranslation": [
     {
       "type": 0,
@@ -70073,7 +70059,7 @@
   "web.admin.settings.ai.features.watchCompanionDescription": [
     {
       "type": 0,
-      "value": "İzleyicilere oynatıcıda, son söylenen satırlar için yapay zekâ kullanmadan “Az önce söylenenler” sekmesini sunar. Özetler ve “Sor” sekmesindeki sorular için ayrıca metin modelinin ve her kitaplığın ayarlarında “Diyaloğu işle” seçeneğinin açık olması gerekir."
+      "value": "Hikâye özetlerini, son söylenen satırları ve sorulara verilen yanıtları gösterir. Yapay zekâyı yalnızca Understory seçeneğinin de açık olduğu kitaplıklarda kullanır."
     }
   ],
   "web.admin.settings.ai.jobs.embeddings": [

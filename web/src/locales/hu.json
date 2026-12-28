@@ -27335,7 +27335,7 @@
   "web.admin.common.libraryEditor.advanced.dialogueAskWithProviderDescription": [
     {
       "type": 0,
-      "value": "Amikor valaki elindít egy epizódot, szüneteltet egy epizódot vagy filmet, vagy megnyitja a Felzárkózás funkciót, a Silo elküldi az adott tartalom és az általa összefoglalt korábbi epizódok feliratszövegét, valamint ezeknek az epizódoknak a leírását az AI-szolgáltatásokban beállított szöveges szolgáltatónak (jelenleg: "
+      "value": "Engedélyezi az AI-összefoglalókat és -válaszokat ebben a könyvtárban. Amikor a nézők tartalmat néznek vagy az Understoryt használják, a Silo elküldi a feliratszöveget, az epizódleírásokat és a nézők kérdéseit a(z) "
     },
     {
       "type": 1,
@@ -27343,39 +27343,19 @@
     },
     {
       "type": 0,
-      "value": "). A Silo összefoglalókat ír, lefordítja őket a néző alkalmazásának nyelvére, és ezen a szerveren tárolja őket. Amikor egy néző kérdést tesz fel a Kérdezés lapon, a Silo elküldi ugyanennek a szolgáltatónak a kérdést és a feliratszöveget addig a pontig, ahol a néző az adott tartalomban és annak korábbi epizódjaiban tart. A Silo nem tárolja sem a kérdést, sem a választ. Az Elhangzott funkció enélkül is működik."
+      "value": " szolgáltatónak."
     }
   ],
   "web.admin.common.libraryEditor.advanced.dialogueAskWithProviderUnnamedDescription": [
     {
       "type": 0,
-      "value": "Amikor valaki elindít egy epizódot, szüneteltet egy epizódot vagy filmet, vagy megnyitja a Felzárkózás funkciót, a Silo elküldi az adott tartalom és az általa összefoglalt korábbi epizódok feliratszövegét, valamint ezeknek az epizódoknak a leírását az AI-szolgáltatásokban beállított szöveges szolgáltatónak. A Silo összefoglalókat ír, lefordítja őket a néző alkalmazásának nyelvére, és ezen a szerveren tárolja őket. Amikor egy néző kérdést tesz fel a Kérdezés lapon, a Silo elküldi ugyanennek a szolgáltatónak a kérdést és a feliratszöveget addig a pontig, ahol a néző az adott tartalomban és annak korábbi epizódjaiban tart. A Silo nem tárolja sem a kérdést, sem a választ. Az Elhangzott funkció enélkül is működik."
+      "value": "Engedélyezi az AI-összefoglalókat és -válaszokat ebben a könyvtárban. Amikor a nézők tartalmat néznek vagy az Understoryt használják, a Silo elküldi a feliratszöveget, az epizódleírásokat és a nézők kérdéseit az AI-szolgáltatásokban beállított szöveges szolgáltatónak."
     }
   ],
   "web.admin.common.libraryEditor.advanced.dialogueProcessing": [
     {
       "type": 0,
-      "value": "Párbeszédek feldolgozása"
-    }
-  ],
-  "web.admin.common.libraryEditor.advanced.dialogueProcessingDescription": [
-    {
-      "type": 0,
-      "value": "Amikor valaki elindít egy epizódot, szüneteltet egy epizódot vagy filmet, vagy megnyitja a Felzárkózás ablakot, a Silo elküldi az adott cím és az általa összefoglalt korábbi epizódok feliratszövegét, valamint ezen epizódok leírását az AI-szolgáltatások között beállított szöveges szolgáltatónak (jelenleg: "
-    },
-    {
-      "type": 1,
-      "value": "provider"
-    },
-    {
-      "type": 0,
-      "value": "). A Silo összefoglalókat készít, lefordítja őket a néző alkalmazásának nyelvére, és ezen a szerveren tárolja őket. Az „Imént elhangzott” funkció enélkül is működik."
-    }
-  ],
-  "web.admin.common.libraryEditor.advanced.dialogueProcessingDescriptionNoProvider": [
-    {
-      "type": 0,
-      "value": "Amikor valaki elindít egy epizódot, szüneteltet egy epizódot vagy filmet, vagy megnyitja a Felzárkózás ablakot, a Silo elküldi az adott cím és az általa összefoglalt korábbi epizódok feliratszövegét, valamint ezen epizódok leírását az AI-szolgáltatások között beállított szöveges szolgáltatónak. A Silo összefoglalókat készít, lefordítja őket a néző alkalmazásának nyelvére, és ezen a szerveren tárolja őket. Az „Imént elhangzott” funkció enélkül is működik."
+      "value": "Understory"
     }
   ],
   "web.admin.common.libraryEditor.advanced.dialogueProcessingNoProviderEnabled": [
@@ -49882,13 +49862,13 @@
   "web.admin.insights.ai.feature.dialogueAsk": [
     {
       "type": 0,
-      "value": "Watch Companion – Kérdezés"
+      "value": "Understory – Kérdezés"
     }
   ],
   "web.admin.insights.ai.feature.dialogueRecap": [
     {
       "type": 0,
-      "value": "Watch Companion-összefoglalók"
+      "value": "Understory-összefoglalók"
     }
   ],
   "web.admin.insights.ai.feature.embeddings": [
@@ -70325,7 +70305,7 @@
   "web.admin.settings.ai.companionModel.title": [
     {
       "type": 0,
-      "value": "Watch Companion-modell"
+      "value": "Understory-modell"
     }
   ],
   "web.admin.settings.ai.embeddingProvider.connect": [
@@ -70416,6 +70396,12 @@
       "value": "Kérésre egy meglévő feliratsávot másik nyelvre fordít."
     }
   ],
+  "web.admin.settings.ai.features.understory": [
+    {
+      "type": 0,
+      "value": "Understory"
+    }
+  ],
   "web.admin.settings.ai.features.viewerTranslation": [
     {
       "type": 0,
@@ -70449,7 +70435,7 @@
   "web.admin.settings.ai.features.watchCompanionDescription": [
     {
       "type": 0,
-      "value": "AI nélkül megjeleníti a nézőknek a lejátszóban az „Imént elhangzott” lapot az utoljára kimondott sorokkal. Az összefoglalókhoz és a „Kérdezés” lapon feltett kérdésekhez a szövegmodell is szükséges, valamint az, hogy a „Párbeszédek feldolgozása” be legyen kapcsolva minden könyvtár beállításaiban."
+      "value": "Megjeleníti a cselekmény összefoglalóit, az utoljára elhangzott sorokat és a kérdésekre adott válaszokat. AI-t csak azokban a könyvtárakban használ, ahol az Understory is be van kapcsolva."
     }
   ],
   "web.admin.settings.ai.jobs.embeddings": [

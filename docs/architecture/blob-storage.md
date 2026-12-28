@@ -320,9 +320,9 @@ through Assets fail with `ErrLocationPending`. Artwork jobs stay queued and the
 next start copies them. The check runs before the write and again when the row is
 recorded, under the settings lock, so a location saved during the first write is
 seen too. Settings saved before this check existed can still name another
-location than the recorded one. A write that leaves those settings as they are still saves, and a write
-that changes them is accepted only when it names the recorded location, so the
-pending change can be put back before a restart. When
+location than the recorded one. A write that leaves those settings as they are
+still saves, and a write that changes them is accepted only when it names the
+recorded location, so the pending change can be put back before a restart. When
 only `storage.operational_identity` is recorded, the private location locks and
 the assets location stays free until the first write through Assets. The
 private bucket is locked on either backend, because it owns the operational

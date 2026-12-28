@@ -29731,7 +29731,7 @@
   "web.admin.common.libraryEditor.advanced.dialogueAskWithProviderDescription": [
     {
       "type": 0,
-      "value": "כשמתחילה הפעלה של פרק, כשפרק או סרט מושהים, או כשנפתחת האפשרות ”השלמת פערים”, Silo שולח טקסט כתוביות מהפריט הזה ומהפרקים הקודמים שהסיכום מכסה, יחד עם התיאורים של הפרקים האלה, לספק הטקסט שהוגדר בהגדרות ”שירותי AI” (כרגע: "
+      "value": "ההגדרה מאפשרת סיכומים ותשובות מבוססי AI בספרייה הזו. בזמן צפייה או שימוש ב-Understory, Silo שולח לספק "
     },
     {
       "type": 1,
@@ -29739,39 +29739,19 @@
     },
     {
       "type": 0,
-      "value": "). Silo כותב סיכומים, מתרגם אותם לשפת האפליקציה של הצופה ושומר אותם בשרת הזה. כשנשלחת שאלה בכרטיסייה ”שאלות”, Silo שולח לאותו ספק את השאלה ואת טקסט הכתוביות עד הנקודה שאליה הצופה הגיע בפריט הזה ובפרקים הקודמים שלו. Silo לא שומר את השאלה או את התשובה. ”מה נאמר עכשיו” פועל גם בלי זה."
+      "value": " את טקסט הכתוביות, את תיאורי הפרקים ואת השאלות של הצופים."
     }
   ],
   "web.admin.common.libraryEditor.advanced.dialogueAskWithProviderUnnamedDescription": [
     {
       "type": 0,
-      "value": "כשמתחילה הפעלה של פרק, כשפרק או סרט מושהים, או כשנפתחת האפשרות ”השלמת פערים”, Silo שולח טקסט כתוביות מהפריט הזה ומהפרקים הקודמים שהסיכום מכסה, יחד עם התיאורים של הפרקים האלה, לספק הטקסט שהוגדר בהגדרות ”שירותי AI”. Silo כותב סיכומים, מתרגם אותם לשפת האפליקציה של הצופה ושומר אותם בשרת הזה. כשנשלחת שאלה בכרטיסייה ”שאלות”, Silo שולח לאותו ספק את השאלה ואת טקסט הכתוביות עד הנקודה שאליה הצופה הגיע בפריט הזה ובפרקים הקודמים שלו. Silo לא שומר את השאלה או את התשובה. ”מה נאמר עכשיו” פועל גם בלי זה."
+      "value": "ההגדרה מאפשרת סיכומים ותשובות מבוססי AI בספרייה הזו. בזמן צפייה או שימוש ב-Understory, Silo שולח את טקסט הכתוביות, את תיאורי הפרקים ואת השאלות של הצופים לספק הטקסט שהוגדר בהגדרות ”שירותי AI”."
     }
   ],
   "web.admin.common.libraryEditor.advanced.dialogueProcessing": [
     {
       "type": 0,
-      "value": "עיבוד דיאלוגים"
-    }
-  ],
-  "web.admin.common.libraryEditor.advanced.dialogueProcessingDescription": [
-    {
-      "type": 0,
-      "value": "כשמתחילה צפייה בפרק, כשפרק או סרט מושהים, או כשנפתח החלון ”השלמת פערים”, Silo שולח את טקסט הכתוביות של הפריט הזה ושל הפרקים הקודמים שהוא מסכם, יחד עם התיאורים של הפרקים האלה, לספק ה-AI לטקסט שהוגדר בהגדרות ”שירותי AI” (כרגע: "
-    },
-    {
-      "type": 1,
-      "value": "provider"
-    },
-    {
-      "type": 0,
-      "value": "). Silo כותב תקצירים, מתרגם אותם לשפת האפליקציה של הצופה ושומר אותם בשרת הזה. ”מה נאמר הרגע” פועל גם בלי האפשרות הזו."
-    }
-  ],
-  "web.admin.common.libraryEditor.advanced.dialogueProcessingDescriptionNoProvider": [
-    {
-      "type": 0,
-      "value": "כשמתחילה צפייה בפרק, כשפרק או סרט מושהים, או כשנפתח החלון ”השלמת פערים”, Silo שולח את טקסט הכתוביות של הפריט הזה ושל הפרקים הקודמים שהוא מסכם, יחד עם התיאורים של הפרקים האלה, לספק ה-AI לטקסט שהוגדר בהגדרות ”שירותי AI”. Silo כותב תקצירים, מתרגם אותם לשפת האפליקציה של הצופה ושומר אותם בשרת הזה. ”מה נאמר הרגע” פועל גם בלי האפשרות הזו."
+      "value": "Understory"
     }
   ],
   "web.admin.common.libraryEditor.advanced.dialogueProcessingNoProviderEnabled": [
@@ -55108,13 +55088,13 @@
   "web.admin.insights.ai.feature.dialogueAsk": [
     {
       "type": 0,
-      "value": "שאלות ב-Watch Companion"
+      "value": "שאלות ב-Understory"
     }
   ],
   "web.admin.insights.ai.feature.dialogueRecap": [
     {
       "type": 0,
-      "value": "תקצירי Watch Companion"
+      "value": "תקצירים ב-Understory"
     }
   ],
   "web.admin.insights.ai.feature.embeddings": [
@@ -77063,13 +77043,13 @@
   "web.admin.settings.ai.companionModel.description": [
     {
       "type": 0,
-      "value": "בשימוש לסיכומים ולתשובות. ברירת המחדל היא מודל הטקסט."
+      "value": "משמש לתקצירים ולתשובות. ברירת המחדל היא מודל הטקסט."
     }
   ],
   "web.admin.settings.ai.companionModel.shared": [
     {
       "type": 0,
-      "value": "מודל טקסט ("
+      "value": "מודל הטקסט ("
     },
     {
       "type": 1,
@@ -77095,7 +77075,7 @@
   "web.admin.settings.ai.companionModel.title": [
     {
       "type": 0,
-      "value": "מודל ל-Watch Companion"
+      "value": "המודל של Understory"
     }
   ],
   "web.admin.settings.ai.embeddingProvider.connect": [
@@ -77190,6 +77170,12 @@
       "value": "המרה של רצועת כתוביות קיימת לשפה אחרת, לפי בקשה."
     }
   ],
+  "web.admin.settings.ai.features.understory": [
+    {
+      "type": 0,
+      "value": "Understory"
+    }
+  ],
   "web.admin.settings.ai.features.viewerTranslation": [
     {
       "type": 0,
@@ -77223,7 +77209,7 @@
   "web.admin.settings.ai.features.watchCompanionDescription": [
     {
       "type": 0,
-      "value": "הכרטיסייה ”נאמר הרגע” בנגן מציגה לצופים את השורות האחרונות שנאמרו, ללא AI. לסיכומים ולשאלות בכרטיסייה ”שאלות” נדרשים גם מודל הטקסט וגם הפעלה של האפשרות ”עיבוד דיאלוגים” בהגדרות של כל ספרייה."
+      "value": "ההגדרה מציגה סיכומי עלילה, את השורות האחרונות שנאמרו ותשובות לשאלות. נעשה שימוש ב-AI רק בספריות שבהן גם Understory מופעל."
     }
   ],
   "web.admin.settings.ai.jobs.embeddings": [

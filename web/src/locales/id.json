@@ -24801,7 +24801,7 @@
   "web.admin.common.libraryEditor.advanced.dialogueAskWithProviderDescription": [
     {
       "type": 0,
-      "value": "Saat seseorang memulai episode, menjeda episode atau film, atau membuka Catch me up, Silo mengirim teks subtitel dari judul itu dan episode sebelumnya yang dirangkumnya, beserta deskripsi episode tersebut, ke penyedia teks yang diatur di Layanan AI (saat ini "
+      "value": "Mengizinkan rangkuman dan jawaban AI untuk perpustakaan ini. Saat penonton menonton atau menggunakan Understory, Silo mengirim teks subtitel, deskripsi episode, dan pertanyaan mereka ke "
     },
     {
       "type": 1,
@@ -24809,39 +24809,19 @@
     },
     {
       "type": 0,
-      "value": "). Silo menulis rangkuman, menerjemahkannya ke bahasa aplikasi penonton, dan menyimpannya di server ini. Saat penonton mengajukan pertanyaan di Tanya, Silo mengirim pertanyaan itu dan teks subtitel hingga posisi penonton di judul itu dan episode sebelumnya ke penyedia yang sama. Silo tidak menyimpan pertanyaan maupun jawabannya. Just said tetap berfungsi tanpa opsi ini."
+      "value": "."
     }
   ],
   "web.admin.common.libraryEditor.advanced.dialogueAskWithProviderUnnamedDescription": [
     {
       "type": 0,
-      "value": "Saat seseorang memulai episode, menjeda episode atau film, atau membuka Catch me up, Silo mengirim teks subtitel dari judul itu dan episode sebelumnya yang dirangkumnya, beserta deskripsi episode tersebut, ke penyedia teks yang diatur di Layanan AI. Silo menulis rangkuman, menerjemahkannya ke bahasa aplikasi penonton, dan menyimpannya di server ini. Saat penonton mengajukan pertanyaan di Tanya, Silo mengirim pertanyaan itu dan teks subtitel hingga posisi penonton di judul itu dan episode sebelumnya ke penyedia yang sama. Silo tidak menyimpan pertanyaan maupun jawabannya. Just said tetap berfungsi tanpa opsi ini."
+      "value": "Mengizinkan rangkuman dan jawaban AI untuk perpustakaan ini. Saat penonton menonton atau menggunakan Understory, Silo mengirim teks subtitel, deskripsi episode, dan pertanyaan mereka ke penyedia teks yang diatur di Layanan AI."
     }
   ],
   "web.admin.common.libraryEditor.advanced.dialogueProcessing": [
     {
       "type": 0,
-      "value": "Pemrosesan dialog"
-    }
-  ],
-  "web.admin.common.libraryEditor.advanced.dialogueProcessingDescription": [
-    {
-      "type": 0,
-      "value": "Saat seseorang memulai episode, menjeda episode atau film, atau membuka Kejar ketertinggalan, Silo mengirim teks subtitel dari judul itu dan episode sebelumnya yang dirangkumnya, beserta deskripsi episode tersebut, ke penyedia teks yang ditetapkan di Layanan AI (saat ini "
-    },
-    {
-      "type": 1,
-      "value": "provider"
-    },
-    {
-      "type": 0,
-      "value": "). Silo menulis ringkasan, menerjemahkannya ke bahasa aplikasi penonton, dan menyimpannya di server ini. Baru saja diucapkan tetap berfungsi tanpa ini."
-    }
-  ],
-  "web.admin.common.libraryEditor.advanced.dialogueProcessingDescriptionNoProvider": [
-    {
-      "type": 0,
-      "value": "Saat seseorang memulai episode, menjeda episode atau film, atau membuka Kejar ketertinggalan, Silo mengirim teks subtitel dari judul itu dan episode sebelumnya yang dirangkumnya, beserta deskripsi episode tersebut, ke penyedia teks yang ditetapkan di Layanan AI. Silo menulis ringkasan, menerjemahkannya ke bahasa aplikasi penonton, dan menyimpannya di server ini. Baru saja diucapkan tetap berfungsi tanpa ini."
+      "value": "Understory"
     }
   ],
   "web.admin.common.libraryEditor.advanced.dialogueProcessingNoProviderEnabled": [
@@ -44435,13 +44415,13 @@
   "web.admin.insights.ai.feature.dialogueAsk": [
     {
       "type": 0,
-      "value": "Tanya di Watch Companion"
+      "value": "Tanya Understory"
     }
   ],
   "web.admin.insights.ai.feature.dialogueRecap": [
     {
       "type": 0,
-      "value": "Ringkasan Watch Companion"
+      "value": "Ringkasan Understory"
     }
   ],
   "web.admin.insights.ai.feature.embeddings": [
@@ -63251,7 +63231,7 @@
   "web.admin.settings.ai.companionModel.description": [
     {
       "type": 0,
-      "value": "Digunakan untuk rekap dan jawaban. Secara default menggunakan model teks."
+      "value": "Digunakan untuk ringkasan dan jawaban. Secara default menggunakan model teks."
     }
   ],
   "web.admin.settings.ai.companionModel.shared": [
@@ -63283,7 +63263,7 @@
   "web.admin.settings.ai.companionModel.title": [
     {
       "type": 0,
-      "value": "Model Watch Companion"
+      "value": "Model Understory"
     }
   ],
   "web.admin.settings.ai.embeddingProvider.connect": [
@@ -63374,6 +63354,12 @@
       "value": "Mengubah trek subtitel yang ada ke bahasa lain, sesuai permintaan."
     }
   ],
+  "web.admin.settings.ai.features.understory": [
+    {
+      "type": 0,
+      "value": "Understory"
+    }
+  ],
   "web.admin.settings.ai.features.viewerTranslation": [
     {
       "type": 0,
@@ -63407,7 +63393,7 @@
   "web.admin.settings.ai.features.watchCompanionDescription": [
     {
       "type": 0,
-      "value": "Menyediakan “Baru diucapkan” bagi penonton di pemutar untuk baris terakhir yang diucapkan, tanpa AI. Rekap dan pertanyaan di “Tanya” juga memerlukan model teks serta “Pemrosesan dialog” yang diaktifkan di pengaturan setiap perpustakaan."
+      "value": "Menampilkan rangkuman cerita, baris terakhir yang diucapkan, dan jawaban atas pertanyaan. AI hanya digunakan di perpustakaan tempat Understory juga diaktifkan."
     }
   ],
   "web.admin.settings.ai.jobs.embeddings": [

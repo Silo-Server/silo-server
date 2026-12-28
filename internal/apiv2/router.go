@@ -623,9 +623,9 @@ type Dependencies struct {
 	// WatchRecaps answers the Watch Companion's recaps
 	// (*handlers.WatchCompanionHandler); nil while recaps are not wired.
 	WatchRecaps WatchRecapService
-	// WatchCompanionEnabled reads the live watch_companion.enabled setting;
+	// UnderstoryEnabled reads the live understory.enabled setting;
 	// nil reads as off.
-	WatchCompanionEnabled func() bool
+	UnderstoryEnabled func() bool
 	// CatalogTrailers answers the trailer capability and refresh action
 	// (*handlers.ItemsHandler).
 	CatalogTrailers CatalogTrailerService

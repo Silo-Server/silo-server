@@ -27235,7 +27235,7 @@
   "web.admin.common.libraryEditor.advanced.dialogueAskWithProviderDescription": [
     {
       "type": 0,
-      "value": "När någon startar ett avsnitt, pausar ett avsnitt eller en film eller öppnar ”Kom ikapp” skickar Silo undertexterna från titeln och de tidigare avsnitt som sammanfattas, samt beskrivningarna av de avsnitten, till textleverantören som har angetts under AI-tjänster (för närvarande "
+      "value": "Tillåter AI-sammanfattningar och svar för det här biblioteket. När någon tittar eller använder Understory skickar Silo undertexter, avsnittsbeskrivningar och tittarnas frågor till "
     },
     {
       "type": 1,
@@ -27243,39 +27243,19 @@
     },
     {
       "type": 0,
-      "value": "). Sammanfattningarna skrivs, översätts till tittarens appspråk och lagras på den här servern. När en tittare ställer en fråga i ”Fråga” skickar Silo frågan och undertexterna fram till den punkt där tittaren befinner sig i titeln och dess tidigare avsnitt till samma leverantör. Silo lagrar varken frågan eller svaret. ”Nyss sagt” fungerar utan detta."
+      "value": "."
     }
   ],
   "web.admin.common.libraryEditor.advanced.dialogueAskWithProviderUnnamedDescription": [
     {
       "type": 0,
-      "value": "När någon startar ett avsnitt, pausar ett avsnitt eller en film eller öppnar ”Kom ikapp” skickar Silo undertexterna från titeln och de tidigare avsnitt som sammanfattas, samt beskrivningarna av de avsnitten, till textleverantören som har angetts under AI-tjänster. Sammanfattningarna skrivs, översätts till tittarens appspråk och lagras på den här servern. När en tittare ställer en fråga i ”Fråga” skickar Silo frågan och undertexterna fram till den punkt där tittaren befinner sig i titeln och dess tidigare avsnitt till samma leverantör. Silo lagrar varken frågan eller svaret. ”Nyss sagt” fungerar utan detta."
+      "value": "Tillåter AI-sammanfattningar och svar för det här biblioteket. När någon tittar eller använder Understory skickar Silo undertexter, avsnittsbeskrivningar och tittarnas frågor till textleverantören som har angetts under AI-tjänster."
     }
   ],
   "web.admin.common.libraryEditor.advanced.dialogueProcessing": [
     {
       "type": 0,
-      "value": "Bearbeta dialog"
-    }
-  ],
-  "web.admin.common.libraryEditor.advanced.dialogueProcessingDescription": [
-    {
-      "type": 0,
-      "value": "När någon startar ett avsnitt, pausar ett avsnitt eller en film eller öppnar Kom ikapp skickar Silo texten i undertexterna för titeln och de tidigare avsnitt som sammanfattas, samt beskrivningarna av de avsnitten, till den textleverantör som har angetts under AI-tjänster (just nu "
-    },
-    {
-      "type": 1,
-      "value": "provider"
-    },
-    {
-      "type": 0,
-      "value": "). Sammanfattningarna skrivs, översätts till tittarens appspråk och lagras på den här servern. Just said fungerar utan detta."
-    }
-  ],
-  "web.admin.common.libraryEditor.advanced.dialogueProcessingDescriptionNoProvider": [
-    {
-      "type": 0,
-      "value": "När någon startar ett avsnitt, pausar ett avsnitt eller en film eller öppnar Kom ikapp skickar Silo texten i undertexterna för titeln och de tidigare avsnitt som sammanfattas, samt beskrivningarna av de avsnitten, till den textleverantör som har angetts under AI-tjänster. Sammanfattningarna skrivs, översätts till tittarens appspråk och lagras på den här servern. Just said fungerar utan detta."
+      "value": "Understory"
     }
   ],
   "web.admin.common.libraryEditor.advanced.dialogueProcessingNoProviderEnabled": [
@@ -49994,13 +49974,13 @@
   "web.admin.insights.ai.feature.dialogueAsk": [
     {
       "type": 0,
-      "value": "Watch Companion – Fråga"
+      "value": "Understory – Fråga"
     }
   ],
   "web.admin.insights.ai.feature.dialogueRecap": [
     {
       "type": 0,
-      "value": "Watch Companion-sammanfattningar"
+      "value": "Understory-sammanfattningar"
     }
   ],
   "web.admin.insights.ai.feature.embeddings": [
@@ -70437,7 +70417,7 @@
   "web.admin.settings.ai.companionModel.title": [
     {
       "type": 0,
-      "value": "Watch Companion-modell"
+      "value": "Understory-modell"
     }
   ],
   "web.admin.settings.ai.embeddingProvider.connect": [
@@ -70528,6 +70508,12 @@
       "value": "Översätter ett befintligt undertextspår till ett annat språk på begäran."
     }
   ],
+  "web.admin.settings.ai.features.understory": [
+    {
+      "type": 0,
+      "value": "Understory"
+    }
+  ],
   "web.admin.settings.ai.features.viewerTranslation": [
     {
       "type": 0,
@@ -70561,7 +70547,7 @@
   "web.admin.settings.ai.features.watchCompanionDescription": [
     {
       "type": 0,
-      "value": "Ger tittare ”Nyss sagt” i spelaren med de senast sagda replikerna, utan AI. Sammanfattningar och frågor i ”Fråga” kräver också textmodellen och att ”Bearbeta dialog” är på i varje biblioteks inställningar."
+      "value": "Visar sammanfattningar av handlingen, de senast sagda replikerna och svar på frågor. Använder AI bara i bibliotek där Understory också är på."
     }
   ],
   "web.admin.settings.ai.jobs.embeddings": [

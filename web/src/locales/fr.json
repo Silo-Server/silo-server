@@ -29737,7 +29737,7 @@
   "web.admin.common.libraryEditor.advanced.dialogueAskWithProviderDescription": [
     {
       "type": 0,
-      "value": "Lorsque quelqu’un lance un épisode, met en pause un épisode ou un film, ou ouvre Rattrapage, Silo envoie le texte des sous-titres de ce titre et des épisodes précédents qu’il résume, ainsi que les descriptions de ces épisodes, au fournisseur de texte défini dans Services d’IA (actuellement "
+      "value": "Autorise les résumés et les réponses de l’IA pour cette bibliothèque. Lorsque des personnes regardent un titre ou utilisent Understory, Silo envoie le texte des sous-titres, les descriptions des épisodes et leurs questions à "
     },
     {
       "type": 1,
@@ -29745,39 +29745,19 @@
     },
     {
       "type": 0,
-      "value": "). Silo rédige les résumés, les traduit dans la langue de l’application de la personne qui regarde et les stocke sur ce serveur. Lorsqu’une personne pose une question dans Questions, Silo envoie la question et le texte des sous-titres jusqu’à l’endroit où elle en est dans ce titre et ses épisodes précédents à ce même fournisseur. Silo ne stocke ni la question ni la réponse. Répliques récentes fonctionne sans cette option."
+      "value": "."
     }
   ],
   "web.admin.common.libraryEditor.advanced.dialogueAskWithProviderUnnamedDescription": [
     {
       "type": 0,
-      "value": "Lorsque quelqu’un lance un épisode, met en pause un épisode ou un film, ou ouvre Rattrapage, Silo envoie le texte des sous-titres de ce titre et des épisodes précédents qu’il résume, ainsi que les descriptions de ces épisodes, au fournisseur de texte défini dans Services d’IA. Silo rédige les résumés, les traduit dans la langue de l’application de la personne qui regarde et les stocke sur ce serveur. Lorsqu’une personne pose une question dans Questions, Silo envoie la question et le texte des sous-titres jusqu’à l’endroit où elle en est dans ce titre et ses épisodes précédents à ce même fournisseur. Silo ne stocke ni la question ni la réponse. Répliques récentes fonctionne sans cette option."
+      "value": "Autorise les résumés et les réponses de l’IA pour cette bibliothèque. Lorsque des personnes regardent un titre ou utilisent Understory, Silo envoie le texte des sous-titres, les descriptions des épisodes et leurs questions au fournisseur de texte défini dans Services d’IA."
     }
   ],
   "web.admin.common.libraryEditor.advanced.dialogueProcessing": [
     {
       "type": 0,
-      "value": "Traiter les dialogues"
-    }
-  ],
-  "web.admin.common.libraryEditor.advanced.dialogueProcessingDescription": [
-    {
-      "type": 0,
-      "value": "Lorsque quelqu’un lance un épisode, met en pause un épisode ou un film, ou ouvre Rattraper le fil, Silo envoie le texte des sous-titres de ce titre et des épisodes précédents qu’il résume, ainsi que les descriptions de ces épisodes, au fournisseur de texte défini dans Services d’IA (actuellement "
-    },
-    {
-      "type": 1,
-      "value": "provider"
-    },
-    {
-      "type": 0,
-      "value": "). Silo rédige des résumés, les traduit dans la langue de l’application de la personne qui regarde et les stocke sur ce serveur. Dernières répliques fonctionne sans cette option."
-    }
-  ],
-  "web.admin.common.libraryEditor.advanced.dialogueProcessingDescriptionNoProvider": [
-    {
-      "type": 0,
-      "value": "Lorsque quelqu’un lance un épisode, met en pause un épisode ou un film, ou ouvre Rattraper le fil, Silo envoie le texte des sous-titres de ce titre et des épisodes précédents qu’il résume, ainsi que les descriptions de ces épisodes, au fournisseur de texte défini dans Services d’IA. Silo rédige des résumés, les traduit dans la langue de l’application de la personne qui regarde et les stocke sur ce serveur. Dernières répliques fonctionne sans cette option."
+      "value": "Understory"
     }
   ],
   "web.admin.common.libraryEditor.advanced.dialogueProcessingNoProviderEnabled": [
@@ -55600,13 +55580,13 @@
   "web.admin.insights.ai.feature.dialogueAsk": [
     {
       "type": 0,
-      "value": "Questions Watch Companion"
+      "value": "Questions Understory"
     }
   ],
   "web.admin.insights.ai.feature.dialogueRecap": [
     {
       "type": 0,
-      "value": "Résumés Watch Companion"
+      "value": "Résumés Understory"
     }
   ],
   "web.admin.insights.ai.feature.embeddings": [
@@ -77636,7 +77616,7 @@
   "web.admin.settings.ai.companionModel.title": [
     {
       "type": 0,
-      "value": "Modèle de Watch Companion"
+      "value": "Modèle Understory"
     }
   ],
   "web.admin.settings.ai.embeddingProvider.connect": [
@@ -77727,6 +77707,12 @@
       "value": "Convertit une piste de sous-titres existante dans une autre langue, à la demande."
     }
   ],
+  "web.admin.settings.ai.features.understory": [
+    {
+      "type": 0,
+      "value": "Understory"
+    }
+  ],
   "web.admin.settings.ai.features.viewerTranslation": [
     {
       "type": 0,
@@ -77760,7 +77746,7 @@
   "web.admin.settings.ai.features.watchCompanionDescription": [
     {
       "type": 0,
-      "value": "Propose aux spectateurs l’onglet « Dernières répliques » dans le lecteur pour revoir les dernières lignes prononcées, sans IA. Les résumés et les questions de l’onglet « Questions » nécessitent aussi le modèle de texte et l’option « Traiter les dialogues » activée dans les paramètres de chaque bibliothèque."
+      "value": "Affiche des résumés de l’histoire, les dernières répliques prononcées et des réponses aux questions. N’utilise l’IA que dans les bibliothèques où Understory est aussi activé."
     }
   ],
   "web.admin.settings.ai.jobs.embeddings": [
