@@ -67,3 +67,15 @@ func TestAvatarLabels(t *testing.T) {
 		t.Fatal("run go test ./internal/profileavatar -run '^TestAvatarLabels$' -update-avatar-labels")
 	}
 }
+
+func TestCatalogServesPseudoLocalesOnlyByExactName(t *testing.T) {
+	for locale, want := range map[string]string{
+		"en-GB": labels["en"]["animals"],
+		"ar-SA": labels["ar"]["animals"],
+		"en-XA": labels["en-XA"]["animals"], // debug builds ask for it by name
+	} {
+		if got := Catalog(locale, nil).Categories[0].Label; got != want {
+			t.Errorf("Catalog(%q) animals label = %q, want %q", locale, got, want)
+		}
+	}
+}

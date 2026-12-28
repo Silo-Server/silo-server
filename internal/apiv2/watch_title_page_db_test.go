@@ -270,16 +270,20 @@ func TestTheTitlePageTargetResumesWhereTheProfileStoppedDB(t *testing.T) {
 // TestTheTitlePageHasNoSoFarBeforeTwoMinutesDB: a profile that stopped before
 // the first two minutes, or has not started, reads the title page with its
 // target and no So far section, where the same point named by a player is a 422.
+// A library that is off answers the same.
 func TestTheTitlePageHasNoSoFarBeforeTwoMinutesDB(t *testing.T) {
 	w, s := titleWorld(t, "PG", pgAge)
 
-	for profile, resume := range map[string]float64{dialogueP2: kidStop, dialogueP1: 0} {
-		page, got := w.titlePageOf(profile, s)
-		if got.ResumeSeconds != resume {
-			t.Fatalf("the title page's resume_seconds is %v for %s, want %v", got.ResumeSeconds, profile, resume)
-		}
-		if page.SoFar != nil {
-			t.Fatalf("the title page has so_far %+v for %s, who stopped at %v, want none", page.SoFar, profile, resume)
+	for _, on := range []bool{true, false} {
+		w.setLibrary(s.library, on)
+		for profile, resume := range map[string]float64{dialogueP2: kidStop, dialogueP1: 0} {
+			page, got := w.titlePageOf(profile, s)
+			if got.ResumeSeconds != resume {
+				t.Fatalf("the title page's resume_seconds is %v for %s, want %v", got.ResumeSeconds, profile, resume)
+			}
+			if page.SoFar != nil {
+				t.Fatalf("with the library on = %v, the title page has so_far %+v for %s, who stopped at %v, want none", on, page.SoFar, profile, resume)
+			}
 		}
 	}
 }

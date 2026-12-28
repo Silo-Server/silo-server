@@ -667,7 +667,8 @@ func (h *PersonalDataHandler) historyDisplayCards(ctx context.Context, viewer Se
 
 // RemoveHistory hides every watch of the targets from the profile's history
 // and notifies the profile's sessions. Removing an already hidden item is a
-// no-op, so a replay converges.
+// no-op, so a replay converges. A target the viewer can't reach, such as a
+// title since deleted, is skipped; it is not found only when no target is left.
 func (h *PersonalDataHandler) RemoveHistory(ctx context.Context, userID int, profileID string, filter catalog.AccessFilter, targets []HistoryRemovalTarget) error {
 	store, err := h.storeProvider.ForUser(ctx, userID)
 	if err != nil {
@@ -686,16 +687,21 @@ func (h *PersonalDataHandler) RemoveHistory(ctx context.Context, userID int, pro
 		}
 	}
 	var filelessIDs []string
+	found := false
 	for _, target := range targets {
 		resolvedIDs, fileless, resolveErr := h.resolveHistoryRemovalMediaItemIDs(ctx, target, filter)
+		if isNotFound(resolveErr) {
+			continue
+		}
 		if resolveErr != nil {
-			if isNotFound(resolveErr) {
-				return apiError(http.StatusNotFound, "not_found", "History target not found")
-			}
 			return fieldError("targets", resolveErr.Error())
 		}
+		found = true
 		addMediaItems(resolvedIDs)
 		filelessIDs = append(filelessIDs, fileless...)
+	}
+	if !found {
+		return apiError(http.StatusNotFound, "not_found", "History target not found")
 	}
 	watchedFileless, err := watchstate.WatchedItemIDs(ctx, store, profileID, filelessIDs)
 	if err != nil {
@@ -836,10 +842,14 @@ func resolveItemsByIDs(h *PersonalDataHandler, ctx context.Context, viewer Perso
 					parentByID[mi.ContentID] = mi
 				}
 				parentLogoPaths := localizedLogoPaths(ctx, h.detailSvc, parentItems, filter)
+				accessibleSeries, err := h.itemRepo.EnsureAccessibleIDs(ctx, seriesIDs, filter)
+				if err != nil {
+					return nil, err
+				}
 
 				for _, ep := range episodes {
 					// Verify the parent series is accessible.
-					if err := h.itemRepo.EnsureAccessible(ctx, ep.SeriesID, filter); err != nil {
+					if !accessibleSeries[ep.SeriesID] {
 						continue
 					}
 					parent := parentByID[ep.SeriesID]
@@ -902,7 +912,7 @@ func resolveItemsByIDs(h *PersonalDataHandler, ctx context.Context, viewer Perso
 
 // resolveHistoryRemovalMediaItemIDs returns the media item IDs a target
 // hides and, for a series or season, its file-less episodes as candidates
-// (see seriesEpisodeIDs).
+// (see seriesHistoryIDs).
 func (h *PersonalDataHandler) resolveHistoryRemovalMediaItemIDs(
 	ctx context.Context,
 	target historyRemovalTargetRequest,
@@ -929,14 +939,14 @@ func (h *PersonalDataHandler) resolveHistoryRemovalMediaItemIDs(
 				return nil, nil, err
 			}
 			switch item.Type {
-			case "movie", "ebook":
+			case "movie", "ebook", "audiobook", "manga":
 				// Hiding an ebook gates ebook_reader_progress reads via
 				// user_history_hidden_items (updated_at <= hidden_before)
 				// without deleting the progress row, so the reader position
 				// survives: hidden is not the same as unread.
 				return []string{item.ContentID}, nil, nil
-			case "series":
-				return h.seriesEpisodeIDs(ctx, item.ContentID)
+			case "series", "podcast":
+				return h.seriesHistoryIDs(ctx, item.ContentID)
 			}
 		case err != nil && !errors.Is(err, catalog.ErrItemNotFound):
 			return nil, nil, err
@@ -951,7 +961,7 @@ func (h *PersonalDataHandler) resolveHistoryRemovalMediaItemIDs(
 				return nil, nil, err
 			}
 			if scope == historyRemovalScopeShow {
-				return h.seriesEpisodeIDs(ctx, season.SeriesID)
+				return h.seriesHistoryIDs(ctx, season.SeriesID)
 			}
 			return h.seasonEpisodeIDs(ctx, season.ContentID)
 		case err != nil && !errors.Is(err, catalog.ErrSeasonNotFound):
@@ -971,24 +981,25 @@ func (h *PersonalDataHandler) resolveHistoryRemovalMediaItemIDs(
 		return nil, nil, err
 	}
 	if scope == historyRemovalScopeShow {
-		return h.seriesEpisodeIDs(ctx, episode.SeriesID)
+		return h.seriesHistoryIDs(ctx, episode.SeriesID)
 	}
 	return []string{episode.ContentID}, nil, nil
 }
 
-// seriesEpisodeIDs returns the series' episodes that have a library file,
-// and separately the ones that don't. History shows a watch of either kind
-// on the series card, so removal must reach both; RemoveHistory keeps only
-// the file-less episodes the profile has watched, since a long-running show
-// can have thousands of them.
-func (h *PersonalDataHandler) seriesEpisodeIDs(ctx context.Context, seriesID string) ([]string, []string, error) {
+// A split file can still be waiting for an episode link. Its plays and
+// file cutoff belong to the series itself until the episode is known.
+func (h *PersonalDataHandler) seriesHistoryIDs(ctx context.Context, seriesID string) ([]string, []string, error) {
 	if h.episodeRepo == nil {
 		return nil, nil, catalog.ErrItemNotFound
 	}
-	return h.episodeRepo.PartitionIDsBySeries(ctx, seriesID)
+	withFile, fileless, err := h.episodeRepo.PartitionIDsBySeries(ctx, seriesID)
+	if err != nil {
+		return nil, nil, err
+	}
+	return append(withFile, seriesID), fileless, nil
 }
 
-// seasonEpisodeIDs is seriesEpisodeIDs for one season.
+// Unlinked files have no known season and stay outside a season-only removal.
 func (h *PersonalDataHandler) seasonEpisodeIDs(ctx context.Context, seasonID string) ([]string, []string, error) {
 	if h.episodeRepo == nil {
 		return nil, nil, catalog.ErrItemNotFound

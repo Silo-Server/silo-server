@@ -13,6 +13,7 @@ import (
 
 	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/dialogue"
+	"github.com/Silo-Server/silo-server/internal/mediatrack"
 	"github.com/Silo-Server/silo-server/internal/models"
 )
 
@@ -37,6 +38,19 @@ const (
 	// English or no text at all.
 	defaultLanguage = "en"
 )
+
+// translatableLanguages are the languages a recap is read in, best first, when
+// the playing file has neither English text nor text in the title's original
+// language. All are written in the Latin alphabet, so names keep their spelling,
+// and tell he from she.
+var translatableLanguages = []string{
+	"es", "fr", "de", "pt", "it", "nl", "sv", "no", "nb", "da", "pl", "cs", "sk", "ro", "hr", "sl",
+}
+
+// writtenAs are the tags subtitles in an original language also carry:
+// Cantonese films are subtitled in written Chinese, and Norwegian text names
+// its written form.
+var writtenAs = map[string][]string{"yue": {"zh"}, "no": {"nb", "nn"}}
 
 // EmptyReason says why a plan has no source, in the words the API uses.
 type EmptyReason string
@@ -69,11 +83,17 @@ type Source struct {
 	// SynopsisOnly source contributes, and what a source with no event falls
 	// back to.
 	Synopsis string
+	// Listing holds the synopsis of every episode the file holds that has one,
+	// in order: the background a digest of the file and the combining call read.
+	Listing []listed
 	// SynopsisOnly is true when the file has no text in the plan's language.
 	SynopsisOnly bool
 	// Cuts are every recap and preview occurrence of the file.
 	Cuts []Span
 }
+
+// listed is one episode's synopsis under its label.
+type listed struct{ label, synopsis string }
 
 type anchor struct {
 	episodeID, seasonID string
@@ -204,7 +224,7 @@ func BuildPlan(in PlanInput) (RecapPlan, error) {
 		return RecapPlan{}, ErrNotEligible
 	}
 	plan := RecapPlan{
-		kind: in.Kind, language: recapLanguage(in.Languages[playing.ID]), library: playing.MediaFolderID,
+		kind: in.Kind, language: recapLanguage(in.Languages[playing.ID], in.Playing.OriginalLanguage), library: playing.MediaFolderID,
 		appLanguage: in.AppLanguage, original: in.Original,
 	}
 	switch in.Kind {
@@ -335,7 +355,7 @@ func BuildEarlier(in PlanInput) (RecapPlan, error) {
 	if !eligible(playing, in.Access) {
 		return RecapPlan{}, ErrNotEligible
 	}
-	plan := RecapPlan{kind: KindPreviously, language: recapLanguage(in.Languages[playing.ID]), library: playing.MediaFolderID}
+	plan := RecapPlan{kind: KindPreviously, language: recapLanguage(in.Languages[playing.ID], in.Playing.OriginalLanguage), library: playing.MediaFolderID}
 	if in.Playing.EpisodeID == "" {
 		plan.reason = ReasonNotAnEpisode
 		return plan, nil
@@ -397,7 +417,8 @@ func (in PlanInput) sources(window []catalog.RecapEpisode, language string) []So
 		src := Source{
 			Episode:      e,
 			File:         best,
-			Synopsis:     clip(strings.TrimSpace(e.Synopsis), synopsisMaxChars),
+			Synopsis:     synopsisOf(e),
+			Listing:      in.listing(best, window),
 			SynopsisOnly: !bestText,
 			Cuts:         cutsOf(best),
 		}
@@ -405,6 +426,28 @@ func (in PlanInput) sources(window []catalog.RecapEpisode, language string) []So
 			continue
 		}
 		out = append(out, src)
+	}
+	return out
+}
+
+func synopsisOf(e catalog.RecapEpisode) string {
+	return clip(strings.TrimSpace(e.Synopsis), synopsisMaxChars)
+}
+
+// listing is the synopses of the episodes f holds. A usable file holds no
+// episode outside window, so every plan that reads f gives the same listing, and
+// one digest serves them all.
+func (in PlanInput) listing(f *models.MediaFile, window []catalog.RecapEpisode) []listed {
+	served := in.Serves[f.ID]
+	var out []listed
+	for _, e := range window {
+		// Asked first: a question's window is a whole series, and clipping copies.
+		if !slices.Contains(served, e.ContentID) {
+			continue
+		}
+		if synopsis := oneLine(synopsisOf(e)); synopsis != "" {
+			out = append(out, listed{label: episodeLabel(e), synopsis: synopsis})
+		}
 	}
 	return out
 }
@@ -450,9 +493,11 @@ func eligible(file *models.MediaFile, access catalog.AccessFilter) bool {
 }
 
 // recapLanguage is the language a recap is written in: English when the
-// playing file has English text (AI translation counts), else the first
-// language it has, else English. Tags compare by dialogue.LanguageKey.
-func recapLanguage(offered []string) string {
+// playing file has English text (AI translation counts) or none at all, else
+// the title's original language, else the first of translatableLanguages the
+// file has, else its first language in alphabetical order. Tags compare by
+// dialogue.LanguageKey.
+func recapLanguage(offered []string, original string) string {
 	var keys []string
 	for _, tag := range offered {
 		if key, err := dialogue.LanguageKey(tag); err == nil && key != "" {
@@ -462,7 +507,18 @@ func recapLanguage(offered []string) string {
 	if len(keys) == 0 || slices.Contains(keys, defaultLanguage) {
 		return defaultLanguage
 	}
-	return slices.Min(keys)
+	slices.Sort(keys)
+	for _, written := range append([]string{original}, writtenAs[original]...) {
+		if i := slices.IndexFunc(keys, func(key string) bool { return mediatrack.LangMatch(key, written) }); i >= 0 {
+			return keys[i]
+		}
+	}
+	for _, language := range translatableLanguages {
+		if slices.Contains(keys, language) {
+			return language
+		}
+	}
+	return keys[0]
 }
 
 func hasLanguage(offered []string, language string) bool {

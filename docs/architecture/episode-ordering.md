@@ -45,6 +45,16 @@ Seasons chain and the files name. A full refresh then still lists the rows at
 its numbers. When a scan finds a file named for an unlisted row's numbers, it
 lists the row again so the file links to it (`relistDefaultOrderEpisodeSlot`).
 
+A match or scheduled refresh of a whole series otherwise only fills empty
+fields, but it can move an unlocked stored air date to the one from the
+numbering provider or a local NFO. When libraries use different installations
+of the same provider, only the first installation in the series' combined
+Episodes chain can move a date, saved orders included. A failure in a later
+installation leaves the first installation's answer usable. A write that moves
+a date checks the chain again; if the selection changed during the refresh,
+existing dates stay until the next refresh. Refreshes that replace metadata,
+such as a manual refresh, store the merged date instead.
+
 A provider switched off for every library of the series leaves its rows behind,
 and the link pass reads only unlinked files, so files would stay on them. A
 full refresh that knows the numbering provider's seasons therefore moves

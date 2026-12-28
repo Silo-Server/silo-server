@@ -265,7 +265,9 @@ export function MetadataMatcherQueuesSection({
                     className="cursor-pointer"
                     onClick={() => toggleLibrary(queue.library_id)}
                   >
-                    <TableCell className="font-medium">{libraryName(queue.library_id)}</TableCell>
+                    <TableCell className="font-medium">
+                      <span dir="auto">{libraryName(queue.library_id)}</span>
+                    </TableCell>
                     <TableCell className="text-end tabular-nums">
                       {numberText(queue.pending_count)}
                     </TableCell>
@@ -302,7 +304,7 @@ export function MetadataMatcherQueuesSection({
                 onClick={() => toggleLibrary(queue.library_id)}
               >
                 <span className="min-w-0 flex-1 space-y-1">
-                  <span className="block font-medium break-words">
+                  <span dir="auto" className="bidi-text block font-medium break-words">
                     {libraryName(queue.library_id)}
                   </span>
                   <span className="text-muted-foreground flex flex-wrap items-center gap-x-4 gap-y-1 text-xs">

@@ -3480,6 +3480,19 @@ export interface DeleteLibraryRootOverrideRequest {
   root_path: string;
 }
 
+/** A file that belongs to a series but to no episode. */
+export interface UnlinkedEpisodeFile {
+  file_id: string;
+  library_id: string;
+  /** The series the file belongs to. */
+  content_id: string;
+  title: string;
+  /** 0 when unknown. */
+  year: number;
+  library_name: string;
+  file_path: string;
+}
+
 export interface StaleMediaID {
   content_id: string;
   library_id: number;
@@ -3617,11 +3630,20 @@ export type StorageTransitionFailureCategory =
   | "commit_failed"
   | "unknown";
 
+export type StorageTransitionFailureReason =
+  | "not_writable"
+  | "read_only"
+  | "storage_full"
+  | "unreachable"
+  | "access_denied"
+  | "bucket_not_found";
+
 export interface StorageTransitionJobResult {
   manual_restart_required?: boolean;
   phase?: StorageTransitionPhase;
   verified_objects?: number;
   failure_category?: StorageTransitionFailureCategory;
+  failure_reason?: StorageTransitionFailureReason;
 }
 
 export interface LibraryRefreshJobRequest {

@@ -327,7 +327,7 @@ func prependDeinterlaceFilter(args []string, start int, filter string) []string 
 			args[i+1] = filter + "," + args[i+1]
 			return args
 		case videoFilterComplexOption:
-			const video = "[0:v:0]"
+			const video = "[0:V:0]"
 			args[i+1] = strings.Replace(args[i+1], video, video+filter+"[vdeint];[vdeint]", 1)
 			return args
 		}
