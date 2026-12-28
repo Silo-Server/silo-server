@@ -548,28 +548,60 @@ func (c *Client) PresignGetURLAt(ctx context.Context, bucket, key string, now ti
 	window = max(0, min(window, maxPresignLifetime-expiry))
 	issued := now.Truncate(window)
 	lifetime := window + expiry
-	req, err := c.presignClient.PresignGetObject(ctx, &s3.GetObjectInput{
-		Bucket: aws.String(bucket),
-		Key:    aws.String(objectKey),
-	}, s3.WithPresignExpires(lifetime), signAt(issued))
+	signed, err := c.presignGet(ctx, c.presignClient, bucket, key, issued, lifetime)
 	if err != nil {
-		return "", time.Time{}, fmt.Errorf("s3 PresignGetObject %s/%s: %w", bucket, key, err)
+		return "", time.Time{}, err
 	}
-
-	return req.URL, issued.Add(lifetime), nil
+	return signed, issued.Add(lifetime), nil
 }
 
-// ServerGetURL returns a read URL for the server's own request. It is
-// PresignGetURL's, except that a presigned URL stays on the endpoint the
-// server uses: it may be unable to reach the address clients download from.
-func (c *Client) ServerGetURL(ctx context.Context, bucket, key string, expiry time.Duration) (string, error) {
-	if c.UsesExternalDelivery() {
-		return c.PresignGetURL(ctx, bucket, key, expiry)
+// ServerURL moves a presigned URL this client issued for key from the address
+// clients download from to the endpoint the server uses, which it can always
+// reach. The time and lifetime stay the same. Any other URL comes back as it
+// is: only signing the key again with the same values proves where a URL came
+// from, and a URL from elsewhere must not gain a signature here.
+func (c *Client) ServerURL(ctx context.Context, bucket, key, clientURL string) (string, error) {
+	if c.signedEndpoint == "" || c.UsesExternalDelivery() {
+		return clientURL, nil
 	}
-	req, err := c.serverPresign.PresignGetObject(ctx, &s3.GetObjectInput{
+	issued, lifetime, ok := presignedTimes(clientURL)
+	if !ok {
+		return clientURL, nil
+	}
+	own, err := c.presignGet(ctx, c.presignClient, bucket, key, issued, lifetime)
+	if err != nil {
+		return "", err
+	}
+	if !hmac.Equal([]byte(own), []byte(clientURL)) {
+		return clientURL, nil
+	}
+	return c.presignGet(ctx, c.serverPresign, bucket, key, issued, lifetime)
+}
+
+// presignedTimes reads the signing time and lifetime a presigned URL claims.
+func presignedTimes(rawURL string) (issued time.Time, lifetime time.Duration, ok bool) {
+	parsed, err := url.Parse(rawURL)
+	if err != nil {
+		return time.Time{}, 0, false
+	}
+	query := parsed.Query()
+	issued, err = time.Parse("20060102T150405Z", query.Get("X-Amz-Date"))
+	if err != nil {
+		return time.Time{}, 0, false
+	}
+	seconds, err := strconv.ParseInt(query.Get("X-Amz-Expires"), 10, 64)
+	if err != nil || seconds <= 0 || seconds > int64(maxPresignLifetime/time.Second) {
+		return time.Time{}, 0, false
+	}
+	return issued, time.Duration(seconds) * time.Second, true
+}
+
+// presignGet presigns a GET of key with client, as signed at issued.
+func (c *Client) presignGet(ctx context.Context, client *s3.PresignClient, bucket, key string, issued time.Time, lifetime time.Duration) (string, error) {
+	req, err := client.PresignGetObject(ctx, &s3.GetObjectInput{
 		Bucket: aws.String(bucket),
 		Key:    aws.String(c.prefixedKey(key)),
-	}, s3.WithPresignExpires(expiry))
+	}, s3.WithPresignExpires(lifetime), signAt(issued))
 	if err != nil {
 		return "", fmt.Errorf("s3 PresignGetObject %s/%s: %w", bucket, key, err)
 	}

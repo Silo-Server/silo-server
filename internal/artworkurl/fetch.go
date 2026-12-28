@@ -7,13 +7,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Silo-Server/silo-server/internal/artworkkey"
 	"github.com/Silo-Server/silo-server/internal/blobstore"
 	"github.com/Silo-Server/silo-server/internal/netguard"
 )
-
-// serverURLTTL bounds a URL the server signs for its own immediate request.
-const serverURLTTL = 5 * time.Minute
 
 // originProbeKey names no object. FetchTarget presigns it only to learn the
 // origin the store's direct URLs use.
@@ -21,13 +17,13 @@ const originProbeKey = "origin-probe"
 
 // FetchTarget returns the context and URL for the server's own request to an
 // artwork URL it resolved, sent through a netguard transport. Resolved URLs are
-// made for clients, so one for store's objects is replaced with the store's
-// ServerURL: the server may be unable to reach the address clients use. That
-// request may reach the server's local network, where S3-compatible storage
+// made for clients, so one store issued is replaced with its ServerURL: the
+// server may be unable to reach the address clients use. A URL under store's
+// address may reach the server's local network, where S3-compatible storage
 // often runs. Any other URL reaches public addresses only: catalog artwork can
 // still be a metadata provider's URL, kept when caching it failed or not yet
-// cached, and a provider's URL is untrusted. For the same reason a URL naming a
-// private namespace is never signed. See
+// cached, and a provider's URL is untrusted. One that names an object in store
+// is fetched as it came, without a signature. See
 // docs/architecture/outbound-address-guard.md.
 func FetchTarget(ctx context.Context, store blobstore.Store, rawURL string) (context.Context, string) {
 	direct, ok := store.(blobstore.DirectURLer)
@@ -38,12 +34,8 @@ func FetchTarget(ctx context.Context, store blobstore.Store, rawURL string) (con
 	if !ok {
 		return ctx, rawURL
 	}
-	// Avatars are private too, and an install whose public and private storage
-	// share a bucket keeps them beside artwork. Nothing fetches them this way.
-	if !blobstore.Unserved(key) && !strings.HasPrefix(key, artworkkey.AvatarPrefix) {
-		if serverURL, err := direct.ServerURL(ctx, key, serverURLTTL); err == nil {
-			rawURL = serverURL
-		}
+	if serverURL, err := direct.ServerURL(ctx, key, rawURL); err == nil {
+		rawURL = serverURL
 	}
 	return netguard.WithPrivateAccess(ctx), rawURL
 }

@@ -187,11 +187,11 @@ func (s *S3) DirectURL(ctx context.Context, key string, ttl, window time.Duratio
 	}
 	return s.client.PresignGetURLAt(ctx, s.client.Bucket(), key, time.Now(), ttl, window)
 }
-func (s *S3) ServerURL(ctx context.Context, key string, ttl time.Duration) (string, error) {
+func (s *S3) ServerURL(ctx context.Context, key, clientURL string) (string, error) {
 	if err := ValidateKey(key); err != nil {
 		return "", err
 	}
-	return s.client.ServerGetURL(ctx, s.client.Bucket(), key, ttl)
+	return s.client.ServerURL(ctx, s.client.Bucket(), key, clientURL)
 }
 func (s *S3) ObjectAvailable(ctx context.Context, key string) (bool, error) {
 	return s.client.ObjectAvailable(ctx, s.client.Bucket(), key)

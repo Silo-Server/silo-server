@@ -1,8 +1,11 @@
 package artworkurl
 
 import (
+	"cmp"
 	"context"
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/Silo-Server/silo-server/internal/blobstore"
 	"github.com/Silo-Server/silo-server/internal/blobstore/blobstoretest"
@@ -44,16 +47,28 @@ func TestFetchTargetTrustsOnlyTheStoresDirectURLs(t *testing.T) {
 	}
 }
 
-// A provider's URL is untrusted, so the server must not sign one that points
-// into a private namespace of the store.
-func TestFetchTargetNeverSignsAPrivateNamespace(t *testing.T) {
-	store := blobstore.NewS3(s3client.NewClient(s3client.BucketConfig{
-		Endpoint: "http://minio:9000", SignedEndpoint: "https://s3.example.test", Bucket: "artwork", PathStyle: true, AccessKey: "k", SecretKey: "s",
-	}))
-	for _, key := range []string{"Backups/server/dump", "profile-avatars/1/p/r/w256.webp"} {
-		private := "https://s3.example.test/artwork/" + key
-		if _, got := FetchTarget(t.Context(), store, private); got != private {
-			t.Errorf("fetch URL = %s", got)
+// A provider's URL is untrusted. One that names an object in the store, even
+// with signature parameters copied from a real link, must stay as it came,
+// while a link the store issued moves to the endpoint the server uses.
+func TestFetchTargetSignsOnlyLinksTheStoreIssued(t *testing.T) {
+	for _, client := range []string{"", "https://s3.example.test"} {
+		address := cmp.Or(client, "http://minio:9000")
+		store := blobstore.NewS3(s3client.NewClient(s3client.BucketConfig{
+			Endpoint: "http://minio:9000", SignedEndpoint: client, Bucket: "artwork", KeyPrefix: "silo", PathStyle: true, AccessKey: "k", SecretKey: "s",
+		}))
+		issued, _, err := store.DirectURL(t.Context(), "tmdb/movie/1/poster/w500.webp", time.Hour, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, signature, _ := strings.Cut(issued, "?")
+		private := address + "/artwork/silo/private/avatars/1.webp"
+		for _, provider := range []string{private, private + "?" + signature} {
+			if _, got := FetchTarget(t.Context(), store, provider); got != provider {
+				t.Errorf("client address %q: provider URL became %s", client, got)
+			}
+		}
+		if _, got := FetchTarget(t.Context(), store, issued); !strings.HasPrefix(got, "http://minio:9000/artwork/silo/tmdb/") {
+			t.Errorf("client address %q: issued link became %s", client, got)
 		}
 	}
 }

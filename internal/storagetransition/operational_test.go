@@ -255,3 +255,30 @@ func TestStartKeepsTheClientAddressOnlyOnTheSameEndpoint(t *testing.T) {
 		}
 	}
 }
+
+// A client address saved while a move to another endpoint copies is for the
+// storage being left. One saved during a move on the same endpoint still fits.
+func TestCommitDropsAClientAddressSavedForTheOldEndpoint(t *testing.T) {
+	const key, address = "s3.public_signed_endpoint", "https://old.example"
+	for _, tc := range []struct{ setting, value, identity, want string }{
+		{"s3.public_endpoint", "https://new", "s3|https://new|public|", ""},
+		{"s3.public_bucket", "public2", "s3|https://old|public2|", address},
+	} {
+		settings := &memorySettings{values: map[string]string{
+			"artwork.storage_backend": "s3", "s3.public_endpoint": "https://old", "s3.public_bucket": "public",
+		}}
+		service := New(nil, settings, memoryJobs{}, &memoryStore{identity: "s3|https://old|public|", objects: map[string][]byte{}}, nil)
+		target := &memoryStore{identity: tc.identity, objects: map[string][]byte{}}
+		service.openPublic = func(map[string]string) (blobstore.Store, error) { return target, nil }
+		if _, err := startStaged(t, service, settings, PolicyFresh, map[string]string{tc.setting: tc.value}); err != nil {
+			t.Fatal(err)
+		}
+		settings.values[key] = address
+		if _, err := service.ExecuteStorageTransition(t.Context(), adminjob.StorageTransitionRequest{Policy: PolicyFresh}, func(adminjob.StorageTransitionProgress) {}); err != nil {
+			t.Fatal(err)
+		}
+		if got := settings.values[key]; got != tc.want {
+			t.Errorf("%s changed: client address = %q, want %q", tc.setting, got, tc.want)
+		}
+	}
+}

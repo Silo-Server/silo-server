@@ -575,8 +575,7 @@ func (s *Service) Start(ctx context.Context, userID int, req StartRequest) (*mod
 	}
 	// The client address belongs to the storage it was saved for. Kept across a
 	// move to another endpoint, it would sign every artwork link for the old one.
-	if _, set := req.Values[config.S3PublicSignedEndpointSettingKey]; !set &&
-		blobstore.NormalizeEndpoint(target[settingPublicEndpoint]) != blobstore.NormalizeEndpoint(effectiveCurrent[settingPublicEndpoint]) {
+	if _, set := req.Values[config.S3PublicSignedEndpointSettingKey]; !set && publicEndpointChanged(effectiveCurrent, target) {
 		target[config.S3PublicSignedEndpointSettingKey] = ""
 	}
 	backend := resolvedBackend(target)
@@ -1986,10 +1985,14 @@ func (s *Service) commit(ctx context.Context, staged stagedTarget, identity stri
 		// today's value, so a credential rotated or a read endpoint changed
 		// while the copy ran is not reverted to the snapshot taken at Start.
 		// Location keys always take the staged value: the copy was verified
-		// against exactly that location.
+		// against exactly that location. So does the client address on a move to
+		// another endpoint, since one saved meanwhile is for the old storage.
 		now := config.EffectiveAdminSettings(current)
 		writes := selectStorageValues(staged.Values)
 		for key, value := range writes {
+			if key == config.S3PublicSignedEndpointSettingKey && publicEndpointChanged(staged.Baseline, staged.Values) {
+				continue
+			}
 			if staged.Baseline != nil && !isLocationKey(key) && staged.Baseline[key] == value {
 				writes[key] = now[key]
 			}
@@ -2603,6 +2606,12 @@ func isLocationKey(key string) bool {
 		return true
 	}
 	return false
+}
+
+// publicEndpointChanged reports whether two sets of settings name different
+// public S3 endpoints.
+func publicEndpointChanged(before, after map[string]string) bool {
+	return blobstore.NormalizeEndpoint(before[settingPublicEndpoint]) != blobstore.NormalizeEndpoint(after[settingPublicEndpoint])
 }
 
 // storageKeys lists every key a transition owns: the backend and local path
