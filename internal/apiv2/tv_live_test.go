@@ -26,7 +26,8 @@ import (
 // profile may watch the channels in live, and no other.
 type fakeTVLive struct {
 	*livetvfake.Sessions
-	live []string
+	live     []string
+	released []string
 }
 
 type liveChannels []string
@@ -64,7 +65,11 @@ func (f *fakeTVLive) HeartbeatTVLiveSession(ctx context.Context, scope access.Sc
 	return f.Heartbeat(ctx, f.viewer(scope), id, beat)
 }
 
-func (f *fakeTVLive) StopTVLiveSession(ctx context.Context, scope access.Scope, id string, _ bool) error {
+func (f *fakeTVLive) StopTVLiveSession(ctx context.Context, scope access.Scope, id string, release bool) error {
+	if release {
+		f.released = append(f.released, id)
+		return f.Release(ctx, f.viewer(scope), id)
+	}
 	return f.Stop(ctx, f.viewer(scope), id)
 }
 
@@ -140,10 +145,13 @@ func TestTVLiveSessionRoutes(t *testing.T) {
 	if rec.Code != http.StatusOK || beat.State != "ready" || beat.MasterURL != switched.MasterURL {
 		t.Fatalf("heartbeat = %d %s", rec.Code, rec.Body.String())
 	}
-	for range 2 { // stopping twice is the same answer
-		if rec := do(t, h, http.MethodDelete, Prefix+"/tv/sessions/"+string(switched.ID), "", tvTestViewer); rec.Code != http.StatusNoContent {
+	for _, query := range []string{"?release=true", ""} { // stopping twice is the same answer
+		if rec := do(t, h, http.MethodDelete, Prefix+"/tv/sessions/"+string(switched.ID)+query, "", tvTestViewer); rec.Code != http.StatusNoContent {
 			t.Fatalf("stop = %d %s", rec.Code, rec.Body.String())
 		}
+	}
+	if !slices.Equal(live.released, []string{string(switched.ID)}) {
+		t.Errorf("released %v", live.released)
 	}
 	if len(live.Hub.Ingests()) != 0 {
 		t.Errorf("after the stop %d ingests run", len(live.Hub.Ingests()))

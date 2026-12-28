@@ -451,7 +451,7 @@ func (h *Hub) IsAttached(sessionID string) bool {
 func (h *Hub) EndReason(string) livetv.EndReason { return "" }
 
 // SessionReader has no stream to read here: every session has a rendition.
-func (h *Hub) SessionReader(context.Context, string, time.Duration, time.Duration) (livetv.RingReader, error) {
+func (h *Hub) SessionReader(context.Context, string, livetv.StartDelay, time.Duration) (livetv.RingReader, error) {
 	return nil, livetv.ErrInvalid
 }
 

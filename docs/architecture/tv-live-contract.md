@@ -1032,9 +1032,10 @@ no conversion charge, and a start needs no output that rests or may not convert.
 
 The ring indexes every start it holds by the program's clock (`hub/ringdirect.go`).
 `Hub.SessionReader` begins eight seconds back, further on a channel known to arrive
-unevenly, and never further than half the ring. A viewer who joins a running channel
+unevenly or where an administrator set it, plus the viewer's extra buffer, and never
+further than half the ring. A viewer who joins a running channel
 has that much in hand at once. A profile without rewind is given nothing older than 20
-seconds, even when that means waiting for the next picture, and its reader ends when it
+seconds, by the clock or by arrival, even when that means waiting for the next picture, and its reader ends when it
 falls that far behind.
 
 The reader ends at a redial, a jump of the clock, another program or picture, and when

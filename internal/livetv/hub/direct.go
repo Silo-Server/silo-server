@@ -8,6 +8,10 @@ import (
 	"github.com/Silo-Server/silo-server/internal/livetv/internal/mpegts"
 )
 
+// directBehind is how far back a direct player begins: what it has in hand from its
+// first picture on.
+const directBehind = 8 * time.Second
+
 // fitsDirect reports whether a viewer is given the stream as it came. One
 // that has changed since its source was dialed is packaged for everyone, until it
 // is dialed again: the packager reads what it has become.
@@ -36,9 +40,15 @@ func (h *Hub) allTakeDirect(in *ingest, info livetv.StreamInfo) bool {
 }
 
 // SessionReader is livetv.Hub.SessionReader.
-func (h *Hub) SessionReader(ctx context.Context, sessionID string, behind, most time.Duration) (livetv.RingReader, error) {
+func (h *Hub) SessionReader(ctx context.Context, sessionID string, delay livetv.StartDelay, most time.Duration) (livetv.RingReader, error) {
 	h.mu.Lock()
 	in := h.sessions[sessionID]
+	h.mu.Unlock()
+	if in != nil {
+		h.recallGaps(ctx, in.channelID)
+	}
+	h.mu.Lock()
+	in = h.sessions[sessionID]
 	if in == nil || in.ended {
 		h.mu.Unlock()
 		return nil, livetv.ErrIngestEnded
@@ -52,12 +62,13 @@ func (h *Hub) SessionReader(ctx context.Context, sessionID string, behind, most 
 		defer h.mu.Unlock()
 		// Whatever the player asked for before, it reads this one now.
 		v.stopReading()
-		// The probe and the first map in the ring can already differ.
-		latest := in.latest
+		// The probe and the first map in the ring can already differ. A reader that
+		// waits over a redial goes by what that one found.
 		accepts := func(p mpegts.Program) bool {
+			latest := in.found.Load()
 			return p.Video.Codec == latest.VideoCodec && p.Audio.Codec == latest.AudioCodec && !p.Others && !p.Encrypted
 		}
-		v.reading = ring.DirectReader(min(max(behind, h.gapLocked(in)), most), most, accepts)
+		v.reading = ring.DirectReader(min(h.behindLocked(in, delay), most), most, accepts)
 		return v.reading, nil
 	}
 	h.detachLocked(sessionID)
@@ -72,6 +83,16 @@ func (v *viewer) stopReading() {
 	if v.reading != nil {
 		v.reading.Close()
 	}
+}
+
+// behindLocked is how far back a direct player begins. An administrator's distance
+// stands instead of what was measured, and the viewer's extra is on top of either.
+func (h *Hub) behindLocked(in *ingest, delay livetv.StartDelay) time.Duration {
+	base := delay.Fixed
+	if base == 0 {
+		base = h.gapLocked(in)
+	}
+	return max(directBehind, base) + delay.Extra
 }
 
 // gapLocked is the longest gap a copy of the channel was found to have, and two

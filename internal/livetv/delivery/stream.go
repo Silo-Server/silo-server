@@ -11,10 +11,6 @@ import (
 )
 
 const (
-	// directBehind is how far back a direct player begins: what it has in hand
-	// from its first picture on. The hub begins further back on a channel known
-	// to arrive unevenly.
-	directBehind = 8 * time.Second
 	// furthestLive is the furthest back for a profile without rewind.
 	furthestLive = (livetv.LiveEdgeSegments*livetv.SegmentSeconds - 4) * time.Second
 	// anyDistance bounds nothing: the ring holds far less.
@@ -36,19 +32,22 @@ const (
 // when it opens another, and at the first check that is not passed or not made. A
 // player that still wants the channel asks again, and is told then what is wrong.
 func (h *Handler) stream(w http.ResponseWriter, r *http.Request, hub livetv.Hub, session livetv.Session) {
-	w.Header().Set("Content-Type", livetv.ContentTypeTS)
-	w.Header().Set("X-Accel-Buffering", "no")
-	if r.Method == http.MethodHead {
+	begin := func() {
+		w.Header().Set("Content-Type", livetv.ContentTypeTS)
+		w.Header().Set("X-Accel-Buffering", "no")
 		w.WriteHeader(http.StatusOK)
+	}
+	if r.Method == http.MethodHead {
+		begin()
 		return
 	}
 	checkAt := time.Now().Add(recheckEvery)
-	behind, most := max(directBehind, session.Delay.Fixed)+session.Delay.Extra, anyDistance
+	most := anyDistance
 	if session.Timeshift <= 0 {
 		most = furthestLive
 	}
 	ctx := r.Context()
-	reader, err := hub.SessionReader(ctx, session.ID, behind, most)
+	reader, err := hub.SessionReader(ctx, session.ID, session.Delay, most)
 	if err != nil {
 		h.refuse(w, r, answerSessionEnded)
 		return
@@ -60,8 +59,11 @@ func (h *Handler) stream(w http.ResponseWriter, r *http.Request, hub livetv.Hub,
 		for {
 			if !time.Now().Before(checkAt) {
 				checked, err := h.Guard.Recheck(ctx, session.ID)
-				if err != nil || checked.Timeshift <= 0 && most > furthestLive {
-					return nil, errNotAllowed
+				if err == nil && checked.Timeshift <= 0 && most > furthestLive {
+					err = errNotAllowed
+				}
+				if err != nil {
+					return nil, err
 				}
 				checkAt = time.Now().Add(recheckEvery)
 			}
@@ -75,11 +77,15 @@ func (h *Handler) stream(w http.ResponseWriter, r *http.Request, hub livetv.Hub,
 	}
 	first := time.AfterFunc(firstPicture, reader.Close)
 	block, err := next()
-	if !first.Stop() || err != nil {
-		h.refuse(w, r, answerStarting)
+	if late := !first.Stop(); late || err != nil {
+		refusal := answerStarting
+		if errors.Is(err, livetv.ErrSessionEnded) || !late && !hub.IsAttached(session.ID) {
+			refusal = answerSessionEnded
+		}
+		h.refuse(w, r, refusal)
 		return
 	}
-	for w.WriteHeader(http.StatusOK); err == nil; block, err = next() {
+	for begin(); err == nil; block, err = next() {
 		if write(w, out, block) != nil {
 			return
 		}

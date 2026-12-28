@@ -209982,7 +209982,7 @@ export interface operations {
   stopTVLiveSession: {
     parameters: {
       query?: {
-        /** @description Also give the channel's connection to its source back at once when nobody else watches it, instead of keeping it a few seconds for a viewer who comes back. A player sends it when it goes to another channel, as soon as it knows, and starts that one after. A server without live_direct ignores it */
+        /** @description Also give the channel's connection to its source back at once when nobody else watches it, instead of keeping it a few seconds for a viewer who comes back. A player sends it when it goes to another channel, as soon as it knows, and starts that one after. Send it for a session whose delivery is direct, or to a server with live_direct: another refuses it with 422 and leaves the session running */
         release?: boolean;
       };
       header: {

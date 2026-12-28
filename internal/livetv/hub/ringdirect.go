@@ -49,6 +49,8 @@ type directStart struct {
 	at time.Duration
 	// pos counts the bytes written before it.
 	pos int64
+	// came is when it arrived.
+	came time.Time
 }
 
 // directIndex is what the ring keeps for direct readers. Ring.mu guards it.
@@ -101,7 +103,7 @@ func (d *directIndex) sample(p []byte) (jumped bool) {
 }
 
 func programClock(p []byte) (int64, bool) {
-	if p[3]&0x20 == 0 || p[4] < 7 || p[5]&0x10 == 0 {
+	if p[1]&transportError != 0 || p[3]&0x20 == 0 || p[4] < 7 || p[5]&0x10 == 0 {
 		return 0, false
 	}
 	return int64(p[6])<<25 | int64(p[7])<<17 | int64(p[8])<<9 | int64(p[9])<<1 | int64(p[10])>>7, true
@@ -110,7 +112,7 @@ func programClock(p []byte) (int64, bool) {
 // add keeps a start that lies in the present stretch, but for one close behind
 // another: in time, and in bytes for a stream that carries no clock. limit is the
 // ring's.
-func (d *directIndex) add(at start, pos int64, limit int) {
+func (d *directIndex) add(at start, pos int64, came time.Time, limit int) {
 	if pos < d.from {
 		return
 	}
@@ -118,7 +120,7 @@ func (d *directIndex) add(at start, pos int64, limit int) {
 	if n := len(d.starts); n > 0 && now-d.starts[n-1].at < directSpacing && pos-d.starts[n-1].pos < int64(limit/maxDirectStarts) {
 		return
 	}
-	d.starts = append(d.starts, directStart{start: at, at: now, pos: pos})
+	d.starts = append(d.starts, directStart{start: at, at: now, pos: pos, came: came})
 	if len(d.starts) > maxDirectStarts {
 		d.starts = slices.Delete(d.starts, 0, 1)
 	}
@@ -134,15 +136,15 @@ func (d *directIndex) drop(first uint64) {
 }
 
 // pick is the newest start that is behind old, or else the oldest. None is older
-// than most, nor further back than half the ring: the writer would soon lap its
-// reader.
+// than most, by the clock or by when it came, nor further back than half the ring:
+// the writer would soon lap its reader.
 func (d *directIndex) pick(behind, most time.Duration, limit int) (directStart, bool) {
 	now := time.Duration(d.passed) * time.Second / pcrHz
 	var best directStart
 	found := false
 	for i := len(d.starts) - 1; i >= 0; i-- {
 		s := d.starts[i]
-		if d.written-s.pos > int64(limit/2) || now-s.at > most {
+		if d.written-s.pos > int64(limit/2) || now-s.at > most || time.Since(s.came) > most {
 			break
 		}
 		best, found = s, true
@@ -157,19 +159,22 @@ func (d *directIndex) pick(behind, most time.Duration, limit int) (directStart, 
 // index. found is the start the scanner concluded there, if any.
 func (r *Ring) readDirect(seq uint64, offset int, p []byte, at start, found bool) {
 	d := &r.direct
-	position := func(s start) int64 {
+	position := func(s start) (pos int64, came time.Time) {
 		if s.seq == seq {
-			return d.written + int64(s.offset)
+			return d.written + int64(s.offset), time.Now()
 		}
-		return r.blocks[s.seq-r.first].pos + int64(s.offset)
+		block := r.blocks[s.seq-r.first]
+		return block.pos + int64(s.offset), block.came
 	}
 	held := func(s start) bool { return s.seq >= r.first }
 	if found && held(at) {
-		d.add(at, position(at), r.limit)
+		pos, came := position(at)
+		d.add(at, pos, came, r.limit)
 	}
 	program := r.scanner.tables.Current
 	other := program != d.program && program.Number != 0
-	if other && d.program.Number != 0 || r.scanner.resized {
+	resized := r.scanner.resized
+	if other && d.program.Number != 0 || resized {
 		d.reformed = true
 	}
 	if r.scanner.resized = false; other {
@@ -178,10 +183,11 @@ func (r *Ring) readDirect(seq uint64, offset int, p []byte, at start, found bool
 	pcrPID := program.PCRPID
 	jumped := pcrPID != 0 && uint16(p[1]&0x1f)<<8|uint16(p[2]) == pcrPID && d.sample(p)
 	switch unit := r.scanner.unitStart; {
-	case r.scanner.changed && r.scanner.unit && held(unit):
+	case (r.scanner.changed || resized) && r.scanner.unit && held(unit):
 		// The picture being read brought the change: the new stretch has it.
-		d.cut(unit.seq, position(unit))
-	case r.scanner.changed, other, jumped:
+		pos, _ := position(unit)
+		d.cut(unit.seq, pos)
+	case r.scanner.changed, resized, other, jumped:
 		d.cut(seq, d.written+int64(offset))
 	}
 }

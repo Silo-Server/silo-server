@@ -2,6 +2,7 @@ package hub
 
 import (
 	"bytes"
+	"fmt"
 	"slices"
 
 	"github.com/Silo-Server/silo-server/internal/livetv"
@@ -56,9 +57,12 @@ type startScanner struct {
 	// spsIDs and ppsIDs are the parameter sets the unit carries (a PPS with
 	// the SPS it names); slicePPS is the PPS its picture names, -1 until read.
 	width, height int
-	spsIDs        []int
-	ppsIDs        [][2]int
-	slicePPS      int
+	// format is what else of the picture a decoder may not take: its scan, depth
+	// and chroma.
+	format   string
+	spsIDs   []int
+	ppsIDs   [][2]int
+	slicePPS int
 	// sets are the H.265 parameter sets the unit carries, and lastSets those
 	// of the last start: a set that one did not have ends what was held.
 	sets, lastSets [][]byte
@@ -74,6 +78,9 @@ const (
 	streamTypeH264  = 0x1B
 	streamTypeHEVC  = 0x24
 	codecHEVC       = "hevc"
+	// transportError is the bit with which a tuner marks a packet it could not
+	// put right.
+	transportError = 0x80
 	// codeNAL and the like say what the byte after a start code is.
 	codeNone    = 0
 	codeHeader  = 1
@@ -123,7 +130,7 @@ func (s *startScanner) packet(seq uint64, offset int, p []byte) (at start, found
 	if s.tables.Read(pid, pusi, p, body) {
 		if program := s.tables.Current; !program.SameStreams(before) {
 			s.changed, s.unit, s.inPES = true, false, false
-			s.width, s.height, s.lastSets = 0, 0, nil
+			s.width, s.height, s.format, s.lastSets = 0, 0, "", nil
 			s.videoPID, s.videoType, s.hevc = -1, program.Video.Type, program.Video.Codec == codecHEVC
 			s.audioOnly = program.Number != 0 && program.Video.Codec == ""
 			switch {
@@ -140,6 +147,10 @@ func (s *startScanner) packet(seq uint64, offset int, p []byte) (at start, found
 		case pusi:
 			at, found = s.unitStart, s.conclude()
 			s.begin(seq, offset)
+		}
+		if p[1]&transportError != 0 {
+			// Whatever set it holds is not to be believed.
+			body, s.code, s.zeros, s.nal, s.sei = nil, codeNone, 0, s.nal[:0], s.sei[:0]
 		}
 		s.payload(pusi, body)
 	}
@@ -285,6 +296,8 @@ func (s *startScanner) header(b byte) {
 		case 0xB3:
 			s.sequence = true
 			s.code, s.nal, s.nalType, s.nalMax = codeNAL, s.nal[:0], 0, maxNALBytes
+		case 0xB5:
+			s.code, s.nal, s.nalType, s.nalMax = codeNAL, s.nal[:0], mpeg2Extension, maxNALBytes
 		case 0x00:
 			s.picHeader, s.picture = 2, true
 		}
@@ -340,6 +353,15 @@ func (s *startScanner) hevcSet(set []byte) {
 	}
 }
 
+// mpeg2Extension is nalType for an extension of MPEG-2's headers.
+const mpeg2Extension = 1
+
+// reformat takes the picture's format as a header just gave it.
+func (s *startScanner) reformat(format string) {
+	s.resized = s.resized || s.format != "" && s.format != format
+	s.format = format
+}
+
 // mpeg2Size reads the picture's size, which a sequence header begins with.
 func (s *startScanner) mpeg2Size(header []byte) {
 	if len(header) < 3 {
@@ -368,7 +390,11 @@ func (s *startScanner) endCode() {
 			break
 		}
 		if s.videoType != streamTypeH264 {
-			s.mpeg2Size(s.nal)
+			if s.nalType != mpeg2Extension {
+				s.mpeg2Size(s.nal)
+			} else if len(s.nal) > 1 && s.nal[0]>>4 == 1 { // of the sequence
+				s.reformat(fmt.Sprint(s.nal[1] >> 1 & 0x7)) // progressive, chroma
+			}
 			s.nal = s.nal[:0]
 			break
 		}
@@ -381,6 +407,7 @@ func (s *startScanner) endCode() {
 					s.changed, s.resized = true, true
 				}
 				s.width, s.height = picture.Width, picture.Height
+				s.reformat(fmt.Sprint(picture.Interlaced, picture.BitDepth, picture.Chroma))
 			}
 		}
 		id, names, ok := mpegts.SetIDs(s.nalType, s.nal)

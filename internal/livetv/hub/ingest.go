@@ -98,6 +98,10 @@ func (h *Hub) place(in *ingest) {
 		}
 	}
 	in.placed = true
+	if len(in.outputs) == 0 {
+		// Whoever needs a packager later begins at live, as one who joins does.
+		in.packaged = true
+	}
 	switch {
 	case len(in.viewers) > 0:
 	case len(in.refused) > 0:
@@ -204,7 +208,8 @@ func (r *runner) renditionError() error {
 	if r.in.latest != r.o.info {
 		return livetv.ErrStreamChanged
 	}
-	r.in.latest, r.observed = change.Info, change.Info
+	r.in.setLatestLocked(change.Info)
+	r.observed = change.Info
 	return err
 }
 
@@ -307,7 +312,7 @@ func (r *runner) startError(err error) error {
 		// A source that sends a clip in a loop: the channel rests, and its
 		// viewers are told why and for how long.
 		if until := r.failed(livetv.RestRepeatingClip); !until.IsZero() {
-			return &CooldownError{Until: until, After: until.Sub(r.h.cfg.Now()), Reason: livetv.RestRepeatingClip}
+			return &CooldownError{Until: until, After: until.Sub(r.h.cfg.Now()), Reason: livetv.RestRepeatingClip, whole: true}
 		}
 		return livetv.ErrRepeatingClip
 	case errors.Is(err, livetv.ErrPackagerFailed), errors.Is(err, livetv.ErrStreamChanged), errors.Is(err, livetv.ErrStreamUnreadable):
@@ -803,6 +808,12 @@ func (h *Hub) setReconnecting(in *ingest, reconnecting bool, info livetv.StreamI
 		now := time.Now()
 		in.redials = append(slices.DeleteFunc(in.redials, func(at time.Time) bool { return now.Sub(at) > time.Hour }), now)
 	} else {
-		in.latest = info
+		in.setLatestLocked(info)
 	}
+}
+
+// setLatestLocked keeps what the stream was last found to be.
+func (in *ingest) setLatestLocked(info livetv.StreamInfo) {
+	in.latest = info
+	in.found.Store(&info)
 }

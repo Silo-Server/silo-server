@@ -120,7 +120,7 @@ type TVLiveSessionInput struct {
 }
 type TVLiveStopInput struct {
 	SessionID string `path:"session_id" maxLength:"128" doc:"A live session's id"`
-	Release   bool   `query:"release" doc:"Also give the channel's connection to its source back at once when nobody else watches it, instead of keeping it a few seconds for a viewer who comes back. A player sends it when it goes to another channel, as soon as it knows, and starts that one after. A server without live_direct ignores it"`
+	Release   bool   `query:"release" doc:"Also give the channel's connection to its source back at once when nobody else watches it, instead of keeping it a few seconds for a viewer who comes back. A player sends it when it goes to another channel, as soon as it knows, and starts that one after. Send it for a session whose delivery is direct, or to a server with live_direct: another refuses it with 422 and leaves the session running"`
 }
 type TVLiveHeartbeatInput struct {
 	RawBody   []byte

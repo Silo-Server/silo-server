@@ -1479,7 +1479,7 @@ the server a conversion.
 | Member of `direct` | What it says |
 | --- | --- |
 | `video_codecs` | `h264` (8-bit 4:2:0), `hevc` (Main and Main 10), `mpeg2video`. |
-| `audio_codecs` | `aac`, `aac_latm`, `ac3`, `eac3`, `mp2`. |
+| `audio_codecs` | `aac` (ADTS), `aac_latm`, `ac3`, `eac3`, `mp2`. |
 | `dynamic_ranges` | The HDR it shows in this form: `hdr10`, `hlg`. Left out, only SDR is given, whatever the player shows in playlists. An HDR channel is given this way only with 10-bit video. |
 | `interlaced` | The player deinterlaces H.264 and MPEG-2. |
 
@@ -1491,7 +1491,8 @@ fits. A codec the server does not know is ignored.
 format the server does not know yet, or whose stream carries several programs. Send
 `direct` only to a server with `live_direct`. An older one answers `422`
 `validation_failed`, which can happen while a cluster is updated: start once more
-without `direct`, and read the capability again before the next channel. Leave `direct` out while the player needs what
+without `direct`, and read the capability again before the next channel. A server of the
+cluster that is still older answers `404` for `stream_url`: do the same then. Leave `direct` out while the player needs what
 only HLS gives it, such as video over AirPlay.
 
 Once the session is `ready`, `delivery` says what it was given, and that never
@@ -1656,7 +1657,9 @@ With `?release=true` the channel's connection to its source is closed at once wh
 nobody else watches, instead of being kept a few seconds for a viewer who comes back.
 A player whose picture is gone anyway, as with `direct`, sends it the moment the viewer
 changes channel. The provider then has the time it needs to notice while the player
-still waits for the next press. A server without `live_direct` ignores it.
+still waits for the next press. Send it for a session whose `delivery` is `direct`. For any
+other, send it only to a server with `live_direct`: an older one answers `422`
+`validation_failed` and the session goes on, so stop it again without `release`.
 
 A live session writes no watch progress, history or Continue Watching entry.
 

@@ -178,6 +178,8 @@ type ingest struct {
 	// info is what an output was last planned from, and latest what the feed,
 	// or a packager, last said of the stream.
 	info, latest livetv.StreamInfo
+	// found is latest for who may not take h.mu.
+	found        atomic.Pointer[livetv.StreamInfo]
 	reconnecting bool
 	// redials are when the feed lost its upstream and redialed it, over
 	// the last hour: each may give the packager a new epoch (epochs).
@@ -198,8 +200,8 @@ type ingest struct {
 	placed      bool
 	startClosed bool
 	startErr    error
-	// packaged is set once an output has started, which startClosed is not with
-	// direct viewers alone. The first packager reads all the source opened with.
+	// packaged is set once an output has started, or none was wanted as the channel
+	// opened. Only a packager that opens it reads all the source opened with.
 	packaged bool
 	// done is closed once the ingest's claim is given back; feedClosed
 	// once its feed returned, its upstream connection closed (connClosed
@@ -326,14 +328,17 @@ const (
 // H.265 instead, when that is copied for others (livetv.NotGivenHEVCError).
 func (h *Hub) Join(ctx context.Context, req livetv.JoinRequest) (livetv.Attachment, error) {
 	out, err := h.join(ctx, req)
-	if livetv.ConversionRefused(err) {
+	refused := livetv.ConversionRefused(err)
+	if refused {
 		if why := h.notGivenHEVC(req); why != "" {
-			err = &livetv.NotGivenHEVCError{Err: err, Why: why}
-		} else if rest := h.hevcRest(ctx, req); rest != nil {
-			err = rest
+			return out, &livetv.NotGivenHEVCError{Err: err, Why: why}
 		}
-	} else if own, ok := errors.AsType[*CooldownError](err); ok {
-		if rest := h.hevcRest(ctx, req); rest != nil && rest.Until.Before(own.Until) {
+	}
+	// A rest of the whole channel holds for its copy as well. Of two outputs that
+	// rest, the one that is back first is named.
+	own, rests := errors.AsType[*CooldownError](err)
+	if rests && !own.whole || refused && !rests {
+		if rest := h.hevcRest(ctx, req); rest != nil && (!rests || rest.Until.Before(own.Until)) {
 			err = rest
 		}
 	}
@@ -1011,7 +1016,7 @@ func (h *Hub) StopIngest(ctx context.Context, ingestID string) (livetv.IngestSta
 		return livetv.IngestStatus{}, livetv.ErrNotFound
 	}
 	status := livetv.IngestStatus{IngestID: in.id, ChannelID: in.channelID, SourceID: in.sourceID, State: in.stateLocked(),
-		StartedAt: in.claimedAt, Viewers: len(in.viewers), Info: in.info, Transcoding: in.encoder != nil, OwnerID: h.cfg.Owners.OwnerID()}
+		StartedAt: in.claimedAt, Viewers: len(in.viewers), Info: in.infoLocked(), Transcoding: in.encoder != nil, OwnerID: h.cfg.Owners.OwnerID()}
 	in.stopped = true
 	ended := h.endViewersLocked(in, livetv.EndStoppedByAdmin)
 	h.mu.Unlock()

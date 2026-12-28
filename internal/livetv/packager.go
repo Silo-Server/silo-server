@@ -74,6 +74,16 @@ type DirectCapabilities struct {
 	Interlaced    bool
 }
 
+// directVideo and directAudio are the codecs that are given as they came, whatever
+// else a player names.
+var (
+	directVideo = map[string]bool{"h264": true, VideoHEVC: true, "mpeg2video": true}
+	directAudio = map[string]bool{"aac": true, "aac_latm": true, "ac3": true, "eac3": true, "mp2": true}
+)
+
+// adtsAudio is the stream type of AAC in ADTS framing.
+const adtsAudio = 0x0F
+
 // TakesDirect reports whether a player can be given a stream as it came. What
 // the stream does not say of itself counts against it, and so does a limit of
 // the viewer's: nothing makes this form smaller.
@@ -81,7 +91,9 @@ func (c ClientCapabilities) TakesDirect(info StreamInfo) bool {
 	d := c.Direct
 	switch {
 	case d == nil, c.MaxBitrate > 0, info.OtherPrograms:
-	case !slices.Contains(d.VideoCodecs, info.VideoCodec), info.Width == 0, info.Chroma != Chroma420:
+	case !directVideo[info.VideoCodec], info.AudioCodec != "" && !directAudio[info.AudioCodec]:
+	case info.AudioCodec == "aac" && info.AudioType != adtsAudio: // private framing
+	case !slices.Contains(d.VideoCodecs, info.VideoCodec), info.Width == 0, info.Height == 0, info.Chroma != Chroma420:
 	case info.BitDepth != 8 && (info.VideoCodec != VideoHEVC || info.BitDepth != 10):
 	case info.VideoCodec == VideoHEVC && info.VideoProfile != "main" && info.VideoProfile != "main10":
 	case info.Interlaced && (!d.Interlaced || info.VideoCodec == VideoHEVC):

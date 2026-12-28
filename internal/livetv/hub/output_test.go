@@ -1132,6 +1132,25 @@ func TestWhileTheCopyRestsItsPlayersAreGivenTheOtherOutput(t *testing.T) {
 	if rest, ok := errors.AsType[*CooldownError](err); !ok || !rest.Until.Equal(hevc) {
 		t.Fatalf("both rest: answered %v", err)
 	}
+	for name, tc := range map[string]struct {
+		rests  livetv.Output
+		reason livetv.RestReason
+		until  time.Time
+	}{
+		"the conversion is back first": {livetv.OutputCommon, livetv.RestTooSlow, now.Add(time.Second)},
+		"the whole channel rests on":   {wholeChannel, livetv.RestPackagerFailed, hevc.Add(time.Hour)},
+	} {
+		f.hub.mu.Lock()
+		f.hub.cooldowns[restKey{"c1", tc.rests}] = &cooldown{last: now.Add(time.Minute), revision: 1 << 30, until: tc.until, reason: tc.reason, sourceID: f.source}
+		f.hub.mu.Unlock()
+		_, err := f.tune(t.Context(), "tv meanwhile", "c1", takesHEVC)
+		if rest, ok := errors.AsType[*CooldownError](err); !ok || !rest.Until.Equal(tc.until) {
+			t.Errorf("%s: answered %v", name, err)
+		}
+		f.hub.mu.Lock()
+		delete(f.hub.cooldowns, restKey{"c1", wholeChannel})
+		f.hub.mu.Unlock()
+	}
 	now = now.Add(time.Hour)
 	if got := f.watch(t, "tv at last", takesHEVC); got.plan.Output() != livetv.OutputHEVC {
 		t.Fatal("after its rest the copy is not given")

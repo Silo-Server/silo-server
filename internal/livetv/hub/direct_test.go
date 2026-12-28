@@ -26,12 +26,19 @@ func TestWhoTakesAStreamAsItCame(t *testing.T) {
 		"other programs":      func(i *livetv.StreamInfo, _ *livetv.ClientCapabilities) { i.OtherPrograms = true },
 		"unknown picture":     func(i *livetv.StreamInfo, _ *livetv.ClientCapabilities) { i.BitDepth, i.Chroma = 0, "" },
 		"another audio codec": func(i *livetv.StreamInfo, _ *livetv.ClientCapabilities) { i.AudioCodec = "mp2" },
+		"a codec for later": func(i *livetv.StreamInfo, c *livetv.ClientCapabilities) {
+			i.AudioCodec = "dts"
+			direct := *c.Direct
+			direct.AudioCodecs = []string{"dts"}
+			c.Direct = &direct
+		},
+		"AAC in private framing": func(i *livetv.StreamInfo, _ *livetv.ClientCapabilities) { i.AudioCodec, i.AudioType = "aac", 0x06 },
 		"HDR it shows in playlists only": func(i *livetv.StreamInfo, c *livetv.ClientCapabilities) {
-			i.VideoCodec, i.Interlaced, i.BitDepth, i.DynamicRange = livetv.VideoHEVC, false, 10, livetv.DynamicRangeHDR10
+			i.VideoCodec, i.VideoProfile, i.Interlaced, i.BitDepth, i.DynamicRange = livetv.VideoHEVC, "main10", false, 10, livetv.DynamicRangeHDR10
 			c.DynamicRanges = []string{livetv.DynamicRangeHDR10} // In playlists alone.
 		},
 		"HDR of 8 bits, which is mislabeled": func(i *livetv.StreamInfo, c *livetv.ClientCapabilities) {
-			i.VideoCodec, i.Interlaced, i.DynamicRange = livetv.VideoHEVC, false, livetv.DynamicRangeHLG
+			i.VideoCodec, i.VideoProfile, i.Interlaced, i.DynamicRange = livetv.VideoHEVC, "main10", false, livetv.DynamicRangeHLG
 			direct := *c.Direct
 			direct.DynamicRanges = []string{livetv.DynamicRangeHLG}
 			c.Direct = &direct
@@ -109,6 +116,9 @@ func TestADirectViewerNeedsNoPackager(t *testing.T) {
 			t.Fatalf("%s: %+v, %v", id, out, err)
 		}
 	}
+	if running := f.hub.Ingests(); len(running) != 1 || running[0].Info.VideoCodec != broadcast.VideoCodec {
+		t.Errorf("listed as %+v", running)
+	}
 	if f.p.count() != 0 || f.hub.conversions() != 0 {
 		t.Fatalf("%d packagers for direct viewers", f.p.count())
 	}
@@ -139,10 +149,10 @@ func TestADirectViewerBesideAPackagedOne(t *testing.T) {
 	if out, err := f.tune(t.Context(), "tv", "c1", takesDirect); err != nil || !out.Direct || !out.Shared {
 		t.Fatalf("%+v, %v", out, err)
 	}
-	if _, err := f.hub.SessionReader(t.Context(), "browser", 0, time.Hour); err == nil {
+	if _, err := f.hub.SessionReader(t.Context(), "browser", livetv.StartDelay{}, time.Hour); err == nil {
 		t.Error("a packaged viewer was given the stream")
 	}
-	if rr, err := f.hub.SessionReader(t.Context(), "tv", 0, time.Hour); err != nil {
+	if rr, err := f.hub.SessionReader(t.Context(), "tv", livetv.StartDelay{}, time.Hour); err != nil {
 		t.Error(err)
 	} else {
 		rr.Close()
@@ -172,7 +182,7 @@ func TestADirectSessionEndsWithTheStreamItsPlayerTakes(t *testing.T) {
 	if told := <-f.ended; !slices.Equal(told.ids, []string{"tv"}) || told.reason != livetv.EndSourceChanged {
 		t.Fatalf("told %+v", told)
 	}
-	if _, err := f.hub.SessionReader(t.Context(), "tv", 0, time.Hour); !errors.Is(err, livetv.ErrIngestEnded) {
+	if _, err := f.hub.SessionReader(t.Context(), "tv", livetv.StartDelay{}, time.Hour); !errors.Is(err, livetv.ErrIngestEnded) {
 		t.Errorf("read after its end: %v", err)
 	}
 	if out, err := f.tune(t.Context(), "tv again", "c1", takesDirect); err != nil || out.Direct {
@@ -192,5 +202,70 @@ func TestADirectViewerDoesNotKeepAnIdleEncoder(t *testing.T) {
 	waitFor(t, func() bool { return !converted.running() })
 	if !f.hub.IsAttached("tv") {
 		t.Fatal("the direct viewer went with it")
+	}
+}
+
+// A player opens the stream again while the source is dialed again, and waits. It
+// goes by what the new dial found, and spoils it for nobody.
+func TestADirectReaderWaitsOverARedialToAnotherStream(t *testing.T) {
+	f := newDirectFixture(t, Config{NewRing: func() livetv.Ring { return NewRingOf(livetv.RingBytes) }})
+	if _, err := f.tune(t.Context(), "tv", "c1", takesDirect); err != nil {
+		t.Fatal(err)
+	}
+	f.hub.mu.Lock()
+	in := f.hub.byChannel["c1"]
+	f.hub.mu.Unlock()
+	ring, ready := in.ring.(*Ring), make(chan struct{}, 1)
+	f.hub.feedState(in, livetv.FeedReconnecting, livetv.StreamInfo{}, ready)
+	rr, err := f.hub.SessionReader(t.Context(), "tv", livetv.StartDelay{}, time.Hour)
+	if err != nil {
+		t.Fatal(err)
+	}
+	found := livetv.StreamInfo{VideoCodec: "h264", Width: 1920, Height: 1080, BitDepth: 8, Chroma: livetv.Chroma420, AudioCodec: "aac", AudioType: 0x0f}
+	f.hub.feedState(in, livetv.FeedReady, found, ready)
+	groups(t, ring, 0, 2)
+	if got, err := drain(t, rr); pictures(got) != 2 || !errors.Is(err, context.DeadlineExceeded) || ring.reformed() {
+		t.Errorf("%d pictures, %v, reformed %t", pictures(got), err, ring.reformed())
+	}
+}
+
+// Who needs a packager on a channel that direct viewers opened begins at live, not
+// with what the source sent at first.
+func TestAPackagerThatJoinsDirectViewersBeginsAtLive(t *testing.T) {
+	ring := NewRingOf(livetv.RingBytes)
+	f := newDirectFixture(t, Config{NewRing: func() livetv.Ring { return ring }})
+	if _, err := f.tune(t.Context(), "tv", "c1", takesDirect); err != nil {
+		t.Fatal(err)
+	}
+	groups(t, ring, 0, 20)
+	joined := f.watch(t, "browser", livetv.ClientCapabilities{})
+	if got, _ := drain(t, joined.input()); pictures(got) != 1 {
+		t.Errorf("it begins %d pictures back", pictures(got))
+	}
+}
+
+// The viewer's extra buffer is on top of the channel's distance, which is the
+// administrator's where they set one.
+func TestHowFarBackADirectPlayerBegins(t *testing.T) {
+	f := newDirectFixture(t, Config{})
+	in := &ingest{channelID: "c1"}
+	for _, tc := range []struct {
+		gap, want time.Duration
+		delay     livetv.StartDelay
+	}{
+		{0, 8 * time.Second, livetv.StartDelay{}},
+		{16 * time.Second, 23 * time.Second, livetv.StartDelay{Extra: 5 * time.Second}},
+		{16 * time.Second, 10 * time.Second, livetv.StartDelay{Fixed: 10 * time.Second}},
+	} {
+		f.hub.mu.Lock()
+		f.hub.gaps[restKey{"c1", livetv.OutputCommon}] = livetv.ChannelGap{Gap: tc.gap, Until: f.hub.cfg.Now().Add(time.Hour)}
+		if tc.gap == 0 {
+			delete(f.hub.gaps, restKey{"c1", livetv.OutputCommon})
+		}
+		got := f.hub.behindLocked(in, tc.delay)
+		f.hub.mu.Unlock()
+		if got != tc.want {
+			t.Errorf("%v and %+v: %v, want %v", tc.gap, tc.delay, got, tc.want)
+		}
 	}
 }

@@ -554,11 +554,16 @@ type playbackReports map[playedOutput]*livetv.PlaybackReport
 type playedOutput struct {
 	ingestID string
 	output   livetv.Output
-	direct   bool
+	// direct is the session that is given the stream as it came: what is told of its
+	// buffer is its own.
+	direct string
 }
 
 func (r playbackReports) of(hub livetv.Hub, session livetv.Session) *livetv.PlaybackReport {
-	played := playedOutput{ingestID: session.IngestID, direct: session.Direct}
+	played := playedOutput{ingestID: session.IngestID}
+	if session.Direct {
+		played.direct = session.ID
+	}
 	played.output, _ = hub.SessionOutput(session.ID)
 	report, read := r[played]
 	if !read {
