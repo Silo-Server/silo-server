@@ -1381,30 +1381,32 @@ reads find nothing.
 
 `GET /api/v2/playback/connection` returns the state for the connection the
 request arrives on: `connection` (`local`, `remote` or `provider:<name>`) and
-nullable `learned_limit: {kbps, observed_at, expires_at}`. A client whose
-address is in `clientip.local_networks` reports `remote` here and in the admin
-device detail because its learned limit is kept per address, even though the
-session's `stream_location` is `local`. With `connection_speed_v1` it adds
-optional `probe: {kbps, lower_bound, measured_at, transport}`, the latest test,
-and optional `playback_sample: {kbps, measured_at}`, the best recent playback
-throughput, a lower bound. Both are returned until row retention removes them;
-clients judge them against `bandwidth_probe_max_age_seconds`. It also adds
-`auto_budget_kbps`: 80% of the lower of the reading and the unexpired learned
-limit, then capped by the administrator limit, where the reading is the higher
-of the probe and the sample within their lifetime. Without either observation
-the budget is absent. With `connection_recovery_v1` it adds optional
-`retest_after`, an RFC 3339 timestamp 10 minutes after the later of
-`learned_limit.observed_at` and `probe.measured_at`. It is present only while
-automatic probes are enabled, a target bitrate is known, and an active
-`learned_limit` is on its first strike (the only one an automatic test can
-clear), and only when that time falls before `learned_limit.expires_at`. A slow
-link with no learned limit never gets one, and a failed recovery probe pushes
-the next try past the first-strike expiry, so each first-strike limit gets at
-most one scheduled recovery probe. Clients defer automatic re-probing until
-`retest_after` and treat the link as due for a quick probe once `retest_after`
-has passed. `DELETE /api/v2/playback/connection/learned-limit` clears that
-connection's limit and returns 204. It requires `X-Silo-Device-Id`; a reset
-without one is a `422` validation problem, since it would clear nothing.
+nullable `learned_limit: {kbps, observed_at, expires_at}`. On the default path,
+a client in `clientip.local_networks` outside the built-in private ranges
+reports `remote` here and in the admin device detail, even though the session's
+`stream_location` is `local`. Its learned limit is kept per IPv4 address or IPv6
+`/64`, while built-in private addresses still report `local` and provider paths
+report `provider:<name>`. With `connection_speed_v1` it adds optional `probe:
+{kbps, lower_bound, measured_at, transport}`, the latest test, and optional
+`playback_sample: {kbps, measured_at}`, the best recent playback throughput, a
+lower bound. Both are returned until row retention removes them; clients judge
+them against `bandwidth_probe_max_age_seconds`. It also adds `auto_budget_kbps`:
+80% of the lower of the reading and the unexpired learned limit, then capped by
+the administrator limit, where the reading is the higher of the probe and the
+sample within their lifetime. Without either observation the budget is absent.
+With `connection_recovery_v1` it adds optional `retest_after`, an RFC 3339
+timestamp 10 minutes after the later of `learned_limit.observed_at` and
+`probe.measured_at`. It is present only while automatic probes are enabled, a
+target bitrate is known, and an active `learned_limit` is on its first strike
+(the only one an automatic test can clear), and only when that time falls before
+`learned_limit.expires_at`. A slow link with no learned limit never gets one,
+and a failed recovery probe pushes the next try past the first-strike expiry, so
+each first-strike limit gets at most one scheduled recovery probe. Clients defer
+automatic re-probing until `retest_after` and treat the link as due for a quick
+probe once `retest_after` has passed. `DELETE
+/api/v2/playback/connection/learned-limit` clears that connection's limit and
+returns 204. It requires `X-Silo-Device-Id`; a reset without one is a `422`
+validation problem, since it would clear nothing.
 
 `POST /api/v2/playback/bandwidth-probe/results` (`connection_speed_v1`)
 accepts `{kbps, bytes, duration_ms, transport, lower_bound, manual,
