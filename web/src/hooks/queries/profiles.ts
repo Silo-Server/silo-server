@@ -1,4 +1,10 @@
-import { useQuery, useMutation, useQueryClient, type QueryClient } from "@tanstack/react-query";
+import {
+  replaceEqualDeep,
+  useQuery,
+  useMutation,
+  useQueryClient,
+  type QueryClient,
+} from "@tanstack/react-query";
 import type { ProfileRequestContextSnapshot } from "@/api/client";
 import type { AdminSession, Profile } from "@/api/types";
 import type { components } from "@/api/v2/schema";
@@ -59,7 +65,7 @@ export type ProfileVerification = V2Result<"POST /api/v2/profiles/{id}/verify-pi
 export interface ProfileList {
   profiles: Profile[];
   /** Latest confirmed request block, including when a later household edit lifts it. */
-  requestBlocks?: Record<string, { order: number; lifted: boolean; profileUpdatedAt: string }>;
+  requestBlocks?: Record<string, { order: number; lifted: boolean }>;
   avatar_upload_enabled: boolean;
   /**
    * Whether the server accepts and enforces `max_advisory_age`. The profile
@@ -173,23 +179,29 @@ function rememberRequestBlocks(
   confirmedBlockId?: string,
 ): ProfileList {
   const requestBlocks: NonNullable<ProfileList["requestBlocks"]> = {};
-  for (const profile of list.profiles) {
+  const previousProfiles = new Map(previous?.profiles.map((profile) => [profile.id, profile]));
+  const profiles = list.profiles.map((incoming) => {
+    const existing = previousProfiles.get(incoming.id);
+    // Discard a strictly older record, and reuse identical records even when
+    // they come from another response. Distinct edits can share a timestamp.
+    const profile =
+      existing && Date.parse(existing.updated_at) > Date.parse(incoming.updated_at)
+        ? existing
+        : replaceEqualDeep(existing, incoming);
     const prior = previous?.requestBlocks?.[profile.id];
     if (
       profile.requests_allowed === false &&
-      (!prior ||
-        prior.lifted ||
-        profile.id === confirmedBlockId ||
-        Date.parse(profile.updated_at) > Date.parse(prior.profileUpdatedAt))
+      (!prior || prior.lifted || profile.id === confirmedBlockId || profile !== existing)
     ) {
       // A status read may have seen an unblock that the list missed. A newer
       // blocked record is fresh evidence even when the list also showed a block.
-      requestBlocks[profile.id] = { order, lifted: false, profileUpdatedAt: profile.updated_at };
+      requestBlocks[profile.id] = { order, lifted: false };
     } else if (prior) {
       requestBlocks[profile.id] = { ...prior, lifted: profile.requests_allowed !== false };
     }
-  }
-  return { ...list, requestBlocks };
+    return profile;
+  });
+  return { ...list, profiles, requestBlocks };
 }
 
 async function readHouseholdProfiles(
@@ -199,14 +211,7 @@ async function readHouseholdProfiles(
   const order = nextRequestPolicyOrder(client);
   const list = await listProfiles(signal);
   const previous = client.getQueryData<ProfileList>(profileKeys.list());
-  const previousProfiles = new Map(previous?.profiles.map((profile) => [profile.id, profile]));
-  // A strictly older server record cannot undo an already known edit. Equal
-  // timestamps are valid, so order the resulting policy evidence separately.
-  const profiles = list.profiles.map((profile) => {
-    const prior = previousProfiles.get(profile.id);
-    return prior && Date.parse(prior.updated_at) > Date.parse(profile.updated_at) ? prior : profile;
-  });
-  return rememberRequestBlocks({ ...list, profiles }, previous, order);
+  return rememberRequestBlocks(list, previous, order);
 }
 
 export function cacheHouseholdProfile(

@@ -61,7 +61,11 @@ const accountRefused = { ...allowed, allowed: false };
 /** The household manager blocked the profile, which closes discovery too. */
 const profileBlocked = { ...accountRefused, watchlist_titles_supported: false };
 const off = { ...profileBlocked, state: "disabled", requests_enabled: false };
-const household = (requestsAllowed: boolean, updatedAt?: string) => ({
+const household = (
+  requestsAllowed: boolean,
+  updatedAt?: string,
+  fields?: Partial<(typeof listProfilesOk.items)[number]>,
+) => ({
   ...listProfilesOk,
   items: [
     {
@@ -69,6 +73,7 @@ const household = (requestsAllowed: boolean, updatedAt?: string) => ({
       id: "p-1",
       requests_allowed: requestsAllowed,
       ...(updatedAt && { updated_at: updatedAt }),
+      ...fields,
     },
   ],
 });
@@ -480,11 +485,12 @@ describe("Requests while access is checked", () => {
   });
 
   it.each([
-    ["the old block", "2026-12-28T00:00:00Z", false],
-    ["a newer block", "2026-12-28T00:00:01Z", true],
+    ["the old block", "2026-12-28T00:00:00Z", undefined, false],
+    ["a newer block", "2026-12-28T00:00:01Z", undefined, true],
+    ["a changed block with the same timestamp", "2026-12-28T00:00:00Z", { name: "Renamed" }, true],
   ])(
     "reconciles %s after an access retry overtakes the initial household read",
-    async (_, blockTime, isNewBlock) => {
+    async (_, blockTime, fields, isNewBlock) => {
       const beforeUnblock = hold(PROFILES);
       hold(STATUS).fail();
       answer(MINE, { items: [] });
@@ -501,7 +507,7 @@ describe("Requests while access is checked", () => {
       expect(screen.getByText("Discover")).toBeInTheDocument();
       expect(screen.getByText("search offers requests")).toBeInTheDocument();
 
-      answer(PROFILES, household(false, blockTime));
+      answer(PROFILES, household(false, blockTime, fields));
       hold(STATUS).fail();
       act(() => invalidateAccessDependentState(app.queryClient, { allowDashboardRefetch: true }));
       await waitFor(() => {
@@ -523,7 +529,10 @@ describe("Requests while access is checked", () => {
     },
   );
 
-  it("honors a new block when the household missed the intervening unblock", async () => {
+  it.each([
+    ["a newer timestamp", "2026-12-28T00:00:02Z", undefined],
+    ["a changed language and the same timestamp", "2026-12-28T00:00:00Z", { language: "fr" }],
+  ])("honors a new block with %s after a missed unblock", async (_, time, fields) => {
     answer(PROFILES, household(false, "2026-12-28T00:00:00Z"));
     answer(STATUS, profileBlocked);
     answer(MINE, { items: ownRequests });
@@ -542,13 +551,47 @@ describe("Requests while access is checked", () => {
       expect(app.queryClient.getQueryState(profileKeys.list())?.status).toBe("error"),
     );
 
-    answer(PROFILES, household(false, "2026-12-28T00:00:02Z"));
+    answer(PROFILES, household(false, time, fields));
     hold(STATUS).fail();
     act(() => invalidateAccessDependentState(app.queryClient, { allowDashboardRefetch: true }));
     await tryAgain();
     expect(screen.getByText(BLOCKED_HUB)).toBeInTheDocument();
     expect(screen.queryByText("Discover")).not.toBeInTheDocument();
     expect(screen.queryByText("search offers requests")).not.toBeInTheDocument();
+  });
+
+  it("keeps restricted history until a status retry confirms a household unblock", async () => {
+    answer(MINE, { items: ownRequests });
+    const app = load("/real-hub");
+    await screen.findByText("Discover");
+
+    answer(PROFILES, household(false, "2026-12-28T00:00:00Z"));
+    hold(STATUS).fail();
+    act(() => invalidateAccessDependentState(app.queryClient, { allowDashboardRefetch: true }));
+    await tryAgain();
+    expect(screen.getByText(BLOCKED_HUB)).toBeInTheDocument();
+    const own = ownRequests[0];
+    if (!own) throw new Error("Expected an active profile request in the fixture");
+    await screen.findAllByText(own.title);
+
+    answer(PROFILES, household(true, "2026-12-28T00:00:01Z"));
+    const unblockStatus = hold(STATUS);
+    act(() => invalidateAccessDependentState(app.queryClient, { allowDashboardRefetch: true }));
+    await waitFor(() => {
+      const profiles = app.queryClient.getQueryData<{ profiles: Profile[] }>(profileKeys.list());
+      expect(profiles?.profiles[0]?.requests_allowed).toBe(true);
+    });
+    await act(async () => unblockStatus.fail());
+    const retry = await tryAgain();
+    expect(screen.getByText(BLOCKED_HUB)).toBeInTheDocument();
+    expect(screen.getAllByText(own.title).length).toBeGreaterThan(0);
+    expect(screen.queryByText("Discover")).not.toBeInTheDocument();
+    expect(screen.queryByText("search offers requests")).not.toBeInTheDocument();
+
+    answer(STATUS, allowed);
+    fireEvent.click(retry);
+    expect(await screen.findByText("Discover")).toBeInTheDocument();
+    expect(screen.getByText("search offers requests")).toBeInTheDocument();
   });
 
   it("retains confirmed access after an unrelated profile edit", async () => {

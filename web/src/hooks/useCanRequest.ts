@@ -80,8 +80,9 @@ export function useRequestsAccess(options?: Parameters<typeof useRequestFeatureS
     }
   }, [awaitingUnblock, enabled, fetchStatus, isError, refetch]);
 
-  let effectiveAccess = access;
-  if (hasNewerBlock) effectiveAccess = awaitingUnblock ? "unknown" : "blocked";
+  // An unblock from the household list prompts a status read. Until it
+  // succeeds, retain the restricted hub and the history it already shows.
+  const effectiveAccess: RequestsAccess = hasNewerBlock ? "blocked" : access;
   return { access: effectiveAccess, status };
 }
 
