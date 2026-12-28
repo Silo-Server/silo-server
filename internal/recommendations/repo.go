@@ -428,7 +428,7 @@ func (r *Repo) ThemeNeighbors(ctx context.Context, seedIDs []string, limit int, 
 	conditions := []string{excludeEmbeddingIDsCondition, "mi.type IN ('movie', 'series')"}
 	args := []any{centroid, seedIDs, limit}
 	argIdx := len(args) + 1
-	catalog.ApplyLibraryAccessFilter("mi.content_id", filter, &conditions, &args, &argIdx)
+	catalog.ApplyListedLibraryAccessFilter("mi.content_id", filter, &conditions, &args, &argIdx)
 	catalog.ApplyMaturityLimits("mi", filter, &conditions, &args, &argIdx)
 	query := fmt.Sprintf(`
 			SELECT e.media_item_id,
@@ -489,18 +489,18 @@ func (r *Repo) FindSimilar(ctx context.Context, embedding []float32, excludeIDs 
 // CandidateDetails is what ranking reads about a candidate: the title, year,
 // type and genres validation and the genre cap compare, the embedding MMR and
 // the aversion compare candidates by, when it was added for the recency
-// boost, and its quality rating for the quality prior. Embedding is nil for
+// boost, and its quality rating for the quality prior. Embedding is empty for
 // an item without one, and Quality for one without a quality rating (see
 // qualityRatingSQL). Studios are not read.
 type CandidateDetails struct {
 	Meta      ItemMetadata
-	Embedding []float32
+	embedding candidateVector
 	AddedAt   time.Time
 	Quality   *float64
 }
 
 // candidateDetailColumns selects, over media_items mi and
-// media_item_embeddings e, the columns candidateDetailDest scans, named as
+// media_item_embeddings e, the columns scanCandidateDetails scans, named as
 // candidateDetailNames lists them.
 const candidateDetailColumns = `mi.title AS title, COALESCE(mi.year, 0) AS year, mi.genres AS genres, mi.type AS type,
 	       mi.created_at AS created_at, ` + qualityRatingSQL + ` AS quality, e.embedding::halfvec AS embedding`
@@ -509,16 +509,30 @@ const candidateDetailColumns = `mi.title AS title, COALESCE(mi.year, 0) AS year,
 // query over a subquery that selected them.
 const candidateDetailNames = `title, year, genres, type, created_at, quality, embedding`
 
-// candidateDetailDest returns the scan destinations of
-// candidateDetailColumns, which finish fills d from once the row is scanned.
-func candidateDetailDest(d *CandidateDetails) (dest []any, finish func()) {
+// scanCandidateDetails reads the metadata and the trailing halfvec column.
+// A nil scan destination leaves the binary value in pgx's row buffer. Text
+// results still use pgvector's normal scanner.
+func scanCandidateDetails(rows pgx.Rows, d *CandidateDetails, prefix ...any) error {
+	fields := rows.FieldDescriptions()
+	last := len(fields) - 1
 	var vec *pgvector.HalfVector
-	finish = func() {
-		if vec != nil {
-			d.Embedding = vec.Slice()
-		}
+	var dest any
+	if fields[last].Format != pgx.BinaryFormatCode {
+		dest = &vec
 	}
-	return []any{&d.Meta.Title, &d.Meta.Year, &d.Meta.Genres, &d.Meta.Type, &d.AddedAt, &d.Quality, &vec}, finish
+	if err := rows.Scan(append(prefix, &d.Meta.Title, &d.Meta.Year, &d.Meta.Genres, &d.Meta.Type, &d.AddedAt, &d.Quality, dest)...); err != nil {
+		return err
+	}
+	if dest == nil {
+		v, err := decodeCandidateVector(rows.RawValues()[last])
+		if err != nil {
+			return err
+		}
+		d.embedding = v
+	} else if vec != nil {
+		d.embedding = floatVector(vec.Slice())
+	}
+	return nil
 }
 
 // SimilarCandidate is a FindSimilarCandidates result.
@@ -548,7 +562,7 @@ func (r *Repo) findSimilar(ctx context.Context, embedding []float32, excludeIDs 
 	}
 	args := []any{pgvector.NewHalfVector(embedding), excludeIDs, limit, mediaType}
 	argIdx := len(args) + 1
-	catalog.ApplyLibraryAccessFilter("mi.content_id", filter, &conditions, &args, &argIdx)
+	catalog.ApplyListedLibraryAccessFilter("mi.content_id", filter, &conditions, &args, &argIdx)
 	catalog.ApplyMaturityLimits("mi", filter, &conditions, &args, &argIdx)
 	details := ""
 	if withDetails {
@@ -581,18 +595,16 @@ func (r *Repo) findSimilar(ctx context.Context, embedding []float32, excludeIDs 
 		for rows.Next() {
 			var item SimilarCandidate
 			var distance float64
-			dest := []any{&item.MediaItemID, &distance}
-			finish := func() {}
+			var scanErr error
 			if withDetails {
-				var detailDest []any
-				detailDest, finish = candidateDetailDest(&item.Details)
-				dest = append(dest, detailDest...)
+				scanErr = scanCandidateDetails(rows, &item.Details, &item.MediaItemID, &distance)
+			} else {
+				scanErr = rows.Scan(&item.MediaItemID, &distance)
 			}
-			if err := rows.Scan(dest...); err != nil {
-				return fmt.Errorf("scanning similar item: %w", err)
+			if scanErr != nil {
+				return fmt.Errorf("scanning similar item: %w", scanErr)
 			}
 			item.Score = 1 - distance
-			finish()
 			items = append(items, item)
 		}
 		if err := rows.Err(); err != nil {
@@ -627,11 +639,9 @@ func (r *Repo) GetCandidateDetails(ctx context.Context, itemIDs []string) (map[s
 	for rows.Next() {
 		var id string
 		var d CandidateDetails
-		dest, finish := candidateDetailDest(&d)
-		if err := rows.Scan(append([]any{&id}, dest...)...); err != nil {
+		if err := scanCandidateDetails(rows, &d, &id); err != nil {
 			return nil, fmt.Errorf("scan candidate details: %w", err)
 		}
-		finish()
 		result[id] = d
 	}
 	return result, rows.Err()
@@ -725,7 +735,7 @@ func (r *Repo) findTasteProfileCandidates(
 			return []ScoredItem{}, map[string]CandidateDetails{}, nil
 		}
 	}
-	catalog.ApplyLibraryAccessFilter("mi.content_id", filter, &conditions, &args, &argIdx)
+	catalog.ApplyListedLibraryAccessFilter("mi.content_id", filter, &conditions, &args, &argIdx)
 
 	catalog.ApplyMaturityLimits("mi", filter, &conditions, &args, &argIdx)
 
@@ -772,16 +782,15 @@ func (r *Repo) findTasteProfileCandidates(
 			item := ScoredItem{Reason: "taste_profile_match"}
 			var distance float64
 			var d CandidateDetails
-			dest, finish := []any{&item.MediaItemID, &distance, &d.Meta.Genres}, func() {}
+			var scanErr error
 			if withDetails {
-				var detailDest []any
-				detailDest, finish = candidateDetailDest(&d)
-				dest = append(dest[:2], detailDest...)
+				scanErr = scanCandidateDetails(rows, &d, &item.MediaItemID, &distance)
+			} else {
+				scanErr = rows.Scan(&item.MediaItemID, &distance, &d.Meta.Genres)
 			}
-			if err := rows.Scan(dest...); err != nil {
-				return fmt.Errorf("scan taste profile candidate: %w", err)
+			if scanErr != nil {
+				return fmt.Errorf("scan taste profile candidate: %w", scanErr)
 			}
-			finish()
 			item.Score = 1 - distance
 			items = append(items, item)
 			details[item.MediaItemID] = d
@@ -2185,7 +2194,7 @@ func (r *Repo) GetPopularItems(ctx context.Context, days, minAccounts, limit int
 		GROUP  BY wa.item_id
 		HAVING COUNT(DISTINCT wa.user_id) >= $2
 		ORDER  BY accounts DESC, MAX(wa.updated_at) DESC, wa.item_id
-		LIMIT  $3`, watchedActivityCTE, recommendationItemEligibilityWhereClause("mi"))
+		LIMIT  $3`, watchedActivityCTE, listedRecommendationEligibility())
 	rows, err := r.pool.Query(ctx, query, days, minAccounts, limit, recommendableMediaTypes)
 	if err != nil {
 		return nil, fmt.Errorf("get popular items: %w", err)
@@ -2204,6 +2213,12 @@ func (r *Repo) GetPopularItems(ctx context.Context, days, minAccounts, limit int
 		items = append(items, item)
 	}
 	return items, rows.Err()
+}
+
+// Global rows apply their limit before any viewer-specific filtering.
+// A title kept for history must not displace a title still in a library.
+func listedRecommendationEligibility() string {
+	return recommendationItemEligibilityWhereClause("mi") + " AND " + catalog.InSomeLibraryWhere("mi.content_id")
 }
 
 // recommendableItemConditions are the predicates every non-personal row
@@ -2250,7 +2265,7 @@ func recentlyAddedQuery(conditions []string, limitArg int) string {
 // Added row (see recentlyAddedQuery): those added in the last days days when
 // days is positive, else any. It is not access-filtered.
 func (r *Repo) GetRecentlyAddedItems(ctx context.Context, days, limit int) ([]ScoredItem, error) {
-	var conditions []string
+	conditions := []string{catalog.InSomeLibraryWhere("mi.content_id")}
 	args := []any{recommendableMediaTypes}
 	if days > 0 {
 		conditions = append(conditions, addedAtSQL+" > NOW() - make_interval(days => $2)")
@@ -2394,7 +2409,7 @@ func appendAccessConditions(filter catalog.AccessFilter, conditions *[]string, a
 		*args = append(*args, filter.AllowedContentIDs)
 		*argIdx++
 	}
-	catalog.ApplyLibraryAccessFilter("mi.content_id", filter, conditions, args, argIdx)
+	catalog.ApplyListedLibraryAccessFilter("mi.content_id", filter, conditions, args, argIdx)
 	catalog.ApplyMaturityLimits("mi", filter, conditions, args, argIdx)
 }
 
@@ -2448,7 +2463,7 @@ func (r *Repo) TopGenre(ctx context.Context) (string, error) {
 // server nobody has watched anything on yet, genres rank by how many titles
 // they hold, then by name. Episodes are resolved to their parent series.
 func (r *Repo) GetTopGenres(ctx context.Context, limit int) ([]string, error) {
-	eligible := strings.Join(recommendableItemConditions(), " AND ")
+	eligible := listedRecommendationEligibility() + " AND mi.type = ANY($1)"
 	query := fmt.Sprintf(`
 		WITH %s,
 		catalog_genres AS (
@@ -2511,7 +2526,7 @@ func (r *Repo) GetGenreSamplerItems(ctx context.Context, genre string, limit int
 		          COALESCE(c.accounts, 0) DESC,
 		          mi.year DESC NULLS LAST,
 		          mi.content_id
-		LIMIT  $2`, watchedActivityCTE, catalogRatingSQL, recommendationItemEligibilityWhereClause("mi"), catalogRatingOrderSQL)
+		LIMIT  $2`, watchedActivityCTE, catalogRatingSQL, listedRecommendationEligibility(), catalogRatingOrderSQL)
 	rows, err := r.pool.Query(ctx, query, genre, limit, crowdMinAccounts, recommendableMediaTypes)
 	if err != nil {
 		return nil, fmt.Errorf("get genre sampler items: %w", err)
@@ -2595,7 +2610,7 @@ func (r *Repo) filterItemIDs(ctx context.Context, itemIDs []string, filter catal
 	if filter.AllowedLibraryIDs != nil && len(filter.AllowedLibraryIDs) == 0 {
 		return map[string]struct{}{}, nil
 	}
-	catalog.ApplyLibraryAccessFilter("mi.content_id", filter, &conditions, &args, &argIdx)
+	catalog.ApplyListedLibraryAccessFilter("mi.content_id", filter, &conditions, &args, &argIdx)
 
 	// The maturity limits and ExcludedMediaTypes, which a surface such as
 	// Jellyfin compatibility sets to keep types it does not serve out of
@@ -2649,7 +2664,7 @@ func (r *Repo) PresentMediaTypes(ctx context.Context, mediaTypes []string, filte
 	}
 	args := []any{mediaTypes}
 	argIdx := 2
-	catalog.ApplyLibraryAccessFilter("mi.content_id", filter, &conditions, &args, &argIdx)
+	catalog.ApplyListedLibraryAccessFilter("mi.content_id", filter, &conditions, &args, &argIdx)
 	catalog.ApplyMaturityLimits("mi", filter, &conditions, &args, &argIdx)
 
 	rows, err := r.pool.Query(ctx, fmt.Sprintf(presentMediaTypesQuery, strings.Join(conditions, " AND ")), args...)

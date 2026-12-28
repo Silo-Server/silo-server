@@ -1557,16 +1557,21 @@ func (s *DetailService) localizeItemModelWith(item *models.MediaItem, language s
 
 // LocalizeItemModels applies presentation-language localization to a batch of
 // media items with a single lookup. Items without a localization row are
-// returned unchanged; the result preserves input order and length.
+// returned unchanged; the result preserves input order and length. An episode
+// card showing its series' poster (PosterSeries) gets the series' localized one.
 func (s *DetailService) LocalizeItemModels(ctx context.Context, items []*models.MediaItem, filter AccessFilter) ([]*models.MediaItem, error) {
 	if len(items) == 0 {
 		return items, nil
 	}
 	localized := make([]*models.MediaItem, len(items))
+	lookups := slices.Clone(items)
 	for i, item := range items {
 		localized[i] = cloneMediaItem(item)
+		if item != nil && item.PosterSeries != nil {
+			lookups = append(lookups, item.PosterSeries)
+		}
 	}
-	targets, locs, err := s.loadItemLocalizations(ctx, items, filter)
+	targets, locs, err := s.loadItemLocalizations(ctx, lookups, filter)
 	if err != nil || s.itemLocRepo == nil {
 		return localized, err
 	}
@@ -1576,6 +1581,10 @@ func (s *DetailService) LocalizeItemModels(ctx context.Context, items []*models.
 		}
 		if loc := locs[item.ContentID]; loc != nil {
 			localized[i] = s.localizeItemModelWith(item, targets[item.ContentID], loc)
+		}
+		if series := item.PosterSeries; series != nil {
+			shown := s.localizeItemModelWith(series, targets[series.ContentID], locs[series.ContentID])
+			UseSeriesPoster(localized[i], shown.PosterPath, shown.PosterThumbhash)
 		}
 	}
 	return localized, nil
@@ -1939,12 +1948,9 @@ type detailTarget struct {
 }
 
 func (s *DetailService) resolveDetailTarget(ctx context.Context, contentID string, filter AccessFilter) (*detailTarget, error) {
-	item, err := s.itemRepo.GetByID(ctx, contentID)
+	item, err := s.itemRepo.getAccessibleByID(ctx, contentID, filter)
 	switch {
 	case err == nil:
-		if err := s.itemRepo.EnsureLoadedAccessible(ctx, contentID, filter); err != nil {
-			return nil, err
-		}
 		if err := s.validatePresentationItemAccess(ctx, filter, contentID); err != nil {
 			return nil, err
 		}
@@ -3875,12 +3881,9 @@ func (s *DetailService) buildEpisodeDetail(ctx context.Context, episode *models.
 // playback payload. Movies resolve by media item content ID; episodes resolve
 // by episode content ID via their linked series and episode file records.
 func (s *DetailService) GetWatchDetail(ctx context.Context, contentID string, filter AccessFilter) (*WatchDetail, error) {
-	item, err := s.itemRepo.GetByID(ctx, contentID)
+	item, err := s.itemRepo.getAccessibleByID(ctx, contentID, filter)
 	switch {
 	case err == nil:
-		if err := s.itemRepo.EnsureLoadedAccessible(ctx, contentID, filter); err != nil {
-			return nil, err
-		}
 		if err := s.validatePresentationItemAccess(ctx, filter, contentID); err != nil {
 			return nil, err
 		}

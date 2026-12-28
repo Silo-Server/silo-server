@@ -55,6 +55,31 @@ func fileConfig(path string) livetv.GuideSourceConfig {
 	return livetv.GuideSourceConfig{Location: livetv.Location{File: path}}
 }
 
+// A server can gzip the HTTP response even when the file is already gzip.
+func TestFetchGzippedXMLTVWithHTTPGzip(t *testing.T) {
+	doc := guideDoc(utc("2026-12-08T00:00:00Z"), "+0000", map[string][]string{"a": {"News"}})
+	body := gzipped(t, gzipped(t, doc))
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Encoding", "gzip")
+		_, _ = io.WriteString(w, body)
+	}))
+	t.Cleanup(server.Close)
+	livetvtest.AllowServers(t, server)
+	cfg := livetv.GuideSourceConfig{Location: livetv.Location{URL: livetv.NewSecret(server.URL + "/guide.xml.gz")}}
+	r, err := (&Opener{}).Open(t.Context(), cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = r.Close() }()
+	out := &sink{}
+	if _, _, err := (&Parser{}).ParseCounted(t.Context(), r, out); err != nil {
+		t.Fatal(err)
+	}
+	if got := out.program(t, "a now").ChannelKey; got != "a" {
+		t.Errorf("program channel = %q, want a", got)
+	}
+}
+
 // TestOpenerFetchesWithoutTellingTheAddress pins the address location,
 // through the guarded client: a fetch sends the source's headers to its
 // host and to no other, each refusal maps to its code, a body that stops

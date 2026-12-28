@@ -87,6 +87,7 @@ const SUBTITLE = { source: "embedded", language: "fr", track_index: 2 } as const
 /** What the harness shows once the read has been answered and drawn. */
 const ANSWERED = "recap read answered";
 const CAPABILITY_ANSWERED = "capability answered";
+const FAILED = "Couldn’t write a recap. Try again later.";
 
 const bullet = (text: string, number: number) => ({
   text,
@@ -248,6 +249,48 @@ beforeEach(() => {
   mocks.episodes = {
     [EPISODE]: { title: "Night Watch", season_number: 12, episode_number: 10 },
   };
+});
+
+describe("Catch me up while something is still being written", () => {
+  it("says so under the events of an earlier point, and says when it failed", async () => {
+    let state = "preparing";
+    serve({
+      read: () =>
+        titleRead({
+          previously: previouslyReady,
+          so_far: { ...soFarReady, state, exact: false, up_to_seconds: 600 },
+          target: target(1215),
+        }),
+    });
+    const user = userEvent.setup();
+    const { client } = renderBars([series()]);
+    await user.click(await screen.findByRole("button", BUTTON));
+
+    expect(await screen.findByText(soFarReady.events[0]!.text)).toBeInTheDocument();
+    expect(screen.getByText("Writing up to 20:00…")).toBeInTheDocument();
+
+    state = "failed";
+    await act(() => client.invalidateQueries());
+    await waitFor(() => expect(screen.queryByText("Writing up to 20:00…")).toBeNull());
+    expect(screen.getByText(FAILED)).toBeInTheDocument();
+  });
+
+  it("says So far is being translated beside a recap that is translated", async () => {
+    serve({
+      read: () =>
+        titleRead({
+          previously: { ...previouslyReady, translation: { state: "ready", language: "es" } },
+          so_far: { ...soFarReady, translation: { state: "preparing", language: "es" } },
+          target: target(1215),
+        }),
+    });
+    const user = userEvent.setup();
+    renderBars([series()]);
+    await user.click(await screen.findByRole("button", BUTTON));
+
+    expect(await screen.findByText("Translating recap…")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Show original" })).toBeInTheDocument();
+  });
 });
 
 describe("Catch me up on a title page", () => {
@@ -609,6 +652,63 @@ describe("the dialog of a title page", () => {
     await user.click(await screen.findByRole("button", { name: /^Season 11/ }));
 
     expect(await screen.findByText("Couldn’t write a recap. Try again later.")).toBeInTheDocument();
+  });
+
+  it.each(["request", "Show original"])(
+    "explains when a movie loses its text subtitles during %s",
+    async (action) => {
+      const movie = makeItemDetail("movie", { content_id: "movie:one" });
+      const empty = { state: "empty", reason: "not_an_episode" };
+      const initial =
+        action === "request"
+          ? { state: "not_started" }
+          : { ...soFarReady, translation: { state: "ready", language: "fr" } };
+      serve({
+        read: (query) =>
+          titleRead({
+            previously: empty,
+            last_season: empty,
+            so_far:
+              query.original || posts().length
+                ? { state: "empty", reason: "no_subtitles" }
+                : initial,
+            target: { content_id: movie.content_id, file_id: String(FILE), resume_seconds: 1213.4 },
+          }),
+      });
+      const user = userEvent.setup();
+      renderBars([movie]);
+
+      await user.click(await screen.findByRole("button", BUTTON));
+      if (action === "Show original") {
+        await user.click(await screen.findByRole("button", { name: action }));
+      }
+
+      expect(await screen.findByText("No text subtitles for this video.")).toBeInTheDocument();
+    },
+  );
+
+  it("shows when recaps turn off while reading the original of an earlier episode", async () => {
+    const off = { state: "off" };
+    serve({
+      read: (query) =>
+        titleRead({
+          target: target(1213.4),
+          previously: query.original
+            ? off
+            : { ...previouslyReady, translation: { state: "ready", language: "fr" } },
+          last_season: query.original ? off : nothing,
+          so_far: query.original ? off : { state: "empty", reason: "no_subtitles" },
+        }),
+    });
+    const user = userEvent.setup();
+    renderBars([series()]);
+
+    await user.click(await screen.findByRole("button", BUTTON));
+    await user.click(await screen.findByRole("button", { name: "Show original" }));
+
+    expect(
+      await screen.findByText("Recaps aren’t available for this library."),
+    ).toBeInTheDocument();
   });
 
   it("starts the playback with the file and the picks the page's Play would", async () => {

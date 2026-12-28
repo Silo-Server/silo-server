@@ -149,6 +149,10 @@ func TestParserRefusesAtEveryBound(t *testing.T) {
 	program := `<programme start="20261208000000" stop="20261208010000" channel="a"><title>t</title></programme>`
 	channel := func(id string) string { return `<channel id="` + id + `"><display-name>n</display-name></channel>` }
 	tv := func(body string) string { return `<?xml version="1.0"?><tv>` + body + `</tv>` }
+	// The repeated members expand less than twentyfold by themselves.
+	// Only the XML compared with the HTTP body crosses the ratio limit.
+	comment := gzipped(t, "<!--"+strings.Repeat("x", 400)+"-->")
+	members := gzipped(t, "<tv>") + strings.Repeat(comment, 2700) + gzipped(t, "</tv>")
 	cases := []struct {
 		name, doc, reason, code string
 	}{
@@ -162,7 +166,11 @@ func TestParserRefusesAtEveryBound(t *testing.T) {
 		{"more programs than allowed", tv(strings.Repeat(program, 5)), ReasonPrograms, livetv.FailureTooLarge},
 		{"a document larger than allowed", tv(strings.Repeat(`<x>`+strings.Repeat("a", 400)+`</x>`, 200)), ReasonExpandedSize, livetv.FailureTooLarge},
 		{"compressed bytes over the bound", gzipped(t, tv(chunked(randomText(12<<10), 100))), ReasonCompressedSize, livetv.FailureTooLarge},
+		{"compressed file over the bound after HTTP gzip", gzipped(t, gzipped(t, tv(channel("a")))+strings.Repeat("\x00", 5<<10)), ReasonCompressedSize, livetv.FailureTooLarge},
+		{"more than two gzip layers", gzipped(t, gzipped(t, gzipped(t, tv(channel("a"))))), ReasonCompression, livetv.FailureUnsupportedFormat},
+		{"trailing data after HTTP gzip", gzipped(t, gzipped(t, tv(channel("a")))) + "trailing", ReasonCompression, livetv.FailureUnsupportedFormat},
 		{"a compression bomb", gzipped(t, tv(strings.Repeat("<x/>", 1<<20))), ReasonRatio, livetv.FailureTooLarge},
+		{"combined gzip expansion", gzipped(t, members), ReasonRatio, livetv.FailureTooLarge},
 		{"a corrupt compressed body", "\x1f\x8b" + strings.Repeat("\x00", 40), ReasonCompression, livetv.FailureUnsupportedFormat},
 		{"a document type with declarations", `<?xml version="1.0"?><!DOCTYPE tv [<!ENTITY a "aaaaaaaaaa"><!ENTITY b "&a;&a;&a;&a;">]><tv><channel id="&b;"/></tv>`, ReasonDTD, livetv.FailureUnsupportedFormat},
 		{"an entity it does not declare", tv(`<channel id="&unknown;"/>`), ReasonSyntax, livetv.FailureUnsupportedFormat},
@@ -178,8 +186,8 @@ func TestParserRefusesAtEveryBound(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			limits := small
 			if tc.reason == ReasonRatio {
-				// The ratio is judged past ratioFloor, beyond the small
-				// expanded bound.
+				// Allow both layers to reach the ratio check.
+				limits.CompressedBytes = 1 << 20
 				limits.ExpandedBytes = 64 << 20
 			}
 			_, _, _, err := parseString(t, &Parser{Limits: limits}, tc.doc)

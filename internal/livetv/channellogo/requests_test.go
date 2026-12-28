@@ -62,3 +62,24 @@ func TestAFetchForASourceThatIsOffAsksNothing(t *testing.T) {
 		t.Fatalf("%v, want errSourceOff", err)
 	}
 }
+
+func TestQueuedArtworkCannotUseReplacementGuide(t *testing.T) {
+	ctx := t.Context()
+	guides := livetvfake.NewGuideStore()
+	guide, err := guides.CreateGuideSource(ctx, livetv.GuideSourceEdit{Name: new("Guide"), Enabled: new(true), Config: &livetv.GuideSourceConfig{Location: livetv.Location{URL: livetv.NewSecret("https://guide.example/guide")}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	requests := SourceRequests{Guides: func() livetv.GuideStore { return guides }}
+	candidate := Candidate{Origin: OriginGuide, SourceID: guide.ID, Stamp: "1/0", Address: livetv.NewSecret("http://local.example:9191/logo")}
+	if _, err := requests.Request(ctx, candidate); err != nil {
+		t.Fatal(err)
+	}
+	_, err = guides.UpdateGuideSource(ctx, guide.ID, guide.Revision, livetv.GuideSourceEdit{Config: &livetv.GuideSourceConfig{Location: livetv.Location{URL: livetv.NewSecret("http://local.example:9191/guide")}, AllowPrivate: true}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := requests.Request(ctx, candidate); !errors.Is(err, errSourceOff) {
+		t.Fatalf("obsolete guide artwork accepted a replacement configuration: %v", err)
+	}
+}

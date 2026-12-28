@@ -2446,6 +2446,8 @@ func newChiRouter(deps Dependencies) chi.Router {
 			Chat:        aiClient,
 			Consent:     companion.Consent{Libraries: deps.FolderRepo, Files: deps.FileRepo},
 			Slots:       companion.NewSlots(deps.AppContext, aiSem),
+			Payloads:    dialogueStore,
+			Freshness:   dialogueLister,
 		})
 		watchCompanionHandler = &handlers.WatchCompanionHandler{
 			CatalogResourceHandler: catalogResourceHandler,
@@ -3306,6 +3308,9 @@ func newChiRouter(deps Dependencies) chi.Router {
 
 	if personalDataHandler != nil {
 		v2deps.History = personalDataHandler
+		v2deps.Wrapped = &handlers.WrappedService{
+			Pool: deps.DB, Stores: deps.UserStoreProvider, Details: detailSvc,
+		}
 	}
 	if itemsHandler != nil {
 		v2deps.Watch = itemsHandler

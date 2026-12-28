@@ -14,6 +14,7 @@ import {
 } from "@/hooks/queries/keys";
 import { invalidateMediaSurfaceQueries } from "@/hooks/queries/mediaSurfaceRefresh";
 import { invalidateRequestPolicy } from "@/hooks/queries/requestPolicyRefresh";
+import { noteAccessChange } from "@/lib/accessChanges";
 import { bumpHomeRefreshSignal, refreshSectionsForCatalogEvent } from "@/pages/homeSurfaceRefresh";
 
 export interface CatalogInvalidationOptions {
@@ -138,6 +139,9 @@ export function invalidateAccessDependentState(
   // A prefetched picker can still be off screen when access changes.
   void queryClient.resetQueries({ queryKey: recKeys.tasteSeedItems() });
   resetWatchCompanionText(queryClient);
+  // Ask's answer lives in the player, not in a query. Not part of the reset above: a gap alone
+  // does not drop an answer the viewer has paid for.
+  noteAccessChange();
   // Lists showing titles the viewer may no longer see refresh now, without
   // waiting for a page still on its first read.
   invalidateCatalogState(queryClient, {

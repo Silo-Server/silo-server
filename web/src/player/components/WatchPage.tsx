@@ -82,6 +82,10 @@ function WatchPagePlayer({
   subtitles,
   initialPosition,
   forceInitialPosition,
+  lineSeconds,
+  returnTarget,
+  onDropReturnTarget,
+  onStartPlayback,
   qualityPreference,
   maxBitrateKbps,
   networkTier,
@@ -154,7 +158,7 @@ function WatchPagePlayer({
     explicitAudioTrackIndex,
     initialSubtitleTrackIndexByFileId,
     initialBitmapSubtitleTrackIndexByFileId,
-    !watchTogetherRoomId && !live,
+    !watchTogetherRoomId,
     bufferingMode,
     versionPicked,
     networkTier,
@@ -403,13 +407,24 @@ function WatchPagePlayer({
   const onStartFailed = live?.onStartFailed;
   const failureTransient = session.errorTransient === true;
   const failureRetryAfter = session.errorRetryAfterSeconds;
+  const failureReason = session.errorReason ?? undefined;
+  const failureMessage = session.error ?? undefined;
   useEffect(() => {
     if (!startFailed) return;
     onStartFailed?.({
       transient: failureTransient,
+      reason: failureReason,
+      message: failureMessage,
       ...(failureRetryAfter === undefined ? {} : { retryAfterSeconds: failureRetryAfter }),
     });
-  }, [failureRetryAfter, failureTransient, onStartFailed, startFailed]);
+  }, [
+    failureMessage,
+    failureReason,
+    failureRetryAfter,
+    failureTransient,
+    onStartFailed,
+    startFailed,
+  ]);
 
   const applyMarkerChange = useMarkerChangeGuard({
     contentId,
@@ -600,7 +615,8 @@ function WatchPagePlayer({
       replacing={session.replacing}
       replanError={fallingBack ? null : session.error}
       replanErrorTitle={session.errorTitle}
-      replanErrorTransient={session.errorTransient === true}
+      replanErrorTransient={failureTransient}
+      replanErrorReason={session.errorReason}
       sessionId={session.sessionId}
       selectedVersion={selectedVersion}
       resumeVersion={resumeVersion}
@@ -652,6 +668,11 @@ function WatchPagePlayer({
       credits={activeMarkers.credits}
       recap={activeMarkers.recap}
       autoSkipRecap={live ? false : autoSkipRecap}
+      lineSeconds={lineSeconds}
+      lineFileId={fileId}
+      returnTarget={returnTarget}
+      onDropReturnTarget={onDropReturnTarget}
+      onStartPlayback={onStartPlayback}
       preview={activeMarkers.preview}
       markerSegments={live ? undefined : selectedVersion?.marker_segments}
       canEditMarkers={live ? false : canEditMarkers}

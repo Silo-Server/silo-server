@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"slices"
 
+	"github.com/Silo-Server/silo-server/internal/mediatrack"
 	"github.com/Silo-Server/silo-server/internal/models"
 )
 
@@ -32,6 +33,9 @@ type DialogueFile struct {
 	EpisodeID string
 	Season    int
 	Episode   int
+	// OriginalLanguage is the language the movie or series was made in, as a
+	// tag its tracks can match, "" when the catalog names none.
+	OriginalLanguage string
 }
 
 // batchEpisodeFiles is the optional batch read of *scanner.FileRepository.
@@ -55,12 +59,13 @@ func (s *DetailService) DialogueFiles(ctx context.Context, contentID string, fil
 		return DialogueTitle{}, err
 	}
 	var (
-		title DialogueTitle
-		all   []DialogueFile
+		title    DialogueTitle
+		all      []DialogueFile
+		original string
 	)
 	switch {
 	case target.item != nil && target.item.Type == playableTypeMovie:
-		title = DialogueTitle{ItemType: playableTypeMovie}
+		title, original = DialogueTitle{ItemType: playableTypeMovie}, target.item.OriginalLanguage
 		files, err := s.fileFetcher.GetByContentID(ctx, contentID)
 		if err != nil {
 			return DialogueTitle{}, fmt.Errorf("fetching dialogue files: %w", err)
@@ -69,12 +74,15 @@ func (s *DetailService) DialogueFiles(ctx context.Context, contentID string, fil
 			all = append(all, DialogueFile{File: f})
 		}
 	case target.item != nil && target.item.Type == playableTypeSeries:
-		title = DialogueTitle{ItemType: playableTypeSeries}
+		title, original = DialogueTitle{ItemType: playableTypeSeries}, target.item.OriginalLanguage
 		if all, err = s.seriesDialogueFiles(ctx, contentID); err != nil {
 			return DialogueTitle{}, err
 		}
 	case target.episode != nil:
 		title = DialogueTitle{ItemType: detailTypeEpisode}
+		if original, err = s.itemRepo.GetOriginalLanguage(ctx, target.episode.SeriesID); err != nil {
+			return DialogueTitle{}, err
+		}
 		files, err := s.fileFetcher.GetByEpisodeID(ctx, contentID)
 		if err != nil {
 			return DialogueTitle{}, fmt.Errorf("fetching dialogue files: %w", err)
@@ -89,6 +97,7 @@ func (s *DetailService) DialogueFiles(ctx context.Context, contentID string, fil
 	slices.SortStableFunc(all, func(a, b DialogueFile) int {
 		return cmp.Or(cmp.Compare(a.Season, b.Season), cmp.Compare(a.Episode, b.Episode), cmp.Compare(a.File.ID, b.File.ID))
 	})
+	original = mediatrack.ItemOriginalLanguage(original)
 	seen := make(map[int]struct{}, len(all))
 	files := make([]*models.MediaFile, 0, len(all))
 	byID := make(map[int]DialogueFile, len(all))
@@ -97,6 +106,7 @@ func (s *DetailService) DialogueFiles(ctx context.Context, contentID string, fil
 			continue
 		}
 		seen[f.File.ID] = struct{}{}
+		f.OriginalLanguage = original
 		files = append(files, f.File)
 		byID[f.File.ID] = f
 	}

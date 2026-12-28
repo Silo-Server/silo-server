@@ -258,7 +258,7 @@ describe("moving channels on the list", () => {
   });
 
   it("says how many of the channels just enabled share a number, and lists them", async () => {
-    renderTvPage(<AdminTvChannels />, "/admin/tv/channels", "/admin/tv/channels");
+    renderTvPage(<AdminTvChannels />, "/admin/live/channels", "/admin/live/channels");
     const off = await screen.findByRole("checkbox", { name: "Select Off one" });
     fireEvent.click(off);
     fireEvent.click(screen.getByRole("button", { name: "Enable" }));
