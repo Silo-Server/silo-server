@@ -1090,6 +1090,43 @@ func (h *ProfileHandler) reservePINAttempt(ctx context.Context, cmd ProfileVerif
 	return appKey, h.GrantedAppPINAttempts, nil
 }
 
+// checkPIN counts one attempt at profile's PIN and compares it. The attempt
+// is counted before the PIN is checked, so concurrent guesses cannot overrun
+// the limit, and while the profile is locked even the right PIN is refused.
+// admit, when set, may then end the check before anything is hashed. The
+// check waits for a hashing turn ahead of sign-ins. clearAttempts resets the
+// count the attempt was made under; the caller runs it once it accepts a match.
+func (h *ProfileHandler) checkPIN(ctx context.Context, cmd ProfileVerifyPINCommand, profile *userstore.Profile,
+	admit func(context.Context) error) (valid bool, clearAttempts func(context.Context), err error) {
+	attemptKey, limiter, err := h.reservePINAttempt(ctx, cmd)
+	if err != nil {
+		return false, nil, err
+	}
+	if admit != nil {
+		if err := admit(ctx); err != nil {
+			return false, nil, err
+		}
+	}
+	permit, err := passwordhash.AdmitAhead(ctx)
+	if apiErr := busyError(err); apiErr != nil {
+		return false, nil, apiErr
+	}
+	valid, err = permit.Matches([]byte(profile.PINHash), []byte(cmd.PIN))
+	permit.Release()
+	if err != nil {
+		return false, nil, apiError(http.StatusNotFound, "not_found", "Profile not found or has no PIN")
+	}
+	return valid, func(ctx context.Context) { limiter.Reset(ctx, attemptKey) }, nil
+}
+
+// CheckPIN is VerifyPIN's check for a PIN entered on a phone
+// (auth.PINRequestService): the household's attempt count, lock and hashing
+// queue, without a token. A failure is an *APIError, or admit's own error.
+func (h *ProfileHandler) CheckPIN(ctx context.Context, userID int, profile *userstore.Profile, pin string,
+	admit func(context.Context) error) (valid bool, clearAttempts func(context.Context), err error) {
+	return h.checkPIN(ctx, ProfileVerifyPINCommand{UserID: userID, ProfileID: profile.ID, PIN: pin}, profile, admit)
+}
+
 // VerifyPIN checks a profile's PIN and, on a match, mints the X-Profile-Token
 // the profile gates accept. Only v2 verifyProfilePIN calls it (the v1 route
 // is retired); a failure is an *APIError carrying the status, code and
@@ -1130,25 +1167,13 @@ func (h *ProfileHandler) VerifyPIN(ctx context.Context, cmd ProfileVerifyPINComm
 		}
 	}
 
-	// The attempt is counted before the PIN is checked, so concurrent
-	// guesses cannot overrun the limit, and while the profile is locked even
-	// the right PIN is refused. The check then waits for a hashing turn ahead
-	// of sign-ins, and compares against the hash read with the revision above.
-	attemptKey, limiter, err := h.reservePINAttempt(ctx, cmd)
+	// The PIN is compared against the hash read with the revision above.
+	valid, clearAttempts, err := h.checkPIN(ctx, cmd, profile, nil)
 	if err != nil {
 		return none, err
 	}
-	permit, err := passwordhash.AdmitAhead(ctx)
-	if apiErr := busyError(err); apiErr != nil {
-		return none, apiErr
-	}
-	valid, err := permit.Matches([]byte(profile.PINHash), []byte(cmd.PIN))
-	permit.Release()
-	if err != nil {
-		return none, apiError(http.StatusNotFound, "not_found", "Profile not found or has no PIN")
-	}
 	if valid {
-		limiter.Reset(ctx, attemptKey)
+		clearAttempts(ctx)
 	}
 	if !valid || user == nil {
 		return ProfileVerification{Valid: valid}, nil
