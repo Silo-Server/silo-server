@@ -229,11 +229,27 @@ func TestRestoreToolsMajor(t *testing.T) {
 	}
 }
 
+// An interrupted discovery can find only programs too old for the server; the
+// next backup must look again rather than fail until a restart.
+func TestServiceFindToolsLooksAgainAfterOldPrograms(t *testing.T) {
+	found := 18
+	svc := &Service{opts: Options{FindTools: func(context.Context, int) (Tools, error) {
+		return Tools{PgDump: "pg_dump", Major: found}, nil
+	}}}
+	if tools, err := svc.findTools(t.Context(), 19); err != nil || tools.Major != 18 {
+		t.Fatalf("first discovery got %d, %v", tools.Major, err)
+	}
+	found = 19
+	if tools, err := svc.findTools(t.Context(), 19); err != nil || tools.Major != 19 {
+		t.Fatalf("second discovery got %d, %v; want 19", tools.Major, err)
+	}
+}
+
 // A database server upgraded while Silo runs gets the programs for its new
 // major, not the ones cached for the old.
 func TestServiceFindToolsFollowsTheServer(t *testing.T) {
 	svc := &Service{opts: Options{FindTools: func(_ context.Context, major int) (Tools, error) {
-		return Tools{Major: major}, nil
+		return Tools{PgDump: "pg_dump", Major: major}, nil
 	}}}
 	for _, major := range []int{18, 19, 18} {
 		if tools, err := svc.findTools(t.Context(), major); err != nil || tools.Major != major {

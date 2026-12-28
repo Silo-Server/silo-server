@@ -627,8 +627,9 @@ func (s *Service) serverID(ctx context.Context) (string, error) {
 	return id, nil
 }
 
-// findTools caches a successful discovery for the process, per server major:
-// the database server can be upgraded while this process runs.
+// findTools caches a discovery for the process, per server major: the database
+// server can be upgraded while this process runs. Programs too old for the
+// server are not cached, since an interrupted discovery can miss the right ones.
 func (s *Service) findTools(ctx context.Context, serverMajor int) (Tools, error) {
 	s.toolsMu.Lock()
 	defer s.toolsMu.Unlock()
@@ -638,6 +639,9 @@ func (s *Service) findTools(ctx context.Context, serverMajor int) (Tools, error)
 	tools, err := s.opts.FindTools(ctx, serverMajor)
 	if err != nil {
 		return Tools{}, err
+	}
+	if CheckToolsFor(tools, serverMajor) != nil {
+		return tools, nil
 	}
 	if s.tools == nil {
 		s.tools = map[int]Tools{}
