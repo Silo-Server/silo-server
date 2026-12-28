@@ -9,8 +9,6 @@ import (
 	"sync"
 	"time"
 
-	"golang.org/x/sync/errgroup"
-
 	"github.com/Silo-Server/silo-server/internal/ai/chatgpt"
 	"github.com/Silo-Server/silo-server/internal/ai/llm"
 	"github.com/Silo-Server/silo-server/internal/ai/usage"
@@ -519,34 +517,53 @@ func (s *Service) combinedBullets(ctx context.Context, claim *Claim, st settled)
 	return bullets, model, err
 }
 
+// digestRun is what the digests of one recap share.
+type digestRun struct {
+	st    settled
+	recap *Claim
+	// pinned is the provider the recap set out with. A digest that gets its slot
+	// after the admin changed the destination sends to neither.
+	pinned llm.Config
+	// stop ends every digest of the recap, for the first fault among them.
+	stop context.CancelCauseFunc
+}
+
 // digests returns the events of each text source of st, by file ID. It reads the
 // sources side by side, and the AI slots bound how many calls run at once. The
-// first fault ends the others.
+// first fault ends the others and is the one returned.
 func (s *Service) digests(ctx context.Context, claim *Claim, st settled) (map[int][]DigestEvent, error) {
+	pinned, err := s.cfg.Chat.TextConfig(ctx)
+	if err != nil {
+		return nil, s.cause(ctx, err)
+	}
+	ctx, stop := context.WithCancelCause(ctx)
+	defer stop(nil)
+	run := digestRun{st: st, recap: claim, pinned: pinned, stop: stop}
 	var (
 		mu  sync.Mutex
+		wg  sync.WaitGroup
 		out = map[int][]DigestEvent{}
 	)
-	g, gctx := errgroup.WithContext(ctx)
 	started := map[int]bool{}
 	for _, src := range st.plan.sources {
 		if src.SynopsisOnly || started[src.File.ID] {
 			continue
 		}
 		started[src.File.ID] = true
-		g.Go(func() error {
-			events, err := s.digest(gctx, claim, st, src.File)
+		wg.Go(func() {
+			events, err := s.digest(ctx, run, src.File)
 			if err != nil {
-				return err
+				stop(err)
+				return
 			}
 			mu.Lock()
 			defer mu.Unlock()
 			out[src.File.ID] = events
-			return nil
 		})
 	}
-	if err := g.Wait(); err != nil {
-		return nil, err
+	wg.Wait()
+	if ctx.Err() != nil {
+		return nil, context.Cause(ctx)
 	}
 	return out, nil
 }
@@ -558,12 +575,12 @@ var errDigestLost = errors.New("this run no longer holds the digest's claim")
 // digest returns the events of one text source: the stored digest while its
 // fingerprint matches, else one written under its own claim, else the one
 // another run is writing.
-func (s *Service) digest(ctx context.Context, recap *Claim, st settled, file *models.MediaFile) ([]DigestEvent, error) {
-	fp, err := st.plan.DigestFingerprint(file.ID, st.descriptors[file.ID])
+func (s *Service) digest(ctx context.Context, run digestRun, file *models.MediaFile) ([]DigestEvent, error) {
+	fp, err := run.st.plan.DigestFingerprint(file.ID, run.st.descriptors[file.ID])
 	if err != nil {
 		return nil, err
 	}
-	key := DigestKey{MediaFileID: file.ID, Language: st.plan.language, Fingerprint: fp}
+	key := DigestKey{MediaFileID: file.ID, Language: run.st.plan.language, Fingerprint: fp}
 	for {
 		row, err := s.cfg.Store.Read(ctx, key)
 		if err != nil {
@@ -584,7 +601,7 @@ func (s *Service) digest(ctx context.Context, recap *Claim, st settled, file *mo
 				return nil, err
 			}
 			if won {
-				events, err := s.writeDigest(ctx, recap, claim, st.plan, file, fp)
+				events, err := s.writeDigest(ctx, run, claim, file, fp)
 				if !errors.Is(err, errDigestLost) {
 					return events, err
 				}
@@ -601,10 +618,10 @@ func (s *Service) digest(ctx context.Context, recap *Claim, st settled, file *mo
 // errDigestLost, and any other fault releases or fails the claim as the
 // recap's own would. When ctx has ended, the fault is the recap's or another
 // digest's, so the claim is released with no cooldown.
-func (s *Service) writeDigest(ctx context.Context, recap, claim *Claim, plan RecapPlan, file *models.MediaFile, fp string) ([]DigestEvent, error) {
+func (s *Service) writeDigest(ctx context.Context, run digestRun, claim *Claim, file *models.MediaFile, fp string) ([]DigestEvent, error) {
 	dctx, stop := s.keepLease(ctx, claim)
 	defer stop()
-	events, model, err := s.digestEvents(dctx, recap, claim, plan, file)
+	events, model, err := s.digestEvents(dctx, run, claim, file)
 	if err == nil {
 		payload, _ := json.Marshal(events)
 		var wrote bool
@@ -622,13 +639,17 @@ func (s *Service) writeDigest(ctx context.Context, recap, claim *Claim, plan Rec
 	if errors.Is(err, errDigestLost) || errors.Is(context.Cause(dctx), ErrClaimLost) {
 		return nil, errDigestLost
 	}
+	// Before the claim's own ending, which can wait on the database: no other
+	// digest may start a call meanwhile.
+	run.stop(err)
 	s.finish(claim, err)
 	return nil, err
 }
 
 // digestEvents reads the transcript of file and asks the model for its events.
 // A transcript with no line to offer has no event, and costs no call.
-func (s *Service) digestEvents(ctx context.Context, recap, claim *Claim, plan RecapPlan, file *models.MediaFile) ([]DigestEvent, string, error) {
+func (s *Service) digestEvents(ctx context.Context, run digestRun, claim *Claim, file *models.MediaFile) ([]DigestEvent, string, error) {
+	plan := run.st.plan
 	got, err := s.cfg.Transcripts.Transcript(ctx, file, plan.language)
 	if err != nil {
 		return nil, "", err
@@ -643,7 +664,20 @@ func (s *Service) digestEvents(ctx context.Context, recap, claim *Claim, plan Re
 	if err != nil {
 		return nil, "", err
 	}
-	raw, model, err := s.call(ctx, plan, PriorityLow, prompt, recap, claim)
+	release, err := s.cfg.Slots.Acquire(ctx, PriorityLow)
+	if err != nil {
+		return nil, "", s.cause(ctx, err)
+	}
+	defer release()
+	// The live settings, for a key rotated since; another destination ends the recap.
+	cfg, err := s.cfg.Chat.TextConfig(ctx)
+	if err != nil {
+		return nil, "", s.cause(ctx, err)
+	}
+	if !sameDestination(run.pinned, cfg) {
+		return nil, "", ErrProviderChanged
+	}
+	raw, model, err := s.send(ctx, cfg, plan, prompt, run.recap, claim)
 	if err != nil {
 		return nil, "", err
 	}
@@ -651,11 +685,9 @@ func (s *Service) digestEvents(ctx context.Context, recap, claim *Claim, plan Re
 	return events, model, err
 }
 
-// call sends one prompt to the provider and returns the reply and the model
-// that wrote it. It takes one slot of the shared AI semaphore for the call
-// alone, and before each HTTP attempt, retries included, the client asks the
-// gate whether this run still holds its claims and whether the library, the
-// provider the call was pinned to and the source files still allow the send.
+// call sends one prompt to the provider the live settings name once it has a
+// slot, and returns the reply and the model that wrote it. It takes one slot of
+// the shared AI semaphore for the call alone.
 func (s *Service) call(ctx context.Context, plan RecapPlan, p Priority, prompt Prompt, claims ...*Claim) (string, string, error) {
 	release, err := s.cfg.Slots.Acquire(ctx, p)
 	if err != nil {
@@ -666,6 +698,14 @@ func (s *Service) call(ctx context.Context, plan RecapPlan, p Priority, prompt P
 	if err != nil {
 		return "", "", s.cause(ctx, err)
 	}
+	return s.send(ctx, cfg, plan, prompt, claims...)
+}
+
+// send sends one prompt to the provider of cfg for a caller that holds a slot.
+// Before each HTTP attempt, retries included, the client asks the gate whether
+// this run still holds its claims and whether the library, the provider the
+// call is pinned to and the source files still allow the send.
+func (s *Service) send(ctx context.Context, cfg llm.Config, plan RecapPlan, prompt Prompt, claims ...*Claim) (string, string, error) {
 	gate := func(gctx context.Context) error {
 		for i, c := range claims {
 			ok, err := c.Renew(gctx)

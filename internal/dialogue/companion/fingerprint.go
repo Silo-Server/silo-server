@@ -102,11 +102,15 @@ func (p RecapPlan) DigestFingerprint(fileID int, descriptor dialogue.Source) (st
 
 // listingKey is the hash of a listing, "" for none. A reader of digests keeps
 // the hash, so the listing itself cannot reach its prompt.
-func listingKey(listing string) string {
-	if listing == "" {
+func listingKey(listing []listed) string {
+	if len(listing) == 0 {
 		return ""
 	}
-	return hashParts(listing)
+	parts := make([]string, 0, 2*len(listing))
+	for _, l := range listing {
+		parts = append(parts, l.label, l.synopsis)
+	}
+	return hashParts(parts...)
 }
 
 // digestFingerprint is DigestFingerprint of a file with the cut spans cuts and

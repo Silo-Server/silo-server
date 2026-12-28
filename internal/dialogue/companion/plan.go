@@ -83,14 +83,17 @@ type Source struct {
 	// SynopsisOnly source contributes, and what a source with no event falls
 	// back to.
 	Synopsis string
-	// Listing is the synopsis of every episode the file holds: what a digest of
-	// the file reads beside its lines.
-	Listing string
+	// Listing holds the synopsis of every episode the file holds that has one,
+	// in order: the background a digest of the file and the combining call read.
+	Listing []listed
 	// SynopsisOnly is true when the file has no text in the plan's language.
 	SynopsisOnly bool
 	// Cuts are every recap and preview occurrence of the file.
 	Cuts []Span
 }
+
+// listed is one episode's synopsis under its label.
+type listed struct{ label, synopsis string }
 
 type anchor struct {
 	episodeID, seasonID string
@@ -431,23 +434,22 @@ func synopsisOf(e catalog.RecapEpisode) string {
 	return clip(strings.TrimSpace(e.Synopsis), synopsisMaxChars)
 }
 
-// listing is the synopses of the episodes f holds, on one line, each under its
-// label when f holds several. A usable file holds no episode outside window, so
-// every plan that reads f gives the same listing, and one digest serves them all.
-func (in PlanInput) listing(f *models.MediaFile, window []catalog.RecapEpisode) string {
+// listing is the synopses of the episodes f holds. A usable file holds no
+// episode outside window, so every plan that reads f gives the same listing, and
+// one digest serves them all.
+func (in PlanInput) listing(f *models.MediaFile, window []catalog.RecapEpisode) []listed {
 	served := in.Serves[f.ID]
-	var parts []string
+	var out []listed
 	for _, e := range window {
-		synopsis := synopsisOf(e)
-		if synopsis == "" || !slices.Contains(served, e.ContentID) {
+		// Asked first: a question's window is a whole series, and clipping copies.
+		if !slices.Contains(served, e.ContentID) {
 			continue
 		}
-		if len(served) > 1 {
-			synopsis = episodeLabel(e) + ": " + synopsis
+		if synopsis := oneLine(synopsisOf(e)); synopsis != "" {
+			out = append(out, listed{label: episodeLabel(e), synopsis: synopsis})
 		}
-		parts = append(parts, synopsis)
 	}
-	return oneLine(strings.Join(parts, " "))
+	return out
 }
 
 // usable reports whether f may be a source of a recap whose window holds the

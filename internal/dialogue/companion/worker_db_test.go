@@ -412,24 +412,30 @@ func TestARecapThatOutlivesOneLeaseIsNotTakenOverDB(t *testing.T) {
 // A change that is no change of destination, such as a rotated key, goes on.
 func TestARecapStopsBeforeSendingToAProviderTheAdminReplacedDB(t *testing.T) {
 	for _, tc := range []struct {
-		name    string
-		change  func(cfg llm.Config, next string) llm.Config
-		wantEnd string
+		name   string
+		change func(cfg llm.Config, next string) llm.Config
+		// answered is set when the old provider answers the first digest, so that
+		// the change meets the one waiting for its slot and not a retry.
+		answered bool
+		wantEnd  string
 	}{
-		{"another endpoint", func(c llm.Config, next string) llm.Config { c.BaseURL = next; return c }, ""},
-		{"another model", func(c llm.Config, _ string) llm.Config { c.ChatModel = "other-model"; return c }, ""},
-		{"another service tier", func(c llm.Config, _ string) llm.Config { c.ServiceTier = "priority"; return c }, ""},
-		{"another registered provider", func(c llm.Config, _ string) llm.Config { c.ProviderID = "other-provider"; return c }, ""},
+		{"another endpoint", func(c llm.Config, next string) llm.Config { c.BaseURL = next; return c }, false, ""},
+		{"another endpoint while a digest waits for its slot", func(c llm.Config, next string) llm.Config { c.BaseURL = next; return c }, true, ""},
+		{"another model", func(c llm.Config, _ string) llm.Config { c.ChatModel = "other-model"; return c }, false, ""},
+		{"another service tier", func(c llm.Config, _ string) llm.Config { c.ServiceTier = "priority"; return c }, false, ""},
+		{"another registered provider", func(c llm.Config, _ string) llm.Config { c.ProviderID = "other-provider"; return c }, false, ""},
 		{"another auth mode", func(c llm.Config, _ string) llm.Config {
 			c.AuthMode = llm.AuthModeChatGPT
 			c.ChatGPTTokenSource = func(context.Context) (func(context.Context) (string, error), error) { return nil, errors.New("unused") }
 			return c
-		}, ""},
-		{"a rotated key", func(c llm.Config, _ string) llm.Config { c.APIKey = "rotated"; return c }, "complete"},
+		}, false, ""},
+		{"a rotated key", func(c llm.Config, _ string) llm.Config { c.APIKey = "rotated"; return c }, false, "complete"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			f := newRecapFixture(t, "", "")
-			h := f.harness(t, "ready")
+			f := newRecapFixture(t, "", "", "")
+			h := f.harness(t, "ready", "ready")
+			// One slot, so the second digest waits for it while the first is being stopped.
+			h.svc.cfg.Slots = NewSlots(t.Context(), make(chan struct{}, 1))
 			next := newFakeProvider(t)
 
 			// The old provider fails its first request and, before answering,
@@ -438,8 +444,10 @@ func TestARecapStopsBeforeSendingToAProviderTheAdminReplacedDB(t *testing.T) {
 			old := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				if hits.Add(1) == 1 {
 					h.client.UpdateConfig(tc.change(h.client.Config(), next.url))
-					http.Error(w, "overloaded", http.StatusServiceUnavailable)
-					return
+					if !tc.answered {
+						http.Error(w, "overloaded", http.StatusServiceUnavailable)
+						return
+					}
 				}
 				h.provider.serve(w, r)
 			}))

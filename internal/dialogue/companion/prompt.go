@@ -143,10 +143,23 @@ func DigestPrompt(plan RecapPlan, fileID int, cues []dialogue.Cue) (Prompt, erro
 	if cut {
 		user += " " + cutMiddleNote
 	}
-	if src.Listing != "" {
-		user = "Description of this episode from its listing: " + src.Listing + "\n\n" + user
+	if len(src.Listing) > 0 {
+		user = "Description of this episode from its listing: " + digestListing(src.Listing) + "\n\n" + user
 	}
 	return Prompt{System: digestSystem, User: user + ":\n" + text, kind: digestPrompt, lines: lines}, nil
+}
+
+// digestListing is the listing on one line, each synopsis under its label when
+// the file holds several episodes.
+func digestListing(listing []listed) string {
+	if len(listing) == 1 {
+		return listing[0].synopsis
+	}
+	parts := make([]string, len(listing))
+	for i, l := range listing {
+		parts[i] = l.label + ": " + l.synopsis
+	}
+	return strings.Join(parts, " ")
 }
 
 // SoFarPrompt asks for the events of the part of the playing file that ended
@@ -168,8 +181,8 @@ func SoFarPrompt(plan RecapPlan, cues []dialogue.Cue) (Prompt, error) {
 }
 
 // CombinePrompt asks for the bullets of a "Previously on" or "Last season"
-// plan from the digests of its text sources, by file ID. An episode's synopsis
-// goes before its events, as background no bullet may cite. A source with no
+// plan from the digests of its text sources, by file ID. The synopses of the
+// episodes a source holds go before its events, as background no bullet may cite. A source with no
 // event falls back to its synopsis, which then is a fact.
 func CombinePrompt(plan RecapPlan, digests map[int][]DigestEvent) (Prompt, error) {
 	if plan.kind == KindSoFar {
@@ -184,8 +197,10 @@ func CombinePrompt(plan RecapPlan, digests map[int][]DigestEvent) (Prompt, error
 		if s.SynopsisOnly {
 			events = nil
 		}
-		if len(events) > 0 && s.Synopsis != "" {
-			fmt.Fprintf(&b, "%s description: %s\n", label, oneLine(s.Synopsis))
+		if len(events) > 0 {
+			for _, l := range s.Listing {
+				fmt.Fprintf(&b, "%s description: %s\n", l.label, l.synopsis)
+			}
 		}
 		for i, ev := range events {
 			ref := fmt.Sprintf("%s:e%d", label, i+1)

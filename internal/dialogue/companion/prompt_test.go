@@ -257,6 +257,23 @@ func TestSynopsesReachOnlyTheEarlierEpisodesPrompts(t *testing.T) {
 		}
 	}
 
+	shared, err := BuildPlan(twoEpisodeInput())
+	if err != nil {
+		t.Fatalf("BuildPlan: %v", err)
+	}
+	if digest, err = DigestPrompt(shared, 12, fixtureCues(10)); err != nil {
+		t.Fatalf("DigestPrompt: %v", err)
+	}
+	if combine, err = CombinePrompt(shared, map[int][]DigestEvent{12: {{Line: 1, Text: "An event."}}}); err != nil {
+		t.Fatalf("CombinePrompt: %v", err)
+	}
+	if !strings.Contains(digest.User, "S01E02: Synopsis 2. S01E03: Synopsis 3.") {
+		t.Errorf("the digest of a file of two episodes does not read both synopses:\n%s", digest.User)
+	}
+	if !strings.Contains(combine.User, "S01E02 description: Synopsis 2.\nS01E03 description: Synopsis 3.") {
+		t.Errorf("the combining prompt does not read both synopses of a file of two episodes:\n%s", combine.User)
+	}
+
 	in := fixtureInput()
 	in.Kind, in.At = KindSoFar, 10*time.Minute
 	plan, err := BuildPlan(in)

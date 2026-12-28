@@ -2,6 +2,7 @@ package companion
 
 import (
 	"fmt"
+	"slices"
 	"testing"
 	"time"
 
@@ -28,6 +29,15 @@ func fixtureInput() PlanInput {
 		}
 	}
 	in.Playing = in.Files[4]
+	return in
+}
+
+// twoEpisodeInput is fixtureInput with episodes 2 and 3 in one file, 12, which
+// the catalog lists once, under episode 2.
+func twoEpisodeInput() PlanInput {
+	in := fixtureInput()
+	in.Files = slices.Delete(in.Files, 2, 3)
+	in.Serves[12] = []string{"e2", "e3"}
 	return in
 }
 
@@ -134,23 +144,22 @@ func TestFingerprintProperty(t *testing.T) {
 		}
 	})
 
-	// A page of "Earlier episodes" can hold one of the two episodes of a file.
-	t.Run("a file of two episodes has one digest fingerprint wherever it is read", func(t *testing.T) {
-		in := fixtureInput()
-		in.Files[2].File = in.Files[1].File
-		in.Serves[12] = []string{"e2", "e3"}
-		plan, err := BuildPlan(in)
-		if err != nil {
-			t.Fatalf("BuildPlan: %v", err)
+	t.Run("a changed synopsis of the second episode a file holds", func(t *testing.T) {
+		digestOf := func(second string) string {
+			in := twoEpisodeInput()
+			in.Seasons.Current[2].Synopsis = second
+			plan, err := BuildPlan(in)
+			if err != nil {
+				t.Fatalf("BuildPlan: %v", err)
+			}
+			fp, err := plan.DigestFingerprint(12, fixtureDescriptors()[12])
+			if err != nil {
+				t.Fatalf("DigestFingerprint: %v", err)
+			}
+			return fp
 		}
-		whole, err := plan.DigestFingerprint(12, fixtureDescriptors()[12])
-		if err != nil {
-			t.Fatalf("DigestFingerprint: %v", err)
-		}
-		page := plan
-		page.sources = plan.sources[2:]
-		if part, err := page.DigestFingerprint(12, fixtureDescriptors()[12]); err != nil || part != whole {
-			t.Fatalf("the page that starts at the second episode has digest fingerprint %s, %v; want %s", part, err, whole)
+		if before, after := digestOf("Synopsis 3."), digestOf("Another synopsis."); before == after {
+			t.Fatalf("the digest fingerprint stays %s", before)
 		}
 	})
 
