@@ -76,23 +76,26 @@ func (b *BookEditions) bookCards(ctx context.Context, items []*models.MediaItem,
 	}
 	cards := make(map[string]*BookCardView, len(editions))
 	for bookID, of := range editions {
-		cards[bookID] = newBookCard(of, used)
+		cards[bookID] = newBookCard(of, used, access.BookFormat)
 	}
 	return cards
 }
 
-func newBookCard(editions []catalog.CardEdition, progress map[string]editionProgress) *BookCardView {
-	card := describeBook(editions, progress)
+func newBookCard(editions []catalog.CardEdition, progress map[string]editionProgress, format string) *BookCardView {
+	card := describeBook(editions, progress, format)
 	if slices.ContainsFunc(editions, func(edition catalog.CardEdition) bool { return progress[edition.ContentID].finished() }) {
 		return card.withoutProgress()
 	}
 	return card
 }
 
-func describeBook(editions []catalog.CardEdition, progress map[string]editionProgress) *BookCardView {
+// describeBook opens and describes an edition in format, for a list about one, when the
+// book has any. Such a card opens nothing while the format has no file.
+func describeBook(editions []catalog.CardEdition, progress map[string]editionProgress, format string) *BookCardView {
 	card := &BookCardView{}
 	uses := lastUses(progress)
-	if opened := catalog.OpenedEdition(editions, "", uses); opened != nil {
+	among := editionsInFormat(editions, format)
+	if opened := catalog.OpenedEdition(among, "", uses); opened != nil {
 		card.PlayContentID = opened.ContentID
 	}
 	for _, format := range []string{itemTypeAudiobook, itemTypeEbook} {
@@ -100,7 +103,7 @@ func describeBook(editions []catalog.CardEdition, progress map[string]editionPro
 			card.Formats = append(card.Formats, format)
 		}
 	}
-	edition := catalog.DescribedEdition(editions, uses)
+	edition := catalog.DescribedEdition(among, uses)
 	card.Format, card.DurationSeconds, card.PageCount = edition.Type, edition.DurationSeconds, edition.PageCount
 	card.ProgressRatio = progress[edition.ContentID].ratio()
 	if edition.Type == itemTypeAudiobook {
@@ -114,6 +117,16 @@ func describeBook(editions []catalog.CardEdition, progress map[string]editionPro
 		card.Audiobook = &BookCardAudiobook{ContentID: audiobook.ContentID, DurationSeconds: audiobook.DurationSeconds, ProgressRatio: progress[audiobook.ContentID].ratio()}
 	}
 	return card
+}
+
+// editionsInFormat are the editions that a card in a list of format is about: those in it,
+// or all without a format or when the book has none.
+func editionsInFormat(editions []catalog.CardEdition, format string) []catalog.CardEdition {
+	in := slices.DeleteFunc(slices.Clone(editions), func(edition catalog.CardEdition) bool { return edition.Type != format })
+	if len(in) == 0 {
+		return editions
+	}
+	return in
 }
 
 // applyBookCard fills a card that listItemUserStates already gave its state. A

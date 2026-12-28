@@ -26,7 +26,9 @@ const (
 // itemResolver maps a document's content ids to this server's catalog. A
 // content id this catalog holds is the same item (content ids are
 // deterministic). One that a book of this server gave up is that book, under
-// the id it has now, also when another book has taken the old one. Any other is
+// the id it has now, also when another book has taken the old one. An audiobook
+// or ebook that merged into another is that one when it is the only one of its kind
+// in the book, and else the book, which no progress or play is written on. Any other is
 // matched by the provider ids the document recorded, through the history import
 // matcher. Items it cannot map are recorded by title for the report.
 type itemResolver struct {
@@ -99,6 +101,15 @@ func (r *itemResolver) matchMoved(ctx context.Context, q queryer, moved map[stri
 	if len(moved) == 0 {
 		return nil
 	}
+	var ids, books, kinds []string
+	for id, now := range moved {
+		ids, books, kinds = append(ids, id), append(books, now), append(kinds, r.refs[id].Kind)
+	}
+	editions, err := catalog.OnlyEditions(ctx, q, ids, books, kinds)
+	if err != nil {
+		return err
+	}
+	maps.Copy(moved, editions)
 	here, err := r.held(ctx, q, slices.Collect(maps.Values(moved)))
 	if err != nil {
 		return err

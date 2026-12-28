@@ -27,7 +27,7 @@ type BookCardAudiobook struct {
 // BookCardMembers are what the card and the page of a book both have.
 type BookCardMembers struct {
 	Formats         []string `json:"formats" enum:"audiobook,ebook" doc:"The formats of the editions the viewer may see, audiobook first" example:"[\"audiobook\",\"ebook\"]"`
-	Format          string   `json:"format" enum:"audiobook,ebook" doc:"Format of the edition play_content_id names: the one the profile used last, otherwise an audiobook before an ebook. duration_seconds, page_count, and progress_ratio describe that edition" example:"audiobook"`
+	Format          string   `json:"format" enum:"audiobook,ebook" doc:"Format of the edition this card describes: the one the profile used last, otherwise an audiobook before an ebook. In a single-format list (type or format set to audiobook or ebook), this is an edition of that format. play_content_id names that edition when it has a file (and is omitted otherwise), and duration_seconds, page_count, and progress_ratio describe it" example:"audiobook"`
 	DurationSeconds int      `json:"duration_seconds,omitempty" doc:"An audiobook's length. Absent when unknown" example:"37440"`
 	PageCount       int      `json:"page_count,omitempty" doc:"An ebook's page count. Absent when unknown" example:"307"`
 	ProgressRatio   *float64 `json:"progress_ratio,omitempty" minimum:"0" maximum:"1" doc:"How far the profile is into that edition. Absent unless it is in progress, and always absent when the book is finished in any edition" example:"0.42"`

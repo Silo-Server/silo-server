@@ -536,6 +536,7 @@ func (r *CatalogResolver) resolveSectionSource(ctx context.Context, req CatalogR
 	if err != nil {
 		return nil, err
 	}
+	access = access.InBookFormat(req.Query.MediaScope)
 
 	switch section.SectionType {
 	case "collection":

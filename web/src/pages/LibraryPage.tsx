@@ -1,9 +1,10 @@
 import { startTransition, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useParams, useSearchParams } from "react-router";
-import type { QueryDefinition } from "@/api/types";
+import type { BookFormat, QueryDefinition } from "@/api/types";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent } from "@/components/ui/tabs";
 import { Skeleton } from "@/components/ui/skeleton";
+import BookFormatSwitch from "@/components/BookFormatSwitch";
 import LibraryHeader from "@/components/LibraryHeader";
 import PageUnavailable from "@/components/PageUnavailable";
 import ViewTransitionLink from "@/components/ViewTransitionLink";
@@ -12,7 +13,8 @@ import { useLibraryLayout } from "@/hooks/queries/sections";
 import { useStartShuffle } from "@/hooks/queries/shuffles";
 import { useDocumentTitle } from "@/hooks/useDocumentTitle";
 import { useT } from "@/i18n";
-import { libraryPageKind } from "@/lib/bookFormats";
+import { isBooksLibraryType, libraryPageKind } from "@/lib/bookFormats";
+import { withoutNarratorRules } from "@/lib/narratorRules";
 import LibraryRecommended from "./LibraryRecommended";
 import LibraryBrowse from "./LibraryBrowse";
 import LibraryCollections from "./LibraryCollections";
@@ -24,10 +26,12 @@ import {
   applySavedLibraryPageSearchParams,
   hasLibraryPageSearchParams,
   isShuffleLibraryType,
+  libraryBookFormat,
   parseLibraryPageState,
   serializeLibraryPageSearchParams,
   updateLibraryPageSearchParams,
   type LibraryBrowseType,
+  type LibraryPageState,
 } from "./libraryPageSearchParams";
 
 const LIBRARY_SAVE_RETRY_DELAYS_MS = [2_000, 5_000] as const;
@@ -159,9 +163,15 @@ export default function LibraryPage() {
       return;
     }
 
-    const nextSearchParams = applySavedLibraryPageSearchParams(
+    const restored = applySavedLibraryPageSearchParams(
       searchParams,
       rememberLibraryPageState ? (savedLibrarySearch ?? "") : "",
+    );
+    // As this version writes it: the page waits to see this very address before it saves.
+    const nextSearchParams = updateLibraryPageSearchParams(
+      restored,
+      parseLibraryPageState(restored, libraryType),
+      libraryType,
     );
     const hydratedSearch = serializeLibraryPageSearchParams(nextSearchParams);
     const nextHydratedLibrarySearch: HydratedLibrarySearch = {
@@ -374,47 +384,49 @@ export default function LibraryPage() {
     shouldApplySavedLibrarySearch,
   ]);
 
-  const handleTabChange = (value: string) => {
-    const nextSearchParams = updateLibraryPageSearchParams(
-      searchParams,
-      {
-        activeTab:
-          value === "library" ? "library" : value === "collections" ? "collections" : "recommended",
-        browseType,
-        queryDefinition,
-      },
-      libraryType,
+  const choose = (change: Partial<LibraryPageState>) => {
+    // A choice can empty the address, as Home does. That is no fresh visit, which would
+    // bring the saved one back.
+    setSavedStateHydratedKey(libraryPageStateKey);
+    setSearchParams(
+      updateLibraryPageSearchParams(
+        searchParams,
+        { activeTab, browseType, queryDefinition, ...change },
+        libraryType,
+      ),
     );
-    setSearchParams(nextSearchParams);
   };
 
-  const handleQueryDefinitionChange = (nextQueryDefinition: QueryDefinition) => {
-    const nextSearchParams = updateLibraryPageSearchParams(
-      searchParams,
-      {
-        activeTab: "library",
-        browseType,
-        queryDefinition: nextQueryDefinition,
+  const handleTabChange = (value: string) => {
+    choose({
+      activeTab: value === "library" || value === "collections" ? value : "recommended",
+    });
+  };
+
+  const handleQueryDefinitionChange = (next: QueryDefinition) => {
+    choose({ activeTab: "library", queryDefinition: next });
+  };
+
+  const handleFormatChange = (format: BookFormat | undefined) => {
+    const { groups } = queryDefinition;
+    choose({
+      queryDefinition: {
+        ...queryDefinition,
+        media_scope: format ?? "book",
+        groups: format === "ebook" ? withoutNarratorRules(groups) : groups,
       },
-      libraryType,
-    );
-    setSearchParams(nextSearchParams);
+    });
   };
 
   const handleBrowseTypeChange = (
     nextBrowseType: LibraryBrowseType,
-    nextQueryDefinition?: QueryDefinition,
+    nextQueryDefinition: QueryDefinition = queryDefinition,
   ) => {
-    const nextSearchParams = updateLibraryPageSearchParams(
-      searchParams,
-      {
-        activeTab: "library",
-        browseType: nextBrowseType,
-        queryDefinition: nextQueryDefinition ?? queryDefinition,
-      },
-      libraryType,
-    );
-    setSearchParams(nextSearchParams);
+    choose({
+      activeTab: "library",
+      browseType: nextBrowseType,
+      queryDefinition: nextQueryDefinition,
+    });
   };
 
   if (isLoading || shouldWaitForSavedLibrarySearch || shouldApplySavedLibrarySearch) {
@@ -456,6 +468,13 @@ export default function LibraryPage() {
   // Without it, overlay styling (white text, no backdrop) would be illegible
   // against the normal page background — especially on light themes.
   const useOverlay = isRecommended && hasRenderedHero;
+  // A library with one format has nothing to choose, and collections hold what they hold.
+  const choosesFormat = isBooksLibraryType(libraryType) && activeTab !== "collections";
+  const bookFormat = libraryBookFormat(libraryType, queryDefinition.media_scope);
+  const formatSwitch = (className: string) =>
+    choosesFormat ? (
+      <BookFormatSwitch value={bookFormat} onChange={handleFormatChange} className={className} />
+    ) : undefined;
 
   return (
     <div className="relative">
@@ -474,11 +493,18 @@ export default function LibraryPage() {
               : undefined
           }
           shuffleDisabled={isStartingShuffle}
+          controls={formatSwitch("me-3 hidden lg:inline-flex")}
         />
+        {/* The header of a narrow screen has no room beside its tabs. */}
+        {choosesFormat ? (
+          <div className="px-4 pt-4 sm:px-6 lg:hidden">{formatSwitch("inline-flex")}</div>
+        ) : null}
         <TabsContent value="recommended" className="mt-0">
           <LibraryRecommended
             libraryId={id}
             libraryType={libraryType}
+            bookFormat={bookFormat}
+            onShowAllFormats={() => handleFormatChange(undefined)}
             onHeroStateChange={handleHeroStateChange}
           />
         </TabsContent>

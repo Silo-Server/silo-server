@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { Tabs as TabsPrimitive } from "radix-ui";
 import { Shuffle } from "lucide-react";
 import { edgeMask, useScrollStrip } from "@/hooks/useScrollStrip";
@@ -25,6 +25,8 @@ interface LibraryHeaderProps {
   /** Starts a shuffle of the whole library; omitted where nothing can shuffle. */
   onShuffle?: () => void;
   shuffleDisabled?: boolean;
+  /** Shown before the tabs, such as a books library's format switch. */
+  controls?: ReactNode;
 }
 
 const DEFAULT_TABS: readonly LibraryTab[] = ["recommended", "library", "collections"];
@@ -55,6 +57,7 @@ export default function LibraryHeader({
   availableTabs = DEFAULT_TABS,
   onShuffle,
   shuffleDisabled = false,
+  controls,
 }: LibraryHeaderProps) {
   const t = useT();
   const tabLabels =
@@ -121,6 +124,7 @@ export default function LibraryHeader({
         </p>
       </div>
       <div data-nav-group="toolbar" className="flex min-w-0 items-center gap-2">
+        {controls}
         {onShuffle && (
           // Drawn as a one-button tab bar so it matches the tabs beside it.
           <div className="marquee-tab-bar shrink-0">

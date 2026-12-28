@@ -1857,6 +1857,14 @@ func fixtureCases() []fixtureCase {
 			scenario: "An acting administrator dismisses the Server Wrapped invitation.",
 			method:   http.MethodPost, path: "/api/v2/admin/insights/wrapped/invitation", headers: actingRequestAdmin, body: `{"year":2026,"tz":"UTC","action":"dismiss"}`,
 			status: http.StatusOK, assertHeaders: []string{"Content-Type", "Cache-Control"}, schema: "#/components/schemas/WrappedInvitation"},
+		fixtureCase{name: "get_library_books_home_ok", operationID: "getLibraryBooksHome",
+			scenario: "The home page of a books library for a profile that is listening to the second book of a series.",
+			method:   http.MethodGet, path: "/api/v2/library/1/books-home?tz=Europe%2FBerlin", headers: with(bearer(memberToken), "X-Profile-Id", "p-owner"),
+			status: http.StatusOK, assertHeaders: []string{"Content-Type", "Cache-Control"}, schema: "#/components/schemas/BooksHome"},
+		fixtureCase{name: "get_library_books_home_unknown_time_zone", operationID: "getLibraryBooksHome",
+			scenario: "A time zone that does not exist.",
+			method:   http.MethodGet, path: "/api/v2/library/1/books-home?tz=Mars", headers: with(bearer(memberToken), "X-Profile-Id", "p-owner"),
+			status: http.StatusUnprocessableEntity, assertHeaders: []string{"Content-Type", "Cache-Control"}, schema: problem},
 	)
 	return cases
 }

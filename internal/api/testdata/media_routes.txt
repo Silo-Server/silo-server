@@ -1042,6 +1042,7 @@ POST /api/v2/library-jobs/{job_id}/cancel	non-media
 GET /api/v2/library-playback-prefs	non-media
 DELETE /api/v2/library-playback-prefs/{library_id}	non-media
 PATCH /api/v2/library-playback-prefs/{library_id}	non-media
+GET /api/v2/library/{id}/books-home	non-media
 GET /api/v2/library/{id}/collections	non-media
 GET /api/v2/library/{id}/collections/{collection_id}/items	non-media
 GET /api/v2/library/{id}/layout	non-media
@@ -2449,6 +2450,7 @@ POST /api/v2/library-jobs/{job_id}/cancel	non-media
 GET /api/v2/library-playback-prefs	non-media
 DELETE /api/v2/library-playback-prefs/{library_id}	non-media
 PATCH /api/v2/library-playback-prefs/{library_id}	non-media
+GET /api/v2/library/{id}/books-home	non-media
 GET /api/v2/library/{id}/collections	non-media
 GET /api/v2/library/{id}/collections/{collection_id}/items	non-media
 GET /api/v2/library/{id}/layout	non-media

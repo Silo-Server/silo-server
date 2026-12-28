@@ -624,6 +624,7 @@ export const v2Operations = {
   "GET /api/v2/libraries/{id}/providers": "getLibraryProviders",
   "GET /api/v2/library-jobs/{job_id}": "getLibraryJob",
   "GET /api/v2/library-playback-prefs": "listLibraryPlaybackPreferences",
+  "GET /api/v2/library/{id}/books-home": "getLibraryBooksHome",
   "GET /api/v2/library/{id}/collections": "getLibraryCollections",
   "GET /api/v2/library/{id}/collections/{collection_id}/items": "getLibraryCollectionItems",
   "GET /api/v2/library/{id}/layout": "getLibraryLayout",

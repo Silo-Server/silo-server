@@ -555,8 +555,10 @@ A book's card describes the edition chosen by `catalog.PlayEdition`
 that edition. The card carries the book's formats along with that edition's
 format, length or page count, and progress (omitting progress when the book is
 finished). Only editions the viewer may see count, and on a library page only
-those in that library. Loading a page of cards takes one query for editions and
-one for their progress.
+those in that library. In a single-format list, the card describes and opens
+that format's edition while still listing both formats; without a format filter,
+it describes the edition used last. Loading a page of cards takes one query for
+editions and one for their progress.
 
 Rows, recommendations, personal lists, history, and collections pass each
 finished page through `BookEditions.shownTo`, which calls `ShowBooksTo`. Any

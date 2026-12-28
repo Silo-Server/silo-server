@@ -3,6 +3,7 @@ package catalog
 import (
 	"errors"
 	"fmt"
+	"maps"
 	"net/url"
 	"regexp"
 	"slices"
@@ -136,6 +137,12 @@ func ParseCatalogRequest(values url.Values) (CatalogRequest, error) {
 				return CatalogRequest{}, fmt.Errorf("library_id is required for library sections")
 			}
 			req.LibraryID = libraryID
+		}
+		// A row can be read in the format that its library's page shows.
+		if format := parseCatalogMediaScope(values.Get("type")); slices.Contains(editionItemTypes, format) {
+			req.Query.MediaScope = format
+			values = maps.Clone(values)
+			values.Del("type")
 		}
 		if hasCatalogOverlayParams(values, scope == "library") {
 			return CatalogRequest{}, fmt.Errorf("source %q does not allow overlay params", req.Source)

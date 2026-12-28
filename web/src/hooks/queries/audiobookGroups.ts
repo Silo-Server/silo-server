@@ -1,6 +1,6 @@
 import { useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
 
-import type { AudiobookGroup } from "@/api/types";
+import type { AudiobookGroup, BookFormat } from "@/api/types";
 import { v2 } from "@/api/v2/request";
 import { catalogKeys } from "./keys";
 
@@ -25,13 +25,14 @@ export async function fetchAudiobookGroupsPage(
   cursor: string,
   includeTotal: boolean,
   searchPrefix: string,
-  options?: Pick<RequestInit, "signal">,
+  options?: Pick<RequestInit, "signal"> & { format?: BookFormat },
 ): Promise<AudiobookGroupsPage> {
   const trimmedSearch = searchPrefix.trim();
   const page = await v2("GET /api/v2/catalog/book-groups", {
     query: {
       library_id: String(libraryId),
       group_by: groupBy,
+      type: options?.format,
       sort,
       limit: GROUPS_PAGE_SIZE,
       cursor: cursor || undefined,
@@ -54,15 +55,17 @@ export function useAudiobookGroups(
   groupBy: AudiobookGroupBy,
   sort: AudiobookGroupSort,
   searchPrefix = "",
+  format?: BookFormat,
 ) {
   const search = searchPrefix.trim();
   const client = useQueryClient();
-  const queryKey = catalogKeys.audiobookGroups(libraryId, groupBy, sort, search);
+  const queryKey = catalogKeys.audiobookGroups(libraryId, groupBy, sort, search, format);
   const query = useInfiniteQuery({
     queryKey,
     queryFn: ({ pageParam, signal }: { pageParam: string; signal: AbortSignal }) =>
       fetchAudiobookGroupsPage(libraryId, groupBy, sort, pageParam, pageParam === "", search, {
         signal,
+        format,
       }),
     initialPageParam: "",
     getNextPageParam: (lastPage) =>

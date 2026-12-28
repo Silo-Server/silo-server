@@ -74,6 +74,7 @@ const MEDIA_TYPES: ReadonlyArray<{ value: string; label: MessageKey }> = [
   { value: "series", label: "web.home.addRow.params.mediaShows" },
   { value: "book", label: "web.home.addRow.params.mediaBooks" },
   { value: "audiobook", label: "web.home.addRow.params.mediaAudiobooks" },
+  { value: "ebook", label: "web.catalog.mediaType.ebooks" },
 ];
 
 // "default" keeps the list's stored order: provider sync order, newest added first.

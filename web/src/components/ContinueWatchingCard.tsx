@@ -27,7 +27,12 @@ import {
 } from "@/lib/mediaNavigation";
 import { type EpisodeSpoilerPrefs, useEpisodeSpoilerPrefs } from "@/hooks/useEpisodeSpoilerPrefs";
 import { useUICustomization } from "@/hooks/useUICustomization";
-import { carouselCardWidthClasses, WIDE_CAROUSEL_CARD_WIDTH_CLASSES } from "@/lib/uiCustomization";
+import { hasSquareCover } from "@/lib/books";
+import {
+  carouselCardWidthClasses,
+  squareCarouselCardWidthClasses,
+  WIDE_CAROUSEL_CARD_WIDTH_CLASSES,
+} from "@/lib/uiCustomization";
 import CardPlayOverlay from "@/components/CardPlayOverlay";
 import type { CardQuickActionMode } from "@/lib/cardQuickActions";
 import { isEpisodeStill, isEpisodeUnwatched, SPOILER_IMAGE_CLASS } from "@/lib/episodeSpoilers";
@@ -270,12 +275,18 @@ function ContinueWatchingCardView({ spoilerPrefs, ...props }: ContinueWatchingCa
   const variant = props.variant ?? "wide";
   const isPoster = variant === "poster";
   const playableContentId = card.contentId ?? "";
-  const containerWidth = isPoster
-    ? carouselCardWidthClasses(cardPresentation.poster_size)
-    : WIDE_CAROUSEL_CARD_WIDTH_CLASSES;
-  const imageAspect = isPoster ? "aspect-[2/3]" : "aspect-video";
   const isBook = card.type === "audiobook" || (card.type === "ebook" && !isMangaChapter);
-  const Image = isPoster && isBook ? BookCoverImage : "img";
+  const isSquare =
+    isPoster && isBook && "sectionItem" in props && hasSquareCover(props.sectionItem!);
+  let containerWidth = WIDE_CAROUSEL_CARD_WIDTH_CLASSES;
+  let imageAspect = "aspect-video";
+  if (isSquare) {
+    containerWidth = squareCarouselCardWidthClasses(cardPresentation.poster_size);
+    imageAspect = "aspect-square";
+  } else if (isPoster) {
+    containerWidth = carouselCardWidthClasses(cardPresentation.poster_size);
+    imageAspect = "aspect-[2/3]";
+  }
   const isSectionEpisode = "sectionItem" in props && props.sectionItem?.type === "episode";
   // Episode detail uses poster_url for its still; section cards prefer the backdrop.
   const preferPoster = isPoster || (!isSectionEpisode && card.type === "episode");
@@ -293,6 +304,18 @@ function ContinueWatchingCardView({ spoilerPrefs, ...props }: ContinueWatchingCa
       position_seconds: card.positionSeconds,
     });
 
+  const imageProps = {
+    src: imageSrc,
+    alt: heading,
+    className: cn(
+      "h-full w-full object-cover transition-transform duration-300",
+      hideImage ? SPOILER_IMAGE_CLASS : "group-hover/media:scale-105",
+    ),
+    loading: props.priority ? "eager" : "lazy",
+    fetchPriority: props.priority ? "high" : undefined,
+    decoding: "async",
+  } as const;
+
   return (
     <div ref={cardRef} className={`media-card-longpress group/card ${containerWidth}`}>
       <div className="group/media relative">
@@ -304,17 +327,11 @@ function ContinueWatchingCardView({ spoilerPrefs, ...props }: ContinueWatchingCa
         >
           <div className={`media-card-image relative ${imageAspect} overflow-hidden rounded-xl`}>
             {imageSrc ? (
-              <Image
-                src={imageSrc}
-                alt={heading}
-                className={cn(
-                  "h-full w-full object-cover transition-transform duration-300",
-                  hideImage ? SPOILER_IMAGE_CLASS : "group-hover/media:scale-105",
-                )}
-                loading={props.priority ? "eager" : "lazy"}
-                fetchPriority={props.priority ? "high" : undefined}
-                decoding="async"
-              />
+              isPoster && isBook ? (
+                <BookCoverImage {...imageProps} square={isSquare} />
+              ) : (
+                <img {...imageProps} />
+              )
             ) : (
               <div className="text-muted-foreground bg-surface flex h-full w-full items-center justify-center text-sm">
                 {t("web.home.continueWatching.noImage")}

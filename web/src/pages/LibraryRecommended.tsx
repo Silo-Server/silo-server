@@ -4,7 +4,8 @@ import { useSectionTitle } from "@/lib/sectionTitle";
 import { useQueryClient } from "@tanstack/react-query";
 import { Link } from "react-router";
 import { LayoutDashboard } from "lucide-react";
-import type { HomeSectionItemsResponse, ResolvedSection } from "@/api/types";
+import type { BookFormat, HomeSectionItemsResponse, ResolvedSection } from "@/api/types";
+import { useBooksHome } from "@/hooks/queries/booksHome";
 import { useLibraryHasItems } from "@/hooks/queries/catalog";
 import { useLibraryCollectionItems } from "@/hooks/queries/libraryCollections";
 import { fetchLibrarySectionItems, useLibraryLayout } from "@/hooks/queries/sections";
@@ -15,20 +16,21 @@ import ItemCard from "@/components/ItemCard";
 import { useOverlayPrefs } from "@/hooks/useOverlayPrefs";
 import HeroBanner from "@/components/HeroBanner";
 import LibraryEmptyState from "@/components/LibraryEmptyState";
+import NoMatchingItems from "@/components/NoMatchingItems";
 import { loadErrorDescription } from "@/components/loadErrorDescription";
 import PageUnavailable from "@/components/PageUnavailable";
 import RefreshFailedNotice from "@/components/RefreshFailedNotice";
-import NowListeningHero from "@/components/NowListeningHero";
 import SectionRow from "@/components/SectionRow";
 import { Skeleton } from "@/components/ui/skeleton";
-import { isBooksLibraryType } from "@/lib/bookFormats";
+import { isBooksPageKind } from "@/lib/bookFormats";
 import { HERO_BANNER_SIZE_TALL } from "@/lib/design-system";
+import { cn } from "@/lib/utils";
 import { sectionKeys } from "@/hooks/queries/keys";
 import { planNextHomeSectionBatch } from "./homeSectionQueue";
 import { buildHomeSectionViewModel, type HomeSectionSlot } from "./homeSectionState";
+import BooksHome from "./booksHome/BooksHome";
 import { collectCachedHomeSections } from "./homeSectionCache";
 import { useDedupedSections } from "./sectionDedupe";
-import { isAudiobookLibraryType } from "./libraryPageSearchParams";
 import { useUICustomization } from "@/hooks/useUICustomization";
 import { carouselCardWidthClasses } from "@/lib/uiCustomization";
 import { useHoldCatalogRefreshWhile, useSectionRefreshSignal } from "./homeSurfaceRefresh";
@@ -39,6 +41,9 @@ interface LibraryRecommendedProps {
   libraryId: number;
   /** The library's libraryPageKind ("movies", "series", "books", ...); drives the hero style. */
   libraryType?: string;
+  /** The one format that the page of a books library shows, or both. */
+  bookFormat?: BookFormat;
+  onShowAllFormats?: () => void;
   /**
    * Reports whether the page is currently rendering a hero banner (i.e. a
    * featured section resolved with items). Parent uses this to decide whether
@@ -47,12 +52,17 @@ interface LibraryRecommendedProps {
   onHeroStateChange?: (hasRenderedHero: boolean) => void;
 }
 
+/** The rows of a books library whose books its BooksHome shows. */
+const BOOKS_HOME_SECTIONS: ReadonlySet<string> = new Set(["continue_watching", "next_in_series"]);
+
 const SECTION_STALE_TIME = 5 * 60 * 1000;
 const MAX_CONCURRENT_SECTION_REQUESTS = 4;
 
 export default function LibraryRecommended({
   libraryId,
   libraryType = "",
+  bookFormat,
+  onShowAllFormats,
   onHeroStateChange,
 }: LibraryRecommendedProps) {
   const t = useT();
@@ -78,7 +88,18 @@ export default function LibraryRecommended({
   // back into the generation that started it.
   const loadGenerationRef = useRef(0);
 
-  const layout = useMemo(() => data?.sections ?? [], [data?.sections]);
+  const isBooks = isBooksPageKind(libraryType);
+  const booksHome = useBooksHome(libraryId, bookFormat, isBooks);
+  const nextInSeries = data?.sections.find(({ section_type }) => section_type === "next_in_series");
+  // A server without this read, or one that fails it, still has the rows that it replaces.
+  const showsBooksRows = isBooks && booksHome.isError && !booksHome.data;
+  const layout = useMemo(() => {
+    const sections = data?.sections ?? [];
+    if (!isBooks) return sections;
+    // Books have no backdrops for the hero that a featured row would be.
+    if (showsBooksRows) return sections.map((section) => ({ ...section, featured: false }));
+    return sections.filter(({ section_type }) => !BOOKS_HOME_SECTIONS.has(section_type));
+  }, [data?.sections, isBooks, showsBooksRows]);
   const layoutResetKey = layout
     .map(
       (section) =>
@@ -91,7 +112,7 @@ export default function LibraryRecommended({
     setLoadedSections(
       collectCachedHomeSections(layout, (sectionId) =>
         queryClient.getQueryData<HomeSectionItemsResponse>(
-          sectionKeys.libraryItems(libraryId, sectionId),
+          sectionKeys.libraryItems(libraryId, sectionId, bookFormat),
         ),
       ),
     );
@@ -106,11 +127,11 @@ export default function LibraryRecommended({
       loadGenerationRef.current += 1;
       activeIds.forEach((sectionId) => {
         void queryClient.cancelQueries({
-          queryKey: sectionKeys.libraryItems(libraryId, sectionId),
+          queryKey: sectionKeys.libraryItems(libraryId, sectionId, bookFormat),
         });
       });
     };
-  }, [libraryId, layout, layoutResetKey, queryClient, sectionRefreshSignal]);
+  }, [bookFormat, libraryId, layout, layoutResetKey, queryClient, sectionRefreshSignal]);
 
   useEffect(() => {
     if (layout.length === 0) return;
@@ -135,9 +156,14 @@ export default function LibraryRecommended({
       const featured = layout.some((section) => section.id === sectionId && section.featured);
       void queryClient
         .fetchQuery<HomeSectionItemsResponse>({
-          queryKey: sectionKeys.libraryItems(libraryId, sectionId),
+          queryKey: sectionKeys.libraryItems(libraryId, sectionId, bookFormat),
           queryFn: ({ signal }) =>
-            fetchLibrarySectionItems(libraryId, sectionId, { signal, featured }),
+            fetchLibrarySectionItems(libraryId, sectionId, {
+              signal,
+              featured,
+              books: isBooks,
+              format: bookFormat,
+            }),
           staleTime: SECTION_STALE_TIME,
         })
         .then((response) => {
@@ -185,7 +211,7 @@ export default function LibraryRecommended({
           });
         });
     });
-  }, [completedIds, inFlightIds, layout, libraryId, queryClient]);
+  }, [bookFormat, completedIds, inFlightIds, isBooks, layout, libraryId, queryClient]);
   useHoldCatalogRefreshWhile(isLoading || layout.some(({ id }) => !completedIds.has(id)));
 
   const visibleSections = useDedupedSections(layout, loadedSections);
@@ -212,6 +238,7 @@ export default function LibraryRecommended({
   const sectionsSettledEmpty =
     !isLoading &&
     !layoutUnavailable &&
+    !(isBooks && (booksHome.isPending || booksHomeShows(booksHome.data))) &&
     (viewModel.hero === null || viewModel.hero.state === "empty") &&
     viewModel.rows.every((slot) => slot.state === "empty");
   const { data: libraryHasItems } = useLibraryHasItems(libraryId, {
@@ -224,7 +251,7 @@ export default function LibraryRecommended({
   const refreshSection = (sectionId: string) => {
     void queryClient
       .invalidateQueries({
-        queryKey: sectionKeys.libraryItems(libraryId, sectionId),
+        queryKey: sectionKeys.libraryItems(libraryId, sectionId, bookFormat),
         refetchType: "none",
       })
       .then(() =>
@@ -238,7 +265,9 @@ export default function LibraryRecommended({
   };
 
   const retrySection = (sectionId: string) => {
-    queryClient.removeQueries({ queryKey: sectionKeys.libraryItems(libraryId, sectionId) });
+    queryClient.removeQueries({
+      queryKey: sectionKeys.libraryItems(libraryId, sectionId, bookFormat),
+    });
     setFailedIds((prev) => {
       if (!prev.has(sectionId)) return prev;
       const next = new Set(prev);
@@ -280,7 +309,26 @@ export default function LibraryRecommended({
 
   return (
     <div className="space-y-10 sm:space-y-12">
-      {renderHeroSlot(t, viewModel.hero, retrySection, refreshSection, libraryId, libraryType)}
+      {renderHeroSlot(t, viewModel.hero, retrySection, refreshSection, libraryId)}
+      {booksHome.data ? (
+        // Until the chosen format is there, the last one holds the place, and does nothing.
+        <div
+          inert={booksHome.isPlaceholderData}
+          className={cn("transition-opacity", booksHome.isPlaceholderData && "opacity-40")}
+        >
+          <BooksHome
+            home={booksHome.data}
+            libraryId={libraryId}
+            seriesTitle={nextInSeries ? sectionTitle(nextInSeries) : ""}
+            format={bookFormat}
+          />
+        </div>
+      ) : null}
+      {isBooks && booksHome.isPending ? (
+        <div className="px-4 pt-4 sm:px-6 lg:px-10 xl:px-12">
+          <Skeleton className="h-96 w-full rounded-3xl" />
+        </div>
+      ) : null}
       {/* A layout refetch (after playback, a library change, a reconnect)
           failed: the cached layout stays, and the layout can be retried. */}
       {isError ? (
@@ -292,6 +340,9 @@ export default function LibraryRecommended({
             retrying={layoutFetching}
           />
         </div>
+      ) : null}
+      {bookFormat && sectionsSettledEmpty && libraryHasItems ? (
+        <NoMatchingItems onClearFilters={onShowAllFormats} />
       ) : null}
       {layout.length === 0 && libraryHasItems ? (
         <div className="px-4 py-4 sm:px-6 sm:py-6 lg:px-10 xl:px-12">
@@ -308,6 +359,7 @@ export default function LibraryRecommended({
               key={slot.layout.id}
               section={slot.section}
               libraryId={libraryId}
+              bookFormat={bookFormat}
               pinLabel={slot.layout.title}
             />
           );
@@ -330,26 +382,25 @@ export default function LibraryRecommended({
   );
 }
 
+function booksHomeShows(home: ReturnType<typeof useBooksHome>["data"]): boolean {
+  return (
+    home !== undefined &&
+    (home.suggested !== undefined ||
+      home.inProgress.length + home.nextInSeries.length + home.watchlist.length > 0 ||
+      home.finished.items.length > 0)
+  );
+}
+
 function renderHeroSlot(
   t: Translate,
   hero: HomeSectionSlot | null,
   retrySection: (sectionId: string) => void,
   refreshSection: (sectionId: string) => void,
   libraryId: number,
-  libraryType: string,
 ) {
   if (!hero) return null;
 
   if (hero.state === "ready" && hero.section) {
-    // Libraries with audiobooks feature their continue-listening section, rendered
-    // as a resume deck — square covers have no backdrop to feed the cinematic
-    // carousel hero.
-    if (
-      (isAudiobookLibraryType(libraryType) || isBooksLibraryType(libraryType)) &&
-      hero.section.section_type === "continue_watching"
-    ) {
-      return <NowListeningHero section={hero.section} libraryId={libraryId} />;
-    }
     return (
       <HeroBanner
         items={hero.section.items}

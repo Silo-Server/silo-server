@@ -431,6 +431,10 @@ func importProgress(ctx context.Context, tx pgx.Tx, target userdata.Target, entr
 			newest[local] = e
 		}
 	}
+	order, err := withoutBooks(ctx, tx, order, func(local string) string { return local }, res)
+	if err != nil {
+		return err
+	}
 	for start := 0; start < len(order); start += importBatch {
 		chunk := order[start:min(start+importBatch, len(order))]
 		n := len(chunk)
@@ -487,6 +491,29 @@ func importProgress(ctx context.Context, tx pgx.Tx, target userdata.Target, entr
 	return nil
 }
 
+// withoutBooks leaves out the entries whose item is a book. A book has no files, so
+// nothing plays or continues there: its editions do.
+func withoutBooks[E any](ctx context.Context, tx pgx.Tx, entries []E, item func(E) string, res *userdata.Result) ([]E, error) {
+	ids := make([]string, len(entries))
+	for i, e := range entries {
+		ids[i] = item(e)
+	}
+	rows, err := tx.Query(ctx, `SELECT content_id FROM media_items WHERE content_id = ANY($1::text[]) AND type = 'book'`, ids)
+	if err != nil {
+		return nil, fmt.Errorf("finding the books of a restore: %w", err)
+	}
+	books, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		return nil, fmt.Errorf("finding the books of a restore: %w", err)
+	}
+	if len(books) == 0 {
+		return entries, nil
+	}
+	kept := slices.DeleteFunc(entries, func(e E) bool { return slices.Contains(books, item(e)) })
+	res.LeftOut += len(ids) - len(kept)
+	return kept, nil
+}
+
 // importedPlay is a play resolved to an item here.
 type importedPlay struct {
 	item string
@@ -528,6 +555,10 @@ func importPlays(ctx context.Context, tx pgx.Tx, target userdata.Target, entries
 		}
 		seen[key] = true
 		plays = append(plays, importedPlay{item: local, at: watchedAt, e: e})
+	}
+	plays, err := withoutBooks(ctx, tx, plays, func(p importedPlay) string { return p.item }, res)
+	if err != nil {
+		return err
 	}
 	if len(plays) > maxImportedPlays {
 		// Newest first; within a second a completed play outranks a partial

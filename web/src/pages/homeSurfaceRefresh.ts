@@ -2,7 +2,11 @@ import { useEffect } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import type { QueryClient } from "@tanstack/react-query";
 import { mediaSurfaceKeys, sectionKeys } from "@/hooks/queries/keys";
-import { activeSectionQueryMatchesLibrary, isLibraryLayoutQueryKey } from "@/lib/queryInvalidation";
+import {
+  activeSectionQueryMatchesLibrary,
+  isBooksHomeQueryKey,
+  isLibraryLayoutQueryKey,
+} from "@/lib/queryInvalidation";
 
 export function useSectionRefreshSignal() {
   return useQuery({
@@ -82,6 +86,14 @@ function refreshStaleSections(
       queryKey[1] === "home" ||
       (!isLibraryLayoutQueryKey(queryKey) &&
         libraryIds.some((id) => activeSectionQueryMatchesLibrary(queryKey, id))),
+  });
+  // A row is read again on the signal, and the home of a books library by its own query.
+  void queryClient.refetchQueries({
+    queryKey: sectionKeys.libraryRoot(),
+    type: "active",
+    predicate: ({ queryKey }) =>
+      isBooksHomeQueryKey(queryKey) &&
+      libraryIds.some((id) => activeSectionQueryMatchesLibrary(queryKey, id)),
   });
   bumpHomeRefreshSignal(queryClient);
 }

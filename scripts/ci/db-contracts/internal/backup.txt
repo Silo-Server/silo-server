@@ -5,6 +5,9 @@
 ./internal/backup TestBackupRestoreRoundTripDB
 # A profile import loses the favorites of a book that has another ID by now.
 ./internal/backup TestProfileTransferFollowsBooksDB
+# A profile import puts the place and plays of an audiobook that merged into another one on
+# their book, where nothing plays.
+./internal/backup TestProfileTransferFollowsMergedRecordingsDB
 
 # Live TV in a restore: tuner devices move between sources, removal counts start
 # again, a restored guide is read again soon, and a selective restore leaves the

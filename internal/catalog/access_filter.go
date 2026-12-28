@@ -85,8 +85,12 @@ type AccessFilter struct {
 	// "podcast" — they're served by the ABS-compat API instead). Applied by
 	// every query builder that consumes an AccessFilter.
 	ExcludedMediaTypes []string
+	// BookFormat, audiobook or ebook, is the format that a list is about. The card of a
+	// book there opens and describes an edition in it. Like ImageSize it hides nothing;
+	// InBookFormat does.
+	BookFormat string `json:"-"`
 	// Viewer is the viewer's own access, in a filter that was narrowed to the libraries
-	// a list or a search asks for. What a book is called depends on the viewer, and not
+	// or the format a list or a search asks for. What a book is called depends on the viewer, and not
 	// on the library it is found in (see book_filters.go).
 	Viewer *AccessFilter `json:",omitempty"`
 }

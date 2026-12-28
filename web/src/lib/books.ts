@@ -1,5 +1,6 @@
 import type { AudiobookRelatedItem, BookDetail, BookEdition, ItemDetail } from "@/api/types";
 import type { AudiobookFile } from "@/lib/audiobooks/types";
+import { thumbhashAspectRatio } from "@/lib/thumbhash";
 
 type BookPerson = BookDetail["authors"][number];
 
@@ -123,4 +124,27 @@ export function playerFilesOf(edition: BookEdition): AudiobookFile[] {
 /** A begun book never reads 0% or 100%. */
 export function partWayPercent(ratio: number): number {
   return Math.min(99, Math.max(1, Math.round(ratio * 100)));
+}
+
+const BOOK_TYPES: ReadonlySet<string> = new Set(["book", "audiobook", "ebook"]);
+
+/** Between an upright cover, about 2 to 3, and a square one. */
+const SQUARE_COVER_RATIO = 0.84;
+
+/**
+ * Whether a card's cover is square, as audiobooks are sold, rather than upright. The server names
+ * no shape, but the cover's thumbhash tells it before the image loads. Without one, only a book
+ * that is an audiobook and nothing else is taken to be square. Other titles have upright posters.
+ */
+export function hasSquareCover(item: {
+  type: string;
+  work_id?: string;
+  poster_thumbhash?: string;
+  book?: { formats: string[] };
+}): boolean {
+  if (!BOOK_TYPES.has(item.type)) return false;
+  const ratio = thumbhashAspectRatio(item.poster_thumbhash);
+  if (ratio !== null) return ratio >= SQUARE_COVER_RATIO;
+  if (item.type === "audiobook") return !item.work_id;
+  return item.book?.formats.length === 1 && item.book.formats[0] === "audiobook";
 }

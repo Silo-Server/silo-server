@@ -34,6 +34,11 @@ func (c SectionClient) web() bool {
 	return handlers.IsWebClientFamily(c.ClientFamily)
 }
 
+// BookFormatQuery shows a library's page in one format.
+type BookFormatQuery struct {
+	Format string `query:"format" enum:"audiobook,ebook" doc:"Keep to the books with an edition in this format, as if the library held no other. Their cards describe and open that edition, and still list both formats. A title that is not a book is not affected. Absent for both. Send it only when getHomeCapabilities reports books_home; an older server rejects the parameter" example:"ebook"`
+}
+
 // LibraryLayoutInput is the getLibraryLayout query.
 type LibraryLayoutInput struct {
 	ID ID `path:"id" doc:"Library identifier" example:"1"`
@@ -44,6 +49,7 @@ type LibraryLayoutInput struct {
 type LibrarySectionsInput struct {
 	ID ID `path:"id" doc:"Library identifier" example:"1"`
 	SectionItemLimitQuery
+	BookFormatQuery
 	ArtworkQuery
 	SectionClient
 }
@@ -67,6 +73,7 @@ func (reg *Registry) sectionViewerCapped(ctx context.Context, art imagesize.Requ
 type LibrarySectionItemsInput struct {
 	ID        ID     `path:"id" doc:"Library identifier" example:"1"`
 	SectionID string `path:"section_id" minLength:"1" doc:"Section identifier from the layout" example:"recently_added"`
+	BookFormatQuery
 	ArtworkQuery
 	SectionClient
 }
@@ -397,7 +404,9 @@ func (reg *Registry) listLibrarySections(ctx context.Context, in *LibrarySection
 	if _, _, p := viewerIdentity(ctx); p != nil {
 		return nil, p
 	}
-	view, err := svc.LibrarySections(ctx, id, reg.sectionViewerCapped(ctx, in.Artwork(), in.SectionClient, in.ItemLimit))
+	viewer := reg.sectionViewerCapped(ctx, in.Artwork(), in.SectionClient, in.ItemLimit)
+	viewer.Access.BookFormat = in.Format
+	view, err := svc.LibrarySections(ctx, id, viewer)
 	if err != nil {
 		return nil, serviceProblem(err)
 	}
@@ -422,7 +431,9 @@ func (reg *Registry) getLibrarySectionItems(ctx context.Context, in *LibrarySect
 	if _, _, p := viewerIdentity(ctx); p != nil {
 		return nil, p
 	}
-	view, err := svc.LibrarySectionItems(ctx, id, in.SectionID, reg.sectionViewer(ctx, in.Artwork(), in.SectionClient))
+	viewer := reg.sectionViewer(ctx, in.Artwork(), in.SectionClient)
+	viewer.Access.BookFormat = in.Format
+	view, err := svc.LibrarySectionItems(ctx, id, in.SectionID, viewer)
 	if err != nil {
 		return nil, serviceProblem(err)
 	}

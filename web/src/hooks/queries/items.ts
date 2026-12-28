@@ -17,6 +17,7 @@ import { useRealtimeEventsActions } from "@/components/realtimeEventsContext";
 import type {
   ApplyItemImageRequest,
   BookEdition,
+  BookFormat,
   ItemDetail,
   ItemMatchSearchRequest,
   ItemSplitRequest,
@@ -565,6 +566,8 @@ type WatchedMutationItem = Pick<
 > & {
   /** The library a book was opened from. It can decide which edition a mark of the book is for. */
   libraryId?: number;
+  /** The format that a book's card is about. Finishing the book finishes that one. */
+  bookFormat?: BookFormat;
 };
 
 interface WatchedMark {
@@ -589,13 +592,17 @@ export function useWatchedStateMutation(item: WatchedMutationItem) {
             : undefined,
         keepalive: true,
       };
+      const format = item.type === "book" ? item.bookFormat : undefined;
       // Marking a series expands to every episode server-side. keepalive
       // lets the browser finish the request after a navigation or tab close,
       // so a large series no longer depends on the user staying on the page.
       // The server applies the mark in one transaction, so a request that
       // never arrives leaves nothing marked rather than a partial subset.
       return played
-        ? v2("POST /api/v2/watched/{id}", request)
+        ? v2("POST /api/v2/watched/{id}", {
+            ...request,
+            query: format ? { ...request.query, format } : request.query,
+          })
         : v2("DELETE /api/v2/watched/{id}", request);
     },
     onMutate: async ({ item, played }) => {

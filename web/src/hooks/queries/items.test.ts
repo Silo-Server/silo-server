@@ -142,6 +142,20 @@ describe("item query helpers", () => {
     expect(mocks.v2).toHaveBeenLastCalledWith(call, expect.objectContaining({ query }));
   });
 
+  // The server alone would finish the format used last, or the audiobook.
+  it.each([
+    [true, "POST /api/v2/watched/{id}", { library_id: "7", format: "ebook" }],
+    [false, "DELETE /api/v2/watched/{id}", { library_id: "7" }],
+  ] as const)("names the format that a book's card is about, played %s", (played, call, query) => {
+    const item = { content_id: "book-1", bookFormat: "ebook", type: "book", libraryId: 7 } as const;
+    useWatchedStateMutation(item);
+    void (mocks.useMutation.mock.lastCall?.[0] as WatchedMutationOptions).mutationFn?.({
+      item,
+      played,
+    });
+    expect(mocks.v2).toHaveBeenLastCalledWith(call, expect.objectContaining({ query }));
+  });
+
   it("keeps a rewatch watched when marking it watched again fails", async () => {
     mocks.cancelItemDetailQueries.mockResolvedValueOnce(undefined);
     const mark: WatchedMark = {

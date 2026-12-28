@@ -14,6 +14,9 @@ describe("the address of a books library's page", () => {
     ["tab=library", "books", ["books", "book"]],
     ["tab=library&format=ebook", "books", ["books", "ebook"]],
     ["tab=library&format=movie", "books", ["books", "book"]],
+    ["format=ebook", "books", ["books", "ebook"]],
+    // Ebooks have no narrators.
+    ["tab=library&type=narrators&format=ebook", "books", ["books", "ebook"]],
     // A library whose format was switched off since the address was saved.
     ["tab=library&type=narrators&format=audiobook", "ebook", ["books", "ebook"]],
     ["tab=library&type=ebook", "mixed", ["series", "ebook"]],
@@ -45,5 +48,20 @@ describe("the address of a books library's page", () => {
       "books",
     );
     expect(next.toString()).toBe("tab=library&type=narrators&format=audiobook");
+  });
+
+  it("keeps the format from tab to tab, and no other filter", () => {
+    const search = "tab=library&sort=year&format=ebook";
+    const state = parseLibraryPageState(new URLSearchParams(search), "books");
+    const address = (activeTab: "recommended" | "collections" | "library", from = state) =>
+      updateLibraryPageSearchParams(
+        new URLSearchParams(search),
+        { ...from, activeTab },
+        "books",
+      ).toString();
+    expect(address("recommended")).toBe("format=ebook");
+    expect(address("collections")).toBe("tab=collections&format=ebook");
+    const home = parseLibraryPageState(new URLSearchParams("format=ebook"), "books");
+    expect(address("library", home)).toBe("tab=library&format=ebook");
   });
 });

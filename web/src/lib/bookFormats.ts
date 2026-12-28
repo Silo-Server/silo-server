@@ -32,3 +32,8 @@ export function libraryPageKind(library: LibraryContents): string {
   const formats = library.book_formats ?? BOOK_FORMATS;
   return formats.length === 1 ? formats[0]! : library.type;
 }
+
+/** Whether a libraryPageKind is that of a books library, with one format or both. */
+export function isBooksPageKind(kind: string): boolean {
+  return isBooksLibraryType(kind) || (BOOK_FORMATS as readonly string[]).includes(kind);
+}

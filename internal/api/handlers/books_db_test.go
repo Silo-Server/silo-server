@@ -212,6 +212,22 @@ func TestMarkingABookMarksItsEditionsDB(t *testing.T) {
 	f.wantFinished("with nothing used and the shown edition out of reach", f.audiobook)
 	f.mark(f.book, false)
 	f.wantFinished("after unmarking")
+	inEbooks := f.viewer
+	inEbooks.BookFormat = itemTypeEbook
+	var finished [2]time.Time
+	for i := range finished {
+		if _, err := f.items.SetWatchedState(ctx, f.user, f.profile, f.book, true, true, inEbooks); err != nil {
+			t.Fatal(err)
+		}
+		f.scan(&finished[i], `SELECT updated_at FROM ebook_reader_progress WHERE user_id = $1 AND content_id = $2`, f.user, f.ebook)
+	}
+	f.wantFinished("from a card in a list of ebooks", f.ebook)
+	if !finished[0].Equal(finished[1]) {
+		t.Errorf("a second mark moved the day it was finished from %v to %v", finished[0], finished[1])
+	}
+	f.mark(f.book, false)
+	f.wantFinished("after unmarking the ebook")
+	f.exec(`DELETE FROM ebook_reader_progress WHERE user_id = $1`, f.user)
 
 	if err := f.store.SetProgressAt(ctx, f.profile, f.audiobook, 60, 6000, false, time.Now().Add(-time.Hour)); err != nil {
 		t.Fatal(err)
@@ -1055,9 +1071,23 @@ func TestBookCardsDescribeTheEditionUsedLastDB(t *testing.T) {
 	check("after listening to a finished book", "[audiobook ebook] audiobook 36720s 0p")
 	read(0.3)
 	check("after reading it again", "[audiobook ebook] ebook 0s 474p at 30%, or 1-audio 36720s at 54%")
+	// A list of one format is about that one.
+	for format, opens := range map[string]string{itemTypeAudiobook: f.audiobook, itemTypeEbook: f.ebook} {
+		narrowed := f.viewer.InBookFormat(format)
+		row := []sections.SectionWithItems{{Items: []*models.MediaItem{{ContentID: f.book, Type: itemTypeBook}}}}
+		card := rows.buildSections(asProfile, row, nil, narrowed, imagesize.Request{}, false).Sections[0].Items[0]
+		listed := browse.catalogItemResponses(ctx, ItemViewer{UserID: f.user, ProfileID: f.profile, Access: f.viewer}, []*models.MediaItem{{ContentID: f.book, Type: itemTypeBook}}, "", format, nil, f.viewer)[0]
+		if card.Book == nil || card.Book.Format != format || card.PlayContentID != opens || listed.Book.Format != format || listed.PlayContentID != opens || len(listed.Book.Formats) != 2 {
+			t.Errorf("in a list of the format %s, the row card opens %q as %+v and the browse card %q as %+v", format, card.PlayContentID, card.Book, listed.PlayContentID, listed.Book)
+		}
+	}
 	listen(f.audiobook, 25000)
 	f.exec(`UPDATE media_files SET missing_since = now() WHERE content_id = $1`, f.audiobook)
 	check("once the recording's file is gone", "[audiobook ebook] ebook 0s 474p at 30%")
+	card := browse.catalogItemResponses(ctx, ItemViewer{UserID: f.user, ProfileID: f.profile, Access: f.viewer}, []*models.MediaItem{{ContentID: f.book, Type: itemTypeBook}}, "", itemTypeAudiobook, nil, f.viewer)[0]
+	if card.Book.Format != itemTypeAudiobook || card.PlayContentID != "" {
+		t.Errorf("in a list of audiobooks, the card of the book whose recording is gone opens %q as %+v", card.PlayContentID, card.Book)
+	}
 }
 
 // A client opens the cards of a Home row in the one library that the row names. When

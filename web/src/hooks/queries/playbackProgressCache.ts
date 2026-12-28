@@ -7,8 +7,10 @@ import {
   type SectionItem,
   type WatchDetail,
 } from "@/api/types";
+import type { BooksHome } from "./booksHome";
 import type { ProgressList } from "./progress";
 import { catalogKeys, progressKeys, sectionKeys } from "./keys";
+import { isBooksHomeQueryKey } from "@/lib/queryInvalidation";
 import { updateCachedEdition } from "./mediaSurfaceRefresh";
 
 export interface PlaybackProgressSnapshot {
@@ -81,6 +83,24 @@ type Card = Pick<
   "content_id" | "play_content_id" | "book" | "position_seconds" | "duration_seconds"
 >;
 
+/** The cards of a cached BooksHome, which come in several lists. */
+function updateBooksHomes(queryClient: QueryClient, updated: (card: Card) => Card) {
+  const homes = queryClient.getQueryCache().findAll({
+    predicate: ({ queryKey }) => isBooksHomeQueryKey(queryKey),
+  });
+  for (const query of homes) {
+    const home = query.state.data as BooksHome | undefined;
+    if (!home) continue;
+    const { dataUpdatedAt: updatedAt, isInvalidated } = query.state;
+    queryClient.setQueryData<BooksHome>(
+      query.queryKey,
+      { ...home, inProgress: home.inProgress.map((card) => ({ ...card, ...updated(card) })) },
+      { updatedAt },
+    );
+    if (isInvalidated) query.invalidate();
+  }
+}
+
 /** Shows progress on the cards that name the edition: its book's card and its own Continue card. */
 function updateEditionCards(queryClient: QueryClient, editionId: string, ratio: number) {
   const isBookCard = (card: Card) => card.book && card.play_content_id === editionId;
@@ -92,6 +112,7 @@ function updateEditionCards(queryClient: QueryClient, editionId: string, ratio: 
     if (isOwnCard(card)) return { ...card, position_seconds: ratio * card.duration_seconds! };
     return card;
   }
+  updateBooksHomes(queryClient, (card) => updated(card));
   const lists = queryClient
     .getQueryCache()
     .findAll({ predicate: ({ queryKey: [family, kind] }) => isCardList(family, kind) });

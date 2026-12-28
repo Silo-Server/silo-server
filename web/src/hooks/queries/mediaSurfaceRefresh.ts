@@ -31,6 +31,7 @@ import { PERSONAL_STATE_WRITE_KEY } from "./personalStateWrites";
 import {
   activeCatalogQueryMatchesLibrary,
   activeSectionQueryMatchesLibrary,
+  isBooksHomeQueryKey,
   isLibraryLayoutQueryKey,
 } from "@/lib/queryInvalidation";
 import { bumpHomeRefreshSignal } from "@/pages/homeSurfaceRefresh";
@@ -60,6 +61,8 @@ interface InvalidateMediaSurfaceOptions {
   // scan just added. Only catalog events can say so; progress, favorite and
   // watchlist events are about items that already exist.
   itemMayBeNew?: boolean;
+  /** The home of a books library waits for refreshSectionsForCatalogEvent, as its rows do. */
+  booksHomeWaits?: boolean;
   // Set internally for such an item when nothing in the cache names it,
   // with the items owning the cached lists, whose detail (a season's
   // episode count) changes with them.
@@ -527,6 +530,7 @@ function shouldInvalidateMediaSurfaceQuery(
   }
   if (queryKeyStartsWith(queryKey, sectionKeys.all)) {
     return (
+      !(options.booksHomeWaits && isBooksHomeQueryKey(queryKey)) &&
       !(options.progressOnly && queryKeyStartsWith(queryKey, sectionKeys.home())) &&
       !isLibraryLayoutQueryKey(queryKey) &&
       activeSectionQueryMatchesLibrary(queryKey, options.libraryId)

@@ -15,10 +15,33 @@ func (f AccessFilter) inFormatOf(types []string) AccessFilter {
 		return f
 	}
 	for i, format := range editionItemTypes {
-		other := editionItemTypes[1-i]
-		if slices.Contains(types, format) && !slices.Contains(types, other) && !slices.Contains(f.ExcludedMediaTypes, other) {
-			f.ExcludedMediaTypes = append(slices.Clone(f.ExcludedMediaTypes), other)
+		if slices.Contains(types, format) && !slices.Contains(types, editionItemTypes[1-i]) {
+			f = f.withoutType(editionItemTypes[1-i])
 		}
+	}
+	return f
+}
+
+// InBookFormat is f for the page of a library that lists only the books with an edition
+// in format, audiobook or ebook, as if the library held nothing else; "" is f. What the
+// viewer did with the other editions of a book still counts, as it does in a library that
+// hides them.
+func (f AccessFilter) InBookFormat(format string) AccessFilter {
+	i := slices.Index(editionItemTypes, format)
+	if i < 0 {
+		return f
+	}
+	narrowed := f.withoutType(editionItemTypes[1-i])
+	narrowed.BookFormat = format
+	if f.Viewer == nil {
+		narrowed.Viewer = &f
+	}
+	return narrowed
+}
+
+func (f AccessFilter) withoutType(itemType string) AccessFilter {
+	if !slices.Contains(f.ExcludedMediaTypes, itemType) {
+		f.ExcludedMediaTypes = append(slices.Clone(f.ExcludedMediaTypes), itemType)
 	}
 	return f
 }

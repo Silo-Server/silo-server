@@ -267,6 +267,12 @@ type WatchedInput struct {
 	LibraryID ID `query:"library_id" doc:"For a book, the library it was opened from. When the server scopes versions to the library a title is opened from, marking the book finished marks the edition its page opens in that library. Other items ignore it" example:"1"`
 }
 
+// MarkWatchedInput is a WatchedInput that can say which format of a book is finished.
+type MarkWatchedInput struct {
+	WatchedInput
+	Format string `query:"format" enum:"audiobook,ebook" doc:"For a book, the card's book.format: marks the edition the card describes instead of the one the book page's play button opens. Ignored for other item types. Send only when getHomeCapabilities reports books_home; older servers reject this parameter." example:"ebook"`
+}
+
 // PatchWatchedInput updates watched and unwatched state for up to 100 targets
 // in one atomic request.
 type PatchWatchedInput struct {
@@ -295,15 +301,15 @@ func registerWatch(reg *Registry) {
 	mark := humaOp(http.MethodPost, Prefix+"/watched/{id}", "markWatched", "watch",
 		"Mark an item watched for the acting profile; a season or series marks every episode, and a book marks the edition its play button opens. Marking an already watched item is a no-op, except for a movie, episode, or audiobook with a resume position from a rewatch, which records another play and clears that position. Marking a season or series leaves such episodes alone.")
 	mark.DefaultStatus = http.StatusNoContent
-	Register(reg, Operation{Operation: mark, Class: ClassProfileScoped, ServiceBacked: true, RetrySafety: RetrySafetyNonRetryable, Origins: grantedProfileState}, func(ctx context.Context, in *WatchedInput) (*struct{}, error) {
-		return reg.setWatched(ctx, in, true)
+	Register(reg, Operation{Operation: mark, Class: ClassProfileScoped, ServiceBacked: true, RetrySafety: RetrySafetyNonRetryable, Origins: grantedProfileState}, func(ctx context.Context, in *MarkWatchedInput) (*struct{}, error) {
+		return reg.setWatched(ctx, &in.WatchedInput, in.Format, true)
 	})
 
 	unmark := humaOp(http.MethodDelete, Prefix+"/watched/{id}", "unmarkWatched", "watch",
 		"Mark an item unwatched for the acting profile; a season or series clears every episode, and a book clears every edition the profile has finished. Clears the watched state and resume position while keeping watch history. Plays at or before the cutoff chosen by the server when this request runs no longer count as watched.")
 	unmark.DefaultStatus = http.StatusNoContent
 	Register(reg, Operation{Operation: unmark, Class: ClassProfileScoped, ServiceBacked: true, RetrySafety: RetrySafetyNonRetryable, Origins: grantedProfileState}, func(ctx context.Context, in *WatchedInput) (*struct{}, error) {
-		return reg.setWatched(ctx, in, false)
+		return reg.setWatched(ctx, in, "", false)
 	})
 
 	patch := humaOp(http.MethodPatch, Prefix+"/watched", "patchWatched", "watch",
@@ -376,7 +382,7 @@ func watchTargetProblem(err error, location string) error {
 // setWatched runs the same command as v1 POST/DELETE /watched/{id}, except
 // that marking a movie, episode or audiobook watched mid-rewatch records
 // another play.
-func (reg *Registry) setWatched(ctx context.Context, in *WatchedInput, played bool) (*struct{}, error) {
+func (reg *Registry) setWatched(ctx context.Context, in *WatchedInput, bookFormat string, played bool) (*struct{}, error) {
 	if reg.deps.Watch == nil {
 		return nil, unavailable("watch")
 	}
@@ -388,6 +394,7 @@ func (reg *Registry) setWatched(ctx context.Context, in *WatchedInput, played bo
 	if p != nil {
 		return nil, p
 	}
+	filter.BookFormat = bookFormat
 	if _, err := reg.deps.Watch.SetWatchedState(ctx, userID, profileID, string(in.ID), played, played, filter); err != nil {
 		return nil, serviceProblem(err)
 	}

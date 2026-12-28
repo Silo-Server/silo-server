@@ -1198,6 +1198,7 @@ type LibrarySectionService interface {
 	LibraryLayout(ctx context.Context, libraryID int, viewer handlers.SectionViewer) (handlers.SectionLayoutView, error)
 	LibrarySections(ctx context.Context, libraryID int, viewer handlers.SectionViewer) (handlers.SectionsView, error)
 	LibrarySectionItems(ctx context.Context, libraryID int, sectionID string, viewer handlers.SectionViewer) (handlers.SectionView, error)
+	LibraryBooksHome(ctx context.Context, libraryID int, viewer handlers.SectionViewer, now time.Time) (handlers.BooksHomeView, error)
 }
 
 // LibraryCollectionService is the slice of *handlers.LibraryCollectionHandler
