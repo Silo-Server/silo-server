@@ -216,7 +216,7 @@ The foundation configures the framework rather than inheriting convenience defau
 - disables the built-in OpenAPI, documentation, and schema routes and removes the default schema-link
   response transformer; Silo serves the exact committed artifact and omits production `$schema`
   additions as specified above; and
-- sets the structured-body read deadline to 30 seconds, the server's own `ReadTimeout` baseline,
+- sets the default structured-body read deadline to 30 seconds, the server's own `ReadTimeout` baseline,
   rather than inheriting Huma's audited five-second default, which would silently supersede it.
   The deadline, its boundary, and Silo's `408` Problem Details response have integration tests.
 
@@ -328,9 +328,9 @@ The foundation is `internal/apiv2`. These facts about it are not derivable from 
   credential header is logged.
 - **The body read timeout.** `apiv2.BodyReadTimeout` is the server's 30 s `ReadTimeout`
   baseline, not Huma's 5 s default. Ratified on #135, 2026-09-02; the constant is the one
-  place to change the default. An operation that takes a larger document sets its own
-  `BodyReadTimeout` and extends the connection's write deadline past it, as `importProfile`
-  does (5 minutes): the listener's 120 s write timeout starts with the request, so an answer
+  place to change the default. An operation whose body needs longer sets its own
+  `BodyReadTimeout` and must extend the connection's write deadline past it, as
+  `importProfile` does (5 minutes): the listener's 120 s write timeout starts with the request, so an answer
   to a slower upload would be lost.
 - **Request IDs.** v2 sets `X-Request-ID` from the same context value `apimw.RequestID` already stored, so the request log, activity log, and the
   Problem Details `instance` name the same request.

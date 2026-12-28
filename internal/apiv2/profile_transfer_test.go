@@ -79,7 +79,7 @@ func TestProfileTransferActsOnTheVerifiedProfile(t *testing.T) {
 // listener's write timeout, is still imported and answered.
 func TestSlowProfileImportOutlastsTheDefaultDeadlines(t *testing.T) {
 	t.Parallel()
-	const short, upload = 150 * time.Millisecond, 600 * time.Millisecond
+	const short, upload = 150 * time.Millisecond, 300 * time.Millisecond
 	for _, tc := range []struct {
 		name                      string
 		bodyRead, listenerTimeout time.Duration
@@ -107,7 +107,7 @@ func TestSlowProfileImportOutlastsTheDefaultDeadlines(t *testing.T) {
 			head, tail := `{"format":"silo-profile-export",`, `"version":1}`
 			_, _ = io.WriteString(conn, "POST "+Prefix+"/profile/import HTTP/1.1\r\nHost: x\r\nAuthorization: Bearer "+memberToken+
 				"\r\nX-Profile-Id: p-owner\r\nContent-Type: application/json\r\nContent-Length: "+strconv.Itoa(len(head)+len(tail))+"\r\n\r\n"+head)
-			time.Sleep(upload)
+			time.Sleep(upload) //nolint:forbidigo // the time an upload takes is what the deadlines cut off
 			_, _ = io.WriteString(conn, tail)
 			resp, err := http.ReadResponse(bufioReader(conn), nil)
 			if err != nil {
