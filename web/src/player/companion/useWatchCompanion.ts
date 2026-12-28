@@ -62,7 +62,7 @@ export const WATCH_COMPANION_CAPABILITY_KEY = ["watch-companion", "capability"] 
  * reads them, so no screen may show a value from before such a save.
  */
 export function resetCompanionCapabilityAfter(queryClient: QueryClient, keys: readonly string[]) {
-  return keys.some((key) => key.startsWith("ai.") || key === "watch_companion.enabled")
+  return keys.some((key) => key.startsWith("ai.") || key.startsWith("watch_companion."))
     ? [queryClient.resetQueries({ queryKey: WATCH_COMPANION_CAPABILITY_KEY })]
     : [];
 }
