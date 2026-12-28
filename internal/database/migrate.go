@@ -221,6 +221,7 @@ func goMigrations() []*goose.Migration {
 		scanRunIndexesMigration(),
 		snapshotScopePathIndexesMigration(),
 		mediaIndexTrimMigration(),
+		episodeAirDateIndexMigration(),
 		mediaItemCountIndexMigration(),
 		playbackReferenceIndexesMigration(),
 	}
