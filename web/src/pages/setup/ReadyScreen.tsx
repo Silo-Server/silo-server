@@ -64,7 +64,7 @@ function withPosters<T extends { poster_url?: string }>(items: T[] | undefined):
 function useNewestTitles(enabled: boolean, scanning: boolean) {
   const { profile } = useAuth();
   const matching = useRecently(scanning, MATCHING_MS);
-  return useQuery({
+  const query = useQuery({
     queryKey: ["setup", "newest-titles", profile?.id],
     queryFn: ({ signal }) =>
       v2("GET /api/v2/catalog", {
@@ -77,6 +77,7 @@ function useNewestTitles(enabled: boolean, scanning: boolean) {
         ? REFRESH_MS
         : false,
   });
+  return { ...query, matching };
 }
 
 export function ReadyScreen() {
@@ -111,11 +112,15 @@ function Ready({ settings }: { settings: Record<string, string> }) {
   const posters = withPosters(titles.data?.items);
   const hasTitles = (titles.data?.items.length ?? 0) > 0;
 
+  // Titles are found before their posters come. Until the first one shows,
+  // the wall is empty and the page still says it is at work.
+  const arriving =
+    scanning || (posters.length === 0 && (waiting || (hasTitles && titles.matching)));
+
   let lede: MessageKey | undefined;
   if (noLibraries) lede = "web.setup.ready.ledeNoLibraries";
-  else if (scanning) lede = "web.setup.ready.ledeScanning";
+  else if (arriving) lede = "web.setup.ready.ledeScanning";
   else if (hasTitles) lede = "web.setup.ready.ledeDone";
-  else if (waiting) lede = "web.setup.ready.ledeScanning";
   // Nothing found is only news once the titles were read.
   else if (titles.isSuccess) lede = "web.setup.ready.ledeNothingFound";
 
@@ -147,7 +152,7 @@ function Ready({ settings }: { settings: Record<string, string> }) {
               <div key={index} className="setup-poster" data-empty="true" />
             );
           })}
-          {!hasTitles && waiting ? (
+          {posters.length === 0 && arriving ? (
             <p className="setup-posters-note">{t("web.setup.ready.waitingForPosters")}</p>
           ) : null}
         </div>
