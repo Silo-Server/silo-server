@@ -1351,12 +1351,18 @@ not handed out.
 
 Once a run stops, the server records the input revision seen at launch, the
 audio selection and the file revisions of the segments it could serve.
-A rebuilt session reuses earlier output only if all three match. If the
-source has no stable local revision, as on a relay, the session regenerates
-the segments on demand. The playlist and segments stay in place if
-the new encoder fails to launch. A file without a matching record, including
+A rebuilt session reuses earlier segments only if all three match. Before
+a restart stops the current encoder, the server checks that the input still
+matches the recorded revision. This also applies to retries without padding.
+If the source has no stable local revision, as on a relay, a rebuilt session
+regenerates the segments on demand. A file without a matching record, including
 one written just before a crash, has to be encoded again. These checks also
 apply if the new probe cannot tell whether the track needs silence.
+
+The playlist and segments stay in place if the new encoder fails to launch.
+When a rebuilt encode needs FFmpeg's playlist, it waits for the new process
+to write one. The old playlist can start at another seek position and already
+have an end tag. It cannot establish the new run's progress or timeline.
 
 A second input that cannot be opened ends the run the same way, and so does one
 that stops delivering, at its start or anywhere in the file. FFmpeg does not go on

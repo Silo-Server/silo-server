@@ -122,9 +122,7 @@ func (s *TranscodeSession) loadAudioCheckpoint(ctx context.Context) error {
 	// could credit this run's segments to a newer file. Without a stable
 	// local revision (including relays), regenerate inherited segments.
 	if !fspath.IsRelayed(s.opts.InputPath) {
-		check, cancel := context.WithTimeout(ctx, shortAudioProbeTimeout)
-		s.audioSourceRevision, _ = fspath.CurrentFileRevision(check, s.opts.InputPath)
-		cancel()
+		s.audioSourceRevision, _ = audioSourceRevision(ctx, s.opts.InputPath)
 	}
 	var saved audioCheckpoint
 	if err != nil || json.Unmarshal(data, &saved) != nil || saved.Recipe != audioRecipeKey(s.opts) ||
@@ -151,6 +149,25 @@ func (s *TranscodeSession) loadAudioCheckpoint(ctx context.Context) error {
 		if revision, _, ok := fspath.FileRevision(nil, info); !ok || saved.Files[name] != revision {
 			s.unverifiedAudio[name] = info
 		}
+	}
+	return nil
+}
+
+func audioSourceRevision(ctx context.Context, path string) (string, error) {
+	check, cancel := context.WithTimeout(ctx, shortAudioProbeTimeout)
+	defer cancel()
+	return fspath.CurrentFileRevision(check, path)
+}
+
+// Every restart writes to the same checkpoint, including retries without
+// padding. Never stamp another movie's output with the first run's revision.
+func (s *TranscodeSession) checkAudioSource(ctx context.Context, path string) error {
+	revision, err := audioSourceRevision(ctx, path)
+	if err != nil {
+		return fmt.Errorf("check audio source before restart: %w", err)
+	}
+	if revision != s.audioSourceRevision {
+		return errors.New("audio source changed before restart")
 	}
 	return nil
 }

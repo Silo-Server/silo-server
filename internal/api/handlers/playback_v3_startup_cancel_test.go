@@ -13,11 +13,12 @@ import (
 	"github.com/Silo-Server/silo-server/internal/playback"
 )
 
-// The local software path starts FFmpeg directly. Give its two real process
-// launches a short startup budget, well below the audio stall detector.
+// The local software path starts FFmpeg directly. Leave two seconds for
+// the second real process to publish its files under race instrumentation.
+// Both launches must still finish before the ten-second stall detector.
 func TestPrepareLocalTransportV3RetriesPendingAudioWithoutAuto(t *testing.T) {
 	handler := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0))
-	handler.localManifestTimeoutV3 = 1500 * time.Millisecond
+	handler.localManifestTimeoutV3 = 6 * time.Second
 	bin := t.TempDir()
 	// The probe sees video past the end of the audio. Both encoders write
 	// the startup window, but the padded one never reports audio coverage.

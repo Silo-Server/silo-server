@@ -4640,6 +4640,16 @@ func (s *TranscodeSession) GetManifest() ([]byte, error) {
 var errFinalPlaylistPending = fmt.Errorf("%w: waiting for the final encoder status", ErrManifestNotReady)
 var errStartupAudioPending = fmt.Errorf("%w: waiting for startup audio", ErrManifestNotReady)
 
+// A rebuilt encoder can resume at a different segment. Its predecessor's
+// playlist may end the stream or place segments on the wrong timeline.
+// Copy recovery still uses the old keyframe window. The caller holds s.mu.
+func (s *TranscodeSession) previousManifestLocked(startup bool) os.FileInfo {
+	if startup || s.opts.Reconstructed && !strings.EqualFold(s.opts.TargetCodecVideo, "copy") {
+		return s.inheritedManifest
+	}
+	return nil
+}
+
 // getManifest implements GetManifest. With currentGeneration set, the
 // stream.m3u8 an earlier generation left in a reused output directory is
 // treated as absent: it says nothing about whether this process can produce
@@ -4653,11 +4663,7 @@ func (s *TranscodeSession) getManifest(currentGeneration bool) ([]byte, error) {
 	defer s.mu.Unlock()
 
 	manifestPath := filepath.Join(s.outputDir, "stream.m3u8")
-	var inherited os.FileInfo
-	if currentGeneration {
-		inherited = s.inheritedManifest
-	}
-	data, _, err := readManifestFile(manifestPath, inherited)
+	data, _, err := readManifestFile(manifestPath, s.previousManifestLocked(currentGeneration))
 	if err != nil {
 		if errors.Is(err, os.ErrNotExist) {
 			return nil, s.startupMediaErrorLocked()
@@ -5518,6 +5524,7 @@ func (s *TranscodeSession) SegmentProgress(time.Time) SegmentProgress {
 	}
 	s.mu.Lock()
 	opts := s.opts
+	inherited := s.previousManifestLocked(false)
 	progress := SegmentProgress{
 		ProducedHead:         opts.StartSegmentNumber - 1,
 		Running:              s.running,
@@ -5537,8 +5544,11 @@ func (s *TranscodeSession) SegmentProgress(time.Time) SegmentProgress {
 	}
 
 	manifestPath := filepath.Join(s.outputDir, "stream.m3u8")
-	manifest, info, err := readManifestFile(manifestPath, nil)
-	if info == nil && !os.IsNotExist(err) {
+	manifest, info, err := readManifestFile(manifestPath, inherited)
+	if os.IsNotExist(err) {
+		return progress
+	}
+	if info == nil {
 		// An unreadable playlist can still exist.
 		info = statManifest(s.outputDir)
 	}
@@ -6582,14 +6592,16 @@ func (s *TranscodeSession) restart(
 	if compositeOnCPU {
 		opts.gpuCompositeFailed = true
 	}
-	// Validate before stopping a working generation. A planned remux
-	// can retain segments from that generation across seeks, so it must
-	// never fill a gap with bytes from a replacement file.
+	// Validate before stopping a working generation. A planned remux or
+	// a session with an audio checkpoint can retain earlier segments and
+	// must never fill a gap with bytes from a replacement file.
 	validationCtx, cancelValidation := context.WithTimeout(context.WithoutCancel(ctx), restartToneMapValidationTimeout)
 	if s.copyPlan != nil {
 		flight.err = s.copyPlan.checkSource(validationCtx, opts.InputPath)
 	} else if err := validateToneMapSource(validationCtx, opts); err != nil {
 		flight.err = fmt.Errorf("validate tone-map source before restart: %w", err)
+	} else if s.audioSourceRevision != "" {
+		flight.err = s.checkAudioSource(validationCtx, opts.InputPath)
 	}
 	cancelValidation()
 	if flight.err != nil {
@@ -7214,6 +7226,7 @@ func (s *TranscodeSession) SegmentStartTime(segNum int) (float64, bool, error) {
 func (s *TranscodeSession) manifestTimelineSnapshot() (float64, manifestTimeline, error) {
 	s.mu.Lock()
 	manifestPath := filepath.Join(s.outputDir, "stream.m3u8")
+	inherited := s.previousManifestLocked(false)
 	baseSeekSeconds := s.opts.SeekSeconds
 	opts := s.opts
 	generation, restarting := s.segmentGeneration, s.restarting != nil
@@ -7225,7 +7238,7 @@ func (s *TranscodeSession) manifestTimelineSnapshot() (float64, manifestTimeline
 		return 0, manifestTimeline{}, ErrManifestNotReady
 	}
 
-	manifest, err := os.ReadFile(manifestPath)
+	manifest, _, err := readManifestFile(manifestPath, inherited)
 	if err != nil {
 		if os.IsNotExist(err) {
 			return 0, manifestTimeline{}, ErrManifestNotReady

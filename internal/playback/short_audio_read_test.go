@@ -350,16 +350,130 @@ func TestShortAudioReconstructKeepsVerifiedSegments(t *testing.T) {
 	}
 }
 
-func TestShortAudioReconstructRejectsReplacedSource(t *testing.T) {
-	ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
-	defer cancel()
+func shortAudioMovie(ctx context.Context, t *testing.T) TranscodeOpts {
+	t.Helper()
 	ffmpeg, _ := realFFmpeg(t)
-	source := filepath.Join(t.TempDir(), "movie.mkv")
+	dir := filepath.Join(t.TempDir(), "media")
+	if err := os.Mkdir(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	source := filepath.Join(dir, "movie.mkv")
 	makeSoundSource(ctx, t, ffmpeg, source, []soundSpan{{0, 2}})
-	opts := TranscodeOpts{
+	return TranscodeOpts{
 		InputPath: source, OutputDir: t.TempDir(), FFmpegPath: ffmpeg, HWAccel: HWAccelNone, SourceVideoCodec: "mpeg2video",
 		TargetCodecVideo: "h264", TargetCodecAudio: audioCodecAACV3, AudioTrackIndex: 1, TotalDuration: 30, SegmentDuration: 2,
 	}
+}
+
+func TestShortAudioReconstructWaitsForNewPlaylist(t *testing.T) {
+	ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
+	defer cancel()
+	opts := shortAudioMovie(ctx, t)
+	opts.TotalDuration, opts.StartSegmentNumber, opts.SeekSeconds = 0, 8, 16
+	original, err := StartTranscode(ctx, opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = original.CloseProcess() }()
+	waitForRun(ctx, t, original)
+	old, err := original.GetManifest()
+	if err != nil || !fillsShortAudio(original.Opts()) || !bytes.Contains(old, []byte("#EXT-X-MEDIA-SEQUENCE:8")) || !bytes.Contains(old, []byte("#EXT-X-ENDLIST")) {
+		t.Fatalf("expected a completed padded playlist at segment 8, got %s, %v", old, err)
+	}
+
+	// Keep the encoder from publishing its first playlist until the ordinary
+	// player request has had a chance to see the one left on disk.
+	bin := t.TempDir()
+	_, probe := realFFmpeg(t)
+	if err := os.Symlink(probe, filepath.Join(bin, "ffprobe")); err != nil {
+		t.Fatal(err)
+	}
+	script := "#!/bin/sh\nwhile [ ! -e ready ]; do sleep 0.01; done\nexec '" + opts.FFmpegPath + "' \"$@\"\n"
+	opts.FFmpegPath = filepath.Join(bin, "ffmpeg")
+	if err := os.WriteFile(opts.FFmpegPath, []byte(script), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	opts.Reconstructed, opts.StartSegmentNumber, opts.SeekSeconds = true, 0, 0
+	s, err := StartReconstructTranscode(ctx, &AutoTranscodePipeline{base: opts}, TranscodeStartup{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = s.Close() }()
+	request, stop := context.WithTimeout(ctx, 100*time.Millisecond)
+	defer stop()
+	if playlist, err := s.BuildPlaybackManifestContext(request, "", ""); !errors.Is(err, context.DeadlineExceeded) {
+		t.Errorf("blocked encoder exposed an inherited playlist: %s, %v", playlist, err)
+	}
+	if progress := s.SegmentProgress(time.Now()); progress.HasManifest || progress.ProducedHead != -1 {
+		t.Errorf("inherited playlist counted as current output through segment %d", progress.ProducedHead)
+	}
+	if _, _, err := s.SegmentStartTime(8); !errors.Is(err, ErrManifestNotReady) {
+		t.Errorf("inherited timeline used for the new seek origin: %v", err)
+	}
+	writeRecoverySegmentFile(t, opts.OutputDir, "ready", "")
+	playlist, err := s.BuildPlaybackManifestContext(ctx, "", "")
+	if err != nil || !bytes.Contains(playlist, []byte("seg_00000.ts")) {
+		t.Fatalf("new playlist missing its first segment: %s, %v", playlist, err)
+	}
+}
+
+func TestShortAudioRestartRejectsSwappedDirectory(t *testing.T) {
+	ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
+	defer cancel()
+	opts := shortAudioMovie(ctx, t)
+	original, err := StartTranscode(ctx, opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = original.CloseProcess() }()
+	waitForRun(ctx, t, original)
+	before, err := fetchSegment(ctx, original, 3, nil)
+	if err != nil || !fillsShortAudio(original.Opts()) {
+		t.Fatalf("missing padded segment: %v", err)
+	}
+	checkTone(ctx, t, opts.FFmpegPath, before, 0)
+
+	// Moving the parent preserves the original movie's inode and change
+	// time, so restoring it later also restores the original revision.
+	dir := filepath.Dir(opts.InputPath)
+	move := func(from, to string) {
+		t.Helper()
+		if err := os.Rename(from, to); err != nil {
+			t.Fatal(err)
+		}
+	}
+	move(dir, dir+".original")
+	if err := os.Mkdir(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	makeSoundSource(ctx, t, opts.FFmpegPath, opts.InputPath, []soundSpan{{0, 23}})
+	if err := original.Restart(ctx, 6, 3); err == nil {
+		t.Error("started a new generation against a different movie")
+		waitForRun(ctx, t, original)
+	}
+	move(dir, dir+".replacement")
+	move(dir+".original", dir)
+	opts.Reconstructed, opts.StartSegmentNumber, opts.SeekSeconds = true, 8, 16
+	s, err := StartReconstructTranscode(ctx, &AutoTranscodePipeline{base: opts}, TranscodeStartup{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = s.Close() }()
+	after, err := fetchSegment(ctx, s, 3, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	checkTone(ctx, t, opts.FFmpegPath, after, 0)
+	if !bytes.Equal(before, after) {
+		t.Error("rebuilt session served the replacement movie's segment 3")
+	}
+}
+
+func TestShortAudioReconstructRejectsReplacedSource(t *testing.T) {
+	ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
+	defer cancel()
+	opts := shortAudioMovie(ctx, t)
+	source, ffmpeg := opts.InputPath, opts.FFmpegPath
 	original, err := StartTranscode(ctx, opts)
 	if err != nil {
 		t.Fatal(err)
