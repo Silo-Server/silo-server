@@ -1352,6 +1352,7 @@ func NewPlaybackHandler(
 	ffmpegPath := ""
 	hwAccel := ""
 	segmentRetentionSeconds := 600
+	artifactDir := ""
 	if cfg != nil {
 		if cfg.Playback.TranscodeDir != "" {
 			transcodeDir = cfg.Playback.TranscodeDir
@@ -1359,6 +1360,7 @@ func NewPlaybackHandler(
 		ffmpegPath = cfg.Playback.FFmpegPath
 		hwAccel = cfg.Playback.HWAccel
 		segmentRetentionSeconds = cfg.Playback.SegmentRetentionSeconds
+		artifactDir = config.EffectiveDownloadArtifactDir(cfg.Download.ArtifactDir, transcodeDir)
 	}
 
 	h := &PlaybackHandler{
@@ -1390,6 +1392,7 @@ func NewPlaybackHandler(
 		defer cancel()
 		return playback.TranscodeRuntimeConfig{
 			TranscodeDir:            h.TranscodeDir,
+			ArtifactDir:             artifactDir,
 			FFmpegPath:              h.FFmpegPath,
 			HWAccel:                 h.HWAccel,
 			HWDevice:                h.localHWDevice(),

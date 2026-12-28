@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"regexp"
 	"runtime/debug"
 	"strings"
 	"sync"
@@ -38,8 +39,29 @@ func LiveScratchContainer(root, name string) bool {
 	return strings.EqualFold(top, name)
 }
 
+// transcodeDirName matches the directories Silo creates for a transcode: the
+// playback session's UUID, alone or followed by a suffix that tells its
+// transports apart. Every release has named them this way.
+var transcodeDirName = regexp.MustCompile(`^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}(-[A-Za-z0-9_-]+)?$`)
+
+// TranscodeRootContainer returns the top-level directory under root that holds
+// dir, or "" when dir is root itself or lies elsewhere.
+func TranscodeRootContainer(root, dir string) string {
+	if root == "" || dir == "" {
+		return ""
+	}
+	rel, err := filepath.Rel(root, dir)
+	if err != nil || rel == "." || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+		return ""
+	}
+	first, _, _ := strings.Cut(rel, string(filepath.Separator))
+	return first
+}
+
 // CleanupOrphanedTranscodeDirs removes per-session transcode directories that
-// are not associated with any currently active session IDs.
+// are not associated with any currently active session IDs. The root can be a
+// disk shared with other software, so only directories named like Silo's own
+// transcodes are candidates.
 //
 // minAge spares a dir whose most recent modification is younger than the given
 // age even when it is absent from activeSessionIDs. Under token-carried
@@ -70,7 +92,7 @@ func CleanupOrphanedTranscodeDirs(root string, activeSessionIDs map[string]struc
 	removed := 0
 	cutoff := time.Now().Add(-minAge)
 	for _, entry := range entries {
-		if !entry.IsDir() {
+		if !entry.IsDir() || !transcodeDirName.MatchString(entry.Name()) {
 			continue
 		}
 
@@ -78,8 +100,8 @@ func CleanupOrphanedTranscodeDirs(root string, activeSessionIDs map[string]struc
 			continue
 		}
 
-		// Subtitle and live segment caches manage their own eviction.
-		if entry.Name() == subtitleCacheDirName || LiveScratchContainer(root, entry.Name()) {
+		// A custom live scratch root manages its own eviction.
+		if LiveScratchContainer(root, entry.Name()) {
 			continue
 		}
 

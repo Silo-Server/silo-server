@@ -103,8 +103,13 @@ with an `errors[]` entry at `body.<field>` when the failure names a field.
 Machine-managed keys, including the `auth.jwt_secret`,
 `audiobooks.abs.jwt_secret` and `auth.stream_signing_keys` signing keys the
 server generates itself, are refused with `422 validation_failed` and the detail
-`<key> is managed internally`, and nothing is written. The batch PUT checks `If-Match` before the
-keys, so a stale validator still answers 412. Turning
+`<key> is managed internally`, and nothing is written. A change to
+`playback.transcode_dir` is refused with `422 validation_failed` when the new
+value is not an absolute path, is `/`, or contains or sits inside a library
+folder, the local artwork folder or another folder Silo keeps its data in. A
+folder that already holds other files is accepted. A value from
+`SILO_TRANSCODE_DIR` is not checked this way. The batch PUT checks
+`If-Match` before the keys, so a stale validator still answers 412. Turning
 `auth.local_password_login` off while no enabled break-glass administrator can
 sign in with a password is `409 break_glass_required`, and while no OIDC or
 LDAP provider people can sign in with is on it is

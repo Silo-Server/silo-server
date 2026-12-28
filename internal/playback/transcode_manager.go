@@ -32,7 +32,10 @@ import (
 // internal/playback does not import internal/config (avoiding an import cycle);
 // each embedding handler adapts its own config snapshot into this shape.
 type TranscodeRuntimeConfig struct {
-	TranscodeDir            string
+	TranscodeDir string
+	// ArtifactDir holds prepared downloads. It can sit inside TranscodeDir, so
+	// the orphan sweep spares it.
+	ArtifactDir             string
 	FFmpegPath              string
 	HWAccel                 string
 	HWDevice                string
@@ -1635,7 +1638,11 @@ func (m *TranscodeManager) CleanupOrphanedTranscodes() (int, error) {
 	m.transcodeMu.RUnlock()
 	m.inFlightMu.Unlock()
 
-	return CleanupOrphanedTranscodeDirs(m.runtimeConfig().TranscodeDir, active, MaxTokenTTL)
+	cfg := m.runtimeConfig()
+	if name := TranscodeRootContainer(cfg.TranscodeDir, cfg.ArtifactDir); name != "" {
+		active[name] = struct{}{}
+	}
+	return CleanupOrphanedTranscodeDirs(cfg.TranscodeDir, active, MaxTokenTTL)
 }
 
 // ServePastEndOfStream answers a segment request past the media's end
