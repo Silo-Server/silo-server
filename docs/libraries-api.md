@@ -44,6 +44,20 @@ when none exists.
 [architecture/books-library.md](architecture/books-library.md) for the full
 rules.
 
+## Books library home
+
+`GET /api/v2/library/{id}/books-home` (`getLibraryBooksHome`) returns a reader-focused home page for a `books` library; other types answer `404`. `getHomeCapabilities` reports `books_home: true` when supported. `tz` (IANA time zone, default `UTC`; `Local` answers `422`) sets the calendar year of `finished`, alongside standard artwork parameters.
+
+- `in_progress`: up to 40 started audiobooks and ebooks, most recently used first, one edition card per book for the format used last, without dismissed cards.
+- `current_series`: series of the first book in `in_progress`; absent if it has no series or no other visible book.
+- `next_in_series`: up to 10 series with a finished book and a later unstarted book waiting, skipping series in `in_progress`.
+- `new_series`: up to 3 unstarted series (at least three visible books starting at or before book 1), sent only while `in_progress` and `next_in_series` are empty.
+- `suggested`: one starter book (`reason`: `watchlist` or `recently_added`), present only while `in_progress` is empty.
+- `watchlist`: up to 20 watchlist books in this library.
+- `finished`: `year`, total `count`, and up to 20 `items` finished that year. All list fields are empty arrays, never `null`.
+
+Removing a Continue row from the library's layout drops its cards from `in_progress`; removing `next_in_series` empties `next_in_series` and `new_series`. Clients that cannot open ebooks leave out `ebook` cards in `in_progress` and books without an audiobook; when `book.format` is `ebook`, `book.audiobook` names the audiobook to play if one exists.
+
 ## Listings
 
 `GET /api/v2/libraries/roots`, `GET /api/v2/libraries/skipped-roots`,

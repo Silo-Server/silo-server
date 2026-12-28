@@ -79,7 +79,7 @@ function Heading({ title, link }: { title: string; link?: { to: string; label: s
           className="text-muted-foreground hover:text-foreground inline-flex shrink-0 items-center gap-1 text-sm font-medium transition-colors"
         >
           {link.label}
-          <ChevronRight className="size-4 rtl:rotate-180" />
+          <ChevronRight className="size-4" />
         </Link>
       ) : null}
     </div>
@@ -158,7 +158,10 @@ function SuggestedBook({
         )}
       >
         {item.overview ? (
-          <p className="text-foreground/80 mt-4 line-clamp-3 max-w-2xl text-sm leading-relaxed">
+          <p
+            dir="auto"
+            className="bidi-text text-foreground/80 mt-4 line-clamp-3 max-w-2xl text-sm leading-relaxed"
+          >
             {item.overview}
           </p>
         ) : null}

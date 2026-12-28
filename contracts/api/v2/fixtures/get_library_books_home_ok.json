@@ -33,8 +33,9 @@
         "finished": true,
         "item": {
           "content_id": "book-ol-2W",
+          "play_content_id": "book-ol-2W-audio",
           "type": "book",
-          "title": "Sherlock Holmes",
+          "title": "A Study in Scarlet",
           "genres": [],
           "status": "matched",
           "book": {
@@ -55,8 +56,9 @@
         "finished": false,
         "item": {
           "content_id": "book-ol-1W",
+          "play_content_id": "book-ol-1W-audio",
           "type": "book",
-          "title": "Sherlock Holmes",
+          "title": "The Sign of the Four",
           "genres": [],
           "status": "matched",
           "book": {
@@ -77,8 +79,9 @@
         "finished": false,
         "item": {
           "content_id": "book-ol-3W",
+          "play_content_id": "book-ol-3W-audio",
           "type": "book",
-          "title": "Sherlock Holmes",
+          "title": "The Hound of the Baskervilles",
           "genres": [],
           "status": "matched",
           "book": {
@@ -113,8 +116,9 @@
           "finished": true,
           "item": {
             "content_id": "book-ol-4W",
+            "play_content_id": "book-ol-4W-audio",
             "type": "book",
-            "title": "Professor Challenger",
+            "title": "The Lost World",
             "genres": [],
             "status": "matched",
             "book": {
@@ -135,8 +139,9 @@
           "finished": false,
           "item": {
             "content_id": "book-ol-5W",
+            "play_content_id": "book-ol-5W-audio",
             "type": "book",
-            "title": "Professor Challenger",
+            "title": "The Poison Belt",
             "genres": [],
             "status": "matched",
             "book": {
@@ -159,6 +164,7 @@
   "watchlist": [
     {
       "content_id": "book-ol-6W",
+      "play_content_id": "book-ol-6W-audio",
       "type": "book",
       "title": "The White Company",
       "genres": [],
@@ -182,6 +188,7 @@
     "items": [
       {
         "content_id": "book-ol-4W",
+        "play_content_id": "book-ol-4W-audio",
         "type": "book",
         "title": "The Lost World",
         "genres": [],

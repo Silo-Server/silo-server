@@ -122098,6 +122098,12 @@
       "pluralType": "cardinal"
     }
   ],
+  "web.books.home.bookDetails": [
+    {
+      "type": 0,
+      "value": "Book details"
+    }
+  ],
   "web.books.home.bookInSeries": [
     {
       "type": 0,

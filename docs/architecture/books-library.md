@@ -137,6 +137,16 @@ stays visible there.
   are omitted from the library's provider list unless the read names that
   format.
 
+## The home of a books library
+
+A books library's home page is about the reader, not catalogue rows: what the profile is reading or listening to, their place in each series, their watchlist, and what they finished this year. One read (`GET /api/v2/library/{id}/books-home`) serves web, Apple, Android, and TV clients so every client follows the same rules.
+
+Series are matched by name without case, as in the rest of the catalog. Any series with a book in progress is left out of `next_in_series` so an active book is not repeated as the next of its series; the first started book shows its series once as `current_series`. Because total series length is not known, `book_count` counts only visible books in the library, and missing numbers are counted only between known books. Gaps longer than ten consecutive numbers are left out, since such series use another scheme such as years.
+
+Listening and reading places stay separate and are never synced. Each started book appears once in `in_progress` for the format used last, while opening the other format keeps its own place.
+
+Every part applies the viewer's access and format limits, so counts, series books, and gaps reflect only what that viewer may see. Parts follow the library's Continue and Next in Your Series rows. A profile that has begun nothing gets a suggestion (from the watchlist, or else the newest book) and series to start.
+
 ## Changing the type
 
 A library can change to or from `books` only while it holds no files and no

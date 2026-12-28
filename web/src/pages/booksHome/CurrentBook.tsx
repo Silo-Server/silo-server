@@ -18,10 +18,11 @@ import { buildItemHref, buildMediaPlayHref, cardTarget } from "@/lib/mediaNaviga
 import { cn } from "@/lib/utils";
 import { useAudiobookPlaybackController } from "@/pages/audiobooks/player/audiobookPlaybackContext";
 import BookCover from "./BookCover";
+import "./booksHome.css";
 import SeriesRow from "./SeriesRow";
 
 /** How many other started books show before "Show more". */
-const OTHERS_SHOWN = 3;
+const OTHERS_SHOWN = 4;
 
 function percentOf(position: number | undefined, duration: number | undefined): number {
   if (!position || !duration || duration <= 0) return 0;
@@ -65,7 +66,7 @@ export function BookPanel({
   const target = cardTarget(item);
   const href = buildItemHref({ contentId: target.contentId, libraryId });
   return (
-    <div className="rounded-3xl bg-[color-mix(in_oklab,var(--ambient,var(--surface))_36%,var(--background))] p-5 sm:p-8">
+    <div className="books-home-panel rounded-3xl p-5 sm:p-8">
       <div className="grid grid-cols-[minmax(0,1fr)] items-center gap-6 sm:grid-cols-[auto_minmax(0,1fr)] sm:gap-9">
         <ViewTransitionLink
           to={href}
@@ -275,7 +276,7 @@ export function SecondButton({
         className="pill pill-glass"
       >
         <Info className="size-4" />
-        {t("web.audiobooks.hero.moreInfo")}
+        {t("web.books.home.bookDetails")}
       </ViewTransitionLink>
     );
   }
@@ -317,7 +318,7 @@ function OtherBooks({ books, libraryId }: { books: BookItem[]; libraryId: number
       <h2 className="mb-1 text-lg font-bold tracking-tight">
         {t("web.books.home.moreInProgress")}
       </h2>
-      <ul className="divide-border/60 grid divide-y md:grid-cols-3 md:gap-x-6 md:divide-y-0 xl:grid-cols-1 xl:gap-x-0 xl:divide-y">
+      <ul className="divide-border/60 grid grid-cols-[repeat(auto-fill,minmax(min(18rem,100%),1fr))] gap-x-8 max-sm:divide-y xl:grid-cols-1 xl:divide-y">
         {shown.map((item) => (
           <OtherBook key={item.content_id} item={item} libraryId={libraryId} />
         ))}

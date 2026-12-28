@@ -36628,9 +36628,9 @@ export interface components {
       finished: components["schemas"]["BooksHomeFinished"];
       /** @description The audiobooks and ebooks the profile has started, the last one used first, at most 40; empty, never null. As on Continue Listening and Continue Reading, a card is an edition with the title and cover of its book, which work_id names, and a book has one card: that of the format used last. Dismissed cards are left out, and so are the cards of a Continue row that the library's layout does not have */
       in_progress: components["schemas"]["CatalogItem"][];
-      /** @description Series to start, sent only while in_progress and next_in_series are both empty: at least three books, of which the profile started none. Empty, never null */
+      /** @description Up to 3 series to start, sent only while in_progress and next_in_series are both empty and the library's layout has a next_in_series section: series with at least three visible books starting at or before book 1, of which the profile started none. Empty, never null */
       new_series: components["schemas"]["BooksHomeSeries"][];
-      /** @description The series in which the profile finished a book and has a later one waiting, the last finished one first, at most 10; empty, never null. A series with a book in in_progress is left out. Empty when the library's layout has no next_in_series section */
+      /** @description The series in which the profile finished a book and has a later one waiting, most recently finished first, at most 10; empty, never null. A series with a book in in_progress is left out. Empty when the library's layout has no next_in_series section */
       next_in_series: components["schemas"]["BooksHomeSeries"][];
       /** @description One book to begin with. Present only while in_progress is empty and the library has a book to show */
       suggested?: components["schemas"]["BooksHomeSuggestion"];
@@ -36644,7 +36644,7 @@ export interface components {
        * @example 14
        */
       count: number;
-      /** @description The last 20 of them, the last finished one first; empty, never null */
+      /** @description Up to 20 of them, most recently finished first; empty, never null */
       items: components["schemas"]["CatalogItem"][];
       /**
        * Format: int64
@@ -36666,7 +36666,7 @@ export interface components {
        * @example 9
        */
       book_count: number;
-      /** @description In the order of the series: up to three books finished last in it, then the one next_content_id names, then up to 19 later ones that are not finished */
+      /** @description In the order of the series: up to the last three finished books in series order, then the book next_content_id names, then up to 19 later unfinished books */
       books: components["schemas"]["BooksHomeSeriesBook"][];
       /**
        * Format: int64
@@ -36680,7 +36680,7 @@ export interface components {
        */
       has_more: boolean;
       /**
-       * @description The whole numbers between two of those books that none of them has: books that are not in the library, as far as the viewer can see. A gap of more than ten numbers is left out, since such a series is numbered in another way, by year for instance. Empty, never null
+       * @description The whole numbers between any two visible books of the series that none of them has: books that are not in the library, as far as the viewer can see. A gap of more than ten consecutive numbers is left out, since such a series is numbered in another way, by year for instance. Empty, never null
        * @example [
        *       4
        *     ]
@@ -36688,7 +36688,7 @@ export interface components {
       missing_positions: number[];
       /** @example Sherlock Holmes */
       name: string;
-      /** @description The book to go on with, which is in books: the one in progress, the first that waits after the last finished one, or the first of a new series */
+      /** @description The book to go on with, which is in books: the one in progress, the first unstarted book after the highest-numbered finished one, or the first of a new series */
       next_content_id: string;
     };
     BooksHomeSeriesBook: {
@@ -176808,7 +176808,7 @@ export interface operations {
         poster_width?: number;
         /** @description Width in device pixels the client draws an episode's or a local extra's still_url at. Overrides image_size for those stills */
         still_width?: number;
-        /** @description The viewer's IANA time zone, which decides when the year of finished begins */
+        /** @description The viewer's IANA time zone, which decides which calendar year finished covers and when it begins. Local is rejected */
         tz?: string;
       };
       header: {

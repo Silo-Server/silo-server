@@ -132422,6 +132422,12 @@
       "pluralType": "cardinal"
     }
   ],
+  "web.books.home.bookDetails": [
+    {
+      "type": 0,
+      "value": "⟦Ɓööķ đéţåîļš~~~~~⟧"
+    }
+  ],
   "web.books.home.bookInSeries": [
     {
       "type": 0,

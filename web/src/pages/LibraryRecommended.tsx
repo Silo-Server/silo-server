@@ -306,10 +306,14 @@ export default function LibraryRecommended({
         </div>
       ) : null}
       {booksHome.isError && !booksHome.data ? (
-        <SectionErrorRow
-          title={t("web.books.home.moreInProgress")}
-          onRetry={() => void booksHome.refetch()}
-        />
+        <div className="px-4 pt-4 sm:px-6 lg:px-10 xl:px-12">
+          <RefreshFailedNotice
+            message={t("web.library.recommended.sectionFailed")}
+            error={booksHome.error}
+            onRetry={() => void booksHome.refetch()}
+            retrying={booksHome.isFetching}
+          />
+        </div>
       ) : null}
       {/* A layout refetch (after playback, a library change, a reconnect)
           failed: the cached layout stays, and the layout can be retried. */}

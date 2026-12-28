@@ -17,8 +17,8 @@ import (
 const (
 	// booksHomeRowLimit is the most books in one part of a BooksHome.
 	booksHomeRowLimit = 20
-	// booksHomeSeriesLimit is the most series the profile goes on with, the current
-	// one among them, and booksHomeNewSeriesLimit the most to start.
+	// booksHomeSeriesLimit is the most series with a book that waits, and
+	// booksHomeNewSeriesLimit the most to start.
 	booksHomeSeriesLimit    = 10
 	booksHomeNewSeriesLimit = 3
 	// booksHomeFinishedShown is how many finished books of a series come with it,
@@ -197,15 +197,15 @@ func (f *Fetcher) addSeries(ctx context.Context, home *BooksHome, next []catalog
 	}
 	var names []string
 	upNext := map[string]string{}
-	if current != "" {
-		names, upNext[current] = append(names, current), started[0]
-	}
 	for _, waiting := range next {
-		if !inProgress[strings.ToLower(waiting.SeriesName)] {
+		if len(names) < booksHomeSeriesLimit && !inProgress[strings.ToLower(waiting.SeriesName)] {
 			names, upNext[waiting.SeriesName] = append(names, waiting.SeriesName), waiting.ContentID
 		}
 	}
-	places, err := f.AudiobookNextRepo.ListSeriesPlaces(ctx, query, names[:min(len(names), booksHomeSeriesLimit)])
+	if current != "" {
+		names, upNext[current] = append(names, current), started[0]
+	}
+	places, err := f.AudiobookNextRepo.ListSeriesPlaces(ctx, query, names)
 	if err != nil {
 		return err
 	}

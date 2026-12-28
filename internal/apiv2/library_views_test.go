@@ -159,15 +159,18 @@ func (f *fakeLibraryViews) LibraryBooksHome(_ context.Context, _ int, viewer han
 	}
 	f.lastViewer = viewer
 	card := func(id, title string) handlers.SectionItemView {
-		return handlers.SectionItemView{ContentID: id, Type: "book", Title: title, Genres: []string{}, Status: "matched", Authors: []string{"Arthur Conan Doyle"},
+		return handlers.SectionItemView{ContentID: id, PlayContentID: id + "-audio", Type: "book", Title: title, Genres: []string{}, Status: "matched", Authors: []string{"Arthur Conan Doyle"},
 			Book: &handlers.BookCardView{PlayContentID: id + "-audio", Formats: []string{"audiobook", "ebook"}, Format: "audiobook", DurationSeconds: 37440}}
 	}
 	listening := card("book-ol-1W-audio", "The Sign of the Four")
-	listening.Type, listening.Book, listening.WorkID, listening.PositionSeconds, listening.DurationSeconds = "audiobook", nil, "book-ol-1W", new(1200.0), new(16200.0)
+	listening.PlayContentID, listening.Type, listening.Book, listening.WorkID, listening.PositionSeconds, listening.DurationSeconds = "", "audiobook", nil, "book-ol-1W", new(1200.0), new(16200.0)
 	series := func(name string, next int, books ...catalogpkg.SeriesPlaceBook) handlers.BooksHomeSeriesView {
 		view := handlers.BooksHomeSeriesView{Authors: []string{"Arthur Conan Doyle"}, BooksHomeSeries: sections.BooksHomeSeries{Name: name, NextID: books[next].ContentID, Books: books, FinishedCount: next, BookCount: len(books), MissingPositions: catalogpkg.SeriesPlace{Books: books}.MissingPositions()}}
 		for _, book := range books {
-			view.Cards = append(view.Cards, card(book.ContentID, name))
+			view.Cards = append(view.Cards, card(book.ContentID, map[string]string{
+				"book-ol-1W": "The Sign of the Four", "book-ol-2W": "A Study in Scarlet", "book-ol-3W": "The Hound of the Baskervilles",
+				"book-ol-4W": "The Lost World", "book-ol-5W": "The Poison Belt",
+			}[book.ContentID]))
 		}
 		return view
 	}
