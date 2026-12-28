@@ -180,8 +180,10 @@ func (i *CatalogSearchIndexer) SyncOutbox(ctx context.Context, progress SearchIn
 	return i.SyncOutboxBatch(ctx, progress, 0)
 }
 
-// SyncOutboxBatch is SyncOutbox for at least size titles at once, when so many wait. A
-// write to the index can take seconds however few titles it has.
+// SyncOutboxBatch syncs pending events for up to size titles at once, when so many wait,
+// within what the admin's batch size allows. A write to the index can take seconds however
+// few titles it has. With a size it leaves a rebuild of the index to SyncOutbox: a rebuild
+// can take an hour, and the caller has other work.
 func (i *CatalogSearchIndexer) SyncOutboxBatch(ctx context.Context, progress SearchIndexProgressReporter, size int) (CatalogSearchIndexSyncStats, error) {
 	stats := CatalogSearchIndexSyncStats{}
 	settings, client, ok, err := i.loadClient(ctx)
@@ -223,6 +225,11 @@ func (i *CatalogSearchIndexer) SyncOutboxBatch(ctx context.Context, progress Sea
 	if err != nil {
 		return stats, err
 	}
+	if maintenance == catalogSearchIndexRebuild && size > 0 {
+		stats.Skipped = true
+		stats.Reason = "the search index waits to be rebuilt"
+		return stats, nil
+	}
 	if maintenance == catalogSearchIndexRebuild {
 		return i.rebuildForSync(ctx, progress, settings, client, state, stats)
 	}
@@ -237,7 +244,7 @@ func (i *CatalogSearchIndexer) SyncOutboxBatch(ctx context.Context, progress Sea
 				"component", "catalog", "index", state.ActiveIndexUID, "err", settingsErr)
 		}
 	}
-	settings.SyncBatchSize = max(settings.SyncBatchSize, size)
+	settings.SyncBatchSize = max(settings.SyncBatchSize, min(size, searchIndexBacklogBatchMultiple*settings.SyncBatchSize))
 	stats, err = i.syncPendingEventsLocked(ctx, lock.Conn(), progress, settings, client, state, stats)
 	if err == nil && settingsErr != nil {
 		err = fmt.Errorf("applying catalog search index settings: %w", settingsErr)

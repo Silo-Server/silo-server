@@ -42815,6 +42815,13 @@
             },
             "type": "array"
           },
+          "other_narrations": {
+            "description": "Always empty. The other recordings of a book are its book.editions",
+            "items": {
+              "$ref": "#/components/schemas/AudiobookNarration"
+            },
+            "type": "array"
+          },
           "publisher": {
             "type": "string"
           },
@@ -42833,7 +42840,35 @@
           "authors",
           "narrators",
           "total_duration_seconds",
+          "other_narrations",
           "related"
+        ],
+        "type": "object"
+      },
+      "AudiobookNarration": {
+        "additionalProperties": false,
+        "properties": {
+          "content_id": {
+            "type": "string"
+          },
+          "narrators": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "title": {
+            "type": "string"
+          },
+          "year": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "content_id",
+          "title",
+          "narrators"
         ],
         "type": "object"
       },
