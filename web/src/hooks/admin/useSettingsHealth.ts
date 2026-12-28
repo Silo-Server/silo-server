@@ -191,7 +191,7 @@ function tileAction(
 }
 
 /** Every health item, healthy or not, derived from already-fetched data. */
-export function buildSettingsHealth(input: SettingsHealthInput): SettingsHealthItem[] {
+function buildSettingsHealth(input: SettingsHealthInput): SettingsHealthItem[] {
   const { settings } = input;
   const configured = new Set(input.sensitiveConfigured ?? []);
 
@@ -403,7 +403,9 @@ export function useSettingsAttentionState(): SettingsAttentionState {
         sensitiveConfigured: sensitive?.configured,
         storageAvailable: branding.storageAvailable,
         serverStatus,
-        search,
+        // Once Postgres is saved the status is no longer read, but its last
+        // answer stays cached and would keep an old warning up.
+        search: searchProvider === "meilisearch" ? search : undefined,
       }),
     );
     // Branding reports whether storage is available; before it arrives that
@@ -419,6 +421,7 @@ export function useSettingsAttentionState(): SettingsAttentionState {
     branding.loaded,
     branding.storageAvailable,
     search,
+    searchProvider,
     sensitive?.configured,
     serverStatus,
     settings,
