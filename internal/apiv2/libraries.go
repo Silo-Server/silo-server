@@ -25,7 +25,7 @@ import (
 // Library is a media folder as an administrator manages it.
 type Library struct {
 	ID                         ID       `json:"id" example:"1"`
-	Paths                      []string `json:"paths" doc:"Root directories the library scans, as absolute paths" example:"[\"/media/movies\"]"`
+	Paths                      []string `json:"paths" doc:"Root directories the library scans" example:"[\"/media/movies\"]"`
 	Type                       string   `json:"type" doc:"Library kind (movies, series, mixed, audiobooks, ebooks, podcasts, manga); free-form until the vocabulary is ratified (#135)" example:"movies"`
 	Name                       string   `json:"name" example:"Movies"`
 	Enabled                    bool     `json:"enabled" example:"true"`
@@ -56,7 +56,7 @@ type Library struct {
 type LibraryCreate struct {
 	Providers *LibraryProvidersSet `json:"providers,omitempty" nullable:"false" doc:"Initial metadata provider chains, saved before scanning. Omit to use the defaults for this library type."`
 
-	Paths                     []string `json:"paths" minItems:"1" doc:"Root directories the library scans" example:"[\"/media/movies\"]"`
+	Paths                     []string `json:"paths" minItems:"1" doc:"Root directories the library scans; each must be an absolute path" example:"[\"/media/movies\"]"`
 	Type                      string   `json:"type" minLength:"1" doc:"Library kind (movies, series, mixed, audiobooks, ebooks, podcasts, manga)" example:"movies"`
 	Name                      string   `json:"name" minLength:"1" example:"Movies"`
 	MetadataLanguage          string   `json:"metadata_language,omitempty" pattern:"^(?:[a-z]{2})?$" doc:"Lowercase ISO 639-1 code from the supported list; empty or omitted means en" example:"en"`
@@ -77,7 +77,7 @@ type LibraryCreate struct {
 // LibraryUpdate is the updateLibrary body; omitted members are unchanged
 // and no member admits null.
 type LibraryUpdate struct {
-	Paths                     *[]string `json:"paths,omitempty" nullable:"false" minItems:"1" doc:"Replaces every root; a changed set queues a rescan" example:"[\"/media/movies\"]"`
+	Paths                     *[]string `json:"paths,omitempty" nullable:"false" minItems:"1" doc:"Replaces every root. A changed set queues a scan, or is scanned once the library is enabled if it is off. A new path must be absolute; a relative path the library already has is accepted." example:"[\"/media/movies\"]"`
 	Type                      *string   `json:"type,omitempty" nullable:"false" minLength:"1" example:"movies"`
 	Name                      *string   `json:"name,omitempty" nullable:"false" minLength:"1" example:"Movies"`
 	Enabled                   *bool     `json:"enabled,omitempty" nullable:"false" example:"true"`

@@ -42310,7 +42310,7 @@ export interface components {
       /** @example Movies */
       name: string;
       /**
-       * @description Root directories the library scans, as absolute paths
+       * @description Root directories the library scans
        * @example [
        *       "/media/movies"
        *     ]
@@ -42551,7 +42551,7 @@ export interface components {
       /** @example Movies */
       name: string;
       /**
-       * @description Root directories the library scans
+       * @description Root directories the library scans; each must be an absolute path
        * @example [
        *       "/media/movies"
        *     ]
@@ -42938,7 +42938,7 @@ export interface components {
       /** @example Movies */
       name?: string;
       /**
-       * @description Replaces every root; a changed set queues a rescan
+       * @description Replaces every root. A changed set queues a scan, or is scanned once the library is enabled if it is off. A new path must be absolute; a relative path the library already has is accepted.
        * @example [
        *       "/media/movies"
        *     ]

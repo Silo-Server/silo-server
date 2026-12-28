@@ -57529,7 +57529,7 @@
             "type": "string"
           },
           "paths": {
-            "description": "Root directories the library scans, as absolute paths",
+            "description": "Root directories the library scans",
             "examples": [
               [
                 "/media/movies"
@@ -58012,7 +58012,7 @@
             "type": "string"
           },
           "paths": {
-            "description": "Root directories the library scans",
+            "description": "Root directories the library scans; each must be an absolute path",
             "examples": [
               [
                 "/media/movies"
@@ -58860,7 +58860,7 @@
             "type": "string"
           },
           "paths": {
-            "description": "Replaces every root; a changed set queues a rescan",
+            "description": "Replaces every root. A changed set queues a scan, or is scanned once the library is enabled if it is off. A new path must be absolute; a relative path the library already has is accepted.",
             "examples": [
               [
                 "/media/movies"
