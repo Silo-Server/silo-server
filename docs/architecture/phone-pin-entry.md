@@ -24,6 +24,18 @@ A photo of a live code is enough to lock the profile for five minutes with
 wrong guesses. This is accepted: the page must work on a phone that isn't
 signed in.
 
+## Reaching the phone
+
+- **QR code:** opens `/unlock` on the server. On a phone the page offers the Silo
+  app with `silo://pin?server=<server_id>&url=<origin>&code=<code>`. Because
+  every phone gets that offer, a phone app must handle the link no later than its
+  platform's TV app shows the QR code.
+- **Nearby TV:** a TV may announce the request on the local network with the
+  service TV sign-in uses (`_silopair._tcp`, `_silopair-roku._tcp`), as `st=pin`,
+  `srv=<server_id>` and `req=<id>`, never the code. A phone shows it only when the
+  summary by id answers for one of its own accounts on that server, and submits
+  the PIN by id.
+
 ## Lifetime
 
 - `profile_pin_requests` holds one row per login session. A new start replaces

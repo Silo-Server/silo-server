@@ -1619,6 +1619,8 @@ Both checks spend the household's attempts described above and answer 429
 allows five checks in all; the fifth wrong PIN makes it `failed`. Neither answer
 carries a token, and neither may be retried automatically. An unknown, replaced
 or ended request is 404 `not_found`; a damaged code is 422 `validation_failed`.
+Send an `id` back exactly as `startPINRequest` returned it; any other spelling,
+such as uppercase, is also 404.
 
 An API key, an impersonation session, a remote-playback session and a session
 another app's key opened are 403 `permission_denied` on the signed-in
