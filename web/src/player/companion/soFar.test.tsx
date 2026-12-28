@@ -1,5 +1,5 @@
 import { QueryClient } from "@tanstack/react-query";
-import { screen, waitFor } from "@testing-library/react";
+import { fireEvent, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -406,6 +406,29 @@ describe("So far on the pause card", () => {
     expect(
       await screen.findByRole("button", { name: /^So far.*Up to 20:00.*The east side lost\./ }),
     ).toBeInTheDocument();
+  });
+
+  it("keeps the focus on an event that the later point still lists", async () => {
+    let reads = 0;
+    serve({
+      read: () =>
+        ++reads === 1
+          ? answer(soFar(1050, [event("Marlow left the harbor.")], "preparing", false))
+          : answer(
+              soFar(1200, [event("Marlow left the harbor."), event("The east side lost.", 900)]),
+            ),
+    });
+    const { update } = renderCompanion();
+    pause(update, 1, 1213);
+    await advance(2_000);
+    fireEvent.click(await screen.findByRole("button", { name: /^So far.*Up to 17:30/ }));
+    const row = await screen.findByRole("button", { name: /Marlow left the harbor\./ });
+    row.focus();
+
+    await advance(3_000);
+
+    await screen.findByRole("button", { name: /The east side lost\./ });
+    expect(row).toHaveFocus();
   });
 
   it("keeps its list when a line is replayed and the playhead comes back", async () => {
