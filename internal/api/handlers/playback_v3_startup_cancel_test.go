@@ -26,7 +26,10 @@ func TestPrepareLocalTransportV3RetriesPendingAudioWithoutAuto(t *testing.T) {
 case "$*" in *compact*) exec sleep 30 ;; esac
 echo '{"format":{"start_time":"0"},"streams":[{"index":0,"codec_type":"video"},{"index":1,"codec_type":"audio"}],"packets":[{},{},{},{},{},{},{},{},{"stream_index":0,"pts_time":"3600"}]}'
 `
+	// Write the playlist before renaming it, like the HLS muxer. A file
+	// copied with cp can block the first manifest read for several seconds.
 	encoder := `#!/bin/sh
+set -e
 case " $* " in
   *" -f hls "*) ;;
   *) exit 0 ;;
@@ -35,9 +38,10 @@ case "$*" in
   *"[aout]"*) touch "$0.padded" ;;
   *) touch "$0.plain" ;;
 esac
-cp "$0.playlist" stream.m3u8
 cp "$0.playlist" seg_00000.ts
 cp "$0.playlist" seg_00001.ts
+dd if="$0.playlist" of=stream.m3u8.tmp
+mv stream.m3u8.tmp stream.m3u8
 exec sleep 30
 `
 	playlist := "#EXTM3U\n#EXT-X-TARGETDURATION:2\n#EXTINF:2,\nseg_00000.ts\n#EXTINF:2,\nseg_00001.ts\n"
@@ -106,7 +110,8 @@ case "$*" in
 *"[aout]"*)
 	if [ "$SWAP_AT" = pending ]; then
 		cp "$0.playlist" seg_00000.ts
-		cp "$0.playlist" stream.m3u8
+		dd if="$0.playlist" of=stream.m3u8.tmp
+		mv stream.m3u8.tmp stream.m3u8
 		exec sleep 30
 	fi
 	if [ "$SWAP_AT" = unpadded ]; then exit 1; fi ;;
@@ -119,7 +124,8 @@ if [ ! -d "$MOVIES/original" ]; then
 fi
 touch "$0.replaced"
 cp "$0.playlist" seg_00000.ts
-cp "$0.playlist" stream.m3u8
+dd if="$0.playlist" of=stream.m3u8.tmp
+mv stream.m3u8.tmp stream.m3u8
 `
 			playlist := "#EXTM3U\n#EXT-X-TARGETDURATION:2\n#EXTINF:2,\nseg_00000.ts\n#EXT-X-ENDLIST\n"
 			for name, data := range map[string]string{"ffmpeg": encoder, "ffprobe": probe, "ffmpeg.playlist": playlist} {

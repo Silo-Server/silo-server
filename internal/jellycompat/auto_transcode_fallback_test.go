@@ -122,7 +122,8 @@ case "$*" in
 esac
 cp "$0.playlist" seg_00000.ts
 cp "$0.playlist" seg_00001.ts
-cp "$0.playlist" stream.m3u8
+dd if="$0.playlist" of=stream.m3u8.tmp
+mv stream.m3u8.tmp stream.m3u8
 `
 			probe := `#!/bin/sh
 case "$*" in
@@ -272,7 +273,8 @@ case "$*" in
 esac
 touch "$0.replaced"
 cp "$0.playlist" seg_00000.ts
-cp "$0.playlist" stream.m3u8
+dd if="$0.playlist" of=stream.m3u8.tmp
+mv stream.m3u8.tmp stream.m3u8
 `
 	probe := `#!/bin/sh
 if [ ! -e "$(dirname "$0")/ffmpeg.other" ]; then echo '{}'; exit 0; fi
