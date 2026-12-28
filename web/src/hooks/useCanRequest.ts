@@ -64,23 +64,14 @@ export function useRequestsAccess(options?: Parameters<typeof useRequestFeatureS
   });
   const status = useRequestFeatureStatus(options);
   const access = statusAccess(status.data);
-  const active = profiles.data.find((profile) => profile.id === profileId);
-  const observed = status.data?.observedProfile;
-  const blockVersion = active && profiles.requestBlocks?.[active.id];
+  const readOrder = status.data?.readOrder;
+  const block = profileId ? profiles.requestBlocks?.[profileId] : undefined;
 
-  // Use only a newly confirmed household record for the selected profile.
-  // A fresh status can supersede the record already present when it was read.
+  // A later status read supersedes an earlier block, even if the household
+  // request that observed that block takes longer to finish.
   const hasNewerBlock =
-    access === "allowed" &&
-    active &&
-    blockVersion &&
-    observed &&
-    profiles.dataUpdatedAt >= observed.readStartedAt &&
-    Date.parse(blockVersion) > Date.parse(observed.updatedAt);
-  const awaitingUnblock =
-    hasNewerBlock &&
-    active.requests_allowed !== false &&
-    Date.parse(active.updated_at) > Date.parse(blockVersion);
+    access === "allowed" && block && readOrder !== undefined && block.order > readOrder;
+  const awaitingUnblock = hasNewerBlock && block.lifted;
   const { fetchStatus, isError, refetch } = status;
   const enabled = options?.enabled !== false;
   useEffect(() => {

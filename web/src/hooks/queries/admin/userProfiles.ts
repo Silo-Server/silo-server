@@ -128,14 +128,14 @@ export function useUpdateAdminUserProfile(userId: number) {
       });
       return profileFromV2(profile);
     },
-    onSuccess: (saved) => {
+    onSuccess: (saved, { body }) => {
       if (!context || !isProfileRequestContextCurrent(context)) return;
       const household = client.getQueryData<ProfileList>(profileKeys.list());
       if (
         saved.id === context.profileId ||
         household?.profiles.some((profile) => profile.id === saved.id)
       ) {
-        cacheHouseholdProfile(client, saved);
+        cacheHouseholdProfile(client, saved, body.requests_allowed === false);
       }
     },
     onError: failed("web.admin.common.userProfiles.saveFailed"),

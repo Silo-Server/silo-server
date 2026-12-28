@@ -30,7 +30,6 @@ import {
 } from "@/api/v2/requests";
 import { useOptionalAuth } from "@/hooks/useAuth";
 import { useCurrentProfile } from "@/hooks/useCurrentProfile";
-import type { ProfileList } from "@/hooks/queries/profiles";
 import { personId } from "@/lib/pageOwner";
 import type {
   CreateMediaRequestInput,
@@ -45,7 +44,8 @@ import type {
 } from "@/api/types";
 import { tmdbPageCount } from "@/lib/mediaRequests";
 import { useUnavailableEpisodesAvailable } from "./catalogRead";
-import { adminKeys, profileKeys, requestKeys, watchlistKeys } from "./keys";
+import { adminKeys, requestKeys, watchlistKeys } from "./keys";
+import { nextRequestPolicyOrder } from "./requestPolicyRefresh";
 
 export const REQUESTS_STALE_TIME = 30_000;
 const DISCOVER_BRAND_STALE_TIME = 24 * 60 * 60 * 1000;
@@ -121,26 +121,14 @@ export function useRequestFeatureStatus(
   options: { enabled?: boolean; refetchOnMount?: boolean; refetchOnWindowFocus?: boolean } = {},
 ) {
   const auth = useOptionalAuth();
-  const profileId = auth?.profile?.id;
   const person = personId(auth?.user ?? null, auth?.profile ?? null);
   const client = useQueryClient();
   const { enabled = true, ...refetch } = options;
   return useQuery({
     queryKey: requestKeys.statusFor(person),
     queryFn: async ({ signal }) => {
-      const readStartedAt = Date.now();
-      const household = client.getQueryData<ProfileList>(profileKeys.list());
-      const profile =
-        household?.profiles.find((candidate) => candidate.id === profileId) ?? auth?.profile;
-      const blockVersion = profileId ? household?.requestBlocks?.[profileId] : undefined;
-      const observedProfile = profile && {
-        readStartedAt,
-        updatedAt:
-          blockVersion && Date.parse(blockVersion) > Date.parse(profile.updated_at)
-            ? blockVersion
-            : profile.updated_at,
-      };
-      return { ...(await v2("GET /api/v2/requests/status", { signal })), observedProfile };
+      const readOrder = nextRequestPolicyOrder(client);
+      return { ...(await v2("GET /api/v2/requests/status", { signal })), readOrder };
     },
     staleTime: REQUESTS_STALE_TIME,
     enabled,

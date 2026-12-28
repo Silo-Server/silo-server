@@ -395,18 +395,23 @@ describe("Requests while access is checked", () => {
     expect(screen.getByText("search offers requests")).toBeInTheDocument();
   });
 
-  it("honors a confirmed admin block when both follow-up reads fail", async () => {
+  it.each([
+    ["a later timestamp", "2026-12-28T00:00:01Z"],
+    ["the same timestamp", "2026-12-28T00:00:00Z"],
+  ])("honors an admin block with %s when refreshes fail", async (_, blockTime) => {
+    answer(PROFILES, household(true, "2026-12-28T00:00:00Z"));
     answer(MINE, { items: ownRequests });
     const app = load("/real-hub");
     await screen.findByText("Discover");
     await waitFor(() =>
       expect(app.queryClient.getQueryState(profileKeys.list())?.status).toBe("success"),
     );
+    await act(() => app.queryClient.refetchQueries({ queryKey: requestKeys.status() }));
     hold(PROFILES).fail();
     hold(STATUS).fail();
     answer(
       "PATCH /api/v2/admin/users/{id}/profiles/{profile_id}",
-      household(false, "2026-12-28T00:00:00Z").items[0],
+      household(false, blockTime).items[0],
     );
     const { result } = renderHook(() => useUpdateAdminUserProfile(1), {
       wrapper: ({ children }: { children: ReactNode }) => (
@@ -472,6 +477,24 @@ describe("Requests while access is checked", () => {
     expect(screen.getByText("search offers requests")).toBeInTheDocument();
     await act(async () => afterUnblock.answer(household(true, "2026-12-28T00:00:01Z")));
     expect(app.queryClient.getQueryState(profileKeys.list())?.status).toBe("success");
+  });
+
+  it("keeps discovery after an access retry overtakes the initial household read", async () => {
+    const beforeUnblock = hold(PROFILES);
+    hold(STATUS).fail();
+    answer(MINE, { items: [] });
+    const app = load("/real-hub");
+    const retry = await tryAgain();
+    expect(app.queryClient.getQueryState(profileKeys.list())?.fetchStatus).toBe("fetching");
+
+    answer(STATUS, allowed);
+    fireEvent.click(retry);
+    await screen.findByText("Discover");
+
+    await act(async () => beforeUnblock.answer(household(false, "2026-12-28T00:00:00Z")));
+    expect(app.queryClient.getQueryState(profileKeys.list())?.status).toBe("success");
+    expect(screen.getByText("Discover")).toBeInTheDocument();
+    expect(screen.getByText("search offers requests")).toBeInTheDocument();
   });
 
   it("retains confirmed access after an unrelated profile edit", async () => {

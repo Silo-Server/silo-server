@@ -4,7 +4,11 @@ import type { AdminSession, Profile } from "@/api/types";
 import type { components } from "@/api/v2/schema";
 import { v2, v2ErrorText, type V2Body, type V2Result } from "@/api/v2/request";
 import { profileKeys } from "./keys";
-import { cancelHouseholdProfileRead, invalidateRequestPolicy } from "./requestPolicyRefresh";
+import {
+  cancelHouseholdProfileRead,
+  invalidateRequestPolicy,
+  nextRequestPolicyOrder,
+} from "./requestPolicyRefresh";
 import { toast } from "sonner";
 import { t, useAppLanguage } from "@/i18n";
 import { avatarCategories, legacyAvatarCategories } from "@/lib/profile-avatars";
@@ -55,7 +59,7 @@ export type ProfileVerification = V2Result<"POST /api/v2/profiles/{id}/verify-pi
 export interface ProfileList {
   profiles: Profile[];
   /** Latest confirmed request block, including when a later household edit lifts it. */
-  requestBlocks?: Record<string, string>;
+  requestBlocks?: Record<string, { order: number; lifted: boolean }>;
   avatar_upload_enabled: boolean;
   /**
    * Whether the server accepts and enforces `max_advisory_age`. The profile
@@ -162,17 +166,22 @@ export async function listProfiles(signal?: AbortSignal): Promise<ProfileList> {
   };
 }
 
-function rememberRequestBlocks(list: ProfileList, previous?: ProfileList): ProfileList {
-  const requestBlocks: Record<string, string> = {};
+function rememberRequestBlocks(
+  list: ProfileList,
+  previous: ProfileList | undefined,
+  order: number,
+  confirmedBlockId?: string,
+): ProfileList {
+  const requestBlocks: NonNullable<ProfileList["requestBlocks"]> = {};
   for (const profile of list.profiles) {
     const prior = previous?.requestBlocks?.[profile.id];
     if (
       profile.requests_allowed === false &&
-      (!prior || Date.parse(profile.updated_at) > Date.parse(prior))
+      (!prior || prior.lifted || profile.id === confirmedBlockId)
     ) {
-      requestBlocks[profile.id] = profile.updated_at;
+      requestBlocks[profile.id] = { order, lifted: false };
     } else if (prior) {
-      requestBlocks[profile.id] = prior;
+      requestBlocks[profile.id] = { ...prior, lifted: profile.requests_allowed !== false };
     }
   }
   return { ...list, requestBlocks };
@@ -182,11 +191,24 @@ async function readHouseholdProfiles(
   client: QueryClient,
   signal: AbortSignal,
 ): Promise<ProfileList> {
+  const order = nextRequestPolicyOrder(client);
   const list = await listProfiles(signal);
-  return rememberRequestBlocks(list, client.getQueryData<ProfileList>(profileKeys.list()));
+  const previous = client.getQueryData<ProfileList>(profileKeys.list());
+  const previousProfiles = new Map(previous?.profiles.map((profile) => [profile.id, profile]));
+  // A strictly older server record cannot undo an already known edit. Equal
+  // timestamps are valid, so order the resulting policy evidence separately.
+  const profiles = list.profiles.map((profile) => {
+    const prior = previousProfiles.get(profile.id);
+    return prior && Date.parse(prior.updated_at) > Date.parse(profile.updated_at) ? prior : profile;
+  });
+  return rememberRequestBlocks({ ...list, profiles }, previous, order);
 }
 
-export function cacheHouseholdProfile(client: QueryClient, updated: Profile): void {
+export function cacheHouseholdProfile(
+  client: QueryClient,
+  updated: Profile,
+  confirmedBlock = false,
+): void {
   const current = client.getQueryData<ProfileList>(profileKeys.list());
   const existing = current?.profiles.find((profile) => profile.id === updated.id);
   if (existing && Date.parse(existing.updated_at) > Date.parse(updated.updated_at)) return;
@@ -206,6 +228,8 @@ export function cacheHouseholdProfile(client: QueryClient, updated: Profile): vo
         max_profiles: current?.max_profiles ?? null,
       },
       current,
+      nextRequestPolicyOrder(client),
+      confirmedBlock ? updated.id : undefined,
     ),
   );
 }
@@ -306,7 +330,7 @@ export function useUpdateProfile() {
     mutationFn: ({ id, body }: { id: string; body: ProfileUpdate }) =>
       v2("PATCH /api/v2/profiles/{id}", { path: { id }, body }).then(profileFromV2),
     onSuccess: (updatedProfile, { body }) => {
-      cacheHouseholdProfile(queryClient, updatedProfile);
+      cacheHouseholdProfile(queryClient, updatedProfile, body.requests_allowed === false);
       toast.success(t("web.common.toast.profiles.updated"));
       queryClient.invalidateQueries({ queryKey: profileKeys.list() });
       // The edited profile may be the active one, whose request status and
