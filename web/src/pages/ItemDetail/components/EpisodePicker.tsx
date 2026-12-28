@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useT } from "@/i18n";
 import {
+  episodeName,
   episodeOwnTitle,
   formatEpisodeLabel,
   labelsEpisodesByAirDate,
@@ -195,7 +196,12 @@ export default function EpisodePicker({
                     episode_labels: episodeLabels,
                   })}
                 </span>
-                <span dir="auto">{episodeOwnTitle(match.episode_number, match.title)}</span>
+                {/* Episodes can share an air date, so a date alone doesn't name one. */}
+                <span dir="auto">
+                  {dated
+                    ? episodeName(t, match.episode_number, match.title)
+                    : episodeOwnTitle(match.episode_number, match.title)}
+                </span>
               </button>
             ))}
             {matches.length > limit && (
