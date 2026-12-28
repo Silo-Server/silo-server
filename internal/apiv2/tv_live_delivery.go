@@ -112,8 +112,12 @@ func (reg *Registry) serveTVLiveDelivery(w http.ResponseWriter, r *http.Request)
 			delivery.ServeHTTP(out, r)
 		}
 	})
-	if viewerSessionID != "" && reg.deps.ObserveTVLiveSegment != nil {
-		handler = reg.deps.ObserveTVLiveSegment(handler)
+	observe := reg.deps.ObserveTVLiveSegment
+	if strings.HasSuffix(r.URL.Path, "/"+livetv.StreamName) && !strings.Contains(r.URL.Path, "/e/") {
+		observe = reg.deps.ObserveTVLiveStream
+	}
+	if viewerSessionID != "" && observe != nil {
+		handler = observe(handler)
 	}
 	handler.ServeHTTP(w, r)
 }

@@ -1200,3 +1200,35 @@ func tvClientReadFixtureCases(viewer map[string]string) []fixtureCase {
 			}},
 	}
 }
+
+// The bytes of a direct session's stream are counted as playback, on a route of its
+// own, and those of its headers are not.
+func TestADirectStreamIsCountedForItsViewer(t *testing.T) {
+	deps := fixtureDeps()
+	settings := tv.DefaultSettings()
+	settings.Enabled, settings.LiveEnabled = true, true
+	deps.TV, deps.TVLive = fakeTV{settings: settings, liveReady: true}, &fakeTVLive{}
+	deps.TVLiveDelivery = func() http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusOK) })
+	}
+	deps.TVLiveFetch = func(*http.Request) (string, time.Duration, error) { return "s1", 0, nil }
+	var counted []string
+	counts := func(as string) func(http.Handler) http.Handler {
+		return func(next http.Handler) http.Handler {
+			return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				counted = append(counted, as)
+				next.ServeHTTP(w, r)
+			})
+		}
+	}
+	deps.ObserveTVLiveSegment, deps.ObserveTVLiveStream = counts("segment"), counts("stream")
+	h := newTestHandler(t, deps)
+	base := livetv.DeliveryPrefix + "grant/"
+	do(t, h, http.MethodGet, base+livetv.StreamName, "", nil)
+	do(t, h, http.MethodHead, base+livetv.StreamName, "", nil)
+	do(t, h, http.MethodGet, base+livetv.MasterName, "", nil)
+	do(t, h, http.MethodGet, base+"e/1/seg_000001.ts", "", nil)
+	if !slices.Equal(counted, []string{"stream", "segment"}) {
+		t.Errorf("counted %v", counted)
+	}
+}
