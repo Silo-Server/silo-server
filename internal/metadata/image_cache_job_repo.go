@@ -1123,8 +1123,9 @@ func itemOnlyArtworkRepairBranches() string {
 
 // Walk the retention index in completion order. Once a retention period has
 // passed, revisit earlier jobs whose targets may have changed or disappeared.
-// Even a slow pass must reach every job already finished when it started.
-// New completions cannot keep that pass open forever.
+// Even a slow pass must reach every job already finished when it started,
+// except one an enqueue holds locked, which waits for the next pass. New
+// completions cannot keep that pass open forever.
 const imageCacheRetentionCursorSQL = `
 	SELECT c.*,
 	       c.cycle_started_at < $1 AND NOT EXISTS (
