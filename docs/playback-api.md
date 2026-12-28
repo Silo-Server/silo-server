@@ -954,8 +954,8 @@ Bodies and answers are those of the account routes, except the start: it has no
 file, the position and the account from the party, plays automatic quality of that
 one file, and keeps the audio and subtitle choice. A guest's quality is automatic
 in a replan too. `origin`, `start_position`, `quality_preference`,
-`allow_alternate_versions`, `progress_persistence` and `media_transport` have the
-values of the account routes and are otherwise ignored.
+`allow_alternate_versions`, `progress_persistence` and `media_transport` are
+validated as on the account routes and otherwise ignored.
 
 The stream runs under the host's account. It counts against the host's stream and
 transcode limits, and the host's library access and bitrate limits apply, the local
