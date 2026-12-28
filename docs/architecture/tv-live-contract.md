@@ -1040,7 +1040,7 @@ has that much in hand at once, or what the ring holds when that is less. No sess
 is given anything older than its rewind window, or than 20 seconds where that is more
 or there is none (`furthest`). That holds by the clock and by arrival, even when it
 means less buffer or waiting for the next picture. A reader ends when it falls that far
-behind, and when a check finds a smaller window.
+behind, and when a check finds that this bound has become smaller.
 
 The reader ends at a redial, a jump of the clock, another program or picture, and when
 the writer has lapped it. Nothing is repaired for these viewers: their players open the
