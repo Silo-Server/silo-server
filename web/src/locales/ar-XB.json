@@ -77137,7 +77137,7 @@
   "web.admin.settings.general.network.localNetworks.description": [
     {
       "type": 0,
-      "value": "\u200F\u202EComma-separated CIDR ranges that count as local, besides private networks. Clients in them get the local bitrate limit. Some internet providers change your IPv6 prefix, so update the list if home devices start showing as remote.\u202C"
+      "value": "\u200F\u202EComma-separated CIDR ranges that count as local for bitrate limits and Auto quality, in addition to private ranges.\u202C"
     }
   ],
   "web.admin.settings.general.network.localNetworks.label": [

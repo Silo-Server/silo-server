@@ -25,17 +25,6 @@ func inLocalNetworks(ip net.IP) bool {
 	return networks != nil && slices.ContainsFunc(*networks, func(n *net.IPNet) bool { return n.Contains(ip) })
 }
 
-// SetLocalNetworks replaces the process's local networks with a
-// clientip.SettingLocalNetworks value. An invalid value changes nothing.
-func SetLocalNetworks(raw string) error {
-	networks, err := clientip.ParseCIDRs(raw)
-	if err != nil {
-		return fmt.Errorf("%s: %w", clientip.SettingLocalNetworks, err)
-	}
-	localNetworks.Store(&networks)
-	return nil
-}
-
 // ReloadLocalNetworks applies the stored setting. A failed read or an invalid
 // value keeps the last valid list.
 func ReloadLocalNetworks(ctx context.Context, store clientip.SettingsStore) error {
@@ -45,5 +34,10 @@ func ReloadLocalNetworks(ctx context.Context, store clientip.SettingsStore) erro
 	if err != nil {
 		return fmt.Errorf("load local networks: %w", err)
 	}
-	return SetLocalNetworks(raw)
+	networks, err := clientip.ParseCIDRs(raw)
+	if err != nil {
+		return fmt.Errorf("%s: %w", clientip.SettingLocalNetworks, err)
+	}
+	localNetworks.Store(&networks)
+	return nil
 }

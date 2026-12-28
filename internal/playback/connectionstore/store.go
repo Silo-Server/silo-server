@@ -143,8 +143,10 @@ func Key(ctx context.Context, secret string, class Class, directKey string) (key
 	}
 	// The address alone classifies the request: Path.Direct makes
 	// streamlocation.FromContext answer remote, which would key a LAN request
-	// that also holds a direct path as a remote one.
-	if !clientip.ForwardedClientUnknown(ctx) && streamlocation.FromMetadata(clientip.FromContext(ctx), "") == streamlocation.Local {
+	// that also holds a direct path as a remote one. An administrator's local
+	// networks keep a key per address: a VPN client away from home is on
+	// another link than the LAN and must not share its limit.
+	if !clientip.ForwardedClientUnknown(ctx) && streamlocation.IsPrivateAddress(clientip.FromContext(ctx)) {
 		return labelLocal, labelLocal
 	}
 	if secret == "" {

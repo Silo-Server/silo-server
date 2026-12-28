@@ -566,8 +566,7 @@ A limit is recorded when a start or replan carries
 
 - **Key**: user, device (`X-Silo-Device-Id`), and connection. The server derives
   the connection from what it already resolves for `streamlocation`:
-  - `local` for a client address `streamlocation` calls local: private, loopback,
-    link-local, or in the administrator's local networks;
+  - `local` for a private or loopback client address;
   - `provider:<name>` for a network-access provider path;
   - otherwise `remote:` plus a keyed hash of the public address (the IPv4
     address, or the IPv6 /64).

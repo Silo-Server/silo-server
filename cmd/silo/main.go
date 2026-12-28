@@ -3319,11 +3319,6 @@ func main() {
 		fatalf("load trusted CIDRs: %v", err)
 	}
 	ipResolver = clientip.NewResolver(trustedCIDRs)
-	// A bad list leaves clients on the private ranges, so it need not stop
-	// the server as an unknown trust boundary does.
-	if err := streamlocation.ReloadLocalNetworks(ctx, settingsRepo); err != nil {
-		slog.WarnContext(ctx, "local networks not applied", "component", "app", "error", err)
-	}
 	deps.ClientIPResolver = ipResolver
 	var apiReplicaPresence *cache.APIReplicaPresence
 	apiHost := mode == "" || mode == "integrated" || mode == "api"
@@ -3432,6 +3427,11 @@ func main() {
 		// The watcher snapshot may predate a committed administrator write.
 		reloadClientNetworks(settingsRepo, ipResolver)
 	})
+	// Load the local networks, and re-read the trusted proxies, only now that
+	// both paths are registered: a change saved during startup is not missed.
+	// A bad local networks list leaves clients on the private ranges, so it
+	// need not stop the server as an unknown trust boundary does.
+	reloadClientNetworks(settingsRepo, ipResolver)
 
 	// Step 6b: Create rate limiter.
 	if cfg.RateLimit.Enabled && deps.DB != nil {

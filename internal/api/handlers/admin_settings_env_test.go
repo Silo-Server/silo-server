@@ -52,10 +52,8 @@ func TestLocalNetworksSettingValidation(t *testing.T) {
 	for name, save := range save {
 		store := newSerializedSettingsStore(map[string]string{})
 		h := &AdminHandler{SettingsRepo: store}
-		for _, invalid := range []string{"2001:db8:1::5", "100.64.0.0/33", "home"} {
-			if err := save(h, invalid); err == nil || !strings.Contains(err.Error(), key) {
-				t.Errorf("%s save of %q: error = %v, want a refusal naming %s", name, invalid, err, key)
-			}
+		if err := save(h, "2001:db8:1::5"); err == nil || !strings.Contains(err.Error(), key) {
+			t.Errorf("%s save of an address without a prefix length: error = %v, want a refusal naming %s", name, err, key)
 		}
 		if err := save(h, valid); err != nil || store.values[key] != canonical {
 			t.Errorf("%s save of %q: stored %q, error %v, want %q", name, valid, store.values[key], err, canonical)

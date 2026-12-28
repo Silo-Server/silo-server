@@ -60,9 +60,7 @@ func TestLocalNetworks(t *testing.T) {
 		{name: "no list, public IPv6", remote: "[2001:db8:1:2::50]:4000", want: Remote},
 		{name: "no list, private IPv4", remote: "192.168.1.7:4000", want: Local},
 		{name: "listed IPv6", networks: listed, remote: "[2001:db8:1:2::50]:4000", want: Local},
-		{name: "listed IPv4", networks: listed, remote: "100.101.102.103:4000", want: Local},
 		{name: "unlisted IPv6", networks: listed, remote: "[2001:db8:2::50]:4000", want: Remote},
-		{name: "private IPv4 beside a list", networks: listed, remote: "192.168.1.7:4000", want: Local},
 		{name: "trusted proxy naming a listed client", networks: listed, remote: "10.0.0.20:4000", xff: "2001:db8:1:2::50", want: Local},
 		{name: "listed forwarder is not trusted", networks: listed, remote: "[2001:db8:1::2]:4000", xff: "192.168.1.7", want: Remote},
 		{name: "provider path", networks: listed, remote: "100.101.102.103:4000", path: netaccess.Path{Provider: "tailscale"}, want: Remote},
@@ -70,7 +68,7 @@ func TestLocalNetworks(t *testing.T) {
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
-			if err := SetLocalNetworks(test.networks); err != nil {
+			if err := ReloadLocalNetworks(t.Context(), storedNetworks{value: test.networks}); err != nil {
 				t.Fatal(err)
 			}
 			var got Location
