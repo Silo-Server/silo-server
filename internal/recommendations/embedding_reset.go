@@ -35,18 +35,18 @@ var ErrCatalogImportRunning = errors.New("catalog import with embeddings is runn
 // against land entirely before or entirely after a reset.
 const EmbeddingWritersLock int64 = 0x53494C4F52525354 // "SILORRST"
 
-// ErrEmbeddingSettingsPendingRestart reports an embeddings reset refused
-// because the saved embedding model or base URL is not the one this server
-// runs with: a reset now would let this server re-embed with the old model
-// and lock it again before the restart applies the new one.
+// ErrEmbeddingSettingsPendingRestart refuses an embeddings reset and stops
+// embedding runs while the saved embedding model or base URL is not the one
+// this server runs with: it would embed the library with the old model, and
+// lock it again after a reset, before the restart applies the new one.
 var ErrEmbeddingSettingsPendingRestart = errors.New("saved embedding settings take effect after a restart")
 
 // SavedConfig loads the recommendation settings as they are saved now, which
 // the server runs with after its next restart.
 type SavedConfig func(context.Context) (config.RecommendationsConfig, error)
 
-// WithSavedConfig lets ResetEmbeddings refuse while saved embedding settings
-// wait for a restart, and returns the worker.
+// WithSavedConfig makes embedding runs and ResetEmbeddings refuse while saved
+// embedding settings wait for a restart, and returns the worker.
 func (w *Worker) WithSavedConfig(load SavedConfig) *Worker {
 	if w != nil {
 		w.savedConfig = load
@@ -56,6 +56,8 @@ func (w *Worker) WithSavedConfig(load SavedConfig) *Worker {
 
 // checkEmbeddingSettingsActive returns ErrEmbeddingSettingsPendingRestart
 // when the saved embedding model or base URL differs from the running one.
+// Another provider with the same base URL applies without a restart (see
+// Engine.ApplyEmbeddingCredential).
 func (w *Worker) checkEmbeddingSettingsActive(ctx context.Context) error {
 	if w.savedConfig == nil || w.engine == nil {
 		return nil
@@ -228,7 +230,7 @@ const (
 // placeholders args fills; the web admin shows the translation.
 func DescribeEmbeddingLockConflict(lock EmbeddingLock, baseURL, model string, sourceDimensions int) (text, key string, args map[string]string) {
 	if strings.TrimSpace(baseURL) == "" && lock.BaseURL != "" {
-		return fmt.Sprintf("No embedding provider is chosen. Choose a provider that serves %q, or reset embeddings to use another model.", lock.Model),
+		return fmt.Sprintf("Choose a provider that serves %q to keep your embeddings. To switch models, save the new provider and model, restart every server, then reset embeddings.", lock.Model),
 			lockConflictKeyNoProvider,
 			map[string]string{"locked_model": lock.Model}
 	}
@@ -249,11 +251,11 @@ func DescribeEmbeddingLockConflict(lock EmbeddingLock, baseURL, model string, so
 	if err != nil {
 		switch {
 		case lock.Model != "" && !SameEmbeddingModel(lock.Model, model):
-			return fmt.Sprintf("Embeddings were created with model %q, not %q. Reset embeddings before switching models.", lock.Model, model),
+			return fmt.Sprintf("Stored embeddings use %q. To switch to %q, save the new model, restart every server, then reset embeddings.", lock.Model, model),
 				lockConflictKeyModelMismatch,
 				map[string]string{"locked_model": lock.Model, "model": model}
 		case lock.SourceDimensions != 0 && lock.SourceDimensions != sourceDimensions:
-			return fmt.Sprintf("Embeddings were created with %d-dimension vectors, but the model now returns %d. Reset embeddings before switching models.", lock.SourceDimensions, sourceDimensions),
+			return fmt.Sprintf("Stored embeddings have %d dimensions. The model now returns %d. To use this size, save the settings, restart every server, then reset embeddings.", lock.SourceDimensions, sourceDimensions),
 				lockConflictKeyDimensionsMismatch,
 				map[string]string{"locked": strconv.Itoa(lock.SourceDimensions), "current": strconv.Itoa(sourceDimensions)}
 		default:
@@ -261,8 +263,8 @@ func DescribeEmbeddingLockConflict(lock EmbeddingLock, baseURL, model string, so
 		}
 	}
 	if lock.SourceDimensions <= 0 || lock.SourceDimensions > CanonicalEmbeddingDimensions {
-		return fmt.Sprintf("The embedding lock records %d-dimension vectors; Silo stores 1 to %d. Reset embeddings and use a model that returns at most %d dimensions.",
-				lock.SourceDimensions, CanonicalEmbeddingDimensions, CanonicalEmbeddingDimensions),
+		return fmt.Sprintf("Stored embeddings have %d dimensions. Save a model that returns 1 to %d dimensions, restart every server, then reset embeddings.",
+				lock.SourceDimensions, CanonicalEmbeddingDimensions),
 			lockConflictKeyLockOutOfRange,
 			map[string]string{"locked": strconv.Itoa(lock.SourceDimensions), "max": strconv.Itoa(CanonicalEmbeddingDimensions)}
 	}

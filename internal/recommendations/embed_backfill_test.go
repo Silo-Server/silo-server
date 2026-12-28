@@ -273,6 +273,25 @@ func (l lostAfterLock) Check(context.Context) error {
 	return nil
 }
 
+// A model saved during a long run stops it before the next paid batch.
+func TestBackfillStopsWhenSettingsChangeMidRun(t *testing.T) {
+	calls := 0
+	store := newFakeEmbeddingStore(testIDs("item-", 25)...)
+	b := newTestBackfill(store, vectorsOf(768, &calls), nil)
+	b.settingsActive = func(context.Context) error {
+		if calls > 0 {
+			return ErrEmbeddingSettingsPendingRestart
+		}
+		return nil
+	}
+	if err := b.run(t.Context(), true); !errors.Is(err, ErrEmbeddingSettingsPendingRestart) {
+		t.Fatalf("run error = %v, want ErrEmbeddingSettingsPendingRestart", err)
+	}
+	if calls != 1 || b.counts.Embedded != embeddingBackfillBatchSize {
+		t.Fatalf("calls=%d counts=%+v, want one batch embedded and stored", calls, b.counts)
+	}
+}
+
 // A run whose cluster lock session closes stores nothing more: an embeddings
 // reset or another server's run may hold the lock by then.
 func TestBackfillStopsStoringWhenItsLockIsLost(t *testing.T) {

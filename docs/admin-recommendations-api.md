@@ -62,7 +62,9 @@ an embeddings trigger answers `409`. Catch-up runs are reported as the
 embeddings `last_partial_run`, marked `missing_only: true` in `result`.
 Catch-up runs that found nothing to do are not recorded; failed ones are, so a
 lock conflict shows as a failed partial run every 15 minutes until it is
-resolved.
+resolved. So does a saved embedding model or base URL that waits for a restart:
+every embedding run on a server still using the old one fails, and a run in
+progress stops before its next batch.
 
 Trigger success means the responding process claimed its running flag and the
 job kind's cluster-wide lock, then launched background work. It does not mean

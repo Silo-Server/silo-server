@@ -688,10 +688,10 @@ func (w *Worker) doEmbedMissing(ctx context.Context, held clusterLock) (embeddin
 // started is served by it.
 func (w *Worker) embedAsked(ctx context.Context, held clusterLock, includeTextStale bool) (EmbedCounts, error) {
 	w.takeEmbedMissingAgain()
-	counts, err := w.engine.embed(ctx, held, includeTextStale)
+	counts, err := w.engine.embed(ctx, held, w.checkEmbeddingSettingsActive, includeTextStale)
 	for err == nil && w.takeEmbedMissingAgain() {
 		var more EmbedCounts
-		more, err = w.engine.embed(ctx, held, false)
+		more, err = w.engine.embed(ctx, held, w.checkEmbeddingSettingsActive, false)
 		counts.Embedded += more.Embedded
 		counts.Truncated += more.Truncated
 		counts.Failed += more.Failed

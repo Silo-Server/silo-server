@@ -12,6 +12,42 @@ import (
 	"github.com/Silo-Server/silo-server/internal/config"
 )
 
+func TestEmbeddingRunsWaitForSavedSettingsToApply(t *testing.T) {
+	running := config.RecommendationsConfig{EmbeddingProviderID: "first", EmbeddingModel: "old"}
+	unavailable := errors.New("settings unavailable")
+	for _, tc := range []struct {
+		name    string
+		change  func(*config.RecommendationsConfig)
+		loadErr error
+		want    error
+	}{
+		{name: "model", change: func(c *config.RecommendationsConfig) { c.EmbeddingModel = "new" }, want: ErrEmbeddingSettingsPendingRestart},
+		{name: "address", change: func(c *config.RecommendationsConfig) { c.EmbeddingBaseURL = "https://provider.example" }, want: ErrEmbeddingSettingsPendingRestart},
+		{name: "settings unreadable", loadErr: unavailable, want: unavailable},
+		// Applied live. With no endpoint the engine returns
+		// ErrNoEmbeddingProvider, which shows the run got past the check.
+		{name: "provider and key at the same address", change: func(c *config.RecommendationsConfig) {
+			c.EmbeddingProviderID, c.EmbeddingAuthToken = "second", "rotated"
+		}, want: ErrNoEmbeddingProvider},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			saved := running
+			if tc.change != nil {
+				tc.change(&saved)
+			}
+			w := (&Worker{engine: &Engine{cfg: running}}).WithSavedConfig(func(context.Context) (config.RecommendationsConfig, error) {
+				return saved, tc.loadErr
+			})
+			if _, err := w.doEmbeddings(t.Context(), nil); !errors.Is(err, tc.want) {
+				t.Errorf("full run: %v, want %v", err, tc.want)
+			}
+			if _, err := w.doEmbedMissing(t.Context(), nil); !errors.Is(err, tc.want) {
+				t.Errorf("catch-up: %v, want %v", err, tc.want)
+			}
+		})
+	}
+}
+
 // fakeLocker grants or refuses every lock and records what was asked of it.
 type fakeLocker struct {
 	mu       sync.Mutex
