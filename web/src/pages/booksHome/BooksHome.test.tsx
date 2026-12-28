@@ -69,10 +69,13 @@ beforeEach(() => {
   });
 });
 
-function openLibrary() {
+function openLibrary(bookFormat?: "audiobook" | "ebook") {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const router = createMemoryRouter([
-    { path: "/", element: <LibraryRecommended libraryId={1} libraryType="books" /> },
+    {
+      path: "/",
+      element: <LibraryRecommended libraryId={1} libraryType="books" bookFormat={bookFormat} />,
+    },
   ]);
   render(
     <QueryClientProvider client={client}>
@@ -131,6 +134,17 @@ it("reads the rows that it replaces no second time", async () => {
   );
   const read = v2Recorder.calls.map((call) => call.path);
   expect(read.filter((path) => /sections\/(listening|next)\//.test(path))).toEqual([]);
+});
+
+it("shows the home and its rows in one format", async () => {
+  answer(home);
+  openLibrary("ebook");
+  const all = await screen.findAllByRole("link", { name: "All series" });
+  expect(all[0]!.getAttribute("href")).toBe("/library/1?tab=library&type=series&format=ebook");
+  await waitFor(() => {
+    const read = v2Recorder.calls.filter(({ path }) => /books-home|sections\/added/.test(path));
+    expect(read.map(({ query }) => query?.format)).toEqual(["ebook", "ebook"]);
+  });
 });
 
 it("suggests a book to a profile that has begun none, and leaves out what is empty", async () => {

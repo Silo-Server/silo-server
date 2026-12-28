@@ -1,5 +1,5 @@
 import type { PersonalizedSorts } from "@/lib/querySortOptions";
-import type { ReactNode, Ref } from "react";
+import type { Ref } from "react";
 import { Loader2, SlidersHorizontal } from "lucide-react";
 
 import type { GuidedFormState } from "@/components/collections/CollectionGuidedRulesEditor";
@@ -35,8 +35,6 @@ interface CatalogFilterBarProps {
   sortRelevanceScope?: QuerySortRelevanceScope;
   resultCountLabel?: string;
   resultCountLoading?: boolean;
-  /** Shown before the other controls, such as a library's format filter. */
-  leading?: ReactNode;
   sourceOrderLabel?: string;
   collectionDefaultSort?: CollectionDefaultSort;
   allowEpisodeMediaScope?: boolean;
@@ -76,7 +74,6 @@ export default function CatalogFilterBar({
   sortRelevanceScope,
   resultCountLabel,
   resultCountLoading = false,
-  leading,
   sourceOrderLabel,
   collectionDefaultSort,
   allowEpisodeMediaScope = true,
@@ -112,7 +109,6 @@ export default function CatalogFilterBar({
 
   return (
     <div data-nav-group="toolbar" className="flex flex-wrap items-center gap-3">
-      {leading}
       {showMediaScopeSelector ? (
         <Select
           value={state.mediaScope}

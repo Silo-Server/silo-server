@@ -29,6 +29,7 @@ func (h *SectionHandler) ResolveCatalogSection(ctx context.Context, req catalog.
 	if err != nil {
 		return catalog.SectionDefinition{}, err
 	}
+	row.filter = row.filter.InBookFormat(req.Query.MediaScope)
 	return catalog.SectionDefinition{SectionType: string(row.section.SectionType), Title: row.section.Title,
 		ItemLimit: row.section.ItemLimit, Config: row.section.Config,
 		FetchItems: func(ctx context.Context, limit int) (catalog.SectionRowItems, error) {

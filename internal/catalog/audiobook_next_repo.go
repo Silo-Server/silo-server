@@ -69,7 +69,7 @@ func (r *AudiobookNextRepository) ListNextInSeries(ctx context.Context, q NextIn
 	// the row is full. OFFSET 0 keeps the checks on a book lookups too: as joins
 	// they would read whole tables for each series.
 	query := fmt.Sprintf(`
-		WITH `+usedBooksSQL+`, finished_series AS (
+		WITH `+usedBooksSQL("")+`, finished_series AS (
 			SELECT LOWER(s.series_name) AS series_key, MIN(s.series_name) AS series_name,
 			       MAX(s.series_index) AS max_finished_index, MAX(used.finished_at) AS last_finished_at
 			FROM %[1]s
@@ -113,33 +113,43 @@ func (r *AudiobookNextRepository) ListNextInSeries(ctx context.Context, q NextIn
 }
 
 // usedBooksSQL are the CTEs of the books that profile $2 of user $1 finished or
-// started: used has the ID of each, and when they last finished it, NULL for never.
+// started: used has the ID of each, and when they last finished it, NULL for never. A
+// format, audiobook or ebook, leaves out what they did in the other one.
+//
 // A profile can have tens of thousands of plays, nearly all of them videos, so the
 // last play of each title comes from the index alone, and only those of audiobooks go
 // on.
-var usedBooksSQL = `plays AS MATERIALIZED (
+func usedBooksSQL(format string) string {
+	var uses []string
+	if format != detailTypeEbook {
+		uses = append(uses, `
+				SELECT plays.media_item_id AS edition_id, plays.watched_at AS finished_at
+				FROM plays WHERE `+isAudiobookSQL("plays.media_item_id")+` AND `+HistoryCountsAsWatchedSQL("plays"), `
+				SELECT uwp.media_item_id AS edition_id, CASE WHEN uwp.completed THEN uwp.updated_at END AS finished_at
+				FROM user_watch_progress uwp
+				WHERE uwp.user_id = $1 AND uwp.profile_id = $2 AND (uwp.completed OR uwp.position_seconds > 0)
+				  AND `+isAudiobookSQL("uwp.media_item_id")+` AND `+notHiddenProgressSQL("uwp", "media_item_id"))
+	}
+	if format != detailTypeAudiobook {
+		uses = append(uses, `
+				SELECT erp.content_id AS edition_id, CASE WHEN erp.progress >= `+EbookFinishedProgressThresholdSQL+` THEN erp.updated_at END AS finished_at
+				FROM ebook_reader_progress erp
+				WHERE erp.user_id = $1 AND erp.profile_id = $2 AND erp.progress > 0 AND `+notHiddenProgressSQL("erp", "content_id"))
+	}
+	return `plays AS MATERIALIZED (
 			SELECT user_id, profile_id, media_item_id, MAX(watched_at) AS watched_at
 			FROM user_watch_history
 			WHERE user_id = $1 AND profile_id = $2 AND completed = TRUE
 			GROUP BY 1, 2, 3
 		), used AS MATERIALIZED (
 			SELECT COALESCE(be.work_content_id, u.edition_id) AS content_id, MAX(u.finished_at) AS finished_at
-			FROM (
-				SELECT plays.media_item_id AS edition_id, plays.watched_at AS finished_at
-				FROM plays WHERE ` + isAudiobookSQL("plays.media_item_id") + ` AND ` + HistoryCountsAsWatchedSQL("plays") + `
-				UNION ALL
-				SELECT uwp.media_item_id, CASE WHEN uwp.completed THEN uwp.updated_at END
-				FROM user_watch_progress uwp
-				WHERE uwp.user_id = $1 AND uwp.profile_id = $2 AND (uwp.completed OR uwp.position_seconds > 0)
-				  AND ` + isAudiobookSQL("uwp.media_item_id") + ` AND ` + notHiddenProgressSQL("uwp", "media_item_id") + `
-				UNION ALL
-				SELECT erp.content_id, CASE WHEN erp.progress >= ` + EbookFinishedProgressThresholdSQL + ` THEN erp.updated_at END
-				FROM ebook_reader_progress erp
-				WHERE erp.user_id = $1 AND erp.profile_id = $2 AND erp.progress > 0 AND ` + notHiddenProgressSQL("erp", "content_id") + `
+			FROM (` + strings.Join(uses, `
+				UNION ALL`) + `
 			) u
 			LEFT JOIN book_editions be ON be.edition_content_id = u.edition_id
 			GROUP BY 1
 		)`
+}
 
 // seriesItemTypes are the items that stand in a series: books, and editions without one.
 var seriesItemTypes = []string{bookItemType, editionItemTypes[0], editionItemTypes[1]}

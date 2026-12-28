@@ -1,6 +1,7 @@
 import {
   createEmptyQueryDefinition,
   normalizeQueryDefinition,
+  type BookFormat,
   type QueryDefinition,
   type QueryGroup,
   type QueryRule,
@@ -22,9 +23,20 @@ export type LibraryBrowseType = "series" | "episode" | "books" | "authors" | "na
 
 export type BookBrowseAxis = "books" | "series" | "authors" | "narrators";
 
-/** The tabs of a books library's page, none for another library. Only audiobooks have narrators. */
-export function bookBrowseAxes(libraryType: string): readonly BookBrowseAxis[] {
-  if (isEbookLibraryType(libraryType)) return ["books", "series", "authors"];
+/**
+ * The tabs of a books library's page, none for another library. Only audiobooks have narrators,
+ * so a page that shows ebooks has no tab for them.
+ */
+export function bookBrowseAxes(
+  libraryType: string,
+  mediaScope?: QueryDefinition["media_scope"],
+): readonly BookBrowseAxis[] {
+  if (
+    isEbookLibraryType(libraryType) ||
+    (isBooksLibraryType(libraryType) && mediaScope === "ebook")
+  ) {
+    return ["books", "series", "authors"];
+  }
   return isAudiobookLibraryType(libraryType) || isBooksLibraryType(libraryType)
     ? ["books", "series", "authors", "narrators"]
     : [];
@@ -79,9 +91,13 @@ function parseSeriesLibraryBrowseType(value: string | undefined): LibraryBrowseT
   return value === "episode" ? "episode" : "series";
 }
 
-function parseBrowseType(value: string | undefined, libraryType: string): LibraryBrowseType {
+function parseBrowseType(
+  value: string | undefined,
+  libraryType: string,
+  mediaScope: QueryDefinition["media_scope"],
+): LibraryBrowseType {
   if (libraryType === "series") return parseSeriesLibraryBrowseType(value);
-  const axes = bookBrowseAxes(libraryType);
+  const axes = bookBrowseAxes(libraryType, mediaScope);
   return axes.length > 0 ? (axes.find((axis) => axis === value) ?? "books") : "series";
 }
 
@@ -100,6 +116,15 @@ export function libraryMediaScope(
   if (isAudiobookLibraryType(libraryType)) return "audiobook";
   if (isEbookLibraryType(libraryType)) return "ebook";
   return isMangaLibraryType(libraryType) ? "manga" : undefined;
+}
+
+/** The one format that the page of a books library with both is shown in, or undefined for both. */
+export function libraryBookFormat(
+  libraryType: string,
+  mediaScope: QueryDefinition["media_scope"],
+): BookFormat | undefined {
+  const isOne = mediaScope === "audiobook" || mediaScope === "ebook";
+  return isBooksLibraryType(libraryType) && isOne ? mediaScope : undefined;
 }
 
 export function getLibrarySortRelevanceScope(
@@ -304,24 +329,27 @@ export function parseLibraryPageState(
         ? "collections"
         : "recommended";
 
-  const browseType = parseBrowseType(readString(searchParams.get("type")), libraryType);
-  const defaultQueryDefinition = createDefaultLibraryQueryDefinition();
-  if (activeTab !== "library") {
-    return {
-      activeTab,
-      browseType,
-      queryDefinition: defaultQueryDefinition,
-    };
-  }
-
-  const parsedGroups = parseGroups(searchParams);
-  const groups = [...buildLegacyImplicitGroups(searchParams, parsedGroups), ...parsedGroups];
   // In a books library `type` is the tab, so the format has a parameter of its own.
   const chosen = readString(searchParams.get(isBooksLibraryType(libraryType) ? "format" : "type"));
   const mediaScope = libraryMediaScope(
     libraryType,
     MEDIA_SCOPE_PARAMS.find((scope) => scope === chosen),
   );
+  const browseType = parseBrowseType(readString(searchParams.get("type")), libraryType, mediaScope);
+  const defaultQueryDefinition = createDefaultLibraryQueryDefinition();
+  if (activeTab !== "library") {
+    return {
+      activeTab,
+      browseType,
+      // Every tab of a books library keeps the format, and nothing else of the filters.
+      queryDefinition: isBooksLibraryType(libraryType)
+        ? { ...defaultQueryDefinition, media_scope: mediaScope }
+        : defaultQueryDefinition,
+    };
+  }
+
+  const parsedGroups = parseGroups(searchParams);
+  const groups = [...buildLegacyImplicitGroups(searchParams, parsedGroups), ...parsedGroups];
   const sortRelevanceScope =
     libraryType === "series" && browseType === "episode"
       ? "all"
@@ -412,10 +440,12 @@ export function updateLibraryPageSearchParams(
   const nextSearchParams = new URLSearchParams(currentSearchParams);
   deleteLibraryQueryParams(nextSearchParams);
 
+  const format = libraryBookFormat(libraryType, state.queryDefinition.media_scope);
   if (state.activeTab !== "library") {
     if (state.activeTab === "collections") {
       nextSearchParams.set("tab", "collections");
     }
+    if (format) nextSearchParams.set("format", format);
     return nextSearchParams;
   }
 
@@ -439,13 +469,10 @@ export function updateLibraryPageSearchParams(
       nextSearchParams.set("type", "episode");
     }
   } else if (bookBrowseAxes(libraryType).length > 0) {
-    if (parseBrowseType(state.browseType, libraryType) !== "books") {
+    if (parseBrowseType(state.browseType, libraryType, format) !== "books") {
       nextSearchParams.set("type", state.browseType);
     }
-    const scope = libraryMediaScope(libraryType, queryDefinition.media_scope);
-    if (isBooksLibraryType(libraryType) && scope && scope !== "book") {
-      nextSearchParams.set("format", scope);
-    }
+    if (format) nextSearchParams.set("format", format);
   } else if (libraryType === "mixed" && queryDefinition.media_scope) {
     nextSearchParams.set("type", queryDefinition.media_scope);
   }

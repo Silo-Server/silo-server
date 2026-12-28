@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import { BookOpen, Headphones, type LucideIcon } from "lucide-react";
 import { RadioGroup } from "radix-ui";
 
 import { normalizeQueryDefinition, type QueryDefinition } from "@/api/types";
@@ -10,6 +9,7 @@ import { useLetterBarColumns } from "@/components/catalog/letterBarLayout";
 import { letterAtIndex } from "@/components/catalog/letterIndex";
 import ItemGrid, { type ItemGridHandle } from "@/components/ItemGrid";
 import LibraryEmptyState from "@/components/LibraryEmptyState";
+import NoMatchingItems from "@/components/NoMatchingItems";
 import { loadErrorDescription } from "@/components/loadErrorDescription";
 import PageUnavailable from "@/components/PageUnavailable";
 import RefreshFailedNotice from "@/components/RefreshFailedNotice";
@@ -24,8 +24,6 @@ import { useCatalogVisibleRange } from "@/hooks/useCatalogVisibleRange";
 import type { AudiobookGroupBy } from "@/hooks/queries/audiobookGroups";
 import { useT, type MessageKey, type Translate } from "@/i18n";
 import { formatLocale } from "@/lib/appLocale";
-import { withoutNarratorRules } from "@/lib/narratorRules";
-import { isBooksLibraryType } from "@/lib/bookFormats";
 import { cn } from "@/lib/utils";
 import { normalizeQuerySortForScope } from "@/lib/querySortOptions";
 import type { CatalogSearchState } from "@/pages/catalogSearchParams";
@@ -40,6 +38,7 @@ import {
   bookBrowseAxes,
   getLibrarySortRelevanceScope,
   isEbookLibraryType,
+  libraryBookFormat,
   libraryMediaScope,
   type BookBrowseAxis,
   type LibraryBrowseType,
@@ -115,57 +114,6 @@ function BookAxisTabs({
   );
 }
 
-type BookFormatScope = "book" | "audiobook" | "ebook";
-
-const FORMAT_OPTIONS: ReadonlyArray<{
-  scope: BookFormatScope;
-  label: MessageKey;
-  icon?: LucideIcon;
-}> = [
-  { scope: "book", label: "web.catalog.mediaType.all" },
-  { scope: "audiobook", label: "web.catalog.mediaType.audiobooks", icon: Headphones },
-  { scope: "ebook", label: "web.catalog.mediaType.ebooks", icon: BookOpen },
-];
-
-/** The filter of a books library that holds both formats. */
-function BookFormatFilter({
-  value,
-  onChange,
-}: {
-  value: BookFormatScope;
-  onChange: (scope: BookFormatScope) => void;
-}) {
-  const t = useT();
-  return (
-    <RadioGroup.Root
-      value={value}
-      onValueChange={(scope) => onChange(scope as BookFormatScope)}
-      orientation="horizontal"
-      aria-label={t("web.library.browse.formatLabel")}
-      className="surface-panel inline-flex max-w-full items-center gap-0.5 overflow-x-auto rounded-full p-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
-    >
-      {FORMAT_OPTIONS.map(({ scope, label, icon: Icon }) => {
-        const isActive = scope === value;
-        return (
-          <RadioGroup.Item
-            key={scope}
-            value={scope}
-            className={cn(
-              "flex shrink-0 items-center gap-1.5 rounded-full px-3 py-1.5 text-sm font-medium transition-colors sm:px-4",
-              isActive
-                ? "bg-primary text-primary-foreground"
-                : "text-muted-foreground hover:text-foreground",
-            )}
-          >
-            {Icon ? <Icon className="size-4 shrink-0" aria-hidden="true" /> : null}
-            {t(label)}
-          </RadioGroup.Item>
-        );
-      })}
-    </RadioGroup.Root>
-  );
-}
-
 type CountNoun = "movies" | "series" | "episodes" | "books" | "titles";
 
 /** What the browse lists, for its count: the library's kind, narrowed by the type picker. */
@@ -211,24 +159,6 @@ function countLabel(t: Translate, noun: CountNoun, count: number): string {
   }
 }
 
-function NoMatchingItems({ onClearFilters }: { onClearFilters?: () => void }) {
-  const t = useT();
-  return (
-    <div className="text-muted-foreground flex flex-col items-center gap-3 py-12 text-center">
-      <p>{t("web.library.browse.noMatches")}</p>
-      {onClearFilters ? (
-        <button
-          type="button"
-          onClick={onClearFilters}
-          className="text-primary text-sm font-medium hover:underline"
-        >
-          {t("web.library.browse.clearFilters")}
-        </button>
-      ) : null}
-    </div>
-  );
-}
-
 export default function LibraryBrowse({
   libraryId,
   libraryType,
@@ -260,7 +190,8 @@ export default function LibraryBrowse({
 
   const [visibleRange, handleVisibleRangeChange] = useCatalogVisibleRange(filtersKey, limit);
 
-  const bookAxes = bookBrowseAxes(libraryType);
+  const bookFormat = libraryBookFormat(libraryType, queryDefinition.media_scope);
+  const bookAxes = bookBrowseAxes(libraryType, bookFormat);
   const bookAxis =
     bookAxes.length > 0 ? (bookAxes.find((axis) => axis === browseType) ?? "books") : null;
   const unfilteredScope = libraryMediaScope(libraryType, undefined);
@@ -435,16 +366,15 @@ export default function LibraryBrowse({
           key={groupedAxis}
           libraryId={libraryId}
           groupBy={AXIS_GROUP_BY[groupedAxis]}
-          hasAudiobooks={!isEbookLibraryType(libraryType)}
+          format={bookFormat}
+          hasAudiobooks={!isEbookLibraryType(libraryType) && bookFormat !== "ebook"}
           onSelectGroup={(name) =>
             // Drop into the Books grid filtered to the selected group. The
             // group name round-trips through the matching filter field, which
-            // the backend matches case-insensitively. A group counts books in
-            // either format, so the grid shows both.
+            // the backend matches case-insensitively.
             onBrowseTypeChange("books", {
               ...queryDefinition,
               library_ids: [],
-              media_scope: unfilteredScope,
               groups: [
                 {
                   match: "all",
@@ -513,23 +443,6 @@ export default function LibraryBrowse({
         allowPersonalizedSorts
         sortRelevanceScope={sortRelevanceScope}
         libraryType={libraryType}
-        leading={
-          isBooksLibraryType(libraryType) ? (
-            <BookFormatFilter
-              value={(scopedQueryDefinition.media_scope ?? "book") as BookFormatScope}
-              onChange={(scope) =>
-                onQueryDefinitionChange({
-                  ...queryDefinition,
-                  media_scope: scope,
-                  groups:
-                    scope === "ebook"
-                      ? withoutNarratorRules(queryDefinition.groups)
-                      : queryDefinition.groups,
-                })
-              }
-            />
-          ) : undefined
-        }
         resultCountLabel={resultCountLabel}
         resultCountLoading={resultCountLoading}
       />

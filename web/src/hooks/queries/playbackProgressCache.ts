@@ -85,8 +85,7 @@ type Card = Pick<
 /** The cards of a cached BooksHome, which come in several lists. */
 function updateBooksHomes(queryClient: QueryClient, updated: (card: Card) => Card) {
   const homes = queryClient.getQueryCache().findAll({
-    predicate: ({ queryKey }) =>
-      queryKey[0] === sectionKeys.all[0] && queryKey.at(-1) === "books-home",
+    predicate: ({ queryKey }) => queryKey[0] === sectionKeys.all[0] && queryKey[3] === "books-home",
   });
   for (const query of homes) {
     const home = query.state.data as BooksHome | undefined;

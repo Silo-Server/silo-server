@@ -95,6 +95,9 @@ func playableTargetLibraryIDs(req catalog.CatalogRequest) []int {
 }
 
 func (h *CatalogHandler) catalogItemResponses(ctx context.Context, v ItemViewer, resultItems []*models.MediaItem, sortField, mediaScope string, libraryIDs []int, accessFilter catalog.AccessFilter) []itemListResponse {
+	if mediaScope == itemTypeAudiobook || mediaScope == itemTypeEbook {
+		accessFilter.BookFormat = mediaScope
+	}
 	var (
 		localizedItems   []*models.MediaItem
 		overlaySummaries map[string]*models.OverlaySummary

@@ -1,6 +1,6 @@
 import { useCallback, useMemo, useState } from "react";
 import { ChevronRight } from "lucide-react";
-import type { AudiobookGroup } from "@/api/types";
+import type { AudiobookGroup, BookFormat } from "@/api/types";
 import BookCoverImage from "@/components/BookCoverImage";
 import { loadErrorDescription } from "@/components/loadErrorDescription";
 import PageUnavailable from "@/components/PageUnavailable";
@@ -30,7 +30,9 @@ import { getInitial } from "@/lib/text";
 interface AudiobookGroupsViewProps {
   libraryId: number;
   groupBy: AudiobookGroupBy;
-  /** Whether the library has audiobooks: only they have a length. */
+  /** Keeps to the books that have it, and their groups. */
+  format?: BookFormat;
+  /** Whether the groups can have audiobooks: only they have a length. */
   hasAudiobooks: boolean;
   /** Called with the group name; the parent applies it as a Books filter. */
   onSelectGroup: (name: string) => void;
@@ -212,6 +214,7 @@ function CoverMosaic({ group }: { group: AudiobookGroup }) {
 export default function AudiobookGroupsView({
   libraryId,
   groupBy,
+  format,
   hasAudiobooks,
   onSelectGroup,
 }: AudiobookGroupsViewProps) {
@@ -223,7 +226,13 @@ export default function AudiobookGroupsView({
   const [sort, setSort] = useState<AudiobookGroupSort>(groupBy === "series" ? "name" : "count");
   const [filter, setFilter] = useState("");
   const debouncedFilter = useDebounce(filter.trim(), 250);
-  const { query, isNextPagePaused } = useAudiobookGroups(libraryId, groupBy, sort, debouncedFilter);
+  const { query, isNextPagePaused } = useAudiobookGroups(
+    libraryId,
+    groupBy,
+    sort,
+    debouncedFilter,
+    format,
+  );
   const {
     data,
     error,

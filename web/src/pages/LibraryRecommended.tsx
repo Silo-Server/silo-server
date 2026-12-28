@@ -4,7 +4,7 @@ import { useSectionTitle } from "@/lib/sectionTitle";
 import { useQueryClient } from "@tanstack/react-query";
 import { Link } from "react-router";
 import { LayoutDashboard } from "lucide-react";
-import type { HomeSectionItemsResponse, ResolvedSection } from "@/api/types";
+import type { BookFormat, HomeSectionItemsResponse, ResolvedSection } from "@/api/types";
 import { useBooksHome } from "@/hooks/queries/booksHome";
 import { useLibraryHasItems } from "@/hooks/queries/catalog";
 import { useLibraryCollectionItems } from "@/hooks/queries/libraryCollections";
@@ -16,6 +16,7 @@ import ItemCard from "@/components/ItemCard";
 import { useOverlayPrefs } from "@/hooks/useOverlayPrefs";
 import HeroBanner from "@/components/HeroBanner";
 import LibraryEmptyState from "@/components/LibraryEmptyState";
+import NoMatchingItems from "@/components/NoMatchingItems";
 import { loadErrorDescription } from "@/components/loadErrorDescription";
 import PageUnavailable from "@/components/PageUnavailable";
 import RefreshFailedNotice from "@/components/RefreshFailedNotice";
@@ -39,6 +40,9 @@ interface LibraryRecommendedProps {
   libraryId: number;
   /** The library's libraryPageKind ("movies", "series", "books", ...); drives the hero style. */
   libraryType?: string;
+  /** The one format that the page of a books library shows, or both. */
+  bookFormat?: BookFormat;
+  onShowAllFormats?: () => void;
   /**
    * Reports whether the page is currently rendering a hero banner (i.e. a
    * featured section resolved with items). Parent uses this to decide whether
@@ -56,6 +60,8 @@ const MAX_CONCURRENT_SECTION_REQUESTS = 4;
 export default function LibraryRecommended({
   libraryId,
   libraryType = "",
+  bookFormat,
+  onShowAllFormats,
   onHeroStateChange,
 }: LibraryRecommendedProps) {
   const t = useT();
@@ -82,7 +88,7 @@ export default function LibraryRecommended({
   const loadGenerationRef = useRef(0);
 
   const isBooks = isBooksPageKind(libraryType);
-  const booksHome = useBooksHome(libraryId, isBooks);
+  const booksHome = useBooksHome(libraryId, bookFormat, isBooks);
   const nextInSeries = data?.sections.find(({ section_type }) => section_type === "next_in_series");
   // A server without this read, or one that fails it, still has the rows that it replaces.
   const showsBooksRows = isBooks && booksHome.isError && !booksHome.data;
@@ -105,7 +111,7 @@ export default function LibraryRecommended({
     setLoadedSections(
       collectCachedHomeSections(layout, (sectionId) =>
         queryClient.getQueryData<HomeSectionItemsResponse>(
-          sectionKeys.libraryItems(libraryId, sectionId),
+          sectionKeys.libraryItems(libraryId, sectionId, bookFormat),
         ),
       ),
     );
@@ -120,11 +126,11 @@ export default function LibraryRecommended({
       loadGenerationRef.current += 1;
       activeIds.forEach((sectionId) => {
         void queryClient.cancelQueries({
-          queryKey: sectionKeys.libraryItems(libraryId, sectionId),
+          queryKey: sectionKeys.libraryItems(libraryId, sectionId, bookFormat),
         });
       });
     };
-  }, [libraryId, layout, layoutResetKey, queryClient, sectionRefreshSignal]);
+  }, [bookFormat, libraryId, layout, layoutResetKey, queryClient, sectionRefreshSignal]);
 
   useEffect(() => {
     if (layout.length === 0) return;
@@ -149,9 +155,14 @@ export default function LibraryRecommended({
       const featured = layout.some((section) => section.id === sectionId && section.featured);
       void queryClient
         .fetchQuery<HomeSectionItemsResponse>({
-          queryKey: sectionKeys.libraryItems(libraryId, sectionId),
+          queryKey: sectionKeys.libraryItems(libraryId, sectionId, bookFormat),
           queryFn: ({ signal }) =>
-            fetchLibrarySectionItems(libraryId, sectionId, { signal, featured, books: isBooks }),
+            fetchLibrarySectionItems(libraryId, sectionId, {
+              signal,
+              featured,
+              books: isBooks,
+              format: bookFormat,
+            }),
           staleTime: SECTION_STALE_TIME,
         })
         .then((response) => {
@@ -199,7 +210,7 @@ export default function LibraryRecommended({
           });
         });
     });
-  }, [completedIds, inFlightIds, isBooks, layout, libraryId, queryClient]);
+  }, [bookFormat, completedIds, inFlightIds, isBooks, layout, libraryId, queryClient]);
   useHoldCatalogRefreshWhile(isLoading || layout.some(({ id }) => !completedIds.has(id)));
 
   const visibleSections = useDedupedSections(layout, loadedSections);
@@ -239,7 +250,7 @@ export default function LibraryRecommended({
   const refreshSection = (sectionId: string) => {
     void queryClient
       .invalidateQueries({
-        queryKey: sectionKeys.libraryItems(libraryId, sectionId),
+        queryKey: sectionKeys.libraryItems(libraryId, sectionId, bookFormat),
         refetchType: "none",
       })
       .then(() =>
@@ -253,7 +264,9 @@ export default function LibraryRecommended({
   };
 
   const retrySection = (sectionId: string) => {
-    queryClient.removeQueries({ queryKey: sectionKeys.libraryItems(libraryId, sectionId) });
+    queryClient.removeQueries({
+      queryKey: sectionKeys.libraryItems(libraryId, sectionId, bookFormat),
+    });
     setFailedIds((prev) => {
       if (!prev.has(sectionId)) return prev;
       const next = new Set(prev);
@@ -301,6 +314,7 @@ export default function LibraryRecommended({
           home={booksHome.data}
           libraryId={libraryId}
           seriesTitle={nextInSeries ? sectionTitle(nextInSeries) : ""}
+          format={bookFormat}
         />
       ) : null}
       {isBooks && booksHome.isPending ? (
@@ -320,6 +334,9 @@ export default function LibraryRecommended({
           />
         </div>
       ) : null}
+      {bookFormat && sectionsSettledEmpty && libraryHasItems ? (
+        <NoMatchingItems onClearFilters={onShowAllFormats} />
+      ) : null}
       {layout.length === 0 && libraryHasItems ? (
         <div className="px-4 py-4 sm:px-6 sm:py-6 lg:px-10 xl:px-12">
           <NoSectionsState />
@@ -335,6 +352,7 @@ export default function LibraryRecommended({
               key={slot.layout.id}
               section={slot.section}
               libraryId={libraryId}
+              bookFormat={bookFormat}
               pinLabel={slot.layout.title}
             />
           );

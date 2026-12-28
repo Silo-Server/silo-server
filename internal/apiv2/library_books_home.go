@@ -13,6 +13,7 @@ import (
 type LibraryBooksHomeInput struct {
 	ID ID     `path:"id" doc:"Library identifier" example:"1"`
 	TZ string `query:"tz" maxLength:"128" default:"UTC" doc:"The viewer's IANA time zone, which decides which calendar year finished covers and when it begins. Local is rejected" example:"Europe/Berlin"`
+	BookFormatQuery
 	ArtworkQuery
 	SectionClient
 }
@@ -35,7 +36,7 @@ type BooksHomeSeries struct {
 	NextContentID    string                `json:"next_content_id" doc:"The book to go on with, which is in books: the one in progress, the first unstarted book after the highest-numbered finished one, or the first of a new series"`
 	FinishedCount    int                   `json:"finished_count" doc:"How many of its books the profile has finished" example:"3"`
 	BookCount        int                   `json:"book_count" doc:"How many of its books the viewer can see in the library. How many books the series has in all is not known" example:"9"`
-	MissingPositions []int                 `json:"missing_positions" doc:"The whole numbers between any two visible books of the series that none of them has: books that are not in the library, as far as the viewer can see. A gap of more than ten consecutive numbers is left out, since such a series is numbered in another way, by year for instance. Empty, never null" example:"[4]"`
+	MissingPositions []int                 `json:"missing_positions" doc:"The whole numbers between any two visible books of the series that none of them has: books that are not in the library, as far as the viewer can see. With format, a book that the library has only in the other one is not missing. A gap of more than ten consecutive numbers is left out, since such a series is numbered in another way, by year for instance. Empty, never null" example:"[4]"`
 	HasMore          bool                  `json:"has_more" doc:"The series goes on after the last of books" example:"false"`
 	Books            []BooksHomeSeriesBook `json:"books" doc:"The three finished books furthest on in the series, the book next_content_id names, and up to 19 unfinished ones after it, all in the order of the series. A book finished out of turn can stand after the one next_content_id names"`
 }
@@ -56,7 +57,7 @@ type BooksHomeSuggestion struct {
 // BooksHomeFinished is what the profile finished in the current year.
 type BooksHomeFinished struct {
 	Year  int           `json:"year" example:"2026"`
-	Count int           `json:"count" doc:"How many books the profile finished in that year, once each" example:"14"`
+	Count int           `json:"count" doc:"How many books the profile finished in that year, once each. With format, those finished in it" example:"14"`
 	Items []CatalogItem `json:"items" doc:"Up to 20 of them, most recently finished first; empty, never null"`
 }
 
@@ -86,7 +87,9 @@ func (reg *Registry) getLibraryBooksHome(ctx context.Context, in *LibraryBooksHo
 	if err != nil || in.TZ == "Local" {
 		return nil, validationProblem("query.tz", "invalid_timezone", "Unknown time zone.")
 	}
-	view, err := svc.LibraryBooksHome(ctx, id, reg.sectionViewer(ctx, in.Artwork(), in.SectionClient), time.Now().In(zone))
+	viewer := reg.sectionViewer(ctx, in.Artwork(), in.SectionClient)
+	viewer.Access.BookFormat = in.Format
+	view, err := svc.LibraryBooksHome(ctx, id, viewer, time.Now().In(zone))
 	if err != nil {
 		return nil, serviceProblem(err)
 	}

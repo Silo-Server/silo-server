@@ -61,7 +61,7 @@ func (h *SectionHandler) LibraryBooksHome(ctx context.Context, libraryID int, vi
 		return failed(err)
 	}
 	year := time.Date(now.Year(), time.January, 1, 0, 0, 0, 0, now.Location())
-	home, err := h.fetcher.BooksHome(ctx, sections.ForClient(layout, viewer.Web), libraryID, viewer.Access.UserID, profileID, access, year)
+	home, err := h.fetcher.BooksHome(ctx, sections.ForClient(layout, viewer.Web), libraryID, viewer.Access.UserID, profileID, access, viewer.Access.BookFormat, year)
 	if err != nil {
 		return failed(err)
 	}

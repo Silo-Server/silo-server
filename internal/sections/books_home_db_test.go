@@ -69,7 +69,7 @@ func TestBooksHomeDB(t *testing.T) {
 	check := func(when string, layout []ResolvedSection, viewer catalog.AccessFilter, want string) {
 		t.Helper()
 		viewer.UserID, viewer.ProfileID = shelf.UserID, shelf.ProfileID
-		home, err := f.BooksHome(t.Context(), layout, library, shelf.UserID, shelf.ProfileID, viewer, time.Now().Add(-24*time.Hour))
+		home, err := f.BooksHome(t.Context(), layout, library, shelf.UserID, shelf.ProfileID, viewer, "", time.Now().Add(-24*time.Hour))
 		if err != nil {
 			t.Fatalf("%s: %v", when, err)
 		}

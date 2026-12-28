@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 
-import type { SectionItem } from "@/api/types";
+import type { BookFormat, SectionItem } from "@/api/types";
 import { v2 } from "@/api/v2/request";
 import { catalogItemFromV2 } from "@/api/v2/catalog";
 import type { components } from "@/api/v2/schema";
@@ -52,20 +52,23 @@ function booksHomeFromV2(home: BooksHomeV2): BooksHome {
   };
 }
 
-/** What a profile reads and listens to in a books library, and what comes next. */
-export function useBooksHome(libraryId: number, enabled: boolean) {
+/** What a profile reads and listens to in a books library, and what comes next: in one format or both. */
+export function useBooksHome(libraryId: number, format: BookFormat | undefined, enabled: boolean) {
   return useQuery({
-    queryKey: sectionKeys.booksHome(libraryId),
+    queryKey: sectionKeys.booksHome(libraryId, format),
     queryFn: ({ signal }) =>
       v2("GET /api/v2/library/{id}/books-home", {
         path: { id: String(libraryId) },
         query: {
           ...artworkQuery("bookRow"),
+          format,
           tz: Intl.DateTimeFormat().resolvedOptions().timeZone,
         },
         signal,
       }).then(booksHomeFromV2),
     enabled: enabled && libraryId > 0,
+    // The page stays in place while the same library answers in another format.
+    placeholderData: (last, query) => (query?.queryKey[2] === libraryId ? last : undefined),
     staleTime: 60_000,
   });
 }

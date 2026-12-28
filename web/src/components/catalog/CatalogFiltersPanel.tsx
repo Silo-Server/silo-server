@@ -1,6 +1,6 @@
 import type { PersonalizedSorts } from "@/lib/querySortOptions";
 import { withoutNarratorRules } from "@/lib/narratorRules";
-import { useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
+import { useMemo, useRef, useState, type RefObject } from "react";
 
 import { createEmptyQueryDefinition, type QueryDefinition, type QuerySort } from "@/api/types";
 import {
@@ -38,8 +38,6 @@ export interface CatalogFiltersPanelProps {
   sortRelevanceScope?: QuerySortRelevanceScope;
   resultCountLabel?: string;
   resultCountLoading?: boolean;
-  /** Shown before the toolbar's controls, such as a library's format filter. */
-  leading?: ReactNode;
   libraryType?: string;
   /**
    * Offer Relevance as the sort, for a text search. It is the sort until the
@@ -60,7 +58,6 @@ export default function CatalogFiltersPanel({
   sortRelevanceScope,
   resultCountLabel,
   resultCountLoading = false,
-  leading,
   libraryType,
   relevanceSort = false,
   collectionDefaultSort,
@@ -196,7 +193,6 @@ export default function CatalogFiltersPanel({
         sortRelevanceScope={sortRelevanceScope}
         resultCountLabel={resultCountLabel}
         resultCountLoading={resultCountLoading}
-        leading={leading}
         sourceOrderLabel={
           relevanceSort
             ? t("web.catalog.sort.relevance")

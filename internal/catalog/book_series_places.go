@@ -92,7 +92,7 @@ func (r *AudiobookNextRepository) ListSeriesPlaces(ctx context.Context, q NextIn
 	reads := q.seriesReads()
 	args := append(reads.args, names)
 	rows, err := r.pool.Query(ctx, fmt.Sprintf(`
-		WITH `+usedBooksSQL+`, fs AS (
+		WITH `+usedBooksSQL("")+`, fs AS (
 			SELECT LOWER(name) AS series_key, MIN(name) AS series_name, MIN(place) AS place
 			FROM unnest($%d::text[]) WITH ORDINALITY AS wanted(name, place) GROUP BY 1
 		)
@@ -132,7 +132,8 @@ func (r *AudiobookNextRepository) ListSeriesPlaces(ctx context.Context, q NextIn
 }
 
 // ListFinishedBooks returns the books that the profile finished since a time, the last
-// one first, at most limit of them, and how many there are.
+// one first, at most limit of them, and how many there are: in any format, or in that of
+// a list about one (AccessFilter.BookFormat).
 func (r *AudiobookNextRepository) ListFinishedBooks(ctx context.Context, q NextInSeriesQuery, since time.Time) ([]string, int, error) {
 	if r == nil || r.pool == nil || q.UserID <= 0 || q.ProfileID == "" {
 		return nil, 0, nil
@@ -142,7 +143,7 @@ func (r *AudiobookNextRepository) ListFinishedBooks(ctx context.Context, q NextI
 	conditions := []string{"mi.type = ANY($4)", MangaChapterExclusionWhere("mi")}
 	ApplyItemAccess("mi", ItemRead{Listed: true, OnePerBook: true, ByKey: true, Types: seriesItemTypes}, q.Access, &conditions, &args, &argIdx)
 	rows, err := r.pool.Query(ctx, fmt.Sprintf(`
-		WITH `+usedBooksSQL+`
+		WITH `+usedBooksSQL(q.Access.BookFormat)+`
 		SELECT mi.content_id, COUNT(*) OVER ()
 		FROM used JOIN media_items mi ON mi.content_id = used.content_id
 		WHERE used.finished_at >= $3 AND %s

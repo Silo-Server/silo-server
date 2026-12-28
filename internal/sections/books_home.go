@@ -65,15 +65,18 @@ type BooksHomeSeries struct {
 
 // BooksHome reads the home page of the books library libraryID. layout is what the
 // library's page shows this profile: without a Continue row or Next in Your Series,
-// the home leaves out what they show.
-func (f *Fetcher) BooksHome(ctx context.Context, layout []ResolvedSection, libraryID, userID int, profileID string, filter catalog.AccessFilter, finishedSince time.Time) (*BooksHome, error) {
+// the home leaves out what they show. A format, audiobook or ebook, keeps to the books
+// that have it, and to what was done in it.
+func (f *Fetcher) BooksHome(ctx context.Context, layout []ResolvedSection, libraryID, userID int, profileID string, filter catalog.AccessFilter, format string, finishedSince time.Time) (*BooksHome, error) {
 	row := func(id string, kind SectionType) ResolvedSection {
 		return ResolvedSection{ID: "books-home-" + id, SectionType: kind, ItemLimit: booksHomeRowLimit}
 	}
+	allFormats := rowAccess(filter, &libraryID, nil, nil)
+	filter = filter.InBookFormat(format)
 	fetch := func(ctx context.Context, section ResolvedSection) (SectionWithItems, error) {
 		return f.FetchOne(ctx, section, &libraryID, nil, userID, profileID, filter)
 	}
-	query := catalog.NextInSeriesQuery{UserID: userID, ProfileID: profileID, Limit: booksHomeRowLimit, Access: rowAccess(filter, &libraryID, nil, nil)}
+	query := catalog.NextInSeriesQuery{UserID: userID, ProfileID: profileID, Limit: booksHomeRowLimit, Access: allFormats.InBookFormat(format)}
 	home := &BooksHome{InProgress: SectionWithItems{ResolvedSection: row("in-progress", SectionContinueWatching), ItemMeta: map[string]SectionItemMeta{}}}
 
 	var started []SectionWithItems
@@ -130,8 +133,14 @@ func (f *Fetcher) BooksHome(ctx context.Context, layout []ResolvedSection, libra
 				return nil, err
 			}
 		}
-		suggested.ID, suggested.Items = "books-home-suggested", suggested.Items[:min(len(suggested.Items), 1):1]
+		suggested.ID, suggested.Items = "books-home-suggested", slices.Clip(suggested.Items[:min(len(suggested.Items), 1)])
 		home.Suggested = suggested
+	}
+	if format != "" {
+		query.Access = allFormats
+		if err := f.countOtherFormat(ctx, home, query); err != nil {
+			return nil, err
+		}
 	}
 	var ids []string
 	for _, series := range home.series() {
@@ -144,12 +153,35 @@ func (f *Fetcher) BooksHome(ctx context.Context, layout []ResolvedSection, libra
 	return home, err
 }
 
-func (home *BooksHome) series() []BooksHomeSeries {
-	all := slices.Concat(home.Next, home.New)
+func (home *BooksHome) series() []*BooksHomeSeries {
+	var all []*BooksHomeSeries
 	if home.Current != nil {
-		all = append(all, *home.Current)
+		all = append(all, home.Current)
+	}
+	for _, some := range [][]BooksHomeSeries{home.Next, home.New} {
+		for i := range some {
+			all = append(all, &some[i])
+		}
 	}
 	return all
+}
+
+// countOtherFormat takes the books that the library has only in the format that home
+// does not show off the missing ones. query reads both formats.
+func (f *Fetcher) countOtherFormat(ctx context.Context, home *BooksHome, query catalog.NextInSeriesQuery) error {
+	byName := map[string]*BooksHomeSeries{}
+	var names []string
+	for _, series := range home.series() {
+		byName[strings.ToLower(series.Name)] = series
+		names = append(names, series.Name)
+	}
+	places, err := f.AudiobookNextRepo.ListSeriesPlaces(ctx, query, names)
+	for _, place := range places {
+		if series := byName[strings.ToLower(place.Name)]; series != nil {
+			series.MissingPositions = place.MissingPositions()
+		}
+	}
+	return err
 }
 
 // addStarted merges the Continue rows by when each book was last used. A book has

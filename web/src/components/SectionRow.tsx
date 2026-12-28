@@ -7,13 +7,13 @@ import { isProgressSectionType, sectionShowsWholeList } from "@/hooks/queries/ho
 import { useToggleSidebarPin } from "@/hooks/queries/sidebarPins";
 import { useOverlayPrefs } from "@/hooks/useOverlayPrefs";
 import { buildSectionCatalogHref } from "@/pages/catalogSearchParams";
-import type { ResolvedSection } from "@/api/types";
+import type { BookFormat, ResolvedSection } from "@/api/types";
 import { Pin, PinOff } from "lucide-react";
 import { useUICustomization } from "@/hooks/useUICustomization";
 import { useEpisodeSpoilerPrefs } from "@/hooks/useEpisodeSpoilerPrefs";
 import { sectionRowHeight, sectionRowShape } from "@/lib/sectionRowShape";
 import { useSectionTitle } from "@/lib/sectionTitle";
-import { useT } from "@/i18n";
+import { useT, type MessageKey } from "@/i18n";
 import { hasSquareCover } from "@/lib/books";
 import {
   carouselCardWidthClasses,
@@ -23,10 +23,17 @@ import {
 } from "@/lib/uiCustomization";
 import { initialCarouselSlideCount, visibleCarouselSlideCount } from "@/lib/carouselWindow";
 
+const FORMAT_NAMES: Record<BookFormat, MessageKey> = {
+  audiobook: "web.catalog.mediaType.audiobooks",
+  ebook: "web.catalog.mediaType.ebooks",
+};
+
 interface SectionRowProps {
   section: ResolvedSection;
   /** Library ID this section belongs to (enables pin-to-sidebar) */
   libraryId?: number;
+  /** The one format that the page of a books library shows, which its See All page keeps to. */
+  bookFormat?: BookFormat;
   /**
    * The row's stored name from the layout, saved as a pin's label. The fetched
    * title can name this fetch's anchor, genre or subject, which goes stale.
@@ -94,10 +101,12 @@ function SectionPinButton({
 export default memo(function SectionRow({
   section,
   libraryId,
+  bookFormat,
   pinLabel,
   priority = false,
   onNearEnd,
 }: SectionRowProps) {
+  const t = useT();
   const sectionTitle = useSectionTitle();
   // The catalog page heads itself with the link's title, so it gets the shown
   // (translated) title. A pin stores its label, so it gets `pinLabel`.
@@ -109,10 +118,11 @@ export default memo(function SectionRow({
             scope: "library",
             libraryId,
             sectionId: section.id,
-            title: shownTitle,
+            title: bookFormat ? `${shownTitle} · ${t(FORMAT_NAMES[bookFormat])}` : shownTitle,
+            bookFormat,
           })
         : buildSectionCatalogHref({ scope: "home", sectionId: section.id, title: shownTitle }),
-    [libraryId, section.id, shownTitle],
+    [bookFormat, libraryId, section.id, shownTitle, t],
   );
   const { prefs: overlayPrefs, quickActionMode } = useOverlayPrefs();
   const { cardPresentation } = useUICustomization();

@@ -2,6 +2,7 @@ import { useState, type ReactNode } from "react";
 import { Link } from "react-router";
 import { BookOpen, ChevronRight, Play } from "lucide-react";
 
+import type { BookFormat } from "@/api/types";
 import { BookFormatIcons } from "@/components/BookCardLine";
 import ViewTransitionLink from "@/components/ViewTransitionLink";
 import type { BookItem, BooksHome as Home, BooksHomeSeries } from "@/hooks/queries/booksHome";
@@ -22,6 +23,8 @@ interface BooksHomeProps {
   libraryId: number;
   /** The heading of the series to go on with: that of the library's own row. */
   seriesTitle: string;
+  /** The one format that the page shows, if it shows one. */
+  format?: BookFormat;
 }
 
 /**
@@ -29,7 +32,7 @@ interface BooksHomeProps {
  * watchlist, and what the profile finished this year. A profile that has begun nothing gets a
  * book and a few series to start with. Parts with nothing to show are left out.
  */
-export default function BooksHome({ home, libraryId, seriesTitle }: BooksHomeProps) {
+export default function BooksHome({ home, libraryId, seriesTitle, format }: BooksHomeProps) {
   const t = useT();
   const { suggested, finished } = home;
   // The suggestion is the first of the watchlist, which would show it twice.
@@ -42,12 +45,14 @@ export default function BooksHome({ home, libraryId, seriesTitle }: BooksHomePro
       ) : null}
       <SeriesRows
         title={seriesTitle}
+        format={format}
         series={home.nextInSeries}
         libraryId={libraryId}
         state="next"
       />
       <SeriesRows
         title={t("web.books.home.startSeries")}
+        format={format}
         series={home.newSeries}
         libraryId={libraryId}
         state="first"
@@ -88,11 +93,13 @@ function Heading({ title, link }: { title: string; link?: { to: string; label: s
 
 function SeriesRows({
   title,
+  format,
   series,
   libraryId,
   state,
 }: {
   title: string;
+  format?: BookFormat;
   series: BooksHomeSeries[];
   libraryId: number;
   state: "next" | "first";
@@ -106,7 +113,7 @@ function SeriesRows({
       <Heading
         title={title}
         link={{
-          to: `/library/${libraryId}?tab=library&type=series`,
+          to: `/library/${libraryId}?tab=library&type=series${format ? `&format=${format}` : ""}`,
           label: t("web.books.home.allSeries"),
         }}
       />

@@ -36701,7 +36701,7 @@ export interface components {
     BooksHomeFinished: {
       /**
        * Format: int64
-       * @description How many books the profile finished in that year, once each
+       * @description How many books the profile finished in that year, once each. With format, those finished in it
        * @example 14
        */
       count: number;
@@ -36741,7 +36741,7 @@ export interface components {
        */
       has_more: boolean;
       /**
-       * @description The whole numbers between any two visible books of the series that none of them has: books that are not in the library, as far as the viewer can see. A gap of more than ten consecutive numbers is left out, since such a series is numbered in another way, by year for instance. Empty, never null
+       * @description The whole numbers between any two visible books of the series that none of them has: books that are not in the library, as far as the viewer can see. With format, a book that the library has only in the other one is not missing. A gap of more than ten consecutive numbers is left out, since such a series is numbered in another way, by year for instance. Empty, never null
        * @example [
        *       4
        *     ]
@@ -42145,7 +42145,7 @@ export interface components {
       /** @description Whether the current principal may use the capability */
       allowed: boolean;
       /**
-       * @description The server has getLibraryBooksHome, the home page of a books library. Absent when the home sections service is not configured, and on a server without it
+       * @description The server has getLibraryBooksHome, the home page of a books library, and it, listLibrarySections and getLibrarySectionItems accept format. Absent when the home sections service is not configured, and on a server without it
        * @example true
        */
       books_home?: boolean;
@@ -132753,7 +132753,7 @@ export interface operations {
         status?: string;
         /** @description Width in device pixels the client draws an episode's or a local extra's still_url at. Overrides image_size for those stills */
         still_width?: number;
-        /** @description Media scope: movie, series, episode, book, audiobook, ebook, manga, or video (movies and series). book lists every book; audiobook and ebook list the books with an edition in that format. video_with_episodes, for source=query only, searches movies, series, and episodes when q is set and lists movies and series without q; check getCatalogSearchCapabilities.video_with_episodes_scope first */
+        /** @description Media scope: movie, series, episode, book, audiobook, ebook, manga, or video (movies and series). book lists every book; audiobook and ebook list the books with an edition in that format, which their cards describe and open. Of these, source=section accepts only audiobook and ebook, for the row of a library page shown in that format. video_with_episodes, for source=query only, searches movies, series, and episodes when q is set and lists movies and series without q; check getCatalogSearchCapabilities.video_with_episodes_scope first */
         type?: string;
         year_max?: number;
         year_min?: number;
@@ -150816,7 +150816,7 @@ export interface operations {
         status?: string;
         /** @description Width in device pixels the client draws an episode's or a local extra's still_url at. Overrides image_size for those stills */
         still_width?: number;
-        /** @description Media scope: movie, series, episode, book, audiobook, ebook, manga, or video (movies and series). book lists every book; audiobook and ebook list the books with an edition in that format. video_with_episodes, for source=query only, searches movies, series, and episodes when q is set and lists movies and series without q; check getCatalogSearchCapabilities.video_with_episodes_scope first */
+        /** @description Media scope: movie, series, episode, book, audiobook, ebook, manga, or video (movies and series). book lists every book; audiobook and ebook list the books with an edition in that format, which their cards describe and open. Of these, source=section accepts only audiobook and ebook, for the row of a library page shown in that format. video_with_episodes, for source=query only, searches movies, series, and episodes when q is set and lists movies and series without q; check getCatalogSearchCapabilities.video_with_episodes_scope first */
         type?: string;
         year_max?: number;
         year_min?: number;
@@ -177045,6 +177045,8 @@ export interface operations {
       query?: {
         /** @description Width in device pixels the client draws backdrop_url and backdrop_urls at. Overrides image_size for backdrops */
         backdrop_width?: number;
+        /** @description Keep to the books with an edition in this format, as if the library held no other. Their cards describe and open that edition, and still list both formats. A title that is not a book is not affected. Absent for both. Send it only when getHomeCapabilities reports books_home; an older server rejects the parameter */
+        format?: "audiobook" | "ebook";
         /** @description Artwork size for every image in the response; absent picks each surface's default */
         image_size?: "small" | "medium" | "large" | "original";
         /** @description Width in device pixels the client draws logo_url at. Overrides image_size for logos */
@@ -177506,6 +177508,8 @@ export interface operations {
       query?: {
         /** @description Width in device pixels the client draws backdrop_url and backdrop_urls at. Overrides image_size for backdrops */
         backdrop_width?: number;
+        /** @description Keep to the books with an edition in this format, as if the library held no other. Their cards describe and open that edition, and still list both formats. A title that is not a book is not affected. Absent for both. Send it only when getHomeCapabilities reports books_home; an older server rejects the parameter */
+        format?: "audiobook" | "ebook";
         /** @description Artwork size for every image in the response; absent picks each surface's default */
         image_size?: "small" | "medium" | "large" | "original";
         /** @description Answer at most this many cards per section: each section's item_limit becomes the smaller of its own and this value; total_count keeps its meaning. Absent keeps each section's own limit. Send it only when getHomeCapabilities reports section_item_limit_max; an older server rejects the parameter */
@@ -177632,6 +177636,8 @@ export interface operations {
       query?: {
         /** @description Width in device pixels the client draws backdrop_url and backdrop_urls at. Overrides image_size for backdrops */
         backdrop_width?: number;
+        /** @description Keep to the books with an edition in this format, as if the library held no other. Their cards describe and open that edition, and still list both formats. A title that is not a book is not affected. Absent for both. Send it only when getHomeCapabilities reports books_home; an older server rejects the parameter */
+        format?: "audiobook" | "ebook";
         /** @description Artwork size for every image in the response; absent picks each surface's default */
         image_size?: "small" | "medium" | "large" | "original";
         /** @description Width in device pixels the client draws logo_url at. Overrides image_size for logos */

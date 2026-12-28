@@ -226,6 +226,7 @@ func (h *SectionHandler) librarySections(ctx context.Context, libraryID int, vie
 	if err != nil {
 		return SectionsView{}, apiError(http.StatusInternalServerError, "internal_error", "Failed to load sections")
 	}
+	accessFilter = accessFilter.InBookFormat(viewer.Access.BookFormat)
 	resolved = sections.ForClient(resolved, viewer.Web)
 	resolved = capSectionItemLimits(resolved, viewer.ItemLimitCap)
 	userID := viewer.Access.UserID
@@ -257,6 +258,7 @@ func (h *SectionHandler) librarySectionItems(ctx context.Context, libraryID int,
 	if err != nil {
 		return SectionView{}, apiError(http.StatusInternalServerError, "internal_error", "Failed to load sections")
 	}
+	accessFilter = accessFilter.InBookFormat(viewer.Access.BookFormat)
 	// A row the viewer's client does not receive is not found.
 	resolved = sections.ForClient(resolved, viewer.Web)
 	userID := viewer.Access.UserID
