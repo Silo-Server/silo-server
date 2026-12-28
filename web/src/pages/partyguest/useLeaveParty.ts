@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef } from "react";
-import { leaveParty, seatEndReason } from "@/api/v2/partyGuest";
+import { leaveParty, PartyGuestError, seatEndReason } from "@/api/v2/partyGuest";
 import { addLeaving, loadLeaving, removeLeaving } from "@/lib/partyGuestSeat";
 
 const FIRST_RETRY_MS = 5_000;
@@ -26,7 +26,8 @@ export function useLeaveParty(): (pass: string) => void {
         await leaveParty(pass);
       } catch (error) {
         // Any other answer, such as a proxy's own page, says nothing about the place.
-        if (seatEndReason(error) === null) return;
+        const fromSilo = error instanceof PartyGuestError && error.type !== "";
+        if (!fromSilo || seatEndReason(error) === null) return;
       } finally {
         sending.delete(pass);
       }
@@ -53,10 +54,13 @@ export function useLeaveParty(): (pass: string) => void {
     sendRef.current = sendNow;
     sendNow();
     window.addEventListener("online", sendNow);
+    // Another tab may have left a party and closed.
+    window.addEventListener("storage", sendNow);
     return () => {
       stopped = true;
       window.clearTimeout(timer);
       window.removeEventListener("online", sendNow);
+      window.removeEventListener("storage", sendNow);
     };
   }, []);
 

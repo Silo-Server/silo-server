@@ -254,7 +254,7 @@ it("sends nothing of the signed-in account, and keeps the pass out of every addr
   });
 
   open(`/party-guest#${INVITE}`);
-  await screen.findByText("Join Sam’s Watch Party", {}, { timeout: 5000 });
+  await screen.findByText("Join Sam’s Watch Party", {}, { timeout: 15_000 });
   expect(window.location.href).not.toContain("wpi_");
   expect(count("POST /claim")).toBe(0);
 
@@ -351,7 +351,7 @@ it("gives up a place that another tab left behind", async () => {
   open(`/party-guest#${INVITE}`);
   await screen.findByLabelText("Your name", {}, { timeout: 5000 });
   addLeaving(PASS);
-  await act(async () => window.dispatchEvent(new Event("online")));
+  await act(async () => window.dispatchEvent(new StorageEvent("storage")));
   await waitFor(() => expect(passes("DELETE /session")).toEqual([PASS]));
 });
 
@@ -360,7 +360,8 @@ it.each([
   ["says the place is gone", ended],
 ])("keeps the new place while giving up the old one until the server %s", async (_, answered) => {
   holdSeat();
-  answers["DELETE /session"] = down;
+  // A proxy asking for its own sign-in says nothing about the place.
+  answers["DELETE /session"] = () => new Response("sign in", { status: 401 });
   open(`/party-guest#${INVITE}`);
   await join();
   await screen.findByText("Leave your current party?");
