@@ -122064,12 +122064,6 @@
       "value": " opens this profile when you enter its PIN."
     }
   ],
-  "web.auth.unlock.descriptionUnknown": [
-    {
-      "type": 0,
-      "value": "Your TV opens this profile when you enter its PIN."
-    }
-  ],
   "web.auth.unlock.documentTitle": [
     {
       "type": 0,

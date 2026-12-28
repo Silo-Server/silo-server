@@ -25,20 +25,6 @@ type FormError =
   /** Too many tries: `until` is when the wait ends, or null when the server did not say. */
   | { kind: "limited"; until: number | null };
 
-/** The stage a request's status puts the page in. */
-function stageOf(status: PinRequestSummary["status"]): Stage {
-  switch (status) {
-    case "pending":
-      return "form";
-    case "approved":
-      return "done";
-    case "failed":
-      return "failed";
-    default:
-      return "ended";
-  }
-}
-
 /**
  * The page behind the QR code beside a TV's PIN prompt: the PIN is entered
  * here and the TV opens the profile. It needs no sign-in; the code in the
@@ -65,7 +51,7 @@ function UnlockRequest({ code }: { code: string }) {
       .then((found) => {
         if (controller.signal.aborted) return;
         setRequest(found);
-        setStage(stageOf(found.status));
+        setStage("form");
       })
       .catch((error: unknown) => {
         if (controller.signal.aborted) return;
@@ -93,11 +79,7 @@ function UnlockRequest({ code }: { code: string }) {
       <AuthCard
         eyebrow={serverName}
         title={t("web.auth.unlock.title", { profile: request.profile_name })}
-        description={
-          request.device_name
-            ? t("web.auth.unlock.description", { device: request.device_name })
-            : t("web.auth.unlock.descriptionUnknown")
-        }
+        description={t("web.auth.unlock.description", { device: request.device_name })}
       >
         <PinForm
           code={code}
@@ -199,9 +181,8 @@ function PinForm({
     try {
       const answer = await verifyPinRequest(code, pin, controller.signal);
       if (controller.signal.aborted) return;
-      const stage = answer.valid ? "done" : stageOf(answer.status);
-      if (stage !== "form") {
-        onSettled(stage);
+      if (answer.valid || answer.status === "failed") {
+        onSettled(answer.valid ? "done" : "failed");
         return;
       }
       setPin("");

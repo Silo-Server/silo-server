@@ -128260,12 +128260,6 @@
       "value": "\u202E opens this profile when you enter its PIN.\u202C"
     }
   ],
-  "web.auth.unlock.descriptionUnknown": [
-    {
-      "type": 0,
-      "value": "\u200F\u202EYour TV opens this profile when you enter its PIN.\u202C"
-    }
-  ],
   "web.auth.unlock.documentTitle": [
     {
       "type": 0,

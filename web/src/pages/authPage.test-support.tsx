@@ -26,7 +26,7 @@ export function renderRoutes(
 }
 
 /**
- * Opens a password reset or invitation link as a page load does: its token
+ * Opens a password reset, invitation or PIN link as a page load does: its token
  * leaves the address before anything renders.
  */
 export function openLink(url: string) {
