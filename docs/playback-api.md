@@ -953,7 +953,9 @@ Bodies and answers are those of the account routes, except the start: it has no
 `selection_revision` of the party the guest is looking at. The server takes the
 file, the position and the account from the party, plays automatic quality of that
 one file, and keeps the audio and subtitle choice. A guest's quality is automatic
-in a replan too.
+in a replan too. `origin`, `start_position`, `quality_preference`,
+`allow_alternate_versions`, `progress_persistence` and `media_transport` have the
+values of the account routes and are otherwise ignored.
 
 The stream runs under the host's account. It counts against the host's stream and
 transcode limits, and the host's library access and bitrate limits apply, the local
@@ -963,7 +965,8 @@ before.
 
 The plan's media, subtitle and font URLs all carry the stream reference `st`,
 since the guest's player has nothing else to send. The reference works while the
-party lets the stream run.
+party lets the stream run. A start needs the host connected and playing. A running
+stream goes on while the host reconnects, and for two minutes after they stopped.
 
 | Answer | Meaning |
 | --- | --- |

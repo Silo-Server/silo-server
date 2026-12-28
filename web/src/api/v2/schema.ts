@@ -17767,7 +17767,7 @@ export interface paths {
     };
     get?: never;
     put?: never;
-    /** Start the title the party is playing, at the party's position. The request describes the player; the party decides the file, the position and automatic quality, and nothing is saved to anyone's watch history. Replaying the same attempt id with the same request returns the stored decision. The stream counts against the host's limits. */
+    /** Start the title the party is playing, at the party's position. The request describes the player; the party decides the file, the position and automatic quality, and nothing is saved to anyone's watch history. origin, start_position, quality_preference, allow_alternate_versions, progress_persistence and media_transport are accepted and ignored. Replaying the same attempt id with the same request returns the stored decision. The stream counts against the host's limits. */
     post: operations["startWatchPartyGuestPlayback"];
     delete?: never;
     options?: never;
