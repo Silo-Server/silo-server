@@ -14,6 +14,40 @@ import (
 	"github.com/Silo-Server/silo-server/internal/playback"
 )
 
+func TestCopiedFrameCountOnlyAllowsDialogueRead(t *testing.T) {
+	ffmpeg := requireFFmpeg(t)
+	// Only the first track has evidence FFmpeg copied the count from a previous muxer.
+	path, file := fixtureFile(t, ffmpeg, true,
+		"-metadata:s:s:0", "NUMBER_OF_FRAMES=9", "-metadata:s:s:0", "_STATISTICS_WRITING_APP=mkvmerge v82.0",
+		"-metadata:s:s:1", "NUMBER_OF_FRAMES=9")
+	ref := *playback.EmbeddedSubtitleRefFor(file, 0)
+	reader := NewIndexReader(func() string { return ffmpeg })
+	in, err := reader.ReadText(t.Context(), path, ref)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(in.Packets) != 3 {
+		t.Errorf("dialogue got %d packets, want 3", len(in.Packets))
+	}
+	other := *playback.EmbeddedSubtitleRefFor(file, 1)
+	if _, err := reader.ReadText(t.Context(), path, other); !errors.Is(err, embeddedsub.ErrIncompleteCues) {
+		t.Errorf("unexplained count mismatch: %v", err)
+	}
+
+	// The same cached index cannot vouch for a whole copy or an HLS window.
+	store, _, _ := newTestStore(t, ffmpeg)
+	if _, err := store.WholeTrack(t.Context(), path, ref); !errors.Is(err, embeddedsub.ErrIncompleteCues) {
+		t.Errorf("whole track: got %v, want ErrIncompleteCues", err)
+	}
+	indexed, err := playback.CueIndexedSubtitleTracks(t.Context(), path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if indexed.Tracks[2] {
+		t.Error("offered a mismatched track for on-demand HLS")
+	}
+}
+
 func TestKeptTrackFollowsTheSourceVersion(t *testing.T) {
 	ffmpeg := requireFFmpeg(t)
 	path, file := fixtureFile(t, ffmpeg, true)

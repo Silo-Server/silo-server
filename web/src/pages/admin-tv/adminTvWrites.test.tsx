@@ -83,7 +83,11 @@ it("saves a reordered collection as its whole channel list", async () => {
     [put]: (options) =>
       reply(options, { ...collection, channel_ids: ["1", "3", "2"] }, { ETag: '"k2"' }),
   });
-  renderTvPage(<AdminTvCollectionDetail />, "/admin/tv/collections/:id", "/admin/tv/collections/3");
+  renderTvPage(
+    <AdminTvCollectionDetail />,
+    "/admin/live/collections/:id",
+    "/admin/live/collections/3",
+  );
 
   fireEvent.click(await screen.findByRole("button", { name: "Move Charlie up" }));
   expect(screen.getByText("Charlie moved to position 2 of 3")).toBeInTheDocument();
@@ -108,8 +112,8 @@ it.each(["discarded", "typed back"])(
     });
     renderTvPage(
       <AdminTvCollectionDetail />,
-      "/admin/tv/collections/:id",
-      "/admin/tv/collections/3",
+      "/admin/live/collections/:id",
+      "/admin/live/collections/3",
     );
 
     fireEvent.change(await screen.findByLabelText("Name"), { target: { value: "Desk" } });
@@ -225,7 +229,11 @@ const listed = () =>
 
 it("shows the other admin's channel list after a conflict and puts this one back only on request", async () => {
   const put = serveContestedCollection(["3", "2", "1"], ["1", "2", "3"]);
-  renderTvPage(<AdminTvCollectionDetail />, "/admin/tv/collections/:id", "/admin/tv/collections/3");
+  renderTvPage(
+    <AdminTvCollectionDetail />,
+    "/admin/live/collections/:id",
+    "/admin/live/collections/3",
+  );
 
   fireEvent.click(await screen.findByRole("button", { name: "Remove Bravo" }));
   fireEvent.click(screen.getByRole("button", { name: "Save" }));
@@ -250,7 +258,11 @@ it("marks a listed channel that was deleted elsewhere and will not save the list
   // The other admin deleted Bravo, which took it out of the collection; this
   // admin's unsaved order still names it.
   const put = serveContestedCollection(["1", "3"], ["1", "3"]);
-  renderTvPage(<AdminTvCollectionDetail />, "/admin/tv/collections/:id", "/admin/tv/collections/3");
+  renderTvPage(
+    <AdminTvCollectionDetail />,
+    "/admin/live/collections/:id",
+    "/admin/live/collections/3",
+  );
 
   fireEvent.click(await screen.findByRole("button", { name: "Move Charlie up" }));
   fireEvent.click(screen.getByRole("button", { name: "Move Charlie up" }));
@@ -284,11 +296,11 @@ it("enables live sources from the settings link on a new server and saves each s
   });
   renderTvPage(
     <Routes>
-      <Route path="/admin/tv/sources" element={<LiveOffNotice />} />
+      <Route path="/admin/live/sources" element={<LiveOffNotice />} />
       <Route path="/admin/settings/live-tv" element={<LiveTvSettings />} />
     </Routes>,
     "/*",
-    "/admin/tv/sources",
+    "/admin/live/sources",
   );
   fireEvent.click(await screen.findByRole("link", { name: "Enable it in settings" }));
   const tv = await screen.findByRole("switch", { name: "Enable Live" });

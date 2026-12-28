@@ -181,7 +181,9 @@ func (s *PGPlaybackAdminStore) RecordHistory(ctx context.Context, entry AdminPla
 	if s == nil || s.pool == nil {
 		return nil
 	}
-	if err := s.pool.SendBatch(ctx, historyBatch(entry)).Close(); err != nil {
+	if err := pgx.BeginTxFunc(ctx, s.pool, pgx.TxOptions{IsoLevel: pgx.ReadCommitted}, func(tx pgx.Tx) error {
+		return tx.SendBatch(ctx, historyBatch(entry)).Close()
+	}); err != nil {
 		return fmt.Errorf("recording playback history: %w", err)
 	}
 	return nil
@@ -215,6 +217,18 @@ func historyBatch(entry AdminPlaybackHistoryEntry) *pgx.Batch {
 	// an earlier plan with a later replan.
 	const rowRouteFactsAt = `COALESCE(admin_playback_history.route_facts_at, admin_playback_history.ended_at)`
 	const routeSnapshotReplace = `(EXCLUDED.route_facts_recorded AND (NOT admin_playback_history.route_facts_recorded OR EXCLUDED.route_facts_at >= ` + rowRouteFactsAt + `))`
+	// Repeat loadFileByPreferredID under a lock. If the requested version
+	// disappeared, lock the streamed file instead. A merge either sees
+	// this play or commits first and gives it the new item. Keep the
+	// requested ID in media_file_id for History removals.
+	// A second finalization never changes an existing session's identity.
+	const target = `COALESCE((
+		SELECT COALESCE(NULLIF(episode_id, ''), content_id, '')
+		FROM media_files WHERE id = $6 AND $5::text <> '' FOR SHARE
+	), (
+		SELECT COALESCE(NULLIF(episode_id, ''), content_id, '')
+		FROM media_files WHERE id = $46 AND $46 <> $6 AND $5::text <> '' FOR SHARE
+	), $5)`
 	batch := &pgx.Batch{}
 	batch.Queue(`
 		INSERT INTO admin_playback_history
@@ -230,7 +244,7 @@ func historyBatch(entry AdminPlaybackHistoryEntry) *pgx.Batch {
 			 route_facts_recorded, effective_media_file_id, audio_track_index,
 			 routing_execution_node_name, routing_egress_node_name, subtitle_at, route_facts_at, client_build,
 			 media_transport)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13::inet, $14, $15, $16, $17, $18, $19,
+		VALUES ($1, $2, $3, $4, `+target+`, $6, $7, $8, $9, $10, $11, $12, $13::inet, $14, $15, $16, $17, $18, $19,
 			$20, $21, $22, $23, $24, $25, $26::text, CASE WHEN $26::text IS NOT NULL THEN $9::timestamptz END, $27,
 			$28, $29, $30, $31, $32, $33, $34, $35, $36, $37, $38, $39, $40, $41, $42, $43, $44, $45,
 			$46, $47,

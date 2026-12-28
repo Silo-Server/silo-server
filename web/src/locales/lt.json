@@ -66670,6 +66670,396 @@
       "pluralType": "cardinal"
     }
   ],
+  "web.admin.insights.wrapped.audience": [
+    {
+      "type": 0,
+      "value": "Daugiausia peržiūrų turintys profiliai ir jų žiūrėjimo laikas"
+    }
+  ],
+  "web.admin.insights.wrapped.busiest": [
+    {
+      "type": 0,
+      "value": "Užimčiausia savaitės diena ir valanda pagal žiūrėjimo laiką"
+    }
+  ],
+  "web.admin.insights.wrapped.busiestNote": [
+    {
+      "type": 0,
+      "value": "Šiuo laiko intervalu pradėtuose seansuose žiūrėta: "
+    },
+    {
+      "type": 1,
+      "value": "duration"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.admin.insights.wrapped.cardEpisodePlays": [
+    {
+      "type": 0,
+      "value": "Epizodų peržiūros"
+    }
+  ],
+  "web.admin.insights.wrapped.cardMoviePlays": [
+    {
+      "type": 0,
+      "value": "Filmų peržiūros"
+    }
+  ],
+  "web.admin.insights.wrapped.episodePlays": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " epizodų peržiūra"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " epizodų peržiūros"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " epizodų peržiūros"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " epizodų peržiūrų"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.insights.wrapped.inviteDescription": [
+    {
+      "type": 0,
+      "value": "Prisiminkite metų žiūrėjimo veiklą visuose šio serverio profiliuose."
+    }
+  ],
+  "web.admin.insights.wrapped.inviteTitle": [
+    {
+      "type": 1,
+      "value": "year"
+    },
+    {
+      "type": 0,
+      "value": " m. „Server Wrapped“ jau paruoštas"
+    }
+  ],
+  "web.admin.insights.wrapped.inviteWatch": [
+    {
+      "type": 0,
+      "value": "Žiūrėti „Server Wrapped“"
+    }
+  ],
+  "web.admin.insights.wrapped.mix": [
+    {
+      "type": 0,
+      "value": "Filmų ir epizodų peržiūros"
+    }
+  ],
+  "web.admin.insights.wrapped.mixNote": [
+    {
+      "type": 0,
+      "value": "Įskaičiuotos ir pakartotinės peržiūros; tęsimai sujungiami į vieną peržiūrą."
+    }
+  ],
+  "web.admin.insights.wrapped.moviePlays": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " filmų peržiūra"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " filmų peržiūros"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " filmų peržiūros"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " filmų peržiūrų"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.insights.wrapped.peak": [
+    {
+      "type": 0,
+      "value": "Didžiausias vienalaikių srautų skaičius"
+    }
+  ],
+  "web.admin.insights.wrapped.peakCoverage": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " UTC diena su serverio matavimais. Matavimai gali praleisti trumpus pikus."
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " UTC dienos su serverio matavimais. Matavimai gali praleisti trumpus pikus."
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " UTC dienos su serverio matavimais. Matavimai gali praleisti trumpus pikus."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " UTC dienų su serverio matavimais. Matavimai gali praleisti trumpus pikus."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.insights.wrapped.peakStreams": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " vienalaikis srautas"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " vienalaikiai srautai"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " vienalaikio srauto"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " vienalaikių srautų"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.insights.wrapped.people": [
+    {
+      "type": 0,
+      "value": "Peržiūrėti visus profilius skiltyje „Įžvalgos“"
+    }
+  ],
+  "web.admin.insights.wrapped.profiles": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " aktyvus profilis"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " aktyvūs profiliai"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " aktyvaus profilio"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " aktyvių profilių"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.insights.wrapped.serverCoverage": [
+    {
+      "type": 0,
+      "value": "Serverio sumos apima visus įrašytus seansus, įskaitant elementus, kurių nebėra asmeninėje skiltyje „Istorija“."
+    }
+  ],
+  "web.admin.insights.wrapped.serverRhythm": [
+    {
+      "type": 0,
+      "value": "Žiūrėjimo laikas pagal mėnesį"
+    }
+  ],
+  "web.admin.insights.wrapped.serverTime": [
+    {
+      "type": 0,
+      "value": "Visų profilių žiūrėjimo laikas"
+    }
+  ],
+  "web.admin.insights.wrapped.serverTitle": [
+    {
+      "type": 0,
+      "value": "Serverio „Wrapped“"
+    }
+  ],
+  "web.admin.insights.wrapped.topMovies": [
+    {
+      "type": 0,
+      "value": "Populiariausi katalogo filmai pagal žiūrėjimo laiką"
+    }
+  ],
+  "web.admin.insights.wrapped.topShows": [
+    {
+      "type": 0,
+      "value": "Populiariausi katalogo serialai pagal žiūrėjimo laiką"
+    }
+  ],
   "web.admin.issues.activity.reporter": [
     {
       "type": 0,
@@ -85949,6 +86339,12 @@
     {
       "type": 0,
       "value": "Išjungta"
+    }
+  ],
+  "web.admin.settings.ai.features.watchCompanionDescription": [
+    {
+      "type": 0,
+      "value": "Be DI žiūrovams grotuve rodo skirtuką „Ką tik pasakyta“ su paskutinėmis ištartomis eilutėmis. Santraukoms ir klausimams skirtuke „Klausti“ taip pat reikia teksto modelio ir kiekvienos bibliotekos nustatymuose įjungtos parinkties „Dialogų apdorojimas“."
     }
   ],
   "web.admin.settings.ai.jobs.embeddings": [
@@ -110885,6 +111281,12 @@
       "value": "Pašalintos medijos paveikslėlių išvalymas"
     }
   ],
+  "web.admin.tasks.task.cleanup_scan_runs.name": [
+    {
+      "type": 0,
+      "value": "Nuskaitymų vykdymų išvalymas"
+    }
+  ],
   "web.admin.tasks.task.cleanup_task_history.description": [
     {
       "type": 0,
@@ -110912,7 +111314,7 @@
   "web.admin.tasks.task.database_maintenance.description": [
     {
       "type": 0,
-      "value": "Išvalo pasibaigusio galiojimo veiklos ir politikos žurnalus, užduočių istoriją, „Autoscan“ įvykius, prisijungimo seansus, įrenginių prisijungimo užklausas, OAuth prisijungimo procesus, paieškos indekso įvykius ir pranešimus bei paruošia būsimus žurnalų skaidinius"
+      "value": "Išvalo pasibaigusio galiojimo veiklos ir politikos žurnalus, užduočių istoriją, „Autoscan“ įvykius, nuskaitymų vykdymus, prisijungimo seansus, įrenginių prisijungimo užklausas, OAuth prisijungimo procesus, paieškos indekso įvykius ir pranešimus bei paruošia būsimus žurnalų skaidinius"
     }
   ],
   "web.admin.tasks.task.database_maintenance.name": [
@@ -111056,7 +111458,7 @@
   "web.admin.tasks.task.reconcile_requests.description": [
     {
       "type": 0,
-      "value": "Tikrina patvirtintas ir aktyvias medijos užklausas pagal „Radarr“, „Sonarr“ ir „Silo“ katalogą"
+      "value": "Tikrina patvirtintas ir aktyvias medijos užklausas pagal užklausų papildinius ir „Silo“ katalogą"
     }
   ],
   "web.admin.tasks.task.reconcile_requests.name": [
@@ -111128,7 +111530,7 @@
   "web.admin.tasks.task.refresh_request_downloads.description": [
     {
       "type": 0,
-      "value": "Atnaujina medijos užklausų, kurias atsisiunčia „Radarr“, „Sonarr“ ar kitas užklausų papildinys, atsisiuntimo eigą"
+      "value": "Atnaujina medijos užklausų, kurias atsisiunčia užklausų papildinys, atsisiuntimo eigą"
     }
   ],
   "web.admin.tasks.task.refresh_request_downloads.name": [
@@ -117617,6 +118019,48 @@
     {
       "type": 0,
       "value": "Skiriasi pagal žiūrovą arba joje yra pavienių epizodų"
+    }
+  ],
+  "web.admin.tv.builder.versions.any": [
+    {
+      "type": 0,
+      "value": "Bet kuri versija"
+    }
+  ],
+  "web.admin.tv.builder.versions.anyHelp": [
+    {
+      "type": 0,
+      "value": "Į tvarkaraštį įtraukiami visi atitinkantys filmai ir epizodai, įskaitant tuos, kurie yra tik 4K raiška."
+    }
+  ],
+  "web.admin.tv.builder.versions.has4k": [
+    {
+      "type": 0,
+      "value": "Yra 4K"
+    }
+  ],
+  "web.admin.tv.builder.versions.has4kHelp": [
+    {
+      "type": 0,
+      "value": "Į tvarkaraštį įtraukiami tik filmai ir epizodai, turintys 4K versiją. Žiūrovai vis tiek gali gauti mažesnės raiškos versiją, jei tokia yra."
+    }
+  ],
+  "web.admin.tv.builder.versions.skip4k": [
+    {
+      "type": 0,
+      "value": "Praleisti tik 4K"
+    }
+  ],
+  "web.admin.tv.builder.versions.skip4kHelp": [
+    {
+      "type": 0,
+      "value": "Neįtraukiami filmai ir epizodai, kurie yra tik 4K raiška. Žiūrovai vis tiek gali žiūrėti 4K raiška, kai yra 4K versija."
+    }
+  ],
+  "web.admin.tv.builder.versions.title": [
+    {
+      "type": 0,
+      "value": "Turimos versijos"
     }
   ],
   "web.admin.tv.builder.what.filters": [
@@ -200545,6 +200989,18 @@
       "value": "Naršyti kūrinius, kuriems galima pateikti užklausą, ir kurti, stebėti bei atšaukti medijos užklausas."
     }
   ],
+  "web.settings.apiKeys.scope.tvChannelsRead": [
+    {
+      "type": 0,
+      "value": "Matyti profilio asmeninius TV kanalus, tvarkaraščio taisykles ir galimas kanalų parinktis."
+    }
+  ],
+  "web.settings.apiKeys.scope.tvChannelsWrite": [
+    {
+      "type": 0,
+      "value": "Peržiūrėti, kurti, redaguoti ir ištrinti profilio asmeninius TV kanalus. Reikalinga teisė tv:channels:read."
+    }
+  ],
   "web.settings.apiKeys.scope.watchRead": [
     {
       "type": 0,
@@ -219177,6 +219633,256 @@
       "value": "Toliau"
     }
   ],
+  "web.tv.personal.bulkDescription": [
+    {
+      "type": 0,
+      "value": "Pasirinkite, kuriuos žanrus paversti kanalais. Esami kanalai iš pradžių nepažymėti."
+    }
+  ],
+  "web.tv.personal.bulkLimit": [
+    {
+      "type": 0,
+      "value": "Vienu metu galite sukurti daugiausia tiek kanalų: "
+    },
+    {
+      "type": 1,
+      "value": "limit"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.tv.personal.conflict": [
+    {
+      "type": 0,
+      "value": "Šis kanalas buvo pakeistas kitur. Jūsų pakeitimai vis dar čia. Įkėlus iš naujo, jie bus atmesti."
+    }
+  ],
+  "web.tv.personal.deleteConflict": [
+    {
+      "type": 0,
+      "value": "Šis kanalas buvo pakeistas kitur. Prieš ištrindami peržiūrėkite atnaujintą versiją."
+    }
+  ],
+  "web.tv.personal.deleteHelp": [
+    {
+      "type": 0,
+      "value": "Kanalas bus pašalintas iš jūsų programos ir mėgstamiausių. Jūsų filmai, serialai ir kolekcijos liks nepakitę."
+    }
+  ],
+  "web.tv.personal.deleteTitle": [
+    {
+      "type": 0,
+      "value": "Ištrinti kanalą „"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "“?"
+    }
+  ],
+  "web.tv.personal.editorTitle": [
+    {
+      "type": 0,
+      "value": "Redaguoti kanalą"
+    }
+  ],
+  "web.tv.personal.empty": [
+    {
+      "type": 0,
+      "value": "Jūsų programoje nėra kanalų"
+    }
+  ],
+  "web.tv.personal.emptyHelp": [
+    {
+      "type": 0,
+      "value": "Skiltyje „Tvarkyti kanalus“ patikrinkite, kurie serverio kanalai ir kolekcijos paslėpti."
+    }
+  ],
+  "web.tv.personal.emptyMine": [
+    {
+      "type": 0,
+      "value": "Eteryje nėra asmeninių kanalų"
+    }
+  ],
+  "web.tv.personal.emptyMineHelp": [
+    {
+      "type": 0,
+      "value": "Sukurkite kanalą arba patikrinkite tvarkaraščius skiltyje „Tvarkyti kanalus“."
+    }
+  ],
+  "web.tv.personal.enable": [
+    {
+      "type": 0,
+      "value": "Leisti asmeninius kanalus"
+    }
+  ],
+  "web.tv.personal.enableHelp": [
+    {
+      "type": 0,
+      "value": "Profiliai, turintys prieigą prie visų kanalų, gali kurti privačius kanalus iš filmų ir serialų, kuriuos gali žiūrėti. Vaikų profiliai jų kurti negali. Tai išjungus, asmeniniai kanalai tampa nepasiekiami, bet nėra ištrinami."
+    }
+  ],
+  "web.tv.personal.estimatedTimes": [
+    {
+      "type": 0,
+      "value": "Pradžios laikai yra apytiksliai, kol kanalas nepradeda transliacijos."
+    }
+  ],
+  "web.tv.personal.failed": [
+    {
+      "type": 0,
+      "value": "Nepavyko sudaryti tvarkaraščio. Redaguokite šį kanalą, kad bandytumėte dar kartą."
+    }
+  ],
+  "web.tv.personal.hiddenHint": [
+    {
+      "type": 0,
+      "value": "Vėl jį parodyti galite skiltyje „Tvarkyti kanalus“."
+    }
+  ],
+  "web.tv.personal.hide": [
+    {
+      "type": 0,
+      "value": "Slėpti kanalą"
+    }
+  ],
+  "web.tv.personal.loadFailed": [
+    {
+      "type": 0,
+      "value": "Nepavyko įkelti jūsų kanalų."
+    }
+  ],
+  "web.tv.personal.make": [
+    {
+      "type": 0,
+      "value": "Sukurti kanalą"
+    }
+  ],
+  "web.tv.personal.manage": [
+    {
+      "type": 0,
+      "value": "Tvarkyti kanalus"
+    }
+  ],
+  "web.tv.personal.manageHelp": [
+    {
+      "type": 0,
+      "value": "Jūsų programos pakeitimai taikomi šiam profiliui visuose įrenginiuose."
+    }
+  ],
+  "web.tv.personal.mine": [
+    {
+      "type": 0,
+      "value": "Mano kanalai"
+    }
+  ],
+  "web.tv.personal.moreOptions": [
+    {
+      "type": 0,
+      "value": "Rodyti daugiau rezultatų"
+    }
+  ],
+  "web.tv.personal.needsAttention": [
+    {
+      "type": 0,
+      "value": "Nėra leidžiamų kūrinių. Redaguokite šį kanalą ir pasirinkite, ką leisti."
+    }
+  ],
+  "web.tv.personal.new": [
+    {
+      "type": 0,
+      "value": "Naujas kanalas"
+    }
+  ],
+  "web.tv.personal.noHidden": [
+    {
+      "type": 0,
+      "value": "Nepaslėpėte jokių kanalų."
+    }
+  ],
+  "web.tv.personal.noServer": [
+    {
+      "type": 0,
+      "value": "Nėra rodytinų serverio kanalų."
+    }
+  ],
+  "web.tv.personal.optionsFailed": [
+    {
+      "type": 0,
+      "value": "Nepavyko įkelti parinkčių. Bandykite dar kartą."
+    }
+  ],
+  "web.tv.personal.pending": [
+    {
+      "type": 0,
+      "value": "Sudaromas tvarkaraštis…"
+    }
+  ],
+  "web.tv.personal.saveFailed": [
+    {
+      "type": 0,
+      "value": "Nepavyko atnaujinti jūsų kanalų."
+    }
+  ],
+  "web.tv.personal.saved": [
+    {
+      "type": 0,
+      "value": "Kanalas išsaugotas. Jo tvarkaraštį patikrinkite skiltyje „Tvarkyti kanalus“."
+    }
+  ],
+  "web.tv.personal.scheduleHint": [
+    {
+      "type": 0,
+      "value": "Kanalą mato tik šis profilis. Jis toliau transliuojamas, kol jūsų nėra."
+    }
+  ],
+  "web.tv.personal.search": [
+    {
+      "type": 0,
+      "value": "Ieškoti serverio kanalų"
+    }
+  ],
+  "web.tv.personal.server": [
+    {
+      "type": 0,
+      "value": "Serverio kanalai"
+    }
+  ],
+  "web.tv.personal.serverOff": [
+    {
+      "type": 0,
+      "value": "Kai kuriose programėlėse programa gali būti tuščia. Kad vėl matytumėte serverio kanalus, įjunkite juos čia."
+    }
+  ],
+  "web.tv.personal.showHelp": [
+    {
+      "type": 0,
+      "value": "Tai išjungus, paslepiami visi serverio kanalai, įskaitant mėgstamiausius ir naujai pridėtus. Jūsų atskiri pasirinkimai išsaugomi."
+    }
+  ],
+  "web.tv.personal.showServer": [
+    {
+      "type": 0,
+      "value": "Rodyti serverio kanalus"
+    }
+  ],
+  "web.tv.personal.shown": [
+    {
+      "type": 0,
+      "value": "Jei kanalo vis dar nėra, patikrinkite paslėptas kolekcijas."
+    }
+  ],
+  "web.tv.personal.sourceUnavailable": [
+    {
+      "type": 0,
+      "value": "Šaltinis nepasiekiamas"
+    }
+  ],
   "web.tv.picker.all": [
     {
       "type": 0,
@@ -219337,6 +220043,12 @@
     {
       "type": 0,
       "value": "Kanalas bus tęsiamas nuo kitos laidos."
+    }
+  ],
+  "web.tv.player.startFailed.only4K": [
+    {
+      "type": 0,
+      "value": "Ši laida pasiekiama tik 4K raiška ir šiam įrenginiui ją reikia perkoduoti, tačiau šiame serveryje 4K perkodavimas išjungtas."
     }
   ],
   "web.tv.player.startFailed.retrying": [
@@ -223733,6 +224445,2008 @@
     {
       "type": 0,
       "value": "organizatorius"
+    }
+  ],
+  "web.wrapped.actor": [
+    {
+      "type": 0,
+      "value": "Dažniausiai jūsų ekrane"
+    }
+  ],
+  "web.wrapped.actorTitles": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Vaidino "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " jūsų žiūrėtame kūrinyje"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Vaidino "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " jūsų žiūrėtuose kūriniuose"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Vaidino "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " jūsų žiūrėto kūrinio"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Vaidino "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " jūsų žiūrėtų kūrinių"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.cardDays": [
+    {
+      "type": 0,
+      "value": "Žiūrėjimo dienos"
+    }
+  ],
+  "web.wrapped.cardError": [
+    {
+      "type": 0,
+      "value": "Nepavyko sukurti suvestinės paveikslėlio."
+    }
+  ],
+  "web.wrapped.cardPrivacy": [
+    {
+      "type": 0,
+      "value": "Apima tik metus ir suvestinės skaičius – be profilių vardų, kūrinių pavadinimų ar žiūrėjimo datų."
+    }
+  ],
+  "web.wrapped.consecutive": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " diena iš eilės"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " dienos iš eilės"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " dienos iš eilės"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " dienų iš eilės"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.coverage": [
+    {
+      "type": 0,
+      "value": "Sumos apima tik matomą, įrašytą filmų ir epizodų srautinį perdavimą; importai ir žiūrėjimas neprisijungus neįskaičiuojami."
+    }
+  ],
+  "web.wrapped.days": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " žiūrėjimo diena"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " žiūrėjimo dienos"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " žiūrėjimo dienos"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " žiūrėjimo dienų"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.decade": [
+    {
+      "type": 1,
+      "value": "year"
+    },
+    {
+      "type": 0,
+      "value": " m. dešimtmetis"
+    }
+  ],
+  "web.wrapped.empty": [
+    {
+      "type": 0,
+      "value": "Šių metų žiūrėjimo įrašų nėra."
+    }
+  ],
+  "web.wrapped.episodeRun": [
+    {
+      "type": 0,
+      "value": "Daugiausia skirtingų vieno serialo epizodų per dieną"
+    }
+  ],
+  "web.wrapped.episodes": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " epizodas"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " epizodai"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " epizodo"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " epizodų"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.error": [
+    {
+      "type": 0,
+      "value": "Nepavyko įkelti „Wrapped“."
+    }
+  ],
+  "web.wrapped.estimated": [
+    {
+      "type": 0,
+      "value": "Dalis senesnio žiūrėjimo laiko apytikslė."
+    }
+  ],
+  "web.wrapped.finale": [
+    {
+      "type": 0,
+      "value": "Metų apžvalga"
+    }
+  ],
+  "web.wrapped.first": [
+    {
+      "type": 0,
+      "value": "Pirmasis įrašytas „Silo“ srautas"
+    }
+  ],
+  "web.wrapped.firstTitle": [
+    {
+      "type": 0,
+      "value": "Pirmas žiūrėtas metų kūrinys"
+    }
+  ],
+  "web.wrapped.habits.heading": [
+    {
+      "type": 0,
+      "value": "Jūsų įpročiai šiais metais"
+    }
+  ],
+  "web.wrapped.habits.premiere.label": [
+    {
+      "type": 0,
+      "value": "Žiūrėta premjeros dieną"
+    }
+  ],
+  "web.wrapped.habits.premiere.line": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Serialo „"
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": "“ "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " epizodą pažiūrėjote jo premjeros dieną."
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Serialo „"
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": "“ "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " epizodus pažiūrėjote jų premjeros dieną."
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Serialo „"
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": "“ "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " epizodo pažiūrėjote jų premjeros dieną."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Serialo „"
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": "“ "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " epizodų pažiūrėjote jų premjeros dieną."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.habits.sampler.label": [
+    {
+      "type": 0,
+      "value": "Po vieną epizodą"
+    }
+  ],
+  "web.wrapped.habits.sampler.line": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Šiais metais "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " serialo iš "
+            },
+            {
+              "type": 1,
+              "value": "total"
+            },
+            {
+              "type": 0,
+              "value": " pažiūrėjote tik vieną epizodą."
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Šiais metais "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " serialų iš "
+            },
+            {
+              "type": 1,
+              "value": "total"
+            },
+            {
+              "type": 0,
+              "value": " pažiūrėjote tik po vieną epizodą."
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Šiais metais "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " serialo iš "
+            },
+            {
+              "type": 1,
+              "value": "total"
+            },
+            {
+              "type": 0,
+              "value": " pažiūrėjote tik po vieną epizodą."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Šiais metais "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " serialų iš "
+            },
+            {
+              "type": 1,
+              "value": "total"
+            },
+            {
+              "type": 0,
+              "value": " pažiūrėjote tik po vieną epizodą."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.habits.season.label": [
+    {
+      "type": 0,
+      "value": "Visas sezonas iš eilės"
+    }
+  ],
+  "web.wrapped.habits.season.line": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Serialo „"
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": "“ "
+            },
+            {
+              "type": 1,
+              "value": "season"
+            },
+            {
+              "type": 0,
+              "value": " sezoną ("
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " epizodas) pažiūrėjote iki galo. Prireikė laiko: "
+            },
+            {
+              "type": 1,
+              "value": "days"
+            },
+            {
+              "type": 0,
+              "value": "."
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Serialo „"
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": "“ "
+            },
+            {
+              "type": 1,
+              "value": "season"
+            },
+            {
+              "type": 0,
+              "value": " sezoną ("
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " epizodai) pažiūrėjote iki galo. Prireikė laiko: "
+            },
+            {
+              "type": 1,
+              "value": "days"
+            },
+            {
+              "type": 0,
+              "value": "."
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Serialo „"
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": "“ "
+            },
+            {
+              "type": 1,
+              "value": "season"
+            },
+            {
+              "type": 0,
+              "value": " sezoną ("
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " epizodo) pažiūrėjote iki galo. Prireikė laiko: "
+            },
+            {
+              "type": 1,
+              "value": "days"
+            },
+            {
+              "type": 0,
+              "value": "."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Serialo „"
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": "“ "
+            },
+            {
+              "type": 1,
+              "value": "season"
+            },
+            {
+              "type": 0,
+              "value": " sezoną ("
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " epizodų) pažiūrėjote iki galo. Prireikė laiko: "
+            },
+            {
+              "type": 1,
+              "value": "days"
+            },
+            {
+              "type": 0,
+              "value": "."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.habits.weekday.label": [
+    {
+      "type": 0,
+      "value": "Daugiausia žiūrėta diena"
+    }
+  ],
+  "web.wrapped.habits.weekday.line": [
+    {
+      "type": 0,
+      "value": "Aktyviausia jūsų diena – "
+    },
+    {
+      "type": 1,
+      "value": "day"
+    },
+    {
+      "type": 0,
+      "value": ": per metus iš viso "
+    },
+    {
+      "type": 1,
+      "value": "duration"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.wrapped.imported": [
+    {
+      "type": 0,
+      "value": "Pirmoji įrašyta istorija, importuota iš „"
+    },
+    {
+      "type": 1,
+      "value": "provider"
+    },
+    {
+      "type": 0,
+      "value": "“"
+    }
+  ],
+  "web.wrapped.inviteDescription": [
+    {
+      "type": 0,
+      "value": "Prisiminkite istorijas, kurios užpildė jūsų metus, ir sužinokite, ką jos pasakoja apie jus."
+    }
+  ],
+  "web.wrapped.inviteLater": [
+    {
+      "type": 0,
+      "value": "Gal vėliau"
+    }
+  ],
+  "web.wrapped.inviteTitle": [
+    {
+      "type": 0,
+      "value": "Jūsų "
+    },
+    {
+      "type": 1,
+      "value": "year"
+    },
+    {
+      "type": 0,
+      "value": " m. „Silo Wrapped“ jau paruoštas"
+    }
+  ],
+  "web.wrapped.inviteWatch": [
+    {
+      "type": 0,
+      "value": "Žiūrėti mano „Wrapped“"
+    }
+  ],
+  "web.wrapped.latestTitle": [
+    {
+      "type": 0,
+      "value": "Paskutinis žiūrėtas metų kūrinys"
+    }
+  ],
+  "web.wrapped.mix": [
+    {
+      "type": 0,
+      "value": "Unikalūs žiūrėti filmai ir epizodai"
+    }
+  ],
+  "web.wrapped.mixNote": [
+    {
+      "type": 0,
+      "value": "Kiekvienas elementas skaičiuojamas vieną kartą, jei šiais metais buvo užbaigtas arba leistas bent 30 sek."
+    }
+  ],
+  "web.wrapped.monthTotal": [
+    {
+      "type": 1,
+      "value": "month"
+    },
+    {
+      "type": 0,
+      "value": ": iš viso "
+    },
+    {
+      "type": 1,
+      "value": "duration"
+    }
+  ],
+  "web.wrapped.monthWinner": [
+    {
+      "type": 0,
+      "value": "Šiam kūriniui skirta: "
+    },
+    {
+      "type": 1,
+      "value": "duration"
+    }
+  ],
+  "web.wrapped.months": [
+    {
+      "type": 0,
+      "value": "Žiūrimiausi kiekvieno mėnesio kūriniai"
+    }
+  ],
+  "web.wrapped.movies": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " filmas"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " filmai"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " filmo"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " filmų"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.next": [
+    {
+      "type": 0,
+      "value": "Kita scena"
+    }
+  ],
+  "web.wrapped.origins": [
+    {
+      "type": 0,
+      "value": "Kur viskas prasidėjo"
+    }
+  ],
+  "web.wrapped.peakDay": [
+    {
+      "type": 0,
+      "value": "Aktyviausia diena: "
+    },
+    {
+      "type": 1,
+      "value": "date"
+    },
+    {
+      "type": 0,
+      "value": ", žiūrėta "
+    },
+    {
+      "type": 1,
+      "value": "duration"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.wrapped.peakMonth": [
+    {
+      "type": 0,
+      "value": "Aktyviausias mėnuo: "
+    },
+    {
+      "type": 1,
+      "value": "month"
+    },
+    {
+      "type": 0,
+      "value": ", žiūrėta "
+    },
+    {
+      "type": 1,
+      "value": "duration"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.wrapped.previous": [
+    {
+      "type": 0,
+      "value": "Ankstesnė scena"
+    }
+  ],
+  "web.wrapped.replay": [
+    {
+      "type": 0,
+      "value": "Žiūrėti iš naujo"
+    }
+  ],
+  "web.wrapped.rewatch": [
+    {
+      "type": 0,
+      "value": "Dažniausiai iš naujo žiūrėtas filmas"
+    }
+  ],
+  "web.wrapped.rhythm": [
+    {
+      "type": 0,
+      "value": "Jūsų metai pagal mėnesius"
+    }
+  ],
+  "web.wrapped.saveCard": [
+    {
+      "type": 0,
+      "value": "Išsaugoti PNG"
+    }
+  ],
+  "web.wrapped.shareCard": [
+    {
+      "type": 0,
+      "value": "Bendrinti paveikslėlį"
+    }
+  ],
+  "web.wrapped.shareError": [
+    {
+      "type": 0,
+      "value": "Nepavyko bendrinti santraukos vaizdo. Naudokite mygtuką „Išsaugoti PNG“, kad jį atsisiųstumėte."
+    }
+  ],
+  "web.wrapped.step": [
+    {
+      "type": 0,
+      "value": "Scena "
+    },
+    {
+      "type": 1,
+      "value": "current"
+    },
+    {
+      "type": 0,
+      "value": " iš "
+    },
+    {
+      "type": 1,
+      "value": "total"
+    }
+  ],
+  "web.wrapped.streak": [
+    {
+      "type": 0,
+      "value": "Ilgiausia žiūrėjimo serija"
+    }
+  ],
+  "web.wrapped.streakTitle": [
+    {
+      "type": 0,
+      "value": "Daugiausia žiūrėta tomis dienomis: "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "web.wrapped.style.binger.name": [
+    {
+      "type": 0,
+      "value": "Dar tik vienas epizodas"
+    }
+  ],
+  "web.wrapped.style.binger.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Per vieną dieną pažiūrėjote serialo „"
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": "“ "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " epizodą."
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Per vieną dieną pažiūrėjote serialo „"
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": "“ "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " epizodus."
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Per vieną dieną pažiūrėjote serialo „"
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": "“ "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " epizodo."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Per vieną dieną pažiūrėjote serialo „"
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": "“ "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " epizodų."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.binger.tease": [
+    {
+      "type": 0,
+      "value": "Kai sakote, kad žiūrėsite tik vieną epizodą, niekas jumis netiki."
+    }
+  ],
+  "web.wrapped.style.card": [
+    {
+      "type": 0,
+      "value": "Mano žiūrėjimo stilius: "
+    },
+    {
+      "type": 1,
+      "value": "style"
+    }
+  ],
+  "web.wrapped.style.cardPrivacy": [
+    {
+      "type": 0,
+      "value": "Įtraukiami tik metai, suvestiniai skaičiai, mėnesių diagrama ir jūsų žiūrėjimo stilius. Neįtraukiami profilių vardai, pavadinimai ir žiūrėjimo datos."
+    }
+  ],
+  "web.wrapped.style.cinephile.name": [
+    {
+      "type": 0,
+      "value": "Pirmiausia filmai"
+    }
+  ],
+  "web.wrapped.style.cinephile.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Šiais metais pažiūrėjote "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " filmą."
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Šiais metais pažiūrėjote "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " filmus."
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Šiais metais pažiūrėjote "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " filmo."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Šiais metais pažiūrėjote "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " filmų."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.cinephile.tease": [
+    {
+      "type": 0,
+      "value": "Kai serialas reikalauja kelių sezonų, jūs mandagiai pasirenkate filmą."
+    }
+  ],
+  "web.wrapped.style.explorer.name": [
+    {
+      "type": 0,
+      "value": "Visko po truputį"
+    }
+  ],
+  "web.wrapped.style.explorer.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Pažiūrėjote "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " filmą ar epizodą, o vyraujančio įpročio nebuvo."
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Pažiūrėjote "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " skirtingus filmus ir epizodus, o vyraujančio įpročio nebuvo."
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Pažiūrėjote "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " skirtingo filmo ir epizodo, o vyraujančio įpročio nebuvo."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Pažiūrėjote "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " skirtingų filmų ir epizodų, o vyraujančio įpročio nebuvo."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.explorer.tease": [
+    {
+      "type": 0,
+      "value": "Iš jūsų istorijos niekas neatspės, ką paleisite toliau."
+    }
+  ],
+  "web.wrapped.style.heading": [
+    {
+      "type": 0,
+      "value": "Jūsų žiūrėjimo stilius"
+    }
+  ],
+  "web.wrapped.style.loyalist.name": [
+    {
+      "type": 0,
+      "value": "Vienas serialas visus metus"
+    }
+  ],
+  "web.wrapped.style.loyalist.proof": [
+    {
+      "type": 0,
+      "value": "Šiais metais serialą „"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "“ žiūrėjote "
+    },
+    {
+      "type": 1,
+      "value": "duration"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.wrapped.style.loyalist.tease": [
+    {
+      "type": 0,
+      "value": "Tikriausiai net nepastebėdami niūniuojate serialo pradžios melodiją."
+    }
+  ],
+  "web.wrapped.style.oldSoul.name": [
+    {
+      "type": 0,
+      "value": "Naujienos gali palaukti"
+    }
+  ],
+  "web.wrapped.style.oldSoul.proof": [
+    {
+      "type": 0,
+      "value": "Daugiausia laiko praleidote su kūriniais iš šio dešimtmečio: "
+    },
+    {
+      "type": 1,
+      "value": "decade"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.wrapped.style.oldSoul.tease": [
+    {
+      "type": 0,
+      "value": "Naujienas leidžiate išbandyti kitiems, o jūs iškart renkatės klasiką."
+    }
+  ],
+  "web.wrapped.style.premiere.name": [
+    {
+      "type": 0,
+      "value": "Iškart po premjeros"
+    }
+  ],
+  "web.wrapped.style.premiere.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " epizodą pažiūrėjote jo premjeros dieną."
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " epizodus pažiūrėjote jų premjeros dieną."
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " epizodo pažiūrėjote jų premjeros dieną."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " epizodų pažiūrėjote jų premjeros dieną."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.premiere.tease": [
+    {
+      "type": 0,
+      "value": "Niekas nespėja jums atskleisti naujo epizodo siužeto."
+    }
+  ],
+  "web.wrapped.style.rewatcher.name": [
+    {
+      "type": 0,
+      "value": "Mėgstamiausias – vėl ir vėl"
+    }
+  ],
+  "web.wrapped.style.rewatcher.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Filmą „"
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": "“ nuo pradžios iki galo pažiūrėjote "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " kartą."
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Filmą „"
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": "“ nuo pradžios iki galo pažiūrėjote "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " kartus."
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Filmą „"
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": "“ nuo pradžios iki galo pažiūrėjote "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " karto."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Filmą „"
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": "“ nuo pradžios iki galo pažiūrėjote "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " kartų."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.rewatcher.tease": [
+    {
+      "type": 0,
+      "value": "Bibliotekoje laukia daugybė dar nematytų filmų, o jūs vis tiek pasirinkote šį."
+    }
+  ],
+  "web.wrapped.style.ritual.name": [
+    {
+      "type": 0,
+      "value": "Kaip pagal tvarkaraštį"
+    }
+  ],
+  "web.wrapped.style.ritual.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Ilgiausiai žiūrėjote be pertraukos "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " dieną."
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Ilgiausiai žiūrėjote "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " dienas iš eilės."
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Ilgiausiai žiūrėjote "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " dienos iš eilės."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Ilgiausiai žiūrėjote "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " dienų iš eilės."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.ritual.tease": [
+    {
+      "type": 0,
+      "value": "Kasdien paspaudžiate „Leisti“ patikimiau, nei atvažiuoja dauguma traukinių."
+    }
+  ],
+  "web.wrapped.style.sampler.name": [
+    {
+      "type": 0,
+      "value": "Kiekvienam serialui – šansas"
+    }
+  ],
+  "web.wrapped.style.sampler.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Šiais metais "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " serialo iš "
+            },
+            {
+              "type": 1,
+              "value": "total"
+            },
+            {
+              "type": 0,
+              "value": " pažiūrėjote vieną epizodą."
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Šiais metais "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " serialų iš "
+            },
+            {
+              "type": 1,
+              "value": "total"
+            },
+            {
+              "type": 0,
+              "value": " pažiūrėjote po vieną epizodą."
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Šiais metais "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " serialo iš "
+            },
+            {
+              "type": 1,
+              "value": "total"
+            },
+            {
+              "type": 0,
+              "value": " pažiūrėjote po vieną epizodą."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Šiais metais "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " serialų iš "
+            },
+            {
+              "type": 1,
+              "value": "total"
+            },
+            {
+              "type": 0,
+              "value": " pažiūrėjote po vieną epizodą."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.sampler.tease": [
+    {
+      "type": 0,
+      "value": "Suteikiate progą daugybei serialų, kol nusprendžiate, kuriuos verta žiūrėti toliau."
+    }
+  ],
+  "web.wrapped.style.season.name": [
+    {
+      "type": 0,
+      "value": "Visas sezonas vienu ypu"
+    }
+  ],
+  "web.wrapped.style.season.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Visą serialo „"
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": "“ sezoną ("
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " epizodas) pažiūrėjote iki galo. Prireikė laiko: "
+            },
+            {
+              "type": 1,
+              "value": "days"
+            },
+            {
+              "type": 0,
+              "value": "."
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Visą serialo „"
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": "“ sezoną ("
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " epizodai) pažiūrėjote iki galo. Prireikė laiko: "
+            },
+            {
+              "type": 1,
+              "value": "days"
+            },
+            {
+              "type": 0,
+              "value": "."
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Visą serialo „"
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": "“ sezoną ("
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " epizodo) pažiūrėjote iki galo. Prireikė laiko: "
+            },
+            {
+              "type": 1,
+              "value": "days"
+            },
+            {
+              "type": 0,
+              "value": "."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Visą serialo „"
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": "“ sezoną ("
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " epizodų) pažiūrėjote iki galo. Prireikė laiko: "
+            },
+            {
+              "type": 1,
+              "value": "days"
+            },
+            {
+              "type": 0,
+              "value": "."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.season.tease": [
+    {
+      "type": 0,
+      "value": "Kai visas sezonas jau laukia, nematote prasmės jo išskaidyti per kelis mėnesius."
+    }
+  ],
+  "web.wrapped.taste": [
+    {
+      "type": 0,
+      "value": "Jūsų skonis pagal žiūrėjimo laiką"
+    }
+  ],
+  "web.wrapped.time": [
+    {
+      "type": 0,
+      "value": "Kiek laiko žiūrėjote"
+    }
+  ],
+  "web.wrapped.title": [
+    {
+      "type": 0,
+      "value": "Silo Wrapped"
+    }
+  ],
+  "web.wrapped.topMovies": [
+    {
+      "type": 0,
+      "value": "Populiariausi filmai pagal žiūrėjimo laiką"
+    }
+  ],
+  "web.wrapped.topShows": [
+    {
+      "type": 0,
+      "value": "Populiariausi serialai pagal žiūrėjimo laiką"
+    }
+  ],
+  "web.wrapped.usualHour": [
+    {
+      "type": 0,
+      "value": "Jūsų dažniausia žiūrėjimo pradžios valanda: "
+    },
+    {
+      "type": 1,
+      "value": "hour"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.wrapped.watches": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " atskira peržiūra"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " atskiros peržiūros"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " atskiros peržiūros"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " atskirų peržiūrų"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.year": [
+    {
+      "type": 0,
+      "value": "„Wrapped“ metai"
     }
   ]
 }
