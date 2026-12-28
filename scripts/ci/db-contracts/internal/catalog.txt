@@ -82,7 +82,7 @@
 # because a sync run stops after its first batch, or a failed later batch loses
 # or repeats what the run already synced.
 ./internal/catalog TestSearchIndexSyncClearsABacklogInOneRunDB
-./internal/catalog TestSearchIndexSyncOfABatchLeavesARebuildDB
+./internal/catalog TestSearchIndexSyncOfEventsLeavesARebuildDB
 # A title's latest change never reaches Meilisearch searches, because the sync
 # marks an event it did not read.
 ./internal/catalog TestSearchIndexSyncLeavesALateCommitPendingDB

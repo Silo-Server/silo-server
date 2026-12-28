@@ -97,16 +97,16 @@ limited to the ebook library will see neither until you grant them access to the
 library.
 
 You cannot return to the old audiobook and ebook library types without restoring a backup
-made before the update; `--migrate-down-to` does not undo the change. Silo backs up the
-database before migrations automatically unless `SILO_SKIP_BACKUP_BEFORE_MIGRATE` is set,
-backups are off, or no backup destination is set. Check the logs for
-"backed up the database before migrations". A server started with that variable set needs
-a fresh backup of its own first.
+made before the update; `--migrate-down-to` does not undo the change. Make sure you have
+a usable backup before you start. Silo takes a database backup before migrations unless
+skipped (for example, with `SILO_SKIP_BACKUP_BEFORE_MIGRATE=true`): the log line
+"backed up the database before migrations" shows it took one, and "NOT taking a backup
+before database migrations" gives the reason when it did not.
 
 The server is not ready while the pre-migration backup and the migrations run. With a
 large database and an orchestrator that restarts a container if it is not healthy in time,
-take the backup first and set `SILO_SKIP_BACKUP_BEFORE_MIGRATE` for that one start, or run
-`silo --migrate-only` before swapping the container. In a test on a very large library,
+take the backup first and set `SILO_SKIP_BACKUP_BEFORE_MIGRATE=true` for that one start, or
+stop the old server and run `silo --migrate-only` before you start the new container. In a test on a very large library,
 migrations took about a minute and grouping about 20 minutes. The server is ready while
 grouping runs, and the library stays complete: each audiobook is replaced by its book as
 it is grouped.
