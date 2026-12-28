@@ -3318,8 +3318,11 @@ func (h *PlaybackHandler) ensureTranscodeManifestWithToneMapMode(
 		// deleting its row.
 		// Temporary file lookup and keyframe read failures need the same
 		// play and recipe when the client retries the manifest.
+		// A progress report can publish the new track while its encoder
+		// is still restarting. Refuse the mismatched manifest with 503,
+		// leaving the play and the owner of the switch intact.
 		if !errors.Is(err, errCompatUpstreamSessionGone) && !errors.Is(err, errCompatFileLookupUnavailable) &&
-			!errors.Is(err, playback.ErrKeyframePlanUnavailable) &&
+			!errors.Is(err, playback.ErrKeyframePlanUnavailable) && !errors.Is(err, errCompatRecipeSourceMismatch) &&
 			(requestErr == nil || !errors.Is(err, requestErr)) {
 			h.teardownPlaySession(ctx, playSession, nil, nil)
 		}
@@ -4074,17 +4077,11 @@ func (h *PlaybackHandler) applyCompatAudioSelection(
 	// replacement before publishing a selection, then hold the same lock
 	// through the local restart and recipe update. Remote starts acquire
 	// their own lifecycle lock when they publish.
-	var local *playback.TranscodeSession
-	if h.tm != nil && playSession.UpstreamSessionID != "" && playSession.UpstreamPlayMethod == "transcode" {
-		unlock := h.tm.LockSessionLifecycle(playSession.UpstreamSessionID)
-		local = h.tm.GetTranscodeSession(playSession.UpstreamSessionID)
-		if local == nil {
-			unlock()
-		} else {
-			defer unlock()
-			if err = h.requireLocalAudioDownmixCapability(ctx, compatHLSRecipeSourceAudioChannels(*candidateSource)); err != nil {
-				return playSession, nil, false, err
-			}
+	local, unlock := h.lockLocalAudioEncoder(playSession)
+	if local != nil {
+		defer unlock()
+		if err = h.requireLocalAudioDownmixCapability(ctx, compatHLSRecipeSourceAudioChannels(*candidateSource)); err != nil {
+			return playSession, nil, false, err
 		}
 	}
 
@@ -4099,12 +4096,38 @@ func (h *PlaybackHandler) applyCompatAudioSelection(
 		restored, rollbackErr := h.rollbackCompatAudioSelection(updatedPlaySession.ID, mediaSourceID, *originalSource, *candidateSource)
 		return restored, nil, false, errors.Join(err, rollbackErr)
 	}
-	restarted, err := h.restartCompatTranscodeForAudioSelection(ctx, updatedPlaySession, *updatedSource, positionSeconds, local)
+	// With no local encoder we released the lock. Startup may have
+	// registered one on the old track during either update above.
+	if local == nil {
+		local, unlock = h.lockLocalAudioEncoder(updatedPlaySession)
+		if local != nil {
+			defer unlock()
+			err = h.requireLocalAudioDownmixCapability(ctx, compatHLSRecipeSourceAudioChannels(*updatedSource))
+		}
+	}
+	var restarted bool
+	if err == nil {
+		restarted, err = h.restartCompatTranscodeForAudioSelection(ctx, updatedPlaySession, *updatedSource, positionSeconds, local)
+	}
 	if err != nil {
 		restored, rollbackErr := h.rollbackCompatAudioSelection(updatedPlaySession.ID, mediaSourceID, *originalSource, *candidateSource)
 		return restored, nil, false, errors.Join(err, rollbackErr)
 	}
 	return updatedPlaySession, updatedSource, restarted, nil
+}
+
+// lockLocalAudioEncoder holds the lifecycle lock only for a local encoder.
+// A remote start acquires this lock itself when publishing its result.
+func (h *PlaybackHandler) lockLocalAudioEncoder(ps *PlaybackSession) (*playback.TranscodeSession, func()) {
+	if h.tm == nil || ps.UpstreamSessionID == "" || ps.UpstreamPlayMethod != "transcode" {
+		return nil, nil
+	}
+	unlock := h.tm.LockSessionLifecycle(ps.UpstreamSessionID)
+	if local := h.tm.GetTranscodeSession(ps.UpstreamSessionID); local != nil {
+		return local, unlock
+	}
+	unlock()
+	return nil, nil
 }
 
 func (h *PlaybackHandler) rollbackCompatAudioSelection(

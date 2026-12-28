@@ -123,15 +123,15 @@ case " $* " in
   *" -start_number 3 "*)
     touch "$0.seek"
     while [ ! -e "$0.release" ]; do sleep 0.02; done
-    cp "$0.playlist" seg_00003.ts
+    dd if="$0.playlist" of=seg_00003.ts
     exit 0 ;;
 esac
 case "$*" in
   *"[aout]"*) touch "$0.padded" ;;
   *) touch "$0.plain" ;;
 esac
-cp "$0.playlist" seg_00000.ts
-cp "$0.playlist" seg_00001.ts
+dd if="$0.playlist" of=seg_00000.ts
+dd if="$0.playlist" of=seg_00001.ts
 dd if="$0.playlist" of=stream.m3u8.tmp
 mv stream.m3u8.tmp stream.m3u8
 `
@@ -216,6 +216,37 @@ func (g *compatRetryGate) WriteEvent(ctx context.Context, _ string, _ playback.F
 	}
 }
 
+type compatSwitchStore struct {
+	CompatPlaybackStore
+	gate    *compatRetryGate
+	release func()
+}
+
+func (s *compatSwitchStore) Get(id string) (*PlaybackSession, bool) {
+	ps, ok := s.CompatPlaybackStore.Get(id)
+	// The progress report has read the play with the old encoder detached.
+	select {
+	case <-s.gate.entered:
+		s.release()
+	default:
+	}
+	return ps, ok
+}
+
+type compatAudioUpdate struct {
+	*testCompatSessionManager
+	afterUpdate func()
+}
+
+func (m *compatAudioUpdate) UpdateAudioTrack(id string, track int, method playback.PlayMethod) error {
+	err := m.testCompatSessionManager.UpdateAudioTrack(id, track, method)
+	if f := m.afterUpdate; f != nil {
+		m.afterUpdate = nil
+		f()
+	}
+	return err
+}
+
 func checkCompatSwitchDuringRetry(t *testing.T, h *PlaybackHandler, source PlaybackMediaSource, inPlace bool) {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(t.Context(), 12*time.Second)
@@ -223,6 +254,14 @@ func checkCompatSwitchDuringRetry(t *testing.T, h *PlaybackHandler, source Playb
 	gate := &compatRetryGate{FFmpegLogSink: playback.NewSlogFFmpegLogSink(nil, ""), inPlace: inPlace, entered: make(chan struct{}), release: make(chan struct{})}
 	release := sync.OnceFunc(func() { close(gate.release) })
 	defer release()
+	stop := context.AfterFunc(ctx, release)
+	defer stop()
+	updated := make(chan struct{})
+	if inPlace {
+		h.sessionMgr = &compatAudioUpdate{h.sessionMgr.(*testCompatSessionManager), func() { close(updated) }}
+	} else {
+		h.playbackStore = &compatSwitchStore{h.playbackStore, gate, release}
+	}
 	pipeline := h.compatAutoTranscodePipeline
 	h.compatAutoTranscodePipeline = func(ctx context.Context, opts playback.TranscodeOpts) *playback.AutoTranscodePipeline {
 		opts.FFmpegLogSink = gate
@@ -245,12 +284,39 @@ func checkCompatSwitchDuringRetry(t *testing.T, h *PlaybackHandler, source Playb
 	if registered := h.tm.GetTranscodeSession("upstream-1") != nil; registered != inPlace {
 		t.Fatalf("registered during restart = %t, want %t", registered, inPlace)
 	}
-	// The progress report asks for the main track while the retry is
-	// starting on the commentary track. Release even when the report waits.
-	timer := time.AfterFunc(150*time.Millisecond, release)
-	defer timer.Stop()
-	_, accepted := h.applyReportedAudioSelection(ctx, ps, source.ID, len(source.Version.VideoTracks), 0)
-	release()
+	result := make(chan bool, 1)
+	go func() {
+		_, accepted := h.applyReportedAudioSelection(ctx, ps, source.ID, len(source.Version.VideoTracks), 0)
+		result <- accepted
+	}()
+	if inPlace {
+		select {
+		case <-updated:
+		case <-ctx.Done():
+			t.Fatal(ctx.Err())
+		}
+		// A manifest sees the new selection while the encoder is still
+		// restarting on the old one. It can retry without ending the play.
+		current, _ := h.playbackStore.Get(ps.ID)
+		live := h.tm.GetTranscodeSession(ps.UpstreamSessionID)
+		if compatAudioTrackIndexOrDefault(current.MediaSources[0]) != 0 || live.Opts().AudioTrackIndex != 1 {
+			t.Fatal("expected the main track to be selected during the commentary restart")
+		}
+		_, err := h.ensureTranscodeManifest(ctx, &Session{}, ps.ID, current.MediaSources[0])
+		if _, ok := h.playbackStore.Get(ps.ID); !ok || h.tm.GetTranscodeSession(ps.UpstreamSessionID) != live {
+			t.Fatalf("manifest ended the play during an audio switch: %v", err)
+		}
+		if !errors.Is(err, errCompatRecipeSourceMismatch) {
+			t.Fatalf("expected a retryable manifest mismatch, got %v", err)
+		}
+		release()
+	}
+	var accepted bool
+	select {
+	case accepted = <-result:
+	case <-ctx.Done():
+		t.Fatal(ctx.Err())
+	}
 	select {
 	case err := <-ready:
 		if err != nil {
@@ -276,6 +342,40 @@ func checkCompatSwitchDuringRetry(t *testing.T, h *PlaybackHandler, source Playb
 		if _, err := os.Stat(h.FFmpegPath + ".main"); err != nil {
 			t.Fatal("acknowledged track 0 but no encoder command selected it")
 		}
+	}
+}
+
+func TestCompatAudioSwitchDuringLocalRegistration(t *testing.T) {
+	path, logPath := writeCompatFFmpegFailingOn(t, "never")
+	h, source := newAutoCompatLocalHandler(t, path)
+	h.playbackStore.Put(PlaybackSession{ID: "play-1", UpstreamSessionID: "upstream-1", UpstreamPlayMethod: "transcode", MediaSources: []PlaybackMediaSource{source}})
+	ps, _ := h.playbackStore.Get("play-1")
+	ctx, cancel := context.WithTimeout(t.Context(), 12*time.Second)
+	defer cancel()
+	// Startup already has the commentary source. Let it register after
+	// the progress report has updated the upstream, before the switch returns.
+	h.sessionMgr = &compatAudioUpdate{h.sessionMgr.(*testCompatSessionManager), func() {
+		live, err := h.ensureTranscodeSession(ctx, ps.ID, ps.UpstreamSessionID, source)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { h.tm.CloseTranscodeSessionIf(ps.UpstreamSessionID, live, "") })
+	}}
+	_, accepted := h.applyReportedAudioSelection(ctx, ps, source.ID, len(source.Version.VideoTracks), 0)
+	live := h.tm.GetTranscodeSession(ps.UpstreamSessionID)
+	current, _ := h.playbackStore.Get(ps.ID)
+	if !accepted || live == nil || current.Recipe == nil {
+		t.Fatalf("accepted=%v, live=%v, recipe=%v", accepted, live != nil, current.Recipe != nil)
+	}
+	if track, recipe := live.Opts().AudioTrackIndex, current.Recipe.AudioTrackIndex; track != 0 || recipe != 0 {
+		t.Fatalf("acknowledged main track but late registration has track %d, recipe %d", track, recipe)
+	}
+	if _, err := live.WaitForGenerationManifestContext(ctx, 3*time.Second); err != nil {
+		t.Fatal(err)
+	}
+	calls := readCompatFFmpegInvocations(t, logPath)
+	if len(calls) != 2 || !strings.Contains(calls[0], "-map 0:a:1") || !strings.Contains(calls[1], "-map 0:a:0") {
+		t.Fatalf("expected commentary then main encoder, got %v", calls)
 	}
 }
 
@@ -316,7 +416,7 @@ if [ -e "$0.other" ] && [ "$FAIL_AT" != unchanged ]; then
 	exit 1
 fi
 touch "$0.replaced"
-cp "$0.playlist" seg_00000.ts
+dd if="$0.playlist" of=seg_00000.ts
 dd if="$0.playlist" of=stream.m3u8.tmp
 mv stream.m3u8.tmp stream.m3u8
 `
