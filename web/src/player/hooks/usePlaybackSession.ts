@@ -322,8 +322,8 @@ export interface UsePlaybackSessionResult extends PlaybackSessionState {
   applySubtitleTrack: (track: SubtitleInventoryItemV3) => void;
   /** Keeps transport state current for output-capability replans. */
   updatePlaybackState: (positionSeconds: number, playing: boolean) => void;
-  /** The actual media position of a loaded frame, including paused seeks. */
-  reportFramePosition: (positionSeconds: number, canAdvance: boolean) => void;
+  /** Returns the frame position if a queued replan will resume there. */
+  reportFramePosition: (positionSeconds: number, canAdvance: boolean) => number | undefined;
   /**
    * Called when a transport shows its first frame. Reports `first_frame` once
    * per playback attempt, with `first_frame_ms` measured from the viewer's
@@ -2989,6 +2989,7 @@ export function usePlaybackSession(
         replanPositionRef.current = pendingReplanRef.current ? { source: "playback" } : null;
       }
       lastFramePositionRef.current = seconds;
+      return pendingReplanRef.current ? seconds : undefined;
     },
     [state.planRevision],
   );

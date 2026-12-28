@@ -366,6 +366,64 @@ describe("seeking during a version switch or audio change", () => {
     });
   }
 
+  it.each(["direct", "remux"])(
+    "starts the %s replacement at the queued request's position after an audio refusal",
+    async (delivery) => {
+      const remux = remuxPlan();
+      const original = directPlan({
+        available_qualities: remux.available_qualities,
+        timeline: { ...directPlan().timeline, source_start_seconds: 50, player_start_seconds: 50 },
+      });
+      const audio = heldResponse();
+      const quality = heldResponse();
+      const extra = heldResponse();
+      const { replans } = stubServer({
+        start: () => jsonResponse(playable("session-1", original)),
+        replan: (_, __, count) => {
+          if (count === 1) return audio.promise;
+          return count === 2 ? quality.promise : extra.promise;
+        },
+      });
+      renderHarness({ tier: "metered" });
+      const video = await startWatching();
+      fireEvent.loadedMetadata(video);
+      video.currentTime = 54;
+      showFrame(video);
+      fireEvent.playing(video);
+      act(() => sessionRef.current!.switchAudioTrack(1, 54));
+      await waitFor(() => expect(replans).toHaveLength(1));
+      act(() => controls.current!.onQualitySelect("2160p-low"));
+      await act(async () => controls.current!.onSeek(30));
+      video.currentTime = 30;
+      showFrame(video, "seeked");
+      showFrame(video);
+      video.currentTime = 36;
+      showFrame(video);
+
+      await act(async () => audio.release(jsonResponse({}, 409)));
+      await waitFor(() => expect(replans).toHaveLength(2));
+      expect(replans[1]?.body).toMatchObject({ operation: "quality_change", position_seconds: 36 });
+      const plan = delivery === "remux" ? remux : original;
+      const timeline = {
+        ...plan.timeline,
+        source_start_seconds: 36,
+        player_start_seconds: delivery === "remux" ? 0.5 : 36,
+        stream_origin_seconds: delivery === "remux" ? 35.5 : 0,
+        timeline_offset_seconds: delivery === "remux" ? 35.5 : 0,
+      };
+      await act(async () =>
+        quality.release(jsonResponse(playable("session-1", { ...plan, plan_id: "new", timeline }))),
+      );
+      await waitFor(() => expect(sessionRef.current?.plan?.plan_id).toBe("new"));
+      if (delivery === "direct") {
+        video.currentTime = 0;
+        fireEvent.loadedMetadata(video);
+      }
+      expect(video.currentTime + timeline.timeline_offset_seconds).toBe(36);
+      expect(replans.map(({ body }) => body.operation)).toEqual(["track_change", "quality_change"]);
+    },
+  );
+
   it.each([
     { quality: false, accepted: false },
     { quality: false, accepted: true },
