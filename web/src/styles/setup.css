@@ -146,8 +146,19 @@
 }
 
 /* Breaks up the bands a wide dark gradient shows on an 8-bit screen. */
+/* One dot of grain is one pixel of the screen, however dense that is. */
 .setup-grain {
-  background-size: 128px 128px;
+  background-size: 256px 256px;
+}
+@media (min-resolution: 1.5dppx) {
+  .setup-grain {
+    background-size: 128px 128px;
+  }
+}
+@media (min-resolution: 2.5dppx) {
+  .setup-grain {
+    background-size: 85.333px 85.333px;
+  }
 }
 
 .setup-mark {
@@ -167,6 +178,13 @@
 .setup-slab {
   transform-origin: 0 0;
   transition: transform 1.05s var(--setup-ease);
+}
+
+/* A slab's edge: one fine line at any size, not one that grows with the logo. */
+.setup-hairline {
+  fill: none;
+  stroke-width: 0.75px;
+  vector-effect: non-scaling-stroke;
 }
 
 .setup-light,

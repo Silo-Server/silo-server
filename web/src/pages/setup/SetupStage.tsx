@@ -99,9 +99,7 @@ function Mark({ words }: { words: StageState["words"] }) {
     <svg className="setup-mark" viewBox="0 0 1440 900" preserveAspectRatio="xMidYMid slice">
       <defs>
         <path id="setup-bar" d={`${BAR} ${SLOT}`} />
-        <path id="setup-bar-outline" d={BAR} />
         <path id="setup-slot" d={SLOT} />
-        <path id="setup-top" d={TOP} />
         <clipPath id="setup-slot-clip">
           <use href="#setup-slot" />
         </clipPath>
@@ -129,6 +127,18 @@ function Mark({ words }: { words: StageState["words"] }) {
           <stop offset="0.55" stopColor="#090a0e" />
           <stop offset="1" stopColor="#06070b" />
         </linearGradient>
+        <linearGradient
+          id="setup-edge"
+          gradientUnits="userSpaceOnUse"
+          x1="0"
+          y1="0"
+          x2="266"
+          y2="468"
+        >
+          <stop offset="0" stopColor="#fff" stopOpacity="0.09" />
+          <stop offset="0.45" stopColor="#fff" stopOpacity="0.04" />
+          <stop offset="1" stopColor="#fff" stopOpacity="0.02" />
+        </linearGradient>
         {BARS.map(({ step, color }) => (
           <Fragment key={step}>
             {/* Strongest where the light behind wraps the slab's edge. */}
@@ -140,9 +150,9 @@ function Mark({ words }: { words: StageState["words"] }) {
               x2="255"
               y2="455"
             >
-              <stop offset="0" stopColor={color} stopOpacity="0.3" />
-              <stop offset="0.5" stopColor={color} stopOpacity="0.2" />
-              <stop offset="0.85" stopColor={color} stopOpacity="0.12" />
+              <stop offset="0" stopColor={color} stopOpacity="0.7" />
+              <stop offset="0.5" stopColor={color} stopOpacity="0.45" />
+              <stop offset="0.85" stopColor={color} stopOpacity="0.24" />
               <stop offset="1" stopColor={color} stopOpacity="0.02" />
             </linearGradient>
             {/* The lit wall seen through a slot. */}
@@ -198,64 +208,24 @@ function Mark({ words }: { words: StageState["words"] }) {
                 className="setup-slot-light"
               />
               <use href="#setup-slot" fill="url(#setup-slot-shadow)" />
-              <Edge shape="#setup-bar-outline" />
               <use href="#setup-bar" fill="url(#setup-face)" fillRule="evenodd" />
-              <Rim shape="#setup-bar" stroke={`url(#setup-rim-${bar.step})`} />
+              <path d={`${BAR} ${SLOT}`} stroke="url(#setup-edge)" className="setup-hairline" />
+              <path
+                d={`${BAR} ${SLOT}`}
+                stroke={`url(#setup-rim-${bar.step})`}
+                className="setup-hairline setup-rim"
+              />
               <SlotWords words={words[bar.step]} />
             </g>
           </g>
         ))}
         <g className="setup-slab" data-slab="top" data-lit="account">
-          <Edge shape="#setup-top" />
-          <use href="#setup-top" fill="url(#setup-face-top)" />
-          <Rim shape="#setup-top" stroke="url(#setup-rim-account)" />
+          <path d={TOP} fill="url(#setup-face-top)" />
+          <path d={TOP} stroke="url(#setup-edge)" className="setup-hairline" />
+          <path d={TOP} stroke="url(#setup-rim-account)" className="setup-hairline setup-rim" />
         </g>
       </g>
     </svg>
-  );
-}
-
-// Both sides of a slab's edge fade over a few pixels, as stacked strokes. A
-// sharp edge or a thin line breaks into steps along these slopes on a
-// standard-density screen, where the light behind makes them stand out.
-const EDGE = [
-  { width: 1.6, opacity: 0.28 },
-  { width: 0.8, opacity: 0.5 },
-];
-const RIM = [
-  { width: 5, opacity: 0.28 },
-  { width: 2.4, opacity: 0.45 },
-];
-
-/** The slab's own dark, spilling a little over the light behind it. */
-function Edge({ shape }: { shape: string }) {
-  return EDGE.map(({ width, opacity }) => (
-    <use
-      key={width}
-      href={shape}
-      fill="none"
-      stroke="#08090d"
-      strokeWidth={width}
-      strokeOpacity={opacity}
-    />
-  ));
-}
-
-/** The light that wraps around onto a slab. */
-function Rim({ shape, stroke }: { shape: string; stroke: string }) {
-  return (
-    <g className="setup-rim">
-      {RIM.map(({ width, opacity }) => (
-        <use
-          key={width}
-          href={shape}
-          fill="none"
-          stroke={stroke}
-          strokeWidth={width}
-          strokeOpacity={opacity}
-        />
-      ))}
-    </g>
   );
 }
 
