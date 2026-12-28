@@ -222,8 +222,12 @@ func buildSheetsArgs(req Request, attempt Attempt, hw hardwareDecode, entries []
 	// later, and the timing log has no packet time. genpts fills each
 	// missing PTS from the stream's later DTS before decoding; packets that
 	// carry one keep it.
+	demuxFlags := "+genpts"
+	if req.Window.verifyKeyframes {
+		demuxFlags += "+noparse"
+	}
 	args = append(args,
-		"-fflags", "+genpts",
+		"-fflags", demuxFlags,
 		"-ss", formatSeconds(req.Window.StartSeconds),
 		"-t", formatSeconds(req.Window.DurationSeconds),
 		"-i", req.Input,

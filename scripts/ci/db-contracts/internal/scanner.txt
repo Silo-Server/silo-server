@@ -27,6 +27,12 @@
 # Two identical ebooks never share an item, though one joined it while the other was away.
 ./internal/scanner TestEbookBackBesideItsCopyDB
 
+# Losing the inventory lock must stop a full scan before it sweeps missing files.
+./internal/scanner TestFullScanStopsCleanupWhenInventoryLockDropsDB
+
+# Removing a library path can leave stale snapshots or delete a file another library still serves.
+./internal/scanner TestLibraryPathReplacementPrunesRemovedPathSnapshotsDB
+
 # A scan that publishes a book never waits for a second connection.
 ./internal/scanner TestMovedBookNeedsOneConnectionDB
 

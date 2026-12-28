@@ -125,7 +125,7 @@ func TestALiveSessionHasItsOwnBudgetOfFetches(t *testing.T) {
 			return httptest.NewRequest(http.MethodGet, livetv.DeliveryPrefix+grant+"/e/1/"+livetv.MediaName, nil)
 		}
 		admit := func(r *http.Request) time.Duration {
-			wait, err := core.admitFetch(r)
+			_, wait, err := core.admitFetch(r)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -151,7 +151,7 @@ func TestALiveSessionHasItsOwnBudgetOfFetches(t *testing.T) {
 			t.Error("a forged hop escaped the budget")
 		}
 		madeUp := httptest.NewRequest(http.MethodGet, livetv.DeliveryPrefix+strings.Repeat("Q", 91)+"/"+livetv.MasterName, nil)
-		if _, err := core.admitFetch(madeUp); err == nil {
+		if _, _, err := core.admitFetch(madeUp); err == nil {
 			t.Error("a made-up grant passed")
 		}
 	})

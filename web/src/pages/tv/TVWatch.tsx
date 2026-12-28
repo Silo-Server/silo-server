@@ -16,7 +16,7 @@ import "@/styles/player-hud.css";
 import "@/styles/live-tv.css";
 import type { WatchDetail } from "@/api/types";
 import { isNotFoundProblem, v2ErrorText } from "@/api/v2/request";
-import type { TVChannel } from "@/api/v2/tv";
+import type { TVChannel, TVOnNowItem } from "@/api/v2/tv";
 import { ChannelBar } from "@/components/tv/ChannelBar";
 import { ChannelHud, type ChannelHudNext } from "@/components/tv/ChannelHud";
 import { LiveButton } from "@/components/tv/LiveButton";
@@ -27,6 +27,7 @@ import { liveRefusalText } from "@/components/tv/liveRefusalText";
 import { CaptionWishContext, useCaptionWish } from "@/components/tv/useLiveCaptions";
 import { ChannelScreenLogo, type TuneShowing } from "@/components/tv/ChannelScreenLogo";
 import { LiveTuneCover } from "@/components/tv/LiveTuneCover";
+import { upcomingTime } from "@/components/tv/programText";
 import { browseOf, type WatchEntryState } from "@/components/tv/watchEntry";
 import { useQueryClient } from "@tanstack/react-query";
 import { itemKeys } from "@/hooks/queries/keys";
@@ -145,6 +146,16 @@ const LIMIT_REACHED_TOAST_MS = 10_000;
 const HALF_HOUR_MS = 30 * 60 * 1000;
 
 /** Without an id in the address: opens the channel this device tuned last, else the first one listed. */
+function slotNext(slot: TVOnNowItem["next"]): ChannelHudNext | null {
+  return slot
+    ? {
+        program: slot.program,
+        year: slot.summary?.year,
+        startMs: Date.parse(slot.program.start_at),
+      }
+    : null;
+}
+
 export default function TVWatch() {
   const t = useT();
   const { channelId } = useParams<{ channelId: string }>();
@@ -866,15 +877,20 @@ function ChannelPlayer({ channelId }: { channelId: string }) {
     // the next read, nothing is shown rather than a title that is not next.
     if (!playingEndAt) return null;
     const endMs = Date.parse(playingEndAt);
-    const after = channelPlaying.listed.find((slot) => Date.parse(slot.program.start_at) >= endMs);
-    return after
-      ? {
-          program: after.program,
-          year: after.summary?.year,
-          startMs: Date.parse(after.program.start_at),
-        }
-      : null;
+    return slotNext(
+      channelPlaying.listed.find((slot) => Date.parse(slot.program.start_at) >= endMs),
+    );
   }, [channelPlaying.listed, playingEndAt]);
+  // What a channel without a picture waits for: what follows the program that
+  // can't play, or by the clock when none is on.
+  const following: ChannelHudNext | null = onAir ? next : slotNext(channelPlaying.upcoming[0]);
+  const upNext =
+    following && !isUnlisted(following.program)
+      ? {
+          time: upcomingTime(t, following.startMs, nowMs, timeZone),
+          title: titleWithYear(following.program.title, following.year),
+        }
+      : undefined;
   const { hasLineup } = lineup;
 
   useEffect(() => {
@@ -1072,10 +1088,14 @@ function ChannelPlayer({ channelId }: { channelId: string }) {
       <ChannelMessage
         title={t("web.tv.player.nothingPlaying.title")}
         detail={
-          state.reason === "between"
-            ? t("web.tv.player.nothingPlaying.between")
-            : t("web.tv.player.nothingPlaying.body")
+          state.reason !== "between"
+            ? t("web.tv.player.nothingPlaying.body")
+            : // The time says more than "soon".
+              upNext
+              ? undefined
+              : t("web.tv.player.nothingPlaying.between")
         }
+        upNext={upNext}
         channel={channel}
       >
         {barControls}
@@ -1110,7 +1130,8 @@ function ChannelPlayer({ channelId }: { channelId: string }) {
     body = (
       <ChannelMessage
         title={t("web.tv.player.nothingPlaying.title")}
-        detail={t("web.tv.player.nothingPlaying.between")}
+        detail={upNext ? undefined : t("web.tv.player.nothingPlaying.between")}
+        upNext={upNext}
         channel={channel}
       >
         {barControls}
@@ -1135,6 +1156,7 @@ function ChannelPlayer({ channelId }: { channelId: string }) {
             </>
           )
         }
+        upNext={startFailure.transient ? undefined : upNext}
         channel={channel}
       >
         {barControls}
