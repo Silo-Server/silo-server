@@ -918,7 +918,7 @@ export const settingsCapabilitiesQuery = {
   staleTime: 30 * 60 * 1000,
 };
 
-/** What the server is known to support so far; a save never waits to find out. */
+/** What the server is known to support so far. */
 export function knownSettingsCapabilities(queryClient: QueryClient) {
   return queryClient.getQueryData<SettingsCapabilities>(settingsCapabilitiesQuery.queryKey);
 }

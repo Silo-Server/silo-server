@@ -12,6 +12,7 @@ import { DEFAULT_SUBTITLE_APPEARANCE } from "@/lib/subtitleAppearance";
 import { SETTING_KEYS } from "@/lib/settingsContract";
 import { useSubtitlePlaceDraft } from "@/hooks/useSubtitlePlaceDraft";
 import {
+  CAPABILITIES_WAIT_MS,
   profileSubtitleStore,
   saveSubtitleChange,
   subtitleDeviceChanges,
@@ -25,8 +26,6 @@ import {
 } from "./settingsServer.test-support";
 
 const v2Mock = vi.hoisted(() => vi.fn());
-const toastError = vi.hoisted(() => vi.fn());
-vi.mock("sonner", () => ({ toast: { error: toastError } }));
 vi.mock("@/api/v2/request", async () => {
   const actual = await vi.importActual<typeof import("@/api/v2/request")>("@/api/v2/request");
   return { ...actual, v2: v2Mock };
@@ -49,12 +48,14 @@ const XLARGE = { ...DEFAULT_SUBTITLE_APPEARANCE, fontSize: "xlarge" as const };
 describe("useSubtitleAppearanceSetting", () => {
   beforeEach(() => {
     v2Mock.mockReset();
-    toastError.mockReset();
     setAccessToken("account-token");
     setProfileId("profile-1");
   });
 
-  afterEach(() => {
+  afterEach(async () => {
+    // Reads are batched on a timer that later tests share, so none is left behind.
+    if (vi.isFakeTimers()) await act(() => vi.runAllTimersAsync());
+    vi.useRealTimers();
     setAccessToken(null);
     setProfileId(null);
   });
@@ -290,81 +291,86 @@ describe("useSubtitleAppearanceSetting", () => {
           /^(PUT|DELETE)/.test(operation) && JSON.stringify(options).includes(PLACE_KEY),
       );
 
-    it.each([
-      [40, [row("profile", { fontSize: "small", position: "top", textOpacity: 50 })], 1],
-      [39, [move, row("profile", { fontSize: "small", position: "top", textOpacity: 50 })], 0],
-    ])(
-      "saves at once and leaves the move until revision %i answers",
-      async (revision, end, sent) => {
-        let answer!: (value: unknown) => void;
-        const answered = new Promise((resolve) => (answer = resolve));
-        const { stored, result, capabilities } = await openUnknown(() => answered, revision);
-        void result.current.save(preset).catch(() => undefined);
-        void result.current.save({ textOpacity: 50 }).catch(() => undefined);
-        const style = { fontSize: "small", position: "top", textOpacity: 50 };
-        await waitFor(() => expect(stored).toEqual([move, row("profile", style)]));
-        expect(placeSends()).toHaveLength(0);
+    const picked = row("profile", { fontSize: "small", position: "top" });
+    const hanging = () => new Promise(() => {});
 
-        await act(async () => answer(await capabilities()));
-        await waitFor(() => expect(stored).toEqual(end));
-        await act(() => new Promise((resolve) => setTimeout(resolve)));
-        expect(placeSends()).toHaveLength(sent);
-        expect(toastError).not.toHaveBeenCalled();
-      },
-    );
+    it.each([
+      [40, [picked], 1],
+      [39, [move, picked], 0],
+    ])("waits for revision %i to answer, then saves as normal", async (revision, end, sent) => {
+      let answer!: (value: unknown) => void;
+      const answered = new Promise((resolve) => (answer = resolve));
+      const { stored, result, capabilities } = await openUnknown(() => answered, revision);
+      const saved = result.current.save(preset);
+      await act(async () => {
+        answer(await capabilities());
+        await saved;
+      });
+      expect(stored).toEqual(end);
+      expect(placeSends()).toHaveLength(sent);
+    });
+
+    it.each([
+      ["fails", () => Promise.reject(v2Problem(503, "unavailable", "Unavailable")), 0],
+      ["hangs", hanging, CAPABILITIES_WAIT_MS],
+    ])("saves the preset alone and says so when the read %s", async (_how, answer, wait) => {
+      const { stored, result } = await openUnknown(answer);
+      vi.useFakeTimers();
+      const refused = expect(result.current.save(preset)).rejects.toThrow(SubtitleStillMovedError);
+      const next = result.current.save({ textOpacity: 50 });
+      if (wait) {
+        await act(() => vi.advanceTimersByTimeAsync(wait - 1));
+        expect(stored).toEqual([move, row("profile", { fontSize: "small" })]);
+      }
+      await act(() => vi.advanceTimersByTimeAsync(1));
+      await act(() => Promise.all([refused, next]));
+      expect(stored).toEqual([
+        move,
+        row("profile", { fontSize: "small", position: "top", textOpacity: 50 }),
+      ]);
+      expect(placeSends()).toHaveLength(0);
+    });
+
+    it("saves a style without waiting for the read", async () => {
+      const { stored, result } = await openUnknown(hanging);
+      vi.useFakeTimers();
+      await act(() => result.current.save({ textOpacity: 50 }));
+      expect(stored).toEqual([move, row("profile", { fontSize: "small", textOpacity: 50 })]);
+    });
 
     it.each([
       ["the player", false],
       ["the device page", true],
-    ])("keeps a move made in %s while the preset was being saved", async (_where, onPage) => {
+    ])("keeps a move made in %s right after such a preset", async (_where, onPage) => {
       let answer!: (value: unknown) => void;
       const answered = new Promise((resolve) => (answer = resolve));
       const { stored, result, queryClient, capabilities } = await openUnknown(() => answered);
-      let land!: () => void;
-      const landing = new Promise<void>((resolve) => (land = resolve));
-      const store = answerOnce("PUT /api/v2/settings/values/{key}", async () => {
-        const options = v2Mock.mock.lastCall![1];
-        await landing;
-        return store(options);
-      });
-      const picked = result.current.save(preset);
-      await waitFor(() =>
-        expect(v2Mock).toHaveBeenCalledWith("PUT /api/v2/settings/values/{key}", expect.anything()),
-      );
-      await act(async () => answer(await capabilities()));
-      await waitFor(() => expect(result.current.canMove).toBe(true));
+      vi.useFakeTimers();
+      const refused = expect(result.current.save(preset)).rejects.toThrow(SubtitleStillMovedError);
+      await act(() => vi.advanceTimersByTimeAsync(CAPABILITIES_WAIT_MS));
+      await act(() => refused);
 
       const newer = { place: { positionY: 60 } };
       const identity = { scope: "profile_device", deviceId: getOrCreateDeviceId() } as const;
-      const moved = onPage
-        ? saveSubtitleChange(
-            queryClient,
-            newer,
-            subtitleDeviceChanges(newer, identity),
-            profileSubtitleStore(queryClient, captureProfileRequestContext()!, identity),
-          )
-        : result.current.save(newer);
-      if (onPage) await act(() => moved);
       await act(async () => {
-        land();
-        await picked;
-        await moved;
+        answer(await capabilities());
+        await (onPage
+          ? saveSubtitleChange(
+              queryClient,
+              newer,
+              subtitleDeviceChanges(newer, identity),
+              profileSubtitleStore(queryClient, captureProfileRequestContext()!, identity),
+            )
+          : result.current.save(newer));
       });
       // Saves go out in order, so this one follows whatever the preset left.
       await act(() => result.current.save({ textOpacity: 50 }));
-      const style = { fontSize: "small", position: "top", textOpacity: 50 };
-      expect(stored).toEqual([placeRow({ positionY: 60 }), row("profile", style)]);
-      expect(result.current.place).toEqual({ positionY: 60 });
-    });
-
-    it("saves the preset and says the text may still be moved when they can't be read", async () => {
-      const { stored, result } = await openUnknown(() =>
-        Promise.reject(v2Problem(503, "unavailable", "Unavailable")),
-      );
-      await act(() => result.current.save(preset));
-      expect(stored).toEqual([move, row("profile", { fontSize: "small", position: "top" })]);
-      await waitFor(() => expect(toastError).toHaveBeenCalledTimes(1));
-      expect(placeSends()).toHaveLength(0);
+      await act(() => vi.runAllTimersAsync());
+      expect(stored).toEqual([
+        placeRow({ positionY: 60 }),
+        row("profile", { fontSize: "small", position: "top", textOpacity: 50 }),
+      ]);
+      expect(placeSends()).toHaveLength(1);
     });
   });
 });

@@ -1,9 +1,7 @@
 import { useCallback, useMemo } from "react";
 import { useQueryClient, type QueryClient } from "@tanstack/react-query";
-import { toast } from "sonner";
 import {
   captureProfileRequestContext,
-  getOrCreateDeviceId,
   StaleApiRequestContextError,
   type ProfileRequestContextSnapshot,
 } from "@/api/client";
@@ -33,7 +31,6 @@ import {
   readEffectiveSettings,
   requireActiveProfile,
 } from "@/hooks/queries/profileSettingQueue";
-import { t } from "@/i18n";
 import { SETTING_KEYS } from "@/lib/settingsContract";
 import {
   parseSubtitleAppearance,
@@ -71,7 +68,7 @@ const PLACE_KEYS = [PLACE_KEY];
 /** An edit to the style, to the place on one device, or to both at once. */
 export type SubtitleChange = Partial<SubtitleAppearance> & { place?: SubtitlePlace };
 
-/** The preset was stored, but the device's place could not be cleared. */
+/** The preset was stored, but the device's place was not cleared. */
 export class SubtitleStillMovedError extends Error {
   constructor(
     cause: unknown,
@@ -109,19 +106,8 @@ interface StoredSubtitles {
   place: unknown;
 }
 
-/**
- * The place still owed to a device from before the server's capabilities were
- * known, by profile and device. A newer place sent for that device takes it
- * off, so one that goes out late never undoes a later move.
- */
-const owedPlaces = new Map<string, SubtitlePlace>();
-const deviceRow = (profileId: string, deviceId?: string) =>
-  `${profileId} ${deviceId || getOrCreateDeviceId()}`;
-
 /** One device's stored subtitles: how to write, read and cache them. */
 export interface SubtitleStore extends SettingChangeSender {
-  /** Called when a place is about to be sent. */
-  replacePlace?: () => void;
   /** What is stored now, put into the cached reads as well. */
   read: () => Promise<StoredSubtitles>;
   /** Puts changes the server took into the cached reads. */
@@ -144,7 +130,6 @@ export async function saveSubtitleChange(
   store: SubtitleStore,
 ) {
   if (changes.length === 0) return;
-  if (place) store.replacePlace?.();
   try {
     await sendSettingChanges(queryClient, changes, store);
     await store.remember(changes);
@@ -179,7 +164,6 @@ export function profileSubtitleStore(
   const device = { profileId: target.profileId ?? context.profileId, deviceId: target.deviceId };
   return {
     ...profileSettingSender(context, () => requireActiveProfile(context)),
-    replacePlace: () => void owedPlaces.delete(deviceRow(device.profileId, device.deviceId)),
     read: async () => {
       const known = knownSettingsCapabilities(queryClient);
       const keys = settingsCapabilitiesSupportKey(known, PLACE_KEY) ? [KEY, PLACE_KEY] : KEYS;
@@ -202,11 +186,25 @@ export function profileSubtitleStore(
   };
 }
 
+/** How long a save that carries a place waits to learn whether the server has places. */
+export const CAPABILITIES_WAIT_MS = 2000;
+
+/** What the server supports, or undefined when it can't be read in time. */
+function capabilitiesInTime(queryClient: QueryClient) {
+  return (
+    knownSettingsCapabilities(queryClient) ??
+    Promise.race([
+      queryClient.fetchQuery(settingsCapabilitiesQuery).catch(() => undefined),
+      new Promise<undefined>((resolve) => setTimeout(resolve, CAPABILITIES_WAIT_MS)),
+    ])
+  );
+}
+
 /**
  * Saves the given fields over the appearance in effect when the save goes out,
  * so an edit made meanwhile to another field survives. A `place` goes out in
- * the same batch. A server known to have no places is never sent one, and one
- * not known yet gets the style now and is owed the place until it has answered.
+ * the same batch. A server known to have no places is never sent one. When that
+ * can't be learned in time only the style is stored, and the save says so.
  */
 async function saveOwnSubtitles(
   queryClient: QueryClient,
@@ -214,11 +212,8 @@ async function saveOwnSubtitles(
   context: ProfileRequestContextSnapshot,
 ) {
   const { place, ...patch } = change;
-  const known = knownSettingsCapabilities(queryClient);
-  const placeSupported = settingsCapabilitiesSupportKey(known, PLACE_KEY);
-  // Its own copy, so that the same place owed again later is told apart.
-  const owed = place && !known ? { ...place } : undefined;
-  if (owed) owedPlaces.set(deviceRow(context.profileId), owed);
+  const capabilities = place && (await capabilitiesInTime(queryClient));
+  const placeSupported = settingsCapabilitiesSupportKey(capabilities, PLACE_KEY);
   const changes: SettingChange[] = [];
   if (Object.keys(patch).length > 0) {
     const read = (await readEffectiveSettings(KEYS, context))[KEY];
@@ -237,25 +232,7 @@ async function saveOwnSubtitles(
     changes,
     profileSubtitleStore(queryClient, context),
   );
-  if (owed) void saveOwedPlace(queryClient, owed, context);
-}
-
-/** Its save has settled by then, so this reports its own failure. */
-async function saveOwedPlace(
-  queryClient: QueryClient,
-  place: SubtitlePlace,
-  authority: ProfileRequestContextSnapshot,
-) {
-  try {
-    await queryClient.fetchQuery(settingsCapabilitiesQuery);
-    await queueProfileSettingChange(queryClient, KEY, authority, async (context) => {
-      if (owedPlaces.get(deviceRow(context.profileId)) !== place) return;
-      await saveOwnSubtitles(queryClient, { place }, context);
-    });
-  } catch (error) {
-    if (error instanceof StaleApiRequestContextError) return;
-    toast.error(t("web.subtitles.move.clearFailed"), { id: "subtitles-still-moved" });
-  }
+  if (place && !capabilities) throw new SubtitleStillMovedError(undefined, null);
 }
 
 export function useSubtitleAppearanceSetting() {
