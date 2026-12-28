@@ -5,6 +5,11 @@ import (
 	"errors"
 	"maps"
 	"slices"
+	"time"
+
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/Silo-Server/silo-server/internal/cache"
 )
 
 var ErrAdminSettingsUnavailable = errors.New("administrator settings unavailable")
@@ -119,4 +124,35 @@ func (h *AdminHandler) InspectAdminSettingsSnapshot(ctx context.Context) (AdminS
 // bootstrap values and redaction rules as settings inspection and writes.
 func (h *AdminHandler) SnapshotAdminSettings(stored map[string]string) AdminSettingsSnapshot {
 	return h.adminSettingsSnapshot(stored)
+}
+
+// RedisPeerCheck uses the running server's identity and Redis connection,
+// independent of the proposed settings.
+func RedisPeerCheck(pool *pgxpool.Pool, nodeID string, presence *cache.APIReplicaPresence, redisUnavailable bool) func(context.Context) (bool, error) {
+	return func(ctx context.Context) (bool, error) {
+		ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
+		defer cancel()
+		// Check the database first so a Redis outage cannot hide a peer.
+		// Stream nodes report through health checks, not API heartbeats.
+		var recent bool
+		err := pool.QueryRow(ctx, `SELECT EXISTS (
+			SELECT 1 FROM node_heartbeats
+			WHERE node_id <> $1 AND updated_at > now() - interval '2 minutes'
+		) OR EXISTS (
+			SELECT 1 FROM stream_nodes
+			WHERE healthy AND last_health_check > now() - interval '2 minutes'
+		)`, nodeID).Scan(&recent)
+		if recent {
+			return true, nil
+		}
+		// Redis also distinguishes processes sharing one node name.
+		if redisUnavailable {
+			return false, errors.New("presence check needs Redis")
+		}
+		count, countErr := presence.Count(ctx)
+		if count > 1 {
+			return true, nil
+		}
+		return false, errors.Join(err, countErr)
+	}
 }

@@ -352,6 +352,7 @@ export const v2Operations = {
   "GET /api/v2/admin/settings": "getAdminStoredSettings",
   "GET /api/v2/admin/settings/effective": "getAdminEffectiveSettings",
   "GET /api/v2/admin/settings/profile-metadata-languages": "getAdminProfileMetadataLanguages",
+  "GET /api/v2/admin/settings/redis-peers": "getAdminRedisPeers",
   "GET /api/v2/admin/settings/restart-keys": "getAdminRestartKeys",
   "GET /api/v2/admin/settings/sensitive-status": "getAdminSensitiveSettingsStatus",
   "GET /api/v2/admin/settings/{key}": "getAdminSetting",

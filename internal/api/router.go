@@ -320,6 +320,7 @@ type Dependencies struct {
 	OpsLogRepo                *opslog.Repo
 	FFmpegLogSink             playback.FFmpegLogSink
 	AutoscanSuppressor        *autoscan.RedisSuppressor
+	RedisPeers                func(context.Context) (bool, error)
 	RedisClient               *redis.Client              // for session listing (may be nil)
 	DownloadBandwidthRedis    *redis.Client              // deadline-enabled client for shared download budgets (may be nil)
 	TaskManager               *taskmanager.TaskManager   // task manager (may be nil)
@@ -3399,6 +3400,7 @@ func newChiRouter(deps Dependencies) chi.Router {
 		if deps.NodeRepo != nil {
 			v2deps.AdminNodeSessions = &handlers.AdminNodeSessionsService{Redis: deps.RedisClient, Nodes: deps.NodeRepo}
 		}
+		v2deps.RedisPeers = deps.RedisPeers
 		v2deps.AdminSettingRead = adminHandler
 		if deps.DB != nil {
 			v2deps.ProfileMetadataLanguages = func(ctx context.Context) ([]string, error) {

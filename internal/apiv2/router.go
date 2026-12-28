@@ -168,6 +168,7 @@ type Dependencies struct {
 	DownloadCreation          DownloadCreationService
 	AdminJellyfinCompatStatus AdminJellyfinCompatStatusService
 	AdminSettingRead          AdminSettingReadService
+	RedisPeers                func(context.Context) (bool, error)
 	// ProfileMetadataLanguages lists the metadata languages profiles chose, as
 	// stored.
 	ProfileMetadataLanguages       func(context.Context) ([]string, error)
