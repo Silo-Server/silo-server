@@ -1,5 +1,6 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { useState } from "react";
 import { beforeEach, expect, it, vi } from "vitest";
 
 import type { useSettingsForm } from "@/hooks/useSettingsForm";
@@ -80,4 +81,41 @@ it.each([
   await answered;
   if (suggested) expect(setValue).toHaveBeenCalledWith("server.public_url", window.location.origin);
   else expect(setValue).not.toHaveBeenCalled();
+});
+
+it("drops an unsaved confirmation when the address changes", async () => {
+  mocks.status.mockImplementation(answer("private", true));
+  const saved: Record<string, string> = { "server.public_url": PRIVATE };
+  function Harness() {
+    const [draft, setDraft] = useState<Record<string, string>>({});
+    const fake = {
+      ...form(saved).fake,
+      getValue: (key: string) => draft[key] ?? saved[key] ?? "",
+      isDirty: (key: string) => key in draft,
+      setValue: (key: string, value: string) => setDraft((d) => ({ ...d, [key]: value })),
+      resetValue: (key: string) =>
+        setDraft((d) => Object.fromEntries(Object.entries(d).filter(([k]) => k !== key))),
+    } as unknown as ReturnType<typeof useSettingsForm>;
+    return (
+      <>
+        <PublicUrlFields form={fake} label="Public URL" />
+        <output>{JSON.stringify(draft)}</output>
+      </>
+    );
+  }
+  render(<Harness />);
+  const edit = (value: string) =>
+    fireEvent.change(screen.getByLabelText("Public URL"), { target: { value } });
+  const confirm = () => screen.findByRole("switch", { name: /Everyone uses this network/ });
+  const draft = () => JSON.parse(screen.getByRole("status").textContent);
+
+  edit("http://192.168.1.21:8080");
+  await userEvent.click(await confirm());
+  expect(draft()).toHaveProperty(["server.public_url_private_confirmed"]);
+  edit(PRIVATE);
+  expect(draft()).not.toHaveProperty(["server.public_url_private_confirmed"]);
+
+  await userEvent.click(await confirm());
+  edit("");
+  expect(draft()).not.toHaveProperty(["server.public_url_private_confirmed"]);
 });

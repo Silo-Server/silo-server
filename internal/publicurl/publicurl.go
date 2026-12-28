@@ -45,10 +45,10 @@ func Canonical(address string) string {
 
 // Classify reports who can open address, an http(s) base URL.
 func Classify(address string) Reach {
-	address = Canonical(address)
-	if address == "" {
+	if strings.TrimSpace(address) == "" {
 		return ReachUnset
 	}
+	address = Canonical(address)
 	// url.Parse drops an empty "#", which would still end up in a link.
 	parsed, err := url.Parse(address)
 	if err != nil || (parsed.Scheme != "http" && parsed.Scheme != "https") ||

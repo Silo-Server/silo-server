@@ -133,9 +133,9 @@ type AdminPublicURLStatus struct {
 	LinksAvailable bool
 }
 
-// InspectAdminPublicURL reports on address, or on the server's public URL when
-// address is blank.
-func (h *AdminHandler) InspectAdminPublicURL(ctx context.Context, address string) (AdminPublicURLStatus, error) {
+// InspectAdminPublicURL reports on draft, or on the server's public URL when
+// draft is nil.
+func (h *AdminHandler) InspectAdminPublicURL(ctx context.Context, draft *string) (AdminPublicURLStatus, error) {
 	if h.SettingsRepo == nil {
 		return AdminPublicURLStatus{}, ErrAdminSettingsUnavailable
 	}
@@ -144,15 +144,16 @@ func (h *AdminHandler) InspectAdminPublicURL(ctx context.Context, address string
 		return AdminPublicURLStatus{}, err
 	}
 	settings := h.effectiveAdminSettings(stored)
-	if address = publicurl.Canonical(address); address == "" {
-		address = publicurl.Canonical(settings[config.ServerPublicURLSettingKey])
+	address := settings[config.ServerPublicURLSettingKey]
+	if draft != nil {
+		address = *draft
 	}
 	approval := publicurl.Approval{
 		Confirmed: settings[config.PublicURLPrivateConfirmedSettingKey],
 		Kept:      stored[config.PublicURLPrivateKeptSettingKey],
 	}
 	return AdminPublicURLStatus{
-		Address: address, Reach: publicurl.Classify(address),
+		Address: publicurl.Canonical(address), Reach: publicurl.Classify(address),
 		Confirmed: approval.IsConfirmed(address), LinksAvailable: approval.LinksAllowed(address),
 	}, nil
 }

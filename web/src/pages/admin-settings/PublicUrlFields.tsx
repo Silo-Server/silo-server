@@ -24,7 +24,9 @@ export function PublicUrlFields({
   const t = useT();
   const address = canonical(form.getValue(URL_KEY));
   const debounced = useDebounce(address, 400);
-  const { data } = usePublicUrlStatus(debounced, { saved: !form.isDirty(URL_KEY) });
+  const { data } = usePublicUrlStatus(debounced, {
+    saved: debounced === canonical(form.getPersistedValue(URL_KEY)),
+  });
   const status = address !== "" && data?.address === address ? data : undefined;
 
   // The confirmation names the address, so editing the address ends it.
@@ -51,7 +53,11 @@ export function PublicUrlFields({
         hint="https://silo.example.com"
         dir="ltr"
         value={form.getValue(URL_KEY)}
-        onChange={(v) => form.setValue(URL_KEY, v)}
+        onChange={(v) => {
+          form.setValue(URL_KEY, v);
+          // An unsaved answer was about the address before this edit.
+          if (canonical(v) !== address) form.resetValue(CONFIRMED_KEY);
+        }}
         managedByEnv={form.envVar(URL_KEY)}
         status={
           warning ? <SettingFieldStatus tone="warn">{t(warning)}</SettingFieldStatus> : undefined

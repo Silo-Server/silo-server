@@ -49,15 +49,21 @@ func TestInspectAdminPublicURL(t *testing.T) {
 		config.PublicURLPrivateConfirmedSettingKey: confirmed,
 	}}}}
 	for address, want := range map[string]AdminPublicURLStatus{
-		"":                       {Address: kept, Reach: publicurl.ReachPrivate, LinksAvailable: true},
+		kept:                     {Address: kept, Reach: publicurl.ReachPrivate, LinksAvailable: true},
+		"/":                      {Reach: publicurl.ReachUnusable},
+		"  ":                     {Reach: publicurl.ReachUnset},
 		confirmed + "/":          {Address: confirmed, Reach: publicurl.ReachPrivate, Confirmed: true, LinksAvailable: true},
 		"http://10.0.0.2":        {Address: "http://10.0.0.2", Reach: publicurl.ReachPrivate},
 		"http://localhost":       {Address: "http://localhost", Reach: publicurl.ReachThisMachine},
 		"https://silo.test.com/": {Address: "https://silo.test.com", Reach: publicurl.ReachPublic, LinksAvailable: true},
 	} {
-		if got, err := h.InspectAdminPublicURL(t.Context(), address); err != nil || got != want {
+		if got, err := h.InspectAdminPublicURL(t.Context(), &address); err != nil || got != want {
 			t.Errorf("InspectAdminPublicURL(%q) = %+v, %v, want %+v", address, got, err, want)
 		}
+	}
+	saved := AdminPublicURLStatus{Address: kept, Reach: publicurl.ReachPrivate, LinksAvailable: true}
+	if got, err := h.InspectAdminPublicURL(t.Context(), nil); err != nil || got != saved {
+		t.Errorf("saved address = %+v, %v, want %+v", got, err, saved)
 	}
 }
 
@@ -84,7 +90,7 @@ func TestSavingEndsTheKeptPublicURL(t *testing.T) {
 					t.Fatalf("%s: %v", tc.name, err)
 				}
 			}
-			if got, err := h.InspectAdminPublicURL(t.Context(), ""); err != nil || got.LinksAvailable != tc.links {
+			if got, err := h.InspectAdminPublicURL(t.Context(), nil); err != nil || got.LinksAvailable != tc.links {
 				t.Errorf("%s (single %v): links available %v, %v, want %v", tc.name, single, got.LinksAvailable, err, tc.links)
 			}
 		}

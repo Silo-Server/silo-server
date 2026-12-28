@@ -15,7 +15,7 @@ import (
 type AdminSettingsInspectionService interface {
 	InspectAdminSettings(context.Context, bool) (map[string]string, error)
 	InspectAdminSensitiveSettings(context.Context) (handlers.AdminSensitiveSettingsStatus, error)
-	InspectAdminPublicURL(ctx context.Context, address string) (handlers.AdminPublicURLStatus, error)
+	InspectAdminPublicURL(ctx context.Context, draft *string) (handlers.AdminPublicURLStatus, error)
 }
 
 // AdminSettingValues contains the extensible server settings registry's string
@@ -76,11 +76,11 @@ func registerAdminSettingsInspection(reg *Registry) {
 	})
 	Register(reg, op("/profile-metadata-languages", "getAdminProfileMetadataLanguages", "Read the metadata languages the server's profiles use, to suggest values for metadata.saved_languages.", true), reg.adminProfileMetadataLanguages)
 	Register(reg, op("/public-url-status", "getAdminPublicURLStatus", "Read who can open the server's public URL, and whether links can be built on it.", true), func(ctx context.Context, _ *struct{}) (*AdminPublicURLStatusOutput, error) {
-		return reg.inspectAdminPublicURL(ctx, "")
+		return reg.inspectAdminPublicURL(ctx, nil)
 	})
 	check := Operation{Operation: humaOp("POST", Prefix+"/admin/settings/public-url-status", "checkAdminPublicURL", "admin-settings", "Judge an address before saving it as the public URL. Stores nothing and contacts nothing."), Class: ClassActingAdmin, ServiceBacked: true, RetrySafety: RetrySafetyNaturalIdempotent}
 	Register(reg, check, func(ctx context.Context, in *AdminPublicURLCheckInput) (*AdminPublicURLStatusOutput, error) {
-		return reg.inspectAdminPublicURL(ctx, in.Body.Address)
+		return reg.inspectAdminPublicURL(ctx, &in.Body.Address)
 	})
 	Register(reg, op("/sensitive-status", "getAdminSensitiveSettingsStatus", "Read configured secret key names without returning secret values.", true), reg.inspectAdminSensitiveSettings)
 }
@@ -141,11 +141,11 @@ func (reg *Registry) inspectAdminSensitiveSettings(ctx context.Context, _ *struc
 	}
 	return &AdminSensitiveStatusOutput{Body: AdminSensitiveStatus{Configured: NonNil(status.Configured), ManagedByEnv: NonNil(status.ManagedByEnv), ManagedByEnvVars: NonNilMap(status.ManagedByEnvVars)}}, nil
 }
-func (reg *Registry) inspectAdminPublicURL(ctx context.Context, address string) (*AdminPublicURLStatusOutput, error) {
+func (reg *Registry) inspectAdminPublicURL(ctx context.Context, draft *string) (*AdminPublicURLStatusOutput, error) {
 	if reg.deps.AdminSettingsInspection == nil {
 		return nil, unavailable("administrator settings")
 	}
-	status, err := reg.deps.AdminSettingsInspection.InspectAdminPublicURL(ctx, address)
+	status, err := reg.deps.AdminSettingsInspection.InspectAdminPublicURL(ctx, draft)
 	if err != nil {
 		return nil, adminSettingsInspectionProblem(err)
 	}
