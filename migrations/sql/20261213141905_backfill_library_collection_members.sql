@@ -13,20 +13,27 @@ BEGIN
     FROM public.library_collection_items WHERE member_id IS NULL
     ORDER BY collection_id, media_item_id LIMIT 1;
     WHILE cursor_collection IS NOT NULL LOOP
-        WITH batch AS (
-            SELECT collection_id, media_item_id
-            FROM public.library_collection_items
-            WHERE (collection_id, media_item_id) >= (cursor_collection, cursor_item)
-              AND member_id IS NULL
-            ORDER BY collection_id, media_item_id LIMIT 1000 FOR UPDATE
-        ), filled AS (
-            UPDATE public.library_collection_items AS i SET member_id = i.media_item_id
-            FROM batch b
-            WHERE i.collection_id = b.collection_id AND i.media_item_id = b.media_item_id
-            RETURNING i.collection_id, i.media_item_id
-        )
-        SELECT collection_id, media_item_id INTO cursor_collection, cursor_item
-        FROM filled ORDER BY collection_id DESC, media_item_id DESC LIMIT 1;
+        -- A merge can hold a collection's revision row and want a member this
+        -- batch holds. Give way before PostgreSQL sees a deadlock, then retry.
+        BEGIN
+            PERFORM set_config('lock_timeout', '200ms', true);
+            WITH batch AS (
+                SELECT collection_id, media_item_id
+                FROM public.library_collection_items
+                WHERE (collection_id, media_item_id) >= (cursor_collection, cursor_item)
+                  AND member_id IS NULL
+                ORDER BY collection_id, media_item_id LIMIT 1000 FOR UPDATE
+            ), filled AS (
+                UPDATE public.library_collection_items AS i SET member_id = i.media_item_id
+                FROM batch b
+                WHERE i.collection_id = b.collection_id AND i.media_item_id = b.media_item_id
+                RETURNING i.collection_id, i.media_item_id
+            )
+            SELECT collection_id, media_item_id INTO cursor_collection, cursor_item
+            FROM filled ORDER BY collection_id DESC, media_item_id DESC LIMIT 1;
+        EXCEPTION WHEN lock_not_available OR deadlock_detected THEN
+            PERFORM pg_sleep(0.1);
+        END;
         COMMIT;
     END LOOP;
 END;

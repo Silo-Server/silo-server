@@ -181,7 +181,7 @@ function SortMeta({ item, sortField }: { item: BrowseItem; sortField?: string })
         <>{restingLabel}</>
       );
     case "title":
-      if (episodeLabels) {
+      if (episodeLabels?.episodeCode) {
         return <>{episodeLabels.episodeCode}</>;
       }
       return <>{restingLabel}</>;
@@ -232,7 +232,7 @@ function SortMeta({ item, sortField }: { item: BrowseItem; sortField?: string })
     case "series":
       return <>{item.sort_metrics?.series_name || restingLabel}</>;
     default:
-      if (episodeLabels) {
+      if (episodeLabels?.episodeCode) {
         return <>{episodeLabels.episodeCode}</>;
       }
       return <>{restingLabel}</>;

@@ -171,9 +171,11 @@ export default memo(function SectionItemCard({
                 {episodeLabels.episodeTitle}
               </div>
             ) : null}
-            <div className="text-muted-foreground mt-1 text-[0.6875rem] font-medium tracking-[0.14em] uppercase">
-              {episodeLabels.episodeCode}
-            </div>
+            {episodeLabels.episodeCode ? (
+              <div className="text-muted-foreground mt-1 text-[0.6875rem] font-medium tracking-[0.14em] uppercase">
+                {episodeLabels.episodeCode}
+              </div>
+            ) : null}
           </ViewTransitionLink>
         ) : item.item_source === "next_in_series" && item.series_title ? (
           <ViewTransitionLink

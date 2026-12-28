@@ -3,18 +3,21 @@
 -- collection items, and the new foreign keys lock all three tables. Take every
 -- lock up front in short tries that release them all on a miss, as
 -- 20261104070617_content_id_references_c_collation does, so neither side
--- deadlocks and collection reads never queue for longer than one try. After 10
--- seconds the migration fails, and the next start tries again.
+-- deadlocks and collection reads never queue for longer than one try. The
+-- first locks block no reads or writes: they wait long enough for PostgreSQL to
+-- cancel an autovacuum, which the short tries never do. After a minute the
+-- migration fails, and the next start tries again.
 -- +goose StatementBegin
 DO $$
 DECLARE
-    deadline timestamptz := clock_timestamp() + interval '10 seconds';
+    deadline timestamptz := clock_timestamp() + interval '1 minute';
 BEGIN
     LOOP
         BEGIN
+            PERFORM set_config('lock_timeout', '2s', true);
+            LOCK TABLE public.seasons, public.episodes, public.library_collection_items IN SHARE UPDATE EXCLUSIVE MODE;
             PERFORM set_config('lock_timeout', '60ms', true);
-            LOCK TABLE public.seasons IN SHARE ROW EXCLUSIVE MODE;
-            LOCK TABLE public.episodes IN SHARE ROW EXCLUSIVE MODE;
+            LOCK TABLE public.seasons, public.episodes IN SHARE ROW EXCLUSIVE MODE;
             LOCK TABLE public.library_collection_items IN ACCESS EXCLUSIVE MODE;
             EXIT;
         EXCEPTION WHEN lock_not_available OR deadlock_detected THEN
