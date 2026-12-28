@@ -28,6 +28,7 @@ import {
 import { Skeleton } from "@/components/ui/skeleton";
 import {
   createLibrary,
+  fetchAdminLibraries,
   fetchFilesystemBrowse,
   libraryProviderDefaultsQuery,
   useAdminLibraries,
@@ -180,13 +181,22 @@ export function MediaScreen({ onDone }: { onDone: () => void }) {
     }
     // Someone who left while the folder was read didn't ask for its library.
     if (!current()) return null;
+    const body = libraryRequest({ path, ...draftOf(path), language });
     try {
-      await createLibrary(libraryRequest({ path, ...draftOf(path), language }), profileContext);
+      await createLibrary(body, profileContext);
     } catch (err) {
-      // 409: a library has this folder, such as one whose answer was lost.
-      if (!(err instanceof V2ProblemError && err.status === 409)) {
-        return v2ErrorText(err, t("web.setup.media.addFailed"));
-      }
+      const message = v2ErrorText(err, t("web.setup.media.addFailed"));
+      if (!(err instanceof V2ProblemError && err.status === 409)) return message;
+      // A library has this folder: ours, when an earlier answer was lost, or
+      // one another admin set up differently.
+      const existing = (await fetchAdminLibraries().catch(() => [])).find((library) =>
+        library.paths.includes(path),
+      );
+      const ours =
+        existing?.name === body.name &&
+        existing.type === body.type &&
+        existing.metadata_language === body.metadata_language;
+      return ours ? null : message;
     }
     return null;
   }
@@ -210,8 +220,10 @@ export function MediaScreen({ onDone }: { onDone: () => void }) {
     // One at a time: each is its own request, and one that fails leaves the
     // others added. Leaving the screen, or the session, ends the rest.
     const current = () => mounted.current && isCapturedProfileAuthorityActive(profileContext);
+    let held = false;
     for (const path of chosen) {
-      if (!current()) break;
+      held = !(await storage.stillReady());
+      if (held || !current()) break;
       const problem = await addFolder(path, profileContext, current);
       if (problem) failed[path] = problem;
       else done.push(path);
@@ -222,7 +234,14 @@ export function MediaScreen({ onDone }: { onDone: () => void }) {
     setCreated((prev) => [...prev, ...done]);
     setBusy(false);
     setErrors(failed);
-    if (Object.keys(failed).length === 0) onDone();
+    // A folder someone else added is in the list above now, not in a row that
+    // could say so.
+    const listed = queryClient.getQueryData<Library[]>(adminKeys.libraries()) ?? [];
+    const elsewhere = Object.keys(failed).find((path) =>
+      listed.some((library) => library.paths.includes(path)),
+    );
+    if (elsewhere) setPickProblem(failed[elsewhere]);
+    if (!held && Object.keys(failed).length === 0) onDone();
   }
 
   const canAdd = storage.state === "ready" && libraries.data !== undefined;

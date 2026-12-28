@@ -235,7 +235,7 @@ function isThisDevice(hostname: string): boolean {
     hostname === "localhost" ||
     hostname.endsWith(".localhost") ||
     hostname === "[::1]" ||
-    hostname.startsWith("127.")
+    /^127(\.\d{1,3}){3}$/.test(hostname)
   );
 }
 

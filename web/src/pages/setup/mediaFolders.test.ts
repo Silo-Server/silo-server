@@ -16,7 +16,7 @@ describe("suggested folders", () => {
     expect(typeForFolder("/mnt/media/TV_Shows")).toBe("series");
     // Each of these can hold films, shows or both; a guess here would scan
     // them as the wrong thing.
-    for (const name of ["Anime", "Kids", "Documentaries", "4K", "Movies 2"]) {
+    for (const name of ["Anime", "Kids", "Documentaries", "4K", "Movies 2", "constructor"]) {
       expect(typeForFolder(`/mnt/media/${name}`), name).toBe("");
     }
   });

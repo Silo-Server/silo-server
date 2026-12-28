@@ -1,6 +1,7 @@
 import { useId, useState } from "react";
 import type { ReactNode } from "react";
 
+import { captureSessionIdentity, isSessionIdentityCurrent } from "@/api/client";
 import { v2ErrorText } from "@/api/v2/request";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -193,8 +194,12 @@ export function CreateProfileScreen({ onCreated }: { onCreated: () => void }) {
   async function submit() {
     setBusy(true);
     setError(undefined);
+    const session = captureSessionIdentity();
     try {
-      selectProfile(await createProfile({ name: name.trim() || (user?.username ?? "") }));
+      const created = await createProfile({ name: name.trim() || (user?.username ?? "") });
+      // Another account signed in meanwhile: this profile isn't its own.
+      if (!isSessionIdentityCurrent(session)) return;
+      selectProfile(created);
       onCreated();
     } catch (err) {
       setBusy(false);

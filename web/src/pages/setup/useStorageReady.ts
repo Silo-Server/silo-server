@@ -1,6 +1,7 @@
 import { useRef, useState } from "react";
 import { toast } from "sonner";
 
+import type { AdminServerStatus } from "@/api/types";
 import { V2ProblemError, V2TransportError, v2ErrorText } from "@/api/v2/request";
 import { settingsRestartPending } from "@/hooks/admin/useSettingsHealth";
 import { fetchAdminServerStatus, useAdminServerStatus } from "@/hooks/queries/admin/settings";
@@ -18,6 +19,11 @@ const SLOW_POLL_MS = 5_000;
 const SLOW_AFTER_MS = 60_000;
 
 export type StorageState = "loading" | "unknown" | "restart" | "restarting" | "slow" | "ready";
+
+function stateOf(status: AdminServerStatus): "unknown" | "restart" | "ready" {
+  if (status.artwork_storage?.status_known !== true) return "unknown";
+  return settingsRestartPending(status, STORAGE_PREFIXES) ? "restart" : "ready";
+}
 
 /**
  * Whether a library can be added now. The first stored file fixes where
@@ -92,19 +98,29 @@ export function useStorageReady() {
     }
   }
 
-  const artwork = status.data?.artwork_storage;
+  /** Asks the server again, for a change another admin saved since the page read it. */
+  async function stillReady(): Promise<boolean> {
+    try {
+      if (stateOf(await fetchAdminServerStatus()) === "ready") return true;
+    } catch {
+      // No answer is no permission either.
+    }
+    void status.refetch();
+    return false;
+  }
+
   let state: StorageState;
   if (phase !== "idle") state = phase;
   else if (status.isPending) state = "loading";
-  else if (status.isError || artwork?.status_known !== true) state = "unknown";
-  else if (settingsRestartPending(status.data, STORAGE_PREFIXES)) state = "restart";
-  else state = "ready";
+  else if (status.isError) state = "unknown";
+  else state = stateOf(status.data);
 
   return {
     state,
-    backend: artwork?.backend,
+    stillReady,
+    backend: status.data?.artwork_storage?.backend,
     /** Files are stored already, so moving them is the storage page's job. */
-    locked: artwork?.locked === true,
+    locked: status.data?.artwork_storage?.locked === true,
     restart: () => void restart(),
     /** Ends the wait and reads the status again, which offers Restart if it is still owed. */
     stopWaiting: () => {

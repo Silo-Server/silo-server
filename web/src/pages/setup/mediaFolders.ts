@@ -14,26 +14,26 @@ export const MEDIA_ROOTS = ["/mnt/media", "/media", "/data/media", "/data"] as c
  * shows or both, and a library scanned under the wrong type stays wrong after
  * its type is corrected.
  */
-const TYPE_BY_FOLDER_NAME: Readonly<Record<string, string>> = {
-  movie: "movies",
-  movies: "movies",
-  film: "movies",
-  films: "movies",
-  tv: "series",
-  "tv show": "series",
-  "tv shows": "series",
-  tvshows: "series",
-  "tv series": "series",
-  shows: "series",
-  series: "series",
-  audiobook: "audiobooks",
-  audiobooks: "audiobooks",
-  ebook: "ebooks",
-  ebooks: "ebooks",
-  manga: "manga",
-  podcast: "podcasts",
-  podcasts: "podcasts",
-};
+const TYPE_BY_FOLDER_NAME = new Map([
+  ["movie", "movies"],
+  ["movies", "movies"],
+  ["film", "movies"],
+  ["films", "movies"],
+  ["tv", "series"],
+  ["tv show", "series"],
+  ["tv shows", "series"],
+  ["tvshows", "series"],
+  ["tv series", "series"],
+  ["shows", "series"],
+  ["series", "series"],
+  ["audiobook", "audiobooks"],
+  ["audiobooks", "audiobooks"],
+  ["ebook", "ebooks"],
+  ["ebooks", "ebooks"],
+  ["manga", "manga"],
+  ["podcast", "podcasts"],
+  ["podcasts", "podcasts"],
+]);
 
 /** Folders that NAS systems and download clients leave beside media. */
 const NOT_MEDIA = new Set([
@@ -68,7 +68,7 @@ export function isMediaCandidate(path: string): boolean {
 
 /** The library type a folder's name states, or "" when the admin has to say. */
 export function typeForFolder(path: string): string {
-  return TYPE_BY_FOLDER_NAME[plainName(path)] ?? "";
+  return TYPE_BY_FOLDER_NAME.get(plainName(path)) ?? "";
 }
 
 /** Folders whose type is known first, then by name, so the likely ones lead. */
