@@ -458,7 +458,11 @@ function applyScanUpdate(queryClient: QueryClient, scan: ScanRun, eventName: str
     eventName === "scan.failed" ||
     eventName === "scan.cancelled"
   ) {
-    void queryClient.invalidateQueries({ queryKey: adminKeys.libraries() });
+    // Invalidation alone joins an unfinished first read, which can still
+    // answer with the unlinked files from before the scan.
+    void queryClient
+      .cancelQueries({ queryKey: adminKeys.unlinkedEpisodeFiles() })
+      .then(() => queryClient.invalidateQueries({ queryKey: adminKeys.libraries() }));
     void queryClient.invalidateQueries({ queryKey: adminKeys.libraryMatchQueueStatuses() });
   }
 }
