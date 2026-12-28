@@ -89,7 +89,8 @@ type GroupMapping struct {
 	// included; an uninstall deletes their links.
 	LinkedAccounts int
 	// ReleaseAccounts: accounts outside the fallback group that a release
-	// (turning off the rules, the provider or the plugin) moves there.
+	// (turning off the rules, the provider or the plugin) moves there, not
+	// those it hands to another provider's rules (placeElsewhere).
 	ReleaseAccounts int
 }
 
@@ -183,7 +184,8 @@ func (r *AccountResolver) GroupMapping(ctx context.Context, installationID int) 
 		count(*) FILTER (WHERE u.role = 'user' AND NOT u.access_group_pinned),
 		count(*) FILTER (WHERE u.role = 'user' AND u.access_group_pinned),
 		count(*),
-		count(*) FILTER (WHERE u.role = 'user' AND NOT u.access_group_pinned AND u.access_group_id IS DISTINCT FROM $2)
+		count(*) FILTER (WHERE u.role = 'user' AND NOT u.access_group_pinned AND u.access_group_id IS DISTINCT FROM $2
+			AND NOT EXISTS (`+assigningIdentitiesSQL("u.id", "$1")+`))
 		FROM (SELECT DISTINCT i.user_id FROM plugin_auth_identities i WHERE i.plugin_installation_id = $1) linked
 		JOIN users u ON u.id = linked.user_id`, installationID, out.FallbackGroupID).
 		Scan(&out.CurrentSource, &out.ManagedAccounts, &out.PinnedAccounts, &out.LinkedAccounts, &out.ReleaseAccounts)

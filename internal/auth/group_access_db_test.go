@@ -157,6 +157,25 @@ func TestGroupMappingReleaseCountsAndResumeDB(t *testing.T) {
 		t.Fatalf("linked = %d, release = %d, want 4 and 1", m.LinkedAccounts, m.ReleaseAccounts)
 	}
 	exec(`UPDATE plugin_auth_bindings SET enabled = false WHERE plugin_installation_id = $1`, env.installationID)
+
+	// While the release is unfinished, an account that the provider switched
+	// to already places goes to that provider's rules, not to the fallback.
+	var other int
+	if err := env.pool.QueryRow(ctx, `INSERT INTO plugin_installations (plugin_id, version, install_path, enabled, update_policy, kind)
+		VALUES ($1, '0', '/nonexistent/other', true, 'manual', 'plugin') RETURNING id`, "other-"+env.suffix).Scan(&other); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		_, _ = env.pool.Exec(context.WithoutCancel(ctx), `DELETE FROM plugin_installations WHERE id = $1`, other)
+	})
+	exec(`INSERT INTO plugin_auth_bindings (plugin_installation_id, capability_id, enabled) VALUES ($1, 'ldap', true)`, other)
+	exec(`INSERT INTO plugin_auth_group_mappings (plugin_installation_id, state, fallback_access_group_id) VALUES ($1, 'on', $2)`, other, env.copper)
+	exec(`INSERT INTO plugin_auth_identities (plugin_installation_id, external_subject, user_id) VALUES ($1, 'ada', $2)`, other, userOf("ada"))
+	if m := read(); m.LinkedAccounts != 4 || m.ReleaseAccounts != 0 {
+		t.Fatalf("with another provider placing Ada: linked = %d, release = %d, want 4 and 0", m.LinkedAccounts, m.ReleaseAccounts)
+	}
+	exec(`DELETE FROM plugin_installations WHERE id = $1`, other)
+
 	if err := env.resolver.ReleaseGroupMapping(ctx, env.installationID); err != nil {
 		t.Fatal(err)
 	}

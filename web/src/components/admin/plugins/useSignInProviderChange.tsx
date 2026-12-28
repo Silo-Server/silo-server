@@ -23,21 +23,25 @@ export function useSignInProviderImpact(installationId: number, open: boolean) {
   const t = useT();
   const query = useGroupMapping(open ? installationId : null);
   const groups = useAccessGroups({ enabled: open });
-  const mapping = query.data?.mapping;
-  const moving = mapping?.release_accounts ?? 0;
+  // After a failed read the cache still holds the previous answer; don't show it.
+  const mapping = query.isError ? undefined : query.data?.mapping;
+  const linked = mapping?.linked_accounts;
+  const moving = mapping?.release_accounts;
   const fallback = groups.data?.find(
     (group) => String(group.id) === mapping?.fallback_access_group_id,
   )?.name;
-  const checking = open && (query.isFetching || (moving > 0 && groups.isLoading));
-  const failed = !checking && (query.isError || !mapping || (moving > 0 && !fallback));
+  const checking = open && (query.isFetching || (!!moving && groups.isLoading));
+  // An older server in a rolling update leaves the counts out: unknown, not 0.
+  const failed =
+    !checking && (linked === undefined || moving === undefined || (moving > 0 && !fallback));
   return {
     checking,
     /** Why the counts are missing; the change itself stays possible. */
     failedText: failed ? t("web.admin.settings.signIn.provider.binding.impactUnknown") : null,
-    linkedAccounts: checking || failed ? 0 : (mapping?.linked_accounts ?? 0),
+    linkedAccounts: checking || failed ? 0 : (linked ?? 0),
     rulesOn: !checking && mapping?.state === "on",
     movedText:
-      !checking && moving > 0 && fallback
+      !checking && !failed && moving && fallback
         ? t("web.admin.settings.signIn.groupMapping.offConfirmDescription", {
             count: moving,
             group: fallback,
@@ -60,8 +64,13 @@ export function useGroupRulesOffer(installation: PluginInstallation) {
   async function check() {
     try {
       const read = await queryClient.fetchQuery(groupMappingQuery(installation.id));
-      const { supported, provider_active, state, rules } = read.mapping;
-      if (!supported || !provider_active || state !== "off" || rules.length === 0) return;
+      const { supported, provider_active, state, rules, source, current_source } = read.mapping;
+      if (!supported || !provider_active || state !== "off") return;
+      // A mapping can hold only a fallback group; its source shows it was saved.
+      if (rules.length === 0 && source === "") return;
+      // Rules for other provider groups place nobody until an administrator
+      // confirms the new source in Sign-in settings.
+      if (source !== "" && current_source !== "" && source !== current_source) return;
       setError(null);
       setOffer(read);
     } catch {
