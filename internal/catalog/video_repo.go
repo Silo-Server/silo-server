@@ -37,8 +37,9 @@ func (r *VideoRepository) ReplaceByContentID(ctx context.Context, contentID stri
 
 // ReplaceFromProviders replaces the item's stored videos from the given
 // providers and leaves other providers' videos alone, except those of a kind
-// missing from allowedKinds. A nil allowedKinds allows every kind. A new video
-// that another provider's kept row already points at is not stored twice.
+// missing from allowedKinds. A nil allowedKinds allows every kind. Providers
+// that list the same hosted video each keep a row, so it stays when one of them
+// drops it; reads return it once.
 func (r *VideoRepository) ReplaceFromProviders(ctx context.Context, contentID string, videos []models.ItemVideo, providers []string, allowedKinds []string) error {
 	if providers == nil {
 		providers = []string{} // NULL would replace every provider's videos
@@ -114,7 +115,7 @@ func (r *VideoRepository) replace(ctx context.Context, contentID string, videos 
 // keeps none and a NULL $15 allows every kind.
 const replaceItemVideosSQL = `
 	WITH kept AS (
-		SELECT v.id, v.site, v.site_key FROM item_videos v
+		SELECT v.id FROM item_videos v
 		WHERE v.content_id = $1
 		  AND v.provider <> ALL($14::text[])
 		  AND ($15::text[] IS NULL OR v.kind = ANY($15::text[]))
@@ -122,9 +123,6 @@ const replaceItemVideosSQL = `
 		SELECT * FROM unnest($2::bigint[], $3::text[], $4::text[], $5::text[], $6::text[], $7::text[],
 			$8::text[], $9::text[], $10::bool[], $11::int[], $12::timestamptz[], $13::int[])
 			AS t(id, provider, provider_key, kind, site, site_key, name, language, is_official, size_hint, published_at, sort_order)
-		WHERE NOT EXISTS (
-				SELECT 1 FROM kept k WHERE t.site_key <> '' AND k.site_key = t.site_key AND lower(k.site) = lower(t.site)
-		)
 	), removed AS (
 		DELETE FROM item_videos v
 		WHERE v.content_id = $1
@@ -225,9 +223,10 @@ func (r *VideoRepository) ListByContentIDs(ctx context.Context, contentIDs []str
 	return result, nil
 }
 
-// scanItemVideos reads rows in their query order, then groups them by kind in
-// display order: each refresh numbers its own videos, so sort_order alone would
-// mix the kinds of providers refreshed at different times.
+// scanItemVideos reads rows and puts them in display order: by kind, official
+// before unofficial, then query order. Each refresh numbers its own videos, so
+// sort_order alone would mix those of providers refreshed at different times.
+// A hosted video that several providers list is returned once per item.
 func scanItemVideos(rows pgx.Rows) ([]models.ItemVideo, error) {
 	var videos []models.ItemVideo
 	for rows.Next() {
@@ -244,7 +243,25 @@ func scanItemVideos(rows pgx.Rows) ([]models.ItemVideo, error) {
 		return nil, fmt.Errorf("iterate item videos: %w", err)
 	}
 	slices.SortStableFunc(videos, func(a, b models.ItemVideo) int {
-		return slices.Index(models.AllExtraKinds, a.Kind) - slices.Index(models.AllExtraKinds, b.Kind)
+		if byKind := slices.Index(models.AllExtraKinds, a.Kind) - slices.Index(models.AllExtraKinds, b.Kind); byKind != 0 {
+			return byKind
+		}
+		switch {
+		case a.IsOfficial == b.IsOfficial:
+			return 0
+		case a.IsOfficial:
+			return -1
+		default:
+			return 1
+		}
+	})
+	type hostedVideo struct{ contentID, site, siteKey string }
+	seen := make(map[hostedVideo]bool, len(videos))
+	videos = slices.DeleteFunc(videos, func(v models.ItemVideo) bool {
+		key := hostedVideo{v.ContentID, strings.ToLower(v.Site), v.SiteKey}
+		duplicate := v.SiteKey != "" && seen[key]
+		seen[key] = true
+		return duplicate
 	})
 	return videos, nil
 }

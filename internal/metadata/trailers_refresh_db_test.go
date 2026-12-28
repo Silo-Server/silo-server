@@ -16,7 +16,7 @@ import (
 // movie that Movies may hold too. Videos are stored once per item, so the
 // refresh may replace only what its own providers returned, and must keep the
 // kinds Movies allows. The movie starts with a trailer from each of two
-// providers; Kids asks only tmdb.
+// providers; Kids asks only tmdb and Movies only tvdb.
 func TestRefreshKeepsVideosOtherLibrariesAllowDB(t *testing.T) {
 	const kids, movies = 1, 2
 	pool := chainBuiltinTestPool(t)
@@ -40,19 +40,22 @@ func TestRefreshKeepsVideosOtherLibrariesAllowDB(t *testing.T) {
 		inMovies   bool
 		locked     bool
 		found      []RemoteVideo
-		want       []string // stored provider keys in display order
+		thenMovies []RemoteVideo // when set, Movies is refreshed next and finds these
+		want       []string      // stored provider keys in display order
 	}{
-		{"manual, another provider's trailer", ModeManualRefresh, clips, trailers, true, false, clip, []string{"other", "clip"}},
-		{"scheduled, another provider's trailer", ModeScheduledRefresh, clips, trailers, true, false, clip, []string{"other", "clip"}},
-		{"manual, Kids has videos off", ModeManualRefresh, nil, trailers, true, false, trailerAndClip, []string{"other", "new"}},
-		{"manual, no videos found", ModeManualRefresh, nil, trailers, true, false, nil, []string{"other", "old"}},
-		{"scheduled, no videos found", ModeScheduledRefresh, nil, trailers, true, false, nil, []string{"other", "old"}},
-		{"another provider has the same video", ModeManualRefresh, trailers, trailers, true, false, sameVideo, []string{"other"}},
-		{"kind no library allows any more", ModeManualRefresh, clips, clips, true, false, clip, []string{"clip"}},
-		{"videos off in every library", ModeManualRefresh, nil, nil, true, false, nil, nil},
-		{"locked videos", ModeManualRefresh, clips, trailers, true, true, clip, []string{"other", "old"}},
-		{"identify", ModeIdentify, clips, trailers, true, false, clip, []string{"clip"}},
-		{"only library", ModeManualRefresh, clips, trailers, false, false, clip, []string{"clip"}},
+		{"manual, another provider's trailer", ModeManualRefresh, clips, trailers, true, false, clip, nil, []string{"other", "clip"}},
+		{"scheduled, another provider's trailer", ModeScheduledRefresh, clips, trailers, true, false, clip, nil, []string{"other", "clip"}},
+		{"manual, Kids has videos off", ModeManualRefresh, nil, trailers, true, false, trailerAndClip, nil, []string{"other", "new"}},
+		{"manual, no videos found", ModeManualRefresh, nil, trailers, true, false, nil, nil, []string{"other", "old"}},
+		{"scheduled, no videos found", ModeScheduledRefresh, nil, trailers, true, false, nil, nil, []string{"other", "old"}},
+		{"another provider has the same video", ModeManualRefresh, trailers, trailers, true, false, sameVideo, nil, []string{"other"}},
+		{"the first provider then drops the shared video", ModeManualRefresh, trailers, trailers, true, false, sameVideo,
+			[]RemoteVideo{video("tvdb", "next", models.ExtraKindTrailer)}, []string{"copy", "next"}},
+		{"kind no library allows any more", ModeManualRefresh, clips, clips, true, false, clip, nil, []string{"clip"}},
+		{"videos off in every library", ModeManualRefresh, nil, nil, true, false, nil, nil, nil},
+		{"locked videos", ModeManualRefresh, clips, trailers, true, true, clip, nil, []string{"other", "old"}},
+		{"identify", ModeIdentify, clips, trailers, true, false, clip, nil, []string{"clip"}},
+		{"only library", ModeManualRefresh, clips, trailers, false, false, clip, nil, []string{"clip"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			contentID := fmt.Sprintf("%d%02d", time.Now().UnixNano(), i)
@@ -88,15 +91,22 @@ func TestRefreshKeepsVideosOtherLibrariesAllowDB(t *testing.T) {
 				}
 			}
 
-			provider := &capturingMetadataProvider{response: &MetadataResult{
-				HasMetadata: true, Title: "Title", Year: 2006,
-				ProviderIDs: map[string]string{"tmdb": "100"}, Videos: tc.found,
-			}}
-			if _, err := h.service.ProcessWithProviders(ctx, ProcessRequest{
-				ContentID: contentID, FolderID: strconv.Itoa(kids), Language: "en", Mode: tc.mode,
-				ProviderIDs: map[string]string{"tmdb": "100"},
-			}, []Provider{provider}); err != nil {
-				t.Fatalf("ProcessWithProviders: %v", err)
+			refresh := func(library int, mode RefreshMode, found []RemoteVideo) {
+				t.Helper()
+				provider := &capturingMetadataProvider{response: &MetadataResult{
+					HasMetadata: true, Title: "Title", Year: 2006,
+					ProviderIDs: map[string]string{"tmdb": "100"}, Videos: found,
+				}}
+				if _, err := h.service.ProcessWithProviders(ctx, ProcessRequest{
+					ContentID: contentID, FolderID: strconv.Itoa(library), Language: "en", Mode: mode,
+					ProviderIDs: map[string]string{"tmdb": "100"},
+				}, []Provider{provider}); err != nil {
+					t.Fatalf("ProcessWithProviders: %v", err)
+				}
+			}
+			refresh(kids, tc.mode, tc.found)
+			if tc.thenMovies != nil {
+				refresh(movies, tc.mode, tc.thenMovies)
 			}
 			rows, err := repo.GetByContentID(ctx, contentID, catalog.AccessFilter{})
 			if err != nil {

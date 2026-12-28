@@ -83,3 +83,54 @@ func TestItemVideosFollowTheViewersLibrariesDB(t *testing.T) {
 		})
 	}
 }
+
+// TestItemVideosReadOnceInDisplayOrderDB pins reads of videos that several
+// providers stored: a hosted video they share is returned once per item, and
+// official videos lead their kind whichever provider's refresh came first.
+func TestItemVideosReadOnceInDisplayOrderDB(t *testing.T) {
+	pool := newBatchEquivTestPool(t)
+	ctx := context.Background()
+	prefix := fmt.Sprintf("video-order-%d-", time.Now().UnixNano())
+	ids := []string{prefix + "1", prefix + "2"}
+	t.Cleanup(func() { batchEquivExec(t, pool, `DELETE FROM media_items WHERE content_id = ANY($1)`, ids) })
+	repo := NewVideoRepository(pool)
+	for _, id := range ids {
+		batchEquivExec(t, pool, `INSERT INTO media_items (content_id, type, title, genres) VALUES ($1, 'movie', 'Movie', '{}')`, id)
+		for provider, videos := range map[string][]models.ItemVideo{
+			"tvdb": {{ProviderKey: "fan", Kind: models.ExtraKindTrailer, Site: "youtube", SiteKey: "fan"}},
+			"tmdb": {
+				{ProviderKey: "teaser", Kind: models.ExtraKindTeaser, Site: "youtube", SiteKey: "teaser", IsOfficial: true},
+				{ProviderKey: "official", Kind: models.ExtraKindTrailer, Site: "youtube", SiteKey: "official", IsOfficial: true},
+				{ProviderKey: "copy", Kind: models.ExtraKindTrailer, Site: "YouTube", SiteKey: "fan"},
+			},
+		} {
+			for i := range videos {
+				videos[i].Provider = provider
+			}
+			if err := repo.ReplaceFromProviders(ctx, id, videos, []string{provider}, nil); err != nil {
+				t.Fatalf("seed %s videos: %v", provider, err)
+			}
+		}
+	}
+
+	batch, err := repo.ListByContentIDs(ctx, ids, AccessFilter{})
+	if err != nil {
+		t.Fatalf("ListByContentIDs: %v", err)
+	}
+	want := []string{"official", "fan", "teaser"}
+	for _, id := range ids {
+		single, err := repo.GetByContentID(ctx, id, AccessFilter{})
+		if err != nil {
+			t.Fatalf("GetByContentID: %v", err)
+		}
+		for name, videos := range map[string][]models.ItemVideo{"GetByContentID": single, "ListByContentIDs": batch[id]} {
+			var got []string
+			for _, v := range videos {
+				got = append(got, v.SiteKey)
+			}
+			if !slices.Equal(got, want) {
+				t.Errorf("%s = %v, want %v", name, got, want)
+			}
+		}
+	}
+}
