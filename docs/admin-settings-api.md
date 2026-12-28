@@ -103,7 +103,24 @@ with an `errors[]` entry at `body.<field>` when the failure names a field.
 Machine-managed keys, including the `auth.jwt_secret`,
 `audiobooks.abs.jwt_secret` and `auth.stream_signing_keys` signing keys the
 server generates itself, are refused with `422 validation_failed` and the detail
-`<key> is managed internally`, and nothing is written. The batch PUT checks `If-Match` before the
+`<key> is managed internally`, and nothing is written.
+
+A write that could never take effect is refused with `422 validation_failed`,
+and nothing in the batch is written:
+
+- A key the server does not use, such as a misspelled one or one retired in an
+  earlier version (`opslog.enabled`, `theme.catalog_url`, `s3.user_db_*`).
+  `internal/config/known_settings.go` decides which keys exist.
+- `server.listen`, `server.mode`, `jellyfin_compat.listen` and `database.url`,
+  which only the environment sets. The detail names the variable: `PORT`,
+  `MODE`, `JF_PORT` or `DATABASE_URL`.
+- `userdb.backend` set to `sqlite` on a server that keeps user data in
+  PostgreSQL.
+
+A row an older version stored can still be sent back unchanged or cleared with
+an empty value. A selective restore leaves out keys the server does not use.
+
+The batch PUT checks `If-Match` before the
 keys, so a stale validator still answers 412. Turning
 `auth.local_password_login` off while no enabled break-glass administrator can
 sign in with a password is `409 break_glass_required`, and while no OIDC or

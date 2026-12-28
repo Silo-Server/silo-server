@@ -18,8 +18,6 @@ import (
 var restartRequiredKeys = map[string]bool{
 	// Process & logging. log_level/log_quiet hot-reload via the config
 	// watcher (shared slog.LevelVar + logfilter.SetQuiet).
-	"server.listen":        true,
-	"server.mode":          true,
 	"server.log_format":    true,
 	"opslog.capture_level": true,
 
@@ -83,7 +81,6 @@ var restartRequiredKeys = map[string]bool{
 	// the dynamic web handler; server_id is generate-once and baked into
 	// the resource mapper; the session TTLs are baked into store constructors.
 	"jellyfin_compat.enabled":              true,
-	"jellyfin_compat.listen":               true,
 	"jellyfin_compat.server_id":            true,
 	"jellyfin_compat.session_ttl":          true,
 	"jellyfin_compat.playback_session_ttl": true,

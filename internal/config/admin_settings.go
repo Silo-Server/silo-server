@@ -502,7 +502,6 @@ var adminSettingDefaults = map[string]string{
 	"branding.server_name":                 "Silo",
 	"branding.login_subtitle":              "Sign in with an existing account.",
 	"clientip.trusted_proxies":             "10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 127.0.0.0/8, ::1/128",
-	"theme.catalog_url":                    DefaultThemeCatalogURL,
 
 	DirectConnectionsAnnouncedEndpointsSettingKey: "",
 
@@ -526,7 +525,6 @@ var adminSettingDefaults = map[string]string{
 	"s3.public_token_ttl":        "10800",
 	"s3.private_path_style":      "true",
 	"s3.metadata_presign_expiry": "4h",
-	"s3.user_db_path_style":      "true",
 	"userdb.backend":             "postgres",
 	"userdb.pool_max_open":       "500",
 	"userdb.idle_timeout":        "12h",
@@ -1189,8 +1187,6 @@ func NormalizeAdminSetting(key, raw string) (string, error) {
 		return NormalizeRedisURL(value)
 	case RedisDBSettingKey:
 		return NormalizeRedisDB(value)
-	case "theme.catalog_url":
-		return normalizeAdminThemeURL(key, value)
 
 	case "email.from_address":
 		if value == "" {
@@ -1205,7 +1201,7 @@ func NormalizeAdminSetting(key, raw string) (string, error) {
 	case DashboardHiddenAttentionSettingKey:
 		return normalizeDashboardHiddenAttention(value)
 
-	case "defaults.card_overlays", "opslog.bucket_policies", "ui.admin_theme_vars":
+	case "defaults.card_overlays", "opslog.bucket_policies":
 		if value == "" {
 			return "", nil
 		}

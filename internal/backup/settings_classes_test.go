@@ -41,7 +41,7 @@ func settingRegistry() []string {
 		config.MediaImageSweepCheckpointKey, config.ChapterThumbnailOriginalsCleanupKey, config.DashboardHiddenAttentionSettingKey,
 		mail.SettingSMTPHost, mail.SettingSMTPPassword,
 		"playback.hw_device", "download.artifact_dir", "recommendations.embedding_lock",
-		"recommendations.policy_marked_generation", "ui.admin_theme_vars", "defaults.card_overlays",
+		"recommendations.policy_marked_generation", "defaults.card_overlays",
 		// The legacy subtitle model the AI settings still read.
 		"subtitle_ai.chat_model")
 	slices.Sort(keys)
@@ -56,6 +56,13 @@ func TestEverySettingIsClassified(t *testing.T) {
 	for _, key := range registry {
 		if _, ok := SettingKindOf(key); !ok {
 			t.Errorf("setting %s has no kind: add it to settings_classes.go", key)
+		}
+		// A selective restore and the settings API both refuse a key the
+		// config package does not know.
+		own := strings.HasPrefix(key, "ratelimit.") || strings.HasPrefix(key, tv.SettingPrefix)
+		dead := strings.HasPrefix(key, "s3.user_db_") || key == "redis.sentinel_password"
+		if !own && !dead && !config.KnownAdminSetting(key) {
+			t.Errorf("setting %s is unknown: add it to settingsWithoutDefault", key)
 		}
 	}
 	for _, entry := range slices.Concat(serverSpecificSettings, restoredSettings) {
