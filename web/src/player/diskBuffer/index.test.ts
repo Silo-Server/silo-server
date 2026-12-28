@@ -207,7 +207,11 @@ describe("DiskBuffer", () => {
     await vi.advanceTimersByTimeAsync(5_000);
     expect(fetch).toHaveBeenCalledTimes(2);
 
+    expect(buffer.holds(1)).toBe(true);
+    expect(buffer.holds(10_000)).toBe(false);
+
     buffer.clear();
+    expect(buffer.holds(1)).toBe(false);
     expect(destroyed).toHaveBeenCalledOnce();
     expect(hls.config.maxBufferLength).toBe(120);
     load(0);

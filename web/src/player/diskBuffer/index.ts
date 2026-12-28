@@ -166,6 +166,11 @@ export class DiskBuffer {
     this.download?.abort.abort();
   }
 
+  /** Whether playback can go on from `position` (player time) without the server. */
+  holds(position: number): boolean {
+    return this.ranges().some(([start, end]) => start <= position && end - position >= 1);
+  }
+
   /** Whether hls.js got the load behind `stats` from disk, so it says nothing about the network. */
   servedFromDisk(stats: object): boolean {
     return this.fromDisk.has(stats);
@@ -347,11 +352,12 @@ export class DiskBuffer {
     return this.store !== null && (pending === 0 || pending + bytes <= MAX_PENDING_BYTES);
   }
 
+  private ranges() {
+    return joinRanges([...this.stored.values()].map(({ start, end }) => [start, end] as const));
+  }
+
   private report(): void {
-    this.transport?.onChange({
-      bytes: this.bytes,
-      ranges: joinRanges([...this.stored.values()].map(({ start, end }) => [start, end] as const)),
-    });
+    this.transport?.onChange({ bytes: this.bytes, ranges: this.ranges() });
   }
 
   /** Stores one segment, making room first. False when it did not fit. */

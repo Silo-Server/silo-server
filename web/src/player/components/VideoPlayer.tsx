@@ -1245,6 +1245,7 @@ export function VideoPlayer({
   // with nothing buffered at the playhead, a seek that needs the server, or
   // any further fatal error. One stream at a time, reset with the transport.
   const hlsDrainingRef = useRef(false);
+  const activeDiskBufferRef = useRef<DiskBuffer | null>(null);
   const drainCheckTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const stopDraining = useCallback(() => {
     hlsDrainingRef.current = false;
@@ -2014,6 +2015,14 @@ export function VideoPlayer({
       };
       if (canSeekAnywhere || isNativePositionInRanges(video.seekable, nativeSeconds)) {
         takeSeek();
+        if (draining && hlsRef.current && activeDiskBufferRef.current?.holds(nativeSeconds)) {
+          // The disk needs no server. hls.js stopped loading when it gave up,
+          // and drains again where the disk runs out.
+          stopDraining();
+          video.currentTime = nativeSeconds;
+          hlsRef.current.startLoad(nativeSeconds, true);
+          return true;
+        }
         if (draining && !hasMediaAhead(video, nativeSeconds)) {
           reconnectFromDrainedStream();
           return true;
@@ -2056,6 +2065,7 @@ export function VideoPlayer({
       rememberPendingSeek,
       resetRoomCatchupRate,
       resumeAfterEnd,
+      stopDraining,
     ],
   );
 
@@ -3180,7 +3190,6 @@ export function VideoPlayer({
   // The last transport's disk buffer. The next transport takes it when the
   // stream is the same one, as after a subtitle change; otherwise it goes.
   const parkedDiskBufferRef = useRef<{ stream: string; buffer: DiskBuffer } | null>(null);
-  const activeDiskBufferRef = useRef<DiskBuffer | null>(null);
   // The address as the server issued it, which it repeats only for the stream
   // already playing. The player's own adds the login token, which changes.
   const diskBufferStream = JSON.stringify([
