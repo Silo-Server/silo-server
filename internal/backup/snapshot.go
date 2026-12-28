@@ -46,9 +46,10 @@ const sourceLibraryPoster = "library poster"
 func excludedTableData(includeIntroFingerprints bool) []string {
 	var tables []string
 	for _, t := range loggedTables {
-		if t != tableIntroFingerprints || !includeIntroFingerprints {
-			tables = append(tables, t)
+		if includeIntroFingerprints && (t == tableIntroFingerprints || t == tableMarkerPackingCursor) {
+			continue
 		}
+		tables = append(tables, t)
 	}
 	return append(tables, leftOutTables()...)
 }
@@ -201,6 +202,11 @@ func referencedBlobs(ctx context.Context, q queryer, includeSubtitles bool) ([]b
 			sql: `SELECT DISTINCT poster_url FROM public.user_personal_collections WHERE ` + cached("poster_url")},
 		query{table: "media_folders", source: sourceLibraryPoster, store: storeAssets,
 			sql: `SELECT DISTINCT poster_path FROM public.media_folders WHERE ` + cached("poster_path")},
+		// A TV channel's uploaded logo.
+		query{table: "tv_channels", source: "TV channel logo", store: storeAssets, ladder: true,
+			sql: `SELECT DISTINCT artwork_ref FROM public.tv_channels WHERE ` + cached("artwork_ref")},
+		query{table: "tv_channels", source: "TV channel on-screen logo", store: storeAssets, ladder: true,
+			sql: `SELECT DISTINCT on_screen_logo_ref FROM public.tv_channels WHERE ` + cached("on_screen_logo_ref")},
 		// An uploaded card overlay image is its row: the ref names the object.
 		query{table: "overlay_images", source: "overlay image", store: storeAssets,
 			sql: `SELECT ` + quoteLiteral(overlays.ImageKeyPrefix) + ` || ref FROM public.overlay_images WHERE ref <> ''`},

@@ -141,20 +141,20 @@ export default function LetterBar({ letters, activeLetter, onJump, columns }: Le
       onPointerUp={endScrub}
       onPointerCancel={endScrub}
       className={cn(
-        "surface-panel fixed end-1 z-30 flex -translate-y-1/2 touch-none flex-col items-stretch rounded-full border py-1.5 select-none sm:end-2",
+        "fixed end-1 z-30 flex -translate-y-1/2 touch-none flex-col items-stretch py-1.5 select-none sm:end-2",
         // Centered a little low and short of the viewport, so it clears the
         // page tabs at the top and the scroll-to-top button at the bottom. An
         // impersonation banner takes its height off the rail's top edge: the
         // center moves down by half of what the rail loses, so the bottom edge
         // stays exactly where it is without a banner, capped or not.
-        // One row's height (the rail less its padding and border), so a letter
+        // One row's height (the rail less its padding), so a letter
         // never grows taller than its row when large text meets a short rail.
         columns === 1
-          ? "top-[calc(50%+2rem+(min(42rem,100dvh-14rem)-min(42rem,100dvh-14rem-var(--impersonation-banner-height)))/2)] h-[min(42rem,calc(100dvh-14rem-var(--impersonation-banner-height)))] [--letter-row:calc((min(42rem,100dvh-14rem-var(--impersonation-banner-height))-0.75rem-2px)/27)]"
+          ? "top-[calc(50%+2rem+(min(42rem,100dvh-14rem)-min(42rem,100dvh-14rem-var(--impersonation-banner-height)))/2)] h-[min(42rem,calc(100dvh-14rem-var(--impersonation-banner-height)))] [--letter-row:calc((min(42rem,100dvh-14rem-var(--impersonation-banner-height))-0.75rem)/27)]"
           : // A short window or large text (a phone on its side, a big
             // browser font) can't fit 27 readable rows, so the letters wrap
             // into two columns of 14 in the same order.
-            "top-[calc(50%+0.5rem+var(--impersonation-banner-height)/2)] grid h-[calc(100dvh-9rem-var(--impersonation-banner-height))] grid-flow-col grid-rows-[repeat(14,minmax(0,1fr))] rounded-2xl px-1 [--letter-row:calc((100dvh-9rem-var(--impersonation-banner-height)-0.75rem-2px)/14)]",
+            "top-[calc(50%+0.5rem+var(--impersonation-banner-height)/2)] grid h-[calc(100dvh-9rem-var(--impersonation-banner-height))] grid-flow-col grid-rows-[repeat(14,minmax(0,1fr))] px-1 [--letter-row:calc((100dvh-9rem-var(--impersonation-banner-height)-0.75rem)/14)]",
       )}
     >
       {LETTER_BAR_LETTERS.map((letter) => {

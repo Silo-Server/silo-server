@@ -31,6 +31,7 @@ fi
 # dependencies. Removing symlinks, versioned files, and legacy plugins prevents
 # dispatcher fallback to Media SDK 1.35.
 rm -rf "$qsv_legacy_dir"/libmfxhw64.so* "$qsv_legacy_dir"/mfx
+rm -f "$(dirname "$qsv_legacy_dir")/share/mfx/plugins.cfg"
 if [ "$qsv_legacy_dir" = "/opt/silo-ffmpeg/lib" ] && command -v ldconfig >/dev/null 2>&1; then
   ldconfig
 fi

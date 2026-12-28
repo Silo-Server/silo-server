@@ -3,12 +3,19 @@ import { Badge } from "@/components/ui/badge";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { useT, type MessageKey } from "@/i18n";
 import { taskSkipText } from "@/lib/taskText";
+import { taskErrorText } from "./taskErrorText";
 import { cn } from "@/lib/utils";
 
 interface TaskStatusBadgeProps {
   result: Pick<
     ExecutionResult,
-    "status" | "error_message" | "skip_reason" | "task_key" | "result_data"
+    | "status"
+    | "error_message"
+    | "skip_reason"
+    | "stop_reason"
+    | "max_runtime_ms"
+    | "task_key"
+    | "result_data"
   >;
   className?: string;
 }
@@ -44,12 +51,7 @@ export function TaskStatusBadge({ result, className }: TaskStatusBadgeProps) {
       {completedWithErrors ? t("web.admin.common.taskStatus.completedWithErrors") : statusLabel}
     </Badge>
   );
-  // The server sends a fixed English sentence for every failed run and keeps
-  // the cause in its diagnostics, so the status says it here.
-  const detail =
-    result.status === "failed"
-      ? t("web.admin.common.taskStatus.failedDetails")
-      : (taskSkipText(t, result) ?? result.error_message?.trim());
+  const detail = taskSkipText(t, result) ?? taskErrorText(t, result);
 
   if (!detail) {
     return badge;

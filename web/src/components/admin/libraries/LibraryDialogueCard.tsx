@@ -7,9 +7,9 @@ import { SettingCard, SWITCH_TOUCH_TARGET } from "./SettingCard";
 import type { LibraryFormController } from "./useLibraryForm";
 
 /**
- * The library's consent switch for Watch Companion recaps. Nothing reads it
- * while the server's dialogue capability is not available, so the card is
- * absent then, and the form leaves the saved value alone.
+ * The library's consent switch for Watch Companion recaps and Ask. Nothing
+ * reads it while the server's dialogue capability is not available, so the card
+ * is absent then, and the form leaves the saved value alone.
  */
 export function LibraryDialogueCard({ form }: { form: LibraryFormController }) {
   const capability = useWatchCompanionCapability(true);
@@ -22,7 +22,10 @@ function DialogueSwitch({
   noTextProvider,
 }: {
   form: LibraryFormController;
-  /** The server read its AI settings and found no text provider, so no recap sends text. */
+  /**
+   * The server read its AI settings and found no text provider, so no recap or
+   * question sends text.
+   */
   noTextProvider: boolean;
 }) {
   const t = useT();
@@ -37,10 +40,10 @@ function DialogueSwitch({
       title={t("web.admin.common.libraryEditor.advanced.dialogueProcessing")}
       description={
         provider
-          ? t("web.admin.common.libraryEditor.advanced.dialogueProcessingDescription", {
+          ? t("web.admin.common.libraryEditor.advanced.dialogueAskWithProviderDescription", {
               provider: provider.name,
             })
-          : t("web.admin.common.libraryEditor.advanced.dialogueProcessingDescriptionNoProvider")
+          : t("web.admin.common.libraryEditor.advanced.dialogueAskWithProviderUnnamedDescription")
       }
       footer={
         noTextProvider ? (
