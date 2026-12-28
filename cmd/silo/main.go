@@ -371,14 +371,6 @@ func reloadClientNetworks(store clientip.SettingsStore, resolver *clientip.Resol
 	}
 }
 
-// applyLocalNetworks applies the local networks of a proxy's configuration
-// document. An invalid list keeps the last valid one.
-func applyLocalNetworks(cfg *config.Config) {
-	if err := streamlocation.SetLocalNetworks(cfg.ClientIP.LocalNetworks); err != nil {
-		slog.WarnContext(context.Background(), "local networks not applied", "component", "app", "error", err)
-	}
-}
-
 // configChangeSource runs a callback when the configuration changed:
 // *nodeconfig.Watcher for a process that reads the database, and
 // *nodeconfig.Remote for a proxy that reads the core.
@@ -388,7 +380,6 @@ type configChangeSource interface {
 
 func registerClientIPConfigReload(watcher configChangeSource, resolver *clientip.Resolver) {
 	watcher.OnChange(func(old, updated *config.Config) {
-		applyLocalNetworks(updated)
 		if old != nil && old.ClientIP.TrustedProxies == updated.ClientIP.TrustedProxies {
 			return
 		}

@@ -18,10 +18,6 @@ type ProxyConfig struct {
 	// reverse proxies whose forwarded client address the proxy believes, or
 	// "" for the built-in default (clientip.DefaultTrustedProxies).
 	TrustedProxies string `json:"trusted_proxies"`
-	// LocalNetworks is clientip.local_networks as stored: the CIDRs that
-	// count as local besides the private ranges. Absent when there are none,
-	// and from a core older than the setting.
-	LocalNetworks string `json:"local_networks,omitempty"`
 	// Download carries the prepared-download bandwidth caps a proxy enforces
 	// while it serves downloads.
 	Download ProxyDownloadConfig `json:"download"`
@@ -44,7 +40,6 @@ type ProxyDownloadConfig struct {
 func buildProxyConfig(cfg *config.Config) *ProxyConfig {
 	return &ProxyConfig{
 		TrustedProxies: cfg.ClientIP.TrustedProxies,
-		LocalNetworks:  cfg.ClientIP.LocalNetworks,
 		Download: ProxyDownloadConfig{
 			ServerBandwidthBPS: cfg.Download.ServerBandwidthBPS,
 			UserBandwidthBPS:   cfg.Download.UserBandwidthBPS,
@@ -56,7 +51,6 @@ func buildProxyConfig(cfg *config.Config) *ProxyConfig {
 // them.
 func (p *ProxyConfig) applyTo(cfg *config.Config) {
 	cfg.ClientIP.TrustedProxies = p.TrustedProxies
-	cfg.ClientIP.LocalNetworks = p.LocalNetworks
 	cfg.Download.ServerBandwidthBPS = p.Download.ServerBandwidthBPS
 	cfg.Download.UserBandwidthBPS = p.Download.UserBandwidthBPS
 }
