@@ -851,6 +851,11 @@ func TestContinueCardShowsItsBookDB(t *testing.T) {
 			if len(cards) != 1 || cards[0].ContentID != f.audiobook || cards[0].WorkID != f.book || cards[0].Title != title {
 				t.Fatalf("with the title of %s in %s, cards = %+v; want the recording as %q", shown, language, cards, title)
 			}
+			page := catalogBrowseView(&catalog.CatalogResult{SectionCardProgress: sectionRowItems(sections.SectionContinueWatching, row, sections.SectionWithItems{}, 10).Progress},
+				[]itemListResponse{{ContentID: f.audiobook}})
+			if page.Items[0].WorkID != f.book {
+				t.Fatalf("on the full page of the row, the recording is of book %q, want %q", page.Items[0].WorkID, f.book)
+			}
 		}
 	}
 }

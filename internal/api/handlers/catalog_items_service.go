@@ -144,7 +144,7 @@ func catalogResolveError(ctx context.Context, err error) error {
 func catalogBrowseView(result *catalog.CatalogResult, items []itemListResponse) CatalogBrowseView {
 	for i := range items {
 		if progress, ok := result.SectionCardProgress[items[i].ContentID]; ok {
-			items[i].ProgressUpdatedAt, items[i].ItemSource = progress.ProgressUpdatedAt, progress.ItemSource
+			items[i].ProgressUpdatedAt, items[i].ItemSource, items[i].WorkID = progress.ProgressUpdatedAt, progress.ItemSource, progress.WorkID
 		}
 	}
 	var snapshot string

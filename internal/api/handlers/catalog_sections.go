@@ -88,7 +88,7 @@ func sectionBrowseProgress(sectionType sections.SectionType, shown, more section
 			meta, ok = more.ItemMeta[item.ContentID]
 		}
 		if ok {
-			progress[item.ContentID] = catalog.SectionCardProgress{ProgressUpdatedAt: meta.ProgressUpdatedAt, ItemSource: meta.ItemSource}
+			progress[item.ContentID] = catalog.SectionCardProgress{ProgressUpdatedAt: meta.ProgressUpdatedAt, ItemSource: meta.ItemSource, WorkID: meta.WorkID}
 		}
 	}
 	return progress
