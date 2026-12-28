@@ -3,13 +3,14 @@ import type { components } from "@/api/v2/schema";
 import { v2, type V2Query } from "@/api/v2/request";
 import { calendarKeys } from "./keys";
 import { addDays } from "@/lib/calendarWeek";
+import { deviceTimeZone } from "@/lib/datetime";
 
 export type CalendarEvent = components["schemas"]["CalendarEvent"];
 export type CalendarDay = components["schemas"]["CalendarDay"];
 export type CalendarFilter = NonNullable<V2Query<"GET /api/v2/calendar">["filter"]>;
 
 export function useCalendarWeek(weekStart: string, params: { filter: string; libraryId?: number }) {
-  const timezone = getViewerTimezone();
+  const timezone = deviceTimeZone();
 
   return useQuery({
     queryKey: calendarKeys.week(weekStart, params.filter, params.libraryId, timezone),
@@ -26,8 +27,4 @@ export function useCalendarWeek(weekStart: string, params: { filter: string; lib
       }).then((d): CalendarDay[] => d.events),
     staleTime: 10 * 60 * 1000,
   });
-}
-
-function getViewerTimezone(): string {
-  return Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
 }

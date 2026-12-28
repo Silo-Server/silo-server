@@ -53,10 +53,10 @@ overlay-config and plugin operations. `X-Profile-Token` is optional everywhere.
 
 ### Contract discovery and capabilities
 
-`GET /api/v2/settings/contract` returns the canonical public manifest bytes and their `ETag`,
-with `Cache-Control: private, no-cache`. It does not answer a conditional `If-None-Match` GET
-with `304`, so a client compares the `ETag` (or the capability document's `contract_etag`)
-itself and re-fetches.
+`GET /api/v2/settings/contract` returns the canonical public manifest bytes and a weak `ETag`
+(`W/"…"`), with `Cache-Control: private, no-cache`. It answers `304` to an `If-None-Match` naming
+either that tag or the strong spelling in the capability document's `contract_etag`. A client that
+compares the two itself must ignore the `W/` prefix.
 
 `GET /api/v2/settings/contract/capabilities` reports settings features alongside the
 common `revision`, `state` and `allowed` fields. The numeric `manifest_revision` identifies
@@ -190,8 +190,8 @@ constraint members when a policy constrained it, and — when a stored row won �
 plus the winning row's own scope and identity members. A default winner has none of the row
 members.
 
-A definition marked `admin_default` (today `ui.title_art`, `ui.next_up_mode` and
-`ui.next_up_new_releases_first`) can have its default replaced for the
+A definition marked `admin_default` (today `ui.title_art`, `ui.next_up_mode`,
+`ui.next_up_new_releases_first` and `tv.live_buffer_seconds`) can have its default replaced for the
 whole server by an administrator. The value is stored as JSON text in the server setting
 `defaults.<key>` (for example `defaults.ui.title_art`), written through the admin settings API and
 validated against the definition's value schema; an empty value removes it. A viewer with no stored
@@ -1089,8 +1089,9 @@ artwork location and `artwork_storage.private_locked` for the operational
 location. `artwork_storage.status_known` is true only when the server read the
 settings successfully; when false, the lock values must not be used to permit
 location edits.
-Selecting `s3` without a configured `s3.public_bucket`, or clearing the bucket
-while `s3` is selected, is rejected as `invalid_settings`.
+If the artwork location is still unlocked, selecting `s3` without a configured
+`s3.public_bucket` or clearing the bucket while `s3` is selected returns
+`422 validation_failed`. A change to a locked location returns `409 conflict` first.
 
 `metadata.image_workers` sizes the pool that downloads and encodes provider
 artwork in parallel. The same per-server limit also covers manual refreshes

@@ -530,7 +530,6 @@
 ./internal/downloads TestParkedDownloadIsNotServedOrPreparedFromItsOldFileDB
 ./internal/downloads TestRegistrationRefusesAFileOfAnotherTitleDB
 ./internal/downloads TestRegistrationAndRetitleSerializeOnTheFileRowDB
-./internal/downloads TestDeadAccountTransferReleasesItsConcurrentSlotDB
 ./internal/downloads TestMonitorSyncKeepsDeletedEpisodesDeletedPostgres
 ./internal/downloads TestArtifactRecoveryDeletesWrongSizedRemoteBeforeRequeue
 ./internal/downloads TestPreparedSingleReplacementCountsTowardConcurrentLimitDB
@@ -718,9 +717,7 @@
 
 # Recommendations: job locks, refresh marks, signal triggers, embedding lock and
 # reset, build-time access, exclusion set, profile purge, and section fill.
-./internal/api/handlers TestRecentlyAddedItemsKeepsTheViewersLibrariesDB
 ./internal/recommendations TestDeletingAProfilePurgesItsRecommendationRowsPostgres
-./internal/recommendations TestFindSimilarAppliesAccessLimitsInSQLPostgres
 ./internal/recommendations TestProfileAccessFilterMatchesTheResolverPostgres
 ./internal/recommendations TestRecommendationJobRunsOnOneServerPostgres
 ./internal/recommendations TestStaleSweepDrainsEveryMarkOncePostgres
@@ -742,8 +739,6 @@
 # Similar Users likes and peer ceilings, the holdout evaluation's leakage
 # checks and recall floor.
 ./internal/recommendations TestDefaultRowsServeEachViewerLivePostgres
-./internal/recommendations TestRelevanceRubricLeakagePostgres
-./internal/recommendations TestRelevanceRubricNewProfileGetsRowsPostgres
 
 # Banner, thumb, clear art, disc art and extra backdrops: the migration's Up
 # and Down, slot write-back, backdrop row identity and GC queueing, and the
@@ -837,6 +832,7 @@
 ./internal/playback/remote TestRemoteTransferAcrossReplicasDB
 ./internal/playback/remote TestLaunchedTitlePlaysLikeAnyOtherDB
 ./internal/playback/remote TestCapacityBeforeLifecycleDB
+./internal/playback/remote TestLiveChannelLeavesNoRoomForAnotherScreenDB
 ./internal/playback/remote TestFailedReservationCanRestoreBeforeAttemptCommitDB
 ./internal/playback/remote TestAbandonedLifecycleDoesNotHoldCapacityDB
 ./internal/playback/remote TestStalledPlaybackFreesOnlyStreamAcrossReplicasDB

@@ -207,7 +207,7 @@ func (r *Registry) attach(obs *Observation, attachment Attachment) {
 				return
 			}
 			t = &transfer{id: key, subject: attachment.Subject, profileID: attachment.ProfileID,
-				mediaFileID: attachment.MediaFileID, route: obs.route, capture: obs.Capture,
+				mediaFileID: attachment.MediaFileID, startedAt: observedAt, route: obs.route, capture: obs.Capture,
 				observations: make(map[string]*Observation),
 				outcomes:     make(map[httpstream.StreamOutcome]int64)}
 			r.transfers[key] = t

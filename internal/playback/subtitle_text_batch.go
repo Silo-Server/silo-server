@@ -87,7 +87,8 @@ func ExtractTextSubtitlesToFiles(ctx context.Context, inputPath string, outputs 
 	if err := cmd.Run(); err != nil {
 		return fmt.Errorf("ffmpeg subtitle batch extraction failed: %w (stderr: %s)", err, truncateStderr(stderr.String()))
 	}
-	return nil
+	_, err := sourceDemuxStopped(ctx, stderr.String(), inputPath)
+	return err
 }
 
 // ExtractTextTracks returns want's rendition from the cache or a fresh
@@ -97,7 +98,8 @@ func ExtractTextSubtitlesToFiles(ctx context.Context, inputPath string, outputs 
 // would otherwise pay that again for every track. A request whose rendition
 // is already being filled waits for that fill instead of starting a second
 // demux. When the batch cannot produce want, want is extracted on its own
-// with single. Either demux runs in a demux slot (admitDemux).
+// with single, unless the batch could not read the whole source, which single
+// would read again. Either demux runs in a demux slot (admitDemux).
 func (c *SubtitleCache) ExtractTextTracks(
 	ctx context.Context,
 	inputPath string,
@@ -142,7 +144,7 @@ func (c *SubtitleCache) ExtractTextTracks(
 		if ctxErr := ctx.Err(); ctxErr != nil {
 			return nil, ctxErr
 		}
-		if errors.Is(err, ErrSubtitleReadsBusy) {
+		if errors.Is(err, ErrSubtitleReadsBusy) || errors.Is(err, errSourceCutOff) {
 			return nil, err
 		}
 		slog.WarnContext(ctx, "subtitle batch extraction failed; extracting the requested track alone",

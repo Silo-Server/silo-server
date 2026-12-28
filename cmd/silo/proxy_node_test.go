@@ -186,6 +186,7 @@ func newProxyNodeCore(t *testing.T, nodeType string) *proxyNodeCore {
 			r.With(server.LimitProxySync).Post("/proxy/sync", server.HandleProxySync)
 			r.With(server.LimitNodePlayback).Post("/proxy/relay-permits", server.HandleProxyRelayPermit)
 			r.With(server.LimitNodePlayback).Post("/proxy/download-budget", server.HandleProxyDownloadBudget)
+			r.With(server.LimitNodePlayback).Post("/proxy/download-transfers", server.HandleProxyDownloadTransfers)
 			r.With(server.LimitNode).Post("/proxy/artifact-missing", server.HandleProxyArtifactMissing)
 		})
 	})
