@@ -130,7 +130,9 @@ func liveTVImageFallbackDir(dir, name, transcodeDir string) string {
 }
 
 // resolveActualPath converts p to an absolute path and resolves symlinks along
-// its deepest existing ancestor, re-appending any non-existent leaf segments.
+// its deepest existing ancestor, re-appending any ordinary non-existent leaf
+// segments. Dangling symlink components are rejected so fallback checks fail
+// closed instead of treating a symlink's missing target as an absent directory.
 func resolveActualPath(p string) (string, error) {
 	abs, err := filepath.Abs(p)
 	if err != nil {
@@ -148,6 +150,11 @@ func resolveActualPath(p string) (string, error) {
 		}
 		if !errors.Is(err, fs.ErrNotExist) {
 			return "", err
+		}
+		if _, lstatErr := os.Lstat(cur); lstatErr == nil { //nolint:gosec // G703: cur is a cleaned operator-configured or os.TempDir path checked for dangling symlinks
+			return "", err
+		} else if !errors.Is(lstatErr, fs.ErrNotExist) {
+			return "", lstatErr
 		}
 		parent := filepath.Dir(cur)
 		if parent == cur {

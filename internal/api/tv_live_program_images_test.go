@@ -216,6 +216,62 @@ func TestLiveTVImageDirs(t *testing.T) {
 			})
 		}
 	})
+
+	t.Run("dangling symlink components reject fallback", func(t *testing.T) {
+		base := t.TempDir()
+		missingTarget := filepath.Join(base, "missing-tmp")
+		danglingTranscode := filepath.Join(base, "dangling-transcode")
+		if err := os.Symlink(missingTarget, danglingTranscode); err != nil {
+			t.Fatal(err)
+		}
+		danglingParent := filepath.Join(base, "dangling-parent")
+		if err := os.Symlink(filepath.Join(base, "missing-parent"), danglingParent); err != nil {
+			t.Fatal(err)
+		}
+		danglingTmp := filepath.Join(base, "dangling-tmp")
+		if err := os.Symlink(filepath.Join(base, "missing-other"), danglingTmp); err != nil {
+			t.Fatal(err)
+		}
+
+		danglingCases := []struct {
+			name         string
+			transcodeDir string
+			tmpDir       string
+		}{
+			{
+				name:         "dangling transcode symlink targeting missing TMPDIR",
+				transcodeDir: danglingTranscode,
+				tmpDir:       missingTarget,
+			},
+			{
+				name:         "dangling intermediate component in transcode dir",
+				transcodeDir: filepath.Join(danglingParent, "transcode-ram"),
+				tmpDir:       tempRoot,
+			},
+			{
+				name:         "dangling TMPDIR symlink",
+				transcodeDir: "/transcode-ram",
+				tmpDir:       danglingTmp,
+			},
+		}
+
+		for _, tc := range danglingCases {
+			t.Run(tc.name, func(t *testing.T) {
+				t.Setenv("TMPDIR", tc.tmpDir)
+				for _, cache := range []struct{ env, name string }{
+					{ChannelLogoDirEnv, "tv-channel-logos"},
+					{ProgramImageDirEnv, "tv-program-images"},
+				} {
+					t.Setenv(cache.env, "")
+					_, gotFallback := resolve(cache.env, cache.name, tc.transcodeDir)
+					if gotFallback != "" {
+						t.Errorf("%s: dangling symlink (%q vs %q) got fallback %q, want empty",
+							cache.name, tc.transcodeDir, tc.tmpDir, gotFallback)
+					}
+				}
+			})
+		}
+	})
 }
 
 // When the transcode directory's parent cannot be written (as with a top-level
@@ -466,6 +522,53 @@ func TestLiveTVImagesFallBackWhenTranscodeParentIsUnwritable(t *testing.T) {
 			if _, err := os.Stat(filepath.Join(transcodeDir, name)); !os.IsNotExist(err) {
 				t.Errorf("cache %q was created inside transcode dir", name)
 			}
+		}
+	})
+
+	t.Run("dangling transcode symlink targeting missing TMPDIR never creates target or caches", func(t *testing.T) {
+		base := t.TempDir()
+		parent := filepath.Join(base, "ro-dangling-parent")
+		if err := os.MkdirAll(parent, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		missingTmp := filepath.Join(base, "missing-tmp")
+		transcodeLink := filepath.Join(parent, "transcode-ram")
+		if err := os.Symlink(missingTmp, transcodeLink); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Chmod(parent, 0o500); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = os.Chmod(parent, 0o700) })
+
+		t.Setenv("TMPDIR", missingTmp)
+		t.Setenv(ChannelLogoDirEnv, "")
+		t.Setenv(ProgramImageDirEnv, "")
+
+		core := &liveTV{}
+		deps := newDeps(t, transcodeLink)
+		if err := buildLiveTVLogos(deps, core); err != nil {
+			t.Fatal(err)
+		}
+		if err := buildLiveTVProgramImages(deps, core); err != nil {
+			t.Fatal(err)
+		}
+		if err := startLiveTVLogos(t.Context(), core); err != nil {
+			t.Fatal(err)
+		}
+		if err := startLiveTVProgramImages(t.Context(), core); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() {
+			_ = closeLiveTVLogos(context.Background(), core)
+			_ = closeLiveTVProgramImages(context.Background(), core)
+		})
+
+		if core.logos != nil || core.programImages != nil {
+			t.Fatalf("dangling transcode symlink must reject fallback, got logos=%v programImages=%v", core.logos != nil, core.programImages != nil)
+		}
+		if _, err := os.Stat(missingTmp); !os.IsNotExist(err) {
+			t.Errorf("missing TMPDIR target %q was created through fallback", missingTmp)
 		}
 	})
 }
