@@ -6,6 +6,7 @@
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { toast } from "sonner";
+import { captureSessionIdentity, isSessionIdentityCurrent } from "@/api/client";
 import { problemFieldDetail, V2ProblemError } from "@/api/v2/request";
 import { t } from "@/i18n";
 import {
@@ -369,8 +370,10 @@ export function useUpdateRequestSettings() {
   const queryClient = useQueryClient();
   return useMutation({
     retry: false,
+    onMutate: captureSessionIdentity,
     mutationFn: putAdminRequestSettingsV2,
-    onSuccess: (saved) => {
+    onSuccess: (saved, _settings, session) => {
+      if (!session || !isSessionIdentityCurrent(session)) return;
       toast.success(t("web.admin.requests.toast.settingsSaved"));
       // The editor adopts the saved record; the cache has to hold it first,
       // or a clean editor would follow the query back to the replaced one.
@@ -382,7 +385,8 @@ export function useUpdateRequestSettings() {
       queryClient.invalidateQueries({ queryKey: sectionKeys.all });
       invalidateRequestSurfaces(queryClient);
     },
-    onError: (err) => {
+    onError: (err, _settings, session) => {
+      if (!session || !isSessionIdentityCurrent(session)) return;
       toast.error(
         err instanceof Error ? err.message : t("web.admin.requests.toast.settingsSaveFailed"),
       );

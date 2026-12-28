@@ -7,12 +7,12 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, renderHook, screen, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { Link, MemoryRouter, Route, Routes } from "react-router";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import listMyRequestsOk from "../../contracts/api/v2/fixtures/list_my_requests_ok.json";
 import listProfilesOk from "../../contracts/api/v2/fixtures/list_profiles_ok.json";
 import requestStatusOk from "../../contracts/api/v2/fixtures/request_status_ok.json";
-import type { Profile, User } from "@/api/types";
+import type { Profile, RequestSettings, User } from "@/api/types";
 import { listMyMediaRequestsV2 } from "@/api/v2/requests";
 import type { useAuth } from "@/hooks/useAuth";
 
@@ -36,21 +36,33 @@ vi.mock("@/hooks/useAuth", () => ({
 
 vi.mock("@/api/v2/request", async () => ({
   ...(await vi.importActual<typeof import("@/api/v2/request")>("@/api/v2/request")),
-  v2: (operation: string, options?: { query?: { cursor?: string } }) => {
+  v2: (
+    operation: string,
+    options?: { query?: { cursor?: string }; onResponse?: (response: Response) => void },
+  ) => {
     mocks.called(operation);
     if (operation === "GET /api/v2/requests/status") mocks.statusReads++;
-    return operation === "GET /api/v2/requests/mine" && mocks.minePage
-      ? Promise.resolve(mocks.minePage(options?.query?.cursor))
-      : (mocks.answers[operation] ?? new Promise(() => {}));
+    const answer =
+      operation === "GET /api/v2/requests/mine" && mocks.minePage
+        ? Promise.resolve(mocks.minePage(options?.query?.cursor))
+        : (mocks.answers[operation] ?? new Promise(() => {}));
+    if (!options?.onResponse) return answer;
+    return answer.then((body) => {
+      options.onResponse?.(new Response(null, { headers: { ETag: '"saved-settings"' } }));
+      return body;
+    });
   },
 }));
 
 import { RequireRequestsEnabled } from "@/App";
+import { ProfileEditorDialog } from "@/components/profiles/ProfileEditorDialog";
 import { invalidateAccessDependentState } from "@/components/realtimeCatalogInvalidation";
 import { setAccessToken, setProfileId } from "@/api/client";
+import { useUpdateRequestSettings } from "@/hooks/queries/admin/requests";
 import { useUpdateAdminUserProfile } from "@/hooks/queries/admin/userProfiles";
-import { profileKeys, requestKeys } from "@/hooks/queries/keys";
+import { adminKeys, profileKeys, requestKeys } from "@/hooks/queries/keys";
 import { useProfiles, useUpdateProfile } from "@/hooks/queries/profiles";
+import { useRequestFeatureStatus } from "@/hooks/queries/useRequests";
 import { useCanRequest, useRequestsEntryShown } from "@/hooks/useCanRequest";
 import { personId } from "@/lib/pageOwner";
 import Requests from "@/pages/Requests";
@@ -211,6 +223,8 @@ describe("Requests while access is checked", () => {
     await screen.findByText("Requests entry");
     visit.unmount();
   });
+
+  afterEach(() => vi.unstubAllGlobals());
 
   it("keeps the entry in place, and opens the page only once access is confirmed", async () => {
     const status = hold(STATUS);
@@ -513,6 +527,105 @@ describe("Requests while access is checked", () => {
     await act(async () => previousSave.answer(household(false).items[0]));
     await waitFor(() => expect(mutation.result.current.isSuccess).toBe(true));
     expect(profiles.result.current.data).toEqual([expect.objectContaining({ id: "p-2" })]);
+  });
+
+  it.each([
+    ["the same session", false],
+    ["a replacement session", true],
+  ])("scopes a request settings save to %s", async (_, replaced) => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const wrapper = ({ children }: { children: ReactNode }) => (
+      <QueryClientProvider client={client}>{children}</QueryClientProvider>
+    );
+    const settings: RequestSettings = {
+      etag: '"initial-settings"',
+      requests_enabled: false,
+      global_max_requests: 10,
+      global_window_days: 30,
+      global_auto_approval_enabled: false,
+      force_dual_quality: false,
+      updated_at: "",
+    };
+    const operation = "PUT /api/v2/admin/request-settings";
+    const save = hold(operation);
+    const mutation = renderHook(useUpdateRequestSettings, { wrapper });
+    act(() => mutation.result.current.mutate(settings));
+    await waitFor(() => expect(mocks.called).toHaveBeenCalledWith(operation));
+
+    if (replaced) {
+      setAccessToken("synthetic-next-account");
+      setProfileId("p-2");
+      mocks.auth = person(2, "p-2");
+      mutation.rerender();
+    }
+    const readsBefore = mocks.statusReads;
+    const pending = hold(STATUS);
+    const status = renderHook(useRequestFeatureStatus, { wrapper });
+    await waitFor(() => expect(mocks.statusReads).toBe(readsBefore + 1));
+
+    const refresh = hold(STATUS);
+    if (replaced) refresh.fail();
+    await act(async () => save.answer(settings));
+    await waitFor(() => expect(mutation.result.current.isSuccess).toBe(true));
+    await act(async () => pending.answer(allowed));
+    if (replaced) {
+      await waitFor(() => expect(status.result.current.data?.requests_enabled).toBe(true));
+      expect(client.getQueryData(adminKeys.requestSettings())).toBeUndefined();
+      expect(mocks.statusReads).toBe(readsBefore + 1);
+    } else {
+      await waitFor(() => expect(mocks.statusReads).toBe(readsBefore + 2));
+      expect(client.getQueryData(adminKeys.requestSettings())).toMatchObject({
+        requests_enabled: false,
+      });
+      await act(async () => refresh.answer(off));
+      await waitFor(() => expect(status.result.current.data?.requests_enabled).toBe(false));
+    }
+  });
+
+  it.each([
+    ["the same session", false],
+    ["a replacement session", true],
+  ])("scopes a profile editor completion to %s", async (_, replaced) => {
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        observe() {}
+        unobserve() {}
+        disconnect() {}
+      },
+    );
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const onSaveSuccess = vi.fn();
+    const onOpenChange = vi.fn();
+    const operation = "PATCH /api/v2/profiles/{id}";
+    const save = hold(operation);
+    render(
+      <QueryClientProvider client={client}>
+        <ProfileEditorDialog
+          open
+          profile={person(1, "p-1").profile}
+          libraries={[]}
+          onSaveSuccess={onSaveSuccess}
+          onOpenChange={onOpenChange}
+        />
+      </QueryClientProvider>,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Save profile" }));
+    await waitFor(() => expect(mocks.called).toHaveBeenCalledWith(operation));
+
+    if (replaced) setAccessToken("synthetic-next-account");
+    await act(async () => save.answer(household(true).items[0]));
+    await waitFor(() => expect(client.isMutating()).toBe(0));
+    if (replaced) {
+      expect(onSaveSuccess).not.toHaveBeenCalled();
+      expect(onOpenChange).not.toHaveBeenCalledWith(false);
+    } else {
+      expect(onSaveSuccess).toHaveBeenCalledWith(expect.objectContaining({ id: "p-1" }), {
+        mode: "edit",
+        pin: "",
+      });
+      expect(onOpenChange).toHaveBeenCalledWith(false);
+    }
   });
 
   it("ignores an initial household response that predates an unblock", async () => {

@@ -16,7 +16,7 @@ import { useDeleteProfile, useProfiles } from "@/hooks/queries/profiles";
 import { ProfileEditorDialog } from "@/components/profiles/ProfileEditorDialog";
 import { ProfilePinDialog } from "@/components/profiles/ProfilePinDialog";
 import { pinLockoutMessage } from "@/components/profiles/pinLockout";
-import { getProfileToken } from "@/api/client";
+import { captureSessionIdentity, getProfileToken, isSessionIdentityCurrent } from "@/api/client";
 import {
   buildProfileAccessSummary,
   canAddProfile,
@@ -278,13 +278,16 @@ export default function ProfilesSettings() {
 
           const currentToken = getProfileToken() ?? undefined;
           if (!currentToken && context.pin !== "" && savedProfile.has_pin) {
+            const session = captureSessionIdentity();
             try {
               const response = await verifyProfilePin(savedProfile.id, context.pin);
+              if (!isSessionIdentityCurrent(session)) return;
               if (response.valid && response.profile_token) {
                 selectProfile(savedProfile, response.profile_token);
                 return;
               }
             } catch (err) {
+              if (!isSessionIdentityCurrent(session)) return;
               const lockout = pinLockoutMessage(err);
               toast.error(
                 lockout
