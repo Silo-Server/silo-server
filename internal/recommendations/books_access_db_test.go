@@ -218,7 +218,7 @@ func TestTasteRestsOnNoHiddenEditionDB(t *testing.T) {
 		if err := engine.WithScopeResolver(oneScope(filter.AllowedLibraryIDs)).RefreshTasteProfile(ctx, shelf.UserID, shelf.ProfileID); err != nil {
 			t.Fatal(err)
 		}
-		summary, err := engine.GetTasteProfileSummary(ctx, shelf.UserID, shelf.ProfileID)
+		summary, err := engine.GetTasteProfileSummary(ctx, shelf.UserID, shelf.ProfileID, filter)
 		if err != nil {
 			t.Fatal(err)
 		}
