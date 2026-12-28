@@ -240,7 +240,7 @@ function buildSettingsHealth(input: SettingsHealthInput): SettingsHealthItem[] {
         : meiliHealthy && !searchDegraded
           ? "ok"
           : "warn"
-      : meiliConfigured
+      : meiliConfigured || searchDegraded
         ? "warn"
         : "info";
 
@@ -322,7 +322,9 @@ function buildSettingsHealth(input: SettingsHealthInput): SettingsHealthItem[] {
                 : t("web.admin.settings.health.search.meiliUnreachable")
           : meiliConfigured
             ? t("web.admin.settings.health.search.meiliInactive")
-            : t("web.admin.settings.health.search.meiliNotConnected"),
+            : searchDegraded
+              ? (input.search?.degraded_reason ?? t("web.admin.settings.health.search.degraded"))
+              : t("web.admin.settings.health.search.meiliNotConnected"),
       action: tileAction(searchState, "search"),
     },
     {

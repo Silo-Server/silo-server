@@ -1680,6 +1680,21 @@ func (h *AdminHandler) checkBackupDestination(changed, before, after map[string]
 	return nil
 }
 
+// checkSearchProvider refuses a save of the search engine or the Meilisearch
+// URL that leaves Meilisearch selected without a URL, which would keep search
+// on Postgres. It is not one of the config package's cross-field checks,
+// because those also run on the environment's values at startup, where this
+// combination must not stop the server; the search status reports it instead.
+func checkSearchProvider(changed, after map[string]string) error {
+	_, provider := changed[catalog.SearchSettingProvider]
+	_, url := changed[catalog.SearchSettingMeilisearchURL]
+	if (!provider && !url) || after[catalog.SearchSettingProvider] != catalog.SearchProviderMeilisearch ||
+		strings.TrimSpace(after[catalog.SearchSettingMeilisearchURL]) != "" {
+		return nil
+	}
+	return &APIError{Status: http.StatusBadRequest, Code: adminInvalidSettingsCode, Message: "Meilisearch needs a URL. Enter one, or use Postgres as the search engine"}
+}
+
 func (h *AdminHandler) beforeServerSettingCommit(ctx context.Context, tx pgx.Tx, key, value string) error {
 	if h.BeforeServerSettingCommit == nil {
 		return nil
@@ -1904,6 +1919,10 @@ func (h *AdminHandler) applyAdminSettings(ctx context.Context, tx pgx.Tx, prepar
 				return nil, err
 			}
 			if err := h.checkBackupDestination(normalized, before, after); err != nil {
+				preconditionErr = err
+				return nil, err
+			}
+			if err := checkSearchProvider(normalized, after); err != nil {
 				preconditionErr = err
 				return nil, err
 			}
@@ -2307,6 +2326,10 @@ func (h *AdminHandler) updateAdminSetting(ctx context.Context, tx pgx.Tx, key, v
 				return nil, err
 			}
 			if err := h.checkBackupDestination(change, before, after); err != nil {
+				preconditionErr = err
+				return nil, err
+			}
+			if err := checkSearchProvider(change, after); err != nil {
 				preconditionErr = err
 				return nil, err
 			}

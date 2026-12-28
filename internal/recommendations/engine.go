@@ -143,9 +143,9 @@ func (e *Engine) ApplyEmbeddingCredential(cfg config.RecommendationsConfig) {
 	e.embKeys.SetCredential(cfg.EmbeddingProviderID, cfg.EmbeddingAuthToken)
 }
 
-// embeddingConfigured reports whether an embedding provider and model are
+// EmbeddingConfigured reports whether an embedding provider and model are
 // chosen. Without them every embedding run would fail at the first request.
-func (e *Engine) embeddingConfigured() bool {
+func (e *Engine) EmbeddingConfigured() bool {
 	return strings.TrimSpace(e.cfg.EmbeddingBaseURL) != "" && strings.TrimSpace(e.cfg.EmbeddingModel) != ""
 }
 

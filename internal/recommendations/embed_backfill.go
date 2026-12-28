@@ -110,7 +110,7 @@ var ErrNoEmbeddingProvider = errors.New("no embedding provider is chosen; choose
 // storing vectors once held's session has closed: another server's run or an
 // embeddings reset may hold the lock by then.
 func (e *Engine) embed(ctx context.Context, held clusterLock, includeTextStale bool) (EmbedCounts, error) {
-	if !e.embeddingConfigured() {
+	if !e.EmbeddingConfigured() {
 		return EmbedCounts{}, ErrNoEmbeddingProvider
 	}
 	b := e.newBackfill()
@@ -124,7 +124,7 @@ func (e *Engine) embed(ctx context.Context, held clusterLock, includeTextStale b
 func (e *Engine) NeedsEmbedding(ctx context.Context) (bool, error) {
 	// With nothing to embed with, the catch-up stays idle rather than
 	// failing every few minutes; the nightly run reports the missing provider.
-	if !e.embeddingConfigured() {
+	if !e.EmbeddingConfigured() {
 		return false, nil
 	}
 	model := e.cfg.EmbeddingModel
