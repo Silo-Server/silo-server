@@ -388,7 +388,14 @@ func appendItemAccess(alias, libraryKey string, access catalog.AccessFilter, con
 // library's files instead of testing every movie or episode on the server.
 // Otherwise it is a probe per item.
 func playableFile(key, fileKey string, libraryID int, sampled bool, access catalog.AccessFilter, args *[]any) string {
-	conditions := []string{"mf.missing_since IS NULL", catalog.FileInEnabledLibrarySQL("mf")}
+	var requested []int
+	if libraryID > 0 {
+		requested = []int{libraryID}
+	}
+	conditions := []string{"mf.missing_since IS NULL", catalog.FileInEnabledScopeSQL("mf", access, requested, func(value any) int {
+		*args = append(*args, value)
+		return len(*args)
+	})}
 	if libraryID > 0 {
 		conditions = append(conditions, catalog.FileInLibrariesSQL("mf", "ARRAY["+bind(args, libraryID)+"]::int[]"))
 	}

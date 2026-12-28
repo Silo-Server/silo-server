@@ -3,6 +3,7 @@ package scanner
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 	"time"
 )
@@ -103,5 +104,37 @@ func TestEbookMoveLeavesFilesUnderEmptyNestedMountDB(t *testing.T) {
 				t.Fatalf("cataloged files with expected missing state = %d, want 2", n)
 			}
 		})
+	}
+}
+
+// An ebook moved out of a nested library's folder is no longer that library's to
+// open. A library that still contains it keeps it.
+func TestEbookMoveOutOfSharingLibraryDB(t *testing.T) {
+	pool := newScannerTestPool(t)
+	c := newHeldEbookCase(t, pool, filepath.Join("Kids", "book.epub"))
+	root := c.folder.Paths[0]
+	sharing := func(path string) int {
+		id := seedDeadRootTestFolder(t, pool, "ebooks", "ebook-sharing-"+path)
+		if _, err := pool.Exec(t.Context(), `INSERT INTO media_folder_paths (media_folder_id, path) VALUES ($1, $2)`, id, path); err != nil {
+			t.Fatal(err)
+		}
+		return id
+	}
+	kids, all := sharing(filepath.Join(root, "Kids")), sharing(root)
+	_, fileID := c.seedReaderState(t)
+	if _, err := pool.Exec(t.Context(), `UPDATE media_files SET shared_library_ids = $2 WHERE id = $1`, fileID, []int{kids, all}); err != nil {
+		t.Fatal(err)
+	}
+	moved := filepath.Join(root, "Adult.epub")
+	if err := os.Rename(c.book, moved); err != nil {
+		t.Fatal(err)
+	}
+	c.scanFile(t, moved)
+	var shared []int
+	if err := pool.QueryRow(t.Context(), `SELECT shared_library_ids FROM media_files WHERE id = $1 AND file_path = $2`, fileID, moved).Scan(&shared); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(shared, []int{all}) {
+		t.Errorf("moved ebook is shared with %v, want only %d", shared, all)
 	}
 }

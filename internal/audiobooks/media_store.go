@@ -479,6 +479,17 @@ func absFolderScope(col string, libraryID int64, access catalog.AccessFilter, ne
 		` AND NOT (` + col + ` = ANY(COALESCE(` + nextArg(access.DisabledLibraryIDs) + `::int[], '{}')))`
 }
 
+// absFileScope is absFolderScope for a media_files alias, whose file can belong
+// to several overlapping libraries.
+func absFileScope(alias string, libraryID int64, access catalog.AccessFilter, nextArg func(any) string) string {
+	if libraryID != 0 {
+		return catalog.FileInLibrariesSQL(alias, `ARRAY[`+nextArg(int(libraryID))+`]::int[]`)
+	}
+	allowed := nextArg(access.AllowedLibraryIDs) + `::int[]`
+	return `(` + allowed + ` IS NULL OR ` + catalog.FileInLibrariesSQL(alias, allowed) + `)` +
+		` AND NOT (` + alias + `.media_folder_id = ANY(COALESCE(` + nextArg(access.DisabledLibraryIDs) + `::int[], '{}')))`
+}
+
 // audiobookItemsOrder renders the ORDER BY (and any join it needs) for an ABS
 // sort key, following libraryItemsBookFilters.getOrder. Keys ABS runs on
 // SQLite sort NULL first ascending and last descending, as SQLite does. A
@@ -521,7 +532,7 @@ func audiobookItemsOrder(q abs.ItemsQuery, collapse bool, libraryID int64, viewe
 			agg = "MIN"
 		}
 		join += ` LEFT JOIN (SELECT mf_time.content_id, ` + agg + `(mf_time.file_modified_at) AS file_time FROM media_files mf_time
-			WHERE mf_time.missing_since IS NULL AND ` + absFolderScope("mf_time.media_folder_id", libraryID, access, nextArg) + `
+			WHERE mf_time.missing_since IS NULL AND ` + absFileScope("mf_time", libraryID, access, nextArg) + `
 			GROUP BY mf_time.content_id) time_sort ON time_sort.content_id = mi.content_id`
 		keys = append(keys, `time_sort.file_time `+dir+` `+nulls)
 	case abs.SortAddedAt:
@@ -537,7 +548,7 @@ func audiobookItemsOrder(q abs.ItemsQuery, collapse bool, libraryID int64, viewe
 	case abs.SortSize:
 		// Every book's active file sizes, summed once and hash-joined.
 		join += ` LEFT JOIN (SELECT mf_sort.content_id, SUM(mf_sort.file_size) AS size FROM media_files mf_sort
-			WHERE mf_sort.missing_since IS NULL AND ` + absFolderScope("mf_sort.media_folder_id", libraryID, access, nextArg) + `
+			WHERE mf_sort.missing_since IS NULL AND ` + absFileScope("mf_sort", libraryID, access, nextArg) + `
 			GROUP BY mf_sort.content_id) sz_sort ON sz_sort.content_id = mi.content_id`
 		keys = append(keys, `COALESCE(sz_sort.size, 0) `+dir)
 	case abs.SortDuration:

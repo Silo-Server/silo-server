@@ -4139,6 +4139,7 @@ func (r *FileRepository) UpdateEpisodeLink(ctx context.Context, fileID int, file
 		FROM updated`+catalog.JoinFileLibrariesSQL("updated")+`
 		WHERE episode_id IS NOT NULL
 		  AND missing_since IS NULL
+		ORDER BY lib.id
 		ON CONFLICT (episode_id, media_folder_id) DO NOTHING
 	`, episodeID, seasonNum, episodeNum, fileID); err != nil {
 		return fmt.Errorf("updating episode link: %w", err)
@@ -4225,6 +4226,7 @@ func (r *FileRepository) BulkLinkEpisodesBySeries(ctx context.Context, seriesCon
 			       (array_agg(updated.first_seen_scan_run_id ORDER BY updated.created_at ASC, updated.id ASC))[1]
 			FROM updated`+catalog.JoinFileLibrariesSQL("updated")+`
 			GROUP BY updated.episode_id, lib.id
+			ORDER BY updated.episode_id, lib.id
 			ON CONFLICT (episode_id, media_folder_id) DO NOTHING
 			RETURNING episode_id
 		)

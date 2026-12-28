@@ -2774,15 +2774,7 @@ func (s *Scanner) syncPresentStateOnce(ctx context.Context, folderID int, scope 
 			sql: `
 		INSERT INTO media_item_libraries (content_id, media_folder_id, first_seen_at)
 		SELECT DISTINCT mf.content_id, mf.library_id, NOW()
-		FROM (
-			SELECT content_id, media_folder_id AS library_id, media_folder_id, file_path, missing_since
-			FROM media_files
-			UNION ALL
-			SELECT shared.content_id, lib.id, shared.media_folder_id, shared.file_path, shared.missing_since
-			FROM media_files shared
-			JOIN media_folders lib ON lib.id = ANY(shared.shared_library_ids)
-			WHERE shared.shared_library_ids <> '{}'
-		) mf
+		FROM ` + catalog.FilesByLibrarySQL + ` mf
 		JOIN media_items mi ON mi.content_id = mf.content_id
 		WHERE mf.media_folder_id = $1` + filePredicate + `
 		  AND mf.missing_since IS NULL

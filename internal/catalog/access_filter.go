@@ -537,8 +537,36 @@ func JoinFileLibrariesSQL(alias string) string {
 		JOIN media_folders lib ON ` + FileInLibrarySQL(alias, "lib.id")
 }
 
+// FilesByLibrarySQL is media_files with a library_id column: one row for the
+// library that owns a file and one for each that shares it. Unlike
+// JoinFileLibrariesSQL it reads only the shared files twice, which suits a
+// statement over a whole library. Use it as a FROM item with an alias.
+const FilesByLibrarySQL = `(
+			SELECT owned.*, owned.media_folder_id AS library_id FROM media_files owned
+			UNION ALL
+			SELECT shared.*, lib.id::int FROM media_files shared
+			JOIN media_folders lib ON lib.id = ANY(shared.shared_library_ids)
+			WHERE shared.shared_library_ids <> '{}'
+		)`
+
 // enabledLibrariesSQL is the int[] of enabled libraries, read once per query.
 const enabledLibrariesSQL = "ARRAY(SELECT id::int FROM media_folders WHERE enabled)"
+
+// FileInEnabledScopeSQL holds when one library that the media_files alias
+// belongs to is enabled and in the filter's scope for the requested libraries
+// (AccessFilter.LibraryScope). Checking the two apart would let a library that
+// is off lend a shared file to its viewers because the other one is on. bind
+// records a value and returns its placeholder position.
+func FileInEnabledScopeSQL(alias string, filter AccessFilter, requested []int, bind func(any) int) string {
+	ids, none := filter.LibraryScope(requested)
+	if none {
+		return matchNothingSQL
+	}
+	if ids == nil {
+		return FileInEnabledLibrarySQL(alias)
+	}
+	return FileInLibrariesSQL(alias, fmt.Sprintf("ARRAY(SELECT id::int FROM media_folders WHERE enabled AND id = ANY($%d::int[]))", bind(ids)))
+}
 
 // FileInEnabledLibrarySQL holds when the media_files alias belongs to an
 // enabled library.

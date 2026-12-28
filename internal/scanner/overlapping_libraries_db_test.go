@@ -99,13 +99,9 @@ func TestOverlappingLibrariesKeepSharedFilesPlayableDB(t *testing.T) {
 				}
 				return ids
 			}
-			kidsPlays := func(path, id string) bool {
+			access := catalog.AccessFilter{AllowedLibraryIDs: []int{kids.ID}}
+			kidsTargets := func(id string) map[string]string {
 				t.Helper()
-				access := catalog.AccessFilter{AllowedLibraryIDs: []int{kids.ID}}
-				file, err := repo.GetByPath(ctx, path)
-				if err != nil {
-					t.Fatal(err)
-				}
 				targets, err := catalog.NewPlayableTargetResolver(pool).Resolve(ctx, catalog.PlayableTargetQuery{
 					UserID: 1, ProfileID: "overlap", Access: access,
 					Items: []catalog.PlayableTargetInput{{ContentID: id, Type: tc.itemType}},
@@ -113,6 +109,15 @@ func TestOverlappingLibrariesKeepSharedFilesPlayableDB(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
+				return targets
+			}
+			kidsPlays := func(path, id string) bool {
+				t.Helper()
+				file, err := repo.GetByPath(ctx, path)
+				if err != nil {
+					t.Fatal(err)
+				}
+				targets := kidsTargets(id)
 				allowed := catalog.FileAllowedByAccess(file, access)
 				if allowed != (len(targets) == 1) {
 					t.Fatalf("file allowed = %v, but playable targets = %v", allowed, targets)
@@ -147,6 +152,44 @@ func TestOverlappingLibrariesKeepSharedFilesPlayableDB(t *testing.T) {
 			if listedInKids(other) {
 				t.Error("after a match in the parent: Kids lists a title outside its folder")
 			}
+			// Lost memberships come back in both libraries from the parent alone.
+			for name, repair := range map[string]func() error{
+				"scan": func() error { _, err := scanner.ScanFolder(ctx, parent); return err },
+				"reconcile": func() error {
+					_, err := catalog.NewEpisodeLibraryRepository(pool).ReconcileFolderMembership(ctx, parent.ID)
+					return err
+				},
+			} {
+				if name == "reconcile" && tc.itemType == "movie" {
+					continue
+				}
+				if _, err := pool.Exec(ctx, `DELETE FROM episode_libraries WHERE episode_id = $1 || '-e1'`, shared); err != nil {
+					t.Fatal(err)
+				}
+				if name == "scan" {
+					if _, err := pool.Exec(ctx, `DELETE FROM media_item_libraries WHERE content_id = $1`, shared); err != nil {
+						t.Fatal(err)
+					}
+				}
+				if err := repair(); err != nil {
+					t.Fatal(err)
+				}
+				if !listedInKids(shared) {
+					t.Errorf("%s of the parent did not restore the shared title in Kids", name)
+				}
+			}
+			// Kids is switched off. The parent being on must not stand in for it.
+			setKids := func(enabled bool) {
+				t.Helper()
+				if _, err := pool.Exec(ctx, `UPDATE media_folders SET enabled = $2 WHERE id = $1`, kids.ID, enabled); err != nil {
+					t.Fatal(err)
+				}
+			}
+			setKids(false)
+			if got := kidsTargets(shared); len(got) != 0 {
+				t.Errorf("Kids is off, but its viewer can play %v", got)
+			}
+			setKids(true)
 			for _, last := range []*models.MediaFolder{kids, parent, kids, parent} {
 				scan(last)
 				if !kidsPlays(sharedPath, shared) || !listedInKids(shared) {
