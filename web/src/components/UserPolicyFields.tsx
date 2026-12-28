@@ -692,7 +692,11 @@ export function PolicyLimitFields({
             })
           }
         >
-          <SelectTrigger id={qualityId} className="w-full">
+          <SelectTrigger
+            id={qualityId}
+            aria-describedby={qualityValue === "standard" ? `${qualityId}-hint` : undefined}
+            className="w-full"
+          >
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
@@ -718,7 +722,7 @@ export function PolicyLimitFields({
             : PLAYBACK_QUALITY_OPTIONS.find((option) => option.value === qualityValue)?.description}
         </p>
         {qualityValue === "standard" ? (
-          <p className="text-muted-foreground text-xs">
+          <p id={`${qualityId}-hint`} className="text-muted-foreground text-xs">
             {t("web.profiles.helpers.quality.standardHint")}
           </p>
         ) : null}
