@@ -109,6 +109,8 @@ const (
 	PlayerSeekCacheEnabled = "player.seek_cache_enabled"
 	// Default sleep timer
 	PlayerSleepTimerDefaultMinutes = "player.sleep_timer_default_minutes"
+	// Subtitle place
+	PlayerSubtitlePlace = "player.subtitle_place"
 	// Subtitle sync offset
 	PlayerSubtitleSyncMs = "player.subtitle_sync_ms"
 	// Video sizing
@@ -229,6 +231,7 @@ var Remote = []string{
 	PlayerPlaybackSpeed,
 	PlayerSeekCacheEnabled,
 	PlayerSleepTimerDefaultMinutes,
+	PlayerSubtitlePlace,
 	PlayerSubtitleSyncMs,
 	PlayerVideoGravity,
 	PlayerVideoSkipBackSeconds,

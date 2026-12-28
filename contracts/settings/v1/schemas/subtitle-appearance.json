@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://silo-server.dev/contracts/settings/v1/schemas/subtitle-appearance.json",
   "title": "Subtitle appearance",
-  "description": "Rendering appearance for subtitle tracks. Shared by the web, Apple and Android players; where they disagree the wider vocabulary wins, because a value a shipped client can already produce must stay storable. A stored value is a sparse override: every property is optional, and a consumer merges what is present over this definition's default_value, which is complete except for positionY (its absence is itself the default: position decides the height). Requiring every property would invalidate the partial objects the current API already stores and round-trips, so the migration would have to quarantine real user preferences. Resolution across scopes is unchanged and still first-wins — a device override replaces the profile's object rather than merging with it — because a device override means \"draw subtitles this way on this screen\", not \"amend the profile\".",
+  "description": "Rendering appearance for subtitle tracks. Shared by the web, Apple and Android players; where they disagree the wider vocabulary wins, because a value a shipped client can already produce must stay storable. A stored value is a sparse override: every property is optional, and a consumer merges what is present over this definition's default_value, which is complete. Requiring all ten would invalidate the partial objects the current API already stores and round-trips, so the migration would have to quarantine real user preferences. Resolution across scopes is unchanged and still first-wins — a device override replaces the profile's object rather than merging with it — because a device override means \"draw subtitles this way on this screen\", not \"amend the profile\".",
   "type": "object",
   "additionalProperties": false,
   "minProperties": 1,
@@ -37,21 +37,8 @@
     "textOutline": { "type": "boolean" },
     "textOutlineColor": { "$ref": "#/$defs/hexColor" },
     "position": {
-      "description": "The preset place of text subtitles. It decides the height while positionY is absent. Moving subtitles freely leaves it alone, so older clients keep drawing them where they were; resetting the place writes bottom.",
       "type": "string",
       "enum": ["bottom", "lower-third", "top"]
-    },
-    "positionX": {
-      "description": "Horizontal shift of the text's centre, in percent of the player's width. Positive is right. Physical, so it is not mirrored in right-to-left interfaces. Absent means 0.",
-      "type": "integer",
-      "minimum": -20,
-      "maximum": 20
-    },
-    "positionY": {
-      "description": "Height of the text inside the safe player area: 0 is the lowest place the whole text fits, 100 the highest. Absent means position decides. It is absent from the default value on purpose, because no number reproduces every client's legacy place.",
-      "type": "integer",
-      "minimum": 0,
-      "maximum": 100
     }
   },
   "$defs": {

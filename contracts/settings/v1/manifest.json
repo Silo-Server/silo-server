@@ -502,14 +502,13 @@
         "textOpacity": 100,
         "textOutline": false,
         "textOutlineColor": "#000000",
-        "position": "bottom",
-        "positionX": 0
+        "position": "bottom"
       },
       "category": "playback",
       "label": "Subtitle appearance",
       "description": "How subtitles are drawn during playback.",
       "recommended_control": "panel",
-      "notes": "Renamed from the unprefixed legacy key \"subtitle_appearance\". Every other canonical key carries a domain prefix, and preserving accidental key names is an explicit non-goal of the design. The rename touches three URL paths in internal/api/router.go, the admin device-settings routes, and the key constant in every client, so it cannot land without them. Migration copies the account-level legacy fallback to every existing profile and leaves device overrides unchanged, rewriting the key on each row. Revision 6 changes the fallback background from shadow to a 75% opaque box, matching the previous intended web default and the current Apple fallback. Connected clients receive the complete effective default from the server; clients should adopt revision 6 so their local and sparse-object decoding fallbacks match it. Stored profile and device overrides remain authoritative. Revision 14 adds the optional textOpacity property (1-100, default 100) controlling the opacity of the subtitle text itself, independent of backgroundOpacity; a value stored without it resolves to fully opaque text, matching pre-14 rendering. Revision 40 adds the optional positionX (-20 to 20, default 0) and positionY (0 to 100) properties, which move text subtitles freely. positionY has no default on purpose: while it is absent, position decides the height as before. A move never changes position, so older clients keep the place they had, and resetting the place writes position bottom and removes both properties. A server below revision 40 rejects a value that contains either property, so a client offers the controls and writes the properties only when manifest_revision is at least 40. An older client that rewrites the object may drop them. No stored value is migrated."
+      "notes": "Renamed from the unprefixed legacy key \"subtitle_appearance\". Every other canonical key carries a domain prefix, and preserving accidental key names is an explicit non-goal of the design. The rename touches three URL paths in internal/api/router.go, the admin device-settings routes, and the key constant in every client, so it cannot land without them. Migration copies the account-level legacy fallback to every existing profile and leaves device overrides unchanged, rewriting the key on each row. Revision 6 changes the fallback background from shadow to a 75% opaque box, matching the previous intended web default and the current Apple fallback. Connected clients receive the complete effective default from the server; clients should adopt revision 6 so their local and sparse-object decoding fallbacks match it. Stored profile and device overrides remain authoritative. Revision 14 adds the optional textOpacity property (1-100, default 100) controlling the opacity of the subtitle text itself, independent of backgroundOpacity; a value stored without it resolves to fully opaque text, matching pre-14 rendering."
     },
     {
       "key": "playback.subtitle_brightness",
@@ -966,6 +965,21 @@
       "description": "Shift subtitles earlier or later for this profile. A device can keep its own offset.",
       "recommended_control": "slider",
       "notes": "Revision 19 adds the profile scope, so the offset follows the profile to every device like the other subtitle display settings, and adds the web client. A device value still wins on that device. Clients write the profile scope only when the server reports manifest revision 19 or later; older servers reject it."
+    },
+    {
+      "key": "player.subtitle_place",
+      "introduced_in": 40,
+      "persistence": "remote",
+      "allowed_scopes": ["profile_device"],
+      "resolution_order": ["profile_device", "default"],
+      "value_schema": { "type": "object", "schema_ref": "subtitle-place.json", "nullable": true },
+      "default_value": null,
+      "platforms": ["web", "ios", "tvos", "macos", "android", "android_tv"],
+      "category": "player",
+      "label": "Subtitle place",
+      "description": "Where subtitles were moved to on this device.",
+      "recommended_control": "panel",
+      "notes": "Revision 40 adds the place someone moved subtitles to on one device. No row and null both mean not moved: the position in playback.subtitle_appearance then decides, as it does in clients that predate this key. Moving writes only this key, and resetting deletes the row; clients never write null. Choosing a preset writes the appearance and deletes the row in one batch. Kept apart from playback.subtitle_appearance so a move stays on the screen it was made for and older clients that rewrite the appearance cannot drop it. Clients neither read nor write the key below manifest revision 40."
     },
     {
       "key": "player.video_gravity",

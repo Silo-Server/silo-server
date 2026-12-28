@@ -833,55 +833,6 @@
       ]
     },
     {
-      "name": "subtitle_free_position_is_returned_sparse",
-      "description": "From revision 40 a stored free position answers exactly as stored. The server adds neither the default positionX nor a positionY to a sparse object.",
-      "keys": ["playback.subtitle_appearance"],
-      "context": { "profile_id": "p1", "device_id": "d1" },
-      "stored": [
-        {
-          "key": "playback.subtitle_appearance",
-          "scope": "profile",
-          "profile_id": "p1",
-          "value": { "position": "bottom", "positionY": 27 }
-        }
-      ],
-      "expected": [
-        {
-          "key": "playback.subtitle_appearance",
-          "value": { "position": "bottom", "positionY": 27 },
-          "source": "profile"
-        }
-      ]
-    },
-    {
-      "name": "subtitle_free_position_device_override_replaces_profile",
-      "description": "A device row replaces the profile's object, so a device style without a free position keeps its own legacy place instead of inheriting the profile's coordinates.",
-      "keys": ["playback.subtitle_appearance"],
-      "context": { "profile_id": "p1", "device_id": "d1" },
-      "stored": [
-        {
-          "key": "playback.subtitle_appearance",
-          "scope": "profile",
-          "profile_id": "p1",
-          "value": { "position": "top", "positionX": -12, "positionY": 80 }
-        },
-        {
-          "key": "playback.subtitle_appearance",
-          "scope": "profile_device",
-          "profile_id": "p1",
-          "device_id": "d1",
-          "value": { "fontSize": "xxlarge", "position": "bottom" }
-        }
-      ],
-      "expected": [
-        {
-          "key": "playback.subtitle_appearance",
-          "value": { "fontSize": "xxlarge", "position": "bottom" },
-          "source": "profile_device"
-        }
-      ]
-    },
-    {
       "name": "intro_skip_mode_defaults_to_ask",
       "description": "A profile that has never chosen an intro behaviour gets the contract default, which is the same prompt the old auto_skip_intro=false produced.",
       "keys": ["playback.intro_skip_mode"],
@@ -942,8 +893,7 @@
             "backgroundOpacity": 75,
             "textOutline": false,
             "textOutlineColor": "#000000",
-            "position": "bottom",
-            "positionX": 0
+            "position": "bottom"
           },
           "source": "default"
         }
@@ -1381,6 +1331,42 @@
         {"key": "playback.cellular_preferred_quality", "value": "auto", "source": "default"},
         {"key": "playback.cellular_max_bitrate_kbps", "value": 10000, "source": "default"}
       ]
+    },
+    {
+      "name": "subtitle_place_stays_on_its_device",
+      "description": "Subtitles moved on one device resolve there as stored, without a value added for the property left out. The preset still comes from the profile.",
+      "keys": ["player.subtitle_place", "playback.subtitle_appearance"],
+      "context": {"profile_id": "p1", "device_id": "d1"},
+      "stored": [
+        {"key": "playback.subtitle_appearance", "scope": "profile", "profile_id": "p1", "value": {"position": "top"}},
+        {"key": "player.subtitle_place", "scope": "profile_device", "profile_id": "p1", "device_id": "d1", "value": {"positionY": 27}},
+        {"key": "player.subtitle_place", "scope": "profile_device", "profile_id": "p1", "device_id": "d2", "value": {"positionX": -5, "positionY": 60}}
+      ],
+      "expected": [
+        {"key": "player.subtitle_place", "value": {"positionY": 27}, "source": "profile_device"},
+        {"key": "playback.subtitle_appearance", "value": {"position": "top"}, "source": "profile"}
+      ]
+    },
+    {
+      "name": "subtitle_place_is_unmoved_on_other_devices",
+      "description": "A place never follows the profile to another device: with no row of its own, that device resolves null, which means not moved.",
+      "keys": ["player.subtitle_place"],
+      "context": {"profile_id": "p1", "device_id": "d3"},
+      "stored": [
+        {"key": "player.subtitle_place", "scope": "profile_device", "profile_id": "p1", "device_id": "d1", "value": {"positionX": 12, "positionY": 27}},
+        {"key": "player.subtitle_place", "scope": "profile", "profile_id": "p1", "value": {"positionY": 90}}
+      ],
+      "expected": [{"key": "player.subtitle_place", "value": null, "source": "default"}]
+    },
+    {
+      "name": "subtitle_place_explicit_null_is_unmoved",
+      "description": "Clients never write null, but a stored one resolves from the device like any other row. It means the same as no row: not moved.",
+      "keys": ["player.subtitle_place"],
+      "context": {"profile_id": "p1", "device_id": "d1"},
+      "stored": [
+        {"key": "player.subtitle_place", "scope": "profile_device", "profile_id": "p1", "device_id": "d1", "value": null}
+      ],
+      "expected": [{"key": "player.subtitle_place", "value": null, "source": "profile_device"}]
     }
   ]
 }
