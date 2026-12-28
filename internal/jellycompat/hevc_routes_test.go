@@ -19,17 +19,20 @@ func TestHEVCHLSRoutesEnforceNegotiatedRecipe(t *testing.T) {
 		codec    string
 		channels int
 		remux    bool
+		hvc1     bool
 		prefix   string
 	}{
 		{name: "legacy route rejects HEVC stereo", codec: "hevc", channels: 2},
 		{name: "HEVC route rejects H264", codec: "h264", channels: 2, prefix: "/hevc-v1"},
 		{name: "HEVC route rejects video copy", codec: "hevc", channels: 2, remux: true, prefix: "/hevc-v1"},
+		{name: "remux-v1 rejects an hvc1 copy", channels: 2, remux: true, hvc1: true, prefix: "/remux-v1"},
+		{name: "hvc1 route rejects another copy", channels: 2, remux: true, prefix: "/remux-hvc1-v1"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			source := testCompatSource(NewResourceIDCodec(), testCompatVersion())
 			source.ID = "source"
 			source.TargetVideoCodec = test.codec
-			source.HLSRemux = test.remux
+			source.HLSRemux, source.HLSRemuxHVC1 = test.remux, test.hvc1
 			for i := range source.Version.AudioTracks {
 				source.Version.AudioTracks[i].Channels = test.channels
 			}

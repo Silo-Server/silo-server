@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/Silo-Server/silo-server/internal/models"
@@ -23,9 +24,9 @@ func ordinaryHEVCTrack() models.VideoTrack {
 }
 
 // negotiateHEVC runs PlaybackInfo for a track in MKV with two E-AC-3 tracks
-// and returns the stored source. The client takes HEVC in HLS containers only,
+// and returns the stored session and the TranscodingUrl. The client takes HEVC in HLS containers only,
 // with audioCodec audio and the given HEVC codec-profile conditions.
-func negotiateHEVC(t *testing.T, track models.VideoTrack, container, audioCodec string, conditions ...map[string]any) (*PlaybackHandler, PlaybackSession, bool) {
+func negotiateHEVC(t *testing.T, track models.VideoTrack, container, audioCodec string, conditions ...map[string]any) (*PlaybackHandler, PlaybackSession, string) {
 	t.Helper()
 	handler, routeID := newDVStripHandlerWithTrack(t, true, track)
 	version := &handler.content.(*stubContentService).detail.Versions[0]
@@ -46,9 +47,9 @@ func negotiateHEVC(t *testing.T, track models.VideoTrack, container, audioCodec 
 	}
 	stored, ok := handler.playbackStore.Get(response.PlaySessionID)
 	if !ok || len(response.MediaSources) == 0 {
-		return handler, PlaybackSession{}, false
+		return handler, PlaybackSession{}, ""
 	}
-	return handler, *stored, response.MediaSources[0].TranscodingURL != ""
+	return handler, *stored, response.MediaSources[0].TranscodingURL
 }
 
 func requireVideoTag(value string) map[string]any {
@@ -81,12 +82,16 @@ func TestPlaybackInfoHEVCSampleEntry(t *testing.T) {
 		{name: "Dolby Vision 7 is stripped", track: profile7, container: "mp4", audioCodec: "eac3", conditions: []map[string]any{requireVideoTag(apple)}, wantRoute: true, wantEntry: "hvc1", wantFilter: playback.DV7ToHDR10BitstreamFilter},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			_, stored, route := negotiateHEVC(t, tc.track, tc.container, tc.audioCodec, tc.conditions...)
-			if route != tc.wantRoute {
-				t.Fatalf("HLS route offered = %t, want %t", route, tc.wantRoute)
+			_, stored, url := negotiateHEVC(t, tc.track, tc.container, tc.audioCodec, tc.conditions...)
+			if (url != "") != tc.wantRoute {
+				t.Fatalf("TranscodingUrl = %q, want one = %t", url, tc.wantRoute)
 			}
-			if !route {
+			if !tc.wantRoute {
 				return
+			}
+			// Servers that predate the hvc1 copy have no handler for its route.
+			if hvc1Copy := tc.wantEntry == "hvc1" && tc.wantFilter == ""; strings.Contains(url, "/remux-hvc1-v1/master.m3u8") != hvc1Copy {
+				t.Fatalf("TranscodingUrl = %q, want the remux-hvc1-v1 route = %t", url, hvc1Copy)
 			}
 			source := stored.MediaSources[0]
 			entry, filter := compatCopyVideoRecipe(source, tc.track.DVProfile)
@@ -110,8 +115,8 @@ func TestHEVCSampleEntryReachesEveryStart(t *testing.T) {
 		if err := os.WriteFile(inputPath, []byte("video"), 0o600); err != nil {
 			t.Fatal(err)
 		}
-		handler, play, route := negotiateHEVC(t, ordinaryHEVCTrack(), "mp4", "eac3", requireVideoTag("hvc1|dvh1"))
-		if !route {
+		handler, play, url := negotiateHEVC(t, ordinaryHEVCTrack(), "mp4", "eac3", requireVideoTag("hvc1|dvh1"))
+		if url == "" {
 			t.Fatal("no HLS route offered")
 		}
 		// The durable store keeps a session as JSON.
