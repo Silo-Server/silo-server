@@ -81,8 +81,9 @@ func UnsafeStartupRetry(err error) bool {
 	return ok && failure.RetryUnsafe
 }
 
-func startupSourceChanged(err error) bool {
-	return errors.Is(err, errAudioSourceChanged) || errors.Is(err, tonemap.ErrSourceRevisionChanged)
+func startupSourceUnverified(err error) bool {
+	return errors.Is(err, errAudioSourceChanged) || errors.Is(err, errAudioSourceUnavailable) ||
+		errors.Is(err, tonemap.ErrSourceRevisionChanged)
 }
 
 // StartReadyTranscode starts FFmpeg for a fresh generation and returns only
@@ -223,7 +224,7 @@ func (startup TranscodeStartup) StartAttempt(ctx context.Context, opts Transcode
 		revision := session.audioSourceRevision
 		source.CompareAndSwap(nil, &revision)
 	}
-	if (source != nil || opts.retryAudioRevision != "") && startupSourceChanged(err) {
+	if (source != nil || opts.retryAudioRevision != "") && startupSourceUnverified(err) {
 		return nil, &TranscodeStartupError{Err: err, FailedDevice: opts.HWDevice, RetryUnsafe: true}
 	}
 	return session, err
@@ -546,10 +547,10 @@ func (s *TranscodeSession) waitForGenerationManifest(ctx context.Context, timeou
 	}
 	// Validation can finish between a manifest read and the check for
 	// another attempt. Don't fall back from a generic encoder error if
-	// the file changed or the deadline beat the validation result.
+	// the file changed, disappeared or could not be verified in time.
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if startupSourceChanged(s.waitErr) {
+	if startupSourceUnverified(s.waitErr) {
 		return nil, &TranscodeStartupError{Err: s.waitErr, FailedDevice: s.opts.HWDevice, RetryUnsafe: true}
 	}
 	if !s.running && s.audioSourceRevision != "" && s.shortAudioRead.isRetried() &&

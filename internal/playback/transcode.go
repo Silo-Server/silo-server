@@ -770,11 +770,12 @@ func StartTranscode(ctx context.Context, opts TranscodeOpts) (*TranscodeSession,
 		return nil, err
 	}
 	unpaddedRetry := opts.skipShortAudio
-	var optionalOpenUntil time.Time
-	if !opts.Reconstructed && !unpaddedRetry && opts.retryAudioRevision == "" {
-		optionalOpenUntil = time.Now().Add(shortAudioProbeTimeout)
-	}
+	optionalOpen := !opts.Reconstructed && !unpaddedRetry && opts.retryAudioRevision == ""
+	probeStarted := time.Now()
 	opts, sourceRevision := initialShortAudio(ctx, opts)
+	// Only the audio probe and descriptor open share this budget. Staging
+	// subtitles between them has its own deadline.
+	openBudget := shortAudioProbeTimeout - time.Since(probeStarted)
 	if fillsShortAudio(opts) {
 		// shortAudioRead needs the stdout that a High 10 check reports on. As
 		// after a seek, such a source is decoded on the CPU.
@@ -920,6 +921,10 @@ func StartTranscode(ctx context.Context, opts TranscodeOpts) (*TranscodeSession,
 	s.inheritedInit = statEncodedInit(opts)
 	releaseHWDevice = trackEncoder(opts, releaseHWDevice)
 	startedAt := time.Now()
+	var optionalOpenUntil time.Time
+	if optionalOpen {
+		optionalOpenUntil = startedAt.Add(openBudget)
+	}
 	stdinPipe, err := s.startWithAudioCheckpoint(launchCtx, cmd, opts.InputPath, optionalOpenUntil)
 	if err != nil {
 		processmetrics.Record(processmetrics.Transcode, nil, err, ctx.Err())

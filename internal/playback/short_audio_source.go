@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"runtime"
 	"sync"
 	"syscall"
@@ -29,6 +30,7 @@ var audioSourceFD = sync.OnceValue(func() bool {
 var audioSourceOpens = make(chan struct{}, 64)
 
 var errAudioSourceChanged = errors.New("audio source changed")
+var errAudioSourceUnavailable = errors.New("cannot verify audio source")
 
 func audioSourceRevision(ctx context.Context, path string) (string, error) {
 	check, cancel := context.WithTimeout(ctx, shortAudioProbeTimeout)
@@ -41,7 +43,7 @@ func audioSourceRevision(ctx context.Context, path string) (string, error) {
 func checkAudioSource(ctx context.Context, path, expected string) error {
 	revision, err := audioSourceRevision(ctx, path)
 	if err != nil {
-		return fmt.Errorf("check audio source: %w", err)
+		return fmt.Errorf("%w: %w", errAudioSourceUnavailable, err)
 	}
 	if revision != expected {
 		return errAudioSourceChanged
@@ -79,10 +81,27 @@ func (s *TranscodeSession) bindLaunchAudioSource(ctx context.Context, cmd *exec.
 	if err == nil || ctx.Err() != nil || !errors.Is(err, fspath.ErrOpensBusy) && !errors.Is(err, context.DeadlineExceeded) {
 		return file, err
 	}
-	if entries, readErr := os.ReadDir(cmd.Dir); readErr != nil || len(entries) != 0 {
+	if !s.freshAudioOutput() {
 		return nil, err
 	}
 	return nil, checkAudioSource(ctx, path, s.audioSourceRevision)
+}
+
+// A fresh launch can already have staged its text track or prepared the
+// libass input alias. Ignore only that exact input, never inherited media.
+func (s *TranscodeSession) freshAudioOutput() bool {
+	entries, err := os.ReadDir(s.outputDir)
+	if err != nil {
+		return false
+	}
+	if len(entries) != 1 {
+		return len(entries) == 0
+	}
+	entry := entries[0]
+	path := filepath.Join(s.outputDir, entry.Name())
+	input := s.opts.subtitleFilterInputPath
+	return entry.Name() == subtitleFilterAliasName && path == input ||
+		entry.IsDir() && filepath.Join(path, stagedSubtitleTrackName) == input
 }
 
 // Check the open file for each probe and encoder. The path can change
@@ -96,7 +115,7 @@ func bindAudioSource(ctx context.Context, cmd *exec.Cmd, path, revision string) 
 	}
 	source, err := openAudioSource(ctx, path, revision)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("%w: %w", errAudioSourceUnavailable, err)
 	}
 	if err := useAudioSource(cmd, path, source); err != nil {
 		_ = source.Close()

@@ -644,7 +644,7 @@ func (s *TranscodeSession) retryDroppedStart(ctx context.Context) bool {
 		if s.shortAudioRead == read {
 			// Validation can fail before restart touches the process state.
 			// Preserve its cause for the startup waiter choosing a fallback.
-			if startupSourceChanged(err) {
+			if startupSourceUnverified(err) {
 				s.waitErr = err
 			}
 			s.shortAudioRead = nil // ends the callers' wait

@@ -21,6 +21,81 @@ func TestShortAudioOptionalOpen(t *testing.T) {
 	}
 }
 
+func occupyAudioOpens(t *testing.T) {
+	t.Helper()
+	for range cap(audioSourceOpens) {
+		audioSourceOpens <- struct{}{}
+	}
+	t.Cleanup(func() {
+		for range cap(audioSourceOpens) {
+			<-audioSourceOpens
+		}
+	})
+}
+
+func TestShortAudioOpenAfterSubtitleStaging(t *testing.T) {
+	if !audioSourceFD() {
+		t.Skip("requires Linux procfs")
+	}
+	ffmpeg, probe := realFFmpeg(t)
+	source := relayedTestSource(t, ffmpeg)
+	for _, mode := range []string{"slow fonts", "busy", "busy alias", "busy inherited"} {
+		t.Run(mode, func(t *testing.T) {
+			ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
+			defer cancel()
+			opts := burnInTestOpts(t, ffmpeg, source)
+			opts.TotalDuration, opts.SegmentDuration = 12, 2
+			if mode == "slow fonts" {
+				// Spend more than the audio probe budget extracting fonts,
+				// well within the separate subtitle staging deadline.
+				bin := t.TempDir()
+				if err := os.Symlink(probe, filepath.Join(bin, "ffprobe")); err != nil {
+					t.Fatal(err)
+				}
+				t.Setenv("REAL_FFMPEG", ffmpeg)
+				opts.FFmpegPath = filepath.Join(bin, "ffmpeg")
+				script := "#!/bin/sh\ncase \" $* \" in *' -dump_attachment:'*) sleep 2.1 ;; esac\nexec \"$REAL_FFMPEG\" \"$@\"\n"
+				if err := os.WriteFile(opts.FFmpegPath, []byte(script), 0o700); err != nil {
+					t.Fatal(err)
+				}
+			} else {
+				occupyAudioOpens(t)
+				if mode == "busy alias" {
+					opts.SubtitleCodec = "subrip" // mismatched index forces the libass alias
+				}
+				if mode == "busy inherited" {
+					writeRecoverySegmentFile(t, opts.OutputDir, "seg_00004.ts", "old")
+				}
+			}
+			s, err := StartTranscode(ctx, opts)
+			if s != nil {
+				defer func() { _ = s.Close() }()
+			}
+			if mode == "busy inherited" {
+				if !errors.Is(err, fspath.ErrOpensBusy) {
+					t.Fatalf("inherited media needs binding, got %v", err)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			want := stagedSubtitleTrackName
+			if mode == "busy alias" {
+				want = subtitleFilterAliasName
+			}
+			if filepath.Base(s.Opts().subtitleFilterInputPath) != want || fillsShortAudio(s.Opts()) ||
+				(len(s.cmd.ExtraFiles) > 0) != (mode == "slow fonts") {
+				t.Fatalf("unexpected subtitle input %q or binding (%d descriptors)", s.Opts().subtitleFilterInputPath, len(s.cmd.ExtraFiles))
+			}
+			waitForRun(ctx, t, s)
+			if _, err := s.GetSegment("seg_00000.ts"); err != nil {
+				t.Fatal(err)
+			}
+		})
+	}
+}
+
 func checkOptionalOpen(t *testing.T, mode string) {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(t.Context(), 12*time.Second)
@@ -29,16 +104,6 @@ func checkOptionalOpen(t *testing.T, mode string) {
 	rev, err := audioSourceRevision(ctx, opts.InputPath)
 	if err != nil || rev == "" {
 		t.Fatalf("stat revision: %q, %v", rev, err)
-	}
-	block := func() {
-		for range cap(audioSourceOpens) {
-			audioSourceOpens <- struct{}{}
-		}
-		t.Cleanup(func() {
-			for range cap(audioSourceOpens) {
-				<-audioSourceOpens
-			}
-		})
 	}
 	var opens atomic.Int32
 	switch mode {
@@ -55,9 +120,9 @@ func checkOptionalOpen(t *testing.T, mode string) {
 			close(release)
 		}()
 	case "padded":
-		opts.FFmpegLogSink = swapAtLaunch{NewSlogFFmpegLogSink(nil, ""), "ffmpeg process starting", block}
+		opts.FFmpegLogSink = swapAtLaunch{NewSlogFFmpegLogSink(nil, ""), "ffmpeg process starting", func() { occupyAudioOpens(t) }}
 	default:
-		block()
+		occupyAudioOpens(t)
 		switch mode {
 		case "inherited":
 			writeRecoverySegmentFile(t, opts.OutputDir, "seg_00004.ts", "old")
@@ -135,8 +200,14 @@ func TestAudioSwitchOpenTimeoutAfterStop(t *testing.T) {
 }
 
 func TestReconstructRefusedAudioRetryKeepsSegments(t *testing.T) {
-	for _, route := range []string{"explicit", "auto"} {
-		t.Run(route, func(t *testing.T) {
+	for _, tc := range []struct{ route, change string }{
+		{"explicit", "replaced"},
+		{"auto", "replaced"},
+		{"explicit", "removed"},
+		{"last automatic attempt", "removed"},
+		{"last automatic attempt", "removed at open"},
+	} {
+		t.Run(tc.route+"/"+tc.change, func(t *testing.T) {
 			opts := startupTestOpts()
 			opts.OutputDir, opts.Reconstructed, opts.StartSegmentNumber = t.TempDir(), true, 8
 			opts.InputPath = filepath.Join(t.TempDir(), "movie.mkv")
@@ -147,24 +218,44 @@ func TestReconstructRefusedAudioRetryKeepsSegments(t *testing.T) {
 			}
 			writeRecoverySegmentFile(t, opts.OutputDir, "seg_00001.ts", "verified")
 			pipeline := &AutoTranscodePipeline{base: opts}
-			if route == "auto" {
+			if tc.route != "explicit" {
 				pipeline = newResolvedAutoTranscodePipeline(opts, newAutoTranscodePipelineCache())
+				if tc.route == "last automatic attempt" {
+					pipeline.index = len(pipeline.stages) - 1
+				}
+			}
+			remove := func() {
+				if err := os.Remove(opts.InputPath); err != nil {
+					t.Error(err)
+				}
 			}
 			start := func(_ context.Context, run TranscodeOpts) (*TranscodeSession, error) {
 				s := fakeStartupSession(t, run, opts.OutputDir, false, false)
 				s.audioSourceRevision = revision
 				s.audioCheckpointActive.Store(true)
 				s.saveAudioCheckpoint(run, nil)
-				// The encoder saw a cut-off read. Replace the movie before
-				// the startup waiter can retry the dropped run.
-				writeRecoverySegmentFile(t, filepath.Dir(opts.InputPath), "movie.mkv", "replacement")
+				// The movie can disappear before validation, or between
+				// validation and opening the retry's actual input.
+				switch tc.change {
+				case "removed":
+					remove()
+				case "removed at open":
+					s.opts.FFmpegLogSink = swapAtLaunch{NewSlogFFmpegLogSink(nil, ""), "ffmpeg process restart", remove}
+				case "replaced":
+					writeRecoverySegmentFile(t, filepath.Dir(opts.InputPath), "movie.mkv", "replacement")
+				}
+				s.opts.shortAudio = &shortAudio{track: run.AudioTrackIndex}
 				s.shortAudioRead = &shortAudioRead{dropped: true}
 				s.waitErr = nil
 				return s, nil
 			}
 			s, err := StartReconstructTranscode(t.Context(), pipeline, TranscodeStartup{Start: start, Timeout: time.Second})
-			if s != nil || !UnsafeStartupRetry(err) || !errors.Is(err, errAudioSourceChanged) {
-				t.Fatalf("expected refusal, got session=%v, err=%v", s != nil, err)
+			want := errAudioSourceChanged
+			if tc.change != "replaced" {
+				want = os.ErrNotExist
+			}
+			if s != nil || !UnsafeStartupRetry(err) || !errors.Is(err, want) {
+				t.Errorf("expected refusal, got session=%v, err=%v", s != nil, err)
 			}
 			for _, name := range []string{"seg_00001.ts", shortAudioRecord} {
 				if _, err := os.Stat(filepath.Join(opts.OutputDir, name)); err != nil {

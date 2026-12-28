@@ -1371,11 +1371,13 @@ parent directory cannot redirect those reads. Without procfs, the server
 rechecks the path at launch, before serving segments and before recording
 the result. A detected mismatch leaves that session's output untrusted.
 
-On a fresh unpadded start in an empty directory, a stalled Linux open or a
-full pool of outstanding opens can exhaust the optional probe budget. The
-server then rechecks the path revision and lets FFmpeg open the path itself.
-Padding, reconstruction, source-bound retries and in-place restarts still
-require the usual source checks.
+The audio probe and the Linux descriptor open share a two-second budget.
+Staging a text track and its fonts between those steps uses a separate
+deadline. On a fresh unpadded start, a stalled open or a full pool of opens
+can exhaust the audio budget. If the directory is empty or contains only
+this launch's subtitle input, the server then rechecks the path revision
+and lets FFmpeg open the path itself. Inherited media, padding, reconstruction,
+source-bound retries and in-place restarts still require the usual checks.
 
 If the source has no stable local revision, as on a relay, a rebuilt session
 regenerates the segments on demand. A file without a matching record, including
@@ -1383,8 +1385,9 @@ one written just before a crash, has to be encoded again. These checks also
 apply if the new probe cannot tell whether the track needs silence.
 
 The playlist and segments stay in place if the new encoder fails to launch.
-If a rebuild refuses an audio retry because the source changed, it stops
-the process and retains earlier verified segments and their checkpoint.
+If a rebuild refuses an audio retry because the source changed or became
+unavailable, it stops the process and retains earlier verified segments
+and their checkpoint, even on the last automatic attempt.
 When a rebuilt encode needs FFmpeg's playlist, it waits for the new process
 to write one. The old playlist can start at another seek position and already
 have an end tag. It cannot establish the new run's progress or timeline.
