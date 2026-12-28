@@ -80,6 +80,7 @@ function ProfileSubtitleAppearanceSettings() {
     isReady: appearanceReady,
     loadFailure: appearanceLoadFailure,
     canMove,
+    placeUnread,
     save: saveAppearance,
     reset: resetAppearance,
   } = useSubtitleAppearanceSetting();
@@ -157,7 +158,7 @@ function ProfileSubtitleAppearanceSettings() {
   );
   // A preset and the move it takes back are saved as one: also when it is the
   // preset the text was moved from, and when that move could not be read.
-  if (edits.position && (appearanceChange.position || appearanceChange.place)) {
+  if (edits.position && (appearanceChange.position || appearanceChange.place || placeUnread)) {
     appearanceChange.position = edits.position;
     if (edits.place) appearanceChange.place = edits.place;
   }
@@ -443,7 +444,12 @@ function ProfileSubtitleAppearanceSettings() {
         title={t("web.settings.subtitleAppearance.background.title")}
         description={t("web.settings.subtitleAppearance.background.description")}
       >
-        <SubtitleBackgroundFields settings={settings} update={update} moved={isMoved(place)} />
+        <SubtitleBackgroundFields
+          settings={settings}
+          update={update}
+          moved={isMoved(place)}
+          placeUnread={placeUnread}
+        />
         {canMove && (
           <SubtitlePositionFields
             position={settings.position}

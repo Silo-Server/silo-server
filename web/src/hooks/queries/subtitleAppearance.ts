@@ -259,7 +259,8 @@ async function saveOwedPlace(
 }
 
 export function useSubtitleAppearanceSetting() {
-  const placeSupported = useSubtitlePlaceSupported();
+  const capabilities = useSettingsCapabilities().data;
+  const placeSupported = settingsCapabilitiesSupportKey(capabilities, PLACE_KEY);
   const query = useEffectiveSettings({ keys: KEYS });
   const placeQuery = useEffectiveSettings({ keys: PLACE_KEYS, enabled: placeSupported });
   const queryClient = useQueryClient();
@@ -302,6 +303,8 @@ export function useSubtitleAppearanceSetting() {
     loadFailure: entry === undefined && query.isError ? query : null,
     /** Whether the text can be moved here: the server stores it, and it was read. */
     canMove: placeEntry !== undefined && entry !== undefined,
+    /** Whether the text may be moved here without this knowing. */
+    placeUnread: placeEntry === undefined && (placeSupported || !capabilities),
     save,
     reset,
     isLoading: query.isLoading,

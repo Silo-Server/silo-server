@@ -368,9 +368,12 @@ export function SubtitleBackgroundFields({
   settings,
   update,
   moved = false,
+  placeUnread = false,
 }: StyleProps & {
   /** The text was moved on this device, so no preset is the current one. */
   moved?: boolean;
+  /** It may have been moved, so the preset shown can be picked again. */
+  placeUnread?: boolean;
 }) {
   const t = useT();
   const isBoxStyle = settings.backgroundStyle === "box";
@@ -431,11 +434,17 @@ export function SubtitleBackgroundFields({
       <SettingRow label={t("web.settings.subtitleAppearance.background.position")}>
         {({ id, descriptionId }) => (
           <Select
-            value={moved ? "" : settings.position}
+            value={moved || placeUnread ? "" : settings.position}
             onValueChange={(value) => update("position", value as SubtitleAppearance["position"])}
           >
             <SelectTrigger id={id} aria-describedby={descriptionId} className="w-full sm:w-48">
-              <SelectValue placeholder={t("web.subtitles.move.moved")} />
+              <SelectValue
+                placeholder={
+                  moved
+                    ? t("web.subtitles.move.moved")
+                    : POSITION_OPTIONS.find(({ value }) => value === settings.position)?.label
+                }
+              />
             </SelectTrigger>
             <SelectContent>
               {POSITION_OPTIONS.map((option) => (

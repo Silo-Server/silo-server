@@ -123,7 +123,10 @@ it("resets the position without touching a style that holds nothing else", async
   expect(stored).toEqual([style]);
 });
 
-it("takes back a move it could not read when a preset is picked", async () => {
+it.each([
+  ["another preset", "Top", "top"],
+  ["the preset already selected", "Bottom", "bottom"],
+])("takes back a move it could not read when %s is picked", async (_which, label, position) => {
   const stored = fakeSettingsServer(
     v2Mock,
     [KEY, PLACE_KEY],
@@ -138,7 +141,7 @@ it("takes back a move it could not read when a preset is picked", async () => {
   );
   // The other reads of the page are not batched with the one that fails.
   render(<SubtitleAppearanceSettings />, { wrapper: createHarness().wrapper });
-  await pick("Subtitle position", "Top");
+  await pick("Subtitle position", label);
   await saveChanges();
-  expect(stored).toEqual([styleRow({ position: "top" })]);
+  expect(stored).toEqual([styleRow({ position })]);
 });
