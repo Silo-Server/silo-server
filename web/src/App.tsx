@@ -57,12 +57,11 @@ import { MetadataActionProvider } from "@/components/MediaItemMenu";
 import { useRemoteBackKey } from "@/hooks/useRemoteBackKey";
 import { pageOpened } from "@/lib/spatialNavigation";
 import Home from "@/pages/Home";
-import { useRequestFeatureStatus } from "@/hooks/queries/useRequests";
 import { useIssueStatus } from "@/hooks/queries/issues";
 import { canReportIssues } from "@/api/v2/issues";
 import { Button } from "@/components/ui/button";
 import { loadErrorDescription } from "@/components/loadErrorDescription";
-import { requestsAccess } from "@/hooks/useCanRequest";
+import { useRequestsAccess } from "@/hooks/useCanRequest";
 import { OnboardingGate } from "@/components/onboarding/OnboardingGate";
 import {
   WatchPlaybackBar,
@@ -424,8 +423,7 @@ export function RequireRequestsEnabled({
   allowBlockedProfile?: boolean;
 }) {
   const t = useT();
-  const status = useRequestFeatureStatus();
-  const access = requestsAccess(status.data);
+  const { access, status } = useRequestsAccess();
   const blocked = access === "blocked";
   const canRetry = status.isError && (access === "unknown" || blocked);
   const checkingBlockedTitle = blocked && !allowBlockedProfile && status.isFetching;

@@ -118,8 +118,8 @@ export async function listMyMediaRequestsV2(
     if (!page.page.next_cursor) break;
     cursor = page.page.next_cursor;
   }
-  if (profileId && out.length === 0) {
-    throw new Error("Could not confirm whether the profile has requests");
+  if (profileId && out.length < wanted) {
+    throw new Error("Could not load the complete profile request list");
   }
   return out;
 }

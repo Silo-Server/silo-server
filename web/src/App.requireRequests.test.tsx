@@ -13,6 +13,7 @@ import listMyRequestsOk from "../../contracts/api/v2/fixtures/list_my_requests_o
 import listProfilesOk from "../../contracts/api/v2/fixtures/list_profiles_ok.json";
 import requestStatusOk from "../../contracts/api/v2/fixtures/request_status_ok.json";
 import type { Profile, User } from "@/api/types";
+import { listMyMediaRequestsV2 } from "@/api/v2/requests";
 import type { useAuth } from "@/hooks/useAuth";
 
 type Person = Pick<ReturnType<typeof useAuth>, "user" | "profile">;
@@ -60,9 +61,16 @@ const accountRefused = { ...allowed, allowed: false };
 /** The household manager blocked the profile, which closes discovery too. */
 const profileBlocked = { ...accountRefused, watchlist_titles_supported: false };
 const off = { ...profileBlocked, state: "disabled", requests_enabled: false };
-const household = (requestsAllowed: boolean) => ({
+const household = (requestsAllowed: boolean, updatedAt?: string) => ({
   ...listProfilesOk,
-  items: [{ ...listProfilesOk.items[0], id: "p-1", requests_allowed: requestsAllowed }],
+  items: [
+    {
+      ...listProfilesOk.items[0],
+      id: "p-1",
+      requests_allowed: requestsAllowed,
+      ...(updatedAt && { updated_at: updatedAt }),
+    },
+  ],
 });
 const ownRequests = listMyRequestsOk.items.map((item) => ({
   ...item,
@@ -85,6 +93,7 @@ function person(
       id: profileId,
       name: profileId,
       requests_allowed: savedRequestsAllowed,
+      updated_at: listProfilesOk.items[0]?.updated_at ?? "2026-01-01T00:00:00Z",
     } as Profile,
   };
 }
@@ -328,6 +337,103 @@ describe("Requests while access is checked", () => {
     act(() => invalidateAccessDependentState(app.queryClient, { allowDashboardRefetch: true }));
     expect(await screen.findByText(to)).toBeInTheDocument();
     expect(screen.queryByText(from)).not.toBeInTheDocument();
+  });
+
+  it.each(["a household read", "a profile save"])("honors a block from %s", async (source) => {
+    answer(MINE, { items: ownRequests });
+    const app = load("/real-hub");
+    await screen.findByText("Discover");
+    expect(screen.getByText("search offers requests")).toBeInTheDocument();
+
+    const refresh = hold(STATUS);
+    const blocked = household(false, "2026-12-28T00:00:00Z");
+    if (source === "a profile save") {
+      hold(PROFILES);
+      answer("PATCH /api/v2/profiles/{id}", blocked.items[0]);
+      const { result } = renderHook(useUpdateProfile, {
+        wrapper: ({ children }: { children: ReactNode }) => (
+          <QueryClientProvider client={app.queryClient}>{children}</QueryClientProvider>
+        ),
+      });
+      await act(async () => {
+        await result.current.mutateAsync({ id: "p-1", body: { requests_allowed: false } });
+      });
+    } else {
+      answer(PROFILES, blocked);
+      act(() => invalidateAccessDependentState(app.queryClient, { allowDashboardRefetch: true }));
+    }
+    await waitFor(() =>
+      expect(
+        app.queryClient.getQueryData<{ profiles: Profile[] }>(profileKeys.list())?.profiles[0]
+          ?.requests_allowed,
+      ).toBe(false),
+    );
+    refresh.fail();
+    await tryAgain();
+    expect(screen.getByText(BLOCKED_HUB)).toBeInTheDocument();
+    expect(screen.queryByText("Discover")).not.toBeInTheDocument();
+    expect(screen.queryByText("search offers requests")).not.toBeInTheDocument();
+
+    if (source === "a household read") {
+      answer(PROFILES, household(true, "2027-01-01T00:00:00Z"));
+      await act(() => app.queryClient.invalidateQueries({ queryKey: profileKeys.list() }));
+      expect(screen.queryByText("Discover")).not.toBeInTheDocument();
+      expect(screen.queryByText("search offers requests")).not.toBeInTheDocument();
+    }
+
+    // A later, successful status read can restore access.
+    const confirmed = hold(STATUS);
+    fireEvent.click(await tryAgain());
+    expect(screen.queryByText("Discover")).not.toBeInTheDocument();
+    confirmed.answer(allowed);
+    expect(await screen.findByText("Discover")).toBeInTheDocument();
+    expect(screen.getByText("search offers requests")).toBeInTheDocument();
+
+    answer(PROFILES, household(false, "2025-01-01T00:00:00Z"));
+    await act(() => app.queryClient.invalidateQueries({ queryKey: profileKeys.list() }));
+    expect(screen.getByText("Discover")).toBeInTheDocument();
+    expect(screen.getByText("search offers requests")).toBeInTheDocument();
+  });
+
+  it.each([
+    ["the cap is reached", 4, true],
+    ["the cursor is missing", 1, false],
+  ])("offers a list retry for partial history when %s", async (_, pageLimit, hasCursor) => {
+    answer(STATUS, profileBlocked);
+    const own = ownRequests[0];
+    if (!own) throw new Error("Expected an active profile request in the fixture");
+    const minePage = vi.fn((cursor?: string) => {
+      const page = Number(cursor ?? 0);
+      return {
+        items: page === 0 ? [own] : [],
+        page: { has_more: true, next_cursor: hasCursor ? String(page + 1) : undefined },
+      };
+    });
+    mocks.minePage = minePage;
+    const app = load("/real-hub");
+    const retry = await screen.findByRole("button", { name: "Retry" });
+    expect(minePage).toHaveBeenCalledTimes(pageLimit);
+    expect(entry()).toBeInTheDocument();
+    const { user, profile } = person(1, "p-1");
+    expect(requestsEntryHint.get(personId(user, profile))).toBe(true);
+    const active = { queryKey: requestKeys.mineAll(), type: "active" } as const;
+    expect(app.queryClient.getQueryCache().findAll(active)[0]?.state.data).toBeUndefined();
+
+    mocks.minePage = () => ({ items: [own] });
+    fireEvent.click(retry);
+    expect(await screen.findByText(own.title)).toBeInTheDocument();
+    expect(entry()).toBeInTheDocument();
+  });
+
+  it.each([
+    ["the list ends", false],
+    ["the requested quota is reached", true],
+  ])("returns the matching history when %s", async (_, hasMore) => {
+    const own = ownRequests[0];
+    if (!own) throw new Error("Expected an active profile request in the fixture");
+    mocks.minePage = () => ({ items: [own], page: { has_more: hasMore } });
+    const rows = await listMyMediaRequestsV2({ limit: hasMore ? 1 : 2 }, { profileId: "p-1" });
+    expect(rows).toEqual([expect.objectContaining({ id: own.id })]);
   });
 
   it("keeps the entry until a blocked profile's own list confirms it is empty", async () => {

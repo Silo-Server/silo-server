@@ -1,12 +1,13 @@
 import { useEffect } from "react";
 
+import { useOptionalAuth } from "@/hooks/useAuth";
+import { useProfiles } from "@/hooks/queries/profiles";
 import {
   HUB_REQUESTS,
   useMyMediaRequests,
   useRequestFeatureStatus,
   useRequestsPerson,
 } from "@/hooks/queries/useRequests";
-import { useCurrentProfile } from "@/hooks/useCurrentProfile";
 import { requestsEntryHint } from "@/utils/storage";
 
 export interface CanRequestState {
@@ -28,10 +29,10 @@ export interface CanRequestState {
 export function useMissingSeasonsRequestable(enabled: boolean): boolean {
   // The shell's sidebar keeps the status fresh; opening a series page reads
   // what it has rather than fetching again.
-  const status = useRequestFeatureStatus({ enabled, refetchOnMount: false });
+  const { access, status } = useRequestsAccess({ enabled, refetchOnMount: false });
   const data = status.data;
   return (
-    enabled && Boolean(data?.requests_enabled && data.allowed && data.missing_seasons_requestable)
+    enabled && access === "allowed" && Boolean(data?.allowed && data.missing_seasons_requestable)
   );
 }
 
@@ -44,14 +45,7 @@ export function useMissingSeasonsRequestable(enabled: boolean): boolean {
  */
 export type RequestsAccess = "unknown" | "off" | "blocked" | "allowed";
 
-/**
- * Reads the request status alone. The profile's own `requests_allowed` can be
- * out of date: a reload restores it as it was when the profile was chosen,
- * and the household list that corrects it can be slow or fail.
- */
-export function requestsAccess(
-  status: ReturnType<typeof useRequestFeatureStatus>["data"],
-): RequestsAccess {
+function statusAccess(status: ReturnType<typeof useRequestFeatureStatus>["data"]): RequestsAccess {
   if (!status) return "unknown";
   if (!status.requests_enabled) return "off";
   // `allowed` is false for a refused account and a blocked profile alike.
@@ -60,6 +54,36 @@ export function requestsAccess(
   // for everyone, and a refused account would then read as blocked; Silo
   // always wires the two together.
   return status.allowed || status.watchlist_titles_supported ? "allowed" : "blocked";
+}
+
+export function useRequestsAccess(options?: Parameters<typeof useRequestFeatureStatus>[0]) {
+  const auth = useOptionalAuth();
+  const profileId = auth?.profile?.id;
+  const profiles = useProfiles({
+    enabled: Boolean(auth?.user && profileId && options?.enabled !== false),
+  });
+  const status = useRequestFeatureStatus(options);
+  const access = statusAccess(status.data);
+  const active = profiles.data.find((profile) => profile.id === profileId);
+  const observed = status.data?.observedProfile;
+
+  // Use only a newly confirmed household record for the selected profile.
+  // A fresh status can supersede the record already present when it was read.
+  if (
+    access === "allowed" &&
+    active &&
+    observed &&
+    profiles.dataUpdatedAt >= observed.readStartedAt &&
+    Date.parse(active.updated_at) > Date.parse(observed.updatedAt)
+  ) {
+    if (active.requests_allowed === false) {
+      return { access: "blocked" as const, status };
+    }
+    if (profiles.dataUpdatedAt >= status.dataUpdatedAt && (status.isFetching || status.isError)) {
+      return { access: "unknown" as const, status };
+    }
+  }
+  return { access, status };
 }
 
 /**
@@ -72,7 +96,7 @@ export function useRequestsEntryShown(): boolean {
   // The sidebar stays mounted, so like its household list both reads refetch
   // on focus when stale: a change the events socket missed, or a read that
   // failed, would otherwise last until a reload.
-  const access = requestsAccess(useRequestFeatureStatus({ refetchOnWindowFocus: true }).data);
+  const { access } = useRequestsAccess({ refetchOnWindowFocus: true });
   // A profile blocked from requests keeps the hub only to see and cancel the
   // requests it made itself, so the entry shows only when it has some. For
   // such a profile the server lists only its own requests.
@@ -95,10 +119,10 @@ export function useRequestsEntryShown(): boolean {
 }
 
 export function useCanRequest(): CanRequestState {
-  const status = useRequestFeatureStatus();
-  const { profile } = useCurrentProfile();
-  const discoveryEnabled = requestsAccess(status.data) === "allowed" && Boolean(profile?.id);
-  const isResolving = status.isLoading;
+  const { access, status } = useRequestsAccess();
+  const auth = useOptionalAuth();
+  const discoveryEnabled = access === "allowed" && Boolean(auth?.profile?.id);
+  const isResolving = access === "unknown" && status.isFetching;
 
   return {
     discoveryEnabled,
