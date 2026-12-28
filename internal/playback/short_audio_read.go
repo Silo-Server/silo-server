@@ -142,6 +142,11 @@ func (s *TranscodeSession) startWithAudioCheckpoint(ctx context.Context, cmd *ex
 		}
 	}
 	if source != nil {
+		if s.opts.subtitleFilterInputPath != "" && s.opts.subtitleFilterFontsDir == "" {
+			if err := bindFallbackSubtitle(cmd, source, s.opts.subtitleFilterInputPath, s.opts.SubtitleTrackIndex); err != nil {
+				return nil, err
+			}
+		}
 		input.unboundLocal = false
 	} else if input.revision != "" && audioSourceFD() {
 		// A successful path check cannot tell which movie FFmpeg opens.

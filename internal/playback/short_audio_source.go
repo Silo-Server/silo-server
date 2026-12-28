@@ -8,6 +8,8 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
+	"strings"
 	"sync"
 	"syscall"
 	"time"
@@ -213,10 +215,14 @@ var openAudioRevision = func(path, expected string) (*os.File, error) {
 	return nil, err
 }
 
+func inheritedInputPath(index int) string {
+	return fmt.Sprintf("/proc/self/fd/%d", 3+index)
+}
+
 // CommandContext has already decoded the media path and applied the
 // protocol and demuxer restrictions. Keep them for both inputs and ffprobe.
 func useAudioSource(cmd *exec.Cmd, path string, file *os.File) error {
-	name := fmt.Sprintf("/proc/self/fd/%d", 3+len(cmd.ExtraFiles))
+	name := inheritedInputPath(len(cmd.ExtraFiles))
 	path = fspath.Decode(path)
 	matched := false
 	for i, arg := range cmd.Args {
@@ -229,5 +235,31 @@ func useAudioSource(cmd *exec.Cmd, path string, file *os.File) error {
 		return errors.New("missing verified audio input")
 	}
 	cmd.ExtraFiles = append(cmd.ExtraFiles, file)
+	return nil
+}
+
+// The fallback text filter opens the whole movie independently of -i.
+// Bind only its generated options, after the launch has actually acquired
+// a descriptor. A staged subtitle track has its own file and fonts.
+func bindFallbackSubtitle(cmd *exec.Cmd, file *os.File, alias string, track int) error {
+	index := slices.Index(cmd.ExtraFiles, file)
+	if index < 0 {
+		return errors.New("missing verified subtitle source")
+	}
+	from := mediaSubtitleOptions(alias, track)
+	to := mediaSubtitleOptions(inheritedInputPath(index), track)
+	matched := false
+	for i, arg := range cmd.Args {
+		if i == 0 || cmd.Args[i-1] != videoFilterOption && cmd.Args[i-1] != videoFilterComplexOption {
+			continue
+		}
+		if strings.Contains(arg, from) {
+			cmd.Args[i] = strings.ReplaceAll(arg, from, to)
+			matched = true
+		}
+	}
+	if !matched {
+		return errors.New("missing fallback subtitle filter input")
+	}
 	return nil
 }

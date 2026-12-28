@@ -3,15 +3,141 @@ package playback
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"testing"
 	"time"
 
 	"github.com/Silo-Server/silo-server/internal/fspath"
 )
+
+func TestBindFallbackSubtitle(t *testing.T) {
+	file, err := os.CreateTemp(t.TempDir(), "movie")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = file.Close() }()
+	opts := TranscodeOpts{subtitleFilterInputPath: "a[b],c/movie", SubtitleTrackIndex: 2}
+	graph := "[0:v]" + namedTextSubtitleFilter("subtitles_opencl", opts) + "[v]"
+	cmd := &exec.Cmd{
+		Args:       []string{"ffmpeg", videoFilterComplexOption, graph, "-metadata", graph},
+		ExtraFiles: []*os.File{nil, file},
+	}
+	if err := bindFallbackSubtitle(cmd, file, opts.subtitleFilterInputPath, opts.SubtitleTrackIndex); err != nil {
+		t.Fatal(err)
+	}
+	if cmd.Args[2] != "[0:v]subtitles_opencl=filename='/proc/self/fd/4':si=2[v]" || cmd.Args[4] != graph {
+		t.Fatalf("unexpected filter or metadata: %q", cmd.Args)
+	}
+	if err := bindFallbackSubtitle(cmd, file, opts.subtitleFilterInputPath, opts.SubtitleTrackIndex); err == nil {
+		t.Fatal("accepted a command without the expected filter input")
+	}
+}
+
+func TestAudioSwitchBindsFallbackSubtitle(t *testing.T) {
+	if !audioSourceFD() {
+		t.Skip("requires Linux procfs")
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 45*time.Second)
+	defer cancel()
+	ffmpeg, _ := realFFmpeg(t)
+	opts := burnInTestOpts(t, ffmpeg, relayedTestSource(t, ffmpeg))
+	opts.TotalDuration, opts.SegmentDuration = 12, 2
+	opts.SubtitleCodec = "subrip" // Mismatch the ASS index to exercise libass's media fallback.
+	dir := filepath.Join(t.TempDir(), "movie")
+	// Identical video, two identical audio tracks and a different cue in
+	// segment 1. The switch changes only which audio stream is selected.
+	for _, movie := range []struct{ dir, cues string }{
+		{dir, opts.InputPath}, {dir + ".other", replacementSubtitleMovie(ctx, t, opts)},
+	} {
+		if err := os.Mkdir(movie.dir, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		out, err := exec.CommandContext(ctx, ffmpeg, "-v", "error", "-i", opts.InputPath, "-i", movie.cues,
+			"-map", "0:v", "-map", "0:a", "-map", "0:a", "-map", "1:s", "-map", "0:t",
+			"-c", "copy", filepath.Join(movie.dir, "movie.mkv")).CombinedOutput()
+		if err != nil {
+			t.Fatalf("mux two tracks: %v: %s", err, out)
+		}
+	}
+	opts.InputPath = filepath.Join(dir, "movie.mkv")
+	other := opts
+	other.InputPath, other.OutputDir = filepath.Join(dir+".other", "movie.mkv"), t.TempDir()
+	control, err := StartTranscode(ctx, other)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = control.Close() }()
+	replacement := burnedFrameHash(ctx, t, control)
+
+	swapped := false
+	opts.FFmpegLogSink = swapAtLaunch{NewSlogFFmpegLogSink(nil, ""), "ffmpeg process restart", func() {
+		if err := os.Rename(dir, dir+".original"); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Rename(dir+".other", dir); err != nil {
+			t.Fatal(err)
+		}
+		swapped = true
+	}}
+	s, err := StartTranscode(ctx, opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = s.CloseProcess() }()
+	original := burnedFrameHash(ctx, t, s)
+	if original == replacement || filepath.Base(s.Opts().subtitleFilterInputPath) != subtitleFilterAliasName {
+		t.Fatal("expected distinct burned cues with a fallback filter")
+	}
+	if stopped, err := s.RestartWithAudioTrack(ctx, 0, 0, 1, 2, true); err != nil || !stopped || !swapped {
+		t.Fatalf("switch stopped=%v swapped=%v err=%v", stopped, swapped, err)
+	}
+	got := burnedFrameHash(ctx, t, s)
+	if got != original {
+		t.Errorf("switch burned %x, original %x, replacement %x", got, original, replacement)
+	}
+	if err := s.CloseProcess(); err != nil {
+		t.Fatal(err)
+	}
+	restoreMovie(t, dir)
+	opts = s.Opts()
+	opts.FFmpegLogSink = nil
+	opts.Reconstructed, opts.StartSegmentNumber, opts.SeekSeconds = true, 3, 6
+	next, err := StartReconstructTranscode(ctx, &AutoTranscodePipeline{base: opts}, TranscodeStartup{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = next.Close() }()
+	if reused := burnedFrameHash(ctx, t, next); reused != original {
+		t.Errorf("checkpoint supplied %x, original %x, replacement %x", reused, original, replacement)
+	}
+}
+
+func burnedFrameHash(ctx context.Context, t *testing.T, s *TranscodeSession) [sha256.Size]byte {
+	t.Helper()
+	waitForRun(ctx, t, s)
+	if err := s.WaitError(); err != nil {
+		t.Fatal(err)
+	}
+	// The rebuilt run starts at segment 3. No callback can regenerate
+	// segment 1 here, so it must have passed the checkpoint check.
+	segment, err := fetchSegment(ctx, s, 1, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cmd := exec.CommandContext(ctx, s.Opts().FFmpegPath, "-v", "error", "-i", "pipe:0",
+		"-map", "0:v:0", "-pix_fmt", "yuv420p", "-f", "rawvideo", "pipe:1")
+	cmd.Stdin = bytes.NewReader(segment)
+	frames, err := cmd.Output()
+	if err != nil || len(frames) == 0 {
+		t.Fatalf("decode segment 1: %v", err)
+	}
+	return sha256.Sum256(frames)
+}
 
 func TestShortAudioInheritedSubtitleLaunch(t *testing.T) {
 	if !audioSourceFD() {

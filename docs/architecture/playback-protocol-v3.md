@@ -1375,9 +1375,13 @@ parent directory cannot redirect those reads. A track switch opens the
 verified input before stopping the previous encoder or removing its
 playlist and segments. If the open fails, the old run remains in place.
 The replacement uses that same open file even if the pool fills up before
-launch. Without procfs, the server
-rechecks the path at launch, before serving segments and before recording
-the result. A detected mismatch leaves that session's output untrusted.
+launch. When libass needs the whole movie for subtitle burn-in, the server
+still validates the media alias during preparation. At launch it gives the
+filter the same inherited descriptor as the video input, so a directory
+swap cannot change the burned cues. A staged track keeps its own file and
+fonts. Without procfs, the server rechecks the path at launch, before
+serving segments and before recording the result. A detected mismatch
+leaves that session's output untrusted.
 
 The audio probe and the optional Linux descriptor open share two seconds.
 Staging a text track and its fonts between those steps uses a separate

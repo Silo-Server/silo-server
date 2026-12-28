@@ -4514,7 +4514,11 @@ func namedTextSubtitleFilter(filterName string, opts TranscodeOpts) string {
 	if opts.subtitleFilterInputPath != "" {
 		subtitleInputPath = opts.subtitleFilterInputPath
 	}
-	return fmt.Sprintf("%s=filename='%s':si=%d", filterName, escapeFilterPath(subtitleInputPath), opts.SubtitleTrackIndex)
+	return filterName + "=" + mediaSubtitleOptions(subtitleInputPath, opts.SubtitleTrackIndex)
+}
+
+func mediaSubtitleOptions(path string, track int) string {
+	return fmt.Sprintf("filename='%s':si=%d", escapeFilterPath(path), track)
 }
 
 // prepareSubtitleFilterInput gives the libass subtitles filter of a text
