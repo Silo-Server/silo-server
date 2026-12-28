@@ -1194,8 +1194,10 @@ library itself are all on. The setting applies without a restart.
 `scanner.file_removal_grace` (default `7d`; servers set up before that default
 keep their stored value, usually `24h`) is how long a title whose files are
 missing can still come back with its collections and edits. It is hidden at once,
-and a later scan deletes it after this time. Movies and series with playback
-history in PostgreSQL are kept. The value is a duration such as `36h` or `7d`; `0`
+and a scan after this time can delete it. The limit covers movies, series,
+audiobooks and ebooks; manga chapters and podcasts are deleted by the scan that
+finds their files missing. Movies and series with playback history in PostgreSQL
+are kept. The value is a duration such as `36h` or `7d`; `0`
 deletes in the same scan that finds the files missing. The setting applies after
 a restart. See [missing-files.md](architecture/missing-files.md).
 

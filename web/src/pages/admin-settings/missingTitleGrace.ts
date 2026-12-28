@@ -1,6 +1,8 @@
 import { t } from "@/i18n";
 
-const PRESET_DAYS = [0, 1, 3, 7, 14, 30, 90];
+// No zero: it deletes a title during every file upgrade or rename, in the scan
+// between the old file going and the new one arriving.
+const PRESET_DAYS = [1, 3, 7, 14, 30, 90];
 
 /** Whole days in a stored duration ("24h", "7d", "0"), or null for any other. */
 function wholeDays(value: string): number | null {
