@@ -653,6 +653,41 @@ describe("Requests while access is checked", () => {
   });
 
   it.each([
+    ["confirms the block", profileBlocked],
+    ["confirms access", allowed],
+    ["fails", undefined],
+  ])("rechecks a late conflicting household block once when status %s", async (_, result) => {
+    const householdRead = hold(PROFILES);
+    answer(STATUS, allowed);
+    answer(MINE, { items: ownRequests });
+    const app = load("/real-hub");
+    await screen.findByText("Discover");
+    expect(app.queryClient.getQueryState(profileKeys.list())?.fetchStatus).toBe("fetching");
+
+    const readsBefore = mocks.statusReads;
+    const confirmation = hold(STATUS);
+    const blocked = household(false, "2026-12-28T00:00:00Z");
+    await act(async () => householdRead.answer(blocked));
+    await waitFor(() => expect(mocks.statusReads).toBe(readsBefore + 1));
+    expect(screen.getByText("Discover")).toBeInTheDocument();
+
+    await act(async () => {
+      if (result) confirmation.answer(result);
+      else confirmation.fail();
+    });
+    if (result === profileBlocked) {
+      expect(await screen.findByText(BLOCKED_HUB)).toBeInTheDocument();
+      expect(screen.queryByText("search offers requests")).not.toBeInTheDocument();
+    } else {
+      expect(screen.getByText("Discover")).toBeInTheDocument();
+      expect(screen.getByText("search offers requests")).toBeInTheDocument();
+    }
+
+    await act(() => app.queryClient.invalidateQueries({ queryKey: profileKeys.list() }));
+    expect(mocks.statusReads).toBe(readsBefore + 1);
+  });
+
+  it.each([
     ["the old block", "2026-12-28T00:00:00Z", undefined, false],
     ["a newer block", "2026-12-28T00:00:01Z", undefined, true],
     ["a changed block with the same timestamp", "2026-12-28T00:00:00Z", { name: "Renamed" }, true],
@@ -914,6 +949,55 @@ describe("Requests while access is checked", () => {
     mocks.minePage = () => ({ items: [own], page: { has_more: hasMore } });
     const rows = await listMyMediaRequestsV2({ limit: hasMore ? 1 : 2 }, { profileId: "p-1" });
     expect(rows).toEqual([expect.objectContaining({ id: own.id })]);
+  });
+
+  it.each([
+    ["the active profile's request", true],
+    ["only another profile's requests", false],
+  ])("handles an incomplete first history scan that finds %s", async (_, foundOwn) => {
+    answer(STATUS, profileBlocked);
+    const { user, profile } = person(1, "p-1");
+    const personKey = personId(user, profile);
+    requestsEntryHint.set(personKey, false);
+    const own = ownRequests[0];
+    if (!own) throw new Error("Expected an active profile request in the fixture");
+    const foreign = {
+      ...own,
+      id: "foreign",
+      title: "Other profile",
+      requested_by_profile_id: "p-2",
+    };
+    const minePage = vi.fn((cursor?: string) => {
+      const page = Number(cursor ?? 0);
+      return {
+        items: foundOwn && page === 2 ? [foreign, own] : [foreign],
+        page: { has_more: true, next_cursor: String(page + 1) },
+      };
+    });
+    mocks.minePage = minePage;
+    const app = load("/");
+    const active = { queryKey: requestKeys.mineAll(), type: "active" } as const;
+    const history = () => app.queryClient.getQueryCache().findAll(active)[0]?.state;
+    await waitFor(() => expect(history()?.status).toBe("error"));
+    expect(history()?.data).toBeUndefined();
+    expect(minePage).toHaveBeenCalledTimes(4);
+
+    if (!foundOwn) {
+      expect(entry()).not.toBeInTheDocument();
+      expect(requestsEntryHint.get(personKey)).toBe(false);
+      return;
+    }
+
+    fireEvent.click(await screen.findByRole("link", { name: "Requests entry" }));
+    const retry = await screen.findByRole("button", { name: "Retry" });
+    expect(screen.queryByText(own.title)).not.toBeInTheDocument();
+    expect(screen.queryByText(foreign.title)).not.toBeInTheDocument();
+    expect(requestsEntryHint.get(personKey)).toBe(true);
+
+    mocks.minePage = () => ({ items: [own, foreign] });
+    fireEvent.click(retry);
+    expect(await screen.findByText(own.title)).toBeInTheDocument();
+    expect(screen.queryByText(foreign.title)).not.toBeInTheDocument();
   });
 
   it("keeps the entry until a blocked profile's own list confirms it is empty", async () => {

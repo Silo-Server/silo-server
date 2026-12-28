@@ -142,21 +142,21 @@ export function useRequestFeatureStatus(
   });
 }
 
-export function useConfirmUnblockedRequests(
+export function useConfirmRequestsPolicy(
   { fetchStatus, refetch }: ReturnType<typeof useRequestFeatureStatus>,
-  allowedOrder: number | undefined,
+  observationOrder: number | undefined,
 ) {
   const person = useRequestsPerson();
   const client = useQueryClient();
   useEffect(() => {
-    if (allowedOrder === undefined || fetchStatus !== "idle") return;
+    if (observationOrder === undefined || fetchStatus !== "idle") return;
     const query = client.getQueryCache().find({ queryKey: requestKeys.statusFor(person) });
-    // Share the attempt across observers. A failed or still-blocked answer
-    // has checked this transition and must not start an automatic loop.
-    if (query && (statusReadAttempts.get(query) ?? 0) < allowedOrder) {
+    // Share the attempt across observers, including when it fails or the
+    // conflict remains after the answer. Later observations can check again.
+    if (query && (statusReadAttempts.get(query) ?? 0) < observationOrder) {
       void refetch({ cancelRefetch: false });
     }
-  }, [allowedOrder, client, fetchStatus, person, refetch]);
+  }, [client, fetchStatus, observationOrder, person, refetch]);
 }
 
 /**

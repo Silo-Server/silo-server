@@ -68,8 +68,11 @@ export type ProfileVerification = V2Result<"POST /api/v2/profiles/{id}/verify-pi
 /** The profile list as the app models it: the profiles plus the server's profile capabilities. */
 export interface ProfileList {
   profiles: Profile[];
-  /** Orders of the last block and the latest changed allowed record for each profile. */
-  requestPolicy?: Record<string, { blockOrder?: number; allowedOrder?: number }>;
+  /** Read and observation orders for the active block, plus the latest allowed record. */
+  requestPolicy?: Record<
+    string,
+    { blockOrder?: number; blockObservedOrder?: number; allowedOrder?: number }
+  >;
   avatar_upload_enabled: boolean;
   /**
    * Whether the server accepts and enforces `max_advisory_age`. The profile
@@ -180,6 +183,7 @@ function rememberRequestPolicy(
   list: ProfileList,
   previous: ProfileList | undefined,
   order: number,
+  observedOrder: number,
   confirmedBlockId?: string,
 ): ProfileList {
   const requestPolicy: NonNullable<ProfileList["requestPolicy"]> = {};
@@ -197,8 +201,10 @@ function rememberRequestPolicy(
     if (profile.requests_allowed === false) {
       // The list can miss an intervening unblock that status saw. A changed
       // blocked record still counts as fresh evidence in that case.
-      const blockOrder = changed || profile.id === confirmedBlockId ? order : prior?.blockOrder;
-      requestPolicy[profile.id] = { blockOrder: blockOrder ?? order };
+      requestPolicy[profile.id] =
+        !changed && profile.id !== confirmedBlockId && prior?.blockOrder !== undefined
+          ? prior
+          : { blockOrder: order, blockObservedOrder: observedOrder };
     } else {
       // Conversely, status may have seen a block that the list missed.
       requestPolicy[profile.id] = {
@@ -218,7 +224,7 @@ async function readHouseholdProfiles(
   const order = nextRequestPolicyOrder(client);
   const list = await listProfiles(signal);
   const previous = client.getQueryData<ProfileList>(profileKeys.list());
-  return rememberRequestPolicy(list, previous, order);
+  return rememberRequestPolicy(list, previous, order, nextRequestPolicyOrder(client));
 }
 
 export function cacheHouseholdProfile(
@@ -231,6 +237,7 @@ export function cacheHouseholdProfile(
   if (existing && Date.parse(existing.updated_at) > Date.parse(updated.updated_at)) return;
 
   cancelHouseholdProfileRead(client);
+  const order = nextRequestPolicyOrder(client);
   client.setQueryData<ProfileList>(
     profileKeys.list(),
     rememberRequestPolicy(
@@ -245,7 +252,8 @@ export function cacheHouseholdProfile(
         max_profiles: current?.max_profiles ?? null,
       },
       current,
-      nextRequestPolicyOrder(client),
+      order,
+      order,
       confirmedBlock ? updated.id : undefined,
     ),
   );

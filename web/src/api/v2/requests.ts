@@ -88,6 +88,16 @@ export function unfollowRequestMediaV2(
   });
 }
 
+export class IncompleteProfileRequestListError extends Error {
+  /** A verified match can reveal the entry while the list still needs a retry. */
+  readonly hasOwnRequests: boolean;
+
+  constructor(hasOwnRequests: boolean) {
+    super("Could not load the complete profile request list");
+    this.hasOwnRequests = hasOwnRequests;
+  }
+}
+
 // v2 pages by cursor with a page size of at most 50; callers that asked for a
 // larger window (the Requests page shows up to 100) walk the pages.
 export async function listMyMediaRequestsV2(
@@ -119,7 +129,7 @@ export async function listMyMediaRequestsV2(
     cursor = page.page.next_cursor;
   }
   if (profileId && out.length < wanted) {
-    throw new Error("Could not load the complete profile request list");
+    throw new IncompleteProfileRequestListError(out.length > 0);
   }
   return out;
 }

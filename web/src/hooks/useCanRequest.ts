@@ -1,10 +1,11 @@
 import { useEffect } from "react";
 
+import { IncompleteProfileRequestListError } from "@/api/v2/requests";
 import { useOptionalAuth } from "@/hooks/useAuth";
 import { useProfiles } from "@/hooks/queries/profiles";
 import {
   HUB_REQUESTS,
-  useConfirmUnblockedRequests,
+  useConfirmRequestsPolicy,
   useMyMediaRequests,
   useRequestFeatureStatus,
   useRequestsPerson,
@@ -68,20 +69,19 @@ export function useRequestsAccess(options?: Parameters<typeof useRequestFeatureS
   const access = statusAccess(status.data);
   const readOrder = status.data?.readOrder;
 
-  // A later status read supersedes an earlier block, even if the household
-  // request that observed that block takes longer to finish.
+  // Prefer status over a block from a household read that started earlier.
+  // If that block arrived later, get status again before deciding it was stale.
   const hasNewerBlock =
     access === "allowed" &&
     policy?.blockOrder !== undefined &&
     readOrder !== undefined &&
     policy.blockOrder > readOrder;
-  // An unblock from the household list prompts a status read. Until it
-  // succeeds, retain the restricted hub and the history it already shows.
+  // Keep confirmed restrictions until status verifies a household unblock.
   const effectiveAccess: RequestsAccess = hasNewerBlock ? "blocked" : access;
-  useConfirmUnblockedRequests(
-    status,
-    options?.enabled !== false && effectiveAccess === "blocked" ? policy?.allowedOrder : undefined,
-  );
+  let observationOrder: number | undefined;
+  if (effectiveAccess === "blocked") observationOrder = policy?.allowedOrder;
+  else if (effectiveAccess === "allowed") observationOrder = policy?.blockObservedOrder;
+  useConfirmRequestsPolicy(status, options?.enabled !== false ? observationOrder : undefined);
   return { access: effectiveAccess, status };
 }
 
@@ -105,11 +105,20 @@ export function useRequestsEntryShown(): boolean {
     enabled: blockedProfile,
     pollDownloads: false,
     refetchOnWindowFocus: true,
-  }).data;
+  });
 
   let answer: boolean | undefined;
-  if (blockedProfile) answer = ownRequests && ownRequests.length > 0;
-  else if (access !== "unknown") answer = access === "allowed";
+  if (blockedProfile) {
+    const error = ownRequests.failureReason ?? ownRequests.error;
+    if (
+      ownRequests.data?.length ||
+      (error instanceof IncompleteProfileRequestListError && error.hasOwnRequests)
+    ) {
+      answer = true;
+    } else if (ownRequests.isSuccess) {
+      answer = false;
+    }
+  } else if (access !== "unknown") answer = access === "allowed";
 
   useEffect(() => {
     if (answer !== undefined) requestsEntryHint.set(person, answer);
