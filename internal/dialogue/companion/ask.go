@@ -16,6 +16,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/ai/chatgpt"
 	"github.com/Silo-Server/silo-server/internal/ai/llm"
 	"github.com/Silo-Server/silo-server/internal/ai/usage"
+	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/dialogue"
 	"github.com/Silo-Server/silo-server/internal/models"
 )
@@ -85,9 +86,9 @@ type AskResult struct {
 // AskPlaying reads the transcript of the playing file once, in the language a
 // plan reads for the offered ones. A missing transcript is queued and reads
 // dialogue.FilePreparing; a full queue answers dialogue.ErrBusy.
-func (s *Service) AskPlaying(ctx context.Context, file *models.MediaFile, offered []string) (PlayingRead, error) {
-	language := recapLanguage(offered)
-	got, err := s.cfg.Transcripts.Transcript(ctx, file, language)
+func (s *Service) AskPlaying(ctx context.Context, playing catalog.DialogueFile, offered []string) (PlayingRead, error) {
+	language := recapLanguage(offered, playing.OriginalLanguage)
+	got, err := s.cfg.Transcripts.Transcript(ctx, playing.File, language)
 	if err != nil {
 		err = askError(ctx, err)
 		slog.WarnContext(ctx, "dialogue ask could not read the playing file",

@@ -78050,7 +78050,7 @@
   "web.admin.settings.ai.features.watchCompanionDescription": [
     {
       "type": 0,
-      "value": "Gledateljima u reproduktoru daje „Upravo rečeno“ s posljednjim izgovorenim recima, bez AI-ja. Sažeci i pitanja u kartici „Ask“ zahtijevaju i tekstni model te uključenu opciju „Obrada dijaloga“ u postavkama svake medijateke."
+      "value": "Gledateljima u reproduktoru daje „Upravo rečeno“ s posljednjim izgovorenim recima, bez AI-ja. Sažeci i pitanja u kartici „Pitaj“ zahtijevaju i tekstni model te uključenu opciju „Obrada dijaloga“ u postavkama svake medijateke."
     }
   ],
   "web.admin.settings.ai.jobs.embeddings": [
@@ -172999,7 +172999,7 @@
   "web.player.companion.ask.off": [
     {
       "type": 0,
-      "value": "Ask trenutačno nije dostupan. Administrator može provjeriti postavke AI-ja i medijateke."
+      "value": "Značajka „Pitaj“ trenutačno nije dostupna. Administrator može provjeriti postavke AI usluga i medijateke."
     }
   ],
   "web.player.companion.ask.pinAria": [
@@ -174344,7 +174344,7 @@
   "web.player.companion.tabs.ask": [
     {
       "type": 0,
-      "value": "Ask"
+      "value": "Pitaj"
     }
   ],
   "web.player.companion.tabs.justSaid": [

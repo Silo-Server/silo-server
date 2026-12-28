@@ -412,16 +412,21 @@ func RebuildRotation(rule Rule, rotation Rotation, candidates []Candidate, store
 	byFile := make(map[int]*Candidate, len(candidates))
 	for i := range candidates {
 		byFile[candidates[i].FileID] = &candidates[i]
+		for _, id := range candidates[i].Aired {
+			byFile[id] = &candidates[i]
+		}
 	}
 	for _, slot := range stored {
 		// One counted elsewhere that this rule no longer plays has nothing left
 		// to label it with, and by this clock has not started: it is given up.
-		if slot.StartAt.After(now) && (slot.StartAt.After(progress.Through) || byFile[slot.FileID] == nil) {
+		// Another version of its program (Candidate.Aired) does not keep it.
+		c := byFile[slot.FileID]
+		if slot.StartAt.After(now) && (slot.StartAt.After(progress.Through) || c == nil || c.FileID != slot.FileID) {
 			break // stored is in start order: nothing after it has started
 		}
 		if slot.StartAt.After(r.progress.Through) {
 			r.progress.Through, r.progress.Last = slot.StartAt, slot.Turn
-			if c := byFile[slot.FileID]; c != nil {
+			if c != nil {
 				r.observe(*c)
 			}
 		}
@@ -429,6 +434,7 @@ func RebuildRotation(rule Rule, rotation Rotation, candidates []Candidate, store
 			timeline = append(timeline, slot)
 		}
 	}
+	r.redrawMovie(timeline, byFile)
 	reached = r.progress
 	reached.Shows = make(map[string]EpisodePlace, len(r.progress.Shows))
 	for id, place := range r.progress.Shows {
@@ -442,6 +448,7 @@ func RebuildRotation(rule Rule, rotation Rotation, candidates []Candidate, store
 	last := progress.Last
 	if len(timeline) > 0 {
 		at, last = timeline[len(timeline)-1].EndAt, timeline[len(timeline)-1].Turn
+		last.Place = r.redrawnPlace(last, timeline[len(timeline)-1].FileID, byFile)
 	}
 	upcoming := 0
 	play := func(turn Turn, files []Candidate) bool {
@@ -483,6 +490,38 @@ func RebuildRotation(rule Rule, rotation Rotation, candidates []Candidate, store
 			}
 		}
 	}
+}
+
+// redrawMovie moves the place in the shuffled movies to where the last movie
+// kept is drawn now, when the rule plays another version of it. A movie is
+// drawn by its file, so its next one would otherwise be itself again.
+func (r *rotator) redrawMovie(kept []Slot, byFile map[int]*Candidate) {
+	for i := len(kept) - 1; i >= 0; i-- {
+		c := byFile[kept[i].FileID]
+		if c == nil || c.IsEpisode() {
+			continue
+		}
+		if c.FileID != kept[i].FileID {
+			r.progress.Movies.Place = r.spacedPlace(r.progress.Movies.Round, *c)
+		}
+		return
+	}
+}
+
+// redrawnPlace is where turn, that of the last kept slot, falls in its round
+// now: a turn that is no show's is drawn by its file, and the rule can play
+// another version of it.
+func (r *rotator) redrawnPlace(turn Turn, file int, byFile map[int]*Candidate) float64 {
+	c := byFile[file]
+	if c == nil || c.FileID == file || turn.Place == 0 {
+		return turn.Place
+	}
+	for _, t := range r.round(turn.Round) {
+		if slices.ContainsFunc(t.files, func(f Candidate) bool { return f.FileID == c.FileID }) {
+			return t.place
+		}
+	}
+	return turn.Place
 }
 
 // restOfTurn is what is left to play of the turn the last kept slot is in.

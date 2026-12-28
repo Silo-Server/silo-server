@@ -70285,7 +70285,7 @@
   "web.admin.settings.ai.features.watchCompanionDescription": [
     {
       "type": 0,
-      "value": "Geeft kijkers “Net gezegd” in de speler voor de laatst uitgesproken regels, zonder AI. Samenvattingen en vragen in “Ask” vereisen daarnaast het tekstmodel en dat “Dialogen verwerken” aan staat in de instellingen van elke bibliotheek."
+      "value": "Geeft kijkers “Net gezegd” in de speler voor de laatst uitgesproken regels, zonder AI. Samenvattingen en vragen via “Vragen” vereisen daarnaast het tekstmodel en dat “Dialogen verwerken” aan staat in de instellingen van elke bibliotheek."
     }
   ],
   "web.admin.settings.ai.jobs.embeddings": [
@@ -157624,7 +157624,7 @@
   "web.player.companion.ask.off": [
     {
       "type": 0,
-      "value": "Ask is nu niet beschikbaar. Een beheerder kan de AI- en bibliotheekinstellingen controleren."
+      "value": "Vragen stellen is nu niet beschikbaar. Een beheerder kan de AI- en bibliotheekinstellingen controleren."
     }
   ],
   "web.player.companion.ask.pinAria": [
@@ -158863,7 +158863,7 @@
   "web.player.companion.tabs.ask": [
     {
       "type": 0,
-      "value": "Ask"
+      "value": "Vragen"
     }
   ],
   "web.player.companion.tabs.justSaid": [
