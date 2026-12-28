@@ -218,12 +218,16 @@ func TestAStreamListViewerHasTheirOwnPlayback(t *testing.T) {
 	report := &livetv.PlaybackReport{At: at, Lead: 7300 * time.Millisecond, Decision: livetv.Decision{
 		Source: livetv.StreamInfo{VideoCodec: "hevc", AudioCodec: "aac"}, Plan: livetv.RenditionPlan{VideoCopy: true, AudioCopy: true, VideoCodec: "hevc", AudioCodec: "aac"}}}
 	session := livetv.Session{ID: "s1", CreatedAt: at, Playback: report}
-	if got := adminTVLiveViewerOf(session, at); got.Delivery != "" || got.StartupMS != 0 {
+	if got := adminTVLiveViewerOf(session, at); got.Delivery != "" || got.StartupMS != nil {
 		t.Errorf("before it is ready: %+v", got)
+	}
+	session.ReadyAt = at.Add(300 * time.Microsecond)
+	if got := adminTVLiveViewerOf(session, at); got.StartupMS == nil || *got.StartupMS != 0 {
+		t.Errorf("ready at once: %+v", got)
 	}
 	session.ReadyAt, session.Direct = at.Add(620*time.Millisecond), true
 	got := adminTVLiveViewerOf(session, at)
-	if got.Delivery != "direct" || got.StartupMS != 620 || got.StartBufferMS != 7300 || got.Playback == nil || got.Playback.Method != "copy" {
+	if got.Delivery != "direct" || got.StartupMS == nil || *got.StartupMS != 620 || got.StartBufferMS != 7300 || got.Playback == nil || got.Playback.Method != "copy" {
 		t.Errorf("direct: %+v", got)
 	}
 	session.Direct, session.NotGivenHEVC = false, livetv.NotDeclared

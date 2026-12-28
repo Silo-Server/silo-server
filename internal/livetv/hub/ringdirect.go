@@ -109,6 +109,12 @@ func programClock(p []byte) (int64, bool) {
 	return int64(p[6])<<25 | int64(p[7])<<17 | int64(p[8])<<9 | int64(p[9])<<1 | int64(p[10])>>7, true
 }
 
+// counted is the time the clock has counted in this stretch, which can last for
+// days: a tick is not a whole number of nanoseconds.
+func (d *directIndex) counted() time.Duration {
+	return time.Duration(d.passed/pcrHz)*time.Second + time.Duration(d.passed%pcrHz)*time.Second/pcrHz
+}
+
 // add keeps a start that lies in the present stretch, but for one close behind
 // another: in time, and in bytes for a stream that carries no clock. limit is the
 // ring's.
@@ -116,7 +122,7 @@ func (d *directIndex) add(at start, pos int64, came time.Time, limit int) {
 	if pos < d.from {
 		return
 	}
-	now := time.Duration(d.passed) * time.Second / pcrHz
+	now := d.counted()
 	if n := len(d.starts); n > 0 && now-d.starts[n-1].at < directSpacing && pos-d.starts[n-1].pos < int64(limit/maxDirectStarts) {
 		return
 	}
@@ -135,11 +141,12 @@ func (d *directIndex) drop(first uint64) {
 	d.starts = append(d.starts[:0], d.starts[n:]...)
 }
 
-// pick is the newest start that is behind old, or else the oldest. None is older
+// pick is the newest start that is behind old, by its arrival where the stream has
+// no clock, or else the oldest. None is older
 // than most, by the clock or by when it came, nor further back than half the ring:
 // the writer would soon lap its reader.
 func (d *directIndex) pick(behind, most time.Duration, limit int) (directStart, bool) {
-	now := time.Duration(d.passed) * time.Second / pcrHz
+	now := d.counted()
 	var best directStart
 	found := false
 	for i := len(d.starts) - 1; i >= 0; i-- {
@@ -148,7 +155,11 @@ func (d *directIndex) pick(behind, most time.Duration, limit int) (directStart, 
 			break
 		}
 		best, found = s, true
-		if now-s.at >= behind {
+		age := now - s.at
+		if d.passed == 0 {
+			age = time.Since(s.came)
+		}
+		if age >= behind {
 			break
 		}
 	}
@@ -233,7 +244,7 @@ func (d *directReader) noteLeadLocked() {
 	if since > leadSpan {
 		return
 	}
-	given := time.Duration(d.ring.direct.passed)*time.Second/pcrHz - d.startAt
+	given := d.ring.direct.counted() - d.startAt
 	if lead := int64(given - since); lead > d.lead.Load() {
 		d.lead.Store(lead)
 	}

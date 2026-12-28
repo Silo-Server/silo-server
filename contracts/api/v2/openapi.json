@@ -325473,7 +325473,7 @@
         "operationId": "getTVLiveMediaPlaylist",
         "parameters": [
           {
-            "description": "The session's grant, from master_url. A bearer credential: never log it.",
+            "description": "The session's grant, from the address the session gives: master_url, or stream_url for one with delivery direct. A bearer credential: never log it.",
             "in": "path",
             "name": "token",
             "required": true,
@@ -325582,7 +325582,7 @@
         "operationId": "headTVLiveMediaPlaylist",
         "parameters": [
           {
-            "description": "The session's grant, from master_url. A bearer credential: never log it.",
+            "description": "The session's grant, from the address the session gives: master_url, or stream_url for one with delivery direct. A bearer credential: never log it.",
             "in": "path",
             "name": "token",
             "required": true,
@@ -325684,7 +325684,7 @@
         "operationId": "getTVLiveSegment",
         "parameters": [
           {
-            "description": "The session's grant, from master_url. A bearer credential: never log it.",
+            "description": "The session's grant, from the address the session gives: master_url, or stream_url for one with delivery direct. A bearer credential: never log it.",
             "in": "path",
             "name": "token",
             "required": true,
@@ -325803,7 +325803,7 @@
         "operationId": "headTVLiveSegment",
         "parameters": [
           {
-            "description": "The session's grant, from master_url. A bearer credential: never log it.",
+            "description": "The session's grant, from the address the session gives: master_url, or stream_url for one with delivery direct. A bearer credential: never log it.",
             "in": "path",
             "name": "token",
             "required": true,
@@ -325915,7 +325915,7 @@
         "operationId": "getTVLiveMasterPlaylist",
         "parameters": [
           {
-            "description": "The session's grant, from master_url. A bearer credential: never log it.",
+            "description": "The session's grant, from the address the session gives: master_url, or stream_url for one with delivery direct. A bearer credential: never log it.",
             "in": "path",
             "name": "token",
             "required": true,
@@ -326005,7 +326005,7 @@
         "operationId": "headTVLiveMasterPlaylist",
         "parameters": [
           {
-            "description": "The session's grant, from master_url. A bearer credential: never log it.",
+            "description": "The session's grant, from the address the session gives: master_url, or stream_url for one with delivery direct. A bearer credential: never log it.",
             "in": "path",
             "name": "token",
             "required": true,
@@ -326088,7 +326088,7 @@
         "operationId": "getTVLiveStream",
         "parameters": [
           {
-            "description": "The session's grant, from master_url. A bearer credential: never log it.",
+            "description": "The session's grant, from the address the session gives: master_url, or stream_url for one with delivery direct. A bearer credential: never log it.",
             "in": "path",
             "name": "token",
             "required": true,
@@ -326178,7 +326178,7 @@
         "operationId": "headTVLiveStream",
         "parameters": [
           {
-            "description": "The session's grant, from master_url. A bearer credential: never log it.",
+            "description": "The session's grant, from the address the session gives: master_url, or stream_url for one with delivery direct. A bearer credential: never log it.",
             "in": "path",
             "name": "token",
             "required": true,

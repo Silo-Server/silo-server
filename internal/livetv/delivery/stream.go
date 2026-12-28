@@ -13,8 +13,6 @@ import (
 const (
 	// furthestLive is the furthest back for a profile without rewind.
 	furthestLive = (livetv.LiveEdgeSegments*livetv.SegmentSeconds - 4) * time.Second
-	// anyDistance bounds nothing: the ring holds far less.
-	anyDistance = time.Hour
 	// firstPicture is how long the answer waits for a picture to begin with.
 	firstPicture = 10 * time.Second
 	// recheckEvery is how often a stream that goes on is checked, as often as
@@ -42,10 +40,7 @@ func (h *Handler) stream(w http.ResponseWriter, r *http.Request, hub livetv.Hub,
 		return
 	}
 	checkAt := time.Now().Add(recheckEvery)
-	most := anyDistance
-	if session.Timeshift <= 0 {
-		most = furthestLive
-	}
+	most := furthest(session)
 	ctx := r.Context()
 	reader, err := hub.SessionReader(ctx, session.ID, session.Delay, most)
 	if err != nil {
@@ -59,7 +54,7 @@ func (h *Handler) stream(w http.ResponseWriter, r *http.Request, hub livetv.Hub,
 		for {
 			if !time.Now().Before(checkAt) {
 				checked, err := h.Guard.Recheck(ctx, session.ID)
-				if err == nil && checked.Timeshift <= 0 && most > furthestLive {
+				if err == nil && furthest(checked) < most {
 					err = errNotAllowed
 				}
 				if err != nil {
@@ -96,6 +91,10 @@ func (h *Handler) stream(w http.ResponseWriter, r *http.Request, hub livetv.Hub,
 	}
 }
 
+// furthest is how old a picture a session may be given: its rewind window, and what
+// a player at live is given in any case.
+func furthest(session livetv.Session) time.Duration { return max(furthestLive, session.Timeshift) }
+
 var errNotAllowed = errors.New("the check of a live stream was not passed")
 
 func write(w io.Writer, out *http.ResponseController, block []byte) error {
@@ -106,11 +105,13 @@ func write(w io.Writer, out *http.ResponseController, block []byte) error {
 	return out.Flush()
 }
 
-// Pass sends on a stream that another server answers, as it comes.
-func Pass(w http.ResponseWriter, from io.Reader) {
+// Pass sends on a stream that another server answers, as it comes, and tells heard
+// of each part.
+func Pass(w http.ResponseWriter, from io.Reader, heard func()) {
 	out := http.NewResponseController(w)
 	for buf := make([]byte, passBuffer); ; {
 		n, err := from.Read(buf)
+		heard()
 		if n > 0 && write(w, out, buf[:n]) != nil || err != nil {
 			return
 		}

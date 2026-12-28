@@ -1043,7 +1043,8 @@ the writer has lapped it. Nothing is repaired for these viewers: their players o
 stream again. Only a stream of one program is given, since every packet is passed on.
 Once a stream has another map or picture than its probe found (`Ring.reformed`), nobody
 is given it as it comes until it is dialed again. Its direct sessions end as
-`source_changed`, and their next start is packaged.
+`source_changed`, and their next start is packaged. A change between interlaced and
+whole pictures alone counts only for players that do not take both (`Ring.fits`).
 
 `delivery/stream.go` holds one response a session. It checks the session, its
 credential and its access every four seconds from the request on, also while it waits

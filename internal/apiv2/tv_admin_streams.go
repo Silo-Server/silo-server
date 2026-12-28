@@ -66,7 +66,7 @@ type AdminTVLiveViewer struct {
 	StallCount             int             `json:"stall_count" minimum:"0" doc:"How often the player said its picture stopped to wait for more video. 0 too for an app that does not count"`
 	StalledMS              int64           `json:"stalled_ms" minimum:"0" doc:"How long it stood still for that, in all, in milliseconds"`
 	Delivery               string          `json:"delivery,omitempty" enum:"hls,direct" doc:"What the player is given, once the session is ready. hls: the channel packaged as playlists. direct: the source's own transport stream, as it came"`
-	StartupMS              int64           `json:"startup_ms,omitempty" minimum:"0" doc:"How long the server took to have the channel ready for this session, in milliseconds. The player's own time to its first picture comes on top. Absent until it is ready"`
+	StartupMS              *int64          `json:"startup_ms,omitempty" minimum:"0" doc:"How long the server took to have the channel ready for this session, in milliseconds. The player's own time to its first picture comes on top. Absent until it is ready"`
 	StartBufferMS          int64           `json:"start_buffer_ms,omitempty" minimum:"0" doc:"For direct: how much of the channel the player was given ahead of playing when it opened the stream, in milliseconds. Absent until measured, and for hls, whose players choose their own"`
 	Playback               *TVLivePlayback `json:"playback,omitempty" doc:"What the server does with the stream for this viewer and why, and how it runs. Two viewers of a channel can be given it in different forms, so read this rather than the ingest's. Absent until the session has one"`
 	StreamKind             string          `json:"stream_kind,omitempty" enum:"reserved,conditional" doc:"Whether this is one of the account's reserved or conditional live streams now. It can change as the account's other streams end. Absent when the account's settings could not be read"`
@@ -92,7 +92,7 @@ func adminTVLiveViewerOf(s livetv.Session, now time.Time) AdminTVLiveViewer {
 		out.Playback.Reasons = tvLiveReasonsOf(s.Reasons())
 	}
 	if !s.ReadyAt.IsZero() {
-		out.Delivery, out.StartupMS = "hls", max(s.ReadyAt.Sub(s.CreatedAt).Milliseconds(), 0)
+		out.Delivery, out.StartupMS = "hls", new(max(s.ReadyAt.Sub(s.CreatedAt).Milliseconds(), 0))
 		if s.Direct {
 			out.Delivery = "direct"
 		}

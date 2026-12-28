@@ -208921,7 +208921,7 @@ export interface operations {
         epoch: string;
         /** @description A segment name from the media playlist. */
         segment: string;
-        /** @description The session's grant, from master_url. A bearer credential: never log it. */
+        /** @description The session's grant, from the address the session gives: master_url, or stream_url for one with delivery direct. A bearer credential: never log it. */
         token: string;
       };
       cookie?: never;
@@ -208989,7 +208989,7 @@ export interface operations {
         epoch: string;
         /** @description A segment name from the media playlist. */
         segment: string;
-        /** @description The session's grant, from master_url. A bearer credential: never log it. */
+        /** @description The session's grant, from the address the session gives: master_url, or stream_url for one with delivery direct. A bearer credential: never log it. */
         token: string;
       };
       cookie?: never;
@@ -209053,7 +209053,7 @@ export interface operations {
       path: {
         /** @description The packaging epoch, from the master playlist. */
         epoch: string;
-        /** @description The session's grant, from master_url. A bearer credential: never log it. */
+        /** @description The session's grant, from the address the session gives: master_url, or stream_url for one with delivery direct. A bearer credential: never log it. */
         token: string;
       };
       cookie?: never;
@@ -209119,7 +209119,7 @@ export interface operations {
       path: {
         /** @description The packaging epoch, from the master playlist. */
         epoch: string;
-        /** @description The session's grant, from master_url. A bearer credential: never log it. */
+        /** @description The session's grant, from the address the session gives: master_url, or stream_url for one with delivery direct. A bearer credential: never log it. */
         token: string;
       };
       cookie?: never;
@@ -209178,7 +209178,7 @@ export interface operations {
       query?: never;
       header?: never;
       path: {
-        /** @description The session's grant, from master_url. A bearer credential: never log it. */
+        /** @description The session's grant, from the address the session gives: master_url, or stream_url for one with delivery direct. A bearer credential: never log it. */
         token: string;
       };
       cookie?: never;
@@ -209239,7 +209239,7 @@ export interface operations {
       query?: never;
       header?: never;
       path: {
-        /** @description The session's grant, from master_url. A bearer credential: never log it. */
+        /** @description The session's grant, from the address the session gives: master_url, or stream_url for one with delivery direct. A bearer credential: never log it. */
         token: string;
       };
       cookie?: never;
@@ -209298,7 +209298,7 @@ export interface operations {
       query?: never;
       header?: never;
       path: {
-        /** @description The session's grant, from master_url. A bearer credential: never log it. */
+        /** @description The session's grant, from the address the session gives: master_url, or stream_url for one with delivery direct. A bearer credential: never log it. */
         token: string;
       };
       cookie?: never;
@@ -209359,7 +209359,7 @@ export interface operations {
       query?: never;
       header?: never;
       path: {
-        /** @description The session's grant, from master_url. A bearer credential: never log it. */
+        /** @description The session's grant, from the address the session gives: master_url, or stream_url for one with delivery direct. A bearer credential: never log it. */
         token: string;
       };
       cookie?: never;

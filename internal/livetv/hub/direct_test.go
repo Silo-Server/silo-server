@@ -180,11 +180,26 @@ func TestADirectSessionEndsWithTheStreamItsPlayerTakes(t *testing.T) {
 	f.hub.mu.Lock()
 	in := f.hub.byChannel["c1"]
 	f.hub.mu.Unlock()
+	if _, err := f.hub.SessionReader(t.Context(), "tv", livetv.StartDelay{}, time.Hour); err != nil {
+		t.Fatal(err)
+	}
+	f.hub.mu.Lock()
+	in.viewers["tv"].reading.(*directReader).lead.Store(int64(7 * time.Second))
+	f.hub.mu.Unlock()
+	var last livetv.PlaybackReport
+	f.hub.SetSessionEnder(func(_ context.Context, ids []string, reason livetv.EndReason) {
+		last, _ = f.hub.SessionReport(ids[0]) // as the session service reads it
+		f.ended <- endedCall{ids, reason}
+	})
 	other := broadcast
 	other.AudioCodec = "mp2"
 	f.hub.feedState(in, livetv.FeedReady, other, make(chan struct{}, 1))
 	if told := <-f.ended; !slices.Equal(told.ids, []string{"tv"}) || told.reason != livetv.EndSourceChanged {
 		t.Fatalf("told %+v", told)
+	}
+	// What is recorded of it is what it played, not what ended it.
+	if last.Decision.Source.AudioCodec != broadcast.AudioCodec || last.Lead != 7*time.Second {
+		t.Errorf("reported %q and a lead of %v", last.Decision.Source.AudioCodec, last.Lead)
 	}
 	if _, err := f.hub.SessionReader(t.Context(), "tv", livetv.StartDelay{}, time.Hour); !errors.Is(err, livetv.ErrIngestEnded) {
 		t.Errorf("read after its end: %v", err)

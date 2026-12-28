@@ -771,7 +771,7 @@ func (h *Hub) endLocked(in *ingest, startErr error) []parting {
 		left = append(left, h.endOutputLocked(in, o, startErr)...)
 	}
 	for id, v := range in.viewers { // the stream was not known yet, or is given as it came
-		left = append(left, parting{id: id, in: in, direct: v.direct, started: v.direct && v.answered})
+		left = append(left, v.parting(id, in, v.direct && v.answered))
 		v.stopReading()
 		delete(h.sessions, id)
 	}

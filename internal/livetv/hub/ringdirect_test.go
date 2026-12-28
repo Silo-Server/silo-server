@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"io"
+	"sync"
 	"testing"
 	"time"
 
@@ -222,6 +223,18 @@ func TestADirectReaderEndsWithTheStreamThatWasFound(t *testing.T) {
 	}
 }
 
+// watchedContext tells when who holds it begins to wait on it.
+type watchedContext struct {
+	context.Context
+	asked chan struct{}
+	once  sync.Once
+}
+
+func (c *watchedContext) Done() <-chan struct{} {
+	c.once.Do(func() { close(c.asked) })
+	return c.Context.Done()
+}
+
 // A redial ends a reader that waits, not only one that reads on.
 func TestARedialWakesADirectReader(t *testing.T) {
 	r := NewRingOf(livetv.RingBytes)
@@ -231,8 +244,9 @@ func TestARedialWakesADirectReader(t *testing.T) {
 		t.Fatal(err)
 	}
 	ended := make(chan error, 1)
-	go func() { _, err := rr.Next(context.Background()); ended <- err }()
-	time.Sleep(20 * time.Millisecond) //nolint:forbidigo // it has to be waiting
+	waiting := &watchedContext{Context: t.Context(), asked: make(chan struct{})}
+	go func() { _, err := rr.Next(waiting); ended <- err }()
+	<-waiting.asked
 	r.resetStart()
 	select {
 	case err := <-ended:
@@ -425,5 +439,53 @@ func TestAMovedProgramMapEndsADirectReader(t *testing.T) {
 	writeAll(t, r, psi(patPID, patSectionFor(moved)), psi(moved, pmtSection([2]int{streamTypeH264, videoPID}, [2]int{0x0f, audioPIDTest})), idrUnit(), pUnit())
 	if _, err := drain(t, rr); !errors.Is(err, io.EOF) || r.reformed() {
 		t.Errorf("%v, reformed %t", err, r.reformed())
+	}
+}
+
+// A stream can go on for days without a break.
+func TestADirectReaderBeginsRightAfterDays(t *testing.T) {
+	r := NewRingOf(livetv.RingBytes)
+	groups(t, r, 0, 10)
+	r.direct.passed += 102_475 * pcrHz // more nanosecond ticks than an int64 holds, soon
+	for i := range r.direct.starts {
+		r.direct.starts[i].at += 102_475 * time.Second
+	}
+	groups(t, r, 10, 20)
+	if got, _ := drain(t, direct(r, 8*time.Second)); pictures(got) != 9 {
+		t.Errorf("%d groups, want 9", pictures(got))
+	}
+}
+
+// Without a clock in the stream it begins by when the pictures came.
+func TestADirectReaderBeginsByArrivalWithoutAClock(t *testing.T) {
+	d := newDirectIndex()
+	for ago := 20; ago > 0; ago-- {
+		d.starts = append(d.starts, directStart{came: time.Now().Add(-time.Duration(ago) * time.Second), pos: int64(20 - ago)})
+	}
+	if at, ok := d.pick(8*time.Second, time.Hour, livetv.RingBytes); !ok || at.pos != 12 {
+		t.Errorf("begins at the start %d of 20, want the one 8 s old", at.pos)
+	}
+}
+
+// An H.265 stream can ask for another dynamic range in a message, with the same
+// parameter sets.
+func TestAnotherDynamicRangeEndsADirectReader(t *testing.T) {
+	asks := func(transfer byte) []byte {
+		return pes(videoPID, cat(hevcVPS, hevcSPS, hevcPPS, []byte{0, 0, 1, 39 << 1, 1, 147, 1, transfer, 0x80}, hevcCRA), false)
+	}
+	next := pes(videoPID, hevcP, false)
+	r := NewRingOf(livetv.RingBytes)
+	writeAll(t, r, tables(streamTypeHEVC), asks(16), next, asks(16), next)
+	hdr10 := livetv.StreamInfo{DynamicRange: livetv.DynamicRangeHDR10}
+	if r.reformed() || !r.scanner.format.is(hdr10) || r.scanner.format.is(livetv.StreamInfo{}) {
+		t.Fatalf("read as %+v, reformed %t", r.scanner.format, r.reformed())
+	}
+	rr := direct(r, time.Hour)
+	if _, err := drain(t, rr); !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatal(err)
+	}
+	writeAll(t, r, asks(18), next)
+	if got, err := drain(t, rr); !errors.Is(err, io.EOF) || len(got) > 0 || !r.reformed() {
+		t.Errorf("%d bytes, %v, reformed %t", len(got), err, r.reformed())
 	}
 }

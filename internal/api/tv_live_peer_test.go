@@ -199,3 +199,30 @@ func TestAForwardedStreamLastsUntilTheServerStops(t *testing.T) {
 		t.Fatal("the owner still sends")
 	}
 }
+
+// A server that was lost sends nothing more and closes nothing: the player must be
+// let go to ask again.
+func TestAForwardedStreamEndsWhenItsOwnerFallsSilent(t *testing.T) {
+	owner := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", livetv.ContentTypeTS)
+		_, _ = w.Write([]byte("first"))
+		_ = http.NewResponseController(w).Flush()
+		<-r.Context().Done()
+	}))
+	t.Cleanup(owner.Close)
+	peer := peerOf(owner.URL, "owner", "shared")
+	peer.done, peer.silence = make(chan struct{}), 50*time.Millisecond
+	here := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { _, _ = peer.forward(w, r) }))
+	t.Cleanup(here.Close)
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	request, _ := http.NewRequestWithContext(ctx, http.MethodGet, here.URL+livetv.DeliveryPrefix+"grant/"+livetv.StreamName, nil)
+	response, err := http.DefaultClient.Do(request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = response.Body.Close() }()
+	if got, err := io.ReadAll(response.Body); err != nil || string(got) != "first" {
+		t.Errorf("%q, %v", got, err)
+	}
+}

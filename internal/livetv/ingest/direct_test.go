@@ -41,7 +41,7 @@ func TestAChannelIsPassedOnAsItCame(t *testing.T) {
 	sessions := session.New(session.Config{Parts: parts, Store: parts.SessionStore, Now: time.Now, Installation: func() string { return "here" }})
 	parts.Sessions = sessions
 	served := httptest.NewServer(&delivery.Handler{Grants: parts.Grants, Guard: parts.FetchGuard, Parts: parts})
-	defer served.Close()
+	t.Cleanup(served.Close) // behind the answers still open
 
 	started, err := sessions.Start(t.Context(), livetv.StartRequest{ChannelID: rig.channels[0], InstallationID: "here", AttemptID: "1",
 		Viewer: livetv.Viewer{Scope: access.Scope{UserID: 1, ProfileID: "p"}, LoginSessionID: "login", PlayerInstanceID: "tv"},

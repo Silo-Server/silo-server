@@ -481,7 +481,7 @@ function LiveTvDetails({ t, entry }: { t: Translate; entry: LiveEntry }) {
                 .filter(Boolean)
                 .join(` ${MIDDLE_DOT} `)}
             </dd>
-            {viewer.startup_ms ? (
+            {viewer.startup_ms != null ? (
               <>
                 <dt className="text-muted-foreground">{t("web.admin.tv.live.activity.startup")}</dt>
                 <dd className="min-w-0 tabular-nums">{seconds(t, viewer.startup_ms)}</dd>

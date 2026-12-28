@@ -39,6 +39,11 @@ func (h *Hub) allTakeDirect(in *ingest, info livetv.StreamInfo) bool {
 	return len(in.viewers) > 0
 }
 
+// parting is what is kept of a viewer who leaves.
+func (v *viewer) parting(id string, in *ingest, started bool) parting {
+	return parting{id: id, in: in, on: v.on, direct: v.direct, given: v.given, reading: v.reading, started: started}
+}
+
 // SessionReader is livetv.Hub.SessionReader.
 func (h *Hub) SessionReader(ctx context.Context, sessionID string, delay livetv.StartDelay, most time.Duration) (livetv.RingReader, error) {
 	h.mu.Lock()
@@ -62,6 +67,7 @@ func (h *Hub) SessionReader(ctx context.Context, sessionID string, delay livetv.
 		defer h.mu.Unlock()
 		// Whatever the player asked for before, it reads this one now.
 		v.stopReading()
+		v.given = in.latest
 		// The probe and the first map in the ring can already differ. A reader that
 		// waits over a redial goes by what that one found.
 		accepts := func(p mpegts.Program, picture pictureFormat) bool {
@@ -72,7 +78,7 @@ func (h *Hub) SessionReader(ctx context.Context, sessionID string, delay livetv.
 		return v.reading, nil
 	}
 	h.detachLocked(sessionID)
-	gone := h.partLocked([]parting{{id: sessionID, in: in, direct: true, started: true}}, livetv.EndSourceChanged)
+	gone := h.partLocked([]parting{v.parting(sessionID, in, true)}, livetv.EndSourceChanged)
 	h.mu.Unlock()
 	h.capacity.Poke()
 	h.tell(ctx, gone)
@@ -115,8 +121,12 @@ func (h *Hub) endMisfits(in *ingest) {
 	var left []parting
 	if in.placed {
 		for id, v := range in.viewers {
-			if v.direct && !fitsDirect(in, v) {
-				left = append(left, parting{id: id, in: in, direct: true, started: v.answered})
+			switch {
+			case !v.direct:
+			case fitsDirect(in, v):
+				v.given = in.latest
+			default:
+				left = append(left, v.parting(id, in, v.answered))
 			}
 		}
 	}
@@ -133,9 +143,9 @@ func (h *Hub) endMisfits(in *ingest) {
 
 // directReportUnlock is the report of a session that is given the stream as it
 // came. The caller holds h.mu, which it lets go.
-func (h *Hub) directReportUnlock(in *ingest, reading livetv.RingReader) (livetv.PlaybackReport, bool) {
+func (h *Hub) directReportUnlock(in *ingest, info livetv.StreamInfo, reading livetv.RingReader) (livetv.PlaybackReport, bool) {
 	now := time.Now()
-	info, meter := in.latest, in.health.meter
+	meter := in.health.meter
 	health := livetv.IngestHealth{Redials: in.health.redials, OutageSeconds: in.health.outage.Seconds()}
 	if !in.health.outageFrom.IsZero() {
 		health.OutageSeconds += now.Sub(in.health.outageFrom).Seconds()

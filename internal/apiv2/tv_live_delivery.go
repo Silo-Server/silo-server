@@ -26,7 +26,7 @@ import (
 func registerTVLiveDelivery(reg *Registry) {
 	base := strings.TrimPrefix(livetv.DeliveryPrefix, Prefix) + "{" + livetv.DeliveryToken + "}"
 	text := func() *huma.Schema { return &huma.Schema{Type: huma.TypeString} }
-	token := &huma.Param{Name: livetv.DeliveryToken, In: paramInPath, Required: true, Description: "The session's grant, from master_url. A bearer credential: never log it.", Schema: &huma.Schema{Type: huma.TypeString, MinLength: new(1)}}
+	token := &huma.Param{Name: livetv.DeliveryToken, In: paramInPath, Required: true, Description: "The session's grant, from the address the session gives: master_url, or stream_url for one with delivery direct. A bearer credential: never log it.", Schema: &huma.Schema{Type: huma.TypeString, MinLength: new(1)}}
 	epoch := &huma.Param{Name: "epoch", In: paramInPath, Required: true, Description: "The packaging epoch, from the master playlist.", Schema: &huma.Schema{Type: huma.TypeString, Pattern: "^[0-9]{1,19}$"}}
 	segment := &huma.Param{Name: "segment", In: paramInPath, Required: true, Description: "A segment name from the media playlist.", Schema: &huma.Schema{Type: huma.TypeString, MinLength: new(1)}}
 	behind := &huma.Param{Name: livetv.HoldBackParam, In: playbackParamQuery, Description: "The hold-back in seconds that this address keeps to. The master playlist writes it: use the address as it is given.", Schema: &huma.Schema{Type: huma.TypeInteger, Minimum: new(1.0)}}

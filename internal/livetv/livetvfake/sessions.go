@@ -388,6 +388,15 @@ func (s *Sessions) List(ctx context.Context) ([]livetv.Session, error) {
 // Authorize is FetchGuard: the session must be live and its profile still
 // admitted under the revision it started with.
 func (s *Sessions) Authorize(ctx context.Context, sessionID string) (livetv.Session, error) {
+	return s.check(ctx, sessionID, s.Store.Now().Add(livetv.SessionExpiry))
+}
+
+// Recheck is livetv.FetchGuard's: it leaves the expiry as it is.
+func (s *Sessions) Recheck(ctx context.Context, sessionID string) (livetv.Session, error) {
+	return s.check(ctx, sessionID, time.Time{})
+}
+
+func (s *Sessions) check(ctx context.Context, sessionID string, expires time.Time) (livetv.Session, error) {
 	session, err := s.Store.Get(ctx, sessionID)
 	if err != nil || session.State == livetv.SessionEnded {
 		return livetv.Session{}, livetv.ErrSessionEnded
@@ -404,14 +413,9 @@ func (s *Sessions) Authorize(ctx context.Context, sessionID string) (livetv.Sess
 		// A read that failed is no verdict: the session goes on.
 		return livetv.Session{}, livetv.ErrCheckUnavailable
 	}
-	return s.Store.Touch(ctx, sessionID, now.Add(livetv.SessionExpiry), func(held *livetv.Session) {
+	return s.Store.Touch(ctx, sessionID, expires, func(held *livetv.Session) {
 		held.AccessRevision = allowed.AccessRevision
 	})
-}
-
-// Recheck is Authorize: the fake has no long answer to check.
-func (s *Sessions) Recheck(ctx context.Context, sessionID string) (livetv.Session, error) {
-	return s.Authorize(ctx, sessionID)
 }
 
 // Delivery serves the delivery paths from a Hub's renditions, with the

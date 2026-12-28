@@ -2,6 +2,7 @@ package api
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"crypto/hkdf"
 	"crypto/hmac"
@@ -153,9 +154,9 @@ func (c *liveCoordinator) forward(w http.ResponseWriter, r *http.Request) (bool,
 		ctx    context.Context
 		cancel context.CancelFunc
 	)
-	answered := func() {}
+	heard := func() {}
 	if stream {
-		ctx, answered, cancel = c.untilStopped(r.Context(), timeout)
+		ctx, heard, cancel = c.untilStopped(r.Context(), timeout)
 	} else {
 		ctx, cancel = context.WithTimeout(r.Context(), timeout)
 	}
@@ -180,7 +181,7 @@ func (c *liveCoordinator) forward(w http.ResponseWriter, r *http.Request) (bool,
 	if err != nil {
 		return false, err
 	}
-	answered()
+	heard()
 	defer func() { _ = response.Body.Close() }()
 	for _, header := range []string{"Content-Type", "Content-Length", "Content-Range", "Accept-Ranges",
 		"Cache-Control", "X-Accel-Buffering", "Retry-After", "Location", "ETag", "Last-Modified", "WWW-Authenticate"} {
@@ -195,7 +196,7 @@ func (c *liveCoordinator) forward(w http.ResponseWriter, r *http.Request) (bool,
 	}
 	w.WriteHeader(response.StatusCode)
 	if stream && r.Method != http.MethodHead && response.StatusCode == http.StatusOK {
-		delivery.Pass(w, response.Body)
+		delivery.Pass(w, response.Body, heard)
 		return true, nil
 	}
 	if r.Method != http.MethodHead {
@@ -208,9 +209,15 @@ func (c *liveCoordinator) forward(w http.ResponseWriter, r *http.Request) (bool,
 	return true, nil
 }
 
+// peerSilence is how long another server may send nothing of a stream before it is
+// taken for lost. A source that is silent for less is dialed again, which ends the
+// stream (ingest.Watchdog).
+const peerSilence = 30 * time.Second
+
 // untilStopped is the context of an answer without an end: it lasts as long as
-// the request and this server do. Until answered is called it has the timeout.
-func (c *liveCoordinator) untilStopped(request context.Context, timeout time.Duration) (_ context.Context, answered, _ func()) {
+// the request and this server do, and while the other one is heard of. Until then
+// it has the timeout.
+func (c *liveCoordinator) untilStopped(request context.Context, timeout time.Duration) (_ context.Context, heard, _ func()) {
 	ctx, cancel := context.WithCancel(request)
 	waiting := time.AfterFunc(timeout, cancel)
 	go func() {
@@ -221,7 +228,7 @@ func (c *liveCoordinator) untilStopped(request context.Context, timeout time.Dur
 		case <-ctx.Done():
 		}
 	}()
-	return ctx, func() { waiting.Stop() }, cancel
+	return ctx, func() { waiting.Reset(cmp.Or(c.silence, peerSilence)) }, cancel
 }
 
 // ownerless is the refusal of a request with no owner to go to. A fault of

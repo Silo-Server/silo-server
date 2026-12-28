@@ -1,8 +1,13 @@
 package delivery_test
 
 import (
+	"context"
 	"errors"
+	"net/http"
+	"net/http/httptest"
+	"slices"
 	"testing"
+	"time"
 
 	"github.com/Silo-Server/silo-server/internal/livetv"
 )
@@ -27,5 +32,34 @@ func TestRecheckExtendsNothing(t *testing.T) {
 	}
 	if got := w.ended(started.ID); got.EndReason != livetv.EndAccessChanged {
 		t.Errorf("ended as %q", got.EndReason)
+	}
+}
+
+// readerHub records how far back a stream may begin, and has none to give.
+type readerHub struct {
+	livetv.Hub
+	most []time.Duration
+}
+
+func (h *readerHub) SessionReader(_ context.Context, _ string, _ livetv.StartDelay, most time.Duration) (livetv.RingReader, error) {
+	h.most = append(h.most, most)
+	return nil, livetv.ErrIngestEnded
+}
+
+// A player is given nothing older than its session may rewind to.
+func TestADirectStreamKeepsToTheRewindWindow(t *testing.T) {
+	w := newWorld(t)
+	w.access.set(func(a *allowed) { a.timeshift = time.Hour })
+	hub := &readerHub{Hub: w.parts.Hub}
+	w.parts.Hub = hub
+	started, _ := w.start("channel-1", "a", viewer)
+	for _, window := range []time.Duration{45 * time.Second, 10 * time.Second, 0} {
+		if _, err := w.parts.SessionStore.Touch(t.Context(), started.ID, time.Time{}, func(s *livetv.Session) { s.Direct, s.Timeshift = true, window }); err != nil {
+			t.Fatal(err)
+		}
+		w.parts.Delivery.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, livetv.StreamPath(started.MasterPath).Reveal(), nil))
+	}
+	if want := []time.Duration{45 * time.Second, 20 * time.Second, 20 * time.Second}; !slices.Equal(hub.most, want) {
+		t.Errorf("begins at most %v back, want %v", hub.most, want)
 	}
 }

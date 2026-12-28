@@ -73,6 +73,8 @@ type viewer struct {
 	// direct is a viewer who reads the ring over a connection of their own. The
 	// ingest runs for them as for any other, and no output does.
 	direct bool
+	// given is the stream it was last found to take, for a direct viewer.
+	given livetv.StreamInfo
 	// reading is its reader. The next one ends it, and so does the session's end.
 	reading livetv.RingReader
 	// moved is closed when it is taken off an output whose start it waits for,
@@ -85,8 +87,11 @@ type parting struct {
 	id string
 	in *ingest
 	on *output
-	// direct is one that was given the stream as it came.
-	direct bool
+	// direct is one that was given the stream as it came: this one (given), read
+	// by its last reader, which knows its player's buffer.
+	direct  bool
+	given   livetv.StreamInfo
+	reading livetv.RingReader
 	// started is false for one whose join still waits on the start.
 	started bool
 	reason  livetv.EndReason
@@ -147,7 +152,7 @@ func (h *Hub) restOfLocked(key restKey, source livetv.Source) *CooldownError {
 func (h *Hub) settleLocked(in *ingest, id string) error {
 	v := in.viewers[id]
 	if fitsDirect(in, v) {
-		v.direct = true
+		v.direct, v.given = true, in.latest
 		// The channel plays, whether or not it is packaged for others.
 		in.startClosed = true
 		h.idleLocked(in)

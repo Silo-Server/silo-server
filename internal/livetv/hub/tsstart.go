@@ -270,7 +270,7 @@ func (s *startScanner) payload(pusi bool, data []byte) {
 			continue
 		}
 		switch {
-		case s.code == codeSEI && len(s.sei) < maxSEIBytes:
+		case s.code == codeSEI && (len(s.sei) < maxSEIBytes || s.hevc && len(s.sei) < maxHEVCSetBytes):
 			s.sei = append(s.sei, b)
 		case s.code == codeNAL && len(s.nal) < s.nalMax:
 			s.nal = append(s.nal, b)
@@ -358,6 +358,8 @@ func (s *startScanner) hevcHeader(b byte) {
 	case t < mpegts.HEVCVPS:
 		s.picture = true
 		s.idr = s.idr || mpegts.HEVCIsIRAP(t)
+	case t == mpegts.HEVCPrefixSEI:
+		s.code, s.sei = codeSEI, s.sei[:0]
 	case t <= mpegts.HEVCPPS:
 		s.code, s.nal, s.nalMax = codeNAL, append(s.nal[:0], b), maxHEVCSetBytes
 	}
@@ -388,11 +390,18 @@ type pictureFormat struct {
 	width, height, depth int
 	chroma               livetv.ChromaFormat
 	interlaced           bool
+	// preferred is the dynamic range an H.265 stream asks for in messages of its
+	// own, once it does. The rest of its format is in its parameter sets (hevcSet).
+	preferred string
+	prefers   bool
 }
 
 // is reports the format a stream was found to have, whatever its scan. One that
 // is not known yet, or never is, is no other.
 func (f pictureFormat) is(found livetv.StreamInfo) bool {
+	if f.prefers && f.preferred != found.DynamicRange {
+		return false
+	}
 	return f.depth == 0 || f.depth == found.BitDepth && f.chroma == found.Chroma &&
 		(f.width == 0 || f.width == found.Width && f.height == found.Height)
 }
@@ -406,6 +415,15 @@ func (s *startScanner) reformat(now pictureFormat) {
 	before.interlaced = now.interlaced
 	s.resized = s.resized || s.format.depth != 0 && before != now
 	s.format = now
+}
+
+// prefer takes the dynamic range that an H.265 stream asks for, if it does.
+func (s *startScanner) prefer(wanted string, asks bool) {
+	if !asks {
+		return
+	}
+	s.resized = s.resized || s.format.prefers && s.format.preferred != wanted
+	s.format.preferred, s.format.prefers = wanted, true
 }
 
 // mpeg2Size reads the picture's size, which a sequence header begins with.
@@ -425,7 +443,11 @@ func (s *startScanner) mpeg2Size(header []byte) {
 func (s *startScanner) endCode() {
 	switch s.code {
 	case codeSEI:
-		if mpegts.SEIHasRecoveryPoint(mpegts.Unescape(s.sei)) {
+		if s.hevc {
+			if len(s.sei) > 1 { // behind the header's second byte
+				s.prefer(mpegts.HEVCPreferredRange(s.sei[1:]))
+			}
+		} else if mpegts.SEIHasRecoveryPoint(mpegts.Unescape(s.sei)) {
 			s.recovery = true
 		}
 		s.sei = s.sei[:0]
@@ -463,7 +485,7 @@ func (s *startScanner) endCode() {
 		case s.nalType == 7:
 			s.spsIDs = append(s.spsIDs, id)
 			if picture.Width > 0 && id < maxSPS {
-				s.formats[id] = pictureFormat{picture.Width, picture.Height, picture.BitDepth, picture.Chroma, picture.Interlaced}
+				s.formats[id] = pictureFormat{width: picture.Width, height: picture.Height, depth: picture.BitDepth, chroma: picture.Chroma, interlaced: picture.Interlaced}
 			}
 		case s.nalType == 8:
 			s.ppsIDs = append(s.ppsIDs, [2]int{id, names})
