@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -158,6 +159,40 @@ func TestOverlappingLibrariesKeepSharedFilesPlayableDB(t *testing.T) {
 				if got := filteredInKids(); !slices.Equal(got, []string{shared}) {
 					t.Errorf("after library %d scanned last: resolution filter in Kids finds %v, want %v", last.ID, got, []string{shared})
 				}
+			}
+
+			// The parent starts a match, and Kids takes the file and finishes its
+			// scan before the match writes its links.
+			latePath, late := filepath.Join(kidsRoot, strings.ReplaceAll(tc.shared, "Shared", "Late")), prefix+"-late"
+			writeRelinkTestMedia(t, latePath, 4)
+			scan(parent)
+			scan(kids)
+			if _, err := pool.Exec(ctx, `INSERT INTO media_items (content_id, type, title, status, genres) VALUES ($1, $2, $1, 'matched', '{}')`, late, tc.itemType); err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { _, _ = pool.Exec(context.Background(), `DELETE FROM media_items WHERE content_id = $1`, late) })
+			lateFile, err := repo.GetByPath(ctx, latePath)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := repo.UpdateContentID(ctx, lateFile.ID, latePath, late); err != nil {
+				t.Fatal(err)
+			}
+			memberships := catalog.NewLibraryItemRepository(pool)
+			if tc.itemType == "movie" {
+				err = memberships.UpsertForMovieFile(ctx, late, parent.ID, lateFile.ID)
+			} else {
+				err = memberships.Upsert(ctx, late, parent.ID, time.Now())
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			listed, err := memberships.GetByItem(ctx, late)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(listed) != 2 || listed[0].MediaFolderID != parent.ID || listed[1].MediaFolderID != kids.ID {
+				t.Errorf("after Kids took the file during a match: listed in %+v, want libraries %d and %d", listed, parent.ID, kids.ID)
 			}
 
 			// The parent sees the file move out of the Kids folder.

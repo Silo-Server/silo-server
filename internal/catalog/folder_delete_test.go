@@ -243,7 +243,12 @@ func deleteOverlappingLibrary(t *testing.T, replacePath bool) {
 	done := make(chan error, 1)
 	go func() {
 		var deleteErr error
-		stats, deleteErr = NewFolderRepository(pool).DeleteWithStats(ctx, parent, nil)
+		stats, deleteErr = NewFolderRepository(pool).DeleteWithStats(ctx, parent, func(_, _ int, message string) {
+			// A late scan brings the claim back after the files were drained.
+			if message == "Removing library memberships" {
+				_, _ = pool.Exec(ctx, `UPDATE media_files SET shared_library_ids = ARRAY[$1::int] WHERE file_path = $2`, parent, kids+"/Owned.mkv")
+			}
+		})
 		done <- deleteErr
 	}()
 	waitForLockWaiter(t, pool, edit.Conn().PgConn().PID())

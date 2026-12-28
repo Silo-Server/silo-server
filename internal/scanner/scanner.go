@@ -2791,6 +2791,7 @@ func (s *Scanner) syncPresentStateOnce(ctx context.Context, folderID int, scope 
 			SELECT 1 FROM media_item_libraries mil
 			WHERE mil.content_id = mf.content_id AND mil.media_folder_id = mf.library_id
 		  )
+		ORDER BY mf.content_id, mf.library_id
 		ON CONFLICT (content_id, media_folder_id) DO NOTHING
 	`,
 		},

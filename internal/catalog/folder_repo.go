@@ -993,8 +993,10 @@ func (r *FolderRepository) DeleteWithStats(
 		// A scan can claim a path between phase 2 and the final folder
 		// lock. Drain those rows outside this transaction as well, before
 		// the folder's foreign key cascade can take their subtitles and markers.
+		// Such a scan can also bring back the folder's claim on a shared file.
 		var hasFiles bool
-		if e := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM media_files WHERE media_folder_id = $1)`, id).Scan(&hasFiles); e != nil {
+		if e := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM media_files WHERE media_folder_id = $1)
+			OR EXISTS (SELECT 1 FROM media_files mf WHERE `+fileSharedWithSQL("mf", "ARRAY[$1]::int[]")+`)`, id).Scan(&hasFiles); e != nil {
 			return e
 		}
 		if hasFiles {

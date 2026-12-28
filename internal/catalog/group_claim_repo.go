@@ -145,6 +145,7 @@ func (r *GroupClaimRepository) ClaimAndRelinkFiles(
 		INSERT INTO media_item_libraries (content_id, media_folder_id, first_seen_at)
 		SELECT linked.content_id, linked.library_id, NOW()
 		FROM (`+itemLibrariesSQL+`) linked (content_id, library_id)
+		ORDER BY linked.content_id, linked.library_id
 		ON CONFLICT (content_id, media_folder_id) DO NOTHING
 	`, contentID, folderID); err != nil {
 		return fmt.Errorf("upserting library membership: %w", err)

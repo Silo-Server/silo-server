@@ -86,15 +86,17 @@ func scanLibraryItems(rows pgx.Rows) ([]*models.MediaItemLibrary, error) {
 }
 
 // itemLibrariesSQL selects the memberships that item $1 gains from a match in
-// library $2: that library, and each one sharing a file of the item. When two
-// overlapping libraries scan a file before it is matched, only its last
-// scanner matches it.
+// library $2: that library, and every library of the item's shared files. When
+// two overlapping libraries scan a file before it is matched, only one of them
+// matches it, and the other can take the file over meanwhile. Inserts go in
+// content ID, then library ID order, so that a match and a scan's repair of the
+// same title cannot deadlock.
 const itemLibrariesSQL = `
 		SELECT $1::text, $2::int
 		UNION
 		SELECT mf.content_id, lib.id
 		FROM media_files mf
-		JOIN media_folders lib ON lib.id = ANY(mf.shared_library_ids)
+		JOIN media_folders lib ON lib.id = mf.media_folder_id OR lib.id = ANY(mf.shared_library_ids)
 		WHERE mf.content_id = $1 AND mf.shared_library_ids <> '{}'
 		  AND mf.missing_since IS NULL AND mf.extra_id IS NULL`
 
@@ -105,6 +107,7 @@ func (r *LibraryItemRepository) Upsert(ctx context.Context, contentID string, fo
 		INSERT INTO media_item_libraries (content_id, media_folder_id, first_seen_at)
 		SELECT linked.content_id, linked.library_id, $3
 		FROM (` + itemLibrariesSQL + `) linked (content_id, library_id)
+		ORDER BY linked.content_id, linked.library_id
 		ON CONFLICT (content_id, media_folder_id) DO NOTHING`
 
 	_, err := r.pool.Exec(ctx, query, contentID, folderID, firstSeenAt)
@@ -116,12 +119,14 @@ func (r *LibraryItemRepository) Upsert(ctx context.Context, contentID string, fo
 }
 
 // UpsertForMovieFile confirms membership, in every library that shares the
-// matched file, only while the file still belongs to this movie. Conversion to an extra locks the same row.
+// matched file, only while the file still belongs to this movie. Conversion to
+// an extra locks the same row.
 func (r *LibraryItemRepository) UpsertForMovieFile(ctx context.Context, contentID string, folderID, fileID int) error {
 	_, err := r.pool.Exec(ctx, `
 		INSERT INTO media_item_libraries (content_id, media_folder_id, first_seen_at)
 		SELECT mf.content_id, lib.id, now() FROM media_files mf`+JoinFileLibrariesSQL("mf")+`
 		WHERE mf.id=$1 AND `+FileInLibrarySQL("mf", "$2::int")+` AND mf.content_id=$3 AND mf.extra_id IS NULL
+		ORDER BY mf.content_id, lib.id
 		FOR SHARE OF mf
 		ON CONFLICT (content_id, media_folder_id) DO NOTHING`, fileID, folderID, contentID)
 	return err
