@@ -39,7 +39,6 @@ var settingsWithoutDefault = func() map[string]bool {
 		recommendations.embedding_lock recommendations.policy_marked_generation
 		watchsync.simkl.client_id watchsync.simkl.client_secret
 		watchsync.mdblist.client_id watchsync.mdblist.client_secret
-		requests.radarr.api_key requests.sonarr.api_key
 		ai.providers ai.chatgpt.credentials ai.text_provider_id ai.speech_provider_id
 		subtitle_ai.max_concurrent_jobs
 		backup.s3.secret_key backup.s3.key_acknowledged

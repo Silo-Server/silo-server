@@ -118,14 +118,15 @@ var restartRequiredPrefixes = []string{
 }
 
 // RestartRequired reports whether changing the given server_settings key
-// requires a server restart to take effect.
+// requires a server restart to take effect. Clearing a row nothing reads
+// (KnownAdminSetting) does not, whatever its namespace.
 func RestartRequired(key string) bool {
 	if restartRequiredKeys[key] {
 		return true
 	}
 	for _, prefix := range restartRequiredPrefixes {
 		if strings.HasPrefix(key, prefix) {
-			return true
+			return KnownAdminSetting(key)
 		}
 	}
 	return false

@@ -60,7 +60,8 @@ func TestEverySettingIsClassified(t *testing.T) {
 		// A selective restore and the settings API both refuse a key the
 		// config package does not know.
 		own := strings.HasPrefix(key, "ratelimit.") || strings.HasPrefix(key, tv.SettingPrefix)
-		dead := strings.HasPrefix(key, "s3.user_db_") || key == "redis.sentinel_password"
+		dead := strings.HasPrefix(key, "s3.user_db_") || key == "redis.sentinel_password" ||
+			key == "requests.radarr.api_key" || key == "requests.sonarr.api_key"
 		// The endpoint keys AI providers replaced are refused by name.
 		if _, err := config.NormalizeAdminSetting(key, ""); err != nil && strings.Contains(err.Error(), "was replaced by AI providers") {
 			dead = true
@@ -90,10 +91,11 @@ func TestEverySettingIsClassified(t *testing.T) {
 // the whole settings page, so a restore must not offer any.
 func TestSelectiveRestoreLeavesOutSettingsTheWriteRefuses(t *testing.T) {
 	for key, want := range map[string]bool{
-		"ai.base_url":            false, // replaced by AI providers
-		"opslog.enabled":         false, // retired
-		"jellyfin_compat.listen": false, // set by the environment
-		"opslog.retention_days":  true,
+		"ai.base_url":             false, // replaced by AI providers
+		"opslog.enabled":          false, // retired
+		"requests.radarr.api_key": false, // each integration stores its own key
+		"jellyfin_compat.listen":  false, // set by the environment
+		"opslog.retention_days":   true,
 	} {
 		if _, offered := RestorableSetting(key); offered != want {
 			t.Errorf("%s offered = %v, want %v", key, offered, want)

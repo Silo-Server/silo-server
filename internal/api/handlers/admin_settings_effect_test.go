@@ -25,6 +25,7 @@ func TestSettingsWritesRefuseWhatNothingReads(t *testing.T) {
 		{name: "misspelled default", key: "defaults.ui.next_up_mod", value: "x", refusal: "not a setting"},
 		{name: "retired", key: "opslog.enabled", value: "false", refusal: "not a setting"},
 		{name: "retired secret", key: "s3.user_db_secret_key", value: "x", refusal: "not a setting"},
+		{name: "retired request key", key: "requests.radarr.api_key", value: "x", refusal: "not a setting"},
 		{name: "listen address", key: "server.listen", value: ":9000", refusal: "PORT"},
 		{name: "mode", key: "server.mode", value: "api", refusal: "MODE"},
 		{name: "Jellyfin listen address", key: "jellyfin_compat.listen", value: ":9001", refusal: "JF_PORT"},
@@ -83,5 +84,24 @@ func TestRefusedSettingKeepsTheWholeBatchUnwritten(t *testing.T) {
 	requireAdminError(t, err, 400, "")
 	if !maps.Equal(store.values, stored) {
 		t.Fatalf("stored %v after a refusal", store.values)
+	}
+}
+
+// TestClearingADeadSettingAsksForNoRestart: the rows an administrator may
+// clear sit in namespaces whose live settings need a restart, but nothing
+// reads them.
+func TestClearingADeadSettingAsksForNoRestart(t *testing.T) {
+	for key, stored := range map[string]string{
+		"s3.user_db_path_style": "true",
+		"database.url":          "postgres://elsewhere",
+	} {
+		h := &AdminHandler{SettingsRepo: &fakeServerSettingsStore{values: map[string]string{key: stored}}}
+		result, err := h.UpdateAdminSettings(t.Context(), map[string]string{key: ""}, nil)
+		if err != nil {
+			t.Fatalf("clear %s: %v", key, err)
+		}
+		if result.RestartRequired {
+			t.Errorf("clearing %s asks for a restart", key)
+		}
 	}
 }
