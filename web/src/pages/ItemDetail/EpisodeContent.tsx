@@ -241,6 +241,7 @@ export default function EpisodeContent({
         ? {
             content_id: item.content_id,
             title: item.title,
+            episode_number: item.episode_number,
             subtitle:
               item.season_number != null && item.episode_number != null
                 ? episodeSubtitle(

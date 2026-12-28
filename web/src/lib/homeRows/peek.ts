@@ -5,6 +5,8 @@
  */
 import type { ResolvedSection } from "@/api/types";
 import type { PreviewItem } from "@/components/calm/usePeekLimiter";
+import { t } from "@/i18n";
+import { episodeName } from "@/lib/episodeCardLabels";
 import { previewSection } from "@/lib/recipes";
 import { pageParam } from "./pages";
 import type { RowDraft } from "./rowDraft";
@@ -100,7 +102,7 @@ export function peekItemsOf(section: ResolvedSection): PreviewItem[] {
   }
   return section.items.slice(0, PEEK_ITEM_LIMIT).map((item) => ({
     id: item.content_id,
-    title: item.title,
+    title: episodeName(t, item.episode_number, item.title),
     posterUrl: item.poster_url || undefined,
     thumbhash: item.poster_thumbhash || undefined,
   }));

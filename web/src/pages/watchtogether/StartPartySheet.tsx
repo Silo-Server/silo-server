@@ -382,7 +382,9 @@ export function StartPartySheet({
           </div>
           <div className="min-w-0">
             <div className="truncate font-semibold">
-              {item.type === "season" ? item.series_title || seasonLabel : item.title}
+              {item.type === "season"
+                ? item.series_title || seasonLabel
+                : episodeName(t, item.episode_number, item.title)}
             </div>
             <div className="text-muted-foreground truncate text-xs">
               {item.type === "series"

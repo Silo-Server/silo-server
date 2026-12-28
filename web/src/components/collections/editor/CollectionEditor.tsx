@@ -115,6 +115,7 @@ import { SyncedListPanel, type SyncedListPanelProps } from "./SyncedListPanel";
 import { useAddedRowHighlight } from "./useAddedRowHighlight";
 import { WhereItShowsPanel, type HideConfirm } from "./WhereItShowsPanel";
 import { useAppLanguage, useT } from "@/i18n";
+import { episodeName } from "@/lib/episodeCardLabels";
 
 const NO_TITLES: readonly string[] = [];
 /** The fields the live preview already reflects before they are saved. */
@@ -189,7 +190,7 @@ function useUntickWarning(
     for (const item of titlesOf[index] ?? []) {
       // The catalog's own title comes first and is in the viewer's language.
       if (!kept.has(item.content_id) && !onlyRemoved.has(item.content_id))
-        onlyRemoved.set(item.content_id, item.title);
+        onlyRemoved.set(item.content_id, episodeName(t, item.episode_number, item.title));
     }
   });
   if (onlyRemoved.size === 0) return null;

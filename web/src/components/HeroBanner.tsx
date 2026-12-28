@@ -359,10 +359,10 @@ export default function HeroBanner({
 
   const series = seriesHeading(current);
   const heading = series || episodeName(t, current.episode_number, current.title);
-  const episodeTitle =
-    series && series !== current.title.trim()
-      ? episodeOwnTitle(current.episode_number, current.title)
-      : undefined;
+  const underSeries = Boolean(series) && series !== current.title.trim();
+  const episodeTitle = underSeries
+    ? episodeOwnTitle(current.episode_number, current.title)
+    : undefined;
   const metadata = formatHeroMetadata(current);
 
   const slideCount = slides.length;
@@ -578,7 +578,9 @@ export default function HeroBanner({
 
       {/* Live region for screen readers */}
       <div aria-live="polite" aria-atomic="true" className="sr-only">
-        {episodeTitle ? joinList([heading, episodeTitle]) : heading}
+        {underSeries
+          ? joinList([heading, episodeName(t, current.episode_number, current.title)])
+          : heading}
       </div>
 
       {/* Slide controls. They sit in a band the content's padding keeps

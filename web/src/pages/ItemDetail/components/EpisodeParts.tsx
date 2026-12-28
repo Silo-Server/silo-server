@@ -5,6 +5,7 @@ import { readingArrowKey } from "@/lib/direction";
 import { episodeName } from "@/lib/episodeCardLabels";
 import { cn } from "@/lib/utils";
 import DetailOverview from "./DetailOverview";
+import { episodeCardSpokenTitle } from "./episodeCardText";
 import { hasMachineTranslation } from "./machineTranslation";
 
 /**
@@ -55,16 +56,12 @@ export default function EpisodeParts({
   const isDetail = selected.content_id === detailId;
   const overview = isDetail ? (detailOverview ?? selected.overview) : selected.overview;
   const titleOf = (part: (typeof parts)[number]) => episodeName(t, part.episode_number, part.title);
-  const spokenTitleOf = (part: (typeof parts)[number]) => {
-    const title = titleOf(part);
-    return episode.season_number === 0
-      ? t("web.detail.episodes.spokenSpecialTitled", { episode: part.episode_number, title })
-      : t("web.detail.episodes.spokenTitled", {
-          season: episode.season_number,
-          episode: part.episode_number,
-          title,
-        });
-  };
+  const spokenTitleOf = (part: (typeof parts)[number]) =>
+    episodeCardSpokenTitle({
+      season_number: episode.season_number,
+      episode_number: part.episode_number,
+      title: part.title,
+    });
   const panelId = `episode-part-${selected.content_id}`;
   const tabId = (part: (typeof parts)[number]) => `episode-part-tab-${part.content_id}`;
 

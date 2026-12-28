@@ -672,7 +672,7 @@ export function ManualContentsPanel({
         failedWrite();
         setProblem(
           t("web.collections.manual.addFailed", {
-            title: item.title,
+            title: infoOf(t, item).title,
             detail:
               error instanceof Error ? error.message : t("web.collections.manual.tryAgainSentence"),
           }),

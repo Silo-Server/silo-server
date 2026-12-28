@@ -14,7 +14,7 @@ import { useCatalogItemDetail } from "@/hooks/queries/catalogRead";
 import MachineTranslatedLabel from "@/pages/ItemDetail/components/MachineTranslatedLabel";
 import { hasMachineTranslation } from "@/pages/ItemDetail/components/machineTranslation";
 import { useEpisodeSpoilerPrefs } from "@/hooks/useEpisodeSpoilerPrefs";
-import { useT, type Translate } from "@/i18n";
+import { codeNumber, useT, type Translate } from "@/i18n";
 import EpisodeRangeBadge from "@/components/EpisodeRangeBadge";
 import { formatEpisodeNumberRange } from "@/lib/episodeRange";
 import { isEpisodeStill, isEpisodeUnwatched, SPOILER_IMAGE_CLASS } from "@/lib/episodeSpoilers";
@@ -531,8 +531,8 @@ export function SeriesDrilldown({
                       ? "web.watchTogether.series.pickedEpisode"
                       : "web.watchTogether.common.episodeCode",
                     {
-                      season: picked.seasonNumber,
-                      episode: picked.episode.episode_number,
+                      season: codeNumber(picked.seasonNumber),
+                      episode: codeNumber(picked.episode.episode_number),
                       title: pickedTitle,
                     },
                   )}
