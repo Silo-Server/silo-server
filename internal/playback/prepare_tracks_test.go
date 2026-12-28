@@ -41,7 +41,7 @@ func TestPlanPreparedTracksSkipsUndecodableAudio(t *testing.T) {
 		InputPath: "/media/in.mp4", TargetCodecVideo: "copy", TargetCodecAudio: "aac",
 		HWAccel: "none", AudioTrackIndex: -1, SubtitleTrackIndex: -1, PreparedTracks: plan,
 	}, "/artifacts/out.mp4"), " ")
-	if !strings.Contains(joined, "-map 0:v:0 -map 0:a:1 -map 0:a:2 -dn") || strings.Contains(joined, "0:a:0") || !strings.Contains(joined, "-disposition:a:0 default") {
+	if !strings.Contains(joined, "-map 0:V:0 -map 0:a:1 -map 0:a:2 -dn") || strings.Contains(joined, "0:a:0") || !strings.Contains(joined, "-disposition:a:0 default") {
 		t.Fatalf("prepared track args must map only the decodable tracks:\n%s", joined)
 	}
 }

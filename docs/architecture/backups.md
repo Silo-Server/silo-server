@@ -210,8 +210,11 @@ path (every Silo that writes manifests signs them):
    `backup_uploads`, `backup_upload_parts`, and `backup_upload_attempts`
    (their parts are not in the backup), `marker_season_checks` (its rows name
    row versions of this database), and, unless
-   `backup.include_intro_fingerprints`, `media_intro_fingerprints`. The schema
-   is always dumped. Leaving sign-in state out means a restore never brings
+   `backup.include_intro_fingerprints`, `media_intro_fingerprints` and
+   `marker_packing_cursor`. The schema is always dumped.
+   Restoring an opt-in backup keeps `marker_packing_cursor` progress counters
+   while clearing the source volume's disk guard and shared pause state.
+   Leaving sign-in state out means a restore never brings
    back a session or token revoked after the backup: after a full restore
    every client, Jellyfin-protocol ones included, signs in again. Long-lived
    credentials stay in the dump, and a restore replaces them (see
@@ -379,7 +382,7 @@ is no separate backup key, and the UI never shows or offers `SECRET_KEY`.
 copy of `SECRET_KEY` off the server: `POST /admin/backups/s3/acknowledge-key`
 records this server's check value in `backup.s3.key_acknowledged`, a row only
 that endpoint writes. A settings save that switches `backup.destination` to
-`s3` is refused (409, `backup_key_not_confirmed`) unless that row holds the
+`s3` is refused (`409 conflict`) unless that row holds the
 current check value, and needs an endpoint and a bucket. The `default`
 destination on the private bucket needs no setting change: its backups wait,
 paused, until the key is confirmed. When `SECRET_KEY` changes, or was never

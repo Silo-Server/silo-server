@@ -86,7 +86,7 @@ export function SoFarTab({
               time: formatTime(point - (point % POINT_STEP_SECONDS)),
             })}
           </Notice>
-        ) : soFar.refused ? (
+        ) : soFar.refused || section?.state === "failed" ? (
           <Notice>{t("web.player.companion.state.failed")}</Notice>
         ) : null}
       </>
@@ -103,7 +103,13 @@ export function SoFarTab({
   } else if (section?.state === "off") {
     body = <Notice>{t("web.player.companion.state.off")}</Notice>;
   } else if (section?.state === "empty") {
-    body = <Notice>{t("web.player.companion.state.nothingSoFar")}</Notice>;
+    body = (
+      <Notice>
+        {section.reason === "no_subtitles"
+          ? t("web.player.companion.justSaid.noSubtitles")
+          : t("web.player.companion.state.nothingSoFar")}
+      </Notice>
+    );
   } else {
     body = <Notice>{t("web.player.companion.soFar.notStarted")}</Notice>;
   }

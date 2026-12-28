@@ -82,7 +82,7 @@ func BuildAskPlan(in AskInput) (AskPlan, error) {
 		return AskPlan{}, ErrNotEligible
 	}
 	plan := AskPlan{
-		language: recapLanguage(in.Languages[playing.ID]),
+		language: recapLanguage(in.Languages[playing.ID], in.Playing.OriginalLanguage),
 		library:  playing.MediaFolderID,
 		at:       in.At,
 		playing:  askSource{file: playing, cuts: cutsOf(playing)},

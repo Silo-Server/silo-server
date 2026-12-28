@@ -83,7 +83,6 @@ const GuideCellView = memo(function GuideCellView({
   tabStop,
   summaries,
   timeZone,
-  wide,
   compact,
   handlers,
 }: {
@@ -102,7 +101,6 @@ const GuideCellView = memo(function GuideCellView({
   tabStop: boolean;
   summaries: Record<string, TVProgramSummary>;
   timeZone: string;
-  wide: boolean;
   compact: boolean;
   handlers: RowHandlers;
 }) {
@@ -160,8 +158,6 @@ const GuideCellView = memo(function GuideCellView({
           content={content}
           visibleWidth={visibleWidth}
           compact={compact}
-          // A picture only in the cell the viewer picked: a row of them is a lot to take in.
-          thumbnails={wide && selected}
           onNow={onNow}
           info={info !== undefined && info !== "middle"}
         />
@@ -450,7 +446,6 @@ export const GuideRowView = memo(function GuideRowView({
               tabStop={tabStopId === `cell:${cell.key}`}
               summaries={summaries}
               timeZone={timeZone}
-              wide={wide}
               compact={compact}
               handlers={handlers}
             />

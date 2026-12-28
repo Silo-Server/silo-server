@@ -8780,7 +8780,7 @@
       "response_headers": {
         "Cache-Control": "private, no-cache",
         "Content-Type": "application/json",
-        "ETag": "W/\"fc801302e4e5a4044e4a1b377bf38410758977776b83eb6957405cc5dfb5300f\""
+        "ETag": "W/\"6fa67631f854e134103cba818832027031892954c205ca952e0ad075111e0cf3\""
       },
       "response_media_type": "application/json",
       "schema": "#/components/schemas/AdminInsightsCapabilities",
@@ -12035,6 +12035,70 @@
       "response_media_type": "application/json",
       "schema": "#/components/schemas/PersonalListMembership",
       "body_file": "get_watchlist_membership_not_member.json"
+    },
+    {
+      "name": "get_wrapped_capabilities_ok",
+      "operation_id": "getWrappedCapabilities",
+      "scenario": "The active profile can open Silo Wrapped.",
+      "request": {
+        "method": "GET",
+        "path": "/api/v2/history/wrapped/capabilities",
+        "headers": {
+          "Authorization": "Bearer tok-member",
+          "X-Profile-Id": "p-owner"
+        }
+      },
+      "expected_status": 200,
+      "response_headers": {
+        "Cache-Control": "private, no-cache",
+        "Content-Type": "application/json",
+        "ETag": "W/\"68a65e258f9be1dbb5c49de6a58e72626db83435cd5d9362669d51c8c141a6f9\""
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/WrappedCapabilities",
+      "body_file": "get_wrapped_capabilities_ok.json"
+    },
+    {
+      "name": "get_wrapped_ok",
+      "operation_id": "getWrapped",
+      "scenario": "A profile's year of streaming and its lifetime milestones.",
+      "request": {
+        "method": "GET",
+        "path": "/api/v2/history/wrapped?year=2026&tz=UTC",
+        "headers": {
+          "Authorization": "Bearer tok-member",
+          "X-Profile-Id": "p-owner"
+        }
+      },
+      "expected_status": 200,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/json"
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/WrappedReport",
+      "body_file": "get_wrapped_ok.json"
+    },
+    {
+      "name": "get_wrapped_profile_locked",
+      "operation_id": "getWrapped",
+      "scenario": "A locked profile requires its PIN before sharing its viewing history.",
+      "request": {
+        "method": "GET",
+        "path": "/api/v2/history/wrapped?year=2026",
+        "headers": {
+          "Authorization": "Bearer tok-member",
+          "X-Profile-Id": "p-locked"
+        }
+      },
+      "expected_status": 403,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/problem+json"
+      },
+      "response_media_type": "application/problem+json",
+      "schema": "#/components/schemas/Problem",
+      "body_file": "get_wrapped_profile_locked.json"
     },
     {
       "name": "guarded_delete_ok",
@@ -20036,6 +20100,28 @@
       "body_file": "unsupported_media_type.json"
     },
     {
+      "name": "update_admin_wrapped_invitation_ok",
+      "operation_id": "updateAdminWrappedInvitation",
+      "scenario": "An acting administrator dismisses the Server Wrapped invitation.",
+      "request": {
+        "method": "POST",
+        "path": "/api/v2/admin/insights/wrapped/invitation",
+        "headers": {
+          "Authorization": "Bearer tok-admin",
+          "X-Profile-Id": "p-primary"
+        },
+        "body": "{\"year\":2026,\"tz\":\"UTC\",\"action\":\"dismiss\"}"
+      },
+      "expected_status": 200,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/json"
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/WrappedInvitation",
+      "body_file": "update_admin_wrapped_invitation_ok.json"
+    },
+    {
       "name": "update_audio_preference_profile_verification_required",
       "operation_id": "updateAudioPreference",
       "scenario": "A profile-scoped mutation for a PIN-locked profile without X-Profile-Token; the body is never read.",
@@ -20522,6 +20608,28 @@
       "response_media_type": "application/problem+json",
       "schema": "#/components/schemas/Problem",
       "body_file": "update_subtitle_preference_validation_failed.json"
+    },
+    {
+      "name": "update_wrapped_invitation_ok",
+      "operation_id": "updateWrappedInvitation",
+      "scenario": "A profile claims its personal Wrapped invitation.",
+      "request": {
+        "method": "POST",
+        "path": "/api/v2/history/wrapped/invitation",
+        "headers": {
+          "Authorization": "Bearer tok-member",
+          "X-Profile-Id": "p-owner"
+        },
+        "body": "{\"year\":2026,\"tz\":\"UTC\",\"action\":\"claim\"}"
+      },
+      "expected_status": 200,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/json"
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/WrappedInvitation",
+      "body_file": "update_wrapped_invitation_ok.json"
     },
     {
       "name": "upload_library_poster_ok",
