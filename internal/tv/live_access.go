@@ -239,9 +239,10 @@ func liveAccessRevision(v viewer, channel Channel, granted, inAllowed bool) stri
 
 // liveAccessKey is what an answer is cached under: the profile, every part
 // of its scope the answer reads (the maturity limits; title allowances and
-// the server's unrated titles setting decide nothing for a live channel), the channel and the window. What the answer
-// reads from the database (the profile row, grants, the channel, the guide)
-// is reused for liveAccessFresh at most.
+// the server's unrated titles setting decide nothing for a live channel),
+// the channel and the window. What the answer reads from the database (the
+// profile row, grants, the channel, the guide) is reused for
+// liveAccessFresh at most.
 type liveAccessKey struct {
 	userID                        int
 	profileID, channelID, ceiling string

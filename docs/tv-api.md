@@ -2081,7 +2081,8 @@ unless their guide rates programs.
 `guide_rated_live_channel_count` counts the live channels that are on and have
 a program on now or ahead with a rating the server can read. When it is `0`, no
 guide rates a program, and such a profile sees none of the channels without a
-rating of their own, unless a collection given to it holds them. It is absent when the server cannot read the guide's ratings.
+rating of their own, unless a collection given to it holds them. It is absent
+when the server cannot read the guide's ratings.
 
 **Validators.** Guarded writes require `If-Match`. A missing header returns
 `428`. A stale validator returns `412 precondition_failed` with the current
