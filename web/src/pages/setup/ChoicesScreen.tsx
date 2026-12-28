@@ -1,19 +1,14 @@
-import { useState, type ReactNode } from "react";
+import { useState } from "react";
 
 import { MobilePushPrivacyDisclosure } from "@/components/notifications/MobilePushPrivacyDisclosure";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Switch } from "@/components/ui/switch";
 import type { useSettingsForm } from "@/hooks/useSettingsForm";
 import { useT } from "@/i18n";
-import {
-  MARKER_MODE_KEY,
-  markerSources,
-  useMarkerSourceDraft,
-} from "@/pages/admin-settings/useMarkerSourceDraft";
 
+import { Choice, Question } from "./Choice";
 import { ADDRESS_KEY, JELLYFIN_KEY, JELLYFIN_WEB_KEY, NAME_KEY, PUSH_KEYS } from "./questionKeys";
 import { SetupForm, SetupHeading, SetupPage, SetupProblem } from "./SetupFrame";
 import { isWebAddress, publicOrigin, withScheme } from "./webAddress";
@@ -35,12 +30,10 @@ export function ChoicesScreen({
   onDone: () => void;
 }) {
   const t = useT();
-  const markers = useMarkerSourceDraft(form);
   const [showRelay, setShowRelay] = useState(false);
   const [errors, setErrors] = useState<{ address?: string; push?: string }>({});
   const [pushAnswer, setPushAnswer] = useState<boolean>();
 
-  const sources = markerSources(form.getValue(MARKER_MODE_KEY));
   const jellyfin = form.getValue(JELLYFIN_KEY) === "true";
   const nameEnv = form.envVar(NAME_KEY);
   const addressEnv = form.envVar(ADDRESS_KEY);
@@ -50,12 +43,6 @@ export function ChoicesScreen({
   const push = pushAnswer ?? (savedPush ? undefined : false);
   const address = form.getValue(ADDRESS_KEY);
   const thisAddress = publicOrigin(window.location);
-
-  /** Online lookups alone; whether this server detects its own stays as it is. */
-  function setOnlineLookups(on: boolean) {
-    if (sources.local) markers.setMarkerMode(on ? "both" : "local");
-    else markers.setMarkerMode(on ? "online" : "off");
-  }
 
   /** Jellyfin's web app is served by the same listener, so it goes with it. */
   function setJellyfin(on: boolean) {
@@ -104,7 +91,7 @@ export function ChoicesScreen({
     );
   }
 
-  const on = [sources.online, jellyfin, push].filter(Boolean).length;
+  const on = [address !== "", jellyfin, push].filter(Boolean).length;
   const name = form.getValue(NAME_KEY).trim() || DEFAULT_NAME;
 
   return (
@@ -191,14 +178,6 @@ export function ChoicesScreen({
 
           <ul className="setup-list">
             <Choice
-              id="setup-online"
-              label={t("web.setup.choices.onlineLabel")}
-              checked={sources.online}
-              onChange={setOnlineLookups}
-            >
-              <p>{t("web.setup.choices.onlineDescription")}</p>
-            </Choice>
-            <Choice
               id="setup-jellyfin"
               label={t("web.admin.settings.compatibilityProxies.jellyfin.enable")}
               checked={jellyfin}
@@ -208,93 +187,32 @@ export function ChoicesScreen({
               <p>{t("web.setup.choices.jellyfinDescription")}</p>
             </Choice>
             {pushEnv ? null : (
-              <li className="setup-question">
-                <p id="setup-push-title" className="text-base font-medium">
-                  {t("web.setup.choices.pushTitle")}
-                </p>
-                <div id="setup-push-about" className="setup-choice-about">
-                  <p>{t("web.setup.choices.pushDescription")}</p>
-                  <button
-                    type="button"
-                    className="text-foreground justify-self-start underline underline-offset-2"
-                    aria-expanded={showRelay}
-                    onClick={() => setShowRelay((shown) => !shown)}
-                  >
-                    {showRelay
-                      ? t("web.setup.features.pushDisclosureHide")
-                      : t("web.setup.features.pushDisclosureShow")}
-                  </button>
-                  {showRelay ? <MobilePushPrivacyDisclosure /> : null}
-                </div>
-                <div
-                  role="radiogroup"
-                  aria-labelledby="setup-push-title"
-                  aria-describedby={
-                    errors.push ? "setup-push-about setup-push-error" : "setup-push-about"
-                  }
-                  aria-invalid={errors.push ? true : undefined}
-                  className="setup-types setup-answers"
+              <Question
+                id="setup-push-allow"
+                title={t("web.setup.choices.pushTitle")}
+                allow={t("web.setup.choices.pushAllow")}
+                deny={t("web.setup.choices.pushDeny")}
+                answer={push}
+                error={errors.push}
+                onAnswer={answerPush}
+              >
+                <p>{t("web.setup.choices.pushDescription")}</p>
+                <button
+                  type="button"
+                  className="text-foreground justify-self-start underline underline-offset-2"
+                  aria-expanded={showRelay}
+                  onClick={() => setShowRelay((shown) => !shown)}
                 >
-                  {[true, false].map((answer) => (
-                    <label key={String(answer)} className="setup-type">
-                      <input
-                        id={answer ? "setup-push-allow" : undefined}
-                        type="radio"
-                        name="setup-push"
-                        checked={push === answer}
-                        onChange={() => answerPush(answer)}
-                      />
-                      {answer ? t("web.setup.choices.pushAllow") : t("web.setup.choices.pushDeny")}
-                    </label>
-                  ))}
-                </div>
-                {errors.push ? (
-                  <p id="setup-push-error" role="alert" className="text-destructive text-xs">
-                    {errors.push}
-                  </p>
-                ) : null}
-              </li>
+                  {showRelay
+                    ? t("web.setup.features.pushDisclosureHide")
+                    : t("web.setup.features.pushDisclosureShow")}
+                </button>
+                {showRelay ? <MobilePushPrivacyDisclosure /> : null}
+              </Question>
             )}
           </ul>
         </SetupForm>
       )}
     </SetupPage>
-  );
-}
-
-/** A switch with what it does under its name. */
-export function Choice({
-  id,
-  label,
-  checked,
-  disabled,
-  onChange,
-  children,
-}: {
-  id: string;
-  label: string;
-  checked: boolean;
-  disabled?: boolean;
-  onChange: (on: boolean) => void;
-  children: ReactNode;
-}) {
-  return (
-    <li className="setup-choice">
-      <div className="min-w-0 flex-1">
-        <Label htmlFor={id} className="text-base">
-          {label}
-        </Label>
-        <div id={`${id}-about`} className="setup-choice-about">
-          {children}
-        </div>
-      </div>
-      <Switch
-        id={id}
-        checked={checked}
-        disabled={disabled}
-        aria-describedby={`${id}-about`}
-        onCheckedChange={onChange}
-      />
-    </li>
   );
 }

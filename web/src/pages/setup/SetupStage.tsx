@@ -30,11 +30,12 @@ export function OffStage({ hidden, children }: { hidden: boolean; children: Reac
   );
 }
 
-/** The logo has three bars, so the last two steps stand at the same one. */
-type Bar = Exclude<SetupStep, "ai">;
+/** The logo has three bars, so the four steps after the account share two. */
+type Bar = Exclude<SetupStep, "playback" | "ai">;
 type View = Bar | "ready";
 
 function viewOf(step: SetupScene["step"]): View {
+  if (step === "playback") return "media";
   return step === "ai" ? "choices" : step;
 }
 

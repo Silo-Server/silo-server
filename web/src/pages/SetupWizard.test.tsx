@@ -1,11 +1,13 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render, screen } from "@testing-library/react";
-import { MemoryRouter, Route, Routes, useLocation } from "react-router";
+import userEvent from "@testing-library/user-event";
+import { MemoryRouter, Route, Routes, useLocation, useNavigate } from "react-router";
 import { beforeEach, expect, it, vi } from "vitest";
 
 import SetupWizard from "./SetupWizard";
 
-const { auth, listProfiles } = vi.hoisted(() => ({
+const { auth, listProfiles, answers } = vi.hoisted(() => ({
+  answers: {} as Record<string, string>,
   auth: {
     user: null as { id: number; role: string } | null,
     profile: null as { id: string; is_primary: boolean } | null,
@@ -19,6 +21,24 @@ const { auth, listProfiles } = vi.hoisted(() => ({
 vi.mock("@/hooks/useAuth", () => ({ useAuth: () => auth }));
 vi.mock("@/hooks/queries/profiles", () => ({ listProfiles }));
 vi.mock("@/hooks/useDocumentTitle", () => ({ useDocumentTitle: () => {} }));
+vi.mock("@/hooks/queries/admin/settings", () => ({
+  useAdminServerSettings: () => ({ data: { "setup.completed": "false" } }),
+}));
+vi.mock("@/hooks/useSettingsForm", () => ({
+  useSettingsForm: () => ({
+    getValue: (key: string) => answers[key] ?? "",
+    envVar: () => undefined,
+  }),
+}));
+vi.mock("./setup/PlaybackScreen", () => ({
+  PlaybackScreen: ({ onDone }: { onDone: () => void }) => (
+    <button onClick={onDone}>Playback</button>
+  ),
+}));
+vi.mock("./setup/ChoicesScreen", () => ({
+  ChoicesScreen: ({ onDone }: { onDone: () => void }) => <button onClick={onDone}>Choices</button>,
+}));
+vi.mock("./setup/AIScreen", () => ({ AIScreen: () => <button>AI</button> }));
 vi.mock("@/i18n", async (original) => ({
   ...(await original<typeof import("@/i18n")>()),
   useAdminMessages: () => true,
@@ -29,10 +49,21 @@ function Address() {
   return <p data-testid="address">{pathname + search}</p>;
 }
 
+function Browser() {
+  const navigate = useNavigate();
+  return (
+    <>
+      <button onClick={() => void navigate(-1)}>Browser back</button>
+      <button onClick={() => void navigate(1)}>Browser forward</button>
+    </>
+  );
+}
+
 function open(address: string) {
   render(
     <QueryClientProvider client={new QueryClient()}>
       <MemoryRouter initialEntries={[address]}>
+        <Browser />
         <Routes>
           <Route path="/setup" element={<SetupWizard />} />
           <Route path="*" element={<Address />} />
@@ -67,4 +98,24 @@ it("comes back to the same step after the main profile's PIN", async () => {
   expect((await screen.findByTestId("address")).textContent).toBe(
     `/profiles?redirect=${encodeURIComponent("/setup?step=choices")}`,
   );
+});
+
+it("doesn't reach the last screen past unanswered or refused questions", async () => {
+  auth.user = { id: 1, role: "admin" };
+  auth.profile = { id: "main", is_primary: true };
+  listProfiles.mockResolvedValue({ profiles: [{ ...kid, id: "main", is_primary: true }] });
+  open("/setup?step=ai");
+  const press = (name: string) => userEvent.click(screen.getByRole("button", { name }));
+  await screen.findByRole("button", { name: "Playback" });
+  await press("Playback");
+  await press("Choices");
+  expect(screen.getByRole("button", { name: "AI" })).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "Choices" })).toBeNull();
+
+  // Forward is not Continue: an address it would refuse can't slip through.
+  await press("Browser back");
+  answers["server.public_url"] = "not an address";
+  await press("Browser forward");
+  expect(screen.getByRole("button", { name: "Choices" })).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "AI" })).toBeNull();
 });

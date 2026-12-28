@@ -10,6 +10,7 @@ import { useSetupScene, type SetupScene, type SetupStep } from "./setupScene";
 const STEPS: { id: SetupStep; label: MessageKey }[] = [
   { id: "account", label: "web.setup.progress.account" },
   { id: "media", label: "web.setup.progress.media" },
+  { id: "playback", label: "web.setup.progress.playback" },
   { id: "choices", label: "web.setup.progress.choices" },
   { id: "ai", label: "web.setup.progress.ai" },
 ];

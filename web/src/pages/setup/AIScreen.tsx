@@ -29,7 +29,7 @@ import {
   type AIFeature,
   type AIJobName,
 } from "./aiJobs";
-import { Choice } from "./ChoicesScreen";
+import { Choice } from "./Choice";
 import { AUTH_MODE_KEY, NAME_KEY } from "./questionKeys";
 import { SetupForm, SetupHeading, SetupNews, SetupPage } from "./SetupFrame";
 import { useFinishSetup } from "./useFinishSetup";

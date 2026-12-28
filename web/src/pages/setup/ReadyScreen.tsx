@@ -3,7 +3,6 @@ import {
   ChevronRight,
   Captions,
   Cpu,
-  Download,
   Globe,
   History,
   UserPlus,
@@ -31,7 +30,7 @@ import { useAuth } from "@/hooks/useAuth";
 import { useT, type MessageKey } from "@/i18n";
 import { formatLocale } from "@/lib/appLocale";
 import { copyTextToClipboard } from "@/lib/clipboard";
-import { hardwareVerified } from "@/pages/admin-settings/playbackSettings.utils";
+import { readGraphicsCard, type GraphicsCard } from "@/pages/admin-settings/playbackSettings.utils";
 
 import { POSTERS, PosterWall } from "./PosterWall";
 import { ADDRESS_KEY } from "./questionKeys";
@@ -329,20 +328,23 @@ const NEXT_STEPS: NextStep[] = [
     title: "web.setup.ready.nextSubtitles",
     detail: "web.setup.ready.nextSubtitlesDetail",
   },
-  {
-    to: "/admin/settings/downloads",
-    icon: Download,
-    title: "web.setup.ready.nextDownloads",
-    detail: "web.setup.ready.nextDownloadsDetail",
-  },
 ];
 
-const GRAPHICS_STEP: NextStep = {
-  to: "/admin/settings/playback",
-  icon: Cpu,
-  title: "web.setup.ready.nextGraphics",
-  detail: "web.setup.ready.nextGraphicsDetail",
-};
+/** Offered when this machine's card needs something, or it seems to have none. */
+function graphicsStep(card: GraphicsCard | undefined): NextStep[] {
+  if (!card || card.state === "ready" || card.state === "decided") return [];
+  return [
+    {
+      to: "/admin/settings/playback",
+      icon: Cpu,
+      title: "web.setup.ready.nextGraphics",
+      detail:
+        card.state === "none"
+          ? "web.setup.ready.nextGraphicsDetail"
+          : "web.setup.ready.nextGraphicsWaiting",
+    },
+  ];
+}
 
 function NextSteps({ settings }: { settings: Record<string, string> }) {
   const t = useT();
@@ -352,11 +354,11 @@ function NextSteps({ settings }: { settings: Record<string, string> }) {
     settings["playback.transcode_enabled"] !== "false" &&
     (settings["playback.hw_accel"] || "auto") === "auto";
   const hardware = useHWAccelDetection(automatic);
-  const noHardware = automatic && hardware.data !== undefined && !hardwareVerified(hardware.data);
+  const card = automatic && hardware.data ? readGraphicsCard(hardware.data) : undefined;
   const steps = [
     ...(settings[ADDRESS_KEY] ? [] : [REMOTE_STEP]),
     ...NEXT_STEPS,
-    ...(noHardware ? [GRAPHICS_STEP] : []),
+    ...graphicsStep(card),
   ];
   return (
     <section aria-labelledby="setup-next">

@@ -21,7 +21,6 @@ vi.mock("./SetupFrame", async (original) => ({
 const FRESH = {
   "branding.server_name": "Silo",
   "server.public_url": "",
-  "markers.mode": "both",
   "jellyfin_compat.enabled": "true",
   "jellyfin_compat.web_enabled": "true",
   "notifications.apple_push_delivery_enabled": "true",
@@ -76,14 +75,11 @@ it("doesn't send phones through the push relay without an answer", async () => {
 it("changes only what was asked, and keeps platforms that differ on push", async () => {
   stored.current = { ...FRESH, "notifications.android_push_delivery_enabled": "false" };
   render(<Screen />);
-  await userEvent.click(screen.getByRole("switch", { name: "Skip intros and credits" }));
   await userEvent.click(screen.getByRole("switch", { name: "Allow Jellyfin apps to connect" }));
   await userEvent.click(screen.getByRole("radio", { name: "Allow" }));
   await press("Continue");
   expect(onDone).toHaveBeenCalled();
   expect(staged()).toEqual({
-    // Only the online lookups go; this server still finds its own.
-    "markers.mode": "local",
     "jellyfin_compat.enabled": "false",
     "jellyfin_compat.web_enabled": "false",
   });

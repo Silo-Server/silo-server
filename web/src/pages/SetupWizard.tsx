@@ -12,11 +12,13 @@ import { AccountScreen, CreateProfileScreen } from "./setup/AccountScreen";
 import { AIScreen } from "./setup/AIScreen";
 import { ChoicesScreen } from "./setup/ChoicesScreen";
 import { MediaScreen } from "./setup/MediaScreen";
-import { QUESTION_KEYS } from "./setup/questionKeys";
+import { PlaybackScreen } from "./setup/PlaybackScreen";
+import { ADDRESS_KEY, QUESTION_KEYS } from "./setup/questionKeys";
 import { ReadyScreen } from "./setup/ReadyScreen";
 import { SetupLoading, SetupProblem } from "./setup/SetupFrame";
 import { OffStage, SetupStage } from "./setup/SetupStage";
 import { useSetupProfile } from "./setup/useSetupProfile";
+import { isWebAddress } from "./setup/webAddress";
 
 /**
  * Lets the account's main profile through, and settles everything that stands
@@ -48,6 +50,10 @@ function SetupAdmin({ children }: { children: ReactNode }) {
   }
 }
 
+/** The screens of questions after Media, in order. */
+const QUESTIONS = ["playback", "choices", "ai"] as const;
+const LAST_QUESTION = QUESTIONS.length - 1;
+
 /**
  * Where setup is comes from the server: an account or none, and whether
  * setup.completed was saved. The address holds which signed-in screen shows, so
@@ -57,9 +63,8 @@ function SetupSteps() {
   const t = useT();
   const settings = useAdminServerSettings();
   const [params, setParams] = useSearchParams();
-  // The questions are saved together at the end, so one form holds them all.
-  const [questionsOpened, setQuestionsOpened] = useState(false);
-  const [choicesMade, setChoicesMade] = useState(false);
+  // The furthest question screen opened, or -1 while Media is still the first.
+  const [reached, setReached] = useState(-1);
   const [finishing, setFinishing] = useState(false);
 
   // A failed read must not reopen a finished setup, or hide an open one.
@@ -75,63 +80,62 @@ function SetupSteps() {
   if (!settings.data) return <SetupLoading />;
   if (settings.data["setup.completed"] === "true") return <Navigate to="/setup/ready" replace />;
 
+  const asked = QUESTIONS.findIndex((step) => step === params.get("step"));
   // The browser's Back takes effect once the answers on their way are settled:
   // a screen that could still be changed would show what isn't being saved.
-  const step = finishing ? "ai" : params.get("step");
-  const onQuestions = step === "choices" || step === "ai";
-  if (onQuestions && !questionsOpened) setQuestionsOpened(true);
-  // A reload on the last step loses the answers before it; ask them again.
-  const onAI = step === "ai" && choicesMade;
+  // A reload on a later screen loses the answers before it; ask them again.
+  const current = finishing ? LAST_QUESTION : Math.min(asked, Math.max(reached, 0));
+  if (current > reached) setReached(current);
+
+  function goTo(index: number) {
+    setReached((furthest) => Math.max(furthest, index));
+    const step = QUESTIONS[index];
+    // Before the first question is Media, which has no name in the address.
+    setParams(step ? { step } : {});
+  }
+
   return (
     <>
-      {onQuestions ? null : <MediaScreen onDone={() => setParams({ step: "choices" })} />}
+      {current < 0 ? <MediaScreen onDone={() => goTo(0)} /> : null}
       {/* Stays mounted behind Media, so going back to check a folder doesn't
           turn a switch the admin turned off on again. */}
-      {onQuestions || questionsOpened ? (
-        <Questions
-          on={onAI ? "ai" : onQuestions ? "choices" : null}
-          onLeave={() => setParams({})}
-          onChoicesMade={() => {
-            setChoicesMade(true);
-            setParams({ step: "ai" });
-          }}
-          onBackToChoices={() => setParams({ step: "choices" })}
-          onFinishing={setFinishing}
-        />
+      {reached >= 0 ? (
+        <Questions current={current} reached={reached} onGoTo={goTo} onFinishing={setFinishing} />
       ) : null}
     </>
   );
 }
 
-/** The two screens of questions, on one form that the second of them saves. */
+/** The screens of questions, on one form that the last of them saves. */
 function Questions({
-  on,
-  onLeave,
-  onChoicesMade,
-  onBackToChoices,
+  current,
+  reached,
+  onGoTo,
   onFinishing,
 }: {
-  on: "choices" | "ai" | null;
-  onLeave: () => void;
-  onChoicesMade: () => void;
-  onBackToChoices: () => void;
+  current: number;
+  reached: number;
+  onGoTo: (index: number) => void;
   onFinishing: (finishing: boolean) => void;
 }) {
   const form = useSettingsForm({ keys: QUESTION_KEYS });
-  const [aiOpened, setAIOpened] = useState(false);
-  if (on === "ai" && !aiOpened) setAIOpened(true);
-  return (
-    <>
-      <OffStage hidden={on !== "choices"}>
-        <ChoicesScreen form={form} onBack={onLeave} onDone={onChoicesMade} />
+  // The browser's Forward skips Continue, and with it the check of the address.
+  const address = form.getValue(ADDRESS_KEY);
+  const badAddress = address !== "" && !form.envVar(ADDRESS_KEY) && !isWebAddress(address);
+  const shownIndex = badAddress ? Math.min(current, QUESTIONS.indexOf("choices")) : current;
+  return QUESTIONS.slice(0, reached + 1).map((step, index) => {
+    const shown = index === shownIndex;
+    const moves = { form, onBack: () => onGoTo(index - 1), onDone: () => onGoTo(index + 1) };
+    return (
+      <OffStage key={step} hidden={!shown}>
+        {step === "playback" ? <PlaybackScreen {...moves} shown={shown} /> : null}
+        {step === "choices" ? <ChoicesScreen {...moves} /> : null}
+        {step === "ai" ? (
+          <AIScreen form={form} onBack={moves.onBack} onFinishing={onFinishing} />
+        ) : null}
       </OffStage>
-      {aiOpened ? (
-        <OffStage hidden={on !== "ai"}>
-          <AIScreen form={form} onBack={onBackToChoices} onFinishing={onFinishing} />
-        </OffStage>
-      ) : null}
-    </>
-  );
+    );
+  });
 }
 
 function SetupScreen({ ready }: { ready: boolean }) {
