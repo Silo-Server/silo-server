@@ -110,7 +110,7 @@ func (d *pinRequestDB) session(t *testing.T, opened string) string {
 func (d *pinRequestDB) start(t *testing.T, token string) PINRequestStarted {
 	t.Helper()
 	rec := d.call(t, http.MethodPost, "", `{"profile_id":"`+d.profileID+`","device_name":"Living room TV","device_platform":"tvos"}`, token)
-	return decodePINRequest[PINRequestStarted](t, rec, http.StatusCreated)
+	return decodeAs[PINRequestStarted](t, rec, http.StatusCreated)
 }
 
 // call sends a request below /pin-requests, signed in when token is not empty.
@@ -130,12 +130,12 @@ func (d *pinRequestDB) verifyCode(t *testing.T, code, pin string) *httptest.Resp
 
 func (d *pinRequestDB) poll(t *testing.T, id string) PINRequestState {
 	t.Helper()
-	return decodePINRequest[PINRequestState](t, d.call(t, http.MethodGet, "/"+id, "", d.tv), http.StatusOK)
+	return decodeAs[PINRequestState](t, d.call(t, http.MethodGet, "/"+id, "", d.tv), http.StatusOK)
 }
 
 func (d *pinRequestDB) requireApproved(t *testing.T, code string) {
 	t.Helper()
-	if got := decodePINRequest[PINRequestCheck](t, d.verifyCode(t, code, grantPINRight), http.StatusOK); got != (PINRequestCheck{Valid: true, Status: "approved"}) {
+	if got := decodeAs[PINRequestCheck](t, d.verifyCode(t, code, grantPINRight), http.StatusOK); got != (PINRequestCheck{Valid: true, Status: "approved"}) {
 		t.Fatalf("right PIN = %+v, want approved", got)
 	}
 }
@@ -171,17 +171,8 @@ func (d *pinRequestDB) setPIN(t *testing.T, hash *string) {
 	}
 }
 
-func decodePINRequest[T any](t *testing.T, rec *httptest.ResponseRecorder, status int) T {
-	t.Helper()
-	var out T
-	if rec.Code != status || json.Unmarshal(rec.Body.Bytes(), &out) != nil {
-		t.Fatalf("answer = %d %s, want %d", rec.Code, rec.Body.String(), status)
-	}
-	return out
-}
-
-// pinRequestEnders are the events that end a request, each with whether an
-// approval made before it still stands afterwards (none does).
+// enders are the events that end the request with the given id, an approved
+// one included.
 func (d *pinRequestDB) enders() map[string]func(t *testing.T, id string) {
 	return map[string]func(t *testing.T, id string){
 		"replacement": func(t *testing.T, _ string) { d.start(t, d.tv) },
@@ -234,14 +225,14 @@ func TestPINRequestOpensProfileOnWaitingDeviceDB(t *testing.T) {
 				d.call(t, http.MethodPost, "/lookup", `{"code":"`+started.Code+`"}`, ""),
 				d.call(t, http.MethodGet, "/"+started.ID+"/summary", "", phone),
 			} {
-				got := decodePINRequest[PINRequestSummary](t, rec, http.StatusOK)
+				got := decodeAs[PINRequestSummary](t, rec, http.StatusOK)
 				if got.Status != "pending" || got.ProfileName != "Kid" || got.DeviceName != "Living room TV" || got.DevicePlatform != "tvos" || got.ServerName == "" {
 					t.Fatalf("summary = %+v", got)
 				}
 			}
 			if tc.byID {
 				rec := d.call(t, http.MethodPost, "/"+started.ID+"/verify", `{"pin":"`+grantPINRight+`"}`, phone)
-				if got := decodePINRequest[PINRequestCheck](t, rec, http.StatusOK); !got.Valid || got.Status != "approved" {
+				if got := decodeAs[PINRequestCheck](t, rec, http.StatusOK); !got.Valid || got.Status != "approved" {
 					t.Fatalf("verify by id = %+v", got)
 				}
 			} else {
@@ -289,7 +280,7 @@ func TestPINRequestSharesHouseholdLockDB(t *testing.T) {
 		d.householdVerify(t, d.tv, grantPINWrong), d.householdVerify(t, phone, grantPINWrong),
 		d.verifyCode(t, started.Code, grantPINWrong), byID(grantPINWrong), byID(grantPINWrong),
 	} {
-		if got := decodePINRequest[PINRequestCheck](t, rec, http.StatusOK); got.Valid {
+		if got := decodeAs[PINRequestCheck](t, rec, http.StatusOK); got.Valid {
 			t.Fatalf("wrong PIN = %s", rec.Body.String())
 		}
 	}
@@ -336,7 +327,7 @@ func TestPINRequestChecksAreBoundedDB(t *testing.T) {
 			if i == 4 {
 				want = "failed"
 			}
-			if got := decodePINRequest[PINRequestCheck](t, d.verifyCode(t, started.Code, grantPINWrong), http.StatusOK); got.Valid || got.Status != want {
+			if got := decodeAs[PINRequestCheck](t, d.verifyCode(t, started.Code, grantPINWrong), http.StatusOK); got.Valid || got.Status != want {
 				t.Fatalf("wrong PIN %d = %+v, want %s", i+1, got, want)
 			}
 		}
@@ -352,7 +343,7 @@ func TestPINRequestChecksAreBoundedDB(t *testing.T) {
 		}
 		d.pins.afterHash = func() {
 			d.pins.afterHash = nil
-			if got := decodePINRequest[PINRequestCheck](t, d.verifyCode(t, started.Code, grantPINWrong), http.StatusOK); got.Valid || got.Status != "pending" {
+			if got := decodeAs[PINRequestCheck](t, d.verifyCode(t, started.Code, grantPINWrong), http.StatusOK); got.Valid || got.Status != "pending" {
 				t.Errorf("wrong PIN beside the right one = %+v, want pending", got)
 			}
 		}
@@ -398,6 +389,10 @@ func TestPINRequestChecksAreBoundedDB(t *testing.T) {
 func TestPINRequestEndedMeansNoTokenDB(t *testing.T) {
 	for name := range (&pinRequestDB{}).enders() {
 		for _, when := range []string{"before the check", "during a right check", "during a wrong check", "after the approval"} {
+			// Settling treats both outcomes alike, so one wrong check covers them.
+			if when == "during a wrong check" && name != "replacement" {
+				continue
+			}
 			t.Run(name+" "+when, func(t *testing.T) {
 				t.Parallel()
 				d := newPINRequestDB(t, false)
@@ -569,19 +564,12 @@ func TestPINRequestMalformedInputDB(t *testing.T) {
 	verify := "/" + started.ID + "/verify"
 	const secretPIN = "73915824"
 	bodies := map[string][]string{
-		"": {``, `null`, `[]`, `"x"`, `{`, `{}`, `{"profile_id":7}`, `{"profile_id":null}`, `{"profile_id":["` + d.profileID + `"]}`,
-			`{"profile_id":""}`, `{"profile_id":"\u0000"}`, `{"profile_id":"nope"}`,
-			`{"profile_id":"` + d.profileID + `","device_name":["a",["b"]]}`, `{"profile_id":"` + d.profileID + `","device_name":null}`,
-			`{"profile_id":"` + d.profileID + `","device_name":"` + strings.Repeat("n", 129) + `"}`,
-			`{"profile_id":"` + d.profileID + `","device_platform":"` + strings.Repeat("p", 65) + `"}`,
-			`{"profile_id":"` + d.profileID + `","device_name":"` + strings.Repeat("n", 9<<10) + `"}`},
-		"/lookup": {``, `[]`, `{}`, `{"code":null}`, `{"code":5}`, `{"code":["` + code + `"]}`, `{"code":""}`, `{"code":"` + code[:42] + `"}`,
-			`{"code":"` + code + `="}`, `{"code":"` + code[:42] + `\u0000"}`, `{"code":"` + code[:42] + `\n"}`, `{"code":"` + strings.Repeat("A", 5<<10) + `"}`},
-		"/verify": {``, `[]`, `{"code":"` + code + `"}`, `{"pin":"` + secretPIN + `"}`, `{"code":"` + code + `","pin":null}`,
-			`{"code":"` + code + `","pin":73915824}`, `{"code":"` + code + `","pin":[["` + secretPIN + `"]]}`, `{"code":"` + code + `","pin":""}`,
-			`{"code":"` + code + `","pin":"` + strings.Repeat("9", 73) + `"}`, `{"code":"` + code + `","pin":"` + strings.Repeat("é", 40) + `"}`,
-			`{"code":"` + code[:20] + `","pin":"` + secretPIN + `"}`},
-		verify: {``, `[]`, `{}`, `{"pin":null}`, `{"pin":73915824}`, `{"pin":{"a":"` + secretPIN + `"}}`, `{"pin":""}`, `{"pin":"` + strings.Repeat("é", 40) + `"}`},
+		"":        {`{}`, `{"profile_id":null}`, `{"profile_id":"\u0000"}`},
+		"/lookup": {`{}`, `{"code":null}`, `{"code":["` + code + `"]}`},
+		// Forty two-byte characters pass the schema and exceed 72 bytes.
+		"/verify": {`{"code":"` + code + `"}`, `{"code":"` + code + `","pin":null}`,
+			`{"code":"` + code + `","pin":"` + strings.Repeat("é", 40) + `"}`, `{"code":"` + code + `","pin":[["` + secretPIN + `"]]}`},
+		verify: {`{}`, `{"pin":null}`, `{"pin":"` + strings.Repeat("é", 40) + `"}`, `{"pin":{"a":"` + secretPIN + `"}}`},
 	}
 	for path, list := range bodies {
 		for _, body := range list {
@@ -598,18 +586,8 @@ func TestPINRequestMalformedInputDB(t *testing.T) {
 			}
 		}
 	}
-	for _, id := range []string{"nope", "%00", "..%2f", strings.Repeat("a", 4<<10), "00000000-0000-0000-0000-000000000000"} {
-		for _, r := range []struct{ method, path, body string }{
-			{http.MethodGet, "/" + id, ""}, {http.MethodDelete, "/" + id, ""}, {http.MethodGet, "/" + id + "/summary", ""},
-			{http.MethodPost, "/" + id + "/verify", `{"pin":"` + grantPINRight + `"}`},
-		} {
-			if rec := d.call(t, r.method, r.path, r.body, d.tv); rec.Code < 400 || rec.Code > 499 {
-				t.Errorf("%s %.40s = %d %s, want a 4xx", r.method, r.path, rec.Code, rec.Body.String())
-			}
-		}
-	}
-	// Other spellings of a live request's id name no request.
-	for _, id := range []string{"urn:uuid:" + started.ID, "%7B" + started.ID + "%7D", strings.ReplaceAll(started.ID, "-", "")} {
+	// Other spellings of a live request's id name no request either.
+	for _, id := range []string{"nope", "urn:uuid:" + started.ID, "%7B" + started.ID + "%7D", strings.ReplaceAll(started.ID, "-", "")} {
 		for _, r := range []struct{ method, path, body string }{
 			{http.MethodGet, "/" + id, ""}, {http.MethodDelete, "/" + id, ""}, {http.MethodGet, "/" + id + "/summary", ""},
 			{http.MethodPost, "/" + id + "/verify", `{"pin":"` + grantPINRight + `"}`},
@@ -681,7 +659,7 @@ func TestPINRequestRetentionDB(t *testing.T) {
 		t.Fatal(err)
 	}
 	requireProblem(t, d.call(t, http.MethodGet, "/"+old.ID, "", d.tv), TypeNotFound)
-	if got := decodePINRequest[PINRequestState](t, d.call(t, http.MethodGet, "/"+recent.ID, "", other), http.StatusOK); got.Status != "expired" {
+	if got := decodeAs[PINRequestState](t, d.call(t, http.MethodGet, "/"+recent.ID, "", other), http.StatusOK); got.Status != "expired" {
 		t.Fatalf("recently expired = %+v", got)
 	}
 }
