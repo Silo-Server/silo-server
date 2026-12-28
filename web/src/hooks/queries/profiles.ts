@@ -5,7 +5,11 @@ import {
   useQueryClient,
   type QueryClient,
 } from "@tanstack/react-query";
-import type { ProfileRequestContextSnapshot } from "@/api/client";
+import {
+  captureSessionIdentity,
+  isSessionIdentityCurrent,
+  type ProfileRequestContextSnapshot,
+} from "@/api/client";
 import type { AdminSession, Profile } from "@/api/types";
 import type { components } from "@/api/v2/schema";
 import { v2, v2ErrorText, type V2Body, type V2Result } from "@/api/v2/request";
@@ -325,8 +329,10 @@ const PROFILE_EDIT_NETWORK_MODE = "always";
 export function useCreateProfile(profileContext?: ProfileRequestContextSnapshot) {
   const queryClient = useQueryClient();
   return useMutation({
+    onMutate: captureSessionIdentity,
     mutationFn: (body: ProfileCreate) => createProfile(body, profileContext),
-    onSuccess: () => {
+    onSuccess: (_profile, _body, session) => {
+      if (!session || !isSessionIdentityCurrent(session)) return;
       toast.success(t("web.common.toast.profiles.created"));
       queryClient.invalidateQueries({ queryKey: profileKeys.list() });
     },
@@ -340,9 +346,11 @@ export function useUpdateProfile() {
   const queryClient = useQueryClient();
   return useMutation({
     networkMode: PROFILE_EDIT_NETWORK_MODE,
+    onMutate: captureSessionIdentity,
     mutationFn: ({ id, body }: { id: string; body: ProfileUpdate }) =>
       v2("PATCH /api/v2/profiles/{id}", { path: { id }, body }).then(profileFromV2),
-    onSuccess: (updatedProfile, { body }) => {
+    onSuccess: (updatedProfile, { body }, session) => {
+      if (!session || !isSessionIdentityCurrent(session)) return;
       cacheHouseholdProfile(queryClient, updatedProfile, body.requests_allowed === false);
       toast.success(t("web.common.toast.profiles.updated"));
       queryClient.invalidateQueries({ queryKey: profileKeys.list() });
@@ -362,9 +370,11 @@ export function useUploadProfileAvatar(profileContext?: ProfileRequestContextSna
   const queryClient = useQueryClient();
   return useMutation({
     networkMode: PROFILE_EDIT_NETWORK_MODE,
+    onMutate: captureSessionIdentity,
     mutationFn: ({ id, file }: { id: string; file: File }) =>
       uploadProfileAvatar(id, file, profileContext),
-    onSuccess: (updatedProfile) => {
+    onSuccess: (updatedProfile, _variables, session) => {
+      if (!session || !isSessionIdentityCurrent(session)) return;
       cacheHouseholdProfile(queryClient, updatedProfile);
       toast.success(t("web.common.toast.profiles.avatarUpdated"));
       queryClient.invalidateQueries({ queryKey: profileKeys.list() });
@@ -379,12 +389,14 @@ export function useDeleteProfileAvatar() {
   const queryClient = useQueryClient();
   return useMutation({
     networkMode: PROFILE_EDIT_NETWORK_MODE,
+    onMutate: captureSessionIdentity,
     // deleteProfileAvatar answers 204 and the editor wants the profile back.
     // The DELETE is the mutation result: once it succeeds the avatar is gone,
     // so a failed follow-up read must not report the mutation as failed. The
     // caller passes the profile it is clearing; the list is re-read when
     // possible and the cached copy is patched locally otherwise.
     mutationFn: async (profile: Profile): Promise<Profile> => {
+      const session = captureSessionIdentity();
       await v2("DELETE /api/v2/profiles/{id}/avatar", { path: { id: profile.id } });
       const cleared: Profile = {
         ...profile,
@@ -392,6 +404,7 @@ export function useDeleteProfileAvatar() {
         avatar_url: undefined,
         avatar_source: "none",
       };
+      if (!isSessionIdentityCurrent(session)) return cleared;
       try {
         cancelHouseholdProfileRead(queryClient);
         const list = await queryClient.fetchQuery({
@@ -402,6 +415,7 @@ export function useDeleteProfileAvatar() {
         });
         return list.profiles.find((candidate) => candidate.id === profile.id) ?? cleared;
       } catch {
+        if (!isSessionIdentityCurrent(session)) return cleared;
         queryClient.setQueryData<ProfileList | undefined>(profileKeys.list(), (current) =>
           current
             ? {
@@ -413,7 +427,8 @@ export function useDeleteProfileAvatar() {
         return cleared;
       }
     },
-    onSuccess: () => {
+    onSuccess: (_profile, _variables, session) => {
+      if (!session || !isSessionIdentityCurrent(session)) return;
       toast.success(t("web.common.toast.profiles.avatarRemoved"));
       queryClient.invalidateQueries({ queryKey: profileKeys.list() });
     },

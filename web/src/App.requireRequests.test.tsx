@@ -23,6 +23,7 @@ const mocks = vi.hoisted(() => ({
   answers: {} as Record<string, Promise<unknown>>,
   minePage: null as ((cursor: string | undefined) => unknown) | null,
   statusReads: 0,
+  called: vi.fn(),
 }));
 
 // Without the real module: loading it would load the profile hook against the
@@ -36,6 +37,7 @@ vi.mock("@/hooks/useAuth", () => ({
 vi.mock("@/api/v2/request", async () => ({
   ...(await vi.importActual<typeof import("@/api/v2/request")>("@/api/v2/request")),
   v2: (operation: string, options?: { query?: { cursor?: string } }) => {
+    mocks.called(operation);
     if (operation === "GET /api/v2/requests/status") mocks.statusReads++;
     return operation === "GET /api/v2/requests/mine" && mocks.minePage
       ? Promise.resolve(mocks.minePage(options?.query?.cursor))
@@ -202,6 +204,7 @@ describe("Requests while access is checked", () => {
     mocks.auth = person(1, "p-1");
     mocks.answers = {};
     mocks.minePage = null;
+    mocks.called.mockClear();
     answer(STATUS, allowed);
     answer(PROFILES, household(true));
     const visit = load("/");
@@ -461,6 +464,55 @@ describe("Requests while access is checked", () => {
       expect.objectContaining({ id: "p-1", requests_allowed: true }),
     ]);
     expect(screen.getByText("Discover")).toBeInTheDocument();
+  });
+
+  it("keeps the current household read when an earlier admin save settles", async () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const wrapper = ({ children }: { children: ReactNode }) => (
+      <QueryClientProvider client={client}>{children}</QueryClientProvider>
+    );
+    const save = "PATCH /api/v2/admin/users/{id}/profiles/{profile_id}";
+    const previousSave = hold(save);
+    const mutation = renderHook(() => useUpdateAdminUserProfile(1), { wrapper });
+    act(() => mutation.result.current.mutate({ id: "p-1", body: { requests_allowed: false } }));
+    await waitFor(() => expect(mocks.called).toHaveBeenCalledWith(save));
+
+    setAccessToken("synthetic-next-account");
+    setProfileId("p-2");
+    mutation.rerender();
+    const currentRead = hold(PROFILES);
+    const profiles = renderHook(useProfiles, { wrapper });
+    await waitFor(() => expect(profiles.result.current.fetchStatus).toBe("fetching"));
+    hold(PROFILES).fail();
+    await act(async () => previousSave.fail());
+    await waitFor(() => expect(mutation.result.current.isError).toBe(true));
+    await act(async () => currentRead.answer(household(true, undefined, { id: "p-2" })));
+    await waitFor(() =>
+      expect(profiles.result.current.data).toEqual([expect.objectContaining({ id: "p-2" })]),
+    );
+  });
+
+  it("keeps the active household unchanged when an earlier profile save completes", async () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const wrapper = ({ children }: { children: ReactNode }) => (
+      <QueryClientProvider client={client}>{children}</QueryClientProvider>
+    );
+    const save = "PATCH /api/v2/profiles/{id}";
+    const previousSave = hold(save);
+    const mutation = renderHook(useUpdateProfile, { wrapper });
+    act(() => mutation.result.current.mutate({ id: "p-1", body: { requests_allowed: false } }));
+    await waitFor(() => expect(mocks.called).toHaveBeenCalledWith(save));
+
+    setAccessToken("synthetic-next-account");
+    setProfileId("p-2");
+    mutation.rerender();
+    answer(PROFILES, household(true, undefined, { id: "p-2" }));
+    const profiles = renderHook(useProfiles, { wrapper });
+    await waitFor(() => expect(profiles.result.current.isSuccess).toBe(true));
+    hold(PROFILES).fail();
+    await act(async () => previousSave.answer(household(false).items[0]));
+    await waitFor(() => expect(mutation.result.current.isSuccess).toBe(true));
+    expect(profiles.result.current.data).toEqual([expect.objectContaining({ id: "p-2" })]);
   });
 
   it("ignores an initial household response that predates an unblock", async () => {
@@ -948,7 +1000,7 @@ describe("Requests while access is checked", () => {
 
       answer(STATUS, blocking ? profileBlocked : allowed);
       answer(operation, household(!blocking).items[0]);
-      const { result } = renderHook(useSave, {
+      const { result } = renderHook(() => useSave(), {
         wrapper: ({ children }: { children: ReactNode }) => (
           <QueryClientProvider client={app.queryClient}>{children}</QueryClientProvider>
         ),
