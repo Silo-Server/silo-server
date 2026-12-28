@@ -80,3 +80,4 @@
 ./internal/bookworks TestDeletedBookKeepsItsIDDB
 ./internal/bookworks TestUpgradeChecksFolderLinksDB
 ./internal/bookworks TestUpgradeTriesAllThatIsDueDB
+./internal/bookworks TestUpgradeCountsWhatItLeavesDB

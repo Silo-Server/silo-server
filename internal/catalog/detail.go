@@ -435,12 +435,23 @@ type ItemExtraInfo struct {
 }
 
 type AudiobookDetailExtension struct {
-	Authors              []BookPerson            `json:"authors"`
-	Narrators            []BookPerson            `json:"narrators"`
-	Publisher            string                  `json:"publisher,omitempty"`
-	TotalDurationSeconds int                     `json:"total_duration_seconds"`
-	Series               *AudiobookSeriesGroup   `json:"series,omitempty"`
-	Related              AudiobookRelatedContent `json:"related"`
+	Authors              []BookPerson          `json:"authors"`
+	Narrators            []BookPerson          `json:"narrators"`
+	Publisher            string                `json:"publisher,omitempty"`
+	TotalDurationSeconds int                   `json:"total_duration_seconds"`
+	Series               *AudiobookSeriesGroup `json:"series,omitempty"`
+	// OtherNarrations is what apps from before books had editions still require: an app
+	// that misses it cannot open an audiobook at all.
+	OtherNarrations []AudiobookNarration    `json:"other_narrations" doc:"Always empty. The other recordings of a book are its book.editions"`
+	Related         AudiobookRelatedContent `json:"related"`
+}
+
+// AudiobookNarration was another recording of the same book.
+type AudiobookNarration struct {
+	ContentID string   `json:"content_id"`
+	Title     string   `json:"title"`
+	Year      int      `json:"year,omitempty"`
+	Narrators []string `json:"narrators"`
 }
 
 // BookPerson is an author or narrator on the page of a book or of an edition.
@@ -2899,6 +2910,7 @@ func buildAudiobookExtension(item *models.MediaItem, detail *ItemDetail, related
 		Publisher:            firstNonEmptyString(item.Studios),
 		TotalDurationSeconds: totalVersionDuration(detail.Versions),
 		Series:               related.series,
+		OtherNarrations:      []AudiobookNarration{},
 		Related:              related.content(),
 	}
 }

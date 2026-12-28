@@ -36101,11 +36101,20 @@ export interface components {
     AudiobookDetailExtension: {
       authors: components["schemas"]["BookPerson"][];
       narrators: components["schemas"]["BookPerson"][];
+      /** @description Always empty. The other recordings of a book are its book.editions */
+      other_narrations: components["schemas"]["AudiobookNarration"][];
       publisher?: string;
       related: components["schemas"]["AudiobookRelatedContent"];
       series?: components["schemas"]["AudiobookSeriesGroup"];
       /** Format: int64 */
       total_duration_seconds: number;
+    };
+    AudiobookNarration: {
+      content_id: string;
+      narrators: string[];
+      title: string;
+      /** Format: int64 */
+      year?: number;
     };
     AudiobookRelatedContent: {
       also_by_author: components["schemas"]["AudiobookRelatedItem"][];

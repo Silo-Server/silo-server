@@ -19,6 +19,7 @@
 ./internal/api/handlers TestCuratorLosesABookWithItsNewEditionDB
 # An ebook dismissed from Home is missing from the list that brings it back.
 ./internal/api/handlers TestDismissedEbookIsListedDB
+./internal/api/handlers TestAdminCountsABookOnceDB
 # An edition's page leaves out the collections that hold its book.
 ./internal/api/handlers TestEditionIsInTheCollectionsOfItsBookDB
 # An admin corrects an edition's title or authors, and the book keeps the old ones.

@@ -25,11 +25,11 @@ CREATE INDEX idx_book_state_moves_from ON public.book_state_moves (from_id, id);
 
 -- Linking an edition looks for its state in each of these by item alone.
 -- library_collection_items has such an index.
-CREATE INDEX idx_user_favorites_item ON public.user_favorites (media_item_id);
-CREATE INDEX idx_user_watchlist_item ON public.user_watchlist (media_item_id);
-CREATE INDEX idx_user_ratings_item ON public.user_ratings (media_item_id);
-CREATE INDEX idx_user_not_interested_item ON public.user_not_interested (media_item_id);
-CREATE INDEX idx_user_personal_collection_items_item ON public.user_personal_collection_items (media_item_id);
+CREATE INDEX idx_book_state_favorites ON public.user_favorites (media_item_id);
+CREATE INDEX idx_book_state_watchlist ON public.user_watchlist (media_item_id);
+CREATE INDEX idx_book_state_ratings ON public.user_ratings (media_item_id);
+CREATE INDEX idx_book_state_not_interested ON public.user_not_interested (media_item_id);
+CREATE INDEX idx_book_state_personal_collection_items ON public.user_personal_collection_items (media_item_id);
 
 -- The item that keeps what a person says about p_id: the book of an edition,
 -- else the item itself.
@@ -206,9 +206,9 @@ DROP FUNCTION IF EXISTS public.keep_state_on_book();
 DROP FUNCTION IF EXISTS public.lock_book_state(text);
 DROP FUNCTION IF EXISTS public.lock_book_states(text[]);
 DROP FUNCTION IF EXISTS public.book_state_item(text, bigint);
-DROP INDEX IF EXISTS public.idx_user_personal_collection_items_item;
-DROP INDEX IF EXISTS public.idx_user_not_interested_item;
-DROP INDEX IF EXISTS public.idx_user_ratings_item;
-DROP INDEX IF EXISTS public.idx_user_watchlist_item;
-DROP INDEX IF EXISTS public.idx_user_favorites_item;
+DROP INDEX IF EXISTS public.idx_book_state_personal_collection_items;
+DROP INDEX IF EXISTS public.idx_book_state_not_interested;
+DROP INDEX IF EXISTS public.idx_book_state_ratings;
+DROP INDEX IF EXISTS public.idx_book_state_watchlist;
+DROP INDEX IF EXISTS public.idx_book_state_favorites;
 DROP TABLE IF EXISTS public.book_state_moves;

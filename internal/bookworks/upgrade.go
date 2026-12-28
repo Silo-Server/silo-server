@@ -56,9 +56,9 @@ type SearchIndex interface {
 	SyncOutboxBatch(ctx context.Context, progress catalog.SearchIndexProgressReporter, size int) (catalog.CatalogSearchIndexSyncStats, error)
 }
 
-// UpgradeResult says what a run did. Waiting counts the editions whose link failed,
-// in this run or before, and that are tried again by a later run or the next full
-// scan of their library.
+// UpgradeResult says what a run did. Waiting counts the editions without a book that a
+// later run or the next full scan of their library tries again: those whose link failed,
+// in this run or before, and those that a run left behind.
 type UpgradeResult struct {
 	Linked  int `json:"linked"`
 	Failed  int `json:"failed"`
@@ -138,8 +138,11 @@ func (r *upgradeRun) run(ctx context.Context) error {
 	var refreshed error
 	mark := func(works []string) { refreshed = errors.Join(refreshed, r.markChanged(ctx, works)) }
 	for _, refresh := range []func(context.Context, func([]string)) error{r.Books.refreshPending, r.Books.refreshOutdated, r.Books.refreshFolderLinks} {
-		if err := refresh(ctx, mark); err != nil && ctx.Err() != nil {
-			return err
+		if err := refresh(ctx, mark); err != nil {
+			if ctx.Err() != nil {
+				return err
+			}
+			slog.WarnContext(ctx, "bookworks: refreshing books failed, leaving them to the next run", "component", "bookworks", "error", err)
 		}
 	}
 	if refreshed != nil {
@@ -185,6 +188,12 @@ func (r *upgradeRun) run(ctx context.Context) error {
 	if r.result.Waiting, err = r.Books.waitingRetries(ctx, r.Library); err != nil {
 		return err
 	}
+	// A link that failed is a retry, unless writing that down failed too.
+	left, err := r.Books.countEditions(ctx, unlinkedEditions, r.Library, "")
+	if err != nil {
+		return err
+	}
+	r.result.Waiting += left
 	return r.finishSearch(ctx)
 }
 

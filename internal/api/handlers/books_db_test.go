@@ -1347,3 +1347,27 @@ func (b *changedItemsBus) Publish(_ context.Context, _ string, event cache.Event
 func (*changedItemsBus) Subscribe(context.Context, string, cache.EventHandler) error { return nil }
 
 func (*changedItemsBus) Close() error { return nil }
+
+// The dashboard counts a book once, not its editions too.
+func TestAdminCountsABookOnceDB(t *testing.T) {
+	f := newBookFixture(t)
+	ctx := t.Context()
+	tx, err := f.pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(context.WithoutCancel(ctx)) }()
+	if _, err := tx.Exec(ctx, `SET TRANSACTION ISOLATION LEVEL REPEATABLE READ`); err != nil {
+		t.Fatal(err)
+	}
+	before, err := queryAdminCountStats(ctx, tx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tx.Exec(ctx, `DELETE FROM media_items WHERE content_id = $1`, f.audiobook); err != nil {
+		t.Fatal(err)
+	}
+	if after, err := queryAdminCountStats(ctx, tx); err != nil || after.TotalItems != before.TotalItems {
+		t.Fatalf("without one of the book's editions, items = %d, %v; want %d still", after.TotalItems, err, before.TotalItems)
+	}
+}

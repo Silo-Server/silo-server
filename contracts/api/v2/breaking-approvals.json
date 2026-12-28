@@ -50,27 +50,6 @@
       "approved_in": "#7040"
     },
     {
-      "operation_id": "getCatalogItem",
-      "change_id": "response-required-property-removed",
-      "fingerprint": "268e031da9f6ecb30e9f2fba6c47f0da9fe58ef36315602a3d72595f4d93dcd3",
-      "reason": "Pre-1.0 breaking change: a book is now a single catalog item with editions. Every recording is an edition of its book, which getCatalogItem lists in book.editions, so audiobooks no longer carry a separate other-narrations list. App updates ship with this server.",
-      "approved_in": "#7040"
-    },
-    {
-      "operation_id": "getAdminUserProfileCatalogItem",
-      "change_id": "response-required-property-removed",
-      "fingerprint": "367ab7e682ceceb019cf016c5549ca3e63cb22ef349a2b06f144d2ee948eb3a0",
-      "reason": "Pre-1.0 breaking change: a book is now a single catalog item with editions. Every recording is an edition of its book, which getCatalogItem lists in book.editions, so audiobooks no longer carry a separate other-narrations list. App updates ship with this server.",
-      "approved_in": "#7040"
-    },
-    {
-      "operation_id": "updateAdminItemMetadata",
-      "change_id": "response-required-property-removed",
-      "fingerprint": "02f5282ed15109d695a43e9ac25d544a752d8c6027880c91613f008028a840ef",
-      "reason": "Pre-1.0 breaking change: a book is now a single catalog item with editions. Every recording is an edition of its book, which getCatalogItem lists in book.editions, so audiobooks no longer carry a separate other-narrations list. App updates ship with this server.",
-      "approved_in": "#7040"
-    },
-    {
       "operation_id": "listCatalogItems",
       "change_id": "request-parameter-removed",
       "fingerprint": "b9ad082c4d2ebc4009b9c7c1938ba5a3901bfea61e646e26eba4b898253cea5a",
