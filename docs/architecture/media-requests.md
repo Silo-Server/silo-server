@@ -36,11 +36,16 @@ the target. Dropping a failed quality on retry preserves that evidence.
 On upgrade, Silo recovers past matches from library events, fulfillment
 deliveries and notification stamps later than completion. It can also
 recover a stalled target's closure from a retained server warning for
-that request, target and quality. Silo ignores warnings from nodes whose
-names end in `#` followed by digits because it cannot distinguish a
-local name like `api#2` from a remote node ID. Without a usable warning,
-the router status alone cannot prove that Silo found the title. A stalled
-download at another quality then needs its own completion report.
+that request, target and quality. Before #4183, a late router update
+could reopen a target and leave its old status text intact. Silo uses a
+warning only if the target was created after the server installed the
+fix, with the same time zone allowance described below.
+
+Silo ignores warnings from nodes whose names end in `#` followed by digits
+because it cannot distinguish a local name like `api#2` from a remote
+node ID. Without a usable warning, the router status alone cannot prove
+that Silo found the title. A stalled download at another quality then
+needs its own completion report.
 
 Silo also counts a completed target for specific seasons if the server
 had already installed the migration following the season check in #3676.

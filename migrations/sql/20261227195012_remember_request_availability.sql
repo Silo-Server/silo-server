@@ -7,18 +7,25 @@ ALTER TABLE public.media_request_targets ADD COLUMN completed_by_presence boolea
 -- but unlike a stalled target it might own a file at this quality.
 ALTER TABLE public.media_request_targets ADD COLUMN seasons_verified boolean NOT NULL DEFAULT false;
 
--- Older servers logged a warning after committing a stalled target's
--- retirement. Completed targets never reopen and replacements get new
--- IDs, so we can match the target even when the API clock trails the
--- database clock. Ignore remote logs (nodecontrol.LogNodeID appends #id).
+-- Before #4183 a late router update could reopen a target and keep its
+-- presence_confirmed marker. Even a later completion could then match
+-- the old warning. Require creation after the first higher Goose version
+-- shipped with the guard. Use database times (see zone allowance below),
+-- since the API clock that timestamps warnings can differ.
 UPDATE public.media_request_targets t
 SET completed_by_presence = true
 WHERE t.status = 'completed' AND t.external_status = 'presence_confirmed'
+  AND t.created_at >= (
+    SELECT (min(tstamp) AT TIME ZONE 'UTC') + interval '16 hours'
+    FROM public.goose_db_version
+    WHERE version_id = 20261114222928 AND is_applied
+  )
   AND EXISTS (
     SELECT 1 FROM public.operational_logs l
     WHERE l.request_id = t.request_id
       AND l.component = 'requests' AND l.level = 'warn'
       AND l.message = 'requests: retired stalled target on presence'
+      -- Ignore remote logs (nodecontrol.LogNodeID appends #id).
       AND l.node_id <> '' AND l.node_id !~ '#[0-9]+$'
       AND l.attrs @> jsonb_build_object('target_id', t.id, 'quality', t.quality)
   );
