@@ -35,6 +35,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/playback"
 	"github.com/Silo-Server/silo-server/internal/secret"
 	"github.com/Silo-Server/silo-server/internal/serversettings"
+	"github.com/Silo-Server/silo-server/internal/streamtelemetry"
 	"github.com/Silo-Server/silo-server/internal/tv"
 	"github.com/Silo-Server/silo-server/internal/userstore/pgstore"
 )
@@ -44,8 +45,9 @@ import (
 // contract's fakes for the source part and a packager of the test's.
 type deliveryRoute struct {
 	*liveRoute
-	activity *recordedActivityLog
-	client   *http.Client
+	activity  *recordedActivityLog
+	telemetry *streamtelemetry.Registry
+	client    *http.Client
 	// grants are the grants of every session started, for the logs to be
 	// searched for.
 	grants []string
@@ -110,13 +112,45 @@ func newDeliveryRoute(t *testing.T, packager livetv.Packager) *deliveryRoute {
 	if err != nil {
 		t.Fatal(err)
 	}
-	activity := &recordedActivityLog{}
-	server := serveLiveTestAPI(t, Dependencies{Config: cfg, DB: pool, SecretCipher: cipher,
+	route := f.serveDelivery(Dependencies{Config: cfg, DB: pool, SecretCipher: cipher,
 		ClientIPResolver: clientip.NewResolver(nil), NodeID: "live-delivery-test", PublicURL: "https://silo.example.test",
-		UserStoreProvider: pgstore.NewPostgresProvider(pool), SessionMgr: f.playback, ActivityLogWriter: activity}, false)
-	f.url = server.URL
+		UserStoreProvider: pgstore.NewPostgresProvider(pool), SessionMgr: f.playback}, false)
 	f.eventually("live in supported_modes", f.offered)
-	return &deliveryRoute{liveRoute: f, activity: activity, client: server.Client()}
+	return route
+}
+
+func (f *liveRoute) serveDelivery(deps Dependencies, advertise bool) *deliveryRoute {
+	f.t.Helper()
+	activity := &recordedActivityLog{}
+	cfg := streamtelemetry.DefaultConfig(deps.NodeID)
+	cfg.Enabled = true
+	deps.StreamTelemetry = streamtelemetry.NewRegistry(cfg, nil, nil)
+	deps.ActivityLogWriter = activity
+	server := serveLiveTestAPI(f.t, deps, advertise)
+	f.url = server.URL
+	return &deliveryRoute{liveRoute: f, activity: activity, telemetry: deps.StreamTelemetry, client: server.Client()}
+}
+
+// The dashboard counts viewer-facing routes from each server's snapshot.
+// A transfer would put live playback in the download total.
+func (f *deliveryRoute) checkPlaybackEgress(id apiv2.ID, want int64) {
+	f.t.Helper()
+	snapshot := f.telemetry.Sweep()
+	var playbackBytes int64
+	for _, session := range snapshot.Sessions {
+		for _, route := range session.Routes {
+			if route.Role != streamtelemetry.RoleViewerEgress || route.BytesAccepted == 0 {
+				continue
+			}
+			if session.SessionID != string(id) || route.Class != streamtelemetry.ClassPlayback || route.Method != http.MethodGet {
+				f.t.Errorf("%s: %d viewer bytes outside the live session's playback GET", snapshot.NodeID, route.BytesAccepted)
+			}
+			playbackBytes += route.BytesAccepted
+		}
+	}
+	if playbackBytes != want || len(snapshot.Transfers) != 0 {
+		f.t.Errorf("%s: %d viewer playback bytes and %d downloads, want %d bytes and no downloads", snapshot.NodeID, playbackBytes, len(snapshot.Transfers), want)
+	}
 }
 
 // fetched is one answer of a delivery path.
@@ -268,6 +302,7 @@ func TestLiveDeliveryThroughTheRouterDB(t *testing.T) {
 	second := f.startSession("phone")
 	f.refusesStrangers(first, second, segment)
 	f.endsOnStopAndExpiry(first, second, segment)
+	f.checkPlaybackEgress(first.ID, 6) // "data" and "ta"
 	f.endsWhenAccessChanges()
 	f.endsWhenAllowancesChange()
 	f.endsWhenSignedOut()
@@ -295,10 +330,8 @@ func (f *deliveryRoute) plays() (apiv2.TVLiveSession, string) {
 		got.header.Get("Access-Control-Allow-Origin") != "*" || !strings.Contains(got.header.Get("Access-Control-Expose-Headers"), "Content-Range") {
 		t.Fatalf("segment: %+v", got)
 	}
-	if got = f.get(http.MethodGet, segment, "Range", "bytes=2-"); got.status != http.StatusPartialContent || got.body != "ta" {
-		t.Fatalf("a range of the segment: %+v", got)
-	}
-	for _, path := range []string{first.MasterURL, strings.TrimSuffix(first.MasterURL, livetv.MasterName) + "e/1/" + livetv.MediaName, segment} {
+	f.checkSegmentRange(segment)
+	for _, path := range []string{first.MasterURL, strings.TrimSuffix(first.MasterURL, livetv.MasterName) + "e/1/" + livetv.MediaName} {
 		if got = f.get(http.MethodHead, path); got.status != http.StatusOK || got.body != "" || got.header.Get("Content-Length") == "" {
 			t.Fatalf("HEAD: %+v", got)
 		}
@@ -308,6 +341,20 @@ func (f *deliveryRoute) plays() (apiv2.TVLiveSession, string) {
 		t.Errorf("a rendition that panicked: %d", got.status)
 	}
 	return first, segment
+}
+
+// Only the two bytes in the successful range contribute to playback.
+func (f *deliveryRoute) checkSegmentRange(segment string) {
+	f.t.Helper()
+	if got := f.get(http.MethodGet, segment, "Range", "bytes=2-"); got.status != http.StatusPartialContent || got.body != "ta" {
+		f.t.Fatalf("a range of the segment: %+v", got)
+	}
+	if got := f.get(http.MethodHead, segment); got.status != http.StatusOK || got.body != "" || got.header.Get("Content-Length") != "4" {
+		f.t.Fatalf("segment HEAD: %+v", got)
+	}
+	if got := f.get(http.MethodGet, segment, "Range", "bytes=4-"); got.status != http.StatusRequestedRangeNotSatisfiable || got.body == "" {
+		f.t.Fatalf("range past the segment: %d, %d body bytes", got.status, len(got.body))
+	}
 }
 
 // refusesStrangers sends grants that are not this server's, path tricks

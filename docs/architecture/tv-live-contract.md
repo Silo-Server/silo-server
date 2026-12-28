@@ -598,7 +598,9 @@ recover coverage after restart.
 `GuidePublisher.Publish` publishes only enabled, present live channels.
 It keeps the first program at each start and cuts overlaps at the next
 start. Rows cover the previous 48 hours and next 14 days. Matching a row
-by channel and start preserves its ID. Future shows missing from the
+by channel and start preserves its ID. A row that ended before that
+window but has not been pruned is not matched: a program that now takes its
+time replaces it under a new ID. Future shows missing from the
 document are removed. Shows
 that already started stay as aired except for overlaps or reassignment
 of an invalid shared ID.

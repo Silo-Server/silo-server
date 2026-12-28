@@ -686,6 +686,12 @@ type EpisodeResult struct {
 	ProviderSeasonNumber  int
 	ProviderEpisodeNumber int
 
+	// Providers with the same slug share a result list. Keep each answer's
+	// installation until the numbering provider's date has been selected.
+	installationID int
+	// refreshAirDate is the date from the numbering provider or local NFO.
+	// AirDate may also come from a provider that numbers the show differently.
+	refreshAirDate string
 	// stillFallback is the remote still a local one displaced while results
 	// merged; the episode shows it until the local copy is cached.
 	stillFallback string
