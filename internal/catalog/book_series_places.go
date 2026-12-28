@@ -168,46 +168,29 @@ const (
 
 // ListNewSeries returns up to q.Limit series of the library that the profile can start:
 // books at three places or more, with the first one, and none that they started. The
-// series that got a book last come first. Only books that the viewer may see count, and
-// only series with one of the newest books of the library are found, so that the cost
-// does not grow with it.
+// series that got a book last come first. Only series with one of the newest books of
+// the library are found, so that the cost does not grow with it. Books that the viewer
+// may not see change nothing: they are passed over before the books are counted.
 func (r *AudiobookNextRepository) ListNewSeries(ctx context.Context, q NextInSeriesQuery, libraryID int) ([]SeriesPlace, error) {
 	if r == nil || r.pool == nil {
 		return nil, nil
 	}
-	reads := q.seriesReads()
-	args := append(reads.args, libraryID)
-	// PostgreSQL refuses arguments of no known type, so the unused $1 and $2 are named.
-	query := `
-		SELECT book.series_name
-		FROM (
-			SELECT content_id, first_seen_at FROM media_item_libraries
-			WHERE media_folder_id = $` + strconv.Itoa(len(args)) + ` AND $1::int IS NOT NULL AND $2::text IS NOT NULL
-			ORDER BY first_seen_at DESC, content_id
-			LIMIT ` + strconv.Itoa(newSeriesPage) + ` OFFSET %d
-		) added
-		JOIN LATERAL (
-			SELECT s.series_name FROM ` + reads.from + `
-			WHERE mi.content_id = added.content_id AND mi.type = ANY($3) AND ` + inSeriesSQL + ` AND ` + reads.available + `
-			OFFSET 0
-		) book ON true
-		ORDER BY added.first_seen_at DESC, added.content_id`
 	var found []SeriesPlace
 	seen := map[string]bool{}
-	for page := range newSeriesPages {
-		rows, err := r.pool.Query(ctx, fmt.Sprintf(query, page*newSeriesPage), args...)
-		if err != nil {
-			return nil, fmt.Errorf("listing series to start: %w", err)
-		}
-		newest, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	var after *newestBook
+	for range newSeriesPages {
+		newest, err := r.newestBooks(ctx, q, libraryID, after)
 		if err != nil {
 			return nil, fmt.Errorf("listing series to start: %w", err)
 		}
 		var names []string
-		for _, name := range newest {
-			if key := strings.ToLower(name); !seen[key] {
+		for _, book := range newest {
+			if book.Series == nil {
+				continue
+			}
+			if key := strings.ToLower(*book.Series); !seen[key] {
 				seen[key] = true
-				names = append(names, name)
+				names = append(names, *book.Series)
 			}
 		}
 		places, err := r.ListSeriesPlaces(ctx, q, names)
@@ -222,8 +205,47 @@ func (r *AudiobookNextRepository) ListNewSeries(ctx context.Context, q NextInSer
 				return found, nil
 			}
 		}
+		if len(newest) < newSeriesPage {
+			break
+		}
+		after = &newest[len(newest)-1]
 	}
 	return found, nil
+}
+
+// newestBook is a book of a library with the name of its series, nil for none.
+type newestBook struct {
+	ContentID string
+	AddedAt   time.Time
+	Series    *string
+}
+
+// newestBooks returns the newSeriesPage books that the library got before after, or its
+// newest, as far as the viewer may open them. It walks the library's index by date.
+func (r *AudiobookNextRepository) newestBooks(ctx context.Context, q NextInSeriesQuery, libraryID int, after *newestBook) ([]newestBook, error) {
+	reads := q.seriesReads()
+	// PostgreSQL refuses arguments of no known type, so the unused $1 and $2 are named.
+	args := append(reads.args, libraryID)
+	where := "added.media_folder_id = $" + strconv.Itoa(len(args)) + " AND $1::int IS NOT NULL AND $2::text IS NOT NULL"
+	if after != nil {
+		args = append(args, after.AddedAt, after.ContentID)
+		where += fmt.Sprintf(" AND added.first_seen_at <= $%[1]d AND (added.first_seen_at < $%[1]d OR added.content_id > $%[2]d)", len(args)-1, len(args))
+	}
+	rows, err := r.pool.Query(ctx, fmt.Sprintf(`
+		SELECT newest.content_id, newest.first_seen_at,
+		       (SELECT s.series_name FROM %s WHERE mi.content_id = newest.content_id AND `+inSeriesSQL+` LIMIT 1)
+		FROM (
+			SELECT added.content_id, added.first_seen_at
+			FROM media_item_libraries added JOIN media_items mi ON mi.content_id = added.content_id
+			WHERE %s AND mi.type = ANY($3) AND (SELECT %s OFFSET 0)
+			ORDER BY added.first_seen_at DESC, added.content_id
+			LIMIT %d
+		) newest
+		ORDER BY newest.first_seen_at DESC, newest.content_id`, reads.from, where, reads.available, newSeriesPage), args...)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, pgx.RowToStructByPos[newestBook])
 }
 
 // canStart reports whether the series has a first book and two later ones, none begun.

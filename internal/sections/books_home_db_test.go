@@ -114,6 +114,15 @@ finished [] of 0`
 	progress("saga three and a half", true, 0)
 	check("after finishing only the book that is hidden now", layout, limited, unread)
 	shelf.Exec(t, `DELETE FROM user_watch_progress WHERE media_item_id = $1`, shelf.ID("saga three and a half"))
+	// However many newer books there are that they may not see, or that are editions of
+	// books which came long before.
+	shelf.Exec(t, `INSERT INTO media_items (content_id, type, title, status, genres, content_rating_age)
+		SELECT $1 || i, 'audiobook', $1 || i, 'matched', '{}', CASE WHEN i % 2 = 0 THEN 17 ELSE 8 END FROM generate_series(1, 3200) i`, shelf.ID("newer"))
+	shelf.Exec(t, `INSERT INTO media_item_libraries (content_id, media_folder_id, first_seen_at) SELECT $1 || i, $2, now() + interval '2 days' FROM generate_series(1, 3200) i`, shelf.ID("newer"), library)
+	shelf.Exec(t, `INSERT INTO media_items (content_id, type, title, status, genres) VALUES ($1, 'book', $1, 'matched', '{}')`, shelf.ID("much recorded"))
+	shelf.Exec(t, `INSERT INTO book_editions (edition_content_id, work_content_id, link_source) SELECT $1 || i, $2, 'manual' FROM generate_series(1, 3200, 2) i`, shelf.ID("newer"), shelf.ID("much recorded"))
+	check("with many newer books that are hidden or editions of an old one", layout, limited, unread)
+	shelf.Exec(t, `DELETE FROM media_items WHERE content_id LIKE $1 || '%' OR content_id = $2`, shelf.ID("newer"), shelf.ID("much recorded"))
 	shelf.Exec(t, `UPDATE audiobook_series SET series_name = $2 WHERE content_id = $1`, shelf.ID("saga three and a half"), shelf.Prefix+" Saga")
 
 	progress("saga one", true, 48*time.Hour)
