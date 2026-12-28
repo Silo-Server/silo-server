@@ -3,9 +3,12 @@ package metadata
 import (
 	"context"
 	"errors"
+	"slices"
+	"strconv"
 	"testing"
 	"time"
 
+	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/models"
 )
 
@@ -76,7 +79,7 @@ func failTrailersRefresh(h *testHarness) {
 // unless it succeeds with status want.
 func requestTrailers(t *testing.T, h *testHarness, want, what string) TrailerRefreshOutcome {
 	t.Helper()
-	outcome, err := h.service.RequestTrailersRefresh(context.Background(), "movie-1")
+	outcome, err := h.service.RequestTrailersRefresh(context.Background(), "movie-1", catalog.AccessFilter{})
 	if err != nil || outcome.Status != want {
 		t.Fatalf("%s = %+v, err = %v; want status %q", what, outcome, err, want)
 	}
@@ -221,4 +224,105 @@ func TestRequestTrailersRefreshLockedVideosDoesNotConsumeCooldownSlot(t *testing
 	started := succeedTrailersRefresh(h)
 	requestTrailers(t, h, TrailerRefreshStatusQueued, "request after unlocking")
 	waitForProcess(t, started)
+}
+
+// Videos are stored once per item, so refreshing one library must not drop the
+// kinds another library holding the item allows, nor clear them because that
+// library's own providers have none. A correction still clears the previous
+// title's videos, and switching remote videos off everywhere clears them too.
+func TestRefreshKeepsVideosOtherLibrariesAllow(t *testing.T) {
+	const contentID = "146000000000000100"
+	const kids, movies = 1, 2
+	trailer := RemoteVideo{Provider: "tmdb", ProviderKey: "a", Kind: models.ExtraKindTrailer, Site: "youtube", SiteKey: "a"}
+	clip := RemoteVideo{Provider: "tmdb", ProviderKey: "b", Kind: models.ExtraKindClip, Site: "youtube", SiteKey: "b"}
+	found := []RemoteVideo{trailer, clip}
+	for _, tc := range []struct {
+		name       string
+		mode       RefreshMode
+		kidsKinds  []string
+		movieKinds []string
+		inMovies   bool
+		locked     bool
+		found      []RemoteVideo
+		want       []string // stored provider keys; the item starts with "stored"
+	}{
+		{"manual refresh of a library with videos off", ModeManualRefresh, nil, []string{"trailer"}, true, false, found, []string{"a"}},
+		{"scheduled refresh of a narrower library", ModeScheduledRefresh, []string{"clip"}, []string{"trailer"}, true, false, found, []string{"a", "b"}},
+		{"locked videos", ModeManualRefresh, nil, []string{"trailer"}, true, true, found, []string{"stored"}},
+		{"library whose providers have no videos", ModeManualRefresh, nil, []string{"trailer"}, true, false, nil, []string{"stored"}},
+		{"identify without videos", ModeIdentify, nil, []string{"trailer"}, true, false, nil, nil},
+		{"videos off in every library", ModeManualRefresh, nil, nil, true, false, found, nil},
+		{"only library has videos off", ModeManualRefresh, nil, []string{"trailer"}, false, false, found, nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx := context.Background()
+			h := newTestHarness()
+			seedMovieIdentity(t, h, contentID, "100", "")
+			if tc.locked {
+				h.itemRepo.items[contentID].LockedFields = []int{int(FieldVideos)}
+			}
+			h.service.folderRepo = &fakeMetadataFolderRepo{folders: map[int]*models.MediaFolder{
+				kids:   {ID: kids, Enabled: true, TrailerKinds: tc.kidsKinds},
+				movies: {ID: movies, Enabled: true, TrailerKinds: tc.movieKinds},
+			}}
+			libraries := []int{kids}
+			if tc.inMovies {
+				libraries = append(libraries, movies)
+			}
+			for _, id := range libraries {
+				if err := h.libraryRepo.Upsert(ctx, contentID, id, time.Now()); err != nil {
+					t.Fatalf("seed library: %v", err)
+				}
+			}
+			repo := &recordingVideoRepo{videos: []models.ItemVideo{{ProviderKey: "stored"}}}
+			h.service.videoRepo = repo
+
+			provider := &capturingMetadataProvider{response: &MetadataResult{
+				HasMetadata: true, Title: "Title", Year: 2006,
+				ProviderIDs: map[string]string{"tmdb": "100"}, Videos: tc.found,
+			}}
+			if _, err := h.service.ProcessWithProviders(ctx, ProcessRequest{
+				ContentID: contentID, FolderID: strconv.Itoa(kids), Language: "en", Mode: tc.mode,
+				ProviderIDs: map[string]string{"tmdb": "100"},
+			}, []Provider{provider}); err != nil {
+				t.Fatalf("ProcessWithProviders: %v", err)
+			}
+			var got []string
+			for _, video := range repo.videos {
+				got = append(got, video.ProviderKey)
+			}
+			if !slices.Equal(got, tc.want) {
+				t.Errorf("stored videos = %v, want %v", got, tc.want)
+			}
+		})
+	}
+}
+
+// Item detail hides videos the viewer's libraries turned off, so a viewer who
+// can open only such a library is told trailers are disabled instead of
+// spending the item's weekly slot on videos they will not see.
+func TestRequestTrailersRefreshCountsOnlyTheViewersLibraries(t *testing.T) {
+	h := newTrailersHarness()
+	h.service.folderRepo = &fakeMetadataFolderRepo{folders: map[int]*models.MediaFolder{
+		1: {ID: 1, Enabled: true},
+		2: {ID: 2, Enabled: true, TrailerKinds: []string{"trailer"}},
+	}}
+	for id := 1; id <= 2; id++ {
+		if err := h.libraryRepo.Upsert(context.Background(), "movie-1", id, time.Now()); err != nil {
+			t.Fatalf("seed library: %v", err)
+		}
+	}
+	forbidTrailersRefresh(t, h, "a viewer whose libraries turned videos off")
+	outcome, err := h.service.RequestTrailersRefresh(context.Background(), "movie-1", catalog.AccessFilter{AllowedLibraryIDs: []int{1}})
+	if err != nil || outcome.Status != TrailerRefreshStatusDisabled {
+		t.Fatalf("restricted viewer = %+v, err = %v; want disabled", outcome, err)
+	}
+	if got := h.itemRepo.trailersClaimCount(); got != 0 {
+		t.Fatalf("slot claimed %d times, want 0", got)
+	}
+
+	started := succeedTrailersRefresh(h)
+	requestTrailers(t, h, TrailerRefreshStatusQueued, "unrestricted viewer")
+	waitForProcess(t, started)
+	waitForOnDemandIdle(t, h.service)
 }

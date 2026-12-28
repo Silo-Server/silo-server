@@ -60,7 +60,7 @@ type MetadataRefreshRequester interface {
 // and reports whether it was queued, in cooldown, or disabled by every
 // containing library. Implemented by *metadata.MetadataService.
 type TrailerRefreshRequester interface {
-	RequestTrailersRefresh(ctx context.Context, contentID string) (metadata.TrailerRefreshOutcome, error)
+	RequestTrailersRefresh(ctx context.Context, contentID string, viewer catalog.AccessFilter) (metadata.TrailerRefreshOutcome, error)
 }
 
 // trailerItemAccess resolves and authorizes the item behind the trailer

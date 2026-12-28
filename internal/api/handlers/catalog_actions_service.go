@@ -126,7 +126,7 @@ func (h *ItemsHandler) RequestTrailersRefresh(ctx context.Context, userID int, c
 		return TrailerRefreshView{}, apiError(http.StatusBadRequest, "unsupported_type", "Trailers are only available for movies and series")
 	}
 
-	outcome, err := h.trailerRefreshRequester.RequestTrailersRefresh(ctx, contentID)
+	outcome, err := h.trailerRefreshRequester.RequestTrailersRefresh(ctx, contentID, filter)
 	if err != nil {
 		if errors.Is(err, catalog.ErrItemNotFound) {
 			return TrailerRefreshView{}, apiError(http.StatusNotFound, policyErrorNotFound, "Item not found")

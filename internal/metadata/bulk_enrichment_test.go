@@ -17,14 +17,16 @@ func foundResult(rating string) *MetadataResult {
 }
 
 type recordingVideoRepo struct {
-	mu    sync.Mutex
-	calls int
+	mu     sync.Mutex
+	calls  int
+	videos []models.ItemVideo // the last written set
 }
 
-func (r *recordingVideoRepo) ReplaceByContentID(context.Context, string, []models.ItemVideo) error {
+func (r *recordingVideoRepo) ReplaceByContentID(_ context.Context, _ string, videos []models.ItemVideo) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.calls++
+	r.videos = videos
 	return nil
 }
 

@@ -121,14 +121,48 @@ const replaceItemVideosSQL = `
 		(EXCLUDED.kind, EXCLUDED.site, EXCLUDED.site_key, EXCLUDED.name, EXCLUDED.language,
 		EXCLUDED.is_official, EXCLUDED.size_hint, EXCLUDED.published_at, EXCLUDED.sort_order)`
 
-// GetByContentID returns the item's videos ordered for display: official
-// entries before unofficial within the stored sort order.
-func (r *VideoRepository) GetByContentID(ctx context.Context, contentID string) ([]models.ItemVideo, error) {
+// videoLibraryConditionSQL keeps the videos whose kind one of the viewer's
+// libraries allows. An item stores the kinds any of its libraries allows, so
+// each read applies the trailer_kinds of the libraries in scope: $2 lists them
+// (NULL for every library) and $3 the disabled ones. An item in no library has
+// no setting to apply and keeps all its videos.
+const videoLibraryConditionSQL = `(
+		EXISTS (
+			SELECT 1
+			FROM media_item_libraries mil
+			JOIN media_folders f ON f.id = mil.media_folder_id
+			WHERE mil.content_id = item_videos.content_id
+				AND ($2::int[] IS NULL OR mil.media_folder_id = ANY($2::int[]))
+				AND mil.media_folder_id <> ALL(COALESCE($3::int[], '{}'))
+				AND item_videos.kind = ANY(f.trailer_kinds)
+		)
+		OR NOT EXISTS (SELECT 1 FROM media_item_libraries mil WHERE mil.content_id = item_videos.content_id)
+	)`
+
+// videoLibraryScope resolves the libraries whose trailer_kinds apply to a
+// read: the presentation library when the item is opened from one, otherwise
+// every library the viewer can open. none means no library is in scope.
+func videoLibraryScope(filter AccessFilter) (ids []int, none bool) {
+	var requested []int
+	if filter.PresentationLibraryID != nil {
+		requested = []int{*filter.PresentationLibraryID}
+	}
+	return filter.LibraryScope(requested)
+}
+
+// GetByContentID returns the item's videos that the viewer's libraries allow,
+// ordered for display: official entries before unofficial within the stored
+// sort order.
+func (r *VideoRepository) GetByContentID(ctx context.Context, contentID string, filter AccessFilter) ([]models.ItemVideo, error) {
+	libraryIDs, none := videoLibraryScope(filter)
+	if none {
+		return nil, nil
+	}
 	rows, err := r.pool.Query(ctx, `
 		SELECT id, `+itemVideoColumns+`
 		FROM item_videos
-		WHERE content_id = $1
-		ORDER BY sort_order, id`, contentID)
+		WHERE content_id = $1 AND `+videoLibraryConditionSQL+`
+		ORDER BY sort_order, id`, contentID, libraryIDs, filter.DisabledLibraryIDs)
 	if err != nil {
 		return nil, fmt.Errorf("query item videos: %w", err)
 	}
@@ -136,17 +170,18 @@ func (r *VideoRepository) GetByContentID(ctx context.Context, contentID string) 
 	return scanItemVideos(rows)
 }
 
-// ListByContentIDs returns videos for a batch of items, keyed by content_id.
-// Items without videos are absent from the map.
-func (r *VideoRepository) ListByContentIDs(ctx context.Context, contentIDs []string) (map[string][]models.ItemVideo, error) {
-	if len(contentIDs) == 0 {
+// ListByContentIDs is GetByContentID for a batch of items, keyed by
+// content_id. Items without videos are absent from the map.
+func (r *VideoRepository) ListByContentIDs(ctx context.Context, contentIDs []string, filter AccessFilter) (map[string][]models.ItemVideo, error) {
+	libraryIDs, none := videoLibraryScope(filter)
+	if len(contentIDs) == 0 || none {
 		return map[string][]models.ItemVideo{}, nil
 	}
 	rows, err := r.pool.Query(ctx, `
 		SELECT id, `+itemVideoColumns+`
 		FROM item_videos
-		WHERE content_id = ANY($1)
-		ORDER BY content_id, sort_order, id`, contentIDs)
+		WHERE content_id = ANY($1) AND `+videoLibraryConditionSQL+`
+		ORDER BY content_id, sort_order, id`, contentIDs, libraryIDs, filter.DisabledLibraryIDs)
 	if err != nil {
 		return nil, fmt.Errorf("query item videos batch: %w", err)
 	}
