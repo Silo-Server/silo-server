@@ -39,6 +39,7 @@ type FoliateViewElement = HTMLElement & {
   clearSearch?: () => void;
   renderer?: HTMLElement & {
     primaryIndex?: number;
+    containerPosition?: number;
     getContents?: () => Array<{ doc: Document; index?: number }>;
     setStyles?: (css: string) => void;
     render?: () => Promise<void>;
@@ -146,8 +147,8 @@ type FoliateSearchResult = {
 
 type RelocateDetail = {
   cfi?: string;
-  // Why the renderer reported a location. The text renderer says "anchor" when it
-  // laid the same place out again, such as after the window or side panel resized.
+  // Why the renderer reported a location. It says "anchor" when it laid the same place
+  // out again, such as after a page loaded or the window or side panel resized.
   reason?: string;
   location?: {
     current?: number;
@@ -900,6 +901,7 @@ const FoliateBookReader = forwardRef<FoliateBookReaderHandle, FoliateBookReaderP
           // reader moves from there, saving would replace the exact place with that.
           let atOpening = savedProgress != null && !hasExactPlace(savedProgress, file.file_id);
           let openedLocation: string | null = null;
+          let openedPosition: number | undefined;
           view.addEventListener("relocate", (event: Event) => {
             // Only the run that owns the live view may save progress for its file;
             // a superseded view firing late relocates must not overwrite it.
@@ -911,14 +913,21 @@ const FoliateBookReader = forwardRef<FoliateBookReaderHandle, FoliateBookReaderP
             if (atOpening) {
               // Scrolled PDF and comic pages report where they opened only after
               // the scroll settles, so there the first report is the opening one.
+              // The text renderer reports once more after its own scrolling, and can
+              // then name the chapter that ends on the page instead of the one that starts.
+              const position = view.renderer?.containerPosition;
               if (
                 !initializedRef.current ||
                 openedLocation === null ||
-                detail.reason === "anchor"
+                detail.reason === "anchor" ||
+                (detail.reason === "container-scroll" && position === openedPosition)
               ) {
                 openedLocation = progress.location;
+                openedPosition = position;
               }
-              if (progress.location === openedLocation) return;
+              // A contents jump counts even if a layout report named its target first.
+              const jumped = initializedRef.current && detail.reason === "navigation";
+              if (progress.location === openedLocation && !jumped) return;
               atOpening = false;
             }
             readPlaceRef.current = { contentID, fraction: progress.progress };

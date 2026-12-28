@@ -56,6 +56,7 @@ let reportsWhileOpening = true;
 
 class FakeFoliateView extends HTMLElement {
   book: unknown = null;
+  renderer = Object.assign(document.createElement("div"), { containerPosition: 0 });
   close = vi.fn();
   init = vi.fn(async () => {});
   goToFraction = vi.fn(async () => {
@@ -419,15 +420,37 @@ describe("FoliateBookReader open flow", () => {
     vi.useFakeTimers();
     await act(async () => {
       view.dispatchEvent(relocateEvent(4, "epubcfi(/6/10!/4/4)", "anchor"));
-      // The renderer's scroll listener then reports the same place once more.
-      view.dispatchEvent(relocateEvent(4, "epubcfi(/6/10!/4/4)", "container-scroll"));
+      // The renderer's scroll listener then reports the same page once more, but by
+      // the chapter that ends on it.
+      view.dispatchEvent(relocateEvent(3, "epubcfi(/6/8!/4/20)", "container-scroll"));
       vi.advanceTimersByTime(800);
     });
     expect(putCalls()).toHaveLength(0);
 
     await act(async () => {
       // Tabbing to a link on a later page moves the reader without a page turn.
+      view.renderer.containerPosition = 800;
       view.dispatchEvent(relocateEvent(5, "epubcfi(/6/12)", "container-scroll"));
+      vi.advanceTimersByTime(800);
+    });
+    expect(putCalls()).toHaveLength(1);
+  });
+
+  it("saves a contents jump whose target a layout report named first", async () => {
+    mocks.loaderOpen.mockResolvedValue({ book: makeBook("A") });
+    mocks.progress.mockImplementation(async (options?: RequestInit) =>
+      options?.method === "PUT"
+        ? JSON.parse(String(options.body))
+        : { file_id: "8", location: "epubcfi(/6/8)", progress: 0.4 },
+    );
+    await act(async () => {
+      root.render(ui(fileA));
+    });
+
+    vi.useFakeTimers();
+    await act(async () => {
+      viewAt(0).dispatchEvent(relocateEvent(8, "epubcfi(/6/18)", "anchor"));
+      viewAt(0).dispatchEvent(relocateEvent(8, "epubcfi(/6/18)", "navigation"));
       vi.advanceTimersByTime(800);
     });
     expect(putCalls()).toHaveLength(1);
