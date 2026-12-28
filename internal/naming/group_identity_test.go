@@ -96,7 +96,7 @@ func TestSeriesIdentityAllocationBudget(t *testing.T) {
 			t.Fatalf("unexpected group key %q", group.ContentGroupKey)
 		}
 	})
-	if allocs > 128 {
-		t.Fatalf("root and group inference allocated %.0f times per file, want at most 128", allocs)
+	if allocs > 40 {
+		t.Fatalf("root and group inference allocated %.0f times per file, want at most 40", allocs)
 	}
 }
