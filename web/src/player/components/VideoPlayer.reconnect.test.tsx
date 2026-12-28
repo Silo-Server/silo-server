@@ -1018,16 +1018,91 @@ describe("seeking during a version switch or audio change", () => {
     },
   );
 
+  async function beginSeekRetry(position: number) {
+    const change = await beginForwardSeek({ remux: true });
+    await waitFor(() => expect(change.requests()).toHaveLength(1));
+    change.progress(position);
+    await act(async () => change.pick.release(jsonResponse({}, 409)));
+    await waitFor(() => expect(change.requests()).toHaveLength(2));
+    expect(change.requests()[1]?.body).toMatchObject({
+      operation: "seek_reanchor",
+      position_seconds: 75,
+    });
+    return change;
+  }
+
+  it.each(
+    ["audio", "quality"].flatMap((kind) =>
+      [true, false].flatMap((early) => [
+        { kind, early, frame: 74.9, accepted: false },
+        { kind, early, frame: 77, accepted: false },
+        { kind, early, frame: 77, accepted: true },
+      ]),
+    ),
+  )(
+    "uses progress during a seek retry for queued $kind (frame $frame, queued first $early, accepted $accepted)",
+    async ({ kind, frame, early, accepted }) => {
+      const { video, requests, track, reanchor, remuxAt, secondPick, replacement } =
+        await beginSeekRetry(74.5);
+      const offset = replacement.timeline.timeline_offset_seconds;
+      const queue = () =>
+        act(() => {
+          if (kind === "audio") sessionRef.current!.switchAudioTrack(1, video.currentTime + offset);
+          else controls.current!.onQualitySelect("1080p-medium");
+        });
+      if (early) queue();
+      video.currentTime = frame - offset;
+      expect(video.paused).toBe(false);
+      showFrame(video);
+      if (!early) queue();
+      await act(async () => reanchor.release(accepted ? remuxAt(75) : jsonResponse({}, 409)));
+      await waitFor(() => expect(requests()).toHaveLength(3));
+      const request = requests()[2]!.body;
+      const change = kind === "audio" ? track : secondPick;
+      await act(async () => change.release(remuxAt(Number(request.position_seconds))));
+      await waitFor(() => expect(sessionRef.current?.replanning).toBe(false));
+      const expected = Math.max(75, frame);
+      expect(request).toMatchObject({
+        operation: kind === "audio" ? "track_change" : "quality_change",
+        position_seconds: expected,
+      });
+      expect(sessionRef.current?.plan?.timeline.source_start_seconds).toBe(expected);
+      expect(requests()).toHaveLength(3);
+    },
+  );
+
+  it.each([false, true])(
+    "releases the target once the refused seek retry settles (queued audio %s)",
+    async (queued) => {
+      const { video, requests, track, reanchor, remuxAt, secondPick, replacement } =
+        await beginSeekRetry(54);
+      if (queued) act(() => sessionRef.current!.switchAudioTrack(1, 54));
+      await act(async () => reanchor.release(jsonResponse({}, 409)));
+      if (queued) {
+        await waitFor(() => expect(requests()).toHaveLength(3));
+        expect(requests()[2]?.body).toMatchObject({
+          operation: "track_change",
+          position_seconds: 75,
+        });
+        await act(async () => track.release(jsonResponse({}, 409)));
+      }
+      await waitFor(() => expect(sessionRef.current?.replanning).toBe(false));
+      video.currentTime = 57 - replacement.timeline.timeline_offset_seconds;
+      showFrame(video);
+      act(() => controls.current!.onQualitySelect("1080p-medium"));
+      await waitFor(() => expect(requests()).toHaveLength(queued ? 4 : 3));
+      expect(requests().at(-1)?.body).toMatchObject({
+        operation: "quality_change",
+        position_seconds: 57,
+      });
+      await act(async () => secondPick.release(remuxAt(57)));
+    },
+  );
+
   it.each(["refused", "accepted", "newer seek"])(
     "retries each seek once when audio queues during the retry (%s)",
     async (scenario) => {
-      const { requests, pick, track, progress, reanchor, remuxAt } = await beginForwardSeek({
-        remux: true,
-      });
-      await waitFor(() => expect(requests()).toHaveLength(1));
-      progress(54);
-      await act(async () => pick.release(jsonResponse({}, 409)));
-      await waitFor(() => expect(requests()).toHaveLength(2));
+      const { requests, track, reanchor, remuxAt } = await beginSeekRetry(54);
       act(() => sessionRef.current!.switchAudioTrack(1, 54));
       const newer = scenario === "newer seek";
       if (newer) {

@@ -816,8 +816,8 @@ export function usePlaybackSession(
   // Keep that position across queue replacements and transport startup.
   const replanPositionRef = useRef<{
     source: "seek" | "playback";
-    excludedRevision?: number;
-    retryIssued?: boolean;
+    readonly excludedRevision?: number;
+    retryRevision?: number;
   } | null>(null);
   const lastFramePositionRef = useRef<number | null>(null);
   const playbackPlayingRef = useRef(true);
@@ -973,10 +973,13 @@ export function usePlaybackSession(
       return;
     }
     inFlight.delete(loadSequence);
-    // A refused server seek leaves the original transport in charge again.
+    // A refused seek or retry leaves the same transport running. Let its
+    // clock take over once no queued request still needs the target.
+    const owner = replanPositionRef.current;
     if (
       loadSequence === loadSequenceRef.current &&
-      replanPositionRef.current?.excludedRevision === planRevisionRef.current
+      (owner?.excludedRevision === planRevisionRef.current ||
+        owner?.retryRevision === planRevisionRef.current)
     ) {
       replanPositionRef.current = null;
     }
@@ -2242,15 +2245,14 @@ export function usePlaybackSession(
             replanPositionRef.current = null;
             playbackPositionRef.current = lastFramePositionRef.current ?? positionSeconds;
           } else if (
-            !positionOwner.retryIssued &&
+            positionOwner.retryRevision === undefined &&
             (positionOwner.excludedRevision === planRevisionRef.current ||
               resolvePendingSeekTime(plan.timeline.source_start_seconds, positionSeconds)
                 .pendingSeekTime !== null)
           ) {
-            // A track change queued during this retry can carry the same
-            // seek. Only a new seek gets another attempt.
-            positionOwner.retryIssued = true;
-            positionOwner.excludedRevision = planRevisionRef.current;
+            // Consume the retry without excluding this replacement's frames.
+            // Playback can reach the target while the retry is in flight.
+            positionOwner.retryRevision = planRevisionRef.current;
             void issueReplanRef.current({ operation: "seek_reanchor", positionSeconds });
           }
         }
