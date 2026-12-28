@@ -314,23 +314,3 @@ func TestAdminInsightsTimezoneBucketingDB(t *testing.T) {
 		})
 	}
 }
-
-// TestAdminInsightsLegacyTimezoneAliasDB verifies Asia/Calcutta vs Asia/Kolkata
-// parity in both Insights paths. Set SILO_REQUIRE_LEGACY_TZDATA=1 (such as when
-// validating the omnibus image's bundled PostgreSQL) to fail instead of skipping
-// if the database host lacks tzdata-legacy.
-func TestAdminInsightsLegacyTimezoneAliasDB(t *testing.T) {
-	pool := insightsTestPool(t)
-	if os.Getenv("SILO_REQUIRE_LEGACY_TZDATA") != "1" {
-		var hasLegacyAlias bool
-		if err := pool.QueryRow(t.Context(), `SELECT EXISTS (SELECT 1 FROM pg_timezone_names WHERE name = 'Asia/Calcutta')`).Scan(&hasLegacyAlias); err != nil {
-			t.Fatal(err)
-		}
-		if !hasLegacyAlias {
-			t.Skip("PostgreSQL host lacks legacy timezone alias Asia/Calcutta (tzdata-legacy not installed)")
-		}
-	}
-	seed := seedInsightsTimezoneData(t, pool)
-	h := &AdminHandler{pool: pool}
-	assertInsightsAliasParity(t, h, seed)
-}

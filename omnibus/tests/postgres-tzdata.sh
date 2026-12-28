@@ -55,7 +55,7 @@ got_kolkata=$(psql -h "$tmp" -d postgres -v ON_ERROR_STOP=1 -tA -c "
       || '|' || (EXTRACT(ISODOW FROM (timestamptz '2026-12-27 19:00:00+00' AT TIME ZONE 'Asia/Kolkata'))::int - 1)
       || '|' || EXTRACT(HOUR FROM (timestamptz '2026-12-27 19:00:00+00' AT TIME ZONE 'Asia/Kolkata'))::int;
 ")
-if [[ "$got_calcutta" != "2026-12-28|0|0" || "$got_calcutta" != "$got_kolkata" ]]; then
+if [[ "$got_calcutta" != "2026-12-28|0|0" || "$got_kolkata" != "2026-12-28|0|0" ]]; then
   printf 'unexpected AT TIME ZONE result: calcutta=%s kolkata=%s\n' "$got_calcutta" "$got_kolkata" >&2
   exit 1
 fi
