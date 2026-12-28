@@ -25,7 +25,7 @@ import {
 import { useSubtitleAppearanceSetting } from "@/hooks/queries/subtitleAppearance";
 import { useSubtitleSyncSetting } from "@/hooks/queries/subtitleSync";
 import { useEffectiveSettings } from "@/hooks/queries/settingValues";
-import { useProfileDefaultWriter } from "@/hooks/queries/profileDefaults";
+import { useProfileDefaultsWriter, useProfileDefaultWriter } from "@/hooks/queries/profileDefaults";
 import { useOptionalAuth } from "@/hooks/useAuth";
 import { SETTING_DEFINITIONS, SETTING_KEYS, type SettingKey } from "@/lib/settingsContract";
 import { useT } from "@/i18n";
@@ -85,10 +85,11 @@ function ProfileSubtitleAppearanceSettings() {
   const { data: profileValues } = useEffectiveSettings({ keys: PROFILE_KEYS });
   const {
     save: saveProfileDefault,
-    saveTogether: saveProfileDefaults,
     reset: resetProfileDefault,
     isSaving: profilePending,
   } = useProfileDefaultWriter(profileValues);
+  const { save: saveProfileDefaults, isSaving: profileDefaultsPending } =
+    useProfileDefaultsWriter(profileValues);
 
   // The effective endpoint resolves an unset key to the contract default, so a
   // control can read its value straight off the answer without a local literal.
@@ -297,7 +298,7 @@ function ProfileSubtitleAppearanceSettings() {
           suggestedLanguages={
             profileValues?.[SETTING_KEYS.PLAYBACK_SUBTITLE_LANGUAGE]?.suggested_values
           }
-          disabled={profilePending || !profileValues}
+          disabled={profilePending || profileDefaultsPending || !profileValues}
           onChange={saveBehavior}
           onChooseAlwaysOn={chooseAlwaysOn}
         />

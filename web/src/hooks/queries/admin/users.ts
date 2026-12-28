@@ -618,7 +618,12 @@ export function useChooseAlwaysOnForAdminUser() {
       const settingsKey = adminUserSettingValuesKey(authority, variables.userId);
       await queryClient.cancelQueries({ queryKey: settingsKey });
       queryClient.setQueryData<AdminSettingValueRow[]>(settingsKey, (rows) =>
-        rows ? stored.reduce(withSavedSettingRow, rows) : rows,
+        rows
+          ? stored.reduce<AdminSettingValueRow[]>(
+              (saved, row) => withSavedSettingRow(saved, row),
+              rows,
+            )
+          : rows,
       );
       invalidateAfterPreferenceWrite(queryClient, authority, variables.userId, variables.identity);
     },

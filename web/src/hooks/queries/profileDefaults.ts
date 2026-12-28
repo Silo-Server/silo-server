@@ -42,7 +42,6 @@ export function isDeviceOverridable(key: SettingKey): boolean {
 export function useProfileDefaultWriter(effective: EffectiveSettingsMap | undefined) {
   const setValue = useSetSettingValue();
   const clearValue = useClearSettingValue();
-  const setValues = useSetSettingValues();
 
   const save = useCallback(
     async (key: SettingKey, value: unknown, assertActive?: () => void) => {
@@ -67,20 +66,6 @@ export function useProfileDefaultWriter(effective: EffectiveSettingsMap | undefi
     [clearValue, effective, setValue],
   );
 
-  /** Save several defaults and clear this device's overrides of them, all or nothing. */
-  const saveTogether = useCallback(
-    (values: Partial<Record<SettingKey, unknown>>) =>
-      setValues.mutateAsync(
-        (Object.keys(values) as SettingKey[]).flatMap((key) => [
-          { key, value: values[key], identity: PROFILE_SCOPE },
-          ...(effective?.[key]?.source === "profile_device"
-            ? [{ key, clear: true as const, identity: DEVICE_SCOPE }]
-            : []),
-        ]),
-      ),
-    [effective, setValues],
-  );
-
   /** Clear the profile row, and any device row shadowing it, so the key inherits again. */
   const reset = useCallback(
     async (key: SettingKey, assertActive?: () => void) => {
@@ -101,8 +86,29 @@ export function useProfileDefaultWriter(effective: EffectiveSettingsMap | undefi
 
   return {
     save,
-    saveTogether,
     reset,
-    isSaving: setValue.isPending || clearValue.isPending || setValues.isPending,
+    isSaving: setValue.isPending || clearValue.isPending,
   };
+}
+
+/**
+ * Like useProfileDefaultWriter's save, for defaults that only make sense
+ * together: one write stores them all and clears this device's overrides of
+ * them, or changes nothing.
+ */
+export function useProfileDefaultsWriter(effective: EffectiveSettingsMap | undefined) {
+  const { mutateAsync, isPending } = useSetSettingValues();
+  const save = useCallback(
+    (values: Partial<Record<SettingKey, unknown>>) =>
+      mutateAsync(
+        (Object.keys(values) as SettingKey[]).flatMap((key) => [
+          { key, value: values[key], identity: PROFILE_SCOPE },
+          ...(effective?.[key]?.source === "profile_device"
+            ? [{ key, clear: true as const, identity: DEVICE_SCOPE }]
+            : []),
+        ]),
+      ),
+    [effective, mutateAsync],
+  );
+  return { save, isSaving: isPending };
 }

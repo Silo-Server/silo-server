@@ -123,7 +123,10 @@ export async function setAdminSettingValues(
     retryAuthentication: false,
   });
   current(authority);
-  return result.items.map((row) => settingValueRow(row));
+  // Every entry stored a value, so the optional members of the shared shape are set.
+  return result.items.map((row) =>
+    settingValueRow({ ...row, revision: row.revision ?? 0, value: row.value }),
+  );
 }
 export async function deleteAdminSettingValue(
   userId: number,

@@ -32,8 +32,8 @@ function mirroredSettingRow(stored: AdminSettingValueRow): AdminSettingValueRow 
 }
 
 /**
- * Puts a saved row in a cached settings list, replacing the row with the same
- * key, scope, profile and device. A mirrored key's companion row was written
+ * Puts a saved row in a cached settings list, replacing the row stored at the
+ * same place: key, scope, profile, device, library and series. A mirrored key's companion row was written
  * in the same request, so it goes in too.
  */
 export function withSavedSettingRow(
@@ -49,7 +49,9 @@ export function withSavedSettingRow(
       row.key === write.key &&
       row.scope === write.scope &&
       row.profile_id === write.profile_id &&
-      row.device_id === write.device_id;
+      row.device_id === write.device_id &&
+      row.library_id === write.library_id &&
+      row.series_id === write.series_id;
     next = next.some(target) ? next.map((row) => (target(row) ? write : row)) : [...next, write];
   }
   return next;
