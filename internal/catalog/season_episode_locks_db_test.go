@@ -275,3 +275,61 @@ func TestSeasonRefreshKeepsUnchangedRowsDB(t *testing.T) {
 		t.Errorf("changed season ID %q, title %q", other.ContentID, got.Title)
 	}
 }
+
+// Another writer can create the season after the refresh looked for it. When
+// the values match, the upsert skips the row and returns nothing, so without a
+// retry the caller would get no ID, and its episodes no season.
+func TestSeasonRefreshFindsSeasonCreatedMeanwhileDB(t *testing.T) {
+	ctx := t.Context()
+	for _, tc := range []struct {
+		name  string
+		write func(*SeasonRepository, *models.Season) error
+	}{
+		{"single", func(r *SeasonRepository, s *models.Season) error { return r.Upsert(ctx, s) }},
+		{"batch", func(r *SeasonRepository, s *models.Season) error { return r.BulkUpsert(ctx, []*models.Season{s}) }},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newArtworkLockFixture(t, "season-meanwhile-"+tc.name)
+			created := f.seriesID + "-s2"
+			tx, err := f.pool.Begin(ctx)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer func() { _ = tx.Rollback(context.Background()) }()
+			var writer int32
+			if err := tx.QueryRow(ctx, `
+				INSERT INTO seasons (content_id, series_id, season_number, title, overview, air_date, poster_path,
+					poster_source_path, poster_thumbhash, metadata_s3_path, metadata_etag, metadata_source)
+				SELECT $1, series_id, 2, title, overview, air_date, poster_path,
+					poster_source_path, poster_thumbhash, metadata_s3_path, metadata_etag, metadata_source
+				FROM seasons WHERE content_id = $2
+				RETURNING pg_backend_pid()`, created, f.season.ContentID).Scan(&writer); err != nil {
+				t.Fatal(err)
+			}
+
+			season := *f.season
+			season.ContentID, season.SeasonNumber = "candidate-"+f.seriesID, 2
+			done := make(chan error, 1)
+			go func() { done <- tc.write(f.seasons, &season) }()
+			// The refresh found no season and now waits on the uncommitted one.
+			deadline := time.Now().Add(10 * time.Second)
+			for waiting := false; !waiting; time.Sleep(5 * time.Millisecond) {
+				if err := f.pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM pg_stat_activity WHERE $1 = ANY(pg_blocking_pids(pid)))`, writer).Scan(&waiting); err != nil {
+					t.Fatal(err)
+				}
+				if !waiting && time.Now().After(deadline) {
+					t.Fatal("the refresh never waited for the other writer")
+				}
+			}
+			if err := tx.Commit(ctx); err != nil {
+				t.Fatal(err)
+			}
+			if err := <-done; err != nil {
+				t.Fatal(err)
+			}
+			if season.ContentID != created {
+				t.Errorf("refreshed season ID = %q, want the stored %q", season.ContentID, created)
+			}
+		})
+	}
+}
