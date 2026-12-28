@@ -286,7 +286,8 @@ it("sends nothing of the signed-in account, and keeps the pass out of every addr
   expect(everywhere).not.toContain(pass);
   expect(everywhere).not.toContain("account-");
   expect(sockets.every((socket) => new URL(socket.url).pathname === `${GUEST_API}/ws`)).toBe(true);
-});
+  // The first test in the file also loads the page and the player.
+}, 20_000);
 
 it("says when the party is full and joins once there is room", async () => {
   answers["POST /claim"] = () => problem(409, "watch_party_guest_limit");

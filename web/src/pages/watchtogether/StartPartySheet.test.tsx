@@ -140,7 +140,7 @@ it("grants seeking only when the host explicitly chooses everyone before creatin
       defaultTarget={{ content_id: "movie", title: "Signal" }}
     />,
   );
-  fireEvent.click(screen.getByLabelText("Everyone can play, pause, seek and skip intros"));
+  fireEvent.click(screen.getByLabelText("Members can play, pause, seek and skip intros"));
   fireEvent.click(createButton());
   await expectStaged("movie");
   expect(mocks.setPolicy).toHaveBeenCalledWith(

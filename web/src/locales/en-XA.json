@@ -4592,7 +4592,7 @@
   "settingsManifest.watch_party.guest_control_policy.option.guest_play_pause": [
     {
       "type": 0,
-      "value": "⟦Ĥöšţ åñđ ɱéɱƀéŕš~~~~~~~⟧"
+      "value": "⟦Ĥöšţ åñđ ĝûéšţš~~~~~~⟧"
     }
   ],
   "settingsManifest.watch_party.guest_control_policy.option.host_only": [
@@ -4932,7 +4932,7 @@
   "watchParty.next.everyone": [
     {
       "type": 0,
-      "value": "⟦Éṽéŕýöñé~~~~⟧"
+      "value": "⟦Åļļ ɱéɱƀéŕš~~~~~⟧"
     }
   ],
   "watchParty.next.hidden": [
@@ -5028,7 +5028,7 @@
   "watchParty.next.sharedControls": [
     {
       "type": 0,
-      "value": "⟦Éṽéŕýöñé çåñ þļåý, þåûšé, šééķ åñđ šķîþ îñţŕöš~~~~~~~~~~~~~~~~~~~⟧"
+      "value": "⟦Ṁéɱƀéŕš çåñ þļåý, þåûšé, šééķ åñđ šķîþ îñţŕöš~~~~~~~~~~~~~~~~~~⟧"
     }
   ],
   "watchParty.next.starting": [
@@ -171880,7 +171880,7 @@
   "web.partyGuest.player.unplayable": [
     {
       "type": 0,
-      "value": "⟦Ţĥîš ƀŕöŵšéŕ çåñ'ţ þļåý ţĥé ṽîđéö~~~~~~~~~~~~~~⟧"
+      "value": "⟦Çöûļđñ'ţ þļåý ţĥé ṽîđéö~~~~~~~~~~⟧"
     }
   ],
   "web.partyGuest.replaced": [
@@ -204755,7 +204755,7 @@
   "web.watchTogether.guests.endFailed": [
     {
       "type": 0,
-      "value": "⟦Çöûļđñ'ţ ŕéɱöṽé ţĥé ĝûéšţ~~~~~~~~~~⟧"
+      "value": "⟦Çöûļđñ'ţ ŕéɱöṽé ţĥé ĝûéšţ öŕ ļîñķ~~~~~~~~~~~~~~⟧"
     }
   ],
   "web.watchTogether.guests.help": [
@@ -206015,7 +206015,7 @@
   "web.watchTogether.readyCheck.title": [
     {
       "type": 0,
-      "value": "⟦Ṁéɱƀéŕ ŕéåđý çĥéçķ~~~~~~~~⟧"
+      "value": "⟦Ŕéåđý çĥéçķ~~~~~⟧"
     }
   ],
   "web.watchTogether.room.backToHub": [
@@ -206667,7 +206667,7 @@
   "web.watchTogether.startSheet.policyGuestsCanPause": [
     {
       "type": 0,
-      "value": "⟦Ṁéɱƀéŕš çåñ þåûšé îñ ţĥîš þåŕţý. Çĥåñĝé îţ ƒŕöɱ ţĥé ŕööɱ.~~~~~~~~~~~~~~~~~~~~~~~⟧"
+      "value": "⟦Ĝûéšţš çåñ þåûšé îñ ţĥîš þåŕţý. Çĥåñĝé îţ ƒŕöɱ ţĥé ŕööɱ.~~~~~~~~~~~~~~~~~~~~~~~⟧"
     }
   ],
   "web.watchTogether.startSheet.policyHostOnly": [

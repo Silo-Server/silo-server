@@ -4524,7 +4524,7 @@
   "settingsManifest.watch_party.guest_control_policy.option.guest_play_pause": [
     {
       "type": 0,
-      "value": "Host and members"
+      "value": "Host and guests"
     }
   ],
   "settingsManifest.watch_party.guest_control_policy.option.host_only": [
@@ -4812,7 +4812,7 @@
   "watchParty.next.everyone": [
     {
       "type": 0,
-      "value": "Everyone"
+      "value": "All members"
     }
   ],
   "watchParty.next.hidden": [
@@ -4900,7 +4900,7 @@
   "watchParty.next.sharedControls": [
     {
       "type": 0,
-      "value": "Everyone can play, pause, seek and skip intros"
+      "value": "Members can play, pause, seek and skip intros"
     }
   ],
   "watchParty.next.starting": [
@@ -158152,7 +158152,7 @@
   "web.partyGuest.player.unplayable": [
     {
       "type": 0,
-      "value": "This browser can't play the video"
+      "value": "Couldn't play the video"
     }
   ],
   "web.partyGuest.replaced": [
@@ -188883,7 +188883,7 @@
   "web.watchTogether.guests.endFailed": [
     {
       "type": 0,
-      "value": "Couldn't remove the guest"
+      "value": "Couldn't remove the guest or link"
     }
   ],
   "web.watchTogether.guests.help": [
@@ -190063,7 +190063,7 @@
   "web.watchTogether.readyCheck.title": [
     {
       "type": 0,
-      "value": "Member ready check"
+      "value": "Ready check"
     }
   ],
   "web.watchTogether.room.backToHub": [
@@ -190659,7 +190659,7 @@
   "web.watchTogether.startSheet.policyGuestsCanPause": [
     {
       "type": 0,
-      "value": "Members can pause in this party. Change it from the room."
+      "value": "Guests can pause in this party. Change it from the room."
     }
   ],
   "web.watchTogether.startSheet.policyHostOnly": [
