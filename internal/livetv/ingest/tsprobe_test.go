@@ -879,7 +879,7 @@ func TestProbeReadsTheSetItsPictureNames(t *testing.T) {
 	}
 	for picture, want := range map[uint32]int{0: 1280, 1: 1920, 7: 1280} { // no set has the id 7
 		var es []byte
-		for _, unit := range [][]byte{set(0, 1280, 720), set(1, 1920, 1088), names(0x68, 0, 0), names(0x68, 1, 1), names(0x65, 0, 7, picture), {0x09, 0xf0}} {
+		for _, unit := range [][]byte{names(0x68, 1, 1), set(0, 1280, 720), set(1, 1920, 1088), names(0x68, 0, 0), names(0x65, 0, 7, picture), {0x09, 0xf0}} {
 			es = append(append(es, 0, 0, 1), escapeRBSP(unit)...)
 		}
 		info, s := livetv.StreamInfo{}, esScanner{}

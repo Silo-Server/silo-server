@@ -110,12 +110,15 @@ func (s *esScanner) h264Unit(info *livetv.StreamInfo) func([]byte) bool {
 			}
 			if named && id < maxSPS {
 				if s.sps == nil {
-					s.sps, s.pps = map[int][]byte{}, map[int]int{}
+					s.sps = map[int][]byte{}
 				}
 				s.sps[id] = bytes.Clone(unit[1:])
 			}
 		case 8:
-			if named && id < maxPPS && s.sps != nil {
+			if named && id < maxPPS { // a stream is joined anywhere: it can come first
+				if s.pps == nil {
+					s.pps = map[int]int{}
+				}
 				s.pps[id] = names
 			}
 		case 1, 5:
