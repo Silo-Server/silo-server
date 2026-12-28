@@ -38,7 +38,7 @@ import { useLocation } from "react-router";
 import { captureProfileRequestContext, isCapturedProfileAuthorityActive } from "@/api/client";
 import { useViewTransitionNavigate } from "@/hooks/useViewTransition";
 import { useFinePointer } from "@/hooks/useFinePointer";
-import type { ItemDetail, MediaItemUserState } from "@/api/types";
+import type { BookFormat, ItemDetail, MediaItemUserState } from "@/api/types";
 import { useOptionalAuth } from "@/hooks/useAuth";
 import { useCurrentProfile } from "@/hooks/useCurrentProfile";
 import { useFreshCatalogItemDetail } from "@/hooks/queries/catalogRead";
@@ -193,8 +193,8 @@ interface MediaItemMenuProps {
   contentId: string;
   /** The book of an audiobook or ebook, which favorites and the watchlist hold. */
   workId?: string;
-  /** The edition that the card of a book is about: finishing the book finishes that one. */
-  editionId?: string;
+  /** The format that the card of a book is about: finishing the book finishes that one. */
+  bookFormat?: BookFormat;
   mediaType: MediaItemType;
   libraryId?: number;
   userState?: MediaItemUserState;
@@ -1101,7 +1101,7 @@ function MediaItemMenuEngine({
   handleRef,
   contentId,
   workId,
-  editionId,
+  bookFormat,
   mediaType,
   libraryId,
   dismissAction,
@@ -1118,7 +1118,7 @@ function MediaItemMenuEngine({
   handleRef: RefObject<MenuEngineHandle | null>;
   contentId: string;
   workId?: string;
-  editionId?: string;
+  bookFormat?: BookFormat;
   mediaType: MediaItemType;
   libraryId?: number;
   dismissAction?: DismissHomeItemVariables;
@@ -1149,7 +1149,7 @@ function MediaItemMenuEngine({
 
   const watchedMutation = useWatchedStateMutation({
     content_id: contentId,
-    editionId,
+    bookFormat,
     type: mediaType,
     user_data: currentUserState ? { played: currentUserState.played } : undefined,
     libraryId,
@@ -1419,7 +1419,7 @@ function MediaItemMenuEngine({
 export default function MediaItemMenu({
   contentId,
   workId,
-  editionId,
+  bookFormat,
   mediaType,
   libraryId,
   userState,
@@ -1757,7 +1757,7 @@ export default function MediaItemMenu({
           handleRef={engineRef}
           contentId={contentId}
           workId={workId}
-          editionId={editionId}
+          bookFormat={bookFormat}
           mediaType={mediaType}
           libraryId={libraryId}
           dismissAction={dismissAction}

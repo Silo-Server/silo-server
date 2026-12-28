@@ -36489,7 +36489,7 @@ export interface components {
       /** @description The book's audiobooks and ebooks that the viewer can see: audiobooks first, then ebooks, each in the order the server found them. Label an audiobook by its narrators and an ebook by its publisher, otherwise by title, otherwise by format */
       editions: components["schemas"]["BookEdition"][];
       /**
-       * @description Format of the edition play_content_id names: the one the profile used last, otherwise an audiobook before an ebook. On a card in a list of one format (type or format audiobook or ebook), an edition in that format, which play_content_id leaves out when it has no file. duration_seconds, page_count, and progress_ratio describe that edition
+       * @description Format of the edition this card describes: the one the profile used last, otherwise an audiobook before an ebook. In a single-format list (type or format set to audiobook or ebook), this is an edition of that format. play_content_id names that edition when it has a file (and is omitted otherwise), and duration_seconds, page_count, and progress_ratio describe it
        * @example audiobook
        * @enum {string}
        */
@@ -37362,7 +37362,7 @@ export interface components {
        */
       duration_seconds?: number;
       /**
-       * @description Format of the edition play_content_id names: the one the profile used last, otherwise an audiobook before an ebook. On a card in a list of one format (type or format audiobook or ebook), an edition in that format, which play_content_id leaves out when it has no file. duration_seconds, page_count, and progress_ratio describe that edition
+       * @description Format of the edition this card describes: the one the profile used last, otherwise an audiobook before an ebook. In a single-format list (type or format set to audiobook or ebook), this is an edition of that format. play_content_id names that edition when it has a file (and is omitted otherwise), and duration_seconds, page_count, and progress_ratio describe it
        * @example audiobook
        * @enum {string}
        */
@@ -42145,7 +42145,7 @@ export interface components {
       /** @description Whether the current principal may use the capability */
       allowed: boolean;
       /**
-       * @description The server has getLibraryBooksHome, the home page of a books library, and it, listLibrarySections and getLibrarySectionItems accept format. Absent when the home sections service is not configured, and on a server without it
+       * @description The server has getLibraryBooksHome, the home page of a books library, and it, listLibrarySections, getLibrarySectionItems and markWatched accept format. Absent when the home sections service is not configured, and on a server without it
        * @example true
        */
       books_home?: boolean;
@@ -216516,6 +216516,8 @@ export interface operations {
   markWatched: {
     parameters: {
       query?: {
+        /** @description For a book, the format its card describes (book.format): marks the edition the card describes instead of the one the play button of the book's page opens. Other items ignore it. Send it only when getHomeCapabilities reports books_home; an older server rejects the parameter */
+        format?: "audiobook" | "ebook";
         /** @description For a book, the library it was opened from. When the server scopes versions to the library a title is opened from, marking the book finished marks the edition its page opens in that library. Other items ignore it */
         library_id?: string;
       };

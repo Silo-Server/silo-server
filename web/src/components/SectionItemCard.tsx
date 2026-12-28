@@ -133,7 +133,7 @@ export default memo(function SectionItemCard({
         ) : null}
         <MediaItemMenu
           contentId={item.content_id}
-          editionId={item.type === "book" ? item.play_content_id : undefined}
+          bookFormat={item.book?.format}
           mediaType={item.type}
           libraryId={libraryId}
           userState={item.user_state}

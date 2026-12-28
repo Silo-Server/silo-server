@@ -212,6 +212,22 @@ func TestMarkingABookMarksItsEditionsDB(t *testing.T) {
 	f.wantFinished("with nothing used and the shown edition out of reach", f.audiobook)
 	f.mark(f.book, false)
 	f.wantFinished("after unmarking")
+	inEbooks := f.viewer
+	inEbooks.BookFormat = itemTypeEbook
+	var finished [2]time.Time
+	for i := range finished {
+		if _, err := f.items.SetWatchedState(ctx, f.user, f.profile, f.book, true, true, inEbooks); err != nil {
+			t.Fatal(err)
+		}
+		f.scan(&finished[i], `SELECT updated_at FROM ebook_reader_progress WHERE user_id = $1 AND content_id = $2`, f.user, f.ebook)
+	}
+	f.wantFinished("from a card in a list of ebooks", f.ebook)
+	if !finished[0].Equal(finished[1]) {
+		t.Errorf("a second mark moved the day it was finished from %v to %v", finished[0], finished[1])
+	}
+	f.mark(f.book, false)
+	f.wantFinished("after unmarking the ebook")
+	f.exec(`DELETE FROM ebook_reader_progress WHERE user_id = $1`, f.user)
 
 	if err := f.store.SetProgressAt(ctx, f.profile, f.audiobook, 60, 6000, false, time.Now().Add(-time.Hour)); err != nil {
 		t.Fatal(err)

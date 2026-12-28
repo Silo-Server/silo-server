@@ -163,7 +163,8 @@ func (r *BookRatings) Get(ctx context.Context, userID int, profileID, mediaItemI
 type bookTarget struct {
 	item     *models.MediaItem
 	editions []bookEdition
-	// offered are the visible editions as the book's page has them.
+	// offered are the visible editions as the book's page has them, or its card in a list
+	// of one format.
 	offered []catalog.CardEdition
 	// changed are the editions that a mark writes, and played how; see choose.
 	changed []bookEdition
@@ -239,7 +240,7 @@ func (h *ItemsHandler) loadBookTargets(ctx context.Context, ids []string, filter
 				target.editions = append(target.editions, bookEdition{MediaItem: item, visible: visible})
 			}
 		}
-		if len(target.offered) > 0 {
+		if target.offered = editionsInFormat(target.offered, filter.BookFormat); len(target.offered) > 0 {
 			targets[bookID] = target
 		}
 	}

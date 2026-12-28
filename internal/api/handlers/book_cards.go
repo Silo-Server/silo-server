@@ -94,10 +94,7 @@ func newBookCard(editions []catalog.CardEdition, progress map[string]editionProg
 func describeBook(editions []catalog.CardEdition, progress map[string]editionProgress, format string) *BookCardView {
 	card := &BookCardView{}
 	uses := lastUses(progress)
-	among := slices.DeleteFunc(slices.Clone(editions), func(edition catalog.CardEdition) bool { return edition.Type != format })
-	if len(among) == 0 {
-		among = editions
-	}
+	among := editionsInFormat(editions, format)
 	if opened := catalog.OpenedEdition(among, "", uses); opened != nil {
 		card.PlayContentID = opened.ContentID
 	}
@@ -120,6 +117,16 @@ func describeBook(editions []catalog.CardEdition, progress map[string]editionPro
 		card.Audiobook = &BookCardAudiobook{ContentID: audiobook.ContentID, DurationSeconds: audiobook.DurationSeconds, ProgressRatio: progress[audiobook.ContentID].ratio()}
 	}
 	return card
+}
+
+// editionsInFormat are the editions that a card in a list of format is about: those in it,
+// or all without a format or when the book has none.
+func editionsInFormat(editions []catalog.CardEdition, format string) []catalog.CardEdition {
+	in := slices.DeleteFunc(slices.Clone(editions), func(edition catalog.CardEdition) bool { return edition.Type != format })
+	if len(in) == 0 {
+		return editions
+	}
+	return in
 }
 
 // applyBookCard fills a card that listItemUserStates already gave its state. A
