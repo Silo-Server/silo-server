@@ -33,6 +33,6 @@ it("looks inside a folder that stands alone, unless it is a library itself", asy
     await find({ "/mnt/media": ["media"], "/mnt/media/media": ["movies", "television"] }),
   ).toMatchObject({ path: "/mnt/media/media" });
   expect(
-    await find({ "/mnt/media": ["Anime"], "/mnt/media/Anime": ["A Show", "Another Show"] }),
-  ).toMatchObject({ path: "/mnt/media", folders: ["/mnt/media/Anime"] });
+    await find({ "/mnt/media": ["Music"], "/mnt/media/Music": ["Genesis", "Rush", "Television"] }),
+  ).toMatchObject({ path: "/mnt/media", folders: ["/mnt/media/Music"] });
 });

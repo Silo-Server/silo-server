@@ -6,6 +6,8 @@ const MAX_WIDTH = 74;
 const MAX_HEIGHT = 30;
 const LARGEST = 13;
 const SMALLEST = 5.8;
+/** More than fits at any size, so a pasted page of text isn't measured. */
+const MOST_LETTERS = 120;
 export const SLOT_LINE_HEIGHT = 1.22;
 
 export interface SlotText {
@@ -29,7 +31,7 @@ function wrap(text: string, fits: (line: string) => boolean): string[] {
  * gives a text's width at size 1. Null when there is nothing to show.
  */
 export function fitSlotText(items: string[], measure: (text: string) => number): SlotText | null {
-  const texts = items.map((item) => item.trim()).filter(Boolean);
+  const texts = items.map((item) => item.trim().slice(0, MOST_LETTERS)).filter(Boolean);
   if (texts.length === 0) return null;
 
   for (let size = LARGEST; size >= SMALLEST; size -= 0.4) {

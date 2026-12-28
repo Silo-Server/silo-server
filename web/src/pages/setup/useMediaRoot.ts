@@ -34,18 +34,19 @@ async function readFolders(path: string, signal: AbortSignal) {
 
 /**
  * Steps into a folder that stands alone, as /mnt/media/media does when a whole
- * drive is mounted. Only when a folder in it says what it holds: the lone one
- * can be a library itself, with a folder for each title.
+ * drive is mounted. Only when enough of its folders say what they hold: the
+ * lone one can be a library itself, with a title or an artist called Television.
  */
 async function insideLoneFolder(path: string, signal: AbortSignal): Promise<MediaRoot | null> {
   if (typeForFolder(path) !== "") return null;
   try {
     const inner = await readFolders(path, signal);
-    if (!inner.folders.some((folder) => typeForFolder(folder) !== "")) return null;
+    const known = inner.folders.filter((folder) => typeForFolder(folder) !== "").length;
+    if (known === 0 || (known === 1 && inner.folders.length > 2)) return null;
     return { state: "found", path, ...inner };
   } catch (err) {
     // The folder itself is still worth offering when it won't open.
-    if (err instanceof V2ProblemError) return null;
+    if (err instanceof V2ProblemError && (err.status === 400 || err.status === 404)) return null;
     throw err;
   }
 }
