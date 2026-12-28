@@ -1437,4 +1437,194 @@ func TestPlaylistRefreshKeepsChannelWhenDifferentHostCollidesDB(t *testing.T) {
 	if len(legacyRows) != 2 || legacyRows[0].ID != legacyID || legacyRows[0].Name != "My Legacy One" || !legacyRows[0].Enabled {
 		t.Fatalf("legacy query-only row did not upgrade cleanly across colliding hosts: %+v", legacyRows)
 	}
+
+	sampleA := livetv.PlaylistEntry{
+		Name:    "Sample A",
+		GuideID: "sample-a.example",
+		Address: livetv.NewSecret("https://one.example/hls/sample/index.m3u8?quality=hd"),
+	}
+	sampleB := livetv.PlaylistEntry{
+		Name:    "Sample B",
+		GuideID: "sample-b.example",
+		Address: livetv.NewSecret("https://two.example/hls/sample/index.m3u8?quality=hd"),
+	}
+	sampleC := livetv.PlaylistEntry{
+		Name:    "Sample C",
+		GuideID: "sample-c.example",
+		Address: livetv.NewSecret("https://three.example/hls/sample/index.m3u8?quality=hd"),
+	}
+	queryOnlyX := livetv.PlaylistEntry{
+		Name:    "Station X",
+		GuideID: "station-x.example",
+		Address: livetv.NewSecret("https://other.example/index.m3u8?quality=hd"),
+	}
+	legacySampleRow := livetv.LineupChannel{
+		Key:       "loc:658c1f13092c3913",
+		KeyMethod: livetv.KeyLocator,
+		Name:      sampleA.Name,
+		GuideID:   sampleA.GuideID,
+		Locator:   sampleA.Address,
+	}
+
+	// 9. Occupied legacy query-only duplicate (with locator intact) reinserted
+	// by an older server must not be reused by a later third host C alone.
+	t.Run("occupied_legacy_row_not_reused", func(t *testing.T) {
+		s := f.playlist("occupied-legacy")
+		aOnly, _ := livetv.ChannelKeys([]livetv.PlaylistEntry{sampleA})
+		if _, err := f.store.ApplyLineup(ctx, s.ID, s.ConfigGeneration, livetv.Lineup{Channels: aOnly}); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := f.store.ApplyLineup(ctx, s.ID, s.ConfigGeneration, livetv.Lineup{Channels: append(slices.Clone(aOnly), legacySampleRow)}); err != nil {
+			t.Fatal(err)
+		}
+		var legacyRowID string
+		for _, c := range readAll(t, f, s.ID, livetv.SourceChannelQuery{}) {
+			if c.SourceChannelID == legacySampleRow.Key {
+				legacyRowID = c.ID
+				break
+			}
+		}
+		if legacyRowID == "" {
+			t.Fatal("missing reinserted legacy row")
+		}
+		if _, err := f.pool.Exec(ctx, `UPDATE tv_channels SET name = 'My Occupied Legacy A', name_overridden = true, enabled = true WHERE id = $1`, legacyRowID); err != nil {
+			t.Fatal(err)
+		}
+		ab, _ := livetv.ChannelKeys([]livetv.PlaylistEntry{sampleA, sampleB})
+		if _, err := f.store.ApplyLineup(ctx, s.ID, s.ConfigGeneration, livetv.Lineup{Channels: ab}); err != nil {
+			t.Fatal(err)
+		}
+		cOnly, _ := livetv.ChannelKeys([]livetv.PlaylistEntry{sampleC})
+		if _, err := f.store.ApplyLineup(ctx, s.ID, s.ConfigGeneration, livetv.Lineup{Channels: cOnly}); err != nil {
+			t.Fatal(err)
+		}
+		var sawLegacy, sawC bool
+		for _, c := range readAll(t, f, s.ID, livetv.SourceChannelQuery{}) {
+			switch {
+			case c.ID == legacyRowID:
+				sawLegacy = true
+				if c.Present || !c.Enabled || c.Name != "My Occupied Legacy A" {
+					t.Fatalf("occupied legacy row was reused by C: %+v", c)
+				}
+			case c.SourceName == "Sample C":
+				sawC = true
+				if c.ID == legacyRowID || !c.Present || c.Enabled || c.Name != "Sample C" {
+					t.Fatalf("Sample C inherited occupied legacy row: %+v", c)
+				}
+			}
+		}
+		if !sawLegacy || !sawC {
+			t.Fatalf("expected both retired legacy row (%t) and new Sample C (%t)", sawLegacy, sawC)
+		}
+	})
+
+	// 10. Restored legacy query-only row without locator must not be inherited
+	// by a root query-only station X after an A+B collision, in the same
+	// initial A+B+X refresh, or alongside a non-colliding folder channel.
+	assertRestoredLegacyProtected := func(t *testing.T, name string, refreshes ...[]livetv.PlaylistEntry) {
+		t.Helper()
+		s := f.playlist(name)
+		if _, err := f.store.ApplyLineup(ctx, s.ID, s.ConfigGeneration, livetv.Lineup{Channels: []livetv.LineupChannel{legacySampleRow}}); err != nil {
+			t.Fatal(err)
+		}
+		id := readAll(t, f, s.ID, livetv.SourceChannelQuery{})[0].ID
+		if _, err := f.pool.Exec(ctx, `UPDATE tv_channels SET name = 'My Restored Legacy A', name_overridden = true, enabled = true WHERE id = $1`, id); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := f.pool.Exec(ctx, `DELETE FROM tv_channel_locators WHERE channel_id = $1`, id); err != nil {
+			t.Fatal(err)
+		}
+		for _, entries := range refreshes {
+			lineup, _ := livetv.ChannelKeys(entries)
+			if _, err := f.store.ApplyLineup(ctx, s.ID, s.ConfigGeneration, livetv.Lineup{Channels: lineup}); err != nil {
+				t.Fatal(err)
+			}
+		}
+		var sawLegacy, sawX bool
+		for _, c := range readAll(t, f, s.ID, livetv.SourceChannelQuery{}) {
+			switch {
+			case c.ID == id:
+				sawLegacy = true
+				if c.Present || !c.Enabled || c.Name != "My Restored Legacy A" {
+					t.Fatalf("restored legacy row was reused by X: %+v", c)
+				}
+			case c.SourceName == "Station X":
+				sawX = true
+				if c.ID == id || !c.Present || c.Enabled || c.Name != "Station X" {
+					t.Fatalf("Station X inherited restored legacy row: %+v", c)
+				}
+			}
+		}
+		if !sawLegacy || !sawX {
+			t.Fatalf("expected both retired legacy row (%t) and new Station X (%t)", sawLegacy, sawX)
+		}
+	}
+	t.Run("restored_legacy_after_collision_then_query_only", func(t *testing.T) {
+		assertRestoredLegacyProtected(t, "restored-legacy-after-collision",
+			[]livetv.PlaylistEntry{sampleA, sampleB},
+			[]livetv.PlaylistEntry{queryOnlyX},
+		)
+	})
+	t.Run("restored_legacy_with_query_only_in_initial_refresh", func(t *testing.T) {
+		assertRestoredLegacyProtected(t, "restored-legacy-initial-x",
+			[]livetv.PlaylistEntry{sampleA, sampleB, queryOnlyX},
+		)
+	})
+	t.Run("restored_legacy_non_colliding_folder_with_query_only", func(t *testing.T) {
+		assertRestoredLegacyProtected(t, "restored-legacy-noncolliding-x",
+			[]livetv.PlaylistEntry{sampleA, queryOnlyX},
+		)
+	})
+
+	// Controls D & E: Legitimate genuinely query-only stations keep their
+	// identity both on a non-ambiguous restore (X alone) and when their stored
+	// locator is intact alongside folder-scoped stations.
+	t.Run("legitimate_query_only_controls", func(t *testing.T) {
+		// Control D: restored X alone.
+		sRestore := f.playlist("legit-query-restore")
+		xOnly, _ := livetv.ChannelKeys([]livetv.PlaylistEntry{queryOnlyX})
+		if _, err := f.store.ApplyLineup(ctx, sRestore.ID, sRestore.ConfigGeneration, livetv.Lineup{Channels: xOnly}); err != nil {
+			t.Fatal(err)
+		}
+		xID := readAll(t, f, sRestore.ID, livetv.SourceChannelQuery{})[0].ID
+		if _, err := f.pool.Exec(ctx, `UPDATE tv_channels SET name = 'My Restored Query X', name_overridden = true, enabled = true WHERE id = $1`, xID); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := f.pool.Exec(ctx, `DELETE FROM tv_channel_locators WHERE channel_id = $1`, xID); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := f.store.ApplyLineup(ctx, sRestore.ID, sRestore.ConfigGeneration, livetv.Lineup{Channels: xOnly}); err != nil {
+			t.Fatal(err)
+		}
+		rowsD := readAll(t, f, sRestore.ID, livetv.SourceChannelQuery{})
+		if len(rowsD) != 1 || rowsD[0].ID != xID || rowsD[0].Name != "My Restored Query X" || !rowsD[0].Enabled || !rowsD[0].Present {
+			t.Fatalf("Control D (restored query-only X alone) lost assignment: %+v", rowsD)
+		}
+
+		// Control E: intact X alongside folder-scoped station A.
+		sIntact := f.playlist("legit-query-intact")
+		if _, err := f.store.ApplyLineup(ctx, sIntact.ID, sIntact.ConfigGeneration, livetv.Lineup{Channels: xOnly}); err != nil {
+			t.Fatal(err)
+		}
+		xIntactID := readAll(t, f, sIntact.ID, livetv.SourceChannelQuery{})[0].ID
+		if _, err := f.pool.Exec(ctx, `UPDATE tv_channels SET name = 'My Intact Query X', name_overridden = true, enabled = true WHERE id = $1`, xIntactID); err != nil {
+			t.Fatal(err)
+		}
+		withFolder, _ := livetv.ChannelKeys([]livetv.PlaylistEntry{sampleA, queryOnlyX})
+		if _, err := f.store.ApplyLineup(ctx, sIntact.ID, sIntact.ConfigGeneration, livetv.Lineup{Channels: withFolder}); err != nil {
+			t.Fatal(err)
+		}
+		var sawIntactX bool
+		for _, c := range readAll(t, f, sIntact.ID, livetv.SourceChannelQuery{}) {
+			if c.ID == xIntactID {
+				sawIntactX = true
+				if !c.Present || !c.Enabled || c.Name != "My Intact Query X" {
+					t.Fatalf("Control E (intact query-only X with folder station) lost assignment: %+v", c)
+				}
+			}
+		}
+		if !sawIntactX {
+			t.Fatalf("Control E missing original query-only row %s", xIntactID)
+		}
+	})
 }

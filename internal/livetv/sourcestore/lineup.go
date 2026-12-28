@@ -356,6 +356,23 @@ func loadImported(ctx context.Context, tx pgx.Tx, where string, arg any, lock ..
 	return out, nil
 }
 
+type keyResolution int
+
+const (
+	// keyStay means a stored row's encrypted locator confirms it still belongs
+	// at its stored key.
+	keyStay keyResolution = iota
+	// keyMove means a stored row's encrypted locator confirms it belongs at dest.
+	keyMove
+	// keyUnverified means a stored row has no readable locator proving its key.
+	keyUnverified
+)
+
+func hasLocatorRow(existing map[string]importedChannel, key string) bool {
+	c, ok := existing[key]
+	return ok && c.keyMethod == string(livetv.KeyLocator)
+}
+
 // resolveLegacyKeys reconciles stored locator keys before the shrink gate and
 // writes run:
 //
@@ -365,12 +382,15 @@ func loadImported(ctx context.Context, tx pgx.Tx, where string, arg any, lock ..
 //  2. A row stored under an older query-only key or an unqualified base key
 //     that is now host-disambiguated moves to the key its stored encrypted
 //     address actually names, regardless of document order or account changes.
-//  3. When a base key becomes host-disambiguated and an existing row at that
-//     base key cannot be proven onto an unoccupied host-qualified key (for
-//     example, its stored locator is missing after a restore, unreadable, or
-//     its host-qualified key is already occupied), that row's base key is
-//     retired to an unmatchable key so a later single-host refresh for another
-//     station cannot reuse its ID, enabled state, or overrides.
+//  3. When a key is superseded by a channel in this lineup (a base key that is
+//     now host-disambiguated, or a legacy query-only key claimed by a
+//     folder-scoped channel) and the stored row cannot be proven onto an
+//     unoccupied destination — because its locator is missing after a restore,
+//     unreadable, or its destination is already occupied — that row's key is
+//     retired to an unmatchable key so a later refresh cannot reuse its ID,
+//     enabled state, or overrides. If another station in the same lineup
+//     claims an occupied legacy key as its own key, the refresh fails with
+//     ErrUnsupportedSource instead of reassigning the row.
 //
 // Never guess from a name, a guide ID or the first station listed. A missing
 // address (restore) proves nothing and an existing key wins. Keep c.key as
@@ -382,7 +402,7 @@ func (s *Store) resolveLegacyKeys(existing map[string]importedChannel, lineup *l
 		if ch.KeyMethod != livetv.KeyLocator || ch.HostKey == "" || ch.Key == ch.HostKey {
 			continue
 		}
-		if old, ok := existing[ch.HostKey]; ok && old.keyMethod == string(livetv.KeyLocator) {
+		if hasLocatorRow(existing, ch.HostKey) {
 			if !cloned {
 				lineup.Channels = slices.Clone(lineup.Channels)
 				cloned = true
@@ -392,91 +412,109 @@ func (s *Store) resolveLegacyKeys(existing map[string]importedChannel, lineup *l
 		}
 	}
 
+	// Process every BaseKey before every LegacyKey so a base row moves onto
+	// its HostKey before any duplicate legacy row for the same station checks
+	// whether that HostKey is occupied.
 	disambiguated := map[string]bool{}
+	claimedAsCurrent := map[string]bool{}
+	superseded := map[string]bool{}
+	added := map[string]bool{}
+	var baseKeys, legacyKeys []string
 	for _, ch := range lineup.Channels {
+		if ch.Key != "" {
+			claimedAsCurrent[ch.Key] = true
+		}
 		if ch.BaseKey != "" {
 			disambiguated[ch.BaseKey] = true
+			superseded[ch.BaseKey] = true
+			if !added[ch.BaseKey] {
+				added[ch.BaseKey] = true
+				baseKeys = append(baseKeys, ch.BaseKey)
+			}
+		}
+	}
+	for _, ch := range lineup.Channels {
+		if ch.LegacyKey != "" && ch.LegacyKey != ch.Key {
+			superseded[ch.LegacyKey] = true
+			if !added[ch.LegacyKey] {
+				added[ch.LegacyKey] = true
+				legacyKeys = append(legacyKeys, ch.LegacyKey)
+			}
+		}
+	}
+	for _, ch := range lineup.Channels {
+		if ch.LegacyKey != "" && ch.LegacyKey == ch.Key && !added[ch.LegacyKey] {
+			added[ch.LegacyKey] = true
+			legacyKeys = append(legacyKeys, ch.LegacyKey)
 		}
 	}
 
-	checked := map[string]string{}
 	retire := func(old importedChannel) {
 		retired := livetv.BoundKey("retired:" + old.id)
 		delete(existing, old.key)
 		existing[retired] = old
 	}
-	reconcile := func(ch livetv.LineupChannel, oldKey string, retireAmbiguous bool) error {
-		if oldKey == "" {
-			return nil
-		}
+
+	for _, oldKey := range append(baseKeys, legacyKeys...) {
 		old, ok := existing[oldKey]
 		if !ok || old.keyMethod != string(livetv.KeyLocator) {
-			return nil
+			continue
 		}
-		if old.locator == "" {
-			if retireAmbiguous {
+		dest, res := s.resolveStoredKey(old, existing, disambiguated)
+		switch res {
+		case keyStay:
+			continue
+		case keyUnverified:
+			if superseded[oldKey] {
 				retire(old)
 			}
-			return nil
-		}
-		key, seen := checked[old.key]
-		if !seen {
-			// Many stations may share a single legacy or base key. Decrypt once.
-			key = s.correctedKey(old, disambiguated)
-			checked[old.key] = key
-		}
-		if key == "" || key == old.key {
-			if retireAmbiguous {
+			continue
+		case keyMove:
+			if _, occupied := existing[dest]; occupied {
+				// An older server may have inserted an old key again beside
+				// its replacement. If another station in this lineup claims
+				// oldKey as its own key, refuse the refresh rather than
+				// reassigning; otherwise retire oldKey so a later refresh
+				// cannot reuse it.
+				if claimedAsCurrent[oldKey] {
+					return livetv.ErrUnsupportedSource
+				}
 				retire(old)
+				continue
 			}
-			return nil
-		}
-		if _, occupied := existing[key]; occupied {
-			// An older server may have inserted the legacy key again
-			// beside its replacement. It can go absent, but no other
-			// station may take this old row.
-			if ch.Key == old.key {
-				return livetv.ErrUnsupportedSource
-			}
-			if retireAmbiguous {
-				retire(old)
-			}
-			return nil
-		}
-		delete(existing, old.key)
-		existing[key] = old
-		return nil
-	}
-	for _, ch := range lineup.Channels {
-		if err := reconcile(ch, ch.BaseKey, true); err != nil {
-			return err
-		}
-		if err := reconcile(ch, ch.LegacyKey, false); err != nil {
-			return err
+			delete(existing, old.key)
+			existing[dest] = old
 		}
 	}
 	return nil
 }
 
-func (s *Store) correctedKey(old importedChannel, disambiguated map[string]bool) string {
+func (s *Store) resolveStoredKey(old importedChannel, existing map[string]importedChannel, disambiguated map[string]bool) (string, keyResolution) {
+	if old.locator == "" {
+		return "", keyUnverified
+	}
 	address, err := s.cipher.Decrypt(old.locator, locatorAAD(old.id))
 	if err != nil {
-		return ""
+		return "", keyUnverified
 	}
 	base, legacy, host := livetv.LocatorIdentities(livetv.NewSecret(address))
+	useHost := host != "" && (disambiguated[base] || hasLocatorRow(existing, host))
 	switch old.key {
 	case base:
-		if disambiguated[base] && host != "" {
-			return host
+		if useHost {
+			return host, keyMove
 		}
-		return ""
+		return "", keyStay
 	case legacy:
-		if disambiguated[base] && host != "" {
-			return host
+		if useHost {
+			return host, keyMove
 		}
-		return base
+		if base != "" && base != old.key {
+			return base, keyMove
+		}
+		return "", keyStay
 	default:
-		return ""
+		return "", keyUnverified
 	}
 }
 
