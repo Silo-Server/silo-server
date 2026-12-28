@@ -7,6 +7,9 @@
 ./internal/catalog TestFileWorkIDOutranksProviderDB
 # The History page loses removed titles or shows them to a restricted profile.
 ./internal/catalog TestHistoryWithoutLibraryDB
+# A matching refresh stops scheduling localized artwork or a corrected
+# title gets text from the old match.
+./internal/catalog TestItemLocalizationRefreshIdentityDB
 # A viewer sees the title of a collection that holds only titles their limits
 # hide, when it is deleted while they list collections.
 ./internal/catalog TestListedCollectionDeletedBeforeCountStaysHiddenDB
