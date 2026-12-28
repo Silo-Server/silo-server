@@ -13,6 +13,7 @@ import listMyRequestsOk from "../../contracts/api/v2/fixtures/list_my_requests_o
 import listProfilesOk from "../../contracts/api/v2/fixtures/list_profiles_ok.json";
 import requestStatusOk from "../../contracts/api/v2/fixtures/request_status_ok.json";
 import type { Profile, RequestSettings, User } from "@/api/types";
+import { V2ProblemError, V2TimeoutError } from "@/api/v2/request";
 import { listMyMediaRequestsV2 } from "@/api/v2/requests";
 import type { useAuth } from "@/hooks/useAuth";
 
@@ -65,12 +66,23 @@ import { useProfiles, useUpdateProfile } from "@/hooks/queries/profiles";
 import { useRequestFeatureStatus } from "@/hooks/queries/useRequests";
 import { useCanRequest, useRequestsEntryShown } from "@/hooks/useCanRequest";
 import { personId } from "@/lib/pageOwner";
+import { queryClient as productionQueryClient } from "@/lib/query-client";
 import Requests from "@/pages/Requests";
 import { requestsEntryHint } from "@/utils/storage";
 
 const STATUS = "GET /api/v2/requests/status";
 const PROFILES = "GET /api/v2/profiles";
 const MINE = "GET /api/v2/requests/mine";
+
+function historyPageProblem(status: number) {
+  return new V2ProblemError(MINE, {
+    type: "about:blank",
+    title: `HTTP ${status}`,
+    status,
+    detail: `The server returned ${status}.`,
+    instance: "/api/v2/requests/mine",
+  });
+}
 
 const allowed = { ...requestStatusOk, watchlist_titles_supported: true };
 /** The account may not request; discovery stays open to it. */
@@ -152,11 +164,13 @@ function Shell() {
 }
 
 /** A page load: nothing cached, only what this browser stored. */
-function load(path: string) {
+function load(
+  path: string,
   // Like the app's client, it refetches on focus only where a query asks to.
-  const queryClient = new QueryClient({
+  queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false, refetchOnWindowFocus: false } },
-  });
+  }),
+) {
   const tree = () => (
     <QueryClientProvider client={queryClient}>
       <MemoryRouter initialEntries={[path]}>
@@ -1135,6 +1149,37 @@ describe("Requests while access is checked", () => {
     await expect(
       listMyMediaRequestsV2({ limit: 100 }, { profileId: "p-1", signal: controller.signal }),
     ).rejects.toBe(abort);
+  });
+
+  it.each([
+    ["401", historyPageProblem(401), 2],
+    ["403", historyPageProblem(403), 2],
+    ["404", historyPageProblem(404), 2],
+    ["a timeout", new V2TimeoutError(MINE, 30_000), 2],
+    ["503", historyPageProblem(503), 4],
+  ])("preserves the production history retry policy after %s", async (_, failure, calls) => {
+    answer(STATUS, profileBlocked);
+    const { user, profile } = person(1, "p-1");
+    const personKey = personId(user, profile);
+    requestsEntryHint.set(personKey, false);
+    const minePage = vi.fn((cursor?: string) => {
+      if (cursor) throw failure;
+      return { items: ownRequests, page: { has_more: true, next_cursor: "next" } };
+    });
+    mocks.minePage = minePage;
+    const defaults = productionQueryClient.getDefaultOptions();
+    const client = new QueryClient({
+      defaultOptions: { ...defaults, queries: { ...defaults.queries, retryDelay: 0 } },
+    });
+    load("/", client);
+    const active = { queryKey: requestKeys.mineAll(), type: "active" } as const;
+    const history = () => client.getQueryCache().findAll(active)[0]?.state;
+    await waitFor(() => expect(history()?.status).toBe("error"));
+    expect(minePage).toHaveBeenCalledTimes(calls);
+    expect(history()?.data).toBeUndefined();
+    expect(history()?.error).toMatchObject({ cause: failure });
+    expect(await screen.findByRole("link", { name: "Requests entry" })).toBeInTheDocument();
+    expect(requestsEntryHint.get(personKey)).toBe(true);
   });
 
   it("keeps the entry until a blocked profile's own list confirms it is empty", async () => {

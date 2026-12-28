@@ -1,6 +1,7 @@
 import { QueryClient } from "@tanstack/react-query";
 
 import { V2ProblemError, V2TimeoutError } from "@/api/v2/request";
+import { IncompleteProfileRequestListError } from "@/api/v2/requests";
 
 /**
  * A 401 or 403 describes the caller, not a transient fault: the session layer
@@ -39,11 +40,18 @@ export const queryClient = new QueryClient({
     queries: {
       staleTime: 2 * 60_000,
       gcTime: 10 * 60_000,
-      retry: (failureCount, error) =>
-        failureCount < 1 &&
-        !isAuthorizationRefusal(error) &&
-        !isNotFoundAnswer(error) &&
-        !isTimeout(error),
+      retry: (failureCount, error) => {
+        // Incomplete history can carry evidence for the sidebar while the
+        // underlying page failure still determines whether to retry.
+        const failure =
+          error instanceof IncompleteProfileRequestListError ? (error.cause ?? error) : error;
+        return (
+          failureCount < 1 &&
+          !isAuthorizationRefusal(failure) &&
+          !isNotFoundAnswer(failure) &&
+          !isTimeout(failure)
+        );
+      },
       refetchOnWindowFocus: false,
       refetchOnReconnect: true,
       throwOnError: false,
