@@ -345,12 +345,7 @@ describe("seeking during a version switch", () => {
     return { promise, release };
   }
 
-  it.each([
-    "second pick during start",
-    "second pick while queued",
-    "refusal before a frame",
-    "refusal after progress",
-  ])("keeps the latest seek across a %s", async (scenario) => {
+  async function beginSwitch({ remux = false, holdAudio = true } = {}) {
     const menu = [
       { label: "2160p-low", preserves_source: false, height: 2160, bitrate_kbps: 10_000 },
       { label: "1080p-medium", preserves_source: false, height: 1080, bitrate_kbps: 6_000 },
@@ -373,7 +368,10 @@ describe("seeking during a version switch", () => {
       requested_media_file_id: 8,
       effective_media_file_id: 8,
       available_qualities: menu,
-      timeline: { ...directPlan().timeline, source_start_seconds: 50, player_start_seconds: 50 },
+      delivery: remux ? outgoing.delivery : "original_http",
+      timeline: remux
+        ? outgoing.timeline
+        : { ...directPlan().timeline, source_start_seconds: 50, player_start_seconds: 50 },
     });
     const reply = () => jsonResponse(playable("session-2", replacement));
     const start = heldResponse();
@@ -393,9 +391,7 @@ describe("seeking during a version switch", () => {
     video.currentTime = 0.5;
     showFrame(video);
     fireEvent.playing(video);
-    const duringStart = scenario === "second pick during start";
-    const whileQueued = scenario === "second pick while queued";
-    if (!duringStart) {
+    if (holdAudio) {
       act(() => sessionRef.current!.switchAudioTrack(1, 40));
       await waitFor(() => expect(replans).toHaveLength(1));
     }
@@ -404,21 +400,49 @@ describe("seeking during a version switch", () => {
     video.currentTime = 1.5;
     showFrame(video);
     act(() => controls.current!.onQualitySelect("2160p-low"));
+    const requests = () => replans.filter(({ url }) => url.endsWith("/session-2/replan"));
+    const adopt = async () => {
+      if (holdAudio) player.rerender(createElement(Harness, { tier: "low_data" }));
+      await act(async () => start.release(reply()));
+      await waitFor(() => expect(sessionRef.current?.mediaFileId).toBe(8));
+      await waitFor(() => expect(video.src).toContain("/stream/session-2"));
+    };
+    const releaseAudio = async () => {
+      await act(async () => audio.release(jsonResponse(playable("session-1", outgoing))));
+      await waitFor(() => expect(requests().length).toBeGreaterThan(0));
+    };
+    const progress = () => {
+      video.currentTime = 0;
+      fireEvent.loadedMetadata(video);
+      video.currentTime = remux ? 4.5 : 54;
+      showFrame(video);
+      fireEvent.playing(video);
+    };
+    return { video, adopt, releaseAudio, progress, requests, pick, reply };
+  }
+
+  it.each([
+    "second pick during start",
+    "second pick while queued",
+    "refusal before a frame",
+    "refusal after progress",
+  ])("keeps the latest seek across a %s", async (scenario) => {
+    const duringStart = scenario === "second pick during start";
+    const whileQueued = scenario === "second pick while queued";
+    const { video, adopt, releaseAudio, progress, requests, pick, reply } = await beginSwitch({
+      holdAudio: !duringStart,
+    });
     // Outside this remux: the old element keeps playing near 51 seconds.
     await act(async () => controls.current!.onSeek(30));
     if (duringStart) {
       video.currentTime = 2.5;
       showFrame(video);
       act(() => controls.current!.onQualitySelect("1080p-medium"));
-    } else {
-      player.rerender(createElement(Harness, { tier: "low_data" }));
     }
-    await act(async () => start.release(reply()));
-    await waitFor(() => expect(sessionRef.current?.mediaFileId).toBe(8));
+    await adopt();
     if (whileQueued) act(() => controls.current!.onQualitySelect("1080p-medium"));
-    await act(async () => audio.release(jsonResponse(playable("session-1", outgoing))));
-    const requests = () => replans.filter(({ url }) => url.endsWith("/session-2/replan"));
-    await waitFor(() => expect(requests()).toHaveLength(1));
+    await releaseAudio();
+    expect(requests()).toHaveLength(1);
     expect(requests()[0]?.body).toMatchObject({
       quality_preference: duringStart || whileQueued ? "1080p-medium" : "2160p-low",
       position_seconds: 30,
@@ -433,14 +457,7 @@ describe("seeking during a version switch", () => {
       video.currentTime = 0;
       fireEvent.timeUpdate(video);
     }
-    if (progressed) {
-      await waitFor(() => expect(video.src).toContain("/stream/session-2"));
-      video.currentTime = 0;
-      fireEvent.loadedMetadata(video);
-      video.currentTime = 54;
-      showFrame(video);
-      fireEvent.playing(video);
-    }
+    if (progressed) progress();
     await act(async () => pick.release(jsonResponse({ message: "conflict" }, 409)));
     await waitFor(() => expect(requests()).toHaveLength(2));
     expect(requests()[1]?.body).toMatchObject({
@@ -449,6 +466,68 @@ describe("seeking during a version switch", () => {
       position_seconds: progressed ? 54 : 30,
     });
   });
+
+  it.each([
+    { remux: false, progressed: false },
+    { remux: true, progressed: false },
+    { remux: true, progressed: true },
+  ])(
+    "recovers at the viewer's position (remux $remux, progressed $progressed)",
+    async ({ remux, progressed }) => {
+      const { video, adopt, releaseAudio, progress, requests } = await beginSwitch({ remux });
+      await act(async () => controls.current!.onSeek(30));
+      await adopt();
+      if (progressed) progress();
+      Object.defineProperty(video, "error", {
+        configurable: true,
+        value: { code: 3, message: "decode failed" },
+      });
+      fireEvent.error(video);
+      await releaseAudio();
+      await waitFor(() => expect(requests()).toHaveLength(2));
+      expect(requests()[0]?.body).toMatchObject({
+        operation: "failure_recovery",
+        quality_preference: "auto",
+        bandwidth_cap_kbps: 1_500,
+        position_seconds: progressed ? 54 : 30,
+      });
+      expect(requests()[1]?.body).toMatchObject({
+        operation: "quality_change",
+        quality_preference: "auto",
+        bandwidth_cap_kbps: 1_500,
+        position_seconds: progressed ? 54 : 30,
+      });
+    },
+  );
+
+  it.each([
+    { choice: "after playback", quality: "1080p-medium" },
+    { choice: "1080p-medium", quality: "1080p-medium" },
+    { choice: "auto", quality: "auto" },
+    { choice: "audio", quality: "auto" },
+    { choice: "unchanged", quality: "2160p-low" },
+    { choice: "progress", quality: "2160p-low" },
+  ])(
+    "uses the latest position for a seek on the replacement remux ($choice)",
+    async ({ choice, quality }) => {
+      const { adopt, releaseAudio, progress, requests, pick, reply } = await beginSwitch({
+        remux: true,
+      });
+      await adopt();
+      if (choice === "after playback") progress();
+      await act(async () => controls.current!.onSeek(30));
+      if (choice === "audio") act(() => sessionRef.current!.switchAudioTrack(1, 50));
+      else if (choice === "progress") progress();
+      else if (choice !== "unchanged") act(() => controls.current!.onQualitySelect(quality));
+      await releaseAudio();
+      expect(requests()[0]?.body).toMatchObject({
+        operation: choice === "audio" ? "track_change" : "quality_change",
+        quality_preference: quality,
+        position_seconds: choice === "progress" ? 54 : 30,
+      });
+      await act(async () => pick.release(reply()));
+    },
+  );
 });
 
 describe("VideoPlayer with the playback session: reconnect", () => {
