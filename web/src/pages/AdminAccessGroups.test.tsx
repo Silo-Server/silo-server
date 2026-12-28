@@ -204,6 +204,14 @@ describe("AdminAccessGroups revisions and capability", () => {
         if (url.includes("access-groups")) {
           return jsonResponse({ items: [GROUP], page: { has_more: false } });
         }
+        // The group's Live allowances, a card of their own on the page.
+        if (url.startsWith("/api/v2/admin/tv/sources")) return jsonResponse({ items: [] });
+        if (url.startsWith("/api/v2/admin/tv/access/groups/"))
+          return jsonResponse({
+            subject: { kind: "group", group_id: "1", name: GROUP.name },
+            mode: "everyone",
+            allowances: [],
+          });
         return jsonResponse(url.includes("libraries") ? [] : {});
       }),
     );

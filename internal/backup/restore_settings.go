@@ -154,6 +154,7 @@ var settingRulesByPage = []struct {
 		"playback.hw_accel":          SettingServerSpecific,
 		"playback.hw_device":         SettingServerSpecific,
 		"playback.":                  SettingPortable,
+		"watch_party.":               SettingPortable,
 		"markers.":                   SettingPortable,
 		"allow_4k_transcode":         SettingPortable,
 		"enable_transcode_throttle":  SettingPortable,
