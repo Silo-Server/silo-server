@@ -101,7 +101,8 @@ intervening writer's snapshot cannot rebase them.
 
 Both PUT routes accept new `database.max_connections` values from 8 through
 180 per Silo server. Existing values and `SILO_DB_MAX_CONNECTIONS` retain the
-1 through 10,000 range. An unchanged stored value can accompany other edits.
+1 through 10,000 range. An unchanged stored value can accompany other edits,
+and a backup restore can bring back a value from the wider range.
 With automatic tuning enabled, Silo uses at least the pool size plus 20
 connections (normally at least 100) to calculate PostgreSQL's `work_mem`
 and `max_connections`. The memory setting can apply on reload. The connection

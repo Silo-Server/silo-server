@@ -1826,14 +1826,15 @@ func (h *AdminHandler) ApplyAdminSettingsInTx(ctx context.Context, tx pgx.Tx, va
 	return h.updateAdminSettings(ctx, tx, values, guard)
 }
 
-// updateAdminSettings validates and writes values, in tx when it is set and
-// in a transaction of its own otherwise (prepareAdminSettings, then
+// updateAdminSettings validates and writes a restore's values, in tx when it
+// is set and in a transaction of its own otherwise (prepareAdminSettings, then
 // applyAdminSettings).
 func (h *AdminHandler) updateAdminSettings(ctx context.Context, tx pgx.Tx, values map[string]string, guard func(AdminSettingsSnapshot) error) (AdminSettingsUpdateResult, func(context.Context), error) {
 	prepared, err := h.prepareAdminSettings(ctx, values)
 	if err != nil {
 		return AdminSettingsUpdateResult{}, nil, err
 	}
+	prepared.restored = true
 	return h.applyAdminSettings(ctx, tx, prepared, guard)
 }
 
@@ -1869,9 +1870,11 @@ func (h *AdminHandler) applyAdminSettings(ctx context.Context, tx pgx.Tx, prepar
 				}
 			}
 
-			if err := config.ValidatePostgresPoolChange(stored, normalized); err != nil {
-				validationErr, validationCode = err, adminInvalidSettingsCode
-				return nil, err
+			if !prepared.restored {
+				if err := config.ValidatePostgresPoolChange(stored, normalized); err != nil {
+					validationErr, validationCode = err, adminInvalidSettingsCode
+					return nil, err
+				}
 			}
 			prospective, rows := h.prospectiveSettings(stored, normalized)
 			if err := h.confirmRedisSave(stored, prospective, checkedRedis); err != nil {
