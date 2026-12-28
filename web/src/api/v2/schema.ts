@@ -34485,7 +34485,7 @@ export interface components {
       enabled: boolean;
       /**
        * Format: int64
-       * @description How many live channels that are on have a program on now or ahead with a rating the server can read. 0 means that no guide rates a program: a profile with a rating limit then sees none of the channels unrated_live_channel_count counts, unless it may watch unrated titles or a collection given to it holds them. Absent when the server cannot read the guide's ratings now
+       * @description How many live channels that are on have a program on now or ahead with a rating the server can read. 0 means that no guide rates a program: a profile with a rating limit then sees none of the channels unrated_live_channel_count counts, unless a collection given to it holds them. Absent when the server cannot read the guide's ratings now
        */
       guide_rated_live_channel_count?: number;
       /**

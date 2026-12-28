@@ -17,10 +17,10 @@ import (
 func TestASearchFindsAChannelByWhatIsOnAir(t *testing.T) {
 	at := time.Date(2026, 12, 9, 20, 0, 0, 0, time.UTC)
 	channels := []Channel{
-		{ID: "cafe-tv", SourceID: "list", Number: "1", Name: "Cafe TV"},
-		{ID: "river", SourceID: "list", Number: "2", Name: "Riverside"},
-		{ID: "mountain", SourceID: "list", Number: "3", Name: "Mountain"},
-		{ID: "late", SourceID: "list", Number: "4", Name: "Late"},
+		{ID: "cafe-tv", SourceID: "list", Number: "1", Name: "Cafe TV", ContentRating: "TV-PG"},
+		{ID: "river", SourceID: "list", Number: "2", Name: "Riverside", ContentRating: "TV-PG"},
+		{ID: "mountain", SourceID: "list", Number: "3", Name: "Mountain", ContentRating: "TV-PG"},
+		{ID: "late", SourceID: "list", Number: "4", Name: "Late", ContentRating: "TV-PG"},
 		{ID: "movies", SourceID: ScheduledSourceID, Number: "5", Name: "Movies"},
 	}
 	program := func(title, rating string, origin ProgramOrigin, file int64, ends time.Duration) nowEntry {
@@ -36,7 +36,7 @@ func TestASearchFindsAChannelByWhatIsOnAir(t *testing.T) {
 		program("Caf\u00e9 Noir", "", ProgramOriginScheduled, 7, time.Hour),
 	})
 	adult := viewer{profileID: "adult"}
-	limited := viewer{profileID: "limited", limits: access.MaturityLimits{MaxContentRating: "PG-13", AllowUnratedContent: true}}
+	limited := viewer{profileID: "limited", limits: access.MaturityLimits{MaxContentRating: "PG-13"}}
 	playable := map[int]playableFile{7: {}}
 	type found struct {
 		id      string

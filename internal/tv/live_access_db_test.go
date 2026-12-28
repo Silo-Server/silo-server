@@ -136,7 +136,7 @@ func TestLiveAccessRatingRuleDB(t *testing.T) {
 	}{
 		{"a rated channel with no guide rows", limited, rated, true},
 		{"an unrated channel with no guide rows", limited, unrated, false},
-		{"an unrated channel where unrated content is allowed", lenient, unrated, true},
+		{"an unrated channel where unrated titles are allowed", lenient, unrated, false},
 		{"a channel rated above the ceiling", lenient, tooOld, false},
 		{"a program rated above the ceiling", limited, mature, false},
 		{"a program rated under the ceiling on an unrated channel", limited, gentle, true},

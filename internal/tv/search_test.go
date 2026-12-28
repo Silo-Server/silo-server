@@ -20,14 +20,14 @@ import (
 // the profile unlisted.
 func searchLineup(v viewer) lineup {
 	channels := []Channel{
-		{ID: "bbc1", SourceID: "list", Number: "101", Name: "BBC One", Callsign: "BBC1", Group: "UK"},
-		{ID: "bbc2", SourceID: "list", Number: "102", Name: "BBC Two", Group: "UK"},
-		{ID: "one", SourceID: "list", Number: "1", Name: "Channel \u00c9ins"},
-		{ID: "news", SourceID: "list", Number: "10", Name: "World News One", Group: "News"},
+		{ID: "bbc1", SourceID: "list", Number: "101", Name: "BBC One", Callsign: "BBC1", Group: "UK", ContentRating: "TV-PG"},
+		{ID: "bbc2", SourceID: "list", Number: "102", Name: "BBC Two", Group: "UK", ContentRating: "TV-PG"},
+		{ID: "one", SourceID: "list", Number: "1", Name: "Channel \u00c9ins", ContentRating: "TV-PG"},
+		{ID: "news", SourceID: "list", Number: "10", Name: "World News One", Group: "News", ContentRating: "TV-PG"},
 		{ID: "late", SourceID: "list", Number: "11", Name: "One Late", ContentRating: "TV-MA"},
-		{ID: "hid", SourceID: "list", Number: "12", Name: "One Hidden"},
-		{ID: "txt", SourceID: "list", Number: "HD1", Name: "Text One"},
-		{ID: "plus", SourceID: "list", Number: "13", Name: "One Plus"},
+		{ID: "hid", SourceID: "list", Number: "12", Name: "One Hidden", ContentRating: "TV-PG"},
+		{ID: "txt", SourceID: "list", Number: "HD1", Name: "Text One", ContentRating: "TV-PG"},
+		{ID: "plus", SourceID: "list", Number: "13", Name: "One Plus", ContentRating: "TV-PG"},
 	}
 	collections := []Collection{{ID: "mine", DefaultVisible: true, ChannelOrder: ChannelOrderName}, {ID: "shut", DefaultVisible: true}}
 	members := []CollectionChannel{
@@ -52,7 +52,7 @@ func windowIDs(t *testing.T, l lineup, query ChannelQuery, at ListPosition, limi
 // its number; a channel whose number is the query comes first, then those
 // whose name begins with it, then the rest, each in the list's own order.
 func TestChannelSearchMatchesAndRanks(t *testing.T) {
-	ceiling := access.MaturityLimits{MaxContentRating: "PG-13", AllowUnratedContent: true}
+	ceiling := access.MaturityLimits{MaxContentRating: "PG-13"}
 	l := searchLineup(viewer{limits: ceiling, hidden: idSet([]string{"shut"}), favorites: idSet([]string{"bbc2", "news"})})
 	cases := []struct {
 		name  string

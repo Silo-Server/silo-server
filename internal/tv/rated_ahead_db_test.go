@@ -56,16 +56,11 @@ func TestAChannelWithNothingUnderALimitIsLeftOutDB(t *testing.T) {
 	}{
 		{"no limit", adult, live},
 		{"a rating limit", limited, []string{later, rated}},
-		{"a rating limit that allows unrated titles", lenient, []string{bare, unrated, over, rated, later}},
+		{"a rating limit that allows unrated titles", lenient, []string{later, rated}},
 		{"a limit that needs an advisory age", advised, nil},
 	} {
 		want := slices.Clone(c.want)
 		slices.Sort(want)
-		if c.name == "a rating limit that allows unrated titles" {
-			// It watches the time without a listing on every channel it sees.
-			want = slices.Clone(live)
-			slices.Sort(want)
-		}
 		if got := listed(c.scope, ChannelQuery{}); !slices.Equal(got, want) {
 			t.Errorf("%s: lists %v, want %v", c.name, got, want)
 		}

@@ -200,7 +200,7 @@ func (v viewer) rated(read ratings) (map[string]string, error) {
 // rating on a channel without one, and not a program without: whether it
 // has anything there is the guide's to say.
 func needsRatedPrograms(limits access.MaturityLimits) bool {
-	return access.HasCeiling(limits.MaxContentRating) && !limits.AllowUnratedContent && !limits.HidesUnadvised()
+	return access.HasCeiling(limits.MaxContentRating) && !limits.HidesUnadvised()
 }
 
 // hasSomethingOn reports whether the profile may watch anything on a channel
