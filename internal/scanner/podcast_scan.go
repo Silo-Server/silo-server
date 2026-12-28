@@ -550,6 +550,11 @@ func (s *Scanner) reconcilePodcastMissingFiles(ctx context.Context, folder *mode
 		}
 	}
 
+	if fullScan {
+		if err := catalog.DropExcludedSharedFiles(ctx, s.fileRepo.Pool(), folder.ID); err != nil {
+			return err
+		}
+	}
 	trashed, removedMemberships, deletedItems, err := s.sweepMissingAndReconcile(ctx, folder, confirmedCleanup, protected...)
 	if result != nil {
 		result.Missing += newlyMissing

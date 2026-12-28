@@ -976,7 +976,7 @@ func (qb *QueryBuilder) mediaFileLibraryScopeClause(alias string) string {
 	}
 	placeholders, args := qb.consumeIntArgs(qb.libraryIDs)
 	qb.args = append(qb.args, args...)
-	return fmt.Sprintf("%s.media_folder_id IN (%s)", alias, strings.Join(placeholders, ", "))
+	return FileInLibrariesSQL(alias, "ARRAY["+strings.Join(placeholders, ", ")+"]::int[]")
 }
 
 func (qb *QueryBuilder) mediaFileJoinCondition(mediaFileAlias string) string {

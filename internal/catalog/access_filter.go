@@ -485,7 +485,7 @@ func FileAllowedByAccess(file *models.MediaFile, filter AccessFilter) bool {
 // overlapping library folders belongs to each library that scanned it, whichever
 // of them scanned it last. FileInLibrariesSQL is its SQL form.
 func FileInLibraries(file *models.MediaFile, libraries []int) bool {
-	return fileLibraryIn(file, libraries) != 0
+	return file != nil && fileLibraryIn(file, libraries) != 0
 }
 
 // fileLibraryIn returns the library in libraries that file belongs to, its

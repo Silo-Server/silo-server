@@ -1900,6 +1900,9 @@ func (s *Scanner) scanFolderByRoots(
 	if err := s.checkFullScanInventory(ctx, inventory); err != nil {
 		return result, err
 	}
+	if err := catalog.DropExcludedSharedFiles(ctx, s.fileRepo.Pool(), folder.ID); err != nil {
+		return nil, err
+	}
 	removedMemberships, deletedItems, orphanedImageDirs, err := s.reconcileLibraryMemberships(ctx, folder.ID, false, protectedRoots, s.libraryRepo.WithScanInventory(inventoryAt, deletedContentIDs))
 	if err != nil {
 		return nil, fmt.Errorf("reconciling library membership for folder %d: %w", folder.ID, err)
@@ -2770,15 +2773,23 @@ func (s *Scanner) syncPresentStateOnce(ctx context.Context, folderID int, scope 
 			desc: "restoring folder memberships",
 			sql: `
 		INSERT INTO media_item_libraries (content_id, media_folder_id, first_seen_at)
-		SELECT DISTINCT mf.content_id, mf.media_folder_id, NOW()
-		FROM media_files mf
+		SELECT DISTINCT mf.content_id, mf.library_id, NOW()
+		FROM (
+			SELECT content_id, media_folder_id AS library_id, media_folder_id, file_path, missing_since
+			FROM media_files
+			UNION ALL
+			SELECT shared.content_id, lib.id, shared.media_folder_id, shared.file_path, shared.missing_since
+			FROM media_files shared
+			JOIN media_folders lib ON lib.id = ANY(shared.shared_library_ids)
+			WHERE shared.shared_library_ids <> '{}'
+		) mf
 		JOIN media_items mi ON mi.content_id = mf.content_id
 		WHERE mf.media_folder_id = $1` + filePredicate + `
 		  AND mf.missing_since IS NULL
 		  AND mf.content_id IS NOT NULL
 		  AND NOT EXISTS (
 			SELECT 1 FROM media_item_libraries mil
-			WHERE mil.content_id = mf.content_id AND mil.media_folder_id = mf.media_folder_id
+			WHERE mil.content_id = mf.content_id AND mil.media_folder_id = mf.library_id
 		  )
 		ON CONFLICT (content_id, media_folder_id) DO NOTHING
 	`,
@@ -2903,9 +2914,6 @@ func (s *Scanner) reconcileScopedLibraryMemberships(ctx context.Context, folderI
 // unreachable library root from the orphan purge (membership removal still
 // happens so the items stay hidden); pass nil when every root is reachable.
 func (s *Scanner) reconcileLibraryMemberships(ctx context.Context, folderID int, restoreEpisodes bool, unreachableRoots []string, repo *catalog.LibraryItemRepository) (int, int, []string, error) {
-	if err := catalog.DropExcludedSharedFiles(ctx, s.fileRepo.Pool(), folderID); err != nil {
-		return 0, 0, nil, err
-	}
 	if s.episodeLibraryRepo != nil {
 		reconcileEpisodes := s.episodeLibraryRepo.RemoveStaleFolderMemberships
 		if restoreEpisodes {

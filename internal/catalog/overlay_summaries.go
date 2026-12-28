@@ -161,7 +161,6 @@ func overlaySummariesQuery(contentIDs []string, filter AccessFilter) (string, []
 	accessConditions, args := MediaFileAccessSQL("mf", unscoped, args)
 	conditions = append(conditions, accessConditions...)
 	where := strings.Join(conditions, " AND ")
-	owned, sharedCards := where, ""
 	ranked := `mf.id, mf.content_id, mf.episode_id,
 				` + overlaySummaryResolutionRankSQL + ` AS resolution_rank,
 				` + overlaySummaryRangeRankSQL + ` AS range_rank`
@@ -170,18 +169,30 @@ func overlaySummariesQuery(contentIDs []string, filter AccessFilter) (string, []
 		fileTieColumns[i] = "mf." + column
 	}
 
+	// cardLookup is the best file of each card among those meeting condition.
+	cardLookup := func(condition string) string {
+		return `
+				SELECT best.*
+				FROM unnest($1::text[]) AS card(card_id)
+				CROSS JOIN LATERAL (
+					SELECT mf.content_id AS group_key, ` + ranked + `
+					FROM media_files mf
+					WHERE mf.content_id = card.card_id AND ` + condition + `
+					ORDER BY resolution_rank DESC, range_rank DESC, ` + strings.Join(fileTieColumns, ", ") + `
+					LIMIT 1
+				) best`
+	}
+	cardLookups := cardLookup(where)
 	if filter.AllowedLibraryIDs != nil {
 		args = append(args, filter.AllowedLibraryIDs)
 		libraries := fmt.Sprintf("$%d::int[]", len(args))
 		// The lookup needs the library as a condition of the rank index, which
-		// an OR over the sharing libraries is not. Files other libraries share
-		// with these are read apart, through an index that holds only them.
-		owned += " AND mf.media_folder_id = ANY(" + libraries + ")"
-		sharedCards = `
-				UNION ALL
-				SELECT mf.content_id AS group_key, ` + ranked + `
-				FROM media_files mf
-				WHERE mf.content_id = ANY($1) AND ` + where + ` AND ` + fileSharedWithSQL("mf", libraries)
+		// an OR over the sharing libraries is not: a card with better files in a
+		// library the viewer cannot open would fetch each of them. Files other
+		// libraries share with these get a lookup of their own, through an index
+		// that holds only shared files.
+		cardLookups = cardLookup(where+" AND mf.media_folder_id = ANY("+libraries+")") + `
+				UNION ALL` + cardLookup(where+" AND "+fileSharedWithSQL("mf", libraries))
 		where += " AND " + FileInLibrariesSQL("mf", libraries)
 	}
 
@@ -195,16 +206,7 @@ func overlaySummariesQuery(contentIDs []string, filter AccessFilter) (string, []
 	query := fmt.Sprintf(`
 		WITH winners AS (
 			SELECT DISTINCT ON (group_key) group_key, id
-			FROM (
-				SELECT best.*
-				FROM unnest($1::text[]) AS card(card_id)
-				CROSS JOIN LATERAL (
-					SELECT mf.content_id AS group_key, %[2]s
-					FROM media_files mf
-					WHERE mf.content_id = card.card_id AND %[6]s
-					ORDER BY resolution_rank DESC, range_rank DESC, %[5]s
-					LIMIT 1
-				) best%[7]s
+			FROM (%[5]s
 				UNION ALL
 				SELECT mf.episode_id AS group_key, %[2]s
 				FROM media_files mf
@@ -222,6 +224,6 @@ func overlaySummariesQuery(contentIDs []string, filter AccessFilter) (string, []
 			%[4]s
 		FROM winners
 		JOIN media_files mf ON mf.id = winners.id
-	`, strings.Join(overlayTieColumns, ", "), ranked, where, overlaySummaryHasSubtitlesSQL, strings.Join(fileTieColumns, ", "), owned, sharedCards)
+	`, strings.Join(overlayTieColumns, ", "), ranked, where, overlaySummaryHasSubtitlesSQL, cardLookups)
 	return query, args
 }

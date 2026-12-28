@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 	"time"
 
@@ -47,21 +48,55 @@ func TestOverlappingLibrariesKeepSharedFilesPlayableDB(t *testing.T) {
 					t.Fatalf("scan library %d: %v, result %+v", folder.ID, err, result)
 				}
 			}
-			// link stands in for the matcher.
-			link := func(path, id string) {
+			// link stands in for the matcher in folder: it finds the title and
+			// writes the links and memberships the way a match does.
+			link := func(folder *models.MediaFolder, path, id string) {
 				t.Helper()
 				if _, err := pool.Exec(ctx, `INSERT INTO media_items (content_id, type, title, status, genres) VALUES ($1, $2, $1, 'matched', '{}')`, id, tc.itemType); err != nil {
 					t.Fatal(err)
 				}
 				t.Cleanup(func() { _, _ = pool.Exec(context.Background(), `DELETE FROM media_items WHERE content_id = $1`, id) })
-				if tc.itemType == "series" {
-					if _, err := pool.Exec(ctx, `INSERT INTO episodes (content_id, series_id, season_number, episode_number, title) VALUES ($1 || '-e1', $1, 1, 1, 'One')`, id); err != nil {
-						t.Fatal(err)
-					}
-				}
-				if _, err := pool.Exec(ctx, `UPDATE media_files SET content_id = $2, episode_id = (SELECT content_id FROM episodes WHERE series_id = $2) WHERE file_path = $1`, path, id); err != nil {
+				file, err := repo.GetByPath(ctx, path)
+				if err != nil {
 					t.Fatal(err)
 				}
+				if tc.itemType == "movie" {
+					if err := repo.UpdateContentID(ctx, file.ID, path, id); err != nil {
+						t.Fatal(err)
+					}
+					if err := catalog.NewLibraryItemRepository(pool).UpsertForMovieFile(ctx, id, folder.ID, file.ID); err != nil {
+						t.Fatal(err)
+					}
+					return
+				}
+				if _, err := pool.Exec(ctx, `INSERT INTO episodes (content_id, series_id, season_number, episode_number, title) VALUES ($1 || '-e1', $1, 1, 1, 'One')`, id); err != nil {
+					t.Fatal(err)
+				}
+				if err := catalog.NewGroupClaimRepository(pool).ClaimAndRelinkFiles(ctx, folder.ID, file.GroupKeyVersion, file.ContentGroupKey, id, file); err != nil {
+					t.Fatal(err)
+				}
+				if err := repo.UpdateEpisodeLink(ctx, file.ID, path, id+"-e1", 1, 1); err != nil {
+					t.Fatal(err)
+				}
+			}
+			// filteredInKids lists the titles a resolution filter finds in Kids.
+			filteredInKids := func() []string {
+				t.Helper()
+				if _, err := pool.Exec(ctx, `UPDATE media_files SET resolution = '720p' WHERE file_path = ANY($1)`, []string{sharedPath, otherPath}); err != nil {
+					t.Fatal(err)
+				}
+				items, _, err := (&catalog.QueryExecutor{Pool: pool}).Preview(ctx, catalog.QueryDefinition{
+					LibraryIDs: []int{kids.ID}, Match: "all",
+					Groups: []catalog.QueryGroup{{Match: "all", Rules: []catalog.QueryRule{{Field: "resolution", Op: "is", Value: "720p"}}}},
+				}, catalog.AccessFilter{AllowedLibraryIDs: []int{kids.ID}}, 10)
+				if err != nil {
+					t.Fatal(err)
+				}
+				var ids []string
+				for _, item := range items {
+					ids = append(ids, item.ContentID)
+				}
+				return ids
 			}
 			kidsPlays := func(path, id string) bool {
 				t.Helper()
@@ -99,9 +134,18 @@ func TestOverlappingLibrariesKeepSharedFilesPlayableDB(t *testing.T) {
 			}
 
 			shared, other := prefix+"-shared", prefix+"-other"
+			// Both libraries scan before the match runs, so the match belongs to
+			// the parent alone.
+			scan(kids)
 			scan(parent)
-			link(sharedPath, shared)
-			link(otherPath, other)
+			link(parent, sharedPath, shared)
+			link(parent, otherPath, other)
+			if !kidsPlays(sharedPath, shared) || !listedInKids(shared) {
+				t.Errorf("after a match in the parent: Kids plays the shared title = %v, lists it = %v", kidsPlays(sharedPath, shared), listedInKids(shared))
+			}
+			if listedInKids(other) {
+				t.Error("after a match in the parent: Kids lists a title outside its folder")
+			}
 			for _, last := range []*models.MediaFolder{kids, parent, kids, parent} {
 				scan(last)
 				if !kidsPlays(sharedPath, shared) || !listedInKids(shared) {
@@ -110,6 +154,9 @@ func TestOverlappingLibrariesKeepSharedFilesPlayableDB(t *testing.T) {
 				}
 				if kidsPlays(otherPath, other) || listedInKids(other) {
 					t.Errorf("after library %d scanned last: Kids reaches a title outside its folder", last.ID)
+				}
+				if got := filteredInKids(); !slices.Equal(got, []string{shared}) {
+					t.Errorf("after library %d scanned last: resolution filter in Kids finds %v, want %v", last.ID, got, []string{shared})
 				}
 			}
 

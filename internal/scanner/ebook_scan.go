@@ -568,6 +568,11 @@ func (s *Scanner) reconcileMissingEbookFiles(ctx context.Context, folder *models
 			Full: fullScan, Roots: roots, SeenPaths: seenPaths, ProtectedRoots: protectedRoots,
 		})
 	} else {
+		if fullScan {
+			if err := catalog.DropExcludedSharedFiles(ctx, s.fileRepo.Pool(), folder.ID); err != nil {
+				return err
+			}
+		}
 		trashed, removedMemberships, deletedItems, err = s.sweepMissingWithProtectedRoots(ctx, folder, protectedRoots)
 	}
 	result.FilesDeleted += trashed

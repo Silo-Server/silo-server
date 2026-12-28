@@ -1056,6 +1056,23 @@ func (r *FolderRepository) removeFolderFiles(ctx context.Context, folderID int, 
 		stats.MediaFiles += deleted
 		// A full batch can consist entirely of transfers.
 		if len(ids) < folderChildDeleteBatch {
+			break
+		}
+	}
+	// Files other libraries own only drop the deleted library's claim.
+	for {
+		var dropped int64
+		if err := retryOnDeadlock(ctx, func() error {
+			tag, err := r.pool.Exec(ctx, `UPDATE media_files
+				SET shared_library_ids = array_remove(shared_library_ids, $1::int)
+				WHERE id IN (SELECT mf.id FROM media_files mf WHERE `+fileSharedWithSQL("mf", "ARRAY[$1]::int[]")+` LIMIT $2)`,
+				folderID, folderChildDeleteBatch)
+			dropped = tag.RowsAffected()
+			return err
+		}); err != nil {
+			return fmt.Errorf("dropping shared file claims: %w", err)
+		}
+		if dropped < folderChildDeleteBatch {
 			return nil
 		}
 	}
