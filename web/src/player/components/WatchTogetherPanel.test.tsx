@@ -34,7 +34,7 @@ it("offers both invite addresses inside the panel", () => {
   const copy = (address: string) => {
     fireEvent.click(screen.getByRole("button", { name: "Copy invite link" }));
     fireEvent.click(
-      within(container.querySelector<HTMLElement>(".hud-party-panel")!).getByRole("button", {
+      within(container.querySelector<HTMLElement>(".hud-party-panel")!).getByRole("menuitem", {
         name: address,
       }),
     );

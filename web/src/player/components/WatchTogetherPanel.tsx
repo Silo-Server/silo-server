@@ -1,11 +1,12 @@
 import { PartyOptions, type PartyOptionsProps } from "@/components/watchtogether/PartyOptions";
-import { useState } from "react";
+import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
 import {
   ConnectionStateLabel,
   ConnectionStatusDot,
   type WatchTogetherConnectionState,
 } from "@/components/watchtogether/ConnectionStatusDot";
 import { EndWatchPartyDialog } from "@/components/watchtogether/EndWatchPartyDialog";
+import { isRemoteBack } from "@/hooks/useRemoteBackKey";
 import { useT } from "@/i18n";
 import { useWatchTogetherInviteOrigins } from "@/hooks/useWatchTogetherInviteOrigins";
 import {
@@ -38,6 +39,80 @@ function MemberName({ name }: { name: string }) {
   );
 }
 
+/**
+ * The addresses to copy the invite on, inside the card: a portaled menu would
+ * be hidden in fullscreen, and the card clips the player's own menu surface.
+ * The player keeps its controls up while a role="menu" is mounted, so this
+ * closes on Back and on a press or focus outside `anchorRef`.
+ */
+function InviteAddressMenu({
+  origins,
+  anchorRef,
+  onPick,
+  onClose,
+}: {
+  origins: string[];
+  /** Holds the menu and the button that opens it. */
+  anchorRef: RefObject<HTMLElement | null>;
+  onPick: (origin: string) => void;
+  onClose: (refocus?: boolean) => void;
+}) {
+  const t = useT();
+  const menuRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    menuRef.current?.querySelector("button")?.focus({ preventScroll: true });
+  }, []);
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (!isRemoteBack(event)) return;
+      // Claimed, so the page-level Back key doesn't also leave the page.
+      event.preventDefault();
+      onClose();
+    };
+    const onOutside = (event: Event) => {
+      if (!anchorRef.current?.contains(event.target as Node)) onClose(false);
+    };
+    document.addEventListener("keydown", onKey);
+    document.addEventListener("pointerdown", onOutside, true);
+    document.addEventListener("focusin", onOutside, true);
+    return () => {
+      document.removeEventListener("keydown", onKey);
+      document.removeEventListener("pointerdown", onOutside, true);
+      document.removeEventListener("focusin", onOutside, true);
+    };
+  }, [anchorRef, onClose]);
+
+  return (
+    <div
+      ref={menuRef}
+      role="menu"
+      aria-label={t("web.player.watchTogether.copyInviteLabel")}
+      className="mt-1 w-full space-y-1"
+      onKeyDown={(event) => {
+        const step = event.key === "ArrowDown" ? 1 : event.key === "ArrowUp" ? -1 : 0;
+        if (!step) return;
+        event.preventDefault();
+        const items = [...event.currentTarget.querySelectorAll("button")];
+        const current = items.findIndex((item) => item === document.activeElement);
+        items[(current + step + items.length) % items.length]?.focus();
+      }}
+    >
+      {watchTogetherInviteAddresses(origins).map((address, index) => (
+        <button
+          key={address}
+          type="button"
+          role="menuitem"
+          dir="ltr"
+          onClick={() => onPick(origins[index]!)}
+          className="block w-full rounded-md bg-white/12 px-2.5 py-1.5 text-start text-xs break-all text-white/90 transition-colors hover:bg-white/20"
+        >
+          {address}
+        </button>
+      ))}
+    </div>
+  );
+}
+
 export function WatchTogetherPanel({
   room,
   connectionState,
@@ -53,6 +128,14 @@ export function WatchTogetherPanel({
   const [originsOpen, setOriginsOpen] = useState(false);
   const origins = useWatchTogetherInviteOrigins({ enabled: Boolean(room?.invite_path) });
   const choosesOrigin = Boolean(room?.invite_path) && origins.length > 1;
+  const actionsRef = useRef<HTMLDivElement>(null);
+  const inviteRef = useRef<HTMLButtonElement>(null);
+  const closeOrigins = useCallback((refocus = true) => {
+    setOriginsOpen(false);
+    if (refocus) inviteRef.current?.focus({ preventScroll: true });
+  }, []);
+  // A hidden card must not keep an open menu: it would hold the controls up.
+  if (!visible && originsOpen) setOriginsOpen(false);
   const isHost = room?.self_can_manage_room === true;
   const policy = room?.guest_control_policy ?? "host_only";
 
@@ -147,12 +230,17 @@ export function WatchTogetherPanel({
 
       {/* Actions */}
       {isHost ? (
-        <div className="mt-3 flex flex-wrap items-center gap-1 border-t border-white/8 pt-2.5">
+        <div
+          ref={actionsRef}
+          className="mt-3 flex flex-wrap items-center gap-1 border-t border-white/8 pt-2.5"
+        >
           <button
+            ref={inviteRef}
             type="button"
             onClick={() =>
               choosesOrigin ? setOriginsOpen((open) => !open) : onCopyInvite(origins[0])
             }
+            aria-haspopup={choosesOrigin ? "menu" : undefined}
             aria-expanded={choosesOrigin ? originsOpen : undefined}
             aria-label={t("web.player.watchTogether.copyInviteLabel")}
             className="rounded-md bg-white/12 px-2.5 py-1 text-[0.6875rem] font-medium text-white/90 transition-colors hover:bg-white/20"
@@ -189,29 +277,16 @@ export function WatchTogetherPanel({
           >
             {t("web.player.watchTogether.end")}
           </button>
-          {/* In the panel, not a menu: a menu opens on the page body, which
-              fullscreen hides. */}
           {choosesOrigin && originsOpen ? (
-            <ul
-              aria-label={t("web.player.watchTogether.copyInviteLabel")}
-              className="mt-1 w-full space-y-1"
-            >
-              {watchTogetherInviteAddresses(origins).map((address, index) => (
-                <li key={address}>
-                  <button
-                    type="button"
-                    dir="ltr"
-                    onClick={() => {
-                      setOriginsOpen(false);
-                      onCopyInvite(origins[index]);
-                    }}
-                    className="w-full rounded-md bg-white/12 px-2.5 py-1.5 text-start text-xs break-all text-white/90 transition-colors hover:bg-white/20"
-                  >
-                    {address}
-                  </button>
-                </li>
-              ))}
-            </ul>
+            <InviteAddressMenu
+              origins={origins}
+              anchorRef={actionsRef}
+              onPick={(origin) => {
+                closeOrigins();
+                onCopyInvite(origin);
+              }}
+              onClose={closeOrigins}
+            />
           ) : null}
         </div>
       ) : null}
