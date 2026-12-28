@@ -94,6 +94,10 @@ people often want next (watch history, invitations, subtitles, downloads, an
 address outside the network) is a link on the last page. The graphics card is
 there only when Silo found none.
 
+Admins make each library themselves: its type, its name and any number of
+folders. Setup never suggests or preselects folders or libraries; the folder
+browser only opens where media is usually mounted.
+
 Where setup is comes from the server, never from browser storage: whether an
 account exists, and `setup.completed`. The choices and `setup.completed` save in
 one request. Until then a banner on every admin page leads back
