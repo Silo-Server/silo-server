@@ -322,7 +322,7 @@ export interface UsePlaybackSessionResult extends PlaybackSessionState {
   applySubtitleTrack: (track: SubtitleInventoryItemV3) => void;
   /** Keeps transport state current for output-capability replans. */
   updatePlaybackState: (positionSeconds: number, playing: boolean) => void;
-  /** Returns the frame position if a queued replan will resume there. */
+  /** Returns the position when a frame confirms a seek or playback progress. */
   reportFramePosition: (positionSeconds: number, canAdvance: boolean) => number | undefined;
   /**
    * Called when a transport shows its first frame. Reports `first_frame` once
@@ -2972,24 +2972,25 @@ export function usePlaybackSession(
       ) {
         return;
       }
+      // The first decoded frame may be slightly off the plan's anchor.
+      // Use the player's seek tolerance until the clock has left startup.
+      const start = planRef.current?.timeline.source_start_seconds ?? 0;
+      const last = lastFramePositionRef.current;
+      const settling =
+        last === null && resolvePendingSeekTime(seconds, start).pendingSeekTime === null;
+      const advanced = canAdvance && !settling && seconds > (last ?? start);
+      const reachedTarget =
+        owner?.source === "seek" &&
+        resolvePendingSeekTime(seconds, playbackPositionRef.current).pendingSeekTime === null;
+      const confirmed = advanced || reachedTarget;
       if (owner || pendingReplanRef.current) {
-        // The first decoded frame may be slightly off the plan's anchor.
-        // Use the player's seek tolerance until the clock has left startup.
-        const start = planRef.current?.timeline.source_start_seconds ?? 0;
-        const last = lastFramePositionRef.current;
-        const settling =
-          last === null && resolvePendingSeekTime(seconds, start).pendingSeekTime === null;
-        const advanced = canAdvance && !settling && seconds > (last ?? start);
-        const reachedTarget =
-          owner?.source === "seek" &&
-          resolvePendingSeekTime(seconds, playbackPositionRef.current).pendingSeekTime === null;
-        if (!advanced && !reachedTarget) return;
+        if (!confirmed) return;
         playbackPositionRef.current = seconds;
         awaitingInitialPlayerPositionRef.current = false;
         replanPositionRef.current = pendingReplanRef.current ? { source: "playback" } : null;
       }
       lastFramePositionRef.current = seconds;
-      return pendingReplanRef.current ? seconds : undefined;
+      return confirmed ? seconds : undefined;
     },
     [state.planRevision],
   );

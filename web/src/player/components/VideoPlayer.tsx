@@ -447,7 +447,7 @@ interface VideoPlayerProps {
   onPictureInPictureChange?: (change: PlayerPictureInPictureChange) => void;
   autoEnterPictureInPicture?: boolean;
   onPlaybackStateChange?: (state: PlayerPlaybackStateChange) => void;
-  /** Returns the frame position if a queued replan will resume there. */
+  /** Returns the position when a frame confirms a seek or playback progress. */
   onFramePosition?: (positionSeconds: number, canAdvance: boolean) => number | undefined;
   onPlaybackTransportReady?: (transport: PlayerPlaybackTransport | null) => void;
   /** Called each time a newly loaded transport shows its first frame. */
@@ -3937,19 +3937,19 @@ export function VideoPlayer({
     const reportFramePosition = (position: number, event: "timeupdate" | "seeked") => {
       if (hasCurrentFrame() && !video.seeking && !directPlayOriginPendingRef.current) {
         // A seeked event can settle a target but cannot prove playback advanced.
-        const queuedPosition = onFramePosition?.(
+        const confirmedPosition = onFramePosition?.(
           position,
           event === "timeupdate" && !video.paused && !video.ended,
         );
-        // When the session moves the queued request past a completed seek,
-        // the replacement must start at the same position the server received.
+        // Playback can advance past a local seek before the viewer queues
+        // another change. Keep the replacement's start in sync either way.
         const seek = replanSeekRef.current;
         if (
-          queuedPosition !== undefined &&
+          confirmedPosition !== undefined &&
           seek?.revision === planRevisionRef.current &&
           seek.sessionId === sessionIdRef.current
         ) {
-          seek.seconds = queuedPosition;
+          seek.seconds = confirmedPosition;
         }
       }
     };
