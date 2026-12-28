@@ -2575,7 +2575,11 @@ export function usePlaybackSession(
       // The replan tells onAdopt as it adopts, before the new plan renders; a
       // refusal or displacement runs handleFailure synchronously before any
       // queued replan reads qualityRef.
-      const send = () =>
+      const send = () => {
+        // The outgoing session's seek can outlive the version switch. A
+        // pick on the replacement inherits it on either side of adoption.
+        const seek = replanPositionRef.current;
+        if (seek?.excludedRevision !== undefined) seek.retryOnQualityRefusal = true;
         void issueReplanRef.current(
           {
             operation: "quality_change",
@@ -2605,19 +2609,14 @@ export function usePlaybackSession(
           handleFailure,
           { selection, manual: !buffering, seq: qualitySelectionSeq },
         );
+      };
       // Replanning the outgoing session would lose the pick when the start
       // lands. Keep only the latest pick and apply it to the replacement.
       const starting = startingRef.current;
       if (starting) {
         starting.pendingQuality?.onFailure();
         starting.pendingQuality = {
-          send: () => {
-            // The outgoing session may already have sent the seek when the
-            // pick arrived. The replacement's pick now owns any unmet target.
-            const seek = replanPositionRef.current;
-            if (seek?.excludedRevision !== undefined) seek.retryOnQualityRefusal = true;
-            send();
-          },
+          send,
           onFailure: () => {
             if (buffering?.learned_limit === "clear") clearOwedRef.current = true;
             handleFailure();

@@ -688,9 +688,10 @@ describe("seeking during a version switch or audio change", () => {
       await waitFor(() => expect(sessionRef.current?.mediaFileId).toBe(8));
       await waitFor(() => expect(video.src).toContain("/stream/session-2"));
     };
-    const releaseOld = async () => {
+    const releaseOld = async ({ expectRequest = true } = {}) => {
       await act(async () => oldReplan.release(jsonResponse(playable("session-1", outgoing))));
-      await waitFor(() => expect(requests().length).toBeGreaterThan(0));
+      if (expectRequest) await waitFor(() => expect(requests().length).toBeGreaterThan(0));
+      else await waitFor(() => expect(sessionRef.current?.replanning).toBe(false));
     };
     const progress = (position = 54) => {
       video.currentTime = 0;
@@ -728,7 +729,8 @@ describe("seeking during a version switch or audio change", () => {
     };
   }
 
-  async function beginForwardSeek({ remux = false, seekFirst = false, holdAudio = false }) {
+  async function beginForwardSeek({ remux = false, pickTime = "before seek", holdAudio = false }) {
+    const seekFirst = pickTime !== "before seek";
     const change = await beginSwitch({
       remux,
       holdAudio,
@@ -746,27 +748,31 @@ describe("seeking during a version switch or audio change", () => {
           position_seconds: 75,
         }),
       );
-      act(() => controls.current!.onQualitySelect("2160p-low"));
+      if (pickTime === "before adoption") act(() => controls.current!.onQualitySelect("2160p-low"));
     } else {
       await act(async () => controls.current!.onSeek(75));
     }
     await change.adopt();
-    if (seekFirst) await change.releaseOld();
+    if (pickTime === "after adoption") act(() => controls.current!.onQualitySelect("2160p-low"));
+    if (seekFirst) await change.releaseOld({ expectRequest: pickTime !== "after old reply" });
+    if (pickTime === "after old reply") act(() => controls.current!.onQualitySelect("2160p-low"));
     return change;
   }
 
   it.each(
     [
-      { holdAudio: true, seekFirst: false },
-      { holdAudio: false, seekFirst: false },
-      { holdAudio: false, seekFirst: true },
+      { holdAudio: true, pickTime: "before seek" },
+      { holdAudio: false, pickTime: "before seek" },
+      { holdAudio: false, pickTime: "before adoption" },
+      { holdAudio: false, pickTime: "after adoption" },
+      { holdAudio: false, pickTime: "after old reply" },
     ].flatMap((order) => [54, 74.9, 75, 76].map((frame) => ({ ...order, frame }))),
   )(
-    "protects a forward version seek to 75 at frame $frame (old audio $holdAudio, seek first $seekFirst)",
-    async ({ holdAudio, seekFirst, frame }) => {
+    "protects a forward version seek to 75 at frame $frame (old audio $holdAudio, pick $pickTime)",
+    async ({ holdAudio, pickTime, frame }) => {
       const { releaseOld, progress, requests, pick, reanchor, remuxAt } = await beginForwardSeek({
         remux: true,
-        seekFirst,
+        pickTime,
         holdAudio,
       });
       progress(frame);
@@ -836,8 +842,12 @@ describe("seeking during a version switch or audio change", () => {
   );
 
   it.each([
-    { before: 54, after: 57, seekFirst: true },
-    { before: 36, after: null, seekFirst: true, localSeek: 30 },
+    { before: 54, after: 57, pickTime: "before adoption" },
+    { before: 36, after: null, pickTime: "before adoption", localSeek: 30 },
+    { before: 54, after: 57, pickTime: "after adoption" },
+    { before: 54, after: 57, pickTime: "after old reply" },
+    { before: 76, after: 78, pickTime: "after adoption" },
+    { before: 36, after: null, pickTime: "after adoption", localSeek: 30 },
     { before: 54, after: 57 },
     { before: 54, after: null },
     { before: null, after: 57 },
@@ -846,9 +856,9 @@ describe("seeking during a version switch or audio change", () => {
     { before: 76, after: 78 },
   ])(
     "uses direct playback after a refused version pick %j",
-    async ({ before, after, seekFirst, localSeek }) => {
+    async ({ before, after, pickTime, localSeek }) => {
       const { video, progress, requests, pick, secondPick, replacement } = await beginForwardSeek({
-        seekFirst,
+        pickTime,
       });
       await waitFor(() => expect(requests()).toHaveLength(1));
       expect(requests()[0]?.body).toMatchObject({
