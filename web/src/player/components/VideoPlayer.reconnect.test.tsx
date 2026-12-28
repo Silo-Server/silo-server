@@ -757,14 +757,16 @@ describe("seeking during a version switch or audio change", () => {
     },
   );
 
-  it.each([
-    { first: false, second: false },
-    { first: false, second: true },
-    { first: true, second: false },
-    { first: true, second: true },
-  ])(
-    "keeps the newest seek across two version picks (accepted $first, $second)",
-    async ({ first, second }) => {
+  it.each(
+    ["before", "after"].flatMap((order) => [
+      { order, first: false, second: false },
+      { order, first: false, second: true },
+      { order, first: true, second: false },
+      { order, first: true, second: true },
+    ]),
+  )(
+    "keeps the newest seek $order the second of two version picks (accepted $first, $second)",
+    async ({ order, first, second }) => {
       const { adopt, requests, pick, secondPick, reanchor, remuxAt } = await beginSwitch({
         remux: true,
         holdAudio: false,
@@ -772,8 +774,13 @@ describe("seeking during a version switch or audio change", () => {
       await act(async () => controls.current!.onSeek(75));
       await adopt();
       await waitFor(() => expect(requests()).toHaveLength(1));
+      const seek = () =>
+        act(() => {
+          void controls.current!.onSeek(90);
+        });
+      if (order === "before") seek();
       act(() => controls.current!.onQualitySelect("1080p-medium"));
-      await act(async () => controls.current!.onSeek(90));
+      if (order === "after") seek();
       await act(async () => pick.release(first ? remuxAt(75) : jsonResponse({}, 409)));
       await waitFor(() => expect(requests()).toHaveLength(2));
       expect(requests().map(({ body }) => body)).toMatchObject([
@@ -792,6 +799,55 @@ describe("seeking during a version switch or audio change", () => {
       await waitFor(() => expect(sessionRef.current?.replanning).toBe(false));
       expect(sessionRef.current?.plan?.timeline.source_start_seconds).toBe(90);
       expect(requests()).toHaveLength(second ? 2 : 3);
+    },
+  );
+
+  it.each([
+    { before: 54, after: 57 },
+    { before: 54, after: null },
+    { before: null, after: 57 },
+    { before: null, after: 50 },
+    { before: 50, after: null },
+    { before: 76, after: 78 },
+  ])(
+    "uses direct playback after a refused version pick (before $before, after $after)",
+    async ({ before, after }) => {
+      const { adopt, video, progress, requests, pick, secondPick, replacement } = await beginSwitch(
+        { holdAudio: false },
+      );
+      await act(async () => controls.current!.onSeek(75));
+      await adopt();
+      await waitFor(() => expect(requests()).toHaveLength(1));
+      expect(requests()[0]?.body.position_seconds).toBe(75);
+      if (before !== null) progress(before);
+      await act(async () => pick.release(jsonResponse({}, 409)));
+      await waitFor(() => expect(sessionRef.current?.replanning).toBe(false));
+      if (before === null && after !== null) progress(after);
+      else if (after !== null) {
+        video.currentTime = after;
+        showFrame(video);
+      }
+      const position = video.currentTime;
+      expect(position).toBe(after ?? before);
+      act(() => controls.current!.onQualitySelect("1080p-medium"));
+      await waitFor(() => expect(requests()).toHaveLength(2));
+      expect(requests()[1]?.body).toMatchObject({
+        operation: "quality_change",
+        quality_preference: "1080p-medium",
+        position_seconds: position,
+      });
+      const timeline = {
+        ...replacement.timeline,
+        source_start_seconds: position,
+        player_start_seconds: position,
+      };
+      const plan = { ...replacement, plan_id: "next", timeline };
+      await act(async () => secondPick.release(jsonResponse(playable("session-2", plan))));
+      await waitFor(() => expect(sessionRef.current?.plan?.plan_id).toBe("next"));
+      video.currentTime = 0;
+      fireEvent.loadedMetadata(video);
+      expect(video.currentTime).toBe(position);
+      expect(requests()).toHaveLength(2);
     },
   );
 

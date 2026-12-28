@@ -1891,6 +1891,15 @@ export function usePlaybackSession(
           (isPendingOutputChange && !hasQueuedFailureRecovery && !hasQueuedUserIntent) ||
           (options.operation === "seek_reanchor" && !hasQueuedFailureRecovery);
         if (shouldQueue) {
+          // The seek can arrive first. Replacing its queued request with a
+          // quality change must preserve the same retry as folding it in.
+          if (
+            queuedOperation === "seek_reanchor" &&
+            options.operation === "quality_change" &&
+            replanPositionRef.current?.excludedRevision !== undefined
+          ) {
+            replanPositionRef.current.retryOnQualityRefusal = true;
+          }
           // The in-flight replan can belong to the previous session. Count
           // this request on its own load sequence while it waits, so a tier
           // change cannot displace a pick when the replacement start lands.
@@ -2236,15 +2245,16 @@ export function usePlaybackSession(
           const startedAtTarget =
             seek.excludedRevision !== planRevisionRef.current &&
             resolvePendingSeekTime(start, target).pendingSeekTime === null;
-          if (
-            !adoptedPlan &&
-            options.operation === "quality_change" &&
-            !sessionEndedRef.current &&
-            !plan.timeline.can_seek_anywhere &&
-            !startedAtTarget
-          ) {
-            seek.excludedRevision = planRevisionRef.current;
-            void issueReplanRef.current({ operation: "seek_reanchor", positionSeconds: target });
+          if (!adoptedPlan && options.operation === "quality_change" && !sessionEndedRef.current) {
+            if (plan.timeline.can_seek_anywhere) {
+              // Return control to the element. An immediate tier change
+              // still needs the seek if no direct frame has arrived.
+              replanPositionRef.current = null;
+              playbackPositionRef.current = lastFramePositionRef.current ?? target;
+            } else if (!startedAtTarget) {
+              seek.excludedRevision = planRevisionRef.current;
+              void issueReplanRef.current({ operation: "seek_reanchor", positionSeconds: target });
+            }
           }
         }
         // Last: a queued replan dispatched just above has already counted
@@ -3045,7 +3055,11 @@ export function usePlaybackSession(
       }
       // The replacement can start before a pending server seek. Playback
       // from there cannot advance the saved position until it reaches it.
-      if (owner?.excludedRevision !== undefined && seconds < playbackPositionRef.current) return;
+      if (owner?.excludedRevision !== undefined && seconds < playbackPositionRef.current) {
+        // Keep the direct stream's actual clock in case the pick fails.
+        if (planRef.current?.timeline.can_seek_anywhere) lastFramePositionRef.current = seconds;
+        return;
+      }
       // The first decoded frame may be slightly off the plan's anchor.
       // Use the player's seek tolerance until the clock has left startup.
       const start = planRef.current?.timeline.source_start_seconds ?? 0;
