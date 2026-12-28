@@ -27,7 +27,7 @@ type FormError =
   | { kind: "locked"; until: number | null };
 
 /** The stage a request's status puts the page in. */
-function stageOf(status: string): Stage {
+function stageOf(status: PinRequestSummary["status"]): Stage {
   switch (status) {
     case "pending":
       return "form";
@@ -147,7 +147,7 @@ function PinForm({
   onSettled,
 }: {
   code: string;
-  serverId: string;
+  serverId: string | undefined;
   focusOnMount: boolean;
   onSettled: (stage: Stage) => void;
 }) {

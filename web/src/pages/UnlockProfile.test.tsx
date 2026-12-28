@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, cleanup, fireEvent, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { setAccessToken, setRefreshToken } from "@/api/client";
 import { bodiesSentTo, json, openLink, renderRoutes } from "./authPage.test-support";
@@ -74,7 +74,7 @@ it("unlocks the TV with the PIN and keeps the code out of every URL", async () =
 
   fireEvent.click(unlockButton());
   const done = await screen.findByText("Done. You can put your phone away.");
-  expect(document.activeElement).toBe(done);
+  await waitFor(() => expect(document.activeElement).toBe(done));
   expect(lookups()).toEqual([{ code: CODE }]);
   expect(checks()).toEqual([{ code: CODE, pin: "123456" }]);
   expect(window.location.href).not.toContain(CODE);
@@ -105,7 +105,7 @@ it("clears and focuses the field after a wrong PIN, and drops the error on typin
   expect((await screen.findByRole("alert")).textContent).toBe("Incorrect PIN");
   const field = await pinField();
   expect(field.value).toBe("");
-  expect(document.activeElement).toBe(field);
+  await waitFor(() => expect(document.activeElement).toBe(field));
   fireEvent.change(field, { target: { value: "2" } });
   expect(screen.queryByRole("alert")).toBeNull();
 });
@@ -146,7 +146,7 @@ it.each([
   mount();
   if (where === "at the check") await enter("1234");
   const message = await screen.findByText(ENDED);
-  expect(document.activeElement).toBe(message);
+  await waitFor(() => expect(document.activeElement).toBe(message));
   expect(screen.queryByLabelText("PIN")).toBeNull();
 });
 
@@ -171,7 +171,7 @@ it("looks the code up again after a failed load", async () => {
   lookup = async () => json(summary);
   fireEvent.click(screen.getByRole("button", { name: "Try again" }));
   const field = await pinField();
-  expect(document.activeElement).toBe(field);
+  await waitFor(() => expect(document.activeElement).toBe(field));
 });
 
 it("asks for a scan when opened without a code, and sends nothing", async () => {
