@@ -17,8 +17,10 @@ import (
 // An Audiobookshelf sign-in made before tokens recorded their login session
 // stays signed in, under a listed login session of its own that covers all
 // its tokens; the old session, which ended nothing, goes. A sign-in that is
-// already over gets none, and other apps' sessions stay as they were. It takes
-// several seconds because it migrates a database of its own.
+// already over gets none, and other apps' sessions stay as they were, also
+// one that reports the same device name. Running the migration again, as goose
+// does when recording it failed, changes nothing. It takes several seconds
+// because it migrates a database of its own.
 func TestABSSessionsAuthSessionMigrationDB(t *testing.T) {
 	const before, after = 20261227083827, 20261228202904
 	dsn := os.Getenv("SILO_TEST_DATABASE_URL")
@@ -62,6 +64,8 @@ func TestABSSessionsAuthSessionMigrationDB(t *testing.T) {
 		INSERT INTO users (id, username, email, password_hash, role) VALUES (1, 'reader', 'reader@example.test', 'x', 'user');
 		INSERT INTO auth_sessions (id, user_id, device_name, expires_at) VALUES
 			('old', 1, 'abs-compat', now() + interval '1 day'), ('web', 1, 'Firefox', now() + interval '1 day');
+		INSERT INTO auth_sessions (id, user_id, device_name, ip_address, expires_at) VALUES
+			('namesake', 1, 'abs-compat', '192.0.2.1', now() + interval '1 day');
 		INSERT INTO abs_sessions (user_id, token_hash, device_id, token_type, family_id, created_at, expires_at, revoked_at) VALUES
 			(1, 'family-first', 'd', 'refresh', 'fam', now() - interval '9 days', now() + interval '21 days', now()),
 			(1, 'family-access', 'd', 'access', 'fam', now() - interval '1 day', now() + interval '1 hour', NULL),
@@ -72,8 +76,13 @@ func TestABSSessionsAuthSessionMigrationDB(t *testing.T) {
 			(1, 'expired', 'd', 'refresh', 'late', now() - interval '40 days', now() - interval '10 days', NULL)`); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := provider.UpTo(ctx, after); err != nil {
-		t.Fatal(err)
+	for range 2 {
+		if _, err := provider.UpTo(ctx, after); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := pool.Exec(ctx, `DELETE FROM goose_db_version WHERE version_id = $1`, after); err != nil {
+			t.Fatal(err)
+		}
 	}
 
 	link := map[string]string{}
@@ -106,7 +115,7 @@ func TestABSSessionsAuthSessionMigrationDB(t *testing.T) {
 	for _, id := range live {
 		got[id] = true
 	}
-	if len(live) != 3 || !got["web"] || !got[family] || !got[legacy] {
-		t.Errorf("live login sessions = %v, want web, %s and %s", live, family, legacy)
+	if len(live) != 4 || !got["web"] || !got["namesake"] || !got[family] || !got[legacy] {
+		t.Errorf("live login sessions = %v, want web, namesake, %s and %s", live, family, legacy)
 	}
 }

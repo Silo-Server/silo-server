@@ -130,39 +130,69 @@ func TestABSSignInEndsWithItsLoginSessionDB(t *testing.T) {
 }
 
 // TestABSRotationOnOlderServerKeepsLoginSessionDB: a server that does not know
-// the link yet stores a rotated refresh token without it. The next refresh
-// here finds the session through the family, so ending it still ends the app;
-// a sign-in made there has no session to end and is not renewed.
+// the link yet stores a rotated token pair without it. The session is found
+// through the family, so ending it ends that pair, both before and after the
+// next refresh here; a sign-in made there has no session to end and is not
+// renewed.
 func TestABSRotationOnOlderServerKeepsLoginSessionDB(t *testing.T) {
 	pool, _, user := absTestAccount(t)
 	ctx := t.Context()
 	store := &ABSSessionStore{Pool: pool}
 	uid := strconv.Itoa(user.ID)
-	login := absLoginSession(t, pool, user.ID)
+	sessions := auth.NewSessionRepository(pool)
 	token := func(jti string) abs.ABSToken {
 		return abs.ABSToken{UserID: uid, Type: "refresh", JTI: jti, ExpiresAt: time.Now().Add(time.Hour)}
 	}
-	prefix := uuid.NewString()
-	first, older, next, foreign := prefix+"-first", prefix+"-older", prefix+"-next", prefix+"-foreign"
-	if err := store.IssueTokens(ctx, abs.TokenSource{LoginSessionID: login}, token(first)); err != nil {
-		t.Fatal(err)
+	// storeOlder stores an access and a refresh token as such a server does.
+	storeOlder := func(family, access, refresh string) {
+		t.Helper()
+		if _, err := pool.Exec(ctx, `INSERT INTO abs_sessions (user_id, token_hash, token_type, device_id, family_id)
+			VALUES ($1, $2, 'access', $2, $4), ($1, $3, 'refresh', $3, $4)`,
+			user.ID, absTokenHash(access), absTokenHash(refresh), family); err != nil {
+			t.Fatal(err)
+		}
 	}
-	if _, err := pool.Exec(ctx, `INSERT INTO abs_sessions (user_id, token_hash, token_type, device_id, family_id)
-		VALUES ($1, $2, 'refresh', $2, $3), ($1, $4, 'refresh', $4, $4)`,
-		user.ID, absTokenHash(older), first, absTokenHash(foreign)); err != nil {
-		t.Fatal(err)
+	revoked := func(jti string) bool {
+		t.Helper()
+		tok, err := store.GetTokenByJTI(ctx, jti)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return tok.RevokedAt != nil
 	}
+
+	for _, refreshedHere := range []bool{false, true} {
+		login, first := absLoginSession(t, pool, user.ID), uuid.NewString()
+		access, refresh := first+"-access", first+"-refresh"
+		if err := store.IssueTokens(ctx, abs.TokenSource{LoginSessionID: login}, token(first)); err != nil {
+			t.Fatal(err)
+		}
+		storeOlder(first, access, refresh)
+		if revoked(access) || revoked(refresh) {
+			t.Fatal("tokens rotated on an older server are refused while their session is live")
+		}
+		tokens := []string{access, refresh}
+		if refreshedHere {
+			next := first + "-next"
+			if err := store.IssueTokens(ctx, abs.TokenSource{JTI: refresh, Rotate: true}, token(next)); err != nil {
+				t.Fatalf("refresh after a rotation on an older server: %v", err)
+			}
+			tokens = []string{access, next}
+		}
+		if err := sessions.Revoke(ctx, login); err != nil {
+			t.Fatal(err)
+		}
+		for _, jti := range tokens {
+			if !revoked(jti) {
+				t.Errorf("refreshed here %v: token %s outlived its login session", refreshedHere, jti)
+			}
+		}
+	}
+
+	foreign := uuid.NewString()
+	storeOlder(foreign, foreign+"-access", foreign)
 	if err := store.IssueTokens(ctx, abs.TokenSource{JTI: foreign, Rotate: true}, token(foreign+"-next")); !errors.Is(err, abs.ErrNotFound) {
 		t.Errorf("renewing a sign-in without a login session: %v, want ErrNotFound", err)
-	}
-	if err := store.IssueTokens(ctx, abs.TokenSource{JTI: older, Rotate: true}, token(next)); err != nil {
-		t.Fatalf("refresh after a rotation on an older server: %v", err)
-	}
-	if err := auth.NewSessionRepository(pool).Revoke(ctx, login); err != nil {
-		t.Fatal(err)
-	}
-	if tok, err := store.GetTokenByJTI(ctx, next); err != nil || tok.RevokedAt == nil {
-		t.Errorf("token after its login session ended: %+v, %v; want revoked", tok, err)
 	}
 }
 

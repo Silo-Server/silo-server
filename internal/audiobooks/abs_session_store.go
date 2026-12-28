@@ -38,14 +38,25 @@ type ABSSessionStore struct {
 	touched   *cache.TTLCache[struct{}]
 }
 
+// absLoginIDSQL is the login session of the abs_sessions row aliased alias.
+// During a rolling upgrade a server older than the link stores a rotated
+// token without it but in its sign-in's family, whose other rows name the
+// session; only such a row costs the second lookup. NULL when a sign-in was
+// made on such a server, so nothing recorded its session.
+func absLoginIDSQL(alias string) string {
+	return `COALESCE(` + alias + `.auth_session_id, (SELECT f.auth_session_id FROM abs_sessions f
+		WHERE f.user_id = ` + alias + `.user_id AND f.profile_id = ` + alias + `.profile_id
+		  AND f.family_id = ` + alias + `.family_id AND f.auth_session_id IS NOT NULL LIMIT 1))`
+}
+
 // absLoginLiveSQL is the condition that the login session of the abs_sessions
 // row aliased alias is live: auth.SessionRepository.IsValid's predicate. A
-// session row that is gone is not live. A row that records none, stored by a
-// server older than the link, passes: it lasts until it expires, because
-// IssueTokens refuses to renew it.
+// session row that is gone is not live. A row with no known login session
+// passes: it lasts until it expires, because IssueTokens refuses to renew it.
 func absLoginLiveSQL(alias string) string {
-	return `(` + alias + `.auth_session_id IS NULL OR EXISTS (SELECT 1 FROM auth_sessions login
-		WHERE login.id = ` + alias + `.auth_session_id AND login.user_id = ` + alias + `.user_id
+	id := absLoginIDSQL(alias)
+	return `(` + id + ` IS NULL OR EXISTS (SELECT 1 FROM auth_sessions login
+		WHERE login.id = ` + id + ` AND login.user_id = ` + alias + `.user_id
 		  AND login.revoked_at IS NULL AND login.expires_at > now()))`
 }
 
@@ -178,10 +189,8 @@ func rotatedTo(tokens []abs.ABSToken) string {
 // sibling tokens issued in the same transaction (matching created_at) so
 // ending the rotated sign-in revokes the pre-upgrade access token as well.
 //
-// A token with no login session was stored by a server older than the link,
-// during a rolling upgrade. A rotation there kept the family, so the family's
-// other rows still name the session; a sign-in there has none and must be
-// repeated.
+// A token with no known login session (absLoginIDSQL) is not renewed: its
+// sign-in must be repeated.
 func tokenSourceLive(ctx context.Context, tx pgx.Tx, uid int, from abs.TokenSource, successor, fallbackFamily string) (familyID, loginSessionID string, live bool, err error) {
 	switch {
 	case from.JTI != "":
@@ -191,24 +200,15 @@ func tokenSourceLive(ctx context.Context, tx pgx.Tx, uid int, from abs.TokenSour
 		)
 		hash := absTokenHash(from.JTI)
 		err = tx.QueryRow(ctx, `
-			SELECT profile_id, created_at, COALESCE(family_id, ''), COALESCE(auth_session_id, '')
-			FROM abs_sessions
-			WHERE token_hash = $1 AND user_id = $2 AND revoked_at IS NULL
-			FOR UPDATE`, hash, uid).Scan(&profileID, &createdAt, &familyID, &loginSessionID)
+			SELECT a.profile_id, a.created_at, COALESCE(a.family_id, ''), COALESCE(`+absLoginIDSQL("a")+`, '')
+			FROM abs_sessions a
+			WHERE a.token_hash = $1 AND a.user_id = $2 AND a.revoked_at IS NULL
+			FOR UPDATE OF a`, hash, uid).Scan(&profileID, &createdAt, &familyID, &loginSessionID)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return "", "", false, nil
 		}
 		if err != nil {
 			return "", "", false, fmt.Errorf("abs_session_store: check token source: %w", err)
-		}
-		if loginSessionID == "" && familyID != "" {
-			err = tx.QueryRow(ctx, `
-				SELECT auth_session_id FROM abs_sessions
-				WHERE user_id = $1 AND profile_id = $2 AND family_id = $3 AND auth_session_id IS NOT NULL
-				LIMIT 1`, uid, profileID, familyID).Scan(&loginSessionID)
-			if err != nil && !errors.Is(err, pgx.ErrNoRows) {
-				return "", "", false, fmt.Errorf("abs_session_store: find the family's login session: %w", err)
-			}
 		}
 		if loginSessionID == "" {
 			return "", "", false, nil
