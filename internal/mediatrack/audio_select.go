@@ -41,14 +41,14 @@ func ResolveAudioLanguage(preference string, original func() string) (language s
 	if preference != "" && !IsOriginalLanguagePreference(preference) {
 		return preference, false
 	}
-	return itemOriginalLanguage(original()), true
+	return ItemOriginalLanguage(original()), true
 }
 
-// itemOriginalLanguage turns an item's stored original_language into a tag
-// audio tracks can match. TMDB spells Cantonese "cn", which is no ISO 639
-// code; files tag it yue. Its "xx" (no spoken language), like "und" and
-// "zxx", names no language a track could match.
-func itemOriginalLanguage(value string) string {
+// ItemOriginalLanguage turns an item's stored original_language into a tag
+// audio and subtitle tracks can match. TMDB spells Cantonese "cn", which is no
+// ISO 639 code; files tag it yue. Its "xx" (no spoken language), like "und"
+// and "zxx", names no language a track could match.
+func ItemOriginalLanguage(value string) string {
 	value = strings.TrimSpace(value)
 	switch strings.ToLower(value) {
 	case "cn":

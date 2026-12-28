@@ -35,6 +35,7 @@ import {
   useRevokeAdminDownloads,
 } from "@/hooks/queries/admin/downloadStorage";
 import { useT, type Translate } from "@/i18n";
+import { episodeOwnTitle } from "@/lib/episodeCardLabels";
 import { formatRelativeTime } from "@/lib/date";
 import { cn } from "@/lib/utils";
 import { CHECKBOX, LoadMoreButton, SearchField } from "./controls";
@@ -361,7 +362,7 @@ function DeviceEntries({
                 <div className="truncate font-medium">{title}</div>
                 <div className="text-muted-foreground text-xs">
                   {[
-                    row.episode?.title,
+                    episodeOwnTitle(row.episode?.episode_number, row.episode?.title),
                     qualityLabel(t, row.effective_quality),
                     row.location_name &&
                       t("web.admin.downloads.deviceCopies.preparedOn", {

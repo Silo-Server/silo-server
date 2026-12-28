@@ -289,12 +289,19 @@ type MetadataAIConfig struct {
 	OnView string
 }
 
+// WatchCompanionConfig holds the Watch Companion's server switch.
+type WatchCompanionConfig struct {
+	// Enabled offers the Watch Companion to viewers. Sending subtitle text to
+	// the AI provider also needs the library's own opt-in.
+	Enabled bool
+}
+
 // DownloadConfig holds server-wide download policy settings.
 type DownloadConfig struct {
 	Enabled              bool
 	ServerBandwidthBPS   int64         // server-wide bytes/sec cap (0 = unlimited)
 	UserBandwidthBPS     int64         // per-user bytes/sec across all their downloads (0 = unlimited)
-	MaxConcurrentPerUser int           // max downloads per user being prepared, or queued or transferring at account level (0 = unlimited)
+	MaxConcurrentPerUser int           // max downloads per user being prepared, queued at account level, or sent (0 = unlimited)
 	MaxPerPeriod         int           // max downloads per user per period (0 = unlimited)
 	PeriodDuration       time.Duration // rolling window for MaxPerPeriod
 
@@ -386,6 +393,7 @@ type Config struct {
 	AI                   AIConfig
 	SubtitleAI           SubtitleAIConfig
 	MetadataAI           MetadataAIConfig
+	WatchCompanion       WatchCompanionConfig
 	Download             DownloadConfig
 	Policy               PolicyConfig
 	ClientIP             ClientIPConfig

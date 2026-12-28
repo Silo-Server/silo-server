@@ -438,6 +438,9 @@ func (s *PersonRefreshService) enqueuePersonPhoto(ctx context.Context, person mo
 		ProviderContentID: contentID,
 		ContentType:       "people",
 		ImageType:         ImageCacheImageProfile,
+		// Reconciliation can reset a missing photo to its original URL
+		// while the job for that source still reads succeeded.
+		RequeueSucceeded: !isCachedImagePath(person.PhotoPath),
 	}); err != nil {
 		slog.WarnContext(ctx, "person refresh: failed to enqueue photo cache job", "component", "metadata",
 			"person_id", person.ID,

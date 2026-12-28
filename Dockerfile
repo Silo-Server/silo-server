@@ -153,7 +153,8 @@ RUN echo "Packages as of ${DEPS_DATE:-this build}" && \
       libopus0 libshaderc1 libsvtav1enc2 libtheora0 libva2 libva-drm2 \
       libvorbis0a libvorbisenc2 libvpx9 libvulkan1 libwebp7 libwebpmux3 \
       libx264-164 libx265-215 libxml2 libzimg2 libzvbi0t64 \
-      ocl-icd-libopencl1 mesa-va-drivers mesa-vulkan-drivers && \
+      ocl-icd-libopencl1 mesa-va-drivers mesa-vulkan-drivers \
+      tesseract-ocr tesseract-ocr-eng && \
     if [ "${TARGETARCH}" = "amd64" ]; then \
       apt-get install -y --no-install-recommends libvpl2; \
     fi && \
@@ -235,6 +236,8 @@ RUN if [ "${TARGETARCH}" = "amd64" ]; then \
       cd / && \
       rm -rf "${runtime_dir}" /var/lib/apt/lists/*; \
     fi
+# Let oneVPL find the legacy Intel runtime shipped with silo-ffmpeg.
+ENV ONEVPL_SEARCH_PATH=/opt/silo-ffmpeg/lib
 RUN mkdir -p /tmp/silo-transcode /var/lib/silo/artwork /var/lib/silo/compat/jellyfin-web
 COPY --from=jellyfin_web_node /usr/local/bin/node /usr/local/bin/node
 COPY --from=jellyfin_web_node /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/npm

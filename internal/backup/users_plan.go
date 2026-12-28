@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -427,6 +428,27 @@ func (u *userPlanner) planNew(ctx context.Context, plan *accountPlan) error {
 	for _, w := range access.WiderThan(here, limit) {
 		acct.PolicyDifferences = append(acct.PolicyDifferences, PolicyDifference{Field: w.Field, Backup: w.Limit, Here: w.Policy})
 	}
+	// Live TV access is the group's allowances here, not a column of it: a
+	// group that allows what the account did not reach in the backup is
+	// wider, as for libraries. A new account holds no allowance of its own.
+	tvHere, err := tvGroupTargets(ctx, u.q, plan.groupID, a.Role)
+	if err != nil {
+		return err
+	}
+	tvLimit := a.LiveTVTargets
+	switch {
+	case tvLimit == nil:
+		// A restore set from before allowances: every account reached
+		// every channel.
+		tvLimit = []string{tvReachAll}
+	case !u.sameServer && !slices.Contains(tvLimit, tvReachAll):
+		// Another server's targets name its sources and collections, not
+		// these, even where an id is the same: none counts here.
+		tvLimit = []string{}
+	}
+	if tvTargetsWider(tvHere, tvLimit) {
+		acct.PolicyDifferences = append(acct.PolicyDifferences, PolicyDifference{Field: "live_tv_access", Backup: tvTargetsText(tvLimit), Here: tvTargetsText(tvHere)})
+	}
 	plan.effective, plan.profileLimit = here, here.MaxProfiles
 	if len(acct.PolicyDifferences) > 0 {
 		fields := make([]string, len(acct.PolicyDifferences))
@@ -447,6 +469,21 @@ func (u *userPlanner) planNew(ctx context.Context, plan *accountPlan) error {
 		plan.item.Message = "Creates the account with no access group, with its password from the backup."
 	}
 	return nil
+}
+
+// tvTargetsText says what a Live TV reach of target keys allows, for a
+// policy difference.
+func tvTargetsText(targets []string) string {
+	switch {
+	case slices.Contains(targets, tvReachAll):
+		return "every channel"
+	case len(targets) == 0:
+		return "no channel"
+	case len(targets) == 1:
+		return "1 allowance"
+	default:
+		return fmt.Sprintf("%d allowances", len(targets))
+	}
 }
 
 // checkPrimaryRoom leaves the account out when it has no primary profile

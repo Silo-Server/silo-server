@@ -893,12 +893,13 @@ func (p *ImageCacheProcessor) DrainUntilIdle(ctx context.Context, workerID strin
 	return p.runUntilIdle(ctx, workerID, claimLimit, concurrency, maxRuntime, false, reportProgress)
 }
 
-// imageCacheSucceededRetention is how long a drain keeps finished jobs.
+// imageCacheSucceededRetention is how long a drain waits before checking
+// whether a finished job still identifies the source of a stored image.
 const imageCacheSucceededRetention = 30 * 24 * time.Hour
 
 // HasDrainWork reports whether DrainUntilIdle has anything to do: the refused
 // artwork replay or, while caching is on, a due job, a lease to recover or
-// finished jobs to delete.
+// finished jobs to check.
 func (p *ImageCacheProcessor) HasDrainWork(ctx context.Context) (bool, error) {
 	if _, ok := p.jobs.(localArtworkReplayer); ok && !p.localReplayDone.Load() {
 		return true, nil
