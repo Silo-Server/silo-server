@@ -77,7 +77,7 @@ type CatalogItem struct {
 	MachineTranslatedFields    []string         `json:"machine_translated_fields,omitempty" enum:"overview,tagline" doc:"Localized fields whose text was machine-translated by AI rather than supplied by a metadata provider or a person; absent when none were. Set only on item details, the cards built from them (shuffles, the Watch Together picker), and Home and library section cards. A card shows no tagline, so a card's overview label depends on overview alone."`
 	WorkID                     string           `json:"work_id,omitempty" doc:"The book that an audiobook or ebook is an edition of"`
 	Book                       *CatalogItemBook `json:"book,omitempty" doc:"On a book's card: its formats and the edition its play button opens. Absent for other types, and when the listing does not describe books"`
-	Authors                    []string         `json:"authors,omitempty" maxItems:"3" doc:"On the card of a book, audiobook or ebook in a catalog browse listing: up to three author names in credit order, the names the book's detail page lists under authors. Absent for other types, on other listings, and when the book credits no author" example:"[\"Frank Herbert\"]"`
+	Authors                    []string         `json:"authors,omitempty" maxItems:"3" doc:"On the card of a book, audiobook or ebook in a catalog browse listing or on the home of a books library: up to three author names in credit order, the names the book's detail page lists under authors. Absent for other types, on other listings, and when the book credits no author" example:"[\"Frank Herbert\"]"`
 	// An episode card's parent artwork, so a client can draw a hero from the
 	// series backdrop without fetching the episode's detail. There is no
 	// season backdrop member; Continue Watching and Next Up rows carry it as
@@ -232,7 +232,7 @@ func catalogItemOfSection(v handlers.SectionItemView, sel ratingsources.Selectio
 		SeasonPosterURL: v.ParentArtwork.SeasonPosterURL, SeasonPosterThumbhash: v.ParentArtwork.SeasonPosterThumbhash,
 		OverlaySummary: catalogOverlayOf(v.OverlaySummary), Availability: catalogAvailabilityOf(v.Availability), Badges: v.Badges, ItemSource: v.ItemSource, UserState: catalogUserStateOf(v.UserState),
 		PendingTranslationLanguage: v.PendingTranslationLanguage, MachineTranslatedFields: v.MachineTranslatedFields,
-		WorkID: v.WorkID, Book: catalogItemBookOf(v.Book),
+		WorkID: v.WorkID, Book: catalogItemBookOf(v.Book), Authors: v.Authors,
 	}
 	if e := v.UpcomingEvent; e != nil {
 		item.UpcomingEvent = &CatalogItemUpcomingEvent{Type: e.Type, AirDate: e.AirDate, AirTime: e.AirTime, EpisodeTitle: e.EpisodeTitle,

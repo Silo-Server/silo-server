@@ -662,6 +662,7 @@ func registerAll(reg *Registry) {
 	registerLibraryMonitoring(reg)
 	registerLibraryJobs(reg)
 	registerLibraryViews(reg)
+	registerLibraryBooksHome(reg)
 	registerPersonalCollections(reg)
 	registerAdminProfileCollections(reg)
 	registerAdminCollections(reg)

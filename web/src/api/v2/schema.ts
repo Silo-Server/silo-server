@@ -13625,6 +13625,23 @@ export interface paths {
     patch: operations["updateLibraryPlaybackPreference"];
     trace?: never;
   };
+  "/api/v2/library/{id}/books-home": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** The home page of a books library for the acting profile: what they are reading and listening to, their place in each series, their watchlist, and what they finished this year. Only a library of type books has one. */
+    get: operations["getLibraryBooksHome"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v2/library/{id}/collections": {
     parameters: {
       query?: never;
@@ -36605,6 +36622,98 @@ export interface components {
       /** @example Sherlock Holmes */
       name: string;
     };
+    BooksHome: {
+      /** @description The series of the first book in in_progress. Absent when it is in none, or the viewer sees no other book of the series */
+      current_series?: components["schemas"]["BooksHomeSeries"];
+      finished: components["schemas"]["BooksHomeFinished"];
+      /** @description The audiobooks and ebooks the profile has started, the last one used first, at most 40; empty, never null. As on Continue Listening and Continue Reading, a card is an edition with the title and cover of its book, which work_id names, and a book has one card: that of the format used last. Dismissed cards are left out, and so are the cards of a Continue row that the library's layout does not have */
+      in_progress: components["schemas"]["CatalogItem"][];
+      /** @description Series to start, sent only while in_progress and next_in_series are both empty: at least three books, of which the profile started none. Empty, never null */
+      new_series: components["schemas"]["BooksHomeSeries"][];
+      /** @description The series in which the profile finished a book and has a later one waiting, the last finished one first, at most 10; empty, never null. A series with a book in in_progress is left out. Empty when the library's layout has no next_in_series section */
+      next_in_series: components["schemas"]["BooksHomeSeries"][];
+      /** @description One book to begin with. Present only while in_progress is empty and the library has a book to show */
+      suggested?: components["schemas"]["BooksHomeSuggestion"];
+      /** @description Up to 20 books of the library on the profile's watchlist; empty, never null */
+      watchlist: components["schemas"]["CatalogItem"][];
+    };
+    BooksHomeFinished: {
+      /**
+       * Format: int64
+       * @description How many books the profile finished in that year, once each
+       * @example 14
+       */
+      count: number;
+      /** @description The last 20 of them, the last finished one first; empty, never null */
+      items: components["schemas"]["CatalogItem"][];
+      /**
+       * Format: int64
+       * @example 2026
+       */
+      year: number;
+    };
+    BooksHomeSeries: {
+      /**
+       * @description The authors of the book next_content_id names; empty, never null
+       * @example [
+       *       "Arthur Conan Doyle"
+       *     ]
+       */
+      authors: string[];
+      /**
+       * Format: int64
+       * @description How many of its books the viewer can see in the library. How many books the series has in all is not known
+       * @example 9
+       */
+      book_count: number;
+      /** @description In the order of the series: up to three books finished last in it, then the one next_content_id names, then up to 19 later ones that are not finished */
+      books: components["schemas"]["BooksHomeSeriesBook"][];
+      /**
+       * Format: int64
+       * @description How many of its books the profile has finished
+       * @example 3
+       */
+      finished_count: number;
+      /**
+       * @description The series goes on after the last of books
+       * @example false
+       */
+      has_more: boolean;
+      /**
+       * @description The whole numbers between two of those books that none of them has: books that are not in the library, as far as the viewer can see. A gap of more than ten numbers is left out, since such a series is numbered in another way, by year for instance. Empty, never null
+       * @example [
+       *       4
+       *     ]
+       */
+      missing_positions: number[];
+      /** @example Sherlock Holmes */
+      name: string;
+      /** @description The book to go on with, which is in books: the one in progress, the first that waits after the last finished one, or the first of a new series */
+      next_content_id: string;
+    };
+    BooksHomeSeriesBook: {
+      /**
+       * @description The profile finished it in any edition
+       * @example false
+       */
+      finished: boolean;
+      item: components["schemas"]["CatalogItem"];
+      /**
+       * Format: double
+       * @description Its place in the series, which can lie between two books. Several books can share one
+       * @example 4
+       */
+      position: number;
+    };
+    BooksHomeSuggestion: {
+      item: components["schemas"]["CatalogItem"];
+      /**
+       * @description Where it is from: watchlist is the profile's watchlist, and recently_added the library's newest book, when the watchlist has none
+       * @example watchlist
+       * @enum {string}
+       */
+      reason: "watchlist" | "recently_added";
+    };
     BrandingCapabilitiesOutputBody: {
       /** @description Whether the current principal may use the capability */
       allowed?: boolean;
@@ -36994,7 +37103,7 @@ export interface components {
        */
       air_date?: string;
       /**
-       * @description On the card of a book, audiobook or ebook in a catalog browse listing: up to three author names in credit order, the names the book's detail page lists under authors. Absent for other types, on other listings, and when the book credits no author
+       * @description On the card of a book, audiobook or ebook in a catalog browse listing or on the home of a books library: up to three author names in credit order, the names the book's detail page lists under authors. Absent for other types, on other listings, and when the book credits no author
        * @example [
        *       "Frank Herbert"
        *     ]
@@ -37279,7 +37388,7 @@ export interface components {
       air_timezone?: string;
       audiobook?: components["schemas"]["AudiobookDetailExtension"];
       /**
-       * @description On the card of a book, audiobook or ebook in a catalog browse listing: up to three author names in credit order, the names the book's detail page lists under authors. Absent for other types, on other listings, and when the book credits no author
+       * @description On the card of a book, audiobook or ebook in a catalog browse listing or on the home of a books library: up to three author names in credit order, the names the book's detail page lists under authors. Absent for other types, on other listings, and when the book credits no author
        * @example [
        *       "Frank Herbert"
        *     ]
@@ -41445,7 +41554,7 @@ export interface components {
        */
       air_date?: string;
       /**
-       * @description On the card of a book, audiobook or ebook in a catalog browse listing: up to three author names in credit order, the names the book's detail page lists under authors. Absent for other types, on other listings, and when the book credits no author
+       * @description On the card of a book, audiobook or ebook in a catalog browse listing or on the home of a books library: up to three author names in credit order, the names the book's detail page lists under authors. Absent for other types, on other listings, and when the book credits no author
        * @example [
        *       "Frank Herbert"
        *     ]
@@ -41974,6 +42083,11 @@ export interface components {
     HomeCapabilities: {
       /** @description Whether the current principal may use the capability */
       allowed: boolean;
+      /**
+       * @description The server has getLibraryBooksHome, the home page of a books library. Absent when the home sections service is not configured, and on a server without it
+       * @example true
+       */
+      books_home?: boolean;
       /**
        * @description Sections may be rows of collections (section_type collection_posters): such a section answers its cards in collections instead of items, and the section recipe gallery offers the collection_posters recipe. A client that does not show collections leaves the row out, as it leaves out any section with no items. Absent when the home sections service is not configured, and on a server that predates rows of collections
        * @example true
@@ -54040,7 +54154,7 @@ export interface components {
        */
       air_date?: string;
       /**
-       * @description On the card of a book, audiobook or ebook in a catalog browse listing: up to three author names in credit order, the names the book's detail page lists under authors. Absent for other types, on other listings, and when the book credits no author
+       * @description On the card of a book, audiobook or ebook in a catalog browse listing or on the home of a books library: up to three author names in credit order, the names the book's detail page lists under authors. Absent for other types, on other listings, and when the book credits no author
        * @example [
        *       "Frank Herbert"
        *     ]
@@ -54290,7 +54404,7 @@ export interface components {
        */
       air_date?: string;
       /**
-       * @description On the card of a book, audiobook or ebook in a catalog browse listing: up to three author names in credit order, the names the book's detail page lists under authors. Absent for other types, on other listings, and when the book credits no author
+       * @description On the card of a book, audiobook or ebook in a catalog browse listing or on the home of a books library: up to three author names in credit order, the names the book's detail page lists under authors. Absent for other types, on other listings, and when the book credits no author
        * @example [
        *       "Frank Herbert"
        *     ]
@@ -176634,6 +176748,132 @@ export interface operations {
       };
       /** @description Unsupported Media Type */
       415: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  getLibraryBooksHome: {
+    parameters: {
+      query?: {
+        /** @description Width in device pixels the client draws backdrop_url and backdrop_urls at. Overrides image_size for backdrops */
+        backdrop_width?: number;
+        /** @description Artwork size for every image in the response; absent picks each surface's default */
+        image_size?: "small" | "medium" | "large" | "original";
+        /** @description Width in device pixels the client draws logo_url at. Overrides image_size for logos */
+        logo_width?: number;
+        /** @description Width in device pixels the client draws a cast or crew photo_url at. Overrides image_size for headshots */
+        photo_width?: number;
+        /** @description Width in device pixels the client draws poster_url at. Overrides image_size for posters: the narrowest cached size at least this wide, else the original */
+        poster_width?: number;
+        /** @description Width in device pixels the client draws an episode's or a local extra's still_url at. Overrides image_size for those stills */
+        still_width?: number;
+        /** @description The viewer's IANA time zone, which decides when the year of finished begins */
+        tz?: string;
+      };
+      header: {
+        /** @description The household profile acting for this request; it must belong to the authenticated account. */
+        "X-Profile-Id": string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+        /** @description The caller's client family: tv, mobile, tablet, desktop or web. Only web receives a featured section an administrator limited to the web app (an admin section's web_only). For any other value, or none, layouts and lists leave that section out and reading it alone answers 404 */
+        "X-Silo-Client-Family"?: string;
+      };
+      path: {
+        /** @description Library identifier */
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["BooksHome"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
         headers: {
           [name: string]: unknown;
         };

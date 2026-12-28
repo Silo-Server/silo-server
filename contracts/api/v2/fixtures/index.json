@@ -10243,7 +10243,7 @@
       "response_headers": {
         "Cache-Control": "private, no-cache",
         "Content-Type": "application/json",
-        "ETag": "W/\"e77118ae6a2649ae25baba0f650bd324b8bc731fa5e8775ff165ade34686e8d8\""
+        "ETag": "W/\"c2cb853c9fd7e57e2f6b1c577034a650d96339c3dd76001568d082878d7d0e2f\""
       },
       "response_media_type": "application/json",
       "schema": "#/components/schemas/HomeCapabilities",
@@ -10518,6 +10518,48 @@
       "response_media_type": "application/json",
       "schema": "#/components/schemas/FileMarkers",
       "body_file": "get_item_markers_ok.json"
+    },
+    {
+      "name": "get_library_books_home_ok",
+      "operation_id": "getLibraryBooksHome",
+      "scenario": "The home page of a books library for a profile that is listening to the second book of a series.",
+      "request": {
+        "method": "GET",
+        "path": "/api/v2/library/1/books-home?tz=Europe%2FBerlin",
+        "headers": {
+          "Authorization": "Bearer tok-member",
+          "X-Profile-Id": "p-owner"
+        }
+      },
+      "expected_status": 200,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/json"
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/BooksHome",
+      "body_file": "get_library_books_home_ok.json"
+    },
+    {
+      "name": "get_library_books_home_unknown_time_zone",
+      "operation_id": "getLibraryBooksHome",
+      "scenario": "A time zone that does not exist.",
+      "request": {
+        "method": "GET",
+        "path": "/api/v2/library/1/books-home?tz=Mars",
+        "headers": {
+          "Authorization": "Bearer tok-member",
+          "X-Profile-Id": "p-owner"
+        }
+      },
+      "expected_status": 422,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/problem+json"
+      },
+      "response_media_type": "application/problem+json",
+      "schema": "#/components/schemas/Problem",
+      "body_file": "get_library_books_home_unknown_time_zone.json"
     },
     {
       "name": "get_library_capabilities_ok",

@@ -1,5 +1,8 @@
 # A profile reading another language sees a provider title over the admin's locked one.
 ./internal/sections TestCardsKeepLockedTitlePostgres
+# The home of a books library shows a book in progress twice, puts a profile at the wrong
+# place of a series, or tells of a book that the viewer may not see.
+./internal/sections TestBooksHomeDB
 # A book someone listens to and reads shows in both Continue rows, in the wrong one,
 # or with the title of an edition the viewer may not see.
 ./internal/sections TestContinueRowsShowEachBookOnceDB

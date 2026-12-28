@@ -43748,6 +43748,226 @@
         ],
         "type": "object"
       },
+      "BooksHome": {
+        "additionalProperties": false,
+        "properties": {
+          "current_series": {
+            "$ref": "#/components/schemas/BooksHomeSeries",
+            "description": "The series of the first book in in_progress. Absent when it is in none, or the viewer sees no other book of the series"
+          },
+          "finished": {
+            "$ref": "#/components/schemas/BooksHomeFinished"
+          },
+          "in_progress": {
+            "description": "The audiobooks and ebooks the profile has started, the last one used first, at most 40; empty, never null. As on Continue Listening and Continue Reading, a card is an edition with the title and cover of its book, which work_id names, and a book has one card: that of the format used last. Dismissed cards are left out, and so are the cards of a Continue row that the library's layout does not have",
+            "items": {
+              "$ref": "#/components/schemas/CatalogItem"
+            },
+            "type": "array"
+          },
+          "new_series": {
+            "description": "Series to start, sent only while in_progress and next_in_series are both empty: at least three books, of which the profile started none. Empty, never null",
+            "items": {
+              "$ref": "#/components/schemas/BooksHomeSeries"
+            },
+            "type": "array"
+          },
+          "next_in_series": {
+            "description": "The series in which the profile finished a book and has a later one waiting, the last finished one first, at most 10; empty, never null. A series with a book in in_progress is left out. Empty when the library's layout has no next_in_series section",
+            "items": {
+              "$ref": "#/components/schemas/BooksHomeSeries"
+            },
+            "type": "array"
+          },
+          "suggested": {
+            "$ref": "#/components/schemas/BooksHomeSuggestion",
+            "description": "One book to begin with. Present only while in_progress is empty and the library has a book to show"
+          },
+          "watchlist": {
+            "description": "Up to 20 books of the library on the profile's watchlist; empty, never null",
+            "items": {
+              "$ref": "#/components/schemas/CatalogItem"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "in_progress",
+          "next_in_series",
+          "new_series",
+          "watchlist",
+          "finished"
+        ],
+        "type": "object"
+      },
+      "BooksHomeFinished": {
+        "additionalProperties": false,
+        "properties": {
+          "count": {
+            "description": "How many books the profile finished in that year, once each",
+            "examples": [
+              14
+            ],
+            "format": "int64",
+            "type": "integer"
+          },
+          "items": {
+            "description": "The last 20 of them, the last finished one first; empty, never null",
+            "items": {
+              "$ref": "#/components/schemas/CatalogItem"
+            },
+            "type": "array"
+          },
+          "year": {
+            "examples": [
+              2026
+            ],
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "year",
+          "count",
+          "items"
+        ],
+        "type": "object"
+      },
+      "BooksHomeSeries": {
+        "additionalProperties": false,
+        "properties": {
+          "authors": {
+            "description": "The authors of the book next_content_id names; empty, never null",
+            "examples": [
+              [
+                "Arthur Conan Doyle"
+              ]
+            ],
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 3,
+            "type": "array"
+          },
+          "book_count": {
+            "description": "How many of its books the viewer can see in the library. How many books the series has in all is not known",
+            "examples": [
+              9
+            ],
+            "format": "int64",
+            "type": "integer"
+          },
+          "books": {
+            "description": "In the order of the series: up to three books finished last in it, then the one next_content_id names, then up to 19 later ones that are not finished",
+            "items": {
+              "$ref": "#/components/schemas/BooksHomeSeriesBook"
+            },
+            "type": "array"
+          },
+          "finished_count": {
+            "description": "How many of its books the profile has finished",
+            "examples": [
+              3
+            ],
+            "format": "int64",
+            "type": "integer"
+          },
+          "has_more": {
+            "description": "The series goes on after the last of books",
+            "examples": [
+              false
+            ],
+            "type": "boolean"
+          },
+          "missing_positions": {
+            "description": "The whole numbers between two of those books that none of them has: books that are not in the library, as far as the viewer can see. A gap of more than ten numbers is left out, since such a series is numbered in another way, by year for instance. Empty, never null",
+            "examples": [
+              [
+                4
+              ]
+            ],
+            "items": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "name": {
+            "examples": [
+              "Sherlock Holmes"
+            ],
+            "type": "string"
+          },
+          "next_content_id": {
+            "description": "The book to go on with, which is in books: the one in progress, the first that waits after the last finished one, or the first of a new series",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "authors",
+          "next_content_id",
+          "finished_count",
+          "book_count",
+          "missing_positions",
+          "has_more",
+          "books"
+        ],
+        "type": "object"
+      },
+      "BooksHomeSeriesBook": {
+        "additionalProperties": false,
+        "properties": {
+          "finished": {
+            "description": "The profile finished it in any edition",
+            "examples": [
+              false
+            ],
+            "type": "boolean"
+          },
+          "item": {
+            "$ref": "#/components/schemas/CatalogItem"
+          },
+          "position": {
+            "description": "Its place in the series, which can lie between two books. Several books can share one",
+            "examples": [
+              4
+            ],
+            "format": "double",
+            "type": "number"
+          }
+        },
+        "required": [
+          "position",
+          "finished",
+          "item"
+        ],
+        "type": "object"
+      },
+      "BooksHomeSuggestion": {
+        "additionalProperties": false,
+        "properties": {
+          "item": {
+            "$ref": "#/components/schemas/CatalogItem"
+          },
+          "reason": {
+            "description": "Where it is from: watchlist is the profile's watchlist, and recently_added the library's newest book, when the watchlist has none",
+            "enum": [
+              "watchlist",
+              "recently_added"
+            ],
+            "examples": [
+              "watchlist"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "reason",
+          "item"
+        ],
+        "type": "object"
+      },
       "BrandingCapabilitiesOutputBody": {
         "additionalProperties": false,
         "properties": {
@@ -44653,7 +44873,7 @@
             "type": "string"
           },
           "authors": {
-            "description": "On the card of a book, audiobook or ebook in a catalog browse listing: up to three author names in credit order, the names the book's detail page lists under authors. Absent for other types, on other listings, and when the book credits no author",
+            "description": "On the card of a book, audiobook or ebook in a catalog browse listing or on the home of a books library: up to three author names in credit order, the names the book's detail page lists under authors. Absent for other types, on other listings, and when the book credits no author",
             "examples": [
               [
                 "Frank Herbert"
@@ -45175,7 +45395,7 @@
             "$ref": "#/components/schemas/AudiobookDetailExtension"
           },
           "authors": {
-            "description": "On the card of a book, audiobook or ebook in a catalog browse listing: up to three author names in credit order, the names the book's detail page lists under authors. Absent for other types, on other listings, and when the book credits no author",
+            "description": "On the card of a book, audiobook or ebook in a catalog browse listing or on the home of a books library: up to three author names in credit order, the names the book's detail page lists under authors. Absent for other types, on other listings, and when the book credits no author",
             "examples": [
               [
                 "Frank Herbert"
@@ -55642,7 +55862,7 @@
             "type": "string"
           },
           "authors": {
-            "description": "On the card of a book, audiobook or ebook in a catalog browse listing: up to three author names in credit order, the names the book's detail page lists under authors. Absent for other types, on other listings, and when the book credits no author",
+            "description": "On the card of a book, audiobook or ebook in a catalog browse listing or on the home of a books library: up to three author names in credit order, the names the book's detail page lists under authors. Absent for other types, on other listings, and when the book credits no author",
             "examples": [
               [
                 "Frank Herbert"
@@ -56624,6 +56844,13 @@
         "properties": {
           "allowed": {
             "description": "Whether the current principal may use the capability",
+            "type": "boolean"
+          },
+          "books_home": {
+            "description": "The server has getLibraryBooksHome, the home page of a books library. Absent when the home sections service is not configured, and on a server without it",
+            "examples": [
+              true
+            ],
             "type": "boolean"
           },
           "collection_rows": {
@@ -84415,7 +84642,7 @@
             "type": "string"
           },
           "authors": {
-            "description": "On the card of a book, audiobook or ebook in a catalog browse listing: up to three author names in credit order, the names the book's detail page lists under authors. Absent for other types, on other listings, and when the book credits no author",
+            "description": "On the card of a book, audiobook or ebook in a catalog browse listing or on the home of a books library: up to three author names in credit order, the names the book's detail page lists under authors. Absent for other types, on other listings, and when the book credits no author",
             "examples": [
               [
                 "Frank Herbert"
@@ -84862,7 +85089,7 @@
             "type": "string"
           },
           "authors": {
-            "description": "On the card of a book, audiobook or ebook in a catalog browse listing: up to three author names in credit order, the names the book's detail page lists under authors. Absent for other types, on other listings, and when the book credits no author",
+            "description": "On the card of a book, audiobook or ebook in a catalog browse listing or on the home of a books library: up to three author names in credit order, the names the book's detail page lists under authors. Absent for other types, on other listings, and when the book credits no author",
             "examples": [
               [
                 "Frank Herbert"
@@ -273249,6 +273476,295 @@
           }
         },
         "x-silo-retry-safety": "natural_idempotent",
+        "x-silo-service-backed": true
+      }
+    },
+    "/api/v2/library/{id}/books-home": {
+      "get": {
+        "operationId": "getLibraryBooksHome",
+        "parameters": [
+          {
+            "description": "The household profile acting for this request; it must belong to the authenticated account.",
+            "in": "header",
+            "name": "X-Profile-Id",
+            "required": true,
+            "schema": {
+              "examples": [
+                "1"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked",
+            "in": "header",
+            "name": "X-Profile-Token",
+            "schema": {
+              "examples": [
+                "pvt_5f3a9c1e7b2d4e8fa0c6"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Library identifier",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "Library identifier",
+              "examples": [
+                "1"
+              ],
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          {
+            "description": "The viewer's IANA time zone, which decides when the year of finished begins",
+            "explode": false,
+            "in": "query",
+            "name": "tz",
+            "schema": {
+              "default": "UTC",
+              "description": "The viewer's IANA time zone, which decides when the year of finished begins",
+              "examples": [
+                "Europe/Berlin"
+              ],
+              "maxLength": 128,
+              "type": "string"
+            }
+          },
+          {
+            "description": "Artwork size for every image in the response; absent picks each surface's default",
+            "explode": false,
+            "in": "query",
+            "name": "image_size",
+            "schema": {
+              "description": "Artwork size for every image in the response; absent picks each surface's default",
+              "enum": [
+                "small",
+                "medium",
+                "large",
+                "original"
+              ],
+              "examples": [
+                "medium"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Width in device pixels the client draws poster_url at. Overrides image_size for posters: the narrowest cached size at least this wide, else the original",
+            "explode": false,
+            "in": "query",
+            "name": "poster_width",
+            "schema": {
+              "description": "Width in device pixels the client draws poster_url at. Overrides image_size for posters: the narrowest cached size at least this wide, else the original",
+              "examples": [
+                352
+              ],
+              "format": "int64",
+              "maximum": 7680,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Width in device pixels the client draws backdrop_url and backdrop_urls at. Overrides image_size for backdrops",
+            "explode": false,
+            "in": "query",
+            "name": "backdrop_width",
+            "schema": {
+              "description": "Width in device pixels the client draws backdrop_url and backdrop_urls at. Overrides image_size for backdrops",
+              "examples": [
+                2688
+              ],
+              "format": "int64",
+              "maximum": 7680,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Width in device pixels the client draws logo_url at. Overrides image_size for logos",
+            "explode": false,
+            "in": "query",
+            "name": "logo_width",
+            "schema": {
+              "description": "Width in device pixels the client draws logo_url at. Overrides image_size for logos",
+              "examples": [
+                1760
+              ],
+              "format": "int64",
+              "maximum": 7680,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Width in device pixels the client draws an episode's or a local extra's still_url at. Overrides image_size for those stills",
+            "explode": false,
+            "in": "query",
+            "name": "still_width",
+            "schema": {
+              "description": "Width in device pixels the client draws an episode's or a local extra's still_url at. Overrides image_size for those stills",
+              "examples": [
+                720
+              ],
+              "format": "int64",
+              "maximum": 7680,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Width in device pixels the client draws a cast or crew photo_url at. Overrides image_size for headshots",
+            "explode": false,
+            "in": "query",
+            "name": "photo_width",
+            "schema": {
+              "description": "Width in device pixels the client draws a cast or crew photo_url at. Overrides image_size for headshots",
+              "examples": [
+                400
+              ],
+              "format": "int64",
+              "maximum": 7680,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "The caller's client family: tv, mobile, tablet, desktop or web. Only web receives a featured section an administrator limited to the web app (an admin section's web_only). For any other value, or none, layouts and lists leave that section out and reading it alone answers 404",
+            "in": "header",
+            "name": "X-Silo-Client-Family",
+            "schema": {
+              "description": "The caller's client family: tv, mobile, tablet, desktop or web. Only web receives a featured section an administrator limited to the web app (an admin section's web_only). For any other value, or none, layouts and lists leave that section out and reading it alone answers 404",
+              "examples": [
+                "tv"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BooksHome"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "406": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Acceptable"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "The home page of a books library for the acting profile: what they are reading and listening to, their place in each series, their watchlist, and what they finished this year. Only a library of type books has one.",
+        "tags": [
+          "libraries"
+        ],
+        "x-silo-class": "profile_scoped",
+        "x-silo-origin-decisions": {
+          "granted_app": {
+            "verdict": "allowed",
+            "reason": "reading libraries"
+          }
+        },
         "x-silo-service-backed": true
       }
     },

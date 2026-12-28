@@ -404,6 +404,9 @@ type sectionItemResponse struct {
 	WorkID string `json:"-"`
 	// Book is what a book's card says about its editions; v2 only.
 	Book *BookCardView `json:"-"`
+	// Authors are the names on the card of a book, audiobook or ebook on the home of
+	// a books library; v2 only.
+	Authors []string `json:"-"`
 }
 
 // applyEpisodeCardMeta adds what the episode query loaded for the v2 card:
