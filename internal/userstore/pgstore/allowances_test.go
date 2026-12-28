@@ -294,6 +294,8 @@ func (f allowanceFixture) checkServerCollections(t *testing.T) {
 		manualID, f.id("srv-manual"), f.id("audiobook-live"))
 	mustExec(`INSERT INTO library_collection_items(collection_id,media_item_id,position) VALUES($1,$2,0)`,
 		syncedID, f.id("srv-synced"))
+	mustExec(`INSERT INTO library_collection_items(collection_id,episode_id,position) VALUES($1,$2,1)`,
+		syncedID, f.episode)
 	mustExec(`INSERT INTO library_collection_items(collection_id,media_item_id,position) VALUES($1,$2,0)`,
 		hiddenID, f.id("srv-hidden"))
 
@@ -334,6 +336,9 @@ func (f allowanceFixture) checkServerCollections(t *testing.T) {
 	}
 	if !byID[manualID].Live || !byID[syncedID].Live || !byID[smartID].Live || byID[hiddenID].Live {
 		t.Fatalf("ListServerCollectionAllowances = %+v", byID)
+	}
+	if got := byID[syncedID].ItemCount; got != 1 {
+		t.Errorf("allowed synced collection counts %d titles, want the movie without the episode", got)
 	}
 
 	f.checkServerCollectionAccountScope(t, manualID)

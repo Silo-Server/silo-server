@@ -1,4 +1,34 @@
 -- +goose Up
+-- A running server's provider-ID merge writes episodes and seasons before
+-- collection items, and the new foreign keys lock all three tables. Take every
+-- lock up front in short tries that release them all on a miss, as
+-- 20261104070617_content_id_references_c_collation does, so neither side
+-- deadlocks and collection reads never queue for longer than one try. After 10
+-- seconds the migration fails, and the next start tries again.
+-- +goose StatementBegin
+DO $$
+DECLARE
+    deadline timestamptz := clock_timestamp() + interval '10 seconds';
+BEGIN
+    LOOP
+        BEGIN
+            PERFORM set_config('lock_timeout', '60ms', true);
+            LOCK TABLE public.seasons IN SHARE ROW EXCLUSIVE MODE;
+            LOCK TABLE public.episodes IN SHARE ROW EXCLUSIVE MODE;
+            LOCK TABLE public.library_collection_items IN ACCESS EXCLUSIVE MODE;
+            EXIT;
+        EXCEPTION WHEN lock_not_available OR deadlock_detected THEN
+            IF clock_timestamp() >= deadline THEN
+                RAISE;
+            END IF;
+        END;
+        PERFORM pg_sleep(0.1);
+    END LOOP;
+    PERFORM set_config('lock_timeout', '10s', true);
+END;
+$$;
+-- +goose StatementEnd
+
 -- Keep the title key in place while other replicas write through the
 -- backfill. Nullable columns with no default avoid rewriting the heap.
 ALTER TABLE public.library_collection_items

@@ -63,7 +63,7 @@ export default memo(function SectionItemCard({
   const airTimeLabel = upcomingEvent ? formatUpcomingTime(upcomingEvent.air_time) : null;
   const episodeLabels = !upcomingEvent ? buildEpisodeCardLabels(item) : null;
   const headingHref =
-    item.type === "episode" && item.series_id
+    (item.type === "episode" || item.type === "season") && item.series_id
       ? buildItemHref({ contentId: item.series_id, libraryId })
       : itemHref;
   const headingType = headingHref === itemHref ? item.type : "series";

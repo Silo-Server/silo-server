@@ -267,7 +267,7 @@ export default memo(function ItemCard({
   const episodeLabels = buildEpisodeCardLabels(item);
   const displayTitle = episodeLabels ? episodeLabels.seriesTitle : item.title;
   const headingHref =
-    item.type === "episode" && item.series_id
+    (item.type === "episode" || item.type === "season") && item.series_id
       ? buildItemHref({ contentId: item.series_id, libraryId })
       : itemHref;
   const headingType = headingHref === itemHref ? item.type : "series";

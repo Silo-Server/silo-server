@@ -144,18 +144,23 @@ func NewLibraryCollectionRepository(pool *pgxpool.Pool) *LibraryCollectionReposi
 // scope_lcl). The member count and library IDs are per-collection subqueries,
 // not joins plus GROUP BY: joining items and libraries multiplied every
 // collection into items x libraries rows before aggregating them back.
-const libraryCollectionColumns = libraryCollectionColumnsToCount + `(SELECT COUNT(*) FROM library_collection_items lci
-	           WHERE lci.collection_id = lc.id
-	             AND ` + libraryCollectionMemberInLibrary + `)` + libraryCollectionColumnsFromCount
+const libraryCollectionColumns = libraryCollectionColumnsToCount + `((SELECT COUNT(*) FROM library_collection_items lci
+	           WHERE lci.collection_id = lc.id AND ` + libraryCollectionTitleInLibrary + `)
+	         + (SELECT COUNT(*) FROM library_collection_items lci
+	           WHERE lci.collection_id = lc.id AND ` + libraryCollectionEpisodeOrSeasonInLibrary + `))` + libraryCollectionColumnsFromCount
 
-// libraryCollectionMemberInLibrary is true for a member lci that a library
-// holds: a title in one, an episode with a file in one, or a season with such
-// an episode.
-const libraryCollectionMemberInLibrary = `(EXISTS (SELECT 1 FROM media_item_libraries in_library WHERE in_library.content_id = lci.media_item_id)
-	               OR EXISTS (SELECT 1 FROM episode_libraries in_library WHERE in_library.episode_id = lci.episode_id)
+// A member lci counts when a library holds it: a title in one, an episode with
+// a file in one, or a season with such an episode. Titles and the others are
+// counted apart, because one OR over both makes PostgreSQL read every episode
+// in the catalog.
+const (
+	libraryCollectionTitleInLibrary           = `EXISTS (SELECT 1 FROM media_item_libraries in_library WHERE in_library.content_id = lci.media_item_id)`
+	libraryCollectionEpisodeOrSeasonInLibrary = `lci.media_item_id IS NULL
+	             AND (EXISTS (SELECT 1 FROM episode_libraries in_library WHERE in_library.episode_id = lci.episode_id)
 	               OR EXISTS (SELECT 1 FROM episodes season_episode
 	                   JOIN episode_libraries in_library ON in_library.episode_id = season_episode.content_id
 	                   WHERE season_episode.season_id = lci.season_id))`
+)
 
 // A listing counts the members of all its collections at once (see ListAll),
 // so the columns come in two parts around the member count.
@@ -545,11 +550,17 @@ func (r *LibraryCollectionRepository) ListAll(ctx context.Context, libraryID *in
 // listedMemberCountsSQL counts, for each collection in $1, the members that
 // are still in a library. A collection without any has no row.
 const listedMemberCountsSQL = `
-	SELECT lci.collection_id, COUNT(*)
-	FROM library_collection_items lci
-	WHERE lci.collection_id = ANY($1::text[])
-	  AND ` + libraryCollectionMemberInLibrary + `
-	GROUP BY lci.collection_id`
+	SELECT members.collection_id, COUNT(*)
+	FROM (
+		SELECT lci.collection_id
+		FROM library_collection_items lci
+		WHERE lci.collection_id = ANY($1::text[]) AND ` + libraryCollectionTitleInLibrary + `
+		UNION ALL
+		SELECT lci.collection_id
+		FROM library_collection_items lci
+		WHERE lci.collection_id = ANY($1::text[]) AND ` + libraryCollectionEpisodeOrSeasonInLibrary + `
+	) members
+	GROUP BY members.collection_id`
 
 // countListedMembers sets the member count of each listed collection. A smart
 // one keeps its cached count.

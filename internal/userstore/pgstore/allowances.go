@@ -133,14 +133,16 @@ func (s *TitleAllowances) SetCollectionAllowance(ctx context.Context, m userstor
 
 // ListServerCollectionAllowances lists the profile's allowed server
 // collections, newest first. Live is true while the collection's visibility is
-// visible and the account can still reach at least one of its libraries.
+// visible and the account can still reach at least one of its libraries. The
+// count leaves out episodes and seasons, which an allowance does not reach.
 func (s *TitleAllowances) ListServerCollectionAllowances(ctx context.Context, userID int, profileID string) ([]userstore.CollectionAllowance, error) {
 	rows, err := s.pool.Query(ctx, `
 		SELECT lc.id, lc.title,
 		       CASE WHEN lc.collection_type = 'smart'
 		            THEN (SELECT count(*) FROM library_collection_smart_members sm
 		                  WHERE sm.collection_id = lc.id AND sm.rule_generation = lc.smart_rule_generation)
-		            ELSE (SELECT count(*) FROM library_collection_items lci WHERE lci.collection_id = lc.id)
+		            ELSE (SELECT count(*) FROM library_collection_items lci
+		                  WHERE lci.collection_id = lc.id AND lci.media_item_id IS NOT NULL)
 		       END,
 		       lc.visibility = 'visible' AND `+ServerCollectionAccountAccessibleSQL("u", "ag", "lc")+`,
 		       sca.created_at

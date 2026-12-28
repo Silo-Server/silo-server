@@ -51,7 +51,7 @@ const (
 	// restoreSetTrickplayGenerate is the first version whose libraries may
 	// carry trickplay_generate.
 	restoreSetTrickplayGenerate = 9
-	// An empty list in version 10 means no Live TV targets. Only older
+	// From version 10 an empty list means no Live TV targets. Only older
 	// accounts may omit the field and inherit unrestricted access.
 	restoreSetLiveTVTargets = 10
 

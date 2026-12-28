@@ -69,7 +69,34 @@ func TestLibraryCollectionMembersMigrationPostgres(t *testing.T) {
 	}
 	const heap = "SELECT pg_relation_filenode('library_collection_items')"
 	before := queryInt(heap)
-	if _, err := provider.UpByOne(ctx); err != nil {
+	// A merge on a running server holds episodes and then writes collection
+	// items while the migration wants both.
+	merge, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = merge.Rollback() }()
+	if _, err := merge.ExecContext(ctx, "LOCK TABLE episodes IN ROW EXCLUSIVE MODE"); err != nil {
+		t.Fatal(err)
+	}
+	migrated := make(chan error, 1)
+	go func() {
+		_, err := provider.UpByOne(ctx)
+		migrated <- err
+	}()
+	for deadline := time.Now().Add(5 * time.Second); queryInt("SELECT count(*) FROM pg_locks WHERE relation = 'episodes'::regclass AND NOT granted") == 0; {
+		if time.Now().After(deadline) {
+			t.Fatal("the migration never asked for the episodes lock")
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	if _, err := merge.ExecContext(ctx, "UPDATE library_collection_items SET source_rank = source_rank WHERE media_item_id = '1'"); err != nil {
+		t.Fatalf("a merge that overlaps the migration: %v", err)
+	}
+	if err := merge.Commit(); err != nil {
+		t.Fatal(err)
+	}
+	if err := <-migrated; err != nil {
 		t.Fatal(err)
 	}
 	// An old replica can still update a title before its batch has run.

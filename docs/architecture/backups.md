@@ -1555,8 +1555,8 @@ default group. An account with a group joins the group of that name here, if
 there is one and it grants nothing more (`group_not_on_this_server`
 otherwise). A restore never creates access groups.
 
-**Live TV access.** Each account in version 10 must have a `live_tv_targets`
-array. A missing or null array invalidates the set. An empty array means
+**Live TV access.** Each account in version 10 and later must have a
+`live_tv_targets` array. A missing or null array invalidates the set. An empty array means
 no access. Earlier formats omit the field and each account had access to
 all channels. In everyone mode or for an administrator the array holds
 `["all"]`. In restricted mode it lists the account and group allowances.
