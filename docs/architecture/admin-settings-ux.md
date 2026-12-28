@@ -103,8 +103,7 @@ account exists, and `setup.completed`. The choices and `setup.completed` save in
 one request. Until then a banner on every admin page leads back
 (`SetupBanner`). Setup runs as the account's main profile, the only one with
 admin powers. Adding a library starts its scan, so what must be settled first
-sits on that screen, and only a folder whose name has one meaning starts
-chosen (`mediaFolders.ts`).
+sits on that screen.
 
 ## User settings
 

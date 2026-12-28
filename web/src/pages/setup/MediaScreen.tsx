@@ -309,7 +309,10 @@ export function MediaScreen({ onDone }: { onDone: () => void }) {
     setBusy(true);
     // Someone who left meanwhile didn't ask for the library.
     const current = () => mounted.current && isCapturedProfileAuthorityActive(profileContext);
-    const unreadable = await unreadableFolders(draft.paths);
+    // One it has already may be offline, or changed by now; that's no reason to
+    // refuse a new name.
+    const had = draft.was?.paths ?? [];
+    const unreadable = await unreadableFolders(draft.paths.filter((path) => !had.includes(path)));
     // What went wrong, or null once it's saved.
     let failed: DraftErrors | null = {};
     if (Object.keys(unreadable).length > 0) {
