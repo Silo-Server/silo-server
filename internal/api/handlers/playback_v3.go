@@ -3490,8 +3490,8 @@ func (h *PlaybackHandler) prepareTransportWithPolicyAndExclusionsV3(
 				continue
 			}
 			transport, transportErr := h.prepareLocalTransportV3(r, session, file, result, timeline, mode)
-			if transportErr == nil {
-				return transport, nil
+			if transportErr == nil || playback.UnsafeStartupRetry(transportErr.cause) {
+				return transport, transportErr
 			}
 			lastErr = combineTransportErrorsV3(lastErr, transportErr)
 			excludedShapes[decision.Shape.ID] = struct{}{}
@@ -4823,7 +4823,8 @@ type localTransportStartupFailureV3 struct {
 // returned so every caller gets the same startup cleanup behavior.
 func (h *PlaybackHandler) startReadyLocalPlaybackTransportV3(ctx context.Context, opts playback.TranscodeOpts) (*playback.TranscodeSession, *localTransportStartupFailureV3) {
 	startedAt := time.Now()
-	ts, err := h.startLocalPlaybackTransport(ctx, opts)
+	startup := playback.TranscodeStartup{Start: h.startLocalPlaybackTransport}
+	ts, err := startup.StartAttempt(ctx, opts)
 	spawnFinishedAt := time.Now()
 	if err != nil {
 		slog.InfoContext(ctx, "playback transport startup timing",
@@ -4837,14 +4838,13 @@ func (h *PlaybackHandler) startReadyLocalPlaybackTransportV3(ctx context.Context
 			"total_ms", time.Since(startedAt).Milliseconds(),
 			"outcome", "spawn_failed",
 		)
-		return nil, &localTransportStartupFailureV3{cause: err, failedToStart: true}
+		return nil, &localTransportStartupFailureV3{cause: err, failedToStart: !playback.UnsafeStartupRetry(err)}
 	}
 	timeout := h.localManifestTimeoutV3
 	if timeout <= 0 {
 		timeout = playback.ManifestStartupTimeout
 	}
 	manifestDeadline := spawnFinishedAt.Add(timeout)
-	startup := playback.TranscodeStartup{Start: h.startLocalPlaybackTransport}
 	ts, err = startup.WaitForFreshManifest(ctx, ts, opts, manifestDeadline)
 	if err != nil {
 		slog.InfoContext(ctx, "playback transport startup timing",
@@ -5005,6 +5005,7 @@ func (h *PlaybackHandler) prepareLocalTransportV3(r *http.Request, session *play
 		}
 	}
 	opts.HLSVariableSubstitution = mode.hlsVariableSubstitution
+	opts = opts.WithStartupSource()
 	usedToneMapFallback := false
 	var ts *playback.TranscodeSession
 	var startupFailure *localTransportStartupFailureV3

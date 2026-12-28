@@ -462,7 +462,9 @@ func TestRestartCompatAudioSelectionStartsAnEncodeOnItsSegmentBoundary(t *testin
 
 	playSession, _ := store.Get("play-1")
 	source.SelectedAudioStreamIndex = intPtr(len(version.VideoTracks) + 1)
-	restarted, err := handler.restartCompatTranscodeForAudioSelection(t.Context(), playSession, source, 125.5)
+	unlock := handler.tm.LockSessionLifecycle("upstream-1")
+	restarted, err := handler.restartCompatTranscodeForAudioSelection(t.Context(), playSession, source, 125.5, transcodeSession)
+	unlock()
 	if err != nil || !restarted {
 		t.Fatalf("audio restart = %t, %v; want restarted", restarted, err)
 	}
@@ -559,7 +561,7 @@ func TestRestartCompatAudioSelectionKeepsANodeSessionsKeyframePlan(t *testing.T)
 				tm:           keyedTranscodeManager(),
 			}
 			playSession, _ := store.Get("play-1")
-			restarted, err := handler.restartCompatTranscodeForAudioSelection(t.Context(), playSession, source, position)
+			restarted, err := handler.restartCompatTranscodeForAudioSelection(t.Context(), playSession, source, position, nil)
 			if len(started) != 1 {
 				t.Fatalf("node received %d starts, want 1", len(started))
 			}

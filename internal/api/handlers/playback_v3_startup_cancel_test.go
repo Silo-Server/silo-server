@@ -73,14 +73,19 @@ exec sleep 30
 // A padded encoder exits before readiness and the directory changes before
 // the background restart. A generic retry would play the replacement movie.
 func TestPrepareLocalTransportV3RejectsChangedMovieAfterDroppedStart(t *testing.T) {
-	for _, backend := range []string{"software", "auto"} {
-		t.Run(backend, func(t *testing.T) {
+	for _, tc := range []struct{ backend, swap string }{
+		{"software", "padded"}, {"auto", "padded"},
+		{"software", "unpadded"}, {"auto", "unpadded"},
+		{"software", "pending"},
+	} {
+		t.Run(tc.backend+"/"+tc.swap, func(t *testing.T) {
 			handler := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0))
 			handler.localManifestTimeoutV3 = 6 * time.Second
 			bin := t.TempDir()
 			file := v3HandlerFixtureFile(t)
 			root := t.TempDir()
 			t.Setenv("MOVIES", root)
+			t.Setenv("SWAP_AT", tc.swap)
 			for _, dir := range []string{"media", "replacement"} {
 				if err := os.Mkdir(filepath.Join(root, dir), 0o700); err != nil {
 					t.Fatal(err)
@@ -99,11 +104,19 @@ set -e
 case " $* " in *" -f hls "*) ;; *) exit 0 ;; esac
 case "$*" in
 *"[aout]"*)
+	if [ "$SWAP_AT" = pending ]; then
+		cp "$0.playlist" seg_00000.ts
+		cp "$0.playlist" stream.m3u8
+		exec sleep 30
+	fi
+	if [ "$SWAP_AT" = unpadded ]; then exit 1; fi ;;
+esac
+if [ ! -d "$MOVIES/original" ]; then
 	mv "$MOVIES/media" "$MOVIES/original"
 	mv "$MOVIES/replacement" "$MOVIES/media"
 	touch "$0.swapped"
-	exit 1 ;;
-esac
+	exit 1
+fi
 touch "$0.replaced"
 cp "$0.playlist" seg_00000.ts
 cp "$0.playlist" stream.m3u8
@@ -116,7 +129,7 @@ cp "$0.playlist" stream.m3u8
 			}
 			handler.PlaybackConfig = playbackTestConfig(filepath.Join(bin, "ffmpeg"), t.TempDir())
 			handler.autoTranscodePipelineV3 = func(ctx context.Context, opts playback.TranscodeOpts) *playback.AutoTranscodePipeline {
-				if backend == "auto" {
+				if tc.backend == "auto" {
 					opts.HWAccel = "nvenc" // simulated by the script
 					return playback.NewResolvedAutoTranscodePipelineForTest(opts)
 				}

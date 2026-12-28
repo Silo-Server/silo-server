@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log/slog"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/Silo-Server/silo-server/internal/tonemap"
@@ -74,7 +75,8 @@ func (e *TranscodeStartupError) Error() string {
 
 func (e *TranscodeStartupError) Unwrap() error { return e.Err }
 
-func unsafeStartupRetry(err error) bool {
+// UnsafeStartupRetry reports whether a caller must stop trying other recipes.
+func UnsafeStartupRetry(err error) bool {
 	failure, ok := errors.AsType[*TranscodeStartupError](err)
 	return ok && failure.RetryUnsafe
 }
@@ -132,7 +134,8 @@ func StartReconstructTranscode(ctx context.Context, pipeline *AutoTranscodePipel
 // output directory. A ready, slow or otherwise failed process is returned as
 // started, for the segment path to serve or recover.
 func startReconstructOnce(ctx context.Context, opts TranscodeOpts, startup TranscodeStartup) (*TranscodeSession, error) {
-	session, err := startup.start(ctx, opts)
+	opts = opts.WithStartupSource()
+	session, err := startup.StartAttempt(ctx, opts)
 	if err != nil || !HardwareDecodeRetryEligible(opts) {
 		return session, err
 	}
@@ -141,7 +144,7 @@ func startReconstructOnce(ctx context.Context, opts TranscodeOpts, startup Trans
 	detached := context.WithoutCancel(ctx)
 	deadline := time.Now().Add(startup.timeout())
 	_, waitErr := session.WaitForGenerationManifestContext(detached, startup.timeout())
-	if unsafeStartupRetry(waitErr) {
+	if UnsafeStartupRetry(waitErr) {
 		_ = session.Close()
 		return nil, waitErr
 	}
@@ -167,7 +170,25 @@ func startReconstructOnce(ctx context.Context, opts TranscodeOpts, startup Trans
 	return runTranscodeStartup(detached, decodeRetry, startup, true)
 }
 
-func (startup TranscodeStartup) start(ctx context.Context, opts TranscodeOpts) (*TranscodeSession, error) {
+// WithStartupSource keeps an audio checkpoint's movie across decoder and
+// tone map fallbacks that rebuild their options from the original plan.
+func (opts TranscodeOpts) WithStartupSource() TranscodeOpts {
+	if opts.startupSource == nil && canProbeShortAudio(opts) {
+		opts.startupSource = new(atomic.Pointer[string])
+	}
+	return opts
+}
+
+// StartAttempt starts one encoder and carries its input revision forward to
+// later attempts in this startup. The live session keeps its own revision.
+func (startup TranscodeStartup) StartAttempt(ctx context.Context, opts TranscodeOpts) (*TranscodeSession, error) {
+	source := opts.startupSource
+	opts.startupSource = nil
+	if source != nil {
+		if expected := source.Load(); expected != nil {
+			opts.retryAudioRevision = *expected
+		}
+	}
 	// Reject a missing or replaced movie before recreating the output
 	// directory. The encoder also checks its actual input at launch.
 	if opts.retryAudioRevision != "" {
@@ -180,7 +201,13 @@ func (startup TranscodeStartup) start(ctx context.Context, opts TranscodeOpts) (
 		start = StartTranscode
 	}
 	session, err := start(ctx, opts)
-	if opts.retryAudioRevision != "" && errors.Is(err, errAudioSourceChanged) {
+	// An ordinary decoder probe without an audio checkpoint keeps its
+	// existing fallback policy, including High 10 rotation verification.
+	if source != nil && session != nil && session.audioCheckpointActive.Load() && session.audioSourceRevision != "" {
+		revision := session.audioSourceRevision
+		source.CompareAndSwap(nil, &revision)
+	}
+	if (source != nil || opts.retryAudioRevision != "") && startupSourceChanged(err) {
 		return nil, &TranscodeStartupError{Err: err, FailedDevice: opts.HWDevice, RetryUnsafe: true}
 	}
 	return session, err
@@ -225,11 +252,13 @@ func runTranscodeStartup(ctx context.Context, pipeline *AutoTranscodePipeline, s
 		attemptCtx = context.WithoutCancel(ctx)
 	}
 	attempt := pipeline.current(!reconstruct)
+	source := attempt.WithStartupSource().startupSource
 	stageDeadline := startup.StageDeadline
 	attempt.vulkanQueue = !reconstruct && !pipeline.Enabled() && attempt.VulkanQueueCandidate()
 	legacyRetryUsed := false
 	for {
-		session, err := startup.start(attemptCtx, attempt)
+		attempt.startupSource = source
+		session, err := startup.StartAttempt(attemptCtx, attempt)
 		if err != nil {
 			// Validation, directory, and exec failures are not hardware
 			// failures; another path cannot fix them.
@@ -254,7 +283,7 @@ func runTranscodeStartup(ctx context.Context, pipeline *AutoTranscodePipeline, s
 				return nil, err
 			}
 		}
-		if unsafeStartupRetry(err) {
+		if UnsafeStartupRetry(err) {
 			_ = session.Close()
 			return nil, err
 		}
@@ -380,7 +409,7 @@ func (startup TranscodeStartup) startWithoutPadding(ctx context.Context, session
 	if err := stage.Err(); err != nil {
 		return nil, &TranscodeStartupError{Err: err, FailedDevice: opts.HWDevice, WasRunning: true, RetryUnsafe: true}
 	}
-	session, err := startup.start(stage, opts)
+	session, err := startup.StartAttempt(stage, opts)
 	if cause := stage.Err(); cause != nil {
 		if session != nil {
 			_ = session.Close()
@@ -403,7 +432,7 @@ func (m *TranscodeManager) WaitForRegisteredManifest(id string, session *Transco
 		}
 		_, err = session.WaitForGenerationManifest(max(0, time.Until(deadline)))
 	}
-	if unsafeStartupRetry(err) {
+	if UnsafeStartupRetry(err) {
 		unlock := m.LockSessionLifecycle(id)
 		defer unlock()
 		if !session.StartupSuperseded() && m.CloseTranscodeSessionIf(id, session, "") {

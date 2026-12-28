@@ -216,6 +216,8 @@ type TranscodeOpts struct {
 	// retryAudioRevision is the movie the padded attempt verified. An
 	// unpadded retry must never pick a new movie at the same path.
 	retryAudioRevision string
+	// startupSource belongs to the startup attempts, never the live session.
+	startupSource *atomic.Pointer[string]
 	// preparedFileEncode marks a single-file download encode. Nothing waits on
 	// it in real time, so it trades encode speed for quality; HLS never sets it.
 	preparedFileEncode bool

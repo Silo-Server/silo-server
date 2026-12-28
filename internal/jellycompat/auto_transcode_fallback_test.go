@@ -2,9 +2,12 @@ package jellycompat
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -100,7 +103,7 @@ func TestCompatRegisteredStartupRetriesPendingAudio(t *testing.T) {
 	old := compatManifestStartupTimeout
 	compatManifestStartupTimeout = 3 * time.Second
 	t.Cleanup(func() { compatManifestStartupTimeout = old })
-	for _, route := range []string{"auto", "software tone map", "seek during tone map"} {
+	for _, route := range []string{"auto", "software tone map", "seek during tone map", "audio switch"} {
 		t.Run(route, func(t *testing.T) {
 			bin := t.TempDir()
 			encoder := `#!/bin/sh
@@ -144,7 +147,7 @@ echo '{"format":{"start_time":"0"},"streams":[{"index":0,"codec_type":"video","c
 			}
 			path := filepath.Join(bin, "ffmpeg")
 			h, source := newAutoCompatLocalHandler(t, path)
-			if route != "auto" {
+			if route == "software tone map" || route == "seek during tone map" {
 				h, _, _, _, source = newManifestToneMapFailoverHandler(t, "", true)
 				h.HWAccel, h.FFmpegPath, h.TranscodeDir = playback.HWAccelNone, path, t.TempDir()
 				h.compatToneMapProbe = func(context.Context, string, string, string) (tonemap.ProbeResult, error) {
@@ -158,6 +161,10 @@ echo '{"format":{"start_time":"0"},"streams":[{"index":0,"codec_type":"video","c
 			}()
 			if route == "seek during tone map" {
 				checkCompatSeekDuringStartup(t, h, source, bin)
+				return
+			}
+			if route == "audio switch" {
+				checkCompatSwitchDuringRetry(t, h, source)
 				return
 			}
 			s, err := h.ensureTranscodeSession(t.Context(), "play-1", "upstream-1", source)
@@ -175,6 +182,132 @@ echo '{"format":{"start_time":"0"},"streams":[{"index":0,"codec_type":"video","c
 			}
 			_ = lease.Close()
 		})
+	}
+}
+
+// Block the second launch after the old session has been detached but
+// before the new session is registered under the same key.
+type compatRetryGate struct {
+	playback.FFmpegLogSink
+	starts           atomic.Int32
+	entered, release chan struct{}
+}
+
+func (g *compatRetryGate) WriteEvent(ctx context.Context, _ string, _ playback.FFmpegLogAttrs, message string) {
+	if message == "ffmpeg process starting" && g.starts.Add(1) == 2 {
+		close(g.entered)
+		select {
+		case <-g.release:
+		case <-ctx.Done():
+		}
+	}
+}
+
+func checkCompatSwitchDuringRetry(t *testing.T, h *PlaybackHandler, source PlaybackMediaSource) {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(t.Context(), 12*time.Second)
+	defer cancel()
+	gate := &compatRetryGate{FFmpegLogSink: playback.NewSlogFFmpegLogSink(nil, ""), entered: make(chan struct{}), release: make(chan struct{})}
+	release := sync.OnceFunc(func() { close(gate.release) })
+	defer release()
+	pipeline := h.compatAutoTranscodePipeline
+	h.compatAutoTranscodePipeline = func(ctx context.Context, opts playback.TranscodeOpts) *playback.AutoTranscodePipeline {
+		opts.FFmpegLogSink = gate
+		return pipeline(ctx, opts)
+	}
+	h.playbackStore.Put(PlaybackSession{ID: "play-1", UpstreamSessionID: "upstream-1", UpstreamPlayMethod: "transcode", MediaSources: []PlaybackMediaSource{source}})
+	ps, _ := h.playbackStore.Get("play-1")
+	ready := make(chan error, 1)
+	go func() {
+		_, err := h.ensureTranscodeSession(ctx, "play-1", "upstream-1", source)
+		ready <- err
+	}()
+	select {
+	case <-gate.entered:
+	case err := <-ready:
+		t.Fatalf("startup ended before retry: %v", err)
+	case <-ctx.Done():
+		t.Fatal(ctx.Err())
+	}
+	if h.tm.GetTranscodeSession("upstream-1") != nil {
+		t.Fatal("expected the old generation to be detached")
+	}
+	// The progress report asks for the main track while the retry is
+	// starting on the commentary track. Release even when the report waits.
+	timer := time.AfterFunc(150*time.Millisecond, release)
+	defer timer.Stop()
+	_, accepted := h.applyReportedAudioSelection(ctx, ps, source.ID, len(source.Version.VideoTracks), 0)
+	release()
+	select {
+	case err := <-ready:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-ctx.Done():
+		t.Fatal(ctx.Err())
+	}
+	live := h.tm.GetTranscodeSession("upstream-1")
+	current, _ := h.playbackStore.Get("play-1")
+	if !accepted || live == nil || current.Recipe == nil {
+		t.Fatalf("audio selection accepted=%v, live=%v, recipe=%v", accepted, live != nil, current.Recipe != nil)
+	}
+	if selected, track, recipe := compatAudioTrackIndexOrDefault(current.MediaSources[0]), live.Opts().AudioTrackIndex, current.Recipe.AudioTrackIndex; selected != 0 || track != 0 || recipe != 0 {
+		t.Fatalf("main track requested, got selection %d, encoder %d, recipe %d", selected, track, recipe)
+	}
+}
+
+func TestCompatReconstructRejectsChangedMovieAfterDroppedStart(t *testing.T) {
+	bin := t.TempDir()
+	h, source := newAutoCompatLocalHandler(t, filepath.Join(bin, "ffmpeg"))
+	file, err := h.fileResolver.GetByID(t.Context(), source.FileID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("MOVIE", file.FilePath)
+	encoder := `#!/bin/sh
+set -e
+case " $* " in *" -f hls "*) ;; *) exit 0 ;; esac
+case "$*" in
+  *"[aout]"*) mv "$0.other" "$MOVIE"; touch "$0.swapped"; exit 1 ;;
+esac
+touch "$0.replaced"
+cp "$0.playlist" seg_00000.ts
+cp "$0.playlist" stream.m3u8
+`
+	probe := `#!/bin/sh
+if [ ! -e "$(dirname "$0")/ffmpeg.other" ]; then echo '{}'; exit 0; fi
+echo '{"format":{"start_time":"0"},"streams":[{"index":0,"codec_type":"video"},{"index":1,"codec_type":"audio"},{"index":2,"codec_type":"audio"}],"packets":[{},{},{},{},{},{},{},{},{"stream_index":0,"pts_time":"3600"}]}'
+`
+	playlist := "#EXTM3U\n#EXT-X-TARGETDURATION:2\n#EXTINF:2,\nseg_00000.ts\n#EXT-X-ENDLIST\n"
+	for name, data := range map[string]string{"ffmpeg": encoder, "ffprobe": probe, "ffmpeg.other": "other film", "ffmpeg.playlist": playlist} {
+		if err := os.WriteFile(filepath.Join(bin, name), []byte(data), 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	h.tm.Config = func() playback.TranscodeRuntimeConfig {
+		return playback.TranscodeRuntimeConfig{FFmpegPath: h.FFmpegPath, TranscodeDir: h.TranscodeDir, HWAccel: "nvenc"}
+	}
+	card := playback.NewRecipeCard(7, "profile-1", source.FileID, "", playback.TranscodeOpts{
+		SessionID: "upstream-1", InputPath: file.FilePath, SourceVideoCodec: "h264", TargetCodecVideo: "h264",
+		TargetCodecAudio: "aac", SegmentDuration: 2, AudioTrackIndex: compatAudioTrackIndexOrDefault(source),
+		RequireAudioTrack: compatRequiresAudioTrack(source), SourceAudioChannels: compatHLSRecipeSourceAudioChannels(source),
+	})
+	if !compatRecipeMatchesSource(&card, source) {
+		t.Fatal("fixture recipe does not match source")
+	}
+	h.playbackStore.Put(PlaybackSession{ID: "play-1", MediaSources: []PlaybackMediaSource{source}, Recipe: &card})
+	s, err := h.ensureTranscodeSession(t.Context(), "play-1", "upstream-1", source)
+	if s != nil {
+		h.tm.CloseTranscodeSessionIf("upstream-1", s, "")
+	}
+	if _, statErr := os.Stat(filepath.Join(bin, "ffmpeg.swapped")); statErr != nil {
+		t.Fatal(statErr)
+	}
+	if _, statErr := os.Stat(filepath.Join(bin, "ffmpeg.replaced")); !errors.Is(statErr, os.ErrNotExist) {
+		t.Fatal("started fresh on a replacement movie after reconstruction failed")
+	}
+	if failure, ok := errors.AsType[*playback.TranscodeStartupError](err); s != nil || !ok || !failure.RetryUnsafe {
+		t.Fatalf("expected terminal reconstruction error, got %v", err)
 	}
 }
 
