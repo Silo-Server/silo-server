@@ -6,6 +6,7 @@ import {
   type WatchTogetherConnectionState,
 } from "@/components/watchtogether/ConnectionStatusDot";
 import { EndWatchPartyDialog } from "@/components/watchtogether/EndWatchPartyDialog";
+import { GuestBadge } from "@/components/watchtogether/GuestBadge";
 import { useT } from "@/i18n";
 import type { GuestControlPolicy, WatchTogetherRoomSnapshot } from "@/lib/watchTogether";
 
@@ -120,6 +121,7 @@ export function WatchTogetherPanel({
                   <MemberName name={member.display_name} />
                 )}
               </span>
+              {member.is_guest ? <GuestBadge /> : null}
               {/* A long status ("Mise en mémoire tampon") is cut at half the row, so
                   the name and "(you)" always keep the other half. */}
               <span className="max-w-1/2 shrink-0 truncate text-white/60">

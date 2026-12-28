@@ -38,6 +38,8 @@ func TestCapabilityOperationsRuntimeAndRevalidation(t *testing.T) {
 				headers = map[string]string{}
 			case string(ClassActingAdmin):
 				headers = bearer(adminToken)
+			case string(ClassWatchPartyGuest):
+				headers = bearer(partyGuestTestPass)
 			}
 			rec := do(t, h, http.MethodGet, path, "", headers)
 			if rec.Code != http.StatusOK {

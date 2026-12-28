@@ -2,6 +2,7 @@ import type { AdminSession } from "@/api/types";
 import { Badge } from "@/components/ui/badge";
 import { useLivePlaybackPosition } from "@/hooks/admin/useLivePlaybackPosition";
 import { useT } from "@/i18n";
+import { sessionProfileLabel } from "@/lib/adminSessionProfile";
 import { classifyActivityMethod, getSessionClientLabel } from "@/pages/adminActivityPresentation";
 
 import { formatPlayMethod } from "../format";
@@ -42,9 +43,11 @@ function WatchingNowRow({ session }: { session: AdminSession }) {
   const position = useLivePlaybackPosition(session);
   const duration = session.file_duration;
   const meta = [
-    session.profile_name
-      ? t("web.admin.users.detail.overview.watching.profile", { name: session.profile_name })
-      : "",
+    session.watch_party_guest
+      ? sessionProfileLabel(t, session)
+      : session.profile_name
+        ? t("web.admin.users.detail.overview.watching.profile", { name: session.profile_name })
+        : "",
     getSessionClientLabel(session),
     session.client_ip ?? "",
   ]

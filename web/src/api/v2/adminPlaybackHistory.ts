@@ -78,6 +78,7 @@ export function adminPlaybackHistoryItemFromV2(
     username: entry.username,
     profile_id: entry.profile_id,
     profile_name: entry.profile_name,
+    watch_party_guest: entry.watch_party_guest,
     media_item_id: entry.media_item_id,
     media_file_id: Number(entry.media_file_id),
     media_title: entry.media_title,

@@ -26,7 +26,8 @@ type AdminWatchSummaryView struct {
 // ReadAdminWatchSummary counts an account's finalized playback attempts that
 // ended at or after Now minus Days. It reads the same log as
 // ListAdminPlaybackHistoryPage, so a list with the same window and profile
-// pages through exactly these attempts.
+// pages through exactly these attempts, plus those of people without an
+// account who watched in a Watch Party the account hosted.
 func (h *AdminHandler) ReadAdminWatchSummary(ctx context.Context, q AdminWatchSummaryQuery) (AdminWatchSummaryView, error) {
 	var out AdminWatchSummaryView
 	if h.pool == nil {
@@ -42,7 +43,8 @@ func (h *AdminHandler) ReadAdminWatchSummary(ctx context.Context, q AdminWatchSu
 			COALESCE(sum(`+adminPlaybackWatchTimeSQL("h")+`), 0),
 			max(ended_at)
 		FROM admin_playback_history h
-		WHERE user_id = $1 AND ended_at >= $2 AND ($3 = '' OR profile_id = $3)`,
+		WHERE user_id = $1 AND ended_at >= $2 AND ($3 = '' OR profile_id = $3)
+			AND `+notPartyGuestSQL("profile_id"),
 		q.UserID, out.Since, q.ProfileID,
 	).Scan(&out.Plays, &out.CompletedPlays, &out.WatchedSeconds, &out.LastPlayedAt)
 	if err != nil {

@@ -22,7 +22,7 @@ import {
   PlayerFetchError,
   retryAfterSecondsOf,
 } from "./player-fetch";
-import { playerV2Origin } from "./player-v2";
+import { playbackBaseUrl } from "./player-v2";
 import {
   FEATURE_H264_8BIT_ONLY_V3,
   type DecisionResponseV3,
@@ -58,17 +58,17 @@ export function resetPlaybackCapabilitiesV2() {
  * playbackCapabilitiesV2 looks it up.
  */
 export function seedPlaybackCapabilitiesV2(
-  config: Pick<PlayerConfig, "apiBaseUrl">,
+  config: Pick<PlayerConfig, "apiBaseUrl" | "playbackBasePath">,
   cap: PlaybackCapabilitiesV2,
 ) {
   if (!Array.isArray(cap.features) || !Array.isArray(cap.protocol_versions)) return;
-  capabilitiesCache.set(playerV2Origin(config), { at: Date.now(), cap });
+  capabilitiesCache.set(playbackBaseUrl(config), { at: Date.now(), cap });
 }
 
 /**
- * Reads `GET /api/v2/playback/capabilities`, memoized per API origin. A read
+ * Reads `GET /api/v2/playback/capabilities`, memoized per playback base URL. A read
  * that times out or cannot reach the server answers with the last
- * capabilities this origin returned, however old: a slow read must not fail
+ * capabilities this base URL returned, however old: a slow read must not fail
  * playback, and a start on a changed installation is refused with
  * `installation_changed`, which drops them.
  */
@@ -76,11 +76,11 @@ export async function playbackCapabilitiesV2(
   config: PlayerConfig,
   options: { force?: boolean } = {},
 ): Promise<PlaybackCapabilitiesV2> {
-  const origin = playerV2Origin(config);
-  const cached = capabilitiesCache.get(origin);
+  const baseUrl = playbackBaseUrl(config);
+  const cached = capabilitiesCache.get(baseUrl);
   if (!options.force && cached && Date.now() - cached.at < CAPABILITIES_TTL_MS) return cached.cap;
   try {
-    const response = await playerFetchResponse(config, `${origin}/api/v2/playback/capabilities`, {
+    const response = await playerFetchResponse(config, `${baseUrl}/capabilities`, {
       headers: { Accept: "application/json" },
       signal: AbortSignal.timeout(CAPABILITIES_TIMEOUT_MS),
     });
@@ -90,7 +90,7 @@ export async function playbackCapabilitiesV2(
     const cap = (await response.json()) as PlaybackCapabilitiesV2;
     if (!Array.isArray(cap.features) || !Array.isArray(cap.protocol_versions))
       throw new Error(t("web.player.error.capabilitiesInvalid"));
-    capabilitiesCache.set(origin, { at: Date.now(), cap });
+    capabilitiesCache.set(baseUrl, { at: Date.now(), cap });
     return cap;
   } catch (error) {
     if (cached && isTransientPlayerRequestError(error)) return cached.cap;
@@ -173,7 +173,7 @@ async function requestPlaybackStartV2(
   body: StartRequestV3,
   options: { signal?: AbortSignal },
 ): Promise<DecisionResponseV3> {
-  const url = `${playerV2Origin(config)}/api/v2/playback/start`;
+  const url = `${playbackBaseUrl(config)}/start`;
   const deadline = Date.now() + START_BUDGET_MS;
   // Built once from the first capabilities read that succeeds, so every
   // retry sends the identical body.
@@ -182,7 +182,7 @@ async function requestPlaybackStartV2(
   for (let attempt = 0; ; attempt++) {
     options.signal?.throwIfAborted();
     try {
-      start ??= startBody(await playbackCapabilitiesV2(config), body);
+      start ??= startBody(config, await playbackCapabilitiesV2(config), body);
       const { installationId, payload } = start;
       const controller = new AbortController();
       const timer = setTimeout(
@@ -265,7 +265,7 @@ async function requestPlaybackStartV2(
 }
 
 /** The start body for these capabilities, or a plain Error when they rule v2 playback out. */
-function startBody(cap: PlaybackCapabilitiesV2, body: StartRequestV3) {
+function startBody(config: PlayerConfig, cap: PlaybackCapabilitiesV2, body: StartRequestV3) {
   if (cap.state === "not_configured") throw new Error(t("web.player.error.notConfigured"));
   if (cap.state !== "available" || !cap.allowed || !cap.installation_id)
     throw new Error(t("web.player.error.notAvailableForAccount"));
@@ -274,8 +274,19 @@ function startBody(cap: PlaybackCapabilitiesV2, body: StartRequestV3) {
   if (body.allow_alternate_versions === false && !cap.features.includes("fixed_media_file_v1"))
     throw new Error(t("web.player.error.fixedVersionUnsupported"));
   const installationId = cap.installation_id;
+  const wire = bufferingQualityWire(body, cap.features);
+  if (config.partyGuest) {
+    // The file and the profile are the host's, and the guest never learns them.
+    const { file_id: _file, profile_id: _profile, ...guestWire } = wire;
+    const payload = JSON.stringify({
+      ...guestWire,
+      installation_id: installationId,
+      selection_revision: config.partyGuest.getSelectionRevision(),
+    });
+    return { installationId, payload };
+  }
   const payload = JSON.stringify({
-    ...bufferingQualityWire(body, cap.features),
+    ...wire,
     file_id: String(body.file_id),
     installation_id: installationId,
   } satisfies components["schemas"]["PlaybackStartBody"]);

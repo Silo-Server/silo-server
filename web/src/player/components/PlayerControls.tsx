@@ -17,7 +17,7 @@ import { SeekBar } from "./SeekBar";
 import { formatTime } from "../utils/formatTime";
 import { VolumeControl } from "./VolumeControl";
 import { QualityMenu } from "./QualityMenu";
-import { SubtitleMenu } from "./SubtitleMenu";
+import { SubtitleMenu, type LocalSubtitleAppearance } from "./SubtitleMenu";
 import { AudioTrackMenu } from "./AudioTrackMenu";
 import { ChaptersMenu } from "./ChaptersMenu";
 import type {
@@ -40,6 +40,7 @@ import { AmbientLetterbox, type AmbientSource } from "./AmbientLetterbox";
 import {
   MoreMenu,
   MoreMenuItems,
+  PlaybackProgress,
   OverflowAction,
   SkipGlyph,
   TitleBlock,
@@ -99,6 +100,7 @@ interface PlayerControlsProps {
   preferredSubtitleLanguage?: string | null;
   mediaFileId?: number;
   playerConfig?: PlayerConfig;
+  localSubtitleAppearance?: LocalSubtitleAppearance;
   onRefreshSubtitles?: () => void;
   onSubtitleJobAccepted?: (jobId: string, resultSubtitleId?: string) => void;
   sessionId?: string;
@@ -127,7 +129,7 @@ interface PlayerControlsProps {
   onTogglePiP?: () => void;
   // Playback info
   showPlaybackInfo: boolean;
-  onTogglePlaybackInfo: () => void;
+  onTogglePlaybackInfo?: () => void;
   // Episode navigation
   hasPrevEpisode?: boolean;
   hasNextEpisode?: boolean;
@@ -156,6 +158,8 @@ interface PlayerControlsProps {
   onSurfaceTap?: (event: MouseEvent<HTMLElement>) => void;
   /** The Watch Companion button; absent when the companion is not available. */
   companionButton?: ReactNode;
+  /** Shows where playback is without the controls that move or change it. */
+  viewOnly?: boolean;
 }
 
 /**
@@ -218,6 +222,7 @@ export function PlayerControls({
   preferredSubtitleLanguage,
   mediaFileId,
   playerConfig,
+  localSubtitleAppearance,
   onRefreshSubtitles,
   onSubtitleJobAccepted,
   sessionId,
@@ -257,6 +262,7 @@ export function PlayerControls({
   onFullscreenToggle,
   onSurfaceTap,
   companionButton,
+  viewOnly = false,
 }: PlayerControlsProps) {
   const t = useT();
   const isCoarsePointer = useCoarsePointer();
@@ -354,6 +360,7 @@ export function PlayerControls({
   // A short touch player (landscape phone, large text) has no room above the
   // dock for the floating transport; it joins the dock's control row instead.
   const inlineTransport =
+    !viewOnly &&
     isCoarsePointer &&
     dockTop === null &&
     size.dock > 0 &&
@@ -368,52 +375,56 @@ export function PlayerControls({
 
   // A centred cluster reserves both episode slots so play stays on the
   // centreline; a left-aligned row shows only the buttons that apply.
-  const transport = (large: boolean, reserveSlots = true) => (
-    <>
-      {showEpisodeSlots ? (
-        hasPrevEpisode ? (
-          <TransportButton label={t("web.player.controls.previousEpisode")} onClick={onPrevEpisode}>
-            <SkipBack fill="currentColor" strokeWidth={0} />
-          </TransportButton>
-        ) : reserveSlots ? (
-          <span aria-hidden="true" className="hud-transport-btn" />
-        ) : null
-      ) : null}
-      <TransportButton
-        label={t("web.player.controls.skipBack", { count: skipSeconds.back })}
-        onClick={onSkip.back}
-      >
-        <SkipGlyph direction="back" seconds={skipSeconds.back} />
-      </TransportButton>
-      <button
-        type="button"
-        className={`hud-play-btn ${large ? "hud-play-btn--large" : ""}`}
-        aria-label={playing ? t("web.player.controls.pause") : t("web.player.controls.play")}
-        onClick={onPlayPause}
-      >
-        {playing ? (
-          <Pause fill="currentColor" strokeWidth={0} />
-        ) : (
-          <Play className="translate-x-[0.0625rem]" fill="currentColor" strokeWidth={0} />
-        )}
-      </button>
-      <TransportButton
-        label={t("web.player.controls.skipForward", { count: skipSeconds.forward })}
-        onClick={onSkip.forward}
-      >
-        <SkipGlyph direction="forward" seconds={skipSeconds.forward} />
-      </TransportButton>
-      {showEpisodeSlots ? (
-        hasNextEpisode ? (
-          <TransportButton label={t("web.player.controls.nextEpisode")} onClick={onNextEpisode}>
-            <SkipForward fill="currentColor" strokeWidth={0} />
-          </TransportButton>
-        ) : reserveSlots ? (
-          <span aria-hidden="true" className="hud-transport-btn" />
-        ) : null
-      ) : null}
-    </>
-  );
+  const transport = (large: boolean, reserveSlots = true) =>
+    viewOnly ? null : (
+      <>
+        {showEpisodeSlots ? (
+          hasPrevEpisode ? (
+            <TransportButton
+              label={t("web.player.controls.previousEpisode")}
+              onClick={onPrevEpisode}
+            >
+              <SkipBack fill="currentColor" strokeWidth={0} />
+            </TransportButton>
+          ) : reserveSlots ? (
+            <span aria-hidden="true" className="hud-transport-btn" />
+          ) : null
+        ) : null}
+        <TransportButton
+          label={t("web.player.controls.skipBack", { count: skipSeconds.back })}
+          onClick={onSkip.back}
+        >
+          <SkipGlyph direction="back" seconds={skipSeconds.back} />
+        </TransportButton>
+        <button
+          type="button"
+          className={`hud-play-btn ${large ? "hud-play-btn--large" : ""}`}
+          aria-label={playing ? t("web.player.controls.pause") : t("web.player.controls.play")}
+          onClick={onPlayPause}
+        >
+          {playing ? (
+            <Pause fill="currentColor" strokeWidth={0} />
+          ) : (
+            <Play className="translate-x-[0.0625rem]" fill="currentColor" strokeWidth={0} />
+          )}
+        </button>
+        <TransportButton
+          label={t("web.player.controls.skipForward", { count: skipSeconds.forward })}
+          onClick={onSkip.forward}
+        >
+          <SkipGlyph direction="forward" seconds={skipSeconds.forward} />
+        </TransportButton>
+        {showEpisodeSlots ? (
+          hasNextEpisode ? (
+            <TransportButton label={t("web.player.controls.nextEpisode")} onClick={onNextEpisode}>
+              <SkipForward fill="currentColor" strokeWidth={0} />
+            </TransportButton>
+          ) : reserveSlots ? (
+            <span aria-hidden="true" className="hud-transport-btn" />
+          ) : null
+        ) : null}
+      </>
+    );
 
   const subtitleMenu = (
     <SubtitleMenu
@@ -426,6 +437,7 @@ export function PlayerControls({
       onDelayChange={onSubtitleDelayChange}
       mediaFileId={mediaFileId}
       playerConfig={playerConfig}
+      localAppearance={localSubtitleAppearance}
       onRefreshSubtitles={onRefreshSubtitles}
       onSubtitleJobAccepted={onSubtitleJobAccepted}
       sessionId={sessionId}
@@ -434,7 +446,7 @@ export function PlayerControls({
       audioTracks={audioTracks}
     />
   );
-  const qualityMenu = (
+  const qualityMenu = viewOnly ? null : (
     <QualityMenu
       options={qualityOptions}
       activeId={activeQualityId}
@@ -506,7 +518,7 @@ export function PlayerControls({
       {/* Touch and narrow players: transport over the picture. pointer-events
           pass through the empty area so surface taps still toggle controls /
           double-tap-seek; only the cluster itself is interactive. */}
-      {compactControls && !inlineTransport && dockTop === null && (
+      {compactControls && !viewOnly && !inlineTransport && dockTop === null && (
         <div
           className="player-compact-transport pointer-events-none absolute inset-0 z-10 flex items-center justify-center px-[max(0.75rem,env(safe-area-inset-left))]"
           // On touch the transport centres on the screen; when that would
@@ -559,23 +571,27 @@ export function PlayerControls({
             <span className="hud-time text-end">{formatTime(currentTime)}</span>
           ) : null}
           <div className="min-w-0 flex-1">
-            <SeekBar
-              currentTime={currentTime}
-              duration={duration}
-              buffered={buffered}
-              chapters={chapters}
-              regions={regions}
-              liveEdge={liveEdge}
-              trickplay={trickplay}
-              trickplayUpdatedAt={trickplayUpdatedAt}
-              onTrickplayError={onTrickplayError}
-              editing={editing}
-              activeEditKind={activeEditKind}
-              onRegionEdgeChange={onRegionEdgeChange}
-              onSeek={onSeek}
-              onSkip={onSkip}
-              onScrubTimeChange={setScrubTime}
-            />
+            {viewOnly ? (
+              <PlaybackProgress currentTime={currentTime} duration={duration} />
+            ) : (
+              <SeekBar
+                currentTime={currentTime}
+                duration={duration}
+                buffered={buffered}
+                chapters={chapters}
+                regions={regions}
+                liveEdge={liveEdge}
+                trickplay={trickplay}
+                trickplayUpdatedAt={trickplayUpdatedAt}
+                onTrickplayError={onTrickplayError}
+                editing={editing}
+                activeEditKind={activeEditKind}
+                onRegionEdgeChange={onRegionEdgeChange}
+                onSeek={onSeek}
+                onSkip={onSkip}
+                onScrubTimeChange={setScrubTime}
+              />
+            )}
           </div>
           {compactControls && !liveAction ? (
             <span className="hud-time">
@@ -590,7 +606,7 @@ export function PlayerControls({
           {liveAction}
         </div>
 
-        {dockTop !== null ? (
+        {dockTop !== null && !viewOnly ? (
           <div dir="ltr" className={`mt-2 flex items-center justify-center ${dockSizing.gapClass}`}>
             {transport(dockSizing.large)}
           </div>

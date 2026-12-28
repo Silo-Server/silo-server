@@ -103,6 +103,8 @@ const ADMIN_TEXT_PATHS = [
   // Surfaces an admin sees outside the admin layout; each waits for the part
   // with useAdminMessages({ optional: true }).
   "src/components/ServerActivity.tsx",
+  // Used only by admin pages.
+  "src/components/UserPolicyFields.tsx",
   // Helpers only admin pages import.
   "src/hooks/queries/useAutoscan.ts",
   // Admin settings pages and the setup wizard.
@@ -217,6 +219,27 @@ export default tseslint.config(
       ],
     },
   },
+  // Whoever opens the guest page may also be signed in. Nothing it sends may
+  // carry that account.
+  ...["ts", "tsx"].map((extension) => ({
+    files: [`src/pages/partyguest/**/*.${extension}`, `src/api/v2/partyGuest*.${extension}`],
+    ignores: ["**/*.test.*"],
+    rules: {
+      "no-restricted-imports": [
+        "error",
+        {
+          paths: [REACT_INTL_IMPORT, ...(extension === "tsx" ? [PLAIN_TEXT_IMPORT] : [])],
+          patterns: [
+            MEDIABUNNY_SUBPATH_IMPORT,
+            {
+              group: ["**/api/client", "**/api/v2/request", "./request", "**/hooks/useAuth"],
+              message: "Guest code must not use the signed-in account. Use @/api/v2/partyGuest.",
+            },
+          ],
+        },
+      ],
+    },
+  })),
   {
     files: ["src/**/*.{ts,tsx}"],
     // Tests assert whatever classes the source uses.

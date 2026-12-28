@@ -1,9 +1,12 @@
-import { usePartyUpgrades } from "@/components/watchtogether/usePartyUpgrades";
+import {
+  useGuestInvitesAllowed,
+  usePartyUpgrades,
+} from "@/components/watchtogether/usePartyUpgrades";
 import { PartyOptions } from "@/components/watchtogether/PartyOptions";
 import { captureSuggestionDraft } from "@/api/v2/watchTogetherSuggestionCreate";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useNavigate, useParams, useSearchParams } from "react-router";
-import { Users } from "lucide-react";
+import { UserPlus, Users } from "lucide-react";
 import { toast } from "sonner";
 import { ApiClientError, getAuthContextVersion, StaleApiRequestContextError } from "@/api/client";
 import { Button } from "@/components/ui/button";
@@ -27,6 +30,7 @@ import { useRoomActions } from "./hooks/useRoomActions";
 import { memberKey } from "./room/members";
 import { RoomRail } from "./room/RoomRail";
 import { RoomStatusStrip } from "./room/RoomStatusStrip";
+import { GuestInvites } from "./room/stage/GuestInvites";
 import { LobbyEmptyStage, LobbyStagedStage, LobbySuggestions } from "./room/stage/LobbyStage";
 import { PlayingStage } from "./room/stage/PlayingStage";
 import { VotingStage } from "./room/stage/VotingStage";
@@ -136,12 +140,20 @@ export default function WatchTogetherRoomPage() {
   const [busySuggestion, setBusySuggestion] = useState<string | null>(null);
 
   const isHost = room?.self_can_manage_room === true;
+  const canInviteGuests = useGuestInvitesAllowed(isHost);
+  const [guestsOpen, setGuestsOpen] = useState(false);
   const isVote = room?.selection_mode === "vote";
   const isPlaying = room?.phase === "playing";
   const staged = isRoomStaged(room);
   const currentProfileId = storage.get(storage.KEYS.PROFILE_ID) ?? "";
   const memberNames = useMemo(
     () => new Map((room?.members ?? []).map((m) => [memberKey(m), m.display_name])),
+    [room?.members],
+  );
+
+  // Guests have no watch history, so what people have seen leaves them out.
+  const viewers = useMemo(
+    () => (room?.members ?? []).filter((member) => !member.is_guest),
     [room?.members],
   );
 
@@ -453,7 +465,11 @@ export default function WatchTogetherRoomPage() {
         onEnd={handleEnd}
         ending={ending}
         onCopyInvite={room?.invite_path ? handleCopyInvite : undefined}
+        onInviteGuest={canInviteGuests ? () => setGuestsOpen(true) : undefined}
       />
+      {room && canInviteGuests ? (
+        <GuestInvites room={room} open={guestsOpen} onOpenChange={setGuestsOpen} />
+      ) : null}
       <div className="flex min-h-0 flex-1 flex-col md:flex-row">
         <main className="flex min-h-0 min-w-0 flex-1 flex-col">
           <div className="overlay-scroll flex min-h-0 min-w-0 flex-1 flex-col gap-5 overflow-x-hidden overflow-y-auto px-4 py-4 sm:px-5">
@@ -469,7 +485,7 @@ export default function WatchTogetherRoomPage() {
                       selection={candidate}
                       roomId={roomId}
                       roomToken={roomToken}
-                      members={room.members ?? []}
+                      members={viewers}
                       verb={browseVerb}
                       replaces={
                         browseVerb === "stage" && staged && stagedDetail.data
@@ -561,13 +577,25 @@ export default function WatchTogetherRoomPage() {
                     />
                   </div>
                 ) : null}
+                {/* The strip has no room for this on a phone. */}
+                {canInviteGuests ? (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    className="self-start sm:hidden"
+                    onClick={() => setGuestsOpen(true)}
+                  >
+                    <UserPlus className="size-4" />
+                    {t("web.watchTogether.guests.invite")}
+                  </Button>
+                ) : null}
                 <BrowseShelf
                   key={JSON.stringify([roomId, userId, profileId, getAuthContextVersion()])}
                   connected={connection.connectionState === "connected"}
                   setPickerHidden={connection.setPickerHidden}
                   roomId={roomId}
                   roomToken={roomToken}
-                  members={room.members ?? []}
+                  members={viewers}
                   selectedId={
                     candidate?.card.content_id ?? (staged ? room.selected_content_id : undefined)
                   }

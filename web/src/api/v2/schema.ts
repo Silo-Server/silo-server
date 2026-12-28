@@ -16640,7 +16640,7 @@ export interface paths {
       path?: never;
       cookie?: never;
     };
-    /** Read the attached-font bundle of a session's embedded ASS/SSA subtitle track. Admission is the sidecar's: account authentication, viewer authorization and the session the plan named. */
+    /** Read the attached-font bundle of a session's embedded ASS/SSA subtitle track. Admission is the sidecar's: the account credential or the signed stream reference, viewer authorization and the session the plan named. */
     get: operations["getPlaybackSubtitleFonts"];
     put?: never;
     post?: never;
@@ -17633,6 +17633,200 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v2/watch-party-guest/claim": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Join a Watch Party as a guest, with the invitation and a pass the client made.
+     * @description Repeating the request with the same invitation and pass returns the same seat, so a lost answer costs nothing. 409 watch_party_guest_limit: the party is full. 404 watch_party_invite_invalid is the one answer for an invitation that is unknown, used, expired or cancelled.
+     */
+    post: operations["claimWatchPartyGuestInvite"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v2/watch-party-guest/lookup": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Show who invites a guest to a Watch Party, without using the invitation.
+     * @description 404 watch_party_invite_invalid is the one answer for an invitation that is unknown, used, expired or cancelled.
+     */
+    post: operations["lookupWatchPartyGuestInvite"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v2/watch-party-guest/playback/{session_id}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post?: never;
+    /** Stop the guest's stream with a client-minted stop id. The guest stays in the party. */
+    delete: operations["stopWatchPartyGuestPlayback"];
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v2/watch-party-guest/playback/{session_id}/progress": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Report a sequenced progress sample of the guest's stream. It keeps the stream alive and is not saved as anyone's progress. */
+    post: operations["reportWatchPartyGuestProgress"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v2/watch-party-guest/playback/{session_id}/replan": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Replan the guest's stream after a route failure, a seek to the party's position, or a track, bandwidth or output change. Quality stays automatic. The reply is a whole replacement plan. */
+    post: operations["replanWatchPartyGuestPlayback"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v2/watch-party-guest/playback/capabilities": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Discover the playback installation, protocol versions, features and deliveries this server offers a Watch Party guest. */
+    get: operations["getWatchPartyGuestPlaybackCapabilities"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v2/watch-party-guest/playback/route-events": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Record one playback route diagnostic for an attempt of this guest. Never retried automatically; a 429 means drop the event. */
+    post: operations["reportWatchPartyGuestRouteEvent"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v2/watch-party-guest/playback/start": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Start the title the party is playing, at the party's position. The request describes the player; the party decides the file, the position and automatic quality, and nothing is saved to anyone's watch history. origin, start_position, quality_preference, allow_alternate_versions, progress_persistence and media_transport are validated as for an account and otherwise ignored. Replaying the same attempt id with the same request returns the stored decision. The stream counts against the host's limits. */
+    post: operations["startWatchPartyGuestPlayback"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v2/watch-party-guest/session": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Read the party and its title as a guest. */
+    get: operations["getWatchPartyGuestSession"];
+    put?: never;
+    post?: never;
+    /** Leave the party as a guest. A seat that has already ended answers 204. */
+    delete: operations["leaveWatchPartyGuestSession"];
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v2/watch-party-guest/ws": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Connect a guest to the party's room using a single-use ticket. */
+    get: operations["watchPartyGuestSocket"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v2/watch-party-guest/ws-ticket": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Issue a single-use ticket for the guest's room socket. */
+    post: operations["createWatchPartyGuestSocketTicket"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v2/watch-providers": {
     parameters: {
       query?: never;
@@ -17844,6 +18038,66 @@ export interface paths {
      * @description A login session opened by another app the person allowed (its app key was enrolled through a grant) is refused with 403 permission_denied before the room is read or changed: it may not host a room, and the host is the account and profile, so it would otherwise act for the person's own device. A session the person's own app key opened, and one opened by device sign-in, are not refused.
      */
     delete: operations["closeWatchTogetherRoom"];
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v2/watch-together/rooms/{room_id}/guest-invites": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Create a link that lets people without an account watch this party.
+     * @description The link works once, or for anyone who has it when reusable, and expires after 24 hours. A party has one reusable link: a new one cancels the earlier one, whose guests stay. Repeating the request makes another link; list the guests to find and cancel one whose answer was lost. 409 capability_disabled: the server does not allow guests. 403 not_permitted: this account may not invite them. 409 watch_party_guest_limit: the party has its most guests and unused links for one person. A login session opened by another app the person allowed (its app key was enrolled through a grant) is refused with 403 permission_denied before the room is read or changed: it may not host a room, and the host is the account and profile, so it would otherwise act for the person's own device. A session the person's own app key opened, and one opened by device sign-in, are not refused.
+     */
+    post: operations["createWatchTogetherGuestInvite"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v2/watch-together/rooms/{room_id}/guests": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * List the party's guests and working guest links as its host, oldest first.
+     * @description A login session opened by another app the person allowed (its app key was enrolled through a grant) is refused with 403 permission_denied before the room is read or changed: it may not host a room, and the host is the account and profile, so it would otherwise act for the person's own device. A session the person's own app key opened, and one opened by device sign-in, are not refused.
+     */
+    get: operations["listWatchTogetherGuests"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v2/watch-together/rooms/{room_id}/guests/{guest_id}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post?: never;
+    /**
+     * Cancel a guest link or remove a guest from the party.
+     * @description Guests who joined with a cancelled link stay. A removed guest's stream ends and their link stops working, for everyone if it is reusable. One that has already ended answers 204. A login session opened by another app the person allowed (its app key was enrolled through a grant) is refused with 403 permission_denied before the room is read or changed: it may not host a room, and the host is the account and profile, so it would otherwise act for the person's own device. A session the person's own app key opened, and one opened by device sign-in, are not refused.
+     */
+    delete: operations["endWatchTogetherGuest"];
     options?: never;
     head?: never;
     patch?: never;
@@ -18851,6 +19105,7 @@ export interface components {
        * @description RFC 3339 instant in UTC with millisecond precision
        */
       updated_at: string;
+      watch_party_guests_allowed: boolean;
     };
     AdminAccessGroupBody: {
       allowed_permissions?: string[] | null;
@@ -18879,6 +19134,7 @@ export interface components {
       name?: string;
       requests_allowed?: boolean;
       transcode_allowed?: boolean;
+      watch_party_guests_allowed?: boolean;
     };
     AdminAccessGroupListItem: {
       allowed_permissions: string[] | null;
@@ -18933,6 +19189,7 @@ export interface components {
        * @description RFC 3339 instant in UTC with millisecond precision
        */
       updated_at: string;
+      watch_party_guests_allowed: boolean;
     };
     AdminAccountCapabilitiesOutputBody: {
       access_groups: boolean;
@@ -19058,6 +19315,7 @@ export interface components {
       role: "admin" | "user";
       transcode_allowed?: boolean | null;
       username: string;
+      watch_party_guests_allowed?: boolean | null;
     };
     AdminAccountCreatedBody: {
       /**
@@ -19194,6 +19452,7 @@ export interface components {
       role?: "admin" | "user";
       transcode_allowed?: boolean | null;
       username?: string;
+      watch_party_guests_allowed?: boolean | null;
     };
     AdminAICapabilities: {
       /** @description Whether the current principal may use the capability */
@@ -20497,6 +20756,7 @@ export interface components {
         | "transcode_allowed"
         | "audio_transcode_allowed"
         | "requests_allowed"
+        | "watch_party_guests_allowed"
         | "permissions";
       /** @description The value this server would give, as display text */
       here: string;
@@ -25244,6 +25504,8 @@ export interface components {
        */
       user_id: string;
       user_name: string;
+      /** @description True for a Watch Party guest without an account. user_id and user_name are the party host's, profile_name is the name the guest gave or empty, and profile_id names no profile. Absent otherwise */
+      watch_party_guest?: boolean;
     };
     AdminInsightsProblems: {
       coverage: components["schemas"]["AdminInsightsProblemsCoverage"];
@@ -25396,6 +25658,8 @@ export interface components {
        */
       user_id: string;
       user_name: string;
+      /** @description True for a Watch Party guest without an account. user_id and user_name are the party host's, profile_name is the name the guest gave or empty, and profile_id names no profile. Absent otherwise */
+      watch_party_guest?: boolean;
     };
     AdminInsightsProblemsGroup: {
       /** Format: int64 */
@@ -28216,6 +28480,8 @@ export interface components {
        * @enum {string|null}
        */
       video_decision: "direct" | "remux" | "transcode" | null;
+      /** @description True for the stream of a Watch Party guest without an account. user_id and username are the party host's, profile_name is the name the guest gave, and profile_id names no profile. Absent otherwise */
+      watch_party_guest?: boolean;
     };
     AdminPlaybackReliability: {
       /** Format: int64 */
@@ -28326,6 +28592,7 @@ export interface components {
        */
       poster_url?: string;
       profile_id: string;
+      /** @description Display name of the profile, or of the Watch Party guest when watch_party_guest is set */
       profile_name?: string;
       reporting_node: string;
       /**
@@ -28446,6 +28713,8 @@ export interface components {
       user_id: string;
       username: string;
       video_decision?: string;
+      /** @description True for the stream of a Watch Party guest without an account. user_id and username are the party host's, whose stream limit it counts against; profile_id names no profile. Absent otherwise */
+      watch_party_guest?: boolean;
     };
     AdminPlaybackSessionCapabilitiesOutputBody: {
       /** @description Every adaptation_reasons value this server emits, in the order it reports them. A later server may add values. */
@@ -35213,6 +35482,11 @@ export interface components {
       updated_at: string;
       /** @example alice */
       username: string;
+      /**
+       * @description Override; null inherits
+       * @example true
+       */
+      watch_party_guests_allowed: boolean | null;
     };
     AdminUserCollection: {
       /** @description The page's items; empty, never null */
@@ -40516,6 +40790,8 @@ export interface components {
       requests_allowed: boolean;
       /** @example true */
       transcode_allowed: boolean;
+      /** @example true */
+      watch_party_guests_allowed: boolean;
     };
     EffectiveRecipeV3: {
       /** Format: int64 */
@@ -41199,6 +41475,45 @@ export interface components {
       IsSet: boolean;
       /** Format: int64 */
       Size: number;
+    };
+    GuestMemberSummary: {
+      display_name: string;
+      is_buffering?: boolean;
+      is_guest: boolean;
+      is_host: boolean;
+      is_ready?: boolean;
+      is_self: boolean;
+    };
+    GuestSnapshot: {
+      /** Format: double */
+      anchor_position_seconds: number;
+      /** Format: date-time */
+      anchor_updated_at: string;
+      attached_session_id?: string;
+      /** @description Whether a playback start is likely to be admitted now; the start itself decides */
+      can_start: boolean;
+      /** Format: int64 */
+      generation: number;
+      host_connected: boolean;
+      host_name: string;
+      is_paused: boolean;
+      members: components["schemas"]["GuestMemberSummary"][];
+      /** @enum {string} */
+      phase: "lobby" | "playing" | "ended";
+      /** @enum {string} */
+      playback_state: "idle" | "waiting" | "paused" | "playing";
+      room_id: string;
+      /**
+       * Format: int64
+       * @description Changes when playback starts, stops or moves to another title. Staging a title in the lobby changes only generation
+       */
+      selection_revision: number;
+      self_ignore_wait: boolean;
+      up_next?: components["schemas"]["GuestUpNext"];
+    };
+    GuestUpNext: {
+      /** Format: date-time */
+      starts_at: string;
     };
     HDRCapabilitiesV3: {
       dolby_vision_profile_levels?: components["schemas"]["DolbyVisionProfileCapabilityV3"][];
@@ -44976,6 +45291,78 @@ export interface components {
       /** Format: int64 */
       telemetry_only_truncated: number;
     };
+    PartyGuestStartBody: {
+      /** @description False keeps the requested source file for this attempt, including quality changes and failure recovery. A multipart resume can open another part of the same version. Omitted or true allows alternate versions. */
+      allow_alternate_versions?: boolean;
+      /** @description Explicit audio track identity picked by the viewer. Omit both audio_track_id and audio_track_index when the viewer did not pick a track (do not echo effective_audio_track_index) so the server resolves saved/profile preference and refines for unconverted playback. */
+      audio_track_id?: string;
+      /**
+       * Format: int64
+       * @description Explicit zero-based audio track ordinal picked by the viewer. Omit when no track was picked so the server resolves preference and avoids unnecessary audio conversion.
+       */
+      audio_track_index?: number;
+      /** Format: int64 */
+      bandwidth_cap_kbps?: number;
+      /**
+       * Format: int64
+       * @description Measured throughput to this server, such as a bandwidth probe result. auto sends a source whose bitrate fits 80% of it as-is and lowers only one that does not. Omit it rather than send a guess.
+       */
+      bandwidth_estimate_kbps?: number;
+      /** @enum {string} */
+      bandwidth_estimate_source?: "probe" | "observed_rebuffer";
+      client_capabilities: components["schemas"]["ClientCodecCapabilitiesV3"];
+      client_features: string[];
+      client_playback_context: components["schemas"]["ClientPlaybackContextV3"];
+      /**
+       * @description Opaque identifier
+       * @example 1
+       */
+      installation_id: string;
+      /** @enum {string} */
+      learned_limit?: "ignore" | "clear";
+      /**
+       * @description The transport the client asks the media to use. direct asks for the direct path to this server; send it only when the local route is not active, the device is enrolled and the engine is up. Omitted means regular.
+       * @enum {string}
+       */
+      media_transport?: "regular" | "direct";
+      /**
+       * @deprecated
+       * @description Deprecated; ignored. A client on a metered link sends its cellular quality as quality_preference and bandwidth_cap_kbps instead.
+       */
+      metered?: boolean;
+      /**
+       * Format: int64
+       * @description What the plan that kept buffering received, measured as plan_summary throughput_kbps. Only with bandwidth_estimate_source observed_rebuffer; the server plans with, and learns, the lower of it and bandwidth_estimate_kbps.
+       */
+      observed_throughput_kbps?: number;
+      /**
+       * @description What the play came from: library, or tv for a play started from a TV channel after tuneTVChannel. Omitted means library. It labels the play in the admin session and history views and changes nothing about what the caller may play. With tv, a fallback to another version prefers one as long as the requested file, and moves start_position so that both would end together, or to 0 when that is before its beginning, and it then ends early. tv requires progress_persistence client, so the play writes no resume point.
+       * @enum {string}
+       */
+      origin?: "library" | "tv";
+      playback_attempt_id: string;
+      /** @enum {string} */
+      progress_persistence?: "server" | "client";
+      /** Format: int64 */
+      protocol_version: number;
+      /** @description auto (the default), a resolution such as 1080p, or a rung label from available_qualities. auto plays the source unless the device cannot, a measured bandwidth_estimate_kbps cannot carry it, or it is above bandwidth_cap_kbps. original is a deprecated alias of auto. */
+      quality_preference: string;
+      /**
+       * Format: int64
+       * @description The selection_revision of the party the client is showing. A party that has moved on answers 409 watch_party_guest_not_ready.
+       */
+      selection_revision: number;
+      /** Format: double */
+      start_position?: number;
+      subtitle_fidelity_preference: string;
+      /** @description Selected subtitle track identity. Omitting both subtitle_track_id and subtitle_track_index means subtitles off; clients rely on omission for off and for burn-in refusal retries. */
+      subtitle_track_id?: string;
+      /**
+       * Format: int64
+       * @description Selected subtitle track index in the combined inventory. Omitting both subtitle_track_id and subtitle_track_index means subtitles off.
+       */
+      subtitle_track_index?: number;
+    };
     PasskeyApprovalInputBody: {
       /**
        * @description Base64url of the 32-byte approval signing commitment. Omit to retire this tag
@@ -46716,6 +47103,8 @@ export interface components {
       requests_allowed: boolean;
       /** @example true */
       transcode_allowed: boolean;
+      /** @example true */
+      watch_party_guests_allowed: boolean;
     };
     PollDeviceLoginInputBody: {
       /**
@@ -46761,10 +47150,20 @@ export interface components {
        */
       instance: string;
       /**
-       * @description Who ended the session, on playback_session_ended from progress and replan when the server knows. admin: an administrator ended it. no_progress: the server ended it because it made no playback progress. Absent otherwise; more values may be added.
+       * @description On playback_session_ended from progress and replan, who ended the session when the server knows. admin: an administrator ended it. no_progress: the server ended it because it made no playback progress. watch_party: a Watch Party guest's stream ended with the party's title, its host's playback or the guest's place in it. On watch_party_guest_ended, why the guest's place ended. left: the guest left. removed: the host removed them. room_ended: the party ended. disabled: the server no longer allows guests. not_allowed: the host may no longer have guests. admin: an administrator ended their stream. Absent otherwise; more values may be added.
        * @enum {string}
        */
-      reason?: "admin" | "no_progress";
+      reason?:
+        | "admin"
+        | "no_progress"
+        | "watch_party"
+        | "left"
+        | "removed"
+        | "revoked"
+        | "expired"
+        | "room_ended"
+        | "disabled"
+        | "not_allowed";
       /**
        * Format: int64
        * @description HTTP status code, equal to the response status
@@ -53069,6 +53468,95 @@ export interface components {
        */
       start_seconds: number;
     };
+    WatchPartyGuestAudioTrack: {
+      /** Format: int64 */
+      channels?: number;
+      codec?: string;
+      default: boolean;
+      /**
+       * Format: int64
+       * @description The audio_track_index of a playback start
+       */
+      index: number;
+      label?: string;
+      /** @description Language tag (BCP 47) */
+      language?: string;
+    };
+    WatchPartyGuestClaimInputBody: {
+      /** @description The name everyone in the party sees, 1 to 40 characters after spaces are trimmed and control characters removed */
+      display_name: string;
+      /** @description A secret the client makes for this seat and stores before sending: wpg_ and 32 random bytes as 43 base64url characters. It is the credential of every later request */
+      guest_pass: string;
+      /** @description The token in the invitation's fragment: wpi_ and 43 base64url characters */
+      invite_token: string;
+    };
+    WatchPartyGuestClaimOutputBody: {
+      guest: components["schemas"]["WatchPartyGuestIdentity"];
+      /**
+       * @description Opaque identifier
+       * @example 1
+       */
+      room_id: string;
+      socket_protocol: string;
+    };
+    WatchPartyGuestIdentity: {
+      display_name: string;
+      /**
+       * @description Opaque identifier
+       * @example 1
+       */
+      id: string;
+    };
+    WatchPartyGuestLookupInputBody: {
+      /** @description The token in the invitation's fragment: wpi_ and 43 base64url characters */
+      invite_token: string;
+    };
+    WatchPartyGuestLookupOutputBody: {
+      /**
+       * Format: date-time
+       * @description RFC 3339 instant in UTC with millisecond precision
+       */
+      expires_at: string;
+      host_name: string;
+      server_name: string;
+    };
+    WatchPartyGuestSessionOutputBody: {
+      guest: components["schemas"]["WatchPartyGuestIdentity"];
+      room: components["schemas"]["GuestSnapshot"];
+      /** @description What the party plays or plays next. Absent while nothing is selected */
+      title?: components["schemas"]["WatchPartyGuestTitle"];
+    };
+    WatchPartyGuestTicketOutputBody: {
+      /**
+       * Format: date-time
+       * @description RFC 3339 instant in UTC with millisecond precision
+       */
+      expires_at: string;
+      protocol: string;
+      ticket: string;
+    };
+    WatchPartyGuestTitle: {
+      audio_tracks: components["schemas"]["WatchPartyGuestAudioTrack"][];
+      backdrop_thumbhash?: string;
+      /** Format: uri-reference */
+      backdrop_url?: string;
+      /** Format: double */
+      duration_seconds: number;
+      /** Format: int64 */
+      episode_number?: number;
+      poster_thumbhash?: string;
+      /** Format: uri-reference */
+      poster_url?: string;
+      /** Format: int64 */
+      season_number?: number;
+      /** Format: int64 */
+      selection_revision: number;
+      series_title?: string;
+      title: string;
+      type: string;
+      /** Format: int64 */
+      year?: number;
+    };
     WatchPartyPreparationV3: {
       room_id: string;
       transition_id: string;
@@ -53548,8 +54036,15 @@ export interface components {
       allowed: boolean;
       /** @description Displaced v2 room sockets receive a terminal connection_replaced message before closing */
       connection_replaced: boolean;
+      /** @description This account may invite people without an account to parties it hosts; false for a session another app's key opened, which may not host a room */
+      guest_invites: boolean;
       /** @description Members mark themselves ready in the lobby over the room socket */
       lobby_ready: boolean;
+      /**
+       * Format: int64
+       * @description How many guests and unused guest links for one person a party may have; 0 when guest_invites is false
+       */
+      max_guests: number;
       /** Format: int64 */
       max_member_state_ids: number;
       /** @description Member watch state and picker rows are computed server-side */
@@ -53578,6 +54073,58 @@ export interface components {
       room_id: string;
       /** @enum {string} */
       selection_mode: "host_pick" | "vote";
+    };
+    WatchTogetherGuest: {
+      /** @description Whether the guest is in the party now */
+      connected: boolean;
+      /**
+       * Format: date-time
+       * @description RFC 3339 instant in UTC with millisecond precision
+       */
+      created_at: string;
+      /** @description The name the guest gave themselves */
+      display_name?: string;
+      /**
+       * Format: date-time
+       * @description When the link stops working
+       */
+      expires_at?: string;
+      /**
+       * @description Opaque identifier
+       * @example 1
+       */
+      id: string;
+      /**
+       * Format: date-time
+       * @description RFC 3339 instant in UTC with millisecond precision
+       */
+      joined_at?: string;
+      /** @description Whether the link works for anyone who has it, and not only for one person. false for a guest */
+      reusable: boolean;
+      /**
+       * @description invited: a link that still works. joined: a guest
+       * @enum {string}
+       */
+      state: "invited" | "joined";
+      /** @description Whether the guest has a running stream, which counts toward the host's limits */
+      watching: boolean;
+    };
+    WatchTogetherGuestInviteOutputBody: {
+      guest: components["schemas"]["WatchTogetherGuest"];
+      /** @description The invitation, as a path on this server. Shown only here */
+      invite_path: string;
+    };
+    WatchTogetherGuestInviteRequest: {
+      /** @description true: anyone with the link can join until the party is full. false: the link works once */
+      reusable?: boolean;
+    };
+    WatchTogetherGuestListOutputBody: {
+      items: components["schemas"]["WatchTogetherGuest"][];
+      /**
+       * Format: int64
+       * @description How many guests and unused links for one person the party may have. A reusable link does not count, the guests who join with it do
+       */
+      limit: number;
     };
     WatchTogetherItemMemberState: {
       /**
@@ -53678,6 +54225,8 @@ export interface components {
       connected: boolean;
       display_name: string;
       is_buffering?: boolean;
+      /** @description A person without an account whom the host invited. Their user_id is 0 and they never hold the room up */
+      is_guest?: boolean;
       is_host: boolean;
       is_ready?: boolean;
       is_self: boolean;
@@ -202588,7 +203137,7 @@ export interface operations {
         embedded_stream_index?: string;
         /** @description Source media file the inventory URL names; must be the plan's effective or requested file */
         file_id?: string;
-        /** @description Signed stream reference the plan's font bundle URL carries; account authentication and viewer authorization are always required */
+        /** @description Signed stream reference the plan's font bundle URL carries. Without an Authorization header or token, it alone authorizes the bundle, as it does the session's media; viewer authorization still applies */
         st?: string;
         /** @description Media-element fallback for the account bearer token */
         token?: string;
@@ -210709,6 +211258,1512 @@ export interface operations {
       };
     };
   };
+  claimWatchPartyGuestInvite: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["WatchPartyGuestClaimInputBody"];
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          "Cache-Control"?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["WatchPartyGuestClaimOutputBody"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Request Timeout */
+      408: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Request Entity Too Large */
+      413: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unsupported Media Type */
+      415: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  lookupWatchPartyGuestInvite: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["WatchPartyGuestLookupInputBody"];
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          "Cache-Control"?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["WatchPartyGuestLookupOutputBody"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Request Timeout */
+      408: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Request Entity Too Large */
+      413: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unsupported Media Type */
+      415: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  stopWatchPartyGuestPlayback: {
+    parameters: {
+      query?: never;
+      header?: {
+        "User-Agent"?: string;
+        "X-Client-Build"?: string;
+        "X-Client-Channel"?: string;
+        "X-Client-Model"?: string;
+        /** @description App name; when non-blank, the X-Client-* headers supply the whole client identity and X-Silo-Client* is ignored */
+        "X-Client-Name"?: string;
+        "X-Client-OS-Version"?: string;
+        "X-Client-Platform"?: string;
+        "X-Client-Version"?: string;
+        "X-Device-ID"?: string;
+        /** @description App name the first-party clients send on every request; when non-blank and X-Client-Name is absent or blank, the X-Silo-Client* headers supply the client identity */
+        "X-Silo-Client"?: string;
+        /** @description Opaque build identifier paired with X-Silo-Client */
+        "X-Silo-Client-Build"?: string;
+        /** @description Opaque distribution channel paired with X-Silo-Client */
+        "X-Silo-Client-Channel"?: string;
+        /** @description Marketing version paired with X-Silo-Client */
+        "X-Silo-Client-Version"?: string;
+        /** @description The client's stable device identifier; a successful start records it in the profile's device registry (first 128 characters) */
+        "X-Silo-Device-Id"?: string;
+      };
+      path: {
+        /** @description Opaque identifier */
+        session_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["PlaybackStopBody"];
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["PlaybackMutation"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Request Timeout */
+      408: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Gone */
+      410: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Request Entity Too Large */
+      413: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unsupported Media Type */
+      415: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  reportWatchPartyGuestProgress: {
+    parameters: {
+      query?: never;
+      header?: {
+        "User-Agent"?: string;
+        "X-Client-Build"?: string;
+        "X-Client-Channel"?: string;
+        "X-Client-Model"?: string;
+        /** @description App name; when non-blank, the X-Client-* headers supply the whole client identity and X-Silo-Client* is ignored */
+        "X-Client-Name"?: string;
+        "X-Client-OS-Version"?: string;
+        "X-Client-Platform"?: string;
+        "X-Client-Version"?: string;
+        "X-Device-ID"?: string;
+        /** @description App name the first-party clients send on every request; when non-blank and X-Client-Name is absent or blank, the X-Silo-Client* headers supply the client identity */
+        "X-Silo-Client"?: string;
+        /** @description Opaque build identifier paired with X-Silo-Client */
+        "X-Silo-Client-Build"?: string;
+        /** @description Opaque distribution channel paired with X-Silo-Client */
+        "X-Silo-Client-Channel"?: string;
+        /** @description Marketing version paired with X-Silo-Client */
+        "X-Silo-Client-Version"?: string;
+        /** @description The client's stable device identifier; a successful start records it in the profile's device registry (first 128 characters) */
+        "X-Silo-Device-Id"?: string;
+      };
+      path: {
+        /** @description Opaque identifier */
+        session_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["PlaybackProgressBody"];
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["PlaybackMutation"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Request Timeout */
+      408: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Gone */
+      410: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Request Entity Too Large */
+      413: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unsupported Media Type */
+      415: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  replanWatchPartyGuestPlayback: {
+    parameters: {
+      query?: never;
+      header?: {
+        "User-Agent"?: string;
+        "X-Client-Build"?: string;
+        "X-Client-Channel"?: string;
+        "X-Client-Model"?: string;
+        /** @description App name; when non-blank, the X-Client-* headers supply the whole client identity and X-Silo-Client* is ignored */
+        "X-Client-Name"?: string;
+        "X-Client-OS-Version"?: string;
+        "X-Client-Platform"?: string;
+        "X-Client-Version"?: string;
+        "X-Device-ID"?: string;
+        /** @description App name the first-party clients send on every request; when non-blank and X-Client-Name is absent or blank, the X-Silo-Client* headers supply the client identity */
+        "X-Silo-Client"?: string;
+        /** @description Opaque build identifier paired with X-Silo-Client */
+        "X-Silo-Client-Build"?: string;
+        /** @description Opaque distribution channel paired with X-Silo-Client */
+        "X-Silo-Client-Channel"?: string;
+        /** @description Marketing version paired with X-Silo-Client */
+        "X-Silo-Client-Version"?: string;
+        /** @description The client's stable device identifier; a successful start records it in the profile's device registry (first 128 characters) */
+        "X-Silo-Device-Id"?: string;
+      };
+      path: {
+        /** @description Opaque identifier */
+        session_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["PlaybackReplanBody"];
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["PlaybackDecision"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Request Timeout */
+      408: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Gone */
+      410: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Request Entity Too Large */
+      413: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unsupported Media Type */
+      415: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  getWatchPartyGuestPlaybackCapabilities: {
+    parameters: {
+      query?: never;
+      header?: {
+        /** @description Optional first precondition, evaluated before If-None-Match: a tag that does not match the current representation is 412 precondition_failed. */
+        "If-Match"?: string;
+        "If-None-Match"?: string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          "Cache-Control"?: string;
+          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
+          ETag?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["PlaybackCapabilities"];
+        };
+      };
+      /** @description The representation named by If-None-Match is current; no body. */
+      304: {
+        headers: {
+          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
+          ETag?: string;
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Gone */
+      410: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Precondition Failed */
+      412: {
+        headers: {
+          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
+          ETag?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  reportWatchPartyGuestRouteEvent: {
+    parameters: {
+      query?: never;
+      header?: {
+        "User-Agent"?: string;
+        "X-Client-Build"?: string;
+        "X-Client-Channel"?: string;
+        "X-Client-Model"?: string;
+        /** @description App name; when non-blank, the X-Client-* headers supply the whole client identity and X-Silo-Client* is ignored */
+        "X-Client-Name"?: string;
+        "X-Client-OS-Version"?: string;
+        "X-Client-Platform"?: string;
+        "X-Client-Version"?: string;
+        "X-Device-ID"?: string;
+        /** @description App name the first-party clients send on every request; when non-blank and X-Client-Name is absent or blank, the X-Silo-Client* headers supply the client identity */
+        "X-Silo-Client"?: string;
+        /** @description Opaque build identifier paired with X-Silo-Client */
+        "X-Silo-Client-Build"?: string;
+        /** @description Opaque distribution channel paired with X-Silo-Client */
+        "X-Silo-Client-Channel"?: string;
+        /** @description Marketing version paired with X-Silo-Client */
+        "X-Silo-Client-Version"?: string;
+        /** @description The client's stable device identifier; a successful start records it in the profile's device registry (first 128 characters) */
+        "X-Silo-Device-Id"?: string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["PlaybackRouteEventBody"];
+      };
+    };
+    responses: {
+      /** @description Accepted */
+      202: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["PlaybackRouteEventReceipt"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Request Timeout */
+      408: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Gone */
+      410: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Request Entity Too Large */
+      413: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unsupported Media Type */
+      415: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  startWatchPartyGuestPlayback: {
+    parameters: {
+      query?: never;
+      header?: {
+        "User-Agent"?: string;
+        "X-Client-Build"?: string;
+        "X-Client-Channel"?: string;
+        "X-Client-Model"?: string;
+        /** @description App name; when non-blank, the X-Client-* headers supply the whole client identity and X-Silo-Client* is ignored */
+        "X-Client-Name"?: string;
+        "X-Client-OS-Version"?: string;
+        "X-Client-Platform"?: string;
+        "X-Client-Version"?: string;
+        "X-Device-ID"?: string;
+        /** @description App name the first-party clients send on every request; when non-blank and X-Client-Name is absent or blank, the X-Silo-Client* headers supply the client identity */
+        "X-Silo-Client"?: string;
+        /** @description Opaque build identifier paired with X-Silo-Client */
+        "X-Silo-Client-Build"?: string;
+        /** @description Opaque distribution channel paired with X-Silo-Client */
+        "X-Silo-Client-Channel"?: string;
+        /** @description Marketing version paired with X-Silo-Client */
+        "X-Silo-Client-Version"?: string;
+        /** @description The client's stable device identifier; a successful start records it in the profile's device registry (first 128 characters) */
+        "X-Silo-Device-Id"?: string;
+        /** @description Optional display name recorded on the device registry (first 120 characters) */
+        "X-Silo-Device-Name"?: string;
+        /** @description Optional platform recorded on the device registry (first 40 characters) */
+        "X-Silo-Device-Platform"?: string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["PartyGuestStartBody"];
+      };
+    };
+    responses: {
+      /** @description Created */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["PlaybackDecision"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Request Timeout */
+      408: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Gone */
+      410: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Request Entity Too Large */
+      413: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unsupported Media Type */
+      415: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  getWatchPartyGuestSession: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          "Cache-Control"?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["WatchPartyGuestSessionOutputBody"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Gone */
+      410: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  leaveWatchPartyGuestSession: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description No Content */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Gone */
+      410: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  watchPartyGuestSocket: {
+    parameters: {
+      query?: never;
+      header: {
+        /** @description Any origin, or none, is accepted: the single-use ticket authorizes the socket, so a page on another origin, a packaged app's opaque (null) or app-scheme origin and a native client without one are treated alike. */
+        Origin?: string;
+        /** @description Offer silo.room.guest.v1 followed by silo.ticket.<single-use-ticket>. */
+        "Sec-WebSocket-Protocol": string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Guest connection established. */
+      101: {
+        headers: {
+          /** @description WebSocket handshake header. */
+          Connection?: string;
+          /** @description WebSocket handshake header. */
+          "Sec-WebSocket-Accept"?: string;
+          /** @description WebSocket handshake header. */
+          "Sec-WebSocket-Protocol"?: string;
+          /** @description WebSocket handshake header. */
+          Upgrade?: string;
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Guest handshake refused. */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "text/plain": string;
+        };
+      };
+      /** @description Guest handshake refused. */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "text/plain": string;
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Guest handshake refused. */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "text/plain": string;
+        };
+      };
+    };
+  };
+  createWatchPartyGuestSocketTicket: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          "Cache-Control"?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["WatchPartyGuestTicketOutputBody"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Gone */
+      410: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
   listWatchProviders: {
     parameters: {
       query?: never;
@@ -212537,6 +214592,389 @@ export interface operations {
         "X-Profile-Token"?: string;
       };
       path: {
+        room_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description No Content */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  createWatchTogetherGuestInvite: {
+    parameters: {
+      query?: never;
+      header: {
+        /** @description The household profile acting for this request; it must belong to the authenticated account. */
+        "X-Profile-Id": string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+      };
+      path: {
+        room_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: {
+      content: {
+        "application/json": components["schemas"]["WatchTogetherGuestInviteRequest"];
+      };
+    };
+    responses: {
+      /** @description Created */
+      201: {
+        headers: {
+          "Cache-Control"?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["WatchTogetherGuestInviteOutputBody"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Request Timeout */
+      408: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Request Entity Too Large */
+      413: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unsupported Media Type */
+      415: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  listWatchTogetherGuests: {
+    parameters: {
+      query?: never;
+      header: {
+        /** @description The household profile acting for this request; it must belong to the authenticated account. */
+        "X-Profile-Id": string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+      };
+      path: {
+        room_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          "Cache-Control"?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["WatchTogetherGuestListOutputBody"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  endWatchTogetherGuest: {
+    parameters: {
+      query?: never;
+      header: {
+        /** @description The household profile acting for this request; it must belong to the authenticated account. */
+        "X-Profile-Id": string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+      };
+      path: {
+        guest_id: string;
         room_id: string;
       };
       cookie?: never;

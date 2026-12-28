@@ -172,13 +172,17 @@ var stricterFlags = func() []stricterFlag {
 			describeAbsent: `format('personal collection %s restored out of server collections: removed after the backup', t.id)`},
 	}
 	// Per-account and per-group permissions never widen.
-	for _, column := range []string{"download_allowed", "download_transcode_allowed", "transcode_allowed", "audio_transcode_allowed", "requests_allowed"} {
+	for _, column := range []string{"download_allowed", "download_transcode_allowed", "transcode_allowed", "audio_transcode_allowed", "requests_allowed", "watch_party_guests_allowed"} {
 		what := strings.ReplaceAll(column, "_", " ")
+		userType, groupType := "", ""
+		if column == "watch_party_guests_allowed" {
+			userType, groupType = "boolean", "boolean NOT NULL DEFAULT true"
+		}
 		flags = append(flags,
 			stricterFlag{table: tableUsers, column: column, stricter: false, key: accountKey, scope: everyRow,
-				describe: fmt.Sprintf(`format('account %%s kept without %s', t.username)`, what), rollsBack: whyAccountsRollBack},
+				describe: fmt.Sprintf(`format('account %%s kept without %s', t.username)`, what), rollsBack: whyAccountsRollBack, addMissing: userType},
 			stricterFlag{table: "access_groups", column: column, stricter: false, key: `t.name`, scope: everyRow,
-				describe: fmt.Sprintf(`format('access group %%s kept without %s', t.name)`, what)})
+				describe: fmt.Sprintf(`format('access group %%s kept without %s', t.name)`, what), addMissing: groupType})
 	}
 	// A profile that turned a notification off keeps it off.
 	for _, column := range []string{columnEnabled, "notify_next_up"} {

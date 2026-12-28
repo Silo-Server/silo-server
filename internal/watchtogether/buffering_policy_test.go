@@ -220,7 +220,7 @@ func TestStallHistoryIsSharedAcrossNodesPG(t *testing.T) {
 
 	advance(bufferingWaitSpacing)
 	f.host.sessions = &stubSessions{session: &playback.Session{UserID: 8, ProfileID: "guest", MediaFileID: 1}}
-	reg, _, err := f.host.Connect(t.Context(), f.roomID, 8, "guest", new(recordingConn))
+	reg, _, err := f.host.Connect(t.Context(), f.roomID, 8, "guest", new(recordingConn), "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -249,7 +249,7 @@ func TestLoneViewerIsWaitedForPastTheDeadline(t *testing.T) {
 
 	f.s.Disconnect(f.reg("host"), false)
 	conn := new(recordingConn)
-	reg, _, err := f.s.Connect(t.Context(), f.repo.room.ID, 7, "host", conn)
+	reg, _, err := f.s.Connect(t.Context(), f.repo.room.ID, 7, "host", conn, "")
 	if err != nil {
 		t.Fatal(err)
 	}

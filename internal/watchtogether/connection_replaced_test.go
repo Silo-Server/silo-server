@@ -20,11 +20,11 @@ func (c *replacementConn) CloseReplaced() error {
 func TestCrossNodeConnectionReplacementPG(t *testing.T) {
 	f := newRoomClusterFixture(t)
 	old, winner := new(replacementConn), new(replacementConn)
-	oldReg, _, err := f.host.Connect(t.Context(), f.roomID, 7, "host", old)
+	oldReg, _, err := f.host.Connect(t.Context(), f.roomID, 7, "host", old, "")
 	if err != nil {
 		t.Fatal(err)
 	}
-	winnerReg, _, err := f.guest.Connect(t.Context(), f.roomID, 7, "host", winner)
+	winnerReg, _, err := f.guest.Connect(t.Context(), f.roomID, 7, "host", winner, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -63,10 +63,10 @@ func TestOtherAppDoesNotTakeAConnectedSeat(t *testing.T) {
 	s := newServiceForTest(now, repo, nil, nil, nil)
 	t.Cleanup(s.Close)
 	device, app := new(replacementConn), new(replacementConn)
-	if _, _, err := s.Connect(t.Context(), repo.room.ID, 8, "guest", device); err != nil {
+	if _, _, err := s.Connect(t.Context(), repo.room.ID, 8, "guest", device, ""); err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := s.ConnectOtherApp(t.Context(), repo.room.ID, 8, "guest", app); !errors.Is(err, ErrMemberAlreadyConnected) {
+	if _, _, err := s.ConnectOtherApp(t.Context(), repo.room.ID, 8, "guest", app, ""); !errors.Is(err, ErrMemberAlreadyConnected) {
 		t.Fatalf("another app taking a connected seat: err = %v", err)
 	}
 	if device.closed {
@@ -74,10 +74,10 @@ func TestOtherAppDoesNotTakeAConnectedSeat(t *testing.T) {
 	}
 
 	seatless, later := new(replacementConn), new(replacementConn)
-	if _, _, err := s.ConnectOtherApp(t.Context(), repo.room.ID, 9, "free", seatless); err != nil {
+	if _, _, err := s.ConnectOtherApp(t.Context(), repo.room.ID, 9, "free", seatless, ""); err != nil {
 		t.Fatalf("another app on a free seat: err = %v", err)
 	}
-	if _, _, err := s.Connect(t.Context(), repo.room.ID, 9, "free", later); err != nil || !seatless.replaced {
+	if _, _, err := s.Connect(t.Context(), repo.room.ID, 9, "free", later, ""); err != nil || !seatless.replaced {
 		t.Fatalf("the person's device did not replace the app: err = %v, replaced %v", err, seatless.replaced)
 	}
 }
@@ -88,7 +88,7 @@ func TestOtherAppDoesNotTakeAConnectedSeat(t *testing.T) {
 func TestOtherAppDoesNotTakeASeatOnAnotherServerPG(t *testing.T) {
 	f := newRoomClusterFixture(t)
 	app := new(replacementConn)
-	if _, _, err := f.guest.ConnectOtherApp(t.Context(), f.roomID, 7, "host", app); !errors.Is(err, ErrMemberAlreadyConnected) {
+	if _, _, err := f.guest.ConnectOtherApp(t.Context(), f.roomID, 7, "host", app, ""); !errors.Is(err, ErrMemberAlreadyConnected) {
 		t.Fatalf("another app taking a seat held on another server: err = %v", err)
 	}
 	if err := f.host.reconcileRoom(t.Context(), f.roomID); err != nil {
@@ -117,7 +117,7 @@ func TestOtherAppStartsWithNoAttachedStream(t *testing.T) {
 			repo := &stubRepo{room: baseRoom(now)}
 			s := newServiceForTest(now, repo, nil, nil, nil)
 			t.Cleanup(s.Close)
-			if _, _, err := s.Connect(t.Context(), repo.room.ID, 8, "guest", new(replacementConn)); err != nil {
+			if _, _, err := s.Connect(t.Context(), repo.room.ID, 8, "guest", new(replacementConn), ""); err != nil {
 				t.Fatal(err)
 			}
 			// The device attached a stream, then its seat came free.
@@ -129,7 +129,7 @@ func TestOtherAppStartsWithNoAttachedStream(t *testing.T) {
 			if tc.otherApp {
 				connect = s.ConnectOtherApp
 			}
-			_, snapshot, err := connect(t.Context(), repo.room.ID, 8, "guest", new(replacementConn))
+			_, snapshot, err := connect(t.Context(), repo.room.ID, 8, "guest", new(replacementConn), "")
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -177,18 +177,18 @@ func TestOtherAppMarkFollowsTheConnection(t *testing.T) {
 	// While the person's device holds the seat the app cannot take it
 	// (TestOtherAppDoesNotTakeAConnectedSeat), and the device's frames keep
 	// the host's powers.
-	device, _, err := s.Connect(t.Context(), repo.room.ID, 7, "host", new(replacementConn))
+	device, _, err := s.Connect(t.Context(), repo.room.ID, 7, "host", new(replacementConn), "")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := s.ConnectOtherApp(t.Context(), repo.room.ID, 7, "host", new(replacementConn)); !errors.Is(err, ErrMemberAlreadyConnected) {
+	if _, _, err := s.ConnectOtherApp(t.Context(), repo.room.ID, 7, "host", new(replacementConn), ""); !errors.Is(err, ErrMemberAlreadyConnected) {
 		t.Fatalf("app took the device's seat: %v", err)
 	}
 	frame("on the device's connection", true)
 	ownDevice("with its socket connected")
 	s.Disconnect(device, false)
 
-	reg, _, err := s.ConnectOtherApp(t.Context(), repo.room.ID, 7, "host", new(replacementConn))
+	reg, _, err := s.ConnectOtherApp(t.Context(), repo.room.ID, 7, "host", new(replacementConn), "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -206,7 +206,7 @@ func TestOtherAppMarkFollowsTheConnection(t *testing.T) {
 
 	// The device's socket coming back is told the powers in the snapshot
 	// connect returns and in its frames.
-	_, back, err := s.Connect(t.Context(), repo.room.ID, 7, "host", new(replacementConn))
+	_, back, err := s.Connect(t.Context(), repo.room.ID, 7, "host", new(replacementConn), "")
 	if err != nil {
 		t.Fatal(err)
 	}

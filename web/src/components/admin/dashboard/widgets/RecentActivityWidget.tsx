@@ -8,6 +8,7 @@ import { formatRelativeTime } from "@/lib/date";
 import { ActivitySkeletonRows, SectionError } from "../feedback";
 import { SessionProfilePill } from "./SessionProfilePill";
 import { useT } from "@/i18n";
+import { sessionProfileLabel } from "@/lib/adminSessionProfile";
 import { episodeOwnTitle } from "@/lib/episodeCardLabels";
 
 export function RecentActivityWidget() {
@@ -56,7 +57,7 @@ export function RecentActivityWidget() {
                 t("web.admin.dashboard.widgets.recentActivity.userFallback", {
                   id: s.user_id,
                 });
-              const profileDisplay = s.profile_name || s.profile_id || "";
+              const profileDisplay = sessionProfileLabel(t, s);
               const clientLabel = getSessionClientLabel(s);
               const meta = [
                 formatRelativeTime(s.started_at, {

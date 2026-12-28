@@ -1121,6 +1121,8 @@ func newChiRouter(deps Dependencies) chi.Router {
 	// Declared here (assigned in the playback block below) so the onboarding
 	// gates closure can reference it before that block runs.
 	var watchTogetherHandler *handlers.WatchTogetherHandler
+	var partyGuestPlayback *handlers.PartyGuestPlayback
+	endPartyGuestStreams := func() {}
 	var autoscanHandler *handlers.AutoscanHandler
 	var ebookReaderHandler *handlers.EbookReaderHandler
 	var ebookProgressStore *handlers.PGEbookReaderProgressStore
@@ -2048,6 +2050,20 @@ func newChiRouter(deps Dependencies) chi.Router {
 			playbackHandler.WatchPartyRooms = watchTogetherService
 			watchTogetherService.SetCancelPreparation(playbackHandler.CancelWatchPartyPreparations)
 			playbackHandler.StartPartyPreparationSweep(deps.AppContext, deps.WorkQueues)
+			watchTogetherService.SetGuestStore(watchtogether.NewGuestStore(deps.DB))
+			playbackHandler.PartyGuests = watchTogetherService
+			if playbackSessionsLoader != nil {
+				playbackSessionsLoader.PartyGuestNames = watchTogetherService.GuestNames
+			}
+			partyGuestPlayback = handlers.NewPartyGuestPlayback(playbackHandler, viewerResolver)
+			endPartyGuestStreams = playbackHandler.StartPartyGuestSweep(deps.AppContext, deps.WorkQueues)
+			watchTogetherService.SetGuestStreamKick(endPartyGuestStreams)
+			if authMiddleware != nil {
+				authMiddleware.SetPartyGuestStreams(func(ctx context.Context, sessionID string) (apimw.GuestStreamHost, bool, error) {
+					stream, ok, err := watchTogetherService.GuestStreamAuthorized(ctx, sessionID)
+					return apimw.GuestStreamHost{UserID: stream.HostUserID, ProfileID: stream.HostProfileID}, ok, err
+				})
+			}
 			if deps.UserStoreProvider != nil {
 				watchTogetherHandler.MemberState = watchtogether.NewMemberStateReader(
 					deps.UserStoreProvider,
@@ -2154,6 +2170,9 @@ func newChiRouter(deps Dependencies) chi.Router {
 		// to re-read, so their next request already sees the new default.
 		adminHandler.OnServerSettingUpdated = func(ctx context.Context, key, value string) {
 			adminDefaults.Changed(ctx, key)
+			if key == config.WatchPartyGuestsEnabledSettingKey {
+				endPartyGuestStreams()
+			}
 			if deps.OnServerSettingUpdated != nil {
 				deps.OnServerSettingUpdated(ctx, key, value)
 			}
@@ -3442,6 +3461,15 @@ func newChiRouter(deps Dependencies) chi.Router {
 		}
 		v2deps.WatchTogetherCapability = watchTogetherHandler
 		v2deps.WatchTogetherCreate = watchTogetherHandler
+		v2deps.PartyGuestAuth = apimw.NewPartyGuestAuth(watchTogetherHandler.Service)
+		v2deps.WatchPartyGuestPlayback = partyGuestPlayback
+		if deps.RedisClient != nil && detailSvc != nil && deps.BrandingService != nil {
+			guests := &handlers.WatchPartyGuestHandler{
+				Room: watchTogetherHandler, Playback: partyGuestPlayback, Tickets: watchtogether.NewGuestSocketCredentialStore(deps.RedisClient),
+				Details: detailSvc, Scopes: viewerResolver, ServerName: deps.BrandingService.ServerName,
+			}
+			v2deps.WatchTogetherGuests, v2deps.WatchPartyGuest = guests, guests
+		}
 		if deps.RedisClient != nil && sessionRepo != nil && userRepo != nil {
 			v2deps.WatchTogetherSocket = handlers.NewWatchTogetherSocketV2(watchTogetherHandler, watchtogether.NewRoomSocketCredentialStore(deps.RedisClient), sessionRepo, userRepo, viewerResolver, actingAdmin)
 			playbackHandler.WatchTogetherAvailable = true

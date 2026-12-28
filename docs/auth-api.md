@@ -722,7 +722,9 @@ record. What each surface gives such a session:
   `startWatchTogetherRoomPlayback`, `stopWatchTogetherRoomPlayback`,
   `updateWatchTogetherRoomPolicy`, `selectWatchTogetherRoomItem`,
   `updateWatchTogetherRoomSelectionMode`, `stageWatchTogetherRoomItem`,
-  `promoteWatchTogetherSuggestion`), and `fallbackWatchTogetherSource`, which any member may
+  `promoteWatchTogetherSuggestion`, `createWatchTogetherGuestInvite`,
+  `listWatchTogetherGuests`, `endWatchTogetherGuest`), and
+  `fallbackWatchTogetherSource`, which any member may
   send and which switches what every member plays. `createWatchTogetherSocketTicket` refuses
   it for a room its account and profile host. As a member of another host's room it may
   connect: it reports its own state, suggests and votes, but the socket refuses its
@@ -1652,6 +1654,29 @@ has the full rules; what a client sees:
   `permission_denied`.
 - It cannot approve or deny a device request, Quick Connect included.
 
+## Watch Party guests
+
+A guest invited to a Watch Party has no account and no login session. Their credential is a
+pass: `wpg_` and 32 random bytes as 43 base64url characters, made by the client and named in
+`claimWatchPartyGuestInvite` together with the invitation's token
+([the operations](realtime-api.md#watch-party-guests)). The server keeps only SHA-256 hashes
+of the token and the pass.
+
+- The pass is sent as `Authorization: Bearer <pass>` and accepted there only, never in a URL.
+  Operations of the class `watch_party_guest` accept it and nothing else: an access token or
+  API key gets `401`. Every other operation refuses the pass as an invalid token.
+- It belongs to one place in one party. Each request reads that place and the rights behind it
+  from the database, so nothing about them is cached.
+- The place ends when the guest leaves, the host removes them, the party ends, an
+  administrator ends their stream, `watch_party.guests_enabled` is turned off or removed, or
+  the host's account is disabled or loses `watch_party_guests_allowed`. Database triggers end
+  the places and every open invitation in the transaction that makes such a change, so turning
+  the setting or permission back on does not let anyone in again.
+- The stream references in a guest's media URLs are signed, not encrypted, and contain the
+  host's numeric account ID. The ID is no credential.
+- `lookup` and `claim` share a rate limit per client address (`watch_party_guest_claim`), and
+  the guest's other operations another (`watch_party_guest`).
+
 ## App key sign-in
 
 App keys let an app sign in to an account with a key it holds instead of a
@@ -2491,6 +2516,8 @@ A visitor cannot:
   `denyPendingAppKey`), since a key enrolled before demo mode was turned on signs in again
   once demo mode is off (while it is on, no key signs in), and revoking it would end that
   for good;
+- invite guests to a Watch Party or remove them (`createWatchTogetherGuestInvite`,
+  `endWatchTogetherGuest`);
 - approve a device sign-in in advance or withdraw one (`preapproveDeviceLogin`,
   `revokeDevicePreapproval`);
 - see the account's app keys, its devices waiting for approval, or its device sign-ins

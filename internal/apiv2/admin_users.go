@@ -27,6 +27,7 @@ type EffectivePolicy struct {
 	DownloadAllowed            bool         `json:"download_allowed" example:"true"`
 	DownloadTranscodeAllowed   bool         `json:"download_transcode_allowed" example:"false"`
 	RequestsAllowed            bool         `json:"requests_allowed" example:"false"`
+	WatchPartyGuestsAllowed    bool         `json:"watch_party_guests_allowed" example:"true"`
 	Permissions                []Permission `json:"permissions" doc:"Effective assignable permissions" example:"[\"marker_edit\"]"`
 }
 
@@ -54,6 +55,7 @@ type AdminUser struct {
 	DownloadAllowed            *bool           `json:"download_allowed" nullable:"true" doc:"Override; null inherits" example:"true"`
 	DownloadTranscodeAllowed   *bool           `json:"download_transcode_allowed" nullable:"true" doc:"Override; null inherits" example:"false"`
 	RequestsAllowed            *bool           `json:"requests_allowed" nullable:"true" doc:"Override; null inherits" example:"false"`
+	WatchPartyGuestsAllowed    *bool           `json:"watch_party_guests_allowed" nullable:"true" doc:"Override; null inherits" example:"true"`
 	AccessGroupID              *ID             `json:"access_group_id" nullable:"true" doc:"The access group the account belongs to; null when none" example:"2"`
 	PasswordLogin              bool            `json:"password_login" doc:"Whether the account can sign in with a local password: local password sign-in is on for it and it has a password. Linking OIDC or LDAP turns it off unless the account is break-glass. Clearing break_glass can also turn it off (see updateAdminUser). Setting a password with updateAdminUser turns it back on (with or without require_password_change); a password reset link needs it" example:"true"`
 	PasswordChangeRequired     bool            `json:"password_change_required" doc:"Whether the account holds a temporary password it must replace at its next sign-in" example:"false"`
@@ -179,6 +181,7 @@ func adminUserFromView(v handlers.AdminUserView) AdminUser {
 		DownloadAllowed:            v.DownloadAllowed,
 		DownloadTranscodeAllowed:   v.DownloadTranscodeAllowed,
 		RequestsAllowed:            v.RequestsAllowed,
+		WatchPartyGuestsAllowed:    v.WatchPartyGuestsAllowed,
 		PasswordLogin:              v.PasswordLogin,
 		PasswordChangeRequired:     v.PasswordChangeRequired,
 		IsOwner:                    v.IsOwner,
@@ -198,6 +201,7 @@ func adminUserFromView(v handlers.AdminUserView) AdminUser {
 			DownloadAllowed:            v.EffectivePolicy.DownloadAllowed,
 			DownloadTranscodeAllowed:   v.EffectivePolicy.DownloadTranscodeAllowed,
 			RequestsAllowed:            v.EffectivePolicy.RequestsAllowed,
+			WatchPartyGuestsAllowed:    v.EffectivePolicy.WatchPartyGuestsAllowed,
 			Permissions:                permissionsOf(v.EffectivePolicy.Permissions),
 		},
 		CreatedAt: NewInstant(v.CreatedAt),

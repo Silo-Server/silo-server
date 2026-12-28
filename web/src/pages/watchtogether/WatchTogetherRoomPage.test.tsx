@@ -1,10 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import type { ComponentProps } from "react";
 import { MemoryRouter, Route, Routes } from "react-router";
+import { setAccessToken, setProfileId } from "@/api/client";
 import type { WatchTogetherRoomSnapshot } from "@/lib/watchTogether";
 import type { WatchTogetherRoomConnectionResult } from "@/player/hooks/useWatchTogetherRoomConnection";
 import { WatchPlaybackControllerContext } from "@/playback/watchPlaybackContext";
+import type { BrowseShelf } from "./room/browse/BrowseShelf";
+import { memberKey, memberTints } from "./room/members";
 import WatchTogetherRoomPage from "./WatchTogetherRoomPage";
 
 const state = vi.hoisted(() => ({
@@ -19,6 +23,7 @@ vi.mock("@/hooks/useAuth", () => ({
   useOptionalAuth: () => ({ user: { id: 1 }, profile: { id: "p1" } }),
 }));
 vi.mock("@/hooks/queries/catalogRead", () => ({
+  useCatalogSeasonEpisodes: () => ({ data: undefined }),
   useCatalogItemDetail: (id?: string) => ({
     data: id
       ? {
@@ -32,7 +37,16 @@ vi.mock("@/hooks/queries/catalogRead", () => ({
       : undefined,
   }),
 }));
-vi.mock("./room/browse/BrowseShelf", () => ({ BrowseShelf: () => null }));
+vi.mock("./room/browse/BrowseShelf", () => ({
+  BrowseShelf: ({ members, onSelect }: ComponentProps<typeof BrowseShelf>) => (
+    <button
+      type="button"
+      onClick={() => onSelect({ card: { content_id: "dune", type: "movie", title: "Dune" } })}
+    >
+      {`Shelf for ${members.map((member) => member.display_name).join(", ")}`}
+    </button>
+  ),
+}));
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 
 const member = (
@@ -198,5 +212,63 @@ describe("WatchTogetherRoomPage", () => {
       expect.objectContaining({ contentId: "arrival", fileId: 8 }),
       "automatic",
     );
+  });
+
+  it("offers guest links only to a host whose account may invite", async () => {
+    const answer = (guest_invites: boolean) =>
+      vi.fn(async () => Response.json({ allowed: true, guest_invites }));
+    const invite = () => screen.queryAllByRole("button", { name: "Invite a guest" });
+
+    vi.stubGlobal("fetch", answer(false));
+    renderPage(connection());
+    await waitFor(() => expect(fetch).toHaveBeenCalled());
+    expect(invite()).toHaveLength(0);
+    cleanup();
+
+    vi.stubGlobal("fetch", answer(true));
+    renderPage(connection());
+    await waitFor(() => expect(invite().length).toBeGreaterThan(0));
+    cleanup();
+
+    renderPage(connection({ room: room({ self_can_manage_room: false }) }));
+    await waitFor(() => expect(fetch).toHaveBeenCalledTimes(2));
+    expect(invite()).toHaveLength(0);
+    vi.unstubAllGlobals();
+  });
+
+  it("leaves guests out of what the party has seen, with everyone's colour unchanged", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: string) =>
+        input.endsWith("/member-state")
+          ? Response.json({
+              members: [],
+              items: [
+                {
+                  content_id: "dune",
+                  members: ["1", "2"].map((id) => ({
+                    user_id: id,
+                    profile_id: `p${id}`,
+                    state: "watched",
+                    on_watchlist: false,
+                  })),
+                },
+              ],
+            })
+          : Response.json({ allowed: true }),
+      ),
+    );
+    setAccessToken("login");
+    setProfileId("p1");
+    const guest = member(0, "Alex", { profile_id: "guest:1", is_guest: true });
+    const [host, maya] = [member(1, "Nathan"), member(2, "Maya")];
+    renderPage(connection({ room: room({ members: [host, guest, maya] }) }));
+    fireEvent.click(screen.getByRole("button", { name: "Shelf for Nathan, Maya" }));
+    await screen.findByText("a rewatch for everyone");
+    expect(memberTints([host, guest, maya]).get(memberKey(maya))).toBe(
+      memberTints([host, maya]).get(memberKey(maya)),
+    );
+    setAccessToken(null);
+    vi.unstubAllGlobals();
   });
 });

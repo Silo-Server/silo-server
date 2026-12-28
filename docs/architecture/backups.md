@@ -205,7 +205,8 @@ path (every Silo that writes manifests signs them):
    secrets of [Credentials](#credentials) (login sessions and refresh
    tokens, Jellyfin and Audiobookshelf sessions, device-code, OIDC,
    account-link, password-reset, email-verification, Discord-link,
-   watch-provider, and history-import sign-in flows, Watch Together rooms),
+   watch-provider, and history-import sign-in flows, Watch Together rooms,
+   their guests and the guests' streams),
    `backup_status` (its row describes the backup being taken),
    `backup_uploads`, `backup_upload_parts`, and `backup_upload_attempts`
    (their parts are not in the backup), `marker_season_checks` (its rows name
@@ -797,10 +798,11 @@ instead of failing on what it does not know, and a set that claims an older
 version while holding something added later (`users` in version 1,
 `home_sections` or template collections in version 2, a `web_only` section
 in version 3, a `title_key` section in version 5, a library episode order in
-version 7) is refused. The reader rejects a set older than version 9 if a
-library sets `trickplay_generate` to `true` or `false`. If the field is absent
+version 7, a `watch_party_guests_allowed` policy in version 10) is refused. The
+reader rejects a set older than version 9 if a library sets `trickplay_generate` to `true` or `false`. If the field is absent
 or `null`, Silo defaults it to `true` when it creates the library.
-A set without
+A set without the guest policy reads it as allowed, as every account was before
+it existed. A set without
 `web_only` reads it as false, the column's default. A set without `title_key`
 reads every title as typed text, so a restored title never gains a key; a
 keyed title keeps its key and arguments when a restore creates or replaces the
@@ -1407,7 +1409,8 @@ permissions, and every policy override `internal/access/groups.go` resolves
 (`library_ids`, with NULL kept distinct from an empty list,
 `max_playback_quality`, `max_streams`, `conditional_live_streams`, `max_transcodes`, both stream bitrate
 caps, `transcode_allowed`, `audio_transcode_allowed`, `max_profiles`,
-`download_allowed`, `download_transcode_allowed`, `requests_allowed`), and its
+`download_allowed`, `download_transcode_allowed`, `requests_allowed`,
+`watch_party_guests_allowed`), and its
 `reserved_live_streams` and `live_stream_priority`. A backup from before the two live stream counts has one
 `max_live_streams`, which restores as the conditional count, 0 as unlimited; the
 access group's name and policy; and the account's effective policy in the
@@ -2138,7 +2141,8 @@ the notice, without the lists: its account ids are other people.
 that holds a bearer secret or a public capability, each one way:
 
 - Left out: short-lived secrets and capabilities (sessions, sign-in flows,
-  reset and verification tokens, Watch Together join codes, Audiobookshelf
+  reset and verification tokens, Watch Together join codes, guest invitations
+  and passes, Audiobookshelf
   playback sessions, whose id alone opens the public track route). The dump leaves their
   rows out, so a restore never brings back a session or token revoked
   after the backup, and after a full restore every client signs in again.

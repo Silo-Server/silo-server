@@ -799,6 +799,47 @@ Rows are resolved to catalog cards through the caller's access filter; a row who
 
 `GET /api/v2/watch-together/capabilities` (`getWatchTogetherCapabilities`) requires an authenticated account and follows the shared capability document conventions (opaque `revision`, `state`, `allowed`, private revalidation with `ETag`). When rooms are served, each feature flag reflects its wired operation dependencies. `max_member_state_ids` is 200 when member-state is available and zero otherwise. `lobby_ready`, `connection_replaced` and `socket_protocol` (`silo.room.v2`) require the room socket; the protocol is an empty string when the socket is unavailable. When the room service is not wired the state is `not_configured` and every flag is `false`. Clients decide whether to show the staged lobby, the ready check, the mode switch and the shared picker from this document, not from the server version.
 
+`guest_invites` says whether the calling account may invite guests without an account to the parties it hosts, and `max_guests` how many guests and unused links for one person a party may have. Both are off (`false`, `0`) while the server setting is off, the account lacks the permission, the server has no Redis for the room socket, a demo visitor asks, or the session was opened by another app.
+
+### Watch Party guests
+
+A host can let people without an account watch along. An invitation is a link, for one person or for anyone who has it. The guest has a place in the party, not an account: they can read the party and play its current title, and nothing else in the API accepts their credential ([Watch Party guests](auth-api.md#watch-party-guests)).
+
+The host's account and profile manage guests. All three operations require profile authority and refuse other apps' sessions; creating and removing also have the demo guard. Another account or profile gets `403`, a missing room `404`, a closed room `409`.
+
+| Operation | Answer |
+|---|---|
+| `POST /api/v2/watch-together/rooms/{room_id}/guest-invites` (`createWatchTogetherGuestInvite`) | `201` with `guest` and `invite_path`, a path on this server with the token in its fragment. The path is shown only here. The optional body field `reusable` (default `false`) decides who can use the link: `false` makes one that works once and holds a place in the party until then, `true` one that lets in anyone who has it until the party is full. Either expires after 24 hours. A party has one reusable link: a new one cancels the earlier one, whose guests stay. `409 capability_disabled` when the server does not allow guests, `403 not_permitted` when the account may not invite them, `409 watch_party_guest_limit` when the party has its most guests and unused links for one person. Repeating the request makes another link. |
+| `GET /api/v2/watch-together/rooms/{room_id}/guests` (`listWatchTogetherGuests`) | `items`, the working links (`invited`) and guests (`joined`) oldest first, and `limit`. `reusable` marks a link for anyone, which does not count toward `limit`. `connected` says the guest is in the party now, `watching` that they have a running stream. |
+| `DELETE /api/v2/watch-together/rooms/{room_id}/guests/{guest_id}` (`endWatchTogetherGuest`) | `204`. Cancels a link, whose guests stay, or removes a guest and ends their stream. A removed guest's link stops working, for everyone if it is reusable, because they still have it. An administrator who ends a guest's stream has the same effect. One that has already ended also answers `204`. |
+
+The guest's own operations are under `/api/v2/watch-party-guest`:
+
+| Operation | Credential | Answer |
+|---|---|---|
+| `POST /lookup` (`lookupWatchPartyGuestInvite`) | none | `host_name`, `server_name` and `expires_at` for an `invite_token`. It does not use the invitation. |
+| `POST /claim` (`claimWatchPartyGuestInvite`) | none | Takes `invite_token`, `guest_pass` and `display_name`, and answers `guest`, `room_id` and `socket_protocol`. The client makes the pass and stores it before sending, so repeating the same request after a lost answer returns the same place. `409 watch_party_guest_limit` when a reusable link finds the party full. |
+| `GET /session` (`getWatchPartyGuestSession`) | guest pass | `guest`, `room` (the guest's view, below) and `title`, absent while nothing is selected. Read it again when `generation` changes: staging a title in the lobby leaves `selection_revision` as it was. |
+| `DELETE /session` (`leaveWatchPartyGuestSession`) | guest pass | `204`, also when the place has already ended. |
+| `POST /ws-ticket` (`createWatchPartyGuestSocketTicket`) | guest pass | `ticket`, `expires_at` and `protocol`. |
+| `GET /ws` (`watchPartyGuestSocket`) | ticket | The guest's room socket. |
+
+`lookup` and `claim` give one answer, `404 watch_party_invite_invalid`, for an invitation that is unknown, used, expired or cancelled. A guest's request after their place has ended answers `410 watch_party_guest_ended` with a `reason`: `removed`, `left`, `room_ended`, `admin` (an administrator ended their stream), `disabled` (the server no longer allows guests) or `not_allowed` (the host may no longer invite them). It is final: the client drops the pass.
+
+Offer `silo.room.guest.v1` and `silo.ticket.<ticket>` on the guest's socket, in that order. A ticket works once, for 30 seconds, and only on this socket; a member's ticket does not open it. As on the members' socket, a connection lasts at most five minutes and the server checks the guest's place every 15 seconds. A second connection replaces the first (`connection_replaced`).
+
+A guest may send `attach_session` (their own stream only), `state_report`, `ready`, `buffering` and `ping`, with the members' fields. A `transport_request` gets the error frame `forbidden` whatever the room's guest policy, and anything else `bad_request`. The server sends `snapshot`, `transport_command`, `connection_replaced`, `room_closed`, `error`, `pong` and:
+
+```json
+{"type":"guest_ended","reason":"removed"}
+```
+
+After `guest_ended` the client must not reconnect.
+
+The `room` a guest gets, over HTTP and the socket, is its own document (`GuestSnapshot`). It has the party's playback state, the host's name and everyone's `display_name`, `is_host`, `is_self`, `is_guest`, `is_ready` and `is_buffering`. It has no join code, account, profile, content or file ID, and no suggestions or votes. `can_start` hints that a playback start is likely to be admitted now.
+
+Members see a guest in `members[]` with `is_guest: true`, `user_id` 0 and a `profile_id` of `guest:<id>`, which no profile has. `is_ready` and `lobby_ready` are always true for a guest and `is_syncing` false, because the party does not wait for them. `is_guest` is absent for everyone else.
+
 ### Suggestion creation receipt storage
 
 Suggestion creation stores a caller-selected suggestion identity with the original account, profile, room and a SHA-256 digest of the canonical content metadata. The receipt and suggestion insert commit in one transaction. The room row is locked before admission, so committed closure refuses creation. An identical retry returns the existing suggestion; a different owner, room or payload conflicts. The created flag distinguishes insertion from replay so the later caller can avoid repeat broadcasts.

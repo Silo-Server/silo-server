@@ -1,5 +1,11 @@
 # A library's Watch Companion opt-in is off for a new library, create and update save it, an update that leaves it out keeps it, and the library list shows what was saved.
 ./internal/api/handlers TestLibraryDialogueProcessingPersistsDB
+# A Watch Party guest's socket refuses playback controls and closes with the reason when their seat ends.
+./internal/api/handlers TestPartyGuestSocketDB
+# A Watch Party guest plays the party's title and nothing else, a newer start replaces the older one on any server, and guests count against the host's streams.
+./internal/api/handlers TestPartyGuestStartDB
+# A Watch Party guest's stream ends with their place, the party, the title or the host's access, also after a server or Redis failure, and stays out of the host's records.
+./internal/api/handlers TestPartyGuestStreamEndsDB
 
 # A removed title must not come back in progress because History kept it.
 ./internal/api/handlers TestProgressListOmitsRemovedTitlesDB

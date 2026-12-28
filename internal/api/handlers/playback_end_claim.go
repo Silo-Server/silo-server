@@ -312,8 +312,26 @@ var _ compatAdminEnder = (*playback.SessionManager)(nil)
 // whether or not this replica holds the session; a direct play keeps its
 // row. When the surface ended a play whose session another replica holds,
 // the end took effect and is not reported as an unknown session.
+//
+// A Watch Party guest loses their place in the party first, or their player
+// would start again. An error there ends nothing.
 func (h *PlaybackHandler) endSessionAsAdmin(ctx context.Context, sessionID string) error {
-	claim := claimNativeEnd(ctx, h.PlanStoreV3, h.StreamDeny, sessionID, adminStopID(sessionID))
+	guest, err := h.endPartyGuestSeat(ctx, sessionID)
+	if err != nil {
+		return fmt.Errorf("end watch party guest: %w", err)
+	}
+	err = h.endSessionUnder(ctx, sessionID, adminStopID(sessionID))
+	if guest && errors.Is(err, playback.ErrSessionNotFound) && h.denyConfirmed(ctx, sessionID) {
+		// The party's own end was faster.
+		return ErrSessionEndedByAdmin
+	}
+	return err
+}
+
+// endSessionUnder is the end endSessionAsAdmin and endGuestStream make, with
+// the server stop id that says which of them it was.
+func (h *PlaybackHandler) endSessionUnder(ctx context.Context, sessionID, stopID string) error {
+	claim := claimNativeEnd(ctx, h.PlanStoreV3, h.StreamDeny, sessionID, stopID)
 	defer h.forgetProgressSideEffectLock(sessionID)
 	compat, _ := h.sessionMgr.(compatAdminEnder)
 	compatEnded := compat != nil && compat.EndCompatPlayAsAdmin(ctx, sessionID)

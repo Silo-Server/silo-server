@@ -22,6 +22,7 @@ type WatchTogetherRoomMember struct {
 	DisplayName string `json:"display_name"`
 	IsHost      bool   `json:"is_host"`
 	IsSelf      bool   `json:"is_self"`
+	IsGuest     bool   `json:"is_guest,omitempty" doc:"A person without an account whom the host invited. Their user_id is 0 and they never hold the room up"`
 	Connected   bool   `json:"connected"`
 	IsReady     bool   `json:"is_ready,omitempty"`
 	IsBuffering bool   `json:"is_buffering,omitempty"`
@@ -123,7 +124,7 @@ func watchTogetherRoomSnapshotOf(row watchtogether.Snapshot) (WatchTogetherRoomS
 	}
 	out.Members = make([]WatchTogetherRoomMember, 0, len(row.Members))
 	for _, m := range row.Members {
-		out.Members = append(out.Members, WatchTogetherRoomMember{UserID: ID(strconv.Itoa(m.UserID)), ProfileID: m.ProfileID, DisplayName: m.DisplayName, IsHost: m.IsHost, IsSelf: m.IsSelf, Connected: m.Connected, IsReady: m.IsReady, IsBuffering: m.IsBuffering, IsSyncing: m.IsSyncing, LobbyReady: m.LobbyReady})
+		out.Members = append(out.Members, WatchTogetherRoomMember{UserID: ID(strconv.Itoa(m.UserID)), ProfileID: m.ProfileID, DisplayName: m.DisplayName, IsHost: m.IsHost, IsSelf: m.IsSelf, IsGuest: m.IsGuest, Connected: m.Connected, IsReady: m.IsReady, IsBuffering: m.IsBuffering, IsSyncing: m.IsSyncing, LobbyReady: m.LobbyReady})
 	}
 	return out, nil
 }

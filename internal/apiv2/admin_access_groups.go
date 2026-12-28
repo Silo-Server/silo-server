@@ -40,6 +40,7 @@ type AdminAccessGroup struct {
 	MaxProfiles                int      `json:"max_profiles" minimum:"1" doc:"Household profiles each member account may have, unless the account overrides it"`
 	AllowedPermissions         []string `json:"allowed_permissions" nullable:"true"`
 	RequestsAllowed            bool     `json:"requests_allowed"`
+	WatchPartyGuestsAllowed    bool     `json:"watch_party_guests_allowed"`
 	IsDefault                  bool     `json:"is_default"`
 	CreatedAt                  Instant  `json:"created_at"`
 	UpdatedAt                  Instant  `json:"updated_at"`
@@ -84,6 +85,7 @@ type AdminAccessGroupBody struct {
 	MaxProfiles                *int      `json:"max_profiles,omitempty" minimum:"1" doc:"Household profiles each member account may have; 5 when a new group omits it"`
 	AllowedPermissions         *[]string `json:"allowed_permissions,omitempty" nullable:"true"`
 	RequestsAllowed            *bool     `json:"requests_allowed,omitempty"`
+	WatchPartyGuestsAllowed    *bool     `json:"watch_party_guests_allowed,omitempty"`
 	IsDefault                  *bool     `json:"is_default,omitempty"`
 }
 type AdminAccessGroupCreateInput struct {
@@ -106,7 +108,7 @@ func adminAccessGroupOf(g *access.Group) AdminAccessGroup {
 			ids = append(ids, IDFromInt(int64(id)))
 		}
 	}
-	return AdminAccessGroup{ID: IDFromInt(g.ID), Name: g.Name, Description: g.Description, LibraryIDs: ids, MaxPlaybackQuality: g.MaxPlaybackQuality, DownloadAllowed: g.DownloadAllowed, DownloadTranscodeAllowed: g.DownloadTranscodeAllowed, TranscodeAllowed: g.TranscodeAllowed, AudioTranscodeAllowed: g.AudioTranscodeAllowed, MaxStreams: g.MaxStreams, ConditionalLiveStreams: g.ConditionalLiveStreams, MaxTranscodes: g.MaxTranscodes, MaxRemoteStreamBitrateKbps: g.MaxRemoteStreamBitrateKbps, MaxLocalStreamBitrateKbps: g.MaxLocalStreamBitrateKbps, MaxProfiles: g.MaxProfiles, AllowedPermissions: g.AllowedPermissions, RequestsAllowed: g.RequestsAllowed, IsDefault: g.IsDefault, CreatedAt: NewInstant(g.CreatedAt), UpdatedAt: NewInstant(g.UpdatedAt)}
+	return AdminAccessGroup{ID: IDFromInt(g.ID), Name: g.Name, Description: g.Description, LibraryIDs: ids, MaxPlaybackQuality: g.MaxPlaybackQuality, DownloadAllowed: g.DownloadAllowed, DownloadTranscodeAllowed: g.DownloadTranscodeAllowed, TranscodeAllowed: g.TranscodeAllowed, AudioTranscodeAllowed: g.AudioTranscodeAllowed, MaxStreams: g.MaxStreams, ConditionalLiveStreams: g.ConditionalLiveStreams, MaxTranscodes: g.MaxTranscodes, MaxRemoteStreamBitrateKbps: g.MaxRemoteStreamBitrateKbps, MaxLocalStreamBitrateKbps: g.MaxLocalStreamBitrateKbps, MaxProfiles: g.MaxProfiles, AllowedPermissions: g.AllowedPermissions, RequestsAllowed: g.RequestsAllowed, WatchPartyGuestsAllowed: g.WatchPartyGuestsAllowed, IsDefault: g.IsDefault, CreatedAt: NewInstant(g.CreatedAt), UpdatedAt: NewInstant(g.UpdatedAt)}
 }
 func groupTag(ctx context.Context, g *access.Group) EntityTag {
 	return RenderETag("admin-access-groups/"+strconv.Itoa(claimsFrom(ctx).UserID)+"/"+profileFrom(ctx), strconv.FormatInt(g.ID, 10), g.Revision)
@@ -243,7 +245,7 @@ func registerAdminAccessGroups(reg *Registry) {
 		if p = reg.rejectUnknownLibraries(ctx, update.LibraryIDs, locationLibraryIDs); p != nil {
 			return nil, p
 		}
-		body := access.CreateGroupInput{Name: *update.Name, ConditionalLiveStreams: models.UnlimitedLiveStreams, DownloadAllowed: true, DownloadTranscodeAllowed: true, TranscodeAllowed: true, AudioTranscodeAllowed: true, RequestsAllowed: true}
+		body := access.CreateGroupInput{Name: *update.Name, ConditionalLiveStreams: models.UnlimitedLiveStreams, DownloadAllowed: true, DownloadTranscodeAllowed: true, TranscodeAllowed: true, AudioTranscodeAllowed: true, RequestsAllowed: true, WatchPartyGuestsAllowed: true}
 		applyGroupCreate(&body, update)
 		g, err := svc.CreateAdminAccessGroup(ctx, body)
 		if err != nil {

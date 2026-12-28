@@ -785,6 +785,30 @@
       "value": "⟦Šöɱé ṽåļûéš åŕéñ’ţ ṽåļîđ. Çĥéçķ ţĥéɱ åñđ ţŕý åĝåîñ.~~~~~~~~~~~~~~~~~~~~~⟧"
     }
   ],
+  "error.watch_party_guest_ended": [
+    {
+      "type": 0,
+      "value": "⟦Ýöûŕ þļåçé îñ ţĥîš þåŕţý ĥåš éñđéđ.~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "error.watch_party_guest_limit": [
+    {
+      "type": 0,
+      "value": "⟦Ţĥîš þåŕţý ĥåš ŕéåçĥéđ îţš ĝûéšţ ļîɱîţ.~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "error.watch_party_guest_not_ready": [
+    {
+      "type": 0,
+      "value": "⟦Ţĥé ĥöšţ îšñ'ţ þļåýîñĝ åñýţĥîñĝ ýéţ.~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "error.watch_party_invite_invalid": [
+    {
+      "type": 0,
+      "value": "⟦Ţĥîš îñṽîţåţîöñ îš ñö ļöñĝéŕ ṽåļîđ.~~~~~~~~~~~~~~⟧"
+    }
+  ],
   "home.recipe.aclBlank.description": [
     {
       "type": 0,
@@ -4908,7 +4932,7 @@
   "watchParty.next.everyone": [
     {
       "type": 0,
-      "value": "⟦Éṽéŕýöñé~~~~⟧"
+      "value": "⟦Åļļ ɱéɱƀéŕš~~~~~⟧"
     }
   ],
   "watchParty.next.hidden": [
@@ -4932,7 +4956,7 @@
   "watchParty.next.legacy": [
     {
       "type": 0,
-      "value": "⟦Ĝûéšţš çåñ þļåý åñđ þåûšé~~~~~~~~~~⟧"
+      "value": "⟦Ṁéɱƀéŕš çåñ þļåý åñđ þåûšé~~~~~~~~~~~⟧"
     }
   ],
   "watchParty.next.limited": [
@@ -5004,7 +5028,7 @@
   "watchParty.next.sharedControls": [
     {
       "type": 0,
-      "value": "⟦Éṽéŕýöñé çåñ þļåý, þåûšé, šééķ åñđ šķîþ îñţŕöš~~~~~~~~~~~~~~~~~~~⟧"
+      "value": "⟦Ṁéɱƀéŕš çåñ þļåý, þåûšé, šééķ åñđ šķîþ îñţŕöš~~~~~~~~~~~~~~~~~~⟧"
     }
   ],
   "watchParty.next.starting": [
@@ -6715,6 +6739,12 @@
     {
       "type": 0,
       "value": "⟦Ṁåẋ ţŕåñšçöđéš~~~~~~⟧"
+    }
+  ],
+  "web.admin.access.groups.streams.partyGuestsDescription": [
+    {
+      "type": 0,
+      "value": "⟦Ṁéɱƀéŕš ɱåý îñṽîţé þéöþļé ŵîţĥöûţ åñ åççöûñţ ţö þåŕţîéš ţĥéý ĥöšţ.~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
     }
   ],
   "web.admin.access.groups.streams.videoTranscode": [
@@ -31326,6 +31356,28 @@
       "pluralType": "cardinal"
     }
   ],
+  "web.admin.common.partyGuestOf": [
+    {
+      "type": 0,
+      "value": "⟦"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " · ĝûéšţ öƒ "
+    },
+    {
+      "type": 1,
+      "value": "host"
+    },
+    {
+      "type": 0,
+      "value": "~~~~~⟧"
+    }
+  ],
   "web.admin.common.policy.changedConflict": [
     {
       "type": 0,
@@ -31344,6 +31396,18 @@
     {
       "type": 0,
       "value": " Ţĥé öûţçöɱé ɱåý ƀé ûñķñöŵñ. Ŕéṽîéŵ ţĥé šåṽéđ šţåţé ƀéƒöŕé ţŕýîñĝ åĝåîñ.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.common.policy.partyGuests": [
+    {
+      "type": 0,
+      "value": "⟦Îñṽîţé Ŵåţçĥ Þåŕţý ĝûéšţš~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.common.policy.partyGuestsHelp": [
+    {
+      "type": 0,
+      "value": "⟦Ļéţš ţĥîš þéŕšöñ îñṽîţé þéöþļé ŵîţĥöûţ åñ åççöûñţ ţö þåŕţîéš ţĥéý ĥöšţ.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
     }
   ],
   "web.admin.common.policy.revisionUnavailable": [
@@ -68259,6 +68323,36 @@
     {
       "type": 0,
       "value": "⟦Šţåļé ŕéšöûŕçé šåɱþļé~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.playback.partyGuests.enabled": [
+    {
+      "type": 0,
+      "value": "⟦Åļļöŵ ĝûéšţš ŵîţĥöûţ åñ åççöûñţ~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.playback.partyGuests.enabledHelp": [
+    {
+      "type": 0,
+      "value": "⟦Å þåŕţý'š ĥöšţ çåñ šéñđ ļîñķš ţĥåţ ļéţ šöɱéöñé ŵåţçĥ ţĥåţ þåŕţý öñļý. Ĝûéšţ šţŕéåɱš çöûñţ ţöŵåŕđ ţĥé ĥöšţ'š ļîɱîţš. Öñçé ţĥîš îš öñ, éṽéŕýöñé çåñ îñṽîţé ĝûéšţš ûñļéšš ýöû ţûŕñ ţĥåţ öƒƒ ƒöŕ ţĥéîŕ åççéšš ĝŕöûþ öŕ åççöûñţ. Îƒ ýöû ŕûñ šéṽéŕåļ Šîļö šéŕṽéŕš ţöĝéţĥéŕ, ûþđåţé åļļ öƒ ţĥéɱ ƀéƒöŕé ţûŕñîñĝ ţĥîš öñ.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.playback.partyGuests.max": [
+    {
+      "type": 0,
+      "value": "⟦Ĝûéšţš þéŕ þåŕţý~~~~~~~⟧"
+    }
+  ],
+  "web.admin.playback.partyGuests.maxHelp": [
+    {
+      "type": 0,
+      "value": "⟦Ûñûšéđ ļîñķš ƒöŕ öñé þéŕšöñ çöûñţ.~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.playback.partyGuests.title": [
+    {
+      "type": 0,
+      "value": "⟦Ŵåţçĥ Þåŕţý ĝûéšţš~~~~~~~~⟧"
     }
   ],
   "web.admin.plugins.capabilities.artwork": [
@@ -171551,6 +171645,268 @@
       "value": "⟦ŢéšţƑļîĝĥţ ƀéţå~~~~~~⟧"
     }
   ],
+  "web.partyGuest.documentTitle": [
+    {
+      "type": 0,
+      "value": "⟦Ŵåţçĥ Þåŕţý~~~~~⟧"
+    }
+  ],
+  "web.partyGuest.ended.comeBack": [
+    {
+      "type": 0,
+      "value": "⟦Ţö çöɱé ƀåçķ, öþéñ ýöûŕ ļîñķ åĝåîñ öŕ åšķ ţĥé ĥöšţ ƒöŕ å ñéŵ öñé.~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.partyGuest.ended.newLink": [
+    {
+      "type": 0,
+      "value": "⟦Ţö çöɱé ƀåçķ, åšķ ţĥé ĥöšţ ƒöŕ å ñéŵ ļîñķ.~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.partyGuest.ended.partyOver": [
+    {
+      "type": 0,
+      "value": "⟦Ţĥé þåŕţý ĥåš éñđéđ~~~~~~~~⟧"
+    }
+  ],
+  "web.partyGuest.ended.removed": [
+    {
+      "type": 0,
+      "value": "⟦Ýöû ŵéŕé ŕéɱöṽéđ ƒŕöɱ ţĥé þåŕţý~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.partyGuest.ended.title": [
+    {
+      "type": 0,
+      "value": "⟦Ýöû'ṽé ļéƒţ ţĥé þåŕţý~~~~~~~~~⟧"
+    }
+  ],
+  "web.partyGuest.ended.unavailable": [
+    {
+      "type": 0,
+      "value": "⟦Ĝûéšţ åççéšš îš ñö ļöñĝéŕ åṽåîļåƀļé~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.partyGuest.invalid.body": [
+    {
+      "type": 0,
+      "value": "⟦Îţ ɱåý ĥåṽé éẋþîŕéđ öŕ ƀééñ ûšéđ åļŕéåđý. Åšķ ţĥé ĥöšţ ƒöŕ å ñéŵ öñé.~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.partyGuest.invalid.return": [
+    {
+      "type": 0,
+      "value": "⟦Ŕéţûŕñ ţö ýöûŕ þåŕţý~~~~~~~~⟧"
+    }
+  ],
+  "web.partyGuest.invalid.title": [
+    {
+      "type": 0,
+      "value": "⟦Ţĥîš ļîñķ đöéšñ'ţ ŵöŕķ~~~~~~~~~⟧"
+    }
+  ],
+  "web.partyGuest.join.body": [
+    {
+      "type": 0,
+      "value": "⟦Ýöû đöñ'ţ ñééđ åñ åççöûñţ. "
+    },
+    {
+      "type": 1,
+      "value": "host"
+    },
+    {
+      "type": 0,
+      "value": " çöñţŕöļš þļåýƀåçķ.~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.partyGuest.join.busy": [
+    {
+      "type": 0,
+      "value": "⟦Ţöö ɱåñý åţţéɱþţš. Ŵåîţ å ɱîñûţé, ţĥéñ ţŕý åĝåîñ.~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.partyGuest.join.failed": [
+    {
+      "type": 0,
+      "value": "⟦Çöûļđñ'ţ ĵöîñ. Çĥéçķ ýöûŕ çöññéçţîöñ åñđ ţŕý åĝåîñ.~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.partyGuest.join.full": [
+    {
+      "type": 0,
+      "value": "⟦Ţĥîš þåŕţý îš ƒûļļ. Îƒ ţĥé ĥöšţ ɱåķéš ŕööɱ, ţĥéý ɱåý ñééđ ţö šéñđ ýöû å ñéŵ ļîñķ.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.partyGuest.join.name": [
+    {
+      "type": 0,
+      "value": "⟦Ýöûŕ ñåɱé~~~~⟧"
+    }
+  ],
+  "web.partyGuest.join.nameHint": [
+    {
+      "type": 0,
+      "value": "⟦Éṽéŕýöñé îñ ţĥé þåŕţý šééš ţĥîš ñåɱé.~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.partyGuest.join.nameInvalid": [
+    {
+      "type": 0,
+      "value": "⟦Éñţéŕ å ñåɱé ŵîţĥ 1 ţö 40 çĥåŕåçţéŕš.~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.partyGuest.join.replaceBody": [
+    {
+      "type": 0,
+      "value": "⟦Ýöû'ŕé å ĝûéšţ îñ åñöţĥéŕ þåŕţý îñ ţĥîš ƀŕöŵšéŕ. Ĵöîñîñĝ ţĥîš öñé éñđš ţĥåţ.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.partyGuest.join.replaceTitle": [
+    {
+      "type": 0,
+      "value": "⟦Ļéåṽé ýöûŕ çûŕŕéñţ þåŕţý?~~~~~~~~~~⟧"
+    }
+  ],
+  "web.partyGuest.join.submit": [
+    {
+      "type": 0,
+      "value": "⟦Ĵöîñ~~⟧"
+    }
+  ],
+  "web.partyGuest.join.title": [
+    {
+      "type": 0,
+      "value": "⟦Ĵöîñ "
+    },
+    {
+      "type": 1,
+      "value": "host"
+    },
+    {
+      "type": 0,
+      "value": "’š Ŵåţçĥ Þåŕţý~~~~~~~~⟧"
+    }
+  ],
+  "web.partyGuest.leave": [
+    {
+      "type": 0,
+      "value": "⟦Ļéåṽé þåŕţý~~~~~⟧"
+    }
+  ],
+  "web.partyGuest.leaveTitle": [
+    {
+      "type": 0,
+      "value": "⟦Ļéåṽé ţĥé þåŕţý?~~~~~~~⟧"
+    }
+  ],
+  "web.partyGuest.lobby.hostAway": [
+    {
+      "type": 0,
+      "value": "⟦"
+    },
+    {
+      "type": 1,
+      "value": "host"
+    },
+    {
+      "type": 0,
+      "value": " ļöšţ çöññéçţîöñ. Ŵåîţîñĝ ƒöŕ ţĥéɱ ţö çöɱé ƀåçķ.~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.partyGuest.lobby.people": [
+    {
+      "type": 0,
+      "value": "⟦Îñ ţĥé þåŕţý~~~~~⟧"
+    }
+  ],
+  "web.partyGuest.lobby.reconnecting": [
+    {
+      "type": 0,
+      "value": "⟦Ŕéçöññéçţîñĝ ţö ţĥé þåŕţý~~~~~~~~~~⟧"
+    }
+  ],
+  "web.partyGuest.lobby.upNext": [
+    {
+      "type": 0,
+      "value": "⟦Ñéẋţ öñé šţåŕţš šööñ~~~~~~~~⟧"
+    }
+  ],
+  "web.partyGuest.lobby.waiting": [
+    {
+      "type": 0,
+      "value": "⟦Ŵåîţîñĝ ƒöŕ "
+    },
+    {
+      "type": 1,
+      "value": "host"
+    },
+    {
+      "type": 0,
+      "value": " ţö šţåŕţ~~~~~~~~~⟧"
+    }
+  ],
+  "web.partyGuest.player.hostLimit": [
+    {
+      "type": 0,
+      "value": "⟦"
+    },
+    {
+      "type": 1,
+      "value": "host"
+    },
+    {
+      "type": 0,
+      "value": " ĥåš ñö šţŕéåɱš ļéƒţ. Åšķ ţĥéɱ ţö šţöþ öñé, ţĥéñ ţŕý åĝåîñ.~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.partyGuest.player.retry": [
+    {
+      "type": 0,
+      "value": "⟦Ţŕý åĝåîñ~~~~⟧"
+    }
+  ],
+  "web.partyGuest.player.starting": [
+    {
+      "type": 0,
+      "value": "⟦Ĵöîñîñĝ ţĥé ṽîđéö~~~~~~~⟧"
+    }
+  ],
+  "web.partyGuest.player.tapToStart": [
+    {
+      "type": 0,
+      "value": "⟦Ţåþ ţö ŵåţçĥ~~~~~⟧"
+    }
+  ],
+  "web.partyGuest.player.unplayable": [
+    {
+      "type": 0,
+      "value": "⟦Çöûļđñ'ţ þļåý ţĥé ṽîđéö~~~~~~~~~~⟧"
+    }
+  ],
+  "web.partyGuest.replaced": [
+    {
+      "type": 0,
+      "value": "⟦Ýöû'ŕé ŵåţçĥîñĝ îñ åñöţĥéŕ ţåƀ~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.partyGuest.unreachable.body": [
+    {
+      "type": 0,
+      "value": "⟦Çĥéçķ ýöûŕ çöññéçţîöñ åñđ ţŕý åĝåîñ.~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.partyGuest.unreachable.title": [
+    {
+      "type": 0,
+      "value": "⟦Çöûļđñ'ţ öþéñ ţĥé þåŕţý~~~~~~~~~~⟧"
+    }
+  ],
+  "web.partyGuest.useHere": [
+    {
+      "type": 0,
+      "value": "⟦Ŵåţçĥ ĥéŕé~~~~⟧"
+    }
+  ],
   "web.person.age": [
     {
       "type": 6,
@@ -176531,7 +176887,7 @@
   "web.player.watchTogether.policy.guestsCanPause": [
     {
       "type": 0,
-      "value": "⟦Ĝûéšţš çåñ þåûšé & ŕéšûɱé~~~~~~~~~~⟧"
+      "value": "⟦Ṁéɱƀéŕš çåñ þåûšé & ŕéšûɱé~~~~~~~~~~~⟧"
     }
   ],
   "web.player.watchTogether.policy.hostControls": [
@@ -203375,7 +203731,7 @@
   "web.watchTogether.actions.guestControlOn": [
     {
       "type": 0,
-      "value": "⟦Ĝûéšţš çåñ ñöŵ þåûšé åñđ ŕéšûɱé~~~~~~~~~~~~~⟧"
+      "value": "⟦Ṁéɱƀéŕš çåñ ñöŵ þåûšé åñđ ŕéšûɱé~~~~~~~~~~~~~⟧"
     }
   ],
   "web.watchTogether.actions.inviteCopied": [
@@ -204131,7 +204487,7 @@
   "web.watchTogether.common.policyGuestPlayPause": [
     {
       "type": 0,
-      "value": "⟦ĝûéšţš çåñ þåûšé~~~~~~~⟧"
+      "value": "⟦ɱéɱƀéŕš çåñ þåûšé~~~~~~~⟧"
     }
   ],
   "web.watchTogether.common.policyHostOnly": [
@@ -204334,6 +204690,264 @@
     {
       "type": 0,
       "value": "⟦Éñđ ŵåţçĥ þåŕţý?~~~~~~~⟧"
+    }
+  ],
+  "web.watchTogether.guests.anyone": [
+    {
+      "type": 0,
+      "value": "⟦Åñýöñé ŵîţĥ ţĥé ļîñķ~~~~~~~~⟧"
+    }
+  ],
+  "web.watchTogether.guests.anyoneHint": [
+    {
+      "type": 0,
+      "value": "⟦Þéöþļé çåñ ĵöîñ ûñţîļ ţĥé þåŕţý îš ƒûļļ.~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.watchTogether.guests.away": [
+    {
+      "type": 0,
+      "value": "⟦Åŵåý~~⟧"
+    }
+  ],
+  "web.watchTogether.guests.badge": [
+    {
+      "type": 0,
+      "value": "⟦Ĝûéšţ~~⟧"
+    }
+  ],
+  "web.watchTogether.guests.connected": [
+    {
+      "type": 0,
+      "value": "⟦Îñ ţĥé þåŕţý~~~~~⟧"
+    }
+  ],
+  "web.watchTogether.guests.copy": [
+    {
+      "type": 0,
+      "value": "⟦Çöþý ļîñķ~~~~⟧"
+    }
+  ],
+  "web.watchTogether.guests.copyFailed": [
+    {
+      "type": 0,
+      "value": "⟦Çöþý ţĥîš ļîñķ ñöŵ. Ýöû çåñ'ţ šéé îţ åĝåîñ.~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.watchTogether.guests.create": [
+    {
+      "type": 0,
+      "value": "⟦Çŕéåţé ĝûéšţ ļîñķ~~~~~~~⟧"
+    }
+  ],
+  "web.watchTogether.guests.createFailed": [
+    {
+      "type": 0,
+      "value": "⟦Çöûļđñ'ţ çŕéåţé å ĝûéšţ ļîñķ~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.watchTogether.guests.created": [
+    {
+      "type": 0,
+      "value": "⟦Ĝûéšţ ļîñķ çöþîéđ. Ýöû çåñ'ţ šéé îţ åĝåîñ, šö šéñđ îţ ñöŵ.~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.watchTogether.guests.endFailed": [
+    {
+      "type": 0,
+      "value": "⟦Çöûļđñ'ţ ŕéɱöṽé ţĥé ĝûéšţ öŕ ļîñķ~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.watchTogether.guests.help": [
+    {
+      "type": 0,
+      "value": "⟦Ĝûéšţš ŵåţçĥ ţĥîš þåŕţý îñ å ƀŕöŵšéŕ. Å ļîñķ éẋþîŕéš åƒţéŕ 24 ĥöûŕš.~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.watchTogether.guests.invite": [
+    {
+      "type": 0,
+      "value": "⟦Îñṽîţé å ĝûéšţ~~~~~~⟧"
+    }
+  ],
+  "web.watchTogether.guests.limit": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "⟦Ţĥîš þåŕţý îš ƒûļļ. Îţ çåñ ĥåṽé "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " ĝûéšţ, çöûñţîñĝ ûñûšéđ ļîñķš ƒöŕ öñé þéŕšöñ.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "⟦Ţĥîš þåŕţý îš ƒûļļ. Îţ çåñ ĥåṽé "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " ĝûéšţš, çöûñţîñĝ ûñûšéđ ļîñķš ƒöŕ öñé þéŕšöñ.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.watchTogether.guests.link": [
+    {
+      "type": 0,
+      "value": "⟦Ĝûéšţ ļîñķ~~~~⟧"
+    }
+  ],
+  "web.watchTogether.guests.list": [
+    {
+      "type": 0,
+      "value": "⟦Ĝûéšţš åñđ ļîñķš~~~~~~~⟧"
+    }
+  ],
+  "web.watchTogether.guests.loadFailed": [
+    {
+      "type": 0,
+      "value": "⟦Çöûļđñ'ţ ļöåđ ţĥé ĝûéšţš~~~~~~~~~~⟧"
+    }
+  ],
+  "web.watchTogether.guests.onePerson": [
+    {
+      "type": 0,
+      "value": "⟦Öñé þéŕšöñ~~~~⟧"
+    }
+  ],
+  "web.watchTogether.guests.onePersonHint": [
+    {
+      "type": 0,
+      "value": "⟦Ţĥé ļîñķ ŵöŕķš öñçé.~~~~~~~~⟧"
+    }
+  ],
+  "web.watchTogether.guests.openLink": [
+    {
+      "type": 0,
+      "value": "⟦Ļîñķ ƒöŕ åñýöñé · éẋþîŕéš "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": "~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.watchTogether.guests.qr": [
+    {
+      "type": 0,
+      "value": "⟦ǪŔ çöđé ƒöŕ ţĥé ĝûéšţ ļîñķ~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.watchTogether.guests.remove": [
+    {
+      "type": 0,
+      "value": "⟦Ŕéɱöṽé~~~⟧"
+    }
+  ],
+  "web.watchTogether.guests.removeBody": [
+    {
+      "type": 0,
+      "value": "⟦Ţĥéîŕ ṽîđéö šţöþš, åñđ ţĥé ļîñķ ţĥéý ûšéđ šţöþš ŵöŕķîñĝ ƒöŕ éṽéŕýöñé. Ţö ļéţ öţĥéŕš îñ, çŕéåţé å ñéŵ öñé.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.watchTogether.guests.removeLabel": [
+    {
+      "type": 0,
+      "value": "⟦Ŕéɱöṽé "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "~~~⟧"
+    }
+  ],
+  "web.watchTogether.guests.removeTitle": [
+    {
+      "type": 0,
+      "value": "⟦Ŕéɱöṽé "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "?~~~~⟧"
+    }
+  ],
+  "web.watchTogether.guests.replaces": [
+    {
+      "type": 0,
+      "value": "⟦Ţĥîš ŕéþļåçéš ţĥé ļîñķ ƒöŕ åñýöñé ýöû ɱåđé éåŕļîéŕ. Ĝûéšţš ŵĥö åļŕéåđý ĵöîñéđ šţåý.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.watchTogether.guests.revoke": [
+    {
+      "type": 0,
+      "value": "⟦Çåñçéļ ļîñķ~~~~~⟧"
+    }
+  ],
+  "web.watchTogether.guests.slots": [
+    {
+      "type": 0,
+      "value": "⟦Ĝûéšţš ûšé ýöûŕ šţŕéåɱš. Îƒ ýöû ŕéåçĥ ýöûŕ ļîɱîţ, ţĥéý çåñ'ţ šţåŕţ ŵåţçĥîñĝ.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.watchTogether.guests.title": [
+    {
+      "type": 0,
+      "value": "⟦Ĝûéšţš ŵîţĥöûţ åñ åççöûñţ~~~~~~~~~~⟧"
+    }
+  ],
+  "web.watchTogether.guests.unused": [
+    {
+      "type": 0,
+      "value": "⟦Ûñûšéđ ļîñķ ƒöŕ öñé þéŕšöñ · éẋþîŕéš "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": "~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.watchTogether.guests.watching": [
+    {
+      "type": 0,
+      "value": "⟦Ŵåţçĥîñĝ~~~~⟧"
+    }
+  ],
+  "web.watchTogether.guests.who": [
+    {
+      "type": 0,
+      "value": "⟦Ŵĥö çåñ ûšé ţĥé ļîñķ~~~~~~~~⟧"
     }
   ],
   "web.watchTogether.hero.episode": [
@@ -204725,7 +205339,7 @@
   "web.watchTogether.inviteBar.guestsCanPause": [
     {
       "type": 0,
-      "value": "⟦Ĝûéšţš çåñ þåûšé~~~~~~~⟧"
+      "value": "⟦Ṁéɱƀéŕš çåñ þåûšé~~~~~~~⟧"
     }
   ],
   "web.watchTogether.inviteBar.hostControls": [
@@ -204983,7 +205597,7 @@
   "web.watchTogether.lobby.waitingGuest": [
     {
       "type": 0,
-      "value": "⟦Ŵåîţîñĝ ƒöŕ å ĝûéšţ ţö ĵöîñ~~~~~~~~~~~⟧"
+      "value": "⟦Ŵåîţîñĝ ƒöŕ šöɱéöñé ţö ĵöîñ~~~~~~~~~~~⟧"
     }
   ],
   "web.watchTogether.movie.close": [
@@ -205401,7 +206015,7 @@
   "web.watchTogether.readyCheck.title": [
     {
       "type": 0,
-      "value": "⟦Ĝûéšţ ŕéåđý çĥéçķ~~~~~~~⟧"
+      "value": "⟦Ŕéåđý çĥéçķ~~~~~⟧"
     }
   ],
   "web.watchTogether.room.backToHub": [
@@ -205915,7 +206529,7 @@
   "web.watchTogether.startSheet.allowPause": [
     {
       "type": 0,
-      "value": "⟦Åļļöŵ ĝûéšţš ţö þåûšé~~~~~~~~~⟧"
+      "value": "⟦Åļļöŵ ɱéɱƀéŕš ţö þåûšé~~~~~~~~~⟧"
     }
   ],
   "web.watchTogether.startSheet.allowPauseHint": [
@@ -206047,7 +206661,7 @@
   "web.watchTogether.startSheet.policyFailed": [
     {
       "type": 0,
-      "value": "⟦Ŕööɱ çŕéåţéđ, ƀûţ ĝûéšţš çåñ'ţ þåûšé ýéţ. Çĥåñĝé îţ ƒŕöɱ ţĥé ŕööɱ.~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+      "value": "⟦Ŕööɱ çŕéåţéđ, ƀûţ ɱéɱƀéŕš çåñ'ţ þåûšé ýéţ. Çĥåñĝé îţ ƒŕöɱ ţĥé ŕööɱ.~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
     }
   ],
   "web.watchTogether.startSheet.policyGuestsCanPause": [
@@ -206065,7 +206679,7 @@
   "web.watchTogether.startSheet.policyHostOnlyFailed": [
     {
       "type": 0,
-      "value": "⟦Ŕööɱ çŕéåţéđ, ƀûţ ĝûéšţš çåñ šţîļļ þåûšé. Çĥåñĝé îţ ƒŕöɱ ţĥé ŕööɱ.~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+      "value": "⟦Ŕööɱ çŕéåţéđ, ƀûţ ɱéɱƀéŕš çåñ šţîļļ þåûšé. Çĥåñĝé îţ ƒŕöɱ ţĥé ŕööɱ.~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
     }
   ],
   "web.watchTogether.startSheet.seriesSeasons": [

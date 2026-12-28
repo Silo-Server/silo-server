@@ -33,6 +33,7 @@ type Group struct {
 	MaxProfiles                int
 	AllowedPermissions         []string
 	RequestsAllowed            bool
+	WatchPartyGuestsAllowed    bool
 	IsDefault                  bool
 	MemberCount                int
 	CreatedAt                  time.Time
@@ -57,6 +58,7 @@ func (g Group) Policy() GroupPolicy {
 		MaxProfiles:                g.MaxProfiles,
 		AllowedPermissions:         cloneStrings(g.AllowedPermissions),
 		RequestsAllowed:            g.RequestsAllowed,
+		WatchPartyGuestsAllowed:    g.WatchPartyGuestsAllowed,
 	}
 }
 
@@ -78,6 +80,7 @@ type CreateGroupInput struct {
 	MaxProfiles                int // 0 = DefaultMaxProfiles
 	AllowedPermissions         []string
 	RequestsAllowed            bool
+	WatchPartyGuestsAllowed    bool
 	IsDefault                  bool
 }
 
@@ -99,6 +102,7 @@ type UpdateGroupInput struct {
 	MaxProfiles                *int
 	AllowedPermissions         *[]string
 	RequestsAllowed            *bool
+	WatchPartyGuestsAllowed    *bool
 	IsDefault                  *bool
 }
 
@@ -127,7 +131,7 @@ func NewGroupStore(pool *pgxpool.Pool) *GroupStore {
 const accessGroupSelectColumns = `g.id, g.name, g.description, g.library_ids, g.max_playback_quality,
 	g.download_allowed, g.download_transcode_allowed, g.transcode_allowed, g.audio_transcode_allowed,
 	g.max_streams, g.conditional_live_streams, g.max_transcodes, g.max_remote_stream_bitrate_kbps, g.max_local_stream_bitrate_kbps,
-	g.max_profiles, g.allowed_permissions, g.requests_allowed, g.is_default, g.created_at, g.updated_at, g.configuration_revision`
+	g.max_profiles, g.allowed_permissions, g.requests_allowed, g.watch_party_guests_allowed, g.is_default, g.created_at, g.updated_at, g.configuration_revision`
 
 type groupScanner interface {
 	Scan(dest ...any) error
@@ -153,6 +157,7 @@ func scanGroup(row groupScanner) (*Group, error) {
 		&g.MaxProfiles,
 		&g.AllowedPermissions,
 		&g.RequestsAllowed,
+		&g.WatchPartyGuestsAllowed,
 		&g.IsDefault,
 		&g.CreatedAt,
 		&g.UpdatedAt,
@@ -182,6 +187,7 @@ func scanGroupPolicy(row groupScanner) (*GroupPolicy, error) {
 		&p.MaxProfiles,
 		&p.AllowedPermissions,
 		&p.RequestsAllowed,
+		&p.WatchPartyGuestsAllowed,
 	); err != nil {
 		return nil, err
 	}
@@ -266,9 +272,9 @@ func (s *GroupStore) Create(ctx context.Context, input CreateGroupInput) (*Group
 			name, description, library_ids, max_playback_quality,
 			download_allowed, download_transcode_allowed, transcode_allowed, audio_transcode_allowed,
 			max_streams, conditional_live_streams, max_transcodes, max_remote_stream_bitrate_kbps, max_local_stream_bitrate_kbps,
-			max_profiles, allowed_permissions, requests_allowed, is_default
+			max_profiles, allowed_permissions, requests_allowed, watch_party_guests_allowed, is_default
 		)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18)
 		RETURNING id`,
 		name,
 		input.Description,
@@ -286,6 +292,7 @@ func (s *GroupStore) Create(ctx context.Context, input CreateGroupInput) (*Group
 		maxProfiles,
 		input.AllowedPermissions,
 		input.RequestsAllowed,
+		input.WatchPartyGuestsAllowed,
 		input.IsDefault,
 	).Scan(&id)
 	if err != nil {
@@ -407,6 +414,11 @@ func (s *GroupStore) UpdateConditional(ctx context.Context, id int64, input Upda
 	if input.RequestsAllowed != nil {
 		sets = append(sets, fmt.Sprintf("requests_allowed = $%d", arg))
 		args = append(args, *input.RequestsAllowed)
+		arg++
+	}
+	if input.WatchPartyGuestsAllowed != nil {
+		sets = append(sets, fmt.Sprintf("watch_party_guests_allowed = $%d", arg))
+		args = append(args, *input.WatchPartyGuestsAllowed)
 		arg++
 	}
 	if input.IsDefault != nil {
@@ -748,7 +760,7 @@ const groupPolicyForUserQuery = `
 		SELECT g.id, g.library_ids, g.max_playback_quality, g.download_allowed,
 			g.download_transcode_allowed, g.transcode_allowed, g.audio_transcode_allowed,
 			g.max_streams, g.conditional_live_streams, g.max_transcodes, g.max_remote_stream_bitrate_kbps, g.max_local_stream_bitrate_kbps,
-			g.max_profiles, g.allowed_permissions, g.requests_allowed
+			g.max_profiles, g.allowed_permissions, g.requests_allowed, g.watch_party_guests_allowed
 		FROM users u
 		JOIN access_groups g ON g.id = u.access_group_id
 		WHERE u.id = $1`
@@ -782,7 +794,7 @@ func GroupPolicyByName(ctx context.Context, db interface {
 		SELECT g.id, g.library_ids, g.max_playback_quality, g.download_allowed,
 			g.download_transcode_allowed, g.transcode_allowed, g.audio_transcode_allowed,
 			g.max_streams, g.conditional_live_streams, g.max_transcodes, g.max_remote_stream_bitrate_kbps, g.max_local_stream_bitrate_kbps,
-			g.max_profiles, g.allowed_permissions, g.requests_allowed
+			g.max_profiles, g.allowed_permissions, g.requests_allowed, g.watch_party_guests_allowed
 		FROM access_groups g WHERE g.name = $1`, name))
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil

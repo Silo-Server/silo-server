@@ -168,6 +168,9 @@ export function AccessGroupEditor({
   const [transcodeAllowed, setTranscodeAllowed] = useState(group.download_transcode_allowed);
   const [videoTranscodeAllowed, setVideoTranscodeAllowed] = useState(group.transcode_allowed);
   const [audioTranscodeAllowed, setAudioTranscodeAllowed] = useState(group.audio_transcode_allowed);
+  const [watchPartyGuestsAllowed, setWatchPartyGuestsAllowed] = useState(
+    group.watch_party_guests_allowed,
+  );
   const [maxStreams, setMaxStreams] = useState(group.max_streams);
   const [liveStreams, setLiveStreams] = useState(group.conditional_live_streams);
   const [maxTranscodes, setMaxTranscodes] = useState(group.max_transcodes);
@@ -233,6 +236,7 @@ export function AccessGroupEditor({
           download_transcode_allowed: downloadAllowed && transcodeAllowed,
           transcode_allowed: videoTranscodeAllowed,
           audio_transcode_allowed: audioTranscodeAllowed,
+          watch_party_guests_allowed: watchPartyGuestsAllowed,
           max_streams: maxStreams,
           conditional_live_streams: liveStreams,
           max_transcodes: maxTranscodes,
@@ -305,6 +309,7 @@ export function AccessGroupEditor({
     setTranscodeAllowed(group.download_transcode_allowed);
     setVideoTranscodeAllowed(group.transcode_allowed);
     setAudioTranscodeAllowed(group.audio_transcode_allowed);
+    setWatchPartyGuestsAllowed(group.watch_party_guests_allowed);
     setMaxStreams(group.max_streams);
     setLiveStreams(group.conditional_live_streams);
     setMaxTranscodes(group.max_transcodes);
@@ -661,6 +666,12 @@ export function AccessGroupEditor({
               checked: audioTranscodeAllowed,
               onCheckedChange: setAudioTranscodeAllowed,
             }}
+          />
+          <ToggleRow
+            label={t("web.admin.common.policy.partyGuests")}
+            description={t("web.admin.access.groups.streams.partyGuestsDescription")}
+            checked={watchPartyGuestsAllowed}
+            onCheckedChange={setWatchPartyGuestsAllowed}
           />
         </section>
 

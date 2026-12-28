@@ -32,6 +32,7 @@ import { SectionError } from "../feedback";
 import { useReportCollapsed } from "../widgetChrome";
 import { SessionProfilePill } from "./SessionProfilePill";
 import { useT, type Translate } from "@/i18n";
+import { sessionProfileLabel } from "@/lib/adminSessionProfile";
 import { episodeName } from "@/lib/episodeCardLabels";
 import { getInitial } from "@/lib/text";
 
@@ -271,6 +272,7 @@ function StreamCard({ session, showPoster }: { session: AdminSession; showPoster
         id: session.media_file_id,
       });
   const subtitle = getPlaybackSessionSubtitle(session);
+  const profileLabel = sessionProfileLabel(t, session);
   const username =
     session.username ||
     t("web.admin.dashboard.widgets.nowPlaying.userFallback", { id: session.user_id });
@@ -344,9 +346,7 @@ function StreamCard({ session, showPoster }: { session: AdminSession; showPoster
             <ClientPill title={session.client_user_agent || clientLabel} label={clientLabel} />
           ) : null}
           <PlaybackRouteBadges session={session} showNetwork={!isSiloDirectSession(session)} />
-          {(session.profile_name || session.profile_id) && (
-            <SessionProfilePill label={session.profile_name || session.profile_id} />
-          )}
+          {profileLabel ? <SessionProfilePill label={profileLabel} /> : null}
         </div>
 
         {/* User. One line at every width, so the card never grows taller:

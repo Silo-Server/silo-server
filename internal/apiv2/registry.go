@@ -40,11 +40,15 @@ const (
 	// ClassPermissionGated is ClassAuthenticated plus one named permission
 	// (Operation.Permission) decided by the policy engine.
 	ClassPermissionGated Class = "permission_gated"
+	// ClassWatchPartyGuest requires the pass of a live Watch Party guest seat
+	// (watchtogether.GuestPrincipal). Such a request has no account, profile
+	// or claims, and every operation names the rate-limit bucket it spends.
+	ClassWatchPartyGuest Class = "watch_party_guest"
 )
 
 var classes = map[Class]bool{
 	ClassPublic: true, ClassAuthenticated: true, ClassProfileScoped: true,
-	ClassActingAdmin: true, ClassPermissionGated: true,
+	ClassActingAdmin: true, ClassPermissionGated: true, ClassWatchPartyGuest: true,
 }
 
 // Metadata keys the registry stores on the Huma operation so the gate can
@@ -519,6 +523,9 @@ func checkOperation(op Operation) error {
 	}
 	if op.DemoRestricted && op.Class == ClassPublic {
 		return fmt.Errorf("demo restriction is inert on class %s: no gate runs in front of a public operation", ClassPublic)
+	}
+	if op.Class == ClassWatchPartyGuest && (op.RateLimitBucket == "" || op.DemoRestricted) {
+		return fmt.Errorf("class %s needs a rate limit bucket and has no account for demo mode to restrict", ClassWatchPartyGuest)
 	}
 	if op.DemoRestricted && !isMutatingMethod(op.Method) {
 		return fmt.Errorf("demo restriction is inert on %s: only mutations are restricted", op.Method)

@@ -293,7 +293,7 @@ func insightsLibraryCoverageSQL(win resolvedInsightsWindow, q AdminInsightsWindo
 	}
 	startedConds := []string{"h.media_item_id <> ''"}
 	if q.UserID > 0 {
-		startedConds = append(startedConds, "h.user_id = "+param(q.UserID))
+		startedConds = append(startedConds, "h.user_id = "+param(q.UserID), notPartyGuestSQL("h.profile_id"))
 	}
 	if profileID := strings.TrimSpace(q.ProfileID); profileID != "" {
 		startedConds = append(startedConds, "h.profile_id = "+param(profileID))

@@ -65,6 +65,7 @@ type AdminPlaybackHistoryEntry struct {
 	Username           string   `json:"username" doc:"Empty when the account no longer exists"`
 	ProfileID          string   `json:"profile_id"`
 	ProfileName        string   `json:"profile_name" doc:"Current display name of the profile, which a later rename changes; the name recorded at playback when the current name is unavailable (the profile no longer exists, or userdb.backend=sqlite keeps profiles outside Postgres), or the profile id when neither is known"`
+	WatchPartyGuest    bool     `json:"watch_party_guest,omitempty" doc:"True for the stream of a Watch Party guest without an account. user_id and username are the party host's, profile_name is the name the guest gave, and profile_id names no profile. Absent otherwise"`
 	MediaItemID        string   `json:"media_item_id" doc:"Catalog content id; empty when the attempt was not attributed to an item"`
 	MediaFileID        ID       `json:"media_file_id"`
 	MediaTitle         string   `json:"media_title" doc:"Episode or item title; empty when the item is no longer in the catalog"`
@@ -343,6 +344,11 @@ func nullableIDFromIntPtr(v *int) *ID {
 	return new(IDFromInt(int64(*v)))
 }
 
+func isPartyGuestProfile(profileID string) bool {
+	_, guest := playback.PartyGuestID(profileID)
+	return guest
+}
+
 func adminPlaybackHistoryEntryOf(row handlers.AdminPlaybackHistoryRow) AdminPlaybackHistoryEntry {
 	reasons := row.AdaptationReasons
 	if reasons == nil {
@@ -350,7 +356,7 @@ func adminPlaybackHistoryEntryOf(row handlers.AdminPlaybackHistoryRow) AdminPlay
 	}
 	return AdminPlaybackHistoryEntry{
 		SessionID: row.SessionID, UserID: IDFromInt(int64(row.UserID)), Username: row.Username,
-		ProfileID: row.ProfileID, ProfileName: row.ProfileName, MediaItemID: row.MediaItemID,
+		ProfileID: row.ProfileID, ProfileName: row.ProfileName, WatchPartyGuest: isPartyGuestProfile(row.ProfileID), MediaItemID: row.MediaItemID,
 		MediaFileID: IDFromInt(int64(row.MediaFileID)), MediaTitle: row.MediaTitle, MediaType: row.MediaType,
 		PlayMethod: row.PlayMethod, StartedAt: NewInstant(row.StartedAt), EndedAt: NewInstant(row.EndedAt),
 		EndPositionSeconds: row.EndPositionSeconds, DurationSeconds: row.DurationSeconds, Completed: row.Completed, PlayedSeconds: row.PlayedSeconds,

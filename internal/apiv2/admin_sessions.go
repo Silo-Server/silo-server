@@ -37,7 +37,8 @@ type AdminPlaybackSession struct {
 	UserID                   ID                                      `json:"user_id"`
 	Username                 string                                  `json:"username"`
 	ProfileID                string                                  `json:"profile_id"`
-	ProfileName              string                                  `json:"profile_name,omitempty"`
+	ProfileName              string                                  `json:"profile_name,omitempty" doc:"Display name of the profile, or of the Watch Party guest when watch_party_guest is set"`
+	WatchPartyGuest          bool                                    `json:"watch_party_guest,omitempty" doc:"True for the stream of a Watch Party guest without an account. user_id and username are the party host's, whose stream limit it counts against; profile_id names no profile. Absent otherwise"`
 	MediaFileID              ID                                      `json:"media_file_id"`
 	RequestedMediaFileID     ID                                      `json:"requested_media_file_id"`
 	MediaItemID              string                                  `json:"media_item_id,omitempty" doc:"Catalog content id of what is playing: the episode for an episode, as admin playback history's media_item_id. Absent when unknown"`
@@ -144,6 +145,7 @@ func adminPlaybackSessionOf(v handlers.AdminPlaybackSessionView) AdminPlaybackSe
 		Username:                 v.Username,
 		ProfileID:                v.ProfileID,
 		ProfileName:              v.ProfileName,
+		WatchPartyGuest:          v.WatchPartyGuest,
 		MediaFileID:              IDFromInt(int64(v.MediaFileID)),
 		RequestedMediaFileID:     IDFromInt(int64(v.RequestedMediaFileID)),
 		MediaItemID:              v.MediaItemID,

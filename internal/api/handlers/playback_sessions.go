@@ -24,13 +24,16 @@ import (
 // method for the active stream; component-level behavior is exposed separately
 // via video_decision and audio_decision.
 type playbackSessionRow struct {
-	SessionID            string `json:"session_id"`
-	UserID               int    `json:"user_id"`
-	Username             string `json:"username"`
-	ProfileID            string `json:"profile_id"`
-	ProfileName          string `json:"profile_name,omitempty"`
-	MediaFileID          int    `json:"media_file_id"`
-	RequestedMediaFileID int    `json:"requested_media_file_id"`
+	SessionID   string `json:"session_id"`
+	UserID      int    `json:"user_id"`
+	Username    string `json:"username"`
+	ProfileID   string `json:"profile_id"`
+	ProfileName string `json:"profile_name,omitempty"`
+	// WatchPartyGuest: ProfileName is the name of a Watch Party guest without
+	// an account, whom the account's party plays for.
+	WatchPartyGuest      bool `json:"watch_party_guest,omitempty"`
+	MediaFileID          int  `json:"media_file_id"`
+	RequestedMediaFileID int  `json:"requested_media_file_id"`
 	// MediaItemID, MediaTitle and MediaType describe what is playing as
 	// admin playback history does: an episode is its own item, titled by the
 	// episode, with its show in SeriesTitle.
@@ -165,6 +168,9 @@ type PlaybackSessionsQuery struct {
 	// that login session started; one with no recorded login session (a
 	// compatibility-surface play, an older attempt) is left out.
 	LoginSessionID string
+	// ExcludePartyGuests leaves out the streams of Watch Party guests, which
+	// run under the host's account.
+	ExcludePartyGuests bool
 	// Detached reads one session from this playback_sessions_sync row,
 	// rendered by worker.SessionSyncRowJSON, instead of the table.
 	Detached json.RawMessage
@@ -233,6 +239,8 @@ type PlaybackSessionsLoader struct {
 	// ConnectedPlayers, if set, says whether the player of each session with a
 	// recorded control connection takes commands.
 	ConnectedPlayers func(ctx context.Context, sessionIDs []string) map[string]bool
+	// PartyGuestNames names the sessions of Watch Party guests. Optional.
+	PartyGuestNames func(ctx context.Context, sessionIDs []string) (map[string]string, error)
 }
 
 func NewPlaybackSessionsLoader(
@@ -410,6 +418,9 @@ func (l *PlaybackSessionsLoader) load(ctx context.Context, query PlaybackSession
 		predicates = append(predicates, fmt.Sprintf(`EXISTS (SELECT 1 FROM playback_v3_attempts a
 			WHERE a.user_id = s.user_id AND a.session_id::text = s.session_id AND a.login_session_id = $%d)`, len(args)))
 	}
+	if query.ExcludePartyGuests {
+		predicates = append(predicates, notPartyGuestSQL("s.profile_id"))
+	}
 	if query.Lifecycle {
 		predicates = append(predicates, "lc.state IS DISTINCT FROM 'stopped'")
 	}
@@ -502,6 +513,7 @@ func (l *PlaybackSessionsLoader) load(ctx context.Context, query PlaybackSession
 	l.fillPlaybackControl(ctx, sessions)
 	if !summary {
 		l.populateProfileNames(ctx, sessions)
+		l.populatePartyGuests(ctx, sessions)
 	}
 
 	return sessions, total, nil
@@ -924,45 +936,6 @@ func firstUserAgentProduct(userAgent string) string {
 		}
 	}
 	return "Unknown client"
-}
-
-func (l *PlaybackSessionsLoader) populateProfileNames(ctx context.Context, sessions []playbackSessionRow) {
-	if l == nil || l.storeProv == nil || len(sessions) == 0 {
-		return
-	}
-
-	profileNamesByUser := make(map[int]map[string]string)
-	for i := range sessions {
-		if strings.TrimSpace(sessions[i].ProfileID) == "" {
-			continue
-		}
-		if _, ok := profileNamesByUser[sessions[i].UserID]; ok {
-			continue
-		}
-		store, err := l.storeProv.ForUser(ctx, sessions[i].UserID)
-		if err != nil || store == nil {
-			continue
-		}
-		profiles, err := store.ListProfiles(ctx)
-		if err != nil {
-			continue
-		}
-		names := make(map[string]string, len(profiles))
-		for _, profile := range profiles {
-			if trimmed := strings.TrimSpace(profile.Name); trimmed != "" {
-				names[profile.ID] = trimmed
-			}
-		}
-		profileNamesByUser[sessions[i].UserID] = names
-	}
-
-	for i := range sessions {
-		names := profileNamesByUser[sessions[i].UserID]
-		if names == nil {
-			continue
-		}
-		sessions[i].ProfileName = names[sessions[i].ProfileID]
-	}
 }
 
 // MeasuredDuration is the length in seconds the session's position is

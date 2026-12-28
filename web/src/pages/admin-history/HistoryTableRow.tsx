@@ -7,6 +7,7 @@ import { TvOriginPill } from "@/components/admin/TvOriginPill";
 import { Badge } from "@/components/ui/badge";
 import { TableCell, TableRow } from "@/components/ui/table";
 import { useT, type Translate } from "@/i18n";
+import { sessionProfileLabel } from "@/lib/adminSessionProfile";
 import { formatAppVersion } from "@/lib/appVersion";
 import { formatRelativeTime } from "@/lib/date";
 import { formatDateTime as formatPreferredDateTime } from "@/lib/datetime";
@@ -54,7 +55,7 @@ export function HistoryTableRow({
       {detail ? <div className="text-muted-foreground font-normal">{detail}</div> : null}
     </>
   );
-  const profileLabel = row.profile_name || row.profile_id;
+  const profileLabel = sessionProfileLabel(t, row);
   const appVersion = formatAppVersion(row.client_version, row.client_build);
   return (
     <TableRow
@@ -96,15 +97,19 @@ export function HistoryTableRow({
         </Link>
       </TableCell>
       <TableCell>
-        <div className="space-y-1">
-          <Link
-            to={`/admin/history?user_id=${row.user_id}&profile_id=${encodeURIComponent(row.profile_id)}`}
-            className="hover:text-primary block transition-colors hover:underline"
-          >
-            {profileLabel}
-          </Link>
-          <div className="text-muted-foreground text-xs">{row.profile_id}</div>
-        </div>
+        {row.watch_party_guest ? (
+          <span dir="auto">{profileLabel}</span>
+        ) : (
+          <div className="space-y-1">
+            <Link
+              to={`/admin/history?user_id=${row.user_id}&profile_id=${encodeURIComponent(row.profile_id)}`}
+              className="hover:text-primary block transition-colors hover:underline"
+            >
+              {profileLabel}
+            </Link>
+            <div className="text-muted-foreground text-xs">{row.profile_id}</div>
+          </div>
+        )}
       </TableCell>
       <TableCell>
         <div className="space-y-0.5">

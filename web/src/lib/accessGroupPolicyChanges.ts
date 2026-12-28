@@ -21,6 +21,7 @@ export type GroupPolicy = Pick<
   | "download_transcode_allowed"
   | "transcode_allowed"
   | "audio_transcode_allowed"
+  | "watch_party_guests_allowed"
   | "max_streams"
   | "conditional_live_streams"
   | "max_transcodes"
@@ -41,6 +42,7 @@ export const NO_GROUP_POLICY: GroupPolicy = {
   download_transcode_allowed: false,
   transcode_allowed: true,
   audio_transcode_allowed: true,
+  watch_party_guests_allowed: true,
   max_streams: 0,
   conditional_live_streams: -1,
   max_transcodes: 0,
@@ -193,6 +195,11 @@ export function groupPolicyChanges(
     allowed(to.audio_transcode_allowed),
   );
   add(t("web.admin.streamLimits.total"), limit(from.max_streams), limit(to.max_streams));
+  add(
+    t("web.admin.common.policy.partyGuests"),
+    allowed(from.watch_party_guests_allowed),
+    allowed(to.watch_party_guests_allowed),
+  );
   add(
     t("web.admin.streamLimits.conditional"),
     liveCount(from.conditional_live_streams),

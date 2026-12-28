@@ -25,6 +25,8 @@ type WatchTogetherCapabilities struct {
 	StopPlayback        bool   `json:"stop_playback" doc:"The host may stop playback and return the room to the lobby without ending it; false for a session another app's key opened, which may not host a room"`
 	MaxMemberStateIDs   int    `json:"max_member_state_ids"`
 	SocketProtocol      string `json:"socket_protocol"`
+	GuestInvites        bool   `json:"guest_invites" doc:"This account may invite people without an account to parties it hosts; false for a session another app's key opened, which may not host a room"`
+	MaxGuests           int    `json:"max_guests" doc:"How many guests and unused guest links for one person a party may have; 0 when guest_invites is false"`
 }
 type WatchTogetherCapabilitiesOutput struct {
 	Status       int
@@ -52,6 +54,13 @@ func registerWatchTogetherCapabilities(reg *Registry) {
 		// A host flag describes the session asking: false for one to which
 		// every host operation it governs is refused (capabilityMembers).
 		host := func(member string) bool { return reg.memberPermitted(ctx, "getWatchTogetherCapabilities "+member) }
+		guestInvites, maxGuests := false, 0
+		if host("guest_invites") {
+			var err error
+			if guestInvites, maxGuests, err = reg.watchPartyGuestInvites(ctx); err != nil {
+				return nil, serviceProblem(err)
+			}
+		}
 		return &WatchTogetherCapabilitiesOutput{Body: WatchTogetherCapabilities{
 			Capability:          Capability{Allowed: new(capabilityLoginAllowed(ctx))},
 			StagedSelection:     reg.deps.WatchTogetherStage != nil && reg.deps.WatchTogetherStart != nil && host("staged_selection"),
@@ -65,6 +74,8 @@ func registerWatchTogetherCapabilities(reg *Registry) {
 			StopPlayback:        reg.deps.WatchTogetherStop != nil && host("stop_playback"),
 			MaxMemberStateIDs:   maxIDs,
 			SocketProtocol:      socketProtocol,
+			GuestInvites:        guestInvites,
+			MaxGuests:           maxGuests,
 		}}, nil
 	})
 }

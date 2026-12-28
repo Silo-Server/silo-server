@@ -82,7 +82,7 @@ func UserValues(user *models.User) map[string]any {
 		"max_local_stream_bitrate_kbps":  user.MaxLocalStreamBitrateKbps,
 		"transcode_allowed":              user.TranscodeAllowed, "audio_transcode_allowed": user.AudioTranscodeAllowed,
 		"download_allowed": user.DownloadAllowed, "download_transcode_allowed": user.DownloadTranscodeAllowed,
-		"requests_allowed": user.RequestsAllowed, "max_profiles": user.MaxProfiles,
+		"requests_allowed": user.RequestsAllowed, "watch_party_guests_allowed": user.WatchPartyGuestsAllowed, "max_profiles": user.MaxProfiles,
 		"local_password_login_enabled": user.LocalPasswordLoginEnabled,
 		"password_change_required":     user.PasswordChangeRequired, "break_glass": user.BreakGlass,
 	}

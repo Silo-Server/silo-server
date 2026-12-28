@@ -100,6 +100,10 @@ export const WATCH_KEYS = [
 export const PAUSED_SESSION_TIMEOUT_KEY = "playback.paused_session_timeout_minutes";
 export const PAUSED_PLAYBACK_KEYS = [PAUSED_SESSION_TIMEOUT_KEY];
 
+export const PARTY_GUESTS_ENABLED_KEY = "watch_party.guests_enabled";
+export const PARTY_MAX_GUESTS_KEY = "watch_party.max_guests";
+export const PARTY_GUEST_KEYS = [PARTY_GUESTS_ENABLED_KEY, PARTY_MAX_GUESTS_KEY];
+
 export const SPEED_TEST_KEYS = [
   "playback.bandwidth_probe_automatic",
   "playback.bandwidth_probe_max_age_days",
@@ -124,6 +128,7 @@ export const KEYS = [
   ...WATCH_KEYS,
   NEW_PROFILE_SUBTITLES_KEY,
   ...PAUSED_PLAYBACK_KEYS,
+  ...PARTY_GUEST_KEYS,
   ...SPEED_TEST_KEYS,
   ...TRANSCODING_ESSENTIAL_KEYS,
   ...TRANSCODING_ADVANCED_KEYS,

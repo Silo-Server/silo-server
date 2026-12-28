@@ -36,9 +36,9 @@ export function clampSubtitleSyncMs(ms: number): number {
  * than the profile scope refuses that write, so there the offset is saved for
  * this browser only, as it was before.
  */
-export function useSubtitleSyncSetting() {
-  const query = useEffectiveSettings({ keys: KEYS });
-  const capabilities = useSettingsCapabilities();
+export function useSubtitleSyncSetting({ enabled = true }: { enabled?: boolean } = {}) {
+  const query = useEffectiveSettings({ keys: KEYS, enabled });
+  const capabilities = useSettingsCapabilities({ enabled });
   const profileWriter = useProfileDefaultWriter(query.data);
   const setValue = useSetSettingValue();
   const clearValue = useClearSettingValue();

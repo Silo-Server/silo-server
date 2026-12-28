@@ -38,6 +38,7 @@ type User struct {
 	DownloadAllowed            *bool // nil = inherit
 	DownloadTranscodeAllowed   *bool // nil = inherit
 	RequestsAllowed            *bool // nil = inherit
+	WatchPartyGuestsAllowed    *bool // nil = inherit
 	AccessGroupID              *int64
 	// IsOwner marks the server Owner: the account that claimed the server at
 	// first-run setup. Only the Owner may change its own account.
@@ -100,6 +101,7 @@ type CreateUserInput struct {
 	DownloadAllowed            *bool
 	DownloadTranscodeAllowed   *bool
 	RequestsAllowed            *bool
+	WatchPartyGuestsAllowed    *bool
 	AccessGroupID              *int64
 }
 
@@ -152,6 +154,7 @@ type UpdateUserInput struct {
 	DownloadAllowed            Optional[bool]
 	DownloadTranscodeAllowed   Optional[bool]
 	RequestsAllowed            Optional[bool]
+	WatchPartyGuestsAllowed    Optional[bool]
 	AccessGroupID              Optional[int64]
 	// AccessGroupPinned sets whether an administrator owns the account's
 	// access group (true), or a sign-in provider's group rules may change it.

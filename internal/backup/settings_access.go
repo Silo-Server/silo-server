@@ -76,6 +76,9 @@ var accessSettings = func() map[string]widerFunc {
 		"notifications.discord_enabled":               on,
 		"notifications.server_channels_enabled":       on,
 		"notifications.ui_enabled":                    on,
+		// People without an account who may watch a host's party.
+		config.WatchPartyGuestsEnabledSettingKey: on,
+		config.WatchPartyMaxGuestsSettingKey:     higher,
 		// What leaves the server: downloads, library data sent to outside AI
 		// and embedding providers, markers shared online, and the server's
 		// advertisement on the local network.

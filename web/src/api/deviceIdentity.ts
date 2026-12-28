@@ -1,3 +1,6 @@
+import { randomUUID } from "../lib/uuid";
+import { storage } from "../utils/storage";
+
 export function detectDevicePlatform(): string {
   if (typeof navigator === "undefined") {
     return "Web";
@@ -27,4 +30,27 @@ export function detectDeviceName(): string {
   else if (/Safari\//.test(userAgent) && !/Chrome\//.test(userAgent)) browser = "Safari";
 
   return `${browser} on ${platform}`;
+}
+
+export function getOrCreateDeviceId(): string {
+  const existing = storage.get(storage.KEYS.DEVICE_ID);
+  if (existing) {
+    return existing;
+  }
+
+  const nextId = randomUUID();
+  storage.set(storage.KEYS.DEVICE_ID, nextId);
+  return nextId;
+}
+
+export function getDeviceHeaders(): Record<string, string> {
+  const deviceId = getOrCreateDeviceId();
+  return {
+    "X-Silo-Device-Id": deviceId,
+    "X-Silo-Device-Name": detectDeviceName(),
+    "X-Silo-Device-Platform": detectDevicePlatform(),
+    // Browser preferences roam between browsers without changing TV, mobile,
+    // tablet, or desktop-native layouts.
+    "X-Silo-Client-Family": "web",
+  };
 }

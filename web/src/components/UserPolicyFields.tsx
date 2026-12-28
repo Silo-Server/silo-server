@@ -53,6 +53,7 @@ export interface UserPolicyState {
   maxProfiles: number | null;
   transcodeAllowed: boolean | null;
   audioTranscodeAllowed: boolean | null;
+  watchPartyGuestsAllowed: boolean | null;
   downloadAllowed: boolean | null;
   downloadTranscodeAllowed: boolean | null;
   requestsAllowed: boolean | null;
@@ -71,6 +72,7 @@ const POLICY_FIELDS = {
   maxProfiles: "max_profiles",
   transcodeAllowed: "transcode_allowed",
   audioTranscodeAllowed: "audio_transcode_allowed",
+  watchPartyGuestsAllowed: "watch_party_guests_allowed",
   downloadAllowed: "download_allowed",
   downloadTranscodeAllowed: "download_transcode_allowed",
   requestsAllowed: "requests_allowed",
@@ -138,6 +140,7 @@ export function policyInheritHints(
     max_profiles: group.max_profiles,
     transcode_allowed: group.transcode_allowed,
     audio_transcode_allowed: group.audio_transcode_allowed,
+    watch_party_guests_allowed: group.watch_party_guests_allowed,
     download_allowed: group.download_allowed,
     download_transcode_allowed: group.download_transcode_allowed,
     requests_allowed: group.requests_allowed,
@@ -674,6 +677,17 @@ export function PolicyLimitFields({
           onValueChange={(audioTranscodeAllowed) => onChange({ ...state, audioTranscodeAllowed })}
           source={source}
           effectiveValue={effective?.audio_transcode_allowed}
+          disabled={disabled}
+        />
+        <BooleanPolicyRow
+          label={t("web.admin.common.policy.partyGuests")}
+          description={t("web.admin.common.policy.partyGuestsHelp")}
+          value={state.watchPartyGuestsAllowed}
+          onValueChange={(watchPartyGuestsAllowed) =>
+            onChange({ ...state, watchPartyGuestsAllowed })
+          }
+          source={source}
+          effectiveValue={effective?.watch_party_guests_allowed}
           disabled={disabled}
         />
       </div>

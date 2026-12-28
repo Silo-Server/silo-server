@@ -169,7 +169,7 @@ func deniedPlaybackSessionError(ctx context.Context, store playback.PlanStoreV3,
 		}
 		profileID := apimw.GetProfileID(ctx)
 		if err == nil && attempt != nil && attempt.Stopped && attempt.UserID == apimw.GetUserID(ctx) &&
-			(profileID == "" || attempt.ProfileID == "" || attempt.ProfileID == profileID) &&
+			mayReadSessionOf(profileID, attempt.ProfileID) &&
 			finalStopError(sessionID, attempt.StopID, attempt.ClientFeatures) != nil {
 			return apiError(http.StatusGone, playbackSessionEndedErrorCode, "Playback session has ended")
 		}
@@ -325,18 +325,28 @@ func markPlaybackFileMissing(
 	}
 }
 
+// mayReadSessionOf is requireOwningProfile's rule for a request that selected
+// profileID, "" for none.
+func mayReadSessionOf(profileID, sessionProfileID string) bool {
+	if _, guest := playback.PartyGuestID(sessionProfileID); guest {
+		return profileID == sessionProfileID
+	}
+	return profileID == "" || sessionProfileID == "" || profileID == sessionProfileID
+}
+
 // requireOwningProfile refuses a media request that selects a profile other
 // than the one the session was started for. Account ownership is checked by
 // the session loaders; this adds the household-profile half so a restricted
 // profile cannot read another profile's session by id. A request that selects
 // no profile (media elements that cannot set headers) is admitted on account
-// ownership alone, as on the v1 bridge.
+// ownership alone, as on the v1 bridge, except to a Watch Party guest's
+// session: that one only runs under the host's account.
 func requireOwningProfile(w http.ResponseWriter, r *http.Request, session *playback.Session) bool {
 	if session == nil {
 		return true
 	}
 	profileID := apimw.GetProfileID(r.Context())
-	if profileID == "" || session.ProfileID == "" || profileID == session.ProfileID {
+	if mayReadSessionOf(profileID, session.ProfileID) {
 		return true
 	}
 	writeError(w, http.StatusForbidden, "forbidden", "Session belongs to another profile")

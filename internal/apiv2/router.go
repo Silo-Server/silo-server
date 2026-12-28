@@ -102,6 +102,10 @@ type Dependencies struct {
 	AdminAutoscanSourceDeletes      AdminAutoscanSourceDeleteService
 	AdminAutoscanSourceWrites       AdminAutoscanSourceWriteService
 	WatchTogetherSocket             WatchTogetherSocketService
+	PartyGuestAuth                  *apimw.PartyGuestAuth
+	WatchTogetherGuests             WatchTogetherGuestService
+	WatchPartyGuest                 WatchPartyGuestService
+	WatchPartyGuestPlayback         WatchPartyGuestPlaybackService
 	WatchTogetherCreate             WatchTogetherCreateService
 	AdminAutoscanEvents             AdminAutoscanEventsService
 	AdminAutoscanScans              AdminAutoscanScansService
@@ -760,6 +764,11 @@ func humaConfig() huma.Config {
 						Type:        "http",
 						Scheme:      "bearer",
 						Description: bearerAuthDescription,
+					},
+					securitySchemeGuestPass: {
+						Type:        "http",
+						Scheme:      "bearer",
+						Description: "The pass a Watch Party guest made when claiming an invite (wpg_ and 43 base64url characters). It opens only the /watch-party-guest operations, for one party, until the guest's seat ends.",
 					},
 				},
 			},

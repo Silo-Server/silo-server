@@ -13,9 +13,8 @@ import (
 	"github.com/Silo-Server/silo-server/internal/streamtoken"
 )
 
-// The delivery routes a Cast receiver fetches accept the plan's stream
-// reference alone; every other operation, subtitle fonts included, still
-// needs the account credential.
+// The delivery routes a player without an account credential fetches accept the
+// plan's stream reference alone.
 func TestPlaybackDeliveryAcceptsStreamReferenceAlone(t *testing.T) {
 	const secret = "stream-reference-secret"
 	deps, _ := catalogDeps(t)
@@ -79,14 +78,13 @@ func TestPlaybackDeliveryAcceptsStreamReferenceAlone(t *testing.T) {
 	requireProblem(t, do(t, h, http.MethodGet, transcode+"/st/forged/segment/seg_00001.m4s", "", nil), TypeInvalidToken)
 	requireProblem(t, do(t, h, http.MethodGet, Prefix+"/playback/transcode/22222222-2222-4222-8222-222222222222/st/"+reference+"/segment/seg_00001.m4s", "", nil), TypePermissionDenied)
 	requireProblem(t, do(t, h, http.MethodGet, Prefix+"/playback/transcode/22222222-2222-4222-8222-222222222222/master.m3u8?st="+reference, "", nil), TypePermissionDenied)
-	requireProblem(t, do(t, h, http.MethodGet, stream+"/subtitles/0/fonts?st="+reference, "", nil), TypeAuthenticationRequired)
+	if fonts := do(t, h, http.MethodGet, stream+"/subtitles/0/fonts?st="+reference, "", nil); fonts.Code != http.StatusOK || fontCalls != 1 {
+		t.Fatalf("subtitle fonts: %d, calls %d, %s", fonts.Code, fontCalls, fonts.Body.String())
+	}
 	// A stopped or expired attempt ends its references.
 	ended, err := streamtoken.Sign(streamtoken.Claims{SessionID: "33333333-3333-4333-8333-333333333333", PlayMethod: "transcode", UserID: 1, ProfileID: "p-owner"}, secret, time.Hour)
 	if err != nil {
 		t.Fatal(err)
 	}
 	requireProblem(t, do(t, h, http.MethodGet, Prefix+"/playback/transcode/33333333-3333-4333-8333-333333333333/master.m3u8?st="+ended, "", nil), TypePlaybackSessionEnded)
-	if fontCalls != 0 {
-		t.Fatal("subtitle fonts accepted the stream reference")
-	}
 }

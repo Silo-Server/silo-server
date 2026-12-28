@@ -619,6 +619,7 @@ type capabilityMember struct {
 // are the room's start and stop.
 var (
 	watchTogetherHostOperations      = []string{"closeWatchTogetherRoom", "updateWatchTogetherRoomPolicy", "selectWatchTogetherRoomItem", "updateWatchTogetherRoomSelectionMode", "stageWatchTogetherRoomItem", "promoteWatchTogetherSuggestion"}
+	watchTogetherGuestOperations     = []string{"createWatchTogetherGuestInvite", "listWatchTogetherGuests", "endWatchTogetherGuest"}
 	watchTogetherTransportOperations = []string{"startWatchTogetherRoomPlayback", "stopWatchTogetherRoomPlayback"}
 )
 
@@ -732,6 +733,8 @@ var capabilityMembers = map[string]capabilityMember{
 	"getWatchTogetherCapabilities selection_mode_switch": {governs: []string{"updateWatchTogetherRoomSelectionMode"}},
 	"getWatchTogetherCapabilities vote_host_override":    {governs: []string{"promoteWatchTogetherSuggestion"}},
 	"getWatchTogetherCapabilities stop_playback":         {governs: []string{"stopWatchTogetherRoomPlayback"}},
+	"getWatchTogetherCapabilities guest_invites":         {governs: watchTogetherGuestOperations},
+	"getWatchTogetherCapabilities max_guests":            {governs: watchTogetherGuestOperations},
 	"getWatchTogetherCapabilities lobby_ready":           {exempt: "a member marks itself ready over the room socket, which such a session may; believing it, the app sends lobby_ready"},
 	"getWatchTogetherCapabilities connection_replaced":   {exempt: "describes how the server closes a displaced room socket; believing it, the app reads the closing message it is sent"},
 	"getWatchTogetherCapabilities member_state":          {governs: []string{"queryWatchTogetherMemberState"}},

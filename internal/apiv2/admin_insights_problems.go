@@ -101,6 +101,7 @@ type AdminInsightsProblemSession struct {
 	UserName              string   `json:"user_name"`
 	ProfileID             ID       `json:"profile_id"`
 	ProfileName           string   `json:"profile_name" doc:"Current display name of the profile; the name recorded at playback, or the profile id, when the current name is unavailable"`
+	WatchPartyGuest       bool     `json:"watch_party_guest,omitempty" doc:"True for a Watch Party guest without an account. user_id and user_name are the party host's, profile_name is the name the guest gave or empty, and profile_id names no profile. Absent otherwise"`
 	ClientName            string   `json:"client_name"`
 	ClientVersion         string   `json:"client_version,omitempty" doc:"App version the client reported; absent when unknown"`
 	ClientBuild           string   `json:"client_build,omitempty" doc:"Build of that version the client reported, an opaque identifier; absent when unknown"`
@@ -116,22 +117,23 @@ type AdminInsightsProblemSession struct {
 }
 
 type AdminInsightsProblemRefusal struct {
-	Reason         string  `json:"reason" doc:"Refusal reason code"`
-	Kind           string  `json:"kind" enum:"fault,not_supported,policy"`
-	Count          int64   `json:"count" doc:"Refused starts with the same viewer, profile, title, reason and client"`
-	LastAt         Instant `json:"last_at"`
-	MediaItemID    string  `json:"media_item_id"`
-	MediaType      string  `json:"media_type"`
-	Title          string  `json:"title"`
-	UserID         ID      `json:"user_id"`
-	UserName       string  `json:"user_name"`
-	ProfileID      ID      `json:"profile_id"`
-	ProfileName    string  `json:"profile_name" doc:"Current display name of the profile; its latest recorded name, or the profile id, when the current name is unavailable"`
-	ClientName     string  `json:"client_name"`
-	ClientVersion  string  `json:"client_version,omitempty" doc:"App version the client reported on the latest of these refusals; absent when unknown"`
-	ClientBuild    string  `json:"client_build,omitempty" doc:"Build of that version, an opaque identifier; absent when unknown"`
-	DevicePlatform string  `json:"device_platform"`
-	DeviceModel    string  `json:"device_model"`
+	Reason          string  `json:"reason" doc:"Refusal reason code"`
+	Kind            string  `json:"kind" enum:"fault,not_supported,policy"`
+	Count           int64   `json:"count" doc:"Refused starts with the same viewer, profile, title, reason and client"`
+	LastAt          Instant `json:"last_at"`
+	MediaItemID     string  `json:"media_item_id"`
+	MediaType       string  `json:"media_type"`
+	Title           string  `json:"title"`
+	UserID          ID      `json:"user_id"`
+	UserName        string  `json:"user_name"`
+	ProfileID       ID      `json:"profile_id"`
+	ProfileName     string  `json:"profile_name" doc:"Current display name of the profile; its latest recorded name, or the profile id, when the current name is unavailable"`
+	WatchPartyGuest bool    `json:"watch_party_guest,omitempty" doc:"True for a Watch Party guest without an account. user_id and user_name are the party host's, profile_name is the name the guest gave or empty, and profile_id names no profile. Absent otherwise"`
+	ClientName      string  `json:"client_name"`
+	ClientVersion   string  `json:"client_version,omitempty" doc:"App version the client reported on the latest of these refusals; absent when unknown"`
+	ClientBuild     string  `json:"client_build,omitempty" doc:"Build of that version, an opaque identifier; absent when unknown"`
+	DevicePlatform  string  `json:"device_platform"`
+	DeviceModel     string  `json:"device_model"`
 }
 
 type AdminInsightsProblemsDay struct {
@@ -422,7 +424,7 @@ func adminInsightsProblemsOf(res *handlers.AdminInsightsProblems) AdminInsightsP
 			Kind: p.Kind, SessionID: p.SessionID, StartedAt: NewInstant(p.StartedAt), EndedAt: NewInstant(p.EndedAt),
 			MediaItemID: p.MediaItemID, MediaType: p.MediaType, Title: p.Title, SeriesTitle: p.SeriesTitle,
 			SeasonNumber: p.SeasonNumber, EpisodeNumber: p.EpisodeNumber,
-			UserID: IDFromInt(int64(p.UserID)), UserName: p.UserName, ProfileID: ID(p.ProfileID), ProfileName: p.ProfileName,
+			UserID: IDFromInt(int64(p.UserID)), UserName: p.UserName, ProfileID: ID(p.ProfileID), ProfileName: p.ProfileName, WatchPartyGuest: isPartyGuestProfile(p.ProfileID),
 			ClientName: p.ClientName, ClientVersion: p.ClientVersion, ClientBuild: p.ClientBuild,
 			DevicePlatform: p.DevicePlatform, DeviceModel: p.DeviceModel,
 			PlayMethod: p.PlayMethod, AdaptationReasons: reasons, EndReason: p.EndReason,
@@ -434,7 +436,7 @@ func adminInsightsProblemsOf(res *handlers.AdminInsightsProblems) AdminInsightsP
 		body.Refusals = append(body.Refusals, AdminInsightsProblemRefusal{
 			Reason: r.Reason, Kind: r.Kind, Count: r.Count, LastAt: NewInstant(r.LastAt),
 			MediaItemID: r.MediaItemID, MediaType: r.MediaType, Title: r.Title,
-			UserID: IDFromInt(int64(r.UserID)), UserName: r.UserName, ProfileID: ID(r.ProfileID), ProfileName: r.ProfileName,
+			UserID: IDFromInt(int64(r.UserID)), UserName: r.UserName, ProfileID: ID(r.ProfileID), ProfileName: r.ProfileName, WatchPartyGuest: isPartyGuestProfile(r.ProfileID),
 			ClientName: r.ClientName, ClientVersion: r.ClientVersion, ClientBuild: r.ClientBuild,
 			DevicePlatform: r.DevicePlatform, DeviceModel: r.DeviceModel,
 		})

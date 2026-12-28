@@ -75,6 +75,7 @@ var claimableRows = map[string][]string{
 	"subtitle_ai_jobs":                     {`subtitle_ai_jobs (status) VALUES ('pending')`, `subtitle_ai_jobs (status) VALUES ('running')`},
 	"subtitle_sync_jobs":                   {`subtitle_sync_jobs (status) VALUES ('pending')`, `subtitle_sync_jobs (status) VALUES ('running')`},
 	"synced_playback_sessions":             {`playback_sessions_sync (session_id) VALUES ('session')`, `node_heartbeats (updated_at) VALUES (now() - interval '1 hour')`},
+	"watch_party_guests":                   {`watch_together_guests (created_at) VALUES (now())`, `watch_together_guest_streams (created_at) VALUES (now())`},
 	"web_push_delivery_attempts":           claimableAttempts("web_push_delivery_attempts"),
 	"webhook_delivery_attempts":            claimableAttempts("webhook_delivery_attempts"),
 }
@@ -95,6 +96,8 @@ var finishedRows = []string{
 	`playback_v3_attempts (party_preparation_revision, stopped_at) VALUES (3, now()), (NULL, NULL)`,
 	`release_events (item_id, processed_at) VALUES ('item', now())`,
 	`scan_runs (status) VALUES ('completed')`,
+	`watch_together_guests (ended_at) VALUES (now())`,
+	`watch_together_guest_streams (ended_at) VALUES (now())`,
 	`watch_together_rooms (phase) VALUES ('ended')`,
 	`webhook_delivery_attempts (outcome, next_retry_at) VALUES ('delivered', NULL), ('retrying', now() + interval '1 hour')`,
 }
@@ -162,6 +165,8 @@ func startQueueWorkers(t *testing.T, ctx context.Context, pool *pgxpool.Pool, qu
 	nodes.StartConfigurationReconciliation(ctx, queues)
 	rooms := watchtogether.NewService(watchtogether.NewRepository(pool), nil, nil, nil, nil, nil)
 	rooms.StartHostExpirySweep(queues)
+	player.PartyGuests = rooms
+	player.StartPartyGuestSweep(ctx, queues)
 
 	nodepairing.New(nodepairing.Options{AppContext: ctx, Store: nodepool.NewPairingStore(pool, cipher)}).StartSweep(ctx, queues)
 	subtitleai.NewService(ctx, subtitleai.Config{}, subtitleai.NewPgJobRepository(pool), nil, nil, nil, nil, nil, nil, "", nil, nil).Recover(queues)

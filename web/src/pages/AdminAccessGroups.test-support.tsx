@@ -15,6 +15,7 @@ export const GROUP = {
   download_transcode_allowed: false,
   transcode_allowed: true,
   audio_transcode_allowed: true,
+  watch_party_guests_allowed: true,
   max_streams: 1,
   conditional_live_streams: -1,
   max_transcodes: 0,

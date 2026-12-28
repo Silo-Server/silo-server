@@ -2395,6 +2395,7 @@ export interface AccessGroup {
   download_transcode_allowed: boolean;
   transcode_allowed: boolean;
   audio_transcode_allowed: boolean;
+  watch_party_guests_allowed: boolean;
   max_streams: number;
   conditional_live_streams: number;
   max_transcodes: number;
@@ -2419,6 +2420,7 @@ export interface AccessGroupInput {
   download_transcode_allowed?: boolean;
   transcode_allowed?: boolean;
   audio_transcode_allowed?: boolean;
+  watch_party_guests_allowed?: boolean;
   max_streams?: number;
   conditional_live_streams?: number;
   max_transcodes?: number;
@@ -2444,6 +2446,7 @@ export interface AdminUserEffectivePolicy {
   max_profiles: number;
   transcode_allowed: boolean;
   audio_transcode_allowed: boolean;
+  watch_party_guests_allowed: boolean;
   download_allowed: boolean;
   download_transcode_allowed: boolean;
   requests_allowed: boolean;
@@ -2477,6 +2480,7 @@ export interface AdminUser {
   max_local_stream_bitrate_kbps: number | null;
   transcode_allowed: boolean | null;
   audio_transcode_allowed: boolean | null;
+  watch_party_guests_allowed: boolean | null;
   max_profiles: number | null;
   download_allowed: boolean | null;
   download_transcode_allowed: boolean | null;
@@ -2525,6 +2529,7 @@ export interface CreateUserRequest {
   max_local_stream_bitrate_kbps?: number;
   transcode_allowed?: boolean;
   audio_transcode_allowed?: boolean;
+  watch_party_guests_allowed?: boolean;
   max_profiles?: number;
   download_allowed?: boolean;
   download_transcode_allowed?: boolean;
@@ -2557,6 +2562,7 @@ export interface UpdateUserRequest {
   max_local_stream_bitrate_kbps?: number | null;
   transcode_allowed?: boolean | null;
   audio_transcode_allowed?: boolean | null;
+  watch_party_guests_allowed?: boolean | null;
   max_profiles?: number | null;
   download_allowed?: boolean | null;
   download_transcode_allowed?: boolean | null;
@@ -2612,6 +2618,8 @@ export interface AdminSession {
   username: string;
   profile_id: string;
   profile_name?: string;
+  /** Someone without an account in a Watch Party; `username` is the host. */
+  watch_party_guest?: boolean;
   media_file_id: number;
   requested_media_file_id: number;
   /** Catalog content id of what is playing: the episode for an episode. */
@@ -3186,6 +3194,8 @@ export interface AdminPlaybackHistoryItem {
   username: string;
   profile_id: string;
   profile_name: string;
+  /** Someone without an account in a Watch Party; `username` is the host. */
+  watch_party_guest?: boolean;
   media_item_id: string;
   media_file_id: number;
   media_title: string;

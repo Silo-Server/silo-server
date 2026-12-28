@@ -302,6 +302,7 @@ type AdminUserView struct {
 	DownloadAllowed            *bool               `json:"download_allowed"`
 	DownloadTranscodeAllowed   *bool               `json:"download_transcode_allowed"`
 	RequestsAllowed            *bool               `json:"requests_allowed"`
+	WatchPartyGuestsAllowed    *bool               `json:"watch_party_guests_allowed"`
 	AccessGroupID              *int64              `json:"access_group_id"`
 	EffectivePolicy            EffectivePolicyView `json:"effective_policy"`
 	CreatedAt                  time.Time           `json:"created_at"`
@@ -335,6 +336,7 @@ type EffectivePolicyView struct {
 	DownloadAllowed            bool     `json:"download_allowed"`
 	DownloadTranscodeAllowed   bool     `json:"download_transcode_allowed"`
 	RequestsAllowed            bool     `json:"requests_allowed"`
+	WatchPartyGuestsAllowed    bool     `json:"watch_party_guests_allowed"`
 	Permissions                []string `json:"permissions"`
 }
 
@@ -376,6 +378,7 @@ func toAdminUserResponse(u *models.User, group *access.GroupPolicy) AdminUserVie
 		DownloadAllowed:            clonePtr(u.DownloadAllowed),
 		DownloadTranscodeAllowed:   clonePtr(u.DownloadTranscodeAllowed),
 		RequestsAllowed:            clonePtr(u.RequestsAllowed),
+		WatchPartyGuestsAllowed:    clonePtr(u.WatchPartyGuestsAllowed),
 		AccessGroupID:              clonePtr(u.AccessGroupID),
 		PasswordLogin:              u.HasLocalPassword(),
 		PasswordChangeRequired:     u.PasswordChangeRequired,
@@ -395,6 +398,7 @@ func toAdminUserResponse(u *models.User, group *access.GroupPolicy) AdminUserVie
 			DownloadAllowed:            effective.DownloadAllowed,
 			DownloadTranscodeAllowed:   effective.DownloadTranscodeAllowed,
 			RequestsAllowed:            effective.RequestsAllowed,
+			WatchPartyGuestsAllowed:    effective.WatchPartyGuestsAllowed,
 			Permissions:                auth.PolicyPermissions(effective),
 		},
 		CreatedAt: u.CreatedAt,

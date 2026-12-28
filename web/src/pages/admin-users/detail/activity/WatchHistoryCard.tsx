@@ -29,6 +29,7 @@ import {
   useAdminUserWatchSummary,
 } from "@/hooks/queries/admin/userActivity";
 import { useT, type MessageKey, type Translate } from "@/i18n";
+import { sessionProfileLabel } from "@/lib/adminSessionProfile";
 import { cn } from "@/lib/utils";
 
 import {
@@ -58,6 +59,7 @@ interface HistoryRow {
   title: string;
   code: string;
   profile: string;
+  guest: boolean;
   method: string;
   watched: number;
   endedAt: string;
@@ -76,7 +78,8 @@ function playRow(t: Translate, play: AdminUserPlay): HistoryRow {
       play.media_item_id ||
       t("web.admin.users.detail.common.unknownTitle"),
     code: play.series_title ? episode : "",
-    profile: play.profile_name || play.profile_id,
+    profile: sessionProfileLabel(t, play),
+    guest: play.watch_party_guest ?? false,
     method: play.play_method,
     watched: watchedFraction(play.end_position_seconds, play.duration_seconds, play.completed),
     endedAt: play.ended_at,
@@ -94,7 +97,8 @@ function liveRow(t: Translate, session: AdminSession): HistoryRow {
       session.media_title ||
       t("web.admin.users.detail.common.unknownTitle"),
     code: session.series_title ? episodeCode(session.season_number, session.episode_number) : "",
-    profile: session.profile_name || session.profile_id,
+    profile: sessionProfileLabel(t, session),
+    guest: session.watch_party_guest ?? false,
     method: session.effective_play_method || session.play_method,
     watched: watchedFraction(session.position_seconds, session.file_duration, false),
     endedAt: "",
@@ -137,7 +141,14 @@ export function WatchHistoryCard({
 
   const period = PERIODS.find((p) => p.days === days) ?? PERIODS[1]!;
   const plays = summaryAvailable ? summary.data?.plays : undefined;
-  const shown = history.data?.length ?? 0;
+  const shown = rows.length;
+  // The account's plays leave out its guests and what plays now. While pages are
+  // left, how many guests are on them is unknown, and so is the total.
+  const guestPlays = history.data?.filter((play) => play.watch_party_guest).length ?? 0;
+  const total =
+    plays === undefined || (guestPlays > 0 && history.hasNextPage)
+      ? undefined
+      : plays + guestPlays + (shown - (history.data?.length ?? 0));
   const historyLink =
     `/admin/history?user_id=${userId}` +
     (profileFilter ? `&profile_id=${encodeURIComponent(profileFilter)}` : "");
@@ -202,10 +213,10 @@ export function WatchHistoryCard({
       footer={
         <>
           <span className="text-muted-foreground me-auto text-xs">
-            {plays !== undefined
+            {total !== undefined
               ? t("web.admin.users.detail.activity.history.showingOf", {
                   shown: shown,
-                  total: plays,
+                  total: total,
                 })
               : t("web.admin.users.detail.activity.history.showing", { shown: shown })}
           </span>
@@ -279,8 +290,16 @@ export function WatchHistoryCard({
                       <span className="text-muted-foreground ms-1.5 text-xs">{row.code}</span>
                     ) : null}
                     <TvOriginPill origin={row.origin} className="ms-1.5 align-middle" />
+                    {/* Phones have no profile column. */}
+                    {row.guest ? (
+                      <span dir="auto" className="text-muted-foreground block text-xs sm:hidden">
+                        {row.profile}
+                      </span>
+                    ) : null}
                   </TableCell>
-                  <TableCell className="hidden sm:table-cell">{row.profile}</TableCell>
+                  <TableCell dir="auto" className="hidden sm:table-cell">
+                    {row.profile}
+                  </TableCell>
                   <TableCell>
                     <Badge
                       variant="outline"

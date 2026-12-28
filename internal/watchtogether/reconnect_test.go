@@ -30,7 +30,7 @@ func TestReconnectSyncSupersedesTheRoomCommand(t *testing.T) {
 
 	s.Disconnect(registrationFor(repo.room.ID, 8, "guest", old), false)
 	conn := new(recordingConn)
-	reg, _, err := s.Connect(t.Context(), repo.room.ID, 8, "guest", conn)
+	reg, _, err := s.Connect(t.Context(), repo.room.ID, 8, "guest", conn, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -64,7 +64,7 @@ func TestAttachUsesDurablePlaybackOwnership(t *testing.T) {
 	now := time.Now().UTC()
 	s := newServiceForTest(now, &stubRepo{room: baseRoom(now)}, &stubSessions{}, &stubFiles{file: &models.MediaFile{ContentID: "movie-1"}}, nil)
 	t.Cleanup(s.Close)
-	reg, _, err := s.Connect(t.Context(), "room-1", 7, "host", new(recordingConn))
+	reg, _, err := s.Connect(t.Context(), "room-1", 7, "host", new(recordingConn), "")
 	if err != nil {
 		t.Fatal(err)
 	}

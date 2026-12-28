@@ -415,6 +415,15 @@ const (
 	// The password policy settings apply when a password is chosen or
 	// replaced; passwords already stored keep working.
 	AuthPasswordMinLengthSettingKey = "auth.password_min_length"
+	// WatchPartyGuestsEnabledSettingKey lets hosts invite people without an
+	// account to a Watch Party. Database triggers end every guest's seat when
+	// it is turned off.
+	WatchPartyGuestsEnabledSettingKey = "watch_party.guests_enabled"
+	// WatchPartyMaxGuestsSettingKey bounds one party's guests and unused
+	// invitations.
+	WatchPartyMaxGuestsSettingKey = "watch_party.max_guests"
+	DefaultWatchPartyMaxGuests    = 4
+	WatchPartyMaxGuestsCeiling    = 20
 	// AuthPasswordRequireUppercaseSettingKey asks a new local password for a
 	// capital letter.
 	AuthPasswordRequireUppercaseSettingKey = "auth.password_require_uppercase"
@@ -643,6 +652,9 @@ var adminSettingDefaults = map[string]string{
 	WatchCompanionChatModelSettingKey:       "",
 	WatchCompanionReasoningEffortSettingKey: "",
 	WatchCompanionServiceTierSettingKey:     "",
+
+	WatchPartyGuestsEnabledSettingKey: "false",
+	WatchPartyMaxGuestsSettingKey:     strconv.Itoa(DefaultWatchPartyMaxGuests),
 
 	"download.enabled":                       "false",
 	"download.server_bandwidth_mbps":         "0",
@@ -900,7 +912,7 @@ func NormalizeAdminSetting(key, raw string) (string, error) {
 		Allow4KTranscodeSettingKey, playback.TranscodeThrottleEnabledSettingKey, "audiobookshelf_compat.enabled",
 		"jellyfin_compat.enabled", "jellyfin_compat.web_enabled", JellyfinCompatAddressStreamGrantSettingKey, "recommendations.enabled",
 		"subtitle_ai.enabled", "subtitle_ai.transcribe_enabled", "metadata_ai.enabled", WatchCompanionEnabledSettingKey, "subtitles.auto_sync",
-		"download.enabled", "download.transcode_enabled", DownloadLocalTranscodeFallbackSettingKey,
+		WatchPartyGuestsEnabledSettingKey, "download.enabled", "download.transcode_enabled", DownloadLocalTranscodeFallbackSettingKey,
 		"email.enabled", "signup.enabled", "password_reset.self_service_enabled", SetupCompletedSettingKey,
 		"scanner.empty_trash_after_scan", "scanner.realtime_monitoring", "matcher.enable_tv_series_root_queue",
 		"matcher.enable_tv_series_group_queue", "policy.editor_enabled",
@@ -1039,6 +1051,8 @@ func NormalizeAdminSetting(key, raw string) (string, error) {
 		return normalizeAdminInt(key, value, 15, 600)
 	case "subtitle_ai.transcribe_quota_jobs":
 		return normalizeAdminInt(key, value, 0, math.MaxInt32)
+	case WatchPartyMaxGuestsSettingKey:
+		return normalizeAdminInt(key, value, 1, WatchPartyMaxGuestsCeiling)
 	case "download.server_bandwidth_mbps", "download.user_bandwidth_mbps":
 		return normalizeAdminInt64(key, value, 0, 73_786_976_294_838)
 	case "download.max_concurrent_per_user", "download.max_per_period",

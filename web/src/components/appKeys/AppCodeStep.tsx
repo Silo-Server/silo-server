@@ -1,12 +1,12 @@
 import { useEffect, useId, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { Copy } from "lucide-react";
-import QRCode from "react-qr-code";
 import type { AppCode, JoinAppCode, SessionAppCode } from "@/api/v2/appCodes";
 import { PathText } from "@/components/PathText";
+import { QrCodeImage } from "@/components/QrCodeImage";
 import { Button } from "@/components/ui/button";
 import { copyTextToClipboard } from "@/lib/clipboard";
-import { scanCode as scanCodeFor, scanCodeLayout } from "@/lib/scanCode";
+import { scanCode as scanCodeFor } from "@/lib/scanCode";
 import { useT } from "@/i18n";
 
 type StepProps<Code extends AppCode> = {
@@ -107,7 +107,7 @@ function CodeToType({ appCode, join = false }: { appCode: AppCode; join?: boolea
       </dl>
       {scanCode.text !== null ? (
         <>
-          <ScanCodeImage text={scanCode.text} label={t("web.auth.appCode.scanCodeLabel")} />
+          <QrCodeImage text={scanCode.text} label={t("web.auth.appCode.scanCodeLabel")} />
           <details className="space-y-2">
             <summary className="cursor-pointer py-2 text-center text-sm font-medium">
               {t("web.auth.appCode.manual")}
@@ -169,21 +169,6 @@ function ManualCode({ appCode }: { appCode: AppCode }) {
           {t("web.auth.appCode.copyFailed")}
         </p>
       )}
-    </div>
-  );
-}
-
-/**
- * The scan code's QR code in its white box: the margin is the quiet zone.
- * Centered; wider than a narrow column, it reaches into the card's padding.
- */
-function ScanCodeImage({ text, label }: { text: string; label: string }) {
-  const { pixels, margin } = scanCodeLayout(text);
-  return (
-    <div className="flex justify-center">
-      <div className="shrink-0 rounded-md bg-white" style={{ padding: margin }}>
-        <QRCode value={text} size={pixels} role="img" aria-label={label} />
-      </div>
     </div>
   );
 }

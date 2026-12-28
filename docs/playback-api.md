@@ -933,6 +933,49 @@ loading the current selection after the room starts. The preparation expires
 when the viewer leaves, their connection lease lapses, another session takes
 its place, or the room changes selection.
 
+### Watch Party guests
+
+A guest without an account plays the party's title with the pass they hold for
+that party, sent as the bearer token. These routes take no account credential,
+and the pass opens no other route.
+
+| Operation | Method and path |
+| --- | --- |
+| `getWatchPartyGuestPlaybackCapabilities` | GET `/api/v2/watch-party-guest/playback/capabilities` |
+| `startWatchPartyGuestPlayback` | POST `/api/v2/watch-party-guest/playback/start` |
+| `replanWatchPartyGuestPlayback` | POST `/api/v2/watch-party-guest/playback/{session_id}/replan` |
+| `reportWatchPartyGuestProgress` | POST `/api/v2/watch-party-guest/playback/{session_id}/progress` |
+| `stopWatchPartyGuestPlayback` | DELETE `/api/v2/watch-party-guest/playback/{session_id}` |
+| `reportWatchPartyGuestRouteEvent` | POST `/api/v2/watch-party-guest/playback/route-events` |
+
+Bodies and answers are those of the account routes, except the start: it has no
+`file_id`, `profile_id` or `watch_party_preparation`, and it sends the
+`selection_revision` of the party the guest is looking at. The server takes the
+file, the position and the account from the party, plays automatic quality of that
+one file, and keeps the audio and subtitle choice. A guest's quality is automatic
+in a replan too. `origin`, `start_position`, `quality_preference`,
+`allow_alternate_versions`, `progress_persistence` and `media_transport` are
+validated as on the account routes and otherwise ignored.
+
+The stream runs under the host's account. It counts against the host's stream and
+transcode limits, and the host's library access and bitrate limits apply, the local
+or remote one by the guest's own address. It saves no progress, watch history,
+scrobble or device for anyone. A guest has one stream: a new start ends the one
+before.
+
+The plan's media, subtitle and font URLs all carry the stream reference `st`,
+since the guest's player has nothing else to send. The reference works while the
+party lets the stream run. A start needs the host connected and playing. A running
+stream goes on while the host reconnects, and for two minutes after they stopped.
+
+| Answer | Meaning |
+| --- | --- |
+| `409 watch_party_guest_not_ready` | The host is not playing this selection. Wait for the party to change |
+| `409 playback_attempt_reused` | The attempt ID belongs to another start |
+| `410 playback_session_ended`, reason `watch_party` | This stream ended, by a newer start, a title change or the host stopping. Keep the pass and follow the party |
+| `410 watch_party_guest_ended` | The place in the party ended. The reason says how. Forget the pass |
+| `503 dependency_unavailable` | Undecided, or another start of this guest is still waiting. Send the same start again with the same attempt ID. For a replan: undecided, or one replan of this guest runs and another waits. Send it again shortly |
+
 ## Progress and stop
 
 Progress accepts `{installation_id, sequence, position, is_paused}`. `sequence`
@@ -1151,7 +1194,9 @@ its account and profile: a Google Cast receiver gets only the URL. Viewer
 authorization still runs for that profile. The reference is bound to the login
 session that started playback, and the session's playback attempt must still be
 live, so stopping the session, signing out or disabling the account ends it
-before its 24-hour expiry. A session started with an API key keeps needing the
+before its 24-hour expiry. A [Watch Party guest's](#watch-party-guests) session has
+no login session; its reference works while the party lets the stream run.
+A session started with an API key keeps needing the
 account credential. After a restart the session is rebuilt from the token the
 client re-presents. Plans that negotiated `header_authenticated_media_v1` carry
 no `st`; the API rebuilds those from its Redis recovery card for the

@@ -1,3 +1,6 @@
+# A Watch Party guest's pass opens the guest routes and no other route of the server, and those routes take no other credential.
+./internal/api TestPartyGuestPassOpensOnlyGuestRoutesDB
+
 # Live TV guide: a guide source's address is stored encrypted and its
 # channels are listed a page at a time; a publication keeps every program's
 # id, never shows a dropped program's time with two rows, and follows the

@@ -50,14 +50,14 @@ func newRoomClusterFixture(t *testing.T) *roomClusterFixture {
 	}
 	f.host, f.guest = makeService(7, "host"), makeService(8, "guest")
 	var err error
-	f.hostReg, _, err = f.host.Connect(t.Context(), room.ID, 7, "host", f.hostConn)
+	f.hostReg, _, err = f.host.Connect(t.Context(), room.ID, 7, "host", f.hostConn, "")
 	if err != nil {
 		t.Fatal(err)
 	}
 	if _, err = f.host.AttachSessionForConnection(t.Context(), f.hostReg, 7, "host", "host-session"); err != nil {
 		t.Fatal(err)
 	}
-	f.guestReg, _, err = f.guest.Connect(t.Context(), room.ID, 8, "guest", f.guestConn)
+	f.guestReg, _, err = f.guest.Connect(t.Context(), room.ID, 8, "guest", f.guestConn, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -137,7 +137,7 @@ func TestRoomRuntimeExpiresFailedNodeAndFencesReplacedSocketPG(t *testing.T) {
 	// server's delayed disconnect and grace-period callback.
 	f.guest.sessions = &stubSessions{session: &playback.Session{UserID: 7, ProfileID: "host", MediaFileID: 1}}
 	replacement := new(recordingConn)
-	reg, _, err := f.guest.Connect(t.Context(), f.roomID, 7, "host", replacement)
+	reg, _, err := f.guest.Connect(t.Context(), f.roomID, 7, "host", replacement, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -185,7 +185,7 @@ func TestRoomRuntimeRemoteBarrierInvalidatesOldDeadlinePG(t *testing.T) {
 	oldEpoch := f.host.rooms[f.roomID].waitingEpoch
 	f.now = f.now.Add(20 * time.Second)
 	f.guest.sessions = &stubSessions{session: &playback.Session{UserID: 7, ProfileID: "host", MediaFileID: 1}}
-	reg, _, err := f.guest.Connect(t.Context(), f.roomID, 7, "host", new(recordingConn))
+	reg, _, err := f.guest.Connect(t.Context(), f.roomID, 7, "host", new(recordingConn), "")
 	if err != nil {
 		t.Fatal(err)
 	}

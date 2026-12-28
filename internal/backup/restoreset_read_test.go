@@ -12,6 +12,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/Silo-Server/silo-server/internal/access"
 )
 
 // mutate changes one thing about a valid restore set.
@@ -339,6 +341,9 @@ func TestReadRestoreSetRefusesHostileUserDocuments(t *testing.T) {
 		"an unknown role":            userCase(func(d *UserDocument) { d.Account.Role = "owner" }),
 		"unknown profile data":       userCase(func(d *UserDocument) { d.Profiles[0].Data["passwords"] = json.RawMessage(`{}`) }),
 		"repeated profile id":        userCase(func(d *UserDocument) { d.Profiles = append(d.Profiles, d.Profiles[0]) }),
+		"a Watch Party guest's profile id": userCase(func(d *UserDocument) {
+			d.Profiles[0].ID = "guest:3f0c2a52-6f7c-4f0e-9d0e-0a4b1c2d3e4f"
+		}),
 		"avatar outside the avatars": userCase(func(d *UserDocument) { d.Profiles[0].Avatar = "upload:library-posters/3.jpg" }),
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -442,5 +447,23 @@ func TestReadRestoreSetReadsEveryFormatVersion(t *testing.T) {
 				t.Fatalf("read = %v, want ok %v", err, c.ok)
 			}
 		})
+	}
+}
+
+// TestRestoreSetWithoutWatchPartyGuestPolicy: an account in a set from before
+// hosts could be kept from inviting guests was allowed everything about it, so
+// it restores instead of being refused as granted more here.
+func TestRestoreSetWithoutWatchPartyGuestPolicy(t *testing.T) {
+	var older EffectivePolicy
+	if err := decodeStrict([]byte(`{"max_profiles":5}`), &older); err != nil {
+		t.Fatal(err)
+	}
+	here := access.EffectiveUserPolicy{MaxProfiles: 5, WatchPartyGuestsAllowed: true}
+	if wider := access.WiderThan(here, older.access()); len(wider) != 0 {
+		t.Fatalf("this server grants more than the older set: %+v", wider)
+	}
+	blocked := effectivePolicyOf(access.EffectiveUserPolicy{MaxProfiles: 5})
+	if wider := access.WiderThan(here, blocked.access()); len(wider) != 1 || wider[0].Field != "watch_party_guests_allowed" {
+		t.Fatalf("a restriction in the set was lost: %+v", wider)
 	}
 }

@@ -201,7 +201,7 @@ func (s insightsPlaysScope) viewingRowsSQL(args *[]any) (with, counted string) {
 		inWindow = "h.started_at >= " + from
 	}
 	if s.userID > 0 {
-		conds = append(conds, "h.user_id = "+param(s.userID))
+		conds = append(conds, "h.user_id = "+param(s.userID), notPartyGuestSQL("h.profile_id"))
 	}
 	if s.profileID != "" {
 		conds = append(conds, "h.profile_id = "+param(s.profileID))
@@ -233,6 +233,12 @@ func (s insightsPlaysScope) viewingRowsSQL(args *[]any) (with, counted string) {
 // a play.
 func insightsIsPlaySQL(alias string) string {
 	return fmt.Sprintf("(%[1]s.starts_viewing AND (%[1]s.viewing_completed OR %[1]s.viewing_watch_sec >= %[2]d))", alias, insightsMinPlaySeconds)
+}
+
+// insightsViewersSQL counts the profiles with a play. Watch Party guests are
+// not profiles, so they add plays but no viewers.
+func insightsViewersSQL() string {
+	return `COUNT(DISTINCT (user_id, profile_id)) FILTER (WHERE is_play AND ` + notPartyGuestSQL("profile_id") + `)::bigint`
 }
 
 // insightsLibraryAttributionSQL is the one library a session belongs to: its

@@ -23,6 +23,7 @@ type PolicyDefaults struct {
 	DownloadAllowed            bool   `json:"download_allowed" example:"true"`
 	DownloadTranscodeAllowed   bool   `json:"download_transcode_allowed" example:"true"`
 	RequestsAllowed            bool   `json:"requests_allowed" example:"true"`
+	WatchPartyGuestsAllowed    bool   `json:"watch_party_guests_allowed" example:"true"`
 }
 
 type AdminUserPolicyDefaultsOutput struct {
@@ -49,6 +50,7 @@ func policyDefaultsOf(p access.GroupPolicy) PolicyDefaults {
 		DownloadAllowed:            p.DownloadAllowed,
 		DownloadTranscodeAllowed:   p.DownloadTranscodeAllowed,
 		RequestsAllowed:            p.RequestsAllowed,
+		WatchPartyGuestsAllowed:    p.WatchPartyGuestsAllowed,
 	}
 }
 

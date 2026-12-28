@@ -1,5 +1,7 @@
 package handlers
 
+import "github.com/Silo-Server/silo-server/internal/playback"
+
 // Both stores can have a legacy "default" profile for the same account.
 // Only join current names when Postgres owns profiles.
 func (h *AdminHandler) profilesOutsidePostgres() bool {
@@ -11,6 +13,13 @@ func adminProfileJoinSQL(alias string, outsidePostgres bool) string {
 		return `LEFT JOIN user_profiles up ON FALSE`
 	}
 	return `LEFT JOIN user_profiles up ON up.user_id = ` + alias + `.user_id AND up.id = ` + alias + `.profile_id`
+}
+
+// notPartyGuestSQL is true unless column names a Watch Party guest. A guest's
+// stream is recorded under the party's host, so a read about an account or a
+// profile leaves it out, while server totals count it.
+func notPartyGuestSQL(column string) string {
+	return "NOT starts_with(COALESCE(" + column + ", ''), '" + playback.PartyGuestProfilePrefix + "')"
 }
 
 // adminHistoryProfileNameSQL is the display name of history row h. It needs

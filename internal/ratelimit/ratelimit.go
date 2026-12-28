@@ -126,6 +126,11 @@ func DefaultConfig() Config {
 			// Invitation claim lookups and accepts: single-use tokens with
 			// 256-bit entropy, so this is anti-probe hygiene, not the guard.
 			"invitation": {RequestsPerMinute: 20, Burst: 10},
+			// Watch Party guests without an account, per address: invite lookups
+			// and claims, then everything a guest's page and player send, with
+			// room for a few guests behind one address.
+			"watch_party_guest_claim": {RequestsPerMinute: 20, Burst: 10},
+			"watch_party_guest":       {RequestsPerMinute: 240, Burst: 60},
 			// Password reset link lookups and completions: same token entropy
 			// and the same anti-probe role.
 			"password_reset": {RequestsPerMinute: 20, Burst: 10},

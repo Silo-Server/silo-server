@@ -71,6 +71,13 @@ func (m *ViewerAccessMiddleware) requireViewerAccess(next http.Handler, skipPref
 			EffectivePolicyOut:    &resolvedPolicy,
 		}
 
+		// Only RequireStreamReferenceAuth sets the host's profile, for a Watch
+		// Party guest, who has no profile of their own to resolve.
+		hostProfileID, partyGuest := r.Context().Value(partyGuestHostProfileKey{}).(string)
+		if partyGuest {
+			input.ProfileID = hostProfileID
+		}
+
 		scope, err := m.resolver.Resolve(r.Context(), input)
 		if err != nil {
 			switch {
@@ -114,6 +121,9 @@ func (m *ViewerAccessMiddleware) requireViewerAccess(next http.Handler, skipPref
 			}
 		}
 
+		if partyGuest {
+			scope.ProfileID = profileID
+		}
 		ctx := access.SetScope(r.Context(), scope)
 		if resolvedPolicy.Resolved {
 			ctx = access.SetResolvedUserPolicy(ctx, resolvedPolicy)

@@ -52,6 +52,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/tonemap"
 	"github.com/Silo-Server/silo-server/internal/transcodenode"
 	"github.com/Silo-Server/silo-server/internal/userstore"
+	"github.com/Silo-Server/silo-server/internal/watchtogether"
 )
 
 const (
@@ -2117,7 +2118,11 @@ func validateRequiredTransformationsV3(plan *playback.PlanV3, advertised []playb
 // only a playable decision; a terminal decision means the device did not play. A start always
 // plays as the caller's own profile (profile_id must match X-Profile-Id), so
 // the declared device is the caller's own device on the caller's own profile.
+// A party guest has no profile, and their device is not one of the host's.
 func (h *PlaybackHandler) recordStartingDevice(ctx context.Context, userID int, profileID string, device DeviceMetadata) {
+	if _, guest := playback.PartyGuestID(profileID); guest {
+		return
+	}
 	h.DeviceSightings.RecordFor(ctx, h.StoreProvider, userID, profileID, device)
 }
 
@@ -2807,6 +2812,9 @@ func (h *PlaybackHandler) startPlaybackApplicationV3(r *http.Request, body []byt
 		if errors.Is(statusErr.cause, playback.ErrPartyPreparationExists) {
 			return playback.DecisionResponseV3{}, preparationConflict()
 		}
+		if errors.Is(statusErr.cause, watchtogether.ErrGuestStreamRevoked) {
+			return playback.DecisionResponseV3{}, partyGuestEndedError()
+		}
 		if statusErr.reason == "playback_attempt_reused" {
 			return playback.DecisionResponseV3{}, playbackOperationError(http.StatusConflict, "playback_attempt_reused", statusErr.message)
 		}
@@ -3041,7 +3049,8 @@ func (h *PlaybackHandler) startPlannedPlaybackV3(r *http.Request, userID int, pr
 		abort()
 		return playback.DecisionResponseV3{}, subtitleArtifactErrorV3("Failed to freeze the selected subtitle identity.", frozenErr)
 	}
-	h.setPlanStreamURLsV3(r.Context(), result.Plan, transport, req.ClientFeatures, apimw.LoginSessionID(r.Context()) != "")
+	_, partyGuest := playback.PartyGuestID(profileID)
+	h.setPlanStreamURLsV3(r.Context(), result.Plan, transport, req.ClientFeatures, partyGuest || apimw.LoginSessionID(r.Context()) != "")
 	attributeTransportV3(r.Context(), result.Plan, &transport, nil)
 	startEntry := planAttributionEntryV3(result.Plan, transport)
 	if err := h.attachSubtitleArtifactV3(r.Context(), session.ID, effectiveFile, result.Plan, result.SubtitleTrackIndex, &frozenRecipe, req.ClientFeatures); err != nil {
@@ -3069,10 +3078,17 @@ func (h *PlaybackHandler) startPlannedPlaybackV3(r *http.Request, userID int, pr
 		return playback.DecisionResponseV3{}, &transportErrorV3{reason: "internal_error", message: "Failed to commit the live playback session.", cause: err}
 	}
 	var saveErr error
+	bound := true
 	if !deadline.IsZero() && !time.Now().Before(deadline) {
 		saveErr = context.DeadlineExceeded
 	} else {
-		saveErr = h.PlanStoreV3.SaveAttempt(r.Context(), record)
+		if bind := playback.AttemptBinderFrom(r.Context()); bind != nil {
+			saveErr = bind(r.Context(), session.ID, effectiveFile.ID)
+			bound = saveErr == nil
+		}
+		if saveErr == nil {
+			saveErr = h.PlanStoreV3.SaveAttempt(r.Context(), record)
+		}
 	}
 	r = request
 	if saveErr != nil {
@@ -3085,6 +3101,10 @@ func (h *PlaybackHandler) startPlannedPlaybackV3(r *http.Request, userID int, pr
 		// A database connect timeout is a DeadlineExceeded too, with time left.
 		if reservationExpired && errors.Is(saveErr, context.DeadlineExceeded) {
 			return playback.DecisionResponseV3{}, &transportErrorV3{reason: routePreparationFailedReasonV3, message: "The playback transport did not become ready in time.", retryable: true, cause: saveErr}
+		}
+		if !bound {
+			// Not a decision about playback: the binder's owner answers it.
+			return playback.DecisionResponseV3{}, &transportErrorV3{reason: codeInternalError, message: "The playback session could not be recorded.", retryable: true, dependencyUnavailable: true, cause: saveErr}
 		}
 		return h.replayDuplicateStartV3(r.Context(), userID, profileID, req, requestDigests, saveErr)
 	}
@@ -3122,7 +3142,7 @@ func (h *PlaybackHandler) startPlannedPlaybackV3(r *http.Request, userID int, pr
 	).AllowsSubstitution(requestedFile, effectiveFile) {
 		preferenceFile = requestedFile
 	}
-	if intent.partyRevision == 0 {
+	if intent.partyRevision == 0 && !partyGuest {
 		h.enqueuePlaybackStartSideEffectsV3(r.Context(), session, effectiveFile, preferenceFile, userID, profileID, nil, false)
 	}
 	h.prefetchSubtitlesV3(session.ID, effectiveFile, req, result)
@@ -4642,6 +4662,10 @@ func (h *PlaybackHandler) preferredAudioTrackIndexV3(ctx context.Context, userID
 	if file == nil || len(file.AudioTracks) == 0 || h.StoreProvider == nil {
 		return 0, false, nil
 	}
+	if _, guest := playback.PartyGuestID(profileID); guest {
+		// The preferences in the store are the party host's.
+		return normalizeAudioTrackIndex(file, playback.SelectAudioTrack(file.AudioTracks, "", nil)), false, nil
+	}
 	store, err := h.StoreProvider.ForUser(ctx, userID)
 	if err != nil {
 		slog.ErrorContext(ctx, "protocol v3 start: audio preference store lookup failed", "component", "api", "user_id", userID, "error", err)
@@ -4723,7 +4747,7 @@ func (h *PlaybackHandler) playableStartAudioV3(ctx context.Context, req playback
 // decides what the row means for a start.
 func (h *PlaybackHandler) savedProgressV3(ctx context.Context, userID int, profileID string, file *models.MediaFile) (*userstore.WatchProgress, error) {
 	targetID := playbackProgressTarget(file)
-	if h.StoreProvider == nil || targetID == "" {
+	if _, guest := playback.PartyGuestID(profileID); guest || h.StoreProvider == nil || targetID == "" {
 		return nil, nil
 	}
 	store, err := h.StoreProvider.ForUser(ctx, userID)
@@ -7342,7 +7366,8 @@ func (h *PlaybackHandler) executeReplanV3(r *http.Request, record *playback.Atte
 	}
 	r = request
 	transport.completeBy, transport.endPreparation = completeBy, endPreparation
-	h.setPlanStreamURLsV3(r.Context(), result.Plan, transport, start.ClientFeatures, record.LoginSessionID != "")
+	_, partyGuest := playback.PartyGuestID(record.ProfileID)
+	h.setPlanStreamURLsV3(r.Context(), result.Plan, transport, start.ClientFeatures, partyGuest || record.LoginSessionID != "")
 	var keptSession *playback.Session
 	if transportReused || seekReanchor {
 		keptSession = session

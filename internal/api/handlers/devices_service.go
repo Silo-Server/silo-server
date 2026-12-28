@@ -183,6 +183,16 @@ func (h *DeviceHandler) UpdateDevice(ctx context.Context, actor DeviceSettingsAc
 // visible character remains, such as a name of only zero-width spaces or
 // variation selectors.
 func deviceCustomName(name string) string {
+	name = clampHeaderValue(singleLineName(name), MaxDeviceNameRunes)
+	if strings.IndexFunc(name, visibleRune) < 0 {
+		return ""
+	}
+	return name
+}
+
+// singleLineName removes control characters and bidirectional overrides from a
+// name and collapses its spaces.
+func singleLineName(name string) string {
 	name = strings.Map(func(r rune) rune {
 		switch {
 		case unicode.IsControl(r) && unicode.IsSpace(r):
@@ -193,11 +203,7 @@ func deviceCustomName(name string) string {
 			return r
 		}
 	}, name)
-	name = clampHeaderValue(strings.Join(strings.Fields(name), " "), MaxDeviceNameRunes)
-	if strings.IndexFunc(name, visibleRune) < 0 {
-		return ""
-	}
-	return name
+	return strings.Join(strings.Fields(name), " ")
 }
 
 // visibleRune reports whether r draws something by itself: not a space, a

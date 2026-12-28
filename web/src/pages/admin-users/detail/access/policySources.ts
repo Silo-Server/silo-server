@@ -21,6 +21,7 @@ export type PolicyRowKey =
   | "conditionalLiveStreams"
   | "videoTranscoding"
   | "audioTranscoding"
+  | "partyGuests"
   | "remoteBitrate"
   | "localBitrate"
   | "downloads"
@@ -64,6 +65,8 @@ function rowOverridden(user: AdminUser, row: PolicyRowKey): boolean {
       return user.transcode_allowed !== null || user.max_transcodes !== null;
     case "audioTranscoding":
       return user.audio_transcode_allowed !== null;
+    case "partyGuests":
+      return user.watch_party_guests_allowed !== null;
     case "remoteBitrate":
       return user.max_remote_stream_bitrate_kbps !== null;
     case "localBitrate":
@@ -199,6 +202,8 @@ function inheritedValue(
         : inheritedVideoText(hints.transcode_allowed, hints.max_transcodes);
     case "audioTranscoding":
       return inline(hints.audio_transcode_allowed, inlineAllowed);
+    case "partyGuests":
+      return inline(hints.watch_party_guests_allowed, inlineAllowed);
     case "remoteBitrate":
       return inline(hints.max_remote_stream_bitrate_kbps, inlineBitrateCap);
     case "localBitrate":
@@ -225,6 +230,7 @@ const POLICY_ROWS: PolicyRowKey[] = [
   "conditionalLiveStreams",
   "videoTranscoding",
   "audioTranscoding",
+  "partyGuests",
   "remoteBitrate",
   "localBitrate",
   "downloads",

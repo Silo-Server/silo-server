@@ -18,6 +18,7 @@
       "max_profiles": 5,
       "allowed_permissions": null,
       "requests_allowed": false,
+      "watch_party_guests_allowed": false,
       "is_default": false,
       "created_at": "2026-01-02T03:04:05.678Z",
       "updated_at": "2026-01-02T03:04:05.678Z",

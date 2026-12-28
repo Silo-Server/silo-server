@@ -1,6 +1,7 @@
 package handlers
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -53,6 +54,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/userstore"
 	"github.com/Silo-Server/silo-server/internal/watchstate"
 	"github.com/Silo-Server/silo-server/internal/watchsync"
+	"github.com/Silo-Server/silo-server/internal/watchtogether"
 )
 
 // SessionManagerInterface defines the operations the PlaybackHandler needs
@@ -255,8 +257,11 @@ type PlaybackHandler struct {
 	// socket are wired, so capability discovery reflects their dependencies.
 	WatchTogetherAvailable bool
 	WatchPartyRooms        partyRoomReader
-	partyPreparations      sync.Map      // local session IDs, until the first advancing frame or stop
-	partyPrepared          chan struct{} // tells the preparation sweep that partyPreparations gained one
+	// PartyGuests decides which Watch Party guest streams may run. Nil refuses
+	// them.
+	PartyGuests       watchtogether.PartyGuestAuthority
+	partyPreparations sync.Map      // local session IDs, until the first advancing frame or stop
+	partyPrepared     chan struct{} // tells the preparation sweep that partyPreparations gained one
 	// progressSideEffectLocks serializes v2 progress side effects per session
 	// (see persistProgressV2).
 	progressSideEffectLocks sync.Map
@@ -1488,7 +1493,15 @@ func (h *PlaybackHandler) buildAdminHistoryEntry(
 
 	targetID := playbackProgressTarget(file)
 	profileName := session.ProfileID
-	if h.StoreProvider != nil {
+	if _, guest := playback.PartyGuestID(session.ProfileID); guest {
+		if h.PartyGuests != nil {
+			names, nameErr := h.PartyGuests.GuestNames(ctx, []string{session.ID})
+			if nameErr != nil {
+				slog.WarnContext(ctx, "failed to load watch party guest name for admin history", "component", "api", "session", session.ID, "error", nameErr)
+			}
+			profileName = cmp.Or(names[session.ID], profileName)
+		}
+	} else if h.StoreProvider != nil {
 		store, storeErr := h.StoreProvider.ForUser(ctx, session.UserID)
 		if storeErr != nil {
 			slog.ErrorContext(ctx, "failed to get user store for admin history", "component", "api", "session", session.ID, "error", storeErr)

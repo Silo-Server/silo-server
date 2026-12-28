@@ -88,6 +88,9 @@ type MemberSummary struct {
 	// LobbyReady is the member's lobby "I'm ready". It is only meaningful
 	// while the room is in the lobby and is always false once playing.
 	LobbyReady bool `json:"lobby_ready"`
+	// IsGuest marks a person without an account. The room never waits for
+	// them, so they always count as ready.
+	IsGuest bool `json:"is_guest,omitempty"`
 }
 
 // UpNext is the server clock and current readiness of the room's pending

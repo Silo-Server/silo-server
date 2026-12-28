@@ -22,6 +22,7 @@ import (
 
 	"github.com/Silo-Server/silo-server/internal/adminjob"
 	"github.com/Silo-Server/silo-server/internal/api/handlers"
+	apimw "github.com/Silo-Server/silo-server/internal/api/middleware"
 	"github.com/Silo-Server/silo-server/internal/auth"
 	catalogsvc "github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/collections/templates"
@@ -2453,6 +2454,8 @@ func fixtureDeps() Dependencies {
 	deps.SubtitleAICreate = &fakeSubtitleAICreate{}
 	deps.Playback = fixturePlayback()
 	deps.PlaybackRemote = &remoteFixture{}
+	deps.PartyGuestAuth = apimw.NewPartyGuestAuth(fakePartyGuestSeats{})
+	deps.WatchPartyGuestPlayback = &fakePartyGuestPlayback{}
 	deps.RequestLifecycle = &fakeLifecycle{}
 	deps.WatchProviders = &fakeWatchLifecycle{}
 	catalog := &fakeCatalog{}

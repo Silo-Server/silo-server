@@ -50,10 +50,14 @@ const (
 	extExtensionBag = "x-silo-extension-bag"
 )
 
-// securitySchemeBearer is the single security scheme. Session tokens and API
+// securitySchemeBearer is the account security scheme. Session tokens and API
 // keys both travel in `Authorization: Bearer`; the v1 gate decides which one
 // it holds.
 const securitySchemeBearer = "bearerAuth"
+
+// securitySchemeGuestPass is the pass of a Watch Party guest, who has no
+// account. No other operation accepts it.
+const securitySchemeGuestPass = "watchPartyGuestPass"
 
 // bearerAuthDescription says how each credential is sent and, for an API
 // key, which profile it acts as: what a script needs before its first call.
@@ -150,6 +154,9 @@ func documentDeclaration(op *Operation, input reflect.Type) {
 		return
 	}
 	op.Security = []map[string][]string{{securitySchemeBearer: {}}}
+	if op.Class == ClassWatchPartyGuest {
+		op.Security = []map[string][]string{{securitySchemeGuestPass: {}}}
+	}
 	if resolvesProfile(op.Class) {
 		op.Parameters = append(op.Parameters, profileHeaderFor(op), profileTokenHeaderParam())
 	}
@@ -465,7 +472,8 @@ func resolvesProfile(class Class) bool {
 // as does a profile-resolving class (viewer access answers 404 for an unknown
 // X-Profile-Id before the handler runs); a service-backed handler adds 503
 // (its service is not wired); every gated class adds 401, 429 and 503 (a
-// gate the wiring lacks fails closed); an operation naming a rate-limit
+// gate the wiring lacks fails closed); a Watch Party guest's adds 410 (the
+// guest's seat has ended); an operation naming a rate-limit
 // bucket adds 429 on any class, public included (buildGateChain runs its
 // limiter); a class that resolves a profile or a demo-restricted mutation
 // adds 403; a guarded mutation adds 412 and 428; a conditional read adds
@@ -501,6 +509,9 @@ func ImpliedStatuses(class Class, demoRestricted, serviceBacked, hasBody, hasPat
 	}
 	if rateLimited {
 		set[http.StatusTooManyRequests] = true
+	}
+	if class == ClassWatchPartyGuest {
+		set[http.StatusGone] = true
 	}
 	if class != ClassPublic {
 		set[http.StatusUnauthorized] = true
@@ -593,6 +604,9 @@ func registerAll(reg *Registry) {
 	registerAdminTVLive(reg)
 	registerWatchTogetherCreate(reg)
 	registerWatchTogetherSocket(reg)
+	registerWatchTogetherGuests(reg)
+	registerWatchPartyGuest(reg)
+	registerWatchPartyGuestPlayback(reg)
 	registerOrderedAndroidPush(reg)
 	registerOrderedApplePush(reg)
 	registerEmailVerification(reg)

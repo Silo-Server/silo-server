@@ -43,7 +43,7 @@ func TestRoomRuntimeHostSweepRechecksReplacementPG(t *testing.T) {
 	if err != nil || len(ids) != 1 || ids[0] != f.roomID {
 		t.Fatalf("expired host was not selected: %v %v", ids, err)
 	}
-	if _, _, err = f.guest.Connect(t.Context(), f.roomID, 7, "host", new(recordingConn)); err != nil {
+	if _, _, err = f.guest.Connect(t.Context(), f.roomID, 7, "host", new(recordingConn), ""); err != nil {
 		t.Fatal(err)
 	}
 	// The sweep's candidate list predates a successful remote reconnect.

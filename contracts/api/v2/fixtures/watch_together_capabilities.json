@@ -1,6 +1,6 @@
 {
   "party_upgrades": true,
-  "revision": "bc9679ad3c5c6f8c076fa48a7ef387fa214ef3cb14ea656e0f794dd3c5bb094c",
+  "revision": "ee51dd9e32ce51c1f4ee250e89b35e0ce97f34ba685882ad71635beb8e2066ac",
   "state": "available",
   "allowed": false,
   "staged_selection": true,
@@ -12,5 +12,7 @@
   "vote_host_override": true,
   "stop_playback": true,
   "max_member_state_ids": 200,
-  "socket_protocol": "silo.room.v2"
+  "socket_protocol": "silo.room.v2",
+  "guest_invites": false,
+  "max_guests": 0
 }
