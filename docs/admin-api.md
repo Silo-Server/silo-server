@@ -1635,6 +1635,10 @@ beside bounded reads of the two legacy live-session projections, PostgreSQL
 (`playback_sessions_sync`) and Redis (`node_sessions_redis`), plus the diff between
 them. It requires an acting administrator.
 
+Live TV segments count toward playback egress. The legacy projections omit
+Live TV sessions, so their IDs can appear in `telemetry_only` while telemetry
+retains them.
+
 It is a diagnostic: it compares and does not cut over. No admin read has been
 repointed onto telemetry, and nothing here blocks, throttles or ends a
 session. Design: [`docs/design/2026-08-17-stream-telemetry.md`](design/2026-08-17-stream-telemetry.md).
