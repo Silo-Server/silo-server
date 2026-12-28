@@ -9,6 +9,8 @@ import { buildItemHref } from "@/lib/mediaNavigation";
 import { cn } from "@/lib/utils";
 import BookCover from "./BookCover";
 
+type Book = BooksHomeSeries["books"][number];
+
 interface SeriesRowProps {
   series: BooksHomeSeries;
   libraryId: number;
@@ -32,13 +34,12 @@ function missingBetween(series: BooksHomeSeries, from: number, to: number) {
  */
 export default function SeriesRow({ series, libraryId, state, size = "large" }: SeriesRowProps) {
   const t = useT();
-  const nextIndex = series.books.findIndex(
-    (book) => book.item.content_id === series.next_content_id,
-  );
-  const next = series.books[nextIndex];
+  const isNext = (book: Book) => book.item.content_id === series.next_content_id;
+  const next = series.books.find(isNext);
   if (!next) return null;
-  const finished = series.books.slice(0, nextIndex);
-  const ahead = series.books.slice(nextIndex);
+  // A book finished out of turn is in the stack too, not among those that follow.
+  const finished = series.books.filter((book) => book.finished && !isNext(book));
+  const ahead = series.books.filter((book) => !book.finished || isNext(book));
   const small = size === "small";
   const cover = small ? "[--cover:5.75rem]" : "[--cover:7rem] sm:[--cover:7.5rem]";
   const nextCover = small ? cover : "[--cover:8.75rem] sm:[--cover:9.5rem]";
@@ -85,9 +86,9 @@ export default function SeriesRow({ series, libraryId, state, size = "large" }: 
         ) : null}
         {ahead.map((book, index) => {
           const before = index === 0 ? undefined : ahead[index - 1];
-          const isNext = index === 0;
+          const goesOn = index === 0;
           const label =
-            isNext && state !== "first"
+            goesOn && state !== "first"
               ? t(state === "now" ? "web.books.home.now" : "web.books.home.next")
               : numberText(book.position);
           return (
@@ -122,7 +123,7 @@ export default function SeriesRow({ series, libraryId, state, size = "large" }: 
                     alt={book.item.title}
                     className={cn(
                       "transition-transform duration-(--duration-fast) group-hover:-translate-y-0.5",
-                      isNext
+                      goesOn
                         ? cn(
                             nextCover,
                             "ring-foreground ring-offset-background ring-2 ring-offset-2",
@@ -130,7 +131,7 @@ export default function SeriesRow({ series, libraryId, state, size = "large" }: 
                         : cover,
                     )}
                   />
-                  <CoverLabel strong={isNext}>{label}</CoverLabel>
+                  <CoverLabel strong={goesOn}>{label}</CoverLabel>
                 </ViewTransitionLink>
               </li>
             </Fragment>

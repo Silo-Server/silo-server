@@ -48,7 +48,8 @@ func NewAudiobookNextRepository(pool *pgxpool.Pool) *AudiobookNextRepository {
 // card: a finished play counts without progress, and what the profile removed from
 // its history does not count. An audiobook or ebook without a book counts as one, in
 // the series of its own row. A viewer with limits finds a book in the series of the
-// edition that they are shown.
+// edition that they are shown, and a finished one that they may no longer see counts
+// for nothing. A number that no series has, from a broken file, is no place in one.
 func (r *AudiobookNextRepository) ListNextInSeries(ctx context.Context, q NextInSeriesQuery) ([]NextInSeriesResult, error) {
 	if r == nil || r.pool == nil || q.UserID <= 0 || q.ProfileID == "" {
 		return nil, nil
@@ -60,6 +61,9 @@ func (r *AudiobookNextRepository) ListNextInSeries(ctx context.Context, q NextIn
 	}
 
 	reads := q.seriesReads()
+	// The books that they finished in any library of theirs count.
+	seen, argIdx := []string{"TRUE"}, len(reads.args)+1
+	ApplyItemAccess("mi", ItemRead{ByKey: true, Types: seriesItemTypes}, q.Access.viewer(), &seen, &reads.args, &argIdx)
 
 	// The series are read in order and each looks up its next book by index, until
 	// the row is full. OFFSET 0 keeps the checks on a book lookups too: as joins
@@ -69,7 +73,7 @@ func (r *AudiobookNextRepository) ListNextInSeries(ctx context.Context, q NextIn
 			SELECT LOWER(s.series_name) AS series_key, MIN(s.series_name) AS series_name,
 			       MAX(s.series_index) AS max_finished_index, MAX(used.finished_at) AS last_finished_at
 			FROM %[1]s
-			WHERE used.finished_at IS NOT NULL AND `+inSeriesSQL+`
+			WHERE used.finished_at IS NOT NULL AND `+inSeriesSQL+` AND %[6]s
 			GROUP BY 1
 			ORDER BY last_finished_at DESC, series_key
 		)
@@ -86,7 +90,7 @@ func (r *AudiobookNextRepository) ListNextInSeries(ctx context.Context, q NextIn
 			LIMIT 1
 		) next_book ON true
 		ORDER BY fs.last_finished_at DESC, fs.series_key
-		LIMIT %[3]d`, reads.used, reads.available, limit, reads.named, reads.title)
+		LIMIT %[3]d`, reads.used, reads.available, limit, reads.named, reads.title, strings.Join(seen, " AND "))
 
 	rows, err := r.pool.Query(ctx, query, reads.args...)
 	if err != nil {
@@ -137,6 +141,9 @@ var usedBooksSQL = `plays AS MATERIALIZED (
 			GROUP BY 1
 		)`
 
+// seriesItemTypes are the items that stand in a series: books, and editions without one.
+var seriesItemTypes = []string{bookItemType, editionItemTypes[0], editionItemTypes[1]}
+
 // seriesReads are the parts of a query for the books mi of series s, as the viewer of
 // a NextInSeriesQuery is shown them. $1 to $3 are the account, the profile and the
 // item types.
@@ -153,16 +160,15 @@ type seriesReads struct {
 }
 
 func (q NextInSeriesQuery) seriesReads() seriesReads {
-	types := []string{bookItemType, editionItemTypes[0], editionItemTypes[1]}
-	args := []any{q.UserID, q.ProfileID, types}
+	args := []any{q.UserID, q.ProfileID, seriesItemTypes}
 	argIdx := len(args) + 1
-	shown := newShownBooks(q.Access, types, true, &args, &argIdx)
+	shown := newShownBooks(q.Access, seriesItemTypes, true, &args, &argIdx)
 	// For a viewer without limits, the series is on the row of the book.
 	const series = "(" + anyBookSeriesSQL + ")"
 	editions := "book_editions"
 	reads := seriesReads{
 		from:  series + " s JOIN media_items mi ON mi.content_id = s.content_id",
-		used:  "used JOIN " + series + " s ON s.content_id = used.content_id",
+		used:  "used JOIN media_items mi ON mi.content_id = used.content_id JOIN " + series + " s ON s.content_id = mi.content_id",
 		title: shown.text("LOWER(mi.sort_title)"),
 	}
 	reads.named = reads.from + `
@@ -182,7 +188,7 @@ func (q NextInSeriesQuery) seriesReads() seriesReads {
 			OR EXISTS (SELECT 1 FROM ` + editions + ` be JOIN media_files mf ON mf.content_id = be.edition_content_id
 				WHERE be.work_content_id = mi.content_id AND mf.missing_since IS NULL))`,
 	}
-	ApplyItemAccess("mi", ItemRead{Listed: true, OnePerBook: true, ByKey: true, Types: types}, q.Access, &available, &args, &argIdx)
+	ApplyItemAccess("mi", ItemRead{Listed: true, OnePerBook: true, ByKey: true, Types: seriesItemTypes}, q.Access, &available, &args, &argIdx)
 	reads.args, reads.available = args, strings.Join(available, " AND ")
 	return reads
 }

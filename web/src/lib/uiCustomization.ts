@@ -284,6 +284,11 @@ export function squareCarouselCardWidthClasses(size: PosterSize): string {
   }
 }
 
+/** The pixels of squareCarouselCardWidthClasses. */
+export function squareCarouselCardWidthPx(size: PosterSize, viewportWidth: number): number {
+  return carouselCardWidthPx(size, viewportWidth) * 1.5;
+}
+
 /** Width classes of wide (16:9) carousel cards such as Continue Watching episodes. */
 export const WIDE_CAROUSEL_CARD_WIDTH_CLASSES = "w-[260px] shrink-0 sm:w-[315px]";
 

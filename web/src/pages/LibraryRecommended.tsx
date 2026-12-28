@@ -84,12 +84,15 @@ export default function LibraryRecommended({
   const isBooks = isBooksPageKind(libraryType);
   const booksHome = useBooksHome(libraryId, isBooks);
   const nextInSeries = data?.sections.find(({ section_type }) => section_type === "next_in_series");
+  // A server without this read, or one that fails it, still has the rows that it replaces.
+  const showsBooksRows = isBooks && booksHome.isError && !booksHome.data;
   const layout = useMemo(() => {
     const sections = data?.sections ?? [];
-    return isBooks
-      ? sections.filter(({ section_type }) => !BOOKS_HOME_SECTIONS.has(section_type))
-      : sections;
-  }, [data?.sections, isBooks]);
+    if (!isBooks) return sections;
+    // Books have no backdrops for the hero that a featured row would be.
+    if (showsBooksRows) return sections.map((section) => ({ ...section, featured: false }));
+    return sections.filter(({ section_type }) => !BOOKS_HOME_SECTIONS.has(section_type));
+  }, [data?.sections, isBooks, showsBooksRows]);
   const layoutResetKey = layout
     .map(
       (section) =>
@@ -148,7 +151,7 @@ export default function LibraryRecommended({
         .fetchQuery<HomeSectionItemsResponse>({
           queryKey: sectionKeys.libraryItems(libraryId, sectionId),
           queryFn: ({ signal }) =>
-            fetchLibrarySectionItems(libraryId, sectionId, { signal, featured }),
+            fetchLibrarySectionItems(libraryId, sectionId, { signal, featured, books: isBooks }),
           staleTime: SECTION_STALE_TIME,
         })
         .then((response) => {
@@ -196,7 +199,7 @@ export default function LibraryRecommended({
           });
         });
     });
-  }, [completedIds, inFlightIds, layout, libraryId, queryClient]);
+  }, [completedIds, inFlightIds, isBooks, layout, libraryId, queryClient]);
   useHoldCatalogRefreshWhile(isLoading || layout.some(({ id }) => !completedIds.has(id)));
 
   const visibleSections = useDedupedSections(layout, loadedSections);
@@ -303,16 +306,6 @@ export default function LibraryRecommended({
       {isBooks && booksHome.isPending ? (
         <div className="px-4 pt-4 sm:px-6 lg:px-10 xl:px-12">
           <Skeleton className="h-96 w-full rounded-3xl" />
-        </div>
-      ) : null}
-      {booksHome.isError && !booksHome.data ? (
-        <div className="px-4 pt-4 sm:px-6 lg:px-10 xl:px-12">
-          <RefreshFailedNotice
-            message={t("web.library.recommended.sectionFailed")}
-            error={booksHome.error}
-            onRetry={() => void booksHome.refetch()}
-            retrying={booksHome.isFetching}
-          />
         </div>
       ) : null}
       {/* A layout refetch (after playback, a library change, a reconnect)

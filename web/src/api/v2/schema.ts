@@ -36666,7 +36666,7 @@ export interface components {
        * @example 9
        */
       book_count: number;
-      /** @description In the order of the series: up to the last three finished books in series order, then the book next_content_id names, then up to 19 later unfinished books */
+      /** @description The three finished books furthest on in the series, the book next_content_id names, and up to 19 unfinished ones after it, all in the order of the series. A book finished out of turn can stand after the one next_content_id names */
       books: components["schemas"]["BooksHomeSeriesBook"][];
       /**
        * Format: int64

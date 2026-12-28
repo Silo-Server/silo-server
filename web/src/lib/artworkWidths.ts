@@ -25,6 +25,7 @@ import type { components } from "@/api/v2/schema";
 import { v2, V2ProblemError } from "@/api/v2/request";
 import {
   carouselCardWidthPx,
+  squareCarouselCardWidthPx,
   DEFAULT_CARD_PRESENTATION,
   gridCardWidthPx,
   type PosterSize,
@@ -128,6 +129,8 @@ export function artworkWidthQuery(
  */
 export type ArtworkSurface =
   | "row"
+  /** A row of books, whose covers can be square. */
+  | "bookRow"
   | "hero"
   | "homeLayout"
   | "grid"
@@ -242,6 +245,9 @@ export function surfaceWidths(
         poster: carouselCardWidthPx(posterSize, vw),
         backdrop: carouselCardWidthPx("wide", vw),
       };
+    case "bookRow":
+      // Square audiobook covers are as tall as the upright ones, so wider.
+      return { poster: squareCarouselCardWidthPx(posterSize, vw) };
     case "hero":
       return { backdrop: heroBackdropWidth(viewport), logo: titleLogoWidth(vw) };
     case "homeLayout":

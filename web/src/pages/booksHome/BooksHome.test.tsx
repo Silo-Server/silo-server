@@ -3,6 +3,8 @@ import { render, screen, waitFor, within } from "@testing-library/react";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { beforeEach, expect, it, vi } from "vitest";
 
+import { sectionKeys } from "@/hooks/queries/keys";
+import { applyEditionProgress } from "@/hooks/queries/playbackProgressCache";
 import LibraryRecommended from "@/pages/LibraryRecommended";
 import { installV2Recorder, v2Recorder, type RecordedCall } from "@/test/v2Recorder";
 import home from "../../../../contracts/api/v2/fixtures/get_library_books_home_ok.json";
@@ -96,6 +98,20 @@ it("shows the book in progress with its place in the series, and offers its othe
   expect(within(panel).getByRole("img", { name: "1 book finished" })).toBeTruthy();
 });
 
+it("puts a book finished before its turn among the finished ones", async () => {
+  const series = home.current_series;
+  const books = series.books.map((book) => ({ ...book, finished: book.position !== 2 }));
+  answer({ ...home, current_series: { ...series, books, finished_count: 2 } });
+  openLibrary();
+  const panel = await screen.findByRole("region", { name: "Now listening" });
+  expect(within(panel).getByRole("img", { name: "2 books finished" })).toBeTruthy();
+  expect(
+    within(panel)
+      .getAllByRole("listitem")
+      .map((item) => item.textContent),
+  ).toEqual(["2Finished", "Now"]);
+});
+
 it("reads the rows that it replaces no second time", async () => {
   answer(home);
   openLibrary();
@@ -127,4 +143,29 @@ it("suggests a book to a profile that has begun none, and leaves out what is emp
   expect(within(watchlist).getAllByRole("listitem")).toHaveLength(1);
   expect(screen.queryByRole("heading", { name: /Finished in/ })).toBeNull();
   expect(screen.queryByRole("heading", { name: "Next in Your Series" })).toBeNull();
+});
+
+it("keeps the rows of a server that does not know the page", async () => {
+  v2Recorder.answer("GET /api/v2/library/{id}/books-home", () => {
+    throw new Error("not found");
+  });
+  openLibrary();
+  await waitFor(() => {
+    const read = v2Recorder.calls.map((call) => call.path);
+    expect(read.some((path) => path.endsWith("/sections/listening/items"))).toBe(true);
+    expect(read.some((path) => path.endsWith("/sections/next/items"))).toBe(true);
+  });
+  expect(screen.queryByRole("region", { name: "Now listening" })).toBeNull();
+});
+
+it("shows the new place of a started book at once, without a second read", () => {
+  const client = new QueryClient();
+  const key = sectionKeys.booksHome(1);
+  client.setQueryData(key, { inProgress: [listening, { ...listening, content_id: "other" }] });
+  applyEditionProgress(client, listening.content_id, 0.5);
+  const shown = client.getQueryData<{ inProgress: (typeof listening)[] }>(key)!.inProgress;
+  expect(shown.map((item) => item.position_seconds)).toEqual([
+    listening.duration_seconds! / 2,
+    listening.position_seconds,
+  ]);
 });

@@ -60,7 +60,7 @@ export function useBooksHome(libraryId: number, enabled: boolean) {
       v2("GET /api/v2/library/{id}/books-home", {
         path: { id: String(libraryId) },
         query: {
-          ...artworkQuery("row"),
+          ...artworkQuery("bookRow"),
           tz: Intl.DateTimeFormat().resolvedOptions().timeZone,
         },
         signal,

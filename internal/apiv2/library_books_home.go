@@ -37,7 +37,7 @@ type BooksHomeSeries struct {
 	BookCount        int                   `json:"book_count" doc:"How many of its books the viewer can see in the library. How many books the series has in all is not known" example:"9"`
 	MissingPositions []int                 `json:"missing_positions" doc:"The whole numbers between any two visible books of the series that none of them has: books that are not in the library, as far as the viewer can see. A gap of more than ten consecutive numbers is left out, since such a series is numbered in another way, by year for instance. Empty, never null" example:"[4]"`
 	HasMore          bool                  `json:"has_more" doc:"The series goes on after the last of books" example:"false"`
-	Books            []BooksHomeSeriesBook `json:"books" doc:"In the order of the series: up to the last three finished books in series order, then the book next_content_id names, then up to 19 later unfinished books"`
+	Books            []BooksHomeSeriesBook `json:"books" doc:"The three finished books furthest on in the series, the book next_content_id names, and up to 19 unfinished ones after it, all in the order of the series. A book finished out of turn can stand after the one next_content_id names"`
 }
 
 // BooksHomeSeriesBook is one book of a series.

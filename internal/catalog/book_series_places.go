@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"math"
-	"slices"
 	"strings"
 	"time"
 
@@ -134,11 +133,10 @@ func (r *AudiobookNextRepository) ListFinishedBooks(ctx context.Context, q NextI
 	if r == nil || r.pool == nil || q.UserID <= 0 || q.ProfileID == "" {
 		return nil, 0, nil
 	}
-	types := []string{bookItemType, editionItemTypes[0], editionItemTypes[1]}
-	args := []any{q.UserID, q.ProfileID, since, types}
+	args := []any{q.UserID, q.ProfileID, since, seriesItemTypes}
 	argIdx := len(args) + 1
 	conditions := []string{"mi.type = ANY($4)", MangaChapterExclusionWhere("mi")}
-	ApplyItemAccess("mi", ItemRead{Listed: true, OnePerBook: true, ByKey: true, Types: types}, q.Access, &conditions, &args, &argIdx)
+	ApplyItemAccess("mi", ItemRead{Listed: true, OnePerBook: true, ByKey: true, Types: seriesItemTypes}, q.Access, &conditions, &args, &argIdx)
 	//nolint:rowserrcheck // pgx.ForEachRow returns rows.Err
 	rows, err := r.pool.Query(ctx, fmt.Sprintf(`
 		WITH `+usedBooksSQL+`
@@ -163,22 +161,25 @@ func (r *AudiobookNextRepository) ListFinishedBooks(ctx context.Context, q NextI
 }
 
 // ListNewSeries returns up to q.Limit series of the library that the profile can start:
-// at least three books in it, with the first one, and none that they started. The
-// series that got a book last come first.
+// books at three places or more, with the first one, and none that they started. The
+// series that got a book last come first. Only books that the viewer may see count.
 func (r *AudiobookNextRepository) ListNewSeries(ctx context.Context, q NextInSeriesQuery, libraryID int) ([]SeriesPlace, error) {
 	if r == nil || r.pool == nil {
 		return nil, nil
 	}
-	// What the viewer may see is checked for a few of the series, so some are to spare.
-	rows, err := r.pool.Query(ctx, `
+	reads := q.seriesReads()
+	args := append(reads.args, libraryID)
+	rows, err := r.pool.Query(ctx, fmt.Sprintf(`
+		WITH `+usedBooksSQL+`
 		SELECT MIN(s.series_name)
-		FROM (`+anyBookSeriesSQL+`) s
-		JOIN media_item_libraries mil ON mil.content_id = s.content_id AND mil.media_folder_id = $1
-		WHERE NOT EXISTS (SELECT 1 FROM book_editions be WHERE be.edition_content_id = s.content_id)
+		FROM %s
+		JOIN media_item_libraries added ON added.content_id = mi.content_id AND added.media_folder_id = $%d
+		LEFT JOIN used ON used.content_id = mi.content_id
+		WHERE `+inSeriesSQL+` AND mi.type = ANY($3) AND %s
 		GROUP BY LOWER(s.series_name)
-		HAVING COUNT(DISTINCT s.series_index) >= 3 AND BOOL_OR(s.series_index = 1)
-		ORDER BY MAX(mil.first_seen_at) DESC, LOWER(s.series_name)
-		LIMIT $2`, libraryID, 5*max(q.Limit, 1))
+		HAVING COUNT(DISTINCT s.series_index) >= 3 AND MIN(s.series_index) <= 1 AND COUNT(used.content_id) = 0
+		ORDER BY MAX(added.first_seen_at) DESC, LOWER(MIN(s.series_name))
+		LIMIT %d`, reads.from, len(args), reads.available, max(q.Limit, 1)), args...)
 	if err != nil {
 		return nil, fmt.Errorf("listing series to start: %w", err)
 	}
@@ -186,13 +187,5 @@ func (r *AudiobookNextRepository) ListNewSeries(ctx context.Context, q NextInSer
 	if err != nil {
 		return nil, fmt.Errorf("listing series to start: %w", err)
 	}
-	places, err := r.ListSeriesPlaces(ctx, q, names)
-	if err != nil {
-		return nil, err
-	}
-	places = slices.DeleteFunc(places, func(place SeriesPlace) bool {
-		return len(place.Books) < 3 || place.Books[0].Position > 1 ||
-			slices.ContainsFunc(place.Books, func(book SeriesPlaceBook) bool { return book.Started })
-	})
-	return places[:min(len(places), max(q.Limit, 1))], nil
+	return r.ListSeriesPlaces(ctx, q, names)
 }

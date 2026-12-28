@@ -103,6 +103,19 @@ start Tale: 1, 2, 3; next tale-one; 0 of 3; missing []
 start Saga: 1, 2, 3.5, 6; next saga-one; 0 of 4; missing [3 4 5]
 finished [] of 0`)
 
+	// The book that comes first of the two spellings is hidden, and it was added last.
+	shelf.Exec(t, `UPDATE audiobook_series SET series_name = $2 WHERE content_id = $1`, shelf.ID("saga three and a half"), shelf.Prefix+" SAGA")
+	shelf.Exec(t, `UPDATE media_item_libraries SET first_seen_at = now() + interval '1 day' WHERE content_id = $1`, shelf.ID("saga three and a half"))
+	const unread = `in progress [], in none
+start Tale: 1, 2, 3; next tale-one; 0 of 3; missing []
+start Saga: 1, 2, 6; next saga-one; 0 of 3; missing [3 4 5]
+finished [] of 0`
+	check("with nothing started, for a viewer who may not see one of the books", layout, limited, unread)
+	progress("saga three and a half", true, 0)
+	check("after finishing only the book that is hidden now", layout, limited, unread)
+	shelf.Exec(t, `DELETE FROM user_watch_progress WHERE media_item_id = $1`, shelf.ID("saga three and a half"))
+	shelf.Exec(t, `UPDATE audiobook_series SET series_name = $2 WHERE content_id = $1`, shelf.ID("saga three and a half"), shelf.Prefix+" Saga")
+
 	progress("saga one", true, 48*time.Hour)
 	progress("tale one", true, 2*time.Hour)
 	progress("saga two", true, time.Hour)
@@ -117,6 +130,10 @@ finished [saga-two tale-one] of 2`)
 
 	progress("saga three and a half", false, 0)
 	check("with a book in progress", layout, everyone, `in progress [saga-three-and-a-half], in Saga: 1 finished, 2 finished, 3.5, 6; next saga-three-and-a-half; 2 of 4; missing [3 4 5]
+next in Tale: 1 finished, 2, 3; next tale-two; 1 of 3; missing []
+finished [saga-two tale-one] of 2`)
+	progress("saga six", true, 72*time.Hour)
+	check("with a later book finished out of turn", layout, everyone, `in progress [saga-three-and-a-half], in Saga: 1 finished, 2 finished, 3.5, 6 finished; next saga-three-and-a-half; 3 of 4; missing [3 4 5]
 next in Tale: 1 finished, 2, 3; next tale-two; 1 of 3; missing []
 finished [saga-two tale-one] of 2`)
 	check("without the rows that show these", layout[1:2], everyone, `in progress [], in none

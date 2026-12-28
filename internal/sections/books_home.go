@@ -251,6 +251,8 @@ func booksHomeSeries(place catalog.SeriesPlace, nextID string) BooksHomeSeries {
 	}
 	series.HasMore = len(ahead) > booksHomeSeriesBooks
 	series.Books = slices.Concat(finished[max(len(finished)-booksHomeFinishedShown, 0):], ahead[:min(len(ahead), booksHomeSeriesBooks)])
+	// A book finished out of turn stands after nextID.
+	slices.SortStableFunc(series.Books, func(a, b catalog.SeriesPlaceBook) int { return cmp.Compare(a.Position, b.Position) })
 	return series
 }
 
