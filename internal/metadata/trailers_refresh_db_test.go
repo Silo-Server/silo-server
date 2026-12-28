@@ -1,0 +1,114 @@
+package metadata
+
+import (
+	"context"
+	"fmt"
+	"slices"
+	"strconv"
+	"testing"
+	"time"
+
+	"github.com/Silo-Server/silo-server/internal/catalog"
+	"github.com/Silo-Server/silo-server/internal/models"
+)
+
+// TestRefreshKeepsVideosOtherLibrariesAllowDB refreshes the Kids library of a
+// movie that Movies may hold too. Videos are stored once per item, so the
+// refresh may replace only what its own providers returned, and must keep the
+// kinds Movies allows. The movie starts with a trailer from each of two
+// providers; Kids asks only tmdb.
+func TestRefreshKeepsVideosOtherLibrariesAllowDB(t *testing.T) {
+	const kids, movies = 1, 2
+	pool := chainBuiltinTestPool(t)
+	ctx := context.Background()
+	repo := catalog.NewVideoRepository(pool)
+	video := func(provider, key string, kind models.ExtraKind) RemoteVideo {
+		return RemoteVideo{Provider: provider, ProviderKey: key, Kind: kind, Site: "youtube", SiteKey: key}
+	}
+	other := video("tvdb", "other", models.ExtraKindTrailer)
+	stored := []RemoteVideo{other, video("tmdb", "old", models.ExtraKindTrailer)}
+	clip := []RemoteVideo{video("tmdb", "clip", models.ExtraKindClip)}
+	trailerAndClip := append([]RemoteVideo{video("tmdb", "new", models.ExtraKindTrailer)}, clip...)
+	sameVideo := []RemoteVideo{{Provider: "tmdb", ProviderKey: "copy", Kind: models.ExtraKindTrailer, Site: "youtube", SiteKey: "other"}}
+	trailers, clips := []string{"trailer"}, []string{"clip"}
+
+	for i, tc := range []struct {
+		name       string
+		mode       RefreshMode
+		kidsKinds  []string
+		movieKinds []string
+		inMovies   bool
+		locked     bool
+		found      []RemoteVideo
+		want       []string // stored provider keys in display order
+	}{
+		{"manual, another provider's trailer", ModeManualRefresh, clips, trailers, true, false, clip, []string{"other", "clip"}},
+		{"scheduled, another provider's trailer", ModeScheduledRefresh, clips, trailers, true, false, clip, []string{"other", "clip"}},
+		{"manual, Kids has videos off", ModeManualRefresh, nil, trailers, true, false, trailerAndClip, []string{"other", "new"}},
+		{"manual, no videos found", ModeManualRefresh, nil, trailers, true, false, nil, []string{"other", "old"}},
+		{"scheduled, no videos found", ModeScheduledRefresh, nil, trailers, true, false, nil, []string{"other", "old"}},
+		{"another provider has the same video", ModeManualRefresh, trailers, trailers, true, false, sameVideo, []string{"other"}},
+		{"kind no library allows any more", ModeManualRefresh, clips, clips, true, false, clip, []string{"clip"}},
+		{"videos off in every library", ModeManualRefresh, nil, nil, true, false, nil, nil},
+		{"locked videos", ModeManualRefresh, clips, trailers, true, true, clip, []string{"other", "old"}},
+		{"identify", ModeIdentify, clips, trailers, true, false, clip, []string{"clip"}},
+		{"only library", ModeManualRefresh, clips, trailers, false, false, clip, []string{"clip"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			contentID := fmt.Sprintf("%d%02d", time.Now().UnixNano(), i)
+			if _, err := pool.Exec(ctx, `INSERT INTO media_items (content_id, type, title, genres) VALUES ($1, 'movie', 'Title', '{}')`, contentID); err != nil {
+				t.Fatalf("seed item: %v", err)
+			}
+			t.Cleanup(func() {
+				if _, err := pool.Exec(context.Background(), `DELETE FROM media_items WHERE content_id = $1`, contentID); err != nil {
+					t.Errorf("delete item: %v", err)
+				}
+			})
+			if err := repo.ReplaceByContentID(ctx, contentID, itemVideosFromRemote(contentID, stored)); err != nil {
+				t.Fatalf("seed videos: %v", err)
+			}
+
+			h := newTestHarness()
+			seedMovieIdentity(t, h, contentID, "100", "")
+			if tc.locked {
+				h.itemRepo.items[contentID].LockedFields = []int{int(FieldVideos)}
+			}
+			h.service.videoRepo = repo
+			h.service.folderRepo = &fakeMetadataFolderRepo{folders: map[int]*models.MediaFolder{
+				kids:   {ID: kids, Enabled: true, TrailerKinds: tc.kidsKinds},
+				movies: {ID: movies, Enabled: true, TrailerKinds: tc.movieKinds},
+			}}
+			libraries := []int{kids}
+			if tc.inMovies {
+				libraries = append(libraries, movies)
+			}
+			for _, id := range libraries {
+				if err := h.libraryRepo.Upsert(ctx, contentID, id, time.Now()); err != nil {
+					t.Fatalf("seed library: %v", err)
+				}
+			}
+
+			provider := &capturingMetadataProvider{response: &MetadataResult{
+				HasMetadata: true, Title: "Title", Year: 2006,
+				ProviderIDs: map[string]string{"tmdb": "100"}, Videos: tc.found,
+			}}
+			if _, err := h.service.ProcessWithProviders(ctx, ProcessRequest{
+				ContentID: contentID, FolderID: strconv.Itoa(kids), Language: "en", Mode: tc.mode,
+				ProviderIDs: map[string]string{"tmdb": "100"},
+			}, []Provider{provider}); err != nil {
+				t.Fatalf("ProcessWithProviders: %v", err)
+			}
+			rows, err := repo.GetByContentID(ctx, contentID, catalog.AccessFilter{})
+			if err != nil {
+				t.Fatalf("read videos: %v", err)
+			}
+			var got []string
+			for _, row := range rows {
+				got = append(got, row.ProviderKey)
+			}
+			if !slices.Equal(got, tc.want) {
+				t.Errorf("stored videos = %v, want %v", got, tc.want)
+			}
+		})
+	}
+}

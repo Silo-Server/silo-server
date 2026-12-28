@@ -3,6 +3,7 @@ package catalog
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -15,8 +16,8 @@ import (
 )
 
 // VideoRepository persists remote provider videos (trailers, teasers, ...) in
-// the item_videos table. The set is replaced wholesale on each metadata
-// refresh, mirroring ItemRepository.ReplacePeople.
+// the item_videos table. A refresh replaces the whole set, mirroring
+// ItemRepository.ReplacePeople, or only the refreshed providers' part of it.
 type VideoRepository struct {
 	pool *pgxpool.Pool
 }
@@ -31,6 +32,21 @@ const itemVideoColumns = `content_id, provider, provider_key, kind, site, site_k
 // ReplaceByContentID replaces every stored video for the item with the given
 // set in one statement. An empty set clears the item's videos.
 func (r *VideoRepository) ReplaceByContentID(ctx context.Context, contentID string, videos []models.ItemVideo) error {
+	return r.replace(ctx, contentID, videos, nil, nil)
+}
+
+// ReplaceFromProviders replaces the item's stored videos from the given
+// providers and leaves other providers' videos alone, except those of a kind
+// missing from allowedKinds. A nil allowedKinds allows every kind. A new video
+// that another provider's kept row already points at is not stored twice.
+func (r *VideoRepository) ReplaceFromProviders(ctx context.Context, contentID string, videos []models.ItemVideo, providers []string, allowedKinds []string) error {
+	if providers == nil {
+		providers = []string{} // NULL would replace every provider's videos
+	}
+	return r.replace(ctx, contentID, videos, providers, allowedKinds)
+}
+
+func (r *VideoRepository) replace(ctx context.Context, contentID string, videos []models.ItemVideo, onlyProviders, allowedKinds []string) error {
 	contentID = strings.TrimSpace(contentID)
 	if contentID == "" {
 		return fmt.Errorf("content_id is required")
@@ -84,7 +100,7 @@ func (r *VideoRepository) ReplaceByContentID(ctx context.Context, contentID stri
 	}
 
 	if _, err := r.pool.Exec(ctx, replaceItemVideosSQL, contentID, ids, providers, providerKeys, kinds, sites, siteKeys,
-		names, languages, official, sizeHints, publishedAt, sortOrders); err != nil {
+		names, languages, official, sizeHints, publishedAt, sortOrders, onlyProviders, allowedKinds); err != nil {
 		return fmt.Errorf("replace videos: %w", err)
 	}
 	return nil
@@ -93,18 +109,29 @@ func (r *VideoRepository) ReplaceByContentID(ctx context.Context, contentID stri
 // replaceItemVideosSQL replaces an item's videos in one statement: removed
 // deletes the videos the new set does not name, and a video it still names
 // keeps its row and is rewritten only when a stored value changed. The deleted
-// and upserted keys are disjoint, so the two never touch the same row.
+// and upserted keys are disjoint, so the two never touch the same row. kept
+// holds the rows of providers outside $14 whose kind $15 allows; a NULL $14
+// keeps none and a NULL $15 allows every kind.
 const replaceItemVideosSQL = `
-	WITH incoming AS (
+	WITH kept AS (
+		SELECT v.id, v.site, v.site_key FROM item_videos v
+		WHERE v.content_id = $1
+		  AND v.provider <> ALL($14::text[])
+		  AND ($15::text[] IS NULL OR v.kind = ANY($15::text[]))
+	), incoming AS (
 		SELECT * FROM unnest($2::bigint[], $3::text[], $4::text[], $5::text[], $6::text[], $7::text[],
 			$8::text[], $9::text[], $10::bool[], $11::int[], $12::timestamptz[], $13::int[])
 			AS t(id, provider, provider_key, kind, site, site_key, name, language, is_official, size_hint, published_at, sort_order)
+		WHERE NOT EXISTS (
+				SELECT 1 FROM kept k WHERE t.site_key <> '' AND k.site_key = t.site_key AND lower(k.site) = lower(t.site)
+		)
 	), removed AS (
 		DELETE FROM item_videos v
 		WHERE v.content_id = $1
 		  AND NOT EXISTS (
 				SELECT 1 FROM incoming i WHERE i.provider = v.provider AND i.provider_key = v.provider_key
 		  )
+		  AND NOT EXISTS (SELECT 1 FROM kept k WHERE k.id = v.id)
 	)
 	INSERT INTO item_videos (id, ` + itemVideoColumns + `)
 	SELECT i.id, $1, i.provider, i.provider_key, i.kind, i.site, i.site_key, i.name, i.language,
@@ -198,6 +225,9 @@ func (r *VideoRepository) ListByContentIDs(ctx context.Context, contentIDs []str
 	return result, nil
 }
 
+// scanItemVideos reads rows in their query order, then groups them by kind in
+// display order: each refresh numbers its own videos, so sort_order alone would
+// mix the kinds of providers refreshed at different times.
 func scanItemVideos(rows pgx.Rows) ([]models.ItemVideo, error) {
 	var videos []models.ItemVideo
 	for rows.Next() {
@@ -213,5 +243,8 @@ func scanItemVideos(rows pgx.Rows) ([]models.ItemVideo, error) {
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("iterate item videos: %w", err)
 	}
+	slices.SortStableFunc(videos, func(a, b models.ItemVideo) int {
+		return slices.Index(models.AllExtraKinds, a.Kind) - slices.Index(models.AllExtraKinds, b.Kind)
+	})
 	return videos, nil
 }

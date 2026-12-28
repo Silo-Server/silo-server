@@ -17,17 +17,19 @@ func foundResult(rating string) *MetadataResult {
 }
 
 type recordingVideoRepo struct {
-	mu     sync.Mutex
-	calls  int
-	videos []models.ItemVideo // the last written set
+	mu    sync.Mutex
+	calls int
 }
 
-func (r *recordingVideoRepo) ReplaceByContentID(_ context.Context, _ string, videos []models.ItemVideo) error {
+func (r *recordingVideoRepo) ReplaceByContentID(context.Context, string, []models.ItemVideo) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.calls++
-	r.videos = videos
 	return nil
+}
+
+func (r *recordingVideoRepo) ReplaceFromProviders(ctx context.Context, contentID string, videos []models.ItemVideo, _, _ []string) error {
+	return r.ReplaceByContentID(ctx, contentID, videos)
 }
 
 func TestPersistEnrichmentIsNotARefresh(t *testing.T) {

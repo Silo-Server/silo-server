@@ -242,6 +242,7 @@ type metadataFolderRepo interface {
 // *catalog.VideoRepository satisfies this.
 type metadataVideoRepo interface {
 	ReplaceByContentID(ctx context.Context, contentID string, videos []models.ItemVideo) error
+	ReplaceFromProviders(ctx context.Context, contentID string, videos []models.ItemVideo, providers []string, allowedKinds []string) error
 }
 
 // metadataRatingSourceRepo persists per-source ratings. The concrete
@@ -1199,6 +1200,29 @@ func filterVideosByKinds(videos []RemoteVideo, allowed map[models.ExtraKind]bool
 		}
 	}
 	return filtered
+}
+
+// videoProviders lists the providers that returned videos.
+func videoProviders(videos []RemoteVideo) []string {
+	var providers []string
+	for _, v := range videos {
+		if !slices.Contains(providers, v.Provider) {
+			providers = append(providers, v.Provider)
+		}
+	}
+	return providers
+}
+
+// videoKindNames lists an allow-list's kinds, keeping nil as "allow all".
+func videoKindNames(allowed map[models.ExtraKind]bool) []string {
+	if allowed == nil {
+		return nil
+	}
+	names := make([]string, 0, len(allowed))
+	for kind := range allowed {
+		names = append(names, string(kind))
+	}
+	return names
 }
 
 // itemVideosFromRemote converts pipeline videos into item_videos rows with a
@@ -4122,11 +4146,12 @@ func (s *MetadataService) mergeAndPersist(
 	// it — so narrowing the allow-lists converges on the next refresh;
 	// fill-empty refreshes only write when providers returned something, so a
 	// transient provider failure cannot wipe data. One library's refresh asks
-	// only that library's providers, so when they return no videos it leaves
-	// the ones another library's providers found, unless the item's identity
-	// or stored values are being replaced.
+	// only that library's providers, so on an item other libraries hold too it
+	// replaces only the videos of the providers that returned some, unless the
+	// item's identity or stored values are being replaced.
 	// An enrichment write skips them for the same reason as people.
-	if !req.writesFieldsOnly() && isCanonicalWrite && s.videoRepo != nil && !isFieldLocked(locked, FieldVideos) {
+	if !req.writesFieldsOnly() && isCanonicalWrite && s.videoRepo != nil && !isFieldLocked(locked, FieldVideos) &&
+		(len(accumulator.Videos) > 0 || mergeMode == MergeReplaceUnlocked) {
 		folderID := parseProcessFolderID(req.FolderID)
 		libraries, librariesErr := s.itemVideoLibraries(ctx, contentID, folderID)
 		if librariesErr != nil {
@@ -4135,12 +4160,17 @@ func (s *MetadataService) mergeAndPersist(
 		}
 		allowed := s.resolveAllowedVideoKinds(ctx, contentID, libraries)
 		filtered := filterVideosByKinds(accumulator.Videos, allowed)
-		replacesItem := req.Mode == ModeIdentify || corrected || resetsRow || rebuildsRow
-		shared := folderID > 0 && (len(libraries) > 1 || librariesErr != nil)
-		videosDisabled := allowed != nil && len(allowed) == 0
-		keepStored := shared && !replacesItem && !videosDisabled && len(accumulator.Videos) == 0
-		if len(filtered) > 0 || (mergeMode == MergeReplaceUnlocked && !keepStored) {
-			if err := s.videoRepo.ReplaceByContentID(ctx, contentID, itemVideosFromRemote(contentID, filtered)); err != nil {
+		if len(filtered) > 0 || mergeMode == MergeReplaceUnlocked {
+			rows := itemVideosFromRemote(contentID, filtered)
+			replacesItem := req.Mode == ModeIdentify || corrected || resetsRow || rebuildsRow
+			shared := folderID > 0 && (len(libraries) > 1 || librariesErr != nil)
+			var err error
+			if shared && !replacesItem {
+				err = s.videoRepo.ReplaceFromProviders(ctx, contentID, rows, videoProviders(accumulator.Videos), videoKindNames(allowed))
+			} else {
+				err = s.videoRepo.ReplaceByContentID(ctx, contentID, rows)
+			}
+			if err != nil {
 				slog.WarnContext(ctx, "metadata: failed to replace item videos", "component", "metadata", "content_id", contentID, "error", err)
 				// A failed write is invisible in ProcessResult by design (the
 				// rest of the refresh still succeeded), so tell any observer
@@ -4960,7 +4990,10 @@ func (s *MetadataService) RequestTrailersRefresh(ctx context.Context, contentID 
 			"content_id", contentID, "error", err)
 	}
 	if len(libraries) > 0 {
-		libraries, _ = viewer.LibraryScope(libraries)
+		var none bool
+		if libraries, none = viewer.LibraryScope(libraries); none {
+			return TrailerRefreshOutcome{Status: TrailerRefreshStatusDisabled}, nil
+		}
 	}
 	if allowed := s.resolveAllowedVideoKinds(ctx, contentID, libraries); allowed != nil && len(allowed) == 0 {
 		return TrailerRefreshOutcome{Status: TrailerRefreshStatusDisabled}, nil
