@@ -112,11 +112,11 @@ grouping runs, and the library stays complete: each audiobook is replaced by its
 it is grouped.
 
 Update the Silo apps for Apple devices and Android first; the new versions also work with
-a server that has not been updated yet. Older versions keep playing audiobooks they
-already show (Continue Listening, downloads), but do not handle Books libraries: older
-Apple apps leave the library out, and older Android apps put it under Reading and open an
-audiobook's book as if it were an ebook. Audiobookshelf apps keep working as before.
-Release notes must state that Books are beta, not that they are unavailable.
+a server that has not been updated yet. Older versions do not handle Books libraries:
+older Apple apps and Android TV leave the library out, and the older Android phone app
+lists it but cannot open a book. Continue Listening and downloaded audiobooks keep
+working in them. Audiobookshelf apps keep working as before. Release notes must state
+that Books are beta, not that they are unavailable.
 
 ## Before updating
 
