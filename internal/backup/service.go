@@ -462,6 +462,9 @@ func (s *Service) backup(ctx context.Context, prep backupPrep, kind Kind, starte
 	if err != nil {
 		return RunResult{}, err
 	}
+	if err := CheckToolsFor(tools, major); err != nil {
+		return RunResult{}, err
+	}
 	t, err := prepareTarget(ctx, prep.t, prep.folders)
 	if err != nil {
 		return RunResult{}, err
@@ -501,9 +504,6 @@ func (s *Service) backup(ctx context.Context, prep backupPrep, kind Kind, starte
 	}
 	facts, err := readSnapshot(ctx, tx, withBlobs, includeSubtitles)
 	if err != nil {
-		return RunResult{}, err
-	}
-	if err := CheckToolsFor(tools, facts.serverMajor); err != nil {
 		return RunResult{}, err
 	}
 

@@ -14,8 +14,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/jackc/pgx/v5"
-
 	"github.com/Silo-Server/silo-server/internal/database/pgurl"
 )
 
@@ -91,9 +89,7 @@ func betterMajor(a, b, serverMajor int) bool {
 }
 
 // ServerMajor is the major version of the PostgreSQL server q is connected to.
-func ServerMajor(ctx context.Context, q interface {
-	QueryRow(ctx context.Context, sql string, args ...any) pgx.Row
-}) (int, error) {
+func ServerMajor(ctx context.Context, q queryer) (int, error) {
 	var versionNum int
 	if err := q.QueryRow(ctx, `SELECT current_setting('server_version_num')::int`).Scan(&versionNum); err != nil {
 		return 0, fmt.Errorf("reading the server version: %w", err)
