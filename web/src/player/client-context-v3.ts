@@ -244,9 +244,11 @@ function engineOriginalOverrides(
 }
 
 /**
- * Whether the plan for an SDR source could change between two serialized
- * capability reports. How the display shows HDR and how it scales the page
- * differ between a viewer's displays, and neither changes that plan.
+ * Whether an SDR file could play differently between two serialized capability
+ * reports. How the display shows HDR and how it scales the page differ between
+ * a viewer's displays, and neither changes how the file itself is planned. An
+ * HDR version of the title may suit the new display better; the next replan
+ * finds it.
  */
 export function mayChangeSDRPlan(before: string, after: string): boolean {
   const relevant = (report: string) =>

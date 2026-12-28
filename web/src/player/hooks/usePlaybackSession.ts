@@ -2162,8 +2162,8 @@ export function usePlaybackSession(
       return;
     }
 
-    // Moving between displays changes nothing for an SDR file, and a replan
-    // would reopen its stream. A replan in flight may bring another file, a
+    // An SDR file plays the same on every display, and a replan would reopen
+    // its stream. A replan in flight may bring another file, a
     // fallback version may give way to the requested one, and a failed stream
     // needs replacing, so those still ask.
     if (

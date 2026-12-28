@@ -820,38 +820,54 @@ describe("usePlaybackSession output capability changes", () => {
       unmount();
     });
 
-    it.each<[string, (session: UsePlaybackSessionResult) => void, string[]]>([
+    it.each<[string, PlanV3, (session: UsePlaybackSessionResult) => void, string[], number]>([
       [
         "replans a quality change",
+        plan(),
         (session) => session.changeQuality("720p", 30),
         ["quality_change", "output_change"],
+        3,
       ],
       // The server answers a seek with the recipe it already had.
-      ["keeps a seek", (session) => void session.reanchorSeek(30), ["seek_reanchor"]],
-    ])("%s made on an SDR file before the new display was probed", async (_, request, expected) => {
-      // Only the HDR10 probe proves this browser's HEVC support, so a report
-      // sent while it runs again leaves HEVC out.
-      let probing = Promise.resolve();
-      Object.defineProperty(navigator, "mediaCapabilities", {
-        configurable: true,
-        value: { decodingInfo: () => probing.then(() => ({ supported: true, smooth: true })) },
-      });
-      onTestFinished(() => void Reflect.deleteProperty(navigator, "mediaCapabilities"));
-      const { result, unmount, moveTo, replans } = await playOnSDRDisplay(plan());
-      let finishProbe: (() => void) | undefined;
-      probing = new Promise((resolve) => (finishProbe = resolve));
+      ["keeps a seek", plan(), (session) => void session.reanchorSeek(30), ["seek_reanchor"], 2],
+      [
+        "keeps the stream through a subtitle pick",
+        plan({ delivery: "original_http" }),
+        (session) => session.changeSubtitleTrack(null, 30),
+        ["track_change"],
+        1,
+      ],
+    ])(
+      "%s made on an SDR file before the new display was probed",
+      async (_, startPlan, request, expected, revision) => {
+        // Only the HDR10 probe proves this browser's HEVC support, so a report
+        // sent while it runs again leaves HEVC out.
+        let probing = Promise.resolve();
+        Object.defineProperty(navigator, "mediaCapabilities", {
+          configurable: true,
+          value: { decodingInfo: () => probing.then(() => ({ supported: true, smooth: true })) },
+        });
+        onTestFinished(() => void Reflect.deleteProperty(navigator, "mediaCapabilities"));
+        const { result, unmount, moveTo, replans } = await playOnSDRDisplay(startPlan);
+        let finishProbe: (() => void) | undefined;
+        probing = new Promise((resolve) => (finishProbe = resolve));
 
-      await moveTo(true);
-      act(() => request(result.current));
-      await waitFor(() => expect(result.current.planRevision).toBe(2));
-      await act(async () => {
-        finishProbe?.();
-        await new Promise((resolve) => setTimeout(resolve, 20));
-      });
+        await moveTo(true);
+        act(() => request(result.current));
+        await waitFor(() => {
+          expect(replans).toHaveLength(1);
+          expect(result.current.replanning).toBe(false);
+        });
+        await act(async () => {
+          finishProbe?.();
+          await new Promise((resolve) => setTimeout(resolve, 20));
+        });
 
-      await waitFor(() => expect(replans.map((r) => r.operation)).toEqual(expected));
-      unmount();
-    });
+        await waitFor(() => expect(replans.map((r) => r.operation)).toEqual(expected));
+        await waitFor(() => expect(result.current.planRevision).toBe(revision));
+        unmount();
+      },
+    );
 
     it("reopens an HDR original for the new display when only a subtitle pick gets through", async () => {
       const base = plan();
@@ -876,7 +892,8 @@ describe("usePlaybackSession output capability changes", () => {
       unmount();
     });
 
-    it("replans after another replan that was in flight", async () => {
+    it("replans when a replan in flight brings an HDR file", async () => {
+      const hdrPlan = plan({ source: { ...plan().source, dynamic_range: "hdr10" } });
       let resolveReplan: ((response: Response) => void) | undefined;
       const { result, unmount, moveTo, replans } = await playOnSDRDisplay(
         plan(),
@@ -887,7 +904,7 @@ describe("usePlaybackSession output capability changes", () => {
       await waitFor(() => expect(replans).toHaveLength(1));
       await moveTo(true);
       await act(async () => {
-        resolveReplan?.(jsonResponse(playable("session-hdr", plan(), OUTPUT_CHANGE)));
+        resolveReplan?.(jsonResponse(playable("session-hdr", hdrPlan, OUTPUT_CHANGE)));
       });
 
       await waitFor(() =>
