@@ -256,10 +256,11 @@ type SectionRowItems struct {
 }
 
 // SectionCardProgress is what a client needs to remove a card from its
-// Continue Watching or Next Up row.
+// Continue Watching or Next Up row, and the book of a card that is an edition.
 type SectionCardProgress struct {
 	ProgressUpdatedAt *string
 	ItemSource        string
+	WorkID            string
 }
 
 // SectionResolver shares the page's visibility and configuration with catalog
