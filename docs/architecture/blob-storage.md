@@ -319,7 +319,9 @@ refuse the saved one. Until the restart, or until the change is put back, writes
 through Assets fail with `ErrLocationPending`. Artwork jobs stay queued and the
 next start copies them. The check runs before the write and again when the row is
 recorded, under the settings lock, so a location saved during the first write is
-seen too. Settings saved before this check existed can still name another
+seen too. A server still running on the old location after another one restarted
+and recorded the new location waits the same way (`ErrLocationMoved`). Settings
+saved before this check existed can still name another
 location than the recorded one. A write that leaves those settings as they are
 still saves, and a write that changes them is accepted only when it names the
 recorded location, so the pending change can be put back before a restart. When

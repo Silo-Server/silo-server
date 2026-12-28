@@ -371,7 +371,7 @@ func (s *Service) classify(ctx context.Context, err error) (Outcome, time.Durati
 		return Released, releaseDelay
 	case errors.Is(err, errNoNode), errors.Is(err, errSettingsUnreadable), errors.Is(err, errSidecarChanged):
 		return Released, time.Minute
-	case errors.Is(err, syscall.ENOSPC), errors.Is(err, blobstore.ErrLocationPending):
+	case errors.Is(err, syscall.ENOSPC), blobstore.NeedsRestart(err):
 		// The artwork store is full (blobstore.ErrStorageFull), or a saved
 		// storage change waits for a restart. Counting it
 		// against the file would back the file off for up to a week, long

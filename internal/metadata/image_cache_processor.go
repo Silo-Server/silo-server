@@ -237,8 +237,8 @@ func (p *ImageCacheProcessor) SetLibraryRootResolver(resolver LibraryRootResolve
 }
 
 // SetStorageCheck wires the check that artwork may be stored now
-// (blobstore.CheckWritable). While a saved storage change waits for a restart,
-// jobs stay queued as they are, so the next start copies them at once.
+// (blobstore.CheckWritable). While a storage change waits for a restart, jobs
+// stay queued as they are, so the next start copies them at once.
 func (p *ImageCacheProcessor) SetStorageCheck(check func(context.Context) error) {
 	if p == nil {
 		return
@@ -246,10 +246,10 @@ func (p *ImageCacheProcessor) SetStorageCheck(check func(context.Context) error)
 	p.storageCheck = check
 }
 
-// storageHeld reports whether a storage change waits for a restart. Any other
-// failed check is left to the write itself.
+// storageHeld reports whether artwork waits for this process to restart onto
+// another storage location. Any other failed check is left to the write itself.
 func (p *ImageCacheProcessor) storageHeld(ctx context.Context) bool {
-	return p.storageCheck != nil && errors.Is(p.storageCheck(ctx), blobstore.ErrLocationPending)
+	return p.storageCheck != nil && blobstore.NeedsRestart(p.storageCheck(ctx))
 }
 
 // SetEnabled toggles artwork caching. When disabled the processor begins no
@@ -2266,7 +2266,7 @@ func (p *ImageCacheProcessor) deferForFullStorage(ctx context.Context, job *mode
 // deferForPendingStorage defers a job whose write met a storage change saved
 // since the job was claimed. It reports whether it did.
 func (p *ImageCacheProcessor) deferForPendingStorage(ctx context.Context, job *models.MetadataImageCacheJob, err error) bool {
-	if !errors.Is(err, blobstore.ErrLocationPending) {
+	if !blobstore.NeedsRestart(err) {
 		return false
 	}
 	return p.deferForStorage(ctx, job, blobstore.ErrLocationPending.Error(), imageCacheStoragePendingRetry, imageCacheStoragePendingRetry)

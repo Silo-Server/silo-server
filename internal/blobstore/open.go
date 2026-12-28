@@ -129,6 +129,13 @@ var ErrLocationMoved = errors.New("recorded storage location no longer matches t
 // the saved one.
 var ErrLocationPending = errors.New("a saved storage change is waiting for a restart")
 
+// NeedsRestart reports whether a write failed because this process holds
+// another storage location than the saved or recorded one. Only a restart (or
+// putting a saved change back) helps, so a retry should wait, not count.
+func NeedsRestart(err error) bool {
+	return errors.Is(err, ErrLocationPending) || errors.Is(err, ErrLocationMoved)
+}
+
 // CheckRecordedLocation compares the recorded storage identities in a settings
 // snapshot with the assets and private stores this process serves. An empty
 // assets row means no artwork was written yet; the private row is bound at

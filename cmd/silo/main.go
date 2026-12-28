@@ -1892,7 +1892,9 @@ func main() {
 		configureS3Clients(cfg, &deps)
 	}
 	// Runs after configureS3Clients: an S3 backend takes both buckets from deps.
-	if err := configureBlobStorage(appCtx, mode, cfg, &deps, settingsRepo, storageLocationPending(startSettings, envSettings)); err != nil {
+	if err := configureBlobStorage(appCtx, mode, cfg, &deps, settingsRepo, func(saved map[string]string) bool {
+		return handlers.StorageLocationChanged(startSettings, saved)
+	}); err != nil {
 		fatalf("configure blob storage: %v", err)
 	}
 	if needsWorkers && deps.DB != nil {

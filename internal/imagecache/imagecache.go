@@ -491,7 +491,7 @@ func putObjectWithRetry(ctx context.Context, putter ObjectPutter, key string, da
 			lastErr = err
 			// A full disk does not clear in a second, nor does a storage
 			// change that needs a restart; the job queue waits instead.
-			if attempt == maxAttempts-1 || errors.Is(err, syscall.ENOSPC) || errors.Is(err, blobstore.ErrLocationPending) {
+			if attempt == maxAttempts-1 || errors.Is(err, syscall.ENOSPC) || blobstore.NeedsRestart(err) {
 				break
 			}
 			timer := time.NewTimer(time.Duration(attempt+1) * 500 * time.Millisecond)

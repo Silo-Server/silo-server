@@ -455,7 +455,14 @@ func TestImageCacheProcessorDefersJobsWhileStorageIsFull(t *testing.T) {
 // While a storage change waits for a restart, artwork stays queued untouched
 // so the next start copies it at once. A job claimed before the change was
 // saved meets it at the write and must not lose an attempt.
+// Another server can also restart first and record the new location.
 func TestImageCacheProcessorWaitsForStorageRestart(t *testing.T) {
+	for _, held := range []error{blobstore.ErrLocationPending, blobstore.ErrLocationMoved} {
+		t.Run(held.Error(), func(t *testing.T) { testProcessorWaitsForStorage(t, held) })
+	}
+}
+
+func testProcessorWaitsForStorage(t *testing.T, held error) {
 	newProcessor := func(cacher *fakeImageCacher) (*ImageCacheProcessor, *deferringImageCacheJobs) {
 		jobs := &deferringImageCacheJobs{fakeImageCacheJobs: fakeImageCacheJobs{claimed: []*models.MetadataImageCacheJob{
 			testSeriesPosterJob(41, "tmdb://poster/a.jpg"),
@@ -466,7 +473,7 @@ func TestImageCacheProcessorWaitsForStorageRestart(t *testing.T) {
 
 	cacher := &fakeImageCacher{}
 	processor, _ := newProcessor(cacher)
-	processor.SetStorageCheck(func(context.Context) error { return blobstore.ErrLocationPending })
+	processor.SetStorageCheck(func(context.Context) error { return held })
 	stats, err := processor.RunOnce(t.Context(), "test-worker", 10, 1)
 	if err != nil || stats.Claimed != 0 || len(cacher.reqs) != 0 {
 		t.Fatalf("RunOnce() claimed %d, cached %d, error %v; want the job left in the queue", stats.Claimed, len(cacher.reqs), err)
@@ -478,7 +485,7 @@ func TestImageCacheProcessorWaitsForStorageRestart(t *testing.T) {
 		t.Fatalf("CopyLocalArtwork() error = %v, want the artwork left to the queue", err)
 	}
 
-	processor, jobs := newProcessor(&fakeImageCacher{err: fmt.Errorf("imagecache: upload poster: %w", blobstore.ErrLocationPending)})
+	processor, jobs := newProcessor(&fakeImageCacher{err: fmt.Errorf("imagecache: upload poster: %w", held)})
 	stats, err = processor.RunOnce(t.Context(), "test-worker", 10, 1)
 	if err != nil || stats.Failed != 0 || len(jobs.deferredIDs) != 1 {
 		t.Fatalf("RunOnce() failed %d, deferred %v, error %v; want the job deferred", stats.Failed, jobs.deferredIDs, err)

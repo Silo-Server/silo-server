@@ -98,16 +98,6 @@ func applyEnvSettings(ctx context.Context, repo *serversettings.EncryptedSetting
 	return checked, slices.Sorted(maps.Keys(changed)), nil
 }
 
-// storageLocationPending returns the check that the saved settings, with the
-// environment's on top, still name the storage this process started with.
-func storageLocationPending(start map[string]string, env config.EnvSettings) func(map[string]string) bool {
-	return func(saved map[string]string) bool {
-		next := maps.Clone(saved)
-		maps.Copy(next, env.All())
-		return handlers.StorageLocationChanged(start, next)
-	}
-}
-
 // addEnvSettingLocks records the settings the environment sets in the maps
 // the admin settings handlers read: the keys an admin cannot save here, the
 // values in effect, and the variable that sets each.
