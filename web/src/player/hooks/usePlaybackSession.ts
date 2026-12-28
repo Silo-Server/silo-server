@@ -314,9 +314,10 @@ export interface UsePlaybackSessionResult extends PlaybackSessionState {
   /**
    * The player moved to `positionSeconds` inside the stream it has, without a
    * replan. A quality, track or output change queued behind the replan in
-   * flight then resumes there rather than where it was asked for.
+   * flight then resumes there. Returns true when the session owns the
+   * fallback if that change fails before the seek lands.
    */
-  reportSeek: (positionSeconds: number) => void;
+  reportSeek: (positionSeconds: number) => boolean;
   /** Re-reads the subtitle inventory by replanning with the selection unchanged. */
   refreshSubtitles: (currentPosition: number) => void;
   /** Folds a realtime-delivered inventory entry in without a server round trip. */
@@ -584,6 +585,12 @@ interface ReplanFailurePolicy {
 
 const NO_RETIRE_POLICY: ReplanFailurePolicy = {};
 
+function carriesQueuedSeek(operation: ReplanOptions["operation"]): boolean {
+  return (
+    operation === "quality_change" || operation === "track_change" || operation === "output_change"
+  );
+}
+
 /** A quality and whether the saved bitrate cap goes with it on every start and replan. */
 interface QualitySelection {
   quality: string;
@@ -814,11 +821,11 @@ export function usePlaybackSession(
   const awaitingInitialPlayerPositionRef = useRef(false);
   // A seek or playback progress can supersede a queued request's position.
   // Keep that position across queue replacements and transport startup.
-  const replanPositionRef = useRef<{
-    source: "seek" | "playback";
-    readonly excludedRevision?: number;
-    retryRevision?: number;
-  } | null>(null);
+  const replanPositionRef = useRef<
+    | { source: "playback" }
+    | { source: "seek"; revision: number; reanchor: boolean; retryRevision?: number }
+    | null
+  >(null);
   const lastFramePositionRef = useRef<number | null>(null);
   const playbackPlayingRef = useRef(true);
   const playbackStartedRef = useRef(false);
@@ -978,8 +985,9 @@ export function usePlaybackSession(
     const owner = replanPositionRef.current;
     if (
       loadSequence === loadSequenceRef.current &&
-      (owner?.excludedRevision === planRevisionRef.current ||
-        owner?.retryRevision === planRevisionRef.current)
+      owner?.source === "seek" &&
+      ((owner.reanchor && owner.revision === planRevisionRef.current) ||
+        owner.retryRevision === planRevisionRef.current)
     ) {
       replanPositionRef.current = null;
     }
@@ -2233,8 +2241,10 @@ export function usePlaybackSession(
         if (
           planRevisionRef.current === revisionAtDispatch &&
           !pendingReplan &&
-          (options.operation === "quality_change" || options.operation === "track_change") &&
-          positionOwner?.excludedRevision !== undefined &&
+          carriesQueuedSeek(options.operation) &&
+          positionOwner?.source === "seek" &&
+          (positionOwner.reanchor ||
+            (positionOwner.revision !== revisionAtDispatch && !plan.timeline.can_seek_anywhere)) &&
           positionOwner === replanPositionRef.current &&
           stillCurrent() &&
           !sessionEndedRef.current
@@ -2246,7 +2256,7 @@ export function usePlaybackSession(
             playbackPositionRef.current = lastFramePositionRef.current ?? positionSeconds;
           } else if (
             positionOwner.retryRevision === undefined &&
-            (positionOwner.excludedRevision === planRevisionRef.current ||
+            (positionOwner.revision === planRevisionRef.current ||
               resolvePendingSeekTime(plan.timeline.source_start_seconds, positionSeconds)
                 .pendingSeekTime !== null)
           ) {
@@ -2919,17 +2929,13 @@ export function usePlaybackSession(
     const deferred = !!startingRef.current?.pendingQuality;
     // A seek outside this stream's window needs another transport, even
     // when this stream has yet to show its first frame.
-    if (reanchor) {
-      replanPositionRef.current = {
-        source: "seek",
-        excludedRevision: planRevisionRef.current,
-      };
-    } else if (
+    if (
+      reanchor ||
       startingRef.current ||
       pendingReplanRef.current ||
       (!planTransportShownRef.current && playbackStartedRef.current)
     ) {
-      replanPositionRef.current = { source: "seek" };
+      replanPositionRef.current = { source: "seek", revision: planRevisionRef.current, reanchor };
     } else {
       replanPositionRef.current = null;
     }
@@ -2954,21 +2960,15 @@ export function usePlaybackSession(
       // A drop after a seek inside the buffer is not at the point the reopened
       // remux could not read past, even at an earlier position.
       reconnectRef.current.reopened = null;
-      if (!Number.isFinite(positionSeconds) || positionSeconds < 0) return;
-      if (recordSeek(positionSeconds, false)) return;
+      if (!Number.isFinite(positionSeconds) || positionSeconds < 0) return false;
+      if (recordSeek(positionSeconds, false)) return true;
       const pending = pendingReplanRef.current;
-      if (!pending) return;
+      if (!pending) return false;
       // A recovery or reanchor names a position of its own; the other queued
       // operations only carry where the viewer was when they were asked for.
-      const { operation } = pending.options;
-      if (
-        operation !== "quality_change" &&
-        operation !== "track_change" &&
-        operation !== "output_change"
-      ) {
-        return;
-      }
+      if (!carriesQueuedSeek(pending.options.operation)) return false;
       pendingReplanRef.current = { ...pending, options: { ...pending.options, positionSeconds } };
+      return true;
     },
     [recordSeek],
   );
@@ -3042,22 +3042,33 @@ export function usePlaybackSession(
       if (
         (starting && !owner) ||
         state.planRevision !== planRevisionRef.current ||
-        owner?.excludedRevision === state.planRevision ||
+        (owner?.source === "seek" && owner.reanchor && owner.revision === state.planRevision) ||
         !Number.isFinite(seconds) ||
         seconds < 0
       ) {
         return;
       }
-      // The replacement can start before a pending server seek. Playback
-      // from there cannot advance the saved position until it reaches it.
-      if (owner?.excludedRevision !== undefined && seconds < playbackPositionRef.current) {
-        // Keep the direct stream's actual clock in case the pick fails.
-        if (planRef.current?.timeline.can_seek_anywhere) lastFramePositionRef.current = seconds;
-        return;
+      const timeline = planRef.current?.timeline;
+      const start = timeline?.source_start_seconds ?? 0;
+      if (owner?.source === "seek" && owner.revision !== state.planRevision) {
+        const target = playbackPositionRef.current;
+        if (!timeline?.can_seek_anywhere) {
+          // A remux can play forward to a target. Starting beyond a backward
+          // seek and moving farther away cannot confirm it.
+          if (
+            seconds < target ||
+            (start > target && resolvePendingSeekTime(start, target).pendingSeekTime !== null)
+          ) {
+            return;
+          }
+        } else if (owner.reanchor && seconds < target) {
+          // Keep the direct stream's actual clock in case the pick fails.
+          lastFramePositionRef.current = seconds;
+          return;
+        }
       }
       // The first decoded frame may be slightly off the plan's anchor.
       // Use the player's seek tolerance until the clock has left startup.
-      const start = planRef.current?.timeline.source_start_seconds ?? 0;
       const last = lastFramePositionRef.current;
       const settling =
         last === null && resolvePendingSeekTime(seconds, start).pendingSeekTime === null;

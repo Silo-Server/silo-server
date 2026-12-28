@@ -337,6 +337,22 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+function stubDisplayChange() {
+  let hdr = false;
+  const listeners = new Set<() => void>();
+  vi.stubGlobal("matchMedia", (media: string) => ({
+    get matches() {
+      return hdr && media.includes("dynamic-range");
+    },
+    addEventListener: (_: string, listener: () => void) => listeners.add(listener),
+    removeEventListener: (_: string, listener: () => void) => listeners.delete(listener),
+  }));
+  return async () => {
+    hdr = true;
+    await act(async () => listeners.forEach((listener) => listener()));
+  };
+}
+
 describe("seeking during a version switch or audio change", () => {
   function heldResponse() {
     let release!: (response: Response) => void;
@@ -374,7 +390,7 @@ describe("seeking during a version switch or audio change", () => {
     showFrame(video);
   }
 
-  async function beginAudioChange(initial: "direct" | "remux") {
+  async function beginAudioChange(initial: "direct" | "remux", outputChange = false) {
     const remux = remuxPlan();
     const original = directPlan({
       available_qualities: remux.available_qualities,
@@ -383,8 +399,10 @@ describe("seeking during a version switch or audio change", () => {
     const audio = heldResponse();
     const quality = heldResponse();
     const extra = heldResponse();
+    const decision = playable("session-1", initial === "remux" ? remux : original);
+    if (outputChange) decision.server_features.push("output_change_v1");
     const { replans } = stubServer({
-      start: () => jsonResponse(playable("session-1", initial === "remux" ? remux : original)),
+      start: () => jsonResponse(decision),
       replan: (_, __, count) => {
         if (count === 1) return audio.promise;
         return count === 2 ? quality.promise : extra.promise;
@@ -495,6 +513,87 @@ describe("seeking during a version switch or audio change", () => {
         position_seconds: position,
       });
       await acceptQuality(delivery, position);
+    },
+  );
+
+  it.each([
+    { via: "report", target: 30, frame: 54, retry: true, acceptRetry: true },
+    { via: "report", target: 75, frame: 54, retry: true },
+    { via: "report", target: 75, frame: 76, retry: false },
+    { via: "report", target: 50, frame: 50, retry: false },
+    { via: "server", target: 30, frame: 54, retry: true },
+    { via: "server", target: 75, frame: 54, retry: true, acceptRetry: true },
+    { via: "server", target: 75, frame: 76, retry: false },
+    { via: "local", target: 30, frame: 54, retry: true },
+    { via: "local", target: 75, frame: 54, retry: true },
+    { via: "newer", target: 75, frame: 54, retry: true },
+    { via: "retired", target: 75, frame: 54, retry: false },
+  ])(
+    "settles the seek folded into a queued output change %j",
+    async ({ via, target, frame, retry, acceptRetry }) => {
+      const moveDisplay = stubDisplayChange();
+      const {
+        audio,
+        quality: output,
+        extra,
+        video,
+        replans,
+      } = await beginAudioChange(via === "server" ? "remux" : "direct", true);
+      await moveDisplay();
+      if (via === "server" || via === "local") {
+        await act(async () => controls.current!.onSeek(target));
+      } else {
+        act(() => sessionRef.current!.reportSeek(target));
+      }
+      const intermediate = { ...remuxPlan(), plan_id: "audio" };
+      await act(async () => audio.release(jsonResponse(playable("session-1", intermediate))));
+      await waitFor(() => expect(replans).toHaveLength(2));
+      expect(replans[1]?.body).toMatchObject({
+        operation: "output_change",
+        position_seconds: target,
+        client_capabilities: { hdr: true },
+      });
+      fireEvent.loadedMetadata(video);
+      video.currentTime = frame - intermediate.timeline.timeline_offset_seconds;
+      showFrame(video);
+      if (via === "newer") {
+        act(() => {
+          void controls.current!.onSeek(90);
+        });
+      }
+      const retired = via === "retired";
+      const failure = retired
+        ? jsonResponse({
+            protocol_version: 3,
+            server_features: ["playback_plan_v3", "output_change_v1"],
+            outcome: "terminal",
+            terminal: { reason: "no_playable_route", message: "No route" },
+          })
+        : jsonResponse({}, 503);
+      await act(async () => output.release(failure));
+      if (retry) {
+        await waitFor(() => expect(replans).toHaveLength(3));
+        expect(replans[2]?.body).toMatchObject({
+          operation: "seek_reanchor",
+          position_seconds: via === "newer" ? 90 : target,
+        });
+        if (acceptRetry) {
+          const timeline = {
+            ...intermediate.timeline,
+            source_start_seconds: target,
+            timeline_offset_seconds: target - 0.5,
+            stream_origin_seconds: target - 0.5,
+          };
+          const plan = { ...intermediate, timeline, plan_id: "seek" };
+          await act(async () => extra.release(jsonResponse(playable("session-1", plan))));
+          expect(sessionRef.current?.plan?.timeline.source_start_seconds).toBe(target);
+        } else {
+          await act(async () => extra.release(jsonResponse({}, 409)));
+        }
+      }
+      await waitFor(() => expect(sessionRef.current?.replanning).toBe(false));
+      expect(sessionRef.current?.sessionId).toBe(retired ? null : "session-1");
+      expect(replans).toHaveLength(retry ? 3 : 2);
     },
   );
 
@@ -1224,6 +1323,30 @@ describe("seeking during a version switch or audio change", () => {
     },
   );
 
+  it.each([false, true])(
+    "keeps a deferred backward seek when the replacement plays above it (retry refused %s)",
+    async (refused) => {
+      const { adopt, requests, pick, progress, reanchor, remuxAt } = await beginSwitch({
+        remux: true,
+        holdAudio: false,
+      });
+      await act(async () => controls.current!.onSeek(30));
+      await adopt();
+      await waitFor(() => expect(requests()).toHaveLength(1));
+      progress(54);
+      await act(async () => pick.release(jsonResponse({}, 409)));
+      await waitFor(() => expect(requests()).toHaveLength(2));
+      expect(requests().map(({ body }) => body)).toMatchObject([
+        { operation: "quality_change", position_seconds: 30 },
+        { operation: "seek_reanchor", position_seconds: 30 },
+      ]);
+      await act(async () => reanchor.release(refused ? jsonResponse({}, 409) : remuxAt(30)));
+      await waitFor(() => expect(sessionRef.current?.replanning).toBe(false));
+      expect(sessionRef.current?.plan?.timeline.source_start_seconds).toBe(refused ? 50 : 30);
+      expect(requests()).toHaveLength(2);
+    },
+  );
+
   it.each(["at target", "progress", "new choice"])(
     "leaves a superseded version seek alone after a refused pick (%s)",
     async (scenario) => {
@@ -1231,7 +1354,8 @@ describe("seeking during a version switch or audio change", () => {
         remux: true,
         holdAudio: false,
       });
-      await act(async () => controls.current!.onSeek(scenario === "at target" ? 50 : 30));
+      const target = scenario === "at target" ? 50 : scenario === "progress" ? 52 : 30;
+      await act(async () => controls.current!.onSeek(target));
       await adopt();
       await waitFor(() => expect(requests()).toHaveLength(1));
       if (scenario === "progress") progress();
@@ -1423,14 +1547,15 @@ describe("seeking during a version switch or audio change", () => {
   });
 
   it.each([
-    { remux: false, progressed: false },
-    { remux: true, progressed: false },
-    { remux: true, progressed: true },
+    { remux: false, progressed: false, target: 30, expected: 30 },
+    { remux: true, progressed: false, target: 30, expected: 30 },
+    { remux: true, progressed: true, target: 30, expected: 30 },
+    { remux: true, progressed: true, target: 52, expected: 54 },
   ])(
-    "recovers at the viewer's position (remux $remux, progressed $progressed)",
-    async ({ remux, progressed }) => {
+    "recovers at the viewer's position (remux $remux, progressed $progressed, target $target)",
+    async ({ remux, progressed, target, expected }) => {
       const { video, adopt, releaseOld, progress, requests } = await beginSwitch({ remux });
-      await act(async () => controls.current!.onSeek(30));
+      await act(async () => controls.current!.onSeek(target));
       await adopt();
       if (progressed) progress();
       Object.defineProperty(video, "error", {
@@ -1444,13 +1569,13 @@ describe("seeking during a version switch or audio change", () => {
         operation: "failure_recovery",
         quality_preference: "auto",
         bandwidth_cap_kbps: 1_500,
-        position_seconds: progressed ? 54 : 30,
+        position_seconds: expected,
       });
       expect(requests()[1]?.body).toMatchObject({
         operation: "quality_change",
         quality_preference: "auto",
         bandwidth_cap_kbps: 1_500,
-        position_seconds: progressed ? 54 : 30,
+        position_seconds: expected,
       });
     },
   );
@@ -1599,15 +1724,7 @@ describe("VideoPlayer with the playback session: reconnect", () => {
 
 describe("VideoPlayer with the playback session: display changes", () => {
   it("leaves an SDR stream open when the window moves to an HDR display", async () => {
-    let hdr = false;
-    const listeners = new Set<() => void>();
-    vi.stubGlobal("matchMedia", (media: string) => ({
-      get matches() {
-        return hdr && media.includes("dynamic-range");
-      },
-      addEventListener: (_: string, listener: () => void) => listeners.add(listener),
-      removeEventListener: (_: string, listener: () => void) => listeners.delete(listener),
-    }));
+    const moveDisplay = stubDisplayChange();
     const base = directPlan();
     const plan = { ...base, source: { ...base.source, dynamic_range: "sdr" } };
     const reply = {
@@ -1623,11 +1740,7 @@ describe("VideoPlayer with the playback session: display changes", () => {
     const load = vi.mocked(HTMLMediaElement.prototype.load);
     load.mockClear();
 
-    hdr = true;
-    act(() => listeners.forEach((listener) => listener()));
-    await act(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 0));
-    });
+    await moveDisplay();
     expect(video.getAttribute("src")).toBeTruthy();
     expect(load).not.toHaveBeenCalled();
 
