@@ -10,7 +10,13 @@ import type { SegmentStore } from "./segmentStore";
 
 const MIB = 2 ** 20;
 let store: SegmentStore;
-vi.mock("./segmentStore", () => ({ openSegmentStore: async () => store }));
+let opened: Promise<void>;
+vi.mock("./segmentStore", () => ({
+  openSegmentStore: async () => {
+    await opened;
+    return store;
+  },
+}));
 
 /** A stream of ten-second segments; hls.js holds enough for downloads to start. */
 function stream(count: number) {
@@ -79,6 +85,7 @@ describe("DiskBuffer", () => {
   beforeEach(() => {
     vi.useFakeTimers();
     networkLoads.length = 0;
+    opened = Promise.resolve();
     puts = [];
     store = {
       put: async (_, data) => void puts.push(data),
@@ -207,6 +214,23 @@ describe("DiskBuffer", () => {
     await vi.advanceTimersByTimeAsync(5_000);
     expect(networkLoads).toHaveLength(1);
     expect(fetch).toHaveBeenCalledTimes(2);
+    buffer.destroy();
+  });
+
+  it("stays off when cleared before the browser has opened its storage", async () => {
+    let open = () => {};
+    opened = new Promise((resolve) => (open = resolve));
+    const destroyed = vi.spyOn(store, "destroy");
+    const fetch = vi.fn();
+    vi.stubGlobal("fetch", fetch);
+    const { buffer, hls } = start(500 * MIB, 2);
+    await vi.advanceTimersByTimeAsync(10);
+    buffer.clear();
+    open();
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(destroyed).toHaveBeenCalledOnce();
+    expect(hls.config.maxBufferLength).toBe(120);
+    expect(fetch).not.toHaveBeenCalled();
     buffer.destroy();
   });
 

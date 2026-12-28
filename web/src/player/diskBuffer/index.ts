@@ -113,7 +113,8 @@ export class DiskBuffer {
   } | null = null;
   private timer: ReturnType<typeof setTimeout> | null = null;
   private failures = 0;
-  private destroyed = false;
+  /** Set for good once the store goes, also while it is still opening. */
+  private closed = false;
   private restoreMemory: (() => void) | null = null;
 
   constructor(limitBytes: number) {
@@ -129,7 +130,7 @@ export class DiskBuffer {
       }
       if (this.limit < MIN_LIMIT_BYTES) return;
       const store = await openSegmentStore();
-      if (this.destroyed) store.destroy();
+      if (this.closed) store.destroy();
       else this.store = store;
     } catch (error) {
       console.warn("[disk buffer] unavailable", error);
@@ -171,7 +172,6 @@ export class DiskBuffer {
   }
 
   destroy(): void {
-    this.destroyed = true;
     this.detach();
     this.closeStore();
   }
@@ -185,6 +185,7 @@ export class DiskBuffer {
   }
 
   private closeStore(): void {
+    this.closed = true;
     this.store?.destroy();
     this.store = null;
     this.stored.clear();
