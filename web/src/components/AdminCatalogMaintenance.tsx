@@ -402,7 +402,9 @@ export default function AdminCatalogMaintenance() {
                       </SelectContent>
                     </Select>
                     <p className="text-muted-foreground text-xs">
-                      {t("web.admin.catalogMaintenance.import.bucketHelp", { code: monospace })}
+                      {t("web.admin.catalogMaintenance.import.savedExportsHelp", {
+                        code: monospace,
+                      })}
                     </p>
                   </div>
                 ) : (
