@@ -75,6 +75,13 @@ const (
 	CommandPlanInvalidated CommandName = "plan_invalidated"
 )
 
+// NeedsReadyPlayer reports whether the command is refused until the player said
+// hello. Its deadline can end the play, and a player that has not said hello
+// may not act on it.
+func (n CommandName) NeedsReadyPlayer() bool {
+	return n == CommandPause || n == CommandUnpause
+}
+
 var supportedCommandNames = []CommandName{
 	CommandPause,
 	CommandUnpause,

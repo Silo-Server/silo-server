@@ -183,6 +183,9 @@ type CatalogResolver struct {
 	seekAnchors *seekAnchorCache
 	// letterIndexes serves the A-Z bar; see letterIndexCache.
 	letterIndexes *letterIndexCache
+	// listingEstimates spares later pages an estimate; see
+	// newListingEstimateCache.
+	listingEstimates *listingEstimateCache
 	// ratingPolicy tells which optional ratings clients are shown, so a saved,
 	// default or own sort by a hidden one is skipped. Nil shows only IMDb and TMDB.
 	ratingPolicy *ratingsources.Policy
@@ -207,11 +210,12 @@ func (r *CatalogResolver) WithWatchlistPromoter(p WatchlistPromoter) *CatalogRes
 
 func NewCatalogResolver(browseRepo *BrowseRepository, itemRepo *ItemRepository) *CatalogResolver {
 	r := &CatalogResolver{
-		browseRepo:     browseRepo,
-		itemRepo:       itemRepo,
-		searchProvider: NewPostgresSearchProvider(itemRepo),
-		seekAnchors:    newSeekAnchorCache(),
-		letterIndexes:  newLetterIndexCache(),
+		browseRepo:       browseRepo,
+		itemRepo:         itemRepo,
+		searchProvider:   NewPostgresSearchProvider(itemRepo),
+		seekAnchors:      newSeekAnchorCache(),
+		letterIndexes:    newLetterIndexCache(),
+		listingEstimates: newListingEstimateCache(),
 	}
 	if browseRepo != nil {
 		r.facets = browseRepo.facetFetcher()
@@ -309,7 +313,9 @@ func (r *CatalogResolver) WithSearchProvider(provider CatalogSearchProvider) *Ca
 }
 
 func (r *CatalogResolver) queryExecutorForScope(scope string, snapshot *time.Time) *QueryExecutor {
-	return newScopeQueryExecutor(r.itemRepo.pool, scope, snapshot)
+	executor := newScopeQueryExecutor(r.itemRepo.pool, scope, snapshot)
+	executor.ListingEstimates = r.listingEstimates
+	return executor
 }
 
 // newScopeQueryExecutor returns an executor over scope's base relation:
@@ -707,13 +713,13 @@ func (r *CatalogResolver) resolveRecentTVSectionSource(
 	seriesIDs := make([]string, 0, len(targets))
 	episodeRows := make([]episodeCatalogEntryPageRow, 0, len(targets))
 	for _, target := range targets {
+		// An episode card shows its series' poster, so its series loads too.
+		seriesIDs = append(seriesIDs, target.SeriesID)
 		if target.Type == recentTVTypeEpisode {
 			episodeRows = append(episodeRows, episodeCatalogEntryPageRow{
 				episodeID: target.ContentID,
 				addedAt:   target.AddedAt,
 			})
-		} else {
-			seriesIDs = append(seriesIDs, target.ContentID)
 		}
 	}
 	seriesItems, err := r.itemRepo.GetByIDsWithAccess(ctx, seriesIDs, access)
@@ -739,6 +745,12 @@ func (r *CatalogResolver) resolveRecentTVSectionSource(
 		t := target.AddedAt
 		itemCopy.AddedAt = &t
 		itemCopy.PlayContentID = target.PlayContentID
+		if target.Type == recentTVTypeEpisode {
+			if series := itemByKey[recentTVTypeSeries+"\x00"+target.SeriesID]; series != nil {
+				UseSeriesPoster(&itemCopy, series.PosterPath, series.PosterThumbhash)
+				itemCopy.PosterSeries = series
+			}
+		}
 		ordered = append(ordered, &itemCopy)
 	}
 	var next *QueryCursor

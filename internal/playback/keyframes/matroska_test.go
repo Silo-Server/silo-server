@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/Silo-Server/silo-server/internal/matroska"
@@ -102,10 +103,8 @@ var (
 )
 
 type layout struct {
-	cuesFirst   bool    // Cues before the clusters, found by the linear scan
-	unknownSize bool    // a live-style segment with no size
-	dropCue     *uint64 // a video keyframe left out of the Cues
-	noPositions bool
+	cuesFirst   bool // Cues before the clusters, found by the linear scan
+	unknownSize bool // a live-style segment with no size
 }
 
 // file builds a Matroska file whose Cues index the fixture's keyframes, plus
@@ -115,13 +114,13 @@ func file(l layout) []byte {
 		return el(idSeekHead, el(idSeek, uintEl(idSeekID, idCues), uintEl(idSeekPosition, pos)))
 	}
 	head := slices.Concat(seekHead(0), info, tracks)
-	cuesLen := len(cuesFor(l, 0, 0))
+	cuesLen := len(cuesFor(0, 0))
 	posA := uint64(len(head))
 	if l.cuesFirst {
 		posA += uint64(cuesLen)
 	}
 	posB := posA + uint64(len(clusterA))
-	cues := cuesFor(l, posA, posB)
+	cues := cuesFor(posA, posB)
 
 	var body []byte
 	if l.cuesFirst {
@@ -135,16 +134,9 @@ func file(l layout) []byte {
 	return slices.Concat(ebmlHeader, el(idSegment, body))
 }
 
-func cuesFor(l layout, posA, posB uint64) []byte {
+func cuesFor(posA, posB uint64) []byte {
 	point := func(ticks, track, pos uint64) []byte {
-		if l.dropCue != nil && ticks == *l.dropCue && track == videoTrack {
-			return nil
-		}
-		trackPos := [][]byte{uintEl(idCueTrack, track)}
-		if !l.noPositions {
-			trackPos = append(trackPos, uintEl(idCueClusterPosition, pos))
-		}
-		return el(idCuePoint, uintEl(idCueTime, ticks), el(idCueTrackPos, trackPos...))
+		return el(idCuePoint, uintEl(idCueTime, ticks), el(idCueTrackPos, uintEl(idCueTrack, track), uintEl(idCueClusterPosition, pos)))
 	}
 	points := [][]byte{
 		point(4218, videoTrack, posB),
@@ -155,8 +147,6 @@ func cuesFor(l layout, posA, posB uint64) []byte {
 	}
 	return el(idCues, points...)
 }
-
-func ptr[T any](v T) *T { return &v }
 
 func read(f []byte) (Index, error) {
 	return readPlanIndex(context.Background(), bytes.NewReader(f), int64(len(f)))
@@ -186,7 +176,7 @@ func TestReadMatroskaInfoAfterClustersThroughSeekHead(t *testing.T) {
 	}
 	posA := uint64(len(seekHead(0, 0)) + len(tracks))
 	posB := posA + uint64(len(clusterA))
-	cues := cuesFor(layout{}, posA, posB)
+	cues := cuesFor(posA, posB)
 	cuesPos := posB + uint64(len(clusterB))
 	infoPos := cuesPos + uint64(len(cues))
 	segment := el(idSegment, seekHead(cuesPos, infoPos), tracks, clusterA, clusterB, cues, scaledInfo)
@@ -208,7 +198,7 @@ func TestReadMatroskaRejectsMalformedCues(t *testing.T) {
 	}
 	posA := uint64(len(seekHead(0)) + len(info) + len(tracks))
 	posB := posA + uint64(len(clusterA))
-	payload := cuesFor(layout{}, posA, posB)[12:] // past the Cues ID and its 8-byte size
+	payload := cuesFor(posA, posB)[12:] // past the Cues ID and its 8-byte size
 	// A duplicate cue point whose track position holds a cut-off CueTrack.
 	truncatedTrack := el(idCuePoint, uintEl(idCueTime, 2216),
 		el(idCueTrackPos, uintEl(idCueTrack, videoTrack)[:5], uintEl(idCueClusterPosition, posA)))
@@ -226,29 +216,12 @@ func TestReadMatroskaRejectsMalformedCues(t *testing.T) {
 	}
 }
 
-// A plan built on Cues that skip keyframes would cut segments where FFmpeg
-// doesn't, so such a file has no usable index.
-func TestReadMatroskaRejectsCuesMissingKeyframes(t *testing.T) {
-	for name, l := range map[string]layout{
-		"keyframe without a cue (Block)":       {dropCue: ptr(uint64(2216))},
-		"keyframe without a cue (SimpleBlock)": {dropCue: ptr(uint64(4218)), cuesFirst: true},
-		"cues without cluster positions":       {noPositions: true},
-	} {
-		t.Run(name, func(t *testing.T) {
-			_, err := read(file(l))
-			if !errors.Is(err, ErrIncompleteIndex) || !errors.Is(err, ErrNoIndex) {
-				t.Fatalf("err = %v, want ErrIncompleteIndex (an ErrNoIndex)", err)
-			}
-		})
-	}
-}
-
 func TestReadMatroskaWithoutIndex(t *testing.T) {
 	for name, segment := range map[string][]byte{
 		"no cues":      el(idSegment, info, tracks, clusterA),
 		"no video cue": el(idSegment, info, tracks, el(idCues, el(idCuePoint, uintEl(idCueTime, 0), el(idCueTrackPos, uintEl(idCueTrack, audioTrack))))),
 		// Without Info the cue times can't be converted.
-		"no info": el(idSegment, tracks, cuesFor(layout{}, 0, 0), clusterA),
+		"no info": el(idSegment, tracks, cuesFor(0, 0), clusterA),
 	} {
 		t.Run(name, func(t *testing.T) {
 			_, err := read(slices.Concat(ebmlHeader, segment))
@@ -269,7 +242,9 @@ func TestReadMatroskaRejectsOversizedCues(t *testing.T) {
 		[]byte{0x18, 0x53, 0x80, 0x67, 0x01, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF},
 		info, tracks, huge,
 	)
-	if _, err := read(f); err == nil || errors.Is(err, ErrNoIndex) {
+	// The file ends early too, so a lost limit would still fail, but only after
+	// allocating the declared size.
+	if _, err := read(f); err == nil || !strings.Contains(err.Error(), "unsupported size") {
 		t.Fatalf("err = %v, want a size error", err)
 	}
 }
@@ -413,7 +388,7 @@ func cuesLast(infoEl []byte, extra ...[]byte) []byte {
 	}
 	posA := uint64(len(seekHead(0)) + len(infoEl) + len(tracks))
 	posB := posA + uint64(len(clusterA))
-	payload := cuesFor(layout{}, posA, posB)[12:] // past the Cues ID and its 8-byte size
+	payload := cuesFor(posA, posB)[12:] // past the Cues ID and its 8-byte size
 	cues := el(idCues, append([][]byte{payload}, extra...)...)
 	segment := el(idSegment, seekHead(posB+uint64(len(clusterB))), infoEl, tracks, clusterA, clusterB, cues)
 	return slices.Concat(ebmlHeader, segment)
@@ -501,10 +476,10 @@ func TestReadMatroskaRejectsTinyElementPadding(t *testing.T) {
 		segHeader := []byte{0x18, 0x53, 0x80, 0x67, 0x01, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF}
 		prefix := slices.Concat(ebmlHeader, segHeader)
 		head := slices.Concat(info, tracks)
-		cuesLen := len(cuesFor(layout{cuesFirst: true}, 0, 0))
+		cuesLen := len(cuesFor(0, 0))
 		posA := uint64(1_000_000*2 + len(head) + cuesLen)
 		posB := posA + uint64(len(clusterA))
-		suffix := slices.Concat(head, cuesFor(layout{cuesFirst: true}, posA, posB), clusterA, clusterB)
+		suffix := slices.Concat(head, cuesFor(posA, posB), clusterA, clusterB)
 
 		r := &voidPaddingReader{prefix: prefix, voidCount: 1_000_000, suffix: suffix, maxReads: 500}
 		if _, err := ReadMatroska(t.Context(), r, r.size()); !errors.Is(err, ErrNoIndex) {

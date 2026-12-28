@@ -160,6 +160,9 @@
 # whose path column has an index uses it under a generic plan.
 ./internal/metadata TestArtworkReferenceChecksUsePathIndexesDB
 
+# A generic plan can still look up an ID after cleanup retires the full log indexes.
+./internal/opslog TestListUsesPartialIndexesWithGenericPlansDB
+
 ./internal/trickplay TestStaleReconcileCannotDowngradeConcurrentUpgradeDB
 
 ./internal/scanner TestChapterLockSessionsRespectPoolBudgetDB
@@ -209,11 +212,24 @@
 ./internal/metadata TestScanCostNoopRescanDB
 # The scan-cost write counter sees writes inside CTEs and triggers, and
 # setup writes do not leak into a measured interval.
+
+# Live TV query budgets.
+./internal/tv TestDenseGuidePageStopsAtCellBudgetDB
+./internal/tv TestHomeRowsAreKnownToExistCheaplyDB
+./internal/tv TestRestrictedReadsCostWhatEveryoneReadsCostDB
 ./internal/historyimport TestMatchAllEpisodeReadBudget
+
+# Favorites and watchlist cards: a page's episodes check their series' access
+# in one statement.
+./internal/api/handlers TestEpisodeCardsCheckSeriesAccessOnceDB
 
 # Playback progress: every player reports every few seconds, so one report has a
 # fixed number of statements and re-reads the attempt only when it raced.
 ./internal/api/handlers TestPlaybackProgressStatementBudgetDB
+
+# Playback history of one series: an open page repeats every 15 seconds, so it
+# reads a page of the episodes played last and not every play on the server.
+./internal/api/handlers TestAdminPlaybackHistorySeriesPageBudgetDB
 
 # A watched import skips the history a provider returned before: a few
 # statements whatever its length, no kept watch written again, and the check
@@ -229,3 +245,7 @@
 # the planner can choose an index for, not as a subplan of the OR, and the split
 # count equals the whole OR's for every viewer and item limit.
 ./internal/catalog TestSplitCountsMatchTheWholeOrDB
+./internal/catalog TestOnlyRareMatchesAreListedDB
+
+# Joining an active scan does not read older attempts at the same scope.
+./internal/scanqueue TestCoalesceReadsOnlyActiveScopeDB

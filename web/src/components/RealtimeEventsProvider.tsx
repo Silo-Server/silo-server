@@ -50,6 +50,7 @@ import {
 import {
   createCatalogInvalidationScheduler,
   invalidateAccessDependentState,
+  resetWatchCompanionText,
   invalidateCatalogState,
   rereadSeasonStates,
   userStateChangeAffectsSectionMembership,
@@ -457,7 +458,11 @@ function applyScanUpdate(queryClient: QueryClient, scan: ScanRun, eventName: str
     eventName === "scan.failed" ||
     eventName === "scan.cancelled"
   ) {
-    void queryClient.invalidateQueries({ queryKey: adminKeys.libraries() });
+    // Invalidation alone joins an unfinished first read, which can still
+    // answer with the unlinked files from before the scan.
+    void queryClient
+      .cancelQueries({ queryKey: adminKeys.unlinkedEpisodeFiles() })
+      .then(() => queryClient.invalidateQueries({ queryKey: adminKeys.libraries() }));
     void queryClient.invalidateQueries({ queryKey: adminKeys.libraryMatchQueueStatuses() });
   }
 }
@@ -670,6 +675,8 @@ export function RealtimeEventsProvider({ children }: { children: ReactNode }) {
   // A focus read can land before a connection comes back. It cannot see a
   // stop later in that gap, so only the subscription clears this obligation.
   const watchStateMissedFramesRef = useRef(false);
+  // The authority of the last socket that opened: another one for it follows a gap.
+  const openedScopeRef = useRef<ProfileRequestContextSnapshot | null>(null);
   const [hiddenGraceExpired, setHiddenGraceExpired] = useState(false);
   // Bumping these replaces the socket, or runs a catch-up while the page is visible.
   const [socketGeneration, setSocketGeneration] = useState(0);
@@ -1322,6 +1329,15 @@ export function RealtimeEventsProvider({ children }: { children: ReactNode }) {
         }
         // An access change already discarded the old rows and started a read.
         // Let that first read finish. Other reconnects can have missed a change.
+        const openedBefore = openedScopeRef.current;
+        openedScopeRef.current = authority;
+        if (
+          openedBefore &&
+          isEventsAuthorityActive(openedBefore) &&
+          !reconnectingAfterAccessChange
+        ) {
+          resetWatchCompanionText(queryClient);
+        }
         void queryClient.resetQueries({
           queryKey: recKeys.discover(),
           predicate: (query) =>

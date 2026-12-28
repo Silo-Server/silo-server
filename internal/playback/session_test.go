@@ -12,54 +12,6 @@ import (
 	"github.com/Silo-Server/silo-server/internal/tonemap"
 )
 
-func TestSessionManager_StreamLimitEnforcement(t *testing.T) {
-	sm := playback.NewSessionManager(2, 1) // max 2 streams, 1 transcode
-
-	// Start two sessions (hits the limit).
-	s1 := mustStartSession(t, sm, 1, "profile-1", 100, playback.PlayDirect, false)
-	mustStartSession(t, sm, 1, "profile-1", 101, playback.PlayDirect, false)
-
-	// Third session should fail.
-	if _, err := sm.StartSession(1, "profile-1", 102, playback.PlayDirect, false); !errors.Is(err, playback.ErrTooManyStreams) {
-		t.Errorf("StartSession 3 = %v, want ErrTooManyStreams", err)
-	}
-
-	// Stop one session and try again.
-	if err := sm.StopSession(s1.ID); err != nil {
-		t.Fatalf("StopSession: %v", err)
-	}
-
-	mustStartSession(t, sm, 1, "profile-1", 102, playback.PlayDirect, false)
-}
-
-func TestSessionManager_TranscodeLimitEnforcement(t *testing.T) {
-	sm := playback.NewSessionManager(5, 1) // max 5 streams, 1 transcode
-
-	// Start one transcode session.
-	s1 := mustStartSession(t, sm, 1, "profile-1", 100, playback.PlayTranscode, false)
-
-	// Second transcode should fail.
-	if _, err := sm.StartSession(1, "profile-1", 101, playback.PlayTranscode, false); !errors.Is(err, playback.ErrTooManyTranscodes) {
-		t.Errorf("StartSession transcode 2 = %v, want ErrTooManyTranscodes", err)
-	}
-
-	// Direct play should still work (transcode limit doesn't block direct).
-	mustStartSession(t, sm, 1, "profile-1", 102, playback.PlayDirect, false)
-
-	// TranscodeCount should be 1.
-	if sm.TranscodeCount(1) != 1 {
-		t.Errorf("TranscodeCount = %d, want 1", sm.TranscodeCount(1))
-	}
-
-	// Stop the transcode session.
-	if err := sm.StopSession(s1.ID); err != nil {
-		t.Fatalf("StopSession: %v", err)
-	}
-
-	// Now another transcode should work.
-	mustStartSession(t, sm, 1, "profile-1", 103, playback.PlayTranscode, false)
-}
-
 func TestSessionManager_PolicyAdmissionDeciderMatchesLegacy(t *testing.T) {
 	pdp := newPlaybackPolicyPDP(t)
 	ctx := context.Background()

@@ -67,6 +67,10 @@ type Runner struct {
 	label  string
 	logger *slog.Logger
 
+	// background is held by the one background job that may wait for, or hold,
+	// a slot of sem.
+	background chan struct{}
+
 	mu      sync.Mutex
 	cancels map[int64]context.CancelFunc
 	wg      sync.WaitGroup
@@ -92,6 +96,8 @@ func New(appCtx context.Context, sem chan struct{}, store Store, label string, l
 		label:   label,
 		logger:  logger,
 		cancels: make(map[int64]context.CancelFunc),
+
+		background: make(chan struct{}, 1),
 	}
 }
 
@@ -145,6 +151,17 @@ func (r *Runner) reapStaleJobs() {
 // receive a context derived from the application context that is cancelled by
 // Cancel(id) or server shutdown.
 func (r *Runner) Dispatch(id int64, run func(ctx context.Context), onAbort func(ctx context.Context)) {
+	r.dispatch(id, false, run, onAbort)
+}
+
+// DispatchBackground is Dispatch for a job nobody is waiting for. The runner's
+// background jobs queue for a slot one at a time, so however many there are, a
+// job someone asked for waits behind one of them at most.
+func (r *Runner) DispatchBackground(id int64, run func(ctx context.Context), onAbort func(ctx context.Context)) {
+	r.dispatch(id, true, run, onAbort)
+}
+
+func (r *Runner) dispatch(id int64, background bool, run func(ctx context.Context), onAbort func(ctx context.Context)) {
 	queuedAt := time.Now()
 	runCtx, cancel := context.WithCancel(r.baseCtx)
 	r.mu.Lock()
@@ -169,6 +186,14 @@ func (r *Runner) Dispatch(id int64, run func(ctx context.Context), onAbort func(
 		defer close(stopHeartbeat)
 		go r.heartbeatLoop(runCtx, id, stopHeartbeat, cancel)
 
+		if background {
+			select {
+			case r.background <- struct{}{}:
+				defer func() { <-r.background }()
+			case <-runCtx.Done():
+				// The wait for a slot below ends the same way.
+			}
+		}
 		select {
 		case r.sem <- struct{}{}:
 		case <-runCtx.Done():

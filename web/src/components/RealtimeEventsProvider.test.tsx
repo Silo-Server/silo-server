@@ -23,6 +23,7 @@ import {
   mediaSurfaceKeys,
   requestKeys,
   sectionKeys,
+  watchCompanionKeys,
 } from "@/hooks/queries/keys";
 import {
   ADMIN_STATS_REFRESH_GAP_MS,
@@ -485,6 +486,40 @@ describe("RealtimeEventsProvider", () => {
     expect(reads).toHaveLength(4);
   });
 
+  // A scan can finish during the first read of the unlinked files list. That
+  // answer predates the scan and must not become the count on the page.
+  it.each(["before", "after"])(
+    "reads the unlinked files again when a scan finishes %s the first answer",
+    async (order) => {
+      const queryClient = new QueryClient();
+      const queryKey = [...adminKeys.unlinkedEpisodeFiles(), ""];
+      let finishFirstRead!: (total: number) => void;
+      const firstRead = new Promise<number>((resolve) => (finishFirstRead = resolve));
+      const read = vi.fn(async () => 1).mockImplementationOnce(() => firstRead);
+      await renderProvider(queryClient, <Observe queryKey={queryKey} queryFn={read} />);
+      const steps = [
+        () =>
+          FakeWebSocket.instances[0]!.emitMessage({
+            type: "event",
+            channel: "scans",
+            event: "scan.completed",
+            data: { id: "scan-1", status: "completed" },
+          }),
+        () => finishFirstRead(0),
+      ];
+      if (order === "after") steps.reverse();
+      for (const step of steps) {
+        await act(async () => {
+          step();
+          await vi.advanceTimersByTimeAsync(0);
+        });
+      }
+
+      expect(queryClient.getQueryData(queryKey)).toBe(1);
+      expect(read).toHaveBeenCalledTimes(2);
+    },
+  );
+
   it("drops a closed player's cached watch detail when progress changes elsewhere", async () => {
     const queryClient = new QueryClient();
     const watchKey = itemKeys.watchDetail("movie-1");
@@ -781,6 +816,52 @@ describe("RealtimeEventsProvider", () => {
         vi.advanceTimersByTime(0);
       });
       expect(FakeWebSocket.instances).toHaveLength(2);
+    });
+
+    // Recaps and subtitle lines quote episodes. An access change made during a gap is never
+    // sent again, so the reconnect drops the loaded text too; the capability stays, and with it
+    // an open panel.
+    it("drops the Watch Companion's loaded text on an access change and after a gap", async () => {
+      const client = new QueryClient();
+      const reads = [
+        [...watchCompanionKeys.reads(), "episode-2"],
+        [...watchCompanionKeys.earlier(), "episode-2", 7],
+        [...watchCompanionKeys.justSaid(), "episode-2", 7],
+      ];
+      const capability = [...watchCompanionKeys.all, "capability"];
+      const load = () => reads.forEach((key) => client.setQueryData(key, "text"));
+      const texts = () => reads.map((key) => client.getQueryData(key));
+      const kept = ["text", "text", "text"];
+      const dropped = [undefined, undefined, undefined];
+      const reconnect = async (socket: number) => {
+        await act(async () => {
+          vi.advanceTimersByTime(1_000);
+        });
+        await act(async () => FakeWebSocket.instances[socket]!.onopen?.());
+      };
+      client.setQueryData(capability, "available");
+      load();
+      await renderProvider(client);
+
+      await act(async () => FakeWebSocket.instances[0]!.onopen?.());
+      expect(texts(), "after the first connect").toEqual(kept);
+
+      await act(async () => FakeWebSocket.instances[0]!.emitClose());
+      await reconnect(1);
+      expect(texts(), "after a gap").toEqual(dropped);
+
+      load();
+      await act(async () => {
+        FakeWebSocket.instances[1]!.emitMessage({ type: "hello" });
+        FakeWebSocket.instances[1]!.emitMessage({ type: "access_changed" });
+        FakeWebSocket.instances[1]!.emitClose(EVENTS_ACCESS_CHANGED_CLOSE_CODE);
+      });
+      expect(texts(), "after an access change").toEqual(dropped);
+
+      load();
+      await reconnect(2);
+      expect(texts(), "after the access change's own reconnect").toEqual(kept);
+      expect(client.getQueryData(capability), "the capability").toBe("available");
     });
 
     it.each([

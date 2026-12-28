@@ -61,6 +61,24 @@ func isForeignText(text, language, requested string) bool {
 	return strings.TrimSpace(text) != "" && language != "" && requested != "" && language != requested
 }
 
+// storedTextLanguage is the language column stored next to text in a row whose
+// own language is rowLanguage: empty unless the text is in another one.
+func storedTextLanguage(text, language, rowLanguage string) string {
+	// Bokmål text is a Norwegian library's own (titleLanguage).
+	textBase, _ := titleLanguage(language)
+	rowBase, _ := titleLanguage(rowLanguage)
+	if textBase == rowBase || !isForeignText(text, language, rowLanguage) {
+		return ""
+	}
+	return baseMetadataLanguage(language)
+}
+
+// labelItemText settles the item's text languages for the row's language.
+func labelItemText(item *models.MediaItem) {
+	item.OverviewLanguage = storedTextLanguage(item.Overview, item.OverviewLanguage, item.DefaultMetadataLanguage)
+	item.TaglineLanguage = storedTextLanguage(item.Tagline, item.TaglineLanguage, item.DefaultMetadataLanguage)
+}
+
 // itemTitleMissing reports whether the item has no title in requested: none,
 // a provider's fallback title, or one marked as another language.
 func itemTitleMissing(item *MetadataResult, requested string) bool {
@@ -762,7 +780,9 @@ func (f *fallbackText) fillOtherLanguageRow(text, found, stored childBaseText, s
 		if *found.title == "" && stored.hasTitle() {
 			*found.title = *stored.title
 		}
-		*found.overview = cmp.Or(*found.overview, *stored.overview)
+		if !isForeignText(*stored.overview, stored.overviewLanguage, f.language) {
+			*found.overview = cmp.Or(*found.overview, *stored.overview)
+		}
 	}
 	if !answered && *found.title != "" && !text.hasTitle() {
 		// A stand-in is no title next to the fallback language's.

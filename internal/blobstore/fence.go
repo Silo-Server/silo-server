@@ -13,7 +13,8 @@ import (
 const mutationFenceWeight int64 = 1 << 30
 
 // MutationFencer waits for active mutations and prevents new ones until the
-// returned release function is called. Reads remain available during a move.
+// returned release function is called. Reads remain available during a move,
+// except Matches, which lets a caller skip a write.
 type MutationFencer interface {
 	BeginMutationFence(context.Context) (func(), error)
 }
@@ -101,9 +102,15 @@ func (s *fencedStore) DeletePrefix(ctx context.Context, prefix string) (int, err
 	return s.Store.DeletePrefix(ctx, prefix)
 }
 
-// Matches only reads, so it passes through an active fence. Forwarding it keeps
-// the image cache's immutable-object reuse check working on a fenced store.
+// Matches waits for the fence like the write it stands in for: a caller that
+// finds the object stored publishes it without writing, and during a move that
+// object may not be among the ones copied. Forwarding it keeps the image
+// cache's immutable-object reuse check working on a fenced store.
 func (s *fencedStore) Matches(ctx context.Context, key string, data []byte) (bool, error) {
+	if err := s.mutations.Acquire(ctx, 1); err != nil {
+		return false, err
+	}
+	defer s.mutations.Release(1)
 	if matcher, ok := s.Store.(interface {
 		Matches(context.Context, string, []byte) (bool, error)
 	}); ok {

@@ -3,6 +3,8 @@ package jellycompat
 import (
 	"context"
 	"net/url"
+
+	"github.com/Silo-Server/silo-server/internal/catalog"
 )
 
 // mockUserDataService is a counting fake that satisfies UserDataService.
@@ -102,6 +104,10 @@ func (s *stubContentService) GetItemDetail(_ context.Context, _ *Session, conten
 		d.ContentID = contentID
 	}
 	return &d, nil
+}
+
+func (s *stubContentService) GetItemVersions(context.Context, *Session, string) ([]catalog.FileVersion, error) {
+	return append([]catalog.FileVersion(nil), s.detail.Versions...), nil
 }
 
 func (s *stubContentService) GetItemDetailsByIDs(ctx context.Context, session *Session, contentIDs []string, libraryID *int, _ detailBatchOptions) (map[string]*upstreamItemDetail, error) {

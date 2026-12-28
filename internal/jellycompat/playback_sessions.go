@@ -6,6 +6,7 @@ import (
 	"errors"
 	"slices"
 	"sort"
+	"strings"
 	"sync"
 	"time"
 
@@ -873,8 +874,14 @@ func sameStreamPath(session *PlaybackSession, clientIP, clientPeer string) bool 
 	if session.ClientPeer == clientPeer {
 		return true
 	}
-	negotiatedViaProxy := session.ClientPeer != "" && session.ClientPeer != session.ClientIP
-	return negotiatedViaProxy && clientPeer != "" && clientPeer != clientIP
+	return viaProxy(session.ClientPeer, session.ClientIP) && viaProxy(clientPeer, clientIP)
+}
+
+// viaProxy reports whether peer forwarded for clientIP. A link-local peer
+// keeps its interface name ("fe80::1%eth0"), which clientIP never has.
+func viaProxy(peer, clientIP string) bool {
+	host, _, _ := strings.Cut(peer, "%")
+	return host != "" && host != clientIP
 }
 
 // streamGrantMatches reports whether a session grants a credential-less static

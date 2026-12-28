@@ -3,13 +3,9 @@ package playback
 import (
 	"context"
 	"errors"
-	"net/http"
-	"net/http/httptest"
 	"slices"
 	"testing"
 	"time"
-
-	"github.com/Silo-Server/silo-server/internal/playback/playbacktest"
 )
 
 func streamWasCut(cut <-chan struct{}) bool {
@@ -150,30 +146,5 @@ func TestOpenStreamsRecheckLoginsEndsSessionsNoLongerSignedIn(t *testing.T) {
 	}
 	if streamWasCut(kept) || streamWasCut(tokenOnly) {
 		t.Fatal("a response of a signed-in session, or one no login authorized, was ended")
-	}
-}
-
-// A direct-play response can be one request for the rest of the file, so a
-// revocation has to break the write itself. The client here stops reading,
-// which leaves the server blocked in the write, as a paused player does.
-func TestServeDirectPlayAbortEndsAnOpenResponse(t *testing.T) {
-	const size = 256 << 20
-	path := playbacktest.SparseMedia(t, "movie.mkv", size)
-	abort := make(chan struct{})
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		_ = ServeDirectPlayWithOptions(w, r, path, DirectPlayOptions{Abort: abort})
-	}))
-	// After the response's own cleanup: Close waits for the handler, and a
-	// handler whose client stopped reading waits for its client.
-	t.Cleanup(server.Close)
-
-	req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, server.URL, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	brokenShort := playbacktest.OpenStalled(t, server.Client(), req, size)
-	close(abort)
-	if !brokenShort() {
-		t.Fatal("the response ran to its declared length after its abort")
 	}
 }

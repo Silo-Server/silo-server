@@ -211,3 +211,54 @@ func TestLockedAndLocalValuesHoldTheBaseRow(t *testing.T) {
 		})
 	}
 }
+
+// Fallback text belongs to neither the language a row leaves nor the one it
+// moves to: it is not saved as the old language's, and it stays, still marked,
+// until the new language has a description.
+func TestFallbackDescriptionOnARowChangingLanguage(t *testing.T) {
+	const seriesID = "series-fallback-changing"
+	service, itemRepo, _, episodeRepo := newSeasonEpisodeServiceForTest(seriesID)
+	localizations := newFakeEpisodeLocalizationRepo()
+	service.episodeLocalizationRepo = localizations
+	for _, tc := range []struct{ language, title, overview, overviewLanguage, want, wantLanguage string }{
+		{"sk", "Búrka", "The harbor closes.", "en", "The harbor closes.", "en"},
+		{"fr", "La tempête", "", "", "The harbor closes.", "en"},
+		{"fr", "La tempête", "Le port ferme.", "", "Le port ferme.", ""},
+		// Bokmål text is a Norwegian library's own.
+		{"no", "Stormen", "Havnen stenger.", "nb", "Havnen stenger.", ""},
+	} {
+		if _, err := service.persistSeasonsAndEpisodes(t.Context(), itemRepo.items[seriesID], nil, tc.language, tc.language, nil,
+			[]EpisodeResult{{SeasonNumber: 3, EpisodeNumber: 3, Title: tc.title, Overview: tc.overview, OverviewLanguage: tc.overviewLanguage}}, MergeReplaceUnlocked); err != nil {
+			t.Fatal(err)
+		}
+		episode := episodeRepo.episodes[episodeKey(seriesID, 3, 3)]
+		if episode.Overview != tc.want || episode.OverviewLanguage != tc.wantLanguage {
+			t.Errorf("%s: overview = %q in %q, want %q in %q", tc.language, episode.Overview, episode.OverviewLanguage, tc.want, tc.wantLanguage)
+		}
+		if saved, _ := localizations.Get(t.Context(), episode.ContentID, "sk"); saved != nil && saved.Overview != "" {
+			t.Errorf("Slovak row = %+v, want no English description", saved)
+		}
+	}
+}
+
+// A new row a library in another language writes first takes that library's
+// language, so a description marked as the series' own language stays marked.
+func TestNewRowInTheLibrarysLanguageMarksOtherText(t *testing.T) {
+	const seriesID = "series-lent-marked"
+	service, itemRepo, seasonRepo, episodeRepo := newSeasonEpisodeServiceForTest(seriesID)
+	libraries := newFakeLibraryRepo()
+	libraries.setMetadataLanguages(seriesID, []string{"de"}, nil)
+	service.libraryRepo = libraries
+	if _, err := service.persistSeasonsAndEpisodes(t.Context(), itemRepo.items[seriesID], nil, "en", "de",
+		[]SeasonResult{{SeasonNumber: 2, Title: "Die Rückkehr", Overview: "The harbor closes.", OverviewLanguage: "en"}},
+		[]EpisodeResult{{SeasonNumber: 2, EpisodeNumber: 3, Title: "Der Sturm", Overview: "The harbor closes.", OverviewLanguage: "en"}}, MergeFillEmpty); err != nil {
+		t.Fatal(err)
+	}
+	season, episode := seasonRepo.seasons[seasonKey(seriesID, 2)], episodeRepo.episodes[episodeKey(seriesID, 2, 3)]
+	if season.DefaultMetadataLanguage != "de" || season.OverviewLanguage != "en" {
+		t.Errorf("season = %q with text in %q, want de with text in en", season.DefaultMetadataLanguage, season.OverviewLanguage)
+	}
+	if episode.DefaultMetadataLanguage != "de" || episode.OverviewLanguage != "en" {
+		t.Errorf("episode = %q with text in %q, want de with text in en", episode.DefaultMetadataLanguage, episode.OverviewLanguage)
+	}
+}

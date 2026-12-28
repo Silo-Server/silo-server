@@ -23,7 +23,7 @@ export function ClampedText({
   title,
   children,
 }: {
-  as?: "p" | "span" | "div" | "h2" | "h3";
+  as?: "p" | "span" | "div" | "h1" | "h2" | "h3";
   kind?: "metadata" | "name";
   text: string;
   className?: string;

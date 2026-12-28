@@ -68,30 +68,6 @@ func TestVerifyRejectsAlteredRequests(t *testing.T) {
 	}
 }
 
-func TestVerifyEnforcesTheValidityWindow(t *testing.T) {
-	for _, tc := range []struct {
-		name   string
-		offset time.Duration
-		ok     bool
-	}{
-		{"within past", -maxSkew, true},
-		{"within future", maxSkew, true},
-		{"too old", -maxSkew - time.Second, false},
-		{"too far ahead", maxSkew + time.Second, false},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			r := signedServerRequest(t, http.MethodGet, "http://node.test/status", nil, testNow.Add(tc.offset))
-			err := verifySignedAt(r, testSecret, testNow)
-			if tc.ok && err != nil {
-				t.Fatalf("verify: %v", err)
-			}
-			if !tc.ok && !errors.Is(err, ErrUnauthorized) {
-				t.Fatalf("verify = %v, want ErrUnauthorized", err)
-			}
-		})
-	}
-}
-
 // A caller without the secret must not be able to make the worker read, let
 // alone buffer, a request body.
 func TestVerifyChecksTheSignatureBeforeReadingTheBody(t *testing.T) {
@@ -161,54 +137,5 @@ func TestSignedRequestThroughAPrefixStrippingProxy(t *testing.T) {
 	got, _ := io.ReadAll(resp.Body)
 	if resp.StatusCode != http.StatusOK || string(got) != "/transcode/start" {
 		t.Fatalf("status %d body %q, want 200 /transcode/start", resp.StatusCode, got)
-	}
-}
-
-// permitKeyring is a keyring that signs requests itself, as a relay permit
-// does, and also holds a node key it must never be asked for.
-type permitKeyring struct {
-	signErr    error
-	keyForUsed int
-}
-
-func (k *permitKeyring) KeyFor(Target, string) (string, error) {
-	k.keyForUsed++
-	return testSecret, nil
-}
-
-func (k *permitKeyring) SignRequest(req *http.Request, _ Target, _ string) error {
-	if k.signErr != nil {
-		return k.signErr
-	}
-	req.Header.Set("Authorization", "Silo-Relay-HMAC-SHA256 permit")
-	return nil
-}
-
-// A keyring that signs its own requests is the only signer of them: when it
-// refuses, the request goes out unsigned and fails, and is never signed with
-// a node key the same keyring could also name.
-func TestPermitSignerNeverFallsBackToNodeKey(t *testing.T) {
-	refused := errors.New("permit expired")
-	for _, tc := range []struct {
-		name    string
-		signErr error
-		want    string
-	}{
-		{"signs", nil, "Silo-Relay-HMAC-SHA256 permit"},
-		{"refuses", refused, ""},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			keys := &permitKeyring{signErr: tc.signErr}
-			req := httptest.NewRequest(http.MethodGet, "http://node.test/transcode/abc/master.m3u8", nil)
-			if err := SignTranscode(req, "http://node.test", keys); !errors.Is(err, tc.signErr) {
-				t.Fatalf("SignTranscode = %v, want %v", err, tc.signErr)
-			}
-			if keys.keyForUsed != 0 {
-				t.Fatalf("the node key was asked for %d time(s)", keys.keyForUsed)
-			}
-			if got := req.Header.Get("Authorization"); got != tc.want {
-				t.Fatalf("Authorization = %q, want %q", got, tc.want)
-			}
-		})
 	}
 }

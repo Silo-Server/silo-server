@@ -60,7 +60,7 @@ func (r *CatalogResolver) LibraryCollectionPage(ctx context.Context, c *models.L
 			// listing does. A sort someone chose reads the catalog dates.
 			def.LibraryIDs = membership.Query.LibraryIDs
 		}
-		predicate, args, err := collectionDefinitionPredicate(
+		predicate, args, err := listedDefinitionPredicate(ctx,
 			r.queryExecutorForScope(membership.Query.MediaScope, nil), membership.Query, stripCatalogUserScope(access))
 		if err != nil {
 			return nil, 0, err
