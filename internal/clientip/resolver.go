@@ -7,6 +7,8 @@ import (
 	"strings"
 	"sync"
 	"unicode"
+
+	"github.com/Silo-Server/silo-server/internal/netaccess"
 )
 
 // Resolver resolves the real client IP from an HTTP request, accounting for
@@ -27,7 +29,8 @@ func NewResolver(trusted []*net.IPNet) *Resolver {
 // The returned value is always normalized via net.ParseIP().String().
 //
 // Forwarding headers name the client only when the transport peer is a
-// trusted proxy.
+// trusted proxy, or the request came through a network access provider
+// (see viaProvider).
 // X-Forwarded-For is read across all of its header lines in order, because
 // some proxies (HAProxy's option forwardfor) add their own line after the
 // client's instead of appending to it. Each entry was written by the hop to
@@ -56,7 +59,7 @@ func (r *Resolver) resolve(req *http.Request) (net.IP, bool) {
 	remoteIP := parseRemoteAddr(req.RemoteAddr)
 
 	// If the connecting IP is not a trusted proxy, ignore forwarding headers.
-	if !r.isTrusted(remoteIP) {
+	if !viaProvider(req) && !r.isTrusted(remoteIP) {
 		return remoteIP, HasForwardingHeaders(req.Header)
 	}
 
@@ -259,8 +262,21 @@ func (r *Resolver) forwardedHost(req *http.Request) string {
 	return host
 }
 
-// peerTrusted reports whether the transport peer of req is a trusted proxy.
+// viaProvider reports whether req carried a network access provider's ingress
+// token, which netaccess.Middleware validated before this package's Middleware.
+// The provider writes the forwarding headers itself, so they count whatever
+// the trusted proxy list holds. The token proves this for one request; the
+// provider's loopback address would not, since any local forwarder shares it.
+func viaProvider(req *http.Request) bool {
+	return !netaccess.PathFromContext(req.Context()).IsDefault()
+}
+
+// peerTrusted reports whether the transport peer of req is a trusted proxy or
+// a network access provider.
 func (r *Resolver) peerTrusted(req *http.Request) bool {
+	if viaProvider(req) {
+		return true
+	}
 	host, _, err := net.SplitHostPort(req.RemoteAddr)
 	if err != nil {
 		host = req.RemoteAddr

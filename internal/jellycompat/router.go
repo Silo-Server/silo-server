@@ -43,11 +43,12 @@ func NewRouter(deps Dependencies) chi.Router {
 	// native listener's does. A handler's panic is answered by the innermost one.
 	r.Use(middleware.Recoverer)
 	r.Use(observeCompatRequest)
-	if deps.ClientIPResolver != nil {
-		r.Use(clientip.Middleware(deps.ClientIPResolver))
-	}
+	// Before client IP resolution, which trusts a provider's forwarding headers.
 	if deps.IngressTokens != nil {
 		r.Use(netaccess.Middleware(deps.IngressTokens))
+	}
+	if deps.ClientIPResolver != nil {
+		r.Use(clientip.Middleware(deps.ClientIPResolver))
 	}
 	// After client IP resolution and ingress-token stripping, before auth, so
 	// failed sign-ins are recorded too. Matches the native base middleware.

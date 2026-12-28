@@ -32,6 +32,9 @@ const forwardedClientUnknownKey contextKey = "forwarded_client_unknown"
 // client cannot forge — rate limiters, abuse controls — has to read
 // PeerFromContext rather than RemoteAddr, since a resolved IP is only as
 // trustworthy as the forwarding headers it came from.
+//
+// A listener that accepts network access providers mounts netaccess.Middleware
+// before this one, so the resolver knows which requests a provider forwarded.
 func Middleware(resolver *Resolver) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
