@@ -16,7 +16,8 @@ import (
 // movie that Movies may hold too. Videos are stored once per item, so the
 // refresh may replace only what its own providers returned, and must keep the
 // kinds Movies allows. The movie starts with a trailer from each of two
-// providers; Kids asks only tmdb and Movies only tvdb.
+// providers; a refresh asks the providers named by the videos it finds, or only
+// tmdb when it finds none.
 func TestRefreshKeepsVideosOtherLibrariesAllowDB(t *testing.T) {
 	const kids, movies = 1, 2
 	pool := chainBuiltinTestPool(t)
@@ -51,6 +52,10 @@ func TestRefreshKeepsVideosOtherLibrariesAllowDB(t *testing.T) {
 		{"another provider has the same video", ModeManualRefresh, trailers, trailers, true, false, sameVideo, nil, []string{"other"}},
 		{"the first provider then drops the shared video", ModeManualRefresh, trailers, trailers, true, false, sameVideo,
 			[]RemoteVideo{video("tvdb", "next", models.ExtraKindTrailer)}, []string{"copy", "next"}},
+		{"two providers list the same video, one has nothing else", ModeManualRefresh, trailers, trailers, true, false,
+			[]RemoteVideo{video("tmdb", "new", models.ExtraKindTrailer), {Provider: "tvdb", ProviderKey: "copy", Kind: models.ExtraKindTrailer, Site: "youtube", SiteKey: "new"}}, nil, []string{"new"}},
+		{"two providers list the same video, then one drops it", ModeManualRefresh, trailers, trailers, true, false,
+			append([]RemoteVideo{other}, sameVideo...), []RemoteVideo{video("tvdb", "next", models.ExtraKindTrailer)}, []string{"next", "copy"}},
 		{"kind no library allows any more", ModeManualRefresh, clips, clips, true, false, clip, nil, []string{"clip"}},
 		{"videos off in every library", ModeManualRefresh, nil, nil, true, false, nil, nil, nil},
 		{"locked videos", ModeManualRefresh, clips, trailers, true, true, clip, nil, []string{"other", "old"}},
@@ -93,14 +98,21 @@ func TestRefreshKeepsVideosOtherLibrariesAllowDB(t *testing.T) {
 
 			refresh := func(library int, mode RefreshMode, found []RemoteVideo) {
 				t.Helper()
-				provider := &capturingMetadataProvider{response: &MetadataResult{
-					HasMetadata: true, Title: "Title", Year: 2006,
-					ProviderIDs: map[string]string{"tmdb": "100"}, Videos: found,
-				}}
+				slugs := videoProviders(found)
+				if len(slugs) == 0 {
+					slugs = []string{"tmdb"}
+				}
+				var chain []Provider
+				for _, slug := range slugs {
+					chain = append(chain, &searchMetadataProvider{slug: slug, metadataResult: &MetadataResult{
+						HasMetadata: true, Title: "Title", Year: 2006, ProviderIDs: map[string]string{"tmdb": "100"},
+						Videos: slices.DeleteFunc(slices.Clone(found), func(v RemoteVideo) bool { return v.Provider != slug }),
+					}})
+				}
 				if _, err := h.service.ProcessWithProviders(ctx, ProcessRequest{
 					ContentID: contentID, FolderID: strconv.Itoa(library), Language: "en", Mode: mode,
 					ProviderIDs: map[string]string{"tmdb": "100"},
-				}, []Provider{provider}); err != nil {
+				}, chain); err != nil {
 					t.Fatalf("ProcessWithProviders: %v", err)
 				}
 			}

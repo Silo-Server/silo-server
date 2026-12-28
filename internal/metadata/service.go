@@ -4868,8 +4868,9 @@ const (
 	// TrailerRefreshStatusCooldown means the item was refreshed within the
 	// cooldown window; NextAllowedAt says when the next request may win.
 	TrailerRefreshStatusCooldown = "cooldown"
-	// TrailerRefreshStatusDisabled means every library containing the item has
-	// remote videos turned off, so a refresh could not produce trailers.
+	// TrailerRefreshStatusDisabled means every library that contains the item
+	// and that the viewer can open has remote videos turned off, or the item's
+	// videos are locked, so a refresh could not show them new trailers.
 	TrailerRefreshStatusDisabled = "disabled"
 )
 
