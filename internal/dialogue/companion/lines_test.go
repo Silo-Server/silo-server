@@ -5,6 +5,7 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/dialogue"
 	"github.com/Silo-Server/silo-server/internal/models"
 )
@@ -46,6 +47,7 @@ func TestReadChoosesTheLanguage(t *testing.T) {
 		name         string
 		asked        string
 		profile      string
+		original     string
 		offered      []string
 		byLanguage   map[string]dialogue.FileStatus
 		wantStatus   dialogue.FileStatus
@@ -94,9 +96,29 @@ func TestReadChoosesTheLanguage(t *testing.T) {
 			wantStatus: dialogue.FileReady, wantLanguage: "en", wantFallback: true, wantAsked: []string{"en"},
 		},
 		{
-			name: "no language asked or set reads the file's first language when it has no English", offered: []string{"fr", "de"},
-			byLanguage: map[string]dialogue.FileStatus{"de": dialogue.FileReady, "fr": dialogue.FileReady},
-			wantStatus: dialogue.FileReady, wantLanguage: "de", wantFallback: true, wantAsked: []string{"de"},
+			name: "without English text, the title's original language", original: "ja", offered: []string{"ar", "es", "ja"},
+			byLanguage: map[string]dialogue.FileStatus{"ja": dialogue.FileReady},
+			wantStatus: dialogue.FileReady, wantLanguage: "ja", wantFallback: true, wantAsked: []string{"ja"},
+		},
+		{
+			name: "without English text, the original language in another script", original: "zh", offered: []string{"ar", "es", "zh-Hant"},
+			byLanguage: map[string]dialogue.FileStatus{"zh-Hant": dialogue.FileReady},
+			wantStatus: dialogue.FileReady, wantLanguage: "zh-Hant", wantFallback: true, wantAsked: []string{"zh-Hant"},
+		},
+		{
+			name: "without English text, a Cantonese film's written Chinese", original: "yue", offered: []string{"es", "zh"},
+			byLanguage: map[string]dialogue.FileStatus{"zh": dialogue.FileReady},
+			wantStatus: dialogue.FileReady, wantLanguage: "zh", wantFallback: true, wantAsked: []string{"zh"},
+		},
+		{
+			name: "without English text, one that translates well when the original has no text", original: "en", offered: []string{"ar", "bg", "de", "es-419"},
+			byLanguage: map[string]dialogue.FileStatus{"es": dialogue.FileReady},
+			wantStatus: dialogue.FileReady, wantLanguage: "es", wantFallback: true, wantAsked: []string{"es"},
+		},
+		{
+			name: "without English text, the first language when none of those is there", offered: []string{"th", "ko"},
+			byLanguage: map[string]dialogue.FileStatus{"ko": dialogue.FileReady},
+			wantStatus: dialogue.FileReady, wantLanguage: "ko", wantFallback: true, wantAsked: []string{"ko"},
 		},
 		{
 			name: "the file's language answers after the asked and profile languages have none", asked: "fr", profile: "es", offered: []string{"en"},
@@ -110,7 +132,7 @@ func TestReadChoosesTheLanguage(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			f := &fakeTranscripts{byLanguage: tc.byLanguage}
-			got, err := NewLines(f, fakeLanguages(tc.offered)).Read(t.Context(), &models.MediaFile{ID: 1}, tc.asked, tc.profile, 0)
+			got, err := NewLines(f, fakeLanguages(tc.offered)).Read(t.Context(), catalog.DialogueFile{File: &models.MediaFile{ID: 1}, OriginalLanguage: tc.original}, tc.asked, tc.profile, 0)
 			if err != nil {
 				t.Fatal(err)
 			}

@@ -185,6 +185,28 @@ describe("the Ask tab", () => {
     expect(screen.queryByRole("tab", ASK_TAB), "Ask tab after the section read failed").toBeNull();
   });
 
+  it("shows once the panel is opened again after a read that failed", async () => {
+    let down = true;
+    serve({
+      ask: true,
+      read: () => {
+        if (down) throw new Error("read failed");
+        return closedRead;
+      },
+    });
+    const user = userEvent.setup();
+    const { client } = renderCompanion();
+    await user.click(await screen.findByRole("button", OPEN_BUTTON));
+    await waitFor(() => expect(calls(READ).length).toBeGreaterThan(0));
+    await waitFor(() => expect(client.isFetching()).toBe(0));
+
+    down = false;
+    await user.click(screen.getByRole("button", { name: "Close" }));
+    await user.click(screen.getByRole("button", OPEN_BUTTON));
+
+    expect(await screen.findByRole("tab", ASK_TAB)).toBeInTheDocument();
+  });
+
   it("does not show when the server does not offer Ask", async () => {
     serve({ ask: false });
     const user = userEvent.setup();

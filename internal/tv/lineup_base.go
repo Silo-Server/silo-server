@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"slices"
 	"sync"
 	"sync/atomic"
@@ -331,6 +332,16 @@ func buildView(v viewer, base *lineupBase, rated map[string]string) lineup {
 	}
 	slices.Sort(l.favorites)
 	l.revision = l.computeRevision()
+	l.told = l.hideable
+	if v.reach != nil {
+		l.told = maps.Clone(l.hideable)
+		for id := range v.reach.collections {
+			if slices.ContainsFunc(base.members[id], l.sees) {
+				l.told[id] = struct{}{}
+			}
+		}
+		l.setBytes += setBytes(l.told)
+	}
 	// Reach only decides the visible places above. The maps can contain
 	// hundreds of long group labels; a view needs only their fingerprint.
 	l.viewer.reach = nil
@@ -528,11 +539,6 @@ func (l lineup) computeRevision() string {
 		_, favorite := v.favorites[id]
 		_, _ = h.Write(l.base.digests[place][:]) // a hash's Write never fails
 		h.bool(favorite, l.lists(place), granted)
-	}
-	// A profile that may not use TV is told when that changes, even at no
-	// channel seen either way; an allowed one's revision is as it was.
-	if !l.allowed() {
-		h.bytes([]byte("not allowed"))
 	}
 	return hex.EncodeToString(h.Sum(nil)[:16])
 }

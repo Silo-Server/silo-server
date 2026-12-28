@@ -11,7 +11,11 @@ import (
 )
 
 var (
-	plexEditionTagRe      = regexp.MustCompile(`(?i)\{edition-([^}]+)\}`)
+	// Plex writes {edition-Name}. Square brackets and parentheses are accepted
+	// too, as they are for provider ID tags. Those two may hold inner pairs one
+	// level deep, as in (edition-Fan Edit (v2)), so an unclosed tag cannot take
+	// the bracket of the next one.
+	editionTagRe          = regexp.MustCompile(`(?i)\{edition-([^}]+)\}|\[edition-((?:[^\[\]]|\[[^\[\]]*\])+)\]|\(edition-((?:[^()]|\([^()]*\))+)\)`)
 	presentationPartRe    = regexp.MustCompile(`(?i)(?:^|[.\-_\s])(cd|disc|part|pt)(?:\s*|[._-]?)(\d{1,2})(?:$|[.\-_\s])`)
 	variantReleaseGroupRe = regexp.MustCompile(`(?i)(?:^|[.\s_-])(?:remux|web[ ._-]?dl|webrip|bluray|bdrip|brrip|hdr|dv|2160p|1080p|720p|x264|x265|h\.?264|h\.?265|hevc|av1|aac|ac3|eac3|dts|truehd|atmos).*-([a-z0-9][a-z0-9-]{1,31})$`)
 	editionApostrophes    = strings.NewReplacer("’", "'", "‘", "'", "ʼ", "'")
@@ -149,7 +153,7 @@ func parseVariantHints(filePath string, libraryType string, libraryRoots ...stri
 	}
 	itemFolder, seasonFolder := editionItemFolder(baseNoExt, editionDirs, seriesLibrary, libraryRoot != "")
 
-	if raw, key := plexEditionTag(baseNoExt); key != "" {
+	if raw, key := parseEditionTag(baseNoExt); key != "" {
 		hints.EditionRaw = raw
 		hints.EditionKey = key
 		hints.EditionSource = "plex_tag_file"
@@ -157,7 +161,7 @@ func parseVariantHints(filePath string, libraryType string, libraryRoots ...stri
 	}
 	if hints.EditionKey == "" {
 		for i := len(editionDirs) - 1; i >= 0; i-- {
-			if raw, key := plexEditionTag(editionDirs[i]); key != "" {
+			if raw, key := parseEditionTag(editionDirs[i]); key != "" {
 				hints.EditionRaw = raw
 				hints.EditionKey = key
 				hints.EditionSource = "plex_tag_folder"
@@ -230,17 +234,28 @@ func parseVariantHints(filePath string, libraryType string, libraryRoots ...stri
 	return hints
 }
 
-// plexEditionTag returns the first {edition-...} tag in name that names an
-// edition, skipping empty ones such as {edition- }.
-func plexEditionTag(name string) (string, string) {
-	if !strings.Contains(name, "{") {
+// parseEditionTag returns the first {edition-...}, [edition-...], or
+// (edition-...) tag in name that names an edition, skipping empty ones such
+// as {edition- }.
+func parseEditionTag(name string) (string, string) {
+	if !mayHaveEditionTag(name) {
 		return "", ""
 	}
-	for _, match := range plexEditionTagRe.FindAllStringSubmatch(name, -1) {
-		raw := strings.TrimSpace(match[1])
-		if key := normalizeEditionKey(raw); key != "" {
-			return raw, key
+	for _, match := range editionTagRe.FindAllStringSubmatch(name, -1) {
+		// Only the group for the matched bracket style is set.
+		raw := strings.TrimSpace(match[1] + match[2] + match[3])
+		key := normalizeEditionKey(raw)
+		if key == "" {
+			continue
 		}
+		// The edition rules already read well-known names in square brackets
+		// and parentheses. Keep their keys, which saved preferences refer to.
+		if match[1] == "" {
+			if known, knownKey := parseEditionHeuristic(raw, "", 0); normalizeEditionKey(known) == normalizeEditionKey(collapseWhitespace(raw)) {
+				key = knownKey
+			}
+		}
+		return raw, key
 	}
 	return "", ""
 }
@@ -267,8 +282,8 @@ func editionItemFolder(baseNoExt string, dirs []string, seriesLibrary, rootRelat
 func editionHeuristicSurface(baseNoExt string, folderTitle string, folderYear int) string {
 	surface := stripFolderTags(baseNoExt)
 	surface = stripVariantReleaseGroup(surface)
-	if strings.Contains(surface, "{") {
-		surface = plexEditionTagRe.ReplaceAllString(surface, " ")
+	if mayHaveEditionTag(surface) {
+		surface = editionTagRe.ReplaceAllString(surface, " ")
 	}
 	if stem := parseInferMovieStem(surface, folderTitle, folderYear); stem.Title != "" && stem.Year != 0 {
 		surface = stem.Remainder
