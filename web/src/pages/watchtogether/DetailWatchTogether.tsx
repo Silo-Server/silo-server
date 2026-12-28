@@ -81,6 +81,7 @@ export function useSeriesDetailWatchTogether({
       ? {
           content_id: item.play_content_id ?? nextUpEpisode.content_id,
           title: nextUpEpisode.title,
+          episode_number: nextUpEpisode.episode_number,
           subtitle: episodeSubtitle(
             item.episode_labels,
             nextUpEpisode.air_date,

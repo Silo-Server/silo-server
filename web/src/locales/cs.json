@@ -32455,7 +32455,7 @@
   "web.admin.common.libraryEditor.advanced.dialogueAskWithProviderDescription": [
     {
       "type": 0,
-      "value": "Když někdo spustí díl, pozastaví díl nebo film nebo otevře „Catch me up“, Silo odešle text titulků z daného titulu a z předchozích dílů, které shrnuje, spolu s popisy těchto dílů poskytovateli textové AI nastavenému v nastavení Služby AI (aktuálně: "
+      "value": "Umožní v této knihovně shrnutí a odpovědi od AI. Když diváci sledují obsah nebo používají Understory, Silo odešle text titulků, popisy dílů a jejich otázky poskytovateli "
     },
     {
       "type": 1,
@@ -32463,39 +32463,19 @@
     },
     {
       "type": 0,
-      "value": "). Silo z nich napíše shrnutí, přeloží je do jazyka aplikace diváka a uloží je na tento server. Když divák položí otázku v části Zeptat se, Silo odešle stejnému poskytovateli otázku a text titulků až po místo, kde se divák v daném titulu a jeho předchozích dílech nachází. Silo otázku ani odpověď neukládá. Funkce „Just said“ funguje i bez toho."
+      "value": "."
     }
   ],
   "web.admin.common.libraryEditor.advanced.dialogueAskWithProviderUnnamedDescription": [
     {
       "type": 0,
-      "value": "Když někdo spustí díl, pozastaví díl nebo film nebo otevře „Catch me up“, Silo odešle text titulků z daného titulu a z předchozích dílů, které shrnuje, spolu s popisy těchto dílů poskytovateli textové AI nastavenému v nastavení Služby AI. Silo z nich napíše shrnutí, přeloží je do jazyka aplikace diváka a uloží je na tento server. Když divák položí otázku v části Zeptat se, Silo odešle stejnému poskytovateli otázku a text titulků až po místo, kde se divák v daném titulu a jeho předchozích dílech nachází. Silo otázku ani odpověď neukládá. Funkce „Just said“ funguje i bez toho."
+      "value": "Umožní v této knihovně shrnutí a odpovědi od AI. Když diváci sledují obsah nebo používají Understory, Silo odešle text titulků, popisy dílů a jejich otázky poskytovateli textové AI nastavenému v nastavení Služby AI."
     }
   ],
   "web.admin.common.libraryEditor.advanced.dialogueProcessing": [
     {
       "type": 0,
-      "value": "Zpracovávat dialogy"
-    }
-  ],
-  "web.admin.common.libraryEditor.advanced.dialogueProcessingDescription": [
-    {
-      "type": 0,
-      "value": "Když někdo spustí díl, pozastaví díl nebo film nebo otevře Připomenout děj, Silo odešle text titulků z tohoto titulu a z dřívějších dílů, které shrnuje, spolu s popisy těchto dílů poskytovateli textové AI vybranému v nastavení Služby AI (nyní "
-    },
-    {
-      "type": 1,
-      "value": "provider"
-    },
-    {
-      "type": 0,
-      "value": "). Ten napíše shrnutí, přeloží je do jazyka aplikace diváka a Silo je uloží na tomto serveru. Funkce Právě zaznělo funguje i bez této možnosti."
-    }
-  ],
-  "web.admin.common.libraryEditor.advanced.dialogueProcessingDescriptionNoProvider": [
-    {
-      "type": 0,
-      "value": "Když někdo spustí díl, pozastaví díl nebo film nebo otevře Připomenout děj, Silo odešle text titulků z tohoto titulu a z dřívějších dílů, které shrnuje, spolu s popisy těchto dílů poskytovateli textové AI vybranému v nastavení Služby AI. Ten napíše shrnutí, přeloží je do jazyka aplikace diváka a Silo je uloží na tomto serveru. Funkce Právě zaznělo funguje i bez této možnosti."
+      "value": "Understory"
     }
   ],
   "web.admin.common.libraryEditor.advanced.dialogueProcessingNoProviderEnabled": [
@@ -61738,13 +61718,13 @@
   "web.admin.insights.ai.feature.dialogueAsk": [
     {
       "type": 0,
-      "value": "Watch Companion: Zeptat se"
+      "value": "Understory: Zeptat se"
     }
   ],
   "web.admin.insights.ai.feature.dialogueRecap": [
     {
       "type": 0,
-      "value": "Shrnutí Watch Companion"
+      "value": "Understory: shrnutí"
     }
   ],
   "web.admin.insights.ai.feature.embeddings": [
@@ -85599,7 +85579,7 @@
   "web.admin.settings.ai.companionModel.title": [
     {
       "type": 0,
-      "value": "Model pro Watch Companion"
+      "value": "Model pro Understory"
     }
   ],
   "web.admin.settings.ai.embeddingProvider.connect": [
@@ -85690,6 +85670,12 @@
       "value": "Na vyžádání převede existující stopu titulků do jiného jazyka."
     }
   ],
+  "web.admin.settings.ai.features.understory": [
+    {
+      "type": 0,
+      "value": "Understory"
+    }
+  ],
   "web.admin.settings.ai.features.viewerTranslation": [
     {
       "type": 0,
@@ -85723,7 +85709,7 @@
   "web.admin.settings.ai.features.watchCompanionDescription": [
     {
       "type": 0,
-      "value": "Zpřístupní divákům v přehrávači kartu „Právě zaznělo“ s posledními vyslovenými řádky, bez AI. Shrnutí a otázky na kartě „Zeptat se“ navíc vyžadují textový model a zapnutou možnost „Zpracovávat dialogy“ v nastavení každé knihovny."
+      "value": "Zobrazuje shrnutí děje, poslední vyslovené repliky a odpovědi na otázky. AI používá jen v knihovnách, kde je zapnutá i funkce Understory."
     }
   ],
   "web.admin.settings.ai.jobs.embeddings": [
@@ -94650,6 +94636,20 @@
     {
       "type": 0,
       "value": ")."
+    }
+  ],
+  "web.admin.settings.playback.hwAccel.outOfReach": [
+    {
+      "type": 0,
+      "value": "Byla nalezena grafická karta "
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": ", ale Silo ji nemůže použít."
     }
   ],
   "web.admin.settings.playback.hwAccel.software": [
@@ -189854,6 +189854,30 @@
       "value": "Překódování"
     }
   ],
+  "web.player.info.diskBuffer": [
+    {
+      "type": 0,
+      "value": "Vyrovnávací paměť na disku"
+    }
+  ],
+  "web.player.info.diskBufferValue": [
+    {
+      "type": 1,
+      "value": "size"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": " dopředu"
+    }
+  ],
   "web.player.info.droppedFrames": [
     {
       "type": 0,
@@ -206626,6 +206650,24 @@
       "value": "Uloženo pouze v tomto prohlížeči. Ostatní prohlížeče a aplikace si ponechávají vlastní volbu."
     }
   ],
+  "web.settings.playback.browser.diskBufferDescription": [
+    {
+      "type": 0,
+      "value": "Uchovává vyrovnávací paměť videa na disku, takže přetáčení v jejím rozsahu je rychlejší a přehrávání pokračuje, i když se připojení zpomalí nebo přeruší. Po skončení přehrávání se vymaže. U některých souborů se do ní ukládá méně, nebo se nepoužívá vůbec. Platí od dalšího spuštěného videa."
+    }
+  ],
+  "web.settings.playback.browser.diskBufferLabel": [
+    {
+      "type": 0,
+      "value": "Vyrovnávací paměť na disku"
+    }
+  ],
+  "web.settings.playback.browser.diskBufferOff": [
+    {
+      "type": 0,
+      "value": "Vypnuto"
+    }
+  ],
   "web.settings.playback.browser.title": [
     {
       "type": 0,
@@ -212298,10 +212340,126 @@
       "value": "Vytvořte účet správce"
     }
   ],
+  "web.setup.ai.descriptionsDescription": [
+    {
+      "type": 0,
+      "value": "Na stránky titulů přidá tlačítko Přeložit, když popis není v jazyce diváka."
+    }
+  ],
+  "web.setup.ai.finishAnyway": [
+    {
+      "type": 0,
+      "value": "Dokončit bez čekání"
+    }
+  ],
+  "web.setup.ai.lede": [
+    {
+      "type": 0,
+      "value": "Připojte OpenAI, Gemini nebo vlastního poskytovatele, například Ollama, a pak vyberte, k čemu ho bude Silo používat. Tento krok je volitelný; nastavit nebo změnit ho můžete i později v části Správa."
+    }
+  ],
+  "web.setup.ai.modelRequired": [
+    {
+      "type": 0,
+      "value": "Vyberte model."
+    }
+  ],
+  "web.setup.ai.modelsTitle": [
+    {
+      "type": 0,
+      "value": "Používané modely"
+    }
+  ],
+  "web.setup.ai.providerNone": [
+    {
+      "type": 0,
+      "value": "Není připojen žádný poskytovatel. Nastavení můžete dokončit i bez něj."
+    }
+  ],
+  "web.setup.ai.providerTitle": [
+    {
+      "type": 0,
+      "value": "Poskytovatel AI"
+    }
+  ],
+  "web.setup.ai.recommendationsDescription": [
+    {
+      "type": 0,
+      "value": "Navrhuje tituly podle toho, co kdo sleduje; doporučení se připravují přes noc. Poskytovatel dostane název, žánry, obsazení a popis každého titulu, ne informace o tom, kdo co sledoval."
+    }
+  ],
+  "web.setup.ai.removeProvider": [
+    {
+      "type": 0,
+      "value": "Odebrat poskytovatele "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "web.setup.ai.restartNote": [
+    {
+      "type": 0,
+      "value": "Po dokončení nastavení se Silo na několik sekund restartuje. Probíhající prohledávání bude pokračovat."
+    }
+  ],
+  "web.setup.ai.restartingBody": [
+    {
+      "type": 0,
+      "value": "Silo se restartuje, aby použilo vaše nastavení. Nastavení se dokončí, jakmile bude znovu k dispozici."
+    }
+  ],
+  "web.setup.ai.restartingTitle": [
+    {
+      "type": 0,
+      "value": "Použití vašeho nastavení"
+    }
+  ],
+  "web.setup.ai.title": [
+    {
+      "type": 0,
+      "value": "Funkce AI"
+    }
+  ],
+  "web.setup.choices.addressHint": [
+    {
+      "type": 0,
+      "value": "Pro odkazy v pozvánkách, e-mailech a oznámeních. Pokud Silo používáte jen doma, nechte pole prázdné. Tím se Silo nezpřístupní z internetu; to zajišťuje vaše doména nebo reverzní proxy."
+    }
+  ],
+  "web.setup.choices.addressInvalid": [
+    {
+      "type": 0,
+      "value": "Zadejte úplnou adresu, například https://silo.example.com."
+    }
+  ],
+  "web.setup.choices.addressLabel": [
+    {
+      "type": 0,
+      "value": "Webová adresa mimo domov"
+    }
+  ],
+  "web.setup.choices.addressUse": [
+    {
+      "type": 0,
+      "value": "Použít adresu "
+    },
+    {
+      "type": 1,
+      "value": "address"
+    }
+  ],
   "web.setup.choices.finish": [
     {
       "type": 0,
       "value": "Dokončit nastavení"
+    }
+  ],
+  "web.setup.choices.jellyfinDescription": [
+    {
+      "type": 0,
+      "value": "Aplikace pro Jellyfin, jako jsou Infuse a Swiftfin, se mohou přihlásit a přehrávat obsah ze serveru Silo. Ve výchozím stavu zapnuto; vlastní aplikace Silo to nepotřebují."
     }
   ],
   "web.setup.choices.lede": [
@@ -212328,16 +212486,34 @@
       "value": "Přeskakovat úvody a závěrečné titulky"
     }
   ],
+  "web.setup.choices.pushAllow": [
+    {
+      "type": 0,
+      "value": "Povolit"
+    }
+  ],
+  "web.setup.choices.pushDeny": [
+    {
+      "type": 0,
+      "value": "Nepovolovat"
+    }
+  ],
   "web.setup.choices.pushDescription": [
     {
       "type": 0,
-      "value": "Posílá oznámení do aplikací pro iOS a Android přes přenosovou službu Silo."
+      "value": "Aby se oznámení dostala do aplikací pro iOS a Android, posílá Silo požadavek přes přenosovou službu projektu Silo a poté přes Apple nebo Google. Přenosová služba nikdy nedostane názvy titulů, text zpráv ani jména. Obsah si aplikace načte přímo z vašeho serveru."
     }
   ],
-  "web.setup.choices.pushLabel": [
+  "web.setup.choices.pushRequired": [
     {
       "type": 0,
-      "value": "Mobilní oznámení"
+      "value": "Vyberte, zda povolit oznámení na telefonu a tabletu."
+    }
+  ],
+  "web.setup.choices.pushTitle": [
+    {
+      "type": 0,
+      "value": "Povolit oznámení na telefonu a tabletu?"
     }
   ],
   "web.setup.choices.reload": [
@@ -212884,76 +213060,6 @@
       "value": "Přidejte svá média"
     }
   ],
-  "web.setup.media.add": [
-    {
-      "type": 6,
-      "value": "count",
-      "options": {
-        "one": {
-          "value": [
-            {
-              "type": 0,
-              "value": "Přidat "
-            },
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": " knihovnu"
-            }
-          ]
-        },
-        "few": {
-          "value": [
-            {
-              "type": 0,
-              "value": "Přidat "
-            },
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": " knihovny"
-            }
-          ]
-        },
-        "many": {
-          "value": [
-            {
-              "type": 0,
-              "value": "Přidat "
-            },
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": " knihovny"
-            }
-          ]
-        },
-        "other": {
-          "value": [
-            {
-              "type": 0,
-              "value": "Přidat "
-            },
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": " knihoven"
-            }
-          ]
-        }
-      },
-      "offset": 0,
-      "pluralType": "cardinal"
-    }
-  ],
   "web.setup.media.addFailed": [
     {
       "type": 0,
@@ -213162,6 +213268,12 @@
       "value": "path"
     }
   ],
+  "web.setup.playback.about": [
+    {
+      "type": 0,
+      "value": "Většina souborů se přehraje tak, jak je. Když zařízení některý soubor přehrát nedokáže, Silo ho během sledování převede. Grafická karta to výrazně zrychlí."
+    }
+  ],
   "web.setup.playback.allow4kDescription": [
     {
       "type": 0,
@@ -213198,6 +213310,12 @@
       "value": "Zjišťování hardwaru…"
     }
   ],
+  "web.setup.playback.downloadsDescription": [
+    {
+      "type": 0,
+      "value": "Uživatelé si mohou ukládat filmy a seriály ke sledování offline. Když to zařízení potřebuje, Silo vytvoří menší nebo kompatibilnější kopii."
+    }
+  ],
   "web.setup.playback.ffmpegPathDescription": [
     {
       "type": 0,
@@ -213224,6 +213342,248 @@
       "value": "Další možnosti najdete v části Správa › Nastavení › Přehrávání."
     }
   ],
+  "web.setup.playback.fourK.about": [
+    {
+      "type": 0,
+      "value": "Ne každé zařízení dokáže přehrát soubory 4K. Jejich převod během sledování je pro Silo nejnáročnější práce."
+    }
+  ],
+  "web.setup.playback.fourK.allow": [
+    {
+      "type": 0,
+      "value": "Povolit"
+    }
+  ],
+  "web.setup.playback.fourK.deny": [
+    {
+      "type": 0,
+      "value": "Nepovolit"
+    }
+  ],
+  "web.setup.playback.fourK.ifNot": [
+    {
+      "type": 0,
+      "value": "Pokud to nepovolíte, soubor 4K se přehraje jen na zařízeních, která ho podporují, ledaže máte i verzi v nižší kvalitě."
+    }
+  ],
+  "web.setup.playback.fourK.required": [
+    {
+      "type": 0,
+      "value": "Zvolte, zda může Silo převádět video 4K."
+    }
+  ],
+  "web.setup.playback.fourK.title": [
+    {
+      "type": 0,
+      "value": "Povolit Silo převádět video 4K?"
+    }
+  ],
+  "web.setup.playback.fourK.withCard": [
+    {
+      "type": 0,
+      "value": "Díky grafické kartě je to proveditelné, proto doporučujeme převod povolit."
+    }
+  ],
+  "web.setup.playback.fourK.withoutCard": [
+    {
+      "type": 0,
+      "value": "Bez grafické karty většina serverů nestíhá, takže se přehrávání může zastavovat."
+    }
+  ],
+  "web.setup.playback.gpu.blockedTitle": [
+    {
+      "type": 0,
+      "value": "Silo zatím nemůže použít vaši grafickou kartu "
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    }
+  ],
+  "web.setup.playback.gpu.checking": [
+    {
+      "type": 0,
+      "value": "Hledání grafické karty…"
+    }
+  ],
+  "web.setup.playback.gpu.decidedBody": [
+    {
+      "type": 0,
+      "value": "Způsob, jakým Silo převádí video, určuje nastavení přehrávání nebo uzly pro překódování. Po dokončení nastavení je můžete změnit v sekci Správa."
+    }
+  ],
+  "web.setup.playback.gpu.decidedTitle": [
+    {
+      "type": 0,
+      "value": "Převod videa je již nastaven"
+    }
+  ],
+  "web.setup.playback.gpu.errorHide": [
+    {
+      "type": 0,
+      "value": "Skrýt chybu"
+    }
+  ],
+  "web.setup.playback.gpu.errorShow": [
+    {
+      "type": 0,
+      "value": "Zobrazit chybu"
+    }
+  ],
+  "web.setup.playback.gpu.failedBody": [
+    {
+      "type": 0,
+      "value": "Silo kartu vidí, ale zkušební převod selhal. Dokud se to nevyřeší, Silo převádí video pomocí procesoru."
+    }
+  ],
+  "web.setup.playback.gpu.failedTitle": [
+    {
+      "type": 0,
+      "value": "Vaše grafická karta "
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": " neprošla testem"
+    }
+  ],
+  "web.setup.playback.gpu.failedTitleGeneric": [
+    {
+      "type": 0,
+      "value": "Vaše grafická karta neprošla testem"
+    }
+  ],
+  "web.setup.playback.gpu.guide": [
+    {
+      "type": 0,
+      "value": "Přečíst celý návod"
+    }
+  ],
+  "web.setup.playback.gpu.noDriverBody": [
+    {
+      "type": 0,
+      "value": "Karta je v tomto serveru, ale její ovladač neběží. Nainstalujte na server ovladač "
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": " a pak Silo restartujte."
+    }
+  ],
+  "web.setup.playback.gpu.noPermissionBody": [
+    {
+      "type": 0,
+      "value": "Karta je v tomto serveru, ale účet, pod kterým Silo běží, nemá oprávnění ji používat."
+    }
+  ],
+  "web.setup.playback.gpu.noneBody": [
+    {
+      "type": 0,
+      "value": "Silo převádí video pomocí procesoru. Funguje to, i když 4K může mít potíže. Pokud tento server kartu má, "
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "zpřístupněte ji systému Silo"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.setup.playback.gpu.noneTitle": [
+    {
+      "type": 0,
+      "value": "Nebyla nalezena žádná grafická karta"
+    }
+  ],
+  "web.setup.playback.gpu.notSharedBody": [
+    {
+      "type": 0,
+      "value": "Karta je v tomto serveru, ale kontejner Silo k ní nemá přístup."
+    }
+  ],
+  "web.setup.playback.gpu.readyBody": [
+    {
+      "type": 0,
+      "value": "Zkušební převod proběhl úspěšně a Silo bude kartu používat při převodu videa."
+    }
+  ],
+  "web.setup.playback.gpu.readyTitle": [
+    {
+      "type": 0,
+      "value": "Vaše grafická karta "
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": " je připravena"
+    }
+  ],
+  "web.setup.playback.gpu.readyTitleGeneric": [
+    {
+      "type": 0,
+      "value": "Vaše grafická karta je připravena"
+    }
+  ],
+  "web.setup.playback.gpu.stepCompose": [
+    {
+      "type": 0,
+      "value": "V souboru docker-compose.yml odeberte znak # na začátku těchto řádků. Pokud tam nejsou, přidejte je pod službu Silo:"
+    }
+  ],
+  "web.setup.playback.gpu.stepRestart": [
+    {
+      "type": 0,
+      "value": "Ve stejné složce spusťte:"
+    }
+  ],
+  "web.setup.playback.gpu.stepToolkit": [
+    {
+      "type": 0,
+      "value": "Nainstalujte na server "
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "NVIDIA Container Toolkit"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.setup.playback.gpu.stepWait": [
+    {
+      "type": 0,
+      "value": "Silo se restartuje a tato stránka se sama aktualizuje."
+    }
+  ],
+  "web.setup.playback.gpu.unknownTitle": [
+    {
+      "type": 0,
+      "value": "Hledání grafické karty se nezdařilo"
+    }
+  ],
   "web.setup.playback.gpuToneMapAvailable": [
     {
       "type": 0,
@@ -213246,6 +213606,12 @@
     {
       "type": 0,
       "value": "Zatím nebylo nalezeno ověřené hardwarové mapování tónů. Zapnutí zde ničemu neuškodí."
+    }
+  ],
+  "web.setup.playback.heading": [
+    {
+      "type": 0,
+      "value": "Nastavení přehrávání"
     }
   ],
   "web.setup.playback.hwAccelDescription": [
@@ -213346,6 +213712,12 @@
       "value": "Účet"
     }
   ],
+  "web.setup.progress.ai": [
+    {
+      "type": 0,
+      "value": "AI"
+    }
+  ],
   "web.setup.progress.choices": [
     {
       "type": 0,
@@ -213362,6 +213734,12 @@
     {
       "type": 0,
       "value": "Média"
+    }
+  ],
+  "web.setup.progress.playback": [
+    {
+      "type": 0,
+      "value": "Přehrávání"
     }
   ],
   "web.setup.rail.account": [
@@ -213430,6 +213808,18 @@
       "value": "Přidat knihovnu"
     }
   ],
+  "web.setup.ready.addressAway": [
+    {
+      "type": 0,
+      "value": "Mimo domov"
+    }
+  ],
+  "web.setup.ready.addressHome": [
+    {
+      "type": 0,
+      "value": "Doma"
+    }
+  ],
   "web.setup.ready.copied": [
     {
       "type": 0,
@@ -213446,6 +213836,12 @@
     {
       "type": 0,
       "value": "Nainstalujte aplikaci Silo, zadejte tuto adresu a přihlaste se účtem, který jste právě vytvořili."
+    }
+  ],
+  "web.setup.ready.deviceBodyBoth": [
+    {
+      "type": 0,
+      "value": "Nainstalujte aplikaci Silo, zadejte jednu z těchto adres a přihlaste se účtem, který jste právě vytvořili."
     }
   ],
   "web.setup.ready.deviceLocalhost": [
@@ -213472,6 +213868,12 @@
     {
       "type": 0,
       "value": "Přejít na Domů"
+    }
+  ],
+  "web.setup.ready.ledeArriving": [
+    {
+      "type": 0,
+      "value": "Tituly přibývají, zatímco Silo stahuje plakáty. Sledovat můžete začít hned."
     }
   ],
   "web.setup.ready.ledeDone": [
@@ -213504,6 +213906,12 @@
       "value": "Vaše knihovny"
     }
   ],
+  "web.setup.ready.looking": [
+    {
+      "type": 0,
+      "value": "Hledání vašich titulů…"
+    }
+  ],
   "web.setup.ready.nextDownloads": [
     {
       "type": 0,
@@ -213528,6 +213936,12 @@
       "value": "Silo žádnou nenašlo, a proto převádí video na procesoru"
     }
   ],
+  "web.setup.ready.nextGraphicsWaiting": [
+    {
+      "type": 0,
+      "value": "Dokud nebude nastavena, Silo převádí video pomocí procesoru"
+    }
+  ],
   "web.setup.ready.nextHistory": [
     {
       "type": 0,
@@ -213550,6 +213964,18 @@
     {
       "type": 0,
       "value": "Dejte každému vlastní účet"
+    }
+  ],
+  "web.setup.ready.nextNotifications": [
+    {
+      "type": 0,
+      "value": "Nastavit oznámení"
+    }
+  ],
+  "web.setup.ready.nextNotificationsDetail": [
+    {
+      "type": 0,
+      "value": "E-mail, Discord, webhooky a oznámení v prohlížeči"
     }
   ],
   "web.setup.ready.nextRemote": [
@@ -213622,16 +214048,80 @@
       "value": "Prohledávání…"
     }
   ],
-  "web.setup.ready.waitingForPosters": [
-    {
-      "type": 0,
-      "value": "Plakáty se tu objeví, jak bude Silo nacházet vaše tituly."
-    }
-  ],
   "web.setup.ready.watch": [
     {
       "type": 0,
       "value": "Začít sledovat"
+    }
+  ],
+  "web.setup.s3.body": [
+    {
+      "type": 0,
+      "value": "Silo otestuje bucket, uloží toto nastavení, samo se restartuje a pak nastavení pokračuje. Pokud chcete S3 používat, vyberte ho teď; pozdější přechod znamená kopírování souborů."
+    }
+  ],
+  "web.setup.s3.bucketHint": [
+    {
+      "type": 0,
+      "value": "Nechte veřejný přístup vypnutý. Silo sem ve výchozím nastavení ukládá soukromé soubory a poskytuje k nim odkazy s omezenou platností."
+    }
+  ],
+  "web.setup.s3.endpointHint": [
+    {
+      "type": 0,
+      "value": "Telefony, televize a prohlížeče stahují plakáty přímo z této adresy. Nepoužívejte adresu, která je dostupná jen z tohoto serveru."
+    }
+  ],
+  "web.setup.s3.folderHint": [
+    {
+      "type": 0,
+      "value": "Volitelné. Silo v ní vytvoří složku pro obrázky a složku pro soukromé soubory, nebo je vytvoří v kořeni bucketu, pokud pole necháte prázdné."
+    }
+  ],
+  "web.setup.s3.keysRequired": [
+    {
+      "type": 0,
+      "value": "Zadejte přístupový klíč a tajný klíč."
+    }
+  ],
+  "web.setup.s3.more": [
+    {
+      "type": 0,
+      "value": "Další možnosti"
+    }
+  ],
+  "web.setup.s3.privateBucket": [
+    {
+      "type": 0,
+      "value": "Bucket pro soukromé soubory"
+    }
+  ],
+  "web.setup.s3.privateBucketHint": [
+    {
+      "type": 0,
+      "value": "Pro profilové obrázky a hlášení problémů; nutné, pokud hlavní bucket může číst kdokoli. Pokud pole necháte prázdné, uloží se do vlastní složky ve stejném bucketu."
+    }
+  ],
+  "web.setup.s3.privateFailed": [
+    {
+      "type": 0,
+      "value": "Test bucketu pro soukromé soubory selhal: "
+    },
+    {
+      "type": 1,
+      "value": "message"
+    }
+  ],
+  "web.setup.s3.submit": [
+    {
+      "type": 0,
+      "value": "Otestovat a použít S3"
+    }
+  ],
+  "web.setup.s3.title": [
+    {
+      "type": 0,
+      "value": "Ukládat obrázky do S3"
     }
   ],
   "web.setup.server.footnote": [

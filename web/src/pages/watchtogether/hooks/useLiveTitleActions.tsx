@@ -14,6 +14,7 @@ import {
 } from "@/api/client";
 import { useViewTransitionNavigate } from "@/hooks/useViewTransition";
 import { useT } from "@/i18n";
+import { episodeName } from "@/lib/episodeCardLabels";
 import type { LiveRoomPresence } from "./useLiveRoomPresence";
 import type { StartPartyTarget } from "../StartPartySheet";
 
@@ -109,7 +110,7 @@ export function useLiveTitleActions(live: LiveRoomPresence | null) {
         title={t("web.detail.actions.playInRoom", { code: live.code })}
         description={t("web.watchTogether.playing.hostNote")}
         confirmLabel={t("web.watchTogether.voting.playForEveryone", {
-          title: replacement.target.title,
+          title: episodeName(t, replacement.target.episode_number, replacement.target.title),
         })}
         onConfirm={() => void select(replacement.target)}
       />

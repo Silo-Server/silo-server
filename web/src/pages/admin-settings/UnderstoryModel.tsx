@@ -13,17 +13,17 @@ import { useT } from "@/i18n";
 import { ModelField } from "./AIModelField";
 import { ReasoningLevelField, ServiceTierField } from "./AITextModelFields";
 import { SettingField } from "./SettingField";
-import { WATCH_COMPANION_MODEL_KEYS } from "./watchCompanionModelKeys";
+import { UNDERSTORY_MODEL_KEYS } from "./understoryModelKeys";
 
 /** The ChatGPT model select's value for using the text model; a select option can't be empty. */
 const SHARED_MODEL = "__shared__";
 
 /**
- * The Watch Companion's own text model, asked at the shared text provider.
+ * Understory's own text model, asked at the shared text provider.
  * Left empty, recaps and answers use the text model with its reasoning level
  * and service tier, so the other two rows show only once a model is set.
  */
-export function WatchCompanionModel({
+export function UnderstoryModel({
   form,
   chatGPT,
   chatGPTModels,
@@ -41,18 +41,18 @@ export function WatchCompanionModel({
   onChecked: () => void;
 }) {
   const t = useT();
-  const [modelKey, effortKey, tierKey] = WATCH_COMPANION_MODEL_KEYS;
+  const [modelKey, effortKey, tierKey] = UNDERSTORY_MODEL_KEYS;
   const model = form.getValue(modelKey);
   const effort = form.getValue(effortKey);
   const tier = form.getValue(tierKey);
   const capabilities = useAdminAICapabilities(useDebounce(model, 300));
   const check = useCheckAdminSettingsConnection();
   const [testing, setTesting] = useState(false);
-  const dirty = WATCH_COMPANION_MODEL_KEYS.some((key) => form.isDirty(key));
+  const dirty = UNDERSTORY_MODEL_KEYS.some((key) => form.isDirty(key));
   const tiers =
     !chatGPT && provider?.type === "openai" ? (capabilities.data?.openai_service_tiers ?? []) : [];
 
-  // The text model check, asked with the companion's model in its place.
+  // The text model check, asked with Understory's model in its place.
   async function test() {
     const authority = captureProfileRequestContext();
     if (!authority) return;
@@ -93,7 +93,7 @@ export function WatchCompanionModel({
 
   return (
     <AdvancedSection
-      id="ai.watch-companion-model"
+      id="ai.understory-model"
       title={t("web.admin.settings.ai.companionModel.title")}
       defaultOpen={model !== ""}
       forceOpen={dirty}
