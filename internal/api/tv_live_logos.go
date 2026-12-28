@@ -5,6 +5,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"github.com/Silo-Server/silo-server/internal/api/handlers"
 	"github.com/Silo-Server/silo-server/internal/apiv2"
@@ -62,19 +63,11 @@ func liveTVImagesPossible(deps Dependencies) bool {
 
 // newLiveTVImages makes an image service of the kind cfg names, cached in
 // the directory dirEnv names or, by default, in name beside the transcode
-// directory. Turning live channels off stops its images on this server at
-// once.
+// directory (falling back to os.TempDir when that sibling cannot be opened).
+// Turning live channels off stops its images on this server at once.
 func newLiveTVImages(deps Dependencies, core *liveTV, dirEnv, name string, cfg channellogo.Config) *channellogo.Service {
 	server := deps.CurrentConfig()
-	cfg.Dir = os.Getenv(dirEnv)
-	if cfg.Dir == "" {
-		transcodeDir := server.Playback.TranscodeDir
-		if transcodeDir == "" {
-			transcodeDir = config.DefaultTranscodeDir
-		}
-		cfg.Dir = filepath.Join(filepath.Dir(filepath.Clean(transcodeDir)), name)
-	}
-	cfg.Dir = filepath.Clean(cfg.Dir)
+	cfg.Dir, cfg.FallbackDir = liveTVImageDirs(dirEnv, name, server.Playback.TranscodeDir)
 	cfg.Secret = server.Auth.JWTSecret
 	cfg.Requests = channellogo.SourceRequests{
 		Sources: func() livetv.SourceStore { return core.Sources },
@@ -85,6 +78,39 @@ func newLiveTVImages(deps Dependencies, core *liveTV, dirEnv, name string, cfg c
 	service := channellogo.New(cfg)
 	core.OnSettingsWritten(service.SettingsWritten)
 	return service
+}
+
+// liveTVImageDirs returns the primary cache directory and optional fallback
+// for a Live TV image service. An explicit environment variable is returned
+// alone with no fallback. Otherwise the default is a sibling of transcodeDir
+// so existing caches stay put, with os.TempDir()/name as a fallback when that
+// sibling's parent is unwritable (for example a top-level mount such as
+// /transcode-ram), provided the fallback stays outside transcodeDir so
+// orphaned-transcode cleanup cannot remove it.
+func liveTVImageDirs(dirEnv, name, transcodeDir string) (dir, fallback string) {
+	if explicit := strings.TrimSpace(os.Getenv(dirEnv)); explicit != "" {
+		return filepath.Clean(explicit), ""
+	}
+	transcodeDir = strings.TrimSpace(transcodeDir)
+	if transcodeDir == "" {
+		transcodeDir = config.DefaultTranscodeDir
+	}
+	cleanTranscode := filepath.Clean(transcodeDir)
+	dir = filepath.Join(filepath.Dir(cleanTranscode), name)
+	candidate := filepath.Join(filepath.Clean(os.TempDir()), name)
+	if candidate != dir && !pathWithin(cleanTranscode, candidate) {
+		fallback = candidate
+	}
+	return dir, fallback
+}
+
+// pathWithin reports whether target is equal to or nested inside base.
+func pathWithin(base, target string) bool {
+	rel, err := filepath.Rel(base, target)
+	if err != nil {
+		return false
+	}
+	return rel == "." || (rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)))
 }
 
 // startLiveTVImages starts service, which may be nil, and answers it, or nil

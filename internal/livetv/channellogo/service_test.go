@@ -13,6 +13,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"os"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -525,5 +526,56 @@ func TestCacheEvictsLeastRecentlyUsedAndDropsPartialLogos(t *testing.T) {
 	}
 	if _, err := reopened.root.Stat(variantName(digest('e'), 64)); err == nil {
 		t.Error("a partial logo is kept")
+	}
+}
+
+func TestServiceStartFallsBackWhenPrimaryDirCannotOpen(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root ignores directory mode permissions")
+	}
+	roParent := filepath.Join(t.TempDir(), "ro")
+	if err := os.MkdirAll(roParent, 0o500); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(roParent, 0o700) })
+
+	primary := filepath.Join(roParent, "tv-channel-logos")
+	fallback := filepath.Join(t.TempDir(), "tv-channel-logos")
+
+	var logs bytes.Buffer
+	svc := New(Config{
+		Dir:         primary,
+		FallbackDir: fallback,
+		Secret:      "secret",
+		Log:         slog.New(slog.NewTextHandler(&logs, nil)),
+	})
+	if err := svc.Start(t.Context()); err != nil {
+		t.Fatalf("Start with writable fallback failed: %v", err)
+	}
+	t.Cleanup(func() { _ = svc.Close() })
+
+	if svc.cfg.Dir != fallback {
+		t.Errorf("active dir = %q, want %q", svc.cfg.Dir, fallback)
+	}
+	if _, err := os.Stat(fallback); err != nil {
+		t.Errorf("fallback dir was not created: %v", err)
+	}
+
+	// When both primary and fallback cannot be opened, Start returns an error
+	// naming both attempts.
+	badFallback := filepath.Join(roParent, "fallback-logos")
+	failing := New(Config{
+		Dir:         primary,
+		FallbackDir: badFallback,
+		Secret:      "secret",
+		Log:         slog.New(slog.NewTextHandler(&logs, nil)),
+	})
+	err := failing.Start(t.Context())
+	if err == nil {
+		_ = failing.Close()
+		t.Fatal("Start succeeded when both primary and fallback were unwritable")
+	}
+	if !strings.Contains(err.Error(), primary) || !strings.Contains(err.Error(), badFallback) {
+		t.Errorf("error should report both primary and fallback paths: %v", err)
 	}
 }
