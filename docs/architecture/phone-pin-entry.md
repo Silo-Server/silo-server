@@ -48,8 +48,9 @@ hashing queue. The order is:
    every node, also without Redis.
 4. Compare the PIN.
 5. Settle in a transaction that holds the account and the starting session:
-   recheck the profile's PIN revision, then approve, or fail the request after
-   its fifth check.
+   recheck the profile's PIN revision, then approve, or fail the request once
+   five checks have finished wrong. Checks can overlap, so a right PIN among the
+   five counts even when a wrong one finishes first.
 
 Every transition is one conditional update on the id, code hash, PIN revision,
 state and expiry. Only the update that approves the request clears the

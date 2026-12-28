@@ -45696,7 +45696,7 @@ export interface components {
     };
     PINRequestCheck: {
       /**
-       * @description The request's state after the check: approved on a match, pending while another PIN can be tried, failed after the fifth
+       * @description The request's state after the check: approved on a match, failed after the fifth wrong PIN, otherwise pending
        * @example approved
        * @enum {string}
        */

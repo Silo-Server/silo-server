@@ -342,6 +342,25 @@ func TestPINRequestChecksAreBoundedDB(t *testing.T) {
 		}
 		requireProblem(t, d.verifyCode(t, started.Code, grantPINRight), TypeNotFound)
 	})
+	// The last wrong check finishes while the right PIN is still compared.
+	t.Run("right PIN finishes last", func(t *testing.T) {
+		t.Parallel()
+		d := newPINRequestDB(t, false)
+		started := d.start(t, d.tv)
+		for range 3 {
+			d.verifyCode(t, started.Code, grantPINWrong)
+		}
+		d.pins.afterHash = func() {
+			d.pins.afterHash = nil
+			if got := decodePINRequest[PINRequestCheck](t, d.verifyCode(t, started.Code, grantPINWrong), http.StatusOK); got.Valid || got.Status != "pending" {
+				t.Errorf("wrong PIN beside the right one = %+v, want pending", got)
+			}
+		}
+		d.requireApproved(t, started.Code)
+		if got := d.poll(t, started.ID); got.Status != "approved" || got.ProfileToken == "" {
+			t.Fatalf("poll = %+v, want a token", got)
+		}
+	})
 	// The server stopped during the fifth check: the request must not look
 	// open to the TV until it expires.
 	t.Run("lost last check", func(t *testing.T) {

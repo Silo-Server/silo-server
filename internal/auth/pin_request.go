@@ -299,7 +299,7 @@ func (s *PINRequestService) Start(ctx context.Context, in PINRequestStartInput) 
 				id = EXCLUDED.id, user_id = EXCLUDED.user_id, profile_id = EXCLUDED.profile_id,
 				code_hash = EXCLUDED.code_hash, device_name = EXCLUDED.device_name,
 				device_platform = EXCLUDED.device_platform, pin_revision = EXCLUDED.pin_revision,
-				expires_at = EXCLUDED.expires_at, status = 'pending', attempts = 0,
+				expires_at = EXCLUDED.expires_at, status = 'pending', attempts = 0, wrong_checks = 0,
 				created_at = now(), updated_at = now()
 			RETURNING expires_at`,
 			in.SessionID, out.ID, in.UserID, in.ProfileID, hashDeviceLoginSecret(code),
@@ -499,16 +499,19 @@ func (s *PINRequestService) takeAttempt(ctx context.Context, r *pinRequestRecord
 	return nil
 }
 
-// settle records a finished check: a match approves the request, and a wrong
-// PIN fails it once its checks are used up.
+// settle records a finished check: a match approves the request, and the
+// fifth wrong PIN fails it. Only finished checks count towards that, so a
+// right PIN still being compared is not refused because a later check
+// finished first.
 func (s *PINRequestService) settle(ctx context.Context, r *pinRequestRecord, valid bool) (string, error) {
 	var status string
 	err := s.inLiveSession(ctx, r.UserID, r.SessionID, func(tx pgx.Tx, _ *models.User, store userstore.UserStore) error {
 		if _, err := s.currentProfile(ctx, store, r); err != nil {
 			return err
 		}
-		err := tx.QueryRow(ctx, `UPDATE profile_pin_requests SET status = CASE
-				WHEN $4 THEN 'approved' WHEN attempts >= $5 THEN 'failed' ELSE status END
+		err := tx.QueryRow(ctx, `UPDATE profile_pin_requests SET
+				wrong_checks = wrong_checks + CASE WHEN $4 THEN 0 ELSE 1 END,
+				status = CASE WHEN $4 THEN 'approved' WHEN wrong_checks + 1 >= $5 THEN 'failed' ELSE status END
 			WHERE `+pinRequestWaiting+` RETURNING status`,
 			r.ID, r.CodeHash, r.PINRevision, valid, pinRequestMaxAttempts).Scan(&status)
 		if errors.Is(err, pgx.ErrNoRows) {

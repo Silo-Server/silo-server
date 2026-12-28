@@ -16,6 +16,8 @@ CREATE TABLE profile_pin_requests (
     pin_revision bigint NOT NULL,
     -- PIN checks begun, counted before each check.
     attempts integer NOT NULL DEFAULT 0 CHECK (attempts BETWEEN 0 AND 5),
+    -- Checks that finished with a wrong PIN; the fifth fails the request.
+    wrong_checks integer NOT NULL DEFAULT 0 CHECK (wrong_checks BETWEEN 0 AND attempts),
     expires_at timestamptz NOT NULL,
     created_at timestamptz NOT NULL DEFAULT now(),
     updated_at timestamptz NOT NULL DEFAULT now()

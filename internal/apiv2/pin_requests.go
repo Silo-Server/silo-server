@@ -114,7 +114,7 @@ type PINRequestCodePINInput struct {
 // PINRequestCheck is the outcome of a PIN check. It never carries a token.
 type PINRequestCheck struct {
 	Valid  bool   `json:"valid" doc:"Whether the PIN matched and the waiting device may open the profile" example:"true"`
-	Status string `json:"status" enum:"pending,approved,failed" doc:"The request's state after the check: approved on a match, pending while another PIN can be tried, failed after the fifth" example:"approved"`
+	Status string `json:"status" enum:"pending,approved,failed" doc:"The request's state after the check: approved on a match, failed after the fifth wrong PIN, otherwise pending" example:"approved"`
 }
 
 // PINRequestCheckOutput is the response of both PIN checks.
