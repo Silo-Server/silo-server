@@ -123934,7 +123934,7 @@
   "web.admin.tasks.task.reconcile_requests.description": [
     {
       "type": 0,
-      "value": "يطابق طلبات الوسائط المعتمدة والنشطة مع Radarr وSonarr وكتالوج Silo"
+      "value": "يطابق طلبات الوسائط المعتمدة والنشطة مع المكونات الإضافية للطلبات وكتالوج Silo"
     }
   ],
   "web.admin.tasks.task.reconcile_requests.name": [
@@ -124006,7 +124006,7 @@
   "web.admin.tasks.task.refresh_request_downloads.description": [
     {
       "type": 0,
-      "value": "يحدّث تقدم تنزيل طلبات الوسائط التي ينزّلها Radarr أو Sonarr أو مكون إضافي آخر للطلبات"
+      "value": "يحدّث تقدم التنزيل لطلبات الوسائط التي ينزّلها مكون إضافي للطلبات"
     }
   ],
   "web.admin.tasks.task.refresh_request_downloads.name": [
@@ -131215,6 +131215,48 @@
     {
       "type": 0,
       "value": "يختلف حسب المشاهد أو يضم حلقات منفردة"
+    }
+  ],
+  "web.admin.tv.builder.versions.any": [
+    {
+      "type": 0,
+      "value": "أي إصدار"
+    }
+  ],
+  "web.admin.tv.builder.versions.anyHelp": [
+    {
+      "type": 0,
+      "value": "يُجدوِل كل فيلم وحلقة مطابقين، بما في ذلك ما يتوفر بدقة 4K فقط."
+    }
+  ],
+  "web.admin.tv.builder.versions.has4k": [
+    {
+      "type": 0,
+      "value": "يتوفر بدقة 4K"
+    }
+  ],
+  "web.admin.tv.builder.versions.has4kHelp": [
+    {
+      "type": 0,
+      "value": "يُجدوِل فقط الأفلام والحلقات التي لها إصدار بدقة 4K. ولا يزال بإمكان المشاهدين الحصول على إصدار بدقة أقل عند توفره."
+    }
+  ],
+  "web.admin.tv.builder.versions.skip4k": [
+    {
+      "type": 0,
+      "value": "تخطي ما يقتصر على 4K"
+    }
+  ],
+  "web.admin.tv.builder.versions.skip4kHelp": [
+    {
+      "type": 0,
+      "value": "يستبعد الأفلام والحلقات المتوفرة بدقة 4K فقط. ولا يزال بإمكان المشاهدين المشاهدة بدقة 4K عند توفر إصدار بهذه الدقة."
+    }
+  ],
+  "web.admin.tv.builder.versions.title": [
+    {
+      "type": 0,
+      "value": "الإصدارات المتاحة"
     }
   ],
   "web.admin.tv.builder.what.filters": [
@@ -242282,6 +242324,12 @@
       "value": "تستمر القناة مع البرنامج التالي."
     }
   ],
+  "web.tv.player.startFailed.only4K": [
+    {
+      "type": 0,
+      "value": "هذا البرنامج متاح بدقة 4K فقط ويجب تحويل ترميزه لهذا الجهاز، لكن تحويل ترميز 4K معطّل على هذا الخادم."
+    }
+  ],
   "web.tv.player.startFailed.retrying": [
     {
       "type": 0,
@@ -247325,7 +247373,7 @@
   "web.wrapped.actor": [
     {
       "type": 0,
-      "value": "ممثل متكرر الظهور"
+      "value": "الأكثر ظهورًا على شاشتك"
     }
   ],
   "web.wrapped.actorTitles": [
@@ -247337,7 +247385,7 @@
           "value": [
             {
               "type": 0,
-              "value": "لا عناوين مختلفة"
+              "value": "لا ظهور في أي عنوان شاهدته"
             }
           ]
         },
@@ -247345,7 +247393,7 @@
           "value": [
             {
               "type": 0,
-              "value": "عنوان واحد مختلف"
+              "value": "الظهور في عنوان واحد شاهدته"
             }
           ]
         },
@@ -247353,40 +247401,52 @@
           "value": [
             {
               "type": 0,
-              "value": "عنوانان مختلفان"
+              "value": "الظهور في عنوانين شاهدتهما"
             }
           ]
         },
         "few": {
           "value": [
             {
+              "type": 0,
+              "value": "الظهور في "
+            },
+            {
               "type": 7
             },
             {
               "type": 0,
-              "value": " عناوين مختلفة"
+              "value": " عناوين شاهدتها"
             }
           ]
         },
         "many": {
           "value": [
             {
+              "type": 0,
+              "value": "الظهور في "
+            },
+            {
               "type": 7
             },
             {
               "type": 0,
-              "value": " عنوانًا مختلفًا"
+              "value": " عنوانًا شاهدته"
             }
           ]
         },
         "other": {
           "value": [
             {
+              "type": 0,
+              "value": "الظهور في "
+            },
+            {
               "type": 7
             },
             {
               "type": 0,
-              "value": " عنوان مختلف"
+              "value": " عنوان شاهدته"
             }
           ]
         }
@@ -247672,6 +247732,523 @@
       "value": "أول عنوان في السنة"
     }
   ],
+  "web.wrapped.habits.heading": [
+    {
+      "type": 0,
+      "value": "عاداتك هذا العام"
+    }
+  ],
+  "web.wrapped.habits.premiere.label": [
+    {
+      "type": 0,
+      "value": "المشاهدة يوم العرض"
+    }
+  ],
+  "web.wrapped.habits.premiere.line": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "zero": {
+          "value": [
+            {
+              "type": 0,
+              "value": "لم تشاهد أي حلقة من "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " في يوم عرضها."
+            }
+          ]
+        },
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "شاهدت حلقة واحدة من "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " في يوم عرضها."
+            }
+          ]
+        },
+        "two": {
+          "value": [
+            {
+              "type": 0,
+              "value": "شاهدت حلقتين من "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " في يوم عرضهما."
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": "شاهدت "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " حلقات من "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " في يوم عرضها."
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "شاهدت "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " حلقةً من "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " في يوم عرضها."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "شاهدت "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " حلقة من "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " في يوم عرضها."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.habits.sampler.label": [
+    {
+      "type": 0,
+      "value": "حلقة واحدة لكل مسلسل"
+    }
+  ],
+  "web.wrapped.habits.sampler.line": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "zero": {
+          "value": [
+            {
+              "type": 0,
+              "value": "لا مسلسلات من أصل "
+            },
+            {
+              "type": 1,
+              "value": "total"
+            },
+            {
+              "type": 0,
+              "value": " شاهدت منها حلقة واحدة فقط هذا العام."
+            }
+          ]
+        },
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "مسلسل واحد من أصل "
+            },
+            {
+              "type": 1,
+              "value": "total"
+            },
+            {
+              "type": 0,
+              "value": " شاهدت منه حلقة واحدة فقط هذا العام."
+            }
+          ]
+        },
+        "two": {
+          "value": [
+            {
+              "type": 0,
+              "value": "مسلسلان من أصل "
+            },
+            {
+              "type": 1,
+              "value": "total"
+            },
+            {
+              "type": 0,
+              "value": " شاهدت من كل منهما حلقة واحدة فقط هذا العام."
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " مسلسلات من أصل "
+            },
+            {
+              "type": 1,
+              "value": "total"
+            },
+            {
+              "type": 0,
+              "value": " شاهدت من كل منها حلقة واحدة فقط هذا العام."
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " مسلسلًا من أصل "
+            },
+            {
+              "type": 1,
+              "value": "total"
+            },
+            {
+              "type": 0,
+              "value": " شاهدت من كل منها حلقة واحدة فقط هذا العام."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " مسلسل من أصل "
+            },
+            {
+              "type": 1,
+              "value": "total"
+            },
+            {
+              "type": 0,
+              "value": " شاهدت من كل منها حلقة واحدة فقط هذا العام."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.habits.season.label": [
+    {
+      "type": 0,
+      "value": "موسم كامل متتابع"
+    }
+  ],
+  "web.wrapped.habits.season.line": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "zero": {
+          "value": [
+            {
+              "type": 0,
+              "value": "أنهيت الموسم "
+            },
+            {
+              "type": 1,
+              "value": "season"
+            },
+            {
+              "type": 0,
+              "value": " من "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " (بلا حلقات) في "
+            },
+            {
+              "type": 1,
+              "value": "days"
+            },
+            {
+              "type": 0,
+              "value": "."
+            }
+          ]
+        },
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "أنهيت الموسم "
+            },
+            {
+              "type": 1,
+              "value": "season"
+            },
+            {
+              "type": 0,
+              "value": " من "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " (حلقة واحدة) في "
+            },
+            {
+              "type": 1,
+              "value": "days"
+            },
+            {
+              "type": 0,
+              "value": "."
+            }
+          ]
+        },
+        "two": {
+          "value": [
+            {
+              "type": 0,
+              "value": "أنهيت الموسم "
+            },
+            {
+              "type": 1,
+              "value": "season"
+            },
+            {
+              "type": 0,
+              "value": " من "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " (حلقتان) في "
+            },
+            {
+              "type": 1,
+              "value": "days"
+            },
+            {
+              "type": 0,
+              "value": "."
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": "أنهيت الموسم "
+            },
+            {
+              "type": 1,
+              "value": "season"
+            },
+            {
+              "type": 0,
+              "value": " من "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " ("
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " حلقات) في "
+            },
+            {
+              "type": 1,
+              "value": "days"
+            },
+            {
+              "type": 0,
+              "value": "."
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "أنهيت الموسم "
+            },
+            {
+              "type": 1,
+              "value": "season"
+            },
+            {
+              "type": 0,
+              "value": " من "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " ("
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " حلقةً) في "
+            },
+            {
+              "type": 1,
+              "value": "days"
+            },
+            {
+              "type": 0,
+              "value": "."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "أنهيت الموسم "
+            },
+            {
+              "type": 1,
+              "value": "season"
+            },
+            {
+              "type": 0,
+              "value": " من "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " ("
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " حلقة) في "
+            },
+            {
+              "type": 1,
+              "value": "days"
+            },
+            {
+              "type": 0,
+              "value": "."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.habits.weekday.label": [
+    {
+      "type": 0,
+      "value": "اليوم الأكثر مشاهدة"
+    }
+  ],
+  "web.wrapped.habits.weekday.line": [
+    {
+      "type": 0,
+      "value": "كان "
+    },
+    {
+      "type": 1,
+      "value": "day"
+    },
+    {
+      "type": 0,
+      "value": " يومك الأبرز، بإجمالي "
+    },
+    {
+      "type": 1,
+      "value": "duration"
+    },
+    {
+      "type": 0,
+      "value": " على مدار العام."
+    }
+  ],
   "web.wrapped.imported": [
     {
       "type": 0,
@@ -247685,13 +248262,7 @@
   "web.wrapped.inviteDescription": [
     {
       "type": 0,
-      "value": "استرجع الأفلام والمسلسلات واللحظات التي صنعت عامك."
-    }
-  ],
-  "web.wrapped.inviteDismiss": [
-    {
-      "type": 0,
-      "value": "إخفاء تذكير Wrapped حتى العام المقبل"
+      "value": "استعد القصص التي ملأت عامك، واكتشف ما تقوله عنك."
     }
   ],
   "web.wrapped.inviteLater": [
@@ -247955,6 +248526,1054 @@
     {
       "type": 0,
       "value": "أطول فترة مشاهدة متواصلة"
+    }
+  ],
+  "web.wrapped.streakTitle": [
+    {
+      "type": 0,
+      "value": "الأكثر مشاهدة في تلك الأيام: "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "web.wrapped.style.binger.name": [
+    {
+      "type": 0,
+      "value": "حلقة واحدة أخرى فقط"
+    }
+  ],
+  "web.wrapped.style.binger.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "zero": {
+          "value": [
+            {
+              "type": 0,
+              "value": "لم تشاهد أي حلقة من "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " في يوم واحد."
+            }
+          ]
+        },
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "شاهدت حلقة واحدة من "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " في يوم واحد."
+            }
+          ]
+        },
+        "two": {
+          "value": [
+            {
+              "type": 0,
+              "value": "شاهدت حلقتين من "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " في يوم واحد."
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": "شاهدت "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " حلقات من "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " في يوم واحد."
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "شاهدت "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " حلقةً من "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " في يوم واحد."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "شاهدت "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " حلقة من "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " في يوم واحد."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.binger.tease": [
+    {
+      "type": 0,
+      "value": "لا أحد يصدقك حين تقول إنك ستشاهد حلقة واحدة فقط."
+    }
+  ],
+  "web.wrapped.style.card": [
+    {
+      "type": 0,
+      "value": "أسلوبي في المشاهدة: "
+    },
+    {
+      "type": 1,
+      "value": "style"
+    }
+  ],
+  "web.wrapped.style.cardPrivacy": [
+    {
+      "type": 0,
+      "value": "لا تتضمن سوى السنة، والأعداد الإجمالية، ومخططًا شهريًا، وأسلوبك في المشاهدة. ولا تتضمن أسماء الملفات الشخصية أو العناوين أو تواريخ المشاهدة."
+    }
+  ],
+  "web.wrapped.style.cinephile.name": [
+    {
+      "type": 0,
+      "value": "الأفلام أولًا"
+    }
+  ],
+  "web.wrapped.style.cinephile.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "zero": {
+          "value": [
+            {
+              "type": 0,
+              "value": "لم تشاهد أي فيلم هذا العام."
+            }
+          ]
+        },
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "شاهدت فيلمًا واحدًا هذا العام."
+            }
+          ]
+        },
+        "two": {
+          "value": [
+            {
+              "type": 0,
+              "value": "شاهدت فيلمين هذا العام."
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": "شاهدت "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " أفلام هذا العام."
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "شاهدت "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " فيلمًا هذا العام."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "شاهدت "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " فيلم هذا العام."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.cinephile.tease": [
+    {
+      "type": 0,
+      "value": "حين يطلب منك مسلسل عدة مواسم، تعتذر بلطف وتختار فيلمًا."
+    }
+  ],
+  "web.wrapped.style.explorer.name": [
+    {
+      "type": 0,
+      "value": "قليل من كل شيء"
+    }
+  ],
+  "web.wrapped.style.explorer.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "zero": {
+          "value": [
+            {
+              "type": 0,
+              "value": "لم تشاهد أي فيلم أو حلقة، ولم يغلب أي نمط."
+            }
+          ]
+        },
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "شاهدت فيلمًا أو حلقة واحدة، ولم يغلب أي نمط."
+            }
+          ]
+        },
+        "two": {
+          "value": [
+            {
+              "type": 0,
+              "value": "شاهدت عملين مختلفين بين أفلام وحلقات، ولم يغلب أي نمط."
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": "شاهدت "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " أعمال مختلفة بين أفلام وحلقات، ولم يغلب أي نمط."
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "شاهدت "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " عملًا مختلفًا بين أفلام وحلقات، ولم يغلب أي نمط."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "شاهدت "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " عمل مختلف بين أفلام وحلقات، ولم يغلب أي نمط."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.explorer.tease": [
+    {
+      "type": 0,
+      "value": "لا أحد ينظر في سجلك يستطيع أن يخمّن ما ستشغّله بعد ذلك."
+    }
+  ],
+  "web.wrapped.style.heading": [
+    {
+      "type": 0,
+      "value": "أسلوبك في المشاهدة"
+    }
+  ],
+  "web.wrapped.style.loyalist.name": [
+    {
+      "type": 0,
+      "value": "مسلسل واحد طوال العام"
+    }
+  ],
+  "web.wrapped.style.loyalist.proof": [
+    {
+      "type": 0,
+      "value": "قضيت "
+    },
+    {
+      "type": 1,
+      "value": "duration"
+    },
+    {
+      "type": 0,
+      "value": " في مشاهدة "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": " هذا العام."
+    }
+  ],
+  "web.wrapped.style.loyalist.tease": [
+    {
+      "type": 0,
+      "value": "على الأرجح تدندن بأغنية الشارة دون أن تنتبه."
+    }
+  ],
+  "web.wrapped.style.oldSoul.name": [
+    {
+      "type": 0,
+      "value": "الإصدارات الجديدة يمكنها الانتظار"
+    }
+  ],
+  "web.wrapped.style.oldSoul.proof": [
+    {
+      "type": 0,
+      "value": "قضيت مع عناوين "
+    },
+    {
+      "type": 1,
+      "value": "decade"
+    },
+    {
+      "type": 0,
+      "value": " وقتًا أطول من أي عقد آخر."
+    }
+  ],
+  "web.wrapped.style.oldSoul.tease": [
+    {
+      "type": 0,
+      "value": "تترك الآخرين يجربون الإصدارات الجديدة بينما تتجه مباشرة إلى الكلاسيكيات."
+    }
+  ],
+  "web.wrapped.style.premiere.name": [
+    {
+      "type": 0,
+      "value": "أول من يضغط تشغيل"
+    }
+  ],
+  "web.wrapped.style.premiere.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "zero": {
+          "value": [
+            {
+              "type": 0,
+              "value": "لم تشاهد أي حلقة في يوم عرضها."
+            }
+          ]
+        },
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "شاهدت حلقة واحدة في يوم عرضها."
+            }
+          ]
+        },
+        "two": {
+          "value": [
+            {
+              "type": 0,
+              "value": "شاهدت حلقتين في يوم عرضهما."
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": "شاهدت "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " حلقات في يوم عرضها."
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "شاهدت "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " حلقةً في يوم عرضها."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "شاهدت "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " حلقة في يوم عرضها."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.premiere.tease": [
+    {
+      "type": 0,
+      "value": "لا أحد يجد فرصة ليحرق عليك أحداث حلقة جديدة."
+    }
+  ],
+  "web.wrapped.style.rewatcher.name": [
+    {
+      "type": 0,
+      "value": "المفضّل مرة بعد مرة"
+    }
+  ],
+  "web.wrapped.style.rewatcher.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "zero": {
+          "value": [
+            {
+              "type": 0,
+              "value": "لم تشاهد "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " من البداية إلى النهاية أي مرة."
+            }
+          ]
+        },
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "شاهدت "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " من البداية إلى النهاية مرة واحدة."
+            }
+          ]
+        },
+        "two": {
+          "value": [
+            {
+              "type": 0,
+              "value": "شاهدت "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " من البداية إلى النهاية مرتين."
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": "شاهدت "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " من البداية إلى النهاية "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " مرات."
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "شاهدت "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " من البداية إلى النهاية "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " مرةً."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "شاهدت "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " من البداية إلى النهاية "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " مرة."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.rewatcher.tease": [
+    {
+      "type": 0,
+      "value": "لديك مكتبة كاملة من أفلام لم تشاهدها قط، ومع ذلك اخترت هذا الفيلم."
+    }
+  ],
+  "web.wrapped.style.ritual.name": [
+    {
+      "type": 0,
+      "value": "في الموعد تمامًا"
+    }
+  ],
+  "web.wrapped.style.ritual.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "zero": {
+          "value": [
+            {
+              "type": 0,
+              "value": "لم تكن لديك أيام مشاهدة متتالية."
+            }
+          ]
+        },
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "كانت أطول سلسلة مشاهدة لديك يومًا واحدًا."
+            }
+          ]
+        },
+        "two": {
+          "value": [
+            {
+              "type": 0,
+              "value": "كانت أطول سلسلة مشاهدة لديك يومين متتاليين."
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": "كانت أطول سلسلة مشاهدة لديك "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " أيام متتالية."
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "كانت أطول سلسلة مشاهدة لديك "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " يومًا متتاليًا."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "كانت أطول سلسلة مشاهدة لديك "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " يوم متتالٍ."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.ritual.tease": [
+    {
+      "type": 0,
+      "value": "تضغط تشغيل كل يوم بانتظام يفوق مواعيد معظم القطارات."
+    }
+  ],
+  "web.wrapped.style.sampler.name": [
+    {
+      "type": 0,
+      "value": "تجربة كل مسلسل"
+    }
+  ],
+  "web.wrapped.style.sampler.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "zero": {
+          "value": [
+            {
+              "type": 0,
+              "value": "لا مسلسلات من أصل "
+            },
+            {
+              "type": 1,
+              "value": "total"
+            },
+            {
+              "type": 0,
+              "value": " شاهدت منها حلقة واحدة هذا العام."
+            }
+          ]
+        },
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "مسلسل واحد من أصل "
+            },
+            {
+              "type": 1,
+              "value": "total"
+            },
+            {
+              "type": 0,
+              "value": " شاهدت منه حلقة واحدة هذا العام."
+            }
+          ]
+        },
+        "two": {
+          "value": [
+            {
+              "type": 0,
+              "value": "مسلسلان من أصل "
+            },
+            {
+              "type": 1,
+              "value": "total"
+            },
+            {
+              "type": 0,
+              "value": " شاهدت من كل منهما حلقة واحدة هذا العام."
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " مسلسلات من أصل "
+            },
+            {
+              "type": 1,
+              "value": "total"
+            },
+            {
+              "type": 0,
+              "value": " شاهدت من كل منها حلقة واحدة هذا العام."
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " مسلسلًا من أصل "
+            },
+            {
+              "type": 1,
+              "value": "total"
+            },
+            {
+              "type": 0,
+              "value": " شاهدت من كل منها حلقة واحدة هذا العام."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " مسلسل من أصل "
+            },
+            {
+              "type": 1,
+              "value": "total"
+            },
+            {
+              "type": 0,
+              "value": " شاهدت من كل منها حلقة واحدة هذا العام."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.sampler.tease": [
+    {
+      "type": 0,
+      "value": "تمنح مسلسلات كثيرة فرصة قبل أن تقرر أيها يستحق زيارة ثانية."
+    }
+  ],
+  "web.wrapped.style.season.name": [
+    {
+      "type": 0,
+      "value": "موسم كامل دفعة واحدة"
+    }
+  ],
+  "web.wrapped.style.season.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "zero": {
+          "value": [
+            {
+              "type": 0,
+              "value": "أنهيت موسمًا كاملًا من "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " (بلا حلقات) في "
+            },
+            {
+              "type": 1,
+              "value": "days"
+            },
+            {
+              "type": 0,
+              "value": "."
+            }
+          ]
+        },
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "أنهيت موسمًا كاملًا من "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " (حلقة واحدة) في "
+            },
+            {
+              "type": 1,
+              "value": "days"
+            },
+            {
+              "type": 0,
+              "value": "."
+            }
+          ]
+        },
+        "two": {
+          "value": [
+            {
+              "type": 0,
+              "value": "أنهيت موسمًا كاملًا من "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " (حلقتان) في "
+            },
+            {
+              "type": 1,
+              "value": "days"
+            },
+            {
+              "type": 0,
+              "value": "."
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": "أنهيت موسمًا كاملًا من "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " ("
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " حلقات) في "
+            },
+            {
+              "type": 1,
+              "value": "days"
+            },
+            {
+              "type": 0,
+              "value": "."
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "أنهيت موسمًا كاملًا من "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " ("
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " حلقةً) في "
+            },
+            {
+              "type": 1,
+              "value": "days"
+            },
+            {
+              "type": 0,
+              "value": "."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "أنهيت موسمًا كاملًا من "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " ("
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " حلقة) في "
+            },
+            {
+              "type": 1,
+              "value": "days"
+            },
+            {
+              "type": 0,
+              "value": "."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.season.tease": [
+    {
+      "type": 0,
+      "value": "حين يكون موسم كامل جاهزًا، لا ترى سببًا لتوزيعه على شهور."
     }
   ],
   "web.wrapped.taste": [

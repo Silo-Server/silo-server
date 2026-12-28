@@ -86555,7 +86555,7 @@
   "web.admin.tasks.task.reconcile_requests.description": [
     {
       "type": 0,
-      "value": "承認済みおよび処理中のメディアリクエストをRadarr、Sonarr、Siloのカタログと照合します"
+      "value": "承認済みおよび処理中のメディアリクエストを、リクエストプラグインとSiloのカタログと照合します"
     }
   ],
   "web.admin.tasks.task.reconcile_requests.name": [
@@ -86627,7 +86627,7 @@
   "web.admin.tasks.task.refresh_request_downloads.description": [
     {
       "type": 0,
-      "value": "Radarr、Sonarr、またはほかのリクエストプラグインがダウンロード中のメディアリクエストについて、ダウンロードの進捗を更新します"
+      "value": "リクエストプラグインがダウンロード中のメディアリクエストについて、ダウンロードの進捗を更新します"
     }
   ],
   "web.admin.tasks.task.refresh_request_downloads.name": [
@@ -91136,6 +91136,48 @@
     {
       "type": 0,
       "value": "視聴者によって内容が異なるか、個別のエピソードを含みます"
+    }
+  ],
+  "web.admin.tv.builder.versions.any": [
+    {
+      "type": 0,
+      "value": "すべてのバージョン"
+    }
+  ],
+  "web.admin.tv.builder.versions.anyHelp": [
+    {
+      "type": 0,
+      "value": "条件に一致するすべての映画とエピソードをスケジュールします。4Kのみのものも含まれます。"
+    }
+  ],
+  "web.admin.tv.builder.versions.has4k": [
+    {
+      "type": 0,
+      "value": "4Kあり"
+    }
+  ],
+  "web.admin.tv.builder.versions.has4kHelp": [
+    {
+      "type": 0,
+      "value": "4Kバージョンがある映画とエピソードのみをスケジュールします。低解像度のバージョンがある場合、視聴者は引き続きそちらで視聴できます。"
+    }
+  ],
+  "web.admin.tv.builder.versions.skip4k": [
+    {
+      "type": 0,
+      "value": "4Kのみを除外"
+    }
+  ],
+  "web.admin.tv.builder.versions.skip4kHelp": [
+    {
+      "type": 0,
+      "value": "4Kしかない映画とエピソードを除外します。4Kバージョンがある場合、視聴者は引き続き4Kで視聴できます。"
+    }
+  ],
+  "web.admin.tv.builder.versions.title": [
+    {
+      "type": 0,
+      "value": "利用可能なバージョン"
     }
   ],
   "web.admin.tv.builder.what.filters": [
@@ -170330,6 +170372,12 @@
       "value": "チャンネルは次の番組から再開します。"
     }
   ],
+  "web.tv.player.startFailed.only4K": [
+    {
+      "type": 0,
+      "value": "この番組は4Kでのみ提供されており、このデバイスで再生するにはトランスコードが必要ですが、このサーバーでは4Kのトランスコードがオフになっています。"
+    }
+  ],
   "web.tv.player.startFailed.retrying": [
     {
       "type": 0,
@@ -173719,7 +173767,7 @@
   "web.wrapped.actor": [
     {
       "type": 0,
-      "value": "よく出演していた俳優"
+      "value": "いちばんよく画面で見かけた俳優"
     }
   ],
   "web.wrapped.actorTitles": [
@@ -173730,11 +173778,15 @@
         "other": {
           "value": [
             {
+              "type": 0,
+              "value": "視聴した"
+            },
+            {
               "type": 7
             },
             {
               "type": 0,
-              "value": "作品"
+              "value": "作品に出演"
             }
           ]
         }
@@ -173890,6 +173942,165 @@
       "value": "その年に最初に視聴した作品"
     }
   ],
+  "web.wrapped.habits.heading": [
+    {
+      "type": 0,
+      "value": "今年の視聴習慣"
+    }
+  ],
+  "web.wrapped.habits.premiere.label": [
+    {
+      "type": 0,
+      "value": "放送日に視聴"
+    }
+  ],
+  "web.wrapped.habits.premiere.line": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": "を放送日に"
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "話視聴しました。"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.habits.sampler.label": [
+    {
+      "type": 0,
+      "value": "1話ずつ"
+    }
+  ],
+  "web.wrapped.habits.sampler.line": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "今年視聴した"
+            },
+            {
+              "type": 1,
+              "value": "total"
+            },
+            {
+              "type": 0,
+              "value": "シリーズのうち、"
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "シリーズは1話ずつ視聴しました。"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.habits.season.label": [
+    {
+      "type": 0,
+      "value": "シーズン完走"
+    }
+  ],
+  "web.wrapped.habits.season.line": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": "のシーズン"
+            },
+            {
+              "type": 1,
+              "value": "season"
+            },
+            {
+              "type": 0,
+              "value": "（"
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "話）を"
+            },
+            {
+              "type": 1,
+              "value": "days"
+            },
+            {
+              "type": 0,
+              "value": "で見終えました。"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.habits.weekday.label": [
+    {
+      "type": 0,
+      "value": "最も視聴した曜日"
+    }
+  ],
+  "web.wrapped.habits.weekday.line": [
+    {
+      "type": 0,
+      "value": "いちばん視聴したのは"
+    },
+    {
+      "type": 1,
+      "value": "day"
+    },
+    {
+      "type": 0,
+      "value": "で、年間"
+    },
+    {
+      "type": 1,
+      "value": "duration"
+    },
+    {
+      "type": 0,
+      "value": "でした。"
+    }
+  ],
   "web.wrapped.imported": [
     {
       "type": 1,
@@ -173903,13 +174114,7 @@
   "web.wrapped.inviteDescription": [
     {
       "type": 0,
-      "value": "この1年を彩った映画、シリーズ、思い出の瞬間を振り返りましょう。"
-    }
-  ],
-  "web.wrapped.inviteDismiss": [
-    {
-      "type": 0,
-      "value": "Wrappedのリマインダーを来年まで非表示"
+      "value": "この1年を彩った物語を振り返って、そこに映る自分らしさを見つけましょう。"
     }
   ],
   "web.wrapped.inviteLater": [
@@ -174127,6 +174332,422 @@
     {
       "type": 0,
       "value": "最長の連続視聴記録"
+    }
+  ],
+  "web.wrapped.streakTitle": [
+    {
+      "type": 0,
+      "value": "その期間に最も視聴した作品："
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "web.wrapped.style.binger.name": [
+    {
+      "type": 0,
+      "value": "あと1話だけ"
+    }
+  ],
+  "web.wrapped.style.binger.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "1日で"
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": "を"
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "話視聴しました。"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.binger.tease": [
+    {
+      "type": 0,
+      "value": "「1話だけ」と言っても、もう誰も信じてくれません。"
+    }
+  ],
+  "web.wrapped.style.card": [
+    {
+      "type": 0,
+      "value": "私の視聴スタイル："
+    },
+    {
+      "type": 1,
+      "value": "style"
+    }
+  ],
+  "web.wrapped.style.cardPrivacy": [
+    {
+      "type": 0,
+      "value": "含まれるのは、年、集計数、月別グラフ、視聴スタイルのみです。プロフィール名、作品名、視聴日は含まれません。"
+    }
+  ],
+  "web.wrapped.style.cinephile.name": [
+    {
+      "type": 0,
+      "value": "映画派"
+    }
+  ],
+  "web.wrapped.style.cinephile.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "今年は"
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "本の映画を視聴しました。"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.cinephile.tease": [
+    {
+      "type": 0,
+      "value": "何シーズンも続くシリーズを前にすると、そっと映画を選びます。"
+    }
+  ],
+  "web.wrapped.style.explorer.name": [
+    {
+      "type": 0,
+      "value": "いろいろ少しずつ"
+    }
+  ],
+  "web.wrapped.style.explorer.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "映画とエピソードを合わせて"
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "本視聴しましたが、目立った傾向はありませんでした。"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.explorer.tease": [
+    {
+      "type": 0,
+      "value": "視聴履歴を見ても、次に何を再生するかは誰にも予想できません。"
+    }
+  ],
+  "web.wrapped.style.heading": [
+    {
+      "type": 0,
+      "value": "今年の視聴スタイル"
+    }
+  ],
+  "web.wrapped.style.loyalist.name": [
+    {
+      "type": 0,
+      "value": "1年中ひとつのシリーズ"
+    }
+  ],
+  "web.wrapped.style.loyalist.proof": [
+    {
+      "type": 0,
+      "value": "今年は"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "を"
+    },
+    {
+      "type": 1,
+      "value": "duration"
+    },
+    {
+      "type": 0,
+      "value": "視聴しました。"
+    }
+  ],
+  "web.wrapped.style.loyalist.tease": [
+    {
+      "type": 0,
+      "value": "気づけばテーマ曲を口ずさんでいるかもしれません。"
+    }
+  ],
+  "web.wrapped.style.oldSoul.name": [
+    {
+      "type": 0,
+      "value": "新作は後回し"
+    }
+  ],
+  "web.wrapped.style.oldSoul.proof": [
+    {
+      "type": 1,
+      "value": "decade"
+    },
+    {
+      "type": 0,
+      "value": "の作品を、ほかのどの年代よりも長く視聴しました。"
+    }
+  ],
+  "web.wrapped.style.oldSoul.tease": [
+    {
+      "type": 0,
+      "value": "新作の評判はほかの人に任せて、迷わず名作へ向かいます。"
+    }
+  ],
+  "web.wrapped.style.premiere.name": [
+    {
+      "type": 0,
+      "value": "誰よりも先に再生"
+    }
+  ],
+  "web.wrapped.style.premiere.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "放送日に"
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "話を視聴しました。"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.premiere.tease": [
+    {
+      "type": 0,
+      "value": "新しいエピソードのネタバレをする隙を、誰にも与えません。"
+    }
+  ],
+  "web.wrapped.style.rewatcher.name": [
+    {
+      "type": 0,
+      "value": "お気に入りをリピート"
+    }
+  ],
+  "web.wrapped.style.rewatcher.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": "を最初から最後まで"
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "回視聴しました。"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.rewatcher.tease": [
+    {
+      "type": 0,
+      "value": "まだ見ていない映画がライブラリにたくさんあるのに、またこれを選びました。"
+    }
+  ],
+  "web.wrapped.style.ritual.name": [
+    {
+      "type": 0,
+      "value": "毎日きっちり"
+    }
+  ],
+  "web.wrapped.style.ritual.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "最長連続視聴は"
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "日でした。"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.ritual.tease": [
+    {
+      "type": 0,
+      "value": "たいていの電車より時間に正確に、毎日再生ボタンを押しています。"
+    }
+  ],
+  "web.wrapped.style.sampler.name": [
+    {
+      "type": 0,
+      "value": "どの番組もまず1話"
+    }
+  ],
+  "web.wrapped.style.sampler.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "今年視聴した"
+            },
+            {
+              "type": 1,
+              "value": "total"
+            },
+            {
+              "type": 0,
+              "value": "シリーズのうち、"
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "シリーズは1話ずつ視聴しました。"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.sampler.tease": [
+    {
+      "type": 0,
+      "value": "続きを見る番組を決める前に、たくさんの番組にチャンスを与えます。"
+    }
+  ],
+  "web.wrapped.style.season.name": [
+    {
+      "type": 0,
+      "value": "シーズンをまとめて完走"
+    }
+  ],
+  "web.wrapped.style.season.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": "のシーズンを丸ごと（"
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "話）"
+            },
+            {
+              "type": 1,
+              "value": "days"
+            },
+            {
+              "type": 0,
+              "value": "で見終えました。"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.season.tease": [
+    {
+      "type": 0,
+      "value": "シーズンが全部そろっているなら、何か月もかけて見る理由はありません。"
     }
   ],
   "web.wrapped.taste": [

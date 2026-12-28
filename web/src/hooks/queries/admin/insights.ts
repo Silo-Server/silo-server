@@ -210,10 +210,20 @@ export function useDashboardInsightsLibrary(range: WidgetRange) {
   );
 }
 
-/** People with one account row: the widget reads only `top_profiles`. */
 export function useDashboardInsightsPeople(range: WidgetRange) {
-  const query: AdminInsightsPeopleQuery = { ...dashboardInsightsWindow(range), limit: 1 };
   const interval = dashboardInsightsInterval(range);
+  return useAdminInsightsTopProfiles(dashboardInsightsWindow(range), {
+    staleTime: interval,
+    refetchInterval: interval,
+  });
+}
+
+/** The global profile ranking is independent of the account page. */
+export function useAdminInsightsTopProfiles(
+  window: Omit<AdminInsightsPeopleQuery, "limit" | "offset">,
+  options: InsightQueryOptions = {},
+) {
+  const query = { ...window, limit: 1 };
   return useAdminInsightQuery(
     adminKeys.insightsPeople(query),
     (profileContext, signal) =>
@@ -222,7 +232,7 @@ export function useDashboardInsightsPeople(range: WidgetRange) {
         profileContext,
         signal,
       }),
-    { staleTime: interval, refetchInterval: interval },
+    options,
   );
 }
 

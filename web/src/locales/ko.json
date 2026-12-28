@@ -48580,7 +48580,7 @@
   "web.admin.insights.wrapped.inviteDescription": [
     {
       "type": 0,
-      "value": "이 서버의 모든 프로필에서 올해 시청한 활동을 다시 돌아보세요."
+      "value": "이 서버의 모든 프로필에서 한 해 동안 시청한 활동을 돌아보세요."
     }
   ],
   "web.admin.insights.wrapped.inviteTitle": [
@@ -87059,7 +87059,7 @@
   "web.admin.tasks.task.reconcile_requests.description": [
     {
       "type": 0,
-      "value": "승인됐거나 진행 중인 미디어 요청을 Radarr, Sonarr, Silo 카탈로그와 대조해요."
+      "value": "승인됐거나 진행 중인 미디어 요청을 요청 플러그인 및 Silo 카탈로그와 대조해요."
     }
   ],
   "web.admin.tasks.task.reconcile_requests.name": [
@@ -87131,7 +87131,7 @@
   "web.admin.tasks.task.refresh_request_downloads.description": [
     {
       "type": 0,
-      "value": "Radarr, Sonarr 또는 다른 요청 플러그인이 다운로드 중인 미디어 요청의 다운로드 진행률을 새로 고쳐요."
+      "value": "요청 플러그인이 다운로드 중인 미디어 요청의 다운로드 진행률을 새로고침해요."
     }
   ],
   "web.admin.tasks.task.refresh_request_downloads.name": [
@@ -91712,6 +91712,48 @@
     {
       "type": 0,
       "value": "시청자마다 다르거나 개별 에피소드가 포함됨"
+    }
+  ],
+  "web.admin.tv.builder.versions.any": [
+    {
+      "type": 0,
+      "value": "모든 버전"
+    }
+  ],
+  "web.admin.tv.builder.versions.anyHelp": [
+    {
+      "type": 0,
+      "value": "4K로만 있는 항목을 포함해 조건에 맞는 모든 영화와 에피소드를 편성해요."
+    }
+  ],
+  "web.admin.tv.builder.versions.has4k": [
+    {
+      "type": 0,
+      "value": "4K 있음"
+    }
+  ],
+  "web.admin.tv.builder.versions.has4kHelp": [
+    {
+      "type": 0,
+      "value": "4K 버전이 있는 영화와 에피소드만 편성해요. 더 낮은 해상도 버전이 있으면 시청자는 그 버전으로도 볼 수 있어요."
+    }
+  ],
+  "web.admin.tv.builder.versions.skip4k": [
+    {
+      "type": 0,
+      "value": "4K 전용 제외"
+    }
+  ],
+  "web.admin.tv.builder.versions.skip4kHelp": [
+    {
+      "type": 0,
+      "value": "4K로만 있는 영화와 에피소드는 제외해요. 4K 버전이 있으면 시청자는 계속 4K로 시청할 수 있어요."
+    }
+  ],
+  "web.admin.tv.builder.versions.title": [
+    {
+      "type": 0,
+      "value": "사용 가능한 버전"
     }
   ],
   "web.admin.tv.builder.what.filters": [
@@ -171840,6 +171882,12 @@
       "value": "채널이 다음 프로그램으로 이어져요."
     }
   ],
+  "web.tv.player.startFailed.only4K": [
+    {
+      "type": 0,
+      "value": "이 프로그램은 4K로만 제공돼서 이 기기에서 재생하려면 트랜스코딩이 필요하지만, 이 서버에서는 4K 트랜스코딩이 꺼져 있어요."
+    }
+  ],
   "web.tv.player.startFailed.retrying": [
     {
       "type": 0,
@@ -175197,7 +175245,7 @@
   "web.wrapped.actor": [
     {
       "type": 0,
-      "value": "자주 등장한 배우"
+      "value": "화면에서 가장 자주 만난 배우"
     }
   ],
   "web.wrapped.actorTitles": [
@@ -175209,14 +175257,14 @@
           "value": [
             {
               "type": 0,
-              "value": "서로 다른 작품 "
+              "value": "시청한 작품 중 "
             },
             {
               "type": 7
             },
             {
               "type": 0,
-              "value": "편"
+              "value": "편에 출연"
             }
           ]
         }
@@ -175372,6 +175420,165 @@
       "value": "한 해의 첫 작품"
     }
   ],
+  "web.wrapped.habits.heading": [
+    {
+      "type": 0,
+      "value": "올해의 시청 습관"
+    }
+  ],
+  "web.wrapped.habits.premiere.label": [
+    {
+      "type": 0,
+      "value": "방영 당일 시청"
+    }
+  ],
+  "web.wrapped.habits.premiere.line": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": "의 에피소드 "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "개를 방영 당일에 봤어요."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.habits.sampler.label": [
+    {
+      "type": 0,
+      "value": "에피소드 하나씩"
+    }
+  ],
+  "web.wrapped.habits.sampler.line": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "올해 본 시리즈 "
+            },
+            {
+              "type": 1,
+              "value": "total"
+            },
+            {
+              "type": 0,
+              "value": "개 중 "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "개는 에피소드를 딱 하나씩만 봤어요."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.habits.season.label": [
+    {
+      "type": 0,
+      "value": "시즌 정주행"
+    }
+  ],
+  "web.wrapped.habits.season.line": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " 시즌 "
+            },
+            {
+              "type": 1,
+              "value": "season"
+            },
+            {
+              "type": 0,
+              "value": "의 에피소드 "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "개를 "
+            },
+            {
+              "type": 1,
+              "value": "days"
+            },
+            {
+              "type": 0,
+              "value": " 만에 모두 봤어요."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.habits.weekday.label": [
+    {
+      "type": 0,
+      "value": "가장 많이 본 요일"
+    }
+  ],
+  "web.wrapped.habits.weekday.line": [
+    {
+      "type": 0,
+      "value": "1년 동안 "
+    },
+    {
+      "type": 1,
+      "value": "day"
+    },
+    {
+      "type": 0,
+      "value": "에 총 "
+    },
+    {
+      "type": 1,
+      "value": "duration"
+    },
+    {
+      "type": 0,
+      "value": " 시청하며 가장 많이 봤어요."
+    }
+  ],
   "web.wrapped.imported": [
     {
       "type": 1,
@@ -175385,13 +175592,7 @@
   "web.wrapped.inviteDescription": [
     {
       "type": 0,
-      "value": "올해를 채운 영화와 시리즈, 특별한 순간을 다시 돌아보세요."
-    }
-  ],
-  "web.wrapped.inviteDismiss": [
-    {
-      "type": 0,
-      "value": "내년까지 Wrapped 알림 숨기기"
+      "value": "올해를 채운 이야기를 다시 돌아보고, 그 이야기가 들려주는 나의 모습을 만나 보세요."
     }
   ],
   "web.wrapped.inviteLater": [
@@ -175605,6 +175806,426 @@
     {
       "type": 0,
       "value": "최장 연속 시청 기록"
+    }
+  ],
+  "web.wrapped.streakTitle": [
+    {
+      "type": 0,
+      "value": "이 기간에 가장 많이 본 작품: "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "web.wrapped.style.binger.name": [
+    {
+      "type": 0,
+      "value": "딱 한 화만 더"
+    }
+  ],
+  "web.wrapped.style.binger.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "하루 만에 "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": "의 에피소드 "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "개를 봤어요."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.binger.tease": [
+    {
+      "type": 0,
+      "value": "딱 한 화만 본다는 말, 이제 아무도 안 믿어요."
+    }
+  ],
+  "web.wrapped.style.card": [
+    {
+      "type": 0,
+      "value": "나의 시청 스타일: "
+    },
+    {
+      "type": 1,
+      "value": "style"
+    }
+  ],
+  "web.wrapped.style.cardPrivacy": [
+    {
+      "type": 0,
+      "value": "연도, 요약 수치, 월별 차트, 시청 스타일만 포함해요. 프로필 이름, 작품 제목, 시청 날짜는 포함하지 않아요."
+    }
+  ],
+  "web.wrapped.style.cinephile.name": [
+    {
+      "type": 0,
+      "value": "영화가 먼저"
+    }
+  ],
+  "web.wrapped.style.cinephile.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "올해 영화 "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "편을 봤어요."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.cinephile.tease": [
+    {
+      "type": 0,
+      "value": "시즌이 여러 개인 시리즈 앞에서는 정중하게 영화를 골라요."
+    }
+  ],
+  "web.wrapped.style.explorer.name": [
+    {
+      "type": 0,
+      "value": "골고루 조금씩"
+    }
+  ],
+  "web.wrapped.style.explorer.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "서로 다른 영화와 에피소드 "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "편을 봤고, 눈에 띄는 패턴은 없었어요."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.explorer.tease": [
+    {
+      "type": 0,
+      "value": "시청 기록을 봐도 다음에 뭘 재생할지 아무도 맞힐 수 없어요."
+    }
+  ],
+  "web.wrapped.style.heading": [
+    {
+      "type": 0,
+      "value": "나의 시청 스타일"
+    }
+  ],
+  "web.wrapped.style.loyalist.name": [
+    {
+      "type": 0,
+      "value": "1년 내내 한 시리즈"
+    }
+  ],
+  "web.wrapped.style.loyalist.proof": [
+    {
+      "type": 0,
+      "value": "올해 "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": " 시리즈를 총 "
+    },
+    {
+      "type": 1,
+      "value": "duration"
+    },
+    {
+      "type": 0,
+      "value": " 동안 봤어요."
+    }
+  ],
+  "web.wrapped.style.loyalist.tease": [
+    {
+      "type": 0,
+      "value": "아마 자기도 모르게 주제가를 흥얼거리고 있을 거예요."
+    }
+  ],
+  "web.wrapped.style.oldSoul.name": [
+    {
+      "type": 0,
+      "value": "신작은 나중에"
+    }
+  ],
+  "web.wrapped.style.oldSoul.proof": [
+    {
+      "type": 0,
+      "value": "다른 어느 연대보다 "
+    },
+    {
+      "type": 1,
+      "value": "decade"
+    },
+    {
+      "type": 0,
+      "value": " 작품을 오래 봤어요."
+    }
+  ],
+  "web.wrapped.style.oldSoul.tease": [
+    {
+      "type": 0,
+      "value": "신작은 다른 사람들이 먼저 보게 두고, 곧장 고전 명작으로 향해요."
+    }
+  ],
+  "web.wrapped.style.premiere.name": [
+    {
+      "type": 0,
+      "value": "누구보다 먼저 재생"
+    }
+  ],
+  "web.wrapped.style.premiere.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "에피소드 "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "개를 방영 당일에 봤어요."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.premiere.tease": [
+    {
+      "type": 0,
+      "value": "새 에피소드를 스포일러할 틈을 아무에게도 주지 않아요."
+    }
+  ],
+  "web.wrapped.style.rewatcher.name": [
+    {
+      "type": 0,
+      "value": "최애 무한 반복"
+    }
+  ],
+  "web.wrapped.style.rewatcher.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " 작품을 처음부터 끝까지 "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "번 봤어요."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.rewatcher.tease": [
+    {
+      "type": 0,
+      "value": "라이브러리에 안 본 영화가 가득한데도 또 이 영화를 골랐어요."
+    }
+  ],
+  "web.wrapped.style.ritual.name": [
+    {
+      "type": 0,
+      "value": "하루도 빠짐없이"
+    }
+  ],
+  "web.wrapped.style.ritual.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "가장 긴 연속 시청 기록은 "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "일이에요."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.ritual.tease": [
+    {
+      "type": 0,
+      "value": "웬만한 기차보다 더 정확하게 매일 재생 버튼을 눌러요."
+    }
+  ],
+  "web.wrapped.style.sampler.name": [
+    {
+      "type": 0,
+      "value": "이것저것 맛보기"
+    }
+  ],
+  "web.wrapped.style.sampler.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "올해 본 시리즈 "
+            },
+            {
+              "type": 1,
+              "value": "total"
+            },
+            {
+              "type": 0,
+              "value": "개 중 "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "개는 에피소드를 하나씩 봤어요."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.sampler.tease": [
+    {
+      "type": 0,
+      "value": "여러 시리즈에 두루 기회를 준 다음, 다시 찾아볼 작품을 골라요."
+    }
+  ],
+  "web.wrapped.style.season.name": [
+    {
+      "type": 0,
+      "value": "시즌 한 번에 정주행"
+    }
+  ],
+  "web.wrapped.style.season.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": "의 한 시즌 전체, 에피소드 "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "개를 "
+            },
+            {
+              "type": 1,
+              "value": "days"
+            },
+            {
+              "type": 0,
+              "value": " 만에 모두 봤어요."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.season.tease": [
+    {
+      "type": 0,
+      "value": "시즌이 통째로 준비돼 있으면 몇 달씩 나눠 볼 이유가 없어요."
     }
   ],
   "web.wrapped.taste": [

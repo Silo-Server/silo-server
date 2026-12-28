@@ -54,18 +54,27 @@ describe("useClampCut", () => {
         const docRtl = document.documentElement.dir === "rtl";
         return {
           direction: isHeading ? (isRtlText ? "rtl" : "ltr") : docRtl ? "rtl" : "ltr",
+          fontSize: "20px",
         } as CSSStyleDeclaration;
       });
 
-    // RTL text inside LTR page gets measured and receives data-clamp-cut when clamped.
+    // Overflow of half the font size can come from tall glyphs.
     const { container, rerender } = render(<Sample text="أخبار المساء" />);
     const h3 = container.querySelector("h3")!;
-    Object.defineProperty(h3, "scrollHeight", { configurable: true, value: 60 });
+    Object.defineProperty(h3, "scrollHeight", { configurable: true, value: 50 });
     Object.defineProperty(h3, "clientHeight", { configurable: true, value: 40 });
     await act(async () => {
       await Promise.resolve();
     });
     expect(getComputedStyleSpy).toHaveBeenCalled();
+    expect(h3).not.toHaveAttribute("data-clamp-cut");
+
+    // Overflow beyond half the font size marks the opposite-direction text as cut.
+    Object.defineProperty(h3, "scrollHeight", { configurable: true, value: 51 });
+    rerender(<Sample text="أخبار المساء اليوم" />);
+    await act(async () => {
+      await Promise.resolve();
+    });
     expect(h3).toHaveAttribute("data-clamp-cut");
 
     // Switching to ASCII text removes data-clamp-cut and skips layout reads.

@@ -94995,7 +94995,7 @@
   "web.admin.tasks.task.reconcile_requests.description": [
     {
       "type": 0,
-      "value": "Kontrollib kinnitatud ja aktiivseid meediataotlusi Radarri, Sonarri ja Silo kataloogi alusel"
+      "value": "Kontrollib kinnitatud ja aktiivseid meediataotlusi taotluste pistikprogrammide ja Silo kataloogi alusel"
     }
   ],
   "web.admin.tasks.task.reconcile_requests.name": [
@@ -95067,7 +95067,7 @@
   "web.admin.tasks.task.refresh_request_downloads.description": [
     {
       "type": 0,
-      "value": "Värskendab nende meediataotluste allalaadimise edenemist, mida Radarr, Sonarr või mõni muu taotluste pistikprogramm alla laadib"
+      "value": "Värskendab nende meediataotluste allalaadimise edenemist, mida mõni taotluste pistikprogramm alla laadib"
     }
   ],
   "web.admin.tasks.task.refresh_request_downloads.name": [
@@ -100284,6 +100284,48 @@
     {
       "type": 0,
       "value": "Erineb vaatajati või sisaldab üksikuid osi"
+    }
+  ],
+  "web.admin.tv.builder.versions.any": [
+    {
+      "type": 0,
+      "value": "Mis tahes versioon"
+    }
+  ],
+  "web.admin.tv.builder.versions.anyHelp": [
+    {
+      "type": 0,
+      "value": "Ajastab kõik sobivad filmid ja osad, sealhulgas need, mis on saadaval ainult 4K-s."
+    }
+  ],
+  "web.admin.tv.builder.versions.has4k": [
+    {
+      "type": 0,
+      "value": "4K olemas"
+    }
+  ],
+  "web.admin.tv.builder.versions.has4kHelp": [
+    {
+      "type": 0,
+      "value": "Ajastab ainult filmid ja osad, millel on 4K-versioon. Vaatajad saavad siiski madalama eraldusvõimega versiooni, kui see on olemas."
+    }
+  ],
+  "web.admin.tv.builder.versions.skip4k": [
+    {
+      "type": 0,
+      "value": "Välista ainult 4K-s"
+    }
+  ],
+  "web.admin.tv.builder.versions.skip4kHelp": [
+    {
+      "type": 0,
+      "value": "Jätab välja filmid ja osad, mis on olemas ainult 4K-s. Vaatajad saavad siiski vaadata 4K-s, kui 4K-versioon on olemas."
+    }
+  ],
+  "web.admin.tv.builder.versions.title": [
+    {
+      "type": 0,
+      "value": "Saadaolevad versioonid"
     }
   ],
   "web.admin.tv.builder.what.filters": [
@@ -187518,6 +187560,12 @@
       "value": "Kanal jätkab järgmise saatega."
     }
   ],
+  "web.tv.player.startFailed.only4K": [
+    {
+      "type": 0,
+      "value": "See saade on saadaval ainult 4K-s ja tuleb selle seadme jaoks transkodeerida, kuid 4K-transkodeerimine on selles serveris välja lülitatud."
+    }
+  ],
   "web.tv.player.startFailed.retrying": [
     {
       "type": 0,
@@ -191225,7 +191273,7 @@
   "web.wrapped.actor": [
     {
       "type": 0,
-      "value": "Korduvalt esinenud näitleja"
+      "value": "Kõige sagedamini teie ekraanil"
     }
   ],
   "web.wrapped.actorTitles": [
@@ -191236,22 +191284,30 @@
         "one": {
           "value": [
             {
+              "type": 0,
+              "value": "Esines "
+            },
+            {
               "type": 7
             },
             {
               "type": 0,
-              "value": " erinev pealkiri"
+              "value": " pealkirjas, mida vaatasite"
             }
           ]
         },
         "other": {
           "value": [
             {
+              "type": 0,
+              "value": "Esines "
+            },
+            {
               "type": 7
             },
             {
               "type": 0,
-              "value": " erinevat pealkirja"
+              "value": " pealkirjas, mida vaatasite"
             }
           ]
         }
@@ -191432,6 +191488,254 @@
       "value": "Aasta esimene pealkiri"
     }
   ],
+  "web.wrapped.habits.heading": [
+    {
+      "type": 0,
+      "value": "Teie selle aasta harjumused"
+    }
+  ],
+  "web.wrapped.habits.premiere.label": [
+    {
+      "type": 0,
+      "value": "Vaadatud eetripäeval"
+    }
+  ],
+  "web.wrapped.habits.premiere.line": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Vaatasite sarjast "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " osa selle eetripäeval."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Vaatasite sarjast "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " osa nende eetripäeval."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.habits.sampler.label": [
+    {
+      "type": 0,
+      "value": "Igast üks osa"
+    }
+  ],
+  "web.wrapped.habits.sampler.line": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Sel aastal vaatasite "
+            },
+            {
+              "type": 1,
+              "value": "total"
+            },
+            {
+              "type": 0,
+              "value": " sarjast "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " sarja puhul vaid ühe osa."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Sel aastal vaatasite "
+            },
+            {
+              "type": 1,
+              "value": "total"
+            },
+            {
+              "type": 0,
+              "value": " sarjast "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " sarja puhul igaühest vaid ühe osa."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.habits.season.label": [
+    {
+      "type": 0,
+      "value": "Terve hooaeg järjest"
+    }
+  ],
+  "web.wrapped.habits.season.line": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Sarja "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " "
+            },
+            {
+              "type": 1,
+              "value": "season"
+            },
+            {
+              "type": 0,
+              "value": ". hooaja ("
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " osa) vaatamiseks kulus teil "
+            },
+            {
+              "type": 1,
+              "value": "days"
+            },
+            {
+              "type": 0,
+              "value": "."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Sarja "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " "
+            },
+            {
+              "type": 1,
+              "value": "season"
+            },
+            {
+              "type": 0,
+              "value": ". hooaja ("
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " osa) vaatamiseks kulus teil "
+            },
+            {
+              "type": 1,
+              "value": "days"
+            },
+            {
+              "type": 0,
+              "value": "."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.habits.weekday.label": [
+    {
+      "type": 0,
+      "value": "Enim vaadatud päev"
+    }
+  ],
+  "web.wrapped.habits.weekday.line": [
+    {
+      "type": 1,
+      "value": "day"
+    },
+    {
+      "type": 0,
+      "value": " oli teie suurim vaatamispäev: aasta peale kokku "
+    },
+    {
+      "type": 1,
+      "value": "duration"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
   "web.wrapped.imported": [
     {
       "type": 0,
@@ -191445,13 +191749,7 @@
   "web.wrapped.inviteDescription": [
     {
       "type": 0,
-      "value": "Meenutage filme, sarju ja hetki, mis teie aasta eriliseks tegid."
-    }
-  ],
-  "web.wrapped.inviteDismiss": [
-    {
-      "type": 0,
-      "value": "Peida Wrappedi meeldetuletus järgmise aastani"
+      "value": "Meenutage lugusid, mis teie aasta täitsid, ja vaadake, mida need teie kohta ütlevad."
     }
   ],
   "web.wrapped.inviteLater": [
@@ -191684,6 +191982,594 @@
     {
       "type": 0,
       "value": "Pikim vaatamisseeria"
+    }
+  ],
+  "web.wrapped.streakTitle": [
+    {
+      "type": 0,
+      "value": "Neil päevil enim vaadatud: "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "web.wrapped.style.binger.name": [
+    {
+      "type": 0,
+      "value": "Veel üks osa"
+    }
+  ],
+  "web.wrapped.style.binger.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Vaatasite sarjast "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " ühe päevaga "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " osa."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Vaatasite sarjast "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " ühe päevaga "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " osa."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.binger.tease": [
+    {
+      "type": 0,
+      "value": "Keegi ei usu teid, kui ütlete, et vaatate ainult ühe osa."
+    }
+  ],
+  "web.wrapped.style.card": [
+    {
+      "type": 0,
+      "value": "Minu vaatamisstiil: "
+    },
+    {
+      "type": 1,
+      "value": "style"
+    }
+  ],
+  "web.wrapped.style.cardPrivacy": [
+    {
+      "type": 0,
+      "value": "Sisaldab ainult aastat, kokkuvõtlikke arve, kuudiagrammi ja teie vaatamisstiili. Ei sisalda profiilide nimesid, pealkirju ega vaatamiskuupäevi."
+    }
+  ],
+  "web.wrapped.style.cinephile.name": [
+    {
+      "type": 0,
+      "value": "Filmid eelkõige"
+    }
+  ],
+  "web.wrapped.style.cinephile.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Sel aastal vaatasite "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " filmi."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Sel aastal vaatasite "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " filmi."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.cinephile.tease": [
+    {
+      "type": 0,
+      "value": "Kui sari nõuab mitut hooaega, valite viisakalt hoopis filmi."
+    }
+  ],
+  "web.wrapped.style.explorer.name": [
+    {
+      "type": 0,
+      "value": "Natuke kõike"
+    }
+  ],
+  "web.wrapped.style.explorer.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Vaatasite "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " filmi või osa, kuid ükski muster ei saanud ülekaalu."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Vaatasite "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " erinevat filmi ja osa, kuid ükski muster ei saanud ülekaalu."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.explorer.tease": [
+    {
+      "type": 0,
+      "value": "Keegi, kes teie ajalugu vaatab, ei suuda ära arvata, mida järgmisena esitate."
+    }
+  ],
+  "web.wrapped.style.heading": [
+    {
+      "type": 0,
+      "value": "Teie vaatamisstiil"
+    }
+  ],
+  "web.wrapped.style.loyalist.name": [
+    {
+      "type": 0,
+      "value": "Üks sari terve aasta"
+    }
+  ],
+  "web.wrapped.style.loyalist.proof": [
+    {
+      "type": 0,
+      "value": "Sel aastal kulus teil sarja "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": " vaatamiseks "
+    },
+    {
+      "type": 1,
+      "value": "duration"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.wrapped.style.loyalist.tease": [
+    {
+      "type": 0,
+      "value": "Tõenäoliselt ümisete tunnusmeloodiat isegi märkamata."
+    }
+  ],
+  "web.wrapped.style.oldSoul.name": [
+    {
+      "type": 0,
+      "value": "Uued väljalasked võivad oodata"
+    }
+  ],
+  "web.wrapped.style.oldSoul.proof": [
+    {
+      "type": 0,
+      "value": "Kõige rohkem aega veetsite pealkirjadega kümnendist "
+    },
+    {
+      "type": 1,
+      "value": "decade"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.wrapped.style.oldSoul.tease": [
+    {
+      "type": 0,
+      "value": "Lasete teistel uusi väljalaskeid katsetada ja lähete ise otse klassika juurde."
+    }
+  ],
+  "web.wrapped.style.premiere.name": [
+    {
+      "type": 0,
+      "value": "Esimene vaataja"
+    }
+  ],
+  "web.wrapped.style.premiere.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Vaatasite "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " osa selle eetripäeval."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Vaatasite "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " osa nende eetripäeval."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.premiere.tease": [
+    {
+      "type": 0,
+      "value": "Keegi ei jõua teile uue osa sisu ette ära rääkida."
+    }
+  ],
+  "web.wrapped.style.rewatcher.name": [
+    {
+      "type": 0,
+      "value": "Lemmik ikka ja jälle"
+    }
+  ],
+  "web.wrapped.style.rewatcher.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Vaatasite filmi "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " algusest lõpuni "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " kord."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Vaatasite filmi "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " algusest lõpuni "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " korda."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.rewatcher.tease": [
+    {
+      "type": 0,
+      "value": "Teie meediakogus on terve hulk filme, mida te pole kunagi näinud, ja ikkagi valisite selle."
+    }
+  ],
+  "web.wrapped.style.ritual.name": [
+    {
+      "type": 0,
+      "value": "Täpselt graafikus"
+    }
+  ],
+  "web.wrapped.style.ritual.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Teie pikim vaatamisseeria oli "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " päev."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Teie pikim vaatamisseeria oli "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " päeva järjest."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.ritual.tease": [
+    {
+      "type": 0,
+      "value": "Vajutate iga päev esitusnuppu usaldusväärsemalt, kui enamik ronge kohale jõuab."
+    }
+  ],
+  "web.wrapped.style.sampler.name": [
+    {
+      "type": 0,
+      "value": "Kõik sarjad proovile"
+    }
+  ],
+  "web.wrapped.style.sampler.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Sel aastal vaatasite "
+            },
+            {
+              "type": 1,
+              "value": "total"
+            },
+            {
+              "type": 0,
+              "value": " sarjast "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " sarja puhul ühe osa."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Sel aastal vaatasite "
+            },
+            {
+              "type": 1,
+              "value": "total"
+            },
+            {
+              "type": 0,
+              "value": " sarjast "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " sarja puhul igaühest ühe osa."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.sampler.tease": [
+    {
+      "type": 0,
+      "value": "Annate paljudele sarjadele võimaluse, enne kui otsustate, milliste juurde tagasi tulla."
+    }
+  ],
+  "web.wrapped.style.season.name": [
+    {
+      "type": 0,
+      "value": "Terve hooaeg ühe hooga"
+    }
+  ],
+  "web.wrapped.style.season.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Sarja "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " terve hooaja ("
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " osa) vaatamiseks kulus teil "
+            },
+            {
+              "type": 1,
+              "value": "days"
+            },
+            {
+              "type": 0,
+              "value": "."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Sarja "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " terve hooaja ("
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " osa) vaatamiseks kulus teil "
+            },
+            {
+              "type": 1,
+              "value": "days"
+            },
+            {
+              "type": 0,
+              "value": "."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.season.tease": [
+    {
+      "type": 0,
+      "value": "Kui terve hooaeg on valmis, ei näe te põhjust seda kuude peale laiali jagada."
     }
   ],
   "web.wrapped.taste": [

@@ -48056,7 +48056,7 @@
   "web.admin.insights.wrapped.inviteDescription": [
     {
       "type": 0,
-      "value": "Lihat kembali aktivitas menonton tahun ini di semua profil di server ini."
+      "value": "Lihat kembali aktivitas menonton selama setahun dari semua profil di server ini."
     }
   ],
   "web.admin.insights.wrapped.inviteTitle": [
@@ -86395,7 +86395,7 @@
   "web.admin.tasks.task.reconcile_requests.description": [
     {
       "type": 0,
-      "value": "Memeriksa permintaan media yang disetujui dan aktif terhadap Radarr, Sonarr, dan katalog Silo"
+      "value": "Memeriksa permintaan media yang disetujui dan aktif terhadap plugin permintaan dan katalog Silo"
     }
   ],
   "web.admin.tasks.task.reconcile_requests.name": [
@@ -86467,7 +86467,7 @@
   "web.admin.tasks.task.refresh_request_downloads.description": [
     {
       "type": 0,
-      "value": "Memperbarui progres unduhan permintaan media yang sedang diunduh oleh Radarr, Sonarr, atau plugin permintaan lain"
+      "value": "Memperbarui progres unduhan permintaan media yang sedang diunduh oleh plugin permintaan"
     }
   ],
   "web.admin.tasks.task.refresh_request_downloads.name": [
@@ -91056,6 +91056,48 @@
     {
       "type": 0,
       "value": "Berbeda untuk setiap penonton atau berisi episode tunggal"
+    }
+  ],
+  "web.admin.tv.builder.versions.any": [
+    {
+      "type": 0,
+      "value": "Versi apa pun"
+    }
+  ],
+  "web.admin.tv.builder.versions.anyHelp": [
+    {
+      "type": 0,
+      "value": "Menjadwalkan setiap film dan episode yang cocok, termasuk yang hanya tersedia dalam 4K."
+    }
+  ],
+  "web.admin.tv.builder.versions.has4k": [
+    {
+      "type": 0,
+      "value": "Ada 4K"
+    }
+  ],
+  "web.admin.tv.builder.versions.has4kHelp": [
+    {
+      "type": 0,
+      "value": "Hanya menjadwalkan film dan episode yang memiliki versi 4K. Penonton tetap dapat menonton versi beresolusi lebih rendah jika tersedia."
+    }
+  ],
+  "web.admin.tv.builder.versions.skip4k": [
+    {
+      "type": 0,
+      "value": "Lewati khusus 4K"
+    }
+  ],
+  "web.admin.tv.builder.versions.skip4kHelp": [
+    {
+      "type": 0,
+      "value": "Tidak menyertakan film dan episode yang hanya tersedia dalam 4K. Penonton tetap dapat menonton dalam 4K jika ada versi 4K."
+    }
+  ],
+  "web.admin.tv.builder.versions.title": [
+    {
+      "type": 0,
+      "value": "Versi yang tersedia"
     }
   ],
   "web.admin.tv.builder.what.filters": [
@@ -170982,6 +171024,12 @@
       "value": "Saluran berlanjut dengan acara berikutnya."
     }
   ],
+  "web.tv.player.startFailed.only4K": [
+    {
+      "type": 0,
+      "value": "Acara ini hanya tersedia dalam 4K dan perlu ditranskode untuk perangkat ini, tetapi transkode 4K dinonaktifkan di server ini."
+    }
+  ],
   "web.tv.player.startFailed.retrying": [
     {
       "type": 0,
@@ -174343,7 +174391,7 @@
   "web.wrapped.actor": [
     {
       "type": 0,
-      "value": "Aktor yang sering muncul"
+      "value": "Paling sering muncul di layar Anda"
     }
   ],
   "web.wrapped.actorTitles": [
@@ -174354,11 +174402,15 @@
         "other": {
           "value": [
             {
+              "type": 0,
+              "value": "Muncul di "
+            },
+            {
               "type": 7
             },
             {
               "type": 0,
-              "value": " judul berbeda"
+              "value": " judul yang Anda tonton"
             }
           ]
         }
@@ -174506,6 +174558,169 @@
       "value": "Judul pertama dalam tahun tersebut"
     }
   ],
+  "web.wrapped.habits.heading": [
+    {
+      "type": 0,
+      "value": "Kebiasaan Anda tahun ini"
+    }
+  ],
+  "web.wrapped.habits.premiere.label": [
+    {
+      "type": 0,
+      "value": "Ditonton pada hari tayang"
+    }
+  ],
+  "web.wrapped.habits.premiere.line": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Anda menonton "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " episode "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " pada hari penayangannya."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.habits.sampler.label": [
+    {
+      "type": 0,
+      "value": "Masing-masing satu episode"
+    }
+  ],
+  "web.wrapped.habits.sampler.line": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Untuk "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " dari "
+            },
+            {
+              "type": 1,
+              "value": "total"
+            },
+            {
+              "type": 0,
+              "value": " serial tahun ini, Anda hanya menonton masing-masing satu episode."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.habits.season.label": [
+    {
+      "type": 0,
+      "value": "Satu musim penuh"
+    }
+  ],
+  "web.wrapped.habits.season.line": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Anda menyelesaikan "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " Musim "
+            },
+            {
+              "type": 1,
+              "value": "season"
+            },
+            {
+              "type": 0,
+              "value": " ("
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " episode) dalam "
+            },
+            {
+              "type": 1,
+              "value": "days"
+            },
+            {
+              "type": 0,
+              "value": "."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.habits.weekday.label": [
+    {
+      "type": 0,
+      "value": "Hari paling banyak menonton"
+    }
+  ],
+  "web.wrapped.habits.weekday.line": [
+    {
+      "type": 1,
+      "value": "day"
+    },
+    {
+      "type": 0,
+      "value": " adalah hari menonton terbanyak Anda, dengan total "
+    },
+    {
+      "type": 1,
+      "value": "duration"
+    },
+    {
+      "type": 0,
+      "value": " sepanjang tahun."
+    }
+  ],
   "web.wrapped.imported": [
     {
       "type": 0,
@@ -174519,13 +174734,7 @@
   "web.wrapped.inviteDescription": [
     {
       "type": 0,
-      "value": "Lihat kembali film, serial, dan momen yang mewarnai tahun Anda."
-    }
-  ],
-  "web.wrapped.inviteDismiss": [
-    {
-      "type": 0,
-      "value": "Sembunyikan pengingat Wrapped hingga tahun depan"
+      "value": "Kenang kembali cerita yang mewarnai tahun Anda dan lihat apa yang diungkapkannya tentang diri Anda."
     }
   ],
   "web.wrapped.inviteLater": [
@@ -174747,6 +174956,434 @@
     {
       "type": 0,
       "value": "Rentetan menonton terpanjang"
+    }
+  ],
+  "web.wrapped.streakTitle": [
+    {
+      "type": 0,
+      "value": "Paling sering ditonton selama periode itu: "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "web.wrapped.style.binger.name": [
+    {
+      "type": 0,
+      "value": "Satu Episode Lagi"
+    }
+  ],
+  "web.wrapped.style.binger.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Anda menonton "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " episode "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " dalam satu hari."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.binger.tease": [
+    {
+      "type": 0,
+      "value": "Tidak ada yang percaya saat Anda mengatakan hanya akan menonton satu episode."
+    }
+  ],
+  "web.wrapped.style.card": [
+    {
+      "type": 0,
+      "value": "Gaya menonton saya: "
+    },
+    {
+      "type": 1,
+      "value": "style"
+    }
+  ],
+  "web.wrapped.style.cardPrivacy": [
+    {
+      "type": 0,
+      "value": "Hanya mencakup tahun, jumlah ringkasan, grafik bulanan, dan gaya menonton Anda. Tidak mencakup nama profil, judul, dan tanggal menonton."
+    }
+  ],
+  "web.wrapped.style.cinephile.name": [
+    {
+      "type": 0,
+      "value": "Utamakan Film"
+    }
+  ],
+  "web.wrapped.style.cinephile.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Anda menonton "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " film tahun ini."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.cinephile.tease": [
+    {
+      "type": 0,
+      "value": "Saat serial menuntut beberapa musim, Anda dengan sopan memilih film saja."
+    }
+  ],
+  "web.wrapped.style.explorer.name": [
+    {
+      "type": 0,
+      "value": "Sedikit dari Semuanya"
+    }
+  ],
+  "web.wrapped.style.explorer.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Anda menonton "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " film dan episode berbeda, dan tidak ada pola yang mendominasi."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.explorer.tease": [
+    {
+      "type": 0,
+      "value": "Siapa pun yang melihat riwayat Anda tidak akan bisa menebak apa yang Anda putar berikutnya."
+    }
+  ],
+  "web.wrapped.style.heading": [
+    {
+      "type": 0,
+      "value": "Gaya menonton Anda"
+    }
+  ],
+  "web.wrapped.style.loyalist.name": [
+    {
+      "type": 0,
+      "value": "Satu Serial Sepanjang Tahun"
+    }
+  ],
+  "web.wrapped.style.loyalist.proof": [
+    {
+      "type": 0,
+      "value": "Anda menghabiskan "
+    },
+    {
+      "type": 1,
+      "value": "duration"
+    },
+    {
+      "type": 0,
+      "value": " menonton "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": " tahun ini."
+    }
+  ],
+  "web.wrapped.style.loyalist.tease": [
+    {
+      "type": 0,
+      "value": "Anda mungkin menyenandungkan lagu tema serial itu tanpa sadar."
+    }
+  ],
+  "web.wrapped.style.oldSoul.name": [
+    {
+      "type": 0,
+      "value": "Rilisan Baru Bisa Menunggu"
+    }
+  ],
+  "web.wrapped.style.oldSoul.proof": [
+    {
+      "type": 0,
+      "value": "Anda menghabiskan lebih banyak waktu dengan judul dari "
+    },
+    {
+      "type": 1,
+      "value": "decade"
+    },
+    {
+      "type": 0,
+      "value": " dibanding dekade lainnya."
+    }
+  ],
+  "web.wrapped.style.oldSoul.tease": [
+    {
+      "type": 0,
+      "value": "Anda membiarkan orang lain mencoba rilisan baru, sementara Anda langsung menuju karya klasik."
+    }
+  ],
+  "web.wrapped.style.premiere.name": [
+    {
+      "type": 0,
+      "value": "Yang Pertama Menekan Putar"
+    }
+  ],
+  "web.wrapped.style.premiere.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Anda menonton "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " episode pada hari penayangannya."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.premiere.tease": [
+    {
+      "type": 0,
+      "value": "Tidak ada yang sempat membocorkan episode baru kepada Anda."
+    }
+  ],
+  "web.wrapped.style.rewatcher.name": [
+    {
+      "type": 0,
+      "value": "Favorit Diputar Berulang"
+    }
+  ],
+  "web.wrapped.style.rewatcher.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Anda menonton "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " dari awal hingga akhir sebanyak "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " kali."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.rewatcher.tease": [
+    {
+      "type": 0,
+      "value": "Ada satu perpustakaan penuh film yang belum pernah Anda tonton, tetapi Anda tetap memilih yang ini."
+    }
+  ],
+  "web.wrapped.style.ritual.name": [
+    {
+      "type": 0,
+      "value": "Selalu Tepat Jadwal"
+    }
+  ],
+  "web.wrapped.style.ritual.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Rekor terpanjang Anda adalah "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " hari berturut-turut."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.ritual.tease": [
+    {
+      "type": 0,
+      "value": "Anda menekan putar setiap hari, lebih tepat waktu daripada kebanyakan kereta."
+    }
+  ],
+  "web.wrapped.style.sampler.name": [
+    {
+      "type": 0,
+      "value": "Mencoba Semua Serial"
+    }
+  ],
+  "web.wrapped.style.sampler.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Untuk "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " dari "
+            },
+            {
+              "type": 1,
+              "value": "total"
+            },
+            {
+              "type": 0,
+              "value": " serial tahun ini, Anda menonton masing-masing satu episode."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.sampler.tease": [
+    {
+      "type": 0,
+      "value": "Anda memberi banyak serial kesempatan sebelum memutuskan mana yang layak ditonton lagi."
+    }
+  ],
+  "web.wrapped.style.season.name": [
+    {
+      "type": 0,
+      "value": "Satu Musim Sekali Jalan"
+    }
+  ],
+  "web.wrapped.style.season.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Anda menyelesaikan satu musim penuh "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " ("
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " episode) dalam "
+            },
+            {
+              "type": 1,
+              "value": "days"
+            },
+            {
+              "type": 0,
+              "value": "."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.season.tease": [
+    {
+      "type": 0,
+      "value": "Jika satu musim penuh sudah tersedia, Anda tidak melihat alasan untuk menontonnya selama berbulan-bulan."
     }
   ],
   "web.wrapped.taste": [

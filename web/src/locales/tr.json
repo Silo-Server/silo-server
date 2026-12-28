@@ -93583,7 +93583,7 @@
   "web.admin.tasks.task.reconcile_requests.description": [
     {
       "type": 0,
-      "value": "Onaylanmış ve etkin medya isteklerini Radarr, Sonarr ve Silo kataloğuyla karşılaştırır"
+      "value": "Onaylanmış ve etkin medya isteklerini istek eklentileri ve Silo kataloğuyla karşılaştırır"
     }
   ],
   "web.admin.tasks.task.reconcile_requests.name": [
@@ -93655,7 +93655,7 @@
   "web.admin.tasks.task.refresh_request_downloads.description": [
     {
       "type": 0,
-      "value": "Radarr, Sonarr veya başka bir istek eklentisinin indirdiği medya isteklerinin indirme ilerlemesini yeniler"
+      "value": "Bir istek eklentisinin indirdiği medya isteklerinin indirme ilerlemesini yeniler"
     }
   ],
   "web.admin.tasks.task.refresh_request_downloads.name": [
@@ -98756,6 +98756,48 @@
     {
       "type": 0,
       "value": "İzleyiciye göre değişiyor veya tek tek bölümler içeriyor"
+    }
+  ],
+  "web.admin.tv.builder.versions.any": [
+    {
+      "type": 0,
+      "value": "Her sürüm"
+    }
+  ],
+  "web.admin.tv.builder.versions.anyHelp": [
+    {
+      "type": 0,
+      "value": "Yalnızca 4K olanlar dahil, eşleşen tüm filmleri ve bölümleri zamanlar."
+    }
+  ],
+  "web.admin.tv.builder.versions.has4k": [
+    {
+      "type": 0,
+      "value": "4K olanlar"
+    }
+  ],
+  "web.admin.tv.builder.versions.has4kHelp": [
+    {
+      "type": 0,
+      "value": "Yalnızca 4K sürümü olan filmleri ve bölümleri zamanlar. Daha düşük çözünürlüklü bir sürüm varsa izleyiciler yine de onu alabilir."
+    }
+  ],
+  "web.admin.tv.builder.versions.skip4k": [
+    {
+      "type": 0,
+      "value": "Yalnız 4K olanları atla"
+    }
+  ],
+  "web.admin.tv.builder.versions.skip4kHelp": [
+    {
+      "type": 0,
+      "value": "Yalnızca 4K olarak bulunan filmleri ve bölümleri dışarıda bırakır. 4K sürümü varsa izleyiciler yine de 4K izleyebilir."
+    }
+  ],
+  "web.admin.tv.builder.versions.title": [
+    {
+      "type": 0,
+      "value": "Mevcut sürümler"
     }
   ],
   "web.admin.tv.builder.what.filters": [
@@ -184150,6 +184192,12 @@
       "value": "Kanal sonraki programla devam ediyor."
     }
   ],
+  "web.tv.player.startFailed.only4K": [
+    {
+      "type": 0,
+      "value": "Bu program yalnızca 4K olarak mevcut ve bu cihaz için kod dönüştürme gerekiyor, ancak bu sunucuda 4K kod dönüştürme kapalı."
+    }
+  ],
   "web.tv.player.startFailed.retrying": [
     {
       "type": 0,
@@ -187841,7 +187889,7 @@
   "web.wrapped.actor": [
     {
       "type": 0,
-      "value": "Sık karşılaşılan oyuncu"
+      "value": "Ekranınızda en sık beliren oyuncu"
     }
   ],
   "web.wrapped.actorTitles": [
@@ -187852,22 +187900,30 @@
         "one": {
           "value": [
             {
+              "type": 0,
+              "value": "İzlediğiniz "
+            },
+            {
               "type": 7
             },
             {
               "type": 0,
-              "value": " farklı yapım"
+              "value": " yapımda rol aldı"
             }
           ]
         },
         "other": {
           "value": [
             {
+              "type": 0,
+              "value": "İzlediğiniz "
+            },
+            {
               "type": 7
             },
             {
               "type": 0,
-              "value": " farklı yapım"
+              "value": " yapımda rol aldı"
             }
           ]
         }
@@ -188056,6 +188112,242 @@
       "value": "Yılın ilk izlenen yapımı"
     }
   ],
+  "web.wrapped.habits.heading": [
+    {
+      "type": 0,
+      "value": "Bu yılki alışkanlıklarınız"
+    }
+  ],
+  "web.wrapped.habits.premiere.label": [
+    {
+      "type": 0,
+      "value": "Yayın gününde izlendi"
+    }
+  ],
+  "web.wrapped.habits.premiere.line": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " dizisinin "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " bölümünü yayınlandığı gün izlediniz."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " dizisinin "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " bölümünü yayınlandıkları gün izlediniz."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.habits.sampler.label": [
+    {
+      "type": 0,
+      "value": "Her birinden bir bölüm"
+    }
+  ],
+  "web.wrapped.habits.sampler.line": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Bu yıl izlediğiniz "
+            },
+            {
+              "type": 1,
+              "value": "total"
+            },
+            {
+              "type": 0,
+              "value": " dizinin "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " tanesinden yalnızca bir bölüm izlediniz."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Bu yıl izlediğiniz "
+            },
+            {
+              "type": 1,
+              "value": "total"
+            },
+            {
+              "type": 0,
+              "value": " dizinin "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " tanesinden yalnızca birer bölüm izlediniz."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.habits.season.label": [
+    {
+      "type": 0,
+      "value": "Sezon baştan sona"
+    }
+  ],
+  "web.wrapped.habits.season.line": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " dizisinin "
+            },
+            {
+              "type": 1,
+              "value": "season"
+            },
+            {
+              "type": 0,
+              "value": ". sezonunu ("
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " bölüm) "
+            },
+            {
+              "type": 1,
+              "value": "days"
+            },
+            {
+              "type": 0,
+              "value": " içinde bitirdiniz."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " dizisinin "
+            },
+            {
+              "type": 1,
+              "value": "season"
+            },
+            {
+              "type": 0,
+              "value": ". sezonunu ("
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " bölüm) "
+            },
+            {
+              "type": 1,
+              "value": "days"
+            },
+            {
+              "type": 0,
+              "value": " içinde bitirdiniz."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.habits.weekday.label": [
+    {
+      "type": 0,
+      "value": "En çok izlenen gün"
+    }
+  ],
+  "web.wrapped.habits.weekday.line": [
+    {
+      "type": 0,
+      "value": "En yoğun gününüz "
+    },
+    {
+      "type": 1,
+      "value": "day"
+    },
+    {
+      "type": 0,
+      "value": " oldu; yıl boyunca toplam "
+    },
+    {
+      "type": 1,
+      "value": "duration"
+    },
+    {
+      "type": 0,
+      "value": " izlediniz."
+    }
+  ],
   "web.wrapped.imported": [
     {
       "type": 1,
@@ -188069,13 +188361,7 @@
   "web.wrapped.inviteDescription": [
     {
       "type": 0,
-      "value": "Yılınıza damgasını vuran filmlere, dizilere ve anlara yeniden göz atın."
-    }
-  ],
-  "web.wrapped.inviteDismiss": [
-    {
-      "type": 0,
-      "value": "Wrapped hatırlatıcısını gelecek yıla kadar gizle"
+      "value": "Yılınızı dolduran hikâyelere yeniden göz atın ve sizin hakkınızda neler söylediklerini görün."
     }
   ],
   "web.wrapped.inviteLater": [
@@ -188300,6 +188586,550 @@
     {
       "type": 0,
       "value": "En uzun izleme serisi"
+    }
+  ],
+  "web.wrapped.streakTitle": [
+    {
+      "type": 0,
+      "value": "Bu günlerde en çok izlenen: "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "web.wrapped.style.binger.name": [
+    {
+      "type": 0,
+      "value": "Sadece Bir Bölüm Daha"
+    }
+  ],
+  "web.wrapped.style.binger.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " dizisinin "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " bölümünü tek günde izlediniz."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " dizisinin "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " bölümünü tek günde izlediniz."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.binger.tease": [
+    {
+      "type": 0,
+      "value": "“Sadece bir bölüm izleyeceğim” dediğinizde kimse size inanmıyor."
+    }
+  ],
+  "web.wrapped.style.card": [
+    {
+      "type": 0,
+      "value": "İzleme tarzım: "
+    },
+    {
+      "type": 1,
+      "value": "style"
+    }
+  ],
+  "web.wrapped.style.cardPrivacy": [
+    {
+      "type": 0,
+      "value": "Yalnızca yılı, özet sayıları, aylık grafiği ve izleme tarzınızı içerir. Profil adlarını, içerik adlarını ve izleme tarihlerini içermez."
+    }
+  ],
+  "web.wrapped.style.cinephile.name": [
+    {
+      "type": 0,
+      "value": "Önce Filmler"
+    }
+  ],
+  "web.wrapped.style.cinephile.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Bu yıl "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " film izlediniz."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Bu yıl "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " film izlediniz."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.cinephile.tease": [
+    {
+      "type": 0,
+      "value": "Bir dizi sizden birkaç sezon istediğinde, kibarca onun yerine bir film seçiyorsunuz."
+    }
+  ],
+  "web.wrapped.style.explorer.name": [
+    {
+      "type": 0,
+      "value": "Her Şeyden Biraz"
+    }
+  ],
+  "web.wrapped.style.explorer.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " film veya bölüm izlediniz ve hiçbir eğilim ağır basmadı."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " farklı film ve bölüm izlediniz ve hiçbir eğilim ağır basmadı."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.explorer.tease": [
+    {
+      "type": 0,
+      "value": "Geçmişinize bakan hiç kimse sırada ne oynatacağınızı tahmin edemez."
+    }
+  ],
+  "web.wrapped.style.heading": [
+    {
+      "type": 0,
+      "value": "İzleme tarzınız"
+    }
+  ],
+  "web.wrapped.style.loyalist.name": [
+    {
+      "type": 0,
+      "value": "Bütün Yıl Tek Dizi"
+    }
+  ],
+  "web.wrapped.style.loyalist.proof": [
+    {
+      "type": 0,
+      "value": "Bu yıl "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": " dizisini izleyerek "
+    },
+    {
+      "type": 1,
+      "value": "duration"
+    },
+    {
+      "type": 0,
+      "value": " geçirdiniz."
+    }
+  ],
+  "web.wrapped.style.loyalist.tease": [
+    {
+      "type": 0,
+      "value": "Muhtemelen jenerik müziğini farkında bile olmadan mırıldanıyorsunuz."
+    }
+  ],
+  "web.wrapped.style.oldSoul.name": [
+    {
+      "type": 0,
+      "value": "Yeniler Bekleyebilir"
+    }
+  ],
+  "web.wrapped.style.oldSoul.proof": [
+    {
+      "type": 1,
+      "value": "decade"
+    },
+    {
+      "type": 0,
+      "value": " yapımlarına diğer tüm on yıllardan daha fazla zaman ayırdınız."
+    }
+  ],
+  "web.wrapped.style.oldSoul.tease": [
+    {
+      "type": 0,
+      "value": "Yeni çıkanları başkaları denesin diye bırakıp doğrudan klasiklere yöneliyorsunuz."
+    }
+  ],
+  "web.wrapped.style.premiere.name": [
+    {
+      "type": 0,
+      "value": "İlk Oynatan"
+    }
+  ],
+  "web.wrapped.style.premiere.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " bölümü yayınlandığı gün izlediniz."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " bölümü yayınlandıkları gün izlediniz."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.premiere.tease": [
+    {
+      "type": 0,
+      "value": "Kimse size yeni bir bölümün sürprizini bozma fırsatı bulamıyor."
+    }
+  ],
+  "web.wrapped.style.rewatcher.name": [
+    {
+      "type": 0,
+      "value": "Favori Tekrarda"
+    }
+  ],
+  "web.wrapped.style.rewatcher.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " filmini baştan sona "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " kez izlediniz."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " filmini baştan sona "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " kez izlediniz."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.rewatcher.tease": [
+    {
+      "type": 0,
+      "value": "Hiç izlemediğiniz filmlerle dolu koca bir kitaplığınız var ama yine de bunu seçtiniz."
+    }
+  ],
+  "web.wrapped.style.ritual.name": [
+    {
+      "type": 0,
+      "value": "Saat Gibi Düzenli"
+    }
+  ],
+  "web.wrapped.style.ritual.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "En uzun izleme seriniz "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " gün oldu."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "En uzun izleme seriniz art arda "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " gün oldu."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.ritual.tease": [
+    {
+      "type": 0,
+      "value": "Her gün oynat düğmesine çoğu trenden daha dakik basıyorsunuz."
+    }
+  ],
+  "web.wrapped.style.sampler.name": [
+    {
+      "type": 0,
+      "value": "Her Diziye Bir Bakış"
+    }
+  ],
+  "web.wrapped.style.sampler.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Bu yıl izlediğiniz "
+            },
+            {
+              "type": 1,
+              "value": "total"
+            },
+            {
+              "type": 0,
+              "value": " dizinin "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " tanesinden bir bölüm izlediniz."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Bu yıl izlediğiniz "
+            },
+            {
+              "type": 1,
+              "value": "total"
+            },
+            {
+              "type": 0,
+              "value": " dizinin "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " tanesinden birer bölüm izlediniz."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.sampler.tease": [
+    {
+      "type": 0,
+      "value": "Hangilerinin ikinci bir ziyareti hak ettiğine karar vermeden önce pek çok diziye şans veriyorsunuz."
+    }
+  ],
+  "web.wrapped.style.season.name": [
+    {
+      "type": 0,
+      "value": "Bir Solukta Koca Sezon"
+    }
+  ],
+  "web.wrapped.style.season.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " dizisinin bir sezonunun tamamını ("
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " bölüm) "
+            },
+            {
+              "type": 1,
+              "value": "days"
+            },
+            {
+              "type": 0,
+              "value": " içinde bitirdiniz."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " dizisinin bir sezonunun tamamını ("
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " bölüm) "
+            },
+            {
+              "type": 1,
+              "value": "days"
+            },
+            {
+              "type": 0,
+              "value": " içinde bitirdiniz."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.season.tease": [
+    {
+      "type": 0,
+      "value": "Koca bir sezon hazır olduğunda, onu aylara yaymak için hiçbir neden görmüyorsunuz."
     }
   ],
   "web.wrapped.taste": [

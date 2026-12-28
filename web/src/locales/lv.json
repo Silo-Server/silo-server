@@ -60962,7 +60962,7 @@
   "web.admin.insights.wrapped.inviteDescription": [
     {
       "type": 0,
-      "value": "Atskatieties uz šī gada skatīšanās aktivitāti visos šī servera profilos."
+      "value": "Atskatieties uz visu šī servera profilu skatīšanās aktivitāti gada garumā."
     }
   ],
   "web.admin.insights.wrapped.inviteTitle": [
@@ -103581,7 +103581,7 @@
   "web.admin.tasks.task.reconcile_requests.description": [
     {
       "type": 0,
-      "value": "Pārbauda apstiprinātos un aktīvos multivides pieprasījumus, salīdzinot ar Radarr, Sonarr un Silo katalogu"
+      "value": "Pārbauda apstiprinātos un aktīvos multivides pieprasījumus, salīdzinot ar pieprasījumu spraudņiem un Silo katalogu"
     }
   ],
   "web.admin.tasks.task.reconcile_requests.name": [
@@ -103653,7 +103653,7 @@
   "web.admin.tasks.task.refresh_request_downloads.description": [
     {
       "type": 0,
-      "value": "Atsvaidzina lejupielādes progresu multivides pieprasījumiem, kurus lejupielādē Radarr, Sonarr vai cits pieprasījumu spraudnis"
+      "value": "Atsvaidzina lejupielādes progresu multivides pieprasījumiem, kurus lejupielādē pieprasījumu spraudnis"
     }
   ],
   "web.admin.tasks.task.refresh_request_downloads.name": [
@@ -109482,6 +109482,48 @@
     {
       "type": 0,
       "value": "Atšķiras atkarībā no skatītāja vai satur atsevišķas epizodes"
+    }
+  ],
+  "web.admin.tv.builder.versions.any": [
+    {
+      "type": 0,
+      "value": "Jebkura versija"
+    }
+  ],
+  "web.admin.tv.builder.versions.anyHelp": [
+    {
+      "type": 0,
+      "value": "Ieplāno visas atbilstošās filmas un epizodes, arī tās, kas pieejamas tikai 4K kvalitātē."
+    }
+  ],
+  "web.admin.tv.builder.versions.has4k": [
+    {
+      "type": 0,
+      "value": "Ir 4K"
+    }
+  ],
+  "web.admin.tv.builder.versions.has4kHelp": [
+    {
+      "type": 0,
+      "value": "Ieplāno tikai filmas un epizodes, kurām ir 4K versija. Skatītāji joprojām var saņemt versiju ar mazāku izšķirtspēju, ja tāda ir."
+    }
+  ],
+  "web.admin.tv.builder.versions.skip4k": [
+    {
+      "type": 0,
+      "value": "Izlaist, ja tikai 4K"
+    }
+  ],
+  "web.admin.tv.builder.versions.skip4kHelp": [
+    {
+      "type": 0,
+      "value": "Izlaiž filmas un epizodes, kas pieejamas tikai 4K kvalitātē. Skatītāji joprojām var skatīties 4K kvalitātē, ja ir 4K versija."
+    }
+  ],
+  "web.admin.tv.builder.versions.title": [
+    {
+      "type": 0,
+      "value": "Pieejamās versijas"
     }
   ],
   "web.admin.tv.builder.what.filters": [
@@ -204614,6 +204656,12 @@
       "value": "Kanāls turpināsies ar nākamo raidījumu."
     }
   ],
+  "web.tv.player.startFailed.only4K": [
+    {
+      "type": 0,
+      "value": "Šis raidījums ir pieejams tikai 4K kvalitātē, un šai ierīcei tas ir jātranskodē, taču 4K transkodēšana šajā serverī ir izslēgta."
+    }
+  ],
   "web.tv.player.startFailed.retrying": [
     {
       "type": 0,
@@ -208703,7 +208751,7 @@
   "web.wrapped.actor": [
     {
       "type": 0,
-      "value": "Biežāk redzētais aktieris"
+      "value": "Visbiežāk jūsu ekrānā"
     }
   ],
   "web.wrapped.actorTitles": [
@@ -208714,33 +208762,45 @@
         "zero": {
           "value": [
             {
+              "type": 0,
+              "value": "Piedalījās "
+            },
+            {
               "type": 7
             },
             {
               "type": 0,
-              "value": " dažādi nosaukumi"
+              "value": " filmās un seriālos, ko skatījāties"
             }
           ]
         },
         "one": {
           "value": [
             {
+              "type": 0,
+              "value": "Piedalījās "
+            },
+            {
               "type": 7
             },
             {
               "type": 0,
-              "value": " atsevišķs nosaukums"
+              "value": " filmā vai seriālā, ko skatījāties"
             }
           ]
         },
         "other": {
           "value": [
             {
+              "type": 0,
+              "value": "Piedalījās "
+            },
+            {
               "type": 7
             },
             {
               "type": 0,
-              "value": " dažādi nosaukumi"
+              "value": " filmās un seriālos, ko skatījāties"
             }
           ]
         }
@@ -208954,6 +209014,343 @@
       "value": "Gada pirmais nosaukums"
     }
   ],
+  "web.wrapped.habits.heading": [
+    {
+      "type": 0,
+      "value": "Jūsu ieradumi šogad"
+    }
+  ],
+  "web.wrapped.habits.premiere.label": [
+    {
+      "type": 0,
+      "value": "Pirmizrādes dienā"
+    }
+  ],
+  "web.wrapped.habits.premiere.line": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "zero": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Jūs noskatījāties "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " seriāla „"
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": "” epizodes to pirmizrādes dienā."
+            }
+          ]
+        },
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Jūs noskatījāties "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " seriāla „"
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": "” epizodi tās pirmizrādes dienā."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Jūs noskatījāties "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " seriāla „"
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": "” epizodes to pirmizrādes dienā."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.habits.sampler.label": [
+    {
+      "type": 0,
+      "value": "Pa vienai epizodei"
+    }
+  ],
+  "web.wrapped.habits.sampler.line": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "zero": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Šogad "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " seriālos no "
+            },
+            {
+              "type": 1,
+              "value": "total"
+            },
+            {
+              "type": 0,
+              "value": " jūs noskatījāties tikai pa vienai epizodei."
+            }
+          ]
+        },
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Šogad "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " seriālā no "
+            },
+            {
+              "type": 1,
+              "value": "total"
+            },
+            {
+              "type": 0,
+              "value": " jūs noskatījāties tikai vienu epizodi."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Šogad "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " seriālos no "
+            },
+            {
+              "type": 1,
+              "value": "total"
+            },
+            {
+              "type": 0,
+              "value": " jūs noskatījāties tikai pa vienai epizodei."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.habits.season.label": [
+    {
+      "type": 0,
+      "value": "Visa sezona pēc kārtas"
+    }
+  ],
+  "web.wrapped.habits.season.line": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "zero": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Jūs pabeidzāt seriāla „"
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": "” "
+            },
+            {
+              "type": 1,
+              "value": "season"
+            },
+            {
+              "type": 0,
+              "value": ". sezonu ("
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " epizodes) "
+            },
+            {
+              "type": 1,
+              "value": "days"
+            },
+            {
+              "type": 0,
+              "value": " laikā."
+            }
+          ]
+        },
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Jūs pabeidzāt seriāla „"
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": "” "
+            },
+            {
+              "type": 1,
+              "value": "season"
+            },
+            {
+              "type": 0,
+              "value": ". sezonu ("
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " epizode) "
+            },
+            {
+              "type": 1,
+              "value": "days"
+            },
+            {
+              "type": 0,
+              "value": " laikā."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Jūs pabeidzāt seriāla „"
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": "” "
+            },
+            {
+              "type": 1,
+              "value": "season"
+            },
+            {
+              "type": 0,
+              "value": ". sezonu ("
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " epizodes) "
+            },
+            {
+              "type": 1,
+              "value": "days"
+            },
+            {
+              "type": 0,
+              "value": " laikā."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.habits.weekday.label": [
+    {
+      "type": 0,
+      "value": "Aktīvākā diena"
+    }
+  ],
+  "web.wrapped.habits.weekday.line": [
+    {
+      "type": 0,
+      "value": "Jūsu aktīvākā diena bija "
+    },
+    {
+      "type": 1,
+      "value": "day"
+    },
+    {
+      "type": 0,
+      "value": ": gada laikā kopā "
+    },
+    {
+      "type": 1,
+      "value": "duration"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
   "web.wrapped.imported": [
     {
       "type": 0,
@@ -208967,13 +209364,7 @@
   "web.wrapped.inviteDescription": [
     {
       "type": 0,
-      "value": "Atskatieties uz filmām, seriāliem un mirkļiem, kas veidoja jūsu gadu."
-    }
-  ],
-  "web.wrapped.inviteDismiss": [
-    {
-      "type": 0,
-      "value": "Paslēpt Wrapped atgādinājumu līdz nākamajam gadam"
+      "value": "Atskatieties uz stāstiem, kas piepildīja jūsu gadu, un uzziniet, ko tie stāsta par jums."
     }
   ],
   "web.wrapped.inviteLater": [
@@ -209213,6 +209604,754 @@
     {
       "type": 0,
       "value": "Garākā skatīšanās sērija"
+    }
+  ],
+  "web.wrapped.streakTitle": [
+    {
+      "type": 0,
+      "value": "Šajās dienās visvairāk skatījāties: "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "web.wrapped.style.binger.name": [
+    {
+      "type": 0,
+      "value": "Vēl tikai vienu epizodi"
+    }
+  ],
+  "web.wrapped.style.binger.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "zero": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Vienā dienā jūs noskatījāties "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " seriāla „"
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": "” epizodes."
+            }
+          ]
+        },
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Vienā dienā jūs noskatījāties "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " seriāla „"
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": "” epizodi."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Vienā dienā jūs noskatījāties "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " seriāla „"
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": "” epizodes."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.binger.tease": [
+    {
+      "type": 0,
+      "value": "Neviens netic, kad sakāt, ka skatīsieties tikai vienu epizodi."
+    }
+  ],
+  "web.wrapped.style.card": [
+    {
+      "type": 0,
+      "value": "Mans skatīšanās stils: "
+    },
+    {
+      "type": 1,
+      "value": "style"
+    }
+  ],
+  "web.wrapped.style.cardPrivacy": [
+    {
+      "type": 0,
+      "value": "Ietver tikai gadu, kopsavilkuma skaitļus, mēnešu diagrammu un jūsu skatīšanās stilu. Neietver profilu nosaukumus, filmu un seriālu nosaukumus un skatīšanās datumus."
+    }
+  ],
+  "web.wrapped.style.cinephile.name": [
+    {
+      "type": 0,
+      "value": "Filmas pirmajā vietā"
+    }
+  ],
+  "web.wrapped.style.cinephile.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "zero": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Šogad jūs noskatījāties "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " filmas."
+            }
+          ]
+        },
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Šogad jūs noskatījāties "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " filmu."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Šogad jūs noskatījāties "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " filmas."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.cinephile.tease": [
+    {
+      "type": 0,
+      "value": "Kad seriāls prasa vairākas sezonas, jūs pieklājīgi izvēlaties filmu."
+    }
+  ],
+  "web.wrapped.style.explorer.name": [
+    {
+      "type": 0,
+      "value": "Mazliet no visa"
+    }
+  ],
+  "web.wrapped.style.explorer.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "zero": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Jūs noskatījāties "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " dažādas filmas un epizodes, un neviens ieradums nedominēja."
+            }
+          ]
+        },
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Jūs noskatījāties "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " filmu vai epizodi, un neviens ieradums nedominēja."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Jūs noskatījāties "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " dažādas filmas un epizodes, un neviens ieradums nedominēja."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.explorer.tease": [
+    {
+      "type": 0,
+      "value": "Neviens, kas skatās jūsu vēsturi, nevar uzminēt, ko jūs atskaņosiet nākamo."
+    }
+  ],
+  "web.wrapped.style.heading": [
+    {
+      "type": 0,
+      "value": "Jūsu skatīšanās stils"
+    }
+  ],
+  "web.wrapped.style.loyalist.name": [
+    {
+      "type": 0,
+      "value": "Viens seriāls visu gadu"
+    }
+  ],
+  "web.wrapped.style.loyalist.proof": [
+    {
+      "type": 0,
+      "value": "Šogad jūs pavadījāt "
+    },
+    {
+      "type": 1,
+      "value": "duration"
+    },
+    {
+      "type": 0,
+      "value": ", skatoties seriālu „"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "”."
+    }
+  ],
+  "web.wrapped.style.loyalist.tease": [
+    {
+      "type": 0,
+      "value": "Jūs droši vien pat nemanot dungojat seriāla tēmas dziesmu."
+    }
+  ],
+  "web.wrapped.style.oldSoul.name": [
+    {
+      "type": 0,
+      "value": "Jaunumi var pagaidīt"
+    }
+  ],
+  "web.wrapped.style.oldSoul.proof": [
+    {
+      "type": 0,
+      "value": "Nevienai citai desmitgadei jūs neveltījāt tik daudz laika kā šai: "
+    },
+    {
+      "type": 1,
+      "value": "decade"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.wrapped.style.oldSoul.tease": [
+    {
+      "type": 0,
+      "value": "Jūs ļaujat citiem izmēģināt jaunumus, kamēr jūs dodaties taisni pie klasikas."
+    }
+  ],
+  "web.wrapped.style.premiere.name": [
+    {
+      "type": 0,
+      "value": "Uzreiz pēc pirmizrādes"
+    }
+  ],
+  "web.wrapped.style.premiere.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "zero": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Jūs noskatījāties "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " epizodes to pirmizrādes dienā."
+            }
+          ]
+        },
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Jūs noskatījāties "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " epizodi tās pirmizrādes dienā."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Jūs noskatījāties "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " epizodes to pirmizrādes dienā."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.premiere.tease": [
+    {
+      "type": 0,
+      "value": "Nevienam nav izdevības jums iepriekš atklāt jaunas epizodes sižetu."
+    }
+  ],
+  "web.wrapped.style.rewatcher.name": [
+    {
+      "type": 0,
+      "value": "Mīļākā filma atkal un atkal"
+    }
+  ],
+  "web.wrapped.style.rewatcher.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "zero": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Jūs noskatījāties filmu „"
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": "” no sākuma līdz beigām "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " reizes."
+            }
+          ]
+        },
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Jūs noskatījāties filmu „"
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": "” no sākuma līdz beigām "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " reizi."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Jūs noskatījāties filmu „"
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": "” no sākuma līdz beigām "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " reizes."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.rewatcher.tease": [
+    {
+      "type": 0,
+      "value": "Jums ir vesela bibliotēka neredzētu filmu, bet jūs tik un tā izvēlējāties šo."
+    }
+  ],
+  "web.wrapped.style.ritual.name": [
+    {
+      "type": 0,
+      "value": "Precīzi pēc grafika"
+    }
+  ],
+  "web.wrapped.style.ritual.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "zero": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Jūsu garākā nepārtrauktā skatīšanās ilga "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " dienas pēc kārtas."
+            }
+          ]
+        },
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Jūsu garākā nepārtrauktā skatīšanās ilga "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " dienu."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Jūsu garākā nepārtrauktā skatīšanās ilga "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " dienas pēc kārtas."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.ritual.tease": [
+    {
+      "type": 0,
+      "value": "Jūs katru dienu sākat atskaņošanu uzticamāk, nekā vairums vilcienu ierodas laikā."
+    }
+  ],
+  "web.wrapped.style.sampler.name": [
+    {
+      "type": 0,
+      "value": "Iespēja katram seriālam"
+    }
+  ],
+  "web.wrapped.style.sampler.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "zero": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Šogad "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " seriālos no "
+            },
+            {
+              "type": 1,
+              "value": "total"
+            },
+            {
+              "type": 0,
+              "value": " jūs noskatījāties pa vienai epizodei."
+            }
+          ]
+        },
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Šogad "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " seriālā no "
+            },
+            {
+              "type": 1,
+              "value": "total"
+            },
+            {
+              "type": 0,
+              "value": " jūs noskatījāties vienu epizodi."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Šogad "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " seriālos no "
+            },
+            {
+              "type": 1,
+              "value": "total"
+            },
+            {
+              "type": 0,
+              "value": " jūs noskatījāties pa vienai epizodei."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.sampler.tease": [
+    {
+      "type": 0,
+      "value": "Jūs dodat iespēju daudziem seriāliem, pirms izlemjat, kuri ir pelnījuši atgriešanos."
+    }
+  ],
+  "web.wrapped.style.season.name": [
+    {
+      "type": 0,
+      "value": "Visa sezona vienā piegājienā"
+    }
+  ],
+  "web.wrapped.style.season.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "zero": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Jūs noskatījāties visu seriāla „"
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": "” sezonu ("
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " epizodes) "
+            },
+            {
+              "type": 1,
+              "value": "days"
+            },
+            {
+              "type": 0,
+              "value": " laikā."
+            }
+          ]
+        },
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Jūs noskatījāties visu seriāla „"
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": "” sezonu ("
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " epizode) "
+            },
+            {
+              "type": 1,
+              "value": "days"
+            },
+            {
+              "type": 0,
+              "value": " laikā."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Jūs noskatījāties visu seriāla „"
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": "” sezonu ("
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " epizodes) "
+            },
+            {
+              "type": 1,
+              "value": "days"
+            },
+            {
+              "type": 0,
+              "value": " laikā."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.season.tease": [
+    {
+      "type": 0,
+      "value": "Kad visa sezona ir pieejama, jūs neredzat iemeslu to izstiept vairāku mēnešu garumā."
     }
   ],
   "web.wrapped.taste": [

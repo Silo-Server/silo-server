@@ -111636,7 +111636,7 @@
   "web.admin.tasks.task.reconcile_requests.description": [
     {
       "type": 0,
-      "value": "Сверяет одобренные и активные запросы медиа с Radarr, Sonarr и каталогом Silo"
+      "value": "Сверяет одобренные и активные запросы медиа с плагинами запросов и каталогом Silo"
     }
   ],
   "web.admin.tasks.task.reconcile_requests.name": [
@@ -111708,7 +111708,7 @@
   "web.admin.tasks.task.refresh_request_downloads.description": [
     {
       "type": 0,
-      "value": "Обновляет прогресс скачивания запросов медиа, которые скачивает Radarr, Sonarr или другой плагин запросов"
+      "value": "Обновляет прогресс скачивания запросов медиа, которые скачивает плагин запросов"
     }
   ],
   "web.admin.tasks.task.refresh_request_downloads.name": [
@@ -118129,6 +118129,48 @@
     {
       "type": 0,
       "value": "Зависит от зрителя или содержит отдельные серии"
+    }
+  ],
+  "web.admin.tv.builder.versions.any": [
+    {
+      "type": 0,
+      "value": "Любая версия"
+    }
+  ],
+  "web.admin.tv.builder.versions.anyHelp": [
+    {
+      "type": 0,
+      "value": "В расписание попадают все подходящие фильмы и серии, включая те, что есть только в 4K."
+    }
+  ],
+  "web.admin.tv.builder.versions.has4k": [
+    {
+      "type": 0,
+      "value": "Есть 4K"
+    }
+  ],
+  "web.admin.tv.builder.versions.has4kHelp": [
+    {
+      "type": 0,
+      "value": "В расписание попадают только фильмы и серии, у которых есть версия в 4K. Зрители по-прежнему могут получить версию с меньшим разрешением, если она есть."
+    }
+  ],
+  "web.admin.tv.builder.versions.skip4k": [
+    {
+      "type": 0,
+      "value": "Без «только 4K»"
+    }
+  ],
+  "web.admin.tv.builder.versions.skip4kHelp": [
+    {
+      "type": 0,
+      "value": "Фильмы и серии, которые есть только в 4K, не попадают в расписание. Зрители по-прежнему могут смотреть в 4K, если есть версия в 4K."
+    }
+  ],
+  "web.admin.tv.builder.versions.title": [
+    {
+      "type": 0,
+      "value": "Доступные версии"
     }
   ],
   "web.admin.tv.builder.what.filters": [
@@ -219177,6 +219219,12 @@
       "value": "Канал продолжит со следующей передачи."
     }
   ],
+  "web.tv.player.startFailed.only4K": [
+    {
+      "type": 0,
+      "value": "Эта передача доступна только в 4K, и для этого устройства её нужно транскодировать, но транскодирование 4K на этом сервере выключено."
+    }
+  ],
   "web.tv.player.startFailed.retrying": [
     {
       "type": 0,
@@ -223640,7 +223688,7 @@
   "web.wrapped.actor": [
     {
       "type": 0,
-      "value": "Самый частый актёр"
+      "value": "Чаще всех на вашем экране"
     }
   ],
   "web.wrapped.actorTitles": [
@@ -223651,44 +223699,60 @@
         "one": {
           "value": [
             {
+              "type": 0,
+              "value": "Появляется в "
+            },
+            {
               "type": 7
             },
             {
               "type": 0,
-              "value": " разное название"
+              "value": " просмотренном вами фильме или сериале"
             }
           ]
         },
         "few": {
           "value": [
             {
+              "type": 0,
+              "value": "Появляется в "
+            },
+            {
               "type": 7
             },
             {
               "type": 0,
-              "value": " разных названия"
+              "value": " просмотренных вами фильмах и сериалах"
             }
           ]
         },
         "many": {
           "value": [
             {
+              "type": 0,
+              "value": "Появляется в "
+            },
+            {
               "type": 7
             },
             {
               "type": 0,
-              "value": " разных названий"
+              "value": " просмотренных вами фильмах и сериалах"
             }
           ]
         },
         "other": {
           "value": [
             {
+              "type": 0,
+              "value": "Появляется в "
+            },
+            {
               "type": 7
             },
             {
               "type": 0,
-              "value": " разного названия"
+              "value": " просмотренных вами фильмах и сериалах"
             }
           ]
         }
@@ -223935,6 +223999,428 @@
       "value": "Первый просмотр года"
     }
   ],
+  "web.wrapped.habits.heading": [
+    {
+      "type": 0,
+      "value": "Ваши привычки в этом году"
+    }
+  ],
+  "web.wrapped.habits.premiere.label": [
+    {
+      "type": 0,
+      "value": "Просмотр в день выхода"
+    }
+  ],
+  "web.wrapped.habits.premiere.line": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Вы посмотрели "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " серию сериала «"
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": "» в день её выхода."
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Вы посмотрели "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " серии сериала «"
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": "» в день их выхода."
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Вы посмотрели "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " серий сериала «"
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": "» в день их выхода."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Вы посмотрели "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " серии сериала «"
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": "» в день их выхода."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.habits.sampler.label": [
+    {
+      "type": 0,
+      "value": "По одной серии"
+    }
+  ],
+  "web.wrapped.habits.sampler.line": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "В этом году у "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " сериала из "
+            },
+            {
+              "type": 1,
+              "value": "total"
+            },
+            {
+              "type": 0,
+              "value": " вы посмотрели только одну серию."
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": "В этом году у "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " сериалов из "
+            },
+            {
+              "type": 1,
+              "value": "total"
+            },
+            {
+              "type": 0,
+              "value": " вы посмотрели только по одной серии."
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "В этом году у "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " сериалов из "
+            },
+            {
+              "type": 1,
+              "value": "total"
+            },
+            {
+              "type": 0,
+              "value": " вы посмотрели только по одной серии."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "В этом году у "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " сериала из "
+            },
+            {
+              "type": 1,
+              "value": "total"
+            },
+            {
+              "type": 0,
+              "value": " вы посмотрели только по одной серии."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.habits.season.label": [
+    {
+      "type": 0,
+      "value": "Сезон целиком"
+    }
+  ],
+  "web.wrapped.habits.season.line": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Вы посмотрели весь сезон "
+            },
+            {
+              "type": 1,
+              "value": "season"
+            },
+            {
+              "type": 0,
+              "value": " сериала «"
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": "» ("
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " серия) за "
+            },
+            {
+              "type": 1,
+              "value": "days"
+            },
+            {
+              "type": 0,
+              "value": "."
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Вы посмотрели весь сезон "
+            },
+            {
+              "type": 1,
+              "value": "season"
+            },
+            {
+              "type": 0,
+              "value": " сериала «"
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": "» ("
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " серии) за "
+            },
+            {
+              "type": 1,
+              "value": "days"
+            },
+            {
+              "type": 0,
+              "value": "."
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Вы посмотрели весь сезон "
+            },
+            {
+              "type": 1,
+              "value": "season"
+            },
+            {
+              "type": 0,
+              "value": " сериала «"
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": "» ("
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " серий) за "
+            },
+            {
+              "type": 1,
+              "value": "days"
+            },
+            {
+              "type": 0,
+              "value": "."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Вы посмотрели весь сезон "
+            },
+            {
+              "type": 1,
+              "value": "season"
+            },
+            {
+              "type": 0,
+              "value": " сериала «"
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": "» ("
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " серии) за "
+            },
+            {
+              "type": 1,
+              "value": "days"
+            },
+            {
+              "type": 0,
+              "value": "."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.habits.weekday.label": [
+    {
+      "type": 0,
+      "value": "Главный день недели"
+    }
+  ],
+  "web.wrapped.habits.weekday.line": [
+    {
+      "type": 0,
+      "value": "Ваш главный день — "
+    },
+    {
+      "type": 1,
+      "value": "day"
+    },
+    {
+      "type": 0,
+      "value": ": "
+    },
+    {
+      "type": 1,
+      "value": "duration"
+    },
+    {
+      "type": 0,
+      "value": " просмотра за год."
+    }
+  ],
   "web.wrapped.imported": [
     {
       "type": 0,
@@ -223952,13 +224438,7 @@
   "web.wrapped.inviteDescription": [
     {
       "type": 0,
-      "value": "Вспомните фильмы, сериалы и моменты, которыми запомнился ваш год."
-    }
-  ],
-  "web.wrapped.inviteDismiss": [
-    {
-      "type": 0,
-      "value": "Скрыть напоминание о Wrapped до следующего года"
+      "value": "Вспомните истории, которыми был наполнен ваш год, и узнайте, что они говорят о вас."
     }
   ],
   "web.wrapped.inviteLater": [
@@ -224213,6 +224693,914 @@
     {
       "type": 0,
       "value": "Больше всего дней просмотра подряд"
+    }
+  ],
+  "web.wrapped.streakTitle": [
+    {
+      "type": 0,
+      "value": "Чаще всего в эти дни: "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "web.wrapped.style.binger.name": [
+    {
+      "type": 0,
+      "value": "Ещё только одну серию"
+    }
+  ],
+  "web.wrapped.style.binger.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Вы посмотрели "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " серию сериала «"
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": "» за один день."
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Вы посмотрели "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " серии сериала «"
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": "» за один день."
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Вы посмотрели "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " серий сериала «"
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": "» за один день."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Вы посмотрели "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " серии сериала «"
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": "» за один день."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.binger.tease": [
+    {
+      "type": 0,
+      "value": "Когда вы говорите, что посмотрите только одну серию, вам уже никто не верит."
+    }
+  ],
+  "web.wrapped.style.card": [
+    {
+      "type": 0,
+      "value": "Мой стиль просмотра: "
+    },
+    {
+      "type": 1,
+      "value": "style"
+    }
+  ],
+  "web.wrapped.style.cardPrivacy": [
+    {
+      "type": 0,
+      "value": "Показываются только год, общие итоги, график по месяцам и ваш стиль просмотра. Имена профилей, названия и даты просмотров не показываются."
+    }
+  ],
+  "web.wrapped.style.cinephile.name": [
+    {
+      "type": 0,
+      "value": "Кино прежде всего"
+    }
+  ],
+  "web.wrapped.style.cinephile.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "В этом году вы посмотрели "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " фильм."
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": "В этом году вы посмотрели "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " фильма."
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "В этом году вы посмотрели "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " фильмов."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "В этом году вы посмотрели "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " фильма."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.cinephile.tease": [
+    {
+      "type": 0,
+      "value": "Когда сериал требует нескольких сезонов, вы вежливо выбираете фильм."
+    }
+  ],
+  "web.wrapped.style.explorer.name": [
+    {
+      "type": 0,
+      "value": "Всего понемногу"
+    }
+  ],
+  "web.wrapped.style.explorer.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Вы посмотрели "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " фильм или серию, и ни одна привычка не взяла верх."
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Вы посмотрели "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " разных фильма и серии, и ни одна привычка не взяла верх."
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Вы посмотрели "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " разных фильмов и серий, и ни одна привычка не взяла верх."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Вы посмотрели "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " разных фильма и серии, и ни одна привычка не взяла верх."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.explorer.tease": [
+    {
+      "type": 0,
+      "value": "Глядя на вашу историю, никто не угадает, что вы включите следующим."
+    }
+  ],
+  "web.wrapped.style.heading": [
+    {
+      "type": 0,
+      "value": "Ваш стиль просмотра"
+    }
+  ],
+  "web.wrapped.style.loyalist.name": [
+    {
+      "type": 0,
+      "value": "Один сериал на весь год"
+    }
+  ],
+  "web.wrapped.style.loyalist.proof": [
+    {
+      "type": 0,
+      "value": "В этом году вы посвятили сериалу «"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "» "
+    },
+    {
+      "type": 1,
+      "value": "duration"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.wrapped.style.loyalist.tease": [
+    {
+      "type": 0,
+      "value": "Вы наверняка напеваете заставку, даже не замечая этого."
+    }
+  ],
+  "web.wrapped.style.oldSoul.name": [
+    {
+      "type": 0,
+      "value": "Новинки подождут"
+    }
+  ],
+  "web.wrapped.style.oldSoul.proof": [
+    {
+      "type": 0,
+      "value": "Больше всего времени вы провели с фильмами и сериалами одного десятилетия: "
+    },
+    {
+      "type": 1,
+      "value": "decade"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.wrapped.style.oldSoul.tease": [
+    {
+      "type": 0,
+      "value": "Пусть новинки проверяют другие — вы сразу идёте к классике."
+    }
+  ],
+  "web.wrapped.style.premiere.name": [
+    {
+      "type": 0,
+      "value": "В день премьеры"
+    }
+  ],
+  "web.wrapped.style.premiere.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Вы посмотрели "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " серию в день её выхода."
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Вы посмотрели "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " серии в день их выхода."
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Вы посмотрели "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " серий в день их выхода."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Вы посмотрели "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " серии в день их выхода."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.premiere.tease": [
+    {
+      "type": 0,
+      "value": "Никто не успевает проспойлерить вам новую серию."
+    }
+  ],
+  "web.wrapped.style.rewatcher.name": [
+    {
+      "type": 0,
+      "value": "Любимое на повторе"
+    }
+  ],
+  "web.wrapped.style.rewatcher.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Вы посмотрели фильм «"
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": "» от начала до конца "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " раз."
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Вы посмотрели фильм «"
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": "» от начала до конца "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " раза."
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Вы посмотрели фильм «"
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": "» от начала до конца "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " раз."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Вы посмотрели фильм «"
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": "» от начала до конца "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " раза."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.rewatcher.tease": [
+    {
+      "type": 0,
+      "value": "В медиатеке полно фильмов, которые вы ещё не видели, а вы всё равно выбрали этот."
+    }
+  ],
+  "web.wrapped.style.ritual.name": [
+    {
+      "type": 0,
+      "value": "Точно по расписанию"
+    }
+  ],
+  "web.wrapped.style.ritual.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Самый долгий период просмотров без перерыва — "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " день."
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Самый долгий период просмотров без перерыва — "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " дня подряд."
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Самый долгий период просмотров без перерыва — "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " дней подряд."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Самый долгий период просмотров без перерыва — "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " дня подряд."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.ritual.tease": [
+    {
+      "type": 0,
+      "value": "Вы включаете что-нибудь каждый день точнее, чем ходит большинство поездов."
+    }
+  ],
+  "web.wrapped.style.sampler.name": [
+    {
+      "type": 0,
+      "value": "Каждый сериал на пробу"
+    }
+  ],
+  "web.wrapped.style.sampler.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "В этом году у "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " сериала из "
+            },
+            {
+              "type": 1,
+              "value": "total"
+            },
+            {
+              "type": 0,
+              "value": " вы посмотрели одну серию."
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": "В этом году у "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " сериалов из "
+            },
+            {
+              "type": 1,
+              "value": "total"
+            },
+            {
+              "type": 0,
+              "value": " вы посмотрели по одной серии."
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "В этом году у "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " сериалов из "
+            },
+            {
+              "type": 1,
+              "value": "total"
+            },
+            {
+              "type": 0,
+              "value": " вы посмотрели по одной серии."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "В этом году у "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " сериала из "
+            },
+            {
+              "type": 1,
+              "value": "total"
+            },
+            {
+              "type": 0,
+              "value": " вы посмотрели по одной серии."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.sampler.tease": [
+    {
+      "type": 0,
+      "value": "Вы даёте шанс множеству сериалов, прежде чем решить, к каким вернуться."
+    }
+  ],
+  "web.wrapped.style.season.name": [
+    {
+      "type": 0,
+      "value": "Сезон за один заход"
+    }
+  ],
+  "web.wrapped.style.season.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Вы посмотрели целый сезон сериала «"
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": "» ("
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " серия) за "
+            },
+            {
+              "type": 1,
+              "value": "days"
+            },
+            {
+              "type": 0,
+              "value": "."
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Вы посмотрели целый сезон сериала «"
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": "» ("
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " серии) за "
+            },
+            {
+              "type": 1,
+              "value": "days"
+            },
+            {
+              "type": 0,
+              "value": "."
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Вы посмотрели целый сезон сериала «"
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": "» ("
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " серий) за "
+            },
+            {
+              "type": 1,
+              "value": "days"
+            },
+            {
+              "type": 0,
+              "value": "."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Вы посмотрели целый сезон сериала «"
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": "» ("
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " серии) за "
+            },
+            {
+              "type": 1,
+              "value": "days"
+            },
+            {
+              "type": 0,
+              "value": "."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.season.tease": [
+    {
+      "type": 0,
+      "value": "Когда весь сезон уже вышел, вы не видите смысла растягивать его на месяцы."
     }
   ],
   "web.wrapped.taste": [

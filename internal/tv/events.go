@@ -116,13 +116,14 @@ type Cue struct {
 
 // LineupMark is what a connection keeps of its profile's lineup between
 // cues: the lineup revision the client was last told, the channels the
-// profile sees and the collections it is offered.
+// profile sees and the collections whose edits it is told of.
 type LineupMark struct {
 	Revision string
+	Allowed  bool // ProfileCapability.Allowed
 	// HasChannel checks a visible id without exposing the shared index.
 	HasChannel func(string) bool
-	// Collections are the ids of the collections the profile is offered:
-	// those it is shown and those it hid itself.
+	// Collections are the ids of the collections whose edits the profile is
+	// told of: those it is offered or allowed and sees a channel of.
 	Collections map[string]struct{}
 	// Sources are the sources of the channels the profile sees.
 	Sources map[string]struct{}
@@ -149,7 +150,7 @@ func (p *Projector) LineupMark(ctx context.Context, scope access.Scope) (LineupM
 		// Capture only the index and bitset. A socket can outlive the
 		// cache entry and must not retain the channels or search indexes.
 		index, seen := l.base.index, l.seenBits
-		mark = LineupMark{Revision: l.revision, Collections: l.hideable, Sources: l.sources,
+		mark = LineupMark{Revision: l.revision, Allowed: l.allowed(), Collections: l.told, Sources: l.sources,
 			HasChannel: func(id string) bool {
 				place, ok := index[id]
 				return ok && (seen == nil || hasBit(seen, place))
@@ -253,7 +254,8 @@ func (f *CueFold) Decide(before, now LineupMark) (event string, send, unexplaine
 			intersects(f.collections, before.Collections) || intersects(f.collections, now.Collections)
 	}
 	switch {
-	case guide:
+	// Clients read the capability again on tv.guide_changed alone.
+	case guide, collections && before.Allowed != now.Allowed:
 		// Told of the guide, the client reloads its lists too when the
 		// revision differs, so this covers a collection change folded in.
 		return EventGuideChanged, true, false
@@ -406,7 +408,8 @@ func (e *Events) ProfilesAccessChanged(ctx context.Context, profiles []ProfileRe
 	}
 }
 
-// AvailabilityChanged says TV channels were turned on or off.
+// AvailabilityChanged says TV channels were turned on or off, or live
+// channels came back after an outage.
 func (e *Events) AvailabilityChanged(ctx context.Context) {
 	e.publish(ctx, EventGuideChanged, Cue{Everyone: true}, evt.PublishOptions{}, true)
 }
